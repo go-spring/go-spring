@@ -44,7 +44,7 @@ func TestConnectTimeoutStagedOnRound(t *testing.T) {
 		}},
 	}}})).Nil()
 
-	exec := mgr.Wrap("svc", nil)
+	exec := mgr.Wrap("svc", nil, TimeoutRetry{})
 
 	saw, staged := 0, 0
 	err = exec.Execute(context.Background(), chain.Operation{Service: "svc"}, new(chain.Recorder),

@@ -85,7 +85,7 @@ func init() {
 // it to [NewClient] — so the client is assembled complete in one step, with the
 // resilience manager required: the container supplies it via the governance
 // center, so a center without one fails at construction.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, center *governance.Runtime, obsFactory observability.Metrics) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime, obsFactory observability.Metrics) (*Client, error) {
 	// The client's identity rides on a context derived here: every line below
 	// carries it without repeating it. The provider's own context is left
 	// alone — that one is the shared application context, not this
@@ -106,7 +106,7 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, center 
 	if d == nil {
 		d = DefaultDriver{Observe: obsFactory}
 	}
-	cl, err := d.CreateClient(ctx.Context, c, center)
+	cl, err := d.CreateClient(ctx.Context, c, runtime)
 	if err != nil {
 		return nil, err
 	}

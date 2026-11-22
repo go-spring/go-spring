@@ -76,7 +76,7 @@ type Client struct {
 // downgrade. The manager resolves its backing
 // executor lazily, so the call order relative to the center's wiring is
 // irrelevant.
-func NewClient(connector driver.Connector, c Config, center *governance.Runtime) *Client {
+func NewClient(connector driver.Connector, c Config, runtime *governance.Runtime) *Client {
 	slot := &clientSlot{}
 	db := sql.OpenDB(guardedConnector{base: connector, slot: slot})
 	db.SetMaxOpenConns(c.MaxOpenConns)
@@ -85,9 +85,9 @@ func NewClient(connector driver.Connector, c Config, center *governance.Runtime)
 	cl := &Client{DB: db, slot: slot}
 	cl.serviceLabel = serviceLabel(c)
 	slot.service = cl.serviceLabel
-	cl.exec = center.ExecutorFor("tdengine", cl.serviceLabel, nil)
+	cl.exec = runtime.ExecutorFor("tdengine", cl.serviceLabel, nil, c.TimeoutRetry)
 	slot.exec = cl.exec
-	slot.prop = center.Traffic
+	slot.prop = runtime.Traffic
 	return cl
 }
 

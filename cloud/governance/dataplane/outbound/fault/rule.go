@@ -44,7 +44,7 @@ type ClientRule struct {
 	//   [kfault.ClassTransient] (default) — retried, counted by the circuit breaker
 	//   [kfault.ClassPermanent]           — NOT retried, still counted
 	// There is no "business" value: the outbound chain never sees a business
-	// answer (a client adapter folds one to nil with resilience.Tolerate before
+	// answer (a client adapter folds one to nil with chain.AsSuccess before
 	// the executor runs), so the expr tag rejects it.
 	//
 	// It is the process-internal counterpart of the status code a wire-level chaos

@@ -160,8 +160,8 @@ func newChainClient(t *testing.T, tail InnerClient) *Client {
 	if _, err := admissionplane.NewCenter(context.Background(), ctr.Admission, source.NewPushSource(admission.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	c := NewClient(memcache.New("127.0.0.1:0"), "hot", "", ctr)
-	c.InnerClient = NewGuardClient(tail, "hot", "", ctr)
+	c := NewClient(memcache.New("127.0.0.1:0"), "hot", "", resilience.TimeoutRetry{}, ctr)
+	c.InnerClient = NewGuardClient(tail, "hot", "", resilience.TimeoutRetry{}, ctr)
 	return c
 }
 

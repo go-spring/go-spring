@@ -19,8 +19,13 @@ package StarterRedigo
 import (
 	"context"
 
+	"github.com/gomodule/redigo/redis"
 	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
+	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
+	gredis "go-spring.org/cloud/redis"
+	"go-spring.org/stdlib/errutil"
 )
 
 // Driver interface defines how to create a Redis client (a connection pool) —
@@ -39,39 +44,35 @@ import (
 // <bean-name>); the key is empty for the by-type default and naming a missing
 // bean fails startup.
 //
-// The driver owns the FULL assembly and returns the starter's wrapped [Pool]
+// The driver owns the FULL assembly and returns the starter's wrapped [Client]
 // (embeds the concrete *redis.Pool), fully assembled — identity (the service
 // label), the resilience executor, the endpoint-selection binding and the
 // instrumented Dial wrap are all live on return. The bundled DefaultDriver
-// simply delegates to [NewPool] — the one-shot standard assembly (raw dial +
+// simply delegates to [NewClient] — the one-shot standard assembly (raw dial +
 // discovery/TLS + governance + observer + instrumented dial). Two customization
 // shapes:
 //
-//   - ADD to the default: call [NewPool] (or embed DefaultDriver), then
-//     customize the returned Pool via the public API (e.g.
-//     [Pool.UseCommandInterceptor]).
-//   - REPLACE: build and assemble the Pool entirely your own way — the public
-//     primitive is [NewConn] (variadic interceptors); you simply own what the
-//     standard assembly would have done, including any teardown of resources
-//     you built.
+//   - ADD to the default: call [NewClient] (or embed DefaultDriver), then
+//     customize the returned Client via the public API (e.g.
+//     [Client.Use]).
+//   - REPLACE: build and assemble the Client entirely your own way — you still
+//     return it through [NewClient]; you simply own what the standard assembly
+//     would have done, including any teardown of resources you built.
 //
 // center is the container's runtime — the family's one injection
 // point — carrying resilience, fault, loadbalance and the discovery directory.
-// [NewPool] applies it while it builds, so nothing patches the pool afterwards.
+// [NewClient] applies it while it builds, so nothing patches the pool afterwards.
 // It is one object rather than a parameter per capability so this interface —
 // which every company driver implements — stays stable as capabilities are
 // added; a driver that has no use for one of its facilities simply ignores it.
 // A hand-built pool (an example, a test) must supply a center holding a
 // [resilience.Manager]; a nil center is a construction error.
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Pool, error)
+	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*gredis.Client, error)
 }
 
-// DefaultDriver is the default implementation of the Driver interface. Observe
-// is the observability adapter the starter injects; nil uses the pool default.
-type DefaultDriver struct {
-	Observe connpool.Observer
-}
+// DefaultDriver is the default implementation of the Driver interface.
+type DefaultDriver struct{}
 
 // CreateClient creates a new Redis pool based on the provided configuration.
 //
@@ -79,7 +80,7 @@ type DefaultDriver struct {
 // resolved through the discovery backend (center.Directory.Get(c.Discovery))
 // instead of c.Addr: a discovery loader keeps the endpoint set fresh via the
 // backend's watch and the pool dials a live instance (Pick) for each new
-// connection. Combined with c.ConnMaxLifetime, pooled connections recycle onto
+// connection. Combined with the pool block's MaxLifetime, pooled connections recycle onto
 // updated addresses without rebuilding the pool. When c.ServiceName is empty
 // this is a plain Addr dial, unchanged from before.
 //
@@ -92,8 +93,63 @@ type DefaultDriver struct {
 // discovery+LB, so the pool connects straight to the configured static Addr
 // (the service's stable DNS address).
 //
-// center is passed straight through to [NewPool], which applies it during
-// assembly, so the returned Pool is complete.
-func (d DefaultDriver) CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Pool, error) {
-	return NewPoolWithObserver(ctx, c, center, d.Observe)
+// The assembly itself lives here: the service label scopes limiter/breaker
+// state AND endpoint selection to this Redis instance (not per command),
+// falling back across the address fields via [label.ServiceLabel];
+// the endpoint selection and per-endpoint pool are built inline below; and
+// the family client over them is what the driver returns, COMPLETE — identity,
+// governance, observation — so nothing reaches into it afterwards. A runtime
+// without a [resilience.Manager] is a construction error (ExecutorFor
+// panics), never a bare client.
+func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*gredis.Client, error) {
+	serviceLabel := label.ServiceLabel("redigo", c.ServiceName, c.Addr)
+	tlsConfig, err := c.TLS.BuildClient()
+	if err != nil {
+		return nil, errutil.Explain(err, "redis: build TLS")
+	}
+
+	// Addressing rides the chain, the same seam whether the addresses are
+	// dynamic or static (see starter-go-redis, which pinned the shape): with
+	// discovery in effect a governed chain is registered under the service
+	// label — every ROUND of a call picks its endpoint, a retry re-picks
+	// excluding the peers the call already failed against, and outlier
+	// suspension applies. Otherwise a static pool over the configured Addr
+	// (the fixed set never suspends, but rounds and failover exclusion still
+	// shape the call; mesh mode takes the static arm — the sidecar owns
+	// discovery+LB).
+	var picker loadbalance.Picker
+	if runtime.UsesDiscovery(c.ServiceName) {
+		lb, err := runtime.DiscoveryChain(ctx, "redigo", c.Discovery, c.ServiceName, c.Scheme)
+		if err != nil {
+			return nil, err
+		}
+		picker = lb
+	} else {
+		sp, err := loadbalance.NewStaticPool(serviceLabel, c.Addr)
+		if err != nil {
+			return nil, errutil.Explain(err, "redigo: fixed-address pool")
+		}
+		picker = sp
+	}
+
+	cpool, err := connpool.NewPool(connpool.PoolConfig[redis.Conn]{
+		Dial:           dialRaw(c, tlsConfig),
+		CloseConn:      func(rc redis.Conn) error { return rc.Close() },
+		MaxActive:      c.Pool.MaxActive,
+		MaxIdle:        c.Pool.MaxIdle,
+		IdleTimeout:    c.Pool.MaxLifetime,
+		DialTimeout:    c.Pool.DialTimeout,
+		AcquireTimeout: c.Pool.DialTimeout,
+	})
+	if err != nil {
+		return nil, err
+	}
+	term := &terminal{cpool: cpool}
+	return gredis.NewClient(runtime, gredis.ClientConfig{
+		System:       "redigo",
+		Service:      serviceLabel,
+		Picker:       picker,
+		Pool:         c.Pool,
+		TimeoutRetry: c.TimeoutRetry,
+	}, term), nil
 }

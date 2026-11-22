@@ -63,7 +63,7 @@ func init() {
 			// bean-name space, so two dialects may carry an instance of the same
 			// name.
 			beanName := "clickhouse." + name
-			r.Provide(func(ctx *gs.ContextProvider, discoveryLabel string, center *governance.Runtime) (*gormcore.DB, error) {
+			r.Provide(func(ctx *gs.ContextProvider, discoveryLabel string, runtime *governance.Runtime) (*gormcore.DB, error) {
 				// The wiring tag applies the family-default discovery fallback
 				// (discoveryLabel); fold it into the config so the dialect's build
 				// reads one label — c.Discovery — and resolves the backend itself,
@@ -72,11 +72,11 @@ func init() {
 				if discoveryLabel != "" && discoveryLabel != "none" {
 					c.Discovery = discoveryLabel
 				}
-				spec, err := build(ctx.Context, c, center)
+				spec, err := build(ctx.Context, c, runtime)
 				if err != nil {
 					return nil, err
 				}
-				return gormcore.NewDB(ctx.Context, "clickhouse", spec, center, c.Ping)
+				return gormcore.NewDB(ctx.Context, "clickhouse", spec, runtime, c.Ping)
 			},
 				gs.IndexArg(1, gs.TagArg("${spring.gorm.clickhouse.instances."+name+".discovery:=${spring.gorm.clickhouse.default.discovery:=none}}")),
 			).Name(beanName).Destroy((*gormcore.DB).Destroy).Caller(1)
@@ -104,7 +104,7 @@ func init() {
 // client. In mesh mode a sidecar owns discovery+LB, so the configured Addr is
 // used as-is. When c.ServiceName is empty this is a plain DSN dial, unchanged
 // from before.
-func build(ctx context.Context, c Config, center *governance.Runtime) (gormcore.Spec, error) {
+func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore.Spec, error) {
 	if c.Addr == "" && c.ServiceName == "" {
 		return gormcore.Spec{}, errutil.Explain(nil, "gorm clickhouse: one of addr or service-name must be set")
 	}
@@ -120,14 +120,14 @@ func build(ctx context.Context, c Config, center *governance.Runtime) (gormcore.
 	// can express. Otherwise the plain DSN path stays as before. Mesh mode wins
 	// over a configured service-name (the sidecar owns discovery+LB) but may
 	// still need native for TLS.
-	useDiscovery := center.UsesDiscovery(c.ServiceName)
+	useDiscovery := runtime.UsesDiscovery(c.ServiceName)
 	var picker *loadbalance.Chain
 	var backend discovery.Discovery
 	if useDiscovery {
 		// Resolve the discovery backend the entry cites before building the
 		// dialer: the build reads one label (c.Discovery) and fails construction
 		// when it names no bean, rather than silently dialing the static address.
-		backend, _ = center.Directory.Get(c.Discovery)
+		backend, _ = runtime.Directory.Get(c.Discovery)
 		if backend == nil {
 			return gormcore.Spec{}, errutil.Explain(nil, "gorm clickhouse: instance routes by service-name but cites discovery backend %q, which names no bean", c.Discovery)
 		}
@@ -158,7 +158,7 @@ func build(ctx context.Context, c Config, center *governance.Runtime) (gormcore.
 			opts.TLS = tlsCfg
 		}
 		if useDiscovery {
-			lb, _, derr := c.NewPickPool(ctx, backend, service, center.LoadBalance)
+			lb, _, derr := c.NewPickPool(ctx, backend, service, runtime.LoadBalance)
 			if derr != nil {
 				log.Error(ctx, log.TagAppDef, derr, "gorm clickhouse build discovery resolver failed")
 				return gormcore.Spec{}, derr

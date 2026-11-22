@@ -31,7 +31,6 @@ require (
 )
 
 require (
-	github.com/alicebob/miniredis/v2 v2.38.0
 	go-spring.org/cloud v0.0.0
 )
 

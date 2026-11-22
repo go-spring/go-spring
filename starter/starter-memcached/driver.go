@@ -61,7 +61,7 @@ import (
 // ${spring.memcached} is built through it, and per-instance differences are
 // expressed through [Config].
 type Driver interface {
-	CreateClient(ctx context.Context, name string, c Config, center *governance.Runtime) (*Client, error)
+	CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -88,20 +88,20 @@ type DefaultDriver struct{}
 // In mesh mode discovery is skipped entirely (the runtime reports in-process discovery as off): a sidecar owns
 // discovery+LB, so the client connects straight to the configured static
 // Servers list (the service's stable DNS address).
-func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, center *governance.Runtime) (*Client, error) {
+func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error) {
 	servers := c.Servers
 	var client *memcache.Client
 	// Mesh mode wins over a configured service-name: the sidecar owns
 	// discovery+LB, so the client uses the configured Servers list (the stable
 	// addresses) and no resolver is built.
-	if !center.UsesDiscovery(c.ServiceName) {
+	if !runtime.UsesDiscovery(c.ServiceName) {
 		client = memcache.New(servers...)
 	} else {
 		// Resolve the discovery backend this entry cites. The label rides on the
 		// config (c.Discovery, already carrying the family default); an entry
 		// routed by service-name that cites no existing backend fails here, at
 		// construction.
-		backend, _ := center.Directory.Get(c.Discovery)
+		backend, _ := runtime.Directory.Get(c.Discovery)
 		if backend == nil {
 			return nil, errutil.Explain(nil, "memcached: instance %q routes by service-name but cites discovery backend %q, which names no bean", name, c.Discovery)
 		}
@@ -122,13 +122,13 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, ce
 		}
 		client = memcache.NewFromSelector(newLiveServers(resolver))
 	}
-	if c.Timeout > 0 {
-		client.Timeout = c.Timeout
-	}
+	// No explicit Timeout: gomemcache's own default (100ms) is the
+	// transport-side floor — a governed call's ctx deadline governs the
+	// resilience layers, and the socket wait stays bounded by the driver.
 	if c.MaxIdleConns > 0 {
 		client.MaxIdleConns = c.MaxIdleConns
 	}
 	// NewClient is the only way to build a Client: identity and governance are
 	// both applied here, so the driver returns a client that is complete.
-	return NewClient(client, name, c.ServiceName, center), nil
+	return NewClient(client, name, c.ServiceName, c.TimeoutRetry, runtime), nil
 }

@@ -111,7 +111,7 @@ type Client struct {
 // Elasticsearch cluster rather than per request. Runtime.ExecutorFor resolves
 // the executor lazily, on each Execute, so the call order relative to the
 // center's wiring is irrelevant.
-func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Config, center *governance.Runtime) *Client {
+func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Config, runtime *governance.Runtime) *Client {
 	c := &Client{
 		Client: client,
 		cfg:    cfg,
@@ -126,8 +126,8 @@ func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Co
 		first = cfg.Addresses[0]
 	}
 	c.serviceLabel = label.ServiceLabel("elasticsearch", cfg.ServiceName, cfg.CloudID, first)
-	c.exec = center.ExecutorFor("elasticsearch", c.serviceLabel, nil)
-	c.prop = center.Traffic
+	c.exec = runtime.ExecutorFor("elasticsearch", c.serviceLabel, nil, cfg.TimeoutRetry)
+	c.prop = runtime.Traffic
 	c.installTransport()
 	return c
 }

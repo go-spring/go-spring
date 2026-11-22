@@ -52,6 +52,16 @@
     `cloud/bulkhead` 共享 → 顺序 bulkhead → rate → breaker → 跨重试持有 → 补 per-key 指标 →
     全局安全网按需再加；排队模式必须带 deadline 并在文档声明不可重入。
 
+- **F-7 `gs.Lazy` 槽位的销毁顺序无保证**（2026-11-21）。`Lazy[T]` 解析时（`injecting.go` 的
+  Step 3）通过 `getBean` 构造/填充目标，但 `lazyRef` 不记录持有槽位的 bean，`beanDepMap`
+  里因此没有 `owner → target` 这条依赖边；`getSortedDestroyers` 对两者的销毁顺序没有约束。
+  后果：若持有方（或注入方）的 `Close` 依赖这个延迟依赖，可能在它已被销毁之后才执行。
+  - *为什么暂缓*：槽位表达的正是“构造期不需要、运行期才用”的依赖，绝大多数 `Close`
+    只释放自身资源；目前没有真实案例。
+  - *修复形状*：`lazyRef` 增加 owner（`*gs_bean.BeanDefinition`），解析成功后
+    `stack.beanDepMap[owner].dependOn(target)`，让销毁排序覆盖这条边。
+  - *触发条件*：出现持有方 `Close` 需要访问其 Lazy 依赖的真实代码路径。
+
 ---
 
 ## 三、其它已知失败与受阻项

@@ -83,7 +83,7 @@ func TestGuardedConnRateLimit(t *testing.T) {
 			Policy:      ratelimit.Policy{Limiter: ratelimit.TokenBucketAlgorithm, RateLimit: 1, Burst: 1},
 		}},
 	}}})).Nil()
-	exec := m.Wrap("svc", nil)
+	exec := m.Wrap("svc", nil, resilience.TimeoutRetry{})
 
 	sc := &stubConn{}
 	conn := guardedConn{base: sc, slot: &clientSlot{exec: exec, service: "svc", prop: testProp}}

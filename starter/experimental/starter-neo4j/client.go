@@ -93,13 +93,13 @@ type Client struct {
 // [governance.Runtime.ExecutorFor] panics — never a graceful downgrade. Runtime.ExecutorFor resolves the executor
 // executor lazily, on each Execute, so the call order relative to
 // the center's wiring is irrelevant.
-func NewClient(client neo4j.DriverWithContext, cfg Config, center *governance.Runtime) *Client {
+func NewClient(client neo4j.DriverWithContext, cfg Config, runtime *governance.Runtime) *Client {
 	c := &Client{
 		DriverWithContext: client,
 	}
 	c.serviceLabel = label.ServiceLabel("neo4j", cfg.ServiceName, cfg.URI)
-	c.exec = center.ExecutorFor("neo4j", c.serviceLabel, nil)
-	c.prop = center.Traffic
+	c.exec = runtime.ExecutorFor("neo4j", c.serviceLabel, nil, cfg.TimeoutRetry)
+	c.prop = runtime.Traffic
 	return c
 }
 

@@ -161,7 +161,7 @@ type Config struct {
 // prop is the load-test convention bean — the application's when it provides
 // one, go-spring's default otherwise — which stamps the marker onto every
 // outbound request.
-func NewTransport(cfg Config, center *governance.Runtime, prop traffic.Propagator) (rt http.RoundTripper, close func() error, err error) {
+func NewTransport(cfg Config, runtime *governance.Runtime, prop traffic.Propagator) (rt http.RoundTripper, close func() error, err error) {
 
 	// Base dialer: an explicit Base wins; otherwise DefaultTransport, cloned with
 	// the configured TLS surface when enabled (nil BuildClient keeps system
@@ -199,16 +199,13 @@ func NewTransport(cfg Config, center *governance.Runtime, prop traffic.Propagato
 
 	closeFns := []func() error{}
 
-	var (
-		picker    *loadbalance.Chain // the addressing chain, armed below when discovery applies
-		fixedAddr string             // direct mode's pinned address, empty when discovery applies
-	)
+	var picker loadbalance.Picker // endpoint selection, armed below for both dynamic and static addressing
 
 	// Discovery + load balancing. Mesh mode wins over a configured service-name:
 	// the sidecar owns discovery+LB, so requests flow to whatever host the caller
 	// set (the service's stable mesh address). Freshness lives inside the
 	// discovery backend, so the resolver has no resources to release.
-	if center.UsesDiscovery(cfg.ServiceName) {
+	if runtime.UsesDiscovery(cfg.ServiceName) {
 		if cfg.Discovery == nil {
 			return nil, nil, errutil.Explain(nil, "httpx: service-name %q is set without a discovery backend", cfg.ServiceName)
 		}
@@ -232,20 +229,31 @@ func NewTransport(cfg Config, center *governance.Runtime, prop traffic.Propagato
 		// The resolver (bound by-name re-read of the backend snapshot) feeds the
 		// chain as its endpoint source, so it follows the naming service in real
 		// time.
-		chain, cerr := center.LoadBalance.Chain(context.Background(), resolver, cfg.service())
+		ch, cerr := runtime.LoadBalance.Chain(context.Background(), resolver, cfg.service())
 		if cerr != nil {
 			return nil, nil, cerr
 		}
-		picker = chain
+		picker = ch
 	} else if cfg.Addr != "" {
-		fixedAddr = cfg.Addr
+		// The static arm of the same seam (see [loadbalance.NewStaticPool]): a
+		// fixed-address client runs the same round/pick/settle machinery — no
+		// suspension (a fixed set has no recovery channel), failover exclusion
+		// intact — so every round stages the configured Addr as its peer and
+		// the routed transport rewrites onto it. An empty Addr leaves the
+		// request's own host untouched (the generated client's Target).
+		sp, serr := loadbalance.NewStaticPool(cfg.service(), cfg.Addr)
+		if serr != nil {
+			return nil, nil, errutil.Explain(serr, "httpx: fixed-address transport for %q", cfg.Addr)
+		}
+		picker = sp
 	}
-	// One routing transport serves both modes: with addressing in the chain,
-	// every ROUND stages its picked peer on the request context and the
-	// transport rewrites onto it — a retry re-picks and lands elsewhere. Direct
-	// mode stages no peer, so the configured address pins every request and
-	// callers need not set a Target on the generated client.
-	base = &routedTransport{base: base, fixedAddr: fixedAddr}
+	// One routing transport serves both modes: with addressing in the chain —
+	// governed or static — every ROUND stages its picked peer on the request
+	// context and the transport rewrites onto it; a retry re-picks and may land
+	// elsewhere (a one-address static pool always re-stages the same Addr). With
+	// no picker armed (an empty Addr), the request's own host is left untouched
+	// (the generated client's Target).
+	base = &routedTransport{base: base}
 
 	// Resilience wraps the routing transport so a retry re-picks
 	// the balancer and picks a fresh endpoint, and the breaker keys on
@@ -262,7 +270,7 @@ func NewTransport(cfg Config, center *governance.Runtime, prop traffic.Propagato
 	case cfg.Executor != nil:
 		raw = cfg.Executor
 	default:
-		raw = center.Resilience.Wrap(cfg.service(), nil)
+		raw = runtime.Resilience.Wrap(cfg.service(), nil, resilience.TimeoutRetry{})
 		managerOwned = true
 		// The chain's endpoint-selection half follows the governance rule through
 		// the registration its construction performed — the protection policy
@@ -291,13 +299,13 @@ func NewTransport(cfg Config, center *governance.Runtime, prop traffic.Propagato
 		exec = cfg.WrapExec(raw)
 	case cfg.Executor != nil:
 		exec = observability.WrapClientExecutor(
-			center.ClientFault.WrapClientExecutor(raw), "http", cfg.service(), center.ClientMetrics)
+			runtime.ClientFault.WrapClientExecutor(raw), "http", cfg.service(), runtime.ClientMetrics)
 	default:
-		inner := center.ClientFault.WrapClientExecutor(nil)
+		inner := runtime.ClientFault.WrapClientExecutor(nil)
 		if picker != nil {
 			inner = loadbalance.Wrap(picker, inner)
 		}
-		exec = center.Resilience.Wrap(cfg.service(), inner)
+		exec = runtime.Resilience.Wrap(cfg.service(), inner, resilience.TimeoutRetry{})
 	}
 	base = resilience.NewRoundTripper(base, exec, cfg.service(), func(req *http.Request) chain.Operation {
 		return callFor(req, prop)
@@ -355,20 +363,17 @@ func (t *trafficTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	return t.base.RoundTrip(req)
 }
 
-// routedTransport rewrites each request onto the endpoint the chain's
-// addressing stage picked for the round (staged on the request context, see
-// chain.RoundFrom): a retry re-picks, so it can land on another endpoint. With
-// no peer staged — direct mode, or a stack without addressing — the fixed
-// address pins every request, and an empty fixed address leaves the request's
-// own host untouched.
+// routedTransport rewrites each request onto the endpoint the addressing stage
+// picked for the round (staged on the request context, see chain.RoundFrom): a
+// retry re-picks, so it can land on another endpoint. With no peer staged — no
+// picker armed — the request's own host flows through untouched.
 type routedTransport struct {
-	base      http.RoundTripper
-	fixedAddr string
+	base http.RoundTripper
 }
 
 func (t *routedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	addr := t.fixedAddr
-	if rd, ok := chain.RoundFrom(req.Context()); ok && rd.Peer.Addr != "" {
+	addr := ""
+	if rd, ok := chain.RoundFrom(req.Context()); ok {
 		addr = rd.Peer.Addr
 	}
 	if addr == "" {

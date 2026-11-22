@@ -175,7 +175,7 @@ func newGuardedExec(t *testing.T, p ratelimit.Policy) chain.Executor {
 			Policy:      p,
 		}},
 	}}})).Nil()
-	inner := m.Wrap("svc", nil)
+	inner := m.Wrap("svc", nil, resilience.TimeoutRetry{})
 	return observability.WrapClientExecutor(inner, "cassandra", "cassandra:test", nil)
 }
 
@@ -278,7 +278,7 @@ func TestGuardRetriesTransient(t *testing.T) {
 		}},
 	}}})).Nil()
 	tail := &fakeTail{err: fakeRequestError{gocql.ErrCodeUnavailable}}
-	head := NewGuardQuery(tail, m.Wrap("svc", nil), "cassandra:test", "SELECT 1", testProp)
+	head := NewGuardQuery(tail, m.Wrap("svc", nil, resilience.TimeoutRetry{}), "cassandra:test", "SELECT 1", testProp)
 
 	assert.Error(t, head.Exec(context.Background())).Is(fakeRequestError{gocql.ErrCodeUnavailable})
 	assert.That(t, tail.execs).Equal(3)
@@ -310,7 +310,7 @@ func TestNormalQueryOutcomeDoesNotTripBreaker(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			tail := &fakeTail{err: normal}
-			head := NewGuardQuery(tail, m.Wrap("svc", nil), "cassandra:test", "SELECT 1", testProp)
+			head := NewGuardQuery(tail, m.Wrap("svc", nil, resilience.TimeoutRetry{}), "cassandra:test", "SELECT 1", testProp)
 			assert.Error(t, head.Exec(context.Background())).Is(normal)
 			// Had it counted, this second call would be short-circuited.
 			assert.Error(t, head.Exec(context.Background())).Is(normal)

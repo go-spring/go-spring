@@ -64,9 +64,9 @@ type AnotherNeo4jDriver struct {
 	StarterNeo4j.DefaultDriver
 }
 
-func (d AnotherNeo4jDriver) CreateClient(ctx context.Context, c StarterNeo4j.Config, center *governance.Runtime) (*StarterNeo4j.Client, error) {
+func (d AnotherNeo4jDriver) CreateClient(ctx context.Context, c StarterNeo4j.Config, runtime *governance.Runtime) (*StarterNeo4j.Client, error) {
 	log.Info(context.Background(), log.TagAppDef, "AnotherNeo4jDriver::CreateClient")
-	return d.DefaultDriver.CreateClient(ctx, c, center)
+	return d.DefaultDriver.CreateClient(ctx, c, runtime)
 }
 
 type Service struct {

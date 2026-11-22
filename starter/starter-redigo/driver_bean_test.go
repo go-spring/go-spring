@@ -22,6 +22,7 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance"
+	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/spring/gs"
 )
 
@@ -32,23 +33,23 @@ type recordingDriver struct {
 	called bool
 }
 
-func (d *recordingDriver) CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Pool, error) {
+func (d *recordingDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*gredis.Client, error) {
 	d.called = true
-	return NewPool(ctx, c, center)
+	return DefaultDriver{}.CreateClient(ctx, c, runtime)
 }
 
 // TestDriverBeanDefault proves that when no company Driver bean is provided the
 // pool still assembles — createPool falls back to the bundled DefaultDriver
 // internally (no default bean is registered). The redigo pool dials lazily, so
-// creating the pool bean (NewPool) needs no live redis.
+// creating the pool bean (NewClient) needs no live redis.
 func TestDriverBeanDefault(t *testing.T) {
 	gs.Web(false).Configure(func(app gs.App) {
 		app.Property("spring.redigo.instances.cache.addr", "127.0.0.1:6379")
 	}).RunTest(t, func(ts *struct {
-		Pool   *Pool  `autowire:"cache"`
-		Driver Driver `autowire:"?"`
+		Client *gredis.Client `autowire:"cache"`
+		Driver Driver         `autowire:"?"`
 	}) {
-		if ts.Pool == nil {
+		if ts.Client == nil {
 			t.Fatal("expected a wired pool via the internal DefaultDriver fallback")
 		}
 		if ts.Driver != nil {
@@ -66,9 +67,9 @@ func TestDriverBeanOverrideReachesPool(t *testing.T) {
 		app.Property("spring.redigo.instances.cache.addr", "127.0.0.1:6379")
 		app.Provide(func() Driver { return driver })
 	}).RunTest(t, func(ts *struct {
-		Pool *Pool `autowire:"cache"`
+		Client *gredis.Client `autowire:"cache"`
 	}) {
-		if ts.Pool == nil {
+		if ts.Client == nil {
 			t.Fatal("expected a wired pool")
 		}
 		if !driver.called {
@@ -88,9 +89,9 @@ func TestDriverBeanNamedSelection(t *testing.T) {
 		app.Provide(func() Driver { return &first }).Name("plain")
 		app.Provide(func() Driver { return &second }).Name("corp")
 	}).RunTest(t, func(ts *struct {
-		Pool *Pool `autowire:"cache"`
+		Client *gredis.Client `autowire:"cache"`
 	}) {
-		if ts.Pool == nil {
+		if ts.Client == nil {
 			t.Fatal("expected a wired pool")
 		}
 		if first.called || !second.called {
@@ -101,14 +102,14 @@ func TestDriverBeanNamedSelection(t *testing.T) {
 
 // captureDriver records the discovery backend each CreateClient resolved, so
 // tests can assert which backend label an entry named. The driver resolves the
-// label itself from the center's directory — the same act [NewPool] performs.
+// label itself from the center's directory — the same act [NewClient] performs.
 type captureDriver struct {
 	got discovery.Discovery
 }
 
-func (d *captureDriver) CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Pool, error) {
-	d.got, _ = center.Directory.Get(c.Discovery)
-	return NewPool(ctx, c, center)
+func (d *captureDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*gredis.Client, error) {
+	d.got, _ = runtime.Directory.Get(c.Discovery)
+	return DefaultDriver{}.CreateClient(ctx, c, runtime)
 }
 
 // TestDiscoveryDefaultFallback pins the two-layer citation semantics: an
@@ -127,9 +128,9 @@ func TestDiscoveryDefaultFallback(t *testing.T) {
 		app.Provide(func() discovery.Discovery { return def }).Name("etcd.main")
 		app.Provide(func() Driver { return dflt })
 	}).RunTest(t, func(ts *struct {
-		Pool *Pool `autowire:"cache"`
+		Client *gredis.Client `autowire:"cache"`
 	}) {
-		if ts.Pool == nil {
+		if ts.Client == nil {
 			t.Fatal("expected a wired pool")
 		}
 	})
@@ -147,9 +148,9 @@ func TestDiscoveryDefaultFallback(t *testing.T) {
 		app.Provide(func() discovery.Discovery { return ovr }).Name("consul.main")
 		app.Provide(func() Driver { return over })
 	}).RunTest(t, func(ts *struct {
-		Pool *Pool `autowire:"cache"`
+		Client *gredis.Client `autowire:"cache"`
 	}) {
-		if ts.Pool == nil {
+		if ts.Client == nil {
 			t.Fatal("expected a wired pool")
 		}
 	})

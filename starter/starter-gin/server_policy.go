@@ -43,9 +43,9 @@ import (
 // can tighten inbound governance without a restart, independently of every
 // outbound client's policy. The center composes the observe object around the
 // guard, so refusals emit span + counter + histogram + access log.
-func buildServerPolicy(cfg Config, center *governance.Runtime, prop traffic.Propagator) (gin.HandlerFunc, error) {
+func buildServerPolicy(cfg Config, runtime *governance.Runtime, prop traffic.Propagator) (gin.HandlerFunc, error) {
 	service := label.ServiceLabel("gin", cfg.Address)
-	in, err := center.InboundFor("gin", service)
+	in, err := runtime.InboundFor("gin", service)
 	if err != nil {
 		return nil, err
 	}

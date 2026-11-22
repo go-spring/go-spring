@@ -32,7 +32,6 @@ import (
 	"go-spring.org/cloud/traffic"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
-	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 )
 
 // Why a kit-backed Query entry (not a transparent driver wrapper):
@@ -73,7 +72,7 @@ func Query[T any](
 ) (T, error) {
 	op := operation(ctx, client.prop, "query", query)
 	op.Service = client.serviceLabel
-	return resilience.Run(ctx, client.exec, op,
+	return chain.Run(ctx, client.exec, op,
 		func(ctx context.Context, _ chain.Peer) (T, error) {
 			return neo4j.ExecuteQuery(ctx, client, query, parameters, newResultTransformer, settings...)
 		}, neo4jOptions...)
@@ -81,9 +80,9 @@ func Query[T any](
 
 // neo4jOptions is the call-outcome declaration every query shares: a client
 // error is a normal outcome, a transient error is retry-eligible.
-var neo4jOptions = []resilience.Option{
-	resilience.TolerateFunc(isClientError),
-	resilience.RetryOn(isRetriableError),
+var neo4jOptions = []chain.RunOption{
+	chain.AsSuccessIf(isClientError),
+	chain.RetryOn(isRetriableError),
 }
 
 // isRetriableError reports whether Neo4j classified the failure as transient
@@ -123,7 +122,7 @@ func isClientError(err error) bool {
 // and the layer falls back to its generic resilience.* signals.
 func RunWithResilience(ctx context.Context, client *Client, op chain.Operation, fn func(context.Context) error) error {
 	op.Service = client.serviceLabel
-	_, err := resilience.Run(ctx, client.exec, op, func(attemptCtx context.Context, _ chain.Peer) (struct{}, error) {
+	_, err := chain.Run(ctx, client.exec, op, func(attemptCtx context.Context, _ chain.Peer) (struct{}, error) {
 		return struct{}{}, fn(attemptCtx)
 	}, neo4jOptions...)
 	return err

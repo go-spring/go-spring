@@ -138,6 +138,17 @@ func (l TimeoutRetry) IsZero() bool {
 	return l == TimeoutRetry{}
 }
 
+// Conservative is the floor [Manager.Wrap] adopts, field-wise, for every
+// budget leg a declaration left at zero: a call must never run unbudgeted,
+// and the driver's socket guard is a floor for the silent case, not a
+// substitute for policy. Its Retry is deliberately zero — no retry is the
+// conservative choice for a leg the caller cannot know is idempotent. The
+// pushed document still overrides all of it.
+var Conservative = TimeoutRetry{
+	Timeout:        3 * time.Second,
+	ConnectTimeout: 1 * time.Second,
+}
+
 // TimeoutRetrySettings is the timeout/retry half of the outbound document, PUSHED whole: the
 // center hands it over and this package does the matching. This type IS the
 // document — the control-plane limits root binds it and hands it back unchanged
@@ -164,7 +175,7 @@ type TimeoutRetrySettings struct {
 // avoiding that is the configuration platform's job, not a check here.
 type TimeoutRetryService struct {
 	// Service is the label these rules apply to, exact-compare. Required.
-	Service string `value:"${service:=}" expr:"$ != ''"`
+	Service string `value:"${service}"`
 
 	// Rules are the limits for this service.
 	Rules []TimeoutRetryRule `value:"${rules:=}"`

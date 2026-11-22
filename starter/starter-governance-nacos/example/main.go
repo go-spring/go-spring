@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
@@ -111,7 +112,7 @@ func main() {
 		fmt.Println("Press Ctrl+C to stop.")
 
 		// The policy has no OnChanged hook, so polling is the observable.
-		exec := demo.Center.Resilience.Wrap("demo:service", nil)
+		exec := demo.Center.Resilience.Wrap("demo:service", nil, resilience.TimeoutRetry{})
 		go func() {
 			tk := time.NewTicker(time.Second)
 			defer tk.Stop()
@@ -138,7 +139,7 @@ func resolvedTimeout(exec chain.Executor) time.Duration {
 func runTest(d *demo) {
 	ctx := log.RootFields(log.String("data_id", dataID))
 	center := d.Center
-	exec := center.Resilience.Wrap("demo:service", nil)
+	exec := center.Resilience.Wrap("demo:service", nil, resilience.TimeoutRetry{})
 
 	// Cold load: the seeded document is already in effect.
 	timeout := resolvedTimeout(exec)

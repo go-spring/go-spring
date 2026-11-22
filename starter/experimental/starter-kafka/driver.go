@@ -60,7 +60,7 @@ import (
 // ${spring.kafka} is built through it, and per-instance differences are
 // expressed through [Config].
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*kgo.Client, error)
+	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*kgo.Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -75,7 +75,7 @@ type DefaultDriver struct{}
 // The per-message access log is no longer a client hook (the observe hook was
 // removed): the resilience executor emits it from the declared operation (see
 // observe.go and command.go), so the hook set here is kotel's alone.
-func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*kgo.Client, error) {
+func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*kgo.Client, error) {
 	kt := kotel.NewKotel(
 		kotel.WithTracer(kotel.NewTracer()),
 		kotel.WithMeter(kotel.NewMeter()),
@@ -119,7 +119,7 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governa
 	// drivers that need it, but the bundled default ignores it — governance is
 	// applied one step up, by [NewClient] while it wraps the client in its
 	// chain.
-	_ = center // see above
+	_ = runtime // see above
 	return cl, nil
 }
 

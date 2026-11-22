@@ -89,3 +89,7 @@ decision guide, and per-layer non-goals all live in
 ## Coding Style
 
 - Every source file must carry the Apache License header; see [LICENSE_HEADER](LICENSE_HEADER) for the template. -->
+
+## Testing
+
+- 测试禁用 miniredis。需要 Redis 的测试放在 `//go:build integration` 文件里，连接真实 `REDIS_ADDR`（默认 `127.0.0.1:6379`），每个用例使用唯一 key 前缀并在 Cleanup 中清理。

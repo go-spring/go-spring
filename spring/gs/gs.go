@@ -92,6 +92,7 @@ import (
 	"go-spring.org/spring/gs/internal/gs_cond"
 	"go-spring.org/spring/gs/internal/gs_dync"
 	"go-spring.org/spring/gs/internal/gs_init"
+	"go-spring.org/spring/gs/internal/gs_lazy"
 	"go-spring.org/stdlib/flatten"
 )
 
@@ -134,6 +135,26 @@ type Dync[T any] = gs_dync.Value[T]
 func As[T any]() reflect.Type {
 	return gs.As[T]()
 }
+
+/*********************************** lazy **********************************/
+
+// Lazy is a typed bean slot resolved at the end of wiring rather than while its
+// bean is constructed. Use it for a dependency that cannot exist yet — e.g. a
+// store whose backend is a client whose own governance depends on that store:
+//
+//	type Store struct{ client gs.Lazy[*redis.Client] }
+//
+//	func NewStore(c gs.Lazy[*redis.Client]) *Store { return &Store{client: c} }
+//	// at runtime — never from Init, which runs before the fill:
+//	c := s.client.Get()
+//
+// Because the slot is a type, it works on fields and constructor parameters
+// alike; its type argument must be a bean type. The tag on the declaration
+// still selects WHICH bean (name, nullability) — Lazy only says WHEN.
+//
+// [Lazy.IsSet] reports whether the fill has happened — for diagnostics and for
+// code that must not act before the fill.
+type Lazy[T any] = gs_lazy.Lazy[T]
 
 /************************************ arg ***********************************/
 

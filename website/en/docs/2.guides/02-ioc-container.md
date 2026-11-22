@@ -499,18 +499,23 @@ The `${...}` syntax itself also supports specifying default values. Because this
 
 ### Lazy Injection
 
-Lazy injection is mainly used to solve circular dependency problems in certain scenarios, and it only applies to struct field injection.
-To use it, add the `,lazy` marker in the tag.
+Lazy injection is mainly used to solve circular dependency problems in certain scenarios: a dependency that cannot exist yet when its consumer is constructed.
+Declare the dependency as `gs.Lazy[T]`; the container hands over a slot during wiring and fills it once all beans are wired.
 
 ```go
 type Service struct {
-	// Force this field to be injected lazily, after all non-lazy injections are completed.
-	Dep Dependency `autowire:",lazy"`
+	// Resolved after all beans are wired.
+	Dep gs.Lazy[Dependency]
+}
+
+func NewStore(client gs.Lazy[*redis.Client]) *Store {
+	// A constructor parameter works too — the reason this is a type, not a tag.
+	return &Store{client: client}
 }
 ```
 
-Note that fields marked as `lazy` are processed together after all non-lazy injections are complete.
-Because this is a separate phase, these fields remain empty during injection in the previous phase. Remember not to use them then.
+Slots are filled after all non-lazy injections are complete.
+Because this is a separate phase, a slot stays empty during injection in the previous phase, and `Get()` must not be called from an `Init` callback.
 
 ## Bean Types
 

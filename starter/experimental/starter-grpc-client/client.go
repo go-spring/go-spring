@@ -47,8 +47,8 @@ type Client struct {
 // NewClient builds the dialer over the runtime's authorities. The runtime bean is
 // provided by cloud/governance, whose control-plane roots arm its authorities, so it
 // is always present when the module is linked.
-func NewClient(center *governance.Runtime) (*Client, error) {
-	return NewClientFrom(center.Directory, center.LoadBalance), nil
+func NewClient(runtime *governance.Runtime) (*Client, error) {
+	return NewClientFrom(runtime.Directory, runtime.LoadBalance), nil
 }
 
 // NewClientFrom builds a dialer from authorities a caller already holds — the

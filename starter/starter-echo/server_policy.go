@@ -47,9 +47,9 @@ import (
 //
 // The label is "echo:<address>", the same one the fault middleware's sibling
 // tables use for this server, so one governance rule covers the whole inbound side.
-func buildServerPolicy(cfg Config, center *governance.Runtime, prop traffic.Propagator) (echo.MiddlewareFunc, error) {
+func buildServerPolicy(cfg Config, runtime *governance.Runtime, prop traffic.Propagator) (echo.MiddlewareFunc, error) {
 	service := label.ServiceLabel("echo", cfg.Address)
-	in, err := center.InboundFor("echo", service)
+	in, err := runtime.InboundFor("echo", service)
 	if err != nil {
 		return nil, err
 	}

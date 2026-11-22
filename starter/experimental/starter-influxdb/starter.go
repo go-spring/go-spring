@@ -80,7 +80,7 @@ var starterTag = log.RegisterAppTag("influxdb", "")
 // so the client is assembled complete in one step, with the resilience manager
 // required: the container supplies it via the runtime, so a center
 // without one fails at construction.
-func newClient(ctx *gs.ContextProvider, c Config, d Driver, center *governance.Runtime) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
 	log.Debug(ctx.Context, starterTag, "creating influxdb client", func() []log.Field {
 		return []log.Field{
 			log.String("url", c.ServerURL),
@@ -93,7 +93,7 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, center *governance.R
 	if d == nil {
 		d = DefaultDriver{}
 	}
-	w, err := d.CreateClient(ctx.Context, c, center)
+	w, err := d.CreateClient(ctx.Context, c, runtime)
 	if err != nil {
 		return nil, err
 	}

@@ -68,7 +68,7 @@ func newExec(t *testing.T, p any) chain.Executor {
 			}},
 		}}})).Nil()
 	}
-	return m.Wrap("svc", nil)
+	return m.Wrap("svc", nil, resilience.TimeoutRetry{})
 }
 
 // TestRunGuardRecordNotFoundNeverTripsBreaker is the gorm-specific nuance:

@@ -33,12 +33,12 @@ import (
 	"go-spring.org/cloud/experimental/loadtest"
 	"go-spring.org/spring/gs"
 
-	StarterGoRedis "go-spring.org/starter-go-redis"
+	gredis "go-spring.org/cloud/redis"
 )
 
 // Service is the root bean holding the autowired client instance "load".
 type Service struct {
-	Redis *StarterGoRedis.Client `autowire:"load"`
+	Redis *gredis.Client `autowire:"load"`
 }
 
 var (
@@ -71,10 +71,11 @@ func runLoad(s *Service) {
 	ctx := context.Background()
 	rdb := s.Redis
 	op := func(ctx context.Context) error {
-		if err := rdb.Set(ctx, "load", "v", 0).Err(); err != nil {
+		if _, err := rdb.NewCommand("SET", "load", "v").Result(ctx); err != nil {
 			return err
 		}
-		return rdb.Get(ctx, "load").Err()
+		_, err := rdb.NewCommand("GET", "load").Result(ctx)
+		return err
 	}
 	loadtest.Run(ctx, loadtest.Config{Concurrency: *concurrency, Duration: *duration}, op).Print(os.Stdout)
 	if !*manual {
@@ -102,3 +103,31 @@ func init() {
 	}
 	fmt.Println(workDir)
 }
+
+// redisString/redisInt64/redisTTL/pingErr adapt the family-floor DoContext
+// replies for this demo.
+func redisString(v any, err error) (string, error) {
+	if err != nil {
+		return "", err
+	}
+	s, _ := v.(string)
+	return s, nil
+}
+
+func redisInt64(v any, err error) (int64, error) {
+	if err != nil {
+		return 0, err
+	}
+	n, _ := v.(int64)
+	return n, nil
+}
+
+func redisTTL(v any, err error) (time.Duration, error) {
+	if err != nil {
+		return 0, err
+	}
+	n, _ := v.(int64)
+	return time.Duration(n) * time.Second, nil
+}
+
+func pingErr(_ any, err error) error { return err }

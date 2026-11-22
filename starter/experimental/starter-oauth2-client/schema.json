@@ -34,11 +34,6 @@
             "type": "string",
             "default": "auto"
           },
-          "timeout": {
-            "type": "string",
-            "description": "Duration string, e.g. '5s', '1m', '1h'",
-            "default": "0"
-          },
           "spring.oauth2.authcode.instances.auth-url": {
             "type": "string",
             "description": "Authorization endpoint per spring.oauth2.authcode.instances.<name> instance"

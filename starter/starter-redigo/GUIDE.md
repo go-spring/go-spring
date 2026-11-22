@@ -248,7 +248,7 @@ Driver bean；指定的 bean 不存在则启动失败）。
 type MyDriver struct{}
 
 func (MyDriver) CreateClient(ctx context.Context, c StarterRedigo.Config, center *governance.Runtime) (*StarterRedigo.Pool, error) {
-    // 复用标准装配，再按需定制（如 UseCommandInterceptor）；center 在 NewPool 内部应用。
+    // 复用标准装配，再按需定制（如 Use）；center 在 NewPool 内部应用。
     return StarterRedigo.NewPool(ctx, c, center)
 }
 ```
@@ -273,7 +273,7 @@ type CommandInterceptor func(next CommandHandler) CommandHandler
 ```go
 gs.Provide(func(s *Service) gs.Init {
     return func(ctx context.Context) {
-        s.Main.UseCommandInterceptor(func(next StarterRedigo.CommandHandler) StarterRedigo.CommandHandler {
+        s.Main.Use(func(next StarterRedigo.CommandHandler) StarterRedigo.CommandHandler {
             return func(ctx context.Context, cmd string, args []interface{}) (interface{}, error) {
                 // 例 1：本地缓存短路 GET，不打扰 Redis、不消耗熔断配额、不发 span
                 if cmd == "GET" {
@@ -291,7 +291,7 @@ gs.Provide(func(s *Service) gs.Init {
 
 ### 要记住的语义
 
-- **作用域是单池**：`UseCommandInterceptor` 注册到**这一个**池，可注册多条（先注册的在外层），不同池各自独立。请在流量到来前的 bean Init 里注册——折叠发生在每次拨号时，之后注册的只影响之后拨出的连接。
+- **作用域是单池**：`Use` 注册到**这一个**池，可注册多条（先注册的在外层），不同池各自独立。请在流量到来前的 bean Init 里注册——折叠发生在每次拨号时，之后注册的只影响之后拨出的连接。
 - **钩子在最外层**：在 observe span 和 resilience executor **之前**。所以短路时**不发 span、不消耗限流/熔断配额**——本地命中不该被记成一次 Redis 调用。想让命令计入熔断的观察型钩子，必须调 `next`。
 - **`next` 返回的错误**：`redis.ErrNil`（未命中）、`ErrRateLimited`/`ErrCircuitOpen`/`ErrBulkheadFull` 都会原样回到钩子，你可以翻译或吞掉。
 - **不注册零开销**：没注册时 `Conn` 直接走内置路径，无额外间接调用。

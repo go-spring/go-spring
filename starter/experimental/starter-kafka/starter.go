@@ -95,7 +95,7 @@ const pingTimeout = 10 * time.Second
 // point; the ctor hands it to the driver, which applies its authorities while
 // building.
 func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
-	center *governance.Runtime, obsFactory observability.Metrics) (*Client, error) {
+	runtime *governance.Runtime, obsFactory observability.Metrics) (*Client, error) {
 	log.Debug(ctx.Context, log.TagAppDef, "creating kafka client", func() []log.Field {
 		return []log.Field{
 			log.String("brokers", c.Brokers),
@@ -108,7 +108,7 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
 	if d == nil {
 		d = DefaultDriver{}
 	}
-	raw, err := d.CreateClient(ctx.Context, c, center)
+	raw, err := d.CreateClient(ctx.Context, c, runtime)
 	if err != nil {
 		log.Error(ctx.Context, log.TagAppDef, err, "kafka: create client failed")
 		return nil, errutil.Explain(err, "failed to create kafka client: %s", c.Brokers)
@@ -119,7 +119,7 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
 	// goes straight to the raw client on purpose: it is a connectivity check,
 	// not business traffic, so it must not spend limiter/breaker budget. A
 	// failure abandons the client, chain and all.
-	cl := NewClient(raw, c.Brokers, center.Traffic, obsFactory)
+	cl := NewClient(raw, c.Brokers, runtime.Traffic, obsFactory)
 	if c.Ping {
 		pingCtx, cancel := context.WithTimeout(ctx.Context, pingTimeout)
 		defer cancel()

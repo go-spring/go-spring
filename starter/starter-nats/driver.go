@@ -57,7 +57,7 @@ import (
 // ${spring.nats} is built through it, and per-instance differences are expressed
 // through [Config].
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Conn, error)
+	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Conn, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface. Observe
@@ -77,7 +77,7 @@ type DefaultDriver struct {
 // A custom Driver that omits the handlers therefore reports no connection-layer
 // events at all, rather than losing them to a starter-side override: nats.Conn's
 // Set*Handler methods replace a slot, so the two cannot be layered.
-func (d DefaultDriver) CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Conn, error) {
+func (d DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Conn, error) {
 	// Connection-layer events are counted as well as logged, from this one
 	// place (see connStateCounter for why the pair cannot be split).
 	connState, err := newConnStateCounterWith(d.Observe)
@@ -145,7 +145,7 @@ func (d DefaultDriver) CreateClient(ctx context.Context, c Config, center *gover
 	// NewConn is the only way to build a Conn: identity and the governance
 	// executor are both applied here, so the driver returns a connection that is
 	// complete (see [Driver]).
-	conn := NewConn(nc, c.URL, center.Traffic, d.Ops)
+	conn := NewConn(nc, c.URL, runtime.Traffic, d.Ops)
 	// JetStream is derived from the same connection rather than opening a second
 	// one, and it is part of the assembled client: a failure here discards the
 	// connection rather than leaking it.
@@ -175,7 +175,7 @@ func (d DefaultDriver) CreateClient(ctx context.Context, c Config, center *gover
 // resilience manager required: the container supplies it via the governance
 // center, so a center without one fails at construction.
 func newConn(ctx *gs.ContextProvider, name string, c Config, d Driver,
-	center *governance.Runtime, obs Observer, ops observability.Metrics) (*Conn, error) {
+	runtime *governance.Runtime, obs Observer, ops observability.Metrics) (*Conn, error) {
 	// The connection's identity rides on a context derived here: every line
 	// below carries it without repeating it. The provider's own context is left
 	// alone — that one is the shared application context, not this
@@ -192,7 +192,7 @@ func newConn(ctx *gs.ContextProvider, name string, c Config, d Driver,
 	if d == nil {
 		d = DefaultDriver{Observe: obs, Ops: ops}
 	}
-	conn, err := d.CreateClient(ctx.Context, c, center)
+	conn, err := d.CreateClient(ctx.Context, c, runtime)
 	if err != nil {
 		log.Error(cctx, log.TagAppDef, err, "nats: create client failed")
 		return nil, errutil.Explain(err, "failed to create nats client: %s", c.URL)

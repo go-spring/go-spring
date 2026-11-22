@@ -55,7 +55,7 @@ func TestProviderIsSelectableAlgorithm(t *testing.T) {
 	}
 	apply(1)
 
-	exec := mgr.Wrap("svc-fusion", nil)
+	exec := mgr.Wrap("svc-fusion", nil, resilience.TimeoutRetry{})
 	run := func() error {
 		return exec.Execute(context.Background(), chain.Operation{Service: "svc-fusion"}, new(chain.Recorder),
 			func(context.Context, *chain.Round) error { return nil })

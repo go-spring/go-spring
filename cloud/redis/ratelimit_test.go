@@ -1,0 +1,161 @@
+/*
+ * Copyright 2025 The Go-Spring Authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package redis
+
+import (
+	"context"
+	"testing"
+
+	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/capability/matcher"
+	"go-spring.org/cloud/governance/capability/ratelimit"
+	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
+	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	"go-spring.org/cloud/traffic"
+	"go-spring.org/stdlib/testing/assert"
+)
+
+// testPropRL is the traffic convention these tests run under.
+var testPropRL = traffic.NewDefaultPropagator(traffic.DefaultBinding())
+
+// stubTerm counts the governed calls and answers with the canned script
+// reply; the other seams are irrelevant to the rate-limit tests.
+type stubTerm struct {
+	calls int
+	reply int64
+}
+
+func (s *stubTerm) Do(_ context.Context, _ string, b *CmdBase) error {
+	s.calls++
+	b.SetResult(s.reply, nil)
+	return nil
+}
+func (*stubTerm) Batch(_ context.Context, _ string, _ []*CmdBase) error { panic("unused") }
+func (*stubTerm) Close() error                                          { return nil }
+func (*stubTerm) Stats() connpool.PoolStats                             { return connpool.PoolStats{} }
+
+// lazyClient is a filled [LazyClient] for tests.
+type lazyClient struct{ c *Client }
+
+func (s lazyClient) Get() *Client { return s.c }
+func (s lazyClient) IsSet() bool  { return s.c != nil }
+
+// TestOverLimitCacheServesDenialsFromMemory pins the over-limit cache: once
+// the store denies, denials within [overLimitCacheTTL] cost no Redis call,
+// while a grant (a spend) always reaches the store.
+func TestOverLimitCacheServesDenialsFromMemory(t *testing.T) {
+	stub := &stubTerm{reply: 0} // the script denies
+	c := NewClient(testRuntime(), ClientConfig{System: "redis", Service: "redis:test"}, stub)
+	p, err := NewRateLimitProvider(lazyClient{c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lim, err := p.New(TokenBucketLimiter, "cache")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pol := ratelimit.Policy{RateLimit: 1, Burst: 1}
+
+	for range 3 {
+		ok, aerr := lim.Allow(context.Background(), pol, 1)
+		assert.Error(t, aerr).Nil()
+		assert.That(t, ok).False()
+	}
+	// The first denial asked the store; the next two were served warm.
+	assert.Number(t, stub.calls).Equal(1)
+
+	stub.reply = 1 // the store would now grant...
+	ok, _ := lim.Allow(context.Background(), pol, 1)
+	assert.That(t, ok).False() // ...but the warm denial still stands
+	assert.Number(t, stub.calls).Equal(1)
+}
+
+// settableProvider is a test shim holding the real provider until the client
+// it rides exists — the factory is fixed at construction, the store is not.
+type settableProvider struct {
+	p     ratelimit.Provider
+	kinds []string
+}
+
+func (s *settableProvider) Algorithms() []string { return s.kinds }
+func (s *settableProvider) New(algorithm, scope string) (ratelimit.Limiter, error) {
+	return s.p.New(algorithm, scope)
+}
+
+// TestStoreDoesNotLimitItself pins the re-entrancy exclusion: the store rides
+// the client's FULL governed path, and that client's own label carries a
+// rate rule. Without the limiting mark (see resilience's chargeRate) the
+// store's call would charge the very limiter issuing it — infinite
+// recursion. With it, the store's charge beneath a charge skips itself and
+// the call settles.
+func TestStoreDoesNotLimitItself(t *testing.T) {
+	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := resilience.NewManager(fact)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The self-loop needs ONE client that both carries the rule and backs
+	// the store; the factory is fixed at construction, so a settable
+	// provider breaks the wiring cycle the way DI order does in production.
+	late := &settableProvider{kinds: []string{TokenBucketLimiter}}
+	fact, err = ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider(), late})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err = resilience.NewManager(fact)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stub := &stubTerm{reply: 1} // the script grants
+	c := NewClient(&governance.Runtime{
+		Resilience:  m,
+		ClientFault: clientfault.NewManager(),
+		Traffic:     testPropRL,
+	}, ClientConfig{System: "redis", Service: "redis:test"}, stub)
+	p, err := NewRateLimitProvider(lazyClient{c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	late.p = p // the label's limiter now IS this store
+	aerr2 := m.ApplyRateLimit(resilience.RateLimitSettings{Services: []resilience.RateLimitService{{
+		Service: "redis:test",
+		Rules: []resilience.RateLimitRule{{
+			ActionMatch: matcher.ActionMatch{Exact: matcher.ServiceScopeAction},
+			Policy:      ratelimit.Policy{Limiter: TokenBucketLimiter, RateLimit: 1, Burst: 1},
+		}},
+	}}})
+	if aerr2 != nil {
+		t.Fatalf("apply: %v", aerr2)
+	}
+
+	lim, err := p.New(TokenBucketLimiter, "self")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ok, aerr := lim.Allow(context.Background(), ratelimit.Policy{RateLimit: 1, Burst: 1}, 1)
+	assert.Error(t, aerr).Nil()
+	assert.That(t, ok).True()
+	// The store's own governed call ran (its charge skipped itself); nothing
+	// recursed.
+	assert.Number(t, stub.calls).Equal(2)
+}

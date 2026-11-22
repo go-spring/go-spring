@@ -32,6 +32,7 @@ import (
 	"go-spring.org/spring/gs/internal/gs"
 	"go-spring.org/spring/gs/internal/gs_bean"
 	"go-spring.org/spring/gs/internal/gs_dync"
+	"go-spring.org/spring/gs/internal/gs_lazy"
 	"go-spring.org/spring/gs/internal/gs_util"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
@@ -80,9 +81,7 @@ func (c *Injecting) RefreshProperties(ctx context.Context, p flatten.Storage) er
 //
 //  1. Builds indexes for bean lookup by name and type.
 //  2. Wires all root beans (entry points of the dependency graph), recursively wiring dependencies.
-//  3. Handles fields tagged with ',lazy' for deferred injection.
-//     Note: lazy wiring only applies to explicitly marked fields and does not
-//     resolve arbitrary circular dependencies.
+//  3. Resolves Lazy-typed slots (deferred dependencies) recorded during wiring.
 //  4. Registers destroyer callbacks for beans in dependency-safe order.
 //  5. Cleans up metadata.
 //
@@ -138,15 +137,27 @@ func (c *Injecting) Refresh(roots, beans []*gs_bean.BeanDefinition) (err error) 
 			return err
 		}
 	}
-	r.state = gs.Refreshed
 
-	// Step 3: Wire lazy-injected fields deferred during step 2.
-	for _, f := range stack.lazyFields {
-		tag := strings.TrimSuffix(f.tag, ",lazy")
-		if err = r.autowire(f.value, tag, stack); err != nil {
-			return gs.WrapInjectErr(f.bean.String(), err)
+	// Step 3: Fill the Lazy-typed slots recorded during wiring. It still runs
+	// while Refreshing so a slot can construct the bean it names, even one
+	// nothing else pulled; a nullable slot with no bean gets the zero value.
+	// Resolution can record further slots, so len is re-read every iteration on
+	// purpose — a range would snapshot the slice and miss them. Hard (non-Lazy)
+	// cycles still fail in wireBean.
+	var b *gs_bean.BeanDefinition
+	for i := 0; i < len(stack.lazyRefs); i++ {
+		ref := stack.lazyRefs[i]
+		if b, err = r.getBean(ref.value.Type(), ref.tag, stack); err != nil {
+			return gs.WrapInjectErr(ref.value.Type().String(), err, "lazy dependency cannot be resolved")
 		}
+		if b == nil {
+			ref.value.Set(reflect.Zero(ref.value.Type()))
+			continue
+		}
+		ref.value.Set(b.GetValue())
 	}
+
+	r.state = gs.Refreshed
 
 	// Step 4: Collect destroyer callbacks in dependency-safe order.
 	c.destroyers, err = stack.getSortedDestroyers()
@@ -162,7 +173,6 @@ func (c *Injecting) Refresh(roots, beans []*gs_bean.BeanDefinition) (err error) 
 		return []log.Field{
 			log.Int("beans_wired", len(stack.beanDepMap)),
 			log.Int("destroyers", len(c.destroyers)),
-			log.Int("lazy_fields", len(stack.lazyFields)),
 		}
 	})
 	return nil
@@ -476,13 +486,33 @@ func (c *Injector) getBeans(t reflect.Type, tags []WireTag, nullable bool,
 // autowire injects dependencies into the given reflect.Value according to the tag string.
 // - Supports single beans, slices, and maps.
 // - Resolves placeholders (e.g., ${...}) from configuration.
-// - Honors lazy or nullable tags, including forceAutowireIsNullable setting.
+// - Honors nullable tags, including the forceAutowireIsNullable setting.
 // - Populates slices/maps with wired bean values, sorting slices by bean name.
+// - Records Lazy-typed slots for the resolution pass instead of resolving them here.
 func (c *Injector) autowire(v reflect.Value, str string, stack *Stack) error {
 	// Resolve placeholder expressions (e.g., ${...}) from configuration
 	str, err := conf.Resolve(c.props.Data(), str)
 	if err != nil {
 		return err
+	}
+
+	// A Lazy-typed slot is recorded, not resolved: the handle is handed over now
+	// and filled by the resolution pass in [Injecting.Refresh]. Because the slot
+	// is a type, it works on constructor parameters as well as fields; recording
+	// needs the slot's address, which every injection target (field or argument
+	// storage) provides.
+	if v.CanAddr() && gs_lazy.IsLazy(v.Type()) {
+		value := v.Addr().Interface().(gs_lazy.Value)
+		if !typeutil.IsBeanType(value.Type()) {
+			return errutil.Explain(nil, "lazy slot target %s is not a bean type", value.Type())
+		}
+		value.Alloc() // the cell must exist before the caller copies the slot
+		tag := parseWireTag(str)
+		if c.forceAutowireIsNullable {
+			tag.nullable = true
+		}
+		stack.lazyRefs = append(stack.lazyRefs, lazyRef{value: value, tag: tag})
+		return nil
 	}
 
 	switch v.Kind() {
@@ -585,7 +615,7 @@ func (c *Injector) wireBean(b *gs_bean.BeanDefinition, stack *Stack) error {
 
 	// If the bean is already being created (StatusCreating), we have a circular dependency
 	// because it's already in the current call stack and being re-entered recursively.
-	// Circular dependencies cannot be resolved without lazy injection.
+	// Circular dependencies cannot be resolved without a Lazy slot.
 	if b.GetStatus() == gs_bean.StatusCreating {
 		err := errutil.Explain(nil, "circular autowire dependency detected")
 		return gs.WrapInjectErr(b.String(), err)
@@ -747,7 +777,6 @@ func (c *Injector) wireBeanValue(b *gs_bean.BeanDefinition, stack *Stack) error 
 // - Handles 'autowire' and 'inject' tags for dependency injection.
 // - Handles 'value' tags for configuration binding.
 // - Supports anonymous/embedded structs recursively.
-// - Defers lazy injection fields by appending to the stack's lazyFields.
 func (c *Injector) wireStruct(b *gs_bean.BeanDefinition, v reflect.Value, t reflect.Type, opt conf.BindParam, stack *Stack) error {
 	for i := range t.NumField() {
 		ft := t.Field(i)
@@ -766,14 +795,8 @@ func (c *Injector) wireStruct(b *gs_bean.BeanDefinition, v reflect.Value, t refl
 			tag, ok = ft.Tag.Lookup("inject")
 		}
 		if ok {
-			// Handle lazy-injected fields
-			if strings.HasSuffix(tag, ",lazy") {
-				f := LazyField{bean: b, value: fv, path: fieldPath, tag: tag}
-				stack.lazyFields = append(stack.lazyFields, f)
-			} else {
-				if err := c.autowire(fv, tag, stack); err != nil {
-					return gs.WrapInjectErr(b.String(), err)
-				}
+			if err := c.autowire(fv, tag, stack); err != nil {
+				return gs.WrapInjectErr(b.String(), err)
 			}
 			continue
 		}
@@ -833,12 +856,12 @@ func (d *beanDep) dependOn(b *gs_bean.BeanDefinition) {
 	d.depends = append(d.depends, b)
 }
 
-// LazyField represents a field in a struct that should be injected lazily.
-type LazyField struct {
-	bean  *gs_bean.BeanDefinition // The bean that owns this field
-	value reflect.Value           // The field value that will be injected later
-	path  string                  // Hierarchical path of the field
-	tag   string                  // Original tag (e.g. "autowire") for this field
+// lazyRef is one Lazy-typed slot encountered during wiring: the slot and the
+// tag selecting its bean (name/nullability). The resolution pass in
+// [Injecting.Refresh] drains these after the roots are wired.
+type lazyRef struct {
+	value gs_lazy.Value
+	tag   WireTag
 }
 
 // Stack holds per-refresh state used while wiring beans.
@@ -858,7 +881,7 @@ type Stack struct {
 	beanStack  []*gs_bean.BeanDefinition
 	beanCycle  map[*gs_bean.BeanDefinition]struct{}
 	beanDepMap map[*gs_bean.BeanDefinition]*beanDep
-	lazyFields []LazyField // Fields deferred due to lazy injection
+	lazyRefs   []lazyRef // Lazy-typed slots filled after wiring
 }
 
 // NewStack creates the per-refresh wiring state.

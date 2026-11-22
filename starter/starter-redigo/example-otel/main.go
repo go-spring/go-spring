@@ -39,6 +39,7 @@ import (
 
 	"github.com/gomodule/redigo/redis"
 	"go-spring.org/cloud/governance"
+	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-otel"
@@ -58,17 +59,17 @@ func init() {
 // AnotherRedisDriver is a custom implementation of the Driver interface.
 type AnotherRedisDriver struct{}
 
-func (AnotherRedisDriver) CreateClient(ctx context.Context, c StarterRedigo.Config, center *governance.Runtime) (*StarterRedigo.Pool, error) {
+func (AnotherRedisDriver) CreateClient(ctx context.Context, c StarterRedigo.Config, runtime *governance.Runtime) (*gredis.Client, error) {
 	log.Info(context.Background(), log.TagAppDef, "AnotherRedisDriver::CreateClient")
 	// Delegate to the standard one-shot assembly, then the driver could
-	// customize the pool via its public API (e.g. UseCommandInterceptor). center
-	// carries the container's facilities, applied inside NewPool.
-	return StarterRedigo.NewPool(ctx, c, center)
+	// customize the pool via its public API (e.g. Use). center
+	// carries the container's facilities, applied inside NewClient.
+	return StarterRedigo.DefaultDriver{}.CreateClient(ctx, c, runtime)
 }
 
 type Service struct {
-	Redis          *StarterRedigo.Pool `autowire:"cache"`
-	DiscoveryRedis *StarterRedigo.Pool `autowire:"discovery"`
+	Redis          *gredis.Client `autowire:"cache"`
+	DiscoveryRedis *gredis.Client `autowire:"discovery"`
 }
 
 var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
@@ -90,9 +91,9 @@ func main() {
 	// Define a handler to GET a Redis key value.
 	http.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
 		s := svrBean.Interface().(*Service)
-		c := s.Redis.Get()
+		c := s.Redis
 		defer func() { _ = c.Close() }()
-		str, err := redis.String(c.Do("GET", "key"))
+		str, err := redis.String(c.NewCommand("GET", "key").Result(context.Background()))
 		if err != nil {
 			_, _ = w.Write([]byte(err.Error()))
 			return
@@ -103,9 +104,9 @@ func main() {
 	// Define a handler to SET a Redis key value.
 	http.HandleFunc("/set", func(w http.ResponseWriter, r *http.Request) {
 		s := svrBean.Interface().(*Service)
-		c := s.Redis.Get()
+		c := s.Redis
 		defer func() { _ = c.Close() }()
-		str, err := redis.String(c.Do("SET", "key", "value"))
+		str, err := redis.String(c.NewCommand("SET", "key", "value").Result(context.Background()))
 		if err != nil {
 			_, _ = w.Write([]byte(err.Error()))
 			return
@@ -116,9 +117,9 @@ func main() {
 	// Define a handler to INCR a Redis counter key.
 	http.HandleFunc("/incr", func(w http.ResponseWriter, r *http.Request) {
 		s := svrBean.Interface().(*Service)
-		c := s.Redis.Get()
+		c := s.Redis
 		defer func() { _ = c.Close() }()
-		n, err := redis.Int(c.Do("INCR", "counter"))
+		n, err := redis.Int(c.NewCommand("INCR", "counter").Result(context.Background()))
 		if err != nil {
 			_, _ = w.Write([]byte(err.Error()))
 			return
@@ -129,9 +130,9 @@ func main() {
 	// Define a handler to inspect a key's TTL.
 	http.HandleFunc("/ttl", func(w http.ResponseWriter, r *http.Request) {
 		s := svrBean.Interface().(*Service)
-		c := s.Redis.Get()
+		c := s.Redis
 		defer func() { _ = c.Close() }()
-		ttl, err := redis.Int(c.Do("TTL", "key"))
+		ttl, err := redis.Int(c.NewCommand("TTL", "key").Result(context.Background()))
 		if err != nil {
 			_, _ = w.Write([]byte(err.Error()))
 			return
@@ -156,28 +157,28 @@ func main() {
 
 func runTest(s *Service) {
 	ctx := context.Background()
-	c := s.Redis.Get()
+	c := s.Redis
 	defer func() { _ = c.Close() }()
 
 	// Feature 1: String SET/GET.
-	if _, err := redis.String(c.Do("SET", "key", "value")); err != nil {
+	if _, err := redis.String(c.NewCommand("SET", "key", "value").Result(context.Background())); err != nil {
 		log.Error(ctx, log.TagAppDef, err, "SET failed")
 		os.Exit(1)
 	}
-	v, err := redis.String(c.Do("GET", "key"))
+	v, err := redis.String(c.NewCommand("GET", "key").Result(context.Background()))
 	if err != nil || v != "value" {
 		log.Error(ctx, log.TagAppDef, err, "GET failed: v", log.String("v", v))
 		os.Exit(1)
 	}
 
 	// Feature 2: INCR counter — reset then increment three times.
-	if _, err := c.Do("DEL", "counter"); err != nil {
+	if _, err := c.NewCommand("DEL", "counter").Result(context.Background()); err != nil {
 		log.Error(ctx, log.TagAppDef, err, "DEL counter failed")
 		os.Exit(1)
 	}
 	var n int
 	for i := 0; i < 3; i++ {
-		n, err = redis.Int(c.Do("INCR", "counter"))
+		n, err = redis.Int(c.NewCommand("INCR", "counter").Result(context.Background()))
 		if err != nil {
 			log.Error(ctx, log.TagAppDef, err, "INCR failed")
 			os.Exit(1)
@@ -189,15 +190,15 @@ func runTest(s *Service) {
 	}
 
 	// Feature 3: EXPIRE + TTL.
-	if _, err := redis.String(c.Do("SET", "ttl-key", "ttl-value")); err != nil {
+	if _, err := redis.String(c.NewCommand("SET", "ttl-key", "ttl-value").Result(context.Background())); err != nil {
 		log.Error(ctx, log.TagAppDef, err, "SET ttl-key failed")
 		os.Exit(1)
 	}
-	if _, err := c.Do("EXPIRE", "ttl-key", 30); err != nil {
+	if _, err := c.NewCommand("EXPIRE", "ttl-key", 30).Result(context.Background()); err != nil {
 		log.Error(ctx, log.TagAppDef, err, "EXPIRE failed")
 		os.Exit(1)
 	}
-	ttl, err := redis.Int(c.Do("TTL", "ttl-key"))
+	ttl, err := redis.Int(c.NewCommand("TTL", "ttl-key").Result(context.Background()))
 	if err != nil || ttl <= 0 || ttl > 30 {
 		log.Error(ctx, log.TagAppDef, err, "TTL out of range: ttl", log.Any("ttl", ttl))
 		os.Exit(1)
@@ -206,13 +207,13 @@ func runTest(s *Service) {
 	fmt.Println("Response from server:", v, "counter:", n, "ttl:", ttl)
 
 	// Feature 4: the discovery-backed client.
-	dc := s.DiscoveryRedis.Get()
+	dc := s.DiscoveryRedis
 	defer func() { _ = dc.Close() }()
-	if _, err := redis.String(dc.Do("SET", "disc-key", "disc-value")); err != nil {
+	if _, err := redis.String(dc.NewCommand("SET", "disc-key", "disc-value").Result(context.Background())); err != nil {
 		log.Error(ctx, log.TagAppDef, err, "discovery SET failed")
 		os.Exit(1)
 	}
-	dv, err := redis.String(dc.Do("GET", "disc-key"))
+	dv, err := redis.String(dc.NewCommand("GET", "disc-key").Result(context.Background()))
 	if err != nil || dv != "disc-value" {
 		log.Error(ctx, log.TagAppDef, err, "discovery GET failed: v", log.String("dv", dv))
 		os.Exit(1)
@@ -220,7 +221,7 @@ func runTest(s *Service) {
 	fmt.Println("Response from discovered server:", dv)
 
 	// Feature 5: health check + pool monitoring.
-	if _, err := c.Do("PING"); err != nil {
+	if _, err := c.NewCommand("PING").Result(context.Background()); err != nil {
 		log.Error(ctx, log.TagAppDef, err, "health ping failed")
 		os.Exit(1)
 	}

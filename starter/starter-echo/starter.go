@@ -87,7 +87,7 @@ type SimpleEchoServer struct {
 // policy and its fault authority backs the inbound fault
 // middleware, both handed to applyMiddlewares. prop is the load-test convention bean — the application.s when it provides
 // one, go-spring.s default otherwise — handed to the inbound LoadTest middleware.
-func NewSimpleEchoServer(register RouterRegister, outer EngineMiddleware, cfg Config, center *governance.Runtime, prop traffic.Propagator) (*SimpleEchoServer, error) {
+func NewSimpleEchoServer(register RouterRegister, outer EngineMiddleware, cfg Config, runtime *governance.Runtime, prop traffic.Propagator) (*SimpleEchoServer, error) {
 	e := echo.New()
 	e.HideBanner = true
 
@@ -98,7 +98,7 @@ func NewSimpleEchoServer(register RouterRegister, outer EngineMiddleware, cfg Co
 		outer(e)
 	}
 
-	if err := applyMiddlewares(e, cfg, center, prop); err != nil {
+	if err := applyMiddlewares(e, cfg, runtime, prop); err != nil {
 		return nil, err
 	}
 

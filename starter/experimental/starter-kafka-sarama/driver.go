@@ -57,7 +57,7 @@ import (
 // ${spring.kafka-sarama} is built through it, and per-instance differences are
 // expressed through [Config].
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, center *governance.Runtime) (sarama.Client, error)
+	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (sarama.Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -71,7 +71,7 @@ type DefaultDriver struct {
 // attaches its resilience executor from center (see AttachGovernance), so the driver
 // returns a client that is complete. The startup broker-validation is the
 // starter's lifecycle concern and runs afterwards (see newClient in client.go).
-func (d DefaultDriver) CreateClient(ctx context.Context, c Config, center *governance.Runtime) (sarama.Client, error) {
+func (d DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (sarama.Client, error) {
 	cfg := sarama.NewConfig()
 	if c.Version != "" {
 		v, err := sarama.ParseKafkaVersion(c.Version)

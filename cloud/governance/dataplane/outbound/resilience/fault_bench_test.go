@@ -46,7 +46,7 @@ func benchExec(b *testing.B) chain.Executor {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { _ = m.Close() })
-	return m.Wrap("svc", nil)
+	return m.Wrap("svc", nil, TimeoutRetry{})
 }
 
 // faultWrapped puts the injector around raw, armed with conf.

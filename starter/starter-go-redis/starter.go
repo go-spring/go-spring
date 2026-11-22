@@ -20,12 +20,10 @@ import (
 	"context"
 	"time"
 
-	"go-spring.org/cloud/governance"
-
-	"github.com/redis/go-redis/extra/redisotel/v9"
-	"github.com/redis/go-redis/v9"
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/cache"
+	"go-spring.org/cloud/governance"
+	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -34,15 +32,16 @@ import (
 )
 
 func init() {
+	// The bundled driver is a DEFAULT bean, not a nil fallback: a company
+	// Driver bean takes precedence (OnMissingBean), so the constructor below
+	// can require one — under gs the Driver is never nil.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Condition(gs.OnMissingBean[Driver]()).Caller(1)
+
 	// Register Redis clients as a group, one per entry under "${spring.go-redis}".
 	//
-	// Unlike a plain gs.Group, the bean type is chosen per entry from its Mode:
-	// single/sentinel entries register a *Client over a *redis.Client, cluster
-	// entries register a *Client over a *redis.ClusterClient (go-redis returns
-	// distinct raw types for the two; the wrapper hides that difference, so both
-	// register the same *Client bean type). A single Group cannot mix return
-	// types, so we bind the map ourselves and dispatch. Switching a client to
-	// cluster is then a pure in-config change.
+	// Every entry registers the family's *gredis.Client over a single-node
+	// raw client (sentinel/cluster topologies are out of scope for this
+	// starter's first phase).
 	gs.Module(gs.OnProperty("spring.go-redis.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
 		// Any key an instance does not define falls back to the family-wide
 		// "default" bucket: spring.go-redis.default.<k> is the value every
@@ -51,56 +50,36 @@ func init() {
 		return conf.BindEach(p, "${spring.go-redis.instances}", func(name string, c Config) error {
 			// Both ctors below leave index 0 (*gs.ContextProvider) to be
 			// autowired and bind c explicitly. The Driver param (index 2) is
-			// selected by the entry's ${driver} key: unset → "?" (nullable
-			// by-type — injects the single Driver bean when a company provides
-			// one, nil otherwise, and the ctor falls back to DefaultDriver);
-			// set → that bean name, and naming a bean that does not exist
-			// fails loud.
+			// selected by the entry's ${driver} key: unset → the single Driver
+			// bean (the company's, or the default registered above); set →
+			// that bean name, and naming a bean that does not exist fails
+			// loud.
 			//
 			// There is no Init hook: the ctor assembles the client completely
 			// (identity + observation + governance + selection binding) before it
 			// returns, so gs only has to know how to DESTROY it.
-			switch c.Mode {
-			case "", "single", "sentinel":
-				r.Provide(newClient,
-					gs.IndexArg(1, gs.ValueArg(c)),
-					gs.IndexArg(2, gs.TagArg("${spring.go-redis.instances."+name+".driver:=${spring.go-redis.default.driver:=?}}")),
-					gs.IndexArg(3, gs.TagArg("${spring.go-redis.instances."+name+".discovery:=${spring.go-redis.default.discovery:=none}}")),
-					// The runtime is the family's sole injection point: it hands
-					// out the resilience/fault/loadbalance authorities.
-				).Name(name).Destroy((*Client).Destroy).Caller(1)
-				// Contribute a health indicator for this instance unless the
-				// user disabled it (health=false), injecting the
-				// client just registered above by name. The probe goes to the
-				// wrapper, which holds the raw client.
-				if c.Health {
-					r.Provide(func(w *Client) *health.Indicator {
-						return NewClientHealth(name, w)
-					}, gs.TagArg(name)).Name("redis:" + name).Caller(1)
-				}
-			case "cluster":
-				r.Provide(newClusterClient,
-					gs.IndexArg(1, gs.ValueArg(c)),
-					gs.IndexArg(2, gs.TagArg("${spring.go-redis.instances."+name+".driver:=${spring.go-redis.default.driver:=?}}")),
-					// The runtime is the family's sole injection point: it hands
-					// out the resilience/fault/loadbalance authorities.
-				).Name(name).Destroy((*Client).Destroy).Caller(1)
-				if c.Health {
-					r.Provide(func(w *Client) *health.Indicator {
-						return NewClientHealth(name, w)
-					}, gs.TagArg(name)).Name("redis:" + name).Caller(1)
-				}
-			default:
-				return errutil.Explain(nil, "redis: invalid mode %q for instance %q (want single/sentinel/cluster)", c.Mode, name)
+			r.Provide(newClient,
+				gs.IndexArg(1, gs.ValueArg(c)),
+				gs.IndexArg(2, gs.TagArg("${spring.go-redis.instances."+name+".driver:=${spring.go-redis.default.driver:=}}")),
+				gs.IndexArg(3, gs.TagArg("${spring.go-redis.instances."+name+".discovery:=${spring.go-redis.default.discovery:=none}}")),
+				// The runtime is the family's sole injection point: it hands
+				// out the resilience/fault/loadbalance authorities.
+			).Name(name).Destroy((*gredis.Client).Close).Caller(1)
+			// Contribute a health indicator for this instance unless the
+			// user disabled it (health=false), injecting the
+			// client just registered above by name.
+			if c.Health {
+				r.Provide(func(w *gredis.Client) *health.Indicator {
+					return gredis.NewHealth(name, w)
+				}, gs.TagArg(name)).Name("redis:" + name).Caller(1)
 			}
 			// Expose this instance as a cache.Cache (the adapter lives in
-			// this package's bytecache.go; both modes register a *Client, so one
-			// Provide covers them). The wrapper IS a redis.UniversalClient, so
-			// the adapter takes it directly. Named "go-redis:<name>" — cache.Cache
+			// the family's bytecache (cloud/redis); both modes register a
+			// *gredis.Client). Named "go-redis:<name>" — cache.Cache
 			// is a shared type across backend starters, so the prefix keeps the
 			// (name, type) key unique. Un-injected, the bean never instantiates.
-			r.Provide(func(c *Client, obs cache.Observer) (*cache.Cache, error) {
-				return cache.New(NewByteCache(c), cache.WithObserver(obs))
+			r.Provide(func(c *gredis.Client, obs cache.Observer) (*cache.Cache, error) {
+				return cache.New(gredis.NewByteCache(c), cache.WithObserver(obs))
 			}, gs.TagArg(name)).Name("go-redis:" + name).Caller(1)
 			return nil
 		})
@@ -108,11 +87,11 @@ func init() {
 }
 
 // newClient creates a single or sentinel Redis client, wrapped in a [Client].
-// The redisotel hooks emit connection-pool metrics through the OTel globals
-// that starter-otel installs; when starter-otel is absent those globals are
-// no-ops, so this stays a zero-config opt-in that needs no per-component
-// adaptation. The per-command span and access log come from the resilience
-// layer, which reads the identity this starter declares.
+// The connection-pool metrics ride the family's connpool Observer via a
+// sampler ([observePool]) — the same vocabulary starter-redigo's pools emit
+// natively — so the family's pool metrics read one way across drivers. The
+// per-command span and access log come from the executor loop in the family
+// client, which reads the identity the operation builder declares.
 //
 // disc is the backend the entry's ${discovery} label resolves to in the center's
 // discovery directory (nil when the key is unset, sentinel "none", or names
@@ -128,20 +107,18 @@ func init() {
 // container supplies it via the runtime, so a bundle without one
 // fails at construction.
 func newClient(ctx *gs.ContextProvider, c Config, d Driver, discoveryLabel string,
-	center *governance.Runtime) (*Client, error) {
+	runtime *governance.Runtime) (*gredis.Client, error) {
+
+	if err := validateConfig(c); err != nil {
+		return nil, err
+	}
+
 	// The client's identity rides on a context derived here: every line below
 	// carries it without repeating it. The provider's own context is left
 	// alone — that one is the shared application context, not this
 	// constructor's.
-	cctx := log.WithFields(ctx.Context,
-		log.String("addr", c.Addr),
-		log.String("mode", c.Mode))
-
+	cctx := log.WithFields(ctx.Context, log.String("addr", c.Addr))
 	log.Debug(cctx, log.TagAppDef, "creating redis client", nil)
-
-	if err := validateConfig(ctx.Context, c); err != nil {
-		return nil, err
-	}
 
 	// The wiring tag applies the family-default discovery fallback (discoveryLabel);
 	// fold it into the config so the driver reads one label — c.Discovery — and
@@ -156,21 +133,17 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, discoveryLabel strin
 		log.Warn(cctx, log.TagAppDef, "redis: addr is ignored for an instance with a service-name: the address is resolved via service discovery",
 			log.String("service_name", c.ServiceName))
 	}
-	// No company Driver bean → fall back to the bundled default assembly.
-	if d == nil {
-		d = DefaultDriver{}
-	}
 	// The Driver returns the client complete — identity, observation and
 	// governance all applied while it was built. There is no Init hook and
 	// nothing runs after this: the bean is finished when the ctor returns.
-	w, err := d.CreateClient(ctx.Context, c, center)
+	w, err := d.CreateClient(ctx.Context, c, runtime)
 	if err != nil {
 		log.Error(cctx, log.TagAppDef, err, "redis: create client failed")
 		return nil, errutil.Explain(err, "failed to create redis client")
 	}
 	// Fail fast (opt-in, e.g. ping=true): ping the backend at startup so a
 	// misconfigured address or an unreachable server surfaces during boot rather
-	// than on the first request. The probe is [HealthCheck] — the same single
+	// than on the first request. The probe is the same single PING the Actuator
 	// health implementation the Actuator indicator uses — and the hooks are
 	// already on the raw client the wrapper embeds, which is exactly what
 	// "assemble first, then probe" means. A failure abandons the client, so
@@ -178,11 +151,11 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, discoveryLabel strin
 	// and an unreachable server only surfaces on first use.
 	if c.Ping {
 		pingCtx, cancel := context.WithTimeout(ctx.Context, pingTimeout(c))
-		err = HealthCheck(pingCtx, w)
+		_, err = w.NewCommand("PING").Result(pingCtx)
 		cancel()
 		if err != nil {
 			log.Error(cctx, log.TagAppDef, err, "redis: startup ping failed")
-			_ = w.Destroy()
+			_ = w.Close()
 			return nil, errutil.Explain(err, "redis: startup ping failed")
 		}
 	}
@@ -190,120 +163,19 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, discoveryLabel strin
 	return w, nil
 }
 
-// newClusterClient creates a cluster Redis client, wrapped in a [Client]. The
-// driver must implement [ClusterDriver]; the redisotel metric hooks attach
-// per-node via ClusterClient.OnNewNode, so the pool metrics cover every node
-// discovered.
-//
-// center is the runtime the container injects (nil in a standalone,
-// non-gs call) — the family's sole injection point; its resilience and fault
-// authorities are read from the center by the Driver, which builds the per-command executor while assembling
-// the client. Cluster mode self-discovers its nodes, so no endpoint-selection
-// pool exists and the bundle carries no loadbalance authority.
-func newClusterClient(ctx *gs.ContextProvider, c Config, d Driver, center *governance.Runtime) (*Client, error) {
-	// See newClient: the cluster's node list rides on a context derived here.
-	cctx := log.WithFields(ctx.Context, log.Strings("addrs", c.Addrs))
-
-	log.Debug(cctx, log.TagAppDef, "creating redis cluster client", nil)
-
-	if err := validateConfig(ctx.Context, c); err != nil {
-		return nil, err
-	}
-	// No company Driver bean → fall back to the bundled default assembly (which
-	// implements ClusterDriver).
-	if d == nil {
-		d = DefaultDriver{}
-	}
-	cd, ok := d.(ClusterDriver)
-	if !ok {
-		err := errutil.Explain(nil, "redis: the configured Driver does not support cluster mode (implement ClusterDriver)")
-		log.Error(cctx, log.TagAppDef, err, "redis: the configured Driver does not support cluster mode (implement ClusterDriver)")
-		return nil, err
-	}
-	w, err := cd.CreateClusterClient(ctx.Context, c, center)
-	if err != nil {
-		log.Error(cctx, log.TagAppDef, err, "redis: create cluster client failed")
-		return nil, errutil.Explain(err, "failed to create redis cluster client")
-	}
-	if c.Ping {
-		pingCtx, cancel := context.WithTimeout(ctx.Context, pingTimeout(c))
-		err = HealthCheck(pingCtx, w)
-		cancel()
-		if err != nil {
-			log.Error(cctx, log.TagAppDef, err, "redis: startup cluster ping failed")
-			_ = w.Destroy()
-			return nil, errutil.Explain(err, "redis: startup ping failed")
-		}
-	}
-	log.Info(cctx, log.TagAppDef, "create redis cluster client success")
-	return w, nil
-}
-
-// validateConfig checks the per-mode required fields, and rejects combining
-// service discovery with sentinel/cluster (which self-discover their nodes).
-// It also reports a configuration key this starter has removed.
-func validateConfig(ctx context.Context, c Config) error {
-	if c.Otel.TracingEnabled {
-		// A removed key must not fail the bind — that would turn the framework's
-		// own change into a failed deploy — but it must not pass in silence
-		// either: the behaviour it used to switch is gone for every instance.
-		log.Warn(ctx, log.TagAppDef, "redis: otel.tracing.enabled is removed and ignored — the per-command span is emitted by the resilience layer; remove the key from your configuration")
-	}
-	switch c.Mode {
-	case "", "single":
-		if err := errutil.RequireAny("redis",
-			errutil.Field{Name: "addr", Value: c.Addr},
-			errutil.Field{Name: "service-name", Value: c.ServiceName},
-		); err != nil {
-			return err
-		}
-	case "sentinel":
-		if c.ServiceName != "" {
-			return errutil.Explain(nil, "redis: service-name is not supported in sentinel mode")
-		}
-		if c.MasterName == "" || len(c.SentinelAddrs) == 0 {
-			return errutil.Explain(nil, "redis: master-name and sentinel-addrs are required in sentinel mode")
-		}
-	case "cluster":
-		if c.ServiceName != "" {
-			return errutil.Explain(nil, "redis: service-name is not supported in cluster mode")
-		}
-		if len(c.Addrs) == 0 {
-			return errutil.Explain(nil, "redis: addrs is required in cluster mode")
-		}
-		// Redis Cluster exposes no databases (only db 0 exists), so a non-zero
-		// db cannot take effect; fail fast instead of silently dropping it.
-		if c.DB != 0 {
-			return errutil.Explain(nil, "redis: db is not supported in cluster mode (redis cluster has no database select), got db=%d", c.DB)
-		}
-	default:
-		return errutil.Explain(nil, "redis: invalid mode %q (want single/sentinel/cluster)", c.Mode)
-	}
-	return nil
-}
-
-// instrument attaches redisotel's metrics per otel, accepting any topology via
-// redis.UniversalClient (*redis.Client and *redis.ClusterClient both satisfy
-// it). Only the connection-POOL metrics remain: they are a non-per-call
-// observable-gauge family, so they stay here, while the per-command span this
-// used to attach is gone — the resilience layer opens the one call span by
-// itself. The signal is gated by its flag, so an instance can opt out. It is
-// called by [NewClient] before the resilience hook is added, so the redisotel
-// hooks stay outermost in the command chain.
-func instrument(client redis.UniversalClient, otel OtelConfig) error {
-	if otel.MetricsEnabled {
-		if err := redisotel.InstrumentMetrics(client); err != nil {
-			return err
-		}
-	}
-	return nil
+// validateConfig checks the required fields.
+func validateConfig(c Config) error {
+	return errutil.RequireAny("redis",
+		errutil.Field{Name: "addr", Value: c.Addr},
+		errutil.Field{Name: "service-name", Value: c.ServiceName},
+	)
 }
 
 // pingTimeout picks a bound for the startup probe: the configured DialTimeout
 // when set, otherwise a conservative default.
 func pingTimeout(c Config) time.Duration {
-	if c.DialTimeout > 0 {
-		return c.DialTimeout
+	if c.Pool.DialTimeout > 0 {
+		return c.Pool.DialTimeout
 	}
 	return 5 * time.Second
 }

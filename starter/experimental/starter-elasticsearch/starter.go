@@ -98,7 +98,7 @@ func init() {
 // container supplies it via the runtime, so a center without one fails
 // at construction.
 func newClient(ctx *gs.ContextProvider, c Config, discoveryLabel string, d Driver,
-	center *governance.Runtime) (*Client, error) {
+	runtime *governance.Runtime) (*Client, error) {
 	// The wiring tag applies the family-default discovery fallback (discoveryLabel);
 	// fold it into the config so the driver reads one label — c.Discovery — and
 	// resolves the backend itself, failing construction if it names no bean. "none"
@@ -111,7 +111,7 @@ func newClient(ctx *gs.ContextProvider, c Config, discoveryLabel string, d Drive
 	if d == nil {
 		d = DefaultDriver{}
 	}
-	client, err := d.CreateClient(ctx.Context, c, center)
+	client, err := d.CreateClient(ctx.Context, c, runtime)
 	if err != nil {
 		return nil, errutil.Explain(err, "failed to create elasticsearch client")
 	}

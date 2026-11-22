@@ -23,8 +23,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/redis/go-redis/v9"
+	redis "github.com/redis/go-redis/v9"
 	"go-spring.org/cloud/experimental/batch"
+	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
@@ -46,7 +47,7 @@ import (
 // "same instance" means.
 type redisRepository struct {
 	cfg    Config
-	client *redis.Client
+	client *gredis.Client
 }
 
 // newRedisRepository builds a repository over an already-constructed
@@ -54,7 +55,7 @@ type redisRepository struct {
 // starter-go-redis; this repository never closes it. Constructor validation is
 // deliberately minimal: the only unrecoverable configuration error is a nil
 // client, which would surface as a nil-deref on the first call otherwise.
-func newRedisRepository(ctx *gs.ContextProvider, c Config, client *redis.Client) (batch.JobRepository, error) {
+func newRedisRepository(ctx *gs.ContextProvider, c Config, client *gredis.Client) (batch.JobRepository, error) {
 	if client == nil {
 		return nil, errutil.Explain(nil, "batch-redis: nil *redis.Client")
 	}
@@ -90,7 +91,12 @@ func (r *redisRepository) applyTTL(ctx context.Context, key string) error {
 	if r.cfg.TTL <= 0 {
 		return nil
 	}
-	return r.client.Expire(ctx, key, r.cfg.TTL).Err()
+	duration := r.cfg.TTL / time.Second
+	if duration <= 0 {
+		return nil
+	}
+	_, err := r.client.NewCommand("EXPIRE", key, duration).Result(ctx)
+	return err
 }
 
 // ObtainExecution finds or creates the JobExecution for (name, params).
@@ -104,13 +110,17 @@ func (r *redisRepository) ObtainExecution(ctx context.Context, name string, para
 	ik := batch.InstanceKey(name, params)
 	jkey := r.jobKey(ik)
 
-	raw, err := r.client.Get(ctx, jkey).Bytes()
+	reply, err := r.client.NewCommand("GET", jkey).Result(ctx)
 	if err != nil && !errors.Is(err, redis.Nil) {
 		return nil, false, err
 	}
 	if err == nil {
+		raw, ok := reply.(string)
+		if !ok {
+			return nil, false, errutil.Explain(nil, "batch-redis: decode job %s: unexpected reply %T", ik, reply)
+		}
 		var je batch.JobExecution
-		if err := json.Unmarshal(raw, &je); err != nil {
+		if err := json.Unmarshal([]byte(raw), &je); err != nil {
 			return nil, false, errutil.Explain(err, "batch-redis: decode job %s", ik)
 		}
 		if je.Status != batch.StatusCompleted {
@@ -121,10 +131,11 @@ func (r *redisRepository) ObtainExecution(ctx context.Context, name string, para
 	// No existing execution to resume — mint a new one. INCR is atomic so
 	// concurrent ObtainExecution calls on different instances still get
 	// distinct IDs.
-	n, err := r.client.Incr(ctx, r.seqKey()).Result()
+	nReply, err := r.client.NewCommand("INCR", r.seqKey()).Result(ctx)
 	if err != nil {
 		return nil, false, err
 	}
+	n, _ := nReply.(int64)
 	je := &batch.JobExecution{
 		ID:        fmt.Sprintf("%s-%d", ik[:8], n),
 		JobName:   name,
@@ -157,7 +168,7 @@ func (r *redisRepository) writeJob(ctx context.Context, ik string, je *batch.Job
 		return errutil.Explain(err, "batch-redis: encode job %s", je.ID)
 	}
 	jkey := r.jobKey(ik)
-	if err := r.client.Set(ctx, jkey, buf, 0).Err(); err != nil {
+	if _, err := r.client.NewCommand("SET", jkey, buf).Result(ctx); err != nil {
 		return err
 	}
 	return r.applyTTL(ctx, jkey)
@@ -176,7 +187,7 @@ func (r *redisRepository) SaveStepExecution(ctx context.Context, se *batch.StepE
 		return errutil.Explain(err, "batch-redis: encode step %s/%s", se.JobExecutionID, se.StepName)
 	}
 	skey := r.stepsKey(se.JobExecutionID)
-	if err := r.client.HSet(ctx, skey, se.StepName, buf).Err(); err != nil {
+	if _, err := r.client.NewCommand("HSET", skey, se.StepName, buf).Result(ctx); err != nil {
 		return err
 	}
 	return r.applyTTL(ctx, skey)
@@ -186,15 +197,16 @@ func (r *redisRepository) SaveStepExecution(ctx context.Context, se *batch.StepE
 // the field is translated to ok=false so callers do not have to know the
 // backend to differentiate "not started" from a transport error.
 func (r *redisRepository) FindStepExecution(ctx context.Context, jobExecutionID, stepName string) (*batch.StepExecution, bool, error) {
-	raw, err := r.client.HGet(ctx, r.stepsKey(jobExecutionID), stepName).Bytes()
+	reply, err := r.client.NewCommand("HGET", r.stepsKey(jobExecutionID), stepName).Result(ctx)
 	if err != nil {
 		if errors.Is(err, redis.Nil) {
 			return nil, false, nil
 		}
 		return nil, false, err
 	}
+	raw, _ := reply.(string)
 	var se batch.StepExecution
-	if err := json.Unmarshal(raw, &se); err != nil {
+	if err := json.Unmarshal([]byte(raw), &se); err != nil {
 		return nil, false, errutil.Explain(err, "batch-redis: decode step %s/%s", jobExecutionID, stepName)
 	}
 	return &se, true, nil
@@ -204,10 +216,11 @@ func (r *redisRepository) FindStepExecution(ctx context.Context, jobExecutionID,
 // progress queries so order is unspecified — HGETALL gives us all fields in a
 // single round-trip, which is cheaper than paginating.
 func (r *redisRepository) ListStepExecutions(ctx context.Context, jobExecutionID string) ([]*batch.StepExecution, error) {
-	m, err := r.client.HGetAll(ctx, r.stepsKey(jobExecutionID)).Result()
+	reply, err := r.client.NewCommand("HGETALL", r.stepsKey(jobExecutionID)).Result(ctx)
 	if err != nil {
 		return nil, err
 	}
+	m, _ := reply.(map[string]string)
 	out := make([]*batch.StepExecution, 0, len(m))
 	for name, raw := range m {
 		var se batch.StepExecution

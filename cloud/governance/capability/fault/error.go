@@ -38,7 +38,7 @@ import (
 //
 // There is no "business" class: a business answer is a RESPONSE, not an error
 // on the governance chain. A real client adapter folds one to nil with
-// resilience.Tolerate before the executor runs, and an inbound drill declares
+// chain.AsSuccess before the executor runs, and an inbound drill declares
 // its response status instead.
 const (
 	// ClassTransient is the default: retryable, and counted as a downstream

@@ -71,6 +71,18 @@ func TestPoolAcquireDialAndIdleHit(t *testing.T) {
 	assert.Number(t, dialed.Load()).Equal(1)
 	assert.Number(t, r2.conn).Equal(netConn(1))
 	r2.Release()
+
+	// The snapshot carries the acquire outcomes the OTel exporter samples:
+	// one dial for r1, one idle hit for r2, nothing refused or failed — and
+	// the configured ceilings the water levels read against.
+	s := p.Stats()
+	assert.Number(t, s.Dialed).Equal(1)
+	assert.Number(t, s.Hit).Equal(1)
+	assert.Number(t, s.Exhausted).Equal(0)
+	assert.Number(t, s.DialFailed).Equal(0)
+	assert.Number(t, s.Idle).Equal(1)
+	assert.Number(t, s.MaxActive).Equal(defaultMaxActive)
+	assert.Number(t, s.MaxIdle).Equal(defaultMaxIdle)
 }
 
 func TestPoolMaxActiveExhaustion(t *testing.T) {

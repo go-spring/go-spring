@@ -28,6 +28,7 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
@@ -161,11 +162,11 @@ type chainEntry struct {
 // to the fallback there is nothing to reject, but it is reported at startup
 // rather than swallowed.
 func newRouteTable(ctx *gs.ContextProvider, o Observer,
-	center *governance.Runtime, factories *ratelimit.Factory) (*RouteTable, error) {
+	runtime *governance.Runtime, factories *ratelimit.Factory) (*RouteTable, error) {
 	if factories == nil {
 		return nil, errutil.Explain(nil, "gateway: route table requires a non-nil ratelimit.Factory")
 	}
-	lbMgr := center.LoadBalance
+	lbMgr := runtime.LoadBalance
 	if lbMgr == nil {
 		// Zero config keeps suspension metrics off, so the manager never reads
 		// the observer: nil is deliberate here.
@@ -174,8 +175,8 @@ func newRouteTable(ctx *gs.ContextProvider, o Observer,
 	return &RouteTable{
 		ctx:       ctx.Context,
 		obs:       o,
-		disc:      center.Directory,
-		ctr:       center,
+		disc:      runtime.Directory,
+		ctr:       runtime,
 		lbMgr:     lbMgr,
 		factories: factories,
 		scopes:    newScopeStore(factories),
@@ -322,7 +323,7 @@ func (t *RouteTable) buildExecutors() (map[string]chain.Executor, error) {
 		// so trips/rejects/retries emit span + counter + histogram + access log.
 		// The center composes the observe wrapper (and fault); this package names
 		// neither.
-		out[name] = t.ctr.ExecutorFor(gatewayLabel(name), gatewayLabel(name), nil)
+		out[name] = t.ctr.ExecutorFor(gatewayLabel(name), gatewayLabel(name), nil, resilience.TimeoutRetry{})
 	}
 	return out, nil
 }

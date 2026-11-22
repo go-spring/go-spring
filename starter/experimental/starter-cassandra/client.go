@@ -90,7 +90,7 @@ type Client struct {
 // Runtime.ExecutorFor resolves the executor lazily, on each
 // Execute, so the call order relative to the center's wiring is
 // irrelevant.
-func NewClient(session *gocql.Session, cfg Config, center *governance.Runtime) *Client {
+func NewClient(session *gocql.Session, cfg Config, runtime *governance.Runtime) *Client {
 	// The service label prefers the first contact point. Guard the index so a
 	// malformed Config (empty hosts, which the value:"${hosts}" expr is meant to
 	// reject) degrades to the bare prefix instead of panicking in the ctor.
@@ -101,9 +101,9 @@ func NewClient(session *gocql.Session, cfg Config, center *governance.Runtime) *
 	serviceLabel := label.ServiceLabel("cassandra", host)
 	return &Client{
 		Session:      session,
-		exec:         center.ExecutorFor("cassandra", serviceLabel, nil),
+		exec:         runtime.ExecutorFor("cassandra", serviceLabel, nil, cfg.TimeoutRetry),
 		serviceLabel: serviceLabel,
-		prop:         center.Traffic,
+		prop:         runtime.Traffic,
 	}
 }
 

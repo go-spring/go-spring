@@ -46,7 +46,7 @@ func TestStarter_ManagerBeanIsInjected(t *testing.T) {
 		if m == nil {
 			t.Fatal("the manager bean was not injected")
 		}
-		e := m.Wrap("res:1", nil)
+		e := m.Wrap("res:1", nil, TimeoutRetry{})
 		if err := e.Execute(context.Background(), chain.Operation{}, new(chain.Recorder), func(context.Context, *chain.Round) error { return nil }); err != nil {
 			t.Fatalf("Execute: %v", err)
 		}

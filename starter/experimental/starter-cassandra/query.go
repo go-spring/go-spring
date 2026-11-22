@@ -31,7 +31,6 @@ import (
 
 	"github.com/gocql/gocql"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
 )
 
@@ -152,10 +151,10 @@ func (g *GuardQuery) Release(releaseRaw bool) error { return g.next.Release(rele
 // queryOptions is the business-error declaration every terminal call shares:
 // "no rows" and a CQL client-side verdict are normal outcomes, returned
 // verbatim but counted against neither the breaker nor the retry schedule.
-var queryOptions = []resilience.Option{
-	resilience.Tolerate(gocql.ErrNotFound),
-	resilience.TolerateFunc(isClientQueryError),
-	resilience.RetryOn(isRetryableQueryError),
+var queryOptions = []chain.RunOption{
+	chain.AsSuccess(gocql.ErrNotFound),
+	chain.AsSuccessIf(isClientQueryError),
+	chain.RetryOn(isRetryableQueryError),
 }
 
 // isRetryableQueryError reports whether the CQL protocol classifies the failure
@@ -179,21 +178,21 @@ func isRetryableQueryError(err error) bool {
 }
 
 func (g *GuardQuery) Exec(ctx context.Context) error {
-	_, err := resilience.Run(ctx, g.exec, g.op(ctx, "exec"),
+	_, err := chain.Run(ctx, g.exec, g.op(ctx, "exec"),
 		func(ctx context.Context, _ chain.Peer) (struct{}, error) { return struct{}{}, g.next.Exec(ctx) },
 		queryOptions...)
 	return err
 }
 
 func (g *GuardQuery) Iter(ctx context.Context) *gocql.Iter {
-	it, _ := resilience.Run(ctx, g.exec, g.op(ctx, "query"),
+	it, _ := chain.Run(ctx, g.exec, g.op(ctx, "query"),
 		func(ctx context.Context, _ chain.Peer) (*gocql.Iter, error) { return g.next.Iter(ctx), nil },
 		queryOptions...)
 	return it
 }
 
 func (g *GuardQuery) Scan(ctx context.Context, dest ...any) error {
-	_, err := resilience.Run(ctx, g.exec, g.op(ctx, "query"),
+	_, err := chain.Run(ctx, g.exec, g.op(ctx, "query"),
 		func(ctx context.Context, _ chain.Peer) (struct{}, error) {
 			return struct{}{}, g.next.Scan(ctx, dest...)
 		},
@@ -202,20 +201,20 @@ func (g *GuardQuery) Scan(ctx context.Context, dest ...any) error {
 }
 
 func (g *GuardQuery) ScanCAS(ctx context.Context, dest ...any) (bool, error) {
-	return resilience.Run(ctx, g.exec, g.op(ctx, "query"),
+	return chain.Run(ctx, g.exec, g.op(ctx, "query"),
 		func(ctx context.Context, _ chain.Peer) (bool, error) { return g.next.ScanCAS(ctx, dest...) },
 		queryOptions...)
 }
 
 func (g *GuardQuery) MapScan(ctx context.Context, m map[string]any) error {
-	_, err := resilience.Run(ctx, g.exec, g.op(ctx, "query"),
+	_, err := chain.Run(ctx, g.exec, g.op(ctx, "query"),
 		func(ctx context.Context, _ chain.Peer) (struct{}, error) { return struct{}{}, g.next.MapScan(ctx, m) },
 		queryOptions...)
 	return err
 }
 
 func (g *GuardQuery) MapScanCAS(ctx context.Context, m map[string]any) (bool, error) {
-	return resilience.Run(ctx, g.exec, g.op(ctx, "query"),
+	return chain.Run(ctx, g.exec, g.op(ctx, "query"),
 		func(ctx context.Context, _ chain.Peer) (bool, error) { return g.next.MapScanCAS(ctx, m) },
 		queryOptions...)
 }

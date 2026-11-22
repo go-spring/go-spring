@@ -22,19 +22,39 @@ import (
 	"net"
 	"testing"
 
+	"github.com/gomodule/redigo/redis"
+	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
+
+	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/ratelimit"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/stdlib/testing/assert"
 )
 
-// TestTransientErrorClassification pins the transport class: network errors are
-// retry-eligible; server replies and ordinary errors are not.
-func TestTransientErrorClassification(t *testing.T) {
-	assert.That(t, isTransientError(&net.OpError{Op: "read", Net: "tcp", Err: errors.New("reset")})).True()
-	assert.That(t, isTransientError(errors.New("WRONGTYPE"))).False()
-	assert.That(t, isTransientError(nil)).False()
+// newGovernedRuntime builds the minimal governance runtime the family
+// constructor derives its executor from: a resilience manager (optionally the
+// caller's, pre-loaded with documents), an unarmed fault manager, the test
+// traffic convention. The pool observer stays nil — no metrics to report.
+func newGovernedRuntime(t *testing.T, m *resilience.Manager) *governance.Runtime {
+	t.Helper()
+	if m == nil {
+		fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, err = resilience.NewManager(fact)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return &governance.Runtime{
+		Resilience:  m,
+		ClientFault: clientfault.NewManager(),
+		Traffic:     testProp,
+	}
 }
 
 // TestInterceptorRetriesTransient proves the transport class reaches the retry
@@ -56,14 +76,18 @@ func TestInterceptorRetriesTransient(t *testing.T) {
 		}},
 	}}})).Nil()
 
-	interceptor := resilienceInterceptor(m.Wrap("svc", nil), "svc", testProp)
 	boom := &net.OpError{Op: "read", Net: "tcp", Err: errors.New("reset")}
-	var calls int
-	handler := interceptor(func(_ context.Context, _ chain.Peer, _ string, _ []interface{}) (interface{}, error) {
-		calls++
-		return nil, boom
+	inner := &stubConn{err: boom}
+	cpool, err := connpool.NewPool(connpool.PoolConfig[redis.Conn]{
+		Dial:      func(context.Context, string) (redis.Conn, error) { return inner, nil },
+		CloseConn: func(rc redis.Conn) error { return rc.Close() },
 	})
-	_, seen := handler(context.Background(), chain.Peer{}, "GET", []interface{}{"k"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := gredis.NewClient(newGovernedRuntime(t, m), gredis.ClientConfig{System: "redigo", Service: "svc"}, &terminal{cpool: cpool})
+
+	_, seen := p.NewCommand("GET", []any{"k"}).Result(context.Background())
 	assert.Error(t, seen).Is(boom)
-	assert.Number(t, calls).Equal(3)
+	assert.Number(t, len(inner.calls)).Equal(3)
 }

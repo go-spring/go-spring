@@ -20,6 +20,7 @@ import (
 	"context"
 	"crypto/tls"
 	"strings"
+	"time"
 
 	"github.com/wneessen/go-mail"
 	"go-spring.org/cloud/governance"
@@ -64,7 +65,7 @@ func init() {
 // builds its executor from it, so the mailer is assembled complete in one step.
 // The resilience manager is required: the container supplies it via the
 // runtime, so a runtime without one fails at construction.
-func newMailer(ctx *gs.ContextProvider, name string, c Config, center *governance.Runtime) (*Mailer, error) {
+func newMailer(ctx *gs.ContextProvider, name string, c Config, runtime *governance.Runtime) (*Mailer, error) {
 	if err := errutil.RequireField("mail", "host", c.Host); err != nil {
 		return nil, err
 	}
@@ -79,9 +80,11 @@ func newMailer(ctx *gs.ContextProvider, name string, c Config, center *governanc
 		}
 	})
 
+	// No dial timeout here: go-mail's own DefaultTimeout (15s) is the
+	// transport-side floor, and a governed send's ctx deadline overrides it,
+	// so it only bounds a call every policy layer stayed silent on.
 	opts := []mail.Option{
 		mail.WithPort(c.Port),
-		mail.WithTimeout(c.Timeout),
 	}
 
 	if c.Username != "" {
@@ -123,7 +126,9 @@ func newMailer(ctx *gs.ContextProvider, name string, c Config, center *governanc
 	// Ping (opt-in): dial the server once and close it so a bad host, port,
 	// auth, or TLS setting is caught at startup instead of on the first send.
 	if c.Ping {
-		pctx, cancel := context.WithTimeout(ctx.Context, c.Timeout)
+		// The probe is a raw dial outside governance, so it needs its own
+		// written-out deadline: the previous config default (10s).
+		pctx, cancel := context.WithTimeout(ctx.Context, 10*time.Second)
 		defer cancel()
 		if err := client.DialWithContext(pctx); err != nil {
 			return nil, errutil.Explain(err, "mail: startup dial to %s:%d failed", c.Host, c.Port)
@@ -141,7 +146,7 @@ func newMailer(ctx *gs.ContextProvider, name string, c Config, center *governanc
 	// the center is required to carry one — [governance.Runtime.ExecutorFor] panics
 	// otherwise, never a graceful downgrade.
 	raw := NewRawMailer(client, c.From)
-	guard := NewGuardMailer(raw, name, c.Host, center)
+	guard := NewGuardMailer(raw, name, c.Host, c.TimeoutRetry, runtime)
 	return &Mailer{Client: client, from: c.From, InnerMailer: NewObsMailer(guard)}, nil
 }
 

@@ -54,7 +54,7 @@ str, err := s.Redis.Set(r.Context(), "key", "value", 0).Result()
 
 ## 拓扑（单机 / 哨兵 / 集群）
 
-`mode` 配置项用于选择 Redis 拓扑，默认 `single`，因此原有的单机配置无需改动即可继续工作。
+一期仅支持单机拓扑：每个实例拨一个 `addr`（或通过服务发现解析 `service-name`）。
 
 ### single（默认）
 
@@ -66,44 +66,10 @@ spring.go-redis.instances.cache.addr=127.0.0.1:6379
 # spring.go-redis.instances.cache.service-name=redis-main
 ```
 
-### sentinel（哨兵）
+TLS、连接池大小、超时、OTel 连接池指标以及启动期 fail-fast `HealthCheck` 均生效。信号由家族执行链发射——每条命令的
+span、call 级与 attempt 级时延直方图，以及 tag 为 `_app_redis_access` 的访问日志。
 
-连接由哨兵解析出的主节点组，bean 类型不变，注入方式与命令集与单机完全一致。
-
-```properties
-spring.go-redis.instances.cache.mode=sentinel
-spring.go-redis.instances.cache.master-name=mymaster
-spring.go-redis.instances.cache.sentinel-addrs=127.0.0.1:26379,127.0.0.1:26380
-# spring.go-redis.instances.cache.sentinel-password=...   # 向哨兵自身认证的密码
-```
-
-### cluster（集群）
-
-用集群入口节点作为种子地址，底层客户端为 `*redis.ClusterClient`，包装体内嵌了它——bean 类型与其它模式一致，
-仍是 **`*StarterGoRedis.Client`**，注入方式相同：
-
-```go
-type Service struct {
-    Cluster *StarterGoRedis.Client `autowire:"cache"`
-}
-```
-
-```properties
-spring.go-redis.instances.cache.mode=cluster
-spring.go-redis.instances.cache.addrs=127.0.0.1:7000,127.0.0.1:7001,127.0.0.1:7002
-# 可选的集群调优项：
-# spring.go-redis.instances.cache.max-redirects=3
-# spring.go-redis.instances.cache.route-by-latency=true
-# spring.go-redis.instances.cache.route-randomly=true
-```
-
-TLS、连接池大小、超时、OTel 连接池指标以及启动期 fail-fast `HealthCheck` 对三种拓扑均生效。本 starter 只声明每条命令的
-语义身份（`observe.go`），信号由 resilience 层发射——每条命令的 span、call 级与 attempt 级时延直方图，以及 tag 为
-`_app_redis_access` 的访问日志。服务发现（`service-name`）**仅对单机模式生效**：
-哨兵与集群自带节点发现，若在这两种模式下同时设置 `service-name`，启动即报错。
-
-完整可运行示例见 [app.properties](example/conf/app.properties) 中的 `sentinel` 与 `cluster` 实例，
-本地拉起三种拓扑参见 [docker-compose.yml](example/docker-compose.yml)。
+本地拉起依赖参见 [docker-compose.yml](example/docker-compose.yml)。
 
 ## 兼容性
 
@@ -122,7 +88,7 @@ Dragonfly 与 Kvrocks 说 Redis 线协议，因此本 starter 可直接驱动它
 ## 高级功能
 
 * **支持多 Redis 实例**：可以在配置文件中定义多个 Redis 实例，并在项目中使用 name 进行引用。
-* **多拓扑支持**：`mode` 可选 `single`（默认）、`sentinel`、`cluster`，详见上文"拓扑"一节。三种拓扑注册的都是同一个包装体
+
   bean `*StarterGoRedis.Client`；其内嵌的底层客户端为 `*redis.Client`（单机/哨兵）或 `*redis.ClusterClient`（集群）。
 * **支持 Redis 扩展**：可以通过实现 `Driver` 接口来扩展 Redis 功能。`CreateClient` 返回包装体
   `*StarterGoRedis.Client`，用 `NewClient` 构建；集群支持是可选的 `ClusterDriver` 接口，因此只构建单机/哨兵客户端的

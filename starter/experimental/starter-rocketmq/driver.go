@@ -57,7 +57,7 @@ import (
 // ${spring.rocketmq} is built through it, and per-instance differences are
 // expressed through [Config].
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error)
+	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -71,13 +71,13 @@ type DefaultDriver struct {
 // the result to [NewClient], which fixes its identity and applies the governance
 // bundle. It does NOT own the startup name server probe (Ping), which is the
 // starter's lifecycle concern (see newClient in starter.go).
-func (d DefaultDriver) CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error) {
+func (d DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error) {
 	// Bridge rocketmq-client-go's internal logs into go-spring's log so
 	// connection and rebalance events show up alongside application logs.
 	// rlog.SetLogger is process-global, so install the bridge exactly once.
 	installLogBridge()
 
-	return NewClient(c.NameServers, c, center.Traffic, d.Observe), nil
+	return NewClient(c.NameServers, c, runtime.Traffic, d.Observe), nil
 }
 
 // -----------------------------------------------------------------------------
@@ -96,23 +96,23 @@ func installLogBridge() {
 	installLogBridgeOnce.Do(func() { rlog.SetLogger(bridgeLogger{}) })
 }
 
-func (bridgeLogger) Debug(msg string, fields map[string]interface{}) {
+func (bridgeLogger) Debug(msg string, fields map[string]any) {
 	emit(log.DebugLevel, msg, fields)
 }
 
-func (bridgeLogger) Info(msg string, fields map[string]interface{}) {
+func (bridgeLogger) Info(msg string, fields map[string]any) {
 	emit(log.InfoLevel, msg, fields)
 }
 
-func (bridgeLogger) Warning(msg string, fields map[string]interface{}) {
+func (bridgeLogger) Warning(msg string, fields map[string]any) {
 	emit(log.WarnLevel, msg, fields)
 }
 
-func (bridgeLogger) Error(msg string, fields map[string]interface{}) {
+func (bridgeLogger) Error(msg string, fields map[string]any) {
 	emit(log.ErrorLevel, msg, fields)
 }
 
-func (bridgeLogger) Fatal(msg string, fields map[string]interface{}) {
+func (bridgeLogger) Fatal(msg string, fields map[string]any) {
 	emit(log.ErrorLevel, msg, fields)
 }
 
@@ -122,7 +122,7 @@ func (bridgeLogger) Level(string)            {}
 func (bridgeLogger) OutputPath(string) error { return nil }
 
 // emit forwards a rocketmq log line to go-spring's log at the mapped level.
-func emit(level log.Level, msg string, fields map[string]interface{}) {
+func emit(level log.Level, msg string, fields map[string]any) {
 	ctx := context.Background()
 	line := msg
 	if len(fields) > 0 {

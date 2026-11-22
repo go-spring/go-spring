@@ -106,7 +106,7 @@ func newChainMailer(t *testing.T, tail InnerMailer) *Mailer {
 		t.Fatal(err)
 	}
 	raw := NewRawMailer(nil, "")
-	guard := NewGuardMailer(raw, "hot", "", ctr)
+	guard := NewGuardMailer(raw, "hot", "", resilience.TimeoutRetry{}, ctr)
 	return &Mailer{InnerMailer: NewObsMailer(&GuardMailer{exec: guard.exec, next: tail, prop: guard.prop})}
 }
 

@@ -32,20 +32,35 @@ import (
 	balancer "go-spring.org/cloud/loadbalance"
 )
 
+// Picker is the endpoint-selection surface a request path talks to: one pick
+// per round, settled by the [chain.Peer] it returns. Both layers of this
+// package's split satisfy it — the governed [Chain] (rebuilt by the manager as
+// the selection moves) and a standalone [Pool] (a fixed-address set, see
+// [NewStaticPool]) — which is what lets a client's constructor treat dynamic
+// and static addressing as one seam: the dial path is the same object either
+// way, and only WHO rebuilds the set underneath differs.
+type Picker interface {
+	Pick(ctx context.Context, info balancer.PickInfo, exclude []string) (chain.Peer, error)
+}
+
+var _ Picker = (*Chain)(nil)
+var _ Picker = (*Pool)(nil)
+
 type executor struct {
-	c    *Chain
+	c    Picker
 	next chain.Executor
 }
 
 // Wrap layers this package's addressing over next: the executor it returns
 // sits INSIDE the retry loop (a composition root places it between the
 // resilience executor and the fault executor) so every attempt picks its own
-// peer. next nil is the terminal case and legal: the wrapped fn IS the call.
+// peer. c is any [Picker] — a governed chain or a standalone pool. next nil is
+// the terminal case and legal: the wrapped fn IS the call.
 //
 // A round refused before this layer (a gate, a budget) never reaches it; a pick
 // that finds no endpoint fails the round with [chain.ErrNoEndpoints], which the
 // retry loop's own round record classifies.
-func Wrap(c *Chain, next chain.Executor) chain.Executor {
+func Wrap(c Picker, next chain.Executor) chain.Executor {
 	return &executor{c: c, next: next}
 }
 

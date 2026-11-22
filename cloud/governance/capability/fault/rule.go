@@ -47,7 +47,7 @@ type RuleCore struct {
 	// counters (same run, same rule); renaming, removing-and-re-adding, or
 	// bumping the run id starts fresh. It is also the name a [Result] reports
 	// and the key telemetry joins on, within one run.
-	Name string `value:"${name:=}" expr:"$ != ''"`
+	Name string `value:"${name}"`
 
 	// Service is the target this rule matches, exact-compare — the label a
 	// starter names its calls by ("redis", "gorm:mysql", "http:user-svc", "gin").
@@ -59,7 +59,7 @@ type RuleCore struct {
 	// has a selector, every ChaosBlade command a target; none offers a
 	// "fire everything" mode. A rule that fails to name a service is a rule that
 	// was written wrong, and the expr tag rejects it at parse time.
-	Service string `value:"${service:=}" expr:"$ != ''"`
+	Service string `value:"${service}"`
 
 	// MetadataMatch narrows the rule to calls whose [Target.Metadata] satisfies
 	// it: subset-match — every key it names must be present in the call's

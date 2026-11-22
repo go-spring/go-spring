@@ -41,11 +41,6 @@
             "type": "string",
             "default": ""
           },
-          "timeout": {
-            "type": "string",
-            "description": "Duration string, e.g. '5s', '1m', '1h'",
-            "default": "0"
-          },
           "max-idle-conns": {
             "type": "integer",
             "default": 0

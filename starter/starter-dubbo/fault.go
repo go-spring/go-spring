@@ -58,8 +58,8 @@ type injectorHook struct{}
 // than skipping a nil) keeps the handle from surviving a container that did have
 // one — a test-process concern, but the same "last wiring wins" rule in both
 // cases.
-func newInjectorHook(center *governance.Runtime) (*injectorHook, error) {
-	faultServer.Store(center.ServerFault.NewServer())
+func newInjectorHook(runtime *governance.Runtime) (*injectorHook, error) {
+	faultServer.Store(runtime.ServerFault.NewServer())
 	return &injectorHook{}, nil
 }
 

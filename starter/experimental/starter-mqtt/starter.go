@@ -77,7 +77,7 @@ func init() {
 // resolves the executor through it — the governed one, from the resilience
 // authority the container always supplies via the runtime, so a
 // center without one fails at construction.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, center *governance.Runtime, obs Observer, ops observability.Metrics) (mqtt.Client, error) {
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime, obs Observer, ops observability.Metrics) (mqtt.Client, error) {
 	// The client's identity rides on a context derived here: every line below
 	// carries it without repeating it. The provider's own context is left
 	// alone — that one is the shared application context, not this
@@ -94,7 +94,7 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, center 
 	if d == nil {
 		d = DefaultDriver{Observe: obs, Ops: ops}
 	}
-	client, err := d.CreateClient(ctx.Context, c, center)
+	client, err := d.CreateClient(ctx.Context, c, runtime)
 	if err != nil {
 		log.Error(cctx, log.TagAppDef, err, "mqtt: create client failed")
 		return nil, errutil.Explain(err, "failed to create mqtt client: %s", c.Broker)

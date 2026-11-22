@@ -62,7 +62,7 @@ import (
 // ${spring.pulsar} is built through it, and per-instance differences are
 // expressed through [Config].
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, center *governance.Runtime) (pulsar.Client, error)
+	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (pulsar.Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -77,7 +77,7 @@ type DefaultDriver struct {
 // via [AttachGovernance], so the client is complete when returned) — but not the
 // startup broker probe (Ping), which is the starter's lifecycle concern (see
 // newClient in starter.go).
-func (d DefaultDriver) CreateClient(ctx context.Context, c Config, center *governance.Runtime) (pulsar.Client, error) {
+func (d DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (pulsar.Client, error) {
 	opts := pulsar.ClientOptions{
 		URL:                        c.URL,
 		OperationTimeout:           c.OperationTimeout,

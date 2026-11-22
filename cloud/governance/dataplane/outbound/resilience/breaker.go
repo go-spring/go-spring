@@ -215,7 +215,7 @@ type BreakerSettings struct {
 // only when the service has no service rule.
 type BreakerService struct {
 	// Service is the label these rules apply to, exact-compare. Required.
-	Service string `value:"${service:=}" expr:"$ != ''"`
+	Service string `value:"${service}"`
 
 	// Rules are the breakers for this service.
 	Rules []BreakerRule `value:"${rules:=}"`

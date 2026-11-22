@@ -61,7 +61,7 @@ func (s *SimpleGrpcServer) buildResilienceInterceptors() (resilienceInterceptors
 	// The center composes the observe object with the guard (and normalizes a nil
 	// center to an unarmed authority), so this package names neither observability
 	// nor the manager's raw handle.
-	in, err := s.center.InboundFor("grpc", service)
+	in, err := s.runtime.InboundFor("grpc", service)
 	if err != nil {
 		return resilienceInterceptors{}, false, err
 	}

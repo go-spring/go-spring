@@ -68,29 +68,29 @@ func (l *loggerAdapter) record(level log.Level, msg string) {
 	log.Record(context.Background(), level, trpcTag, 3, log.Msg(msg))
 }
 
-func (l *loggerAdapter) Trace(args ...interface{}) { l.record(log.TraceLevel, fmt.Sprint(args...)) }
-func (l *loggerAdapter) Debug(args ...interface{}) { l.record(log.DebugLevel, fmt.Sprint(args...)) }
-func (l *loggerAdapter) Info(args ...interface{})  { l.record(log.InfoLevel, fmt.Sprint(args...)) }
-func (l *loggerAdapter) Warn(args ...interface{})  { l.record(log.WarnLevel, fmt.Sprint(args...)) }
-func (l *loggerAdapter) Error(args ...interface{}) { l.record(log.ErrorLevel, fmt.Sprint(args...)) }
-func (l *loggerAdapter) Fatal(args ...interface{}) { l.record(log.FatalLevel, fmt.Sprint(args...)) }
+func (l *loggerAdapter) Trace(args ...any) { l.record(log.TraceLevel, fmt.Sprint(args...)) }
+func (l *loggerAdapter) Debug(args ...any) { l.record(log.DebugLevel, fmt.Sprint(args...)) }
+func (l *loggerAdapter) Info(args ...any)  { l.record(log.InfoLevel, fmt.Sprint(args...)) }
+func (l *loggerAdapter) Warn(args ...any)  { l.record(log.WarnLevel, fmt.Sprint(args...)) }
+func (l *loggerAdapter) Error(args ...any) { l.record(log.ErrorLevel, fmt.Sprint(args...)) }
+func (l *loggerAdapter) Fatal(args ...any) { l.record(log.FatalLevel, fmt.Sprint(args...)) }
 
-func (l *loggerAdapter) Tracef(format string, args ...interface{}) {
+func (l *loggerAdapter) Tracef(format string, args ...any) {
 	l.record(log.TraceLevel, fmt.Sprintf(format, args...))
 }
-func (l *loggerAdapter) Debugf(format string, args ...interface{}) {
+func (l *loggerAdapter) Debugf(format string, args ...any) {
 	l.record(log.DebugLevel, fmt.Sprintf(format, args...))
 }
-func (l *loggerAdapter) Infof(format string, args ...interface{}) {
+func (l *loggerAdapter) Infof(format string, args ...any) {
 	l.record(log.InfoLevel, fmt.Sprintf(format, args...))
 }
-func (l *loggerAdapter) Warnf(format string, args ...interface{}) {
+func (l *loggerAdapter) Warnf(format string, args ...any) {
 	l.record(log.WarnLevel, fmt.Sprintf(format, args...))
 }
-func (l *loggerAdapter) Errorf(format string, args ...interface{}) {
+func (l *loggerAdapter) Errorf(format string, args ...any) {
 	l.record(log.ErrorLevel, fmt.Sprintf(format, args...))
 }
-func (l *loggerAdapter) Fatalf(format string, args ...interface{}) {
+func (l *loggerAdapter) Fatalf(format string, args ...any) {
 	l.record(log.FatalLevel, fmt.Sprintf(format, args...))
 }
 

@@ -48,7 +48,7 @@ func pushSource(cfg resilience.TimeoutRetrySettings) *source.PushSource[resilien
 func timeoutOf(t *testing.T, m *resilience.Manager, label string, op chain.Operation) time.Duration {
 	t.Helper()
 	rec := new(chain.Recorder)
-	if err := m.Wrap(label, nil).Execute(context.Background(), op, rec,
+	if err := m.Wrap(label, nil, resilience.TimeoutRetry{}).Execute(context.Background(), op, rec,
 		func(context.Context, *chain.Round) error { return nil }); err != nil {
 		t.Fatalf("Execute: %v", err)
 	}

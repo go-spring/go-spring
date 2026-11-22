@@ -79,7 +79,7 @@ func TestServiceRuleWinsOutright(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	e := mgr.Wrap("redis:cache", nil)
+	e := mgr.Wrap("redis:cache", nil, resilience.TimeoutRetry{})
 	boom := errors.New("boom")
 	fail := func() error {
 		return e.Execute(context.Background(), chain.Operation{

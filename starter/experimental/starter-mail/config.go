@@ -17,7 +17,7 @@
 package StarterMail
 
 import (
-	"time"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 )
 
 // Config defines an SMTP mailer's connection and authentication settings.
@@ -46,10 +46,6 @@ type Config struct {
 	// own From. It may be empty, in which case every Message must set From.
 	From string `value:"${from:=}"`
 
-	// Timeout bounds both the startup connection probe and each send's dial.
-	// Default is "10s".
-	Timeout time.Duration `value:"${timeout:=10s}"`
-
 	// TLS configures transport security for the connection.
 	TLS TLSConfig `value:"${tls}"`
 
@@ -59,6 +55,17 @@ type Config struct {
 	// up yet must not block the application from starting; connectivity problems
 	// surface on first use instead. Set true to restore fail-fast behaviour.
 	Ping bool `value:"${ping:=false}"`
+
+	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
+	// timeout/retry baseline, seeded into the governance channel at
+	// construction: the policy a call runs under when the pushed document
+	// names no rule for this label — a pushed rule always wins, so this is
+	// the "set a sensible default in config, adjust urgently through
+	// governance" split. A leg left unset adopts the family's conservative
+	// floor for it, field-wise (see [resilience.Conservative]) — no budget
+	// leg ever stays open. Keys: timeout, connect-timeout, retry.* — the
+	// same shape [discovery.Addressing] uses for its shared block.
+	resilience.TimeoutRetry
 }
 
 // TLSConfig configures transport security for the SMTP connection. Mode selects

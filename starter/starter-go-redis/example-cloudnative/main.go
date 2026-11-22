@@ -49,9 +49,9 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/spring/gs"
 
+	gredis "go-spring.org/cloud/redis"
 	_ "go-spring.org/starter-actuator"    // aggregates the redis health.Indicator
 	_ "go-spring.org/starter-config-file" // registers the file-watch config provider
-	StarterGoRedis "go-spring.org/starter-go-redis"
 )
 
 const mountDir = "./mount"
@@ -74,7 +74,7 @@ func init() {
 // discovery (service-name), its ops are protected by resilience, and its pool
 // health is exported as a health.Indicator the actuator collects.
 type Service struct {
-	Redis *StarterGoRedis.Client `autowire:"cache"`
+	Redis *gredis.Client `autowire:"cache"`
 }
 
 var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
@@ -120,10 +120,10 @@ func runTest(s *Service, c *Config) {
 	// --- 2. Discovery -----------------------------------------------------
 	// The instance's address comes from the discovery backend, not config. A
 	// successful round-trip proves resolve -> dial -> serve.
-	if _, err := s.Redis.Set(ctx, "cn:key", "cn-value", 0).Result(); err != nil {
+	if _, err := s.Redis.NewCommand("SET", "cn:key", "cn-value").Result(ctx); err != nil {
 		fail("redis via discovery: %v", err)
 	}
-	if got, err := s.Redis.Get(ctx, "cn:key").Result(); err != nil || got != "cn-value" {
+	if got, err := redisString(s.Redis.NewCommand("GET", "cn:key").Result(ctx)); err != nil || got != "cn-value" {
 		fail("redis get via discovery: got=%q err=%v", got, err)
 	}
 	fmt.Println("discovery: redis resolved via backend -> Set/Get round-trip OK")
@@ -131,7 +131,7 @@ func runTest(s *Service, c *Config) {
 	// --- 3. Resilience ----------------------------------------------------
 	var admitted, rejected int
 	for range 15 {
-		_, err := s.Redis.Set(ctx, "cn:rl", "x", 0).Result()
+		_, err := s.Redis.NewCommand("SET", "cn:rl", "x").Result(ctx)
 		switch {
 		case err == nil:
 			admitted++
@@ -218,3 +218,31 @@ func init() {
 	}
 	fmt.Println(workDir)
 }
+
+// redisString/redisInt64/redisTTL/pingErr adapt the family-floor DoContext
+// replies for this demo.
+func redisString(v any, err error) (string, error) {
+	if err != nil {
+		return "", err
+	}
+	s, _ := v.(string)
+	return s, nil
+}
+
+func redisInt64(v any, err error) (int64, error) {
+	if err != nil {
+		return 0, err
+	}
+	n, _ := v.(int64)
+	return n, nil
+}
+
+func redisTTL(v any, err error) (time.Duration, error) {
+	if err != nil {
+		return 0, err
+	}
+	n, _ := v.(int64)
+	return time.Duration(n) * time.Second, nil
+}
+
+func pingErr(_ any, err error) error { return err }

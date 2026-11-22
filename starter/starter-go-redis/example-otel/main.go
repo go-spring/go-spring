@@ -37,14 +37,14 @@ import (
 	"syscall"
 	"time"
 
+	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	StarterGoRedis "go-spring.org/starter-go-redis"
 	_ "go-spring.org/starter-otel"
 )
 
 type Service struct {
-	Redis *StarterGoRedis.Client `autowire:"cache"`
+	Redis *gredis.Client `autowire:"cache"`
 }
 
 var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
@@ -77,11 +77,11 @@ func runTest(s *Service) {
 
 	// Generate traffic — Redis SET/GET to produce per-command spans.
 	for i := 0; i < 20; i++ {
-		if _, err := s.Redis.Set(ctx, "otel-key", "otel-value", 0).Result(); err != nil {
+		if _, err := s.Redis.NewCommand("SET", "otel-key", "otel-value").Result(ctx); err != nil {
 			log.Error(ctx, log.TagAppDef, err, "SET failed")
 			os.Exit(1)
 		}
-		if _, err := s.Redis.Get(ctx, "otel-key").Result(); err != nil {
+		if _, err := redisString(s.Redis.NewCommand("GET", "otel-key").Result(ctx)); err != nil {
 			log.Error(ctx, log.TagAppDef, err, "GET failed")
 			os.Exit(1)
 		}
@@ -136,3 +136,31 @@ func init() {
 	}
 	fmt.Println(workDir)
 }
+
+// redisString/redisInt64/redisTTL/pingErr adapt the family-floor DoContext
+// replies for this demo.
+func redisString(v any, err error) (string, error) {
+	if err != nil {
+		return "", err
+	}
+	s, _ := v.(string)
+	return s, nil
+}
+
+func redisInt64(v any, err error) (int64, error) {
+	if err != nil {
+		return 0, err
+	}
+	n, _ := v.(int64)
+	return n, nil
+}
+
+func redisTTL(v any, err error) (time.Duration, error) {
+	if err != nil {
+		return 0, err
+	}
+	n, _ := v.(int64)
+	return time.Duration(n) * time.Second, nil
+}
+
+func pingErr(_ any, err error) error { return err }

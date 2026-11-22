@@ -54,7 +54,7 @@ import (
 // ${spring.s3} is built through it, and per-instance differences are expressed
 // through [Config].
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error)
+	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -69,7 +69,7 @@ type DefaultDriver struct{}
 // transport and returns a wrapper built over it: [NewClient] swaps the
 // declaration+resilience stack in, with the indirection keeping it installable
 // after minio.New has already captured the transport.
-func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error) {
+func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error) {
 	lookup, err := bucketLookupType(c.BucketLookup)
 	if err != nil {
 		return nil, errutil.Explain(err, "s3: invalid bucket-lookup %q", c.BucketLookup)
@@ -85,7 +85,7 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governa
 	if err != nil {
 		return nil, errutil.Explain(err, "s3: create client failed for %s", c.Endpoint)
 	}
-	return NewClient(cl, dyn, c, center), nil
+	return NewClient(cl, dyn, c, runtime), nil
 }
 
 // bucketLookupType maps the config string onto minio's BucketLookupType.

@@ -31,7 +31,6 @@ import (
 
 	taosws "github.com/taosdata/driver-go/v3/taosWS"
 	"go-spring.org/cloud/governance"
-	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -57,7 +56,7 @@ import (
 // ${spring.tdengine} is built through it, and per-instance differences are
 // expressed through [Config].
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error)
+	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -72,7 +71,7 @@ type DefaultDriver struct{}
 // assembled complete — identity and governance both applied — before it is
 // returned. It does not run the startup ping probe, which is the starter's
 // lifecycle concern (newClient in starter.go).
-func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error) {
+func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error) {
 	cfg, err := taosws.ParseDSN(c.DSN)
 	if err != nil {
 		return nil, errutil.Explain(err, "tdengine: invalid dsn")
@@ -84,7 +83,7 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governa
 	// NewClient is the only way to build a Client: it fixes the identity,
 	// installs the per-statement guard and applies governance (see [NewClient]),
 	// so the client it returns is complete.
-	return NewClient(conn, c, center), nil
+	return NewClient(conn, c, runtime), nil
 }
 
 // clientSlot carries the resilience executor [NewClient] installs. Connections
@@ -122,7 +121,7 @@ func (c guardedConnector) Driver() driver.Driver { return c.base.Driver() }
 //
 // The statement's semantic identity is built where it is known — here, from the
 // statement text (see [operation]) — and passed EXPLICITLY as the operation
-// argument to [resilience.Run], which reads it at Execute entry. The executor is
+// argument to [chain.Run], which reads it at Execute entry. The executor is
 // also the one emitter of the span, the metrics and the access log; this layer
 // only names the call.
 type guardedConn struct {
@@ -163,13 +162,13 @@ func (g guardedConn) QueryContext(ctx context.Context, query string, args []driv
 }
 
 // run executes call under the slot's resilience executor with op as the
-// statement's identity. [resilience.Run] is the shared seam: a protection
+// statement's identity. [chain.Run] is the shared seam: a protection
 // rejection is returned verbatim, a fault injector's short-circuited error is
 // preferred over a nil call error, and the operation's own error is returned
 // otherwise. When no executor is applied, Run runs the call inline, so the
 // operation is ignored — the zero-config pass-through.
 //
-// No Tolerate classification is passed, deliberately: driver-go exposes the
+// No AsSuccess classification is passed, deliberately: driver-go exposes the
 // server's numeric code (*taoserrors.TaosError.Code) but no semantic grouping,
 // so telling a client fault ("table does not exist", syntax error) from a server
 // fault ("out of memory", disk full) would mean hard-coding code ranges the
@@ -181,7 +180,7 @@ func (g guardedConn) run(ctx context.Context, op chain.Operation, call func(cont
 	// Name the service on the operation: the fault layer matches its rules on it
 	// and sits outside this executor.
 	op.Service = g.slot.service
-	_, err := resilience.Run(ctx, g.slot.exec, op, func(attemptCtx context.Context, _ chain.Peer) (struct{}, error) {
+	_, err := chain.Run(ctx, g.slot.exec, op, func(attemptCtx context.Context, _ chain.Peer) (struct{}, error) {
 		return struct{}{}, call(attemptCtx)
 	})
 	return err

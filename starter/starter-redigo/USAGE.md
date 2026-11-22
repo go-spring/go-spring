@@ -72,7 +72,7 @@ import (
 )
 
 type Service struct {
-    // Always the governed *StarterRedigo.Pool; Get() hands out a virtual Conn,
+    // Always the governed *StarterRedigo.Client; DoContext runs one command,
     // so Get/GetContext/Stats/... are promoted unchanged.
     // Connections it hands out are instrumented Conns.
     Main      *StarterRedigo.Pool `autowire:"main"`
@@ -86,8 +86,8 @@ func init() {
     gs.Provide(func(s *Service) gs.Init {
         return func(ctx context.Context) {
             // Register interceptors in an Init (before the pool hands out
-            // connections in anger); FIRST registered = OUTERMOST layer.
-            s.Main.UseCommandInterceptor(func(next StarterRedigo.CommandHandler) StarterRedigo.CommandHandler {
+            // connections in anger); LAST registered = OUTERMOST layer (each Use wraps the ones before it).
+            s.Main.Use(func(next StarterRedigo.CommandHandler) StarterRedigo.CommandHandler {
                 return func(ctx context.Context, cmd string, args []interface{}) (interface{}, error) {
                     if cmd == "GET" && args[0] == "local:skip" {
                         return "served-locally", nil // short-circuit: no span, no breaker permit
@@ -101,7 +101,7 @@ func init() {
     gs.Provide(func(s *Service) gs.Runner {
         return func(ctx context.Context) {
             // The canonical borrow/Do pattern.
-            c := s.Main.Get()
+            c := s.Main
             defer func() { _ = c.Close() }()
             if _, err := redis.String(c.(*StarterRedigo.Conn).DoContext(ctx, "SET", "key", "value")); err != nil {
                 panic(err)
@@ -160,19 +160,19 @@ grep _app_redigo_access app.log   # one access record per Do
 import starter-redigo
   └─ gs.Module(OnProperty("spring.redigo")) fires when any spring.redigo.instances.* key exists
         └─ conf.BindEach("${spring.redigo}") → one Config per <name>
-              ├─ Provide(createPool).Name(<name>).Destroy(destroyPool)
+              ├─ Provide(createPool).Name(<name>).Destroy((*gredis.Client).Close)
               │    ctor args: ContextProvider, Config (IndexArg 1)
               └─ if health → Provide health.Indicator named "redigo:<name>"
 
 gs.Run()
   ├─ ctor createPool [starter.go]: RequireAny(addr|service-name) → driver lookup
-  │   → d.CreateClient(ctx, c, center) (= NewPool): TLS build → discovery resolver →
+  │   → d.CreateClient(ctx, c, center) (= NewClient): TLS build → discovery resolver →
   │     loadbalance chain (its Picker feeds the executor's addressing) → connpool.Pool
   │     → governance applied in the constructor: resilience executor with per-round addressing
-  │   → HealthCheck ping (ONLY if ping=true), AFTER assembly [starter.go]
+  │   → one PING (ONLY if ping=true), AFTER assembly [starter.go]
   │   NOTE: there is NO separate InitMethod and nothing patches the pool afterwards [pool.go]
-  ├─ your bean Inits may call UseCommandInterceptor (affects commands issued from then on)
-  └─ SIGTERM → destroyPool → Pool.Close: connpool.Close → exec.Close [pool.go]
+  ├─ your bean Inits may call Use (affects commands issued from then on)
+  └─ SIGTERM → (*gredis.Client).Close: connpool.Close → exec.Close [pool.go]
 ```
 
 A plain `Pool.Close` tears down the connection pool and the executor together; freshness lives
@@ -180,12 +180,12 @@ inside the discovery backend, so there is no per-pool watch to leak [pool.go].
 
 ### 2.2 The command onion — folded per command
 
-`Pool.Get()` hands out a VIRTUAL `*Conn`: it holds no connection of its own. Every command
-runs the chain composed from the pool at that moment (`NewConn` folds from the innermost, so
+`Client.Do` runs one command through the governed chain. Every command
+runs the chain composed from the pool at that moment (`Client.Get` folds from the innermost, so
 the FIRST layer ends up OUTERMOST [conn.go]):
 
 ```
-user interceptors (first-registered outermost)
+user interceptors (last-registered outermost)
   → declaration layer (puts the command's identity on the ctx)
     → resilience executor (breaker / limiter / retry / timeout + emission)
       → addressing per round (pick endpoint, exclude failed peers)  [inside the retry loop]
@@ -206,10 +206,10 @@ Rationale (source comments [pool.go:205-211], [conn.go:44-53]):
   balancer's tracker exactly once.
 
 Because the chain is read from the pool's live state per command, interceptors registered via
-`UseCommandInterceptor` apply to commands issued after registration — no dialed-connection
+`Use` apply to commands issued after registration — no dialed-connection
 carryover to reason about.
 
-### 2.3 One command through the onion: `DoContext(ctx, "GET", "key")` on a hit
+### 2.3 One command through the onion: `Do(ctx, "GET", "key")` on a hit
 
 1. Your interceptor (if any) runs first; may rewrite or short-circuit.
 2. The declaration layer puts the command's identity on the ctx: span named `GET`, labels
@@ -226,14 +226,14 @@ carryover to reason about.
    `db.client.attempt.duration` (per try) record, and the access-log line (tag
    `_app_redigo_access`) emits with duration/status.
 
-`Do` / `DoWithTimeout` carry no context: their spans are roots and an timeout cannot
+`Do` / `DoContext-with-timeout` carry no context: their spans are roots and an timeout cannot
 interrupt them — prefer `DoContext` when either matters [conn.go:74-79]. `Send`/`Flush`/`Receive`
 (pipelining) are left uninstrumented by design.
 
 ### 2.4 One pooled connection's lifecycle
 
 ```
-pool.Get() (your code) — a virtual conn, holds nothing
+client.Do (your code) — virtual, holds nothing
   └→ each command: chain → addressing picks the peer for this round
        └→ connpool.Acquire(peer.Addr): idle conn for that endpoint? reuse
             └─ else Dial it (credentials/TLS/SELECT db); failure is ConnectError-marked
@@ -245,7 +245,7 @@ shutdown: Pool.Close() — connection pool, then the executor
 `pool-size` is the per-ENDPOINT MaxActive (a pool serving N endpoints holds up to
 N×pool-size connections); when an endpoint's budget is exhausted the acquirer waits
 bounded by its context — size accordingly. `Send`/`Flush`/`Receive` (pipelining) return
-[ErrPipelineUnsupported]: the per-command acquire model has nothing to queue on.
+as one governed call (one round, one peer, one span); Receive pops replies in order. Do not declare retry for a batch holding non-idempotent commands.
 
 ---
 
@@ -266,20 +266,19 @@ All keys live under `spring.redigo.instances.<name>.`.
 | `dial-timeout` / `read-timeout` / `write-timeout` | duration | 5s / 3s / 3s | Dial options. | — |
 | `conn-max-lifetime` | duration | 2m | MaxConnLifetime; short values smooth discovery traffic switching. | Very large + discovery → stale endpoints linger. |
 | `tls.*` | group | off | Client TLS; keys mirror starter-go-redis. | Partial → tls.Build boot error. |
-| `ping` | bool | false | Opt-in boot probe: [HealthCheck] dials ONE bare conn and PINGs [health.go:35-48]. ⚠ Off by default — the pool is lazy, so a bad address surfaces only on first command. | Expecting fail-fast without setting it → boot "succeeds", first request fails. |
+| `ping` | bool | false | Opt-in boot probe: ONE PING through the full chain [gredis.NewHealth]. ⚠ Off by default — the pool is lazy, so a bad address surfaces only on first command. | Expecting fail-fast without setting it → boot "succeeds", first request fails. |
 | `health` | bool | true | Registers `redigo:<name>` indicator; false keeps the pool out of aggregate health. | false → readiness silently excludes this pool. |
 
 **Extension points**:
 
-- `Pool.UseCommandInterceptor(...CommandInterceptor)` — the per-command onion above; first
+- `Pool.Use(...CommandInterceptor)` — the per-command onion above; first
   registered outermost; nil interceptor panics.
-- `StarterRedigo.NewConn(raw, layers...)` — hand-assembly primitive for REPLACE-shaped drivers.
-- A `Driver` **bean** — the optional pool-assembly override. redigo injects it into every pool
+- - A `Driver` **bean** — the optional pool-assembly override. redigo injects it into every pool
   under `${spring.redigo}` and, when none is provided, falls back to the bundled `DefaultDriver`
   inside assembly. Provide a Driver bean whose constructor returns `StarterRedigo.Driver` (the
   example's `AnotherRedisDriver` shows the delegate-then-customize shape). Two customization
-  shapes in [driver.go](driver.go): ADD (call `NewPool`, then customize the Pool via its public
-  API) or REPLACE (own the whole assembly via `NewConn`). Because the driver is a bean, a
+  shapes in [driver.go](driver.go): ADD (call `NewClient`, then customize the Pool via its public
+  API) or REPLACE (own the whole assembly via NewClient). Because the driver is a bean, a
   company driver can inject config bound from its own file keys at wiring time. When several
   Driver beans coexist, an entry selects one by name: `spring.redigo.instances.<name>.driver = <bean-name>`
   (empty = fall back to the family-wide `spring.<family>.default.driver`, then to the single Driver bean by type; naming a missing bean fails startup).
@@ -324,7 +323,7 @@ these keys are inert for them. See `cloud/governance/README.md` §3.1.
 
 ```go
 _ = s.Cache.Set(ctx, "k", "v", time.Minute)
-v, _ := redis.String(s.Main.Get().(*StarterRedigo.Conn).Do("GET", "k"))  // reads the JSON form
+v, _ := redis.String(client.(*StarterRedigo.Conn).Do("GET", "k"))  // reads the JSON form
 ```
 
 A façade miss returns `cache.ErrMiss`; the raw Do returns `redis.ErrNil` — the boundary maps
@@ -351,10 +350,10 @@ Set it false: boot succeeds and the first command fails instead — the trade-of
 | Boot fails "redis: startup ping failed" | addr/auth/TLS/discovery broken | It dials one bare conn; fix connectivity. |
 | Boot fails "one of addr/service-name required" | neither key set | Set exactly one. |
 | Interceptor never runs | registered after conns were dialed | Register from a bean Init before traffic [pool.go:151-157]. |
-| Spans not linked to request trace | using `Do`/`DoWithTimeout` (root spans) | Use `DoContext` [conn.go:74-79]. |
+| Spans not linked to request trace | using `Do`/`DoContext-with-timeout` (root spans) | Use `DoContext` [conn.go:74-79]. |
 | No span/metric/log at all | starter-otel not imported | Import starter-otel to install providers. |
 | Latency spikes, no errors | pool exhausted + `Wait:true` | Raise `pool-size`; watch Stats(). |
-| Custom driver's pool lacks instrumentation | driver built a raw pool | Return the wrapped Pool from NewPool/NewConn assembly; createPool re-attaches cfg only [starter.go:95-99]. |
+| Custom driver's pool lacks instrumentation | driver built a raw pool | Return the wrapped Client from NewClient assembly; createPool re-attaches cfg only [starter.go:95-99]. |
 | Breaker trips on misses | It does not — ErrNil is success | Look for real failures. |
 
 ## 6. Design Health
@@ -368,4 +367,4 @@ Set it false: boot succeeds and the first command fails instead — the trade-of
 
 Design suspects (audit ledger): ~~`startup-ping` opt-in here but unconditional in starter-go-redis~~
 (fixed: both starters now gate the startup probe on the same `ping` key, default false);
-type assertion needed to reach `DoContext` on a borrowed conn (`pool.Get()` returns `redis.Conn`).
+the client exposes DoContext directly.

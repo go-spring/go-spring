@@ -285,3 +285,30 @@ func CallErrorType(ctx context.Context, err error) ErrorType {
 	}
 	return RoundErrorType(err)
 }
+
+// IsNetError reports whether err is — or wraps — a [net.Error]: a transport-level
+// condition (a failed dial, a broken connection, a network timeout) another
+// attempt may survive. It is the shared retry predicate for clients whose
+// failures reach the caller as Go's own error shapes (redigo, go-redis,
+// memcache), so their adapters hand it to [RetryOn] instead of each re-declaring
+// the same errors.As walk:
+//
+//	RetryOn(IsNetError)
+//
+// A client whose driver carries its OWN error vocabulary (cassandra, milvus,
+// neo4j, ...) writes its own predicate instead — only the adapter knows which
+// of its error families mean "the call never landed" — and may OR this one in
+// when transport errors surface unwrapped.
+//
+// The boundary it draws is "transport vs definitive answer": a net.Error means
+// the server was never reached or the connection died, while a server's error
+// REPLY (redis.Error, memcache.ErrNotStored, an SQL error) is a definitive
+// answer that another attempt would only repeat. Note the line is coarser than
+// "safe to repeat": a read timeout after the request was written may mean the
+// call landed and executed, and [net.Error] cannot tell that case from a dial
+// failure — the retry policy accepts that ambiguity, which is also why
+// declaring retry at all stays the CALLER's decision (see [RetryOn]).
+func IsNetError(err error) bool {
+	var ne net.Error
+	return errors.As(err, &ne)
+}

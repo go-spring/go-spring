@@ -31,6 +31,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -47,9 +48,9 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/spring/gs"
 
+	gredis "go-spring.org/cloud/redis"
 	_ "go-spring.org/starter-actuator"    // aggregates the redigo health.Indicator
 	_ "go-spring.org/starter-config-file" // registers the file-watch config provider
-	StarterRedigo "go-spring.org/starter-redigo"
 )
 
 const mountDir = "./mount"
@@ -72,7 +73,7 @@ func init() {
 // discovery (service-name), its commands are protected by resilience, and its
 // pool health is exported as a health.Indicator the actuator collects.
 type Service struct {
-	Redis *StarterRedigo.Pool `autowire:"cache"`
+	Redis *gredis.Client `autowire:"cache"`
 }
 
 var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
@@ -113,16 +114,16 @@ func runTest(s *Service, c *Config) {
 	mustStatus("http://127.0.0.1:9370/health", http.StatusOK)
 	fmt.Println("health: actuator probes UP (redigo health.Indicator aggregated)")
 
-	conn := s.Redis.Get()
+	conn := s.Redis
 	defer func() { _ = conn.Close() }()
 
 	// --- 2. Discovery -----------------------------------------------------
 	// The instance's address comes from the discovery backend, not config. A
 	// successful round-trip proves resolve -> dial -> serve.
-	if _, err := redis.String(conn.Do("SET", "cn:key", "cn-value")); err != nil {
+	if _, err := redis.String(conn.NewCommand("SET", "cn:key", "cn-value").Result(context.Background())); err != nil {
 		fail("redis via discovery: %v", err)
 	}
-	if got, err := redis.String(conn.Do("GET", "cn:key")); err != nil || got != "cn-value" {
+	if got, err := redis.String(conn.NewCommand("GET", "cn:key").Result(context.Background())); err != nil || got != "cn-value" {
 		fail("redis get via discovery: got=%q err=%v", got, err)
 	}
 	fmt.Println("discovery: redis resolved via backend -> Set/Get round-trip OK")
@@ -130,7 +131,7 @@ func runTest(s *Service, c *Config) {
 	// --- 3. Resilience ----------------------------------------------------
 	var admitted, rejected int
 	for range 15 {
-		_, err := conn.Do("SET", "cn:rl", "x")
+		_, err := conn.NewCommand("SET", "cn:rl", "x").Result(context.Background())
 		switch {
 		case err == nil:
 			admitted++

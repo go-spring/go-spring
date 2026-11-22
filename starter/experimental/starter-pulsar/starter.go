@@ -87,7 +87,7 @@ func init() {
 // list, bad credentials or TLS mismatch fail fast at startup instead of
 // surfacing on the first produce/consume. A failed probe releases what was just
 // assembled.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, center *governance.Runtime, obsFactory observability.Metrics) (pulsar.Client, error) {
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime, obsFactory observability.Metrics) (pulsar.Client, error) {
 	// The client's identity rides on a context derived here: every line below
 	// carries it without repeating it. The provider's own context is left
 	// alone — that one is the shared application context, not this
@@ -104,7 +104,7 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, center 
 	if d == nil {
 		d = DefaultDriver{Observe: obsFactory}
 	}
-	cl, err := d.CreateClient(ctx.Context, c, center)
+	cl, err := d.CreateClient(ctx.Context, c, runtime)
 	if err != nil {
 		return nil, err
 	}

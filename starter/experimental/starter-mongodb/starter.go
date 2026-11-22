@@ -101,7 +101,7 @@ func init() {
 // read from it; its loadbalance authority additionally binds the discovery pick
 // pool this constructor builds, which is where the pool first exists.
 func newClient(ctx *gs.ContextProvider, c Config, discoveryLabel string,
-	center *governance.Runtime, obs Observer) (*Client, error) {
+	runtime *governance.Runtime, obs Observer) (*Client, error) {
 	// The client's identity rides on a context derived here: every line below
 	// carries it without repeating it. The provider's own context is left
 	// alone — that one is the shared application context, not this
@@ -115,7 +115,7 @@ func newClient(ctx *gs.ContextProvider, c Config, discoveryLabel string,
 	// Resolve the entry's ${discovery} label against the center's directory. A
 	// label that names nothing (including the "none" sentinel) reads a nil
 	// backend, which the assembly below rejects when service-name routing is on.
-	backend, _ := center.Directory.Get(discoveryLabel)
+	backend, _ := runtime.Directory.Get(discoveryLabel)
 
 	opts := options.Client().ApplyURI(c.URI)
 	if c.ConnectTimeout > 0 {
@@ -160,8 +160,8 @@ func newClient(ctx *gs.ContextProvider, c Config, discoveryLabel string,
 	// discovery+LB, so the URI hosts are dialed directly and no chain is built.
 	var baseDial func(ctx context.Context, network, address string) (net.Conn, error)
 	var chain *loadbalance.Chain
-	if center.UsesDiscovery(c.ServiceName) {
-		chain, err = newPickChain(ctx.Context, c, backend, center.LoadBalance)
+	if runtime.UsesDiscovery(c.ServiceName) {
+		chain, err = newPickChain(ctx.Context, c, backend, runtime.LoadBalance)
 		if err != nil {
 			log.Error(cctx, log.TagAppDef, err, "mongodb: build discovery resolver failed")
 			return nil, err

@@ -125,7 +125,7 @@ func (n *Notifier) Channel() string { return n.cfg.Channel }
 // Send delivers the notification: it builds the channel payload, declares the
 // delivery's semantic identity (see observe.go) on the context, and routes the
 // POST through the resilience executor (rate limit / circuit breaking / fault
-// injection from the manager the container supplies) via [resilience.Run].
+// injection from the manager the container supplies) via [chain.Run].
 //
 // The span, the duration metrics and the access log are emitted by the
 // resilience layer, the one point on the chain that sees the whole call,

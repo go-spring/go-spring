@@ -22,6 +22,7 @@ import (
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	gormobserve "go-spring.org/starter-gorm/observe"
 	gormresilience "go-spring.org/starter-gorm/resilience"
 	"go-spring.org/stdlib/errutil"
@@ -54,6 +55,10 @@ type Options struct {
 	// nil when the entry dials a fixed address. Injected into the governance
 	// executor so every ROUND of a statement picks its endpoint.
 	Picker *loadbalance.Chain
+
+	// Baseline is this DB's static timeout/retry baseline, threaded from the
+	// Spec's embedded [resilience.TimeoutRetry] via [WithBaseline].
+	Baseline resilience.TimeoutRetry
 }
 
 // DB is the wrapper bean gorm clients are injected as, shared verbatim by every
@@ -133,7 +138,7 @@ func Open(dialector gorm.Dialector, pool PoolConfig, opt Options) (*DB, error) {
 	// manager resolves the backing executor lazily, on each Execute, so this call
 	// order relative to the center's wiring is irrelevant, and the fault
 	// injector is nil-safe (a transparent pass-through with no injector).
-	o.exec = opt.Center.ExecutorFor(o.engine, o.serviceLabel, opt.Picker)
+	o.exec = opt.Center.ExecutorFor(o.engine, o.serviceLabel, opt.Picker, opt.Baseline)
 	if err := gormresilience.ApplyCallbacks(o.DB, o.exec, o.serviceLabel, opFor); err != nil {
 		_ = closeSQL(db)
 		return nil, errutil.Explain(err, "gorm resilience")

@@ -104,16 +104,16 @@ func init() {
 // authorities (all nil-safe). It is threaded to the driver, which hands it to the
 // transport assembler. Neither the entry's own config nor its service label
 // carries the authorities: they are beans, not bound values.
-func newRoute(ctx *gs.ContextProvider, name string, c Config, d Driver, center *governance.Runtime, prop traffic.Propagator) (*route, error) {
+func newRoute(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime, prop traffic.Propagator) (*route, error) {
 	var backend discovery.Discovery
 	if c.Discovery != "" {
-		b, ok := center.Directory.Get(c.Discovery)
+		b, ok := runtime.Directory.Get(c.Discovery)
 		if !ok {
-			return nil, errutil.Explain(nil, "http-client: entry %q cites discovery backend %q but no such backend exists (registered: %v)", name, c.Discovery, center.Directory.Names())
+			return nil, errutil.Explain(nil, "http-client: entry %q cites discovery backend %q but no such backend exists (registered: %v)", name, c.Discovery, runtime.Directory.Names())
 		}
 		backend = b
 	}
-	rt, closeFn, err := assembleTransport(ctx, name, c, backend, d, center, prop)
+	rt, closeFn, err := assembleTransport(ctx, name, c, backend, d, runtime, prop)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +149,7 @@ func newDispatchTransport(routes []*route) (*dispatchTransport, error) {
 // entry's already-resolved discovery backend (nil when it cites none). closeFn
 // (when non-nil) releases the discovery watch and resilience executor behind it.
 // center is the runtime, forwarded to the driver unchanged.
-func assembleTransport(ctx *gs.ContextProvider, name string, c Config, backend discovery.Discovery, d Driver, center *governance.Runtime, prop traffic.Propagator) (rt http.RoundTripper, closeFn func() error, err error) {
+func assembleTransport(ctx *gs.ContextProvider, name string, c Config, backend discovery.Discovery, d Driver, runtime *governance.Runtime, prop traffic.Propagator) (rt http.RoundTripper, closeFn func() error, err error) {
 	if err = c.validate(); err != nil {
 		return nil, nil, err
 	}
@@ -167,7 +167,7 @@ func assembleTransport(ctx *gs.ContextProvider, name string, c Config, backend d
 	log.Debug(gctx, log.TagAppDef, "assembling http transport", func() []log.Field {
 		return []log.Field{log.String("addr", c.Addr), log.String("service_name", c.ServiceName)}
 	})
-	rt, closeFn, err = d.CreateTransport(gctx, name, c, backend, center, prop)
+	rt, closeFn, err = d.CreateTransport(gctx, name, c, backend, runtime, prop)
 	if err != nil {
 		log.Error(gctx, log.TagAppDef, err, "http-client create transport failed")
 		return nil, nil, err

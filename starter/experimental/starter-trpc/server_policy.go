@@ -46,9 +46,9 @@ func serverOperation(ctx context.Context, prop traffic.Propagator, action string
 }
 
 func GuardServerFilter(in *inbound.Inbound, prop traffic.Propagator) filter.ServerFilter {
-	return func(ctx context.Context, req interface{}, next filter.ServerHandleFunc) (interface{}, error) {
+	return func(ctx context.Context, req any, next filter.ServerHandleFunc) (any, error) {
 		op := serverOperation(ctx, prop, actionName(ctx))
-		var resp interface{}
+		var resp any
 		err := in.Run(ctx, op, func(ctx context.Context) error {
 			var e error
 			resp, e = next(ctx, req)

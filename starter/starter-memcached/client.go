@@ -23,7 +23,7 @@
 // may sit between them.
 //
 // Every command method takes a ctx. gomemcache itself cannot honor it on the
-// wire (the socket wait is bounded by Config.Timeout), but ctx still governs
+// wire (the socket wait is bounded by the driver's Timeout, default 100ms), but ctx still governs
 // cancellation of the resilience layer (rate-limit wait, retry backoff,
 // breaker checks) and is inherited by the observe span.
 
@@ -31,9 +31,7 @@ package StarterMemcached
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"net"
 
 	"github.com/bradfitz/gomemcache/memcache"
 	"go-spring.org/cloud/governance"
@@ -53,7 +51,7 @@ import (
 // never exist without its identity.
 //
 // Every command method takes a ctx: the span inherits it, but gomemcache's wire
-// call cannot honor it (the socket wait is bounded by timeout) — a limitation
+// call cannot honor it (the socket wait is bounded by the driver's timeout) — a limitation
 // of gomemcache, documented here.
 //
 // The type is exported because gomemcache (unlike go-redis or gorm) offers no
@@ -95,9 +93,9 @@ type Client struct {
 // Runtime.ExecutorFor resolves the executor lazily, on each
 // Execute, so the call order relative to the center's wiring is
 // irrelevant.
-func NewClient(client *memcache.Client, instanceName, serviceName string, center *governance.Runtime) *Client {
+func NewClient(client *memcache.Client, instanceName, serviceName string, defaults resilience.TimeoutRetry, runtime *governance.Runtime) *Client {
 	raw := NewRawClient(client)
-	guard := NewGuardClient(raw, instanceName, serviceName, center)
+	guard := NewGuardClient(raw, instanceName, serviceName, defaults, runtime)
 	return &Client{Client: client, InnerClient: guard}
 }
 
@@ -247,7 +245,7 @@ func (r *RawClient) FlushAll(_ context.Context) error { return r.raw.FlushAll() 
 // runs it under the resilience executor, which applies rate limiting, breaking
 // and bulkheading — and emits the span, duration metrics and access log from the
 // one point that sees the whole call, retries included. A cache miss
-// (resilience.Tolerate) neither trips the breaker nor retries; protection
+// (chain.AsSuccess) neither trips the breaker nor retries; protection
 // rejections (rate-limited / circuit-open / bulkhead-full) surface to the
 // caller. bigcache has no such layer — it is in-process, with nothing to
 // protect — which is exactly the RPC/non-RPC split this layer embodies. When
@@ -266,9 +264,9 @@ type GuardClient struct {
 // ("memcached:<service-name or instance-name>") its limiter and breaker state
 // scope by. The executor is the layer's own business end to end — built here,
 // used here, closed at the layer's Release — and never leaves it.
-func NewGuardClient(next InnerClient, instanceName, serviceName string, center *governance.Runtime) *GuardClient {
+func NewGuardClient(next InnerClient, instanceName, serviceName string, defaults resilience.TimeoutRetry, runtime *governance.Runtime) *GuardClient {
 	label := label.ServiceLabel("memcached", serviceName, instanceName)
-	return &GuardClient{exec: center.ExecutorFor("memcached", label, nil), service: label, prop: center.Traffic, next: next}
+	return &GuardClient{exec: runtime.ExecutorFor("memcached", label, nil, defaults), service: label, prop: runtime.Traffic, next: next}
 }
 
 // op builds one call's identity with this layer's service label: the fault layer
@@ -285,17 +283,8 @@ func (g *GuardClient) op(ctx context.Context, name, key string) chain.Operation 
 // is the call's semantic identity, built by the method that knows its op name
 // and key (see observe.go).
 func guard[T any](ctx context.Context, exec chain.Executor, op chain.Operation, fn func(context.Context, chain.Peer) (T, error)) (T, error) {
-	return resilience.Run(ctx, exec, op, fn,
-		resilience.Tolerate(memcache.ErrCacheMiss), resilience.RetryOn(isTransientError))
-}
-
-// isTransientError reports whether the failure is a transport-level condition
-// another attempt may survive — a dial/read/write error. Server replies
-// (memcache.ErrNotStored, a CAS conflict) are definitive answers and are not
-// retried.
-func isTransientError(err error) bool {
-	var ne net.Error
-	return errors.As(err, &ne)
+	return chain.Run(ctx, exec, op, fn,
+		chain.AsSuccess(memcache.ErrCacheMiss))
 }
 
 // guardErr is the error-only variant of [guard].
@@ -321,11 +310,15 @@ func (g *GuardClient) Get(ctx context.Context, key string) (*memcache.Item, erro
 }
 
 func (g *GuardClient) GetAndTouch(ctx context.Context, key string, seconds int32) (*memcache.Item, error) {
-	return guard(ctx, g.exec, g.op(ctx, "get_and_touch", key), func(context.Context, chain.Peer) (*memcache.Item, error) { return g.next.GetAndTouch(ctx, key, seconds) })
+	return guard(ctx, g.exec, g.op(ctx, "get_and_touch", key), func(context.Context, chain.Peer) (*memcache.Item, error) {
+		return g.next.GetAndTouch(ctx, key, seconds)
+	})
 }
 
 func (g *GuardClient) GetMulti(ctx context.Context, keys []string) (map[string]*memcache.Item, error) {
-	return guard(ctx, g.exec, g.op(ctx, "get_multi", fmt.Sprintf("%d keys", len(keys))), func(context.Context, chain.Peer) (map[string]*memcache.Item, error) { return g.next.GetMulti(ctx, keys) })
+	return guard(ctx, g.exec, g.op(ctx, "get_multi", fmt.Sprintf("%d keys", len(keys))), func(context.Context, chain.Peer) (map[string]*memcache.Item, error) {
+		return g.next.GetMulti(ctx, keys)
+	})
 }
 
 func (g *GuardClient) Touch(ctx context.Context, key string, seconds int32) error {

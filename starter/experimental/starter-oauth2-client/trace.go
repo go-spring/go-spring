@@ -19,7 +19,6 @@ package StarterOAuth2Client
 import (
 	"context"
 	"net/http"
-	"time"
 
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"golang.org/x/oauth2"
@@ -39,10 +38,9 @@ import (
 //     of the oauth2.Transport it returns; the auth header is added before Base
 //     runs, so each downstream business request produces exactly one span that
 //     already carries the bearer token.
-func otelContext(timeout time.Duration) context.Context {
+func otelContext() context.Context {
+	// No http.Client.Timeout: the call's budget is the governance plane's,
+	// applied as a ctx deadline by the resilience executor around each call.
 	base := &http.Client{Transport: otelhttp.NewTransport(http.DefaultTransport)}
-	if timeout > 0 {
-		base.Timeout = timeout
-	}
 	return context.WithValue(context.Background(), oauth2.HTTPClient, base)
 }

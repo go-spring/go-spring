@@ -57,7 +57,7 @@ func newGuardedNeo4jClient(t *testing.T, p ratelimit.Policy) *Client {
 			Policy:      p,
 		}},
 	}}})).Nil()
-	return &Client{DriverWithContext: fakeDriver{}, exec: m.Wrap("svc", nil), serviceLabel: "svc"}
+	return &Client{DriverWithContext: fakeDriver{}, exec: m.Wrap("svc", nil, resilience.TimeoutRetry{}), serviceLabel: "svc"}
 }
 
 // TestRunWithResiliencePassThrough proves the zero-config stance: a Client with
@@ -109,7 +109,7 @@ func TestRunWithResilienceRetriesTransient(t *testing.T) {
 			TimeoutRetry: resilience.TimeoutRetry{Retry: resilience.Retry{MaxRetries: 2}},
 		}},
 	}}})).Nil()
-	c := &Client{DriverWithContext: fakeDriver{}, exec: m.Wrap("svc", nil), serviceLabel: "svc"}
+	c := &Client{DriverWithContext: fakeDriver{}, exec: m.Wrap("svc", nil, resilience.TimeoutRetry{}), serviceLabel: "svc"}
 
 	transient := &neo4j.Neo4jError{Code: "Neo.TransientError.General.DatabaseUnavailable", Msg: "unavailable"}
 	var calls int
@@ -140,7 +140,7 @@ func TestRunWithResilienceClientErrorDoesNotTripBreaker(t *testing.T) {
 			BreakerPolicy: resilience.BreakerPolicy{ErrorThreshold: 1, OpenDuration: time.Hour},
 		}},
 	}}})).Nil()
-	c := &Client{DriverWithContext: fakeDriver{}, exec: m.Wrap("svc", nil), serviceLabel: "svc"}
+	c := &Client{DriverWithContext: fakeDriver{}, exec: m.Wrap("svc", nil, resilience.TimeoutRetry{}), serviceLabel: "svc"}
 
 	clientErr := &neo4j.Neo4jError{Code: "Neo.ClientError.Statement.SyntaxError", Msg: "invalid syntax"}
 	call := func() error {

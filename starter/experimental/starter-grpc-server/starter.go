@@ -126,7 +126,7 @@ type SimpleGrpcServer struct {
 	// center is the runtime bean (nil when governance is not
 	// imported); its fault authority backs the always-installed fault
 	// interceptors and its resilience authority supplies the inbound policy.
-	center *governance.Runtime
+	runtime *governance.Runtime
 	// prop is the load-test convention bean — the application.s when it provides
 	// one, go-spring.s default otherwise — the LoadTest interceptors read the inbound marker
 	// through it.
@@ -149,7 +149,7 @@ type SimpleGrpcServer struct {
 // otherwise — handed to the LoadTest interceptors.
 func NewSimpleGrpcServer(cfg Config, reg ServiceRegister,
 	userUnary []grpc.UnaryServerInterceptor, userStream []grpc.StreamServerInterceptor,
-	center *governance.Runtime, prop traffic.Propagator, obs Observer) *SimpleGrpcServer {
+	runtime *governance.Runtime, prop traffic.Propagator, obs Observer) *SimpleGrpcServer {
 	log.Debug(context.Background(), log.TagAppDef, "create grpc server success", func() []log.Field {
 		return []log.Field{log.String("addr", cfg.Addr)}
 	})
@@ -158,7 +158,7 @@ func NewSimpleGrpcServer(cfg Config, reg ServiceRegister,
 		reg:        reg,
 		userUnary:  userUnary,
 		userStream: userStream,
-		center:     center,
+		runtime:    runtime,
 		prop:       prop,
 		obs:        obs,
 	}

@@ -62,7 +62,7 @@ type Document struct {
 	// A control plane mints it when a drill starts; it is what makes traces and
 	// per-process counters from many replicas groupable into one execution. It is
 	// document metadata, not a rule and not an effect.
-	RunID string `value:"${spring.fault.run-id}" expr:"$ != ''"`
+	RunID string `value:"${spring.fault.run-id}"`
 
 	// Client is the outbound rule list — fires this process's own calls.
 	// Keys: spring.fault.client.*.

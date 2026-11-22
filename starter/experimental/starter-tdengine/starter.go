@@ -81,7 +81,7 @@ func init() {
 // injection point; the ctor hands it to the driver, which passes it to
 // [NewClient]. The resilience manager is required — the container supplies it
 // via the runtime — so a center without one fails at construction.
-func newClient(ctx *gs.ContextProvider, c Config, d Driver, center *governance.Runtime) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
 	log.Debug(ctx.Context, log.TagAppDef, "creating tdengine client", func() []log.Field {
 		return []log.Field{
 			log.String("dsn_addr", dsnAddr(c.DSN)),
@@ -92,7 +92,7 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, center *governance.R
 	if d == nil {
 		d = DefaultDriver{}
 	}
-	cl, err := d.CreateClient(ctx.Context, c, center)
+	cl, err := d.CreateClient(ctx.Context, c, runtime)
 	if err != nil {
 		return nil, err
 	}

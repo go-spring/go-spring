@@ -37,34 +37,6 @@
             "type": "string",
             "default": ""
           },
-          "pool-size": {
-            "type": "integer",
-            "default": 10
-          },
-          "max-idle": {
-            "type": "integer",
-            "default": 5
-          },
-          "dial-timeout": {
-            "type": "string",
-            "description": "Duration string, e.g. '5s', '1m', '1h'",
-            "default": "5s"
-          },
-          "read-timeout": {
-            "type": "string",
-            "description": "Duration string, e.g. '5s', '1m', '1h'",
-            "default": "3s"
-          },
-          "write-timeout": {
-            "type": "string",
-            "description": "Duration string, e.g. '5s', '1m', '1h'",
-            "default": "3s"
-          },
-          "conn-max-lifetime": {
-            "type": "string",
-            "description": "Duration string, e.g. '5s', '1m', '1h'",
-            "default": "2m"
-          },
           "service-name": {
             "type": "string",
             "default": ""
@@ -90,6 +62,55 @@
             "type": "boolean",
             "default": true,
             "description": "Contributes a health.Indicator bean per instance; set false to disable."
+          },
+          "pool": {
+            "type": "object",
+            "description": "Shared connection-pool block: ceiling, idle depth and lifetimes (connpool.Settings).",
+            "properties": {
+              "max-active": {
+                "type": "integer",
+                "default": 10
+              },
+              "max-idle": {
+                "type": "integer",
+                "default": 5
+              },
+              "dial-timeout": {
+                "type": "string",
+                "description": "Duration string, e.g. '5s', '1m', '1h'",
+                "default": "5s"
+              },
+              "max-lifetime": {
+                "type": "string",
+                "description": "Duration string, e.g. '5s', '1m', '1h'",
+                "default": "2m"
+              },
+              "metrics": {
+                "type": "boolean",
+                "default": true,
+                "description": "Toggles this pool's metrics (the connpool Observer's snapshot)."
+              }
+            }
+          },
+          "timeout": {
+            "type": "string",
+            "description": "Static whole-call timeout baseline seeded into governance (duration, e.g. '3s'); 0 adopts the conservative floor.",
+            "default": "0"
+          },
+          "connect-timeout": {
+            "type": "string",
+            "description": "Static connect-budget baseline (duration); 0 adopts the conservative floor.",
+            "default": "0"
+          },
+          "retry": {
+            "type": "object",
+            "description": "Static retry schedule baseline; absent means no retry.",
+            "properties": {
+              "max-retries": {
+                "type": "integer",
+                "default": 0
+              }
+            }
           }
         }
       }

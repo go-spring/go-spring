@@ -231,7 +231,7 @@ func TestNewTransport_ResilienceBreakerFastFails(t *testing.T) {
 	t.Cleanup(func() { _ = mgr.Close() })
 
 	rt, closeFn, err := NewTransport(Config{
-		Executor: mgr.Wrap("svc", nil),
+		Executor: mgr.Wrap("svc", nil, resilience.TimeoutRetry{}),
 		Base:     rec,
 	}, testCenter(testMgr, testInj, testLbMgr), testProp())
 	assert.That(t, err).Nil()
@@ -336,7 +336,7 @@ func TestNewTransport_WrapExecReplacesDefault(t *testing.T) {
 	}
 	rt, closeFn, err := NewTransport(Config{
 		Base:     rec,
-		Executor: mgr.Wrap("test-service", nil),
+		Executor: mgr.Wrap("test-service", nil, resilience.TimeoutRetry{}),
 		WrapExec: func(e chain.Executor) chain.Executor {
 			called = true
 			return e

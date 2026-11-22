@@ -3,7 +3,6 @@ module go-spring.org/starter-go-redis
 go 1.26.1
 
 require (
-	github.com/redis/go-redis/extra/redisotel/v9 v9.21.0
 	github.com/redis/go-redis/v9 v9.21.0
 	go-spring.org/spring v1.3.4
 	go-spring.org/stdlib v0.1.7
@@ -21,7 +20,6 @@ require (
 	github.com/klauspost/cpuid/v2 v2.4.0 // indirect
 	github.com/magiconair/properties v1.8.10 // indirect
 	github.com/pelletier/go-toml v1.9.5 // indirect
-	github.com/redis/go-redis/extra/rediscmd/v9 v9.21.0 // indirect
 	github.com/smarty/assertions v1.16.0 // indirect
 	github.com/smartystreets/goconvey v1.8.1 // indirect
 	github.com/spf13/cast v1.10.0 // indirect

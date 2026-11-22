@@ -20,7 +20,7 @@ import (
 	"context"
 
 	"go-spring.org/cloud/governance"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	StarterRedigo "go-spring.org/starter-redigo"
 )
@@ -35,7 +35,7 @@ import (
 // company's redis assembly. A team that wants its own redis driver keeps
 // spring.luohua.redis off and provides its own Driver bean instead.
 // RedisDriver is the luohua pool-assembly driver: it builds each pool through
-// the standard one-shot assembly ([StarterRedigo.NewPool]) and then layers a
+// the standard assembly ([StarterRedigo.DefaultDriver].CreateClient) and then layers a
 // luohua command interceptor outermost, so a luohua-flavored behavior runs on
 // every redis command of every pool in the process.
 type RedisDriver struct {
@@ -47,12 +47,12 @@ type RedisDriver struct {
 // is the container's runtime (carrying the resilience/fault/
 // loadbalance authorities and the discovery directory), handed down by
 // starter-redigo; it is forwarded verbatim to the standard assembly.
-func (d RedisDriver) CreateClient(ctx context.Context, c StarterRedigo.Config, center *governance.Runtime) (*StarterRedigo.Pool, error) {
-	p, err := StarterRedigo.NewPool(ctx, c, center)
+func (d RedisDriver) CreateClient(ctx context.Context, c StarterRedigo.Config, runtime *governance.Runtime) (*gredis.Client, error) {
+	p, err := StarterRedigo.DefaultDriver{}.CreateClient(ctx, c, runtime)
 	if err != nil {
 		return nil, err
 	}
-	p.UseCommandInterceptor(luohuaCommandInterceptor(d.tag))
+	p.Use(luohuaCommandInterceptor(d.tag))
 	return p, nil
 }
 
@@ -60,14 +60,15 @@ func (d RedisDriver) CreateClient(ctx context.Context, c StarterRedigo.Config, c
 // path. It forwards every command unchanged; the luohua flavor here is a
 // per-command debug trace tagged with the configured luohua marker, and it
 // demonstrates where a company would hang its own per-command logic (rewrite
-// ctx/cmd/args, or short-circuit without reaching redis).
-func luohuaCommandInterceptor(tag string) StarterRedigo.CommandInterceptor {
-	return func(next StarterRedigo.CommandHandler) StarterRedigo.CommandHandler {
-		return func(ctx context.Context, peer chain.Peer, cmd string, args []any) (any, error) {
+// the carrier's words, or short-circuit by filling its answer without
+// reaching redis).
+func luohuaCommandInterceptor(tag string) gredis.CommandInterceptor {
+	return func(next gredis.CommandHandler) gredis.CommandHandler {
+		return func(ctx context.Context, b *gredis.CmdBase) error {
 			log.Debug(ctx, log.TagAppDef, "luohua/redis", func() []log.Field {
-				return []log.Field{log.String("tag", tag), log.String("cmd", cmd)}
+				return []log.Field{log.String("tag", tag), log.String("cmd", b.Cmd())}
 			})
-			return next(ctx, peer, cmd, args)
+			return next(ctx, b)
 		}
 	}
 }

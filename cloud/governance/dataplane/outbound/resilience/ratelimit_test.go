@@ -51,7 +51,7 @@ func newExternalExecutor(t *testing.T, label string, p ratelimit.Policy) chain.E
 	m, err := resilience.NewManager(factories)
 	assert.That(t, err).Nil()
 	assert.That(t, m.ApplyRateLimit(svcRule(label, p))).Nil()
-	return m.Wrap(label, nil)
+	return m.Wrap(label, nil, resilience.TimeoutRetry{})
 }
 
 // testStore is a minimal shared-store factory for seam-level tests: it counts
@@ -133,8 +133,8 @@ func TestDefaultDriverSharesSuppliedStore(t *testing.T) {
 	assert.That(t, err).Nil()
 	p := ratelimit.Policy{RateLimit: 1, Burst: 1, Limiter: "token-bucket"}
 	assert.That(t, m.ApplyRateLimit(svcRule("svc", p))).Nil()
-	e1 := m.Wrap("svc", nil)
-	e2 := m.Wrap("svc", nil)
+	e1 := m.Wrap("svc", nil, resilience.TimeoutRetry{})
+	e2 := m.Wrap("svc", nil, resilience.TimeoutRetry{})
 	ctx := context.Background()
 	assert.That(t, e1.Execute(ctx, chain.Operation{Service: "svc"}, new(chain.Recorder), func(context.Context, *chain.Round) error { return nil })).Nil()
 	assert.That(t, errors.Is(e2.Execute(ctx, chain.Operation{Service: "svc"}, new(chain.Recorder), func(context.Context, *chain.Round) error { return nil }), chain.ErrRateLimited)).True()

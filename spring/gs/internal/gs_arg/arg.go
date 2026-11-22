@@ -30,6 +30,7 @@ import (
 	"reflect"
 
 	"go-spring.org/spring/gs/internal/gs"
+	"go-spring.org/spring/gs/internal/gs_lazy"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/typeutil"
 )
@@ -58,6 +59,20 @@ func Tag(tag string) gs.Arg {
 // - For structs/interfaces, it wires dependencies from the container.
 // It returns an error if the type is neither bindable nor injectable.
 func (arg TagArg) GetArgValue(ctx gs.ArgContext, t reflect.Type) (reflect.Value, error) {
+
+	// A Lazy-typed parameter receives its slot: the addressable argument value
+	// [Wire] fills with the handle and records for resolution after wiring. The
+	// slot's cell is allocated here, before [reflect.Call] copies the value into
+	// the constructor's parameter, so that copy shares it. This branch must win
+	// over the property-binding one below, because a slot is a struct and would
+	// otherwise be bound from configuration.
+	if gs_lazy.IsLazy(t) {
+		v := reflect.New(t).Elem()
+		if err := ctx.Wire(v, arg.Tag); err != nil {
+			return reflect.Value{}, ArgErr(err, arg)
+		}
+		return v, nil
+	}
 
 	// Bind property values based on the argument type.
 	if typeutil.IsPropBindingTarget(t) {

@@ -56,16 +56,6 @@
               "local-one"
             ]
           },
-          "timeout": {
-            "type": "string",
-            "description": "Duration string, e.g. '11s'",
-            "default": "11s"
-          },
-          "connect-timeout": {
-            "type": "string",
-            "description": "Duration string, e.g. '11s'",
-            "default": "11s"
-          },
           "cql-version": {
             "type": "string",
             "default": "3.0.0"

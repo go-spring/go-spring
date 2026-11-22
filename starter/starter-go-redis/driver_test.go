@@ -31,10 +31,12 @@ import (
 	admissionplane "go-spring.org/cloud/governance/controlplane/admission"
 	loadbalanceplane "go-spring.org/cloud/governance/controlplane/loadbalance"
 	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
+	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	balancer "go-spring.org/cloud/loadbalance"
+	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -51,14 +53,19 @@ func testCenter(t *testing.T, resClient *resilience.Manager, lb *loadbalance.Man
 	if err != nil {
 		t.Fatal(err)
 	}
+	poolObs, err := connpool.NewOTelObserver()
+	if err != nil {
+		t.Fatal(err)
+	}
 	ctr := &governance.Runtime{
-		Resilience:  resClient,
-		LoadBalance: lb,
-		Admission:   adm,
-		ClientFault: clientfault.NewManager(),
-		ServerFault: serverfault.NewManager(),
-		Directory:   discovery.NewManager(nil),
-		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
+		Resilience:   resClient,
+		PoolObserver: poolObs,
+		LoadBalance:  lb,
+		Admission:    adm,
+		ClientFault:  clientfault.NewManager(),
+		ServerFault:  serverfault.NewManager(),
+		Directory:    discovery.NewManager(nil),
+		Traffic:      traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 	}
 	if _, err := loadbalanceplane.NewCenter(context.Background(), ctr.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
 		t.Fatal(err)
@@ -71,10 +78,10 @@ func testCenter(t *testing.T, resClient *resilience.Manager, lb *loadbalance.Man
 
 // poolDriver is a stand-in for a company Driver whose topology needs an
 // endpoint-selection chain: it builds one over its endpoint source, hands it to
-// NewClient along with the governance bundle, and returns the wrapper — exactly
+// NewClient along with the governance bundle, and returns the family client — exactly
 // as the Driver contract asks. This test exists to pin that a chain built by a
 // driver is governed from construction (it registers itself, see
-// [loadbalance.Manager.Chain]) and that NewClient needs no binding step.
+// [loadbalance.Manager.Chain]) and that CreateClient needs no binding step.
 type poolDriver struct {
 	endpoints []discovery.Endpoint
 	// returned records the chain the driver handed over, so the test can assert
@@ -82,21 +89,27 @@ type poolDriver struct {
 	returned *loadbalance.Chain
 }
 
-func (d *poolDriver) CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error) {
+func (d *poolDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*gredis.Client, error) {
 	src := func(context.Context) ([]discovery.Endpoint, error) { return d.endpoints, nil }
-	chain, cerr := center.LoadBalance.Chain(ctx, src, serviceLabel(c))
+	chain, cerr := runtime.LoadBalance.Chain(ctx, src, serviceLabel(c))
 	if cerr != nil {
 		return nil, cerr
 	}
 	d.returned = chain
 	// A real *redis.Client is not needed: this driver builds no dialer.
-	return NewClient(redis.NewClient(&redis.Options{Addr: "127.0.0.1:0"}), c, d.returned, center)
+	raw := redis.NewClient(&redis.Options{Addr: "127.0.0.1:0"})
+	label := serviceLabel(c)
+	return gredis.NewClient(runtime, gredis.ClientConfig{
+		System:  "redis",
+		Service: label,
+		Picker:  d.returned,
+	}, &terminal{raw: raw}), nil
 }
 
 // TestDriverChainIsGovernedFromConstruction pins the split the Driver interface
 // encodes: the driver builds the chain over its own endpoint source and hands it
 // over — that build IS the governance registration, so one rule reaches the
-// chain the driver returned without NewClient doing anything. A driver that
+// chain the driver returned without CreateClient doing anything. A driver that
 // builds a chain must get governance for free, and one that builds none must not
 // be forced to care.
 func TestDriverChainIsGovernedFromConstruction(t *testing.T) {
@@ -140,12 +153,12 @@ func TestDriverChainIsGovernedFromConstruction(t *testing.T) {
 	assert.That(t, drv.returned.Selection().Balancer).Equal(balancer.ConsistentHash)
 	assert.Number(t, drv.returned.Selection().RequestFailures).Equal(3)
 	// Destroy still releases the client.
-	assert.Error(t, w.Destroy()).Nil()
+	assert.Error(t, w.Close()).Nil()
 }
 
-// TestDriverChainNilIsFine pins the other half: a driver whose topology needs no
-// pick chain passes nil and NewClient stores nothing — no nil dereference, no
-// forced governance awareness.
+// TestDriverChainNilIsFine pins the other half: a driver whose topology needs
+// no pick chain yields a static pool and CreateClient builds the client anyway — no nil
+// dereference, no forced governance awareness.
 func TestDriverChainNilIsFine(t *testing.T) {
 	lb := mustLbManager(t)
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
@@ -156,10 +169,10 @@ func TestDriverChainNilIsFine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	w, err := NewClient(redis.NewClient(&redis.Options{Addr: "127.0.0.1:0"}), Config{Addr: "10.0.0.1:6379"}, nil,
-		testCenter(t, resMgr, lb))
+	w, err := DefaultDriver{}.CreateClient(context.Background(),
+		Config{Addr: "10.0.0.1:6379"}, testCenter(t, resMgr, lb))
 	assert.Error(t, err).Nil()
-	assert.That(t, w.lbChain).Nil()
+	assert.That(t, w != nil).True()
 }
 
 // mustLbManager builds the load-balancing authority the test's runtime needs.

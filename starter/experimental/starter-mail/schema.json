@@ -34,11 +34,6 @@
             "type": "string",
             "default": ""
           },
-          "timeout": {
-            "type": "string",
-            "description": "Duration string, e.g. '5s', '1m', '1h'",
-            "default": "10s"
-          },
           "tls": {
             "type": "object",
             "properties": {

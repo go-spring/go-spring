@@ -86,7 +86,7 @@ func RequestIDFromContext(ctx context.Context) string {
 // both; AccessLog wraps the policy middlewares so short-circuit responses (413,
 // 204, 403) are still logged. BodyLimit sits inside the chain so an over-limit
 // 413 is logged and recovered like any other response.
-func applyMiddlewares(e *echo.Echo, cfg Config, center *governance.Runtime, prop traffic.Propagator) error {
+func applyMiddlewares(e *echo.Echo, cfg Config, runtime *governance.Runtime, prop traffic.Propagator) error {
 	mw := cfg.Middleware
 
 	// LoadTest identification is outermost of all so the marker is on the
@@ -132,7 +132,7 @@ func applyMiddlewares(e *echo.Echo, cfg Config, center *governance.Runtime, prop
 	// starter's manager bean (nil when governance is not imported); without it
 	// the executor is a transparent pass-through, so installing it costs a call
 	// frame and changes nothing else.
-	policy, err := buildServerPolicy(cfg, center, prop)
+	policy, err := buildServerPolicy(cfg, runtime, prop)
 	if err != nil {
 		return err
 	}

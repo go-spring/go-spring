@@ -47,15 +47,15 @@ import (
 // resolves its backing engine per call and follows the manager's hot-reload, so
 // inbound governance can be tightened without a restart, the same way every
 // outbound client's policy is tuned.
-func Admit(label string, system string, center *governance.Runtime) (thrift.ProcessorMiddleware, error) {
-	ib, err := center.InboundFor(system, label)
+func Admit(label string, system string, runtime *governance.Runtime) (thrift.ProcessorMiddleware, error) {
+	ib, err := runtime.InboundFor(system, label)
 	if err != nil {
 		return nil, err
 	}
 	return func(name string, next thrift.TProcessorFunction) thrift.TProcessorFunction {
 		return thrift.WrappedTProcessorFunction{
 			Wrapped: func(ctx context.Context, seqID int32, in, out thrift.TProtocol) (bool, thrift.TException) {
-				return admit(ctx, ib, label, name, seqID, in, out, next, center.Traffic)
+				return admit(ctx, ib, label, name, seqID, in, out, next, runtime.Traffic)
 			},
 		}
 	}, nil

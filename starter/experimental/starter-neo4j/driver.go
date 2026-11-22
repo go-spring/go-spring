@@ -27,6 +27,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"time"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j/auth"
@@ -65,7 +66,7 @@ import (
 // center.Directory itself, failing construction when an entry routes by
 // service-name and the label names no bean.
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error)
+	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -85,7 +86,7 @@ type DefaultDriver struct{}
 // routed by service-name that cites no existing backend fails here, at
 // construction. [Config.Validate] has already rejected a service name paired
 // with a direct (bolt) scheme.
-func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error) {
+func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error) {
 	// A hand-built config bypasses the binder, so the same scheme × service-name
 	// rule is enforced here too; the normal path has already passed it.
 	if err := c.Validate(); err != nil {
@@ -95,10 +96,10 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governa
 	// Seed the URI host from the discovery backend this entry cites. The label
 	// rides on the config (c.Discovery, already carrying the family default);
 	// a missing backend fails loudly.
-	useDiscovery := center.UsesDiscovery(c.ServiceName)
+	useDiscovery := runtime.UsesDiscovery(c.ServiceName)
 	var resolve discovery.Resolver
 	if useDiscovery {
-		backend, _ := center.Directory.Get(c.Discovery)
+		backend, _ := runtime.Directory.Get(c.Discovery)
 		if backend == nil {
 			if c.Discovery == "" {
 				return nil, errutil.Explain(nil, "neo4j: instance routes by service-name but sets no discovery backend (set spring.neo4j.instances.<name>.discovery to the name of a discovery backend bean)")
@@ -128,9 +129,18 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governa
 	client, err := neo4j.NewDriverWithContext(c.URI, auth, func(conf *neo4j.Config) {
 		conf.MaxConnectionPoolSize = c.MaxConnectionPoolSize
 		conf.MaxConnectionLifetime = c.MaxConnectionLifetime
-		conf.ConnectionAcquisitionTimeout = c.ConnectionAcquisitionTimeout
-		conf.SocketConnectTimeout = c.SocketConnectTimeout
-		conf.MaxTransactionRetryTime = c.MaxTransactionRetryTime
+		// The three legs below are NOT configurable: the driver's defaults,
+		// written out so what the instance runs on is readable here. They are
+		// the transport-side floor — a governed call's ctx deadline overrides
+		// them, so they only bound a call every policy layer stayed silent on.
+		conf.ConnectionAcquisitionTimeout = time.Minute
+		conf.SocketConnectTimeout = 5 * time.Second
+		// Pinned to 0, NOT the driver's default of 30s: zero makes retry.State.
+		// Continue stop after the first retryable failure (elapsed > 0), i.e.
+		// the transaction-function retry is off. A driver-side retry would
+		// multiply with the governance retry (which is the ONLY retry) and
+		// re-send non-idempotent requests.
+		conf.MaxTransactionRetryTime = 0
 		tlsErr = applyTLS(c.TLS, conf)
 		// Discovery in effect: hand the routing driver a live router set to retry
 		// with, so a client whose seeded host disappears can find the cluster
@@ -150,7 +160,7 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governa
 	// NewClient is the only way to build a Client: identity and governance are
 	// both applied here (see [Driver]), so the driver returns a client that is
 	// complete.
-	return NewClient(client, c, center), nil
+	return NewClient(client, c, runtime), nil
 }
 
 // resolveSeed returns the one address the routing driver is dialed with. It is

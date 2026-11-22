@@ -95,7 +95,7 @@ func RequestIDFromContext(ctx context.Context) string {
 // middleware the requests are gated on (nil likewise, which disables injection).
 // prop is the load-test convention bean — the application.s when it provides
 // one, go-spring.s default otherwise.
-func ApplyMiddlewares(e *gin.Engine, cfg Config, center *governance.Runtime, prop traffic.Propagator, observers ...Observer) error {
+func ApplyMiddlewares(e *gin.Engine, cfg Config, runtime *governance.Runtime, prop traffic.Propagator, observers ...Observer) error {
 	mw := cfg.Middleware
 
 	// LoadTest identification is outermost of all: it tags the request context
@@ -137,7 +137,7 @@ func ApplyMiddlewares(e *gin.Engine, cfg Config, center *governance.Runtime, pro
 	// Resilience inbound (opt-in): runs the request through the configured
 	// rate-limit / bulkhead before the handler chain. Sits inside
 	// Observe so 429/503 rejects are still observed.
-	adm, err := buildServerPolicy(cfg, center, prop)
+	adm, err := buildServerPolicy(cfg, runtime, prop)
 	if err != nil {
 		return errutil.Explain(err, "gin: resilience inbound")
 	}

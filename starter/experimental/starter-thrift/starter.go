@@ -95,13 +95,13 @@ type SimpleThriftServer struct {
 
 	// center is the runtime bean gs injects (nil in a standalone
 	// call); its resilience authority backs the inbound middleware Run installs.
-	center *governance.Runtime
+	runtime *governance.Runtime
 }
 
 // NewSimpleThriftServer creates a SimpleThriftServer from ${spring.thrift.server}
 // configuration. center is the injected runtime the inbound
 // middleware is armed from.
-func NewSimpleThriftServer(cfg Config, proc thrift.TProcessor, center *governance.Runtime, obs Observer) *SimpleThriftServer {
+func NewSimpleThriftServer(cfg Config, proc thrift.TProcessor, runtime *governance.Runtime, obs Observer) *SimpleThriftServer {
 	log.Debug(context.Background(), log.TagAppDef, "create thrift server success", func() []log.Field {
 		return []log.Field{
 			log.String("addr", cfg.Addr),
@@ -109,7 +109,7 @@ func NewSimpleThriftServer(cfg Config, proc thrift.TProcessor, center *governanc
 			log.String("transport", cfg.Transport),
 		}
 	})
-	return &SimpleThriftServer{cfg: cfg, proc: proc, center: center, obs: obs}
+	return &SimpleThriftServer{cfg: cfg, proc: proc, runtime: runtime, obs: obs}
 }
 
 // newTransport builds a server transport honoring the client timeout and,
@@ -198,7 +198,7 @@ func (s *SimpleThriftServer) Run(ctx context.Context, sig gs.ReadySignal) error 
 		mws = append(mws, ObserveWith(s.obs))
 	}
 	mws = append(mws, AccessLog())
-	admit, err := Admit(label.ServiceLabel("thrift", s.cfg.Addr), "thrift", s.center)
+	admit, err := Admit(label.ServiceLabel("thrift", s.cfg.Addr), "thrift", s.runtime)
 	if err != nil {
 		return err
 	}

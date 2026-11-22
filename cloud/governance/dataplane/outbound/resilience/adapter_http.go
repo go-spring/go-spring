@@ -130,7 +130,7 @@ func (rt *roundTripper) call(req *http.Request) chain.Operation {
 func (rt *roundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	// Run is the shared "drive one operation through the executor" body; the
 	// closure supplies only what is HTTP-specific.
-	return Run(req.Context(), rt.exec, rt.call(req), func(ctx context.Context, peer chain.Peer) (*http.Response, error) {
+	return chain.Run(req.Context(), rt.exec, rt.call(req), func(ctx context.Context, peer chain.Peer) (*http.Response, error) {
 		// A shallow copy carrying the attempt's context: the transport must run
 		// under the deadline exec derived for this attempt, and a retry derives a
 		// fresh one. Nothing here mutates the headers, so they need no copy of

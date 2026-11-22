@@ -30,6 +30,7 @@ import (
 	"go-spring.org/spring/gs/internal/gs_bean"
 	"go-spring.org/spring/gs/internal/gs_cond"
 	"go-spring.org/spring/gs/internal/gs_dync"
+	"go-spring.org/spring/gs/internal/gs_lazy"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
@@ -82,7 +83,7 @@ type Controller struct {
 }
 
 type InnerService struct {
-	Filter Filter `autowire:"my_filter,lazy"`
+	Filter Filter `autowire:"my_filter"`
 }
 
 type OneService struct {
@@ -186,38 +187,7 @@ func extractBeans(beans []*gs_bean.BeanDefinition) (_, _ []*gs_bean.BeanDefiniti
 	return beans, beans
 }
 
-type LazyA struct {
-	LazyB *LazyB `autowire:"b,lazy"`
-}
-
-type LazyB struct {
-	// nolint
-	dummy int `value:"${dummy:=9}"`
-}
-
 func TestInjecting(t *testing.T) {
-
-	t.Run("lazy error - missing bean", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{})))
-		beans := []*gs_bean.BeanDefinition{
-			objectBean(&LazyA{}),
-			objectBean(&LazyB{}),
-		}
-		err := r.Refresh(extractBeans(beans))
-		assert.Error(t, err).Matches("cannot find bean")
-	})
-
-	t.Run("lazy success", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{})))
-		a := &LazyA{}
-		beans := []*gs_bean.BeanDefinition{
-			objectBean(a),
-			objectBean(&LazyB{}).Name("b"),
-		}
-		err := r.Refresh(extractBeans(beans))
-		assert.That(t, err).Nil()
-		assert.That(t, a.LazyB).NotNil()
-	})
 
 	t.Run("success", func(t *testing.T) {
 		r := New(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
@@ -790,7 +760,7 @@ type I struct {
 }
 
 type J struct {
-	H *H `autowire:",lazy"`
+	H gs_lazy.Lazy[*H] `autowire:""`
 }
 
 func NewJ() *J {
@@ -862,7 +832,7 @@ func TestCircularBean(t *testing.T) {
 	})
 
 	t.Run("found circular - lazy", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{})))
+		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
 		s := new(struct {
 			H *H `autowire:""`
 			I *I `autowire:""`
@@ -878,7 +848,7 @@ func TestCircularBean(t *testing.T) {
 		assert.That(t, err).Nil()
 		assert.That(t, s.H.i).Equal(s.I)
 		assert.That(t, s.I.J).Equal(s.J)
-		assert.That(t, s.J.H).Equal(s.H)
+		assert.That(t, s.J.H.Get()).Equal(s.H)
 	})
 }
 
@@ -1053,4 +1023,230 @@ func TestInjectionErrorFormat(t *testing.T) {
 	assert.String(t, err.Error()).Matches(`wire bean service\(\), err cannot find bean for tag "" and type "\*injecting\.Repo"`)
 	assert.That(t, e.Bean).Equal("service()")
 	assert.That(t, e.Unwrap()).NotNil()
+}
+
+// --- Lazy-typed slots -------------------------------------------------------
+
+type lazyTarget struct {
+	N int `value:"${lazy_n:=7}"`
+}
+
+type lazyFieldHolder struct {
+	Target gs_lazy.Lazy[*lazyTarget] `autowire:"lazy_target"`
+}
+
+type lazyCtorHolder struct {
+	Target gs_lazy.Lazy[*lazyTarget]
+}
+
+func NewLazyCtorHolder(t gs_lazy.Lazy[*lazyTarget]) *lazyCtorHolder {
+	return &lazyCtorHolder{Target: t}
+}
+
+type lazyNullableHolder struct {
+	Target gs_lazy.Lazy[*lazyTarget] `autowire:"lazy_target?"`
+}
+
+type lazyMutualA struct {
+	B gs_lazy.Lazy[*lazyMutualB] `autowire:"lazy_b"`
+}
+type lazyMutualB struct {
+	A gs_lazy.Lazy[*lazyMutualA] `autowire:"lazy_a"`
+}
+
+// TestLazyType pins the Lazy slot: it is handed out unfilled during wiring and
+// filled once every bean is wired, so a constructor (not just a field) can
+// depend on a value that cannot exist at construction time.
+func TestLazyType(t *testing.T) {
+	t.Run("field slot", func(t *testing.T) {
+		holder := &lazyFieldHolder{}
+		target := &lazyTarget{}
+		beans := []*gs_bean.BeanDefinition{
+			objectBean(holder),
+			objectBean(target).Name("lazy_target"),
+		}
+		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		assert.Error(t, r.Refresh(extractBeans(beans))).Nil()
+		assert.That(t, holder.Target.Get()).Equal(target)
+	})
+
+	t.Run("constructor slot", func(t *testing.T) {
+		target := &lazyTarget{}
+		holder := provideBean(NewLazyCtorHolder, gs_arg.Tag("lazy_target"))
+		beans := []*gs_bean.BeanDefinition{
+			holder,
+			objectBean(target).Name("lazy_target"),
+		}
+		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		assert.Error(t, r.Refresh(extractBeans(beans))).Nil()
+		got := holder.GetValue().Interface().(*lazyCtorHolder)
+		assert.That(t, got.Target.Get()).Equal(target)
+	})
+
+	t.Run("resolves a bean nothing else pulled", func(t *testing.T) {
+		holder := &lazyFieldHolder{}
+		target := &lazyTarget{}
+		roots := []*gs_bean.BeanDefinition{objectBean(holder)}
+		beans := []*gs_bean.BeanDefinition{
+			objectBean(holder),
+			objectBean(target).Name("lazy_target"),
+		}
+		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		assert.Error(t, r.Refresh(roots, beans)).Nil()
+		assert.That(t, target.N).Equal(7) // constructed (value tag applied) by resolution
+		assert.That(t, holder.Target.Get()).Equal(target)
+	})
+
+	t.Run("mutual slots", func(t *testing.T) {
+		a := &lazyMutualA{}
+		b := &lazyMutualB{}
+		beans := []*gs_bean.BeanDefinition{
+			objectBean(a).Name("lazy_a"),
+			objectBean(b).Name("lazy_b"),
+		}
+		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		assert.Error(t, r.Refresh(extractBeans(beans))).Nil()
+		assert.That(t, a.B.Get()).Equal(b)
+		assert.That(t, b.A.Get()).Equal(a)
+	})
+
+	t.Run("missing target fails wiring", func(t *testing.T) {
+		beans := []*gs_bean.BeanDefinition{objectBean(&lazyFieldHolder{})}
+		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		err := r.Refresh(extractBeans(beans))
+		assert.That(t, err).NotNil()
+		assert.String(t, err.Error()).Contains("lazy dependency cannot be resolved")
+		assert.String(t, err.Error()).Contains("cannot find bean")
+	})
+
+	t.Run("nullable target fills zero", func(t *testing.T) {
+		holder := &lazyNullableHolder{}
+		beans := []*gs_bean.BeanDefinition{objectBean(holder)}
+		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		assert.Error(t, r.Refresh(extractBeans(beans))).Nil()
+		assert.That(t, holder.Target.Get()).Equal((*lazyTarget)(nil))
+	})
+}
+
+// --- Lazy slot edge cases ---------------------------------------------------
+
+type lazyEdgeSvc interface{ Name() string }
+
+type lazyEdgeSvcImpl struct{}
+
+func (lazyEdgeSvcImpl) Name() string { return "impl" }
+
+// lazyEdgeUnexported exercises the patchutil path: an unexported slot field.
+type lazyEdgeUnexported struct {
+	target gs_lazy.Lazy[*lazyTarget] `autowire:"lazy_edge_target"`
+}
+
+func (e *lazyEdgeUnexported) get() *lazyTarget { return e.target.Get() }
+
+type lazyEdgeIface struct {
+	Target gs_lazy.Lazy[lazyEdgeSvc] `autowire:"lazy_edge_svc"`
+}
+
+type lazyEdgeSelf struct {
+	Me gs_lazy.Lazy[*lazyEdgeSelf] `autowire:"lazy_edge_self"`
+}
+
+// lazyEdgeBadTarget: the slot's type argument is not a bean type.
+type lazyEdgeBadTarget struct {
+	Target gs_lazy.Lazy[int] `autowire:"lazy_edge_bad"`
+}
+
+// lazyByTypeHolder selects its slot by type, so two beans of that type are
+// ambiguous at resolution.
+type lazyByTypeHolder struct {
+	Target gs_lazy.Lazy[*lazyTarget] `autowire:""`
+}
+
+// lazyStaleTag writes the removed ",lazy" marker: it is now an ordinary tag.
+type lazyStaleTag struct {
+	Target gs_lazy.Lazy[*lazyTarget] `autowire:"lazy_target,lazy"`
+}
+
+// TestLazyTypeEdges pins the slot's boundary behavior.
+func TestLazyTypeEdges(t *testing.T) {
+	newInjector := func() *Injecting {
+		return New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+	}
+
+	t.Run("unexported field", func(t *testing.T) {
+		holder := &lazyEdgeUnexported{}
+		target := &lazyTarget{}
+		beans := []*gs_bean.BeanDefinition{
+			objectBean(holder),
+			objectBean(target).Name("lazy_edge_target"),
+		}
+		assert.Error(t, newInjector().Refresh(extractBeans(beans))).Nil()
+		assert.That(t, holder.get()).Equal(target)
+	})
+
+	t.Run("interface target", func(t *testing.T) {
+		holder := &lazyEdgeIface{}
+		impl := &lazyEdgeSvcImpl{}
+		beans := []*gs_bean.BeanDefinition{
+			objectBean(holder),
+			objectBean(impl).Name("lazy_edge_svc").Export(gs.As[lazyEdgeSvc]()),
+		}
+		assert.Error(t, newInjector().Refresh(extractBeans(beans))).Nil()
+		assert.That(t, holder.Target.Get()).Equal(lazyEdgeSvc(impl))
+	})
+
+	t.Run("self reference", func(t *testing.T) {
+		self := &lazyEdgeSelf{}
+		beans := []*gs_bean.BeanDefinition{objectBean(self).Name("lazy_edge_self")}
+		assert.Error(t, newInjector().Refresh(extractBeans(beans))).Nil()
+		assert.That(t, self.Me.Get()).Equal(self)
+	})
+
+	t.Run("IsSet tracks wiring", func(t *testing.T) {
+		holder := &lazyFieldHolder{}
+		assert.That(t, holder.Target.IsSet()).False()
+		beans := []*gs_bean.BeanDefinition{
+			objectBean(holder),
+			objectBean(&lazyTarget{}).Name("lazy_target"),
+		}
+		assert.Error(t, newInjector().Refresh(extractBeans(beans))).Nil()
+		assert.That(t, holder.Target.IsSet()).True()
+	})
+
+	t.Run("non-bean target rejected", func(t *testing.T) {
+		beans := []*gs_bean.BeanDefinition{objectBean(&lazyEdgeBadTarget{})}
+		err := newInjector().Refresh(extractBeans(beans))
+		assert.That(t, err).NotNil()
+		assert.String(t, err.Error()).Contains("is not a bean type")
+	})
+
+	t.Run("ambiguous target", func(t *testing.T) {
+		beans := []*gs_bean.BeanDefinition{
+			objectBean(&lazyByTypeHolder{}),
+			objectBean(&lazyTarget{}).Name("lazy_target_a"),
+			objectBean(&lazyTarget{}).Name("lazy_target_b"),
+		}
+		err := newInjector().Refresh(extractBeans(beans))
+		assert.That(t, err).NotNil()
+		assert.String(t, err.Error()).Contains("found 2 beans")
+	})
+
+	t.Run("removed lazy tag is not special", func(t *testing.T) {
+		beans := []*gs_bean.BeanDefinition{
+			objectBean(&lazyStaleTag{}),
+			objectBean(&lazyTarget{}).Name("lazy_target"),
+		}
+		err := newInjector().Refresh(extractBeans(beans))
+		assert.That(t, err).NotNil()
+		assert.String(t, err.Error()).Contains("lazy_target,lazy")
+		assert.String(t, err.Error()).Contains("cannot find bean")
+	})
+
+	t.Run("constructor nullable", func(t *testing.T) {
+		holder := provideBean(NewLazyCtorHolder, gs_arg.Tag("?"))
+		beans := []*gs_bean.BeanDefinition{holder}
+		assert.Error(t, newInjector().Refresh(extractBeans(beans))).Nil()
+		got := holder.GetValue().Interface().(*lazyCtorHolder)
+		assert.That(t, got.Target.Get()).Equal((*lazyTarget)(nil))
+	})
 }

@@ -78,7 +78,7 @@ func TestCenterAppliesAndKeepsLastGood(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	e := mgr.Wrap("redis:cache", nil)
+	e := mgr.Wrap("redis:cache", nil, resilience.TimeoutRetry{})
 	noop := func(context.Context, *chain.Round) error { return nil }
 	slow := chain.Operation{Service: "redis:cache", Request: chain.Request{Action: "GET /slow/x"}}
 	other := chain.Operation{Service: "redis:cache", Request: chain.Request{Action: "GET /fast"}}

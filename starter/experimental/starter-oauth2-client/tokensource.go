@@ -93,5 +93,5 @@ func newTokenSource(ctx *gs.ContextProvider, name string, c Config) (*TokenSourc
 	// assigning to its Context field would hand this background-based context
 	// to every other bean in the process — and drop the application context
 	// they were reading.
-	return &TokenSource{src: cfg.TokenSource(otelContext(c.Timeout))}, nil
+	return &TokenSource{src: cfg.TokenSource(otelContext())}, nil
 }

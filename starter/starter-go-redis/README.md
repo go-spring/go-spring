@@ -44,70 +44,12 @@ str, err := s.Redis.Get(r.Context(), "key").Result()
 str, err := s.Redis.Set(r.Context(), "key", "value", 0).Result()
 ```
 
-## Topologies (single / sentinel / cluster)
+## Topology
 
-The `mode` property selects the Redis topology; it defaults to `single`, so
-existing single-node configurations keep working unchanged.
-
-### single (default)
-
-Dials one node via `addr` (or a service name via discovery). The raw client is
-`*redis.Client`.
-
-```properties
-spring.go-redis.instances.cache.addr=127.0.0.1:6379
-# or resolve the address via service discovery:
-# spring.go-redis.instances.cache.service-name=redis-main
-```
-
-### sentinel
-
-Connects to the master group resolved through the sentinels. The raw client is
-still `*redis.Client`, so injection and the command surface are identical to
-single mode.
-
-```properties
-spring.go-redis.instances.cache.mode=sentinel
-spring.go-redis.instances.cache.master-name=mymaster
-spring.go-redis.instances.cache.sentinel-addrs=127.0.0.1:26379,127.0.0.1:26380
-# spring.go-redis.instances.cache.sentinel-password=...   # auth to the sentinels themselves
-```
-
-### cluster
-
-Seeds the client with the cluster entry nodes. The raw client is a
-`*redis.ClusterClient`, but the wrapper hides that — the bean is registered as
-the same **`*redis.Client` wrapper** (`*StarterGoRedis.Client`) every other mode
-uses, so inject it the same way:
-
-```go
-type Service struct {
-    Cluster *StarterGoRedis.Client `autowire:"cache"`
-}
-```
-
-```properties
-spring.go-redis.instances.cache.mode=cluster
-spring.go-redis.instances.cache.addrs=127.0.0.1:7000,127.0.0.1:7001,127.0.0.1:7002
-# optional cluster tunables:
-# spring.go-redis.instances.cache.max-redirects=3
-# spring.go-redis.instances.cache.route-by-latency=true
-# spring.go-redis.instances.cache.route-randomly=true
-```
-
-TLS, connection-pool sizing, timeouts, OTel pool metrics, and the fail-fast
-startup `HealthCheck` all apply to every topology. The starter declares each
-command's semantic identity (`observe.go`) and the resilience layer emits the
-signals — the per-command span, the call-level and attempt-level duration
-histograms, and the access log (tag `_app_redis_access`). Service discovery
-(`service-name`) applies to **single mode only**: sentinel and cluster
-self-discover their nodes, so combining `service-name` with those modes is
-rejected at startup.
-
-See the `sentinel` and `cluster` instances in
-[app.properties](example/conf/app.properties) for a full working example, and
-[docker-compose.yml](example/docker-compose.yml) for bringing up all three
-topologies locally.
+This starter's first phase supports the SINGLE-node topology only: every
+entry dials `addr` (or resolves `service-name` through service discovery)
+and registers the family's `*redis.Client`. Sentinel and cluster topologies
+are out of scope for now.
 
 ## Compatibility
 
@@ -127,12 +69,10 @@ The [main.go](example/main.go) program demonstrates and asserts three core Redis
 ## Advanced Features
 
 * **Supports multiple Redis instances**: you can define multiple Redis instances in the configuration file and reference them by name.
-* **Multiple topologies**: `mode` selects `single` (default), `sentinel`, or `cluster` — see the Topologies section
+* **Single topology**: every entry dials one node (or resolves it via service discovery)
   above. Every topology registers the same wrapper bean, `*StarterGoRedis.Client`; the raw client it embeds is a
-  `*redis.Client` (single/sentinel) or a `*redis.ClusterClient` (cluster).
 * **Support Redis extensions**: implement the `Driver` interface to extend Redis functionality. `CreateClient`
-  returns the wrapper (`*StarterGoRedis.Client`), built with `NewClient`; cluster support is an optional
-  `ClusterDriver` interface, so a Driver that only builds single/sentinel clients stays valid. When several Driver
+  When several Driver
   beans coexist, an entry selects one by name:
   `spring.go-redis.instances.<name>.driver = <bean-name>` (empty = fall back to the family-wide `spring.<family>.default.driver`, then to the single Driver bean by type; naming a missing
   bean fails startup).

@@ -127,7 +127,7 @@ func main() {
 	}}}); err != nil {
 		fail("resilience executor: %v", err)
 	}
-	exec = rmgr.Wrap("echo:demo", nil)
+	exec = rmgr.Wrap("echo:demo", nil, resilience.TimeoutRetry{})
 
 	// Wire the echo routes. The RouterRegister receives the Config bean through
 	// the container, so /greeting reads the live Dync value.

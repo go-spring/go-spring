@@ -119,7 +119,7 @@ type SimpleTrpcServer struct {
 	// center is the runtime bean (nil when governance is not imported); its
 	// inbound guard — fault included — backs the always-registered
 	// "governance" server filter.
-	center *governance.Runtime
+	runtime *governance.Runtime
 	// prop is the load-test convention bean — the application.s when it provides
 	// one, go-spring.s default otherwise — the "loadtest" server filter reads the inbound marker
 	// through it.
@@ -135,7 +135,7 @@ type SimpleTrpcServer struct {
 // (nil when governance is not imported). prop is the load-test
 // convention bean — the application.s when it provides one, go-spring.s default
 // otherwise — handed to the "loadtest" server filter.
-func NewSimpleTrpcServer(cfg Config, reg ServiceRegister, center *governance.Runtime, prop traffic.Propagator, obs Observer) *SimpleTrpcServer {
+func NewSimpleTrpcServer(cfg Config, reg ServiceRegister, runtime *governance.Runtime, prop traffic.Propagator, obs Observer) *SimpleTrpcServer {
 	log.Debug(context.Background(), log.TagAppDef, "create trpc server success", func() []log.Field {
 		return []log.Field{
 			log.String("addr", cfg.Addr),
@@ -144,7 +144,7 @@ func NewSimpleTrpcServer(cfg Config, reg ServiceRegister, center *governance.Run
 			log.String("protocol", cfg.Protocol),
 		}
 	})
-	return &SimpleTrpcServer{cfg: cfg, reg: reg, center: center, prop: prop, obs: obs, done: make(chan struct{})}
+	return &SimpleTrpcServer{cfg: cfg, reg: reg, runtime: runtime, prop: prop, obs: obs, done: make(chan struct{})}
 }
 
 // Run builds the tRPC server from a programmatic *trpc.Config (no trpc_go.yaml)
@@ -169,8 +169,8 @@ func (s *SimpleTrpcServer) Run(ctx context.Context, sig gs.ReadySignal) error {
 	// later filter or handler runs. A nil center is the standalone case, so the
 	// filter is simply not installed.
 	var filters []string
-	if s.center != nil {
-		in, err := s.center.InboundFor("trpc", label.ServiceLabel("trpc", s.cfg.Addr))
+	if s.runtime != nil {
+		in, err := s.runtime.InboundFor("trpc", label.ServiceLabel("trpc", s.cfg.Addr))
 		if err != nil {
 			return err
 		}

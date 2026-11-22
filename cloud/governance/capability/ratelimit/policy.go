@@ -90,12 +90,21 @@ type Policy struct {
 	// its steady price. 0 means the backend's default (3). Meaningful only
 	// while WarmUp is set.
 	ColdFactor int `value:"${warm-up-cold-factor:=0}" expr:"$ >= 0"`
+	// DenyOnFailure flips the shared-store failure mode: by default a store
+	// error is not a budget decision — the call proceeds (fail-open, the
+	// Envoy default) so an unreachable counter backend cannot become an
+	// outage. With this set, a store error FAILS the call instead
+	// (fail-closed, Envoy's failure_mode_deny): the budget is enforced at
+	// the cost of availability. Meaningful only for shared stores; a local
+	// counter cannot fail.
+	DenyOnFailure bool `value:"${rate-limit-deny-on-failure:=false}"`
 }
 
 // IsZero reports whether this rate-limit policy configures nothing.
 func (p Policy) IsZero() bool {
 	return p.RateLimit == 0 && p.Burst == 0 && p.MaxWait == 0 &&
-		p.Limiter == "" && p.Window == 0 && p.WarmUp == 0 && p.ColdFactor == 0
+		p.Limiter == "" && p.Window == 0 && p.WarmUp == 0 && p.ColdFactor == 0 &&
+		!p.DenyOnFailure
 }
 
 // burstFor is the capacity a token bucket starts with and refills toward; a

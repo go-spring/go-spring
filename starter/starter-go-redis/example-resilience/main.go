@@ -35,13 +35,13 @@ import (
 
 	"go-spring.org/spring/gs"
 
-	StarterGoRedis "go-spring.org/starter-go-redis"
+	gredis "go-spring.org/cloud/redis"
 )
 
 // Service autowires the named "cache" redis instance. Its ops are protected by
 // the resilience executor built from the ${resilience.*} config.
 type Service struct {
-	Redis *StarterGoRedis.Client `autowire:"cache"`
+	Redis *gredis.Client `autowire:"cache"`
 }
 
 var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
@@ -75,7 +75,7 @@ func runTest(s *Service) {
 	ctx := context.Background()
 	var ok, rejected int
 	for i := range 15 {
-		_, err := s.Redis.Set(ctx, "resilience:key", fmt.Sprintf("%d", i), 0).Result()
+		_, err := s.Redis.NewCommand("SET", "resilience:key", fmt.Sprintf("%d", i)).Result(ctx)
 		switch {
 		case err == nil:
 			ok++

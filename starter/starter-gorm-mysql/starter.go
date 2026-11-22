@@ -62,7 +62,7 @@ func init() {
 			// The dialect qualifier keeps mysql's instances in their own bean-name
 			// space, so two dialects may carry an instance of the same name.
 			beanName := "mysql." + name
-			r.Provide(func(ctx *gs.ContextProvider, discoveryLabel string, center *governance.Runtime) (*gormcore.DB, error) {
+			r.Provide(func(ctx *gs.ContextProvider, discoveryLabel string, runtime *governance.Runtime) (*gormcore.DB, error) {
 				// The wiring tag applies the family-default discovery fallback
 				// (discoveryLabel); fold it into the config so the dialect's build
 				// reads one label — c.Discovery — and resolves the backend itself,
@@ -71,11 +71,11 @@ func init() {
 				if discoveryLabel != "" && discoveryLabel != "none" {
 					c.Discovery = discoveryLabel
 				}
-				spec, err := build(ctx.Context, c, center)
+				spec, err := build(ctx.Context, c, runtime)
 				if err != nil {
 					return nil, err
 				}
-				return gormcore.NewDB(ctx.Context, "mysql", spec, center, c.Ping)
+				return gormcore.NewDB(ctx.Context, "mysql", spec, runtime, c.Ping)
 			},
 				gs.IndexArg(1, gs.TagArg("${spring.gorm.mysql.instances."+name+".discovery:=${spring.gorm.mysql.default.discovery:=none}}")),
 			).Name(beanName).Destroy((*gormcore.DB).Destroy).Caller(1)
@@ -106,7 +106,7 @@ var tlsSeq atomic.Uint64
 // the client. In mesh mode a sidecar owns discovery+LB, so the configured Addr
 // is used as-is. When c.ServiceName is empty this is a plain Addr dial,
 // unchanged from before.
-func build(ctx context.Context, c Config, center *governance.Runtime) (gormcore.Spec, error) {
+func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore.Spec, error) {
 	if c.Addr == "" && c.ServiceName == "" {
 		return gormcore.Spec{}, errutil.Explain(nil, "gorm mysql: one of addr or service-name must be set")
 	}
@@ -144,14 +144,14 @@ func build(ctx context.Context, c Config, center *governance.Runtime) (gormcore.
 	service := label.ServiceLabel("gorm:mysql", c.ServiceName, c.Addr)
 	// Mesh mode wins over a configured service-name: the sidecar owns
 	// discovery+LB, so the configured Addr is dialed as-is.
-	useDiscovery := center.UsesDiscovery(c.ServiceName)
+	useDiscovery := runtime.UsesDiscovery(c.ServiceName)
 	var conn *discoveryConn
 	if useDiscovery {
-		backend, _ := center.Directory.Get(c.Discovery)
+		backend, _ := runtime.Directory.Get(c.Discovery)
 		if backend == nil {
 			return gormcore.Spec{}, errutil.Explain(nil, "gorm mysql: instance routes by service-name but cites discovery backend %q, which names no bean", c.Discovery)
 		}
-		conn, err = newDiscoveryConn(ctx, c, backend, service, center.LoadBalance)
+		conn, err = newDiscoveryConn(ctx, c, backend, service, runtime.LoadBalance)
 		if err != nil {
 			log.Error(ctx, log.TagAppDef, err, "gorm mysql build discovery dialer failed")
 			if tlsCloser != nil {

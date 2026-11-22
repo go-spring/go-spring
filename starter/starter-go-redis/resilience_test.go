@@ -22,16 +22,56 @@ import (
 	"net"
 	"testing"
 
+	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-
-	"github.com/redis/go-redis/v9"
+	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
+	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	gredis "go-spring.org/cloud/redis"
+	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/testing/assert"
 )
 
-func newHook(t *testing.T, p any) *resilienceHook {
+// testProp is the process traffic convention these fixtures run under.
+var testProp = traffic.NewDefaultPropagator(traffic.DefaultBinding())
+
+// goRedisTestRuntime builds the minimal runtime the family constructor
+// derives its executor from, over the caller's (document-loaded) manager.
+func goRedisTestRuntime(m *resilience.Manager) *governance.Runtime {
+	return &governance.Runtime{
+		Resilience:  m,
+		ClientFault: clientfault.NewManager(),
+		Traffic:     testProp,
+	}
+}
+
+// stubTerminal stands where the go-redis terminal sits: it counts rounds and
+// returns the canned error, so the policy behavior around it is what's under
+// test.
+type stubTerminal struct {
+	calls int
+	err   error
+}
+
+func (s *stubTerminal) Do(_ context.Context, _ string, b *gredis.CmdBase) error {
+	s.calls++
+	b.SetResult(nil, s.err)
+	return s.err
+}
+
+func (s *stubTerminal) Batch(_ context.Context, _ string, cmds []*gredis.CmdBase) error {
+	s.calls++
+	for _, b := range cmds {
+		b.SetResult(nil, s.err)
+	}
+	return s.err
+}
+func (*stubTerminal) Close() error              { return nil }
+func (*stubTerminal) Stats() connpool.PoolStats { return connpool.PoolStats{} }
+
+func newRunner(t *testing.T, p any) (*gredis.Client, *stubTerminal) {
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
 	if err != nil {
 		t.Fatal(err)
@@ -67,95 +107,65 @@ func newHook(t *testing.T, p any) *resilienceHook {
 			}},
 		}}})).Nil()
 	}
-	return &resilienceHook{exec: m.Wrap("svc", nil), serviceLabel: "redis:test", prop: testProp}
+	stub := &stubTerminal{}
+	return gredis.NewClient(goRedisTestRuntime(m), gredis.ClientConfig{System: "redis", Service: "redis:test"}, stub), stub
 }
 
-// call drives one command through the hook with a stubbed next that returns
-// nextErr. It returns both the error the caller sees and the error recorded on
-// the command.
-func call(h *resilienceHook, nextErr error) (seen, onCmd error) {
-	cmd := redis.NewStringCmd(context.Background(), "get", "k")
-	ph := h.ProcessHook(func(ctx context.Context, c redis.Cmder) error {
-		c.SetErr(nextErr)
-		return nextErr
-	})
-	seen = ph(context.Background(), cmd)
-	return seen, cmd.Err()
-}
-
-// TestRedisNilNeverTripsBreaker is the redis-specific nuance the adapter must
-// get right: a cache miss (redis.Nil) is a normal outcome, not a failure, so no
-// amount of misses may open the circuit.
+// TestRedisNilNeverTripsBreaker is the redis-specific nuance the family must
+// get right: a cache miss ([gredis.ErrNil]) is a normal outcome, not a
+// failure, so no amount of misses may open the circuit.
 func TestRedisNilNeverTripsBreaker(t *testing.T) {
-	h := newHook(t, resilience.BreakerPolicy{ErrorThreshold: 2})
+	c, stub := newRunner(t, resilience.BreakerPolicy{ErrorThreshold: 2})
+	stub.err = gredis.ErrNil
 	for range 10 {
-		seen, onCmd := call(h, redis.Nil)
-		assert.Error(t, seen).Is(redis.Nil)
-		assert.Error(t, onCmd).Is(redis.Nil)
+		_, err := c.NewCommand("get", "k").Result(context.Background())
+		assert.Error(t, err).Is(gredis.ErrNil)
 	}
 	// A subsequent real command still runs (breaker never opened).
-	seen, _ := call(h, nil)
-	assert.Error(t, seen).Nil()
+	stub.err = nil
+	_, err := c.NewCommand("get", "k").Result(context.Background())
+	assert.Error(t, err).Nil()
 }
 
-// TestRealErrorsTripBreaker confirms genuine failures still open the circuit and
-// the rejection is surfaced both to the caller and onto the command.
+// TestRealErrorsTripBreaker confirms genuine failures still open the circuit
+// and the rejection is surfaced to the caller.
 func TestRealErrorsTripBreaker(t *testing.T) {
-	h := newHook(t, resilience.BreakerPolicy{ErrorThreshold: 2})
-	boom := errors.New("connection reset")
+	c, stub := newRunner(t, resilience.BreakerPolicy{ErrorThreshold: 2})
+	stub.err = errors.New("connection reset")
 
-	seen, _ := call(h, boom)
-	assert.Error(t, seen).Is(boom)
-	seen, _ = call(h, boom)
-	assert.Error(t, seen).Is(boom)
+	_, err := c.NewCommand("get", "k").Result(context.Background())
+	assert.Error(t, err).Is(stub.err)
+	_, err = c.NewCommand("get", "k").Result(context.Background())
+	assert.Error(t, err).Is(stub.err)
 
-	// Breaker now open: the command is short-circuited before next runs.
-	seen, onCmd := call(h, nil)
-	assert.Error(t, seen).Is(chain.ErrCircuitOpen)
-	assert.Error(t, onCmd).Is(chain.ErrCircuitOpen)
+	// Breaker now open: the command is short-circuited before the terminal.
+	calls := stub.calls
+	_, err = c.NewCommand("get", "k").Result(context.Background())
+	assert.Error(t, err).Is(chain.ErrCircuitOpen)
+	assert.Number(t, stub.calls).Equal(calls)
 }
 
-// TestRateLimitRejects confirms the flow-control path: once the burst is spent,
-// further commands are rejected as rate-limited without invoking next.
+// TestRateLimitRejects confirms the flow-control path: once the burst is
+// spent, further commands are rejected as rate-limited without reaching the
+// terminal.
 func TestRateLimitRejects(t *testing.T) {
-	h := newHook(t, ratelimit.Policy{Limiter: ratelimit.TokenBucketAlgorithm, RateLimit: 1, Burst: 2})
-	var ran int
-	stub := h.ProcessHook(func(ctx context.Context, c redis.Cmder) error {
-		ran++
-		return nil
-	})
-	cmd := func() redis.Cmder { return redis.NewStringCmd(context.Background(), "ping") }
+	c, stub := newRunner(t, ratelimit.Policy{Limiter: ratelimit.TokenBucketAlgorithm, RateLimit: 1, Burst: 2})
 
 	// The bucket starts empty (Guava pay-for-previous): the first command is
 	// granted and owes one pace of wait, so the next one is refused.
-	assert.Error(t, stub(context.Background(), cmd())).Nil()
-	rejected := cmd()
-	assert.Error(t, stub(context.Background(), rejected)).Is(chain.ErrRateLimited)
-	assert.Error(t, rejected.Err()).Is(chain.ErrRateLimited)
-	assert.That(t, ran).Equal(1) // the rejected command never reached next
+	_, err := c.NewCommand("ping").Result(context.Background())
+	assert.Error(t, err).Nil()
+	_, err = c.NewCommand("ping").Result(context.Background())
+	assert.Error(t, err).Is(chain.ErrRateLimited)
+	assert.That(t, stub.calls).Equal(1) // the rejected command never reached the terminal
 }
 
-// TestTransientErrorClassification pins the transport class: network errors are
-// retry-eligible; server replies and ordinary errors are not.
-func TestTransientErrorClassification(t *testing.T) {
-	assert.That(t, isTransientError(&net.OpError{Op: "read", Net: "tcp", Err: errors.New("reset")})).True()
-	assert.That(t, isTransientError(errors.New("WRONGTYPE"))).False()
-	assert.That(t, isTransientError(nil)).False()
-}
-
-// TestTransientErrorIsRetried proves the transport class reaches the retry loop
-// while the caller still receives the original error.
+// TestTransientErrorIsRetried proves the transport class reaches the retry
+// loop while the caller still receives the original error.
 func TestTransientErrorIsRetried(t *testing.T) {
-	h := newHook(t, resilience.TimeoutRetry{Retry: resilience.Retry{MaxRetries: 2}})
-	boom := &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
-	var calls int
-	cmd := redis.NewStringCmd(context.Background(), "get", "k")
-	ph := h.ProcessHook(func(_ context.Context, c redis.Cmder) error {
-		calls++
-		c.SetErr(boom)
-		return boom
-	})
-	seen := ph(context.Background(), cmd)
-	assert.Error(t, seen).Is(boom)
-	assert.Number(t, calls).Equal(3)
+	c, stub := newRunner(t, resilience.TimeoutRetry{Retry: resilience.Retry{MaxRetries: 2}})
+	stub.err = &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}
+	_, err := c.NewCommand("get", "k").Result(context.Background())
+	assert.Error(t, err).Is(stub.err)
+	assert.Number(t, stub.calls).Equal(3)
 }

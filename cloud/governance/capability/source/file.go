@@ -32,7 +32,7 @@ import (
 // deployment's source starter chooses: the implementation carries no prefix.
 type FileConfig struct {
 	// Path is the document to watch. Required.
-	Path string `value:"${path}" expr:"$ != ''"`
+	Path string `value:"${path}"`
 }
 
 // FileSource is a [Source] backed by ONE standalone rules file — the self-built

@@ -62,7 +62,7 @@ import (
 // center.Directory itself, failing construction when an entry routes by
 // service-name and the label names no bean.
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error)
+	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -89,14 +89,14 @@ type DefaultDriver struct{}
 // seed); the live feed is the connection pool installed below over the same
 // resolver. An entry routed by service-name that cites no existing backend fails
 // here, at construction.
-func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error) {
+func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error) {
 	// Seed the node addresses from the discovery backend this entry cites. The
 	// label rides on the config (c.Discovery, already carrying the family
 	// default); resolveAddresses fails loudly when it names no bean.
 	var backend discovery.Discovery
-	useDiscovery := center.UsesDiscovery(c.ServiceName)
+	useDiscovery := runtime.UsesDiscovery(c.ServiceName)
 	if useDiscovery {
-		backend, _ = center.Directory.Get(c.Discovery)
+		backend, _ = runtime.Directory.Get(c.Discovery)
 		addrs, err := resolveAddresses(ctx, c, backend)
 		if err != nil {
 			return nil, err
@@ -112,12 +112,15 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governa
 		ServiceToken:           c.ServiceToken,
 		CloudID:                c.CloudID,
 		CertificateFingerprint: c.CertificateFingerprint,
-		MaxRetries:             c.MaxRetries,
-		DisableRetry:           c.DisableRetry,
-		CompressRequestBody:    c.CompressRequestBody,
-		EnableMetrics:          c.EnableMetrics,
-		EnableDebugLogger:      c.EnableDebugLogger,
-		Transport:              dyn,
+		// Pinned OFF, NOT the driver's default of 3 retries: a driver-side retry
+		// would multiply with the governance retry (which is the ONLY retry) and
+		// re-send non-idempotent requests.
+		MaxRetries:          0,
+		DisableRetry:        true,
+		CompressRequestBody: c.CompressRequestBody,
+		EnableMetrics:       c.EnableMetrics,
+		EnableDebugLogger:   c.EnableDebugLogger,
+		Transport:           dyn,
 	}
 	// Service discovery in effect: replace the transport's static node set with a
 	// live one, so cluster membership follows the naming service instead of the
@@ -137,7 +140,7 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governa
 	if err != nil {
 		return nil, err
 	}
-	return NewClient(client, dyn, c, center), nil
+	return NewClient(client, dyn, c, runtime), nil
 }
 
 // resolveAddresses resolves c.ServiceName through the discovery backend the

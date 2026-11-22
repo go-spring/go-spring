@@ -52,17 +52,17 @@ func init() {
 			// The dialect qualifier keeps sqlite's instances in their own bean-name
 			// space, so two dialects may carry an instance of the same name.
 			beanName := "sqlite." + name
-			r.Provide(func(ctx *gs.ContextProvider, discoveryLabel string, center *governance.Runtime) (*gormcore.DB, error) {
+			r.Provide(func(ctx *gs.ContextProvider, discoveryLabel string, runtime *governance.Runtime) (*gormcore.DB, error) {
 				// SQLite has no network transport, so there is no discovery backend
 				// to resolve and the dialector dials the configured file. The center
 				// is still the family's sole injection point, handed to build and
 				// NewDB alike for the resilience/fault/loadbalance authorities they
 				// read.
-				spec, err := build(ctx.Context, c, center)
+				spec, err := build(ctx.Context, c, runtime)
 				if err != nil {
 					return nil, err
 				}
-				return gormcore.NewDB(ctx.Context, "sqlite", spec, center, c.Ping)
+				return gormcore.NewDB(ctx.Context, "sqlite", spec, runtime, c.Ping)
 			},
 				gs.IndexArg(1, gs.TagArg("${spring.gorm.sqlite.instances."+name+".discovery:=${spring.gorm.sqlite.default.discovery:=none}}")),
 			).Name(beanName).Destroy((*gormcore.DB).Destroy).Caller(1)

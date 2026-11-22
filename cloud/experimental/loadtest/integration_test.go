@@ -48,7 +48,7 @@ func newGovernedExec(t *testing.T, p resilience.BreakerPolicy) chain.Executor {
 		}},
 	}}})).Nil()
 	t.Cleanup(func() { _ = m.Close() })
-	return m.Wrap("svc", nil)
+	return m.Wrap("svc", nil, resilience.TimeoutRetry{})
 }
 
 // TestIntegration_LoadFaultBreaker is the capstone: it proves the load-test +

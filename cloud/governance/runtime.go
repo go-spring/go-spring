@@ -17,18 +17,22 @@
 package governance
 
 import (
+	"context"
+
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/governance/dataplane/inbound/admission"
 	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
 	serverobserve "go-spring.org/cloud/governance/dataplane/inbound/observe"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/observe"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/mesh"
 	"go-spring.org/cloud/traffic"
+	"go-spring.org/stdlib/errutil"
 )
 
 // Runtime is the process's data-plane composition root: the one object a client
@@ -79,6 +83,15 @@ type Runtime struct {
 	// application contributes none.
 	Traffic traffic.Propagator `autowire:""`
 
+	// PoolObserver is where pooled clients declare their snapshot source
+	// on — the seam a pool-reporting system plugs into. Autowired from the
+	// process's [connpool.Observer] bean (the OTel default, replaceable
+	// by contributing another bean), because pool reporting is a process-wide
+	// facility with no per-instance variance: the bean IS the customization
+	// seam, and the default bean keeps the field never-nil under the
+	// container; a hand-built runtime supplies its own.
+	PoolObserver connpool.Observer `autowire:""`
+
 	// ClientMetrics receives the outbound call's metric events; spans and the
 	// access log are standard and emitted by the executor wrapper itself. The
 	// container injects the observe package's default bean; nil disables the
@@ -118,6 +131,37 @@ func (r *Runtime) UsesDiscovery(serviceName string) bool {
 	return serviceName != "" && !mesh.Enabled()
 }
 
+// DiscoveryChain is the discovery-routed half of a client's endpoint selection:
+// it resolves the discovery backend backendLabel names, binds it to service
+// (narrowed by scheme), and registers the governed [loadbalance.Chain] under
+// service — the whole "backend → resolver → chain" sequence every
+// discovery-routed client constructor runs, in one call on the object that
+// already owns both halves. Freshness lives inside the backend, so the resolver
+// owns no resources; the chain registers under the same label that drives the
+// client's protection executor, so its dialer picks under the selection in
+// force from the first dial and is rebuilt when a rule moves it.
+//
+// It fails at construction when the label names no backend (an entry routed by
+// service-name that cites none is a misconfiguration the operator must see at
+// boot) or when the service cannot be resolved. system names the client family
+// ("redis", "memcached", ...) and rides the error text only.
+//
+// The static counterpart is [loadbalance.NewStaticPool]: a fixed-address client
+// builds a pool over its own configuration and no document reaches it — the
+// caller chooses the arm with [Runtime.UsesDiscovery].
+func (r *Runtime) DiscoveryChain(ctx context.Context, system, backendLabel, service, scheme string) (*loadbalance.Chain, error) {
+	backend, _ := r.Directory.Get(backendLabel)
+	if backend == nil {
+		return nil, errutil.Explain(nil,
+			"%s: instance routes by service-name but cites discovery backend %q, which names no bean", system, backendLabel)
+	}
+	resolver, err := discovery.NewResolver(ctx, backend, service, scheme)
+	if err != nil {
+		return nil, errutil.Explain(err, "%s: discovery resolve %q failed", system, service)
+	}
+	return r.LoadBalance.Chain(ctx, resolver, service)
+}
+
 // ExecutorFor returns the executor a client of the given system, labelled
 // service, runs its calls on. It is the ONE place the outbound layers are
 // composed — the runtime names observability, addressing and fault, the
@@ -137,10 +181,14 @@ func (r *Runtime) UsesDiscovery(serviceName string) bool {
 //	resilience   middle    — its retry loop calls the layers below per attempt
 //	observe      outermost — the span covers every attempt, gate and fire
 //
-// lbChain is the client's addressing chain: nil for a client with a fixed
-// target — a call without discovery, a mesh sidecar, a driver that routes by
-// itself — whose rounds then all run against a fixed peer. A nil-chain executor
-// is the historical three-layer stack.
+// picker is the client's endpoint selection: a governed [loadbalance.Chain]
+// for a discovery-routed client, a [loadbalance.Pool] built by
+// [loadbalance.NewStaticPool] for a fixed-address one, or nil for a client with
+// a single fixed target — a mesh sidecar, a driver that routes by itself —
+// whose rounds then all run against a fixed peer. Dynamic and static addressing
+// are the same seam here: the executor picks, excludes and settles a peer the
+// same way either way (see [loadbalance.Picker]). A nil picker is the
+// historical three-layer stack.
 //
 // Fault's next is nil because it is the last layer: it wraps the fn it hands
 // down, and [chain.Next] calls that fn directly. Placing it BEFORE resilience
@@ -152,12 +200,16 @@ func (r *Runtime) UsesDiscovery(serviceName string) bool {
 // "system" is the client's backend name ("memcached", "redigo", ...), which
 // clients also declare in their operations; it is a parameter rather than state
 // because one runtime serves every kind of client.
-func (r *Runtime) ExecutorFor(system, label string, lbChain *loadbalance.Chain) chain.Executor {
+// def is the label's static timeout/retry baseline the client hands the
+// governance channel at construction: the policy a call runs under when the
+// pushed document names no rule for the label (a pushed rule always wins).
+// The zero value declares no baseline. See [resilience.Manager.Wrap].
+func (r *Runtime) ExecutorFor(system, label string, picker loadbalance.Picker, def resilience.TimeoutRetry) chain.Executor {
 	var exec chain.Executor = r.ClientFault.WrapClientExecutor(nil)
-	if lbChain != nil {
-		exec = loadbalance.Wrap(lbChain, exec)
+	if picker != nil {
+		exec = loadbalance.Wrap(picker, exec)
 	}
-	exec = r.Resilience.Wrap(label, exec)
+	exec = r.Resilience.Wrap(label, exec, def)
 	return observe.WrapClientExecutor(exec, system, label, r.ClientMetrics)
 }
 

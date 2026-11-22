@@ -57,9 +57,9 @@ type AnotherMemcachedDriver struct {
 }
 
 func (d AnotherMemcachedDriver) CreateClient(ctx context.Context, name string, c StarterMemcached.Config,
-	center *governance.Runtime) (*StarterMemcached.Client, error) {
+	runtime *governance.Runtime) (*StarterMemcached.Client, error) {
 	log.Info(context.Background(), log.TagAppDef, "AnotherMemcachedDriver::CreateClient")
-	return d.DefaultDriver.CreateClient(ctx, name, c, center)
+	return d.DefaultDriver.CreateClient(ctx, name, c, runtime)
 }
 
 // Service injects the per-instance wrapped clients. gomemcache offers no hook/

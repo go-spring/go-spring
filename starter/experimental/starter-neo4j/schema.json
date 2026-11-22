@@ -45,21 +45,6 @@
             "description": "Duration string, e.g. '5s', '1m', '1h'",
             "default": "1h"
           },
-          "connection-acquisition-timeout": {
-            "type": "string",
-            "description": "Duration string, e.g. '5s', '1m', '1h'",
-            "default": "1m"
-          },
-          "socket-connect-timeout": {
-            "type": "string",
-            "description": "Duration string, e.g. '5s', '1m', '1h'",
-            "default": "5s"
-          },
-          "max-transaction-retry-time": {
-            "type": "string",
-            "description": "Duration string, e.g. '5s', '1m', '1h'",
-            "default": "30s"
-          },
           "tls": {
             "type": "object"
           },

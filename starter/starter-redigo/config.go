@@ -17,9 +17,9 @@
 package StarterRedigo
 
 import (
-	"time"
-
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/security"
 )
 
@@ -38,25 +38,25 @@ type Config struct {
 	// Username is the Redis ACL username, default is empty.
 	Username string `value:"${username:=}"`
 
-	// PoolSize is the maximum number of connections allocated by the pool at a given time.
-	// When zero, there is no limit on the number of connections in the pool.
-	PoolSize int `value:"${pool-size:=10}"`
+	// Pool is the shared connection-pool block (see [connpool.Settings]):
+	// the ceiling, idle depth, lifetimes and the metrics switch every pooled
+	// starter binds the same way. This driver runs the family's own pool, so
+	// every knob takes effect: MaxActive is the per-endpoint ceiling, MaxIdle
+	// the idle depth, DialTimeout the dial bound, MaxLifetime the idle
+	// lifetime (the release sweep retires connections older than it),
+	// MetricsEnabled whether the snapshot reaches the Observer.
+	Pool connpool.Settings `value:"${pool}"`
 
-	// MaxIdle is the maximum number of idle connections in the pool.
-	MaxIdle int `value:"${max-idle:=5}"`
-
-	// DialTimeout is the timeout for dialing the Redis server, e.g., "5s".
-	DialTimeout time.Duration `value:"${dial-timeout:=5s}"`
-
-	// ReadTimeout is the timeout for reading from Redis, e.g., "3s".
-	ReadTimeout time.Duration `value:"${read-timeout:=3s}"`
-
-	// WriteTimeout is the timeout for writing to Redis, e.g., "3s".
-	WriteTimeout time.Duration `value:"${write-timeout:=3s}"`
-
-	// ConnMaxLifetime is the maximum amount of time a connection can be reused, e.g., "2m".
-	// Shorter values facilitate smoother traffic switching during service discovery updates.
-	ConnMaxLifetime time.Duration `value:"${conn-max-lifetime:=2m}"`
+	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
+	// timeout/retry baseline, seeded into the governance channel at
+	// construction: the policy a call runs under when the pushed document
+	// names no rule for this label — a pushed rule always wins, so this is
+	// the "set a sensible default in config, adjust urgently through
+	// governance" split. A leg left unset adopts the family's conservative
+	// floor for it, field-wise (see [resilience.Conservative]) — no budget
+	// leg ever stays open. Keys: timeout, connect-timeout, retry.* — the
+	// same shape [discovery.Addressing] uses for its shared block.
+	resilience.TimeoutRetry
 
 	// Addressing is the shared discovery-citation block: ServiceName switches
 	// the entry to discovery routing (Addr is then ignored), Discovery cites
@@ -85,15 +85,6 @@ type Config struct {
 	// to restore fail-fast behaviour.
 	Ping bool `value:"${ping:=false}"`
 
-	// ObserveEnabled turns this instance's instrumentation layer (trace span +
-	// metric + access log) on/off. Defaults to true. It is distinct from the
-	// GLOBAL observability.* keys (which configure the access-log level shared
-	// across ALL client starters): this is a hard per-instance kill switch.
-	// When false, no observer is built and the Conn wrapper becomes a
-	// near-zero-cost pass-through (it still wraps, to stay transparent for
-	// DoContext / DoWithTimeout, but emits no span/metric/log).
-	ObserveEnabled bool `value:"${observe.enabled:=true}"`
-
 	// Health controls whether the starter contributes a health.Indicator bean
 	// (named redigo:<name>) for this instance (readiness/startup probes via
 	// starter-actuator). On by default; set false to keep this instance out of
@@ -103,7 +94,7 @@ type Config struct {
 	Health bool `value:"${health:=true}"`
 }
 
-// Resilience and Observability policy are not fields of Config: the Pool
+// Resilience and Observability policy are not fields of Config: the Client
 // wrapper resolves its executor at Init through the neutral
 // [resilience.Manager.Wrap] seam (see pool.go setupResilience), so policy comes
 // from the governance document rather than from a bound property here. Config

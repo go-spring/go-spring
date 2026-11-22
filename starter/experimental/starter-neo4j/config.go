@@ -20,6 +20,7 @@
 package StarterNeo4j
 
 import (
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"net/url"
 	"time"
 
@@ -51,18 +52,6 @@ type Config struct {
 	// MaxConnectionLifetime is the maximum amount of time a connection can be
 	// reused before it is retired, e.g., "1h".
 	MaxConnectionLifetime time.Duration `value:"${max-connection-lifetime:=1h}"`
-
-	// ConnectionAcquisitionTimeout is the maximum time to wait for a connection
-	// from the pool, e.g., "1m".
-	ConnectionAcquisitionTimeout time.Duration `value:"${connection-acquisition-timeout:=1m}"`
-
-	// SocketConnectTimeout is the timeout for establishing the TCP connection,
-	// e.g., "5s".
-	SocketConnectTimeout time.Duration `value:"${socket-connect-timeout:=5s}"`
-
-	// MaxTransactionRetryTime is the maximum time transactional functions retry
-	// on transient errors, e.g., "30s".
-	MaxTransactionRetryTime time.Duration `value:"${max-transaction-retry-time:=30s}"`
 
 	// TLS configures the certificate trust used for the encrypted URI schemes
 	// ("bolt+s", "bolt+ssc", "neo4j+s", "neo4j+ssc"). Encryption itself is
@@ -112,6 +101,17 @@ type Config struct {
 	// report, e.g. for a backend whose downtime must not pull the pod out of
 	// rotation.
 	Health bool `value:"${health:=true}"`
+
+	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
+	// timeout/retry baseline, seeded into the governance channel at
+	// construction: the policy a call runs under when the pushed document
+	// names no rule for this label — a pushed rule always wins, so this is
+	// the "set a sensible default in config, adjust urgently through
+	// governance" split. A leg left unset adopts the family's conservative
+	// floor for it, field-wise (see [resilience.Conservative]) — no budget
+	// leg ever stays open. Keys: timeout, connect-timeout, retry.* — the
+	// same shape [discovery.Addressing] uses for its shared block.
+	resilience.TimeoutRetry
 }
 
 // Validate enforces the scheme × service-name contract at bind time. Discovery

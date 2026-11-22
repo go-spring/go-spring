@@ -18,7 +18,6 @@ package StarterCassandra
 
 import (
 	"testing"
-	"time"
 
 	"go-spring.org/spring/conf"
 	"go-spring.org/stdlib/flatten"
@@ -39,7 +38,7 @@ func bindInstances(data map[string]string) (map[string]Config, error) {
 // default bucket — this is what the two-bucket layout exists for.
 func TestInstancesInheritDefaults(t *testing.T) {
 	m, err := bindInstances(map[string]string{
-		"spring.cassandra.default.timeout":         "5s",
+		"spring.cassandra.default.cql-version":     "3.4.0",
 		"spring.cassandra.default.consistency":     "one",
 		"spring.cassandra.default.health":          "false",
 		"spring.cassandra.instances.main.keyspace": "ks",
@@ -48,24 +47,24 @@ func TestInstancesInheritDefaults(t *testing.T) {
 	assert.Error(t, err).Nil()
 
 	c := m["main"]
-	assert.That(t, c.Keyspace).Equal("ks")           // instance's own
-	assert.That(t, c.Timeout).Equal(5 * time.Second) // inherited leaf
-	assert.That(t, c.Consistency).Equal("one")       // inherited leaf
-	assert.That(t, c.Health).False()                 // inherited bool
+	assert.That(t, c.Keyspace).Equal("ks")      // instance's own
+	assert.That(t, c.CQLVersion).Equal("3.4.0") // inherited leaf
+	assert.That(t, c.Consistency).Equal("one")  // inherited leaf
+	assert.That(t, c.Health).False()            // inherited bool
 	assert.That(t, c.Hosts).Equal([]string{"10.0.0.1"})
 }
 
 // An instance's own value wins over the default, key by key.
 func TestInstanceOverridesDefault(t *testing.T) {
 	m, err := bindInstances(map[string]string{
-		"spring.cassandra.default.timeout":         "5s",
-		"spring.cassandra.default.consistency":     "one",
-		"spring.cassandra.instances.main.timeout":  "9s",
-		"spring.cassandra.instances.main.hosts[0]": "10.0.0.1",
+		"spring.cassandra.default.cql-version":        "3.4.0",
+		"spring.cassandra.default.consistency":        "one",
+		"spring.cassandra.instances.main.cql-version": "3.5.0",
+		"spring.cassandra.instances.main.hosts[0]":    "10.0.0.1",
 	})
 	assert.Error(t, err).Nil()
 
 	c := m["main"]
-	assert.That(t, c.Timeout).Equal(9 * time.Second) // instance wins
-	assert.That(t, c.Consistency).Equal("one")       // still inherited
+	assert.That(t, c.CQLVersion).Equal("3.5.0") // instance wins
+	assert.That(t, c.Consistency).Equal("one")  // still inherited
 }

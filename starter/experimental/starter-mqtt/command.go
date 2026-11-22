@@ -133,7 +133,7 @@ func observe(ctx context.Context, cl mqtt.Client, declare func(traffic.Propagato
 // retained controls broker-side retention, matching the paho Publish signature.
 // The function blocks until paho acknowledges the outbound handoff (immediately
 // at QoS 0, after a PUBACK/PUBCOMP at QoS 1/2).
-func GuardedPublish(ctx context.Context, cl mqtt.Client, topic string, qos byte, retained bool, payload interface{}) error {
+func GuardedPublish(ctx context.Context, cl mqtt.Client, topic string, qos byte, retained bool, payload any) error {
 	return observe(ctx, cl, func(prop traffic.Propagator) chain.Operation {
 		return operation(ctx, prop, opSend, topic)
 	}, func(context.Context) error {

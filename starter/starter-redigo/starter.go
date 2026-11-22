@@ -27,7 +27,7 @@ import (
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/cache"
 	"go-spring.org/cloud/governance"
-	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
+	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -48,11 +48,11 @@ func init() {
 		p = flatten.WithFallback(p, "spring.redigo.instances", "spring.redigo.default")
 		return conf.BindEach(p, "${spring.redigo.instances}", func(name string, c Config) error {
 
-			// The adapter is the gs↔NewPool bridge: it converts the
-			// *gs.ContextProvider into a plain context.Context, so NewPool itself
+			// The adapter is the gs↔NewClient bridge: it converts the
+			// *gs.ContextProvider into a plain context.Context, so NewClient itself
 			// never touches gs types and is usable standalone. Users wanting
-			// custom assembly skip this bean entirely and call NewPool (or
-			// NewConn) themselves. The Driver param (index 2) is selected by the
+			// custom assembly skip this bean entirely and call NewClient
+			// themselves. The Driver param (index 2) is selected by the
 			// entry's ${driver} key: unset → "?" (nullable by-type — injects the
 			// single Driver bean when a company provides one, nil otherwise, and
 			// createPool falls back to DefaultDriver); set → that bean name, and
@@ -64,22 +64,22 @@ func init() {
 				gs.IndexArg(3, gs.TagArg("${spring.redigo.instances."+name+".discovery:=${spring.redigo.default.discovery:=none}}")),
 				// The runtime is the family's sole injection point: it
 				// hands out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy(destroyPool)
+			).Name(name).Destroy((*gredis.Client).Close)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the pool just
 			// registered above by name.
 			if c.Health {
-				r.Provide(func(w *Pool) *health.Indicator {
-					return NewClientHealth(name, w)
+				r.Provide(func(w *gredis.Client) *health.Indicator {
+					return gredis.NewHealth(name, w)
 				}, gs.TagArg(name)).Name("redigo:" + name)
 			}
 			// Expose this instance as a cache.Cache (the adapter lives in
 			// this package's bytecache.go). Named "redigo:<name>" — cache.Cache is
 			// a shared type across backend starters, so the prefix keeps the
 			// (name, type) key unique. Un-injected, the bean never instantiates.
-			r.Provide(func(w *Pool, obs cache.Observer) (*cache.Cache, error) {
-				return cache.New(NewByteCache(w), cache.WithObserver(obs))
+			r.Provide(func(w *gredis.Client, obs cache.Observer) (*cache.Cache, error) {
+				return cache.New(gredis.NewByteCache(w), cache.WithObserver(obs))
 			}, gs.TagArg(name)).Name("redigo:" + name)
 			return nil
 		})
@@ -89,10 +89,9 @@ func init() {
 // createPool is the gs entry: it dispatches to the injected Driver — the
 // optional pool-assembly Driver bean, or the bundled DefaultDriver when a
 // company provides none — which owns the full assembly (the bundled
-// DefaultDriver delegates to [NewPool]) — and authoritatively re-attaches cfg
-// (custom out-of-package drivers cannot set unexported fields). The Driver
-// returns the Pool complete: identity and governance are both applied while it
-// is built, so nothing runs after this returns. See [NewPool] and the Driver
+// DefaultDriver delegates to [NewClient]). The Driver returns the Client
+// complete: identity and governance are both applied while it is built, so
+// nothing runs after this returns. See [NewClient] and the Driver
 // interface doc for the assembly contract and the two customization shapes.
 //
 // discoveryLabel is the entry's ${discovery} label (already carrying the
@@ -105,7 +104,9 @@ func init() {
 // to the driver, which applies it in the constructor. The resilience manager is
 // required — the container supplies it via the runtime — so a center
 // without one fails at construction rather than degrading.
-func createPool(ctx *gs.ContextProvider, c Config, d Driver, discoveryLabel string, center *governance.Runtime, obs connpool.Observer) (*Pool, error) {
+func createPool(ctx *gs.ContextProvider, c Config, d Driver, discoveryLabel string,
+	runtime *governance.Runtime) (*gredis.Client, error) {
+
 	// The pool's identity rides on a context derived here: every line below
 	// carries it without repeating it. The provider's own context is left
 	// alone — that one is the shared application context, not this
@@ -134,7 +135,7 @@ func createPool(ctx *gs.ContextProvider, c Config, d Driver, discoveryLabel stri
 	}
 	// No company Driver bean → fall back to the bundled default assembly.
 	if d == nil {
-		d = DefaultDriver{Observe: obs}
+		d = DefaultDriver{}
 	}
 
 	// d owns pool assembly. It returns the wrapped Pool (NOT the raw
@@ -143,7 +144,7 @@ func createPool(ctx *gs.ContextProvider, c Config, d Driver, discoveryLabel stri
 	// runtime into the driver, so the pool is assembled complete — a
 	// custom Driver's pool is governed too, without the Driver having to know
 	// where the beans came from.
-	w, err := d.CreateClient(ctx.Context, c, center)
+	w, err := d.CreateClient(ctx.Context, c, runtime)
 	if err != nil {
 		log.Error(ctx.Context, log.TagAppDef, err, "redigo create client failed")
 		return nil, errutil.Explain(err, "failed to create redis client")
@@ -151,18 +152,16 @@ func createPool(ctx *gs.ContextProvider, c Config, d Driver, discoveryLabel stri
 	if w == nil {
 		return nil, errutil.Explain(nil, "redis driver returned a nil pool")
 	}
-	w.cfg = c
 
 	// Fail fast (opt-in, e.g. ping=true): the redigo pool dials lazily, so when
 	// Ping is set, probe the target once at startup. A misconfigured address or
 	// unreachable server then surfaces during boot rather than on the first
-	// request. The probe is [HealthCheck] — the same single health
-	// implementation the Actuator indicator uses — which dials one connection
-	// directly (see its doc for why it dials instead of using pool.Get). The
-	// pool is already assembled at this point, so the ping runs through the
-	// command chain (span et al.) — a harmless, even useful, first blip.
+	// request. The probe is the same single PING the Actuator indicator
+	// runs (see [gredis.NewHealth]): the client is already assembled, so the
+	// ping goes through the full command chain — a harmless, even useful,
+	// first blip.
 	if c.Ping {
-		if err := HealthCheck(ctx.Context, w); err != nil {
+		if _, err := w.NewCommand("PING").Result(ctx.Context); err != nil {
 			log.Error(cctx, log.TagAppDef, err, "redigo: startup ping failed")
 			_ = w.Close() // stop resolver watch + close pool
 			return nil, errutil.Explain(err, "redis: startup ping failed")
@@ -171,8 +170,4 @@ func createPool(ctx *gs.ContextProvider, c Config, d Driver, discoveryLabel stri
 
 	log.Info(cctx, log.TagAppDef, "create redigo client success")
 	return w, nil
-}
-
-func destroyPool(p *Pool) error {
-	return p.Close()
 }

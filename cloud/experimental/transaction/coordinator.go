@@ -327,7 +327,7 @@ func runWithPolicy(ctx context.Context, prop traffic.Propagator, p Retry, resour
 		return err
 	}
 	defer func() { _ = mgr.Close() }()
-	exec := mgr.Wrap(resource, nil)
+	exec := mgr.Wrap(resource, nil, resilience.TimeoutRetry{})
 	op := chain.NewOperation(ctx, prop)
 	op.Service = resource
 	return exec.Execute(ctx, op, new(chain.Recorder), fn)

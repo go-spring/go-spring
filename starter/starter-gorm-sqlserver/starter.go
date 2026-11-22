@@ -65,7 +65,7 @@ func init() {
 			// bean-name space, so two dialects may carry an instance of the same
 			// name.
 			beanName := "sqlserver." + name
-			r.Provide(func(ctx *gs.ContextProvider, discoveryLabel string, center *governance.Runtime) (*gormcore.DB, error) {
+			r.Provide(func(ctx *gs.ContextProvider, discoveryLabel string, runtime *governance.Runtime) (*gormcore.DB, error) {
 				// The wiring tag applies the family-default discovery fallback
 				// (discoveryLabel); fold it into the config so the dialect's build
 				// reads one label — c.Discovery — and resolves the backend itself,
@@ -74,11 +74,11 @@ func init() {
 				if discoveryLabel != "" && discoveryLabel != "none" {
 					c.Discovery = discoveryLabel
 				}
-				spec, err := build(ctx.Context, c, center)
+				spec, err := build(ctx.Context, c, runtime)
 				if err != nil {
 					return nil, err
 				}
-				return gormcore.NewDB(ctx.Context, "microsoft.sql_server", spec, center, c.Ping)
+				return gormcore.NewDB(ctx.Context, "microsoft.sql_server", spec, runtime, c.Ping)
 			},
 				gs.IndexArg(1, gs.TagArg("${spring.gorm.sqlserver.instances."+name+".discovery:=${spring.gorm.sqlserver.default.discovery:=none}}")),
 			).Name(beanName).Destroy((*gormcore.DB).Destroy).Caller(1)
@@ -105,7 +105,7 @@ func init() {
 // resolverDialer adapter, which implements mssql.Dialer. In mesh mode a sidecar
 // owns discovery+LB, so the configured Host is used as-is. When c.ServiceName
 // is empty this stays a plain DSN dial, unchanged from before.
-func build(ctx context.Context, c Config, center *governance.Runtime) (gormcore.Spec, error) {
+func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore.Spec, error) {
 	if c.Host == "" && c.ServiceName == "" {
 		return gormcore.Spec{}, errutil.Explain(nil, "gorm sqlserver: one of host or service-name must be set")
 	}
@@ -122,16 +122,16 @@ func build(ctx context.Context, c Config, center *governance.Runtime) (gormcore.
 	// Mesh mode wins over a configured service-name: the sidecar owns
 	// discovery+LB, so the configured Host is used as-is and no pool is built.
 	var lb *loadbalance.Chain
-	if center.UsesDiscovery(c.ServiceName) {
+	if runtime.UsesDiscovery(c.ServiceName) {
 		// Resolve the discovery backend the entry cites before building the
 		// dialer: the build reads one label (c.Discovery) and fails construction
 		// when it names no bean, rather than silently dialing the static host.
-		backend, _ := center.Directory.Get(c.Discovery)
+		backend, _ := runtime.Directory.Get(c.Discovery)
 		if backend == nil {
 			return gormcore.Spec{}, errutil.Explain(nil, "gorm sqlserver: instance routes by service-name but cites discovery backend %q, which names no bean", c.Discovery)
 		}
 		var err error
-		lb, _, err = c.NewPickPool(ctx, backend, service, center.LoadBalance)
+		lb, _, err = c.NewPickPool(ctx, backend, service, runtime.LoadBalance)
 		if err != nil {
 			log.Error(ctx, log.TagAppDef, err, "gorm sqlserver build discovery resolver failed")
 			return gormcore.Spec{}, err

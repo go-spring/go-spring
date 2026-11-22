@@ -91,7 +91,7 @@ func init() {
 // container supplies it via the runtime, so a center without one
 // fails at construction.
 func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, discoveryLabel string,
-	center *governance.Runtime) (*Client, error) {
+	runtime *governance.Runtime) (*Client, error) {
 	// The client's identity rides on a context derived here: every line below
 	// carries it without repeating it. The provider's own context is left
 	// alone — that one is the shared application context, not this
@@ -118,7 +118,7 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, discove
 	if d == nil {
 		d = DefaultDriver{}
 	}
-	client, err := d.CreateClient(ctx.Context, name, c, center)
+	client, err := d.CreateClient(ctx.Context, name, c, runtime)
 	if err != nil {
 		log.Error(ctx.Context, log.TagAppDef, err, "memcached create client failed")
 		return nil, errutil.Explain(err, "failed to create memcached client")

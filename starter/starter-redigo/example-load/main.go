@@ -34,12 +34,12 @@ import (
 	"go-spring.org/cloud/experimental/loadtest"
 	"go-spring.org/spring/gs"
 
-	StarterRedigo "go-spring.org/starter-redigo"
+	gredis "go-spring.org/cloud/redis"
 )
 
 // Service is the root bean holding the autowired pool instance "load".
 type Service struct {
-	Redis *StarterRedigo.Pool `autowire:"load"`
+	Redis *gredis.Client `autowire:"load"`
 }
 
 var (
@@ -72,12 +72,12 @@ func runLoad(s *Service) {
 	ctx := context.Background()
 	pool := s.Redis
 	op := func(ctx context.Context) error {
-		c := pool.Get()
+		c := pool
 		defer func() { _ = c.Close() }()
-		if _, err := c.Do("SET", "load", "v"); err != nil {
+		if _, err := c.NewCommand("SET", "load", "v").Result(context.Background()); err != nil {
 			return err
 		}
-		_, err := redis.String(c.Do("GET", "load"))
+		_, err := redis.String(c.NewCommand("GET", "load").Result(context.Background()))
 		return err
 	}
 	loadtest.Run(ctx, loadtest.Config{Concurrency: *concurrency, Duration: *duration}, op).Print(os.Stdout)

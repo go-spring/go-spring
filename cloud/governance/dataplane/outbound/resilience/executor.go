@@ -107,6 +107,14 @@ type Executor struct {
 	// of its own. It must NOT call back into this executor.
 	mgr *Manager
 
+	// def is the STATIC timeout/retry baseline the client that built this
+	// executor declared at construction (from its own configuration): the
+	// policy the call runs under when the pushed document names no rule for
+	// the label. It is the lowest precedence — a pushed rule always wins —
+	// and it never changes: it is not a document, has no Apply, and a push
+	// cannot reach it.
+	def TimeoutRetry
+
 	// next is the rest of the chain this stage delegates to.
 	next chain.Executor
 }
@@ -163,8 +171,23 @@ type limiterEntry struct {
 // about protection is carried by the outcome of the calls it governs — a
 // refusal is a call whose error names the gate — so there is no second series
 // to keep in step with the call plane.
-func (m *Manager) Wrap(service string, next chain.Executor) *Executor {
-	e := &Executor{service: service, mgr: m, next: next}
+// Wrap builds the resilience stage for service over next. def is the label's
+// STATIC timeout/retry baseline (see [Executor.def]): the starter reads it
+// from its instance configuration and hands it in here — construction-time
+// delivery, the same channel every per-executor fact takes. Adoption is
+// FIELD-WISE against [Conservative]: a budget leg the declaration left at
+// zero takes the conservative floor, so "no baseline" for that leg is not a
+// state the model offers — partial config fills the gaps, it does not
+// expose them. A declared value is the executor's own: nothing inherits
+// it, nothing overrides it.
+func (m *Manager) Wrap(service string, next chain.Executor, def TimeoutRetry) *Executor {
+	if def.Timeout == 0 {
+		def.Timeout = Conservative.Timeout
+	}
+	if def.ConnectTimeout == 0 {
+		def.ConnectTimeout = Conservative.ConnectTimeout
+	}
+	e := &Executor{service: service, mgr: m, next: next, def: def}
 	e.breaker.Store(&breakerSlot{})
 	m.executors[e] = struct{}{}
 	return e
@@ -196,7 +219,10 @@ func (e *Executor) Close() error {
 // calls race onto it.
 func (e *Executor) planFor(op chain.Operation) callPlan {
 	trs := e.mgr.timeoutRetrySettings()
-	tr, _ := trs.findRule(op)
+	tr, ok := trs.findRule(op)
+	if !ok {
+		tr = TimeoutRetryRule{TimeoutRetry: e.def} // precedence: a pushed rule > the label's static baseline > zero
+	}
 	br, brOn := e.mgr.breakerSettings().findRule(op)
 	rr, rateOn := e.mgr.rateLimitSettings().findRule(op)
 
@@ -492,15 +518,25 @@ func (e *Executor) Execute(ctx context.Context, op chain.Operation, rec *chain.R
 	return err
 }
 
-// chargeRate charges one attempt. A store failure is not a budget decision: the
-// call proceeds rather than turning an unreachable counter backend into an
-// outage.
+// chargeRate charges one attempt. A store failure is not a budget decision by
+// default: the call proceeds rather than turning an unreachable counter
+// backend into an outage. [ratelimit.Policy.DenyOnFailure] flips the mode —
+// the store's error then fails the call (Envoy's failure_mode_deny).
 func chargeRate(ctx context.Context, limiter ratelimit.Limiter, policy ratelimit.Policy) error {
 	if limiter == nil {
 		return nil
 	}
-	admitted, err := limiter.Allow(ctx, policy, 1)
+	// A call already inside a limiter's store traffic skips ITS OWN rate
+	// stage: the mark enterLimiting set on the way in is what breaks the
+	// re-entrant loop. Everything else the plane does still applies.
+	if inLimiting(ctx) {
+		return nil
+	}
+	admitted, err := limiter.Allow(enterLimiting(ctx), policy, 1)
 	if err != nil {
+		if policy.DenyOnFailure {
+			return fmt.Errorf("rate-limit counters unavailable: %w", err)
+		}
 		log.Warn(ctx, log.TagAppDef, "resilience: rate-limit counters unavailable, allowing call",
 			log.Err(err))
 		return nil

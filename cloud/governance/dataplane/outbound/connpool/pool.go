@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
@@ -69,10 +70,6 @@ type PoolConfig[C any] struct {
 	// AcquireTimeout bounds one Acquire overall (waiting for a slot plus
 	// dialing). 0 means only the caller's context bounds it.
 	AcquireTimeout time.Duration
-
-	// Observer receives the pool's acquire/idle events. Nil uses the package's
-	// default OTel observer; an application may supply its own adapter.
-	Observer Observer
 }
 
 // Pool-level defaults.
@@ -118,7 +115,10 @@ type Pool[C any] struct {
 	dialTimeout    time.Duration
 	acquireTimeout time.Duration
 
-	obs Observer
+	// acquire outcomes, cumulative: the counters [Pool.Stats] reports and
+	// the OTel exporter samples. Atomics, not mutex-guarded: the acquire path
+	// runs outside the pool lock.
+	hit, dialed, exhausted, dialFailed atomic.Uint64
 
 	mu      sync.Mutex
 	subs    map[string]*endpointPool[C]
@@ -154,22 +154,7 @@ func NewPool[C any](cfg PoolConfig[C]) (*Pool[C], error) {
 	if p.dialTimeout <= 0 {
 		p.dialTimeout = defaultDialTimeout
 	}
-	p.obs = cfg.Observer
 	return p, nil
-}
-
-// observeAcquire reports one acquire attempt; a nil observer disables it.
-func (p *Pool[C]) observeAcquire(ctx context.Context, outcome string) {
-	if p.obs != nil {
-		p.obs.Acquire(ctx, outcome)
-	}
-}
-
-// observeIdle moves the idle gauge; a nil observer disables it.
-func (p *Pool[C]) observeIdle(delta int64) {
-	if p.obs != nil {
-		p.obs.Idle(context.Background(), delta)
-	}
 }
 
 // dialAddrKey is the context key a command path uses to tell its vendor
@@ -254,7 +239,7 @@ func (p *Pool[C]) acquireFrom(ctx, parent context.Context, addr string) (*ConnRe
 	select {
 	case ep.sem <- struct{}{}:
 	case <-ctx.Done():
-		p.observeAcquire(ctx, "exhausted")
+		p.exhausted.Add(1)
 		// Marked as a LOCAL limit: our ceiling refused, the endpoint was never
 		// asked anything, so the chain's settlement counts no evidence against
 		// the peer. errors.Is(err, ErrPoolExhausted) still holds through
@@ -263,8 +248,8 @@ func (p *Pool[C]) acquireFrom(ctx, parent context.Context, addr string) (*ConnRe
 	}
 	// Idle hit: the sweep inside park/put keeps the stack fresh, so the top
 	// entry is either reusable or dropped here.
-	if conn, ok := p.popIdle(addr, ep); ok {
-		p.observeAcquire(ctx, "hit")
+	if conn, ok := p.popIdle(ep); ok {
+		p.hit.Add(1)
 		return &ConnRef[C]{pool: p, ep: ep, addr: addr, conn: conn}, nil
 	}
 	// Dial under the pool's dial timeout, on the round's context. The failure
@@ -279,7 +264,7 @@ func (p *Pool[C]) acquireFrom(ctx, parent context.Context, addr string) (*ConnRe
 	conn, derr := p.dial(dctx, addr)
 	if derr != nil {
 		<-ep.sem
-		p.observeAcquire(ctx, "dial_failed")
+		p.dialFailed.Add(1)
 		// A dial the CALLER's context cut off is not evidence against the
 		// peer: the refusal never got a chance to happen. A budget this pool
 		// or the round added still reads as a connect failure.
@@ -288,7 +273,7 @@ func (p *Pool[C]) acquireFrom(ctx, parent context.Context, addr string) (*ConnRe
 		}
 		return nil, chain.ConnectError(derr)
 	}
-	p.observeAcquire(ctx, "dialed")
+	p.dialed.Add(1)
 	return &ConnRef[C]{pool: p, ep: ep, addr: addr, conn: conn}, nil
 }
 
@@ -315,16 +300,15 @@ func (p *Pool[C]) subPoolFor(addr string) *endpointPool[C] {
 	return ep
 }
 
-// popIdle takes the newest reusable idle connection for addr, closing any
-// expired ones it passes.
-func (p *Pool[C]) popIdle(addr string, ep *endpointPool[C]) (C, bool) {
+// popIdle takes the newest reusable idle connection, closing any expired
+// ones it passes.
+func (p *Pool[C]) popIdle(ep *endpointPool[C]) (C, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for len(ep.idle) > 0 {
 		top := ep.idle[len(ep.idle)-1]
 		ep.idle = ep.idle[:len(ep.idle)-1]
 		p.idleCnt--
-		p.observeIdle(-1)
 		if time.Since(top.idledAt) > p.idleTimeout {
 			_ = p.closeConn(top.conn)
 			continue
@@ -335,9 +319,9 @@ func (p *Pool[C]) popIdle(addr string, ep *endpointPool[C]) (C, bool) {
 	return zero, false
 }
 
-// park returns conn to addr's idle stack, closing it when the stack is full.
-// It reports whether the connection was parked.
-func (p *Pool[C]) park(addr string, ep *endpointPool[C], conn C) bool {
+// park returns conn to its endpoint's idle stack, closing it when the stack
+// is full. It reports whether the connection was parked.
+func (p *Pool[C]) park(ep *endpointPool[C], conn C) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed || len(ep.idle) >= p.maxIdle {
@@ -345,7 +329,6 @@ func (p *Pool[C]) park(addr string, ep *endpointPool[C], conn C) bool {
 	}
 	ep.idle = append(ep.idle, idleConn[C]{conn: conn, idledAt: time.Now()})
 	p.idleCnt++
-	p.observeIdle(1)
 	return true
 }
 
@@ -360,7 +343,7 @@ func (r *ConnRef[C]) Release() {
 		return
 	}
 	r.done = true
-	if r.pool.park(r.addr, r.ep, r.conn) {
+	if r.pool.park(r.ep, r.conn) {
 		<-r.ep.sem
 		return
 	}
@@ -379,18 +362,42 @@ func (r *ConnRef[C]) Close() {
 	<-r.ep.sem
 }
 
-// PoolStats is the pool's live accounting, for readiness pages and examples.
+// PoolStats is the pool's live accounting, for readiness pages, examples and
+// the OTel exporter: the gauges below plus the cumulative acquire outcomes.
+// It is a SNAPSHOT — whoever wants it as a signal pulls it (an async
+// instrument's callback, a readiness page); the pool pushes nothing.
 type PoolStats struct {
 	Active    int // connections currently held by acquirers
 	Idle      int // connections parked for reuse
 	Endpoints int // endpoints with a sub-pool
+
+	// The configured ceilings: the denominators that turn Active and Idle
+	// into water levels — a leak reads as Active pinned at MaxActive, a
+	// bloated pool as Idle pinned at MaxIdle.
+	MaxActive int
+	MaxIdle   int
+
+	// Cumulative acquire outcomes, the pool's whole life long.
+	Hit        uint64 // served from the idle stack
+	Dialed     uint64 // opened a new connection
+	Exhausted  uint64 // refused by the pool's own ceiling
+	DialFailed uint64 // the dial itself failed
 }
 
 // Stats reports the pool's live accounting.
 func (p *Pool[C]) Stats() PoolStats {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	s := PoolStats{Idle: p.idleCnt, Endpoints: len(p.subs)}
+	s := PoolStats{
+		Idle:       p.idleCnt,
+		Endpoints:  len(p.subs),
+		MaxActive:  p.maxActive,
+		MaxIdle:    p.maxIdle,
+		Hit:        p.hit.Load(),
+		Dialed:     p.dialed.Load(),
+		Exhausted:  p.exhausted.Load(),
+		DialFailed: p.dialFailed.Load(),
+	}
 	for _, ep := range p.subs {
 		s.Active += len(ep.sem)
 	}
@@ -413,11 +420,7 @@ func (p *Pool[C]) Close() error {
 		ep.idle = nil
 		delete(p.subs, addr)
 	}
-	count := p.idleCnt
 	p.idleCnt = 0
 	p.mu.Unlock()
-	if count > 0 {
-		p.observeIdle(int64(-count))
-	}
 	return nil
 }

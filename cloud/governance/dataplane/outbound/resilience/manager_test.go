@@ -101,7 +101,7 @@ func runOnce(t *testing.T, e chain.Executor) bool {
 // configuration. Until a document is applied it is a transparent pass-through.
 func TestManagerBuildsBeforeAnySettings(t *testing.T) {
 	m := newTestManager()
-	e := m.mgr.Wrap("redis:cache", nil)
+	e := m.mgr.Wrap("redis:cache", nil, TimeoutRetry{})
 	if e == nil {
 		t.Fatal("executor construction must not depend on configuration")
 	}
@@ -118,7 +118,7 @@ func TestManagerEmptySettingsIsPassThrough(t *testing.T) {
 	if p := m.resolve(chain.Operation{Service: "redis:cache"}); p.Timeout != 0 {
 		t.Fatalf("an empty manager must resolve zero limits, got %+v", p)
 	}
-	if !runOnce(t, m.mgr.Wrap("redis:cache", nil)) {
+	if !runOnce(t, m.mgr.Wrap("redis:cache", nil, TimeoutRetry{})) {
 		t.Fatal("an empty document must still run fn")
 	}
 }
@@ -147,8 +147,8 @@ func TestManagerApplyPublishesForPulling(t *testing.T) {
 	}
 
 	apply()
-	cache := m.mgr.Wrap("redis:cache", nil)
-	queue := m.mgr.Wrap("redis:queue", nil)
+	cache := m.mgr.Wrap("redis:cache", nil, TimeoutRetry{})
+	queue := m.mgr.Wrap("redis:queue", nil, TimeoutRetry{})
 	if got := timeoutOf(t, cache, "redis:cache"); got != time.Second {
 		t.Fatalf("cache must run the policy its label resolves, got %v", got)
 	}
@@ -218,8 +218,8 @@ func TestManagerPushIsContentDerivedAndPerLabel(t *testing.T) {
 	slotOf := func(e *Executor) *breakerSlot { return e.breaker.Load() }
 
 	apply(2, 3)
-	svc := m.mgr.Wrap("svc", nil)
-	other := m.mgr.Wrap("other", nil)
+	svc := m.mgr.Wrap("svc", nil, TimeoutRetry{})
+	other := m.mgr.Wrap("other", nil, TimeoutRetry{})
 	svcSlot, otherSlot := slotOf(svc), slotOf(other)
 
 	// The same document again is not a change.
@@ -359,7 +359,7 @@ func TestManagerMatchesRuleByAction(t *testing.T) {
 	}}}); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
-	e := m.mgr.Wrap("svc", nil)
+	e := m.mgr.Wrap("svc", nil, TimeoutRetry{})
 	noop := func(context.Context, *chain.Round) error { return nil }
 
 	limited := chain.Operation{Service: "svc", Request: chain.Request{Action: "limited"}}

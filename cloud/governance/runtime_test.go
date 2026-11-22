@@ -87,7 +87,7 @@ func TestExecutorFor_FaultFiresInsideTheRetryLoop(t *testing.T) {
 	}}})
 
 	r := &Runtime{Resilience: res, ClientFault: inj}
-	exec := r.ExecutorFor("test", "svc", nil)
+	exec := r.ExecutorFor("test", "svc", nil, resilience.TimeoutRetry{})
 	rec := &chain.Recorder{}
 	var calls atomic.Int32
 	err = exec.Execute(context.Background(), chain.Operation{Service: "svc"}, rec,
@@ -128,7 +128,7 @@ func TestExecutorFor_UsesInjectedMetrics(t *testing.T) {
 
 	m := &countingMetrics{}
 	r := &Runtime{Resilience: res, ClientFault: clientfault.NewManager(), ClientMetrics: m}
-	_exec := r.ExecutorFor("test", "svc", nil)
+	_exec := r.ExecutorFor("test", "svc", nil, resilience.TimeoutRetry{})
 	err = _exec.Execute(context.Background(), chain.Operation{}, new(chain.Recorder),
 		func(context.Context, *chain.Round) error { return nil })
 	assert.Error(t, err).Nil()

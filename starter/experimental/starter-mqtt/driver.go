@@ -57,7 +57,7 @@ import (
 // from the starter's side. A custom Driver that omits them therefore reports no
 // connection events at all.
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, center *governance.Runtime) (mqtt.Client, error)
+	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (mqtt.Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -72,7 +72,7 @@ type DefaultDriver struct {
 // will — and installs the governance executor, so the returned client is complete
 // (see [Driver]). The broker connect/ping is the starter's lifecycle concern (see
 // newClient in starter.go).
-func (d DefaultDriver) CreateClient(ctx context.Context, c Config, center *governance.Runtime) (mqtt.Client, error) {
+func (d DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (mqtt.Client, error) {
 	opts := mqtt.NewClientOptions().
 		AddBroker(c.Broker).
 		SetClientID(c.ClientID).
@@ -123,6 +123,6 @@ func (d DefaultDriver) CreateClient(ctx context.Context, c Config, center *gover
 	// state per broker rather than per topic. Attaching requires a center that
 	// carries a [resilience.Manager]: resolving the executor panics
 	// without one.
-	AttachObserver(cl, c.Broker, center.Traffic, d.Ops)
+	AttachObserver(cl, c.Broker, runtime.Traffic, d.Ops)
 	return cl, nil
 }

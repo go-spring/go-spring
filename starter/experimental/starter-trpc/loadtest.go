@@ -36,7 +36,7 @@ import (
 // injection, letting a load-test flag ride a tRPC hop end to end. Without the
 // marker the filter is a no-op pass-through.
 func LoadTestServerFilter(prop traffic.Propagator) filter.ServerFilter {
-	return func(ctx context.Context, req interface{}, next filter.ServerHandleFunc) (interface{}, error) {
+	return func(ctx context.Context, req any, next filter.ServerHandleFunc) (any, error) {
 		// tRPC metadata values are []byte; walk them into the seam's string
 		// multi-map.
 		md := trpc.Message(ctx).ServerMetaData()

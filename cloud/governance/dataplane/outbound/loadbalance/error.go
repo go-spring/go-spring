@@ -108,7 +108,7 @@ func (v errorKind) String() string {
 // did not get to answer. Everything else is a downstream failure.
 //
 // A business answer (a 4xx-equivalent) never reaches here: the client adapter
-// folds it to nil with [Tolerate] before the executor sees it, so the round is
+// folds it to nil with [AsSuccess] before the executor sees it, so the round is
 // a plain success and the endpoint's streak is cleared the same way.
 //
 // Protection rejections (circuit open, rate limited) must not reach this

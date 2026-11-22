@@ -20,23 +20,26 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"time"
 
 	"github.com/redis/go-redis/v9"
-	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
+	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	balancer "go-spring.org/cloud/loadbalance"
+	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/stdlib/errutil"
 )
 
 // Driver interface defines how to create a single/sentinel Redis client. It is
-// an OPTIONAL CONTAINER BEAN: a company or umbrella starter may provide its own
-// Driver bean (its constructor returns StarterGoRedis.Driver); when none is
-// present, starter-go-redis falls back to the bundled [DefaultDriver] inside
-// client assembly. A custom driver is a bean, so it may inject the
-// configuration/beans it needs — e.g. company config bound from a properties
-// file at wiring time.
+// an OVERRIDABLE CONTAINER BEAN: the starter registers the bundled
+// [DefaultDriver] as the default bean (gs.OnMissingBean), and a company or
+// umbrella starter may contribute its own Driver bean (its constructor returns
+// StarterGoRedis.Driver) to take precedence. A custom driver is a bean, so it
+// may inject the configuration/beans it needs — e.g. company config bound from
+// a properties file at wiring time.
 //
 // At most one Driver bean is expected per process. Because single-Driver-bean
 // selection is process-wide, every ${spring.go-redis} instance is built through
@@ -48,7 +51,7 @@ import (
 // ecosystem sees and future wrapper capabilities are reachable from it. It
 // returns the client COMPLETE: the driver builds the raw client, then hands it
 // (with the endpoint-selection chain it built, if any, and center) to
-// [NewClient], which fixes the identity, installs the redisotel pool-metrics +
+// [NewClient], which fixes the identity, starts the pool-metrics sampler +
 // declaration layers, and applies the governance executor. Nothing reaches into
 // the client afterwards.
 //
@@ -68,73 +71,29 @@ import (
 // center.Directory itself, failing construction when an entry routes by
 // service-name and the label names no bean.
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error)
+	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*gredis.Client, error)
 }
 
-// ClusterDriver is an optional interface a Driver may also implement to support
-// cluster mode. It is kept separate from Driver so a Driver bean that only
-// builds single/sentinel clients stays valid: the starter type-asserts to
-// ClusterDriver only for instances with Mode=cluster.
-//
-// Cluster mode self-discovers through the cluster's own topology and the client
-// seeds dialing with c.Addrs — there is no per-endpoint pick pool to hand back —
-// so the pool argument to [NewClient] is nil on this path, and only the center's
-// resilience + fault capabilities apply.
-type ClusterDriver interface {
-	CreateClusterClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error)
-}
-
-// DefaultDriver is the default implementation of the Driver interface. It also
-// implements ClusterDriver, so it can build all three topologies.
+// DefaultDriver is the default implementation of the Driver interface.
 type DefaultDriver struct{}
 
-var (
-	_ Driver        = DefaultDriver{}
-	_ ClusterDriver = DefaultDriver{}
-)
+var _ Driver = DefaultDriver{}
 
-// CreateClient creates a single or sentinel Redis client based on c.Mode. Both
-// topologies return the starter's wrapped [Client].
-//
-// In single mode, when c.ServiceName is set the address is resolved through the
+// CreateClient creates a single-node Redis client: when c.ServiceName is set the address is resolved through the
 // discovery backend (center.Directory.Get(c.Discovery)) instead of c.Addr: a
 // Resolver keeps the endpoint set fresh and the client dials a live
 // instance on each new connection. Combined with c.ConnMaxLifetime, connections
 // recycle onto updated addresses without rebuilding the client. When
 // c.ServiceName is empty this is a plain Addr dial.
 //
-// In sentinel mode the client connects to the master resolved by c.MasterName
-// through c.SentinelAddrs; service discovery is not used.
-//
-// A pick pool is built only for a discovery-routed single-mode entry; it is
-// handed to [NewClient], which binds it through the center. See the [Driver]
-// interface for the contract.
-func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error) {
+// A pick pool is built for every entry — governed for a
+// discovery-routed one, static over the configured Addr otherwise (see
+// [loadbalance.NewStaticPool]) — and handed to [NewClient], which binds it
+// through the center. See the [Driver] interface for the contract.
+func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*gredis.Client, error) {
 	tlsConfig, err := c.TLS.BuildClient()
 	if err != nil {
 		return nil, errutil.Explain(err, "redis: build TLS")
-	}
-
-	if c.Mode == "sentinel" {
-		client := redis.NewFailoverClient(&redis.FailoverOptions{
-			MasterName:       c.MasterName,
-			SentinelAddrs:    c.SentinelAddrs,
-			SentinelPassword: c.SentinelPassword,
-			Password:         c.Password,
-			DB:               c.DB,
-			Username:         c.Username,
-			PoolSize:         c.PoolSize,
-			PoolTimeout:      c.PoolTimeout,
-			MaxIdleConns:     c.MaxIdle,
-			ConnMaxLifetime:  c.ConnMaxLifetime,
-			MaxRetries:       c.MaxRetries,
-			DialTimeout:      c.DialTimeout,
-			ReadTimeout:      c.ReadTimeout,
-			WriteTimeout:     c.WriteTimeout,
-			TLSConfig:        tlsConfig,
-		})
-		// Sentinel self-discovers its master; no resolver and no pick pool.
-		return NewClient(client, c, nil, center)
 	}
 
 	opts := &redis.Options{
@@ -142,48 +101,59 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governa
 		Password:        c.Password,
 		DB:              c.DB,
 		Username:        c.Username,
-		PoolSize:        c.PoolSize,
-		PoolTimeout:     c.PoolTimeout,
-		MaxIdleConns:    c.MaxIdle,
-		ConnMaxLifetime: c.ConnMaxLifetime,
-		MaxRetries:      c.MaxRetries,
-		DialTimeout:     c.DialTimeout,
-		ReadTimeout:     c.ReadTimeout,
-		WriteTimeout:    c.WriteTimeout,
+		PoolSize:        c.Pool.MaxActive,
+		MaxIdleConns:    c.Pool.MaxIdle,
+		ConnMaxLifetime: c.Pool.MaxLifetime,
+		DialTimeout:     c.Pool.DialTimeout,
 		TLSConfig:       tlsConfig,
+		// The three legs below are NOT configurable: the driver's defaults,
+		// written out so what the instance runs on is readable here. They are
+		// the transport-side floor — a governed call's ctx deadline overrides
+		// them, so they only bound a call every policy layer stayed silent on.
+		ReadTimeout:  3 * time.Second,
+		WriteTimeout: 3 * time.Second,
+		PoolTimeout:  4 * time.Second, // the driver's default: read-timeout + 1s
+		// Pinned to 0, NOT the driver's default of 3: a driver-side retry
+		// would multiply with the governance retry (which is the ONLY retry)
+		// and re-send non-idempotent commands. The redirects this knob also
+		// follows only exist in cluster mode, which this starter does not run.
+		MaxRetries: 0,
 	}
 
-	// Mesh mode wins over a configured service-name: the sidecar owns discovery
-	// and load balancing, so this entry dials the stable Addr directly.
-	if !center.UsesDiscovery(c.ServiceName) {
-		return NewClient(redis.NewClient(opts), c, nil, center)
+	// Single mode selects its endpoint through the SAME machinery whether the
+	// addresses are dynamic or static — only who owns the set differs:
+	//
+	//   dynamic  a governed [loadbalance.Chain]: the discovery backend keeps the
+	//            set fresh, the governance selection (strategy, outlier
+	//            suspension) applies and is rebuilt when a rule moves it.
+	//   static   a [loadbalance.Pool] over the configured Addr (see
+	//            [loadbalance.NewStaticPool]): the set is the configuration's,
+	//            fixed for the client's life, and nothing suspends — ejection
+	//            presupposes a recovery channel a fixed set does not have.
+	//
+	// Both surface as one [loadbalance.Picker], so the dialer below is built
+	// once for either. Mesh mode takes the static arm: the sidecar owns
+	// discovery and load balancing, so this entry dials its stable Addr and
+	// in-process selection would balance twice.
+	var picker loadbalance.Picker
+	if runtime.UsesDiscovery(c.ServiceName) {
+		// The label rides on the config (c.Discovery, already carrying the
+		// family default); the whole "backend → resolver → governed chain"
+		// sequence — including failing at construction when the label names no
+		// bean — is [Runtime.DiscoveryChain].
+		lbChain, err := runtime.DiscoveryChain(ctx, "redis", c.Discovery, c.ServiceName, c.Scheme)
+		if err != nil {
+			return nil, err
+		}
+		picker = lbChain
+	} else {
+		p, err := loadbalance.NewStaticPool(serviceLabel(c), c.Addr)
+		if err != nil {
+			return nil, errutil.Explain(err, "redis: static pool for %q", c.Addr)
+		}
+		picker = p
 	}
-
-	// Resolve the discovery backend this entry cites. The label rides on the
-	// config (c.Discovery, already carrying the family default); an entry routed
-	// by service-name that cites no existing backend fails here, at construction.
-	backend, _ := center.Directory.Get(c.Discovery)
-	if backend == nil {
-		return nil, errutil.Explain(nil, "redis: instance routes by service-name but cites discovery backend %q, which names no bean", c.Discovery)
-	}
-	resolver, err := discovery.NewResolver(ctx, backend, c.ServiceName, c.Scheme)
-	if err != nil {
-		return nil, errutil.Explain(err, "redis: discovery resolve %q failed", c.ServiceName)
-	}
-	nd := &net.Dialer{Timeout: c.DialTimeout}
-	// Addr becomes a label for the chain; the dialer picks a live endpoint
-	// through the shared loadbalance machinery (per the balancer config, per connection).
-	// Freshness lives inside the discovery backend, so the resolver owns no
-	// resources. The tracker makes outlier suspension possible, and building
-	// the chain here (rather than binding a pool in [NewClient]) is what
-	// registers it under the service's governance label — the same rule that
-	// drives its protection executor — so the dialer below picks under the
-	// selection in force.
-	lbChain, err := center.LoadBalance.Chain(ctx, resolver, serviceLabel(c))
-	if err != nil {
-		return nil, err
-	}
-	opts.Addr = c.ServiceName
+	nd := &net.Dialer{Timeout: c.Pool.DialTimeout}
 	opts.Dialer = func(ctx context.Context, network, _ string) (net.Conn, error) {
 		// The chain's addressing stage stages the peer it picked on the ctx
 		// (one pick per round, excluded peers avoided); dial exactly that. The
@@ -217,7 +187,7 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governa
 			}
 			return conn, nil
 		}
-		pick, err := lbChain.Pick(ctx, balancer.PickInfo{}, nil)
+		pick, err := picker.Pick(ctx, balancer.PickInfo{}, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -225,35 +195,29 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governa
 		pick.Complete(ctx, derr)
 		return conn, derr
 	}
-	return NewClient(redis.NewClient(opts), c, lbChain, center)
+	// The assembly this starter adds over the raw client: the pool-metrics
+	// callback (metrics off disables the signal) and the family client —
+	// identity (service label), governance (executor over the picker),
+	// observation — returned COMPLETE, so nothing reaches into it
+	// afterwards.
+	raw := redis.NewClient(opts)
+	term := &terminal{raw: raw, maxActive: opts.PoolSize, maxIdle: opts.MaxIdleConns}
+	return gredis.NewClient(runtime, gredis.ClientConfig{
+		System:       "redis",
+		Service:      serviceLabel(c),
+		Picker:       picker,
+		Pool:         c.Pool,
+		TimeoutRetry: c.TimeoutRetry,
+	}, term), nil
 }
 
-// CreateClusterClient creates a cluster Redis client seeded by c.Addrs. It
-// returns the starter's wrapped [Client]. Cluster mode self-discovers its nodes,
-// so c.ServiceName / the discovery resolver is not used and no pick pool is
-// built; only the center's resilience + fault capabilities apply.
-func (DefaultDriver) CreateClusterClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error) {
-	tlsConfig, err := c.TLS.BuildClient()
-	if err != nil {
-		return nil, errutil.Explain(err, "redis: build TLS")
-	}
-	client := redis.NewClusterClient(&redis.ClusterOptions{
-		Addrs:           c.Addrs,
-		Password:        c.Password,
-		Username:        c.Username,
-		MaxRedirects:    c.MaxRedirects,
-		RouteByLatency:  c.RouteByLatency,
-		RouteRandomly:   c.RouteRandomly,
-		PoolSize:        c.PoolSize,
-		PoolTimeout:     c.PoolTimeout,
-		MaxIdleConns:    c.MaxIdle,
-		ConnMaxLifetime: c.ConnMaxLifetime,
-		MaxRetries:      c.MaxRetries,
-		DialTimeout:     c.DialTimeout,
-		ReadTimeout:     c.ReadTimeout,
-		WriteTimeout:    c.WriteTimeout,
-		TLSConfig:       tlsConfig,
-	})
-	// Cluster self-discovers its nodes; no resolver and no pick pool.
-	return NewClient(client, c, nil, center)
+// serviceLabel derives a stable, human-readable resilience service key for a
+// client, so limiter and breaker state is scoped per Redis instance rather than
+// per command. It falls back across the mode-specific address fields via the
+// shared [label.ServiceLabel] helper; unlike a memcached entry (whose label
+// has no address to fall back on and so needs the instance name), a redis entry
+// always carries an address or a service name, so the fallback chain needs no
+// instances-map key.
+func serviceLabel(c Config) string {
+	return label.ServiceLabel("redis", c.ServiceName, c.Addr)
 }

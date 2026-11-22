@@ -21,6 +21,7 @@ package StarterElasticsearch
 
 import (
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -50,17 +51,6 @@ type Config struct {
 	// CertificateFingerprint is the SHA256 hex fingerprint of the CA certificate,
 	// used to verify self-signed HTTPS endpoints. Default is empty.
 	CertificateFingerprint string `value:"${certificate-fingerprint:=}"`
-
-	// MaxRetries is how many times the Elasticsearch client re-issues a request
-	// that failed with a retryable error, default is 3. This retry is INSIDE the
-	// client, so it multiplies with governance's `max-retries` for the same service
-	// when both are non-zero: set `disable-retry=true` (or 0 here) if you route
-	// retries through govern instead, or leave governance's at 0 and use this one.
-	MaxRetries int `value:"${max-retries:=3}"`
-
-	// DisableRetry disables the client's retry mechanism entirely, default is
-	// false. See MaxRetries for how it interacts with governance's.
-	DisableRetry bool `value:"${disable-retry:=false}"`
 
 	// CompressRequestBody enables gzip compression of request bodies, default is false.
 	CompressRequestBody bool `value:"${compress-request-body:=false}"`
@@ -110,6 +100,17 @@ type Config struct {
 	// report, e.g. for a backend whose downtime must not pull the pod out of
 	// rotation.
 	Health bool `value:"${health:=true}"`
+
+	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
+	// timeout/retry baseline, seeded into the governance channel at
+	// construction: the policy a call runs under when the pushed document
+	// names no rule for this label — a pushed rule always wins, so this is
+	// the "set a sensible default in config, adjust urgently through
+	// governance" split. A leg left unset adopts the family's conservative
+	// floor for it, field-wise (see [resilience.Conservative]) — no budget
+	// leg ever stays open. Keys: timeout, connect-timeout, retry.* — the
+	// same shape [discovery.Addressing] uses for its shared block.
+	resilience.TimeoutRetry
 }
 
 // Validate enforces the one cross-field rule of this config: the node list must

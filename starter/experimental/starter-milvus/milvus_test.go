@@ -82,7 +82,7 @@ func TestUnaryGuardRetriesTransient(t *testing.T) {
 		}},
 	}}})).Nil()
 	slot := &guardSlot{}
-	slot.apply(m.Wrap("svc", nil), "milvus:test", testProp)
+	slot.apply(m.Wrap("svc", nil, resilience.TimeoutRetry{}), "milvus:test", testProp)
 
 	var ran int
 	invoker := func(context.Context, string, any, any, *grpc.ClientConn, ...grpc.CallOption) error {
@@ -114,7 +114,7 @@ func newGuardedSlot(t *testing.T, p ratelimit.Policy) *guardSlot {
 			Policy:      p,
 		}},
 	}}})).Nil()
-	exec := m.Wrap("svc", nil)
+	exec := m.Wrap("svc", nil, resilience.TimeoutRetry{})
 	s := &guardSlot{}
 	s.apply(exec, "milvus:test", testProp)
 	return s

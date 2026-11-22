@@ -81,7 +81,7 @@ type Client struct {
 // startup probe included — already runs under the guard. The manager resolves
 // its backing executor lazily, on each Execute, so the call order relative to
 // the center's wiring is irrelevant.
-func NewClient(ctx context.Context, cfg Config, center *governance.Runtime) (*Client, error) {
+func NewClient(ctx context.Context, cfg Config, runtime *governance.Runtime) (*Client, error) {
 	slot := &guardSlot{}
 	raw, err := client.NewClient(ctx, client.Config{
 		Address:     cfg.Addr,
@@ -95,8 +95,8 @@ func NewClient(ctx context.Context, cfg Config, center *governance.Runtime) (*Cl
 	}
 	o := &Client{Client: raw, cfg: cfg}
 	o.serviceLabel = label.ServiceLabel("milvus", cfg.Addr)
-	o.exec = center.ExecutorFor("milvus", o.serviceLabel, nil)
-	slot.apply(o.exec, o.serviceLabel, center.Traffic)
+	o.exec = runtime.ExecutorFor("milvus", o.serviceLabel, nil, cfg.TimeoutRetry)
+	slot.apply(o.exec, o.serviceLabel, runtime.Traffic)
 	return o, nil
 }
 

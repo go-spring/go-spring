@@ -27,7 +27,7 @@
 // included); see cloud/governance/dataplane/outbound/resilience/observe.go. The identity now travels as an
 // explicit argument to the executor rather than on the call's context: the
 // resilience callback that wraps each gorm processor asks this plugin for the
-// operation ([Plugin.Operation]) and passes it to resilience.Run. Building
+// operation ([Plugin.Operation]) and passes it to chain.Run. Building
 // rather than emitting is what the plugin alone can do: only it knows these
 // calls reach a database through gorm, and only it knows the operation's kind.
 package gormobservability

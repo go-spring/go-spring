@@ -70,7 +70,7 @@ import (
 )
 
 type Service struct {
-    // 始终注入治理池 *StarterRedigo.Pool；Get() 交出虚拟 Conn，
+    // 始终注入治理客户端 *StarterRedigo.Client；Do 执行单命令，
     // Get/GetContext/Stats/... 都按原样提升。
     // 它交出的连接都是插桩过的 Conn。
     Main      *StarterRedigo.Pool `autowire:"main"`
@@ -85,7 +85,7 @@ func init() {
         return func(ctx context.Context) {
             // 在 Init 里注册拦截器（趁池还没大流量发放连接）；
             // 先注册的 = 最外层。
-            s.Main.UseCommandInterceptor(func(next StarterRedigo.CommandHandler) StarterRedigo.CommandHandler {
+            s.Main.Use(func(next StarterRedigo.CommandHandler) StarterRedigo.CommandHandler {
                 return func(ctx context.Context, cmd string, args []interface{}) (interface{}, error) {
                     if cmd == "GET" && args[0] == "local:skip" {
                         return "served-locally", nil // 短路：不开 span、不占熔断配额
@@ -99,7 +99,7 @@ func init() {
     gs.Provide(func(s *Service) gs.Runner {
         return func(ctx context.Context) {
             // 标准的 borrow/Do 模式。
-            c := s.Main.Get()
+            c := s.Main
             defer func() { _ = c.Close() }()
             if _, err := redis.String(c.(*StarterRedigo.Conn).DoContext(ctx, "SET", "key", "value")); err != nil {
                 panic(err)
@@ -157,19 +157,19 @@ grep _app_redigo_access app.log   # 每次 Do 一条访问记录
 import starter-redigo
   └─ 任一 spring.redigo.instances.* key 存在时 gs.Module(OnProperty("spring.redigo")) 触发
         └─ conf.BindEach("${spring.redigo}") → 每个 <name> 一份 Config
-              ├─ Provide(createPool).Name(<name>).Destroy(destroyPool)
+              ├─ Provide(createPool).Name(<name>).Destroy((*gredis.Client).Close)
               │    ctor 参数：ContextProvider、Config（IndexArg 1）
               └─ health 时 → Provide 名为 "redigo:<name>" 的 health.Indicator
 
 gs.Run()
   ├─ 构造 createPool [starter.go]：RequireAny(addr|service-name) → 查 driver
-  │   → d.CreateClient(ctx, c, center)（= NewPool）：TLS 构建 → discovery resolver →
+  │   → d.CreateClient(ctx, c, center)（= NewClient）：TLS 构建 → discovery resolver →
   │     loadbalance 链（其 Picker 注入 executor 的寻址层）→ connpool.Pool
   │     → 构造期即应用治理：resilience executor + 每轮寻址
   │   → HealthCheck 启动探测（仅 ping=true 时），在装配完成之后 [starter.go]
   │   注意：没有独立 InitMethod，且此后不再对池做任何补挂 [pool.go]
-  ├─ 你的 bean Init 可调用 UseCommandInterceptor（自此之后发出的命令生效）
-  └─ SIGTERM → destroyPool → Pool.Close：connpool.Close → exec.Close [pool.go]
+  ├─ 你的 bean Init 可调用 Use（自此之后发出的命令生效）
+  └─ SIGTERM → （*gredis.Client）.Close：connpool.Close → exec.Close [pool.go]
 ```
 
 一次 `Pool.Close` 同时拆掉连接池与 executor；新鲜度存在 discovery 后端内部，
@@ -177,8 +177,8 @@ gs.Run()
 
 ### 2.2 命令洋葱 —— 每条命令折叠一次
 
-`Pool.Get()` 交出的是**虚拟** `*Conn`：它自己不持连接。每条命令运行当下从池组合的链
-（`NewConn` 从最内层折起，因此第一层最终在最外 [conn.go]）：
+`Client.Do` 每条命令走治理链。链在构造期组合、`Use` 追加后重织
+（`Client.Get` 从最内层折起，因此第一层最终在最外）：
 
 ```
 用户拦截器（先注册的在外）
@@ -198,10 +198,10 @@ gs.Run()
   **每一轮**选端点——重试即重选，排除本次调用已失败的端点——并把该轮结果恰一次地
   回写给负载均衡的 tracker。
 
-链按命令从池的实时状态读取，`UseCommandInterceptor` 注册后发出的命令即刻生效——
+链按命令从池的实时状态读取，`Use` 注册后发出的命令即刻生效——
 不存在"旧连接带旧链"的窗口。
 
-### 2.3 一条命令逐层走读：命中场景的 `DoContext(ctx, "GET", "key")`
+### 2.3 一条命令逐层走读：命中场景的 `Do(ctx, "GET", "key")`
 
 1. 你的拦截器（若有）先跑；可改写或短路。
 2. 声明层把命令的语义身份挂到 ctx：span 名为 `GET`，标签 `db.system`/`db.operation`，参数摘要
@@ -216,13 +216,13 @@ gs.Run()
 6. resilience 层发射：span 结束，`db.client.operation.duration`（整次调用）与 `db.client.attempt.duration`
    （每次尝试）记录，访问日志（tag `_app_redigo_access`）带时延/状态输出。
 
-`Do` / `DoWithTimeout` 不带 context：它们的 span 是根 span，timeout 打不断——
-两者任一要紧就用 `DoContext` [conn.go:74-79]。`Send`/`Flush`/`Receive`（pipeline）返回 `ErrPipelineUnsupported`（见 2.4）。
+`Do` / `DoContext-with-timeout` 不带 context：它们的 span 是根 span，timeout 打不断——
+两者任一要紧就用带 ctx 的入口。pipeline：`Send` 入队、`Flush` 将整队作为一次治理调用执行（一轮、一个 peer、一个 span）、`Receive` 按序弹出回复；整批是非幂等命令时勿声明重试。
 
 ### 2.4 一条池化连接的生命周期
 
 ```
-pool.Get()（你的代码）—— 虚拟连接，不持任何东西
+client.Do（你的代码）—— 不持连接
   └→ 每条命令：链 → 寻址为本轮选端点
        └→ connpool.Acquire(peer.Addr)：该端点有空闲连接？复用
             └─ 否则拨号（凭据/TLS/SELECT db）；失败带 ConnectError 标记
@@ -232,8 +232,8 @@ pool.Get()（你的代码）—— 虚拟连接，不持任何东西
 ```
 
 `pool-size` 是每**端点**的 MaxActive（N 个端点最多 N×pool-size 连接）；某端点预算耗尽时
-借连接方按其 context 的时限等待——请相应设置。`Send`/`Flush`/`Receive`（pipeline）返回
-`ErrPipelineUnsupported`：每命令取连接的模型没有可排队的载体。
+借连接方按其 context 的时限等待——请相应设置。pipeline 整批的执行点是 `Flush`（无 ctx，span 为根）。原
+pipeline 整批一次执行，队列缓存在 Conn 上（见 [client.go] 的 `Send`/`Flush`/`Receive`）。
 
 ---
 
@@ -259,14 +259,13 @@ pool.Get()（你的代码）—— 虚拟连接，不持任何东西
 
 **扩展点**：
 
-- `Pool.UseCommandInterceptor(...CommandInterceptor)` —— 上述每命令洋葱；先注册在外；
+- `Pool.Use(...CommandInterceptor)` —— 上述每命令洋葱；先注册在外；
   传 nil 拦截器直接 panic。
-- `StarterRedigo.NewConn(raw, layers...)` —— 手工装配原语，供 REPLACE 型 driver 使用。
 - `Driver` **bean** —— 可选池装配覆盖。redigo 把它注入到 ${spring.redigo} 下每个池；当未提供
   Driver bean 时，装配内部回退到内置 `DefaultDriver`。提供构造函数返回 `StarterRedigo.Driver`
   的 Driver bean 即可（example 的 `AnotherRedisDriver` 演示"委托+定制"形态）。两种定制形态见
-  [driver.go](driver.go)：ADD（调 `NewPool` 后经其公开 API 定制 Pool）或 REPLACE（用 `NewConn`
-  完全自管装配）。因 driver 是 bean，公司 driver 可在装配期注入自己配置文件绑定的输入。当容器中存在
+  [driver.go](driver.go)：ADD（调 `NewClient` 后经其公开 API 定制 Pool）或 REPLACE（仍经 `NewClient`
+  返回、完全自管装配）。因 driver 是 bean，公司 driver 可在装配期注入自己配置文件绑定的输入。当容器中存在
   多个 Driver bean 时，实例可按名指定：`spring.redigo.instances.<name>.driver = <bean 名>`（留空 = 按类型注入
   唯一 Driver bean；指定的 bean 不存在则启动失败）。
 
@@ -309,7 +308,7 @@ resilience executor 管。直连（只配 `addr`）的池没有候选集，这�
 
 ```go
 _ = s.Cache.Set(ctx, "k", "v", time.Minute)
-v, _ := redis.String(s.Main.Get().(*StarterRedigo.Conn).Do("GET", "k"))  // 读到 JSON 形态
+v, _ := redis.String(client.(*StarterRedigo.Conn).Do("GET", "k"))  // 读到 JSON 形态
 ```
 
 门面 miss 返回 `cache.ErrMiss`；裸 Do 返回 `redis.ErrNil`——边界做了映射
@@ -335,10 +334,10 @@ v, _ := redis.String(s.Main.Get().(*StarterRedigo.Conn).Do("GET", "k"))  // 读�
 | 启动报 "redis: startup ping failed" | 地址/认证/TLS/发现不通 | 它拨一条裸连接；修连通性。 |
 | 启动报 "one of addr/service-name required" | 两个 key 都没配 | 恰好配一个。 |
 | 拦截器不生效 | 注册晚于连接拨出 | 流量前来 bean Init 里注册 [pool.go:151-157]。 |
-| span 没挂到请求 trace | 用了 `Do`/`DoWithTimeout`（根 span） | 改 `DoContext` [conn.go:74-79]。 |
+| span 没挂到请求 trace | 用了 `Do`/`DoContext-with-timeout`（根 span） | 改 `DoContext` [conn.go:74-79]。 |
 | 完全没有 span/指标/日志 | 未导入 starter-otel | 导入 starter-otel 安装 provider。 |
 | 时延尖刺但无报错 | 池耗尽 + `Wait:true` | 调大 `pool-size`；盯 Stats()。 |
-| 自定义 driver 的池没有插桩 | driver 返回了裸池 | 用 NewPool/NewConn 装配返回包装 Pool；createPool 只回填 cfg [starter.go:95-99]。 |
+| 自定义 driver 的池没有插桩 | driver 返回了裸池 | 用 NewClient 装配返回包装 Client；createPool 只回填 cfg [starter.go:95-99]。 |
 | 怀疑 miss 触发熔断 | 不会——ErrNil 判为成功 | 找真实失败。 |
 
 ## 6. 设计体检表
@@ -352,4 +351,4 @@ v, _ := redis.String(s.Main.Get().(*StarterRedigo.Conn).Do("GET", "k"))  // 读�
 
 设计嫌疑清单：~~`startup-ping` 此处可选而 starter-go-redis 无条件执行~~（已修：
 两个 starter 现统一由同一个 `ping` 键控制启动探测，默认 false）；
-借出的连接要拿到 `DoContext` 需要类型断言（`pool.Get()` 返回 `redis.Conn`）。
+客户端直接暴露 `Do`，无需类型断言。

@@ -50,6 +50,54 @@
 // for one service name) must share the breaker rather than each getting its own
 // and effectively doubling the trip threshold.
 //
+// # The static baseline and the timeout/retry control plane
+//
+// Call-level timeout and retry have ONE control plane — this package — and
+// exactly three ways in, in descending precedence:
+//
+//  1. the PUSHED document (a platform push, runtime-adjustable), whose rules
+//     match per interface first, then the whole-service "-" rule;
+//  2. the label's STATIC baseline — the [TimeoutRetry] block embedded in the
+//     starter's instance configuration (the keys timeout, connect-timeout and
+//     retry.*, the same embedding shape discovery.Addressing uses), handed to
+//     [Manager.Wrap] at construction. It is a plain constructor argument: not
+//     a Source, not a bean, never pushed, never inherited — a declared
+//     baseline is the executor's own;
+//  3. [Conservative], the floor [Manager.Wrap] adopts FIELD-WISE for every
+//     budget leg a declaration left at zero — an unbudgeted call is not a
+//     state the model offers, and "no baseline" cannot be expressed (an
+//     unbounded call belongs outside the plane, on the driver's Raw seam).
+//
+// The layer beneath all three is the DRIVER, and it is a follower, not a
+// control point: a governed call's ctx deadline overrides the driver's socket
+// and pool-wait timeouts, and its own retry is pinned off — the governance
+// retry is the only retry, because it is the only one that knows a call's
+// idempotency. A starter writes the driver's transport defaults out
+// explicitly in its options (so what an instance runs on is readable), but
+// they are a floor for the silent case, not a substitute for policy.
+//
+// The operational split this buys: set a sensible default in config (the
+// first instinct), adjust urgently through governance (the push overrides
+// without a restart). Breaker and rate limit have no static leg — for them
+// the pushed "-" service rule is the only service-scope mechanism, and it
+// stays.
+//
+// One invariant holds across every policy document, this package's and the
+// other capabilities': a MAGNITUDE field (a budget, rate, threshold or
+// count) defaults to zero — zero means "no constraint", so a document never
+// says what it does not say. Non-zero tag defaults are legal only for enum
+// selectors (a limiter kind, an error class) and only inside a rule the
+// document already declares: those pick an implementation, they do not add
+// a constraint. Breaking this would both forge constraints an admin never
+// wrote and blind the static baseline's zero-is-unsaid adoption.
+//
+// Requiredness and validation are separate jobs, each with its own syntax:
+// a REQUIRED field carries no default at all (a missing key fails the
+// bind), while an expr states a VALIDITY condition on a bound value (a
+// range, an enum) — never "!= ”" in place of a default. A rule's Service
+// is required, so it reads value:"${service}" with no fallback; its
+// magnitude legs are optional-by-zero, so they read value:"${timeout:=0}".
+//
 // # Files
 //
 // The package is laid out one file per capability, over shared rule and runtime

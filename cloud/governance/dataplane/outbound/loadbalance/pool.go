@@ -80,8 +80,10 @@ type Pool struct {
 // wrapper around the source. That is what keeps the source a stable way for the
 // manager to rebuild a chain (see [Manager.Apply]).
 //
-// Build the tracker with [NewTracker]; a zero [TrackerConfig] is the disabled
-// state ("no suspension"), stated at the call site. Ownership passes to the
+// Build the tracker with [NewTracker]; note its zero config ADOPTS the
+// suspension defaults rather than disabling them — "no suspension" is spelled
+// with both failure thresholds negative (see [NewStaticPool], which builds
+// exactly that tracker for a fixed address set). Ownership passes to the
 // pool: a tracker is one generation's runtime state, so sharing one between
 // pools would couple suspension decisions that a rebuild exists to separate.
 // Health preference, suspension and the MinHealthyPercent floor are decided by

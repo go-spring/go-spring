@@ -29,14 +29,6 @@ import (
 	"go-spring.org/stdlib/testing/assert"
 )
 
-// TestTransientErrorClassification pins the transport class: network errors are
-// retry-eligible; server replies and ordinary errors are not.
-func TestTransientErrorClassification(t *testing.T) {
-	assert.That(t, isTransientError(&net.OpError{Op: "read", Net: "tcp", Err: errors.New("reset")})).True()
-	assert.That(t, isTransientError(errors.New("NOT_STORED"))).False()
-	assert.That(t, isTransientError(nil)).False()
-}
-
 // TestGuardRetriesTransient proves the transport class reaches the retry loop
 // while the caller still receives the original error.
 func TestGuardRetriesTransient(t *testing.T) {
@@ -58,7 +50,7 @@ func TestGuardRetriesTransient(t *testing.T) {
 
 	boom := &net.OpError{Op: "read", Net: "tcp", Err: errors.New("reset")}
 	var calls int
-	_, err = guard(context.Background(), m.Wrap("svc", nil), chain.Operation{Service: "svc"},
+	_, err = guard(context.Background(), m.Wrap("svc", nil, resilience.TimeoutRetry{}), chain.Operation{Service: "svc"},
 		func(context.Context, chain.Peer) (struct{}, error) {
 			calls++
 			return struct{}{}, boom

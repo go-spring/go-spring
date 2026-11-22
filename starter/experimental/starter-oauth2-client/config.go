@@ -18,8 +18,8 @@ package StarterOAuth2Client
 
 import (
 	"net/url"
-	"time"
 
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"golang.org/x/oauth2"
 )
 
@@ -51,9 +51,16 @@ type Config struct {
 	//   "params" — request body parameters.
 	AuthStyle string `value:"${auth-style:=auto}"`
 
-	// Timeout bounds each HTTP request made by the resulting client,
-	// including the token fetch. 0 means no timeout, e.g., "5s".
-	Timeout time.Duration `value:"${timeout:=0}"`
+	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
+	// timeout/retry baseline, seeded into the governance channel at
+	// construction: the policy a call runs under when the pushed document
+	// names no rule for this label — a pushed rule always wins, so this is
+	// the "set a sensible default in config, adjust urgently through
+	// governance" split. A leg left unset adopts the family's conservative
+	// floor for it, field-wise (see [resilience.Conservative]) — no budget
+	// leg ever stays open. Keys: timeout, connect-timeout, retry.* — the
+	// same shape [discovery.Addressing] uses for its shared block.
+	resilience.TimeoutRetry
 }
 
 // authStyle maps the configured auth-style string to an oauth2.AuthStyle.

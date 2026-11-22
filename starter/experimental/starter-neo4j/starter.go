@@ -116,7 +116,7 @@ func init() {
 // the client is assembled complete in one step, with the resilience manager
 // required: the container supplies it via the runtime, so a center
 // without one fails at construction.
-func newClient(ctx *gs.ContextProvider, c Config, discoveryLabel string, d Driver, center *governance.Runtime) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, c Config, discoveryLabel string, d Driver, runtime *governance.Runtime) (*Client, error) {
 	// The client's identity rides on a context derived here: every line below
 	// carries it without repeating it. The provider's own context is left
 	// alone — that one is the shared application context, not this
@@ -140,7 +140,7 @@ func newClient(ctx *gs.ContextProvider, c Config, discoveryLabel string, d Drive
 	if d == nil {
 		d = DefaultDriver{}
 	}
-	client, err := d.CreateClient(ctx.Context, c, center)
+	client, err := d.CreateClient(ctx.Context, c, runtime)
 	if err != nil {
 		log.Error(cctx, log.TagAppDef, err, "neo4j: create client failed")
 		return nil, errutil.Explain(err, "failed to create neo4j client")
@@ -155,7 +155,9 @@ func newClient(ctx *gs.ContextProvider, c Config, discoveryLabel string, d Drive
 	// what was just applied. Off by default (c.Ping): a server that is not up
 	// yet must not block startup.
 	if c.Ping {
-		vctx, cancel := verifyContext(ctx.Context, c.SocketConnectTimeout)
+		// 5s is the driver's own socket-connect floor, written out here since
+		// the config knob is gone (see driver.go).
+		vctx, cancel := verifyContext(ctx.Context, 5*time.Second)
 		defer cancel()
 		if err := HealthCheck(vctx, client); err != nil {
 			log.Error(cctx, log.TagAppDef, err, "neo4j: verify connectivity failed")

@@ -98,7 +98,7 @@ func NewOTelObserver() (Observer, error) { return otelObserver{}, nil }
 // server span for each RPC request. It uses the global TracerProvider that
 // starter-otel installs; without starter-otel this is a no-op pass-through.
 func TracingServerFilter() filter.ServerFilter {
-	return func(ctx context.Context, req interface{}, next filter.ServerHandleFunc) (interface{}, error) {
+	return func(ctx context.Context, req any, next filter.ServerHandleFunc) (any, error) {
 		name := rpcName(ctx)
 		ctx, span := otel.Tracer(componentName).Start(ctx, name,
 			trace.WithSpanKind(trace.SpanKindServer),
@@ -182,7 +182,7 @@ func (otelObserver) Metrics() (filter.ServerFilter, error) {
 	if err != nil {
 		return nil, err
 	}
-	return func(ctx context.Context, req interface{}, next filter.ServerHandleFunc) (interface{}, error) {
+	return func(ctx context.Context, req any, next filter.ServerHandleFunc) (any, error) {
 		name := rpcName(ctx)
 		// The in-flight gauge is recorded before the call, so it cannot carry a
 		// status; the completed signals carry the family's shared result axis.

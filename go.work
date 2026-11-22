@@ -139,8 +139,8 @@ use (
 	./starter/experimental/starter-rabbitmq
 	./starter/experimental/starter-rabbitmq/example
 	./starter/experimental/starter-rabbitmq/example-otel
-	./starter/experimental/starter-ratelimit-redis
-	./starter/experimental/starter-ratelimit-redis/example
+	./starter/starter-ratelimit-redis
+	./starter/starter-ratelimit-redis/example
 	./starter/experimental/starter-rocketmq
 	./starter/experimental/starter-rocketmq/example
 	./starter/experimental/starter-rocketmq/example-otel

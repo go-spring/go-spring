@@ -21,9 +21,9 @@ import (
 	"testing"
 
 	"github.com/gomodule/redigo/redis"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	observability "go-spring.org/cloud/governance/dataplane/outbound/observe"
+	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/observability/attrs"
+	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/testing/assert"
 	"go.opentelemetry.io/otel"
@@ -48,20 +48,26 @@ var testProp = traffic.NewDefaultPropagator(traffic.DefaultBinding())
 // DoContext, and that fallback roots the span in context.Background().
 type ctxStubConn struct {
 	redis.Conn
-	reply      interface{}
-	doContexts int
+	reply           any
+	doContexts      int
+	receiveContexts int
 }
 
-func (s *ctxStubConn) Do(string, ...interface{}) (interface{}, error) { return s.reply, nil }
-func (s *ctxStubConn) DoContext(context.Context, string, ...interface{}) (interface{}, error) {
+func (s *ctxStubConn) Do(string, ...any) (any, error) { return s.reply, nil }
+func (s *ctxStubConn) DoContext(context.Context, string, ...any) (any, error) {
 	s.doContexts++
 	return s.reply, nil
 }
-func (s *ctxStubConn) Close() error                      { return nil }
-func (s *ctxStubConn) Err() error                        { return nil }
-func (s *ctxStubConn) Send(string, ...interface{}) error { return nil }
-func (s *ctxStubConn) Flush() error                      { return nil }
-func (s *ctxStubConn) Receive() (interface{}, error)     { return nil, nil }
+
+func (s *ctxStubConn) ReceiveContext(context.Context) (any, error) {
+	s.receiveContexts++
+	return s.reply, nil
+}
+func (s *ctxStubConn) Close() error              { return nil }
+func (s *ctxStubConn) Err() error                { return nil }
+func (s *ctxStubConn) Send(string, ...any) error { return nil }
+func (s *ctxStubConn) Flush() error              { return nil }
+func (s *ctxStubConn) Receive() (any, error)     { return nil, nil }
 
 // attrsOf flattens a span's attributes. Value.Emit, not AsString: AsString
 // renders any non-STRING value as the empty string, which would make an
@@ -96,23 +102,27 @@ func TestDoContextSpanCarriesSpanAttributes(t *testing.T) {
 
 	// The user's interceptor never sees a span: it annotates the ctx and
 	// forwards, exactly as the README's recipe says.
-	user := CommandInterceptor(func(next CommandHandler) CommandHandler {
-		return func(ctx context.Context, peer chain.Peer, cmd string, args []interface{}) (interface{}, error) {
+	user := gredis.CommandInterceptor(func(next gredis.CommandHandler) gredis.CommandHandler {
+		return func(ctx context.Context, b *gredis.CmdBase) error {
 			ctx = attrs.WithSpanAttributes(ctx, attribute.String("tenant", "acme"))
-			return next(ctx, peer, cmd, args)
+			return next(ctx, b)
 		}
 	})
 	// The resilience layer declares the command's identity and the executor
 	// emits from it — one merged layer.
-	exec := observability.WrapClientExecutor(passthroughExecutor{}, "redigo", "svc", nil)
-	sink := func(ctx context.Context, _ chain.Peer, cmd string, args []interface{}) (interface{}, error) {
-		return inner.DoContext(ctx, cmd, args...)
+	cpool, err := connpool.NewPool(connpool.PoolConfig[redis.Conn]{
+		Dial:      func(context.Context, string) (redis.Conn, error) { return inner, nil },
+		CloseConn: func(rc redis.Conn) error { return rc.Close() },
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
-	c := NewConn(sink, user, resilienceInterceptor(exec, "svc", testProp))
+	p := gredis.NewClient(newGovernedRuntime(t, nil), gredis.ClientConfig{System: "redigo", Service: "svc"}, &terminal{cpool: cpool})
+	p.Use(user)
 
 	ctx := attrs.WithSpanAttributes(context.Background(),
 		attribute.String("deployment", "canary"))
-	if _, err := c.DoContext(ctx, "GET", "k"); err != nil {
+	if _, err := p.NewCommand("GET", "k").Result(ctx); err != nil {
 		t.Fatalf("DoContext: %v", err)
 	}
 
@@ -126,13 +136,3 @@ func TestDoContextSpanCarriesSpanAttributes(t *testing.T) {
 	// The family's own attributes are still set on the same span.
 	assert.That(t, got["db.system"]).Equal("redis")
 }
-
-// passthroughExecutor is the innermost layer the test chains under the
-// resilience interceptor: it runs the call and nothing else, so the span under
-// assertion comes from the resilience wrapper above it.
-type passthroughExecutor struct{}
-
-func (passthroughExecutor) Execute(ctx context.Context, op chain.Operation, rec *chain.Recorder, fn chain.RoundFunc) error {
-	return fn(ctx, rec.NewRound())
-}
-func (passthroughExecutor) Close() error { return nil }

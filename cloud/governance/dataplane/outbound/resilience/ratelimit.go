@@ -31,6 +31,7 @@
 package resilience
 
 import (
+	"context"
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
@@ -52,7 +53,7 @@ type RateLimitSettings struct {
 // the same service.
 type RateLimitService struct {
 	// Service is the label these rules apply to, exact-compare. Required.
-	Service string `value:"${service:=}" expr:"$ != ''"`
+	Service string `value:"${service}"`
 
 	// Rules are the limits for this service.
 	Rules []RateLimitRule `value:"${rules:=}"`
@@ -119,4 +120,22 @@ func (s *RateLimitService) findRule(op chain.Operation) (RateLimitRule, bool) {
 		return RateLimitRule{}, false
 	}
 	return s.Rules[best], true
+}
+
+// limitingKey is the ctx slot marking "this goroutine is inside a limiter's
+// store traffic": set by [chargeRate] around the store call, read back by
+// chargeRate itself. It is what lets a Redis-backed limiter's store ride the
+// FULL governed path — the store's own call re-enters the executor, reaches
+// the rate stage again, sees the mark and skips ITSELF (everything else —
+// timeout, breaker, span — still applies). Without it a store on a governed
+// client whose label carries rate rules would recurse into itself.
+type limitingKey struct{}
+
+func enterLimiting(ctx context.Context) context.Context {
+	return context.WithValue(ctx, limitingKey{}, true)
+}
+
+func inLimiting(ctx context.Context) bool {
+	v, _ := ctx.Value(limitingKey{}).(bool)
+	return v
 }

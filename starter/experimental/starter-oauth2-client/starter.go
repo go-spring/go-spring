@@ -91,7 +91,7 @@ func init() {
 // center is the runtime bean gs injects (nil in a standalone call);
 // a nil center reads a nil resilience manager, whose executor is a transparent
 // pass-through, so governance off and standalone callers behave identically.
-func newClient(ctx *gs.ContextProvider, name string, c Config, center *governance.Runtime) (*http.Client, error) {
+func newClient(ctx *gs.ContextProvider, name string, c Config, runtime *governance.Runtime) (*http.Client, error) {
 
 	cfg := &clientcredentials.Config{
 		ClientID:       c.ClientID,
@@ -106,14 +106,13 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, center *governanc
 		return []log.Field{
 			log.String("client_id", c.ClientID),
 			log.String("token_url", c.TokenURL),
-			log.String("timeout", c.Timeout.String()),
 		}
 	})
 
-	client := cfg.Client(otelContext(c.Timeout))
-	if c.Timeout > 0 {
-		client.Timeout = c.Timeout
-	}
+	// The call's budget is the governance plane's now: the executor wraps
+	// each request with the timeout the pushed rules / Defaults pick, so no
+	// http.Client.Timeout is set here.
+	client := cfg.Client(otelContext())
 
 	// Build the resilience executor from the injected manager, so this client gets
 	// its rate-limit/breaker/retry policy from the governance document without
@@ -122,7 +121,7 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, center *governanc
 	// resolves its backing implementation per call, so the order of this setup
 	// relative to the container's wiring is irrelevant.
 	service := label.ServiceLabel("oauth2", c.ClientID)
-	exec := center.ExecutorFor("oauth2", service, nil)
+	exec := runtime.ExecutorFor("oauth2", service, nil, c.TimeoutRetry)
 	client.Transport = resilience.NewRoundTripper(client.Transport, exec, service, nil)
 	return client, nil
 }

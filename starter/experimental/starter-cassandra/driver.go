@@ -52,7 +52,7 @@ import (
 // ${spring.cassandra} is built through it, and per-instance differences are
 // expressed through [Config].
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error)
+	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -63,7 +63,7 @@ type DefaultDriver struct{}
 // consistency level, timeouts, TLS — but not the startup probe, which is the
 // starter's lifecycle concern (see newClient in starter.go). center is handed
 // straight to [NewClient], so the returned client is complete.
-func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Client, error) {
+func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error) {
 	consistency, err := parseConsistency(c.Consistency)
 	if err != nil {
 		return nil, err
@@ -71,8 +71,10 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governa
 	cfg := gocql.NewCluster(c.Hosts...)
 	cfg.Keyspace = c.Keyspace
 	cfg.Consistency = consistency
-	cfg.Timeout = c.Timeout
-	cfg.ConnectTimeout = c.ConnectTimeout
+	// Query (Timeout) and ConnectTimeout are NOT set here: the gocql driver's
+	// own defaults (11s each, gocql cluster.go NewCluster) are the floors the
+	// instance runs on — a governed call's ctx deadline overrides them, so
+	// they only bound a call every policy layer stayed silent on.
 	cfg.CQLVersion = c.CQLVersion
 	if c.Username != "" {
 		cfg.Authenticator = gocql.PasswordAuthenticator{Username: c.Username, Password: c.Password}
@@ -95,7 +97,7 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, center *governa
 	}
 	// NewClient is the only way to build a Client: identity and governance are
 	// both applied here, so the driver returns a client that is complete.
-	return NewClient(session, c, center), nil
+	return NewClient(session, c, runtime), nil
 }
 
 // parseConsistency maps the config string onto gocql.Consistency.

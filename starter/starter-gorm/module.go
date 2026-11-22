@@ -22,6 +22,7 @@ import (
 
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/stdlib/errutil"
 	"gorm.io/gorm"
 )
@@ -43,6 +44,18 @@ type Spec struct {
 	// ROUND of a statement picks its endpoint — a retry re-picks, excluding the
 	// peers the call already failed against.
 	Picker *loadbalance.Chain
+
+	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
+	// timeout/retry baseline, seeded into the governance channel at
+	// construction (see [WithBaseline]).
+	resilience.TimeoutRetry
+}
+
+// WithBaseline is the functional Option setting the instance's static
+// timeout/retry baseline on a [Spec] (see the embedded resilience.TimeoutRetry): apply it to the Spec
+// a dialect's Build returns, before the starter hands the Spec to [NewDB].
+func WithBaseline(d resilience.TimeoutRetry) func(*Spec) {
+	return func(s *Spec) { s.TimeoutRetry = d }
 }
 
 // NewDB assembles the client for one configured entry from the dialect's [Spec]:
@@ -57,7 +70,7 @@ type Spec struct {
 // "microsoft.sql_server"); center is the container's runtime (see
 // [governance.Runtime]); ping runs the startup connectivity probe (the entry's
 // ping key), whose window is spec.Pool.PingTimeout (0 = 5s).
-func NewDB(ctx context.Context, engine string, spec Spec, center *governance.Runtime, ping bool) (*DB, error) {
+func NewDB(ctx context.Context, engine string, spec Spec, runtime *governance.Runtime, ping bool) (*DB, error) {
 	// Assembly: open + pool + customizers + observe plugin + governance, all of
 	// it in Open — the dialect Build never sees the governance authorities, so
 	// the wiring bundles them into the Options it hands Open. Only then probe, so
@@ -69,7 +82,8 @@ func NewDB(ctx context.Context, engine string, spec Spec, center *governance.Run
 		ObserveEnabled: spec.ObserveEnabled,
 		Closers:        spec.Closers,
 		Picker:         spec.Picker,
-		Center:         center,
+		Baseline:       spec.TimeoutRetry,
+		Center:         runtime,
 	})
 	if err != nil {
 		runClosers(spec.Closers)

@@ -106,7 +106,7 @@ func (s *ChunkStep[I, O]) executor() (chain.Executor, error) {
 	}}}); err != nil {
 		return nil, err
 	}
-	return mgr.Wrap(s.Name, nil), nil
+	return mgr.Wrap(s.Name, nil, resilience.TimeoutRetry{}), nil
 }
 
 // Run implements [Step]. It resumes from rc.StepExecution, drives the chunk

@@ -36,7 +36,6 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 
-	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/stdlib/errutil"
 	"gorm.io/gorm"
 )
@@ -109,7 +108,7 @@ func ApplyCallbacks(db *gorm.DB, exec chain.Executor, service string, opFor func
 			// fault injector short-circuited the attempt before fn ran, leaving the
 			// injected error otherwise dropped. When fn ran and failed, tx.Error is
 			// already set and is left untouched.
-			if err != nil && (resilience.IsRejection(err) || tx.Error == nil) {
+			if err != nil && (chain.IsRejection(err) || tx.Error == nil) {
 				_ = tx.AddError(err)
 			}
 		}
@@ -120,7 +119,7 @@ func ApplyCallbacks(db *gorm.DB, exec chain.Executor, service string, opFor func
 	return nil
 }
 
-// runGuard executes call under exec via [resilience.Run] for the operation op,
+// runGuard executes call under exec via [chain.Run] for the operation op,
 // treating two kinds of error as normal outcomes: gorm.ErrRecordNotFound ("no
 // rows") and a constraint verdict — the database definitively rejected the
 // statement, so the dependency is healthy. Neither trips the breaker nor
@@ -143,13 +142,13 @@ func runGuard(ctx context.Context, exec chain.Executor, op chain.Operation,
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	opts := []resilience.Option{resilience.Tolerate(gorm.ErrRecordNotFound)}
+	opts := []chain.RunOption{chain.AsSuccess(gorm.ErrRecordNotFound)}
 	if translator != nil {
-		opts = append(opts, resilience.TolerateFunc(func(err error) bool {
+		opts = append(opts, chain.AsSuccessIf(func(err error) bool {
 			return isConstraintVerdict(translator, err)
 		}))
 	}
-	_, err := resilience.Run(ctx, exec, op,
+	_, err := chain.Run(ctx, exec, op,
 		func(actx context.Context, peer chain.Peer) (struct{}, error) {
 			return struct{}{}, call(actx)
 		},

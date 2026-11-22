@@ -14,14 +14,15 @@
  * limitations under the License.
  */
 
-// observe.go is the connection pool's observability surface: the acquire/idle
-// events, the [Observer] seam, and the default OTel-backed adapter.
+// observe.go is the OTel exporter for [PoolStats]: async instruments whose
+// callbacks PULL a snapshot when the meter collects, so the pool side stays
+// push-free — however a terminal obtains its instantaneous state (its own
+// counters, a driver's accounting) is its business, not this package's.
 
 package connpool
 
 import (
 	"context"
-
 	"go-spring.org/stdlib/errutil"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -32,52 +33,91 @@ import (
 // under.
 const componentName = "go-spring.org/cloud/connpool"
 
-// Observer receives the pool's observability events. A nil Observer disables
-// observation; implementations must not block.
+// Observer is the seam a pool-reporting system plugs into: a pooled
+// client registers its name and status source at construction, and the
+// Observer's implementation pulls the status whenever ITS system wants
+// numbers — the OTel adapter at meter collection, another system on its own
+// schedule. The pull shape is the contract: pools push nothing, so a pool
+// costs zero until someone asks.
 type Observer interface {
-	// Acquire records one acquire attempt. outcome is hit (idle reused),
-	// dialed, exhausted or dial_failed.
-	Acquire(ctx context.Context, outcome string)
-
-	// Idle moves the number of connections parked idle: +1 when one is parked,
-	// -1 when one is taken or reaped.
-	Idle(ctx context.Context, delta int64)
+	// RegisterPool declares one pool. pool is the identity a consumer
+	// filters or aggregates by when one process holds several pools (the
+	// service label the starters already scope their governance by); status
+	// reports the pool's instantaneous [PoolStats]. The returned func
+	// unregisters — a closing client calls it so its final numbers stop
+	// counting.
+	RegisterPool(pool string, status func() PoolStats) (unregister func())
 }
 
-// NewOTelObserver resolves the layer's instruments and returns the default
-// OTel-backed [Observer]. It is registered as the process's default bean.
+// NewOTelObserver resolves the layer's instruments and returns the
+// default OTel-backed [Observer]. It is registered as the process's
+// default bean; an application that reports pools through another system
+// contributes its own Observer instead.
 func NewOTelObserver() (Observer, error) {
 	m := otel.Meter(componentName)
-	o := &otelObserver{}
+	r := &otelObserver{}
 	var err error
-	o.acquire, err = m.Int64Counter("connpool.acquire.total",
+	r.acquire, err = m.Int64ObservableCounter("connpool.acquire.total",
 		metric.WithDescription("Connection acquires by outcome: hit (idle reused), dialed, exhausted, failed"),
 		metric.WithUnit("{acquire}"))
 	if err != nil {
 		return nil, errutil.Explain(err, "connpool: register connpool.acquire.total")
 	}
-	o.idle, err = m.Int64UpDownCounter("connpool.conn.idle",
+	r.idle, err = m.Int64ObservableGauge("connpool.conn.idle",
 		metric.WithDescription("Connections currently parked idle in the pool"),
 		metric.WithUnit("{connection}"))
 	if err != nil {
 		return nil, errutil.Explain(err, "connpool: register connpool.conn.idle")
 	}
-	return o, nil
+	r.active, err = m.Int64ObservableGauge("connpool.conn.active",
+		metric.WithDescription("Connections currently held by acquirers"),
+		metric.WithUnit("{connection}"))
+	if err != nil {
+		return nil, errutil.Explain(err, "connpool: register connpool.conn.active")
+	}
+	r.limit, err = m.Int64ObservableGauge("connpool.conn.limit",
+		metric.WithDescription("The configured connection ceilings: the denominators that turn active and idle into water levels"),
+		metric.WithUnit("{connection}"))
+	if err != nil {
+		return nil, errutil.Explain(err, "connpool: register connpool.conn.limit")
+	}
+	r.m = m
+	return r, nil
 }
 
-// otelObserver adapts the pool's events to the OTel instruments, resolved when
-// the pool is constructed.
+// otelObserver adapts the registered pools onto OTel async instruments:
+// one callback per pool, pulled at meter collection. The pool identity rides
+// the pool ATTRIBUTE, never the metric name — every pool shares one
+// vocabulary, the same fixed-name-plus-pool-tag shape HikariCP and the
+// db.client.connection.* semantic conventions settled on.
 type otelObserver struct {
-	acquire metric.Int64Counter
-	idle    metric.Int64UpDownCounter
+	m       metric.Meter
+	acquire metric.Int64ObservableCounter
+	idle    metric.Int64ObservableGauge
+	active  metric.Int64ObservableGauge
+	limit   metric.Int64ObservableGauge
 }
 
-// Acquire implements [Observer].
-func (o *otelObserver) Acquire(ctx context.Context, outcome string) {
-	o.acquire.Add(ctx, 1, metric.WithAttributes(attribute.String("outcome", outcome)))
-}
-
-// Idle implements [Observer].
-func (o *otelObserver) Idle(ctx context.Context, delta int64) {
-	o.idle.Add(ctx, delta)
+// RegisterPool implements [Observer].
+func (r *otelObserver) RegisterPool(pool string, status func() PoolStats) (unregister func()) {
+	reg, err := r.m.RegisterCallback(func(_ context.Context, o metric.Observer) error {
+		s := status()
+		poolAttr := attribute.String("pool", pool)
+		o.ObserveInt64(r.acquire, int64(s.Hit), metric.WithAttributes(poolAttr, attribute.String("outcome", "hit")))
+		o.ObserveInt64(r.acquire, int64(s.Dialed), metric.WithAttributes(poolAttr, attribute.String("outcome", "dialed")))
+		o.ObserveInt64(r.acquire, int64(s.Exhausted), metric.WithAttributes(poolAttr, attribute.String("outcome", "exhausted")))
+		o.ObserveInt64(r.acquire, int64(s.DialFailed), metric.WithAttributes(poolAttr, attribute.String("outcome", "failed")))
+		o.ObserveInt64(r.idle, int64(s.Idle), metric.WithAttributes(poolAttr))
+		o.ObserveInt64(r.active, int64(s.Active), metric.WithAttributes(poolAttr))
+		o.ObserveInt64(r.limit, int64(s.MaxActive), metric.WithAttributes(poolAttr, attribute.String("kind", "active")))
+		o.ObserveInt64(r.limit, int64(s.MaxIdle), metric.WithAttributes(poolAttr, attribute.String("kind", "idle")))
+		return nil
+	}, r.acquire, r.idle, r.active, r.limit)
+	if err != nil {
+		// Instrument registration already succeeded at construction; a
+		// callback failure here means the meter is broken for everyone —
+		// report the pool as unobserved rather than fail the client.
+		return func() {}
+	}
+	return func() { _ = reg.Unregister() }
 }

@@ -16,6 +16,10 @@
 
 package StarterInfluxdb
 
+import (
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+)
+
 // Config defines the InfluxDB 2.x client configuration.
 type Config struct {
 	// ServerURL is the InfluxDB base URL, e.g., "http://127.0.0.1:8086".
@@ -45,4 +49,15 @@ type Config struct {
 	// report, e.g. for a backend whose downtime must not pull the pod out of
 	// rotation.
 	Health bool `value:"${health:=true}"`
+
+	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
+	// timeout/retry baseline, seeded into the governance channel at
+	// construction: the policy a call runs under when the pushed document
+	// names no rule for this label — a pushed rule always wins, so this is
+	// the "set a sensible default in config, adjust urgently through
+	// governance" split. A leg left unset adopts the family's conservative
+	// floor for it, field-wise (see [resilience.Conservative]) — no budget
+	// leg ever stays open. Keys: timeout, connect-timeout, retry.* — the
+	// same shape [discovery.Addressing] uses for its shared block.
+	resilience.TimeoutRetry
 }

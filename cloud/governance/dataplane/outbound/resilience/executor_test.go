@@ -83,7 +83,7 @@ func svcBreakerSettings(bp BreakerPolicy) BreakerSettings {
 // because the three are independent and most tests exercise one at a time.
 func newBuiltin(t *testing.T, cfg any) chain.Executor {
 	t.Helper()
-	return newBuiltinManager(t, cfg).Wrap("svc", nil)
+	return newBuiltinManager(t, cfg).Wrap("svc", nil, TimeoutRetry{})
 }
 
 // newBuiltinManager arms a manager over the bundled driver with cfg as the
@@ -341,7 +341,7 @@ func TestRetryBudget(t *testing.T) {
 func TestBreakerPushRebuildsState(t *testing.T) {
 	p := BreakerPolicy{ErrorThreshold: 2, OpenDuration: time.Hour}
 	m := newBuiltinManager(t, p)
-	e := m.Wrap("svc", nil)
+	e := m.Wrap("svc", nil, TimeoutRetry{})
 
 	boom := errutil.Explain(nil, "boom")
 	fail := func() error {
@@ -383,7 +383,7 @@ func TestCapabilityGenerationsAreIndependent(t *testing.T) {
 	// A change to the limits half must not refill the rate budget.
 	rate := ratelimit.Policy{Limiter: ratelimit.TokenBucketAlgorithm, RateLimit: 0.001, Burst: 1}
 	m := newBuiltinManager(t, rate)
-	e := m.Wrap("svc", nil)
+	e := m.Wrap("svc", nil, TimeoutRetry{})
 	defer func() { _ = m.Close() }()
 
 	assert.Error(t, spend(e)).Nil()                    // spends the only token
@@ -407,7 +407,7 @@ func TestCapabilityGenerationsAreIndependent(t *testing.T) {
 	// A rate-only change must not close a tripped breaker.
 	rb := BreakerPolicy{ErrorThreshold: 1, OpenDuration: time.Hour}
 	m2 := newBuiltinManager(t, rb)
-	e2 := m2.Wrap("svc", nil)
+	e2 := m2.Wrap("svc", nil, TimeoutRetry{})
 	defer func() { _ = m2.Close() }()
 	assert.Error(t, trip(e2)).Is(boom) // trips the breaker (threshold 1)
 	assert.Error(t, spend(e2)).Is(chain.ErrCircuitOpen)
@@ -442,7 +442,7 @@ func TestLocalLimitersPrunedOnRuleRemoval(t *testing.T) {
 	}}}); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
-	exec := m.Wrap("svc-prune", nil)
+	exec := m.Wrap("svc-prune", nil, TimeoutRetry{})
 	noop := func(context.Context, *chain.Round) error { return nil }
 	call := func() {
 		_ = exec.Execute(context.Background(),
@@ -534,7 +534,7 @@ func TestPolicyTimeoutIsFailure(t *testing.T) {
 	assert.That(t, err).Nil()
 	assert.Error(t, m.ApplyBreaker(svcBreakerSettings(BreakerPolicy{ErrorThreshold: 1, OpenDuration: time.Hour}))).Nil()
 	assert.Error(t, m.ApplyTimeoutRetry(svcTimeoutSettings(TimeoutRetry{Timeout: 20 * time.Millisecond}))).Nil()
-	e := m.Wrap("svc", nil)
+	e := m.Wrap("svc", nil, TimeoutRetry{})
 	err = e.Execute(context.Background(), chain.Operation{Service: "svc"}, new(chain.Recorder), func(ctx context.Context, _ *chain.Round) error {
 		<-ctx.Done()
 		return ctx.Err()
@@ -597,7 +597,7 @@ func TestHalfOpenTrialKeepsItsPermitAcrossRetries(t *testing.T) {
 	assert.Error(t, m.ApplyTimeoutRetry(svcTimeoutSettings(TimeoutRetry{
 		Retry: Retry{MaxRetries: 1},
 	}))).Nil()
-	e := m.Wrap("svc", nil)
+	e := m.Wrap("svc", nil, TimeoutRetry{})
 
 	// Trip the breaker.
 	_ = e.Execute(context.Background(), chain.Operation{Service: "svc"}, new(chain.Recorder), func(context.Context, *chain.Round) error {
@@ -704,7 +704,7 @@ func TestBreakerRecordsOncePerCallNotPerAttempt(t *testing.T) {
 	assert.Error(t, m.ApplyTimeoutRetry(svcTimeoutSettings(TimeoutRetry{
 		Retry: Retry{MaxRetries: 2},
 	}))).Nil()
-	e := m.Wrap("svc", nil)
+	e := m.Wrap("svc", nil, TimeoutRetry{})
 	fail := func() error {
 		return e.Execute(context.Background(), chain.Operation{Service: "svc"}, new(chain.Recorder), func(context.Context, *chain.Round) error {
 			return transient{}
@@ -871,7 +871,7 @@ func breakerStats(t *testing.T, exec chain.Executor, service string) circuitbrea
 // the organ reports.
 func TestBreakerStats(t *testing.T) {
 	m := newBuiltinManager(t, BreakerPolicy{ErrorThreshold: 2, OpenDuration: 5 * time.Millisecond})
-	exec := m.Wrap("svc", nil)
+	exec := m.Wrap("svc", nil, TimeoutRetry{})
 	defer func() { _ = m.Close() }()
 
 	boom := errutil.Explain(nil, "boom")
@@ -908,7 +908,7 @@ func TestBreakerStats(t *testing.T) {
 // object runs the new one.
 func TestExecutorRebuildStartsClean(t *testing.T) {
 	m := newBuiltinManager(t, BreakerPolicy{ErrorThreshold: 1, OpenDuration: time.Hour})
-	e := m.Wrap("svc", nil)
+	e := m.Wrap("svc", nil, TimeoutRetry{})
 	defer func() { _ = m.Close() }()
 
 	ctx := context.Background()
@@ -1048,7 +1048,7 @@ func TestPartitionsStateByMatchedRule(t *testing.T) {
 			}},
 		}},
 	})).Nil()
-	e := m.Wrap("svc", nil)
+	e := m.Wrap("svc", nil, TimeoutRetry{})
 	defer func() { _ = m.Close() }()
 
 	limited := chain.Operation{Service: "svc", Request: chain.Request{Action: "limited"}}

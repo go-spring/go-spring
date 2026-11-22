@@ -35,7 +35,6 @@ import (
 	"sync"
 
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
 
 	"google.golang.org/grpc"
@@ -105,7 +104,7 @@ func unaryGuard(slot *guardSlot) grpc.UnaryClientInterceptor {
 		if exec, service, prop := slot.load(); exec != nil {
 			op := operation(ctx, prop, method)
 			op.Service = service
-			_, err := resilience.Run(ctx, exec, op, func(ctx context.Context, _ chain.Peer) (struct{}, error) {
+			_, err := chain.Run(ctx, exec, op, func(ctx context.Context, _ chain.Peer) (struct{}, error) {
 				return struct{}{}, invoker(ctx, method, req, reply, cc, opts...)
 			}, milvusOptions...)
 			return err
@@ -117,9 +116,9 @@ func unaryGuard(slot *guardSlot) grpc.UnaryClientInterceptor {
 // milvusOptions is the call-outcome declaration every RPC shares: a request
 // Milvus definitively rejected is normal, and a condition the SDK marks
 // transient is retry-eligible. Both are returned verbatim.
-var milvusOptions = []resilience.Option{
-	resilience.TolerateFunc(isClientError),
-	resilience.RetryOn(isRetryableError),
+var milvusOptions = []chain.RunOption{
+	chain.AsSuccessIf(isClientError),
+	chain.RetryOn(isRetryableError),
 }
 
 // retryableSentinels are the SDK's errors carrying retriable=true: a dependency
@@ -204,7 +203,7 @@ func streamGuard(slot *guardSlot) grpc.StreamClientInterceptor {
 		if exec, service, prop := slot.load(); exec != nil {
 			op := operation(ctx, prop, method)
 			op.Service = service
-			cs, err := resilience.Run(ctx, exec, op, func(ctx context.Context, _ chain.Peer) (grpc.ClientStream, error) {
+			cs, err := chain.Run(ctx, exec, op, func(ctx context.Context, _ chain.Peer) (grpc.ClientStream, error) {
 				return streamer(ctx, desc, cc, method, opts...)
 			}, milvusOptions...)
 			return cs, err

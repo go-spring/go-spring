@@ -92,7 +92,7 @@ func init() {
 // manager is required — the container supplies it via the runtime —
 // so a bundle carrying none is a construction error, never a graceful
 // downgrade.
-func newClient(ctx *gs.ContextProvider, c Config, d Driver, center *governance.Runtime, obsFactory observability.Metrics) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.Runtime, obsFactory observability.Metrics) (*Client, error) {
 	// No company Driver bean → fall back to the bundled default assembly.
 	if d == nil {
 		d = DefaultDriver{}
@@ -101,7 +101,7 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, center *governance.R
 	if err != nil {
 		return nil, err
 	}
-	return NewClient(connOpt, c.Addr, center.Traffic, obsFactory), nil
+	return NewClient(connOpt, c.Addr, runtime.Traffic, obsFactory), nil
 }
 
 // newServer builds the worker Server bean. The asynq server is constructed here

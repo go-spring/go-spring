@@ -20,8 +20,9 @@ import (
 	"go-spring.org/spring/gs"
 )
 
-// The package's default [Observer] bean: an application that contributes its
-// own Observer takes precedence.
+// The package's default [Observer] bean: an application that reports
+// pools through another system contributes its own Observer and takes
+// precedence.
 func init() {
 	gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]()).Caller(1)
 }

@@ -51,14 +51,6 @@
             "type": "string",
             "default": ""
           },
-          "max-retries": {
-            "type": "integer",
-            "default": 3
-          },
-          "disable-retry": {
-            "type": "boolean",
-            "default": false
-          },
           "compress-request-body": {
             "type": "boolean",
             "default": false

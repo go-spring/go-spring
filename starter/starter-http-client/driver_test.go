@@ -60,7 +60,7 @@ func TestDefaultDriverFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	center := &governance.Runtime{
+	runtime := &governance.Runtime{
 		Resilience:  res,
 		LoadBalance: mustLbManager(t),
 		Admission:   adm,
@@ -69,13 +69,13 @@ func TestDefaultDriverFallback(t *testing.T) {
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 		Directory:   discovery.NewManager(nil),
 	}
-	if _, err := loadbalanceplane.NewCenter(context.Background(), center.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
+	if _, err := loadbalanceplane.NewCenter(context.Background(), runtime.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := admissionplane.NewCenter(context.Background(), center.Admission, source.NewPushSource(admission.Settings{})); err != nil {
+	if _, err := admissionplane.NewCenter(context.Background(), runtime.Admission, source.NewPushSource(admission.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	rt, _, err := assembleTransport(nil, "x", Config{Addr: "10.0.0.1:8080"}, nil, nil, center, nil)
+	rt, _, err := assembleTransport(nil, "x", Config{Addr: "10.0.0.1:8080"}, nil, nil, runtime, nil)
 	if err != nil {
 		t.Fatalf("assembleTransport with nil driver failed: %v", err)
 	}
@@ -96,14 +96,14 @@ type recordingDriver struct {
 	// center records the runtime handed to CreateTransport, so a
 	// test can prove the container's authority reaches a custom driver as an
 	// argument (the bean, not a package-level seam).
-	center *governance.Runtime
+	runtime *governance.Runtime
 }
 
-func (d *recordingDriver) CreateTransport(ctx context.Context, name string, c Config, backend discovery.Discovery, center *governance.Runtime, prop traffic.Propagator) (http.RoundTripper, func() error, error) {
+func (d *recordingDriver) CreateTransport(ctx context.Context, name string, c Config, backend discovery.Discovery, runtime *governance.Runtime, prop traffic.Propagator) (http.RoundTripper, func() error, error) {
 	d.called = true
 	d.backend = backend
-	d.center = center
-	return d.DefaultDriver.CreateTransport(ctx, name, c, backend, center, prop)
+	d.runtime = runtime
+	return d.DefaultDriver.CreateTransport(ctx, name, c, backend, runtime, prop)
 }
 
 // TestCustomDriverUsed proves a provided Driver bean is the one assembleTransport
@@ -126,7 +126,7 @@ func TestCustomDriverUsed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	center := &governance.Runtime{
+	runtime := &governance.Runtime{
 		Resilience:  res,
 		LoadBalance: mustLbManager(t),
 		Admission:   adm,
@@ -135,13 +135,13 @@ func TestCustomDriverUsed(t *testing.T) {
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 		Directory:   discovery.NewManager(nil),
 	}
-	if _, err := loadbalanceplane.NewCenter(context.Background(), center.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
+	if _, err := loadbalanceplane.NewCenter(context.Background(), runtime.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := admissionplane.NewCenter(context.Background(), center.Admission, source.NewPushSource(admission.Settings{})); err != nil {
+	if _, err := admissionplane.NewCenter(context.Background(), runtime.Admission, source.NewPushSource(admission.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	rt, _, err := assembleTransport(nil, "x", Config{Addr: "10.0.0.1:8080"}, nil, drv, center, nil)
+	rt, _, err := assembleTransport(nil, "x", Config{Addr: "10.0.0.1:8080"}, nil, drv, runtime, nil)
 	if err != nil {
 		t.Fatalf("assembleTransport failed: %v", err)
 	}
@@ -209,15 +209,15 @@ func TestCustomDriverReceivesGovernanceBeans(t *testing.T) {
 		if ts.DT == nil {
 			t.Fatal("expected a wired dispatch transport")
 		}
-		got := drv.center.Resilience
+		got := drv.runtime.Resilience
 		if got == nil || ts.Mgr == nil {
 			t.Fatalf("expected a resilience authority in both places, got drv=%p injected=%p", got, ts.Mgr)
 		}
 		if got != ts.Mgr {
 			t.Fatalf("the driver must receive the container's resilience authority, got %p want %p", got, ts.Mgr)
 		}
-		if drv.center.ClientFault == nil || drv.center.ClientFault != ts.Inj {
-			t.Fatalf("the driver must receive the container's fault injector, got %p want %p", drv.center.ClientFault, ts.Inj)
+		if drv.runtime.ClientFault == nil || drv.runtime.ClientFault != ts.Inj {
+			t.Fatalf("the driver must receive the container's fault injector, got %p want %p", drv.runtime.ClientFault, ts.Inj)
 		}
 	})
 }

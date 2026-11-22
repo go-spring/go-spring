@@ -18,6 +18,7 @@ package chain
 
 import (
 	"errors"
+	"net"
 	"testing"
 
 	"go-spring.org/stdlib/testing/assert"
@@ -32,4 +33,13 @@ func TestConnectErrorPreservesTheOriginal(t *testing.T) {
 	// and a caller that runs it on a success path gets a loud non-nil error
 	// rather than a silent pass-through.
 	assert.That(t, ConnectError(nil)).NotNil()
+}
+
+// TestIsNetError pins the transport class: a net.Error — direct or wrapped —
+// is retry-eligible; a server's error reply and an ordinary error are not, and
+// neither is nil.
+func TestIsNetError(t *testing.T) {
+	assert.That(t, IsNetError(&net.OpError{Op: "read", Net: "tcp", Err: errors.New("reset")})).True()
+	assert.That(t, IsNetError(errors.New("WRONGTYPE"))).False()
+	assert.That(t, IsNetError(nil)).False()
 }

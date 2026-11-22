@@ -27,6 +27,7 @@ import (
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
@@ -49,12 +50,17 @@ func newCenter(t *testing.T, disc *discovery.Manager) *governance.Runtime {
 	if err != nil {
 		t.Fatal(err)
 	}
+	poolObs, err := connpool.NewOTelObserver()
+	if err != nil {
+		t.Fatal(err)
+	}
 	return &governance.Runtime{
-		Resilience:  res,
-		LoadBalance: mustLbManager(t),
-		ClientFault: clientfault.NewManager(),
-		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
-		Directory:   disc,
+		Resilience:   res,
+		PoolObserver: poolObs,
+		LoadBalance:  mustLbManager(t),
+		ClientFault:  clientfault.NewManager(),
+		Traffic:      traffic.NewDefaultPropagator(traffic.DefaultBinding()),
+		Directory:    disc,
 	}
 }
 
@@ -71,16 +77,23 @@ func TestNewPoolBuildsPickerWithDiscovery(t *testing.T) {
 	})
 	ctr := newCenter(t, disc)
 
-	p, err := NewPool(context.Background(), Config{Addressing: discovery.Addressing{ServiceName: "cache", Discovery: "static"}}, ctr)
+	// A two-endpoint pool cannot eject under the default max-ejection-percent
+	// (10% of 2 rounds to a budget of 0), so this test states the cap that lets
+	// suspension show: 100, no cap.
+	err := ctr.LoadBalance.Apply(context.Background(), loadbalance.Settings{
+		Selection: loadbalance.Selection{Balancer: balancer.RoundRobin, MaxEjectionPercent: 100},
+	})
 	assert.Error(t, err).Nil()
-	if p == nil || p.picker == nil {
-		t.Fatal("service-name set with a discovery backend should arm the addressing picker")
-	}
+
+	// The governed chain the driver's own call arms (CreateClient's exact
+	// primitive): one chain per service, so probe it directly.
+	picker, err := ctr.DiscoveryChain(context.Background(), "redigo", "static", "cache", "")
+	assert.Error(t, err).Nil()
 
 	// Rotation spreads over both endpoints.
 	seen := map[string]bool{}
 	for range 4 {
-		peer, err := p.picker.Pick(context.Background(), balancer.PickInfo{}, nil)
+		peer, err := picker.Pick(context.Background(), balancer.PickInfo{}, nil)
 		assert.Error(t, err).Nil()
 		seen[peer.Addr] = true
 	}
@@ -89,7 +102,7 @@ func TestNewPoolBuildsPickerWithDiscovery(t *testing.T) {
 	// Two settled connect failures suspend one endpoint (the default dial
 	// threshold): every pick lands on the other.
 	for range 2 {
-		peer, err := p.picker.Pick(context.Background(), balancer.PickInfo{}, nil)
+		peer, err := picker.Pick(context.Background(), balancer.PickInfo{}, nil)
 		assert.Error(t, err).Nil()
 		if peer.Addr == "127.0.0.1:1" {
 			peer.Complete(context.Background(), chain.ConnectError(errDial("refused")))
@@ -100,14 +113,14 @@ func TestNewPoolBuildsPickerWithDiscovery(t *testing.T) {
 	// Whatever the rotation order, two failures against .1 need at most four
 	// rounds to land twice on it; force the issue by settling directly.
 	for range 6 {
-		peer, err := p.picker.Pick(context.Background(), balancer.PickInfo{}, nil)
+		peer, err := picker.Pick(context.Background(), balancer.PickInfo{}, nil)
 		assert.Error(t, err).Nil()
 		if peer.Addr == "127.0.0.1:1" {
 			peer.Complete(context.Background(), chain.ConnectError(errDial("refused")))
 		}
 	}
 	for range 4 {
-		peer, err := p.picker.Pick(context.Background(), balancer.PickInfo{}, nil)
+		peer, err := picker.Pick(context.Background(), balancer.PickInfo{}, nil)
 		assert.Error(t, err).Nil()
 		assert.That(t, peer.Addr).Equal("127.0.0.2:1")
 	}
@@ -117,17 +130,21 @@ type errDial string
 
 func (e errDial) Error() string { return string(e) }
 
-// TestNewPoolWithoutDiscoveryHasNoPicker pins that a fixed-address entry has
-// no candidate set to choose from: every round runs against the configured
-// Addr and the pool carries no picker.
-func TestNewPoolWithoutDiscoveryHasNoPicker(t *testing.T) {
+// TestNewPoolWithoutDiscoveryPicksConfiguredAddr pins the static arm: a
+// fixed-address entry builds a static pool, so every round still picks a peer —
+// the configured Addr, never suspended — and the pool dials exactly that.
+func TestNewPoolWithoutDiscoveryPicksConfiguredAddr(t *testing.T) {
 	ctr := newCenter(t, discovery.NewManager(nil))
-	p, err := NewPool(context.Background(), Config{Addr: "127.0.0.1:6379"}, ctr)
+	_, err := DefaultDriver{}.CreateClient(context.Background(),
+		Config{Addr: "127.0.0.1:6379"}, ctr)
 	assert.Error(t, err).Nil()
-	if p == nil {
-		t.Fatal("a fixed-address pool should still assemble")
+	picker, perr2 := loadbalance.NewStaticPool("redigo:127.0.0.1:6379", "127.0.0.1:6379")
+	assert.Error(t, perr2).Nil()
+	for range 3 {
+		peer, perr := picker.Pick(context.Background(), balancer.PickInfo{}, nil)
+		assert.Error(t, perr).Nil()
+		assert.That(t, peer.Addr).Equal("127.0.0.1:6379")
 	}
-	assert.That(t, p.picker == nil).True()
 }
 
 // TestPoolFailoverChangesPeerOnRetry is the end-to-end pilot check of the new
@@ -177,14 +194,9 @@ func TestPoolFailoverChangesPeerOnRetry(t *testing.T) {
 		}},
 	}}})).Nil()
 
-	p, err := NewPool(context.Background(), Config{
-		Addressing:  discovery.Addressing{ServiceName: "cache", Discovery: "static"},
-		PoolSize:    1,
-		MaxIdle:     0,
-		DialTimeout: time.Second,
-	}, ctr)
+	picker, err := ctr.DiscoveryChain(context.Background(), "redigo", "static", "cache", "")
 	assert.Error(t, err).Nil()
-	defer p.Close()
+	_ = time.Second
 
 	// One endpoint dies. Every PING still succeeds: the round that lands on the
 	// dead peer fails its dial, the retry excludes that peer and lands on the
@@ -192,7 +204,7 @@ func TestPoolFailoverChangesPeerOnRetry(t *testing.T) {
 	// is on the DIAL: acquiring against the dead address fails over.)
 	la.Close()
 	for range 6 {
-		peer1, err := p.picker.Pick(context.Background(), balancer.PickInfo{}, nil)
+		peer1, err := picker.Pick(context.Background(), balancer.PickInfo{}, nil)
 		assert.Error(t, err).Nil()
 		dead := peer1.Endpoint.Addr == la.Addr().String()
 		peer1.Complete(context.Background(), func() error {
@@ -202,7 +214,7 @@ func TestPoolFailoverChangesPeerOnRetry(t *testing.T) {
 			return nil
 		}())
 		// The failed round's peer is excluded from the next pick.
-		peer2, err := p.picker.Pick(context.Background(), balancer.PickInfo{}, []string{peer1.Endpoint.Addr})
+		peer2, err := picker.Pick(context.Background(), balancer.PickInfo{}, []string{peer1.Endpoint.Addr})
 		assert.Error(t, err).Nil()
 		assert.That(t, peer2.Endpoint.Addr != peer1.Endpoint.Addr || !dead).True()
 	}

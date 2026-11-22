@@ -78,7 +78,7 @@ func RequestIDFromContext(ctx context.Context) string {
 // 403) are still logged. Body limiting is handled by the engine option
 // WithMaxRequestBodySize, not a middleware, so an over-limit 413 is likewise
 // logged.
-func applyMiddlewares(h *server.Hertz, cfg Config, center *governance.Runtime, prop traffic.Propagator, obs Observer) error {
+func applyMiddlewares(h *server.Hertz, cfg Config, runtime *governance.Runtime, prop traffic.Propagator, obs Observer) error {
 	mw := cfg.Middleware
 
 	// LoadTest identification is outermost of all so the marker is on the
@@ -127,8 +127,8 @@ func applyMiddlewares(h *server.Hertz, cfg Config, center *governance.Runtime, p
 	// Inbound governance (rate limit / bulkhead / fault) is innermost, so the
 	// resulting 429/503 is still logged by AccessLog. A nil center is the standalone
 	// case: governance is not imported, so nothing is installed.
-	if center != nil {
-		in, err := center.InboundFor("hertz", label.ServiceLabel("hertz", cfg.Addr))
+	if runtime != nil {
+		in, err := runtime.InboundFor("hertz", label.ServiceLabel("hertz", cfg.Addr))
 		if err != nil {
 			return errutil.Explain(err, "hertz: inbound governance")
 		}

@@ -96,7 +96,7 @@ type Client struct {
 // Runtime.ExecutorFor resolves the executor lazily, on each
 // Execute, so the call order relative to the center's wiring is
 // irrelevant.
-func NewClient(client *minio.Client, transport http.RoundTripper, cfg Config, center *governance.Runtime) *Client {
+func NewClient(client *minio.Client, transport http.RoundTripper, cfg Config, runtime *governance.Runtime) *Client {
 	c := &Client{
 		Client: client,
 		cfg:    cfg,
@@ -108,8 +108,8 @@ func NewClient(client *minio.Client, transport http.RoundTripper, cfg Config, ce
 		c.dyn = t
 	}
 	c.serviceLabel = label.ServiceLabel("s3", c.cfg.Endpoint)
-	c.exec = center.ExecutorFor("s3", c.serviceLabel, nil)
-	c.prop = center.Traffic
+	c.exec = runtime.ExecutorFor("s3", c.serviceLabel, nil, cfg.TimeoutRetry)
+	c.prop = runtime.Traffic
 	c.installTransport()
 	return c
 }

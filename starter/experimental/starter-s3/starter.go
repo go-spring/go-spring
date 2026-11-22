@@ -78,7 +78,7 @@ func init() {
 // passes it to [NewClient] — so the client is assembled complete in one step,
 // with the resilience manager required: the container supplies it via the
 // runtime, so a runtime without one fails at construction.
-func newClient(ctx *gs.ContextProvider, c Config, d Driver, center *governance.Runtime) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
 	log.Debug(ctx.Context, log.TagAppDef, "creating s3 client", func() []log.Field {
 		return []log.Field{
 			log.String("endpoint", c.Endpoint),
@@ -90,7 +90,7 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, center *governance.R
 	if d == nil {
 		d = DefaultDriver{}
 	}
-	client, err := d.CreateClient(ctx.Context, c, center)
+	client, err := d.CreateClient(ctx.Context, c, runtime)
 	if err != nil {
 		return nil, err
 	}

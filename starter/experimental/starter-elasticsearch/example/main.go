@@ -55,9 +55,9 @@ type AnotherESDriver struct {
 	StarterElasticsearch.DefaultDriver
 }
 
-func (d AnotherESDriver) CreateClient(ctx context.Context, c StarterElasticsearch.Config, center *governance.Runtime) (*StarterElasticsearch.Client, error) {
+func (d AnotherESDriver) CreateClient(ctx context.Context, c StarterElasticsearch.Config, runtime *governance.Runtime) (*StarterElasticsearch.Client, error) {
 	log.Info(context.Background(), log.TagAppDef, "AnotherESDriver::CreateClient")
-	return d.DefaultDriver.CreateClient(ctx, c, center)
+	return d.DefaultDriver.CreateClient(ctx, c, runtime)
 }
 
 const indexName = "starter-es-example"

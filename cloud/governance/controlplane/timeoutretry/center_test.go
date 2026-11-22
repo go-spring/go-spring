@@ -85,14 +85,14 @@ func TestCenterAppliesAndKeepsLastGood(t *testing.T) {
 	// The service label resolves the service-level rule. The policy is observed
 	// the way a client sees it: through a call's record.
 	rec := new(chain.Recorder)
-	assert.Error(t, mgr.Wrap("redis:cache", nil).Execute(
+	assert.Error(t, mgr.Wrap("redis:cache", nil, resilience.TimeoutRetry{}).Execute(
 		context.Background(), chain.Operation{Service: "redis:cache"}, rec,
 		func(context.Context, *chain.Round) error { return nil })).Nil()
 	assert.That(t, rec.LastRound().Timeout).Equal(100 * time.Millisecond)
 
 	// The interface rule wins for a matching call.
 	rec = new(chain.Recorder)
-	assert.Error(t, mgr.Wrap("redis:cache", nil).Execute(
+	assert.Error(t, mgr.Wrap("redis:cache", nil, resilience.TimeoutRetry{}).Execute(
 		context.Background(), chain.Operation{
 			Service: "redis:cache",
 			Request: chain.Request{Action: "GET /slow/x", Metadata: map[string]string{"tenant": "core"}},

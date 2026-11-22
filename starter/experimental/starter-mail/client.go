@@ -239,9 +239,9 @@ type GuardMailer struct {
 // executor: center carries the container's facilities (see [governance.Runtime])
 // and instanceName/host fix the governance label its limiter and breaker state
 // scope by.
-func NewGuardMailer(next InnerMailer, instanceName, host string, center *governance.Runtime) *GuardMailer {
+func NewGuardMailer(next InnerMailer, instanceName, host string, defaults resilience.TimeoutRetry, runtime *governance.Runtime) *GuardMailer {
 	label := label.ServiceLabel("mail", instanceName, host)
-	return &GuardMailer{exec: center.ExecutorFor("mail", label, nil), service: label, next: next, prop: center.Traffic}
+	return &GuardMailer{exec: runtime.ExecutorFor("mail", label, nil, defaults), service: label, next: next, prop: runtime.Traffic}
 }
 
 // Release hands releaseRaw to the layer under it, and on the FULL teardown
@@ -266,9 +266,9 @@ func (g *GuardMailer) Send(ctx context.Context, msgs ...*Message) error {
 	// Name the service on the operation: the fault layer matches its rules on it
 	// and sits outside this executor.
 	op.Service = g.service
-	_, err := resilience.Run(ctx, g.exec, op, func(attemptCtx context.Context, _ chain.Peer) (struct{}, error) {
+	_, err := chain.Run(ctx, g.exec, op, func(attemptCtx context.Context, _ chain.Peer) (struct{}, error) {
 		return struct{}{}, g.next.Send(attemptCtx, msgs...)
-	}, resilience.TolerateFunc(isNormalSendError))
+	}, chain.AsSuccessIf(isNormalSendError))
 	return err
 }
 
@@ -306,7 +306,7 @@ func isNormalSendError(err error) bool {
 
 // ObsMailer is the head layer: it hands the batch down. The identity the layer
 // once declared on the context now travels as the explicit operation the
-// governance layer under it builds and passes to [resilience.Run], so there is
+// governance layer under it builds and passes to [chain.Run], so there is
 // nothing to declare here. [NewObsMailer] builds it.
 type ObsMailer struct {
 	next InnerMailer
