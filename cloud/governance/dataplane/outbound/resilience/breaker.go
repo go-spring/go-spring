@@ -60,7 +60,7 @@ type BreakerPolicy struct {
 	// The breaker is active when [BreakerPolicy.BreakerDisabled] is false and at
 	// least one breaker knob is configured; selecting a strategy applies its
 	// mainstream defaults to the trip condition (see [BreakerPolicy.Spec]).
-	BreakerStrategy circuitbreaker.Strategy `value:"${breaker-strategy:=}" expr:"string($) == '' || string($) in ['consecutive', 'error-count', 'error-rate', 'slow-call']"`
+	BreakerStrategy circuitbreaker.Strategy `value:"${breaker-strategy:=}" expr:"string($) == '' || string($) in ['consecutive', 'error-count', 'error-rate', 'slow-call', 'smooth-error-rate']"`
 
 	// ErrorRateThreshold is the failure ratio in [0,1] that trips an
 	// [circuitbreaker.StrategyErrorRate] breaker. When error-rate is selected
@@ -116,6 +116,17 @@ type BreakerPolicy struct {
 	// circuit when the round outlives it, so a lost or hung trial cannot pin it
 	// half-open forever. Ignored when the breaker is disabled.
 	HalfOpenTimeout time.Duration `value:"${half-open-timeout:=0}" expr:"int($) >= 0"`
+
+	// ProbeRatio is the fraction of traffic admitted while the circuit is Open
+	// by a [circuitbreaker.StrategySmoothErrorRate] breaker (its gradual-recovery
+	// probe), in (0,1). Ignored by every other strategy.
+	ProbeRatio float64 `value:"${probe-ratio:=0}" expr:"$ >= 0 && $ <= 1"`
+
+	// RecoverDuration is the half-open ramp window for a
+	// [circuitbreaker.StrategySmoothErrorRate] breaker: admission climbs from
+	// ProbeRatio to full over it, and the breaker closes when it elapses while
+	// healthy. Ignored by every other strategy.
+	RecoverDuration time.Duration `value:"${recover-duration:=0}" expr:"int($) >= 0"`
 }
 
 // IsZero reports whether this breaker configures nothing.
@@ -138,7 +149,8 @@ func (p BreakerPolicy) hasConfig() bool {
 	return p.BreakerStrategy != "" || p.ErrorThreshold != 0 || p.OpenDuration != 0 ||
 		p.ErrorRateThreshold != 0 || p.MinRequests != 0 || p.BreakerWindow != 0 ||
 		p.SlowCallDurationThreshold != 0 || p.SlowCallRateThreshold != 0 ||
-		p.HalfOpenRequests != 0 || p.HalfOpenTimeout != 0
+		p.HalfOpenRequests != 0 || p.HalfOpenTimeout != 0 ||
+		p.ProbeRatio != 0 || p.RecoverDuration != 0
 }
 
 // Policy-level breaker defaults, taken from the mainstream engines where a
@@ -169,6 +181,8 @@ func (p BreakerPolicy) Spec() circuitbreaker.Spec {
 		HalfOpenTrials:   p.HalfOpenRequests,
 		HalfOpenTimeout:  p.HalfOpenTimeout,
 		OpenDuration:     p.OpenDuration,
+		ProbeRatio:       p.ProbeRatio,
+		RecoverDuration:  p.RecoverDuration,
 	}
 	switch spec.Strategy {
 	case circuitbreaker.StrategyConsecutive, circuitbreaker.StrategyErrorCount:
@@ -210,9 +224,10 @@ type BreakerSettings struct {
 }
 
 // BreakerService is one label's policy block: every rule inside it governs the
-// same service. A service-scope rule WINS OUTRIGHT over the interface-level
-// rules of its service, so the two never compete; interface rules are consulted
-// only when the service has no service rule.
+// same service. The most specific matching rule governs a call: an
+// interface (exact/prefix) rule beats the service-scope rule, which is therefore
+// the FALLBACK for interfaces no interface rule matches. With only a service
+// rule, every interface resolves to it and shares its one breaker.
 type BreakerService struct {
 	// Service is the label these rules apply to, exact-compare. Required.
 	Service string `value:"${service}"`
@@ -225,9 +240,10 @@ type BreakerService struct {
 // conf.Bind calls it, so an invalid document is rejected at the source boundary
 // rather than reaching the center.
 //
-// Breakers accept both scopes. A service rule WINS OUTRIGHT over the
-// interface-level rules of its service, so the two never compete; interface
-// rules are consulted only when the service has no service rule.
+// Breakers accept both scopes. The most specific matching rule governs a call:
+// an interface (exact/prefix) rule beats the service-scope rule, which is the
+// FALLBACK for interfaces no interface rule matches. With only a service rule,
+// every interface shares it.
 func (s BreakerSettings) Validate() error {
 	for i := range s.Services {
 		g := &s.Services[i]
@@ -243,10 +259,10 @@ func (s BreakerSettings) Validate() error {
 
 // BreakerRule is one breaker rule inside a [BreakerService].
 //
-// Action is either [matcher.ServiceScopeAction] ("-") or a real exact/prefix. A service
-// rule, when present, WINS OUTRIGHT: the interface-level rules of that service
-// are not consulted. With no service rule, the most specific interface rule
-// applies.
+// Action is either [matcher.ServiceScopeAction] ("-") or a real exact/prefix.
+// The most specific matching rule applies: a real interface rule beats the
+// service-scope rule, which is the FALLBACK for interfaces no interface rule
+// matches. With only a service rule, every interface shares its breaker.
 type BreakerRule struct {
 	// Action selects the scope: "-" for the whole service, or a real
 	// exact/prefix for one interface.
@@ -268,7 +284,8 @@ func validateBreakerPolicy(p BreakerPolicy) error {
 	// choose a strategy at all — name the missing choice instead.
 	if p.BreakerStrategy == "" {
 		if p.ErrorRateThreshold != 0 || p.SlowCallDurationThreshold != 0 ||
-			p.SlowCallRateThreshold != 0 || p.MinRequests != 0 || p.BreakerWindow != 0 {
+			p.SlowCallRateThreshold != 0 || p.MinRequests != 0 || p.BreakerWindow != 0 ||
+			p.ProbeRatio != 0 || p.RecoverDuration != 0 {
 			return errutil.Explain(nil,
 				"breaker-strategy is required when windowed-strategy knobs are set")
 		}
@@ -281,10 +298,11 @@ func validateBreakerPolicy(p BreakerPolicy) error {
 	return err
 }
 
-// findRule answers the breaker half of the call plan ([Executor.planFor]). A
-// service-scope rule WINS OUTRIGHT: interface-level rules of that service are
-// not consulted. Without a service rule, the most specific real-action rule
-// applies.
+// findRule answers the breaker half of the call plan ([Executor.planFor]). The
+// most specific matching rule governs the call: interface (exact/prefix) rules
+// beat the service-scope rule, which is the FALLBACK for interfaces no interface
+// rule matches. With only a service rule, every interface resolves to it and
+// shares one breaker.
 //
 // The second result reports whether a rule matched. The state key is derived by
 // the caller from the rule's selector ([ruleKey]); the document fingerprint
@@ -301,7 +319,10 @@ func (s *BreakerSettings) findRule(op chain.Operation) (BreakerRule, bool) {
 	return BreakerRule{}, false
 }
 
-// findRule selects one rule of this service.
+// findRule selects one rule of this service. Specificity order lives in
+// [matcher.ActionMatch.BetterThan]: a real action always beats the service
+// marker, so a service-scope rule is the FALLBACK for interfaces no exact/prefix
+// rule matches. This is the same precedence as timeout/retry and rate limit.
 func (s *BreakerService) findRule(op chain.Operation) (BreakerRule, bool) {
 	best := -1
 	var bestMatch matcher.ActionMatch
@@ -309,11 +330,6 @@ func (s *BreakerService) findRule(op chain.Operation) (BreakerRule, bool) {
 		r := &s.Rules[i]
 		if !r.ActionMatch.Matches(op.Request.Action) {
 			continue
-		}
-		// A service-scope rule wins outright, so the first one seen ends the
-		// search: no interface rule can beat it.
-		if r.ActionMatch.IsServiceScope() {
-			return s.Rules[i], true
 		}
 		if best < 0 || r.ActionMatch.BetterThan(bestMatch) {
 			best, bestMatch = i, r.ActionMatch
@@ -354,32 +370,36 @@ func breakerGen(label string, s *BreakerSettings) uint64 {
 // breakerFingerprint is the breaker half, in one value so it can be
 // fingerprinted without pulling in unrelated knobs.
 type breakerFingerprint struct {
-	Off         bool
-	Threshold   int
-	Open        time.Duration
-	Strategy    circuitbreaker.Strategy
-	Rate        float64
-	MinRequests int
-	Window      time.Duration
-	Slow        time.Duration
-	SlowRate    float64
-	HalfOpen    int
-	HalfTimeout time.Duration
+	Off          bool
+	Threshold    int
+	Open         time.Duration
+	Strategy     circuitbreaker.Strategy
+	Rate         float64
+	MinRequests  int
+	Window       time.Duration
+	Slow         time.Duration
+	SlowRate     float64
+	HalfOpen     int
+	HalfTimeout  time.Duration
+	ProbeRatio   float64
+	RecoverAfter time.Duration
 }
 
 func fingerprintBreaker(h hash.Hash64, p BreakerPolicy) {
 	fingerprint(h, fmt.Sprintf("%+v", breakerFingerprint{
-		Off:         p.BreakerDisabled,
-		Threshold:   p.ErrorThreshold,
-		Open:        p.OpenDuration,
-		Strategy:    p.BreakerStrategy,
-		Rate:        p.ErrorRateThreshold,
-		MinRequests: p.MinRequests,
-		Window:      p.BreakerWindow,
-		Slow:        p.SlowCallDurationThreshold,
-		SlowRate:    p.SlowCallRateThreshold,
-		HalfOpen:    p.HalfOpenRequests,
-		HalfTimeout: p.HalfOpenTimeout,
+		Off:          p.BreakerDisabled,
+		Threshold:    p.ErrorThreshold,
+		Open:         p.OpenDuration,
+		Strategy:     p.BreakerStrategy,
+		Rate:         p.ErrorRateThreshold,
+		MinRequests:  p.MinRequests,
+		Window:       p.BreakerWindow,
+		Slow:         p.SlowCallDurationThreshold,
+		SlowRate:     p.SlowCallRateThreshold,
+		HalfOpen:     p.HalfOpenRequests,
+		HalfTimeout:  p.HalfOpenTimeout,
+		ProbeRatio:   p.ProbeRatio,
+		RecoverAfter: p.RecoverDuration,
 	}))
 }
 

@@ -42,7 +42,8 @@ import (
 
 func init() {
 	// Three beans, one module:
-	//   1. route — one per entry under ${spring.http-client.instances}. Each
+	//   1. route — one per entry under ${spring.http-client}. The prefix names
+	//      the implementation, so no `backend` discriminator is needed. Each
 	//      entry's transport carries the trace layer, discovery + load balancing,
 	//      resilience and the driver wrap, and holds its own target (addr or
 	//      service-name), so a generated client only carries a Target.
@@ -52,36 +53,37 @@ func init() {
 	//      exported as a Rooter so the trio is instantiated even when nothing
 	//      autowires it.
 	//
-	// Gated on the instances bucket, not on the family prefix: ${spring.http-client
-	// .default} holds family-wide values and configures no client on its own, so a
-	// process that sets only defaults must not take over httpclt.DoRequest with an
-	// empty route table.
-	gs.Module(gs.OnProperty("spring.http-client.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an entry does not define falls back to the family-wide
-		// "default" bucket: spring.http-client.default.<k> is the value every
-		// entry inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.http-client.instances", "spring.http-client.default")
-
+	// Gated on the family prefix, and a process with no entry must not take over
+	// httpclt.DoRequest with an empty route table.
+	gs.Module(gs.OnProperty("spring.http-client"), func(r gs.BeanProvider, p flatten.Storage) error {
 		// Entries are provided one bean at a time so each selects its own Driver.
-		// The Driver param (index 3) is selected by the entry's
-		// ${spring.http-client.instances.<name>.driver}, falling back to the
-		// family-wide ${spring.http-client.default.driver}, then to "?"
-		// (nullable by-type — injects the single Driver bean when a company
-		// provides one, nil otherwise, and assembleTransport falls back to
-		// DefaultDriver). Naming a bean that does not exist fails loud.
-		if err := conf.BindEach(p, "${spring.http-client.instances}", func(name string, c Config) error {
+		// The Driver param (index 3) is selected by the entry's ${driver} key:
+		// unset → "?" (nullable by-type — injects the single Driver bean when a
+		// company provides one, nil otherwise, and assembleTransport falls back to
+		// DefaultDriver); set → that bean name, and naming a bean that does not
+		// exist fails loud.
+		n := 0
+		err := conf.BindEach(p, "${spring.http-client}", func(name string, c Config) error {
+			n++
 			r.Provide(newRoute,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
-				gs.IndexArg(3, gs.TagArg("${spring.http-client.instances."+name+".driver:=${spring.http-client.default.driver:=?}}")),
+				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities and the discovery
 				// directory the entry's ${discovery} label resolves against.
 				gs.IndexArg(5, gs.TagArg("?")), // nullable traffic.Propagator bean
 			).Name(name).Destroy((*route).Close).Caller(1)
 			return nil
-		}); err != nil {
+		})
+		if err != nil {
 			return err
+		}
+
+		// No entry → nothing to route: do not take over httpclt.DoRequest with
+		// an empty route table.
+		if n == 0 {
+			return nil
 		}
 
 		r.Provide(newDispatchTransport,

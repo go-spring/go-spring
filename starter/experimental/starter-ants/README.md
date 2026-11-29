@@ -24,7 +24,7 @@ import _ "go-spring.org/starter-ants"
 Add ants configuration in your project's [configuration file](example/conf/app.properties):
 
 ```properties
-spring.ants.instances.main.size=256
+spring.ants.main.size=256
 ```
 
 ### 3. Inject the ants Pool
@@ -57,7 +57,9 @@ The [main.go](example/main.go) program demonstrates and asserts three core ants 
 
 ## Advanced Features
 
-* **Supports multiple ants pools**: define multiple pools in the configuration file and reference them by name.
+* **Supports multiple ants pools**: the `spring.ants` prefix names the
+  implementation, so every entry under `spring.ants.<name>` is a pool; reference
+  them by name. There is no `backend` discriminator.
 * **Support ants extensions**: extend pool creation by implementing the `Driver` interface.
 * **Panic handling**: a panicking task is caught by the pool and reported through
   the shared goutil panic chain (structured log via go-spring.org/log), the same

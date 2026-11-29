@@ -61,8 +61,8 @@ import (
 // ${spring.neo4j} is built through it, and per-instance differences are
 // expressed through [Config].
 //
-// The entry's ${discovery} label rides on the config (c.Discovery, already
-// carrying the family default): the driver resolves the backend it names from
+// The entry's ${discovery} label rides on the config (c.Discovery, cited by the
+// entry itself): the driver resolves the backend it names from
 // center.Directory itself, failing construction when an entry routes by
 // service-name and the label names no bean.
 type Driver interface {
@@ -94,15 +94,15 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *govern
 	}
 
 	// Seed the URI host from the discovery backend this entry cites. The label
-	// rides on the config (c.Discovery, already carrying the family default);
-	// a missing backend fails loudly.
+	// rides on the config (c.Discovery, cited by the entry itself); a missing
+	// backend fails loudly.
 	useDiscovery := runtime.UsesDiscovery(c.ServiceName)
 	var resolve discovery.Resolver
 	if useDiscovery {
 		backend, _ := runtime.Directory.Get(c.Discovery)
 		if backend == nil {
 			if c.Discovery == "" {
-				return nil, errutil.Explain(nil, "neo4j: instance routes by service-name but sets no discovery backend (set spring.neo4j.instances.<name>.discovery to the name of a discovery backend bean)")
+				return nil, errutil.Explain(nil, "neo4j: instance routes by service-name but sets no discovery backend (set spring.neo4j.<name>.discovery to the name of a discovery backend bean)")
 			}
 			return nil, errutil.Explain(nil, "neo4j: discovery backend %q not found (no discovery.Discovery bean with this name; cited by the entry's ${discovery} label)", c.Discovery)
 		}

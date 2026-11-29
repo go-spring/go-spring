@@ -148,8 +148,8 @@ func TestInnerChainExternalRebuild(t *testing.T) {
 	if err := c.InnerCache.Release(false); err != nil {
 		t.Fatalf("shallow close: %v", err)
 	}
-	raw := NewRawCache(c.Client)
-	obs, err := NewObsCache(&prefixLayer{InnerCache: raw, prefix: "app:"}, c.Client, "hot")
+	raw := NewRawCache(c.client)
+	obs, err := NewObsCache(&prefixLayer{InnerCache: raw, prefix: "app:"}, c.client, "hot")
 	if err != nil {
 		t.Fatalf("NewObsCache: %v", err)
 	}

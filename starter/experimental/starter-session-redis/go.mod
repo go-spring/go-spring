@@ -3,7 +3,7 @@ module go-spring.org/starter-session-redis
 go 1.26.1
 
 require (
-	github.com/redis/go-redis/v9 v9.21.0
+	github.com/gomodule/redigo v1.9.3
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
 	go-spring.org/stdlib v0.1.7

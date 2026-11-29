@@ -222,8 +222,8 @@ spring.discovery.zookeeper.bz.servers=10.1.0.1:2181   # 混用后端
 发现侧自身零配置，后端不感知谁在引用。
 
 ```properties
-spring.http-client.instances.users.service-name=users
-spring.http-client.instances.users.discovery=etcd.main    # bean 名 "<backend>.<name>"
+spring.http-client.users.service-name=users
+spring.http-client.users.discovery=etcd.main    # bean 名 "<backend>.<name>"
 spring.http-client.default.discovery=etcd.main            # 家族默认
 ```
 
@@ -262,7 +262,7 @@ func (m *Manager) Names() []string
   **别再翻案**。（2026-10-03）
 - client 统一经 `Runtime.Discovery()` 查表：有的直接持有 `*discovery.Manager`
   （http-client / gateway / grpc），有的把配置里的 backend 名带进构造器再 `Get`
-  （mongodb / elasticsearch / neo4j / memcached / go-redis / redigo / gorm），
+  （mongodb / elasticsearch / neo4j / redigo / gorm），
   构造器参数名用 `discoveryLabel`，避免与治理层的 service label 混淆。
 
 ## 新鲜度，以及 resolver 为什么不分策略
@@ -317,7 +317,8 @@ func (m *Manager) Names() []string
   身份（`service-name` 为注册意图信号）。后端 starter `import _` 传递引入，Go package
   init 去重保证单 Server，**勿用 OnMissingBean 协商**。
 - 发现端引用写 `discovery=etcd.main`：键名是 `discovery`，值是 backend bean 名（带后端
-  类型前缀，跨界永不撞名）。client 侧配置形如 `spring.go-redis.default.discovery`。
+  类型前缀，跨界永不撞名）。client 侧每个条目自己命名后端：
+  `spring.redis.<name>.discovery=etcd.main`。
 - 服务端多写默认：多块 + `service-name` = Dubbo 式全量双注册；纯消费端 = 只配块无
   `service-name`。
 - 值分派（type=字符串）被否——需全局注册表 + 激活协商 + 晚绑定，违背「类型在 key 里」

@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "spring.cassandra",
+  "type": "object",
+  "description": "One entry per instance, each directly under spring.cassandra.<name>. The prefix names the implementation; every entry is an instance, with no backend discriminator.",
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "driver": {
+        "type": "string",
+        "default": "?",
+        "description": "Names the Driver bean that assembles this instance's transport. Empty means the by-type Driver bean (a company's, otherwise the bundled default); naming a missing bean fails startup."
+      },
+      "hosts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "initial contact points; entries may carry a port ('host:9042')"
+      },
+      "keyspace": {
+        "type": "string",
+        "default": ""
+      },
+      "username": {
+        "type": "string",
+        "default": "",
+        "description": "PasswordAuthenticator user; must be set together with password"
+      },
+      "password": {
+        "type": "string",
+        "default": ""
+      },
+      "consistency": {
+        "type": "string",
+        "default": "local-quorum",
+        "enum": [
+          "any",
+          "one",
+          "two",
+          "three",
+          "quorum",
+          "all",
+          "local-quorum",
+          "each-quorum",
+          "local-one"
+        ]
+      },
+      "cql-version": {
+        "type": "string",
+        "default": "3.0.0"
+      },
+      "tls": {
+        "type": "object",
+        "description": "security shared block: enabled/cert-file/key-file/ca-file/server-name/insecure-skip-verify"
+      },
+      "ping": {
+        "type": "boolean",
+        "default": false,
+        "description": "Startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable. Default false: not being up yet must not block startup."
+      },
+      "health": {
+        "type": "boolean",
+        "default": true,
+        "description": "Whether the starter contributes a health.Indicator bean for this instance. Default true; set false to leave this instance out of the aggregated health report."
+      }
+    }
+  }
+}

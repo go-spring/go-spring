@@ -314,3 +314,75 @@ func TestRegisterDuplicateConverter(t *testing.T) {
 		conf.RegisterConverter(func(string) (dupConverterTarget, error) { return dupConverterTarget{}, nil })
 	}, "converter for type .* already exists")
 }
+
+// entry is the shape BindByBackend binds a selected instance into.
+type entry struct {
+	Backend string `value:"${backend}" expr:"$ == 'alpha'"`
+	Addr    string `value:"${addr}" expr:"$ != ''"`
+	Level   int    `value:"${level:=0}"`
+}
+
+// TestBindByBackendSelectsByField pins the selective binding: only entries
+// whose backend matches are bound (and therefore validated); the other
+// backend's entry is never validated against entry's schema.
+func TestBindByBackendSelectsByField(t *testing.T) {
+	p := flatten.NewPropertiesStorage(flatten.NewProperties(map[string]string{
+		"spring.x.instances.one.backend": "alpha",
+		"spring.x.instances.one.addr":    "10.0.0.1",
+		"spring.x.instances.one.level":   "3",
+		// beta's incomplete shape must never be validated against entry.
+		"spring.x.instances.two.backend": "beta",
+	}))
+
+	got, err := conf.BindByBackend[entry](p, "${spring.x.instances}", "alpha")
+	assert.That(t, err).Nil()
+	assert.Number(t, len(got)).Equal(1)
+	assert.String(t, got["one"].Backend).Equal("alpha")
+	assert.String(t, got["one"].Addr).Equal("10.0.0.1")
+	assert.Number(t, got["one"].Level).Equal(3)
+}
+
+// TestBindByBackendRequiresTheField pins the discriminator's presence: an entry
+// without `backend` is a wiring error, not a silent skip (that is also what
+// catches the pre-backend key shape on upgrade).
+func TestBindByBackendRequiresTheField(t *testing.T) {
+	p := flatten.NewPropertiesStorage(flatten.NewProperties(map[string]string{
+		"spring.x.instances.one.addr": "10.0.0.1",
+	}))
+	_, err := conf.BindByBackend[entry](p, "${spring.x.instances}", "alpha")
+	assert.Error(t, err).Matches("backend is required")
+}
+
+// TestBindByBackendValidatesSelectedEntries pins the other half: a selected
+// entry is bound for real, so its own required fields and expr tags apply.
+func TestBindByBackendValidatesSelectedEntries(t *testing.T) {
+	p := flatten.NewPropertiesStorage(flatten.NewProperties(map[string]string{
+		"spring.x.instances.one.backend": "alpha", // missing addr
+	}))
+	_, err := conf.BindByBackend[entry](p, "${spring.x.instances}", "alpha")
+	assert.Error(t, err).Matches("addr")
+}
+
+// TestBindByBackendEmptyTable pins the empty case and the tag format check.
+func TestBindByBackendEmptyTable(t *testing.T) {
+	p := flatten.NewPropertiesStorage(flatten.NewProperties(nil))
+	got, err := conf.BindByBackend[entry](p, "${spring.x.instances}", "alpha")
+	assert.That(t, err).Nil()
+	assert.Number(t, len(got)).Equal(0)
+
+	_, err = conf.BindByBackend[entry](p, "spring.x.instances", "alpha")
+	assert.Error(t, err).Matches("must be of the form")
+}
+
+// TestBindByBackendRejectsBadArguments pins the boundary checks: an empty
+// backend name would otherwise silently claim nothing (every entry skips), and
+// a nil storage must fail with an error rather than panic on Exists.
+func TestBindByBackendRejectsBadArguments(t *testing.T) {
+	p := flatten.NewPropertiesStorage(flatten.NewProperties(nil))
+	_, err := conf.BindByBackend[entry](p, "${spring.x.instances}", "")
+	assert.Error(t, err).Matches("non-empty name")
+
+	var nilStorage flatten.Storage
+	_, err = conf.BindByBackend[entry](nilStorage, "${spring.x.instances}", "alpha")
+	assert.Error(t, err).Matches("cannot be nil")
+}

@@ -32,17 +32,17 @@ import (
 // The converted error takes the driver's normal failure path (nack /
 // redelivery, exactly like a handler error), so a poisoned message behaves
 // the same whether the handler signals failure by error or by panic. Every
-// driver in this family wraps the application handler with Recover at
-// Subscribe time; applications only need it directly when they drive a
+// driver in this family wraps the application handler with Recover when its
+// consumer starts; applications only need it directly when they drive a
 // broker client by hand.
 func Recover(h Handler) Handler {
-	return func(ctx context.Context, msg *Message) (err error) {
+	return HandlerFunc(func(ctx context.Context, topic string, msg *Message) (err error) {
 		defer func() {
 			if r := recover(); r != nil {
 				goutil.ReportPanic(ctx, r)
 				err = errutil.Explain(nil, "messaging: handler panicked: %v", r)
 			}
 		}()
-		return h(ctx, msg)
-	}
+		return h.Handle(ctx, topic, msg)
+	})
 }

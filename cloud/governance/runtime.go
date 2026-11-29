@@ -121,7 +121,9 @@ type Runtime struct {
 // sidecar. A configured service-name is then simply ignored — it is a harmless
 // leftover of a config shared with non-mesh deployments, not an error. Running
 // in-process discovery on top of the sidecar would balance twice and put the
-// two layers' outlier decisions in conflict.
+// two layers' outlier decisions in conflict. The in-process breaker is not the
+// same mistake: with no picker below it, the client's downstream unit is the
+// sidecar's address, and the breaker legitimately owns THAT unit's health.
 //
 // The decision is a process-level fact: [mesh.Enabled] is a pure function of
 // the process environment, so there is nothing to resolve or cache — this is
@@ -144,7 +146,7 @@ func (r *Runtime) UsesDiscovery(serviceName string) bool {
 // It fails at construction when the label names no backend (an entry routed by
 // service-name that cites none is a misconfiguration the operator must see at
 // boot) or when the service cannot be resolved. system names the client family
-// ("redis", "memcached", ...) and rides the error text only.
+// ("redis", "mysql", ...) and rides the error text only.
 //
 // The static counterpart is [loadbalance.NewStaticPool]: a fixed-address client
 // builds a pool over its own configuration and no document reaches it — the
@@ -197,13 +199,20 @@ func (r *Runtime) DiscoveryChain(ctx context.Context, system, backendLabel, serv
 // separate: the observer records the request, while the resilience executor
 // publishes its own breaker and budget state from its own package.
 //
-// "system" is the client's backend name ("memcached", "redigo", ...), which
+// "system" is the client's backend name ("mysql", "redigo", ...), which
 // clients also declare in their operations; it is a parameter rather than state
 // because one runtime serves every kind of client.
 // def is the label's static timeout/retry baseline the client hands the
 // governance channel at construction: the policy a call runs under when the
 // pushed document names no rule for the label (a pushed rule always wins).
 // The zero value declares no baseline. See [resilience.Manager.Wrap].
+//
+// The breaker sits ABOVE the picker on purpose: it answers whether the unit is
+// still worth attempting, and it samples the logical call (all retries), not an
+// endpoint's attempt. Instance-level trouble is the addressing layer's to act
+// on — a retry excludes the failed address and re-picks, and outlier suspension
+// takes a bad endpoint out of rotation — so one bad endpoint does not become
+// the unit's failure rate. When that rate does rise, the unit really is failing.
 func (r *Runtime) ExecutorFor(system, label string, picker loadbalance.Picker, def resilience.TimeoutRetry) chain.Executor {
 	var exec chain.Executor = r.ClientFault.WrapClientExecutor(nil)
 	if picker != nil {

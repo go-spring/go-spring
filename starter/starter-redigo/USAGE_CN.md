@@ -4,12 +4,13 @@
 （`starter.go`、`config.go`、`pool.go`、`conn.go`、`driver.go`、`health.go`、`bytecache.go`）
 与可运行的 [example/](example/) 核实——下文括号内为 file:line 抽查点。
 **redigo 语义（Do/借连接模型、reply 辅助函数）见 [redigo 官方仓库](https://github.com/gomodule/redigo)**
-——本文只写 go-spring 的增量。字段布局刻意与 starter-go-redis single 模式对齐，两者切换只需
+——本文只写 go-spring 的增量。字段布局刻意与 starter-redigo single 模式对齐，两者切换只需
 改 import + 前缀。
 
-**激活条件**：任一 `spring.redigo.instances.*` key。每个 `spring.redigo.instances.<name>` 条目创建一个名为
-`<name>` 的 `*StarterRedigo.Pool` bean，并附带名为 `redigo:<name>` 的健康指示器
-（`health` 默认 true）。
+**激活条件**：任一声明了 `backend=redigo` 的 `spring.redis.<name>` 条目。每个被认领的
+条目创建一个名为 `<name>` 的 `*StarterRedigo.Pool` bean，并附带名为 `redigo:<name>`
+的健康指示器（`health` 默认 true）。前缀是**能力**——调用方注入的是中性的
+cloud/redis Client——因此实现是条目的值，另一个 redis 后端可以共享这张表。
 
 ---
 
@@ -114,21 +115,23 @@ func init() {
 
 ```properties
 # --- main 池：静态地址 + fail-fast 拨号检查 -----------------------------------
-spring.redigo.instances.main.addr=127.0.0.1:6379
-spring.redigo.instances.main.ping=true
-spring.redigo.instances.main.pool-size=20
-spring.redigo.instances.main.conn-max-lifetime=2m
+spring.redis.main.backend=redigo
+spring.redis.main.addr=127.0.0.1:6379
+spring.redis.main.ping=true
+spring.redis.main.pool-size=20
+spring.redis.main.conn-max-lifetime=2m
 
 # --- 发现池：addr 被忽略，每次拨号动态选端点 ----------------------------------
-spring.redigo.instances.discovery.service-name=redis-cluster
-spring.redigo.instances.discovery.conn-max-lifetime=30s
+spring.redis.discovery.backend=redigo
+spring.redis.discovery.service-name=redis-cluster
+spring.redis.discovery.conn-max-lifetime=30s
 
 # --- 观测 -----------------------------------------------------------------
 # span + 时延指标 + 访问日志为内置且无条件；未导入 starter-otel 时均为 no-op。
 
 # --- 健康 -------------------------------------------------------------------
 # 默认 true；设 false 可让非关键缓存不卷入聚合健康
-spring.redigo.instances.main.health=true
+spring.redis.main.health=true
 
 # --- actuator + otel ----------------------------------------------------------
 spring.actuator.addr=:9370
@@ -155,14 +158,14 @@ grep _app_redigo_access app.log   # 每次 Do 一条访问记录
 
 ```
 import starter-redigo
-  └─ 任一 spring.redigo.instances.* key 存在时 gs.Module(OnProperty("spring.redigo")) 触发
-        └─ conf.BindEach("${spring.redigo}") → 每个 <name> 一份 Config
-              ├─ Provide(createPool).Name(<name>).Destroy((*gredis.Client).Close)
+  └─ 任一 spring.redis.* key 存在时 gs.Module(OnProperty("spring.redis")) 触发
+        └─ conf.BindByBackend("${spring.redis}", "redigo") → 每个 backend=redigo 的 <name> 一份 Config
+              ├─ Provide(newClient).Name(<name>).Destroy((*gredis.Client).Close)
               │    ctor 参数：ContextProvider、Config（IndexArg 1）
               └─ health 时 → Provide 名为 "redigo:<name>" 的 health.Indicator
 
 gs.Run()
-  ├─ 构造 createPool [starter.go]：RequireAny(addr|service-name) → 查 driver
+  ├─ 构造 newClient [starter.go]：RequireAny(addr|service-name) → 查 driver
   │   → d.CreateClient(ctx, c, center)（= NewClient）：TLS 构建 → discovery resolver →
   │     loadbalance 链（其 Picker 注入 executor 的寻址层）→ connpool.Pool
   │     → 构造期即应用治理：resilience executor + 每轮寻址
@@ -239,34 +242,38 @@ pipeline 整批一次执行，队列缓存在 Conn 上（见 [client.go] 的 `Se
 
 ## 3. 逐 key 行为参考
 
-所有 key 位于 `spring.redigo.instances.<name>.` 下。
+所有 key 位于 `spring.redis.<name>.` 下。
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|----------|
+| `backend` | string | — | **必填。** 只有 `redigo` 会被本 starter 认领。 | 缺失或填其它 backend → 条目不被认领。 |
+| `driver` | string | — | 装配本实例池的 Driver bean 名。留空 = 按类型注入唯一 Driver bean。 | 指定 bean 不存在 → 启动失败。 |
 | `addr` | string | — | 静态目标。⚠ `addr` / `service-name` 至少其一（RequireAny [starter.go:111]）。 | 都缺 → 启动报错；都配 → service-name 生效，addr 被忽略。 |
 | `service-name` | string | — | 经发现解析地址；`addr` 只作标签。每次拨号选端点 + conn-max-lifetime 回收。 | 后端未注册 → 启动报错。 |
 | `scheme` | string | — | 把发现端点收窄到单一 scheme。仅 service-name 时生效。 | — |
-| `discovery` | string | — | 用哪个发现后端。driver 自行解析：`center.Discovery().Get(c.Discovery)`；未配置时由构造器把家族级回退（${spring.redigo.default.discovery}）折叠进 `c.Discovery`。 | service-name 已设但两层都未配置或名字无对应 bean → 启动报错。 |
+| `discovery` | string | — | 用哪个发现后端。driver 自行解析：`center.Discovery().Get(c.Discovery)`。没有家族级回退：条目自己命名后端。 | service-name 已设但未配置或名字无对应 bean → 启动报错。 |
 | `password` / `username` | string | — | 拨号认证；username 非空才附加 [pool.go:94-96]。 | 配错 → 首次拨号（或 ping）失败。 |
 | `db` | int | 0 | 每条新连接执行 `SELECT`（仅非 0 时）[pool.go:125-131]。 | 越界 → 拨号失败。 |
 | `pool-size` | int | 10 | 每**端点**的 MaxActive（N 个端点最多 N×pool-size 连接）。 | 过小 → 时延而非报错。 |
 | `max-idle` | int | 5 | MaxIdle。 | 大于 pool-size 无意义。 |
-| `dial-timeout` / `read-timeout` / `write-timeout` | duration | 5s / 3s / 3s | 拨号参数。 | — |
 | `conn-max-lifetime` | duration | 2m | MaxConnLifetime；较短值利于发现流量切换。 | 很大 + discovery → 老端点滞留。 |
-| `tls.*` | group | off | 客户端 TLS；key 与 starter-go-redis 对齐。 | 配一半 → tls.Build 启动报错。 |
+| `tls.*` | group | off | 客户端 TLS；key 与 starter-redigo 对齐。 | 配一半 → tls.Build 启动报错。 |
 | `ping` | bool | false | 可选启动探测：[HealthCheck] 拨一条裸连接并 PING [health.go:35-48]。⚠ 默认关——池是惰性的，坏地址要到首条命令才暴露。 | 期待 fail-fast 却没开 → 启动"成功"，首个请求失败。 |
 | `health` | bool | true | 注册 `redigo:<name>` 指示器；false 让池不卷入聚合健康。 | false → readiness 静默漏掉该池。 |
+
+> 连接、读、写的上界由治理层给（实例上的 `timeout` / `connect-timeout`），不是池的旋钮。`connect-timeout` 覆盖**整个建连过程**——取池槽位、TCP 拨号、TLS 握手、AUTH/SELECT 初始化——因为用户理解的"建连"就是"拿到一个能用的连接"；驱动只保留传输地板（3s 读/写），受治理 deadline 覆盖。
 
 **扩展点**：
 
 - `Pool.Use(...CommandInterceptor)` —— 上述每命令洋葱；先注册在外；
   传 nil 拦截器直接 panic。
-- `Driver` **bean** —— 可选池装配覆盖。redigo 把它注入到 ${spring.redigo} 下每个池；当未提供
-  Driver bean 时，装配内部回退到内置 `DefaultDriver`。提供构造函数返回 `StarterRedigo.Driver`
+- `Driver` **bean** —— 可覆盖的池装配扩展。启动器默认把内置 `DefaultDriver` 注册为 Driver bean
+  （`OnMissingBean`），用户提供自己的 Driver bean 时覆盖它；redigo 把它注入到 ${spring.redis} 下每个池。
+  提供构造函数返回 `StarterRedigo.Driver`
   的 Driver bean 即可（example 的 `AnotherRedisDriver` 演示"委托+定制"形态）。两种定制形态见
   [driver.go](driver.go)：ADD（调 `NewClient` 后经其公开 API 定制 Pool）或 REPLACE（仍经 `NewClient`
   返回、完全自管装配）。因 driver 是 bean，公司 driver 可在装配期注入自己配置文件绑定的输入。当容器中存在
-  多个 Driver bean 时，实例可按名指定：`spring.redigo.instances.<name>.driver = <bean 名>`（留空 = 按类型注入
+  多个 Driver bean 时，实例可按名指定：`spring.redis.<name>.driver = <bean 名>`（留空 = 按类型注入
   唯一 Driver bean；指定的 bean 不存在则启动失败）。
 
 ---
@@ -337,7 +344,7 @@ v, _ := redis.String(client.(*StarterRedigo.Conn).Do("GET", "k"))  // 读到 JSO
 | span 没挂到请求 trace | 用了 `Do`/`DoContext-with-timeout`（根 span） | 改 `DoContext` [conn.go:74-79]。 |
 | 完全没有 span/指标/日志 | 未导入 starter-otel | 导入 starter-otel 安装 provider。 |
 | 时延尖刺但无报错 | 池耗尽 + `Wait:true` | 调大 `pool-size`；盯 Stats()。 |
-| 自定义 driver 的池没有插桩 | driver 返回了裸池 | 用 NewClient 装配返回包装 Client；createPool 只回填 cfg [starter.go:95-99]。 |
+| 自定义 driver 的池没有插桩 | driver 返回了裸池 | 用 NewClient 装配返回包装 Client；newClient 只回填 cfg [starter.go:95-99]。 |
 | 怀疑 miss 触发熔断 | 不会——ErrNil 判为成功 | 找真实失败。 |
 
 ## 6. 设计体检表
@@ -349,6 +356,5 @@ v, _ := redis.String(client.(*StarterRedigo.Conn).Do("GET", "k"))  // 读到 JSO
 | quickstart 前置外部依赖 | 1（Redis） |
 | "注意/坑" 条数 | 6 |
 
-设计嫌疑清单：~~`startup-ping` 此处可选而 starter-go-redis 无条件执行~~（已修：
-两个 starter 现统一由同一个 `ping` 键控制启动探测，默认 false）；
+设计嫌疑清单：~~`startup-ping` 此处可选而 starter-redigo 无条件执行~~（已修：启动探测由 `ping` 键控制，默认 false）；
 客户端直接暴露 `Do`，无需类型断言。

@@ -1,0 +1,133 @@
+/*
+ * Copyright 2025 The Go-Spring Authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// config.go is the config concept: the per-instance Config bound under
+// ${spring.elasticsearch}.* and the Driver selection key.
+
+package StarterElasticsearch
+
+import (
+	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	"go-spring.org/stdlib/errutil"
+)
+
+// Config defines Elasticsearch client connection configuration.
+type Config struct {
+	// Driver names the [Driver] bean that assembles this instance's client,
+	// selected by bean name. "?" (the default) injects the single Driver bean
+	// by type when one is provided, nil otherwise, and the ctor falls back to
+	// the bundled [DefaultDriver]. Naming a bean that does not exist fails
+	// construction.
+	Driver string `value:"${driver:=?}"`
+
+	// Addresses is the list of Elasticsearch node addresses to connect to,
+	// e.g., "http://127.0.0.1:9200". Multiple addresses can be separated by commas.
+	Addresses []string `value:"${addresses:=}"`
+
+	// Username is the username for HTTP Basic Authentication, default is empty.
+	Username string `value:"${username:=}"`
+
+	// Password is the password for HTTP Basic Authentication, default is empty.
+	Password string `value:"${password:=}"`
+
+	// APIKey is the base64-encoded API key for authorization,
+	// takes precedence over Username/Password when set. Default is empty.
+	APIKey string `value:"${api-key:=}"`
+
+	// ServiceToken is the service account token for authorization, default is empty.
+	ServiceToken string `value:"${service-token:=}"`
+
+	// CloudID is the Elastic Cloud deployment ID.
+	// When set, it takes precedence over Addresses. Default is empty.
+	CloudID string `value:"${cloud-id:=}"`
+
+	// CertificateFingerprint is the SHA256 hex fingerprint of the CA certificate,
+	// used to verify self-signed HTTPS endpoints. Default is empty.
+	CertificateFingerprint string `value:"${certificate-fingerprint:=}"`
+
+	// CompressRequestBody enables gzip compression of request bodies, default is false.
+	CompressRequestBody bool `value:"${compress-request-body:=false}"`
+
+	// EnableMetrics enables the metrics collection of the transport, default is true.
+	EnableMetrics bool `value:"${enable-metrics:=true}"`
+
+	// EnableDebugLogger enables the debug logging of the transport, default is false.
+	EnableDebugLogger bool `value:"${enable-debug-logger:=false}"`
+
+	// ServiceName resolves the node addresses through a registered discovery
+	// backend instead of the static Addresses list. When set, the endpoints are
+	// resolved once at startup and turned into "scheme://host:port" addresses.
+	//
+	// Limitation: this is a one-shot resolution at startup — the resulting node
+	// list is fixed for the client's lifetime. Elasticsearch cluster addresses
+	// are typically stable VIPs, so this is usually sufficient; when it is not,
+	// leave ServiceName empty and configure Addresses directly. When empty, the
+	// static Addresses (or CloudID) are used unchanged.
+	// Addressing is the shared discovery-citation block (see discovery.Addressing
+	// for the shared contract); the family-specific caveats above the fields it
+	// replaced still apply. Discovery is cited by the entry itself — there is no
+	// family-wide fallback.
+	discovery.Addressing
+
+	// Scheme narrows discovery to endpoints of one transport scheme (e.g. "tls",
+	// "https"). Empty (the default) returns every scheme; set it when a service
+	// exposes both plain and secure instances and this client should reach only
+	// one. Only consulted when ServiceName is set.
+	Scheme string `value:"${scheme:=}"`
+
+	// DiscoveryScheme is the URL scheme ("http" or "https") prepended to each
+	// discovered "host:port" endpoint, since discovery yields addresses without a
+	// scheme. It is only used when ServiceName is set; default is "http".
+	DiscoveryScheme string `value:"${discovery-scheme:=http}"`
+
+	// Ping enables the startup connectivity probe: when true the constructor
+	// pings the backend once and fails startup if it is unreachable, surfacing
+	// misconfiguration early. Default is false: a backend that is not up yet
+	// must not block the application from starting; connectivity problems
+	// surface on first use instead. Set true to restore fail-fast behaviour.
+	Ping bool `value:"${ping:=false}"`
+
+	// Health controls whether the starter contributes a health.Indicator bean
+	// for this instance (readiness/startup probes via starter-actuator). On by
+	// default; set false to keep this instance out of the aggregated health
+	// report, e.g. for a backend whose downtime must not pull the pod out of
+	// rotation.
+	Health bool `value:"${health:=true}"`
+
+	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
+	// timeout/retry baseline, seeded into the governance channel at
+	// construction: the policy a call runs under when the pushed document
+	// names no rule for this label — a pushed rule always wins, so this is
+	// the "set a sensible default in config, adjust urgently through
+	// governance" split. A leg left unset adopts the family's conservative
+	// floor for it, field-wise (see [resilience.Conservative]) — no budget
+	// leg ever stays open. Keys: timeout, connect-timeout, retry.* — the
+	// same shape [discovery.Addressing] uses for its shared block.
+	resilience.TimeoutRetry
+}
+
+// Validate enforces the one cross-field rule of this config: the node list must
+// come from somewhere. Addresses is optional at bind time because a Cloud
+// deployment is named by CloudID and a discovered service by ServiceName —
+// requiring the list itself would reject both. A per-field expr cannot express
+// "one of three", so the check lives here.
+func (c Config) Validate() error {
+	if len(c.Addresses) == 0 && c.CloudID == "" && c.ServiceName == "" {
+		return errutil.Explain(nil, "elasticsearch: one of addresses, cloud-id or service-name is required")
+	}
+	return nil
+}

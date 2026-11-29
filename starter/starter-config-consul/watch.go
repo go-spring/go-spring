@@ -28,6 +28,7 @@ import (
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/randutil"
+	"go-spring.org/stdlib/timeutil"
 )
 
 // watchCore owns the whole watch side of the provider: the watch generation
@@ -173,7 +174,7 @@ func watchLoop(ctx context.Context, cli consulClient, cs configSource, optional 
 			WaitTime:   5 * time.Minute,
 		}
 		qctx, cancel := context.WithTimeout(ctx, 5*time.Minute+30*time.Second)
-		pair, meta, err := cli.Get(cs.kvPath, q.WithContext(qctx))
+		pair, meta, err := cli.Get(qctx, cs.kvPath, q)
 		cancel()
 		if err == nil && meta == nil {
 			err = errutil.Explain(nil, "nil query meta")
@@ -188,10 +189,8 @@ func watchLoop(ctx context.Context, cli consulClient, cs configSource, optional 
 					log.Int("retry_ms", cs.retryMs))
 			}
 			failures++
-			select {
-			case <-ctx.Done():
+			if !timeutil.Sleep(ctx, time.Duration(cs.retryMs)*time.Millisecond) {
 				return
-			case <-time.After(time.Duration(cs.retryMs) * time.Millisecond):
 			}
 			continue
 		}

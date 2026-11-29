@@ -14,7 +14,7 @@ Five dialect starters exist, and each one owns its dialect — the `Config` bloc
 the DSN, TLS/discovery dialing — and the `gs.Module` block that registers its
 beans, written out in the starter so a reader sees exactly what it contributes:
 one `*DB` plus a paired health indicator per configured
-`spring.gorm.<dialect>.instances.<name>` entry. Everything dialect-agnostic lives
+`spring.gorm.<dialect>.<name>` entry. Everything dialect-agnostic lives
 here, shared by all five instead of copy-pasted:
 
 - the per-entry construction the starters' beans run, `NewDB`: the

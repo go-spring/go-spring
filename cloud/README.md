@@ -16,7 +16,7 @@ container required. Container wiring for each family lives in the
 | --- | --- |
 | [actuator](actuator/) | Management endpoints: probe paths ([endpoint](actuator/endpoint/)), component health checks ([health](actuator/health/)), Kubernetes Pod metadata ([podinfo](actuator/podinfo/)). |
 | [circuitbreaker](governance/capability/circuitbreaker/) | The direction-neutral circuit-breaker state machine shared by [resilience](governance/dataplane/outbound/resilience/) (outbound) and [admission](governance/dataplane/inbound/admission/) (inbound). |
-| [cache](cache/) | A cache API declared once (`spring.cache`) and backed by go-redis / redigo / bigcache / memcached via starters. |
+| [cache](cache/) | A cache API declared once (`spring.cache`) and backed by redigo / bigcache via starters. |
 | [chain](governance/dataplane/outbound/chain/) | The governed-call vocabulary every layer shares: `Executor`, `Operation`, `Recorder` and the rejection sentinels. |
 | [discovery](discovery/) | "Which live `host:port` addresses serve this logical name right now?" — the **read side** of a naming service (resolver + local endpoint directory, data plane). The write side is [registration](governance/controlplane/registration/). |
 | [registration](governance/controlplane/registration/) | The **write side** of service discovery (control plane): publishes this process into naming centers and maintains that publication across the `gs.Server` lifecycle. |

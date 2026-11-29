@@ -7,8 +7,9 @@ PostgreSQL connection-string semantics are [pgx's](https://github.com/jackc/pgx/
 (libpq-compatible, incl. `sslmode`)** — this doc covers the binding surface and the go-spring increment
 (wiring, discovery, TLS, observe, health).
 
-**Activation**: one client bean (named `postgres.<name>`) per `spring.gorm.postgres.instances.<name>` entry (`OnProperty` prefix check on
-`spring.gorm.postgres`). No `enabled` key. Shared lifecycle (wrapper, pool, observe plugin, health,
+**Activation**: one client bean (named `postgres.<name>`) per `spring.gorm.postgres.<name>` entry
+(`OnProperty` prefix check on `spring.gorm.postgres`). The prefix names the dialect, so every entry is an
+instance; no `backend` discriminator is needed. No `enabled` key. Shared lifecycle (wrapper, pool, observe plugin, health,
 `UseDBCustomizer`, the 10 `Common` keys) is documented in
 [starter-gorm's USAGE](../starter-gorm/USAGE.md) and not repeated here.
 
@@ -91,21 +92,21 @@ func (s *Service) Init() error { // gs InitMethod: table + smoke query
 
 ```properties
 # --- primary: fixed host ------------------------------------------------------
-spring.gorm.postgres.instances.primary.host=127.0.0.1
-spring.gorm.postgres.instances.primary.port=5432
-spring.gorm.postgres.instances.primary.user=postgres
-spring.gorm.postgres.instances.primary.password=123456
-spring.gorm.postgres.instances.primary.db=test
-spring.gorm.postgres.instances.primary.sslmode=disable      # smoke DB is plaintext
-spring.gorm.postgres.instances.primary.max-open-conns=10
-spring.gorm.postgres.instances.primary.max-idle-conns=5
-spring.gorm.postgres.instances.primary.conn-max-lifetime=30m
-spring.gorm.postgres.instances.primary.slow-threshold=200ms
+spring.gorm.postgres.primary.host=127.0.0.1
+spring.gorm.postgres.primary.port=5432
+spring.gorm.postgres.primary.user=postgres
+spring.gorm.postgres.primary.password=123456
+spring.gorm.postgres.primary.db=test
+spring.gorm.postgres.primary.sslmode=disable      # smoke DB is plaintext
+spring.gorm.postgres.primary.max-open-conns=10
+spring.gorm.postgres.primary.max-idle-conns=5
+spring.gorm.postgres.primary.conn-max-lifetime=30m
+spring.gorm.postgres.primary.slow-threshold=200ms
 # TLS via sslmode + cert material (commented; see §3):
-# spring.gorm.postgres.instances.primary.sslmode=verify-full
-# spring.gorm.postgres.instances.primary.sslrootcert=/path/ca.pem
-# spring.gorm.postgres.instances.primary.sslcert=/path/client-cert.pem
-# spring.gorm.postgres.instances.primary.sslkey=/path/client-key.pem
+# spring.gorm.postgres.primary.sslmode=verify-full
+# spring.gorm.postgres.primary.sslrootcert=/path/ca.pem
+# spring.gorm.postgres.primary.sslcert=/path/client-cert.pem
+# spring.gorm.postgres.primary.sslkey=/path/client-key.pem
 
 # --- actuator (aggregates gorm:postgres:<name> indicators) ---------------------
 spring.actuator.addr=:9370
@@ -139,9 +140,9 @@ curl -s '127.0.0.1:16686/api/traces?service=demo&limit=1' | grep '"data":\['
 
 ```
 import starter-gorm-postgres
-  └─ init: gs.Module(gs.OnProperty("spring.gorm.postgres.instances"), ...)   — registration in starter.go
+  └─ init: gs.Module(gs.OnProperty("spring.gorm.postgres"), ...)   — registration in starter.go
 gs.Run()
-  ├─ OnProperty("spring.gorm.postgres.instances") fires; conf.BindEach binds one Config per <name> entry
+  ├─ OnProperty("spring.gorm.postgres") fires; conf.BindEach binds every entry, one Config per <name>
   ├─ per instance: build(ctx, c)
   │    ├─ host/service-name presence check (one must be set)
   │    ├─ DSN(): "host=.. port=.. user=.. password=.. dbname=.. sslmode=.." (+ optional parts)
@@ -149,8 +150,7 @@ gs.Run()
   │         DialFunc is replaced with a pool-backed round-robin dialer; plain mode uses the
   │         DSN directly
   ├─ gormcore.NewDB: gormcore.Open: gorm.Open -> ApplyPool (pool knobs)
-  │    -> ApplyDBCustomizers -> observe plugin (db.system=postgresql, unless
-  │       observe.enabled=false) -> governance: resilience/fault executor callbacks
+  │    -> ApplyDBCustomizers -> observe plugin (db.system=postgresql) -> governance: resilience/fault executor callbacks
   │       on resource "gorm:postgresql:<host|service-name>" -> *DB bean
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)
   ├─ Provide *DB .Name(postgres.<entry>).Destroy((*DB).Destroy)
@@ -158,7 +158,7 @@ gs.Run()
   └─ DB.Destroy (SIGTERM): executor close -> discovery watch stop -> pool close
 ```
 
-**One query, layer by layer** (starter-otel imported, `observe.enabled=true`):
+**One query, layer by layer** (starter-otel imported):
 `db.WithContext(ctx).Exec("SELECT 1")` → the gorm observe plugin runs its before-callback on the
 statement's context and DECLARES the operation (name, `db.system=postgresql`, `db.operation`, SQL) →
 resilience callbacks wrap the processor and EMIT the signals: the call span (`db.system=postgresql`),
@@ -179,7 +179,7 @@ example uses `host=0.0.0.0 port=5432` as plausible dummies.)
 
 ## 3. Per-key behavior reference
 
-PostgreSQL-specific keys under `spring.gorm.postgres.instances.<name>.*` (the 10 shared `Common` keys are in
+PostgreSQL-specific keys under `spring.gorm.postgres.<name>.*` (the 10 shared `Common` keys are in
 [starter-gorm's USAGE](../starter-gorm/USAGE.md)):
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
@@ -248,15 +248,15 @@ Mirror the mysql starter's drill (§4.3 of its USAGE): add an instance with
 | `sslcert`/`sslkey` set but connection still plaintext | `sslmode` still `disable` — the keys are dead until the mode demands TLS | Raise `sslmode`. |
 | Starts fine, first query fails `database ... does not exist` | `db` missing/typo — ping doesn't touch the db | Set `db` correctly. |
 | Password with a space breaks startup | Space-separated DSN, no quoting applied | Change the password or raise as a design issue. |
-| Discovery client dials the config `host` | `service-name` unset — plain-DSN path | Set `service-name` (+ `discovery` if not "default"). |
-| No db.* spans/metrics/access log | `observe.enabled=false` or starter-otel missing | Import starter-otel; the per-instance kill switch removes the plugin entirely, so operations go undeclared and the resilience layer emits only its own generic signals. |
+| Discovery client dials the config `host` | `service-name` unset — plain-DSN path | Set `service-name` (set `discovery` to the backend bean name). |
+| No db.* spans/metrics/access log | starter-otel not imported | Import starter-otel; the observe plugin is always installed, so with providers present every operation declares its identity. |
 | `connect_timeout` seems ignored for sub-second values | Truncated to whole seconds (1500ms → 1) | Use whole-second durations. |
 
 ## 6. Design Health
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 11 dialect-specific (+10 shared Common, +1 wrapper `observability`) |
+| Config keys | 12 dialect-specific (+10 shared Common, +1 wrapper `observability`) |
 | Required | 3 (`user`/`password`/`db`) + one of `host`/`service-name` |
 | Quickstart external deps | 1 (PostgreSQL; +Jaeger for traces) |
 | "Watch out" entries | 6 (tls/sslmode conflict guard, sslmode gating, dummy-port parsing, ping doesn't check db, spaced passwords, connect_timeout rounding) |

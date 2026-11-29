@@ -6,7 +6,7 @@ require (
 	go-spring.org/cloud v0.0.0
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
-	go-spring.org/starter-go-redis v1.3.4
+	go-spring.org/starter-redigo v1.3.4
 	go-spring.org/starter-ratelimit-redis v0.0.0-00010101000000-000000000000
 )
 
@@ -24,9 +24,6 @@ require (
 	github.com/jtolds/gls v4.20.0+incompatible // indirect
 	github.com/magiconair/properties v1.8.10 // indirect
 	github.com/pelletier/go-toml v1.9.5 // indirect
-	github.com/redis/go-redis/extra/rediscmd/v9 v9.21.0 // indirect
-	github.com/redis/go-redis/extra/redisotel/v9 v9.21.0 // indirect
-	github.com/redis/go-redis/v9 v9.21.0 // indirect
 	github.com/smarty/assertions v1.16.0 // indirect
 	github.com/smartystreets/goconvey v1.8.1 // indirect
 	github.com/spf13/cast v1.10.0 // indirect
@@ -47,6 +44,6 @@ require (
 // Local, not-yet-published modules (resolved via the go.work workspace).
 replace go-spring.org/cloud => ../../../cloud
 
-replace go-spring.org/starter-go-redis => ../../starter-go-redis
+replace go-spring.org/starter-redigo => ../../starter-redigo
 
 replace go-spring.org/starter-ratelimit-redis => ../

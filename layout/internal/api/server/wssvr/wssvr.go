@@ -2,7 +2,7 @@
 // Go-Spring server lifecycle. It owns its own http.Server on an independent
 // port (${spring.websocket.server}) instead of sharing the core gs.HttpServeMux,
 // so the WebSocket endpoints listen separately from the plain HTTP server. The
-// *websocket.Upgrader is contributed by starter-websocket; this package only
+// *websocket.Upgrader is contributed by starter-websocket-gorilla; this package only
 // mounts the upgrade routes and drives startup/graceful shutdown.
 package wssvr
 
@@ -52,7 +52,7 @@ type Server struct {
 
 // NewServer creates a WebSocket Server from ${spring.websocket.server} config,
 // the composed WebSocket controller bean, and the shared *websocket.Upgrader
-// contributed by starter-websocket.
+// contributed by starter-websocket-gorilla.
 func NewServer(cfg Config, ctrl *GS_PROJECT_NAMEWebsocketController, upgrader *websocket.Upgrader) *Server {
 	return &Server{cfg: cfg, ctrl: ctrl, upgrader: upgrader}
 }

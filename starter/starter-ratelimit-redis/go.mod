@@ -3,11 +3,11 @@ module go-spring.org/starter-ratelimit-redis
 go 1.26.1
 
 require (
-	github.com/redis/go-redis/v9 v9.21.0
+	github.com/gomodule/redigo v1.9.3
 	go-spring.org/cloud v0.0.0
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
-	go-spring.org/starter-go-redis v1.3.4
+	go-spring.org/starter-redigo v1.3.4
 	go-spring.org/stdlib v0.1.7
 )
 
@@ -46,4 +46,4 @@ require (
 // Local, not-yet-published modules (resolved via the go.work workspace).
 replace go-spring.org/cloud => ../../cloud
 
-replace go-spring.org/starter-go-redis => ../starter-go-redis
+replace go-spring.org/starter-redigo => ../starter-redigo

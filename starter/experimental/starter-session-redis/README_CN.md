@@ -8,7 +8,7 @@
 而非照搬 `@EnableRedisHttpSession` 注解体系。
 
 它遵循 *Contributor*(贡献者)形态(见 [starter/DESIGN.md](../../DESIGN.md)):starter
-不开端口、自身不持有客户端。它复用 `starter-go-redis` 注册的 `*redis.Client` bean,
+不开端口、自身不持有客户端。它复用 `starter-redigo` 注册的 `*gredis.Client` bean,
 在框架中立的 `session.SessionStore` 缝隙背后贡献一个 bean。因此把会话后端切换到任何
 其它分布式存储,只是一次 blank-import 的替换——业务代码不变。
 
@@ -24,7 +24,7 @@ go get go-spring.org/starter-session-redis
 
 ```go
 import (
-    _ "go-spring.org/starter-go-redis"
+    _ "go-spring.org/starter-redigo"
     _ "go-spring.org/starter-session-redis"
 )
 ```
@@ -32,12 +32,13 @@ import (
 ### 2. 先配置 Redis 客户端,再配置引用它的会话存储
 
 ```properties
-# 由 starter-go-redis 管理的 Redis 客户端。
-spring.go-redis.instances.cache.addr=127.0.0.1:6379
+# 由 starter-redigo 管理的 Redis 客户端。
+spring.redis.cache.backend=redigo
+spring.redis.cache.addr=127.0.0.1:6379
 
 # 绑定到该客户端的会话存储。`client` 即上面的 redis 实例名。
-spring.session.redis.instances.web.client=cache
-spring.session.redis.instances.web.key-prefix=myapp:session:
+spring.session.redis.web.client=cache
+spring.session.redis.web.key-prefix=myapp:session:
 ```
 
 `client` 属性是**必填**的。缺失即启动失败(fail-fast)——starter 拒绝静默回退到某个
@@ -84,11 +85,11 @@ Redis,就能透明地共享会话状态。
 
 ## 配置
 
-所有配置项位于 `spring.session.redis.instances.<name>` 之下:
+所有配置项位于 `spring.session.redis.<name>` 之下:
 
 | 配置项       | 默认值      | 说明                                                                    |
 |--------------|-------------|-------------------------------------------------------------------------|
-| `client`     | —           | **必填。** `spring.go-redis.instances.<client>` 下 `*redis.Client` bean 的名字。   |
+| `client`     | —           | **必填。** `spring.redis.<client>` 下 `*gredis.Client` bean 的名字。   |
 | `key-prefix` | `session:`  | 拼在每个 session id 前,使多个应用可安全共享同一个 Redis 实例。          |
 
 Cookie 名称、路径、`Secure`、`SameSite` 以及空闲超时都在构建 `Manager` 时通过
@@ -112,7 +113,15 @@ Cookie 名称、路径、`Secure`、`SameSite` 以及空闲超时都在构建 `M
 ## 设计说明
 
 * **本 starter 只提供存储。** Cookie 解析、惰性分配、写回与 `Manager` 中间件都在 `cloud/experimental/session`；本 starter 只把一条配置映射为一个 `SessionStore`，仅此而已。
-* **一个实例对应一个具名 Redis 客户端。** `SessionStore` 复用 `client=` 指名的 `*redis.Client` bean；客户端生命周期归 `starter-go-redis`，因此这里没有 destroy 钩子。
+* **一个实例对应一个具名 Redis 客户端。** `SessionStore` 复用 `client=` 指名的 `*gredis.Client` bean；客户端生命周期归 `starter-redigo`，因此这里没有 destroy 钩子。
 * **会话以 JSON 存储。** 存储实现较窄的 `ByteStore` 接缝，并由 `FromByteStore` 抬升——它把 `sessionData{Attributes, CreatedAt}` JSON 编码，因此会话属性必须可被 JSON 序列化。
 * **生命周期就是 Redis key TTL。** 每次保存都写入一个 key TTL；过期与滑动续期由 Redis 强制，`redis.Nil` 映射为未命中——没有单独的清扫器在跑。
 * **会话 Cookie 恒为 HttpOnly。** `Manager` 不提供开关：JavaScript 可读的会话 cookie 基本总是 bug，且 `bool` 零值无法区分显式的 `false`。
+
+## 测试
+
+* `go test ./...` 只覆盖接线与契约：配置绑定、bean 注册、`Store` 到
+  `session.SessionStore` 的抬升。使用替身实现，不需要 Redis。
+* 真实 Redis 行为——跨副本共享、带前缀的 key 布局与 TTL、id 轮换、空闲过期——
+  由自校验的 [`example/`](example) 证明。执行 `example/check.sh`（docker compose）
+  或对着本地 Redis 执行 `cd example && go run .`；退出码非 0 即失败。

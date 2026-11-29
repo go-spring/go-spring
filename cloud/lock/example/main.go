@@ -15,7 +15,7 @@
  */
 
 // Command example runs the lock demo the way a real application does: the
-// locker comes from configuration ("spring.lock.instances.memory.demo") through the
+// locker comes from configuration ("spring.lock.demo" with backend=memory) through the
 // starter wiring, business code injects lock.Locker and never knows the
 // backend. The backend here is the in-process MemoryLocker via
 // starter-lock-memory, so the whole demo runs with zero external services —

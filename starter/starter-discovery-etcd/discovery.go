@@ -41,6 +41,7 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/timeutil"
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
@@ -174,10 +175,8 @@ func (d *etcdDiscovery) watchLoop(name string, e *serviceEntry) {
 			log.String("status", discovery.StatusOf(err)),
 			log.String("prefix", prefix),
 			log.String("backoff", backoff.String()))
-		select {
-		case <-d.bgCtx.Done():
+		if !timeutil.Sleep(d.bgCtx, backoff) {
 			return
-		case <-time.After(backoff):
 		}
 		backoff *= 2
 		if backoff > watchReArmCap {

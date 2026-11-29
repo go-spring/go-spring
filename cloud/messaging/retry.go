@@ -24,10 +24,11 @@ import (
 	"time"
 
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/timeutil"
 )
 
 // Header names stamped by [DeadLetter] on the copy routed to the dead-letter
-// destination, so a consumer of the DLQ can tell why the message landed there.
+// topic, so a consumer of the DLQ can tell why the message landed there.
 const (
 	// HeaderDLQError carries the final handler error that exhausted delivery.
 	HeaderDLQError = "x-dlq-error"
@@ -37,8 +38,8 @@ const (
 	HeaderDLQRetries = "x-dlq-retries"
 
 	// HeaderDLQKey carries the original ordering key of the dead-lettered
-	// message, since the DLQ copy's own Key field carries the destination
-	// routing key (usually the same source name).
+	// message, since the DLQ copy's own Key field carries the topic
+	// routing key (usually the same topic name).
 	HeaderDLQKey = "x-dlq-key"
 )
 
@@ -93,24 +94,20 @@ func (p RetryPolicy) backoff(n int) time.Duration {
 // (Retry(Recover(h), p)) so a panic is converted to an error once and then
 // retried like any other failure; the reverse order would re-panic per attempt.
 func Retry(h Handler, p RetryPolicy) Handler {
-	return func(ctx context.Context, msg *Message) error {
+	return HandlerFunc(func(ctx context.Context, topic string, msg *Message) error {
 		var err error
 		for attempt := 0; ; attempt++ {
-			if err = h(ctx, msg); err == nil {
+			if err = h.Handle(ctx, topic, msg); err == nil {
 				return nil
 			}
 			if attempt >= p.MaxRetries {
 				return errutil.Explain(err, "messaging: delivery failed after %d attempt(s)", attempt+1)
 			}
-			if d := p.backoff(attempt); d > 0 {
-				select {
-				case <-time.After(d):
-				case <-ctx.Done():
-					return errutil.Explain(err, "messaging: retry cancelled")
-				}
+			if d := p.backoff(attempt); d > 0 && !timeutil.Sleep(ctx, d) {
+				return errutil.Explain(err, "messaging: retry cancelled")
 			}
 		}
-	}
+	})
 }
 
 // DeadLetter returns a Handler that gives h up to p.MaxRetries retries and,
@@ -118,23 +115,25 @@ func Retry(h Handler, p RetryPolicy) Handler {
 // the error: the original delivery is acked (nil returned) so the broker stops
 // redelivering it, and a copy carrying the failure reason (headers
 // [HeaderDLQError] / [HeaderDLQRetries] / [HeaderDLQKey]) goes to the
-// dead-letter destination for inspection or replay.
+// dead-letter topic for inspection or replay.
 //
 // If the DLQ publish itself fails the original error is returned (nack /
 // broker redelivery) — losing a dead letter is worse than redelivering.
 //
-// Typical wiring, with dlq a Publisher bound to "<queue>.dlq":
+// The dead-letter topic is derived from the delivery's own topic plus
+// dlqSuffix ("orders" + ".dlq" → "orders.dlq"), so one wrapper works for a
+// handler that serves several subscriptions. Typical wiring:
 //
-//	sub.Subscribe(ctx, messaging.DeadLetter(messaging.Recover(h), dlq, messaging.RetryPolicy{MaxRetries: 2, InitialInterval: 100 * time.Millisecond}))
+//	messaging.DeadLetter(messaging.Recover(h), dlq, ".dlq", messaging.RetryPolicy{MaxRetries: 2, InitialInterval: 100 * time.Millisecond})
 //
 // This is the driver-neutral DLQ contract: brokers with native dead-lettering
 // (RabbitMQ DLX, RocketMQ DLQ topics) can be configured instead, at which point
 // DeadLetter is unnecessary — p exhausted means the handler returns its error
 // and the broker's own DLX routing takes over. Both routes carry the original
 // payload; only the failure metadata differs (broker headers vs these).
-func DeadLetter(h Handler, dlq Publisher, p RetryPolicy) Handler {
-	return func(ctx context.Context, msg *Message) error {
-		err := Retry(h, p)(ctx, msg)
+func DeadLetter(h Handler, dlq Publisher, dlqSuffix string, p RetryPolicy) Handler {
+	return HandlerFunc(func(ctx context.Context, topic string, msg *Message) error {
+		err := Retry(h, p).Handle(ctx, topic, msg)
 		if err == nil {
 			return nil
 		}
@@ -147,9 +146,9 @@ func DeadLetter(h Handler, dlq Publisher, p RetryPolicy) Handler {
 		dlqMsg.Headers[HeaderDLQError] = err.Error()
 		dlqMsg.Headers[HeaderDLQRetries] = fmt.Sprintf("%d", p.MaxRetries+1)
 		dlqMsg.Headers[HeaderDLQKey] = msg.Key
-		if perr := dlq.Publish(ctx, dlqMsg); perr != nil {
+		if perr := dlq.Publish(ctx, topic+dlqSuffix, dlqMsg); perr != nil {
 			return errutil.Explain(perr, "messaging: dead-letter publish failed (original error: %v)", err)
 		}
 		return nil
-	}
+	})
 }

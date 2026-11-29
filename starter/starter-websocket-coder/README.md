@@ -2,17 +2,15 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-websocket-coder` contributes a configured `*websocket.AcceptOptions`
-built on [coder/websocket](https://github.com/coder/websocket) to a Go-Spring
-application. It does **not** own an HTTP server or a listening port: a WebSocket
-connection is an HTTP `Upgrade`, so mount your WebSocket routes onto whatever
-HTTP server the application already runs (net/http, gin, echo, hertz, ...).
+`starter-websocket-coder` contributes the framework-neutral WebSocket upgrade
+capability (`go-spring.org/cloud/websocket.Upgrader`) implemented with
+[coder/websocket](https://github.com/coder/websocket). Business code depends on
+the capability, not on coder; switching to another backend is a configuration
+change.
 
-This is the coder/websocket sibling of `starter-websocket` (which uses
-gorilla/websocket). Unlike gorilla, coder/websocket has no `Upgrader` object;
-the server upgrade is the free function `websocket.Accept(w, r, *AcceptOptions)`.
-This starter therefore contributes the `*websocket.AcceptOptions` itself as the
-injectable bean.
+It does **not** own an HTTP server or a listening port: a WebSocket connection
+is an HTTP `Upgrade`, so mount your WebSocket routes onto whatever HTTP server
+the application already runs.
 
 ## Installation
 
@@ -22,47 +20,58 @@ go get go-spring.org/starter-websocket-coder
 
 ## Quick Start
 
-### 1. Import the `starter-websocket-coder` Package
+### 1. Import the package
 
-A blank import is enough -- only its `init()` registers the `*websocket.AcceptOptions` provider:
+A blank import is enough -- its `init()` registers one capability bean per
+`spring.websocket.<name>` entry whose `backend` is `coder`:
 
 ```go
 import _ "go-spring.org/starter-websocket-coder"
 ```
 
-### 2. Tune the Accept Options (optional)
-
-Add configuration in your project's [configuration file](example/conf/app.properties).
-There is no server address here — the options are applied when upgrading on an
-existing HTTP server, which owns the port and timeouts:
+### 2. Configure an instance
 
 ```properties
-# Subprotocols the server is willing to negotiate.
-spring.websocket.subprotocols=echo.v1
-spring.websocket.insecureSkipVerify=false
-spring.websocket.originPatterns=chat.example.com
-spring.websocket.compressionMode=0
-spring.websocket.compressionThreshold=0
+spring.websocket.ws.backend=coder
+spring.websocket.ws.subprotocols=echo.v1
+spring.websocket.ws.insecureSkipVerify=false
+spring.websocket.ws.originPatterns=chat.example.com
+spring.websocket.ws.compressionMode=0
+spring.websocket.ws.compressionThreshold=0
 ```
 
-To customize beyond these fields (e.g. `Subprotocols`), provide your own
-`*websocket.AcceptOptions` bean — `OnMissingBean` lets it take precedence.
-
-### 3. Mount WebSocket Routes on an HTTP Server
-
-Inject the `*websocket.AcceptOptions` wherever you register HTTP routes and call
-`websocket.Accept`. The example mounts routes on the built-in gs HTTP server by
-providing a custom `*gs.HttpServeMux`:
+### 3. Mount WebSocket routes on an HTTP server
 
 ```go
-gs.Provide(func(c *Controller, opts *websocket.AcceptOptions) *gs.HttpServeMux {
+import (
+    "context"
+    capws "go-spring.org/cloud/websocket"
+)
+
+gs.Provide(func(c *Controller, upgrader capws.Upgrader) *gs.HttpServeMux {
     mux := http.NewServeMux()
     mux.HandleFunc("/echo", func(w http.ResponseWriter, r *http.Request) {
-        conn, _ := websocket.Accept(w, r, opts)
+        conn, err := upgrader.Upgrade(w, r)
+        if err != nil {
+            return
+        }
         c.Echo(r.Context(), conn)
     })
     return &gs.HttpServeMux{Handler: mux}
 })
+
+func (c *Controller) Echo(ctx context.Context, conn capws.Conn) {
+    defer conn.Close()
+    for {
+        mt, msg, err := conn.Read(ctx)
+        if err != nil {
+            return
+        }
+        if err := conn.Write(ctx, mt, msg); err != nil {
+            return
+        }
+    }
+}
 ```
 
 Because WebSocket connections are long-lived, disable the HTTP server's
@@ -74,16 +83,32 @@ spring.http.server.writeTimeout=0
 spring.http.server.idleTimeout=0
 ```
 
+## Raw options (escape hatch)
+
+coder/websocket has no `Upgrader` object: the server upgrade is the free
+function `websocket.Accept(w, r, *AcceptOptions)`. Each instance therefore also
+registers the raw `*websocket.AcceptOptions` under the same name, for
+coder-specific tuning the capability does not model.
+
+## Configuration
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `backend` | (required) | Must be `coder`; selects this implementation. |
+| `subprotocols` | `` | Advertised subprotocols. |
+| `insecureSkipVerify` | `false` | Skip the library's Origin verification (testing only). |
+| `originPatterns` | `` | Allowed Origin patterns. |
+| `compressionMode` | `0` | coder's compression mode. |
+| `compressionThreshold` | `0` | Minimum payload size for compression. |
+
 ## Core Features
 
 The [example](example/main.go) demonstrates three end-to-end features, each
 asserted by the in-process `runTest` client:
 
-* **Text echo (`/echo`)** — upgrades the request and echoes each text frame
-  back to the caller via `conn.Read` / `conn.Write`.
-* **JSON echo (`/json`)** — uses `wsjson.Read` / `wsjson.Write` to accept
-  `{"name": "..."}` and reply with `{"message": "Hi, ..."}`.
+* **Text echo (`/echo`)** — upgrade through the capability and echo each
+  message via `conn.Read(ctx)` / `conn.Write(ctx, mt, msg)`.
+* **JSON echo (`/json`)** — same capability with `encoding/json`.
 * **HTTP middleware guard (`/guard`, applied to `/echo` and `/json` too)** —
-  a `requireApp` middleware wraps the handlers and returns `403 Forbidden`
-  before the WebSocket handshake unless the request carries
-  `X-App: go-spring`. `runTest` asserts both the allowed and rejected paths.
+  returns `403 Forbidden` before the handshake unless the request carries
+  `X-App: go-spring`.

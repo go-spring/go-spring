@@ -5,7 +5,7 @@
 ## 功能验证
 
 - **String SET/GET**：写入和读取字符串键值
-- **多 Driver 支持**：可切换 redigo/go-redis driver
+- **多 Driver 支持**：可切换/自定义 Driver bean
 
 > 需要 Redis 服务运行。`check.sh` 通过 docker compose 启动 Redis。
 

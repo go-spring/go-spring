@@ -31,6 +31,13 @@ import (
 
 // Config defines Neo4j connection configuration.
 type Config struct {
+	// Driver names the [Driver] bean that assembles this instance's client,
+	// selected by bean name. "?" (the default) injects the single Driver bean
+	// by type when one is provided, nil otherwise, and the ctor falls back to
+	// the bundled [DefaultDriver]. Naming a bean that does not exist fails
+	// construction.
+	Driver string `value:"${driver:=?}"`
+
 	// URI is the Neo4j connection URI, e.g., "neo4j://127.0.0.1:7687" or
 	// "bolt://127.0.0.1:7687". The scheme selects routing and encryption.
 	URI string `value:"${uri}" expr:"$ != ''"`
@@ -78,8 +85,8 @@ type Config struct {
 	//
 	// Addressing is the shared discovery-citation block (see discovery.Addressing
 	// for the shared contract); the family-specific caveats above the fields it
-	// replaced still apply. Discovery falls back to ${spring.neo4j.default.discovery} via
-	// the starter wiring.
+	// replaced still apply. Discovery is cited by the entry itself — there is no
+	// family-wide fallback.
 	discovery.Addressing
 
 	// Scheme narrows discovery to endpoints of one transport scheme (e.g. "tls",

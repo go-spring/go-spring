@@ -43,13 +43,13 @@ import (
 	"context"
 	"time"
 
-	"github.com/hashicorp/consul/api"
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/controlplane/registration"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	consulstarter "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
@@ -132,15 +132,16 @@ func newConsulBackend(c ConsulConfig, name string, discFactory discovery.Observe
 	if c.Address == "" {
 		return nil, errutil.Explain(nil, "discovery-consul: address is required")
 	}
-	client, err := newConsulClient(c)
+	client, err := consulstarter.New(c.Settings)
 	if err != nil {
-		return nil, err
+		log.Error(context.Background(), starterTag, err, "create consul client failed", log.String("address", c.Address))
+		return nil, errutil.Explain(err, "discovery-consul: create client for %s", c.Address)
 	}
 	if c.Ping {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if _, _, err := client.Catalog().Services((&api.QueryOptions{}).WithContext(ctx)); err != nil {
-			return nil, errutil.Explain(err, "discovery-consul: startup probe failed for %s", c.Address)
+		if err := client.Probe(ctx); err != nil {
+			return nil, err
 		}
 	}
 	obs, err := discFactory.New(obsSystem, name)
@@ -200,37 +201,8 @@ func (b *consulBackend) Resolve(ctx context.Context, name string) ([]discovery.E
 // probe reports this agent's health for the block's health.Indicator: one
 // catalog listing, the same check the startup probe runs, repeated on demand.
 func (b *consulBackend) probe(ctx context.Context) error {
-	if _, _, err := b.reg.client.Catalog().Services((&api.QueryOptions{}).WithContext(ctx)); err != nil {
+	if err := b.reg.client.Probe(ctx); err != nil {
 		return errutil.Explain(err, "discovery-consul: probe agent")
 	}
 	return nil
-}
-
-// newConsulClient builds a Consul api client for the block's connection and
-// TLS fields. The shared tls.* block maps onto the Consul SDK's own TLS
-// fields only when enabled, so an untouched config behaves exactly as before;
-// a misconfigured pair (e.g. cert without key) fails in the SDK's transport
-// setup and surfaces through the startup probe.
-func newConsulClient(c ConsulConfig) (*api.Client, error) {
-	cfg := &api.Config{
-		Address:    c.Address,
-		Scheme:     c.Scheme,
-		Datacenter: c.Datacenter,
-		Token:      c.Token,
-		Namespace:  c.Namespace,
-	}
-	if c.TLS.Enabled {
-		cfg.TLSConfig = api.TLSConfig{
-			CAFile:             c.TLS.CAFile,
-			CertFile:           c.TLS.CertFile,
-			KeyFile:            c.TLS.KeyFile,
-			InsecureSkipVerify: c.TLS.InsecureSkipVerify,
-		}
-	}
-	client, err := api.NewClient(cfg)
-	if err != nil {
-		log.Error(context.Background(), starterTag, err, "create consul client failed", log.String("address", c.Address))
-		return nil, errutil.Explain(err, "discovery-consul: create client for %s", c.Address)
-	}
-	return client, nil
 }

@@ -30,19 +30,17 @@ import (
 )
 
 func init() {
-	// Register multiple pools under ${spring.ants}. Each map key becomes a
-	// named Pool bean. Observers are collected from the container: every bean
-	// exported as PoolObserver is injected into each pool's constructor as a
+	// Register one pool per entry under ${spring.ants}. The prefix names the
+	// implementation, so every entry is an instance and no `backend`
+	// discriminator is needed; each entry's name becomes a named Pool bean.
+	// Observers are collected from the container: every bean exported as
+	// PoolObserver is injected into each pool's constructor as a
 	// []PoolObserver, so task submissions flow through the observer chain.
 	//
 	// We use gs.Module instead of gs.Group so that the pool's bean name is
 	// available to pass to observers.
-	gs.Module(gs.OnProperty("spring.ants.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an instance does not define falls back to the family-wide
-		// "default" bucket: spring.ants.default.<k> is the value every
-		// instance inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.ants.instances", "spring.ants.default")
-		return conf.BindEach(p, "${spring.ants.instances}", func(name string, c Config) error {
+	gs.Module(gs.OnProperty("spring.ants"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.ants}", func(name string, c Config) error {
 			// createPool returns Pool (interface), but gs.Provide registers
 			// the concrete type. Export(gs.As[Pool]()) makes it available
 			// for autowire by the Pool interface.
@@ -59,7 +57,7 @@ func init() {
 			// does not exist fails loud.
 			r.Provide(func(ctx *gs.ContextProvider, d Driver, observers []PoolObserver) (Pool, error) {
 				return createPool(ctx.Context, name, c, d, observers)
-			}, gs.IndexArg(1, gs.TagArg("${spring.ants.instances."+name+".driver:=${spring.ants.default.driver:=?}}")), gs.IndexArg(2, gs.TagArg("?"))).Name(name).Destroy(destroyPool)
+			}, gs.IndexArg(1, gs.TagArg(c.Driver)), gs.IndexArg(2, gs.TagArg("?"))).Name(name).Destroy(destroyPool)
 			return nil
 		})
 	})

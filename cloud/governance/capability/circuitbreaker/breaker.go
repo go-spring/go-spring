@@ -59,6 +59,7 @@
 package circuitbreaker
 
 import (
+	"math/rand"
 	"sync"
 	"time"
 )
@@ -118,6 +119,16 @@ const (
 	// StrategyErrorCount trips when the failure count over [Spec.Window] reaches
 	// [Spec.FailureThreshold].
 	StrategyErrorCount Strategy = "error-count"
+
+	// StrategySmoothErrorRate trips on the failure ratio like StrategyErrorRate,
+	// but recovers GRADUALLY instead of admitting a fixed trial count. While Open
+	// it admits a [Spec.ProbeRatio] fraction of traffic as probes; once the unit
+	// looks healthy again it starts a half-open round that ramps admission from
+	// ProbeRatio to full over [Spec.RecoverDuration], closing when the round
+	// elapses with the ratio under threshold and re-opening the moment it rises
+	// above it. It ignores the slow-call pair and [Spec.HalfOpenTrials] — the ramp
+	// replaces the trial count.
+	StrategySmoothErrorRate Strategy = "smooth-error-rate"
 )
 
 // Permit is proof that one call was admitted by a specific state of a breaker.
@@ -179,6 +190,19 @@ type Spec struct {
 	// cool-down) when the round outlives it, so a lost or hung trial cannot pin
 	// the breaker half-open forever.
 	HalfOpenTimeout time.Duration
+
+	// ProbeRatio and RecoverDuration configure [StrategySmoothErrorRate]'s
+	// gradual recovery; every other strategy ignores them.
+	//
+	// ProbeRatio is the fraction of traffic admitted while Open as probes,
+	// in (0, 1). A breaker that admits nothing while open could never observe
+	// recovery, so it must be positive.
+	ProbeRatio float64
+
+	// RecoverDuration is the half-open ramp window: admission climbs from
+	// ProbeRatio to full over it, and the breaker closes when it elapses with the
+	// failure ratio still under threshold. It must be positive.
+	RecoverDuration time.Duration
 }
 
 // Breaker is one circuit breaker: the open/half-open state machine plus the
@@ -195,6 +219,20 @@ type Breaker struct {
 	openDuration    time.Duration
 	halfOpenTrials  int
 	halfOpenTimeout time.Duration
+
+	// Gradual recovery ([StrategySmoothErrorRate] only). progressive switches the
+	// Open/HalfOpen behaviour from a fixed trial count to a probabilistic ramp
+	// between probeRatio and full over recoverDuration; the failure-ratio fields
+	// are the values the progressive decisions compare against, read from the
+	// strategy's live window. randFloat is the admission coin, replaceable in
+	// tests.
+	progressive     bool
+	probeRatio      float64
+	recoverDuration time.Duration
+	failureRate     float64
+	minSamples      int
+	ratioer         ratioReporter
+	randFloat       func() float64
 
 	// mu guards every mutable field below.
 	mu sync.Mutex
@@ -262,13 +300,26 @@ func New(spec Spec) (*Breaker, error) {
 		openDuration = defaultOpenDuration
 	}
 	halfOpenTrials := max(spec.HalfOpenTrials, 1) // anything below 2 means a single trial
-	return &Breaker{
+	b := &Breaker{
 		openDuration:    openDuration,
 		halfOpenTrials:  halfOpenTrials,
 		halfOpenTimeout: spec.HalfOpenTimeout,
 		gen:             1, // the zero Permit carries gen 0 and is never accepted
 		strategy:        c,
-	}, nil
+		randFloat:       rand.Float64,
+	}
+	if spec.Strategy == StrategySmoothErrorRate {
+		b.progressive = true
+		b.probeRatio = spec.ProbeRatio
+		b.recoverDuration = spec.RecoverDuration
+		b.failureRate = spec.FailureRate
+		b.minSamples = spec.MinSamples
+		if b.minSamples <= 0 {
+			b.minSamples = 1
+		}
+		b.ratioer = c.(ratioReporter) // the smooth strategy always reports its ratio
+	}
+	return b, nil
 }
 
 // Stats returns a read-only snapshot of the breaker's state and per-instance
@@ -290,6 +341,26 @@ func (b *Breaker) Stats() Stats {
 func (b *Breaker) Allow() (Permit, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+
+	if b.progressive {
+		// Gradual recovery: Open admits a small probe fraction and half-open
+		// ramps admission from ProbeRatio toward full. The state transitions are
+		// outcome-driven in [Breaker.recordProgressive], not here.
+		switch b.state {
+		case StateClosed:
+			return Permit{gen: b.gen}, true
+		case StateOpen:
+			if b.randFloat() < b.probeRatio {
+				return Permit{gen: b.gen}, true
+			}
+			return Permit{}, false
+		case StateHalfOpen:
+			if b.randFloat() < b.progressiveRatio() {
+				return Permit{gen: b.gen}, true
+			}
+			return Permit{}, false
+		}
+	}
 
 	// Apply the time-driven transitions first: Open→HalfOpen once the cool-down
 	// elapses, and — only when a HalfOpenTimeout is configured — HalfOpen→Open
@@ -331,6 +402,11 @@ func (b *Breaker) Record(p Permit, success bool, duration time.Duration) {
 	defer b.mu.Unlock()
 	if p.gen == 0 || p.gen != b.gen {
 		return // the state that admitted this call no longer exists
+	}
+
+	if b.progressive {
+		b.recordProgressive(success, duration)
+		return
 	}
 
 	switch b.state {
@@ -376,6 +452,55 @@ func (b *Breaker) RecordIgnored(p Permit) {
 	}
 }
 
+// recordProgressive folds an outcome for a [StrategySmoothErrorRate] breaker.
+// Unlike the trial model, every admitted call (Closed, an Open probe, or a
+// half-open ramp call) feeds the window, and the state is driven by the live
+// failure ratio:
+//   - Closed trips to Open once the ratio reaches the threshold with enough
+//     samples.
+//   - Open returns to HalfOpen once the unit looks healthy again — the ratio is
+//     under threshold and either enough samples arrived or the cool-down
+//     elapsed — beginning a fresh recover window.
+//   - HalfOpen re-opens the moment the ratio reaches the threshold, and closes
+//     (resetting the window) once the recover window elapses while healthy.
+func (b *Breaker) recordProgressive(success bool, duration time.Duration) {
+	b.strategy.record(success, duration) // keep the window fresh in every state
+	rate, total := b.ratioer.ratio()
+	healthy := rate < b.failureRate
+
+	switch b.state {
+	case StateClosed:
+		if !healthy && total >= float64(b.minSamples) {
+			b.toOpen()
+		}
+	case StateOpen:
+		if healthy && (total >= float64(b.minSamples) || time.Since(b.openedAt) >= b.openDuration) {
+			b.toHalfOpen()
+		}
+	case StateHalfOpen:
+		if !healthy {
+			b.toOpen()
+			return
+		}
+		if time.Since(b.halfOpenStartedAt) >= b.recoverDuration {
+			b.toClosed()
+		}
+	}
+}
+
+// progressiveRatio is the fraction of traffic a progressive half-open round
+// admits right now: it climbs from ProbeRatio to 1 over RecoverDuration.
+func (b *Breaker) progressiveRatio() float64 {
+	if b.recoverDuration <= 0 {
+		return 1
+	}
+	elapsed := time.Since(b.halfOpenStartedAt)
+	if elapsed >= b.recoverDuration {
+		return 1
+	}
+	return b.probeRatio + (1-b.probeRatio)*float64(elapsed)/float64(b.recoverDuration)
+}
+
 // One transition is one function: it owns the state change and every field the
 // transition derives from it (generation, counters, the state's start time), so
 // a transition is defined exactly once and callers only say where the circuit
@@ -395,7 +520,9 @@ func (b *Breaker) toOpen() {
 }
 
 // toHalfOpen opens a fresh half-open round: a bounded channel of trial
-// permits, timed for the optional HalfOpenTimeout safety valve (see Allow).
+// permits, timed for the optional HalfOpenTimeout safety valve (see Allow). A
+// progressive breaker has no trial budget — it ramps admission by ratio — so it
+// leaves halfOpenPermits nil.
 func (b *Breaker) toHalfOpen() {
 	now := time.Now()
 	b.state = StateHalfOpen
@@ -403,6 +530,10 @@ func (b *Breaker) toHalfOpen() {
 	b.halfOpenPassed = 0
 	b.halfOpenStartedAt = now
 	b.halfOpens++
+	if b.progressive {
+		b.halfOpenPermits = nil
+		return
+	}
 	b.halfOpenPermits = make(chan struct{}, b.halfOpenTrials)
 	for range b.halfOpenTrials {
 		b.halfOpenPermits <- struct{}{}

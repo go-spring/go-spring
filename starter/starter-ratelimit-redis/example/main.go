@@ -36,13 +36,13 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 
-	// Blank-import both starters: starter-go-redis publishes the *goredis.Client
-	// bean named by spring.ratelimit.redis.client, and starter-ratelimit-redis
+	// Blank-import both starters: starter-redigo publishes the *gredis.Client
+	// bean named by spring.redis-ratelimit.client, and starter-ratelimit-redis
 	// contributes the Redis-backed limiter provider — the one the resilience
 	// manager injects, in place of the private per-executor budgets a container
 	// with no store bean gets.
-	_ "go-spring.org/starter-go-redis"
 	_ "go-spring.org/starter-ratelimit-redis"
+	_ "go-spring.org/starter-redigo"
 )
 
 // The budget under test, configured as a governance rule in conf/governance.yaml:

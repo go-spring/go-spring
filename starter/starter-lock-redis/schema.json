@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "spring.lock",
+  "type": "object",
+  "description": "spring.lock.<name> holds one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=redis). Each instance is configured in full (there is no spring.lock.default bucket). No other key belongs directly under spring.lock.",
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "backend": {
+        "type": "string",
+        "const": "redis",
+        "description": "Selects this instance's implementation; only backend=redis entries belong to this starter."
+      },
+      "client": {
+        "type": "string"
+      },
+      "ttl": {
+        "type": "string",
+        "description": "Duration string, e.g. '5s', '1m', '1h'",
+        "default": "30s"
+      },
+      "renew-interval": {
+        "type": "string",
+        "description": "Duration string, e.g. '5s', '1m', '1h'",
+        "default": "0"
+      },
+      "retry-interval": {
+        "type": "string",
+        "description": "Duration string, e.g. '5s', '1m', '1h'",
+        "default": "100ms"
+      },
+      "key-prefix": {
+        "type": "string",
+        "default": ""
+      }
+    }
+  }
+}

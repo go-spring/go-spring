@@ -3,6 +3,7 @@ module go-spring.org/starter-config-k8s
 go 1.26.1
 
 require (
+	go-spring.org/starter-k8s v0.0.0
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
 	go-spring.org/stdlib v0.1.7
@@ -80,4 +81,7 @@ require (
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
 
-replace go-spring.org/cloud => ../../cloud
+replace (
+	go-spring.org/cloud => ../../cloud
+	go-spring.org/starter-k8s => ../starter-k8s
+)

@@ -15,9 +15,11 @@
  */
 
 // driver.go is the "construction seam" concept: the Driver interface + the
-// bundled DefaultDriver, which owns the raw connection assembly (URL/options/auth/
-// TLS + nats.Connect) and wraps the result into the exported *Conn (identity +
-// JetStream context). It mirrors starter-memcached's driver.go.
+// bundled DefaultDriver. The base driver owns the complete generic assembly —
+// options, connect, the startup probe and construction logging — and a custom
+// driver composes it by calling [DefaultDriver.Dial] with its own extra options.
+// The direction beans assemble their governance on top of the connection the
+// driver returns.
 
 package StarterNats
 
@@ -25,28 +27,32 @@ import (
 	"context"
 
 	"github.com/nats-io/nats.go"
-	"github.com/nats-io/nats.go/jetstream"
 	"go-spring.org/cloud/governance"
-	observability "go-spring.org/cloud/governance/dataplane/outbound/observe"
+	"go-spring.org/cloud/messaging/connstate"
 	"go-spring.org/log"
-	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
+)
+
+// Connection-state values the counter and the log lines share.
+const (
+	connDisconnected = "disconnected"
+	connReconnected  = "reconnected"
+	connClosed       = "closed"
 )
 
 // Driver interface defines how to create a NATS connection. It is an OPTIONAL
 // CONTAINER BEAN: a company or umbrella starter may provide its own Driver bean
-// (its constructor returns StarterNats.Driver); when none is present,
-// starter-nats falls back to the bundled [DefaultDriver] inside connection
-// assembly. A custom driver is a bean, so it may inject the configuration/beans
+// (its constructor returns StarterNats.Driver); when none is present, the
+// starter registers the bundled [DefaultDriver] as the default Driver bean
+// (OnMissingBean), so the injected parameter is never nil. A custom driver is a
+// bean, so it may inject the configuration/beans
 // it needs — e.g. company config bound from a properties file at wiring time.
 //
-// CreateClient returns the module's exported [Conn] — the wrapper apps inject —
-// not the raw *nats.Conn, so a driver takes part in the type the rest of the
-// ecosystem sees and future wrapper capabilities are reachable from it. It
-// returns the connection COMPLETE: the identity, the JetStream context (when
-// enabled) and the resilience executor are all applied while it is built — see
-// [NewConn], which fixes the identity and the governance exec — and nothing
-// patches the connection afterwards.
+// CreateConn returns the dialed *nats.Conn. The connection is complete when
+// returned — options/auth/TLS applied, the startup probe done — and the
+// direction beans keep it private and assemble their chains over it; it is never
+// handed to applications. name is the instance name, used by the construction
+// logs.
 //
 // center supplies the container's facilities (see [governance.Runtime]); it is
 // one object rather than a parameter per capability so this interface — which
@@ -54,36 +60,33 @@ import (
 // driver that has no use for one of its authorities simply ignores it.
 //
 // At most one Driver bean is expected per process; every connection under
-// ${spring.nats} is built through it, and per-instance differences are expressed
-// through [Config].
+// ${spring.messaging.publisher|consumer} is built through it, and per-instance
+// differences are expressed through [PublisherConfig] / [ConsumerConfig].
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Conn, error)
+	CreateConn(ctx context.Context, name string, c ConnConfig, runtime *governance.Runtime) (*nats.Conn, error)
 }
 
-// DefaultDriver is the default implementation of the Driver interface. Observe
-// is the observability adapter the starter injects; nil uses the package default.
+// DefaultDriver is the base driver. It owns the complete generic assembly and
+// is meant to be composed, not rewritten: a company driver embeds it and calls
+// [DefaultDriver.Dial] with its own extra options, inheriting the option
+// assembly, the startup probe and the construction logging. Observe is the
+// observability adapter the starter injects; nil uses the package default.
 type DefaultDriver struct {
-	Observe Observer
-	Ops     observability.Metrics
+	Observe connstate.Observer
 }
 
-// CreateClient dials NATS from the provided configuration and wraps the
-// connection into a [Conn]. It owns the raw connection assembly — the
-// name/reconnect/timeout options, the async error/disconnect/reconnect/close
-// handlers (which both log and count, see connStateCounter), the user/token/
-// creds/nkey auth and TLS — and then hands the raw connection to [NewConn], which
-// fixes its identity and applies the center's facilities.
+// Options assembles the generic connection options: the name/reconnect/timeout
+// options, the async error/disconnect/reconnect/close handlers (which both log
+// and count, see connStateCounter), the user/token/creds/nkey auth and TLS. A
+// custom driver appends its own options after these and calls [DefaultDriver.Dial].
 //
-// A custom Driver that omits the handlers therefore reports no connection-layer
-// events at all, rather than losing them to a starter-side override: nats.Conn's
-// Set*Handler methods replace a slot, so the two cannot be layered.
-func (d DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Conn, error) {
+// nats.Conn's Set*Handler methods replace a slot rather than layering, so a
+// custom driver cannot add handlers on top of these: it either keeps the base
+// options or replaces the handlers outright.
+func (d DefaultDriver) Options(ctx context.Context, c ConnConfig) ([]nats.Option, error) {
 	// Connection-layer events are counted as well as logged, from this one
 	// place (see connStateCounter for why the pair cannot be split).
-	connState, err := newConnStateCounterWith(d.Observe)
-	if err != nil {
-		return nil, err
-	}
+	connState := connstate.NewCounter(natsSystem, d.Observe)
 	opts := []nats.Option{
 		nats.Name(c.Name),
 		nats.MaxReconnects(c.MaxReconnects),
@@ -97,15 +100,15 @@ func (d DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *gove
 			log.Error(ctx, log.TagAppDef, err, "nats async error", log.String("subject", subj))
 		}),
 		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
-			log.Warn(ctx, log.TagAppDef, "nats disconnected", append(connState.record(ctx, connDisconnected),
+			log.Warn(ctx, log.TagAppDef, "nats disconnected", append(connState.Record(ctx, connDisconnected),
 				log.Err(err))...)
 		}),
 		nats.ReconnectHandler(func(nc *nats.Conn) {
-			log.Info(ctx, log.TagAppDef, "nats reconnected", append(connState.record(ctx, connReconnected),
+			log.Info(ctx, log.TagAppDef, "nats reconnected", append(connState.Record(ctx, connReconnected),
 				log.String("url", nc.ConnectedUrl()))...)
 		}),
 		nats.ClosedHandler(func(_ *nats.Conn) {
-			log.Info(ctx, log.TagAppDef, "nats connection closed", connState.record(ctx, connClosed)...)
+			log.Info(ctx, log.TagAppDef, "nats connection closed", connState.Record(ctx, connClosed)...)
 		}),
 	}
 	if c.Username != "" {
@@ -136,85 +139,43 @@ func (d DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *gove
 			opts = append(opts, nats.Secure())
 		}
 	}
-
-	nc, err := nats.Connect(c.URL, opts...)
-	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "nats connect failed", log.String("url", c.URL))
-		return nil, errutil.Explain(err, "failed to connect nats: %s", c.URL)
-	}
-	// NewConn is the only way to build a Conn: identity and the governance
-	// executor are both applied here, so the driver returns a connection that is
-	// complete (see [Driver]).
-	conn := NewConn(nc, c.URL, runtime.Traffic, d.Ops)
-	// JetStream is derived from the same connection rather than opening a second
-	// one, and it is part of the assembled client: a failure here discards the
-	// connection rather than leaking it.
-	if c.JetStream.Enabled {
-		js, err := jetstream.New(nc)
-		if err != nil {
-			log.Error(ctx, log.TagAppDef, err, "nats create jetstream context failed")
-			nc.Close()
-			return nil, errutil.Explain(err, "failed to create jetstream context")
-		}
-		conn.JetStream = js
-	}
-	return conn, nil
+	return opts, nil
 }
 
-// newConn creates a NATS connection via the Driver bean — falling back to the
-// bundled [DefaultDriver] when no company Driver bean is present — which owns the
-// raw connection assembly (options/auth/TLS + nats.Connect) and returns the
-// connection already wrapped (identity, governance, and the JetStream context
-// when enabled). Connection-layer events (async errors, disconnect,
-// reconnect, close) are bridged into go-spring's log by the driver's handlers so
-// they show up alongside app logs.
+// Dial gives a complete connection: the base [DefaultDriver.Options] plus extra,
+// nats.Connect, the optional startup probe and the construction logs. A custom
+// driver composes it:
 //
-// center is the runtime the container injects — the family's sole
-// injection point; the ctor hands it to the driver, which passes it to
-// [NewConn] — so the connection is assembled complete in one step, with the
-// resilience manager required: the container supplies it via the governance
-// center, so a center without one fails at construction.
-func newConn(ctx *gs.ContextProvider, name string, c Config, d Driver,
-	runtime *governance.Runtime, obs Observer, ops observability.Metrics) (*Conn, error) {
-	// The connection's identity rides on a context derived here: every line
-	// below carries it without repeating it. The provider's own context is left
-	// alone — that one is the shared application context, not this
-	// constructor's.
-	cctx := log.WithFields(ctx.Context, log.String("url", c.URL))
-
+//	func (d CorpDriver) CreateConn(ctx context.Context, name string, c ConnConfig, rt *governance.Runtime) (*nats.Conn, error) {
+//		return d.DefaultDriver.Dial(ctx, name, c, nats.UserInfo(user, pass))
+//	}
+func (d DefaultDriver) Dial(ctx context.Context, name string, c ConnConfig, extra ...nats.Option) (*nats.Conn, error) {
+	cctx := log.WithFields(ctx, log.String("url", c.URL), log.String("name", name))
 	log.Debug(cctx, log.TagAppDef, "creating nats connection", func() []log.Field {
-		return []log.Field{
-			log.String("name", c.Name),
-		}
+		return []log.Field{log.String("name", c.Name)}
 	})
-
-	// No company Driver bean → fall back to the bundled default assembly.
-	if d == nil {
-		d = DefaultDriver{Observe: obs, Ops: ops}
-	}
-	conn, err := d.CreateClient(ctx.Context, c, runtime)
+	opts, err := d.Options(cctx, c)
 	if err != nil {
-		log.Error(cctx, log.TagAppDef, err, "nats: create client failed")
-		return nil, errutil.Explain(err, "failed to create nats client: %s", c.URL)
+		log.Error(cctx, log.TagAppDef, err, "nats: create connection failed")
+		return nil, errutil.Explain(err, "failed to create nats connection: %s", c.URL)
 	}
-	// The Driver returned the connection complete — identity, governance and (when
-	// enabled) JetStream all applied while it was built. There is no Init hook and
-	// nothing else runs after this — the bean is complete when this ctor returns.
-	// Fail fast (opt-in, e.g. ping=true): confirm the live connection state
-	// before publishing the bean, so a connection that died between the dial and
-	// the end of assembly surfaces during boot rather than on the first publish.
-	// HealthCheck goes straight to the bare client on purpose: it is a
-	// connectivity check, not business traffic, so it must not open a span or
-	// spend limiter/breaker budget. A failure abandons the connection, so release
-	// what was just applied. With ping unset the check is skipped and a dropped
-	// connection only surfaces on first use.
-	if c.Ping {
-		if err := HealthCheck(ctx.Context, conn); err != nil {
-			log.Error(cctx, log.TagAppDef, err, "nats: check connectivity at startup failed")
-			_ = conn.Close()
-			return nil, errutil.Explain(err, "nats: startup connectivity check failed: %s", c.URL)
-		}
+	nc, err := nats.Connect(c.URL, append(opts, extra...)...)
+	if err != nil {
+		log.Error(cctx, log.TagAppDef, err, "nats connect failed", log.String("url", c.URL))
+		return nil, errutil.Explain(err, "failed to connect nats: %s", c.URL)
+	}
+	if c.Ping && !nc.IsConnected() {
+		err := errutil.Explain(nil, "nats: connection is not established")
+		log.Error(cctx, log.TagAppDef, err, "nats: check connectivity at startup failed")
+		_ = nc.Drain()
+		return nil, errutil.Explain(err, "nats: startup connectivity check failed: %s", c.URL)
 	}
 	log.Info(cctx, log.TagAppDef, "create nats connection success")
-	return conn, nil
+	return nc, nil
+}
+
+// CreateConn dials NATS with the base options only. Governance is not applied
+// here: it belongs to the direction beans, which own their chains.
+func (d DefaultDriver) CreateConn(ctx context.Context, name string, c ConnConfig, _ *governance.Runtime) (*nats.Conn, error) {
+	return d.Dial(ctx, name, c)
 }

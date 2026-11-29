@@ -8,8 +8,8 @@ Go-Spring 限流阶段的 Redis 计数器后端：贡献一份
 ## 功能
 
 - 只贡献一个名为 `redis:token-bucket` 的 `ratelimit.Provider` bean，建立在
-  [`spring.ratelimit.redis.client`](#配置方式) 所指名的 `*goredis.Client` bean 之上。
-- 不需要让谁让位：容器里没有 `redis:token-bucket` provider 时，每个 executor 用自己持有的一份
+  [`spring.redis-ratelimit.client`](#配置方式) 所指名的 `*gredis.Client` bean 之上。
+- 不需要让谁让位：容器里没有贡献该 kind 的 provider 时，每个 executor 用自己持有的一份
   预算计数（"一份预算覆盖该 label 的所有调用方"依然成立——manager 按 label 建一份 executor）。
   贡献本存储就是全部的开关：resilience driver 会注入它，它构建的每个 executor 从此花同一个
   共享预算——限流由计数器构成，而不由 executor 构成。改变的只是预算能扩多宽，覆盖范围不变。
@@ -21,12 +21,12 @@ Go-Spring 限流阶段的 Redis 计数器后端：贡献一份
 ## 配置方式
 
 ```properties
-# redis 客户端（starter-go-redis）
-spring.go-redis.instances.cache.addr=127.0.0.1:6379
+# redis 客户端（starter-redigo）
+spring.redis.cache.backend=redigo
+spring.redis.cache.addr=127.0.0.1:6379
 
-# 唯一一个 key：哪个 *goredis.Client bean 提供共享计数器。必填——
-# 值为空即装配失败。
-spring.ratelimit.redis.client=cache
+# 指名提供共享计数器的 *gredis.Client bean。必填——值为空即装配失败。
+spring.redis-ratelimit.client=cache
 ```
 
 配置块存在即打开本 starter；只 import 未配置则什么都不贡献，每个 executor 保持自己的私有预算。限流参数
@@ -65,10 +65,11 @@ err := exec.Execute(ctx, chain.Operation{}, func(context.Context) error { return
 
 ## 测试
 
-`go test ./...` 用 miniredis 覆盖共享预算语义（两个存储对同一 Redis）、scope 隔离、批量
-全有或全无、零速率直通、并发放行数和 key TTL，以及装配契约：配置后贡献 `ratelimit.Provider`
-bean、未配置则不贡献，client 名为空时启动失败。[example](example) 提供 docker 冒烟脚本（`example/check.sh`），
-两个"副本"共享一个预算打真实 Redis。
+`go test ./...` 是纯单测：装配契约（配置后贡献 `redis:token-bucket`，未配置不贡献，client 为空则启动失败），
+以及在 `cloud/redis` 里对"我们发给 Redis 的东西"的断言（针对 `ratelimit:<scope>` key 的 EVALSHA、
+策略的 rate/burst/请求数、NOSCRIPT 时回退 EVAL、空预算时完全不碰 Redis）。只有 Redis 能回答的——
+跨副本共享预算、批量原子性、TTL 到期、并发下的放行数——由 [example](example) 的 docker 冒烟脚本
+（`example/check.sh`）负责：两个"副本"打真实 Redis，自断言预算与补充恢复。
 
 ## 设计说明
 

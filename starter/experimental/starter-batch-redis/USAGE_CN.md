@@ -6,10 +6,11 @@
 批量语义本身（JobExecution / StepExecution、chunk 模型、断点续跑）属于
 `go-spring.org/cloud/experimental/batch`——本文只讲 Redis 后端与 go-spring 接线。
 
-**激活方式**：任一 `spring.batch-repository.instances.*` key。空导入本包后，每个条目注册一个
-`batch.JobRepository`（starter.go:51-70）；每个条目复用 starter-go-redis 发布的
-`*redis.Client` bean。本 starter 不持有自己的连接——Contributor 形态（starter.go:23-28）：
-把 Redis 换成 SQL 后端只需换一个空导入。
+**激活方式**：任一声明 `backend=redis` 的 `spring.batch-repository.*` 条目。
+`conf.BindByBackend` 只认领这些条目，其他 backend 的条目会被跳过且不做本 schema 校验。
+空导入本包后，每个被认领的条目注册一个 `batch.JobRepository`；每个条目复用 starter-redigo
+发布的 `*gredis.Client` bean。本 starter 不持有自己的连接——Contributor 形态
+（starter.go:23-28）：把 Redis 换成 SQL 后端只需换一个空导入。
 
 ---
 
@@ -32,11 +33,10 @@ demo/
 
 ```
 require (
-    github.com/redis/go-redis/v9   latest
     go-spring.org/spring           v1.3.x
     go-spring.org/starter-batch    latest
     go-spring.org/starter-batch-redis latest
-    go-spring.org/starter-go-redis latest
+    go-spring.org/starter-redigo latest
 )
 ```
 
@@ -49,7 +49,7 @@ import (
     "go-spring.org/spring/gs"
     _ "go-spring.org/starter-batch"
     _ "go-spring.org/starter-batch-redis"   // 贡献 Redis JobRepository
-    _ "go-spring.org/starter-go-redis"      // 贡献 *redis.Client beans
+    _ "go-spring.org/starter-redigo"      // 贡献 *gredis.Client beans
 )
 
 func main() { gs.Run() }
@@ -63,7 +63,7 @@ package main
 import (
     "context"
 
-    "github.com/redis/go-redis/v9"
+    gredis "go-spring.org/cloud/redis"
     "go-spring.org/cloud/experimental/batch"
     "go-spring.org/spring/gs"
     StarterBatch "go-spring.org/starter-batch"
@@ -72,7 +72,7 @@ import (
 // reconcileJob 需要活的 client，因此不能写成 batch.Provide(name, steps...)——
 // 在 Build 里 autowire client 并构建 ChunkStep（与冒烟示例同形态）。
 type reconcileJob struct {
-    Client *redis.Client `autowire:"cache"`
+    Client *gredis.Client `autowire:"cache"`
 }
 
 func (j *reconcileJob) JobName() string { return "reconcile" }
@@ -107,13 +107,15 @@ func init() {
 **conf/app.properties** —— 全量配置面：
 
 ```properties
-# --- redis client（starter-go-redis 命名空间）----------------------------------
-spring.go-redis.instances.cache.addr=127.0.0.1:6379
+# --- redis client（starter-redigo 命名空间）----------------------------------
+spring.redis.cache.backend=redigo
+spring.redis.cache.addr=127.0.0.1:6379
 
-# --- 本 starter：每个 spring.batch-repository.instances.<name> 条目一个 repository ------
-spring.batch-repository.instances.main.client=cache
-spring.batch-repository.instances.main.key-prefix=demo:batch:
-spring.batch-repository.instances.main.ttl=24h
+# --- 本 starter：每个 spring.batch-repository.<name> 条目一个 repository ------
+spring.batch-repository.main.backend=redis
+spring.batch-repository.main.client=cache
+spring.batch-repository.main.key-prefix=demo:batch:
+spring.batch-repository.main.ttl=24h
 
 # --- batch runner（starter-batch 命名空间）——按名引用 repository --------------
 spring.batch.repository=redis.main
@@ -141,18 +143,18 @@ redis-cli --scan --pattern 'demo:batch:*'     # job:<sha1>、steps:<id>、seq �
 ### 2.1 Bean 生命周期
 
 ```
-import starter-go-redis + starter-batch + starter-batch-redis
-  ├─ go-redis: gs.Group("${spring.go-redis}") → *redis.Client bean "cache"
-  ├─ batch-redis: gs.Module(OnProperty("spring.batch-repository"), BindEach)
+import starter-redigo + starter-batch + starter-batch-redis
+  ├─ redigo: gs.Group("${spring.redis}") → *gredis.Client bean "cache"
+  ├─ batch-redis: gs.Module(OnProperty("spring.batch-repository"), BindByBackend)
   │     └─ 每个条目 <name>: Provide(newRedisRepository, ValueArg(c), TagArg(<client>))
   │                        .Name(<name>).Export(batch.JobRepository)   starter.go:64-67
   └─ batch: Launcher + Server bean，OnBean[JobDefinition]() 门控
 
 gs.Run()
-  ├─ 配置绑定：${spring.batch-repository.instances.<name>} → Config（client / key-prefix / ttl）
+  ├─ 配置绑定：${spring.batch-repository.<name>} → Config（client / key-prefix / ttl）
   ├─ fail-fast #1：client=="" → 启动报错 "instance %q missing required property"
   │                （starter.go:57-60——绝不静默回退默认 client）
-  ├─ 装配：TagArg(c.Client) 按名注入 *redis.Client（repository 与 redis 实例的
+  ├─ 装配：TagArg(c.Client) 按名注入 *gredis.Client（repository 与 redis 实例的
   │         接缝；starter.go:62-64）
   ├─ Launcher.Init：pickRepository 解析 spring.batch.repository（launcher.go:164-185）；
   │         名字不存在 → fail-fast；0 个 repo → 回退内存（有日志）；
@@ -202,11 +204,12 @@ gs.Run()
 
 ## 3. 逐 key 行为参考
 
-### 3.1 本 starter —— `spring.batch-repository.instances.<name>.*`（3 个 key）
+### 3.1 本 starter —— `spring.batch-repository.<name>.*`（4 个 key）
 
 | Key | 类型 | 默认 | 行为 / 联动 | 配错后果 |
 |-----|------|------|------------|----------|
-| `<name>.client` | string | — | **必填**。`spring.go-redis.instances.<client>` 下 `*redis.Client` bean 的名字；由 `gs.TagArg` 注入（starter.go:64）。⚠ 联动：go-redis 侧必须存在同名实例。 | 空 → 启动失败 "missing required property"（fail-fast，starter.go:57-60）；错名 → 容器 bean 查找报错。 |
+| `<name>.backend` | string | — | 必须为 `redis`,标记该条目归本 starter 所有。 | 缺失/为空 → **启动失败**(`conf.BindByBackend` 要求必填);其他值 → 条目被跳过。 |
+| `<name>.client` | string | — | **必填**。`spring.redis.<client>` 下 `*gredis.Client` bean 的名字；由 `gs.TagArg` 注入（starter.go:64）。⚠ 联动：redigo 侧必须存在同名实例。 | 空 → 启动失败 "missing required property"（fail-fast，starter.go:57-60）；错名 → 容器 bean 查找报错。 |
 | `<name>.key-prefix` | string | "" | 前置到 `job:`/`steps:`/`seq`。多个应用共用一个 Redis 时用不同前缀隔离。⚠ 改前缀会孤儿化旧历史——续跑变成全新开始。 | 前缀冲突 → 跨应用互相续跑、数据损坏。 |
 | `<name>.ttl` | duration | 0 | `>0` → 每次写入追加并**刷新** EXPIRE，长 step 靠刷新保活（`redisrepo.go:113-121`）。0 永久保留（重启窗口不设限）。 | 过小 → 记录中途过期：过期后重启从头重放。 |
 
@@ -219,7 +222,7 @@ gs.Run()
 | `spring.batch.jobs.<job>.run-on-startup` | false | 就绪后启动一次 `<job>`。 | 配置了 job 但无 JobDefinition bean → 启动失败（launcher.go:97-103）。 |
 | `spring.batch.jobs.<job>.params.*` | — | 实例身份：改参数是**新建实例**，不是重启旧的（starter-batch/config.go:58-61）。 | 换日期重试 → 旧未完成实例永远未完成（ttl=0 时还泄漏 key）。 |
 
-⚠ 命名空间拆分是设计使然：repository 绑定在 `spring.batch-repository.instances.<name>` 下，因为
+⚠ 命名空间拆分是设计使然：repository 绑定在 `spring.batch-repository.<name>` 下，因为
 runner 拥有 `spring.batch.*` 用于 job/step/chunk 配置（`config.go:27-31`）。
 `spring.batch.repository`（单数，runner 侧）引用的是一个 **bean 名**，不是配置条目：bean 名为
 `redis.<name>`——本 starter 的后端限定词加上配置实例名——因为 `batch.JobRepository` 是可替换接缝，
@@ -269,7 +272,7 @@ PHASE=2 go run .   # 新进程，同一 (name, params) → 续跑；打印
 
 本 starter 在 `_app_def` tag 下以 Debug 级打印 repository 创建（starter.go:61）：
 `creating batch redis repository name=… client=… keyPrefix=…`。运行/提交日志（`batch:`，
-`_app_batch`）与 redis 健康检查/指标分别来自 starter-batch 与 starter-go-redis——本 starter
+`_app_batch`）与 redis 健康检查/指标分别来自 starter-batch 与 starter-redigo——本 starter
 不贡献 indicator 也不贡献 metrics。
 
 ---
@@ -278,7 +281,7 @@ PHASE=2 go run .   # 新进程，同一 (name, params) → 续跑；打印
 
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
-| 启动失败 "instance %q missing required property %q" | `spring.batch-repository.instances.<name>.client` 为空 | 补上；刻意没有默认 client（starter.go:53-60）。 |
+| 启动失败 "instance %q missing required property %q" | `spring.batch-repository.<name>.client` 为空 | 补上；刻意没有默认 client（starter.go:53-60）。 |
 | 启动失败 "no batch.JobRepository bean of that name" | `spring.batch.repository` 拼错，或 batch-repository 条目未注册 | 检查 OnProperty 激活 key 拼写（`spring.batch-repository`，带连字符）。 |
 | 启动失败 "N batch.JobRepository beans present but spring.batch.repository is empty" | 导入多个 repository starter 且未命名 | 用 `spring.batch.repository` 指名（launcher.go:183-185）。 |
 | 重启后全部重放 | key-prefix 改过、ttl 过期、或参数变了（新实例） | 保持 prefix/参数稳定；重启窗口不设限用 ttl=0。 |

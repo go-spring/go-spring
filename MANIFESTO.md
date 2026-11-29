@@ -98,7 +98,7 @@ Stage 不允许"顺手做点别的事" —— 依赖必须显式,产物必须声
 
 ### 3. Skill Starter — Stage 实现的可分发打包
 
-跟 `starter-go-redis` 之于 Go-Spring 一样,Skill Starter 是**一批 Stage 实现的打包**,可以通过 `go get`、插件市场或类似机制分发。
+跟 `starter-redigo` 之于 Go-Spring 一样,Skill Starter 是**一批 Stage 实现的打包**,可以通过 `go get`、插件市场或类似机制分发。
 
 一个典型 Starter 可能声明:
 

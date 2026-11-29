@@ -316,7 +316,7 @@ so for a real drill swap in starter-lock-redis:
 
 ```bash
 docker run -d -p 6379:6379 redis:7
-# configure spring.lock.instances.redis... and inject that lock.Locker bean into the job, then:
+# configure spring.lock.<name>.backend=redis ... and inject that lock.Locker bean into the job, then:
 go run . & go run . & wait
 # exactly one process logs "job \"cleanup\" ran"; the other logs nothing for it
 ```

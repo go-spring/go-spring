@@ -49,25 +49,3 @@ type discoveryKV interface {
 	Get(ctx context.Context, key string, opts ...clientv3.OpOption) (*clientv3.GetResponse, error)
 	Watch(ctx context.Context, key string, opts ...clientv3.OpOption) clientv3.WatchChan
 }
-
-// etcdClient adapts *clientv3.Client to both interfaces. Put is the only method
-// that needs writing: the client's own Put takes the lease as a
-// clientv3.WithLease OpOption, and an OpOption wraps an Op whose fields are
-// unexported, so nothing outside the package can read back which lease a write
-// was bound to — a double included. Taking the LeaseID directly puts the one
-// value the registry actually chooses into the signature. Everything else is
-// promoted from the embedded client unchanged.
-type etcdClient struct{ *clientv3.Client }
-
-// Put writes val under key bound to lease. See the type comment for why the
-// lease is a parameter here and an OpOption on the client.
-func (c etcdClient) Put(ctx context.Context, key, val string, lease clientv3.LeaseID) (*clientv3.PutResponse, error) {
-	return c.Client.Put(ctx, key, val, clientv3.WithLease(lease))
-}
-
-// compile-time contract: the adapter is the production implementation of both
-// seams, and the backend hands the same value to both halves.
-var (
-	_ registryKV  = etcdClient{}
-	_ discoveryKV = etcdClient{}
-)

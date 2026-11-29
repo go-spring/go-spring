@@ -38,6 +38,8 @@ package StarterDiscoveryK8s
 import (
 	"time"
 
+	k8sstarter "go-spring.org/starter-k8s"
+
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
@@ -93,9 +95,9 @@ type Config struct {
 	// endpointslice mode, which is driven by informer events.
 	RefreshInterval time.Duration `value:"${refresh-interval:=10s}"`
 
-	// Kubeconfig is the path to a kubeconfig file for endpointslice mode. When
-	// empty the in-cluster ServiceAccount config is used. Ignored in dns mode.
-	Kubeconfig string `value:"${kubeconfig:=}"`
+	// Settings carries `kubeconfig` (path to a kubeconfig file; empty uses the
+	// in-cluster ServiceAccount config), bound flat. Ignored in dns mode.
+	k8sstarter.Settings
 
 	// ResyncPeriod is the informer resync period in endpointslice mode. Zero
 	// disables periodic resync (event-driven only). Ignored in dns mode.

@@ -7,10 +7,12 @@ semantics themselves (JobExecution / StepExecution, chunk model, restart-from-la
 `go-spring.org/cloud/experimental/batch` — this document covers the Redis backend and the
 go-spring wiring only.
 
-**Activation**: any `spring.batch-repository.instances.*` key. Blank-importing the package registers one
-`batch.JobRepository` per entry (`starter.go:51-70`); each entry reuses a `*redis.Client` bean
-published by starter-go-redis. The starter holds no connection of its own — it is a Contributor
-archetype (starter.go:23-28): swapping Redis for a SQL backend is a blank-import change.
+**Activation**: any `spring.batch-repository.*` entry declaring `backend=redis`.
+`conf.BindByBackend` claims only those entries, so an entry naming another backend is skipped
+and never validated against this schema. Blank-importing the package registers one
+`batch.JobRepository` per claimed entry; each reuses a `*gredis.Client` bean published by
+starter-redigo. The starter holds no connection of its own — it is a Contributor archetype
+(starter.go:23-28): swapping Redis for a SQL backend is a blank-import change.
 
 ---
 
@@ -34,11 +36,10 @@ demo/
 
 ```
 require (
-    github.com/redis/go-redis/v9   latest
     go-spring.org/spring           v1.3.x
     go-spring.org/starter-batch    latest
     go-spring.org/starter-batch-redis latest
-    go-spring.org/starter-go-redis latest
+    go-spring.org/starter-redigo latest
 )
 ```
 
@@ -51,7 +52,7 @@ import (
     "go-spring.org/spring/gs"
     _ "go-spring.org/starter-batch"
     _ "go-spring.org/starter-batch-redis"   // contributes the Redis JobRepository
-    _ "go-spring.org/starter-go-redis"      // contributes *redis.Client beans
+    _ "go-spring.org/starter-redigo"      // contributes *gredis.Client beans
 )
 
 func main() { gs.Run() }
@@ -65,7 +66,7 @@ package main
 import (
     "context"
 
-    "github.com/redis/go-redis/v9"
+    gredis "go-spring.org/cloud/redis"
     "go-spring.org/cloud/experimental/batch"
     "go-spring.org/spring/gs"
     StarterBatch "go-spring.org/starter-batch"
@@ -75,7 +76,7 @@ import (
 // batch.Provide(name, steps...) — it autowires the client and builds its
 // ChunkStep in Build (same shape as the smoke example's job).
 type reconcileJob struct {
-    Client *redis.Client `autowire:"cache"`
+    Client *gredis.Client `autowire:"cache"`
 }
 
 func (j *reconcileJob) JobName() string { return "reconcile" }
@@ -110,13 +111,15 @@ checkpoint-carrying reader: `../starter-batch/example/main.go:117-145`.)
 **conf/app.properties** — the complete surface:
 
 ```properties
-# --- redis client (starter-go-redis namespace) --------------------------------
-spring.go-redis.instances.cache.addr=127.0.0.1:6379
+# --- redis client (starter-redigo namespace) --------------------------------
+spring.redis.cache.backend=redigo
+spring.redis.cache.addr=127.0.0.1:6379
 
-# --- this starter: one repository per spring.batch-repository.instances.<name> entry ----
-spring.batch-repository.instances.main.client=cache
-spring.batch-repository.instances.main.key-prefix=demo:batch:
-spring.batch-repository.instances.main.ttl=24h
+# --- this starter: one repository per spring.batch-repository.<name> entry ----
+spring.batch-repository.main.backend=redis
+spring.batch-repository.main.client=cache
+spring.batch-repository.main.key-prefix=demo:batch:
+spring.batch-repository.main.ttl=24h
 
 # --- batch runner (starter-batch namespace) — picks the repo up by name -------
 spring.batch.repository=redis.main
@@ -144,18 +147,18 @@ External dependency: one Redis (the only one). No registry, no database.
 ### 2.1 Bean lifecycle
 
 ```
-import starter-go-redis + starter-batch + starter-batch-redis
-  ├─ go-redis: gs.Group("${spring.go-redis}") → *redis.Client bean "cache"
-  ├─ batch-redis: gs.Module(OnProperty("spring.batch-repository"), BindEach)
+import starter-redigo + starter-batch + starter-batch-redis
+  ├─ redigo: gs.Group("${spring.redis}") → *gredis.Client bean "cache"
+  ├─ batch-redis: gs.Module(OnProperty("spring.batch-repository"), BindByBackend)
   │     └─ per entry <name>: Provide(newRedisRepository, ValueArg(c), TagArg(<client>))
   │                        .Name(<name>).Export(batch.JobRepository)   starter.go:64-67
   └─ batch: Launcher + Server beans, gated OnBean[JobDefinition]()
 
 gs.Run()
-  ├─ config bind: ${spring.batch-repository.instances.<name>} → Config (client / key-prefix / ttl)
+  ├─ config bind: ${spring.batch-repository.<name>} → Config (client / key-prefix / ttl)
   ├─ fail-fast #1: client=="" → boot error "instance %q missing required property"
   │                (starter.go:57-60 — no silent default client)
-  ├─ wiring: TagArg(c.Client) injects the named *redis.Client (the seam that ties the
+  ├─ wiring: TagArg(c.Client) injects the named *gredis.Client (the seam that ties the
   │           repository to a redis instance; starter.go:62-64)
   ├─ Launcher.Init: pickRepository resolves spring.batch.repository (launcher.go:164-185);
   │           unknown name → fail-fast; 0 repos → memory fallback (logged);
@@ -208,11 +211,12 @@ single hash deliberately: Save/Find/List are one round-trip each (`redisrepo.go:
 
 ## 3. Per-key behavior reference
 
-### 3.1 This starter — `spring.batch-repository.instances.<name>.*` (3 keys)
+### 3.1 This starter — `spring.batch-repository.<name>.*` (4 keys)
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `<name>.client` | string | — | **Required.** Name of the `*redis.Client` bean under `spring.go-redis.instances.<client>`; injected by `gs.TagArg` (starter.go:64). ⚠ coupled: the go-redis instance must exist under exactly this name. | Empty → boot fails "missing required property" (fail-fast, starter.go:57-60); wrong name → container error on bean lookup. |
+| `<name>.backend` | string | — | Must be `redis`; marks the entry as owned by this starter. | Missing/empty → **boot fails** (`conf.BindByBackend` requires it); another value → entry is skipped. |
+| `<name>.client` | string | — | **Required.** Name of the `*gredis.Client` bean under `spring.redis.<client>`; injected by `gs.TagArg` (starter.go:64). ⚠ coupled: the redigo instance must exist under exactly this name. | Empty → boot fails "missing required property" (fail-fast, starter.go:57-60); wrong name → container error on bean lookup. |
 | `<name>.key-prefix` | string | "" | Prepended to `job:`/`steps:`/`seq` keys. Use to keep multiple apps sharing one Redis disjoint. ⚠ changing it orphans prior history — restart-resume then starts fresh. | Colliding prefixes between apps → cross-app resume corruption. |
 | `<name>.ttl` | duration | 0 | `>0` → EXPIRE applied and **refreshed** on every write, so long-running steps stay alive (`redisrepo.go:113-121`). 0 keeps records forever (open-ended restart windows). | Too small → records expire mid-run: a restart after expiry reprocesses from scratch. |
 
@@ -225,7 +229,7 @@ single hash deliberately: Save/Find/List are one round-trip each (`redisrepo.go:
 | `spring.batch.jobs.<job>.run-on-startup` | false | Launch `<job>` once at readiness. | Job configured but no JobDefinition bean → boot fails (`launcher.go:97-103`). |
 | `spring.batch.jobs.<job>.params.*` | — | Instance identity: changing a param **creates a new instance**, not a restart of the old one (`config.go(starter-batch):58-61`). | Retrying with a new date → old incomplete instance stays incomplete forever (with ttl=0, also leaks keys). |
 
-⚠ Namespace split, by design: repositories bind under `spring.batch-repository.instances.<name>` because the
+⚠ Namespace split, by design: repositories bind under `spring.batch-repository.<name>` because the
 runner owns `spring.batch.*` for job/step/chunk config (`config.go:27-31`). `spring.batch.repository`
 (singular, runner-side) names a **bean**, not a config entry: the bean is `redis.<name>` — this starter's
 backend qualifier plus the config instance name — because `batch.JobRepository` is a replaceable seam a
@@ -277,7 +281,7 @@ incomplete → same `job:<instanceKey>`, restart branch taken.
 The starter logs repository creation at Debug under tag `_app_def`
 (`starter.go:61`): `creating batch redis repository name=… client=… keyPrefix=…`. Run/commit
 logging (`batch:`, `_app_batch`) and the repository's health/metrics come from starter-batch and
-starter-go-redis respectively — this starter contributes neither an indicator nor metrics.
+starter-redigo respectively — this starter contributes neither an indicator nor metrics.
 
 ---
 
@@ -285,7 +289,7 @@ starter-go-redis respectively — this starter contributes neither an indicator 
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| Boot fails "instance %q missing required property %q" | `spring.batch-repository.instances.<name>.client` empty | Set it; there is deliberately no default client (starter.go:53-60). |
+| Boot fails "instance %q missing required property %q" | `spring.batch-repository.<name>.client` empty | Set it; there is deliberately no default client (starter.go:53-60). |
 | Boot fails "no batch.JobRepository bean of that name" | `spring.batch.repository` typo'd or the batch-repository entry didn't register | Check the OnProperty activation key spelling (`spring.batch-repository`, hyphenated). |
 | Boot fails "N batch.JobRepository beans present but spring.batch.repository is empty" | several repository starters imported, none named | Name one via `spring.batch.repository` (launcher.go:183-185). |
 | Restart reprocesses everything | key-prefix changed, ttl expired the records, or params changed (new instance) | Keep prefix/params stable; ttl=0 for open-ended restart windows. |

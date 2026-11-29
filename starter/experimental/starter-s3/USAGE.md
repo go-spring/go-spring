@@ -8,9 +8,10 @@ against the starter source (`starter.go`, `config.go`, `driver.go`, `client.go`,
 — everything below is go-spring's increment: configuration, wiring, opt-in fail-fast startup,
 per-request instrumentation, resilience, health.
 
-**Activation**: `gs.OnProperty("spring.s3")` gates a gs.Module; every `spring.s3.instances.<name>`
-subtree creates one `*Client` bean named `<name>` plus one health indicator named
-`s3:<name>`. No keys → no beans.
+**Activation**: `gs.OnProperty("spring.s3")` gates a gs.Module; the `spring.s3` prefix names
+the implementation, so every `spring.s3.<name>` entry is an instance and creates one
+`*Client` bean named `<name>` plus one health indicator named `s3:<name>`. There is no
+`backend` discriminator. No keys → no beans.
 
 The starter speaks the S3 protocol through **minio-go**, so one config surface covers MinIO
 and AWS S3 natively and the S3-compatible endpoints of other clouds (Aliyun OSS, Tencent
@@ -97,20 +98,20 @@ func (s *Service) Put(ctx context.Context, bucket, key string, b []byte) error {
 **conf/app.properties** — the complete, commented surface (example config extended):
 
 ```properties
-# --- s3 client "a" (one instance per spring.s3.instances.<name> subtree) ----------------
-spring.s3.instances.a.endpoint=127.0.0.1:9000        # host:port, no scheme
-spring.s3.instances.a.access-key-id=minioadmin
-spring.s3.instances.a.secret-access-key=minioadmin
-spring.s3.instances.a.region=us-east-1
-spring.s3.instances.a.use-ssl=false
+# --- s3 client "a" (one instance per spring.s3.<name> entry) ----------------
+spring.s3.a.endpoint=127.0.0.1:9000        # host:port, no scheme
+spring.s3.a.access-key-id=minioadmin
+spring.s3.a.secret-access-key=minioadmin
+spring.s3.a.region=us-east-1
+spring.s3.a.use-ssl=false
 # path style keeps the demo friendly to S3-compatible clouds that reject
 # virtual-host addressing.
-spring.s3.instances.a.bucket-lookup=path
+spring.s3.a.bucket-lookup=path
 
 # a second client against the same cluster shows multi-instance wiring
-spring.s3.instances.b.endpoint=127.0.0.1:9000
-spring.s3.instances.b.access-key-id=minioadmin
-spring.s3.instances.b.secret-access-key=minioadmin
+spring.s3.b.endpoint=127.0.0.1:9000
+spring.s3.b.access-key-id=minioadmin
+spring.s3.b.secret-access-key=minioadmin
 
 # --- actuator (folds the s3:<name> indicators into readiness) -----------------
 spring.actuator.addr=:9370
@@ -139,20 +140,21 @@ mc ls local/go-spring-example                              # via the compose net
 
 ```
 import starter-s3
-  └─ init(): gs.Module(gs.OnProperty("spring.s3.instances"), ...) — a Module (not gs.Group) so each
+  └─ init(): gs.Module(gs.OnProperty("spring.s3"), ...) — a Module (not gs.Group) so each
         instance's *Client can be PAIRED with a health.Indicator under the same name
 
 gs.Run()
-  ├─ conf.BindEach over spring.s3.instances.* → one Config per instance name
+  ├─ conf.BindEach over spring.s3.* → one Config per instance name (the prefix
+  │     names the implementation; every entry is an instance)
   ├─ per instance:
-  │    ├─ r.Provide(newClient, IndexArg(1, ValueArg(c)), IndexArg(2, ?Driver))
+  │    ├─ r.Provide(newClient, IndexArg(1, ValueArg(c)), IndexArg(2, TagArg(c.Driver)))
   │    │      .Name(name).Destroy((*Client).Destroy).Caller(1)
   │    ├─ r.Provide(health indicator).Name("s3:"+name).Export(health.Indicator)
   │    │      — .Name is what keeps multi-instance (Name,Type) keys unique
   │    ├─ newClient: optional Driver bean (none → bundled DefaultDriver;
   │    │      several coexist → the entry selects one by name:
-  │    │      spring.s3.instances.<name>.driver = <bean-name>, empty = `spring.s3.default.driver`, then the single
-  │    │      Driver bean by type, naming a missing bean fails startup)
+  │    │      spring.s3.<name>.driver = <bean-name>; the default "?" injects the
+  │    │      single Driver bean by type, naming a missing bean fails startup)
   │    │      → d.CreateClient(cfg, center):
   │    │        static creds + region + bucket-lookup + a dynamicTransport inside minio.Options
   │    │      → NewClient builds the *Client wrapper: identity, exec =
@@ -221,10 +223,11 @@ exported for ad-hoc probing. The probe goes straight to the raw client.
 
 ## 3. Per-key behavior reference
 
-Prefix `spring.s3.instances.<name>.*` for the ctor-bound `Config` keys (config.go).
+Prefix `spring.s3.<name>.*` for the ctor-bound `Config` keys (config.go).
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
+| `driver` | string | `?` | Names the `Driver` bean that assembles the client. `?` injects the single Driver bean by type (bundled `DefaultDriver` when none is provided). | Naming a missing bean → startup error. |
 | `endpoint` | string | — | **Required** (`expr:"$ != ''"`). `host:port` without scheme. | Missing/empty → bind-time validation error at startup. |
 | `access-key-id` | string | — | **Required**; static SigV4 credential. | Missing → startup error; wrong → error on first use (or the ListBuckets probe rejects boot when `ping=true`). |
 | `secret-access-key` | string | — | **Required**; static SigV4 credential. | Same as above. |
@@ -251,7 +254,7 @@ corruption fails the run.
 
 ### 4.2 Fail-fast drill (`ping=true`)
 
-Set `spring.s3.instances.a.secret-access-key=wrong` (and the instance's `ping=true`): boot aborts
+Set `spring.s3.a.secret-access-key=wrong` (and the instance's `ping=true`): boot aborts
 with `failed to reach s3 endpoint ... (the request signature we calculated does not match ...)`.
 The probe (ListBuckets) exists so credential/endpoint mistakes never reach first use; with the
 default `ping=false` they surface on the first object operation instead.

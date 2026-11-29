@@ -30,13 +30,14 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/controlplane/registration"
 	"go-spring.org/log"
+	consulstarter "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
 )
 
 // consulRegistry publishes instances to a Consul agent and keeps each one live
 // by passing its TTL health check on a background heartbeat until Deregister.
 type consulRegistry struct {
-	client                  *api.Client
+	client                  *consulstarter.Client
 	ttl                     time.Duration
 	deregisterCriticalAfter time.Duration
 
@@ -53,7 +54,7 @@ type consulRegistry struct {
 // center client; the agent was already probed when client was built) with c's
 // TTL and auto-deregistration window. It does NOT close client — the owner
 // (consulCenter, or the standalone fallback in starter.go) does.
-func newConsulRegistry(c ConsulConfig, client *api.Client, obs registration.Observer) (*consulRegistry, error) {
+func newConsulRegistry(c ConsulConfig, client *consulstarter.Client, obs registration.Observer) (*consulRegistry, error) {
 	if client == nil {
 		return nil, errutil.Explain(nil, "discovery-consul: nil consul client")
 	}
@@ -136,14 +137,14 @@ func (r *consulRegistry) Register(ctx context.Context, reg discovery.Instance) e
 	}
 	id := serviceID(reg)
 	checkID := "service:" + id
-	if err := registration.RegisterAttempt(ctx, r.obs, reg.ServiceName, registration.ReasonInitial, func(context.Context) error {
-		return r.upsert(reg)
+	if err := registration.RegisterAttempt(ctx, r.obs, reg.ServiceName, registration.ReasonInitial, func(actx context.Context) error {
+		return r.upsert(actx, reg)
 	}); err != nil {
 		return errutil.Explain(err, "discovery-consul: register %q", reg.ServiceName)
 	}
 	// The first TTL pass is best-effort: the heartbeat below retries it every
 	// half TTL, so a failure here only delays "passing", it never fails Register.
-	if err := r.client.Agent().UpdateTTL(checkID, "", api.HealthPassing); err != nil {
+	if err := r.client.UpdateTTL(ctx, checkID, "", api.HealthPassing); err != nil {
 		log.Warn(ctx, starterTag, "consul initial TTL pass failed (the heartbeat below retries it)", append(
 			[]log.Field{
 				log.String("system", r.obs.System()),
@@ -190,7 +191,7 @@ func (r *consulRegistry) reRegister(ctx context.Context, id string) error {
 	// reported and the span recording it are one event in the trace, not two
 	// unconnected ones.
 	return registration.RegisterAttempt(ctx, r.obs, reg.ServiceName, registration.ReasonSelfHeal, func(actx context.Context) error {
-		err := r.upsert(reg)
+		err := r.upsert(actx, reg)
 		if err != nil {
 			log.Error(actx, starterTag, err, "consul re-register failed; the heartbeat retries it",
 				log.String("id", id),
@@ -204,8 +205,8 @@ func (r *consulRegistry) reRegister(ctx context.Context, id string) error {
 // is the single write step shared by Register, the heartbeat's self-healing
 // re-register, and UpdateWeight, so all three advertise the identical entry
 // apart from the weight.
-func (r *consulRegistry) upsert(reg discovery.Instance) error {
-	return r.client.Agent().ServiceRegister(r.buildRegistration(reg))
+func (r *consulRegistry) upsert(ctx context.Context, reg discovery.Instance) error {
+	return r.client.ServiceRegister(ctx, r.buildRegistration(reg))
 }
 
 // buildRegistration assembles the full Consul service registration for reg —
@@ -252,8 +253,8 @@ func (r *consulRegistry) UpdateWeight(ctx context.Context, reg discovery.Instanc
 		return errutil.Explain(nil, "discovery-consul: update weight for unregistered instance %q", id)
 	}
 	last.Weight = normalizeWeight(weight)
-	if err := registration.WeightChange(ctx, r.obs, last.ServiceName, func(context.Context) error {
-		return r.upsert(last)
+	if err := registration.WeightChange(ctx, r.obs, last.ServiceName, func(actx context.Context) error {
+		return r.upsert(actx, last)
 	}); err != nil {
 		return errutil.Explain(err, "discovery-consul: update weight %q", last.ServiceName)
 	}
@@ -297,7 +298,7 @@ func (r *consulRegistry) heartbeat(id, service string, stop <-chan struct{}) {
 		case <-stop:
 			return
 		case <-ticker.C:
-			err := r.client.Agent().UpdateTTL(checkID, "", api.HealthPassing)
+			err := r.client.UpdateTTL(ctx, checkID, "", api.HealthPassing)
 			if err == nil {
 				failures = 0
 				continue
@@ -337,7 +338,7 @@ func (r *consulRegistry) Deregister(ctx context.Context, reg discovery.Instance)
 	delete(r.regs, id)
 	r.mu.Unlock()
 	if err := registration.DeregisterAttempt(ctx, r.obs, reg.ServiceName, func(context.Context) error {
-		err := r.client.Agent().ServiceDeregister(id)
+		err := r.client.ServiceDeregister(ctx, id)
 		var statusErr api.StatusError
 		if errors.As(err, &statusErr) && statusErr.Code == http.StatusNotFound {
 			err = nil // already gone: the desired end state holds

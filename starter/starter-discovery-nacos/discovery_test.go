@@ -21,7 +21,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client"
 	"github.com/nacos-group/nacos-sdk-go/v2/model"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 	"go-spring.org/cloud/discovery"
@@ -43,7 +42,7 @@ func newTestObserver() discovery.Observer {
 // set and records the installed subscriber so tests can play pushes.
 // Unimplemented methods come from the embedded interface.
 type fakeNamingClient struct {
-	naming_client.INamingClient
+	namingClient
 
 	mu       sync.Mutex
 	set      []model.Instance
@@ -51,7 +50,7 @@ type fakeNamingClient struct {
 	clusters []string
 }
 
-func (f *fakeNamingClient) SelectInstances(p vo.SelectInstancesParam) ([]model.Instance, error) {
+func (f *fakeNamingClient) SelectInstances(_ context.Context, p vo.SelectInstancesParam) ([]model.Instance, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.clusters = p.Clusters
@@ -61,14 +60,14 @@ func (f *fakeNamingClient) SelectInstances(p vo.SelectInstancesParam) ([]model.I
 	return f.set, nil
 }
 
-func (f *fakeNamingClient) Subscribe(p *vo.SubscribeParam) error {
+func (f *fakeNamingClient) Subscribe(_ context.Context, p *vo.SubscribeParam) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.callback = p.SubscribeCallback
 	return nil
 }
 
-func (f *fakeNamingClient) Unsubscribe(*vo.SubscribeParam) error { return nil }
+func (f *fakeNamingClient) Unsubscribe(context.Context, *vo.SubscribeParam) error { return nil }
 
 // push simulates a Nacos service-info update.
 func (f *fakeNamingClient) push(set []model.Instance) {

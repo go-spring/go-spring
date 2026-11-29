@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "spring.messaging",
+  "type": "object",
+  "description": "spring.messaging.publisher.<name> and spring.messaging.consumer.<name> each hold one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=kafka). The two directions never share a bean: each entry builds its own client.",
+  "properties": {
+    "publisher": {
+      "type": "object",
+      "description": "Outbound instances: each becomes a messaging.Publisher bean.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "backend": {
+            "type": "string",
+            "const": "kafka",
+            "description": "Selects this instance's implementation; only backend=kafka entries belong to this starter."
+          },
+          "driver": {
+            "type": "string",
+            "default": "?",
+            "description": "Names the Driver bean that assembles this instance. Empty injects the single Driver bean by type; naming a missing bean fails startup."
+          },
+          "brokers": {
+            "type": "string"
+          },
+          "sasl": {
+            "type": "object",
+            "properties": {
+              "enabled": { "type": "boolean", "default": false },
+              "mechanism": { "type": "string", "default": "plain" },
+              "username": { "type": "string", "default": "" },
+              "password": { "type": "string", "default": "" }
+            }
+          },
+          "tls": { "type": "object" },
+          "ping": {
+            "type": "boolean",
+            "default": false,
+            "description": "Probe connectivity at startup and fail fast. Default false: surface on first use."
+          },
+          "timeout": {
+            "type": "string",
+            "default": "",
+            "description": "Static call timeout for synchronous PRODUCES, used when no pushed rule names one. Duration string."
+          },
+          "connect-timeout": {
+            "type": "string",
+            "default": "",
+            "description": "Static per-attempt connection-establishment budget for produces. Duration string."
+          },
+          "retry": {
+            "type": "object",
+            "description": "Static retry schedule for produces. Zero/absent means exactly once — a produce is not idempotent.",
+            "properties": {
+              "max-retries": { "type": "integer", "default": 0 },
+              "initial-interval": { "type": "string", "default": "" },
+              "multiplier": { "type": "number", "default": 0 },
+              "max-interval": { "type": "string", "default": "" },
+              "randomization-factor": { "type": "number", "default": 0 },
+              "retry-budget": { "type": "integer", "default": 0 }
+            }
+          }
+        }
+      }
+    },
+    "consumer": {
+      "type": "object",
+      "description": "Inbound instances: each becomes a gs.Server bean delivering to the single messaging.Handler.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "backend": {
+            "type": "string",
+            "const": "kafka",
+            "description": "Selects this instance's implementation; only backend=kafka entries belong to this starter."
+          },
+          "driver": {
+            "type": "string",
+            "default": "?",
+            "description": "Names the Driver bean that assembles this instance. Empty injects the single Driver bean by type; naming a missing bean fails startup."
+          },
+          "brokers": { "type": "string" },
+          "group": {
+            "type": "string",
+            "description": "Consumer group id, required. Fixed for the whole instance: franz-go fixes group + topics at client construction."
+          },
+          "topics": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "Topics to consume, at least one. All are delivered to the single handler, tagged with the topic."
+          },
+          "sasl": {
+            "type": "object",
+            "properties": {
+              "enabled": { "type": "boolean", "default": false },
+              "mechanism": { "type": "string", "default": "plain" },
+              "username": { "type": "string", "default": "" },
+              "password": { "type": "string", "default": "" }
+            }
+          },
+          "tls": { "type": "object" },
+          "ping": {
+            "type": "boolean",
+            "default": false,
+            "description": "Probe connectivity at startup and fail fast. Default false: surface on first use."
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

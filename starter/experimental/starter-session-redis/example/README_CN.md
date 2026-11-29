@@ -5,10 +5,14 @@
 ## 功能验证
 
 - **跨副本共享**：副本 A 写入 session，副本 B 读取（共享 Redis 存储）
-- **Session 持久化**：Session 数据存储在 Redis，进程重启不丢失
-- **Cookie 传递**：通过 Cookie 传递 session ID
+- **Key 布局与 TTL**：key 为 `<key-prefix><id>`，其 TTL 即空闲超时
+- **Key-Prefix 隔离**：共享同一 Redis、不同前缀的第二个 store 看不到该 session
+- **Session 轮换**：登录轮换 id，旧 key 被删除
+- **空闲过期**：空闲 session 由 Redis 自身过期
+- **Store 契约**：读取未知 id、删除不存在的 key 都不算错误
 
 > 需要 Redis 服务运行。`check.sh` 通过 docker compose 启动 Redis。
+> 单测（starter 根目录 `go test ./...`）只覆盖接线；本 example 才是真实 Redis 的证明。
 
 ## 手动验证
 
@@ -17,11 +21,15 @@ cd starter-session-redis/example
 go run . -manual
 ```
 
-预期输出：
+预期输出（`go run .`，不带 `-manual`）：
 ```
-session set: ok
-session get: ok
-cross-replica sharing: OK
+A wrote session, cookie= ...
+B read "alice" from the shared store: OK
+Key layout, Redis TTL and key-prefix isolation: OK
+Session id rotated on login, old id destroyed: OK
+Session expired after idle timeout: OK
+Store miss and idempotent delete: OK
+starter-session-redis smoke test passed
 ```
 
 需要先启动 Redis：
@@ -53,4 +61,6 @@ curl -b /tmp/cookie http://127.0.0.1:9090/b/get
 ./check.sh
 ```
 
-`check.sh` 通过 docker compose 启动 Redis，运行示例并验证 session，退出码 0 表示通过。
+`check.sh` 通过 docker compose 启动 Redis，运行自校验示例，只有打印成功标记才退出 0。
+这一层验证真实 Redis 行为；starter 根目录的 `go test ./...` 用替身覆盖接线/契约，
+不需要 Redis。

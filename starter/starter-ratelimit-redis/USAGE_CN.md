@@ -8,10 +8,11 @@
 自校验的 [example/](example)（`example/check.sh`）核实。限流语义本身记在
 `cloud/governance/dataplane/outbound/resilience`——本文只写本 starter 的增量。
 
-**激活方式**：任一 `spring.ratelimit.redis.*` 键即武装 starter 的 module，且该配置块唯一的键
-必须设置：`spring.ratelimit.redis.client` 指名的 `*goredis.Client` bean（由 starter-go-redis
-在 `spring.go-redis.instances.<client>` 下提供）所连的 Redis 实例承载计数器。starter 只贡献
-一个名为 `redis:token-bucket` 的 `ratelimit.Provider` bean。容器里没有它时，每个 executor 用自己的一份预算计数，
+**激活方式**：任一 `spring.redis-ratelimit.*` 键即武装 starter 的 module。`redis-ratelimit`
+这个名字同时表达了能力（限流）和实现（Redis），并固定了进程级单实例语义。
+`spring.redis-ratelimit.client` 指名的 `*gredis.Client` bean（由 starter-redigo 在
+`spring.redis.<client>` 下提供）所连的 Redis 实例承载计数器。starter 贡献一个名为
+`redis:token-bucket` 的 `ratelimit.Provider` bean。容器里没有它时，每个 executor 用自己的一份预算计数，
 所以贡献本存储就是全部的开关：[cloud/governance](../../../cloud/governance/README.md) 的 driver bean
 会注入它，进程内每个 executor 从此花 Redis 里每个 scope 的同一个预算——而且是跨副本的，这是
 executor 本地预算做不到的。
@@ -37,7 +38,7 @@ demo/
 ```
 require (
     go-spring.org/spring                   v1.3.x
-    go-spring.org/starter-go-redis         latest
+    go-spring.org/starter-redigo         latest
     go-spring.org/starter-ratelimit-redis  latest
 )
 ```
@@ -49,7 +50,7 @@ package main
 
 import (
     "go-spring.org/spring/gs"
-    _ "go-spring.org/starter-go-redis"
+    _ "go-spring.org/starter-redigo"
     _ "go-spring.org/starter-ratelimit-redis"
 )
 
@@ -103,12 +104,13 @@ func serve(exec chain.Executor) http.HandlerFunc {
 **conf/app.properties** —— 上述用到的全部配置面，含注释：
 
 ```properties
-# --- redis 客户端（归 starter-go-redis；计数器通过它计数）-------------------
-spring.go-redis.instances.cache.addr=127.0.0.1:6379
+# --- redis 客户端（归 starter-redigo；计数器通过它计数）-------------------
+spring.redis.cache.backend=redigo
+spring.redis.cache.addr=127.0.0.1:6379
 
-# --- 本 starter 唯一的键 ------------------------------------------------------
-# 哪个 *goredis.Client bean 提供共享计数器。必填。
-spring.ratelimit.redis.client=cache
+# --- 本 starter 的配置块 ------------------------------------------------------
+# client 指名提供共享计数器的 *gredis.Client bean（必填）。
+spring.redis-ratelimit.client=cache
 
 # --- 治理规则（独立文件，独立刷新通道）---------------------------------------
 # (the file source is wired in source.go; no property key)
@@ -148,22 +150,22 @@ for i in $(seq 1 10); do curl -s -o/dev/null -w '%{http_code}\n' localhost:9090/
 ### 2.1 bean 生命周期
 
 ```
-import starter-go-redis + starter-ratelimit-redis
-  └─ gs.Module(gs.OnProperty("spring.ratelimit.redis"))
-        └─ conf.Bind("${spring.ratelimit.redis}") → Config{Client}
-             ├─ Client == "" 时 fail fast（启动报错并点名该属性）
-             └─ Provide func(client *goredis.Client) (ratelimit.Provider, error)
+import starter-redigo + starter-ratelimit-redis
+  └─ gs.Module(gs.OnProperty("spring.redis-ratelimit"))
+        └─ conf.Bind("${spring.redis-ratelimit}") → Config{Client}
+             ├─ Config.Client 必填（value tag + expr），启动报错会点名它
+             └─ Provide func(client gs.Lazy[*gredis.Client]) (ratelimit.Provider, error)
                   （gs.TagArg(c.Client)；接口返回类型即 bean 类型——
                    不需要 Export）
 
 gs.Run()
-  ├─ 本存储成为容器里唯一的 `redis:token-bucket` provider
-  ├─ bean 装配：client 指名的 *goredis.Client bean 按名注入；
+  ├─ 本存储贡献 `redis:token-bucket` kind（bean 名相同）
+  ├─ bean 装配：client 指名的 *gredis.Client bean 按名注入；
   │     NewClusterLimiter 包住它的 UniversalClient（client 为 nil 是构造函数错误）
   ├─ resilience driver bean 注入 ratelimit.Provider，所以它构建的每个 executor
   │     都花这份存储——存储本身也因此被实例化（driver 需要它）
   └─ SIGTERM 时：无需释放——存储自身不持有状态，redis 客户端的 Close
-                 归 starter-go-redis
+                 归 starter-redigo
 ```
 
 ### 2.2 一次 Execute 调用，逐层
@@ -198,12 +200,12 @@ gs.Run()
 
 ## 3. 配置参考
 
-所有键都在 `spring.ratelimit.redis` 下（精确匹配，无宽松形式）。配置块存在即武装本 starter；
+所有键都在 `spring.redis-ratelimit` 下（精确匹配，无宽松形式）。配置块存在即武装本 starter；
 其下不应再有别的键。
 
 | 键 | 类型 | 缺省 | 行为 / 交互 | 配错的后果 |
 |----|------|------|-------------|------------|
-| `client` | string | — | **必填。** `spring.go-redis.instances.<client>` 下 `*goredis.Client` bean 的名字；注册 bean 前先校验，构造时以 `TagArg(c.Client)` 注入。 | 为空 → 启动失败并点名该属性；名字没有对应 bean → 启动期 bean 装配失败。 |
+| `client` | string | — | **必填。** `spring.redis.<client>` 下 `*gredis.Client` bean 的名字；注册 bean 前先校验，构造时以 `TagArg(c.Client)` 注入。 | 为空 → 启动失败并点名该属性；名字没有对应 bean → 启动期 bean 装配失败。 |
 
 ⚠ 限流参数（`rate-limit`、`burst`、`limiter`、`window`、`rate-limit-max-wait`）**不是**
 starter 配置：它们是治理规则文档上按 service 生效的 `resilience.Policy` 字段。
@@ -259,8 +261,8 @@ cd example && ./check.sh    # docker 门控：compose 起 redis，跑自断言�
 
 | 症状 | 可能原因 | 处理 |
 |------|----------|------|
-| 启动失败 `ratelimit-redis: missing required property "spring.ratelimit.redis.client"` | 配置块存在但 `client` 为空 | 填成已存在的 `spring.go-redis.instances.<name>`。 |
-| 装配计数器存储时启动失败（没有名为 `<x>` 的 `*goredis.Client` bean） | `client` 指的是没配置的 redis 实例 | 补上 `spring.go-redis.instances.<x>`（或改正名字）。 |
+| 启动失败并点名 `Config.Client` / `spring.redis-ratelimit.client` | 配置块存在但 `client` 为空或缺失 | 填成已存在的 `spring.redis.<name>`。 |
+| 装配计数器存储时启动失败（没有名为 `<x>` 的 `*gredis.Client` bean） | `client` 指的是没配置的 redis 实例 | 补上 `spring.redis.<x>`（或改正名字）。 |
 | 各副本各自限流 | 没有存储被贡献（每个 executor 保持自己的私有预算），或副本指向不同 Redis 实例 | 每个副本都配置本 starter，并指向同一个 Redis。 |
 | 完全不限流，全是 200 | 该 service 的 policy `rate-limit: 0`，或 Redis 不可达（executor 放行） | 在规则文件里给正数 `rate-limit`；检查 Redis。 |
 | 文档被拒绝，提示 "does not support algorithm" | 规则要求 `limiter: sliding-window`，本存储会在 apply 时拒绝 | 把上限建模成 `rate-limit`/`burst`，或让 sliding window 继续用内存存储。 |

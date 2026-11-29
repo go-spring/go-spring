@@ -179,7 +179,7 @@ func (r *RawMailer) build(msg *Message) (*mail.Msg, error) {
 		from = r.from
 	}
 	if from == "" {
-		return nil, errutil.Explain(nil, "mail: no From address (set message.From or spring.mail.instances...from)")
+		return nil, errutil.Explain(nil, "mail: no From address (set message.From or spring.mail...from)")
 	}
 	if len(msg.To) == 0 {
 		return nil, errutil.Explain(nil, "mail: message has no recipients (To)")
@@ -268,7 +268,7 @@ func (g *GuardMailer) Send(ctx context.Context, msgs ...*Message) error {
 	op.Service = g.service
 	_, err := chain.Run(ctx, g.exec, op, func(attemptCtx context.Context, _ chain.Peer) (struct{}, error) {
 		return struct{}{}, g.next.Send(attemptCtx, msgs...)
-	}, chain.AsSuccessIf(isNormalSendError))
+	}, chain.AnswerIf(isNormalSendError))
 	return err
 }
 

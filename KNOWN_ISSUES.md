@@ -20,7 +20,7 @@
 
 **排查方向**:对比包与不包 httpx transport 时 breaker 的 success/failure 计数(RoundTripper 的返回值 + 5xx 判定)。
 
-**⚠ 现状待重新确认(2026-10-06)**:当年的 `cloud/governance/dataplane/outbound/resilience/roundtripper.go` **已不存在**,机制演进为 `cloud/governance/dataplane/outbound/resilience/adapter_http.go` 的 `NewRoundTripper(base, exec, service, nil)`(现在 influxdb、gateway 在用)。**这条缺陷是否仍在,只能真跑 `example-load` 才能判定**——本轮整理时未跑。
+**⚠ 现状待重新确认(2026-10-06)**:当年的 `cloud/governance/dataplane/outbound/resilience/roundtripper.go` **已不存在**,机制演进为 `cloud/governance/dataplane/outbound/resilience/adapter_http.go` 的 `NewRoundTripper(base, exec, service, nil)`(现在 gateway 等在用)。**这条缺陷是否仍在,只能真跑 `example-load` 才能判定**——本轮整理时未跑。
 
 ---
 
@@ -61,6 +61,22 @@
   - *修复形状*：`lazyRef` 增加 owner（`*gs_bean.BeanDefinition`），解析成功后
     `stack.beanDepMap[owner].dependOn(target)`，让销毁排序覆盖这条边。
   - *触发条件*：出现持有方 `Close` 需要访问其 Lazy 依赖的真实代码路径。
+
+- **F-8 discovery 客户端的健康探针一次只覆盖一个端点**（2026-11-24）。`Client.Probe`
+  直连 pick 一个端点发 PING（不走治理链）；discovery 多端点时 readiness 的回答是
+  "选中的那个端点活着"，且 `Pick` 跳过已摘除端点，探针永远探活着的那个——它验证的
+  是"还有端点可挑"，不是"端点面健康"。
+  - *为什么暂缓（2026-11-24 决策）*：调研结论是客户端库派（Lettuce/Jedis/go-redis）
+    全都不做主动全量探测（靠拓扑刷新 + 被动证据），"探全量"是代理/网格派（Envoy
+    per-host 主动检查 + HDS 子集 + no-traffic 降频）的做法，属增强而非客户端库标配
+    缺口。探针 settle 按普通证据计臂，周期探针轮换打到坏端点时仍能摘除，单端点探针
+    的剩余缺陷是低流量下其他坏端点证据不足。
+  - *做了会有价值的场景*：低流量时段需要快速摘除多个坏端点、或需要"回轮转前先验
+    一下"的主动恢复确认（Envoy 主动检查的主要职责）。
+  - *实现时的最小形状*：`Probe` 语义保持单轮不动（readiness 报"能否服务"）；新增
+    长间隔 `ProbeAll` sweep——读 resolver 当前快照、逐端点探针轮、按结果 `Complete`；
+    间隔分档抄 Envoy 的 no-traffic interval（有业务流量的端点少探）。
+    放 loadbalance 层（家族无关），不放 redis 家族。
 
 ---
 

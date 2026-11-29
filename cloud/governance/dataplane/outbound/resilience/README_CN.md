@@ -30,7 +30,7 @@
   文档分别推给 outbound 的 `Manager` 与 inbound 的 `admission.Manager`，所以出站策略变更
   永远不会顺手调了入站准入。
 - 限流是受保护调用里的一个 stage，不是独立 API：计数器就是 executor 为自身
-  服务持有的预算，交给它一份 `Limiter` 存储（`starter-go-redis` 的 Redis）
+  服务持有的预算，交给它一份 `Limiter` 存储（`starter-redigo` 的 Redis）
   则跨副本共用一份预算。
 
 ## 熔断规则
@@ -38,7 +38,34 @@
 熔断**只属于出站**，作用域是单个下游 **service** —— 与限流同一个 scope。
 一个 service label 只有一个 executor，因此该 label 的所有调用方共用一台熔断器：
 下游坏了，所有人一起被拒；下游健康时，也不会因为某个调用方自己乱来而被拒。
-不提供按 endpoint 的粒度：它只会成倍增加熔断器，却换不来调用方需要的隔离。
+不提供按 endpoint 的粒度：当下方有候选集时，单个坏端点的正解是**摘流**
+（负载均衡链的 outlier ejection），它把流量绕开而不是让调用失败。
+
+熔断**故意放在寻址之上**。它回答"这个单元还值不值得尝试"，采样的是**逻辑调用**
+（含全部重试）的最终结果，不是某个端点的一次尝试。端点级的问题属于下层：重试会
+排除刚失败的地址并重新选路，摘流会把坏端点移出轮转。两者合起来，单个坏端点不会
+变成单元的错误率：
+
+- **可重试**的失败（连接被拒、超时）会在另一个端点上重试成功，逻辑调用成功，
+  熔断记一个 success——单机故障贡献 **0 个失败样本**；
+- **不可重试**的失败（业务 5xx）在端点被摘之前最多贡献 `1/N` 的样本，
+  `N >= 3` 时 50% 的比例阈值不可能被单机推过；随后摘流把该端点移出。
+
+这个论证依赖两个配置事实：
+
+- `MaxEjectionPercent` 默认 10% —— 十台端点才允许摘掉一台（`always_eject_one_host`
+  是刻意关掉的）。一般地，能摘掉一台所需的最小池子是 `ceil(100 / MaxEjectionPercent)`。
+  **小池子必须调高**（通常直接 100）；池子小于该阈值时，第一次 pick 会打一条告警，
+  并给出所需的最小规模。摘流无法动作时，熔断就是唯一的闸门，它会因单机的份额而打开
+  ——在没有任何其它保护时这是正确行为，但应当是有意选择的配置，而不是意外。
+- 服务级优先用 `error-rate` + `MinRequests`，而不是 `consecutive`：粘滞路由或低流量下，
+  一串连续失败可能全部来自同一台端点；而带最小样本数的比例阈值不会被 `1/N` 主导。
+
+熔断真的打开时，损失被 `OpenDuration` 和半开轮次限定。半开探针就是普通调用，同样会
+喂给摘流的 tracker：坏端点可以在电路恢复期间被移出轮转，后续探针自然落到健康端点。
+
+mesh sidecar 从客户端的视角就是固定目标：客户端拨的是 sidecar，熔断器负责的正是
+**这个单元**的健康。
 
 熔断器只回答一个问题：**这个单元还值得再试吗？** 它说的是单元，不是这次请求，
 也不替代其他 stage：
@@ -59,8 +86,8 @@
 | 样本 | 具体情形 |
 | --- | --- |
 | failure | 连接拒绝/重置、DNS/TLS 失败、响应前 EOF、I/O 超时、`Policy.Timeout` 到期、HTTP 5xx、gRPC `Unavailable` / `Internal` / `DeadlineExceeded` / `DataLoss`，以及调用返回前的 panic |
-| success | HTTP 2xx/3xx、HTTP 4xx（单元正常作答并拒绝了这次请求）、HTTP 429 / gRPC `ResourceExhausted`（流控也是一种作答，不是故障）、未列入 failure 的 gRPC code、adapter 声明的成功哨兵（cache miss / no rows） |
-| ignored | 调用方自身的取消或超时，且此时还没有拿到关于该单元的裁决 |
+| success | HTTP 2xx/3xx、HTTP 4xx（单元正常作答并拒绝了这次请求）、HTTP 429 / gRPC `ResourceExhausted`（流控也是一种作答，不是故障）、未列入 failure 的 gRPC code、adapter 声明的成功哨兵（cache miss / no rows）、对端明确作答或客户端拒绝发送的错误（`chain.AnswerError`，如 `redis.Error` 的 `WRONGTYPE`、非法的 cache key） |
+| ignored | 调用方自身的取消或超时且此时还没有关于该单元的裁决，以及本地资源拒绝（`chain.ResourceError`）——那是我们自己的资源，不是下游的 |
 
 慢调用**不是独立的样本类别**：每个样本都带耗时，由选中的策略在耗时**严格大于** `SlowCallDurationThreshold` 时把它计为慢调用——成功和失败都一样。`error-rate` 下，慢失败既是 failure（失败率分子），也是慢调用（慢率分子）；`slow-call` 下只看慢。resilience4j 和 Sentinel 都是这样统计的。
 
@@ -314,7 +341,7 @@ if errors.Is(err, resilience.ErrRateLimited) { /* 429 */ }
 - **与 `loadbalance.Tracker` 熔断语义重复，不复用。** 职责不同（LB 摘除是
   可查询的候选集过滤，resilience 是运行时 reject）。两者消费同一份
   per-call 错误即可保持一致，不需要代码耦合。
-- **Redis 计数器存储不做 sliding-window**（在 `starter-go-redis` 那侧）。只有
+- **Redis 计数器存储不做 sliding-window**（在 `starter-redigo` 那侧）。只有
   token bucket 能干净映射到原子 Lua;sliding-window 要么竞态要么每 key 数据量
   爆炸。executor 自身的预算两种都支持；Redis 存储有意只做 token bucket，配了
   sliding-window 的 scope 按 token bucket 计数。
@@ -362,7 +389,7 @@ if errors.Is(err, resilience.ErrRateLimited) { /* 429 */ }
   限流计数器继续计数。**
   `loadbalance.Chain` 是同一形状（`SelectionSource` + 更换 `*Pool`），也是这次对齐的模板。
   两个要讲清的后果。**出站仍然不能走「淘汰 + 重建」——淘汰的是 EXECUTOR**：client 把构造
-  时拿到的 executor 缓存终身（`go-redis`、`gorm`、`memcached`、`redigo`、`httpx` 都是）。
+  时拿到的 executor 缓存终身（`gorm`、`redigo`、`httpx` 都是）。
   移动的是 executor 后面的状态，永远不是那个对象本身。**换代瞬间在途的调用**会用自己
   加载的那一代结算，代价只是丢一个样本。
   代际按该 label 所依赖规则集的**内容**派生，不是推送计数，所以内容未变的重复推送不会

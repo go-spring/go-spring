@@ -129,7 +129,7 @@ off-by-default `tls.*` property block to a `*tls.Config`, loading the key
 pair and CA bundle from disk when provided.
 
 Embed it under a `tls` key; the bound properties then read as `tls.*` under
-the starter's own config prefix — `spring.go-redis.instances.main.tls.enabled`
+the starter's own config prefix — `spring.redis.main.tls.enabled`
 on a multi-instance client starter, `spring.gin.tls.enabled` on a server
 starter:
 

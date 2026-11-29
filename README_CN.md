@@ -77,7 +77,7 @@ Go-Spring **不拥有任何协议、任何传输**。它是**它们之下、它�
 可观测性恰恰是"零件生态"最容易散架的地方：每个库对"指标该叫什么"都有自己的主张，而你一旦换掉某个后端，看板、告警、查询就全部失去意义。Go-Spring 把它当作契约来对待。
 
 - **每个组件都被插桩，不是可选项。** 全部 54 个组件（数据库、消息、HTTP、RPC 各族，加上 cloud 域包）在同一份规约下产出信号，缺一个信号、或结果值分不出成败，都算**缺陷**而不是风格差异。覆盖范围包括框架**代你执行**的操作：注册中心心跳、加锁、缓存与 MQ 访问，而不只是你自己的 handler。
-- **同类组件用同一套词汇。** 同类组件共用名字、仪器类型与取值词表，并遵循 OpenTelemetry 语义约定（`db.system`、`messaging.system`、`http.*`）。把 Redis 换成 Memcached、把 Kafka 换成 Pulsar，你的运维资产照样读得懂。组件仍可自由添加自己的字段——只在语义相同时才要求一致。
+- **同类组件用同一套词汇。** 同类组件共用名字、仪器类型与取值词表，并遵循 OpenTelemetry 语义约定（`db.system`、`messaging.system`、`http.*`）。把一种缓存后端换成另一种、把 Kafka 换成 Pulsar，你的运维资产照样读得懂。组件仍可自由添加自己的字段——只在语义相同时才要求一致。
 - **靠脚本强制，不靠自觉。** [`scripts/check-observability.sh`](scripts/check-observability.sh) 对全部 54 个组件机械校验规约，并由 [`scripts/check-all.sh`](scripts/check-all.sh) 在每次 push 与 PR 上运行——规约漂移会让构建失败，而不是悄悄腐烂。
 - **你要加的数据不需要改框架。** 用 `log.WithFields` / `log.Collect` 或 `attrs.WithSpanAttributes`（包 `cloud/observability/attrs`）在 context 上标注，这些值会落到日志行上，**也**会落到每一个 span 上——包括框架代你创建、你根本拿不到句柄的那些 span。metric 则刻意保持封闭（无界的标签正是基数爆炸的来源）；需要自己的指标时，用 `otel.Meter(...)` 自建。
 - **没有另一套观测 API 要学。** 用的就是框架的 `log` 包和 OpenTelemetry 本身，所以你对 OTLP、Collector 与后端的既有认知完全适用。
@@ -124,11 +124,11 @@ Go-Spring 用两种抽象覆盖了所有服务形态：
 - **WebSocket**：Gorilla、Coder、GoFrame、Kratos
 - **HTTP 客户端**：以接口声明远程服务，服务发现、负载均衡、弹性都已接好（调用点由 `gs-http-gen` 生成）
 - **数据库**：MySQL、PostgreSQL、SQL Server、ClickHouse、SQLite、MongoDB、Neo4j、Elasticsearch、Cassandra/ScyllaDB、Milvus、InfluxDB、TDengine
-- **缓存**：Redis（go-redis / redigo 双驱动）、Memcached、BigCache
+- **缓存**：Redis（redigo）、BigCache
 - **对象存储**：S3 协议——MinIO、AWS S3、阿里云 OSS、腾讯云 COS
 - **消息队列**：Kafka（franz-go / Sarama 双驱动）、Pulsar、RocketMQ、RabbitMQ、NATS + JetStream、MQTT
 - **任务队列**：asynq、xxl-job
-- **配置中心**：File、Consul、Etcd、Nacos、K8s ConfigMap、Vault、Apollo、配置总线
+- **配置中心**：File、Consul、Etcd、Nacos、K8s ConfigMap、Vault、Apollo
 - **服务注册**：Consul、Etcd、Nacos、Zookeeper、K8s
 - **分布式协同**：锁（Consul/Etcd/K8s/Redis）、事务（Saga/TCC/AT）、Outbox、任务调度、批处理、协程池
 - **安全**：Casbin、OAuth2（Client/Server/Resource Server）、JWT、Session-Redis、Lua 请求过滤器

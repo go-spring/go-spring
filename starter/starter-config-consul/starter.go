@@ -33,6 +33,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
+	consulstarter "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
@@ -46,7 +47,7 @@ func init() {
 // consulClient is the slice of the Consul API surface this starter consumes. It
 // exists so tests can fake the KV backend without a live Consul agent.
 type consulClient interface {
-	Get(key string, q *api.QueryOptions) (*api.KVPair, *api.QueryMeta, error)
+	Get(ctx context.Context, key string, q *api.QueryOptions) (*api.KVPair, *api.QueryMeta, error)
 }
 
 // consulCtrl owns the full lifecycle of consul configuration: it loads KV
@@ -164,7 +165,7 @@ func (c *consulCtrl) clientFor(ctx context.Context, cs configSource) (consulClie
 		return cli, nil
 	}
 
-	raw, err := api.NewClient(&api.Config{
+	raw, err := consulstarter.New(consulstarter.Settings{
 		Address:    cs.address,
 		Scheme:     cs.scheme,
 		Token:      cs.token,
@@ -174,9 +175,8 @@ func (c *consulCtrl) clientFor(ctx context.Context, cs configSource) (consulClie
 		return nil, errutil.Explain(err, "create consul client for %s failed", cs.address)
 	}
 	log.Info(ctx, starterTag, "create consul client success")
-	kv := raw.KV()
-	c.clients[key] = kv
-	return kv, nil
+	c.clients[key] = raw
+	return raw, nil
 }
 
 // Load implements conf/provider.Provider. It fetches configuration content
@@ -227,7 +227,7 @@ func (c *consulCtrl) Load(ctx context.Context, optional bool, source string) (ma
 // observed (0 when unknown), which the caller seeds the watcher with so the
 // watch resumes from exactly there.
 func loadFromClient(ctx context.Context, cli consulClient, cs configSource, optional bool) (map[string]string, uint64, error) {
-	pair, meta, err := cli.Get(cs.kvPath, &api.QueryOptions{Datacenter: cs.datacenter})
+	pair, meta, err := cli.Get(ctx, cs.kvPath, &api.QueryOptions{Datacenter: cs.datacenter})
 	var since uint64
 	if meta != nil {
 		since = meta.LastIndex

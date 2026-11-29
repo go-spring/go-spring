@@ -62,19 +62,22 @@ an `HTTPClient` field.
 import _ "go-spring.org/starter-http-client"
 ```
 
-Each entry under `spring.http-client.instances.<name>` contributes a route to that
-process-wide transport. Switching a call between a direct address and a
-discovered service is a config-only change — the call site never changes. See
-[example/conf/app.properties](example/conf/app.properties):
+The `spring.http-client` prefix names the implementation, so every entry under it is
+an instance and contributes a route to that process-wide transport; there is no
+`backend` discriminator and no family-wide `default` bucket. Switching a call between
+a direct address and a discovered service is a config-only change — the call site
+never changes. See [example/conf/app.properties](example/conf/app.properties):
 
 ```properties
 # Direct address — pinned to one host, no discovery.
-spring.http-client.instances.direct.addr=127.0.0.1:9471
+spring.http-client.direct.addr=127.0.0.1:9471
 
 # Service discovery + load balancing — routed by logical name. The LB strategy
 # and endpoint suspension are governance rules too (see below), not keys here.
-spring.http-client.instances.discovered.service-name=greet-svc
-spring.http-client.instances.discovered.discovery=static
+spring.http-client.discovered.service-name=greet-svc
+spring.http-client.discovered.discovery=static
+
+spring.http-client.guarded.addr=127.0.0.1:9473
 
 # Resilience and endpoint selection are NOT configured here: policy lives under
 # spring.governance.* in the governance rules document (the policy roots;
@@ -113,12 +116,11 @@ and asserts all four outcomes end to end:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `spring.http-client.instances.<name>.addr` | — | Direct `host:port`. May be combined with `service-name`, which then stays a pure governance label. |
-| `spring.http-client.instances.<name>.service-name` | — | Logical name resolved through discovery; whenever set it is also the governance service label. |
-| `spring.http-client.instances.<name>.discovery` | — | Registered discovery backend name. Required when `service-name` is set. |
-| `spring.http-client.default.driver` | — | Family-wide Driver bean for every instance that names none of its own. |
-| `spring.http-client.instances.<name>.driver` | — | Overrides the family default for this instance. Embed `DefaultDriver` to add auth/metrics around the assembled transport, or replace it entirely with your own `httpx.NewTransport` call. Empty = inject the single Driver bean by type; naming a missing bean fails startup. |
-| `spring.http-client.instances.<name>.tls.enabled` | `false` | Turns the entry's TLS surface on (see the `tls.*` block: cert-file/key-file/ca-file/server-name/insecure-skip-verify). |
+| `spring.http-client.<name>.addr` | — | Direct `host:port`. May be combined with `service-name`, which then stays a pure governance label. |
+| `spring.http-client.<name>.service-name` | — | Logical name resolved through discovery; whenever set it is also the governance service label. |
+| `spring.http-client.<name>.discovery` | — | Registered discovery backend name. Required when `service-name` is set. There is no family-wide fallback. |
+| `spring.http-client.<name>.driver` | `?` | Driver bean for this entry. `?` injects the single Driver bean by type when one is provided (company bean or bundled `DefaultDriver`); a name selects that bean and fails startup if absent. Embed `DefaultDriver` to add auth/metrics around the assembled transport, or replace it entirely with your own `httpx.NewTransport` call. |
+| `spring.http-client.<name>.tls.enabled` | `false` | Turns the entry's TLS surface on (see the `tls.*` block: cert-file/key-file/ca-file/server-name/insecure-skip-verify). |
 
 Resilience, fault injection and endpoint selection have **no keys here**: they
 are per-service policy and live in the governance rules document (see
@@ -165,7 +167,7 @@ tags, no case folding.
 * **Retries need a replayable body.** The retry loop replays the request, so a
   body that supports only a single read (no `GetBody`) cannot be retried.
 * **No default singleton.** Unlike a one-off `http.Client`, every client this
-  starter builds is a named instance under `spring.http-client.instances.<name>`;
+  starter builds is a named instance under `spring.http-client.<name>`;
   adding another is a pure-config change.
 * **In direct-connect mode `Target` is a label, not a route.** When addressing is
   pinned to `Addr`, the generated client's `Target` still becomes the governance

@@ -18,8 +18,10 @@
 //
 // A break points at a service or at one interface of it, written in the rule's
 // Action selector: "-" means the whole service, a real exact/prefix means one
-// interface. A service rule WINS OUTRIGHT — interface rules of that service are
-// not consulted. There is no global level.
+// interface. The most specific matching rule governs a call: a real interface
+// rule beats the "-" service rule, which is the FALLBACK for interfaces no
+// interface rule matches. With only a service rule, every interface shares it.
+// There is no global level.
 //
 // The document is [resilience.BreakerSettings] from the data plane — the root
 // binds it, validates it at the source boundary and pushes it whole.

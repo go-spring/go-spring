@@ -11,7 +11,7 @@ starter（`starter-gorm-mysql`、`-postgres`、`-sqlite`、`-sqlserver`、
 
 现有五个方言 starter，每个负责自己的方言——`Config` 块、DSN、TLS / 服务发现
 拨号——以及注册 bean 的那个 `gs.Module` 块，它就写在 starter 里，读的人一眼能看到
-它贡献了什么：每个已配置的 `spring.gorm.<dialect>.instances.<name>` 条目对应一个
+它贡献了什么：每个 `spring.gorm.<dialect>.<name>` 条目对应一个
 `*DB` bean 加一个配对的健康指示器。其余与方言无关的部分全部在这里，五个方言共用
 一份实现而非各自复制：
 

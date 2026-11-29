@@ -89,7 +89,7 @@ locker.Acquire(ctx, key,
 单次获取的 Option  >  starter DefaultOptions  >  包默认值
 ```
 
-starter 的 `spring.lock.instances.<backend>.<name>.ttl` 是*可覆盖的默认值*：只填调用方未设置的部分，
+starter 的 `spring.lock.<name>.ttl`（条目上 `backend` 指向它时）是*可覆盖的默认值*：只填调用方未设置的部分，
 单次调用的 `WithTTL` 永远优先。负的 `WithRenewInterval`（关闭续租）在分层中
 被保留。后端在 `Acquire`/`TryAcquire` 开头调用 `Resolve` 以获得
 该优先级；无 starter 级配置的后端传零值 `DefaultOptions`（组合结果与 `Apply`
@@ -141,10 +141,10 @@ client 并导出一个 `Locker` bean；业务代码注入 `lock.Locker`，永不
 | Kubernetes Lease (`coordination.k8s.io`) | `starter-lock-k8s` |
 | 单进程（测试 / 单节点） | `lock.NewMemoryLocker()` 或 `starter-lock-memory` |
 
-切换后端只需换 blank import。各后端也可共存：每个 starter 只绑定自己的
-`spring.lock.instances.<backend>.*` 子树，bean 名为 `<backend>.<name>`，
-`autowire:"redis.jobs"` 与 `autowire:"memory.demo"` 可以同进程并存（即 gorm
-的「<方言>.<实例名>」模式）。K8s 后端除集群控制面外不需要外部中间件，且不
+切换后端只需换 blank import 加一个配置值。各后端也可共存：实现是条目的**值**
+（`spring.lock.<name>.backend=redis`），每个 starter 认领指向自己的条目
+（`conf.BindByBackend`），bean 名就是裸 `<name>`，`autowire:"jobs"` 与
+`autowire:"demo"` 可以同进程并存。K8s 后端除集群控制面外不需要外部中间件，且不
 提供 starter 级时序配置——它的旋钮就是单次调用的 `Option`，与其他后端一致。
 
 ## 可观测性
@@ -183,7 +183,7 @@ k8s 与 MemoryLocker 则按 `RetryInterval` 轮询。因此一次阻塞的 acqui
 路线。
 
 未引入 starter-otel 时全局 provider 均为 no-op，包装几乎零开销且不改变行为。
-starter 的 `observe.enabled=false` 返回未包装的裸 locker。
+可观测是 locker 契约的一部分——各后端 starter 一律无条件包装，没有开关。
 
 ## 编写后端
 
@@ -211,7 +211,7 @@ func (b *myLocker) Acquire(ctx context.Context, key string, opts ...lock.Option)
 cd cloud/lock/example && go run .
 ```
 
-它按真实应用的形态接线：locker 由配置（"spring.lock.instances.memory.demo"）经
+它按真实应用的形态接线：locker 由配置（"spring.lock.demo" + `backend=memory`）经
 starter-lock-memory 注入，业务代码只注入 `lock.Locker`、不知道后端是谁——把
 blank import 换成任一后端 starter，同一份代码就跑在 Redis/etcd 上。演示覆盖受保护
 临界区、竞争时 TryAcquire 跳过、一次 leader 任期交接，跑完自动退出。

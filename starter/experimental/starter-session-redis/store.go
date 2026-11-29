@@ -20,8 +20,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/redis/go-redis/v9"
 	"go-spring.org/cloud/experimental/session"
+	gredis "go-spring.org/cloud/redis"
 )
 
 // Store is a Redis-backed [session.SessionStore]. It embeds the interface value
@@ -32,46 +32,49 @@ type Store struct {
 	session.SessionStore
 }
 
-// newStore builds a Store over an already-constructed *redis.Client. The client's
-// lifecycle (Ping, Close, ...) is owned by starter-go-redis; this store never
-// closes it, hence no destroy hook.
-func newStore(c Config, client *redis.Client) *Store {
+// newStore builds a Store over an already-constructed family *gredis.Client. The
+// client's lifecycle (Ping, Close, ...) is owned by the redis starter; this
+// store never closes it, hence no destroy hook.
+func newStore(c Config, client *gredis.Client) *Store {
 	bs := &redisByteStore{client: client, prefix: c.KeyPrefix}
 	return &Store{SessionStore: session.FromByteStore(bs)}
 }
 
-// redisByteStore implements [session.ByteStore] on a *redis.Client. Sessions are
+// redisByteStore implements [session.ByteStore] on the family client. Sessions are
 // stored as opaque JSON bytes (produced by session.FromByteStore) under the
 // prefixed id, with the idle timeout applied as the Redis key TTL — so expiry and
 // sliding renewal are enforced by Redis itself.
 type redisByteStore struct {
-	client *redis.Client
+	client *gredis.Client
 	prefix string
 }
 
 func (s *redisByteStore) key(id string) string { return s.prefix + id }
 
 func (s *redisByteStore) Get(ctx context.Context, id string) ([]byte, bool, error) {
-	b, err := s.client.Get(ctx, s.key(id)).Bytes()
-	if err == redis.Nil {
+	b, err := s.client.Get(ctx, s.key(id)).Result()
+	if err == gredis.ErrNil {
 		return nil, false, nil
 	}
 	if err != nil {
 		return nil, false, err
 	}
-	return b, true, nil
+	return []byte(b), true, nil
 }
 
 func (s *redisByteStore) Set(ctx context.Context, id string, data []byte, ttl time.Duration) error {
-	// A non-positive ttl maps to Redis expiration 0, which means "no expiry".
-	if ttl < 0 {
-		ttl = 0
+	// A non-positive ttl means "no expiry": the PX leg is omitted entirely.
+	args := []any{s.key(id), data}
+	if ttl > 0 {
+		args = append(args, "PX", ttl.Milliseconds())
 	}
-	return s.client.Set(ctx, s.key(id), data, ttl).Err()
+	_, err := s.client.NewCommand("SET", args...).Result(ctx)
+	return err
 }
 
 func (s *redisByteStore) Delete(ctx context.Context, id string) error {
-	return s.client.Del(ctx, s.key(id)).Err()
+	_, err := s.client.NewCommand("DEL", s.key(id)).Result(ctx)
+	return err
 }
 
 // Ensure interface compliance at compile time.

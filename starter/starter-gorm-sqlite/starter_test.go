@@ -44,7 +44,7 @@ type kv struct {
 // Init installed the observe plugin + resilience callbacks.
 func TestSqliteAssembly(t *testing.T) {
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.gorm.sqlite.instances.mem.file", ":memory:")
+		app.Property("spring.gorm.sqlite.mem.file", ":memory:")
 	}).RunTest(t, func(s *struct {
 		DBs  []*gormcore.DB      `autowire:""`
 		Inds []*health.Indicator `autowire:""`
@@ -88,8 +88,8 @@ func TestSqliteAssembly(t *testing.T) {
 // by name. It is the multi-instance half of [TestSqliteAssembly].
 func TestSqliteMultiInstance(t *testing.T) {
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.gorm.sqlite.instances.mem.file", ":memory:")
-		app.Property("spring.gorm.sqlite.instances.audit.file", ":memory:")
+		app.Property("spring.gorm.sqlite.mem.file", ":memory:")
+		app.Property("spring.gorm.sqlite.audit.file", ":memory:")
 	}).RunTest(t, func(s *struct {
 		Mem   *gormcore.DB        `autowire:"sqlite.mem"`
 		Audit *gormcore.DB        `autowire:"sqlite.audit"`
@@ -121,9 +121,9 @@ func TestSqliteMultiInstance(t *testing.T) {
 	})
 }
 
-// TestSqliteDefaultsNotTriggered proves the conditional wiring: with no
-// spring.gorm.sqlite.instances.* entries the starter registers nothing and the app starts.
-func TestSqliteDefaultsNotTriggered(t *testing.T) {
+// TestSqliteNotTriggered proves the conditional wiring: with no
+// spring.gorm.sqlite.* entries the starter registers nothing and the app starts.
+func TestSqliteNotTriggered(t *testing.T) {
 	gs.Web(false).RunTest(t, func(s *struct {
 		DBs  []*gormcore.DB      `autowire:""`
 		Inds []*health.Indicator `autowire:""`
@@ -135,10 +135,9 @@ func TestSqliteDefaultsNotTriggered(t *testing.T) {
 }
 
 // TestBuildSpec pins the Spec the dialect hands to gormcore for this Config:
-// the engine service label and the observe flag flow through.
+// the engine service label and its dialector.
 func TestBuildSpec(t *testing.T) {
 	c := Config{File: ":memory:"}
-	c.ObserveEnabled = false
 	spec, err := build(context.Background(), c, nil)
 	assert.Error(t, err).Nil("build")
 	if spec.Dialector == nil {
@@ -146,8 +145,5 @@ func TestBuildSpec(t *testing.T) {
 	}
 	if spec.Dialector.Name() != "sqlite" {
 		t.Fatalf("dialector name: want sqlite, got %s", spec.Dialector.Name())
-	}
-	if spec.ObserveEnabled {
-		t.Fatal("ObserveEnabled must flow from Config to Spec")
 	}
 }

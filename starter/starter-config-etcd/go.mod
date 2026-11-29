@@ -5,6 +5,7 @@ go 1.26.1
 require (
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
+	go-spring.org/starter-etcd v0.0.0
 	go-spring.org/stdlib v0.1.7
 	go.etcd.io/etcd/client/v3 v3.6.2
 )
@@ -55,4 +56,7 @@ require (
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
 
-replace go-spring.org/cloud => ../../cloud
+replace (
+	go-spring.org/cloud => ../../cloud
+	go-spring.org/starter-etcd => ../starter-etcd
+)

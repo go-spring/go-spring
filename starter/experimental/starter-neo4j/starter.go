@@ -31,25 +31,21 @@ import (
 )
 
 func init() {
-	// Register multiple Neo4j clients as a group, one per entry under
-	// "${spring.neo4j}". A gs.Module (rather than gs.Group) is used so each
-	// instance's neo4j.DriverWithContext bean can be paired with a health.Indicator
-	// registered under the same name — and to attach the file:line of this
-	// registration to the bean for diagnostics.
-	gs.Module(gs.OnProperty("spring.neo4j.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an instance does not define falls back to the family-wide
-		// "default" bucket: spring.neo4j.default.<k> is the value every
-		// instance inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.neo4j.instances", "spring.neo4j.default")
-		return conf.BindEach(p, "${spring.neo4j.instances}", func(name string, c Config) error {
+	// Register one Neo4j client per entry under "${spring.neo4j}". The prefix
+	// names the implementation, so every entry is an instance and no `backend`
+	// discriminator is needed. A gs.Module (rather than gs.Group) is used so
+	// each instance's neo4j.DriverWithContext bean can be paired with a
+	// health.Indicator registered under the same name — and to attach the
+	// file:line of this registration to the bean for diagnostics.
+	gs.Module(gs.OnProperty("spring.neo4j"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.neo4j}", func(name string, c Config) error {
 			// newClient reads the authorities off the injected runtime
 			// and hands the center straight to the driver, which passes it to
 			// [NewClient] — so the client is assembled complete in one step. The
 			// wrapper bean owns the resulting resilience executor and Destroy
-			// tears it down. The entry's ${discovery} label is bound as a value
-			// (family default "none", meaning "no backend") and folded into the
-			// config; the driver resolves it against the center's discovery
-			// directory. The Driver bean
+			// tears it down. The entry's ${discovery} label is bound directly on
+			// the config (there is no family-wide fallback); the driver resolves
+			// it against the center's discovery directory. The Driver bean
 			// is selected by the entry's ${driver} key: unset → "?" (nullable
 			// by-type — injects the single Driver bean when one is provided,
 			// nil otherwise, and the ctor falls back to the bundled
@@ -57,8 +53,7 @@ func init() {
 			// does not exist fails loud.
 			r.Provide(newClient,
 				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.TagArg("${spring.neo4j.instances."+name+".discovery:=${spring.neo4j.default.discovery:=none}}")),
-				gs.IndexArg(3, gs.TagArg("${spring.neo4j.instances."+name+".driver:=${spring.neo4j.default.driver:=?}}")),
+				gs.IndexArg(2, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
 			).Name(name).Destroy((*Client).Destroy).Caller(1)
@@ -107,16 +102,15 @@ func init() {
 // Config.Validate rejects service-name with a direct (bolt) scheme, where the
 // seed would be pinned forever. See Config.ServiceName.
 //
-// discoveryLabel is the entry's ${discovery} label (already carrying the family
-// default). It is folded into the config so the driver resolves the backend
-// itself — see the fold below.
+// The entry's ${discovery} label is bound directly on the config (there is no
+// family-wide fallback); the driver resolves the backend it names itself.
 //
 // center is the runtime — the family's sole injection point. The ctor
 // hands the center straight to the driver, which passes it to [NewClient] — so
 // the client is assembled complete in one step, with the resilience manager
 // required: the container supplies it via the runtime, so a center
 // without one fails at construction.
-func newClient(ctx *gs.ContextProvider, c Config, discoveryLabel string, d Driver, runtime *governance.Runtime) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
 	// The client's identity rides on a context derived here: every line below
 	// carries it without repeating it. The provider's own context is left
 	// alone — that one is the shared application context, not this
@@ -126,15 +120,6 @@ func newClient(ctx *gs.ContextProvider, c Config, discoveryLabel string, d Drive
 		log.String("service_name", c.ServiceName))
 
 	log.Debug(cctx, log.TagAppDef, "creating neo4j client", nil)
-
-	// The wiring tag applies the family-default discovery fallback (discoveryLabel);
-	// fold it into the config so the driver reads one label — c.Discovery — and
-	// resolves the backend (and seeds the URI) itself, failing construction if it
-	// names no bean. "none" is the tag's sentinel for "no backend" and is left as
-	// an empty c.Discovery.
-	if discoveryLabel != "" && discoveryLabel != "none" {
-		c.Discovery = discoveryLabel
-	}
 
 	// No company Driver bean → fall back to the bundled default assembly.
 	if d == nil {

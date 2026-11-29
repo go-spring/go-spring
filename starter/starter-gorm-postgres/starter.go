@@ -50,37 +50,26 @@ import (
 // The registration below is written out per dialect starter rather than shared
 // through a helper, so a reader of this file sees exactly which beans it
 // contributes: one *DB named "postgres.<entry>" plus a paired health.Indicator,
-// per entry under spring.gorm.postgres.instances. The construction those beans
+// per entry under spring.gorm.postgres. The construction those beans
 // run — build → [gormcore.NewDB] (open, observe, governance, startup ping) — is
 // shared in starter-gorm.
 func init() {
-	gs.Module(gs.OnProperty("spring.gorm.postgres.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an entry does not define falls back to the family-wide
-		// "default" bucket: spring.gorm.postgres.default.<k> is the value every
-		// entry inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.gorm.postgres.instances", "spring.gorm.postgres.default")
-		return conf.BindEach(p, "${spring.gorm.postgres.instances}", func(name string, c Config) error {
+	gs.Module(gs.OnProperty("spring.gorm.postgres"), func(r gs.BeanProvider, p flatten.Storage) error {
+		// Register one client per entry under "${spring.gorm.postgres}". The
+		// prefix names the dialect, so every entry is an instance and no
+		// `backend` discriminator is needed.
+		return conf.BindEach(p, "${spring.gorm.postgres}", func(name string, c Config) error {
 			// The dialect qualifier keeps postgres's instances in their own
 			// bean-name space, so two dialects may carry an instance of the same
 			// name.
 			beanName := "postgres." + name
-			r.Provide(func(ctx *gs.ContextProvider, discoveryLabel string, runtime *governance.Runtime) (*gormcore.DB, error) {
-				// The wiring tag applies the family-default discovery fallback
-				// (discoveryLabel); fold it into the config so the dialect's build
-				// reads one label — c.Discovery — and resolves the backend itself,
-				// failing construction if it names no bean. "none" is the tag's
-				// sentinel for "no backend".
-				if discoveryLabel != "" && discoveryLabel != "none" {
-					c.Discovery = discoveryLabel
-				}
+			r.Provide(func(ctx *gs.ContextProvider, runtime *governance.Runtime) (*gormcore.DB, error) {
 				spec, err := build(ctx.Context, c, runtime)
 				if err != nil {
 					return nil, err
 				}
 				return gormcore.NewDB(ctx.Context, "postgresql", spec, runtime, c.Ping)
-			},
-				gs.IndexArg(1, gs.TagArg("${spring.gorm.postgres.instances."+name+".discovery:=${spring.gorm.postgres.default.discovery:=none}}")),
-			).Name(beanName).Destroy((*gormcore.DB).Destroy).Caller(1)
+			}).Name(beanName).Destroy((*gormcore.DB).Destroy).Caller(1)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the bean just registered above
@@ -218,11 +207,10 @@ func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore
 		picker = lb
 	}
 	return gormcore.Spec{
-		Dialector:      dialector,
-		Picker:         picker,
-		Pool:           c.Pool(),
-		Service:        service,
-		ObserveEnabled: c.ObserveEnabled,
+		Dialector: dialector,
+		Picker:    picker,
+		Pool:      c.Pool(),
+		Service:   service,
 	}, nil
 }
 

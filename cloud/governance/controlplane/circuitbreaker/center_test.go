@@ -62,7 +62,10 @@ services[0].rules[0].breaker-strategy=slow-call
 	assert.Error(t, err).NotNil()
 }
 
-func TestServiceRuleWinsOutright(t *testing.T) {
+// TestInterfaceRuleBeatsServiceFallback pins the precedence shared by every
+// resilience stage: the most specific matching rule governs a call, and a
+// service-scope rule is the fallback for actions no interface rule matches.
+func TestInterfaceRuleBeatsServiceFallback(t *testing.T) {
 	d, err := source.Parse[resilience.BreakerSettings]("breaker.properties", []byte(doc), "")
 	assert.Error(t, err).Nil()
 
@@ -81,18 +84,21 @@ func TestServiceRuleWinsOutright(t *testing.T) {
 
 	e := mgr.Wrap("redis:cache", nil, resilience.TimeoutRetry{})
 	boom := errors.New("boom")
-	fail := func() error {
+	call := func(action string, fn func() error) error {
 		return e.Execute(context.Background(), chain.Operation{
 			Service: "redis:cache",
-			Request: chain.Request{Action: "GET /x"},
-		}, new(chain.Recorder), func(context.Context, *chain.Round) error { return boom })
+			Request: chain.Request{Action: action},
+		}, new(chain.Recorder), func(context.Context, *chain.Round) error { return fn() })
 	}
 
-	// The service rule (threshold 1) governs even though an interface rule with
-	// threshold 100 also matches: one failure trips the service breaker.
-	assert.Error(t, fail()).Is(boom)
-	assert.Error(t, e.Execute(context.Background(), chain.Operation{
-		Service: "redis:cache",
-		Request: chain.Request{Action: "GET /x"},
-	}, new(chain.Recorder), func(context.Context, *chain.Round) error { return nil })).Is(chain.ErrCircuitOpen)
+	// The interface rule (prefix "GET /", threshold 100) governs GET /x even
+	// though the service rule (threshold 1) also matches: one failure does not
+	// trip it, so the next call still reaches the unit.
+	assert.Error(t, call("GET /x", func() error { return boom })).Is(boom)
+	assert.Error(t, call("GET /x", func() error { return nil })).Nil()
+
+	// The service rule is the FALLBACK: POST /y matches no interface rule, so
+	// the threshold-1 service breaker governs and one failure trips it.
+	assert.Error(t, call("POST /y", func() error { return boom })).Is(boom)
+	assert.Error(t, call("POST /y", func() error { return nil })).Is(chain.ErrCircuitOpen)
 }

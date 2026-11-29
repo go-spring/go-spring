@@ -32,7 +32,7 @@ inbound half of this package (`Manager`, `ServerEngine`,
   is where the four policies mean what their names say.)
 - Rate limiting is a stage of a protected call, not an API of its own: the
   counters are the executor's own budget for its service, or, with a
-  `Limiter` store handed in (Redis, in `starter-go-redis`), one budget
+  `Limiter` store handed in (Redis, in `starter-redigo`), one budget
   across replicas.
 
 ## Circuit breaking: the rule
@@ -41,8 +41,46 @@ Circuit breaking is **outbound-only** and scoped to one downstream
 **service** — the same scope as the rate limit. One executor exists per service
 label, so every caller of that label shares one breaker: a broken downstream is
 refused for all of them, and a healthy one is never refused because a single
-call site misbehaves. Per-endpoint keying is not offered; it multiplies breakers
-without adding isolation the caller needs.
+call site misbehaves. Per-endpoint keying is not offered: when a candidate set
+sits below, one bad endpoint's remedy is suspension (the load-balancing chain's
+outlier ejection), which routes around it instead of failing the call.
+
+The breaker sits **above** addressing on purpose. It answers whether the unit is
+still worth attempting, and it samples the **logical call** — all retries
+included — not one endpoint's attempt. Instance-level trouble belongs to the
+layer below: a retry excludes the address that just failed and re-picks, and
+outlier suspension takes a bad endpoint out of rotation. Together they keep a
+single bad endpoint from becoming the unit's failure rate:
+
+- a **retryable** failure on one endpoint (a refused dial, a timeout) is retried
+  against another endpoint and the logical call succeeds — the breaker records a
+  success, so one bad endpoint contributes no failure sample at all;
+- a **non-retryable** failure (an application 5xx) contributes at most `1/N` of
+  the samples while the endpoint is still in rotation, which a 50% ratio
+  threshold cannot reach for `N >= 3`; suspension then removes the endpoint.
+
+Two configuration facts keep that argument alive:
+
+- `MaxEjectionPercent` defaults to 10% — a pool needs ten endpoints before one
+  may be suspended (`always_eject_one_host` is deliberately off). In general the
+  smallest pool that can eject one endpoint is `ceil(100 / MaxEjectionPercent)`.
+  **Small pools must raise it** (100 is the usual choice); a pool too small for
+  its percentage logs one warning at the first pick, naming the minimum size.
+  With suspension unable to fire, the breaker is the only gate, and it will open
+  on one bad endpoint's share — which is the correct behaviour when nothing else
+  protects the caller, but it is a configuration you should choose on purpose.
+- At service scope prefer an `error-rate` policy with `MinRequests` over
+  `consecutive`: a run of consecutive failures can all come from one endpoint
+  under sticky routing or low traffic, while a ratio over a minimum sample size
+  cannot be dominated by `1/N`.
+
+When the breaker does open, the damage is bounded by `OpenDuration` and the
+half-open round. Probes are ordinary calls, so they also feed the suspension
+tracker: a bad endpoint can be taken out of rotation while the circuit recovers,
+and the next probes hit a healthy peer.
+
+A mesh sidecar is the fixed-target case from the client's point of view: the
+client dials the sidecar and the breaker owns *that* unit's health.
 
 A breaker answers one question: **is it still worth attempting this unit?** It
 is a statement about the unit, not about the request, and it does not replace
@@ -64,8 +102,8 @@ The adapter classifies the result; the breaker counts it:
 | Sample | Outcomes |
 | --- | --- |
 | failure | connection refused/reset, DNS/TLS failure, EOF before a response, I/O timeout, `Policy.Timeout` expiry, HTTP 5xx, gRPC `Unavailable` / `Internal` / `DeadlineExceeded` / `DataLoss`, and a panic before the call returned |
-| success | HTTP 2xx/3xx, HTTP 4xx (the unit answered and rejected the request), HTTP 429 / gRPC `ResourceExhausted` (flow control is an answer, not a failure), gRPC codes not listed as failure, adapter-declared sentinels such as cache miss / no rows |
-| ignored | the caller's own cancellation or deadline, while no verdict about the unit was known |
+| success | HTTP 2xx/3xx, HTTP 4xx (the unit answered and rejected the request), HTTP 429 / gRPC `ResourceExhausted` (flow control is an answer, not a failure), gRPC codes not listed as failure, adapter-declared sentinels such as cache miss / no rows, and a definitive answer about the request marked `chain.AnswerError` (e.g. `redis.Error` such as `WRONGTYPE`, or a key the client refuses to send) |
+| ignored | the caller's own cancellation or deadline while no verdict about the unit was known, and a local resource refusal (`chain.ResourceError`) — OUR resource, not the unit's |
 
 Slow is **not a separate sample class**: every sample carries its duration, and
 the selected strategy counts it as slow when the duration is above
@@ -399,7 +437,7 @@ works out of the box; a caller that wants sentinel builds its executor from
 - **No sliding-window in the Redis counter store (elsewhere).** Only token
   bucket is cleanly expressible as an atomic Lua script; sliding-window
   would either race or need heavy per-key data. The executor's own budget
-  offers both; the Redis store in `starter-go-redis` is intentionally
+  offers both; the Redis store in `starter-redigo` is intentionally
   token-bucket only, and counts a sliding-window scope as a token bucket.
 - **No retry inside inbound admission.** Retrying an already-written response is
   impossible; retry is only meaningful on the client seams.
@@ -466,7 +504,7 @@ works out of the box; a caller that wants sentinel builds its executor from
   `*Pool`), and it is the template this was aligned to.
   Two consequences worth stating. **Evict + rebuild of the EXECUTOR is still not
   an option outbound**: a client caches the executor its constructor got
-  (`go-redis`, `gorm`, `memcached`, `redigo`, `httpx` all hold it for life). What
+  (`gorm`, `redigo`, `httpx` all hold it for life). What
   moves is the state behind the executor, never the object. And **a call already
   in flight when a generation moves settles against the generation it loaded**,
   which costs one lost sample and nothing else.

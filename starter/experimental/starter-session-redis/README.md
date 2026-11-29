@@ -10,8 +10,8 @@ the Spring Session equivalent, expressed with a middleware plus config instead o
 
 It follows the *Contributor* archetype (see
 [starter/DESIGN.md](../../DESIGN.md)): the starter exports no port and holds no
-client of its own. It reuses the `*redis.Client` bean registered by
-`starter-go-redis` and contributes a bean behind the framework-neutral
+client of its own. It reuses the `*gredis.Client` bean registered by
+`starter-redigo` and contributes a bean behind the framework-neutral
 `session.SessionStore` seam. Switching the session backend to any other
 distributed store is therefore a blank-import swap — no business code changes.
 
@@ -27,7 +27,7 @@ go get go-spring.org/starter-session-redis
 
 ```go
 import (
-    _ "go-spring.org/starter-go-redis"
+    _ "go-spring.org/starter-redigo"
     _ "go-spring.org/starter-session-redis"
 )
 ```
@@ -35,12 +35,13 @@ import (
 ### 2. Configure a Redis client, then a session store that references it
 
 ```properties
-# A Redis client managed by starter-go-redis.
-spring.go-redis.instances.cache.addr=127.0.0.1:6379
+# A Redis client managed by starter-redigo.
+spring.redis.cache.backend=redigo
+spring.redis.cache.addr=127.0.0.1:6379
 
 # A session store bound to that client. `client` is the redis instance name.
-spring.session.redis.instances.web.client=cache
-spring.session.redis.instances.web.key-prefix=myapp:session:
+spring.session.redis.web.client=cache
+spring.session.redis.web.key-prefix=myapp:session:
 ```
 
 The `client` property is **required**. Booting without it fails fast — the
@@ -89,11 +90,11 @@ transparently.
 
 ## Configuration
 
-All keys sit under `spring.session.redis.instances.<name>`:
+All keys sit under `spring.session.redis.<name>`:
 
 | Key          | Default     | Description                                                                        |
 |--------------|-------------|------------------------------------------------------------------------------------|
-| `client`     | —           | **Required.** Name of the `*redis.Client` bean under `spring.go-redis.instances.<client>`.   |
+| `client`     | —           | **Required.** Name of the `*gredis.Client` bean under `spring.redis.<client>`.   |
 | `key-prefix` | `session:`  | Prepended to every session id so multiple apps can share a Redis instance safely.  |
 
 Cookie name, path, `Secure`, `SameSite`, and the idle timeout are set on
@@ -122,8 +123,8 @@ config.
   the `Manager` middleware live in `cloud/experimental/session`; this starter maps one
   config entry to a `SessionStore` and nothing more.
 * **One instance per named Redis client.** A `SessionStore` reuses the
-  `*redis.Client` bean named by `client=`; the client's lifecycle belongs to
-  `starter-go-redis`, so there is no destroy hook here.
+  `*gredis.Client` bean named by `client=`; the client's lifecycle belongs to
+  `starter-redigo`, so there is no destroy hook here.
 * **Sessions are stored as JSON.** The store implements the narrow `ByteStore` seam
   and is lifted by `FromByteStore`, which JSON-encodes
   `sessionData{Attributes, CreatedAt}` — so session attributes must be
@@ -134,3 +135,13 @@ config.
 * **The session cookie is always HttpOnly.** `Manager` offers no toggle: a
   JS-readable session cookie is essentially always a bug, and a `bool` zero value
   could not distinguish an explicit `false`.
+
+## Testing
+
+* `go test ./...` covers wiring and contract only: config binding, bean
+  registration, and the `Store`'s `session.SessionStore` lift. It uses
+  substitutes and needs no Redis.
+* Real Redis behavior — cross-replica sharing, prefixed key layout and TTL,
+  id rotation, idle expiry — is proven by the self-asserting
+  [`example/`](example). Run `example/check.sh` (docker compose) or
+  `cd example && go run .` against a local Redis; a non-zero exit means failure.

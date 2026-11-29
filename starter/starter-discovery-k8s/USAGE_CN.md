@@ -82,6 +82,7 @@ spring.discovery.k8s.main.refresh-interval=5s      # dns 重新解析周期
 #   spring.discovery.k8s.main.resync-period=0       # 0 = 仅事件驱动
 
 # 消费端：地址来自上述 backend 的 redigo 客户端。
+spring.redis.demo.backend=redigo
 spring.redis.demo.service-name=demo
 spring.redis.demo.discovery=k8s.main
 spring.redis.demo.conn-max-lifetime=30s           # 短连接跟随端点变动

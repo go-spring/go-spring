@@ -186,9 +186,7 @@ func (p *Pool) Pick(ctx context.Context, info balancer.PickInfo, exclude []strin
 	if err != nil {
 		return chain.Peer{}, err
 	}
-	return chain.NewPeer(ep, func(ctx context.Context, err error) {
-		p.Complete(ctx, ep, err)
-	}), nil
+	return chain.NewPeer(ep, p.Complete), nil
 }
 
 // Close releases the generation's instrumented state. The manager calls it on

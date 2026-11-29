@@ -35,7 +35,7 @@ const tlsErrPrefix = "tls:"
 // testing (InsecureSkipVerify).
 //
 // Embed it under a `tls` key so the bound properties read as e.g.
-// `${spring.redis.tls.enabled}`, `${spring.redis.tls.cert-file}`, ...
+// `${spring.redis.<name>.tls.enabled}`, `${spring.redis.<name>.tls.cert-file}`, ...
 type TLSConfig struct {
 	// Enabled turns TLS on. It defaults to false so a starter never negotiates
 	// TLS unless the operator asks for it.

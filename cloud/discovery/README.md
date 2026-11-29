@@ -246,8 +246,8 @@ client starter's own config; discovery itself needs no configuration, and the
 the backend never knows who cites it.
 
 ```properties
-spring.http-client.instances.users.service-name=users
-spring.http-client.instances.users.discovery=etcd.main    # bean name "<backend>.<name>"
+spring.http-client.users.service-name=users
+spring.http-client.users.discovery=etcd.main    # bean name "<backend>.<name>"
 spring.http-client.default.discovery=etcd.main           # family default
 ```
 
@@ -294,7 +294,7 @@ func (m *Manager) Names() []string
 - Clients all resolve through `center.Discovery().Get(label)`: map-injected
   clients (http-client `newRoute`, gateway `newRouteTable`, grpc) hold a
   `*discovery.Manager`; name-injected clients (mongodb / elasticsearch / neo4j /
-  memcached / go-redis / redigo / gorm) take a `discoveryLabel string` and do
+  redigo / gorm) take a `discoveryLabel string` and do
   `disc, _ := center.Discovery().Get(discoveryLabel)` inside the ctor. The
   parameter name is uniformly `discoveryLabel` (to avoid colliding with the
   governance service `label`).
@@ -375,7 +375,8 @@ func (m *Manager) Names() []string
   do **not** use `OnMissingBean` to negotiate.
 - A client cites a center with `discovery=etcd.main`: the key is `discovery`,
   the value is the backend bean name (prefixed with the backend type, so it never
-  collides across backends). Client side: `spring.go-redis.default.discovery`.
+  collides across backends). Client side each entry names its own backend:
+  `spring.redis.<name>.discovery=etcd.main`.
 - Server side defaults to writing everywhere: several blocks + a `service-name`
   = Dubbo-style full dual registration; a pure consumer = blocks with no
   `service-name`.

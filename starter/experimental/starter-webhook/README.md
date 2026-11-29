@@ -26,24 +26,27 @@ import _ "go-spring.org/starter-webhook"
 
 ### 2. Configure
 
+The prefix names the implementation, so every entry under `spring.webhook` is an
+instance; there is no `backend` discriminator.
+
 ```properties
 # Generic receiver (self-built endpoints)
-spring.webhook.instances.ops.url=https://alerts.example.com/hook
-spring.webhook.instances.ops.channel=generic
+spring.webhook.ops.url=https://alerts.example.com/hook
+spring.webhook.ops.channel=generic
 
 # DingTalk group robot (加签 secret optional)
-# spring.webhook.instances.ding.url=https://oapi.dingtalk.com/robot/send?access_token=xxx
-# spring.webhook.instances.ding.channel=dingtalk
-# spring.webhook.instances.ding.secret=SEC...
+# spring.webhook.ding.url=https://oapi.dingtalk.com/robot/send?access_token=xxx
+# spring.webhook.ding.channel=dingtalk
+# spring.webhook.ding.secret=SEC...
 
 # Feishu / WeCom / Slack bots
-# spring.webhook.instances.feishu.url=https://open.feishu.cn/open-apis/bot/v2/hook/xxx
-# spring.webhook.instances.feishu.channel=feishu
-# spring.webhook.instances.feishu.secret=...
-# spring.webhook.instances.wecom.url=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx
-# spring.webhook.instances.wecom.channel=wecom
-# spring.webhook.instances.slack.url=https://hooks.slack.com/services/XXX/YYY/ZZZ
-# spring.webhook.instances.slack.channel=slack
+# spring.webhook.feishu.url=https://open.feishu.cn/open-apis/bot/v2/hook/xxx
+# spring.webhook.feishu.channel=feishu
+# spring.webhook.feishu.secret=...
+# spring.webhook.wecom.url=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx
+# spring.webhook.wecom.channel=wecom
+# spring.webhook.slack.url=https://hooks.slack.com/services/XXX/YYY/ZZZ
+# spring.webhook.slack.channel=slack
 ```
 
 ### 3. Inject
@@ -91,7 +94,9 @@ is the body. Non-2xx answers (and vendor error bodies) surface as errors.
 ## Advanced Features
 
 **Multiple notifiers** — any number of endpoints, mixed channels, selected
-by bean name (see the config block above).
+by bean name (see the config block above). The prefix names the implementation,
+so every entry is an instance and is bound directly (`conf.BindEach`) — there is
+no family-wide default bucket and no per-key fallback.
 
 **Fan-out helper** — send the same notification through every channel you
 hold; the notifiers are independent beans:

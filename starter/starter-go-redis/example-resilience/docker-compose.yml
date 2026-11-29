@@ -1,6 +1,0 @@
-services:
-  redis:
-    image: redis:7
-    container_name: starter-go-redis-resilience
-    ports:
-      - "127.0.0.1:6379:6379"

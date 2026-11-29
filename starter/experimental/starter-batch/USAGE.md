@@ -36,7 +36,7 @@ require (
     go-spring.org/spring           v1.3.x
     go-spring.org/starter-batch    latest
     go-spring.org/starter-batch-redis  latest   // durable JobRepository backend
-    go-spring.org/starter-go-redis    latest   // *redis.Client bean
+    go-spring.org/starter-redigo    latest   // *gredis.Client bean
 )
 ```
 
@@ -47,18 +47,18 @@ package main
 
 import (
     _ "go-spring.org/starter-batch-redis"
-    _ "go-spring.org/starter-go-redis"
+    _ "go-spring.org/starter-redigo"
 
     "go-spring.org/cloud/experimental/batch"
     "go-spring.org/spring/gs"
     StarterBatch "go-spring.org/starter-batch"
 )
 
-// reconcileJob is a JobDefinition whose writer needs a live *redis.Client,
+// reconcileJob is a JobDefinition whose writer needs a live *gredis.Client,
 // so it cannot use plain Provide(name, steps...) — it autowires the client
 // and builds its ChunkStep in Build.
 type reconcileJob struct {
-    Client *redis.Client `autowire:"cache"`
+    Client *gredis.Client `autowire:"cache"`
 }
 
 func (j *reconcileJob) JobName() string { return "reconcile" }
@@ -78,7 +78,7 @@ func (j *reconcileJob) Build() (*batch.Job, error) {
 // Runner injects the shared *Launcher — the same seam a scheduler.Job uses.
 type Runner struct {
     Launcher *StarterBatch.Launcher `autowire:""`
-    Client   *redis.Client          `autowire:"cache"`
+    Client   *gredis.Client          `autowire:"cache"`
 }
 
 func main() {
@@ -96,14 +96,16 @@ func main() {
 **conf/app.properties** — the complete, commented surface (from the example):
 
 ```properties
-# A Redis client managed by starter-go-redis. Both the batch repository
+# A Redis client managed by starter-redigo. Both the batch repository
 # backend and the example's result set reuse this client by name.
-spring.go-redis.instances.cache.addr=127.0.0.1:6379
+spring.redis.cache.backend=redigo
+spring.redis.cache.addr=127.0.0.1:6379
 
 # A Redis-backed batch.JobRepository named "main", reusing the redis client
 # above. This is what makes the step checkpoint durable across a crash.
-spring.batch-repository.instances.main.client=cache
-spring.batch-repository.instances.main.key-prefix=starter-batch:example:
+spring.batch-repository.main.backend=redis
+spring.batch-repository.main.client=cache
+spring.batch-repository.main.key-prefix=starter-batch:example:
 
 # Tell the batch runner to use the "main" repository as its progress store.
 spring.batch.repository=main
@@ -203,8 +205,8 @@ Under `spring.batch`:
 | `spring.batch.jobs.<name>.params.<k>` | string | — | Startup launch params. (name, params) identify the job INSTANCE in the repository — changing a param creates a new instance rather than resuming the old one. | Expecting resume after editing params → actually a fresh run. |
 
 Reconciled against `grep -rhoE 'value:"[^"]+"'` — the five keys above plus the internal
-`${spring.batch}` struct bind; nothing else. (The example's `spring.go-redis.instances.*` /
-`spring.batch-repository.instances.*` keys belong to their own starters.)
+`${spring.batch}` struct bind; nothing else. (The example's `spring.redis.*` /
+`spring.batch-repository.*` keys belong to their own starters.)
 
 ---
 

@@ -45,6 +45,9 @@ type options struct {
 	// success ([AsSuccess] stacks here); the default accounts every error as
 	// a fault.
 	asSuccess func(error) bool
+	// answerIf answers whether a returned error is a verdict about the
+	// REQUEST rather than a fault of the endpoint ([AnswerIf] stamps here).
+	answerIf func(error) bool
 	// retryOn classifies a returned error as eligible for retry; the default
 	// is [IsNetError] (see [newOptions]), and [RetryOn] only widens it.
 	retryOn func(error) bool
@@ -60,7 +63,11 @@ type options struct {
 // governance config) enables it, so the default classifier alone retries
 // nothing.
 func newOptions(opts []RunOption) options {
-	o := options{asSuccess: func(error) bool { return false }, retryOn: IsNetError}
+	o := options{
+		asSuccess: func(error) bool { return false },
+		answerIf:  func(error) bool { return false },
+		retryOn:   IsNetError,
+	}
 	for _, opt := range opts {
 		opt(&o)
 	}
@@ -94,11 +101,36 @@ func AsSuccess(sentinel error) RunOption {
 //
 // The contract is the same as [AsSuccess]: a matched error is returned verbatim
 // but counts as neither a breaker failure nor a retry trigger. pred is only
-// called for a non-nil error.
+// called for a non-nil error. Use [AnswerIf] instead when the outcome is an
+// error for the caller (a rejected statement) rather than a normal result.
 func AsSuccessIf(pred func(error) bool) RunOption {
 	return func(o *options) {
 		prev := o.asSuccess
 		o.asSuccess = func(e error) bool {
+			return prev(e) || pred(e)
+		}
+	}
+}
+
+// AnswerIf marks errors for which pred returns true as a VERDICT about the
+// request rather than a fault of the endpoint: a protocol rejection, a
+// client-side query error, a request the client refused to send. The matched
+// error is stamped with [AnswerError] and returned to the caller (and left in
+// the round) as the error it is, while the health layers — endpoint suspension
+// and the circuit breaker — read it as no evidence against the downstream.
+//
+// The difference from [AsSuccessIf] is what the outcome IS, not how it is
+// accounted: a cache miss / "no rows" is a normal result and belongs to
+// AsSuccess; a syntax error the peer replied with is still an error for the
+// caller, and keeping it visible is the point of this option.
+//
+// Like [AsSuccess], this is not a retry class: a matched error is retried only
+// if it also carries a retry classification, which a verdict is not expected
+// to.
+func AnswerIf(pred func(error) bool) RunOption {
+	return func(o *options) {
+		prev := o.answerIf
+		o.answerIf = func(e error) bool {
 			return prev(e) || pred(e)
 		}
 	}
@@ -172,7 +204,7 @@ func Run[T any](ctx context.Context, exec Executor, call Operation,
 	fn func(context.Context, Peer) (T, error), opts ...RunOption) (T, error) {
 
 	o := newOptions(opts)
-	asSuccess, retryOn := o.asSuccess, o.retryOn
+	asSuccess, answerIf, retryOn := o.asSuccess, o.answerIf, o.retryOn
 
 	var result T
 	if exec == nil {
@@ -185,6 +217,13 @@ func Run[T any](ctx context.Context, exec Executor, call Operation,
 			peer = rd.Peer
 		}
 		result, callErr = fn(attemptCtx, peer)
+		// A verdict about the request — the peer's definitive answer, or a
+		// request the client rejected as invalid — is stamped before the
+		// success check, so every consumer sees the same fact: the error stays
+		// the caller's, and the health layers read it as no evidence.
+		if callErr != nil && answerIf(callErr) && !IsAnswerError(callErr) {
+			callErr = AnswerError(callErr)
+		}
 		if callErr == nil || asSuccess(callErr) {
 			return nil // success or a tolerated sentinel (cache miss / "no rows")
 		}

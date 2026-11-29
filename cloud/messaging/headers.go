@@ -20,27 +20,12 @@ import (
 	"go-spring.org/stdlib/randutil"
 )
 
-// Reserved header keys every driver in this family honours. They are ordinary
-// headers — producers and drivers read and write them with [Message.SetHeader]
-// — but their meaning is fixed here so idempotency and delivery visibility
-// survive a broker switch.
-const (
-	// HeaderMessageID is the message's unique id, set by the producer (see
-	// [NewMessageID]). At-least-once delivery makes consumer-side
-	// de-duplication a production must; a stable id is what it keys on.
-	// Drivers map it to the broker's own message id where one exists (the
-	// broker's value wins on consume) and always preserve it through
-	// round-trips.
-	HeaderMessageID = "message-id"
-
-	// HeaderDeliveryAttempt is how many times the broker has delivered this
-	// message, 1-based, filled by the driver on consume from the broker's own
-	// redelivery count where one exists (RocketMQ reconsumeTimes, RabbitMQ
-	// x-death, ...). Absent or "1" means first delivery. A consumer can read
-	// it to decide "retry" vs "straight to the dead letter" without counting
-	// in-process state that a restart would lose.
-	HeaderDeliveryAttempt = "delivery-attempt"
-)
+// HeaderMessageID is the message's unique id, set by the producer (see
+// [NewMessageID]). At-least-once delivery makes consumer-side de-duplication a
+// production must; a stable id is what it keys on. It is an ordinary header:
+// every driver preserves it through a round-trip, and no driver maps it onto a
+// broker-native id.
+const HeaderMessageID = "message-id"
 
 // NewMessageID returns a fresh unique message id for [HeaderMessageID]:
 // 32 hex characters from 16 random bytes. It is not a UUID — it only has to

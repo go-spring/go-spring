@@ -29,7 +29,7 @@ import (
 // gated on ${spring.luohua.redis} (OnProperty is a prefix check). It is one
 // bean, so no gs.Module / conf.Bind is needed: the constructor binds
 // [RedisConfig] straight from ${spring.luohua.redis} at wiring time.
-// Starter-redigo injects this Driver into every pool under ${spring.redigo};
+// Starter-redigo injects this Driver into every pool under ${spring.redis};
 // when no Driver bean is present redigo falls back to its bundled DefaultDriver
 // internally, so this capability is what opts a luohua service into the
 // company's redis assembly. A team that wants its own redis driver keeps

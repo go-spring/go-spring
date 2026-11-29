@@ -13,6 +13,12 @@ starter 是**集成模块**:只负责把某一个第三方服务或框架接入 
 
 - **一个 starter 一个 Go module。** 每个 starter 独立管理自己的 module 与依赖图,
   避免用 Redis 的应用被迫拉进 Kafka 的传递依赖。
+- **Component starter 是唯一可被依赖的一类。** `starter/` 下拥有某个第三方**连接
+  适配层**、被多个能力 starter 共用的 module(如 `starter-etcd`、`starter-nacos`、`starter-consul`、`starter-k8s`
+  服务于各自的 config / discovery / governance / lock 消费方)不声明 `init()`、不注册
+  bean,是叶子 starter 除 aggregator(§2.6)之外唯一允许 import 的形态。它只携带
+  连接配置块(`Settings`)与客户端构造/启动探活;能力策略——lease TTL、文档 key、
+  探活开关——留在能力 starter 内,客户端也仍由各能力 starter 持有并关闭。
 - **固定文件骨架。** 一个 starter 目录包含 `starter.go`(bean 注册 + 生命周期)、
   `config.go`(绑定用的 `Config` 结构体及 driver 注册表)、`README.md` /
   `README_CN.md`,以及仅用于冒烟和集成的 `example/` module —— 不放
@@ -80,28 +86,70 @@ Web(`gin`、`echo`、`hertz`……)与 RPC(`grpc`、`kitex`、`thrift`、`dubbo`
     `servers`/`address` 必填仍是进入条件。
 - **两类探测、两个每实例开关。** 字段 `Ping`(`value:"${ping:=false}"`,构造期启动连通性探测,默认关,
   免得未就绪的后端拖住启动)、字段 `Health`(`value:"${health:=true}"`,`health.Indicator` 就绪探测,
-  默认开)。两者均为破坏性键改名(无 relaxed binding,旧键静默失效)。排除项:`starter-mqtt` 不加
-  ping(paho 构造不连接,关掉会交出永久未连接的 client);`asynq`/`outbox-gorm` 只加 health;
+  默认开)。两者均为破坏性键改名(无 relaxed binding,旧键静默失效)。排除项:`starter-mqtt` 两个开关都不加——
+  构造器会等待首次连接(`connect-timeout` 限界),没有可选的探测开关,也不注册 health;`asynq`/`outbox-gorm` 只加 health;
   `spring.<x>.server.health.enabled` 是 server 自服务的 liveness 路由,不动。形状例外:`starter-gorm`
-  把 `Ping`/`Health` 放进 `PoolSettings`、各方言 `Config` 匿名嵌入;`starter-gateway` 用属性条件;
-  `starter-config-bus` 改 `gs.Module`+`conf.Bind` 才能拿到 `c.Health`。
+  把 `Ping`/`Health` 放进 `PoolSettings`、各方言 `Config` 匿名嵌入;`starter-gateway` 用属性条件。
 
 ### 2.2 Client 类(driver 模式 + 多实例)
 
-数据库、缓存、消息队列客户端(`go-redis`、`gorm-*`、`mongodb`、`kafka`、`nats`……)
+数据库、缓存、消息队列客户端(`redigo`、`gorm-*`、`mongodb`、`kafka`、`nats`……)
 向外连接一个外部服务。
 
 - **只做多实例,走 `gs.Group` / `gs.Module`。** client 类 starter **不**注册默认单例
   bean。它把前缀下的配置绑成 `map[string]Config`,每个条目注册一个具名 bean。原因:
   默认单例 + 多实例双注册易误用,且条件单例语义隐晦。应用按名选实例
   (`autowire:"a"`),新增一个实例是纯配置改动。
-- **配置命名:每个家族两个桶。** 家族前缀下只有两个子键,别无其它:
+- **配置命名:每个实例一个条目;只有用户契约是能力时才加 `backend`。** 家族前缀下只有
+  `<family>.<name>` 条目,别无其它。形状由**应用代码注入什么**决定,不由现在有几个实现决定:
+
+  - 注入的是**具体组件类型**(`*gredis.Client`、`*kgo.Client`、`*mongo.Client`)→ 实现是
+    用户契约的一部分,前缀写具体组件,不加 `backend`;前缀就是在声明"你拿到的是它"。
+  - 注入的是**go-spring 抽象出来的能力接口**(`lock.Locker`、`batch.JobRepository`)→
+    实现是运行期细节,前缀写能力,条目用 `backend` 指名实现。这就是 lock 的形状,也是
+    Spring Boot `spring.cache.type` / `spring.datasource.type` 的同一思路。
+  - 抽象存在但**没有自己的配置面**(`cache.Cache`,只是 client 的 1:1 派生 bean)→ 不为它
+    新开配置家族;配置跟着 client 走。等它有了独立设置,再升级成能力型。
+
+  数量永远不是判据:具体组件前缀出现第二个实现时加第二个前缀(`spring.redis-<impl>`);
+  能力型家族今天只有一个实现也照样带 `backend`(lock 的 `memory` 就是这样的成员)。反过来
+  把具体前缀变成能力命名空间是一次**破坏性配置变更**
+  (`spring.redis` → `spring.redis.<name>.client=redigo`),所以抽象要在用户大规模依赖
+  具体前缀之前引入。
+
+  **具体组件前缀**(`spring.redis`、`spring.kafka`、`spring.gorm.mysql`、
+  `spring.session.redis`……):前缀已经表达实现,`backend` 只是重复。
 
   ```
-  spring.<family>.default.*             家族级值,每一项都可被实例覆盖
-  spring.<family>.instances.<name>.*    一个实例;<name> 即 bean 名
+  spring.<family>.<name>.*   一个实例;没有 backend 字段
   ```
 
+  gate 用 `gs.OnProperty("spring.<family>")`,所有条目用
+  `conf.BindEach(p, "${spring.<family>}", ...)` 绑定。要加第二个实现是加第二个前缀
+  (`spring.redis-<impl>`),不是把这张表撑大。
+
+  **能力型前缀**(`spring.lock`、`spring.redis`、`spring.batch-repository`、
+  `spring.outbox`):前缀表达能力,实现是条目的值,一张表由多个 starter 共享。
+  `spring.redis` 是客户端侧的例子:调用方注入中性的 `cloud/redis.Client`,所以 redigo
+  是一个后端(`spring.redis.<name>.backend=redigo`),与消费同一 client 的 lock 并列。
+
+  ```
+  spring.<family>.<name>.backend=<impl>   必填;声明认领该条目的实现
+  spring.<family>.<name>.*                该实例的完整配置
+  ```
+
+  gate 用 `gs.OnProperty("spring.<family>")`,并用
+  `conf.BindByBackend[Config](p, "${spring.<family>}", "<impl>")` 绑定。只有 `backend`
+  等于本 starter 自身值的条目才按本 starter 的 schema 校验;另一个实现的条目永远不会被它
+  校验。缺 `backend` 是点名条目的接线错误。与前缀重复的 `backend`
+  (`spring.redis.<name>.backend=redigo`)是要避免的反模式。
+
+  - **两种形状都要求每个条目完整配置。** 没有家族级 `default` 桶,也没有 `instances`
+    层:跨实例共享的值是配置中心的职责(同一份文档到处 import),不是绑定规则。它也以
+    另一种方式消除了保留词问题:家族这一层只有用户自选的实例名,任何名字都合法。
+  - **`driver` key 是 bean 名,不是实现选择器。** 它按名选中一个 `Driver` bean,作为普通
+    Config 字段绑定(`${driver:=?}` / `${driver:=}`);留空 = 按类型取 bean(公司提供的,
+    否则内置默认)。它不决定哪个 starter 认领该条目。
   - **bean 名带实现限定词 —— 当返回类型是可替换接缝时。** 判据是「**这个类型将来会
     不会有多种实现**」，与现在有几种实现无关。
 
@@ -115,46 +163,22 @@ Web(`gin`、`echo`、`hertz`……)与 RPC(`grpc`、`kitex`、`thrift`、`dubbo`
     `gs.Module` 块里硬编码限定词）；discovery 的 `etcd.<name>` /
     `nacos.<name>`、session-redis 与 batch-redis 的 `redis.<name>` 同理。
 
-    不是接缝（该 starter 私有的类型，不会有第二个实现来抢，如 `*redis.Client`）→ 裸的
+    不是接缝（该 starter 私有的类型，不会有第二个实现来抢，如 `*gredis.Client`）→ 裸的
     实例名即可。另外「一个构造函数一个 bean」的实现可以不写 `Name`：gs 的默认 bean 名
     取自构造函数名（`gs_bean/bean.go`），本身就是天然的区分度（kratos / goframe / hertz
     的 server bean 就是这么活的）。
 
     限定词跟随「**这个实现是什么**」，不跟随「现在有几个实现」—— gorm 在只有 mysql 一个
     方言时也叫 `mysql.default`。拿个数当判据，家族长第二个成员时就必须回头给第一个改名，
-    而那次改名由「别人加了个 starter」触发，最难预料。以上所有情况下配置 key 都是
-    `instances.<name>` —— 只有 bean 名带限定词。
-
-  分两个桶的理由:一个家族的配置恰好只有这两级,而把它们在结构上分开,才使得实例名
-  永远不可能撞上家族级 key。平铺命名(`spring.<family>.<name>.*`,家族级 key 做兄弟)
-  只能改用保留词表:一个叫 `driver` 的实例会把 `spring.<family>.driver` 从标量变成子树,
-  启动报错还指向那个标量。分桶从构造上消除了整类失败——**没有保留词,任何实例名都合法**。
-  (参考 Spring Cloud Stream,同一个问题同一种解法:`spring.cloud.stream.default.*` +
-  `spring.cloud.stream.bindings.<name>.*`。)
-  - `default` 只放**可被覆盖的默认值**。不可覆盖的策略不放这里;进程级策略有自己的
-    命名空间(`spring.governance.*`)。
-  - `instances` 桶是唯一的激活信号,所以注册必须 gate 在它上面
-    (`gs.OnProperty("spring.X.instances")`),并用
-    `conf.BindEach(p, "${spring.X.instances}", ...)` 绑定。只配了 `${spring.X.default}`
-    的进程没有配置任何 client,不得激活该 starter。
-  - **`default` 经由 binder 继承。** 绑定前包一层 ——
-    `p = flatten.WithFallback(p, "spring.X.instances", "spring.X.default")` —— 实例没定义的
-    key 会去掉实例名后去 `default` 里读同名 key。**单值逐 key 覆盖**:实例的叶子只替换该叶子,
-    周围的取值仍由 default 供给(同一结构体的其它成员、同一 map 的其它条目)。**数组整体
-    覆盖** —— 实例只要定义了一个元素,整个数组就是实例的。**wiring 期的选择用不了它**:
-    `${...driver}` 选的是 *bean* 而不是值,所以仍保留显式的
-    `${instances.<name>.driver:=${default.driver:=?}}` 链条。
-  - **适用边界。** 两个桶针对的是"直接子键就是**用户自选**实例名"的家族。自己拥有
+    而那次改名由「别人加了个 starter」触发，最难预料。
+  - **适用边界。** 这个形状针对的是"直接子键就是**用户自选**实例名"的家族。自己拥有
     子命名空间的家族保持自己的形状:`spring.discovery.*` 下是本进程的注册身份
     (`service-name`、`addr`、`weight`……)与各中心块 `spring.discovery.<backend>.<name>`,
     那里不存在用户可控的名字可以撞(`<backend>` 段归框架,用户自选的 `<name>` 在更深
-    一层)。在 `instances` **里面**再多一层框架级的家族,`default` 仍挂在家族前缀一个 ——
-    `spring.lock.instances.<backend>.<name>` 继承的是共用的 `spring.lock.default.*` —— wrap 的
-    第一个参数取那个 backend 的 instances 路径。另外**不可被实例覆盖的强制项也不进
-    `default`**:同家族的进程级策略(如 discovery 的身份)直接挂在家族前缀,进程级策略挂
-    自己的命名空间(`spring.governance.*`)。
-  - 两条路的不变量一致:**永远不要让用户自选的名字和框架 key 同层。** 单实例家族
-    (`spring.http.server`)的 key 直接挂在家族前缀下,因为它根本没有实例名。
+    一层)。
+  - 两条路的不变量一致:**永远不要让用户自选的名字和框架 key 同层。** 条目模型由构造保证
+    这一点 —— 家族这一层只有实例条目。需要把框架级设置和实例并列的家族不得采用本形状。
+    单实例家族(`spring.http.server`)的 key 直接挂在家族前缀下,因为它根本没有实例名。
 - **地址必填 —— fail-fast。** client 绝不能静默回退到 `localhost`。字段默认空
   (`${addr:=}`)。单字段必填校验通过 `expr` tag 在配置绑定阶段完成（字符串用
   `expr:"$ != ''"`,切片用 `expr:"len($) > 0"`）。跨字段规则（"addr 或 service-name
@@ -164,7 +188,7 @@ Web(`gin`、`echo`、`hertz`……)与 RPC(`grpc`、`kitex`、`thrift`、`dubbo`
   `gs.Provide(...).Name("corp").Export(gs.As[Driver]())` 贡献自己的 driver,再用
   `${driver:=...}` 选中,无需 fork starter。没有包级注册表:点名一个不存在的 bean
   在启动期失败。这也是注入服务发现的接缝(由 driver 构建 dialer)。可选能力放到
-  **独立**接口上(如 go-redis 的 `ClusterDriver`),让已有的自定义 driver 保持可编译。
+  **独立**接口上(如集群 driver 的 `ClusterDriver`),让已有的自定义 driver 保持可编译。
 - **要对外访问的 client starter 靠自己的 import 拿到治理能力。** 不需要任何治理 import:每个 authority
   由**管它的那个包**注册 —— `cloud/governance/dataplane/outbound/resilience` 注册 `*resilience.Manager`、
   `cloud/governance/dataplane/outbound/loadbalance` 注册 `*loadbalance.Manager`、`cloud/governance/dataplane/{outbound,inbound}/fault` 注册
@@ -226,7 +250,7 @@ Web(`gin`、`echo`、`hertz`……)与 RPC(`grpc`、`kitex`、`thrift`、`dubbo`
     `cloud/governance/dataplane/outbound/resilience`(见 §3)。
   - `health.go` —— health indicator 构造函数,放在 starter 根包里(单函数子包不值那个
     import 代价)。组件没有可探测项时不建此文件(bigcache,见 §3)。
-  这一划分与生态内既有 client starter(go-redis、gorm-*、mongodb、elasticsearch、
+  这一划分与生态内既有 client starter(redigo、gorm-*、mongodb、elasticsearch、
   neo4j……)现遵循的关注点边界一致,新增 starter 应照抄。§4 清单第 4 条引用此骨架。
 - **`gs.Group` 没有注册表能力——够不到时用 `gs.Module`。** `gs.Group` 每个桶条目返回一个 bean，
   且无法 `.Name(...)` / `.Export(...)`，也无法注入其它 bean。若 starter 必须导出每实例的可替换
@@ -242,7 +266,7 @@ Web(`gin`、`echo`、`hertz`……)与 RPC(`grpc`、`kitex`、`thrift`、`dubbo`
   其 send 又不带 ctx 时，starter 改从调用点接缝插桩：包住 producer、让每条消费记录都过一遍 helper、
   trace 上下文随记录头传递。
 - **库交付具体类型的客户端，掏空成链条。** 当被包装的库既没有
-  hook/plugin 点、又交回具体 struct（gomemcache、bigcache、gocql、nats.go、
+  hook/plugin 点、又交回具体 struct（bigcache、gocql、nats.go、
   go-mail、amqp091、franz-go、rocketmq-client-go）时，单纯包装改不了行为——
   所以 starter 的客户端嵌入一个 `Inner*` 接口（带 ctx 的命令面，加
   `Release(releaseRaw bool) error`），并把原始实例作为只读把手导出。默认链
@@ -256,11 +280,11 @@ Web(`gin`、`echo`、`hertz`……)与 RPC(`grpc`、`kitex`、`thrift`、`dubbo`
   层改写的 key 正是身份层声明的，治理照常保护下层；(3) per-delivery 的消费
   路径不上链：其流水线（提取 trace → 声明 → 进 executor 执行）与链条由外向
   内的组合方向相反，保留在外壳上的融合 wrapper。三种已验证形状：平铺命令面
-  （memcached、nats、mail）、链条挂在每条查询上的 builder（cassandra）、
+  （nats、mail）、链条挂在每条查询上的 builder（cassandra）、
   工厂/注册表实体 + per-producer 链（rocketmq）；bean 原先是裸客户端 + 包级
   `sync.Map` 守卫注册表的（kafka、rabbitmq），包装实体把两者一并取代。若库
-  交付的是接口或 hook（go-redis、gorm、mongodb、redigo、neo4j、pulsar、
-  mqtt、sarama），则不掏——包装交付的接口本身就是本模式的缝。
+  交付的是接口或 hook（gorm、mongodb、redigo、neo4j、pulsar、
+  mqtt），则不掏——包装交付的接口本身就是本模式的缝。
 - **消息驱动的约定。** 每个 publisher 一个 producer，每个 subscriber 一个 push consumer，handler
   出错即触发重投。
 - **进程级 driver bean 服务每一个实例。** 因为 `Driver` bean 是进程级的，自定义 driver 委托给内置
@@ -298,10 +322,10 @@ Web(`gin`、`echo`、`hertz`……)与 RPC(`grpc`、`kitex`、`thrift`、`dubbo`
   内嵌 = 上游库加方法时静默不可达(具体类型无法像接口那样写编译期断言兜住);未导出字段 = 样板与被包装
   类型的方法数成正比。已知坑:冗余内嵌会遮蔽(同时内嵌 `*T` 与 `T` 自己也内嵌的 `*S`,`*S` 在更浅深度胜出;
   字段已导出时手写 `&Wrapper{T: raw}` 会让更浅那条为 nil → 访问即 panic)。
-- **driver bean 靠名字链按实例选择。** 构造函数里的 driver 参数是
-  `gs.TagArg("${spring.<prefix>.instances." + name + ".driver:=${spring.<prefix>.default.driver:=?}}")`
-  ——先看本实例键,再回退家族 `default.driver`,最后 `?`(按类型注入唯一的 driver bean)。配了 bean 名
-  但找不到则启动失败。不加 `Config` 字段;http-client 也走 per-entry。
+- **driver bean 靠 Config 字段按实例选择。** 条目里的 `driver` key 绑定到
+  `Config.Driver`(`${driver:=?}`,需要必填而非可空时用 `${driver:=}`),构造函数的 driver
+  参数是 `gs.TagArg(c.Driver)` —— 空值按类型注入唯一 driver bean。配了 bean 名但找不到则
+  启动失败。没有家族级回退:要指定 driver 的条目自己写。
 - **需要治理的 client 注入**必填**的 `*governance.Runtime`。** import `go-spring.org/cloud/governance`
   (或 blank-import 任一 governance 源 starter),按类型注入**必填**的 `*governance.Runtime`(不写 `"?"` /
   `IndexArg`),再由 `rt.ResilienceClient()` / `FaultClient()` / `FaultServer()` / `Loadbalance()` / `Discovery()` 展开。关治理是
@@ -419,15 +443,14 @@ WebSocket(`websocket`、`websocket-coder`)、中间件(`lua-filter`)、鉴权
 
 ## 3. 横切约束
 
-- **配置前缀按实现划分,每个 starter 用自己的唯一 key。** 每个 starter 通过自己独有的
-  `${spring.<name>}` 前缀绑定 —— client 类通过 `gs.Group`,server 类通过 `gs.Provide`
-  加 `TagArg`。实现**同一**能力的两个 starter 使用不同前缀（`spring.kafka` 对应
-  franz-go,`spring.kafka-sarama` 对应 sarama；`spring.redis` 对应 go-redis,
-  `spring.redigo` 对应 redigo）。配置 key 本身就是技术选型的显式声明：用户通过写
-  `spring.kafka.instances.xxx` 还是 `spring.kafka-sarama.instances.xxx` 来决定用哪个实现。这同时避免了
-  两个实现被意外同时导入时的 bean 冲突,也让配置文件成为自解释文档。
+- **配置前缀按能力家族划分。** 独立的客户端 starter 用自己的 `${spring.<name>}` 前缀
+  （`spring.redis` 对应 Redis 客户端）。同一能力家族有多个可互换实现时，共用一个前缀、由
+  条目里的 `backend` 字段判别：`spring.lock.<name>.backend=redis`、
+  `spring.messaging.<name>.backend=kafka|nats|rabbitmq|rocketmq|pulsar|mqtt`。
+  starter 用 `conf.BindByBackend` 只认领自己的条目，因此多个实现同时导入也是安全的，
+  配置 key 本身就是技术选型的显式声明。
 - **框架读的键一律在 `spring.` 下 —— 只有一个登记豁免。** 由 starter、`cloud/` 包或
-  gs 核心绑定的键都带 `spring.` 根（`spring.kafka.instances.*`、
+  gs 核心绑定的键都带 `spring.` 根（`spring.messaging.*`、
   `spring.actuator.podinfo.labels-path`、`spring.profiles.active`）。**应用自己加的
   字段不带**：它用应用自己选的前缀，绝不用 `spring.` —— `spring.` 的含义是"这个键由
   框架定义",所以 starter 写进来才算名正言顺,应用写进来则是在冒用它没有的权限。
@@ -596,15 +619,14 @@ WebSocket(`websocket`、`websocket-coder`)、中间件(`lua-filter`)、鉴权
     其余一律只做可观测。checker 只归类这批成员,本轮不为其写判定规则 ——
     它们该发的信号就是发射点的词汇,在发射点那里断言。指标或 span 由第三方库发出的成员需附接入点
     证据正则登记（证据在**去注释源码**上匹配,所以删掉接线、留着注释照样失败）;
-    go-redis（`redisotel.InstrumentTracing`）与 elasticsearch
-    （`ElasticsearchOpenTelemetry`）原先开的第三方**每调用** span 已撤 —— 它们和发射点现在
-    开的调用级 span 重复。第三方**非**每调用的遥测（go-redis 的连接池指标、kotel 的客户端/
-    连接指标）仍照旧保留。
+    elasticsearch（`ElasticsearchOpenTelemetry`）原先开的第三方**每调用** span 已撤 —— 它和发射点现在
+    开的调用级 span 重复。第三方**非**每调用的遥测（kotel 的客户端/连接指标、第三方连接池指标）
+    仍照旧保留。
   - *发射点* —— 唯一的发射点对上述齐整一次性负责,故只在那里查一次:调用 span、
     `<prefix>.operation.duration`、`<prefix>.attempt.duration`、`<prefix>.active_requests`、
     永远开启的 `resilience.client.calls{status}`、分级正确的每调用一行访问日志,以及
     `Detail` 不得进 metric label。
-  - *底线段* —— 自建插桩、但没有可互换同类的组件（`config-bus`、`gateway`）:只查完整性与
+  - *底线段* —— 自建插桩、但没有可互换同类的组件（`gateway`）:只查完整性与
     可 join,因为共同性没有对象可绑。
   - *委托段* —— 信号完全来自共享层（`http-client`、`oauth2-client`、四个 `lock`
     后端、三个 `transaction` 后端、`scheduler` —— 它的信号在 `cloud/scheduling`、各配置源、
@@ -662,8 +684,10 @@ WebSocket(`websocket`、`websocket-coder`)、中间件(`lua-filter`)、鉴权
 - **活实现不进包级注册表。** `cloud/lock` 刻意不设字符串 driver 注册表（与 discovery、
   resilience 不同）：锁需要一个活的 backend 句柄，所以后端由 blank import 哪个 starter 来决定。
   更一般地，活的、由配置派生的实现绝不注册进包级 map——全局 map 在测试之间和重启之后都是错的。
-- **各 starter 独立版本化，绝不互相依赖。** 同一能力的第二个 starter 重写那份已验证的模式，而不是
-  import 它的兄弟；分布式事务的各种模式各自作为独立 starter 发布，绝不合并成一个抽象。
+- **各 starter 独立版本化，绝不互相依赖**——只有两个点名的例外：aggregator（§2.6）设计上就组合
+  starter；能力 starter 可以为自己的连接适配层 import 一个 **component starter**（§1）。同一能力的
+  第二个 starter 仍重写那份已验证的模式，而不是 import 它的兄弟；分布式事务的各种模式各自作为独立
+  starter 发布，绝不合并成一个抽象。
 - **超过两种 wire 行为就是 TLS 模式枚举。** 当一个协议多于两种 wire 行为（SMTP：STARTTLS /
   隐式 TLS / 明文）时，TLS 配置是一个模式枚举，而不是生态惯用的 `enabled` 加证书对。
 - **唯一可用的探针带副作用时就不发启动探针。** 当只有一个真实 POST 可作探针时，干脆不发探针——
@@ -681,25 +705,25 @@ WebSocket(`websocket`、`websocket-coder`)、中间件(`lua-filter`)、鉴权
   字段时——必须自带语义方向。全仓 starter 统一词汇:实例名(instances map 的 key)→ `instanceName`;
   派生出的治理标签(`label.ServiceLabel(...)` 的结果)→ `serviceLabel`。`serviceName` 保持不动——
   它镜像配置键 `service-name`,属配置字段命名,不进这套词汇。单复数对撞要拆:`Manager.driver`(被选中的
-  后端)→ `driverName`,与 `drivers`(后端目录 map)分开。名字与实际用途不符要改(如 `memcached/liveServers.key`
-  存的是地址快照签名 → `snapshotKey`)。明确不改:`cloud/governance/dataplane/outbound/resilience|fault` 内部的 `service`、
+  后端)→ `driverName`,与 `drivers`(后端目录 map)分开。名字与实际用途不符要改(如一个存地址快照签名的
+  字段字面叫 `key` → `snapshotKey`)。明确不改:`cloud/governance/dataplane/outbound/resilience|fault` 内部的 `service`、
   `starter-governance-sentinel`、`starter-luohua`——那里 `service` 是 `NewExecutor(service string, ...)`
   契约本身的形参名。不要靠注释解释光杆名。
 - **`func init()` 必须紧跟 import 块、排在 starter 文件顶部**,前面不允许有 type/var/const/func 声明。
   适用 `starter/**/starter.go`(及一切注册 bean 的文件)与 cloud 侧 starter.go;不适用 example `main.go`、
   生成 `pb.go`、log/conf 等非 starter 内部包。
-- **一个 starter 的注册写在 starter 文件里,只有构造过程可共享。** 整个注册过程(`gs.Module` + `conf.BindEach`
+- **一个 starter 的注册写在 starter 文件里,只有构造过程可共享。** 整个注册过程(`gs.Module` + `conf.BindByBackend`
   + `r.Provide` + `IndexArg` + bean 命名 + `health.Indicator`)必须写在 starter 里,不许藏在泛型 helper 背后;
   只有**构造过程**(open、observe、治理、closers 回滚、ping)允许抽进非泛型共享函数。分界线 = 注册/DI 段下沉到
   starter,构造段才留共享包;允许为此复制 ~25 行样板。
-- **`conf.BindEach` / `gs.ValueArg` 绑定的配置 struct 只装配置值。** 每字段有 `value:` tag;运行时解析出的 bean
+- **`conf.BindByBackend` / `gs.ValueArg` 绑定的配置 struct 只装配置值。** 每字段有 `value:` tag;运行时解析出的 bean
   (Discovery 后端、Registry、Client、Executor)绝不许塞进它的未导出字段当传送带,必须作为扩展点函数
   (`Driver.CreateClient` / `Dialect.Build` / `NewPool`)的显式参数传入。扫描信号 = 配置 struct 里无 tag 的字段
   (从配置推导出的**纯标量**,如 gorm-mysql 的 `tlsParam`,不算依赖,可留)。
 - **配置 key 一律精确匹配,不做 relaxed binding。** 别在绑定或 `OnProperty` 里做大小写/分隔符归一。
 - **starter wrapper bean 的字段注入 tag 是顶层绝对属性引用**:`value:"${resilience:=}"` 解析到顶层
   `resilience.*`、`value:"${fault:=}"` 到顶层 `fault.*`,**不**拼实例前缀,跨所有实例共享;只有 ctor 的
-  base `Config` 走 `conf.BindEach` 才带实例前缀。几种绑定路径(字段注入 = 绝对引用、`BindEach` ctor `Config`
+  base `Config` 走 `conf.BindByBackend` 才带实例前缀。几种绑定路径(字段注入 = 绝对引用、`BindByBackend` ctor `Config`
   = 拼实例前缀)对同名 key 语义不同——判据是**绑定路径**,不是 key 名。
 - **`gs.OnProperty("spring.X")` 是前缀/分支检查**:任一 `spring.X.*` 存在即匹配。注册了 `gs.Group("${spring.X}")`
   时别留孤儿顶层 `spring.X.<leaf>` 键,否则 leaf 被当 bean 名。
@@ -709,15 +733,17 @@ WebSocket(`websocket`、`websocket-coder`)、中间件(`lua-filter`)、鉴权
 1. 定形态(§2);它决定你的生命周期与端口行为。
 2. 独立 module、标准文件骨架、license 头。
 3. 选配置前缀 —— 使用唯一的 `${spring.<name>}` 前缀来标识**本**实现。如果是已有能力的
-   第二种实现,用 `<能力>-<实现>` 格式（如 `spring.kafka-sarama`）,不要复用已有前缀。
+   第二种实现,用 `<能力>-<实现>` 格式（如 `spring.redis-<impl>`）,不要复用已有前缀。
    `spring.` 根不是可选的（§3）,`scripts/check-config-namespace.sh` 在每个绑定点强制。
 4. Client? → `gs.Group` 多实例、driver 注册表、地址必填 + fail-fast、启动期探测
    (`ping`,默认关)、每实例 `Destroy`,以及"一个关注点一个文件"的骨架(§2.2):`config.go` /
    `starter.go` / `discovery.go` / `client.go` / `observe.go` / `health.go`。
-   配置走两个桶:`conf.BindEach(p, "${spring.<family>.instances}", ...)`,模块 gate 用
-   `gs.OnProperty("spring.<family>.instances")`,家族级值在各实例的 tag 里读
-   `${spring.<family>.default.*}`。**绝不可直接绑定在家族前缀上** ——
-   `scripts/check-config-namespace.sh` 会检查。
+   配置每个实例一个条目:模块 gate 用 `gs.OnProperty("spring.<family>")`,前缀表达实现时
+   用 `conf.BindEach(p, "${spring.<family>}", ...)` 绑定;只有多个实现共享的能力型家族
+   才在每个条目里声明 `backend=<impl>`,并用
+   `conf.BindByBackend[Config](p, "${spring.<family>}", "<impl>")` 绑定。没有家族级
+   default 桶——条目需要的值自己写。`scripts/check-config-namespace.sh` 会检查
+   `spring.` 根。
    **返回类型是可替换接缝?** → bean 名带实现限定词(`<实现名>.<实例名>`,见 §2.2),
    否则第二个实现的同名实例会撞出同一个(名字,类型)键。
    **走发现拨号?** → 建链一律这三件套:挂 `loadbalance.Tracker`、在建连处把 `Pool.Pick`
@@ -742,3 +768,14 @@ WebSocket(`websocket`、`websocket-coder`)、中间件(`lua-filter`)、鉴权
    TLS、destroy。
 9. 提供双语 README,以及只含 `check.sh` 的 `example/`(不放部署脚手架)。
 10. 内部依赖走 `go.work`,不写 `require`。
+
+## 5. 测试
+
+- **单测只负责我们的逻辑。** 配置绑定、装配、命令/参数编码、重试/恢复分支——用 `go test` +
+  替身（`httptest`、家族自己的 seam）。禁用 miniredis:没有进程内 Redis 替身。
+- **真实后端行为归 example。** 原子性、过期、并发、共享状态、连接退化只有真服务能回答。
+  在该层专用的行为/压测体系建成之前,每个依赖外部服务的 starter 都用自断言的 `example/`
+  证明这一层(docker compose 或真实 `REDIS_ADDR`;失败非零退出 + 成功 marker)。
+  不新增 `//go:build integration` 测试;已有的一律迁走——不需要真服务的部分变成普通单测。
+- **两者缺一,starter 不算完成。** 单测证明我们发出去的东西,example 冒烟证明后端的行为。
+- **长期目标。** 真实后端的行为/压测体系接管这一层,example 回归为可运行示例。

@@ -6,8 +6,8 @@
 淘汰、内存硬顶、只存字节——见[官方 README](https://github.com/allegro/bigcache)**；本文只讲
 go-spring 的增量：接线、配置绑定、信号词汇。
 
-**激活条件**：任一 `spring.bigcache.instances.*` key（[starter.go:34](starter.go#L34)）。每个
-`spring.bigcache.instances.<name>` 条目创建一个名为 `<name>` 的 `*StarterBigCache.Cache` bean。
+**激活条件**：任一 `spring.bigcache.<name>` 条目（[starter.go:34](starter.go#L34)）。
+每个条目创建一个名为 `<name>` 的 `*StarterBigCache.Cache` bean。
 纯进程内缓存：无外部依赖、无地址、无连接池、无 health indicator——没有可探测的连通性。
 
 ---
@@ -32,41 +32,32 @@ go get go-spring.org/starter-bigcache
 # HTTP handler 由 gs 内建的 server 提供，地址在这里声明而不是留给框架默认值。
 spring.http.server.addr=127.0.0.1:9090
 
-# 家族级默认值：实例未设置的 key 一律继承。
-spring.bigcache.default.shards=1024
-spring.bigcache.default.life-window=10m
-spring.bigcache.default.stats-enabled=true
-spring.bigcache.default.driver=hook
-
-# hot 只覆盖自己的存活时长；shards 与 stats-enabled 都是继承来的。
-spring.bigcache.instances.hot.life-window=1m
+# 每个条目都完整配置；没有家族级 default 桶。
+# hot：默认 1024 个分片，较短的存活时长。
+spring.bigcache.hot.life-window=1m
 
 # cold：不同的 life-window 正是第二个实例存在的理由。
-spring.bigcache.instances.cold.life-window=30m
+spring.bigcache.cold.life-window=30m
 
 # cleaned / uncleaned：同一个 1s life-window，只有 clean-window 不同——
 # 用来钉死"没有清理器时陈旧条目照样被返回"这一点。
-spring.bigcache.instances.cleaned.life-window=1s
-spring.bigcache.instances.cleaned.clean-window=100ms
-spring.bigcache.instances.uncleaned.life-window=1s
-spring.bigcache.instances.uncleaned.clean-window=0
+spring.bigcache.cleaned.life-window=1s
+spring.bigcache.cleaned.clean-window=100ms
+spring.bigcache.uncleaned.life-window=1s
+spring.bigcache.uncleaned.clean-window=0
 
 # evict：极小且硬顶，也是唯一需要挂钩 driver 的实例——写满 1MB 即触发淘汰。
-spring.bigcache.instances.evict.driver=hook
-spring.bigcache.instances.evict.shards=2
-spring.bigcache.instances.evict.life-window=1m
-spring.bigcache.instances.evict.clean-window=0
-spring.bigcache.instances.evict.max-entries-in-window=4096
-spring.bigcache.instances.evict.max-entry-size=1024
-spring.bigcache.instances.evict.hard-max-cache-size=1
+spring.bigcache.evict.driver=hook
+spring.bigcache.evict.shards=2
+spring.bigcache.evict.life-window=1m
+spring.bigcache.evict.clean-window=0
+spring.bigcache.evict.max-entries-in-window=4096
+spring.bigcache.evict.max-entry-size=1024
+spring.bigcache.evict.hard-max-cache-size=1
 ```
 
-某实例未设置的 key 会回退到家族级的 `spring.bigcache.default.<key>` 桶
-（[starter.go:38](starter.go#L38)），因此多个实例的公共部分只写一次。
-
-**⚠ 实例必须有自己的至少一个 key。** 激活条件是有 `spring.bigcache.instances.*` key，而每个
-实例是那个 map 的一个子节点——一个全部靠继承的名字没有子节点，也就不会创建 bean。继承继承的是
-*值*，不是"声明这个实例存在"。
+每个条目都完整配置，写出它需要的每个值。没有家族级
+default 桶——多个实例共用的值要么各自写，要么由配置中心的同一份文档带入。
 
 ### 1.3 代码
 
@@ -89,8 +80,8 @@ import (
 )
 
 // 注入 wrapper，每个已配置实例一个字段，按 bean 名匹配。
-// 原生 *bigcache.BigCache 不作为 bean 注入：只能通过 wrapper 的 Client 字段拿到，
-// 只读交付（见 README「设计说明」）。
+// 原生 *bigcache.BigCache 不作为 bean 注入，且在 starter 内保持私有：注入 wrapper
+// （见 README「设计说明」）。
 type Service struct {
 	Hot   *StarterBigCache.Cache `autowire:"hot"`
 	Cold  *StarterBigCache.Cache `autowire:"cold"`
@@ -190,12 +181,11 @@ curl http://127.0.0.1:9090/get    # value
 
 ```
 import _ "go-spring.org/starter-bigcache"
-  └─ gs.Module(OnProperty("spring.bigcache.instances"))        [starter.go:34]
-     仅当存在至少一个 spring.bigcache.instances.* key 时触发
-        └─ flatten.WithFallback(instances, default)            [starter.go:38]
-             实例未设的 key 回退到 spring.bigcache.default.<k>
-              └─ conf.BindEach("${spring.bigcache.instances}") [starter.go:39]
-                 按 map 的 key 为每个 <name> 绑定一个 Config
+  └─ gs.Module(OnProperty("spring.bigcache"))                  [starter.go:34]
+     存在任一 spring.bigcache.* key 时触发
+        └─ conf.BindByBackend("${spring.bigcache}", "bigcache") [starter.go:35]
+           每个 <name> 一份 Config
+           为每个被认领的 <name> 绑定一个 Config
                     └─ r.Provide(newClient, name@1, c@2, driver@3).Name(name)
                        .Destroy((*Cache).Close)              [starter.go:48]
                        索引 0（*gs.ContextProvider）自动装配；Driver 参数由
@@ -238,14 +228,14 @@ gs.Run()
 
 ### 2.2 命令面——走链条，因为 bigcache 没有 hook 点
 
-bigcache（不像 go-redis 或 gorm）不提供插件或拦截器接缝，所以逐调用可观测性只能靠持有 wrapper
+bigcache（不像 gorm）不提供插件或拦截器接缝，所以逐调用可观测性只能靠持有 wrapper
 本身（[client.go:48-50](client.go#L48-L50)）。这决定了公开类型的形状：
 
 - `Get`/`Set`/`Delete` 被重新实现并观测——它们是承载业务流量的三个操作
   （[client.go:111-135](client.go#L111-L135)）。
 - 其余原生方法（`Stats`、`Len`、`Capacity`、`Close`、`KeyMetadata`、`Iterator`）以纯委托
   形式重新导出，有意不观测。
-- 原生 `*bigcache.BigCache` 是导出的 `Client` 字段——只读把手，供链构造器使用；重组链条 = 在链头外包一层自定义层，不是绕过链条的暗道。
+- 原生 `*bigcache.BigCache` 保持私有；重组链条 = 在链头外包一层自定义层，不是绕过链条的暗道。
 
 这些调用下面没有执行器：这里没有任何东西要走出进程，所以没有防护可施加，也没有值得写的访问日志。
 因此本 starter 不接治理 bean、也不要 `*governance.Runtime`——那会是一个背后空无一物的接缝。
@@ -270,7 +260,7 @@ c.Get(ctx, "key")                                                     [client.go
 
 ## 3. 逐 key 行为参考
 
-所有 key 位于 `spring.bigcache.instances.<name>.` 下（[config.go:26](config.go#L26)）。
+所有 key 位于 `spring.bigcache.<name>.` 下（[config.go:26](config.go#L26)）。
 
 | key | 类型 | 默认值 | 行为与联动 | 配错后果 |
 |-----|------|--------|-----------|----------|
@@ -282,10 +272,10 @@ c.Get(ctx, "key")                                                     [client.go
 | `hard-max-cache-size` | int | 0 | 内存硬顶，单位 MB；0 = 不限。 | 无必要地设置 → 提前淘汰（丢最旧条目）。 |
 | `stats-enabled` | bool | **true** | 记录每 key 命中/未命中/冲突计数，可经 `Stats()`/`KeyMetadata()` 读取，并导出为五个 `bigcache.hits`… gauge。**默认开，与 bigcache 自己的 `DefaultConfig` 不同**——本 starter 的头条 gauge 读的正是它（[config.go:48-54](config.go#L48-L54)）。 | 关 → 那些 gauge 被导出为常量 **zero** 而非缺省：面板上没命中就只说明计数器没开，不代表缓存是冷的。关掉同时也省掉 bigcache 在开启期间维护的每 key 记账，这是关它唯一的理由。 |
 
-**Driver 选择**——`spring.bigcache.instances.<name>.driver`
+**Driver 选择**——`spring.bigcache.<name>.driver`
 （[starter.go:51](starter.go#L51)）：留空 = 按类型注入唯一 `Driver` bean，未注册时回退内置
-`DefaultDriver`；设值 = 指定该 bean 名，指定的 bean 不存在则启动失败。家族级回退是
-`spring.bigcache.default.driver`。
+`DefaultDriver`；设值 = 指定该 bean 名，指定的 bean 不存在则启动失败。没有家族级回退：
+要指定 driver 的条目自己写。
 
 **⚠ `life-window` 不是读侧 TTL。** 它只是把条目标记为陈旧，并不会把它藏起来：`Get` 不看年龄，
 一律返回；移除是清理器的职责——每个 `clean-window` 一次。因此在 `clean-window=0` 时，一个值可以
@@ -326,7 +316,7 @@ gs.Provide(func(c *MyConf) StarterBigCache.Driver { return myDriver{c} })
 
 这是触达 starter 未绑定的 `bigcache.Config` 字段（例如 `OnRemove`）的唯一途径。
 [example/driver.go](example/driver.go) 注册了一个这样的 Driver bean，名为 `hook`，由
-`spring.bigcache.default.driver=hook` 选中；它自己拥有整套装配并挂上 `OnRemove`，这也是
+`spring.bigcache.evict.driver=hook` 选中；它自己拥有整套装配并挂上 `OnRemove`，这也是
 `example/` 能断言"钩子确实被触发"的原因。
 
 Driver **自行归因构造失败**：它返回的错误会不经包装地到达容器，因此应当指名阶段与实例，例如
@@ -434,7 +424,7 @@ gauge（§4.2）就是全部信号。如果某次缓存调用确实需要出现�
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key 总数 | 每实例 7 个（+7 个从 `spring.bigcache.default.*` 继承）+ 1 个 driver key |
+| 配置 key 总数 | 每实例 7 个可选 key + 1 个可选 driver key |
 | 其中必填 | 0 |
 | quickstart 前置外部依赖数 | 0 |
 | 文档中"注意/坑"条数 | 4 |

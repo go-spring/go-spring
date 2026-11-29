@@ -17,8 +17,8 @@
 // ratelimit.go is the family's shared rate-limit store: the ONE Redis-backed
 // token-bucket provider every redis starter contributes. The algorithm lives
 // here, driver-free; the store's traffic rides the family client's FULL
-// governed path (see [NewRateLimitProvider]), so both go-redis and redigo
-// clients get the same provider.
+// governed path (see [NewRateLimitProvider]), so the redigo client gets the same
+// provider.
 
 package redis
 

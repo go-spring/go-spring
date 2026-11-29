@@ -17,9 +17,9 @@
 // Package StarterBatchRedis contributes Redis-backed
 // [batch.JobRepository] beans to a Go-Spring application. Blank-importing
 // this package registers one JobRepository per entry under
-// spring.batch-repository.instances.<name>; each repository reuses the *redis.Client
-// bean named by its `client` field (provided by starter-go-redis under
-// spring.go-redis.instances.<client>).
+// spring.batch-repository.<name>; each repository reuses the family
+// *gredis.Client bean named by its `client` field (provided by a redis starter,
+// starter-redigo, under spring.redis.<client>).
 //
 // This is a Contributor-archetype starter (see starter/DESIGN.md §2.3): it
 // exports no port and holds no connection of its own, it merely contributes
@@ -37,8 +37,10 @@
 // It is exported as batch.JobRepository, so the batch runner (starter-batch)
 // picks it up by interface via spring.batch.repository=<bean name>:
 //
-//	spring.go-redis.instances.cache.addr=127.0.0.1:6379
-//	spring.batch-repository.instances.jobs.client=cache
+//	spring.redis.cache.backend=redigo
+//	spring.redis.cache.addr=127.0.0.1:6379
+//	spring.batch-repository.jobs.backend=redis
+//	spring.batch-repository.jobs.client=cache
 //	spring.batch.repository=redis.jobs
 package StarterBatchRedis
 
@@ -54,19 +56,22 @@ import (
 )
 
 func init() {
-	gs.Module(gs.OnProperty("spring.batch-repository.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an instance does not define falls back to the family-wide
-		// "default" bucket: spring.batch-repository.default.<k> is the value every
-		// instance inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.batch-repository.instances", "spring.batch-repository.default")
-		return conf.BindEach(p, "${spring.batch-repository.instances}", func(name string, c Config) error {
-			// Fail fast: silently defaulting to some arbitrary *redis.Client
+	gs.Module(gs.OnProperty("spring.batch-repository"), func(r gs.BeanProvider, p flatten.Storage) error {
+		// conf.BindByBackend scans the table first and binds ONLY the entries
+		// whose `backend` is redis, so an entry owned by another implementation
+		// is never validated against this starter's schema.
+		claimed, err := conf.BindByBackend[Config](p, "${spring.batch-repository}", "redis")
+		if err != nil {
+			return err
+		}
+		for name, c := range claimed {
+			// Fail fast: silently defaulting to some arbitrary *gredis.Client
 			// would hide a misconfiguration that only surfaces the first time
 			// the batch runner tries to persist progress, potentially in
 			// production. Refusing to boot is safer.
 			if c.Client == "" {
 				return errutil.Explain(nil, "batch-redis: instance %q missing required property %q",
-					name, "spring.batch-repository.instances."+name+".client")
+					name, "spring.batch-repository."+name+".client")
 			}
 			log.Debug(context.Background(), log.TagAppDef, "creating batch redis repository", func() []log.Field {
 				return []log.Field{
@@ -75,14 +80,16 @@ func init() {
 					log.String("key_prefix", c.KeyPrefix),
 				}
 			})
-			// TagArg injects the *redis.Client bean by name — this is the
+			// TagArg injects the *gredis.Client bean by name — this is the
 			// seam that ties the JobRepository to a specific redis instance.
-			r.Provide(newRedisRepository, gs.ValueArg(c), gs.TagArg(c.Client)).
+			r.Provide(newRedisRepository,
+				gs.IndexArg(1, gs.ValueArg(c)),
+				gs.IndexArg(2, gs.TagArg(c.Client))).
 				Name(beanQualifier + "." + name).
 				Export(gs.As[batch.JobRepository]()).
 				Caller(1)
-			return nil
-		})
+		}
+		return nil
 	})
 }
 

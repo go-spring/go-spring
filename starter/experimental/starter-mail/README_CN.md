@@ -26,17 +26,18 @@ import _ "go-spring.org/starter-mail"
 
 ### 2. 配置 Mailer
 
-在项目的[配置文件](example/conf/app.properties)中,于 `spring.mail.instances.<name>` 下定义
-一个或多个具名 mailer。`host` 为必填项,不做 localhost 兜底——服务器缺失或不可达会
-在启动时快速失败。
+在项目的[配置文件](example/conf/app.properties)中,于 `spring.mail.<name>` 下定义
+一个或多个具名 mailer。前缀即实现名，因此每个条目都是一个实例；不存在 `backend`
+判别字段。`host` 为必填项,不做
+localhost 兜底——服务器缺失或不可达会在启动时快速失败。
 
 ```properties
-spring.mail.instances.notify.host=smtp.example.com
-spring.mail.instances.notify.port=587
-spring.mail.instances.notify.username=apikey
-spring.mail.instances.notify.password=${SMTP_PASSWORD}
-spring.mail.instances.notify.from=noreply@example.com
-spring.mail.instances.notify.tls.mode=starttls
+spring.mail.notify.host=smtp.example.com
+spring.mail.notify.port=587
+spring.mail.notify.username=apikey
+spring.mail.notify.password=${SMTP_PASSWORD}
+spring.mail.notify.from=noreply@example.com
+spring.mail.notify.tls.mode=starttls
 ```
 
 ### 3. 注入 Mailer
@@ -82,8 +83,10 @@ destroy 钩子)。
 * **多收件人**:`To`、`Cc`、`Bcc` 均为地址列表;至少需要一个 `To`。
 * **HTML + 附件**:设置 `HTML`(可选配 `Text` 作为兜底),通过 `Attachments` 传入
   文件字节即可附加附件。
-* **多 mailer**:`spring.mail` 下的每个条目都成为一个独立配置的 `*Mailer` bean;
-  按名字注入即可通过不同服务器或不同发件人发信。
+* **多 mailer**:`spring.mail` 下每个条目都成为一个独立配置的
+  `*Mailer` bean;按名字注入即可通过不同服务器或不同发件人发信。前缀即实现名，
+  因此每个条目都是一个实例并被直接绑定(`conf.BindEach`):不存在家族级默认桶,
+  也没有逐 key 回退。
 * **可选启动探测**:host 缺失或 auth/TLS 模式非法仍在启动时快速失败;服务器不可达
   仅在 `ping=true` 时由探测拦下,否则等到首次发信才暴露。
 
@@ -101,7 +104,7 @@ destroy 钩子)。
 
 ## 配置项
 
-`spring.mail.instances.<name>` 下的每个 mailer 读取以下属性:
+`spring.mail.<name>` 下的每个 mailer 读取以下属性:
 
 | 属性 | 默认值 | 说明 |
 | --- | --- | --- |

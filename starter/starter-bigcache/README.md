@@ -27,7 +27,7 @@ import _ "go-spring.org/starter-bigcache"
 Add BigCache configuration in your project's [configuration file](example/conf/app.properties), for example:
 
 ```properties
-spring.bigcache.instances.main.life-window=10m
+spring.bigcache.main.life-window=10m
 ```
 
 ### 3. Inject the BigCache Instance
@@ -45,8 +45,8 @@ type Service struct {
 The bean is the starter's `*Cache` wrapper. Get/Set/Delete run through an embedded
 `InnerCache` chain — the observability layer over a raw adapter — so every business
 operation emits its metrics itself; the remaining raw methods (Stats, Len, Close, …) are
-re-exposed as plain delegations, and the raw `*bigcache.BigCache` is handed out as the
-`Client` field as a read-only handle; chains are reorganized by wrapping the head. Nothing rate-limits or breaks these calls, and no
+re-exposed as plain delegations, and the raw `*bigcache.BigCache` stays private; chains
+are reorganized by wrapping the head. Nothing rate-limits or breaks these calls, and no
 access log is written: an in-process cache has no external dependency to protect and no
 external call to record. See [Design Notes](README.md#design-notes).
 
@@ -79,11 +79,10 @@ See [example/README.md](example/README.md) for the list, and
 
 ## Advanced Features
 
-* **Supports multiple BigCache instances**: You can define multiple BigCache instances in the configuration file and
-  reference them by name in your project.
+* **Supports multiple BigCache instances**: Every `spring.bigcache.<name>` entry creates one instance; reference it by name in your project.
 * **Support BigCache extensions**: You can extend BigCache creation by implementing the `Driver` interface.
-  When several Driver beans coexist, an instance selects one by name: `spring.bigcache.instances.<name>.driver = <bean-name>`
-  (empty = fall back to the family-wide `spring.<family>.default.driver`, then to the single Driver bean by type; naming a missing bean fails startup).
+  When several Driver beans coexist, an instance selects one by name: `spring.bigcache.<name>.driver = <bean-name>`
+  (empty = the single Driver bean by type; naming a missing bean fails startup).
 * **Observability**: Get/Set/Delete emit a `get`/`set`/`delete` span and the `bigcache.operation.total`
   counter and `bigcache.operation.duration` histogram, labelled `operation` × `status` × `instance`.
   The key rides the span as `bigcache.key`, never a metric label.

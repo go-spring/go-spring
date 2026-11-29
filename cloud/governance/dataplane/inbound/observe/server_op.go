@@ -21,14 +21,23 @@ import (
 
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
+	"go-spring.org/stdlib/strutil"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
 
+// maxDetail bounds a value captured as an open-set detail attribute, matching
+// the outbound chain's rule: a destination is span/log material, never a label.
+const maxDetail = 512
+
+// metricMessagingServer is the request-plane family a consumed message declares.
+const metricMessagingServer = "messaging.server"
+
 // ServerOperation is the declaration of one inbound request's signals: what the
 // adapter knows before the handler runs. It is the server-side counterpart of
 // the client's operation description, without the client-only vocabulary —
-// there is no Kind, no System and no retry declaration here.
+// there is no retry declaration here; the span Kind defaults to Server and a
+// message consumer overrides it to Consumer (see [MessagingServerOp]).
 type ServerOperation struct {
 	// Action is the interface being invoked, in the protocol's own format
 	// ("GET /users/{id}", "/pkg.Svc/Method"). It names the span and is the
@@ -64,6 +73,41 @@ func NewServerOperation(ctx context.Context, prop traffic.Propagator, action str
 	}
 }
 
+// MessagingServerOp is the server-side operation a CONSUMED message is: the
+// operation word ("process"), the system it came from and the destination it
+// was delivered on. It is the inbound counterpart of the outbound chain's
+// MessagingOp, so a consume's span pairs with its producer edge when the span
+// kind is Consumer.
+func MessagingServerOp(ctx context.Context, prop traffic.Propagator, system, operation, destination string) ServerOperation {
+	op := NewServerOperation(ctx, prop, operation)
+	attrs := []attribute.KeyValue{
+		attribute.String("messaging.system", system),
+		attribute.String("messaging.operation", operation),
+	}
+	fields := []log.Field{
+		log.String("messaging.system", system),
+		log.String("messaging.operation", operation),
+	}
+	if destination != "" {
+		dest := strutil.Truncate(destination, maxDetail)
+		attrs = append(attrs, attribute.String("messaging.destination.name", dest))
+		fields = append(fields, log.String("messaging.destination.name", dest))
+		op.Action = operation + " " + destination
+	}
+	op.Observe = ServerObserve{
+		Metric: ServerMetric{
+			Name: metricMessagingServer,
+			Attrs: []attribute.KeyValue{
+				attribute.String("messaging.system", system),
+				attribute.String("messaging.operation", operation),
+			},
+		},
+		Span: ServerSpan{Kind: trace.SpanKindConsumer, Attrs: attrs},
+		Log:  ServerLog{QuietSuccess: true, Fields: fields},
+	}
+	return op
+}
+
 // ServerObserve groups the server's signal declarations by signal type.
 type ServerObserve struct {
 	Log    ServerLog
@@ -85,6 +129,11 @@ type ServerLog struct {
 
 // ServerSpan is the trace group of a server operation.
 type ServerSpan struct {
+	// Kind is the span's edge. Zero means [trace.SpanKindServer], the inbound
+	// default; a message consumer states [trace.SpanKindConsumer] so the trace
+	// UI pairs it with the producer edge.
+	Kind trace.SpanKind
+
 	// Attrs are the span attributes.
 	Attrs []attribute.KeyValue
 

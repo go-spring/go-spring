@@ -16,22 +16,23 @@
 
 package StarterDiscoveryNacos
 
-import "go-spring.org/cloud/security"
+import (
+	nacosstarter "go-spring.org/starter-nacos"
+)
 
 // NacosConfig binds the Nacos naming-server connection under
-// ${spring.discovery.nacos}.
+// ${spring.discovery.nacos}. The connection knobs and their `tls.*` block come
+// from the shared [nacosstarter.Settings], bound FLAT: the property keys are
+// unchanged.
 type NacosConfig struct {
 	// Enabled turns this named block off without deleting it. Default true;
 	// a disabled block contributes no beans (no client, no registration,
 	// no discovery, no health indicator).
 	Enabled bool `value:"${enabled:=true}"`
 
-	// Server is the Nacos server address, e.g. "127.0.0.1:8848". Setting it is
-	// what activates this starter (fail-loud opt-in; no silent localhost).
-	Server string `value:"${server}" expr:"$ != ''"`
-
-	// Namespace is the Nacos namespace id to register into; empty uses "public".
-	Namespace string `value:"${namespace:=}"`
+	// Settings carries server / namespace / username / password / timeout-ms /
+	// tls.*, bound flat beside the capability's own keys.
+	nacosstarter.Settings
 
 	// Group is the service group the instance is published under. Discovery
 	// clients must resolve within the same group.
@@ -39,20 +40,6 @@ type NacosConfig struct {
 
 	// Cluster is the Nacos cluster name the instance belongs to.
 	Cluster string `value:"${cluster:=DEFAULT}"`
-
-	// Username / Password authenticate against Nacos when auth is enabled.
-	// Leave empty for anonymous clusters.
-	Username string `value:"${username:=}"`
-	Password string `value:"${password:=}"`
-
-	// TimeoutMs bounds each Nacos API call, including the startup connectivity
-	// probe (see Ping) used to fail fast on an unreachable server.
-	TimeoutMs uint64 `value:"${timeout-ms:=5000}"`
-
-	// TLS configures optional transport-layer security for a TLS-enabled
-	// Nacos server. Off by default. Uses the shared spring/cloud/security
-	// block so every starter exposes the same tls.* keys.
-	TLS security.TLSConfig `value:"${tls}"`
 
 	// Ping enables the startup connectivity probe: when true the constructor
 	// probes the cluster once and fails startup if it is unreachable, surfacing

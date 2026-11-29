@@ -27,7 +27,6 @@
     "conn-max-lifetime": { "type": "string", "default": "0s" },
     "conn-max-idle-time": { "type": "string", "default": "0s" },
     "ping-timeout": { "type": "string", "default": "5s" },
-    "slow-threshold": { "type": "string", "default": "0s" },
-    "observe.enabled": { "type": "boolean", "default": true }
+    "slow-threshold": { "type": "string", "default": "0s" }
   }
 }

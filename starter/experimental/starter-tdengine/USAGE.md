@@ -9,9 +9,11 @@ WebSocket connector are [TDengine's own documentation](https://docs.taosdata.com
 [taosAdapter](https://docs.taosdata.com/reference/taosadapter/))** — everything below is
 go-spring's increment.
 
-**Activation**: any `spring.tdengine.instances.*` key (the module is `OnProperty("spring.tdengine")`, a
-prefix check). Each `spring.tdengine.instances.<name>` entry creates one `*StarterTdengine.Client` bean
-named `<name>`, plus a health indicator named `tdengine:<name>`.
+**Activation**: any `spring.tdengine` key (the module is `OnProperty("spring.tdengine")`, a
+prefix check [starter.go:40]). The prefix names the implementation, so `conf.BindEach`
+binds every `spring.tdengine.<name>` entry directly — no `backend` discriminator. Each
+entry creates one `*StarterTdengine.Client` bean named `<name>`, plus a health indicator
+named `tdengine:<name>`.
 
 ---
 
@@ -106,11 +108,11 @@ func init() {
 ```properties
 # --- two clients, one instance ------------------------------------------------
 # DSN format is the driver's unified form; ws() = WebSocket via taosAdapter:6041.
-spring.tdengine.instances.a.dsn=root:taosdata@ws(127.0.0.1:6041)/
-spring.tdengine.instances.a.max-open-conns=4
-spring.tdengine.instances.a.max-idle-conns=2
+spring.tdengine.a.dsn=root:taosdata@ws(127.0.0.1:6041)/
+spring.tdengine.a.max-open-conns=4
+spring.tdengine.a.max-idle-conns=2
 
-spring.tdengine.instances.b.dsn=root:taosdata@ws(127.0.0.1:6041)/power
+spring.tdengine.b.dsn=root:taosdata@ws(127.0.0.1:6041)/power
 
 # --- observability is always on: the resilience layer emits the spans and -----
 # db.client.* metrics on starter-otel's globals, and the access log rides the
@@ -148,9 +150,11 @@ combo from the client family.
 
 ```
 import starter-tdengine
-  └─ gs.Module(OnProperty("spring.tdengine")) fires when any spring.tdengine.instances.* key exists
-        └─ conf.BindEach("${spring.tdengine}") → one Config per <name> entry
-              ├─ Provide(newClient).Name(<name>)
+  └─ gs.Module(OnProperty("spring.tdengine")) fires when any spring.tdengine key exists
+        └─ conf.BindEach(p, "${spring.tdengine}", ...)
+              → one Config per <name> entry
+              ├─ Provide(newClient, IndexArg(1, ValueArg(c)),
+              │         IndexArg(2, TagArg(c.Driver))).Name(<name>)
               │       .Destroy((*Client).Destroy).Caller(1)
               └─ Provide health.Indicator named "tdengine:<name>", exported as
                   health.Indicator (registered unless the instance sets health=false)
@@ -159,7 +163,7 @@ gs.Run()
   ├─ ctor newClient [starter.go]: optional Driver bean → when none present the
   │     starter falls back to the bundled DefaultDriver (d == nil);
   │     when several Driver beans coexist, the entry selects one by name:
-  │     spring.tdengine.instances.<name>.driver = <bean-name> (empty = the single Driver
+  │     spring.tdengine.<name>.driver = <bean-name> (zero value `?` = the single Driver
   │     bean by type; naming a missing bean fails startup)
   │     → d.CreateClient(ctx, c, center): the ctor hands the driver the injected
   │       *governance.Runtime (variable center); the *resilience.Manager / *clientfault.Manager
@@ -187,9 +191,10 @@ needs server ≥ 3.3.6.0 on the WebSocket path; see the README's design notes).
 **Assembly extension point**: client assembly is owned by a `Driver` (interface,
 `driver.go:45-46`). A company/umbrella starter may provide its own `Driver` as an **optional
 container bean** (a `gs.Provide(func() StarterTdengine.Driver{...})`, so it can inject config
-bound from the properties file at wiring time); every instance under `spring.tdengine` is then
-built through it. When no such bean exists the starter falls back to the bundled `DefaultDriver`
-(`driver.go:50`) inside assembly (`starter.go:65-67`). There is no per-config `driver` key.
+bound from the properties file at wiring time); every entry under `spring.tdengine` is
+then built through it, or through the bean named by that entry's `${driver}` key. When no such
+bean exists the starter falls back to the bundled `DefaultDriver`
+(`driver.go:50`) inside assembly (`starter.go:65-67`).
 
 ### 2.2 The statement seam — exact order and why
 
@@ -221,7 +226,7 @@ One statement, e.g. `QueryContext("SELECT COUNT(*) ...")`:
         └─ taosWS conn → websocket → taosAdapter
 ```
 
-Contrast with starter-go-redis, where the declaration rides an interceptor above the
+Contrast with starter-redigo, where the declaration rides an interceptor above the
 breaker: here the declaration is made at the call seam and the executor is outermost, so
 the emitter sees the whole call. driver-go ships no instrumentation of its own, so this
 starter only declares the statement's identity (see observe.go); the resilience layer is
@@ -253,21 +258,23 @@ TDengine instance, not per statement or per database: two clients to the same ho
 
 ## 3. Per-key behavior reference
 
-All keys live under `spring.tdengine.instances.<name>.` — bound per instance via `conf.BindEach`
-(not the absolute-property starter-Pool rule). Complete list, verified against
-`grep -rhoE 'value:"[^"]+"'`:
+All keys live under `spring.tdengine.<name>.` — the prefix names the implementation; every
+entry is an instance, bound per instance via `conf.BindEach` (not the absolute-property
+starter-Pool rule). Complete list, verified against `grep -rhoE 'value:"[^"]+"'`:
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `dsn` | string | — | **required** (expr `$ != ''` [config.go:33]). Driver's unified DSN `[user[:password]@]ws(host:port)/[dbname][?params]`. Also the source of the resilience service label (§2.3) and of boot error messages. TLS is expressed here (`wss(...)`, cert params) — there is no `tls.*` block. | Empty → boot error at BindEach. Wrong addr/credentials → error on first use (or the fail-fast ping error "failed to reach tdengine at <addr>" when `ping=true`). |
+| `driver` | string | `?` | Names the Driver bean for this instance. `?`/empty → the single Driver bean by type (bundled `DefaultDriver` when none is provided); a name that matches no bean fails startup. | Typo → boot error. |
+| `dsn` | string | — | **required** (expr `$ != ''` [config.go:41]). Driver's unified DSN `[user[:password]@]ws(host:port)/[dbname][?params]`. Also the source of the resilience service label (§2.3) and of boot error messages. TLS is expressed here (`wss(...)`, cert params) — there is no `tls.*` block. | Empty → boot error at bind. Wrong addr/credentials → error on first use (or the fail-fast ping error "failed to reach tdengine at <addr>" when `ping=true`). |
 | `max-open-conns` | int | 8 | `db.SetMaxOpenConns` on the embedded pool [driver.go:81]. | Too low → statements queue waiting for a free conn. |
 | `max-idle-conns` | int | 2 | `db.SetMaxIdleConns`. ⚠ Should be ≤ max-open-conns (database/sql silently caps it, but a value above is a config smell). | Larger than open conns → clamped, idle churn. |
 | `conn-max-lifetime` | duration | 0s | `db.SetConnMaxLifetime`; 0 = never retire. ⚠ Unlike redis (2m default), there is no discovery to follow here, so 0 is safe. | — |
 | `ping` | bool | `false` | Startup connectivity probe: when true the ctor pings once (`HealthCheck`) and fails the boot if unreachable, restoring fail-fast. Off by default so a server that is not up yet does not block startup. | `ping=true` against a down server → boot error "failed to reach tdengine at <addr>". |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `tdengine:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `tdengine:<name>` component in `/readyz`. |
 
-No `driver` key: client assembly is owned by an optional `Driver` bean (see §2.1) or the bundled
-`DefaultDriver`. No observability keys exist — instrumentation is always on (§4.2).
+Client assembly is owned by an optional `Driver` bean (see §2.1) or the bundled
+`DefaultDriver`, selectable per entry via `driver`. No observability keys exist —
+instrumentation is always on (§4.2).
 
 ---
 
@@ -337,7 +344,7 @@ boot that succeeds proves credentials, DSN and server version are all good; with
 |---------|--------------|-----|
 | Boot fails "failed to reach tdengine at ..." | Unreachable addr / wrong credentials / taosAdapter not up yet | Fix DSN; wait for port 6041 (the image boots several services — check.sh waits 90s + 5s). |
 | Boot fails, driver version error | Server < 3.3.6.0 on the WebSocket path (driver-go v3.8.2 floor) | Upgrade the server image. |
-| Boot fails at BindEach on `dsn` | Empty or missing `spring.tdengine.instances.<name>.dsn` | The expr tag enforces non-empty — set it. |
+| Boot fails at bind on `dsn` | Empty or missing `spring.tdengine.<name>.dsn` | The expr tag enforces non-empty — set it. |
 | Health DOWN though SQL works | Probe draws a fresh conn while the pool is exhausted (max-open-conns too low) | Raise max-open-conns; inspect the component error body in /readiness. |
 | No spans/metrics | starter-otel not imported | The resilience layer emits on the OTel globals; import starter-otel. |
 | No access log lines | Logger level drops Debug/Info, or the log tag is filtered | Check the logger level and logger config for `_app_tdengine_access`. |
@@ -349,7 +356,7 @@ boot that succeeds proves credentials, DSN and server version are all good; with
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 6 instance keys |
+| Config keys | 8 instance keys |
 | Required | 1 (`dsn`) |
 | Quickstart external deps | 1 (TDengine + its bundled taosAdapter) |
 | "Watch out" entries | 4 |

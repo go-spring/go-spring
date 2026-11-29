@@ -31,12 +31,8 @@ func init() {
 	//
 	// BigCache spawns a background eviction goroutine, so Close must be called
 	// on shutdown to release it - the destroy callback handles that.
-	gs.Module(gs.OnProperty("spring.bigcache.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an instance does not define falls back to the family-wide
-		// "default" bucket: spring.bigcache.default.<k> is the value every
-		// instance inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.bigcache.instances", "spring.bigcache.default")
-		return conf.BindEach(p, "${spring.bigcache.instances}", func(name string, c Config) error {
+	gs.Module(gs.OnProperty("spring.bigcache"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.bigcache}", func(name string, c Config) error {
 			// IndexArg places name (index 1) and c (index 2) explicitly, leaving
 			// index 0 (*gs.ContextProvider) to be autowired - the documented
 			// pattern for a ctor whose first param is ContextProvider. The
@@ -48,7 +44,7 @@ func init() {
 			r.Provide(newClient,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
-				gs.IndexArg(3, gs.TagArg("${spring.bigcache.instances."+name+".driver:=${spring.bigcache.default.driver:=?}}")),
+				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// No governance beans are injected: bigcache is in-process, so there
 				// is no policy a rule could apply and no emitter to declare to. See
 				// [NewCache].

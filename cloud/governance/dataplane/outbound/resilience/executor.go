@@ -495,7 +495,7 @@ func (e *Executor) Execute(ctx context.Context, op chain.Operation, rec *chain.R
 		rd.Start = start
 		rd.Duration = attemptDur
 		rd.SetError(err)
-		if err == nil || callCtx.Err() != nil || !ShouldRetry(err) || i == plan.attempts-1 {
+		if err == nil || callCtx.Err() != nil || !ShouldRetry(err) || noRetry(callCtx) || i == plan.attempts-1 {
 			break
 		}
 		if !timeutil.Sleep(callCtx, Backoff(plan.retry, i)) {
@@ -547,20 +547,49 @@ func chargeRate(ctx context.Context, limiter ratelimit.Limiter, policy ratelimit
 	return nil
 }
 
-// settleBreaker records the one sample a logical call owes. A panic before fn
-// returns leaves ran false and settles a failure; a caller abort carries no
-// verdict rather than opening the circuit against a healthy downstream.
+// settleBreaker records the one sample a logical call owes. Every return path
+// settles exactly once: a retried call must not amplify one failure into N.
+//
+// The sample is the LOGICAL call's outcome, not the endpoint's. The breaker
+// sits above load balancing on purpose: it answers "is this unit still worth
+// attempting", and an instance-level problem is the addressing layer's to act
+// on (see the package README, "Circuit breaking: the rule"). The composition —
+// a retry that excludes the failed address, and outlier suspension below —
+// keeps a single bad endpoint from becoming the unit's failure rate; when that
+// rate does rise, the unit really is failing.
+//
+// Two kinds of "failure" are not the unit's and are classified here:
+//
+//   - a definitive answer ([chain.AnswerError]): the peer is alive and serving,
+//     so a bad command is no evidence against it;
+//   - a local resource refusal ([chain.ResourceError]): one of OUR resources
+//     refused before the downstream could answer — a local problem must not
+//     open a circuit against the unit.
+//
+// A caller abort carries no verdict rather than opening the circuit against a
+// healthy downstream.
 func settleBreaker(br *circuitbreaker.Breaker, permit circuitbreaker.Permit, err error, dur time.Duration, ran bool, ctx context.Context) {
 	switch {
 	case !ran:
+		// A panic before the round returned: the unit was given the call and
+		// did not complete it.
 		br.Record(permit, false, dur)
 	case err == nil:
+		br.Record(permit, true, dur)
+	case chain.IsAnswerError(err):
+		// The peer answered with a protocol error ([chain.AnswerError]): it is
+		// alive and serving, so the call is no evidence against it. A bad
+		// command must never trip the breaker.
 		br.Record(permit, true, dur)
 	case ctx.Err() != nil && errors.Is(err, ctx.Err()):
 		// A caller abort is not evidence against the downstream. Only the PARENT
 		// context counts: a timeout derived from the policy budget means the unit
 		// did not serve within the budget and remains a failure, while a caller
 		// that walked away says nothing about the unit's health.
+		br.RecordIgnored(permit)
+	case chain.IsResourceError(err):
+		// One of OUR resources refused before the downstream could answer: a
+		// local problem, never the unit's.
 		br.RecordIgnored(permit)
 	default:
 		br.Record(permit, false, dur)

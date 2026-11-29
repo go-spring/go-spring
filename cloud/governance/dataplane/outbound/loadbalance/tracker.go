@@ -227,6 +227,12 @@ type Tracker struct {
 	// afterwards; their outcomes are dropped rather than resurrecting state (and
 	// a gauge count that will never be returned).
 	closed bool
+
+	// warnedNoBudget records that this generation already reported an ejection
+	// budget of zero for its pool size. The budget is a function of the pool,
+	// which discovery can change, so the check runs on every Available; the
+	// warning itself fires once.
+	warnedNoBudget bool
 }
 
 // NewTracker builds a tracker around obs: the process-wide observer the Manager
@@ -312,6 +318,16 @@ func (t *Tracker) Available(ctx context.Context, pool []discovery.Endpoint) []di
 	for _, ep := range pool {
 		t.live[ep.Addr] = struct{}{}
 	}
+	// A budget of zero silently disables suspension: the percentage the
+	// operator asked for does not buy one endpoint's worth of the pool. Report
+	// it once, where the pool size first becomes known — the alternative is a
+	// protection that silently never runs.
+	noBudget := false
+	if !t.warnedNoBudget && t.suspends() &&
+		ejectionBudget(len(pool), t.cfg.MaxEjectionPercent) == 0 {
+		t.warnedNoBudget = true
+		noBudget = true
+	}
 
 	var available []discovery.Endpoint
 	var reAdmitted []string
@@ -334,6 +350,14 @@ func (t *Tracker) Available(ctx context.Context, pool []discovery.Endpoint) []di
 	// Report after unlocking: the transition is rare, but a mass cool-down
 	// expiry would otherwise write synchronously under the mutex every pick
 	// waits on.
+	if noBudget {
+		log.Warn(ctx, endpointTag,
+			"suspension cannot fire: max-ejection-percent allows no endpoint in this pool",
+			log.String("service", t.service),
+			log.Int("endpoints", len(pool)),
+			log.Int("max_ejection_percent", t.cfg.MaxEjectionPercent),
+			log.Int("min_endpoints_required", minEndpointsToEject(t.cfg.MaxEjectionPercent)))
+	}
 	for _, addr := range reAdmitted {
 		t.obs.SuspendedDelta(ctx, t.service, -1)
 		log.Debug(ctx, endpointTag,
@@ -643,10 +667,27 @@ func (t *Tracker) trySuspendLocked(addr string, s *suspendState, v errorKind) su
 // configured percentage of the pool, rounded down. This is Envoy's comparison
 // (100*ejected/pool <= max_ejection_percent) without its at-least-one
 // carve-out, which is off by default (`always_eject_one_host`); a pool smaller
-// than 100/pct therefore has a budget of zero, and raising the percentage is
-// how a small pool opts in.
+// than minEndpointsToEject(pct) therefore has a budget of zero, and raising the
+// percentage is how a small pool opts in.
 func ejectionBudget(total, pct int) int {
 	return min(total*pct/100, total)
+}
+
+// minEndpointsToEject returns the smallest pool for which pct allows ejecting
+// one endpoint: the ceiling of 100/pct. At the default 10% it is 10; at 50% it
+// is 2; at 100% it is 1.
+func minEndpointsToEject(pct int) int {
+	if pct <= 0 {
+		return 0
+	}
+	return (100 + pct - 1) / pct
+}
+
+// suspends reports whether either failure arm is enabled in the normalized
+// config. A negative threshold is this package's word for "this arm never
+// suspends", so both negative means this tracker does not act at all.
+func (t *Tracker) suspends() bool {
+	return t.cfg.DialThreshold >= 0 || t.cfg.RequestThreshold >= 0
 }
 
 // suspendedCountLocked reports how many tracked addresses are out of rotation.

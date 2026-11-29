@@ -310,14 +310,18 @@ All extensions must be registered during `init()`:
   lifecycle and is **not** emptied after `Close` — the same process may run
   several instances in sequence (e.g. back-to-back `gs.RunTest`); a directory is
   not a lifecycle owner.
-- **Family config is two buckets; a family that owns its child namespace keeps
-  its own shape.** A client/resource family holds exactly
-  `spring.<family>.default.*` (family-wide, each overridable per instance) and
-  `spring.<family>.instances.<name>.*` (one instance; `<name>` is the bean name)
-  — no other direct child. The invariant: never let a user-chosen name share a
-  level with a framework key. `default` holds only overridable defaults;
-  non-overridable policy gets its own namespace (`spring.governance.*`). A family
-  that adds a framework level inside `instances`
-  (`spring.lock.instances.<backend>.<name>`) keeps one `default` at the family
-  prefix. A single-instance family (`spring.http.server`) keeps its keys directly
-  under the prefix.
+- **Family config is one entry per instance; `backend` only for a capability
+  prefix.** An implementation-prefixed family (`spring.kafka`, `spring.nats`)
+  holds `spring.<family>.<name>.*` entries with no `backend` — the prefix
+  already names the implementation — and binds with `conf.BindEach`. A
+  capability-prefixed family shared by several implementations
+  (`spring.lock`, `spring.redis`) holds `spring.<family>.<name>` entries whose `backend=<impl>`
+  claims them, bound with `conf.BindByBackend`. The choice follows the user's
+  contract (a concrete component type vs. a go-spring capability interface),
+  never the current implementation count. Neither has a family-wide
+  `default` bucket or an `instances` level; an entry is configured in full, and
+  the bean is the plain `<name>`. The invariant still holds: a user-chosen name
+  never shares a level with a framework key — the family level holds only
+  instance entries. Families whose children are framework-named
+  (`spring.discovery.<backend>.<name>`) and single-instance families
+  (`spring.http.server`) keep their keys directly under the prefix.

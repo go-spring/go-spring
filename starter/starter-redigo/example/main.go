@@ -245,6 +245,41 @@ func runTest(s *Service) {
 	stats := s.Redis.Stats()
 	fmt.Println("Pool stats:", "active:", stats.Active, "idle:", stats.Idle)
 
+	// Feature 6: chunked pipeline. The cache instance caps one write at two
+	// commands (max-batch-size=2), so five SETs go out as 2+2+1 consecutive
+	// writes; every command must be executed exactly once, in build order.
+	pl := c.Pipeline()
+	keys := make([]string, 5)
+	sets := make([]*gredis.CmdSet, 5)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("batch-%d", i)
+		sets[i] = pl.Set(ctx, keys[i], fmt.Sprintf("v%d", i))
+	}
+	if err := pl.Flush(ctx); err != nil {
+		log.Error(ctx, log.TagAppDef, err, "chunked pipeline flush failed")
+		os.Exit(1)
+	}
+	for i, st := range sets {
+		if got, err := st.Result(); err != nil || got != "OK" {
+			log.Error(ctx, log.TagAppDef, err, "pipeline SET failed", log.Int("i", i), log.Any("got", got))
+			os.Exit(1)
+		}
+	}
+	delArgs := make([]any, len(keys))
+	for i, k := range keys {
+		got, err := redis.String(c.NewCommand("GET", k).Result(ctx))
+		if err != nil || got != fmt.Sprintf("v%d", i) {
+			log.Error(ctx, log.TagAppDef, err, "pipeline GET out of order", log.Int("i", i), log.String("got", got))
+			os.Exit(1)
+		}
+		delArgs[i] = k
+	}
+	if _, err := c.NewCommand("DEL", delArgs...).Result(ctx); err != nil {
+		log.Error(ctx, log.TagAppDef, err, "pipeline cleanup failed")
+		os.Exit(1)
+	}
+	fmt.Println("Chunked pipeline of", len(keys), "SETs executed in order")
+
 	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 

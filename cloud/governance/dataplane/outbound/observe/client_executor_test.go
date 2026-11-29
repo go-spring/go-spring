@@ -248,7 +248,7 @@ func TestRoundsAreRecordedPerAttempt(t *testing.T) {
 func TestProducedObservabilityReachesEverySignal(t *testing.T) {
 	exp := withTracer(t)
 	rdr := withMeter(t)
-	exec := WrapClientExecutor(oneRound, "memcached", "memcached:svc", NewOTelMetrics())
+	exec := WrapClientExecutor(oneRound, "redis", "redis:svc", NewOTelMetrics())
 	op := dbOperation()
 	rec := &chain.Recorder{}
 
@@ -268,7 +268,7 @@ func TestProducedObservabilityReachesEverySignal(t *testing.T) {
 		spanAttrs[string(a.Key)] = a.Value.AsString()
 	}
 	assert.String(t, spanAttrs["cache.result"]).Equal("hit")
-	assert.String(t, spanAttrs["peer.service"]).Equal("memcached:svc")
+	assert.String(t, spanAttrs["peer.service"]).Equal("redis:svc")
 
 	got := collect(t, rdr)
 	call, ok := got["db.client.operation.duration"]
@@ -276,7 +276,7 @@ func TestProducedObservabilityReachesEverySignal(t *testing.T) {
 	callAttrs := histAttrs(t, call)
 	assert.Number(t, len(callAttrs)).Equal(1)
 	assert.String(t, callAttrs[0]["cache.result"]).Equal("hit")
-	assert.String(t, callAttrs[0]["db.system"]).Equal("memcached")
+	assert.String(t, callAttrs[0]["db.system"]).Equal("redis")
 
 	// The attempt sample is one round: a supplement to the CALL has no business
 	// on it.
@@ -322,7 +322,7 @@ func TestDeclaredSpanKind(t *testing.T) {
 // report the layer's generic duration.
 func TestDeclaredOperationEmitsTwoGrains(t *testing.T) {
 	rdr := withMeter(t)
-	exec := WrapClientExecutor(twoAttempts, "memcached", "svc", NewOTelMetrics())
+	exec := WrapClientExecutor(twoAttempts, "redis", "svc", NewOTelMetrics())
 	op := dbOperation()
 
 	boom := errutil.Explain(nil, "transient")
@@ -357,7 +357,7 @@ func TestDeclaredOperationEmitsTwoGrains(t *testing.T) {
 // volume is visible next to served volume instead of being silently absent.
 func TestRejectedCallStillEmits(t *testing.T) {
 	rdr := withMeter(t)
-	exec := WrapClientExecutor(firstServedThenRejected(), "memcached", "svc", NewOTelMetrics())
+	exec := WrapClientExecutor(firstServedThenRejected(), "redis", "svc", NewOTelMetrics())
 	op := dbOperation()
 
 	// First call spends the burst; the second is rejected before running fn.

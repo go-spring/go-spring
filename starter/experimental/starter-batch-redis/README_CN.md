@@ -8,8 +8,8 @@
 重复处理已经写入的数据。
 
 它属于 *Contributor* 形态（见 [starter/DESIGN.md](../../DESIGN.md)）：
-Starter 本身不占端口，也不持有自己的客户端；它复用 `starter-go-redis` 已
-注册的 `*redis.Client`，仅在 `batch.JobRepository` 这个与框架无关的接缝
+Starter 本身不占端口，也不持有自己的客户端；它复用 `starter-redigo` 已
+注册的 `*gredis.Client`，仅在 `batch.JobRepository` 这个与框架无关的接缝
 上贡献一个 Bean。切换到 SQL 数据库版只需要换一个 blank import，业务代码
 不动。
 
@@ -25,7 +25,7 @@ go get go-spring.org/starter-batch-redis
 
 ```go
 import (
-    _ "go-spring.org/starter-go-redis"
+    _ "go-spring.org/starter-redigo"
     _ "go-spring.org/starter-batch-redis"
     // _ "go-spring.org/starter-batch"        // 批处理 runner，可选
 )
@@ -34,13 +34,15 @@ import (
 ### 2. 先配置一个 Redis 客户端，再配置一个引用它的 JobRepository
 
 ```properties
-# 由 starter-go-redis 管理的 Redis 客户端。
-spring.go-redis.instances.cache.addr=127.0.0.1:6379
+# 由 starter-redigo 管理的 Redis 客户端。
+spring.redis.cache.backend=redigo
+spring.redis.cache.addr=127.0.0.1:6379
 
 # 绑定到该客户端的 JobRepository，`client` 是 Redis 实例名。
-spring.batch-repository.instances.jobs.client=cache
-spring.batch-repository.instances.jobs.key-prefix=myapp:batch:
-spring.batch-repository.instances.jobs.ttl=168h
+spring.batch-repository.jobs.backend=redis
+spring.batch-repository.jobs.client=cache
+spring.batch-repository.jobs.key-prefix=myapp:batch:
+spring.batch-repository.jobs.ttl=168h
 
 # 批处理 runner 通过名字挑选一个 JobRepository。
 spring.batch.repository=redis.jobs
@@ -65,12 +67,13 @@ type Service struct {
 
 ## 配置项
 
-所有键都位于 `spring.batch-repository.instances.<name>` 下。这里刻意避开
+所有键都位于 `spring.batch-repository.<name>` 下。这里刻意避开
 `spring.batch.*`——那是批处理 runner 用于 job / step / chunk 的命名空间。
 
 | 键           | 默认值   | 说明                                                                                     |
 |--------------|----------|------------------------------------------------------------------------------------------|
-| `client`     | —        | **必填。** 位于 `spring.go-redis.instances.<client>` 下的 `*redis.Client` Bean 名。                |
+| `backend`    | —        | **必填。** 必须为 `redis`,标记该条目归本 starter 所有。                                  |
+| `client`     | —        | **必填。** 位于 `spring.redis.<client>` 下的 `*gredis.Client` Bean 名。                |
 | `key-prefix` | *空*     | 键名前缀，多应用共享同一 Redis 时用于隔离命名空间。                                       |
 | `ttl`        | `0`      | 每次写入时对相关键执行 `EXPIRE`。`0` 表示永不过期。                                       |
 
@@ -94,8 +97,8 @@ type Service struct {
   重启后从最后一次成功提交继续，不会重复读取已经提交过的 chunk。
 * **fail-fast 配置** —— 缺少 `client` 直接启动失败，而不是等到第一次
   `SaveStepExecution` 才暴露问题。
-* **客户端生命周期隔离** —— 仓库不会关闭注入的 `*redis.Client`，那是
-  `starter-go-redis` 的职责。
+* **客户端生命周期隔离** —— 仓库不会关闭注入的 `*gredis.Client`，那是
+  `starter-redigo` 的职责。
 * **TTL 维护** —— 当 `ttl > 0` 时，每次写入都会刷新键的过期时间，长时间
   运行的 job 不会中途丢记录。
 

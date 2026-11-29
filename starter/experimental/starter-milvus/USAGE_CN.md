@@ -5,9 +5,10 @@
 [Milvus 官方文档](https://milvus.io/docs/install-go.md)
 （[SDK](https://github.com/milvus-io/milvus-sdk-go)）**——本文只写 go-spring 增量。
 
-**激活条件**：出现任意 `spring.milvus.instances.*` key（模块为 `OnProperty("spring.milvus")`，前缀匹配
-[starter.go:36]）。每个 `spring.milvus.instances.<name>` 条目创建一个名为 `<name>` 的
-`*StarterMilvus.Client` bean，外加名为 `milvus:<name>` 的健康指示器。
+**激活条件**：出现任意 `spring.milvus` key（模块为 `OnProperty("spring.milvus")`，前缀匹配
+[starter.go:34]）。前缀即实现名，`conf.BindEach` 直接绑定每个 `spring.milvus.<name>` 条目
+——没有 `backend` 判别字段。每个条目创建一个名为 `<name>` 的 `*StarterMilvus.Client` bean，
+外加名为 `milvus:<name>` 的健康指示器。
 
 **诚实的边界声明**：自逐 RPC 治理守卫落地（guard.go——装在 SDK dial options 上的
 gRPC 客户端拦截器）起，所有 Milvus RPC 都被透明保护（限流/熔断/隔舱/重试/超时 + 故障
@@ -116,11 +117,11 @@ func init() {
 
 ```properties
 # --- milvus 实例 "a" ---------------------------------------------------------
-spring.milvus.instances.a.addr=127.0.0.1:19530
-spring.milvus.instances.a.database=default
+spring.milvus.a.addr=127.0.0.1:19530
+spring.milvus.a.database=default
 # 集群开启鉴权时才需要：
-#spring.milvus.instances.a.username=root
-#spring.milvus.instances.a.password=Milvus
+#spring.milvus.a.username=root
+#spring.milvus.a.password=Milvus
 
 # --- actuator（readiness 折叠 milvus:a）--------------------------------------
 spring.actuator.addr=:9370
@@ -144,13 +145,14 @@ grep -E 'round trip|Milvus' app.log      # 上面的 search 已返回
 
 ```
 import starter-milvus
-  └─ gs.Module(OnProperty("spring.milvus"))：出现任意 spring.milvus.instances.* key 即触发
-        └─ conf.BindEach(p, "${spring.milvus}") → 每个 <name> 条目一份 Config
-              ├─ addr 由 expr tag 在绑定期校验非空 [config.go:26]
-              ├─ Provide(newClient).Name(<name>).Destroy((*Client).Destroy) [starter.go:38-44]
+  └─ gs.Module(OnProperty("spring.milvus"))：出现任意 spring.milvus key 即触发
+        └─ conf.BindEach(p, "${spring.milvus}", ...)
+              → 每个 <name> 条目一份 Config
+              ├─ addr 由 expr tag 在绑定期校验非空 [config.go:30]
+              ├─ Provide(newClient).Name(<name>).Destroy((*Client).Destroy) [starter.go:40-46]
               └─ Provide health.Indicator，名为 "milvus:<name>"，
                    TagArg(<name>) 选中对应 *Client，Export(gs.As[health.Indicator]())
-                   [starter.go:47-49]
+                   [starter.go:49-51]
 
 gs.Run()
   ├─ 构造 newClient [starter.go:69]：NewClient(ctx, c, center)
@@ -204,22 +206,22 @@ collection/index/search/insert
 
 ## 3. 逐 key 行为参考
 
-所有 key 位于 `spring.milvus.instances.<name>.` 下——经 `conf.BindEach` 按实例前缀绑定（不是
-starter-Pool 的绝对属性规则）。已用 `grep -rhoE 'value:"[^"]+"'` 双向核对，表格覆盖
-每个 tag。
+所有 key 位于 `spring.milvus.<name>.` 下——前缀即实现名，每个条目都是一个实例，经
+`conf.BindEach` 按实例绑定（不是 starter-Pool 的绝对属性规则）。已用
+`grep -rhoE 'value:"[^"]+"'` 双向核对，表格覆盖每个 tag。
 
 | Key | 类型 | 默认值 | 行为/联动 | 配错后果 |
 |-----|------|--------|-----------|----------|
-| `addr` | string | — | **必填**，expr tag `$ != ''` 校验非空 [config.go:26]。Milvus gRPC 端点 `host:19530`。⚠ TLS 由 SDK 经地址 scheme 表达——本 starter 无 TLS 配置块。 | 缺失/空 → 拨号前绑定期报错。host/port 错 → 首次使用时（`ping=true` 时为构造期 fail-fast 探针）失败，启动中止。 |
+| `addr` | string | — | **必填**，expr tag `$ != ''` 校验非空 [config.go:30]。Milvus gRPC 端点 `host:19530`。⚠ TLS 由 SDK 经地址 scheme 表达——本 starter 无 TLS 配置块。 | 缺失/空 → 拨号前绑定期报错。host/port 错 → 首次使用时（`ping=true` 时为构造期 fail-fast 探针）失败，启动中止。 |
 | `database` | string | `default` | 作为 `DBName` 传给 `client.NewClient` [starter.go:65]。 | 库不存在 → 首次使用时（`ping=true` 时为 ListCollections 探针）启动期报错。 |
 | `username` | string | `""` | 鉴权凭据；集群开鉴权时两半必须成对设置。⚠ 只设 `username` 不设 `password`（或反之）会被静默发送一半。 | 配错 → 首次使用时（`ping=true` 时为启动探针）失败，携带服务端鉴权错误。 |
 | `password` | string | `""` | 见 `username`。 | 见 `username`。 |
 | `ping` | bool | `false` | 启动连通探活：true 时构造期跑一次 `HealthCheck`（一次 `ListCollections`），出错则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的 server 不阻塞启动。 | `ping=true` 且 server 已挂 → 启动报 `milvus: startup probe failed`。 |
 | `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `milvus:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readyz` 无 `milvus:<name>` 组件。 |
 
-无 `driver` 注册表、无 `mode`（单机/集群是服务端拓扑）、无服务发现、无 otel key——
-治理（resilience + fault）经共享 `spring.governance.*` 规则由逐 RPC 守卫消费，没有 milvus 专属
-key——这就是全部面。
+无 `driver` 注册表、无 `mode`（单机/集群是服务端拓扑）、无服务发现、无 otel key
+——治理（resilience + fault）经共享 `spring.governance.*`
+规则由逐 RPC 守卫消费，没有 milvus 专属 key——这就是全部面。
 
 ---
 
@@ -282,7 +284,7 @@ grep "round trip" app.log    # check.sh grep 的 marker（"Milvus round trip OK:
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key 总数 | 6 个 tag（全部生效） |
+| 配置 key 总数 | 7 个 tag（全部生效） |
 | 其中必填 | 1（`addr`） |
 | quickstart 前置外部依赖 | compose 内 3 个（etcd + minio + milvus standalone） |
 | "注意/坑" 条数 | 3（鉴权成对、TLS 在地址里、TLS/鉴权 dial option 无逃生口） |

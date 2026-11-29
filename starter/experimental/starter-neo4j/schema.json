@@ -2,80 +2,69 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "spring.neo4j",
   "type": "object",
-  "description": "Two buckets: spring.neo4j.default holds family-wide values (each overridable per instance), spring.neo4j.instances.<name> holds one entry per named instance. No other key belongs directly under spring.neo4j.instances.",
-  "properties": {
-    "default": {
-      "type": "object",
-      "description": "Family-wide values, each overridable by an instance.",
-      "properties": {
-        "driver": {
-          "type": "string",
-          "default": "",
-          "description": "Names the Driver bean that assembles every instance's transport unless an instance names its own. Empty injects the single Driver bean by type; naming a missing bean fails startup."
-        }
-      }
-    },
-    "instances": {
-      "type": "object",
-      "description": "One entry per instance; the key is the bean name, and any name is legal.",
-      "additionalProperties": {
+  "description": "One entry per instance: spring.neo4j.<name>. The prefix names the implementation, so every entry is an instance; no backend discriminator is needed.",
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "driver": {
+        "type": "string",
+        "default": "?",
+        "description": "Names the Driver bean that assembles this instance's client. '?' injects the single Driver bean by type (the bundled DefaultDriver when none is provided); naming a missing bean fails startup."
+      },
+      "uri": {
+        "type": "string"
+      },
+      "username": {
+        "type": "string",
+        "default": ""
+      },
+      "password": {
+        "type": "string",
+        "default": ""
+      },
+      "realm": {
+        "type": "string",
+        "default": ""
+      },
+      "max-connection-pool-size": {
+        "type": "integer",
+        "default": 100
+      },
+      "max-connection-lifetime": {
+        "type": "string",
+        "description": "Duration string, e.g. '5s', '1m', '1h'",
+        "default": "1h"
+      },
+      "tls": {
+        "type": "object"
+      },
+      "service-name": {
+        "type": "string",
+        "default": ""
+      },
+      "scheme": {
+        "type": "string",
+        "default": "",
+        "description": "Narrows discovery to endpoints of one transport scheme (e.g. tls, https). Empty returns every scheme. Only used with service-name."
+      },
+      "discovery": {
+        "type": "string",
+        "default": "",
+        "description": "Name of the discovery backend bean that resolves service-name. Cited by the entry itself; there is no family-wide fallback."
+      },
+      "resilience": {
         "type": "object",
-        "properties": {
-          "uri": {
-            "type": "string"
-          },
-          "username": {
-            "type": "string",
-            "default": ""
-          },
-          "password": {
-            "type": "string",
-            "default": ""
-          },
-          "realm": {
-            "type": "string",
-            "default": ""
-          },
-          "max-connection-pool-size": {
-            "type": "integer",
-            "default": 100
-          },
-          "max-connection-lifetime": {
-            "type": "string",
-            "description": "Duration string, e.g. '5s', '1m', '1h'",
-            "default": "1h"
-          },
-          "tls": {
-            "type": "object"
-          },
-          "service-name": {
-            "type": "string",
-            "default": ""
-          },
-          "scheme": {
-            "type": "string",
-            "default": "",
-            "description": "Narrows discovery to endpoints of one transport scheme (e.g. tls, https). Empty returns every scheme. Only used with service-name."
-          },
-          "discovery": {
-            "type": "string",
-            "default": ""
-          },
-          "resilience": {
-            "type": "object",
-            "default": ""
-          },
-          "ping": {
-            "type": "boolean",
-            "default": false,
-            "description": "Startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable. Default false: not being up yet must not block startup."
-          },
-          "health": {
-            "type": "boolean",
-            "default": true,
-            "description": "Whether the starter contributes a health.Indicator bean for this instance. Default true; set false to leave this instance out of the aggregated health report."
-          }
-        }
+        "default": ""
+      },
+      "ping": {
+        "type": "boolean",
+        "default": false,
+        "description": "Startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable. Default false: not being up yet must not block startup."
+      },
+      "health": {
+        "type": "boolean",
+        "default": true,
+        "description": "Whether the starter contributes a health.Indicator bean for this instance. Default true; set false to leave this instance out of the aggregated health report."
       }
     }
   }

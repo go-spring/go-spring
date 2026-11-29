@@ -116,7 +116,7 @@ kafka、nats、mqtt、grpc、gin、gateway、neo4j、cassandra、registry/lock �
 
 在 starter 自己的配置前缀下以 `tls` key 内嵌，绑定出的属性读作该前缀下的
 `tls.*`——多实例 client starter 是
-`spring.go-redis.instances.main.tls.enabled`，server starter 是
+`spring.redis.main.tls.enabled`，server starter 是
 `spring.gin.tls.enabled`：
 
 ```go

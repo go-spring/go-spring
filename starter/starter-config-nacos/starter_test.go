@@ -42,13 +42,13 @@ type fakeConfigClient struct {
 	onChange  func(namespace, group, dataId, data string)
 }
 
-func (f *fakeConfigClient) GetConfig(vo.ConfigParam) (string, error) {
+func (f *fakeConfigClient) GetConfig(context.Context, vo.ConfigParam) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.data, f.getErr
 }
 
-func (f *fakeConfigClient) ListenConfig(p vo.ConfigParam) error {
+func (f *fakeConfigClient) ListenConfig(_ context.Context, p vo.ConfigParam) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.listenErr != nil {
@@ -69,10 +69,11 @@ func (f *fakeConfigClient) listensCount() int {
 	return f.listens
 }
 
-func (f *fakeConfigClient) CloseClient() {
+func (f *fakeConfigClient) Close() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.closes++
+	return nil
 }
 
 func TestParseSource(t *testing.T) {

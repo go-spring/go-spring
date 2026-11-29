@@ -24,11 +24,13 @@ import _ "go-spring.org/starter-gorm-mysql"
 Add gorm configuration in your project's [configuration file](example/conf/app.properties):
 
 ```properties
-spring.gorm.mysql.instances.primary.user=root
-spring.gorm.mysql.instances.primary.password=123456
-spring.gorm.mysql.instances.primary.addr=127.0.0.1:3306
-spring.gorm.mysql.instances.primary.db=test
+spring.gorm.mysql.primary.user=root
+spring.gorm.mysql.primary.password=123456
+spring.gorm.mysql.primary.addr=127.0.0.1:3306
+spring.gorm.mysql.primary.db=test
 ```
+
+The prefix names the dialect, so every `${spring.gorm.mysql}.<name>` entry is one instance; no `backend` discriminator is needed.
 
 ### 3. Inject the gorm Instance
 

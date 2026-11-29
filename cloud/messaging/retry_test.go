@@ -34,7 +34,7 @@ type countingHandler struct {
 	err   error
 }
 
-func (h *countingHandler) handle(_ context.Context, _ *Message) error {
+func (h *countingHandler) Handle(_ context.Context, _ string, _ *Message) error {
 	h.calls++
 	if h.calls <= h.failN {
 		return h.err
@@ -45,7 +45,7 @@ func (h *countingHandler) handle(_ context.Context, _ *Message) error {
 func TestRetrySucceedsAfterTransientFailures(t *testing.T) {
 	h := &countingHandler{failN: 2, err: errutil.Explain(nil, "transient")}
 	// MaxRetries 2 = three attempts total; the handler recovers on the third.
-	err := Retry(h.handle, RetryPolicy{MaxRetries: 2})(context.Background(), &Message{})
+	err := Retry(h, RetryPolicy{MaxRetries: 2}).Handle(context.Background(), "orders", &Message{})
 	assert.That(t, err).Nil()
 	assert.That(t, h.calls).Equal(3)
 }
@@ -53,7 +53,7 @@ func TestRetrySucceedsAfterTransientFailures(t *testing.T) {
 func TestRetryExhaustsAndReturnsLastError(t *testing.T) {
 	boom := errutil.Explain(nil, "boom")
 	h := &countingHandler{failN: 100, err: boom}
-	err := Retry(h.handle, RetryPolicy{MaxRetries: 2})(context.Background(), &Message{})
+	err := Retry(h, RetryPolicy{MaxRetries: 2}).Handle(context.Background(), "orders", &Message{})
 	assert.That(t, err).NotNil()
 	// The wrapped error both reports the attempt count and unwraps to the
 	// handler's own error, so a DLQ header keeps the root cause readable.
@@ -64,7 +64,7 @@ func TestRetryExhaustsAndReturnsLastError(t *testing.T) {
 func TestRetryZeroPolicyIsSingleAttempt(t *testing.T) {
 	// The zero Retry retries nothing: one call, then fail.
 	h := &countingHandler{failN: 1, err: errutil.Explain(nil, "x")}
-	err := Retry(h.handle, RetryPolicy{})(context.Background(), &Message{})
+	err := Retry(h, RetryPolicy{}).Handle(context.Background(), "orders", &Message{})
 	assert.That(t, err).NotNil()
 	assert.That(t, h.calls).Equal(1)
 }
@@ -77,7 +77,7 @@ func TestRetryHonoursContextCancellation(t *testing.T) {
 		cancel()
 	}()
 	start := time.Now()
-	err := Retry(h.handle, RetryPolicy{MaxRetries: 100, InitialInterval: 50 * time.Millisecond})(ctx, &Message{})
+	err := Retry(h, RetryPolicy{MaxRetries: 100, InitialInterval: 50 * time.Millisecond}).Handle(ctx, "orders", &Message{})
 	assert.That(t, err).NotNil()
 	// Cancelled mid-backoff, not after 100 retries x 50ms.
 	assert.That(t, time.Since(start) < time.Second).True()
@@ -98,17 +98,19 @@ func TestBackoffGrowthAndCap(t *testing.T) {
 	assert.That(t, RetryPolicy{}.backoff(0)).Equal(time.Duration(0))
 }
 
-// fakePublisher records everything published to it.
+// fakePublisher records every publish's topic and message.
 type fakePublisher struct {
-	msgs []*Message
-	err  error
+	dests []string
+	msgs  []*Message
+	err   error
 }
 
-func (p *fakePublisher) Publish(_ context.Context, msg *Message) error {
+func (p *fakePublisher) Publish(_ context.Context, dest string, msg *Message) error {
 	if p.err != nil {
 		return p.err
 	}
 	m := *msg
+	p.dests = append(p.dests, dest)
 	p.msgs = append(p.msgs, &m)
 	return nil
 }
@@ -120,7 +122,7 @@ func TestDeadLetterRoutesExhaustedMessage(t *testing.T) {
 	h := &countingHandler{failN: 100, err: boom}
 	dlq := &fakePublisher{}
 
-	err := DeadLetter(h.handle, dlq, RetryPolicy{MaxRetries: 1})(context.Background(), &Message{
+	err := DeadLetter(h, dlq, ".dlq", RetryPolicy{MaxRetries: 1}).Handle(context.Background(), "orders", &Message{
 		Key:     "order-1",
 		Payload: []byte("payload"),
 		Headers: map[string]string{"traceparent": "00-..."},
@@ -128,6 +130,9 @@ func TestDeadLetterRoutesExhaustedMessage(t *testing.T) {
 	// The original delivery is acked (nil): the copy went to the DLQ.
 	assert.That(t, err).Nil()
 	assert.That(t, len(dlq.msgs)).Equal(1)
+	// The topic is derived from the delivery's own topic plus the suffix,
+	// so one wrapper serves a handler that fans in several subscriptions.
+	assert.String(t, dlq.dests[0]).Equal("orders.dlq")
 
 	m := dlq.msgs[0]
 	assert.That(t, string(m.Payload)).Equal("payload")
@@ -142,7 +147,7 @@ func TestDeadLetterAcksWhenHandlerSucceeds(t *testing.T) {
 	h := &countingHandler{failN: 1, err: errutil.Explain(nil, "transient")}
 	dlq := &fakePublisher{}
 	// Recovers on the retry: nothing dead-letters.
-	err := DeadLetter(h.handle, dlq, RetryPolicy{MaxRetries: 1})(context.Background(), &Message{})
+	err := DeadLetter(h, dlq, ".dlq", RetryPolicy{MaxRetries: 1}).Handle(context.Background(), "orders", &Message{})
 	assert.That(t, err).Nil()
 	assert.That(t, len(dlq.msgs)).Equal(0)
 }
@@ -153,7 +158,7 @@ func TestDeadLetterPublishFailureNacksOriginal(t *testing.T) {
 	dlq := &fakePublisher{err: dlqErr}
 	// Losing a dead letter is worse than redelivering: the original error is
 	// returned so the broker nack path takes over.
-	err := DeadLetter(h.handle, dlq, RetryPolicy{MaxRetries: 0})(context.Background(), &Message{})
+	err := DeadLetter(h, dlq, ".dlq", RetryPolicy{MaxRetries: 0}).Handle(context.Background(), "orders", &Message{})
 	assert.That(t, err).NotNil()
 	assert.That(t, errors.Is(err, dlqErr)).True()
 }

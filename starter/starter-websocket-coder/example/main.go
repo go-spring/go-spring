@@ -18,6 +18,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"net/http"
@@ -29,6 +30,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+	capws "go-spring.org/cloud/websocket"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-websocket-coder"
@@ -41,12 +43,12 @@ func init() {
 	// a configured *websocket.AcceptOptions. We mount the WebSocket routes onto
 	// the HTTP server that Go-Spring already runs by providing a custom
 	// *gs.HttpServeMux (which overrides the default http.DefaultServeMux).
-	gs.Provide(func(c *Controller, opts *websocket.AcceptOptions) *gs.HttpServeMux {
+	gs.Provide(func(c *Controller, upgrader capws.Upgrader) *gs.HttpServeMux {
 		mux := http.NewServeMux()
 
 		// Route 1: plain text echo, guarded by the X-App middleware.
 		mux.Handle("/echo", requireApp(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			conn, err := websocket.Accept(w, r, opts)
+			conn, err := upgrader.Upgrade(w, r)
 			if err != nil {
 				log.Error(r.Context(), log.TagAppDef, err, "Failed to upgrade /echo")
 				return
@@ -56,7 +58,7 @@ func init() {
 
 		// Route 2: JSON message echo, also guarded by the X-App middleware.
 		mux.Handle("/json", requireApp(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			conn, err := websocket.Accept(w, r, opts)
+			conn, err := upgrader.Upgrade(w, r)
 			if err != nil {
 				log.Error(r.Context(), log.TagAppDef, err, "Failed to upgrade /json")
 				return
@@ -67,7 +69,7 @@ func init() {
 		// Route 3: guarded route used to demonstrate that the middleware
 		// rejects requests missing the X-App header before any upgrade.
 		mux.Handle("/guard", requireApp(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			conn, err := websocket.Accept(w, r, opts)
+			conn, err := upgrader.Upgrade(w, r)
 			if err != nil {
 				log.Error(r.Context(), log.TagAppDef, err, "Failed to upgrade /guard")
 				return
@@ -96,8 +98,8 @@ type Controller struct{}
 
 // Echo reads each message from the connection and writes it back unchanged
 // until the peer closes the connection or an error occurs.
-func (c *Controller) Echo(ctx context.Context, conn *websocket.Conn) {
-	defer conn.CloseNow()
+func (c *Controller) Echo(ctx context.Context, conn capws.Conn) {
+	defer conn.Close()
 	for {
 		mt, msg, err := conn.Read(ctx)
 		if err != nil {
@@ -121,15 +123,23 @@ type EchoResponse struct {
 
 // EchoJSON reads a JSON EchoRequest from the connection and writes back a
 // JSON EchoResponse greeting the requested name.
-func (c *Controller) EchoJSON(ctx context.Context, conn *websocket.Conn) {
-	defer conn.CloseNow()
+func (c *Controller) EchoJSON(ctx context.Context, conn capws.Conn) {
+	defer conn.Close()
 	for {
+		_, payload, err := conn.Read(ctx)
+		if err != nil {
+			return
+		}
 		var req EchoRequest
-		if err := wsjson.Read(ctx, conn, &req); err != nil {
+		if err := json.Unmarshal(payload, &req); err != nil {
 			return
 		}
 		resp := EchoResponse{Message: "Hi, " + req.Name}
-		if err := wsjson.Write(ctx, conn, &resp); err != nil {
+		out, err := json.Marshal(resp)
+		if err != nil {
+			return
+		}
+		if err := conn.Write(ctx, capws.Text, out); err != nil {
 			return
 		}
 	}

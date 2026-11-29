@@ -24,9 +24,12 @@ import _ "go-spring.org/starter-milvus"
 ### 2. Configure
 
 ```properties
-spring.milvus.instances.a.addr=127.0.0.1:19530
-spring.milvus.instances.a.database=default
+spring.milvus.a.addr=127.0.0.1:19530
+spring.milvus.a.database=default
 ```
+
+The prefix names the implementation: every `spring.milvus.<name>` entry is an
+instance, with no `backend` discriminator.
 
 ### 3. Inject
 
@@ -48,7 +51,7 @@ The wrapper embeds the SDK's `client.Client` interface, so every method
 
 ## Core Features
 
-- **Multi-instance clients** — one bean per `spring.milvus.instances.<name>` entry.
+- **Multi-instance clients** — one bean per `spring.milvus.<name>` entry.
 - **Fail-fast probe + health indicator** — `HealthCheck` (`ListCollections`) verifies
   connectivity and credentials at startup (opt-in via `ping=true`; off by default),
   doubling as the readiness probe (skip with `health=false`).
@@ -70,7 +73,7 @@ Disabling governance stops protection, not observability; metrics additionally n
 
 ## Advanced Features
 
-**Multiple clients** — more entries, each with its own connection.
+**Multiple clients** — more `spring.milvus.<name>` entries, each with its own connection.
 
 ## Design Notes
 

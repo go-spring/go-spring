@@ -28,9 +28,9 @@ import _ "go-spring.org/starter-neo4j"
 在项目的[配置文件](example/conf/app.properties)中添加 Neo4j 配置，比如：
 
 ```properties
-spring.neo4j.instances.graph.uri=bolt://127.0.0.1:7687
-spring.neo4j.instances.graph.username=neo4j
-spring.neo4j.instances.graph.password=password
+spring.neo4j.graph.uri=bolt://127.0.0.1:7687
+spring.neo4j.graph.username=neo4j
+spring.neo4j.graph.password=password
 ```
 
 ### 3. 注入 Neo4j 实例
@@ -66,7 +66,9 @@ res, err := neo4j.ExecuteQuery(ctx, s.Neo4j,
 
 ## 高级功能
 
-* **支持多 Neo4j 实例**：可以在配置文件中定义多个 Neo4j 实例，并在项目中使用 name 进行引用。
+* **支持多 Neo4j 实例**：`spring.neo4j` 前缀即实现名，因此
+  `spring.neo4j.<name>` 下每个条目都是一个实例，在项目中使用 name 引用即可；
+  没有 `backend` 判别字段。
 * **支持 Neo4j 扩展**：可以通过实现 `Driver` 接口来扩展 Neo4j 功能，参见示例中的 `AnotherNeo4jDriver` 实现。
 * **服务发现**：在实例上设置 `service-name` 后，将通过已注册的 discovery 后端解析**路由种子地址**，
   而非直接使用 URI 中的 host。种子在构造期拼接进 URI 的 host；随后驱动从它读取 routing table
@@ -74,10 +76,10 @@ res, err := neo4j.ExecuteQuery(ctx, s.Neo4j,
   用 `discovery` 选择后端；公司只需贡献一个 `discovery.Discovery` bean（见 `example/discovery.go`）。
 
   ```properties
-  spring.neo4j.instances.disc.uri=neo4j://0.0.0.0:0
-  spring.neo4j.instances.disc.username=neo4j
-  spring.neo4j.instances.disc.password=password
-  spring.neo4j.instances.disc.service-name=neo4j-cluster
+  spring.neo4j.disc.uri=neo4j://0.0.0.0:0
+  spring.neo4j.disc.username=neo4j
+  spring.neo4j.disc.password=password
+  spring.neo4j.disc.service-name=neo4j-cluster
   ```
 
   `service-name` 要求 routing scheme（`neo4j`、`neo4j+s`、`neo4j+ssc`）；与直连 scheme

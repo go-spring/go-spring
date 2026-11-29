@@ -17,11 +17,13 @@
 // limits.go is the limits capability: the pushed document (timeout and retry
 // schedule per service/interface), its validation, the matching rules that
 // resolve a call to the policy it runs under, and the retry-classification
-// vocabulary errors opt into ([Retryable], [ShouldRetry]).
+// vocabulary errors opt into ([Retryable], [ShouldRetry]) and the caller's
+// retry opt-out ([NoRetry]).
 
 package resilience
 
 import (
+	"context"
 	"errors"
 	"time"
 
@@ -35,7 +37,10 @@ import (
 // them. It is configured per service/interface by the management platform and
 // read from the policy — there is no call-site declaration, so a call that must
 // not be retried says so in the pushed document (no schedule for its
-// service/interface), not in its own signature.
+// service/interface), not in its own signature. The one exception is a call
+// that shares its label with calls the schedule is written for: it narrows
+// with [NoRetry] on its context, which can only remove retries the document
+// allowed, never add one.
 //
 // Retry is the one protection stage that is not a gate but a control-flow loop,
 // and the only one that can AMPLIFY a downstream's load precisely when the
@@ -118,7 +123,11 @@ type TimeoutRetry struct {
 	Timeout time.Duration `value:"${timeout:=0}" expr:"int($) >= 0"`
 
 	// ConnectTimeout bounds ESTABLISHING the connection within a round — the
-	// dial and the pool wait that precedes it — independently of Timeout. It is
+	// pool wait, the dial, and whatever the driver must finish before the
+	// connection is usable (TLS handshake, AUTH/SELECT session init) —
+	// independently of Timeout. "Establishing" is the user's mental model of
+	// "getting a working connection", so a driver applies this one budget to
+	// that whole sequence rather than to the TCP dial alone. It is
 	// the fast-fail knob for a blackholed peer (a refused connection answers
 	// immediately; only dropped packets eat the whole budget) and the transport
 	// counterpart mainstream drivers carry beside their call timeout
@@ -254,6 +263,41 @@ func ShouldRetry(err error) bool {
 		return r.Retryable()
 	}
 	return false
+}
+
+// noRetryKey marks a context whose call must run once however the policy
+// classifies its failure.
+type noRetryKey struct{}
+
+// NoRetry returns a context under which the executor never opens another
+// round: the call runs ONCE and its error comes back verbatim, even when the
+// error is retryable and the policy allows retries. It is the CALLER's
+// declaration that repeating this call is a second side effect — a write whose
+// reply was lost may already have executed — which no error classifier can
+// tell from a failure that never landed. The retry policy stays the only
+// source of retry AUTHORIZATION; this mark only narrows it, never widens.
+//
+// Everything else the executor does to the call is unchanged: the timeout
+// budget, the rate charge, the breaker sample and the fault rules all apply
+// to the one round that runs.
+//
+// The mark travels down EVERY context derived from the returned one — the
+// calls nested inside it included, a rate limiter's store among them — and
+// nothing clears it. So scope it at the call, inline:
+//
+//	c.NewCommand("INCR", "k").Result(resilience.NoRetry(ctx))
+//
+// Do not assign it back to a function-wide context and do not store the marked
+// context: a context kept past its call (a request context, a long-lived
+// base) would silently disarm retry for everything it is reused for.
+func NoRetry(ctx context.Context) context.Context {
+	return context.WithValue(ctx, noRetryKey{}, true)
+}
+
+// noRetry reports whether ctx carries the [NoRetry] mark.
+func noRetry(ctx context.Context) bool {
+	v, _ := ctx.Value(noRetryKey{}).(bool)
+	return v
 }
 
 // findRule answers the timeout/retry half of the call plan ([Executor.planFor]):

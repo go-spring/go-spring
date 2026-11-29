@@ -3,7 +3,7 @@
 [English](README.md) | [中文](README_CN.md)
 
 `starter-gorm-sqlite` is the SQLite dialect of the gorm starter family: one
-gorm client per entry under `spring.gorm.sqlite.instances.<name>`, with the shared
+gorm client per entry under `spring.gorm.sqlite.<name>`, with the shared
 pool/observe/resilience/health scaffolding from `go-spring.org/starter-gorm`.
 It uses [glebarez/sqlite](https://github.com/glebarez/sqlite) (pure Go, no
 CGO) over [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite).
@@ -25,11 +25,13 @@ import _ "go-spring.org/starter-gorm-sqlite"
 ### 2. Configure
 
 ```properties
-spring.gorm.sqlite.instances.primary.file=:memory:
-spring.gorm.sqlite.instances.primary.journal-mode=wal
-spring.gorm.sqlite.instances.primary.busy-timeout=5000
-spring.gorm.sqlite.instances.primary.max-open-conns=1
+spring.gorm.sqlite.primary.file=:memory:
+spring.gorm.sqlite.primary.journal-mode=wal
+spring.gorm.sqlite.primary.busy-timeout=5000
+spring.gorm.sqlite.primary.max-open-conns=1
 ```
+
+The prefix names the dialect, so every `${spring.gorm.sqlite}.<name>` entry is one instance; no `backend` discriminator is needed.
 
 ### 3. Inject
 
@@ -62,7 +64,7 @@ folded into actuator readiness.
 | `foreign-keys` | `true` | enable the `foreign_keys` pragma |
 
 Plus the shared gormcore pool/observe keys (`max-open-conns`, `slow-threshold`,
-`observe.enabled`, ...) — see the starter-gorm README. `:memory:` gives each
+the wrapper `observability` key, ...) — see the starter-gorm README. `:memory:` gives each
 connection its own store, so pin `max-open-conns=1` for a stable in-memory
 round trip.
 

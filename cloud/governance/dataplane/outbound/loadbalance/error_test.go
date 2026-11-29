@@ -59,6 +59,10 @@ func TestClassifyRound(t *testing.T) {
 		// A canceled context carries no exclusion, so a real transport
 		// deadline beside it still reads as the peer going silent.
 		{fmt.Errorf("%w: %w", context.Canceled, ioTimeoutErr{}), timeoutFailed},
+		// A peer's definitive error answer (WRONGTYPE, ...) proves it is alive
+		// and serving: it is a success for health purposes, never a streak.
+		{chain.AnswerError(errors.New("WRONGTYPE")), success},
+		{fmt.Errorf("slot: %w", chain.AnswerError(errors.New("WRONGTYPE"))), success},
 		{errors.New("boom"), unknownFailed},
 	}
 	for _, c := range cases {

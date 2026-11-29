@@ -19,6 +19,7 @@ package loadbalance
 import (
 	"context"
 	"maps"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -90,8 +91,9 @@ type Manager struct {
 	// chains is the per-service table of registered chains, the walk a push
 	// rebuilds. A service maps to exactly one chain: a second registration is a
 	// wiring error, not a second entry (see [Manager.Chain]). It is mutated at
-	// wiring and read on the loop ([Manager.Apply]) — phases that never overlap,
-	// so it is a plain map. [Manager.Close] drops it.
+	// wiring and at teardown ([Chain.Release]) and read on the loop
+	// ([Manager.Apply]) — phases that never overlap, so it is a plain map.
+	// [Manager.Close] drops it.
 	chains map[string]*Chain
 }
 
@@ -423,8 +425,8 @@ func (m *Manager) buildPool(resolver discovery.Resolver, service string, sel Sel
 //
 // The chain is registered under its service for every later [Manager.Apply] to
 // rebuild. Registration happens at wiring, before the source loop starts (see
-// the Manager doc), and there is no detach: the manager keeps the pointer until
-// [Manager.Close].
+// the Manager doc); the owner detaches it with [Chain.Release] at teardown,
+// after the loop has stopped — the same phase contract.
 //
 // A service maps to exactly one chain. A second registration returns an error
 // rather than joining a list: two clients on one governance label would fork the
@@ -444,8 +446,18 @@ func (m *Manager) Chain(ctx context.Context, resolver discovery.Resolver, servic
 	}
 	c := &Chain{}
 	c.cur.Store(p)
+	c.release = func() { m.release(service, c) }
 	m.chains[service] = c
 	return c, nil
+}
+
+// release removes c from the registration table if it is still the entry for
+// service. It runs at teardown ([Chain.Release]), after the source loop has
+// stopped — the phase contract the table relies on.
+func (m *Manager) release(service string, c *Chain) {
+	if m.chains[service] == c {
+		delete(m.chains, service)
+	}
 }
 
 // Close drops the registration table. It is the manager BEAN's destroy method
@@ -505,6 +517,25 @@ type Chain struct {
 	// [Pool.Selection]), which is also the change-test record: one pointer, one
 	// record, no way for the two to disagree.
 	cur atomic.Pointer[Pool]
+
+	// release detaches the chain from the manager that registered it; nil for a
+	// chain built outside a manager. Guarded by releaseOnce so a double close
+	// cannot touch the table twice.
+	release     func()
+	releaseOnce sync.Once
+}
+
+// Release detaches the chain from the manager that registered it, so a client
+// torn down frees its service label for a rebuilt one and the manager stops
+// carrying a dead chain. The generation in force keeps serving a caller still
+// holding the chain — only the rebuild path ends (the same bargain as
+// [Manager.Close]). Idempotent; a chain built outside a manager does nothing.
+func (c *Chain) Release() {
+	c.releaseOnce.Do(func() {
+		if c.release != nil {
+			c.release()
+		}
+	})
 }
 
 // Pick selects one live, healthy, non-suspended endpoint from the generation in

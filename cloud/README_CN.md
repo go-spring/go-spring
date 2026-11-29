@@ -14,7 +14,7 @@
 | --- | --- |
 | [actuator](actuator/) | 管理端点：探针路径（[endpoint](actuator/endpoint/)）、组件健康检查（[health](actuator/health/)）、Kubernetes Pod 元数据（[podinfo](actuator/podinfo/)）。 |
 | [circuitbreaker](governance/capability/circuitbreaker/) | 方向中立的熔断状态机，由 [resilience](governance/dataplane/outbound/resilience/)（出站）与 [admission](governance/dataplane/inbound/admission/)（入站）共享。 |
-| [cache](cache/) | 缓存 API：配置声明一次（`spring.cache`），由 go-redis / redigo / bigcache / memcached 等 starter 提供后端实现。 |
+| [cache](cache/) | 缓存 API：配置声明一次（`spring.cache`），由 redigo / bigcache 等 starter 提供后端实现。 |
 | [chain](governance/dataplane/outbound/chain/) | 各层共享的受治理调用词汇：`Executor`、`Operation`、`Recorder` 与拒绝哨兵。 |
 | [discovery](discovery/) | 「这个逻辑名此刻有哪些存活的 `host:port`？」——命名服务的**读侧**（resolver + 本地 endpoint 目录，数据面）；写侧见 [registration](governance/controlplane/registration/)。 |
 | [registration](governance/controlplane/registration/) | 服务发现的**写侧**（控制面）：把本进程发布到 naming center，随 `gs.Server` 生命周期注册/反注册/广播权重。 |

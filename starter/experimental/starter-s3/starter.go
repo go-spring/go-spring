@@ -29,17 +29,14 @@ import (
 )
 
 func init() {
-	// Register multiple S3 clients as a group, one per entry under
-	// "${spring.s3}". A gs.Module (rather than gs.Group) is used so each
-	// instance's *Client bean can be paired with a health.Indicator registered
-	// under the same name — and to attach the file:line of this registration
-	// to the bean for diagnostics.
-	gs.Module(gs.OnProperty("spring.s3.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an instance does not define falls back to the family-wide
-		// "default" bucket: spring.s3.default.<k> is the value every
-		// instance inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.s3.instances", "spring.s3.default")
-		return conf.BindEach(p, "${spring.s3.instances}", func(name string, c Config) error {
+	// Register one S3 client per entry under "${spring.s3}". The prefix names
+	// the implementation, so every entry is an instance and no `backend`
+	// discriminator is needed. A gs.Module (rather than gs.Group) is used so
+	// each instance's *Client bean can be paired with a health.Indicator
+	// registered under the same name — and to attach the file:line of this
+	// registration to the bean for diagnostics.
+	gs.Module(gs.OnProperty("spring.s3"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.s3}", func(name string, c Config) error {
 			// The wrapper bean owns the resilience executor, so the ctor builds it
 			// from the injected runtime and Destroy tears it down. The
 			// Driver bean is selected by the entry's ${driver}
@@ -49,7 +46,7 @@ func init() {
 			// does not exist fails loud.
 			r.Provide(newClient,
 				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.TagArg("${spring.s3.instances."+name+".driver:=${spring.s3.default.driver:=?}}")),
+				gs.IndexArg(2, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
 			).Name(name).Destroy((*Client).Destroy).Caller(1)

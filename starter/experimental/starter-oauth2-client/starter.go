@@ -42,17 +42,29 @@ func init() {
 	// A gs.Module (rather than gs.Group) is used so each instance's bean can be
 	// paired with a Name + Destroy hook carrying the call-site file:line for
 	// diagnostics.
-	gs.Module(gs.OnProperty("spring.oauth2.client.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an instance does not define falls back to the family-wide
-		// "default" bucket: spring.oauth2.client.default.<k> is the value every
-		// instance inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.oauth2.client.instances", "spring.oauth2.client.default")
-		return conf.BindEach(p, "${spring.oauth2.client.instances}", func(name string, c Config) error {
+	//
+	// The prefix names the implementation, so no `backend` discriminator is
+	// needed: every entry under "${spring.oauth2.client}" is an instance.
+	gs.Module(gs.OnProperty("spring.oauth2.client"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.oauth2.client}", func(name string, c Config) error {
 			r.Provide(newClient,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				// The runtime is the family's sole injection point.
 			).Name(name).Destroy(destroyClient).Caller(1)
+
+			// Register the token source alongside the HTTP client over the same
+			// entry. Beans are keyed by type plus name, so a *TokenSource
+			// coexists with the *http.Client of the same name. It exposes the
+			// raw bearer token for callers that need to inject it themselves
+			// (e.g., gRPC metadata) rather than send it via an *http.Client, and
+			// additionally surfaces the cached token's status for
+			// observability. Token sources hold no closable resource, so no
+			// destroy callback is needed.
+			r.Provide(newTokenSource,
+				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(2, gs.ValueArg(c)),
+			).Name(name).Caller(1)
 			return nil
 		})
 	})
@@ -64,18 +76,6 @@ func init() {
 	// Each instance is created from the configuration under "${spring.oauth2.authcode}".
 	// The resulting *oauth2.Config holds no closable resource, so no destroy callback is needed.
 	gs.Group("${spring.oauth2.authcode.instances}", newAuthCodeConfig, nil)
-}
-
-// The token sources over the same instance group (see tokensource.go).
-func init() {
-	// Register OAuth2 token sources alongside the HTTP clients over the same
-	// "${spring.oauth2.client}" configuration group. Beans are keyed by type
-	// plus name, so a *TokenSource coexists with the *http.Client of the same
-	// name. It exposes the raw bearer token for callers that need to inject it
-	// themselves (e.g., gRPC metadata) rather than send it via an *http.Client,
-	// and additionally surfaces the cached token's status for observability.
-	// Token sources hold no closable resource, so no destroy callback is needed.
-	gs.Group("${spring.oauth2.client.instances}", newTokenSource, nil)
 }
 
 // newClient builds an *http.Client whose transport injects an OAuth2 bearer

@@ -29,19 +29,21 @@ import _ "go-spring.org/starter-security-jwt"
 ### 2. Configure an Authenticator
 
 Add configuration in your project's [configuration file](example/conf/app.properties).
-Each entry under `spring.security.jwt.instances.*` yields one named `*Authenticator`.
-Exactly one verification key source must be set — an HMAC secret, a PEM public
-key, or a remote JWKS endpoint:
+Each entry under `spring.security.jwt.*` yields one named `*Authenticator` — the
+prefix names the implementation, so every entry is an instance and there is no
+`backend` discriminator. Exactly one
+verification key source must be set — an HMAC secret, a PEM public key, or a
+remote JWKS endpoint:
 
 ```properties
 # HMAC (symmetric)
-spring.security.jwt.instances.api.secret=example-shared-secret
+spring.security.jwt.api.secret=example-shared-secret
 
 # or an asymmetric PEM public key
-# spring.security.jwt.instances.api.public-key-file=./conf/public.pem
+# spring.security.jwt.api.public-key-file=./conf/public.pem
 
 # or a remote JWKS endpoint (keys fetched and refreshed automatically)
-# spring.security.jwt.instances.api.jwks-url=https://issuer.example.com/.well-known/jwks.json
+# spring.security.jwt.api.jwks-url=https://issuer.example.com/.well-known/jwks.json
 ```
 
 ### 3. Wire the Authenticator into the HTTP Server
@@ -77,7 +79,7 @@ if !a.HasAuthority("admin") {
 
 ## Configuration
 
-All keys live under `spring.security.jwt.instances.<name>`:
+All keys live under `spring.security.jwt.<name>`:
 
 | Key | Default | Description |
 | --- | --- | --- |
@@ -126,7 +128,7 @@ The [main.go](example/main.go) program demonstrates and asserts:
   (`Validator security.TokenValidator `autowire:"api"``) instead of this
   package's `*Authenticator`. The concrete type stays injectable for `Wrap`.
 * **Multiple authenticators**: define several entries under
-  `spring.security.jwt.instances.*` and select each by name — `autowire:"<name>"`
+  `spring.security.jwt.*` and select each by name — `autowire:"<name>"`
   for the seam, `gs.TagArg("...")` for the concrete authenticator.
 
 ## Design Notes

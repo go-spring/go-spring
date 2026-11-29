@@ -7,9 +7,11 @@
 [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749) 的 grant 定义**——以下全部是
 go-spring 增量:绑定、bean、tracing、resilience 接线。
 
-**激活条件**:两个互相独立的前缀组。任一 `spring.oauth2.client.instances.<name>.*` key 激活
-client-credentials 组(多实例:一个 `<name>` = 一个 `*http.Client` + 一个 `*TokenSource`);
-任一 `spring.oauth2.authcode.instances.<name>.*` key 注册一个 `*oauth2.Config`。两者都没有 `enabled` key。
+**激活条件**:两个互相独立的前缀组。在 `spring.oauth2.client` 下,前缀即实现名,每个
+条目都是实例(多实例:一个 `<name>` = 一个
+`*http.Client` + 一个 `*TokenSource`);没有 `backend` 判别器。任一
+`spring.oauth2.authcode.instances.<name>.*` key 注册一个 `*oauth2.Config`。
+两者都没有 `enabled` key。
 
 ---
 
@@ -77,13 +79,13 @@ func main() {
 
 ```properties
 # --- client-credentials 实例 "downstream"(激活该组)--------------------------
-spring.oauth2.client.instances.downstream.client-id=demo-client
-spring.oauth2.client.instances.downstream.client-secret=demo-secret
-spring.oauth2.client.instances.downstream.token-url=https://auth.example.com/oauth/token
-spring.oauth2.client.instances.downstream.scopes=read,write
-spring.oauth2.client.instances.downstream.auth-style=header
-spring.oauth2.client.instances.downstream.timeout=5s
-spring.oauth2.client.instances.downstream.endpoint-params.audience=https://api.example.com
+spring.oauth2.client.downstream.client-id=demo-client
+spring.oauth2.client.downstream.client-secret=demo-secret
+spring.oauth2.client.downstream.token-url=https://auth.example.com/oauth/token
+spring.oauth2.client.downstream.scopes=read,write
+spring.oauth2.client.downstream.auth-style=header
+spring.oauth2.client.downstream.timeout=5s
+spring.oauth2.client.downstream.endpoint-params.audience=https://api.example.com
 
 # --- authorization_code 实例 "login"(激活 authcode 组)----------------------
 spring.oauth2.authcode.instances.login.client-id=web-client
@@ -152,13 +154,13 @@ gs.Run()
         (裸 client 过不了 io.Closer 断言,什么都不释放)
 ```
 
-`OnProperty("spring.oauth2.client")` 是前缀检查:任一 `spring.oauth2.client.instances.<name>.<k>`
-key 触发该 module,前缀下每个子 map 条目成为一个实例(`conf.BindEach`)。这就是为什么
-没有 `enabled` key。
+`OnProperty("spring.oauth2.client")` 是前缀检查:该族下任一 key 都会触发 module。
+随后 `conf.BindEach` 绑定该前缀下的每一个条目——前缀即实现名,没有 `backend` 判别器,
+也没有需要跳过的条目。这就是为什么没有 `enabled` key。
 
 ### 2.2 哪里接了什么——两个 bean,精确对照
 
-一个 `spring.oauth2.client.instances.<name>` 条目会构建**两个同名 bean**(bean 身份 = type + name):
+一个 `spring.oauth2.client.<name>` 条目会构建**两个同名 bean**(bean 身份 = type + name):
 
 | Bean | token 机制 | Tracing | Resilience | Destroy |
 |------|-----------|---------|------------|---------|
@@ -200,7 +202,7 @@ governance 开启时的 `s.Client.Get("https://api.example.com/service")`:
 
 ## 3. 逐 key 行为参考
 
-### 3.1 `spring.oauth2.client.instances.<name>.*`——7 个 key
+### 3.1 `spring.oauth2.client.<name>.*`——7 个 key
 
 | Key | 类型 | 默认 | 行为/联动 | 配错的后果 |
 |-----|------|------|----------|-----------|
@@ -286,7 +288,7 @@ span/指标(`mgr.ExecutorFor("oauth2", service)`);`TokenSource` 没有对等物�
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
 | 启动失败 "expr … != ''" | client 条目的 `client-id`/`client-secret`/`token-url` 为空 | 补齐或删掉该条目。 |
-| starter 完全不生效 | 没有任何 `spring.oauth2.client.instances.*` key(前缀激活) | 至少加一个实例块。 |
+| starter 完全不生效 | 没有任何 `spring.oauth2.client.*` key(前缀激活) | 至少加一个实例块。 |
 | 注入的 client 为 nil / "no bean" | autowire 名不匹配(bean 名 = 实例 `<name>`) | 让 `autowire:"<name>"` 与配置 key 一致。 |
 | 下游 401 但 token 正常 | 下游要别的 scheme 或 audience | 检查 `endpoint-params`(audience)与 `scopes`。 |
 | 取 token 401 | `auth-style` 与 IdP 不符 | 试 `header`(Basic)——最常见要求。 |

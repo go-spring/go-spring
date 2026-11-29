@@ -9,7 +9,7 @@
 # 这类各家取值词表不同的键**不要求**同名。
 #
 # 本脚本只查前两条。**它不检查"有没有多余的键"** —— 那是第三条原则明确许可的
-# (config-bus 的 origin/prefix、scheduler 的 reason、gin 的 request_id 都合法)。
+# (scheduler 的 reason、gin 的 request_id 都合法)。
 #
 # 因此族用"共同内容清单"而不是"词汇表比对":族规列出一组必须出现的东西,
 # 每个成员都得有、且同名同型;清单之外的东西一律不管。加一个族 = 加一段族规。
@@ -589,8 +589,8 @@ check_declare email 'email.client' 'email.system email.operation'
 
 # ── 只实现可观测:对 executor 不友好的 client ─────────────────────────────
 #
-# 这些 client 的传输层没有可插入 resilience executor 的缝(sarama 无 ctx、nats/pulsar
-# 的钩子 call-site-only、poll loop 归调用方),所以它们不声明给发射点、不接治理;
+# 这些 client 的传输层没有可插入 resilience executor 的缝(nats/pulsar 的钩子
+# call-site-only、poll loop 归调用方),所以它们不声明给发射点、不接治理;
 # 义务只有可观测 —— 它们各自持一个 observability.OperationObserver,由它发 span/指标/访问日志,
 # 词汇与发射点一致(同样的 metric 名与 label)。
 #
@@ -611,7 +611,7 @@ check_observability_only() {
 # observability.OperationObserver),不声明给发射点、不接治理。判据本轮不定,只归类,
 # 否则末尾反向守卫会把它们报成「未归类」。
 check_observability_only \
-  starter-kafka starter-kafka-sarama starter-nats starter-pulsar \
+  starter-kafka starter-nats starter-pulsar \
   starter-rabbitmq starter-rocketmq starter-mqtt starter-asynq starter-webhook \
   starter-http-server starter-echo starter-gin
 
@@ -627,7 +627,7 @@ check_observability_only \
 # 同两个有界 label、statement 只进 span/日志),并且**保护确实在 dial 层**。
 # 它不在 §声明族 里,所以不会被那里"不得自建"的负检查误伤。
 check_mongodb_gap() {
-  local d="starter/experimental/starter-mongodb" src k
+  local d="starter/starter-mongodb" src k
   [ -d "$d" ] || { report "[DB] 登记缺口 starter-mongodb: 目录不存在(登记漂移)"; return; }
   CLASSIFIED="$CLASSIFIED starter-mongodb"
   src="$TMPDIR_PREP/mongo.go"
@@ -652,7 +652,7 @@ check_mongodb_gap() {
     || report "[DB] starter-mongodb: 访问日志缺 duration_ms"
   # 保护已撤:mongo driver v2 没有 per-command 钩子,而 dial 缝把四个策略挂在了"连接"而非
   # "操作"上,所以这个 starter 收敛为**只实现可观测** —— 不再断言 resilience.NewDialer。
-  # (2026-10 起;原 dial 层保护随之删除,见 starter/experimental/starter-mongodb/dial.go)
+  # (2026-10 起;原 dial 层保护随之删除,见 starter/starter-mongodb/dial.go)
   echo "[DB] 登记缺口 starter-mongodb:command 层自建发射(无保护,仅可观测)"
 }
 
@@ -868,8 +868,7 @@ check_discovery() {
 # 七个配置源 starter 自身零插桩:每条配置的刷新由 cloud/observability/conf 的 Refresh
 # 漏斗观测(config.refresh.total / duration / last_success),starter 只负责把它接上。
 # (旧的 cloud/confrefresh 已并入 observability,故认的是 observability.RefreshConf。)
-# 成员是**显式清单**而非 ls starter/starter-config-*:后者会把 starter-config-bus
-# 卷进来 —— 它是总线不是配置源,属于底线段。
+# 成员是**显式清单**:加一个配置源 = 在下面加一个名字。
 #
 # 判据全部用目录级 grep:starter-config-file 的调用点在 watch.go,任何"只看 starter.go"
 # 的写法都会漏掉它。
@@ -931,9 +930,8 @@ check_self_emitting() {
 
 # ── 底线段:自建插桩、但不成族的单例组件 ─────────────────────────────────
 #
-# config-bus 与 gateway 各自是独一无二的能力(配置总线、网关),彼此不可互换,
-# 所以**共同性没有对象** —— 它们之间不需要同名,也无从"换个后端看板还得改"。
-# 于是就只剩两条硬要求,也就是本段查的东西:
+# gateway 是独一无二的能力(网关),没有可互换的同族,所以**共同性没有对象** ——
+# 谈不上"换个后端看板还得改"。于是就只剩两条硬要求,也就是本段查的东西:
 #
 #   1. 成败可辨:必须有名为 status 的属性(metric label)。
 #      "分不出成败"是缺陷,与它在哪个族无关。
@@ -948,14 +946,12 @@ check_self_emitting() {
 #
 # 注:scheduler 与 mail 已不在本段。scheduler 自身零插桩,信号全在 cloud/scheduling
 # (见 §委托);mail 走声明式(见 §声明族的 email),不再是"自建插桩的单例"。
-BASELINE_MEMBERS="starter-config-bus starter-gateway"
+BASELINE_MEMBERS="starter-gateway"
 
 # 载荷豁免:日志行自身的叙述,不是被观测实体的身份。新增一个都要在这里登记并说明理由。
 # key 形如 `<组件名>:<键,逗号分隔>`;cloud 段的组件名前缀是 `cloud/`。
 PAYLOAD_KEYS="
-  starter-config-bus:origin,watched,subject
   cloud/scheduling:reason
-# prefix 不再豁免:它已是 metric label(见 observe.go 的 record)
 "
 
 # join_missing 打印身份类日志键里、找不到同名属性的那些。cloud 段与底线段共用同一实现 ——

@@ -32,19 +32,16 @@ import (
 )
 
 func init() {
-	// Register one SMTP mailer bean per entry under "${spring.mail.instances}".
-	// A gs.Module (rather than gs.Group) is used so each
-	// instance's ctor can take the runtime alongside its config — the
+	// Register one SMTP mailer bean per entry under "${spring.mail}". The
+	// prefix names the implementation, so there is no `backend` discriminator:
+	// every entry is an instance. A gs.Module (rather than gs.Group) is used so
+	// each instance's ctor can take the runtime alongside its config — the
 	// *Mailer bean owns the resilience executor, which the ctor builds while
-	// assembling the mailer and Destroy tears down — and to attach the file:line of
-	// this registration to the bean for diagnostics. There is no default
-	// singleton — select one by name (e.g. autowire:"notify").
-	gs.Module(gs.OnProperty("spring.mail.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an instance does not define falls back to the family-wide
-		// "default" bucket: spring.mail.default.<k> is the value every
-		// instance inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.mail.instances", "spring.mail.default")
-		return conf.BindEach(p, "${spring.mail.instances}", func(name string, c Config) error {
+	// assembling the mailer and Destroy tears down — and to attach the
+	// file:line of this registration to the bean for diagnostics. There is no
+	// default singleton — select one by name (e.g. autowire:"notify").
+	gs.Module(gs.OnProperty("spring.mail"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.mail}", func(name string, c Config) error {
 			r.Provide(newMailer,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),

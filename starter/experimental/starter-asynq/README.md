@@ -4,7 +4,7 @@
 
 `starter-asynq` provides [Asynq](https://github.com/hibiken/asynq) support for
 Go-Spring: Redis-backed task queues with a producer `Client` (enqueue) and an
-opt-in worker `Server` (dequeue + run), both per `spring.asynq.instances.<name>` instance.
+opt-in worker `Server` (dequeue + run), both per `spring.asynq.<name>` instance.
 
 ## Installation
 
@@ -22,10 +22,13 @@ import _ "go-spring.org/starter-asynq"
 
 ### 2. Configure
 
+The prefix names the implementation, so every entry under `spring.asynq` is an
+instance; there is no `backend` discriminator.
+
 ```properties
-spring.asynq.instances.a.addr=127.0.0.1:6379
-spring.asynq.instances.a.concurrency=4
-spring.asynq.instances.a.server.enabled=true
+spring.asynq.a.addr=127.0.0.1:6379
+spring.asynq.a.concurrency=4
+spring.asynq.a.server.enabled=true
 ```
 
 ### 3. Inject
@@ -71,12 +74,15 @@ info, err := s.Client.Enqueue(ctx, asynq.NewTask("example:greet", payload))
 **Multiple queues** — declare priority weights per queue:
 
 ```properties
-spring.asynq.instances.a.queues.critical=6
-spring.asynq.instances.a.queues.default=3
+spring.asynq.a.queues.critical=6
+spring.asynq.a.queues.default=3
 ```
 
-**Multiple instances** — additional `spring.asynq.instances.<name>` entries, each an
-independent producer/worker pair.
+**Multiple instances** — additional `spring.asynq.<name>` entries, each an
+independent producer/worker pair. The prefix names the implementation, so every
+entry is an instance and is bound directly (`conf.BindEach`): there is no
+family-wide default bucket and no per-key fallback, so an entry carries
+everything it needs.
 
 ## Observability
 

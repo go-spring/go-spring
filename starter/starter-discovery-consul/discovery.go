@@ -38,12 +38,14 @@ import (
 	"github.com/hashicorp/consul/api"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/log"
+	consulstarter "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/timeutil"
 )
 
 // newConsulDiscovery builds a Discovery backed by a Consul client. tag is the
 // service tag narrowing every query (empty spans all tags).
-func newConsulDiscovery(client *api.Client, tag string, obs discovery.Observer) *consulDiscovery {
+func newConsulDiscovery(client *consulstarter.Client, tag string, obs discovery.Observer) *consulDiscovery {
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 	return &consulDiscovery{
 		client:   client,
@@ -60,7 +62,7 @@ func newConsulDiscovery(client *api.Client, tag string, obs discovery.Observer) 
 // a service seeds a per-service cache and starts a background blocking query
 // that keeps it current; later calls are in-memory reads.
 type consulDiscovery struct {
-	client *api.Client
+	client *consulstarter.Client
 	tag    string
 
 	// bgCtx anchors the background blocking queries for the backend's
@@ -113,7 +115,7 @@ func (d *consulDiscovery) entry(name string) *serviceEntry {
 // snapshot entirely — the package health contract (unhealthy instances do not
 // enter the snapshot) is enforced server-side.
 func (d *consulDiscovery) fetch(ctx context.Context, name, tag string) ([]discovery.Endpoint, error) {
-	entries, _, err := d.client.Health().Service(name, tag, true, (&api.QueryOptions{}).WithContext(ctx))
+	entries, _, err := d.client.HealthService(ctx, name, tag, true, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -162,8 +164,8 @@ func (d *consulDiscovery) watchLoop(name string, e *serviceEntry) {
 	)
 	var idx uint64
 	for d.bgCtx.Err() == nil {
-		q := (&api.QueryOptions{WaitTime: 5 * time.Minute, WaitIndex: idx}).WithContext(d.bgCtx)
-		entries, meta, err := d.client.Health().Service(name, d.tag, true, q)
+		q := &api.QueryOptions{WaitTime: 5 * time.Minute, WaitIndex: idx}
+		entries, meta, err := d.client.HealthService(d.bgCtx, name, d.tag, true, q)
 		if err != nil {
 			if d.bgCtx.Err() != nil {
 				return
@@ -172,10 +174,8 @@ func (d *consulDiscovery) watchLoop(name string, e *serviceEntry) {
 			log.Warn(ctx, starterTag, "discovery-consul: watch failed (keeping stale snapshot; retrying)",
 				log.String("status", discovery.StatusOf(err)),
 				log.Err(err))
-			select {
-			case <-d.bgCtx.Done():
+			if !timeutil.Sleep(d.bgCtx, 5*time.Second) {
 				return
-			case <-time.After(5 * time.Second):
 			}
 			continue
 		}

@@ -18,11 +18,13 @@ package redis
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
+	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/stdlib/testing/assert"
 	"go.opentelemetry.io/otel/attribute"
 )
@@ -77,7 +79,8 @@ func detailAttrs(op chain.Operation) []attribute.KeyValue {
 // identity the emitter needs: the command as the action, the family's metric
 // prefix, the db.* labels and the family access-log tag.
 func TestOperationDeclaresFamilyVocabulary(t *testing.T) {
-	op := newTestClient().operation(context.Background(), "get", []any{"user:42"})
+	c := newTestClient()
+op := c.operation(context.Background(), c.NewCommand("get", "user:42"))
 	assert.String(t, op.Request.Action).Equal("get")
 	assert.String(t, op.Observe.Metric.Name).Equal("db.client")
 	assert.String(t, attrsLine(op.Observe.Metric.Attrs)).Equal("db.system=redis,db.operation=get")
@@ -89,7 +92,8 @@ func TestOperationDeclaresFamilyVocabulary(t *testing.T) {
 // the span and the log but never a metric label, or the series multiply
 // without bound.
 func TestOperationKeyStaysOutOfLabels(t *testing.T) {
-	op := newTestClient().operation(context.Background(), "get", []any{"user:42"})
+	c := newTestClient()
+op := c.operation(context.Background(), c.NewCommand("get", "user:42"))
 	for _, a := range op.Observe.Metric.Attrs {
 		assert.That(t, string(a.Key) == "db.statement").False()
 	}
@@ -100,13 +104,15 @@ func TestOperationKeyStaysOutOfLabels(t *testing.T) {
 // (PING) carries no detail, which is also what levelled its success log at
 // Info rather than Debug.
 func TestOperationWithoutArgCarriesNoDetail(t *testing.T) {
-	assert.Number(t, len(detailAttrs(newTestClient().operation(context.Background(), "ping", nil)))).Equal(0)
+	c := newTestClient()
+	assert.Number(t, len(detailAttrs(c.operation(context.Background(), c.NewCommand("ping"))))).Equal(0)
 }
 
 // TestOperationTruncatesStatement proves a long key is bounded before it
 // reaches the span or the log.
 func TestOperationTruncatesStatement(t *testing.T) {
-	op := newTestClient().operation(context.Background(), "get", []any{strings.Repeat("k", 512+50)})
+	c := newTestClient()
+	op := c.operation(context.Background(), c.NewCommand("get", strings.Repeat("k", 512+50)))
 	assert.Number(t, len(detailAttrs(op)[0].Value.AsString())).Equal(512)
 }
 
@@ -123,6 +129,74 @@ func TestPipelineOperationDeclaresBatch(t *testing.T) {
 // but is levelled out of the everyday log: the skip rule sets QuietSuccess.
 func TestPingIsQuiet(t *testing.T) {
 	c := newTestClient()
-	assert.That(t, c.operation(context.Background(), "PING", nil).Observe.Log.QuietSuccess).True()
-	assert.That(t, c.operation(context.Background(), "get", nil).Observe.Log.QuietSuccess).False()
+	assert.That(t, c.operation(context.Background(), c.NewCommand("PING")).Observe.Log.QuietSuccess).True()
+	assert.That(t, c.operation(context.Background(), c.NewCommand("get")).Observe.Log.QuietSuccess).False()
 }
+
+// TestProbeSettlesOnItsOwnRoad pins the probe's construction: it picks an
+// endpoint, runs the terminal directly (no governed executor — no resilience,
+// fault or observe in the stack), and settles the peer with the health-check
+// provenance so the tracker's probe arm — not the request arm — carries the
+// evidence. An application PING through the same client stays an ordinary
+// governed call: the bypass is Probe's alone.
+func TestProbeSettlesOnItsOwnRoad(t *testing.T) {
+	var addrs []string
+	term := &probeTerminal{do: func(addr string, b *CmdBase) error {
+		addrs = append(addrs, addr)
+		assert.String(t, b.cmd).Equal("PING")
+		return nil
+	}}
+	pool, err := loadbalance.NewStaticPool("redis:test", "127.0.0.1:1")
+	assert.That(t, err).Nil()
+	c := NewClient(testRuntime(), ClientConfig{
+		System: "redis", Service: "redis:test", Picker: pool,
+	}, term)
+
+	assert.That(t, c.Probe(context.Background())).Nil()
+	assert.Slice(t, addrs).Equal([]string{"127.0.0.1:1"})
+
+	// A failing terminal settles as probe evidence and surfaces the error.
+	boom := errors.New("boom")
+	term.do = func(addr string, b *CmdBase) error { return boom }
+	assert.That(t, c.Probe(context.Background()) == boom).True()
+}
+
+// TestCloseReleasesTheAddressingRegistration pins the client's teardown debt:
+// a picker that registered itself outside the client (a discovery-routed chain)
+// is released on Close, so a rebuilt client can reuse the service label.
+func TestCloseReleasesTheAddressingRegistration(t *testing.T) {
+	p := &releasingPicker{}
+	c := NewClient(testRuntime(), ClientConfig{
+		System: "redis", Service: "redis:test", Picker: p,
+	}, stubTerminal{})
+
+	assert.That(t, c.Close()).Nil()
+	assert.That(t, p.released).True()
+}
+
+// releasingPicker records [Client.Close]'s release call; Pick is never reached
+// in these tests.
+type releasingPicker struct {
+	loadbalance.Picker
+	released bool
+}
+
+func (p *releasingPicker) Release() { p.released = true }
+
+// probeTerminal is a [Terminal] whose Do delegates to a closure, so a test
+// can drive both the success and failure halves of the probe road. Pointer
+// receivers throughout: the client holds the terminal by interface, and a
+// value copy would freeze the closure at construction.
+type probeTerminal struct{ do func(addr string, b *CmdBase) error }
+
+func (p *probeTerminal) Do(_ context.Context, addr string, b *CmdBase) error {
+	return p.do(addr, b)
+}
+func (*probeTerminal) Batch(_ context.Context, _ string, cmds []*CmdBase) error {
+	for _, b := range cmds {
+		b.SetResult(nil, nil)
+	}
+	return nil
+}
+func (*probeTerminal) Close() error              { return nil }
+func (*probeTerminal) Stats() connpool.PoolStats { return connpool.PoolStats{} }

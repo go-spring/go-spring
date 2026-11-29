@@ -19,6 +19,7 @@ package conf
 import (
 	"context"
 	"reflect"
+	"strings"
 	"time"
 
 	"github.com/spf13/cast"
@@ -160,10 +161,13 @@ func Bind(p flatten.Storage, i any, tag ...string) error {
 	return nil
 }
 
-// BindEach binds tag (e.g. "${spring.redigo}") into a map[string]C and calls fn
-// for each entry — the common skeleton of multi-instance starters, where each
-// "${tag.<name>}" block becomes one (name, config) pair handed to fn to provide
-// that instance's beans. fn may return an error to abort the loop; the first
+// BindEach binds tag (e.g. "${spring.kafka}") into a map[string]C and calls fn
+// for each entry, where each "${tag.<name>}" block becomes one (name, config)
+// pair handed to fn to provide that instance's beans. It is the binding for an
+// implementation-prefixed family: the prefix already names the implementation,
+// so no `backend` discriminator is needed. Capability-prefixed families — one
+// table shared by several implementations — use [BindByBackend] instead.
+// fn may return an error to abort the loop; the first
 // non-nil error is returned, wrapped with the failing entry's name so a bad
 // instance is attributable (e.g. "conf: bind \"${servers}\" entry \"a\" failed:
 // boom").
@@ -182,6 +186,64 @@ func BindEach[C any](p flatten.Storage, tag string, fn func(name string, c C) er
 		}
 	}
 	return nil
+}
+
+// BindByBackend binds the entries under tag whose `backend` equals backend and
+// skips the entries naming another backend. It is [BindEach]'s counterpart for
+// a CAPABILITY-prefixed family: one table (e.g. "spring.lock.<name>") shared by
+// several implementation starters, where the implementation is a VALUE of the
+// entry rather than a segment of its key. A family whose prefix already names
+// the implementation should use [BindEach] and no `backend` field.
+// The discriminator is always the field `backend`, so callers never thread a
+// field name through.
+//
+// The scan is a TYPED bind: every entry is read through a one-field probe
+// struct, so the discriminator is resolved the way [Bind] resolves the real
+// config (references, defaults) instead of being read raw from storage. Only
+// the entries that survive are then bound into C — an entry owned by another
+// backend is never validated against C's schema, which is the point: its keys
+// have another shape.
+//
+// tag is a plain property path in [Bind]'s `${...}` form. Every entry under it
+// must declare `backend`; a missing or empty one is a wiring error naming the
+// entry, because under this shape a typo would otherwise drop the entry
+// silently. The result is keyed by instance name and is empty when the table
+// does not exist.
+func BindByBackend[C any](p flatten.Storage, tag, backend string) (map[string]C, error) {
+	if p == nil {
+		return nil, errutil.Explain(nil, "conf: bind %q error: p cannot be nil", tag)
+	}
+	if backend == "" {
+		return nil, errutil.Explain(nil, "conf: bind %q error: backend must be a non-empty name", tag)
+	}
+	if len(tag) < 4 || !strings.HasPrefix(tag, "${") || !strings.HasSuffix(tag, "}") {
+		return nil, errutil.Explain(nil, "conf: tag %q must be of the form ${path}", tag)
+	}
+	prefix := tag[2 : len(tag)-1]
+	if !p.Exists(prefix) {
+		return map[string]C{}, nil
+	}
+	var declared map[string]struct {
+		Backend string `value:"${backend:=}"`
+	}
+	if err := Bind(p, &declared, tag); err != nil {
+		return nil, err
+	}
+	out := make(map[string]C, len(declared))
+	for name, d := range declared {
+		if d.Backend == "" {
+			return nil, errutil.Explain(nil, "conf: %q entry %q: backend is required", tag, name)
+		}
+		if d.Backend != backend {
+			continue
+		}
+		var c C
+		if err := Bind(p, &c, "${"+prefix+"."+name+"}"); err != nil {
+			return nil, errutil.Explain(err, "conf: bind %q entry %q failed", tag, name)
+		}
+		out[name] = c
+	}
+	return out, nil
 }
 
 // Resolve expands property references of the form ${key}

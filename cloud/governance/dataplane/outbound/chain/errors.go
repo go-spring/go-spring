@@ -122,6 +122,42 @@ func IsResourceError(err error) bool {
 	return errors.As(err, &re)
 }
 
+// answerError is the structural form of a peer's definitive error ANSWER: the
+// peer received the request and answered it with an error. Its type is
+// unexported on purpose: the only way to produce it is [AnswerError], so the
+// terminal that read the protocol reply is the only place that can make the
+// claim.
+type answerError struct{ err error }
+
+func (a *answerError) Error() string { return a.err.Error() }
+func (a *answerError) Unwrap() error { return a.err }
+
+// AnswerError marks err as a VERDICT about the request rather than a fault of
+// the endpoint. The common case is the peer's definitive answer — it received
+// the request and replied with an error (redis.Error, a rejected statement) —
+// and the terminal that read the reply wraps the error here and lets it travel
+// up untouched, so the caller still sees the protocol's error through Unwrap.
+// It also covers a request the client refused to send because the request
+// itself was invalid (a malformed cache key): either way the endpoint was not
+// given a chance to fail.
+//
+// The mark is about blame, not success: an answer proves the peer is alive and
+// serving (or was never asked), so it is neither a failure streak nor
+// endpoint-failure evidence — the suspension tracker and the circuit breaker
+// both treat it as a success. A bad command (WRONGTYPE) or a rejected statement
+// must never suspend a healthy endpoint or trip a service's breaker. err must
+// be non-nil — this is the FAILURE path's marker, not a branch-free wrapper a
+// success path may also run through.
+func AnswerError(err error) error {
+	return &answerError{err: err}
+}
+
+// IsAnswerError reports whether err was marked by [AnswerError].
+func IsAnswerError(err error) bool {
+	var ae *answerError
+	return errors.As(err, &ae)
+}
+
 // IsIOTimeout reports whether err is an I/O timeout — a read/write deadline the
 // TRANSPORT hit, meaning the peer did not answer within the connection's
 // budget. It recognizes os.ErrDeadlineExceeded and the net.Error Timeout()
@@ -289,7 +325,7 @@ func CallErrorType(ctx context.Context, err error) ErrorType {
 // IsNetError reports whether err is — or wraps — a [net.Error]: a transport-level
 // condition (a failed dial, a broken connection, a network timeout) another
 // attempt may survive. It is the shared retry predicate for clients whose
-// failures reach the caller as Go's own error shapes (redigo, go-redis,
+// failures reach the caller as Go's own error shapes (redigo,
 // memcache), so their adapters hand it to [RetryOn] instead of each re-declaring
 // the same errors.As walk:
 //

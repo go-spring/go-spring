@@ -1,5 +1,5 @@
 services:
-  # Redis backing the *redis.Client bean (starter-go-redis), the durable batch
+  # Redis backing the *gredis.Client bean (starter-redigo), the durable batch
   # JobRepository (starter-batch-redis), and the example's result set. Its
   # durability across the two example runs is what the smoke test exercises.
   redis:

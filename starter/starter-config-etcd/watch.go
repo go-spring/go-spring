@@ -27,6 +27,7 @@ import (
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/randutil"
+	"go-spring.org/stdlib/timeutil"
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
@@ -239,10 +240,8 @@ func watchLoop(wctx context.Context, cli etcdClient, cs configSource, optional b
 				log.Int("retry_ms", cs.retryMs))
 		}
 		failures++
-		select {
-		case <-wctx.Done():
+		if !timeutil.Sleep(wctx, time.Duration(cs.retryMs)*time.Millisecond) {
 			return
-		case <-time.After(time.Duration(cs.retryMs) * time.Millisecond):
 		}
 	}
 }

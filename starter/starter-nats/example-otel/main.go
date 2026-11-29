@@ -16,10 +16,9 @@
 
 // Package main is the observability example for starter-nats.
 //
-// It runs NATS core pub/sub, request-reply, queue group, and JetStream
-// operations through an OTel-instrumented connection, verifies trace spans
-// reach Jaeger, then self-exits. Traces are exported via OTLP/gRPC to
-// Jaeger (docker-compose).
+// It runs NATS core pub/sub, request-reply and a queue group through an
+// OTel-instrumented connection, verifies trace spans reach Jaeger, then
+// self-exits. Traces are exported via OTLP/gRPC to Jaeger (docker-compose).
 //
 // Run with -manual to keep the server running for interactive exploration.
 package main
@@ -38,8 +37,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/nats-io/nats.go"
-	"github.com/nats-io/nats.go/jetstream"
+	"go-spring.org/cloud/messaging"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-otel"
@@ -47,11 +45,30 @@ import (
 	StarterNats "go-spring.org/starter-nats"
 )
 
-// Service wires two named NATS connections. `main` has JetStream enabled; `work`
-// is an independent core connection, proving multi-instance wiring.
+var (
+	pubsubCh   = make(chan string, 1)
+	queueCount int32
+)
+
+type recvHandler struct{}
+
+func (recvHandler) Handle(_ context.Context, topic string, m *messaging.Message) error {
+	switch topic {
+	case "demo.pubsub":
+		select {
+		case pubsubCh <- string(m.Payload):
+		default:
+		}
+	case "demo.queue":
+		atomic.AddInt32(&queueCount, 1)
+	}
+	return nil
+}
+
+// Service wires two outbound NATS instances, proving multi-instance wiring.
 type Service struct {
-	Main *StarterNats.Conn `autowire:"main"`
-	Work *StarterNats.Conn `autowire:"work"`
+	Main *StarterNats.Publisher `autowire:"main"`
+	Work *StarterNats.Publisher `autowire:"work"`
 }
 
 var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
@@ -63,8 +80,8 @@ func main() {
 	_ = os.Unsetenv("_")
 	_ = os.Unsetenv("TERM")
 	_ = os.Unsetenv("TERM_SESSION_ID")
-	// Here `s` is not referenced by any other object,
-	// so we need to register it as a root object.
+
+	gs.Provide(&recvHandler{}).Export(gs.As[messaging.Handler]())
 	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
 
 	if !*manual {
@@ -73,9 +90,6 @@ func main() {
 			runTest(svrBean.Interface().(*Service))
 		}()
 	} else {
-
-		// Run the Go-Spring application.
-
 		fmt.Println("=== Manual verification mode ===")
 		fmt.Println("Server is running. Follow the README commands in another terminal.")
 		fmt.Println("Press Ctrl+C to stop.")
@@ -89,133 +103,42 @@ func fail(format string, args ...any) {
 }
 
 func runTest(s *Service) {
-	// Feature 0: health — both connections report a live status via HealthCheck.
-	if err := StarterNats.HealthCheck(context.Background(), s.Main); err != nil {
-		fail("main connection not healthy: %v", err)
-	}
-	if err := StarterNats.HealthCheck(context.Background(), s.Work); err != nil {
-		fail("work connection not healthy: %v", err)
-	}
+	// Let the consumer server beans establish their subscriptions.
+	time.Sleep(2 * time.Second)
 
-	// Feature 1: core pub/sub round-trip. Both directions go through the
-	// instrumented entries: PublishMsgContext emits the producer span and injects
-	// trace context into the message header, and the Consume handler receives a
-	// ctx carrying it, so the consumer span links back to the producer (both
-	// no-ops unless starter-otel is imported).
+	// Feature 1: core pub/sub through the messaging outbound bean; the producer
+	// span is emitted and the consume side continues the trace.
 	{
-		received := make(chan string, 1)
-		sub, err := s.Main.Consume(context.Background(), "demo.pubsub", "",
-			func(_ context.Context, m *nats.Msg) error {
-				select {
-				case received <- string(m.Data):
-				default:
-				}
-				return nil
-			})
-		if err != nil {
-			fail("subscribe failed: %v", err)
-		}
-		_ = s.Main.Flush()
-		err = s.Main.PublishMsgContext(context.Background(),
-			&nats.Msg{Subject: "demo.pubsub", Data: []byte("hello")})
-		if err != nil {
+		if err := s.Main.Publish(context.Background(), "demo.pubsub", &messaging.Message{Payload: []byte("hello")}); err != nil {
 			fail("publish failed: %v", err)
 		}
 		select {
-		case body := <-received:
+		case body := <-pubsubCh:
 			if body != "hello" {
 				fail("pub/sub payload mismatch: %q", body)
 			}
 		case <-time.After(3 * time.Second):
 			fail("pub/sub timed out")
 		}
-		_ = sub.Unsubscribe()
 	}
 
-	// Feature 2: request-reply.
+	// Feature 2: a queue group spread across two consumer beans — each message is
+	// delivered to exactly one member of the group.
 	{
-		sub, err := s.Main.Subscribe("demo.rpc", func(m *nats.Msg) {
-			_ = m.Respond([]byte("pong:" + string(m.Data)))
-		})
-		if err != nil {
-			fail("responder subscribe failed: %v", err)
-		}
-		_ = s.Main.Flush()
-		reply, err := s.Main.Request("demo.rpc", []byte("ping"), 3*time.Second)
-		if err != nil {
-			fail("request failed: %v", err)
-		}
-		if string(reply.Data) != "pong:ping" {
-			fail("request-reply payload mismatch: %q", string(reply.Data))
-		}
-		_ = sub.Unsubscribe()
-	}
-
-	// Feature 3: queue group — each message is delivered to exactly one member,
-	// so the two subscribers' counts must sum to the number published.
-	{
-		var got int32
-		for i := 0; i < 2; i++ {
-			sub, err := s.Work.QueueSubscribe("demo.queue", "workers", func(_ *nats.Msg) {
-				atomic.AddInt32(&got, 1)
-			})
-			if err != nil {
-				fail("queue subscribe failed: %v", err)
-			}
-			defer sub.Unsubscribe()
-		}
-		_ = s.Work.Flush()
 		const n = 10
 		for i := 0; i < n; i++ {
-			if err := s.Work.Publish("demo.queue", []byte("job")); err != nil {
+			if err := s.Work.Publish(context.Background(), "demo.queue", &messaging.Message{Payload: []byte("job")}); err != nil {
 				fail("queue publish failed: %v", err)
 			}
 		}
-		_ = s.Work.Flush()
 		deadline := time.After(3 * time.Second)
-		for atomic.LoadInt32(&got) < n {
+		for atomic.LoadInt32(&queueCount) < n {
 			select {
 			case <-deadline:
-				fail("queue group delivered %d/%d", atomic.LoadInt32(&got), n)
+				fail("queue group delivered %d/%d", atomic.LoadInt32(&queueCount), n)
 			case <-time.After(20 * time.Millisecond):
 			}
 		}
-	}
-
-	// Feature 4: JetStream — publish to a stream, then pull it back.
-	{
-		if s.Main.JetStream == nil {
-			fail("JetStream context is nil on `main`")
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-
-		js := s.Main.JetStream
-		stream, err := js.CreateOrUpdateStream(ctx, jetstream.StreamConfig{
-			Name:     "EVENTS",
-			Subjects: []string{"events.>"},
-		})
-		if err != nil {
-			fail("create stream failed: %v", err)
-		}
-		if _, err := js.Publish(ctx, "events.signup", []byte("user-42")); err != nil {
-			fail("jetstream publish failed: %v", err)
-		}
-		cons, err := stream.CreateOrUpdateConsumer(ctx, jetstream.ConsumerConfig{
-			Durable:   "processor",
-			AckPolicy: jetstream.AckExplicitPolicy,
-		})
-		if err != nil {
-			fail("create consumer failed: %v", err)
-		}
-		msg, err := cons.Next(jetstream.FetchMaxWait(3 * time.Second))
-		if err != nil {
-			fail("jetstream fetch failed: %v", err)
-		}
-		if string(msg.Data()) != "user-42" {
-			fail("jetstream payload mismatch: %q", string(msg.Data()))
-		}
-		_ = msg.Ack()
 	}
 
 	fmt.Println("Response from server: all nats features OK")

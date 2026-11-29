@@ -29,6 +29,7 @@ import (
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/randutil"
+	"go-spring.org/stdlib/timeutil"
 )
 
 // watchCore owns the whole watch side of the provider: the poll generation
@@ -182,10 +183,8 @@ func watchLoop(ctx context.Context, cli vaultClient, cs configSource,
 	// so the next failure warns immediately.
 	failures := 0
 	for {
-		select {
-		case <-ctx.Done():
+		if !timeutil.Sleep(ctx, interval) {
 			return
-		case <-time.After(interval):
 		}
 		data, err := read(ctx, cli, cs)
 		if err != nil {

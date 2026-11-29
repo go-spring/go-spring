@@ -8,9 +8,10 @@ spot-checks in brackets below. **Cypher semantics and the neo4j-go-driver API ar
 [the driver's own documentation](https://neo4j.com/docs/go-manual/current/)** — everything below
 is go-spring's increment.
 
-**Activation**: any `spring.neo4j.instances.*` key (the module is `OnProperty("spring.neo4j")`, a prefix
-check). Each `spring.neo4j.instances.<name>` entry creates one `*StarterNeo4j.Client` bean named `<name>`,
-plus a health indicator named `neo4j:<name>`.
+**Activation**: any `spring.neo4j.*` key (the module is `OnProperty("spring.neo4j")`, a prefix
+check). The `spring.neo4j` prefix names the implementation, so every `spring.neo4j.<name>`
+entry is an instance and creates one `*StarterNeo4j.Client` bean named `<name>`, plus a
+health indicator named `neo4j:<name>`. There is no `backend` discriminator.
 
 ---
 
@@ -115,16 +116,16 @@ func init() {
 
 ```properties
 # --- instance "graph": direct address, defaults elsewhere -------------------
-spring.neo4j.instances.graph.uri=bolt://127.0.0.1:7687
-spring.neo4j.instances.graph.username=neo4j
-spring.neo4j.instances.graph.password=password
+spring.neo4j.graph.uri=bolt://127.0.0.1:7687
+spring.neo4j.graph.username=neo4j
+spring.neo4j.graph.password=password
 
 # --- instance "analytics": tuned pool, own health indicator -----------------
-spring.neo4j.instances.analytics.uri=bolt://127.0.0.1:7687
-spring.neo4j.instances.analytics.username=neo4j
-spring.neo4j.instances.analytics.password=password
-spring.neo4j.instances.analytics.max-connection-pool-size=50
-spring.neo4j.instances.analytics.connection-acquisition-timeout=30s
+spring.neo4j.analytics.uri=bolt://127.0.0.1:7687
+spring.neo4j.analytics.username=neo4j
+spring.neo4j.analytics.password=password
+spring.neo4j.analytics.max-connection-pool-size=50
+spring.neo4j.analytics.connection-acquisition-timeout=30s
 
 # --- observability (starter-otel: OTLP exporter + prometheus) ---------------
 spring.observability.service-name=demo
@@ -163,8 +164,9 @@ cypher-shell -a bolt://127.0.0.1:7687 -u neo4j -p password \
 
 ```
 import starter-neo4j
-  └─ gs.Module(OnProperty("spring.neo4j.instances")) fires when any spring.neo4j.instances.* key exists
-        └─ conf.BindEach("${spring.neo4j.instances}") → one Config per <name> entry
+  └─ gs.Module(OnProperty("spring.neo4j")) fires when any spring.neo4j.* key exists
+        └─ conf.BindEach("${spring.neo4j}") → one Config per <name> entry
+              (the prefix names the implementation; every entry is an instance)
               ├─ Provide(newClient).Name(<name>)
               │    .Destroy((*Client).Destroy).Caller(1)
               └─ Provide health.Indicator named "neo4j:<name>", exported
@@ -173,16 +175,16 @@ import starter-neo4j
 
 gs.Run()
   ├─ ctor newClient [starter.go:107]: log instance creation
-  │   ├─ the wiring's `${...default.discovery}` fallback is folded into `c.Discovery`;
-  │   │  the driver reads that one label and, if service-name is set and mesh off,
+  │   ├─ the entry's own `${discovery}` label rides on `c.Discovery` (no family-wide
+  │   │  fallback); the driver reads that label and, if service-name is set and mesh off,
   │   │  runs resolveSeed itself → one eligible endpoint becomes the routing seed, its address
   │   │  spliced into the URI host [driver.go]; the same resolver also feeds the driver's
   │   │  AddressResolver fallback, so a routing client can re-find the cluster after the seed
   │   │  host dies. No loadbalance authority is involved: the seed is not a per-call pick
   │   ├─ optional Driver bean — none → bundled DefaultDriver (d == nil
   │   │  fallback [starter.go:113-115]); several coexist → the entry selects
-  │   │  one by name: spring.neo4j.instances.<name>.driver = <bean-name> (empty = `spring.neo4j.default.driver`,
-  │   │  then the single Driver bean by type; naming a missing bean fails startup)
+  │   │  one by name: spring.neo4j.<name>.driver = <bean-name>; the default "?"
+  │   │  injects the single Driver bean by type; naming a missing bean fails startup
   │   ├─ d.CreateClient(ctx, c, center) (auth + pool knobs + TLS) returns the *Client
   │   │  COMPLETE — identity (session + service label) and governance both applied
   │   │  [starter.go:123, driver.go:77]; center is the injected *governance.Runtime,
@@ -209,10 +211,12 @@ container bean** (a `gs.Provide(func() StarterNeo4j.Driver{...})`, so it can inj
 from the properties file at wiring time); every instance under `spring.neo4j` is then built
 through it. `CreateClient(ctx, c, center)` receives the injected `*governance.Runtime`; the driver
 resolves the discovery backend itself from `center.Directory.Get(c.Discovery)` — the entry's
-`${discovery}` label rides on the config (the ctor has folded the family default into `c.Discovery`),
-so no pre-resolved backend is passed. When no such bean exists the
+own `${discovery}` label rides on the config (there is no family-wide fallback), so no
+pre-resolved backend is passed. When no such bean exists the
 starter falls back to the bundled `DefaultDriver`
-(`driver.go:71`) inside assembly (`starter.go:113-115`). There is no per-config `driver` key.
+(`driver.go:71`) inside assembly (`starter.go:113-115`). An entry selects a specific Driver
+bean with `spring.neo4j.<name>.driver = <bean-name>`; the default `?` means the single Driver
+bean by type.
 
 An unreachable server, or bad TLS material fails the boot — the process never reaches "serving"
 with a dead Neo4j.
@@ -315,17 +319,19 @@ a cluster.
 
 ## 3. Per-key behavior reference
 
-All keys live under `spring.neo4j.instances.<name>.` — bound per instance via `conf.BindEach` (ctor
-IndexArg(1)), not the absolute-property Pool rule.
+All keys live under `spring.neo4j.<name>.` — every entry is an instance, bound directly via
+`conf.BindEach` (the prefix names the implementation; there is no `backend` discriminator),
+not the absolute-property Pool rule.
 
 ### 3.1 Addressing & discovery
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `uri` | string | — | **required** (`expr:"$ != ''"`). Scheme selects routing+encryption: `bolt`/`neo4j` plain, `neo4j+s`/`bolt+s` TLS, `+ssc` self-signed. ⚠ Host is replaced by the discovery seed when `service-name` is set (example uses dummy `neo4j://0.0.0.0:0` on purpose). A routing scheme (`neo4j*`) is required with `service-name`. | Missing → BindEach error naming the instance; bad scheme → driver error at ctor; `bolt*` + `service-name` → bind-time Validate error. |
+| `driver` | string | `?` | Names the `Driver` bean that assembles the client; `?` injects the single Driver bean by type. | Naming a missing bean → startup error. |
+| `uri` | string | — | **required** (`expr:"$ != ''"`). Scheme selects routing+encryption: `bolt`/`neo4j` plain, `neo4j+s`/`bolt+s` TLS, `+ssc` self-signed. ⚠ Host is replaced by the discovery seed when `service-name` is set (example uses dummy `neo4j://0.0.0.0:0` on purpose). A routing scheme (`neo4j*`) is required with `service-name`. | Missing → bind error naming the instance; bad scheme → driver error at ctor; `bolt*` + `service-name` → bind-time Validate error. |
 | `service-name` | string | — | Resolve the routing seed through a discovery backend, and keep the resolver behind the driver's `AddressResolver` fallback (§2.4). ⚠ Requires a routing scheme and a matching named backend bean. | Unregistered backend → boot error "neo4j: resolve service …"; direct scheme → Validate error. |
 | `scheme` | string | — | Narrows discovery to endpoints of one transport scheme; only consulted with `service-name`. | — |
-| `discovery` | string | — | Which registered backend resolves `service-name`. Falls back to `${spring.neo4j.default.discovery}` when unset. | Both unset or an unregistered name while service-name is set → boot error. |
+| `discovery` | string | — | Which registered backend resolves `service-name`. Cited by the entry itself; there is no family-wide fallback. | Unset or an unregistered name while service-name is set → boot error. |
 
 ### 3.2 Auth & connection pool
 
@@ -410,7 +416,7 @@ with `.rate=0.5` and `.error=timeout` — the error breakdown moves without rest
 ### 4.4 Discovery drill
 
 Register a backend bean (see example/discovery.go), set
-`spring.neo4j.instances.graph.service-name=neo4j-cluster` with dummy `uri=neo4j://0.0.0.0:0`. Boot
+`spring.neo4j.graph.service-name=neo4j-cluster` with dummy `uri=neo4j://0.0.0.0:0`. Boot
 logs `neo4j client initialized, uri=neo4j://127.0.0.1:7687` — the spliced seed, not the dummy.
 With the static backend used by the example there is nowhere to recover to when that instance
 dies (it always reports the same address). With a real backend that republishes the cluster, the

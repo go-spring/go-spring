@@ -24,9 +24,9 @@ import _ "go-spring.org/starter-neo4j"
 Add Neo4j configuration in your project's [configuration file](example/conf/app.properties):
 
 ```properties
-spring.neo4j.instances.graph.uri=bolt://127.0.0.1:7687
-spring.neo4j.instances.graph.username=neo4j
-spring.neo4j.instances.graph.password=password
+spring.neo4j.graph.uri=bolt://127.0.0.1:7687
+spring.neo4j.graph.username=neo4j
+spring.neo4j.graph.password=password
 ```
 
 ### 3. Inject the Neo4j Instance
@@ -58,7 +58,9 @@ The [main.go](example/main.go) file demonstrates the following core Neo4j featur
 
 ## Advanced Features
 
-* **Supports multiple Neo4j instances**: you can define multiple Neo4j instances in the configuration file and reference them by name.
+* **Supports multiple Neo4j instances**: the `spring.neo4j` prefix names the
+  implementation, so every entry under `spring.neo4j.<name>` is an instance;
+  reference them by name. There is no `backend` discriminator.
 * **Support Neo4j extensions**: implement the `Driver` interface to extend Neo4j functionality — see the
   example implementation `AnotherNeo4jDriver`.
 * **Service discovery**: set `service-name` on an instance to resolve its
@@ -70,10 +72,10 @@ The [main.go](example/main.go) file demonstrates the following core Neo4j featur
   `discovery.Discovery` bean (see `example/discovery.go`).
 
   ```properties
-  spring.neo4j.instances.disc.uri=neo4j://0.0.0.0:0
-  spring.neo4j.instances.disc.username=neo4j
-  spring.neo4j.instances.disc.password=password
-  spring.neo4j.instances.disc.service-name=neo4j-cluster
+  spring.neo4j.disc.uri=neo4j://0.0.0.0:0
+  spring.neo4j.disc.username=neo4j
+  spring.neo4j.disc.password=password
+  spring.neo4j.disc.service-name=neo4j-cluster
   ```
 
   `service-name` requires a routing scheme (`neo4j`, `neo4j+s`, `neo4j+ssc`) and

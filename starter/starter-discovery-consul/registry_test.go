@@ -23,9 +23,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/consul/api"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/controlplane/registration"
+	consulstarter "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -39,7 +39,7 @@ func TestServiceID(t *testing.T) {
 func TestRegister_BadAddr(t *testing.T) {
 	// api.NewClient does not dial, so this needs no live agent: the addr is
 	// validated before any Consul call, so a malformed addr fails fast.
-	client, err := api.NewClient(&api.Config{Address: "127.0.0.1:8500"})
+	client, err := consulstarter.New(consulstarter.Settings{Address: "127.0.0.1:8500"})
 	assert.Error(t, err).Nil()
 	r := &consulRegistry{client: client, ttl: time.Second, heartbeats: map[string]chan struct{}{}}
 
@@ -63,7 +63,7 @@ func TestNormalizeWeight(t *testing.T) {
 }
 
 func TestUpdateWeight_Unregistered(t *testing.T) {
-	client, err := api.NewClient(&api.Config{Address: "127.0.0.1:8500"})
+	client, err := consulstarter.New(consulstarter.Settings{Address: "127.0.0.1:8500"})
 	assert.Error(t, err).Nil()
 	r := &consulRegistry{client: client, heartbeats: map[string]chan struct{}{}, regs: map[string]discovery.Instance{}}
 
@@ -89,7 +89,7 @@ func TestReRegister(t *testing.T) {
 	// connection error proves the recovery path actually re-registers rather
 	// than silently doing nothing, and that the last advertised value — the
 	// drained weight — is what gets re-registered.
-	client, err := api.NewClient(&api.Config{Address: "127.0.0.1:1"})
+	client, err := consulstarter.New(consulstarter.Settings{Address: "127.0.0.1:1"})
 	assert.Error(t, err).Nil()
 	r = &consulRegistry{client: client, heartbeats: map[string]chan struct{}{}, regs: map[string]discovery.Instance{}}
 	drained := discovery.Instance{ServiceName: "orders", Addr: "1.2.3.4:80", Weight: 0}
@@ -100,20 +100,20 @@ func TestReRegister(t *testing.T) {
 
 // closedPortClient returns a Consul client whose agent address has nothing
 // listening: api.NewClient does not dial, so every call fails at the transport.
-func closedPortClient(t *testing.T) *api.Client {
+func closedPortClient(t *testing.T) *consulstarter.Client {
 	t.Helper()
-	client, err := api.NewClient(&api.Config{Address: "127.0.0.1:1"})
+	client, err := consulstarter.New(consulstarter.Settings{Address: "127.0.0.1:1"})
 	assert.Error(t, err).Nil()
 	return client
 }
 
 // reachableClient returns a Consul client pointed at a fake agent that answers
 // any request with 200, so the write paths exercise their success branches.
-func reachableClient(t *testing.T) *api.Client {
+func reachableClient(t *testing.T) *consulstarter.Client {
 	t.Helper()
 	srv := httptest.NewServer(new(fakeConsul))
 	t.Cleanup(srv.Close)
-	client, err := api.NewClient(&api.Config{Address: srv.URL})
+	client, err := consulstarter.New(consulstarter.Settings{Address: srv.URL})
 	assert.Error(t, err).Nil()
 	return client
 }
@@ -186,7 +186,7 @@ func TestDeregisterRepeatIsANoOp(t *testing.T) {
 		_, _ = w.Write([]byte(`Unknown service ID "orders-repeat-1.2.3.4:80"`))
 	}))
 	t.Cleanup(srv.Close)
-	client, err := api.NewClient(&api.Config{Address: srv.URL})
+	client, err := consulstarter.New(consulstarter.Settings{Address: srv.URL})
 	assert.Error(t, err).Nil()
 	r := &consulRegistry{
 		obs:        newTestRegObserver(),

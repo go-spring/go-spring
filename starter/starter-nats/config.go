@@ -14,19 +14,31 @@
  * limitations under the License.
  */
 
-// config.go is the config concept: the per-instance Config bound under
-// ${spring.nats}.* and the nested JetStreamConfig.
+// config.go is the config concept: Per-direction config bound under
+// ${spring.messaging.publisher|consumer.<name>}.* (with backend=nats).
 
 package StarterNats
 
 import (
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/security"
 )
 
-// Config defines NATS client connection configuration.
-type Config struct {
+// ConnConfig is the connection-level half shared, by property name, by the
+// outbound (publisher) and inbound (consumer) sides. The two sides never share
+// a bean: each declared instance dials its own connection over these keys.
+type ConnConfig struct {
+	// Backend names this instance's implementation; only backend=nats entries
+	// are claimed by this starter.
+	Backend string `value:"${backend}" expr:"$ == 'nats'"`
+
+	// Driver names the [Driver] bean that builds this connection, selected by
+	// bean name. Empty means the by-type Driver bean: a company's bean when one
+	// is provided, otherwise the bundled [DefaultDriver].
+	Driver string `value:"${driver:=?}"`
+
 	// URL is the NATS server URL, e.g., "nats://127.0.0.1:4222".
 	// Multiple servers may be comma-separated.
 	URL string `value:"${url}" expr:"$ != ''"`
@@ -65,28 +77,39 @@ type Config struct {
 	// ConnectTimeout bounds how long the initial dial waits, default is "5s".
 	ConnectTimeout time.Duration `value:"${connect-timeout:=5s}"`
 
-	// JetStream configures the JetStream context derived from this connection.
-	JetStream JetStreamConfig `value:"${jetstream}"`
-
 	// Ping enables the startup connectivity probe: when true the constructor
 	// checks the live connection once and fails startup if it is unreachable,
 	// surfacing misconfiguration early. Default is false: a backend that is not
 	// up yet must not block the application from starting; connectivity problems
 	// surface on first use instead. Set true to restore fail-fast behaviour.
 	Ping bool `value:"${ping:=false}"`
-
-	// Health controls whether this connection contributes a health.Indicator to
-	// aggregate health (readiness/startup probes via starter-actuator). On by
-	// default; set it to false for a connection that should not roll into
-	// readiness (e.g. an optional side channel) — no indicator bean is
-	// registered for it.
-	Health bool `value:"${health:=true}"`
 }
 
-// JetStream context is created from the connection and exposed on Conn.JetStream;
-// otherwise Conn.JetStream is nil.
-type JetStreamConfig struct {
-	// Enabled turns on the JetStream context for this connection,
-	// default is false.
-	Enabled bool `value:"${enabled:=false}"`
+// PublisherConfig configures one outbound instance. The embedded Governance
+// block is this connection's STATIC timeout/retry baseline for PUBLISHES and
+// REQUESTS, seeded into the governance channel at construction. It stays nested
+// under `governance` because [resilience.TimeoutRetry] also owns a
+// `connect-timeout` key, which the NATS dial option already uses at the top
+// level.
+//
+// Retry stays zero (exactly once) by default ON PURPOSE: a publish is not
+// idempotent, so a retry here is a second message.
+type PublisherConfig struct {
+	ConnConfig
+
+	Governance resilience.TimeoutRetry `value:"${governance}"`
+}
+
+// ConsumerConfig configures one inbound instance. Group is the queue group
+// (competing consumers) applied to every source; it is required, so every
+// configured consumer joins a queue group. A plain broadcast subscription is
+// not modelled here.
+type ConsumerConfig struct {
+	ConnConfig
+
+	// Group is the queue group applied to every source, required.
+	Group string `value:"${group}" expr:"$ != ''"`
+
+	// Topics are the subjects to consume, at least one required.
+	Topics []string `value:"${topics}" expr:"len($) > 0"`
 }

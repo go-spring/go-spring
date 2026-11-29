@@ -161,7 +161,6 @@ Go-Spring 开箱即用提供了一些常见基础组件的 Starter，可直接�
 | Starter | 说明 |
 |---------|------|
 | `starter-gorm-mysql` | MySQL 集成，基于 GORM |
-| `starter-go-redis` | Redis 集成，基于 go-redis |
 | `starter-redigo` | Redis 集成，基于 redigo |
 | 内置 HTTP Server | 详见 [内置 HTTP Server](05-http-server.md) |
 | `starter-pprof` | pprof 性能分析服务 |

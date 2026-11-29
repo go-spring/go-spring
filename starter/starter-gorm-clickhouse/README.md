@@ -24,11 +24,13 @@ import _ "go-spring.org/starter-gorm-clickhouse"
 Add gorm configuration in your project's [configuration file](example/conf/app.properties):
 
 ```properties
-spring.gorm.clickhouse.instances.primary.user=default
-spring.gorm.clickhouse.instances.primary.password=
-spring.gorm.clickhouse.instances.primary.addr=127.0.0.1:9000
-spring.gorm.clickhouse.instances.primary.db=default
+spring.gorm.clickhouse.primary.user=default
+spring.gorm.clickhouse.primary.password=
+spring.gorm.clickhouse.primary.addr=127.0.0.1:9000
+spring.gorm.clickhouse.primary.db=default
 ```
+
+The prefix names the dialect, so every `${spring.gorm.clickhouse}.<name>` entry is one instance; no `backend` discriminator is needed.
 
 ### 3. Inject the gorm Instance
 

@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-gorm-sqlite` 是 gorm starter 家族的 SQLite 方言：`spring.gorm.sqlite.instances.
+`starter-gorm-sqlite` 是 gorm starter 家族的 SQLite 方言：`spring.gorm.sqlite.
 <name>` 下每个条目一个 gorm client，复用 `go-spring.org/starter-gorm` 的
 池/观测/韧性/健康脚手架。底层是 [glebarez/sqlite](https://github.com/glebarez/sqlite)
 （纯 Go、零 CGO，基于 [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite)）。
@@ -24,11 +24,13 @@ import _ "go-spring.org/starter-gorm-sqlite"
 ### 2. 配置
 
 ```properties
-spring.gorm.sqlite.instances.primary.file=:memory:
-spring.gorm.sqlite.instances.primary.journal-mode=wal
-spring.gorm.sqlite.instances.primary.busy-timeout=5000
-spring.gorm.sqlite.instances.primary.max-open-conns=1
+spring.gorm.sqlite.primary.file=:memory:
+spring.gorm.sqlite.primary.journal-mode=wal
+spring.gorm.sqlite.primary.busy-timeout=5000
+spring.gorm.sqlite.primary.max-open-conns=1
 ```
+
+前缀即方言，`spring.gorm.sqlite.<name>` 下每个条目就是一个实例，无需 `backend` 判别字段。
 
 ### 3. 注入
 
@@ -60,7 +62,7 @@ err = s.DB.Create(&Model{Name: "x"}).Error
 | `foreign-keys` | `true` | 启用 `foreign_keys` pragma |
 
 其余共享 gormcore 的池/观测键（`max-open-conns`、`slow-threshold`、
-`observe.enabled` 等）见 starter-gorm README。`:memory:` 每个连接各有一份
+wrapper `observability` 等）见 starter-gorm README。`:memory:` 每个连接各有一份
 独立存储，内存往返场景请锁 `max-open-conns=1`。
 
 ## 兼容性

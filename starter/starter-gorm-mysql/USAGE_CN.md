@@ -6,8 +6,9 @@
 MySQL DSN 参数语义属于 [go-sql-driver/mysql](https://github.com/go-sql-driver/mysql#dsn-data-source-name)**
 ——本文只写绑定面与 go-spring 的增量（装配、服务发现、TLS、可观测、健康检查）。
 
-**激活条件**：每个 `spring.gorm.mysql.instances.<name>` 条目对应一个 client bean（名为 `mysql.<name>`；对 `spring.gorm.mysql`
-做 OnProperty 前缀检查）。没有 `enabled` 开关——存在条目即激活；无条目则完全不注册。共享部分
+**激活条件**：`spring.gorm.mysql.<name>` 下每个条目对应一个 client bean（名为 `mysql.<name>`；对
+`spring.gorm.mysql` 做 OnProperty 前缀检查）。前缀即方言，每个条目就是一个实例，无需 `backend`
+判别字段。没有 `enabled` 开关——存在条目即激活；没有条目时完全不注册。共享部分
 （wrapper 生命周期、连接池、observe 插件链、健康检查、`UseDBCustomizer`、10 个 `Common` key）
 见 [starter-gorm 的 USAGE](../starter-gorm/USAGE_CN.md)，此处不再重复。
 
@@ -94,23 +95,23 @@ func (s *Service) Init() error { // gs InitMethod：建表 + 两条链路冒烟
 
 ```properties
 # --- primary：固定 addr ---------------------------------------------------------
-spring.gorm.mysql.instances.primary.user=root
-spring.gorm.mysql.instances.primary.password=123456
-spring.gorm.mysql.instances.primary.addr=127.0.0.1:3306
-spring.gorm.mysql.instances.primary.db=test
-spring.gorm.mysql.instances.primary.parseTime=true          # DATETIME 扫描为 time.Time
-spring.gorm.mysql.instances.primary.max-open-conns=10
-spring.gorm.mysql.instances.primary.max-idle-conns=5
-spring.gorm.mysql.instances.primary.conn-max-lifetime=30m
-spring.gorm.mysql.instances.primary.slow-threshold=200ms
+spring.gorm.mysql.primary.user=root
+spring.gorm.mysql.primary.password=123456
+spring.gorm.mysql.primary.addr=127.0.0.1:3306
+spring.gorm.mysql.primary.db=test
+spring.gorm.mysql.primary.parseTime=true          # DATETIME 扫描为 time.Time
+spring.gorm.mysql.primary.max-open-conns=10
+spring.gorm.mysql.primary.max-idle-conns=5
+spring.gorm.mysql.primary.conn-max-lifetime=30m
+spring.gorm.mysql.primary.slow-threshold=200ms
 
 # --- cluster：服务发现解析（etcd）----------------------------------------------
-spring.gorm.mysql.instances.cluster.user=root
-spring.gorm.mysql.instances.cluster.password=123456
-spring.gorm.mysql.instances.cluster.db=test
-spring.gorm.mysql.instances.cluster.service-name=mysql-cluster
-spring.gorm.mysql.instances.cluster.discovery=etcd.main    # -> ${spring.discovery.etcd.main} 块的后端 bean
-spring.gorm.mysql.instances.cluster.conn-max-lifetime=30m  # 约束故障切换滞后（见 §4.3）
+spring.gorm.mysql.cluster.user=root
+spring.gorm.mysql.cluster.password=123456
+spring.gorm.mysql.cluster.db=test
+spring.gorm.mysql.cluster.service-name=mysql-cluster
+spring.gorm.mysql.cluster.discovery=etcd.main    # -> ${spring.discovery.etcd.main} 块的后端 bean
+spring.gorm.mysql.cluster.conn-max-lifetime=30m  # 约束故障切换滞后（见 §4.3）
 
 # --- etcd 注册中心（注册与发现共用）---------------------------------------------
 spring.discovery.etcd.main.endpoints=127.0.0.1:2379
@@ -157,9 +158,9 @@ curl -s '127.0.0.1:16686/api/traces?service=demo&limit=1' | grep '"data":\['
 
 ```
 import starter-gorm-mysql
-  └─ init: gs.Module(gs.OnProperty("spring.gorm.mysql.instances"), ...)   —— 注册在 starter.go
+  └─ init: gs.Module(gs.OnProperty("spring.gorm.mysql"), ...)   —— 注册在 starter.go
 gs.Run()
-  ├─ OnProperty("spring.gorm.mysql.instances") 命中；conf.BindEach 为每个 <name> 条目绑定一份 Config
+  ├─ OnProperty("spring.gorm.mysql") 命中；conf.BindEach 逐条绑定，为每个 <name> 绑定一份 Config
   ├─ 每实例：build(ctx, c)
   │    ├─ addr/service-name 存在性检查（必须设其一）
   │    ├─ TLS：c.TLS.BuildClient() -> *tls.Config；mysql.RegisterTLSConfig("gstls_<n>", cfg)
@@ -168,7 +169,7 @@ gs.Run()
   │         mysql.RegisterDialContext("gsdisco_<svc>_<n>", 经 round-robin pick pool 拨号)
   │         并把 DSN 改写为 net(gsdisco_...)(<service-name>)
   ├─ gormcore.NewDB：gormcore.Open：gorm.Open -> ApplyPool（连接池旋钮）
-  │    -> ApplyDBCustomizers -> observe 插件（db.system=mysql，observe.enabled=false 除外）
+  │    -> ApplyDBCustomizers -> observe 插件（db.system=mysql）
   │       -> 治理：资源 "gorm:mysql:<addr|service-name>" 的 resilience/fault executor 回调
   │       -> *DB
   ├─ ping 时启动探测：gormcore.HealthCheck（受 ping-timeout 约束）
@@ -177,7 +178,7 @@ gs.Run()
   └─ DB.Destroy（SIGTERM）：关 executor -> 停发现 watch + 注销 TLS -> 关连接池
 ```
 
-**一次查询逐层走读**（引入 starter-otel 且 `observe.enabled=true`）：
+**一次查询逐层走读**（引入 starter-otel）：
 `db.WithContext(ctx).Exec("SELECT 1")` → gorm observe 插件的 before 回调在 statement 的 ctx 上
 声明本次操作（名称、`db.system=mysql`、`db.operation`、SQL）→ resilience 回调包裹 processor
 （配置了治理中心则生效，否则 no-op）并发射信号：call span（`db.system=mysql`）、call 级
@@ -195,8 +196,8 @@ gs.Run()
 
 ## 3. 逐 key 行为参考
 
-`spring.gorm.mysql.instances.<name>.*` 下的 MySQL 专有 key（10 个共享 `Common` key——连接池、ping、
-slow-threshold、service-name/scheme/discovery、observe.enabled——见
+`spring.gorm.mysql.<name>.*` 下的 MySQL 专有 key（10 个共享 `Common` key——连接池、ping、
+slow-threshold、service-name/scheme/discovery——见
 [starter-gorm 的 USAGE](../starter-gorm/USAGE_CN.md)）：
 
 | Key | 类型 | 默认 | 行为 / 联动 | 配错后果 |
@@ -272,11 +273,11 @@ ETCDCTL_API=3 etcdctl del /services/mysql-cluster/b
 | build 报 `one of addr or service-name must be set` | 两个 key 都没配 | 设 `addr` 或 `service-name`。 |
 | 启动失败 `gorm ping:` | addr/凭据错误，或 `ping-timeout` 内 DB 不可达 | 修配置或调大 `ping-timeout`；这是 fail-fast ping，不是运行期故障。 |
 | `unsupported Scan ... []uint8 ... time.Time` | `parseTime` 默认 false | 设 `parseTime=true`（需要时加 `loc`）。 |
-| 发现型 client 拨的是配置 `addr` 而非注册中心端点 | 未设 `service-name`——走了直连路径 | 设 `service-name`（后端不为 "default" 时加 `discovery`）。 |
+| 发现型 client 拨的是配置 `addr` 而非注册中心端点 | 未设 `service-name`——走了直连路径 | 设 `service-name`（把 `discovery` 设为后端 bean 名）。 |
 | 发现拨号报 `no endpoints` / 端点集为空 | 后端名不匹配或无存活 key | 检查 `discovery` key 引用的是派生后端标签（如 `etcd`）且已配置 `${spring.discovery.etcd}`；检查前缀下 etcd key。 |
 | 时间值差了几个小时 | `parseTime=true` 但 `loc` 未设（默认 UTC） | 设 `loc=Asia/Shanghai`（或你的时区）。 |
 | 慢查询中途连接断开 | `readTimeout` 小于查询耗时 | 调大 `readTimeout` 或优化查询。 |
-| 每查询无 db.* span/指标/访问日志 | `observe.enabled=false`，或未引入 starter-otel | 重新开启 / 引入 starter-otel；按实例开关会完全移除插件，操作不再声明，resilience 层只发它自己的通用信号。 |
+| 每查询无 db.* span/指标/访问日志 | 未引入 starter-otel | 引入 starter-otel；observe 插件始终安装，provider 就绪时每个操作都会声明自己的身份。 |
 | 本地 TLS 正常、生产报主机名不匹配 | `tls.server-name` 未设且 addr 是 IP | 把 `tls.server-name` 设为证书 CN。 |
 
 ## 6. 设计体检表

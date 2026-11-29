@@ -16,19 +16,21 @@
 
 package StarterRatelimitRedis
 
-// Config binds ${spring.ratelimit.redis}, the starter's single block. There is
-// one counter store per process, so the only thing to configure is the
-// connection it counts through: the starter carries no Redis connection details
-// of its own, it reuses a *goredis.Client bean registered by starter-go-redis.
+// Config binds ${spring.redis-ratelimit}, this starter's block. The family name
+// says both the capability (rate limiting) and the implementation (Redis) and
+// fixes the single instance: the process has one shared counter store — the
+// strategy governance rules select by kind. The only setting is the connection
+// it counts through; the starter carries no Redis connection details of its own,
+// it reuses a *gredis.Client bean registered by starter-redigo.
 //
 // The rate-limit knobs (rate-limit/burst/algorithm/window/rate-limit-max-wait)
 // are NOT here: they are fields of ratelimit.Policy, configured per service on
 // the governance rule document, and read by the executor that spends the
 // budget.
 type Config struct {
-	// Client names the *goredis.Client bean whose Redis instance backs the
-	// shared counters. The bean is provided by starter-go-redis under
-	// spring.go-redis.instances.<Client>. The key is required: an empty value is
+	// Client names the *gredis.Client bean whose Redis instance backs the
+	// shared counters. The bean is provided by starter-redigo under
+	// spring.redis.<Client>. The key is required: an empty value is
 	// a fail-fast wiring error, since silently defaulting would hide a
 	// misconfiguration until the first protected call.
 	Client string `value:"${client}" expr:"$ != ''"`

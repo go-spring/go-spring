@@ -113,7 +113,7 @@ hero:
     <a href="/cn/docs/2.guides/04-logging"><span>LOG</span><strong>结构化日志</strong><small>标签路由与上下文提取</small></a>
     <a href="/cn/docs/2.guides/05-http-server"><span>HTTP</span><strong>标准库兼容</strong><small>中间件与多 Server 管理</small></a>
     <a href="/cn/docs/2.guides/08-http-gen"><span>GEN</span><strong>接口代码生成</strong><small>减少服务端与客户端样板</small></a>
-    <a href="/cn/docs/4.integrations/starter-go-redis"><span>START</span><strong>组件快速接入</strong><small>Redis、GORM、PProf</small></a>
+    <a href="/cn/docs/4.integrations/starter-redigo"><span>START</span><strong>组件快速接入</strong><small>Redis、GORM、PProf</small></a>
   </div>
 </section>
 

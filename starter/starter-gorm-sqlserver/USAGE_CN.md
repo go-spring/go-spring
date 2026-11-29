@@ -10,9 +10,9 @@ GORM 语义见 [gorm 文档](https://gorm.io/docs/)。共享的 wrapper 生命�
 observe/health 接线与 `UseDBCustomizer` 见 [gormcore](../starter-gorm/USAGE_CN.md)，
 此处不再重复。
 
-**激活条件**：`spring.gorm.sqlserver` 下每个条目注册一个名为 `sqlserver.<条目名>` 的 `*gormcore.DB` bean（外加配对
-的 `health.Indicator`）；没有任何条目时 starter 不注册任何东西
-（`starter_test.go:TestSqlserverNotTriggered`）。
+**激活条件**：`spring.gorm.sqlserver` 下每个条目注册一个名为 `sqlserver.<条目名>`
+的 `*gormcore.DB` bean（外加配对的 `health.Indicator`）。前缀即方言，每个条目就是一个实例，无需 `backend`
+判别字段。没有条目时 starter 不注册任何东西（`starter_test.go:TestSqlserverNotTriggered`）。
 
 ---
 
@@ -113,33 +113,33 @@ func init() {
 **conf/app.properties**（复制自 `example/conf/app.properties`）：
 
 ```properties
-spring.gorm.sqlserver.instances.primary.user=sa
-spring.gorm.sqlserver.instances.primary.password=Str0ng!Passw0rd
-spring.gorm.sqlserver.instances.primary.host=127.0.0.1
-spring.gorm.sqlserver.instances.primary.port=1433
-spring.gorm.sqlserver.instances.primary.db=master
+spring.gorm.sqlserver.primary.user=sa
+spring.gorm.sqlserver.primary.password=Str0ng!Passw0rd
+spring.gorm.sqlserver.primary.host=127.0.0.1
+spring.gorm.sqlserver.primary.port=1433
+spring.gorm.sqlserver.primary.db=master
 # 连接池 / ping / 慢日志
-spring.gorm.sqlserver.instances.primary.dialTimeout=5s
-spring.gorm.sqlserver.instances.primary.connectTimeout=10s
-spring.gorm.sqlserver.instances.primary.max-open-conns=10
-spring.gorm.sqlserver.instances.primary.max-idle-conns=5
-spring.gorm.sqlserver.instances.primary.conn-max-lifetime=30m
-spring.gorm.sqlserver.instances.primary.conn-max-idle-time=5m
-spring.gorm.sqlserver.instances.primary.ping-timeout=5s
-spring.gorm.sqlserver.instances.primary.slow-threshold=200ms
+spring.gorm.sqlserver.primary.dialTimeout=5s
+spring.gorm.sqlserver.primary.connectTimeout=10s
+spring.gorm.sqlserver.primary.max-open-conns=10
+spring.gorm.sqlserver.primary.max-idle-conns=5
+spring.gorm.sqlserver.primary.conn-max-lifetime=30m
+spring.gorm.sqlserver.primary.conn-max-idle-time=5m
+spring.gorm.sqlserver.primary.ping-timeout=5s
+spring.gorm.sqlserver.primary.slow-threshold=200ms
 # TLS（此处关闭）。开启加密：
-# spring.gorm.sqlserver.instances.primary.tls.enabled=true
-# spring.gorm.sqlserver.instances.primary.tls.insecure-skip-verify=true
-# spring.gorm.sqlserver.instances.primary.tls.ca-file=/path/server-cert.pem
+# spring.gorm.sqlserver.primary.tls.enabled=true
+# spring.gorm.sqlserver.primary.tls.insecure-skip-verify=true
+# spring.gorm.sqlserver.primary.tls.ca-file=/path/server-cert.pem
 
 # discovery 实例：host/port 故意设为哑值 —— 因 service-name 生效而被忽略，
 # 地址来自 discovery backend。
-spring.gorm.sqlserver.instances.discovery.user=sa
-spring.gorm.sqlserver.instances.discovery.password=Str0ng!Passw0rd
-spring.gorm.sqlserver.instances.discovery.host=0.0.0.0
-spring.gorm.sqlserver.instances.discovery.port=0
-spring.gorm.sqlserver.instances.discovery.db=master
-spring.gorm.sqlserver.instances.discovery.service-name=sqlserver-cluster
+spring.gorm.sqlserver.discovery.user=sa
+spring.gorm.sqlserver.discovery.password=Str0ng!Passw0rd
+spring.gorm.sqlserver.discovery.host=0.0.0.0
+spring.gorm.sqlserver.discovery.port=0
+spring.gorm.sqlserver.discovery.db=master
+spring.gorm.sqlserver.discovery.service-name=sqlserver-cluster
 ```
 
 **docker-compose.yml** —— 带健康检查的 SQL Server 2022（启动慢；端口先于服务可用
@@ -177,9 +177,9 @@ curl http://127.0.0.1:9090/sqlserver_version
 
 ```
 import starter-gorm-sqlserver
-  └─ init(): gs.Module(gs.OnProperty("spring.gorm.sqlserver.instances"), ...)   —— 注册在 starter.go
+  └─ init(): gs.Module(gs.OnProperty("spring.gorm.sqlserver"), ...)   —— 注册在 starter.go
 gs.Run()
-  ├─ conf.BindEach → 每条目一个 Config
+  ├─ conf.BindEach 逐条绑定，每个条目一份 Config
   ├─ build()                                        — starter.go:63-107
   │    ├─ 守卫：host 或 service-name 必须有一个（快速失败）
   │    ├─ c.NewResolver(ctx)                        — 无 service-name 或 mesh 开启时为 nil
@@ -229,7 +229,7 @@ nil）直接使用配置的 Host —— sidecar 负责 discovery+LB。
 
 ## 3. 逐 key 行为参考
 
-key 位于 `spring.gorm.sqlserver.instances.<name>.*`。Common keys（10 个）与 wrapper 级
+key 位于 `spring.gorm.sqlserver.<name>.*`。Common keys（10 个）与 wrapper 级
 `observability` 见 [gormcore](../starter-gorm/USAGE_CN.md#2-配置参考)。
 
 ### 3.1 连接 key（config.go:32-45）
@@ -260,8 +260,7 @@ mTLS 仍无法经 DSN 表达 —— 需要时用自定义 connector。
 
 ### 3.3 Discovery keys（来自 Common）
 
-`service-name`（激活 resolver 拨号器）、`scheme`、`discovery`（backend 名，默认
-"default"）—— 见 gormcore。⚠ 设了 `service-name` 时，`host`/`port` 保持可解析的哑值；
+`service-name`（激活 resolver 拨号器）、`scheme`、`discovery`（backend bean 名）—— 见 gormcore。⚠ 设了 `service-name` 时，`host`/`port` 保持可解析的哑值；
 它们被忽略但仍嵌在 `msdsn.Parse` 要校验的 DSN 里。
 
 ---
@@ -274,7 +273,7 @@ mTLS 仍无法经 DSN 表达 —— 需要时用自定义 connector。
 2. 开启加密但不加信任：
 
 ```properties
-spring.gorm.sqlserver.instances.primary.tls.enabled=true
+spring.gorm.sqlserver.primary.tls.enabled=true
 ```
 
 3. `go run .` → 启动 ping 在 `ping-timeout` 内报 TLS 信任错误
@@ -282,7 +281,7 @@ spring.gorm.sqlserver.instances.primary.tls.enabled=true
 4. 补上信任（任一即可修复）：
 
 ```properties
-spring.gorm.sqlserver.instances.primary.tls.insecure-skip-verify=true   # 仅开发环境
+spring.gorm.sqlserver.primary.tls.insecure-skip-verify=true   # 仅开发环境
 # 或：tls.ca-file=/path/to/server-cert.pem
 ```
 

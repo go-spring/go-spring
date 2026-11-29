@@ -8,9 +8,10 @@ docs** — driver: [glebarez/sqlite](https://github.com/glebarez/sqlite) (pure-G
 Shared wrapper lifecycle, pool/observe/health wiring and `UseDBCustomizer` live in
 [gormcore](../starter-gorm/USAGE.md) and are not repeated here.
 
-**Activation**: one `*gormcore.DB` bean named `sqlite.<entry>` (plus a paired `health.Indicator`) per entry under
-`spring.gorm.sqlite`; zero entries → the starter registers nothing and the app starts
-(`starter_test.go:TestSqliteDefaultsNotTriggered`). SQLite is in-process: **no TLS block and
+**Activation**: one `*gormcore.DB` bean named `sqlite.<entry>` (plus a paired `health.Indicator`) per entry
+under `spring.gorm.sqlite`. The prefix names the dialect, so every entry is an instance; no `backend`
+discriminator is needed. Zero entries → the starter registers nothing
+and the app starts (`starter_test.go:TestSqliteNotTriggered`). SQLite is in-process: **no TLS block and
 no service-discovery path exist for this dialect** (the discovery keys of the shared Common
 block are deliberately not bound here — see §3.2).
 
@@ -101,15 +102,15 @@ func runTest(s *Service) {
 ```properties
 # In-memory database; each connection opens its own :memory: store, so pin the
 # pool to a single connection for a stable in-memory round trip (see §4.1).
-spring.gorm.sqlite.instances.primary.file=:memory:
-spring.gorm.sqlite.instances.primary.journal-mode=wal
-spring.gorm.sqlite.instances.primary.busy-timeout=5000
-spring.gorm.sqlite.instances.primary.foreign-keys=true
-spring.gorm.sqlite.instances.primary.max-open-conns=1
+spring.gorm.sqlite.primary.file=:memory:
+spring.gorm.sqlite.primary.journal-mode=wal
+spring.gorm.sqlite.primary.busy-timeout=5000
+spring.gorm.sqlite.primary.foreign-keys=true
+spring.gorm.sqlite.primary.max-open-conns=1
 
 # A file-backed database shows the more typical multi-connection setup.
-# spring.gorm.sqlite.instances.file.file=/tmp/go-spring-example.db
-# spring.gorm.sqlite.instances.file.max-open-conns=8
+# spring.gorm.sqlite.file.file=/tmp/go-spring-example.db
+# spring.gorm.sqlite.file.max-open-conns=8
 ```
 
 **Verify** (identical in shape to `example/check.sh`):
@@ -132,16 +133,16 @@ without docker.
 
 ```
 import starter-gorm-sqlite
-  └─ init(): gs.Module(gs.OnProperty("spring.gorm.sqlite.instances"), ...)   — registration in starter.go
+  └─ init(): gs.Module(gs.OnProperty("spring.gorm.sqlite"), ...)   — registration in starter.go
         │
 gs.Run()
-  ├─ OnProperty("spring.gorm.sqlite.instances") fires only if ≥1 entry exists
-  ├─ conf.BindEach: each entry → Config (value tags; file passes expr "$ != ''")
+  ├─ OnProperty("spring.gorm.sqlite") fires only if ≥1 entry exists
+  ├─ conf.BindEach binds every entry, each → Config (value tags; file passes expr "$ != ''")
   ├─ build(): Config → Spec{Dialector: glebarez/sqlite.Open(DSN), Pool,
-  │          Service: "gorm:sqlite"+file, ObserveEnabled}
+  │          Service: "gorm:sqlite"+file}
   ├─ gormcore.NewDB → gormcore.Open: gorm.Open → ApplyPool (pool knobs)
-  │                 → DBCustomizers (user seam) → observe plugin (unless
-  │                 observe.enabled=false) → governance: resilience callbacks
+  │                 → DBCustomizers (user seam) → observe plugin →
+  │                 governance: resilience callbacks
   │                 replace the six gorm processors → *DB wrapper
   ├─ if ping: startup probe: gormcore.HealthCheck (delegates to Ping, bounded
   │                 by ping-timeout) — after assembly
@@ -175,9 +176,9 @@ No TLS registration (no transport) and no discovery dialer (the "server" is a fi
 
 ## 3. Per-key behavior reference
 
-Keys under `spring.gorm.sqlite.instances.<name>.*`. Pool keys (6, `gormcore.PoolSettings`),
-`observe.enabled` and the
-wrapper `observability` key are shared — see
+Keys under `spring.gorm.sqlite.<name>.*`. Pool keys (6, `gormcore.PoolSettings`),
+the wrapper
+`observability` key is shared — see
 [gormcore](../starter-gorm/USAGE.md#2-configuration-reference).
 
 ### 3.1 SQLite-specific keys (config.go:29-49)
@@ -195,7 +196,7 @@ wrapper `observability` key are shared — see
 `service-name`, `scheme`, `discovery` were previously bound via the embedded
 `gormcore.Common` but never read by the sqlite `build` — there is no server to discover.
 They were **removed** (2026-08): the sqlite Config now embeds only `gormcore.PoolSettings`
-(pool + ping + slow-threshold) plus `observe.enabled`. Setting them now fails with an
+(pool + ping + slow-threshold). Setting them now fails with an
 unknown-key error instead of being silently ignored.
 
 ### 3.3 Keys that do not exist for this dialect
@@ -218,8 +219,8 @@ Demonstrate (same shape as the example, which pins `max-open-conns=1` in
 `example/conf/app.properties:3-8`):
 
 ```properties
-# spring.gorm.sqlite.instances.primary.max-open-conns=   ← comment this out to reproduce
-spring.gorm.sqlite.instances.primary.file=:memory:
+# spring.gorm.sqlite.primary.max-open-conns=   ← comment this out to reproduce
+spring.gorm.sqlite.primary.file=:memory:
 ```
 
 ```bash
@@ -239,11 +240,10 @@ grep "SQLite round trip OK:" smoke.out     # CRUD + transaction round trip
 curl -s :9370/readyz                        # with starter-actuator: gorm:sqlite:<name> folded in
 ```
 
-Per-query observables (when `observe.enabled=true`, the default): the plugin DECLARES each
+Per-query observables (always): the plugin DECLARES each
 Create/Query/Update/Delete; the resilience layer EMITS the span (`db.system=sqlite`, SQL
 included), the call-level `db.client.operation.duration`, the attempt-level
-`db.client.attempt.duration`, `db.client.active_requests`, and one access log. Kill the
-declaration per instance with `observe.enabled=false` (plugin not installed at all).
+`db.client.attempt.duration`, `db.client.active_requests`, and one access log.
 
 ### 4.3 Drill: busy-timeout under writer contention
 
@@ -262,14 +262,14 @@ transaction in one — the other waits ~1 ms then fails `SQLITE_BUSY`. Raise to 
 | Instance fails to start: expr `$ != ''` | `file` empty/missing | set `file` — it is the only required key. |
 | FK constraint not enforced | `foreign-keys=false` (pragma omitted, SQLite default off) | set `true`. |
 | Second instance sees none of the first's data | file-backed paths differ / relative path depends on cwd | use absolute paths; the example `init()` chdirs to the source dir. |
-| No db.* spans/metrics/access log | `observe.enabled=false` or starter-otel not imported | import starter-otel; the per-instance kill switch removes the plugin entirely, so operations go undeclared and the resilience layer emits only its own generic signals. |
+| No db.* spans/metrics/access log | starter-otel not imported | import starter-otel; the observe plugin is always installed, so with providers present every operation declares its identity. |
 | Slow-query log entries look odd | `slow-threshold>0` routes GORM's warn-level output through `go-spring.org/log` (TagAppDef) since 2026-08 | output is GORM's one-line text; filter by message if noisy. |
 
 ## 6. Design Health
 
 | Metric | Value |
 |--------|-------|
-| Dialect-specific keys | 4 (+6 shared pool keys, +1 `observe.enabled`, +1 wrapper `observability`) |
+| Dialect-specific keys | 4 (+6 shared pool keys, +1 wrapper `observability`) |
 | Required | 1 (`file`) |
 | Quickstart external deps | 0 (only gorm dialect starter with none) |
 | Dead bound keys | 0 (discovery keys removed 2026-08) |

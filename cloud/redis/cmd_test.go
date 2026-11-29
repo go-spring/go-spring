@@ -119,7 +119,7 @@ func TestScanCoversReplyShapes(t *testing.T) {
 	assert.String(t, v).Equal("hello")
 
 	c = newTypedClient(&replyTerm{reply: "hello"})
-	v, err = c.Get(ctx, "k").Result() // go-redis spelling
+	v, err = c.Get(ctx, "k").Result() // string spelling
 	assert.Error(t, err).Nil()
 	assert.String(t, v).Equal("hello")
 

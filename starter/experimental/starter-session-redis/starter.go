@@ -16,9 +16,10 @@
 
 // Package StarterSessionRedis contributes Redis-backed
 // [session.SessionStore] beans to a Go-Spring application. Blank-importing this
-// package registers one Store per entry under spring.session.redis.instances.<name>; each
-// Store reuses the *redis.Client bean named by its `client` field (provided by
-// starter-go-redis under spring.go-redis.instances.<client>).
+// package registers one Store per entry under spring.session.redis.<name>; each
+// Store reuses the family *gredis.Client bean named by its `client` field
+// (provided by a redis starter, starter-redigo, under
+// spring.redis.<client>).
 //
 // This is a Contributor-archetype starter (see starter/DESIGN.md §2.3): it
 // exports no port and holds no connection of its own, it merely contributes a
@@ -55,18 +56,16 @@ import (
 )
 
 func init() {
-	gs.Module(gs.OnProperty("spring.session.redis.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an instance does not define falls back to the family-wide
-		// "default" bucket: spring.session.redis.default.<k> is the value every
-		// instance inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.session.redis.instances", "spring.session.redis.default")
-		return conf.BindEach(p, "${spring.session.redis.instances}", func(name string, c Config) error {
-			// Fail fast: silently defaulting to some arbitrary *redis.Client
+	// The prefix names the implementation, so no `backend` discriminator is
+	// needed: every entry under the prefix is an instance.
+	gs.Module(gs.OnProperty("spring.session.redis"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.session.redis}", func(name string, c Config) error {
+			// Fail fast: silently defaulting to some arbitrary *gredis.Client
 			// would hide a misconfiguration that only surfaces on the first
 			// session read/write, potentially in production.
 			if c.Client == "" {
 				return errutil.Explain(nil, "session-redis: instance %q missing required property %q",
-					name, "spring.session.redis.instances."+name+".client")
+					name, "spring.session.redis."+name+".client")
 			}
 			log.Debug(context.Background(), log.TagAppDef, "creating session store", func() []log.Field {
 				return []log.Field{
@@ -75,7 +74,7 @@ func init() {
 					log.String("key_prefix", c.KeyPrefix),
 				}
 			})
-			// TagArg injects the *redis.Client bean by name — this is the seam
+			// TagArg injects the *gredis.Client bean by name — this is the seam
 			// that ties the store to a specific redis instance.
 			r.Provide(newStore, gs.ValueArg(c), gs.TagArg(c.Client)).
 				Name(beanQualifier + "." + name).

@@ -15,7 +15,7 @@
  */
 
 // Package redis is the redis family's shared client: the ONE governed command
-// implementation every redis starter — go-redis, redigo — exposes, so the
+// implementation the redigo starter exposes, so the
 // behavior (interceptor composition, identity declaration, miss semantics)
 // exists once and cannot drift between drivers.
 //
@@ -32,12 +32,14 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	balancer "go-spring.org/cloud/loadbalance"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 )
@@ -49,8 +51,7 @@ var accessTag = log.RegisterAppTag("redis", "access")
 
 // ErrNil is the family's miss sentinel: a GET on an absent key, and any other
 // "key not found" outcome, surfaces as errors.Is(err, ErrNil). A terminal
-// translates its driver's native nil error (go-redis's redis.Nil, redigo's
-// redis.ErrNil) onto it, so family-generic code needs exactly one sentinel to
+// translates its driver's native nil error (redigo's redis.ErrNil) onto it, so family-generic code needs exactly one sentinel to
 // know.
 var ErrNil = errors.New("redis: nil")
 
@@ -58,6 +59,14 @@ var ErrNil = errors.New("redis: nil")
 // pipeline before [Pipeline.Flush] ran: the batch has not executed, so the
 // command holds no answer yet.
 var ErrPipelineNotFlushed = errors.New("redis: pipeline command not flushed")
+
+// ErrNotSent is the answer of a pipelined command the batch never wrote to the
+// wire. A terminal may send one batch in several chunks on the connection; a
+// failure in one chunk stops the batch there, and the commands of every chunk
+// after it hold this error: unlike the failed chunk's own commands — which may
+// have executed and carry the failure itself — these certainly did not run,
+// so a caller resending them repeats nothing.
+var ErrNotSent = errors.New("redis: pipeline command not sent")
 
 // CommandHandler runs one Redis command on its [CmdBase] carrier: layers may
 // fill the answer and return without calling next to short-circuit. A layer
@@ -155,6 +164,10 @@ type Client struct {
 	serviceLabel string             // the service key exec scopes limiter/breaker state by
 	prop         traffic.Propagator // the process traffic convention, read when an operation is built
 	terminal     Terminal           // the starter's per-round execution seam
+	// picker is the addressing surface [Client.Probe] runs on directly — the
+	// probe's own road, bypassing the governed executor the way Envoy's health
+	// checker bypasses the filter chain (see [Client.Probe]).
+	picker loadbalance.Picker
 	// stopPoolMetrics unregisters this client's pool from the Observer on
 	// Close; nil when pool metrics are off (see [NewClient]).
 	stopPoolMetrics func()
@@ -187,8 +200,8 @@ type ClientConfig struct {
 	// nil means no addressing stage (a fixed single endpoint).
 	Picker loadbalance.Picker
 
-	// Pool is the instance's shared pool block; its MetricsEnabled leg wires
-	// the pool metrics (see [NewClient]).
+	// Pool is the instance's shared pool block; [NewClient] registers its
+	// metrics (see there).
 	Pool connpool.Settings
 
 	// The embedded [resilience.TimeoutRetry] is the instance's static
@@ -200,9 +213,8 @@ type ClientConfig struct {
 // NewClient assembles the governed client over a starter's terminal: it pulls
 // the executor from rt ([governance.Runtime.ExecutorFor] — which panics
 // without a resilience manager, so a client can never silently exist
-// unprotected), reads rt's traffic convention, and — when cfg.Pool
-// .MetricsEnabled and rt carries a pool observer — registers the terminal's
-// Stats snapshot under the service label. That registration is THE one place
+// unprotected), reads rt's traffic convention, and — when rt carries a pool
+// observer — registers the terminal's Stats snapshot under the service label. That registration is THE one place
 // pool metrics are wired, so a starter cannot forget it; [Client.Close]
 // unregisters it.
 func NewClient(rt *governance.Runtime, cfg ClientConfig, terminal Terminal) *Client {
@@ -211,8 +223,9 @@ func NewClient(rt *governance.Runtime, cfg ClientConfig, terminal Terminal) *Cli
 		serviceLabel: cfg.Service,
 		prop:         rt.Traffic,
 		terminal:     terminal,
+		picker:       cfg.Picker,
 	}
-	if cfg.Pool.MetricsEnabled && rt.PoolObserver != nil {
+	if rt.PoolObserver != nil {
 		c.stopPoolMetrics = rt.PoolObserver.RegisterPool(cfg.Service, terminal.Stats)
 	}
 	// The governed core is the base handler; every user layer wraps it from
@@ -257,6 +270,12 @@ func (c *Client) Close() error {
 	if c.stopPoolMetrics != nil {
 		c.stopPoolMetrics()
 	}
+	// An addressing surface that registered itself outside the client — a
+	// discovery-routed load-balance chain — is detached here, so a rebuilt
+	// client can take the service label again.
+	if r, ok := c.picker.(interface{ Release() }); ok {
+		r.Release()
+	}
 	err := c.terminal.Close()
 	if c.exec != nil {
 		if e := c.exec.Close(); err == nil {
@@ -268,7 +287,7 @@ func (c *Client) Close() error {
 
 // Stats reports the live accounting of the underlying connection pool. It is
 // the family surface over [Terminal.Stats] — the same numbers whether the
-// driver beneath is go-redis or redigo.
+// driver beneath is redigo.
 func (c *Client) Stats() connpool.PoolStats { return c.terminal.Stats() }
 
 // NewCommand builds a command carrier for this client — a module command, or
@@ -289,12 +308,48 @@ func (c *Client) NewCommand(cmd string, args ...any) *CmdBase {
 	return b
 }
 
+// probeTimeout bounds the probe's own wait, independent of the instance's
+// call-timeout baseline: the platform asking (a kubelet's timeoutSeconds, a
+// readiness gate) has a deadline of its own, and an answer slower than the
+// questioner's deadline is no answer at all. One second, Envoy's active
+// health-check magnitude. The deadline tightens the terminal's I/O deadlines
+// too, so a probe that fires it lands as an I/O timeout — evidence against
+// the endpoint, not a caller abort.
+const probeTimeout = time.Second
+
+// Probe runs the client's health check: one PING, one endpoint, one second.
+// It does NOT run the governed executor — the exemption is by construction,
+// not by layers agreeing to look away: a tight limiter or an open circuit
+// cannot report a live client as dead, a fault exercise cannot unbalance the
+// instance serving it, and probe traffic is absent from the family metrics
+// rather than filtered out of them. This is Envoy's shape — the health
+// checker's requests are never passed to the filters. What the probe DOES
+// exercise is the physical road a business round ends on: the pick, the
+// shared pool, the terminal — which is what makes its answer evidence. The
+// settle that follows ([chain.Peer.Complete]) is the probe's only side
+// effect: an ordinary round's evidence, weighed by outcome like any other's.
+//
+// The path is not claimable by application code: an application PING through
+// [Client.NewCommand] stays an ordinary governed call.
+func (c *Client) Probe(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, probeTimeout)
+	defer cancel()
+	peer, err := c.picker.Pick(ctx, balancer.PickInfo{}, nil)
+	if err != nil {
+		return err
+	}
+	b := c.NewCommand("PING")
+	err = c.terminal.Do(ctx, peer.Addr, b)
+	peer.Complete(ctx, err)
+	return err
+}
+
 // handle is the governed core of the single-command chain: it builds the
 // command's identity and runs one round per executor attempt, the terminal
 // filling the command's answer. User layers registered via [Client.Use] wrap
 // AROUND this method.
 func (c *Client) handle(ctx context.Context, b *CmdBase) error {
-	_, err := chain.Run(ctx, c.exec, c.operation(ctx, b.Cmd(), b.Args()),
+	_, err := chain.Run(ctx, c.exec, c.operation(ctx, b),
 		func(attemptCtx context.Context, peer chain.Peer) (struct{}, error) {
 			return struct{}{}, c.terminal.Do(attemptCtx, peer.Addr, b)
 		},
@@ -337,13 +392,16 @@ func (c *Client) handleBatch(ctx context.Context, cmds []*CmdBase) error {
 //
 // PING still declares its identity — it is a real call with its own action
 // word — but its success line is levelled out of the everyday log: it fires
-// on every health probe, so an Info line for it is pure noise. Its
-// span/metrics still emit; only the success line drops to Debug. This is the
-// single place that decision is made.
+// on every application health probe, so an Info line for it is pure noise.
+// Its span/metrics still emit; only the success line drops to Debug. This is
+// the single place that decision is made. ([Client.Probe] itself never gets
+// here — it bypasses the governed path, so an internal probe emits nothing
+// at all.)
 //
 // serviceLabel names the client the command runs on — the fault layer matches
 // its rules on it — so the operation returned is complete.
-func (c *Client) operation(ctx context.Context, cmd string, args []any) chain.Operation {
+func (c *Client) operation(ctx context.Context, b *CmdBase) chain.Operation {
+	cmd, args := b.cmd, b.args
 	// The command summary is the command name plus the first argument
 	// (typically the key); [chain.DBOp] bounds it on a rune boundary. The
 	// full argument list is intentionally not logged: keys are enough to

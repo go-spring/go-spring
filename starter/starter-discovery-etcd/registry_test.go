@@ -29,6 +29,7 @@ import (
 	"go-spring.org/cloud/governance/controlplane/registration"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	balancer "go-spring.org/cloud/loadbalance"
+	etcdstarter "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/testing/assert"
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"go.opentelemetry.io/otel/codes"
@@ -141,13 +142,13 @@ func TestUpdateWeightHotReloadLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	cli, err := clientv3.New(clientv3.Config{Endpoints: []string{addr}, DialTimeout: 3 * time.Second})
+	cli, err := etcdstarter.New(etcdstarter.Settings{Endpoints: []string{addr}, DialTimeout: 3 * time.Second})
 	assert.Error(t, err).Nil()
 	defer func() { _ = cli.Close() }()
 
 	// Both halves go through the production constructor and adapter, so this
 	// live test covers the real wiring rather than a struct literal.
-	kv := etcdClient{cli}
+	kv := cli
 	reg, err := newEtcdRegistry(EtcdConfig{KeyPrefix: "/services/weight-test/"}, kv, newTestRegObserver())
 	assert.Error(t, err).Nil()
 	disc := &etcdDiscovery{

@@ -41,7 +41,7 @@ import (
 // not the raw *bigcache.BigCache, so a driver takes part in the type the rest of
 // the ecosystem sees and future wrapper capabilities are reachable from it. It
 // returns the cache COMPLETE: name is the config entry's key
-// (spring.bigcache.instances.<name>) and becomes the label every signal carries,
+// (spring.bigcache.<name>) and becomes the label every signal carries,
 // so the driver sets it on the wrapper it builds. The only thing that may touch
 // the cache afterwards is post-processing that reorganizes the embedded InnerCache — its
 // operation chain — before the cache takes traffic.

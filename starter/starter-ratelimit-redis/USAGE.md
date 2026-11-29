@@ -7,10 +7,12 @@ that makes the store reach the driver bean, and the self-asserting [example/](ex
 (`example/check.sh`). Rate-limiting semantics themselves are documented in
 `cloud/governance/dataplane/outbound/resilience` — everything below is this starter's increment.
 
-**Activation**: any `spring.ratelimit.redis.*` key arms the starter's module, and the block's one key
-must be set: `spring.ratelimit.redis.client` names the `*goredis.Client` bean (provided by
-starter-go-redis under `spring.go-redis.instances.<client>`) whose Redis instance backs the
-counters. The starter contributes ONE bean of type `ratelimit.Provider`. With none in the container
+**Activation**: any `spring.redis-ratelimit.*` key arms the starter's module. The
+`redis-ratelimit` family names both the capability and the Redis implementation, and fixes the
+single process-level instance. `spring.redis-ratelimit.client` names the
+`*gredis.Client` bean (provided by starter-redigo under `spring.redis.<client>`) whose Redis
+instance backs the counters. The starter contributes one `ratelimit.Provider` bean named
+`redis:token-bucket`. With none in the container
 each executor counts in a budget of its own, so contributing this one is the whole switch:
 [cloud/governance](../../../cloud/governance/README.md)'s driver bean injects it, and every executor in the
 process then spends one Redis budget per scope — across replicas, which an executor-local budget
@@ -37,7 +39,7 @@ demo/
 ```
 require (
     go-spring.org/spring                   v1.3.x
-    go-spring.org/starter-go-redis         latest
+    go-spring.org/starter-redigo         latest
     go-spring.org/starter-ratelimit-redis  latest
 )
 ```
@@ -49,7 +51,7 @@ package main
 
 import (
     "go-spring.org/spring/gs"
-    _ "go-spring.org/starter-go-redis"
+    _ "go-spring.org/starter-redigo"
     _ "go-spring.org/starter-ratelimit-redis"
 )
 
@@ -104,12 +106,13 @@ func serve(exec chain.Executor) http.HandlerFunc {
 **conf/app.properties** — the complete, commented surface used above:
 
 ```properties
-# --- redis client (owned by starter-go-redis; the counters count through it) --
-spring.go-redis.instances.cache.addr=127.0.0.1:6379
+# --- redis client (owned by starter-redigo; the counters count through it) --
+spring.redis.cache.backend=redigo
+spring.redis.cache.addr=127.0.0.1:6379
 
-# --- the starter's one key ---------------------------------------------------
-# Which *goredis.Client bean backs the shared counters. Required.
-spring.ratelimit.redis.client=cache
+# --- the starter's block -----------------------------------------------------
+# client names the *gredis.Client bean that backs the shared counters (required).
+spring.redis-ratelimit.client=cache
 
 # --- governance rules (their own file, their own refresh channel) ------------
 # (the file source is wired in source.go; no property key)
@@ -150,23 +153,23 @@ docker compose.
 ### 2.1 Bean lifecycle
 
 ```
-import starter-go-redis + starter-ratelimit-redis
-  └─ gs.Module(gs.OnProperty("spring.ratelimit.redis"))
-        └─ conf.Bind("${spring.ratelimit.redis}") → Config{Client}
-             ├─ fail fast when Client == ""   (boot error naming the property)
-             └─ Provide func(client *goredis.Client) (ratelimit.Provider, error)
+import starter-redigo + starter-ratelimit-redis
+  └─ gs.Module(gs.OnProperty("spring.redis-ratelimit"))
+        └─ conf.Bind("${spring.redis-ratelimit}") → Config{Client}
+             ├─ Config.Client is required (value tag + expr) — boot error names it
+             └─ Provide func(client gs.Lazy[*gredis.Client]) (ratelimit.Provider, error)
                   (gs.TagArg(c.Client); the interface return type IS the bean type —
                    no Export is needed)
 
 gs.Run()
-  ├─ this store is now the container's only `redis:token-bucket` provider
-  ├─ bean wiring: the *goredis.Client bean named by client is injected by name;
+  ├─ this store contributes the `redis:token-bucket` kind (bean of the same name)
+  ├─ bean wiring: the *gredis.Client bean named by client is injected by name;
   │     NewClusterLimiter wraps its UniversalClient (a nil client is a ctor error)
   ├─ the resilience driver bean injects ratelimit.Provider, so every executor
   │     it builds spends this store — and the store itself instantiates because
   │     that driver needs it
   └─ on SIGTERM: nothing to release — the store holds no state of its own and
-                 the redis client's Close belongs to starter-go-redis
+                 the redis client's Close belongs to starter-redigo
 ```
 
 ### 2.2 One Execute call, layer by layer
@@ -205,12 +208,12 @@ gs.Run()
 
 ## 3. Configuration reference
 
-All keys live under `spring.ratelimit.redis` (exact-match, no relaxed forms). The block's presence is
-what arms the starter; no other key belongs under it.
+All keys live under `spring.redis-ratelimit` (exact-match, no relaxed forms). The
+block's presence is what arms the starter; no other key belongs under it.
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `client` | string | — | **Required.** Name of the `*goredis.Client` bean under `spring.go-redis.instances.<client>`; checked before bean registration and injected with `TagArg(c.Client)` at construction. | Empty → boot fails naming the property; a name with no such bean → bean-wiring failure at boot. |
+| `client` | string | — | **Required.** Name of the `*gredis.Client` bean under `spring.redis.<client>`; checked before bean registration and injected with `TagArg(c.Client)` at construction. | Empty → boot fails naming the property; a name with no such bean → bean-wiring failure at boot. |
 
 ⚠ The rate-limit knobs (`rate-limit`, `burst`, `limiter`, `window`, `rate-limit-max-wait`) are NOT
 starter config: they are `resilience.Policy` fields on the governance rule document, per service.
@@ -267,8 +270,8 @@ cd example && ./check.sh    # docker-gated: compose up redis, run self-asserting
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| Boot fails `ratelimit-redis: missing required property "spring.ratelimit.redis.client"` | the block is present but `client` is empty | Set it to an existing `spring.go-redis.instances.<name>`. |
-| Boot fails while wiring the store (no bean named `<x>` of type `*goredis.Client`) | `client` names a redis instance that is not configured | Add `spring.go-redis.instances.<x>` (or fix the name). |
+| Boot fails naming `Config.Client` / `spring.redis-ratelimit.client` | the block is present but `client` is empty or missing | Set it to an existing `spring.redis.<name>`. |
+| Boot fails while wiring the store (no bean named `<x>` of type `*gredis.Client`) | `client` names a redis instance that is not configured | Add `spring.redis.<x>` (or fix the name). |
 | Different replicas limit independently | no store is contributed (each executor kept its private budget), or replicas point at different Redis instances | Configure this starter on every replica and point them at one Redis. |
 | No limiting at all, everything 200 | the service's policy has `rate-limit: 0`, or Redis is unreachable (the executor fails open) | Set an explicit positive `rate-limit` in the rules file; check Redis. |
 | The document is rejected with "does not support algorithm" | the rule asks for `limiter: sliding-window`, which this store refuses at apply time | Model the cap as `rate-limit`/`burst`, or keep sliding windows on the in-memory store. |

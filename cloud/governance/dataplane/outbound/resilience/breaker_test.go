@@ -23,6 +23,7 @@ import (
 	"go-spring.org/cloud/governance/capability/circuitbreaker"
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/source"
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -102,6 +103,14 @@ func TestValidateBreakerEnablement(t *testing.T) {
 
 	// slow-call has no useful default pair: it stays required.
 	invalid(BreakerPolicy{BreakerStrategy: circuitbreaker.StrategySlowCall})
+	// smooth-error-rate needs an explicit failure rate and its recovery knobs.
+	invalid(BreakerPolicy{BreakerStrategy: circuitbreaker.StrategySmoothErrorRate})
+	valid(BreakerPolicy{
+		BreakerStrategy:    circuitbreaker.StrategySmoothErrorRate,
+		ErrorRateThreshold: 0.5,
+		ProbeRatio:         0.1,
+		RecoverDuration:    time.Second,
+	})
 	// A windowed-strategy knob without a strategy is ambiguous.
 	invalid(BreakerPolicy{ErrorRateThreshold: 0.5})
 	// A general knob alone cannot choose a strategy.
@@ -125,6 +134,38 @@ func TestBreakerSpecDefaults(t *testing.T) {
 	spec := BreakerPolicy{BreakerStrategy: circuitbreaker.StrategyConsecutive, ErrorThreshold: 9, MinRequests: 20}.Spec()
 	if spec.FailureThreshold != 9 || spec.MinSamples != 20 {
 		t.Fatalf("explicit knobs did not win: %+v", spec)
+	}
+}
+
+// TestBreakerFindRulePrecedence pins the rule-selection model directly, without
+// an executor: the most specific matching selector wins, and a service-scope
+// rule is the fallback for actions no interface rule matches.
+func TestBreakerFindRulePrecedence(t *testing.T) {
+	svc := BreakerService{
+		Service: "svc",
+		Rules: []BreakerRule{
+			{ActionMatch: matcher.ActionMatch{Exact: matcher.ServiceScopeAction}, BreakerPolicy: BreakerPolicy{ErrorThreshold: 1}},
+			{ActionMatch: matcher.ActionMatch{Prefix: "GET /"}, BreakerPolicy: BreakerPolicy{ErrorThreshold: 100}},
+			{ActionMatch: matcher.ActionMatch{Exact: "GET /x"}, BreakerPolicy: BreakerPolicy{ErrorThreshold: 200}},
+		},
+	}
+	find := func(action string) BreakerRule {
+		r, ok := svc.findRule(chain.Operation{Request: chain.Request{Action: action}})
+		if !ok {
+			t.Fatalf("no rule for %q", action)
+		}
+		return r
+	}
+
+	// exact beats prefix beats the service-scope fallback.
+	if got := find("GET /x").ErrorThreshold; got != 200 {
+		t.Fatalf("GET /x threshold = %d, want 200 (exact wins)", got)
+	}
+	if got := find("GET /y").ErrorThreshold; got != 100 {
+		t.Fatalf("GET /y threshold = %d, want 100 (prefix beats service)", got)
+	}
+	if got := find("POST /y").ErrorThreshold; got != 1 {
+		t.Fatalf("POST /y threshold = %d, want 1 (service fallback)", got)
 	}
 }
 

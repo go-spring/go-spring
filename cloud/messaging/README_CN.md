@@ -2,125 +2,172 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`messaging` 是与 broker 无关的发布/订阅抽象。业务代码通过统一的
-`Publisher` / `Subscriber` 收发 `Message` 信封，换 broker（NATS、Kafka、
-Pulsar、RabbitMQ、MQTT、...）只改接线，不改业务代码。
+`messaging` 是与 broker 无关的发布/订阅抽象。两个方向严格分开建模，且从不共用 bean：
+
+- **出站**实例是一个 `Publisher` bean：向调用时指定的 topic 发送 `Message`。
+- **入站**实例是一个 `gs.Server` bean（消费者）：它拥有订阅循环，把每条消息连同来源 `topic` 交给应用唯一的 `Handler`。
+
+换 broker（NATS、Kafka、Pulsar、RabbitMQ、MQTT、RocketMQ、...）只改接线，不改业务代码。
 
 ## API
 
 | API | 作用 |
 | --- | --- |
 | `Message{Key, Payload, Headers, Timestamp}` | broker 无关的信封。`Payload` 是不透明 `[]byte`——编码在上一层做。`Key` 是可选的分区/有序键。`Headers` 承载元数据并兼作 W3C trace 上下文载体（`Header`/`SetHeader` nil 安全）。 |
-| `Driver` | 在一条 broker 连接上开 publisher/subscriber;destination/source/group 字符串**按 broker 自己的术语**解释（subject、topic、queue、consumer group）。 |
-| `Publisher` / `Subscriber` | 创建时各自绑定一个 destination/source。`Subscribe` 在投递建立后返回（不阻塞到投递结束）；`Close` 释放该 subscriber/publisher，不动共享客户端。 |
-| `Handler` | `func(ctx, *Message) error`——非 nil 返回表示投递失败；如何呈现（nack、重投、日志）是 broker 特定的，由各 starter 文档说明。 |
+| `Publisher` | 出站 bean。`Publish(ctx, topic, msg)` 在调用时选择目的地（topic / subject / queue，按 broker 自己的术语）。`Close` 释放生产者资源。 |
+| `Handler` | `Handle(ctx, topic, msg) error`——一个实例的所有订阅共用一个 handler；`topic` 标明消息来自哪个订阅，应用自己按它分流。非 nil 返回表示投递失败；如何呈现（nack、重投、日志）是 broker 特定的。 |
+| 消费者 | 入站 bean，由各 starter 暴露为 `gs.Server`：订阅配置里的每个 topic 并运行投递循环。生命周期（启动、就绪、优雅排空）归框架，和 HTTP server 一致。 |
+| `HandlerFunc` | 把普通函数适配成 `Handler`。 |
+| `Middleware` / `Chain` | `func(Handler) Handler`，与 HTTP 中间件（`func(http.Handler) http.Handler`）同形。`Chain(m1, m2)(h)` 最外层在前组合；`Chain()` 是恒等。 |
 | `Retry(h, RetryPolicy)` | 进程内按指数退避重试（`MaxRetries`、`InitialInterval`、`Multiplier`、`MaxInterval`）；任一次成功即 ack，耗尽后返回错误交给 broker。零值 = 只跑一次。 |
-| `DeadLetter(h, dlq, RetryPolicy)` | 重试耗尽后把消息发到 `dlq` publisher（绑到如 `"orders.dlq"`）并 ack 原消息。副本保留原 headers，另加 `x-dlq-error` / `x-dlq-retries` / `x-dlq-key`。DLQ 发送本身失败则返回原错误——丢死信比重投更糟。 |
+| `DeadLetter(h, dlq, suffix, RetryPolicy)` | 重试耗尽后把消息发到 `topic+suffix`（如 `"orders"` + `".dlq"`）并 ack 原消息。副本保留原 headers，另加 `x-dlq-error` / `x-dlq-retries` / `x-dlq-key`。DLQ 发送本身失败则返回原错误——丢死信比重投更糟。 |
 | `Recover(h)` | 把 panic 的 handler 转成错误，一条坏消息杀不死投递循环。 |
-| `NewMessageID()` / `HeaderMessageID` | 生成 32 位 hex id + 它所属的保留 header。至少一次投递下消费端去重是生产必做；以这个 id 为键。driver 的 publisher 侧经 `EnsureMessageID` 缺失即自动盖章——自己设了（或用业务键去重）它就是 no-op。 |
-| `HeaderDeliveryAttempt` | 保留 header,driver 消费侧从 broker 重投计数填入（1 起；缺失或 "1" = 首次投递）。读它可以决定"重试"还是"直接进死信"，不依赖进程内状态（重启即失）。 |
-| `PublishBatch(ctx, p, msgs...)` | 一次调用批量发送。publisher 实现了可选的 `BatchPublisher` 能力则走批量，否则按序逐条发，遇第一个错误停止（非事务）。 |
+| `NewMessageID()` / `HeaderMessageID` | 生成 32 位 hex id + 它所属的保留 header。至少一次投递下消费端去重是生产必做；以这个 id 为键。driver 的 publisher 侧经 `EnsureMessageID` 缺失即自动盖章。 |
 
-实现 `Driver` 的 starter：`starter-nats`、`starter-kafka`、
-`starter-kafka-sarama`、`starter-pulsar`、`starter-rabbitmq`、`starter-mqtt`、
-`starter-rocketmq`。每个 starter 同时暴露原生 client bean（`*nats.Conn`、
-`*kgo.Client`、...）作为逃生舱，承接本抽象刻意不建模的 broker 特性。
+各 starter（`starter-nats`、`starter-kafka`、`starter-pulsar`、`starter-rabbitmq`、
+`starter-mqtt`、`starter-rocketmq`）为每个出站实例暴露一个 `messaging.Publisher` bean，
+为每个入站实例暴露一个消费者 server。每个 starter 同时暴露原生 client bean
+（`*nats.Conn`、`*kgo.Client`、...）作为逃生舱，承接本抽象刻意不建模的 broker 特性。
+
+## 配置
+
+```yaml
+spring.messaging.publisher.<name>:
+  backend: <broker>
+  # 连接配置 + 生产调参
+
+spring.messaging.consumer.<name>:
+  backend: <broker>
+  # 连接配置 + group + topics
+```
+
+两个方向是独立实例：各自建连接。只发就只声明 publisher，只收就只声明 consumer，
+两者都做就声明两条 entry。
+
+## 驱动一致性
+
+抽象只承诺「向一个寻址目标发布/订阅」加信封（payload、headers、key、timestamp）。
+下表其余能力是各 driver 自己的解释，只写进文档、不做统一承诺；✗ 表示该 broker
+表达不了。`Timestamp` 是尽力而为：零值表示该 broker 不提供。
+
+| 能力 | RocketMQ | RabbitMQ | NATS | Kafka (franz-go) | Pulsar | MQTT |
+| --- | --- | --- | --- | --- | --- | --- |
+| topic | topic | queue | subject | topic | topic | topic |
+| group | consumer group | 忽略——队列本身就是组 | queue group | 固定在 client 配置 | shared subscription | 共享订阅（$share/…） |
+| headers（trace 载体） | ✓ | ✓ 仅字符串值 | ✓ | ✓ | ✓ | ✓ user properties |
+| Key | ✓ | ✓ 经保留 header 往返 | ✓ 经保留 header 往返 | ✓ | ✓ | ✓ 保留 user property |
+| Timestamp | ✓ | ✓ | ✗ | ✓ | ✓ | ✗ |
+| handler 出错 | 重投 | nack + requeue | 无 ack（记日志） | 不提交 → 重投 | nack → 重投 | 无 ack（记日志） |
+| message-id header | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+在 broker 有 ack/nack 的地方，handler 出错就意味着「投递失败」：没有 driver 会把
+被 handler 拒绝的消息上报成功，也没有 driver 会让已提交位点越过它。
 
 ## 用法
 
-### 1. 收发
+### 1. 一个 handler，多个 topic
 
-```go
-pub, err := driver.NewPublisher(ctx, "orders")
-if err != nil {
-    return err
-}
-defer pub.Close()
-
-sub, err := driver.NewSubscriber(ctx, "orders", "order-workers")
-if err != nil {
-    return err
-}
-defer sub.Close()
-
-_ = sub.Subscribe(ctx, func(ctx context.Context, m *messaging.Message) error {
-    log.Printf("received %s: %s", m.Key, m.Payload)
-    return nil
-})
-
-return pub.Publish(ctx, &messaging.Message{
-    Key:     "order-1",
-    Payload: []byte(`{"id":1}`),
-})
+```yaml
+spring.messaging.publisher.orders.brokers=...
+spring.messaging.consumer.billing.backend=kafka
+spring.messaging.consumer.billing.brokers=...
+spring.messaging.consumer.billing.group=billing
+spring.messaging.consumer.billing.topics=orders,payments
 ```
 
-`group` 留空表示广播（每个订阅者都收到），broker 支持才有；队列天然是
-competing-consumer 的 broker（RabbitMQ）忽略该参数——各 starter 文档写明自
-己的解释。
+```go
+// 每个消费者实例按类型注入的唯一 handler。
+type Handler struct{}
+
+func (Handler) Handle(ctx context.Context, topic string, m *messaging.Message) error {
+    switch topic {
+    case "orders":
+        return handleOrder(ctx, m)
+    case "payments":
+        return handlePayment(ctx, m)
+    }
+    return nil
+}
+
+// 出站 bean，按实例名注入。
+func (s *Service) publish(ctx context.Context) error {
+    return s.Pub.Publish(ctx, "orders", &messaging.Message{
+        Key:     "order-1",
+        Payload: []byte(`{"id":1}`),
+    })
+}
+```
+
+框架刻意不做路由：`topic` 原样透传，怎么分流是应用自己的代码。
 
 ### 2. 幂等消费
 
 ```go
-// driver 的 publisher 缺失时已自动盖 message-id；只有自己持有 id 才需要设：
+// driver 的 publisher 缺失 message-id 时会自动盖章；自己拥有 id 时才手设：
 msg.SetHeader(messaging.HeaderMessageID, messaging.NewMessageID())
-// 消费侧——至少一次投递意味着同一个 id 可能到两次：
+// 消费端——至少一次意味着同一个 id 可能到达两次：
 if seen := store.CheckOnce(m.Header(messaging.HeaderMessageID)); seen {
-    return nil // 重复投递，ack 跳过
-}
-if m.Header(messaging.HeaderDeliveryAttempt) == "5" {
-    // broker 已重投 5 次——跳过重试，直接进死信
+    return nil // 重复投递，ack 后跳过
 }
 ```
 
-### 3. 重试、死信、panic 防护
+### 3. 重试、死信、panic 保护
 
 ```go
-dlq, _ := driver.NewPublisher(ctx, "orders.dlq")
-_ = sub.Subscribe(ctx, messaging.DeadLetter(
+handler := messaging.DeadLetter(
     messaging.Recover(handle),
-    dlq,
+    dlqPublisher,
+    ".dlq",
     messaging.RetryPolicy{MaxRetries: 2, InitialInterval: 100 * time.Millisecond},
-))
+)
 ```
 
-包装顺序有讲究：`Retry(Recover(h), p)`（或如上 `DeadLetter` 包
-`Recover`）让 panic 只转换一次错误，之后按普通失败重试。
+包装顺序有讲究：`Retry(Recover(h), p)`（或上面 `DeadLetter` 包 `Recover`）只把
+panic 转成错误一次，然后像其他失败一样重试。死信目的地按每次投递的
+`topic + suffix` 派生。
 
-带原生死信机制的 broker（RabbitMQ DLX、RocketMQ DLQ topic）可以配置成走原
-生——两条路都保留原始 payload，只是失败元数据不同。
+有原生死信能力的 broker（RabbitMQ DLX、RocketMQ DLQ topic）可以直接配置——两条路
+都保留原 payload，只是失败元数据不同。
 
-## 可观测
+### 4. 中间件
 
-插桩**在各 broker starter 自建**，不在本包——范本 `starter-nats/observe.go`。
-这里没有 `Observe(driver, system)` 装饰器；那是被拆掉之前的形态。抽象对各 starter
-的要求在形态上保持 broker 无关，靠的是信封的 headers 本身就是 W3C trace-context
-载体：
+消费关注点按 HTTP 中间件的方式组合。提供一个 `messaging.Middleware` bean，每个消费者
+实例按类型注入它，并在构造时套到唯一 handler 上——且位于 `Recover` 之内，链上任何
+panic 仍会转成 handler 错误。多个用 `Chain` 组合：
 
-- **Trace**：每次 `Publish` 开 producer span、每次 handler 调用开 consumer
-  span；发布时把 trace context 注入消息 headers、消费时提取，链路跨服务把
-  生产者与消费者连成一条 trace。
-- **指标**：`messaging.operation.total` 与 `messaging.operation.duration`，
-  互斥的 `status` 轴（`ok | error`）加 `operation`（`publish | consume`）与
-  `messaging.system`（传入的 broker 名）；`messaging.operation.active` 记
-  在途操作数。
-- **日志**：每条消息一行访问日志（`messaging.access` tag）——错误 Warn、
-  成功 Debug。
+```go
+gs.Provide(func() messaging.Middleware {
+    return messaging.Chain(logging, idempotent, metrics)
+})
+```
 
-driver starter 在构造 Driver 的地方接一次即可。`kafka` 刻意**不**自己包：它的
-插桩是 kgo 客户端级 hook，包了必双计——其 hook 的指标名、属性、日志 tag 已对齐族内
-词汇，勿改回。handler 的 error 原样透传：失败如何呈现（nack、重投）仍是 driver 的
-契约。未装 OTel provider 时全部是 no-op。
+顺序是最外层在前：`Chain(a, b)(h)` 中 `a` 先于 `b` 包在 `h` 外面。提供多个
+`Middleware` bean 会让容器因歧义失败（组合成一条链就够了）。
 
-## 抽象刻意不建模的部分
+## 可观测性
 
-- **不做延迟/定时消息。** 各家支持参差不齐；要 broker 无关的延迟投递，用
-  `cloud/experimental/outbox` + `cloud/scheduling` 组合。
-- **不做批量消费。** `Publish` 一次一条（发送侧可用 `PublishBatch` 批量）；
-  消费要吞吐，由 driver 内部批量、对外仍是逐条 Handler。
-- **不做 schema registry、不做类型化 payload。** `Payload` 不透明，发布处自
-  己序列化。
-- **不做 Supplier/Function/Consumer 糖层**——原生 client 逃生舱始终一个
-  import 之遥。
-- MQTT（3.1.1）线上没有逐条消息元数据：其 starter 只传 payload、不做 trace
-  透传。Kafka（franz-go）的 topic/group 固定在 client 上：一个 client bean =
-  一个逻辑消费者；要多 group 就建多个 client（或用 sarama 变体）。
+埋点建在**各 broker starter** 里——模板是 `starter-nats/observe.go`。抽象对 starter
+的要求在形状上保持 broker 中立，因为信封的 headers 就是 W3C trace 上下文载体：
+
+- **Trace**：每次 `Publish` 一个生产者 span，每次 handler 调用一个消费者 span；
+  publish 时把 trace 上下文注入消息 headers，consume 时提取，从而跨服务连成一条 trace。
+- **Metrics**：`messaging.operation.total` 与 `messaging.operation.duration`，
+  带互斥的 `status` 轴（`ok | error`）、`operation`（`publish | consume`）和
+  `messaging.system`（broker 名）；`messaging.operation.active` 跟踪在途操作。
+- **Log**：每条消息一行 access 日志（`messaging.access` tag）——出错 Warn、成功 Debug。
+
+driver starter 在建连接时接一次。`kafka` 刻意**不**再包一层：它的埋点是 kgo client 级
+hook，再包会重复计数——其 hook 的指标名、属性和日志 tag 已与家族词汇对齐，不要再改回。
+handler 的错误原样透传：失败如何呈现（nack、重投）仍是 driver 的契约。没装 OTel
+provider 时全部 no-op。
+
+## 刻意不建模的东西
+
+- **不做延迟/定时消息。** broker 支持差异极大；用 `cloud/scheduling` 做与 broker 无关的
+  延迟投递。
+- **不做 batch API。** `Publish` 一次一条；有切片就循环发。
+- **不做 schema registry、不做 typed payload。** `Payload` 不透明；在哪里发布就在哪里编码。
+- **不做框架路由。** `topic` 交给唯一 handler，分流是应用自己的代码。
+- **不做 Supplier/Function/Consumer 语法糖**——原生 client 逃生舱只有一个 import 之遥。
+- Kafka（franz-go）把 topics/group 固定在 client 上：一个 consumer bean = 一个逻辑消费者；
+  多个 group 就声明多条 consumer entry。

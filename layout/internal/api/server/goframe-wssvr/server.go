@@ -5,7 +5,7 @@
 // plain HTTP server. There is no request-response IDL surface — the wire
 // codec agreed with the client lives in idl/goframe-ws/payload.proto and the
 // dispatch loop lives in this package. The *websocket.Upgrader is contributed
-// by starter-websocket; this package only mounts the upgrade routes and drives
+// by starter-websocket-gorilla; this package only mounts the upgrade routes and drives
 // startup/graceful shutdown.
 package goframe_wssvr
 
@@ -55,7 +55,7 @@ type Server struct {
 
 // NewServer creates a goframe WebSocket Server from ${spring.goframe.ws.server}
 // config, the composed WebSocket controller bean, and the shared
-// *websocket.Upgrader contributed by starter-websocket.
+// *websocket.Upgrader contributed by starter-websocket-gorilla.
 func NewServer(cfg Config, ctrl *GS_PROJECT_NAMEWebsocketController, upgrader *websocket.Upgrader) *Server {
 	return &Server{cfg: cfg, ctrl: ctrl, upgrader: upgrader}
 }

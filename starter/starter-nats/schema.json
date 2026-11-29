@@ -1,91 +1,76 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.nats",
+  "title": "spring.messaging",
   "type": "object",
-  "description": "Two buckets: spring.nats.default holds family-wide values (each overridable per instance), spring.nats.instances.<name> holds one entry per named instance. No other key belongs directly under spring.nats.",
+  "description": "spring.messaging.publisher.<name> and spring.messaging.consumer.<name> each hold one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=nats). The two directions never share a bean: each entry dials its own connection.",
   "properties": {
-    "default": {
+    "publisher": {
       "type": "object",
-      "description": "Family-wide values, each overridable by an instance.",
-      "properties": {
-        "driver": {
-          "type": "string",
-          "default": "",
-          "description": "Names the Driver bean that assembles every instance's transport unless an instance names its own. Empty injects the single Driver bean by type; naming a missing bean fails startup."
-        }
-      }
-    },
-    "instances": {
-      "type": "object",
-      "description": "One entry per instance; the key is the bean name, and any name is legal.",
+      "description": "Outbound instances: each becomes a messaging.Publisher bean.",
       "additionalProperties": {
         "type": "object",
         "properties": {
-          "url": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string",
-            "default": ""
-          },
-          "username": {
-            "type": "string",
-            "default": ""
-          },
-          "password": {
-            "type": "string",
-            "default": ""
-          },
-          "token": {
-            "type": "string",
-            "default": ""
-          },
-          "creds-file": {
-            "type": "string",
-            "default": ""
-          },
-          "nkey-file": {
-            "type": "string",
-            "default": ""
-          },
-          "tls": {
-            "type": "object"
-          },
-          "max-reconnects": {
-            "type": "integer",
-            "default": 60
-          },
-          "reconnect-wait": {
-            "type": "string",
-            "description": "Duration string, e.g. '5s', '1m', '1h'",
-            "default": "2s"
-          },
-          "connect-timeout": {
-            "type": "string",
-            "description": "Duration string, e.g. '5s', '1m', '1h'",
-            "default": "5s"
-          },
-          "jetstream": {
+          "backend": { "type": "string", "const": "nats" },
+          "driver": { "type": "string", "default": "?", "description": "Names the Driver bean; empty injects the single Driver bean by type." },
+          "url": { "type": "string", "description": "NATS server URL, comma-separated for multiple servers." },
+          "name": { "type": "string", "default": "" },
+          "username": { "type": "string", "default": "" },
+          "password": { "type": "string", "default": "" },
+          "token": { "type": "string", "default": "" },
+          "creds-file": { "type": "string", "default": "" },
+          "nkey-file": { "type": "string", "default": "" },
+          "tls": { "type": "object" },
+          "max-reconnects": { "type": "integer", "default": 60 },
+          "reconnect-wait": { "type": "string", "default": "2s" },
+          "connect-timeout": { "type": "string", "default": "5s" },
+          "ping": { "type": "boolean", "default": false },
+          "governance": {
             "type": "object",
+            "description": "Static timeout/retry baseline for publishes and requests.",
             "properties": {
-              "enabled": {
-                "type": "boolean",
-                "default": false
+              "timeout": { "type": "string", "default": "" },
+              "connect-timeout": { "type": "string", "default": "" },
+              "retry": {
+                "type": "object",
+                "properties": {
+                  "max-retries": { "type": "integer", "default": 0 },
+                  "initial-interval": { "type": "string", "default": "" },
+                  "multiplier": { "type": "number", "default": 0 },
+                  "max-interval": { "type": "string", "default": "" },
+                  "randomization-factor": { "type": "number", "default": 0 },
+                  "retry-budget": { "type": "integer", "default": 0 }
+                }
               }
             }
-          },
-          "ping": {
-            "type": "boolean",
-            "default": false,
-            "description": "Check the live connection once at startup and fail fast when it is unreachable; default off so a backend that is not up yet only surfaces on first use."
-          },
-          "health": {
-            "type": "boolean",
-            "default": true,
-            "description": "Contributes a health.Indicator bean per instance; set false to disable."
           }
         }
       }
+    },
+    "consumer": {
+      "type": "object",
+      "description": "Inbound instances: each becomes a gs.Server bean delivering to the single messaging.Handler.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "backend": { "type": "string", "const": "nats" },
+          "driver": { "type": "string", "default": "?" },
+          "url": { "type": "string" },
+          "name": { "type": "string", "default": "" },
+          "username": { "type": "string", "default": "" },
+          "password": { "type": "string", "default": "" },
+          "token": { "type": "string", "default": "" },
+          "creds-file": { "type": "string", "default": "" },
+          "nkey-file": { "type": "string", "default": "" },
+          "tls": { "type": "object" },
+          "max-reconnects": { "type": "integer", "default": 60 },
+          "reconnect-wait": { "type": "string", "default": "2s" },
+          "connect-timeout": { "type": "string", "default": "5s" },
+          "ping": { "type": "boolean", "default": false },
+          "group": { "type": "string", "description": "Queue group applied to every source, required. Use the raw *nats.Conn for a plain broadcast subscription." },
+          "topics": { "type": "array", "items": { "type": "string" }, "description": "Subjects to consume, at least one." }
+        }
+      }
     }
-  }
+  },
+  "additionalProperties": false
 }

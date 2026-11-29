@@ -15,7 +15,6 @@
   | 组件 | Starter | 说明 |
   | --- | --- | --- |
   | Gin HTTP | `starter-gin` | HTTP server |
-  | Redis(go-redis) | `starter-go-redis` | 官方 go-redis 客户端 |
   | Redis(redigo) | `starter-redigo` | redigo 客户端 |
   | MySQL(gorm) | `starter-gorm-mysql` | gorm + mysql driver |
   | gRPC | `starter-grpc` | gRPC server/client |

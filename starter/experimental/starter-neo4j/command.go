@@ -81,7 +81,7 @@ func Query[T any](
 // neo4jOptions is the call-outcome declaration every query shares: a client
 // error is a normal outcome, a transient error is retry-eligible.
 var neo4jOptions = []chain.RunOption{
-	chain.AsSuccessIf(isClientError),
+	chain.AnswerIf(isClientError),
 	chain.RetryOn(isRetriableError),
 }
 

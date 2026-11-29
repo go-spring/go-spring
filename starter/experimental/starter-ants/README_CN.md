@@ -26,7 +26,7 @@ import _ "go-spring.org/starter-ants"
 在项目的[配置文件](example/conf/app.properties)中添加 ants 配置，例如：
 
 ```properties
-spring.ants.instances.main.size=256
+spring.ants.main.size=256
 ```
 
 ### 3. 注入 ants 协程池
@@ -61,7 +61,9 @@ err := s.Pool.Submit(func() {
 
 ## 高级特性
 
-* **支持多个 ants 协程池**：你可以在配置文件中定义多个池，并在项目中按名称引用它们。
+* **支持多个 ants 协程池**：`spring.ants` 前缀即实现名，因此
+  `spring.ants.<name>` 下每个条目都是一个池，在项目中按名称引用即可；没有 `backend`
+  判别字段。
 * **支持 ants 扩展**：你可以通过实现 `Driver` 接口来扩展池的创建逻辑。
 * **panic 处理**：提交任务的 panic 由池捕获并经共享 goutil panic 链上报（由 go-spring.org/log 落结构化日志），与 goroutine/handler/job panic 同一条流。自定义 panic 处理走自定义 `Driver` bean。
 * **池运行时指标**：直接在池上读取 `pool.Running()`、`pool.Free()`、`pool.Cap()`（非 OTel）以监控利用率。

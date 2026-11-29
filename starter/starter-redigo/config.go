@@ -25,6 +25,18 @@ import (
 
 // Config defines Redis connection configuration.
 type Config struct {
+	// Backend names this instance's implementation; only backend=redigo
+	// entries are claimed by this starter (conf.BindByBackend). The family
+	// prefix is the CAPABILITY (spring.redis) because callers inject the neutral
+	// [go-spring.org/cloud/redis.Client], not redigo's own type.
+	Backend string `value:"${backend}" expr:"$ == 'redigo'"`
+
+	// Driver names the [Driver] bean that assembles this instance's pool,
+	// selected by bean name. Empty means the container's default Driver bean:
+	// the bundled [DefaultDriver] unless the application provides its own
+	// (OnMissingBean). Naming a bean that does not exist fails construction.
+	Driver string `value:"${driver:=}"`
+
 	// Addr is the Redis server address, e.g., "127.0.0.1:6379".
 	// Either Addr or ServiceName must be set.
 	Addr string `value:"${addr:=}"`
@@ -42,10 +54,21 @@ type Config struct {
 	// the ceiling, idle depth, lifetimes and the metrics switch every pooled
 	// starter binds the same way. This driver runs the family's own pool, so
 	// every knob takes effect: MaxActive is the per-endpoint ceiling, MaxIdle
-	// the idle depth, DialTimeout the dial bound, MaxLifetime the idle
-	// lifetime (the release sweep retires connections older than it),
-	// MetricsEnabled whether the snapshot reaches the Observer.
+	// the idle depth, MaxLifetime the connection's total age (retired on
+	// release and on reuse, never mid-use). Pool metrics are always registered
+	// when the runtime carries a pool observer. Connection establishment
+	// carries no static bound of its own: it runs on the governed round's
+	// context.
 	Pool connpool.Settings `value:"${pool}"`
+
+	// MaxBatchSize is the most commands one pipeline write carries on a
+	// connection. A wider batch is sent in consecutive chunks on the same
+	// connection — still one call to the caller — so a large batch never
+	// holds one unbounded write/read cycle. A failure in one chunk stops the
+	// batch there: the failing chunk's commands carry the failure, the
+	// commands of every chunk after it answer the family's ErrNotSent. Zero
+	// (the default) sends a whole batch in one write.
+	MaxBatchSize int `value:"${max-batch-size:=0}" expr:"$ >= 0"`
 
 	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
 	// timeout/retry baseline, seeded into the governance channel at
@@ -60,20 +83,21 @@ type Config struct {
 
 	// Addressing is the shared discovery-citation block: ServiceName switches
 	// the entry to discovery routing (Addr is then ignored), Discovery cites
-	// the backend bean (falling back to ${spring.redigo.default.discovery} via
-	// the starter wiring). See discovery.Addressing for the shared contract.
+	// the backend bean by name. There is no family-wide fallback — an entry
+	// that routes by service-name must name its backend itself. See
+	// discovery.Addressing for the shared contract.
 	discovery.Addressing
 
 	// Scheme narrows discovery to endpoints of one transport scheme (e.g. "tls",
 	// "https"). Empty (the default) returns every scheme; set it when a service
 	// exposes both plain and secure instances and this client should reach only
 	// one. Only consulted when ServiceName is set. Field layout matches
-	// starter-go-redis.
+	// starter-redigo.
 	Scheme string `value:"${scheme:=}"`
 
 	// TLS configures an optional TLS connection to Redis. When TLS.Enabled is
 	// false (the default) the client dials in plaintext. Field layout matches
-	// starter-go-redis so the two starters stay interchangeable.
+	// starter-redigo so the two starters stay interchangeable.
 	TLS security.TLSConfig `value:"${tls}"`
 
 	// Ping enables the startup connectivity probe: when true the constructor
@@ -93,10 +117,3 @@ type Config struct {
 	// this instance.
 	Health bool `value:"${health:=true}"`
 }
-
-// Resilience and Observability policy are not fields of Config: the Client
-// wrapper resolves its executor at Init through the neutral
-// [resilience.Manager.Wrap] seam (see pool.go setupResilience), so policy comes
-// from the governance document rather than from a bound property here. Config
-// carries only the per-instance on/off switch Health; instrumentation
-// itself is unconditional (a no-op without starter-otel).

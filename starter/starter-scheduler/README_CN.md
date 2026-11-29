@@ -96,7 +96,7 @@ func NewNightlyJob(svc *Service, lk lock.Locker) (*scheduling.Job, error) {
 
 ```go
 import (
-    _ "go-spring.org/starter-go-redis"
+    _ "go-spring.org/starter-redigo"
     _ "go-spring.org/starter-lock-redis"   // 贡献 "jobs" locker
     _ "go-spring.org/starter-scheduler"
 )

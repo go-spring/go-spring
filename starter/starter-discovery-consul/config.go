@@ -19,36 +19,21 @@ package StarterDiscoveryConsul
 import (
 	"time"
 
-	"go-spring.org/cloud/security"
+	consulstarter "go-spring.org/starter-consul"
 )
 
 // ConsulConfig binds the Consul agent connection under ${spring.discovery.consul}.
+// The connection knobs and their `tls.*` block come from the shared
+// [consulstarter.Settings], bound FLAT: the property keys are unchanged.
 type ConsulConfig struct {
 	// Enabled turns this named block off without deleting it. Default true;
 	// a disabled block contributes no beans (no client, no registration,
 	// no discovery, no health indicator).
 	Enabled bool `value:"${enabled:=true}"`
 
-	// Address is the Consul HTTP API address, e.g. "127.0.0.1:8500". Setting it
-	// is what activates this starter (fail-loud opt-in; no silent localhost).
-	Address string `value:"${address}" expr:"$ != ''"`
-
-	// Scheme is the URI scheme for the Consul server, "http" or "https".
-	Scheme string `value:"${scheme:=http}"`
-
-	// Datacenter is the datacenter to register into; empty uses the agent's.
-	Datacenter string `value:"${datacenter:=}"`
-
-	// Token is the ACL token used for requests, empty for none.
-	Token string `value:"${token:=}"`
-
-	// Namespace is the Consul Enterprise namespace, empty for none.
-	Namespace string `value:"${namespace:=}"`
-
-	// TLS configures optional transport-layer security for ${scheme=https}.
-	// Off by default. Uses the shared spring/cloud/security block so every
-	// starter exposes the same tls.* keys.
-	TLS security.TLSConfig `value:"${tls}"`
+	// Settings carries address / scheme / token / datacenter / namespace /
+	// tls.*, bound flat beside the capability's own keys.
+	consulstarter.Settings
 
 	// TTL is the Consul TTL health check interval. The registry refreshes the
 	// check on a heartbeat at half this interval so the instance stays passing;

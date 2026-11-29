@@ -3,6 +3,7 @@ module go-spring.org/starter-discovery-k8s
 go 1.26.1
 
 require (
+	go-spring.org/starter-k8s v0.0.0
 	k8s.io/api v0.34.3
 	k8s.io/apimachinery v0.34.3
 	k8s.io/client-go v0.34.3
@@ -81,4 +82,7 @@ require (
 	go.opentelemetry.io/otel/sdk/metric v1.45.0
 )
 
-replace go-spring.org/cloud => ../../cloud
+replace (
+	go-spring.org/cloud => ../../cloud
+	go-spring.org/starter-k8s => ../starter-k8s
+)

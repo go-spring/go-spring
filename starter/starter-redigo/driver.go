@@ -18,6 +18,9 @@ package StarterRedigo
 
 import (
 	"context"
+	"crypto/tls"
+	"net"
+	"time"
 
 	"github.com/gomodule/redigo/redis"
 	"go-spring.org/cloud/governance"
@@ -29,44 +32,42 @@ import (
 )
 
 // Driver interface defines how to create a Redis client (a connection pool) —
-// THE extension point for customizing pool assembly. It is an OPTIONAL CONTAINER
-// BEAN: a company or umbrella starter may provide its own Driver bean (exported
-// via [go-spring.org/spring/gs.As]); when none is present, starter-redigo falls
-// back to the bundled [DefaultDriver] inside pool assembly. Because a custom
-// driver is a bean, it may inject the configuration/beans it needs — e.g.
-// company config bound from a properties file at wiring time, which an
-// init-time seam could not see.
+// THE extension point for customizing pool assembly. It is an OVERRIDABLE
+// CONTAINER BEAN: the starter registers the bundled [DefaultDriver] as the
+// default bean (gs.OnMissingBean), and a company or umbrella starter may
+// contribute its own Driver bean (exported via [go-spring.org/spring/gs.As]) to
+// take precedence. Because a custom driver is a bean, it may inject the
+// configuration/beans it needs — e.g. company config bound from a properties
+// file at wiring time, which an init-time seam could not see.
 //
 // At most one Driver bean is expected per process by default: every pool under
-// ${spring.redigo} is built through it, and per-instance differences are
+// ${spring.redis} is built through it, and per-instance differences are
 // expressed through [Config]. When several Driver beans coexist, each entry
-// selects one by name via its ${driver} key (spring.redigo.instances.<name>.driver =
-// <bean-name>); the key is empty for the by-type default and naming a missing
-// bean fails startup.
+// selects one by name via its ${driver} key (spring.redis.<name>.driver =
+// <bean-name>); the key is empty for the by-type default (the company's bean,
+// else the bundled one) and naming a missing bean fails startup.
 //
-// The driver owns the FULL assembly and returns the starter's wrapped [Client]
-// (embeds the concrete *redis.Pool), fully assembled — identity (the service
-// label), the resilience executor, the endpoint-selection binding and the
-// instrumented Dial wrap are all live on return. The bundled DefaultDriver
-// simply delegates to [NewClient] — the one-shot standard assembly (raw dial +
-// discovery/TLS + governance + observer + instrumented dial). Two customization
-// shapes:
+// The driver owns the FULL assembly and returns the family's *gredis.Client,
+// fully assembled — identity (the service label), the resilience executor, the
+// endpoint-selection binding and the redigo pool are all live on return. The
+// bundled [DefaultDriver] is the one-shot standard assembly (raw dial +
+// discovery/TLS + governance + observer). Two customization shapes:
 //
-//   - ADD to the default: call [NewClient] (or embed DefaultDriver), then
-//     customize the returned Client via the public API (e.g.
-//     [Client.Use]).
-//   - REPLACE: build and assemble the Client entirely your own way — you still
-//     return it through [NewClient]; you simply own what the standard assembly
-//     would have done, including any teardown of resources you built.
+//   - ADD to the default: call [DefaultDriver.CreateClient] (or embed
+//     DefaultDriver), then customize the returned Client via the public API
+//     (e.g. [gredis.Client.Use]).
+//   - REPLACE: build the Client entirely your own way and return it through
+//     [gredis.NewClient]; you own what the standard assembly would have done,
+//     including any teardown of resources you built.
 //
-// center is the container's runtime — the family's one injection
+// runtime is the container's runtime — the family's one injection
 // point — carrying resilience, fault, loadbalance and the discovery directory.
-// [NewClient] applies it while it builds, so nothing patches the pool afterwards.
-// It is one object rather than a parameter per capability so this interface —
-// which every company driver implements — stays stable as capabilities are
-// added; a driver that has no use for one of its facilities simply ignores it.
-// A hand-built pool (an example, a test) must supply a center holding a
-// [resilience.Manager]; a nil center is a construction error.
+// The assembly applies it while it builds, so nothing patches the client
+// afterwards. It is one object rather than a parameter per capability so this
+// interface — which every company driver implements — stays stable as
+// capabilities are added; a driver that has no use for one of its facilities
+// simply ignores it. A hand-built client (an example, a test) must supply a
+// runtime holding a [resilience.Manager]; a nil one is a construction error.
 type Driver interface {
 	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*gredis.Client, error)
 }
@@ -76,17 +77,18 @@ type DefaultDriver struct{}
 
 // CreateClient creates a new Redis pool based on the provided configuration.
 //
-// When in-process discovery applies (a service name is set and the process is not in mesh mode), the address is
-// resolved through the discovery backend (center.Directory.Get(c.Discovery))
-// instead of c.Addr: a discovery loader keeps the endpoint set fresh via the
-// backend's watch and the pool dials a live instance (Pick) for each new
-// connection. Combined with the pool block's MaxLifetime, pooled connections recycle onto
-// updated addresses without rebuilding the pool. When c.ServiceName is empty
-// this is a plain Addr dial, unchanged from before.
+// When in-process discovery applies (a service name is set and the process is
+// not in mesh mode), the address is not c.Addr but whatever the runtime's
+// governed chain picks: [governance.Runtime.DiscoveryChain] resolves the
+// backend c.Discovery names, registers the chain under the instance's label,
+// and keeps the endpoint set fresh through the backend's watch. Every new
+// connection dials a live endpoint; combined with the pool block's MaxLifetime,
+// pooled connections recycle onto updated addresses without rebuilding the
+// pool. When c.ServiceName is empty (or mesh mode owns addressing), this is a
+// plain Addr dial.
 //
-// The entry's ${discovery} label rides on the config (c.Discovery, already
-// carrying the family default): the driver resolves it against
-// center.Directory itself, failing construction when an entry routes by
+// The entry's ${discovery} label rides on the config (c.Discovery): the
+// runtime resolves it, failing construction when an entry routes by
 // service-name and the label names no bean.
 //
 // In mesh mode discovery is skipped entirely (the runtime reports in-process discovery as off): a sidecar owns
@@ -109,8 +111,8 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *govern
 	}
 
 	// Addressing rides the chain, the same seam whether the addresses are
-	// dynamic or static (see starter-go-redis, which pinned the shape): with
-	// discovery in effect a governed chain is registered under the service
+	// dynamic or static: with discovery in effect a governed chain is
+	// registered under the service
 	// label — every ROUND of a call picks its endpoint, a retry re-picks
 	// excluding the peers the call already failed against, and outlier
 	// suspension applies. Otherwise a static pool over the configured Addr
@@ -125,6 +127,13 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *govern
 		}
 		picker = lb
 	} else {
+		// The static arm has nothing to dial without an addr: service-name is
+		// deliberately ignored here (mesh mode) or absent, so an empty addr
+		// would otherwise surface as a cryptic "missing address" on the first
+		// command. Fail at construction with the standard wording.
+		if err := errutil.RequireField("redigo", "addr", c.Addr); err != nil {
+			return nil, err
+		}
 		sp, err := loadbalance.NewStaticPool(serviceLabel, c.Addr)
 		if err != nil {
 			return nil, errutil.Explain(err, "redigo: fixed-address pool")
@@ -132,19 +141,31 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *govern
 		picker = sp
 	}
 
-	cpool, err := connpool.NewPool(connpool.PoolConfig[redis.Conn]{
-		Dial:           dialRaw(c, tlsConfig),
-		CloseConn:      func(rc redis.Conn) error { return rc.Close() },
-		MaxActive:      c.Pool.MaxActive,
-		MaxIdle:        c.Pool.MaxIdle,
-		IdleTimeout:    c.Pool.MaxLifetime,
-		DialTimeout:    c.Pool.DialTimeout,
-		AcquireTimeout: c.Pool.DialTimeout,
+	cpool, err := connpool.NewPool(connpool.PoolConfig[redisConn]{
+		Dial:        dialRaw(c, tlsConfig),
+		CloseConn:   func(d redisConn) error { return d.conn.Close() },
+		MaxActive:   c.Pool.MaxActive,
+		MaxIdle:     c.Pool.MaxIdle,
+		MaxLifetime: c.Pool.MaxLifetime,
+		// A connection the server closed while idle (Redis `timeout`, a
+		// restart) would otherwise fail the caller's first command after the
+		// idle window. A PING on borrow, only once the connection has sat idle
+		// past the pool's validate-after, keeps that failure out of the call
+		// path without a background keepalive goroutine.
+		Validate: func(vctx context.Context, d redisConn) error {
+			d.raw.applyWriteDeadline(vctx)
+			rc, ok := d.conn.(redis.ConnWithContext)
+			if !ok {
+				return errutil.Explain(nil, "redigo: connection %T does not support ConnWithContext", d.conn)
+			}
+			_, err := rc.DoContext(vctx, "PING")
+			return err
+		},
 	})
 	if err != nil {
 		return nil, err
 	}
-	term := &terminal{cpool: cpool}
+	term := &terminal{cpool: cpool, maxBatch: c.MaxBatchSize}
 	return gredis.NewClient(runtime, gredis.ClientConfig{
 		System:       "redigo",
 		Service:      serviceLabel,
@@ -152,4 +173,83 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *govern
 		Pool:         c.Pool,
 		TimeoutRetry: c.TimeoutRetry,
 	}, term), nil
+}
+
+// dialRaw builds the pool's dial function: TLS, credentials, timeouts and the
+// SELECT of the configured logical DB. It dials exactly the address it is
+// handed — the chain's addressing stage chose it — and its failure returns
+// marked as a connect error by the connpool, where the chain's settlement
+// reads it.
+//
+// The TCP connection is dialed through [redis.DialContextFunc] so the driver
+// owns the net.Conn beneath redigo: that is the only place a round's deadline
+// can be imposed on writes, which redigo would otherwise bound by its static
+// write timeout alone.
+func dialRaw(c Config, tlsConfig *tls.Config) func(ctx context.Context, addr string) (redisConn, error) {
+	// No static dial timeout: a governed round always puts its connect budget
+	// on the ctx (the pool wraps it before calling Dial), so the dialer relies
+	// on that deadline rather than on a second static bound.
+	nd := &net.Dialer{KeepAlive: 5 * time.Minute}
+	return func(ctx context.Context, addr string) (redisConn, error) {
+		var raw *netConn
+		opts := []redis.DialOption{
+			redis.DialPassword(c.Password),
+			// DialDatabase runs the SELECT inside DialContext, on the caller's
+			// ctx (DoContext), so the governed budget covers it too.
+			redis.DialDatabase(c.DB),
+			// Connect has no static timeout: the dialer below dials on the
+			// context it is handed, and a governed round's ConnectTimeout is on
+			// it. The socket legs ARE written out as the transport-side floor —
+			// redigo ships no default of its own (a zero read timeout reads
+			// unbounded), and the round deadline caps them further through
+			// [netConn].
+			redis.DialReadTimeout(3 * time.Second),
+			redis.DialWriteTimeout(3 * time.Second),
+			// Own the transport: redigo calls this for the TCP connect, then
+			// layers TLS on top of the returned conn, so the wrapper sees (and
+			// caps) every deadline change on both plain and TLS connections.
+			redis.DialContextFunc(func(ctx context.Context, network, addr string) (net.Conn, error) {
+				conn, err := nd.DialContext(ctx, network, addr)
+				if err != nil {
+					return nil, err
+				}
+				raw = &netConn{Conn: conn}
+				// Establishment is the socket, the TLS handshake and redigo's
+				// AUTH/SELECT — all of it must fit the round's budget. Cap the
+				// write side, and pin the read side to the absolute ctx deadline
+				// for the handshake (redigo bounds handshake reads with its own
+				// timer only; the first real command installs its own deadline).
+				raw.applyWriteDeadline(ctx)
+				if dl, ok := ctx.Deadline(); ok {
+					if err := conn.SetReadDeadline(dl); err != nil {
+						_ = conn.Close()
+						return nil, err
+					}
+				}
+				return raw, nil
+			}),
+		}
+		if c.Username != "" {
+			opts = append(opts, redis.DialUsername(c.Username))
+		}
+		if tlsConfig != nil {
+			opts = append(opts,
+				redis.DialUseTLS(true),
+				redis.DialTLSConfig(tlsConfig), // carries ServerName and skip-verify
+			)
+			// redigo's TLS handshake runs on its OWN timer and does not read
+			// the dial ctx; align that timer with the round's remaining budget
+			// so a hung handshake cannot outlive the governed connect budget.
+			if dl, ok := ctx.Deadline(); ok {
+				if remain := time.Until(dl); remain > 0 {
+					opts = append(opts, redis.DialTLSHandshakeTimeout(remain))
+				}
+			}
+		}
+		conn, err := redis.DialContext(ctx, "tcp", addr, opts...)
+		if err != nil {
+			return redisConn{}, err
+		}
+		return redisConn{conn: conn, raw: raw}, nil
+	}
 }

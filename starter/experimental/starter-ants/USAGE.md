@@ -6,9 +6,11 @@ against the starter source (`starter.go`, `config.go`) and the runnable [example
 (worker pool, purge, overload) are [ants docs](https://github.com/panjf2000/ants)** —
 everything below is go-spring's increment: wiring, observers, panic policy, metrics.
 
-**Activation**: any `spring.ants.instances.<name>` subtree. The starter registers via
-`gs.Module(gs.OnProperty("spring.ants"))` + `conf.BindEach`, creating one named `Pool` bean
-per map key. No keys, no pools; there is no `enabled` switch.
+**Activation**: any `spring.ants.<name>` entry. The starter registers via
+`gs.Module(gs.OnProperty("spring.ants"))` + `conf.BindEach`, creating one named `Pool`
+bean per entry. The `spring.ants` prefix names the implementation, so every entry is an
+instance and there is no `backend` discriminator. No keys, no pools; there is no `enabled`
+switch.
 
 ---
 
@@ -112,17 +114,17 @@ func init() {
 
 ```properties
 # --- io pool: small, fails fast instead of queueing ------------------------
-spring.ants.instances.io.size=2
-spring.ants.instances.io.nonblocking=true
+spring.ants.io.size=2
+spring.ants.io.nonblocking=true
 
 # --- cpu pool: bounded blocking pool with idle-worker reclaim --------------
-spring.ants.instances.cpu.size=8
-spring.ants.instances.cpu.expiry-duration=10s
+spring.ants.cpu.size=8
+spring.ants.cpu.expiry-duration=10s
 
 # --- optional knobs (defaults shown; see §3) -------------------------------
-# spring.ants.instances.cpu.max-blocking-tasks=0
-# spring.ants.instances.cpu.pre-alloc=false
-# spring.ants.instances.cpu.disable-purge=false
+# spring.ants.cpu.max-blocking-tasks=0
+# spring.ants.cpu.pre-alloc=false
+# spring.ants.cpu.disable-purge=false
 ```
 
 **Verify** (isomorphic to `example/check.sh`):
@@ -147,12 +149,13 @@ import starter-ants
        gs.Provide(newMetricsObserver).Export(gs.As[PoolObserver]())   // built-in observer bean
        add custom observer: gs.Provide(NewX).Export(gs.As[PoolObserver]())
 gs.Run()
-  ├─ gs.Module(gs.OnProperty("spring.ants")) fires (prefix check: any spring.ants.instances.* key)
-  ├─ conf.BindEach("${spring.ants}") → one Config per map key
+  ├─ gs.Module(gs.OnProperty("spring.ants")) fires (prefix check: any spring.ants.* key)
+  ├─ conf.BindEach("${spring.ants}") → one Config per entry
+  │     (the prefix names the implementation; every entry is an instance)
   ├─ per name: gs.Provide(ctor).Name(name).Destroy(destroyPool)
   │     ctor wires ①optional Driver bean — none → bundled DefaultDriver; several
   │               coexist → the entry selects one by name:
-  │               spring.ants.instances.<name>.driver = <bean-name> (empty = the single
+  │               spring.ants.<name>.driver = <bean-name> (default "?" = the single
   │               Driver bean by type; naming a missing bean fails startup)
   │               ②[]PoolObserver collection — container collects every bean exported
   │                  as PoolObserver (built-in MetricsObserver is thus forced to exist)
@@ -218,11 +221,13 @@ ants — drain business work in your own Stop hooks before returning.
 
 ## 3. Per-key behavior reference
 
-Prefix `spring.ants.instances.<name>.*` — multi-instance, keys bind per map entry (NOT top-level
-absolute refs; the Config is bound via `conf.BindEach` with the instance prefix).
+Prefix `spring.ants.<name>.*` — multi-instance, every entry is an instance and its keys
+bind directly (NOT top-level absolute refs; the Config is bound via `conf.BindEach`; there
+is no `backend` discriminator).
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
+| `driver` | string | `?` | Names the `Driver` bean that assembles the pool; `?` injects the single Driver bean by type. | Naming a missing bean → startup error. |
 | `size` | int | 256 | Max concurrent workers; `<=0` = unbounded (`Cap()` then -1). | Too small + `nonblocking=false` → submitters block; too large → no backpressure. |
 | `expiry-duration` | duration | 1s | Idle-worker reclaim interval for ants' periodic purger. ⚠ ignored when `disable-purge=true`. | Very low value → worker churn (alloc/GC pressure); very high → idle goroutines linger. |
 | `pre-alloc` | bool | false | Pre-allocates the worker-queue memory. | Only a startup-cost/latency tradeoff; no failure mode. |
@@ -230,7 +235,7 @@ absolute refs; the Config is bound via `conf.BindEach` with the instance prefix)
 | `nonblocking` | bool | false | Submit returns `ErrPoolOverload` immediately instead of blocking when full. ⚠ overrides `max-blocking-tasks`. | True without checking Submit's error → silently dropped tasks. |
 | `disable-purge` | bool | false | Keeps workers forever; no purge goroutine. ⚠ makes `expiry-duration` dead. | Busy pools fine; bursty pools retain peak goroutine count. |
 
-Reconciled against `grep -rhoE 'value:"[^"]+"'` — exactly these 6 keys, no more.
+Reconciled against `grep -rhoE 'value:"[^"]+"'` — exactly these 8 keys, no more.
 
 ---
 
@@ -275,8 +280,8 @@ s.Metrics.Enrich(&stats, map[string]StarterAnts.Pool{"io": s.IO, "cpu": s.CPU})
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| No pool beans; autowire `Pool` fails | No `spring.ants.instances.*` keys | Add at least `spring.ants.instances.<name>.size` — the subtree is the activation switch. |
-| Custom pool Driver bean never used | The entry did not select it and by-type injection picked another | When several `Driver` beans coexist, select one per pool: `spring.ants.instances.<name>.driver = <bean-name>` (empty = the single Driver bean by type; naming a missing bean fails startup). |
+| No pool beans; autowire `Pool` fails | No `spring.ants.*` entries | Add at least one `spring.ants.<name>.*` entry — any entry is an instance and the activation switch. |
+| Custom pool Driver bean never used | The entry did not select it and by-type injection picked another | When several `Driver` beans coexist, select one per pool: `spring.ants.<name>.driver = <bean-name>` (default "?" = the single Driver bean by type; naming a missing bean fails startup). |
 | Tasks silently dropped | `nonblocking=true` + unchecked Submit error | Check Submit's error (it returns `ErrPoolOverload`). |
 | Submitters hang | Blocking pool at capacity, `max-blocking-tasks=0` | Raise `size`, set `max-blocking-tasks`, or go nonblocking. |
 | Pool panics unobserved by custom logic | Default chain only reports | Install a `goutil.OnPanic` override or contribute a custom `Driver` bean. |

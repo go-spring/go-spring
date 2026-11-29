@@ -113,7 +113,7 @@ hero:
     <a href="/en/docs/2.guides/04-logging"><span>LOG</span><strong>Structured logging</strong><small>Tag routing and context extraction</small></a>
     <a href="/en/docs/2.guides/05-http-server"><span>HTTP</span><strong>Standard library compatible</strong><small>Middleware and multiple servers</small></a>
     <a href="/en/docs/2.guides/08-http-gen"><span>GEN</span><strong>HTTP code generation</strong><small>Less server and client boilerplate</small></a>
-    <a href="/en/docs/4.integrations/starter-go-redis"><span>START</span><strong>Fast component adoption</strong><small>Redis, GORM, PProf</small></a>
+    <a href="/en/docs/4.integrations/starter-redigo"><span>START</span><strong>Fast component adoption</strong><small>Redis, GORM, PProf</small></a>
   </div>
 </section>
 

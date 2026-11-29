@@ -26,17 +26,14 @@ import (
 )
 
 func init() {
-	// Register Milvus clients as a group, one per entry under
-	// "${spring.milvus}". A gs.Module (rather than gs.Group) is used so each
+	// Register one Milvus client per entry under "${spring.milvus}". The prefix
+	// names the implementation, so no `backend` discriminator is needed: every
+	// entry is an instance. A gs.Module (rather than gs.Group) is used so each
 	// instance's *Client bean can be paired with a health.Indicator registered
 	// under the same name — and to attach the file:line of this registration to
 	// the bean for diagnostics.
-	gs.Module(gs.OnProperty("spring.milvus.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an instance does not define falls back to the family-wide
-		// "default" bucket: spring.milvus.default.<k> is the value every
-		// instance inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.milvus.instances", "spring.milvus.default")
-		return conf.BindEach(p, "${spring.milvus.instances}", func(name string, c Config) error {
+	gs.Module(gs.OnProperty("spring.milvus"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.milvus}", func(name string, c Config) error {
 			r.Provide(newClient,
 				gs.IndexArg(1, gs.ValueArg(c)),
 				// The runtime is the family's sole injection point: it hands

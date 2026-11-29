@@ -7,9 +7,11 @@ against the starter source (`starter.go`, `config.go`, `store.go`), the shared a
 `RenewID`) live in the session package; Redis semantics are [Redis docs](https://redis.io/docs/latest/commands/set/) —
 everything below is go-spring's increment.
 
-**Activation**: any `spring.session.redis.instances.<name>.*` property registers one `session.SessionStore`
-instance per `<name>`; each reuses the `*redis.Client` bean named by its `client` field (provided
-by starter-go-redis under `spring.go-redis.instances.<client>`). The starter holds no connection of its own.
+**Activation**: any `spring.session.redis.<name>` entry registers one
+`session.SessionStore` instance; the prefix names the implementation, so `conf.BindEach` binds
+every entry and there is no `backend` discriminator. Each store reuses the
+`*gredis.Client` bean named by its `client` field (provided by starter-redigo under
+`spring.redis.<client>`). The starter holds no connection of its own.
 
 ---
 
@@ -31,9 +33,8 @@ demo/
 
 ```
 require (
-    github.com/redis/go-redis/v9     latest
     go-spring.org/spring             v1.3.x
-    go-spring.org/starter-go-redis   latest
+    go-spring.org/starter-redigo   latest
     go-spring.org/starter-session-redis latest
 )
 ```
@@ -45,7 +46,7 @@ package main
 
 import (
     "go-spring.org/spring/gs"
-    _ "go-spring.org/starter-go-redis"
+    _ "go-spring.org/starter-redigo"
     _ "go-spring.org/starter-session-redis"
 )
 
@@ -99,12 +100,13 @@ func init() {
 **conf/app.properties** — the complete, commented surface used above:
 
 ```properties
-# --- redis client (owned by starter-go-redis; the store reuses it by name) --
-spring.go-redis.instances.cache.addr=127.0.0.1:6379
+# --- redis client (owned by starter-redigo; the store reuses it by name) --
+spring.redis.cache.backend=redigo
+spring.redis.cache.addr=127.0.0.1:6379
 
 # --- session store -------------------------------------------------------------
-spring.session.redis.instances.web.client=cache                 # required; fail-fast when empty
-spring.session.redis.instances.web.key-prefix=starter-session-redis:example:
+spring.session.redis.web.client=cache                 # required; fail-fast when empty
+spring.session.redis.web.key-prefix=starter-session-redis:example:
 ```
 
 **Verify** (with a local Redis, e.g. `example/docker-compose.yml`):
@@ -125,7 +127,7 @@ and idle-timeout expiry; `example/check.sh` wraps it in docker compose.
 ### 2.1 Bean lifecycle
 
 ```
-import starter-go-redis + starter-session-redis
+import starter-redigo + starter-session-redis
   └─ gs.Module(gs.OnProperty("spring.session.redis"))
         └─ conf.BindEach("${spring.session.redis}") per entry <name>:
              ├─ fail fast when client == ""   (boot error naming the instance)
@@ -133,8 +135,8 @@ import starter-go-redis + starter-session-redis
                   gs.ValueArg(c), gs.TagArg(c.Client)   NO destroy hook)
 
 gs.Run()
-  ├─ config bind: ${spring.session.redis.instances.<name>} → Config (value tags)
-  ├─ newStore: no dialing — the *redis.Client bean is injected ready-made.
+  ├─ config bind: ${spring.session.redis.<name>} → Config (value tags)
+  ├─ newStore: no dialing — the *gredis.Client bean is injected ready-made.
   │    Store embeds session.FromByteStore(&redisByteStore{client, prefix}):
   │    all session (de)serialization stays in the stdlib abstraction; the
   │    concrete type is only a named, exportable wrapper (gs beans cannot
@@ -142,7 +144,7 @@ gs.Run()
   ├─ bean wiring: consumers' autowire:"redis.<name>" resolved
   └─ on SIGTERM: nothing to release — no destroy hook; sessions persist in
                  Redis and expire via key TTL. The redis client's Close belongs
-                 to starter-go-redis.
+                 to starter-redigo.
 ```
 
 ### 2.2 One request, layer by layer (sliding expiry)
@@ -171,11 +173,11 @@ Manager construction — deliberately not starter config; one store can back man
 
 ## 3. Per-key behavior reference
 
-All keys live under `spring.session.redis.instances.<name>` (exact-match, no relaxed forms).
+All keys live under `spring.session.redis.<name>` (exact-match, no relaxed forms).
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `client` | string | — | **Required.** Name of the `*redis.Client` bean under `spring.go-redis.instances.<client>`; checked before bean registration. `TagArg(c.Client)` is the seam tying store to redis instance. | Empty → boot fails naming the instance; typo → bean-wiring failure at boot. |
+| `client` | string | — | **Required.** Name of the `*gredis.Client` bean under `spring.redis.<client>`; checked before bean registration. `TagArg(c.Client)` is the seam tying store to redis instance. | Empty → boot fails naming the instance; typo → bean-wiring failure at boot. |
 | `key-prefix` | string | `session:` | Prepended to every session id before it hits Redis; keeps key spaces of apps sharing one Redis disjoint. | Shared prefix across apps → sessions leak across applications (same cookie value resolves). |
 
 ⚠ That is the entire surface: two keys. Everything else (cookies, expiry, serialization) is either
@@ -227,14 +229,27 @@ curl -s --cookie "SESSION=$old" localhost:9090/b/get   # empty — old id destro
 cd example && ./check.sh    # docker-gated: compose up redis, run self-asserting example
 ```
 
+The example asserts cross-replica sharing, key-prefix isolation, the Redis key
+layout/TTL, id rotation and idle expiry, then exits non-zero on any mismatch.
+
+### 4.5 Test suite
+
+```bash
+go test ./...               # wiring/contract only; no Redis required
+```
+
+Unit tests cover config binding, bean registration and the `Store`'s
+`session.SessionStore` lift. They deliberately do not attempt real Redis
+behavior; that is what `example/check.sh` is for.
+
 ---
 
 ## 5. Troubleshooting
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| Boot fails `session-redis: instance "<n>" missing required property ...client` | instance without `client` | Set it to an existing `spring.go-redis.instances.<name>`. |
-| Boot fails wiring `*redis.Client` | `client` typo | Fix the name to match a `spring.go-redis.instances.<client>` entry. |
+| Boot fails `session-redis: instance "<n>" missing required property ...client` | instance without `client` | Set it to an existing `spring.redis.<name>`. |
+| Boot fails wiring `*gredis.Client` | `client` typo | Fix the name to match a `spring.redis.<client>` entry. |
 | Sessions shared across unrelated apps | same `key-prefix` (or default `session:`) on one Redis | Distinct `key-prefix` per app. |
 | Sessions never expire | `IdleTimeout` 0/negative on `Options` maps to Redis "no expiry" | Set a positive `IdleTimeout`. |
 | Sessions expire mid-activity despite requests | traffic bypasses the Manager's Middleware, so nothing slides the TTL | Every request through `mgr.Middleware` with an existing session re-saves and re-arms the window; make sure the middleware actually wraps the route. |

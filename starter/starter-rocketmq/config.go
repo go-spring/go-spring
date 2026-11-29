@@ -1,0 +1,97 @@
+/*
+ * Copyright 2025 The Go-Spring Authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package StarterRocketmq
+
+import (
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+)
+
+// ConnConfig is the connection-level half shared, by property name, by the
+// outbound (publisher) and inbound (consumer) sides. The two sides never share
+// a bean: each declared instance owns its own producer or consumer over these
+// keys.
+//
+// Fields are intentionally flat, mirroring rocketmq-client-go's option model:
+// the underlying library has no client-wide options struct — name servers,
+// credentials and instance name are repeated on every producer/consumer — so
+// the [DefaultDriver] turns these keys into producer and consumer options at
+// construction.
+type ConnConfig struct {
+	// Backend names this instance's implementation; only backend=rocketmq entries
+	// are claimed by this starter.
+	Backend string `value:"${backend}" expr:"$ == 'rocketmq'"`
+
+	// Driver names the [Driver] bean that assembles this instance, selected by
+	// bean name. Empty means the by-type Driver bean: a company's bean when one
+	// is provided, otherwise the bundled [DefaultDriver].
+	Driver string `value:"${driver:=?}"`
+
+	// NameServers is the RocketMQ NameServer address list,
+	// e.g., "127.0.0.1:9876". At least one address is required.
+	NameServers []string `value:"${name-servers}" expr:"len($) > 0"`
+
+	// InstanceName distinguishes multiple client instances running in the same
+	// process or on the same host. Leave empty for the SDK default ("DEFAULT").
+	// Set it (e.g., to the PID) when several producers/consumers must not share
+	// one underlying remoting client.
+	InstanceName string `value:"${instance-name:=}"`
+
+	// AccessKey is the ACL access key. Both AccessKey and SecretKey must be set
+	// together to enable credentials; leave both empty to disable ACL.
+	AccessKey string `value:"${access-key:=}"`
+
+	// SecretKey is the ACL secret key that pairs with AccessKey.
+	SecretKey string `value:"${secret-key:=}"`
+
+	// Ping enables the startup connectivity probe: when true a TCP dial is
+	// issued against the first reachable NameServer address right after the
+	// client is built, so a wrong address list fails startup instead of
+	// surfacing on the first produce/consume. Default is false: a name server
+	// that is not up yet must not block the application from starting;
+	// connectivity problems surface on first use instead. Set true to restore
+	// fail-fast behaviour. RocketMQ's remoting layer connects lazily and would
+	// otherwise swallow the error until the first produce/consume.
+	Ping bool `value:"${ping:=false}"`
+}
+
+// PublisherConfig configures one outbound instance. The embedded
+// [resilience.TimeoutRetry] is this instance's STATIC timeout/retry baseline,
+// seeded into the governance channel at construction: the policy a publish runs
+// under when the pushed document names no rule for this label.
+//
+// Retry stays zero (exactly once) by default ON PURPOSE: publishing is not
+// idempotent, so a retry here is a second message. A document that wants one
+// must declare it explicitly; the SDK's own `retry` is the other place, and
+// the two multiply when both are non-zero — pick one.
+type PublisherConfig struct {
+	ConnConfig
+
+	resilience.TimeoutRetry
+}
+
+// ConsumerConfig configures one inbound instance. Group is the RocketMQ
+// consumer group (clustering mode, i.e. competing consumers within the group);
+// it is required. Sources are the topics consumed within the group.
+type ConsumerConfig struct {
+	ConnConfig
+
+	// Group is the consumer group id, required.
+	Group string `value:"${group}" expr:"$ != ''"`
+
+	// Topics are the topics to consume, at least one required.
+	Topics []string `value:"${topics}" expr:"len($) > 0"`
+}

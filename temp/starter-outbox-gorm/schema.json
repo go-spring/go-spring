@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "spring.outbox",
+  "type": "object",
+  "description": "One relay per instance directly under spring.outbox.<name>. Every entry must declare backend=gorm; entries naming another implementation are ignored by this starter and never validated against this schema.",
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "backend": {
+        "type": "string",
+        "const": "gorm",
+        "description": "Marks this entry as owned by this starter; required."
+      }
+    }
+  }
+}

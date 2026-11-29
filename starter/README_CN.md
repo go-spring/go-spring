@@ -88,8 +88,8 @@ starter 只贡献各自的 `Registry`。
 
 | Starter | 底层库 | 说明 |
 | --- | --- | --- |
-| `starter-websocket` | [gorilla/websocket](https://github.com/gorilla/websocket) | 提供 `*websocket.Upgrader` |
-| `starter-websocket-coder` | [coder/websocket](https://github.com/coder/websocket) | 提供 `*websocket.AcceptOptions` |
+| `starter-websocket-gorilla` | [gorilla/websocket](https://github.com/gorilla/websocket) | WebSocket 升级能力（`backend=gorilla`） |
+| `starter-websocket-coder` | [coder/websocket](https://github.com/coder/websocket) | WebSocket 升级能力（`backend=coder`） |
 | `starter-goframe/ws` | [gogf/gf](https://github.com/gogf/gf) | 基于 `*ghttp.Server` 的 WebSocket 升级 |
 | `starter-kratos/ws` | [tx7do/kratos-transport](https://github.com/tx7do/kratos-transport) | kratos WebSocket 传输服务 |
 
@@ -104,7 +104,6 @@ starter 只贡献各自的 `Registry`。
 | `starter-mongodb` | [mongo-driver/v2](https://go.mongodb.org/mongo-driver/v2) | MongoDB 文档数据库 |
 | `starter-neo4j` | [neo4j-go-driver](https://github.com/neo4j/neo4j-go-driver) | Neo4j 图数据库 |
 | `starter-elasticsearch` | [go-elasticsearch](https://github.com/elastic/go-elasticsearch) | Elasticsearch 搜索引擎 |
-| `starter-influxdb` | [influxdb-client-go/v2](https://github.com/influxdata/influxdb-client-go) | InfluxDB 2.x 时序数据库 |
 | `starter-tdengine` | [driver-go/v3 (taosWS)](https://github.com/taosdata/driver-go) | TDengine 时序数据库（websocket，零 CGO） |
 | `starter-cassandra` | [gocql](https://github.com/gocql/gocql) | Cassandra / ScyllaDB 宽表数据库 |
 
@@ -112,9 +111,7 @@ starter 只贡献各自的 `Registry`。
 
 | Starter | 底层库 | 说明 |
 | --- | --- | --- |
-| `starter-go-redis` | [go-redis](https://github.com/redis/go-redis) | Redis 客户端 |
 | `starter-redigo` | [redigo](https://github.com/gomodule/redigo) | Redis 客户端（另一驱动实现） |
-| `starter-memcached` | [gomemcache](https://github.com/bradfitz/gomemcache) | Memcached 客户端 |
 | `starter-bigcache` | [BigCache](https://github.com/allegro/bigcache) | 进程内、GC 友好的内存缓存 |
 
 ## 消息队列
@@ -122,12 +119,11 @@ starter 只贡献各自的 `Registry`。
 | Starter | 底层库 | 领域 |
 | --- | --- | --- |
 | `starter-kafka` | [twmb/franz-go](https://github.com/twmb/franz-go) | Kafka |
-| `starter-kafka-sarama` | [IBM/sarama](https://github.com/IBM/sarama) | Kafka（另一驱动实现，共用 `spring.kafka` 前缀） |
 | `starter-pulsar` | [apache/pulsar-client-go](https://github.com/apache/pulsar-client-go) | Apache Pulsar |
 | `starter-rocketmq` | [rocketmq-client-go/v2](https://github.com/apache/rocketmq-client-go) | Apache RocketMQ 4.x/5.x（NameServer 协议）；自带 `messaging.Driver` |
 | `starter-rabbitmq` | [amqp091-go](https://github.com/rabbitmq/amqp091-go) | RabbitMQ |
 | `starter-nats` | [nats.go](https://github.com/nats-io/nats.go) | NATS 核心消息 + JetStream（纯 Go） |
-| `starter-mqtt` | [paho.mqtt.golang](https://github.com/eclipse/paho.mqtt.golang) | MQTT |
+| `starter-mqtt` | [eclipse/paho.golang](https://github.com/eclipse/paho.golang) | MQTT 5 |
 
 ## 对象存储
 

@@ -161,7 +161,6 @@ Go-Spring provides some common infrastructure component Starters out of the box,
 | Starter | Description |
 |---------|------|
 | `starter-gorm-mysql` | MySQL integration, based on GORM |
-| `starter-go-redis` | Redis integration, based on go-redis |
 | `starter-redigo` | Redis integration, based on redigo |
 | Built-in HTTP Server | See [Built-in HTTP Server](/en/docs/2.guides/05-http-server.md) |
 | `starter-pprof` | pprof performance profiling service |

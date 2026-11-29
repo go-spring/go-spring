@@ -32,17 +32,14 @@ import (
 )
 
 func init() {
-	// Register multiple TDengine clients as a group, one per entry under
-	// "${spring.tdengine}". A gs.Module (rather than gs.Group) is used so each
-	// instance's *Client bean can be paired with a health.Indicator registered
-	// under the same name — and to attach the file:line of this registration
-	// to the bean for diagnostics.
-	gs.Module(gs.OnProperty("spring.tdengine.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an instance does not define falls back to the family-wide
-		// "default" bucket: spring.tdengine.default.<k> is the value every
-		// instance inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.tdengine.instances", "spring.tdengine.default")
-		return conf.BindEach(p, "${spring.tdengine.instances}", func(name string, c Config) error {
+	// Register one TDengine client per entry under "${spring.tdengine}". The
+	// prefix names the implementation, so no `backend` discriminator is needed:
+	// every entry is an instance. A gs.Module (rather than gs.Group) is used so
+	// each instance's *Client bean can be paired with a health.Indicator
+	// registered under the same name — and to attach the file:line of this
+	// registration to the bean for diagnostics.
+	gs.Module(gs.OnProperty("spring.tdengine"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.tdengine}", func(name string, c Config) error {
 			// The wrapper bean owns the resilience executor, so the ctor
 			// applies it while building the client (with the injected governance
 			// beans) and Destroy tears it down. The Driver bean is
@@ -53,7 +50,7 @@ func init() {
 			// does not exist fails loud.
 			r.Provide(newClient,
 				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.TagArg("${spring.tdengine.instances."+name+".driver:=${spring.tdengine.default.driver:=?}}")),
+				gs.IndexArg(2, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
 			).Name(name).Destroy((*Client).Destroy).Caller(1)

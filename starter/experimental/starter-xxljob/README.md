@@ -23,10 +23,13 @@ import _ "go-spring.org/starter-xxljob"
 
 ### 2. Configure
 
+The prefix names the implementation, so every entry under `spring.xxljob` is an
+instance; there is no `backend` discriminator.
+
 ```properties
-spring.xxljob.instances.a.app-name=go-spring-demo
-spring.xxljob.instances.a.admin-addresses=http://127.0.0.1:8080/xxl-job-admin
-spring.xxljob.instances.a.port=9999
+spring.xxljob.a.app-name=go-spring-demo
+spring.xxljob.a.admin-addresses=http://127.0.0.1:8080/xxl-job-admin
+spring.xxljob.a.port=9999
 ```
 
 ### 3. Inject & register a handler
@@ -54,8 +57,10 @@ func (s *Service) Init() error {
 
 ## Advanced Features
 
-**Multiple executors** — additional `spring.xxljob.instances.<name>` entries, each with
-its own callback port and handler registry.
+**Multiple executors** — additional `spring.xxljob.<name>` entries, each with its
+own callback port and handler registry. The prefix names the implementation, so
+every entry is an instance and is bound directly (`conf.BindEach`): there is no
+family-wide default bucket and no per-key fallback.
 
 ## Design Notes
 

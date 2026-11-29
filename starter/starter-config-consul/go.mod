@@ -3,6 +3,7 @@ module go-spring.org/starter-config-consul
 go 1.26.1
 
 require (
+	go-spring.org/starter-consul v0.0.0
 	github.com/hashicorp/consul/api v1.34.1
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
@@ -59,4 +60,7 @@ require (
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
 
-replace go-spring.org/cloud => ../../cloud
+replace (
+	go-spring.org/cloud => ../../cloud
+	go-spring.org/starter-consul => ../starter-consul
+)

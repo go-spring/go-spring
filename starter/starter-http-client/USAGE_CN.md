@@ -8,10 +8,12 @@
 [W3C Trace Context / OTel](https://opentelemetry.io/docs/specs/otel/trace/)**——本文只写
 go-spring 增量:分派、服务发现/负载均衡、韧性/治理、可观测。
 
-**激活条件**:只有存在至少一个 `spring.http-client.instances.<name>.*` 配置项时才安装进程级 transport
-(`gs.OnProperty("spring.http-client.instances")`,starter.go:60)。每个配置项成为一个 route bean——
-以条目名命名,持有自己的 target(addr 或 service-name)与装配好的 transport——由路由表
-收集。韧性/故障策略不在这里配置——进程级 `spring.governance.*`(见 cloud/governance/controlplane/source 的 USAGE_CN.md)。
+**激活条件**:模块由 `gs.OnProperty("spring.http-client")` 激活,并用
+`conf.BindEach("${spring.http-client}")` 绑定每个条目(starter.go)。前缀即实现名,因此没有
+`backend` 判别字段。每个 `spring.http-client.<name>` 配置项成为一个 route bean——以条目名命名,
+持有自己的 target(addr 或 service-name)与装配好的 transport——由路由表收集。韧性/故障策略
+不在这里配置——进程级 `spring.governance.*`(见 cloud/governance/controlplane/source 的
+USAGE_CN.md)。
 
 ---
 
@@ -114,17 +116,17 @@ lb     := &proto.Client{Target: "greet-svc"}          // 发现模式
 # proto.Client 只持有 Target,切换寻址方式纯靠改配置。
 
 # (1) 直连:钉死到单个后端实例,不走发现。
-spring.http-client.instances.direct.addr=127.0.0.1:9471
+spring.http-client.direct.addr=127.0.0.1:9471
 
 # (2) 服务发现 + 负载均衡:按逻辑服务名路由。
 # LB 策略与端点剔除是该 entry 的治理规则(spring.governance.client.loadbalance.services[N].balancer / .request-failures),
 # 不是这里的 key —— 见下文。
-spring.http-client.instances.discovered.service-name=greet-svc
-spring.http-client.instances.discovered.discovery=static
+spring.http-client.discovered.service-name=greet-svc
+spring.http-client.discovered.discovery=static
 
 # (3) 韧性守卫路由:策略在进程级 spring.governance.* 下。
 # 内置 DefaultDriver 连续失败 2 次后熔断,持续 30s。
-spring.http-client.instances.guarded.addr=127.0.0.1:9473
+spring.http-client.guarded.addr=127.0.0.1:9473
 # NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.governance.client.resilience.error-threshold=2
 spring.governance.client.resilience.open-duration=30s
@@ -154,13 +156,14 @@ kill %1
 
 ```
 import starter-http-client
-  └─ gs.Module(gs.OnProperty("spring.http-client.instances"))       [starter.go:60]
+  └─ gs.Module(gs.OnProperty("spring.http-client"), BindEach)   [starter.go]
+        │  每个条目都是实例（无 backend 判别字段）
         │
 gs.Run()
-  ├─ 配置绑定:conf.BindEach(${spring.http-client.instances}) → 每个 <name> 一个 Config
+  ├─ 配置绑定:每个 ${spring.http-client.<name>} → Config
   │    validate() 快速失败:addr|service-name 二选一;service-name 必须配
-  │    discovery(config.go:79)
-  ├─ installDispatch:conf.BindEach 逐条 provide 一个 route bean
+  │    discovery(config.go)
+  ├─ installDispatch:每个条目 provide 一个 route bean
   │    (assembleTransport() → route{target, rt});路由表将其收集起来,并替换
   │    httpclt.DoRequest 为一个按调用方 Metadata.Target 取 route 的 hook。
   │    日志:"http client initialized, routes=N"
@@ -239,10 +242,10 @@ gs.Run()
 传输装配由 `Driver`(接口,driver.go)负责。每条配置项都经其自身选择的 Driver 装配(在
 `assembleTransport` 内解析)。Driver 是**可选容器 bean**,其构造函数返回
 `StarterHTTPClient.Driver`;未提供时 starter 回退到内置的 `DefaultDriver`(标准
-starter-http-client/httpx 装配)。选择与其它 client starter 一样分两级解析:
-`spring.http-client.instances.<name>.driver = <bean 名>` 指定该实例的 Driver bean,缺省回退到
-家族级 `spring.http-client.default.driver = <bean 名>`,再缺省则按类型注入唯一 Driver bean。
-指定的 bean 不存在则启动失败;因此不同实例可以走不同 driver:
+starter-http-client/httpx 装配)。选择按条目解析:
+`spring.http-client.<name>.driver = <bean 名>` 指定该实例的 Driver bean;`?`(默认)表示存在时
+按类型注入唯一 Driver bean。没有家族级回退。指定的 bean 不存在则启动失败;因此不同实例可以走
+不同 driver:
 
 ```go
 func init() {
@@ -261,14 +264,15 @@ func init() {
 
 ## 3. 逐 key 行为参考
 
-`spring.http-client.instances.<name>.*` 下的 key(已用 `grep -rhoE 'value:"[^"]+"'` 双向核对,
+`spring.http-client.<name>.*` 下的 key(已用 `grep -rhoE 'value:"[^"]+"'` 双向核对,
 两边均无多余项):
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
+| `driver` | string | `?` | Driver bean 名。`?` 表示存在时按类型注入（公司 `Driver` 或内置 `DefaultDriver`）；写名字则注入该 bean，不存在则启动失败。 | bean 名未知 → 启动报错。 |
 | `addr` | string | "" | 直连模式:`fixedHostTransport` 把每个请求钉到该 host:port。可与 `service-name` 同配,此时 service-name 只是纯治理 label(不触发发现)。 | 都不配 → 快速失败 "one of addr or service-name is required"。 |
 | `service-name` | string | "" | 发现模式:经指定后端解析的逻辑名;只要设置了就同时是治理 service label(发现与直连模式皆是)。配了 `addr` 时它不是发现目标。 | 都不配 → 快速失败;只配 service-name 不配 `addr`/`discovery` → 快速失败。 |
-| `discovery` | string | "" | 发现后端 bean 名(bean 名=标签，由 discovery starter 注册)。未配置时回退 `${spring.http-client.default.discovery}`。`service-name` 未配 `addr` 时必填(config.go validate)。 | 两层都缺失 → 快速失败。名字未知 → 装配期报错并列出已注册 bean(starter.go newRoute)。 |
+| `discovery` | string | "" | 发现后端 bean 名(bean 名=标签，由 discovery starter 注册)。条目直接指名后端，没有家族级回退。`service-name` 未配 `addr` 时必填(config.go validate)。 | 缺失 → 快速失败。名字未知 → 装配期报错并列出已注册 bean(starter.go newRoute)。 |
 | `observability.level` | string | brief | executor 包裹层的访问日志开关:off / brief / detailed(observe/config.go:50)。 | brief 默认**开**——预期每次受保护调用一条日志。 |
 | `observability.maxArgBytes` | int | 512 | 日志中参数截断长度。 | 大 body 被静默截断。 |
 | `observability.skipOps` | []string | "" | 不记访问日志的操作名。 | |

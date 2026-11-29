@@ -2,41 +2,35 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "spring.milvus",
   "type": "object",
-  "description": "Two buckets: spring.milvus.default holds family-wide values (each overridable per instance), spring.milvus.instances.<name> holds one entry per named instance. No other key belongs directly under spring.milvus.",
-  "properties": {
-    "instances": {
-      "type": "object",
-      "description": "One entry per instance; the key is the bean name, and any name is legal.",
-      "additionalProperties": {
-        "type": "object",
-        "properties": {
-          "addr": {
-            "type": "string",
-            "description": "Milvus gRPC endpoint, host:19530"
-          },
-          "database": {
-            "type": "string",
-            "default": "default"
-          },
-          "username": {
-            "type": "string",
-            "default": ""
-          },
-          "password": {
-            "type": "string",
-            "default": ""
-          },
-          "ping": {
-            "type": "boolean",
-            "default": false,
-            "description": "Startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable. Default false: not being up yet must not block startup."
-          },
-          "health": {
-            "type": "boolean",
-            "default": true,
-            "description": "Whether the starter contributes a health.Indicator bean for this instance. Default true; set false to leave this instance out of the aggregated health report."
-          }
-        }
+  "description": "One entry per instance, each directly under spring.milvus.<name>. The prefix names the implementation; every entry is an instance, with no backend discriminator.",
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "addr": {
+        "type": "string",
+        "description": "Milvus gRPC endpoint, host:19530"
+      },
+      "database": {
+        "type": "string",
+        "default": "default"
+      },
+      "username": {
+        "type": "string",
+        "default": ""
+      },
+      "password": {
+        "type": "string",
+        "default": ""
+      },
+      "ping": {
+        "type": "boolean",
+        "default": false,
+        "description": "Startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable. Default false: not being up yet must not block startup."
+      },
+      "health": {
+        "type": "boolean",
+        "default": true,
+        "description": "Whether the starter contributes a health.Indicator bean for this instance. Default true; set false to leave this instance out of the aggregated health report."
       }
     }
   }

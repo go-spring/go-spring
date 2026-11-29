@@ -40,7 +40,7 @@ func (d *recordingDriver) CreateClient(ctx context.Context, name string, c Confi
 // application provides none.
 func TestInstanceWiring(t *testing.T) {
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.bigcache.instances.hot.shards", "16")
+		app.Property("spring.bigcache.hot.shards", "16")
 	}).RunTest(t, func(ts *struct {
 		Hot    *Cache       `autowire:"hot"`
 		Facade *cache.Cache `autowire:"bigcache:hot"`
@@ -71,7 +71,7 @@ func TestInstanceWiring(t *testing.T) {
 func TestProvidedDriverIsUsed(t *testing.T) {
 	d := &recordingDriver{}
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.bigcache.instances.hot.shards", "16")
+		app.Property("spring.bigcache.hot.shards", "16")
 		app.Provide(func() Driver { return d })
 	}).RunTest(t, func(ts *struct {
 		Hot *Cache `autowire:"hot"`
@@ -91,8 +91,8 @@ func TestProvidedDriverIsUsed(t *testing.T) {
 func TestNamedDriverSelection(t *testing.T) {
 	var plain, corp recordingDriver
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.bigcache.instances.hot.shards", "16")
-		app.Property("spring.bigcache.instances.hot.driver", "corp")
+		app.Property("spring.bigcache.hot.shards", "16")
+		app.Property("spring.bigcache.hot.driver", "corp")
 		app.Provide(func() Driver { return &plain }).Name("plain")
 		app.Provide(func() Driver { return &corp }).Name("corp")
 	}).RunTest(t, func(ts *struct {
@@ -103,25 +103,6 @@ func TestNamedDriverSelection(t *testing.T) {
 		}
 		if corp.calls != 1 || plain.calls != 0 {
 			t.Fatalf("named selection dispatched to corp=%d plain=%d, want 1 and 0", corp.calls, plain.calls)
-		}
-	})
-}
-
-// TestFamilyDefaultBucket pins the fallback every instance inherits: a key an
-// entry does not define is read from spring.bigcache.default.* — here so that an
-// entry carrying only a name is still fully configured.
-func TestFamilyDefaultBucket(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.bigcache.default.shards", "16")
-		app.Property("spring.bigcache.instances.hot.life-window", "1m")
-	}).RunTest(t, func(ts *struct {
-		Hot *Cache `autowire:"hot"`
-	}) {
-		if ts.Hot == nil {
-			t.Fatal("expected the instance bean to be built from the inherited defaults")
-		}
-		if err := ts.Hot.Set(context.Background(), "k", []byte("v")); err != nil {
-			t.Fatalf("Set: %v", err)
 		}
 	})
 }

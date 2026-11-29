@@ -26,16 +26,17 @@ import (
 	"go-spring.org/stdlib/testing/assert"
 )
 
-// TestExportsValidatorSeam proves the wiring: with spring.security.jwt.instances
-// armed, the authenticator is exported as security.TokenValidator under its
-// config sub-key name, so an application injects the seam — and composes it with
-// a server family's Authenticate middleware — without naming a concrete type.
-// The concrete *Authenticator stays injectable for callers that need Wrap.
+// TestExportsValidatorSeam proves the wiring: with a spring.security.jwt.api
+// entry, the authenticator is exported as
+// security.TokenValidator under its config sub-key name, so an application
+// injects the seam — and composes it with a server family's Authenticate
+// middleware — without naming a concrete type. The concrete *Authenticator stays
+// injectable for callers that need Wrap.
 func TestExportsValidatorSeam(t *testing.T) {
 	const secret = "topsecret"
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.security.jwt.instances.api.secret", secret)
-		app.Property("spring.security.jwt.instances.api.issuer", "iss-a")
+		app.Property("spring.security.jwt.api.secret", secret)
+		app.Property("spring.security.jwt.api.issuer", "iss-a")
 	}).RunTest(t, func(ts *struct {
 		Validator security.TokenValidator `autowire:"api"`
 		Concrete  *Authenticator          `autowire:"api"`
@@ -62,7 +63,7 @@ func TestExportsValidatorSeam(t *testing.T) {
 }
 
 // TestInertWithoutConfig locks the enable switch: importing the starter with no
-// "${spring.security.jwt.instances}" entry registers no validator at all.
+// "${spring.security.jwt}" entry registers no validator at all.
 func TestInertWithoutConfig(t *testing.T) {
 	gs.Web(false).RunTest(t, func(ts *struct {
 		Validator security.TokenValidator `autowire:"?"`

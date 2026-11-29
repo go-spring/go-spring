@@ -39,24 +39,12 @@ type Settings struct {
 	// stay parked for reuse. Parked beyond it are closed.
 	MaxIdle int `value:"${max-idle:=5}" expr:"int($) >= 0"`
 
-	// DialTimeout bounds one dial. It bounds the dial only — waiting for a
-	// free slot is a wait knob, which drivers name differently and keep in
-	// their own config.
-	DialTimeout time.Duration `value:"${dial-timeout:=5s}" expr:"int($) >= 0"`
-
-	// MaxLifetime is how long a connection may serve before it is retired on
-	// release — under the family's own pool the idle-lifetime, under a driver
-	// with a reuse cap the connection's max lifetime. Shorter values make
-	// traffic switching during discovery updates smoother.
+	// MaxLifetime is how long a connection may serve before it is retired —
+	// its TOTAL age, not how long it has sat idle: a connection under constant
+	// load is rotated too, which is what keeps a failover, restart or
+	// discovery update from leaving a stale connection serving. The family's
+	// pool enforces it on release and on reuse; a driver with a native reuse
+	// cap maps it onto that. Shorter values make traffic switching during
+	// discovery updates smoother. 0 disables the cap.
 	MaxLifetime time.Duration `value:"${max-lifetime:=2m}" expr:"int($) >= 0"`
-
-	// MetricsEnabled toggles this pool's metrics: whether the starter registers its
-	// snapshot source with the family's [Observer]. It defaults to true —
-	// the default Observer rides the globals starter-otel installs and is a
-	// no-op without it, so leaving it on is the zero-config opt-in. It is a
-	// hard per-pool kill switch, distinct from the GLOBAL observability.*
-	// keys (which configure the access-log level shared across ALL client
-	// starters). Per-command spans are the resilience layer's, never toggled
-	// here.
-	MetricsEnabled bool `value:"${metrics.enabled:=true}"`
 }

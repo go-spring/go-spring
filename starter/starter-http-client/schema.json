@@ -2,71 +2,55 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "spring.http-client",
   "type": "object",
-  "description": "Two buckets: spring.http-client.default holds family-wide values (each overridable per instance), spring.http-client.instances.<name> holds one client per named entry. No other key belongs directly under spring.http-client.",
-  "properties": {
-    "default": {
-      "type": "object",
-      "description": "Family-wide values, each overridable by an instance.",
-      "properties": {
-        "driver": {
-          "type": "string",
-          "default": "",
-          "description": "Names the Driver bean that assembles every instance's transport unless an instance names its own. Empty injects the single Driver bean by type (nil-safe fallback to DefaultDriver); set to a bean name to select one explicitly — naming a missing bean fails startup."
-        }
-      }
-    },
-    "instances": {
-      "type": "object",
-      "description": "One client per entry; the key is the bean name, and any name is legal.",
-      "additionalProperties": {
+  "description": "One client per named entry: the spring.http-client prefix names the implementation, so every spring.http-client.<name> block is an instance and contributes one route. There is no backend discriminator, and no family-wide default bucket.",
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "driver": {
+        "type": "string",
+        "default": "?",
+        "description": "Names the Driver bean that assembles this entry's transport. Empty (the default \"?\") injects the single Driver bean by type when one is provided, otherwise the bundled DefaultDriver; naming a missing bean fails startup."
+      },
+      "addr": {
+        "type": "string",
+        "default": ""
+      },
+      "service-name": {
+        "type": "string",
+        "default": ""
+      },
+      "discovery": {
+        "type": "string",
+        "default": "",
+        "description": "Discovery backend bean name that resolves service-name. Required when service-name is set without addr; there is no family-wide fallback."
+      },
+      "tls": {
         "type": "object",
+        "description": "Per-entry TLS config; wired into the transport's TLS config when enabled",
         "properties": {
-          "addr": {
+          "enabled": {
+            "type": "boolean",
+            "default": false
+          },
+          "cert-file": {
             "type": "string",
             "default": ""
           },
-          "service-name": {
+          "key-file": {
             "type": "string",
             "default": ""
           },
-          "discovery": {
+          "ca-file": {
             "type": "string",
             "default": ""
           },
-          "driver": {
+          "server-name": {
             "type": "string",
-            "default": "",
-            "description": "Names the Driver bean that assembles this instance's transport, overriding spring.http-client.default.driver. Empty falls back to the family-wide default, then to the single Driver bean by type."
+            "default": ""
           },
-          "tls": {
-            "type": "object",
-            "description": "Per-entry TLS config; wired into the transport's TLS config when enabled",
-            "properties": {
-              "enabled": {
-                "type": "boolean",
-                "default": false
-              },
-              "cert-file": {
-                "type": "string",
-                "default": ""
-              },
-              "key-file": {
-                "type": "string",
-                "default": ""
-              },
-              "ca-file": {
-                "type": "string",
-                "default": ""
-              },
-              "server-name": {
-                "type": "string",
-                "default": ""
-              },
-              "insecure-skip-verify": {
-                "type": "boolean",
-                "default": false
-              }
-            }
+          "insecure-skip-verify": {
+            "type": "boolean",
+            "default": false
           }
         }
       }

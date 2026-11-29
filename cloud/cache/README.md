@@ -3,21 +3,22 @@
 [English](README.md) | [中文](README_CN.md)
 
 `cache` is a key/value caching abstraction with pluggable backends. You
-declare the cache in config (`spring.cache`); a backend starter (go-redis,
-redigo, bigcache, memcached) supplies the implementation.
+declare the cache in config (`spring.cache`); a backend starter (redigo,
+bigcache) supplies the implementation.
 
 ## Quick start
 
-With starter-go-redis:
+With starter-redigo:
 
 ```properties
 # a redis client bean named "main"
-spring.go-redis.instances.main.addr=127.0.0.1:6379
+spring.redis.main.backend=redigo
+spring.redis.main.addr=127.0.0.1:6379
 # expose it as a cache.Cache bean named "main"
-spring.cache.primary.driver=go-redis:main
+spring.cache.primary.driver=redigo:main
 ```
 
-Other drivers: `redigo:<pool>`, `bigcache:<instance>`, `memcached:<client>`.
+Other drivers: `redigo:<pool>`, `bigcache:<instance>`.
 The beanID after the colon names the backend client bean to wrap, and the
 cache bean is registered under the same name, so inject it by that name. The
 `spring.cache.<key>` slot is just an iteration key; the beanID is the cache's
@@ -62,8 +63,8 @@ if errors.Is(err, cache.ErrMiss) {
 ### TTL semantics
 
 The ttl is a whole number of seconds; a non-positive value means the entry does
-not expire. Every backend that supports per-entry ttl (go-redis, redigo,
-memcached) applies it. bigcache cannot - it expires entries by the global
+not expire. A backend that supports per-entry ttl (redigo) applies it.
+bigcache cannot - it expires entries by the global
 `LifeWindow` set at construction - so it ignores the argument and says so in
 its own docs; it does not panic.
 
@@ -128,10 +129,10 @@ Hollowing a client into an `InnerCache`-headed chain — an interface the wrappe
 internals run through — applies only to a component whose **raw client is
 delivered as a concrete type**. That is the whole judgement:
 
-- **Concrete type** (a `*bigcache.BigCache`, a memcached client) → hollow it out,
+- **Concrete type** (a `*bigcache.BigCache`) → hollow it out,
   exposing an `InnerCache` interface as the single seam the chain is built on.
-- **Already an interface, or carrying a native hook** (go-redis's
-  `UniversalClient`, gRPC's `ClientConn`, a gorm `Plugin`, mongo's
+- **Already an interface, or carrying a native hook** (redigo's
+  `Conn`, gRPC's `ClientConn`, a gorm `Plugin`, mongo's
   `CommandMonitor`, kgo's `kotel`) → wrap or use the hook directly; the user can
   already build their own onion, so a second seam is duplicate construction.
 

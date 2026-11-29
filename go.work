@@ -51,16 +51,6 @@ use (
 	./starter/experimental/starter-batch/example
 	./starter/experimental/starter-casbin
 	./starter/experimental/starter-casbin/example
-	./starter/experimental/starter-cassandra
-	./starter/experimental/starter-cassandra/example
-	./starter/experimental/starter-config-bus
-	./starter/experimental/starter-config-bus/example
-	./starter/experimental/starter-config-bus/example-otel
-	./starter/experimental/starter-elasticsearch
-	./starter/experimental/starter-elasticsearch/example
-	./starter/experimental/starter-elasticsearch/example-cloudnative
-	./starter/experimental/starter-elasticsearch/example-load
-	./starter/experimental/starter-elasticsearch/example-otel
 	./starter/experimental/starter-gateway
 	./starter/experimental/starter-gateway/example
 	./starter/experimental/starter-gateway/example-otel
@@ -78,31 +68,10 @@ use (
 	./starter/experimental/starter-hertz
 	./starter/experimental/starter-hertz/example
 	./starter/experimental/starter-hertz/example-otel
-	./starter/experimental/starter-influxdb
-	./starter/experimental/starter-influxdb/example
-	./starter/experimental/starter-kafka
-	./starter/experimental/starter-kafka-sarama
-	./starter/experimental/starter-kafka-sarama/example
-	./starter/experimental/starter-kafka-sarama/example-otel
-	./starter/experimental/starter-kafka/example
-	./starter/experimental/starter-kafka/example-cloudnative
-	./starter/experimental/starter-kafka/example-otel
 	./starter/experimental/starter-kitex
 	./starter/experimental/starter-kitex/example
 	./starter/experimental/starter-kitex/example-otel
 	./starter/experimental/starter-kratos
-	./starter/experimental/starter-lock-consul
-	./starter/experimental/starter-lock-consul/example
-	./starter/experimental/starter-lock-consul/example-otel
-	./starter/experimental/starter-lock-etcd
-	./starter/experimental/starter-lock-etcd/example
-	./starter/experimental/starter-lock-etcd/example-otel
-	./starter/experimental/starter-lock-k8s
-	./starter/experimental/starter-lock-k8s/example
-	./starter/experimental/starter-lock-memory
-	./starter/experimental/starter-lock-redis
-	./starter/experimental/starter-lock-redis/example
-	./starter/experimental/starter-lock-redis/example-otel
 	./starter/experimental/starter-lua-filter
 	./starter/experimental/starter-lua-filter/example
 	./starter/experimental/starter-mail
@@ -112,13 +81,6 @@ use (
 	./starter/experimental/starter-migration-goose/example
 	./starter/experimental/starter-milvus
 	./starter/experimental/starter-milvus/example
-	./starter/experimental/starter-mongodb
-	./starter/experimental/starter-mongodb/example
-	./starter/experimental/starter-mongodb/example-cloudnative
-	./starter/experimental/starter-mongodb/example-load
-	./starter/experimental/starter-mongodb/example-otel
-	./starter/experimental/starter-mqtt
-	./starter/experimental/starter-mqtt/example
 	./starter/experimental/starter-neo4j
 	./starter/experimental/starter-neo4j/example
 	./starter/experimental/starter-neo4j/example-cloudnative
@@ -131,19 +93,6 @@ use (
 	./starter/experimental/starter-oauth2-resource-server/example
 	./starter/experimental/starter-oauth2-server
 	./starter/experimental/starter-oauth2-server/example
-	./starter/experimental/starter-outbox-gorm
-	./starter/experimental/starter-outbox-gorm/example
-	./starter/experimental/starter-pulsar
-	./starter/experimental/starter-pulsar/example
-	./starter/experimental/starter-pulsar/example-otel
-	./starter/experimental/starter-rabbitmq
-	./starter/experimental/starter-rabbitmq/example
-	./starter/experimental/starter-rabbitmq/example-otel
-	./starter/starter-ratelimit-redis
-	./starter/starter-ratelimit-redis/example
-	./starter/experimental/starter-rocketmq
-	./starter/experimental/starter-rocketmq/example
-	./starter/experimental/starter-rocketmq/example-otel
 	./starter/experimental/starter-s3
 	./starter/experimental/starter-s3/example
 	./starter/experimental/starter-security-jwt
@@ -178,6 +127,8 @@ use (
 	./starter/starter-bigcache
 	./starter/starter-bigcache/example
 	./starter/starter-bigcache/example-otel
+	./starter/starter-cassandra
+	./starter/starter-cassandra/example
 	./starter/starter-config-apollo
 	./starter/starter-config-apollo/example
 	./starter/starter-config-consul
@@ -193,6 +144,7 @@ use (
 	./starter/starter-config-nacos/example
 	./starter/starter-config-vault
 	./starter/starter-config-vault/example
+	./starter/starter-consul
 	./starter/starter-discovery-consul
 	./starter/starter-discovery-consul/example
 	./starter/starter-discovery-etcd
@@ -209,16 +161,16 @@ use (
 	./starter/starter-echo/example
 	./starter/starter-echo/example-cloudnative
 	./starter/starter-echo/example-otel
+	./starter/starter-elasticsearch
+	./starter/starter-elasticsearch/example
+	./starter/starter-elasticsearch/example-cloudnative
+	./starter/starter-elasticsearch/example-load
+	./starter/starter-elasticsearch/example-otel
+	./starter/starter-etcd
 	./starter/starter-gin
 	./starter/starter-gin/example
 	./starter/starter-gin/example-otel
 	./starter/starter-gin/example-resilience
-	./starter/starter-go-redis
-	./starter/starter-go-redis/example
-	./starter/starter-go-redis/example-cloudnative
-	./starter/starter-go-redis/example-load
-	./starter/starter-go-redis/example-otel
-	./starter/starter-go-redis/example-resilience
 	./starter/starter-gorm
 	./starter/starter-gorm-clickhouse
 	./starter/starter-gorm-clickhouse/example
@@ -254,13 +206,34 @@ use (
 	./starter/starter-http-client/example-otel
 	./starter/starter-http-server
 	./starter/starter-http-server/example
+	./starter/starter-k8s
+	./starter/starter-kafka
+	./starter/starter-kafka/example
+	./starter/starter-kafka/example-cloudnative
+	./starter/starter-kafka/example-otel
+	./starter/starter-lock-consul
+	./starter/starter-lock-consul/example
+	./starter/starter-lock-consul/example-otel
+	./starter/starter-lock-etcd
+	./starter/starter-lock-etcd/example
+	./starter/starter-lock-etcd/example-otel
+	./starter/starter-lock-k8s
+	./starter/starter-lock-k8s/example
+	./starter/starter-lock-memory
+	./starter/starter-lock-redis
+	./starter/starter-lock-redis/example
+	./starter/starter-lock-redis/example-otel
 	./starter/starter-luohua
 	./starter/starter-luohua/example
-	./starter/starter-memcached
-	./starter/starter-memcached/example
-	./starter/starter-memcached/example-cloudnative
-	./starter/starter-memcached/example-load
-	./starter/starter-memcached/example-otel
+	./starter/starter-mongodb
+	./starter/starter-mongodb/example
+	./starter/starter-mongodb/example-cloudnative
+	./starter/starter-mongodb/example-load
+	./starter/starter-mongodb/example-otel
+	./starter/starter-mqtt
+	./starter/starter-mqtt/example
+	./starter/starter-mqtt/example-otel
+	./starter/starter-nacos
 	./starter/starter-nats
 	./starter/starter-nats/example
 	./starter/starter-nats/example-otel
@@ -268,17 +241,28 @@ use (
 	./starter/starter-otel/example
 	./starter/starter-pprof
 	./starter/starter-pprof/example
+	./starter/starter-pulsar
+	./starter/starter-pulsar/example
+	./starter/starter-pulsar/example-otel
+	./starter/starter-rabbitmq
+	./starter/starter-rabbitmq/example
+	./starter/starter-rabbitmq/example-otel
+	./starter/starter-ratelimit-redis
+	./starter/starter-ratelimit-redis/example
 	./starter/starter-redigo
 	./starter/starter-redigo/example
 	./starter/starter-redigo/example-cloudnative
 	./starter/starter-redigo/example-load
 	./starter/starter-redigo/example-otel
+	./starter/starter-rocketmq
+	./starter/starter-rocketmq/example
+	./starter/starter-rocketmq/example-otel
 	./starter/starter-scheduler
 	./starter/starter-scheduler/example
 	./starter/starter-scheduler/example-otel
-	./starter/starter-websocket
 	./starter/starter-websocket-coder
 	./starter/starter-websocket-coder/example
-	./starter/starter-websocket/example
+	./starter/starter-websocket-gorilla
+	./starter/starter-websocket-gorilla/example
 	./stdlib
 )

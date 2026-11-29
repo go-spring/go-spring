@@ -26,7 +26,7 @@ import _ "go-spring.org/starter-bigcache"
 在项目的[配置文件](example/conf/app.properties)中添加 BigCache 配置，例如：
 
 ```properties
-spring.bigcache.instances.main.life-window=10m
+spring.bigcache.main.life-window=10m
 ```
 
 ### 3. 注入 BigCache 实例
@@ -43,7 +43,7 @@ type Service struct {
 
 注入的 bean 是 starter 的 `*Cache` 封装。Get/Set/Delete 走嵌入的 `InnerCache` 链条——
 观测层套在原生适配器之上——因此每个业务操作自己发射指标；其余原生方法（Stats、Len、
-Close 等）以纯委托形式重新导出，原生 `*bigcache.BigCache` 以 `Client` 字段只读交付；链条重组走包裹链头。这些调用不会被限流或熔断，也不写访问日志：进程内缓存没有需要保护的外部依赖，
+Close 等）以纯委托形式重新导出，原生 `*bigcache.BigCache` 保持私有；链条重组走包裹链头。这些调用不会被限流或熔断，也不写访问日志：进程内缓存没有需要保护的外部依赖，
 也没有进程外的调用需要记录。见[设计说明](README_CN.md#设计说明)。
 
 ### 4. 使用 BigCache 实例
@@ -76,7 +76,7 @@ value, err := s.Cache.Get(ctx, "key")
 
 * **支持多个 BigCache 实例**：你可以在配置文件中定义多个 BigCache 实例，并在项目中按名称引用它们。
 * **支持 BigCache 扩展**：你可以通过实现 `Driver` 接口来扩展 BigCache 的创建逻辑。当容器中存在多个
-  Driver bean 时，实例可按名指定：`spring.bigcache.instances.<name>.driver = <bean 名>`（留空 = 按类型注入唯一
+  Driver bean 时，实例可按名指定：`spring.bigcache.<name>.driver = <bean 名>`（留空 = 按类型注入唯一
   Driver bean；指定的 bean 不存在则启动失败）。
 * **可观测**：Get/Set/Delete 自己发射 `get`/`set`/`delete` span，以及 `bigcache.operation.total` 计数器与
   `bigcache.operation.duration` 直方图，标签为 `operation` × `status` × `instance`。

@@ -29,10 +29,13 @@ import (
 	"testing"
 	"time"
 
+	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/capability/circuitbreaker"
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
+	balancer "go-spring.org/cloud/loadbalance"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -267,6 +270,22 @@ func TestRetryableFalseStopsRetry(t *testing.T) {
 	})
 	assert.Error(t, err).NotNil()
 	assert.That(t, attempts).Equal(1)
+}
+
+// TestNoRetryContextStopsRetry proves a caller's [NoRetry] mark wins over a
+// policy that allows retries: the call runs ONCE even on a transient error,
+// and the error comes back verbatim. Only the retry is dropped — the timeout,
+// the breaker sample and the verdict on this one round are the same as ever.
+func TestNoRetryContextStopsRetry(t *testing.T) {
+	e := newBuiltin(t, TimeoutRetry{Retry: Retry{MaxRetries: 3}})
+	var attempts int
+	boom := transient{}
+	err := e.Execute(NoRetry(context.Background()), chain.Operation{Service: "svc"}, new(chain.Recorder), func(context.Context, *chain.Round) error {
+		attempts++
+		return boom
+	})
+	assert.That(t, attempts).Equal(1)
+	assert.That(t, err == boom).True()
 }
 
 type nonRetryableErr struct{}
@@ -1113,4 +1132,126 @@ func TestEveryGovernedCallRecordsAtLeastOneRound(t *testing.T) {
 		assert.Error(t, err).Nil()
 		assert.Number(t, len(rec.Rounds)).Equal(1)
 	})
+}
+
+// TestBreakerIgnoresAnswerErrors pins the AnswerError contract on the breaker:
+// a peer that answered with a protocol error is alive and serving, so repeated
+// bad commands never trip the circuit, and an answer breaks a streak an earlier
+// failure started.
+func TestBreakerIgnoresAnswerErrors(t *testing.T) {
+	e := newBuiltin(t, BreakerPolicy{ErrorThreshold: 2, OpenDuration: time.Hour})
+	answer := chain.AnswerError(errutil.Explain(nil, "WRONGTYPE"))
+	call := func(err error) error {
+		return e.Execute(context.Background(), chain.Operation{Service: "svc"}, new(chain.Recorder),
+			func(context.Context, *chain.Round) error { return err })
+	}
+
+	boom := errutil.Explain(nil, "boom")
+
+	// Answers never accumulate: the breaker stays closed.
+	for range 5 {
+		assert.Error(t, call(answer)).Is(answer)
+	}
+	// An answer clears the streak, so these two failures are separated by it and
+	// never become the consecutive pair the breaker counts.
+	assert.Error(t, call(boom)).Is(boom)
+	assert.Error(t, call(answer)).Is(answer)
+	assert.Error(t, call(boom)).Is(boom)
+	// Two consecutive real failures still trip it.
+	assert.Error(t, call(boom)).Is(boom)
+	assert.Error(t, call(answer)).Is(chain.ErrCircuitOpen)
+}
+
+// callBoom executes one failing round under e and returns what the caller saw.
+func callBoom(t *testing.T, e chain.Executor, err error) error {
+	t.Helper()
+	return e.Execute(context.Background(), chain.Operation{Service: "svc"}, new(chain.Recorder),
+		func(context.Context, *chain.Round) error { return err })
+}
+
+// nopObserver is a load-balancing tracker with observation off.
+type nopObserver struct{}
+
+func (nopObserver) Suspended(context.Context, string, string)     {}
+func (nopObserver) SuspendedDelta(context.Context, string, int64) {}
+
+// newTwoEndpointStack builds the real composition the breaker-above-addressing
+// design relies on: a governed two-endpoint pool, a retry of one, and a
+// service-level breaker above them. The operation is driven through chain.Run
+// so the retry classification applies exactly as it does to a real adapter.
+func newTwoEndpointStack(t *testing.T, threshold int, maxRetries int) chain.Executor {
+	t.Helper()
+	tracker, err := loadbalance.NewTracker("svc", loadbalance.TrackerConfig{
+		RequestThreshold:   1,
+		DialThreshold:      -1,
+		SuspendDuration:    time.Hour,
+		MaxEjectionPercent: 100,
+	}, nopObserver{})
+	assert.That(t, err).Nil()
+	pool := loadbalance.NewPool(
+		func(context.Context) ([]discovery.Endpoint, error) {
+			return []discovery.Endpoint{{Addr: "a"}, {Addr: "b"}}, nil
+		}, balancer.NewRoundRobin(), tracker, loadbalance.Selection{})
+	t.Cleanup(pool.Close)
+
+	m := newBuiltinManager(t, BreakerPolicy{ErrorThreshold: threshold, OpenDuration: time.Hour})
+	return m.Wrap("svc", loadbalance.Wrap(pool, nil), TimeoutRetry{Retry: Retry{MaxRetries: maxRetries}})
+}
+
+// runCall drives one logical call through the stack, retrying anything.
+func runCall(t *testing.T, exec chain.Executor, fn func(chain.Peer) error) error {
+	t.Helper()
+	_, err := chain.Run[struct{}](context.Background(), exec, chain.Operation{Service: "svc"},
+		func(_ context.Context, p chain.Peer) (struct{}, error) { return struct{}{}, fn(p) },
+		chain.RetryOn(func(error) bool { return true }))
+	return err
+}
+
+// TestSingleBadEndpointDoesNotTripTheBreaker pins the composition that keeps a
+// service-level breaker from blaming the whole unit for one endpoint:
+//
+//   - a retry excludes the address that just failed and re-picks, so the
+//     LOGICAL call succeeds and the breaker records a success;
+//   - outlier suspension below takes the bad endpoint out of rotation.
+//
+// With the breaker at its most sensitive (threshold 1) this still never opens,
+// which is what "the breaker does not need endpoint identity" means in practice.
+func TestSingleBadEndpointDoesNotTripTheBreaker(t *testing.T) {
+	exec := newTwoEndpointStack(t, 1, 1)
+	boom := errutil.Explain(nil, "boom")
+	bad := func(p chain.Peer) error {
+		if p.Addr == "a" {
+			return boom
+		}
+		return nil
+	}
+	for range 10 {
+		assert.Error(t, runCall(t, exec, bad)).Nil()
+	}
+	// The breaker stayed closed: a fresh call still runs.
+	assert.Error(t, runCall(t, exec, func(chain.Peer) error { return nil })).Nil()
+}
+
+// TestAllEndpointsDownTripsTheBreaker pins the other half: when every attempt
+// fails, the logical call fails and the service-level breaker is the only layer
+// left that can refuse — and it does.
+func TestAllEndpointsDownTripsTheBreaker(t *testing.T) {
+	exec := newTwoEndpointStack(t, 1, 1)
+	boom := errutil.Explain(nil, "boom")
+	down := func(chain.Peer) error { return boom }
+
+	assert.Error(t, runCall(t, exec, down)).Is(boom)
+	assert.Error(t, runCall(t, exec, down)).Is(chain.ErrCircuitOpen)
+}
+
+// TestBreakerIgnoresLocalResourceFailures pins the local blame: a resource of
+// OURS refusing before the downstream was asked is never the unit's fault.
+func TestBreakerIgnoresLocalResourceFailures(t *testing.T) {
+	m := newBuiltinManager(t, BreakerPolicy{ErrorThreshold: 1, OpenDuration: time.Hour})
+	e := m.Wrap("svc", nil, TimeoutRetry{})
+
+	exhausted := chain.ResourceError(errutil.Explain(nil, "pool exhausted"))
+	for range 5 {
+		assert.Error(t, callBoom(t, e, exhausted)).Is(exhausted)
+	}
 }

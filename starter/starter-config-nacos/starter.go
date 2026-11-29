@@ -29,15 +29,13 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/nacos-group/nacos-sdk-go/v2/clients"
-	"github.com/nacos-group/nacos-sdk-go/v2/common/constant"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
+	nacosstarter "go-spring.org/starter-nacos"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
-	"go-spring.org/stdlib/netutil"
 )
 
 var starterTag = log.RegisterAppTag("config", "nacos")
@@ -50,9 +48,9 @@ func init() {
 // narrowed from the SDK's IConfigClient so the dependency surface is explicit
 // and the test fake stays self-contained.
 type nacosClient interface {
-	GetConfig(param vo.ConfigParam) (string, error)
-	ListenConfig(param vo.ConfigParam) error
-	CloseClient()
+	GetConfig(ctx context.Context, param vo.ConfigParam) (string, error)
+	ListenConfig(ctx context.Context, param vo.ConfigParam) error
+	Close() error
 }
 
 // nacosCtrl owns the full lifecycle of nacos configuration: loading configs
@@ -84,7 +82,7 @@ func (c *nacosCtrl) Close() {
 	c.clientMu.Unlock()
 
 	for _, cli := range clients {
-		cli.CloseClient()
+		_ = cli.Close()
 	}
 }
 
@@ -190,19 +188,13 @@ func (c *nacosCtrl) clientFor(ctx context.Context, cs configSource) (nacosClient
 		return cli, nil
 	}
 
-	host, port, err := netutil.SplitHostPort(cs.server)
-	if err != nil {
-		return nil, err
-	}
-	sc := []constant.ServerConfig{*constant.NewServerConfig(host, port)}
-	cc := constant.NewClientConfig(
-		constant.WithNamespaceId(cs.namespace),
-		constant.WithTimeoutMs(cs.timeoutMs),
-		constant.WithUsername(cs.username),
-		constant.WithPassword(cs.password),
-		constant.WithNotLoadCacheAtStart(true),
-	)
-	cli, err := clients.NewConfigClient(vo.NacosClientParam{ClientConfig: cc, ServerConfigs: sc})
+	cli, err := nacosstarter.NewConfigClient(nacosstarter.Settings{
+		Server:    cs.server,
+		Namespace: cs.namespace,
+		Username:  cs.username,
+		Password:  cs.password,
+		TimeoutMs: cs.timeoutMs,
+	})
 	if err != nil {
 		return nil, errutil.Explain(err, "create nacos config client for %s failed", cs.server)
 	}
@@ -249,7 +241,7 @@ func (c *nacosCtrl) Load(ctx context.Context, optional bool, source string) (map
 // parses it into flattened properties. The caller installs the listener before
 // calling it, so a change landing right after the read is not missed.
 func loadFromClient(ctx context.Context, cli nacosClient, cs configSource, optional bool) (map[string]string, error) {
-	content, err := cli.GetConfig(vo.ConfigParam{DataId: cs.dataID, Group: cs.group})
+	content, err := cli.GetConfig(ctx, vo.ConfigParam{DataId: cs.dataID, Group: cs.group})
 	if err != nil {
 		if optional {
 			log.Warn(ctx, starterTag, "skip optional config get failed",

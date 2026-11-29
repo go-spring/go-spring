@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "spring.lock",
+  "type": "object",
+  "description": "spring.lock.<name> holds one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=consul). Each instance is configured in full (there is no spring.lock.default bucket). No other key belongs directly under spring.lock.",
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "backend": {
+        "type": "string",
+        "const": "consul",
+        "description": "Selects this instance's implementation; only backend=consul entries belong to this starter."
+      },
+      "address": {
+        "type": "string"
+      },
+      "scheme": {
+        "type": "string",
+        "default": "http"
+      },
+      "token": {
+        "type": "string",
+        "default": ""
+      },
+      "ttl": {
+        "type": "string",
+        "description": "Duration string, e.g. '5s', '1m', '1h'",
+        "default": "30s"
+      },
+      "key-prefix": {
+        "type": "string",
+        "default": "lock/"
+      },
+      "tls": {
+        "type": "object"
+      }
+    }
+  }
+}

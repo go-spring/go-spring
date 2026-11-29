@@ -34,4 +34,7 @@ require (
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
 
-replace go-spring.org/cloud => ../../../cloud
+replace (
+	go-spring.org/cloud => ../../../cloud
+	go-spring.org/starter-k8s => ../../starter-k8s
+)

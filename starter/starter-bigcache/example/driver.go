@@ -32,7 +32,7 @@ import (
 var removals atomic.Int64
 
 // HookingBigCacheDriver is a custom Driver, registered as a Driver BEAN below and
-// selected by spring.bigcache.default.driver=hook.
+// selected by spring.bigcache.<name>.driver=hook on each entry.
 //
 // It exists for one reason: the bundled DefaultDriver builds its bigcache.Config
 // internally and binds only the knobs the starter declares, so a field it does

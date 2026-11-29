@@ -29,6 +29,11 @@ import (
 // in-process cache, so there is no address or connection pool to configure —
 // only sizing and eviction knobs.
 type Config struct {
+	// Driver names the [Driver] bean that builds this instance, selected by
+	// bean name. Empty means the by-type Driver bean: a company's bean when
+	// one is provided, otherwise the bundled [DefaultDriver].
+	Driver string `value:"${driver:=?}"`
+
 	// Shards is the number of cache shards, must be a power of two.
 	Shards int `value:"${shards:=1024}"`
 

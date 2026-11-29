@@ -7,8 +7,8 @@ replica counting its own.
 
 ## What it does
 
-- Contributes exactly one bean of type `ratelimit.Provider`, over the `*goredis.Client` bean named
-  by [`spring.ratelimit.redis.client`](#configuration).
+- Contributes exactly one bean of type `ratelimit.Provider`, over the `*gredis.Client` bean named
+  by [`spring.redis-ratelimit.client`](#configuration).
 - Nothing to step aside for: with no `redis:token-bucket` provider in the container each executor
   counts in a budget it holds itself (one per service label all the same — the manager
   builds one executor per label). Contributing this one is the whole switch: the resilience driver
@@ -24,12 +24,13 @@ replica counting its own.
 ## Configuration
 
 ```properties
-# The redis client (starter-go-redis)
-spring.go-redis.instances.cache.addr=127.0.0.1:6379
+# The redis client (starter-redigo)
+spring.redis.cache.backend=redigo
+spring.redis.cache.addr=127.0.0.1:6379
 
-# The one key: which *goredis.Client bean backs the shared counters. Required —
+# Names the *gredis.Client bean that backs the shared counters. Required —
 # an empty value fails wiring.
-spring.ratelimit.redis.client=cache
+spring.redis-ratelimit.client=cache
 ```
 
 The block's presence is what turns the starter on; an imported but unconfigured starter contributes
@@ -73,12 +74,14 @@ err := exec.Execute(ctx, chain.Operation{}, func(context.Context) error { return
 
 ## Testing
 
-`go test ./...` covers the shared-budget semantics (two stores over one Redis), scope isolation,
-all-or-nothing batches, the unlimited pass-through, concurrent grants and key TTL using miniredis,
-plus the wiring contract: a configured starter contributes the `ratelimit.Provider` bean named `redis:token-bucket` while an
-unconfigured one contributes none, and an empty client name fails startup. The [example](example)
-runs a docker-gated smoke test (`example/check.sh`) with
-two "replicas" sharing one budget against a real Redis.
+`go test ./...` is pure unit coverage: the wiring contract (a configured starter contributes the
+`ratelimit.Provider` bean named `redis:token-bucket`, an unconfigured one contributes none, an
+empty client name fails startup), and — in `cloud/redis` — what the store sends (EVALSHA for the
+`ratelimit:<scope>` key with the policy's rate/burst/requested tokens, the EVAL fallback on
+NOSCRIPT, and the no-Redis pass-through for an empty budget). What only Redis can answer —
+shared budgets across replicas, atomic batches, TTL expiry, grants under concurrency — is
+asserted by the [example](example), whose docker-gated `check.sh` runs two "replicas" against a
+real Redis and self-asserts the budget and its refill.
 
 ## Design Notes
 

@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "spring.mongodb",
+  "type": "object",
+  "description": "One entry per instance: spring.mongodb.<name>. The prefix names the implementation, so every entry is an instance; no backend discriminator is needed.",
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "uri": {
+        "type": "string"
+      },
+      "username": {
+        "type": "string",
+        "default": ""
+      },
+      "password": {
+        "type": "string",
+        "default": ""
+      },
+      "auth-source": {
+        "type": "string",
+        "default": ""
+      },
+      "auth-mechanism": {
+        "type": "string",
+        "default": ""
+      },
+      "connect-timeout": {
+        "type": "string",
+        "description": "Duration string, e.g. '5s', '1m', '1h'",
+        "default": "10s"
+      },
+      "server-selection-timeout": {
+        "type": "string",
+        "description": "Duration string, e.g. '5s', '1m', '1h'",
+        "default": "0"
+      },
+      "max-pool-size": {
+        "type": "object",
+        "default": "100"
+      },
+      "min-pool-size": {
+        "type": "object",
+        "default": "0"
+      },
+      "max-conn-idle-time": {
+        "type": "string",
+        "description": "Duration string, e.g. '5s', '1m', '1h'",
+        "default": "0"
+      },
+      "tls": {
+        "type": "object"
+      },
+      "service-name": {
+        "type": "string",
+        "default": ""
+      },
+      "scheme": {
+        "type": "string",
+        "default": "",
+        "description": "Narrows discovery to endpoints of one transport scheme (e.g. tls, https). Empty returns every scheme. Only used with service-name."
+      },
+      "discovery": {
+        "type": "string",
+        "default": "",
+        "description": "Name of the discovery backend bean that resolves service-name. Cited by the entry itself; there is no family-wide fallback."
+      },
+      "resilience": {
+        "type": "object",
+        "default": ""
+      },
+      "ping": {
+        "type": "boolean",
+        "default": false,
+        "description": "Startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable. Default false: not being up yet must not block startup."
+      },
+      "health": {
+        "type": "boolean",
+        "default": true,
+        "description": "Whether the starter contributes a health.Indicator bean for this instance. Default true; set false to leave this instance out of the aggregated health report."
+      }
+    }
+  }
+}

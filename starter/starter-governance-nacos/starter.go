@@ -41,22 +41,19 @@ import (
 	"context"
 	"reflect"
 
-	"github.com/nacos-group/nacos-sdk-go/v2/clients"
-	"github.com/nacos-group/nacos-sdk-go/v2/clients/config_client"
-	"github.com/nacos-group/nacos-sdk-go/v2/common/constant"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	// The center that consumes what this source feeds: gs registers beans in
 	// package init(), and Go's import graph is the component scan — without this
 	// import the loadbalance root does not exist in the binary and the source
 	// feeds nobody.
-	_ "go-spring.org/cloud/governance/controlplane/loadbalance"
 	"go-spring.org/cloud/governance/capability/source"
+	_ "go-spring.org/cloud/governance/controlplane/loadbalance"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	nacosstarter "go-spring.org/starter-nacos"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
-	"go-spring.org/stdlib/netutil"
 	"go-spring.org/stdlib/randutil"
 )
 
@@ -64,9 +61,9 @@ var starterTag = log.RegisterAppTag("governance", "nacos")
 
 func init() {
 	gs.Module(gs.OnProperty("source.nacos"), func(r gs.BeanProvider, _ flatten.Storage) error {
-		r.Provide(func(c governanceNacosConfig) (*NacosSource, error) {
-			return NewNacosSource(c)
-		}, gs.TagArg("${source.nacos:=}")).
+		r.Provide(func(ctx *gs.ContextProvider, c governanceNacosConfig) (*NacosSource, error) {
+			return NewNacosSource(ctx.Context, c)
+		}, gs.IndexArg(1, gs.TagArg("${source.nacos:=}"))).
 			Init((*NacosSource).Init).
 			Destroy((*NacosSource).Close).
 			Export(gs.As[source.Source[loadbalance.Settings]]()).
@@ -89,8 +86,18 @@ type governanceSource struct {
 // each published version, which re-parses through source.Parse and pushes
 // when the rules actually changed. A bad publish keeps the last good snapshot
 // and logs.
+// configClient is the narrow view of the shared Nacos config client this
+// source needs, kept local so tests can stand in a fake. The concrete
+// *nacosstarter.ConfigClient satisfies it.
+type configClient interface {
+	GetConfig(ctx context.Context, param vo.ConfigParam) (string, error)
+	ListenConfig(ctx context.Context, param vo.ConfigParam) error
+	CancelListenConfig(ctx context.Context, param vo.ConfigParam) error
+	Close() error
+}
+
 type NacosSource struct {
-	cli config_client.IConfigClient
+	cli configClient
 	src governanceSource
 	doc string // latest document bytes (for dedupe before parsing)
 
@@ -103,25 +110,12 @@ type NacosSource struct {
 
 // NewNacosSource builds the client from the bound config and seeds the
 // snapshot from the dataId's current content.
-func NewNacosSource(c governanceNacosConfig) (*NacosSource, error) {
-	host, port, err := netutil.SplitHostPort(c.Server)
-	if err != nil {
-		return nil, err
-	}
-	cli, err := clients.NewConfigClient(vo.NacosClientParam{
-		ClientConfig: constant.NewClientConfig(
-			constant.WithNamespaceId(c.Namespace),
-			constant.WithTimeoutMs(uint64(c.DialTimeout.Milliseconds())),
-			constant.WithUsername(c.Username),
-			constant.WithPassword(c.Password),
-			constant.WithNotLoadCacheAtStart(true),
-		),
-		ServerConfigs: []constant.ServerConfig{*constant.NewServerConfig(host, port)},
-	})
+func NewNacosSource(ctx context.Context, c governanceNacosConfig) (*NacosSource, error) {
+	cli, err := nacosstarter.NewConfigClient(c.settings())
 	if err != nil {
 		return nil, errutil.Explain(err, "governance nacos source: create client for %s failed", c.Server)
 	}
-	return newNacosSource(cli, governanceSource{
+	return newNacosSource(ctx, cli, governanceSource{
 		dataID: c.DataID,
 		group:  c.Group,
 		format: sourceFormat(c.Format, c.DataID),
@@ -130,8 +124,8 @@ func NewNacosSource(c governanceNacosConfig) (*NacosSource, error) {
 
 // newNacosSource seeds the snapshot from the dataId's current content on an
 // existing client.
-func newNacosSource(cli config_client.IConfigClient, src governanceSource) (*NacosSource, error) {
-	content, err := cli.GetConfig(vo.ConfigParam{DataId: src.dataID, Group: src.group})
+func newNacosSource(ctx context.Context, cli configClient, src governanceSource) (*NacosSource, error) {
+	content, err := cli.GetConfig(ctx, vo.ConfigParam{DataId: src.dataID, Group: src.group})
 	if err != nil {
 		return nil, errutil.Explain(err, "governance nacos source: get %s/%s failed", src.group, src.dataID)
 	}
@@ -151,7 +145,7 @@ func (s *NacosSource) Init() error {
 		log.String("group", s.src.group),
 		log.String("data_id", s.src.dataID),
 	)
-	return s.cli.ListenConfig(vo.ConfigParam{
+	return s.cli.ListenConfig(ctx, vo.ConfigParam{
 		DataId: s.src.dataID,
 		Group:  s.src.group,
 		OnChange: func(namespace, group, dataId, data string) {
@@ -166,8 +160,8 @@ func (s *NacosSource) Init() error {
 // is built by the bean ctor and dies with the bean. Implements the
 // optional-close contract the selection center probes for on Destroy.
 func (s *NacosSource) Close() error {
-	err := s.cli.CancelListenConfig(vo.ConfigParam{DataId: s.src.dataID, Group: s.src.group})
-	s.cli.CloseClient()
+	err := s.cli.CancelListenConfig(context.Background(), vo.ConfigParam{DataId: s.src.dataID, Group: s.src.group})
+	_ = s.cli.Close()
 	return err
 }
 

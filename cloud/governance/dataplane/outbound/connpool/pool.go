@@ -30,7 +30,8 @@ import (
 
 // ErrPoolExhausted is the pool's verdict that no connection could be acquired
 // in bounds: the endpoint's MaxActive slots are in use and the acquire
-// outlived its budget (the caller's context, or AcquireTimeout when set). It
+// outlived its budget (the caller's context, which a governed round always
+// bounds). It
 // is a LOCAL condition — the endpoint is not to blame — so the chain settles
 // it as no evidence against the peer, never as a downstream failure.
 var ErrPoolExhausted = errors.New("connpool: pool exhausted")
@@ -42,8 +43,9 @@ var ErrPoolClosed = errors.New("connpool: pool closed")
 // PoolConfig configures a [Pool]. C is the connection type the pool hands
 // out; the dial and close functions are the only protocol the pool knows.
 type PoolConfig[C any] struct {
-	// Dial opens one connection to addr. It runs under the pool's dial
-	// timeout; the connection it returns must be usable by CloseConn.
+	// Dial opens one connection to addr. It runs under the caller's context
+	// — under a governed round that context already carries the connect
+	// budget — and the connection it returns must be usable by CloseConn.
 	// Required.
 	Dial func(ctx context.Context, addr string) (C, error)
 
@@ -59,31 +61,48 @@ type PoolConfig[C any] struct {
 	// default (2).
 	MaxIdle int
 
-	// IdleTimeout is how long an idle connection survives before the next
-	// Acquire or Release sweep closes it. 0 adopts the default (5m). Reaping
-	// is lazy — no background goroutine — so an idle pool costs nothing.
+	// IdleTimeout is how long an idle connection survives before a sweep
+	// closes it. 0 adopts the default (5m). Sweeping is lazy — no background
+	// goroutine — so an unused pool costs nothing, but it is pool-wide: an
+	// Acquire visits every endpoint's idle stack (throttled to once per
+	// IdleTimeout), so an endpoint discovery stopped handing out drains too
+	// rather than waiting forever for an Acquire that never comes.
 	IdleTimeout time.Duration
 
-	// DialTimeout bounds one dial. 0 adopts the default (3s).
-	DialTimeout time.Duration
+	// Validate checks one parked connection before reuse. nil disables
+	// validation. It runs on the borrow path with the acquire's context, so the
+	// round's connect budget bounds the check too — this is the pool's
+	// testOnBorrow: a server that closed an idle client (Redis `timeout`) is
+	// detected here instead of failing the caller's first command.
+	Validate func(ctx context.Context, conn C) error
 
-	// AcquireTimeout bounds one Acquire overall (waiting for a slot plus
-	// dialing). 0 means only the caller's context bounds it.
-	AcquireTimeout time.Duration
+	// ValidateAfter is the idle age past which Validate runs on borrow — the
+	// no-goroutine analogue of Lettuce's validate-after-inactivity. 0 adopts
+	// the default (1s); a younger connection is trusted as-is.
+	ValidateAfter time.Duration
+
+	// MaxLifetime caps a connection's TOTAL age, not how long it has sat idle:
+	// a connection under constant load is rotated too, so a restart, failover
+	// or discovery drift cannot leave a stale connection serving indefinitely.
+	// It is enforced on release (an over-age connection is closed instead of
+	// parked) and on reuse. 0 disables the cap.
+	MaxLifetime time.Duration
 }
 
 // Pool-level defaults.
 const (
-	defaultMaxActive   = 8
-	defaultMaxIdle     = 2
-	defaultIdleTimeout = 5 * time.Minute
-	defaultDialTimeout = 3 * time.Second
+	defaultMaxActive     = 8
+	defaultMaxIdle       = 2
+	defaultIdleTimeout   = 5 * time.Minute
+	defaultValidateAfter = time.Second
 )
 
-// idleConn is one parked connection with the moment it went idle.
+// idleConn is one parked connection with the moment it went idle and the
+// moment it was dialed — the two ages [Pool.expired] judges.
 type idleConn[C any] struct {
 	conn    C
 	idledAt time.Time
+	bornAt  time.Time
 }
 
 // endpointPool is one endpoint's slice of the pool: the MaxActive semaphore
@@ -92,6 +111,12 @@ type idleConn[C any] struct {
 type endpointPool[C any] struct {
 	sem  chan struct{}
 	idle []idleConn[C]
+
+	// pending counts acquires that obtained this sub-pool but have not yet
+	// taken a slot (or given up). It is what keeps a reap from deleting a
+	// sub-pool a concurrent acquire already holds: a token sent to a deleted
+	// sub-pool would strand its connection outside Stats and reuse for good.
+	pending int
 }
 
 // Pool is the connection-holding layer for a client with no vendor pool of
@@ -109,21 +134,23 @@ type Pool[C any] struct {
 	dial      func(ctx context.Context, addr string) (C, error)
 	closeConn func(C) error
 
-	maxActive      int
-	maxIdle        int
-	idleTimeout    time.Duration
-	dialTimeout    time.Duration
-	acquireTimeout time.Duration
+	maxActive     int
+	maxIdle       int
+	idleTimeout   time.Duration
+	maxLifetime   time.Duration
+	validate      func(ctx context.Context, conn C) error
+	validateAfter time.Duration
 
 	// acquire outcomes, cumulative: the counters [Pool.Stats] reports and
 	// the OTel exporter samples. Atomics, not mutex-guarded: the acquire path
 	// runs outside the pool lock.
 	hit, dialed, exhausted, dialFailed atomic.Uint64
 
-	mu      sync.Mutex
-	subs    map[string]*endpointPool[C]
-	idleCnt int
-	closed  bool
+	mu        sync.Mutex
+	subs      map[string]*endpointPool[C]
+	idleCnt   int
+	lastSweep time.Time
+	closed    bool
 }
 
 // NewPool builds a [Pool] from cfg, applying the defaults. The dial and close
@@ -139,20 +166,21 @@ func NewPool[C any](cfg PoolConfig[C]) (*Pool[C], error) {
 		return v
 	}
 	p := &Pool[C]{
-		dial:           cfg.Dial,
-		closeConn:      cfg.CloseConn,
-		maxActive:      normalize(cfg.MaxActive, defaultMaxActive),
-		maxIdle:        normalize(cfg.MaxIdle, defaultMaxIdle),
-		idleTimeout:    cfg.IdleTimeout,
-		dialTimeout:    cfg.DialTimeout,
-		acquireTimeout: cfg.AcquireTimeout,
-		subs:           map[string]*endpointPool[C]{},
+		dial:          cfg.Dial,
+		closeConn:     cfg.CloseConn,
+		maxActive:     normalize(cfg.MaxActive, defaultMaxActive),
+		maxIdle:       normalize(cfg.MaxIdle, defaultMaxIdle),
+		idleTimeout:   cfg.IdleTimeout,
+		maxLifetime:   cfg.MaxLifetime,
+		validate:      cfg.Validate,
+		validateAfter: cfg.ValidateAfter,
+		subs:          map[string]*endpointPool[C]{},
 	}
 	if p.idleTimeout <= 0 {
 		p.idleTimeout = defaultIdleTimeout
 	}
-	if p.dialTimeout <= 0 {
-		p.dialTimeout = defaultDialTimeout
+	if p.validate != nil && p.validateAfter <= 0 {
+		p.validateAfter = defaultValidateAfter
 	}
 	return p, nil
 }
@@ -181,17 +209,18 @@ func DialAddrFrom(ctx context.Context) (string, bool) {
 // [ConnRef.Release] (park it for reuse) or discards it with [ConnRef.Close].
 // Both are idempotent; the first call wins.
 type ConnRef[C any] struct {
-	pool *Pool[C]
-	ep   *endpointPool[C]
-	addr string
-	conn C
-	done bool
+	pool   *Pool[C]
+	ep     *endpointPool[C]
+	addr   string
+	conn   C
+	bornAt time.Time
+	done   bool
 }
 
 // Acquire returns one usable connection to addr — the endpoint the chain's
 // addressing stage picked for this round: an idle one when the endpoint has
 // one parked, a freshly dialed one otherwise, waiting for an endpoint slot
-// bounded by the caller's context (or AcquireTimeout).
+// bounded by the caller's context.
 //
 // The returned error is one of: [ErrPoolExhausted] (local condition, never
 // the endpoint's fault), [ErrPoolClosed], or the dial error wrapped in
@@ -212,11 +241,6 @@ func (p *Pool[C]) Acquire(ctx context.Context, addr string) (*ConnRef[C], error)
 		// evidence against the peer.
 		return nil, chain.ResourceError(ErrPoolClosed)
 	}
-	if p.acquireTimeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, p.acquireTimeout)
-		defer cancel()
-	}
 	// The governance connection budget, when the round staged one, bounds the
 	// whole establishment — the slot wait and the dial beneath it. WithTimeout
 	// only tightens: an already-closer deadline (the round's own) keeps winning.
@@ -232,6 +256,10 @@ func (p *Pool[C]) Acquire(ctx context.Context, addr string) (*ConnRef[C], error)
 // caller's context before any budget was layered on; only its expiry means the
 // caller walked away rather than the pool's own budget firing.
 func (p *Pool[C]) acquireFrom(ctx, parent context.Context, addr string) (*ConnRef[C], error) {
+	// Drain endpoints this acquire is not visiting: an endpoint discovery has
+	// stopped handing out is never asked again, so only a pool-wide sweep can
+	// reclaim its parked connections.
+	p.sweepIdle()
 	ep := p.subPoolFor(addr)
 	if ep == nil {
 		return nil, chain.ResourceError(ErrPoolClosed)
@@ -239,6 +267,14 @@ func (p *Pool[C]) acquireFrom(ctx, parent context.Context, addr string) (*ConnRe
 	select {
 	case ep.sem <- struct{}{}:
 	case <-ctx.Done():
+		p.endAcquire(ep, addr)
+		// A caller that walked away is not our ceiling refusing: its error is
+		// returned unmarked, so settlement reads the abort for what it is —
+		// exactly as the dial path below does. Only a live parent with a budget
+		// this pool or the round added reads as exhaustion.
+		if parent.Err() != nil {
+			return nil, parent.Err()
+		}
 		p.exhausted.Add(1)
 		// Marked as a LOCAL limit: our ceiling refused, the endpoint was never
 		// asked anything, so the chain's settlement counts no evidence against
@@ -246,24 +282,30 @@ func (p *Pool[C]) acquireFrom(ctx, parent context.Context, addr string) (*ConnRe
 		// Unwrap.
 		return nil, chain.ResourceError(ErrPoolExhausted)
 	}
+	p.endAcquire(ep, addr)
 	// Idle hit: the sweep inside park/put keeps the stack fresh, so the top
-	// entry is either reusable or dropped here.
-	if conn, ok := p.popIdle(ep); ok {
+	// entry is either reusable or dropped here. Expired entries are closed
+	// only after the lock is gone.
+	ic, ok, stale := p.popIdle(ep)
+	p.closeConns(stale)
+	if ok && p.validate != nil && time.Since(ic.idledAt) >= p.validateAfter {
+		if verr := p.validate(ctx, ic.conn); verr != nil {
+			// The endpoint no longer serves this connection (a server-side
+			// idle timeout, a restart): discard it and dial a fresh one.
+			_ = p.closeConn(ic.conn)
+			ok = false
+		}
+	}
+	if ok {
 		p.hit.Add(1)
-		return &ConnRef[C]{pool: p, ep: ep, addr: addr, conn: conn}, nil
+		return &ConnRef[C]{pool: p, ep: ep, addr: addr, conn: ic.conn, bornAt: ic.bornAt}, nil
 	}
-	// Dial under the pool's dial timeout, on the round's context. The failure
-	// is MARKED, not settled: the chain settles the round once, and the mark
-	// is what makes the dial legible to that settlement.
-	dctx := ctx
-	if _, hasDeadline := ctx.Deadline(); !hasDeadline || deadlineAfter(ctx, p.dialTimeout) {
-		var cancel context.CancelFunc
-		dctx, cancel = context.WithTimeout(ctx, p.dialTimeout)
-		defer cancel()
-	}
-	conn, derr := p.dial(dctx, addr)
+	// Dial on the round's context. The failure is MARKED, not settled: the
+	// chain settles the round once, and the mark is what makes the dial
+	// legible to that settlement.
+	conn, derr := p.dial(ctx, addr)
 	if derr != nil {
-		<-ep.sem
+		p.releaseSlot(ep, addr)
 		p.dialFailed.Add(1)
 		// A dial the CALLER's context cut off is not evidence against the
 		// peer: the refusal never got a chance to happen. A budget this pool
@@ -274,18 +316,13 @@ func (p *Pool[C]) acquireFrom(ctx, parent context.Context, addr string) (*ConnRe
 		return nil, chain.ConnectError(derr)
 	}
 	p.dialed.Add(1)
-	return &ConnRef[C]{pool: p, ep: ep, addr: addr, conn: conn}, nil
+	return &ConnRef[C]{pool: p, ep: ep, addr: addr, conn: conn, bornAt: time.Now()}, nil
 }
 
-// deadlineAfter reports whether ctx's deadline, if any, sits beyond d.
-func deadlineAfter(ctx context.Context, d time.Duration) bool {
-	dl, ok := ctx.Deadline()
-	return ok && time.Until(dl) > d
-}
-
-// subPoolFor returns addr's endpoint pool, creating it on first use. It
-// returns nil for a closed pool — Acquire has already refused that case, so
-// the nil only reaches a caller that raced the close.
+// subPoolFor returns addr's endpoint pool, creating it on first use, and takes
+// a reference the caller drops with [Pool.endAcquire]. It returns nil for a
+// closed pool — Acquire has already refused that case, so the nil only reaches
+// a caller that raced the close.
 func (p *Pool[C]) subPoolFor(addr string) *endpointPool[C] {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -297,37 +334,126 @@ func (p *Pool[C]) subPoolFor(addr string) *endpointPool[C] {
 		ep = &endpointPool[C]{sem: make(chan struct{}, p.maxActive)}
 		p.subs[addr] = ep
 	}
+	ep.pending++
 	return ep
 }
 
-// popIdle takes the newest reusable idle connection, closing any expired
-// ones it passes.
-func (p *Pool[C]) popIdle(ep *endpointPool[C]) (C, bool) {
+// endAcquire drops the reference [Pool.subPoolFor] took. The sub-pool then
+// costs nothing while it holds nothing: reapLocked removes it.
+func (p *Pool[C]) endAcquire(ep *endpointPool[C], addr string) {
+	p.mu.Lock()
+	ep.pending--
+	p.reapLocked(addr, ep)
+	p.mu.Unlock()
+}
+
+// releaseSlot returns one held slot and reaps the sub-pool if that was its
+// last connection. Receiving under the lock cannot block — the caller holds a
+// token — and an acquire blocked SENDING guarantees the semaphore is not empty,
+// so a wait is never stranded by a reap.
+func (p *Pool[C]) releaseSlot(ep *endpointPool[C], addr string) {
+	p.mu.Lock()
+	<-ep.sem
+	p.reapLocked(addr, ep)
+	p.mu.Unlock()
+}
+
+// reapLocked forgets a sub-pool that holds nothing — no in-flight acquire, no
+// slot taken, no parked connection — so an endpoint discovery dropped costs
+// neither memory nor split budgets (a re-created sub-pool starts empty).
+func (p *Pool[C]) reapLocked(addr string, ep *endpointPool[C]) {
+	if p.closed || ep.pending != 0 || len(ep.sem) != 0 || len(ep.idle) != 0 {
+		return
+	}
+	if p.subs[addr] == ep {
+		delete(p.subs, addr)
+	}
+}
+
+// sweepIdle closes idle connections that outlived their idle timeout at
+// endpoints this acquire is not visiting. Sweeping is lazy and throttled to
+// once per idle timeout, so an unused pool does no work at all; the price is
+// that a dropped endpoint's connections linger for up to two idle timeouts.
+// Connections are unlinked under the lock and closed outside it — a TLS
+// close_notify writes with a 5s deadline and must not stall the next Acquire.
+func (p *Pool[C]) sweepIdle() {
+	p.mu.Lock()
+	now := time.Now()
+	if p.closed || now.Sub(p.lastSweep) < p.idleTimeout {
+		p.mu.Unlock()
+		return
+	}
+	p.lastSweep = now
+	var stale []C
+	for addr, ep := range p.subs {
+		kept := ep.idle[:0]
+		for _, ic := range ep.idle {
+			if p.expired(ic, now) {
+				stale = append(stale, ic.conn)
+				p.idleCnt--
+				continue
+			}
+			kept = append(kept, ic)
+		}
+		ep.idle = kept
+		p.reapLocked(addr, ep)
+	}
+	p.mu.Unlock()
+	p.closeConns(stale)
+}
+
+// popIdle takes the newest reusable idle connection. The expired ones it walks
+// past are RETURNED, not closed: the caller closes them outside the pool lock.
+// A TLS close_notify writes with a 5s deadline, so closing under the lock would
+// stall every endpoint's Acquire behind it.
+func (p *Pool[C]) popIdle(ep *endpointPool[C]) (idleConn[C], bool, []C) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	var stale []C
+	now := time.Now()
 	for len(ep.idle) > 0 {
 		top := ep.idle[len(ep.idle)-1]
 		ep.idle = ep.idle[:len(ep.idle)-1]
 		p.idleCnt--
-		if time.Since(top.idledAt) > p.idleTimeout {
-			_ = p.closeConn(top.conn)
+		if p.expired(top, now) {
+			stale = append(stale, top.conn)
 			continue
 		}
-		return top.conn, true
+		return top, true, stale
 	}
-	var zero C
-	return zero, false
+	return idleConn[C]{}, false, stale
 }
 
-// park returns conn to its endpoint's idle stack, closing it when the stack
-// is full. It reports whether the connection was parked.
-func (p *Pool[C]) park(ep *endpointPool[C], conn C) bool {
+// expired reports whether ic must not be reused: parked longer than
+// idleTimeout, or older than maxLifetime — the latter judged on total age, so
+// constant load cannot keep a connection alive past it.
+func (p *Pool[C]) expired(ic idleConn[C], now time.Time) bool {
+	if now.Sub(ic.idledAt) > p.idleTimeout {
+		return true
+	}
+	return p.maxLifetime > 0 && now.Sub(ic.bornAt) > p.maxLifetime
+}
+
+// closeConns releases connections the pool has already unlinked. Always called
+// outside the pool lock — see [Pool.popIdle].
+func (p *Pool[C]) closeConns(conns []C) {
+	for _, conn := range conns {
+		_ = p.closeConn(conn)
+	}
+}
+
+// park returns ic to its endpoint's idle stack, refusing it when the stack is
+// full, the pool is closed, or the connection outlived maxLifetime — an
+// over-age connection is retired here, on release, never mid-use. It reports
+// whether the connection was parked.
+func (p *Pool[C]) park(ep *endpointPool[C], ic idleConn[C], now time.Time) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.closed || len(ep.idle) >= p.maxIdle {
+	ic.idledAt = now
+	if p.closed || len(ep.idle) >= p.maxIdle || p.expired(ic, now) {
 		return false
 	}
-	ep.idle = append(ep.idle, idleConn[C]{conn: conn, idledAt: time.Now()})
+	ep.idle = append(ep.idle, ic)
 	p.idleCnt++
 	return true
 }
@@ -343,11 +469,15 @@ func (r *ConnRef[C]) Release() {
 		return
 	}
 	r.done = true
-	if r.pool.park(r.ep, r.conn) {
-		<-r.ep.sem
+	if r.pool.park(r.ep, idleConn[C]{conn: r.conn, bornAt: r.bornAt}, time.Now()) {
+		r.pool.releaseSlot(r.ep, r.addr)
 		return
 	}
-	r.Close()
+	// Not parked (stack full, pool closed, or over age): discard it HERE. A
+	// call to r.Close would no-op — done is already set — leaking both the
+	// connection and its slot.
+	_ = r.pool.closeConn(r.conn)
+	r.pool.releaseSlot(r.ep, r.addr)
 }
 
 // Close discards the connection outright: the holder knows the connection is
@@ -359,7 +489,7 @@ func (r *ConnRef[C]) Close() {
 	}
 	r.done = true
 	_ = r.pool.closeConn(r.conn)
-	<-r.ep.sem
+	r.pool.releaseSlot(r.ep, r.addr)
 }
 
 // PoolStats is the pool's live accounting, for readiness pages, examples and
@@ -369,7 +499,7 @@ func (r *ConnRef[C]) Close() {
 type PoolStats struct {
 	Active    int // connections currently held by acquirers
 	Idle      int // connections parked for reuse
-	Endpoints int // endpoints with a sub-pool
+	Endpoints int // endpoints currently holding connections (active or parked)
 
 	// The configured ceilings: the denominators that turn Active and Idle
 	// into water levels — a leak reads as Active pinned at MaxActive, a
@@ -413,14 +543,16 @@ func (p *Pool[C]) Close() error {
 		return nil
 	}
 	p.closed = true
+	var idle []C
 	for addr, ep := range p.subs {
 		for _, ic := range ep.idle {
-			_ = p.closeConn(ic.conn)
+			idle = append(idle, ic.conn)
 		}
 		ep.idle = nil
 		delete(p.subs, addr)
 	}
 	p.idleCnt = 0
 	p.mu.Unlock()
+	p.closeConns(idle)
 	return nil
 }

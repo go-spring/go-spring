@@ -28,7 +28,7 @@ import (
 // wrapped with otelhttp, so outbound requests emit client spans through the OTel
 // globals that starter-otel installs. When starter-otel is absent those globals
 // are no-ops, so this stays a zero-config opt-in that adds no spans and rewrites
-// no bytes — the same contract as go-redis's redisotel hooks.
+// no bytes — the same contract the redis family's instrumentation uses.
 //
 // A single instrumentation point covers both call paths without double counting:
 //

@@ -26,6 +26,12 @@ import (
 // yields both a producer Client (enqueue) and — when server.enabled — a
 // worker Server (dequeue + run), sharing the same Redis connection settings.
 type Config struct {
+	// Driver names the [Driver] bean that assembles this instance, selected by
+	// bean name. "?" (the default) means the by-type Driver bean: a company's
+	// bean when one is provided, otherwise the bundled [DefaultDriver]. Naming
+	// a bean that does not exist fails construction.
+	Driver string `value:"${driver:=?}"`
+
 	// Addr is the Redis server address, "host:port". Required.
 	Addr string `value:"${addr}" expr:"$ != ''"`
 

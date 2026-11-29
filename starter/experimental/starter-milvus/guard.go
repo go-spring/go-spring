@@ -117,7 +117,7 @@ func unaryGuard(slot *guardSlot) grpc.UnaryClientInterceptor {
 // Milvus definitively rejected is normal, and a condition the SDK marks
 // transient is retry-eligible. Both are returned verbatim.
 var milvusOptions = []chain.RunOption{
-	chain.AsSuccessIf(isClientError),
+	chain.AnswerIf(isClientError),
 	chain.RetryOn(isRetryableError),
 }
 

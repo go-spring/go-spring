@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "spring.messaging",
+  "type": "object",
+  "description": "spring.messaging.publisher.<name> and spring.messaging.consumer.<name> each hold one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=rabbitmq). The two directions never share a bean.",
+  "properties": {
+    "publisher": {
+      "type": "object",
+      "description": "Outbound instances: each becomes a messaging.Publisher bean.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "backend": { "type": "string", "const": "rabbitmq" },
+          "driver": { "type": "string", "default": "?" },
+          "url": { "type": "string", "description": "AMQP URL; use amqps:// or TLS.Enabled for TLS." },
+          "vhost": { "type": "string", "default": "" },
+          "heartbeat": { "type": "string", "default": "10s" },
+          "tls": { "type": "object" },
+          "ping": { "type": "boolean", "default": false },
+          "timeout": { "type": "string", "default": "" },
+          "connect-timeout": { "type": "string", "default": "" },
+          "retry": {
+            "type": "object",
+            "description": "Static retry schedule for publishes. Zero/absent means exactly once.",
+            "properties": {
+              "max-retries": { "type": "integer", "default": 0 },
+              "initial-interval": { "type": "string", "default": "" },
+              "multiplier": { "type": "number", "default": 0 },
+              "max-interval": { "type": "string", "default": "" },
+              "randomization-factor": { "type": "number", "default": 0 },
+              "retry-budget": { "type": "integer", "default": 0 }
+            }
+          }
+        }
+      }
+    },
+    "consumer": {
+      "type": "object",
+      "description": "Inbound instances: each becomes a gs.Server bean delivering to the single messaging.Handler. A RabbitMQ queue already IS the consumer group.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "backend": { "type": "string", "const": "rabbitmq" },
+          "driver": { "type": "string", "default": "?" },
+          "url": { "type": "string" },
+          "vhost": { "type": "string", "default": "" },
+          "heartbeat": { "type": "string", "default": "10s" },
+          "tls": { "type": "object" },
+          "ping": { "type": "boolean", "default": false },
+          "topics": { "type": "array", "items": { "type": "string" }, "description": "Queues to consume, at least one." }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -337,7 +337,8 @@ func (c *Cmd[T]) Result() (T, error) {
 //	v, err := redis.Scan[string](c.NewCommand("GET", "k").Result(ctx))
 //
 // The drivers hand back a small set of shapes (string and []byte for bulk —
-// go-redis decodes one way, redigo the other; int64 for integers; float64;
+// redigo hands bulk replies back as []byte, a bare/test terminal may use string;
+// int64 for integers; float64;
 // []any for arrays), and Scan accepts either spelling for every target. A nil
 // reply scans into T's zero value.
 func Scan[T any](v any, err error) (T, error) {

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "spring.messaging",
+  "type": "object",
+  "description": "spring.messaging.publisher.<name> and spring.messaging.consumer.<name> each hold one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=mqtt). The two directions never share a bean.",
+  "properties": {
+    "publisher": {
+      "type": "object",
+      "description": "Outbound instances: each becomes a messaging.Publisher bean.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "backend": { "type": "string", "const": "mqtt" },
+          "driver": { "type": "string", "default": "?" },
+          "broker": { "type": "string", "description": "Broker URL, e.g. tcp://127.0.0.1:1883." },
+          "client-id": { "type": "string", "default": "" },
+          "username": { "type": "string", "default": "" },
+          "password": { "type": "string", "default": "" },
+          "clean-session": { "type": "boolean", "default": true },
+          "keep-alive": { "type": "string", "default": "30s" },
+          "connect-timeout": { "type": "string", "default": "10s" },
+          "tls": { "type": "object" }
+        }
+      }
+    },
+    "consumer": {
+      "type": "object",
+      "description": "Inbound instances: each becomes a gs.Server bean delivering to the single messaging.Handler.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "backend": { "type": "string", "const": "mqtt" },
+          "driver": { "type": "string", "default": "?" },
+          "broker": { "type": "string" },
+          "client-id": { "type": "string", "default": "" },
+          "username": { "type": "string", "default": "" },
+          "password": { "type": "string", "default": "" },
+          "clean-session": { "type": "boolean", "default": true },
+          "keep-alive": { "type": "string", "default": "30s" },
+          "connect-timeout": { "type": "string", "default": "10s" },
+          "tls": { "type": "object" },
+          "group": { "type": "string", "default": "", "description": "Shared-subscription group; must not contain '/'. Empty is a plain subscription." },
+          "topics": { "type": "array", "items": { "type": "string" }, "description": "Topics to consume, at least one." }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -142,9 +142,18 @@ func runGuard(ctx context.Context, exec chain.Executor, op chain.Operation,
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	opts := []chain.RunOption{chain.AsSuccess(gorm.ErrRecordNotFound)}
+	opts := []chain.RunOption{
+		// A missing row is a normal query result.
+		chain.AsSuccess(gorm.ErrRecordNotFound),
+		// Usage errors are OURS: the statement never reached a server (a missing
+		// WHERE, an unsupported relation, an invalid destination), so they are
+		// no evidence against the database.
+		chain.AnswerIf(isLocalVerdict),
+	}
 	if translator != nil {
-		opts = append(opts, chain.AsSuccessIf(func(err error) bool {
+		// A constraint violation IS the server's answer: the request was
+		// refused, the connection and the database are healthy.
+		opts = append(opts, chain.AnswerIf(func(err error) bool {
 			return isConstraintVerdict(translator, err)
 		}))
 	}
@@ -154,6 +163,41 @@ func runGuard(ctx context.Context, exec chain.Executor, op chain.Operation,
 		},
 		opts...)
 	return err
+}
+
+// localSentinels are gorm's own refusals: errors it raises while building or
+// validating the statement, before any server verdict exists. They are the
+// caller's (or the ORM's) problem, never the endpoint's.
+var localSentinels = []error{
+	gorm.ErrInvalidTransaction,
+	gorm.ErrNotImplemented,
+	gorm.ErrMissingWhereClause,
+	gorm.ErrUnsupportedRelation,
+	gorm.ErrPrimaryKeyRequired,
+	gorm.ErrModelValueRequired,
+	gorm.ErrModelAccessibleFieldsRequired,
+	gorm.ErrSubQueryRequired,
+	gorm.ErrInvalidData,
+	gorm.ErrUnsupportedDriver,
+	gorm.ErrRegistered,
+	gorm.ErrInvalidField,
+	gorm.ErrEmptySlice,
+	gorm.ErrDryRunModeUnsupported,
+	gorm.ErrInvalidDB,
+	gorm.ErrInvalidValue,
+	gorm.ErrInvalidValueOfLength,
+	gorm.ErrPreloadNotAllowed,
+}
+
+// isLocalVerdict reports whether err is one of gorm's own refusals (see
+// [localSentinels]).
+func isLocalVerdict(err error) bool {
+	for _, sentinel := range localSentinels {
+		if errors.Is(err, sentinel) {
+			return true
+		}
+	}
+	return false
 }
 
 // isConstraintVerdict reports whether the dialect translates err to one of

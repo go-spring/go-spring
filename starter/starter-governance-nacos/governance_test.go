@@ -45,13 +45,13 @@ type fakeConfigClient struct {
 	onChange func(namespace, group, dataId, data string)
 }
 
-func (f *fakeConfigClient) GetConfig(vo.ConfigParam) (string, error) {
+func (f *fakeConfigClient) GetConfig(context.Context, vo.ConfigParam) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.data, nil
 }
 
-func (f *fakeConfigClient) ListenConfig(p vo.ConfigParam) error {
+func (f *fakeConfigClient) ListenConfig(_ context.Context, p vo.ConfigParam) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.listens++
@@ -59,12 +59,13 @@ func (f *fakeConfigClient) ListenConfig(p vo.ConfigParam) error {
 	return nil
 }
 
-func (f *fakeConfigClient) CancelListenConfig(vo.ConfigParam) error { return nil }
+func (f *fakeConfigClient) CancelListenConfig(context.Context, vo.ConfigParam) error { return nil }
 
-func (f *fakeConfigClient) CloseClient() {
+func (f *fakeConfigClient) Close() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.closed = true
+	return nil
 }
 
 // publish simulates a nacos config push.
@@ -81,7 +82,7 @@ func (f *fakeConfigClient) publish(data string) {
 func newGovTestSource(t *testing.T, data string) (*NacosSource, *fakeConfigClient) {
 	t.Helper()
 	fake := &fakeConfigClient{data: data}
-	src, err := newNacosSource(fake, governanceSource{dataID: "governance.yaml", group: "DEFAULT_GROUP", format: "yaml"})
+	src, err := newNacosSource(context.Background(), fake, governanceSource{dataID: "governance.yaml", group: "DEFAULT_GROUP", format: "yaml"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +141,7 @@ func TestNacosSource_PushChain(t *testing.T) {
 // initial document fails construction instead of arming a disabled center.
 func TestNacosSource_BadSeedFailsFast(t *testing.T) {
 	fake := &fakeConfigClient{data: "govern: {"}
-	if _, err := newNacosSource(fake, governanceSource{dataID: "governance.yaml", format: "yaml"}); err == nil {
+	if _, err := newNacosSource(context.Background(), fake, governanceSource{dataID: "governance.yaml", format: "yaml"}); err == nil {
 		t.Fatal("bad initial document should fail construction")
 	}
 }
@@ -149,7 +150,7 @@ func TestNacosSource_BadSeedFailsFast(t *testing.T) {
 // unlistsens and closes the source's own client.
 func TestNacosSource_CloseCancelsListenAndClient(t *testing.T) {
 	fake := &fakeConfigClient{data: govRulesV1}
-	src, err := newNacosSource(fake, governanceSource{dataID: "governance.yaml", group: "DEFAULT_GROUP", format: "yaml"})
+	src, err := newNacosSource(context.Background(), fake, governanceSource{dataID: "governance.yaml", group: "DEFAULT_GROUP", format: "yaml"})
 	if err != nil {
 		t.Fatal(err)
 	}

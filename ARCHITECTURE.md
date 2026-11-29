@@ -430,7 +430,7 @@ abstraction layer only where a domain has multiple interchangeable components
     **not** retroactively remove what exists (dubbo outbound timeout/retries
     bridging, and `fault` wiring on these components, are done facts with tests)
     (2026-09-12).
-  - `starter-websocket` only provides a configured `*websocket.Upgrader` bean
+  - `starter-websocket-gorilla` only provides the WebSocket upgrade capability (plus the raw `*websocket.Upgrader`)
     and owns no server; the upgrade request goes through the app-chosen HTTP
     server.
 

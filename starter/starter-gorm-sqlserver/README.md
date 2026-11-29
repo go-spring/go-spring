@@ -24,12 +24,14 @@ import _ "go-spring.org/starter-gorm-sqlserver"
 Add gorm configuration in your project's [configuration file](example/conf/app.properties):
 
 ```properties
-spring.gorm.sqlserver.instances.primary.user=sa
-spring.gorm.sqlserver.instances.primary.password=Str0ng!Passw0rd
-spring.gorm.sqlserver.instances.primary.host=127.0.0.1
-spring.gorm.sqlserver.instances.primary.port=1433
-spring.gorm.sqlserver.instances.primary.db=master
+spring.gorm.sqlserver.primary.user=sa
+spring.gorm.sqlserver.primary.password=Str0ng!Passw0rd
+spring.gorm.sqlserver.primary.host=127.0.0.1
+spring.gorm.sqlserver.primary.port=1433
+spring.gorm.sqlserver.primary.db=master
 ```
+
+The prefix names the dialect, so every `${spring.gorm.sqlserver}.<name>` entry is one instance; no `backend` discriminator is needed.
 
 ### 3. Inject the gorm Instance
 

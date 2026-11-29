@@ -1,0 +1,20 @@
+# Observability backend for starter-mqtt example-otel.
+#   app --OTLP/gRPC--> Jaeger (:4317, native OTLP endpoint)
+#   app --mqtt--> mosquitto (:1883)
+
+services:
+  mqtt:
+    image: eclipse-mosquitto:2
+    container_name: starter-mqtt-otel
+    command: ["mosquitto", "-c", "/mosquitto-no-auth.conf"]
+    ports:
+      - "127.0.0.1:1883:1883"
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    container_name: starter-mqtt-otel-jaeger
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - 127.0.0.1:16686:16686
+      - 127.0.0.1:4317:4317

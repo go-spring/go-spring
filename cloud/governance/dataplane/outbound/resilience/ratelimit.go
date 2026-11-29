@@ -83,9 +83,7 @@ type RateLimitRule struct {
 //
 // Matching follows the timeout/retry precedence: a service-scope rule is the
 // FALLBACK, governing only calls no exact/prefix rule of that service matches.
-// The breaker deliberately differs — there a service rule wins outright. The
-// precedence is per stage; read it from each stage's findRule rather than
-// assuming one rule for all.
+// The breaker uses the same precedence.
 //
 // The second result reports whether any rule matched; false means the stage is
 // off for this call. The counter key is derived by the caller from the rule's

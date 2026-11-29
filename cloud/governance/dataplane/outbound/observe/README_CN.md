@@ -102,8 +102,7 @@ metric 没有这样的窗口。它是一次测量而不是一个过程，所以�
   （治理策略应用）一条日志足够——不强求指标。
 - **名取能力，不取实现。** 同类型组件共用同名同型指标，实现身份是维度值（`db.system`、
   `messaging.system`）。要更多实现信息就加字段，不改既有名字。
-- **属性轴统一 `status`**（`ok` / `error` / …），不用 `outcome` / `result`。唯一例外是 config-bus 的
-  `outcome`（消息处置轴 malformed/ignored/refreshed，语义不同）。（2026-09-22）
+- **属性轴统一 `status`**（`ok` / `error` / …），不用 `outcome` / `result`。（2026-09-22）
 - **耗时名词根一律 `duration`**（`<family>.operation.duration`），单位 `WithUnit("s")`；日志耗时字段用
   `duration_ms`（同词根 + `_ms`）。`scheduling.lag` 是队列积压不是操作耗时，不算违反。发现
   `cost` / `latency` / `elapsed` / `outcome` 等偏离视为待整改信号。（2026-09-22）
@@ -244,7 +243,7 @@ recorder 走的是**显式入参**,不走 context:`Execute` 收它,且必须非 
 - **同类型组件的观测词汇必须齐整**（同名、同型、同取值词表），组件特有字段允许不同（完整性 / 共同性 /
   灵活性三原则）；缺信号、缺 `status`（分不出成败）是缺陷不是风格差异。判据：换个后端，运维资产还看得懂吗。
   （2026-09-18）
-- **后端自带 OTel 插桩是合法信号来源**（elasticsearch 的 `elastictransport`、go-redis 的 `redisotel`、
+- **后端自带 OTel 插桩是合法信号来源**（elasticsearch 的 `elastictransport`、
   kafka 的 `kotel`），别再给它们加插桩，别用「必须自己调 `otel.Tracer(`」判违规。
 - **`observe` 套件已拆除**（`cloud/observe` 整包删除），各域自建插桩；`DurationBuckets` 由
   `cloud/observability/attrs` 统一，其余逻辑各自本地实现。

@@ -27,11 +27,13 @@ Casbin needs a [model file](example/conf/model.conf) (the matching rules) and a
 [configuration file](example/conf/app.properties):
 
 ```properties
-spring.casbin.instances.rbac.model=./conf/model.conf
-spring.casbin.instances.rbac.policy=./conf/policy.csv
+spring.casbin.rbac.model=./conf/model.conf
+spring.casbin.rbac.policy=./conf/policy.csv
 ```
 
-The last key segment (`rbac`) is the bean name.
+The last key segment (`rbac`) is the bean name. The prefix names the
+implementation: every `spring.casbin.<name>` entry is an instance, with no
+`backend` discriminator.
 
 ### 3. Inject the Enforcer
 
@@ -70,8 +72,8 @@ The [main.go](example/main.go) program builds an RBAC enforcer and asserts:
 
 ## Advanced Features
 
-* **Multiple enforcers**: define several instances under `spring.casbin.instances.*` (one per
-  domain) and inject each by its bean name.
+* **Multiple enforcers**: define several `spring.casbin.<name>` entries
+  (one per domain) and inject each by its bean name.
 * **Pluggable persistence**: the default file adapter keeps this starter database-free.
   To back policies with GORM, Redis, etc., provide a [Casbin adapter](https://casbin.org/docs/adapters)
   as an ordinary bean whose name the instance points at:
@@ -83,7 +85,7 @@ The [main.go](example/main.go) program builds an RBAC enforcer and asserts:
   }
   ```
   ```properties
-  spring.casbin.instances.rbac.adapter=gorm
+  spring.casbin.rbac.adapter=gorm
   ```
 
   The starter stays free of any storage driver on purpose — the adapter lives in your
@@ -91,6 +93,6 @@ The [main.go](example/main.go) program builds an RBAC enforcer and asserts:
   per-instance `gs.Module` injects the named adapter/watcher bean into each enforcer, so
   there is no package-level registry.
 * **Hot reload / multi-instance sync**: provide a [Casbin watcher](https://casbin.org/docs/watchers)
-  as a bean named by `spring.casbin.instances.<inst>.watcher`. When a peer signals a policy change,
+  as a bean named by `spring.casbin.<inst>.watcher`. When a peer signals a policy change,
   the enforcer automatically calls `LoadPolicy`. The watcher's background resources are
   released on shutdown via the starter's destroy callback.

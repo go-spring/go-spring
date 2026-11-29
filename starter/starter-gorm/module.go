@@ -32,11 +32,10 @@ import (
 // open failure) to release driver-scoped state such as discovery watches and
 // registered TLS configs.
 type Spec struct {
-	Dialector      gorm.Dialector
-	Pool           PoolConfig
-	Service        string // governance service label (precomputed label.ServiceLabel)
-	ObserveEnabled bool
-	Closers        []func()
+	Dialector gorm.Dialector
+	Pool      PoolConfig
+	Service   string // governance service label (precomputed label.ServiceLabel)
+	Closers   []func()
 
 	// Picker is the addressing face of the discovery chain the dialect built,
 	// nil when the entry dials a fixed address (or the mesh owns routing). It
@@ -77,13 +76,12 @@ func NewDB(ctx context.Context, engine string, spec Spec, runtime *governance.Ru
 	// the client is complete before it is checked, and a failure at any step
 	// releases what was just assembled.
 	db, err := Open(spec.Dialector, spec.Pool, Options{
-		Engine:         engine,
-		Service:        spec.Service,
-		ObserveEnabled: spec.ObserveEnabled,
-		Closers:        spec.Closers,
-		Picker:         spec.Picker,
-		Baseline:       spec.TimeoutRetry,
-		Center:         runtime,
+		Engine:   engine,
+		Service:  spec.Service,
+		Closers:  spec.Closers,
+		Picker:   spec.Picker,
+		Baseline: spec.TimeoutRetry,
+		Center:   runtime,
 	})
 	if err != nil {
 		runClosers(spec.Closers)

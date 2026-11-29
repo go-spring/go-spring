@@ -258,7 +258,7 @@ match:                    # 候选集收窄，发生在策略挑点之前
 `Provider` 参数化保留，服务于治理通道递参。
 
 覆盖到的客户端：所有走发现模式的 `loadbalance.Pool` 消费者——`httpx`/`gateway`、gorm
-四方言、`redigo`、`go-redis`、`mongodb`、`grpc`。
+四方言、`redigo`、`mongodb`、`grpc`。
 
 > 自查：**这条 client 每次请求/每次建连会重新挑端点吗？** 会 → 它的服务就能配
 > `balancer`；不会 → 别指望 `spring.governance.client.loadbalance.services[N].balancer` 对它生效。
@@ -267,11 +267,11 @@ match:                    # 候选集收窄，发生在策略挑点之前
 
 - **直连**（固定 addr/host）：没有候选集可选。
 - **只挑一次**（`neo4j`）：host 固化进启动 URI，没有「每次挑选」可管（治理只到保护策略）。
-- **成熟库自持选择**（`elasticsearch` / `memcached` / MQ 族 / `s3`）：选择权在库内部
-  （ES 的节点选择器、memcached 的按 key 一致性哈希）。判据：**库里已经有成熟选择器时
+- **成熟库自持选择**（`elasticsearch` / MQ 族 / `s3`）：选择权在库内部
+  （ES 的节点选择器、MQ 客户端自己的 broker 选择）。判据：**库里已经有成熟选择器时
   不自己造一个**，只把实时地址喂给它。
 
-**DB/缓存类客户端剔除粒度是「连接」而非「查询」。** gorm / redigo / go-redis / mongodb
+**DB/缓存类客户端剔除粒度是「连接」而非「查询」。** gorm / redigo / mongodb
 的挑选发生在建连时，能喂给 `Tracker` 的成败信号只有 dial 结果本身；单条查询失败归各自
 的 resilience executor 管，不参与点数。
 
@@ -298,9 +298,8 @@ match:                    # 候选集收窄，发生在策略挑点之前
 ## 地址新鲜度：独立的一条轴
 
 谁挑节点，与地址集跟不跟命名服务是两件独立的事。覆盖到的客户端每次建连/每请求重读；
-库自持选择的那些装自己的活集：ES 装 `ConnectionPoolFunc`、memcached 装 `ServerSelector`
-（保持 CRC32-of-key 哈希 + 地址排序）、neo4j 装 driver 的 `AddressResolver`（仅 `neo4j://`
-路由模式）。读失败时各自保留上一份可用集，**绝不返回空集**。
+库自持选择的那些装自己的活集：ES 装 `ConnectionPoolFunc`、neo4j 装 driver 的
+`AddressResolver`（仅 `neo4j://` 路由模式）。读失败时各自保留上一份可用集，**绝不返回空集**。
 
 ## Pick/Complete 契约
 

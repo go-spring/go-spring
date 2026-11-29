@@ -44,9 +44,6 @@ package StarterDiscoveryNacos
 import (
 	"context"
 
-	"github.com/nacos-group/nacos-sdk-go/v2/clients"
-	"github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client"
-	"github.com/nacos-group/nacos-sdk-go/v2/common/constant"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/discovery"
@@ -54,9 +51,9 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	nacosstarter "go-spring.org/starter-nacos"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
-	"go-spring.org/stdlib/netutil"
 )
 
 func init() {
@@ -146,17 +143,17 @@ func newNacosBackend(c NacosConfig, name string, discFactory discovery.ObserverF
 	}
 	obs, err := discFactory.New(obsSystem, name)
 	if err != nil {
-		client.CloseClient()
+		_ = client.Close()
 		return nil, err
 	}
 	regObs, err := regFactory.New(obsSystem, name)
 	if err != nil {
-		client.CloseClient()
+		_ = client.Close()
 		return nil, err
 	}
 	reg, err := newNacosRegistry(c, client, regObs)
 	if err != nil {
-		client.CloseClient()
+		_ = client.Close()
 		return nil, err
 	}
 	log.Debug(context.Background(), starterTag, "nacos backend ready", func() []log.Field {
@@ -176,7 +173,7 @@ func newNacosBackend(c NacosConfig, name string, discFactory discovery.ObserverF
 // one-service listing within the block's namespace/group, the same check the
 // startup probe runs, repeated on demand.
 func (b *nacosBackend) probe(ctx context.Context) error {
-	if _, err := b.reg.client.GetAllServicesInfo(vo.GetAllServiceInfoParam{
+	if _, err := b.reg.client.GetAllServicesInfo(ctx, vo.GetAllServiceInfoParam{
 		NameSpace: b.namespace, GroupName: b.group, PageNo: 1, PageSize: 1,
 	}); err != nil {
 		return errutil.Explain(err, "discovery-nacos: probe server")
@@ -189,7 +186,7 @@ func (b *nacosBackend) Close() error {
 	if b == nil || b.disc == nil || b.disc.client == nil {
 		return nil
 	}
-	b.disc.client.CloseClient()
+	_ = b.disc.client.Close()
 	// Drop this block's gauge callbacks with it: the block owns them, so nothing
 	// of it may keep reporting after it is gone.
 	_ = b.obs.Close()
@@ -223,48 +220,16 @@ func (b *nacosBackend) Resolve(ctx context.Context, name string) ([]discovery.En
 // construction path behind the backend. The shared tls.* block maps onto the
 // SDK's TLS option only when enabled, so an untouched config behaves exactly
 // as before.
-func newNamingClient(c NacosConfig) (*naming_client.NamingClient, error) {
-	host, port, err := netutil.SplitHostPort(c.Server)
-	if err != nil {
-		return nil, err
-	}
-
-	sc := []constant.ServerConfig{*constant.NewServerConfig(host, port)}
-	opts := []constant.ClientOption{
-		constant.WithNamespaceId(c.Namespace),
-		constant.WithTimeoutMs(c.TimeoutMs),
-		constant.WithUsername(c.Username),
-		constant.WithPassword(c.Password),
-		constant.WithNotLoadCacheAtStart(true),
-	}
-	if c.TLS.Enabled {
-		opts = append(opts, constant.WithTLS(constant.TLSConfig{
-			Appointed:          true,
-			Enable:             true,
-			TrustAll:           c.TLS.InsecureSkipVerify,
-			CaFile:             c.TLS.CAFile,
-			CertFile:           c.TLS.CertFile,
-			KeyFile:            c.TLS.KeyFile,
-			ServerNameOverride: c.TLS.ServerName,
-		}))
-	}
-	cc := constant.NewClientConfig(opts...)
-	ic, err := clients.NewNamingClient(vo.NacosClientParam{ClientConfig: cc, ServerConfigs: sc})
+func newNamingClient(c NacosConfig) (*nacosstarter.NamingClient, error) {
+	client, err := nacosstarter.NewNamingClient(c.Settings)
 	if err != nil {
 		log.Error(context.Background(), starterTag, err, "create nacos naming client failed", log.String("server", c.Server))
 		return nil, errutil.Explain(err, "discovery-nacos: create naming client for %s", c.Server)
 	}
 	if c.Ping {
-		if _, err := ic.GetAllServicesInfo(vo.GetAllServiceInfoParam{
-			NameSpace: c.Namespace, GroupName: c.Group, PageNo: 1, PageSize: 1,
-		}); err != nil {
-			return nil, errutil.Explain(err, "discovery-nacos: startup probe failed for %s", c.Server)
+		if err := client.Probe(context.Background(), c.Namespace, c.Group); err != nil {
+			return nil, err
 		}
-	}
-	// clients.NewNamingClient always returns the concrete *NamingClient.
-	client, _ := ic.(*naming_client.NamingClient)
-	if client == nil {
-		return nil, errutil.Explain(nil, "discovery-nacos: naming client is not the concrete *NamingClient")
 	}
 	return client, nil
 }

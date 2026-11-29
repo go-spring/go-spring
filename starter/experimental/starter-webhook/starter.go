@@ -44,21 +44,18 @@ import (
 )
 
 func init() {
-	// Register multiple webhook notifiers as a group, one per entry under
-	// "${spring.webhook.instances}". A gs.Module (rather than gs.Group) is used
-	// because the constructor takes the injected runtime alongside the
-	// config entry — its authorities arm each notifier's executor. Adding
-	// a second endpoint is a pure-config change. There is no default singleton —
-	// select one by name (e.g. autowire:"alert").
+	// Register one webhook notifier per entry under "${spring.webhook}". The
+	// prefix names the implementation, so there is no `backend` discriminator:
+	// every entry is an instance. A gs.Module (rather than gs.Group) is used
+	// because the constructor takes the injected runtime alongside the config
+	// entry — its authorities arm each notifier's executor. Adding a second
+	// endpoint is a pure-config change. There is no default singleton — select
+	// one by name (e.g. autowire:"alert").
 	//
 	// No destroy callback: each Send is a stateless HTTP request, so there is
 	// nothing to release at shutdown.
-	gs.Module(gs.OnProperty("spring.webhook.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an instance does not define falls back to the family-wide
-		// "default" bucket: spring.webhook.default.<k> is the value every
-		// instance inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.webhook.instances", "spring.webhook.default")
-		return conf.BindEach(p, "${spring.webhook.instances}", func(name string, c Config) error {
+	gs.Module(gs.OnProperty("spring.webhook"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.webhook}", func(name string, c Config) error {
 			r.Provide(newNotifier,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),

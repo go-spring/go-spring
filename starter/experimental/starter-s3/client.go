@@ -19,8 +19,8 @@
 // teardown ([Client.Destroy]), the resilience service label, and the
 // dynamicTransport indirection that lets the resilience transport
 // be installed after the raw minio client — whose transport is fixed at
-// construction — has been built. It mirrors starter-memcached's client.go. The
-// per-request identity seam lives in command.go.
+// construction — has been built. The per-request identity seam lives in
+// command.go.
 
 package StarterS3
 

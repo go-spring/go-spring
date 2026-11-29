@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "spring.websocket",
+  "description": "spring.websocket.<name> holds one entry per instance; the entry's backend value selects the implementation (this schema describes backend=gorilla).",
+  "type": "object",
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "backend": {
+        "type": "string",
+        "const": "gorilla",
+        "description": "Selects this instance's implementation; only backend=gorilla entries belong to this starter."
+      },
+      "handshakeTimeout": {
+        "type": "string",
+        "description": "Duration string, e.g. '5s', '1m', '1h'",
+        "default": "10s"
+      },
+      "readBufferSize": {
+        "type": "integer",
+        "default": 1024
+      },
+      "writeBufferSize": {
+        "type": "integer",
+        "default": 1024
+      },
+      "enableCompression": {
+        "type": "boolean",
+        "default": false
+      },
+      "subprotocols": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": ""
+      },
+      "allowedOrigins": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": ""
+      }
+    }
+  }
+}

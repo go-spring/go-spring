@@ -77,7 +77,7 @@ Every capability ships as a **Starter**. No inheritance, no adapters, no sprawli
 Observability is where an "ecosystem of parts" usually falls apart: every library brings its own idea of what a metric is called, and the moment you swap a backend your dashboards, alerts and queries stop meaning anything. Go-Spring treats it as a contract instead.
 
 - **Every component is instrumented — not opt-in.** All 54 instrumented components (the database, messaging, HTTP and RPC families, plus the cloud domain packages) emit their signals under one specification, where a missing signal — or a result value that can't tell success from failure — counts as a defect rather than a style difference. Coverage includes the operations the framework performs *on your behalf*: discovery heartbeats, lock acquisition, cache and MQ access, not just your own handlers.
-- **Same vocabulary across same-kind components.** Components of the same kind share names, instrument types and value vocabularies, following OpenTelemetry semantic conventions (`db.system`, `messaging.system`, `http.*`). Trade Redis for Memcached, or Kafka for Pulsar, and your operations assets keep reading the same way. Components are still free to add their own fields — consistency is required only where the meaning is the same.
+- **Same vocabulary across same-kind components.** Components of the same kind share names, instrument types and value vocabularies, following OpenTelemetry semantic conventions (`db.system`, `messaging.system`, `http.*`). Trade one cache backend for another, or Kafka for Pulsar, and your operations assets keep reading the same way. Components are still free to add their own fields — consistency is required only where the meaning is the same.
 - **Enforced by a script, not by good intentions.** [`scripts/check-observability.sh`](scripts/check-observability.sh) mechanically verifies the specification across all 54 components, and [`scripts/check-all.sh`](scripts/check-all.sh) runs it on every push and PR — drift breaks the build instead of quietly rotting.
 - **Your own data goes in without forking the framework.** Annotate a context with `log.WithFields` / `log.Collect`, or `attrs.WithSpanAttributes` (package `cloud/observability/attrs`), and the values land on the log lines *and* on every span — including spans the framework starts on your behalf, which you never get a handle on. Metrics stay deliberately closed (unbounded labels are how cardinality blows up); when you need a metric of your own, build one with `otel.Meter(...)`.
 - **No bespoke observability API to learn.** It is the framework's `log` package and OpenTelemetry itself, so everything you already know about OTLP, collectors and backends still applies.
@@ -124,11 +124,11 @@ Each starter is an independent Go module. Pull in only what you need; the depend
 - **WebSocket**: Gorilla, Coder, GoFrame, Kratos
 - **HTTP Client**: interface-driven clients with discovery, load balancing and resilience wired in (`gs-http-gen` generates the call sites)
 - **Databases**: MySQL, PostgreSQL, SQL Server, ClickHouse, SQLite, MongoDB, Neo4j, Elasticsearch, Cassandra/ScyllaDB, Milvus, InfluxDB, TDengine
-- **Caching**: Redis (go-redis / redigo dual drivers), Memcached, BigCache
+- **Caching**: Redis (redigo), BigCache
 - **Object Storage**: S3 protocol — MinIO, AWS S3, Aliyun OSS, Tencent COS
 - **Message Queues**: Kafka (franz-go / Sarama dual drivers), Pulsar, RocketMQ, RabbitMQ, NATS + JetStream, MQTT
 - **Task Queues**: asynq, xxl-job
-- **Config Centers**: File, Consul, Etcd, Nacos, K8s ConfigMap, Vault, Apollo, Config Bus
+- **Config Centers**: File, Consul, Etcd, Nacos, K8s ConfigMap, Vault, Apollo
 - **Service Registries**: Consul, Etcd, Nacos, Zookeeper, K8s
 - **Distributed Primitives**: Locks (Consul/Etcd/K8s/Redis), Transactions (Saga/TCC/AT), Outbox, Scheduler, Batch, Goroutine Pool
 - **Security**: Casbin, OAuth2 (Client/Server/Resource Server), JWT, Session-Redis, Lua request filters

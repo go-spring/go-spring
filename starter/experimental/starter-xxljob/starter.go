@@ -28,12 +28,11 @@ import (
 )
 
 func init() {
-	gs.Module(gs.OnProperty("spring.xxljob.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an instance does not define falls back to the family-wide
-		// "default" bucket: spring.xxljob.default.<k> is the value every
-		// instance inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.xxljob.instances", "spring.xxljob.default")
-		return conf.BindEach(p, "${spring.xxljob.instances}", func(name string, c Config) error {
+	// Register one executor per entry under "${spring.xxljob}". The prefix
+	// names the implementation, so there is no `backend` discriminator: every
+	// entry is an instance.
+	gs.Module(gs.OnProperty("spring.xxljob"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.xxljob}", func(name string, c Config) error {
 			r.Provide(newExecutor,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),

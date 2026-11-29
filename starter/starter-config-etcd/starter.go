@@ -33,6 +33,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
+	etcdstarter "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -190,7 +191,7 @@ func (c *etcdCtrl) clientFor(ctx context.Context, cs configSource) (etcdClient, 
 		return cli, nil
 	}
 
-	cli, err := clientv3.New(clientv3.Config{
+	cli, err := etcdstarter.New(etcdstarter.Settings{
 		Endpoints:   []string{cs.endpoint},
 		Username:    cs.username,
 		Password:    cs.password,

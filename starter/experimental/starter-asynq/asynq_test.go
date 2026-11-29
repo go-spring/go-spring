@@ -138,8 +138,8 @@ func TestNewClientDriverFallback(t *testing.T) {
 func TestDriverBeanNamedSelection(t *testing.T) {
 	var first, second fakeDriver
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.asynq.instances.cache.addr", "127.0.0.1:6379")
-		app.Property("spring.asynq.instances.cache.driver", "corp")
+		app.Property("spring.asynq.cache.addr", "127.0.0.1:6379")
+		app.Property("spring.asynq.cache.driver", "corp")
 		app.Provide(func() Driver { return &first }).Name("plain")
 		app.Provide(func() Driver { return &second }).Name("corp")
 	}).RunTest(t, func(ts *struct {

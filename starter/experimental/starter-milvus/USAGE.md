@@ -6,9 +6,11 @@ Detailed usage reference. Overview: [README.md](README.md). All behavior claims 
 [Milvus's own documentation](https://milvus.io/docs/install-go.md)
 ([SDK](https://github.com/milvus-io/milvus-sdk-go))** — everything below is go-spring's increment.
 
-**Activation**: any `spring.milvus.instances.*` key (the module is `OnProperty("spring.milvus")`, a
-prefix check [starter.go:36]). Each `spring.milvus.instances.<name>` entry creates one
-`*StarterMilvus.Client` bean named `<name>`, plus a health indicator named `milvus:<name>`.
+**Activation**: any `spring.milvus` key (the module is `OnProperty("spring.milvus")`, a
+prefix check [starter.go:34]). The prefix names the implementation, so `conf.BindEach`
+binds every `spring.milvus.<name>` entry directly — no `backend` discriminator. Each entry
+creates one `*StarterMilvus.Client` bean named `<name>`, plus a health indicator named
+`milvus:<name>`.
 **Honest scope note**: since the per-RPC governance guard landed (guard.go — gRPC client
 interceptors on the SDK dial options), every Milvus RPC is transparently protected
 (rate-limit/breaker/bulkhead/retry/timeout + fault injection) with no opt-in at the call
@@ -119,11 +121,11 @@ func init() {
 
 ```properties
 # --- milvus instance "a" ----------------------------------------------------
-spring.milvus.instances.a.addr=127.0.0.1:19530
-spring.milvus.instances.a.database=default
+spring.milvus.a.addr=127.0.0.1:19530
+spring.milvus.a.database=default
 # Auth keys, only when the cluster has auth on:
-#spring.milvus.instances.a.username=root
-#spring.milvus.instances.a.password=Milvus
+#spring.milvus.a.username=root
+#spring.milvus.a.password=Milvus
 
 # --- actuator (readiness folds in milvus:a) ---------------------------------
 spring.actuator.addr=:9370
@@ -147,12 +149,13 @@ grep -E 'round trip|Milvus' app.log      # the search above returned
 
 ```
 import starter-milvus
-  └─ gs.Module(OnProperty("spring.milvus")) fires when any spring.milvus.instances.* key exists
-        └─ conf.BindEach(p, "${spring.milvus}") → one Config per <name> entry
-              ├─ addr validated non-empty by the expr tag at bind time [config.go:26]
-              ├─ Provide(newClient).Name(<name>).Destroy((*Client).Destroy) [starter.go:38-44]
+  └─ gs.Module(OnProperty("spring.milvus")) fires when any spring.milvus key exists
+        └─ conf.BindEach(p, "${spring.milvus}", ...)
+              → one Config per <name> entry
+              ├─ addr validated non-empty by the expr tag at bind time [config.go:30]
+              ├─ Provide(newClient).Name(<name>).Destroy((*Client).Destroy) [starter.go:40-46]
               └─ Provide health.Indicator named "milvus:<name>", TagArg(<name>) picks the
-                   right *Client, Export(gs.As[health.Indicator]()) [starter.go:47-49]
+                   right *Client, Export(gs.As[health.Indicator]()) [starter.go:49-51]
 
 gs.Run()
   ├─ ctor newClient [starter.go:69]: NewClient(ctx, c, center)
@@ -212,13 +215,14 @@ unless the instance sets `health=false`; its probe goes straight to the raw clie
 
 ## 3. Per-key behavior reference
 
-All keys live under `spring.milvus.instances.<name>.` — bound per-instance via `conf.BindEach`
-(NOT the absolute-property starter-Pool rule). Verified against
-`grep -rhoE 'value:"[^"]+"'` — the table covers every tag, both directions.
+All keys live under `spring.milvus.<name>.` — the prefix names the implementation; every
+entry is an instance, bound per instance via `conf.BindEach` (NOT the absolute-property
+starter-Pool rule). Verified against `grep -rhoE 'value:"[^"]+"'` — the table covers every
+tag, both directions.
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `addr` | string | — | **required**, validated non-empty by the expr tag `$ != ''` [config.go:26]. Milvus gRPC endpoint `host:19530`. ⚠ TLS is expressed inside the address scheme by the SDK — this starter exposes no TLS block. | Missing/empty → bind-time error before any dial. Wrong host/port → error on first use (or the ctor's fail-fast probe aborting boot when `ping=true`). |
+| `addr` | string | — | **required**, validated non-empty by the expr tag `$ != ''` [config.go:30]. Milvus gRPC endpoint `host:19530`. ⚠ TLS is expressed inside the address scheme by the SDK — this starter exposes no TLS block. | Missing/empty → bind-time error before any dial. Wrong host/port → error on first use (or the ctor's fail-fast probe aborting boot when `ping=true`). |
 | `database` | string | `default` | Passed as `DBName` to `client.NewClient` [starter.go:65]. | Nonexistent DB → error on first use (or the ListCollections probe at boot when `ping=true`). |
 | `username` | string | `""` | Auth credential; both halves must be set together when the cluster has auth on. ⚠ `username` without `password` (or vice versa) is silently half-sent. | Wrong pair → auth error on first use (or the probe at boot when `ping=true`). |
 | `password` | string | `""` | See `username`. | See `username`. |
@@ -290,7 +294,7 @@ grep "round trip" app.log    # the marker check.sh greps ("Milvus round trip OK:
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 6 tags (all effective) |
+| Config keys | 7 tags (all effective) |
 | Required | 1 (`addr`) |
 | Quickstart external deps | 3 in compose (etcd + minio + milvus standalone) |
 | "Watch out" entries | 3 (auth pair, TLS-in-address, TLS/auth dial-option escape hatch) |

@@ -27,6 +27,13 @@ import (
 // clouds (Aliyun OSS, Tencent COS, etc.); see README for the compatibility
 // notes. Fields are intentionally flat, mirroring minio.Options.
 type Config struct {
+	// Driver names the [Driver] bean that assembles this instance's client,
+	// selected by bean name. "?" (the default) injects the single Driver bean
+	// by type when one is provided, nil otherwise, and the ctor falls back to
+	// the bundled [DefaultDriver]. Naming a bean that does not exist fails
+	// construction.
+	Driver string `value:"${driver:=?}"`
+
 	// Endpoint is the S3 endpoint, host:port without scheme,
 	// e.g., "127.0.0.1:9000" or "s3.amazonaws.com".
 	Endpoint string `value:"${endpoint}" expr:"$ != ''"`

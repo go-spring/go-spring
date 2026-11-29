@@ -1,33 +1,42 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "spring.websocket",
+  "description": "spring.websocket.<name> holds one entry per instance; the entry's backend value selects the implementation (this schema describes backend=coder).",
   "type": "object",
-  "properties": {
-    "subprotocols": {
-      "type": "array",
-      "items": {
-        "type": "string"
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "backend": {
+        "type": "string",
+        "const": "coder",
+        "description": "Selects this instance's implementation; only backend=coder entries belong to this starter."
       },
-      "default": ""
-    },
-    "insecureSkipVerify": {
-      "type": "boolean",
-      "default": false
-    },
-    "originPatterns": {
-      "type": "array",
-      "items": {
-        "type": "string"
+      "subprotocols": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": ""
       },
-      "default": ""
-    },
-    "compressionMode": {
-      "type": "integer",
-      "default": 0
-    },
-    "compressionThreshold": {
-      "type": "integer",
-      "default": 0
+      "insecureSkipVerify": {
+        "type": "boolean",
+        "default": false
+      },
+      "originPatterns": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": ""
+      },
+      "compressionMode": {
+        "type": "integer",
+        "default": 0
+      },
+      "compressionThreshold": {
+        "type": "integer",
+        "default": 0
+      }
     }
   }
 }

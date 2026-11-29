@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "spring.messaging",
+  "type": "object",
+  "description": "spring.messaging.publisher.<name> and spring.messaging.consumer.<name> each hold one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=pulsar). The two directions never share a bean.",
+  "properties": {
+    "publisher": {
+      "type": "object",
+      "description": "Outbound instances: each becomes a messaging.Publisher bean.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "backend": { "type": "string", "const": "pulsar" },
+          "driver": { "type": "string", "default": "?" },
+          "url": { "type": "string" },
+          "operation-timeout": { "type": "string", "default": "30s" },
+          "connection-timeout": { "type": "string", "default": "5s" },
+          "token": { "type": "string", "default": "" },
+          "token-from-file": { "type": "boolean", "default": false },
+          "tls-trust-certs-file": { "type": "string", "default": "" },
+          "tls-cert-file": { "type": "string", "default": "" },
+          "tls-key-file": { "type": "string", "default": "" },
+          "tls-allow-insecure": { "type": "boolean", "default": false },
+          "tls-validate-hostname": { "type": "boolean", "default": false },
+          "ping": { "type": "boolean", "default": false },
+          "health-check-topic": { "type": "string", "default": "persistent://public/default/__health_check" },
+          "timeout": { "type": "string", "default": "" },
+          "connect-timeout": { "type": "string", "default": "" },
+          "retry": {
+            "type": "object",
+            "description": "Static retry schedule for synchronous produces. Zero/absent means exactly once.",
+            "properties": {
+              "max-retries": { "type": "integer", "default": 0 },
+              "initial-interval": { "type": "string", "default": "" },
+              "multiplier": { "type": "number", "default": 0 },
+              "max-interval": { "type": "string", "default": "" },
+              "randomization-factor": { "type": "number", "default": 0 },
+              "retry-budget": { "type": "integer", "default": 0 }
+            }
+          }
+        }
+      }
+    },
+    "consumer": {
+      "type": "object",
+      "description": "Inbound instances: each becomes a gs.Server bean delivering to the single messaging.Handler.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "backend": { "type": "string", "const": "pulsar" },
+          "driver": { "type": "string", "default": "?" },
+          "url": { "type": "string" },
+          "operation-timeout": { "type": "string", "default": "30s" },
+          "connection-timeout": { "type": "string", "default": "5s" },
+          "token": { "type": "string", "default": "" },
+          "token-from-file": { "type": "boolean", "default": false },
+          "tls-trust-certs-file": { "type": "string", "default": "" },
+          "tls-cert-file": { "type": "string", "default": "" },
+          "tls-key-file": { "type": "string", "default": "" },
+          "tls-allow-insecure": { "type": "boolean", "default": false },
+          "tls-validate-hostname": { "type": "boolean", "default": false },
+          "ping": { "type": "boolean", "default": false },
+          "health-check-topic": { "type": "string", "default": "persistent://public/default/__health_check" },
+          "group": { "type": "string", "description": "Subscription name, required." },
+          "topics": { "type": "array", "items": { "type": "string" }, "description": "Topics to consume, at least one." }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

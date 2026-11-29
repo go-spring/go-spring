@@ -31,10 +31,6 @@ import (
 type Config struct {
 	gormcore.PoolSettings
 
-	// ObserveEnabled is the observe-plugin kill switch, identical in meaning to
-	// the one in gormcore.Common.
-	ObserveEnabled bool `value:"${observe.enabled:=true}"`
-
 	// File is the SQLite database path, or ":memory:" for a per-connection
 	// in-memory database. Required. The URI is built from it via DSN().
 	File string `value:"${file}" expr:"$ != ''"`

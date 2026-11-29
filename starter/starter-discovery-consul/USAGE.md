@@ -92,6 +92,7 @@ the block's bean (`consul.main`) already serves both halves — nothing more to 
 starter cites the block's bean name:
 
 ```properties
+spring.redis.demo.backend=redigo
 spring.redis.demo.service-name=orders
 spring.redis.demo.discovery=consul.main   # the block's bean name
 ```

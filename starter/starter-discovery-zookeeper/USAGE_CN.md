@@ -97,6 +97,7 @@ id），`Get` 各 znode 数据，解码自描述的 `instanceValue` JSON，映�
 # 纯消费方：只配置连接块，注册保持关闭
 spring.discovery.zookeeper.main.servers=10.0.0.9:2181
 
+spring.redis.demo.backend=redigo
 spring.redis.demo.service-name=orders
 spring.redis.demo.discovery=zookeeper.main   # 后端 bean 名
 ```

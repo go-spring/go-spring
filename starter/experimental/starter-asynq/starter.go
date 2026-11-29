@@ -29,26 +29,23 @@ import (
 )
 
 func init() {
-	// Register one Asynq instance per entry under "${spring.asynq}". The
-	// producer Client bean is always wired; the worker Server bean is
-	// additionally wired when server.enabled is true (default off — a
-	// long-running worker is an opt-in, per the starter conventions).
-	gs.Module(gs.OnProperty("spring.asynq.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an instance does not define falls back to the family-wide
-		// "default" bucket: spring.asynq.default.<k> is the value every
-		// instance inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.asynq.instances", "spring.asynq.default")
-		return conf.BindEach(p, "${spring.asynq.instances}", func(name string, c Config) error {
-			// The Driver bean is selected by the entry's ${driver} key: unset →
-			// "?" (nullable by-type — injects the single Driver bean when one
-			// is provided, nil otherwise, and the ctor falls back to the
-			// bundled DefaultDriver); set → that bean name, and naming a bean
-			// that does not exist fails loud. Client, Server and the health
-			// indicator share the one Driver bean, so every role dials through
-			// the same assembly.
+	// Register one Asynq instance per entry under "${spring.asynq}". The prefix
+	// names the implementation, so there is no `backend` discriminator: every
+	// entry is an instance. The producer Client bean is always wired; the
+	// worker Server bean is additionally wired when server.enabled is true
+	// (default off — a long-running worker is an opt-in, per the starter
+	// conventions).
+	gs.Module(gs.OnProperty("spring.asynq"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.asynq}", func(name string, c Config) error {
+			// The Driver bean is selected by the entry's ${driver} key: "?" →
+			// the by-type Driver bean (a company's when provided, nil
+			// otherwise, and the ctor falls back to the bundled DefaultDriver);
+			// a name → that bean, and naming a bean that does not exist fails
+			// loud. Client, Server and the health indicator share the one
+			// Driver bean, so every role dials through the same assembly.
 			r.Provide(newClient,
 				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.TagArg("${spring.asynq.instances."+name+".driver:=${spring.asynq.default.driver:=?}}")),
+				gs.IndexArg(2, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
 			).Name(name).Destroy((*Client).Destroy).Caller(1)
@@ -56,7 +53,7 @@ func init() {
 			if c.Server.Enabled {
 				r.Provide(newServer,
 					gs.IndexArg(1, gs.ValueArg(c)),
-					gs.IndexArg(2, gs.TagArg("${spring.asynq.instances."+name+".driver:=${spring.asynq.default.driver:=?}}")),
+					gs.IndexArg(2, gs.TagArg(c.Driver)),
 				).Name(name + ":server").Destroy((*Server).Destroy).
 					Export(gs.As[gs.Server]()).Caller(1)
 			}
@@ -74,7 +71,7 @@ func init() {
 						return nil, err
 					}
 					return NewClientHealth(name, connOpt), nil
-				}, gs.IndexArg(0, gs.TagArg("${spring.asynq.instances."+name+".driver:=${spring.asynq.default.driver:=?}}"))).Name("asynq:" + name).Caller(1)
+				}, gs.IndexArg(0, gs.TagArg(c.Driver))).Name("asynq:" + name).Caller(1)
 			}
 			return nil
 		})

@@ -43,6 +43,13 @@ func (p *antsPool) Release()                 { p.pool.Release() }
 // in-process worker pool, so there is no address or connection to configure —
 // only sizing and scheduling knobs.
 type Config struct {
+	// Driver names the [Driver] bean that assembles this instance's pool,
+	// selected by bean name. "?" (the default) injects the single Driver bean
+	// by type when one is provided, nil otherwise, and createPool falls back
+	// to the bundled [DefaultDriver]. Naming a bean that does not exist fails
+	// construction.
+	Driver string `value:"${driver:=?}"`
+
 	// Size is the capacity of the pool, i.e. the maximum number of concurrent
 	// workers. A value <= 0 means the pool is unbounded.
 	Size int `value:"${size:=256}"`
@@ -80,7 +87,7 @@ type Config struct {
 // — e.g. company config bound from a properties file at wiring time.
 //
 // When several Driver beans coexist in the container, a pool entry selects
-// one by name via its ${driver} key (spring.ants.instances.<name>.driver = <bean-name>;
+// one by name via its ${driver} key (spring.ants.<name>.driver = <bean-name>;
 // empty = the single Driver bean by type; naming a missing bean fails
 // startup), and per-instance differences are otherwise expressed through
 // [Config].

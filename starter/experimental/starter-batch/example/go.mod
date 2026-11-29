@@ -2,7 +2,7 @@ module go-spring.org/starter-batch/example
 
 go 1.26.1
 
-require github.com/redis/go-redis/v9 v9.21.0
+require go-spring.org/starter-redigo v1.3.4
 
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
@@ -39,3 +39,5 @@ require (
 )
 
 replace go-spring.org/cloud => ../../../../cloud
+
+replace go-spring.org/starter-redigo => ../../../starter-redigo

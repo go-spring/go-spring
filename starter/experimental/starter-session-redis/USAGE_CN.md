@@ -9,9 +9,10 @@
 `RenewID`）在 session 包；Redis 语义见
 [Redis 官方文档](https://redis.io/docs/latest/commands/set/)——本文只写 go-spring 的增量。
 
-**激活方式**：任一 `spring.session.redis.instances.<name>.*` 配置即为每个 `<name>` 注册一个
-`session.SessionStore` 实例；每个实例复用其 `client` 字段指名的 `*redis.Client` bean
-（由 starter-go-redis 在 `spring.go-redis.instances.<client>` 下提供）。本 starter 不持有任何连接。
+**激活方式**：任一 `spring.session.redis.<name>` 条目注册一个
+`session.SessionStore` 实例；前缀即实现名，`conf.BindEach` 绑定每个条目，没有 `backend` 判别器。
+每个实例复用其 `client` 字段指名的 `*gredis.Client` bean
+（由 starter-redigo 在 `spring.redis.<client>` 下提供）。本 starter 不持有任何连接。
 
 ---
 
@@ -33,9 +34,8 @@ demo/
 
 ```
 require (
-    github.com/redis/go-redis/v9     latest
     go-spring.org/spring             v1.3.x
-    go-spring.org/starter-go-redis   latest
+    go-spring.org/starter-redigo   latest
     go-spring.org/starter-session-redis latest
 )
 ```
@@ -47,7 +47,7 @@ package main
 
 import (
     "go-spring.org/spring/gs"
-    _ "go-spring.org/starter-go-redis"
+    _ "go-spring.org/starter-redigo"
     _ "go-spring.org/starter-session-redis"
 )
 
@@ -101,12 +101,13 @@ func init() {
 **conf/app.properties** —— 上述代码用到的完整注释配置面：
 
 ```properties
-# --- redis client（starter-go-redis 持有；store 按名复用） ---------------------
-spring.go-redis.instances.cache.addr=127.0.0.1:6379
+# --- redis client（starter-redigo 持有；store 按名复用） ---------------------
+spring.redis.cache.backend=redigo
+spring.redis.cache.addr=127.0.0.1:6379
 
 # --- session store --------------------------------------------------------------
-spring.session.redis.instances.web.client=cache                 # 必填；为空 fail-fast
-spring.session.redis.instances.web.key-prefix=starter-session-redis:example:
+spring.session.redis.web.client=cache                 # 必填；为空 fail-fast
+spring.session.redis.web.key-prefix=starter-session-redis:example:
 ```
 
 **验证**（本地 Redis，可用 `example/docker-compose.yml`）：
@@ -127,7 +128,7 @@ curl -s --cookie 'SESSION=<id>' localhost:9090/b/get              # alice ——
 ### 2.1 bean 生命周期
 
 ```
-import starter-go-redis + starter-session-redis
+import starter-redigo + starter-session-redis
   └─ gs.Module(gs.OnProperty("spring.session.redis"))
         └─ conf.BindEach("${spring.session.redis}") 逐条目 <name>：
              ├─ client == "" 时 fail fast（启动报错并点名实例）
@@ -135,14 +136,14 @@ import starter-go-redis + starter-session-redis
                   gs.ValueArg(c), gs.TagArg(c.Client)  无 destroy 钩子）
 
 gs.Run()
-  ├─ 配置绑定：${spring.session.redis.instances.<name>} → Config（value tag）
-  ├─ newStore：不拨号——注入现成的 *redis.Client bean。
+  ├─ 配置绑定：${spring.session.redis.<name>} → Config（value tag）
+  ├─ newStore：不拨号——注入现成的 *gredis.Client bean。
   │    Store 内嵌 session.FromByteStore(&redisByteStore{client, prefix})：
   │    session（反）序列化全部留在 stdlib 抽象里；具体类型只是
   │    可导出命名的包装（gs bean 不能返回未导出的接口实现）。
   ├─ bean 装配：消费方 autowire:"redis.<name>" 解析
   └─ SIGTERM：无需释放——没有 destroy 钩子；session 留在 Redis 里
-                 由 key TTL 过期。redis client 的 Close 属于 starter-go-redis。
+                 由 key TTL 过期。redis client 的 Close 属于 starter-redigo。
 ```
 
 ### 2.2 一次请求的逐层走读（滑动过期）
@@ -170,11 +171,11 @@ HTTP 相关（cookie 名/路径/Secure/SameSite、空闲超时）都在 Manager 
 
 ## 3. 逐 key 行为参考
 
-所有 key 位于 `spring.session.redis.instances.<name>` 之下（精确匹配，无宽松形态）。
+所有 key 位于 `spring.session.redis.<name>` 之下（精确匹配，无宽松形态）。
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
-| `client` | string | — | **必填**。`spring.go-redis.instances.<client>` 下的 `*redis.Client` bean 名，注册前检查。`TagArg(c.Client)` 即 store 与 redis 实例的接线 seam。 | 空 → 启动失败并点名实例；拼错 → 启动期装配失败。 |
+| `client` | string | — | **必填**。`spring.redis.<client>` 下的 `*gredis.Client` bean 名，注册前检查。`TagArg(c.Client)` 即 store 与 redis 实例的接线 seam。 | 空 → 启动失败并点名实例；拼错 → 启动期装配失败。 |
 | `key-prefix` | string | `session:` | 拼在每个 session id 前再进 Redis，让共享一个 Redis 的多应用键空间不冲突。 | 跨应用共享前缀 → session 跨应用泄漏（同 cookie 值可互相解析）。 |
 
 ⚠ 这就是全部配置面：两个 key。其余（cookie、过期、序列化）要么是 `session.Options`
@@ -226,14 +227,26 @@ curl -s --cookie "SESSION=$old" localhost:9090/b/get   # 空 —— 旧 id 已�
 cd example && ./check.sh    # docker 门控：compose 起 redis，跑自校验 example
 ```
 
+example 会断言跨副本共享、key-prefix 隔离、Redis key 布局/TTL、id 轮换与空闲过期，
+任一不符即非 0 退出。
+
+### 4.5 测试套件
+
+```bash
+go test ./...               # 只覆盖接线/契约；不需要 Redis
+```
+
+单测覆盖配置绑定、bean 注册与 `Store` 到 `session.SessionStore` 的抬升，刻意不模拟
+真实 Redis 行为——那一层由 `example/check.sh` 负责。
+
 ---
 
 ## 5. 排障表
 
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
-| 启动报 `session-redis: instance "<n>" missing required property ...client` | 实例缺 `client` | 设为既有 `spring.go-redis.instances.<name>`。 |
-| 启动期装配 `*redis.Client` 失败 | `client` 拼错 | 改名对齐 `spring.go-redis.instances.<client>` 条目。 |
+| 启动报 `session-redis: instance "<n>" missing required property ...client` | 实例缺 `client` | 设为既有 `spring.redis.<name>`。 |
+| 启动期装配 `*gredis.Client` 失败 | `client` 拼错 | 改名对齐 `spring.redis.<client>` 条目。 |
 | 无关应用之间 session 串了 | 同一 Redis 上 `key-prefix` 相同（或都用默认 `session:`） | 每个应用独立 `key-prefix`。 |
 | session 永不过期 | `Options` 的 `IdleTimeout` 为 0/负 → Redis "永不过期" | 设正的 `IdleTimeout`。 |
 | 持续访问却中途过期 | 流量绕过了 Manager 的 Middleware，TTL 没人滑动 | 经过 `mgr.Middleware` 且已有 session 的请求才续窗口；确认中间件真的包住了路由。 |

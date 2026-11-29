@@ -19,7 +19,6 @@ package StarterDiscoveryNacos
 import (
 	"context"
 
-	"github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/controlplane/registration"
@@ -36,7 +35,7 @@ import (
 // background heartbeat and Nacos drops them automatically if the process dies
 // without Deregister — no heartbeat goroutine is needed here.
 type nacosRegistry struct {
-	client  naming_client.INamingClient
+	client  namingClient
 	group   string
 	cluster string
 
@@ -48,7 +47,7 @@ type nacosRegistry struct {
 // newNacosRegistry returns a registry writing through client (the shared
 // center client; the server was already probed when client was built) with
 // c's group/cluster. It does NOT close client — the owner (nacosCenter) does.
-func newNacosRegistry(c NacosConfig, client naming_client.INamingClient, obs registration.Observer) (*nacosRegistry, error) {
+func newNacosRegistry(c NacosConfig, client namingClient, obs registration.Observer) (*nacosRegistry, error) {
 	if client == nil {
 		return nil, errutil.Explain(nil, "discovery-nacos: nil naming client")
 	}
@@ -78,7 +77,7 @@ func (r *nacosRegistry) Register(ctx context.Context, reg discovery.Instance) er
 	// drain signal and passes through untouched.
 	weight := float64(normalizeWeight(reg.Weight))
 	return registration.RegisterAttempt(ctx, r.obs, reg.ServiceName, registration.ReasonInitial, func(context.Context) error {
-		ok, err := r.client.RegisterInstance(vo.RegisterInstanceParam{
+		ok, err := r.client.RegisterInstance(ctx, vo.RegisterInstanceParam{
 			Ip:          host,
 			Port:        port,
 			ServiceName: reg.ServiceName,
@@ -110,7 +109,7 @@ func (r *nacosRegistry) Deregister(ctx context.Context, reg discovery.Instance) 
 		return errutil.Explain(err, "discovery-nacos: deregister %q", reg.ServiceName)
 	}
 	return registration.DeregisterAttempt(ctx, r.obs, reg.ServiceName, func(context.Context) error {
-		ok, err := r.client.DeregisterInstance(vo.DeregisterInstanceParam{
+		ok, err := r.client.DeregisterInstance(ctx, vo.DeregisterInstanceParam{
 			Ip:          host,
 			Port:        port,
 			ServiceName: reg.ServiceName,
@@ -146,7 +145,7 @@ func (r *nacosRegistry) UpdateWeight(ctx context.Context, reg discovery.Instance
 	// 0 as "receive no traffic".
 	w := float64(normalizeWeight(weight))
 	return registration.WeightChange(ctx, r.obs, reg.ServiceName, func(context.Context) error {
-		ok, err := r.client.UpdateInstance(vo.UpdateInstanceParam{
+		ok, err := r.client.UpdateInstance(ctx, vo.UpdateInstanceParam{
 			Ip:          host,
 			Port:        port,
 			ServiceName: reg.ServiceName,

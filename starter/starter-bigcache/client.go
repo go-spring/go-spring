@@ -39,15 +39,14 @@ import (
 // No executor sits under these calls: nothing here reaches out, so there is no
 // protection to apply and no access log worth writing. See [NewCache].
 //
-// The type holds exactly two things, both exported and both deliberate:
+// Its exported surface is the embedded [InnerCache] the command surface runs
+// through (reorganized by wrapping the current head in a layer of your own; a
+// plain assignment in reviewable sight) plus the delegated management methods.
 // [NewCache] is the only way to build one, so a cache can never exist without
-// its identity — the embedded [InnerCache] the command surface runs through
-// (reorganized by wrapping the current head in a layer of your own; a plain
-// assignment in reviewable sight) and [Cache.Client], the raw instance as a
-// read-only handle — not a quiet bypass of the chain, which the delegations
-// below and the observation layer already cover.
+// its identity. The raw instance is private: running commands through it would
+// bypass the observation layer.
 //
-// The type is exported because bigcache (unlike go-redis or gorm) offers no
+// The type is exported because bigcache (unlike gorm) offers no
 // hook/plugin extension point, so the only way to observe per-operation traffic
 // is to hold the wrapper itself. Apps therefore inject *Cache rather than
 // *bigcache.BigCache; [Driver.CreateClient] returns this type too, so a custom
@@ -63,12 +62,11 @@ type Cache struct {
 	// traffic, not racing it.
 	InnerCache
 
-	// Client is the raw bigcache instance this cache bottoms out in — the
-	// original object, not a wrapper. A handle to READ (and to hand to the
-	// chain constructors when a driver builds its own assembly), never to
-	// reassign or to run commands through — that would bypass the observation
-	// layer.
-	Client *bigcache.BigCache
+	// client is the raw bigcache instance this cache bottoms out in, reached
+	// only inside this package: the chain's tail and the management
+	// delegations. It is NOT exported — running commands through it would
+	// bypass the observation layer.
+	client *bigcache.BigCache
 }
 
 // InnerCache is the three-operation seam the cache's internals are hollowed
@@ -236,7 +234,7 @@ func NewCacheWithObserver(client *bigcache.BigCache, instanceName string, obs Ob
 	if err != nil {
 		return nil, err
 	}
-	return &Cache{Client: client, InnerCache: o}, nil
+	return &Cache{client: client, InnerCache: o}, nil
 }
 
 // Close tears the cache down through its chain — the head's Release(true),
@@ -256,17 +254,17 @@ func (c *Cache) Close() error { return c.InnerCache.Release(true) }
 // introspection helpers.
 
 // Len returns the number of entries in the cache.
-func (c *Cache) Len() int { return c.Client.Len() }
+func (c *Cache) Len() int { return c.client.Len() }
 
 // Capacity returns the bytes allocated for the entries queues, summed over
 // shards — the room the cache has, not what it is using (see [Cache.Len]).
-func (c *Cache) Capacity() int { return c.Client.Capacity() }
+func (c *Cache) Capacity() int { return c.client.Capacity() }
 
 // Stats returns the cache's statistics.
-func (c *Cache) Stats() bigcache.Stats { return c.Client.Stats() }
+func (c *Cache) Stats() bigcache.Stats { return c.client.Stats() }
 
 // KeyMetadata returns how many times a cached resource was requested.
-func (c *Cache) KeyMetadata(key string) bigcache.Metadata { return c.Client.KeyMetadata(key) }
+func (c *Cache) KeyMetadata(key string) bigcache.Metadata { return c.client.KeyMetadata(key) }
 
 // Iterator returns an iterator over every EntryInfo in the cache.
-func (c *Cache) Iterator() *bigcache.EntryInfoIterator { return c.Client.Iterator() }
+func (c *Cache) Iterator() *bigcache.EntryInfoIterator { return c.client.Iterator() }

@@ -19,29 +19,21 @@ package StarterDiscoveryEtcd
 import (
 	"time"
 
-	"go-spring.org/cloud/security"
+	etcdstarter "go-spring.org/starter-etcd"
 )
 
 // EtcdConfig binds the etcd cluster connection under ${spring.discovery.etcd}.
+// The connection knobs and their `tls.*` block come from the shared
+// [etcdstarter.Settings], bound FLAT: the property keys are unchanged.
 type EtcdConfig struct {
 	// Enabled turns this named block off without deleting it. Default true;
 	// a disabled block contributes no beans (no client, no registration,
 	// no discovery, no health indicator).
 	Enabled bool `value:"${enabled:=true}"`
 
-	// Endpoints lists the etcd cluster nodes to dial. Required; setting it is
-	// what activates this starter (fail-loud opt-in; no silent localhost).
-	Endpoints []string `value:"${endpoints}" expr:"len($) > 0"`
-
-	// Username / Password authenticate against etcd when auth is enabled.
-	// Leave empty for anonymous clusters.
-	Username string `value:"${username:=}"`
-	Password string `value:"${password:=}"`
-
-	// DialTimeout bounds the initial connection attempt. It also bounds the
-	// startup readiness probe (see Ping) used to fail fast on unreachable
-	// clusters.
-	DialTimeout time.Duration `value:"${dial-timeout:=5s}"`
+	// Settings carries endpoints / username / password / dial-timeout / tls.*,
+	// bound flat beside the capability's own keys.
+	etcdstarter.Settings
 
 	// TTL is the lease duration attached to a registered instance. The registry
 	// keeps the lease alive on a background keep-alive while the instance is up;
@@ -53,11 +45,6 @@ type EtcdConfig struct {
 	// KeyPrefix is prepended to every registered key so multiple applications can
 	// share one cluster without collisions. Trailing slashes are preserved.
 	KeyPrefix string `value:"${key-prefix:=/services/}"`
-
-	// TLS configures optional transport-layer security. Off by default. Uses
-	// the shared spring/cloud/security block so every starter exposes the same
-	// tls.* keys.
-	TLS security.TLSConfig `value:"${tls}"`
 
 	// Ping enables the startup connectivity probe: when true the constructor
 	// probes the cluster once and fails startup if it is unreachable, surfacing

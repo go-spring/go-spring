@@ -117,7 +117,10 @@ TCC 语义见上述文献。)
 
 ```properties
 # --- 数据源(starter-gorm-mysql;提供自动注入的 *gorm.DB) --------------------
-spring.gorm.mysql.instances.dsn=app:pass@tcp(127.0.0.1:3306)/demo?parseTime=true
+spring.gorm.mysql.main.addr=127.0.0.1:3306
+spring.gorm.mysql.main.user=app
+spring.gorm.mysql.main.password=pass
+spring.gorm.mysql.main.db=demo
 
 # --- TCC 持久化 store(本 starter 的激活键) ----------------------------------
 # 必须恰好是 "gorm",本 Store 才注册
@@ -260,7 +263,7 @@ SELECT id, method, status, in_progress, tried, try_results FROM tcc_snapshots;
 
 ### 4.4 AutoMigrate 快速失败演练
 
-把 `spring.gorm.mysql.instances.dsn` 指向用户无 DDL 权限的库:store bean 在构造期失败
+把 `spring.gorm.mysql.main` 指向用户无 DDL 权限的库:store bean 在构造期失败
 (`auto-migrate tcc_snapshots failed`,tag `AppDef`)并中止启动——配错在启动暴露,而不是第一次
 事务时。
 

@@ -92,7 +92,7 @@ identically:
 per-acquisition Option  >  starter DefaultOptions  >  package default
 ```
 
-A starter's `spring.lock.instances.<backend>.<name>.ttl` is an *overridable default*: it fills in
+A starter's `spring.lock.<name>.ttl` (on an entry whose `backend` names it) is an *overridable default*: it fills in
 what the caller left unset, and a per-call `WithTTL` always wins. A negative
 `WithRenewInterval` (auto-renew disabled) survives the layering. Backends call
 `Resolve` at the top of `Acquire`/`TryAcquire` to get this precedence; a
@@ -151,11 +151,11 @@ never changes.
 | Kubernetes Lease (`coordination.k8s.io`) | `starter-lock-k8s` |
 | In-process (tests / single node) | `lock.NewMemoryLocker()` or `starter-lock-memory` |
 
-Switching backend is a blank-import swap. Backends may also coexist: each
-starter binds only its own `spring.lock.instances.<backend>.*` subtree and
-names its beans `<backend>.<name>`, so `autowire:"redis.jobs"` and
-`autowire:"memory.demo"` can live in one process (the gorm
-"<dialect>.<instance>" pattern). The K8s backend needs no external
+Switching backend is a blank-import swap plus one config value. Backends may
+also coexist: the implementation is a VALUE of each entry
+(`spring.lock.<name>.backend=redis`), each starter claims the entries
+naming it (`conf.BindByBackend`) and registers a bean under the plain
+`<name>`, so `autowire:"jobs"` and `autowire:"demo"` can live in one process. The K8s backend needs no external
 middleware beyond the in-cluster control plane and exposes no starter-level
 timing config — its knobs are the per-call `Option`s, identical to the other
 backends.
@@ -206,8 +206,8 @@ would downgrade the native waiters, and per-backend hooks are the hand-rolled
 path this package rejected.
 
 Without starter-otel the global providers are no-ops, so the wrapper adds
-negligible overhead and changes no behavior. A starter's `observe.enabled=false`
-returns the bare locker, unwrapped.
+negligible overhead and changes no behavior. Observation is part of the locker's
+contract — every backend starter wraps unconditionally; there is no switch.
 
 ## Writing a backend
 
@@ -239,7 +239,7 @@ cd cloud/lock/example && go run .
 ```
 
 It is wired the way a real application is: the locker arrives from
-configuration ("spring.lock.instances.demo") through starter-lock-memory,
+configuration ("spring.lock.demo") through starter-lock-memory,
 business code injects `lock.Locker` and never knows the backend — swap the
 blank import to a backed starter and the same code runs against Redis/etcd.
 The demo covers a guarded critical section, a contended TryAcquire skip, and

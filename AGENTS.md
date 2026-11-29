@@ -92,4 +92,8 @@ decision guide, and per-layer non-goals all live in
 
 ## Testing
 
-- 测试禁用 miniredis。需要 Redis 的测试放在 `//go:build integration` 文件里，连接真实 `REDIS_ADDR`（默认 `127.0.0.1:6379`），每个用例使用唯一 key 前缀并在 Cleanup 中清理。
+- 纯逻辑 / 配置绑定 / 装配 / 命令与参数编码：用 `go test` + 替身（`httptest`、seam fake）。禁用 miniredis。
+- 真实后端的行为（原子性、过期、并发、连接退化等）只有真服务能回答，必须验证。在该层测试体系建成之前，统一用 **example 自断言冒烟**承担（docker compose / 真实 `REDIS_ADDR`，失败以非零退出码 + 成功 marker 体现）。
+- 不新增 `//go:build integration` 测试文件；已有的一律迁到 example（不需要真后端的部分迁成普通单测）。
+- 新增依赖外部服务的 starter 必须带 example 冒烟，不能只交单测。
+- 长期目标：建立针对真实后端的行为/压测测试体系，届时由它接管这一层，example 只保留可运行示例。

@@ -232,6 +232,26 @@ func TestChainRejectsASecondRegistration(t *testing.T) {
 	assert.Error(t, err).Matches("already has a chain")
 }
 
+// TestChainReleaseFreesTheLabel pins the teardown half of one-service-one-client:
+// a released chain leaves the registration table, so a rebuilt client can take
+// the same label again — and it keeps serving the caller still holding it.
+func TestChainReleaseFreesTheLabel(t *testing.T) {
+	m := newManager(t)
+
+	c := mustChain(t, m, context.Background(), staticSource(eps("a")...), "demo:service")
+	c.Release()
+	c.Release() // idempotent
+
+	c2 := mustChain(t, m, context.Background(), staticSource(eps("b")...), "demo:service")
+	assert.That(t, m.chains["demo:service"] == c2).True()
+
+	// The released generation still answers its holder: release ends the
+	// rebuild path, not the service.
+	pick, err := c.Pick(context.Background(), balancer.PickInfo{}, nil)
+	assert.Error(t, err).Nil()
+	assert.That(t, pick.Endpoint.Addr).Equal("a")
+}
+
 // TestChainSwapIsLive pins the egress contract: after a governance change, a
 // fresh chain-level Pick/Complete pair runs against the new generation, and a
 // rebuild never leaves the chain without one.

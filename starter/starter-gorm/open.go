@@ -17,8 +17,6 @@
 package gormcore
 
 import (
-	"context"
-
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
@@ -37,10 +35,9 @@ import (
 // runtime composition root is reachable, since a dialect never depends on
 // cloud/governance.
 type Options struct {
-	Engine         string   // db.system + service label (e.g. "mysql", "postgresql")
-	Service        string   // precomputed label.ServiceLabel for this instance
-	ObserveEnabled bool     // per-instance kill switch for the gorm observe plugin
-	Closers        []func() // teardown hooks run by Destroy before the pool closes
+	Engine  string   // db.system + service label (e.g. "mysql", "postgresql")
+	Service string   // precomputed label.ServiceLabel for this instance
+	Closers []func() // teardown hooks run by Destroy before the pool closes
 
 	// Center is the container's runtime (see [governance.Runtime]); [Open]
 	// applies it while assembling, so the returned DB is complete. It is one
@@ -69,11 +66,10 @@ type Options struct {
 type DB struct {
 	*gorm.DB
 
-	engine         string
-	serviceLabel   string
-	observeEnabled bool
-	closers        []func()
-	exec           chain.Executor // from governance.Runtime.ExecutorFor; the center is required to carry a manager
+	engine       string
+	serviceLabel string
+	closers      []func()
+	exec         chain.Executor // from governance.Runtime.ExecutorFor; the center is required to carry a manager
 }
 
 // Open opens gorm with the given dialector, applies the pool settings and runs
@@ -101,11 +97,10 @@ func Open(dialector gorm.Dialector, pool PoolConfig, opt Options) (*DB, error) {
 		return nil, errutil.Explain(err, "gorm customizer")
 	}
 	o := &DB{
-		DB:             db,
-		engine:         opt.Engine,
-		serviceLabel:   opt.Service,
-		observeEnabled: opt.ObserveEnabled,
-		closers:        opt.Closers,
+		DB:           db,
+		engine:       opt.Engine,
+		serviceLabel: opt.Service,
+		closers:      opt.Closers,
 	}
 	// The observe plugin is part of what the client IS, not a later assembly
 	// step, so it is installed here rather than from a lifecycle hook. It MUST
@@ -113,23 +108,15 @@ func Open(dialector gorm.Dialector, pool PoolConfig, opt Options) (*DB, error) {
 	// dialect's own gorm:<op> processors, which the governance layer then
 	// replaces — install it after and it would capture the wrappers instead of
 	// the SQL builders.
-	// opFor supplies each call's identity to the resilience callbacks below. It
-	// is the observe plugin's builder, wired here so the plugin (which knows the
-	// dialect's SQL and the operation kind) and the executor meet at the wrap
-	// point. With observation off it is a minimal builder — system and kind, no
-	// statement — because every call still declares an identity (and its success
-	// line is levelled out of the everyday log by the empty detail).
-	opFor := func(_ *gorm.DB, kind string) chain.Operation {
-		return chain.DBOp(context.Background(), opt.Center.Traffic, o.engine, kind, "")
+	// opFor supplies each call's identity to the resilience callbacks below: the
+	// plugin's builder, wired here so the plugin (which knows the dialect's SQL
+	// and the operation kind) and the executor meet at the wrap point.
+	plugin := gormobserve.NewPlugin(o.engine, opt.Center.Traffic)
+	if err := o.DB.Use(plugin); err != nil {
+		_ = closeSQL(db)
+		return nil, errutil.Explain(err, "gorm observe")
 	}
-	if o.observeEnabled {
-		plugin := gormobserve.NewPlugin(o.engine, opt.Center.Traffic)
-		if err := o.DB.Use(plugin); err != nil {
-			_ = closeSQL(db)
-			return nil, errutil.Explain(err, "gorm observe")
-		}
-		opFor = plugin.Operation
-	}
+	opFor := plugin.Operation
 	// Governance is applied in the constructor, not by the wiring, so the DB is
 	// complete the moment Open returns. The executor comes from the one place
 	// that composition lives ([governance.Runtime.ExecutorFor]), which requires

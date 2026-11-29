@@ -3,21 +3,21 @@
 [English](README.md) | [中文](README_CN.md)
 
 `cache` 是后端可插拔的 key/value 缓存抽象。缓存在配置里声明一次
-（`spring.cache`），实现由后端 starter 提供（go-redis、redigo、bigcache、
-memcached）。
+（`spring.cache`），实现由后端 starter 提供（redigo、bigcache）。
 
 ## 快速开始
 
-以 starter-go-redis 为例：
+以 starter-redigo 为例：
 
 ```properties
 # 名为 "main" 的 redis client bean
-spring.go-redis.instances.main.addr=127.0.0.1:6379
+spring.redis.main.backend=redigo
+spring.redis.main.addr=127.0.0.1:6379
 # 把它暴露成名为 "main" 的 cache.Cache bean
-spring.cache.primary.driver=go-redis:main
+spring.cache.primary.driver=redigo:main
 ```
 
-其他驱动：`redigo:<pool>`、`bigcache:<instance>`、`memcached:<client>`。冒号
+其他驱动：`redigo:<pool>`、`bigcache:<instance>`。冒号
 后的 beanID 指向要包装的后端 client bean，cache bean 也注册成同一个名字，
 按名注入即可。`spring.cache.<key>` 只是迭代 key，缓存的身份就是 beanID。
 
@@ -57,8 +57,8 @@ if errors.Is(err, cache.ErrMiss) {
 
 ### TTL 语义
 
-ttl 是整秒数，非正数表示不过期。支持逐条 ttl 的后端（go-redis、redigo、
-memcached）都会应用它。bigcache 做不到——它按构造期设置的全局 `LifeWindow`
+ttl 是整秒数，非正数表示不过期。支持逐条 ttl 的后端（redigo）会应用它。
+bigcache 做不到——它按构造期设置的全局 `LifeWindow`
 过期——因此忽略该参数，并在自己的文档里说明，不会 panic。
 
 ## 可观测
@@ -108,9 +108,9 @@ codec 不匹配会在解码时报错，不会静默写坏数据。
 把客户端掏空成 `InnerCache` 链头（外壳内部经由的接口链条）的模式，只适用于
 「原始客户端以具体类型交付」的组件。判据全在这里：
 
-- **具体类型交付**（`*bigcache.BigCache`、memcached client）→ 掏空它，暴露一个
+- **具体类型交付**（`*bigcache.BigCache`）→ 掏空它，暴露一个
   `InnerCache` 接口，作为链唯一的缝。
-- **本身就是接口，或带原生 hook**（go-redis 的 `UniversalClient`、grpc 的
+- **本身就是接口，或带原生 hook**（redigo 的 `Conn`、grpc 的
   `ClientConn`、gorm Plugin、mongo `CommandMonitor`、kotel）→ 直接包装或直用 hook；
   用户自己就能套洋葱，再造缝是重复建设。
 

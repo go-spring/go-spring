@@ -2,73 +2,61 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "spring.asynq",
   "type": "object",
-  "description": "Two buckets: spring.asynq.default holds family-wide values (each overridable per instance), spring.asynq.instances.<name> holds one entry per named instance. No other key belongs directly under spring.asynq.",
-  "properties": {
-    "default": {
-      "type": "object",
-      "description": "Family-wide values, each overridable by an instance.",
-      "properties": {
-        "driver": {
-          "type": "string",
-          "default": "",
-          "description": "Names the Driver bean that assembles every instance's transport unless an instance names its own. Empty injects the single Driver bean by type; naming a missing bean fails startup."
-        }
-      }
-    },
-    "instances": {
-      "type": "object",
-      "description": "One entry per instance; the key is the bean name, and any name is legal.",
-      "additionalProperties": {
+  "description": "One entry per instance: spring.asynq.<name>. The prefix names the implementation, so every entry is an instance and there is no backend discriminator. No other key belongs directly under spring.asynq.",
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "addr": {
+        "type": "string",
+        "description": "Redis server address, host:port"
+      },
+      "username": {
+        "type": "string",
+        "default": ""
+      },
+      "password": {
+        "type": "string",
+        "default": ""
+      },
+      "db": {
+        "type": "integer",
+        "default": 0
+      },
+      "tls": {
+        "type": "object",
+        "description": "security shared block"
+      },
+      "concurrency": {
+        "type": "integer",
+        "default": 10
+      },
+      "queues": {
+        "type": "object",
+        "description": "queue name -> priority weight"
+      },
+      "shutdown-timeout": {
+        "type": "string",
+        "default": "8s"
+      },
+      "server": {
         "type": "object",
         "properties": {
-          "addr": {
-            "type": "string",
-            "description": "Redis server address, host:port"
-          },
-          "username": {
-            "type": "string",
-            "default": ""
-          },
-          "password": {
-            "type": "string",
-            "default": ""
-          },
-          "db": {
-            "type": "integer",
-            "default": 0
-          },
-          "tls": {
-            "type": "object",
-            "description": "security shared block"
-          },
-          "concurrency": {
-            "type": "integer",
-            "default": 10
-          },
-          "queues": {
-            "type": "object",
-            "description": "queue name -> priority weight"
-          },
-          "shutdown-timeout": {
-            "type": "string",
-            "default": "8s"
-          },
-          "server": {
-            "type": "object",
-            "properties": {
-              "enabled": {
-                "type": "boolean",
-                "default": false,
-                "description": "turn on the worker role"
-              }
-            }
-          },
-          "health": {
+          "enabled": {
             "type": "boolean",
-            "default": true,
-            "description": "Contributes a health.Indicator bean per instance; set false to disable."
+            "default": false,
+            "description": "turn on the worker role"
           }
         }
+      },
+      "health": {
+        "type": "boolean",
+        "default": true,
+        "description": "Contributes a health.Indicator bean per instance; set false to disable."
+      },
+      "driver": {
+        "type": "string",
+        "default": "?",
+        "description": "Names the Driver bean that assembles this instance. '?' injects the single Driver bean by type; naming a missing bean fails startup."
       }
     }
   }

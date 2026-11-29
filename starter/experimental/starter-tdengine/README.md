@@ -26,9 +26,12 @@ import _ "go-spring.org/starter-tdengine"
 ### 2. Configure
 
 ```properties
-spring.tdengine.instances.a.dsn=root:taosdata@ws(127.0.0.1:6041)/power
-spring.tdengine.instances.a.max-open-conns=8
+spring.tdengine.a.dsn=root:taosdata@ws(127.0.0.1:6041)/power
+spring.tdengine.a.max-open-conns=8
 ```
+
+The prefix names the implementation: every `spring.tdengine.<name>` entry is an
+instance, with no `backend` discriminator.
 
 ### 3. Inject
 
@@ -51,8 +54,8 @@ The wrapper embeds the raw `*sql.DB`, so the whole `database/sql` method set —
 
 ## Core Features
 
-- **Multi-instance clients** — every `spring.tdengine.instances.<name>` entry is its
-  own bean with independent settings.
+- **Multi-instance clients** — every `spring.tdengine.<name>` entry is its own
+  bean with independent settings.
 - **Fail-fast startup ping + health indicator** — an opt-in `PingContext` at boot
   (`ping=true`; off by default, so a server not up yet does not block startup) and
   a `tdengine:<name>` indicator for `starter-actuator` (`health=false` to skip it).
@@ -68,15 +71,15 @@ The wrapper embeds the raw `*sql.DB`, so the whole `database/sql` method set —
 **Multiple clients** — configure additional entries and inject by name:
 
 ```properties
-spring.tdengine.instances.hot.dsn=root:taosdata@ws(10.0.0.1:6041)/power
-spring.tdengine.instances.cold.dsn=root:taosdata@ws(10.0.0.2:6041)/archive
+spring.tdengine.hot.dsn=root:taosdata@ws(10.0.0.1:6041)/power
+spring.tdengine.cold.dsn=root:taosdata@ws(10.0.0.2:6041)/archive
 ```
 
 **Custom driver** — replace client assembly (e.g. to pin a different wire
 protocol or connection tuning) by providing your own `Driver` bean. The
-`Driver` is an optional container bean: every client under `${spring.tdengine}`
-is built through it, and the starter falls back to its bundled `DefaultDriver`
-when none is provided. Register it in a package init (its constructor returns
+`Driver` is an optional container bean: every entry under `spring.tdengine`
+is built through it (or through the bean named by that entry's `${driver}` key),
+and the starter falls back to its bundled `DefaultDriver` when none is provided. Register it in a package init (its constructor returns
 `StarterTdengine.Driver`):
 
 ```go

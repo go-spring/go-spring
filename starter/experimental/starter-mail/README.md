@@ -28,17 +28,19 @@ import _ "go-spring.org/starter-mail"
 
 ### 2. Configure the Mailers
 
-Define one or more named mailers under `spring.mail.instances.<name>` in your project's
-[configuration file](example/conf/app.properties). The host is required and there
-is no localhost fallback — a missing or unreachable server fails at startup.
+Define one or more named mailers under `spring.mail.<name>` in your project's
+[configuration file](example/conf/app.properties). The prefix names the
+implementation, so every entry is an instance; there is no `backend`
+discriminator. The host is required and there is no
+localhost fallback — a missing or unreachable server fails at startup.
 
 ```properties
-spring.mail.instances.notify.host=smtp.example.com
-spring.mail.instances.notify.port=587
-spring.mail.instances.notify.username=apikey
-spring.mail.instances.notify.password=${SMTP_PASSWORD}
-spring.mail.instances.notify.from=noreply@example.com
-spring.mail.instances.notify.tls.mode=starttls
+spring.mail.notify.host=smtp.example.com
+spring.mail.notify.port=587
+spring.mail.notify.username=apikey
+spring.mail.notify.password=${SMTP_PASSWORD}
+spring.mail.notify.from=noreply@example.com
+spring.mail.notify.tls.mode=starttls
 ```
 
 ### 3. Inject the Mailer
@@ -89,8 +91,11 @@ API.
 * **HTML + attachments**: set `HTML` (optionally with `Text` as a fallback) and
   attach files by passing their bytes in `Attachments`.
 * **Multiple mailers**: every entry under `spring.mail` becomes an independently
-  configured `*Mailer` bean; inject them by name to send through different
-  servers or from different senders.
+  configured `*Mailer` bean; inject them by name to send
+  through different servers or from different senders. The prefix names the
+  implementation, so every entry is an instance and is bound directly
+  (`conf.BindEach`): there is no family-wide default bucket
+  and no per-key fallback.
 * **Opt-in startup probe**: a missing host or an unknown auth/TLS mode still
   fails fast at startup; an unreachable server is caught by the probe only when
   `ping=true` — otherwise it surfaces on the first send.
@@ -111,7 +116,7 @@ anonymously.
 
 ## Configuration
 
-Each mailer under `spring.mail.instances.<name>` reads the following properties:
+Each mailer under `spring.mail.<name>` reads the following properties:
 
 | Property | Default | Description |
 | --- | --- | --- |

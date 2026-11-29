@@ -27,12 +27,11 @@ import (
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes"
-	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/cache"
-	"k8s.io/client-go/tools/clientcmd"
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/log"
+	k8sstarter "go-spring.org/starter-k8s"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -101,13 +100,9 @@ func (h *watcherHandle) stop() {
 // backend. The client is built eagerly so a missing ServiceAccount or bad
 // kubeconfig fails at startup.
 func newEndpointSliceDiscovery(cfg Config, obs discovery.Observer) (*endpointSliceDiscovery, error) {
-	restCfg, err := buildRESTConfig(cfg)
+	client, err := k8sstarter.NewClientset(cfg.Settings)
 	if err != nil {
 		return nil, err
-	}
-	client, err := kubernetes.NewForConfig(restCfg)
-	if err != nil {
-		return nil, errutil.Explain(err, "discovery-k8s: build clientset")
 	}
 	return &endpointSliceDiscovery{
 		cfg:      cfg,
@@ -115,22 +110,6 @@ func newEndpointSliceDiscovery(cfg Config, obs discovery.Observer) (*endpointSli
 		entries:  map[string]*esEntry{},
 		watchers: map[*watcherHandle]struct{}{},
 	}, nil
-}
-
-// buildRESTConfig selects in-cluster config or an explicit kubeconfig file.
-func buildRESTConfig(cfg Config) (*rest.Config, error) {
-	if cfg.Kubeconfig != "" {
-		c, err := clientcmd.BuildConfigFromFlags("", cfg.Kubeconfig)
-		if err != nil {
-			return nil, errutil.Explain(err, "discovery-k8s: load kubeconfig %q", cfg.Kubeconfig)
-		}
-		return c, nil
-	}
-	c, err := rest.InClusterConfig()
-	if err != nil {
-		return nil, errutil.Explain(err, "discovery-k8s: in-cluster config (set kubeconfig when running outside a cluster)")
-	}
-	return c, nil
 }
 
 // selector builds the label selector that scopes list/watch to one Service.

@@ -31,7 +31,9 @@ import (
 func init() {
 	// Register multiple Casbin enforcers under ${spring.casbin}, one bean per map
 	// key, so an application can hold several enforcers (e.g. one per domain)
-	// side by side and inject the one it needs by bean name.
+	// side by side and inject the one it needs by bean name. The prefix names
+	// the implementation, so no `backend` discriminator is needed: every entry
+	// is an instance.
 	//
 	// Unlike gs.Group, we hand-wire each enforcer in a gs.Module so its ctor can
 	// receive the policy adapter / watcher as named beans: the config keys
@@ -39,25 +41,21 @@ func init() {
 	// enforcer injects it by that name (nil when the key is empty — the
 	// file-backed policy path). No package-level registry: adapters/watchers are
 	// ordinary beans the app owns.
-	gs.Module(gs.OnProperty("spring.casbin.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an instance does not define falls back to the family-wide
-		// "default" bucket: spring.casbin.default.<k> is the value every
-		// instance inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.casbin.instances", "spring.casbin.default")
-		return conf.BindEach(p, "${spring.casbin.instances}", func(name string, c Config) error {
-			return registerEnforcer(r, name, c)
+	gs.Module(gs.OnProperty("spring.casbin"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.casbin}", func(name string, c Config) error {
+			registerEnforcer(r, name, c)
+			return nil
 		})
 	})
 }
 
 // registerEnforcer registers one named enforcer whose ctor binds the policy
 // adapter and watcher the config selects, by bean name.
-func registerEnforcer(r gs.BeanProvider, name string, c Config) error {
+func registerEnforcer(r gs.BeanProvider, name string, c Config) {
 	b := r.Provide(func(ctx *gs.ContextProvider, a persist.Adapter, w persist.Watcher) (*Enforcer, error) {
 		return newEnforcer(ctx.Context, c, a, w)
 	}, gs.IndexArg(1, adapterArg(c)), gs.IndexArg(2, watcherArg(c)))
 	b.Name(name).Destroy(destroyEnforcer)
-	return nil
 }
 
 // adapterArg resolves the adapter ctor arg: the bean named by c.Adapter when the

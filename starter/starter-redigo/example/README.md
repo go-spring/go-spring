@@ -5,7 +5,7 @@ Demonstrates Redigo Redis client.
 ## Features
 
 - **String SET/GET**: Write and read string key-value pairs
-- **Multi-Driver Support**: Switchable redigo/go-redis driver
+- **Multi-Driver Support**: Switchable/custom Driver bean
 
 > Requires Redis service running. `check.sh` starts Redis via docker compose.
 

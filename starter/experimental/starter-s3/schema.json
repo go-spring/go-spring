@@ -2,72 +2,60 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "spring.s3",
   "type": "object",
-  "description": "Two buckets: spring.s3.default holds family-wide values (each overridable per instance), spring.s3.instances.<name> holds one entry per named instance. No other key belongs directly under spring.s3.instances.",
-  "properties": {
-    "default": {
-      "type": "object",
-      "description": "Family-wide values, each overridable by an instance.",
-      "properties": {
-        "driver": {
-          "type": "string",
-          "default": "",
-          "description": "Names the Driver bean that assembles every instance's transport unless an instance names its own. Empty injects the single Driver bean by type; naming a missing bean fails startup."
-        }
-      }
-    },
-    "instances": {
-      "type": "object",
-      "description": "One entry per instance; the key is the bean name, and any name is legal.",
-      "additionalProperties": {
-        "type": "object",
-        "properties": {
-          "endpoint": {
-            "type": "string",
-            "description": "host:port without scheme, e.g. '127.0.0.1:9000' or 's3.amazonaws.com'"
-          },
-          "access-key-id": {
-            "type": "string",
-            "description": "access key of the static credential pair"
-          },
-          "secret-access-key": {
-            "type": "string",
-            "description": "secret key of the static credential pair"
-          },
-          "session-token": {
-            "type": "string",
-            "default": "",
-            "description": "optional session token (temporary credentials)"
-          },
-          "region": {
-            "type": "string",
-            "default": "us-east-1"
-          },
-          "use-ssl": {
-            "type": "boolean",
-            "default": false
-          },
-          "bucket-lookup": {
-            "type": "string",
-            "default": "auto",
-            "enum": [
-              "auto",
-              "virtual-host",
-              "path",
-              "dns"
-            ],
-            "description": "how bucket names are addressed in URLs; some S3-compatible clouds only support path"
-          },
-          "ping": {
-            "type": "boolean",
-            "default": false,
-            "description": "Startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable. Default false: not being up yet must not block startup."
-          },
-          "health": {
-            "type": "boolean",
-            "default": true,
-            "description": "Whether the starter contributes a health.Indicator bean for this instance. Default true; set false to leave this instance out of the aggregated health report."
-          }
-        }
+  "description": "One entry per instance: spring.s3.<name>. The prefix names the implementation, so every entry is an instance; no backend discriminator is needed.",
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "driver": {
+        "type": "string",
+        "default": "?",
+        "description": "Names the Driver bean that assembles this instance's client. '?' injects the single Driver bean by type (the bundled DefaultDriver when none is provided); naming a missing bean fails startup."
+      },
+      "endpoint": {
+        "type": "string",
+        "description": "host:port without scheme, e.g. '127.0.0.1:9000' or 's3.amazonaws.com'"
+      },
+      "access-key-id": {
+        "type": "string",
+        "description": "access key of the static credential pair"
+      },
+      "secret-access-key": {
+        "type": "string",
+        "description": "secret key of the static credential pair"
+      },
+      "session-token": {
+        "type": "string",
+        "default": "",
+        "description": "optional session token (temporary credentials)"
+      },
+      "region": {
+        "type": "string",
+        "default": "us-east-1"
+      },
+      "use-ssl": {
+        "type": "boolean",
+        "default": false
+      },
+      "bucket-lookup": {
+        "type": "string",
+        "default": "auto",
+        "enum": [
+          "auto",
+          "virtual-host",
+          "path",
+          "dns"
+        ],
+        "description": "how bucket names are addressed in URLs; some S3-compatible clouds only support path"
+      },
+      "ping": {
+        "type": "boolean",
+        "default": false,
+        "description": "Startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable. Default false: not being up yet must not block startup."
+      },
+      "health": {
+        "type": "boolean",
+        "default": true,
+        "description": "Whether the starter contributes a health.Indicator bean for this instance. Default true; set false to leave this instance out of the aggregated health report."
       }
     }
   }

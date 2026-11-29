@@ -23,24 +23,27 @@ import _ "go-spring.org/starter-webhook"
 
 ### 2. 配置
 
+前缀即实现名，因此 `spring.webhook` 下每个条目都是一个实例；不存在 `backend`
+判别字段。
+
 ```properties
 # 通用接收端（自建端点）
-spring.webhook.instances.ops.url=https://alerts.example.com/hook
-spring.webhook.instances.ops.channel=generic
+spring.webhook.ops.url=https://alerts.example.com/hook
+spring.webhook.ops.channel=generic
 
 # 钉钉群机器人（加签密钥可选）
-# spring.webhook.instances.ding.url=https://oapi.dingtalk.com/robot/send?access_token=xxx
-# spring.webhook.instances.ding.channel=dingtalk
-# spring.webhook.instances.ding.secret=SEC...
+# spring.webhook.ding.url=https://oapi.dingtalk.com/robot/send?access_token=xxx
+# spring.webhook.ding.channel=dingtalk
+# spring.webhook.ding.secret=SEC...
 
 # 飞书 / 企业微信 / Slack 机器人
-# spring.webhook.instances.feishu.url=https://open.feishu.cn/open-apis/bot/v2/hook/xxx
-# spring.webhook.instances.feishu.channel=feishu
-# spring.webhook.instances.feishu.secret=...
-# spring.webhook.instances.wecom.url=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx
-# spring.webhook.instances.wecom.channel=wecom
-# spring.webhook.instances.slack.url=https://hooks.slack.com/services/XXX/YYY/ZZZ
-# spring.webhook.instances.slack.channel=slack
+# spring.webhook.feishu.url=https://open.feishu.cn/open-apis/bot/v2/hook/xxx
+# spring.webhook.feishu.channel=feishu
+# spring.webhook.feishu.secret=...
+# spring.webhook.wecom.url=https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx
+# spring.webhook.wecom.channel=wecom
+# spring.webhook.slack.url=https://hooks.slack.com/services/XXX/YYY/ZZZ
+# spring.webhook.slack.channel=slack
 ```
 
 ### 3. 注入
@@ -84,7 +87,9 @@ err := s.Ops.Send(ctx, &StarterWebhook.Notification{
 
 ## 高级特性
 
-**多通知器** — 任意多个端点、混合通道，按 bean 名选择（见上面配置块）。
+**多通知器** — 任意多个端点、混合通道，按 bean 名选择（见上面配置块）。前缀即
+实现名，因此每个条目都是一个实例并被直接绑定（`conf.BindEach`）——不存在家族级
+默认桶，也没有逐 key 回退。
 
 **扇出助手** — 把同一条通知发往你持有的每个通道；通知器是彼此独立的
 bean：

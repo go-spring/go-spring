@@ -29,12 +29,12 @@ import _ "go-spring.org/starter-oauth2-client"
 Add configuration in your project's [configuration file](example/conf/app.properties), for example:
 
 ```properties
-spring.oauth2.client.instances.downstream.client-id=demo-client
-spring.oauth2.client.instances.downstream.client-secret=demo-secret
-spring.oauth2.client.instances.downstream.token-url=https://auth.example.com/oauth/token
-spring.oauth2.client.instances.downstream.scopes=read,write
-spring.oauth2.client.instances.downstream.auth-style=header
-spring.oauth2.client.instances.downstream.timeout=5s
+spring.oauth2.client.downstream.client-id=demo-client
+spring.oauth2.client.downstream.client-secret=demo-secret
+spring.oauth2.client.downstream.token-url=https://auth.example.com/oauth/token
+spring.oauth2.client.downstream.scopes=read,write
+spring.oauth2.client.downstream.auth-style=header
+spring.oauth2.client.downstream.timeout=5s
 ```
 
 ### 3. Inject the HTTP Client
@@ -76,7 +76,7 @@ endpoint and a protected resource server, then demonstrates and asserts:
   (request body).
 * **`*TokenSource` bean**: alongside the `*http.Client`, the starter also
   registers a `*StarterOAuth2Client.TokenSource` for every
-  `spring.oauth2.client.instances.<name>` entry under the SAME name. It satisfies
+  `spring.oauth2.client.<name>` entry under the SAME name. It satisfies
   `oauth2.TokenSource`, so it drops into anything expecting one. Inject it when you
   need the raw bearer token (for example, to attach it to gRPC metadata):
 
@@ -107,7 +107,7 @@ endpoint and a protected resource server, then demonstrates and asserts:
   becomes the parameter name:
 
   ```properties
-  spring.oauth2.client.instances.downstream.endpoint-params.audience=https://api.example.com
+  spring.oauth2.client.downstream.endpoint-params.audience=https://api.example.com
   ```
 
 ## Observability
@@ -119,7 +119,7 @@ instrumented for distributed tracing. The starter wraps the underlying
 so every outbound request emits a client span through the OpenTelemetry globals
 that [`starter-otel`](../../starter-otel) installs.
 
-This is a zero-config opt-in that mirrors go-redis's `redisotel` hooks: import
+This is a zero-config opt-in: import
 `starter-otel` and spans flow automatically; without it the OTel globals are
 no-ops, so the starter produces no spans and changes no request bytes. Instrumentation
 happens at a single point — the transport shared by the token fetch and the

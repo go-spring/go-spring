@@ -177,3 +177,6 @@ replace go-spring.org/starter-otel => ../../starter/starter-otel
 replace go-spring.org/starter-security-jwt => ../../starter/experimental/starter-security-jwt
 
 replace go-spring.org/starter-transaction-saga => ../../starter/experimental/starter-transaction-saga
+
+replace go-spring.org/starter-nacos => ../../starter/starter-nacos
+replace go-spring.org/starter-consul => ../../starter/starter-consul

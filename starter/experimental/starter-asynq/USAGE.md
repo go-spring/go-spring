@@ -7,10 +7,13 @@ against the starter source (`starter.go`, `client.go`, `driver.go`, `config.go`,
 [asynq's documentation](https://github.com/hibiken/asynq)**; everything below is go-spring's
 increment (assembly, observability, health).
 
-**Activation**: any `spring.asynq.instances.<name>` subtree (`gs.OnProperty("spring.asynq")` is a prefix
-check, starter.go:36). One instance always yields a producer `*Client`; a worker `*Server`
-exists only when `<name>.server.enabled=true` (default off — a long-running worker is an
-opt-in). Multi-instance: each `spring.asynq.instances.<name>` entry is an independent Redis-backed queue.
+**Activation**: any `spring.asynq.<name>` subtree (`gs.OnProperty("spring.asynq")` is a prefix
+check, starter.go:36). The prefix names the implementation, so every entry is an
+instance and is bound directly (`conf.BindEach`); there is no `backend`
+discriminator. One instance always yields a producer
+`*Client`; a worker `*Server` exists only when `<name>.server.enabled=true` (default off —
+a long-running worker is an opt-in). Multi-instance: each
+`spring.asynq.<name>` entry is an independent Redis-backed queue.
 
 ---
 
@@ -111,17 +114,18 @@ func main() {
 
 ```properties
 # --- asynq instance "a" (producer + worker share these Redis settings) -------
-spring.asynq.instances.a.addr=127.0.0.1:6379
-spring.asynq.instances.a.db=0
-spring.asynq.instances.a.concurrency=4            # worker: max concurrent tasks
-# spring.asynq.instances.a.queues=critical:5,default:1   # queue name -> priority weight
+# The prefix names the implementation; every entry is an instance.
+spring.asynq.a.addr=127.0.0.1:6379
+spring.asynq.a.db=0
+spring.asynq.a.concurrency=4            # worker: max concurrent tasks
+# spring.asynq.a.queues=critical:5,default:1   # queue name -> priority weight
 # Turn on the worker role for this instance (OFF by default).
-spring.asynq.instances.a.server.enabled=true
-# spring.asynq.instances.a.shutdown-timeout=8s    # worker drain bound on shutdown
+spring.asynq.a.server.enabled=true
+# spring.asynq.a.shutdown-timeout=8s    # worker drain bound on shutdown
 
 # --- TLS to Redis (shared security block; off here) ---------------------------
-# spring.asynq.instances.a.tls.enabled=true
-# spring.asynq.instances.a.tls.cert-file=...      # + key-file / ca-file / server-name /
+# spring.asynq.a.tls.enabled=true
+# spring.asynq.a.tls.cert-file=...      # + key-file / ca-file / server-name /
 #                                       #   insecure-skip-verify
 
 # --- actuator (health endpoint for §4) ----------------------------------------
@@ -224,12 +228,13 @@ gs.Run()
 
 ## 3. Per-key behavior reference
 
-Instance prefix: `spring.asynq.instances.<name>.*` (Config is bound via `conf.BindEach` with the prefix —
-these ARE instance-prefixed).
+Instance prefix: `spring.asynq.<name>.*`; the prefix names the implementation, so
+every entry is an instance and is bound directly by `conf.BindEach`. There is no
+`backend` discriminator.
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `spring.asynq.instances.<n>.addr` | string | — | Redis `host:port`; also forms the observer's service label `asynq:<addr>`. Required (`expr:"$ != ''"`). | Missing → bind-time startup error. |
+| `spring.asynq.<n>.addr` | string | — | Redis `host:port`; also forms the observer's service label `asynq:<addr>`. Required (`expr:"$ != ''"`). | Missing → bind-time startup error. |
 | `..username` / `..password` | string | empty | Redis ACL auth. | Wrong → enqueue/handler failures at runtime, not at boot (health probe catches it). |
 | `..db` | int | 0 | Redis database index. | Mismatched db between producer/worker instances → tasks enqueued but never consumed. |
 | `..tls.*` | block | off | Shared security (`enabled`, `cert-file`, `key-file`, `ca-file`, `server-name`, `insecure-skip-verify`); when on, DefaultDriver builds a TLS RedisClientOpt (driver.go:58-77). | Half-configured TLS → driver build error at bean construction. |
@@ -238,7 +243,7 @@ these ARE instance-prefixed).
 | `..shutdown-timeout` | duration | 8s | Bounds the worker's drain (`srv.Shutdown()`); ctx passed to `Stop` is unused — the drain rides this timeout (client.go:176-183). | Too low → in-flight tasks abandoned mid-run on deploy. |
 | `..server.enabled` | bool | false | **Worker opt-in switch.** Also gates whether the `*Server` bean exists at all — an `autowire:"a:server"` without it fails wiring. | Injecting the worker without this key → container "bean not found". |
 | `..health` | bool | true | Contributes the `asynq:<name>` health.Indicator (probes Redis via a fresh inspector); false keeps the instance out of aggregate health. | false → no indicator bean; readiness of that Redis is no longer reported. |
-| `..driver` | string | empty | Names the Driver bean to assemble this instance through. Empty = inject the single Driver bean by type (none → bundled DefaultDriver); naming a missing bean fails startup. | Several Driver beans coexist → select one per instance by name. |
+| `..driver` | string | `?` | Names the Driver bean to assemble this instance through. `?` = inject the single Driver bean by type (none → bundled DefaultDriver); naming a missing bean fails startup. | Several Driver beans coexist → select one per instance by name. |
 
 ---
 
@@ -296,18 +301,18 @@ producer client has no seam to apply it.
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| Container fails: bean `a:server` not found | `server.enabled` not set (worker opt-in) | Set `spring.asynq.instances.<n>.server.enabled=true` or drop the autowire. |
+| Container fails: bean `a:server` not found | `server.enabled` not set (worker opt-in) | Set `spring.asynq.<n>.server.enabled=true` or drop the autowire. |
 | Tasks enqueued but never run | Worker not enabled; enqueue to a queue not in `queues`; producer and worker on different `db` | Align config; enqueue with `asynq.Queue("<listed>")`. |
 | No governance on the enqueue path | The asynq producer client has no seam for a resilience executor, so the injected `*governance.Runtime` cannot be applied (client.go:57-59) | By design: calls are observed only (span/metrics/access log), never throttled; use the wrapper's `Enqueue` (client.go:71) for the observed path. |
 | Health DOWN though enqueue works | `default` queue never created / ACL limits Inspector | Health checks the `default` queue specifically; ensure Redis reachable and permissions. |
 | Tasks lost on deploy | `shutdown-timeout` shorter than in-flight run | Raise it above the longest expected task. |
-| Custom Driver bean never used | The entry did not select it and by-type injection picked another | When several `Driver` beans coexist, select one per instance: `spring.asynq.instances.<name>.driver = <bean-name>` (empty = the single Driver bean by type; naming a missing bean fails startup). |
+| Custom Driver bean never used | The entry did not select it and by-type injection picked another | When several `Driver` beans coexist, select one per instance: `spring.asynq.<name>.driver = <bean-name>` (`?` = the single Driver bean by type; naming a missing bean fails startup). |
 
 ## 6. Design Health
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 10 instance-prefixed (incl. 6 tls sub-keys) |
+| Config keys | 12 instance-prefixed (incl. 6 tls sub-keys) |
 | Required | 1 (`addr`) |
 | Quickstart external deps | 1 (Redis) |
 | "Watch out" entries | 5 |

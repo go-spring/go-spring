@@ -316,7 +316,7 @@ and by the governance translation rather than implied by an empty name. The
 channel.
 
 Covered clients: every discovery-mode `loadbalance.Pool` consumer —
-`httpx`/`gateway`, all four gorm dialects, `redigo`, `go-redis`, `mongodb`,
+`httpx`/`gateway`, all four gorm dialects, `redigo`, `mongodb`,
 `grpc`.
 
 > Self-check: **does this client pick an endpoint again on every request /
@@ -328,13 +328,13 @@ The "no" cases, each deliberate:
 - **Direct connect** (a fixed addr/host): no candidate set to choose from.
 - **Pick-once** (`neo4j`): the host is frozen into the startup URI; there is no
   per-request pick left to govern (its governance stops at the protection policy).
-- **Mature library owns the choice** (`elasticsearch` / `memcached` / the MQ
-  family / `s3`): the selection lives inside the library (ES's node selector,
-  memcached's per-key consistent hash). The rule: don't build a second selector
+- **Mature library owns the choice** (`elasticsearch` / the MQ family / `s3`):
+  the selection lives inside the library (ES's node selector, the MQ client's
+  own broker pick). The rule: don't build a second selector
   when the library already has a good one — feed it the live addresses instead.
 
 **Eviction granularity for a DB/cache client is the connection, not the query.**
-For gorm / redigo / go-redis / mongodb the pick happens at connect time, so the
+For gorm / redigo / mongodb the pick happens at connect time, so the
 only success/failure signal the `Tracker` can see is the dial result; a failed
 single query is handled by that client's own resilience executor and does not
 feed the tracker.
@@ -372,8 +372,7 @@ label instead of letting several pools register the same name.
 Who picks a node is independent of whether the address set follows the naming
 service. The covered clients re-read on every connect/request; the
 library-owned ones attach their own live set: ES installs a
-`ConnectionPoolFunc`, memcached installs a `ServerSelector` (keeping its
-CRC32-of-key hash plus address ordering), and neo4j installs the driver's
+`ConnectionPoolFunc`, and neo4j installs the driver's
 `AddressResolver` (only in `neo4j://` routing mode). On a read failure each
 keeps the last usable set and **never returns an empty set**.
 

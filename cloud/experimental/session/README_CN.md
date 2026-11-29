@@ -143,7 +143,7 @@ gs.Provide(func(store session.SessionStore) *gs.HttpServeMux {
 })
 ```
 
-`starter-session-redis` 按 `spring.session.redis.instances.<name>` 贡献这个
+`starter-session-redis` 按 `spring.session.redis.<name>(backend=redis)` 贡献这个
 `session.SessionStore`。进程内 store 的贡献方式相同:[example/](example/) 在
 [starter.go](example/starter.go) 里定义了一个本地 starter,按
 `spring.session.memory.instances.<name>` 贡献同一个接口——两个后端之间只差一

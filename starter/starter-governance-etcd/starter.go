@@ -46,10 +46,11 @@ import (
 	// package init(), and Go's import graph is the component scan — without this
 	// import the loadbalance root does not exist in the binary and the source
 	// feeds nobody.
-	_ "go-spring.org/cloud/governance/controlplane/loadbalance"
 	"go-spring.org/cloud/governance/capability/source"
+	_ "go-spring.org/cloud/governance/controlplane/loadbalance"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	etcdstarter "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/randutil"
@@ -105,12 +106,7 @@ type EtcdSource struct {
 // NewEtcdSource builds the client from the bound config and seeds the snapshot
 // from the key's current value.
 func NewEtcdSource(ctx context.Context, c governanceEtcdConfig) (*EtcdSource, error) {
-	cli, err := clientv3.New(clientv3.Config{
-		Endpoints:   c.Endpoints,
-		Username:    c.Username,
-		Password:    c.Password,
-		DialTimeout: c.DialTimeout,
-	})
+	cli, err := etcdstarter.New(c.Settings)
 	if err != nil {
 		return nil, errutil.Explain(err, "governance etcd source: create client for %v failed", c.Endpoints)
 	}

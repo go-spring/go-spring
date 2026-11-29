@@ -49,7 +49,7 @@ func (b *byteCache) GetBytes(ctx context.Context, key string) ([]byte, error) {
 		return nil, err
 	}
 	switch v := reply.(type) {
-	case string: // go-redis decodes bulk replies as string by default
+	case string: // a bare/test terminal may hand a bulk reply back as string
 		return []byte(v), nil
 	case []byte: // redigo hands the raw bulk bytes
 		return v, nil

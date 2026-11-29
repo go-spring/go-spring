@@ -1,5 +1,5 @@
 services:
-  # Redis backing both the *redis.Client bean (starter-go-redis) and the
+  # Redis backing both the *gredis.Client bean (starter-redigo) and the
   # shared counter store counting through it (starter-ratelimit-redis).
   redis:
     image: redis:7

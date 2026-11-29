@@ -31,7 +31,6 @@ import (
 	"sort"
 	"sync"
 
-	"github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client"
 	"github.com/nacos-group/nacos-sdk-go/v2/model"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 	"go-spring.org/cloud/discovery"
@@ -44,7 +43,7 @@ import (
 // service seeds a per-service cache and subscribes to Nacos pushes that keep
 // it current; later calls are in-memory reads.
 type nacosDiscovery struct {
-	client  naming_client.INamingClient
+	client  namingClient
 	group   string
 	cluster string
 
@@ -67,7 +66,7 @@ type nacosEntry struct {
 // newNacosDiscovery returns the read side of one block, backed by client. The
 // cache map is created here: a caller that builds the struct literally leaves
 // it nil and panics on the first Resolve.
-func newNacosDiscovery(client naming_client.INamingClient, group, cluster string, obs discovery.Observer) *nacosDiscovery {
+func newNacosDiscovery(client namingClient, group, cluster string, obs discovery.Observer) *nacosDiscovery {
 	return &nacosDiscovery{
 		client:  client,
 		group:   group,
@@ -104,7 +103,7 @@ func (d *nacosDiscovery) Resolve(ctx context.Context, name string) ([]discovery.
 		}
 		// A failed subscription means the cache can never be kept current, so
 		// it counts as a failed sync rather than a merely partial seed.
-		if err := d.subscribe(name, e); err != nil {
+		if err := d.subscribe(ctx, name, e); err != nil {
 			d.obs.Synced(name, err)
 			return nil, err
 		}
@@ -130,13 +129,13 @@ func (d *nacosDiscovery) clusterList() []string {
 
 // selectInstances queries Nacos for name's healthy instances within the
 // configured group (and cluster, when set).
-func (d *nacosDiscovery) selectInstances(_ context.Context, name string) ([]model.Instance, error) {
+func (d *nacosDiscovery) selectInstances(ctx context.Context, name string) ([]model.Instance, error) {
 	p := vo.SelectInstancesParam{}
 	p.ServiceName = name
 	p.GroupName = d.group
 	p.Clusters = d.clusterList()
 	p.HealthyOnly = true
-	instances, err := d.client.SelectInstances(p)
+	instances, err := d.client.SelectInstances(ctx, p)
 	if err != nil {
 		return nil, errutil.Explain(err, "discovery-nacos: select %s in %s failed", name, d.group)
 	}
@@ -146,7 +145,7 @@ func (d *nacosDiscovery) selectInstances(_ context.Context, name string) ([]mode
 // subscribe registers e's Nacos push callback, which refreshes the cache on
 // every push. A failed push keeps the stale snapshot — stale addresses are
 // safer than none. The subscription lives for the backend's lifetime.
-func (d *nacosDiscovery) subscribe(name string, e *nacosEntry) error {
+func (d *nacosDiscovery) subscribe(ctx context.Context, name string, e *nacosEntry) error {
 	cb := func(services []model.Instance, err error) {
 		if err != nil {
 			d.obs.Synced(name, err)
@@ -167,7 +166,7 @@ func (d *nacosDiscovery) subscribe(name string, e *nacosEntry) error {
 		e.mu.Unlock()
 		d.obs.Synced(name, nil)
 	}
-	return d.client.Subscribe(&vo.SubscribeParam{
+	return d.client.Subscribe(ctx, &vo.SubscribeParam{
 		ServiceName: name, GroupName: d.group, Clusters: d.clusterList(), SubscribeCallback: cb,
 	})
 }

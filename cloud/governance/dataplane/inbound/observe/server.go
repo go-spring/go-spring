@@ -78,8 +78,12 @@ func (o *ServerObserver) Run(ctx context.Context, op ServerOperation, fn func(co
 // a protocol whose request cannot be wrapped in one closure, mirroring
 // admission.Guard's Admit.
 func (o *ServerObserver) Begin(ctx context.Context, op ServerOperation) (context.Context, *Observation) {
+	kind := op.Observe.Span.Kind
+	if kind == trace.SpanKindUnspecified {
+		kind = trace.SpanKindServer
+	}
 	ctx, span := otel.Tracer(instrument.ComponentName).Start(ctx, o.serverSpanName(op),
-		trace.WithSpanKind(trace.SpanKindServer),
+		trace.WithSpanKind(kind),
 		trace.WithLinks(op.Observe.Span.Links...),
 		trace.WithAttributes(o.serverSpanAttrs(op)...))
 

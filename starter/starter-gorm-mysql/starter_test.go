@@ -162,7 +162,7 @@ func TestBuildPlainSpec(t *testing.T) {
 }
 
 // TestMysqlNotTriggered proves the conditional wiring: with no
-// spring.gorm.mysql.instances.* entries the starter registers nothing and the app starts.
+// spring.gorm.mysql.* entries the starter registers nothing and the app starts.
 func TestMysqlNotTriggered(t *testing.T) {
 	gs.Web(false).RunTest(t, func(s *struct {
 		DBs  []*gormcore.DB      `autowire:""`

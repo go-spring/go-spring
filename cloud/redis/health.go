@@ -16,11 +16,7 @@
 
 package redis
 
-import (
-	"context"
-
-	"go-spring.org/cloud/actuator/health"
-)
+import "go-spring.org/cloud/actuator/health"
 
 // NewHealth builds a health indicator for a family client, named
 // "redis:<name>". A starter registers one per configured instance and exports
@@ -28,14 +24,14 @@ import (
 // starter-actuator gets Redis readiness folded into /readiness with no extra
 // wiring.
 //
-// The probe is the cheapest read-only round trip: a PING through the client's
-// full chain, so it exercises exactly what traffic exercises — addressing,
-// protection, the terminal — and not just a bare socket. PING is a quiet op
-// (see [Client.operation]): its success line is levelled to Debug, so a
-// periodic probe does not flood the log.
+// The probe is the cheapest read-only round trip: a PING on the client's own
+// probe road (see [Client.Probe]) — a pick, the shared pool, the terminal —
+// so it exercises exactly what a business round physically ends on, and not
+// just a bare socket. It does NOT run the governed executor: no rate limit to
+// refuse a healthy instance, no breaker gate to answer with its own refusal,
+// no fault rule to fail it mid-experiment, and no family metrics or access
+// line to pollute — the exemption is by construction, not by layers looking
+// away.
 func NewHealth(name string, c *Client) *health.Indicator {
-	return &health.Indicator{Name: "redis:" + name, Probe: func(ctx context.Context) error {
-		_, err := c.NewCommand("PING").Result(ctx)
-		return err
-	}}
+	return &health.Indicator{Name: "redis:" + name, Probe: c.Probe}
 }

@@ -39,4 +39,4 @@ require (
 
 replace go-spring.org/cloud => ../..
 
-replace go-spring.org/starter-lock-memory => ../../../starter/experimental/starter-lock-memory
+replace go-spring.org/starter-lock-memory => ../../../starter/starter-lock-memory

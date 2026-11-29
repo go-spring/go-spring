@@ -25,16 +25,21 @@ import (
 )
 
 // TestSafeHandlerPassThrough proves a clean handler is invoked unchanged:
-// same message, same error.
+// same message, same topic, same error.
 func TestSafeHandlerPassThrough(t *testing.T) {
 	boom := errutil.Explain(nil, "handler error")
 	var got *Message
-	err := Recover(func(_ context.Context, msg *Message) error {
+	var gotTopic string
+	err := Recover(HandlerFunc(func(_ context.Context, topic string, msg *Message) error {
+		gotTopic = topic
 		got = msg
 		return boom
-	})(context.Background(), &Message{Payload: []byte("p")})
+	})).Handle(context.Background(), "orders", &Message{Payload: []byte("p")})
 	if err != boom {
 		t.Fatalf("error must pass through, got %v", err)
+	}
+	if gotTopic != "orders" {
+		t.Fatalf("topic must reach the handler, got %q", gotTopic)
 	}
 	if string(got.Payload) != "p" {
 		t.Fatalf("message must reach the handler, got %v", got)
@@ -45,9 +50,9 @@ func TestSafeHandlerPassThrough(t *testing.T) {
 // panicking handler surfaces as an error (the driver's normal nack/redelivery
 // path) instead of unwinding into the SDK's delivery goroutine.
 func TestSafeHandlerConvertsPanic(t *testing.T) {
-	err := Recover(func(context.Context, *Message) error {
+	err := Recover(HandlerFunc(func(context.Context, string, *Message) error {
 		panic("poison message")
-	})(context.Background(), &Message{})
+	})).Handle(context.Background(), "orders", &Message{})
 	if err == nil {
 		t.Fatal("panic must convert to an error")
 	}

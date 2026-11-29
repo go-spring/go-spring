@@ -22,10 +22,13 @@ import _ "go-spring.org/starter-xxljob"
 
 ### 2. 配置
 
+前缀即实现名，因此 `spring.xxljob` 下每个条目都是一个实例；不存在 `backend`
+判别字段。
+
 ```properties
-spring.xxljob.instances.a.app-name=go-spring-demo
-spring.xxljob.instances.a.admin-addresses=http://127.0.0.1:8080/xxl-job-admin
-spring.xxljob.instances.a.port=9999
+spring.xxljob.a.app-name=go-spring-demo
+spring.xxljob.a.admin-addresses=http://127.0.0.1:8080/xxl-job-admin
+spring.xxljob.a.port=9999
 ```
 
 ### 3. 注入并注册 handler
@@ -53,8 +56,9 @@ func (s *Service) Init() error {
 
 ## 高级特性
 
-**多执行器** — 更多 `spring.xxljob.instances.<name>` 条目，各自独立的回调端口与
-handler 注册表。
+**多执行器** — 更多 `spring.xxljob.<name>` 条目，各自独立的回调端口与
+handler 注册表。前缀即实现名，因此每个条目都是一个实例并被直接绑定
+（`conf.BindEach`）。
 
 ## 设计说明
 

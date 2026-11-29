@@ -11,8 +11,10 @@ receiver-side setup is each platform's bot docs
 [WeCom](https://developer.work.weixin.qq.com/document/path/91770),
 [Slack](https://api.slack.com/messaging/webhooks)).
 
-**Activation**: every `spring.webhook.instances.<name>` subtree creates one `*Notifier` bean named
-`<name>`. No keys → no beans. There is deliberately **no startup probe** — the only universal
+**Activation**: the prefix names the implementation, so every `spring.webhook.<name>`
+entry is an instance and creates one `*Notifier` bean named `<name>`
+(`conf.BindEach`); there is no `backend` discriminator. No entries → no beans.
+There is deliberately **no startup probe** — the only universal
 probe would be a real POST, and "sending a junk notification at boot is worse than failing on
 first use" (source comment, starter.go newNotifier).
 
@@ -93,14 +95,15 @@ func (s *Service) Fire(ctx context.Context, title, text string) error {
 
 ```properties
 # --- notifier "alert": DingTalk group robot with 加签 secret -----------------
-spring.webhook.instances.alert.url=https://oapi.dingtalk.com/robot/send?access_token=xxx
-spring.webhook.instances.alert.channel=dingtalk
-spring.webhook.instances.alert.secret=SEC...
-spring.webhook.instances.alert.timeout=5s
+# The prefix names the implementation; every entry is an instance.
+spring.webhook.alert.url=https://oapi.dingtalk.com/robot/send?access_token=xxx
+spring.webhook.alert.channel=dingtalk
+spring.webhook.alert.secret=SEC...
+spring.webhook.alert.timeout=5s
 
 # --- notifier "report": plain JSON POST to a self-built receiver -------------
-spring.webhook.instances.report.url=http://127.0.0.1:18080/hook
-spring.webhook.instances.report.channel=generic
+spring.webhook.report.url=http://127.0.0.1:18080/hook
+spring.webhook.report.channel=generic
 
 # --- observability (starter-otel) ---------------------------------------------
 spring.observability.service-name=demo
@@ -133,12 +136,13 @@ curl -s -X POST http://127.0.0.1:18080/hook ...   # or watch the span/metrics be
 
 ```
 import starter-webhook
-  └─ init(): gs.Module(OnProperty("spring.webhook.instances")) → one
-        r.Provide(newNotifier) per entry [thin, mail-style: stateless per call,
-        no destroy hook]
+  └─ init(): gs.Module(OnProperty("spring.webhook")) → one
+        r.Provide(newNotifier) per <name> entry
+        [thin, mail-style: stateless per call, no destroy hook]
 
 gs.Run()
-  ├─ config bind: spring.webhook.instances.<name>.* → Config (value tags; url required via expr)
+  ├─ config bind: conf.BindEach("${spring.webhook}") → spring.webhook.<name>.* → Config
+  │   for every entry (value tags; url required via expr)
   ├─ newNotifier:
   │    ├─ dry-run buildPayload with an empty Notification — validates channel value and
   │    │   (for dingtalk/feishu) that signing works, WITHOUT any network call
@@ -216,9 +220,11 @@ receiver). Those surface on first Send.
 
 ## 3. Per-key behavior reference
 
-Prefix `spring.webhook.instances.<name>.*` — all keys are ctor-bound into `Config` (config.go), i.e.
+Prefix `spring.webhook.<name>.*` — all keys are ctor-bound into `Config` (config.go), i.e.
 instance-prefixed (unlike starter-s3, there is no
-wrapper-field tag here).
+wrapper-field tag here). The prefix names the implementation, so every entry is an
+instance and is bound directly by `conf.BindEach`; there is no `backend`
+discriminator.
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
@@ -284,7 +290,7 @@ at startup — that is the dry-run working.
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | Startup aborts "unknown channel" | typo in `channel` | One of generic/dingtalk/feishu/wecom/slack. |
-| Startup aborts bind error on url | `spring.webhook.instances.<name>.url` missing | Set it — required via expr tag. |
+| Startup aborts bind error on url | `spring.webhook.<name>.url` missing | Set it — required via expr tag. |
 | First Send fails "invalid url" | malformed URL (e.g. spaces, bad scheme) | No startup network probe exists by design; fix the URL. |
 | DingTalk rejects: sign mismatch | wrong/rotated secret, or clock skew >1h (timestamp in the signature) | Re-copy the 加签 secret; verify host clock. |
 | DingTalk 200 but no message delivered | vendor error body (errcode) returned with HTTP 200 — not inspected by `post` | Check the platform bot logs; see suspect §6 (status-only success check). |
@@ -296,7 +302,7 @@ at startup — that is the dry-run working.
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 5 |
+| Config keys | 6 |
 | Required | 1 (`url`) |
 | Quickstart external deps | 0 (example runs its own receiver) |
 | "Watch out" entries | 4 |

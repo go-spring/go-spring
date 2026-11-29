@@ -39,20 +39,19 @@ import (
 // The registration below is written out per dialect starter rather than shared
 // through a helper, so a reader of this file sees exactly which beans it
 // contributes: one *DB named "sqlite.<entry>" plus a paired health.Indicator, per
-// entry under spring.gorm.sqlite.instances. The construction those beans run —
+// entry under spring.gorm.sqlite. The construction those beans run —
 // build → [gormcore.NewDB] (open, observe, governance, startup ping) — is shared
 // in starter-gorm.
 func init() {
-	gs.Module(gs.OnProperty("spring.gorm.sqlite.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an entry does not define falls back to the family-wide
-		// "default" bucket: spring.gorm.sqlite.default.<k> is the value every entry
-		// inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.gorm.sqlite.instances", "spring.gorm.sqlite.default")
-		return conf.BindEach(p, "${spring.gorm.sqlite.instances}", func(name string, c Config) error {
+	gs.Module(gs.OnProperty("spring.gorm.sqlite"), func(r gs.BeanProvider, p flatten.Storage) error {
+		// Register one client per entry under "${spring.gorm.sqlite}". The prefix
+		// names the dialect, so every entry is an instance and no `backend`
+		// discriminator is needed.
+		return conf.BindEach(p, "${spring.gorm.sqlite}", func(name string, c Config) error {
 			// The dialect qualifier keeps sqlite's instances in their own bean-name
 			// space, so two dialects may carry an instance of the same name.
 			beanName := "sqlite." + name
-			r.Provide(func(ctx *gs.ContextProvider, discoveryLabel string, runtime *governance.Runtime) (*gormcore.DB, error) {
+			r.Provide(func(ctx *gs.ContextProvider, runtime *governance.Runtime) (*gormcore.DB, error) {
 				// SQLite has no network transport, so there is no discovery backend
 				// to resolve and the dialector dials the configured file. The center
 				// is still the family's sole injection point, handed to build and
@@ -63,9 +62,7 @@ func init() {
 					return nil, err
 				}
 				return gormcore.NewDB(ctx.Context, "sqlite", spec, runtime, c.Ping)
-			},
-				gs.IndexArg(1, gs.TagArg("${spring.gorm.sqlite.instances."+name+".discovery:=${spring.gorm.sqlite.default.discovery:=none}}")),
-			).Name(beanName).Destroy((*gormcore.DB).Destroy).Caller(1)
+			}).Name(beanName).Destroy((*gormcore.DB).Destroy).Caller(1)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the bean just registered above
@@ -88,9 +85,8 @@ func init() {
 // select from.
 func build(ctx context.Context, c Config, _ *governance.Runtime) (gormcore.Spec, error) {
 	return gormcore.Spec{
-		Dialector:      gormsqlite.Open(c.DSN()),
-		Pool:           c.Pool(),
-		Service:        label.ServiceLabel("gorm:sqlite", c.File),
-		ObserveEnabled: c.ObserveEnabled,
+		Dialector: gormsqlite.Open(c.DSN()),
+		Pool:      c.Pool(),
+		Service:   label.ServiceLabel("gorm:sqlite", c.File),
 	}, nil
 }

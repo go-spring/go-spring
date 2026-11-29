@@ -14,64 +14,79 @@
  * limitations under the License.
  */
 
-// starter.go is the gs registration + glue concept: it binds each
-// ${spring.nats} entry to a *Conn bean (built by newConn in driver.go) and its
-// destroy callback ((*Conn).Close in client.go).
+// starter.go is the DI glue: two gs registrations, one per direction. Each
+// ${spring.messaging.publisher|consumer} entry whose backend is nats becomes its
+// own bean over its own connection — the directions never share a bean.
 
 package StarterNats
 
 import (
-	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/messaging"
-	"go-spring.org/cloud/traffic"
+	"go-spring.org/cloud/messaging/connstate"
+	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/flatten"
 )
 
+// The starter's identity: the log tag its access lines carry, the instrumentation
+// component scope every meter and tracer reports under, and the messaging.system
+// value its operations carry.
+var accessTag = log.RegisterAppTag("nats", "access")
+
+const componentName = "go-spring.org/starter-nats"
+
+const natsSystem = "nats"
+
 func init() {
-	// Register multiple NATS connections as a group.
-	// Each instance is created according to the configuration in
-	// "${spring.nats}", allowing multiple connections dynamically.
-	gs.Module(gs.OnProperty("spring.nats.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an instance does not define falls back to the family-wide
-		// "default" bucket: spring.nats.default.<k> is the value every
-		// instance inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.nats.instances", "spring.nats.default")
-		return conf.BindEach(p, "${spring.nats.instances}", func(name string, c Config) error {
-			// The Driver param (index 3) is selected by the entry's ${driver}
-			// key: unset → "?" (nullable by-type — injects the single Driver
-			// bean when a company provides one, nil otherwise, and newConn
-			// falls back to DefaultDriver); set → that bean name, and naming
-			// a bean that does not exist fails loud. The trailing governance
-			// center (index 4) is the family's sole injection point: newConn
-			// hands it to the Driver, which applies its authorities.
-			r.Provide(newConn,
+	// The package's default observer bean: an application that contributes its
+	// own Observer bean takes precedence. The driver builds it next to the
+	// handlers it counts for, because nats.Conn's Set*Handler methods REPLACE a
+	// slot rather than chaining: a counter installed from the starter's
+	// lifecycle would silently displace whatever handlers a custom Driver had set.
+	gs.Provide(func() (connstate.Observer, error) {
+		return connstate.NewOTelObserver(componentName, natsSystem)
+	}).Condition(gs.OnMissingBean[connstate.Observer]()).Caller(1)
+
+	// The package's default Driver bean: an application or company Driver bean
+	// takes precedence, so a driver parameter is never nil.
+	gs.Provide(func(obs connstate.Observer) Driver {
+		return DefaultDriver{Observe: obs}
+	}).Condition(gs.OnMissingBean[Driver]()).Caller(1)
+
+	// Outbound: one messaging.Publisher per publisher entry.
+	gs.Module(gs.OnProperty("spring.messaging.publisher"), func(r gs.BeanProvider, p flatten.Storage) error {
+		claimed, err := conf.BindByBackend[PublisherConfig](p, "${spring.messaging.publisher}", "nats")
+		if err != nil {
+			return err
+		}
+		for name, c := range claimed {
+			r.Provide(newPublisher,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
-				gs.IndexArg(3, gs.TagArg("${spring.nats.instances."+name+".driver:=${spring.nats.default.driver:=?}}")),
-			).Name(name).Destroy((*Conn).Close).Caller(1)
+				gs.IndexArg(3, gs.TagArg(c.Driver)),
+			).Name(name).Destroy((*Publisher).Close).
+				Export(gs.As[messaging.Publisher]()).Caller(1)
+		}
+		return nil
+	})
 
-			// Export the broker-neutral messaging.Driver over this connection as a
-			// bean, so consumers (starter-outbox-gorm, app pub/sub) autowire it like
-			// any client bean. It shares the connection's bean name; beans are keyed
-			// by (name, type), so it stays distinct from the raw *Conn bean. The
-			// traffic.Propagator (index 1) resolves to the propagator bean: the
-			// application.s when it provides one, go-spring.s default otherwise.
-			r.Provide(func(conn *Conn, prop traffic.Propagator) messaging.Driver {
-				return NewDriver(conn, prop)
-			}, gs.TagArg(name), gs.IndexArg(1, gs.TagArg("?"))).Name(name).Caller(1)
-
-			// Contribute a health indicator for this instance unless the user
-			// disabled it (health=false), injecting the connection just
-			// registered above by name. Its probe only calls HealthCheck (see
-			// health.go).
-			if c.Health {
-				r.Provide(func(conn *Conn) *health.Indicator {
-					return NewClientHealth(name, conn)
-				}, gs.TagArg(name)).Name("nats:" + name)
-			}
-			return nil
-		})
+	// Inbound: one gs.Server per consumer entry. The handler param (index 4) is
+	// injected by type: exactly one messaging.Handler bean is expected.
+	gs.Module(gs.OnProperty("spring.messaging.consumer"), func(r gs.BeanProvider, p flatten.Storage) error {
+		claimed, err := conf.BindByBackend[ConsumerConfig](p, "${spring.messaging.consumer}", "nats")
+		if err != nil {
+			return err
+		}
+		for name, c := range claimed {
+			r.Provide(newConsumer,
+				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(2, gs.ValueArg(c)),
+				gs.IndexArg(3, gs.TagArg(c.Driver)),
+				// Optional application middleware bean, applied around the handler.
+				gs.IndexArg(6, gs.TagArg("?")),
+			).Name(name).Export(gs.As[gs.Server]()).Caller(1)
+		}
+		return nil
 	})
 }

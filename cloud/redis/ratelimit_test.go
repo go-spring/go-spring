@@ -18,6 +18,7 @@ package redis
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"go-spring.org/cloud/governance"
@@ -30,18 +31,30 @@ import (
 	"go-spring.org/stdlib/testing/assert"
 )
 
-// testPropRL is the traffic convention these tests run under.
-var testPropRL = traffic.NewDefaultPropagator(traffic.DefaultBinding())
+// testProp is the traffic convention these tests run under.
+var testProp = traffic.NewDefaultPropagator(traffic.DefaultBinding())
 
-// stubTerm counts the governed calls and answers with the canned script
-// reply; the other seams are irrelevant to the rate-limit tests.
+// stubTerm records the governed calls (command word and args) and answers with
+// the canned script reply; the other seams are irrelevant to the rate-limit
+// tests. err, when set, is the next call's command error and clears itself —
+// enough to exercise the EVALSHA → EVAL fallback.
 type stubTerm struct {
 	calls int
 	reply int64
+	cmd   string
+	args  []any
+	err   error
 }
 
 func (s *stubTerm) Do(_ context.Context, _ string, b *CmdBase) error {
 	s.calls++
+	s.cmd, s.args = b.Cmd(), b.Args()
+	if s.err != nil {
+		err := s.err
+		s.err = nil
+		b.SetResult(nil, err)
+		return err
+	}
 	b.SetResult(s.reply, nil)
 	return nil
 }
@@ -83,6 +96,91 @@ func TestOverLimitCacheServesDenialsFromMemory(t *testing.T) {
 	ok, _ := lim.Allow(context.Background(), pol, 1)
 	assert.That(t, ok).False() // ...but the warm denial still stands
 	assert.Number(t, stub.calls).Equal(1)
+}
+
+// TestAllowBypassesStoreWithoutBudget pins the two pass-through arms: a policy
+// with no budget and a non-positive charge never reach Redis at all.
+func TestAllowBypassesStoreWithoutBudget(t *testing.T) {
+	stub := &stubTerm{reply: 1}
+	c := NewClient(testRuntime(), ClientConfig{System: "redis", Service: "redis:test"}, stub)
+	p, err := NewRateLimitProvider(lazyClient{c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lim, err := p.New(TokenBucketLimiter, "api")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ok, err := lim.Allow(context.Background(), ratelimit.Policy{RateLimit: 0}, 1)
+	assert.Error(t, err).Nil()
+	assert.That(t, ok).True()
+
+	ok, err = lim.Allow(context.Background(), ratelimit.Policy{RateLimit: 10}, 0)
+	assert.Error(t, err).Nil()
+	assert.That(t, ok).True()
+
+	assert.Number(t, stub.calls).Equal(0)
+}
+
+// TestAllowSendsScriptForTheScope pins what this store sends: the EVALSHA
+// script for the scope's namespaced key, with the policy's rate, the derived
+// burst, the refill clock and the requested tokens.
+func TestAllowSendsScriptForTheScope(t *testing.T) {
+	stub := &stubTerm{reply: 1}
+	c := NewClient(testRuntime(), ClientConfig{System: "redis", Service: "redis:test"}, stub)
+	p, err := NewRateLimitProvider(lazyClient{c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lim, err := p.New(TokenBucketLimiter, "api")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ok, err := lim.Allow(context.Background(), ratelimit.Policy{RateLimit: 2, Burst: 4}, 1)
+	assert.Error(t, err).Nil()
+	assert.That(t, ok).True()
+
+	assert.Number(t, stub.calls).Equal(1)
+	assert.String(t, stub.cmd).Equal("EVALSHA")
+	if len(stub.args) != 7 {
+		t.Fatalf("args = %v, want 7 words (sha, numkeys, key, rate, burst, now, n)", stub.args)
+	}
+	assert.String(t, stub.args[0].(string)).Equal(scriptSHA)
+	assert.Number(t, stub.args[1].(int)).Equal(1) // one key
+	assert.String(t, stub.args[2].(string)).Equal("ratelimit:api")
+	assert.Number(t, stub.args[3].(float64)).Equal(2) // rate
+	assert.Number(t, stub.args[4].(float64)).Equal(4) // burst
+	if _, isInt := stub.args[5].(int64); !isInt {
+		t.Fatalf("the refill clock = %T, want int64 ms", stub.args[5])
+	}
+	assert.Number(t, stub.args[6].(int)).Equal(1) // requested tokens
+}
+
+// TestAllowFallsBackToEvalWhenScriptIsMissing pins the cold-cache path: an
+// EVALSHA answering NOSCRIPT re-issues the same charge as EVAL, so the first
+// charge on a fresh server still lands.
+func TestAllowFallsBackToEvalWhenScriptIsMissing(t *testing.T) {
+	stub := &stubTerm{reply: 1, err: errors.New("NOSCRIPT No matching script. Please use EVAL.")}
+	c := NewClient(testRuntime(), ClientConfig{System: "redis", Service: "redis:test"}, stub)
+	p, err := NewRateLimitProvider(lazyClient{c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lim, err := p.New(TokenBucketLimiter, "api")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ok, err := lim.Allow(context.Background(), ratelimit.Policy{RateLimit: 2, Burst: 4}, 1)
+	assert.Error(t, err).Nil()
+	assert.That(t, ok).True()
+
+	assert.Number(t, stub.calls).Equal(2)
+	assert.String(t, stub.cmd).Equal("EVAL")
+	assert.String(t, stub.args[0].(string)).Equal(tokenBucketScript)
+	assert.String(t, stub.args[2].(string)).Equal("ratelimit:api")
 }
 
 // settableProvider is a test shim holding the real provider until the client
@@ -129,7 +227,7 @@ func TestStoreDoesNotLimitItself(t *testing.T) {
 	c := NewClient(&governance.Runtime{
 		Resilience:  m,
 		ClientFault: clientfault.NewManager(),
-		Traffic:     testPropRL,
+		Traffic:     testProp,
 	}, ClientConfig{System: "redis", Service: "redis:test"}, stub)
 	p, err := NewRateLimitProvider(lazyClient{c})
 	if err != nil {

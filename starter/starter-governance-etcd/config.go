@@ -18,23 +18,18 @@ package StarterGovernanceEtcd
 
 import (
 	"strings"
-	"time"
+
+	etcdstarter "go-spring.org/starter-etcd"
 )
 
 // governanceEtcdConfig binds ${source.etcd.*}.
 type governanceEtcdConfig struct {
-	// Endpoints lists the etcd cluster nodes to dial. Required.
-	Endpoints []string `value:"${endpoints}" expr:"len($) > 0"`
+	// Settings carries endpoints / username / password / dial-timeout / tls.*,
+	// bound flat beside the source's own keys.
+	etcdstarter.Settings
 
 	// Key is the etcd key holding the rules document.
 	Key string `value:"${key}" expr:"$ != ''"`
-
-	// Username and Password authenticate against etcd; empty means no auth.
-	Username string `value:"${username:=}"`
-	Password string `value:"${password:=}"`
-
-	// DialTimeout bounds the client dial (default 5s).
-	DialTimeout time.Duration `value:"${dial-timeout:=5s}"`
 
 	// Format overrides document-format detection; by default it is inferred
 	// from the key's extension, else properties.

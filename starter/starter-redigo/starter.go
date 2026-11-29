@@ -15,8 +15,10 @@
  */
 
 // Package StarterRedigo registers the redigo (gomodule/redigo) Redis client as a
-// go-spring starter. Each entry under "${spring.redigo}" becomes one pooled
-// client bean; the pool is wrapped by Pool, which layers
+// go-spring starter. Each "${spring.redis.<name>}" entry declaring
+// backend=redigo becomes one pooled client bean; the prefix is the capability,
+// so another Redis backend may share the table. The pool is wrapped by Pool,
+// which layers
 // observability (trace/metric/access log, see observe.go) and resilience
 // (rate-limit / circuit-breaker / retry / timeout via the resilience executor)
 // onto every command. Each pool is also exposed as a cache.Cache bean named
@@ -36,35 +38,39 @@ import (
 )
 
 func init() {
-	// Register multiple Redis clients as a group, one per entry under
-	// "${spring.redigo}". A gs.Module (rather than gs.Group) is used so each
-	// instance's pool bean can be paired with a health.Indicator registered under
-	// the same name — and to attach the file:line of this registration to the
-	// bean for diagnostics.
-	gs.Module(gs.OnProperty("spring.redigo.instances"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Any key an instance does not define falls back to the family-wide
-		// "default" bucket: spring.redigo.default.<k> is the value every
-		// instance inherits unless it sets its own.
-		p = flatten.WithFallback(p, "spring.redigo.instances", "spring.redigo.default")
-		return conf.BindEach(p, "${spring.redigo.instances}", func(name string, c Config) error {
+	// The bundled driver is a DEFAULT bean, not a nil fallback: a company
+	// Driver bean takes precedence (OnMissingBean), so the constructor below
+	// can require one — under gs the Driver is never nil.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Condition(gs.OnMissingBean[Driver]()).Caller(1)
 
-			// The adapter is the gs↔NewClient bridge: it converts the
-			// *gs.ContextProvider into a plain context.Context, so NewClient itself
-			// never touches gs types and is usable standalone. Users wanting
-			// custom assembly skip this bean entirely and call NewClient
-			// themselves. The Driver param (index 2) is selected by the
-			// entry's ${driver} key: unset → "?" (nullable by-type — injects the
-			// single Driver bean when a company provides one, nil otherwise, and
-			// createPool falls back to DefaultDriver); set → that bean name, and
-			// naming a bean that does not exist fails loud.
+	// Register one Redis client per entry under "${spring.redis}" whose `backend`
+	// is redigo. The prefix is the CAPABILITY: callers inject the neutral
+	// cloud/redis Client, so the implementation is a value of the entry and a
+	// second redis backend could share this table. conf.BindByBackend scans the
+	// table first and binds ONLY the claimed subtrees. A gs.Module (rather than
+	// gs.Group) is used so each instance's pool bean can be paired with a
+	// health.Indicator registered under the same name — and to attach the
+	// file:line of this registration to the bean for diagnostics.
+	gs.Module(gs.OnProperty("spring.redis"), func(r gs.BeanProvider, p flatten.Storage) error {
+		claimed, err := conf.BindByBackend[Config](p, "${spring.redis}", "redigo")
+		if err != nil {
+			return err
+		}
+		for name, c := range claimed {
+			// This ctor is the gs entry: it takes the *gs.ContextProvider and
+			// the bound Config, then dispatches to the injected Driver, which
+			// owns the whole assembly. The Driver param (index 2) is selected
+			// by the entry's ${driver} key: unset → the single Driver bean (the
+			// company's, or the default registered above); set → that bean
+			// name, and naming a bean that does not exist fails loud.
+			//
+			// The runtime (index 3) is the family's sole injection point: it
+			// hands out the resilience/fault/loadbalance authorities.
 			r.Provide(
-				createPool,
+				newClient,
 				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.TagArg("${spring.redigo.instances."+name+".driver:=${spring.redigo.default.driver:=?}}")),
-				gs.IndexArg(3, gs.TagArg("${spring.redigo.instances."+name+".discovery:=${spring.redigo.default.discovery:=none}}")),
-				// The runtime is the family's sole injection point: it
-				// hands out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*gredis.Client).Close)
+				gs.IndexArg(2, gs.TagArg(c.Driver)),
+			).Name(name).Destroy((*gredis.Client).Close).Caller(1)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the pool just
@@ -72,7 +78,7 @@ func init() {
 			if c.Health {
 				r.Provide(func(w *gredis.Client) *health.Indicator {
 					return gredis.NewHealth(name, w)
-				}, gs.TagArg(name)).Name("redigo:" + name)
+				}, gs.TagArg(name)).Name("redigo:" + name).Caller(1)
 			}
 			// Expose this instance as a cache.Cache (the adapter lives in
 			// this package's bytecache.go). Named "redigo:<name>" — cache.Cache is
@@ -80,23 +86,19 @@ func init() {
 			// (name, type) key unique. Un-injected, the bean never instantiates.
 			r.Provide(func(w *gredis.Client, obs cache.Observer) (*cache.Cache, error) {
 				return cache.New(gredis.NewByteCache(w), cache.WithObserver(obs))
-			}, gs.TagArg(name)).Name("redigo:" + name)
-			return nil
-		})
+			}, gs.TagArg(name)).Name("redigo:" + name).Caller(1)
+		}
+		return nil
 	})
 }
 
-// createPool is the gs entry: it dispatches to the injected Driver — the
-// optional pool-assembly Driver bean, or the bundled DefaultDriver when a
-// company provides none — which owns the full assembly (the bundled
-// DefaultDriver delegates to [NewClient]). The Driver returns the Client
-// complete: identity and governance are both applied while it is built, so
-// nothing runs after this returns. See [NewClient] and the Driver
-// interface doc for the assembly contract and the two customization shapes.
-//
-// discoveryLabel is the entry's ${discovery} label (already carrying the
-// family default). It is folded into the config so the driver resolves the
-// backend itself — see the fold below.
+// newClient is the gs entry: it dispatches to the injected Driver — the
+// required pool-assembly Driver bean, which the container always supplies (the
+// bundled DefaultDriver registers under OnMissingBean) — and the driver owns
+// the full assembly. The Driver returns the Client complete: identity and
+// governance are both applied while it is built, so nothing runs after this
+// returns. See the Driver interface doc for the assembly contract and the two
+// customization shapes.
 //
 // center is the runtime bean — the family's sole spokesperson: the
 // resilience/fault/loadbalance authorities and the discovery directory are read
@@ -104,7 +106,7 @@ func init() {
 // to the driver, which applies it in the constructor. The resilience manager is
 // required — the container supplies it via the runtime — so a center
 // without one fails at construction rather than degrading.
-func createPool(ctx *gs.ContextProvider, c Config, d Driver, discoveryLabel string,
+func newClient(ctx *gs.ContextProvider, c Config, d Driver,
 	runtime *governance.Runtime) (*gredis.Client, error) {
 
 	// The pool's identity rides on a context derived here: every line below
@@ -126,16 +128,17 @@ func createPool(ctx *gs.ContextProvider, c Config, d Driver, discoveryLabel stri
 		return nil, err
 	}
 
-	// The wiring tag applies the family-default discovery fallback (discoveryLabel);
-	// fold it into the config so the driver reads one label — c.Discovery — and
-	// resolves the backend itself, failing construction if it names no bean. "none"
-	// is the tag's sentinel for "no backend" and is left as an empty c.Discovery.
-	if discoveryLabel != "" && discoveryLabel != "none" {
-		c.Discovery = discoveryLabel
-	}
-	// No company Driver bean → fall back to the bundled default assembly.
-	if d == nil {
-		d = DefaultDriver{}
+	// The driver reads c.Discovery (bound from the entry itself, with no
+	// family-wide fallback) and resolves the backend, failing construction if
+	// it names no bean.
+	//
+	// When in-process discovery owns the address, a configured addr can never
+	// take effect — say so instead of dropping it silently. (In mesh mode the
+	// sidecar owns discovery, so it is the service-name that is ignored; that
+	// is the documented, shared-config case and stays quiet.)
+	if runtime.UsesDiscovery(c.ServiceName) && c.Addr != "" {
+		log.Warn(cctx, log.TagAppDef, "redigo: addr is ignored for an instance with a service-name: the address is resolved via service discovery",
+			log.String("service_name", c.ServiceName))
 	}
 
 	// d owns pool assembly. It returns the wrapped Pool (NOT the raw
@@ -157,11 +160,11 @@ func createPool(ctx *gs.ContextProvider, c Config, d Driver, discoveryLabel stri
 	// Ping is set, probe the target once at startup. A misconfigured address or
 	// unreachable server then surfaces during boot rather than on the first
 	// request. The probe is the same single PING the Actuator indicator
-	// runs (see [gredis.NewHealth]): the client is already assembled, so the
-	// ping goes through the full command chain — a harmless, even useful,
-	// first blip.
+	// runs (see [gredis.NewHealth]): it goes through the command chain but is
+	// exempt from rate limit, breaker and fault like every health check, so a
+	// tight startup budget cannot unbalance it.
 	if c.Ping {
-		if _, err := w.NewCommand("PING").Result(ctx.Context); err != nil {
+		if err := w.Probe(ctx.Context); err != nil {
 			log.Error(cctx, log.TagAppDef, err, "redigo: startup ping failed")
 			_ = w.Close() // stop resolver watch + close pool
 			return nil, errutil.Explain(err, "redis: startup ping failed")

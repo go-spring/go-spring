@@ -9,10 +9,11 @@ trace semantics are [W3C Trace Context / OTel](https://opentelemetry.io/docs/spe
 everything below is go-spring's increment: dispatch, discovery/LB, resilience/governance,
 observability.
 
-**Activation**: one process-wide transport is installed only when at least one
-`spring.http-client.instances.<name>.*` entry exists (`gs.OnProperty("spring.http-client.instances")`,
-starter.go:60). Each entry becomes one route bean — named after the entry, holding its target
-(addr or service-name) and its assembled transport — and the route table collects them.
+**Activation**: the module is gated on `gs.OnProperty("spring.http-client")` and binds every entry
+with `conf.BindEach("${spring.http-client}")` (starter.go). The prefix names the implementation, so
+there is no `backend` discriminator. Each `spring.http-client.<name>` entry becomes one route bean
+— named after the entry, holding its target (addr or service-name) and its assembled transport —
+and the route table collects them.
 Resilience/fault policy is NOT configured here — it is process-wide
 under `spring.governance.*` (see cloud/governance/controlplane/source's USAGE).
 
@@ -120,18 +121,18 @@ lb     := &proto.Client{Target: "greet-svc"}          // discovery mode
 # switching addressing mode is config-only.
 
 # (1) Direct address: pinned to one backend instance, no discovery.
-spring.http-client.instances.direct.addr=127.0.0.1:9471
+spring.http-client.direct.addr=127.0.0.1:9471
 
 # (2) Service discovery + load balancing: routes by logical service name.
 # The LB strategy and endpoint suspension for this entry are governance rules
 # (spring.governance.client.loadbalance.services[N].balancer / .request-failures), not keys here — see below.
-spring.http-client.instances.discovered.service-name=greet-svc
-spring.http-client.instances.discovered.discovery=static
+spring.http-client.discovered.service-name=greet-svc
+spring.http-client.discovered.discovery=static
 
 # (3) Resilience-guarded route: policy is process-wide under spring.governance.*.
 # The bundled DefaultDriver trips the breaker after two consecutive failures and
 # keeps it open 30s.
-spring.http-client.instances.guarded.addr=127.0.0.1:9473
+spring.http-client.guarded.addr=127.0.0.1:9473
 # NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.governance.client.resilience.error-threshold=2
 spring.governance.client.resilience.open-duration=30s
@@ -161,13 +162,14 @@ The repo's self-asserting smoke is `cd starter/experimental/starter-http-client/
 
 ```
 import starter-http-client
-  └─ gs.Module(gs.OnProperty("spring.http-client.instances"))       [starter.go:60]
+  └─ gs.Module(gs.OnProperty("spring.http-client"), BindEach)   [starter.go]
+        │  every entry is an instance (no backend discriminator)
         │
 gs.Run()
-  ├─ config bind: conf.BindEach(${spring.http-client.instances}) → one Config per <name>
+  ├─ config bind: each ${spring.http-client.<name>} → Config
   │    validate() fail-fast: at least one of addr|service-name; discovery
   │    required with service-name alone (config.go)
-  ├─ installDispatch: conf.BindEach provides one route bean per entry
+  ├─ installDispatch: one route bean per entry
   │    (assembleTransport() → route{target, rt}); the route table collects them,
   │    and replaces httpclt.DoRequest with a hook that looks the route up by the
   │    call's Metadata.Target. Log: "http client initialized, routes=N"
@@ -255,10 +257,10 @@ Transport assembly is owned by a `Driver` (interface, driver.go). Each configure
 assembled through the Driver its own key selects (resolved inside `assembleTransport`). The Driver
 is an **optional container bean** whose constructor returns `StarterHTTPClient.Driver`; when none is
 provided the starter falls back to its bundled `DefaultDriver` (the standard starter-http-client/httpx
-assembly). Selection resolves in two steps, like every other client starter:
-`spring.http-client.instances.<name>.driver = <bean-name>` names that instance's Driver bean, falling
-back to the family-wide `spring.http-client.default.driver = <bean-name>`, then to the single Driver
-bean by type. Naming a bean that does not exist fails startup, so different instances may assemble
+assembly). Selection is per entry:
+`spring.http-client.<name>.driver = <bean-name>` names that instance's Driver bean; `?` (the
+default) injects the single Driver bean by type when one exists. There is no family-wide
+fallback. Naming a bean that does not exist fails startup, so different instances may assemble
 through different drivers:
 
 ```go
@@ -279,14 +281,15 @@ func init() {
 
 ## 3. Per-key behavior reference
 
-Keys under `spring.http-client.instances.<name>.*` (cross-checked with
+Keys under `spring.http-client.<name>.*` (cross-checked with
 `grep -rhoE 'value:"[^"]+"'` — no extras on either side):
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
+| `driver` | string | `?` | Driver bean name. `?` injects the by-type Driver bean when one exists (company `Driver` or bundled `DefaultDriver`); a name injects that bean and fails startup if absent. | Unknown bean name → boot error. |
 | `addr` | string | "" | Direct mode: `fixedHostTransport` pins every request to this host:port. May be combined with `service-name`, which then stays a pure governance label (no discovery). | Neither set → fail fast "one of addr or service-name is required". |
 | `service-name` | string | "" | Discovery mode: logical name resolved via the named backend; ALWAYS the governance service label when set (discovery or direct mode). With `addr` set it is not a discovery target. | Neither set → fail fast; set without `addr` and without `discovery` → fail fast. |
-| `discovery` | string | "" | Names a discovery backend bean (bean name = label, registered by a discovery starter). Falls back to `${spring.http-client.default.discovery}` when unset. Required iff `service-name` set without `addr` (config.go validate). | Missing at both levels → fail fast. Unknown name → wiring-time error listing the registered beans (starter.go newRoute). |
+| `discovery` | string | "" | Names a discovery backend bean (bean name = label, registered by a discovery starter). The entry names it directly — there is no family-wide fallback. Required iff `service-name` set without `addr` (config.go validate). | Missing → fail fast. Unknown name → wiring-time error listing the registered beans (starter.go newRoute). |
 | `observability.level` | string | brief | Access-log gate for the executor wrap: off / brief / detailed (observe/config.go:50). | brief is ON by default — expect one log record per protected call. |
 | `observability.maxArgBytes` | int | 512 | Argument truncation in those logs. | Large bodies silently truncated. |
 | `observability.skipOps` | []string | "" | Ops excluded from access logging. | |

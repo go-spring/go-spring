@@ -42,6 +42,15 @@ type countingStrategy interface {
 	reset()
 }
 
+// ratioReporter is the optional capability a progressive-recovery
+// ([StrategySmoothErrorRate]) strategy exposes: the Breaker needs the live
+// failure ratio to decide when to leave Open and when to re-open a half-open
+// round, rather than a single trip verdict.
+type ratioReporter interface {
+	// ratio reports the current failure ratio and the decayed sample total.
+	ratio() (rate, total float64)
+}
+
 // newCountingStrategy builds the counting strategy a Spec asks for. Each
 // strategy's constructor validates only the fields it reads — fields another
 // strategy would read are not its business and are ignored. The strategy
@@ -56,6 +65,8 @@ func newCountingStrategy(spec Spec) (countingStrategy, error) {
 		return newErrorCountStrategy(spec)
 	case StrategyErrorRate:
 		return newErrorRateStrategy(spec)
+	case StrategySmoothErrorRate:
+		return newSmoothErrorRateStrategy(spec)
 	}
 	return nil, fmt.Errorf("circuitbreaker: unknown or empty strategy %q", spec.Strategy)
 }
@@ -334,3 +345,55 @@ func (c *errorCountStrategy) record(success bool, _ time.Duration) (trip bool) {
 }
 
 func (c *errorCountStrategy) reset() { c.window.reset() }
+
+// smoothErrorRateStrategy is the counting behind a progressive-recovery breaker:
+// it trips on the failure ratio exactly like the error-rate failure arm, and
+// additionally reports the live ratio so the Breaker can drive Open→HalfOpen and
+// HalfOpen→Open off the current health. The recovery SHAPE lives in the Breaker
+// (a probabilistic ramp), not here — this strategy only counts.
+type smoothErrorRateStrategy struct {
+	failureRate float64
+	window      rollingWindow
+}
+
+// newSmoothErrorRateStrategy validates the failure rate and the gradual-recovery
+// knobs. A positive ProbeRatio is required because a breaker that admitted
+// nothing while open could never observe recovery; a positive RecoverDuration is
+// required because it is the ramp window and the close deadline.
+func newSmoothErrorRateStrategy(spec Spec) (countingStrategy, error) {
+	if spec.FailureRate <= 0 || spec.FailureRate > 1 {
+		return nil, fmt.Errorf("circuitbreaker: smooth-error-rate requires a failure rate in (0, 1], got %v", spec.FailureRate)
+	}
+	if spec.ProbeRatio <= 0 || spec.ProbeRatio >= 1 {
+		return nil, fmt.Errorf("circuitbreaker: smooth-error-rate requires a probe ratio in (0, 1), got %v", spec.ProbeRatio)
+	}
+	if spec.RecoverDuration <= 0 {
+		return nil, fmt.Errorf("circuitbreaker: smooth-error-rate requires a positive recover duration, got %v", spec.RecoverDuration)
+	}
+	window, err := newRollingWindow(spec)
+	if err != nil {
+		return nil, err
+	}
+	return &smoothErrorRateStrategy{failureRate: spec.FailureRate, window: window}, nil
+}
+
+func (c *smoothErrorRateStrategy) record(success bool, _ time.Duration) (trip bool) {
+	c.window.record(success)
+	total, failures, _ := c.window.weighted()
+	if total < float64(c.window.minSamples) {
+		return false
+	}
+	return failures/total >= c.failureRate
+}
+
+func (c *smoothErrorRateStrategy) reset() { c.window.reset() }
+
+// ratio reports the live failure ratio and sample total for the Breaker's
+// progressive decisions.
+func (c *smoothErrorRateStrategy) ratio() (rate, total float64) {
+	total, failures, _ := c.window.weighted()
+	if total == 0 {
+		return 0, 0
+	}
+	return failures / total, total
+}

@@ -64,8 +64,9 @@ The block above declares the bean `k8s.main`, which is what a client
 references. For example a Redis client resolves its address through it:
 
 ```properties
-spring.go-redis.instances.cache.service-name=my-redis   # the Kubernetes Service name
-spring.go-redis.instances.cache.discovery=k8s.main       # this backend
+spring.redis.cache.backend=redigo
+spring.redis.cache.service-name=my-redis   # the Kubernetes Service name
+spring.redis.cache.discovery=k8s.main       # this backend
 ```
 
 The Redis client now dials a live Pod of the `my-redis` Service, refreshed as

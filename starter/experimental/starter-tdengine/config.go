@@ -26,6 +26,11 @@ import (
 // The starter speaks the websocket wire protocol through the official
 // driver-go/v3 taosWS driver — pure Go, no client library install, no CGO.
 type Config struct {
+	// Driver names the [Driver] bean that assembles this instance's client,
+	// selected by bean name. Empty means the by-type Driver bean: a company's
+	// bean when one is provided, otherwise the bundled [DefaultDriver].
+	Driver string `value:"${driver:=?}"`
+
 	// DSN is the TDengine websocket DSN in the driver's unified format:
 	// [user[:password]@]ws(host:port)/[dbname][?params],
 	// e.g., "root:taosdata@ws(127.0.0.1:6041)/power".

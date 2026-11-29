@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "spring.lock",
+  "type": "object",
+  "description": "spring.lock.<name> holds one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=k8s). Each instance is configured in full (there is no spring.lock.default bucket). No other key belongs directly under spring.lock.",
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "backend": {
+        "type": "string",
+        "const": "k8s",
+        "description": "Selects this instance's implementation; only backend=k8s entries belong to this starter."
+      },
+      "namespace": {
+        "type": "string",
+        "default": "default"
+      },
+      "kubeconfig": {
+        "type": "string",
+        "default": ""
+      },
+      "key-prefix": {
+        "type": "string",
+        "default": ""
+      }
+    }
+  }
+}

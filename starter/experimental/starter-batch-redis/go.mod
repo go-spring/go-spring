@@ -3,7 +3,6 @@ module go-spring.org/starter-batch-redis
 go 1.26.1
 
 require (
-	github.com/redis/go-redis/v9 v9.21.0
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
 	go-spring.org/stdlib v0.1.7

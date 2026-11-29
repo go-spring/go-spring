@@ -6,9 +6,10 @@ Detailed usage reference. Overview: [README.md](README.md). Anchored to [example
 MySQL DSN parameter semantics are [go-sql-driver/mysql's](https://github.com/go-sql-driver/mysql#dsn-data-source-name)**
 — this doc covers the binding surface and the go-spring increment (wiring, discovery, TLS, observe, health).
 
-**Activation**: one client bean (named `mysql.<name>`) per `spring.gorm.mysql.instances.<name>` entry (`OnProperty` prefix check on
-`spring.gorm.mysql`). No `enabled` key — presence of any entry activates the starter; no entries,
-nothing registers. Shared lifecycle (wrapper, pool, observe plugin, health, `UseDBCustomizer`, the 10
+**Activation**: one client bean (named `mysql.<name>`) per `spring.gorm.mysql.<name>` entry
+(`OnProperty` prefix check on `spring.gorm.mysql`). The prefix names the dialect, so every entry is an
+instance; no `backend` discriminator is needed. No `enabled` key — presence of any entry activates the
+starter; with no entries, nothing registers. Shared lifecycle (wrapper, pool, observe plugin, health, `UseDBCustomizer`, the 10
 `Common` keys) is documented in [starter-gorm's USAGE](../starter-gorm/USAGE.md) and not repeated here.
 
 ---
@@ -94,23 +95,23 @@ func (s *Service) Init() error { // gs InitMethod: table + smoke query on both p
 
 ```properties
 # --- primary: fixed addr ------------------------------------------------------
-spring.gorm.mysql.instances.primary.user=root
-spring.gorm.mysql.instances.primary.password=123456
-spring.gorm.mysql.instances.primary.addr=127.0.0.1:3306
-spring.gorm.mysql.instances.primary.db=test
-spring.gorm.mysql.instances.primary.parseTime=true          # scan DATETIME into time.Time
-spring.gorm.mysql.instances.primary.max-open-conns=10
-spring.gorm.mysql.instances.primary.max-idle-conns=5
-spring.gorm.mysql.instances.primary.conn-max-lifetime=30m
-spring.gorm.mysql.instances.primary.slow-threshold=200ms
+spring.gorm.mysql.primary.user=root
+spring.gorm.mysql.primary.password=123456
+spring.gorm.mysql.primary.addr=127.0.0.1:3306
+spring.gorm.mysql.primary.db=test
+spring.gorm.mysql.primary.parseTime=true          # scan DATETIME into time.Time
+spring.gorm.mysql.primary.max-open-conns=10
+spring.gorm.mysql.primary.max-idle-conns=5
+spring.gorm.mysql.primary.conn-max-lifetime=30m
+spring.gorm.mysql.primary.slow-threshold=200ms
 
 # --- cluster: discovery-resolved (etcd) ----------------------------------------
-spring.gorm.mysql.instances.cluster.user=root
-spring.gorm.mysql.instances.cluster.password=123456
-spring.gorm.mysql.instances.cluster.db=test
-spring.gorm.mysql.instances.cluster.service-name=mysql-cluster
-spring.gorm.mysql.instances.cluster.discovery=etcd.main    # -> the backend bean from ${spring.discovery.etcd.main}
-spring.gorm.mysql.instances.cluster.conn-max-lifetime=30m  # bounds failover lag (see §4.3)
+spring.gorm.mysql.cluster.user=root
+spring.gorm.mysql.cluster.password=123456
+spring.gorm.mysql.cluster.db=test
+spring.gorm.mysql.cluster.service-name=mysql-cluster
+spring.gorm.mysql.cluster.discovery=etcd.main    # -> the backend bean from ${spring.discovery.etcd.main}
+spring.gorm.mysql.cluster.conn-max-lifetime=30m  # bounds failover lag (see §4.3)
 
 # --- etcd discovery center (shared by registration and discovery) -------------
 spring.discovery.etcd.main.endpoints=127.0.0.1:2379
@@ -157,9 +158,9 @@ curl -s '127.0.0.1:16686/api/traces?service=demo&limit=1' | grep '"data":\['
 
 ```
 import starter-gorm-mysql
-  └─ init: gs.Module(gs.OnProperty("spring.gorm.mysql.instances"), ...)   — registration in starter.go
+  └─ init: gs.Module(gs.OnProperty("spring.gorm.mysql"), ...)   — registration in starter.go
 gs.Run()
-  ├─ OnProperty("spring.gorm.mysql.instances") fires; conf.BindEach binds one Config per <name> entry
+  ├─ OnProperty("spring.gorm.mysql") fires; conf.BindEach binds every entry, one Config per <name>
   ├─ per instance: build(ctx, c)
   │    ├─ addr/service-name presence check (one must be set)
   │    ├─ TLS: c.TLS.BuildClient() -> *tls.Config; mysql.RegisterTLSConfig("gstls_<n>", cfg)
@@ -167,8 +168,7 @@ gs.Run()
   │    └─ discovery (service-name set, mesh off): mysql.RegisterDialContext("gsdisco_<svc>_<n>",
   │         dial via the round-robin pick pool) and the DSN is rewritten to net(gsdisco_...)(<service-name>)
   ├─ gormcore.NewDB: gormcore.Open: gorm.Open -> ApplyPool (pool knobs)
-  │    -> ApplyDBCustomizers -> observe plugin (db.system=mysql, unless
-  │       observe.enabled=false) -> governance: resilience/fault executor callbacks
+  │    -> ApplyDBCustomizers -> observe plugin (db.system=mysql) -> governance: resilience/fault executor callbacks
   │       on resource "gorm:mysql:<addr|service-name>" -> *DB bean
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)
   ├─ Provide *DB .Name(mysql.<entry>).Destroy((*DB).Destroy)
@@ -176,7 +176,7 @@ gs.Run()
   └─ DB.Destroy (SIGTERM): executor close -> discovery watch stop + TLS deregister -> pool close
 ```
 
-**One query, layer by layer** (with starter-otel imported and `observe.enabled=true`):
+**One query, layer by layer** (with starter-otel imported):
 `db.WithContext(ctx).Exec("SELECT 1")` → the gorm observe plugin runs its before-callback on the
 statement's context and DECLARES the operation (name, `db.system=mysql`, `db.operation`, SQL) →
 resilience callbacks wrap the processor (governance executor when configured, no-op otherwise) and
@@ -196,8 +196,8 @@ the driver falls back to a normal TCP dial of whatever host you wrote.
 
 ## 3. Per-key behavior reference
 
-MySQL-specific keys under `spring.gorm.mysql.instances.<name>.*` (the 10 shared `Common` keys — pool, ping,
-slow-threshold, service-name/scheme/discovery, observe.enabled — are in
+MySQL-specific keys under `spring.gorm.mysql.<name>.*` (the 10 shared `Common` keys — pool, ping,
+slow-threshold / service-name/scheme/discovery — are in
 [starter-gorm's USAGE](../starter-gorm/USAGE.md)):
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
@@ -275,18 +275,18 @@ Remove `parseTime=true`, run a model with a `time.Time` field → every scan of 
 | Build error `one of addr or service-name must be set` | Neither key configured | Set `addr` or `service-name`. |
 | Startup fails `gorm ping:` | Wrong addr/credentials, or DB down within `ping-timeout` | Fix config or raise `ping-timeout`; this is the fail-fast ping, not a runtime failure. |
 | `unsupported Scan ... []uint8 ... time.Time` | `parseTime` default false | Set `parseTime=true` (+ `loc` if needed). |
-| Discovery client dials the config `addr`, not the discovery backend's endpoints | `service-name` unset — plain-addr path | Set `service-name` (+ `discovery` if not "default"). |
+| Discovery client dials the config `addr`, not the discovery backend's endpoints | `service-name` unset — plain-addr path | Set `service-name` (set `discovery` to the backend bean name). |
 | Discovery dial error `no endpoints` / empty set | Backend name mismatch or no live keys | Check the `discovery` key cites the derived backend label (e.g. `etcd`) and `${spring.discovery.etcd}` is configured; check etcd keys under the prefix. |
 | Time values shifted by hours | `loc` unset (UTC default) with `parseTime=true` | Set `loc=Asia/Shanghai` (or your zone). |
 | Connection dies mid-slow-query | `readTimeout` smaller than the query | Raise `readTimeout` or tune the query. |
-| No db.* spans/metrics/access log | `observe.enabled=false`, or starter-otel not imported | Re-enable / import starter-otel; the per-instance kill switch removes the plugin entirely, so operations go undeclared and the resilience layer emits only its own generic signals. |
+| No db.* spans/metrics/access log | starter-otel not imported | Import starter-otel; the observe plugin is always installed, so with providers present every operation declares its identity. |
 | TLS works locally, fails with hostname mismatch in prod | `tls.server-name` unset, addr is an IP | Set `tls.server-name` to the cert's CN. |
 
 ## 6. Design Health
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 12 dialect-specific (+6 tls, +10 shared Common, +1 wrapper `observability`) |
+| Config keys | 13 dialect-specific (+6 tls, +10 shared Common, +1 wrapper `observability`) |
 | Required | 3 (`user`/`password`/`db`) + one of `addr`/`service-name` |
 | Quickstart external deps | 1 (MySQL; +etcd for discovery, +Jaeger for traces) |
 | "Watch out" entries | 6 (parseTime, password escaping, tls short names unreachable, dead addr/net in discovery, ping passes with bad db, loc coupling) |

@@ -24,7 +24,8 @@ import _ "go-spring.org/starter-redigo"
 Add Redis configuration in your project's [configuration file](example/conf/app.properties):
 
 ```properties
-spring.redigo.instances.main.addr=127.0.0.1:6379
+spring.redis.main.backend=redigo
+spring.redis.main.addr=127.0.0.1:6379
 ```
 
 ### 3. Inject the Redis Instance
@@ -65,21 +66,22 @@ The [main.go](example/main.go) file demonstrates the following core Redis featur
 * **Service discovery**: set `service-name` (and `discovery` to name the registered backend; there is no default backend)
   instead of `addr`; a `Resolver` resolves the service through the registered `discovery.Discovery` backend and dials a
   live endpoint for every new pool connection. Combined with `conn-max-lifetime`, pooled connections recycle onto updated
-  addresses without rebuilding the pool. On shutdown the starter stops the background watch. This mirrors
-  `starter-go-redis`; see [discovery.go](example/discovery.go) for a backend example.
+  addresses without rebuilding the pool. On shutdown the starter stops the background watch. See
+  [discovery.go](example/discovery.go) for a backend example.
 * **Health check / readiness**: the autowired client PINGs through its full chain — the
   `health.Indicator` delegates to it.
 * **Connection-pool monitoring**: `pool.Stats()` returns live pool counters (active/idle connections) for runtime
   monitoring.
 * **TLS**: enable `tls.enabled` and provide `ca-file` (and `cert-file`/`key-file` for mutual TLS) to dial Redis over TLS.
-  The TLS field layout matches `starter-go-redis`, so switching between the two starters only changes the import.
+  The TLS field layout mirrors the family contract.
 
 ## Observability
 
-Unlike `starter-go-redis` (which uses the official `redisotel` hooks), redigo ships no official OpenTelemetry
-instrumentation. The starter therefore declares what each command is (`observe.go`): the span name, the
+redigo ships no official OpenTelemetry instrumentation. The starter therefore declares what each command is (`observe.go`): the span name, the
 `db.system`/`db.operation` labels, and the command summary as `db.statement` span/log detail. The signals themselves
 are emitted by the resilience layer — the one point on the command chain that sees a whole call, retries included — so
 beside the call-level `db.client.operation.duration` histogram every call also reports an attempt-level
 `db.client.attempt.duration` one, and an access log tagged `_app_redigo_access`. All of it is a no-op unless
 `starter-otel` installs providers.
+
+> This starter is the only Redis driver in this repository. Earlier releases also shipped `starter-go-redis`; it was removed because its single-address pool model cannot express the framework's per-round addressing and centralized pool control, and since go-redis v9.17 its dial path replaces the caller's context. See [GUIDE §14](GUIDE.md#十四为什么只保留-redigo-driver) for the full rationale.

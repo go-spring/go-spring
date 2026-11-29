@@ -12,13 +12,12 @@ const goImportModules: Record<string, string> = {
   'gs-init': 'gs/gs-init',
   'gs-mock': 'gs/gs-mock',
   'starter-gorm-mysql': 'starter/starter-gorm-mysql',
-  'starter-go-redis': 'starter/starter-go-redis',
   'starter-redigo': 'starter/starter-redigo',
   'starter-pprof': 'starter/starter-pprof',
   'starter-gin': 'starter/starter-gin',
   'starter-grpc': 'starter/starter-grpc',
   'starter-thrift': 'starter/starter-thrift',
-  'starter-websocket': 'starter/starter-websocket',
+  'starter-websocket-gorilla': 'starter/starter-websocket-gorilla',
   'starter-echo': 'starter/starter-echo',
   'starter-hertz': 'starter/starter-hertz',
   'starter-etcd': 'starter/starter-etcd',
@@ -101,7 +100,6 @@ const zhSidebar = [
     text: '集成',
     items: [
       { text: 'GORM MySQL', link: '/docs/4.integrations/starter-gorm-mysql' },
-      { text: 'Go Redis', link: '/docs/4.integrations/starter-go-redis' },
       { text: 'Redigo', link: '/docs/4.integrations/starter-redigo' },
       { text: 'PProf', link: '/docs/4.integrations/starter-pprof' }
     ]
@@ -149,7 +147,6 @@ const enSidebar = [
     text: 'Integrations',
     items: [
       { text: 'GORM MySQL', link: '/en/docs/4.integrations/starter-gorm-mysql' },
-      { text: 'Go Redis', link: '/en/docs/4.integrations/starter-go-redis' },
       { text: 'Redigo', link: '/en/docs/4.integrations/starter-redigo' },
       { text: 'PProf', link: '/en/docs/4.integrations/starter-pprof' }
     ]
@@ -182,13 +179,12 @@ export default defineConfig({
     'go-import/gs.md': 'gs/index.md',
     'go-import/gs-mock.md': 'gs-mock/index.md',
     'go-import/starter-gorm-mysql.md': 'starter-gorm-mysql/index.md',
-    'go-import/starter-go-redis.md': 'starter-go-redis/index.md',
     'go-import/starter-redigo.md': 'starter-redigo/index.md',
     'go-import/starter-pprof.md': 'starter-pprof/index.md',
     'go-import/starter-gin.md': 'starter-gin/index.md',
     'go-import/starter-grpc.md': 'starter-grpc/index.md',
     'go-import/starter-thrift.md': 'starter-thrift/index.md',
-    'go-import/starter-websocket.md': 'starter-websocket/index.md'
+    'go-import/starter-websocket-gorilla.md': 'starter-websocket-gorilla/index.md'
   },
   themeConfig: {
     logo: '/logo.png',

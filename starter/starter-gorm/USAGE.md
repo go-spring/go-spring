@@ -54,7 +54,7 @@ import (
 
     "go-spring.org/spring/gs"
     _ "go-spring.org/starter-actuator"
-    _ "go-spring.org/starter-gorm-mysql" // registers instances under spring.gorm.mysql.instances.*
+    _ "go-spring.org/starter-gorm-mysql" // registers the instances under spring.gorm.mysql.*
     _ "go-spring.org/starter-otel"
 )
 
@@ -121,18 +121,18 @@ var _ = context.Background
 
 ```properties
 # --- gorm mysql instance "primary" (dialect keys abbreviated) ---------------
-spring.gorm.mysql.instances.primary.user=root
-spring.gorm.mysql.instances.primary.password=123456
-spring.gorm.mysql.instances.primary.addr=127.0.0.1:3306
-spring.gorm.mysql.instances.primary.db=test
+spring.gorm.mysql.primary.user=root
+spring.gorm.mysql.primary.password=123456
+spring.gorm.mysql.primary.addr=127.0.0.1:3306
+spring.gorm.mysql.primary.db=test
 
 # Shared keys documented in THIS reference (Common block):
-spring.gorm.mysql.instances.primary.max-open-conns=10
-spring.gorm.mysql.instances.primary.max-idle-conns=5
-spring.gorm.mysql.instances.primary.conn-max-lifetime=30m
-spring.gorm.mysql.instances.primary.conn-max-idle-time=5m
-spring.gorm.mysql.instances.primary.ping-timeout=5s
-spring.gorm.mysql.instances.primary.slow-threshold=200ms
+spring.gorm.mysql.primary.max-open-conns=10
+spring.gorm.mysql.primary.max-idle-conns=5
+spring.gorm.mysql.primary.conn-max-lifetime=30m
+spring.gorm.mysql.primary.conn-max-idle-time=5m
+spring.gorm.mysql.primary.ping-timeout=5s
+spring.gorm.mysql.primary.slow-threshold=200ms
 
 # --- actuator (aggregates the per-instance gorm health indicators) ----------
 spring.http.server.enabled=false
@@ -191,16 +191,16 @@ curl -s :9370/metrics | grep db_client_operation_duration
 
 ```
 import starter-gorm-mysql
-  └─ init: gs.Module(gs.OnProperty("spring.gorm.mysql.instances"))  [prefix check: any entry fires it]
+  └─ init: gs.Module(gs.OnProperty("spring.gorm.mysql"))  [prefix check: any entry fires it]
         └─ registration lives in the starter (this file), construction is shared
 gs.Run()
-  ├─ config bind: conf.BindEach over ${spring.gorm.mysql.instances} → one Config per <name>
+  ├─ config bind: conf.BindEach over ${spring.gorm.mysql} → one Config per <name>
   ├─ per instance <name>:
   │    ├─ build(ctx, c)      dialect builds DSN/dialector; resolves TLS,
   │    │                     service discovery (mysql only), service label
   │    ├─ gormcore.NewDB:  gormcore.Open:  gorm.Open → ApplyPool (pool knobs) → ApplyDBCustomizers
   │    │                  (user seam, registration order) → observe plugin
-  │    │                  (unless observe.enabled=false) → governance: builds the
+  │    │                   → governance: builds the
   │    │                  resilience executor from Params.ExecutorFor
   │    │                  → ApplyCallbacks replaces the six gorm processors
   │    ├─ if ping: startup probe: gormcore.HealthCheck (delegates to Ping, bounded
@@ -305,8 +305,7 @@ the same level as the dialect's own fields). Reconciled against
 | `slow-threshold` | duration | 0 | `>0` installs a warn-level gorm slow-query logger whose output is routed through **go-spring.org/log** (`log.Warn`, TagAppDef) — it lands in the configured appenders, not raw stdout. 0 keeps gorm's default logger. ⚠ The message body is GORM's one-line text, not structured fields. | 0 → no slow log at all; expecting structured fields → the payload is plain text (use the access log for that). |
 | `service-name` | string | — | Switches addressing to service discovery: the dialect binds a discovery-backed dialer so each new connection reaches a live instance. When set, `addr` is ignored (the example uses a dummy `0.0.0.0:0` to prove it). In mesh mode (`GS_MESH_MODE=on`) a sidecar owns discovery and `addr` is used as-is. | Unset + no `addr` → dialect build error ("one of addr or service-name must be set"). |
 | `scheme` | string | — | Narrows discovery to endpoints of one transport scheme (e.g. `tls`). ⚠ Dead unless `service-name` is set (only consulted then). | Set without service-name → silently ignored. |
-| `discovery` | string | — | Which registered discovery backend resolves `service-name`. Falls back to `${spring.gorm.<dialect>.default.discovery}` when unset. ⚠ Dead unless `service-name` is set. | Both unset or an unregistered name while service-name is set → boot error; set without service-name → silently ignored. |
-| `observe.enabled` | bool | true | Hard kill switch for the gorm observe plugin: when false the plugin is not installed at all — no declaration, no per-query callbacks. Operations are then not declared, so the resilience layer falls back to its own generic call signals (`resilience.client.duration`, its own access tag). | false → per-operation db.* observability silently absent (deliberate for hot instances). |
+| `discovery` | string | — | Which registered discovery backend resolves `service-name`. There is no family-wide fallback: the entry names its backend. ⚠ Dead unless `service-name` is set. | Unset or an unregistered name while service-name is set → boot error; set without service-name → silently ignored. |
 | `ping` | bool | false | Opt-in startup probe: after assembly `gormcore.HealthCheck` pings once and fails startup on an unreachable DB; off by default so a DB that is not up yet only surfaces on first use. | Expecting fail-fast without setting it → boot "succeeds", first query fails. |
 | `health` | bool | true | Contributes the `gorm:<dialect>:<entry>` health.Indicator for the instance; false keeps it out of aggregate health. | false → no indicator bean; readiness of that DB is no longer reported. |
 
@@ -411,7 +410,7 @@ endpoint and watch `OpenConnections`/`InUse`/`WaitCount` under load
 | No beans register at all | No `spring.gorm.<dialect>.*` entries — `OnProperty(prefix)` never fires | Add at least one instance block; nothing activates by default. |
 | Container fails: duplicate beans | A second Provide of `*DB`/`health.Indicator` without `.Name` | Don't re-provide DB beans yourself; the DB beans are named `<dialect>.<entry>` (e.g. `mysql.primary`) and the health indicators `gorm:<dialect>:<entry>` (module.go:163-167). |
 | Injection error "not a simple value"/type mismatch | Injecting `*gorm.DB` instead of the wrapper | Autowire the shared `*gormcore.DB` bean; it embeds `*gorm.DB`. |
-| No db.* spans/metrics/access log | starter-otel not imported, or `observe.enabled=false` | Import starter-otel; check the per-instance kill switch — it removes the plugin entirely, so operations are undeclared and the resilience layer emits only its own generic signals. |
+| No db.* spans/metrics/access log | starter-otel not imported | Import starter-otel; the observe plugin is always installed, so with providers present every operation declares its identity. |
 | Slow-query lines are plain text | `slow-threshold` routes GORM's warn output through go-spring.org/log, but the message body is GORM's one-line text | Filter by message; for structured slow logs use the access log instead. |
 | Queries rejected with rate-limited/circuit-open errors | Governance resilience engaged (or fault fired) | Intended protection; check `spring.governance.*` config and the fault drill steps (§4.4). |
 | Stale connection errors after hours | LB/firewall dropping idle TCP; `conn-max-lifetime=0` | Set `conn-max-lifetime` below the infrastructure's idle cut. |

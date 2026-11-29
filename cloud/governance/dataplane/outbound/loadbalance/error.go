@@ -109,13 +109,21 @@ func (v errorKind) String() string {
 //
 // A business answer (a 4xx-equivalent) never reaches here: the client adapter
 // folds it to nil with [AsSuccess] before the executor sees it, so the round is
-// a plain success and the endpoint's streak is cleared the same way.
+// a plain success and the endpoint's streak is cleared the same way. A
+// definitive error ANSWER — the peer received the request and replied with a
+// protocol error ([chain.AnswerError]) — is the same fact with the error still
+// owed to the caller: it proves the endpoint is alive and serving, so it is
+// classified as a success here too (a bad command must never suspend a healthy
+// endpoint).
 //
 // Protection rejections (circuit open, rate limited) must not reach this
 // function: they describe a round that never went out, so there is no peer to
 // settle. A caller filters them before settling.
 func classifyError(err error) errorKind {
 	if err == nil {
+		return success
+	}
+	if chain.IsAnswerError(err) {
 		return success
 	}
 	if chain.IsConnectError(err) {

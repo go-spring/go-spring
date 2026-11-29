@@ -27,7 +27,7 @@ import (
 
 	_ "go-spring.org/starter-echo"
 	_ "go-spring.org/starter-gin"
-	_ "go-spring.org/starter-go-redis"
 	_ "go-spring.org/starter-gorm-mysql"
 	_ "go-spring.org/starter-hertz"
+	_ "go-spring.org/starter-redigo"
 )

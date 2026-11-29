@@ -7,8 +7,9 @@
 [minio-go 官方文档](https://github.com/minio/minio-go)** —— 本文只写 go-spring 的增量：
 配置、装配、可选启动 fail-fast、逐请求可观测、resilience、健康检查。
 
-**激活条件**：`gs.OnProperty("spring.s3")` 门控一个 gs.Module；每个 `spring.s3.instances.<name>`
-子树创建一个名为 `<name>` 的 `*Client` bean，外加一个名为 `s3:<name>` 的健康指示器。
+**激活条件**：`gs.OnProperty("spring.s3")` 门控一个 gs.Module；`spring.s3` 前缀即
+实现名，因此每个 `spring.s3.<name>` 条目都是一个实例，创建一个名为 `<name>` 的
+`*Client` bean，外加一个名为 `s3:<name>` 的健康指示器。没有 `backend` 判别字段。
 不配置则不装配。
 
 starter 通过 **minio-go** 说 S3 协议，因此一套配置面原生覆盖 MinIO 与 AWS S3，
@@ -94,19 +95,19 @@ func (s *Service) Put(ctx context.Context, bucket, key string, b []byte) error {
 **conf/app.properties** —— 完整注释配置（在 example 配置上扩展）：
 
 ```properties
-# --- s3 client "a"（每个 spring.s3.instances.<name> 子树一个实例）-----------------------
-spring.s3.instances.a.endpoint=127.0.0.1:9000        # host:port，不带 scheme
-spring.s3.instances.a.access-key-id=minioadmin
-spring.s3.instances.a.secret-access-key=minioadmin
-spring.s3.instances.a.region=us-east-1
-spring.s3.instances.a.use-ssl=false
+# --- s3 client "a"（每个 spring.s3.<name> 条目一个实例）-----------------------
+spring.s3.a.endpoint=127.0.0.1:9000        # host:port，不带 scheme
+spring.s3.a.access-key-id=minioadmin
+spring.s3.a.secret-access-key=minioadmin
+spring.s3.a.region=us-east-1
+spring.s3.a.use-ssl=false
 # path 风格对拒绝 virtual-host 寻址的 S3 兼容云更友好。
-spring.s3.instances.a.bucket-lookup=path
+spring.s3.a.bucket-lookup=path
 
 # 同集群的第二个 client，展示多实例装配
-spring.s3.instances.b.endpoint=127.0.0.1:9000
-spring.s3.instances.b.access-key-id=minioadmin
-spring.s3.instances.b.secret-access-key=minioadmin
+spring.s3.b.endpoint=127.0.0.1:9000
+spring.s3.b.access-key-id=minioadmin
+spring.s3.b.secret-access-key=minioadmin
 
 # --- actuator（把 s3:<name> 指示器并入 readiness）----------------------------
 spring.actuator.addr=:9370
@@ -135,18 +136,19 @@ mc ls local/go-spring-example                              # 若有 mc，经 com
 
 ```
 import starter-s3
-  └─ init(): gs.Module(gs.OnProperty("spring.s3.instances"), ...) —— 用 Module 而非 gs.Group，
+  └─ init(): gs.Module(gs.OnProperty("spring.s3"), ...) —— 用 Module 而非 gs.Group，
         是为了给每个实例的 *Client 配一个同名 health.Indicator
 
 gs.Run()
-  ├─ 对 spring.s3.instances.* 做 conf.BindEach → 每个实例名一份 Config
-  ├─ 每实例：
-  │    ├─ r.Provide(newClient, IndexArg(1, ValueArg(c)), IndexArg(2, ?Driver))
+  ├─ 对 spring.s3.* 做 conf.BindEach → 每个实例名一份 Config（前缀即实现名，
+  │     每个条目都是实例）
+  ├─ 每个实例：
+  │    ├─ r.Provide(newClient, IndexArg(1, ValueArg(c)), IndexArg(2, TagArg(c.Driver)))
   │    │      .Name(name).Destroy((*Client).Destroy).Caller(1)
   │    ├─ r.Provide(健康指示器).Name("s3:"+name).Export(health.Indicator)
   │    │      —— .Name 保证多实例 (Name,Type) 键唯一
   │    ├─ newClient：可选 Driver bean（无则用内置 DefaultDriver；多个并存时
-  │    │      实例可按名指定：`spring.s3.instances.<name>.driver = <bean 名>`，留空 =
+  │    │      实例可按名指定：`spring.s3.<name>.driver = <bean 名>`；默认 "?" 表示
   │    │      按类型注入唯一 Driver bean，指定的 bean 不存在则启动失败）
   │    │      → d.CreateClient(cfg, center)：
   │    │        静态凭据 + region + bucket-lookup + minio.Options 里的 dynamicTransport
@@ -205,10 +207,11 @@ atomic.Value，因为活动的 tripper 是多种具体类型之一）——并�
 
 ## 3. 逐 key 行为参考
 
-ctor 绑定的 `Config` key（config.go）带前缀 `spring.s3.instances.<name>.*`。
+ctor 绑定的 `Config` key（config.go）带前缀 `spring.s3.<name>.*`。
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
+| `driver` | string | `?` | 指定装配 client 的 `Driver` bean 名。`?` 表示按类型注入唯一 Driver bean（无人提供时用内置 `DefaultDriver`）。 | 指定不存在的 bean → 启动报错。 |
 | `endpoint` | string | — | **必填**（`expr:"$ != ''"`）。`host:port`，不带 scheme。 | 缺失/为空 → 启动期绑定校验报错。 |
 | `access-key-id` | string | — | **必填**；静态 SigV4 凭据。 | 缺失 → 启动报错；错误 → 首次使用时（`ping=true` 时为 ListBuckets 探测）拒绝启动。 |
 | `secret-access-key` | string | — | **必填**；静态 SigV4 凭据。 | 同上。 |
@@ -234,7 +237,7 @@ example 在 GetObject 后自断言 `bytes.Equal(got, content)`——任何传输
 
 ### 4.2 fail-fast 演练（`ping=true`）
 
-把 `spring.s3.instances.a.secret-access-key=wrong` 并置该实例 `ping=true`：启动中止，报
+把 `spring.s3.a.secret-access-key=wrong` 并置该实例 `ping=true`：启动中止，报
 `failed to reach s3 endpoint ...`（底层是签名不匹配）。探测（ListBuckets）的存在
 就是让凭据/端点错误到不了首次使用；默认 `ping=false` 时它们改为在首次对象操作暴露。
 

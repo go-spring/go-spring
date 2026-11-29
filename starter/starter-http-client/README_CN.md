@@ -56,23 +56,24 @@ go get go-spring.org/starter-http-client
 import _ "go-spring.org/starter-http-client"
 ```
 
-`spring.http-client.instances.<name>` 下的每个配置项为进程级 transport 贡献一条路由。在
-直连地址与经由发现的服务之间切换,只需改配置——调用代码始终不变。见
+`spring.http-client` 前缀即实现名,因此其下每个条目都是实例,为进程级 transport 贡献一条
+路由;没有 `backend` 判别字段,也没有 family 级 `default` 桶。在直连地址与经由发现的服务之间
+切换,只需改配置——调用代码始终不变。见
 [example/conf/app.properties](example/conf/app.properties):
 
 ```properties
 # 直连地址 —— 固定到某台主机,不走发现。
-spring.http-client.instances.direct.addr=127.0.0.1:9471
+spring.http-client.direct.addr=127.0.0.1:9471
 
 # 服务发现 + 负载均衡 —— 按逻辑名路由。LB 策略与端点剔除同样是治理规则(见下文),不是这里的 key。
-spring.http-client.instances.discovered.service-name=greet-svc
-spring.http-client.instances.discovered.discovery=static
+spring.http-client.discovered.service-name=greet-svc
+spring.http-client.discovered.discovery=static
 
 # 韧性与端点选择不在这里配置:策略写在治理规则文档的 spring.governance.* 下(各策略根;
 # conf/governance.properties,由示例的 source starter（source.go）接线)。连续 2 次失败熔断:
 #   spring.governance.client.resilience.error-threshold=2
 #   spring.governance.client.resilience.open-duration=30s
-spring.http-client.instances.guarded.addr=127.0.0.1:9473
+spring.http-client.guarded.addr=127.0.0.1:9473
 ```
 
 ### 3. 调用
@@ -101,12 +102,11 @@ _, resp, err := client.Greet(ctx, &proto.GreetReq{Name: "Grace"})
 
 | 配置键 | 默认值 | 说明 |
 | --- | --- | --- |
-| `spring.http-client.instances.<name>.addr` | — | 直连 `host:port`;可与 `service-name` 同配,此时 service-name 只作纯治理 label。 |
-| `spring.http-client.instances.<name>.service-name` | — | 经由发现解析的逻辑名;只要设置即同时是治理 service label。 |
-| `spring.http-client.instances.<name>.discovery` | — | 已注册的发现后端名,设置 `service-name` 时必填。 |
-| `spring.http-client.default.driver` | — | 家族级 Driver bean，供所有未自行指定的实例使用。 |
-| `spring.http-client.instances.<name>.driver` | — | 覆盖本实例的家族级默认。嵌 `DefaultDriver` 在装配产物外加 auth/metric，或整体替换为自己的 `httpx.NewTransport` 调用。留空 = 先回退家族级 `spring.<family>.default.driver`，再按类型注入唯一 Driver bean；指定的 bean 不存在则启动失败。 |
-| `spring.http-client.instances.<name>.tls.enabled` | `false` | 打开该 entry 的 TLS 配置面(完整 `tls.*`:cert-file/key-file/ca-file/server-name/insecure-skip-verify)。 |
+| `spring.http-client.<name>.addr` | — | 直连 `host:port`;可与 `service-name` 同配,此时 service-name 只作纯治理 label。 |
+| `spring.http-client.<name>.service-name` | — | 经由发现解析的逻辑名;只要设置即同时是治理 service label。 |
+| `spring.http-client.<name>.discovery` | — | 已注册的发现后端名,设置 `service-name` 时必填。没有家族级回退。 |
+| `spring.http-client.<name>.driver` | `?` | 本实例使用的 Driver bean。`?` 表示存在时按类型注入唯一 Driver bean（公司 bean 或内置 `DefaultDriver`）；写名字则注入该 bean，不存在则启动失败。嵌 `DefaultDriver` 在装配产物外加 auth/metric，或整体替换为自己的 `httpx.NewTransport` 调用。 |
+| `spring.http-client.<name>.tls.enabled` | `false` | 打开该 entry 的 TLS 配置面(完整 `tls.*`:cert-file/key-file/ca-file/server-name/insecure-skip-verify)。 |
 
 韧性、故障注入与端点选择在这里**没有配置 key**:它们是按服务的策略,写在治理规则文档里(见
 cloud/governance/controlplane/source 的 USAGE_CN.md)。治理服务标签在发现模式下为 `http:<service-name>`,直连模式下为
@@ -137,7 +137,7 @@ cloud/governance/controlplane/source 的 USAGE_CN.md)。治理服务标签在发
 * **重试要求可重放的请求体。** 重试循环会重放请求，因此只支持一次读取的 body
   （没有 `GetBody`）无法重试。
 * **没有默认单例。** 与一次性的 `http.Client` 不同，本 starter 构建的每个客户端都是
-  `spring.http-client.instances.<name>` 下的具名实例；再加一个只是配置变更。
+  `spring.http-client.<name>` 下的具名实例；再加一个只是配置变更。
 * **直连模式下 `Target` 是标签，不是路由。** 当地址固定为 `Addr` 时，生成客户端的
   `Target` 仍会成为治理 service label 并出现在日志里，但**不影响路由**——`httpx`
   通过改写 host 完全接管寻址。

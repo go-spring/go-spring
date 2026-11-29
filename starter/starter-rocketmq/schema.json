@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "spring.messaging",
+  "type": "object",
+  "description": "spring.messaging.publisher.<name> and spring.messaging.consumer.<name> each hold one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=rocketmq). The two directions never share a bean.",
+  "properties": {
+    "publisher": {
+      "type": "object",
+      "description": "Outbound instances: each becomes a messaging.Publisher bean.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "backend": { "type": "string", "const": "rocketmq" },
+          "driver": { "type": "string", "default": "?" },
+          "name-servers": { "type": "array", "items": { "type": "string" }, "description": "NameServer addresses, at least one." },
+          "instance-name": { "type": "string", "default": "" },
+          "access-key": { "type": "string", "default": "" },
+          "secret-key": { "type": "string", "default": "" },
+          "ping": { "type": "boolean", "default": false },
+          "timeout": { "type": "string", "default": "" },
+          "connect-timeout": { "type": "string", "default": "" },
+          "retry": {
+            "type": "object",
+            "description": "Static retry schedule for publishes. Zero/absent means exactly once.",
+            "properties": {
+              "max-retries": { "type": "integer", "default": 0 },
+              "initial-interval": { "type": "string", "default": "" },
+              "multiplier": { "type": "number", "default": 0 },
+              "max-interval": { "type": "string", "default": "" },
+              "randomization-factor": { "type": "number", "default": 0 },
+              "retry-budget": { "type": "integer", "default": 0 }
+            }
+          }
+        }
+      }
+    },
+    "consumer": {
+      "type": "object",
+      "description": "Inbound instances: each becomes a gs.Server bean delivering to the single messaging.Handler.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "backend": { "type": "string", "const": "rocketmq" },
+          "driver": { "type": "string", "default": "?" },
+          "name-servers": { "type": "array", "items": { "type": "string" } },
+          "instance-name": { "type": "string", "default": "" },
+          "access-key": { "type": "string", "default": "" },
+          "secret-key": { "type": "string", "default": "" },
+          "ping": { "type": "boolean", "default": false },
+          "group": { "type": "string", "description": "Consumer group id, required." },
+          "topics": { "type": "array", "items": { "type": "string" }, "description": "Topics to consume, at least one." }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}

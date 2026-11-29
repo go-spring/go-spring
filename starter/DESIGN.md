@@ -15,6 +15,14 @@ not belong here.
 
 - **One starter, one Go module.** Each starter owns its own module and dependency
   graph, so a Redis app never pulls in Kafka's transitive dependencies.
+- **Component starters are the one importable kind.** A module under `starter/`
+  that owns a third-party CONNECTION adapter shared by several capability
+  starters (`starter-etcd`, `starter-nacos`, `starter-consul`, `starter-k8s`, ...
+  for their config / discovery / governance / lock consumers) declares no `init()`, registers no bean, and is
+  the one shape a leaf starter may import (besides an aggregator, §2.6). It carries the
+  connection block (`Settings`) plus the client constructor and startup probe;
+  capability policy — lease TTLs, document keys, probe switches — stays in the
+  capability starter, which still owns and closes its own client.
 - **Fixed file skeleton.** A starter directory contains `starter.go` (bean
   registration + lifecycle), `config.go` (the bound `Config` struct and any
   driver registry), `README.md` / `README_CN.md`, and an `example/` module that
@@ -112,17 +120,17 @@ lifecycle by exporting a `gs.Server` bean.
   default so an unready backend cannot block boot) and field `Health`
   (`value:"${health:=true}"` — the `health.Indicator` readiness probe, on by
   default). Both are breaking key renames (no relaxed binding; an old key silently
-  stops working). Exclusions: `starter-mqtt` adds no ping (paho does not connect at
-  construction, so turning it off hands out a permanently unconnected client);
+  stops working). Exclusions: `starter-mqtt` adds neither switch — its constructor awaits the
+  first connection (`connect-timeout` bounds it), so there is no optional probe to
+  toggle and no health indicator registered;
   `asynq` / `outbox-gorm` add only health; `spring.<x>.server.health.enabled` is the
   server's own liveness route and is untouched. Shape exceptions: `starter-gorm`
   puts `Ping` / `Health` in `PoolSettings` with each dialect's `Config` anonymously
-  embedding it; `starter-gateway` uses a property condition; `starter-config-bus`
-  uses `gs.Module` + `conf.Bind` to reach `c.Health`.
+  embedding it; `starter-gateway` uses a property condition.
 
 ### 2.2 Client starters (driver mode + multi-instance)
 
-Database, cache, and message-queue clients (`go-redis`, `gorm-*`, `mongodb`,
+Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
 `kafka`, `nats`, ...) connect *out* to an external service.
 
 - **Multi-instance only, via `gs.Group` / `gs.Module`.** Client starters do
@@ -132,17 +140,79 @@ Database, cache, and message-queue clients (`go-redis`, `gorm-*`, `mongodb`,
   error-prone and the conditional singleton semantics were opaque. The
   application selects an instance by name (`autowire:"a"`), and adding a second
   instance is a pure-config change.
-- **Config namespace: two buckets per family.** A client family prefix holds
-  exactly two children and nothing else:
+- **Config namespace: one entry per instance; `backend` only when the user's
+  contract is a capability.** A client family prefix holds `<family>.<name>`
+  entries and nothing else. The shape is decided by **what application code
+  injects**, not by how many implementations exist:
+
+  - It injects a **concrete component type** (`*gredis.Client`,
+    `*kgo.Client`, `*mongo.Client`) → the implementation is part of the user
+    contract, so the prefix names the concrete component and there is no
+    `backend` field. The prefix states what you got.
+  - It injects a **capability interface abstracted by go-spring**
+    (`lock.Locker`, `batch.JobRepository`) → the implementation is a runtime
+    detail, so the prefix names the capability and each entry names its
+    implementation with `backend`. This is the lock shape, and the same idea as
+    Spring Boot's `spring.cache.type` / `spring.datasource.type`.
+  - The abstraction exists but has **no configuration surface of its own**
+    (`cache.Cache`, a 1:1 derived bean over a client) → do not open a new
+    config family for it; configuration follows the client. Promote it to the
+    capability shape only when it gains independent settings.
+
+  The count never decides: a concrete prefix grows a second prefix
+  (`spring.redis-<impl>`) when a second implementation appears, while a
+  capability family keeps `backend` even with one implementation today (lock's
+  `memory` is such a member). The move in the opposite direction — turning a
+  concrete prefix into a capability namespace — is a **breaking config change**
+  (`spring.redis` → `spring.redis.<name>.client=redigo`), so introduce the
+  abstraction before users depend on the concrete prefix.
+
+  **Concrete-component-prefixed family** (`spring.redis`, `spring.kafka`,
+  `spring.gorm.mysql`, `spring.session.redis`, ...): the prefix already names
+  the implementation, so `backend` would only repeat it.
 
   ```
-  spring.<family>.default.*             family-wide values, each overridable per instance
-  spring.<family>.instances.<name>.*    one instance; <name> is the bean name
+  spring.<family>.<name>.*   one instance; no backend field
   ```
 
-  - **The bean name carries an implementation qualifier when the returned type
-    is a replaceable seam.** The criterion is "**will this type have more than
-    one implementation**", not "how many does it have now".
+  Gate on `gs.OnProperty("spring.<family>")` and bind every entry with
+  `conf.BindEach(p, "${spring.<family>}", ...)`. Adding a second implementation
+  means adding a second prefix (`spring.redis-<impl>`), not growing this table.
+
+  **Capability-prefixed family** (`spring.lock`, `spring.redis`,
+  `spring.batch-repository`, `spring.outbox`): the prefix names the capability,
+  so the implementation is a value of the entry and one table is shared by
+  several starters. `spring.redis` is the client-side case: callers inject the
+  neutral `cloud/redis.Client`, so redigo is a backend
+  (`spring.redis.<name>.backend=redigo`), next to lock, which consumes that same
+  client.
+
+  ```
+  spring.<family>.<name>.backend=<impl>   required; the implementation that claims the entry
+  spring.<family>.<name>.*                that instance's complete settings
+  ```
+
+  Gate on `gs.OnProperty("spring.<family>")` and bind with
+  `conf.BindByBackend[Config](p, "${spring.<family>}", "<impl>")`. Only entries
+  whose `backend` equals the starter's own value are bound against its schema;
+  another backend's entry is never validated against it. A missing `backend` is
+  a wiring error naming the entry. A `backend` that repeats the prefix
+  (`spring.redis.<name>.backend=redigo`) is the anti-pattern to avoid.
+
+  - **Every entry is configured in full in both shapes.** There is no
+    family-wide `default` bucket and no `instances` level: a value shared across
+    instances is a configuration-center concern (import the same document
+    everywhere), not a binding rule. This also removes the reserved-word
+    problem for a different reason than the old two-bucket model: the family
+    level holds only user-chosen instance names, so any name stays legal.
+  - **A `driver` key is a bean name, not an implementation selector.** It
+    selects a `Driver` bean by name and is bound as an ordinary Config field
+    (`${driver:=?}` / `${driver:=}`); empty means the by-type bean (the
+    company's, else the bundled default). It does not decide which starter
+    claims the entry.
+  - **Bean name carries an implementation qualifier when the returned type is a
+    replaceable seam.** The criterion is "**will this type have more than one
+    implementation**", not "how many does it have now".
 
     A seam (a type under `cloud/` that is a neutral, wholesale-replaceable
     contract: `session.SessionStore`, `batch.JobRepository`,
@@ -160,7 +230,7 @@ Database, cache, and message-queue clients (`go-redis`, `gorm-*`, `mongodb`,
     are the same shape.
 
     Not a seam (a type private to the starter, which no second implementation
-    will claim, such as `*redis.Client`) → the bare instance name is fine. And
+    will claim, such as `*gredis.Client`) → the bare instance name is fine. And
     an "one constructor, one bean" implementation need not call `Name` at all:
     gs derives the default bean name from the constructor function's name
     (`gs_bean/bean.go`), which is already a natural qualifier — which is how the
@@ -170,52 +240,20 @@ Database, cache, and message-queue clients (`go-redis`, `gorm-*`, `mongodb`,
     gorm's bean was `mysql.default` back when mysql was its only dialect.
     Judging by count forces a rename of the first member the moment a second
     arrives, and that rename is triggered by someone else adding a starter,
-    which is the hardest thing to anticipate. The config key stays
-    `instances.<name>` in every case — only the bean name carries the qualifier.
-
-  Two buckets because a family's settings have exactly two levels, and splitting
-  them structurally is what makes an instance name unable to ever collide with a
-  family-wide key. Flat namespaces (`spring.<family>.<name>.*` with family-wide
-  keys as siblings) need a reserved-word list instead: an instance named `driver`
-  turns `spring.<family>.driver` from a scalar into a subtree and startup fails
-  with a message that blames the scalar. The bucket removes the whole failure
-  class by construction — **no reserved words, any instance name is legal**.
-  (Modeled on Spring Cloud Stream, which solves the same problem the same way:
-  `spring.cloud.stream.default.*` + `spring.cloud.stream.bindings.<name>.*`.)
-  - `default` holds only **overridable defaults**. Non-overridable policy does
-    not belong there; process-wide policy lives in its own namespace
-    (`spring.governance.*`).
-  - The `instances` bucket is the sole activation signal, so gate registration on
-    it (`gs.OnProperty("spring.X.instances")`) and bind with
-    `conf.BindEach(p, "${spring.X.instances}", ...)`. A process that sets only
-    `${spring.X.default}` configures no client and must not activate the starter.
-  - **`default` is inherited through the binder.** Wrap the storage before
-    binding — `p = flatten.WithFallback(p, "spring.X.instances",
-    "spring.X.default")` — so a key an instance does not define reads the same
-    key under `default` with the instance name dropped. One value is overridden
-    at a time: an instance's leaf replaces that leaf, and the default still
-    supplies the values around it (the other members of the same struct, the
-    other entries of the same map). A list is inherited **whole** — as soon as
-    an instance defines one element, the list is the instance's. A wiring-time
-    selection cannot use this: `${...driver}` names a *bean*, not a value, so it
-    keeps its explicit `${instances.<name>.driver:=${default.driver:=?}}` chain.
-  - **Where it applies.** The buckets are for families whose direct children are
+    which is the hardest thing to anticipate.
+  - **Where it applies.** The shape is for families whose direct children are
     *user-chosen* instance names. A family that owns its child namespace keeps its
     own shape: `spring.discovery.*` holds this process's registration identity
     (`service-name`, `addr`, `weight`, ...) beside its center blocks
     `spring.discovery.<backend>.<name>`, and no user-controlled name can collide
     there (the `<backend>` segment is the framework's, and the user's `<name>` is
-    one level deeper). A family that adds a framework level *inside* `instances`
-    keeps one `default` at the family prefix anyway — `spring.lock.instances.
-    <backend>.<name>` inherits `spring.lock.default.*`, shared by every backend —
-    and the wrap takes that backend's instances path as its first argument.
-    Forces that are not per-instance-overridable do **not** belong in `default`
-    either — same-family process policy like discovery's identity sits at the
-    family prefix, process-wide policy in its own namespace
-    (`spring.governance.*`).
+    one level deeper).
   - The invariant either way: **never let a user-chosen name share a level with a
-    framework key.** A single-instance family (`spring.http.server`) keeps its keys
-    directly under the family prefix because it has no instance names at all.
+    framework key.** The entry model satisfies it by construction — the family
+    level holds nothing but instance entries. A family that needs framework-level
+    settings beside its instances must not adopt this shape. A single-instance
+    family (`spring.http.server`) keeps its keys directly under the family prefix
+    because it has no instance names at all.
 - **Address is required — fail fast.** A client must never silently fall back to
   `localhost`. Fields default to empty (`${addr:=}`). Single-field validation
   uses the `expr` tag (e.g. `expr:"$ != ''"` on a string, `expr:"len($) > 0"`
@@ -229,8 +267,8 @@ Database, cache, and message-queue clients (`go-redis`, `gorm-*`, `mongodb`,
   `${driver:=...}` without forking the starter. There is no package-level
   registry: naming a bean that does not exist fails startup. This is also the
   seam through which service discovery is injected (the driver builds the
-  dialer). Optional capabilities go on *separate* interfaces (e.g. go-redis's
-  `ClusterDriver`) so existing custom drivers keep compiling.
+  dialer). Optional capabilities go on *separate* interfaces (e.g. a cluster-capable
+  driver's `ClusterDriver`) so existing custom drivers keep compiling.
 - **A client starter whose component reaches out gets governance from its own imports.** No
   governance import is needed: each authority is registered by the package that
   **owns it** — `cloud/governance/dataplane/outbound/resilience` registers `*resilience.Manager`,
@@ -321,7 +359,7 @@ Database, cache, and message-queue clients (`go-redis`, `gorm-*`, `mongodb`,
     package (a single-function subpackage is not worth the import cost). Omitted
     by a starter whose component has nothing to probe (bigcache, §3).
   This split mirrors the concern boundary established across the ecosystem and is
-  what every existing client starter (go-redis, gorm-*, mongodb, elasticsearch,
+  what every existing client starter (redigo, gorm-*, mongodb, elasticsearch,
   neo4j, ...) now follows — new starters should copy it verbatim. §4 checklist
   item 4 references this skeleton.
 - **`gs.Group` has no registry access — use `gs.Module` where it cannot reach.**
@@ -347,7 +385,7 @@ Database, cache, and message-queue clients (`go-redis`, `gorm-*`, `mongodb`,
   the record headers.
 - **A client whose library delivers a concrete type is hollowed into a chain.**
   When the wrapped library offers no hook/plugin point *and* hands back a
-  concrete struct (gomemcache, bigcache, gocql, nats.go, go-mail, amqp091,
+  concrete struct (bigcache, gocql, nats.go, go-mail, amqp091,
   franz-go, rocketmq-client-go), wrapping alone cannot modify behavior — so the
   starter's client embeds an `Inner*` interface (the command surface with ctx,
   plus `Release(releaseRaw bool) error`) and exports the raw instance as a
@@ -367,12 +405,12 @@ Database, cache, and message-queue clients (`go-redis`, `gorm-*`, `mongodb`,
   per-delivery consume path does NOT ride the chain: its pipeline (extract
   trace → declare → run under the executor) inverts the chain's outside-in
   composition, so it keeps a fused wrapper on the shell. Three proven shapes:
-  a flat command surface (memcached, nats, mail), a builder whose chain rides
+  a flat command surface (nats, mail), a builder whose chain rides
   each query (cassandra), and a factory/registry entity with per-producer
   chains (rocketmq); where the bean used to be the raw client guarded through a
   package-level `sync.Map` registry (kafka, rabbitmq), the wrapper replaces
-  both. If the library delivers an interface or a hook (go-redis, gorm,
-  mongodb, redigo, neo4j, pulsar, mqtt, sarama), do not hollow — wrapping the
+  both. If the library delivers an interface or a hook (gorm, mongodb,
+  redigo, neo4j, pulsar, mqtt), do not hollow — wrapping the
   delivered interface already is this pattern's seam.
 - **Messaging-driver convention.** One producer per publisher, one push consumer per
   subscriber, and a handler error triggers redelivery.
@@ -431,12 +469,13 @@ Database, cache, and message-queue clients (`go-redis`, `gorm-*`, `mongodb`,
   Known trap: redundant embedding shadows (embedding both `*T` and the `*S` that
   `T` itself embeds lets the shallower `*S` win; if the field is already exported,
   hand-writing `&Wrapper{T: raw}` leaves the shallower one nil → panic on access).
-- **A driver bean is selected per instance by a name chain.** The constructor's
-  driver parameter is
-  `gs.TagArg("${spring.<prefix>.instances." + name + ".driver:=${spring.<prefix>.default.driver:=?}}")`
-  — the instance key first, then the family `default.driver`, then `?` (inject the
-  sole driver bean by type). A configured bean name that resolves to nothing fails
-  startup. No `Config` field; http-client follows the same per-entry shape.
+- **A driver bean is selected per instance by a Config field.** The entry's
+  `driver` key binds into `Config.Driver` (`${driver:=?}`, or `${driver:=}` when
+  the default is required rather than nullable) and the constructor's driver
+  parameter is `gs.TagArg(c.Driver)` — an empty value selects the sole driver
+  bean by type. A configured bean name that resolves to nothing fails startup.
+  There is no family-wide fallback: an entry that wants a specific driver names
+  it.
 - **A client that needs governance injects the required `*governance.Runtime`.**
   Import `go-spring.org/cloud/governance` (or blank-import any governance source
   starter), then take an **injected, required** `*governance.Runtime` (by type, no
@@ -603,19 +642,18 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
 
 ## 3. Cross-Cutting Constraints
 
-- **Config prefix is per implementation, not per capability.** Every starter
-  binds under its own unique `${spring.<name>}` prefix — client starters via
-  `gs.Group`, server starters via `gs.Provide` with `TagArg`. Two starters that
-  implement the *same* capability use distinct prefixes (`spring.kafka` for
-  franz-go, `spring.kafka-sarama` for sarama; `spring.redis` for go-redis,
-  `spring.redigo` for redigo). The configuration key itself is an explicit
-  declaration of the technology choice: the user decides by writing
-  `spring.kafka.instances.xxx` vs `spring.kafka-sarama.instances.xxx`. This avoids bean conflicts
-  when both implementations happen to be imported, and makes the config file
-  self-documenting.
+- **Config prefix follows the capability family.** A standalone client starter
+  binds under its own `${spring.<name>}` prefix (`spring.redis` for the Redis
+  client). A family with several interchangeable implementations shares one
+  prefix and discriminates by the entry's `backend` field:
+  `spring.lock.<name>.backend=redis`, and
+  `spring.messaging.<name>.backend=kafka|nats|rabbitmq|rocketmq|pulsar|mqtt`.
+  Each starter claims only its own entries with `conf.BindByBackend`, so
+  importing several implementations is safe, and the config key itself declares
+  the technology choice.
 - **Everything the framework reads lives under `spring.` — with one registered
   exception.** A key bound by a starter, a `cloud/` package, or the gs core
-  carries the `spring.` root (`spring.kafka.instances.*`,
+  carries the `spring.` root (`spring.messaging.*`,
   `spring.actuator.podinfo.labels-path`, `spring.profiles.active`). An
   application's **own** fields do not: they use a prefix of the application's
   choosing, never `spring.` — `spring.` means "the framework defined this key",
@@ -880,11 +918,10 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
     vocabulary, asserted where the emitter is. A member whose metric or span is emitted by a third-party library is
     registered with an access-point evidence regex (checked against
     comment-stripped source, so deleting the wiring but keeping the comment still
-    fails); the per-call third-party spans that go-redis
-    (`redisotel.InstrumentTracing`) and elasticsearch
-    (`ElasticsearchOpenTelemetry`) used to enable are gone — they duplicated the
+    fails); the per-call third-party spans that
+    elasticsearch (`ElasticsearchOpenTelemetry`) used to enable are gone — they duplicated the
     call-level span the emitter now opens. Third-party *non* per-call telemetry
-    (go-redis pool metrics, kotel's client/connection metrics) is still left
+    (kotel's client/connection metrics, third-party pool metrics) is still left
     alone.
   - *emitter* — the single emission point is checked once for the completeness
     above: the call span, `<prefix>.operation.duration`,
@@ -892,7 +929,7 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
     `resilience.client.calls{status}`, one access-log line per call at the right
     level, and the `Detail` kept out of the metric labels.
   - *baseline* — self-built instrumentation with no interchangeable siblings
-    (`config-bus`, `gateway`): completeness and joinability only; commonality has
+    (`gateway`): completeness and joinability only; commonality has
     nothing to bind them to.
   - *delegation* — signals come wholly from a shared layer (`http-client`,
     `oauth2-client`, the four `lock` backends, the three `transaction` backends,
@@ -974,10 +1011,12 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   blank-imported. More generally, a live, config-derived implementation is never
   registered into a package-global map — globals are wrong across tests and
   restarts.
-- **Starters are independently versioned and never depend on each other.** A second
-  starter of the same capability re-implements the proven pattern rather than
-  importing its sibling, and distributed-transaction patterns ship as separate
-  starters, never one merged abstraction.
+- **Starters are independently versioned and never depend on each other** — with
+  two named exceptions: an aggregator (§2.6) composes starters by design, and a
+  capability starter may import a COMPONENT starter (§1) for its connection
+  adapter. A second starter of the same capability re-implements the proven
+  pattern rather than importing its sibling, and distributed-transaction
+  patterns ship as separate starters, never one merged abstraction.
 - **More than two wire behaviours means a TLS mode enum.** When a protocol has more
   than two wire behaviours (SMTP: STARTTLS / implicit TLS / plaintext), TLS config
   is a mode enum, not the ecosystem's `enabled` plus cert pair.
@@ -1006,9 +1045,8 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   stays as-is — it mirrors the config key `service-name` and is a config-field name,
   not part of this vocabulary. Split singular/plural collisions: `Manager.driver`
   (the selected backend) becomes `driverName`, distinct from `drivers` (the backend
-  directory map). A name that does not match its use is fixed (e.g.
-  `memcached/liveServers.key`, which stores an address-snapshot signature, becomes
-  `snapshotKey`). Explicitly **not** renamed: the `service` inside
+  directory map). A name that does not match its use is fixed (e.g. a snapshot
+  signature field literally named `key` becomes `snapshotKey`). Explicitly **not** renamed: the `service` inside
   `cloud/governance/dataplane/outbound/resilience|fault`, `starter-governance-sentinel`, and
   `starter-luohua` — there `service` is the parameter name of the
   `NewExecutor(service string, ...)` contract itself. Do not paper over a
@@ -1019,14 +1057,14 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   cloud-side `starter.go`; it does **not** apply to an example `main.go`, generated
   `pb.go`, or non-starter internal packages (`log`, `conf`, ...).
 - **A starter's registration lives in the starter file; only its construction is
-  shared.** The whole registration process — `gs.Module` + `conf.BindEach` +
+  shared.** The whole registration process — `gs.Module` + `conf.BindByBackend` +
   `r.Provide` + `IndexArg` + bean naming + `health.Indicator` — must be written out
   in the starter, never hidden behind a generic helper; only the *construction*
   (open, observe, governance, closer rollback, ping) may be extracted into a
   non-generic shared function. The divide: the registration/DI part sinks into the
   starter, the construction part may live in a shared package — copy the ~25 lines
   of boilerplate if need be.
-- **A config struct bound by `conf.BindEach` / `gs.ValueArg` carries config values
+- **A config struct bound by `conf.BindByBackend` / `gs.ValueArg` carries config values
   only.** Every field has a `value:` tag; a runtime-resolved bean (a Discovery
   backend, Registry, Client, Executor) is never smuggled in an unexported field as
   a conveyor belt — it is passed as an explicit parameter to the extension-point
@@ -1038,9 +1076,9 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
 - **A wrapper bean's field-injection tag is a top-level absolute property
   reference**: `value:"${resilience:=}"` resolves top-level `resilience.*`,
   `value:"${fault:=}"` top-level `fault.*` — **no** instance prefix, shared across
-  instances. Only the ctor's base `Config` bound through `conf.BindEach` carries the
+  instances. Only the ctor's base `Config` bound through `conf.BindByBackend` carries the
   instance prefix. The several binding paths (wrapper-bean field injection =
-  absolute, `BindEach` ctor `Config` = instance-prefixed) have different semantics
+  absolute, `BindByBackend` ctor `Config` = instance-prefixed) have different semantics
   for the same-looking key — the criterion is the binding path, not the key name.
 - **`gs.OnProperty("spring.X")` is a prefix/branch check**: any `spring.X.*` present
   matches. When `gs.Group("${spring.X}")` is registered, do not leave an orphan
@@ -1052,18 +1090,22 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
 2. Own module, standard file skeleton, license headers.
 3. Choose the config prefix — use a unique `${spring.<name>}` prefix that
    identifies *this* implementation. If you are a second implementation of an
-   existing capability, pick `<capability>-<impl>` (e.g. `spring.kafka-sarama`),
+   existing capability, pick `<capability>-<impl>` (e.g. `spring.redis-<impl>`),
    do not reuse the existing prefix. The `spring.` root is not optional (§3);
    `scripts/check-config-namespace.sh` enforces it at every binding site.
 4. Client? → `gs.Group` multi-instance, driver registry, required address with
    fail-fast, opt-in startup probe (`ping`, off by default), per-instance
    `Destroy`, and the one-concern-one-file
    skeleton (§2.2): `config.go` / `starter.go` / `discovery.go` /
-   `client.go` / `observe.go` / `health.go`. Config goes in the two
-   buckets: `conf.BindEach(p, "${spring.<family>.instances}", ...)`, gate the
-   module on `gs.OnProperty("spring.<family>.instances")`, and read family-wide
-   values from `${spring.<family>.default.*}` inside each entry's tags. Never bind
-   directly on the family prefix — `scripts/check-config-namespace.sh` enforces it.
+   `client.go` / `observe.go` / `health.go`. Config is one entry per instance:
+   the module gates on `gs.OnProperty("spring.<family>")` and binds with
+   `conf.BindEach(p, "${spring.<family>}", ...)` because the prefix names the
+   implementation. Only a capability-prefixed family shared by several
+   implementations declares `backend=<impl>` per entry and binds with
+   `conf.BindByBackend[Config](p, "${spring.<family>}", "<impl>")`. There is no
+   family-wide default bucket; an entry that needs a value writes it.
+   `scripts/check-config-namespace.sh` enforces the `spring.` root at every
+   binding site.
    **Returned type a replaceable seam?** → qualify the bean name with the
    implementation (`<impl>.<instance>`, see §2.2); otherwise a second
    implementation's same-named instance registers the same (name, type) key.
@@ -1099,3 +1141,21 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
 9. Ship a bilingual README pair and an `example/` with `check.sh` only (no
    deployment scaffolding).
 10. Resolve internal deps through `go.work`, never `require`.
+
+## 5. Testing
+
+- **Unit tests own our logic.** Config binding, wiring, command/parameter
+  encoding, retry/recover branches — `go test` with substitutes (`httptest`,
+  the family's own seams). miniredis is banned: no in-process Redis fake.
+- **Real-backend behavior lives in the example.** Atomicity, expiry,
+  concurrency, shared state and connection degradation can only be answered by
+  the real service. Until a dedicated real-backend behavior/load harness
+  exists, every starter with an external dependency proves this layer with a
+  self-asserting `example/` (docker compose or real `REDIS_ADDR`; non-zero exit
+  and a success marker). Do not add `//go:build integration` tests; convert
+  existing ones — the parts that do not need the real service become ordinary
+  unit tests.
+- **A starter is not done without one of the two.** Ship unit coverage for
+  what we send, and an example smoke for what the backend does.
+- **Long-term.** A real-backend behavior/load testing system replaces the
+  example smoke for this layer; examples then stay runnable demos.

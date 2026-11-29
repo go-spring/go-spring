@@ -82,6 +82,7 @@ spring.discovery.k8s.main.refresh-interval=5s      # dns re-resolve period
 #   spring.discovery.k8s.main.resync-period=0       # 0 = event-driven only
 
 # Consumer: a redigo client whose addresses come from the backend above.
+spring.redis.demo.backend=redigo
 spring.redis.demo.service-name=demo
 spring.redis.demo.discovery=k8s.main
 spring.redis.demo.conn-max-lifetime=30s           # short-lived conns follow endpoint churn

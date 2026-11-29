@@ -117,9 +117,7 @@ Conventions that keep the vocabulary joinable:
   metric name and shape; the implementation is a dimension value (`db.system`,
   `messaging.system`). More detail means a new field, not a new name.
 - **The status axis is `status`** (`ok` / `error` / …), never `outcome` /
-  `result`. The one exception is `config-bus`'s `outcome`, a message-disposition
-  axis (`malformed` / `ignored` / `refreshed`) with a different semantic.
-  (2026-09-22)
+  `result`. (2026-09-22)
 - **The duration noun root is always `duration`** (`<family>.operation.duration`),
   with unit `WithUnit("s")`; a log's duration field uses `duration_ms` (same root
   plus `_ms`). `scheduling.lag` is a queue backlog, not an operation duration, and
@@ -293,7 +291,7 @@ an inner executor never writes into the outer call's record.
   a defect, not a style difference. Ask: if the backend is swapped, do the operational assets still
   read? (2026-09-18)
 - **Backend-native OTel instrumentation is a legitimate signal source.** Elasticsearch's
-  `elastictransport`, go-redis's `redisotel` and kafka's `kotel` are fine as-is - do not add a second
+  `elastictransport` and kafka's `kotel` are fine as-is - do not add a second
   layer on top of them, and do not call them violations for not calling `otel.Tracer(` themselves.
 - **The `observe` suite has been removed** (`cloud/observe` was deleted whole); each domain builds
   its own instrumentation, and `DurationBuckets` is the one piece unified in `cloud/observability/attrs`.

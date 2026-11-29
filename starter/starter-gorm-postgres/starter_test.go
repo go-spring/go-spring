@@ -102,11 +102,10 @@ func TestBuildPlainDSN(t *testing.T) {
 	}
 
 	client, err := gormcore.Open(spec.Dialector, spec.Pool, gormcore.Options{
-		Engine:         "postgresql",
-		Service:        spec.Service,
-		ObserveEnabled: spec.ObserveEnabled,
-		Closers:        spec.Closers,
-		Center:         testCenter(t),
+		Engine:  "postgresql",
+		Service: spec.Service,
+		Closers: spec.Closers,
+		Center:  testCenter(t),
 	})
 	if err == nil {
 		_ = client.Destroy()

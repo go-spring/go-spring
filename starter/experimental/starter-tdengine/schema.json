@@ -2,53 +2,41 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "spring.tdengine",
   "type": "object",
-  "description": "Two buckets: spring.tdengine.default holds family-wide values (each overridable per instance), spring.tdengine.instances.<name> holds one entry per named instance. No other key belongs directly under spring.tdengine.",
-  "properties": {
-    "default": {
-      "type": "object",
-      "description": "Family-wide values, each overridable by an instance.",
-      "properties": {
-        "driver": {
-          "type": "string",
-          "default": "",
-          "description": "Names the Driver bean that assembles every instance's transport unless an instance names its own. Empty injects the single Driver bean by type; naming a missing bean fails startup."
-        }
-      }
-    },
-    "instances": {
-      "type": "object",
-      "description": "One entry per instance; the key is the bean name, and any name is legal.",
-      "additionalProperties": {
-        "type": "object",
-        "properties": {
-          "dsn": {
-            "type": "string",
-            "description": "[user[:password]@]ws(host:port)/[dbname][?params], e.g. 'root:taosdata@ws(127.0.0.1:6041)/power'"
-          },
-          "max-open-conns": {
-            "type": "integer",
-            "default": 8
-          },
-          "max-idle-conns": {
-            "type": "integer",
-            "default": 2
-          },
-          "conn-max-lifetime": {
-            "type": "string",
-            "description": "Duration string, e.g. '30m'",
-            "default": "0s"
-          },
-          "ping": {
-            "type": "boolean",
-            "default": false,
-            "description": "Startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable. Default false: not being up yet must not block startup."
-          },
-          "health": {
-            "type": "boolean",
-            "default": true,
-            "description": "Whether the starter contributes a health.Indicator bean for this instance. Default true; set false to leave this instance out of the aggregated health report."
-          }
-        }
+  "description": "One entry per instance, each directly under spring.tdengine.<name>. The prefix names the implementation; every entry is an instance, with no backend discriminator.",
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "driver": {
+        "type": "string",
+        "default": "?",
+        "description": "Names the Driver bean that assembles this instance's transport. Empty means the by-type Driver bean (a company's, otherwise the bundled default); naming a missing bean fails startup."
+      },
+      "dsn": {
+        "type": "string",
+        "description": "[user[:password]@]ws(host:port)/[dbname][?params], e.g. 'root:taosdata@ws(127.0.0.1:6041)/power'"
+      },
+      "max-open-conns": {
+        "type": "integer",
+        "default": 8
+      },
+      "max-idle-conns": {
+        "type": "integer",
+        "default": 2
+      },
+      "conn-max-lifetime": {
+        "type": "string",
+        "description": "Duration string, e.g. '30m'",
+        "default": "0s"
+      },
+      "ping": {
+        "type": "boolean",
+        "default": false,
+        "description": "Startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable. Default false: not being up yet must not block startup."
+      },
+      "health": {
+        "type": "boolean",
+        "default": true,
+        "description": "Whether the starter contributes a health.Indicator bean for this instance. Default true; set false to leave this instance out of the aggregated health report."
       }
     }
   }

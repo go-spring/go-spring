@@ -7,13 +7,13 @@ starter contributed — one budget per scope for the whole process, and for ever
 replica configured the same way.
 
 The budget itself is a governance rule (`conf/governance.yaml`), not starter config:
-`spring.ratelimit.redis.client=cache` only says which Redis client the counters
+`spring.redis-ratelimit.client=cache` only says which Redis client the counters
 count through.
 
 ## Run
 
 ```bash
-docker compose up -d     # or point spring.go-redis.instances.cache.addr at any redis
+docker compose up -d     # or point spring.redis.cache.addr at any redis
 go run .
 ```
 

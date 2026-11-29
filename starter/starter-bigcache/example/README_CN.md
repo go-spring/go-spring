@@ -16,10 +16,10 @@ example 是一个自断言程序：[main.go](main.go) 里的 `runTest` 按顺序
 - **硬顶淘汰**：写爆 `evict` 实例会丢掉最旧的条目；断言覆盖两头——常驻条目数少于写入数，
   **并且**淘汰钩子确实被触发过。
 - **自定义 Driver**：[driver.go](driver.go) 注册一个 Driver bean，由
-  `spring.bigcache.default.driver=hook` 选中。它自己拥有装配，从而能够触达
+  每个条目用 `spring.bigcache.<name>.driver=hook` 按名选中。它自己拥有装配，从而能够触达
   `bigcache.Config.OnRemove`——starter 唯一没绑定的东西，也是上面那条淘汰断言得以成立的原因。
-- **配置继承**：`spring.bigcache.default.*` 存放所有实例共享的键，因此 `hot` 只覆盖自己的
-  `life-window`。
+- **条目自包含**：每个 `spring.bigcache.<name>` 条目带自己的值——
+  没有家族级 default 桶。
 - **Get/Set/Delete 之外的缓存面**：`Len`、`Iterator` 与 `Reset`。
 - **`life-window` 到底做什么**：两个实例共用 1s 窗口，只有 `clean-window` 不同。等过窗口后，一个不再
   服务陈旧条目，另一个照样服务——因为 `Get` 从不检查年龄，只有清理器会移除条目。

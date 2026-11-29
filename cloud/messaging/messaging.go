@@ -14,15 +14,25 @@
  * limitations under the License.
  */
 
-// Package messaging defines a framework-agnostic, zero-dependency abstraction
-// for publish/subscribe messaging, expressed in Go idioms.
+// Package messaging defines a framework-agnostic abstraction for
+// publish/subscribe messaging, expressed in Go idioms.
 //
-// It lets application code publish and consume [Message] envelopes through a
-// uniform [Publisher] / [Subscriber] pair, so switching the underlying broker
-// (NATS, Kafka, ...) is a wiring change rather than a business-code rewrite. A
-// broker starter supplies a [Driver] that opens publishers/subscribers against
-// a concrete connection; the raw client bean stays available as an escape hatch
-// for broker-specific features this abstraction deliberately does not model.
+// The abstraction has exactly two directions, modelled separately and never
+// sharing a bean:
+//
+//   - [Publisher] is the outbound side: a client that sends a [Message] to a
+//     topic chosen at call time. It is a short-lived call target, not a
+//     long-running process.
+//   - The inbound side is a consumer a broker starter exposes as a gs.Server:
+//     it owns the subscription loop and delivers every message to the
+//     application's single [Handler], tagging each delivery with the topic it
+//     came from. The consumer's lifecycle — start, readiness, graceful drain —
+//     belongs to the framework, exactly like an HTTP server; this package does
+//     not model it.
+//
+// There is deliberately no driver/factory seam: a broker starter builds a
+// [Publisher] per configured outbound instance and a consumer server per
+// configured inbound instance, and the two directions are independent.
 //
 // Observability rides the envelope: because Headers is a plain map[string]string
 // it doubles as a W3C trace-context carrier, so trace context is injected on
@@ -72,72 +82,39 @@ func (m *Message) SetHeader(key, value string) {
 	m.Headers[key] = value
 }
 
-// Handler processes one consumed [Message]. Returning a non-nil error signals
-// the driver that delivery failed; how that is surfaced (nack, redelivery, log)
-// is broker-specific and documented by each driver.
-type Handler func(ctx context.Context, msg *Message) error
+// Handler processes every consumed [Message]. One handler serves all
+// subscriptions of a consumer instance; topic names the topic that delivered
+// the message (subject / queue / subject, in the broker's own terms), so an
+// application may dispatch on it internally. The framework deliberately imposes
+// no router: topic is passed straight through and the application decides what
+// to do with it.
+//
+// Returning a non-nil error signals the driver that delivery failed; how that
+// surfaces (nack, redelivery, log) is broker-specific and documented by each
+// driver.
+type Handler interface {
+	Handle(ctx context.Context, topic string, msg *Message) error
+}
 
-// Publisher sends messages to a single destination bound at creation time. It is
-// obtained from [Driver.NewPublisher]. Implementations must be safe for
-// concurrent use; Close releases the underlying producer resources (it does not
-// close the shared client bean the driver was built from).
+// HandlerFunc adapts a plain function to [Handler].
+type HandlerFunc func(ctx context.Context, topic string, msg *Message) error
+
+// Handle implements [Handler].
+func (f HandlerFunc) Handle(ctx context.Context, topic string, msg *Message) error {
+	return f(ctx, topic, msg)
+}
+
+// Publisher sends messages to a topic chosen at call time. It is obtained as a
+// bean from a broker starter. Implementations must be safe for concurrent use;
+// Close releases the underlying producer resources (it is not shared with the
+// inbound side).
+//
+// topic is the high-level publish target; each driver maps it onto
+// its own address concept (subject / queue / exchange).
 type Publisher interface {
-	// Publish sends msg to the bound destination.
-	Publish(ctx context.Context, msg *Message) error
+	// Publish sends msg to topic.
+	Publish(ctx context.Context, topic string, msg *Message) error
 
 	// Close releases resources held by this publisher.
 	Close() error
-}
-
-// Subscriber consumes messages from a single source bound at creation time. It
-// is obtained from [Driver.NewSubscriber]. Subscribe starts delivery to handler
-// and returns once delivery is established (it does not block); Close stops
-// delivery and releases resources.
-type Subscriber interface {
-	// Subscribe starts delivering messages from the bound source to handler. It
-	// returns after the subscription is established. Calling it more than once is
-	// implementation-defined.
-	Subscribe(ctx context.Context, handler Handler) error
-
-	// Close stops delivery and releases resources held by this subscriber.
-	Close() error
-}
-
-// Driver opens publishers and subscribers against one broker connection. A
-// broker starter implements it over its native client (e.g. *nats.Conn,
-// *kgo.Client) and hands the Driver to the application.
-//
-// The abstraction uses the neutral words "destination" (where a publisher
-// sends) and "source" (where a subscriber listens); each driver interprets
-// them as its broker's own address — Kafka topic, NATS subject, AMQP
-// exchange/routing-key, RocketMQ topic, and so on. Callers write broker
-// terms in their configuration; the driver maps them straight through.
-type Driver interface {
-	// NewPublisher returns a Publisher bound to destination.
-	//
-	// destination is the broker address to publish to (topic / subject /
-	// exchange). It is resolved once here; the returned Publisher sends every
-	// message to that same destination, and only there — one Publisher per
-	// destination, one destination per Publisher.
-	//
-	// The returned Publisher is safe for concurrent use. ctx bounds the
-	// setup work (connect, producer creation); it does not bound later
-	// Publish calls, which take their own ctx.
-	NewPublisher(ctx context.Context, destination string) (Publisher, error)
-
-	// NewSubscriber returns a Subscriber bound to source.
-	//
-	// source is the broker address to consume from (topic / subject /
-	// queue). group is the optional consumer group, interpreted with the
-	// usual competing-consumer semantics: messages are delivered to only
-	// one subscriber in the group (Kafka consumer group, NATS queue group,
-	// RocketMQ consumer group), so replicas of the same service share the
-	// load instead of each receiving everything. When group is empty, every
-	// subscriber receives every message (broadcast / pub-sub fan-out), where
-	// the broker supports it; group-bound ordering, if any, follows the
-	// broker's rules (e.g. per Kafka partition) and is not modelled here.
-	//
-	// Delivery itself does not start until Subscribe is called on the
-	// returned Subscriber. ctx bounds the setup work only.
-	NewSubscriber(ctx context.Context, source, group string) (Subscriber, error)
 }

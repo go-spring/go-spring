@@ -42,20 +42,19 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/redis/go-redis/v9"
-
 	"go-spring.org/cloud/experimental/batch"
+	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 
 	StarterBatch "go-spring.org/starter-batch"
 
-	// Blank-import the redis client starter (publishes *redis.Client under
-	// spring.go-redis.instances.<name>) and the redis-backed batch repository (contributes
-	// a batch.JobRepository under spring.batch-repository.instances.<name>). Sibling
+	// Blank-import the redis client starter (publishes *gredis.Client under
+	// spring.redis.<name>) and the redis-backed batch repository (contributes
+	// a batch.JobRepository under spring.batch-repository.<name>). Sibling
 	// modules resolve through the go.work workspace with no require directives.
 	_ "go-spring.org/starter-batch-redis"
-	_ "go-spring.org/starter-go-redis"
+	_ "go-spring.org/starter-redigo"
 )
 
 const (
@@ -71,11 +70,11 @@ const (
 // phase selects the run behaviour; "1" makes the writer crash midway.
 var phase = os.Getenv("PHASE")
 
-// reconcileJob is a JobDefinition whose writer needs a live *redis.Client, so
+// reconcileJob is a JobDefinition whose writer needs a live *gredis.Client, so
 // it cannot be expressed as a plain Provide(name, steps...) — it autowires the
 // client and builds its ChunkStep in Build.
 type reconcileJob struct {
-	Client *redis.Client `autowire:"cache"`
+	Client *gredis.Client `autowire:"cache"`
 }
 
 func (j *reconcileJob) JobName() string { return jobName }
@@ -104,7 +103,8 @@ func (j *reconcileJob) Build() (*batch.Job, error) {
 			for i, v := range items {
 				args[i] = v
 			}
-			return j.Client.SAdd(ctx, doneKey, args...).Err()
+			_, err := j.Client.SAdd(ctx, doneKey, args...).Result()
+			return err
 		}),
 		ChunkSize: chunkSize,
 	}
@@ -148,7 +148,7 @@ func (r *seqReader) Checkpoint() batch.Checkpoint {
 // a scheduler.Job would use) and the redis client (to observe the result set).
 type Runner struct {
 	Launcher *StarterBatch.Launcher `autowire:""`
-	Client   *redis.Client          `autowire:"cache"`
+	Client   *gredis.Client         `autowire:"cache"`
 }
 
 var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")

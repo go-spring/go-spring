@@ -135,8 +135,8 @@ func (otelMetrics) Fault(ctx context.Context, c Call, f Fault) {
 // callLabels builds the metric labels for a call: the operation's bounded attrs,
 // the target label, and — where the metric is outcome-classified — the status.
 //
-// The service label is what keeps two instances of one backend (two memcached
-// pools, two redis instances) from collapsing into a single series: the
+// The service label is what keeps two instances of one backend (two redis
+// pools, two mysql instances) from collapsing into a single series: the
 // operation's own attrs cannot express it. Detail is never included, so a key or
 // a statement can never become a label.
 //

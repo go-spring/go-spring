@@ -35,7 +35,7 @@ require (
     go-spring.org/spring           v1.3.x
     go-spring.org/starter-batch    latest
     go-spring.org/starter-batch-redis  latest   // 持久化 JobRepository 后端
-    go-spring.org/starter-go-redis    latest   // *redis.Client bean
+    go-spring.org/starter-redigo    latest   // *gredis.Client bean
 )
 ```
 
@@ -46,18 +46,18 @@ package main
 
 import (
     _ "go-spring.org/starter-batch-redis"
-    _ "go-spring.org/starter-go-redis"
+    _ "go-spring.org/starter-redigo"
 
     "go-spring.org/cloud/experimental/batch"
     "go-spring.org/spring/gs"
     StarterBatch "go-spring.org/starter-batch"
 )
 
-// reconcileJob 是 writer 需要活体 *redis.Client 的 JobDefinition，
+// reconcileJob 是 writer 需要活体 *gredis.Client 的 JobDefinition，
 // 无法用普通的 Provide(name, steps...) —— 它注入 client 并在 Build 里
 // 构造 ChunkStep。
 type reconcileJob struct {
-    Client *redis.Client `autowire:"cache"`
+    Client *gredis.Client `autowire:"cache"`
 }
 
 func (j *reconcileJob) JobName() string { return "reconcile" }
@@ -77,7 +77,7 @@ func (j *reconcileJob) Build() (*batch.Job, error) {
 // Runner 注入共享 *Launcher —— 与 scheduler.Job 使用同一 seam。
 type Runner struct {
     Launcher *StarterBatch.Launcher `autowire:""`
-    Client   *redis.Client          `autowire:"cache"`
+    Client   *gredis.Client          `autowire:"cache"`
 }
 
 func main() {
@@ -94,14 +94,16 @@ func main() {
 **conf/app.properties** —— 完整注释配置（取自 example）：
 
 ```properties
-# starter-go-redis 管理的 Redis client。批处理 repository 后端与
+# starter-redigo 管理的 Redis client。批处理 repository 后端与
 # example 自己的结果集都按名复用该 client。
-spring.go-redis.instances.cache.addr=127.0.0.1:6379
+spring.redis.cache.backend=redigo
+spring.redis.cache.addr=127.0.0.1:6379
 
 # 名为 "main" 的 Redis 版 batch.JobRepository，复用上面的 redis client。
 # 它使 step checkpoint 在进程崩溃后仍持久。
-spring.batch-repository.instances.main.client=cache
-spring.batch-repository.instances.main.key-prefix=starter-batch:example:
+spring.batch-repository.main.backend=redis
+spring.batch-repository.main.client=cache
+spring.batch-repository.main.key-prefix=starter-batch:example:
 
 # 告诉 batch runner 用 "main" repository 作为进度存储。
 spring.batch.repository=main
@@ -197,7 +199,7 @@ server 生命周期的参与：启动型 launch 在就绪信号之后才开始�
 | `spring.batch.jobs.<name>.params.<k>` | string | — | 启动 launch 参数。(name, params) 在 repository 中标识 job 实例 —— 改参数会新建实例而非恢复旧实例。 | 期望改参数后续跑 → 实际全新跑一遍。 |
 
 已与 `grep -rhoE 'value:"[^"]+"'` 核对 —— 上述 5 个 key 加内部的 `${spring.batch}`
-结构绑定，别无其他。（example 中的 `spring.go-redis.instances.*` / `spring.batch-repository.instances.*`
+结构绑定，别无其他。（example 中的 `spring.redis.*` / `spring.batch-repository.*`
 属于各自 starter。）
 
 ---

@@ -9,8 +9,8 @@ process restart from the last committed chunk.
 
 It follows the *Contributor* archetype (see
 [starter/DESIGN.md](../../DESIGN.md)): the starter exports no port and holds no
-client of its own. It reuses the `*redis.Client` bean registered by
-`starter-go-redis` and contributes a bean behind the framework-neutral
+client of its own. It reuses the `*gredis.Client` bean registered by
+`starter-redigo` and contributes a bean behind the framework-neutral
 `batch.JobRepository` seam. Switching the repository backend to a SQL database
 is a blank-import swap — no business code changes.
 
@@ -26,7 +26,7 @@ go get go-spring.org/starter-batch-redis
 
 ```go
 import (
-    _ "go-spring.org/starter-go-redis"
+    _ "go-spring.org/starter-redigo"
     _ "go-spring.org/starter-batch-redis"
     // _ "go-spring.org/starter-batch"        // the batch runner, if used
 )
@@ -35,13 +35,15 @@ import (
 ### 2. Configure a Redis client, then a JobRepository that references it
 
 ```properties
-# A Redis client managed by starter-go-redis.
-spring.go-redis.instances.cache.addr=127.0.0.1:6379
+# A Redis client managed by starter-redigo.
+spring.redis.cache.backend=redigo
+spring.redis.cache.addr=127.0.0.1:6379
 
 # A JobRepository bound to that client. `client` is the redis instance name.
-spring.batch-repository.instances.jobs.client=cache
-spring.batch-repository.instances.jobs.key-prefix=myapp:batch:
-spring.batch-repository.instances.jobs.ttl=168h
+spring.batch-repository.jobs.backend=redis
+spring.batch-repository.jobs.client=cache
+spring.batch-repository.jobs.key-prefix=myapp:batch:
+spring.batch-repository.jobs.ttl=168h
 
 # The batch runner picks up the repository by name.
 spring.batch.repository=redis.jobs
@@ -66,13 +68,14 @@ that call `ListStepExecutions`.
 
 ## Configuration
 
-All keys sit under `spring.batch-repository.instances.<name>`. The prefix is deliberately
+All keys sit under `spring.batch-repository.<name>`. The prefix is deliberately
 distinct from `spring.batch.*`, which the batch runner owns for job / step /
 chunk configuration.
 
 | Key          | Default | Description                                                                                     |
 |--------------|---------|-------------------------------------------------------------------------------------------------|
-| `client`     | —       | **Required.** Name of the `*redis.Client` bean under `spring.go-redis.instances.<client>`.                |
+| `backend`    | —       | **Required.** Must be `redis`; marks the entry as owned by this starter.                        |
+| `client`     | —       | **Required.** Name of the `*gredis.Client` bean under `spring.redis.<client>`.                |
 | `key-prefix` | *empty* | Prepended to every key so multiple apps can share a Redis instance without colliding.           |
 | `ttl`        | `0`     | Optional `EXPIRE` applied to job / step keys on every write. `0` keeps records forever.         |
 
@@ -99,7 +102,7 @@ when it did not complete.
 * **Fail-fast configuration** — missing `client` refuses to boot instead of
   surfacing on the first `SaveStepExecution`.
 * **Client lifecycle isolation** — the repository never closes the injected
-  `*redis.Client`; `starter-go-redis` owns that.
+  `*gredis.Client`; `starter-redigo` owns that.
 * **TTL bookkeeping** — when `ttl > 0` each write refreshes the key's
   expiration, so a long-running job keeps its records alive for the full
   duration.

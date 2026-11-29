@@ -7,9 +7,10 @@
 为 file:line 抽查点。**Cypher 语义与 neo4j-go-driver API 属于
 [驱动官方文档](https://neo4j.com/docs/go-manual/current/)**——以下只写 go-spring 的增量。
 
-**激活条件**：出现任意 `spring.neo4j.instances.*` key 即注册（模块为 `OnProperty("spring.neo4j")`
-前缀检查）。每个 `spring.neo4j.instances.<name>` 条目创建一个名为 `<name>` 的
-`*StarterNeo4j.Client` bean，并附带名为 `neo4j:<name>` 的健康指示器。
+**激活条件**：出现任意 `spring.neo4j.*` key 即注册（模块为 `OnProperty("spring.neo4j")`
+前缀检查）。`spring.neo4j` 前缀即实现名，因此每个 `spring.neo4j.<name>` 条目都是一个
+实例，创建一个名为 `<name>` 的 `*StarterNeo4j.Client` bean，并附带名为 `neo4j:<name>`
+的健康指示器。没有 `backend` 判别字段。
 
 ---
 
@@ -113,16 +114,16 @@ func init() {
 
 ```properties
 # --- 实例 "graph"：直连地址，其余走默认 --------------------------------------
-spring.neo4j.instances.graph.uri=bolt://127.0.0.1:7687
-spring.neo4j.instances.graph.username=neo4j
-spring.neo4j.instances.graph.password=password
+spring.neo4j.graph.uri=bolt://127.0.0.1:7687
+spring.neo4j.graph.username=neo4j
+spring.neo4j.graph.password=password
 
 # --- 实例 "analytics"：调优连接池，独立健康指示器 ----------------------------
-spring.neo4j.instances.analytics.uri=bolt://127.0.0.1:7687
-spring.neo4j.instances.analytics.username=neo4j
-spring.neo4j.instances.analytics.password=password
-spring.neo4j.instances.analytics.max-connection-pool-size=50
-spring.neo4j.instances.analytics.connection-acquisition-timeout=30s
+spring.neo4j.analytics.uri=bolt://127.0.0.1:7687
+spring.neo4j.analytics.username=neo4j
+spring.neo4j.analytics.password=password
+spring.neo4j.analytics.max-connection-pool-size=50
+spring.neo4j.analytics.connection-acquisition-timeout=30s
 
 # --- observability（starter-otel：OTLP 导出 + prometheus）--------------------
 spring.observability.service-name=demo
@@ -162,8 +163,9 @@ cypher-shell -a bolt://127.0.0.1:7687 -u neo4j -p password \
 
 ```
 import starter-neo4j
-  └─ gs.Module(OnProperty("spring.neo4j.instances"))：出现任意 spring.neo4j.instances.* key 即触发
-        └─ conf.BindEach("${spring.neo4j.instances}") → 每个 <name> 条目一份 Config
+  └─ gs.Module(OnProperty("spring.neo4j"))：出现任意 spring.neo4j.* key 即触发
+        └─ conf.BindEach("${spring.neo4j}") → 每个 <name> 条目一份 Config
+              （前缀即实现名，每个条目都是实例）
               ├─ Provide(newClient).Name(<name>)
               │    .Destroy((*Client).Destroy).Caller(1)
               └─ Provide health.Indicator，名 "neo4j:<name>"，Export
@@ -172,15 +174,15 @@ import starter-neo4j
 
 gs.Run()
   ├─ 构造 newClient [starter.go:107]：记录实例创建日志
-  │   ├─ 装配期把 `${...default.discovery}` 回退折叠进 `c.Discovery`；driver 读这一个 label，
-  │   │  若设置 service-name 且 mesh 关闭则自行 resolveSeed → 选一个合格端点作为路由种子，
-  │   │  地址拼进 URI host [driver.go]；同一个 resolver
+  │   ├─ 条目自己的 `${discovery}` label 直接绑在 `c.Discovery` 上（没有家族级兜底）；
+  │   │  driver 读这一个 label，若设置 service-name 且 mesh 关闭则自行 resolveSeed →
+  │   │  选一个合格端点作为路由种子，地址拼进 URI host [driver.go]；同一个 resolver
   │   │  还喂给 driver 的 AddressResolver 兜底，种子主机挂掉后路由 client 可重新找回集群。
   │   │  不涉及 loadbalance 授权：种子不是每次调用的挑选
   │   ├─ 可选 Driver bean——没有则回退内置 DefaultDriver（d == nil
   │   │  回退 [starter.go:113-115]）；多个并存时实例可按名指定：
-  │   │  `spring.neo4j.instances.<name>.driver = <bean 名>`（留空 = 按类型注入唯一
-  │   │  Driver bean；指定的 bean 不存在则启动失败）
+  │   │  `spring.neo4j.<name>.driver = <bean 名>`；默认 "?" 表示按类型注入唯一
+  │   │  Driver bean；指定的 bean 不存在则启动失败
   │   ├─ d.CreateClient(ctx, c, center)（auth + 连接池参数 + TLS）返回 *Client
   │   │  已完整——身份（session + 服务标签）与治理均已应用
   │   │  [starter.go:123, driver.go:77]；center 为注入的 *governance.Runtime，
@@ -297,17 +299,18 @@ gs.Run()
 
 ## 3. 逐 key 行为参考
 
-全部 key 位于 `spring.neo4j.instances.<name>.`——经 `conf.BindEach` 按实例绑定（ctor
-IndexArg(1)），不是 starter Pool 的绝对属性规则。
+全部 key 位于 `spring.neo4j.<name>.`——每个条目都是实例，经 `conf.BindEach` 直接
+绑定（前缀即实现名，没有 `backend` 判别字段），不是 starter Pool 的绝对属性规则。
 
 ### 3.1 寻址与发现
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|---------|-------------------------|------------------------------|
-| `uri` | string | — | **必填**（`expr:"$ != ''"`）。scheme 决定路由+加密：`bolt`/`neo4j` 明文，`neo4j+s`/`bolt+s` TLS，`+ssc` 自签。⚠ 设置 `service-name` 时 host 被发现种子替换（example 故意用哑地址 `neo4j://0.0.0.0:0`）。`service-name` 要求 routing scheme（`neo4j*`）。 | 缺失 → BindEach 报错并点名实例；scheme 非法 → 构造期 driver 报错；`bolt*` + `service-name` → 绑定期 Validate 报错。 |
+| `driver` | string | `?` | 指定装配 client 的 `Driver` bean 名；`?` 按类型注入唯一 Driver bean。 | 指定不存在的 bean → 启动报错。 |
+| `uri` | string | — | **必填**（`expr:"$ != ''"`）。scheme 决定路由+加密：`bolt`/`neo4j` 明文，`neo4j+s`/`bolt+s` TLS，`+ssc` 自签。⚠ 设置 `service-name` 时 host 被发现种子替换（example 故意用哑地址 `neo4j://0.0.0.0:0`）。`service-name` 要求 routing scheme（`neo4j*`）。 | 缺失 → 绑定报错并点名实例；scheme 非法 → 构造期 driver 报错；`bolt*` + `service-name` → 绑定期 Validate 报错。 |
 | `service-name` | string | — | 经发现后端解析**路由种子**，并把同一 resolver 保留为 driver `AddressResolver` 的兜底（§2.4）。⚠ 需 routing scheme 且需匹配的命名后端 bean。 | 后端未注册 → 启动报错 "neo4j: resolve service …"；直连 scheme → Validate 报错。 |
 | `scheme` | string | — | 把发现收窄到单一传输 scheme 的端点；仅 `service-name` 生效时被读取。 | — |
-| `discovery` | string | — | 用哪个已注册后端解析 `service-name`。未配置时回退 `${spring.neo4j.default.discovery}`。 | service-name 已设但两层都未配置或名字无对应 bean → 启动报错。 |
+| `discovery` | string | — | 用哪个已注册后端解析 `service-name`。由条目自己声明，没有家族级兜底。 | service-name 已设但未配置或名字无对应 bean → 启动报错。 |
 
 ### 3.2 认证与连接池
 
@@ -391,7 +394,7 @@ go run ./example-cloudnative -manual   # 自校验：15 连发 → 部分放行�
 ### 4.4 发现演练
 
 注册后端 bean（见 example/discovery.go），设
-`spring.neo4j.instances.graph.service-name=neo4j-cluster` 与哑 `uri=neo4j://0.0.0.0:0`。启动日志
+`spring.neo4j.graph.service-name=neo4j-cluster` 与哑 `uri=neo4j://0.0.0.0:0`。启动日志
 `neo4j client initialized, uri=neo4j://127.0.0.1:7687`——拼接后的种子，不是哑值。
 示例用的静态后端永远返回同一地址，杀掉实例后无处可恢复；换成会重新发布集群的真实后端时，
 种子 router 失败后路由驱动会调用 `AddressResolver` 重读路由表，**无需重启**继续工作（§2.4）。

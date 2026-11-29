@@ -8,9 +8,9 @@
 共享的 wrapper 生命周期、连接池/observe/health 接线与 `UseDBCustomizer` 见
 [gormcore](../starter-gorm/USAGE_CN.md)，此处不再重复。
 
-**激活条件**：`spring.gorm.sqlite` 下每个条目注册一个名为 `sqlite.<条目名>` 的 `*gormcore.DB` bean（外加配对的
-`health.Indicator`）；没有任何条目时 starter 不注册任何东西，应用正常启动
-（`starter_test.go:TestSqliteDefaultsNotTriggered`）。SQLite 是进程内数据库：**本方言
+**激活条件**：`spring.gorm.sqlite` 下每个条目注册一个名为 `sqlite.<条目名>` 的
+`*gormcore.DB` bean（外加配对的 `health.Indicator`）。前缀即方言，每个条目就是一个实例，无需 `backend`
+判别字段。没有条目时 starter 不注册任何东西，应用正常启动（`starter_test.go:TestSqliteNotTriggered`）。SQLite 是进程内数据库：**本方言
 没有 TLS 配置块，也没有服务发现通道**（共享 Common 的 discovery keys 已刻意不再绑定 —— 见 §3.2）。
 
 ---
@@ -99,15 +99,15 @@ func runTest(s *Service) {
 ```properties
 # 内存数据库；每个连接都会打开自己的 :memory: 存储，因此必须把连接池钉在
 # 单连接上，内存往返才稳定（见 §4.1）。
-spring.gorm.sqlite.instances.primary.file=:memory:
-spring.gorm.sqlite.instances.primary.journal-mode=wal
-spring.gorm.sqlite.instances.primary.busy-timeout=5000
-spring.gorm.sqlite.instances.primary.foreign-keys=true
-spring.gorm.sqlite.instances.primary.max-open-conns=1
+spring.gorm.sqlite.primary.file=:memory:
+spring.gorm.sqlite.primary.journal-mode=wal
+spring.gorm.sqlite.primary.busy-timeout=5000
+spring.gorm.sqlite.primary.foreign-keys=true
+spring.gorm.sqlite.primary.max-open-conns=1
 
 # 文件型数据库展示更典型的多连接配置。
-# spring.gorm.sqlite.instances.file.file=/tmp/go-spring-example.db
-# spring.gorm.sqlite.instances.file.max-open-conns=8
+# spring.gorm.sqlite.file.file=/tmp/go-spring-example.db
+# spring.gorm.sqlite.file.max-open-conns=8
 ```
 
 **验证**（与 `example/check.sh` 同构）：
@@ -129,15 +129,15 @@ grep "SQLite round trip OK:" smoke.out    # 必须打印；仅看退出码不算
 
 ```
 import starter-gorm-sqlite
-  └─ init(): gs.Module(gs.OnProperty("spring.gorm.sqlite.instances"), ...)   —— 注册在 starter.go
+  └─ init(): gs.Module(gs.OnProperty("spring.gorm.sqlite"), ...)   —— 注册在 starter.go
         │
 gs.Run()
-  ├─ OnProperty("spring.gorm.sqlite.instances") 仅在存在 ≥1 条目时触发
-  ├─ conf.BindEach: 每个条目 → Config（value tag；file 过 expr "$ != ''" 校验）
+  ├─ OnProperty("spring.gorm.sqlite") 仅在存在 ≥1 条目时触发
+  ├─ conf.BindEach 逐条绑定，每个 → Config（value tag；file 过 expr "$ != ''" 校验）
   ├─ build(): Config → Spec{Dialector: glebarez/sqlite.Open(DSN), Pool,
-  │          Service: "gorm:sqlite"+file, ObserveEnabled}
+  │          Service: "gorm:sqlite"+file}
   ├─ gormcore.NewDB → gormcore.Open: gorm.Open → ApplyPool（连接池旋钮）
-  │                 → DBCustomizers（用户 seam）→ observe 插件（observe.enabled=false 除外）
+  │                 → DBCustomizers（用户 seam）→ observe 插件
   │                 → 治理：resilience 回调替换六个 gorm processor → *DB wrapper
   ├─ ping 时启动探测：gormcore.HealthCheck（内部调用 Ping，受 ping-timeout 约束）—— 在装配完成之后
   ├─ 运行；就绪检查折叠进 gorm:sqlite:<name> PING 指示器
@@ -169,8 +169,8 @@ gs.Run()
 
 ## 3. 逐 key 行为参考
 
-key 位于 `spring.gorm.sqlite.instances.<name>.*`。连接池 keys（6 个，`gormcore.PoolSettings`）、
-`observe.enabled` 与 wrapper 级 `observability` 为共享项 —— 见
+key 位于 `spring.gorm.sqlite.<name>.*`。连接池 keys（6 个，`gormcore.PoolSettings`）、
+wrapper 级 `observability` 为共享项 —— 见
 [gormcore](../starter-gorm/USAGE_CN.md#2-配置参考)。
 
 ### 3.1 SQLite 特有 key（config.go:29-49）
@@ -187,7 +187,7 @@ key 位于 `spring.gorm.sqlite.instances.<name>.*`。连接池 keys（6 个，`g
 
 `service-name`、`scheme`、`discovery` 曾随嵌入的 `gormcore.Common` 绑定，但 sqlite 的
 `build` **从不读取** —— 没有可发现的服务器。已于 2026-08 **移除**：sqlite Config 只嵌
-入 `gormcore.PoolSettings`（连接池 + ping + slow-threshold）外加 `observe.enabled`。
+入 `gormcore.PoolSettings`（连接池 + ping + slow-threshold）。
 现在再设置会以未知 key 报错，而不是被静默忽略。
 
 ### 3.3 本方言不存在的 key
@@ -209,8 +209,8 @@ key 位于 `spring.gorm.sqlite.instances.<name>.*`。连接池 keys（6 个，`g
 `max-open-conns=1`）：
 
 ```properties
-# spring.gorm.sqlite.instances.primary.max-open-conns=   ← 注释掉即可复现
-spring.gorm.sqlite.instances.primary.file=:memory:
+# spring.gorm.sqlite.primary.max-open-conns=   ← 注释掉即可复现
+spring.gorm.sqlite.primary.file=:memory:
 ```
 
 ```bash
@@ -230,11 +230,11 @@ grep "SQLite round trip OK:" smoke.out     # CRUD + 事务往返
 curl -s :9370/readyz                        # 引入 starter-actuator 后：gorm:sqlite:<name> 折叠在内
 ```
 
-每查询可观测项（`observe.enabled=true`，默认开）：插件为每个 Create/Query/Update/Delete
+每查询可观测项（始终开启）：插件为每个 Create/Query/Update/Delete
 声明操作；resilience 层发射 span（`db.system=sqlite`，含 SQL）、call 级
 `db.client.operation.duration`、attempt 级 `db.client.attempt.duration`、
 `db.client.active_requests`，以及那一条访问日志。按实例关闭声明用
-`observe.enabled=false`（插件完全不安装）。
+
 
 ### 4.3 演练：写者争用下的 busy-timeout
 
@@ -252,14 +252,14 @@ curl -s :9370/readyz                        # 引入 starter-actuator 后：gorm
 | 实例启动失败：expr `$ != ''` | `file` 为空/缺失 | 设置 `file` —— 唯一必填 key。 |
 | 外键约束不生效 | `foreign-keys=false`（pragma 被省略，SQLite 默认关闭） | 置 `true`。 |
 | 第二个实例看不到第一个的数据 | 文件路径不一致 / 相对路径依赖 cwd | 用绝对路径；example 的 `init()` 会 chdir 到源码目录。 |
-| 查询无 db.* span/指标/访问日志 | `observe.enabled=false` 或未引入 starter-otel | 引入 starter-otel；按实例开关会完全移除插件，操作不再声明，resilience 层只发它自己的通用信号。 |
+| 查询无 db.* span/指标/访问日志 | 未引入 starter-otel | 引入 starter-otel；observe 插件始终安装，provider 就绪时每个操作都会声明自己的身份。 |
 | 慢查询日志条目格式怪 | `slow-threshold>0` 自 2026-08 起将 GORM 的 warn 输出改经 `go-spring.org/log`（TagAppDef）转发 | 内容是 GORM 的单行文本；嫌吵可按消息过滤。 |
 
 ## 6. 设计体检表
 
 | 指标 | 数值 |
 |------|------|
-| 方言特有 key | 4（+6 个共享池 key、+1 `observe.enabled`、+1 个 wrapper `observability`） |
+| 方言特有 key | 4（+6 个共享池 key、+1 个 wrapper `observability`） |
 | 必填 | 1（`file`） |
 | quickstart 外部依赖 | 0（唯一没有外部依赖的 gorm 方言） |
 | 死绑定 key | 0（discovery keys 已于 2026-08 移除） |

@@ -80,7 +80,7 @@ func (f *fakeKV) result(pair *api.KVPair, idx uint64, err error) *fakeKV {
 	return f
 }
 
-func (f *fakeKV) Get(string, *api.QueryOptions) (*api.KVPair, *api.QueryMeta, error) {
+func (f *fakeKV) Get(context.Context, string, *api.QueryOptions) (*api.KVPair, *api.QueryMeta, error) {
 	f.mu.Lock()
 	if len(f.script) == 0 {
 		f.mu.Unlock()
@@ -293,7 +293,3 @@ func (c *consulCtrl) currentCtx() context.Context {
 	defer c.watch.mu.Unlock()
 	return c.watch.ctx
 }
-
-// Compile-time guard: the real Consul KV handle satisfies the fake-able
-// interface the controller depends on.
-var _ consulClient = (*api.KV)(nil)

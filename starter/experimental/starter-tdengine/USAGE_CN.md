@@ -7,8 +7,9 @@ DSN 格式与 driver-go WebSocket 连接器属于 [TDengine 官方文档](https:
 （WebSocket 端点由 [taosAdapter](https://docs.taosdata.com/reference/taosadapter/) 提供）——
 本文只写 go-spring 的增量。
 
-**激活条件**：出现任意 `spring.tdengine.instances.*` key（模块为 `OnProperty("spring.tdengine")` 前缀匹配）。
-每个 `spring.tdengine.instances.<name>` 条目创建一个名为 `<name>` 的 `*StarterTdengine.Client` bean，
+**激活条件**：出现任意 `spring.tdengine` key（模块为 `OnProperty("spring.tdengine")` 前缀匹配，
+[starter.go:40]）。前缀即实现名，`conf.BindEach` 直接绑定每个 `spring.tdengine.<name>` 条目
+——没有 `backend` 判别字段。每个条目创建一个名为 `<name>` 的 `*StarterTdengine.Client` bean，
 并注册名为 `tdengine:<name>` 的健康指示器。
 
 ---
@@ -102,11 +103,11 @@ func init() {
 ```properties
 # --- 两个 client，同一实例 -----------------------------------------------------
 # DSN 为驱动统一格式；ws() = 经 taosAdapter:6041 的 WebSocket。
-spring.tdengine.instances.a.dsn=root:taosdata@ws(127.0.0.1:6041)/
-spring.tdengine.instances.a.max-open-conns=4
-spring.tdengine.instances.a.max-idle-conns=2
+spring.tdengine.a.dsn=root:taosdata@ws(127.0.0.1:6041)/
+spring.tdengine.a.max-open-conns=4
+spring.tdengine.a.max-idle-conns=2
 
-spring.tdengine.instances.b.dsn=root:taosdata@ws(127.0.0.1:6041)/power
+spring.tdengine.b.dsn=root:taosdata@ws(127.0.0.1:6041)/power
 
 # --- 可观测恒开启：resilience 层在 starter-otel 的全局 provider 上发射 span ----
 # 与 db.client.* 指标，访问日志走 log 包原生分级。starter 只声明每条语句的身份。
@@ -142,9 +143,11 @@ docker exec -it <container> taos -s "SELECT COUNT(*) FROM power.meters"   # 1
 
 ```
 import starter-tdengine
-  └─ gs.Module(OnProperty("spring.tdengine"))：出现任意 spring.tdengine.instances.* key 触发
-        └─ conf.BindEach("${spring.tdengine}") → 每个 <name> 条目一份 Config
-              ├─ Provide(newClient).Name(<name>)
+  └─ gs.Module(OnProperty("spring.tdengine"))：出现任意 spring.tdengine key 触发
+        └─ conf.BindEach(p, "${spring.tdengine}", ...)
+              → 每个 <name> 条目一份 Config
+              ├─ Provide(newClient, IndexArg(1, ValueArg(c)),
+              │         IndexArg(2, TagArg(c.Driver))).Name(<name>)
               │       .Destroy((*Client).Destroy).Caller(1)
               └─ Provide health.Indicator，命名 "tdengine:<name>"，导出为
                   health.Indicator（除实例 health=false 外均注册）
@@ -152,8 +155,8 @@ import starter-tdengine
 gs.Run()
   ├─ 构造 newClient [starter.go]：可选 Driver bean——没有则回退内置
   │     DefaultDriver（d == nil）；容器中存在多个 Driver bean
-  │     时，实例可按名指定：`spring.tdengine.instances.<name>.driver = <bean 名>`
-  │     （留空 = 先回退家族级 `spring.<family>.default.driver`，再按类型注入唯一 Driver bean；指定的 bean 不存在则启动失败）
+  │     时，实例可按名指定：`spring.tdengine.<name>.driver = <bean 名>`
+  │     （零值 `?` = 按类型注入唯一 Driver bean；指定的 bean 不存在则启动失败）
   │     → d.CreateClient(ctx, c, center)：构造器把注入的
   │       *governance.Runtime（变量 center）交给 driver；它所需的
   │       *resilience.Manager / *clientfault.Manager 从治理中心读取
@@ -177,9 +180,9 @@ server ≥ 3.3.6.0；见 README 的设计说明）。
 
 **装配扩展点**：client 装配由 `Driver`（接口，`driver.go:45-46`）负责。公司/伞包 starter 可把
 自己的 `Driver` 作为**可选容器 bean** 提供（`gs.Provide(func() StarterTdengine.Driver{...})`，
-因为是 bean，可在装配期注入从配置文件绑定的配置）；`spring.tdengine` 下每个实例都经它构建。
+因为是 bean，可在装配期注入从配置文件绑定的配置）；`spring.tdengine` 下每个条目都
+经它构建，或经该条目 `${driver}` 指定的 bean。
 没有该 bean 时 starter 在装配内回退到内置 `DefaultDriver`（`driver.go:50`，`starter.go:65-67`）。
-没有 per-config 的 `driver` key。
 
 ### 2.2 语句 seam —— 精确顺序与理由
 
@@ -209,7 +212,7 @@ taosWS connector 包进 `guardedConnector`，池内每条连接都是 `guardedCo
         └─ taosWS conn → websocket → taosAdapter
 ```
 
-与 starter-go-redis 对比：那边的声明挂在熔断器上方的拦截器里；这里声明在调用缝上、
+与 starter-redigo 对比：那边的声明挂在熔断器上方的拦截器里；这里声明在调用缝上、
 executor 在最外层，因此发射器看得见整次调用。driver-go 自身不带埋点，所以本 starter
 只声明语句身份（见 observe.go），由 resilience 层作为三信号（span + 指标 + 日志）的
 唯一发射点。
@@ -238,21 +241,22 @@ executor 在最外层，因此发射器看得见整次调用。driver-go 自身�
 
 ## 3. 逐 key 行为参考
 
-所有 key 位于 `spring.tdengine.instances.<name>.` 下——经 `conf.BindEach` 按实例绑定
-（不是 starter-Pool 的绝对属性规则）。完整清单，已与
+所有 key 位于 `spring.tdengine.<name>.` 下——前缀即实现名，每个条目都是一个实例，经
+`conf.BindEach` 按实例绑定（不是 starter-Pool 的绝对属性规则）。完整清单，已与
 `grep -rhoE 'value:"[^"]+"'` 双向核对：
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
-| `dsn` | string | — | **必填**（expr `$ != ''` [config.go:33]）。驱动统一 DSN `[user[:password]@]ws(host:port)/[dbname][?params]`。也是 resilience service label（§2.3）与启动错误信息的来源。TLS 在这里表达（`wss(...)`、证书参数）——没有 `tls.*` 块。 | 空 → BindEach 启动报错。地址/凭据错 → 首次使用时（`ping=true` 时为 fail-fast ping）报 "failed to reach tdengine at <addr>"。 |
+| `driver` | string | `?` | 指定本实例的 Driver bean。`?`/空 → 按类型注入唯一 Driver bean（无则内置 `DefaultDriver`）；名字匹配不到 bean 则启动失败。 | 拼错 → 启动失败。 |
+| `dsn` | string | — | **必填**（expr `$ != ''` [config.go:41]）。驱动统一 DSN `[user[:password]@]ws(host:port)/[dbname][?params]`。也是 resilience service label（§2.3）与启动错误信息的来源。TLS 在这里表达（`wss(...)`、证书参数）——没有 `tls.*` 块。 | 空 → 绑定启动报错。地址/凭据错 → 首次使用时（`ping=true` 时为 fail-fast ping）报 "failed to reach tdengine at <addr>"。 |
 | `max-open-conns` | int | 8 | 内嵌池的 `db.SetMaxOpenConns` [driver.go:81]。 | 过小 → 语句排队等连接。 |
 | `max-idle-conns` | int | 2 | `db.SetMaxIdleConns`。⚠ 应 ≤ max-open-conns（database/sql 会静默封顶，但超出即是配置坏味道）。 | 大于 open conns → 被钳制，idle 抖动。 |
 | `conn-max-lifetime` | duration | 0s | `db.SetConnMaxLifetime`；0 = 永不退役。⚠ 与 redis（默认 2m）不同，这里没有 discovery 需要跟随，0 是安全的。 | — |
 | `ping` | bool | `false` | 启动连通探活：true 时构造期 ping 一次（`HealthCheck`），不可达则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的 server 不阻塞启动。 | `ping=true` 且 server 已挂 → 启动报 "failed to reach tdengine at <addr>"。 |
 | `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `tdengine:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readyz` 无 `tdengine:<name>` 组件。 |
 
-没有 `driver` key：client 装配由可选 `Driver` bean（见 §2.1）或内置 `DefaultDriver` 负责。
-没有观测类 key——插桩恒开启（§4.2）。
+client 装配由可选 `Driver` bean（见 §2.1）或内置 `DefaultDriver` 负责，条目可用 `driver`
+按名选择。没有观测类 key——插桩恒开启（§4.2）。
 
 ---
 
@@ -320,7 +324,7 @@ DSN 与 server 版本全部正常；默认 `ping=false` 时失败推到首次使
 |------|----------|------|
 | 启动失败 "failed to reach tdengine at ..." | 地址不可达 / 凭据错 / taosAdapter 未就绪 | 修 DSN；等 6041 端口（镜像要起多个服务——check.sh 等 90s + 5s）。 |
 | 启动失败，driver 版本报错 | WebSocket 路径 server < 3.3.6.0（driver-go v3.8.2 下限） | 升级 server 镜像。 |
-| BindEach 在 `dsn` 上启动失败 | `spring.tdengine.instances.<name>.dsn` 缺失或为空 | expr tag 强制非空——补上。 |
+| 绑定在 `dsn` 上启动失败 | `spring.tdengine.<name>.dsn` 缺失或为空 | expr tag 强制非空——补上。 |
 | SQL 正常但健康检查 DOWN | 池被占满（max-open-conns 过低），探针拉不到新连接 | 调大 max-open-conns；看 /readiness 里 component 的错误详情。 |
 | 无 span/指标 | 未引入 starter-otel | resilience 层在 OTel 全局 provider 上发射；import starter-otel。 |
 | 无访问日志 | logger 级别过滤掉 Debug/Info，或日志 tag 被过滤 | 检查 logger 级别及对 `_app_tdengine_access` 的配置。 |
@@ -332,7 +336,7 @@ DSN 与 server 版本全部正常；默认 `ping=false` 时失败推到首次使
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key 总数 | 6 个实例 key |
+| 配置 key 总数 | 8 个实例 key |
 | 其中必填 | 1（`dsn`） |
 | quickstart 前置外部依赖 | 1（TDengine 及其自带 taosAdapter） |
 | "注意/坑" 条数 | 4 |

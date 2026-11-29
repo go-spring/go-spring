@@ -2,51 +2,45 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "spring.mail",
   "type": "object",
-  "description": "Two buckets: spring.mail.default holds family-wide values (each overridable per instance), spring.mail.instances.<name> holds one entry per named instance. No other key belongs directly under spring.mail.",
-  "properties": {
-    "instances": {
-      "type": "object",
-      "description": "One entry per instance; the key is the bean name, and any name is legal.",
-      "additionalProperties": {
+  "description": "One entry per instance: spring.mail.<name>. The prefix names the implementation, so every entry is an instance and there is no backend discriminator. No other key belongs directly under spring.mail.",
+  "additionalProperties": {
+    "type": "object",
+    "properties": {
+      "host": {
+        "type": "string",
+        "default": ""
+      },
+      "port": {
+        "type": "integer",
+        "default": 587
+      },
+      "username": {
+        "type": "string",
+        "default": ""
+      },
+      "password": {
+        "type": "string",
+        "default": ""
+      },
+      "auth-type": {
+        "type": "string",
+        "default": "auto"
+      },
+      "from": {
+        "type": "string",
+        "default": ""
+      },
+      "tls": {
         "type": "object",
         "properties": {
-          "host": {
+          "mode": {
             "type": "string",
-            "default": ""
+            "description": "starttls | tls | none",
+            "default": "starttls"
           },
-          "port": {
-            "type": "integer",
-            "default": 587
-          },
-          "username": {
-            "type": "string",
-            "default": ""
-          },
-          "password": {
-            "type": "string",
-            "default": ""
-          },
-          "auth-type": {
-            "type": "string",
-            "default": "auto"
-          },
-          "from": {
-            "type": "string",
-            "default": ""
-          },
-          "tls": {
-            "type": "object",
-            "properties": {
-              "mode": {
-                "type": "string",
-                "description": "starttls | tls | none",
-                "default": "starttls"
-              },
-              "insecure-skip-verify": {
-                "type": "boolean",
-                "default": false
-              }
-            }
+          "insecure-skip-verify": {
+            "type": "boolean",
+            "default": false
           }
         }
       }

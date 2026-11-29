@@ -18,11 +18,10 @@ order and exits non-zero on the first failure.
   the assertion covers both sides — fewer entries resident than were written, **and** the
   eviction hook has fired.
 - **A custom Driver**: [driver.go](driver.go) registers one Driver bean, selected by
-  `spring.bigcache.default.driver=hook`. It owns the assembly so it can reach
+  `spring.bigcache.<name>.driver=hook` on each entry. It owns the assembly so it can reach
   `bigcache.Config.OnRemove` — the one thing the starter does not bind, and what makes the
   eviction assertion above possible.
-- **Inherited configuration**: `spring.bigcache.default.*` holds the keys every instance shares,
-  so `hot` overrides only its `life-window`.
+- **Self-contained entries**: every `spring.bigcache.<name>` entry carries its own values — there is no family-wide default bucket.
 - **The cache surface beyond Get/Set/Delete**: `Len`, `Iterator` and `Reset`.
 - **What `life-window` does**: two instances share a 1s window and differ only in `clean-window`.
   After waiting past the window, one has stopped serving the stale entry and the other still

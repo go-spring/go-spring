@@ -25,7 +25,7 @@ import (
 )
 
 // Config binds one declarative-HTTP-client entry under
-// "${spring.http-client.instances.<name>}". Each entry contributes a route whose transport is
+// "${spring.http-client.<name>}". Each entry contributes a route whose transport is
 // assembled by stdlib/httpx: service discovery + load balancing when
 // ServiceName is set, or a fixed address otherwise, optionally protected by
 // resilience and always traced through the OTel globals. All entries are served
@@ -33,6 +33,11 @@ import (
 // by its Target (addr or service-name), so switching a call between a direct
 // address and a discovered service is a pure-config change.
 type Config struct {
+	// Driver names the [Driver] bean that assembles this entry's transport,
+	// selected by bean name. Empty means the by-type Driver bean: a company's
+	// bean when one is provided, otherwise the bundled [DefaultDriver].
+	Driver string `value:"${driver:=?}"`
+
 	// Addr is the direct "host:port" to call. Used when ServiceName is empty;
 	// mutually exclusive with it.
 	Addr string `value:"${addr:=}"`
@@ -48,8 +53,8 @@ type Config struct {
 	// as registered in the container (and therefore in the center's discovery
 	// directory). Required when ServiceName is set; the starter wiring resolves
 	// this label against that directory and hands the result to the driver as the
-	// Discovery argument of CreateTransport. Unset, it inherits the family-wide
-	// ${spring.http-client.default.discovery}.
+	// Discovery argument of CreateTransport. There is no family-wide fallback:
+	// the entry names its backend directly.
 	Discovery string `value:"${discovery:=}"`
 
 	// TLS configures the certificate surface for https targets: a client key

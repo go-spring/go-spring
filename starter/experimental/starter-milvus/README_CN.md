@@ -23,9 +23,11 @@ import _ "go-spring.org/starter-milvus"
 ### 2. 配置
 
 ```properties
-spring.milvus.instances.a.addr=127.0.0.1:19530
-spring.milvus.instances.a.database=default
+spring.milvus.a.addr=127.0.0.1:19530
+spring.milvus.a.database=default
 ```
+
+前缀即实现名：每个 `spring.milvus.<name>` 条目都是一个实例，没有 `backend` 判别字段。
 
 ### 3. 注入
 
@@ -47,7 +49,7 @@ _, err = s.Client.Insert(ctx, "docs", "", idCol, vecCol)
 
 ## 核心特性
 
-- **多实例客户端** — 每个 `spring.milvus.instances.<name>` 条目一个 bean。
+- **多实例客户端** — 每个 `spring.milvus.<name>` 条目一个 bean。
 - **fail-fast 探针 + 健康指示器** — `HealthCheck`（`ListCollections`）在启动期验证连通与
   鉴权（opt-in：`ping=true`；默认关闭），同时作为就绪探针（`health=false` 可跳过）。
 - **透明逐 RPC 韧性** — 治理守卫装在 SDK 的 gRPC dial options 上（unary + stream 拦截器），
@@ -65,7 +67,7 @@ starter 只**声明**每个 RPC 是什么（`observe.go`：span 名、`db.client
 
 ## 高级特性
 
-**多客户端** — 更多条目，各自独立的连接。
+**多客户端** — 更多 `spring.milvus.<name>` 条目，各自独立的连接。
 
 ## 设计说明
 

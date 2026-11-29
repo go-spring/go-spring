@@ -40,12 +40,11 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes"
-	"k8s.io/client-go/rest"
-	"k8s.io/client-go/tools/clientcmd"
 
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
+	k8sstarter "go-spring.org/starter-k8s"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
@@ -103,24 +102,9 @@ func (c *k8sCtrl) clientFor(ctx context.Context, kubeconfig string) (k8sClient, 
 	}
 
 	// In-cluster when kubeconfig is empty, otherwise from the kubeconfig file.
-	var (
-		cfg *rest.Config
-		err error
-	)
-	if kubeconfig != "" {
-		cfg, err = clientcmd.BuildConfigFromFlags("", kubeconfig)
-		if err != nil {
-			return nil, errutil.Explain(err, "k8s config: load kubeconfig %q", kubeconfig)
-		}
-	} else {
-		cfg, err = rest.InClusterConfig()
-		if err != nil {
-			return nil, errutil.Explain(err, "k8s config: in-cluster config (set kubeconfig when running outside a cluster)")
-		}
-	}
-	cli, err := kubernetes.NewForConfig(cfg)
+	cli, err := k8sstarter.NewClientset(k8sstarter.Settings{Kubeconfig: kubeconfig})
 	if err != nil {
-		return nil, errutil.Explain(err, "k8s config: build clientset")
+		return nil, err
 	}
 	log.Info(ctx, starterTag, "create k8s client success")
 	c.clients[kubeconfig] = cli

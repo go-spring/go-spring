@@ -97,9 +97,8 @@ type Common struct {
 	// Addressing is the shared discovery-citation block: ServiceName switches
 	// the entry to discovery routing (the connection then dials a live instance
 	// resolved from the backend instead of the configured address), Discovery
-	// cites the backend bean (falling back to ${<dialect-prefix>.default.
-	// discovery} via the dialect starter's wiring). See discovery.Addressing for the
-	// shared contract.
+	// cites the backend bean by name on the entry itself — there is no
+	// family-wide fallback. See discovery.Addressing for the shared contract.
 	discovery.Addressing
 
 	// Scheme narrows discovery to endpoints of one transport scheme (e.g. "tls",
@@ -107,13 +106,6 @@ type Common struct {
 	// exposes both plain and secure instances and this client should reach only
 	// one. Only consulted when ServiceName is set.
 	Scheme string `value:"${scheme:=}"`
-
-	// ObserveEnabled is the hard per-instance kill switch for the gorm observe
-	// plugin (trace span + metric + access log on every Create/Query/Update/
-	// Delete). Defaults to true; when false the plugin is not installed at all,
-	// so no per-query callbacks run — for high-throughput instances where the
-	// instrumentation overhead is unwanted.
-	ObserveEnabled bool `value:"${observe.enabled:=true}"`
 }
 
 // Pool extracts the connection-pool and logging settings into a PoolConfig.
@@ -146,7 +138,7 @@ func (c Common) NewResolver(ctx context.Context, backend discovery.Discovery) (d
 	}
 	if backend == nil {
 		if c.Discovery == "" {
-			return nil, errutil.Explain(nil, "gorm: instance routes by service-name but sets no discovery backend (set <prefix>.instances.<name>.discovery or <prefix>.default.discovery to the name of a discovery backend bean)")
+			return nil, errutil.Explain(nil, "gorm: instance routes by service-name but sets no discovery backend (set <prefix>.<name>.discovery to the name of a discovery backend bean)")
 		}
 		return nil, errutil.Explain(nil, "gorm: instance cites discovery backend %q but no such bean exists (register a discovery backend bean under that name)", c.Discovery)
 	}

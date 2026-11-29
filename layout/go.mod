@@ -8,10 +8,9 @@ require (
 	github.com/go-playground/form/v4 v4.3.0
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
 	github.com/labstack/echo/v4 v4.13.4
-	github.com/redis/go-redis/v9 v9.21.0
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
-	go-spring.org/starter-go-redis v1.3.4
+	go-spring.org/starter-redigo v1.3.4
 	go-spring.org/starter-gorm-mysql v1.3.4
 	go-spring.org/stdlib v0.1.7
 	google.golang.org/protobuf v1.36.11

@@ -94,8 +94,8 @@ HTTP server the application already runs (no own port).
 
 | Starter | Underlying library | Notes |
 | --- | --- | --- |
-| `starter-websocket` | [gorilla/websocket](https://github.com/gorilla/websocket) | Contributes a `*websocket.Upgrader` |
-| `starter-websocket-coder` | [coder/websocket](https://github.com/coder/websocket) | Contributes a `*websocket.AcceptOptions` |
+| `starter-websocket-gorilla` | [gorilla/websocket](https://github.com/gorilla/websocket) | WebSocket upgrade capability (`backend=gorilla`) |
+| `starter-websocket-coder` | [coder/websocket](https://github.com/coder/websocket) | WebSocket upgrade capability (`backend=coder`) |
 | `starter-goframe/ws` | [gogf/gf](https://github.com/gogf/gf) | WebSocket upgrade served on a `*ghttp.Server` |
 | `starter-kratos/ws` | [tx7do/kratos-transport](https://github.com/tx7do/kratos-transport) | kratos WebSocket transport server |
 
@@ -112,7 +112,6 @@ HTTP server the application already runs (no own port).
 | `starter-elasticsearch` | [go-elasticsearch](https://github.com/elastic/go-elasticsearch) | Elasticsearch search engine |
 | `starter-gorm-sqlite` | [glebarez/sqlite](https://github.com/glebarez/sqlite) | SQLite (pure Go, in-process) via the gorm dialect family |
 | `starter-milvus` | [milvus-sdk-go/v2](https://github.com/milvus-io/milvus-sdk-go) | Milvus vector database |
-| `starter-influxdb` | [influxdb-client-go/v2](https://github.com/influxdata/influxdb-client-go) | InfluxDB 2.x time-series database |
 | `starter-tdengine` | [driver-go/v3 (taosWS)](https://github.com/taosdata/driver-go) | TDengine time-series database (websocket, zero CGO) |
 | `starter-cassandra` | [gocql](https://github.com/gocql/gocql) | Cassandra / ScyllaDB wide-column database |
 
@@ -120,9 +119,7 @@ HTTP server the application already runs (no own port).
 
 | Starter | Underlying library | Notes |
 | --- | --- | --- |
-| `starter-go-redis` | [go-redis](https://github.com/redis/go-redis) | Redis client |
 | `starter-redigo` | [redigo](https://github.com/gomodule/redigo) | Redis client (alternative driver) |
-| `starter-memcached` | [gomemcache](https://github.com/bradfitz/gomemcache) | Memcached client |
 | `starter-bigcache` | [BigCache](https://github.com/allegro/bigcache) | In-process, GC-friendly in-memory cache |
 
 ## Object Storage
@@ -136,12 +133,11 @@ HTTP server the application already runs (no own port).
 | Starter | Underlying library | Domain |
 | --- | --- | --- |
 | `starter-kafka` | [twmb/franz-go](https://github.com/twmb/franz-go) | Kafka |
-| `starter-kafka-sarama` | [IBM/sarama](https://github.com/IBM/sarama) | Kafka (alternative implementation under its own `spring.kafka-sarama` prefix) |
 | `starter-pulsar` | [apache/pulsar-client-go](https://github.com/apache/pulsar-client-go) | Apache Pulsar |
 | `starter-rocketmq` | [rocketmq-client-go/v2](https://github.com/apache/rocketmq-client-go) | Apache RocketMQ 4.x/5.x via the NameServer protocol; ships a `messaging.Driver` |
 | `starter-rabbitmq` | [amqp091-go](https://github.com/rabbitmq/amqp091-go) | RabbitMQ |
 | `starter-nats` | [nats.go](https://github.com/nats-io/nats.go) | NATS core messaging + JetStream (pure Go) |
-| `starter-mqtt` | [paho.mqtt.golang](https://github.com/eclipse/paho.mqtt.golang) | MQTT |
+| `starter-mqtt` | [eclipse/paho.golang](https://github.com/eclipse/paho.golang) | MQTT 5 |
 
 ## Task Queues / Scheduling
 

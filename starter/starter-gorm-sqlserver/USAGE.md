@@ -10,9 +10,10 @@ GORM semantics are [gorm's](https://gorm.io/docs/). Shared wrapper lifecycle, po
 health wiring and `UseDBCustomizer` live in [gormcore](../starter-gorm/USAGE.md) and are
 not repeated here.
 
-**Activation**: one `*gormcore.DB` bean named `sqlserver.<entry>` (plus a paired `health.Indicator`) per entry under
-`spring.gorm.sqlserver`; zero entries → the starter registers nothing
-(`starter_test.go:TestSqlserverNotTriggered`).
+**Activation**: one `*gormcore.DB` bean named `sqlserver.<entry>` (plus a paired `health.Indicator`) per entry
+under `spring.gorm.sqlserver`. The prefix names the dialect, so every entry is an instance; no `backend`
+discriminator is needed. Zero entries → the starter registers
+nothing (`starter_test.go:TestSqlserverNotTriggered`).
 
 ---
 
@@ -114,33 +115,33 @@ func init() {
 **conf/app.properties** (copied from `example/conf/app.properties`):
 
 ```properties
-spring.gorm.sqlserver.instances.primary.user=sa
-spring.gorm.sqlserver.instances.primary.password=Str0ng!Passw0rd
-spring.gorm.sqlserver.instances.primary.host=127.0.0.1
-spring.gorm.sqlserver.instances.primary.port=1433
-spring.gorm.sqlserver.instances.primary.db=master
+spring.gorm.sqlserver.primary.user=sa
+spring.gorm.sqlserver.primary.password=Str0ng!Passw0rd
+spring.gorm.sqlserver.primary.host=127.0.0.1
+spring.gorm.sqlserver.primary.port=1433
+spring.gorm.sqlserver.primary.db=master
 # pool / ping / slow log
-spring.gorm.sqlserver.instances.primary.dialTimeout=5s
-spring.gorm.sqlserver.instances.primary.connectTimeout=10s
-spring.gorm.sqlserver.instances.primary.max-open-conns=10
-spring.gorm.sqlserver.instances.primary.max-idle-conns=5
-spring.gorm.sqlserver.instances.primary.conn-max-lifetime=30m
-spring.gorm.sqlserver.instances.primary.conn-max-idle-time=5m
-spring.gorm.sqlserver.instances.primary.ping-timeout=5s
-spring.gorm.sqlserver.instances.primary.slow-threshold=200ms
+spring.gorm.sqlserver.primary.dialTimeout=5s
+spring.gorm.sqlserver.primary.connectTimeout=10s
+spring.gorm.sqlserver.primary.max-open-conns=10
+spring.gorm.sqlserver.primary.max-idle-conns=5
+spring.gorm.sqlserver.primary.conn-max-lifetime=30m
+spring.gorm.sqlserver.primary.conn-max-idle-time=5m
+spring.gorm.sqlserver.primary.ping-timeout=5s
+spring.gorm.sqlserver.primary.slow-threshold=200ms
 # TLS (off here). To enable encryption:
-# spring.gorm.sqlserver.instances.primary.tls.enabled=true
-# spring.gorm.sqlserver.instances.primary.tls.insecure-skip-verify=true
-# spring.gorm.sqlserver.instances.primary.tls.ca-file=/path/server-cert.pem
+# spring.gorm.sqlserver.primary.tls.enabled=true
+# spring.gorm.sqlserver.primary.tls.insecure-skip-verify=true
+# spring.gorm.sqlserver.primary.tls.ca-file=/path/server-cert.pem
 
 # Discovery instance: host/port are dummies on purpose — ignored because
 # service-name is set; the address comes from the discovery backend.
-spring.gorm.sqlserver.instances.discovery.user=sa
-spring.gorm.sqlserver.instances.discovery.password=Str0ng!Passw0rd
-spring.gorm.sqlserver.instances.discovery.host=0.0.0.0
-spring.gorm.sqlserver.instances.discovery.port=0
-spring.gorm.sqlserver.instances.discovery.db=master
-spring.gorm.sqlserver.instances.discovery.service-name=sqlserver-cluster
+spring.gorm.sqlserver.discovery.user=sa
+spring.gorm.sqlserver.discovery.password=Str0ng!Passw0rd
+spring.gorm.sqlserver.discovery.host=0.0.0.0
+spring.gorm.sqlserver.discovery.port=0
+spring.gorm.sqlserver.discovery.db=master
+spring.gorm.sqlserver.discovery.service-name=sqlserver-cluster
 ```
 
 **docker-compose.yml** — SQL Server 2022 with a healthcheck (startup is slow; the port
@@ -178,9 +179,9 @@ curl http://127.0.0.1:9090/sqlserver_version
 
 ```
 import starter-gorm-sqlserver
-  └─ init(): gs.Module(gs.OnProperty("spring.gorm.sqlserver.instances"), ...)   — registration in starter.go
+  └─ init(): gs.Module(gs.OnProperty("spring.gorm.sqlserver"), ...)   — registration in starter.go
 gs.Run()
-  ├─ conf.BindEach → Config per entry
+  ├─ conf.BindEach binds every entry, one Config per <entry>
   ├─ build()                                        — starter.go:63-107
   │    ├─ guard: host or service-name must be set (fail fast)
   │    ├─ c.NewResolver(ctx)                        — nil when no service-name or mesh on
@@ -233,7 +234,7 @@ the sidecar owns discovery+LB.
 
 ## 3. Per-key behavior reference
 
-Keys under `spring.gorm.sqlserver.instances.<name>.*`. Common keys (10) and wrapper `observability`:
+Keys under `spring.gorm.sqlserver.<name>.*`. Common keys (10) and wrapper `observability`:
 [gormcore](../starter-gorm/USAGE.md#2-configuration-reference).
 
 ### 3.1 Connection keys (config.go:32-45)
@@ -263,8 +264,7 @@ Removed keys: `tls.cert-file`, `tls.key-file` — the sqlserver Config binds its
 
 ### 3.3 Discovery keys (from Common)
 
-`service-name` (activates the resolver dialer), `scheme`, `discovery` (backend name,
-default "default") — see gormcore. ⚠ When `service-name` is set, keep `host`/`port` at
+`service-name` (activates the resolver dialer), `scheme`, `discovery` (backend bean name; required for discovery routing) — see gormcore. ⚠ When `service-name` is set, keep `host`/`port` at
 parseable dummies; they are ignored but still embedded in the DSN that `msdsn.Parse`
 validates.
 
@@ -278,7 +278,7 @@ validates.
 2. Enable encryption without trusting it:
 
 ```properties
-spring.gorm.sqlserver.instances.primary.tls.enabled=true
+spring.gorm.sqlserver.primary.tls.enabled=true
 ```
 
 3. `go run .` → startup ping fails within `ping-timeout` with a TLS trust error
@@ -286,7 +286,7 @@ spring.gorm.sqlserver.instances.primary.tls.enabled=true
 4. Add trust (either fixes it):
 
 ```properties
-spring.gorm.sqlserver.instances.primary.tls.insecure-skip-verify=true   # dev only
+spring.gorm.sqlserver.primary.tls.insecure-skip-verify=true   # dev only
 # or: tls.ca-file=/path/to/server-cert.pem
 ```
 

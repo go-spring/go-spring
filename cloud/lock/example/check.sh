@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Smoke test for the lock example. It runs the starter-shaped demo app — the
-# locker arrives via "spring.lock.instances.memory.demo" configuration, business code
+# locker arrives via "spring.lock.demo" + backend=memory configuration, business code
 # injects lock.Locker — and asserts every demo step completed: the critical
 # section, the contended skip, and the election handover. The backend is the
 # in-process MemoryLocker via starter-lock-memory; no external services.

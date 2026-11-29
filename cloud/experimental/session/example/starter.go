@@ -44,7 +44,7 @@ type memoryConfig struct {
 //
 // The wiring below is what a published starter contains — compare
 // starter-session-redis, whose store binds under the sibling key
-// spring.session.redis.instances.<name> from starter-go-redis's client. Both
+// spring.session.redis.instances.<name> from starter-redigo's client. Both
 // contribute the same interface under the same family, so moving from this
 // in-process backend to a distributed one is a blank import swap and a config
 // key change; no handler changes.

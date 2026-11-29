@@ -17,7 +17,7 @@
 // Package connpool is the outbound CONNECTION-HOLDING layer: per-endpoint
 // sub-pools with bounded concurrency, idle parking and lazy reaping, for
 // clients that have no vendor pool of their own (redigo). A client that HAS
-// one (go-redis, database/sql, mongo) never builds a Pool — its dial hook
+// one (database/sql, mongo) never builds a Pool — its dial hook
 // reads the address the chain staged (see [WithDialAddr]) and the vendor pool
 // keeps managing connections.
 //

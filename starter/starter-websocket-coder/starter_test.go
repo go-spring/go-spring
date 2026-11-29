@@ -33,9 +33,13 @@ import (
 // wires it, so the value-tag defaults are exercised for real.
 func bindConfig(t *testing.T, props map[string]any) Config {
 	t.Helper()
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(props))
+	all := map[string]any{"spring.websocket.ws.backend": "coder"}
+	for k, v := range props {
+		all[k] = v
+	}
+	p := flatten.NewPropertiesStorage(flatten.MapProperties(all))
 	var c Config
-	assert.That(t, conf.Bind(p, &c, "${spring.websocket}")).Nil()
+	assert.That(t, conf.Bind(p, &c, "${spring.websocket.ws}")).Nil()
 	return c
 }
 
@@ -53,11 +57,11 @@ func TestConfigDefaults(t *testing.T) {
 func TestConfigExplicitValues(t *testing.T) {
 	// Explicit properties override every default.
 	c := bindConfig(t, map[string]any{
-		"spring.websocket.subprotocols":         []any{"chat", "json"},
-		"spring.websocket.insecureSkipVerify":   true,
-		"spring.websocket.originPatterns":       []any{"example.com"},
-		"spring.websocket.compressionMode":      1,
-		"spring.websocket.compressionThreshold": 4096,
+		"spring.websocket.ws.subprotocols":         []any{"chat", "json"},
+		"spring.websocket.ws.insecureSkipVerify":   true,
+		"spring.websocket.ws.originPatterns":       []any{"example.com"},
+		"spring.websocket.ws.compressionMode":      1,
+		"spring.websocket.ws.compressionThreshold": 4096,
 	})
 	assert.That(t, c.Subprotocols[0]).Equal("chat")
 	assert.That(t, c.Subprotocols[1]).Equal("json")
@@ -181,4 +185,41 @@ func TestSubprotocolNegotiation(t *testing.T) {
 	assert.That(t, err).Nil()
 	defer conn.Close(websocket.StatusNormalClosure, "")
 	assert.That(t, conn.Subprotocol()).Equal("json")
+}
+
+// The capability adapter round-trips a text message: business code can depend
+// on cloud/websocket without importing coder/websocket.
+func TestCapabilityEcho(t *testing.T) {
+	up := newUpgrader(NewAcceptOptions(Config{}))
+	svr := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := up.Upgrade(w, r)
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		for {
+			mt, msg, err := c.Read(ctx)
+			if err != nil {
+				return
+			}
+			if err := c.Write(ctx, mt, msg); err != nil {
+				return
+			}
+		}
+	}))
+	t.Cleanup(svr.Close)
+	url := "ws://" + svr.Listener.Addr().String() + "/ws"
+
+	cl, _, err := dial(t, url, "")
+	assert.That(t, err).Nil()
+	defer cl.Close(websocket.StatusNormalClosure, "")
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	assert.That(t, cl.Write(ctx, websocket.MessageText, []byte("ping"))).Nil()
+	mt, msg, err := cl.Read(ctx)
+	assert.That(t, err).Nil()
+	assert.That(t, mt).Equal(websocket.MessageText)
+	assert.That(t, string(msg)).Equal("ping")
 }

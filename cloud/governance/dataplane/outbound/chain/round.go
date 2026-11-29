@@ -34,6 +34,14 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 )
 
+// CompleteFunc is the write-back a picked peer's owner asked for: it receives
+// the peer's own Endpoint — the one value it was bound to at pick time, so
+// the owner needs no captured copy of it — and the round's outcome. err is
+// nil on success; everything else is classified by the owner from the error
+// itself, so a probe's settle needs no provenance of its own — a probe is
+// just a low-frequency round whose evidence weighs like any other's.
+type CompleteFunc func(ctx context.Context, ep discovery.Endpoint, err error)
+
 // Peer is the endpoint one round runs against. Addr is the address to dial or
 // route to; an empty Addr means the call has a FIXED target the caller owns
 // (no discovery, a mesh sidecar, or a driver that routes by itself), in which
@@ -54,9 +62,9 @@ type Peer struct {
 	discovery.Endpoint
 
 	// complete writes the round's outcome back to the endpoint's health and
-	// the balancer's tracker. nil means this peer is fixed and completes
-	// nothing.
-	complete func(ctx context.Context, err error)
+	// the balancer's tracker, as a [CompleteFunc]. nil means this peer is
+	// fixed and completes nothing.
+	complete CompleteFunc
 }
 
 // NewPeer builds a picked peer: ep is the chosen endpoint and complete is
@@ -65,17 +73,19 @@ type Peer struct {
 // complete closure is the balancer's to bind (to the generation that made the
 // pick), which is why the field itself stays unexported while the constructor
 // is not.
-func NewPeer(ep discovery.Endpoint, complete func(ctx context.Context, err error)) Peer {
+func NewPeer(ep discovery.Endpoint, complete CompleteFunc) Peer {
 	return Peer{Endpoint: ep, complete: complete}
 }
 
 // Complete reports the round's outcome (err nil on success) to the endpoint's
 // health and the balancer's tracker. It is the chain's to call, once per
-// round; on a fixed peer it is a no-op. The classification is [Classify]'s —
-// the caller hands over the round's plain error.
+// round; on a fixed peer it is a no-op. The endpoint handed to the owner is
+// the peer's own — the pick-time binding, not a value the caller supplies.
+// The classification is [Classify]'s — the caller hands over the round's
+// plain error.
 func (p Peer) Complete(ctx context.Context, err error) {
 	if p.complete != nil {
-		p.complete(ctx, err)
+		p.complete(ctx, p.Endpoint, err)
 	}
 }
 

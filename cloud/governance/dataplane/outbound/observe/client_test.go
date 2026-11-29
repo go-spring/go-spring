@@ -47,12 +47,12 @@ func dbOperation() chain.Operation {
 			Metric: chain.Metric{
 				Name: "db.client",
 				Attrs: []attribute.KeyValue{
-					attribute.String("db.system", "memcached"),
+					attribute.String("db.system", "redis"),
 					attribute.String("db.operation", "get"),
 				},
 			},
 			Span: chain.Span{Attrs: []attribute.KeyValue{
-				attribute.String("db.system", "memcached"),
+				attribute.String("db.system", "redis"),
 				attribute.String("db.operation", "get"),
 			}},
 		},
@@ -76,9 +76,9 @@ func TestSuccessQuiet(t *testing.T) {
 // corrupt a sibling call's labels.
 func TestCallLabelsDoNotAlias(t *testing.T) {
 	attrs := make([]attribute.KeyValue, 1, 4) // spare capacity: an in-place append would fit
-	attrs[0] = attribute.String("db.system", "memcached")
+	attrs[0] = attribute.String("db.system", "redis")
 
-	out := callLabels("memcached.cache", attrs, "ok", "")
+	out := callLabels("redis.cache", attrs, "ok", "")
 
 	assert.Number(t, len(attrs)).Equal(1)
 	assert.Number(t, len(out)).Equal(3)
@@ -87,11 +87,11 @@ func TestCallLabelsDoNotAlias(t *testing.T) {
 	// The service label is the RESOLVED target the caller passed, not a field
 	// read back off the emitter: one resolver feeds the label, the log field and
 	// the span, so they cannot disagree about where the call went.
-	assert.String(t, out[1].Value.AsString()).Equal("memcached.cache")
+	assert.String(t, out[1].Value.AsString()).Equal("redis.cache")
 
 	// An outcome is an extra label, and an empty one is dropped rather than
 	// emitted with a meaningless value.
-	assert.Number(t, len(callLabels("memcached.cache", attrs, "error", "rate_limited"))).Equal(4)
+	assert.Number(t, len(callLabels("redis.cache", attrs, "error", "rate_limited"))).Equal(4)
 }
 
 // TestRetryFields proves the access line carries the runtime retry facts: the
@@ -123,16 +123,16 @@ func TestRetryFields(t *testing.T) {
 // declared attributes — plus the TARGET, which none of the protocol's own
 // attributes says.
 func TestSpanNameAndAttrs(t *testing.T) {
-	w := &callEmitter{system: "memcached", service: "memcached.svc"}
+	w := &callEmitter{system: "redis", service: "redis.svc"}
 
 	op := dbOperation()
 	assert.String(t, w.spanName(op)).Equal("get")
-	assert.String(t, w.spanName(chain.Operation{})).Equal("memcached.svc")
+	assert.String(t, w.spanName(chain.Operation{})).Equal("redis.svc")
 
 	declared := w.spanAttrs(op)
 	assert.Number(t, len(declared)).Equal(3)
 	assert.String(t, string(declared[0].Key)).Equal("peer.service")
-	assert.String(t, declared[0].Value.AsString()).Equal("memcached.svc")
+	assert.String(t, declared[0].Value.AsString()).Equal("redis.svc")
 	assert.String(t, string(declared[1].Key)).Equal("db.system")
 
 	// A declaration that names its own target wins over the emitter's label.
@@ -146,7 +146,7 @@ func TestSpanNameAndAttrs(t *testing.T) {
 // per-call Recorder, so the caller that built the declaration can read what
 // happened without re-deriving it — the write-back half the chain now carries.
 func TestFactsAreWrittenBack(t *testing.T) {
-	ob := NewOperationObserver("memcached", "cache:1", NewOTelMetrics())
+	ob := NewOperationObserver("redis", "cache:1", NewOTelMetrics())
 
 	// The caller owns the record and hands it in, exactly as it would to
 	// [chain.Executor.Execute] — the no-governance call's one try IS the call,

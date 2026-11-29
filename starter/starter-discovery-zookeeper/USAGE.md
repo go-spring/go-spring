@@ -103,6 +103,7 @@ registers nothing; a pure provider never cites the bean and never pays for it.
 # pure consumer: connection block only, registration stays off
 spring.discovery.zookeeper.main.servers=10.0.0.9:2181
 
+spring.redis.demo.backend=redigo
 spring.redis.demo.service-name=orders
 spring.redis.demo.discovery=zookeeper.main   # the backend bean's name
 ```

@@ -8,8 +8,8 @@ cap, byte-only values — are [the official README](https://github.com/allegro/b
 everything below is go-spring's increment: the wiring, the config binding, the signal
 vocabulary.
 
-**Activation**: any `spring.bigcache.instances.*` key ([starter.go:34](starter.go#L34)). Each
-`spring.bigcache.instances.<name>` entry creates one `*StarterBigCache.Cache` bean named
+**Activation**: any `spring.bigcache.<name>` entry ([starter.go:34](starter.go#L34)). Each
+entry creates one `*StarterBigCache.Cache` bean named
 `<name>`. This is a purely in-process cache: no external dependency, no address, no pool, no
 health indicator — there is no reachability to probe.
 
@@ -38,44 +38,34 @@ showing a different shape:
 # here rather than left to the framework default.
 spring.http.server.addr=127.0.0.1:9090
 
-# Family-wide defaults: every instance inherits keys it does not set itself.
-spring.bigcache.default.shards=1024
-spring.bigcache.default.life-window=10m
-spring.bigcache.default.stats-enabled=true
-spring.bigcache.default.driver=hook
-
-# hot overrides only its retention; shards and stats-enabled are inherited.
-spring.bigcache.instances.hot.life-window=1m
+# Each entry is configured in full; there is no family-wide default bucket.
+# hot: the default 1024 shards, a short retention.
+spring.bigcache.hot.life-window=1m
 
 # cold: a different life-window is the whole reason for a second instance.
-spring.bigcache.instances.cold.life-window=30m
+spring.bigcache.cold.life-window=30m
 
 # cleaned / uncleaned: the same 1s life-window, differing only in clean-window -
 # they pin down that a stale entry is still served unless a cleaner removes it.
-spring.bigcache.instances.cleaned.life-window=1s
-spring.bigcache.instances.cleaned.clean-window=100ms
-spring.bigcache.instances.uncleaned.life-window=1s
-spring.bigcache.instances.uncleaned.clean-window=0
+spring.bigcache.cleaned.life-window=1s
+spring.bigcache.cleaned.clean-window=100ms
+spring.bigcache.uncleaned.life-window=1s
+spring.bigcache.uncleaned.clean-window=0
 
 # evict: tiny and hard-capped, and the one instance that needs the hooking
 # driver - filling it past 1MB forces evictions.
-spring.bigcache.instances.evict.driver=hook
-spring.bigcache.instances.evict.shards=2
-spring.bigcache.instances.evict.life-window=1m
-spring.bigcache.instances.evict.clean-window=0
-spring.bigcache.instances.evict.max-entries-in-window=4096
-spring.bigcache.instances.evict.max-entry-size=1024
-spring.bigcache.instances.evict.hard-max-cache-size=1
+spring.bigcache.evict.driver=hook
+spring.bigcache.evict.shards=2
+spring.bigcache.evict.life-window=1m
+spring.bigcache.evict.clean-window=0
+spring.bigcache.evict.max-entries-in-window=4096
+spring.bigcache.evict.max-entry-size=1024
+spring.bigcache.evict.hard-max-cache-size=1
 ```
 
-Every key not set for an instance falls back to the family-wide
-`spring.bigcache.default.<key>` bucket ([starter.go:38](starter.go#L38)), so the common part
-of several instances is written once.
-
-**⚠ An instance must have at least one key of its own.** Activation is the presence of a
-`spring.bigcache.instances.*` key, and each instance is one child of that map — a name with
-everything inherited has no child, so no bean is created for it. Inheriting is for the *values*,
-not for declaring that an instance exists.
+Every entry is complete and carries every value it wants. There is no family-wide
+default bucket — a value shared by several instances is written on
+each (or imported through a config-center document).
 
 ### 1.3 Code
 
@@ -98,8 +88,8 @@ import (
 )
 
 // Inject the wrapper, one field per configured instance, keyed by bean name.
-// The raw *bigcache.BigCache is not injectable as a bean: it is reachable only
-// as the wrapper's read-only Client field (see README "Design Notes").
+// The raw *bigcache.BigCache is not injectable and stays private to the
+// starter: inject the wrapper (see README "Design Notes").
 type Service struct {
 	Hot   *StarterBigCache.Cache `autowire:"hot"`
 	Cold  *StarterBigCache.Cache `autowire:"cold"`
@@ -202,12 +192,11 @@ curl http://127.0.0.1:9090/get    # value
 
 ```
 import _ "go-spring.org/starter-bigcache"
-  └─ gs.Module(OnProperty("spring.bigcache.instances"))        [starter.go:34]
-     fires only when at least one spring.bigcache.instances.* key exists
-        └─ flatten.WithFallback(instances, default)            [starter.go:38]
-              per-instance keys fall back to spring.bigcache.default.<k>
-              └─ conf.BindEach("${spring.bigcache.instances}") [starter.go:39]
-                 one Config bound per <name>, driven by the map keys
+  └─ gs.Module(OnProperty("spring.bigcache"))                  [starter.go:34]
+     fires when any spring.bigcache.* key exists
+        └─ conf.BindByBackend("${spring.bigcache}", "bigcache") [starter.go:35]
+           one Config per entry
+           ├─ one Config bound per claimed <name>
                     └─ r.Provide(newClient, name@1, c@2, driver@3).Name(name)
                        .Destroy((*Cache).Close)              [starter.go:48]
                        index 0 (*gs.ContextProvider) is autowired; the Driver
@@ -230,8 +219,8 @@ gs.Run()
   │                        instrument set for every later one
   │                      registers THIS cache's statistics against the shared
   │                      gauges, labelled instance=<name>
-  │             the chain head becomes the embedded InnerCache; Cache.Client
-  │             keeps the raw instance as a read-only handle
+  │             the chain head becomes the embedded InnerCache; the raw
+  │             instance stays private to the Cache
   │    The bean is complete when the ctor returns: no Init step; the only thing
   │    that may touch the cache afterwards is wrapping the chain head in a
   │    custom layer, before traffic.
@@ -255,7 +244,7 @@ Two ordering facts worth knowing:
 
 ### 2.2 The command surface — chained, because bigcache has no hook point
 
-bigcache (unlike go-redis or gorm) exposes no plugin or interceptor seam, so per-operation
+bigcache (unlike gorm) exposes no plugin or interceptor seam, so per-operation
 observability can only come from the chain the wrapper runs its commands through — the
 embedded `InnerCache`. That decides the shape of the public type:
 
@@ -263,9 +252,8 @@ embedded `InnerCache`. That decides the shape of the public type:
   the three operations that carry business traffic, each observed on its way down.
 - Every other raw method (`Stats`, `Len`, `Capacity`, `KeyMetadata`, `Iterator`) is
   re-exposed as a plain pass-through delegation, deliberately unobserved.
-- The raw `*bigcache.BigCache` is the exported `Client` field — a read-only handle
-  for the chain constructors; reorganizing the chain is wrapping the head in a
-  custom layer, not a bypass of it.
+- The raw `*bigcache.BigCache` stays private; reorganizing the chain is wrapping
+  the head in a custom layer, not a bypass of it.
 
 No executor sits under these calls: nothing here reaches out of the process, so there is no
 protection to apply and no access log worth writing. The starter consequently takes no
@@ -292,10 +280,11 @@ would multiply the series without bound
 
 ## 3. Per-key behavior reference
 
-All keys live under `spring.bigcache.instances.<name>.` ([config.go:26](config.go#L26)).
+All keys live under `spring.bigcache.<name>.` ([config.go:26](config.go#L26)).
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
+| `driver` | string | — | Driver bean name; empty = the single `Driver` bean by type. | Named bean missing → boot error. |
 | `shards` | int | 1024 | Shard count; bigcache requires a power of two. | Non-power-of-two → `bigcache.New` fails at startup, naming the instance. |
 | `life-window` | duration | 10m | How long an entry may live before it is **stale**. One value for the whole instance — not per entry. Truncated to whole seconds internally, and staleness is a strict `>`: an entry goes stale after more than `life-window` whole seconds. **A stale entry is still served** — see the ⚠ below. | Short → churn; long → stale reads. |
 | `clean-window` | duration | 1m | How often the background cleaner removes stale entries. This — not `life-window` — decides when a value stops being readable. 0 disables the cleaner goroutine. | 0 → stale entries are served until capacity eviction removes them. |
@@ -304,10 +293,10 @@ All keys live under `spring.bigcache.instances.<name>.` ([config.go:26](config.g
 | `hard-max-cache-size` | int | 0 | Hard memory cap in MB; 0 = unlimited. | Set without need → early eviction (oldest entries dropped). |
 | `stats-enabled` | bool | **true** | Records per-key hit/miss/collision counters, readable via `Stats()`/`KeyMetadata()` and exported as the five `bigcache.hits`… gauges. **On by default, unlike bigcache's own `DefaultConfig`** — the starter's headline gauges read exactly this ([config.go:48-54](config.go#L48-L54)). | Off → those gauges are exported as a constant **zero**, not absent: a dashboard showing no hits would then mean the counter is off, not that the cache is cold. Off also drops the per-key bookkeeping bigcache keeps while it is on, which is the only reason to turn it off. |
 
-**Driver selection** — `spring.bigcache.instances.<name>.driver`
+**Driver selection** — `spring.bigcache.<name>.driver`
 ([starter.go:51](starter.go#L51)): empty = the single `Driver` bean by type, or the bundled
 `DefaultDriver` when none is registered; set = that bean name, and naming a missing bean fails
-startup. The family-wide fallback is `spring.bigcache.default.driver`.
+startup. There is no family-wide fallback: an entry that wants a specific driver names it.
 
 **⚠ `life-window` is not a read-side TTL.** It marks an entry stale; it does not hide it. `Get`
 returns an entry whatever its age, and removal is the cleaner's job — every `clean-window`. With
@@ -353,7 +342,7 @@ gs.Provide(func(c *MyConf) StarterBigCache.Driver { return myDriver{c} })
 
 This is the only way to reach `bigcache.Config` fields the starter does not bind, such as
 `OnRemove`. [example/driver.go](example/driver.go) registers one such Driver bean, named `hook`
-and selected by `spring.bigcache.default.driver=hook`; it owns the whole assembly and wires
+and selected by `spring.bigcache.evict.driver=hook`; it owns the whole assembly and wires
 `OnRemove`, which is what lets `example/` assert the hook actually fires.
 
 A driver **attributes its own construction failures**: the error it returns reaches the
@@ -469,7 +458,7 @@ to record it.
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 7 instance keys (+7 inherited from `spring.bigcache.default.*`) + 1 driver key |
+| Config keys | 7 optional instance keys + 1 optional driver key |
 | Required | 0 |
 | Quickstart external deps | 0 |
 | "Watch out" entries | 4 |

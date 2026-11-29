@@ -42,21 +42,21 @@ type fakeRegistryClient struct {
 	reject       bool
 }
 
-func (f *fakeRegistryClient) RegisterInstance(p vo.RegisterInstanceParam) (bool, error) {
+func (f *fakeRegistryClient) RegisterInstance(_ context.Context, p vo.RegisterInstanceParam) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.registered = append(f.registered, p)
 	return !f.reject, nil
 }
 
-func (f *fakeRegistryClient) DeregisterInstance(p vo.DeregisterInstanceParam) (bool, error) {
+func (f *fakeRegistryClient) DeregisterInstance(_ context.Context, p vo.DeregisterInstanceParam) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.deregistered = append(f.deregistered, p)
 	return !f.reject, nil
 }
 
-func (f *fakeRegistryClient) UpdateInstance(p vo.UpdateInstanceParam) (bool, error) {
+func (f *fakeRegistryClient) UpdateInstance(_ context.Context, p vo.UpdateInstanceParam) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.updated = append(f.updated, p)

@@ -61,8 +61,9 @@ spring.discovery.k8s.main.port-name=grpc
 通过它解析地址：
 
 ```properties
-spring.go-redis.instances.cache.service-name=my-redis   # Kubernetes Service 名
-spring.go-redis.instances.cache.discovery=k8s.main       # 本后端
+spring.redis.cache.backend=redigo
+spring.redis.cache.service-name=my-redis   # Kubernetes Service 名
+spring.redis.cache.discovery=k8s.main       # 本后端
 ```
 
 此时 Redis 客户端会拨向 `my-redis` Service 的存活 Pod，并随 Pod 上下线刷新。直接通过

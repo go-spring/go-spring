@@ -25,6 +25,7 @@ import (
 	"errors"
 
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -90,6 +91,85 @@ func TestTrackerDisabled(t *testing.T) {
 	tr.Record(context.Background(), ep("a"), errors.New("boom"))
 	assert.That(t, suspended(tr, "a")).False()
 	assert.Slice(t, addrs(tr.Available(context.Background(), eps("a", "b")))).Length(2)
+}
+
+// TestEjectionBudgetThresholds pins the pool size below which a percentage buys
+// no ejection at all, and the budget at and above it.
+func TestEjectionBudgetThresholds(t *testing.T) {
+	cases := []struct {
+		total, pct int
+		budget     int
+		minPool    int
+	}{
+		{9, 10, 0, 10},  // the default 10% needs ten endpoints
+		{10, 10, 1, 10}, // one may be ejected
+		{3, 10, 0, 10},
+		{5, 20, 1, 5},
+		{4, 50, 2, 2},
+		{2, 50, 1, 2},
+		{1, 100, 1, 1},
+		{100, 10, 10, 10},
+	}
+	for _, c := range cases {
+		assert.Number(t, ejectionBudget(c.total, c.pct)).Equal(c.budget)
+		assert.Number(t, minEndpointsToEject(c.pct)).Equal(c.minPool)
+	}
+}
+
+// TestTrackerWarnsOnceWhenEjectionBudgetIsZero pins the report behind the
+// warning: the fact is detected where the pool size first becomes known, and it
+// is reported once per generation. A pool large enough, and a tracker whose
+// arms are disabled, must stay silent.
+func TestTrackerWarnsOnceWhenEjectionBudgetIsZero(t *testing.T) {
+	ctx := context.Background()
+
+	small, err := NewTracker("svc", TrackerConfig{RequestThreshold: 1}, emptyObserver{})
+	assert.That(t, err).Nil()
+	small.Available(ctx, eps("a", "b", "c"))
+	assert.That(t, small.warnedNoBudget).True()
+	small.Available(ctx, eps("a", "b", "c"))
+	assert.That(t, small.warnedNoBudget).True() // still one report
+	small.Close()
+
+	large, err := NewTracker("svc", TrackerConfig{RequestThreshold: 1}, emptyObserver{})
+	assert.That(t, err).Nil()
+	large.Available(ctx, eps("a", "b", "c", "d", "e", "f", "g", "h", "i", "j"))
+	assert.That(t, large.warnedNoBudget).False()
+	large.Close()
+
+	disabled, err := NewTracker("svc", TrackerConfig{RequestThreshold: -1, DialThreshold: -1}, emptyObserver{})
+	assert.That(t, err).Nil()
+	disabled.Available(ctx, eps("a", "b", "c"))
+	assert.That(t, disabled.warnedNoBudget).False()
+	disabled.Close()
+}
+
+// TestTrackerNeverSuspendsOnAnswerErrors pins the AnswerError contract on the
+// suspension arm: a peer's definitive error answer proves it is alive and
+// serving, so repeated bad commands never accumulate a streak — and an answer
+// still breaks one an earlier failure started.
+func TestTrackerNeverSuspendsOnAnswerErrors(t *testing.T) {
+	tr, err := NewTracker("svc", TrackerConfig{RequestThreshold: 2, SuspendDuration: time.Minute, MaxEjectionPercent: 100}, emptyObserver{})
+	assert.That(t, err).Nil()
+	ctx := context.Background()
+	boom := errors.New("boom")
+	answer := chain.AnswerError(errors.New("WRONGTYPE"))
+
+	tr.Record(ctx, ep("a"), boom)   // streak 1
+	tr.Record(ctx, ep("a"), answer) // the answer breaks the streak
+	tr.Record(ctx, ep("a"), boom)   // 1 again: still below the threshold
+	assert.That(t, suspended(tr, "a")).False()
+
+	// Answers never accumulate on their own, however many arrive.
+	for range 5 {
+		tr.Record(ctx, ep("a"), answer)
+	}
+	assert.That(t, suspended(tr, "a")).False()
+
+	// Real failures still count: the second consecutive one suspends.
+	tr.Record(ctx, ep("a"), boom)
+	tr.Record(ctx, ep("a"), boom)
+	assert.That(t, suspended(tr, "a")).True()
 }
 
 func TestTrackerIgnoresOutcomesDuringCoolDown(t *testing.T) {

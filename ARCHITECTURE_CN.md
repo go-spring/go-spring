@@ -178,7 +178,7 @@ go-spring 是完整、开箱即用的生态(不接任何公司扩展也能独立
   - **接**(薄封装,框架侧无治理层):gin、echo、grpc、thrift、http-server、websocket。
   - 别再提议给 dubbo 入站侧、或给 trpc / kitex / hertz / kratos / go-zero / goframe 接治理。
   - 边界:本决策只约束「还要不要往里加」,**不追溯已有的**——dubbo 出站 timeout/retries 桥接是已做完且有测试的既有事实,保留;`fault` 在这些组件上的既有接入同理(2026-09-12)。
-  - `starter-websocket` 只提供配置好的 `*websocket.Upgrader` bean、不拥有 server,升级请求走应用自己选的 HTTP 服务器。
+  - `starter-websocket-gorilla` 只提供 WebSocket 升级能力（以及原始 `*websocket.Upgrader`）、不拥有 server,升级请求走应用自己选的 HTTP 服务器。
 
 ### 6.6 稳定性五件套
 

@@ -27,6 +27,7 @@ import (
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/goutil"
 	"go-spring.org/stdlib/randutil"
+	"go-spring.org/stdlib/timeutil"
 )
 
 // watchCore owns the whole watch side of the provider: the listener
@@ -141,7 +142,7 @@ func (w *watchCore) registerWatch(cli nacosClient, cs configSource) {
 // shutting down: the change is dropped instead of firing a refresh no one will
 // consume (on a dead context, no less).
 func listen(ctx context.Context, cli nacosClient, cs configSource) error {
-	return cli.ListenConfig(vo.ConfigParam{
+	return cli.ListenConfig(ctx, vo.ConfigParam{
 		DataId: cs.dataID,
 		Group:  cs.group,
 		OnChange: func(namespace, group, dataId, data string) {
@@ -178,10 +179,8 @@ func retryListen(ctx context.Context, cli nacosClient, cs configSource) {
 			log.Error(ctx, starterTag, err, "nacos listen config failed; it will not hot-reload until the listen succeeds")
 		}
 		failures++
-		select {
-		case <-ctx.Done():
+		if !timeutil.Sleep(ctx, time.Duration(cs.retryMs)*time.Millisecond) {
 			return
-		case <-time.After(time.Duration(cs.retryMs) * time.Millisecond):
 		}
 	}
 }

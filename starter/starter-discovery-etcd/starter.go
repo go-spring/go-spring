@@ -52,9 +52,9 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	etcdstarter "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
-	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
 func init() {
@@ -131,7 +131,7 @@ type etcdBackend struct {
 	// only the narrow seams (client.go); the control-plane calls that have no
 	// behaviour worth faking — the health probe's Status and the bean
 	// destructor's Close — stay here, on the real client.
-	cli *clientv3.Client
+	cli *etcdstarter.Client
 
 	// endpoints is the block's dial list; kept for the health probe, which
 	// targets the first endpoint.
@@ -152,30 +152,18 @@ func newEtcdBackend(c EtcdConfig, name string, discFactory discovery.ObserverFac
 	if len(c.Endpoints) == 0 {
 		return nil, errutil.Explain(nil, "discovery-etcd: endpoints is required")
 	}
-	tlsCfg, err := c.TLS.BuildClient()
-	if err != nil {
-		return nil, errutil.Explain(err, "discovery-etcd: build TLS")
-	}
-	cli, err := clientv3.New(clientv3.Config{
-		Endpoints:   c.Endpoints,
-		Username:    c.Username,
-		Password:    c.Password,
-		DialTimeout: c.DialTimeout,
-		TLS:         tlsCfg,
-	})
+	cli, err := etcdstarter.New(c.Settings)
 	if err != nil {
 		log.Error(context.Background(), starterTag, err, "create etcd client failed", log.Strings("endpoints", c.Endpoints))
 		return nil, errutil.Explain(err, "discovery-etcd: failed to create etcd client")
 	}
 	if c.Ping {
-		ctx, cancel := context.WithTimeout(context.Background(), c.DialTimeout)
-		defer cancel()
-		if _, err := cli.Status(ctx, c.Endpoints[0]); err != nil {
+		if err := cli.Probe(context.Background(), c.Endpoints[0], c.DialTimeout); err != nil {
 			_ = cli.Close()
-			return nil, errutil.Explain(err, "discovery-etcd: startup probe failed for %s", c.Endpoints[0])
+			return nil, err
 		}
 	}
-	kv := etcdClient{cli}
+	kv := cli
 	obs, err := discFactory.New(obsSystem, name)
 	if err != nil {
 		_ = cli.Close()

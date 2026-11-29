@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.ratelimit.redis",
+  "title": "spring.redis-ratelimit",
   "type": "object",
-  "description": "The Redis-backed counter store's single block. Its presence turns the starter on; client names the *goredis.Client bean whose Redis instance holds the shared rate-limit budgets. No other key belongs under spring.ratelimit.redis.",
+  "description": "The Redis-backed provider's block. Its presence turns the starter on; client names the *gredis.Client bean whose Redis instance holds the shared rate-limit budgets. No other key belongs under spring.redis-ratelimit.",
   "properties": {
     "client": {
       "type": "string",
-      "description": "Name of the *goredis.Client bean (provided by starter-go-redis under spring.go-redis.instances.<name>) whose Redis instance backs the shared counters. Required; an empty value fails wiring."
+      "description": "Name of the *gredis.Client bean (provided by starter-redigo under spring.redis.<name>) whose Redis instance backs the shared counters. Required; an empty value fails wiring."
     }
   },
   "required": [

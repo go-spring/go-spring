@@ -1,5 +1,5 @@
 // Package user provides a GORM-backed implementation of the user repository,
-// with go-redis used as a read-through cache for FindByID.
+// with the redigo client used as a read-through cache for FindByID.
 // Delete this package (and its starter imports) if you don't need a database.
 package user
 
@@ -12,7 +12,7 @@ import (
 
 	"GS_PROJECT_MODULE/internal/domain/user"
 
-	"github.com/redis/go-redis/v9"
+	"go-spring.org/cloud/redis"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 	"gorm.io/gorm"
@@ -68,9 +68,9 @@ func (r *Repo) FindByID(userID int64) (*user.User, error) {
 	key := cacheKey(userID)
 
 	// 1. Try cache.
-	if data, err := r.Redis.Get(ctx, key).Bytes(); err == nil {
+	if data, err := r.Redis.Get(ctx, key).Result(); err == nil {
 		var po userPO
-		if json.Unmarshal(data, &po) == nil {
+		if json.Unmarshal([]byte(data), &po) == nil {
 			return po.toDomain(), nil
 		}
 	}
@@ -86,7 +86,7 @@ func (r *Repo) FindByID(userID int64) (*user.User, error) {
 
 	// 3. Populate cache (best-effort).
 	if data, err := json.Marshal(po); err == nil {
-		_ = r.Redis.Set(ctx, key, data, cacheTTL).Err()
+		_, _ = r.Redis.Set(ctx, key, data).Ex(int64(cacheTTL / time.Second)).Result()
 	}
 	return po.toDomain(), nil
 }
@@ -99,6 +99,6 @@ func (r *Repo) Save(u *user.User) error {
 	}
 	u.ID = po.ID
 	// Invalidate any stale cache entry (best-effort).
-	_ = r.Redis.Del(context.Background(), cacheKey(u.ID)).Err()
+	_, _ = r.Redis.Del(context.Background(), cacheKey(u.ID)).Result()
 	return nil
 }

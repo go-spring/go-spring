@@ -7,10 +7,11 @@ against the starter source (`starter.go`, `config.go`, `tokensource.go`, `authco
 [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749) grant definitions** — everything
 below is go-spring's increment: binding, beans, tracing, resilience wiring.
 
-**Activation**: two independent prefix groups. Any `spring.oauth2.client.instances.<name>.*` key
-activates the client-credentials group (multi-instance: one `<name>` = one `*http.Client` +
-one `*TokenSource`); any `spring.oauth2.authcode.instances.<name>.*` key registers one `*oauth2.Config`
-per entry. No `enabled` key for either.
+**Activation**: two independent prefix groups. Under `spring.oauth2.client`, the prefix
+names the implementation, so every entry is an instance (multi-instance: one `<name>`
+= one `*http.Client` + one `*TokenSource`); there is no `backend` discriminator. Any
+`spring.oauth2.authcode.instances.<name>.*`
+key registers one `*oauth2.Config` per entry. No `enabled` key for either.
 
 ---
 
@@ -81,13 +82,13 @@ func main() {
 
 ```properties
 # --- client-credentials instance "downstream" (activates the group) -----------
-spring.oauth2.client.instances.downstream.client-id=demo-client
-spring.oauth2.client.instances.downstream.client-secret=demo-secret
-spring.oauth2.client.instances.downstream.token-url=https://auth.example.com/oauth/token
-spring.oauth2.client.instances.downstream.scopes=read,write
-spring.oauth2.client.instances.downstream.auth-style=header
-spring.oauth2.client.instances.downstream.timeout=5s
-spring.oauth2.client.instances.downstream.endpoint-params.audience=https://api.example.com
+spring.oauth2.client.downstream.client-id=demo-client
+spring.oauth2.client.downstream.client-secret=demo-secret
+spring.oauth2.client.downstream.token-url=https://auth.example.com/oauth/token
+spring.oauth2.client.downstream.scopes=read,write
+spring.oauth2.client.downstream.auth-style=header
+spring.oauth2.client.downstream.timeout=5s
+spring.oauth2.client.downstream.endpoint-params.audience=https://api.example.com
 
 # --- authorization_code instance "login" (activates the authcode group) -------
 spring.oauth2.authcode.instances.login.client-id=web-client
@@ -157,13 +158,14 @@ gs.Run()
         (plain clients fail the io.Closer assertion and release nothing)
 ```
 
-`OnProperty("spring.oauth2.client")` is a prefix check: any `spring.oauth2.client.instances.<name>.<k>`
-key fires the module, and each sub-map entry under the prefix becomes one instance
-(`conf.BindEach`). That is why there is no `enabled` key.
+`OnProperty("spring.oauth2.client")` is a prefix check: any key under that family fires the
+module. `conf.BindEach` then binds EVERY entry under the prefix — the prefix names the
+implementation, so there is no `backend` discriminator and nothing to skip. That is why there
+is no `enabled` key.
 
 ### 2.2 What is wired where — the two beans, precisely
 
-For one `spring.oauth2.client.instances.<name>` entry the starter builds **two beans sharing the
+For one `spring.oauth2.client.<name>` entry the starter builds **two beans sharing the
 name** (bean identity is type + name):
 
 | Bean | Token machinery | Tracing | Resilience | Destroy |
@@ -212,7 +214,7 @@ resilience. You call `AuthCodeURL(state)` and `Exchange(ctx, code)` yourself; th
 
 ## 3. Per-key behavior reference
 
-### 3.1 `spring.oauth2.client.instances.<name>.*` — 7 keys
+### 3.1 `spring.oauth2.client.<name>.*` — 7 keys
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
@@ -301,7 +303,7 @@ time. No restart.
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | Boot fails "expr … != ''" | empty `client-id`/`client-secret`/`token-url` on a client entry | Fill them or remove the entry. |
-| Starter totally inert | no `spring.oauth2.client.instances.*` key at all (prefix activation) | Add at least one instance block. |
+| Starter totally inert | no `spring.oauth2.client.*` key at all (prefix activation) | Add at least one instance block. |
 | Injected client nil / "no bean" | autowire name mismatch (bean name = instance `<name>`) | Match `autowire:"<name>"` to the config key. |
 | 401 from downstream, token fine | downstream expects different scheme or audience | Check `endpoint-params` (audience) and `scopes`. |
 | Token fetch 401 | `auth-style` disagrees with the IdP | Try `header` (Basic) — most common requirement. |

@@ -28,12 +28,14 @@
 // Only the WIDTH of a budget changes, never what it covers: the scope is still
 // the target's label.
 //
-// The store reuses the *gredis.Client bean a redis starter publishes under
-// spring.go-redis.instances.<name>, named by the starter's one property (it is
-// injected as a Lazy slot — see setup):
+// The block lives at ${spring.redis-ratelimit}: the name says both the
+// capability (rate limiting) and the implementation (Redis), and fixes the one
+// shared counter store per process — the strategy rules select by kind. It reuses the
+// *gredis.Client bean a redis starter publishes under spring.redis.<client> (it
+// is injected as a Lazy slot):
 //
 //	import _ "go-spring.org/starter-ratelimit-redis"
-//	# spring.ratelimit.redis.client=cache
+//	# spring.redis-ratelimit.client=cache
 //
 // The rate-limit knobs themselves (rate-limit/burst/algorithm/window/
 // rate-limit-max-wait) are ratelimit.Policy fields on the governance rule
@@ -53,47 +55,32 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
-	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
-	gs.Module(configured, setup)
-}
-
-// configured turns the starter on when its block is present. An imported but
-// unconfigured starter contributes nothing, so each executor keeps counting in
-// its own budget — limiting stays per-replica until the application asks for a
-// shared one.
-var configured = gs.OnProperty("spring.ratelimit.redis")
-
-// setup binds ${spring.ratelimit.redis} and contributes the Redis-backed store.
-// It is a gs.Module, not a plain bean, because the block's presence is the
-// switch: the module's condition gates the contribution, and setup binds the
-// block before providing the bean.
-func setup(r gs.BeanProvider, p flatten.Storage) error {
-	var c Config
-	if err := conf.Bind(p, &c, "${spring.ratelimit.redis}"); err != nil {
-		return err
-	}
-	// Fail fast: an empty client would otherwise surface only at the first
-	// protected call — as a limiting decision made by the wrong store.
-	if c.Client == "" {
-		return errutil.Explain(nil, "ratelimit-redis: missing required property %q", "spring.ratelimit.redis.client")
-	}
-	log.Debug(context.Background(), log.TagAppDef, "contributing redis rate-limit counters", func() []log.Field {
-		return []log.Field{log.String("client", c.Client)}
+	// The block's presence is the switch: the module's condition gates the
+	// contribution, and the body binds the block before providing the bean. An
+	// imported but unconfigured starter contributes nothing, so each executor
+	// keeps counting in its own budget — limiting stays per-replica until the
+	// application asks for a shared one.
+	gs.Module(gs.OnProperty("spring.redis-ratelimit"), func(r gs.BeanProvider, p flatten.Storage) error {
+		var c Config
+		if err := conf.Bind(p, &c, "${spring.redis-ratelimit}"); err != nil {
+			return err
+		}
+		log.Debug(context.Background(), log.TagAppDef, "contributing redis rate-limit counters", func() []log.Field {
+			return []log.Field{log.String("client", c.Client)}
+		})
+		// TagArg names the *gredis.Client bean — the seam that ties the limiter to
+		// one Redis instance. It arrives as a Lazy slot because the client's own
+		// governance needs this provider (the store rides the governed path), so a
+		// direct *gredis.Client parameter would be a construction cycle: the slot is
+		// recorded now and filled once wiring completes. Algorithms() lists the
+		// kinds a rule may name ("redis:token-bucket").
+		r.Provide(func(client gs.Lazy[*gredis.Client]) (ratelimit.Provider, error) {
+			return gredis.NewRateLimitProvider(client)
+		}, gs.TagArg(c.Client)).Name(gredis.TokenBucketLimiter).Caller(1)
+		return nil
 	})
-	// TagArg names the *gredis.Client bean — the seam that ties the limiter to
-	// one Redis instance. It arrives as a Lazy slot because the client's own
-	// governance needs this provider (the store rides the governed path), so a
-	// direct *gredis.Client parameter would be a construction cycle: the slot is
-	// recorded now and filled once wiring completes. The provider's Algorithms()
-	// lists the kinds a rule may name ("redis:token-bucket"); the bean name is
-	// diagnostic. The Factory collects these providers and rejects a rule whose
-	// kind has none.
-	r.Provide(func(client gs.Lazy[*gredis.Client]) (ratelimit.Provider, error) {
-		return gredis.NewRateLimitProvider(client)
-	}, gs.TagArg(c.Client)).Name(gredis.TokenBucketLimiter).Caller(1)
-	return nil
 }

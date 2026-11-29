@@ -10,7 +10,7 @@
 ## 触及的位置
 
 - 仓库根 `starter-<name>/`(独立 Go module,自带 `go.mod`)
-- 参考现有同形态 starter(`starter-gin` / `starter-go-redis` / `starter-gorm-mysql`)的目录与 Bean 注册方式
+- 参考现有同形态 starter(`starter-gin` / `starter-redigo` / `starter-gorm-mysql`)的目录与 Bean 注册方式
 - 发布/注册:`go-import` 与 release 脚本需登记新 starter
 
 ## 工作流程

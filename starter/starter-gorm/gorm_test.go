@@ -165,11 +165,10 @@ func TestOpenLifecycle(t *testing.T) {
 		MaxIdleConns: 1,
 		PingTimeout:  time.Second,
 	}, Options{
-		Engine:         "fake",
-		Service:        "gorm:fake:life",
-		Center:         testCenter(t),
-		ObserveEnabled: true, // exercises the observe plugin + resilience callbacks path
-		Closers:        []func(){func() { closerRan = true }},
+		Engine:  "fake",
+		Service: "gorm:fake:life",
+		Center:  testCenter(t),
+		Closers: []func(){func() { closerRan = true }},
 	})
 	assert.Error(t, err).Nil("open")
 	defer func() { _ = db.Destroy() }()

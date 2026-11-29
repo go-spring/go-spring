@@ -19,7 +19,6 @@ package StarterHTTPClient
 import (
 	"context"
 	"net/http"
-	"reflect"
 	"testing"
 
 	"go-spring.org/cloud/governance/dataplane/inbound/admission"
@@ -37,7 +36,6 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/spring/gs"
-	"go-spring.org/stdlib/httpclt"
 )
 
 // TestDefaultDriverFallback proves assembleTransport falls back to the bundled
@@ -168,8 +166,8 @@ func TestCustomDriverReceivesResolvedBackend(t *testing.T) {
 	nacos, consul := &stubDiscovery{}, &stubDiscovery{}
 	var drv recordingDriver
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.http-client.instances.demo.service-name", "user-svc")
-		app.Property("spring.http-client.instances.demo.discovery", "nacos")
+		app.Property("spring.http-client.demo.service-name", "user-svc")
+		app.Property("spring.http-client.demo.discovery", "nacos")
 		app.Provide(func() discovery.Discovery { return nacos }).Name("nacos")
 		app.Provide(func() discovery.Discovery { return consul }).Name("consul")
 		app.Provide(func() Driver { return &drv })
@@ -199,7 +197,7 @@ func TestCustomDriverReceivesResolvedBackend(t *testing.T) {
 func TestCustomDriverReceivesGovernanceBeans(t *testing.T) {
 	var drv recordingDriver
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.http-client.instances.demo.addr", "10.0.0.1:8080")
+		app.Property("spring.http-client.demo.addr", "10.0.0.1:8080")
 		app.Provide(func() Driver { return &drv })
 	}).RunTest(t, func(ts *struct {
 		DT  *dispatchTransport   `autowire:""`
@@ -223,14 +221,14 @@ func TestCustomDriverReceivesGovernanceBeans(t *testing.T) {
 }
 
 // TestDriverBeanNamedSelection proves the per-entry
-// ${spring.http-client.instances.<name>.driver} key selects a Driver bean by
+// ${spring.http-client.<name>.driver} key selects a Driver bean by
 // NAME: with two Driver beans in the container, the entry cites one and its
 // transport is assembled through exactly that one.
 func TestDriverBeanNamedSelection(t *testing.T) {
 	var first, second recordingDriver
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.http-client.instances.demo.addr", "10.0.0.1:8080")
-		app.Property("spring.http-client.instances.demo.driver", "corp")
+		app.Property("spring.http-client.demo.addr", "10.0.0.1:8080")
+		app.Property("spring.http-client.demo.driver", "corp")
 		app.Provide(func() Driver { return &first }).Name("plain")
 		app.Provide(func() Driver { return &second }).Name("corp")
 	}).RunTest(t, func(ts *struct {
@@ -250,10 +248,10 @@ func TestDriverBeanNamedSelection(t *testing.T) {
 func TestDriverSelectionIsPerEntry(t *testing.T) {
 	var first, second recordingDriver
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.http-client.instances.one.addr", "10.0.0.1:8080")
-		app.Property("spring.http-client.instances.one.driver", "plain")
-		app.Property("spring.http-client.instances.two.addr", "10.0.0.2:8080")
-		app.Property("spring.http-client.instances.two.driver", "corp")
+		app.Property("spring.http-client.one.addr", "10.0.0.1:8080")
+		app.Property("spring.http-client.one.driver", "plain")
+		app.Property("spring.http-client.two.addr", "10.0.0.2:8080")
+		app.Property("spring.http-client.two.driver", "corp")
 		app.Provide(func() Driver { return &first }).Name("plain")
 		app.Provide(func() Driver { return &second }).Name("corp")
 	}).RunTest(t, func(ts *struct {
@@ -272,8 +270,8 @@ func TestDriverSelectionIsPerEntry(t *testing.T) {
 // wiring instead of one silently shadowing the other.
 func TestDuplicateTargetsRejected(t *testing.T) {
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.http-client.instances.one.addr", "10.0.0.1:8080")
-		app.Property("spring.http-client.instances.two.addr", "10.0.0.1:8080")
+		app.Property("spring.http-client.one.addr", "10.0.0.1:8080")
+		app.Property("spring.http-client.two.addr", "10.0.0.1:8080")
 	}).RunTest(t, func(ts *struct {
 		DT *dispatchTransport `autowire:"?"`
 	}) {
@@ -283,15 +281,15 @@ func TestDuplicateTargetsRejected(t *testing.T) {
 	})
 }
 
-// TestBucketNamesAreLegalInstanceNames is the regression for the collision class
-// the two-bucket namespace removes: an instance may be named after a bucket
-// ("instances", "default") or after a family-wide key ("driver"), because
-// instance names live in their own bucket and there are no reserved words.
-func TestBucketNamesAreLegalInstanceNames(t *testing.T) {
+// TestReservedLookingNamesAreLegalInstanceNames pins that instance names are not
+// a reserved namespace: an entry may be named "driver", "default" or
+// "instances", because the entry name is the key segment and the fields live
+// beneath it.
+func TestReservedLookingNamesAreLegalInstanceNames(t *testing.T) {
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.http-client.instances.driver.addr", "10.0.0.9:80")
-		app.Property("spring.http-client.instances.default.addr", "10.0.0.7:80")
-		app.Property("spring.http-client.instances.instances.addr", "10.0.0.6:80")
+		app.Property("spring.http-client.driver.addr", "10.0.0.9:80")
+		app.Property("spring.http-client.default.addr", "10.0.0.7:80")
+		app.Property("spring.http-client.instances.addr", "10.0.0.6:80")
 	}).RunTest(t, func(ts *struct {
 		DT *dispatchTransport `autowire:""`
 	}) {
@@ -304,46 +302,4 @@ func TestBucketNamesAreLegalInstanceNames(t *testing.T) {
 			}
 		}
 	})
-}
-
-// TestFamilyDefaultDriver proves ${spring.http-client.default.driver} is the
-// family-wide fallback: an instance that names no driver of its own uses it.
-func TestFamilyDefaultDriver(t *testing.T) {
-	var corp recordingDriver
-	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.http-client.default.driver", "corp")
-		app.Property("spring.http-client.instances.one.addr", "10.0.0.1:8080")
-		app.Property("spring.http-client.instances.two.addr", "10.0.0.2:8080")
-		app.Provide(func() Driver { return &corp }).Name("corp")
-	}).RunTest(t, func(ts *struct {
-		DT *dispatchTransport `autowire:""`
-	}) {
-		if ts.DT == nil {
-			t.Fatal("expected a wired dispatch transport")
-		}
-		if !corp.called {
-			t.Fatal("expected the family-wide default driver to assemble the instances")
-		}
-	})
-}
-
-// TestDefaultsAloneDoNotActivate proves the starter stays out of the process when
-// only family-wide defaults are set: ${spring.http-client.default} configures no
-// client, so it must not take over httpclt.DoRequest with an empty route table.
-func TestDefaultsAloneDoNotActivate(t *testing.T) {
-	prev := httpclt.DoRequest
-	defer func() { httpclt.DoRequest = prev }()
-
-	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.http-client.default.driver", "corp")
-	}).RunTest(t, func(ts *struct {
-		DT *dispatchTransport `autowire:"?"`
-	}) {
-		if ts.DT != nil {
-			t.Fatal("expected no dispatch transport when only defaults are configured")
-		}
-	})
-	if reflect.ValueOf(httpclt.DoRequest).Pointer() != reflect.ValueOf(prev).Pointer() {
-		t.Fatal("expected httpclt.DoRequest to be left alone")
-	}
 }

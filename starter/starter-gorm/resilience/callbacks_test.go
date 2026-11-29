@@ -125,6 +125,37 @@ func TestRunGuardConstraintNeverTripsBreaker(t *testing.T) {
 	assert.Number(t, calls).Equal(2)
 }
 
+// TestRunGuardLocalVerdictNeverTripsBreaker proves gorm's own refusals — a
+// statement gorm never sent — are no evidence against the database, while the
+// caller still receives the error.
+func TestRunGuardLocalVerdictNeverTripsBreaker(t *testing.T) {
+	exec := newExec(t, resilience.BreakerPolicy{ErrorThreshold: 1, OpenDuration: time.Hour})
+	defer func() { _ = exec.Close() }()
+
+	call := func() error {
+		return runGuard(context.Background(), exec, chain.Operation{Service: "svc"}, nil,
+			func(context.Context) error { return gorm.ErrMissingWhereClause })
+	}
+	for range 5 {
+		err := call()
+		assert.Error(t, err).Is(gorm.ErrMissingWhereClause)
+		assert.That(t, chain.IsAnswerError(err)).True("the verdict is marked for the health layers")
+	}
+	// The breaker never opened.
+	assert.Error(t, runGuard(context.Background(), exec, chain.Operation{Service: "svc"}, nil,
+		func(context.Context) error { return nil })).Nil()
+}
+
+func TestIsLocalVerdict(t *testing.T) {
+	for _, sentinel := range localSentinels {
+		assert.That(t, isLocalVerdict(sentinel)).True()
+	}
+	assert.That(t, isLocalVerdict(errors.New("connection reset"))).False()
+	// Record-not-found is a normal RESULT, not a local refusal: it belongs to
+	// AsSuccess, and must not be swallowed into this predicate.
+	assert.That(t, isLocalVerdict(gorm.ErrRecordNotFound)).False()
+}
+
 func TestIsConstraintVerdict(t *testing.T) {
 	driverErr := errors.New("constraint")
 	for _, verdict := range []error{
