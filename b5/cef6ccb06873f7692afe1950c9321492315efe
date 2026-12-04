@@ -1,0 +1,103 @@
+starter/experimental/starter-grpc-server/USAGE.md
+  s_9aa639fcd537a2::t_89cc5119c913fc 139,333
+starter/experimental/starter-grpc-server/USAGE_CN.md
+  s_9aa639fcd537a2::t_23614f55deb30b 147,336
+starter/experimental/starter-hertz/USAGE.md
+  s_9aa639fcd537a2::t_9f84e643f755e1 145,173,316
+starter/experimental/starter-hertz/USAGE_CN.md
+  s_9aa639fcd537a2::t_2ef2853544dab8 141,169,304
+starter/experimental/starter-kitex/USAGE.md
+  s_9aa639fcd537a2::t_21336843dd592e 295
+starter/experimental/starter-kitex/USAGE_CN.md
+  s_9aa639fcd537a2::t_16f64f0861b897 284
+starter/experimental/starter-neo4j/USAGE.md
+  s_9aa639fcd537a2::t_ac81d289cfe61c 417
+starter/experimental/starter-neo4j/USAGE_CN.md
+  s_9aa639fcd537a2::t_1d5cf0750d7d24 391
+starter/experimental/starter-thrift/USAGE.md
+  s_9aa639fcd537a2::t_815a2a3b8d07c0 185,312
+starter/experimental/starter-thrift/USAGE_CN.md
+  s_9aa639fcd537a2::t_366758b5de2ce5 180,304
+starter/experimental/starter-transaction-tcc/USAGE.md
+  s_9aa639fcd537a2::t_4baf4a66bd96d0 207
+starter/experimental/starter-transaction-tcc/USAGE_CN.md
+  s_9aa639fcd537a2::t_cbcb6cd75e68a1 222
+starter/experimental/starter-trpc/USAGE.md
+  s_9aa639fcd537a2::t_f7704f727cf3fb 120,301
+starter/experimental/starter-trpc/USAGE_CN.md
+  s_9aa639fcd537a2::t_586a5a98ffab74 117,293
+starter/starter-elasticsearch/USAGE.md
+  s_9aa639fcd537a2::t_f436fcfb6470bd 129,139,358
+starter/starter-elasticsearch/USAGE_CN.md
+  s_9aa639fcd537a2::t_68e0a58cfed4e9 136,146,348
+starter/starter-gin/USAGE.md
+  s_9aa639fcd537a2::t_b54651b011068a 129,145,292
+starter/starter-gorm-clickhouse/USAGE.md
+  s_9aa639fcd537a2::t_7853967c0d6266 326
+starter/starter-gorm-clickhouse/USAGE_CN.md
+  s_9aa639fcd537a2::t_fb6fd2091af321 321
+starter/starter-gorm-mysql/USAGE.md
+  s_9aa639fcd537a2::t_b3b3708badea5f 127,151,231
+starter/starter-gorm-mysql/USAGE_CN.md
+  s_9aa639fcd537a2::t_5d673a3f9b11fd 127,151,231
+starter/starter-gorm-postgres/USAGE.md
+  s_9aa639fcd537a2::t_aba29adc215e29 119,133,212
+starter/starter-gorm-postgres/USAGE_CN.md
+  s_9aa639fcd537a2::t_d6f06242f5f427 118,132,209
+starter/starter-gorm-sqlserver/USAGE.md
+  s_9aa639fcd537a2::t_5eb346cd690b53 321
+starter/starter-gorm-sqlserver/USAGE_CN.md
+  s_9aa639fcd537a2::t_76596ef358d109 312
+starter/starter-http-client/USAGE.md
+  s_9aa639fcd537a2::t_f0bf0c6bd2cfc1 390
+starter/starter-http-client/USAGE_CN.md
+  s_9aa639fcd537a2::t_b0a546d9dd4a13 366
+starter/starter-mongodb/USAGE.md
+  s_9aa639fcd537a2::t_3cb828427c8f53 153,163,384
+starter/starter-mongodb/USAGE_CN.md
+  s_9aa639fcd537a2::t_84587ac67924be 148,158,355
+starter/starter-otel/README.md
+  s_9aa639fcd537a2::t_32f200a516bd37 132
+starter/starter-otel/README_CN.md
+  s_9aa639fcd537a2::t_0f06c79ea8b137 125
+starter/starter-otel/USAGE.md
+  s_9aa639fcd537a2::t_e5c5ed97916993 336,406,410,444
+starter/starter-otel/USAGE_CN.md
+  s_9aa639fcd537a2::t_3e878560809b6d 320,389,393,426
+starter/starter-rocketmq/USAGE.md
+  s_9aa639fcd537a2::t_2cbacd596b8aaa 129,153,365
+starter/starter-rocketmq/USAGE_CN.md
+  s_9aa639fcd537a2::t_7683ea55abdb88 129,153,347
+starter/starter-scheduler/USAGE.md
+  s_9aa639fcd537a2::t_246dbe22bcb4b4 147,190
+starter/starter-scheduler/USAGE_CN.md
+  s_9aa639fcd537a2::t_5615b62696cc7d 137,175
+KNOWN_ISSUES.md
+  s_9aa639fcd537a2::t_8186b24a815221 87
+starter/starter-otel/metric/prometheus/exporter.go
+  s_9aa639fcd537a2::t_adc2032a20b902 79
+starter/starter-otel/metric/provider.go
+  s_9aa639fcd537a2::t_8ff349885f655a 49
+starter/starter-bigcache/USAGE.md
+  s_9aa639fcd537a2::t_8a1b78a472cb4f 360,366,374
+starter/starter-bigcache/USAGE_CN.md
+  s_9aa639fcd537a2::t_b9753d8680335f 332-333,339,347
+starter/starter-otel/schema.json
+  s_9aa639fcd537a2::t_030fa64f683e1b 66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "b5cef6ccb06873f7692afe1950c9321492315efe",
+  "prompts": {},
+  "sessions": {
+    "s_9aa639fcd537a2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3cfb9b87-f826-4694-875e-e6b7c6ff6c20",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
