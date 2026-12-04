@@ -1,0 +1,31 @@
+starter/experimental/starter-hertz/middleware.go
+  s_9aa639fcd537a2::t_36a19d16d84f3b 155,162
+starter/starter-echo/server_policy.go
+  s_9aa639fcd537a2::t_a8ab072f204791 96,137,146
+starter/starter-gin/fault_class_test.go
+  s_9aa639fcd537a2::t_8a421dda127275 73
+starter/starter-gin/server_policy.go
+  s_9aa639fcd537a2::t_2d8f3117c0eaba 90,96
+starter/starter-http-server/server_policy.go
+  s_9aa639fcd537a2::t_d330a9a3e12a8e 81,113
+cloud/governance/dataplane/inbound/render.go
+  s_9aa639fcd537a2::t_808db98a4c6465 1-50
+scripts/check-all.sh
+  s_9aa639fcd537a2::t_e2a933f0e0bd58 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "a2ee70bdd3611cc028fc93681a776aa5f8783aa3",
+  "prompts": {},
+  "sessions": {
+    "s_9aa639fcd537a2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3cfb9b87-f826-4694-875e-e6b7c6ff6c20",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
