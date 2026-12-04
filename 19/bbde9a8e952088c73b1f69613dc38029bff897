@@ -1,0 +1,21 @@
+gs/gs-schema/README.md
+  s_9aa639fcd537a2::t_e94d077c403d53 47-48
+scripts/check-schemas.sh
+  s_9aa639fcd537a2::t_fe9a55882683e4 1-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "19bbde9a8e952088c73b1f69613dc38029bff897",
+  "prompts": {},
+  "sessions": {
+    "s_9aa639fcd537a2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3cfb9b87-f826-4694-875e-e6b7c6ff6c20",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
