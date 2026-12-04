@@ -1,0 +1,149 @@
+gs/gs-schema/README.md
+  s_9aa639fcd537a2::t_967032f9c903fd 1-62
+gs/gs-schema/go.mod
+  s_9aa639fcd537a2::t_5b3394ead78b3e 1-10
+gs/gs-schema/go.sum
+  s_9aa639fcd537a2::t_9f9f87996ef9c4 1-8
+gs/gs-schema/main.go
+  s_9aa639fcd537a2::t_6b84650b99e74b 1-1013
+starter/experimental/starter-ants/schema.json
+  s_9aa639fcd537a2::t_13abd0a820551d 3-38,40-42
+starter/experimental/starter-asynq/schema.json
+  s_9aa639fcd537a2::t_c28098dd60aab3 3-44,47-85,87-92,94-99
+starter/experimental/starter-batch-redis/schema.json
+  s_9aa639fcd537a2::t_c1e14a26d9f20f 7-8,11-12,16-18,21-23,25-34
+starter/experimental/starter-casbin/schema.json
+  s_9aa639fcd537a2::t_688d7f881323d8 3-28,30-35
+starter/experimental/starter-grpc-server/schema.json
+  s_9aa639fcd537a2::t_569a40a79d3b6f 5,9,11,13-20,24-25,27,29-30,32,34-35,37,39-40,42,44,50-51,53-66,70,73-74,76-77,79,82-83,85-86,88-123,125-130
+starter/experimental/starter-hertz/schema.json
+  s_9aa639fcd537a2::t_28181088505a86 5,11-12,15-16,18-28,35-36,42,44-45,50-51,53-57,61,67,69,73-77,83,86,88,90-91,96-97,100-101,103-140,145-146,151-156,159,161,164-165,167-168,170-171,173,176-177,179-195,197-200,202-219,221-227,229-234
+starter/experimental/starter-kitex/schema.json
+  s_9aa639fcd537a2::t_e11f3cbec81b92 5,9-11,13-14,17-18,20-22,24-26,28-29,31-41,44-45,47-49,51-53,55-56,58-64
+starter/experimental/starter-mail/schema.json
+  s_9aa639fcd537a2::t_170ce75534fa2b 3-85,87-106,108-114,116-121
+starter/experimental/starter-neo4j/schema.json
+  s_9aa639fcd537a2::t_ea913e7340d4e3 3-95,97-146,148-158,160-165
+starter/experimental/starter-oauth2-client/schema.json
+  s_9aa639fcd537a2::t_206f403ba610ec 3-36,39-68,70-75,77-88,90-97
+starter/experimental/starter-oauth2-resource-server/schema.json
+  s_9aa639fcd537a2::t_e7a52b0978b4da 3-13,15-65,67-69
+starter/experimental/starter-s3/schema.json
+  s_9aa639fcd537a2::t_e353e6f0a01bbf 3-90,92-113,115-122
+starter/experimental/starter-security-jwt/schema.json
+  s_9aa639fcd537a2::t_3e80741ca785e9 3-13,15-70,72-74
+starter/experimental/starter-session-redis/schema.json
+  s_9aa639fcd537a2::t_1c79177b911d8e 3-13,15-20
+starter/experimental/starter-swagger/schema.json
+  s_9aa639fcd537a2::t_c9876d49161ec3 4-8,10-12,15-17,20-22,24-27
+starter/experimental/starter-tdengine/schema.json
+  s_9aa639fcd537a2::t_47817c2d388427 3-90,92-98,100-105
+starter/experimental/starter-thrift/schema.json
+  s_9aa639fcd537a2::t_0a1944a4665940 5,8-11,13,15,17-20,24,27-28,30-31,33,36-37,39-40,42-85,87-92
+starter/experimental/starter-transaction-at-gorm/schema.json
+  s_9aa639fcd537a2::t_df2d4860f3adf3 5-7,10-12,14-17
+starter/experimental/starter-transaction-gorm/schema.json
+  s_9aa639fcd537a2::t_02a76ed43820de 4
+starter/experimental/starter-transaction-saga/schema.json
+  s_9aa639fcd537a2::t_5411ca698d247d 5-7,10-12,14-17
+starter/experimental/starter-transaction-seata-gorm/schema.json
+  s_9aa639fcd537a2::t_8fb5e52975dd1c 5-8,10-13,15-23,26-28,30-33,35-38,41-48,51-53,55-58,60-63,65-67,70-72,75-77,79-147,150-155
+starter/experimental/starter-transaction-seata/schema.json
+  s_9aa639fcd537a2::t_9b4589bd5fc698 5-7,9-17,21-22,25,28-30,33-40,42-48,51-57
+starter/experimental/starter-transaction-tcc/schema.json
+  s_9aa639fcd537a2::t_7b725c4ba08097 5-7,10-12,14-17
+starter/experimental/starter-trpc/schema.json
+  s_9aa639fcd537a2::t_3c84669b44f38c 5-6,9-12,14-21,23-26,30,32-37,39,41-46,48-49,51-58,60-66
+starter/experimental/starter-webhook/schema.json
+  s_9aa639fcd537a2::t_96ecd3901b79c8 3-23,25-30
+starter/experimental/starter-xxljob/schema.json
+  s_9aa639fcd537a2::t_d6d0f9301e0ef3 3-13,15-41,43-48
+starter/starter-actuator/schema.json
+  s_9aa639fcd537a2::t_ef4a4a3b667e29 4-26,29-44,46-49,51-54,56-61
+starter/starter-bigcache/schema.json
+  s_9aa639fcd537a2::t_e61b74d11855d0 3-43,45-47
+starter/starter-cassandra/schema.json
+  s_9aa639fcd537a2::t_8eeb60beba8e7f 3-34,36-66,69-98,100-139,141-146,148-150
+starter/starter-discovery-consul/schema.json
+  s_9aa639fcd537a2::t_90c531734dce3a 4-7,9-12,14-17,19-22,24-27,29-51,53-56,58-61,63-66,68,70-75,77-80,83-94,96-101
+starter/starter-discovery-etcd/schema.json
+  s_9aa639fcd537a2::t_1fda1c7386401b 4-7,9-12,14-20,22-25,27-30,32-48,50-53,55-58,60-63,65,67-72,74-77,80-91,93-95
+starter/starter-discovery-k8s/schema.json
+  s_9aa639fcd537a2::t_637fd4df5dbd46 4-47,50-51
+starter/starter-discovery-nacos/schema.json
+  s_9aa639fcd537a2::t_f848b6c9a87460 3-68,70-76,78-79,81-84,86-94,96-99,101-103,105-108,111-116,118-120
+starter/starter-discovery-zookeeper/schema.json
+  s_9aa639fcd537a2::t_f78a915ecda567 3-22,24-32,34-45,47-49
+starter/starter-dubbo/schema.json
+  s_9aa639fcd537a2::t_e7ed70c19d5a5e 3,6,8-10,12-19,22-23,25-27,29-31,34-35,37-39,42,44-45,47-81,83-150,153-172,174-293,295-329,332-367,370,372-374
+starter/starter-echo/schema.json
+  s_9aa639fcd537a2::t_01ac7108674dd4 5,8-11,16-17,20-21,23-33,40-41,47,49-50,55-56,58-62,66,72,74,78-82,88,91,93,95-96,101-102,105-106,108-155,160-161,166-171,174,176,179-180,182-183,185-186,188-189,192-193,195-235,237-243,245-250
+starter/starter-elasticsearch/schema.json
+  s_9aa639fcd537a2::t_106dd60bdebef2 3-96,98-121,124-150,152-154
+starter/starter-gin/schema.json
+  s_9aa639fcd537a2::t_766b7ed9e5a48e 5,11-12,15-16,18-24,30-41,43,48-49,53-55,57-58,60-65,67-68,73-74,76-80,84,90,92,96-100,106,109,111,113-119,124-125,128-129,132-155,157-158,163-164,168-169,174-179,182,184,187-188,190-191,193-196,198-238,240-246,248-253
+starter/starter-gorm-clickhouse/schema.json
+  s_9aa639fcd537a2::t_b7c0e1a408b8c9 6-17,21-22,25,27,29-32,34-37,41-42,44-47,49-57,60-62,64-67,69-72,76-77,79-122,124-126
+starter/starter-gorm-mysql/schema.json
+  s_9aa639fcd537a2::t_4caa26a0ab3c0b 6-7,9-12,14-17,19-22,24-27,29,31-32,34-37,41-42,44,46-47,49,51-52,54-57,59-62,64-66,68-71,73-76,78-81,85-86,88-101,103-146,148-154
+starter/starter-gorm-postgres/schema.json
+  s_9aa639fcd537a2::t_c849ba8e061751 4-7,9-12,14-17,20-22,24,26-27,29-32,34,36-37,39,41-42,44,46-47,49-51,53-56,59-61,63-71,74-76,78-83,85-86,88-106,109-146,148-154
+starter/starter-gorm-sqlite/schema.json
+  s_9aa639fcd537a2::t_3ab62c2777d762 4-18,20-32,36-37,39-42,44-69
+starter/starter-gorm-sqlserver/schema.json
+  s_9aa639fcd537a2::t_a4e021763749cc 4-7,9-12,14-17,20-22,25-27,29-32,34-42,46-47,49-52,54-61,64-81,84-86,91-95,97-99,102-104,107-109,111-112,114-117,119-125
+starter/starter-http-client/schema.json
+  s_9aa639fcd537a2::t_4172942c1598eb 3-55,57-58,60-62
+starter/starter-kafka/schema.json
+  s_9aa639fcd537a2::t_3478a7e8ddd695 3-4,6,11-17,21,24-27,31-32,34-38,40-64,66-67,69-107,109-116,118-120,125-137,141-142,144-147,149-195,198,200-221,223-262,264-272,275-276
+starter/starter-lock-consul/schema.json
+  s_9aa639fcd537a2::t_f0304f024ab6ce 5-9,12-13,15-17,20-23,25-28,30-33,35-44,47-78,80-89,91-100
+starter/starter-lock-etcd/schema.json
+  s_9aa639fcd537a2::t_51fc10e6075b13 7-13,16,19-21,23-26,29-30,32-35,37-41,44-75,78-86,88-96
+starter/starter-lock-k8s/schema.json
+  s_9aa639fcd537a2::t_3e1e0a37595723 7-8,10-13,16-18,20-23,25-33
+starter/starter-lock-redis/schema.json
+  s_9aa639fcd537a2::t_d71dac678988b7 7-8,11-12,15-18,21-23,26-28,30-33,35-44
+starter/starter-mongodb/schema.json
+  s_9aa639fcd537a2::t_d32a43d4f14ca3 3-173,175-180
+starter/starter-mqtt/schema.json
+  s_9aa639fcd537a2::t_5205a0b702c1cd 3-4,6,9-108,110-112,115-262,265-266
+starter/starter-nats/schema.json
+  s_9aa639fcd537a2::t_fd25c750766e56 3-4,6-132,136-155,159-164,166,168-211,213-294,296-304,307-308
+starter/starter-otel/schema.json
+  s_9aa639fcd537a2::t_355e426a10e8e7 5-6,8,11-12,15-16,20-21,24-25,27-30,33-34,36-38,43-44,47-49,51-52,54-55,58-92,94-96
+starter/starter-pprof/schema.json
+  s_9aa639fcd537a2::t_b4691fc9dadd07 5-11,14-16,19-21,23-26
+starter/starter-pulsar/schema.json
+  s_9aa639fcd537a2::t_6ffb0ac5da84b8 3-4,6-102,106-141,145-228,230-238,241-242
+starter/starter-rabbitmq/schema.json
+  s_9aa639fcd537a2::t_e1dbb8942bf875 3-4,6,9-30,32-80,82-88,90-92,95-222,225-226
+starter/starter-ratelimit-redis/schema.json
+  s_9aa639fcd537a2::t_8a399f90f762aa 6-8,13-15
+starter/starter-redigo/schema.json
+  s_9aa639fcd537a2::t_468eb192eeec93 6-8,10-13,15-19,21-24,27-29,31-34,38-39,43-55,61-64,67-70,73-76,78-79,84-95,97-118,120-121,123,125-126,128-177,182-187
+starter/starter-rocketmq/schema.json
+  s_9aa639fcd537a2::t_321c37613ab7c6 3-4,6-75,79-123,127-175,177-184,187-188
+starter/starter-websocket-coder/schema.json
+  s_9aa639fcd537a2::t_989eac6c103ee7 7-8,10-16,19-20,26,28-32,34-42
+starter/starter-websocket-gorilla/schema.json
+  s_9aa639fcd537a2::t_1d1d1a6638290f 5-11,14-19,22,24,27-28,31,35,37-39,41-49
+gs/gs-schema/.gitignore
+  s_9aa639fcd537a2::t_5b17dc6552840a 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "15bbbbb4211c428bd64174f23a847f66b7f29e1c",
+  "prompts": {},
+  "sessions": {
+    "s_9aa639fcd537a2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3cfb9b87-f826-4694-875e-e6b7c6ff6c20",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
