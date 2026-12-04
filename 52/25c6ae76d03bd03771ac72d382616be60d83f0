@@ -1,0 +1,61 @@
+cloud/actuator/components/components_test.go
+  s_77970aad9a84df::t_b0ff1ae1d25fc1 1-99
+starter/starter-gorm-mysql/component.go
+  s_77970aad9a84df::t_b7ea1efd1d07b0 1-31
+starter/starter-lock-redis/component.go
+  s_77970aad9a84df::t_6b25104ffbf3eb 1-32
+spring/starter/component_test.go
+  s_77970aad9a84df::t_e7df7829effa46 1-174
+starter/starter-config-file/component.go
+  s_77970aad9a84df::t_f3160b88791c97 1-35
+starter/starter-config-file/starter.go
+  s_77970aad9a84df::t_74403d382ec334 19-22,25
+starter/starter-gorm-mysql/starter.go
+  s_77970aad9a84df::t_2e821774f178be 43,57
+starter/starter-lock-redis/starter.go
+  s_77970aad9a84df::t_f9b8e965d71b24 47,52
+cloud/actuator/components/components.go
+  s_77970aad9a84df::t_4863a92742aab4 1-89
+gs/gs-schema/README.md
+  s_77970aad9a84df::t_da649e0e543126 5-7,16-30,59-64,71-91,94-98,109-111
+gs/gs-schema/main.go
+  s_77970aad9a84df::t_8bb963391e9666 17,20-29,42,44-45,47,61-67,286-292,303-366,370-373,375-378,380-381,383,426-427,429-442,444-451,453,455-483,485-488,490-510,512-521,524-534,713-1251
+gs/gs-schema/main_test.go
+  s_77970aad9a84df::t_4660ddc517e131 1-261
+spring/starter/component.go
+  s_77970aad9a84df::t_24584452248e21 1-251
+starter/DESIGN.md
+  s_77970aad9a84df::t_7aa6854f5c9d2d 34-35,43-46
+starter/experimental/starter-admin-ui/README.md
+  s_77970aad9a84df::t_e163f3c1125fc8 75-77,109
+starter/experimental/starter-admin-ui/example/main.go
+  s_77970aad9a84df::t_ef1a8c8f34066d 37-40,72-84,131,149-151,167-170,172
+starter/experimental/starter-admin-ui/starter.go
+  s_77970aad9a84df::t_6fc42872a2656c 253,269-278,366-404,589-590,610-618
+starter/experimental/starter-admin-ui/starter_test.go
+  s_77970aad9a84df::t_99110da090df35 20,24,85-122
+starter/starter-actuator/README.md
+  s_77970aad9a84df::t_7d2c4a68521a55 109
+starter/starter-actuator/USAGE.md
+  s_77970aad9a84df::t_516fd51a013b96 184
+starter/starter-actuator/example/main.go
+  s_77970aad9a84df::t_0a54690f9d9c87 28,35,63-72,135-139,223-238
+starter/starter-actuator/starter.go
+  s_77970aad9a84df::t_37bf76d976f4dd 20-21,26-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "5225c6ae76d03bd03771ac72d382616be60d83f0",
+  "prompts": {},
+  "sessions": {
+    "s_77970aad9a84df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8ec4e12-a369-416a-bb6b-b175e6a6df0b",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
