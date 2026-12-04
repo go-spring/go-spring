@@ -1,0 +1,243 @@
+cloud/experimental/loadtest/example/wiring_test.go
+  s_9aa639fcd537a2::t_48ef468b41f620 1-32
+cloud/experimental/session/example/wiring_test.go
+  s_9aa639fcd537a2::t_f49dbf9f815924 1-32
+cloud/lock/example/service/service.go
+  s_9aa639fcd537a2::t_55a63aad52c72a 39
+cloud/lock/example/wiring_test.go
+  s_9aa639fcd537a2::t_4b8cd85a2cd845 1-32
+cloud/observability/example-otel/wiring_test.go
+  s_9aa639fcd537a2::t_54027af72ae562 1-32
+cloud/security/example/wiring_test.go
+  s_9aa639fcd537a2::t_b894ec933b1677 1-32
+contrib/dubbo-go/dubbo/wiring_test.go
+  s_9aa639fcd537a2::t_ce4871adbd4ea5 1-32
+contrib/observability-gorm/runner.go
+  s_9aa639fcd537a2::t_099efd13cac638 24,44
+contrib/observability-gorm/wiring_test.go
+  s_9aa639fcd537a2::t_5c76af4b63c13e 1-32
+spring/gs/app.go
+  s_9aa639fcd537a2::t_8547005b47c878 139-167
+spring/gs/internal/gs_app/app.go
+  s_9aa639fcd537a2::t_a688c9149f0a4a 201-210
+spring/gs/internal/gs_arg/arg.go
+  s_9aa639fcd537a2::t_2b2c3677aa33ef 327-334
+spring/gs/internal/gs_core/core.go
+  s_9aa639fcd537a2::t_bdf7d01d220380 107-131
+spring/gs/internal/gs_core/injecting/injecting.go
+  s_9aa639fcd537a2::t_8432acac18a094 91-101,142,145-147,154-160,183-189,232,683-696,786-804
+spring/gs/validate_test.go
+  s_9aa639fcd537a2::t_3f08120ce835d1 1-81
+starter/experimental/starter-admin-ui/example/wiring_test.go
+  s_9aa639fcd537a2::t_7faf7f94f1e95b 1-32
+starter/experimental/starter-ants/example/wiring_test.go
+  s_9aa639fcd537a2::t_9b9d7ff3564ae1 1-32
+starter/experimental/starter-asynq/example/wiring_test.go
+  s_9aa639fcd537a2::t_bbc2e5d2bd2b5b 1-32
+starter/experimental/starter-batch/example/wiring_test.go
+  s_9aa639fcd537a2::t_b8f4a099230090 1-32
+starter/experimental/starter-casbin/example/main.go
+  s_9aa639fcd537a2::t_84897c0ae27d22 89-95,99-100,107-112
+starter/experimental/starter-casbin/example/wiring_test.go
+  s_9aa639fcd537a2::t_63024a494f6ff1 1-32
+starter/experimental/starter-gateway/example/wiring_test.go
+  s_9aa639fcd537a2::t_27105536f4fc84 1-32
+starter/experimental/starter-go-zero/rest/example/wiring_test.go
+  s_9aa639fcd537a2::t_6fada5fdf7ffba 1-32
+starter/experimental/starter-go-zero/zrpc/example/wiring_test.go
+  s_9aa639fcd537a2::t_5d2808a80322b4 1-32
+starter/experimental/starter-grpc-client/example/wiring_test.go
+  s_9aa639fcd537a2::t_57d7f98b812b4b 1-32
+starter/experimental/starter-grpc-server/example/wiring_test.go
+  s_9aa639fcd537a2::t_e3773bdda9d9be 1-32
+starter/experimental/starter-hertz/example/wiring_test.go
+  s_9aa639fcd537a2::t_9574bdeeb7c1a9 1-32
+starter/experimental/starter-kitex/example/wiring_test.go
+  s_9aa639fcd537a2::t_8b19a7fecc5482 1-32
+starter/experimental/starter-lua-filter/example/wiring_test.go
+  s_9aa639fcd537a2::t_41160384fa5208 1-32
+starter/experimental/starter-mail/example/wiring_test.go
+  s_9aa639fcd537a2::t_b08972e008d2b3 1-32
+starter/experimental/starter-migration-goose/example/wiring_test.go
+  s_9aa639fcd537a2::t_26d2b7c624f17d 1-32
+starter/experimental/starter-milvus/example/wiring_test.go
+  s_9aa639fcd537a2::t_d7eef64d177595 1-32
+starter/experimental/starter-neo4j/example-load/wiring_test.go
+  s_9aa639fcd537a2::t_067a4a69cd8518 1-32
+starter/experimental/starter-neo4j/example/wiring_test.go
+  s_9aa639fcd537a2::t_a3644fe4b4b3a9 1-32
+starter/experimental/starter-oauth2-client/example/wiring_test.go
+  s_9aa639fcd537a2::t_84a2239d890d27 1-32
+starter/experimental/starter-oauth2-resource-server/example/wiring_test.go
+  s_9aa639fcd537a2::t_7976ec0de0f701 1-32
+starter/experimental/starter-oauth2-server/example/wiring_test.go
+  s_9aa639fcd537a2::t_b1e9d9cb3c2b3e 1-32
+starter/experimental/starter-oauth2-server/starter.go
+  s_9aa639fcd537a2::t_50c8508bae8220 34
+starter/experimental/starter-s3/example/wiring_test.go
+  s_9aa639fcd537a2::t_7a0215cd267e74 1-32
+starter/experimental/starter-security-jwt/example/wiring_test.go
+  s_9aa639fcd537a2::t_1ab63a58933afd 1-32
+starter/experimental/starter-session-redis/example/wiring_test.go
+  s_9aa639fcd537a2::t_88ebca81adf5b9 1-32
+starter/experimental/starter-swagger/example/wiring_test.go
+  s_9aa639fcd537a2::t_4f5e6ea66448a0 1-32
+starter/experimental/starter-tdengine/example/wiring_test.go
+  s_9aa639fcd537a2::t_c8b34002df2904 1-32
+starter/experimental/starter-thrift/example/wiring_test.go
+  s_9aa639fcd537a2::t_736c5e9e2bb3c5 1-32
+starter/experimental/starter-transaction-at-gorm/example/wiring_test.go
+  s_9aa639fcd537a2::t_a760c5f438d767 1-32
+starter/experimental/starter-transaction-seata-gorm/example/wiring_test.go
+  s_9aa639fcd537a2::t_b5bcd283307d60 1-32
+starter/experimental/starter-transaction-seata/starter.go
+  s_9aa639fcd537a2::t_8abbcd7c48e75d 83
+starter/experimental/starter-transaction-tcc/example/wiring_test.go
+  s_9aa639fcd537a2::t_fc93d679355a7e 1-32
+starter/experimental/starter-trpc/example/wiring_test.go
+  s_9aa639fcd537a2::t_1789f48b8bb1c9 1-32
+starter/experimental/starter-webhook/example/wiring_test.go
+  s_9aa639fcd537a2::t_d8e8b88c5f6bb1 1-32
+starter/experimental/starter-xxljob/example/wiring_test.go
+  s_9aa639fcd537a2::t_3f382e8409f62c 1-32
+starter/starter-actuator/example/wiring_test.go
+  s_9aa639fcd537a2::t_205cc48f1a8cc6 1-13
+starter/starter-bigcache/example/wiring_test.go
+  s_9aa639fcd537a2::t_f88be11c66102a 1-32
+starter/starter-cassandra/example/wiring_test.go
+  s_9aa639fcd537a2::t_59453b570da55c 1-32
+starter/starter-config-apollo/example/wiring_test.go
+  s_9aa639fcd537a2::t_a76807e1aa5a66 1-32
+starter/starter-config-consul/example/wiring_test.go
+  s_9aa639fcd537a2::t_7fbc59a00efe04 1-32
+starter/starter-config-etcd/example/wiring_test.go
+  s_9aa639fcd537a2::t_d9144728014b19 1-32
+starter/starter-config-file/example/wiring_test.go
+  s_9aa639fcd537a2::t_bbf49ef761f817 1-32
+starter/starter-config-k8s/example/wiring_test.go
+  s_9aa639fcd537a2::t_f587f28f289a70 1-32
+starter/starter-config-nacos/example/wiring_test.go
+  s_9aa639fcd537a2::t_d431e7c9b5521b 1-32
+starter/starter-discovery-consul/example/wiring_test.go
+  s_9aa639fcd537a2::t_ea783ab1a7fafc 1-32
+starter/starter-discovery-etcd/example/wiring_test.go
+  s_9aa639fcd537a2::t_c33fd1ce19942e 1-32
+starter/starter-discovery-etcd/starter.go
+  s_9aa639fcd537a2::t_2c807abdca3272 75
+starter/starter-discovery-k8s/example/wiring_test.go
+  s_9aa639fcd537a2::t_eff0ab685201ca 1-32
+starter/starter-discovery-nacos/example/wiring_test.go
+  s_9aa639fcd537a2::t_ca589c3b83b296 1-32
+starter/starter-discovery-zookeeper/example/wiring_test.go
+  s_9aa639fcd537a2::t_62a46409daccc6 1-32
+starter/starter-dubbo/example/wiring_test.go
+  s_9aa639fcd537a2::t_d12fd40c6b01b0 1-32
+starter/starter-echo/example/wiring_test.go
+  s_9aa639fcd537a2::t_a89ca38514c593 1-32
+starter/starter-elasticsearch/example/wiring_test.go
+  s_9aa639fcd537a2::t_e7105f9aaac830 1-32
+starter/starter-gin/example/wiring_test.go
+  s_9aa639fcd537a2::t_ef588e8fdc0447 1-32
+starter/starter-gorm-clickhouse/example-load/wiring_test.go
+  s_9aa639fcd537a2::t_c738c245fc522c 1-32
+starter/starter-gorm-clickhouse/example/wiring_test.go
+  s_9aa639fcd537a2::t_671be2b164e206 1-32
+starter/starter-gorm-mysql/example-load/wiring_test.go
+  s_9aa639fcd537a2::t_cee4dfb335c95b 1-32
+starter/starter-gorm-mysql/example/wiring_test.go
+  s_9aa639fcd537a2::t_ed991dac080d66 1-32
+starter/starter-gorm-postgres/example-load/wiring_test.go
+  s_9aa639fcd537a2::t_e5665ada5beba4 1-32
+starter/starter-gorm-postgres/example/wiring_test.go
+  s_9aa639fcd537a2::t_21b1b7884e0cc6 1-32
+starter/starter-gorm-sqlite/example/wiring_test.go
+  s_9aa639fcd537a2::t_9c94f65ea195f3 1-32
+starter/starter-gorm-sqlserver/example-load/wiring_test.go
+  s_9aa639fcd537a2::t_be27e3e1d3c769 1-32
+starter/starter-gorm-sqlserver/example/wiring_test.go
+  s_9aa639fcd537a2::t_c112a316706295 1-32
+starter/starter-governance-etcd/example/wiring_test.go
+  s_9aa639fcd537a2::t_5548c864372d6f 1-32
+starter/starter-governance-nacos/example/wiring_test.go
+  s_9aa639fcd537a2::t_2fc9c47de4a88a 1-32
+starter/starter-governance-sentinel/example/wiring_test.go
+  s_9aa639fcd537a2::t_a913a9a63f9494 1-32
+starter/starter-http-client/example-load/wiring_test.go
+  s_9aa639fcd537a2::t_328ef2ec9bc23e 1-32
+starter/starter-http-client/example/wiring_test.go
+  s_9aa639fcd537a2::t_d30c45809a22d8 1-32
+starter/starter-http-server/example/wiring_test.go
+  s_9aa639fcd537a2::t_237a886891bfe5 1-32
+starter/starter-kafka/example/main.go
+  s_9aa639fcd537a2::t_f182001a1ff368 60-66,68-71
+starter/starter-kafka/example/wiring_test.go
+  s_9aa639fcd537a2::t_8005333d8b6a81 1-32
+starter/starter-lock-consul/example/wiring_test.go
+  s_9aa639fcd537a2::t_a887db856226a0 1-32
+starter/starter-lock-consul/starter.go
+  s_9aa639fcd537a2::t_71460c94215ffd 49
+starter/starter-lock-etcd/example/wiring_test.go
+  s_9aa639fcd537a2::t_fdae4eacbb39b6 1-32
+starter/starter-lock-etcd/starter.go
+  s_9aa639fcd537a2::t_313de2bc0c3274 48
+starter/starter-lock-k8s/example/wiring_test.go
+  s_9aa639fcd537a2::t_f4b91077d955fe 1-32
+starter/starter-lock-k8s/starter.go
+  s_9aa639fcd537a2::t_bd55b0508b9f82 50
+starter/starter-lock-redis/example/wiring_test.go
+  s_9aa639fcd537a2::t_36a6087b974a06 1-32
+starter/starter-mongodb/example-load/wiring_test.go
+  s_9aa639fcd537a2::t_fe83ded14ef1a3 1-32
+starter/starter-mongodb/example/wiring_test.go
+  s_9aa639fcd537a2::t_02dd8457e1f8a5 1-32
+starter/starter-mqtt/example/main.go
+  s_9aa639fcd537a2::t_d8336304600eb2 59-65,67-70
+starter/starter-mqtt/example/wiring_test.go
+  s_9aa639fcd537a2::t_94b061e639c53e 1-32
+starter/starter-nats/example/main.go
+  s_9aa639fcd537a2::t_4c0c8bb2312252 69-75,87-90
+starter/starter-nats/example/wiring_test.go
+  s_9aa639fcd537a2::t_ef71b10d75d433 1-32
+starter/starter-otel/example/wiring_test.go
+  s_9aa639fcd537a2::t_e0aae1898a5c24 1-32
+starter/starter-pprof/example/wiring_test.go
+  s_9aa639fcd537a2::t_79a1d2cce1b0c5 1-32
+starter/starter-pulsar/example/main.go
+  s_9aa639fcd537a2::t_d9403fb4f2fecf 56-62,64-67
+starter/starter-pulsar/example/wiring_test.go
+  s_9aa639fcd537a2::t_246a0c5b2fc9c3 1-32
+starter/starter-rabbitmq/example/wiring_test.go
+  s_9aa639fcd537a2::t_c09b83e0dfbfcc 1-32
+starter/starter-ratelimit-redis/example/wiring_test.go
+  s_9aa639fcd537a2::t_287a7b382d1207 1-32
+starter/starter-redigo/example-load/wiring_test.go
+  s_9aa639fcd537a2::t_9bbe639fda5d17 1-32
+starter/starter-redigo/example/wiring_test.go
+  s_9aa639fcd537a2::t_42ae676374b12f 1-32
+starter/starter-rocketmq/example/main.go
+  s_9aa639fcd537a2::t_4bd983d691eb67 57-63,65-68
+starter/starter-rocketmq/example/wiring_test.go
+  s_9aa639fcd537a2::t_ff79b66278cde6 1-32
+starter/starter-scheduler/example/wiring_test.go
+  s_9aa639fcd537a2::t_b668b318c6c0d0 1-32
+starter/starter-websocket-coder/example/wiring_test.go
+  s_9aa639fcd537a2::t_fe67fc1c9b242f 1-32
+starter/starter-websocket-gorilla/example/wiring_test.go
+  s_9aa639fcd537a2::t_e4753b5b81dcad 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "0aa486cfaf295d9a4457d207ada15db055027211",
+  "prompts": {},
+  "sessions": {
+    "s_9aa639fcd537a2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3cfb9b87-f826-4694-875e-e6b7c6ff6c20",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
