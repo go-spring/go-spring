@@ -1,0 +1,195 @@
+starter/experimental/starter-transaction-gorm/USAGE.md
+  s_57c79dba219e58::t_4e7e725f4d1e7b 130-134,296
+starter/experimental/starter-transaction-gorm/USAGE_CN.md
+  s_57c79dba219e58::t_7ff1542c518df0 122-126,279
+starter/experimental/starter-transaction-seata-gorm/README.md
+  s_57c79dba219e58::t_0445d8378c846e 52
+starter/experimental/starter-transaction-seata-gorm/README_CN.md
+  s_57c79dba219e58::t_78d3d3f6d38348 45
+starter/experimental/starter-transaction-seata-gorm/config.go
+  s_57c79dba219e58::t_20d998c47734ec 25
+starter/experimental/starter-transaction-seata-gorm/config_test.go
+  s_57c79dba219e58::t_31b6b04c692aba 29,58
+starter/experimental/starter-transaction-seata-gorm/example/conf/app.properties
+  s_57c79dba219e58::t_5049b471b933ea 8
+starter/experimental/starter-transaction-seata-gorm/schema.json
+  s_57c79dba219e58::t_31793c035fca16 3,105
+starter/starter-gorm-clickhouse/README.md
+  s_57c79dba219e58::t_b5f5c1a1293180 27-31,34,42
+starter/starter-gorm-clickhouse/README_CN.md
+  s_57c79dba219e58::t_433922d8127584 31-35,38,48
+starter/starter-gorm-clickhouse/USAGE.md
+  s_57c79dba219e58::t_c93db20713d8b6 12-14,71-72,129-139,141-145,149-154,187,189,201,241,293
+starter/starter-gorm-clickhouse/USAGE_CN.md
+  s_57c79dba219e58::t_6cfd161d346586 12-13,69-70,127-137,139-143,147-152,185,187,199,238,289
+starter/starter-gorm-clickhouse/example-load/README.md
+  s_57c79dba219e58::t_5873232b7d3a7f 37,42
+starter/starter-gorm-clickhouse/example-load/conf/app.properties
+  s_57c79dba219e58::t_3cc7d81f4f66e3 1-5
+starter/starter-gorm-clickhouse/example-load/main.go
+  s_57c79dba219e58::t_edbf308c94f684 42
+starter/starter-gorm-clickhouse/example/conf/app.properties
+  s_57c79dba219e58::t_f8b39e607fb73d 4-14,16-20,22-28
+starter/starter-gorm-clickhouse/example/main.go
+  s_57c79dba219e58::t_9b568e3f06855b 51-52
+starter/starter-gorm-clickhouse/schema.json
+  s_57c79dba219e58::t_a60d4c7173e967 3-121,123,125-134,136
+starter/starter-gorm-clickhouse/starter.go
+  s_3a20dc8f84ad7f::t_a476563a9e7e7f 18-23,52-53,57-58,61,64-72,79,87,89-90
+starter/starter-gorm-clickhouse/starter_test.go
+  s_3a20dc8f84ad7f::t_d99d8da19ecac8 142
+starter/starter-gorm-mysql/README.md
+  s_57c79dba219e58::t_da5a00ad6af469 27-31,34,42
+starter/starter-gorm-mysql/README_CN.md
+  s_57c79dba219e58::t_f631cab261a83e 31-35,38,48
+starter/starter-gorm-mysql/USAGE.md
+  s_57c79dba219e58::t_d1ab7a48828a0d 9-11,80-81,98-107,110-116,163,165,176,201
+starter/starter-gorm-mysql/USAGE_CN.md
+  s_57c79dba219e58::t_ea9d3931e12bd6 9-11,80-81,98-107,110-116,163,165,178,201
+starter/starter-gorm-mysql/example-load/README.md
+  s_57c79dba219e58::t_c16fa3090093bd 33
+starter/starter-gorm-mysql/example-load/conf/app.properties
+  s_57c79dba219e58::t_f15153cc67cd33 1-7
+starter/starter-gorm-mysql/example-load/main.go
+  s_57c79dba219e58::t_357e608d1be6bf 42
+starter/starter-gorm-mysql/example/conf/app.properties
+  s_57c79dba219e58::t_397b17a0be4094 4-14,16-20,24-30
+starter/starter-gorm-mysql/example/main.go
+  s_57c79dba219e58::t_42c87ae45dc1ed 52-53
+starter/starter-gorm-mysql/schema.json
+  s_57c79dba219e58::t_791a58224241a8 3-140,142,144-160,162
+starter/starter-gorm-mysql/starter.go
+  s_3a20dc8f84ad7f::t_060898714727af 18-23,53-54,58-59,62,65-73,80,88,90-91
+starter/starter-gorm-mysql/starter_test.go
+  s_3a20dc8f84ad7f::t_53f4852a4f143f 162-163
+starter/starter-gorm-postgres/README.md
+  s_57c79dba219e58::t_3f70e7fbdeb187 27-33,36,44
+starter/starter-gorm-postgres/README_CN.md
+  s_57c79dba219e58::t_c3e95e33bc350b 31-37,40,50
+starter/starter-gorm-postgres/USAGE.md
+  s_57c79dba219e58::t_f460142a7bddf4 10-12,78,95-105,107-110,144,146,157,183
+starter/starter-gorm-postgres/USAGE_CN.md
+  s_57c79dba219e58::t_471fd23e3dafca 9-11,77,94-104,106-109,143,145,156,180
+starter/starter-gorm-postgres/example-load/README.md
+  s_57c79dba219e58::t_a6a88275fd564e 33
+starter/starter-gorm-postgres/example-load/conf/app.properties
+  s_57c79dba219e58::t_08b06b50730bc9 1-7
+starter/starter-gorm-postgres/example-load/main.go
+  s_57c79dba219e58::t_8c0b618ab170d3 42
+starter/starter-gorm-postgres/example/conf/app.properties
+  s_57c79dba219e58::t_551be578235da4 4-16,18-24,27-35
+starter/starter-gorm-postgres/example/main.go
+  s_57c79dba219e58::t_5a0cb6811038af 49-50
+starter/starter-gorm-postgres/schema.json
+  s_57c79dba219e58::t_37268722daba48 3-145,147,149-160,162
+starter/starter-gorm-postgres/starter.go
+  s_3a20dc8f84ad7f::t_420a089e9f80cd 17-23,54-55,59-60,63,66-74,81,89,91-92
+starter/starter-gorm-sqlite/USAGE.md
+  s_57c79dba219e58::t_2c946169af7ba2 11-13,68,105-110,113-114,137,140-141,180,223-224
+starter/starter-gorm-sqlite/USAGE_CN.md
+  s_57c79dba219e58::t_07b50ce46a7984 11-12,65,101-106,109-110,132,135-136,172,212-213
+starter/starter-gorm-sqlite/example/main.go
+  s_57c79dba219e58::t_713f7a923aa4ea 38
+starter/starter-gorm-sqlite/schema.json
+  s_57c79dba219e58::t_68195922ac71a1 3-69,71-75,77
+starter/starter-gorm-sqlite/starter.go
+  s_3a20dc8f84ad7f::t_65fb648e957b17 18-23,42-45,47-48,51,54-62,74,82,84-85
+starter/starter-gorm-sqlite/starter_test.go
+  s_57c79dba219e58::t_c2e950d66a45e5 30,46-47,87-88,91-94,96-97,102,126-144
+starter/starter-gorm-sqlserver/README.md
+  s_57c79dba219e58::t_cd1d6cb0b344f2 27-32,35,43
+starter/starter-gorm-sqlserver/README_CN.md
+  s_57c79dba219e58::t_9908c98a754911 31-36,39,49
+starter/starter-gorm-sqlserver/USAGE.md
+  s_57c79dba219e58::t_ccb1cb11dac69f 13-15,72-73,118-123,125-132,134-136,140-146,184,186,196,239,283,291
+starter/starter-gorm-sqlserver/USAGE_CN.md
+  s_57c79dba219e58::t_95d3520cc77787 13-14,69-70,115-120,122-129,131-133,137-143,181,183,193,233,277,285
+starter/starter-gorm-sqlserver/example-load/README.md
+  s_57c79dba219e58::t_3e56b6f8f59678 36
+starter/starter-gorm-sqlserver/example-load/conf/app.properties
+  s_57c79dba219e58::t_c03601e489ac3c 1-6
+starter/starter-gorm-sqlserver/example-load/main.go
+  s_57c79dba219e58::t_a449f2dca4b6ed 42
+starter/starter-gorm-sqlserver/example/conf/app.properties
+  s_57c79dba219e58::t_6a4d5f65d7d6d5 4-17,19-24,26-33
+starter/starter-gorm-sqlserver/example/main.go
+  s_57c79dba219e58::t_3dcbc5b76bd30e 49-50
+starter/starter-gorm-sqlserver/schema.json
+  s_57c79dba219e58::t_d6ea6fea869b9e 3-116,118,120-131,133
+starter/starter-gorm-sqlserver/starter.go
+  s_3a20dc8f84ad7f::t_22f0dde4b42b3f 18-23,54-55,59-60,63,66-74,81,89,91-92
+starter/starter-gorm-sqlserver/starter_test.go
+  s_3a20dc8f84ad7f::t_76bd504756ae48 200
+contrib/observability-gorm/conf/app.properties
+  s_3a20dc8f84ad7f::t_1acc3f8fb84920 10-15
+contrib/observability-gorm/main.go
+  s_57c79dba219e58::t_478d7920788ade 22
+gs/gs-schema/README.md
+  s_3a20dc8f84ad7f::t_f2cd6054e0c6c1 26-27
+gs/gs-schema/main.go
+  s_57c79dba219e58::t_9c869ae3c23b61 1433-1442
+gs/gs-schema/main_test.go
+  s_57c79dba219e58::t_1fbf2129ec11f1 42-43
+layout/conf/app.properties
+  s_3a20dc8f84ad7f::t_cfba095b813ea9 2-3,5-12
+scripts/check-config-namespace.sh
+  s_57c79dba219e58::t_03ccc03705e572 6,9
+spring/starter/component.go
+  s_57c79dba219e58::t_b6b9e4be42a083 78,84
+spring/starter/component_test.go
+  s_57c79dba219e58::t_a4e71244950a0a 84-86,90,92
+starter/DESIGN.md
+  s_57c79dba219e58::t_33a84dac2220f6 162-167,182,194-197,199-201
+starter/DESIGN_CN.md
+  s_57c79dba219e58::t_b9f2e49dccdfe1 112-115,125-126,136-142
+starter/starter-gorm-clickhouse/config.go
+  s_57c79dba219e58::t_febddd4b500418 44
+starter/starter-gorm-mysql/config.go
+  s_57c79dba219e58::t_2b113bc6267e79 50
+starter/starter-gorm-sqlite/README.md
+  s_57c79dba219e58::t_91e4fc49bd9229 6-8,29-33,36,44
+starter/starter-gorm-sqlite/README_CN.md
+  s_57c79dba219e58::t_f95fc75d44be10 5-7,27-31,34,42
+starter/starter-gorm-sqlite/example/conf/app.properties
+  s_4ff2b7099ed7f9::t_a9450af6d90028 3-8,11-13
+starter/starter-gorm/README.md
+  s_57c79dba219e58::t_aa8b9ef400dcb6 16-18,32-34
+starter/starter-gorm/README_CN.md
+  s_57c79dba219e58::t_25667ae20bda5b 14,27-28
+starter/starter-gorm/USAGE.md
+  s_57c79dba219e58::t_e7c0729cc9940b 57,87,90,123-128,131-136,195,198,209,295-297,302,413-415
+starter/starter-gorm/USAGE_CN.md
+  s_57c79dba219e58::t_db1e073290b2c9 52,81,83,116-120,123-128,185,188,197,268-269,274,373-375
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "bd5c7e3c90967523c6634a0b3e62ae92b3ef67ce",
+  "prompts": {},
+  "sessions": {
+    "s_3a20dc8f84ad7f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6b6bbf91-13a6-4685-9e2d-1491ed34eaf4",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_4ff2b7099ed7f9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a5459487b39eb9261",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_57c79dba219e58": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "418ccc1d-7cf9-47d0-95b6-acb445efee99",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
