@@ -1,0 +1,81 @@
+cloud/governance/capability/source/file_test.go
+  s_77970aad9a84df::t_8069df8e09bc0b 67,69,71,104,198
+cloud/governance/capability/source/source_test.go
+  s_77970aad9a84df::t_17eacb6cf77493 58,63,65,69,81,84,92,95,106,109
+cloud/governance/controlplane/admission/center.go
+  s_77970aad9a84df::t_6256bfa13cc72b 28-29,52-54,66-67,70-72,89-121
+cloud/governance/controlplane/admission/center_test.go
+  s_77970aad9a84df::t_d7ed44a05d516a 86,88
+cloud/governance/controlplane/admission/starter.go
+  s_77970aad9a84df::t_ebcf952727c5ba 31,39
+cloud/governance/controlplane/circuitbreaker/center.go
+  s_77970aad9a84df::t_df177aa2ef98fc 32-33,57-59,71-72,75-77,97-129
+cloud/governance/controlplane/circuitbreaker/starter.go
+  s_77970aad9a84df::t_85074aa4e180be 32,40
+cloud/governance/controlplane/fault/center.go
+  s_77970aad9a84df::t_fdad2e502a4cf6 55-56,91-93,115-116,119-121,153-185
+cloud/governance/controlplane/fault/center_test.go
+  s_77970aad9a84df::t_6c3dde2f259362 88
+cloud/governance/controlplane/fault/starter.go
+  s_77970aad9a84df::t_6cb562c560770e 47,61
+cloud/governance/controlplane/loadbalance/starter.go
+  s_77970aad9a84df::t_09ce6aff71bb0a 32,40
+cloud/governance/controlplane/ratelimit/center.go
+  s_77970aad9a84df::t_1fc1da468c0722 30-31,55-57,69-70,73-75,95-127
+cloud/governance/controlplane/ratelimit/center_test.go
+  s_77970aad9a84df::t_2f71479a4b472d 95,100
+cloud/governance/controlplane/ratelimit/starter.go
+  s_77970aad9a84df::t_b9a8e5ca87e7d3 32,40
+cloud/governance/controlplane/timeoutretry/center.go
+  s_77970aad9a84df::t_4bbb6c27f7878a 31-32,56-58,70-71,74-76,93-125
+cloud/governance/controlplane/timeoutretry/starter.go
+  s_77970aad9a84df::t_c2cc25a7729b23 36,47
+starter/starter-dubbo/dync.go
+  s_77970aad9a84df::t_bea1096b331234 95,97,110,134
+starter/starter-dubbo/dync_test.go
+  s_77970aad9a84df::t_ac7c6e6412cf13 37,42
+starter/starter-governance-nacos/governance_test.go
+  s_77970aad9a84df::t_2da663ad646437 26,104-114,120,122-123,128
+cloud/actuator/governance/governance.go
+  s_77970aad9a84df::t_be311027ca7962 1-53
+cloud/actuator/governance/governance_test.go
+  s_77970aad9a84df::t_04f3bc302a0d63 1-88
+cloud/governance/capability/source/file.go
+  s_77970aad9a84df::t_bad4a1520f1174 80,84-86,153,158,165,169-171,175,177-181
+cloud/governance/capability/source/source.go
+  s_77970aad9a84df::t_3220cc9ef2f76d 68-70,117-138,150-166,174,176-178,186-187,191,194-206,209-211,217,221-230,232,235-285
+cloud/governance/controlplane/loadbalance/center.go
+  s_77970aad9a84df::t_29daf41108e893 29-30,53-55,66-67,70-72,77-109
+cloud/governance/controlplane/loadbalance/center_test.go
+  s_77970aad9a84df::t_bfba4afb73e2bc 131,134,139-188
+starter/starter-actuator/README.md
+  s_77970aad9a84df::t_954e60be41501a 109-110
+starter/starter-actuator/USAGE.md
+  s_77970aad9a84df::t_288fe1ff4af19e 185
+starter/starter-actuator/example/main.go
+  s_77970aad9a84df::t_077e993a455ef7 135,140-144
+starter/starter-actuator/starter.go
+  s_77970aad9a84df::t_31d286a19ac7c0 22-23,45-54
+starter/starter-governance-etcd/governance_test.go
+  s_77970aad9a84df::t_3421f1b26ec6bf 25,41,47,59,63,70,90-100,107,109-110,116
+starter/starter-governance-etcd/starter.go
+  s_77970aad9a84df::t_f951c666737fbd 42,130-131,136-141,161,185,193,196
+starter/starter-governance-nacos/starter.go
+  s_77970aad9a84df::t_e3b80002cd7555 138-143,189,192-195
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "2beb847d49d6b0a2bb6d46248e5a6cbdcae0b405",
+  "prompts": {},
+  "sessions": {
+    "s_77970aad9a84df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8ec4e12-a369-416a-bb6b-b175e6a6df0b",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
