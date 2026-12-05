@@ -1,0 +1,33 @@
+starter/starter-governance-etcd/config.go
+  s_e6e4d211a46012::t_1db7cbf42629bb 25-29,34-35,39-41,45-46
+starter/starter-governance-etcd/example/conf/app.properties
+  s_e6e4d211a46012::t_921b8636af2755 1-8,11,13-20
+starter/starter-governance-etcd/governance_test.go
+  s_e6e4d211a46012::t_ef02c08d0403d6 68,71,141
+starter/starter-governance-etcd/starter.go
+  s_e6e4d211a46012::t_6035deab4e4718 17-19,21-24,26-30,32-36,46-48,50-54,56,63-66,71-91,93-131,135-146,155-179,184-185,190,194,198-200,204-207,210,219,224,228,235,242,257-261,264,272,274,283
+starter/starter-governance-nacos/config.go
+  s_e6e4d211a46012::t_ed0f07b7eef9f5 25-32,35-36,39-40,44-46,50-51
+starter/starter-governance-nacos/example/conf/app.properties
+  s_e6e4d211a46012::t_e26f64fd70359c 1-8,11-21
+starter/starter-governance-nacos/governance_test.go
+  s_e6e4d211a46012::t_c2195d99777208 83,86,152,157-159,161-162,172-177,179
+starter/starter-governance-nacos/starter.go
+  s_e6e4d211a46012::t_663f52f1bd9c54 17-19,21-24,26-30,32-36,47-49,51-55,57,63-66,71-91,93-131,135-144,147-148,157-163,166-167,172-197,200-203,205,207,211-212,216,222,225-226,228-230,239-243,252,254,263
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "d2cd1b4f90c8fe0830ad47776ef66785f0909e25",
+  "prompts": {},
+  "sessions": {
+    "s_e6e4d211a46012": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bc99ef24-da89-4b9c-9470-92a426237777",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
