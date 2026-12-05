@@ -1,0 +1,31 @@
+cloud/messaging/recorder.go
+  s_8bb1d1ef08c8b9::t_6dded7593c5a9d 1-117
+ARCHITECTURE.md
+  s_8bb1d1ef08c8b9::t_5e2ec44e3195c5 258-270
+ARCHITECTURE_CN.md
+  s_8bb1d1ef08c8b9::t_27d2eeb610017b 118
+cloud/messaging/README.md
+  s_8bb1d1ef08c8b9::t_591b0050fc6e15 30
+cloud/messaging/README_CN.md
+  s_8bb1d1ef08c8b9::t_51610c70d80822 25
+cloud/messaging/recorder_test.go
+  s_8bb1d1ef08c8b9::t_f8b53027570d94 1-99
+cloud/messaging/retry_test.go
+  s_8bb1d1ef08c8b9::t_fb363c38b05d8c 104,113,116,118,129,133,139-140
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "9b1b357cfabb5bc6d6c90800799673a21aa0a909",
+  "prompts": {},
+  "sessions": {
+    "s_8bb1d1ef08c8b9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "32530d12-7072-4071-ad2f-d37d2263296e",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
