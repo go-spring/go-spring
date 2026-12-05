@@ -1,0 +1,21 @@
+starter/starter-cassandra/iterator_test.go
+  s_55609f563333af::t_2872762583f66b 81-83
+starter/starter-cassandra/query.go
+  s_55609f563333af::t_cf1278c70708bf 251-253,257,380
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "5803c2e39d1dc3b0c9ea6bd323316dd9b00fe03e",
+  "prompts": {},
+  "sessions": {
+    "s_55609f563333af": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "50c5f7eb-14c1-474a-94e0-7e9029025fda",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
