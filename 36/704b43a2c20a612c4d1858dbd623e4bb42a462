@@ -1,0 +1,31 @@
+starter/starter-elasticsearch/USAGE.md
+  s_3a20dc8f84ad7f::t_7545ebb46d2661 195-197,201-205,209,217-224,245-251,267,269-273,275-285,300-301
+starter/starter-elasticsearch/USAGE_CN.md
+  s_3a20dc8f84ad7f::t_8ab5daf21a6412 200-201,205-209,213,220-225,243-249,262,264-266,268-274,289-290
+starter/starter-elasticsearch/client.go
+  s_3a20dc8f84ad7f::t_30e7a317051d36 29,36,39,136-145,160-164,169-171,176-230
+starter/starter-elasticsearch/client_test.go
+  s_3a20dc8f84ad7f::t_eafebb2adfcc57 21-23,27-29,33-34,36-38,41-46,48-49,51-53,55-58,61-66,68-69,71-73,76-88,90,93-99
+starter/starter-elasticsearch/config.go
+  s_3a20dc8f84ad7f::t_7680d41d9fdbea 73-79
+starter/starter-elasticsearch/driver.go
+  s_3a20dc8f84ad7f::t_5470bfd24f1d29 85-93,127-130,135,141-143
+starter/starter-elasticsearch/starter.go
+  s_3a20dc8f84ad7f::t_c2cbdaa632be52 89-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "36704b43a2c20a612c4d1858dbd623e4bb42a462",
+  "prompts": {},
+  "sessions": {
+    "s_3a20dc8f84ad7f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6b6bbf91-13a6-4685-9e2d-1491ed34eaf4",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
