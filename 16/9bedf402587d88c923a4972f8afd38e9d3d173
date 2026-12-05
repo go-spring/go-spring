@@ -1,0 +1,47 @@
+starter/experimental/starter-s3/README.md
+  s_55609f563333af::t_ef52c73a5676f3 83
+starter/experimental/starter-s3/README_CN.md
+  s_55609f563333af::t_80fd4b3f28098b 73
+starter/experimental/starter-s3/USAGE.md
+  s_3a20dc8f84ad7f::t_6e60994d40b305 5,191-192
+starter/experimental/starter-s3/USAGE_CN.md
+  s_3a20dc8f84ad7f::t_5beec0e9dcf2c1 4,181
+starter/experimental/starter-s3/client.go
+  s_55609f563333af::t_e31fa9947c0142 22-23,43-44,132,139,167
+starter/experimental/starter-s3/s3_test.go
+  s_55609f563333af::t_2044b5b564e63a 83,88,90
+starter/starter-elasticsearch/USAGE.md
+  s_3a20dc8f84ad7f::t_8301b3f7a4e99b 4,197-203,207,210-217,239,241,320
+starter/starter-elasticsearch/client.go
+  s_55609f563333af::t_07816fba69eac7 22,39-42,48,150-153,156,162-177
+starter/starter-elasticsearch/health.go
+  s_55609f563333af::t_fa8b76ce379dde 23,26-43
+starter/starter-elasticsearch/starter.go
+  s_55609f563333af::t_69448ed41c9f52 24,32-36
+starter/starter-elasticsearch/USAGE_CN.md
+  s_3a20dc8f84ad7f::t_9dd7361d2e4c9d 4,202-206,210,212-218,241,243,312
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "169bedf402587d88c923a4972f8afd38e9d3d173",
+  "prompts": {},
+  "sessions": {
+    "s_3a20dc8f84ad7f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6b6bbf91-13a6-4685-9e2d-1491ed34eaf4",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_55609f563333af": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "50c5f7eb-14c1-474a-94e0-7e9029025fda",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
