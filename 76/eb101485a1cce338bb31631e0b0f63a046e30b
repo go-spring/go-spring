@@ -1,0 +1,25 @@
+cloud/actuator/components/components.go
+  s_77970aad9a84df::t_7982e836bd8988 45-49,61-65
+cloud/actuator/components/components_test.go
+  s_77970aad9a84df::t_ccc8315817da28 62-63
+gs/gs-schema/README.md
+  s_77970aad9a84df::t_34c15e69337791 75
+starter/experimental/starter-admin-ui/example/main.go
+  s_77970aad9a84df::t_919b514f4954b9 76-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "76eb101485a1cce338bb31631e0b0f63a046e30b",
+  "prompts": {},
+  "sessions": {
+    "s_77970aad9a84df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8ec4e12-a369-416a-bb6b-b175e6a6df0b",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
