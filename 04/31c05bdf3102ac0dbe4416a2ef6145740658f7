@@ -1,0 +1,29 @@
+log/README.md
+  s_77970aad9a84df::t_de0b1e074eda66 363-393
+log/README_CN.md
+  s_77970aad9a84df::t_b60c3145540399 300-325
+log/log.go
+  s_77970aad9a84df::t_d0428634f5d283 234-240
+log/slog.go
+  s_77970aad9a84df::t_6d6e2ba8302c29 1-212
+log/slog_test.go
+  s_77970aad9a84df::t_977f0c6f99916f 1-200
+starter/starter-otel/example/main.go
+  s_77970aad9a84df::t_242e487045a134 31,35,55-58,85-88,107-121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "0431c05bdf3102ac0dbe4416a2ef6145740658f7",
+  "prompts": {},
+  "sessions": {
+    "s_77970aad9a84df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8ec4e12-a369-416a-bb6b-b175e6a6df0b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
