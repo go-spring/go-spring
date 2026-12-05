@@ -1,0 +1,57 @@
+starter/experimental/starter-mail/client_test.go
+  s_54071fee08b4f0::t_1b0824a551a3c7 110,129,131,134-136
+starter/experimental/starter-mail/starter.go
+  s_54071fee08b4f0::t_d7866a07a50bb7 153
+starter/starter-bigcache/USAGE.md
+  s_54071fee08b4f0::t_555f2d98a8583c 222,230,249,251
+starter/starter-nats/USAGE.md
+  s_54071fee08b4f0::t_9e585729f1ecd3 197
+starter/starter-nats/USAGE_CN.md
+  s_54071fee08b4f0::t_f23b90ae3ecc30 192
+starter/starter-nats/consumer_test.go
+  s_54071fee08b4f0::t_0e033754ebf902 38
+starter/starter-rocketmq/publisher.go
+  s_54071fee08b4f0::t_9163b9d34a538c 43-45,49-58,78,96,108,114,128,164,172
+starter/experimental/starter-mail/client.go
+  s_54071fee08b4f0::t_402d39a9f50317 75-77,79-82,92-101,110,117,125-127
+starter/starter-bigcache/USAGE_CN.md
+  s_54071fee08b4f0::t_6ca4630ea63c08 209-210,212,216
+starter/starter-bigcache/client.go
+  s_54071fee08b4f0::t_cf9545ba9ba1ea 42-46,54-55,61,76-78,235,238-257,264
+starter/starter-bigcache/client_test.go
+  s_54071fee08b4f0::t_b8ff5e428e241b 118,122-124
+starter/starter-bigcache/driver.go
+  s_54071fee08b4f0::t_8d397f469db0a0 46-47
+starter/starter-bigcache/observe_test.go
+  s_54071fee08b4f0::t_b8f9e26be77019 176
+starter/starter-kafka/publisher.go
+  s_54071fee08b4f0::t_ed48626035e4fd 23,54-59,66-75,93,101,103,111-117,139,145-148,160,193,201
+starter/starter-kafka/publisher_test.go
+  s_54071fee08b4f0::t_908578e6d32a9c 33,72,74,97,99,112,121,127,129-132,134
+starter/starter-nats/publisher.go
+  s_54071fee08b4f0::t_95ba6ecfa9aa9d 39,41-43,46,50-59,77-86,99,109,113-117,124,167,175
+starter/starter-nats/publisher_test.go
+  s_54071fee08b4f0::t_5b38b16392eb52 79,81,94,96,102,126,130,137,142,148,150-153,155,201,235,248,259,261
+starter/starter-rabbitmq/publisher.go
+  s_54071fee08b4f0::t_d5b65659e5314b 48-53,81,86-95,130,159,165-169,173,206,214,245,249
+starter/starter-rabbitmq/publisher_test.go
+  s_54071fee08b4f0::t_4e688d2196c033 85,103,108,111,114,117-120,122
+starter/starter-rocketmq/publisher_test.go
+  s_54071fee08b4f0::t_d5f1b54e5e6928 32,50,55,109,112,114-118,121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "2d1775fb7194c69117617aed4433e004d3e47f0b",
+  "prompts": {},
+  "sessions": {
+    "s_54071fee08b4f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb6cd5cc-ba9a-44f1-bd18-cdca8c11fed4",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
