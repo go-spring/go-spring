@@ -1,0 +1,25 @@
+log/slog_bench_test.go
+  s_77970aad9a84df::t_36fe59d64f837d 109-133
+log/field_encoder.go
+  s_77970aad9a84df::t_7a3d02c1144512 202-203,207,210,212-213,215,351-353
+log/log.go
+  s_77970aad9a84df::t_8cf068befe5043 139,153,162,171,181,190,199,203-204,207,211-222,224-226,229-230,232,234,236,238-266,269-272,274-288
+log/log_event.go
+  s_77970aad9a84df::t_d8e718b038862e 30-34,48-51,60-61,72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "1dd1f1f82df1eee0033c3417b707e69ba77a0c8c",
+  "prompts": {},
+  "sessions": {
+    "s_77970aad9a84df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8ec4e12-a369-416a-bb6b-b175e6a6df0b",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
