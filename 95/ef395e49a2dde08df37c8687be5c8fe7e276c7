@@ -1,0 +1,21 @@
+ARCHITECTURE.md
+  s_8bb1d1ef08c8b9::t_2c5efda24d0e61 609-636
+ARCHITECTURE_CN.md
+  s_8bb1d1ef08c8b9::t_ef24777cab14e8 245-256
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "95ef395e49a2dde08df37c8687be5c8fe7e276c7",
+  "prompts": {},
+  "sessions": {
+    "s_8bb1d1ef08c8b9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "32530d12-7072-4071-ad2f-d37d2263296e",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
