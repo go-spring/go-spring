@@ -1,0 +1,33 @@
+cloud/cache/loader_test.go
+  s_8bb1d1ef08c8b9::t_b1763febc640f5 1-320
+cloud/go.sum
+  s_8bb1d1ef08c8b9::t_f231f9b99c8a4d 4,10,13,24,26,32,34,40,42,44,72,75-76,83
+cloud/cache/README.md
+  s_8bb1d1ef08c8b9::t_5cc8dcc57842b9 63-86
+cloud/cache/README_CN.md
+  s_8bb1d1ef08c8b9::t_aff13b1b92ef53 58-77
+cloud/cache/cache.go
+  s_8bb1d1ef08c8b9::t_4319ee7b03774b 35,63-67,73-76,118-122
+cloud/cache/loader.go
+  s_8bb1d1ef08c8b9::t_fb0554d3c01f1f 1-121
+cloud/go.mod
+  s_8bb1d1ef08c8b9::t_f5128b08bf85d4 10
+starter/starter-bigcache/example/main.go
+  s_8bb1d1ef08c8b9::t_00656bffaf3433 203-223
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "884cd897fcf7596dcb74681b8427ced7b5d1920c",
+  "prompts": {},
+  "sessions": {
+    "s_8bb1d1ef08c8b9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "32530d12-7072-4071-ad2f-d37d2263296e",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
