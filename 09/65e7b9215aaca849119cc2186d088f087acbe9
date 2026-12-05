@@ -1,0 +1,31 @@
+log/go.sum
+  s_77970aad9a84df::t_be6b0a6762e0d4 3-4
+log/README.md
+  s_77970aad9a84df::t_c21da42edeb5f7 394-414
+log/README_CN.md
+  s_77970aad9a84df::t_b184373f8bd4e0 326-344
+log/go.mod
+  s_77970aad9a84df::t_374996e9db37bb 7
+log/logr.go
+  s_77970aad9a84df::t_7f5c376ebc47bc 1-199
+log/logr_test.go
+  s_77970aad9a84df::t_3682933283aab0 1-110
+log/slog_bench_test.go
+  s_77970aad9a84df::t_0a066ddb5837fe 1-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "0965e7b9215aaca849119cc2186d088f087acbe9",
+  "prompts": {},
+  "sessions": {
+    "s_77970aad9a84df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8ec4e12-a369-416a-bb6b-b175e6a6df0b",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
