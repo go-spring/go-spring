@@ -1,0 +1,143 @@
+starter/starter-cassandra/README.md
+  s_55609f563333af::t_df0f5e081115e1 75-77,98-141
+starter/starter-cassandra/README_CN.md
+  s_55609f563333af::t_57e6fba8341ca1 69-70,91-124
+starter/starter-cassandra/USAGE.md
+  s_55609f563333af::t_e398d33cfb5f4c 202-204,271-275,295-296,365,372-373,382-383
+starter/starter-cassandra/USAGE_CN.md
+  s_55609f563333af::t_abacade1c8f993 194-195,253-257,277,321-322,345,352-353,361-362
+starter/starter-cassandra/contactpoints_test.go
+  s_55609f563333af::t_29cd1ae4398245 1-152
+starter/starter-cassandra/driver.go
+  s_55609f563333af::t_491df0db73656a 28,48-54,70-72,76-85,90,101-125,140,143-146,150-204
+starter/starter-cassandra/proxy_test.go
+  s_55609f563333af::t_b0c081dd65bcad 1-128
+starter/starter-cassandra/schema.json
+  s_55609f563333af::t_157d3a8650cf35 21-25,37,64-68,111-120
+starter/starter-kafka/USAGE_CN.md
+  s_54071fee08b4f0::t_9d934f41ac1d1d 193,259
+starter/starter-nats/USAGE.md
+  s_54071fee08b4f0::t_0c3bee56c941b3 193-195,276
+starter/starter-pulsar/config.go
+  s_54071fee08b4f0::t_b0b25089130b64 79-85
+starter/starter-pulsar/consumer.go
+  s_54071fee08b4f0::t_73e2f374743eba 63,69-73
+starter/starter-pulsar/driver.go
+  s_54071fee08b4f0::t_df57bc95de6ef6 20-23,44-49,65-67,74-76
+starter/starter-pulsar/publisher.go
+  s_54071fee08b4f0::t_123de3511c28b0 64-68
+starter/starter-pulsar/schema.json
+  s_54071fee08b4f0::t_8f383d9094979f 41,139
+starter/starter-rabbitmq/consumer.go
+  s_54071fee08b4f0::t_4e43abfb49af99 67,73-75
+starter/starter-rocketmq/config.go
+  s_54071fee08b4f0::t_130765e2d2c363 63-66,73-74
+starter/starter-rocketmq/consumer.go
+  s_54071fee08b4f0::t_1e6f4e379b0cfa 76-82
+starter/starter-rocketmq/publisher.go
+  s_54071fee08b4f0::t_43926fd19d2d33 56-62
+starter/starter-rocketmq/schema.json
+  s_54071fee08b4f0::t_9d61e0b6ad5f1c 44,49,115,120
+starter/starter-kafka/USAGE.md
+  s_3d36acebaa322c::t_d0438564d55e26 202-204,273
+starter/starter-kafka/config.go
+  s_3d36acebaa322c::t_fe91f3cdb250ff 53-59
+starter/starter-kafka/consumer.go
+  s_3d36acebaa322c::t_04b9405cc7e804 87-91
+starter/starter-kafka/driver.go
+  s_46f0fe02e547a9::t_1b1b4b1e44a7de 49-52,72-73,107-109,113-114,137,156
+starter/starter-kafka/publisher.go
+  s_3d36acebaa322c::t_14812cb0a36309 76-80
+starter/starter-kafka/starter.go
+  s_3d36acebaa322c::t_e01999d23216fe 24,27,33,41-59
+starter/starter-nats/USAGE_CN.md
+  s_3d36acebaa322c::t_709c57a5ca33f3 188-190,260
+starter/starter-nats/config.go
+  s_3d36acebaa322c::t_74dd368902ac84 80-86
+starter/starter-nats/consumer.go
+  s_3d36acebaa322c::t_527d2beba358fd 78-80
+starter/starter-nats/driver.go
+  s_54071fee08b4f0::t_9a287d01d7b72c 19-22,52-56,73-74,147-148
+starter/starter-nats/publisher.go
+  s_3d36acebaa322c::t_cb20572040114f 58-60
+starter/starter-nats/schema.json
+  s_46f0fe02e547a9::t_971c1740e9db95 56,238
+starter/starter-nats/starter.go
+  s_54071fee08b4f0::t_42abefe235cbef 24-26,33,37-54
+starter/starter-pulsar/USAGE.md
+  s_3d36acebaa322c::t_f502daff0042e6 175-177,180,190,192-195
+starter/starter-pulsar/USAGE_CN.md
+  s_3d36acebaa322c::t_e0400eb2c3900a 172-176,185-186
+starter/starter-pulsar/publisher_test.go
+  s_3d36acebaa322c::t_bf815665236583 21,139-140,143-146,152-200
+starter/starter-pulsar/starter.go
+  s_3d36acebaa322c::t_03fa5a6246c14e 25-27,33,43-64
+starter/starter-rabbitmq/USAGE.md
+  s_46f0fe02e547a9::t_17c78dc67b90cf 194-196,281,312-313
+starter/starter-rabbitmq/USAGE_CN.md
+  s_3d36acebaa322c::t_1b9633be7fc6db 191-193,361
+starter/starter-rabbitmq/driver.go
+  s_54071fee08b4f0::t_4f5ba95dec4a96 19-21,54-57,67-69
+starter/starter-rabbitmq/publisher.go
+  s_46f0fe02e547a9::t_7d66ded88bad2b 66,72-74
+starter/starter-rabbitmq/starter.go
+  s_54071fee08b4f0::t_90696c319c6f50 24-26,33,37-59
+starter/starter-rocketmq/USAGE.md
+  s_3d36acebaa322c::t_3452c2f78f28a2 177-185,313,346,397
+starter/starter-rocketmq/USAGE_CN.md
+  s_3d36acebaa322c::t_99313a5d34e502 176-181,183,297,330,382
+starter/starter-rocketmq/driver.go
+  s_3d36acebaa322c::t_4194bc3e61b626 19-20,86-87,129-132,136,145-147,171-174
+starter/starter-rocketmq/probe.go
+  s_3d36acebaa322c::t_cc160a49264b17 1-60
+starter/starter-rocketmq/probe_test.go
+  s_3d36acebaa322c::t_7a1f31c7d17aec 1-77
+starter/starter-cassandra/client.go
+  s_55609f563333af::t_50171fbc1cbde1 129-133,138
+starter/starter-cassandra/config.go
+  s_55609f563333af::t_260e1c63da489a 22,25,37-56,59-85,140-162
+starter/starter-cassandra/proxy.go
+  s_55609f563333af::t_6003d2566a9762 1-203
+starter/starter-cassandra/starter.go
+  s_55609f563333af::t_3db57ea0fbe1b7 104-112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "26b36a64337cdcd34d8b5233ed5402c37687da74",
+  "prompts": {},
+  "sessions": {
+    "s_3d36acebaa322c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aa57b8a3bba714c04",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_46f0fe02e547a9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aa222a1d82f9489fc",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_54071fee08b4f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb6cd5cc-ba9a-44f1-bd18-cdca8c11fed4",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_55609f563333af": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "50c5f7eb-14c1-474a-94e0-7e9029025fda",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
