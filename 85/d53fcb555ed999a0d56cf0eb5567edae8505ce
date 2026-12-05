@@ -1,0 +1,97 @@
+starter/experimental/starter-milvus/client.go
+  s_55609f563333af::t_7398c6cf7bf876 51-63,100-103,109-110
+starter/experimental/starter-milvus/guard.go
+  s_55609f563333af::t_083b962da7116b 44-46,48-50,53-55,57,62-71,74-154,185,187-189,282,284,286
+starter/experimental/starter-milvus/milvus_test.go
+  s_55609f563333af::t_d42db148135be5 84,118,125-162
+starter/experimental/starter-milvus/observe_test.go
+  s_54071fee08b4f0::t_f2ef858cb58998 105,125
+starter/experimental/starter-neo4j/result.go
+  s_54071fee08b4f0::t_c3968db9d8c069 47,57,62,76
+starter/experimental/starter-s3/client.go
+  s_55609f563333af::t_f04f66d6e2fd7d 78-94,129-132,149
+starter/starter-bigcache/README.md
+  s_55609f563333af::t_2e37b88b947653 45,48-49
+starter/starter-bigcache/README_CN.md
+  s_55609f563333af::t_97b32632099a9a 44,46-47
+starter/starter-cassandra/README.md
+  s_55609f563333af::t_a819b24904c5be 72-75
+starter/starter-cassandra/README_CN.md
+  s_55609f563333af::t_931255e29c3860 67-68
+starter/starter-cassandra/USAGE.md
+  s_55609f563333af::t_fec8d7847592a6 229-239,339-341,387-388
+starter/starter-cassandra/USAGE_CN.md
+  s_55609f563333af::t_58a051a1e680f5 214-221,318-319,365-366
+starter/starter-cassandra/cassandra_test.go
+  s_54071fee08b4f0::t_8ba9d62c3f62b3 133,263,270-272
+starter/starter-cassandra/contactpoints_test.go
+  s_55609f563333af::t_792d2e7ad80977 22,100-102
+starter/starter-cassandra/driver.go
+  s_55609f563333af::t_733f8351cd71da 196-198
+starter/starter-cassandra/example/main.go
+  s_55609f563333af::t_8f40f6a9ee5e78 90-113
+starter/starter-cassandra/iterator_test.go
+  s_55609f563333af::t_59f7fcaa42ca93 1-165
+starter/starter-cassandra/proxy.go
+  s_55609f563333af::t_9fd4b9a6154d1c 121-125,128-130,151-155,230-233,235-237
+starter/starter-cassandra/proxy_test.go
+  s_55609f563333af::t_42946cfce1d4ac 21,110-116,238-274
+starter/starter-cassandra/query.go
+  s_55609f563333af::t_584ba139eeaa64 44-63,70,83-88,124,141-144,169,189-320,369-382,448,450,494-500,510
+starter/starter-cassandra/starter.go
+  s_55609f563333af::t_70592c34600ad2 21,82-90,104-106,108,149,152-156
+starter/starter-cassandra/starter_test.go
+  s_55609f563333af::t_ce36f6acb6cdd0 22,56-62
+starter/starter-elasticsearch/client.go
+  s_55609f563333af::t_5d38fcc890a31c 90-106,146-149,154-156,161
+starter/starter-elasticsearch/resilience_test.go
+  s_55609f563333af::t_dd69356d77ac84 43-76
+starter/starter-mqtt/publisher_test.go
+  s_54071fee08b4f0::t_e440b148b4c03e 25,75-110
+starter/experimental/starter-neo4j/client.go
+  s_54071fee08b4f0::t_f9a6bf13d8e9c3 45-60,69-75,104,113,132,157,182,191,194,228,259,267
+starter/experimental/starter-neo4j/resilience_test.go
+  s_54071fee08b4f0::t_6300b16766efc8 16-44,186,200,213,225-226,240,286,308,335,348,350,357,381-382
+starter/experimental/starter-neo4j/run.go
+  s_54071fee08b4f0::t_e61dd10f221f42 34,37,40,43,46,48,56,59-61,63-116,119-121,124-125,127-151,156,191,204
+starter/experimental/starter-s3/s3_test.go
+  s_54071fee08b4f0::t_e978aaa3b6066f 114-147
+starter/experimental/starter-tdengine/client.go
+  s_54071fee08b4f0::t_17b6070d15f444 48-49,51-60,82-85,90,97
+starter/experimental/starter-tdengine/driver.go
+  s_54071fee08b4f0::t_833c7c7a588c97 91-137,139-166,252
+starter/experimental/starter-tdengine/tdengine_test.go
+  s_54071fee08b4f0::t_7c099ab292d3b6 56-87,92,120
+starter/starter-mongodb/client.go
+  s_54071fee08b4f0::t_2f884b65945331 58-73,82-88,110,118,125,133,174-175,177,205,214,221,228,235,242,249,257,265,295,302,309,316,323,330,337,344,351,358,366,374,383,390,398,405,413,422,430,438,465,475
+starter/starter-mongodb/run.go
+  s_54071fee08b4f0::t_d5713573d43da1 29,42,44,47-48,51-91,103-122,125-126,128,131-156,158
+starter/starter-mongodb/run_test.go
+  s_54071fee08b4f0::t_dbd6a37d73f7e1 97-98,111-112,131-132,142,144,153,155,160-179,183-184,186,195,204,214,222,245-247,251
+starter/starter-mqtt/publisher.go
+  s_54071fee08b4f0::t_2984ca336aa2f6 45-50,54-63,73-76,79,88-91,94-106,108-117,123,126-164,168-169,171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "85d53fcb555ed999a0d56cf0eb5567edae8505ce",
+  "prompts": {},
+  "sessions": {
+    "s_54071fee08b4f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb6cd5cc-ba9a-44f1-bd18-cdca8c11fed4",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_55609f563333af": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "50c5f7eb-14c1-474a-94e0-7e9029025fda",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
