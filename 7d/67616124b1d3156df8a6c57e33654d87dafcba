@@ -1,0 +1,41 @@
+starter/starter-cassandra/component.go
+  s_77970aad9a84df::t_285d51625766bc 1-28
+starter/starter-cassandra/starter.go
+  s_77970aad9a84df::t_c116db0853efcc 27,33
+starter/starter-echo/component.go
+  s_77970aad9a84df::t_b97f7165da5d55 1-32
+starter/starter-echo/starter.go
+  s_77970aad9a84df::t_c575a74dba17ad 30,35
+starter/starter-kafka/component.go
+  s_77970aad9a84df::t_9cc6f9f428655b 1-34
+starter/starter-kafka/starter.go
+  s_77970aad9a84df::t_873f3fa7c1ab4f 30,45
+starter/starter-redigo/component.go
+  s_77970aad9a84df::t_72d939add4b5e4 1-34
+starter/starter-redigo/starter.go
+  s_77970aad9a84df::t_a71812162c5337 36,42
+starter/starter-websocket-coder/component.go
+  s_77970aad9a84df::t_9884709be730f8 1-31
+starter/starter-websocket-coder/starter.go
+  s_77970aad9a84df::t_3f03f65a5b0128 27,32
+starter/starter-websocket-gorilla/component.go
+  s_77970aad9a84df::t_8b176d1c033e08 1-31
+starter/starter-websocket-gorilla/starter.go
+  s_77970aad9a84df::t_a334a321d73e67 31,36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "7d67616124b1d3156df8a6c57e33654d87dafcba",
+  "prompts": {},
+  "sessions": {
+    "s_77970aad9a84df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8ec4e12-a369-416a-bb6b-b175e6a6df0b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
