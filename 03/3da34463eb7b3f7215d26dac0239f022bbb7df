@@ -1,0 +1,85 @@
+starter/starter-gorm-clickhouse/USAGE.md
+  s_3a20dc8f84ad7f::t_f00b1fd96030c0 196-198,205,212,214-227,238,316
+starter/starter-gorm-clickhouse/USAGE_CN.md
+  s_3a20dc8f84ad7f::t_29fceb4af7556f 194-196,203,210,212-222,233-234,308-309
+starter/starter-gorm-clickhouse/starter.go
+  s_3a20dc8f84ad7f::t_b0951174a54724 28,45,95-101,132-135,140-152,154,173-184,191-197
+starter/starter-gorm-clickhouse/starter_test.go
+  s_3a20dc8f84ad7f::t_9091f53c607ab0 163-187
+starter/starter-gorm-mysql/USAGE.md
+  s_3a20dc8f84ad7f::t_b986559b2f4dbe 116,170-173,175-176,180,189-199,214-215,255-256,263-265
+starter/starter-gorm-mysql/USAGE_CN.md
+  s_3a20dc8f84ad7f::t_c23b39127c43d5 116,170-173,180,189-190,192-196,211-212,252,259-260
+starter/starter-gorm-mysql/starter_test.go
+  s_3a20dc8f84ad7f::t_0c77507ccf060f 184-208
+starter/starter-gorm-postgres/USAGE.md
+  s_3a20dc8f84ad7f::t_af028aa1237ee3 150-154,160,169-170,172-177,235-237
+starter/starter-gorm-postgres/USAGE_CN.md
+  s_3a20dc8f84ad7f::t_c0adcbfb386e33 149-152,159,167-168,170-173,230
+starter/starter-gorm-postgres/starter.go
+  s_3a20dc8f84ad7f::t_3448580fd8f022 28,30,97-103,126-129,131,141,146-154,158-159,172-179,181-183,185-188,191,193-199,203-209
+starter/starter-gorm-postgres/starter_test.go
+  s_3a20dc8f84ad7f::t_0daea298f3e450 37,129-153
+starter/starter-gorm-sqlserver/USAGE.md
+  s_3a20dc8f84ad7f::t_5883df671dd960 190-191,193,199-200,203,205-212,214-218,229-230,304
+starter/starter-gorm-sqlserver/USAGE_CN.md
+  s_3a20dc8f84ad7f::t_0cfd4142500e3d 186-187,189,195-196,199,201-206,208-210,221-222,292-293
+starter/starter-gorm-sqlserver/starter.go
+  s_3a20dc8f84ad7f::t_4d089b35c0cd4f 30,35,97-103,115-121,133,138-149,155-171,178-184,188-190,192-196
+starter/starter-gorm-sqlserver/starter_test.go
+  s_3a20dc8f84ad7f::t_c5a5612b1020f0 236-260
+starter/starter-gorm/README.md
+  s_e6e4d211a46012::t_b16abcfca951de 14
+starter/starter-gorm/USAGE.md
+  s_3a20dc8f84ad7f::t_bb615013e70b3a 166-170,217-218,267-275,301-308,327
+starter/starter-gorm/USAGE_CN.md
+  s_3a20dc8f84ad7f::t_eaf1ebe0076a50 157-160,204-205,247-251,270-274,292
+cloud/governance/dataplane/outbound/connpool/doc.go
+  s_3a20dc8f84ad7f::t_8e34b93e10991a 20-22
+starter/starter-gorm-mysql/starter.go
+  s_3a20dc8f84ad7f::t_7ae8105bc3002f 28,99-105,115,142-147,153,155,161-171,173-174,176-198,206-213
+starter/starter-gorm/endpoint_test.go
+  s_3a20dc8f84ad7f::t_6110bd99f67a38 1-261
+starter/starter-gorm/gorm.go
+  s_3a20dc8f84ad7f::t_1ff6d608f257b2 218-225,260-273
+starter/starter-gorm/health.go
+  s_3a20dc8f84ad7f::t_7f37b0824b1d6b 34-38
+starter/starter-gorm/module.go
+  s_3a20dc8f84ad7f::t_9a02338e5de0ea 21,24,49-64,102-111
+starter/starter-gorm/open.go
+  s_3a20dc8f84ad7f::t_71c4b25fce67ef 21,23,60-66,88-90,109-117,131-155,167,179,181-189,202-204,210-212
+starter/starter-gorm/resilience/callbacks.go
+  s_3a20dc8f84ad7f::t_b09ccd83b5a83a 61-70,141-149,151-156,161-163,168-173
+starter/starter-gorm/resilience/callbacks_test.go
+  s_3a20dc8f84ad7f::t_4af1e12ab60d5a 329-367
+starter/starter-gorm-mysql/example/discovery.go
+  s_3a20dc8f84ad7f::t_16bd9e94c4a4d1 19-21,26-55,59
+starter/starter-gorm-mysql/example/main.go
+  s_3a20dc8f84ad7f::t_d6d7ede8d22c1b 27,32,35,71,153-248
+starter/starter-gorm/endpoint.go
+  s_3a20dc8f84ad7f::t_85b8f77d603dec 1-425
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "033da34463eb7b3f7215d26dac0239f022bbb7df",
+  "prompts": {},
+  "sessions": {
+    "s_3a20dc8f84ad7f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6b6bbf91-13a6-4685-9e2d-1491ed34eaf4",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_e6e4d211a46012": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bc99ef24-da89-4b9c-9470-92a426237777",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
