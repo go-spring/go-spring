@@ -122,7 +122,7 @@ Metrics，位于 `${spring.observability.metrics}`：
 | `exporter` | `otlp-grpc` | `otlp-grpc` \| `otlp-http` \| `prometheus` \| `stdout` \| `none`。 |
 | `endpoint` | （空） | Collector 地址；为空时回落 SDK 默认（localhost:4317/:4318）。 |
 | `insecure` | `true` | 对 otlp exporter 关闭 TLS。 |
-| `port` | `9090` | 独立 `/metrics` server 的端口（prometheus exporter）。设为 `0` 则不启动独立 server，仅通过 actuator 管理端口暴露 `/metrics`（见[通过 Actuator 暴露指标](#通过-actuator-暴露指标)）。 |
+| `port` | `9464` | 独立 `/metrics` server 的端口（prometheus exporter）。设为 `0` 则不启动独立 server，仅通过 actuator 管理端口暴露 `/metrics`（见[通过 Actuator 暴露指标](#通过-actuator-暴露指标)）。 |
 | `path` | `/metrics` | prometheus 抓取端点的路径（独立 server 与 actuator 挂载共用）。 |
 | `interval` | `10s` | otlp/stdout reader 的推送间隔。 |
 

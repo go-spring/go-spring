@@ -65,6 +65,9 @@ package source
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"time"
 
 	"go-spring.org/log"
 )
@@ -111,25 +114,28 @@ var sourceTag = log.RegisterAppTag("capability", "")
 // empty document that configures nothing" that the source actually read; it
 // never means "not loaded yet".
 type Source[T any] interface {
-	// Snapshot returns the latest committed value. It is a pure in-memory
-	// read: it must NOT fetch anything, because a center reads it while arming
-	// and a blocking read there would stall startup. It carries no concurrency
-	// requirement of its own: the one cross-goroutine read (a center's initial
-	// load, during wiring) happens before the source's delivery goroutine
-	// starts. A source always has a committed value by the time its constructor
-	// returns (see the type doc); a zero T means the loaded document configures
-	// nothing.
-	Snapshot() T
+	// Snapshot returns the latest committed document together with its version
+	// and source identity. It is a pure in-memory read: it must NOT fetch
+	// anything, because a center reads it while arming and a blocking read there
+	// would stall startup. It carries no concurrency requirement of its own: the
+	// one cross-goroutine read (a center's initial load, during wiring) happens
+	// before the source's delivery goroutine starts. A source always has a
+	// committed value by the time its constructor returns (see the type doc); a
+	// zero Value means the loaded document configures nothing.
+	Snapshot() Snapshot[T]
 
-	// Subscribe registers cb, invoked with each new config after it commits, and
-	// with the context of the change that produced it. At most one subscription
-	// is consumed — the root's center is the only consumer — so a second
-	// Subscribe may replace the first. Deliveries are SERIALIZED: a source
-	// delivers from one goroutine at a time, so cb never runs concurrently with
-	// itself — a multi-goroutine pusher funnels its events into one delivery
-	// goroutine before calling cb. This is what lets a center apply documents
-	// without its own lock; a source that violates it is buggy, not defended
-	// against. Delivering synchronously inside Subscribe is allowed.
+	// Subscribe registers cb, invoked with each new snapshot after it commits,
+	// and with the context of the change that produced it. At most one
+	// subscription is consumed — the root's center is the only consumer — so a
+	// second Subscribe may replace the first. Deliveries are SERIALIZED: a
+	// source delivers from one goroutine at a time, so cb never runs concurrently
+	// with itself — a multi-goroutine pusher funnels its events into one delivery
+	// goroutine before calling cb. They are also FORWARD-ONLY: an adapter never
+	// delivers content older than what it already delivered. Native transports
+	// with an ordered stream (etcd's single watch) get this for free; the rest
+	// dedupe identical content and document the limit. A source that violates
+	// either guarantee is buggy, not defended against. Delivering synchronously
+	// inside Subscribe is allowed.
 	//
 	// The context is the change's own: it carries whatever the source named the
 	// change with (its coordinates, the change's trace_id), so the consumer logs
@@ -141,18 +147,35 @@ type Source[T any] interface {
 	// accepted — bind plus the document type's own Validate() — and keep the last
 	// good snapshot on any failure, so cb's job is applying a change, not judging
 	// one. A failure inside cb goes to logs/metrics, never back up the channel.
-	Subscribe(cb func(ctx context.Context, cfg T))
+	Subscribe(cb func(ctx context.Context, snapshot Snapshot[T]))
+}
+
+// Snapshot is one version of a root's document.
+type Snapshot[T any] struct {
+	// Value is the committed document.
+	Value T
+
+	// Version is the source-defined version of Value: opaque to the center,
+	// used for display and for skipping an unchanged version. The source
+	// guarantees that a changed document carries a changed version.
+	Version string
+
+	// Source names where the document came from, e.g.
+	// "etcd:/app/governance.yaml". It is set by the adapter and shown in the
+	// actuator's report.
+	Source string
 }
 
 // PushSource is a ready-made mutable [Source]: it holds one snapshot and
 // forwards pushes to its subscriber. It is the shared core of every push-style
 // adapter — the file source embeds one behind its own transport — and
 // the building block for console-stream and static-injection integrations:
-// create one, hand it to a center, then Push on every upstream event:
 //
-//	src := source.NewPushSource(resilience.BreakerSettings{})
+//	src := source.NewPushSource[resilience.BreakerSettings]("console")
 //	// later, on each console event:
-//	src.Push(ctx, cfg)
+//	src.Push(ctx, source.Snapshot[resilience.BreakerSettings]{
+//	    Value: cfg, Version: "42",
+//	})
 //
 // PushSource carries NO synchronization at all — the single-goroutine
 // discipline of [Source] covers it: Push and Snapshot run on the delivery
@@ -160,44 +183,103 @@ type Source[T any] interface {
 // wiring) happens before that goroutine exists. A caller that violates the
 // discipline is buggy, not defended against.
 type PushSource[T any] struct {
-	// cfg is the committed snapshot.
-	cfg T
+	// snapshot is the committed snapshot; its Source is filled at construction.
+	snapshot Snapshot[T]
 	// cb is the registered callback: set once during wiring, when the center
 	// subscribes (always before any delivery), and never mutated afterwards — see
 	// the serialized-deliveries contract.
-	cb func(ctx context.Context, cfg T)
+	cb func(ctx context.Context, snapshot Snapshot[T])
 }
 
-// NewPushSource returns a PushSource holding cfg as its initial snapshot. cfg is
-// a COMMITTED document, not a placeholder: a caller that passes a zero T is
-// saying "start on an empty document", not "I have nothing yet" — the center
-// adopts it while arming exactly as it adopts any other snapshot (see
-// [Source]). Adapters load the real document in their own constructor and only
-// then install it (directly, as a PushSource value), so what the center reads on
-// bind is always what the source actually vouches for.
-func NewPushSource[T any](cfg T) *PushSource[T] {
-	return &PushSource[T]{cfg: cfg}
+// NewPushSource returns a PushSource holding initial as its committed snapshot.
+// initial is a COMMITTED document, not a placeholder: a caller that passes a
+// zero T is saying "start on an empty document", not "I have nothing yet".
+// source is optional; when given it fills Snapshot.Source.
+//
+// Adapters install their real document in their own constructor (through Push),
+// so what the center reads on bind is always what the source vouches for.
+func NewPushSource[T any](initial T, source ...string) *PushSource[T] {
+	name := ""
+	if len(source) > 0 {
+		name = source[0]
+	}
+	return &PushSource[T]{snapshot: Snapshot[T]{Value: initial, Source: name}}
 }
 
-// Snapshot returns the latest pushed config.
-func (s *PushSource[T]) Snapshot() T {
-	return s.cfg
+// Snapshot returns the latest pushed snapshot.
+func (s *PushSource[T]) Snapshot() Snapshot[T] {
+	return s.snapshot
 }
 
 // Subscribe registers cb. If a callback was already registered it is replaced
 // (the single-consumer contract makes replacement, not fan-out, the right
 // semantic). It must complete before any concurrent Push — see the cb field.
-func (s *PushSource[T]) Subscribe(cb func(ctx context.Context, cfg T)) {
+func (s *PushSource[T]) Subscribe(cb func(ctx context.Context, snapshot Snapshot[T])) {
 	s.cb = cb
 }
 
-// Push adopts cfg as the new snapshot and, once subscribed, delivers it to the
-// callback together with ctx, the change's own context. Before any Subscribe the
-// push only moves the snapshot: the center picks it up when it binds (its bind
-// adopts Snapshot()).
-func (s *PushSource[T]) Push(ctx context.Context, cfg T) {
-	s.cfg = cfg
-	if s.cb != nil {
-		s.cb(ctx, cfg)
+// Push adopts snapshot as the new snapshot and, once subscribed, delivers it to
+// the callback together with ctx, the change's own context. An empty Source is
+// filled from the source's own identity. Before any Subscribe the push only
+// moves the snapshot: the center picks it up when it binds (its bind adopts
+// Snapshot()).
+func (s *PushSource[T]) Push(ctx context.Context, snapshot Snapshot[T]) {
+	if snapshot.Source == "" {
+		snapshot.Source = s.snapshot.Source
 	}
+	s.snapshot = snapshot
+	if s.cb != nil {
+		s.cb(ctx, snapshot)
+	}
+}
+
+// ContentVersion derives a stable, short version from a document's bytes. It is
+// the fallback for transports that expose no native version (nacos, a file).
+func ContentVersion(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:6])
+}
+
+// State is a root's convergence state.
+type State string
+
+const (
+	// StateReady means the last seen version was applied and is serving.
+	StateReady State = "ready"
+	// StateFailed means the last seen version was rejected; the previous
+	// version (Report.Applied) is still serving.
+	StateFailed State = "failed"
+)
+
+// Report is one control-plane root's convergence state. It answers "which
+// version is serving, which one did I last see, and if they differ, why".
+type Report struct {
+	// Root names the control-plane root, e.g. "loadbalance" or "fault".
+	Root string `json:"root"`
+
+	// Source is the document's origin, e.g. "etcd:/app/governance.yaml".
+	Source string `json:"source"`
+
+	// Applied is the version currently serving. Empty means the source's empty
+	// document is serving.
+	Applied string `json:"applied"`
+
+	// Seen is the version last received. It differs from Applied after a
+	// rejected push.
+	Seen string `json:"seen"`
+
+	// State is the outcome of the last apply attempt.
+	State State `json:"state"`
+
+	// Error is the rejection reason when State is [StateFailed].
+	Error string `json:"error,omitempty"`
+
+	// At is when the last apply attempt ran.
+	At time.Time `json:"at"`
+}
+
+// Reporter is implemented by a root's center so the actuator can aggregate the
+// convergence state of every linked root.
+type Reporter interface {
+	Status() Report
 }

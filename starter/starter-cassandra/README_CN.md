@@ -63,8 +63,8 @@ err = s.Client.Query("SELECT message FROM demo.greetings WHERE id = ?", 1).
 - **fail-fast 启动探针 + 健康指示器** — `HealthCheck`（一次 `system.local` 扫描）
   在启动期执行（opt-in：`ping=true`；默认关闭），`cassandra:<name>` 指示器供
   `starter-actuator` 聚合（`health=false` 可跳过），二者都委托给同一实现。
-- **守卫的 Exec** — 同步语句走治理执行器；守卫的 `Query` 包装同样覆盖
-  `Iter`/`Scan`，而返回迭代器内部的翻页与 batch 执行仍在守卫之外
+- **守卫的 Exec** — 同步语句与 batch 走治理执行器；守卫的 `Query` 包装同样覆盖
+  `Iter`/`Scan`，且配置方法链式调用不丢防护，而返回迭代器内部的翻页仍在守卫之外
   （语句级粒度，与 database/sql 系 starter 同立场）。
 - **集群发现** — 接触点列表引导驱动自身的拓扑发现；条目可带端口
   （`host:9042`）。

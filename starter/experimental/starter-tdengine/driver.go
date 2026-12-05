@@ -20,24 +20,23 @@
 // connector/conn pair, and building the *sql.DB pool. It mirrors
 // starter-gorm-mysql's driver shape.
 
-package StarterTdengine
+package StarterTDengine
 
 import (
 	"context"
 	"database/sql/driver"
 
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/cloud/traffic"
-
 	taosws "github.com/taosdata/driver-go/v3/taosWS"
 	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/errutil"
 )
 
 // Driver interface defines how to create a TDengine client (the starter's
 // Client wrapper). It is an OPTIONAL CONTAINER BEAN: a company or umbrella
 // starter may provide its own Driver bean (its constructor returns
-// StarterTdengine.Driver); when none is present, starter-tdengine falls back to
+// StarterTDengine.Driver); when none is present, starter-tdengine falls back to
 // the bundled [DefaultDriver] inside client assembly. A custom driver is a
 // bean, so it may inject the configuration/beans it needs — e.g. company config
 // bound from a properties file at wiring time.

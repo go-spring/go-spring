@@ -55,6 +55,26 @@ if errors.Is(err, cache.ErrMiss) {
 }
 ```
 
+### 带并发合并的 read-through
+
+`Load` 把这段回落封装成一个按类型的辅助函数，并合并同一 key 的并发未命中：
+热 key 在负载下过期时，只有一个调用者回源，其余等待并共享它的结果。
+合并状态挂在 `Cache` bean 自己身上，所以不存在第二个需要构造或注入的对象——
+注入 cache，直接调用函数。
+
+```go
+u, err := cache.Load(ctx, c, "user:42", 300, func(ctx context.Context) (User, error) {
+    return loadFromSource(ctx, 42)
+})
+```
+
+边界也是契约的一部分：合并是按 key、按 `Cache`、按进程的，只在飞行中生效，
+不在本地保留值的副本——所以它不是第二层缓存。回源失败不写任何东西
+（没有负缓存），错误共享给所有等待者。回源成功后写缓存是 best-effort：
+写失败仍返回已取到的值，失败由 cache 自己的指标记录。缓存里解不出来的值
+按未命中处理——删除并回源，一条坏数据不会毒化这个 key 的所有读。
+没有 refresh-ahead：后端缝不暴露剩余 TTL。
+
 ### TTL 语义
 
 ttl 是整秒数，非正数表示不过期。支持逐条 ttl 的后端（redigo）会应用它。

@@ -28,7 +28,7 @@
 // faithfully. Its lines go to the SDK's sink (stderr by default, level from
 // ROCKETMQ_GO_LOG_LEVEL) outside go-spring's log pipeline.
 
-package StarterRocketmq
+package StarterRocketMQ
 
 import (
 	"context"
@@ -54,7 +54,7 @@ const (
 
 // Driver interface defines how to create a RocketMQ producer or push consumer.
 // It is an OPTIONAL CONTAINER BEAN: a company or umbrella starter may provide
-// its own Driver bean (its constructor returns StarterRocketmq.Driver); when
+// its own Driver bean (its constructor returns StarterRocketMQ.Driver); when
 // none is present, the starter registers the bundled [DefaultDriver] as the
 // default Driver bean (OnMissingBean), so the injected parameter is never nil.
 // A custom driver is a bean, so it may inject the configuration/beans it needs —
@@ -143,9 +143,14 @@ func (d DefaultDriver) prepare(ctx context.Context, name string, c ConnConfig) (
 		return nil, errutil.Explain(nil, "rocketmq access-key and secret-key must be set together (instance %s)", name)
 	}
 	if c.Ping {
+		// One budget for the whole sweep, so N unreachable name servers cost
+		// c.PingTimeout once, not 3s each.
+		pctx, cancel := context.WithTimeout(cctx, c.PingTimeout)
+		defer cancel()
+		dialer := net.Dialer{}
 		probeErr := errutil.Explain(nil, "empty name server list")
 		for _, addr := range c.NameServers {
-			conn, err := net.DialTimeout("tcp", addr, 3*time.Second)
+			conn, err := dialer.DialContext(pctx, "tcp", addr)
 			if err == nil {
 				_ = conn.Close()
 				probeErr = nil

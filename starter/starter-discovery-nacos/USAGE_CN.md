@@ -220,7 +220,7 @@ gs.Run()
 | `group` | string | DEFAULT_GROUP | 注册与发现共享的分组 —— 一个值服务两半。 | 与别处注册的 provider 不匹配 → 解析静默返回空。 |
 | `cluster` | string | DEFAULT | 两半共享的 Nacos 集群名。 | provider 在集群 X、本块钉在别处 → 看不到。 |
 | `username` / `password` | string | "" | Nacos 鉴权；`ping=true` 时由启动探活验证。 | 凭证错误 →（`ping=true` 时）启动在探活处失败，而非首次 Register。 |
-| `timeout-ms` | uint64 | 5000 | 界定每次 nacos API 调用（含 `ping=true` 的探活）。 | 过小 → 慢链路上探活/注册抖动。 |
+| `timeout` | duration | `5s` | 界定每次 nacos API 调用（含 `ping=true` 的探活）。 | 过小 → 慢链路上探活/注册抖动。 |
 | `ping` | bool | false | 构造期对服务端探活一次（一次单服务列举），不可达即启动失败。默认关，故尚未就绪的服务端不会阻塞启动，连通性问题在首次使用时暴露。 | — |
 | `health` | bool | true | 贡献名为 `discovery-nacos:<name>` 的 `health.Indicator` bean,探针在块的 namespace/group 内做一次单服务列举(与启动探活同一检查)。仅当有采集方(如 starter-actuator)注入时才实例化。 | `false` → 服务端健康对 readiness 探针不可见 |
 

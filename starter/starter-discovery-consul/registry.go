@@ -30,14 +30,14 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/controlplane/registration"
 	"go-spring.org/log"
-	consulstarter "go-spring.org/starter-consul"
+	StarterConsul "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
 )
 
 // consulRegistry publishes instances to a Consul agent and keeps each one live
 // by passing its TTL health check on a background heartbeat until Deregister.
 type consulRegistry struct {
-	client                  *consulstarter.Client
+	client                  *StarterConsul.Client
 	ttl                     time.Duration
 	deregisterCriticalAfter time.Duration
 
@@ -54,7 +54,7 @@ type consulRegistry struct {
 // center client; the agent was already probed when client was built) with c's
 // TTL and auto-deregistration window. It does NOT close client — the owner
 // (consulCenter, or the standalone fallback in starter.go) does.
-func newConsulRegistry(c ConsulConfig, client *consulstarter.Client, obs registration.Observer) (*consulRegistry, error) {
+func newConsulRegistry(c ConsulConfig, client *StarterConsul.Client, obs registration.Observer) (*consulRegistry, error) {
 	if client == nil {
 		return nil, errutil.Explain(nil, "discovery-consul: nil consul client")
 	}

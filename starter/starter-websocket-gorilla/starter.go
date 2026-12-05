@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-// Package StarterWebsocketGorilla contributes the gorilla/websocket implementation of
+// Package StarterWebSocketGorilla contributes the gorilla/websocket implementation of
 // the framework-neutral WebSocket upgrade capability
 // (go-spring.org/cloud/websocket).
-package StarterWebsocketGorilla
+package StarterWebSocketGorilla
 
 import (
 	"net/http"
@@ -28,10 +28,18 @@ import (
 	capws "go-spring.org/cloud/websocket"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes. The websocket family
+	// prefix is shared between backends, so the claim names gorilla.
+	starter.Component("websocket-gorilla",
+		starter.Kind("websocket"),
+		starter.Claims("${spring.websocket}", "gorilla"),
+		starter.Config[Config](),
+	)
 	// Register one upgrader per ${spring.websocket} entry whose backend is
 	// gorilla. conf.BindByBackend scans the instances table first and binds
 	// ONLY the claimed subtrees, so another backend's entry is never validated
@@ -65,10 +73,10 @@ type Config struct {
 	// entries are claimed by this starter.
 	Backend string `value:"${backend}" expr:"$ == 'gorilla'"`
 
-	HandshakeTimeout  time.Duration `value:"${handshakeTimeout:=10s}"`
-	ReadBufferSize    int           `value:"${readBufferSize:=1024}"`
-	WriteBufferSize   int           `value:"${writeBufferSize:=1024}"`
-	EnableCompression bool          `value:"${enableCompression:=false}"`
+	HandshakeTimeout  time.Duration `value:"${handshake-timeout:=10s}"`
+	ReadBufferSize    int           `value:"${read-buffer-size:=1024}"`
+	WriteBufferSize   int           `value:"${write-buffer-size:=1024}"`
+	EnableCompression bool          `value:"${enable-compression:=false}"`
 
 	// Subprotocols lists the server's supported subprotocols in order of
 	// preference. During the handshake the first match against the client's
@@ -79,7 +87,7 @@ type Config struct {
 	// AllowedOrigins is an explicit allowlist matched against the request's
 	// Origin header. Empty keeps gorilla's default same-origin policy; a single
 	// "*" entry accepts any origin (use with care).
-	AllowedOrigins []string `value:"${allowedOrigins:=}"`
+	AllowedOrigins []string `value:"${allowed-origins:=}"`
 }
 
 // NewUpgrader builds a *websocket.Upgrader from the instance's configuration.

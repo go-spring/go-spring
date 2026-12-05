@@ -14,240 +14,120 @@
  * limitations under the License.
  */
 
+// Command example is starter-redigo's example: the client's own features, plus
+// the framework capabilities every starter composes the same way.
+//
+//   - REDIGO: strings (SET/GET), counters (INCR), expiry (EXPIRE/TTL) and the
+//     chunked pipeline, all self-asserted against a real Redis.
+//   - CUSTOMIZATION: a custom Driver bean overriding the bundled one, fed from
+//     the config file (driver.go); a discovery backend resolving an instance's
+//     address (discovery.go).
+//   - GOVERNANCE: a rate-limit rule pushed from conf/ratelimit.properties turns
+//     part of a burst away with ErrRateLimited (governance.go).
+//   - HEALTH + OBSERVABILITY: the pool's health.Indicator on the actuator's
+//     :9370, and OTel traces/metrics always on (exporter=none by default; the
+//     "otel" profile exports to Jaeger and scrapes /metrics).
+//
+// The app self-asserts every item and exits non-zero on failure.
 package main
 
 import (
 	"context"
-	"flag"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
-	"syscall"
 	"time"
 
 	"github.com/gomodule/redigo/redis"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	StarterRedigo "go-spring.org/starter-redigo"
+	_ "go-spring.org/starter-actuator" // aggregates the redigo health.Indicator
+	_ "go-spring.org/starter-otel"     // OTel providers on the process globals
+	otelsmoke "go-spring.org/starter-otel/smoke"
+	_ "go-spring.org/starter-redigo" // the starter under example
 )
 
-func init() {
-	// Override the bundled default assembly with our own Driver BEAN. It is one
-	// bean, so no gs.Module / conf.Bind is needed: the constructor takes a
-	// config struct whose ${spring.example.*} values the container binds straight
-	// from the config file at wiring — proving a bean-supplied driver sees
-	// config-file input. redigo injects this Driver into every pool, falling
-	// back to its DefaultDriver only when no Driver bean is present.
-	gs.Provide(func(c AppConfig) StarterRedigo.Driver {
-		return AnotherRedisDriver{external: c.RedisExtra}
-	}, gs.TagArg("${spring.example}")).Caller(1)
-}
-
-// AppConfig carries the example's own "company" external input, bound from the
-// config file (${spring.example.*}) onto the Driver bean's constructor param.
-type AppConfig struct {
-	RedisExtra string `value:"${redis-extra:=none}"`
-}
-
-// AnotherRedisDriver is a custom implementation of the Driver interface. It is
-// provided as a Driver BEAN (see init), overriding the starter's bundled
-// DefaultDriver via gs.Export(gs.As[StarterRedigo.Driver]).
-type AnotherRedisDriver struct {
-	// external is company input injected from the config file.
-	external string
-}
-
-func (d AnotherRedisDriver) CreateClient(ctx context.Context, c StarterRedigo.Config, runtime *governance.Runtime) (*gredis.Client, error) {
-	log.Info(context.Background(), log.TagAppDef, "AnotherRedisDriver::CreateClient external", log.Any("external", d.external))
-	// Delegate to the standard one-shot assembly, then the driver could
-	// customize the pool via its public API (e.g. Use). center
-	// carries the container's facilities, applied inside NewClient.
-	return StarterRedigo.DefaultDriver{}.CreateClient(ctx, c, runtime)
-}
-
+// Service autowires two redigo instances: "cache" is addressed from config,
+// "discovery" resolves its address through the discovery backend in
+// discovery.go.
 type Service struct {
 	Redis          *gredis.Client `autowire:"cache"`
 	DiscoveryRedis *gredis.Client `autowire:"discovery"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-	// Every pool is built through the Driver bean registered in init
-	// (AnotherRedisDriver); check its external=%q log at startup.
-
-	// Here `s` is not referenced by any other object,
-	// so we need to register it as a root object.
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
-
-	// Define a handler to GET a Redis key value.
-	http.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		c := s.Redis
-		defer func() { _ = c.Close() }()
-		str, err := redis.String(c.NewCommand("GET", "key").Result(context.Background()))
-		if err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		_, _ = w.Write([]byte(str))
-	})
-
-	// Define a handler to SET a Redis key value.
-	http.HandleFunc("/set", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		c := s.Redis
-		defer func() { _ = c.Close() }()
-		str, err := redis.String(c.NewCommand("SET", "key", "value").Result(context.Background()))
-		if err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		_, _ = w.Write([]byte(str))
-	})
-
-	// Define a handler to INCR a Redis counter key.
-	http.HandleFunc("/incr", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		c := s.Redis
-		defer func() { _ = c.Close() }()
-		n, err := redis.Int(c.NewCommand("INCR", "counter").Result(context.Background()))
-		if err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		_, _ = w.Write([]byte(strconv.Itoa(n)))
-	})
-
-	// Define a handler to inspect a key's TTL.
-	http.HandleFunc("/ttl", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		c := s.Redis
-		defer func() { _ = c.Close() }()
-		ttl, err := redis.Int(c.NewCommand("TTL", "key").Result(context.Background()))
-		if err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		_, _ = w.Write([]byte(strconv.Itoa(ttl)))
-	})
-
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-
-	// Run the Go-Spring application.
-	gs.Run()
-
-	// Example usage:
-	//
-	// ~ curl http://127.0.0.1:9090/get
-	// redigo: nil returned%
-	// ~ curl http://127.0.0.1:9090/set
-	// OK%
-	// ~ curl http://127.0.0.1:9090/get
-	// value%
+	svc := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest(svc.Interface().(*Service))
+	}, "curl http://127.0.0.1:9370/readyz; redis-cli get key")
 }
 
+// runTest walks the example's capabilities in order; fail exits non-zero.
 func runTest(s *Service) {
+	defer s.Redis.Close()
+	defer s.DiscoveryRedis.Close()
+	rateLimit(s.Redis)
+	// The token bucket starts empty (Guava semantics) and refills only while
+	// idle: the burst above drained it, so give the core INCR demo a second's
+	// worth of permits before it runs.
+	time.Sleep(time.Second)
+	redigo(s.Redis)
+	customDriver(s.Redis)
+	discoveryRoundTrip(s.DiscoveryRedis)
+	health()
+	observability()
+	// Returning is what stops the app: RunSmoke sends the SIGTERM.
+}
+
+// redigo exercises the client's own features against the "cache" instance.
+func redigo(c *gredis.Client) {
 	ctx := context.Background()
-	c := s.Redis
-	defer func() { _ = c.Close() }()
 
-	// Feature 1: String SET/GET.
-	if _, err := redis.String(c.NewCommand("SET", "key", "value").Result(context.Background())); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "SET failed")
-		os.Exit(1)
+	// Strings: SET then GET.
+	if _, err := redis.String(c.NewCommand("SET", "key", "value").Result(ctx)); err != nil {
+		fail("SET: %v", err)
 	}
-	v, err := redis.String(c.NewCommand("GET", "key").Result(context.Background()))
+	v, err := redis.String(c.NewCommand("GET", "key").Result(ctx))
 	if err != nil || v != "value" {
-		log.Error(ctx, log.TagAppDef, err, "GET failed: v", log.String("v", v))
-		os.Exit(1)
+		fail("GET: got=%q err=%v", v, err)
 	}
 
-	// Feature 2: INCR counter — reset then increment three times.
-	if _, err := c.NewCommand("DEL", "counter").Result(context.Background()); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "DEL counter failed")
-		os.Exit(1)
+	// Counter: reset then increment three times.
+	if _, err := c.NewCommand("DEL", "counter").Result(ctx); err != nil {
+		fail("DEL counter: %v", err)
 	}
 	var n int
-	for i := 0; i < 3; i++ {
-		n, err = redis.Int(c.NewCommand("INCR", "counter").Result(context.Background()))
-		if err != nil {
-			log.Error(ctx, log.TagAppDef, err, "INCR failed")
-			os.Exit(1)
+	for range 3 {
+		if n, err = redis.Int(c.NewCommand("INCR", "counter").Result(ctx)); err != nil {
+			fail("INCR: %v", err)
 		}
 	}
 	if n != 3 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("INCR final value expected 3, got %d", n), "INCR final value expected 3", log.Int("n", n))
-		os.Exit(1)
+		fail("INCR final value: got %d want 3", n)
 	}
 
-	// Feature 3: EXPIRE + TTL.
-	if _, err := redis.String(c.NewCommand("SET", "ttl-key", "ttl-value").Result(context.Background())); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "SET ttl-key failed")
-		os.Exit(1)
+	// Expiry: EXPIRE then TTL.
+	if _, err := redis.String(c.NewCommand("SET", "ttl-key", "ttl-value").Result(ctx)); err != nil {
+		fail("SET ttl-key: %v", err)
 	}
-	if _, err := c.NewCommand("EXPIRE", "ttl-key", 30).Result(context.Background()); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "EXPIRE failed")
-		os.Exit(1)
+	if _, err := c.NewCommand("EXPIRE", "ttl-key", 30).Result(ctx); err != nil {
+		fail("EXPIRE: %v", err)
 	}
-	ttl, err := redis.Int(c.NewCommand("TTL", "ttl-key").Result(context.Background()))
+	ttl, err := redis.Int(c.NewCommand("TTL", "ttl-key").Result(ctx))
 	if err != nil || ttl <= 0 || ttl > 30 {
-		log.Error(ctx, log.TagAppDef, err, "TTL out of range: ttl", log.Any("ttl", ttl))
-		os.Exit(1)
+		fail("TTL out of range: ttl=%d err=%v", ttl, err)
 	}
+	fmt.Printf("redigo: SET/GET=%q INCR=%d TTL=%d\n", v, n, ttl)
 
-	fmt.Println("Response from server:", v, "counter:", n, "ttl:", ttl)
-
-	// Feature 4: the discovery-backed client. Its address came from the
-	// registered discovery backend (service-name=redis-cluster), not from
-	// conf's dummy addr, so a successful round-trip proves discovery is wired.
-	dc := s.DiscoveryRedis
-	defer func() { _ = dc.Close() }()
-	if _, err := redis.String(dc.NewCommand("SET", "disc-key", "disc-value").Result(context.Background())); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "discovery SET failed")
-		os.Exit(1)
-	}
-	dv, err := redis.String(dc.NewCommand("GET", "disc-key").Result(context.Background()))
-	if err != nil || dv != "disc-value" {
-		log.Error(ctx, log.TagAppDef, err, "discovery GET failed: v", log.String("dv", dv))
-		os.Exit(1)
-	}
-	fmt.Println("Response from discovered server:", dv)
-
-	// Feature 5: health check + pool monitoring. A borrowed connection answers
-	// PING for readiness, and pool.Stats() exposes runtime pool counters — both
-	// read straight off the autowired *Pool (the embedded
-	// *redis.Pool) with no extra wiring.
-	if _, err := c.NewCommand("PING").Result(context.Background()); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "health ping failed")
-		os.Exit(1)
-	}
-	stats := s.Redis.Stats()
-	fmt.Println("Pool stats:", "active:", stats.Active, "idle:", stats.Idle)
-
-	// Feature 6: chunked pipeline. The cache instance caps one write at two
-	// commands (max-batch-size=2), so five SETs go out as 2+2+1 consecutive
-	// writes; every command must be executed exactly once, in build order.
+	// Chunked pipeline: max-batch-size=2 on this instance, so five SETs go out
+	// as 2+2+1 writes; every command must run exactly once, in build order.
 	pl := c.Pipeline()
 	keys := make([]string, 5)
 	sets := make([]*gredis.CmdSet, 5)
@@ -256,36 +136,117 @@ func runTest(s *Service) {
 		sets[i] = pl.Set(ctx, keys[i], fmt.Sprintf("v%d", i))
 	}
 	if err := pl.Flush(ctx); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "chunked pipeline flush failed")
-		os.Exit(1)
-	}
-	for i, st := range sets {
-		if got, err := st.Result(); err != nil || got != "OK" {
-			log.Error(ctx, log.TagAppDef, err, "pipeline SET failed", log.Int("i", i), log.Any("got", got))
-			os.Exit(1)
-		}
+		fail("pipeline flush: %v", err)
 	}
 	delArgs := make([]any, len(keys))
-	for i, k := range keys {
-		got, err := redis.String(c.NewCommand("GET", k).Result(ctx))
-		if err != nil || got != fmt.Sprintf("v%d", i) {
-			log.Error(ctx, log.TagAppDef, err, "pipeline GET out of order", log.Int("i", i), log.String("got", got))
-			os.Exit(1)
+	for i, st := range sets {
+		if got, err := st.Result(); err != nil || got != "OK" {
+			fail("pipeline SET %d: got=%q err=%v", i, got, err)
 		}
-		delArgs[i] = k
+		if got, err := redis.String(c.NewCommand("GET", keys[i]).Result(ctx)); err != nil || got != fmt.Sprintf("v%d", i) {
+			fail("pipeline GET %d out of order: got=%q err=%v", i, got, err)
+		}
+		delArgs[i] = keys[i]
 	}
 	if _, err := c.NewCommand("DEL", delArgs...).Result(ctx); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "pipeline cleanup failed")
-		os.Exit(1)
+		fail("pipeline cleanup: %v", err)
 	}
-	fmt.Println("Chunked pipeline of", len(keys), "SETs executed in order")
+	fmt.Printf("redigo: chunked pipeline of %d SETs executed in order\n", len(keys))
+}
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
+// customDriver proves the Driver bean registered in driver.go is the one every
+// pool is built through: a PING and the pool's own counters both come off the
+// instance it assembled.
+func customDriver(c *gredis.Client) {
+	if _, err := c.NewCommand("PING").Result(context.Background()); err != nil {
+		fail("PING: %v", err)
+	}
+	stats := c.Stats()
+	fmt.Printf("custom driver: PING OK, pool active=%d idle=%d\n", stats.Active, stats.Idle)
+}
+
+// discoveryRoundTrip proves the "discovery" instance dials the address the backend in
+// discovery.go handed out (its conf addr is a dummy), not one from config.
+func discoveryRoundTrip(dc *gredis.Client) {
+	ctx := context.Background()
+	if _, err := redis.String(dc.NewCommand("SET", "disc-key", "disc-value").Result(ctx)); err != nil {
+		fail("discovery SET: %v", err)
+	}
+	dv, err := redis.String(dc.NewCommand("GET", "disc-key").Result(ctx))
+	if err != nil || dv != "disc-value" {
+		fail("discovery GET: got=%q err=%v", dv, err)
+	}
+	fmt.Println("discovery: instance resolved via backend -> SET/GET OK")
+}
+
+// rateLimit proves the rate-limit rule in conf/ratelimit.properties governs the
+// "cache" instance: a burst of INCRs (the command the rule names) is partly
+// admitted and partly rejected, while a GET through the same pool is untouched.
+func rateLimit(c *gredis.Client) {
+	var admitted, rejected int
+	for range 15 {
+		_, err := redis.Int(c.NewCommand("INCR", "rl-counter").Result(context.Background()))
+		switch {
+		case err == nil:
+			admitted++
+		case errors.Is(err, chain.ErrRateLimited):
+			rejected++
+		default:
+			fail("governance SET: %v", err)
+		}
+	}
+	if admitted == 0 || rejected == 0 {
+		fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
+	}
+	// The bucket starts empty and refills at 5/s while idle, so the first
+	// burst is mostly rejected; after a second's idle the stockpile is back
+	// and a second burst is partly admitted. That pair is what proves the
+	// rule governs INCR (and only INCR: a GET never trips it).
+	if _, err := c.NewCommand("GET", "rl-counter").Result(context.Background()); err != nil {
+		fail("GET under a rate-limited service: %v", err)
+	}
+	fmt.Printf("governance: INCR rate limit admitted=%d rejected=%d, GET ungoverned\n", admitted, rejected)
+}
+
+// health proves the pool's health.Indicator is aggregated by the actuator.
+func health() {
+	const base = "http://127.0.0.1:9370"
+	mustStatus(base+"/readyz", http.StatusOK)
+	mustStatus(base+"/health", http.StatusOK)
+	fmt.Println("health: actuator probes UP (redigo health.Indicator aggregated)")
+}
+
+// observability proves the OTel providers are live: /metrics on the actuator
+// exposes the Go runtime metrics. Under the "otel" profile it also flushes the
+// batch processor and checks Jaeger.
+func observability() {
+	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "redigo-example"); err != nil {
+		fail("%v", err)
+	}
 }
 
 // ----------------------------------------------------------------------------
-// Change working directory
+// Helpers
 // ----------------------------------------------------------------------------
+
+// mustStatus fetches url and exits non-zero unless the status is want.
+func mustStatus(url string, want int) {
+	resp, err := http.Get(url)
+	if err != nil {
+		fail("request %s: %v", url, err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != want {
+		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
+	}
+}
+
+// fail prints the reason and exits non-zero.
+func fail(format string, args ...any) {
+	log.Error(context.Background(), log.TagAppDef, fmt.Errorf(format, args...), "example failed")
+	os.Exit(1)
+}
 
 // init sets the working directory of the application to the directory
 // where this source file resides.

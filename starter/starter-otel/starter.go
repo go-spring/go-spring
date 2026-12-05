@@ -31,6 +31,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/starter-otel/metric"
 	metricotlp "go-spring.org/starter-otel/metric/otlp"
 	metricprometheus "go-spring.org/starter-otel/metric/prometheus"
@@ -45,6 +46,12 @@ import (
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("otel",
+		starter.Kind("observability"),
+		starter.Claims("${spring.observability}", ""),
+		starter.Config[Config](),
+	)
 	// Register the built-in trace and metric exporters with their driver
 	// registries. Importing starter-otel is what makes otlp-grpc (the default),
 	// otlp-http, prometheus and stdout available; the subpackages hold the

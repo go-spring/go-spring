@@ -25,7 +25,7 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/controlplane/registration"
-	etcdstarter "go-spring.org/starter-etcd"
+	StarterEtcd "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/testing/assert"
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -239,7 +239,7 @@ func (closedStreamSource) Watch(ctx context.Context, key string, opts ...clientv
 // freshness clock for a service that has never synced successfully. Pointing the
 // client at a closed port drives the real failure path without a cluster.
 func TestDiscoveryReportsFailedSeedSync(t *testing.T) {
-	cli, err := etcdstarter.New(etcdstarter.Settings{
+	cli, err := StarterEtcd.New(StarterEtcd.Settings{
 		Endpoints:   []string{"127.0.0.1:1"},
 		DialTimeout: 200 * time.Millisecond,
 	})
@@ -273,7 +273,7 @@ func TestDiscoveryReportsSuccessfulSeedSyncLive(t *testing.T) {
 	if addr == "" {
 		t.Skip("no live etcd at 127.0.0.1:2379 (or ETCD_TEST_ENDPOINTS); skipping live sync test")
 	}
-	cli, err := etcdstarter.New(etcdstarter.Settings{Endpoints: []string{addr}, DialTimeout: 3 * time.Second})
+	cli, err := StarterEtcd.New(StarterEtcd.Settings{Endpoints: []string{addr}, DialTimeout: 3 * time.Second})
 	assert.Error(t, err).Nil()
 	defer func() { _ = cli.Close() }()
 

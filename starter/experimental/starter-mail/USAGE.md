@@ -64,7 +64,7 @@ import (
 
     "go-spring.org/spring/gs"
 
-    StarterMail "go-spring.org/starter-mail"
+    "go-spring.org/starter-mail"
 )
 
 // Service wires one named mailer. A second mailer (e.g. a marketing host) is a
@@ -225,6 +225,7 @@ directly by `conf.BindEach`; there is no `backend` discriminator.
 | `from` | string | — | Default sender; per-message `Message.From` overrides. | Empty from + message without From → Send-time error, not startup. |
 | `timeout` | duration | 10s | Bounds both the startup probe (when `ping=true`) and each send's dial (`WithTimeout` + probe context). | Too small → spurious startup/send timeouts on slow relays. |
 | `ping` | bool | false | Opt-in startup probe: `DialWithContext` then `Close` so bad host/port/auth/TLS aborts boot [starter.go:171-180]. | true → a bad triple aborts boot; false → surfaces on the first Send. |
+| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `tls.mode` | string | starttls | `starttls` (empty = same, mandatory upgrade) \| `tls`/`ssl` (implicit TLS) \| `none` (plaintext, test only). Unknown → startup error. | `none` in production sends credentials in the clear; wrong mode vs port → dial failure at boot. |
 | `tls.insecure-skip-verify` | bool | false | When true installs a TLS config with `InsecureSkipVerify` (ServerName=host). | Test-only; in production it accepts forged server certificates — silent MITM exposure. |
 

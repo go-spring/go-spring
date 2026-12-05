@@ -18,7 +18,7 @@
 // go-spring.org/cloud/websocket capability. It is deliberately thin: the only
 // decisions here are message-type mapping and deadline propagation.
 
-package StarterWebsocketGorilla
+package StarterWebSocketGorilla
 
 import (
 	"context"

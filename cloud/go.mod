@@ -7,6 +7,7 @@ require (
 	github.com/stretchr/testify v1.11.1
 	go-spring.org/spring v1.3.4
 	go-spring.org/stdlib v0.1.7
+	golang.org/x/sync v0.24.0
 )
 
 require (

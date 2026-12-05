@@ -70,13 +70,13 @@ import (
     v1 "demo/idl/helloworld/v1"
     "go-spring.org/log"
     "go-spring.org/spring/gs"
-    kratosgrpc "go-spring.org/starter-kratos/grpc"
+    "go-spring.org/starter-kratos/grpc"
 )
 
 func init() {
     // 提供且仅提供一个 ServiceRegister bean。starter 持有 kratos.App 与 transport
     // server；你在这里绑定生成的 RegisterXxxServer。
-    gs.Provide(func() kratosgrpc.ServiceRegister {
+    gs.Provide(func() StarterKratosGRPC.ServiceRegister {
         return func(s *kgrpc.Server) error {
             v1.RegisterGreeterServer(s, &GreeterService{})
             return nil
@@ -285,17 +285,17 @@ kratos 的 `log.Logger` 签名不携带 `context.Context`，因此：
 
 | Bean | 类型 | 说明 |
 |------|------|------|
-| HTTP server | `*StarterKratosHttp.HttpServer`，导出为 `gs.Server` | 包住 `kratos.App`；仅在 `spring.kratos.http.server.addr` 存在时创建。 |
-| gRPC server | `*StarterKratosGrpc.GrpcServer`，导出为 `gs.Server` | grpc 前缀同理。 |
-| WS server | `*StarterKratosWs.WsServer`，导出为 `gs.Server` | ws 前缀同理。 |
+| HTTP server | `*StarterKratosHTTP.HttpServer`，导出为 `gs.Server` | 包住 `kratos.App`；仅在 `spring.kratos.http.server.addr` 存在时创建。 |
+| gRPC server | `*StarterKratosGRPC.GrpcServer`，导出为 `gs.Server` | grpc 前缀同理。 |
+| WS server | `*StarterKratosWS.WsServer`，导出为 `gs.Server` | ws 前缀同理。 |
 
 ### 4.2 你必须提供的 bean（按家族）
 
 | 家族 | Bean 类型 | 典型写法 |
 |------|-----------|----------|
-| http | `StarterKratosHttp.ServiceRegister = func(hs *khttp.Server) error` | `v1.RegisterGreeterHTTPServer(hs, svc)` |
-| grpc | `StarterKratosGrpc.ServiceRegister = func(gs *kgrpc.Server) error` | `v1.RegisterGreeterServer(gs, svc)` |
-| ws | `StarterKratosWs.ServiceRegister = func(ws *kws.Server) error` | `kws.RegisterServerMessageHandler(ws, msgType, handler)` |
+| http | `StarterKratosHTTP.ServiceRegister = func(hs *khttp.Server) error` | `v1.RegisterGreeterHTTPServer(hs, svc)` |
+| grpc | `StarterKratosGRPC.ServiceRegister = func(gs *kgrpc.Server) error` | `v1.RegisterGreeterServer(gs, svc)` |
+| ws | `StarterKratosWS.ServiceRegister = func(ws *kws.Server) error` | `kws.RegisterServerMessageHandler(ws, msgType, handler)` |
 
 注入为非可空：0 个 bean → 容器失败；同类型 2 个 → 歧义失败。每家族恰好一个。
 starter 不认识你的服务类型 —— 注册完全在你的 bean 里。

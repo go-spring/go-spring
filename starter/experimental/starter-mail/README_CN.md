@@ -116,6 +116,7 @@ destroy 钩子)。
 | `from` | `` | `Message` 未设 `From` 时使用的默认发件人。 |
 | `timeout` | `10s` | 限定启动探测与每次发信的拨号时长。 |
 | `ping` | `false` | 启动时拨一次服务器,提前拦截坏配置。 |
+| `ping-timeout` | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 |
 | `tls.mode` | `starttls` | 传输安全:`starttls`/`tls`/`none`。 |
 | `tls.insecure-skip-verify` | `false` | 关闭证书校验(仅测试用)。 |
 

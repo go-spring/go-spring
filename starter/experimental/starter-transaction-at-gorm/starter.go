@@ -35,7 +35,7 @@
 // Unlike Saga and TCC, AT needs no business-written compensation and no method
 // registry: compensation is derived automatically from the before-image that a
 // gorm plugin captures around each DML statement. Wiring is therefore two steps
-// per database — migrate the undo-log table and install the plugin:
+// per database — migrate the AT tables and install the plugin:
 //
 //	if err := atgorm.Migrate(db); err != nil { ... }
 //	if err := db.Use(atgorm.NewPlugin("account-db", coord, lock)); err != nil { ... }
@@ -43,6 +43,14 @@
 // then run business writes inside an [at.GlobalAT] decorator (or an explicit
 // coord.Begin/Commit/Rollback) so the plugin sees the global transaction id on
 // the context and self-registers a branch.
+//
+// Optionally, contribute a durable transaction.Store for the coordinator's
+// global log (branches + phase-two decision), so startup recovery follows a
+// recorded commit instead of always inferring rollback:
+//
+//	gs.Provide(func() transaction.Store { return atgorm.NewStore(db) })
+//
+// Migrate creates the at_global_log table on the chosen database.
 //
 // This is a Contributor-archetype starter (see starter/DESIGN.md §2.3): it opens
 // no port and starts no server. It is the transparency-first sibling of
@@ -63,12 +71,20 @@ package StarterTransactionATGorm
 import (
 	"context"
 
+	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/cloud/experimental/transaction/at"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("transaction-at-gorm",
+		starter.Kind("transaction"),
+		starter.Claims("${spring.transaction.at}", ""),
+		starter.Config[Config](),
+	)
 	// The default global row lock: in-memory, so the framework stays standalone. It
 	// steps aside (OnMissingBean) the moment a durable-lock starter contributes its
 	// own at.GlobalLock. Exported under the interface so both the coordinator and
@@ -80,7 +96,16 @@ func init() {
 	// The in-process coordinator, built from the bound configuration and the
 	// autowired GlobalLock. Exported as the at.Coordinator
 	// interface so business code depends on the abstraction, not this construction.
-	gs.Provide(newCoordinator, gs.IndexArg(0, gs.TagArg("${spring.transaction.at}")), gs.IndexArg(1, gs.TagArg(""))).
+	// The third argument is an OPTIONAL transaction.Store bean. When the
+	// application contributes one (NewStore over a migrated database), the
+	// coordinator records each global transaction's branches and phase-two
+	// decision, so startup recovery follows the recorded decision instead of
+	// always inferring rollback.
+	gs.Provide(newCoordinator,
+		gs.IndexArg(0, gs.TagArg("${spring.transaction.at}")),
+		gs.IndexArg(1, gs.TagArg("")),
+		gs.IndexArg(2, gs.TagArg("?")),
+	).
 		Condition(enabled).
 		Export(gs.As[at.Coordinator]())
 
@@ -100,9 +125,13 @@ var enabled = gs.OnProperty("spring.transaction.at.enabled").HavingValue("true")
 var recoverOnStart = gs.OnProperty("spring.transaction.at.recover-on-start").HavingValue("true").MatchIfMissing()
 
 // newCoordinator builds the bundled in-process coordinator over the autowired
-// global lock.
-func newCoordinator(c Config, lock at.GlobalLock) at.Coordinator {
+// global lock and, when the application contributes one, the durable Store.
+func newCoordinator(c Config, lock at.GlobalLock, store transaction.Store) at.Coordinator {
 	opts := []at.Option{at.WithGlobalLock(lock)}
-	log.Info(context.Background(), log.TagAppDef, "create at coordinator success", log.Bool("enabled", c.Enabled))
+	if store != nil {
+		opts = append(opts, at.WithStore(store))
+	}
+	log.Info(context.Background(), log.TagAppDef, "create at coordinator success",
+		log.Bool("enabled", c.Enabled), log.Bool("store", store != nil))
 	return at.NewCoordinator(opts...)
 }

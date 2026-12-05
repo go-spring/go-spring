@@ -75,7 +75,7 @@ import (
 
     "github.com/milvus-io/milvus-sdk-go/v2/entity"
     "go-spring.org/spring/gs"
-    StarterMilvus "go-spring.org/starter-milvus"
+    "go-spring.org/starter-milvus"
 )
 
 type Service struct {
@@ -217,6 +217,7 @@ collection/index/search/insert
 | `username` | string | `""` | 鉴权凭据；集群开鉴权时两半必须成对设置。⚠ 只设 `username` 不设 `password`（或反之）会被静默发送一半。 | 配错 → 首次使用时（`ping=true` 时为启动探针）失败，携带服务端鉴权错误。 |
 | `password` | string | `""` | 见 `username`。 | 见 `username`。 |
 | `ping` | bool | `false` | 启动连通探活：true 时构造期跑一次 `HealthCheck`（一次 `ListCollections`），出错则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的 server 不阻塞启动。 | `ping=true` 且 server 已挂 → 启动报 `milvus: startup probe failed`。 |
+| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `milvus:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readyz` 无 `milvus:<name>` 组件。 |
 
 无 `driver` 注册表、无 `mode`（单机/集群是服务端拓扑）、无服务发现、无 otel key

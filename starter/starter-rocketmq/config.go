@@ -14,9 +14,11 @@
  * limitations under the License.
  */
 
-package StarterRocketmq
+package StarterRocketMQ
 
 import (
+	"time"
+
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 )
 
@@ -66,6 +68,12 @@ type ConnConfig struct {
 	// fail-fast behaviour. RocketMQ's remoting layer connects lazily and would
 	// otherwise swallow the error until the first produce/consume.
 	Ping bool `value:"${ping:=false}"`
+
+	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
+	// covers what ONE probe pays - dial, TLS handshake, auth and a trivial
+	// request - so raise it only for a genuinely slow handshake; a server that
+	// is not up yet is a reason to leave Ping off, not a longer wait.
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
 }
 
 // PublisherConfig configures one outbound instance. The embedded

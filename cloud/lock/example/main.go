@@ -26,9 +26,8 @@ package main
 import (
 	"os"
 
-	"go-spring.org/spring/gs"
-
 	_ "go-spring.org/cloud/lock/example/service"
+	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-lock-memory"
 )
 

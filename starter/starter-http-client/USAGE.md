@@ -387,7 +387,7 @@ whole stack, not just the injector.
 
 ### 4.5 Observables
 
-- Metrics (starter-otel's prometheus exporter, e.g. example-otel `:9090/metrics`):
+- Metrics (starter-otel's prometheus exporter, e.g. example-otel `:9464/metrics`):
   `resilience.client.calls` counter with attributes `resilience.system="http"`,
   `resilience.service="http:greet-svc"`, `status` ∈ {ok, error}, plus a total
   `resilience.error_type` ∈ {rate_limited, circuit_open, bulkhead_full, retry_exceeded,

@@ -23,11 +23,10 @@
 package main
 
 import (
+	"greetapi/idl"
 	"net/http"
 
 	"github.com/zeromicro/go-zero/rest/httpx"
-
-	"greetapi/idl"
 )
 
 // GreetHandler is invoked once per request from the route table in

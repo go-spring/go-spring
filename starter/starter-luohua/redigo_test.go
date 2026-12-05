@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package luohua
+package StarterLuohua
 
 import (
 	"testing"
@@ -43,7 +43,7 @@ func TestRedisDriverArmsOnConfig(t *testing.T) {
 		case RedisDriver, *RedisDriver:
 			// value vs pointer is a gs detail; both are the luohua driver.
 		default:
-			t.Fatalf("driver is %T, want luohua.RedisDriver", ts.Driver)
+			t.Fatalf("driver is %T, want StarterLuohua.RedisDriver", ts.Driver)
 		}
 	})
 }

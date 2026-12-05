@@ -28,7 +28,7 @@ import _ "go-spring.org/starter-config-nacos"
 ### 2. Import config from Nacos
 
 Declare the import in your configuration file using the provider syntax
-`[optional:]nacos:<host>:<port>/<dataId>?<query>`:
+`[optional:]nacos:<host>:<port>[,<host>:<port>...]/<dataId>?<query>`:
 
 ```properties
 spring.config.import=optional:nacos:127.0.0.1:8848/gs-config-demo?group=DEFAULT_GROUP&format=properties
@@ -43,7 +43,12 @@ Query parameters:
 | `format`     | data id ext, else `properties` | Content format: `properties`/`yaml`/`toml`/`json` |
 | `username`   | (empty)         | Auth username                            |
 | `password`   | (empty)         | Auth password                            |
-| `timeout-ms` | `5000`          | Request timeout in milliseconds          |
+| `timeoutMs` | `5000`          | Per-call timeout in milliseconds         |
+| `retryMs`   | `2000`          | Retry interval for installing the change listener (ms); also paces the alarm |
+
+The host part also takes a comma-separated cluster list (e.g.
+`nacos:10.0.0.1:8848,10.0.0.2:8848/app.yaml`) — the same shorthand the `server`
+property key accepts.
 
 Prefix with `optional:` so the application still starts when the data id does
 not exist yet; the value is filled in once it is published.
@@ -85,6 +90,27 @@ process-level `gs.RefreshProperties(ctx)` facade rather than bean wiring.
 **Config-only role — intentional.** Nacos config and Nacos naming live at
 different layers, so this starter covers the config center only — mirroring
 Spring Cloud Alibaba's `nacos-config` / `nacos-discovery` split.
+
+### Governance and observability boundary
+
+This starter's Nacos client is **bootstrap infrastructure**: it exists before the
+container does, so it deliberately opts out of the governance chain (retry /
+rate-limit / breaker / fault injection), and the shared `starter-nacos` adapter
+carries no instrumentation.
+
+- **Governance does not apply.** These calls target the config center itself,
+  not a business service, so there is no Service identity or matching
+  vocabulary to hook into; the SDK already handles timeouts and listener
+  reconnection.
+- **Observability is log-only here.** Runtime logs carry the tag
+  `_app_config_nacos`. A consumer that needs an instrumented client builds its
+  own — [starter-governance-nacos](../starter-governance-nacos) does exactly
+  that; don't add an interceptor in this layer.
+- **Connection settings are static.** `timeoutMs` and `retryMs` are fixed at
+  startup from the import source string; only the dataId's content changes at
+  runtime (it triggers a property refresh), not the connection behavior.
+  `retryMs` paces re-installing the listener and throttles its alarm; it does
+  not change the per-call timeout.
 
 ### Log tag
 

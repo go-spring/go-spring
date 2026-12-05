@@ -23,7 +23,7 @@ import (
 	v1 "go-spring.org/go-kratos-grpc/idl/helloworld/v1"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	kratosgrpc "go-spring.org/starter-kratos/grpc"
+	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 )
 
 func init() {
@@ -31,7 +31,7 @@ func init() {
 	// depends on: it binds GreeterService onto the kratos gRPC transport server.
 	// The starter's GrpcServer only materializes because this bean exists, and it
 	// never learns about v1.GreeterServer — registration is entirely here.
-	gs.Provide(func() kratosgrpc.ServiceRegister {
+	gs.Provide(func() StarterKratosGRPC.ServiceRegister {
 		return func(gs *kgrpc.Server) error {
 			v1.RegisterGreeterServer(gs, &GreeterService{})
 			return nil

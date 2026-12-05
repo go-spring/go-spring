@@ -67,10 +67,11 @@ err = s.Client.Query("SELECT message FROM demo.greetings WHERE id = ?", 1).
 - **Fail-fast startup probe + health indicator** — an opt-in `HealthCheck` (a `system.local`
   scan) at boot (`ping=true`; off by default) and a `cassandra:<name>` indicator for
   `starter-actuator` (`health=false` to skip it), both delegating to the same implementation.
-- **Guarded Exec** — synchronous statements route through the governance
-  executor; the guarded `Query` wrapper covers `Iter`/`Scan` too, while page
-  fetches inside the returned iterator and batch execution stay outside the
-  guard (statement-level fidelity, like the database/sql starters).
+- **Guarded Exec** — synchronous statements and batches route through the
+  governance executor; the guarded `Query` wrapper covers `Iter`/`Scan` too and
+  keeps every configurator on the guarded path, while page fetches inside the
+  returned iterator stay outside the guard (statement-level fidelity, like the
+  database/sql starters).
 - **Cluster discovery** — the contact-point list bootstraps the driver's own
   topology discovery; entries may carry ports (`host:9042`).
 

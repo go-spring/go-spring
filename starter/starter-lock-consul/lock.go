@@ -27,7 +27,7 @@ import (
 	"go-spring.org/cloud/lock"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	consulstarter "go-spring.org/starter-consul"
+	StarterConsul "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -49,15 +49,17 @@ const (
 // out per-acquisition *api.Lock handles that each own their own consul session,
 // so cancelling one handle never affects another.
 type consulLocker struct {
-	client    *consulstarter.Client
+	client    *StarterConsul.Client
 	keyPrefix string
 	defaults  lock.DefaultOptions
 	closeOnce sync.Once
 }
 
-// newConsulLocker builds a locker plus its api.Client from a bound Config. It
-// fails fast when Address is empty (see starter.go), and normalises the TTL
-// into consul's accepted range.
+// newConsulLocker builds a locker plus its api.Client from a bound Config,
+// normalising the TTL into consul's accepted range. With Ping set it fails
+// fast when the agent is unreachable within Settings.Timeout, so a
+// misconfigured application never boots with a silently broken lock backend;
+// with Ping off (the default) construction skips the probe.
 func newConsulLocker(ctx *gs.ContextProvider, c Config) (*consulLocker, error) {
 	log.Debug(ctx.Context, log.TagAppDef, "creating consul locker", func() []log.Field {
 		return []log.Field{
@@ -66,14 +68,23 @@ func newConsulLocker(ctx *gs.ContextProvider, c Config) (*consulLocker, error) {
 		}
 	})
 
-	if c.Address == "" {
-		return nil, errutil.Explain(nil, "lock-consul: address is required")
-	}
-
-	cli, err := consulstarter.New(c.Settings)
+	cli, err := StarterConsul.New(c.Settings)
 	if err != nil {
 		log.Error(ctx.Context, log.TagAppDef, err, "lock-consul: create client failed", log.String("address", c.Address))
 		return nil, errutil.Explain(err, "lock-consul: create client for %s failed", c.Address)
+	}
+
+	if c.Ping {
+		// Fail-fast readiness probe: one catalog listing proves the token and
+		// TLS material work, so a bad configuration surfaces at boot instead of
+		// on the first Acquire. The probe honors the ctx it is given; the
+		// budget is this instance's own `ping-timeout`.
+		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		defer cancel()
+		if err := cli.Probe(pctx); err != nil {
+			log.Error(ctx.Context, log.TagAppDef, err, "lock-consul: startup probe failed", log.String("address", c.Address))
+			return nil, err
+		}
 	}
 
 	kp := c.KeyPrefix

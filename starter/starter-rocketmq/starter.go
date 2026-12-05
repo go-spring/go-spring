@@ -19,13 +19,14 @@
 // rocketmq becomes its own bean over its own client — the directions never share
 // a bean.
 
-package StarterRocketmq
+package StarterRocketMQ
 
 import (
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
@@ -36,6 +37,14 @@ var accessTag = log.RegisterAppTag("rocketmq", "access")
 const rocketmqSystem = "rocketmq"
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("rocketmq",
+		starter.Kind("messaging"),
+		starter.Claims("${spring.messaging.publisher}", "rocketmq"),
+		starter.Claims("${spring.messaging.consumer}", "rocketmq"),
+		starter.Config[PublisherConfig](),
+		starter.Config[ConsumerConfig](),
+	)
 	// The package's default Driver bean: an application or company Driver bean
 	// takes precedence, so a driver parameter is never nil.
 	gs.Provide(func() Driver { return DefaultDriver{} }).

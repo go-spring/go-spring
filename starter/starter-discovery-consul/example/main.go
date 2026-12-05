@@ -20,7 +20,7 @@
 // registers this instance into Consul once the app is ready and deregisters it
 // on shutdown (through the discovery registration core), while the same bean serves
 // as the consumer-side discovery backend, which the
-// verify runner uses to resolve this process's own registration back — proving
+// verify loop uses to resolve this process's own registration back — proving
 // the register→discover loop end to end on one config block.
 //
 // It needs a reachable Consul agent at the configured address; check.sh starts
@@ -29,43 +29,26 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
+	_ "go-spring.org/starter-discovery-consul"
 	// Blank-import registers the Consul registry, the register-on-ready
 	// server, and the discovery backend derived from the center config.
-	_ "go-spring.org/starter-discovery-consul"
 )
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-	if !*manual {
-		// The verify runner (registered in init below) resolves the instance
-		// once registration has happened, then SIGTERMs the app so the example
-		// terminates (and deregisters) on its own.
-		gs.Provide(NewVerifyRunner).Export(gs.As[gs.Runner]())
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	verifyBean := gs.Provide(NewVerifyRunner).Export(gs.As[gs.Rooter]())
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		verifyBean.Interface().(*VerifyRunner).verify(context.Background())
+	}, "Follow the README commands in another terminal.")
 }
 
 // VerifyRunner resolves this process's own registration back through the
@@ -78,15 +61,6 @@ type VerifyRunner struct {
 
 // NewVerifyRunner builds the verify runner.
 func NewVerifyRunner() *VerifyRunner { return &VerifyRunner{} }
-
-// Run spawns the verify loop in the background and returns immediately: a
-// blocking Runner would delay the readiness signal the discovery server waits
-// for, deadlocking registration (servers register only once the app is ready,
-// which requires all Runners to have returned).
-func (v *VerifyRunner) Run(ctx context.Context) error {
-	go v.verify(ctx)
-	return nil
-}
 
 // verify polls the discovery backend until the discovery server (which
 // registers on app readiness) has published this instance, prints what it
@@ -116,7 +90,6 @@ func (v *VerifyRunner) verify(ctx context.Context) {
 		fmt.Printf("discovered endpoint=%s weight=%d metadata=%v\n", e.Addr, e.Weight, e.Metadata)
 	}
 	// One-shot: stop the app so the example terminates (and deregisters).
-	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // init sets the working directory of the application to the directory

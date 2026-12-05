@@ -14,25 +14,29 @@
  * limitations under the License.
  */
 
+// Command example is starter-mongodb's example: CRUD operations, plus
+// discovery, outbound rate-limit governance, actuator health probes, and OTel
+// always on with "otel" profile export to Jaeger.
 package main
 
 import (
 	"context"
-	"flag"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
-	"go-spring.org/log"
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/spring/gs"
-	"go.mongodb.org/mongo-driver/v2/bson"
-	"go.mongodb.org/mongo-driver/v2/mongo"
-
+	_ "go-spring.org/starter-actuator"
 	StarterMongoDB "go-spring.org/starter-mongodb"
+	_ "go-spring.org/starter-otel"
+	otelsmoke "go-spring.org/starter-otel/smoke"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 type Service struct {
@@ -40,171 +44,141 @@ type Service struct {
 	DiscMongo *StarterMongoDB.Client `autowire:"disc"`
 }
 
-func (s *Service) coll() *mongo.Collection {
+func (s *Service) coll() *StarterMongoDB.Collection {
 	return s.Mongo.Database("test").Collection("kv")
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	// Here `s` is not referenced by any other object,
-	// so we need to register it as a root object.
 	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
 
-	http.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		var res bson.M
-		err := s.coll().FindOne(r.Context(), bson.M{"key": "key"}).Decode(&res)
-		if err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		_, _ = w.Write([]byte(fmt.Sprint(res["value"])))
-	})
-
-	http.HandleFunc("/set", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		_, err := s.coll().InsertOne(r.Context(), bson.M{"key": "key", "value": "value"})
-		if err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		_, _ = w.Write([]byte("OK"))
-	})
-
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-
-		// Run the Go-Spring application.
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
-
-	// Example usage:
-	//
-	// ~ curl http://127.0.0.1:9090/set
-	// OK%
-	// ~ curl http://127.0.0.1:9090/get
-	// value%
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest(svrBean.Interface().(*Service))
+	}, "curl http://127.0.0.1:9370/readyz")
 }
 
 func runTest(s *Service) {
-	ctx := context.Background()
-	if err := StarterMongoDB.HealthCheck(ctx, s.Mongo); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "HealthCheck failed")
-		os.Exit(1)
-	}
-
-	// Drop the collection first so this smoke test is deterministic
-	// and idempotent across repeated runs.
-	if err := s.coll().Drop(ctx); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "DROP failed")
-		os.Exit(1)
-	}
-
-	// Feature 1: InsertOne.
-	insertRes, err := s.coll().InsertOne(ctx, bson.M{"key": "key", "value": "value"})
-	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "INSERT failed")
-		os.Exit(1)
-	}
-	if insertRes == nil || insertRes.InsertedID == nil {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("INSERT returned no InsertedID"), "INSERT returned no InsertedID")
-		os.Exit(1)
-	}
-
-	// Feature 2: FindOne — value should equal "value".
-	var res bson.M
-	if err = s.coll().FindOne(ctx, bson.M{"key": "key"}).Decode(&res); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "FIND failed")
-		os.Exit(1)
-	}
-	if fmt.Sprint(res["value"]) != "value" {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("FIND value mismatch: got %v", res["value"]), "FIND value mismatch: got", log.Any("res", res["value"]))
-		os.Exit(1)
-	}
-
-	// Feature 3: UpdateOne — $set value to "value2", then re-read.
-	updateRes, err := s.coll().UpdateOne(ctx,
-		bson.M{"key": "key"},
-		bson.M{"$set": bson.M{"value": "value2"}},
-	)
-	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "UPDATE failed")
-		os.Exit(1)
-	}
-	if updateRes.ModifiedCount != 1 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("UPDATE ModifiedCount expected 1, got %d", updateRes.ModifiedCount), "UPDATE ModifiedCount expected 1", log.Int("modified_count", updateRes.ModifiedCount))
-		os.Exit(1)
-	}
-	var res2 bson.M
-	if err = s.coll().FindOne(ctx, bson.M{"key": "key"}).Decode(&res2); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "FIND after UPDATE failed")
-		os.Exit(1)
-	}
-	if fmt.Sprint(res2["value"]) != "value2" {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("FIND after UPDATE value mismatch: got %v", res2["value"]), "FIND after UPDATE value mismatch: got", log.Any("res2", res2["value"]))
-		os.Exit(1)
-	}
-
-	fmt.Println("Response from server:", res["value"], "->", res2["value"])
-
-	// Feature 4: the discovery-backed client. Its address came from the
-	// registered discovery backend (service-name=mongo-cluster), not from conf's
-	// dummy uri, so a successful round-trip proves discovery is wired.
-	discColl := s.DiscMongo.Database("test").Collection("disc")
-	if err := discColl.Drop(ctx); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "discovery DROP failed")
-		os.Exit(1)
-	}
-	if _, err := discColl.InsertOne(ctx, bson.M{"key": "key", "value": "disc-value"}); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "discovery INSERT failed")
-		os.Exit(1)
-	}
-	var discRes bson.M
-	if err := discColl.FindOne(ctx, bson.M{"key": "key"}).Decode(&discRes); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "discovery FIND failed")
-		os.Exit(1)
-	}
-	if fmt.Sprint(discRes["value"]) != "disc-value" {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("discovery FIND value mismatch: got %v", discRes["value"]), "discovery FIND value mismatch: got", log.Any("disc_res", discRes["value"]))
-		os.Exit(1)
-	}
-	fmt.Println("Response from discovered server:", discRes["value"])
-
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	mongoCRUD(s)
+	discoveryAndGovernance(s.DiscMongo)
+	health()
+	observability()
 }
 
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------
+func mongoCRUD(s *Service) {
+	ctx := context.Background()
+	if err := StarterMongoDB.HealthCheck(ctx, s.Mongo); err != nil {
+		fail("HealthCheck: %v", err)
+	}
+	if err := s.coll().Drop(ctx); err != nil {
+		fail("DROP: %v", err)
+	}
 
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
+	insertRes, err := s.coll().InsertOne(ctx, bson.M{"key": "key", "value": "value"})
+	if err != nil || insertRes == nil || insertRes.InsertedID == nil {
+		fail("InsertOne: err=%v res=%v", err, insertRes)
+	}
+
+	var res bson.M
+	sr, err := s.coll().FindOne(ctx, bson.M{"key": "key"})
+	if err == nil {
+		err = sr.Decode(&res)
+	}
+	if err != nil || fmt.Sprint(res["value"]) != "value" {
+		fail("FindOne: val=%v err=%v", res["value"], err)
+	}
+
+	updateRes, err := s.coll().UpdateOne(ctx, bson.M{"key": "key"}, bson.M{"$set": bson.M{"value": "value2"}})
+	if err != nil || updateRes.ModifiedCount != 1 {
+		fail("UpdateOne: modified=%d err=%v", updateRes.ModifiedCount, err)
+	}
+
+	var res2 bson.M
+	sr, err = s.coll().FindOne(ctx, bson.M{"key": "key"})
+	if err == nil {
+		err = sr.Decode(&res2)
+	}
+	if err != nil || fmt.Sprint(res2["value"]) != "value2" {
+		fail("FindOne after update: val=%v err=%v", res2["value"], err)
+	}
+	fmt.Printf("mongodb: InsertOne/FindOne/UpdateOne %v -> %v OK\n", res["value"], res2["value"])
+}
+
+func discoveryAndGovernance(c *StarterMongoDB.Client) {
+	ctx := context.Background()
+	discColl := c.Database("test").Collection("disc")
+	if err := discColl.Drop(ctx); err != nil {
+		fail("discovery DROP: %v", err)
+	}
+	if _, err := discColl.InsertOne(ctx, bson.M{"key": "key", "value": "disc-value"}); err != nil {
+		fail("discovery InsertOne: %v", err)
+	}
+
+	var discRes bson.M
+	sr, err := discColl.FindOne(ctx, bson.M{"key": "key"})
+	if err == nil {
+		err = sr.Decode(&discRes)
+	}
+	if err != nil || fmt.Sprint(discRes["value"]) != "disc-value" {
+		fail("discovery FindOne: val=%v err=%v", discRes["value"], err)
+	}
+	fmt.Printf("discovery: mongodb resolved via backend -> value=%v OK\n", discRes["value"])
+
+	// Burst of FindOne trips the rate limit on mongodb:mongo-cluster (action=find).
+	var admitted, rejected int
+	for range 15 {
+		_, err := discColl.FindOne(ctx, bson.M{"key": "key"})
+		switch {
+		case err == nil:
+			admitted++
+		case errors.Is(err, chain.ErrRateLimited):
+			rejected++
+		default:
+			fail("governance FindOne: %v", err)
+		}
+	}
+	if rejected == 0 {
+		fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
+	}
+	fmt.Printf("governance: find rate limit admitted=%d rejected=%d\n", admitted+1, rejected)
+}
+
+func health() {
+	const base = "http://127.0.0.1:9370"
+	mustStatus(base+"/health", http.StatusOK)
+	mustStatus(base+"/readyz", http.StatusOK)
+	fmt.Println("health: actuator probes UP (mongodb health.Indicator aggregated)")
+}
+
+func observability() {
+	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "mongodb-example"); err != nil {
+		fail("%v", err)
+	}
+}
+
+func mustStatus(url string, want int) {
+	resp, err := http.Get(url)
+	if err != nil {
+		fail("request %s: %v", url, err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != want {
+		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
+	}
+}
+
+func fail(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
+	os.Exit(1)
+}
+
 func init() {
 	var execDir string
 	_, filename, _, ok := runtime.Caller(0)
 	if ok {
 		execDir = filepath.Dir(filename)
 	}
-	err := os.Chdir(execDir)
-	if err != nil {
+	if err := os.Chdir(execDir); err != nil {
 		panic(err)
 	}
 	workDir, err := os.Getwd()

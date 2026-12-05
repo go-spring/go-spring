@@ -25,7 +25,7 @@ import (
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/source"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
-	mapconfig "go-spring.org/starter-dubbo/internal/mapconfig"
+	"go-spring.org/starter-dubbo/internal/mapconfig"
 )
 
 const testApp = "test-app"
@@ -34,12 +34,12 @@ const testApp = "test-app"
 // The push itself re-runs the poll (the constructor subscribed); the explicit
 // poll() calls at the call sites stay harmless no-ops.
 func setConsumer(p *dyncPoller, c DubboConsumer) {
-	p.src.(*source.PushSource[consumerDocument]).Push(context.Background(), consumerDocument{Consumer: c})
+	p.src.(*source.PushSource[consumerDocument]).Push(context.Background(), source.Snapshot[consumerDocument]{Value: consumerDocument{Consumer: c}})
 }
 
 // pushLimits pushes a governance limits document through the poller's source.
 func pushLimits(p *dyncPoller, doc resilience.TimeoutRetrySettings) {
-	p.limSrc.(*source.PushSource[resilience.TimeoutRetrySettings]).Push(context.Background(), doc)
+	p.limSrc.(*source.PushSource[resilience.TimeoutRetrySettings]).Push(context.Background(), source.Snapshot[resilience.TimeoutRetrySettings]{Value: doc})
 }
 
 // newTestPoller builds a poller with an empty governance document. Each test

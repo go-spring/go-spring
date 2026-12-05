@@ -9,7 +9,7 @@ DSN 格式与 driver-go WebSocket 连接器属于 [TDengine 官方文档](https:
 
 **激活条件**：出现任意 `spring.tdengine` key（模块为 `OnProperty("spring.tdengine")` 前缀匹配，
 [starter.go:40]）。前缀即实现名，`conf.BindEach` 直接绑定每个 `spring.tdengine.<name>` 条目
-——没有 `backend` 判别字段。每个条目创建一个名为 `<name>` 的 `*StarterTdengine.Client` bean，
+——没有 `backend` 判别字段。每个条目创建一个名为 `<name>` 的 `*StarterTDengine.Client` bean，
 并注册名为 `tdengine:<name>` 的健康指示器。
 
 ---
@@ -64,15 +64,15 @@ import (
     "context"
 
     "go-spring.org/spring/gs"
-    StarterTdengine "go-spring.org/starter-tdengine"
+    "go-spring.org/starter-tdengine"
 )
 
 type Service struct {
-    // 永远注入 wrapper 类型 *StarterTdengine.Client。它内嵌裸 *sql.DB，
+    // 永远注入 wrapper 类型 *StarterTDengine.Client。它内嵌裸 *sql.DB，
     // ExecContext/QueryContext/QueryRowContext/PingContext 等整个 database/sql
     // 方法集都按原样提升 [client.go]。
-    Admin *StarterTdengine.Client `autowire:"a"` // 不带默认库
-    Power *StarterTdengine.Client `autowire:"b"` // DSN 固定 /power
+    Admin *StarterTDengine.Client `autowire:"a"` // 不带默认库
+    Power *StarterTDengine.Client `autowire:"b"` // DSN 固定 /power
 }
 
 func init() {
@@ -179,7 +179,7 @@ TDengine 进入 "serving"（版本下限：driver-go v3.8.2 在 WebSocket 路径
 server ≥ 3.3.6.0；见 README 的设计说明）。
 
 **装配扩展点**：client 装配由 `Driver`（接口，`driver.go:45-46`）负责。公司/伞包 starter 可把
-自己的 `Driver` 作为**可选容器 bean** 提供（`gs.Provide(func() StarterTdengine.Driver{...})`，
+自己的 `Driver` 作为**可选容器 bean** 提供（`gs.Provide(func() StarterTDengine.Driver{...})`，
 因为是 bean，可在装配期注入从配置文件绑定的配置）；`spring.tdengine` 下每个条目都
 经它构建，或经该条目 `${driver}` 指定的 bean。
 没有该 bean 时 starter 在装配内回退到内置 `DefaultDriver`（`driver.go:50`，`starter.go:65-67`）。
@@ -253,6 +253,7 @@ executor 在最外层，因此发射器看得见整次调用。driver-go 自身�
 | `max-idle-conns` | int | 2 | `db.SetMaxIdleConns`。⚠ 应 ≤ max-open-conns（database/sql 会静默封顶，但超出即是配置坏味道）。 | 大于 open conns → 被钳制，idle 抖动。 |
 | `conn-max-lifetime` | duration | 0s | `db.SetConnMaxLifetime`；0 = 永不退役。⚠ 与 redis（默认 2m）不同，这里没有 discovery 需要跟随，0 是安全的。 | — |
 | `ping` | bool | `false` | 启动连通探活：true 时构造期 ping 一次（`HealthCheck`），不可达则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的 server 不阻塞启动。 | `ping=true` 且 server 已挂 → 启动报 "failed to reach tdengine at <addr>"。 |
+| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `tdengine:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readyz` 无 `tdengine:<name>` 组件。 |
 
 client 装配由可选 `Driver` bean（见 §2.1）或内置 `DefaultDriver` 负责，条目可用 `driver`

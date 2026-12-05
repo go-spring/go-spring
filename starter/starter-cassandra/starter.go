@@ -17,16 +17,26 @@
 package StarterCassandra
 
 import (
+	"context"
+
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/governance"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes. The prefix names the
+	// concrete client, so the claim carries no backend value.
+	starter.Component("cassandra",
+		starter.Kind("cassandra"),
+		starter.Claims("${spring.cassandra}", ""),
+		starter.Config[Config](),
+	)
 	// Register one Cassandra client per entry under "${spring.cassandra}". The
 	// prefix names the implementation, so no `backend` discriminator is needed:
 	// every entry is an instance. A gs.Module (rather than gs.Group) is used so
@@ -106,7 +116,9 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.
 	// client, so release what was just applied. Off by default (c.Ping): a
 	// cluster that is not up yet must not block startup.
 	if c.Ping {
-		if err := HealthCheck(ctx.Context, client); err != nil {
+		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		defer cancel()
+		if err := HealthCheck(pctx, client); err != nil {
 			log.Error(ctx.Context, log.TagAppDef, err, "cassandra: startup probe failed")
 			_ = client.Close()
 			return nil, errutil.Explain(err, "failed to reach cassandra cluster %v", c.Hosts)

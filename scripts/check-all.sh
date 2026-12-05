@@ -34,6 +34,7 @@ run() {
 run gofmt          "所有 Go 源码的格式"   bash scripts/gofmt-all.sh --check
 run config-namespace "配置命名空间规约"   bash scripts/check-config-namespace.sh
 run observability  "可观测规约(八节,54 个组件)" bash scripts/check-observability.sh
+run schemas        "schema.json 与 Config 一致" bash scripts/check-schemas.sh
 
 echo
 if [ "${#failed[@]}" -eq 0 ]; then

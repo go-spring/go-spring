@@ -37,7 +37,7 @@ instance, with no `backend` discriminator.
 
 ```go
 type Service struct {
-    Client *StarterTdengine.Client `autowire:"a"`
+    Client *StarterTDengine.Client `autowire:"a"`
 }
 ```
 
@@ -80,11 +80,11 @@ protocol or connection tuning) by providing your own `Driver` bean. The
 `Driver` is an optional container bean: every entry under `spring.tdengine`
 is built through it (or through the bean named by that entry's `${driver}` key),
 and the starter falls back to its bundled `DefaultDriver` when none is provided. Register it in a package init (its constructor returns
-`StarterTdengine.Driver`):
+`StarterTDengine.Driver`):
 
 ```go
 func init() {
-    gs.Provide(func() StarterTdengine.Driver {
+    gs.Provide(func() StarterTDengine.Driver {
         return restDriver{}
     })
 }

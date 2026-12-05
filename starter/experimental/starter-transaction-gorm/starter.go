@@ -1,0 +1,82 @@
+/*
+ * Copyright 2025 The Go-Spring Authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// Package StarterTransactionGorm contributes a durable, gorm-backed
+// [transaction.Store] to the distributed-transaction capability, so an
+// application can recover Saga and TCC instances a crash left in flight. It is
+// enabled by a blank import plus one property:
+//
+//	import _ "go-spring.org/starter-transaction-gorm"
+//	# spring.transaction.saga.store=gorm   (Saga)
+//	# spring.transaction.tcc.store=gorm    (TCC)
+//
+// Either key registers the store; one store serves both models, keyed by
+// (mode, id). It autowires an existing *gorm.DB — provided by whichever gorm
+// driver starter the application already imports (mysql, postgres, ...) — and
+// AutoMigrates the transaction_logs table at construction, failing fast if that
+// is not possible.
+//
+// Because starter-transaction-saga and starter-transaction-tcc register their
+// in-memory default Store with gs.OnMissingBean, contributing this Store makes
+// that default step aside: the coordinators then write their logs here, and the
+// startup recovery Runners read in-flight instances back from here — turning on
+// crash recovery without any change to business code.
+package StarterTransactionGorm
+
+import (
+	"context"
+
+	"go-spring.org/cloud/experimental/transaction"
+	"go-spring.org/log"
+	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
+	"gorm.io/gorm"
+)
+
+func init() {
+	// Component declares what this starter contributes.
+	starter.Component("transaction-gorm",
+		starter.Kind("transaction"),
+		starter.Claims("${spring.transaction.gorm}", ""),
+		starter.Config[gormConfig](),
+	)
+	// Register the durable Store when either model selected gorm, exported under
+	// the transaction.Store interface so it satisfies OnMissingBean in both
+	// capability starters. The *gorm.DB (second arg) is autowired from the
+	// container.
+	gs.Provide(newGormStore, gs.TagArg("${spring.transaction.gorm}"), gs.TagArg("")).
+		Condition(enabled).
+		Export(gs.As[transaction.Store]())
+}
+
+// enabled matches when either the Saga or the TCC starter selected the gorm
+// store. Both keys are kept because the two capability starters configure
+// durability independently even though they share one store.
+var enabled = gs.Or(
+	gs.OnProperty("spring.transaction.saga.store").HavingValue("gorm"),
+	gs.OnProperty("spring.transaction.tcc.store").HavingValue("gorm"),
+)
+
+// newGormStore builds the durable store from the bound config and an autowired
+// *gorm.DB, creating the transaction_logs table if absent (fail-fast on error).
+func newGormStore(_ gormConfig, db *gorm.DB) (transaction.Store, error) {
+	if err := db.AutoMigrate(&transactionLogRow{}); err != nil {
+		log.Error(context.Background(), log.TagAppDef, err, "auto-migrate transaction_logs failed")
+		return nil, err
+	}
+	log.Info(context.Background(), log.TagAppDef, "create gorm transaction store success")
+	return &gormStore{db: db}, nil
+}

@@ -36,7 +36,7 @@ demo/
 require (
     google.golang.org/grpc        latest
     go-spring.org/spring          v1.3.x
-    StarterGrpc "go-spring.org/starter-grpc" latest
+    go-spring.org/starter-grpc-server latest
     go-spring.org/starter-otel      latest   // 可选：真实 trace/metric 导出
 )
 ```
@@ -65,14 +65,14 @@ import (
     "google.golang.org/grpc"
     "go-spring.org/log"
     "go-spring.org/spring/gs"
-    StarterGrpc "go-spring.org/starter-grpc"
+    "go-spring.org/starter-grpc-server"
     "demo/idl/proto"
 )
 
 func init() {
     // 应用侧提供恰好一个 ServiceRegister bean。starter 持有 *grpc.Server 及其
     // 生命周期；你在它交给你的 server 上注册服务。
-    gs.Provide(func(c *Controller) StarterGrpc.ServiceRegister {
+    gs.Provide(func(c *Controller) StarterGRPCServer.ServiceRegister {
         return func(svr *grpc.Server) {
             proto.RegisterEchoServiceServer(svr, &Controller{})
         }
@@ -99,13 +99,13 @@ func (c *Controller) Echo(ctx context.Context, req *proto.EchoRequest) (*proto.E
 gs.Provide(func() grpc.UnaryServerInterceptor { return authGuard })
 
 conn, err := grpc.NewClient(
-    StarterGrpc.Scheme+":///echo-service", // gsdiscovery:///<service>，走 default 后端
+    StarterGRPCServer.Scheme+":///echo-service", // gsdiscovery:///<service>，走 default 后端
     grpc.WithTransportCredentials(insecure.NewCredentials()),
-    grpc.WithDefaultServiceConfig(StarterGrpc.LoadBalancingConfig(loadbalance.RoundRobin)),
+    grpc.WithDefaultServiceConfig(StarterGRPCServer.LoadBalancingConfig(loadbalance.RoundRobin)),
 )
 // 按调用附加亲和信息：
-ctx = StarterGrpc.WithHashKey(ctx, req.UserId)  // consistent-hash 亲和
-ctx = StarterGrpc.WithZone(ctx, "zone-a")       // zone 亲和
+ctx = StarterGRPCServer.WithHashKey(ctx, req.UserId)  // consistent-hash 亲和
+ctx = StarterGRPCServer.WithZone(ctx, "zone-a")       // zone 亲和
 ```
 
 **conf/app.properties** — 完整注释配置面：
@@ -117,9 +117,9 @@ spring.http.server.enabled=false
 spring.grpc.server.addr=:9494
 
 # 报文大小/并发上限（0 = 保持 grpc-go 默认）。
-spring.grpc.server.maxRecvMsgSize=4194304
-spring.grpc.server.maxSendMsgSize=4194304
-spring.grpc.server.maxConcurrentStreams=100
+spring.grpc.server.max-recv-msg-size=4194304
+spring.grpc.server.max-send-msg-size=4194304
+spring.grpc.server.max-concurrent-streams=100
 
 # 服务端 keepalive 约束（keepalive.ServerParameters）。
 spring.grpc.server.keepalive.time=2h
@@ -144,7 +144,7 @@ spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.trace.insecure=true
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 
 # --- 治理（准入 + fault；从该文件热加载）--------------------------------------
 # (the file source is wired in source.go; no property key)
@@ -270,7 +270,7 @@ Stream 链相同，但没有 Resilience（准入只覆盖 unary）。
 - 拨号 `gsdiscovery:///<service>`（默认 discovery 后端）或 `gsdiscovery://<backend>/<service>`
   （命名后端）。resolver 在 watch 之前先推送初始快照，首个 RPC 不会与空地址列表竞速。
 - 仅靠 service config 选策略：`grpc.WithDefaultServiceConfig(
-  StarterGrpc.LoadBalancingConfig(strategy))`。balancer 名为 `gs_round_robin`、`gs_least_conn`、
+  StarterGRPCServer.LoadBalancingConfig(strategy))`。balancer 名为 `gs_round_robin`、`gs_least_conn`、
   `gs_consistent_hash`、`gs_weighted`、`gs_zone_aware`。它们在 init 预注册，**初始不启用驱逐**；
   用一条治理规则统一配置：`spring.governance.client.loadbalance.request-failures` / `.suspend-for`
   （它们解析的是进程级默认；要显式定向就写 `spring.governance.client.loadbalance.services[N].service=grpc:client`）。
@@ -296,12 +296,12 @@ Stream 链相同，但没有 Resilience（准入只覆盖 unary）。
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|---------|
 | `addr` | string | — | **激活 key**（必填）。监听地址；同时是 resilience 服务 label 后缀（`grpc:{addr}`）与唯一实例区分符。 | 缺失 → 整个 starter 静默不生效；ServiceRegister bean 随之令容器失败。 |
-| `connectionTimeout` | duration | 0 | >0 时作为 `grpc.ConnectionTimeout`。 | 0 = grpc-go 默认。 |
-| `maxRecvMsgSize` / `maxSendMsgSize` | int | 0 | 字节；>0 时生效。 | 过小 → 大报文按次收到 `ResourceExhausted`（grpc 的 "received message larger than max"），启动时不报。 |
-| `maxConcurrentStreams` | uint32 | 0 | 每连接上限。 | 0 = grpc-go 默认。 |
+| `connection-timeout` | duration | 0 | >0 时作为 `grpc.ConnectionTimeout`。 | 0 = grpc-go 默认。 |
+| `max-recv-msg-size` / `max-send-msg-size` | int | 0 | 字节；>0 时生效。 | 过小 → 大报文按次收到 `ResourceExhausted`（grpc 的 "received message larger than max"），启动时不报。 |
+| `max-concurrent-streams` | uint32 | 0 | 每连接上限。 | 0 = grpc-go 默认。 |
 | `keepalive.time` | duration | 0 | `keepalive.ServerParameters.Time`。⚠ 四项中任一 >0 才会应用整块配置；只配 `keepalive.timeout` 会静默让其余项落默认。 | 激进的 `time` + 更低频 ping 的客户端 → GOAWAY 风暴。 |
 | `keepalive.timeout` | duration | 0 | `ServerParameters.Timeout`。 | |
-| `keepalive.maxConnectionIdle` / `maxConnectionAge` | duration | 0 | 连接生命周期边界。 | |
+| `keepalive.maxConnectionIdle` / `max-connection-age` | duration | 0 | 连接生命周期边界。 | |
 | `tls.enabled` | bool | false | `credentials.NewTLS(TLS.BuildServer())`。 | 期望明文却开 TLS → 握手失败。 |
 | `tls.cert-file` / `tls.key-file` | string | — | 服务端证书对。⚠ `tls.enabled` 后两者需成对出现。 | 启动时报 "build TLS"（来自 `Run`）。 |
 | `tls.ca-file` | string | — | **服务端语义 = mTLS**：设 ClientCAs + `RequireAndVerifyClientCert`（security.BuildServer）。 | 随手一配 → 所有无证书客户端被拒。 |
@@ -333,7 +333,7 @@ Stream：`rpc.server.stream_count`、`rpc.server.stream.duration`。时长/计�
 `rpc.grpc.status_code` = 如 `OK`、`ResourceExhausted`。
 
 ```bash
-curl -s :9090/metrics | grep -E 'rpc_server_request_(duration|count)|active_requests'
+curl -s :9464/metrics | grep -E 'rpc_server_request_(duration|count)|active_requests'
 ```
 
 Span（tracing.go）：名字 = FullMethod；`rpc.system=grpc`、`rpc.service`（从路径提取）、
@@ -394,7 +394,7 @@ handler panic → `codes.Internal` "panic in {FullMethod}: ..."，并经共享 g
 | 拦截器配置不生效 | 前缀写错：是 `observer.*`，不是 `interceptor.*`（example-otel 的 conf 就带这个死 key） | 用 `spring.grpc.server.observer.tracing/metrics.enabled`。 |
 | 客户端 TLS 握手被拒、证书报错 | 配了 `tls.ca-file`——那会开启 **mTLS**（`RequireAndVerifyClientCert`） | 单向 TLS 就删掉它，否则给客户端发证。 |
 | 一切正常但 fault/准入无效果 | 治理未接入——容器里没有 策略根 bean，seam 直通 | 配置规则源：在你自己的 source starter 里提供 source.Source[governance.Config]（参考示例的 source.go）。 |
-| `ResourceExhausted` "received message larger than max" | `maxRecvMsgSize` 低于报文 | 调大上限。 |
+| `ResourceExhausted` "received message larger than max" | `max-recv-msg-size` 低于报文 | 调大上限。 |
 | stream RPC 绕过限流 | 准入设计上只覆盖 unary | 用用户 stream 拦截器 bean 防护（注入为 grpc.StreamServerInterceptor）。 |
 | GOAWAY / 连接抖动 | 激进的 `keepalive.time` 对上低频 ping 的客户端 | grpc keepalive 语义；放宽服务端参数。 |
 | LB 客户端启动即 `ErrNoSubConnAvailable` | discovery 后端缺失/无健康实例；或 service config 里 balancer 名不对 | 注册后端 bean（命名 discovery.Discovery bean）并用 `BalancerName`/`LoadBalancingConfig`。 |

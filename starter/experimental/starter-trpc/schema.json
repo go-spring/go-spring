@@ -1,45 +1,66 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.trpc.server",
-  "type": "object",
   "properties": {
     "addr": {
+      "description": "Addr is the host:port the service listens on, split into tRPC's IP/Port.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "enabled": {
+      "default": true,
+      "description": "Enabled gates the starter (enabled, default true) — the starter convention: the switch opts OUT, the addr key below opts IN.",
+      "type": "boolean"
+    },
+    "loadtest": {
+      "properties": {
+        "enabled": {
+          "default": true,
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "network": {
+      "default": "tcp",
+      "description": "Network / Protocol default to tRPC's own tcp + trpc wire protocol.",
+      "type": "string"
+    },
+    "observer": {
+      "properties": {
+        "metrics": {
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "tracing": {
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "protocol": {
+      "default": "trpc",
       "type": "string"
     },
     "service.name": {
-      "type": "string",
-      "default": "trpc.helloworld.greet.GreetService"
-    },
-    "network": {
-      "type": "string",
-      "default": "tcp"
-    },
-    "protocol": {
-      "type": "string",
-      "default": "trpc"
-    },
-    "observer": {
-      "type": "object",
-      "properties": {
-        "tracing": {
-          "type": "object",
-          "properties": {
-            "enabled": { "type": "boolean", "default": true }
-          }
-        },
-        "metrics": {
-          "type": "object",
-          "properties": {
-            "enabled": { "type": "boolean", "default": true }
-          }
-        }
-      }
-    },
-    "loadtest": {
-      "type": "object",
-      "properties": {
-        "enabled": { "type": "boolean", "default": true }
-      }
+      "default": "trpc.helloworld.greet.GreetService",
+      "description": "ServiceName is the fully-qualified tRPC service name (trpc.app.server.service). It must match the callee name baked into the generated client stub.",
+      "type": "string"
     }
-  }
+  },
+  "required": [
+    "addr"
+  ],
+  "title": "spring.trpc.server",
+  "type": "object"
 }

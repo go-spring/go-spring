@@ -18,12 +18,10 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
@@ -59,32 +57,14 @@ func (s *GreetProvider) Greet(ctx context.Context, req *greet.GreetRequest) (*gr
 	return &greet.GreetResponse{Greeting: req.Name}, nil
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest()
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Use check_client.sh in another terminal,")
-		fmt.Println("or run: go run .  (without -manual) for a one-shot smoke test.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-
 	// The built-in HTTP server is disabled via conf/app.properties; gs.Run()
 	// starts only the Dubbo server registered by starter-dubbo. No inline
 	// overrides so the example matches production wiring.
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest()
+	}, "Use check_client.sh in another terminal, or run: go run . (without -manual) for a one-shot smoke test.")
 }
 
 // runTest dials the Dubbo server, exercises the Greet RPC end-to-end and
@@ -116,7 +96,6 @@ func runTest() {
 		os.Exit(1)
 	}
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // init sets the working directory of the application to the directory

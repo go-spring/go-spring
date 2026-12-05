@@ -23,13 +23,17 @@ import (
 )
 
 // Settings is the etcd connection block shared by every etcd-backed starter.
-// Embed it ANONYMOUSLY in a capability starter's config struct: anonymous
-// embedding binds these fields at the enclosing block's level, so the property
-// keys stay exactly what they have always been (`endpoints`, `username`, ...)
-// rather than nesting under an extra name.
+// Embed it ANONYMOUSLY in a capability starter's config struct so the keys
+// bind flat beside the capability's own (`endpoints`, `username`, ...)
+// instead of nesting under an extra name.
+//
+// Only `endpoints` is required; every other key is optional with a safe default.
 type Settings struct {
-	// Endpoints lists the etcd cluster nodes to dial. Required: an empty list
-	// is rejected at binding time so a misconfigured block never boots silently.
+	// Endpoints lists the etcd cluster nodes to dial. The property key is
+	// `endpoints` and takes one address or a comma-separated list (Go-Spring's
+	// list binding), so a single node and a cluster share the same key.
+	// Required: a missing or empty key fails at binding time — fail-loud, never
+	// a silent localhost.
 	Endpoints []string `value:"${endpoints}" expr:"len($) > 0"`
 
 	// Username / Password authenticate against etcd when auth is enabled.
@@ -37,8 +41,10 @@ type Settings struct {
 	Username string `value:"${username:=}"`
 	Password string `value:"${password:=}"`
 
-	// DialTimeout bounds the initial connection attempt. A capability that
-	// enables its startup probe also uses it as the probe's budget.
+	// DialTimeout bounds the initial connection attempt. The key keeps the
+	// SDK's own name — unlike Nacos, whose SDK speaks milliseconds, clientv3
+	// takes a duration natively. It is not a probe budget: a startup probe's
+	// deadline comes from the caller's ctx (its `ping-timeout` key).
 	DialTimeout time.Duration `value:"${dial-timeout:=5s}"`
 
 	// TLS configures optional transport-layer security. Off by default. Uses

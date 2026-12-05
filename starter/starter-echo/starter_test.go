@@ -23,8 +23,6 @@ import (
 	"strings"
 	"testing"
 
-	"go-spring.org/cloud/governance/dataplane/inbound/admission"
-
 	"github.com/labstack/echo/v4"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance"
@@ -33,6 +31,7 @@ import (
 	"go-spring.org/cloud/governance/capability/source"
 	admissionplane "go-spring.org/cloud/governance/controlplane/admission"
 	loadbalanceplane "go-spring.org/cloud/governance/controlplane/loadbalance"
+	"go-spring.org/cloud/governance/dataplane/inbound/admission"
 	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
@@ -145,14 +144,14 @@ func TestConfig_BindDefaults(t *testing.T) {
 // reach the config struct through the dotted property path.
 func TestConfig_BindOverrides(t *testing.T) {
 	c := bindConfig(t, map[string]any{
-		"middleware.recovery.enabled":    false,
-		"middleware.cors.enabled":        true,
-		"middleware.cors.allowedOrigins": []string{"https://a.example"},
-		"middleware.gzip.enabled":        true,
-		"middleware.gzip.level":          9,
-		"maxBodySize":                    16,
-		"health.enabled":                 true,
-		"health.path":                    "/livez",
+		"middleware.recovery.enabled":     false,
+		"middleware.cors.enabled":         true,
+		"middleware.cors.allowed-origins": []string{"https://a.example"},
+		"middleware.gzip.enabled":         true,
+		"middleware.gzip.level":           9,
+		"max-body-size":                   16,
+		"health.enabled":                  true,
+		"health.path":                     "/livez",
 	})
 	assert.That(t, c.Middleware.Recovery.Enabled).False()
 	assert.That(t, c.Middleware.CORS.Enabled).True()
@@ -288,15 +287,15 @@ func TestRequestIDMiddleware_HonorsIncomingHeader(t *testing.T) {
 // the middleware, not just flip a flag.
 func TestMiddlewareChain_TogglesOff(t *testing.T) {
 	e := newTestEngine(t, map[string]any{
-		"middleware.loadtest.enabled":           false,
-		"middleware.recovery.enabled":           false,
-		"middleware.requestId.enabled":          false,
-		"middleware.accessLog.enabled":          false,
-		"middleware.tracing.enabled":            false,
-		"middleware.metrics.enabled":            false,
-		"middleware.secureHeaders.enabled":      true, // on: for the negative check below
-		"middleware.secureHeaders.hsts.enabled": true,
-		"middleware.secureHeaders.hsts.maxAge":  "1m",
+		"middleware.loadtest.enabled":            false,
+		"middleware.recovery.enabled":            false,
+		"middleware.request-id.enabled":          false,
+		"middleware.access-log.enabled":          false,
+		"middleware.tracing.enabled":             false,
+		"middleware.metrics.enabled":             false,
+		"middleware.secure-headers.enabled":      true, // on: for the negative check below
+		"middleware.secure-headers.hsts.enabled": true,
+		"middleware.secure-headers.hsts.max-age": "1m",
 	})
 	e.GET("/x", func(c echo.Context) error {
 		return c.String(http.StatusOK, "ok")
@@ -347,8 +346,8 @@ func TestRecoverMiddleware_PanicBecomes500(t *testing.T) {
 
 func TestCORSMiddleware_AllowAllOriginsWhenEnabled(t *testing.T) {
 	e := newTestEngine(t, map[string]any{
-		"middleware.cors.enabled":         true,
-		"middleware.cors.allowAllOrigins": true,
+		"middleware.cors.enabled":           true,
+		"middleware.cors.allow-all-origins": true,
 	})
 	e.GET("/x", func(c echo.Context) error {
 		return c.String(http.StatusOK, "ok")
@@ -410,7 +409,7 @@ func TestGzipMiddleware_CompressesWhenAccepted(t *testing.T) {
 // over maxBodySize is rejected with 413 by echo's BodyLimit while the outer
 // layers (Recovery, AccessLog) still see a normal response.
 func TestBodyLimit_RejectsOversizedBodyWith413(t *testing.T) {
-	e := newTestEngine(t, map[string]any{"maxBodySize": 16})
+	e := newTestEngine(t, map[string]any{"max-body-size": 16})
 	e.POST("/x", func(c echo.Context) error {
 		return c.String(http.StatusOK, "ok")
 	})

@@ -2,10 +2,9 @@
 package converter
 
 import (
-	"strconv"
-
 	"GS_PROJECT_MODULE/idl/http/proto"
 	"GS_PROJECT_MODULE/internal/application/user/dto"
+	"strconv"
 )
 
 // FromRegisterUserReq converts a proto RegisterUserReq to an application DTO.

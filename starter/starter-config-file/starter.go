@@ -16,9 +16,27 @@
 
 package StarterConfigFile
 
-import "go-spring.org/spring/conf"
+import (
+	"go-spring.org/spring/conf"
+	"go-spring.org/spring/starter"
+)
 
 func init() {
+	// Component declares what this starter contributes. The two providers are
+	// selected by the import source string, not by a bound config prefix, so there
+	// is no claim; the configuration shape is declared rather than derived from a
+	// Config struct.
+	starter.Component("config-file",
+		starter.Kind("config"),
+		starter.ConfigSchema(&starter.Schema{
+			Title: "spring.config.import (file-watch, configtree)",
+			Type:  "object",
+			Description: "The file-watch and configtree providers have no bound prefix and no query " +
+				"parameters. file-watch reads one configuration document: " +
+				"spring.config.import=optional:file-watch:<file-path>. configtree reads a directory " +
+				"of scalar key files: spring.config.import=optional:configtree:<dir-path>.",
+		}),
+	)
 	conf.RegisterProvider("configtree", newConfigTreeCtrl())
 	conf.RegisterProvider("file-watch", newFileWatchCtrl())
 }

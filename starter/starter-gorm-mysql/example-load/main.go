@@ -33,8 +33,7 @@ import (
 
 	"go-spring.org/cloud/experimental/loadtest"
 	"go-spring.org/spring/gs"
-
-	"go-spring.org/starter-gorm"
+	gormcore "go-spring.org/starter-gorm"
 	_ "go-spring.org/starter-gorm-mysql"
 )
 

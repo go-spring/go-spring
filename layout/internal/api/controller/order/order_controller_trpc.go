@@ -5,11 +5,10 @@
 package order
 
 import (
-	"context"
-
 	"GS_PROJECT_MODULE/idl/trpc/pb"
 	"GS_PROJECT_MODULE/internal/api/controller/order/converter"
 	"GS_PROJECT_MODULE/internal/application/order"
+	"context"
 )
 
 // TrpcOrderController adapts tRPC order rpcs to the order application service.

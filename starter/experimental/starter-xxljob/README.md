@@ -36,7 +36,7 @@ spring.xxljob.a.port=9999
 
 ```go
 type Service struct {
-    Executor *StarterXxljob.Executor `autowire:"a"`
+    Executor *StarterXXLJob.Executor `autowire:"a"`
 }
 
 func (s *Service) Init() error {

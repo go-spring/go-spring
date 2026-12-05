@@ -26,11 +26,11 @@ import (
 // behind c is reachable. It goes straight to the raw driver on purpose — a
 // readiness check must reflect the backend, not the rate limiter, and must not
 // feed the operation metrics or the breaker's statistics — so it calls the
-// embedded driver's VerifyConnectivity directly rather than any governed path.
+// raw driver's VerifyConnectivity directly rather than the governed Client method.
 // The startup probe in [newClient] and the actuator probe in [NewClientHealth]
 // both delegate here, so there is exactly one implementation.
 func HealthCheck(ctx context.Context, c *Client) error {
-	return c.DriverWithContext.VerifyConnectivity(ctx)
+	return c.raw.VerifyConnectivity(ctx)
 }
 
 // NewClientHealth builds an indicator for a Neo4j client. It is registered once

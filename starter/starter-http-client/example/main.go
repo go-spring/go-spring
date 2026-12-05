@@ -39,26 +39,23 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	_ "go-spring.org/starter-http-client"
+	"go-spring.org/starter-http-client/example/proto"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
-
-	_ "go-spring.org/starter-http-client"
-	"go-spring.org/starter-http-client/example/proto"
 )
 
 // Fixed loopback ports for the three in-process backends. Two healthy greet
@@ -106,15 +103,7 @@ func startFlakyBackend(addr string) {
 	_ = http.ListenAndServe(addr, mux)
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
 	// Install a real tracer provider and the W3C propagator so the starter's
 	// httpx otelhttp layer produces a valid client span and injects a
 	// traceparent header. Without this the global tracer is a no-op and nothing
@@ -137,18 +126,10 @@ func main() {
 	go startBackend(addrBackendB, "backend-B")
 	go startFlakyBackend(addrFlaky)
 
-	if !*manual {
-		go func() {
-			time.Sleep(500 * time.Millisecond)
-			runTest()
-		}()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest()
+	}, "Follow the README commands in another terminal.")
 }
 
 func runTest() {
@@ -217,7 +198,7 @@ func runTest() {
 	}
 
 	fmt.Println("all declarative HTTP client checks passed")
-	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	verifyObservability()
 }
 
 // fail logs a fatal message and exits non-zero, marking the smoke test failed.

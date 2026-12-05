@@ -4,7 +4,7 @@
 
 > 该项目已经正式发布，欢迎使用！
 
-`starter-grpc` 基于 [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc)
+`starter-grpc-server` 基于 [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc)
 为 Go-Spring 服务提供轻量的 gRPC 服务器封装：只需注册服务，Starter 会自动完成监听、
 生命周期和优雅停机。
 
@@ -16,12 +16,12 @@ go get go-spring.org/starter-grpc
 
 ## 快速开始
 
-### 1. 引入 `starter-grpc` 包
+### 1. 引入 `starter-grpc-server` 包
 
 参见 [main.go](example/main.go) 文件。
 
 ```go
-import StarterGrpc "go-spring.org/starter-grpc"
+import "go-spring.org/starter-grpc-server"
 ```
 
 ### 2. 配置 gRPC 服务器
@@ -33,16 +33,16 @@ spring.http.server.enabled=false
 spring.grpc.server.addr=:9494
 
 # 消息大小上限与并发限制（0 表示使用 gRPC 默认值）。
-spring.grpc.server.maxRecvMsgSize=4194304
-spring.grpc.server.maxSendMsgSize=4194304
-spring.grpc.server.maxConcurrentStreams=100
-spring.grpc.server.connectionTimeout=0
+spring.grpc.server.max-recv-msg-size=4194304
+spring.grpc.server.max-send-msg-size=4194304
+spring.grpc.server.max-concurrent-streams=100
+spring.grpc.server.connection-timeout=0
 
 # 服务端 keepalive 策略（0 表示保持 gRPC 默认值）。
 spring.grpc.server.keepalive.time=2h
 spring.grpc.server.keepalive.timeout=20s
-spring.grpc.server.keepalive.maxConnectionIdle=0
-spring.grpc.server.keepalive.maxConnectionAge=0
+spring.grpc.server.keepalive.max-connection-idle=0
+spring.grpc.server.keepalive.max-connection-age=0
 
 # 标准 grpc_health_v1 健康检查服务（默认开启）。
 spring.grpc.server.health.enabled=true
@@ -59,7 +59,7 @@ spring.grpc.server.tls.key-file=
 
 ```go
 gs.Provide(&Controller{})
-gs.Provide(func(c *Controller) StarterGrpc.ServiceRegister {
+gs.Provide(func(c *Controller) StarterGRPCServer.ServiceRegister {
     return func(svr *grpc.Server) {
         proto.RegisterEchoServiceServer(svr, c)
     }

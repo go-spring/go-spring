@@ -43,6 +43,7 @@ package StarterDiscoveryNacos
 
 import (
 	"context"
+	"strings"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 	"go-spring.org/cloud/actuator/health"
@@ -51,12 +52,19 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
-	nacosstarter "go-spring.org/starter-nacos"
+	"go-spring.org/spring/starter"
+	StarterNacos "go-spring.org/starter-nacos"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("discovery-nacos",
+		starter.Kind("discovery"),
+		starter.Claims("${spring.discovery.nacos}", ""),
+		starter.Config[NacosConfig](),
+	)
 	// One NAMED bean per block under ${spring.discovery.nacos.<name>}: the bean
 	// name "nacos.<name>" is the label a client starter cites to pick this
 	// backend for discovery, and the discovery registration core collects the same
@@ -134,9 +142,6 @@ func newNacosBackend(c NacosConfig, name string, discFactory discovery.ObserverF
 	if regFactory == nil {
 		return nil, errutil.Explain(nil, "registration: observer factory is required")
 	}
-	if c.Server == "" {
-		return nil, errutil.Explain(nil, "discovery-nacos: server is required")
-	}
 	client, err := newNamingClient(c)
 	if err != nil {
 		return nil, err
@@ -157,7 +162,7 @@ func newNacosBackend(c NacosConfig, name string, discFactory discovery.ObserverF
 		return nil, err
 	}
 	log.Debug(context.Background(), starterTag, "nacos backend ready", func() []log.Field {
-		return []log.Field{log.String("server", c.Server), log.String("group", c.Group)}
+		return []log.Field{log.String("servers", strings.Join(c.Servers, ",")), log.String("group", c.Group)}
 	})
 	return &nacosBackend{
 		reg:       reg,
@@ -220,11 +225,11 @@ func (b *nacosBackend) Resolve(ctx context.Context, name string) ([]discovery.En
 // construction path behind the backend. The shared tls.* block maps onto the
 // SDK's TLS option only when enabled, so an untouched config behaves exactly
 // as before.
-func newNamingClient(c NacosConfig) (*nacosstarter.NamingClient, error) {
-	client, err := nacosstarter.NewNamingClient(c.Settings)
+func newNamingClient(c NacosConfig) (*StarterNacos.NamingClient, error) {
+	client, err := StarterNacos.NewNamingClient(c.Settings)
 	if err != nil {
-		log.Error(context.Background(), starterTag, err, "create nacos naming client failed", log.String("server", c.Server))
-		return nil, errutil.Explain(err, "discovery-nacos: create naming client for %s", c.Server)
+		log.Error(context.Background(), starterTag, err, "create nacos naming client failed", log.String("servers", strings.Join(c.Servers, ",")))
+		return nil, errutil.Explain(err, "discovery-nacos: create naming client for %s", strings.Join(c.Servers, ","))
 	}
 	if c.Ping {
 		if err := client.Probe(context.Background(), c.Namespace, c.Group); err != nil {

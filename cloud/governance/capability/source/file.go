@@ -20,7 +20,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"reflect"
 
 	"github.com/fsnotify/fsnotify"
 	"go-spring.org/log"
@@ -78,11 +77,13 @@ type FileSource[T any] struct {
 // standalone caller without a container calls the same method directly.
 func NewFileSource[T any](path string) (*FileSource[T], error) {
 	src := &FileSource[T]{path: path, stopped: make(chan struct{})}
-	cfg, err := src.load()
+	cfg, version, err := src.load()
 	if err != nil {
 		return nil, err
 	}
-	src.PushSource = PushSource[T]{cfg: cfg}
+	var zero T
+	src.PushSource = *NewPushSource(zero, "file:"+path)
+	src.PushSource.Push(context.Background(), Snapshot[T]{Value: cfg, Version: version})
 	return src, nil
 }
 
@@ -149,28 +150,33 @@ func (s *FileSource[T]) watchLoop(ctx context.Context, w *fsnotify.Watcher) {
 // (skipping no-op re-deliveries of an identical one). On failure it keeps the
 // last good snapshot and logs.
 func (s *FileSource[T]) reload(ctx context.Context) {
-	cfg, err := s.load()
+	cfg, version, err := s.load()
 	if err != nil {
 		log.Error(ctx, sourceTag, err, "file source: reload failed (keeping last good config)")
 		return
 	}
-	if reflect.DeepEqual(s.Snapshot(), cfg) {
+	if s.Snapshot().Version == version {
 		return // a touch that did not change the document pushes nothing
 	}
 	// A changed document starts a path here and continues into the center that
 	// applies it: the change mints the trace_id both sides log against.
 	s.Push(log.RootFields(
 		log.String("trace_id", randutil.Hex(16)),
-		log.String("path", s.path)), cfg)
+		log.String("path", s.path)), Snapshot[T]{Value: cfg, Version: version})
 }
 
 // load reads and parses the document through [Parse] — the same parse every
-// adapter for this root uses, so a rules file is backend-portable byte for byte.
-func (s *FileSource[T]) load() (T, error) {
+// adapter for this root uses, so a rules file is backend-portable byte for byte
+// — and derives its content version.
+func (s *FileSource[T]) load() (T, string, error) {
 	var doc T
 	data, err := os.ReadFile(s.path)
 	if err != nil {
-		return doc, errutil.Explain(err, "file source: read %s failed", s.path)
+		return doc, "", errutil.Explain(err, "file source: read %s failed", s.path)
 	}
-	return Parse[T](s.path, data, "")
+	doc, err = Parse[T](s.path, data, "")
+	if err != nil {
+		return doc, "", err
+	}
+	return doc, ContentVersion(data), nil
 }

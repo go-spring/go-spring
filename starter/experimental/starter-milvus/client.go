@@ -26,11 +26,10 @@ package StarterMilvus
 import (
 	"context"
 
-	"go-spring.org/cloud/governance/capability/label"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-
 	"github.com/milvus-io/milvus-sdk-go/v2/client"
 	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/stdlib/errutil"
 )
 

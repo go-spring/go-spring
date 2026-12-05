@@ -18,20 +18,17 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/spring/gs"
+	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
+	"go-spring.org/starter-goframe/grpc/example/idl/echo"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
-
-	goframegrpc "go-spring.org/starter-goframe/grpc"
-	"go-spring.org/starter-goframe/grpc/example/idl/echo"
 )
 
 // EchoServiceImpl implements the EchoService gRPC interface defined in
@@ -49,33 +46,18 @@ func init() {
 	// Provide a ServiceRegister bean that binds EchoServiceImpl onto the raw
 	// *grpc.Server via the generated echo.RegisterEchoServiceServer. The starter
 	// depends only on this function type, so the concrete service is wired here.
-	gs.Provide(func() goframegrpc.ServiceRegister {
+	gs.Provide(func() StarterGoFrameGRPC.ServiceRegister {
 		return func(s grpc.ServiceRegistrar) {
 			echo.RegisterEchoServiceServer(s, &EchoServiceImpl{})
 		}
 	})
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	if !*manual {
+	gs.RunSmoke(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	}, "Follow the README commands in another terminal.")
 }
 
 func runTest() {
@@ -94,13 +76,13 @@ func runTest() {
 		os.Exit(1)
 	}
 	fmt.Println("Response from server:", resp.Message)
+	verifyObservability()
 
 	if resp.Message != "hello" {
 		fmt.Fprintln(os.Stderr, "unexpected echo message:", resp.Message)
 		os.Exit(1)
 	}
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // init sets the working directory of the application to the directory

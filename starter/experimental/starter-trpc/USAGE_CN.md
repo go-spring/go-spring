@@ -63,7 +63,7 @@ import (
     "context"
 
     "go-spring.org/spring/gs"
-    StarterTrpc "go-spring.org/starter-trpc"
+    "go-spring.org/starter-trpc"
     greet "demo/idl"
     "trpc.group/trpc-go/trpc-go/server"
 )
@@ -71,7 +71,7 @@ import (
 func init() {
     // 应用提供且仅提供一个 ServiceRegister bean。starter 持有 *server.Server
     // 及其生命周期；你只需把生成的服务绑到它递给你的 server 上。
-    gs.Provide(func() StarterTrpc.ServiceRegister {
+    gs.Provide(func() StarterTRPC.ServiceRegister {
         return func(s *server.Server) {
             greet.RegisterGreetServiceService(s, &GreetServiceImpl{})
         }
@@ -114,7 +114,7 @@ spring.observability.service-name=demo
 spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 
 # --- 治理（运行期 fault 注入） -------------------------------------------------
 # (the file source is wired in source.go; no property key)
@@ -290,7 +290,7 @@ open http://localhost:16686    # 服务 "trpc-otel-example"：每 RPC 一个 spa
 指标（经 starter-otel 的 Prometheus 导出时）：
 
 ```bash
-curl -s :9090/metrics | grep -E 'rpc_server_request_duration|rpc_server_request_count|rpc_server_active_requests'
+curl -s :9464/metrics | grep -E 'rpc_server_request_duration|rpc_server_request_count|rpc_server_active_requests'
 ```
 
 时长/计数指标带 `rpc.system`（`trpc`）、`rpc.method` 与 `status`（`ok`|`error`）——在
@@ -336,7 +336,7 @@ kill -TERM %1                   # 日志："trpc server shutting down ..." 后�
 |------|---------|------|
 | server 不启动、无 trpc 日志 | 缺 `spring.trpc.server.addr` | 配上——该 key 即激活开关。 |
 | 启动报 "failed to parse addr" | 裸 `:port` 形式 | 用 `host:port`（如 `127.0.0.1:8000`）；SplitHostPort 要求 host 段。 |
-| 容器失败：ServiceRegister 缺失/歧义 | 应用提供 0 个或 2+ 个 bean | 提供且仅提供一个 `StarterTrpc.ServiceRegister`。 |
+| 容器失败：ServiceRegister 缺失/歧义 | 应用提供 0 个或 2+ 个 bean | 提供且仅提供一个 `StarterTRPC.ServiceRegister`。 |
 | 一切正常但没有 trace/指标 | 未 import starter-otel，或 `observer.*.enabled=false` | import starter-otel；filter 静默挂在其 OTel 全局上。 |
 | filter 已注册但不执行 | 生成服务配置未引用这些名字 | 把 `tracing`/`metrics`/`loadtest`/`fault` 加进服务 filter 链（§3.2 ⚠）。 |
 | 直连地址正确但客户端调不通 | `service.name` 与 stub callee 不一致 | 两端对齐；别依赖演示默认值。 |

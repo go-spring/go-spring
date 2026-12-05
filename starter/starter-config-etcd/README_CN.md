@@ -38,7 +38,7 @@ spring.config.import=optional:etcd:127.0.0.1:2379/gs-config-demo?format=properti
 | `format`       | key 扩展名，否则 `properties` | 内容格式：`properties`/`yaml`/`toml`/`json`     |
 | `username`     | （空）                     | 鉴权用户名                                        |
 | `password`     | （空）                     | 鉴权密码                                          |
-| `dial-timeout` | `5s`                       | 客户端拨号超时                                    |
+| `dialTimeout` | `5s`                       | 客户端拨号超时                                    |
 
 加上 `optional:` 前缀后，即使 key 尚不存在应用也能正常启动；写入后其值会被
 自动补全。

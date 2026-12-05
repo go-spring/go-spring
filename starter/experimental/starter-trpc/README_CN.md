@@ -23,7 +23,7 @@ go get go-spring.org/starter-trpc
 参考 [main.go](example/main.go) 文件。
 
 ```go
-import StarterTrpc "go-spring.org/starter-trpc"
+import StarterTRPC "go-spring.org/starter-trpc"
 ```
 
 ### 2. 配置 tRPC server
@@ -39,12 +39,12 @@ spring.trpc.server.service.name=trpc.helloworld.greet.GreetService
 ### 3. 注册你的 service
 
 参考 [main.go](example/main.go) 文件。把生成的
-`xxx.RegisterXxxServiceService` 包进一个 `StarterTrpc.ServiceRegister` bean —
+`xxx.RegisterXxxServiceService` 包进一个 `StarterTRPC.ServiceRegister` bean —
 starter 会构建 `*server.Server` 并调用它来挂载你的 handler，因此 starter
 本身不依赖任何生成代码：
 
 ```go
-gs.Provide(func() StarterTrpc.ServiceRegister {
+gs.Provide(func() StarterTRPC.ServiceRegister {
     return func(s *server.Server) {
         greet.RegisterGreetServiceService(s, &GreetServiceImpl{})
     }

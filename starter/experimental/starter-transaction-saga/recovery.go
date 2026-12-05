@@ -25,13 +25,13 @@ import (
 
 // recoveryRunner compensates sagas a crash left in flight. As a gs.Runner it
 // executes once, synchronously, during application startup — after wiring, so
-// the StepRegistry is already populated. It scans the durable Store for
-// StatusRunning snapshots and, for each, rebuilds the saga's steps from the
+// the StepRegistry is already populated. It lists the durable Store's Saga logs,
+// keeps the StatusRunning ones and, for each, rebuilds the saga's steps from the
 // registry (keyed by the persisted method name) and hands them to the
 // coordinator for backward recovery.
 //
-// It is a harmless no-op under the in-memory default Store, whose Pending is
-// always empty after a restart.
+// It is a harmless no-op under the in-memory default Store, which loses its logs
+// on a restart.
 type recoveryRunner struct {
 	Store    transaction.Store         `autowire:""`
 	Registry *transaction.StepRegistry `autowire:""`
@@ -47,12 +47,15 @@ func newRecoveryRunner() *recoveryRunner { return &recoveryRunner{} }
 // definition must be re-declared for recovery to act), and an individual
 // recovery error is logged rather than aborting the remaining sagas.
 func (r *recoveryRunner) Run(ctx context.Context) error {
-	pending, err := r.Store.Pending(ctx)
+	logs, err := r.Store.List(ctx, transaction.ModeSaga)
 	if err != nil {
 		log.Error(ctx, log.TagAppDef, err, "saga recovery: scanning pending sagas failed")
 		return nil
 	}
-	for _, snap := range pending {
+	for _, snap := range logs {
+		if transaction.Status(snap.Status) != transaction.StatusRunning {
+			continue
+		}
 		// Every line about this saga names it from here on: the ID rides on a
 		// context minted per entry, so it never leaks into the next saga's lines.
 		sagaCtx := log.WithFields(ctx, log.String("saga", snap.ID))

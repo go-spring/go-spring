@@ -79,7 +79,7 @@ spring.discovery.metadata.version=v1
 | `endpoints` | (必填) | etcd 集群节点;设置一个块即激活它。 |
 | `username` | (空) | 认证用户名,匿名集群留空。 |
 | `password` | (空) | 认证密码。 |
-| `dial-timeout` | `5s` | 限定初次连接与启动探测耗时。 |
+| `dial-timeout` | `5s` | 限定初次连接耗时；启动探测的预算是本块自己的 `ping-timeout`。 |
 | `ttl` | `15s` | 租约时长;实例存活期间持续保活。向上取整到整秒。 |
 | `key-prefix` | `/services/` | 拼在每个键之前,便于多应用共享一个集群。 |
 | `tls.*` | (关闭) | 可选客户端 TLS(`enabled`、`cert-file`、`key-file`、`ca-file`)。 |

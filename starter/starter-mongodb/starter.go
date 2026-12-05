@@ -19,17 +19,15 @@ package StarterMongoDB
 import (
 	"context"
 	"net"
-	"sync/atomic"
-	"time"
-
-	"go-spring.org/cloud/governance"
 
 	"go-spring.org/cloud/actuator/health"
+	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	balancer "go-spring.org/cloud/loadbalance"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -37,6 +35,12 @@ import (
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("mongodb",
+		starter.Kind("mongodb"),
+		starter.Claims("${spring.mongodb}", ""),
+		starter.Config[Config](),
+	)
 	// Register one MongoDB client per entry under "${spring.mongodb}". The
 	// prefix names the implementation, so every entry is an instance and no
 	// `backend` discriminator is needed. A gs.Module (rather than gs.Group) is
@@ -45,12 +49,12 @@ func init() {
 	// registration to the bean for diagnostics.
 	gs.Module(gs.OnProperty("spring.mongodb"), func(r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.mongodb}", func(name string, c Config) error {
-			// The wrapper bean owns the resilience executor + discovery watch:
-			// newClient builds them and Destroy tears them down, so there is no
-			// Init hook. The entry's ${discovery} label is bound directly on the
-			// config (there is no family-wide fallback) and resolved against the
-			// center's discovery directory. The runtime is the family's sole
-			// injection point (see the per-arg note below).
+			// The wrapper bean owns the governance executor: newClient builds
+			// it and Destroy tears it down, so there is no Init hook. The
+			// entry's ${discovery} label is bound directly on the config (there
+			// is no family-wide fallback) and resolved against the center's
+			// discovery directory. The runtime is the family's sole injection
+			// point (see the per-arg note below).
 			r.Provide(newClient,
 				gs.IndexArg(1, gs.ValueArg(c)),
 				// The runtime is the family's sole injection point: it hands
@@ -70,33 +74,27 @@ func init() {
 	})
 }
 
-// newClient creates a new MongoDB client based on the provided configuration,
-// wrapped so every command is observed and every dial is governed. It is the
-// client's builder: the command monitor (observability), the shared dialer and
-// the governance bundle are all assembled here — the monitor reads the observer
-// lazily through a holder, [NewClient] resolves the executor off the bundle, and
-// this ctor then wraps the shared dial function with that executor (its
-// protection rides the dial layer). When c.Ping is set the client is then
+// newClient creates a new MongoDB client based on the provided configuration
+// and wraps it in the governed [Client]. It is the client's builder: the
+// driver options, the dialer (plain or discovery-backed) and the governance
+// executor are all assembled here. When c.Ping is set the client is then
 // pinged so that misconfiguration or an unreachable server fails fast at
 // startup rather than on first use; the probe is off by default so a server
 // that is not up yet does not block startup. There is no Init hook: the client
 // is complete when this ctor returns.
 //
-// When in-process discovery applies (a service name is set and the process is not in mesh mode), the address is resolved
-// through the backend the entry's ${discovery} label names, looked up in the
-// center's discovery directory: a loader-backed dialer is injected as the client's
-// ContextDialer, so each new connection dials a currently-live instance picked
-// from the service's endpoint snapshot and address changes take effect without
-// rebuilding the client. In mesh mode a sidecar owns discovery+LB, so the URI
-// hosts are dialed directly. When c.ServiceName is empty this dials the URI
-// hosts directly, unchanged from before.
+// Governance is per command through the wrapper (see client.go); the dial
+// layer carries endpoint selection only. When in-process discovery applies (a
+// service name is set and the process is not in mesh mode), each new
+// connection dials a live instance picked from the service's endpoint
+// snapshot, so address changes take effect without rebuilding the client. In
+// mesh mode a sidecar owns discovery+LB, so the URI hosts are dialed directly.
+// When c.ServiceName is empty the URI hosts are dialed directly too.
 //
-// center is the runtime the container injects (nil in a standalone,
-// non-gs call) — the family's sole injection point. The resilience executor is
-// read from it; its loadbalance authority additionally binds the discovery pick
-// pool this constructor builds, which is where the pool first exists.
-func newClient(ctx *gs.ContextProvider, c Config,
-	runtime *governance.Runtime, obs Observer) (*Client, error) {
+// runtime is the bundle the container injects — the family's sole injection
+// point. The resilience executor is read from it; its loadbalance authority
+// additionally binds the dial-time pick chain this constructor builds.
+func newClient(ctx *gs.ContextProvider, c Config, runtime *governance.Runtime) (*Client, error) {
 	// The client's identity rides on a context derived here: every line below
 	// carries it without repeating it. The provider's own context is left
 	// alone — that one is the shared application context, not this
@@ -144,17 +142,9 @@ func newClient(ctx *gs.ContextProvider, c Config,
 		opts.SetTLSConfig(tlsCfg)
 	}
 
-	// The command monitor observes operations; it reads the observer lazily so
-	// it is safe to install before the wrapper (and its observer) exists — the
-	// monitor is part of the options the driver is built with, so it must be set
-	// before Connect, while NewClient builds the observer only after Connect.
-	// The holder bridges the gap; no commands are observed until it is filled.
-	var obsRef atomic.Pointer[dbObserver]
-	opts.SetMonitor(newCommandMonitor(func() *dbObserver { return obsRef.Load() }))
-
 	// Mesh mode wins over a configured service-name: the sidecar owns
 	// discovery+LB, so the URI hosts are dialed directly and no chain is built.
-	var baseDial func(ctx context.Context, network, address string) (net.Conn, error)
+	var baseDial dialFunc
 	var chain *loadbalance.Chain
 	if runtime.UsesDiscovery(c.ServiceName) {
 		chain, err = newPickChain(ctx.Context, c, backend, runtime.LoadBalance)
@@ -184,30 +174,18 @@ func newClient(ctx *gs.ContextProvider, c Config,
 		nd := &net.Dialer{Timeout: c.ConnectTimeout}
 		baseDial = nd.DialContext
 	}
-	// A shared dialer instance is handed to the driver. Its dial field is
-	// swapped for the resilience-wrapped one below (the swap takes effect
-	// without rebuilding the client), so governance rides the dial layer.
-	dialer := &dialerWrapper{dial: baseDial}
-	opts.SetDialer(dialer)
+	opts.SetDialer(&dialerWrapper{dial: baseDial})
 
 	raw, err := mongo.Connect(opts)
 	if err != nil {
 		log.Error(cctx, log.TagAppDef, err, "mongodb: connect failed")
 		return nil, errutil.Explain(err, "mongodb: create client")
 	}
-	// NewClient resolves the executor off the governance bundle and stores the
-	// service label; the client's identity, observe and governance all come from
-	// this one call.
-	w, err := NewClientWithObserver(raw, c, obs)
-	if err != nil {
-		return nil, err
-	}
-	obsRef.Store(w.obs)
-	// Endpoint selection needs no binding step here: newPickChain registered the
+	w := NewClient(raw, c, runtime)
+	// Endpoint selection needs no binding step: newPickChain registered the
 	// chain under the service's governance label as it built it, so one
 	// client.loadbalance.services[N] rule drives its balancing strategy from
-	// the first dial. This starter applies no protection (no per-command hook),
-	// so no dial wrapping happens here.
+	// the first dial.
 
 	// Fail fast: verify the server is reachable before handing out the client.
 	// The probe is [HealthCheck], the single liveness implementation (a
@@ -216,7 +194,7 @@ func newClient(ctx *gs.ContextProvider, c Config,
 	// Off by default (c.Ping): a server that is not up yet must not block
 	// startup, so this runs only when explicitly requested.
 	if c.Ping {
-		pingCtx, cancel := pingContext(ctx.Context, c.ConnectTimeout)
+		pingCtx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
 		defer cancel()
 		if err := HealthCheck(pingCtx, w); err != nil {
 			log.Error(cctx, log.TagAppDef, err, "mongodb: ping failed")
@@ -231,16 +209,25 @@ func newClient(ctx *gs.ContextProvider, c Config,
 // HealthCheck reports whether the MongoDB client can reach the server. It is a
 // thin readiness probe suitable for wiring into a health endpoint. The probe
 // goes straight to the raw client on purpose: a readiness check must reflect
-// the backend, not the rate limiter.
+// the backend, not the rate limiter or the breaker.
 func HealthCheck(ctx context.Context, client *Client) error {
-	return client.Ping(ctx, nil)
+	return client.raw.Ping(ctx, nil)
 }
 
-// pingContext derives a context for the startup ping, bounded by the connect
-// timeout when set so the probe cannot hang indefinitely.
-func pingContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	if timeout <= 0 {
-		timeout = 10 * time.Second
-	}
-	return context.WithTimeout(ctx, timeout)
+// dialFunc is the connection-establishing hook shape the mongo driver takes via
+// options.Dialer — it matches net.Dialer.DialContext as well as the discovery
+// dial closure the starter builds (pick a live endpoint from the current
+// generation, then dial its Addr).
+type dialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
+
+// dialerWrapper adapts a dialFunc to the driver's options.ContextDialer
+// interface. The dialed address is taken as-is so the underlying function
+// (which may itself ignore it in favor of a discovery-picked endpoint) decides
+// the target.
+type dialerWrapper struct {
+	dial dialFunc
+}
+
+func (d *dialerWrapper) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	return d.dial(ctx, network, address)
 }

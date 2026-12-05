@@ -31,14 +31,12 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/experimental/session"
@@ -57,16 +55,7 @@ type user struct {
 // deadline forward.
 const idleTimeout = 2 * time.Second
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
 	// One Manager, one store: the middleware is the single seam where session
 	// transport lives; handlers only ever see the request context.
 	gs.Provide(func(store session.SessionStore) (*gs.HttpServeMux, error) {
@@ -110,17 +99,10 @@ func main() {
 		return &gs.HttpServeMux{Handler: mux}, nil
 	})
 
-	if !*manual {
-		go func() {
-			time.Sleep(500 * time.Millisecond)
-			runTest()
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest()
+	}, "Follow the README commands in another terminal.")
 }
 
 const base = "http://127.0.0.1:9092"
@@ -172,7 +154,6 @@ func runTest() {
 	fmt.Println("session expired after idle timeout: OK")
 
 	fmt.Println("session example ok")
-	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // get performs one GET, optionally carrying a session cookie, and returns the

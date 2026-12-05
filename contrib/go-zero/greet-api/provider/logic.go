@@ -24,10 +24,9 @@ package main
 
 import (
 	"context"
+	"greetapi/idl"
 
 	"go-spring.org/spring/gs"
-
-	"greetapi/idl"
 )
 
 func init() {

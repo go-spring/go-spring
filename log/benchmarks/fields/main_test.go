@@ -17,13 +17,12 @@
 package main_test
 
 import (
+	"benchmark-fields/encoder"
+	field_value "benchmark-fields/field-value"
+	value_interface "benchmark-fields/value-interface"
+	value_struct "benchmark-fields/value-struct"
 	"bytes"
 	"testing"
-
-	"benchmark-fields/encoder"
-	"benchmark-fields/field-value"
-	"benchmark-fields/value-interface"
-	"benchmark-fields/value-struct"
 )
 
 var (

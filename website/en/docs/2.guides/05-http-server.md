@@ -40,10 +40,10 @@ The built-in HTTP Server supports the following configuration items:
 | Configuration item | Description | Default value |
 |--------|------|--------|
 | `spring.http.server.addr` | Listen address | `:9090` |
-| `spring.http.server.readTimeout` | Timeout for reading requests | `5s` |
-| `spring.http.server.headerTimeout` | Timeout for reading request headers | `1s` |
-| `spring.http.server.writeTimeout` | Timeout for writing responses | `5s` |
-| `spring.http.server.idleTimeout` | Timeout for idle connections | `60s` |
+| `spring.http.server.read-timeout` | Timeout for reading requests | `5s` |
+| `spring.http.server.header-timeout` | Timeout for reading request headers | `1s` |
+| `spring.http.server.write-timeout` | Timeout for writing responses | `5s` |
+| `spring.http.server.idle-timeout` | Timeout for idle connections | `60s` |
 | `spring.http.server.enabled` | Whether to enable HTTP Server | `true` |
 
 To change the listen port, set it in the configuration file:

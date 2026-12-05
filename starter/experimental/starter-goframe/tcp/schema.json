@@ -1,31 +1,38 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.goframe.tcp.server",
-  "type": "object",
   "properties": {
-    "name": {
-      "type": "string",
-      "default": "goframe"
-    },
     "address": {
+      "description": "Address is the gtcp.Server bind address, e.g. \":8003\".",
+      "minLength": 1,
       "type": "string"
     },
     "advertise.host": {
-      "type": "string",
-      "default": "127.0.0.1"
+      "default": "",
+      "description": "AdvertiseHost/Port is the endpoint published into etcd. Because gtcp binds on Address and never asks the OS for a public IP, the consumer would fail to dial \"0.0.0.0\" — the provider has to name the address clients connect on. Only used when Registry.Etcd is set.",
+      "type": "string"
     },
     "advertise.port": {
-      "type": "integer",
-      "default": 8003
+      "default": 0,
+      "type": "integer"
+    },
+    "name": {
+      "default": "goframe",
+      "type": "string"
     },
     "registry": {
-      "type": "object",
+      "description": "Registry publishes the server into etcd for discovery. Leave etcd empty (the default) for a plain TCP server with no registration.",
       "properties": {
         "etcd": {
-          "type": "string",
-          "default": ""
+          "default": "",
+          "type": "string"
         }
-      }
+      },
+      "type": "object"
     }
-  }
+  },
+  "required": [
+    "address"
+  ],
+  "title": "spring.goframe.tcp.server",
+  "type": "object"
 }

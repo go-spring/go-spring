@@ -59,11 +59,11 @@ spring.actuator.addr=:9370
 
 # --- swagger（全部默认值展开；通常只改 specFile）--------------------------------
 spring.swagger.enabled=true
-spring.swagger.basePath=/swagger
-spring.swagger.specFile=openapi.json
+spring.swagger.base-path=/swagger
+spring.swagger.spec-file=openapi.json
 spring.swagger.title=Greeter API Docs
 # 提供 swagger-ui.css / swagger-ui-bundle.js 的 CDN；钉住大版本。
-spring.swagger.assetBaseURL=https://unpkg.com/swagger-ui-dist@5
+spring.swagger.asset-base-url=https://unpkg.com/swagger-ui-dist@5
 ```
 
 **变体 B —— 无 actuator**（即 `example/main.go:43-47`）：bean 同时是普通的 `*UI`
@@ -110,7 +110,7 @@ curl -s -o/dev/null -w '%{http_code}\n' :9370/swagger/index.html    # 200，同�
 curl -s :9370/swagger/openapi.json | jq -r .info.title    # Greeter API
 ```
 
-外部服务：starter 本身无需任何服务；**浏览器**需要能访问 `assetBaseURL`（CDN），除非
+外部服务：starter 本身无需任何服务；**浏览器**需要能访问 `asset-base-url`（CDN），除非
 自建镜像——见 §4.4。
 
 ---
@@ -149,7 +149,7 @@ actuator 端口上的 `GET /swagger/openapi.json`（变体 A）：
    启动时捕获的 spec 字节（ui.go:104-106）。
 3. `GET /swagger/`、`/swagger` 或 `/swagger/index.html` → 预渲染的 HTML 外壳
    （ui.go:107-109）。子树下其他路径 → 404（ui.go:110-111）。
-4. 在**浏览器**里，外壳随后从 `assetBaseURL`（CDN）拉取 `swagger-ui.css` /
+4. 在**浏览器**里，外壳随后从 `asset-base-url`（CDN）拉取 `swagger-ui.css` /
    `swagger-ui-bundle.js`（不经服务端代理），`SwaggerUIBundle` 再从烤进页面的同源
    `specURL` 取 spec。
 
@@ -176,10 +176,10 @@ starter 刻意不持有监听器（starter.go:25-31）：经 `endpoint.Endpoint`
 | Key | 类型 | 默认 | 行为 / 联动 | 配错后果 |
 |-----|------|------|------------|----------|
 | `enabled` | bool | true（MatchIfMissing） | 开关——**与 server starter 的 addr 激活惯例不同**（starter.go:37）。⚠ 缺失即开启。 | 以为默认关 → 生产环境静默挂上了文档；显式设 `false`。 |
-| `basePath` | string | `/swagger` | UI 声明的子树；NewUI 里 trim 归一（ui.go:72）。`Path()` 返回 `basePath + "/"`，整个子树（index、spec）由此 handler 提供。⚠ 与其他 actuator 端点路径重叠会在挂载时报错。 | 路径与别的端点重叠 → 启动期挂载冲突。 |
-| `specFile` | string | `openapi.json` | OpenAPI 文档路径（通常由 `gs-http-gen --openapi` 产出）；启动读一次（ui.go:74）。⚠ 相对 cwd。⚠ **原样返回、绝不重读**——重新生成文件需重启。 | 缺失/不可读 → 启动失败（`swagger: reading spec file …`）。 |
+| `base-path` | string | `/swagger` | UI 声明的子树；NewUI 里 trim 归一（ui.go:72）。`Path()` 返回 `basePath + "/"`，整个子树（index、spec）由此 handler 提供。⚠ 与其他 actuator 端点路径重叠会在挂载时报错。 | 路径与别的端点重叠 → 启动期挂载冲突。 |
+| `spec-file` | string | `openapi.json` | OpenAPI 文档路径（通常由 `gs-http-gen --openapi` 产出）；启动读一次（ui.go:74）。⚠ 相对 cwd。⚠ **原样返回、绝不重读**——重新生成文件需重启。 | 缺失/不可读 → 启动失败（`swagger: reading spec file …`）。 |
 | `title` | string | `API Documentation` | 文档页的浏览器标签标题（仅 HTML 外壳）。 | 纯外观。 |
-| `assetBaseURL` | string | `https://unpkg.com/swagger-ui-dist@5` | `swagger-ui.css` / `swagger-ui-bundle.js` 的 CDN 基址；尾斜杠会 trim（ui.go:83）。⚠ 钉住大版本；隔离网环境指向自建镜像（config.go:39-43）。 | 不钉版本 → 破坏性 UI 升级会静默改页面；CDN 不可达 → 白屏，见 §5。 |
+| `asset-base-url` | string | `https://unpkg.com/swagger-ui-dist@5` | `swagger-ui.css` / `swagger-ui-bundle.js` 的 CDN 基址；尾斜杠会 trim（ui.go:83）。⚠ 钉住大版本；隔离网环境指向自建镜像（config.go:39-43）。 | 不钉版本 → 破坏性 UI 升级会静默改页面；CDN 不可达 → 白屏，见 §5。 |
 
 无死 key：五个都被读取（四个经 Config value tag，`enabled` 经 bean 条件）。
 
@@ -203,7 +203,7 @@ actuator 其余功能不受影响。删掉该 key → UI 回来（默认开启�
 
 ### 4.3 fail-fast 演练
 
-把 `specFile` 指向不存在的文件再启动：进程拒绝启动，报
+把 `spec-file` 指向不存在的文件再启动：进程拒绝启动，报
 `swagger: reading spec file "…": open …: no such file or directory`——坏 spec 到不了生产的
 保证（ui.go:74-77）。
 
@@ -227,10 +227,10 @@ actuator 其余功能不受影响。删掉该 key → UI 回来（默认开启�
 |------|----------|------|
 | 启动失败 `swagger: reading spec file …` | specFile 缺失/不可读，或 cwd 不对 | 修路径；它相对工作目录（chdir 或用绝对路径）。 |
 | 生产环境意外出现 UI | `enabled` 默认开（MatchIfMissing） | 在 prod profile 里设 `spring.swagger.enabled=false`。 |
-| 页面加载了但是空白 | 浏览器访问不到 `assetBaseURL`（CDN 出网被禁） | 自建资源镜像，`assetBaseURL` 指向镜像（§4.4）。 |
+| 页面加载了但是空白 | 浏览器访问不到 `asset-base-url`（CDN 出网被禁） | 自建资源镜像，`asset-base-url` 指向镜像（§4.4）。 |
 | 路由变了但 `/swagger/openapi.json` 是旧的 | spec 启动时读一次，绝不重读 | 重启进程（仅重生成文件不可见）。 |
 | 变体 B 下整个子树 404 | mux 挂载缺尾部斜杠模式 | 恰好按 `mux.Handle(ui.Path(), ui)` 挂载——`Path()` 自带 `/` 后缀模式（ui.go:98-100）。 |
-| 与其他 actuator 端点挂载冲突 | 两个端点声明了重叠子树 | 给其中一个改 `basePath`。 |
+| 与其他 actuator 端点挂载冲突 | 两个端点声明了重叠子树 | 给其中一个改 `base-path`。 |
 | UI 渲染但 "Failed to load API definition" | 浏览器访问不到 spec URL（与页面不同 host/port） | UI 与 spec 同源提供（构造上即是）——检查反向代理是否改写了 `/swagger/`。 |
 | 没装 actuator，什么都不出 | 本 starter 不持有监听器 | 用变体 B：注入 `*UI` 挂到自己的 server（§1）。 |
 
@@ -247,7 +247,7 @@ actuator 其余功能不受影响。删掉该 key → UI 回来（默认开启�
 
 1. `enabled` 开关模式与 server starter 的 addr 激活惯例不一致——默认开启意味着未配置的
    空导入也会挂上文档。
-2. `assetBaseURL` CDN 依赖——离线集群需要镜像；失败形态（白屏）在客户端，服务端监控
+2. `asset-base-url` CDN 依赖——离线集群需要镜像；失败形态（白屏）在客户端，服务端监控
    不可见。
 3. spec 只读一次、永久返回：配置系统支持热刷新（`gs.Dync`）但这里没用——每次 spec 更新
    都要重启。

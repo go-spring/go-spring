@@ -36,11 +36,12 @@ import (
     "context"
     "fmt"
 
+    "go-spring.org/cloud/experimental/transaction"
     "go-spring.org/cloud/experimental/transaction/tcc"
 )
 
 func main() {
-    coord := tcc.NewCoordinator(tcc.WithStore(&tcc.MemoryStore{}))
+    coord := tcc.NewCoordinator(tcc.WithStore(&transaction.MemoryStore{}))
 
     tx := tcc.Transaction{
         ID:     "order-42",

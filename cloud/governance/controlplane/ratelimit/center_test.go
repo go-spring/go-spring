@@ -92,12 +92,12 @@ func TestCenterAppliesAndKeepsLastGood(t *testing.T) {
 
 	// A document whose rule names a kind no provider exports cannot be built, so
 	// the previous one keeps the exhausted budget serving.
-	src.Push(context.Background(), resilience.RateLimitSettings{Services: []resilience.RateLimitService{{
+	src.Push(context.Background(), source.Snapshot[resilience.RateLimitSettings]{Value: resilience.RateLimitSettings{Services: []resilience.RateLimitService{{
 		Service: "redis:cache",
 		Rules: []resilience.RateLimitRule{{
 			Policy: ratelimit.Policy{RateLimit: 1, Limiter: "redis:unregistered"},
 		}},
-	}}})
+	}}}})
 	assert.Error(t, e.Execute(context.Background(), slow, new(chain.Recorder), noop)).Is(chain.ErrRateLimited)
 }
 

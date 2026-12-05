@@ -36,7 +36,6 @@ import (
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	outboxgorm "go-spring.org/starter-outbox-gorm"
 	"go-spring.org/stdlib/errutil"
 	sqlite "gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -163,12 +162,12 @@ func runTest() {
 
 	// 1. Atomicity: one committed order, one rolled-back.
 	if err := db.Transaction(func(tx *gorm.DB) error {
-		return outboxgorm.Publish(tx, "orders", "order-1", []byte(`{"id":1}`), nil)
+		return StarterOutboxGorm.Publish(tx, "orders", "order-1", []byte(`{"id":1}`), nil)
 	}); err != nil {
 		fail("publish committed record: %v", err)
 	}
 	if err := db.Transaction(func(tx *gorm.DB) error {
-		if err := outboxgorm.Publish(tx, "orders", "order-2", []byte(`{"id":2}`), nil); err != nil {
+		if err := StarterOutboxGorm.Publish(tx, "orders", "order-2", []byte(`{"id":2}`), nil); err != nil {
 			return err
 		}
 		return errutil.Explain(nil, "business rollback")
@@ -179,14 +178,14 @@ func runTest() {
 	// 2. Retry: "orders.flaky" fails twice, then succeeds (failUntil=2,
 	// max-attempts=3 — the third attempt is its last before dead-letter).
 	if err := db.Transaction(func(tx *gorm.DB) error {
-		return outboxgorm.Publish(tx, "orders.flaky", "order-3", []byte(`{"id":3}`), nil)
+		return StarterOutboxGorm.Publish(tx, "orders.flaky", "order-3", []byte(`{"id":3}`), nil)
 	}); err != nil {
 		fail("publish flaky record: %v", err)
 	}
 
 	// 3. Dead-letter: "poison" always fails; max-attempts=3 → DLQ.
 	if err := db.Transaction(func(tx *gorm.DB) error {
-		return outboxgorm.Publish(tx, "poison", "poison-1", []byte(`{"id":4}`), nil)
+		return StarterOutboxGorm.Publish(tx, "poison", "poison-1", []byte(`{"id":4}`), nil)
 	}); err != nil {
 		fail("publish poison record: %v", err)
 	}

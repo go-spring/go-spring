@@ -204,6 +204,7 @@ All keys live under `spring.lock.<name>` (exact-match, no relaxed forms).
 | `key-prefix` | string | `/lock/` | Prepended to every lock key; trailing slashes preserved. | Shared prefix across apps → mutual contention. |
 | `tls.enabled` | bool | `false` | Applies the shared `security` block (`server-name`, `ca-file`, `cert-file`, `key-file`, `insecure-skip-verify`) via `security.Build`. | Bad material → boot failure at client creation. |
 | `ping` | bool | `false` | Probes the cluster once at construction (`Status` on `endpoints[0]` within `dial-timeout`) and fails boot if unreachable. Off by default so a cluster that is not up yet does not block boot; connectivity surfaces on first `Acquire`. | — |
+| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 
 ⚠ There is **no** `renew-interval`/`retry-interval` key: etcd's concurrency package keeps each
 session's lease alive automatically (§2.2 layer 2). Instance weight (`Weight=0` drain) is a

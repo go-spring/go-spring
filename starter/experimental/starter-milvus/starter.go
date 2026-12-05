@@ -17,6 +17,8 @@
 package StarterMilvus
 
 import (
+	"context"
+
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/governance"
 	"go-spring.org/spring/conf"
@@ -81,7 +83,9 @@ func newClient(cp *gs.ContextProvider, c Config, runtime *governance.Runtime) (*
 	// assembled is released, not leaked. Off by default (c.Ping): a server that
 	// is not up yet must not block startup.
 	if c.Ping {
-		if err := HealthCheck(ctx, w); err != nil {
+		pctx, cancel := context.WithTimeout(ctx, c.PingTimeout)
+		defer cancel()
+		if err := HealthCheck(pctx, w); err != nil {
 			_ = w.Destroy()
 			return nil, errutil.Explain(err, "milvus: startup probe failed")
 		}

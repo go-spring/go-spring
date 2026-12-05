@@ -70,7 +70,7 @@ func TestHTTPStatusFor_FollowsDeclaredStatus(t *testing.T) {
 		if !errors.As(err, &ref) {
 			t.Fatalf("status %d: want a refusal, got %v", tc.status, err)
 		}
-		if got := httpStatusFor(ref); got != tc.want {
+		if got := inbound.HTTPStatus(ref); got != tc.want {
 			t.Fatalf("status %d: got %d, want %d", tc.status, got, tc.want)
 		}
 	}

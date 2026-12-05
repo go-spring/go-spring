@@ -18,7 +18,14 @@ package log
 
 import (
 	"strconv"
+	"sync"
+	"time"
 )
+
+// scratchPool supplies the small byte buffers the layouts render into before
+// handing them to a Writer. A stack array would escape to the heap when passed
+// to the Writer interface; pooling keeps the output path allocation-free.
+var scratchPool = sync.Pool{New: func() any { return new([32]byte) }}
 
 func init() {
 	RegisterPlugin[TextLayout]("TextLayout")
@@ -56,6 +63,81 @@ type TextLayout struct {
 	BaseLayout
 }
 
+// timeLayout is the fixed timestamp format both layouts render.
+const timeLayout = "2006-01-02T15:04:05.000"
+
+// appendTime writes t in timeLayout without allocating a string.
+func appendTime(w Writer, t time.Time) {
+	buf := scratchPool.Get().(*[32]byte)
+	_, _ = w.Write(t.AppendFormat(buf[:0], timeLayout))
+	scratchPool.Put(buf)
+}
+
+// writeFileLine writes "file:line", applying BaseLayout's truncation rule,
+// without building an intermediate string.
+func writeFileLine(w Writer, e *Event, maxLen int) {
+	buf := scratchPool.Get().(*[32]byte)
+	defer scratchPool.Put(buf)
+
+	file, line := e.File, e.Line
+	digits := strconv.AppendInt(buf[:0], int64(line), 10)
+	n := len(file) + 1 + len(digits)
+
+	if maxLen > 16 && n > maxLen {
+		keep := maxLen - 3
+		_, _ = w.WriteString("...")
+		if keep <= len(digits) {
+			_, _ = w.Write(digits[len(digits)-keep:])
+			return
+		}
+		fileKeep := keep - len(digits) - 1
+		if fileKeep < len(file) {
+			_, _ = w.WriteString(file[len(file)-fileKeep:])
+		} else {
+			_, _ = w.WriteString(file)
+		}
+		_ = w.WriteByte(':')
+		_, _ = w.Write(digits)
+		return
+	}
+
+	_, _ = w.WriteString(file)
+	_ = w.WriteByte(':')
+	_, _ = w.Write(digits)
+}
+
+// writeFileLineJSON is writeFileLine with JSON escaping of the file path.
+func writeFileLineJSON(w Writer, e *Event, maxLen int) {
+	buf := scratchPool.Get().(*[32]byte)
+	defer scratchPool.Put(buf)
+
+	file, line := e.File, e.Line
+	digits := strconv.AppendInt(buf[:0], int64(line), 10)
+	n := len(file) + 1 + len(digits)
+
+	if maxLen > 16 && n > maxLen {
+		keep := maxLen - 3
+		_, _ = w.WriteString("...")
+		if keep <= len(digits) {
+			_, _ = w.Write(digits[len(digits)-keep:])
+			return
+		}
+		fileKeep := keep - len(digits) - 1
+		if fileKeep < len(file) {
+			WriteLogString(w, file[len(file)-fileKeep:])
+		} else {
+			WriteLogString(w, file)
+		}
+		_ = w.WriteByte(':')
+		_, _ = w.Write(digits)
+		return
+	}
+
+	WriteLogString(w, file)
+	_ = w.WriteByte(':')
+	_, _ = w.Write(digits)
+}
+
 // EncodeTo writes the log event to the provided writer in plain-text format.
 func (c *TextLayout) EncodeTo(e *Event, w Writer) {
 	const separator = "||"
@@ -64,9 +146,9 @@ func (c *TextLayout) EncodeTo(e *Event, w Writer) {
 	_, _ = w.WriteString("[")
 	_, _ = w.WriteString(e.Level.UpperName())
 	_, _ = w.WriteString("][")
-	_, _ = w.WriteString(e.Time.Format("2006-01-02T15:04:05.000"))
+	appendTime(w, e.Time)
 	_, _ = w.WriteString("][")
-	_, _ = w.WriteString(c.GetFileLine(e))
+	writeFileLine(w, e, c.FileLineMaxLength)
 	_, _ = w.WriteString("] ")
 	_, _ = w.WriteString(e.Tag)
 	_, _ = w.WriteString(separator)
@@ -76,11 +158,12 @@ func (c *TextLayout) EncodeTo(e *Event, w Writer) {
 	}
 
 	// Encode structured fields
-	enc := NewTextEncoder(w, separator)
+	enc := getTextEncoder(w, separator)
 	enc.AppendEncoderBegin()
 	EncodeFields(enc, e.CtxFields)
 	EncodeFields(enc, e.Fields)
 	enc.AppendEncoderEnd()
+	putTextEncoder(enc)
 
 	_ = w.WriteByte('\n')
 }
@@ -91,14 +174,34 @@ type JSONLayout struct {
 }
 
 // EncodeTo writes the log event to the provided writer in JSON format.
+// appendTimeField writes a fixed-format timestamp as a JSON string value,
+// without formatting it into a temporary string.
+func (enc *JSONEncoder) appendTimeField(name string, t time.Time) {
+	enc.AppendKey(name)
+	enc.last = JSONTokenValue
+	_ = enc.out.WriteByte('"')
+	appendTime(enc.out, t)
+	_ = enc.out.WriteByte('"')
+}
+
+// appendFileLineField writes file:line as a JSON string value, applying
+// BaseLayout's truncation rule without an intermediate string.
+func (enc *JSONEncoder) appendFileLineField(name string, e *Event, maxLen int) {
+	enc.AppendKey(name)
+	enc.last = JSONTokenValue
+	_ = enc.out.WriteByte('"')
+	writeFileLineJSON(enc.out, e, maxLen)
+	_ = enc.out.WriteByte('"')
+}
+
 func (c *JSONLayout) EncodeTo(e *Event, w Writer) {
-	enc := NewJSONEncoder(w)
+	enc := getJSONEncoder(w)
 	enc.AppendEncoderBegin()
 
 	// Write basic header fields
 	String("level", e.Level.LowerName()).Encode(enc)
-	String("time", e.Time.Format("2006-01-02T15:04:05.000")).Encode(enc)
-	String("fileLine", c.GetFileLine(e)).Encode(enc)
+	enc.appendTimeField("time", e.Time)
+	enc.appendFileLineField("fileLine", e, c.FileLineMaxLength)
 	String("tag", e.Tag).Encode(enc)
 	if e.CtxString != "" {
 		String("ctxString", e.CtxString).Encode(enc)
@@ -108,6 +211,7 @@ func (c *JSONLayout) EncodeTo(e *Event, w Writer) {
 	EncodeFields(enc, e.CtxFields)
 	EncodeFields(enc, e.Fields)
 	enc.AppendEncoderEnd()
+	putJSONEncoder(enc)
 
 	_ = w.WriteByte('\n')
 }

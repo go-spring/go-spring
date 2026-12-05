@@ -1,37 +1,31 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.webhook",
-  "type": "object",
-  "description": "One entry per instance: spring.webhook.<name>. The prefix names the implementation, so every entry is an instance and there is no backend discriminator. No other key belongs directly under spring.webhook.",
-  "additionalProperties": {
-    "type": "object",
-    "properties": {
-      "url": {
-        "type": "string",
-        "description": "webhook endpoint the notification is POSTed to"
-      },
-      "channel": {
-        "type": "string",
-        "default": "generic",
-        "enum": [
-          "generic",
-          "dingtalk",
-          "feishu",
-          "wecom",
-          "slack"
-        ],
-        "description": "payload format / signing scheme of the receiver"
-      },
-      "secret": {
-        "type": "string",
-        "default": "",
-        "description": "DingTalk 加签 secret (SEC...) or Feishu signing secret; ignored by other channels"
-      },
-      "timeout": {
-        "type": "string",
-        "description": "Duration string, e.g. '5s'",
-        "default": "5s"
-      }
+  "description": "One entry per instance: spring.webhook.\u003cname\u003e. The prefix names the implementation, so every entry is an instance and there is no backend discriminator. No other key belongs directly under spring.webhook.",
+  "properties": {
+    "channel": {
+      "default": "generic",
+      "description": "Channel selects the payload format (and signing scheme) of the receiver: \"generic\" (plain JSON POST), \"dingtalk\", \"feishu\", \"wecom\" or \"slack\". Default is \"generic\".",
+      "type": "string"
+    },
+    "secret": {
+      "default": "",
+      "description": "Secret enables signing where the channel supports it: the DingTalk \"加签\" secret (SEC...) or the Feishu signing secret. Ignored by the other channels.",
+      "type": "string"
+    },
+    "timeout": {
+      "default": "5s",
+      "description": "Timeout bounds one POST, e.g., \"5s\".",
+      "type": "string"
+    },
+    "url": {
+      "description": "URL is the webhook endpoint the notification is POSTed to.",
+      "minLength": 1,
+      "type": "string"
     }
-  }
+  },
+  "required": [
+    "url"
+  ],
+  "title": "spring.webhook",
+  "type": "object"
 }

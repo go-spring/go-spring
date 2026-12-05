@@ -39,7 +39,7 @@ import _ "go-spring.org/starter-batch"
 
 ```go
 import (
-    starter "go-spring.org/starter-batch"
+    "go-spring.org/starter-batch"
     "go-spring.org/cloud/experimental/batch"
 )
 
@@ -49,10 +49,10 @@ var reportStep = batch.Func("generate", func(ctx context.Context) error {
 
 func main() {
     // Cloud Task:一次性函数包装为单步 job。
-    starter.Provide("report", reportStep)
+    StarterBatch.Provide("report", reportStep)
 
     // 分块任务:一个或多个有类型的 step 组合成 job。
-    starter.Provide("reconcile", &batch.ChunkStep[Row, Row]{
+    StarterBatch.Provide("reconcile", &batch.ChunkStep[Row, Row]{
         Name:      "load",
         Reader:    &csvReader{path: "/data/txn.csv"},
         Writer:    &sqlWriter{db: db},
@@ -70,7 +70,7 @@ func main() {
 spring.batch.jobs.report.run-on-startup=true
 spring.batch.jobs.report.params.date=2026-07-19
 
-# "reconcile" 没有配置项:由其他 bean(scheduler.Job、HTTP handler 等)
+# "reconcile" 没有配置项:由其他 bean(StarterScheduler.Job、HTTP handler 等)
 # 通过注入 *Launcher 按需触发。
 ```
 
@@ -86,17 +86,17 @@ starter 支持两种触发方式,对应 Spring Batch 的两种常见用法:
 | Cloud Task | 应用就绪时触发一次。                                          | `spring.batch.jobs.<name>.run-on-startup=true`           |
 | 定时批处理 | 每次 scheduler 触发(cron / fixed-rate / fixed-delay)时触发。 | `spring.scheduler.jobs.<name>.cron=…` + 注入 `*Launcher` |
 
-对于定时形态,注册一个 `scheduler.Job` 注入 `*Launcher` 并调用 `Launch`:
+对于定时形态,注册一个 `StarterScheduler.Job` 注入 `*Launcher` 并调用 `Launch`:
 
 ```go
 import (
-    scheduler "go-spring.org/starter-scheduler"
-    starter   "go-spring.org/starter-batch"
+    "go-spring.org/starter-scheduler"
+    "go-spring.org/starter-batch"
     "go-spring.org/cloud/experimental/batch"
 )
 
 type NightlyReconcile struct {
-    Launcher *starter.Launcher `autowire:""`
+    Launcher *StarterBatch.Launcher `autowire:""`
 }
 
 func (n *NightlyReconcile) JobName() string { return "nightly-reconcile" }
@@ -111,7 +111,7 @@ func (n *NightlyReconcile) Run(ctx context.Context) error {
 func main() {
     gs.Provide(&NightlyReconcile{}).
         Name("nightly-reconcile").
-        Export(gs.As[scheduler.Job]())
+        Export(gs.As[StarterScheduler.Job]())
     gs.Run()
 }
 ```

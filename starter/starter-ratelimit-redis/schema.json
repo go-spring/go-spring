@@ -1,15 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.redis-ratelimit",
-  "type": "object",
   "description": "The Redis-backed provider's block. Its presence turns the starter on; client names the *gredis.Client bean whose Redis instance holds the shared rate-limit budgets. No other key belongs under spring.redis-ratelimit.",
   "properties": {
     "client": {
-      "type": "string",
-      "description": "Name of the *gredis.Client bean (provided by starter-redigo under spring.redis.<name>) whose Redis instance backs the shared counters. Required; an empty value fails wiring."
+      "description": "Client names the *gredis.Client bean whose Redis instance backs the shared counters. The bean is provided by starter-redigo under spring.redis.\u003cClient\u003e. The key is required: an empty value is a fail-fast wiring error, since silently defaulting would hide a misconfiguration until the first protected call.",
+      "minLength": 1,
+      "type": "string"
     }
   },
   "required": [
     "client"
-  ]
+  ],
+  "title": "spring.redis-ratelimit",
+  "type": "object"
 }

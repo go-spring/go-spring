@@ -18,7 +18,7 @@
 // ${spring.messaging.publisher.<name>} entry, over one started producer.
 // destination (a topic) is chosen per call.
 
-package StarterRocketmq
+package StarterRocketMQ
 
 import (
 	"context"

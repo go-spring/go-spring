@@ -66,18 +66,18 @@ type SimpleHttpServerConfig struct {
 
 	// ReadTimeout is the maximum duration for reading the entire
 	// HTTP request, including the body.
-	ReadTimeout time.Duration `value:"${readTimeout:=5s}"`
+	ReadTimeout time.Duration `value:"${read-timeout:=5s}"`
 
 	// HeaderTimeout is the maximum duration for reading request headers.
-	HeaderTimeout time.Duration `value:"${headerTimeout:=1s}"`
+	HeaderTimeout time.Duration `value:"${header-timeout:=1s}"`
 
 	// WriteTimeout is the maximum duration before timing out
 	// an HTTP response write.
-	WriteTimeout time.Duration `value:"${writeTimeout:=5s}"`
+	WriteTimeout time.Duration `value:"${write-timeout:=5s}"`
 
 	// IdleTimeout is the maximum time to wait for the next request
 	// when keep-alive connections are enabled.
-	IdleTimeout time.Duration `value:"${idleTimeout:=60s}"`
+	IdleTimeout time.Duration `value:"${idle-timeout:=60s}"`
 }
 
 // SimpleHttpServer wraps a standard http.Server to integrate it

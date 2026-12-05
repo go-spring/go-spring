@@ -126,7 +126,7 @@ func redactSource(source string) string {
 }
 
 // parseSource parses a provider source of the form
-// <host>:<port>/<mount>/<path>?kv-version=..&token=..&namespace=..&scheme=..&key=..&format=..&prefix=..&poll-ms=..&timeout-ms=..
+// <host>:<port>/<mount>/<path>?kvVersion=..&token=..&namespace=..&scheme=..&key=..&format=..&prefix=..&pollMs=..&timeoutMs=..
 func parseSource(source string) (configSource, error) {
 	u, err := url.Parse("vault://" + source)
 	if err != nil {
@@ -161,24 +161,24 @@ func parseSource(source string) (configSource, error) {
 	if cs.format == "" {
 		cs.format = "properties"
 	}
-	if v := q.Get("kv-version"); v != "" {
+	if v := q.Get("kvVersion"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || (n != 1 && n != 2) {
-			return configSource{}, errutil.Explain(nil, "kv-version must be 1 or 2, got %q", v)
+			return configSource{}, errutil.Explain(nil, "kvVersion must be 1 or 2, got %q", v)
 		}
 		cs.kvVersion = n
 	}
-	if v := q.Get("poll-ms"); v != "" {
+	if v := q.Get("pollMs"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
-			return configSource{}, errutil.Explain(nil, "invalid poll-ms in %q", redactSource(source))
+			return configSource{}, errutil.Explain(nil, "invalid pollMs in %q", redactSource(source))
 		}
 		cs.pollMs = n
 	}
-	if v := q.Get("timeout-ms"); v != "" {
+	if v := q.Get("timeoutMs"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
-			return configSource{}, errutil.Explain(nil, "invalid timeout-ms in %q", redactSource(source))
+			return configSource{}, errutil.Explain(nil, "invalid timeoutMs in %q", redactSource(source))
 		}
 		cs.timeoutMs = n
 	}
@@ -199,7 +199,7 @@ func resolveToken(q url.Values) (string, error) {
 	if v := os.Getenv("VAULT_TOKEN"); v != "" {
 		return v, nil
 	}
-	path := q.Get("token-file")
+	path := q.Get("tokenFile")
 	if path == "" {
 		path = os.Getenv("VAULT_TOKEN_FILE")
 	}
@@ -317,7 +317,7 @@ func (c *vaultCtrl) loadFromClient(ctx context.Context, cli vaultClient, cs conf
 }
 
 // readSecret fetches the raw KV data map for the source. The source's
-// timeout-ms bounds the read and is honored on shutdown: cancelling the parent
+// timeoutMs bounds the read and is honored on shutdown: cancelling the parent
 // context aborts an in-flight poll.
 func (c *vaultCtrl) readSecret(ctx context.Context, cli vaultClient, cs configSource) (map[string]any, error) {
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(cs.timeoutMs)*time.Millisecond)

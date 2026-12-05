@@ -1,99 +1,97 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.observability",
-  "type": "object",
   "properties": {
     "enable": {
-      "type": "boolean",
-      "default": true
-    },
-    "trace": {
-      "type": "object",
-      "properties": {
-        "enable": {
-          "type": "boolean",
-          "default": true
-        },
-        "exporter": {
-          "type": "string",
-          "default": "otlp-grpc",
-          "description": "otlp-grpc|otlp-http|stdout|none"
-        },
-        "endpoint": {
-          "type": "string",
-          "default": ""
-        },
-        "insecure": {
-          "type": "boolean",
-          "default": true
-        },
-        "sampler-ratio": {
-          "type": "number",
-          "default": 1.0,
-          "description": "must be > 0; non-positive is rejected at startup (use exporter=none/enable=false to disable tracing)",
-          "minimum": 0,
-          "exclusiveMinimum": true
-        },
-        "propagator": {
-          "type": "string",
-          "default": "w3c",
-          "description": "comma list of registered propagators (built-in: tracecontext, baggage; w3c = both) | none; e.g. w3c,<company> to add a named-header propagator; honored independently of trace export"
-        }
-      }
+      "default": true,
+      "type": "boolean"
     },
     "metrics": {
-      "type": "object",
       "properties": {
         "enable": {
-          "type": "boolean",
-          "default": true
-        },
-        "exporter": {
-          "type": "string",
-          "default": "otlp-grpc",
-          "description": "otlp-grpc|otlp-http|prometheus|stdout|none"
+          "default": true,
+          "type": "boolean"
         },
         "endpoint": {
-          "type": "string",
-          "default": ""
+          "default": "",
+          "type": "string"
+        },
+        "exporter": {
+          "default": "otlp-grpc",
+          "description": "otlp-grpc|otlp-http|prometheus|stdout|none",
+          "type": "string"
         },
         "insecure": {
-          "type": "boolean",
-          "default": true
-        },
-        "port": {
-          "type": "integer",
-          "default": 9090
-        },
-        "path": {
-          "type": "string",
-          "default": "/metrics"
+          "default": true,
+          "type": "boolean"
         },
         "interval": {
-          "type": "string",
+          "default": "10s",
           "description": "push interval for otlp/stdout readers",
-          "default": "10s"
+          "type": "string"
+        },
+        "path": {
+          "default": "/metrics",
+          "type": "string"
+        },
+        "port": {
+          "default": 9464,
+          "type": "integer"
         },
         "runtime": {
-          "type": "object",
           "properties": {
             "enable": {
-              "type": "boolean",
-              "default": true
+              "default": true,
+              "type": "boolean"
             },
             "min-read-mem-stats-interval": {
-              "type": "string",
-              "description": "Duration string, e.g. '5s', '1m', '1h'",
-              "default": "15s"
+              "default": "15s",
+              "description": "MinReadMemStatsInterval caps how often runtime.ReadMemStats is called, which is stop-the-world; zero keeps the instrumentation's own default.",
+              "type": "string"
             }
-          }
+          },
+          "type": "object"
         }
-      }
+      },
+      "type": "object"
     },
     "service-name": {
-      "type": "string",
-      "default": "${spring.application.name}",
-      "description": "OTel service.name; falls back to spring.application.name, then go-spring-app"
+      "default": "${spring.application.name:=go-spring-app}",
+      "description": "OTel service.name; falls back to spring.application.name, then go-spring-app",
+      "type": "string"
+    },
+    "trace": {
+      "properties": {
+        "enable": {
+          "default": true,
+          "type": "boolean"
+        },
+        "endpoint": {
+          "default": "",
+          "type": "string"
+        },
+        "exporter": {
+          "default": "otlp-grpc",
+          "description": "otlp-grpc|otlp-http|stdout|none",
+          "type": "string"
+        },
+        "insecure": {
+          "default": true,
+          "type": "boolean"
+        },
+        "propagator": {
+          "default": "w3c",
+          "description": "w3c[,\u003cextra\u003e...] | \u003cname\u003e[,\u003cname\u003e...] | none; see NewPropagator",
+          "type": "string"
+        },
+        "sampler-ratio": {
+          "default": 1,
+          "description": "must be \u003e 0; non-positive is rejected at startup (use exporter=none/enable=false to disable tracing)",
+          "type": "number"
+        }
+      },
+      "type": "object"
     }
-  }
+  },
+  "title": "spring.observability",
+  "type": "object"
 }

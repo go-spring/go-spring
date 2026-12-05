@@ -57,7 +57,7 @@ import (
     "go-spring.org/log"
     "go-spring.org/spring/gs"
 
-    starter "go-spring.org/starter-asynq"
+    "go-spring.org/starter-asynq"
     _ "go-spring.org/starter-actuator"
 )
 
@@ -66,8 +66,8 @@ const taskType = "example:greet"
 // Service 持有生产者与 worker bean。autowire tag 是实例名与派生的 server bean
 // 名（"<name>:server"）。
 type Service struct {
-    Client *starter.Client `autowire:"a"`
-    Server *starter.Server `autowire:"a:server"`
+    Client *StarterAsynq.Client `autowire:"a"`
+    Server *StarterAsynq.Server `autowire:"a:server"`
 }
 
 // completed 把 handler 的 payload 带回冒烟断言。

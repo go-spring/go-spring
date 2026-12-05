@@ -28,7 +28,7 @@ import (
 // with no protection). Exactly one Source[admission.Settings] must exist.
 func init() {
 	gs.Provide(func() source.Source[admission.Settings] {
-		return source.NewPushSource(admission.Settings{})
+		return source.NewPushSource(admission.Settings{}, "default")
 	}).Condition(gs.OnMissingBean[source.Source[admission.Settings]]()).Caller(1)
 
 	gs.Provide(func(cp *gs.ContextProvider, mgr *admission.Manager,
@@ -36,6 +36,6 @@ func init() {
 		return NewCenter(cp.Context, mgr, src)
 	}).
 		Name("admissionCenter").
-		Export(gs.As[gs.Rooter]()).
+		Export(gs.As[gs.Rooter](), gs.As[source.Reporter]()).
 		Caller(1)
 }

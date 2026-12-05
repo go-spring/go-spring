@@ -1,7 +1,7 @@
 # starter-neo4j Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
-against the starter source (`starter.go`, `config.go`, `client.go`, `command.go`, `driver.go`,
+against the starter source (`starter.go`, `config.go`, `client.go`, `run.go`, `result.go`, `driver.go`,
 `health.go`) and the runnable examples ([example/](example/), [example-otel/](example-otel/),
 [example-cloudnative/](example-cloudnative/), [example-load/](example-load/)) — file:line
 spot-checks in brackets below. **Cypher semantics and the neo4j-go-driver API are
@@ -66,13 +66,13 @@ import (
 
     "github.com/neo4j/neo4j-go-driver/v5/neo4j"
     "go-spring.org/spring/gs"
-    StarterNeo4j "go-spring.org/starter-neo4j"
+    "go-spring.org/starter-neo4j"
 )
 
 type Service struct {
-    // Always the wrapper type *StarterNeo4j.Client. It embeds the raw
-    // neo4j.DriverWithContext, so every interface method is promoted and the
-    // wrapper still satisfies the interface.
+    // Always the wrapper type *StarterNeo4j.Client. Nothing is embedded: the
+    // raw driver is reachable only through Raw(), and every method on the
+    // wrapper and on the Session/Transaction/Result it hands out is governed.
     Graph     *StarterNeo4j.Client `autowire:"graph"`
     Analytics *StarterNeo4j.Client `autowire:"analytics"`
 }
@@ -80,11 +80,10 @@ type Service struct {
 func init() {
     gs.Provide(func(s *Service) gs.Runner {
         return func(ctx context.Context) {
-            // Write + read through Query: it declares the operation and the
-            // resilience layer emits span + metrics + access log, plus the
-            // resilience guard. It takes the starter's *Client (the
-            // instrumented counterpart of neo4j.ExecuteQuery).
-            _, err := StarterNeo4j.Query(ctx, s.Graph,
+            // Write + read through ExecuteQuery: the instrumented counterpart
+            // of neo4j.ExecuteQuery, taking the starter's *Client. It is ONE
+            // governed call (span + metrics + access log + guard).
+            _, err := StarterNeo4j.ExecuteQuery(ctx, s.Graph,
                 "MERGE (p:Person {name: $name}) SET p.age = $age RETURN p",
                 map[string]any{"name": "alice", "age": 30},
                 neo4j.EagerResultTransformer)
@@ -92,19 +91,25 @@ func init() {
                 panic(err)
             }
             // Typed single-value result via a transformer.
-            n, err := StarterNeo4j.Query[int](ctx, s.Graph,
+            n, err := StarterNeo4j.ExecuteQuery[int](ctx, s.Graph,
                 "MATCH (p:Person) RETURN count(p)",
                 nil, neo4j.SingleResultTransformer[int]())
             _ = n // 1
             _ = err
 
-            // Manual session code: wrap it in the resilience guard yourself —
-            // it is NOT protected automatically (see §2.3).
-            err = StarterNeo4j.RunWithResilience(ctx, s.Analytics, func(ctx context.Context) error {
-                sess := s.Analytics.NewSession(ctx, neo4j.SessionConfig{})
-                defer sess.Close(ctx)
-                _, err := sess.Run(ctx, "MATCH (p:Person) RETURN p.name", nil)
-                return err
+            // Manual session code is governed too: NewSession hands back the
+            // wrapper's own Session, and each call on it (and on the
+            // Transaction/Result it returns) places its driver call in the
+            // chain. Close is a plain forward.
+            sess := s.Analytics.NewSession(ctx, neo4j.SessionConfig{})
+            defer sess.Close(ctx)
+            _, err = sess.ExecuteWrite(ctx, func(tx *StarterNeo4j.Transaction) (any, error) {
+                res, err := tx.Run(ctx, "MATCH (p:Person) RETURN p.name", nil)
+                if err != nil {
+                    return nil, err
+                }
+                _, err = res.Consume(ctx)
+                return nil, err
             })
             _ = err
         }
@@ -136,7 +141,7 @@ spring.observability.metrics.exporter=prometheus
 
 # --- actuator: readiness folds in neo4j:graph and neo4j:analytics -----------
 spring.actuator.addr=:9370
-# --- governance: guard for Query / RunWithResilience ------------------------
+# --- governance: guard for every call on the wrapper ---------------------------
 # NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.resilience.driver=default
 spring.governance.client.resilience.rate-limit=100
@@ -151,7 +156,7 @@ or use [example/docker-compose.yml](example/docker-compose.yml)):
 go run .                          # boot fails fast if Neo4j is unreachable (needs ping=true; off by default)
 curl -s :9370/readyz | jq .       # components include "neo4j:graph", "neo4j:analytics"
 curl -s :9370/metrics | grep -E 'db.client.operation'   # per-query duration histogram
-grep _app_neo4j_access app.log | tail -3   # one access record per Query call
+grep _app_neo4j_access app.log | tail -3   # one access record per governed call
 cypher-shell -a bolt://127.0.0.1:7687 -u neo4j -p password \
   'MATCH (p:Person {name:"alice"}) RETURN p.age'        # 30
 ```
@@ -221,40 +226,62 @@ bean by type.
 An unreachable server, or bad TLS material fails the boot — the process never reaches "serving"
 with a dead Neo4j.
 
-Teardown is named `Destroy`, not `Close`: `Close(context.Context)` is part of
-`neo4j.DriverWithContext` and is promoted verbatim, so the wrapper still satisfies the interface
-(and can be handed to `neo4j.ExecuteQuery`); `Destroy` is the separate gs lifecycle method
-(client.go).
+Teardown is named `Destroy`, not `Close`: `Client` no longer implements
+`neo4j.DriverWithContext` (nothing is embedded), so the gs lifecycle method is free to take
+its plain name; `Destroy` releases the executor and closes the raw driver (client.go).
 
-### 2.2 What instrumentation actually exists — and what does not
+### 2.2 What governance covers — and how
 
-Be honest about the family asymmetry: **there is no transparent per-request instrumentation**.
 neo4j-go-driver speaks the binary Bolt protocol, ships no official OpenTelemetry
-instrumentation, and its `ExecuteQuery` is a package-level generic function — not a method on
-the driver — so there is no transport/dialer/hook to intercept (starter.go:79-84 and
-command.go:37-47 comments call this a documented gap, not an oversight). What exists:
+instrumentation, and exposes no transport/dialer/hook to intercept a command — and its
+`ExecuteQuery` is a package-level generic function, not a method on the driver. So the only
+seam is in front of each method: the wrapper types are the governed surface, and `run.go` is
+the one function they all share (the same shape as starter-mongodb).
 
-| Helper | What it adds | Level |
-|--------|--------------|-------|
-| `StarterNeo4j.Query[T]` | the instrumented counterpart of `neo4j.ExecuteQuery`: the same query arguments, but taking the starter's `*Client` (not a raw driver) so the call always runs under that client's executor — declares the operation's identity, so the resilience layer emits the span + duration metrics + access log, plus the call-site resilience guard | opt-in, per call site |
-| `StarterNeo4j.RunWithResilience` | wraps arbitrary session/transaction code in the resilience guard; pass it an operation built by `Operation` so the call also carries a declared identity (pass the zero `chain.Operation{}` for none) | opt-in |
-| `StarterNeo4j.Operation` | builds a manual operation's identity (Cypher as `db.statement`); it does nothing else — pass it to `RunWithResilience` and the resilience layer emits the signals | opt-in |
-| health indicator `neo4j:<name>` | `HealthCheck` (a `VerifyConnectivity` on the raw driver) per actuator probe | automatic (unless the instance sets `health=false`) |
-| observe layer applied by the manager's executor (`resilience.WrapClientExecutor`) | the single emitter: span + `db.client.*` metrics + access log, read off the declared operation; outcome metrics (`resilience.*`) when no operation is declared | automatic once the helper is used |
+| Type / entry | Governed calls (op) | Plain forwards |
+|--------------|--------------------|----------------|
+| `Client` | `VerifyConnectivity` (`verifyConnectivity`) | `NewSession` (sends nothing; hands back the wrapper's `Session`), `ExecuteQueryBookmarkManager`, `Target`, `Raw()` |
+| `StarterNeo4j.ExecuteQuery[T]` | the whole query as ONE call (`executeQuery`) — the driver's `neo4j.ExecuteQuery` is a generic function, so this entry is too | — |
+| `Session` | `Run` (`run`), `ExecuteRead` (`executeRead`), `ExecuteWrite` (`executeWrite`), `BeginTransaction` (`begin`) | `LastBookmarks`, `Close`, `Raw()` |
+| `Transaction` (inside `ExecuteRead`/`ExecuteWrite`) | `Run` (`run`) | `Raw()` — commit/rollback are the driver's business for a managed transaction |
+| `ExplicitTransaction` | `Run` (`run`), `Commit` (`commit`) | `Rollback`, `Close`, `Raw()` |
+| `Result` | `Next`, `NextRecord`, `Peek`, `PeekRecord`, `Collect`, `Single`, `Consume`, `Records` (each a `pull`, carrying the statement's Cypher) | `Keys`, `Err`, `Record`, `IsOpen`, `Raw()` |
 
-`Query`'s span/metric/log are **not** emitted by the starter. The starter only declares the
-operation ([observe.go]) and the resilience layer emits it — `NewClient` builds the client's
-executor from the governance center (`center.ExecutorFor`, which wraps with
-`resilience.WrapClientExecutor`), so the emitter is the one
-point on the chain that sees a whole call, retries included. There is no config gate on the
-declaration; the signals are no-ops on the OTel globals starter-otel installs, while the access
-log always emits at the log package's native levels.
+Nothing is embedded. The raw driver, session, transaction and result are reachable only
+through the `Raw()` methods, and whatever goes through them is neither governed nor observed —
+including `neo4j.ExecuteQuery(ctx, c.Raw(), ...)`, which opens a raw session.
 
-Emissions when `Query` is used:
+**Retry ownership** is the one rule worth knowing (`opKind`, run.go):
 
-- span: name = `op` (`"query"` for `Query`), attributes `db.system=neo4j`,
-  `db.operation=<op>`, `db.statement=<Cypher, truncated at 512 bytes>`; the span is opened by
-  the resilience emitter (kind internal) so it covers every attempt
+- An **auto-commit** statement (`Session.Run`), its result pages and `VerifyConnectivity`
+  follow the configured retry policy — the governance layer may re-run the whole call.
+- A call the **driver retries itself** is never re-run by the governance layer
+  (`resilience.NoRetry`): the managed transactions (`ExecuteRead`/`ExecuteWrite`/`ExecuteQuery`
+  are all retriable transactions whose callback the driver re-runs on a transient error up to
+  `max-transaction-retry-time`), and every message of an explicit transaction (`begin`, `run`,
+  `commit` — a second COMMIT would be issued on a transaction that is already over). Timeout,
+  breaker and limiter still apply to them.
+- Outcome classification (shared by every call): a `ClientError` is the server's definite
+  verdict on the request — returned verbatim, counted against neither the breaker nor the
+  retry schedule; a `TransientError` is retry-eligible where the policy applies at all.
+
+| Also automatic | What it is |
+|----------------|------------|
+| health indicator `neo4j:<name>` | `HealthCheck` (a `VerifyConnectivity` on the **raw** driver, so readiness reflects the backend rather than the rate limiter) per actuator probe, unless the instance sets `health=false` |
+| observe layer applied by the manager's executor (`resilience.WrapClientExecutor`) | the single emitter: span + `db.client.*` metrics + access log, read off the declared operation |
+
+The starter only declares the operation ([observe.go]) and the resilience layer emits it —
+`NewClient` builds the client's executor from the governance runtime (`Runtime.ExecutorFor`,
+which wraps with `resilience.WrapClientExecutor`), so the emitter is the one point on the
+chain that sees a whole call, retries included. The signals are no-ops on the OTel globals
+starter-otel installs, while the access log always emits at the log package's native levels.
+
+Emissions per governed call:
+
+- span: name = `op` (e.g. `"run"`, `"pull"`, `"executeQuery"`), attributes `db.system=neo4j`,
+  `db.operation=<op>`, `db.statement=<Cypher, truncated at 512 bytes>` where the call has one
+  (a transaction callback, `begin` and `commit` carry none); the span is opened by the
+  resilience emitter (kind internal) so it covers every attempt
 - metrics: the call-level `db.client.operation.duration` histogram, the attempt-level
   `db.client.attempt.duration` histogram, and `db.client.active_requests` (in-flight gauge),
   all labeled with db.system/operation
@@ -262,27 +289,25 @@ Emissions when `Query` is used:
   at native levels — error → Warn; success with the captured Cypher argument → Debug;
   plain success → Info
 
-### 2.3 One query through the actual layers: `Query(... "MATCH ...")`
+### 2.3 One query through the actual layers: `ExecuteQuery(... "MATCH ...")`
 
-1. `Query` builds the operation's identity
-   (`operation("query", query)`, [command.go:70]) and passes it **explicitly** to the
-   executor — no span, gauge or log is touched here.
-2. `Query` then runs the call through `resilience.Run(ctx, client.exec, op, fn)`
-   [command.go:71]. `client.exec` is fixed at construction, so the call routes through the
-   client's executor — rate limit / breaker / retry / bulkhead / timeout scoped to
-   the service label `neo4j:<service-name|uri>` [client.go:93], and, because the executor was
-   wrapped by `resilience.WrapClientExecutor`, the emitter reports the operation passed to it.
-   `Query` accepts the starter's `*Client` only — a **raw** `neo4j.DriverWithContext` is not
-   accepted at all, because a call outside the client is a call outside its governance.
-3. The emitter opens the call span, then `neo4j.ExecuteQuery[T]` runs the Cypher (driver
-   retries transient errors up to `max-transaction-retry-time` — driver semantics, see the
-   [driver manual](https://neo4j.com/docs/go-manual/current/)).
+1. `ExecuteQuery` builds the operation's identity (`operation("executeQuery", query)`,
+   [run.go]) and passes it **explicitly** to the executor — no span, gauge or log is touched
+   here.
+2. It then runs the call through `chain.Run(ctx, client.exec, op, fn)` [run.go]. `client.exec`
+   is fixed at construction, so the call routes through the client's executor — rate limit /
+   breaker / timeout scoped to the service label `neo4j:<service-name|uri>` [client.go], and,
+   because the executor was wrapped by `resilience.WrapClientExecutor`, the emitter reports
+   the operation passed to it. Retry is narrowed away for this call (the driver re-runs the
+   transaction itself, §2.2).
+3. The emitter opens the call span, then `neo4j.ExecuteQuery[T]` runs the Cypher on the raw
+   driver (driver retries transient errors up to `max-transaction-retry-time` — driver
+   semantics, see the [driver manual](https://neo4j.com/docs/go-manual/current/)).
 4. The emitter records the call-level and attempt-level duration histograms, balances the
    gauge, ends the span, and emits the access-log record with the outcome.
 
-Code that calls `neo4j.ExecuteQuery` directly, or drives `NewSession`/`session.Run` without
-`RunWithResilience`/`Operation`, bypasses declaration and emission — unobserved and unguarded.
-This is the documented cost of the missing seam (§6).
+The same walk holds for `Session.Run` (op `run`, retry per policy) and for every `Result`
+fetch (op `pull`). Only calls made through `Raw()` bypass declaration and emission.
 
 ### 2.4 Discovery addressing — seed plus routing-mode recovery
 
@@ -346,6 +371,7 @@ not the absolute-property Pool rule.
 | `socket-connect-timeout` | duration | 5s | TCP connect timeout; ⚠ when `ping=true` also bounds the startup fail-fast probe (starter.go:134-145). | 0/negative silently falls back to 5s for the probe. |
 | `max-transaction-retry-time` | duration | 30s | Driver-level transient-error retry budget. ⚠ Stacks with `spring.governance.*.max-retries` — two retry loops can multiply attempts. | Large value + governance retry → multiplied latency. |
 | `ping` | bool | `false` | Startup connectivity probe: when true the ctor runs `HealthCheck` (`VerifyConnectivity`) once and fails the boot if unreachable, restoring fail-fast. Off by default so a server that is not up yet does not block startup. | `ping=true` against a down server → boot error "failed to verify neo4j connectivity …". |
+| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `neo4j:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `neo4j:<name>` component in `/readyz`. |
 
 ### 3.3 TLS
@@ -385,16 +411,16 @@ docker start starter-neo4j       # flips back UP on the next probe — no restar
 
 ```bash
 grep _app_neo4j_access app.log | tail -1
-# db.system=neo4j db.operation=query status success duration_ms=...  (only for
-# StarterNeo4j.Query / Operation+RunWithResilience; success with Cypher at Debug,
-# plain success at Info, failure at Warn) — emitted by the resilience layer
-curl -s :9090/metrics | grep -E 'db.client.(operation|attempt).duration|db.client.active_requests'
+# db.system=neo4j db.operation=run status success duration_ms=...  (one per
+# governed call; success with Cypher at Debug, plain success at Info, failure at
+# Warn) — emitted by the resilience layer
+curl -s :9464/metrics | grep -E 'db.client.(operation|attempt).duration|db.client.active_requests'
 # call-level + attempt-level duration histograms + in-flight gauge, db.system=neo4j
-# Jaeger (example-otel compose): span "query" with db.statement=<Cypher>
+# Jaeger (example-otel compose): span "executeQuery" with db.statement=<Cypher>
 ```
 
-Counter-drill: call `neo4j.ExecuteQuery` directly — no span, no metric, no access log. That
-silence is the un-intercepted path, not a broken pipeline (§2.2).
+Counter-drill: call `neo4j.ExecuteQuery(ctx, c.Raw(), ...)` — no span, no metric, no access
+log. That silence is the `Raw()` path, not a broken pipeline (§2.2).
 
 ### 4.3 Resilience drill (example-cloudnative / example-load shape)
 
@@ -431,8 +457,8 @@ and continues without a restart (§2.4).
 |---------|--------------|-----|
 | Boot fails "failed to verify neo4j connectivity" | Server unreachable / wrong credentials / TLS mismatch | Fail-fast probe runs only when `ping=true` (default off) [starter.go:134-145]; fix connectivity or auth, or drop `ping` to defer the failure to first query. |
 | Boot fails "neo4j: resolve service X" | `service-name` set but no backend registered under `discovery` | Register the backend (example/discovery.go) or drop service-name. |
-| Queries work but no spans/metrics/access log | Code calls `neo4j.ExecuteQuery` directly, bypassing the seam | Swap to `StarterNeo4j.Query` / declare with `Operation` and run under `RunWithResilience` (§2.2); import starter-otel for real export. |
-| No protection though governance is on | Session code not routed through `Query`/`RunWithResilience`, or a raw driver passed | Route through the helpers; always pass the `*Client` wrapper — the seam accepts only `*Client` [command.go:64]. |
+| Queries work but no spans/metrics/access log | Code reaches the driver through `Raw()` (or a driver it built itself) | Use the wrapper: `StarterNeo4j.ExecuteQuery`, or `Client.NewSession` and the handles it returns (§2.2); import starter-otel for real export. |
+| No protection though governance is on | Same as above: the call did not go through the wrapper | Same as above. A managed transaction is also never re-run by the governance layer — the driver retries it (§2.2). |
 | TLS settings appear to do nothing | URI scheme is plain `bolt://`/`neo4j://` | Switch scheme to `neo4j+s://`/`bolt+s://`; tls.* only customizes trust for encrypted schemes [driver.go:143-145]. |
 | Discovery endpoint changed, client still dials the old address | One-shot resolution — no dialer hook in the driver | Rebuild/restart the client (§2.4); or front with mesh/sidecar LB. |
 
@@ -445,21 +471,23 @@ and continues without a restart (§2.4).
 | Quickstart external deps | 1 (Neo4j) |
 | "Watch out" entries | 6 |
 
-Design suspects (audit ledger — kept from the previous audit, plus new):
+Design notes (audit ledger — rewritten for the wrapper, see §2.2):
 
-- Protection only via opt-in `Query`/`RunWithResilience` — direct session use is silently
-  unguarded/unobserved. Audited again during the 2026-08-28 guard-unification pass and
-  confirmed **SDK-blocked, not starter negligence**: `neo4j.SessionWithContext` contains
-  unexported methods, so no wrapper outside the driver package can implement it (ruling out a
-  guarded session from an overridden `NewSession`), and `neo4j.ExecuteQuery` is a package-level
-  generic function (Go forbids type-parameterized methods, so it cannot be overridden on
-  `*Client` either). The helpers are therefore the deepest reachable seam; governance applies
-  automatically once they are used (no resilience flag). Covered by resilience_test.go.
-- `Query` / `RunWithResilience` take the starter's `*Client` only, so a raw
-  `neo4j.DriverWithContext` handed straight to `neo4j.ExecuteQuery` — the one remaining way to
-  skip the seam — is unobserved and unguarded (command.go).
+- Governance is automatic for every call on the wrapper; only `Raw()` (or a driver the app
+  built itself) is unguarded/unobserved. The earlier ledger called the opt-in helpers the
+  "deepest reachable seam" because `neo4j.SessionWithContext` has unexported methods and no
+  outside type can implement it — that argument is void: the wrapper does not implement the
+  interface, it holds one and hands out its own `Session`/`Transaction`/`Result` types. The
+  wrapper depends only on the slices of those interfaces it calls (named in client.go and
+  result.go), which is also what lets resilience_test.go stand in fakes without a server.
+  `neo4j.ExecuteQuery` stays a package-level `StarterNeo4j.ExecuteQuery[T]` because Go has no
+  generic methods.
+- Retry is deliberately narrowed inside transactions (`opKind`): the driver re-runs a managed
+  transaction's callback itself, so a governance retry would re-run the whole thing as a NEW
+  transaction; an explicit transaction's COMMIT must not be re-issued. Timeout/breaker/limiter
+  are unaffected.
 - `tls.enabled` is a dead placeholder key here (scheme owns encryption) — candidate for a
   slimmer tls shape (driver.go:143-145); one-shot discovery resolution (vs live re-resolution
   in every other client starter) is forced by the missing dialer hook (§2.4).
-- Fail-fast probe reuses `socket-connect-timeout` as its bound — mixing "user's TCP budget"
-  and "startup probe budget" in one key (starter.go:130-136).
+- Fail-fast probe is bounded by this starter's own `ping-timeout` key (config.go); it no longer
+  borrows `socket-connect-timeout`.

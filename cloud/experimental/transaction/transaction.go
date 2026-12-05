@@ -15,8 +15,9 @@
  */
 
 // Package transaction defines a framework-agnostic, zero-dependency abstraction
-// for cross-resource / cross-service consistency, with the Saga pattern as its
-// first (and currently only) form.
+// for cross-resource / cross-service consistency. It hosts the Saga pattern and
+// the mode-neutral [Log]/[Store] seam shared with the TCC package
+// ([go-spring.org/cloud/experimental/transaction/tcc]).
 //
 // It is the Go-idiomatic equivalent of Seata Saga and Spring's
 // @GlobalTransactional, reached without replicating Seata's TC/TM/RM roles. A
@@ -41,8 +42,8 @@
 // # Layering
 //
 // The Saga orchestration is backend-neutral, so it lives entirely here with zero
-// dependencies. The only pluggable seam is [Store], the persistence of the saga
-// log: the bundled in-memory implementation keeps the framework standalone, while
+// dependencies. The only pluggable seam is [Store], the persistence of the
+// transaction log: the bundled in-memory implementation keeps the framework standalone, while
 // a starter may register a gorm/redis/etcd-backed Store to support crash
 // recovery — without changing the [Coordinator]. Observability is contributed
 // through the [Observer] seam so a starter can attach otel spans without pulling
@@ -232,7 +233,7 @@ type Coordinator interface {
 	// Recover resumes an interrupted saga after a crash by compensating whatever
 	// it had made progress on, in reverse order (backward recovery). The caller
 	// re-supplies s's step definitions (typically from a [StepRegistry] keyed by
-	// the persisted [Snapshot.Method]); the coordinator loads the saga log by
+	// the persisted [Log.Method]); the coordinator loads the saga log by
 	// s.ID to learn how far it got. A saga with no persisted log, or one already
 	// in a terminal state, is a no-op — recovery is idempotent. Because the crash
 	// point is unknown (a step's Action may or may not have committed), every

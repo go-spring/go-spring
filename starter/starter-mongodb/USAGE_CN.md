@@ -1,7 +1,7 @@
 # starter-mongodb 使用说明 — 参考手册
 
 详细使用参考。概述见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
-（`starter.go`、`config.go`、`client.go`、`command.go`、`driver.go`、`health/health.go`）与
+（`starter.go`、`config.go`、`client.go`、`run.go`、`driver.go`、`health.go`）与
 可运行示例（[example/](example/)、[example-otel/](example-otel/)、
 [example-cloudnative/](example-cloudnative/)、[example-load/](example-load/)）核实——文中方括号
 为 file:line 抽查点。**MongoDB 语义与 mongo-driver v2 API 属于
@@ -10,9 +10,8 @@ go-spring 的增量。
 
 **激活条件**：出现任意 `spring.mongodb.*` key（模块为 `OnProperty("spring.mongodb")` 前缀
 检查）。`spring.mongodb` 前缀即实现名，因此每个 `spring.mongodb.<name>` 条目都是一个
-实例，创建一个名为 `<name>` 的 `*StarterMongoDB.Client` bean（内嵌 `*mongo.Client`，
-方法集被提升到 wrapper 上），并附带名为 `mongo:<name>` 的健康指示器。没有 `backend`
-判别字段。
+实例，创建一个名为 `<name>` 的 `*StarterMongoDB.Client` bean——包在 `*mongo.Client` 外面的
+治理 wrapper，见 §2——并附带名为 `mongo:<name>` 的健康指示器。没有 `backend` 判别字段。
 
 ---
 
@@ -75,7 +74,7 @@ func init() {
 }
 ```
 
-**service.go** —— 注入 wrapper，使用完整 mongo-driver 面：
+**service.go** —— 注入 wrapper，每条命令都受治理：
 
 ```go
 package service
@@ -84,13 +83,13 @@ import (
     "context"
 
     "go-spring.org/spring/gs"
-    StarterMongoDB "go-spring.org/starter-mongodb"
+    "go-spring.org/starter-mongodb"
     "go.mongodb.org/mongo-driver/v2/bson"
 )
 
 type Service struct {
-    // 永远注入 wrapper 类型 *StarterMongoDB.Client。它内嵌
-    // *mongo.Client，Database/Collection/StartSession/ping 被原样提升。
+    // 永远注入 wrapper 类型 *StarterMongoDB.Client：Database 与 Collection
+    // 也是 wrapper 类型，每个命令方法都在治理 executor 下运行。
     // 不能按裸 *mongo.Client 注入。
     Main *StarterMongoDB.Client `autowire:"a"`   // URI 直连
     Disc *StarterMongoDB.Client `autowire:"disc"` // 服务发现（service-name）
@@ -102,7 +101,7 @@ func init() {
             coll := s.Main.Database("test").Collection("kv")
             _, _ = coll.InsertOne(ctx, bson.M{"key": "k", "value": "v"})
             // 发现客户端同样往返；其地址来自后端而非（占位）URI host。
-            _ = s.Disc.Database("test").RunCommand(ctx, bson.M{"ping": 1}).Err()
+            _, _ = s.Disc.Database("test").RunCommand(ctx, bson.M{"ping": 1})
         }
     })
 }
@@ -126,11 +125,19 @@ spring.mongodb.disc.uri=mongodb://nonexistent.invalid:27017/?directConnection=tr
 spring.mongodb.disc.service-name=mongo-cluster
 spring.mongodb.disc.server-selection-timeout=10s
 
-# --- 治理：作用于建连 seam 的策略（rate-limit 让建连保护可观测；
-#     breaker/retry/timeout 同样生效）----------------------------------------
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
-spring.resilience.driver=default
-spring.governance.client.resilience.rate-limit=5
+# --- 治理 ------------------------------------------------------------------
+# 规则放在各自的文件里，每个控制面根一个，由 file source 读取并热更新。
+# 消费某个 source 的根必须由应用 import（没有任何包聚合这些根——import 图就是扫描）：
+#
+#   import _ "go-spring.org/cloud/governance/controlplane/ratelimit"
+#
+# source 的接法见 example-cloudnative/source.go。规则按实例标签
+# （"mongodb:<service-name 或 uri>"）和服务端命令名（db.operation：insert、find、
+# update、getMore……）匹配：
+#
+#   services[0].service=mongodb:mongodb://127.0.0.1:27017
+#   services[0].rules[0].action.exact=insert
+#   services[0].rules[0].rate-limit=5
 
 # --- actuator + otel -------------------------------------------------------
 spring.actuator.addr=:9370
@@ -138,7 +145,7 @@ spring.observability.service-name=demo
 spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 spring.observability.metrics.path=/metrics
 ```
 
@@ -148,13 +155,14 @@ spring.observability.metrics.path=/metrics
 ```bash
 go run .                          # server 不可达则启动直接失败（startup ping；需 ping=true，默认关闭）
 curl -s :9370/readyz | jq .       # components 含 "mongo:a" 与 "mongo:disc"
-curl -s :9090/metrics | grep db.client   # db.client.operation.duration / db.client.active_requests
+curl -s :9464/metrics | grep db.client   # 家族统一的 db.client.* 序列，db.system=mongodb
 grep _app_mongodb_access app.log | tail -3   # 每条命令一条访问记录
-# Jaeger UI（http://localhost:16686）：span 名为 insert/find/ping，属性 db.system=mongodb
+# Jaeger UI（http://localhost:16686）：span 以 find/insert/... 命名，属性 db.system=mongodb
 ```
 
-[example-cloudnative](example-cloudnative/) 旗舰示例自校验同一能力集（健康、直连+发现
-往返、限流建连爆发、热更新配置），失败即非零退出——其 `check.sh` 就是本节的可执行版本。
+[example-cloudnative](example-cloudnative/) 旗舰示例自校验同一能力集（健康、直连+发现往返、
+逐命令限流的 insert 爆发——40 个并发 InsertOne，5 个放行、35 个拒绝——以及热更新配置），
+失败即非零退出；其 `check.sh` 就是本节的可执行版本。
 
 ---
 
@@ -164,81 +172,87 @@ grep _app_mongodb_access app.log | tail -3   # 每条命令一条访问记录
 
 ```
 import starter-mongodb
-  └─ gs.Module(OnProperty("spring.mongodb")) 在任意 spring.mongodb.* key 存在时触发
-        └─ conf.BindEach("${spring.mongodb}") → 每个 <name> 条目一份 Config
-              （前缀即实现名，每个条目都是实例）
+  └─ gs.Module(OnProperty("spring.mongodb")) 在出现任意 spring.mongodb.* key 时触发
+        └─ conf.BindEach("${spring.mongodb}") → 每个 <name> 条目一个 Config
+              （前缀即实现名；每个条目都是一个实例）
               ├─ Provide(newClient).Name(<name>).Destroy((*Client).Destroy)
-              └─ Provide health.Indicator 名为 "mongo:<name>"，Export As[health.Indicator]
+              └─ 提供 health.Indicator，名为 "mongo:<name>"，导出为 As[health.Indicator]
 
 gs.Run()
-  ├─ 构造 newClient [starter.go:105]：ApplyURI → 超时/连接池/认证 → tls.Build
-  │   → 从注入的 *governance.Runtime（变量 center）读取各授权：
-  │     center.ResilienceClient() / center.FaultClient() / center.Loadbalance()（mgr / inj / lbMgr）
-  │   → SetMonitor(command monitor，惰性 observer holder)[starter.go:152]
-  │   → newPickPool(ctx, c, backend)（设置 service-name 且非 mesh 时构建 loader-backed 端点池）[starter.go:155]
-  │   → SetDialer(共享 dialerWrapper)[starter.go:185]
-  │   → mongo.Connect → NewClient(raw, cfg)（定身份 + observer）[client.go:113]
-  │       newDBObserver("mongodb") → 模块内建 observer（span + 指标 + 访问日志）；
-  │       serviceLabel = serviceLabel(cfg)；exec = center.ExecutorFor("mongodb", serviceLabel)，
-  │       即 inj.WrapClientExecutor(mgr.ExecutorFor("mongodb", service))
-  │   → 换入 dialerWrapper.dial = newDialer(base, w.exec)[starter.go:225]、[dial.go]
-  │   → 仅 ping=true：fail-fast 探测 HealthCheck(ctx, w)——一次 Ping，由
-  │     connect-timeout 约束（兜底 10s）[starter.go:220]——server 挂掉失败的是启动
-  ├─ 就绪：mongo:<name> 指示器经 HealthCheck（即 client.Ping）对真实 server 探测
-  └─ SIGTERM → Destroy [client.go:148]：exec.Close → client.Disconnect
-      （loader 无资源，无需释放任何 discovery 相关的东西）
+  ├─ 构造 newClient [starter.go]：ApplyURI → 超时/池/鉴权 → tls.Build
+  │   → newPickChain（设了 service-name 且非 mesh 时，建带发现的 pick chain）
+  │   → SetDialer(dialerWrapper)：普通 net.Dialer，或每条新连接先经 chain Pick
+  │   → mongo.Connect
+  │   → NewClient(raw, cfg, runtime) [client.go]：serviceLabel = "mongodb:<service-name|uri>"；
+  │     exec = runtime.ExecutorFor("mongodb", label, nil, cfg.TimeoutRetry)——四个 authority
+  │     合成一个 executor（放火 → 寻址[此处为 nil] → resilience → observe）
+  │   → 仅 ping=true：fail-fast 探测 HealthCheck——raw.Ping，绕过 executor
+  ├─ readiness：mongo:<name> 指示器对活 server 跑 HealthCheck（raw.Ping）
+  └─ SIGTERM → Destroy [client.go]：exec.Close → raw.Disconnect
+      （发现 chain 不持有资源，发现侧无需释放）
 ```
 
-### 2.2 两个 seam —— 及塑造它们的家族不对称
+### 2.2 seam：wrapper 持有调用
 
-mongo driver v2 **没有逐操作钩子**（[client.go:50-57]、
-[command.go:17-21]）。因此 starter 把其他 client starter 在一条 hook 链里做的事拆成两个
-seam：
+mongo driver v2 **没有逐命令 hook**：options 上只有 `CommandMonitor`（只读观测——返回值被
+忽略）和 `Dialer`（按连接），执行路径又是一张具体类型的封闭图（`*mongo.Client`、
+`*mongo.Collection`、`*mnet.Connection`）。所以 starter 用和其他所有 client starter 一样
+的方式接治理——由我们持有这次调用。`Client`、`Database`、`Collection`、`Cursor` 是
+[client.go] 里的 wrapper 类型；每个方法把自己的 SDK 调用放进 [run]（`run.go`），这是它们
+共用的唯一 seam：
 
-- **观测走 command monitor**（[command.go:47]）：`event.CommandMonitor` 的
-  Started/Succeeded/Failed 事件按 (connection id, request id) 关联。每条命令——insert、
-  find、ping、hello——在 Started 开 span、抬 in-flight gauge，在 Succeeded/Failed 收尾。
-  monitor 经 atomic pointer holder 惰性读 observer，因为它在 `Connect` 之前安装，而
-  `NewClient` 要到 `Connect` 之后才构建 observer；nil 保护覆盖启动 ping 路径
-  （[command.go:39-45]）。
-- **resilience/fault 走建连层**：客户端的构造器（`newClient`）用本 starter 的 `newDialer`
-  （[dial.go]）包裹拨号函数——breaker/limiter/bulkhead/timeout/fault 作用于**每次新连接**，
-  不是每条命令。已建好的池内连接全速运行（[client.go:50-57]）。对家族不对称的诚实表述：
-  这里**没有逐请求的 resilience 埋点**——breaker 因连接失败而跳闸、限制的是建连抖动；慢而
-  成功的命令永远触不到它。正因为这套语义错位，这条 seam 没有进基础包 `resilience`，而是
-  留在这里，只服务这个"无处可放保护"的 client。
+```go
+o := chain.DBOp(ctx, prop, "mongodb", op, ns)  // op = 服务端命令，ns = "db.coll"
+o.Service = c.serviceLabel
+return chain.Run(ctx, c.exec, o, func(ctx, _ chain.Peer) (T, error) { return fn(ctx) })
+```
 
-拨号替换无需重建客户端：构造期交给驱动的是共享 `dialerWrapper`，`NewClient` 解出
-executor 后由构造器随即改写其 `dial` 字段（[starter.go:184-185, 210]、[client.go:113-121]）。
+什么都不内嵌——内嵌 `*mongo.Client` 会把 raw 方法提升到 chain 之外。raw 类型通过每个
+wrapper 上的 `Raw()` 可达，供 wrapper 未覆盖的子 API 使用（索引、搜索索引、GridFS、
+change stream、`Watch`、带 session 参数的变体）；凡走 `Raw()` 的调用既不治理也不观测。
 
-为何手写而非 otelmongo：官方埋点只支持 v1 驱动，其 CommandMonitor 类型与 v2 不兼容；
-这里的桥接是模块内建的（[observe.go]），使 MongoDB 与其他 client starter 同一套词汇。
+**治理在这里意味着什么，逐 authority：**
 
-**设计规则。** 观测落在命令层，因为驱动没有逐命令 hook；保护落在建连层，由 resilience
-executor 承担。这是唯一一个在本地发射信号的 client starter——其余 19 个只声明一个
-`chain.Operation`，交由 resilience executor 落地——而这个选择由驱动约束决定，
-并非本意为之（见 §6）。但它的词汇刻意与统一发射器完全一致：有界标签
-`db.system` + `db.operation`、无界细节 `db.statement`（只进 span 与日志、绝不进指标标签，
-截断至 512 字节）、以命令命名的 Internal span，以及 `status` / `duration_ms` 访问日志字段
-与同样的分级规则（失败 Warn / 带细节的成功 Debug / 无细节的成功 Info）。状态词集就是生态
-通用的 `ok` / `error`，与别处一致。唯一差别是没有 `resilience.error_type`：command monitor
-只能看到驱动自身返回的 error，无从得知保护拒绝了这次调用（`rate_limited`、
-`circuit_open`、`bulkhead_full`、`timeout`），所以这里**不报** outcome，而不是报一个空值。
+| Authority | 逐命令？ | 说明 |
+|---|---|---|
+| observe | 是 | 以命令命名的 span、`db.client.*`、`_app_mongodb_access`——家族统一的 `DBOp` 词汇 |
+| resilience：超时 | 是 | 逐命令 ctx deadline |
+| resilience：重试 | 读是，**写否** | 见下面两条护栏 |
+| resilience：熔断 | 是 | 真正的逐命令 gate——证据与动作在同一次调用上 |
+| resilience：限流 | 是 | 逐命令，与池状态无关 |
+| client fault | 是 | 和其他后端一样按轮放火 |
+| loadbalance / 寻址 | **否** | 副本集的 server selection 是驱动自己的；端点选择留在建连层（§3.2） |
+
+**两条重试护栏**，都是收窄（`resilience.NoRetry`），因驱动语义而内置：
+
+1. **写操作永不被治理层重跑**，除非实例设置 `retry-writes=true`。驱动自己的
+   `retryWrites` 靠 txnNumber 在服务端去重；治理重跑是发出一条**新命令**，回包丢了的
+   insert 会落两条。写操作包括：insert、update、delete、findAndModify、bulkWrite、create、drop。
+2. **事务内不重跑任何操作**，读也不例外。SDK 自己会在瞬时错误时重跑整个事务回调；治理
+   在其中重试会与之交错。事务通过 SDK 自己的 session ctx 看见
+   （`mongo.SessionFromContext(ctx).TransactionRunning()`），所以无论事务怎么开启都成立。
+
+事务外的读按配置的策略走；默认 chain 只重试 `net.Error`，而 mongo driver 的错误不是——
+所以重试规则需要 `retry.retry-on` 加宽类别（或依赖驱动自己的 retryReads，它已覆盖传输抖动）。
+
+**两处刻意偏离 SDK 签名**。返回结果持有者的方法——`FindOne`、`FindOneAndDelete/Replace/Update`、
+`RunCommand`、`Distinct`——把持有者里的错误一并返回：SDK 把失败藏在持有者里，chain 看不见，
+熔断器会把失败的命令计成成功。另外 `FindOne` 在调用时就执行命令，不是在 `Decode` 时；
+`ErrNoDocuments` 以 err 返回。
 
 ### 2.3 一条命令逐层走读：直连实例上的 `FindOne`
 
-1. `coll.FindOne(ctx, ...)` 经由内嵌的 `*mongo.Client` 方法集执行——所有驱动方法原样
-   提升，wrapper 不拦截。
-2. 池中无空闲连接时，驱动调 `dialerWrapper.DialContext` → resilience executor 申请配额
-   （服务标签 `mongodb:<service-name 或 uri>`，按实例，[client.go:128]）；超限的拨号被拒，
-   操作浮出 `resilience.ErrRateLimited`。设置 service-name 时，底层拨号先经
-   loader-backed `Pool` 选活端点、忽略 URI 地址（[starter.go:163-176]）。
-3. 驱动发出 `find` 命令；monitor 的 `Started` 触发：`obs.Start(ctx, "find", "test")` ——
-   span 名 = 命令名，参数 = 库名。
-4. 应答触发 `Succeeded`（或 `Failed`）：span 收尾、记录 `db.client.operation.duration`、
-   平衡 in-flight gauge，并输出一条 `_app_mongodb_access` 日志（失败 → Warn；带库名参数的
-   成功 → Debug；普通成功 → Info）。
-5. **复用的池内连接完全跳过第 2 步**——这正是 dial-only resilience seam 的实际表现。
+1. `coll.FindOne(ctx, filter)` 是 wrapper 的方法；它构造 operation（`find`，statement
+   `test.kv`）并进入 chain。
+2. chain 的节点依次运行：放火决定本轮是否注入，熔断器放行或拒绝，限流器取令牌，超时设
+   ctx deadline，observe 层开 span。被拒绝就在这里返回——`chain.ErrRateLimited` 等——
+   命令根本不会发出。
+3. 本轮调用 `raw.FindOne(ctx, filter)`；若池里没有空闲连接，driver 经 `dialerWrapper`
+   拨号——普通 `net.Dialer`，或设了 `service-name` 时先从发现 chain Pick（[starter.go]）。
+   这次拨号不治理：它是驱动的建连，不是命令。
+4. 回包结束本轮：span 关闭，`db.client.*` 记时长，发一条 `_app_mongodb_access`
+   （失败 Warn / 带 statement 的成功 Debug），熔断器按结果结算。wrapper 返回持有者及其错误。
+5. **复用池中连接对步骤 1–2、4 没有任何影响**——治理是逐命令的，不是逐连接的。
 
 ---
 
@@ -267,41 +281,58 @@ executor 承担。这是唯一一个在本地发射信号的 client starter—�
 | `discovery` | string | — | 用哪个已注册发现后端解析 service-name。由条目自己声明，没有家族级兜底。 | service-name 已设但未配置或名字无对应 bean → 启动报错。 |
 | `tls.*` | group | off | 共享 `security` 块（enabled/ca-file/cert-file/key-file/server-name/insecure-skip-verify）；`tls.Build` 报错直接失败启动 [starter.go:129-137]。enabled=false → 不启 TLS，除非 URI 自己要求（`mongodbs://` / `tls=true`）。 | 配一半 → 启动报 "mongodb: build TLS"。 |
 | `ping` | bool | `false` | 启动连通探活：true 时构造期 ping 一次 server（`HealthCheck`），不可达则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的 server 不阻塞启动——连通问题推迟到首次使用暴露。 | `ping=true` 且 server 已挂 → 启动报 `mongodb: ping <uri>: ...`。 |
+| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `mongo:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readyz` 无 `mongo:<name>` 组件。 |
+| `retry-writes` | bool | `false` | 解除治理层对写命令（insert/update/delete/findAndModify/bulkWrite/create/drop）的不重跑护栏。默认关闭：驱动自己的 retryable writes 靠 txnNumber 在服务端幂等，治理重跑是一条**新命令**——回包丢了的 insert 会落两条。 | `true` + 非幂等写 + 重试规则 → 重复写入。幂等由配置者自己负责。 |
+| `timeout`、`connect-timeout`、`retry.*` | 组 | 保守下限 | 每条命令在没有推送规则命中实例标签时跑的静态超时/重试基线；推送的规则优先。与其他 client starter 同形（[resilience.TimeoutRetry]）。 | — |
 
-### 3.2 resilience / fault（spring.governance.*，不在实例前缀下）
+### 3.2 resilience / fault（治理规则文件，不在实例前缀下）
 
-策略 key 位于顶层 `spring.governance.*`（各策略根的治理中心）；`newClient` 从
-`*governance.Runtime` 读取注入的
-`*resilience.Manager` / `*clientfault.Manager`（`mgr`/`inj`）与 `*loadbalance.Manager`（`lbMgr`），由
-`center.ExecutorFor("mongodb", "mongodb:<service-name|uri>")`
-一次解出 `inj.WrapClientExecutor(mgr.ExecutorFor("mongodb", "mongodb:<service-name|uri>"))`
-[client.go:113-121]。相关 key：`spring.resilience.driver`（后端，静态 app 配置）以及治理文档中的
-（全集见 cloud/governance/controlplane/source 的 USAGE_CN.md）`spring.governance.client.resilience.rate-limit` /
-`error-threshold` / `open-duration` /
-`max-retries` / `timeout`，以及 `spring.fault.client.*` 注入块（rate/error）。⚠ 记住
-seam 在**建连层**：breaker 策略表现为拒绝*连接*；故障注入按拨号触发，不按命令。
+策略 key 放在治理规则文档里——每个控制面根一个文件，由 file source 读取并热更新（接线见
+[example-cloudnative/source.go] 与 [example-load/source.go]）。**根必须由应用 import**——
+没有任何包聚合它们；Go 的 import 图就是组件扫描：
 
-**端点选择由同一条规则、同一个标签管**。发现模式下链路会挂上 suspension tracker，并在
-`lbMgr.Chain(resolver, label)` 调用时就注册到
-`mongodb:<service-name|uri>`（`*loadbalance.Manager` bean 注入 `newClient`），于是
-`spring.governance.client.loadbalance.services[N].balancer`（round_robin / least_conn / consistent_hash / weighted /
-random / p2c）、`zone-aware` 开关与 `request-failures` / `suspend-for` **整条重建**——下一次拨号在全新的
-balancer 与 suspension tracker 上走新策略，不用重启，也不会重建已有连接。直连（只配 URI）的实例没有候选集，这些 key 对它无效。
-⚠ dialer 能拿到的成败信号只有拨号本身，所以 `request-failures` 摘的是**反复连不上**的实例；
-单条命令的失败归上层 resilience executor 管。详见 `cloud/governance/README.md` §3.1。
+```go
+import (
+    _ "go-spring.org/cloud/governance/controlplane/ratelimit"
+    _ "go-spring.org/cloud/governance/controlplane/circuitbreaker"
+    _ "go-spring.org/cloud/governance/controlplane/timeoutretry"
+    _ "go-spring.org/cloud/governance/controlplane/fault"
+)
+```
+
+规则按 wrapper 在每次调用上声明的两个坐标匹配：实例标签 `mongodb:<service-name|uri>`，
+以及作为 `db.operation` 的服务端命令名（`insert`、`find`、`update`、`delete`、`getMore`、
+`aggregate`、`count`、`distinct`、`findAndModify`、`drop`、`create`、`ping`、
+`listDatabases`、`listCollections`、`runCommand`、`bulkWrite`）。规则**逐命令**生效：
+熔断器因命令失败而打开，下一次调用不经往返直接拒绝；限流器按每秒命令数封顶，与池状态
+无关；放火按轮触发。§2.2 的两条重试护栏始终叠加在规则之上。
+
+实例上的静态基线——`timeout`、`connect-timeout`、`retry.*`（内嵌的 `resilience.TimeoutRetry`）
+——是没有推送规则命中该标签时命令所用的策略；推送的规则优先。
+
+**端点选择由同一标签治理，作用在建连层。** 发现模式下 chain 带一个 suspension tracker，
+随 `lbMgr.Chain(resolver, label)` 注册在 `mongodb:<service-name|uri>` 下，所以
+`spring.governance.client.loadbalance.services[N].balancer`（round_robin / least_conn /
+consistent_hash / weighted / random / p2c）、`zone-aware` 开关、以及 `request-failures` /
+`suspend-for` 会**从头重建 chain**——下一次拨号跑新策略、用新的 balancer 与 tracker，不重启、
+不重拨已有连接。直连（仅 URI）实例没有候选集，这些 key 对它们无效。⚠ 拨号器唯一的结果
+信号就是拨号本身，所以 `request-failures` 驱逐的是持续拒绝**连接**的实例；逐命令结果喂的是
+上面的熔断器，不是 picker。见 `cloud/governance/README.md` §3.1。
 
 ### 3.3 可观测性
 
-本模块**没有 observability 配置 key**（没有 level、没有跳过名单、没有参数上限）：
-观测恒开启，由模块内建埋点（[observe.go]）产出。trace 与 metric 搭乘 starter-otel
-安装的 OTel 全局（`spring.observability.*`）；无 starter-otel 时为 no-op。
+**没有模块级可观测配置 key**（没有 level、跳过列表、参数截断）：观测常开。每个被包装的命令
+都为框架唯一的发射器声明一个 `db` operation——和其他所有 client starter 用的是同一个——
+所以不存在模块本地桥接。trace 与 metric 搭乘 starter-otel 安装的 OTel 全局
+（`spring.observability.*`）；没有 starter-otel 时为 no-op。
 
-在本地发射由驱动约束决定：mongo v2 驱动没有逐命令 hook，框架里唯一的发射器所在的
-resilience executor 只能在拨号时触达——而连接池让拨号变得稀少，逐命令信号会因此消失。
-命令监视器因此是观测唯一可落之处，其词汇与统一发射器保持一致（见 §2.2）。
+词汇是家族统一的（`chain.DBOp`）：有界的 `db.system=mongodb` + `db.operation=<命令>` 标签；
+命名空间（`db.coll`）作为 `db.statement` 只进 span 与日志，绝不进指标标签；span 以命令命名；
+访问记录带 `status` / `duration_ms` / `resilience.error_type`。只有你发起的调用会被观测——
+driver 自己的内部命令（`hello`、心跳）不会，这点不同于 CommandMonitor。
 
-没有 `driver` key —— 本 starter 无 driver 注册表（[driver.go:17-22]）。
+没有 `driver` key——本 starter 没有 driver 注册表（[driver.go]）。
 
 ---
 
@@ -321,45 +352,36 @@ docker start <mongo>
 ### 4.2 观测到底产出什么
 
 ```bash
-curl -s :9090/metrics | grep db.client
-# db.client.operation_duration_seconds...{db.operation="find",db.system="mongodb",status="ok"}
+curl -s :9464/metrics | grep db.client
+# db.client.operation.duration...{db.operation="find",db.system="mongodb",status="ok"}
 # db.client.active_requests{db.operation=...,db.system="mongodb"}
 grep _app_mongodb_access app.log | tail -1
-# db.system=mongodb db.operation=find status=ok duration_ms=1.2 ；带库名参数的成功
-# 为 Debug，普通成功为 Info，失败时追加 error=... 并升为 Warn
+# system=mongodb service=mongodb:<uri> db.operation=find db.statement=test.kv status=ok duration_ms=1.2 ...
 ```
 
-- span：以 MongoDB 命令命名（`find`、`insert`、`ping`），kind 为 Internal，属性
-  `db.system=mongodb`、`db.operation=<命令>`、`db.statement=<库名>`（截断至 512 字节）。
-  指标标签为 `db.system` + `db.operation` + `status`；`db.statement` 只进 span 与日志，
-  绝不进标签。
-- 启动 ping 同样被观测（observer holder 在探针之前填入）；monitor 的 nil 保护只覆盖
-  `Connect` 期间与 holder 填充竞争的少数命令（[command.go:44-45]）。
+- span：以服务端命令命名（`find`、`insert`、`getMore`），kind Internal，属性
+  `db.system=mongodb`、`db.operation=<命令>`、`db.statement=<db.coll>`（截断 512 字节）。
+  指标标签是 `db.system` + `db.operation` + `status`；`db.statement` 永不进标签。
+- 启动 ping **不**观测——它刻意绕过 executor（就绪检查要反映后端，而不是熔断器）。
 
-### 4.3 建连层 resilience 演练（取自 example-cloudnative）
+### 4.3 逐命令限流演练（example-cloudnative）
 
-```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
-spring.resilience.driver=default
-spring.governance.client.resilience.rate-limit=5
-spring.mongodb.a.max-pool-size=100   # 给爆发留出强制新建连接的空间
+`conf/ratelimit.properties` 把直连实例的 `insert` 封顶 5/s；`main.go` 先让令牌桶预热一秒
+（桶从空开始——移植时的刻意决定，没有免费的首发突发），再并发打 40 个 `InsertOne`：
+
+```
+resilience: 5 inserts admitted, 35 rejected with ErrRateLimited (other=0)
 ```
 
-冷池上并发打 40 个 `InsertOne`：超限的拨号以 `resilience.ErrRateLimited` 失败、浮出为
-操作的连接错误；获准的照常成功（[example-cloudnative/main.go:197-225]）。反面同样
-成立：池一旦焐热，同样的爆发全数通过——保护是连接级的。运行时翻转 `spring.governance.*` ——
-executor 热更新，无需重启（治理中心）。
+拒绝直接从 `InsertOne` 以 `chain.ErrRateLimited` 返回，命令根本没发——与池状态无关。
+应用运行中改规则文件——策略不重启即热更新。
 
-### 4.4 故障注入 + 压测演练（example-load）
+### 4.4 熔断 + 超时演练（example-load）
 
-```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
-spring.fault.client.rate=0.5
-spring.fault.client.error=generic    # 或：timeout / reset
-```
-
-运行 [example-load](example-load/)：upsert/FindOne 闭环输出吞吐、延迟分位与错误分布；
-故障在建连 seam（新连接）触发，因此 `max-conn-idle-time` 越短故障暴露窗口越大。
+`conf/timeoutretry.properties`（500ms 预算、重试一次）与 `conf/breaker.properties`
+（20% 错误阈值、打开 5s）作用于压测循环的每个 `update`/`find`；循环运行中改任一文件，
+错误分类里 `timeout` / `circuit` 计数上升。`update` 是写操作：chain 永不重跑它
+（其访问记录 `retry_count=0`）——只有 `find` 会被重试。
 
 ### 4.5 发现地址回收
 
@@ -377,10 +399,14 @@ spring.fault.client.error=generic    # 或：timeout / reset
 | 绑定期对 `uri` 启动失败 | `uri` 为空——expr 校验非空 | 设置 `spring.mongodb.<name>.uri`。 |
 | 启动报 "build TLS" / "build discovery resolver" | `tls.*` 配了一半；`discovery` 指向未注册后端 | 补全 security 块；init 里注册命名后端 bean。 |
 | 发现客户端报 "no such host" / 拓扑错误 | `service-name` 绕过驱动拓扑发现 | URI 加 `directConnection=true`；副本集/mongos URI 则放弃 service-name。 |
-| 爆发时操作报 `ErrRateLimited` | 治理 rate-limit 作用在建连 seam | 调高 `spring.governance.<driver>.rate-limit` 或 `max-pool-size`/`min-pool-size`（焐热的池免拨号）。 |
-| 查询很慢 breaker 却从不跳闸 | 符合设计——resilience 仅建连层；慢而连通的命令它看不见 | 改为对 `db.client.operation.duration` 告警；见 §2.2。 |
-| 命令正常但无 span/metric | 未导入 starter-otel——monitor 搭乘 OTel 全局 | `_ "go-spring.org/starter-otel"` + `spring.observability.*`。 |
-| 注入 `*mongo.Client` 失败 | bean 是 wrapper `*StarterMongoDB.Client` | 注入 wrapper 类型；驱动方法被原样提升。 |
+| 爆发时操作报 `ErrRateLimited` | 实例标签上有限流规则 | 调高规则的 `rate-limit`，或删掉规则。逐命令生效——池大小无关。 |
+| 规则不生效 | 消费该 source 的控制面根没有被 import | `import _ "go-spring.org/cloud/governance/controlplane/<root>"`（§3.2）。 |
+| 规则配了重试，写操作却从不重试 | 符合设计——契约 1（§2.2） | 实例设 `retry-writes=true`，并自己保证幂等。 |
+| 事务内的读从不重试 | 符合设计——契约 2（§2.2） | SDK 重跑整个事务回调；无需配置。 |
+| `coll.FindOne(...)` 返回了 error 却结果非 nil | wrapper 把持有者里的错误一并返回（§2.2） | 先看 `err`；`ErrNoDocuments` 表示无匹配。 |
+| `Collection` 上找不到方法 X | 不在被包装的子集里（索引、GridFS、`Watch`、带 session 的变体） | `coll.Raw().X(...)`——不治理也不观测。 |
+| 命令正常但无 span/metric | 未导入 starter-otel——信号搭乘 OTel 全局 | `_ "go-spring.org/starter-otel"` + `spring.observability.*`。 |
+| 注入 `*mongo.Client` 失败 | bean 是 wrapper `*StarterMongoDB.Client` | 注入 wrapper 类型。 |
 
 ---
 
@@ -388,23 +414,23 @@ spring.fault.client.error=generic    # 或：timeout / reset
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key 总数 | 16 个实例 key + tls 组 |
+| 配置 key 总数 | 18 个实例 key + tls 组 |
 | 其中必填 | 1（`uri`） |
 | quickstart 前置外部依赖 | 1（MongoDB） |
-| "注意/坑" 条数 | 4（directConnection、焐热池绕过、username 门控凭据） |
+| "注意/坑" 条数 | 4（directConnection、写重试护栏、事务护栏、Raw() 不治理） |
 
-设计嫌疑清单（审计台账；保留上一版条目，新增标 NEW）：
+设计说明（审计台账）：
 
 - `service-name` 静默关闭驱动拓扑发现，还需用户配合 `directConnection=true`——starter
   无法替用户注入（URI 不透明）。
-- 健康指示器每实例默认注册，可用 `health=false` 关闭；启动探活则是相反的默认——除非 `ping=true`
-  否则关闭（与 redigo 的 `health.enabled` + `startup-ping` 一对相比，这里的两个旋钮是
-  `health` 与 `ping`）。
-- resilience 仅建连层；期待逐命令 breaker 语义（如 starter-redigo）的用户对焐热池
-  的命令失败得到的是静默不保护。2026-08-28 守卫统一化复核确认这是**命令级 SDK 阻塞**：
-  v2 驱动唯一的逐命令 hook 是 `event.CommandMonitor`，只能观测（事件无拒绝能力）；
-  内部 `driver.Deployment` seam 在驱动包外无法构造；`ClientOptions` 也没有命令执行器
-  覆盖点。因此建连层 + 命令监视器（观测）就是可达的最深接缝；若 v2 驱动未来出现
-  可拒绝的 hook 再升级。
-- （NEW）健康指示器 Provide 依赖 `gs.TagArg(name)` 按名取 wrapper——今天正确，但再出现
-  一个 Client 类型 bean 家族会让该 tag 产生歧义。
+- 健康指示器每实例默认注册，可用 `health=false` 关闭；启动探活则是相反的默认——除非
+  `ping=true` 否则关闭。
+- 治理经 wrapper 逐命令生效（2026-12-01）。更早的建连层设计——以及它之前的命令监视器
+  桥接——已被替换：驱动唯一的逐命令 hook 是只读的 `CommandMonitor`，其 `Deployment` seam
+  已标记废弃且只参与选服务器，所以"持有调用"是仅剩的 seam。被包装的子集是
+  client/database/collection 命令加 `Cursor`；索引、搜索索引、GridFS、change stream 与
+  `Watch` 走 `Raw()` 是决策而非遗漏。
+- 两条重试护栏（写、事务）是收窄且无条件的；它们是驱动的语义，不是策略选择。
+  `retry-writes` 由配置者声明以解除第一条。
+- 健康指示器 Provide 依赖 `gs.TagArg(name)` 按名取 wrapper——今天正确，但再出现一个
+  Client 类型 bean 家族会让该 tag 产生歧义。

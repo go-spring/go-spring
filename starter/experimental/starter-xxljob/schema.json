@@ -1,44 +1,49 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.xxljob",
-  "type": "object",
-  "description": "One entry per instance: spring.xxljob.<name>. The prefix names the implementation, so every entry is an instance and there is no backend discriminator. No other key belongs directly under spring.xxljob.",
-  "additionalProperties": {
-    "type": "object",
-    "properties": {
-      "app-name": {
-        "type": "string",
-        "description": "executor app name, as registered with the admin"
+  "description": "One entry per instance: spring.xxljob.\u003cname\u003e. The prefix names the implementation, so every entry is an instance and there is no backend discriminator. No other key belongs directly under spring.xxljob.",
+  "properties": {
+    "access-token": {
+      "default": "",
+      "description": "AccessToken authenticates executor\u003c-\u003eadmin calls when the admin has one set. Empty means no token (matches an admin without a token).",
+      "type": "string"
+    },
+    "admin-addresses": {
+      "description": "AdminAddresses is the xxl-job admin base URL list, e.g. \"http://127.0.0.1:8080/xxl-job-admin\". Required; the registry/heartbeat calls are load-balanced across entries.",
+      "items": {
+        "type": "string"
       },
-      "admin-addresses": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        },
-        "description": "xxl-job admin base URLs"
-      },
-      "port": {
-        "type": "integer",
-        "description": "executor callback server port (required)"
-      },
-      "access-token": {
-        "type": "string",
-        "default": ""
-      },
-      "registry-interval": {
-        "type": "string",
-        "default": "10s"
-      },
-      "log-dir": {
-        "type": "string",
-        "default": "./logs",
-        "description": "directory served via /log; task log files are written by the application's TaskFunc, not the starter"
-      },
-      "health": {
-        "type": "boolean",
-        "default": true,
-        "description": "contribute a health.Indicator for this instance (readiness probes via starter-actuator)"
-      }
+      "minItems": 0,
+      "type": "array"
+    },
+    "app-name": {
+      "description": "AppName is the executor app name as registered with the admin. Required.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "health": {
+      "default": true,
+      "description": "Health controls whether the starter contributes a health.Indicator bean for this instance (readiness/startup probes via starter-actuator). On by default; set false to keep it out of the aggregated health report.",
+      "type": "boolean"
+    },
+    "log-dir": {
+      "default": "./logs",
+      "description": "LogDir is the directory the executor SERVES per-task log files from via the /log callback (and creates if absent). The executor itself never writes task log files — the application's TaskFunc owns writing \u003clog-dir\u003e/\u003clogId\u003e.log; this starter only owns the reading side.",
+      "type": "string"
+    },
+    "port": {
+      "description": "Port is the TCP port the executor's callback server listens on. Required — an executor server must be reachable by the admin to receive trigger callbacks, so the port is an explicit operator decision (see starter-server-port-must-be-configured).",
+      "exclusiveMinimum": 0,
+      "type": "integer"
+    },
+    "registry-interval": {
+      "default": "10s",
+      "description": "RegistryInterval is how often the executor re-registers / heartbeats to the admin.",
+      "type": "string"
     }
-  }
+  },
+  "required": [
+    "app-name"
+  ],
+  "title": "spring.xxljob",
+  "type": "object"
 }

@@ -200,6 +200,27 @@ func runTest(s *Service) {
 		os.Exit(1)
 	}
 
+	// Feature 5b: read-through with in-flight coalescing. Load calls the source
+	// once on a miss and writes the result back through the same Cache; the
+	// next read is a hit and never reaches the source. The coalescing state
+	// lives on the Cache bean itself, so there is no second object to inject.
+	loads := 0
+	src := func(context.Context) (string, error) {
+		loads++
+		return "from-source", nil
+	}
+	got, err := cache.Load[string](ctx, s.Cache, "read-through", 1, src)
+	if err != nil || got != "from-source" || loads != 1 {
+		log.Error(ctx, log.TagAppDef, err, "read-through miss must load once: v", log.String("v", got))
+		os.Exit(1)
+	}
+	got, err = cache.Load[string](ctx, s.Cache, "read-through", 1, src)
+	if err != nil || got != "from-source" || loads != 1 {
+		log.Error(ctx, log.TagAppDef, err, "read-through hit must not load: v", log.String("v", got))
+		os.Exit(1)
+	}
+	fmt.Println("Read-through:", got, "loads:", loads)
+
 	// Feature 6: eviction under a hard cap, asserted from both sides. `evict` is
 	// capped at 1MB, so 4000 entries of 900B cannot all be resident: bigcache
 	// drops the oldest as room runs out, and the OnRemove hook installed by the
@@ -296,6 +317,7 @@ func runTest(s *Service) {
 		os.Exit(1)
 	}
 	fmt.Println("life-window: with a cleaner the stale entry is gone; without one Get still serves it")
+	verifyObservability()
 
 	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }

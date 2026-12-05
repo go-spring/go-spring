@@ -2,10 +2,9 @@
 package converter
 
 import (
-	"strconv"
-
 	svc "GS_PROJECT_MODULE/idl/kitex-thrift/kitex_gen/svc"
 	"GS_PROJECT_MODULE/internal/application/user/dto"
+	"strconv"
 )
 
 // FromKitexThriftRegisterUserReq converts a Kitex/Thrift RegisterUserReq to an

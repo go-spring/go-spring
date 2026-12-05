@@ -1,89 +1,50 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.discovery.zookeeper",
-  "description": "Named blocks: one property per ZooKeeper ensemble, e.g. spring.discovery.zookeeper.main.servers=... The block name is mandatory and becomes part of the backend bean name (zookeeper.<name>), which consumers cite for discovery (discovery=zookeeper.main). There is no default/unnamed block. The instance identity under spring.discovery (service-name, addr, id, weight, metadata) is owned by the cloud/governance/dataplane/discovery core and shared by every configured center; see the 'instance' definition.",
-  "type": "object",
-  "additionalProperties": {
-    "$ref": "#/definitions/block"
-  },
-  "definitions": {
-    "block": {
-      "type": "object",
-      "properties": {
-        "servers": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "Ensemble members; setting them activates this block"
-        },
-        "session-timeout": {
-          "type": "string",
-          "description": "Duration string, e.g. '5s', '1m', '1h'",
-          "default": "10s"
-        },
-        "base-path": {
-          "type": "string",
-          "default": "/services"
-        },
-        "username": {
-          "type": "string",
-          "default": ""
-        },
-        "password": {
-          "type": "string",
-          "default": ""
-        },
-        "ping": {
-          "type": "boolean",
-          "default": false,
-          "description": "Probe the ensemble once at startup and fail fast when unreachable; false (default) skips the probe."
-        },
-        "health": {
-          "type": "boolean",
-          "default": true,
-          "description": "Contributes a health.Indicator bean for this block; set false to disable."
-        }
-      },
-      "required": [
-        "servers"
-      ]
+  "description": "Named blocks: one property per ZooKeeper ensemble, e.g. spring.discovery.zookeeper.main.servers=... The block name is mandatory and becomes part of the backend bean name (zookeeper.\u003cname\u003e), which consumers cite for discovery (discovery=zookeeper.main). There is no default/unnamed block. The instance identity under spring.discovery (service-name, addr, id, weight, metadata) is owned by the cloud/governance/dataplane/discovery core and shared by every configured center; see the 'instance' definition.",
+  "properties": {
+    "base-path": {
+      "default": "/services",
+      "description": "BasePath is the parent znode under which service directories are created, e.g. \"/services\". Persistent; created on demand.",
+      "type": "string"
     },
-    "instance": {
-      "type": "object",
-      "description": "Bound under spring.discovery by the cloud/governance/dataplane/discovery core; shared by every configured center. service-name is the registration intent signal: set means this process registers into all centers, unset means pure consumer.",
-      "properties": {
-        "spring.discovery.service-name": {
-          "type": "string",
-          "description": "Logical service name to advertise; empty = pure consumer",
-          "default": ""
-        },
-        "spring.discovery.addr": {
-          "type": "string",
-          "description": "Advertised host:port of this instance",
-          "default": ""
-        },
-        "spring.discovery.id": {
-          "type": "string",
-          "description": "Instance id override; empty derives from service-name+addr",
-          "default": ""
-        },
-        "spring.discovery.weight": {
-          "type": "integer",
-          "default": 100
-        },
-        "spring.discovery.metadata": {
-          "type": "object",
-          "description": "Arbitrary key/value attributes stored with the instance",
-          "additionalProperties": {
-            "type": "string"
-          }
-        }
+    "enabled": {
+      "default": true,
+      "description": "Enabled turns this named block off without deleting it. Default true; a disabled block contributes no beans (no session, no registration, no discovery, no health indicator).",
+      "type": "boolean"
+    },
+    "health": {
+      "default": true,
+      "description": "Health controls whether the starter contributes a health.Indicator bean for this block (readiness/startup probes via starter-actuator). On by default; set false to keep it out of the aggregated health report.",
+      "type": "boolean"
+    },
+    "password": {
+      "default": "",
+      "type": "string"
+    },
+    "ping": {
+      "default": false,
+      "description": "Ping enables the startup connectivity probe: when true the constructor probes the cluster once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a cluster that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour. The SDK call takes no ctx: it blocks until the session connects or the session timeout elapses, so that timeout IS the budget; that is why there is no `ping-timeout` key here.",
+      "type": "boolean"
+    },
+    "servers": {
+      "description": "Servers lists the ZooKeeper ensemble members to connect to, e.g. \"127.0.0.1:2181\". Required; setting it is what activates this starter (fail-loud opt-in; no silent localhost).",
+      "items": {
+        "type": "string"
       },
-      "required": [
-        "spring.discovery.service-name",
-        "spring.discovery.addr"
-      ]
+      "minItems": 0,
+      "type": "array"
+    },
+    "session-timeout": {
+      "default": "10s",
+      "description": "SessionTimeout is the ZooKeeper session timeout. Ephemeral registration nodes survive as long as the session; if the process dies ZooKeeper removes them roughly one session timeout later. It also bounds the startup probe (see Ping).",
+      "type": "string"
+    },
+    "username": {
+      "default": "",
+      "description": "Username / Password enable ZooKeeper digest authentication when set. Leave both empty for an open ensemble.",
+      "type": "string"
     }
-  }
+  },
+  "title": "spring.discovery.zookeeper",
+  "type": "object"
 }

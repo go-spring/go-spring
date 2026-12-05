@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterOauth2ResourceServer
+package StarterOAuth2ResourceServer
 
 import (
 	"crypto/ecdsa"

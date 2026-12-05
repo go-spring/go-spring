@@ -18,6 +18,8 @@ package gs
 
 import (
 	"context"
+	"flag"
+	"fmt"
 	"os"
 	"os/signal"
 	"reflect"
@@ -132,6 +134,35 @@ func (s *AppStarter) startApp() error {
 
 	log.Info(s.app.Context(), log.TagAppDef, "application started successfully")
 	return nil
+}
+
+// Validate creates a new application and verifies its wiring graph without
+// constructing beans or starting servers. It is the package-level counterpart
+// of [Configure]...Validate(), used from a test to check the package's global
+// wiring in milliseconds.
+//
+// Validate is one-shot: it is a preflight for [Run], not a step in front of it.
+// Do not call Run on the same process/AppStarter afterwards — the validation
+// pass already claimed the graph.
+func Validate() error {
+	return newApp().Validate()
+}
+
+// Validate applies the configured properties/beans and verifies the wiring
+// graph without constructing beans or starting servers. Config files are loaded
+// exactly as [AppStarter.Run] would load them, so conditions and bindings see
+// the same values; no constructor, Init callback, Runner or Server runs.
+//
+// A Validate error covers the graph only: missing or ambiguous beans, cycles,
+// unknown configuration keys and unmet conditions. A constructor that fails at
+// runtime (connection refused, invalid credential) is outside its boundary.
+func (s *AppStarter) Validate() error {
+	if s.cfg != nil {
+		s.cfg(s.app)
+	}
+	s.app.Provide(&ContextProvider{s.app.Context()})
+	defer conf.CloseProviders()
+	return s.app.Validate()
 }
 
 // Run creates and starts a new application using default settings.
@@ -271,4 +302,38 @@ func validateRunTestFunc(f any) (reflect.Type, reflect.Value, error) {
 	}
 
 	return ft, fv, nil
+}
+
+// RunSmoke runs an example's self-asserting smoke function f. It parses the
+// example's flags and starts the application like Run. Run blocks, so f runs
+// in its own goroutine; when f returns the process is sent SIGTERM, which
+// Run's signal handler turns into a graceful shutdown and a zero exit code.
+// f reports failure itself by exiting non-zero.
+//
+// -manual skips f and keeps the application running for interactive
+// verification, printing manualHint after "Server is running. " so the
+// example can point at its own URLs.
+func RunSmoke(f func(), manualHint string) {
+	manual := flag.Bool("manual", false, "run in manual verification mode (server stays up)")
+	flag.Parse()
+
+	// Unset env vars that leak from the developer shell so runs are reproducible
+	// and consistent with sibling examples.
+	_ = os.Unsetenv("_")
+	_ = os.Unsetenv("TERM")
+	_ = os.Unsetenv("TERM_SESSION_ID")
+
+	if *manual {
+		fmt.Println("=== Manual verification mode ===")
+		fmt.Println("Server is running. " + manualHint)
+		fmt.Println("Press Ctrl+C to stop.")
+	} else {
+		go func() {
+			f()
+			// Through Run's signal handler, so the application shuts down
+			// gracefully instead of being killed.
+			_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+		}()
+	}
+	Run()
 }

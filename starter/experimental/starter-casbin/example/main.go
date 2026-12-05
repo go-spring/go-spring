@@ -17,20 +17,17 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/casbin/casbin/v2/persist"
 	fileadapter "github.com/casbin/casbin/v2/persist/file-adapter"
 	"go-spring.org/spring/gs"
-
 	StarterCasbin "go-spring.org/starter-casbin"
 )
 
@@ -89,27 +86,30 @@ func (w *localWatcher) Update() error {
 
 func (w *localWatcher) Close() {}
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
+// beanDef is the slice of the returned bean definition this example needs.
+type beanDef interface{ Interface() any }
 
-func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
+// svrBean is the Service root; main reads it for the HTTP handlers.
+var svrBean beanDef
+
+func init() {
 	// Seed a writable policy file from the checked-in fixture, then contribute
 	// the adapter + watcher the config names ("file"/"local") as ordinary beans.
 	// The starter's Module injects them by name, so there is no global registry.
+	// Registration lives in init (not main) so the graph is visible to
+	// gs.Validate() without running the process.
 	seedPolicy()
 	gs.Provide(func() persist.Adapter { return fileadapter.NewAdapter(policyPath) }).
 		Name("file").Export(gs.As[persist.Adapter]())
 	gs.Provide(func() persist.Watcher { return watcher }).
 		Name("local").Export(gs.As[persist.Watcher]())
 
-	// Here `s` is not referenced by any other object,
-	// so we need to register it as a root object.
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	// Here `Service` is not referenced by any other object, so it needs to be
+	// registered as a root object.
+	svrBean = gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+}
+
+func main() {
 
 	http.HandleFunc("/enforce", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -121,20 +121,10 @@ func main() {
 		_, _ = w.Write([]byte("deny"))
 	})
 
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-
-		// Run the Go-Spring application.
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest(svrBean.Interface().(*Service))
+	}, "Follow the README commands in another terminal.")
 
 	// Example usage:
 	//
@@ -184,7 +174,6 @@ func runTest(s *Service) {
 	}
 
 	fmt.Println("Response from server: casbin rbac enforced ok, hot reload applied")
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // seedPolicy copies the checked-in policy into a temp file the example can

@@ -45,7 +45,7 @@ import (
     "net/http"
 
     "go-spring.org/spring/gs"
-    StarterLuaFilter "go-spring.org/starter-lua-filter"
+    "go-spring.org/starter-lua-filter"
 )
 
 func main() {

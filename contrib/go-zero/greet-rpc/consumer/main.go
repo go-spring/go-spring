@@ -19,6 +19,7 @@ package main
 import (
 	"context"
 	"fmt"
+	greet "greetrpc/idl"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -27,10 +28,7 @@ import (
 
 	"github.com/zeromicro/go-zero/core/discov"
 	"github.com/zeromicro/go-zero/zrpc"
-
 	"go-spring.org/spring/gs"
-
-	greet "greetrpc/idl"
 )
 
 // Consumer holds the client-side settings injected from

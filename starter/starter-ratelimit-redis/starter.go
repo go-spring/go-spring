@@ -55,10 +55,17 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("ratelimit-redis",
+		starter.Kind("redis-ratelimit"),
+		starter.Claims("${spring.redis-ratelimit}", ""),
+		starter.Config[Config](),
+	)
 	// The block's presence is the switch: the module's condition gates the
 	// contribution, and the body binds the block before providing the bean. An
 	// imported but unconfigured starter contributes nothing, so each executor

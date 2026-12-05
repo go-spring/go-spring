@@ -26,10 +26,9 @@ import (
 	"testing"
 	"time"
 
+	observability "go-spring.org/cloud/governance/dataplane/outbound/observe"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/testing/assert"
-
-	observability "go-spring.org/cloud/governance/dataplane/outbound/observe"
 )
 
 // testProp is the traffic convention these fixtures run under.

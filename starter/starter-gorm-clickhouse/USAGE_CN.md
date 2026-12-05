@@ -53,7 +53,7 @@ import (
     "time"
 
     "go-spring.org/spring/gs"
-    gormcore "go-spring.org/starter-gorm"
+    "go-spring.org/starter-gorm"
     _ "go-spring.org/starter-gorm-clickhouse"
 )
 
@@ -133,7 +133,7 @@ spring.gorm.clickhouse.primary.max-open-conns=10
 spring.gorm.clickhouse.primary.max-idle-conns=5
 spring.gorm.clickhouse.primary.conn-max-lifetime=30m
 spring.gorm.clickhouse.primary.conn-max-idle-time=5m
-spring.gorm.clickhouse.primary.ping-timeout=5s
+spring.gorm.clickhouse.primary.ping-timeout=1500ms
 spring.gorm.clickhouse.primary.slow-threshold=200ms
 # TLS（此处关闭；冒烟服务器为明文）。开启安全 native 连接：
 # spring.gorm.clickhouse.primary.tls.enabled=true
@@ -245,8 +245,8 @@ key 位于 `spring.gorm.clickhouse.<name>.*`。Common keys（10 个）与 wrappe
 | `user` | string | "default" | DSN userinfo / `ch.Auth.Username`。 | 用户错 → 启动 ping 期认证错误。 |
 | `password` | string | "" | DSN userinfo / `ch.Auth.Password`。 | — |
 | `db` | string | "default" | DSN path / `ch.Auth.Database`。 | 库不存在 → 启动失败。 |
-| `dialTimeout` | duration | 0 | DSN `dial_timeout=2s`（Go duration 字符串，不截断）/ `ch.Options.DialTimeout`。 | 太小 → 冷集群拨号超时。 |
-| `readTimeout` | duration | 0 | DSN `read_timeout=30s` / `ch.Options.ReadTimeout`。⚠ 长分析查询需要足够大或不设。 | 太小 → 大 SELECT 中途中断。 |
+| `dial-timeout` | duration | 0 | DSN `dial_timeout=2s`（Go duration 字符串，不截断）/ `ch.Options.DialTimeout`。 | 太小 → 冷集群拨号超时。 |
+| `read-timeout` | duration | 0 | DSN `read_timeout=30s` / `ch.Options.ReadTimeout`。⚠ 长分析查询需要足够大或不设。 | 太小 → 大 SELECT 中途中断。 |
 
 ### 3.2 TLS 块（`tls.*`，共享 security.TLSConfig 绑定于 config.go:45）
 
@@ -318,7 +318,7 @@ go run . -duration=10s                        # 错误分布显示 ~50% 注入
 ### 4.4 可观测（example-otel）
 
 运行 `example-otel`（Jaeger 经 compose 启动）：每查询一个 `db.system=clickhouse` 的
-span（含 SQL 语句）、:9090/metrics 上的 call 级 `db.client.operation.duration` 与
+span（含 SQL 语句）、:9464/metrics 上的 call 级 `db.client.operation.duration` 与
 attempt 级 `db.client.attempt.duration`、`db.client.active_requests`，以及按
 `observability` 级别的访问日志。
 
@@ -331,7 +331,7 @@ attempt 级 `db.client.attempt.duration`、`db.client.active_requests`，以及�
 | 启动失败："one of addr or service-name must be set" | 两者皆空 | 设置其一（build 守卫，starter.go:62-64）。 |
 | 握手乱码 / ping 立即失败 | `addr` 指向 HTTP 端口 8123 而非 native 9000 | 用 native 端口。 |
 | 开 TLS 后启动 ping 失败 | 该端口的服务器未开 TLS | §4.1：换 9440 + tls keys，或关闭。 |
-| 大分析查询中途中断 | `readTimeout` 太小 | 调大或保持 0。 |
+| 大分析查询中途中断 | `read-timeout` 太小 | 调大或保持 0。 |
 | `AutoMigrate` 失败（缺 ENGINE） | ClickHouse 要求表引擎 | `Set("gorm:table_options", "ENGINE=MergeTree ORDER BY (id)")`。 |
 | 事务代码报错 / 无效果 | ClickHouse 无多语句事务 | 批量写入；见 §3.4。 |
 | 有 uniqueIndex tag 仍出现重复行 | ClickHouse 不强制唯一索引 | 在写入/模型层去重。 |
@@ -349,5 +349,5 @@ attempt 级 `db.client.attempt.duration`、`db.client.active_requests`，以及�
 | "注意/坑" 条数 | 5 |
 
 设计嫌疑：DSN 与 native 双构造路径使 TLS/discovery 行为与纯 DSN 方言分叉 —— 在配置
-面上不可见；discovery 路径上哑 `addr` 仍填充 `opts.Addr`；同一 `readTimeout` key 在
+面上不可见；discovery 路径上哑 `addr` 仍填充 `opts.Addr`；同一 `read-timeout` key 在
 两条路径上语义不同（DSN 字符串 vs `ch.Options`）。

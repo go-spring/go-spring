@@ -1,38 +1,45 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.lock",
-  "type": "object",
-  "description": "spring.lock.<name> holds one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=redis). Each instance is configured in full (there is no spring.lock.default bucket). No other key belongs directly under spring.lock.",
   "additionalProperties": {
-    "type": "object",
     "properties": {
       "backend": {
-        "type": "string",
         "const": "redis",
-        "description": "Selects this instance's implementation; only backend=redis entries belong to this starter."
+        "description": "Backend names this instance's implementation; only backend=redis entries are claimed by this starter.",
+        "type": "string"
       },
       "client": {
+        "description": "Client is the name of the *gredis.Client bean that backs this locker. The bean must be provided by a redis starter (starter-redigo) under spring.redis.\u003cClient\u003e. Empty is a fail-fast configuration error — the starter refuses to boot rather than silently falling back to a default instance.",
+        "minLength": 1,
+        "type": "string"
+      },
+      "key-prefix": {
+        "default": "",
+        "description": "KeyPrefix is prepended to every key before it hits Redis. Multiple applications sharing a Redis instance use different prefixes to keep their key spaces disjoint. Empty means keys are used as-is.",
+        "type": "string"
+      },
+      "renew-interval": {
+        "default": "0",
+        "description": "RenewInterval is the default lease-refresh interval. Zero means \"use TTL/3\" (the lock package default). A negative value disables auto-renew so the lock expires strictly after TTL regardless of work duration.",
+        "type": "string"
+      },
+      "retry-interval": {
+        "default": "100ms",
+        "description": "RetryInterval is how often Acquire polls the backend while contended.",
         "type": "string"
       },
       "ttl": {
-        "type": "string",
-        "description": "Duration string, e.g. '5s', '1m', '1h'",
-        "default": "30s"
-      },
-      "renew-interval": {
-        "type": "string",
-        "description": "Duration string, e.g. '5s', '1m', '1h'",
-        "default": "0"
-      },
-      "retry-interval": {
-        "type": "string",
-        "description": "Duration string, e.g. '5s', '1m', '1h'",
-        "default": "100ms"
-      },
-      "key-prefix": {
-        "type": "string",
-        "default": ""
+        "default": "30s",
+        "description": "TTL is the default lease duration handed to the lock package when a caller does not override it via lock.WithTTL. The lock package clamps zero/negative values to its own 30s default.",
+        "type": "string"
       }
-    }
-  }
+    },
+    "required": [
+      "backend",
+      "client"
+    ],
+    "type": "object"
+  },
+  "description": "spring.lock.\u003cname\u003e holds one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=redis). Each instance is configured in full (there is no spring.lock.default bucket). No other key belongs directly under spring.lock.",
+  "title": "spring.lock",
+  "type": "object"
 }

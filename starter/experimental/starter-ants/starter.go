@@ -26,10 +26,17 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("ants",
+		starter.Kind("ants"),
+		starter.Claims("${spring.ants}", ""),
+		starter.Config[Config](),
+	)
 	// Register one pool per entry under ${spring.ants}. The prefix names the
 	// implementation, so every entry is an instance and no `backend`
 	// discriminator is needed; each entry's name becomes a named Pool bean.

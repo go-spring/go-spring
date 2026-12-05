@@ -33,15 +33,15 @@ import _ "go-spring.org/starter-websocket-gorilla"
 
 ```properties
 spring.websocket.ws.backend=gorilla
-spring.websocket.ws.handshakeTimeout=10s
-spring.websocket.ws.readBufferSize=1024
-spring.websocket.ws.writeBufferSize=1024
+spring.websocket.ws.handshake-timeout=10s
+spring.websocket.ws.read-buffer-size=1024
+spring.websocket.ws.write-buffer-size=1024
 # 开启 permessage-deflate 压缩。
-spring.websocket.ws.enableCompression=false
+spring.websocket.ws.enable-compression=false
 # 服务端通告的子协议，握手时按顺序协商。
 spring.websocket.ws.subprotocols=
 # 按请求 Origin 头匹配的白名单；为空保持 gorilla 默认同源策略，单个 "*" 接受任意来源。
-spring.websocket.ws.allowedOrigins=
+spring.websocket.ws.allowed-origins=
 ```
 
 ### 3. 把 WebSocket 路由挂到 HTTP server
@@ -85,9 +85,9 @@ func (c *Controller) Echo(ctx context.Context, conn capws.Conn) {
 WebSocket 连接是长连接，需关闭 HTTP server 的读写超时，避免中途被切断：
 
 ```properties
-spring.http.server.readTimeout=0
-spring.http.server.writeTimeout=0
-spring.http.server.idleTimeout=0
+spring.http.server.read-timeout=0
+spring.http.server.write-timeout=0
+spring.http.server.idle-timeout=0
 ```
 
 ## 原生客户端（逃生口）
@@ -100,11 +100,11 @@ gorilla 私有调优（自定义 `CheckOrigin`、`Error` 等）。直接通过�
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
 | `backend` | （必填） | 必须为 `gorilla`，选择本实现。 |
-| `handshakeTimeout` | `10s` | 握手超时。 |
-| `readBufferSize` / `writeBufferSize` | `1024` | 每连接缓冲区。 |
-| `enableCompression` | `false` | 开启 permessage-deflate。 |
+| `handshake-timeout` | `10s` | 握手超时。 |
+| `read-buffer-size` / `write-buffer-size` | `1024` | 每连接缓冲区。 |
+| `enable-compression` | `false` | 开启 permessage-deflate。 |
 | `subprotocols` | `` | 通告的子协议，按顺序协商。 |
-| `allowedOrigins` | `` | Origin 白名单；为空保持 gorilla 同源策略，`*` 接受任意来源。 |
+| `allowed-origins` | `` | Origin 白名单；为空保持 gorilla 同源策略，`*` 接受任意来源。 |
 
 ## 核心功能
 

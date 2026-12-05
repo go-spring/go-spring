@@ -18,10 +18,10 @@ package StarterNeo4j
 
 import (
 	"context"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"strings"
 	"testing"
 
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/testing/assert"
 	"go.opentelemetry.io/otel/attribute"

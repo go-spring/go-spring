@@ -17,6 +17,8 @@
 package main
 
 import (
+	_ "bookman/internal/app"
+	_ "bookman/internal/biz"
 	"bytes"
 	"context"
 	"fmt"
@@ -28,9 +30,6 @@ import (
 	"time"
 
 	"go-spring.org/spring/gs"
-
-	_ "bookman/internal/app"
-	_ "bookman/internal/biz"
 )
 
 func init() {

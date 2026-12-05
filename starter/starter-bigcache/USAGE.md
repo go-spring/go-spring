@@ -83,7 +83,7 @@ import (
 	"go-spring.org/cloud/cache"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	StarterBigCache "go-spring.org/starter-bigcache"
+	"go-spring.org/starter-bigcache"
 	_ "go-spring.org/starter-bigcache"
 )
 
@@ -357,13 +357,13 @@ container unwrapped, so it should name the stage and the instance, e.g.
 ### 4.1 Observe the per-operation signals and the statistics gauges
 
 [example-otel/](example-otel/) wires starter-otel with the in-process Prometheus exporter
-(and disables gs's default `:9090` HTTP server so the exporter owns the port):
+(the example also disables gs's default `:9090` HTTP server to stay focused on the cache demo):
 
 ```properties
 spring.http.server.enabled=false
 spring.observability.enable=true
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 spring.observability.metrics.path=/metrics
 spring.observability.trace.exporter=none
 ```
@@ -371,7 +371,7 @@ spring.observability.trace.exporter=none
 ```bash
 cd example-otel && go run . -manual
 # generate traffic, then:
-curl -s :9090/metrics | grep 'bigcache_'
+curl -s :9464/metrics | grep 'bigcache_'
 # bigcache_operation_total{operation="get",status="ok",instance="hot"} counts the calls;
 # bigcache_hits{instance="hot"} grows only with stats-enabled=true
 ```

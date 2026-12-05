@@ -24,11 +24,18 @@ import (
 	"go-spring.org/cloud/governance"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("elasticsearch",
+		starter.Kind("elasticsearch"),
+		starter.Claims("${spring.elasticsearch}", ""),
+		starter.Config[Config](),
+	)
 	// Register one Elasticsearch client per entry under
 	// "${spring.elasticsearch}". The prefix names the implementation, so every
 	// entry is an instance and no `backend` discriminator is needed. A
@@ -114,7 +121,9 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver,
 	// applied. Off by default (c.Ping): a cluster that is not up yet must not
 	// block startup.
 	if c.Ping {
-		if err := HealthCheck(ctx.Context, client); err != nil {
+		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		defer cancel()
+		if err := HealthCheck(pctx, client); err != nil {
 			_ = client.Destroy()
 			return nil, errutil.Explain(err, "failed to reach elasticsearch cluster")
 		}

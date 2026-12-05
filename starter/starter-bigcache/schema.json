@@ -1,46 +1,48 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.bigcache",
-  "type": "object",
-  "description": "One entry per instance: spring.bigcache.<name>. No other key belongs directly under spring.bigcache.",
-  "additionalProperties": {
-    "type": "object",
-    "properties": {
-      "shards": {
-        "type": "integer",
-        "default": 1024
-      },
-      "life-window": {
-        "type": "string",
-        "description": "Duration string, e.g. '5s', '1m', '1h'",
-        "default": "10m"
-      },
-      "clean-window": {
-        "type": "string",
-        "description": "Duration string, e.g. '5s', '1m', '1h'",
-        "default": "1m"
-      },
-      "max-entries-in-window": {
-        "type": "integer",
-        "default": 600000
-      },
-      "max-entry-size": {
-        "type": "integer",
-        "default": 500
-      },
-      "hard-max-cache-size": {
-        "type": "integer",
-        "default": 0
-      },
-      "stats-enabled": {
-        "type": "boolean",
-        "default": true
-      },
-      "driver": {
-        "type": "string",
-        "default": "?",
-        "description": "Names the Driver bean that assembles this instance. Empty (or ?) injects the by-type Driver bean (the company's, else the bundled DefaultDriver)."
-      }
+  "description": "One entry per instance: spring.bigcache.\u003cname\u003e. No other key belongs directly under spring.bigcache.",
+  "properties": {
+    "clean-window": {
+      "default": "1m",
+      "description": "CleanWindow is the interval between background evictions of stale entries. 0 disables the background cleaner.",
+      "type": "string"
+    },
+    "driver": {
+      "default": "?",
+      "description": "Driver names the [Driver] bean that builds this instance, selected by bean name. Empty means the by-type Driver bean: a company's bean when one is provided, otherwise the bundled [DefaultDriver].",
+      "type": "string"
+    },
+    "hard-max-cache-size": {
+      "default": 0,
+      "description": "HardMaxCacheSize is the hard memory limit in MB, 0 means unlimited.",
+      "type": "integer"
+    },
+    "life-window": {
+      "default": "10m",
+      "description": "LifeWindow is how long an entry may live before it is considered stale.",
+      "type": "string"
+    },
+    "max-entries-in-window": {
+      "default": 600000,
+      "description": "MaxEntriesInWindow is the expected number of entries within LifeWindow, used only to pre-allocate memory at startup.",
+      "type": "integer"
+    },
+    "max-entry-size": {
+      "default": 500,
+      "description": "MaxEntrySize is the expected maximum size of a single entry in bytes, used only to pre-allocate memory at startup.",
+      "type": "integer"
+    },
+    "shards": {
+      "default": 1024,
+      "description": "Shards is the number of cache shards, must be a power of two.",
+      "type": "integer"
+    },
+    "stats-enabled": {
+      "default": true,
+      "description": "StatsEnabled records per-key hit/miss statistics. It is on by default, unlike bigcache's own DefaultConfig, because the bigcache.hits / misses / delete_hits / delete_misses / collisions gauges read exactly this: with it off they are exported as a constant zero, and a dashboard showing no hits would mean the counter is off rather than that the cache is cold. Turning it off trades those counters — and KeyMetadata() — for the per-key bookkeeping bigcache keeps alongside the cache while it is on.",
+      "type": "boolean"
     }
-  }
+  },
+  "title": "spring.bigcache",
+  "type": "object"
 }

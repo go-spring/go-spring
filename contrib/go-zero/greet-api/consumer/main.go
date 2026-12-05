@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"greetapi/idl"
 	"io"
 	"net/http"
 	"os"
@@ -29,8 +30,6 @@ import (
 	"time"
 
 	"go-spring.org/spring/gs"
-
-	"greetapi/idl"
 )
 
 // Consumer holds the client-side settings injected from

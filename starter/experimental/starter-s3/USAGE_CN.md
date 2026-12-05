@@ -69,14 +69,14 @@ import (
     "github.com/minio/minio-go/v7"
     "go-spring.org/spring/gs"
 
-    starter "go-spring.org/starter-s3"
+    "go-spring.org/starter-s3"
 )
 
 // Service 注入一个命名 client。*Client 就是全部表面：它内嵌裸 *minio.Client，
 // 每个 SDK 方法（PutObject、GetObject、StatObject……）因此原样提升。第二个端点
 // 是纯配置变更加一个字段。
 type Service struct {
-    Client *starter.Client `autowire:"a"`
+    Client *StarterS3.Client `autowire:"a"`
 }
 
 func init() {
@@ -220,6 +220,7 @@ ctor 绑定的 `Config` key（config.go）带前缀 `spring.s3.<name>.*`。
 | `use-ssl` | bool | false | 对端点启用 HTTPS。 | 对只收 TLS 的端点配 false（或对明文端点配 true）→ 启动探测失败。 |
 | `bucket-lookup` | string | auto | `auto` \| `virtual-host`/`dns`（别名，`BucketLookupDNS`）\| `path`。 | 部分 S3 兼容云只支持 path 风格 → 风格错导致逐请求寻址失败；未知值 → 启动报错列出合法值。 |
 | `ping` | bool | `false` | 启动连通探活：true 时构造期跑一次 `HealthCheck`（一次 `ListBuckets`），出错则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的端点不阻塞启动。 | `ping=true` 且端点错/凭据被拒 → 启动报 "failed to reach s3 endpoint …"。 |
+| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `s3:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readiness` 无 `s3:<name>` 组件。 |
 
 ---

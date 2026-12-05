@@ -21,12 +21,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/apache/thrift/lib/go/thrift"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/governance/dataplane/inbound/admission"
 	"go-spring.org/cloud/traffic"
-
-	"github.com/apache/thrift/lib/go/thrift"
 )
 
 // testProp is the traffic convention these fixtures run under.

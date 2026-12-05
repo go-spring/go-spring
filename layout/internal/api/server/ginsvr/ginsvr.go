@@ -12,7 +12,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/spring/gs"
-
 	StarterGin "go-spring.org/starter-gin"
 )
 

@@ -18,6 +18,9 @@ package main
 
 import (
 	"context"
+	"examples/ginsvr"
+	"examples/proto"
+	"examples/server"
 	"fmt"
 	"io"
 	"net/http"
@@ -25,10 +28,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"time"
-
-	"examples/ginsvr"
-	"examples/proto"
-	"examples/server"
 
 	"go-spring.org/stdlib/httpsvr"
 )

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// Package StarterKratosGrpc integrates kratos' gRPC transport server into the
+// Package StarterKratosGRPC integrates kratos' gRPC transport server into the
 // Go-Spring server lifecycle. Import it for the side effect and provide a
 // ServiceRegister bean to bind services:
 //
@@ -25,7 +25,7 @@
 // service into etcd for discovery under Name. Tracing is deferred to the ambient
 // global OTel provider (import starter-otel to light it up); request metrics are
 // on by default via Metrics.Enable and feed the same global meter.
-package StarterKratosGrpc
+package StarterKratosGRPC
 
 import (
 	"context"
@@ -41,15 +41,21 @@ import (
 	kgrpc "github.com/go-kratos/kratos/v2/transport/grpc"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
+	"go-spring.org/starter-kratos/internal/accesslog"
+	"go-spring.org/starter-kratos/internal/logger"
 	"go-spring.org/stdlib/errutil"
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"go.opentelemetry.io/otel"
-
-	"go-spring.org/starter-kratos/internal/accesslog"
-	"go-spring.org/starter-kratos/internal/logger"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("kratos-grpc",
+		starter.Kind("kratos"),
+		starter.Claims("${spring.kratos.grpc.server}", ""),
+		starter.Config[Config](),
+	)
 	gs.Provide(NewGrpcServer, gs.IndexArg(0, gs.TagArg("${spring.kratos.grpc.server}"))).
 		Export(gs.As[gs.Server]()).
 		Condition(gs.OnProperty("spring.kratos.grpc.server.addr"))

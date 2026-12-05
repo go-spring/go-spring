@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterRocketmq
+package StarterRocketMQ
 
 import (
 	"context"

@@ -17,6 +17,8 @@
 package StarterKafka
 
 import (
+	"time"
+
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/security"
 	"go-spring.org/stdlib/errutil"
@@ -54,6 +56,12 @@ type ConnConfig struct {
 	// not block the application from starting; connectivity problems surface on
 	// first use instead. Set true to restore fail-fast behaviour.
 	Ping bool `value:"${ping:=false}"`
+
+	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
+	// covers what ONE probe pays - dial, TLS handshake, auth and a trivial
+	// request - so raise it only for a genuinely slow handshake; a server that
+	// is not up yet is a reason to leave Ping off, not a longer wait.
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
 }
 
 // PublisherConfig configures one outbound instance (${spring.messaging.publisher.<name>}).

@@ -1,22 +1,62 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.actuator",
-  "type": "object",
   "properties": {
-    "spring.actuator.addr": {
+    "addr": {
+      "description": "Address is the management listen address. There is no default; setting this key is what activates the starter. Documented layout: main HTTP server (:9090), actuator (:9370, all interfaces so in-cluster probes can reach it), pprof (127.0.0.1:9981).",
+      "minLength": 1,
       "type": "string"
     },
-    "spring.actuator.token": {
-      "type": "string",
-      "default": ""
+    "check-timeout": {
+      "default": "3s",
+      "description": "CheckTimeout bounds a single probe check across all indicators so one slow dependency cannot stall the probe past a typical kubelet probe timeout (spring.actuator.check-timeout, default 3s).",
+      "exclusiveMinimum": 0,
+      "type": "string"
     },
-    "spring.actuator.username": {
-      "type": "string",
-      "default": ""
+    "enabled": {
+      "default": true,
+      "description": "Enabled gates the starter (spring.actuator.enabled, default true). The starter still requires spring.actuator.addr to be set; this switch is how a deployment that configures the address turns the management port off without deleting config.",
+      "type": "boolean"
     },
-    "spring.actuator.password": {
-      "type": "string",
-      "default": ""
+    "idle-timeout": {
+      "default": "0",
+      "minimum": 0,
+      "type": "string"
+    },
+    "password": {
+      "default": "",
+      "type": "string"
+    },
+    "read-header-timeout": {
+      "default": "5s",
+      "description": "ReadHeaderTimeout is the deadline for reading request headers, the slowloris guard (spring.actuator.read-header-timeout, default 5s). Zero disables it.",
+      "minimum": 0,
+      "type": "string"
+    },
+    "read-timeout": {
+      "default": "0",
+      "description": "ReadTimeout, WriteTimeout and IdleTimeout mirror http.Server's fields (spring.actuator.read-timeout / write-timeout / idle-timeout, default 0 = no limit). A management port serves short probe/metrics requests, so the defaults leave these off; set WriteTimeout if the port is reachable from untrusted networks.",
+      "minimum": 0,
+      "type": "string"
+    },
+    "token": {
+      "default": "",
+      "description": "Token, when set, requires an \"Authorization: Bearer \u003ctoken\u003e\" header on every request to the management port (spring.actuator.token). Takes precedence over Username/Password.",
+      "type": "string"
+    },
+    "username": {
+      "default": "",
+      "description": "Username and Password, when both set, require HTTP Basic authentication on the management port (spring.actuator.username / spring.actuator.password).",
+      "type": "string"
+    },
+    "write-timeout": {
+      "default": "0",
+      "minimum": 0,
+      "type": "string"
     }
-  }
+  },
+  "required": [
+    "addr"
+  ],
+  "title": "spring.actuator",
+  "type": "object"
 }

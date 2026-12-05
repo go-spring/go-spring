@@ -21,7 +21,7 @@ import (
 	"fmt"
 
 	"go-spring.org/spring/gs"
-	"gorm.io/gorm"
+	gormcore "go-spring.org/starter-gorm"
 )
 
 func init() {
@@ -41,7 +41,7 @@ type Widget struct {
 // starter installed is already exporting to the collector by the time these
 // statements run.
 type demoRunner struct {
-	DB *gorm.DB `autowire:""`
+	DB *gormcore.DB `autowire:""`
 }
 
 // Run performs schema init + a few writes + a read, each carrying ctx so the

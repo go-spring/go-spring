@@ -81,7 +81,7 @@ import (
     fileadapter "github.com/casbin/casbin/v2/persist/file-adapter"
     "go-spring.org/spring/gs"
 
-    StarterCasbin "go-spring.org/starter-casbin"
+    "go-spring.org/starter-casbin"
     _ "go-spring.org/starter-casbin"
 )
 
@@ -139,7 +139,7 @@ spring.casbin.rbac.watcher=local
 # adapter= 的免依赖替代:纯文件策略。
 # spring.casbin.rbac.policy=./conf/policy.csv
 # AddPolicy/RemovePolicy 是否回写存储(默认 true)。
-spring.casbin.rbac.autoSave=true
+spring.casbin.rbac.auto-save=true
 ```
 
 **验证**(example 的 `runTest` 自断言以下全部):
@@ -218,7 +218,7 @@ gs.Run()
 | `policy` | string | `""` | 文件策略,仅在 `adapter` 为空时使用(`newEnforcer`)。**与 `adapter` 互斥**——两者都设启动即失败。 | 无 adapter 且为空 → enforcer 以**空策略**启动——全部 deny,无启动报错(value tag 表达不了"条件必填")。 |
 | `adapter` | string | `""` | 注入进 enforcer 的 `persist.Adapter` 的 **bean 名**(经 `adapterArg` → `gs.TagArg`)。 | 未提供同名 bean → 启动即注入失败(fail-fast)。 |
 | `watcher` | string | `""` | 经 `watcherArg` 按 **bean 名** 注入的 `persist.Watcher`;接 `SetWatcher` + 重载回调;停机时由 `destroyEnforcer` 关闭。 | 未提供同名 bean → 启动即注入失败。 |
-| `autoSave` | bool | `true` | 传给 `e.EnableAutoSave`——`AddPolicy`/`RemovePolicy` 是否回写 adapter/策略文件。 | `false` 却指望持久化 → 重载后变更丢失。 |
+| `auto-save` | bool | `true` | 传给 `e.EnableAutoSave`——`AddPolicy`/`RemovePolicy` 是否回写 adapter/策略文件。 | `false` 却指望持久化 → 重载后变更丢失。 |
 
 ⚠ 耦合:`adapter` 与 `policy` 是互斥的存储选择——两者都设即 fail-fast 启动错误
 (`casbin: `policy` and `adapter` are mutually exclusive`)。
@@ -275,7 +275,7 @@ tag `app-def`,starter.go:57),失败时一条 Error。无运行期日志 tag、�
 | 改了 `policy` 文件但决策不变 | 策略只在构造期加载一次;没配 watcher | 对 bean 调 `LoadPolicy()`,或配 watcher 做热更新。 |
 | 启动失败:`policy` and `adapter` are mutually exclusive | `policy` 与 `adapter` 同时设置 | 只保留一个存储源,删掉另一个 key。 |
 | 多实例:一台的策略变更不传播 | watcher 回调只在变更方显式 `Update()` 时重载 | 确保变更实例在 `SavePolicy`/`AddPolicy` 后调 `watcher.Update()`(上游 watcher 语义)。 |
-| `AddPolicy` 返回 ok 但重启后丢失 | `autoSave=false` | 设 `spring.casbin.<name>.autoSave=true` 或显式 `SavePolicy()`。 |
+| `AddPolicy` 返回 ok 但重启后丢失 | `autoSave=false` | 设 `spring.casbin.<name>.auto-save==true` 或显式 `SavePolicy()`。 |
 | prod 里 bean 没构建,单测正常 | Service 非 root 可达(无 Export/注入方) | `gs.Provide(&S{}).Export(gs.As[gs.Rooter]())`——见 root-reachable bean 约定。 |
 
 ## 6. 设计体检表

@@ -22,23 +22,22 @@ import (
 	"testing"
 	"time"
 
-	"go-spring.org/cloud/governance/capability/source"
-	admissionplane "go-spring.org/cloud/governance/controlplane/admission"
-	loadbalanceplane "go-spring.org/cloud/governance/controlplane/loadbalance"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/cloud/traffic"
-
 	"github.com/gocql/gocql"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/ratelimit"
+	"go-spring.org/cloud/governance/capability/source"
+	admissionplane "go-spring.org/cloud/governance/controlplane/admission"
+	loadbalanceplane "go-spring.org/cloud/governance/controlplane/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/inbound/admission"
 	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	observability "go-spring.org/cloud/governance/dataplane/outbound/observe"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -340,6 +339,61 @@ func TestInnerQueryReorganize(t *testing.T) {
 	assert.Error(t, wrapped.Exec(context.Background())).Nil()
 	assert.That(t, cap.ops).Equal([]string{"exec"})
 	assert.That(t, tail.execs).Equal(1)
+}
+
+// TestQueryChainingStaysGuarded pins the no-embedding rule: every configurator
+// hands back the wrapper with its chain intact, so a chained call still runs
+// through the guarded layer; the settings land on the raw statement, reachable
+// only through Raw().
+func TestQueryChainingStaysGuarded(t *testing.T) {
+	c := NewClient(nil, Config{Hosts: []string{"127.0.0.1"}}, newTestCenter(t))
+	tail := &fakeTail{}
+	cap := &captureExec{next: c.exec}
+
+	q := &Query{raw: &gocql.Query{}, stmt: "SELECT 1"}
+	q.InnerQuery = NewGuardQuery(tail, cap, "cassandra:test", q.stmt, testProp)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	chained := q.Consistency(gocql.Quorum).PageSize(10).Idempotent(true).Bind(7).WithContext(ctx)
+	assert.That(t, chained).Same(q) // same wrapper, same InnerQuery chain
+
+	assert.Error(t, chained.Exec()).Nil()
+	assert.That(t, cap.ops).Equal([]string{"exec"})
+	assert.That(t, tail.execs).Equal(1)
+
+	assert.That(t, chained.GetConsistency()).Equal(gocql.Quorum)
+	assert.That(t, chained.IsIdempotent()).True()
+	assert.That(t, chained.context()).Same(ctx)
+	assert.That(t, chained.Raw().Context()).Same(ctx) // the settings landed on the raw statement
+}
+
+// TestBatchGuarded proves a batch is one governed call: the identity "batch"
+// reaches the executor explicitly, the round's context is staged on the batch
+// the call runs, and a rejection never runs the batch.
+func TestBatchGuarded(t *testing.T) {
+	c := NewClient(nil, Config{Hosts: []string{"test"}}, newTestCenter(t))
+	cap := &captureExec{next: newGuardedExec(t, ratelimit.Policy{Limiter: ratelimit.TokenBucketAlgorithm, RateLimit: 1, Burst: 1})}
+	c.exec = cap
+
+	batch := &gocql.Batch{}
+	runs := 0
+	_, err := runBatch(c, batch, func(ctx context.Context, b *gocql.Batch) (struct{}, error) {
+		runs++
+		assert.That(t, b).NotSame(batch) // a shallow copy, the caller's batch is untouched
+		assert.That(t, b.Context()).Same(ctx)
+		assert.That(t, ctx).NotSame(batch.Context()) // the round's ctx, not the batch's own
+		return struct{}{}, nil
+	})
+	assert.Error(t, err).Nil()
+
+	_, err = runBatch(c, batch, func(context.Context, *gocql.Batch) (struct{}, error) {
+		runs++
+		return struct{}{}, nil
+	})
+	assert.Error(t, err).Is(chain.ErrRateLimited)
+	assert.That(t, cap.ops).Equal([]string{"batch", "batch"})
+	assert.That(t, runs).Equal(1)
 }
 
 // mustLbManager builds the load-balancing authority the test's runtime needs.

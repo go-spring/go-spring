@@ -21,7 +21,7 @@ import (
 
 	"github.com/gogf/gf/v2/net/gtcp"
 	"go-spring.org/spring/gs"
-	goframetcp "go-spring.org/starter-goframe/tcp"
+	StarterGoFrameTCP "go-spring.org/starter-goframe/tcp"
 )
 
 func init() {
@@ -31,7 +31,7 @@ func init() {
 	// a gs.Server; this bean is the only wiring the application supplies — the
 	// listen/register lifecycle and log bridge live in the starter now (they used
 	// to be the deleted provider/server.go).
-	gs.Provide(func() goframetcp.ServiceRegister {
+	gs.Provide(func() StarterGoFrameTCP.ServiceRegister {
 		return func(s *gtcp.Server) {
 			s.SetHandler(echoHandler)
 		}

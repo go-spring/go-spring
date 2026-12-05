@@ -19,7 +19,7 @@
 // trace context carried in the message headers. The direction beans themselves
 // live in publisher.go and consumer.go.
 
-package StarterNats
+package StarterNATS
 
 import (
 	"context"

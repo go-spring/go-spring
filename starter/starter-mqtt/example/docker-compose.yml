@@ -5,3 +5,13 @@ services:
     command: ["mosquitto", "-c", "/mosquitto-no-auth.conf"]
     ports:
       - "127.0.0.1:1883:1883"
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    container_name: mqtt-jaeger
+    profiles: ["otel"]
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4317:4317"

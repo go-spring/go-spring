@@ -29,6 +29,7 @@ package main
 
 import (
 	"fmt"
+	"fullstack/internal/serverspan"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -39,15 +40,11 @@ import (
 	"github.com/gin-gonic/gin"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
-	StarterGin "go-spring.org/starter-gin"
-
-	"fullstack/internal/serverspan"
-
-	// Actuator management server (probes) + otel (tracing/metrics + log link).
 	_ "go-spring.org/starter-actuator"
-	// Register this instance into Consul on ready, deregister on shutdown.
 	_ "go-spring.org/starter-discovery-consul"
+	StarterGin "go-spring.org/starter-gin"
+	// Actuator management server (probes) + otel (tracing/metrics + log link).
+	// Register this instance into Consul on ready, deregister on shutdown.
 )
 
 // bizTag routes this service's log lines under a business tag so they are easy

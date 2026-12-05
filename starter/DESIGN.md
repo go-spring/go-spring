@@ -15,6 +15,12 @@ not belong here.
 
 - **One starter, one Go module.** Each starter owns its own module and dependency
   graph, so a Redis app never pulls in Kafka's transitive dependencies.
+- **Package names are UpperCamelCase.** A starter name merges several words
+  (`starter-discovery-nacos`); lower-case concatenation gives no word boundary, so
+  the package is `StarterDiscoveryNacos` — a deliberate departure from Go's
+  lower-case package convention. Initialisms stay upper-case
+  (`StarterHTTPServer`, `StarterMQTT`); the import path is the directory name and
+  is unaffected.
 - **Component starters are the one importable kind.** A module under `starter/`
   that owns a third-party CONNECTION adapter shared by several capability
   starters (`starter-etcd`, `starter-nacos`, `starter-consul`, `starter-k8s`, ...
@@ -24,8 +30,9 @@ not belong here.
   capability policy — lease TTLs, document keys, probe switches — stays in the
   capability starter, which still owns and closes its own client.
 - **Fixed file skeleton.** A starter directory contains `starter.go` (bean
-  registration + lifecycle), `config.go` (the bound `Config` struct and any
-  driver registry), `README.md` / `README_CN.md`, and an `example/` module that
+  registration + lifecycle, including the `starter.Component(...)` declaration),
+  `config.go` (the bound `Config` struct and any driver registry),
+  `README.md` / `README_CN.md`, and an `example/` module that
   exists for smoke tests and integration only — no `build.sh` / `bootstrap.sh` /
   deployment scaffolding, only `check.sh` / `gen.sh` / source. Config-provider
   starters (§2.5) vary this: they carry `provider.go` instead of `config.go`
@@ -33,7 +40,10 @@ not belong here.
   string), and their smoke module is `example-config/`.
 - **Every `init()` lives in `starter.go`.** Registration is the starter's entry
   point, so it must be readable in one place: no other file in the package
-  declares an `init()`. The per-capability files (`config.go`, `client.go`,
+  declares an `init()`. A component is declared and registered there in one
+  call, `starter.Component("name", ...)`, next to the bean registration. `gs-schema`
+  reads the declaration statically and cross-checks it against the bindings;
+  the actuator reads the registry at runtime. The per-capability files (`config.go`, `client.go`,
   `observe.go`, ...) hold types, constructors and helpers — the implementation —
   never a registration. A module with nothing to register (a pure library such
   as `starter-http-server`, or `starter-gorm`, whose registration runs from each

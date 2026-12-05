@@ -36,8 +36,8 @@ import _ "go-spring.org/starter-swagger"
 Add Swagger configuration in your project's [configuration file](example/conf/app.properties):
 
 ```properties
-spring.swagger.specFile=openapi.json
-spring.swagger.basePath=/swagger
+spring.swagger.spec-file=openapi.json
+spring.swagger.base-path=/swagger
 spring.swagger.title=My API Docs
 ```
 

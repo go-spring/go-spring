@@ -18,14 +18,12 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/log"
@@ -33,15 +31,7 @@ import (
 	StarterLuaFilter "go-spring.org/starter-lua-filter"
 )
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
 	// Provide a *gs.HttpServeMux whose handler is the business mux wrapped by
 	// the "guard" Lua filter. Because gs registers the default HttpServeMux only
 	// when none is present, this custom one wins and every request passes
@@ -58,20 +48,10 @@ func main() {
 		return &gs.HttpServeMux{Handler: guard.Wrap(mux)}
 	}, gs.TagArg("guard"))
 
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest()
-		}()
-	} else {
-
-		// Run the Go-Spring application.
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest()
+	}, "Follow the README commands in another terminal.")
 
 	// Example usage:
 	//
@@ -135,7 +115,6 @@ end
 	}
 
 	fmt.Println("Response from server: lua filter allowed /hello, blocked /admin, then blocked /hello after hot reload")
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // do issues a request and returns status, the X-Lua-Filter response header, and

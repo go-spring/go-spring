@@ -26,10 +26,17 @@ import (
 	"go-spring.org/cloud/security"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("thrift",
+		starter.Kind("thrift"),
+		starter.Claims("${spring.thrift.server}", ""),
+		starter.Config[Config](),
+	)
 	gs.Provide(
 		NewSimpleThriftServer,
 		gs.IndexArg(0, gs.TagArg("${spring.thrift.server}")),
@@ -59,10 +66,10 @@ type Config struct {
 	Enabled bool `value:"${enabled:=true}"`
 
 	Addr          string             `value:"${addr}" expr:"$ != ''"`
-	ClientTimeout time.Duration      `value:"${clientTimeout:=0}"`
+	ClientTimeout time.Duration      `value:"${client-timeout:=0}"`
 	Protocol      string             `value:"${protocol:=binary}"`
 	Transport     string             `value:"${transport:=none}"`
-	BufferSize    int                `value:"${bufferSize:=4096}"`
+	BufferSize    int                `value:"${buffer-size:=4096}"`
 	TLS           security.TLSConfig `value:"${tls}"`
 	Observer      ObserverConfig     `value:"${observer}"`
 }

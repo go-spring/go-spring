@@ -5,12 +5,11 @@
 package gozero_restsvr
 
 import (
+	"GS_PROJECT_MODULE/idl/gozero-rest/handler"
+	"GS_PROJECT_MODULE/internal/api/server/gozero-restsvr/middleware"
 	"context"
 	"fmt"
 	"net/http"
-
-	"GS_PROJECT_MODULE/idl/gozero-rest/handler"
-	"GS_PROJECT_MODULE/internal/api/server/gozero-restsvr/middleware"
 
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"

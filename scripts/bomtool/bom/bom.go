@@ -32,11 +32,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"go-spring.org/stdlib/errutil"
 	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/semver"
 	"gopkg.in/yaml.v3"
-
-	"go-spring.org/stdlib/errutil"
 )
 
 // InternalPrefix is the module-path prefix of the workspace's own modules.

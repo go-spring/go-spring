@@ -17,7 +17,7 @@
 // config.go is the config concept: Per-direction config bound under
 // ${spring.messaging.publisher|consumer.<name>}.* (with backend=nats).
 
-package StarterNats
+package StarterNATS
 
 import (
 	"time"
@@ -82,6 +82,10 @@ type ConnConfig struct {
 	// surfacing misconfiguration early. Default is false: a backend that is not
 	// up yet must not block the application from starting; connectivity problems
 	// surface on first use instead. Set true to restore fail-fast behaviour.
+	//
+	// The check is IsConnected(), no I/O of its own: the budget was spent by
+	// nats.Connect (its Timeout option), so there is nothing for a ctx to bound;
+	// that is why there is no `ping-timeout` key here.
 	Ping bool `value:"${ping:=false}"`
 }
 

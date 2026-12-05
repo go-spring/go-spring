@@ -66,7 +66,7 @@ import (
     "github.com/apache/pulsar-client-go/pulsar"
     "go-spring.org/cloud/messaging"
     "go-spring.org/spring/gs"
-    StarterPulsar "go-spring.org/starter-pulsar"
+    "go-spring.org/starter-pulsar"
 )
 
 func init() {

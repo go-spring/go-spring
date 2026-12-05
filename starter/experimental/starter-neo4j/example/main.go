@@ -14,42 +14,40 @@
  * limitations under the License.
  */
 
+// Command example is starter-neo4j's example: Cypher CRUD + custom Driver
+// bean, plus discovery, outbound rate-limit governance, actuator health
+// probes, and OTel always on with "otel" profile export to Jaeger.
 package main
 
 import (
 	"context"
-	"flag"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
 	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	_ "go-spring.org/starter-actuator"
 	StarterNeo4j "go-spring.org/starter-neo4j"
+	_ "go-spring.org/starter-otel"
+	otelsmoke "go-spring.org/starter-otel/smoke"
 )
 
 func init() {
-	// Override the bundled default assembly with our own Driver BEAN. It is one
-	// bean, so no gs.Module / conf.Bind is needed. Every client under
-	// ${spring.neo4j} is built through it; the starter falls back to its
-	// DefaultDriver only when no Driver bean is present.
+	// Custom Driver bean overriding the bundled DefaultDriver.
 	gs.Provide(func() StarterNeo4j.Driver {
 		return AnotherNeo4jDriver{}
 	}).Caller(1)
 }
 
-// AnotherNeo4jDriver is a custom implementation of the Driver interface. It
-// is provided as a Driver BEAN (see init). Because a Driver bean is
-// process-wide, this override delegates to the bundled default assembly
-// ([StarterNeo4j.DefaultDriver]) so per-instance behavior (static URI or
-// service discovery) is preserved — it exists to prove the override is
-// injected, not to change assembly.
 type AnotherNeo4jDriver struct {
 	StarterNeo4j.DefaultDriver
 }
@@ -64,179 +62,140 @@ type Service struct {
 	DiscNeo4j *StarterNeo4j.Client `autowire:"disc"`
 }
 
-// query runs a Cypher statement and returns the eager result.
 func (s *Service) query(ctx context.Context, cypher string, params map[string]any) (*neo4j.EagerResult, error) {
-	return neo4j.ExecuteQuery(ctx, s.Neo4j, cypher, params, neo4j.EagerResultTransformer)
+	return StarterNeo4j.ExecuteQuery(ctx, s.Neo4j, cypher, params, neo4j.EagerResultTransformer)
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-	// Every client is built through the Driver bean registered in init
-	// (AnotherNeo4jDriver); check its CreateClient log at startup.
-
-	// Here `s` is not referenced by any other object,
-	// so we need to register it as a root object.
 	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
 
-	// Define a handler to create a Person node.
-	http.HandleFunc("/create", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		_, err := s.query(r.Context(),
-			"MERGE (p:Person {name: $name}) SET p.age = $age RETURN p",
-			map[string]any{"name": "alice", "age": 30})
-		if err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		_, _ = w.Write([]byte("OK"))
-	})
-
-	// Define a handler to read a Person node's age.
-	http.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		res, err := s.query(r.Context(),
-			"MATCH (p:Person {name: $name}) RETURN p.age AS age",
-			map[string]any{"name": "alice"})
-		if err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		if len(res.Records) == 0 {
-			_, _ = w.Write([]byte("not found"))
-			return
-		}
-		age, _ := res.Records[0].Get("age")
-		_, _ = w.Write([]byte(fmt.Sprintf("%v", age)))
-	})
-
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-
-		// Run the Go-Spring application.
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
-
-	// Example usage:
-	//
-	// ~ curl http://127.0.0.1:9090/create
-	// OK%
-	// ~ curl http://127.0.0.1:9090/get
-	// 30%
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest(svrBean.Interface().(*Service))
+	}, "curl http://127.0.0.1:9370/readyz")
 }
 
 func runTest(s *Service) {
-	ctx := context.Background()
+	neo4jCRUD(s)
+	discoveryAndGovernance(s.DiscNeo4j)
+	health()
+	observability()
+}
 
-	// Feature 0: readiness probe — verify connectivity before exercising queries.
+func neo4jCRUD(s *Service) {
+	ctx := context.Background()
 	if err := StarterNeo4j.HealthCheck(ctx, s.Neo4j); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "HealthCheck failed")
-		os.Exit(1)
+		fail("HealthCheck: %v", err)
 	}
 
-	// Feature 1: CREATE / MERGE a node with properties.
 	if _, err := s.query(ctx,
 		"MERGE (p:Person {name: $name}) SET p.age = $age RETURN p",
 		map[string]any{"name": "alice", "age": 30}); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "MERGE failed")
-		os.Exit(1)
+		fail("MERGE: %v", err)
 	}
 
-	// Feature 2: MATCH the node back and verify its property.
 	res, err := s.query(ctx,
 		"MATCH (p:Person {name: $name}) RETURN p.age AS age",
 		map[string]any{"name": "alice"})
 	if err != nil || len(res.Records) == 0 {
-		log.Error(ctx, log.TagAppDef, err, "MATCH failed", log.Any("err", err), log.Int("records", len(res.Records)))
-		os.Exit(1)
+		fail("MATCH: err=%v records=%d", err, len(res.Records))
 	}
 	age, _ := res.Records[0].Get("age")
 	if age != int64(30) {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("age expected 30, got %v", age), "age expected 30", log.Any("age", age))
-		os.Exit(1)
+		fail("age expected 30, got %v", age)
 	}
 
-	// Feature 3: create a relationship then count it.
 	if _, err := s.query(ctx,
 		"MERGE (a:Person {name: $a}) MERGE (b:Person {name: $b}) MERGE (a)-[:KNOWS]->(b)",
 		map[string]any{"a": "alice", "b": "bob"}); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "relationship MERGE failed")
-		os.Exit(1)
+		fail("relationship MERGE: %v", err)
 	}
 	res, err = s.query(ctx,
 		"MATCH (:Person {name: $a})-[r:KNOWS]->(:Person {name: $b}) RETURN count(r) AS c",
 		map[string]any{"a": "alice", "b": "bob"})
 	if err != nil || len(res.Records) == 0 {
-		log.Error(ctx, log.TagAppDef, err, "relationship count failed: err")
-		os.Exit(1)
+		fail("relationship count: err=%v", err)
 	}
 	count, _ := res.Records[0].Get("c")
 	if count != int64(1) {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("relationship count expected 1, got %v", count), "relationship count expected 1", log.Any("count", count))
-		os.Exit(1)
+		fail("relationship count expected 1, got %v", count)
 	}
 
-	// Cleanup: remove the nodes created by this test.
 	if _, err := s.query(ctx,
 		"MATCH (p:Person) WHERE p.name IN $names DETACH DELETE p",
 		map[string]any{"names": []any{"alice", "bob"}}); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "cleanup failed")
-		os.Exit(1)
+		fail("cleanup: %v", err)
 	}
+	fmt.Printf("neo4j: MERGE/MATCH/Relationship OK (age=%v knows=%v)\n", age, count)
+}
 
-	fmt.Println("Response from server: age:", age, "knows:", count)
-
-	// Feature 4: the discovery-backed client. Its routing seed was spliced in
-	// from the registered discovery backend (service-name=neo4j-cluster) at
-	// startup, not taken from conf's dummy host, so a successful query proves
-	// discovery is wired. The driver then owns server selection via its routing
-	// table; discovery only remains as the router-refresh fallback.
-	discRes, err := neo4j.ExecuteQuery(ctx, s.DiscNeo4j,
-		"RETURN 1 AS ok", nil, neo4j.EagerResultTransformer)
+func discoveryAndGovernance(c *StarterNeo4j.Client) {
+	ctx := context.Background()
+	discRes, err := StarterNeo4j.ExecuteQuery(ctx, c, "RETURN 1 AS ok", nil, neo4j.EagerResultTransformer)
 	if err != nil || len(discRes.Records) == 0 {
-		log.Error(ctx, log.TagAppDef, err, "discovery query failed: err")
-		os.Exit(1)
+		fail("discovery query: %v", err)
 	}
 	ok, _ := discRes.Records[0].Get("ok")
 	if ok != int64(1) {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("discovery query expected 1, got %v", ok), "discovery query expected 1", log.Any("ok", ok))
-		os.Exit(1)
+		fail("discovery query expected 1, got %v", ok)
 	}
-	fmt.Println("Response from discovered server: ok:", ok)
+	fmt.Printf("discovery: neo4j resolved via backend -> ok=%v\n", ok)
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	var admitted, rejected int
+	for range 15 {
+		_, err := StarterNeo4j.ExecuteQuery(ctx, c, "RETURN 1", nil, neo4j.EagerResultTransformer)
+		switch {
+		case err == nil:
+			admitted++
+		case errors.Is(err, chain.ErrRateLimited):
+			rejected++
+		default:
+			fail("governance RETURN 1: %v", err)
+		}
+	}
+	if rejected == 0 {
+		fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
+	}
+	fmt.Printf("governance: rate limit admitted=%d rejected=%d\n", admitted+1, rejected)
 }
 
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------
+func health() {
+	const base = "http://127.0.0.1:9370"
+	mustStatus(base+"/health", http.StatusOK)
+	mustStatus(base+"/readyz", http.StatusOK)
+	fmt.Println("health: actuator probes UP (neo4j health.Indicator aggregated)")
+}
 
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
+func observability() {
+	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "neo4j-example"); err != nil {
+		fail("%v", err)
+	}
+}
+
+func mustStatus(url string, want int) {
+	resp, err := http.Get(url)
+	if err != nil {
+		fail("request %s: %v", url, err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != want {
+		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
+	}
+}
+
+func fail(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
+	os.Exit(1)
+}
+
 func init() {
 	var execDir string
 	_, filename, _, ok := runtime.Caller(0)
 	if ok {
 		execDir = filepath.Dir(filename)
 	}
-	err := os.Chdir(execDir)
-	if err != nil {
+	if err := os.Chdir(execDir); err != nil {
 		panic(err)
 	}
 	workDir, err := os.Getwd()

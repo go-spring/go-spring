@@ -1,0 +1,31 @@
+services:
+  mysql:
+    image: mysql:8
+    container_name: starter-seata-mysql
+    ports:
+      - "127.0.0.1:3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: "123456"
+      MYSQL_DATABASE: "seata_example"
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_general_ci"]
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p123456"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  seata:
+    image: apache/seata-server:2.1.0
+    container_name: starter-seata-server
+    ports:
+      - "127.0.0.1:8091:8091"
+    environment:
+      # File storage keeps the example self-contained: no server-side DB to
+      # configure for the TC's own transaction log.
+      SEATA_MODE: file
+      SEATA_IP: 127.0.0.1
+      SEATA_PORT: "8091"
+    depends_on:
+      mysql:
+        condition: service_healthy

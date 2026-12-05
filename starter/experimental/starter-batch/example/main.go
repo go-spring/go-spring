@@ -33,28 +33,24 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/experimental/batch"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
 	StarterBatch "go-spring.org/starter-batch"
-
+	_ "go-spring.org/starter-batch-redis"
+	_ "go-spring.org/starter-redigo"
 	// Blank-import the redis client starter (publishes *gredis.Client under
 	// spring.redis.<name>) and the redis-backed batch repository (contributes
 	// a batch.JobRepository under spring.batch-repository.<name>). Sibling
 	// modules resolve through the go.work workspace with no require directives.
-	_ "go-spring.org/starter-batch-redis"
-	_ "go-spring.org/starter-redigo"
 )
 
 const (
@@ -151,33 +147,17 @@ type Runner struct {
 	Client   *gredis.Client         `autowire:"cache"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
 	gs.Provide(&reconcileJob{}).
 		Name(jobName).
 		Export(gs.As[StarterBatch.JobDefinition]())
 
 	runnerBean := gs.Provide(&Runner{}).Export(gs.As[gs.Rooter]())
 
-	if !*manual {
-		go func() {
-			time.Sleep(500 * time.Millisecond)
-			runTest(runnerBean.Interface().(*Runner))
-		}()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest(runnerBean.Interface().(*Runner))
+	}, "Follow the README commands in another terminal.")
 }
 
 func runTest(r *Runner) {
@@ -225,7 +205,6 @@ func runTest(r *Runner) {
 
 	fmt.Printf("Completed: read=%d write=%d SCARD=%d (no item reprocessed)\n", se.ReadCount, se.WriteCount, card)
 	fmt.Println("starter-batch smoke test passed")
-	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 func fail(ctx context.Context, format string, args ...any) {

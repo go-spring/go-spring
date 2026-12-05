@@ -1,24 +1,27 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.swagger",
-  "type": "object",
   "properties": {
-    "basePath": {
-      "type": "string",
-      "default": "/swagger"
+    "asset-base-url": {
+      "default": "https://unpkg.com/swagger-ui-dist@5",
+      "description": "AssetBaseURL is the CDN base that serves swagger-ui-bundle.js and swagger-ui.css. Pin a major version so a breaking UI release cannot silently change the page. Point it at a self-hosted mirror in air-gapped environments.",
+      "type": "string"
     },
-    "specFile": {
-      "type": "string",
-      "default": "openapi.json"
+    "base-path": {
+      "default": "/swagger",
+      "description": "BasePath is the subtree the UI is mounted under. Its trailing slash is normalized in NewUI so the endpoint claims the whole subtree (\"/swagger/\", \"/swagger/index.html\", \"/swagger/openapi.json\").",
+      "type": "string"
+    },
+    "spec-file": {
+      "default": "openapi.json",
+      "description": "SpecFile is the path to the OpenAPI document produced by `gs-http-gen --openapi` (default openapi.json). It is read once at startup so a missing or unreadable spec fails fast rather than 404ing after the app is live.",
+      "type": "string"
     },
     "title": {
-      "type": "string",
-      "default": "API Documentation"
-    },
-    "assetBaseURL": {
-      "type": "string",
-      "default": "https://unpkg.com/swagger-ui-dist@5",
-      "description": "unpkg.com/swagger-ui-dist@5}\"`"
+      "default": "API Documentation",
+      "description": "Title is the browser tab title of the docs page.",
+      "type": "string"
     }
-  }
+  },
+  "title": "spring.swagger",
+  "type": "object"
 }

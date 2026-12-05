@@ -35,8 +35,8 @@ import _ "go-spring.org/starter-swagger"
 在项目的[配置文件](example/conf/app.properties)中添加 Swagger 配置:
 
 ```properties
-spring.swagger.specFile=openapi.json
-spring.swagger.basePath=/swagger
+spring.swagger.spec-file=openapi.json
+spring.swagger.base-path=/swagger
 spring.swagger.title=My API Docs
 ```
 

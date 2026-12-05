@@ -4,10 +4,9 @@
 package kitex_thriftsvr
 
 import (
-	"context"
-
 	svc "GS_PROJECT_MODULE/idl/kitex-thrift/kitex_gen/svc"
 	"GS_PROJECT_MODULE/internal/api/server/kitex-thriftsvr/middleware"
+	"context"
 
 	"go-spring.org/spring/gs"
 )

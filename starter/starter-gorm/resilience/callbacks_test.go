@@ -18,6 +18,7 @@ package gormresilience
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 	"time"
@@ -25,10 +26,12 @@ import (
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/stdlib/testing/assert"
 	"gorm.io/gorm"
+	"gorm.io/gorm/callbacks"
+	"gorm.io/gorm/clause"
+	"gorm.io/gorm/schema"
 )
 
 func newExec(t *testing.T, p any) chain.Executor {
@@ -196,4 +199,130 @@ func TestRunGuardRateLimitRejects(t *testing.T) {
 	err := runGuard(context.Background(), exec, chain.Operation{Service: "svc"}, nil, stub)
 	assert.Error(t, err).Is(chain.ErrRateLimited)
 	assert.That(t, ran).Equal(1) // the rejected call never reached the stub
+}
+
+// retryableErr is a transient failure in the chain's vocabulary: ShouldRetry
+// asks the error itself, so the fake pool's failure must answer "yes".
+type retryableErr struct{ error }
+
+func (retryableErr) Retryable() bool { return true }
+
+// failingPool is a gorm.ConnPool whose every statement fails transiently and
+// is counted, so a test can tell one attempt from a retried one.
+type failingPool struct{ calls int }
+
+func (p *failingPool) PrepareContext(context.Context, string) (*sql.Stmt, error) {
+	return nil, retryableErr{errors.New("prepare reset")}
+}
+func (p *failingPool) ExecContext(context.Context, string, ...interface{}) (sql.Result, error) {
+	p.calls++
+	return nil, retryableErr{errors.New("exec reset")}
+}
+func (p *failingPool) QueryContext(context.Context, string, ...interface{}) (*sql.Rows, error) {
+	p.calls++
+	return nil, retryableErr{errors.New("query reset")}
+}
+func (p *failingPool) QueryRowContext(context.Context, string, ...interface{}) *sql.Row {
+	p.calls++
+	return nil
+}
+
+// failingDialector hands gorm the failingPool and the default callbacks a real
+// dialect would register (gorm itself registers none — that is the dialector's
+// job); the tests only ever run Raw, so the migrator/quote/explain halves are
+// never consulted.
+type failingDialector struct{ pool gorm.ConnPool }
+
+func (d failingDialector) Name() string { return "failing" }
+func (d failingDialector) Initialize(db *gorm.DB) error {
+	db.ConnPool = d.pool
+	callbacks.RegisterDefaultCallbacks(db, &callbacks.Config{})
+	return nil
+}
+func (d failingDialector) Migrator(*gorm.DB) gorm.Migrator                     { return nil }
+func (failingDialector) BindVarTo(clause.Writer, *gorm.Statement, interface{}) {}
+func (failingDialector) QuoteTo(clause.Writer, string)                         {}
+func (failingDialector) Explain(string, ...interface{}) string                 { return "" }
+func (failingDialector) DataTypeOf(*schema.Field) string                       { return "" }
+func (failingDialector) DefaultValueOf(*schema.Field) clause.Expression {
+	return nil
+}
+
+// newFailingDB opens gorm over the counting failing pool with the resilience
+// wrapper installed and a two-attempt retry policy, so a plain call runs twice.
+func newFailingDB(t *testing.T, opts ...Option) (*gorm.DB, *failingPool) {
+	t.Helper()
+	pool := &failingPool{}
+	db, err := gorm.Open(failingDialector{pool}, &gorm.Config{DryRun: false, DisableAutomaticPing: true})
+	assert.Error(t, err).Nil("gorm open")
+	exec := newExec(t, resilience.TimeoutRetry{Retry: resilience.Retry{MaxRetries: 2}})
+	t.Cleanup(func() { _ = exec.Close() })
+	opFor := func(*gorm.DB, string) chain.Operation { return chain.Operation{Service: "svc"} }
+	assert.Error(t, ApplyCallbacks(db, exec, "svc", opFor, opts...)).Nil("apply callbacks")
+	return db, pool
+}
+
+// TestApplyCallbacksRetriesByPolicy is the baseline NoRetryWhen is measured
+// against: under a retry policy a transient failure is re-run, so the pool
+// sees more than one attempt.
+func TestApplyCallbacksRetriesByPolicy(t *testing.T) {
+	db, pool := newFailingDB(t)
+	assert.Error(t, db.Exec("UPDATE t SET a = 1").Error).NotNil()
+	assert.That(t, pool.calls).Equal(3) // 1 + MaxRetries
+}
+
+// TestApplyCallbacksNoRetryWhenRunsOnce proves the per-DB guard: when the
+// predicate answers true for the call's context, the wrapper marks it
+// NoRetry, so the same transient failure runs exactly once — the side effect
+// (a branch registered with a coordinator, a message published) is never
+// repeated by a retry the label's policy would otherwise allow.
+func TestApplyCallbacksNoRetryWhenRunsOnce(t *testing.T) {
+	db, pool := newFailingDB(t, NoRetryWhen(func(context.Context) bool { return true }))
+	assert.Error(t, db.Exec("UPDATE t SET a = 1").Error).NotNil()
+	assert.That(t, pool.calls).Equal(1)
+}
+
+// TestApplyCallbacksNoRetryWhenIsPerCall proves the predicate is asked per
+// call: a false answer leaves the policy in charge, so the retry still runs.
+func TestApplyCallbacksNoRetryWhenIsPerCall(t *testing.T) {
+	db, pool := newFailingDB(t, NoRetryWhen(func(context.Context) bool { return false }))
+	assert.Error(t, db.Exec("UPDATE t SET a = 1").Error).NotNil()
+	assert.That(t, pool.calls).Equal(3)
+}
+
+// TestApplyCallbacksRowContextSurvivesReturn proves gorm:row passes a context
+// whose cancellation follows the caller's context rather than the attempt's
+// per-round timeout: QueryRowContext returns an unconsumed *sql.Row, so a
+// context cancelled on callback return would asynchronously close it before
+// Scan runs.
+func TestApplyCallbacksRowContextSurvivesReturn(t *testing.T) {
+	var seenCtx context.Context
+	pool := &rowCapturePool{onQueryRow: func(ctx context.Context) { seenCtx = ctx }}
+	db, err := gorm.Open(failingDialector{pool}, &gorm.Config{DryRun: false, DisableAutomaticPing: true})
+	assert.Error(t, err).Nil("gorm open")
+	exec := newExec(t, resilience.TimeoutRetry{Timeout: time.Second})
+	t.Cleanup(func() { _ = exec.Close() })
+	opFor := func(*gorm.DB, string) chain.Operation { return chain.Operation{Service: "svc"} }
+	assert.Error(t, ApplyCallbacks(db, exec, "svc", opFor)).Nil("apply callbacks")
+
+	callerCtx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	_ = db.WithContext(callerCtx).Raw("SELECT 1").Row()
+
+	assert.That(t, seenCtx != nil).True()
+	assert.Error(t, seenCtx.Err()).Nil("row context must still be live for Scan after callback returns")
+	cancel()
+	assert.Error(t, seenCtx.Err()).Is(context.Canceled)
+}
+
+type rowCapturePool struct {
+	failingPool
+	onQueryRow func(context.Context)
+}
+
+func (p *rowCapturePool) QueryRowContext(ctx context.Context, _ string, _ ...any) *sql.Row {
+	if p.onQueryRow != nil {
+		p.onQueryRow(ctx)
+	}
+	return nil
 }

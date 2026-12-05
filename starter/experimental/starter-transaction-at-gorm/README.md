@@ -5,8 +5,10 @@
 `starter-transaction-at-gorm` contributes the **AT (Automatic Transaction)**
 distributed-transaction capability defined in
 [`go-spring.org/cloud/experimental/transaction/at`](../../../cloud/experimental/transaction/at) to a
-Go-Spring application, backed by [gorm](https://gorm.io). It is equivalent to
-**Seata AT**, reached without replicating Seata's TC/TM/RM roles.
+Go-Spring application, backed by [gorm](https://gorm.io). It is a single-process
+equivalent of **Seata AT** — same guarantees, no TC.
+
+To join participants in other processes under a real TC, use [starter-transaction-seata](../starter-transaction-seata) (and its `-gorm` sibling for AT datasources); the two do not mix — a context carries either this coordinator's XID or Seata's.
 
 AT's defining trait is **transparency**: you write no compensation code. A gorm
 plugin intercepts each DML statement, captures a *before-image* (and, for
@@ -58,11 +60,21 @@ The container now holds three beans:
 - a `gs.Runner` — the startup crash-recovery scan that rolls back the undo
   logs a previous run's crash left behind (see `recover-on-start` below).
 
+Optionally contribute a durable `transaction.Store` so the coordinator persists
+each global transaction's branches and its commit/rollback decision. Startup
+recovery then follows the recorded decision instead of always inferring
+rollback — required when the database is shared between processes:
+
+```go
+gs.Provide(func() transaction.Store { return atgorm.NewStore(db) })
+```
+
 ### 2. Enrol each database in AT
 
-For every `*gorm.DB` that should participate, migrate the undo-log table once and
-install the plugin with a distinct **resource id** (recorded in undo logs and
-lock keys). `coord` and `lock` are the beans above.
+For every `*gorm.DB` that should participate, migrate the AT tables once
+(`at_undo_log` and, for the optional global log, `at_global_log`) and install
+the plugin with a distinct **resource id** (recorded in undo logs and lock
+keys). `coord` and `lock` are the beans above.
 
 ```go
 if err := atgorm.Migrate(db); err != nil { ... }
@@ -128,10 +140,11 @@ from the SQL executed under the global transaction id on the context.
   connection as the business statement; only a surrounding local transaction
   makes the two commit atomically.
 - **Process-local.** The global lock and undo application are in-process — this
-  is a single-process AT equivalent, not a distributed Seata TC deployment.
+  is a single-process AT equivalent, not a Seata TC deployment (see
+  [starter-transaction-seata](../starter-transaction-seata) for that).
 - **Image fidelity.** Before/after images are JSON-encoded, so numeric columns
   round-trip through `float64` (the same trade-off as
-  `starter-transaction-saga-gorm`).
+  `starter-transaction-gorm`).
 
 ## Configuration
 
@@ -141,8 +154,7 @@ Bound under `${spring.transaction.at}` (shared with Saga and TCC under the
 | Key | Default | Description |
 |---|---|---|
 | `spring.transaction.at.enabled` | `true` | Turn the starter's beans on/off. |
-| `spring.transaction.at.tracing` | `true` | Emit an otel child span per branch phase (commit / rollback) on the globals `starter-otel` installs. No-op without it. |
-| `spring.transaction.at.recover-on-start` | `true` | Startup crash recovery: a gs.Runner scans every AT-enrolled database's `at_undo_log` and rolls back the undo logs a previous run's crash left between phase one and phase two. Set `false` when the database is shared between processes. |
+| `spring.transaction.at.recover-on-start` | `true` | Startup crash recovery. With a `transaction.Store` bean, the coordinator replays each global transaction's recorded decision (`at_global_log`); then a gs.Runner scans every AT-enrolled database's `at_undo_log` and rolls back whatever remains. Set `false` when reconciliation is handled externally. |
 
 ## License
 

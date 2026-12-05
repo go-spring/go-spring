@@ -1,8 +1,8 @@
 # starter-mongodb Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
-against the starter source (`starter.go`, `config.go`, `client.go`, `command.go`, `driver.go`,
-`health/health.go`) and the runnable examples ([example/](example/),
+against the starter source (`starter.go`, `config.go`, `client.go`, `run.go`, `driver.go`,
+`health.go`) and the runnable examples ([example/](example/),
 [example-otel/](example-otel/), [example-cloudnative/](example-cloudnative/),
 [example-load/](example-load/) — file:line spot-checks in brackets below). **MongoDB semantics
 and the mongo-driver v2 API are [the driver's own
@@ -12,8 +12,8 @@ below is go-spring's increment.
 **Activation**: any `spring.mongodb.*` key (the module is `OnProperty("spring.mongodb")`, a
 prefix check). The `spring.mongodb` prefix names the implementation, so every
 `spring.mongodb.<name>` entry is an instance and creates one `*StarterMongoDB.Client` bean
-named `<name>` (it embeds `*mongo.Client`, so the driver surface is promoted), plus a health
-indicator named `mongo:<name>`. There is no `backend` discriminator.
+named `<name>` — a governed wrapper over `*mongo.Client`, see §2 — plus a health indicator
+named `mongo:<name>`. There is no `backend` discriminator.
 
 ---
 
@@ -76,7 +76,7 @@ func init() {
 }
 ```
 
-**service.go** — inject the wrapper, use the full mongo-driver surface:
+**service.go** — inject the wrapper; every command is governed:
 
 ```go
 package service
@@ -85,14 +85,14 @@ import (
     "context"
 
     "go-spring.org/spring/gs"
-    StarterMongoDB "go-spring.org/starter-mongodb"
+    "go-spring.org/starter-mongodb"
     "go.mongodb.org/mongo-driver/v2/bson"
 )
 
 type Service struct {
-    // Always the wrapper type *StarterMongoDB.Client. It embeds
-    // *mongo.Client, so Database/Collection/StartSession/ping are promoted
-    // unchanged. It is NOT injectable as a bare *mongo.Client.
+    // Always the wrapper type *StarterMongoDB.Client: Database and
+    // Collection are wrapper types too, and each command method runs under
+    // the governance executor. It is NOT injectable as a bare *mongo.Client.
     Main *StarterMongoDB.Client `autowire:"a"`   // direct URI
     Disc *StarterMongoDB.Client `autowire:"disc"` // discovery (service-name)
 }
@@ -104,7 +104,7 @@ func init() {
             _, _ = coll.InsertOne(ctx, bson.M{"key": "k", "value": "v"})
             // The discovery client round-trips the same way; its address
             // came from the backend, not the (dummy) URI host.
-            _ = s.Disc.Database("test").RunCommand(ctx, bson.M{"ping": 1}).Err()
+            _, _ = s.Disc.Database("test").RunCommand(ctx, bson.M{"ping": 1})
         }
     })
 }
@@ -129,11 +129,20 @@ spring.mongodb.disc.uri=mongodb://nonexistent.invalid:27017/?directConnection=tr
 spring.mongodb.disc.service-name=mongo-cluster
 spring.mongodb.disc.server-selection-timeout=10s
 
-# --- governance: policy for the dial seam (rate-limit makes the dial
-#     protection observable; breaker/retry/timeout also apply) ---------------
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
-spring.resilience.driver=default
-spring.governance.client.resilience.rate-limit=5
+# --- governance ----------------------------------------------------------
+# Rules live in their own files, one per control-plane root, read by a file
+# source and HOT-RELOADED. The root that consumes a source must be imported
+# by the app (nothing aggregates the roots — the import graph is the scan):
+#
+#   import _ "go-spring.org/cloud/governance/controlplane/ratelimit"
+#
+# and the source is wired like example-cloudnative/source.go. A rule keys on
+# the instance's label ("mongodb:<service-name or uri>") and the server
+# command name (db.operation: insert, find, update, getMore, ...):
+#
+#   services[0].service=mongodb:mongodb://127.0.0.1:27017
+#   services[0].rules[0].action.exact=insert
+#   services[0].rules[0].rate-limit=5
 
 # --- actuator + otel --------------------------------------------------------
 spring.actuator.addr=:9370
@@ -141,7 +150,7 @@ spring.observability.service-name=demo
 spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 spring.observability.metrics.path=/metrics
 ```
 
@@ -151,14 +160,15 @@ collector on :4317 if you enable the trace exporter):
 ```bash
 go run .                          # boot fails fast if the server is unreachable (startup ping; needs ping=true, off by default)
 curl -s :9370/readyz | jq .       # components include "mongo:a" and "mongo:disc"
-curl -s :9090/metrics | grep db.client   # db.client.operation.duration / db.client.active_requests
+curl -s :9464/metrics | grep db.client   # the family's db.client.* series, db.system=mongodb
 grep _app_mongodb_access app.log | tail -3   # one access record per command
-# Jaeger UI (http://localhost:16686): spans named insert/find/ping, attr db.system=mongodb
+# Jaeger UI (http://localhost:16686): spans named find/insert/..., attr db.system=mongodb
 ```
 
 The [example-cloudnative](example-cloudnative/) flagship self-asserts this same set (health,
-direct + discovery round-trip, rate-limited dial burst, hot-reloaded config) and exits non-zero
-on failure — run its `check.sh` as the executable version of this section.
+direct + discovery round-trip, a per-command rate-limited insert burst — 40 concurrent
+InsertOne, 5 admitted and 35 rejected — and hot-reloaded config) and exits non-zero on failure;
+run its `check.sh` as the executable version of this section.
 
 ---
 
@@ -175,85 +185,94 @@ import starter-mongodb
               └─ Provide health.Indicator named "mongo:<name>", exported As[health.Indicator]
 
 gs.Run()
-  ├─ ctor newClient [starter.go:105]: ApplyURI → timeouts/pool/auth → tls.Build
-  │   → read the injected authorities off the *governance.Runtime (variable center):
-  │     center.ResilienceClient() / center.FaultClient() / center.Loadbalance() (mgr / inj / lbMgr)
-  │   → SetMonitor(command monitor, lazy observer holder) [starter.go:152]
-  │   → newPickPool(ctx, c, backend) (loader-backed endpoint picker when service-name set, mesh off) [starter.go:155]
-  │   → SetDialer(shared dialerWrapper) [starter.go:185]
-  │   → mongo.Connect → NewClient(raw, cfg) (identity + observer) [client.go:113]
-  │       newDBObserver("mongodb") → module-local observer (span + metric + access log);
-  │       serviceLabel = serviceLabel(cfg); exec = center.ExecutorFor("mongodb", serviceLabel),
-  │       which is inj.WrapClientExecutor(mgr.ExecutorFor("mongodb", service))
-  │   → swap dialerWrapper.dial = newDialer(base, w.exec) [starter.go:225], [dial.go]
-  │   → ping=true only: fail-fast probe HealthCheck(ctx, w) — a Ping bounded by
-  │     connect-timeout (10s fallback) [starter.go:220] — a dead server fails the BOOT
-  ├─ readiness: mongo:<name> indicator runs HealthCheck (a client.Ping) against the live server
-  └─ SIGTERM → Destroy [client.go:148]: exec.Close → client.Disconnect
-      (the loader holds no resources, so nothing discovery-related is released)
+  ├─ ctor newClient [starter.go]: ApplyURI → timeouts/pool/auth → tls.Build
+  │   → newPickChain (discovery-backed pick chain when service-name is set, mesh off)
+  │   → SetDialer(dialerWrapper): plain net.Dialer, or the chain's pick per new connection
+  │   → mongo.Connect
+  │   → NewClient(raw, cfg, runtime) [client.go]: serviceLabel = "mongodb:<service-name|uri>";
+  │     exec = runtime.ExecutorFor("mongodb", label, nil, cfg.TimeoutRetry) — the four
+  │     authorities in one executor (fault → addressing[nil here] → resilience → observe)
+  │   → ping=true only: fail-fast probe HealthCheck — raw.Ping, bypassing the executor
+  ├─ readiness: mongo:<name> indicator runs HealthCheck (raw.Ping) against the live server
+  └─ SIGTERM → Destroy [client.go]: exec.Close → raw.Disconnect
+      (the discovery chain holds no resources, so nothing discovery-related is released)
 ```
 
-### 2.2 The two seams — and the asymmetry that shapes them
+### 2.2 The seam: the wrapper owns the call
 
-The mongo driver v2 exposes **no per-operation hook**
-([client.go:50-57], [command.go:17-21]). The starter therefore splits what other client
-startners do in one hook chain into two seams:
+The mongo driver v2 exposes **no per-command hook**: its options carry only a
+`CommandMonitor` (observe-only — the return value is ignored) and a `Dialer` (per connection),
+and its execution path is a closed graph of concrete types (`*mongo.Client`, `*mongo.Collection`,
+`*mnet.Connection`). So the starter reaches governance the way every other client starter
+does — by owning the call. `Client`, `Database`, `Collection` and `Cursor` are wrapper
+types in [client.go]; each method places its SDK call inside [run] (`run.go`), which is the
+one seam they all share:
 
-- **Observation rides the command monitor** ([command.go:47]): `event.CommandMonitor`
-  Started/Succeeded/Failed events, correlated by (connection id, request id). Every command —
-  insert, find, ping, hello — opens a span + bumps the in-flight gauge in Started and closes
-  them in Succeeded/Failed. The monitor reads the observer lazily via an atomic pointer
-  holder because it is installed before `Connect`, while `NewClient` builds the observer only
-  after `Connect`; the nil guard covers the startup ping path ([command.go:39-45]).
-- **Resilience/fault ride the dial layer**: the client's builder (`newClient`) wraps the dial
-  function with this starter's own `newDialer` ([dial.go]) — breaker/limiter/bulkhead/timeout/fault
-  apply **per new
-  connection**, not per command. Already-open pooled connections run at full speed ([client.go:50-57]).
-  This is the honest statement of the family asymmetry: there is **no per-request
-  instrumentation for resilience here** — a breaker trips on connection failures and caps
-  connection churn; slow-but-successful commands never touch it. Precisely because those
-  dial-level semantics are the wrong shape for the four policies, this seam was kept out of
-  the base `resilience` package and lives here, serving the one client with nowhere else to
-  put protection.
+```go
+o := chain.DBOp(ctx, prop, "mongodb", op, ns)  // op = server command, ns = "db.coll"
+o.Service = c.serviceLabel
+return chain.Run(ctx, c.exec, o, func(ctx, _ chain.Peer) (T, error) { return fn(ctx) })
+```
 
-The dial swap works without rebuilding the client because the ctor hands the driver a shared
-`dialerWrapper` and then mutates its `dial` field to the resilience-wrapped one right after
-`NewClient` resolved the executor ([starter.go:184-185, 210], [client.go:113-121]).
+Nothing is embedded — an embedded `*mongo.Client` would promote the raw methods past the
+chain. The raw types stay reachable through `Raw()` on every wrapper for the sub-APIs the
+wrapper does not cover (indexes, search indexes, GridFS, change streams, `Watch`, the
+session-taking variants); whatever goes through `Raw()` is neither governed nor observed.
 
-Why hand-rolled instead of otelmongo: the official instrumentation targets the v1 driver and
-its CommandMonitor type is incompatible with v2; the bridge here is module-local
-([observe.go]) so MongoDB emits the same vocabulary as every other client starter.
+**What governance means here, authority by authority:**
 
-**The design rule.** Observation is at the command layer because the driver has no
-per-command hook; protection is at the dial layer through the resilience executor. This is
-the one client starter that emits locally — the other 19 declare an `chain.Operation`
-for the resilience executor to apply — and it does so by driver constraint, not by choice
-(see §6). Its vocabulary, however, is deliberately identical to that unified emitter's:
-bounded labels `db.system` + `db.operation`, unbounded detail `db.statement` (span and log
-only, never a metric label, truncated at 512 bytes), an internal span named after the
-command, and the `status` / `duration_ms` access-log fields with the same level rule
-(failure Warn / success-with-detail Debug / success-without-detail Info). The status word set
-is the ecosystem-wide `ok` / `error`, as everywhere. The one divergence is the absent
-`resilience.error_type`: a CommandMonitor sees only the driver's own error and cannot know that
-protection refused the call (`rate_limited`, `circuit_open`, `bulkhead_full`, `timeout`), so
-this emitter reports no outcome rather than an empty one.
+| Authority | Per command | Note |
+|---|---|---|
+| observe | yes | span named after the command, `db.client.*`, `_app_mongodb_access` — the family's `DBOp` vocabulary |
+| resilience: timeout | yes | per-command ctx deadline |
+| resilience: retry | reads yes, **writes no** | see the two guards below |
+| resilience: breaker | yes | a real per-command gate — evidence and action on the same call |
+| resilience: rate limit | yes | per command, warm pool or not |
+| client fault | yes | fires per round like every other backend |
+| loadbalance / addressing | **no** | a replica set's server selection is the driver's own; endpoint selection rides the dial layer (§3.2) |
+
+**Two retry guards**, both narrowing (`resilience.NoRetry`), built in because the driver's
+semantics demand them:
+
+1. **A write is never re-run by the governance layer** unless the instance sets
+   `retry-writes=true`. The driver's own `retryWrites` deduplicates on the server by
+   txnNumber; a governance retry re-runs the call as a NEW command, so an insert whose reply
+   was lost would land twice. Writes are: insert, update, delete, findAndModify, bulkWrite,
+   create, drop.
+2. **Inside a transaction nothing is re-run**, reads included. The SDK re-runs the whole
+   transaction callback on a transient error; a governance retry inside it would interleave
+   with that. The transaction is seen through the SDK's own session ctx
+   (`mongo.SessionFromContext(ctx).TransactionRunning()`), so it holds for any transaction,
+   however started.
+
+Reads outside a transaction follow the configured policy; by default the chain retries only
+`net.Error`s, which the mongo driver's errors are not — so a retry rule needs `retry.retry-on`
+to widen the class (or rely on the driver's own retryReads, which already covers transport
+blips).
+
+**Two deliberate departures from the SDK signatures.** Methods that return a result holder
+— `FindOne`, `FindOneAndDelete/Replace/Update`, `RunCommand`, `Distinct` — return the
+holder's error alongside it: the SDK keeps the failure inside the holder, where the chain
+could not see it and a breaker would count a failed command as a success. And `FindOne` runs
+the command at the call, not on `Decode`; `ErrNoDocuments` comes back as the error.
 
 ### 2.3 One command through the layers: `FindOne` on the direct instance
 
-1. `coll.FindOne(ctx, ...)` runs through the embedded `*mongo.Client` surface — every driver
-   method is promoted unchanged, with no wrapper interception.
-2. If the pool has no idle connection, the driver calls `dialerWrapper.DialContext` →
-   resilience executor asks for a permit (service label `mongodb:<service-name or uri>` —
-   per instance, [client.go:128]); over the rate limit the dial is rejected and the operation
-   surfaces `resilience.ErrRateLimited`. With service-name set, the base dial first asks the
-   loader-backed `Pool` to pick a live endpoint and ignores the URI address ([starter.go:163-176]).
-3. The driver sends the `find` command; the command monitor's `Started` fires:
-   `obs.Start(ctx, "find", "test")` — span name = command name, argument = database name.
-4. The reply fires `Succeeded` (or `Failed`): the span ends, `db.client.operation.duration`
-   is recorded, the in-flight gauge is balanced, and one `_app_mongodb_access` log record is
-   emitted (error → Warn; success with the database-name argument → Debug; plain success → Info).
-5. A **reused pooled connection skips step 2 entirely** — that is the dial-only resilience
-   seam in action.
+1. `coll.FindOne(ctx, filter)` is the wrapper's method; it builds the operation (`find`,
+   statement `test.kv`) and enters the chain.
+2. The chain's links run in order: fault decides whether this round is injected, the
+   breaker admits or rejects, the limiter takes a permit, the timeout sets the ctx deadline,
+   and the observe layer opens the span. A rejection returns here — `chain.ErrRateLimited`
+   and friends — without a command being sent.
+3. The round calls `raw.FindOne(ctx, filter)`; if the pool has no idle connection the driver
+   dials through `dialerWrapper` — plain `net.Dialer`, or with `service-name` set, a pick from
+   the discovery chain first ([starter.go]). That dial is not governed: it is the driver's
+   connection establishment, not a command.
+4. The reply closes the round: the span ends, `db.client.*` records the duration, one
+   `_app_mongodb_access` record is emitted (failure Warn / success-with-statement Debug),
+   and the breaker settles on the outcome. The wrapper returns the holder and its error.
+5. A **reused pooled connection changes nothing** in steps 1–2 or 4 — governance is per
+   command, not per connection.
 
 ---
 
@@ -282,48 +301,66 @@ discriminator). There are no observability keys — observation is unconditional
 | `discovery` | string | — | Which registered discovery backend resolves service-name. Cited by the entry itself; there is no family-wide fallback. | Unset or an unregistered name while service-name is set → boot error. |
 | `tls.*` | group | off | Shared `security` block (enabled/ca-file/cert-file/key-file/server-name/insecure-skip-verify); `tls.Build` error fails the boot [starter.go:129-137]. Enabled=false → no TLS unless the URI itself requests it (`mongodbs://` / `tls=true`). | Partial config → boot error "mongodb: build TLS". |
 | `ping` | bool | `false` | Startup connectivity probe: when true the ctor pings the server once (`HealthCheck`) and fails the boot if unreachable, restoring fail-fast. Off by default so a server that is not up yet does not block startup — connectivity problems surface on first use. | `ping=true` against a down server → boot error `mongodb: ping <uri>: ...`. |
+| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `mongo:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `mongo:<name>` component in `/readyz`. |
+| `retry-writes` | bool | `false` | Lifts the governance layer's no-retry guard on write commands (insert/update/delete/findAndModify/bulkWrite/create/drop). Off by default: the driver's own retryable writes are server-idempotent by txnNumber, a governance retry is a NEW command — an insert whose reply was lost would land twice. | `true` + a non-idempotent write + a retry rule → duplicate writes. The configurer owns idempotency. |
+| `timeout`, `connect-timeout`, `retry.*` | group | conservative floor | The static timeout/retry baseline every command runs under when no pushed rule names the instance's label; a pushed rule wins. Same shape as every other client starter ([resilience.TimeoutRetry]). | — |
 
-### 3.2 Resilience / fault (spring.governance.*, not under the instance prefix)
+### 3.2 Resilience / fault (governance rule files, not under the instance prefix)
 
-Policy keys live in the governance rules document under `spring.governance.*` (the policy roots' centers);
-`newClient` reads the injected `*resilience.Manager` / `*clientfault.Manager` (`mgr`/`inj`) and
-`*loadbalance.Manager` (`lbMgr`) off the `*governance.Runtime`, whose
-`center.ExecutorFor("mongodb", "mongodb:<service-name|uri>")` resolves
-`inj.WrapClientExecutor(mgr.ExecutorFor("mongodb", "mongodb:<service-name|uri>"))`
-in one call [client.go:113-121]. Relevant keys: `spring.resilience.driver` (the backend, a
-static app-config key) and, in the governance document (see cloud/governance/controlplane/source's USAGE
-for the full set), `spring.governance.client.resilience.rate-limit` /
-`error-threshold` / `open-duration` / `max-retries` / `timeout`, and the `spring.fault.client.*`
-injection block (enable/rate/error). ⚠ Remember the seam is the **dial layer**: a breaker
-policy manifests as rejected *connections*; a fault injection fires per dial, not per command.
+Policy keys live in the governance rule documents, one file per control-plane root, read by a
+file source and hot-reloaded (see [example-cloudnative/source.go] and
+[example-load/source.go] for the wiring). **A root must be imported by the app** — nothing
+aggregates them; Go's import graph is the component scan:
 
-**Endpoint selection is governed by the same rule, same label.** In discovery mode the chain is
-built with a suspension tracker and registered under `mongodb:<service-name|uri>` as
-`lbMgr.Chain(resolver, label)` is called (the `*loadbalance.Manager` bean injected into
-`newClient`), so `spring.governance.client.loadbalance.services[N].balancer` (round_robin / least_conn /
+```go
+import (
+    _ "go-spring.org/cloud/governance/controlplane/ratelimit"
+    _ "go-spring.org/cloud/governance/controlplane/circuitbreaker"
+    _ "go-spring.org/cloud/governance/controlplane/timeoutretry"
+    _ "go-spring.org/cloud/governance/controlplane/fault"
+)
+```
+
+Rules key on two coordinates the wrapper declares on every call: the instance's label
+`mongodb:<service-name|uri>` and the server command name as `db.operation` (`insert`, `find`,
+`update`, `delete`, `getMore`, `aggregate`, `count`, `distinct`, `findAndModify`, `drop`,
+`create`, `ping`, `listDatabases`, `listCollections`, `runCommand`, `bulkWrite`). A rule
+manifests **per command**: a breaker opens on command failures and rejects the next call
+without a round trip; a rate limit caps commands per second whatever the pool state; a fault
+injection fires per round. The two retry guards of §2.2 always apply on top of a rule.
+
+The static baseline on the instance — `timeout`, `connect-timeout`, `retry.*` (the embedded
+`resilience.TimeoutRetry`) — is what a command runs under when no pushed rule names the
+label; a pushed rule wins.
+
+**Endpoint selection is governed by the same label, at the dial layer.** In discovery mode
+the chain is built with a suspension tracker and registered under `mongodb:<service-name|uri>`
+as `lbMgr.Chain(resolver, label)` is called, so
+`spring.governance.client.loadbalance.services[N].balancer` (round_robin / least_conn /
 consistent_hash / weighted / random / p2c), the `zone-aware` switch, and
-`request-failures` / `suspend-for` **rebuild the chain from scratch** — the next dial runs the new strategy on a
-fresh balancer and suspension tracker, no restart and no re-dial of existing connections. Direct
-(URI-only) instances have no candidate set, so these keys
-are inert for them. ⚠ The dialer's only outcome signal is the dial itself, so `request-failures`
-evicts instances that keep refusing *connections*; per-command failures belong to the resilience
-executor above. See `cloud/governance/README.md` §3.1.
+`request-failures` / `suspend-for` **rebuild the chain from scratch** — the next dial runs the
+new strategy on a fresh balancer and suspension tracker, no restart and no re-dial of
+existing connections. Direct (URI-only) instances have no candidate set, so these keys are
+inert for them. ⚠ The dialer's only outcome signal is the dial itself, so `request-failures`
+evicts instances that keep refusing *connections*; per-command outcomes feed the breaker
+above, not the picker. See `cloud/governance/README.md` §3.1.
 
 ### 3.3 Observability
 
 There are **no per-module observability config keys** (no level, no skip list, no argument
-cap): observation is always on and emits through module-local instrumentation ([observe.go]).
-Trace and metric ride the OTel globals that starter-otel installs
+cap): observation is always on. Every wrapped command declares a `db` operation for the
+framework's single emitter — the same one every other client starter uses — so there is no
+module-local bridge. Trace and metric ride the OTel globals that starter-otel installs
 (`spring.observability.*`); without starter-otel they are no-ops.
 
-Emission is local by driver constraint: the mongo driver v2 has no per-command hook, so the
-resilience executor (where the framework's single emitter lives) is reachable only at dial
-time — and connection pooling makes dials rare, which would erase per-command signals. The
-command monitor is therefore where observation must live, and its vocabulary is kept aligned
-with the unified emitter's (see §2.2).
+Vocabulary is the family's (`chain.DBOp`): bounded `db.system=mongodb` + `db.operation=<command>`
+labels; the namespace (`db.coll`) as `db.statement` on the span and the log only, never a
+metric label; the span named after the command; `status` / `duration_ms` /
+`resilience.error_type` on the access record. Only the calls you make are observed — the
+driver's own housekeeping commands (`hello`, heartbeats) are not, unlike a CommandMonitor.
 
-There is no `driver` key — this starter has no driver registry ([driver.go:17-22]).
+There is no `driver` key — this starter has no driver registry ([driver.go]).
 
 ---
 
@@ -344,48 +381,41 @@ instance's `health=false` to skip it.
 ### 4.2 What observation actually emits
 
 ```bash
-curl -s :9090/metrics | grep db.client
-# db.client.operation_duration_seconds...{db.operation="find",db.system="mongodb",status="ok"}
+curl -s :9464/metrics | grep db.client
+# db.client.operation.duration...{db.operation="find",db.system="mongodb",status="ok"}
 # db.client.active_requests{db.operation=...,db.system="mongodb"}
 grep _app_mongodb_access app.log | tail -1
-# db.system=mongodb db.operation=find status=ok duration_ms=1.2 ; success with the
-# db-name argument at Debug, plain success at Info, failure adds error=... at Warn
+# system=mongodb service=mongodb:<uri> db.operation=find db.statement=test.kv status=ok duration_ms=1.2 ...
 ```
 
-- Spans: named after the MongoDB command (`find`, `insert`, `ping`), kind Internal,
-  attributes `db.system=mongodb`, `db.operation=<command>`, `db.statement=<database>`
-  (truncated at 512 bytes). The metric labels are `db.system` + `db.operation` + `status`;
-  `db.statement` reaches only the span and the log, never a label.
-- The startup ping is also observed (the observer holder is filled before the probe); the
-  monitor's nil guard only covers commands that race the holder's fill during `Connect`
-  ([command.go:44-45]).
+- Spans: named after the server command (`find`, `insert`, `getMore`), kind Internal,
+  attributes `db.system=mongodb`, `db.operation=<command>`, `db.statement=<db.coll>`
+  (truncated at 512 bytes). Metric labels are `db.system` + `db.operation` + `status`;
+  `db.statement` never becomes a label.
+- The startup ping is NOT observed — it bypasses the executor on purpose (a readiness check
+  must reflect the backend, not the breaker).
 
-### 4.3 Dial-layer resilience drill (from example-cloudnative)
+### 4.3 Per-command rate limit drill (example-cloudnative)
 
-```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
-spring.resilience.driver=default
-spring.governance.client.resilience.rate-limit=5
-spring.mongodb.a.max-pool-size=100   # room for the burst to force fresh dials
+`conf/ratelimit.properties` caps the direct instance's `insert` at 5/s; `main.go` warms the
+bucket for a second (it starts EMPTY — a deliberate port decision, no free initial burst),
+then fires 40 concurrent `InsertOne`:
+
+```
+resilience: 5 inserts admitted, 35 rejected with ErrRateLimited (other=0)
 ```
 
-Fire 40 concurrent `InsertOne` on a cold pool: dials beyond the limit fail with
-`resilience.ErrRateLimited` surfaced as the operation's connection error; admitted ops succeed
-([example-cloudnative/main.go:197-225]). Then note the flip side: once the pool is warm,
-the same burst sails through — protection is connection-level. Flip `spring.governance.*` at runtime —
-the executor hot-reloads without restart (governance center).
+The rejections come straight back from `InsertOne` as `chain.ErrRateLimited`, with no command
+sent — pool state irrelevant. Flip the rule file while the app runs — the policy hot-reloads
+without a restart.
 
-### 4.4 Fault injection + load drill (example-load)
+### 4.4 Breaker + timeout drill (example-load)
 
-```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
-spring.fault.client.rate=0.5
-spring.fault.client.error=generic    # or: timeout / reset
-```
-
-Run [example-load](example-load/): the upsert/FindOne closed loop prints throughput, latency
-percentiles and an error breakdown; faults fire at the dial seam (fresh connections), so
-`max-conn-idle-time` shortens the fault exposure window.
+`conf/timeoutretry.properties` (500ms budget, one retry) and `conf/breaker.properties`
+(20% error threshold, 5s open) apply to every `update`/`find` of the load loop; edit either
+while the loop runs and the error breakdown's `timeout` / `circuit` counts climb. The
+`update` is a write: it is never retried by the chain (`retry_count=0` on its access
+records) — only the `find` is.
 
 ### 4.5 Discovery address recycling
 
@@ -404,10 +434,14 @@ restart. Verify via `_app_mongodb_access` records or by stopping the old endpoin
 | Boot fails at binding on `uri` | `uri` empty — it is expr-validated non-empty | Set `spring.mongodb.<name>.uri`. |
 | Boot fails "build TLS" / "build discovery resolver" | Partial `tls.*` config; `discovery` names nothing registered | Complete the security block; register the backend as a named discovery bean. |
 | Discovery client errors "no such host" / topology errors | `service-name` bypasses driver topology discovery | Add `directConnection=true` to the URI, or drop service-name for replica-set/mongos URIs. |
-| Ops fail with `ErrRateLimited` under burst | Governance rate-limit on the dial seam | Raise `spring.governance.<driver>.rate-limit` or `max-pool-size`/`min-pool-size` (warm pool skips dials). |
-| Breaker never opens despite slow queries | By design — resilience is dial-layer only; slow-but-connected commands are invisible to it | Alert on `db.client.operation.duration` instead; see §2.2. |
-| No spans/metrics though commands work | starter-otel not imported — the monitor rides the OTel globals | `_ "go-spring.org/starter-otel"` + `spring.observability.*`. |
-| Injecting `*mongo.Client` fails | The bean is the wrapper `*StarterMongoDB.Client` | Autowire the wrapper type; the driver methods are promoted unchanged. |
+| Ops fail with `ErrRateLimited` under burst | A rate-limit rule on the instance's label | Raise the rule's `rate-limit`, or drop the rule. Per command — pool size is irrelevant. |
+| A rule has no effect | The control-plane root that consumes the source is not imported | `import _ "go-spring.org/cloud/governance/controlplane/<root>"` (§3.2). |
+| A write is never retried though a rule says so | By design — contract 1 (§2.2) | Set `retry-writes=true` on the instance and own idempotency. |
+| A read inside a transaction is never retried | By design — contract 2 (§2.2) | The SDK retries the whole transaction callback; nothing to configure. |
+| `coll.FindOne(...)` returns an error with a non-nil result | The wrapper returns the holder's error alongside it (§2.2) | Check `err` first; `ErrNoDocuments` means no match. |
+| Method X missing on `Collection` | Not in the wrapped subset (indexes, GridFS, `Watch`, session variants) | `coll.Raw().X(...)` — ungoverned and unobserved. |
+| No spans/metrics though commands work | starter-otel not imported — signals ride the OTel globals | `_ "go-spring.org/starter-otel"` + `spring.observability.*`. |
+| Injecting `*mongo.Client` fails | The bean is the wrapper `*StarterMongoDB.Client` | Autowire the wrapper type. |
 
 ---
 
@@ -415,25 +449,25 @@ restart. Verify via `_app_mongodb_access` records or by stopping the old endpoin
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 16 instance keys + tls group |
+| Config keys | 18 instance keys + tls group |
 | Required | 1 (`uri`) |
 | Quickstart external deps | 1 (MongoDB) |
-| "Watch out" entries | 4 (directConnection, warm-pool bypass, username-gated credential) |
+| "Watch out" entries | 4 (directConnection, write-retry guard, transaction guard, Raw() is ungoverned) |
 
-Design suspects (audit ledger; kept from the previous edition, additions marked NEW):
+Design notes (audit ledger):
 
 - `service-name` silently disables driver topology discovery and needs the user's
   `directConnection=true` cooperation — the starter cannot inject it itself (URI is opaque).
 - Health indicator is per instance and can be disabled with `health=false`; the startup probe is
-  the opposite default — off unless `ping=true` (family asymmetry with redigo's single
-  `health.enabled` + `startup-ping` pair: here the two knobs are `health` and `ping`).
-- Resilience is dial-layer only; users expecting per-command breaker semantics (as in
-  starter-redigo) get silent non-protection for warm-pool command failures. Re-audited in
-  the 2026-08-28 guard-unification pass and confirmed **SDK-blocked at the command level**:
-  the v2 driver's only per-command hook is `event.CommandMonitor`, which is observe-only
-  (events carry no reject capability), the internal `driver.Deployment` seam is not
-  constructible outside the driver, and `ClientOptions` exposes no command-executor
-  override. The dial layer plus the command monitor (observation) is therefore the deepest
-  reachable seam; revisit if the v2 driver grows a reject-capable hook.
-- (NEW) The health indicator Provide relies on `gs.TagArg(name)` to fetch the wrapper by bean
+  the opposite default — off unless `ping=true`.
+- Governance is per command through the wrapper (2026-12-01). The earlier dial-layer design —
+  and before it the command-monitor bridge — was replaced: the driver's only per-command hook
+  is the observe-only `CommandMonitor`, its `Deployment` seam is deprecated and sees only
+  server selection, so owning the call was the one seam left. The wrapped subset is the
+  client/database/collection commands plus `Cursor`; indexes, search indexes, GridFS, change
+  streams and `Watch` are `Raw()` by decision, not omission.
+- The two retry guards (writes, transactions) are narrowing and unconditional; they are the
+  driver's semantics, not a policy choice. `retry-writes` lifts the first by the configurer's
+  declaration.
+- The health indicator Provide relies on `gs.TagArg(name)` to fetch the wrapper by bean
   name — correct today, but a second Client-typed bean family would make the tag ambiguous.

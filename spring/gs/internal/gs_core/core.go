@@ -104,6 +104,31 @@ func (c *Container) Refresh(p flatten.Storage, roots []*gs_bean.BeanDefinition) 
 	return nil
 }
 
+// Validate runs the resolving and injecting checks without constructing any
+// bean: conditions, duplicate beans, dependencies, constructor arguments and
+// field/config bindings are all verified, but no constructor, Init callback or
+// server runs. It is the graph-only counterpart of [Refresh].
+func (c *Container) Validate(p flatten.Storage, roots []*gs_bean.BeanDefinition) error {
+	if c.State != gs.RefreshDefault {
+		return errutil.Explain(nil, "container already refreshed")
+	}
+	c.State = gs.Refreshing
+
+	if err := c.Resolving.Refresh(p); err != nil {
+		c.State = gs.RefreshDefault
+		return errutil.Explain(err, "container resolving error")
+	}
+
+	if err := injecting.New(p).Validate(roots, c.Beans()); err != nil {
+		c.State = gs.RefreshDefault
+		return errutil.Explain(err, "container injecting error")
+	}
+
+	c.State = gs.Refreshed
+	c.Resolving = nil
+	return nil
+}
+
 // Close invokes all registered destroyer callbacks. It is safe to call even
 // when Refresh failed before the injecting phase started.
 func (c *Container) Close() {

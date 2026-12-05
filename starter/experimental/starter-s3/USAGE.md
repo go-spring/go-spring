@@ -71,14 +71,14 @@ import (
     "github.com/minio/minio-go/v7"
     "go-spring.org/spring/gs"
 
-    starter "go-spring.org/starter-s3"
+    "go-spring.org/starter-s3"
 )
 
 // Service injects one named client. *Client is the whole surface: it embeds the
 // raw *minio.Client, so every SDK method (PutObject, GetObject, StatObject, ...)
 // is promoted. A second endpoint is a pure config change plus another field.
 type Service struct {
-    Client *starter.Client `autowire:"a"`
+    Client *StarterS3.Client `autowire:"a"`
 }
 
 func init() {
@@ -236,6 +236,7 @@ Prefix `spring.s3.<name>.*` for the ctor-bound `Config` keys (config.go).
 | `use-ssl` | bool | false | HTTPS towards the endpoint. | false against an TLS-only endpoint (or true against plaintext) → boot probe fails. |
 | `bucket-lookup` | string | auto | `auto` \| `virtual-host`/`dns` (aliases, `BucketLookupDNS`) \| `path`. | Some S3-compatible clouds only serve path style → wrong style yields per-request addressing failures. Unknown value → startup error listing valid values. |
 | `ping` | bool | `false` | Startup connectivity probe: when true the ctor runs `HealthCheck` (a `ListBuckets`) once and fails the boot if it errors, restoring fail-fast. Off by default so an endpoint that is not up yet does not block startup. | `ping=true` against a wrong endpoint / rejected credentials → boot error "failed to reach s3 endpoint …". |
+| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `s3:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `s3:<name>` component in `/readiness`. |
 
 ---

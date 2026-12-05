@@ -33,11 +33,20 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes. The redis family prefix is
+	// shared with other backends, so the claim carries this starter's backend
+	// value.
+	starter.Component("redigo",
+		starter.Kind("redis"),
+		starter.Claims("${spring.redis}", "redigo"),
+		starter.Config[Config](),
+	)
 	// The bundled driver is a DEFAULT bean, not a nil fallback: a company
 	// Driver bean takes precedence (OnMissingBean), so the constructor below
 	// can require one — under gs the Driver is never nil.

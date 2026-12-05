@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"go-spring.org/stdlib/testing/assert"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -30,8 +31,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
-
-	"go-spring.org/stdlib/testing/assert"
 )
 
 func configMap(name string, data map[string]string) *corev1.ConfigMap {

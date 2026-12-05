@@ -44,7 +44,7 @@ func init() {
 	// configures no transport. This bean steps aside when a company-level starter
 	// provides its own Source[Document] (the condition runs after modules).
 	gs.Provide(func() source.Source[Document] {
-		return source.NewPushSource(Document{})
+		return source.NewPushSource(Document{}, "default")
 	}).Condition(gs.OnMissingBean[source.Source[Document]]()).Caller(1)
 
 	// The CENTER is constructor-injected: gs hands it the two authority beans and
@@ -58,6 +58,6 @@ func init() {
 		return NewCenter(cp.Context, client, server, src)
 	}).
 		Name("faultCenter").
-		Export(gs.As[gs.Rooter]()).
+		Export(gs.As[gs.Rooter](), gs.As[source.Reporter]()).
 		Caller(1)
 }

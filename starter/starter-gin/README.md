@@ -32,9 +32,9 @@ spring.http.server.enabled=false
 spring.gin.server.addr=:8001
 
 # Timeouts (inherited from SimpleHttpServerConfig).
-spring.gin.server.readTimeout=5s
-spring.gin.server.writeTimeout=5s
-spring.gin.server.idleTimeout=60s
+spring.gin.server.read-timeout=5s
+spring.gin.server.write-timeout=5s
+spring.gin.server.idle-timeout=60s
 
 # Optional starter-served liveness endpoint.
 spring.gin.server.health.enabled=true
@@ -44,7 +44,7 @@ spring.gin.server.health.path=/healthz
 spring.gin.server.tls.enabled=false
 spring.gin.server.tls.cert-file=
 spring.gin.server.tls.key-file=
-spring.gin.server.tls.ca-file==# Optional: set to require client certificates signed by this CA (mTLS).
+spring.gin.server.tls.ca-file=# Optional: set to require client certificates signed by this CA (mTLS).
 
 # Built-in middlewares. The `enabled` master switch (default true) turns the
 # whole built-in set on/off; when false the register owns the entire chain,
@@ -54,18 +54,18 @@ spring.gin.server.tls.ca-file==# Optional: set to require client certificates si
 spring.gin.server.middleware.enabled=true
 spring.gin.server.middleware.requestId.enabled=true
 spring.gin.server.middleware.requestId.header=X-Request-Id
-spring.gin.server.middleware.accessLog.skipPaths=
+spring.gin.server.middleware.accessLog.skip-paths=
 spring.gin.server.middleware.accessLog.payload.enabled=true
 spring.gin.server.middleware.accessLog.payload.limit=524288
-spring.gin.server.middleware.accessLog.metrics.sseDistributions=true
-spring.gin.server.middleware.accessLog.metrics.activeRequests=false
+spring.gin.server.middleware.accessLog.metrics.sse-distributions=true
+spring.gin.server.middleware.accessLog.metrics.active-requests=false
 spring.gin.server.middleware.cors.enabled=false
-spring.gin.server.middleware.cors.allowedOrigins=
+spring.gin.server.middleware.cors.allowed-origins=
 spring.gin.server.middleware.gzip.enabled=false
 spring.gin.server.middleware.gzip.level=5
 spring.gin.server.middleware.secureHeaders.enabled=false
-spring.gin.server.middleware.secureHeaders.frameOptions=DENY
-spring.gin.server.middleware.secureHeaders.referrerPolicy=no-referrer
+spring.gin.server.middleware.secureHeaders.frame-options=DENY
+spring.gin.server.middleware.secureHeaders.referrer-policy=no-referrer
 ```
 
 The starter registers its server bean when `spring.gin.server.addr` is set (that key is the
@@ -112,10 +112,10 @@ middleware); RequestID is on by default; the rest are off until opted in via `sp
 | Middleware | Default | Source | Notes |
 |---|---|---|---|
 | `observe` | on (always) | self | Bundles Recovery + Tracing + Metrics + AccessLog into one per-request lifecycle: a single deferred finalize ends the span, records metrics, and emits the access log even on a handler panic. Tracing/Metrics ride the OTel globals (no-op without `starter-otel`); the access log is Warn on 4xx, Error on 5xx, auto-skips the health path, carries `request_id`/`trace_id`/`span_id`, and (via `accessLog.payload.enabled`, default on) captures request body+query+headers and response body, each capped at 512 KiB with binary content masked. SSE responses (`text/event-stream`) are logged per flushed event in real time (not buffered to stream close) and, always on regardless of payload capture, counted by an `http.server.sse.events` counter, recorded into `http.server.sse.event.size` and `http.server.sse.event.interval` histograms (the sampling-independent source for p99 event size / stall-alert distributions that the sampled span can't back), and stamped as an `sse.event` child span under the request's server span (its duration is the interval since the previous event) - so event rate and distributions show in metrics and the event timeline shows as a chain of child spans on the trace, surviving a production config that turns payload capture off. SSE streams are tagged `http.response.stream=sse` on `http.server.request.duration` so their (often long) durations can be filtered out of slow-request percentiles. |
-| `requestId` | on | `gin-contrib/requestid` | Generates/propagates `X-Request-Id`; also stored on the request context (see `RequestIDFromContext`). |
-| `cors` | off | `gin-contrib/cors` | No safe universal default - supply `allowedOrigins` (or `allowAllOrigins` for dev). Misconfig fails at startup. |
-| `gzip` | off | `gin-contrib/gzip` | `level` (1-9, -1=default), `minLength` (0=compress all). |
-| `secureHeaders` | off | self | `X-Content-Type-Options` (always nosniff) + configurable `frameOptions` (default DENY) / `referrerPolicy` (default no-referrer); HSTS only with TLS. |
+| `request-id` | on | `gin-contrib/requestid` | Generates/propagates `X-Request-Id`; also stored on the request context (see `RequestIDFromContext`). |
+| `cors` | off | `gin-contrib/cors` | No safe universal default - supply `allowed-origins` (or `allow-all-origins` for dev). Misconfig fails at startup. |
+| `gzip` | off | `gin-contrib/gzip` | `level` (1-9, -1=default), `min-length` (0=compress all). |
+| `secure-headers` | off | self | `X-Content-Type-Options` (always nosniff) + configurable `frame-options` (default DENY) / `referrer-policy` (default no-referrer); HSTS only with TLS. |
 
 Order (outermost first): `Observe -> RequestID -> SecureHeaders -> CORS -> Gzip`.
 Observe is outermost so its single defer recovers panics from every later layer and finalizes the span,

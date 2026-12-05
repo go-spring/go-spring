@@ -21,13 +21,12 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
-	"go-spring.org/cloud/discovery"
 	"strings"
 	"testing"
-
-	"go-spring.org/stdlib/testing/assert"
 	"time"
 
+	"go-spring.org/cloud/discovery"
+	"go-spring.org/stdlib/testing/assert"
 	"gorm.io/gorm"
 	"gorm.io/gorm/callbacks"
 	"gorm.io/gorm/clause"

@@ -51,7 +51,7 @@ import (
     "go-spring.org/spring/gs"
     "golang.org/x/oauth2"
 
-    StarterOAuth2Client "go-spring.org/starter-oauth2-client"
+    "go-spring.org/starter-oauth2-client"
 )
 
 // Service 消费 OAuth2 背书的 HTTP client。两个 bean 都由 starter 按组名

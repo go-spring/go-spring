@@ -18,17 +18,15 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/starter-grpc-server"
+	StarterGRPCServer "go-spring.org/starter-grpc-server"
 	"go-spring.org/starter-grpc-server/example/idl/proto"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -45,7 +43,7 @@ func init() {
 	// unary interceptor with the underlying controller via an in-handler
 	// wrapper (interceptedEchoServer). This is functionally equivalent
 	// to a grpc.UnaryServerInterceptor being passed to grpc.NewServer.
-	gs.Provide(func(c *Controller) StarterGrpcServer.ServiceRegister {
+	gs.Provide(func(c *Controller) StarterGRPCServer.ServiceRegister {
 		return func(svr *grpc.Server) {
 			proto.RegisterEchoServiceServer(svr, &interceptedEchoServer{
 				inner:       c,
@@ -111,28 +109,11 @@ func (s *interceptedEchoServer) Echo(ctx context.Context, req *proto.EchoRequest
 	return resp.(*proto.EchoResponse), nil
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest()
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest()
+	}, "Follow the README commands in another terminal.")
 }
 
 func runTest() {
@@ -191,12 +172,12 @@ func runTest() {
 		os.Exit(1)
 	}
 	fmt.Println("Health status:", healthResp.Status)
+	verifyObservability()
 	if healthResp.Status != healthpb.HealthCheckResponse_SERVING {
 		log.Error(ctx, log.TagAppDef, fmt.Errorf("unexpected health status: %v", healthResp.Status), "unexpected health status", log.Any("status", healthResp.Status))
 		os.Exit(1)
 	}
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // ----------------------------------------------------------------------------

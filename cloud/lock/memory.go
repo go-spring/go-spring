@@ -18,11 +18,11 @@ package lock
 
 import (
 	"context"
+	"sync"
+	"time"
 
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/timeutil"
-	"sync"
-	"time"
 )
 
 // MemoryLocker is a bundled, zero-dependency [Locker] whose scope is a single

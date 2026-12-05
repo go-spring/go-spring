@@ -18,6 +18,7 @@ package main
 
 import (
 	"go-spring.org/cloud/governance/capability/source"
+	_ "go-spring.org/cloud/governance/controlplane/circuitbreaker"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/spring/gs"
 )

@@ -1,28 +1,35 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.batch-repository",
-  "type": "object",
-  "description": "One repository per instance directly under spring.batch-repository.<name>. Every entry must declare backend=redis; entries naming another implementation are ignored by this starter and never validated against this schema.",
   "additionalProperties": {
-    "type": "object",
     "properties": {
       "backend": {
-        "type": "string",
         "const": "redis",
-        "description": "Marks this entry as owned by this starter; required."
+        "description": "Backend names this instance's implementation; only backend=redis entries are claimed by this starter (conf.BindByBackend).",
+        "type": "string"
       },
       "client": {
+        "description": "Client is the name of the *gredis.Client bean that backs this repository. The bean must be provided by a redis starter (starter-redigo) under spring.redis.\u003cClient\u003e. Empty is a fail-fast configuration error — the starter refuses to boot rather than silently falling back to some default instance.",
+        "minLength": 1,
         "type": "string"
       },
       "key-prefix": {
-        "type": "string",
-        "default": ""
+        "default": "",
+        "description": "KeyPrefix is prepended to every key before it hits Redis. Multiple applications sharing a Redis instance use different prefixes to keep their key spaces disjoint. Empty means keys are used as-is.",
+        "type": "string"
       },
       "ttl": {
-        "type": "string",
-        "description": "Duration string, e.g. '5s', '1m', '1h'",
-        "default": "0"
+        "default": "0",
+        "description": "TTL, when \u003e 0, is applied via EXPIRE to every JobExecution / step-hash key touched by the repository. Zero (the default) leaves execution records in Redis forever, which is what you want when restart windows are open-ended; set a value to garbage-collect finished-and-forgotten runs and cap Redis growth.",
+        "type": "string"
       }
-    }
-  }
+    },
+    "required": [
+      "backend",
+      "client"
+    ],
+    "type": "object"
+  },
+  "description": "One repository per instance directly under spring.batch-repository.\u003cname\u003e. Every entry must declare backend=redis; entries naming another implementation are ignored by this starter and never validated against this schema.",
+  "title": "spring.batch-repository",
+  "type": "object"
 }

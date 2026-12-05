@@ -18,18 +18,15 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/lock"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
 	_ "go-spring.org/starter-lock-consul"
 )
 
@@ -41,31 +38,15 @@ type Service struct {
 	Singleton lock.Locker `autowire:"singleton"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
 	// Here `s` is not referenced by any other object, so we register it as a
 	// root bean to keep it in the container graph.
 	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
 
-	if !*manual {
-		go func() {
-			time.Sleep(500 * time.Millisecond)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest(svrBean.Interface().(*Service))
+	}, "Follow the README commands in another terminal.")
 }
 
 func fail(format string, args ...any) {
@@ -136,7 +117,7 @@ func runTest(s *Service) {
 	_ = l4.Unlock(ctx)
 
 	fmt.Println("Response from server: all lock-consul features OK")
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	verifyObservability()
 }
 
 // ----------------------------------------------------------------------------

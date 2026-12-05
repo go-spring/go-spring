@@ -1,71 +1,243 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.messaging",
-  "type": "object",
-  "description": "spring.messaging.publisher.<name> and spring.messaging.consumer.<name> each hold one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=pulsar). The two directions never share a bean.",
+  "additionalProperties": false,
+  "description": "spring.messaging.publisher.\u003cname\u003e and spring.messaging.consumer.\u003cname\u003e each hold one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=pulsar). The two directions never share a bean.",
   "properties": {
-    "publisher": {
-      "type": "object",
-      "description": "Outbound instances: each becomes a messaging.Publisher bean.",
+    "consumer": {
       "additionalProperties": {
-        "type": "object",
         "properties": {
-          "backend": { "type": "string", "const": "pulsar" },
-          "driver": { "type": "string", "default": "?" },
-          "url": { "type": "string" },
-          "operation-timeout": { "type": "string", "default": "30s" },
-          "connection-timeout": { "type": "string", "default": "5s" },
-          "token": { "type": "string", "default": "" },
-          "token-from-file": { "type": "boolean", "default": false },
-          "tls-trust-certs-file": { "type": "string", "default": "" },
-          "tls-cert-file": { "type": "string", "default": "" },
-          "tls-key-file": { "type": "string", "default": "" },
-          "tls-allow-insecure": { "type": "boolean", "default": false },
-          "tls-validate-hostname": { "type": "boolean", "default": false },
-          "ping": { "type": "boolean", "default": false },
-          "health-check-topic": { "type": "string", "default": "persistent://public/default/__health_check" },
-          "timeout": { "type": "string", "default": "" },
-          "connect-timeout": { "type": "string", "default": "" },
+          "backend": {
+            "const": "pulsar",
+            "description": "Backend names this instance's implementation; only backend=pulsar entries are claimed by this starter.",
+            "type": "string"
+          },
+          "connection-timeout": {
+            "default": "5s",
+            "description": "ConnectionTimeout is the timeout for establishing a TCP connection, e.g., \"5s\".",
+            "type": "string"
+          },
+          "driver": {
+            "default": "?",
+            "description": "Driver names the [Driver] bean that assembles this instance, selected by bean name. Empty means the by-type Driver bean: a company's bean when one is provided, otherwise the bundled [DefaultDriver].",
+            "type": "string"
+          },
+          "group": {
+            "description": "Group is the subscription name, required.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "health-check-topic": {
+            "default": "persistent://public/default/__health_check",
+            "description": "HealthCheckTopic is the topic used for the startup lookup probe. A lookup against a non-existent, non-partitioned topic normally succeeds (returns the topic name), so the default is safe on a fresh cluster.",
+            "type": "string"
+          },
+          "operation-timeout": {
+            "default": "30s",
+            "description": "OperationTimeout is the timeout for creating producers, subscribing, and looking up topics, e.g., \"30s\".",
+            "type": "string"
+          },
+          "ping": {
+            "default": false,
+            "description": "Ping enables the startup connectivity probe: when true a lookup is issued against HealthCheckTopic right after the client is built, failing startup if the broker is unreachable, surfacing bad addresses / auth / TLS early. Default is false: a broker that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour. The SDK call takes no ctx, so the probe's budget is the SDK's own operation timeout; that is why there is no `ping-timeout` key here.",
+            "type": "boolean"
+          },
+          "tls-allow-insecure": {
+            "default": false,
+            "description": "TLSAllowInsecure disables server certificate verification. Do not enable in production.",
+            "type": "boolean"
+          },
+          "tls-cert-file": {
+            "default": "",
+            "description": "TLSCertFile is the client certificate for mTLS. When both TLSCertFile and TLSKeyFile are set, they are wired both as ClientOptions fields and as an Authentication provider via NewAuthenticationTLS.",
+            "type": "string"
+          },
+          "tls-key-file": {
+            "default": "",
+            "description": "TLSKeyFile is the client private key that pairs with TLSCertFile.",
+            "type": "string"
+          },
+          "tls-trust-certs-file": {
+            "default": "",
+            "description": "TLSTrustCertsFilePath points to a PEM bundle of trusted CA certificates used to verify the broker.",
+            "type": "string"
+          },
+          "tls-validate-hostname": {
+            "default": false,
+            "description": "TLSValidateHostname makes the client verify the broker hostname against the certificate. Default is false to preserve pulsar-client-go's default.",
+            "type": "boolean"
+          },
+          "token": {
+            "default": "",
+            "description": "Token is a JWT authentication token, or a path to a file containing the token when TokenFromFile is true. Leave empty to disable token auth.",
+            "type": "string"
+          },
+          "token-from-file": {
+            "default": false,
+            "description": "TokenFromFile switches Token to be interpreted as a file path.",
+            "type": "boolean"
+          },
+          "topics": {
+            "description": "Topics are the topics to consume, at least one required.",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "url": {
+            "description": "URL is the Pulsar service URL, e.g., \"pulsar://127.0.0.1:6650\".",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "backend",
+          "url",
+          "group"
+        ],
+        "type": "object"
+      },
+      "description": "Inbound instances: each becomes a gs.Server bean delivering to the single messaging.Handler.",
+      "type": "object"
+    },
+    "publisher": {
+      "additionalProperties": {
+        "properties": {
+          "backend": {
+            "const": "pulsar",
+            "description": "Backend names this instance's implementation; only backend=pulsar entries are claimed by this starter.",
+            "type": "string"
+          },
+          "connect-timeout": {
+            "default": "0",
+            "description": "ConnectTimeout bounds ESTABLISHING the connection within a round — the pool wait, the dial, and whatever the driver must finish before the connection is usable (TLS handshake, AUTH/SELECT session init) — independently of Timeout. \"Establishing\" is the user's mental model of \"getting a working connection\", so a driver applies this one budget to that whole sequence rather than to the TCP dial alone. It is the fast-fail knob for a blackholed peer (a refused connection answers immediately; only dropped packets eat the whole budget) and the transport counterpart mainstream drivers carry beside their call timeout (connectTimeout vs socketTimeout). It travels to the dial site on the round's context ([chain.RoundFrom]) and applies as min(connect-timeout, the site's own static cap, the remaining round budget) — it can only tighten, never widen. 0 means no bound of its own: the dial runs under the site's static cap and the round's remaining Timeout budget.",
+            "minimum": 0,
+            "type": "string"
+          },
+          "connection-timeout": {
+            "default": "5s",
+            "description": "ConnectionTimeout is the timeout for establishing a TCP connection, e.g., \"5s\".",
+            "type": "string"
+          },
+          "driver": {
+            "default": "?",
+            "description": "Driver names the [Driver] bean that assembles this instance, selected by bean name. Empty means the by-type Driver bean: a company's bean when one is provided, otherwise the bundled [DefaultDriver].",
+            "type": "string"
+          },
+          "health-check-topic": {
+            "default": "persistent://public/default/__health_check",
+            "description": "HealthCheckTopic is the topic used for the startup lookup probe. A lookup against a non-existent, non-partitioned topic normally succeeds (returns the topic name), so the default is safe on a fresh cluster.",
+            "type": "string"
+          },
+          "operation-timeout": {
+            "default": "30s",
+            "description": "OperationTimeout is the timeout for creating producers, subscribing, and looking up topics, e.g., \"30s\".",
+            "type": "string"
+          },
+          "ping": {
+            "default": false,
+            "description": "Ping enables the startup connectivity probe: when true a lookup is issued against HealthCheckTopic right after the client is built, failing startup if the broker is unreachable, surfacing bad addresses / auth / TLS early. Default is false: a broker that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour. The SDK call takes no ctx, so the probe's budget is the SDK's own operation timeout; that is why there is no `ping-timeout` key here.",
+            "type": "boolean"
+          },
           "retry": {
-            "type": "object",
             "description": "Static retry schedule for synchronous produces. Zero/absent means exactly once.",
             "properties": {
-              "max-retries": { "type": "integer", "default": 0 },
-              "initial-interval": { "type": "string", "default": "" },
-              "multiplier": { "type": "number", "default": 0 },
-              "max-interval": { "type": "string", "default": "" },
-              "randomization-factor": { "type": "number", "default": 0 },
-              "retry-budget": { "type": "integer", "default": 0 }
-            }
+              "initial-interval": {
+                "default": "0",
+                "description": "InitialInterval is the backoff before the first retry. 0 disables backoff entirely (retries run back-to-back). Pair with Multiplier, MaxInterval and RandomizationFactor.",
+                "minimum": 0,
+                "type": "string"
+              },
+              "max-interval": {
+                "default": "0",
+                "description": "MaxInterval caps the grown backoff so it does not expand unbounded. 0 means no cap.",
+                "minimum": 0,
+                "type": "string"
+              },
+              "max-retries": {
+                "default": 0,
+                "description": "MaxRetries is the number of extra attempts after the first failure. 0 (the zero value) means a single attempt with no retry.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "multiplier": {
+                "default": 0,
+                "description": "Multiplier is the exponential growth factor applied to InitialInterval between successive retries. 0 and 1 both mean a constant interval.",
+                "minimum": 0,
+                "type": "number"
+              },
+              "randomization-factor": {
+                "default": 0,
+                "description": "RandomizationFactor is the jitter fraction in [0,1) applied to each computed interval as interval*(1 ± factor), decorrelating clients that would otherwise retry in lockstep. 0 means no jitter.",
+                "minimum": 0,
+                "type": "number"
+              },
+              "retry-budget": {
+                "default": 0,
+                "description": "RetryBudget caps the number of retry attempts in flight across all services served by one executor at the same time — the process-level guard against retry amplification. An over-budget retry is rejected with [chain.ErrRetryExceeded] (the first attempt always runs; only retries take budget). 0 disables the cap.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "timeout": {
+            "default": "0",
+            "description": "Timeout bounds the WALL TIME of the whole [chain.Executor.Execute] — retries and backoff included — as one context deadline applied at the entry and covering every stage beneath it. It is deliberately ONE bound rather than a per-attempt one plus a total: a single deadline is what an operator reasons about (\"this call must not exceed N\"), and it is what the governance layers of every mainstream stack express. Its consequence is that rounds share the budget — a first attempt that spends it all leaves nothing for the retries — which is the same contract Istio's route timeout and gRPC's deadline carry. 0 means no bound of its own, beyond whatever the caller's context carries.",
+            "minimum": 0,
+            "type": "string"
+          },
+          "tls-allow-insecure": {
+            "default": false,
+            "description": "TLSAllowInsecure disables server certificate verification. Do not enable in production.",
+            "type": "boolean"
+          },
+          "tls-cert-file": {
+            "default": "",
+            "description": "TLSCertFile is the client certificate for mTLS. When both TLSCertFile and TLSKeyFile are set, they are wired both as ClientOptions fields and as an Authentication provider via NewAuthenticationTLS.",
+            "type": "string"
+          },
+          "tls-key-file": {
+            "default": "",
+            "description": "TLSKeyFile is the client private key that pairs with TLSCertFile.",
+            "type": "string"
+          },
+          "tls-trust-certs-file": {
+            "default": "",
+            "description": "TLSTrustCertsFilePath points to a PEM bundle of trusted CA certificates used to verify the broker.",
+            "type": "string"
+          },
+          "tls-validate-hostname": {
+            "default": false,
+            "description": "TLSValidateHostname makes the client verify the broker hostname against the certificate. Default is false to preserve pulsar-client-go's default.",
+            "type": "boolean"
+          },
+          "token": {
+            "default": "",
+            "description": "Token is a JWT authentication token, or a path to a file containing the token when TokenFromFile is true. Leave empty to disable token auth.",
+            "type": "string"
+          },
+          "token-from-file": {
+            "default": false,
+            "description": "TokenFromFile switches Token to be interpreted as a file path.",
+            "type": "boolean"
+          },
+          "url": {
+            "description": "URL is the Pulsar service URL, e.g., \"pulsar://127.0.0.1:6650\".",
+            "minLength": 1,
+            "type": "string"
           }
-        }
-      }
-    },
-    "consumer": {
-      "type": "object",
-      "description": "Inbound instances: each becomes a gs.Server bean delivering to the single messaging.Handler.",
-      "additionalProperties": {
-        "type": "object",
-        "properties": {
-          "backend": { "type": "string", "const": "pulsar" },
-          "driver": { "type": "string", "default": "?" },
-          "url": { "type": "string" },
-          "operation-timeout": { "type": "string", "default": "30s" },
-          "connection-timeout": { "type": "string", "default": "5s" },
-          "token": { "type": "string", "default": "" },
-          "token-from-file": { "type": "boolean", "default": false },
-          "tls-trust-certs-file": { "type": "string", "default": "" },
-          "tls-cert-file": { "type": "string", "default": "" },
-          "tls-key-file": { "type": "string", "default": "" },
-          "tls-allow-insecure": { "type": "boolean", "default": false },
-          "tls-validate-hostname": { "type": "boolean", "default": false },
-          "ping": { "type": "boolean", "default": false },
-          "health-check-topic": { "type": "string", "default": "persistent://public/default/__health_check" },
-          "group": { "type": "string", "description": "Subscription name, required." },
-          "topics": { "type": "array", "items": { "type": "string" }, "description": "Topics to consume, at least one." }
-        }
-      }
+        },
+        "required": [
+          "backend",
+          "url"
+        ],
+        "type": "object"
+      },
+      "description": "Outbound instances: each becomes a messaging.Publisher bean.",
+      "type": "object"
     }
   },
-  "additionalProperties": false
+  "title": "spring.messaging",
+  "type": "object"
 }

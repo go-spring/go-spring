@@ -20,7 +20,7 @@
 // topic and delivers each message to the single application handler, tagged
 // with the topic it came from.
 
-package StarterRocketmq
+package StarterRocketMQ
 
 import (
 	"context"

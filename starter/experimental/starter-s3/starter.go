@@ -24,11 +24,18 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("s3",
+		starter.Kind("s3"),
+		starter.Claims("${spring.s3}", ""),
+		starter.Config[Config](),
+	)
 	// Register one S3 client per entry under "${spring.s3}". The prefix names
 	// the implementation, so every entry is an instance and no `backend`
 	// discriminator is needed. A gs.Module (rather than gs.Group) is used so
@@ -102,7 +109,9 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.
 	// applied. Off by default (c.Ping): an endpoint that is not up yet must not
 	// block startup.
 	if c.Ping {
-		if err := HealthCheck(ctx.Context, client); err != nil {
+		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		defer cancel()
+		if err := HealthCheck(pctx, client); err != nil {
 			log.Error(ctx.Context, log.TagAppDef, err, "s3: startup probe failed")
 			_ = client.Destroy()
 			return nil, errutil.Explain(err, "failed to reach s3 endpoint %s", c.Endpoint)

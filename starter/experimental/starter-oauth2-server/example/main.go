@@ -19,21 +19,19 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"go-spring.org/cloud/security"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	httpsvr "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 	StarterOAuth2Server "go-spring.org/starter-oauth2-server"
 	"go-spring.org/stdlib/errutil"
 )
@@ -45,15 +43,7 @@ const secret = "example-shared-secret"
 
 const base = "http://127.0.0.1:9090"
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
 	// Build the application's single HTTP handler. It mounts the authorization
 	// server's endpoints under /oauth2 and protects the business API with the
 	// unified security filter chain (CORS + authentication + authorization).
@@ -66,7 +56,7 @@ func main() {
 		}
 
 		validator := hmacValidator{secret: []byte(secret)}
-		cors := httpsvr.CORS(httpsvr.CORSConfig{
+		cors := StarterHTTPServer.CORS(StarterHTTPServer.CORSConfig{
 			AllowedOrigins: []string{"https://app.example.com"},
 			AllowedHeaders: []string{"Authorization", "Content-Type"},
 			MaxAge:         600,
@@ -80,18 +70,18 @@ func main() {
 		// Resource server: /api/me requires a valid token; /api/admin additionally
 		// requires the "admin" authority — the ordered chain authenticates before
 		// it authorizes.
-		mux.Handle("/api/me", httpsvr.Chain(cors, httpsvr.Authenticate(validator, true))(
+		mux.Handle("/api/me", StarterHTTPServer.Chain(cors, StarterHTTPServer.Authenticate(validator, true))(
 			http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				a, _ := security.FromContext(r.Context())
 				_, _ = fmt.Fprintf(w, "hello %s", a.Principal.Subject)
 			})))
-		mux.Handle("/api/admin", httpsvr.Chain(cors, httpsvr.Authenticate(validator, true), httpsvr.Authorize("admin"))(
+		mux.Handle("/api/admin", StarterHTTPServer.Chain(cors, StarterHTTPServer.Authenticate(validator, true), StarterHTTPServer.Authorize("admin"))(
 			http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte("admin ok"))
 			})))
 
 		// A browser-style, cookie-based route guarded by CSRF double-submit.
-		mux.Handle("/session", httpsvr.CSRF(httpsvr.CSRFConfig{})(
+		mux.Handle("/session", StarterHTTPServer.CSRF(StarterHTTPServer.CSRFConfig{})(
 			http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte("session ok"))
 			})))
@@ -99,18 +89,10 @@ func main() {
 		return &gs.HttpServeMux{Handler: mux}
 	})
 
-	if !*manual {
-		go func() {
-			time.Sleep(500 * time.Millisecond)
-			runTest()
-		}()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest()
+	}, "Follow the README commands in another terminal.")
 }
 
 // hmacValidator is the resource server: it verifies HS256 tokens minted by the
@@ -247,7 +229,6 @@ func runTest() {
 	checkCSRF()
 
 	fmt.Println("Response from server: authorization_code+PKCE issued a token the resource server accepted, refresh and client_credentials worked, PKCE mismatch was rejected, and CORS/CSRF middleware enforced the filter chain")
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // tokenResponse mirrors the server's token JSON.

@@ -32,13 +32,12 @@ import (
 	"context"
 	"net/url"
 
-	"go-spring.org/cloud/traffic"
-	"go-spring.org/stdlib/strutil"
-	"go.opentelemetry.io/otel/trace"
-
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
+	"go-spring.org/stdlib/strutil"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // webhookSystem is the value the messaging.system label carries — the

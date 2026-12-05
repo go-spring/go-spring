@@ -74,7 +74,7 @@ import (
 func init() {
     // The starter already registers one messaging.Driver bean per NATS
     // connection, under the connection's name — inject it by name, no manual
-    // registration needed. (Building one by hand with StarterNats.NewDriver
+    // registration needed. (Building one by hand with StarterNATS.NewDriver
     // would collide with the auto-registered bean.)
     gs.Provide(newConsumer).Export(gs.As[gs.Rooter]())
 }

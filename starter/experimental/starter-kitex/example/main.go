@@ -18,12 +18,10 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"github.com/cloudwego/kitex/client"
@@ -57,28 +55,11 @@ func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*ech
 	return &echo.EchoResponse{Message: req.Message}, nil
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest()
-		}()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest()
+	}, "Follow the README commands in another terminal.")
 }
 
 // runTest dials the server started by starter-kitex and asserts a round-trip.
@@ -99,13 +80,13 @@ func runTest() {
 		os.Exit(1)
 	}
 	fmt.Println("Response from server:", resp.Message)
+	verifyObservability()
 
 	if resp.Message != "Hello, Kitex!" {
 		log.Error(ctx, log.TagAppDef, fmt.Errorf("unexpected echo body: %q", resp.Message), "unexpected echo body", log.Any("message", resp.Message))
 		os.Exit(1)
 	}
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // ----------------------------------------------------------------------------

@@ -2,10 +2,9 @@
 package converter
 
 import (
-	"strconv"
-
 	svc "GS_PROJECT_MODULE/idl/kitex-thrift/kitex_gen/svc"
 	"GS_PROJECT_MODULE/internal/application/order/dto"
+	"strconv"
 )
 
 // FromKitexThriftCreateOrderReq converts a Kitex/Thrift CreateOrderReq to an

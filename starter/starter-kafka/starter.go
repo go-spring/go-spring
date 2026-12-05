@@ -27,11 +27,13 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
-// pingTimeout bounds the startup connectivity probe.
-const pingTimeout = 10 * time.Second
+// flushTimeout bounds the Close-time flush of buffered records. It is a
+// shutdown budget, not a probe one — the startup ping uses the `ping-timeout` key.
+const flushTimeout = 10 * time.Second
 
 // The starter's identity: the log tag its access lines carry and the
 // messaging.system value its operations carry.
@@ -40,6 +42,16 @@ var accessTag = log.RegisterAppTag("kafka", "access")
 const kafkaSystem = "kafka"
 
 func init() {
+	// Component declares what this starter contributes. Publisher and consumer are
+	// separate prefixes under the messaging family, and each direction binds its
+	// own config struct.
+	starter.Component("kafka",
+		starter.Kind("messaging"),
+		starter.Claims("${spring.messaging.publisher}", "kafka"),
+		starter.Claims("${spring.messaging.consumer}", "kafka"),
+		starter.Config[PublisherConfig](),
+		starter.Config[ConsumerConfig](),
+	)
 	// The package's default Driver bean: an application or company Driver bean
 	// takes precedence, so a driver parameter is never nil.
 	gs.Provide(func() Driver { return DefaultDriver{} }).

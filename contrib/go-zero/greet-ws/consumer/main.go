@@ -19,6 +19,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	greet "greetws/idl"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -26,10 +27,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-
 	"go-spring.org/spring/gs"
-
-	greet "greetws/idl"
 )
 
 // Consumer holds the client-side settings injected from

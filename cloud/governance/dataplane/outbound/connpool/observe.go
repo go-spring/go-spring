@@ -23,6 +23,7 @@ package connpool
 
 import (
 	"context"
+
 	"go-spring.org/stdlib/errutil"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"

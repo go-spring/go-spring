@@ -88,6 +88,17 @@ func (c *Injecting) RefreshProperties(ctx context.Context, p flatten.Storage) er
 // Behavior is influenced by properties:
 // - spring.force-autowire-is-nullable: whether missing dependencies are treated as nullable.
 func (c *Injecting) Refresh(roots, beans []*gs_bean.BeanDefinition) (err error) {
+	return c.run(roots, beans, false)
+}
+
+// Validate checks the wiring graph the same way [Refresh] does — indexes,
+// dependencies, constructor arguments, field tags and configuration binding —
+// without invoking a constructor, an Init callback, or any destroyer.
+func (c *Injecting) Validate(roots, beans []*gs_bean.BeanDefinition) error {
+	return c.run(roots, beans, true)
+}
+
+func (c *Injecting) run(roots, beans []*gs_bean.BeanDefinition, validate bool) (err error) {
 	log.Debug(context.Background(), log.TagAppDef, "injecting phase: wiring beans", func() []log.Field {
 		return []log.Field{log.Int("root_beans", len(roots)), log.Int("total_beans", len(beans))}
 	})
@@ -128,13 +139,23 @@ func (c *Injecting) Refresh(roots, beans []*gs_bean.BeanDefinition) (err error) 
 		beansByName:             beansByName,
 		beansByType:             beansByType,
 		forceAutowireIsNullable: forceAutowireIsNullable,
+		validate:                validate,
 	}
 
-	// Step 2: Wire all root beans.
+	// Step 2: Wire all root beans. Validation additionally walks every active
+	// bean, because a registered bean is a declared part of the graph even when
+	// nothing reachable from a root pulls it.
 	r.state = gs.Refreshing
 	for _, b := range roots {
 		if err = r.wireBean(b, stack); err != nil {
 			return err
+		}
+	}
+	if validate {
+		for _, b := range beans {
+			if err = r.wireBean(b, stack); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -159,10 +180,13 @@ func (c *Injecting) Refresh(roots, beans []*gs_bean.BeanDefinition) (err error) 
 
 	r.state = gs.Refreshed
 
-	// Step 4: Collect destroyer callbacks in dependency-safe order.
-	c.destroyers, err = stack.getSortedDestroyers()
-	if err != nil {
-		return err
+	// Step 4: Collect destroyer callbacks in dependency-safe order. Validation
+	// never runs them, so it does not need the list.
+	if !validate {
+		c.destroyers, err = stack.getSortedDestroyers()
+		if err != nil {
+			return err
+		}
 	}
 
 	// Step 5: Clean up metadata.
@@ -205,6 +229,7 @@ type Injector struct {
 	beansByName             map[string][]*gs_bean.BeanDefinition       // Beans indexed by name
 	beansByType             map[reflect.Type][]*gs_bean.BeanDefinition // Beans indexed by type
 	forceAutowireIsNullable bool                                       // Treat missing references as nullable
+	validate                bool                                       // Resolve the graph without constructing beans
 }
 
 // findBeans retrieves all beans matching the specified BeanID.
@@ -655,6 +680,20 @@ func (c *Injector) wireBean(b *gs_bean.BeanDefinition, stack *Stack) error {
 		}
 	}
 
+	if c.validate {
+		if b.Callable() != nil {
+			if err := b.Callable().Validate(NewArgContext(c, stack)); err != nil {
+				return gs.WrapInjectErr(b.String(), err, "validate constructor arguments failed")
+			}
+		}
+		b.SetStatus(gs_bean.StatusCreated)
+		if err := c.validateBeanValue(b, stack); err != nil {
+			return err
+		}
+		b.SetStatus(gs_bean.StatusWired)
+		return nil
+	}
+
 	// Retrieve the actual value for the bean (e.g., via its factory method)
 	v, err := c.getBeanValue(b, stack)
 	if err != nil {
@@ -742,6 +781,25 @@ func (c *Injector) getBeanValue(b *gs_bean.BeanDefinition, stack *Stack) (reflec
 		v = v.Elem()
 	}
 	return v, nil
+}
+
+// validateBeanValue checks a bean's struct fields against a fresh zero value of
+// its type: no constructor ran, so there is no instance to inspect, but the
+// field tags, dependency lookups and configuration bindings are the same.
+func (c *Injector) validateBeanValue(b *gs_bean.BeanDefinition, stack *Stack) error {
+	t := b.GetType()
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t.Kind() != reflect.Struct {
+		return nil
+	}
+	v := reflect.New(t).Elem()
+	typeName := t.Name()
+	if typeName == "" {
+		typeName = t.String()
+	}
+	return c.wireStruct(b, v, t, conf.BindParam{Path: typeName}, stack)
 }
 
 // wireBeanValue injects dependencies into all struct fields of the given bean value.

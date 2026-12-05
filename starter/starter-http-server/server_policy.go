@@ -78,7 +78,7 @@ func serverPolicyWith(in *inbound.Inbound, prop traffic.Propagator) Middleware {
 			if err != nil {
 				var ref *inbound.Refusal
 				if errors.As(err, &ref) && !sw.written {
-					status := httpStatusFor(ref)
+					status := inbound.HTTPStatus(ref)
 					if ref.Verdict() == admission.VerdictFaultInjected && ref.Fault().Body != "" {
 						ct := ref.Fault().ContentType
 						if ct == "" {
@@ -110,31 +110,12 @@ func serverPolicyWith(in *inbound.Inbound, prop traffic.Propagator) Middleware {
 
 			var runErr error
 			if sw.written && sw.status >= 500 {
-				runErr = errHTTP5xx{code: sw.status}
+				runErr = inbound.ErrHTTP5xx{Code: sw.status}
 			}
 			in.After(h, runErr)
 		})
 	}
 }
-
-// httpStatusFor maps an inbound refusal to the HTTP status a client can act on:
-// rate/bulkhead rejections are 429; an injected fault answers with the status
-// the rule declared.
-func httpStatusFor(ref *inbound.Refusal) int {
-	if ref.Verdict() == admission.VerdictFaultInjected {
-		if s := ref.Fault().Status; s != 0 {
-			return s
-		}
-		return http.StatusServiceUnavailable
-	}
-	return http.StatusTooManyRequests
-}
-
-// errHTTP5xx is the failure signal a handler-committed 5xx carries into the
-// request record and the span status.
-type errHTTP5xx struct{ code int }
-
-func (e errHTTP5xx) Error() string { return http.StatusText(e.code) }
 
 // statusWriter records the status code and whether the response was committed,
 // so the inbound filter can tell a handler 5xx from a success and can avoid

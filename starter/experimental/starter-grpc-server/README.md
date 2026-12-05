@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-grpc` provides a [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc)
+`starter-grpc-server` provides a [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc)
 server wrapper for Go-Spring applications: register your service, and the starter
 handles listener setup, lifecycle, and graceful shutdown.
 
@@ -14,10 +14,10 @@ go get go-spring.org/starter-grpc
 
 ## Quick Start
 
-### 1. Import the `starter-grpc` package
+### 1. Import the `starter-grpc-server` package
 
 ```go
-import StarterGrpc "go-spring.org/starter-grpc"
+import "go-spring.org/starter-grpc-server"
 ```
 
 ### 2. Configure the gRPC server
@@ -29,16 +29,16 @@ spring.http.server.enabled=false
 spring.grpc.server.addr=:9494
 
 # Message-size caps and concurrency limits (0 keeps the gRPC default).
-spring.grpc.server.maxRecvMsgSize=4194304
-spring.grpc.server.maxSendMsgSize=4194304
-spring.grpc.server.maxConcurrentStreams=100
-spring.grpc.server.connectionTimeout=0
+spring.grpc.server.max-recv-msg-size=4194304
+spring.grpc.server.max-send-msg-size=4194304
+spring.grpc.server.max-concurrent-streams=100
+spring.grpc.server.connection-timeout=0
 
 # Server-side keepalive enforcement (0 leaves gRPC defaults intact).
 spring.grpc.server.keepalive.time=2h
 spring.grpc.server.keepalive.timeout=20s
-spring.grpc.server.keepalive.maxConnectionIdle=0
-spring.grpc.server.keepalive.maxConnectionAge=0
+spring.grpc.server.keepalive.max-connection-idle=0
+spring.grpc.server.keepalive.max-connection-age=0
 
 # Standard grpc_health_v1 health service (on by default).
 spring.grpc.server.health.enabled=true
@@ -53,7 +53,7 @@ spring.grpc.server.tls.key-file=
 
 ```go
 gs.Provide(&Controller{})
-gs.Provide(func(c *Controller) StarterGrpc.ServiceRegister {
+gs.Provide(func(c *Controller) StarterGRPCServer.ServiceRegister {
     return func(svr *grpc.Server) {
         proto.RegisterEchoServiceServer(svr, c)
     }

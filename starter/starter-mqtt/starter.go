@@ -26,6 +26,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
@@ -39,6 +40,14 @@ const mqttSystem = "mqtt"
 var accessTag = log.RegisterAppTag("mqtt", "access")
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("mqtt",
+		starter.Kind("messaging"),
+		starter.Claims("${spring.messaging.publisher}", "mqtt"),
+		starter.Claims("${spring.messaging.consumer}", "mqtt"),
+		starter.Config[PublisherConfig](),
+		starter.Config[ConsumerConfig](),
+	)
 	// The package's default Observer bean: an application that contributes its
 	// own observer takes precedence.
 	gs.Provide(func() (connstate.Observer, error) {

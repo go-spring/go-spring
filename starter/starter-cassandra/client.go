@@ -27,12 +27,11 @@ package StarterCassandra
 import (
 	"context"
 
+	"github.com/gocql/gocql"
+	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/traffic"
-
-	"github.com/gocql/gocql"
-	"go-spring.org/cloud/governance"
 )
 
 // Client is the wrapper bean Cassandra sessions are injected as. It holds the
@@ -49,7 +48,8 @@ import (
 //
 // gocql exposes more than the guarded statement path (session tuning, batches,
 // metadata). None of that promotes — the session is a private field — so each of
-// those methods is delegated explicitly below.
+// those methods is delegated explicitly below; batches ride the executor like
+// statements do, the session knobs and metadata are plain forwards.
 type Client struct {
 	// session is the raw gocql session, reached only inside this package. It is
 	// NOT exported: running statements through it would bypass the chain.
@@ -121,10 +121,9 @@ func (o *Client) Close() error {
 
 // Query mirrors (*gocql.Session).Query but returns a guarded wrapper instead
 // of a raw *gocql.Query, so the normal statement path is transparently
-// protected. It is the only signature change versus a raw session — see the
-// Query type comment in query.go for the chaining caveat.
+// protected; the wrapper forwards the configurators, so chaining stays on it.
 func (o *Client) Query(stmt string, values ...any) *Query {
-	q := &Query{Query: o.session.Query(stmt, values...), stmt: stmt}
+	q := &Query{raw: o.session.Query(stmt, values...), stmt: stmt}
 	q.InnerQuery = o.chain(q)
 	return q
 }
@@ -132,7 +131,7 @@ func (o *Client) Query(stmt string, values ...any) *Query {
 // Bind mirrors (*gocql.Session).Bind for the same reason as Query: bound
 // statements get the same transparent chain.
 func (o *Client) Bind(stmt string, b func(q *gocql.QueryInfo) ([]any, error)) *Query {
-	q := &Query{Query: o.session.Bind(stmt, b), stmt: stmt}
+	q := &Query{raw: o.session.Bind(stmt, b), stmt: stmt}
 	q.InnerQuery = o.chain(q)
 	return q
 }
@@ -156,8 +155,8 @@ func (o *Client) Exec(ctx context.Context, stmt string, values ...any) error {
 // The raw session is no longer embedded, so nothing is promoted: a caller that
 // used a *gocql.Session method through the wrapper would otherwise lose it when
 // the wrapper became a Client. Each method below is a verbatim pass-through,
-// preserving the pre-wrapper behavior (these are session-level knobs, batches
-// and metadata — they never rode the guard, and still do not).
+// preserving the pre-wrapper behavior (these are session-level knobs and
+// metadata — nothing that reaches the cluster on the caller's behalf).
 
 // AwaitSchemaAgreement waits for schema agreement across the cluster.
 func (o *Client) AwaitSchemaAgreement(ctx context.Context) error {
@@ -185,23 +184,58 @@ func (o *Client) KeyspaceMetadata(keyspace string) (*gocql.KeyspaceMetadata, err
 	return o.session.KeyspaceMetadata(keyspace)
 }
 
+// --- Batches ---
+//
+// A batch is one governed call, like a statement: gocql's signatures carry no
+// ctx (the batch holds its own, see Batch.WithContext), so the executor's
+// per-round context is staged on a shallow copy of the batch before it runs.
+// The identity is op "batch" with an empty statement — a batch is several
+// statements and gocql does not expose them, so there is no single text to
+// declare. Scans on the iterator ExecuteBatchCAS returns are not additionally
+// guarded (the same statement-level fidelity as [Query.Iter]). Rejection
+// never reaches the cluster; a CAS batch that was not applied comes back as
+// applied=false with a nil error, as in gocql.
+
 // NewBatch creates a new batch of the given type.
 func (o *Client) NewBatch(typ gocql.BatchType) *gocql.Batch { return o.session.NewBatch(typ) }
 
-// ExecuteBatch executes a batch, atomically by default. Batch execution does
-// not ride the guarded statement path (the same coverage the pre-wrapper client
-// had): route individual statements through [Client.Query]/[Client.Exec] when
-// per-statement resilience is wanted.
-func (o *Client) ExecuteBatch(batch *gocql.Batch) error { return o.session.ExecuteBatch(batch) }
+// runBatch runs one batch call under o's executor, handing fn the batch with
+// the round's context staged.
+func runBatch[T any](o *Client, batch *gocql.Batch,
+	fn func(context.Context, *gocql.Batch) (T, error)) (T, error) {
+	ctx := batch.Context()
+	op := operation(ctx, o.prop, "batch", "")
+	op.Service = o.serviceLabel
+	return chain.Run(ctx, o.exec, op, func(ctx context.Context, _ chain.Peer) (T, error) {
+		return fn(ctx, batch.WithContext(ctx))
+	}, queryOptions...)
+}
+
+// ExecuteBatch executes a batch, atomically by default.
+func (o *Client) ExecuteBatch(batch *gocql.Batch) error {
+	_, err := runBatch(o, batch, func(ctx context.Context, b *gocql.Batch) (struct{}, error) {
+		return struct{}{}, o.session.ExecuteBatch(b)
+	})
+	return err
+}
 
 // ExecuteBatchCAS executes a batch as a light-weight transaction, returning
-// whether it was applied and the result iterator.
+// whether it was applied and the result iterator (nil when rejected).
 func (o *Client) ExecuteBatchCAS(batch *gocql.Batch, dest ...any) (applied bool, iter *gocql.Iter, err error) {
-	return o.session.ExecuteBatchCAS(batch, dest...)
+	_, err = runBatch(o, batch, func(ctx context.Context, b *gocql.Batch) (struct{}, error) {
+		applied, iter, err = o.session.ExecuteBatchCAS(b, dest...)
+		return struct{}{}, err
+	})
+	return applied, iter, err
 }
 
 // MapExecuteBatchCAS executes a batch as a light-weight transaction, scanning
-// the first row into dest.
+// the first row into dest. It returns the result iterator (nil when
+// rejected); the applied flag lands in dest as gocql's own method does.
 func (o *Client) MapExecuteBatchCAS(batch *gocql.Batch, dest map[string]any) (applied bool, iter *gocql.Iter, err error) {
-	return o.session.MapExecuteBatchCAS(batch, dest)
+	_, err = runBatch(o, batch, func(ctx context.Context, b *gocql.Batch) (struct{}, error) {
+		applied, iter, err = o.session.MapExecuteBatchCAS(b, dest)
+		return struct{}{}, err
+	})
+	return applied, iter, err
 }

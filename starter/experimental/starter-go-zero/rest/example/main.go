@@ -18,20 +18,17 @@ package main
 
 import (
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"github.com/zeromicro/go-zero/rest"
 	"go-spring.org/spring/gs"
-
-	gozerorest "go-spring.org/starter-go-zero/rest"
+	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
 func init() {
@@ -39,7 +36,7 @@ func init() {
 	// supplies. The starter's RestServer picks it up (via OnBean[HandlerRegister])
 	// and hands it the *rest.Server to attach routes onto — the server itself
 	// stays service-agnostic.
-	gs.Provide(func() gozerorest.HandlerRegister {
+	gs.Provide(func() StarterGoZeroREST.HandlerRegister {
 		return func(server *rest.Server) {
 			server.AddRoute(rest.Route{
 				Method: http.MethodGet,
@@ -56,26 +53,11 @@ func init() {
 	})
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	if !*manual {
+	gs.RunSmoke(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	}, "Follow the README commands in another terminal.")
 }
 
 func runTest() {
@@ -87,6 +69,7 @@ func runTest() {
 	body, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	fmt.Println("Response from server:", string(body))
+	verifyObservability()
 
 	var greetResp map[string]string
 	if err := json.Unmarshal(body, &greetResp); err != nil {
@@ -98,7 +81,6 @@ func runTest() {
 		os.Exit(1)
 	}
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // init sets the working directory of the application to the directory

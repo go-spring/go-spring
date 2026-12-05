@@ -17,9 +17,11 @@
 package StarterAdminUI
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"go-spring.org/spring/gs"
 )
@@ -80,6 +82,44 @@ func TestGuardDisabled(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/status", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("no guard: want 200, got %d", rec.Code)
+	}
+}
+
+// TestPollOneReadsComponentCatalog tests that the poller folds the target's
+// /components response into the declared catalog, leaving readiness indicators
+// untouched.
+func TestPollOneReadsComponentCatalog(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/health", "/readiness", "/startup":
+			_, _ = w.Write([]byte(`{"status":"UP","components":{}}`))
+		case "/components":
+			_, _ = w.Write([]byte(`{"components":[` +
+				`{"name":"lock-redis","kind":"lock","claims":[{"prefix":"${spring.lock}","backend":"redis"}],"configs":[],"provides":["go-spring.org/cloud/lock.Locker"]},` +
+				`{"name":"config-file","kind":"config","claims":[],"configs":[],"provides":[]}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ts.Close()
+
+	s := &Server{Config: Config{Addr: "127.0.0.1:0"}, client: ts.Client()}
+	out := s.pollOne(context.Background(), ts.URL, time.Second)
+
+	if len(out.Catalog) != 2 {
+		t.Fatalf("want 2 catalog entries, got %d", len(out.Catalog))
+	}
+	if out.Catalog[0].Name != "config-file" || out.Catalog[1].Name != "lock-redis" {
+		t.Fatalf("catalog not sorted by name: %+v", out.Catalog)
+	}
+	if got := out.Catalog[1].Claims; len(got) != 1 || got[0] != "${spring.lock} (backend=redis)" {
+		t.Fatalf("unexpected claims: %v", got)
+	}
+	if got := out.Catalog[1].Provides; len(got) != 1 || got[0] != "go-spring.org/cloud/lock.Locker" {
+		t.Fatalf("unexpected provides: %v", got)
+	}
+	if out.Health != "UP" {
+		t.Fatalf("want health UP, got %q", out.Health)
 	}
 }
 

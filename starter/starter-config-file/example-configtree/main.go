@@ -53,11 +53,10 @@ import (
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	_ "go-spring.org/starter-config-file"
 	"go-spring.org/stdlib/errutil"
-
 	// Blank-import registers the "configtree" config provider, consumable via
 	// spring.config.import; it reloads when the mounted tree changes.
-	_ "go-spring.org/starter-config-file"
 )
 
 const mountDir = "./mount"

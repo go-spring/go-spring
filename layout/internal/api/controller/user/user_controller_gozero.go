@@ -5,11 +5,10 @@
 package user
 
 import (
-	"context"
-
 	types "GS_PROJECT_MODULE/idl/gozero-rest/types"
 	"GS_PROJECT_MODULE/internal/api/controller/user/converter"
 	"GS_PROJECT_MODULE/internal/application/user"
+	"context"
 )
 
 // GozeroUserController adapts go-zero-native user calls to the user application

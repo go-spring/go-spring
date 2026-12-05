@@ -54,7 +54,7 @@ import (
     "time"
 
     "go-spring.org/spring/gs"
-    gormcore "go-spring.org/starter-gorm"
+    "go-spring.org/starter-gorm"
     _ "go-spring.org/starter-gorm-sqlserver"
     "gorm.io/gorm"
 )
@@ -119,13 +119,13 @@ spring.gorm.sqlserver.primary.host=127.0.0.1
 spring.gorm.sqlserver.primary.port=1433
 spring.gorm.sqlserver.primary.db=master
 # 连接池 / ping / 慢日志
-spring.gorm.sqlserver.primary.dialTimeout=5s
-spring.gorm.sqlserver.primary.connectTimeout=10s
+spring.gorm.sqlserver.primary.dial-timeout=5s
+spring.gorm.sqlserver.primary.connect-timeout=10s
 spring.gorm.sqlserver.primary.max-open-conns=10
 spring.gorm.sqlserver.primary.max-idle-conns=5
 spring.gorm.sqlserver.primary.conn-max-lifetime=30m
 spring.gorm.sqlserver.primary.conn-max-idle-time=5m
-spring.gorm.sqlserver.primary.ping-timeout=5s
+spring.gorm.sqlserver.primary.ping-timeout=1500ms
 spring.gorm.sqlserver.primary.slow-threshold=200ms
 # TLS（此处关闭）。开启加密：
 # spring.gorm.sqlserver.primary.tls.enabled=true
@@ -240,8 +240,8 @@ key 位于 `spring.gorm.sqlserver.<name>.*`。Common keys（10 个）与 wrapper
 | `host` | string | "" | 无 `service-name` 时拨号它。⚠ `host`/`service-name` 二选一强制（build 守卫，starter.go:64-66）。 | 两者皆空 → 实例快速失败 "one of host or service-name must be set"。 |
 | `port` | string | 1433 | 字符串，拼在 `:` 后。 | 端口错 → 启动 ping 在 `ping-timeout` 内失败。 |
 | `db` | string | — **必填** | DSN 的 `database=` 参数。 | 缺失 → 绑定错误。 |
-| `dialTimeout` | duration | 0 | → DSN `dial+timeout=<秒>`（整数秒；亚秒值**向上取整**到 1s —— 截断成 0 等于"无超时"）。0 = 驱动默认。 | 太小 → 高负载网络间歇性拨号超时。 |
-| `connectTimeout` | duration | 0 | → DSN `connection+timeout=<秒>`（同样的取整规则）。0 = 驱动默认。SQL Server 无 DSN 级读写超时 —— 逐操作超时走 `WithContext` + governance。 | 太小 → 负载下登录超时。 |
+| `dial-timeout` | duration | 0 | → DSN `dial+timeout=<秒>`（整数秒；亚秒值**向上取整**到 1s —— 截断成 0 等于"无超时"）。0 = 驱动默认。 | 太小 → 高负载网络间歇性拨号超时。 |
+| `connect-timeout` | duration | 0 | → DSN `connection+timeout=<秒>`（同样的取整规则）。0 = 驱动默认。SQL Server 无 DSN 级读写超时 —— 逐操作超时走 `WithContext` + governance。 | 太小 → 负载下登录超时。 |
 
 ### 3.2 TLS 块（`tls.*`，sqlserver 本地子集，见 config.go）
 
@@ -309,7 +309,7 @@ go run . -duration=10s                       # 错误分布显示 ~50% 注入
 ### 4.4 可观测（example-otel）
 
 运行 `example-otel`（Jaeger 经其 compose 启动）：每查询一个
-`db.system=microsoft.sql_server` 的 span（含 SQL 语句）、:9090/metrics 上的 call 级
+`db.system=microsoft.sql_server` 的 span（含 SQL 语句）、:9464/metrics 上的 call 级
 `db.client.operation.duration` 与 attempt 级 `db.client.attempt.duration`、
 `db.client.active_requests`，以及按 `observability` 级别的访问日志。`slow-threshold=200ms` 另外换入 gorm 慢查询
 logger（经 go-spring.org/log 转发，TagAppDef，消息体为纯文本）。
@@ -326,7 +326,7 @@ logger（经 go-spring.org/log 转发，TagAppDef，消息体为纯文本）。
 | 期望 mTLS 但客户端从不出示证书 | `tls.cert-file`/`key-file` 未绑定 | DSN 表达不了；需自定义 connector。 |
 | discovery 哑地址下证书主机名不匹配 | discovery 解析出的地址不在证书里 | 把 `tls.server-name` 设为证书里的名字（→ `hostNameInCertificate`）。 |
 | discovery 实例连不上 | backend 标签不匹配（`discovery` key）或服务未注册 | 核对 bean 名与配置；resolver 错误启动期有日志。 |
-| 负载下登录超时 | `connectTimeout` 太小 | 调大，或保持 0 用驱动默认。 |
+| 负载下登录超时 | `connect-timeout` 太小 | 调大，或保持 0 用驱动默认。 |
 | `key`/`value` 列 SQL 报错 | SQL Server 保留字 | 用 gorm tag 重映射（`column:kkey`），照 example 做。 |
 
 ## 6. 设计体检表

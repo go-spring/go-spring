@@ -51,7 +51,7 @@ import (
 
     "go-spring.org/cloud/experimental/batch"
     "go-spring.org/spring/gs"
-    StarterBatch "go-spring.org/starter-batch"
+    "go-spring.org/starter-batch"
 )
 
 // reconcileJob is a JobDefinition whose writer needs a live *gredis.Client,

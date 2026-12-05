@@ -23,7 +23,7 @@ import (
 	v1 "go-spring.org/go-kratos-http/idl/helloworld/v1"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	kratoshttp "go-spring.org/starter-kratos/http"
+	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 )
 
 func init() {
@@ -31,7 +31,7 @@ func init() {
 	// depends on: it binds GreeterService onto the kratos HTTP transport server.
 	// The starter's HttpServer only materializes because this bean exists, and it
 	// never learns about v1.GreeterHTTPServer — registration is entirely here.
-	gs.Provide(func() kratoshttp.ServiceRegister {
+	gs.Provide(func() StarterKratosHTTP.ServiceRegister {
 		return func(hs *khttp.Server) error {
 			v1.RegisterGreeterHTTPServer(hs, &GreeterService{})
 			return nil

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterGrpcServer
+package StarterGRPCServer
 
 import (
 	"context"
@@ -24,9 +24,8 @@ import (
 	"testing"
 	"time"
 
-	"go-spring.org/cloud/governance"
-
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/capability/source"
 	admissionplane "go-spring.org/cloud/governance/controlplane/admission"

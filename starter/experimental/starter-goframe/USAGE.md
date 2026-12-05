@@ -69,7 +69,7 @@ import (
     "github.com/gogf/gf/v2/net/ghttp"
     "go-spring.org/spring/gs"
 
-    goframehttp "go-spring.org/starter-goframe/http"
+    "go-spring.org/starter-goframe/http"
 )
 
 func init() {
@@ -77,7 +77,7 @@ func init() {
     // sub-server. For http it receives the response-wrapping RouterGroup that
     // HTTPServer created — business routes MUST be bound inside it so goframe's
     // MiddlewareHandlerResponse JSON envelope applies (see §2.2).
-    gs.Provide(func() goframehttp.ServiceRegister {
+    gs.Provide(func() StarterGoFrameHTTP.ServiceRegister {
         return func(group *ghttp.RouterGroup) {
             group.ALL("/hello", func(r *ghttp.Request) {
                 r.Response.Writeln("Hello World!")

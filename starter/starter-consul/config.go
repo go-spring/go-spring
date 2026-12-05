@@ -16,19 +16,20 @@
 
 package StarterConsul
 
-import (
-	"go-spring.org/cloud/security"
-)
+import "go-spring.org/cloud/security"
 
 // Settings is the Consul agent connection block shared by every Consul-backed
-// starter. Embed it ANONYMOUSLY in a capability starter's config struct:
-// anonymous embedding binds these fields at the enclosing block's level, so
-// the property keys stay what they have always been (`address`, `scheme`,
-// ...) rather than nesting under an extra name.
+// starter. Embed it ANONYMOUSLY in a capability starter's config struct so the
+// keys bind flat beside the capability's own (`address`, `token`, ...)
+// instead of nesting under an extra name.
+//
+// Only `address` is required; every other key is optional with a safe default.
 type Settings struct {
-	// Address is the Consul HTTP API address, e.g. "127.0.0.1:8500". Required:
-	// setting it is what activates the starter (fail-loud opt-in, no silent
-	// localhost).
+	// Address is the Consul agent address: a `host:port` such as
+	// "127.0.0.1:8500", or a full `scheme://host:port[/prefix]` — the SDK
+	// splits the scheme out and a path becomes a reverse-proxy prefix.
+	// Required: a missing or empty key fails at binding time — fail-loud,
+	// never a silent localhost.
 	Address string `value:"${address}" expr:"$ != ''"`
 
 	// Scheme is the URI scheme for the Consul server, "http" or "https".

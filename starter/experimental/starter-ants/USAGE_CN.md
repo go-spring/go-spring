@@ -65,7 +65,7 @@ import (
 
     "go-spring.org/log"
     "go-spring.org/spring/gs"
-    StarterAnts "go-spring.org/starter-ants"
+    "go-spring.org/starter-ants"
 )
 
 // panics 统计经共享 goutil 链上报的任务 panic（§2.4）。

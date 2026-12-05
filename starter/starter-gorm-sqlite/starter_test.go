@@ -14,17 +14,16 @@
  * limitations under the License.
  */
 
-package StarterGormSqlite
+package StarterGormSQLite
 
 import (
 	"context"
 	"testing"
 
-	"go-spring.org/stdlib/testing/assert"
-
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/spring/gs"
-	"go-spring.org/starter-gorm"
+	gormcore "go-spring.org/starter-gorm"
+	"go-spring.org/stdlib/testing/assert"
 )
 
 // The glebarez driver is pure Go, so these tests run the real assembly chain —

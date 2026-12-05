@@ -33,12 +33,18 @@ import (
 	"github.com/gogf/gf/v2/net/gsvc"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go.opentelemetry.io/otel/exporters/prometheus"
-
+	"go-spring.org/spring/starter"
 	"go-spring.org/starter-goframe/internal/logger"
+	"go.opentelemetry.io/otel/exporters/prometheus"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("goframe-http",
+		starter.Kind("goframe"),
+		starter.Claims("${spring.goframe.http.server}", ""),
+		starter.Config[Config](),
+	)
 	// Route goframe's own logs into the go-spring pipeline before any glog use.
 	logger.Install()
 

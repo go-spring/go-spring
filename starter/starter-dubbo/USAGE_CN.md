@@ -76,7 +76,7 @@ import (
 
     _ "dubbo.apache.org/dubbo-go/v3/imports" // 必需的 side-effect import，由用户代码引入
     greet "demo/idl/proto"
-    StarterDubbo "go-spring.org/starter-dubbo"
+    "go-spring.org/starter-dubbo"
 )
 
 type GreetProvider struct{}
@@ -104,7 +104,7 @@ import (
 
     _ "dubbo.apache.org/dubbo-go/v3/imports"
     greet "demo/idl/proto"
-    StarterDubbo "go-spring.org/starter-dubbo"
+    "go-spring.org/starter-dubbo"
     "go-spring.org/spring/gs"
 )
 

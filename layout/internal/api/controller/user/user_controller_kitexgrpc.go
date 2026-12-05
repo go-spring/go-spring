@@ -5,11 +5,10 @@
 package user
 
 import (
-	"context"
-
 	svc "GS_PROJECT_MODULE/idl/kitex-grpc/kitex_gen/svc"
 	"GS_PROJECT_MODULE/internal/api/controller/user/converter"
 	"GS_PROJECT_MODULE/internal/application/user"
+	"context"
 )
 
 // KitexGrpcUserController adapts Kitex-generated (gRPC/protobuf) user calls to

@@ -29,20 +29,17 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
+	_ "go-spring.org/starter-config-k8s"
 	// Blank-import registers the "k8s" config provider, consumable via
 	// spring.config.import with live hot-reload.
-	_ "go-spring.org/starter-config-k8s"
 )
 
 // Demo binds a dynamic configuration field sourced from the imported ConfigMap.
@@ -51,17 +48,7 @@ type Demo struct {
 	Message gs.Dync[string] `value:"${demo.message:=none}"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
 	demoBean := gs.Provide(&Demo{}).Export(gs.As[gs.Rooter]())
 	demo := demoBean.Interface().(*Demo)
 	// Print on every change so a manual run (-manual) can watch the hot-reload
@@ -72,17 +59,10 @@ func main() {
 		}
 	})
 
-	if !*manual {
-		go func() {
-			time.Sleep(500 * time.Millisecond)
-			runTest(demo)
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest(demo)
+	}, "Follow the README commands in another terminal.")
 }
 
 // runTest reads the bound value and self-terminates. Outside a cluster the value
@@ -93,7 +73,6 @@ func runTest(d *Demo) {
 	fmt.Println("demo.message =", d.Message.Value())
 	log.Info(ctx, log.TagAppDef, "config-k8s example wired",
 		log.String("demo.message", d.Message.Value()))
-	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // init sets the working directory of the application to the directory

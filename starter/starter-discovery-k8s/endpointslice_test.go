@@ -21,12 +21,11 @@ import (
 	"testing"
 	"time"
 
+	"go-spring.org/cloud/discovery"
+	"go-spring.org/stdlib/testing/assert"
 	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
-
-	"go-spring.org/cloud/discovery"
-	"go-spring.org/stdlib/testing/assert"
 )
 
 func strptr(s string) *string { return &s }

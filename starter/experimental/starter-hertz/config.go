@@ -37,10 +37,10 @@ type HealthConfig struct {
 // built-in cross-cutting middlewares.
 type Config struct {
 	Addr         string             `value:"${addr}" expr:"$ != ''"`
-	ReadTimeout  time.Duration      `value:"${readTimeout:=5s}"`
-	WriteTimeout time.Duration      `value:"${writeTimeout:=5s}"`
-	IdleTimeout  time.Duration      `value:"${idleTimeout:=60s}"`
-	MaxBodySize  int                `value:"${maxBodySize:=0}"`
+	ReadTimeout  time.Duration      `value:"${read-timeout:=5s}"`
+	WriteTimeout time.Duration      `value:"${write-timeout:=5s}"`
+	IdleTimeout  time.Duration      `value:"${idle-timeout:=60s}"`
+	MaxBodySize  int                `value:"${max-body-size:=0}"`
 	TLS          security.TLSConfig `value:"${tls}"`
 	Health       HealthConfig       `value:"${health}"`
 	Middleware   MiddlewareConfig   `value:"${middleware}"`
@@ -61,13 +61,13 @@ type Config struct {
 type MiddlewareConfig struct {
 	Recovery      RecoveryConfig      `value:"${recovery}"`
 	LoadTest      LoadTestConfig      `value:"${loadtest}"`
-	RequestID     RequestIDConfig     `value:"${requestId}"`
-	AccessLog     AccessLogConfig     `value:"${accessLog}"`
+	RequestID     RequestIDConfig     `value:"${request-id}"`
+	AccessLog     AccessLogConfig     `value:"${access-log}"`
 	Tracing       TracingConfig       `value:"${tracing}"`
 	Metrics       MetricsConfig       `value:"${metrics}"`
 	CORS          CORSConfig          `value:"${cors}"`
 	Gzip          GzipConfig          `value:"${gzip}"`
-	SecureHeaders SecureHeadersConfig `value:"${secureHeaders}"`
+	SecureHeaders SecureHeadersConfig `value:"${secure-headers}"`
 }
 
 // LoadTestConfig toggles inbound load-test traffic identification. When enabled
@@ -102,7 +102,7 @@ type RequestIDConfig struct {
 // for 4xx and Error for 5xx so failures stand out.
 type AccessLogConfig struct {
 	Enabled   bool     `value:"${enabled:=true}"`
-	SkipPaths []string `value:"${skipPaths:=}"`
+	SkipPaths []string `value:"${skip-paths:=}"`
 }
 
 // CORSConfig enables hertz-contrib/cors. It is off by default: cross-origin
@@ -111,13 +111,13 @@ type AccessLogConfig struct {
 // the server at startup with a clear error.
 type CORSConfig struct {
 	Enabled          bool          `value:"${enabled:=false}"`
-	AllowAllOrigins  bool          `value:"${allowAllOrigins:=false}"`
-	AllowedOrigins   []string      `value:"${allowedOrigins:=}"`
-	AllowedMethods   []string      `value:"${allowedMethods:=}"`
-	AllowedHeaders   []string      `value:"${allowedHeaders:=}"`
-	ExposeHeaders    []string      `value:"${exposeHeaders:=}"`
-	AllowCredentials bool          `value:"${allowCredentials:=false}"`
-	MaxAge           time.Duration `value:"${maxAge:=0s}"`
+	AllowAllOrigins  bool          `value:"${allow-all-origins:=false}"`
+	AllowedOrigins   []string      `value:"${allowed-origins:=}"`
+	AllowedMethods   []string      `value:"${allowed-methods:=}"`
+	AllowedHeaders   []string      `value:"${allowed-headers:=}"`
+	ExposeHeaders    []string      `value:"${expose-headers:=}"`
+	AllowCredentials bool          `value:"${allow-credentials:=false}"`
+	MaxAge           time.Duration `value:"${max-age:=0s}"`
 }
 
 // GzipConfig enables hertz-contrib/gzip response compression. It is off by
@@ -142,8 +142,8 @@ type SecureHeadersConfig struct {
 // HTTPS connections.
 type HSTSConfig struct {
 	Enabled           bool          `value:"${enabled:=false}"`
-	MaxAge            time.Duration `value:"${maxAge:=0s}"`
-	IncludeSubDomains bool          `value:"${includeSubDomains:=false}"`
+	MaxAge            time.Duration `value:"${max-age:=0s}"`
+	IncludeSubDomains bool          `value:"${include-sub-domains:=false}"`
 	Preload           bool          `value:"${preload:=false}"`
 }
 

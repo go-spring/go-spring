@@ -11,7 +11,7 @@ go-spring's increment.
 **Activation**: the server bean exists only when `spring.hertz.server.addr` is set — that key
 is the on/off switch; there is no `enabled` key. Single-server model. Unlike gin/echo, Hertz
 owns its listener: the starter passes the address via `WithHostPorts`, and the read/write/idle
-timeouts plus `maxBodySize` via engine options (`server.New(opts...)`, not a standard
+timeouts plus `max-body-size` via engine options (`server.New(opts...)`, not a standard
 `http.Server`, not a middleware — `NewSimpleHertzServer`).
 
 ---
@@ -75,7 +75,7 @@ import (
     "go-spring.org/log"
     "go-spring.org/spring/gs"
 
-    StarterHertz "go-spring.org/starter-hertz"
+    "go-spring.org/starter-hertz"
 )
 
 func init() {
@@ -119,12 +119,12 @@ spring.hertz.server.health.enabled=true
 spring.hertz.server.health.path=/healthz
 
 # Cap request bodies at 1 MiB via WithMaxRequestBodySize (413 from the engine).
-spring.hertz.server.maxBodySize=1048576
+spring.hertz.server.max-body-size=1048576
 
 # Timeouts (defaults shown; engine options, tune per workload).
-spring.hertz.server.readTimeout=5s
-spring.hertz.server.writeTimeout=5s
-spring.hertz.server.idleTimeout=60s
+spring.hertz.server.read-timeout=5s
+spring.hertz.server.write-timeout=5s
+spring.hertz.server.idle-timeout=60s
 
 # --- middleware --------------------------------------------------------------
 # On by default: loadtest, recovery, requestId, tracing, metrics, accessLog.
@@ -142,7 +142,7 @@ spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.trace.insecure=true
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 
 # --- governance (runtime fault injection) ------------------------------------
 # (the file source is wired in source.go; no property key)
@@ -170,7 +170,7 @@ X-Request-Id header, JSON body, /healthz "ok"):
 cd example && ./check.sh                          # self-asserting smoke, exit 0
 curl -i 127.0.0.1:8003/echo/world                 # 200, X-App: demo, X-Request-Id: ...
 curl -i 127.0.0.1:8003/healthz                    # 200 "ok" (starter-served)
-curl -s 127.0.0.1:9090/metrics | grep http_server_request_duration
+curl -s 127.0.0.1:9464/metrics | grep http_server_request_duration
 ```
 
 ---
@@ -240,7 +240,7 @@ Rationale (from the `applyMiddlewares` comment, verified):
    OTel provider)
 5. Metrics increments the in-flight gauge, starts the duration observation
 6. AccessLog arms (fields captured on the way out)
-7. SecureHeaders/CORS/Gzip as enabled (engine enforces `maxBodySize` independently)
+7. SecureHeaders/CORS/Gzip as enabled (engine enforces `max-body-size` independently)
 8. fault: `_, err := srv.Fire(ctx, fault.Target{Service: "hertz", Action: "GET /x"})`
    (inj = the injected bean; the built-in target carries `METHOD` + `c.FullPath()`, so a rule can
    fire one route) — with `match.traffic.exact=loadtest`
@@ -261,9 +261,9 @@ All keys under `spring.hertz.server.*` (37 leaves incl. tls). Reconciled against
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `addr` | string | — | **Activation key.** `OnProperty("spring.hertz.server.addr")` registers the server bean; passed via `WithHostPorts`. | Missing → whole starter silently inactive. |
-| `readTimeout` | duration | 5s | Engine option `WithReadTimeout`. | Too low kills slow clients mid-request. |
-| `writeTimeout` / `idleTimeout` | duration | 5s / 60s | `WithWriteTimeout` / `WithIdleTimeout`. | keep-alive churn if idleTimeout too low. |
-| `maxBodySize` | int | 0 | `>0` → `WithMaxRequestBodySize`; over-limit bodies rejected by the engine with 413, logged like any response. 0 = Hertz default. | Too low → 413 on legitimate uploads; per-request, not at boot. |
+| `read-timeout` | duration | 5s | Engine option `WithReadTimeout`. | Too low kills slow clients mid-request. |
+| `write-timeout` / `idle-timeout` | duration | 5s / 60s | `WithWriteTimeout` / `WithIdleTimeout`. | keep-alive churn if idleTimeout too low. |
+| `max-body-size` | int | 0 | `>0` → `WithMaxRequestBodySize`; over-limit bodies rejected by the engine with 413, logged like any response. 0 = Hertz default. | Too low → 413 on legitimate uploads; per-request, not at boot. |
 | `health.enabled` | `health.path` | bool / string | false / `/healthz` | Starter-served liveness `GET path → "ok"`; registered **before** app routes so a wildcard route cannot shadow it; path auto-merged into the access-log skip set (`accessLogSkipSet`). | Custom path is skipped only if health.enabled stays true. |
 | `tls.enabled` + `tls.cert-file`/`key-file` | — | off | `cfg.TLS.BuildServer()` → `WithTLS` (same semantics as starter-grpc). `tls.ca-file` **enables mTLS**: ClientCAs + `RequireAndVerifyClientCert` — clients must present a certificate signed by that CA. `server-name`/`insecure-skip-verify` are client-side keys — bound but **dead here**. | Setting `ca-file` casually → all clients without certs rejected. |
 
@@ -279,10 +279,10 @@ Semantics per layer are in §2.2/§2.3.
 | `middleware.requestId.enabled` | on | hertz-contrib/requestid default header `X-Request-Id`; generated when absent, propagated when present. Its header is fixed to hertz-contrib's default. |
 | `middleware.tracing.enabled` / `metrics.enabled` | on / on | No-op without starter-otel's OTel globals — nothing warns. |
 | `middleware.accessLog.enabled` / `.skipPaths` | on / — | skip list merged with the health path. |
-| `middleware.cors.enabled` + 7 sub-keys (`allowAllOrigins`, `allowedOrigins`, `allowedMethods`, `allowedHeaders`, `exposeHeaders`, `allowCredentials`, `maxAge`) | all off/false/empty | `allowedMethods` empty → code default full verb set (`corsMiddleware`); config validated at startup via `c.Validate()` — a bad policy fails boot with `hertz: invalid cors config` instead of panicking on first request. `allowAllOrigins` and explicit `allowedOrigins` are mutually exclusive postures. |
+| `middleware.cors.enabled` + 7 sub-keys (`allow-all-origins`, `allowed-origins`, `allowed-methods`, `allowed-headers`, `expose-headers`, `allow-credentials`, `max-age`) | all off/false/empty | `allowed-methods` empty → code default full verb set (`corsMiddleware`); config validated at startup via `c.Validate()` — a bad policy fails boot with `hertz: invalid cors config` instead of panicking on first request. `allow-all-origins` and explicit `allowed-origins` are mutually exclusive postures. |
 | `middleware.gzip.enabled` / `.level` | off / 5 | Level follows compress/gzip semantics: 1=BestSpeed … 9=BestCompression, -1=DefaultCompression. ⚠ no minLength tuning key. |
 | `middleware.secureHeaders.enabled` | off | Stamps X-Content-Type-Options: nosniff, X-Frame-Options: DENY, Referrer-Policy: no-referrer (self-implemented; hertz-contrib/secure defaults — 10-year HSTS + SSL redirect — deliberately avoided). |
-| `middleware.secureHeaders.hsts.enabled`/`.maxAge`/`.includeSubDomains`/`.preload` | off / 0s / off / off | Header emitted **only when** hsts on AND tls.enabled AND maxAge>0 (`secureHeaders` fn). |
+| `middleware.secureHeaders.hsts.enabled`/`.maxAge`/`.includeSubDomains`/`.preload` | off / 0s / off / off | Header emitted **only when** hsts on AND tls.enabled AND maxAge>0 (`secure-headers` fn). |
 
 ---
 
@@ -313,7 +313,7 @@ carries `request_id` (example-otel's handler demonstrates the pattern).
   pattern — high-cardinality, diverges from starter-echo/gin. Read them:
 
 ```bash
-curl -s 127.0.0.1:9090/metrics | grep -E 'http_server_request_(count|duration)|active_requests'
+curl -s 127.0.0.1:9464/metrics | grep -E 'http_server_request_(count|duration)|active_requests'
 ```
 
 - Traces (tracer `go-spring.org/starter-hertz`): span named **`HTTP <method>`** (e.g.
@@ -366,7 +366,7 @@ so business code can degrade features under synthetic load.
 | Server never serves, readyz stuck | `Run` blocks on readiness signal by design | Check other beans' readiness; engine starts only after `TriggerAndWait`. |
 | Everything works, no traces/metrics | starter-otel not imported | Add it; the OTel hooks are silent no-ops without it. |
 | Boot fails with `hertz: invalid cors config` | incompatible cors sub-keys (e.g. allowAllOrigins + allowedOrigins/credentials) | Fix the policy — validation is at startup by design (`corsMiddleware`). |
-| Uploads 413 | `maxBodySize` < payload | Raise or unset (engine option, not middleware). |
+| Uploads 413 | `max-body-size` < payload | Raise or unset (engine option, not middleware). |
 | Clients rejected at TLS handshake with cert errors | `tls.ca-file` set — that enables **mTLS** (`RequireAndVerifyClientCert`) | Remove it for one-way TLS, or issue client certs. |
 | Metrics cardinally exploding by path | `http.route` attr is the raw path | ⚠ known divergence from echo/gin; raise as a design issue. |
 
@@ -394,7 +394,7 @@ Design suspects (for the audit ledger):
    `server-name`/`insecure-skip-verify` remain client-side keys with no server effect.
 5. No resilience admission (rate limit/bulkhead) on the inbound path — asymmetric with
    starter-gin; fault injection is wired, protection is not.
-6. Neither `requestId` nor `loadtest` exposes a header name: the marker header belongs to the
+6. Neither `request-id` nor `loadtest` exposes a header name: the marker header belongs to the
    propagator bean, the request id to hertz-contrib's default.
 7. No master `middleware.enabled` switch, unlike echo/gin — per-key toggles only (arguably
    safer; recorded for cross-family consistency review).

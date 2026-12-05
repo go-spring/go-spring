@@ -155,7 +155,7 @@ spring.http.server.enabled=false
 spring.thrift.server.addr=:9292
 
 # server socket 的每连接超时（0 = 无超时）。
-spring.thrift.server.clientTimeout=30s
+spring.thrift.server.client-timeout=30s
 
 # 线上协议：binary（默认）/ compact / json。客户端必须用匹配的 protocol factory
 #（example 用 compact 演练非默认值）。
@@ -166,7 +166,7 @@ spring.thrift.server.protocol=compact
 spring.thrift.server.transport=framed
 
 # 缓冲大小（buffered）/ 最大帧长（framed），字节。
-spring.thrift.server.bufferSize=4096
+spring.thrift.server.buffer-size=4096
 
 # observer（tracing/metrics）默认开启；此处显式写出便于发现：
 spring.thrift.server.observer.tracing.enabled=true
@@ -177,7 +177,7 @@ spring.observability.service-name=demo
 spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 
 # TLS（此处关闭以便明文客户端连接）：
 # spring.thrift.server.tls.enabled=true
@@ -272,10 +272,10 @@ TSimpleServer → thrift.WrapProcessor(Observe, AccessLog, Admit) → 你的装�
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|----------|
 | `addr` | string | — | **激活 key 且必填。** 配置即注册 server bean（`OnProperty`）。也是监听地址；TLS 路径换用 `NewTSSLServerSocketTimeout`。 | 缺失 → starter 静默不激活。地址非法 → `Run` 在 listen 失败（"failed to listen on …"）。 |
-| `clientTimeout` | duration | 0 | 传给 `NewTServerSocketTimeout`/SSL 变体的 socket 超时——约束**每连接**读写。0 = 无超时。 | 过低 → 慢客户端/慢请求被中途杀掉。 |
+| `client-timeout` | duration | 0 | 传给 `NewTServerSocketTimeout`/SSL 变体的 socket 超时——约束**每连接**读写。0 = 无超时。 | 过低 → 慢客户端/慢请求被中途杀掉。 |
 | `protocol` | string | binary | 枚举：`binary` / `compact` / `json` / `header`（空串 = binary），`protocolFactory()` 映射。`header`（THeaderProtocol）自带帧与消息头——唯一支持 W3C trace 传播的模式（§4.2），搭配 `transport=none`。⚠ 客户端 protocol factory **必须**匹配。 | 未知值 → 启动失败（`unknown thrift protocol %q`）。客户端不匹配 → 读乱/死锁，不是干净报错。 |
-| `transport` | string | none | 枚举：`none`（裸 socket，恒等 factory——历史默认）/ `buffered` / `framed`（framed 时 `MaxFrameSize = bufferSize`），`transportFactory()` 映射。⚠ 客户端 transport 必须匹配；跨语言客户端通常要求 `framed`。 | 未知值 → 启动失败。不匹配 → 挂起/乱码。`framed` 且 `bufferSize` 过小 → 帧被拒。 |
-| `bufferSize` | int | 4096 | 仅对 `buffered`（缓冲大小）与 `framed`（最大帧长）有意义。⚠ `transport=none` 时是死 key。 | 小于实际负载 → framed transport 运行时报错。 |
+| `transport` | string | none | 枚举：`none`（裸 socket，恒等 factory——历史默认）/ `buffered` / `framed`（framed 时 `MaxFrameSize = bufferSize`），`transportFactory()` 映射。⚠ 客户端 transport 必须匹配；跨语言客户端通常要求 `framed`。 | 未知值 → 启动失败。不匹配 → 挂起/乱码。`framed` 且 `buffer-size` 过小 → 帧被拒。 |
+| `buffer-size` | int | 4096 | 仅对 `buffered`（缓冲大小）与 `framed`（最大帧长）有意义。⚠ `transport=none` 时是死 key。 | 小于实际负载 → framed transport 运行时报错。 |
 | `tls.enabled` | bool | false | `newTransport()` 切到 SSL server socket。 | 期望 TLS 却得到明文 server。 |
 | `tls.cert-file` / `tls.key-file` | string | — | ⚠ `tls.enabled=true` 时必须成对提供（否则 `security.BuildClient()` 报错 → listen 失败）。 | 启动期 listen 报错 "thrift: build TLS"。 |
 | `tls.ca-file` / `tls.server-name` / `tls.insecure-skip-verify` | — | — | **服务端死 key**：它们是 security 的客户端校验项；服务端路径只调 `Build()`，从不校验客户端证书（无 mTLS）。 | 期望 mTLS → 静默缺失。 |
@@ -301,7 +301,7 @@ example 成功后自 SIGTERM，顺带验证了关停路径（`Stop`）。
 ```bash
 cd example-otel && docker compose up -d      # Jaeger（OTLP :4317，UI :16686）
 go run .                                     # 发 20 个 Echo RPC，校验 Jaeger API，退出码 0
-curl -s :9090/metrics | grep -E 'rpc_server_request_(count|duration)|rpc_server_active_requests'
+curl -s :9464/metrics | grep -E 'rpc_server_request_(count|duration)|rpc_server_active_requests'
 ```
 
 - **Span**：名称为 thrift 方法名，kind server，属性 `rpc.system=thrift`；出错时另有
@@ -346,7 +346,7 @@ transport、打断 accept 循环。thrift 的 `TSimpleServer.Stop` 并不等待�
 | 容器装配失败 | 提供了 0 个或多个 `thrift.TProcessor` bean | 恰好提供一个（`NewSimpleThriftServer` 的不可空 ctor 参数）。 |
 | 启动失败：`unknown thrift protocol/transport %q` | `protocol`/`transport` 拼写错误 | 用 binary/compact/json/header 与 none/buffered/framed。 |
 | 客户端连上后挂起 / 乱码报错 | 客户端↔服务端 protocol 或 transport 不匹配 | 对齐 factory：framed↔TFramedTransport、compact↔TCompactProtocol（example 两侧都钉死）。 |
-| framed transport 运行期帧错误 | `bufferSize` < 实际帧大小 | 调大 `spring.thrift.server.bufferSize`。 |
+| framed transport 运行期帧错误 | `buffer-size` < 实际帧大小 | 调大 `spring.thrift.server.bufferSize`。 |
 | 启动失败：`thrift: build TLS` | `tls.enabled=true` 但没有证书对（或文件坏） | 提供 `tls.cert-file` + `tls.key-file`。 |
 | 期望 mTLS 但客户端没被校验 | 服务端走 `security.BuildClient()`；`ca-file` 等是死 key | 不支持；需要就作为设计问题提出。 |
 | observer "开着"却无 trace/metrics | 未 import starter-otel，或 key 前缀写错（`interceptor.*`） | import starter-otel；用 `observer.tracing.enabled`/`observer.metrics.enabled`。 |

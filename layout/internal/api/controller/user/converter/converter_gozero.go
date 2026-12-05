@@ -2,10 +2,9 @@
 package converter
 
 import (
-	"strconv"
-
 	types "GS_PROJECT_MODULE/idl/gozero-rest/types"
 	"GS_PROJECT_MODULE/internal/application/user/dto"
+	"strconv"
 )
 
 // FromGozeroRegisterUserReq converts a go-zero RegisterUserReq to an

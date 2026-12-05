@@ -36,16 +36,16 @@ the implementation; the rest tunes this backend:
 
 ```properties
 spring.websocket.ws.backend=gorilla
-spring.websocket.ws.handshakeTimeout=10s
-spring.websocket.ws.readBufferSize=1024
-spring.websocket.ws.writeBufferSize=1024
+spring.websocket.ws.handshake-timeout=10s
+spring.websocket.ws.read-buffer-size=1024
+spring.websocket.ws.write-buffer-size=1024
 # Enable permessage-deflate compression.
-spring.websocket.ws.enableCompression=false
+spring.websocket.ws.enable-compression=false
 # Subprotocols the server advertises, negotiated in order during the handshake.
 spring.websocket.ws.subprotocols=
 # Origin allowlist matched against the request's Origin header. Empty keeps
 # gorilla's default same-origin policy; a single "*" accepts any origin.
-spring.websocket.ws.allowedOrigins=
+spring.websocket.ws.allowed-origins=
 ```
 
 ### 3. Mount WebSocket routes on an HTTP server
@@ -91,9 +91,9 @@ Because WebSocket connections are long-lived, disable the HTTP server's
 read/write timeouts so they are not cut mid-stream:
 
 ```properties
-spring.http.server.readTimeout=0
-spring.http.server.writeTimeout=0
-spring.http.server.idleTimeout=0
+spring.http.server.read-timeout=0
+spring.http.server.write-timeout=0
+spring.http.server.idle-timeout=0
 ```
 
 ## Raw client (escape hatch)
@@ -108,11 +108,11 @@ the capability.
 | Property | Default | Description |
 | --- | --- | --- |
 | `backend` | (required) | Must be `gorilla`; selects this implementation. |
-| `handshakeTimeout` | `10s` | Handshake deadline. |
-| `readBufferSize` / `writeBufferSize` | `1024` | Per-connection buffers. |
-| `enableCompression` | `false` | Enable permessage-deflate. |
+| `handshake-timeout` | `10s` | Handshake deadline. |
+| `read-buffer-size` / `write-buffer-size` | `1024` | Per-connection buffers. |
+| `enable-compression` | `false` | Enable permessage-deflate. |
 | `subprotocols` | `` | Advertised subprotocols, negotiated in order. |
-| `allowedOrigins` | `` | Origin allowlist; empty keeps gorilla's same-origin policy, `*` accepts any. |
+| `allowed-origins` | `` | Origin allowlist; empty keeps gorilla's same-origin policy, `*` accepts any. |
 
 ## Core Features
 

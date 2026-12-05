@@ -31,13 +31,13 @@ spring.mongodb.b.uri=mongodb://127.0.0.1:27017
 
 ### 3. Inject the MongoDB Instance
 
-Each named instance is registered as a `*StarterMongoDB.Client` bean under that name (it embeds `*mongo.Client`, so the whole driver method set is promoted onto it); inject the one you need by name.
+Each named instance is registered as a `*StarterMongoDB.Client` bean under that name; inject the one you need by name. The client is a governed wrapper over `*mongo.Client`: `Database` and `Collection` are wrapper types too, and every command method runs through the governance executor (timeout, retry, breaker, rate limit, fault injection) and emits the family's `db.*` signals. The driver surface is reached through `Raw()` where the wrapper stops (indexes, GridFS, change streams).
 
 ```go
 import StarterMongoDB "go-spring.org/starter-mongodb"
 
 type Service struct {
-    Mongo *StarterMongoDB.Client `autowire:"a"` // embeds *mongo.Client
+    Mongo *StarterMongoDB.Client `autowire:"a"`
 }
 ```
 
@@ -46,8 +46,13 @@ type Service struct {
 ```go
 coll := s.Mongo.Database("test").Collection("kv")
 _, err := coll.InsertOne(ctx, bson.M{"key": "key", "value": "value"})
-err = coll.FindOne(ctx, bson.M{"key": "key"}).Decode(&res)
+sr, err := coll.FindOne(ctx, bson.M{"key": "key"}) // the command runs here; ErrNoDocuments comes back as err
+if err == nil {
+    err = sr.Decode(&res)
+}
 ```
+
+Two things differ from the raw driver on purpose: methods that return a result holder (`FindOne`, `FindOneAnd*`, `RunCommand`, `Distinct`) return the holder's error alongside it, so a governance rejection is never mistaken for a nil result; and writes are never re-run by the governance layer unless the instance sets `retry-writes=true` (the driver's own retryable writes are server-idempotent, a governance retry would not be). Inside a transaction nothing is re-run either. See [USAGE.md](USAGE.md) §2.
 
 ## Core Features
 
@@ -64,26 +69,33 @@ The [main.go](example/main.go) exercises three core MongoDB operations end-to-en
   configured `*StarterMongoDB.Client` bean; inject them by name to talk to
   different clusters or databases. There is no `backend` discriminator.
 
-* **Observability**: each client carries module-local instrumentation wired
-  through a command monitor that emits one span per MongoDB command,
-  `db.client.*` metrics, and an `_app_mongodb_access` access log via the
-  OpenTelemetry globals that `starter-otel` installs. When `starter-otel` is
-  absent those globals are no-ops, so signals cost nothing and no per-app
-  wiring is needed. (The bridge is implemented directly against the v2
-  driver's event API because the official `otelmongo` instrumentation targets
-  the v1 driver and is type-incompatible with the v2 driver used here.)
+* **Governance, per command**: the mongo driver v2 exposes no per-command
+  hook, so the starter reaches governance the way the other client starters do
+  — by owning the call. `Client` / `Database` / `Collection` / `Cursor` are
+  wrapper types; each method places its SDK call inside the chain (`run.go`),
+  which is where timeout, retry, breaker, rate limit and fault injection live
+  for every other backend. The executor is resolved through
+  `governance.Runtime.ExecutorFor` under the instance's label
+  (`mongodb:<service-name or uri>`); rules, breaker and limiter state key on it.
+  Addressing stays at the dial layer: a replica set's server selection is the
+  driver's own, so endpoint selection rides the dialer (see discovery below).
 
-  This is the one client starter that emits locally rather than declaring an
-  operation for the framework's single resilience emitter to apply, and that is
-  by driver constraint: the mongo driver v2 has no per-command hook (only a
-  dialer and observer-only monitors), so observation lives at the command layer
-  while protection lives at the dial layer through the resilience executor.
-  The emitted vocabulary is deliberately the same as the unified emitter's —
-  bounded `db.system` + `db.operation` labels, `db.statement` as unbounded
-  detail on the span and log only, an internal span named after the command,
-  and the same `status` / `duration_ms` access-log fields — except that the
-  status words are `success` / `error`, since a command monitor cannot see a
-  resilience rejection.
+  Two retry guards are built in because the driver's semantics demand them: a
+  write is never re-run by the governance layer unless `retry-writes=true`, and
+  nothing is re-run inside a transaction (the driver re-runs the whole
+  transaction callback itself). Reads follow the configured policy.
+
+  Whatever goes through `Raw()` is neither governed nor observed.
+
+* **Observability**: every wrapped command declares a `db` operation for the
+  framework's single emitter — one span named after the server command
+  (`find`, `insert`, `getMore`, ...), `db.client.*` metrics, and an
+  `_app_mongodb_access` access log — with the family's vocabulary: bounded
+  `db.system` + `db.operation` labels, the namespace as `db.statement` on the
+  span and log only (never a metric label). Signals ride the OpenTelemetry
+  globals that `starter-otel` installs; without it they are no-ops. Only the
+  calls you make are observed — the driver's own housekeeping commands
+  (`hello`, heartbeats) are not.
 
 * **Service discovery**: set `service-name` on an instance to resolve its address
   through a registered discovery backend instead of the URI hosts. A

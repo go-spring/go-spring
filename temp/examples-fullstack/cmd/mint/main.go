@@ -27,12 +27,11 @@ package main
 
 import (
 	"fmt"
+	"fullstack/internal/authsecret"
 	"os"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-
-	"fullstack/internal/authsecret"
 )
 
 func main() {

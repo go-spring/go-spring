@@ -14,21 +14,29 @@
  * limitations under the License.
  */
 
+// Command example is starter-gorm-mysql's example: GORM CRUD + transactions,
+// plus the framework capabilities every starter composes the same way
+// (discovery, outbound rate-limit governance, actuator health probes, and OTel
+// always on with "otel" profile export to Jaeger).
 package main
 
 import (
-	"flag"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/spring/gs"
-	"go-spring.org/starter-gorm"
+	_ "go-spring.org/starter-actuator" // aggregates the gorm health.Indicator on :9370
+	gormcore "go-spring.org/starter-gorm"
 	_ "go-spring.org/starter-gorm-mysql"
+	_ "go-spring.org/starter-otel"
+	otelsmoke "go-spring.org/starter-otel/smoke"
 	"gorm.io/gorm"
 )
 
@@ -45,148 +53,137 @@ type Service struct {
 	DiscoveryDB *gormcore.DB `autowire:"mysql.discovery"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	// Here `s` is not referenced by any other object,
-	// so we need to register it as a root object.
 	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
 
-	http.HandleFunc("/mysql_version", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		var version string
-		err := s.DB.Raw("SELECT VERSION()").Scan(&version).Error
-		if err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		_, _ = w.Write([]byte(version))
-	})
-
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-
-		// Run the Go-Spring application.
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
-
-	// Example usage:
-	//
-	// ~ curl http://127.0.0.1:9090/mysql_version
-	// 9.3.0%
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest(svrBean.Interface().(*Service))
+	}, "curl http://127.0.0.1:9370/readyz")
 }
 
 func runTest(s *Service) {
-	var version string
-	if err := s.DB.Raw("SELECT VERSION()").Scan(&version).Error; err != nil {
-		fmt.Fprintln(os.Stderr, "query failed:", err)
-		os.Exit(1)
-	}
-	if version == "" {
-		fmt.Fprintln(os.Stderr, "empty version")
-		os.Exit(1)
-	}
-
-	// Ensure the test is deterministic/idempotent across repeated smoke runs.
-	if err := s.DB.Migrator().DropTable(&KV{}); err != nil {
-		fmt.Fprintln(os.Stderr, "drop table failed:", err)
-		os.Exit(1)
-	}
-
-	// Feature 1: AutoMigrate — create the table from the model.
-	if err := s.DB.AutoMigrate(&KV{}); err != nil {
-		fmt.Fprintln(os.Stderr, "auto migrate failed:", err)
-		os.Exit(1)
-	}
-	if !s.DB.Migrator().HasTable(&KV{}) {
-		fmt.Fprintln(os.Stderr, "table not created")
-		os.Exit(1)
-	}
-
-	// Feature 2: Create + First (basic CRUD).
-	if err := s.DB.Create(&KV{Key: "key", Value: "value"}).Error; err != nil {
-		fmt.Fprintln(os.Stderr, "create failed:", err)
-		os.Exit(1)
-	}
-	var got KV
-	if err := s.DB.First(&got, "kkey = ?", "key").Error; err != nil {
-		fmt.Fprintln(os.Stderr, "first failed:", err)
-		os.Exit(1)
-	}
-	if got.Value != "value" {
-		fmt.Fprintln(os.Stderr, "unexpected value after create:", got.Value)
-		os.Exit(1)
-	}
-
-	// Feature 3: Transaction — update the row inside a transaction.
-	err := s.DB.Transaction(func(tx *gorm.DB) error {
-		return tx.Model(&KV{}).Where("kkey = ?", "key").
-			Update("vvalue", "value2").Error
-	})
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "transaction failed:", err)
-		os.Exit(1)
-	}
-	var updated KV
-	if err := s.DB.First(&updated, "kkey = ?", "key").Error; err != nil {
-		fmt.Fprintln(os.Stderr, "first (post-tx) failed:", err)
-		os.Exit(1)
-	}
-	if updated.Value != "value2" {
-		fmt.Fprintln(os.Stderr, "unexpected value after tx:", updated.Value)
-		os.Exit(1)
-	}
-
-	fmt.Println("Response from server:", version, "kv:", updated.Value)
-
-	// Feature 4: the discovery-backed client. Its address came from the
-	// registered discovery backend (service-name=mysql-cluster), not from
-	// conf's dummy addr, so a successful round-trip proves discovery is wired.
-	var discVersion string
-	if err := s.DiscoveryDB.Raw("SELECT VERSION()").Scan(&discVersion).Error; err != nil {
-		fmt.Fprintln(os.Stderr, "discovery query failed:", err)
-		os.Exit(1)
-	}
-	if discVersion == "" {
-		fmt.Fprintln(os.Stderr, "discovery empty version")
-		os.Exit(1)
-	}
-	fmt.Println("Response from discovered server:", discVersion)
-
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	mysqlCRUD(s.DB)
+	discoveryAndGovernance(s.DiscoveryDB)
+	health()
+	observability()
 }
 
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------
+func mysqlCRUD(db *gormcore.DB) {
+	var version string
+	if err := db.Raw("SELECT VERSION()").Scan(&version).Error; err != nil {
+		fail("query version: %v", err)
+	}
+	if version == "" {
+		fail("empty version")
+	}
 
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
+	if err := db.Migrator().DropTable(&KV{}); err != nil {
+		fail("drop table: %v", err)
+	}
+	if err := db.AutoMigrate(&KV{}); err != nil {
+		fail("auto migrate: %v", err)
+	}
+	if !db.Migrator().HasTable(&KV{}) {
+		fail("table not created")
+	}
+
+	if err := db.Create(&KV{Key: "key", Value: "value"}).Error; err != nil {
+		fail("create: %v", err)
+	}
+	var got KV
+	if err := db.First(&got, "kkey = ?", "key").Error; err != nil {
+		fail("first: %v", err)
+	}
+	if got.Value != "value" {
+		fail("unexpected value after create: %q", got.Value)
+	}
+
+	err := db.Transaction(func(tx *gorm.DB) error {
+		return tx.Model(&KV{}).Where("kkey = ?", "key").Update("vvalue", "value2").Error
+	})
+	if err != nil {
+		fail("transaction: %v", err)
+	}
+	var updated KV
+	if err := db.First(&updated, "kkey = ?", "key").Error; err != nil {
+		fail("first (post-tx): %v", err)
+	}
+	if updated.Value != "value2" {
+		fail("unexpected value after tx: %q", updated.Value)
+	}
+	fmt.Printf("gorm-mysql: version=%s kv=%s (AutoMigrate/CRUD/Transaction OK)\n", version, updated.Value)
+}
+
+func discoveryAndGovernance(db *gormcore.DB) {
+	// First query proves the discovery backend resolved mysql-cluster.
+	var discVersion string
+	if err := db.Raw("SELECT VERSION()").Scan(&discVersion).Error; err != nil {
+		fail("discovery query: %v", err)
+	}
+	if discVersion == "" {
+		fail("discovery empty version")
+	}
+	fmt.Printf("discovery: mysql resolved via backend -> version=%s\n", discVersion)
+
+	// Burst against the same service trips the rate limit in conf/ratelimit.properties.
+	var admitted, rejected int
+	for range 15 {
+		var one int
+		err := db.Raw("SELECT 1").Scan(&one).Error
+		switch {
+		case err == nil:
+			admitted++
+		case errors.Is(err, chain.ErrRateLimited):
+			rejected++
+		default:
+			fail("governance SELECT 1: %v", err)
+		}
+	}
+	if rejected == 0 {
+		fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
+	}
+	fmt.Printf("governance: rate limit admitted=%d rejected=%d\n", admitted+1, rejected)
+}
+
+func health() {
+	const base = "http://127.0.0.1:9370"
+	mustStatus(base+"/health", http.StatusOK)
+	mustStatus(base+"/readyz", http.StatusOK)
+	mustStatus(base+"/startupz", http.StatusOK)
+	fmt.Println("health: actuator probes UP (gorm health.Indicator aggregated)")
+}
+
+func observability() {
+	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "gorm-mysql-example"); err != nil {
+		fail("%v", err)
+	}
+}
+
+func mustStatus(url string, want int) {
+	resp, err := http.Get(url)
+	if err != nil {
+		fail("request %s: %v", url, err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != want {
+		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
+	}
+}
+
+func fail(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
+	os.Exit(1)
+}
+
 func init() {
 	var execDir string
 	_, filename, _, ok := runtime.Caller(0)
 	if ok {
 		execDir = filepath.Dir(filename)
 	}
-	err := os.Chdir(execDir)
-	if err != nil {
+	if err := os.Chdir(execDir); err != nil {
 		panic(err)
 	}
 	workDir, err := os.Getwd()

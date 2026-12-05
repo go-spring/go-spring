@@ -64,7 +64,7 @@ import (
 
     "go-spring.org/spring/gs"
 
-    StarterMail "go-spring.org/starter-mail"
+    "go-spring.org/starter-mail"
 )
 
 // Service 注入一个命名 mailer。第二个 mailer（如营销通道）只是配置变更
@@ -215,6 +215,7 @@ span、指标与访问日志**全都活在** `Send` 路由经过的那个执行�
 | `from` | string | — | 默认发件人；逐消息的 `Message.From` 可覆盖。 | 空 from + 消息不带 From → Send 时报错（非启动期）。 |
 | `timeout` | duration | 10s | 同时约束启动探测（ping=true 时）与每次发送的拨号（`WithTimeout` + 探测 context）。 | 过小 → 慢中继上出现伪启动/发送超时。 |
 | `ping` | bool | false | 可选启动探测：`DialWithContext` 后 `Close`，host/port/auth/TLS 错则中止启动 [starter.go:171-180]。 | true → 三元组错则中止启动；false → 首次 Send 才暴露。 |
+| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `tls.mode` | string | starttls | `starttls`（空值同义，强制升级）\| `tls`/`ssl`（隐式 TLS）\| `none`（明文，仅测试）。未知 → 启动报错。 | 生产用 `none` 会明文送凭据；mode 与 port 不匹配 → 启动期拨号失败。 |
 | `tls.insecure-skip-verify` | bool | false | 为 true 时安装 `InsecureSkipVerify` 的 TLS 配置（ServerName=host）。 | 仅测试可用；生产等于接受伪造证书——静默 MITM 暴露。 |
 

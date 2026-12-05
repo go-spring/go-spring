@@ -15,10 +15,11 @@
  */
 
 // Package main is the load-test binary for starter-mongodb. It wires a MongoDB
-// client (resilience + fault hot-reloadable) and drives an upsert + findOne
-// round-trip through the shared [loadtest] harness, printing throughput /
-// latency percentiles / error breakdown. Toggle fault.* in conf/app.properties
-// to "set fire" and watch the closed loop.
+// client and drives an upsert + findOne round-trip through the shared
+// [loadtest] harness, printing throughput / latency percentiles / error
+// breakdown. Every command is a governed call (see the starter's run.go); the
+// timeout/retry and breaker rules in conf/*.properties apply per command and
+// hot-reload while the loop runs — edit them to "set fire" and watch.
 package main
 
 import (
@@ -32,11 +33,14 @@ import (
 	"time"
 
 	"go-spring.org/cloud/experimental/loadtest"
+	// The two control-plane roots consume the file sources wired in source.go;
+	// a root is linked in by whoever feeds it, nothing aggregates it.
+	_ "go-spring.org/cloud/governance/controlplane/circuitbreaker"
+	_ "go-spring.org/cloud/governance/controlplane/timeoutretry"
 	"go-spring.org/spring/gs"
+	StarterMongoDB "go-spring.org/starter-mongodb"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
-
-	StarterMongoDB "go-spring.org/starter-mongodb"
 )
 
 // Service is the root bean holding the autowired client instance "load".
@@ -79,8 +83,12 @@ func runLoad(s *Service) {
 			options.UpdateOne().SetUpsert(true)); err != nil {
 			return err
 		}
+		sr, err := coll.FindOne(ctx, filter)
+		if err != nil {
+			return err
+		}
 		var res bson.M
-		return coll.FindOne(ctx, filter).Decode(&res)
+		return sr.Decode(&res)
 	}
 	loadtest.Run(ctx, loadtest.Config{Concurrency: *concurrency, Duration: *duration}, op).Print(os.Stdout)
 	if !*manual {

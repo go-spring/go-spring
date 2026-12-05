@@ -18,21 +18,18 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/lock"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
+	_ "go-spring.org/starter-lock-etcd"
 	// Blank-import the etcd backend. Switching to Redis/Consul is a one-line
 	// change here plus a properties swap under spring.lock.
-	_ "go-spring.org/starter-lock-etcd"
 )
 
 // Service consumes the framework-agnostic lock.Locker interface. The concrete
@@ -41,29 +38,13 @@ type Service struct {
 	Locker lock.Locker `autowire:"main"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
 	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
 
-	if !*manual {
-		go func() {
-			time.Sleep(500 * time.Millisecond)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest(svrBean.Interface().(*Service))
+	}, "Follow the README commands in another terminal.")
 }
 
 func fail(format string, args ...any) {
@@ -129,7 +110,7 @@ func runTest(s *Service) {
 	_ = next.Unlock(ctx)
 
 	fmt.Println("Response from server: all etcd lock features OK")
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	verifyObservability()
 }
 
 // ----------------------------------------------------------------------------

@@ -14,20 +14,28 @@
  * limitations under the License.
  */
 
-// Package StarterWebsocketCoder contributes the coder/websocket implementation
+// Package StarterWebSocketCoder contributes the coder/websocket implementation
 // of the framework-neutral WebSocket upgrade capability
 // (go-spring.org/cloud/websocket).
-package StarterWebsocketCoder
+package StarterWebSocketCoder
 
 import (
 	"github.com/coder/websocket"
 	capws "go-spring.org/cloud/websocket"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes. The websocket family
+	// prefix is shared between backends, so the claim names coder.
+	starter.Component("websocket-coder",
+		starter.Kind("websocket"),
+		starter.Claims("${spring.websocket}", "coder"),
+		starter.Config[Config](),
+	)
 	// Register one upgrader per ${spring.websocket} entry whose backend is
 	// coder. conf.BindByBackend scans the instances table first and binds ONLY
 	// the claimed subtrees, so another backend's entry is never validated
@@ -63,10 +71,10 @@ type Config struct {
 	Backend string `value:"${backend}" expr:"$ == 'coder'"`
 
 	Subprotocols         []string `value:"${subprotocols:=}"`
-	InsecureSkipVerify   bool     `value:"${insecureSkipVerify:=false}"`
-	OriginPatterns       []string `value:"${originPatterns:=}"`
-	CompressionMode      int      `value:"${compressionMode:=0}"`
-	CompressionThreshold int      `value:"${compressionThreshold:=0}"`
+	InsecureSkipVerify   bool     `value:"${insecure-skip-verify:=false}"`
+	OriginPatterns       []string `value:"${origin-patterns:=}"`
+	CompressionMode      int      `value:"${compression-mode:=0}"`
+	CompressionThreshold int      `value:"${compression-threshold:=0}"`
 }
 
 // NewAcceptOptions builds a *websocket.AcceptOptions from the instance's

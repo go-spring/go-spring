@@ -23,6 +23,7 @@ import (
 
 	"github.com/nacos-group/nacos-sdk-go/v2/clients/config_client"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
+	"go-spring.org/cloud/governance/capability/source"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 )
 
@@ -100,24 +101,31 @@ func TestNacosSource_PushChain(t *testing.T) {
 	var mu sync.Mutex
 	var pushes int
 	var pushed loadbalance.Settings
-	src.Subscribe(func(_ context.Context, cfg loadbalance.Settings) { mu.Lock(); pushed = cfg; pushes++; mu.Unlock() })
+	var pushedVersion string
+	src.Subscribe(func(_ context.Context, sn source.Snapshot[loadbalance.Settings]) {
+		mu.Lock()
+		pushed = sn.Value
+		pushedVersion = sn.Version
+		pushes++
+		mu.Unlock()
+	})
 
-	if cfg := src.Snapshot(); cfg.Balancer != "round_robin" {
-		t.Fatalf("seed snapshot: %+v", cfg)
+	if snap := src.Snapshot(); snap.Value.Balancer != "round_robin" || snap.Version != source.ContentVersion([]byte(govRulesV1)) {
+		t.Fatalf("seed snapshot: %+v", snap)
 	}
 
 	// A publish with new rules pushes.
 	fake.publish(govRulesV2)
 	mu.Lock()
-	got, n := pushed.Balancer, pushes
+	got, n, ver := pushed.Balancer, pushes, pushedVersion
 	mu.Unlock()
-	if n != 1 || got != "least_conn" {
-		t.Fatalf("publish should push new rules once: n=%d timeout=%v", n, got)
+	if n != 1 || got != "least_conn" || ver != source.ContentVersion([]byte(govRulesV2)) {
+		t.Fatalf("publish should push new rules once: n=%d balancer=%v version=%q", n, got, ver)
 	}
 
 	// A bad publish keeps the last good snapshot and pushes nothing.
 	fake.publish("govern: { broken")
-	if cfg := src.Snapshot(); cfg.Balancer != "least_conn" {
+	if cfg := src.Snapshot().Value; cfg.Balancer != "least_conn" {
 		t.Fatalf("bad publish must keep last good snapshot: %+v", cfg)
 	}
 	mu.Lock()

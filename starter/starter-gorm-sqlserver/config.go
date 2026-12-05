@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterGormSqlserver
+package StarterGormSQLServer
 
 import (
 	"net/url"
@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"go-spring.org/starter-gorm"
+	gormcore "go-spring.org/starter-gorm"
 )
 
 // Config holds the configuration parameters for a SQL Server connection. The
@@ -42,8 +42,8 @@ type Config struct {
 	// the driver default in place. The DSN parameters take whole seconds, so
 	// sub-second durations round up to 1s rather than truncating to 0 (= no
 	// timeout).
-	DialTimeout    time.Duration `value:"${dialTimeout:=}"`    // TCP dial timeout
-	ConnectTimeout time.Duration `value:"${connectTimeout:=}"` // Login/connection timeout
+	DialTimeout    time.Duration `value:"${dial-timeout:=}"`    // TCP dial timeout
+	ConnectTimeout time.Duration `value:"${connect-timeout:=}"` // Login/connection timeout
 
 	// TLS binds the tls.* keys the SQL Server DSN can actually express:
 	// tls.enabled → "encrypt=true", tls.insecure-skip-verify →

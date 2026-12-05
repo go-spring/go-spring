@@ -200,6 +200,7 @@ TTL / renew / retry 经 `lock.Resolve`（cloud/lock/resolve.go）解析，高层
 | `key-prefix` | string | `/lock/` | 拼在每个锁 key 前；尾部斜杠保留。 | 跨应用共享前缀 → 互相争锁。 |
 | `tls.enabled` | bool | `false` | 经 `security.Build` 应用共享 `security` 块（`server-name`、`ca-file`、`cert-file`、`key-file`、`insecure-skip-verify`）。 | 材料错误 → 启动期建 client 失败。 |
 | `ping` | bool | `false` | 构造期对集群探活一次（`dial-timeout` 内 `Status` 打 `endpoints[0]`），不可达即启动失败。默认关，故尚未就绪的集群不阻塞启动，连通性问题在首次 `Acquire` 时暴露。 | — |
+| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 
 ⚠ 本 starter **没有** `renew-interval`/`retry-interval` key：etcd concurrency 包自动维持
 lease（§2.2 第 2 层）。实例权重（`Weight=0` 摘流）是注册中心/负载均衡概念，与锁后端无关。

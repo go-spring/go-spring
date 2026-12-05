@@ -33,7 +33,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
-	etcdstarter "go-spring.org/starter-etcd"
+	StarterEtcd "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -126,7 +126,7 @@ func redactSource(source string) string {
 }
 
 // parseSource parses a provider source of the form
-// <host>:<port>/<key>?format=..&username=..&password=..&dial-timeout=..&retry-ms=..
+// <host>:<port>/<key>?format=..&username=..&password=..&dialTimeout=..&retryMs=..
 func parseSource(source string) (configSource, error) {
 	u, err := url.Parse("etcd://" + source)
 	if err != nil {
@@ -156,18 +156,18 @@ func parseSource(source string) (configSource, error) {
 		}
 	}
 	cs.dialTimeout = 5 * time.Second
-	if v := q.Get("dial-timeout"); v != "" {
+	if v := q.Get("dialTimeout"); v != "" {
 		d, err := time.ParseDuration(v)
 		if err != nil {
-			return configSource{}, errutil.Explain(err, "invalid dial-timeout in %q", redactSource(source))
+			return configSource{}, errutil.Explain(err, "invalid dialTimeout in %q", redactSource(source))
 		}
 		cs.dialTimeout = d
 	}
 	cs.retryMs = 5000
-	if v := q.Get("retry-ms"); v != "" {
+	if v := q.Get("retryMs"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
-			return configSource{}, errutil.Explain(nil, "invalid retry-ms in %q", redactSource(source))
+			return configSource{}, errutil.Explain(nil, "invalid retryMs in %q", redactSource(source))
 		}
 		cs.retryMs = n
 	}
@@ -191,7 +191,7 @@ func (c *etcdCtrl) clientFor(ctx context.Context, cs configSource) (etcdClient, 
 		return cli, nil
 	}
 
-	cli, err := etcdstarter.New(etcdstarter.Settings{
+	cli, err := StarterEtcd.New(StarterEtcd.Settings{
 		Endpoints:   []string{cs.endpoint},
 		Username:    cs.username,
 		Password:    cs.password,

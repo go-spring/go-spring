@@ -29,14 +29,12 @@ import (
 	"runtime"
 
 	"go-spring.org/spring/gs"
-
+	_ "go-spring.org/starter-gorm-mysql"
+	_ "go-spring.org/starter-otel"
 	// Unified observability layer: builds TracerProvider/MeterProvider from
 	// ${spring.observability} and sets them as OTel globals during startup.
-	_ "go-spring.org/starter-otel"
-
 	// GORM MySQL client; its newClient calls db.Use(otel plugin), which reads
 	// the globals installed above. Importing both is the entire wiring.
-	_ "go-spring.org/starter-gorm-mysql"
 )
 
 func main() {

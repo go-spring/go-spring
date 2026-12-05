@@ -18,19 +18,24 @@ package StarterNeo4j
 
 import (
 	"context"
-	"time"
-
-	"go-spring.org/cloud/governance"
 
 	"go-spring.org/cloud/actuator/health"
+	"go-spring.org/cloud/governance"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("neo4j",
+		starter.Kind("neo4j"),
+		starter.Claims("${spring.neo4j}", ""),
+		starter.Config[Config](),
+	)
 	// Register one Neo4j client per entry under "${spring.neo4j}". The prefix
 	// names the implementation, so every entry is an instance and no `backend`
 	// discriminator is needed. A gs.Module (rather than gs.Group) is used so
@@ -79,14 +84,11 @@ func init() {
 // Observability note: the neo4j-go-driver speaks the binary Bolt protocol and
 // ships no official OpenTelemetry instrumentation, nor a command-monitor hook
 // comparable to the SQL/MongoDB drivers, so there is no transparent seam that
-// sees every request. The starter therefore exposes an opt-in call-site seam
-// ([Query] / [Operation]) that builds each operation's semantic identity and
-// passes it explicitly to the executor; the
-// resilience layer — installed by [NewClient] — is what emits the
-// span, the db.client.* metrics and the access log from that identity. Calls
-// that bypass the seam (a bare neo4j.ExecuteQuery / session.Run) are unobserved
-// and unguarded, a documented gap driven by upstream driver support, not an
-// oversight.
+// sees every request. The wrapper types (client.go, result.go) are therefore
+// the seam: every method builds its operation's semantic identity and passes it
+// explicitly to the executor through [run]; the resilience layer — installed by
+// [NewClient] — is what emits the span, the db.client.* metrics and the access
+// log from that identity. Only calls made through the Raw() methods bypass it.
 //
 // When in-process discovery applies (a service name is set and the process is
 // not in mesh mode), the driver builds a Resolver against the backend the
@@ -140,9 +142,7 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.
 	// what was just applied. Off by default (c.Ping): a server that is not up
 	// yet must not block startup.
 	if c.Ping {
-		// 5s is the driver's own socket-connect floor, written out here since
-		// the config knob is gone (see driver.go).
-		vctx, cancel := verifyContext(ctx.Context, 5*time.Second)
+		vctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
 		defer cancel()
 		if err := HealthCheck(vctx, client); err != nil {
 			log.Error(cctx, log.TagAppDef, err, "neo4j: verify connectivity failed")
@@ -152,13 +152,4 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.
 	}
 	log.Info(cctx, log.TagAppDef, "create neo4j client success")
 	return client, nil
-}
-
-// verifyContext derives a context for the startup connectivity check, bounded by
-// the socket connect timeout when set so the probe cannot hang indefinitely.
-func verifyContext(ctx context.Context, timeout time.Duration) (context.Context, context.CancelFunc) {
-	if timeout <= 0 {
-		timeout = 5 * time.Second
-	}
-	return context.WithTimeout(ctx, timeout)
 }

@@ -68,7 +68,7 @@ import (
 
     "go-spring.org/spring/gs"
 
-    StarterWebhook "go-spring.org/starter-webhook"
+    "go-spring.org/starter-webhook"
 )
 
 // Service injects named notifiers. Adding a channel is a pure config change

@@ -126,7 +126,7 @@ spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.trace.insecure=true
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 
 # --- governance (rate limit / breaker for rocketmq:127.0.0.1:9876) ---------
 # (the file source is wired in source.go; no property key)
@@ -150,7 +150,7 @@ starts (this is why [example/check.sh](example/check.sh) gates on `mqadmin topic
 
 ```bash
 grep _app_rocketmq_access app.log | tail -2   # driver publish/consume records
-curl -s :9090/metrics | grep messaging.client # declared-operation metrics (call + attempt)
+curl -s :9464/metrics | grep messaging.client # declared-operation metrics (call + attempt)
 curl -s :9370/healthz
 ```
 
@@ -310,6 +310,7 @@ All keys live under `spring.messaging.<name>.` (per-instance prefix binding via
 | `access-key` | string | `""` | ACL access key. ⚠ Must pair with `secret-key` — one-sided fails the boot with an error naming the client [starter.go:60-62]. | One-sided → boot error; wrong value → first produce/consume fails (probe is TCP-only). |
 | `secret-key` | string | `""` | ACL secret key pairing with access-key [config.go:48]. | Same as above. |
 | `ping` | bool | `false` | Opt-in TCP dial against the name server list at bean creation; first reachable address satisfies it, 3s per dial [driver.go:146-160]. | true → wrong addresses abort boot; false → surface only on first use. |
+| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `timeout` | duration | `""` | Static call timeout for **publishes**, used only when no pushed governance rule names one. | — |
 | `connect-timeout` | duration | `""` | Static per-attempt connection-establishment budget for publishes. | — |
 | `retry.*` | block | none | Static retry schedule for publishes (`max-retries`, `initial-interval`, `multiplier`, `max-interval`, `randomization-factor`, `retry-budget`). Absent = exactly once: publishing is not idempotent, so a retry here is a second message. | Declaring it duplicates messages. |
@@ -361,7 +362,7 @@ comma-joined name-servers — check it matches your governance rules):
 ### 4.4 Governance label check
 
 ```bash
-curl -s :9090/metrics | grep resilience_calls
+curl -s :9464/metrics | grep resilience_calls
 # attribute resilience.service / service label must be "rocketmq:127.0.0.1:9876" —
 # the name-server list, NOT the config entry name (§2.2)
 ```

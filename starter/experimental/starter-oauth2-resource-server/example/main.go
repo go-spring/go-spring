@@ -18,7 +18,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -29,11 +28,10 @@ import (
 	"go-spring.org/cloud/security"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	httpsvr "go-spring.org/starter-http-server"
-
+	StarterHTTPServer "go-spring.org/starter-http-server"
+	_ "go-spring.org/starter-oauth2-resource-server"
 	// Blank-importing the starter registers the validators configured under
 	// spring.security.oauth2.resource.jwt.
-	_ "go-spring.org/starter-oauth2-resource-server"
 )
 
 // secret is the shared HMAC key. It matches
@@ -43,16 +41,7 @@ import (
 // instead and let the starter discover the issuer's JWKS endpoint.
 const secret = "example-shared-secret"
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
 	// The starter exports its validator as the framework-neutral
 	// security.TokenValidator bean named "api", so the application depends only
 	// on the seam and composes it with the security middleware kit.
@@ -68,27 +57,20 @@ func main() {
 
 		// The security chain: identify the caller first, then gate routes with
 		// authority checks.
-		mux.Handle("/orders", httpsvr.Authorize("orders:read")(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		mux.Handle("/orders", StarterHTTPServer.Authorize("orders:read")(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte("orders ok"))
 		})))
-		handler := httpsvr.Chain(
-			httpsvr.Authenticate(v, true),
-			httpsvr.Authorize(),
+		handler := StarterHTTPServer.Chain(
+			StarterHTTPServer.Authenticate(v, true),
+			StarterHTTPServer.Authorize(),
 		)(mux)
 		return &gs.HttpServeMux{Handler: handler}
 	}, gs.TagArg("api"))
 
-	if !*manual {
-		go func() {
-			time.Sleep(500 * time.Millisecond)
-			runTest()
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest()
+	}, "Follow the README commands in another terminal.")
 }
 
 // mint signs an HS256 token for subject with the given scopes.
@@ -153,7 +135,6 @@ func runTest() {
 	}
 
 	log.Info(context.Background(), log.TagAppDef, "example: all checks passed")
-	os.Exit(0)
 }
 
 func fail(format string, args ...any) {

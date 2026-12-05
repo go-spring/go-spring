@@ -1,227 +1,254 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.gin.server",
-  "type": "object",
   "properties": {
     "addr": {
+      "minLength": 1,
       "type": "string"
     },
-    "readTimeout": {
-      "type": "string",
-      "description": "Duration string, e.g. '5s', '1m', '1h'",
-      "default": "5s"
-    },
-    "writeTimeout": {
-      "type": "string",
-      "description": "Duration string, e.g. '5s', '1m', '1h'",
-      "default": "5s"
-    },
-    "idleTimeout": {
-      "type": "string",
-      "description": "Duration string, e.g. '5s', '1m', '1h'",
-      "default": "60s"
-    },
-    "tls": {
-      "type": "object"
-    },
     "health": {
-      "type": "object",
       "properties": {
         "enabled": {
-          "type": "boolean",
-          "default": false
+          "default": false,
+          "type": "boolean"
         },
         "path": {
-          "type": "string",
-          "default": "/healthz"
+          "default": "/healthz",
+          "type": "string"
         }
-      }
+      },
+      "type": "object"
+    },
+    "idle-timeout": {
+      "default": "60s",
+      "description": "Duration string, e.g. '5s', '1m', '1h'",
+      "type": "string"
     },
     "middleware": {
-      "type": "object",
       "properties": {
-        "enabled": {
-          "type": "boolean",
-          "default": true,
-          "description": "Master switch for the built-in middleware set. When false, the starter installs no built-in middleware and the application's RouterRegister owns the whole chain (including Recovery)."
-        },
-        "requestId": {
-          "type": "object",
+        "access-log": {
           "properties": {
-            "enabled": {
-              "type": "boolean",
-              "default": true
-            },
-            "header": {
-              "type": "string",
-              "default": "X-Request-Id"
-            }
-          }
-        },
-        "accessLog": {
-          "type": "object",
-          "properties": {
-            "skipPaths": {
-              "type": "array",
-              "items": {
-                "type": "string"
+            "metrics": {
+              "properties": {
+                "active-requests": {
+                  "default": false,
+                  "description": "ActiveRequests toggles the http.server.active_requests in-flight gauge. Off by default: for short-lived HTTP requests the in-flight count is derivable from QPS and latency (Little's law) and duplicates lower-level runtime gauges (goroutine count), so the per-request +1/-1 bookkeeping is not worth it. Turn it on for long-lived connections - notably SSE streams, where each in-flight request holds a connection/goroutine for seconds to minutes and the in-flight count is a capacity-planning essential that latency/QPS alone can't surface.",
+                  "type": "boolean"
+                },
+                "sse-distributions": {
+                  "default": true,
+                  "description": "SSEDistributions toggles the per-event http.server.sse.event.size and http.server.sse.event.interval histograms. They are sampling-independent sources for \"p99 event size\" and \"stall/alert\" dashboards that the sampled per-event child span can't back. On by default; turn off when SSE event-size or interval distributions aren't needed to spare the (small) per-event record cost on high-event-rate streams.",
+                  "type": "boolean"
+                }
               },
-              "default": ""
+              "type": "object"
             },
             "payload": {
-              "type": "object",
               "properties": {
                 "enabled": {
-                  "type": "boolean",
-                  "default": true
+                  "default": true,
+                  "type": "boolean"
                 },
                 "limit": {
-                  "type": "integer",
                   "default": 524288,
-                  "description": "Max bytes captured per request body and per response body (each, independently). Defaults to 512 KiB."
+                  "description": "Limit caps how many bytes of the request body and of the response body are captured per request (each, independently). With payload capture on, a single access record is therefore bounded to ~2x Limit. Defaults to 512 KiB, enough for typical JSON/form payloads without letting a runaway body exhaust memory. Set higher only if you need to capture large bodies for debugging. Must be positive: a zero/negative limit fails at startup rather than reaching bufutil.NewLimitedBuffer as a per-request panic or a silently disabled capture.",
+                  "exclusiveMinimum": 0,
+                  "type": "integer"
                 }
-              }
+              },
+              "type": "object"
             },
-            "metrics": {
-              "type": "object",
-              "properties": {
-                "sseDistributions": {
-                  "type": "boolean",
-                  "default": true,
-                  "description": "Toggle the per-event http.server.sse.event.size and http.server.sse.event.interval histograms. Core metrics (request.duration, sse.events) are always on."
-                },
-                "activeRequests": {
-                  "type": "boolean",
-                  "default": false,
-                  "description": "Toggle the http.server.active_requests in-flight gauge. Off by default (low value for short requests; derivable from QPS+latency). Turn on for long-lived connections (SSE), where in-flight count is a capacity essential."
-                }
-              }
+            "skip-paths": {
+              "description": "SkipPaths suppresses every signal (span, metric, access log) for matching requests, so chatty endpoints (health probes, high-frequency polls) don't flood the backends. An entry matches the concrete request path (e.g. /healthz) OR the matched gin route pattern (e.g. /users/:id), so a RESTful route can be skipped without listing every concrete id. The configured health endpoint path is auto-appended. A panic on a skipped path is still recorded - skip never silences failures.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             }
-          }
+          },
+          "type": "object"
         },
         "cors": {
-          "type": "object",
           "properties": {
+            "allow-all-origins": {
+              "default": false,
+              "type": "boolean"
+            },
+            "allow-credentials": {
+              "default": false,
+              "type": "boolean"
+            },
+            "allowed-headers": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "allowed-methods": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "allowed-origins": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "enabled": {
-              "type": "boolean",
-              "default": false
+              "default": false,
+              "type": "boolean"
             },
-            "allowAllOrigins": {
-              "type": "boolean",
-              "default": false
-            },
-            "allowedOrigins": {
-              "type": "array",
+            "expose-headers": {
               "items": {
                 "type": "string"
               },
-              "default": ""
+              "type": "array"
             },
-            "allowedMethods": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": ""
-            },
-            "allowedHeaders": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": ""
-            },
-            "exposeHeaders": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": ""
-            },
-            "allowCredentials": {
-              "type": "boolean",
-              "default": false
-            },
-            "maxAge": {
-              "type": "string",
+            "max-age": {
+              "default": "0s",
               "description": "Duration string, e.g. '5s', '1m', '1h'",
-              "default": "0s"
+              "type": "string"
             }
-          }
+          },
+          "type": "object"
+        },
+        "enabled": {
+          "default": true,
+          "description": "Master switch for the built-in middleware set. When false, the starter installs no built-in middleware and the application's RouterRegister owns the whole chain (including Recovery).",
+          "type": "boolean"
         },
         "gzip": {
-          "type": "object",
           "properties": {
             "enabled": {
-              "type": "boolean",
-              "default": false
+              "default": false,
+              "type": "boolean"
             },
             "level": {
-              "type": "integer",
-              "default": 5
+              "default": 5,
+              "type": "integer"
             },
-            "minLength": {
-              "type": "integer",
-              "default": 0
+            "min-length": {
+              "default": 0,
+              "type": "integer"
             }
-          }
-        },
-        "secureHeaders": {
-          "type": "object",
-          "properties": {
-            "enabled": {
-              "type": "boolean",
-              "default": false
-            },
-            "frameOptions": {
-              "type": "string",
-              "default": "DENY",
-              "description": "X-Frame-Options value: DENY, SAMEORIGIN, or empty to omit the header."
-            },
-            "referrerPolicy": {
-              "type": "string",
-              "default": "no-referrer",
-              "description": "Referrer-Policy value (e.g. no-referrer, same-origin, strict-origin-when-cross-origin); empty to omit."
-            },
-            "hsts": {
-              "type": "object",
-              "properties": {
-                "enabled": {
-                  "type": "boolean",
-                  "default": false
-                },
-                "maxAge": {
-                  "type": "string",
-                  "description": "Duration string, e.g. '5s', '1m', '1h'",
-                  "default": "0s"
-                },
-                "includeSubDomains": {
-                  "type": "boolean",
-                  "default": false
-                },
-                "preload": {
-                  "type": "boolean",
-                  "default": false
-                }
-              }
-            }
-          }
+          },
+          "type": "object"
         },
         "loadtest": {
-          "type": "object",
           "properties": {
             "enabled": {
-              "type": "boolean",
-              "default": true
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "request-id": {
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
             },
             "header": {
-              "type": "string",
-              "default": "X-Traffic",
-              "description": "Header marking load-test traffic"
+              "default": "X-Request-Id",
+              "type": "string"
             }
-          }
+          },
+          "type": "object"
+        },
+        "secure-headers": {
+          "properties": {
+            "enabled": {
+              "default": false,
+              "type": "boolean"
+            },
+            "frame-options": {
+              "default": "DENY",
+              "description": "X-Frame-Options value: DENY, SAMEORIGIN, or empty to omit the header.",
+              "type": "string"
+            },
+            "hsts": {
+              "properties": {
+                "enabled": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "include-sub-domains": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "max-age": {
+                  "default": "0s",
+                  "description": "Duration string, e.g. '5s', '1m', '1h'",
+                  "type": "string"
+                },
+                "preload": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "referrer-policy": {
+              "default": "no-referrer",
+              "description": "Referrer-Policy value (e.g. no-referrer, same-origin, strict-origin-when-cross-origin); empty to omit.",
+              "type": "string"
+            }
+          },
+          "type": "object"
         }
-      }
+      },
+      "type": "object"
+    },
+    "read-timeout": {
+      "default": "5s",
+      "description": "Duration string, e.g. '5s', '1m', '1h'",
+      "type": "string"
+    },
+    "tls": {
+      "properties": {
+        "ca-file": {
+          "default": "",
+          "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+          "type": "string"
+        },
+        "cert-file": {
+          "default": "",
+          "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "type": "boolean"
+        },
+        "insecure-skip-verify": {
+          "default": false,
+          "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
+          "type": "boolean"
+        },
+        "key-file": {
+          "default": "",
+          "type": "string"
+        },
+        "server-name": {
+          "default": "",
+          "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "write-timeout": {
+      "default": "5s",
+      "description": "Duration string, e.g. '5s', '1m', '1h'",
+      "type": "string"
     }
-  }
+  },
+  "required": [
+    "addr"
+  ],
+  "title": "spring.gin.server",
+  "type": "object"
 }

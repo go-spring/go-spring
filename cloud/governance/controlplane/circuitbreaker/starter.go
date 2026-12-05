@@ -29,7 +29,7 @@ import (
 // injection.
 func init() {
 	gs.Provide(func() source.Source[resilience.BreakerSettings] {
-		return source.NewPushSource(resilience.BreakerSettings{})
+		return source.NewPushSource(resilience.BreakerSettings{}, "default")
 	}).Condition(gs.OnMissingBean[source.Source[resilience.BreakerSettings]]()).Caller(1)
 
 	gs.Provide(func(cp *gs.ContextProvider, mgr *resilience.Manager,
@@ -37,6 +37,6 @@ func init() {
 		return NewCenter(cp.Context, mgr, src)
 	}).
 		Name("breakerCenter").
-		Export(gs.As[gs.Rooter]()).
+		Export(gs.As[gs.Rooter](), gs.As[source.Reporter]()).
 		Caller(1)
 }

@@ -5,11 +5,10 @@
 package user
 
 import (
-	"context"
-
 	thrift "GS_PROJECT_MODULE/idl/thrift/gen"
 	"GS_PROJECT_MODULE/internal/api/controller/user/converter"
 	"GS_PROJECT_MODULE/internal/application/user"
+	"context"
 )
 
 // ThriftUserController adapts Thrift-generated user calls to the user

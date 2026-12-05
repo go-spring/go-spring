@@ -41,7 +41,7 @@ Query parameters:
 | `format`       | key ext, else `properties`  | Content format: `properties`/`yaml`/`toml`/`json` |
 | `username`     | (empty)                     | Auth username                                     |
 | `password`     | (empty)                     | Auth password                                     |
-| `dial-timeout` | `5s`                        | Client dial timeout                               |
+| `dialTimeout` | `5s`                        | Client dial timeout                               |
 
 Prefix with `optional:` so the application still starts when the key does not
 exist yet; the value is filled in once it is written.

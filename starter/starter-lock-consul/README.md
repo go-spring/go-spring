@@ -85,6 +85,8 @@ All keys live under `spring.lock.<name>`; the entry declares
 | `token`            | (empty)  | Consul ACL token used by the API client (distinct from the per-lock fencing token).    |
 | `ttl`              | `30s`    | Session TTL. Consul clamps to `[10s, 86400s]`; auto-renewed behind `api.Lock`.         |
 | `key-prefix`       | `lock/`  | Prepended to every lock key so many apps can share a Consul cluster.                   |
+| `ping`             | `false`  | Startup probe: one catalog listing, fails boot when the agent is unreachable. Off by default so an agent that is not up yet does not block startup. |
+| `ping-timeout` | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake. |
 | `tls.enabled`      | `false`  | Turn on TLS to the Consul agent.                                                       |
 | `tls.server-name`  | (empty)  | Overrides the server name checked against the presented certificate.                   |
 | `tls.ca-file`      | (empty)  | PEM bundle of CAs used to verify the agent's cert.                                     |

@@ -46,7 +46,7 @@ type MetricsConfig struct {
 	Exporter string               `value:"${exporter:=otlp-grpc}"` // otlp-grpc|otlp-http|prometheus|stdout|none
 	Endpoint string               `value:"${endpoint:=}"`
 	Insecure bool                 `value:"${insecure:=true}"`
-	Port     int                  `value:"${port:=9090}"`
+	Port     int                  `value:"${port:=9464}"`
 	Path     string               `value:"${path:=/metrics}"`
 	Interval time.Duration        `value:"${interval:=10s}"` // push interval for otlp/stdout readers
 	Runtime  RuntimeMetricsConfig `value:"${runtime}"`

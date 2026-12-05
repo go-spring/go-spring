@@ -85,7 +85,7 @@ func TestCenter_LatePushDrivesBothDirections(t *testing.T) {
 	src := source.NewPushSource(Document{RunID: "drill-init"})
 	c := newTestCenter(t, src)
 
-	src.Push(context.Background(), doc("c2", "s2"))
+	src.Push(context.Background(), source.Snapshot[Document]{Value: doc("c2", "s2")})
 
 	assert.String(t, c.client.Config().Rules[0].Name).Equal("c2")
 	assert.String(t, c.server.Config().Rules[0].Name).Equal("s2")

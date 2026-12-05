@@ -50,7 +50,7 @@ import (
     "go-spring.org/cloud/actuator/health"
     "go-spring.org/cloud/messaging"
     "go-spring.org/spring/gs"
-    StarterKafka "go-spring.org/starter-kafka"
+    "go-spring.org/starter-kafka"
 )
 
 type Service struct {
@@ -256,7 +256,8 @@ key 都在 `spring.messaging.<name>.*` 下——ctor 参数经 `conf.BindByBacke
 | `brokers` | string | — | **必填**（`expr:"$ != ''"` [config.go:30]）；CSV seed brokers；同时构成 resilience 服务标签 `kafka:<brokers>`。 | 空 → 启动报错；`ping=true` 时错但可达的主机在 10s 启动 Ping 处失败。 |
 | `topic` | string | "" | 传给 `kgo.ConsumeTopics`——消费 topic 构造期固定；driver subscriber 按它过滤。空 = 纯生产 client。 | 能生产、消费永不投递（未订阅 topic）。 |
 | `group` | string | "" | 传给 `kgo.ConsumerGroup`；group 语义属 Kafka 自身（offset、rebalance——见 kafka.apache.org）。⚠ driver `NewSubscriber` 的 group 实参是死的——本 key 是唯一 group 开关。 | 空 + 有 topic = 无 group（随机 group/急切）消费；offset 不提交。 |
-| `ping` | bool | false | 可选启动连通性探测：`cl.Ping`，10s 超时 [starter.go:116-123]。 | true → brokers 不可达则中止启动；false → 首次 produce/consume 才暴露。 |
+| `ping` | bool | false | 可选启动连通性探测：`cl.Ping`，受 `ping-timeout` 约束 [driver.go]。 | true → brokers 不可达则中止启动；false → 首次 produce/consume 才暴露。 |
+| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `timeout` | duration | `""` | **同步生产**的静态调用超时，仅在没有推送规则时使用。 | — |
 | `connect-timeout` | duration | `""` | 生产的静态建连预算（每次尝试）。 | — |
 | `retry.*` | block | 无 | 生产的静态重试计划。不配 = 恰好一次：生产会造成二次消息。 | 配置它会重复投递。 |

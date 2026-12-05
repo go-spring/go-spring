@@ -41,6 +41,7 @@ blank-import + `gs.Run()`。注册器用 TTL 心跳保活;`PreStop` 反注册。
 | `ttl` | duration | 15s | 心跳间隔 |
 | `deregister-critical-after` | duration | 1m | 0 = 关闭;agent 卡死时可见性很快消失 |
 | `ping` | bool | false | 构造期对 agent 探活一次(`Catalog().Services`,5s),不可达即启动失败;默认关,尚未就绪的 agent 不阻塞启动 |
+| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算（一次拨号 + TLS 握手 + 鉴权 + 一个最简请求）；只在握手确实慢时调大。 |
 | `health` | bool | true | 贡献名为 `discovery-consul:<name>` 的 `health.Indicator` bean,探针用一次 catalog 列表探 agent(与启动探活同一检查)。仅当有采集方(如 starter-actuator)注入时才实例化。 |
 
 ### `spring.discovery.*`(实例,5 key)

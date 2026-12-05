@@ -51,6 +51,10 @@ type ZookeeperConfig struct {
 	// misconfiguration early. Default is false: a cluster that is not up yet
 	// must not block the application from starting; connectivity problems
 	// surface on first use instead. Set true to restore fail-fast behaviour.
+	//
+	// The SDK call takes no ctx: it blocks until the session connects or the
+	// session timeout elapses, so that timeout IS the budget; that is why there
+	// is no `ping-timeout` key here.
 	Ping bool `value:"${ping:=false}"`
 
 	// Health controls whether the starter contributes a health.Indicator bean

@@ -113,7 +113,7 @@ import (
     "go-spring.org/spring/gs"
 
     healthpkg "demo/health"
-    StarterEcho "go-spring.org/starter-echo"
+    "go-spring.org/starter-echo"
 )
 
 func init() {
@@ -181,6 +181,8 @@ curl -i :9370/healthz           # 200 {"status": "UP"}
 curl -i :9370/readyz            # 200 UP (with components, see §2.3)
 curl -i :9370/startupz          # 200 after startup completes
 curl -i :9370/info              # build/version metadata
+curl -i :9370/components        # declared component catalog (starter.Component)
+curl -i :9370/governance        # governance roots' applied/seen versions
 curl -i :9370/metrics           # contributed by starter-otel, same port
 ```
 

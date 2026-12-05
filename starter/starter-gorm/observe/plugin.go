@@ -34,6 +34,8 @@ package gormobservability
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/traffic"
@@ -124,6 +126,32 @@ func (p *Plugin) Operation(tx *gorm.DB, kind string) chain.Operation {
 	if orig == nil {
 		return operation(tx.Statement.Context, p.prop, p.system, kind, "")
 	}
-	orig(tx.Session(&gorm.Session{DryRun: true}))
-	return operation(tx.Statement.Context, p.prop, p.system, kind, tx.Statement.SQL.String())
+	// Clone the statement (SkipHooks triggers Statement.clone inside Session) and
+	// swap in a rejecting ConnPool so the dry-run neither mutates the real
+	// tx.Statement nor touches the database even for dialects whose Create
+	// ignores db.DryRun (e.g. gorm.io/driver/clickhouse).
+	dryDB := tx.Session(&gorm.Session{DryRun: true, SkipHooks: true})
+	dryDB.Statement.BuildClauses = tx.Statement.BuildClauses
+	dryDB.Statement.ConnPool = dryRunConnPool{}
+	orig(dryDB)
+	return operation(tx.Statement.Context, p.prop, p.system, kind, dryDB.Statement.SQL.String())
+}
+
+// errDryRunBlocked stops any dialect callback that ignores db.DryRun from
+// issuing real I/O during SQL preview.
+var errDryRunBlocked = errors.New("gorm observe: dry-run blocked I/O")
+
+type dryRunConnPool struct{}
+
+func (dryRunConnPool) PrepareContext(context.Context, string) (*sql.Stmt, error) {
+	return nil, errDryRunBlocked
+}
+func (dryRunConnPool) ExecContext(context.Context, string, ...any) (sql.Result, error) {
+	return nil, errDryRunBlocked
+}
+func (dryRunConnPool) QueryContext(context.Context, string, ...any) (*sql.Rows, error) {
+	return nil, errDryRunBlocked
+}
+func (dryRunConnPool) QueryRowContext(context.Context, string, ...any) *sql.Row {
+	return nil
 }

@@ -46,7 +46,7 @@ type PoolConfig struct {
 	MaxIdleConns    int           // Max idle connections (0 = default 2)
 	ConnMaxLifetime time.Duration // Max lifetime of a connection (0 = unlimited)
 	ConnMaxIdleTime time.Duration // Max idle time of a connection (0 = unlimited)
-	PingTimeout     time.Duration // Startup connectivity-check bound (0 = 5s)
+	PingTimeout     time.Duration // Startup connectivity-check bound (0 = 1500ms)
 	SlowThreshold   time.Duration // GORM slow-query log threshold (0 = off)
 }
 
@@ -65,7 +65,7 @@ type PoolSettings struct {
 	// PingTimeout bounds the startup connectivity check (run only when [Ping] is
 	// enabled). The client then fails fast during creation if the server cannot
 	// be reached within this window.
-	PingTimeout time.Duration `value:"${ping-timeout:=5s}"`
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}"`
 
 	// SlowThreshold enables GORM slow-query logging when > 0: queries slower than
 	// this are logged at warn level.

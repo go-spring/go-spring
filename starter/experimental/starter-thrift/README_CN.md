@@ -34,7 +34,7 @@ spring.http.server.enabled=false
 spring.thrift.server.addr=:9292
 
 # 服务端 socket 的单连接客户端超时（0 表示不超时）。
-spring.thrift.server.clientTimeout=30s
+spring.thrift.server.client-timeout=30s
 
 # 传输协议：binary（默认）/ compact / json。必须与客户端一致。
 spring.thrift.server.protocol=binary
@@ -44,7 +44,7 @@ spring.thrift.server.protocol=binary
 spring.thrift.server.transport=none
 
 # buffered/framed 传输的缓冲区 / 最大帧大小（字节）。
-spring.thrift.server.bufferSize=4096
+spring.thrift.server.buffer-size=4096
 
 # TLS 服务端传输：启用并指定 PEM 证书/私钥路径。
 spring.thrift.server.tls.enabled=false

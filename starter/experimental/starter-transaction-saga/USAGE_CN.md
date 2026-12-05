@@ -198,10 +198,10 @@ spring.transaction.saga.enabled=true
 # Store 才真正生效 —— 见下。
 spring.transaction.saga.recover-on-start=true
 
-# --- 可选持久化 store（starter-transaction-saga-gorm）------------------------
+# --- 可选持久化 store（starter-transaction-gorm）------------------------
 # 需与该 starter 的 blank import + 某个 gorm driver starter（mysql/postgres/...）
 # 同时启用：gorm Store 接管协调器日志与恢复扫描（OnMissingBean），并
-# AutoMigrate saga_snapshots 表。
+# AutoMigrate transaction_logs 表。
 # spring.transaction.saga.store=gorm
 
 # --- 可观测（starter-otel）----------------------------------------------------
@@ -237,7 +237,7 @@ spring.observability.trace.sampler-ratio=1.0
 ```
 import starter-transaction-saga
   ├─ gs.Provide(transaction.NewStepRegistry)            [条件: enabled]
-  ├─ gs.Provide(MemoryStore as transaction.Store)       [enabled + OnMissingBean[Store]]
+  ├─ gs.Provide(MemoryStore as transaction.Store)       [enabled + OnMissingBean[transaction.Store]]
   ├─ gs.Provide(newCoordinator)                         [enabled; 导出为 Coordinator]
   └─ gs.Provide(newRecoveryRunner)                      [enabled + recover-on-start; 导出为 gs.Runner]
         │
@@ -252,7 +252,7 @@ gs.Run()
   └─ SIGTERM: 标准容器停机；无 saga 专属 drain
 ```
 
-持久化 Store starter（saga-gorm）在 `spring.transaction.saga.store=gorm` 下注册自己的
+持久化 Store starter（starter-transaction-gorm）在 `spring.transaction.saga.store=gorm` 下注册自己的
 `transaction.Store`；因内存默认项是 `OnMissingBean`，持久化 store 胜出，协调器与恢复扫描
 同时切换过去 —— 业务代码零改动（starter.go 注释："It steps aside (OnMissingBean) the
 moment a durable-Store starter contributes its own transaction.Store"）。
@@ -297,11 +297,11 @@ in the log"（coordinator.go）。重试复用 `resilience.Policy`（"default" e
 | key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
 | `spring.transaction.saga.enabled` | bool | `true` | `OnProperty(...).HavingValue("true").MatchIfMissing()` —— 缺省即开启。`false` 导入模块但不贡献任何 bean（测试二进制要类型不要装配时有用）。 | 误设 `false` → 无 Coordinator bean → 装配期 autowire `transaction.Coordinator` 失败（可见，不静默）。 |
-| `spring.transaction.saga.recover-on-start` | bool | `true` | 注册恢复 `gs.Runner`：扫描 `Store.Pending()` 找 `StatusRunning` 快照并逐个补偿（backward recovery）。⚠ **与 store seam 耦合**：默认内存 `MemoryStore` 重启后扫描恒空 —— 除非持久化 Store starter 生效（如 `spring.transaction.saga.store=gorm` + starter-transaction-saga-gorm），此 key 实际是死 key。 | 持久化 store 下设 `false` → 崩溃遗留 saga 永不补偿（静默不一致）；无持久化 store 设 `true` → no-op、无告警。 |
+| `spring.transaction.saga.recover-on-start` | bool | `true` | 注册恢复 `gs.Runner`：扫描 `Store.List()` 找 `StatusRunning` 快照并逐个补偿（backward recovery）。⚠ **与 store seam 耦合**：默认内存 `MemoryStore` 重启后扫描恒空 —— 除非持久化 Store starter 生效（如 `spring.transaction.saga.store=gorm` + starter-transaction-gorm），此 key 实际是死 key。 | 持久化 store 下设 `false` → 崩溃遗留 saga 永不补偿（静默不一致）；无持久化 store 设 `true` → no-op、无告警。 |
 
 由**其他模块**持有、在此联动的 key（不属于本 starter 配置面）：
-`spring.transaction.saga.store=gorm` 与 `spring.transaction.saga.gorm.*` 属
-starter-transaction-saga-gorm；`spring.observability.*` 属 starter-otel。
+`spring.transaction.saga.store=gorm` 与 `spring.transaction.gorm.*` 属
+starter-transaction-gorm；`spring.observability.*` 属 starter-otel。
 
 ---
 
@@ -329,11 +329,11 @@ res, err := svc.place(ctx, "order-1")
 
 ### 4.3 重启恢复演练（需持久化 store）
 
-1. 引入 starter-transaction-saga-gorm + 某个 gorm driver starter；设
+1. 引入 starter-transaction-gorm + 某个 gorm driver starter；设
    `spring.transaction.saga.store=gorm`；driver 指向数据库。启动时 store 会 AutoMigrate
-   `saga_snapshots`（失败即 fail-fast）。
+   `transaction_logs`（失败即 fail-fast）。
 2. 起一个 saga，让步骤 2 的 Action 阻塞（sleep），在步骤中途 kill -9 进程。
-3. 重启。恢复 Runner 扫描 Pending，按持久化的 `Method` 从 StepRegistry 重建步骤并补偿：
+3. 重启。恢复 Runner 列出 ModeSaga 日志并筛选 Running，按持久化的 `Method` 从 StepRegistry 重建步骤并补偿：
    在飞步骤**最先**、以 nil result 补偿（其 Action 返回值从未被记录 —— 补偿器必须容忍），
    随后按逆序补偿已完成步骤。测试 `TestRecoveryRunner_CompensatesPendingSaga` 钉死了
    `!b, !a` 顺序。
@@ -358,7 +358,7 @@ res, err := svc.place(ctx, "order-1")
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
 | `transaction.Coordinator` autowire 报错 | `enabled=false` 或条件未命中 | 去掉禁用项；blank import 即默认开启。 |
-| 崩溃后补偿没有执行 | 内存默认 store —— 重启丢日志 | 加 saga-gorm（+`store=gorm`）或自备持久化 `transaction.Store` bean；仅设 `recover-on-start` 不够。 |
+| 崩溃后补偿没有执行 | 内存默认 store —— 重启丢日志 | 加 starter-transaction-gorm（+`store=gorm`）或自备持久化 `transaction.Store` bean；仅设 `recover-on-start` 不够。 |
 | `saga recovery: no steps registered for method "X"` | 步骤在 Runner 里/启动后注册，或注册与执行的方法名漂移 | 在 bean 构造期、以 saga 持久化的精确 `Method` 字符串注册。 |
 | 两个并发 saga 互相覆盖 | 未用 `WithSagaID` → id 退回方法名，每方法只剩一个日志槽 | 边缘处设 id：`transaction.WithSagaID(ctx, id)`。 |
 | 结果里出现 `StatusCompensationFailed` | 补偿报错，或已成功步骤的 Compensate 为 nil | 查 `Result.Errors`；让 Compensate 幂等并配 `Step.Retry`；遗留的失败日志按运维积压处理。 |

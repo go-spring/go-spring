@@ -5,11 +5,10 @@
 package user
 
 import (
-	"context"
-
 	"GS_PROJECT_MODULE/idl/goframe-http/pb"
 	"GS_PROJECT_MODULE/internal/api/controller/user/converter"
 	"GS_PROJECT_MODULE/internal/application/user"
+	"context"
 )
 
 // GoframeHttpUserController adapts goframe HTTP user rpcs to the user

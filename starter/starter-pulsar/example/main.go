@@ -18,18 +18,20 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
+	_ "go-spring.org/starter-actuator"
+	_ "go-spring.org/starter-otel"
+	otelsmoke "go-spring.org/starter-otel/smoke"
 	_ "go-spring.org/starter-pulsar"
 )
 
@@ -51,30 +53,23 @@ type Service struct {
 	Pub messaging.Publisher `autowire:"b"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
+// beanDef is the slice of the returned bean definition this example needs.
+type beanDef interface{ Interface() any }
+
+// svrBean is the Service root; main reads it for the smoke driver.
+var svrBean beanDef
+
+func init() {
+	gs.Provide(&recvHandler{}).Export(gs.As[messaging.Handler]())
+	svrBean = gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+}
 
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
 
-	gs.Provide(&recvHandler{}).Export(gs.As[messaging.Handler]())
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
-
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest(svrBean.Interface().(*Service))
+	}, "Follow the README commands in another terminal.")
 }
 
 // publish sends one message through the outbound messaging bean (governed path).
@@ -106,7 +101,29 @@ func runTest(s *Service) {
 		log.Error(ctx, log.TagAppDef, ctx.Err(), "CONSUME failed: timed out")
 		os.Exit(1)
 	}
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
+
+	mustStatus("http://127.0.0.1:9370/health", http.StatusOK)
+	mustStatus("http://127.0.0.1:9370/readyz", http.StatusOK)
+	fmt.Println("health: actuator probes UP on :9370")
+
+	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "pulsar-example"); err != nil {
+		fmt.Fprintln(os.Stderr, "FAIL:", err)
+		os.Exit(1)
+	}
+}
+
+func mustStatus(url string, want int) {
+	resp, err := http.Get(url)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "FAIL: request %s: %v\n", url, err)
+		os.Exit(1)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != want {
+		fmt.Fprintf(os.Stderr, "FAIL: unexpected status for %s: got %d want %d\n", url, resp.StatusCode, want)
+		os.Exit(1)
+	}
 }
 
 // ----------------------------------------------------------------------------

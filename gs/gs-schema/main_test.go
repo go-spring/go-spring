@@ -1,0 +1,261 @@
+/*
+ * Copyright 2025 The Go-Spring Authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package main
+
+import (
+	"go/types"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func TestCheckNames(t *testing.T) {
+	cases := []struct {
+		name string
+		decl componentDecl
+		want string
+	}{
+		{
+			name: "capability root",
+			decl: componentDecl{name: "lock-redis", kind: "lock", claims: []componentClaim{
+				{prefix: "spring.lock", backend: "redis"},
+			}},
+		},
+		{
+			name: "concrete descendant",
+			decl: componentDecl{name: "gorm-mysql", kind: "gorm", claims: []componentClaim{
+				{prefix: "spring.gorm.mysql"},
+			}},
+		},
+		{
+			name: "capability descendant",
+			decl: componentDecl{name: "kafka", kind: "messaging", claims: []componentClaim{
+				{prefix: "spring.messaging.publisher", backend: "kafka"},
+				{prefix: "spring.messaging.consumer", backend: "kafka"},
+			}},
+		},
+		{
+			name: "missing kind",
+			decl: componentDecl{name: "x", claims: []componentClaim{
+				{prefix: "spring.lock", backend: "redis"},
+			}},
+			want: "starter.Kind is required",
+		},
+		{
+			name: "non-framework prefix",
+			decl: componentDecl{name: "x", kind: "lock", claims: []componentClaim{
+				{prefix: "app.lock", backend: "redis"},
+			}},
+			want: "not a framework root under spring.",
+		},
+		{
+			name: "outside the family",
+			decl: componentDecl{name: "x", kind: "lock", claims: []componentClaim{
+				{prefix: "spring.cache", backend: "redis"},
+			}},
+			want: "is not under spring.lock",
+		},
+		{
+			name: "partial segment is not a descendant",
+			decl: componentDecl{name: "x", kind: "lock", claims: []componentClaim{
+				{prefix: "spring.lock-exp", backend: "redis"},
+			}},
+			want: "is not under spring.lock",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := checkNames(&c.decl)
+			if c.want == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("want error containing %q, got %v", c.want, err)
+			}
+		})
+	}
+}
+
+func TestParseConfigTable(t *testing.T) {
+	md := `# Doc
+
+| Key | Type | Default | Behavior |
+|-----|------|---------|----------|
+| ` + "`ttl`" + ` | duration | ` + "`30s`" + ` | x |
+| ` + "`read-timeout` / `write-timeout`" + ` | duration | 0 | y |
+
+| Symptom | Cause |
+|---------|-------|
+| ` + "`Unlock`" + ` | z |
+`
+	rows := parseConfigTable(md)
+	if len(rows) != 2 {
+		t.Fatalf("want 2 rows, got %d", len(rows))
+	}
+	if !reflect.DeepEqual(rows[0].keys, []string{"ttl"}) {
+		t.Fatalf("row 0 keys = %v", rows[0].keys)
+	}
+	if !reflect.DeepEqual(rows[1].keys, []string{"read-timeout", "write-timeout"}) {
+		t.Fatalf("row 1 keys = %v", rows[1].keys)
+	}
+}
+
+func TestCheckDocs(t *testing.T) {
+	root := &Node{Type: "object", Properties: map[string]*Node{
+		"ttl":        {Type: "string", Duration: true, Default: "30s", HasDefault: true},
+		"client":     {Type: "string"},
+		"parse-time": {Type: "boolean", Default: false, HasDefault: true},
+		"tls":        {Type: "object"},
+	}}
+	cases := []struct {
+		name    string
+		rows    string
+		wantErr bool
+	}{
+		{
+			name: "matching table, missing keys are warnings",
+			rows: "| `ttl` | duration | `30s` |\n| `client` | string | — |\n| `parse-time` | bool | **false** |\n",
+		},
+		{
+			name:    "type mismatch",
+			rows:    "| `ttl` | string | `30s` |\n",
+			wantErr: true,
+		},
+		{
+			name:    "default mismatch",
+			rows:    "| `ttl` | duration | `10s` |\n",
+			wantErr: true,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			md := "| Key | Type | Default | Behavior |\n|---|---|---|---|\n" + c.rows
+			path := filepath.Join(t.TempDir(), "USAGE.md")
+			if err := os.WriteFile(path, []byte(md), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			err := checkDocs(path, root)
+			if c.wantErr && err == nil {
+				t.Fatalf("want error, got nil")
+			}
+			if !c.wantErr && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
+func TestCheckComponent(t *testing.T) {
+	cfg := types.Typ[types.Int]
+	happy := componentDecl{
+		name: "lock-redis", kind: "lock",
+		claims:  []componentClaim{{prefix: "spring.lock", backend: "redis"}},
+		configs: []types.Type{cfg},
+	}
+	cases := []struct {
+		name     string
+		decl     componentDecl
+		bindings []binding
+		want     string
+	}{
+		{
+			name:     "happy path",
+			decl:     happy,
+			bindings: []binding{{prefix: "spring.lock", mode: "entries", impl: "redis", typ: cfg}},
+		},
+		{
+			name:     "empty name",
+			decl:     componentDecl{kind: "lock"},
+			bindings: []binding{{prefix: "spring.lock", mode: "entries", impl: "redis", typ: cfg}},
+			want:     "component name is empty",
+		},
+		{
+			name:     "binding not claimed",
+			decl:     happy,
+			bindings: []binding{{prefix: "spring.lock", mode: "entries", impl: "etcd", typ: cfg}},
+			want:     "is not declared by starter.Claims",
+		},
+		{
+			name:     "config type not declared",
+			decl:     happy,
+			bindings: []binding{{prefix: "spring.lock", mode: "entries", impl: "redis", typ: types.Typ[types.String]}},
+			want:     "is not declared by starter.Config",
+		},
+		{
+			name: "claim without binding",
+			decl: componentDecl{
+				name: "lock-redis", kind: "lock",
+				claims: []componentClaim{
+					{prefix: "spring.lock", backend: "redis"},
+					{prefix: "spring.lock.extra", backend: "redis"},
+				},
+				configs: []types.Type{cfg},
+			},
+			bindings: []binding{{prefix: "spring.lock", mode: "entries", impl: "redis", typ: cfg}},
+			want:     "has no matching binding",
+		},
+		{
+			name: "schema with bindings",
+			decl: componentDecl{
+				name: "config-file", kind: "config", hasSchema: true,
+				schema: &Node{Type: "object"},
+			},
+			bindings: []binding{{prefix: "spring.lock", mode: "entries", impl: "redis", typ: cfg}},
+			want:     "declares ConfigSchema and config bindings",
+		},
+		{
+			name: "schema with claims",
+			decl: componentDecl{
+				name: "config-file", kind: "config", hasSchema: true,
+				schema: &Node{Type: "object"},
+				claims: []componentClaim{{prefix: "spring.config"}},
+			},
+			want: "declares ConfigSchema together with Claims/Config",
+		},
+		{
+			name: "unreadable schema",
+			decl: componentDecl{
+				name: "config-file", kind: "config", hasSchema: true,
+			},
+			want: "literal is not statically readable",
+		},
+		{
+			name: "declares nothing",
+			decl: componentDecl{name: "empty", kind: "empty"},
+			want: "declares no config binding and no ConfigSchema",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := checkComponent(&c.decl, c.bindings)
+			if c.want == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("want error containing %q, got %v", c.want, err)
+			}
+		})
+	}
+}

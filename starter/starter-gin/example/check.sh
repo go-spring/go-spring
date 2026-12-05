@@ -1,23 +1,18 @@
 #!/usr/bin/env bash
 #
-# Smoke test for starter-gin. Runs the example, which self-asserts the HTTP
-# endpoints and exits non-zero on failure. No external services are required.
+# Smoke test for starter-gin. Runs the example twice, then tears the container
+# down:
+#   1. base profile    — routing, middleware, governance, health and the OTel
+#                        providers (no exporter); no external service needed
+#   2. "otel" profile  — adds the Jaeger export: traces must reach the backend
+# The example self-asserts and exits non-zero on failure.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-
-echo "== example boot =="
-go run . &
-pid=$!
-( sleep 30; kill -9 "${pid}" 2>/dev/null ) &
-watchdog=$!
-rc=0
-wait "${pid}" 2>/dev/null || rc=$?
-kill "${watchdog}" 2>/dev/null || true
-wait "${watchdog}" 2>/dev/null || true
-if [ "${rc}" -ne 0 ]; then
-    echo "== FAILED ==" >&2
-    exit "${rc}"
-fi
+source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
+smoke_require_docker --profile otel
+smoke_run_go_example 30
+compose up -d jaeger
+smoke_wait_tcp 127.0.0.1 16686
+GS_SPRING_PROFILES_ACTIVE=otel smoke_run_go_example 30
 echo "== OK =="
-exit 0

@@ -23,14 +23,14 @@ import (
 
     "go-spring.org/cloud/security"
     "go-spring.org/spring/gs"
-    httpsvr "go-spring.org/starter-http-server"
+    "go-spring.org/starter-http-server"
 )
 
 gs.Provide(func(v security.TokenValidator) *gs.HttpServeMux {
     mux := http.NewServeMux()
-    mux.Handle("/api/me", httpsvr.Chain(
-        httpsvr.Authenticate(v, true),
-        httpsvr.Authorize("orders:read"),
+    mux.Handle("/api/me", StarterHTTPServer.Chain(
+        StarterHTTPServer.Authenticate(v, true),
+        StarterHTTPServer.Authorize("orders:read"),
     )(http.HandlerFunc(meHandler)))
     return &gs.HttpServeMux{Handler: mux}
 })
@@ -47,14 +47,14 @@ gs.Provide(func(v security.TokenValidator) *gs.HttpServeMux {
 (早先有一个独立、可选启用的 `Observe()` 中间件,自己起 span、自己建仪器。它已经删除:两个中间件各持一个 executor,等于两种被观测的方式、一种被准入的方式,而信号本来就归发射点。)
 
 ```go
-admit, err := httpsvr.ServerPolicy("http-server::9090", mgr)
+admit, err := StarterHTTPServer.ServerPolicy("http-server::9090", mgr)
 if err != nil {
     return err
 }
-mux.Handle("/api/me", httpsvr.Chain(
+mux.Handle("/api/me", StarterHTTPServer.Chain(
     admit,
-    httpsvr.CORS(cfg),
-    httpsvr.Authenticate(v, true),
+    StarterHTTPServer.CORS(cfg),
+    StarterHTTPServer.Authenticate(v, true),
 )(handler))
 ```
 

@@ -19,7 +19,6 @@ package StarterEcho
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 
 	"github.com/labstack/echo/v4"
@@ -94,7 +93,7 @@ func resilienceServerPolicy(in *inbound.Inbound, observe bool, prop traffic.Prop
 					return handlerErr
 				}
 				if c.Response().Status >= 500 {
-					return errHTTP5xx{code: c.Response().Status}
+					return inbound.ErrHTTP5xx{Code: c.Response().Status}
 				}
 				return nil
 			}
@@ -135,7 +134,7 @@ func renderRefusal(err error) error {
 		return nil
 	}
 	if ref, ok := errors.AsType[*inbound.Refusal](err); ok {
-		return echo.NewHTTPError(httpStatusFor(ref), ref.Error())
+		return echo.NewHTTPError(inbound.HTTPStatus(ref), ref.Error())
 	}
 	return err
 }
@@ -144,7 +143,7 @@ func renderRefusal(err error) error {
 // renders any other refusal as an echo HTTP error.
 func renderInjectedOrRefusal(c echo.Context, err error) error {
 	if ref, ok := errors.AsType[*inbound.Refusal](err); ok && ref.Verdict() == admission.VerdictFaultInjected {
-		status := httpStatusFor(ref)
+		status := inbound.HTTPStatus(ref)
 		if body := ref.Fault().Body; body != "" {
 			ct := ref.Fault().ContentType
 			if ct == "" {
@@ -156,25 +155,6 @@ func renderInjectedOrRefusal(c echo.Context, err error) error {
 	}
 	return renderRefusal(err)
 }
-
-// httpStatusFor maps an inbound refusal to the HTTP status a client can act on:
-// rate/bulkhead rejections are 429; an injected fault answers with the status
-// the rule declared.
-func httpStatusFor(ref *inbound.Refusal) int {
-	if ref.Verdict() == admission.VerdictFaultInjected {
-		if s := ref.Fault().Status; s != 0 {
-			return s
-		}
-		return http.StatusServiceUnavailable
-	}
-	return http.StatusTooManyRequests
-}
-
-// errHTTP5xx is the failure signal a handler-emitted 5xx carries into the
-// request record and the span status.
-type errHTTP5xx struct{ code int }
-
-func (e errHTTP5xx) Error() string { return fmt.Sprintf("http: server returned %d", e.code) }
 
 // observeEnabled reports whether this server DECLARES its requests, which is what
 // puts the request span, the HTTP family metrics and the access log on them (the

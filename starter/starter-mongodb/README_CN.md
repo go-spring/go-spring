@@ -34,13 +34,16 @@ spring.mongodb.b.uri=mongodb://127.0.0.1:27017
 ### 3. 注入 MongoDB 实例
 
 参见 [main.go](example/main.go) 文件。每个具名实例都会以该名称注册为一个
-`*StarterMongoDB.Client` bean（内嵌 `*mongo.Client`，其完整方法集被提升到 wrapper 上，所有驱动调用均可用），按名称注入所需实例即可。
+`*StarterMongoDB.Client` bean，按名称注入所需实例即可。这个 client 是包在
+`*mongo.Client` 外面的治理 wrapper：`Database` / `Collection` 也是 wrapper 类型，
+每个命令方法都走治理 executor（超时、重试、熔断、限流、放火），并发射本家族统一的
+`db.*` 信号。wrapper 没覆盖的驱动面（索引、GridFS、change stream）通过 `Raw()` 取得。
 
 ```go
 import StarterMongoDB "go-spring.org/starter-mongodb"
 
 type Service struct {
-    Mongo *StarterMongoDB.Client `autowire:"a"` // 内嵌 *mongo.Client
+    Mongo *StarterMongoDB.Client `autowire:"a"`
 }
 ```
 
@@ -51,8 +54,16 @@ type Service struct {
 ```go
 coll := s.Mongo.Database("test").Collection("kv")
 _, err := coll.InsertOne(ctx, bson.M{"key": "key", "value": "value"})
-err = coll.FindOne(ctx, bson.M{"key": "key"}).Decode(&res)
+sr, err := coll.FindOne(ctx, bson.M{"key": "key"}) // 命令在此处执行；ErrNoDocuments 以 err 返回
+if err == nil {
+    err = sr.Decode(&res)
+}
 ```
+
+有两处刻意区别于原生驱动：返回结果持有者的方法（`FindOne`、`FindOneAnd*`、`RunCommand`、
+`Distinct`）把持有者里的错误一并返回，治理拒绝不会被误认为空结果；写操作默认永不被治理层
+重跑，除非实例设置 `retry-writes=true`（驱动自己的 retryable writes 在服务端幂等，治理重跑
+不是）。事务内同样不重跑。见 [USAGE_CN.md](USAGE_CN.md) §2。
 
 ## 核心功能
 
@@ -68,21 +79,26 @@ err = coll.FindOne(ctx, bson.M{"key": "key"}).Decode(&res)
   `spring.mongodb.<name>` 条目都会成为一个独立配置的 `*StarterMongoDB.Client` bean，
   按名称注入即可访问不同的集群或数据库；没有 `backend` 判别字段。
 
-* **可观测**：每个客户端通过一个 command monitor 桥接进 go-spring 的统一可观测体系，
-  为每条 MongoDB 命令经 `starter-otel` 安装的 OpenTelemetry 全局 `TracerProvider`
-  输出一个 span、`db.client.*` 指标与一条 `_app_mongodb_access` 访问日志。未引入
-  `starter-otel` 时该全局为 no-op，信号零开销、也无需逐应用接线。（该桥接直接基于 v2
-  驱动的 event API 实现，因为官方 `otelmongo` 面向 v1 驱动，与此处使用的 v2 驱动类型
-  不兼容。）
+* **逐命令治理**：mongo v2 驱动没有逐命令 hook，所以 starter 用和其他 client starter
+  一样的方式接治理——由我们持有这次调用。`Client` / `Database` / `Collection` / `Cursor`
+  都是 wrapper 类型，每个方法把 SDK 调用放进 chain（`run.go`），超时、重试、熔断、限流、
+  放火都在那里，对每个后端一视同仁。executor 通过 `governance.Runtime.ExecutorFor` 按实例
+  标签（`mongodb:<service-name 或 uri>`）解析，规则、熔断器和限流器状态都按它归档。
+  寻址仍留在建连层：副本集的 server selection 是驱动自己的事，端点选择走 dialer（见下文
+  服务发现）。
 
-  这是唯一一个在本地发射信号的 client starter——其余 client 只声明一个 operation，
-  交由框架里唯一的 resilience 发射器落地——而这由驱动约束决定：mongo v2 驱动没有逐命令
-  hook（只有 dialer 与只读的 monitor），所以观测只能落在命令层，保护则落在建连层由
-  resilience executor 承担。发射出的词汇刻意与统一发射器保持一致：有界的
-  `db.system` + `db.operation` 标签、作为无界细节只进 span 与日志（绝不进指标标签）的
-  `db.statement`、以命令命名的 Internal span，以及同样的 `status` / `duration_ms`
-  访问日志字段；唯一差别是状态词只有 `success` / `error`，因为 command monitor 看不到
-  resilience 的拒绝。
+  因为驱动语义的要求，内置两条重试护栏：写操作默认永不被治理层重跑，除非
+  `retry-writes=true`；事务内不重跑任何操作（驱动会自己重跑整个事务回调）。读操作按配置
+  的策略走。
+
+  凡走 `Raw()` 的调用既不治理也不观测。
+
+* **可观测**：每个被包装的命令都为框架唯一的发射器声明一个 `db` operation——一个以服务端
+  命令命名的 span（`find`、`insert`、`getMore`……）、`db.client.*` 指标、一条
+  `_app_mongodb_access` 访问日志——使用家族统一词汇：有界的 `db.system` + `db.operation`
+  标签，命名空间作为 `db.statement` 只进 span 与日志（绝不进指标标签）。信号经
+  `starter-otel` 安装的 OpenTelemetry 全局落地；未引入时为 no-op。只有你发起的调用会被
+  观测——驱动自己的内部命令（`hello`、心跳）不会。
 
 * **服务发现**：在实例上设置 `service-name` 后，地址将通过已注册的 discovery 后端解析，
   而非直接使用 URI 中的 host。框架会注入一个基于 discovery `Loader`（经 `loadbalance.Pool`

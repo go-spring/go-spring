@@ -48,6 +48,11 @@ type Spec struct {
 	// timeout/retry baseline, seeded into the governance channel at
 	// construction (see [WithBaseline]).
 	resilience.TimeoutRetry
+
+	// NoRetryWhen is the per-DB retry guard: nil for an ordinary dialect, a
+	// predicate for one whose statements register a side effect a repeat would
+	// duplicate (a Seata AT branch). See [gormresilience.NoRetryWhen].
+	NoRetryWhen func(context.Context) bool
 }
 
 // WithBaseline is the functional Option setting the instance's static
@@ -68,7 +73,7 @@ func WithBaseline(d resilience.TimeoutRetry) func(*Spec) {
 // engine is the dialect's db.system / service label (e.g. "mysql",
 // "microsoft.sql_server"); center is the container's runtime (see
 // [governance.Runtime]); ping runs the startup connectivity probe (the entry's
-// ping key), whose window is spec.Pool.PingTimeout (0 = 5s).
+// ping key), whose window is spec.Pool.PingTimeout (0 = 1500ms).
 func NewDB(ctx context.Context, engine string, spec Spec, runtime *governance.Runtime, ping bool) (*DB, error) {
 	// Assembly: open + pool + customizers + observe plugin + governance, all of
 	// it in Open — the dialect Build never sees the governance authorities, so
@@ -76,12 +81,13 @@ func NewDB(ctx context.Context, engine string, spec Spec, runtime *governance.Ru
 	// the client is complete before it is checked, and a failure at any step
 	// releases what was just assembled.
 	db, err := Open(spec.Dialector, spec.Pool, Options{
-		Engine:   engine,
-		Service:  spec.Service,
-		Closers:  spec.Closers,
-		Picker:   spec.Picker,
-		Baseline: spec.TimeoutRetry,
-		Center:   runtime,
+		Engine:      engine,
+		Service:     spec.Service,
+		Closers:     spec.Closers,
+		Picker:      spec.Picker,
+		Baseline:    spec.TimeoutRetry,
+		NoRetryWhen: spec.NoRetryWhen,
+		Center:      runtime,
 	})
 	if err != nil {
 		runClosers(spec.Closers)
@@ -97,7 +103,7 @@ func NewDB(ctx context.Context, engine string, spec Spec, runtime *governance.Ru
 	if ping {
 		timeout := spec.Pool.PingTimeout
 		if timeout <= 0 {
-			timeout = 5 * time.Second
+			timeout = 1500 * time.Millisecond
 		}
 		pctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()

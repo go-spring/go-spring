@@ -27,26 +27,25 @@ import (
 	"github.com/gin-gonic/gin"
 	"go-spring.org/cloud/security"
 	"go-spring.org/spring/gs"
-	"go-spring.org/stdlib/i18n"
-
 	StarterGin "go-spring.org/starter-gin"
-	luohua "go-spring.org/starter-luohua"
+	StarterLuohua "go-spring.org/starter-luohua"
+	"go-spring.org/stdlib/i18n"
 )
 
 // Controller holds the luohua defaults the container wired (security.TokenValidator
 // from luohua.identity, its concrete *LuohuaSSO to mint tokens, and the luohua
 // error catalog). Any bean may be replaced by the app — luohua never forces one.
 type Controller struct {
-	Validator security.TokenValidator `autowire:""`
-	SSO       *luohua.LuohuaSSO       `autowire:""`
-	Messages  i18n.MessageSource      `autowire:""`
+	Validator security.TokenValidator  `autowire:""`
+	SSO       *StarterLuohua.LuohuaSSO `autowire:""`
+	Messages  i18n.MessageSource       `autowire:""`
 }
 
 func (c *Controller) Router() StarterGin.RouterRegister {
 	return func(e *gin.Engine) {
 		// Open endpoint: mint a luohua token for the demo.
 		e.GET("/token", func(ctx *gin.Context) {
-			tok, err := c.SSO.Issue("demo-user", "acme", []string{luohua.AuthorityOrdersRead}, time.Hour)
+			tok, err := c.SSO.Issue("demo-user", "acme", []string{StarterLuohua.AuthorityOrdersRead}, time.Hour)
 			if err != nil {
 				ctx.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 				return
@@ -56,7 +55,7 @@ func (c *Controller) Router() StarterGin.RouterRegister {
 
 		// Protected group: luohua's validator + the standard Authorize shell.
 		auth := e.Group("/api", StarterGin.Authenticate(c.Validator, true),
-			StarterGin.Authorize(luohua.AuthorityOrdersRead))
+			StarterGin.Authorize(StarterLuohua.AuthorityOrdersRead))
 		auth.GET("/orders", func(ctx *gin.Context) {
 			id, _ := security.FromContext(ctx.Request.Context())
 			subject := ""

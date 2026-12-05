@@ -20,31 +20,17 @@
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-
-if ! command -v docker >/dev/null 2>&1; then
-    echo "WARNING: docker not found — skipping"
-    exit 0
-fi
-
-# Prefer the compose v2 plugin, fall back to the standalone docker-compose.
-if docker compose version >/dev/null 2>&1; then
-    compose() { docker compose "$@"; }
-elif command -v docker-compose >/dev/null 2>&1; then
-    compose() { docker-compose "$@"; }
-else
-    echo "WARNING: docker compose not available — skipping"
-    exit 0
-fi
+source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
+smoke_require_docker
 
 provider_pid=""
 provider_bin=""
-cleanup() {
+smoke_cleanup() {
+    rm -f "${SMOKE_OUT:-}"
     [ -n "${provider_pid}" ] && kill "${provider_pid}" 2>/dev/null || true
     [ -n "${provider_bin}" ] && rm -rf "$(dirname "${provider_bin}")" 2>/dev/null || true
-    compose down -v >/dev/null 2>&1 || true
     rm -rf ./logs 2>/dev/null || true
 }
-trap cleanup EXIT
 
 # Create the log dir up front so Promtail's bind-mount attaches to a
 # host-created directory (not one docker fabricates as root).
@@ -52,24 +38,11 @@ mkdir -p ./logs
 
 compose up -d
 
-# wait_tcp HOST PORT — returns 0 once the port accepts a connection (up to 30s).
-wait_tcp() {
-    local host="$1" port="$2"
-    for _ in $(seq 1 30); do
-        if (exec 3<>"/dev/tcp/${host}/${port}") 2>/dev/null; then
-            exec 3>&- 3<&- 2>/dev/null || true
-            return 0
-        fi
-        sleep 1
-    done
-    return 1
-}
-
 # etcd (the registry) must be up before the provider tries to register; Jaeger
 # must be reachable so the OTel exporter has a target. Loki is best-effort:
 # Promtail buffers, and log delivery is not asserted here.
-wait_tcp 127.0.0.1 2379 || { echo "etcd not ready"; exit 1; }
-wait_tcp 127.0.0.1 4317 || { echo "jaeger OTLP not ready"; exit 1; }
+smoke_wait_tcp 127.0.0.1 2379
+smoke_wait_tcp 127.0.0.1 4317
 
 # Start the provider; it chdirs into the module root, loads conf/app.properties,
 # registers greet.rpc into etcd, serves zRPC on :8081 and exposes DevServer
@@ -82,8 +55,8 @@ go build -o "${provider_bin}" ./provider
 "${provider_bin}" &
 provider_pid=$!
 
-wait_tcp 127.0.0.1 8081 || { echo "provider zrpc port not ready"; exit 1; }
-wait_tcp 127.0.0.1 6060 || { echo "provider metrics port not ready"; exit 1; }
+smoke_wait_tcp 127.0.0.1 8081
+smoke_wait_tcp 127.0.0.1 6060
 
 # Run the consumer first so at least one RPC is recorded, then assert on the
 # metrics. Its exit code IS the RPC result — the zrpc consumer os.Exit(1)s on

@@ -70,7 +70,7 @@ func main() {
 package dao
 
 import (
-    gormcore "go-spring.org/starter-gorm"
+    "go-spring.org/starter-gorm"
     _ "go-spring.org/starter-gorm-postgres"
 )
 
@@ -116,7 +116,7 @@ spring.observability.service-name=demo
 spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 ```
 
 **Bring up and verify**:
@@ -130,7 +130,7 @@ go run .
 
 curl -i 127.0.0.1:9370/readyz                 # UP: gorm:postgres:primary
 curl -i 127.0.0.1:9370/health
-curl -s 127.0.0.1:9090/metrics | grep db_client_operation_duration
+curl -s 127.0.0.1:9464/metrics | grep db_client_operation_duration
 curl -s '127.0.0.1:16686/api/traces?service=demo&limit=1' | grep '"data":\['
 ```
 
@@ -193,13 +193,13 @@ PostgreSQL-specific keys under `spring.gorm.postgres.<name>.*` (the 10 shared `C
 | `sslrootcert` | string | "" | DSN `sslrootcert=` (PEM CA path). Meaningful for `verify-ca`/`verify-full`. | Unreadable path → pgx connection error at first use. |
 | `sslcert` / `sslkey` | string | "" | DSN `sslcert=` / `sslkey=` (client-cert pair) for mTLS auth. ⚠ Supplying them while `sslmode=disable` does nothing — dead keys until the mode demands TLS. | Pair set without sslmode bump → silently plaintext. |
 | `timezone` | string | "" | DSN `TimeZone=` (literal capital-T parameter, as the gorm postgres driver expects). Sets the session time zone. | Unset = server default. |
-| `connectTimeout` | duration | 0 | DSN `connect_timeout=` in whole **seconds** (rounded **up**: 500ms → 1, 2500ms → 3 — added 2026-08; truncation would turn sub-second into 0 = unbounded). | 0 = no explicit bound (OS default). |
+| `connect-timeout` | duration | 0 | DSN `connect_timeout=` in whole **seconds** (rounded **up**: 500ms → 1, 2500ms → 3 — added 2026-08; truncation would turn sub-second into 0 = unbounded). | 0 = no explicit bound (OS default). |
 
 Dialect-specific ⚠ couplings: `sslmode` gates `sslrootcert`/`sslcert`/`sslkey`; `tls.enabled` + `sslmode=disable` → startup error; discovery mode kills
 `host`/`port` dialing but not their parsing; DSN values with spaces are unescapable through these keys.
 
 Config-audit (value tags in this starter): `host`, `port`, `user`, `password`, `db`, `sslmode`,
-`timezone`, `connectTimeout`, `sslrootcert`, `sslcert`, `sslkey`, `tls.*` — all and only the table above.
+`timezone`, `connect-timeout`, `sslrootcert`, `sslcert`, `sslkey`, `tls.*` — all and only the table above.
 
 ---
 
@@ -209,7 +209,7 @@ Config-audit (value tags in this starter): `host`, `port`, `user`, `password`, `
 
 ```bash
 curl -i 127.0.0.1:9370/readyz                       # gorm:postgres:primary indicator UP
-curl -s 127.0.0.1:9090/metrics | grep db_client_operation_duration
+curl -s 127.0.0.1:9464/metrics | grep db_client_operation_duration
 ```
 
 ### 4.2 TLS drill
@@ -263,5 +263,5 @@ Mirror the mysql starter's drill (§4.3 of its USAGE): add an instance with
 
 Design suspects: `user`/`password`/`db` lack expr `Require` validation (empty values surface as
 driver errors at ping/first-query); no DSN value escaping for spaced passwords.
-(The mysql/postgres TLS vocabulary mismatch and the sub-second `connectTimeout` truncation
+(The mysql/postgres TLS vocabulary mismatch and the sub-second `connect-timeout` truncation
 were fixed 2026-08: a `tls.*` block now exists and sub-second values round up.)

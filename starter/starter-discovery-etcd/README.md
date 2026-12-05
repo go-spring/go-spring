@@ -92,7 +92,7 @@ Connection, bound per block under `spring.discovery.etcd.<name>`:
 | `endpoints` | (required) | etcd cluster nodes; setting a block activates it. |
 | `username` | (empty) | Auth username; empty for anonymous clusters. |
 | `password` | (empty) | Auth password. |
-| `dial-timeout` | `5s` | Bounds the initial connect and the startup probe (when `ping=true`). |
+| `dial-timeout` | `5s` | Bounds the initial connect; the startup probe (when `ping=true`) is bounded by `ping-timeout`. |
 | `ttl` | `15s` | Lease duration; the registry keeps it alive while up. Rounded up to whole seconds. |
 | `key-prefix` | `/services/` | Prepended to every key so apps can share a cluster. |
 | `tls.*` | (off) | Optional client TLS (`enabled`, `cert-file`, `key-file`, `ca-file`). |

@@ -21,7 +21,7 @@ import (
 
 	"go-spring.org/goframe/grpc/idl/echo"
 	"go-spring.org/spring/gs"
-	goframegrpc "go-spring.org/starter-goframe/grpc"
+	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"google.golang.org/grpc"
 )
 
@@ -32,7 +32,7 @@ func init() {
 	// registers the grpcx server as a gs.Server; this bean is the only wiring the
 	// application supplies — the server lifecycle and log bridge live in the
 	// starter now (they used to be the deleted provider/server.go).
-	gs.Provide(func() goframegrpc.ServiceRegister {
+	gs.Provide(func() StarterGoFrameGRPC.ServiceRegister {
 		return func(s grpc.ServiceRegistrar) {
 			echo.RegisterEchoServiceServer(s, &EchoServiceImpl{})
 		}

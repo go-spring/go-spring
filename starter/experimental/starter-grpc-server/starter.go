@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterGrpcServer
+package StarterGRPCServer
 
 import (
 	"context"
@@ -26,6 +26,7 @@ import (
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
@@ -35,6 +36,12 @@ import (
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("grpc-server",
+		starter.Kind("grpc"),
+		starter.Claims("${spring.grpc.server}", ""),
+		starter.Config[Config](),
+	)
 	gs.Provide(
 		NewSimpleGrpcServer,
 		gs.IndexArg(0, gs.TagArg("${spring.grpc.server}")),
@@ -55,8 +62,8 @@ type ServiceRegister func(svr *grpc.Server)
 type KeepaliveConfig struct {
 	Time              time.Duration `value:"${time:=0}"`
 	Timeout           time.Duration `value:"${timeout:=0}"`
-	MaxConnectionIdle time.Duration `value:"${maxConnectionIdle:=0}"`
-	MaxConnectionAge  time.Duration `value:"${maxConnectionAge:=0}"`
+	MaxConnectionIdle time.Duration `value:"${max-connection-idle:=0}"`
+	MaxConnectionAge  time.Duration `value:"${max-connection-age:=0}"`
 }
 
 // HealthConfig toggles the standard grpc_health_v1 health service. It is
@@ -79,10 +86,10 @@ type LoadTestConfig struct {
 // Config defines gRPC server configuration.
 type Config struct {
 	Addr                 string             `value:"${addr}" expr:"$ != ''"`
-	ConnectionTimeout    time.Duration      `value:"${connectionTimeout:=0}"`
-	MaxRecvMsgSize       int                `value:"${maxRecvMsgSize:=0}"`
-	MaxSendMsgSize       int                `value:"${maxSendMsgSize:=0}"`
-	MaxConcurrentStreams uint32             `value:"${maxConcurrentStreams:=0}"`
+	ConnectionTimeout    time.Duration      `value:"${connection-timeout:=0}"`
+	MaxRecvMsgSize       int                `value:"${max-recv-msg-size:=0}"`
+	MaxSendMsgSize       int                `value:"${max-send-msg-size:=0}"`
+	MaxConcurrentStreams uint32             `value:"${max-concurrent-streams:=0}"`
 	Keepalive            KeepaliveConfig    `value:"${keepalive}"`
 	TLS                  security.TLSConfig `value:"${tls}"`
 	Health               HealthConfig       `value:"${health}"`

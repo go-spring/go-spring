@@ -27,7 +27,7 @@ import (
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/source"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
-	mapconfig "go-spring.org/starter-dubbo/internal/mapconfig"
+	"go-spring.org/starter-dubbo/internal/mapconfig"
 )
 
 // consumerDocument is the consumer node's standalone source document: a
@@ -92,9 +92,9 @@ func newDyncPoller(app DubboApplication, src source.Source[consumerDocument], li
 		limSrc:  limSrc,
 		last:    make(map[string]map[string]string),
 	}
-	src.Subscribe(func(context.Context, consumerDocument) { p.poll() })
+	src.Subscribe(func(context.Context, source.Snapshot[consumerDocument]) { p.poll() })
 	if limSrc != nil {
-		limSrc.Subscribe(func(context.Context, resilience.TimeoutRetrySettings) { p.poll() })
+		limSrc.Subscribe(func(context.Context, source.Snapshot[resilience.TimeoutRetrySettings]) { p.poll() })
 	}
 	return p
 }
@@ -107,7 +107,7 @@ func (p *dyncPoller) Init() error {
 }
 
 func (p *dyncPoller) poll() {
-	consumer := p.src.Snapshot().Consumer
+	consumer := p.src.Snapshot().Value.Consumer
 	limits := p.limits()
 
 	rules := p.consumerToOverrideRules(&consumer, limits)
@@ -131,7 +131,7 @@ func (p *dyncPoller) limits() resilience.TimeoutRetrySettings {
 	if p.limSrc == nil {
 		return resilience.TimeoutRetrySettings{}
 	}
-	return p.limSrc.Snapshot()
+	return p.limSrc.Snapshot().Value
 }
 
 // labelLimits is the label-level limits the document resolves to: the

@@ -2,10 +2,9 @@
 package converter
 
 import (
-	"strconv"
-
 	svc "GS_PROJECT_MODULE/idl/kitex-grpc/kitex_gen/svc"
 	"GS_PROJECT_MODULE/internal/application/user/dto"
+	"strconv"
 )
 
 // FromKitexGrpcRegisterUserReq converts a Kitex/gRPC RegisterUserReq to an

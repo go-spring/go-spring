@@ -43,7 +43,7 @@
 // no port and starts no server. By default the saga log is kept in memory only —
 // enough for the common "one gateway process drives several downstreams" case
 // and for tests, but NOT crash-recoverable. Importing a durable-Store starter
-// (e.g. starter-transaction-saga-gorm with spring.transaction.saga.store=gorm)
+// (e.g. starter-transaction-gorm with spring.transaction.saga.store=gorm)
 // supplies a transaction.Store bean; because the in-memory default is registered
 // with gs.OnMissingBean, that durable Store then takes over both the coordinator
 // and the startup recovery scan.
@@ -66,9 +66,16 @@ import (
 	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("transaction-saga",
+		starter.Kind("transaction"),
+		starter.Claims("${spring.transaction.saga}", ""),
+		starter.Config[Config](),
+	)
 	// The registry where application code declares each method's Saga steps. It is
 	// a shared, concurrency-safe map, so a single instance serves the whole app.
 	gs.Provide(transaction.NewStepRegistry).

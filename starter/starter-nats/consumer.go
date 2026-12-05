@@ -20,7 +20,7 @@
 // delivers each message to the single application handler, tagged with the
 // subject it came from.
 
-package StarterNats
+package StarterNATS
 
 import (
 	"context"

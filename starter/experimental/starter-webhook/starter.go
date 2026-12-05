@@ -39,11 +39,18 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("webhook",
+		starter.Kind("webhook"),
+		starter.Claims("${spring.webhook}", ""),
+		starter.Config[Config](),
+	)
 	// Register one webhook notifier per entry under "${spring.webhook}". The
 	// prefix names the implementation, so there is no `backend` discriminator:
 	// every entry is an instance. A gs.Module (rather than gs.Group) is used

@@ -68,12 +68,12 @@
 //
 // # Layering
 //
-// The orchestration is backend-neutral and lives here with zero dependencies.
-// The only pluggable seam is [Store], the persistence of the transaction log:
-// the bundled [MemoryStore] keeps the framework standalone, while a starter may
-// register a durable Store for crash recovery — without changing the
-// [Coordinator]. Spans are standard OTel, opened through the family's span
-// helpers in the parent package, so no starter injects them.
+// The orchestration is backend-neutral and lives here, sharing the
+// [transaction.Store] seam with Saga: the mode-neutral [transaction.Log] records
+// progress, and the bundled [transaction.MemoryStore] keeps the framework
+// standalone while a starter may register a durable Store for crash recovery —
+// without changing the [Coordinator]. Spans are standard OTel, opened through
+// the family's span helpers in the parent package, so no starter injects them.
 package tcc
 
 import (
@@ -190,6 +190,17 @@ const (
 	StatusCancelFailed
 )
 
+// IsTerminal reports whether the status is a final outcome that recovery leaves
+// alone.
+func (s Status) IsTerminal() bool {
+	switch s {
+	case StatusCommitted, StatusCancelled, StatusConfirmFailed, StatusCancelFailed:
+		return true
+	default:
+		return false
+	}
+}
+
 // String renders the status for logs and spans.
 func (s Status) String() string {
 	switch s {
@@ -303,7 +314,7 @@ type Coordinator interface {
 
 	// Recover resumes an interrupted transaction after a crash. The caller
 	// re-supplies t's participant definitions (typically from a
-	// [ParticipantRegistry] keyed by the persisted [Snapshot.Method]); the
+	// [ParticipantRegistry] keyed by the persisted [transaction.Log.Method]); the
 	// coordinator loads the log by t.ID to learn how far it got and which decision,
 	// if any, was made. A transaction with no persisted log, or one already
 	// terminal, is a no-op — recovery is idempotent. If the log shows the Try phase

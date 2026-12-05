@@ -41,7 +41,6 @@ package StarterDiscoveryConsul
 
 import (
 	"context"
-	"time"
 
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/discovery"
@@ -49,12 +48,19 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
-	consulstarter "go-spring.org/starter-consul"
+	"go-spring.org/spring/starter"
+	StarterConsul "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("discovery-consul",
+		starter.Kind("discovery"),
+		starter.Claims("${spring.discovery.consul}", ""),
+		starter.Config[ConsulConfig](),
+	)
 	// One NAMED bean per block under ${spring.discovery.consul.<name>}: the
 	// bean name "consul.<name>" is the label a client starter cites to pick
 	// this backend for discovery, and the discovery registration core collects the
@@ -129,16 +135,15 @@ func newConsulBackend(c ConsulConfig, name string, discFactory discovery.Observe
 	if regFactory == nil {
 		return nil, errutil.Explain(nil, "registration: observer factory is required")
 	}
-	if c.Address == "" {
-		return nil, errutil.Explain(nil, "discovery-consul: address is required")
-	}
-	client, err := consulstarter.New(c.Settings)
+	client, err := StarterConsul.New(c.Settings)
 	if err != nil {
 		log.Error(context.Background(), starterTag, err, "create consul client failed", log.String("address", c.Address))
 		return nil, errutil.Explain(err, "discovery-consul: create client for %s", c.Address)
 	}
 	if c.Ping {
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		// The probe honors the ctx it is given; the budget is this entry's own
+		// `ping-timeout`, never a number of the starter's own.
+		ctx, cancel := context.WithTimeout(context.Background(), c.PingTimeout)
 		defer cancel()
 		if err := client.Probe(ctx); err != nil {
 			return nil, err

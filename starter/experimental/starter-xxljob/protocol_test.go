@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterXxljob
+package StarterXXLJob
 
 import (
 	"encoding/json"

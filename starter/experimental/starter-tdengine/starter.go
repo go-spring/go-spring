@@ -14,24 +14,29 @@
  * limitations under the License.
  */
 
-package StarterTdengine
+package StarterTDengine
 
 import (
 	"context"
 	"strings"
-	"time"
-
-	"go-spring.org/cloud/governance"
 
 	"go-spring.org/cloud/actuator/health"
+	"go-spring.org/cloud/governance"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("tdengine",
+		starter.Kind("tdengine"),
+		starter.Claims("${spring.tdengine}", ""),
+		starter.Config[Config](),
+	)
 	// Register one TDengine client per entry under "${spring.tdengine}". The
 	// prefix names the implementation, so no `backend` discriminator is needed:
 	// every entry is an instance. A gs.Module (rather than gs.Group) is used so
@@ -100,7 +105,7 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.
 	// abandons the client, so release what was just applied. Off by default
 	// (c.Ping): a server that is not up yet must not block startup.
 	if c.Ping {
-		pctx, cancel := context.WithTimeout(ctx.Context, 10*time.Second)
+		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
 		defer cancel()
 		if err = HealthCheck(pctx, cl); err != nil {
 			_ = cl.Destroy()

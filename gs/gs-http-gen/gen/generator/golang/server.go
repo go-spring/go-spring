@@ -67,9 +67,9 @@ import (
 	{{- if .RPCs }}
 	"context"
 	"net/http"
-	{{- end}}
 
 	"go-spring.org/stdlib/httpsvr"
+	{{- end}}
 )
 
 // {{.Service}}Service defines the interface that service must implement.

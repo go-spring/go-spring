@@ -3,10 +3,9 @@
 package gs_project_nameservice
 
 import (
+	svc "GS_PROJECT_MODULE/idl/kitex-grpc/kitex_gen/svc"
 	"context"
 	"errors"
-
-	svc "GS_PROJECT_MODULE/idl/kitex-grpc/kitex_gen/svc"
 )
 
 var errInvalidMessageType = errors.New("invalid message type for service method handler")

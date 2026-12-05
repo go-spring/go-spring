@@ -3,11 +3,10 @@
 package order
 
 import (
-	"context"
-
 	"GS_PROJECT_MODULE/idl/http/proto"
 	"GS_PROJECT_MODULE/internal/api/controller/order/converter"
 	"GS_PROJECT_MODULE/internal/application/order"
+	"context"
 )
 
 // OrderController implements order-related API handlers.

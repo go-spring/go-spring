@@ -2,10 +2,9 @@
 package converter
 
 import (
-	"strconv"
-
 	"GS_PROJECT_MODULE/idl/http/proto"
 	"GS_PROJECT_MODULE/internal/application/order/dto"
+	"strconv"
 )
 
 // FromCreateOrderReq converts a proto CreateOrderReq to an application DTO.

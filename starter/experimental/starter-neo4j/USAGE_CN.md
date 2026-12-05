@@ -1,7 +1,7 @@
 # starter-neo4j 使用说明 — 参考手册
 
 详细使用参考。概述见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
-（`starter.go`、`config.go`、`client.go`、`command.go`、`driver.go`、`health.go`）与
+（`starter.go`、`config.go`、`client.go`、`run.go`、`result.go`、`driver.go`、`health.go`）与
 可运行示例（[example/](example/)、[example-otel/](example-otel/)、
 [example-cloudnative/](example-cloudnative/)、[example-load/](example-load/)）核对——文中方括号
 为 file:line 抽查点。**Cypher 语义与 neo4j-go-driver API 属于
@@ -65,13 +65,13 @@ import (
 
     "github.com/neo4j/neo4j-go-driver/v5/neo4j"
     "go-spring.org/spring/gs"
-    StarterNeo4j "go-spring.org/starter-neo4j"
+    "go-spring.org/starter-neo4j"
 )
 
 type Service struct {
-    // 恒为 wrapper 类型 *StarterNeo4j.Client。它内嵌裸
-    // neo4j.DriverWithContext，每个接口方法均按原样提升，
-    // 因此仍满足该接口。按实例名注入（"graph"、"analytics"）。
+    // 恒为 wrapper 类型 *StarterNeo4j.Client。一律不内嵌：裸驱动只能经
+    // Raw() 拿到，wrapper 及其交出的 Session/Transaction/Result 上的每个
+    // 方法都受治理。按实例名注入（"graph"、"analytics"）。
     Graph     *StarterNeo4j.Client `autowire:"graph"`
     Analytics *StarterNeo4j.Client `autowire:"analytics"`
 }
@@ -79,10 +79,10 @@ type Service struct {
 func init() {
     gs.Provide(func(s *Service) gs.Runner {
         return func(ctx context.Context) {
-            // 经 Query 写 + 读：Query 只声明操作，span + 指标 + 访问日志由
-            // resilience 层发射，外加韧性保护。它接收 starter 的 *Client
-            // （neo4j.ExecuteQuery 的插桩版，传 Client 使调用恒走该 client 的 executor）。
-            _, err := StarterNeo4j.Query(ctx, s.Graph,
+            // 经 ExecuteQuery 写 + 读：neo4j.ExecuteQuery 的插桩版，接收
+            // starter 的 *Client。整次查询是 ONE 受治理调用（span + 指标 +
+            // 访问日志 + 保护）。
+            _, err := StarterNeo4j.ExecuteQuery(ctx, s.Graph,
                 "MERGE (p:Person {name: $name}) SET p.age = $age RETURN p",
                 map[string]any{"name": "alice", "age": 30},
                 neo4j.EagerResultTransformer)
@@ -90,19 +90,24 @@ func init() {
                 panic(err)
             }
             // 经 transformer 取单值结果。
-            n, err := StarterNeo4j.Query[int](ctx, s.Graph,
+            n, err := StarterNeo4j.ExecuteQuery[int](ctx, s.Graph,
                 "MATCH (p:Person) RETURN count(p)",
                 nil, neo4j.SingleResultTransformer[int]())
             _ = n // 1
             _ = err
 
-            // 手写 session 代码：必须自己套韧性保护——
-            // 它不会被自动保护（见 §2.3）。
-            err = StarterNeo4j.RunWithResilience(ctx, s.Analytics, func(ctx context.Context) error {
-                sess := s.Analytics.NewSession(ctx, neo4j.SessionConfig{})
-                defer sess.Close(ctx)
-                _, err := sess.Run(ctx, "MATCH (p:Person) RETURN p.name", nil)
-                return err
+            // 手写 session 代码同样受治理：NewSession 交出的是 wrapper 自己的
+            // Session，其上每个调用（及它返回的 Transaction/Result 上的调用）
+            // 都把驱动调用放进链。Close 是纯转发。
+            sess := s.Analytics.NewSession(ctx, neo4j.SessionConfig{})
+            defer sess.Close(ctx)
+            _, err = sess.ExecuteWrite(ctx, func(tx *StarterNeo4j.Transaction) (any, error) {
+                res, err := tx.Run(ctx, "MATCH (p:Person) RETURN p.name", nil)
+                if err != nil {
+                    return nil, err
+                }
+                _, err = res.Consume(ctx)
+                return nil, err
             })
             _ = err
         }
@@ -135,7 +140,7 @@ spring.observability.metrics.exporter=prometheus
 # --- actuator：readiness 汇聚 neo4j:graph 与 neo4j:analytics ------------------
 spring.actuator.addr=:9370
 
-# --- governance：Query / RunWithResilience 的保护 ----------------------------
+# --- governance：wrapper 上每个调用的保护 -----------------------------------
 # NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.resilience.driver=default
 spring.governance.client.resilience.rate-limit=100
@@ -150,7 +155,7 @@ spring.governance.client.resilience.timeout=500ms
 go run .                          # Neo4j 不可达时启动 fail fast（需 ping=true；默认关闭）
 curl -s :9370/readyz | jq .       # components 含 "neo4j:graph"、"neo4j:analytics"
 curl -s :9370/metrics | grep -E 'db.client.operation'   # 每次查询的 duration 直方图
-grep _app_neo4j_access app.log | tail -3   # 每次 Query 一条访问记录
+grep _app_neo4j_access app.log | tail -3   # 每次受治理调用一条访问记录
 cypher-shell -a bolt://127.0.0.1:7687 -u neo4j -p password \
   'MATCH (p:Person {name:"alice"}) RETURN p.age'        # 30
 ```
@@ -215,61 +220,78 @@ gs.Run()
 服务器不可达、TLS 材料坏——启动即失败，进程不会带着一个死 Neo4j 进入
 "服务中"状态。
 
-销毁方法叫 `Destroy` 而非 `Close`：`Close(context.Context)` 是 `neo4j.DriverWithContext` 的一部分，
-已被按原样提升，因此 wrapper 仍满足该接口（可传给 neo4j.ExecuteQuery / Query）；`Destroy` 是
-另一条 gs 生命周期方法（client.go）。
+销毁方法叫 `Destroy` 而非 `Close`：`Client` 不再实现 `neo4j.DriverWithContext`（一律不
+内嵌），gs 生命周期方法因此可以直接用自己的名字；`Destroy` 释放 executor 并关闭裸驱动
+（client.go）。
 
-### 2.2 实际存在的插桩——与不存在的部分
+### 2.2 治理覆盖什么——以及怎么覆盖
 
-对家族不对称要诚实：**没有透明的按请求插桩**。neo4j-go-driver 走二进制 Bolt 协议、
-无官方 OpenTelemetry 插桩，且 `ExecuteQuery` 是包级泛型函数——不是 driver 的方法——
-因此没有 transport/dialer/hook 可拦截（starter.go:79-84 与 command.go:37-47 注释明确
-称这是 documented gap，非疏漏）。实际存在的：
+neo4j-go-driver 走二进制 Bolt 协议、无官方 OpenTelemetry 插桩、没有可拦截命令的
+transport/dialer/hook——且 `ExecuteQuery` 是包级泛型函数，不是 driver 的方法。所以唯一的缝
+在每个方法前面：wrapper 类型就是受治理面，`run.go` 是它们共用的那一个函数（与
+starter-mongodb 同形状）。
 
-| 辅助函数 | 增量 | 级别 |
-|--------|--------------|-------|
-| `StarterNeo4j.Query[T]` | `neo4j.ExecuteQuery` 的插桩版：同样的查询参数，但接收 starter 的 `*Client`（而非裸驱动），使调用恒走该 client 的 executor——声明操作的语义身份，由 resilience 层发射 span + 时长指标 + 访问日志，外加调用点韧性保护 | 可选，逐调用点 |
-| `StarterNeo4j.RunWithResilience` | 把任意 session/事务代码套进韧性保护；传入由 `Operation` 构造的操作，该调用也带上声明的身份（不声明则传零值 `chain.Operation{}`） | 可选 |
-| `StarterNeo4j.Operation` | 构造手工操作的语义身份（Cypher 作为 `db.statement`）；它不做别的——把操作传给 `RunWithResilience` 运行，信号由 resilience 层发射 | 可选 |
-| 健康指示器 `neo4j:<name>` | 每次 actuator 探测跑 `HealthCheck`（直达裸 driver 的 `VerifyConnectivity`） | 自动（除非实例置 `health=false`） |
-| 由 manager 的执行器（`resilience.WrapClientExecutor`）应用的 observe 层 | 唯一发射点：读 ctx 上声明的操作，发射 span + `db.client.*` 指标 + 访问日志；未声明操作时为 outcome 指标（`resilience.*`） | 用了辅助函数后自动 |
+| 类型 / 入口 | 受治理调用（op） | 纯转发 |
+|--------------|--------------------|----------------|
+| `Client` | `VerifyConnectivity`（`verifyConnectivity`） | `NewSession`（不发请求；交出 wrapper 自己的 `Session`）、`ExecuteQueryBookmarkManager`、`Target`、`Raw()` |
+| `StarterNeo4j.ExecuteQuery[T]` | 整次查询作为 ONE 调用（`executeQuery`）——驱动的 `neo4j.ExecuteQuery` 是泛型函数，这个入口也只能是 | — |
+| `Session` | `Run`（`run`）、`ExecuteRead`（`executeRead`）、`ExecuteWrite`（`executeWrite`）、`BeginTransaction`（`begin`） | `LastBookmarks`、`Close`、`Raw()` |
+| `Transaction`（`ExecuteRead`/`ExecuteWrite` 回调内） | `Run`（`run`） | `Raw()`——managed transaction 的提交/回滚归驱动 |
+| `ExplicitTransaction` | `Run`（`run`）、`Commit`（`commit`） | `Rollback`、`Close`、`Raw()` |
+| `Result` | `Next`、`NextRecord`、`Peek`、`PeekRecord`、`Collect`、`Single`、`Consume`、`Records`（每次一个 `pull`，带语句的 Cypher） | `Keys`、`Err`、`Record`、`IsOpen`、`Raw()` |
 
-`Query` 的 span/指标/日志**不**由 starter 发射。starter 只声明操作（[observe.go]），
-信号由 resilience 层发射——`NewClient` 从治理中心构建 client 的 executor
-（`center.ExecutorFor`，内部用 `resilience.WrapClientExecutor`），因此发射器是链条上唯一看得见整次调用（含重试）
-的点。声明没有任何配置开关；信号在 starter-otel 安装的 OTel globals 上为空操作，
-访问日志则恒按 log 包原生级别输出。
+一律不内嵌。裸驱动、裸 session、裸事务、裸 result 只能经各 `Raw()` 拿到，经它们发出的调用
+既不受治理也不被观测——包括 `neo4j.ExecuteQuery(ctx, c.Raw(), ...)`，那会开一个裸 session。
 
-`Query` 使用时的实际产出：
+**重试归属**是唯一值得记住的规则（`opKind`，run.go）：
 
-- span：名称 = `op`（`Query` 为 `"query"`），属性 `db.system=neo4j`、
-  `db.operation=<op>`、`db.statement=<Cypher，截断至 512 字节>`；span 由 resilience
-  发射器开启（kind 为 internal），因而覆盖每一次 attempt
+- **auto-commit** 语句（`Session.Run`）、它的结果翻页和 `VerifyConnectivity` 按配置的重试
+  策略——治理层可以整次重跑。
+- **驱动自己会重跑**的调用，治理层绝不重跑（`resilience.NoRetry`）：managed transaction
+  （`ExecuteRead`/`ExecuteWrite`/`ExecuteQuery` 都是 retriable transaction，驱动对瞬时错误会
+  重跑整个回调至 `max-transaction-retry-time`），以及 explicit transaction 的每条消息
+  （`begin`、`run`、`commit`——再发一次 COMMIT 等于对已结束的事务发消息）。超时、熔断、
+  限流对它们照常生效。
+- 结果分类（所有调用共用）：`ClientError` 是服务端对请求的明确裁决——原样返回，既不计入
+  熔断也不触发重试；`TransientError` 在策略适用的地方可重试。
+
+| 同样自动 | 是什么 |
+|--------|--------|
+| 健康指示器 `neo4j:<name>` | 每次 actuator 探测跑 `HealthCheck`（**裸**驱动上的 `VerifyConnectivity`，让 readiness 反映后端而非限流器），除非实例置 `health=false` |
+| 由 manager 的执行器（`resilience.WrapClientExecutor`）应用的 observe 层 | 唯一发射点：读声明的操作，发射 span + `db.client.*` 指标 + 访问日志 |
+
+starter 只声明操作（[observe.go]），信号由 resilience 层发射——`NewClient` 从治理运行时
+构建 client 的 executor（`Runtime.ExecutorFor`，内部用 `resilience.WrapClientExecutor`），
+因此发射器是链条上唯一看得见整次调用（含重试）的点。信号在 starter-otel 安装的 OTel
+globals 上为空操作，访问日志则恒按 log 包原生级别输出。
+
+每次受治理调用的实际产出：
+
+- span：名称 = `op`（如 `"run"`、`"pull"`、`"executeQuery"`），属性 `db.system=neo4j`、
+  `db.operation=<op>`、有语句的调用带 `db.statement=<Cypher，截断至 512 字节>`（事务回调、
+  `begin`、`commit` 没有）；span 由 resilience 发射器开启（kind 为 internal），因而覆盖每一次 attempt
 - 指标：call 级 `db.client.operation.duration` 直方图、attempt 级
   `db.client.attempt.duration` 直方图，以及 `db.client.active_requests`（在飞 gauge），
   均带 db.system/operation 标签
 - 访问日志：日志 tag `_app_neo4j_access` 下每次调用一条（`log.RegisterAppTag`），
   按原生级别——失败 → Warn；带捕获 Cypher 参数的成功 → Debug；普通成功 → Info
 
-### 2.3 一次查询的真实走读：`Query(... "MATCH ...")`
+### 2.3 一次查询的真实走读：`ExecuteQuery(... "MATCH ...")`
 
-1. `Query` 构造操作的语义身份（`operation("query", query)`，[command.go:70]）并把它
+1. `ExecuteQuery` 构造操作的语义身份（`operation("executeQuery", query)`，[run.go]）并把它
    **显式**传给 executor——此处不碰 span、gauge 或日志。
-2. `Query` 随即把调用交给 `resilience.Run(ctx, client.exec, op, fn)`
-   [command.go:71]。`client.exec` 在构造期已绑定，调用因此走该 client 的
-   executor——限流/熔断/重试/bulkhead/超时，作用于服务标签
-   `neo4j:<service-name|uri>` [client.go:93]；且因 executor 已被
-   `resilience.WrapClientExecutor` 包裹，发射器会报告传给它的操作。
-   `Query` 只接收 starter 的 `*Client`：**裸** `neo4j.DriverWithContext` 不再被接受，
-   因为 client 之外的调用就是其治理之外的调用。
-3. 发射器开启 call span，随后 `neo4j.ExecuteQuery[T]` 执行 Cypher（驱动自身对瞬时错误
-   重试至 `max-transaction-retry-time`——驱动语义，见
+2. 随即把调用交给 `chain.Run(ctx, client.exec, op, fn)` [run.go]。`client.exec` 在构造期
+   已绑定，调用因此走该 client 的 executor——限流/熔断/超时，作用于服务标签
+   `neo4j:<service-name|uri>` [client.go]；且因 executor 已被
+   `resilience.WrapClientExecutor` 包裹，发射器会报告传给它的操作。这次调用的重试被收窄
+   （驱动自己重跑事务，§2.2）。
+3. 发射器开启 call span，随后 `neo4j.ExecuteQuery[T]` 在裸驱动上执行 Cypher（驱动自身对
+   瞬时错误重试至 `max-transaction-retry-time`——驱动语义，见
    [驱动手册](https://neo4j.com/docs/go-manual/current/)）。
 4. 发射器记录 call 级与 attempt 级时长直方图、平衡 gauge、结束 span、按结果发访问日志记录。
 
-直接调 `neo4j.ExecuteQuery`、或未经 `RunWithResilience`/`Operation` 驱动
-`NewSession`/`session.Run` 的代码，绕过声明与发射——无观测也无保护。这是缺失
-接缝的既定代价（§6）。
+同样的走读适用于 `Session.Run`（op `run`，按策略重试）和 `Result` 的每次取数（op `pull`）。
+只有经 `Raw()` 发出的调用绕过声明与发射。
 
 ### 2.4 服务发现寻址 —— 种子 + 路由模式下的自愈
 
@@ -325,6 +347,7 @@ gs.Run()
 | `socket-connect-timeout` | duration | 5s | TCP 建连超时；⚠ `ping=true` 时同时约束启动 fail-fast 探测（starter.go:134-145）。 | 0/负值时探测静默回退 5s。 |
 | `max-transaction-retry-time` | duration | 30s | 驱动级瞬时错误重试预算。⚠ 与 `spring.governance.*.max-retries` 叠加——两层重试相乘。 | 大值 + 治理重试 → 延迟放大。 |
 | `ping` | bool | `false` | 启动连通探活：true 时构造期跑一次 `HealthCheck`（`VerifyConnectivity`），不可达则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的 server 不阻塞启动。 | `ping=true` 且 server 已挂 → 启动报 "failed to verify neo4j connectivity …"。 |
+| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `neo4j:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readyz` 无 `neo4j:<name>` 组件。 |
 
 ### 3.3 TLS
@@ -338,8 +361,8 @@ gs.Run()
 
 ### 3.4 插桩
 
-本模块**没有插桩配置 key**（没有 level、没有跳过名单、没有参数上限）：辅助函数的
-声明无条件开启（[observe.go]），信号由 resilience 层发射；trace/指标搭乘 starter-otel
+本模块**没有插桩配置 key**（没有 level、没有跳过名单、没有参数上限）：wrapper 上每个
+受治理调用的声明无条件开启（[observe.go]），信号由 resilience 层发射；trace/指标搭乘 starter-otel
 安装的 OTel globals（`spring.observability.*`）。
 
 核对：starter 内 14 个 `value:"..."` tag（Config 字段）
@@ -363,16 +386,15 @@ docker start starter-neo4j       # 下次探测翻回 UP——无需重启
 
 ```bash
 grep _app_neo4j_access app.log | tail -1
-# db.system=neo4j db.operation=query status success duration_ms=...（仅
-# StarterNeo4j.Query / Operation+RunWithResilience；带 Cypher 的成功为 Debug，
-# 普通成功为 Info，失败为 Warn）——由 resilience 层发射
-curl -s :9090/metrics | grep -E 'db.client.(operation|attempt).duration|db.client.active_requests'
+# db.system=neo4j db.operation=run status success duration_ms=...（每次受治理
+# 调用一条；带 Cypher 的成功为 Debug，普通成功为 Info，失败为 Warn）——由 resilience 层发射
+curl -s :9464/metrics | grep -E 'db.client.(operation|attempt).duration|db.client.active_requests'
 # call 级 + attempt 级时长直方图 + 在飞 gauge，db.system=neo4j
-# Jaeger（example-otel compose）：span "query" 带 db.statement=<Cypher>
+# Jaeger（example-otel compose）：span "executeQuery" 带 db.statement=<Cypher>
 ```
 
-反向演练：直接调 `neo4j.ExecuteQuery`——无 span、无指标、无访问日志。这份静默是
-未被拦截的路径，不是管线坏了（§2.2）。
+反向演练：`neo4j.ExecuteQuery(ctx, c.Raw(), ...)`——无 span、无指标、无访问日志。这份
+静默是 `Raw()` 路径，不是管线坏了（§2.2）。
 
 ### 4.3 韧性演练（example-cloudnative / example-load 形态）
 
@@ -407,8 +429,8 @@ go run ./example-cloudnative -manual   # 自校验：15 连发 → 部分放行�
 |---------|--------------|-----|
 | 启动报 "failed to verify neo4j connectivity" | 服务器不可达 / 凭证错误 / TLS 不匹配 | fail-fast 探测仅在 `ping=true` 时执行（默认关闭）[starter.go:134-145]；修连通性或认证，或去掉 `ping` 把失败推迟到首次查询。 |
 | 启动报 "neo4j: resolve service X" | 设了 `service-name` 但 `discovery` 名下无后端 | 注册后端（example/discovery.go）或去掉 service-name。 |
-| 查询正常但无 span/指标/访问日志 | 代码直调 `neo4j.ExecuteQuery`，绕过接缝 | 换 `StarterNeo4j.Query` / 用 `Operation` 声明后放进 `RunWithResilience` 运行（§2.2）；真实导出需 import starter-otel。 |
-| 治理已开却没有保护 | session 代码未走 `Query`/`RunWithResilience`，或传了裸 driver | 走辅助函数；恒传 `*Client` wrapper——接缝只接收 `*Client` [command.go:64]。 |
+| 查询正常但无 span/指标/访问日志 | 代码经 `Raw()`（或自己建的驱动）到达驱动 | 走 wrapper：`StarterNeo4j.ExecuteQuery`，或 `Client.NewSession` 及其交出的句柄（§2.2）；真实导出需 import starter-otel。 |
+| 治理已开却没有保护 | 同上：调用没经过 wrapper | 同上。另：managed transaction 治理层绝不重跑——驱动自己重试（§2.2）。 |
 | TLS 配置似乎不起作用 | URI scheme 是明文 `bolt://`/`neo4j://` | 把 scheme 换成 `neo4j+s://`/`bolt+s://`；tls.* 只定制加密 scheme 的信任 [driver.go:143-145]。 |
 | 发现端点已变，client 仍拨旧地址 | 一次性解析——driver 无 dialer 钩子 | 重建/重启 client（§2.4）；或前置 mesh/sidecar LB。 |
 
@@ -421,18 +443,18 @@ go run ./example-cloudnative -manual   # 自校验：15 连发 → 部分放行�
 | quickstart 前置外部依赖 | 1（Neo4j） |
 | "注意/坑" 条数 | 6 |
 
-设计嫌疑清单（审计台账——保留上一轮条目，另加新条目）：
+设计说明（审计台账——按 wrapper 重写，见 §2.2）：
 
-- 保护只经可选的 `Query`/`RunWithResilience`——直接用 session 静默失去治理与观测。
-  2026-08-28 守卫统一化复核再次确认这是 **SDK 阻塞而非 starter 偷懒**：
-  `neo4j.SessionWithContext` 含未导出方法，driver 包之外没有 wrapper 能实现它
-  （封死了"重写 NewSession 返回带守卫 session"的路）；`neo4j.ExecuteQuery` 是包级
-  泛型函数（Go 禁止带类型参数的方法，也无法在 `*Client` 上覆写）。辅助函数就是可达的
-  最深接缝；一旦使用，治理自动生效（无 resilience 开关）。测试见 resilience_test.go。
-- `Query` / `RunWithResilience` 只接收 starter 的 `*Client`，因此把裸 `neo4j.DriverWithContext`
-  直接交给 `neo4j.ExecuteQuery`——绕过接缝的最后一条路——既无观测也无保护（command.go）。
+- wrapper 上每个调用自动受治理；只有 `Raw()`（或应用自建的驱动）不受治理、不被观测。
+  之前的台账把可选辅助函数称为"可达的最深接缝"，理由是 `neo4j.SessionWithContext` 含未导出
+  方法、外部类型无法实现——这个论点不成立：wrapper 不实现该接口，而是持有一个、并交出
+  自己的 `Session`/`Transaction`/`Result` 类型。wrapper 只依赖它实际调用的那几个接口切片
+  （client.go、result.go 里具名），这也让 resilience_test.go 能用替身而无需真服务。
+  `neo4j.ExecuteQuery` 保持为包级 `StarterNeo4j.ExecuteQuery[T]`，因为 Go 没有泛型方法。
+- 事务内有意识地收窄重试（`opKind`）：驱动自己重跑 managed transaction 的回调，治理重试
+  会把整段当作一个 NEW 事务再跑一遍；explicit transaction 的 COMMIT 不得重发。超时/熔断/
+  限流不受影响。
 - `tls.enabled` 在这里是死占位 key（scheme 才管加密），候选收敛 tls 形状
   （driver.go:143-145）；一次性发现解析（vs 其它 client starter 的活性重解析）是被
   缺失的 dialer 钩子所迫（§2.4）。
-- fail-fast 探测复用 `socket-connect-timeout` 作为上限——把"用户的 TCP 预算"和
-  "启动探测预算"混在一个 key 里（starter.go:130-136）。
+- fail-fast 探测的上限是本 starter 自己的 `ping-timeout` 键（config.go），不再借用 `socket-connect-timeout`。

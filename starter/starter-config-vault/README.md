@@ -34,20 +34,20 @@ Declare the import in your configuration file using the provider syntax
 `[optional:]vault:<host>:<port>/<mount>/<path>?<query>`:
 
 ```properties
-spring.config.import=optional:vault:127.0.0.1:8200/secret/gs-config-demo?kv-version=2
+spring.config.import=optional:vault:127.0.0.1:8200/secret/gs-config-demo?kvVersion=2
 ```
 
 Query parameters:
 
 | Key          | Default        | Description                                                        |
 |--------------|----------------|--------------------------------------------------------------------|
-| `kv-version` | `2`            | KV secrets engine version: `1` or `2`                              |
+| `kvVersion` | `2`            | KV secrets engine version: `1` or `2`                              |
 | `scheme`     | `http`         | `http` or `https`                                                  |
 | `namespace`  | (empty)        | Vault Enterprise namespace                                         |
 | `key`        | (empty)        | Read one secret field as a document instead of mapping all fields  |
 | `format`     | `properties`   | Format of that field: `properties`/`yaml`/`toml`/`json`            |
 | `prefix`     | (empty)        | Prefix prepended to every produced property key                    |
-| `poll-ms`    | `5000`         | Polling interval for change detection, in milliseconds             |
+| `pollMs`    | `5000`         | Polling interval for change detection, in milliseconds             |
 | `token`      | (empty)        | Vault token — **discouraged**, prefer `VAULT_TOKEN` (see below)    |
 
 **Two content modes:**
@@ -68,7 +68,7 @@ provider resolves it in this order:
 
 1. the `token` query parameter (allowed for local demos, discouraged otherwise);
 2. the `VAULT_TOKEN` environment variable;
-3. a token file named by the `token-file` query parameter or the
+3. a token file named by the `tokenFile` query parameter or the
    `VAULT_TOKEN_FILE` environment variable (e.g. a Kubernetes-injected token).
 
 If none is found, startup fails fast with a clear error.

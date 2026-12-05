@@ -1,91 +1,102 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.discovery.consul",
-  "type": "object",
   "properties": {
-    "spring.discovery.consul": {
-      "type": "object",
-      "description": "One named block per Consul agent. Each block becomes ONE backend bean named 'consul.<name>' implementing both discovery.Registry (write) and discovery.Discovery (read). No default/unnamed block.",
-      "additionalProperties": {
-        "$ref": "#/$defs/consulBlock"
-      }
+    "address": {
+      "description": "Address is the Consul agent address: a `host:port` such as \"127.0.0.1:8500\", or a full `scheme://host:port[/prefix]` — the SDK splits the scheme out and a path becomes a reverse-proxy prefix. Required: a missing or empty key fails at binding time — fail-loud, never a silent localhost.",
+      "minLength": 1,
+      "type": "string"
     },
-    "spring.discovery.service-name": {
-      "type": "string",
-      "description": "Registration intent signal: logical service name to advertise into every configured center. Unset means pure consumer (registers nothing).",
-      "default": ""
+    "datacenter": {
+      "default": "",
+      "description": "Datacenter is the datacenter requests target; empty uses the agent's.",
+      "type": "string"
     },
-    "spring.discovery.addr": {
-      "type": "string",
-      "description": "Advertised host:port of this instance (required when service-name is set)",
-      "default": ""
+    "deregister-critical-after": {
+      "default": "1m",
+      "description": "DeregisterCriticalAfter tells Consul to drop the instance automatically if its check stays critical this long (e.g. after an ungraceful crash that skipped Deregister). Zero disables auto-deregistration.",
+      "type": "string"
     },
-    "spring.discovery.id": {
-      "type": "string",
-      "description": "Instance id override; empty derives from service-name+addr",
-      "default": ""
+    "enabled": {
+      "default": true,
+      "description": "Enabled turns this named block off without deleting it. Default true; a disabled block contributes no beans (no client, no registration, no discovery, no health indicator).",
+      "type": "boolean"
     },
-    "spring.discovery.weight": {
-      "type": "integer",
-      "description": "Initial load-balancing weight shared by every center",
-      "default": 100
+    "health": {
+      "default": true,
+      "description": "Health controls whether the starter contributes a health.Indicator bean for this block (readiness/startup probes via starter-actuator). On by default; set false to keep it out of the aggregated health report.",
+      "type": "boolean"
     },
-    "spring.discovery.metadata": {
-      "type": "object",
-      "description": "Arbitrary key/value attributes stored with the instance",
-      "additionalProperties": {
-        "type": "string"
-      }
-    }
-  },
-  "$defs": {
-    "consulBlock": {
-      "type": "object",
+    "namespace": {
+      "default": "",
+      "description": "Namespace is the Consul Enterprise namespace, empty for none.",
+      "type": "string"
+    },
+    "ping": {
+      "default": false,
+      "description": "Ping enables the startup connectivity probe: when true the constructor probes the cluster once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a cluster that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour.",
+      "type": "boolean"
+    },
+    "ping-timeout": {
+      "default": "1500ms",
+      "description": "PingTimeout bounds the startup probe run by Ping. The 1500ms default covers what ONE probe pays - dial, TLS handshake, auth and a trivial request - so raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave Ping off, not a longer wait.",
+      "exclusiveMinimum": 0,
+      "type": "string"
+    },
+    "scheme": {
+      "default": "http",
+      "description": "Scheme is the URI scheme for the Consul server, \"http\" or \"https\". TLS.Enabled implies \"https\" unless a non-http scheme is named.",
+      "type": "string"
+    },
+    "tls": {
+      "description": "TLS configures optional transport-layer security. Off by default. Uses the shared spring/cloud/security block so every starter exposes the same tls.* keys; ServerName overrides the SNI/hostname checked against the server certificate when dialing by IP.",
       "properties": {
-        "address": {
-          "type": "string",
-          "description": "Consul HTTP API address; required"
+        "ca-file": {
+          "default": "",
+          "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+          "type": "string"
         },
-        "scheme": {
-          "type": "string",
-          "default": "http"
+        "cert-file": {
+          "default": "",
+          "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
+          "type": "string"
         },
-        "datacenter": {
-          "type": "string",
-          "default": ""
-        },
-        "token": {
-          "type": "string",
-          "default": ""
-        },
-        "namespace": {
-          "type": "string",
-          "default": ""
-        },
-        "ttl": {
-          "type": "string",
-          "description": "TTL health check interval; heartbeat at half this",
-          "default": "15s"
-        },
-        "deregister-critical-after": {
-          "type": "string",
-          "description": "Auto-drop after the check stays critical this long; 0 disables",
-          "default": "1m"
-        },
-        "ping": {
-          "type": "boolean",
+        "enabled": {
           "default": false,
-          "description": "Probe the agent once at startup and fail fast when unreachable; false (default) skips the probe."
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "type": "boolean"
         },
-        "health": {
-          "type": "boolean",
-          "default": true,
-          "description": "Contributes a health.Indicator bean for this block; set false to disable."
+        "insecure-skip-verify": {
+          "default": false,
+          "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
+          "type": "boolean"
+        },
+        "key-file": {
+          "default": "",
+          "type": "string"
+        },
+        "server-name": {
+          "default": "",
+          "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
+          "type": "string"
         }
       },
-      "required": [
-        "address"
-      ]
+      "type": "object"
+    },
+    "token": {
+      "default": "",
+      "description": "Token is the ACL token used for requests, empty for none.",
+      "type": "string"
+    },
+    "ttl": {
+      "default": "15s",
+      "description": "TTL is the Consul TTL health check interval. The registry refreshes the check on a heartbeat at half this interval so the instance stays passing; if the process dies the check goes critical after one TTL.",
+      "exclusiveMinimum": 0,
+      "type": "string"
     }
-  }
+  },
+  "required": [
+    "address"
+  ],
+  "title": "spring.discovery.consul",
+  "type": "object"
 }

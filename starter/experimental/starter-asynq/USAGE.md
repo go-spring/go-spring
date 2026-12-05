@@ -60,7 +60,7 @@ import (
     "go-spring.org/log"
     "go-spring.org/spring/gs"
 
-    starter "go-spring.org/starter-asynq"
+    "go-spring.org/starter-asynq"
     _ "go-spring.org/starter-actuator"
 )
 
@@ -69,8 +69,8 @@ const taskType = "example:greet"
 // Service holds the producer and worker beans. The autowire tags are the
 // instance name and the derived server bean name ("<name>:server").
 type Service struct {
-    Client *starter.Client `autowire:"a"`
-    Server *starter.Server `autowire:"a:server"`
+    Client *StarterAsynq.Client `autowire:"a"`
+    Server *StarterAsynq.Server `autowire:"a:server"`
 }
 
 // completed carries the handler's payload back to the smoke assertion.

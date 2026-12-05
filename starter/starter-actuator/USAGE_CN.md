@@ -110,7 +110,7 @@ import (
     "go-spring.org/spring/gs"
 
     healthpkg "demo/health"
-    StarterEcho "go-spring.org/starter-echo"
+    "go-spring.org/starter-echo"
 )
 
 func init() {

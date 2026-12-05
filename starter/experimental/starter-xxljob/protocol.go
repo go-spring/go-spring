@@ -19,7 +19,7 @@
 // endpoints it calls. Field names match the xxl-job protocol (camelCase), so
 // the structs round-trip against a stock xxl-job-admin unchanged.
 
-package StarterXxljob
+package StarterXXLJob
 
 import "time"
 

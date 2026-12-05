@@ -25,24 +25,24 @@ import (
 	"go-spring.org/cloud/lock"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	etcdstarter "go-spring.org/starter-etcd"
+	StarterEtcd "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/errutil"
 	"go.etcd.io/etcd/client/v3/concurrency"
 )
 
 // etcdLocker implements [lock.Locker] on top of the etcd concurrency package.
-// It owns one *etcdstarter.Client shared across acquisitions; every acquired lock
+// It owns one *StarterEtcd.Client shared across acquisitions; every acquired lock
 // runs on its own concurrency.Session so its lease and Lost() channel are
 // independent from other holds.
 type etcdLocker struct {
-	client    *etcdstarter.Client
+	client    *StarterEtcd.Client
 	keyPrefix string
 	defaults  lock.DefaultOptions
 
 	closeOnce sync.Once
 }
 
-// newEtcdLocker builds an etcdstarter.Client from c and returns a Locker that
+// newEtcdLocker builds an StarterEtcd.Client from c and returns a Locker that
 // mints one session per acquisition. With Ping set it fails fast when the
 // cluster is unreachable within DialTimeout, so a misconfigured application
 // never boots with a silently broken lock backend; with Ping off (the default)
@@ -59,7 +59,7 @@ func newEtcdLocker(ctx *gs.ContextProvider, c Config) (*etcdLocker, error) {
 		return nil, errutil.Explain(nil, "lock-etcd: endpoints is required")
 	}
 
-	cli, err := etcdstarter.New(c.Settings)
+	cli, err := StarterEtcd.New(c.Settings)
 	if err != nil {
 		log.Error(ctx.Context, log.TagAppDef, err, "lock-etcd: create client failed")
 		return nil, errutil.Explain(err, "lock-etcd: failed to create etcd client")
@@ -68,8 +68,11 @@ func newEtcdLocker(ctx *gs.ContextProvider, c Config) (*etcdLocker, error) {
 	if c.Ping {
 		// Fail-fast readiness probe: a Status against the first endpoint proves
 		// the credentials and TLS material work, so a bad configuration surfaces
-		// at boot instead of on the first Acquire.
-		if err := cli.Probe(ctx.Context, c.Endpoints[0], c.DialTimeout); err != nil {
+		// at boot instead of on the first Acquire. The probe honors the ctx it
+		// is given; the budget is this instance's own `ping-timeout`.
+		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		defer cancel()
+		if err := cli.Probe(pctx, c.Endpoints[0]); err != nil {
 			log.Error(ctx.Context, log.TagAppDef, err, "lock-etcd: startup probe failed", log.String("endpoint", c.Endpoints[0]))
 			_ = cli.Close()
 			return nil, err

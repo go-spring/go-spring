@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "application-id": {
+      "description": "ApplicationID is how the TC addresses this participant in its logs and console; it is required and has no default — the TC must not be told a name the application never chose.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "enabled": {
+      "default": true,
+      "description": "Enabled turns the starter's beans on. It defaults to true, so a blank import is enough; set it to false to import the module without contributing beans.",
+      "type": "boolean"
+    },
+    "tc-address": {
+      "description": "TCAddress is the TC cluster's address list, host:port entries separated by commas (Seata's service.grouplist). Required: the Seata client has a built-in fallback address, which is the wrong default for a cloud deployment, so gs makes the operator state it.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "tc-group": {
+      "default": "default",
+      "description": "TCGroup is the TC cluster name the transaction group maps to (Seata's service.vgroup-mapping). Defaults to Seata's own \"default\".",
+      "type": "string"
+    },
+    "tm": {
+      "description": "TM carries the transaction-coordinator-side knobs an application is likely to tune; see [TMConfig].",
+      "properties": {
+        "commit-retry-count": {
+          "default": 3,
+          "description": "CommitRetryCount is how many times the TM retries a global commit the TC did not acknowledge. Defaults to Seata's 3.",
+          "type": "integer"
+        },
+        "default-global-transaction-timeout": {
+          "default": "60s",
+          "description": "DefaultGlobalTransactionTimeout bounds a global transaction begun without an explicit timeout. Defaults to Seata's 60s.",
+          "type": "string"
+        },
+        "rollback-retry-count": {
+          "default": 3,
+          "description": "RollbackRetryCount is the same for a global rollback. Defaults to 3.",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "tx-service-group": {
+      "description": "TxServiceGroup is the transaction group this application belongs to; the TC resolves it through TCGroup to a cluster. Required.",
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "application-id",
+    "tx-service-group",
+    "tc-address"
+  ],
+  "title": "spring.transaction.seata",
+  "type": "object"
+}

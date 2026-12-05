@@ -34,13 +34,11 @@ import (
 	"errors"
 	"sync"
 
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/cloud/traffic"
-
-	"google.golang.org/grpc"
-
 	"github.com/milvus-io/milvus-sdk-go/v2/client"
 	"github.com/milvus-io/milvus-sdk-go/v2/merr"
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/traffic"
+	"google.golang.org/grpc"
 )
 
 // guardSlot carries the executor [NewClient] applies. The interceptors consult

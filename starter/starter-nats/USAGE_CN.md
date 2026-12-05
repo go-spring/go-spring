@@ -72,7 +72,7 @@ import (
 func init() {
     // starter 已为每个 NATS 连接自动注册一个 messaging.Driver bean，
     // 与连接同名——按名注入即可，无需手工注册。（手工用
-    // StarterNats.NewDriver 构造会与自动注册的 bean 冲突。）
+    // StarterNATS.NewDriver 构造会与自动注册的 bean 冲突。）
     gs.Provide(newConsumer).Export(gs.As[gs.Rooter]())
 }
 

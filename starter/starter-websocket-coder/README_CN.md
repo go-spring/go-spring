@@ -32,10 +32,10 @@ import _ "go-spring.org/starter-websocket-coder"
 ```properties
 spring.websocket.ws.backend=coder
 spring.websocket.ws.subprotocols=echo.v1
-spring.websocket.ws.insecureSkipVerify=false
-spring.websocket.ws.originPatterns=chat.example.com
-spring.websocket.ws.compressionMode=0
-spring.websocket.ws.compressionThreshold=0
+spring.websocket.ws.insecure-skip-verify=false
+spring.websocket.ws.origin-patterns=chat.example.com
+spring.websocket.ws.compression-mode=0
+spring.websocket.ws.compression-threshold=0
 ```
 
 ### 3. 把 WebSocket 路由挂到 HTTP server
@@ -75,9 +75,9 @@ func (c *Controller) Echo(ctx context.Context, conn capws.Conn) {
 WebSocket 连接是长连接，需关闭 HTTP server 的读写超时，避免中途被切断：
 
 ```properties
-spring.http.server.readTimeout=0
-spring.http.server.writeTimeout=0
-spring.http.server.idleTimeout=0
+spring.http.server.read-timeout=0
+spring.http.server.write-timeout=0
+spring.http.server.idle-timeout=0
 ```
 
 ## 原生选项（逃生口）
@@ -92,10 +92,10 @@ coder/websocket 没有 `Upgrader` 对象：服务端升级是自由函数
 | --- | --- | --- |
 | `backend` | （必填） | 必须为 `coder`，选择本实现。 |
 | `subprotocols` | `` | 通告的子协议。 |
-| `insecureSkipVerify` | `false` | 跳过库的 Origin 校验（仅测试用）。 |
-| `originPatterns` | `` | 允许的 Origin 模式。 |
-| `compressionMode` | `0` | coder 的压缩模式。 |
-| `compressionThreshold` | `0` | 触发压缩的最小载荷。 |
+| `insecure-skip-verify` | `false` | 跳过库的 Origin 校验（仅测试用）。 |
+| `origin-patterns` | `` | 允许的 Origin 模式。 |
+| `compression-mode` | `0` | coder 的压缩模式。 |
+| `compression-threshold` | `0` | 触发压缩的最小载荷。 |
 
 ## 核心功能
 

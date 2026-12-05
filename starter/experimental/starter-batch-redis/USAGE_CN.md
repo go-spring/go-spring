@@ -66,7 +66,7 @@ import (
     gredis "go-spring.org/cloud/redis"
     "go-spring.org/cloud/experimental/batch"
     "go-spring.org/spring/gs"
-    StarterBatch "go-spring.org/starter-batch"
+    "go-spring.org/starter-batch"
 )
 
 // reconcileJob 需要活的 client，因此不能写成 batch.Provide(name, steps...)——

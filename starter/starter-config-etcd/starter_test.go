@@ -31,7 +31,7 @@ import (
 
 func TestParseSource(t *testing.T) {
 	// Full form: every query knob spelled out.
-	cs, err := parseSource("127.0.0.1:2379/config/app.yaml?format=yaml&username=u&password=p&dial-timeout=2s")
+	cs, err := parseSource("127.0.0.1:2379/config/app.yaml?format=yaml&username=u&password=p&dialTimeout=2s")
 	assert.That(t, err).Nil()
 	assert.That(t, cs.endpoint).Equal("127.0.0.1:2379")
 	assert.That(t, cs.key).Equal("config/app.yaml")
@@ -57,8 +57,8 @@ func TestParseSource(t *testing.T) {
 	_, err = parseSource("127.0.0.1:2379")
 	assert.That(t, err).NotNil()
 
-	// An invalid dial-timeout is rejected instead of silently coerced.
-	_, err = parseSource("127.0.0.1:2379/config/app?dial-timeout=not-a-duration")
+	// An invalid dialTimeout is rejected instead of silently coerced.
+	_, err = parseSource("127.0.0.1:2379/config/app?dialTimeout=not-a-duration")
 	assert.That(t, err).NotNil()
 }
 
@@ -134,9 +134,9 @@ func TestLoadRejectsBadSources(t *testing.T) {
 	c := newEtcdCtrl()
 	defer c.Close()
 
-	// Malformed URL, missing host, missing key, bad dial-timeout: each fails
+	// Malformed URL, missing host, missing key, bad dialTimeout: each fails
 	// before any client is built, regardless of optional.
-	for _, src := range []string{"%zz", "127.0.0.1:2379", "127.0.0.1:2379/k?dial-timeout=bogus"} {
+	for _, src := range []string{"%zz", "127.0.0.1:2379", "127.0.0.1:2379/k?dialTimeout=bogus"} {
 		_, err := c.Load(context.Background(), false, src)
 		assert.That(t, err).NotNil()
 		_, err = c.Load(context.Background(), true, src)
@@ -151,10 +151,10 @@ func TestLoadGetFailure(t *testing.T) {
 
 	// Nothing listens on 127.0.0.1:1: the client is built lazily, but the Get
 	// fails. Required -> error; optional -> skipped without error.
-	_, err := c.Load(context.Background(), false, "127.0.0.1:1/k?dial-timeout=100ms")
+	_, err := c.Load(context.Background(), false, "127.0.0.1:1/k?dialTimeout=100ms")
 	assert.That(t, err).NotNil()
 
-	m, err := c.Load(context.Background(), true, "127.0.0.1:1/k2?dial-timeout=100ms")
+	m, err := c.Load(context.Background(), true, "127.0.0.1:1/k2?dialTimeout=100ms")
 	assert.That(t, err).Nil()
 	assert.That(t, m).Nil()
 }
@@ -163,7 +163,7 @@ func TestRegisterWatcherDedup(t *testing.T) {
 	c := newEtcdCtrl()
 	defer c.Close()
 
-	cs, err := parseSource("127.0.0.1:1/k?dial-timeout=100ms")
+	cs, err := parseSource("127.0.0.1:1/k?dialTimeout=100ms")
 	assert.That(t, err).Nil()
 	cli, err := c.clientFor(context.Background(), cs)
 	assert.That(t, err).Nil()

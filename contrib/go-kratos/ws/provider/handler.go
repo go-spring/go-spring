@@ -23,7 +23,7 @@ import (
 	v1 "go-spring.org/go-kratos-ws/idl/helloworld/v1"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	kratosws "go-spring.org/starter-kratos/ws"
+	StarterKratosWS "go-spring.org/starter-kratos/ws"
 )
 
 // WSHelloMessageType is the application-defined message-type discriminator
@@ -50,7 +50,7 @@ func init() {
 	// Provide the single-argument ServiceRegister bean starter-kratos/ws depends
 	// on: it binds WSHelloMessageType to a handler on the kratos-transport WS
 	// server. The starter's WsServer only materializes because this bean exists.
-	gs.Provide(func() kratosws.ServiceRegister {
+	gs.Provide(func() StarterKratosWS.ServiceRegister {
 		greeter := &GreeterService{}
 		return func(ws *kws.Server) error {
 			// WebSocket is message-typed, not RPC-typed. Bind WSHelloMessageType

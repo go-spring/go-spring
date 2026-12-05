@@ -4,10 +4,9 @@
 package kitex_grpcsvr
 
 import (
-	"context"
-
 	svc "GS_PROJECT_MODULE/idl/kitex-grpc/kitex_gen/svc"
 	"GS_PROJECT_MODULE/internal/api/server/kitex-grpcsvr/middleware"
+	"context"
 
 	"go-spring.org/spring/gs"
 )

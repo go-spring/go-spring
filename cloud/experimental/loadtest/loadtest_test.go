@@ -22,9 +22,8 @@ import (
 	"testing"
 	"time"
 
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-
 	"go-spring.org/cloud/governance/capability/fault"
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/testing/assert"

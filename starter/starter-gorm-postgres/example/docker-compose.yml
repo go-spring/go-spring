@@ -12,3 +12,13 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    container_name: gorm-postgres-jaeger
+    profiles: ["otel"]
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4317:4317"

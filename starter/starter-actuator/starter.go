@@ -17,10 +17,41 @@
 package StarterActuator
 
 import (
+	"go-spring.org/cloud/actuator/components"
+	"go-spring.org/cloud/actuator/endpoint"
+	"go-spring.org/cloud/actuator/governance"
+	"go-spring.org/cloud/governance/capability/source"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("actuator",
+		starter.Kind("actuator"),
+		starter.Claims("${spring.actuator}", ""),
+		starter.Config[Config](),
+	)
+	// Serve the component catalog on the management port. It reads the
+	// process-wide starter registry, so every starter that declares a
+	// starter.Component declaration is listed with no per-component wiring.
+	gs.Provide(func() *endpoint.Endpoint {
+		return &endpoint.Endpoint{Pattern: "GET /components", Handler: components.NewHandler()}
+	}).Condition(gs.And(
+		gs.OnProperty("spring.actuator.enabled").HavingValue("true").MatchIfMissing(),
+		gs.OnProperty("spring.actuator.addr"),
+	))
+
+	// Serve every linked control-plane root's convergence state. Each root
+	// exports its center as source.Reporter; a process with no governance root
+	// answers an empty list.
+	gs.Provide(func(reporters []source.Reporter) *endpoint.Endpoint {
+		return &endpoint.Endpoint{Pattern: "GET /governance", Handler: governance.NewHandler(reporters)}
+	}, gs.TagArg("?")).Condition(gs.And(
+		gs.OnProperty("spring.actuator.enabled").HavingValue("true").MatchIfMissing(),
+		gs.OnProperty("spring.actuator.addr"),
+	))
+
 	// Register the actuator as a gs.Server under a distinct name so it coexists
 	// with the application's main HTTP server (which also exports gs.Server).
 	// The starter convention: spring.actuator.enabled defaults to on (the

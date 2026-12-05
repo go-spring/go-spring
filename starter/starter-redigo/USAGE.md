@@ -70,7 +70,7 @@ import (
     "github.com/gomodule/redigo/redis"
     "go-spring.org/cloud/cache"
     "go-spring.org/spring/gs"
-    StarterRedigo "go-spring.org/starter-redigo"
+    "go-spring.org/starter-redigo"
 )
 
 type Service struct {

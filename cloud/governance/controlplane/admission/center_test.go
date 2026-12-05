@@ -83,9 +83,9 @@ func TestCenterAppliesAndKeepsLastGood(t *testing.T) {
 	assert.Number(t, mgr.PolicyFor("echo::9090").RateLimit).Equal(100)
 
 	// A policy that cannot be built is rejected; the previous one keeps serving.
-	src.Push(context.Background(), admission.Settings{Rules: []admission.Rule{
+	src.Push(context.Background(), source.Snapshot[admission.Settings]{Value: admission.Settings{Rules: []admission.Rule{
 		{Service: "gin::8080", Policy: admission.Policy{MaxConcurrent: -1, Timeout: time.Second}},
-	}})
+	}}})
 	assert.Number(t, mgr.PolicyFor("gin::8080").MaxConcurrent).Equal(50)
 }
 

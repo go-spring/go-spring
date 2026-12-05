@@ -72,7 +72,7 @@ func main() {
 package dao
 
 import (
-    gormcore "go-spring.org/starter-gorm"
+    "go-spring.org/starter-gorm"
     _ "go-spring.org/starter-gorm-mysql"
 )
 
@@ -99,7 +99,7 @@ spring.gorm.mysql.primary.user=root
 spring.gorm.mysql.primary.password=123456
 spring.gorm.mysql.primary.addr=127.0.0.1:3306
 spring.gorm.mysql.primary.db=test
-spring.gorm.mysql.primary.parseTime=true          # DATETIME 扫描为 time.Time
+spring.gorm.mysql.primary.parse-time=true          # DATETIME 扫描为 time.Time
 spring.gorm.mysql.primary.max-open-conns=10
 spring.gorm.mysql.primary.max-idle-conns=5
 spring.gorm.mysql.primary.conn-max-lifetime=30m
@@ -124,7 +124,7 @@ spring.observability.service-name=demo
 spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 ```
 
 **拉起外部依赖**：
@@ -148,7 +148,7 @@ go run .
 ```bash
 curl -i 127.0.0.1:9370/readyz                 # UP：gorm:mysql:primary + gorm:mysql:cluster
 curl -i 127.0.0.1:9370/health                 # 聚合指示器
-curl -s 127.0.0.1:9090/metrics | grep db_client_operation_duration
+curl -s 127.0.0.1:9464/metrics | grep db_client_operation_duration
 curl -s '127.0.0.1:16686/api/traces?service=demo&limit=1' | grep '"data":\['
 ```
 
@@ -208,17 +208,17 @@ slow-threshold、service-name/scheme/discovery——见
 | `addr` | string | — | `tcp(...)` 里的 host:port。未设 `service-name` 时**必填**。⚠ 发现模式下 `addr` 是死 key——拨号前被替换为服务名。 | 两者都不设 → build 报 `one of addr or service-name must be set`。 |
 | `net` | string | "" | DSN network 词；空值渲染为 `tcp`。⚠ 发现模式下被拨号器名替换——死 key。除 tcp 外只有 `unix` 有意义（addr=socket 路径）。 | 设 `net=udp` 等 → 驱动拨号错误。 |
 | `timeout` | duration | 0 | DSN `timeout=`（拨号+认证上限），`time.Duration.String()` 格式。 | 0 = 驱动默认（依赖 OS）；太小 → 间歇拨号失败。 |
-| `readTimeout` / `writeTimeout` | duration | 0 | DSN `readTimeout=` / `writeTimeout=`。 | readTimeout 小于最慢合法查询 → 读中途 `invalid connection`。 |
+| `read-timeout` / `write-timeout` | duration | 0 | DSN `readTimeout=` / `writeTimeout=`。 | readTimeout 小于最慢合法查询 → 读中途 `invalid connection`。 |
 | `charset` | string | "" | DSN `charset=`。 | 空 = 服务端默认（老服务端常 latin1）→ 乱码。 |
-| `parseTime` | bool | **false** | 仅在设置时输出 `parseTime=true`。⚠ 经典坑：默认 false 时把 `DATETIME`/`TIMESTAMP` 列扫进 `time.Time` 会失败（`unsupported Scan`）；带时间字段的 gorm 模型必须 `parseTime=true`。 | 所有时间列运行期扫描报错。 |
+| `parse-time` | bool | **false** | 仅在设置时输出 `parseTime=true`。⚠ 经典坑：默认 false 时把 `DATETIME`/`TIMESTAMP` 列扫进 `time.Time` 会失败（`unsupported Scan`）；带时间字段的 gorm 模型必须 `parseTime=true`。 | 所有时间列运行期扫描报错。 |
 | `loc` | string | "" | DSN `loc=`，做 QueryEscape（`Asia/Shanghai` → `Asia%2FShanghai`）。仅在 `parseTime=true` 时有意义。 | 不设 = UTC；时区列出现意外偏移。 |
 | `tls.*` | block | off | 6 个共享 `security` key（`tls.enabled`、`tls.ca-file`、`tls.cert-file`、`tls.key-file`、`tls.server-name`、`tls.insecure-skip-verify`）。启用时向驱动注册名为 `gstls_<n>` 的 `*tls.Config`，DSN 写 `tls=gstls_<n>`。⚠ DSN 内建短名 `tls=true`/`skip-verify`/`preferred` **无法**通过配置触达——starter 一律用自注册配置。`ca-file` 留空回退系统根证书。 | `ca-file` 不可读会在 build 期失败（fail-fast）。`server-name` 未设且 addr 是 IP → 校验模式下证书主机名不匹配。 |
 
-方言侧 ⚠ 耦合：`parseTime`+`loc` 成对出现；`service-name` 下 `addr`+`net` 均为死 key；
+方言侧 ⚠ 耦合：`parse-time`+`loc` 成对出现；`service-name` 下 `addr`+`net` 均为死 key；
 `tls.enabled=true` 要求引用的证书文件在绑定时存在。
 
 配置核对（本 starter 的 value tag）：`user`、`password`、`net`、`addr`、`db`、`timeout`、
-`readTimeout`、`writeTimeout`、`charset`、`parseTime`、`loc`、`tls`——与上表一一对应，无多余项。
+`read-timeout`、`write-timeout`、`charset`、`parse-time`、`loc`、`tls`——与上表一一对应，无多余项。
 
 ---
 
@@ -228,7 +228,7 @@ slow-threshold、service-name/scheme/discovery——见
 
 ```bash
 curl -i 127.0.0.1:9370/readyz                       # 两个 gorm:mysql:* 指示器均 UP
-curl -s 127.0.0.1:9090/metrics | grep db_client_operation_duration   # 每操作直方图
+curl -s 127.0.0.1:9464/metrics | grep db_client_operation_duration   # 每操作直方图
 ```
 
 ### 4.2 TLS
@@ -272,11 +272,11 @@ ETCDCTL_API=3 etcdctl del /services/mysql-cluster/b
 |------|----------|------|
 | build 报 `one of addr or service-name must be set` | 两个 key 都没配 | 设 `addr` 或 `service-name`。 |
 | 启动失败 `gorm ping:` | addr/凭据错误，或 `ping-timeout` 内 DB 不可达 | 修配置或调大 `ping-timeout`；这是 fail-fast ping，不是运行期故障。 |
-| `unsupported Scan ... []uint8 ... time.Time` | `parseTime` 默认 false | 设 `parseTime=true`（需要时加 `loc`）。 |
+| `unsupported Scan ... []uint8 ... time.Time` | `parse-time` 默认 false | 设 `parseTime=true`（需要时加 `loc`）。 |
 | 发现型 client 拨的是配置 `addr` 而非注册中心端点 | 未设 `service-name`——走了直连路径 | 设 `service-name`（把 `discovery` 设为后端 bean 名）。 |
 | 发现拨号报 `no endpoints` / 端点集为空 | 后端名不匹配或无存活 key | 检查 `discovery` key 引用的是派生后端标签（如 `etcd`）且已配置 `${spring.discovery.etcd}`；检查前缀下 etcd key。 |
 | 时间值差了几个小时 | `parseTime=true` 但 `loc` 未设（默认 UTC） | 设 `loc=Asia/Shanghai`（或你的时区）。 |
-| 慢查询中途连接断开 | `readTimeout` 小于查询耗时 | 调大 `readTimeout` 或优化查询。 |
+| 慢查询中途连接断开 | `read-timeout` 小于查询耗时 | 调大 `read-timeout` 或优化查询。 |
 | 每查询无 db.* span/指标/访问日志 | 未引入 starter-otel | 引入 starter-otel；observe 插件始终安装，provider 就绪时每个操作都会声明自己的身份。 |
 | 本地 TLS 正常、生产报主机名不匹配 | `tls.server-name` 未设且 addr 是 IP | 把 `tls.server-name` 设为证书 CN。 |
 

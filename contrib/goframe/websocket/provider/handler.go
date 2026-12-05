@@ -19,7 +19,7 @@ package main
 import (
 	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/spring/gs"
-	goframews "go-spring.org/starter-goframe/ws"
+	StarterGoFrameWS "go-spring.org/starter-goframe/ws"
 )
 
 func init() {
@@ -29,7 +29,7 @@ func init() {
 	// bean is the only wiring the application supplies — the server lifecycle and
 	// log bridge live in the starter now (they used to be the deleted
 	// provider/server.go).
-	gs.Provide(func() goframews.ServiceRegister {
+	gs.Provide(func() StarterGoFrameWS.ServiceRegister {
 		return func(s *ghttp.Server) {
 			s.BindHandler("/echo", echoHandler)
 		}

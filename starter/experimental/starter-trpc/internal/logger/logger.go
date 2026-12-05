@@ -15,7 +15,7 @@
  */
 
 // Package logger forwards tRPC's framework logs into go-spring's log module,
-// so an application only configures one logging pipeline. The main StarterTrpc
+// so an application only configures one logging pipeline. The main StarterTRPC
 // package imports this one and calls [Install] from its starter.go, which
 // redirects tRPC's default zap console sink
 // into the same sink the application already configures for go-spring's log.

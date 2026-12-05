@@ -1,52 +1,97 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.lock",
-  "type": "object",
-  "description": "spring.lock.<name> holds one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=etcd). Each instance is configured in full (there is no spring.lock.default bucket). No other key belongs directly under spring.lock.",
   "additionalProperties": {
-    "type": "object",
     "properties": {
       "backend": {
-        "type": "string",
         "const": "etcd",
-        "description": "Selects this instance's implementation; only backend=etcd entries belong to this starter."
-      },
-      "endpoints": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        }
-      },
-      "username": {
-        "type": "string",
-        "default": ""
-      },
-      "password": {
-        "type": "string",
-        "default": ""
+        "description": "Backend names this instance's implementation; only backend=etcd entries are claimed by this starter.",
+        "type": "string"
       },
       "dial-timeout": {
-        "type": "string",
-        "description": "Duration string, e.g. '5s', '1m', '1h'",
-        "default": "5s"
+        "default": "5s",
+        "description": "DialTimeout bounds the initial connection attempt. The key keeps the SDK's own name — unlike Nacos, whose SDK speaks milliseconds, clientv3 takes a duration natively. It is not a probe budget: a startup probe's deadline comes from the caller's ctx (its `ping-timeout` key).",
+        "type": "string"
       },
-      "ttl": {
-        "type": "string",
-        "description": "Duration string, e.g. '5s', '1m', '1h'",
-        "default": "30s"
+      "endpoints": {
+        "description": "Endpoints lists the etcd cluster nodes to dial. The property key is `endpoints` and takes one address or a comma-separated list (Go-Spring's list binding), so a single node and a cluster share the same key. Required: a missing or empty key fails at binding time — fail-loud, never a silent localhost.",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 0,
+        "type": "array"
       },
       "key-prefix": {
-        "type": "string",
-        "default": "/lock/"
+        "default": "/lock/",
+        "description": "KeyPrefix is prepended to every lock key so multiple applications can share one cluster without collisions. Trailing slashes are preserved.",
+        "type": "string"
       },
-      "tls": {
-        "type": "object"
+      "password": {
+        "default": "",
+        "type": "string"
       },
       "ping": {
-        "type": "boolean",
         "default": false,
-        "description": "Probe the cluster once at startup and fail fast when unreachable; false (default) skips the probe."
+        "description": "Ping enables the startup connectivity probe: when true the constructor probes the cluster once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a cluster that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour.",
+        "type": "boolean"
+      },
+      "ping-timeout": {
+        "default": "1500ms",
+        "description": "PingTimeout bounds the startup probe run by Ping. The 1500ms default covers what ONE probe pays - dial, TLS handshake, auth and a trivial request - so raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave Ping off, not a longer wait.",
+        "exclusiveMinimum": 0,
+        "type": "string"
+      },
+      "tls": {
+        "description": "TLS configures optional transport-layer security. Off by default. Uses the shared spring/cloud/security block so every starter exposes the same tls.* keys.",
+        "properties": {
+          "ca-file": {
+            "default": "",
+            "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+            "type": "string"
+          },
+          "cert-file": {
+            "default": "",
+            "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
+            "type": "string"
+          },
+          "enabled": {
+            "default": false,
+            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+            "type": "boolean"
+          },
+          "insecure-skip-verify": {
+            "default": false,
+            "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
+            "type": "boolean"
+          },
+          "key-file": {
+            "default": "",
+            "type": "string"
+          },
+          "server-name": {
+            "default": "",
+            "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ttl": {
+        "default": "30s",
+        "description": "TTL is the lease duration attached to each acquired lock. When the holder crashes the lease expires after roughly TTL and the lock becomes available. etcd sessions use whole-second TTLs, so values below one second are rounded up to one second.",
+        "type": "string"
+      },
+      "username": {
+        "default": "",
+        "description": "Username / Password authenticate against etcd when auth is enabled. Leave empty for anonymous clusters.",
+        "type": "string"
       }
-    }
-  }
+    },
+    "required": [
+      "backend"
+    ],
+    "type": "object"
+  },
+  "description": "spring.lock.\u003cname\u003e holds one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=etcd). Each instance is configured in full (there is no spring.lock.default bucket). No other key belongs directly under spring.lock.",
+  "title": "spring.lock",
+  "type": "object"
 }

@@ -32,12 +32,12 @@ spring.http.server.enabled=false
 spring.echo.server.addr=:8002
 
 # Timeouts (readTimeout doubles as ReadHeaderTimeout).
-spring.echo.server.readTimeout=5s
-spring.echo.server.writeTimeout=5s
-spring.echo.server.idleTimeout=60s
+spring.echo.server.read-timeout=5s
+spring.echo.server.write-timeout=5s
+spring.echo.server.idle-timeout=60s
 
 # Request-body size cap in bytes (0 = unlimited).
-spring.echo.server.maxBodySize=1048576
+spring.echo.server.max-body-size=1048576
 
 # Optional starter-served liveness endpoint.
 spring.echo.server.health.enabled=true
@@ -47,7 +47,7 @@ spring.echo.server.health.path=/healthz
 spring.echo.server.tls.enabled=false
 spring.echo.server.tls.cert-file=
 spring.echo.server.tls.key-file=
-spring.echo.server.tls.ca-file==# Optional: set to require client certificates signed by this CA (mTLS).
+spring.echo.server.tls.ca-file=# Optional: set to require client certificates signed by this CA (mTLS).
 
 # Built-in middlewares. Recovery and RequestID are on by default;
 # CORS, Gzip and SecureHeaders are off until opted in (see Built-in Middlewares).
@@ -55,7 +55,7 @@ spring.echo.server.middleware.recovery.enabled=true
 spring.echo.server.middleware.requestId.enabled=true
 spring.echo.server.middleware.observability.enabled=true
 spring.echo.server.middleware.cors.enabled=false
-spring.echo.server.middleware.cors.allowedOrigins=
+spring.echo.server.middleware.cors.allowed-origins=
 spring.echo.server.middleware.gzip.enabled=false
 spring.echo.server.middleware.gzip.level=5
 spring.echo.server.middleware.secureHeaders.enabled=false
@@ -105,12 +105,12 @@ correlation).
 |---|---|---|---|
 | `recovery` | on | `middleware.Recover()` (starter seam) | Catches request-goroutine panics; turning it off risks a process crash. |
 | `loadtest` | on | self | Tags the request context when the `X-Traffic` (configurable) marker header is present, so downstream code can branch on `traffic.IsLoadTest`. |
-| `requestId` | on | `middleware.RequestID()` | Generates/propagates `X-Request-Id`; also stored on the request context (see `RequestIDFromContext`). |
+| `request-id` | on | `middleware.RequestID()` | Generates/propagates `X-Request-Id`; also stored on the request context (see `RequestIDFromContext`). |
 | `observability` | on | the resilience emitter | The request's span, HTTP family metrics and access log. Nothing is installed into the chain: the admission middleware DECLARES the request and the executor emits. Turning it off does not silence the server — the request falls back to `resilience.server.*` plus one line under the resilience tag. |
-| `tracing` / `metrics` / `accessLog` | on | legacy | Kept readable so an existing configuration still binds. Their per-signal granularity is gone: the three signals are one set now, so turning any of them off turns the set off (and warns once). Use `observability.enabled`. |
-| `cors` | off | `middleware.CORS()` | No safe universal default - supply `allowedOrigins` (or `allowAllOrigins` for dev). |
+| `tracing` / `metrics` / `access-log` | on | legacy | Kept readable so an existing configuration still binds. Their per-signal granularity is gone: the three signals are one set now, so turning any of them off turns the set off (and warns once). Use `observability.enabled`. |
+| `cors` | off | `middleware.CORS()` | No safe universal default - supply `allowed-origins` (or `allow-all-origins` for dev). |
 | `gzip` | off | `middleware.Gzip()` | `level` (1-9, -1=default). |
-| `secureHeaders` | off | `middleware.Secure()` | `X-Content-Type-Options`/`X-Frame-Options`/`Referrer-Policy`; HSTS only with TLS. |
+| `secure-headers` | off | `middleware.Secure()` | `X-Content-Type-Options`/`X-Frame-Options`/`Referrer-Policy`; HSTS only with TLS. |
 | body limit | on when `maxBodySize>0` | `middleware.BodyLimit()` | In-chain; an over-limit 413 is logged like any response. |
 
 Order (outermost first): `LoadTest -> Recovery -> RequestID -> Admission

@@ -37,13 +37,12 @@ import (
 	"context"
 	"sync"
 
-	"go-spring.org/cloud/observability/conf"
-	"go-spring.org/stdlib/errutil"
-	"go-spring.org/stdlib/randutil"
-
 	"github.com/fsnotify/fsnotify"
+	"go-spring.org/cloud/observability/conf"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/randutil"
 )
 
 var starterTag = log.RegisterAppTag("config", "file")

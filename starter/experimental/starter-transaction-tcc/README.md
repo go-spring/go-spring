@@ -7,8 +7,9 @@
 `starter-transaction-tcc` contributes the **TCC (Try / Confirm / Cancel)**
 distributed-transaction capability defined in
 [`go-spring.org/cloud/experimental/transaction/tcc`](../../../cloud/experimental/transaction/tcc) to a
-Go-Spring application — the Go-idiomatic equivalent of Seata TCC, reached
-without replicating Seata's TC/TM/RM roles or requiring bytecode/proxy magic.
+Go-Spring application — a single-process equivalent of Seata TCC, with no TC.
+
+To join participants in other processes under a real TC, use [starter-transaction-seata](../starter-transaction-seata) (and its `-gorm` sibling for AT datasources); the two do not mix — a context carries either this coordinator's XID or Seata's.
 
 A **Contributor**-archetype starter (see [DESIGN.md](../../DESIGN.md) §2.3):
 it opens no port and starts no server, only registers beans.
@@ -45,7 +46,8 @@ The container now holds four beans:
 
 - a `tcc.Coordinator` — the in-process orchestrator;
 - a `*tcc.ParticipantRegistry` — where you declare each method's participants;
-- a `tcc.Store` — the in-memory default log, replaceable by a durable Store
+- a `transaction.Store` — the shared in-memory default log, replaceable by a
+  durable Store
   (see below);
 - a `gs.Runner` — the startup recovery scan over that Store (a no-op with the
   in-memory default; see the durability note below).
@@ -125,25 +127,25 @@ Bound under `${spring.transaction.tcc}` (shared with Saga under the
 | Key | Default | Description |
 |---|---|---|
 | `spring.transaction.tcc.enabled` | `true` | Turn the starter's beans on/off. |
-| `spring.transaction.tcc.tracing` | `true` | Emit an otel child span per participant phase on the globals `starter-otel` installs. No-op without it. |
 | `spring.transaction.tcc.recover-on-start` | `true` | Scan the Store at startup and drive interrupted transactions to their decided outcome. |
 
 ## Crash recovery
 
 By default the TCC log is kept **in memory only** — enough for the common
 single-process case and for tests, but not crash-recoverable. When
-`recover-on-start` is true, a `gs.Runner` scans the `tcc.Store` at startup and,
-for each interrupted transaction, **confirms** it forward if a commit decision
-was recorded or **cancels** it backward otherwise. Recovery rebuilds the
+`recover-on-start` is true, a `gs.Runner` scans the shared `transaction.Store` at
+startup and, for each interrupted transaction, **confirms** it forward if a commit
+decision was recorded or **cancels** it backward otherwise. Recovery rebuilds the
 participants from the `ParticipantRegistry` keyed by the persisted method name,
 so you MUST register participants at wiring time (bean construction), not from a
 custom `Runner`.
 
-To make recovery meaningful, contribute a durable `tcc.Store` bean from your own
-module; because the in-memory default is registered with `gs.OnMissingBean`, the
-durable Store then takes over both the coordinator and the startup recovery
-scan. (No durable-Store starter is shipped for TCC yet — mirror
-[`starter-transaction-saga-gorm`](../starter-transaction-saga-gorm) if you need one.)
+To make recovery meaningful, import
+[`starter-transaction-gorm`](../starter-transaction-gorm) and set
+`spring.transaction.tcc.store=gorm`. It contributes one durable
+`transaction.Store` shared with Saga; because the in-memory default is registered
+with `gs.OnMissingBean`, it steps aside. You may also contribute your own
+`transaction.Store` bean.
 
 ## License
 

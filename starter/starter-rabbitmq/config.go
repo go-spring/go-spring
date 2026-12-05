@@ -60,6 +60,10 @@ type ConnConfig struct {
 	// Ping enables the startup connectivity probe: when true the constructor
 	// opens and closes a probe channel once and fails startup if the AMQP layer
 	// is unreachable, surfacing misconfiguration early. Default is false.
+	//
+	// The SDK call takes no ctx (conn.Channel blocks on the connection's own
+	// dial/handshake settings), so that is the budget; there is no
+	// `ping-timeout` key here for that reason.
 	Ping bool `value:"${ping:=false}"`
 }
 

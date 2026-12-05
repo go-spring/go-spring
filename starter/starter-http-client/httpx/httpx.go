@@ -55,11 +55,9 @@ import (
 	"net"
 	"net/http"
 
-	"go-spring.org/cloud/governance"
-
-	"go-spring.org/cloud/governance/capability/label"
-
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	observability "go-spring.org/cloud/governance/dataplane/outbound/observe"

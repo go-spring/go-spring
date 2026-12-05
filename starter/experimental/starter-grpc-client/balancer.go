@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterGrpcClient
+package StarterGRPCClient
 
 // This file is the client-side load-balancing adapter that plugs the
 // framework-neutral [go-spring.org/cloud/governance/dataplane/outbound/loadbalance] chain into gRPC's own

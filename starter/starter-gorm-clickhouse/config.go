@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterGormClickhouse
+package StarterGormClickHouse
 
 import (
 	"net/url"
@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/security"
-	"go-spring.org/starter-gorm"
+	gormcore "go-spring.org/starter-gorm"
 )
 
 // Config holds the configuration parameters for a ClickHouse connection. The
@@ -31,12 +31,12 @@ import (
 type Config struct {
 	gormcore.Common
 
-	User        string        `value:"${user:=default}"` // Database username, default "default"
-	Password    string        `value:"${password:=}"`    // Database password
-	Addr        string        `value:"${addr:=}"`        // Database host:port (native protocol, typically 9000; required unless ServiceName is set)
-	DB          string        `value:"${db:=default}"`   // Database name, default "default"
-	DialTimeout time.Duration `value:"${dialTimeout:=}"` // Connection dial timeout, optional
-	ReadTimeout time.Duration `value:"${readTimeout:=}"` // Read timeout, optional
+	User        string        `value:"${user:=default}"`  // Database username, default "default"
+	Password    string        `value:"${password:=}"`     // Database password
+	Addr        string        `value:"${addr:=}"`         // Database host:port (native protocol, typically 9000; required unless ServiceName is set)
+	DB          string        `value:"${db:=default}"`    // Database name, default "default"
+	DialTimeout time.Duration `value:"${dial-timeout:=}"` // Connection dial timeout, optional
+	ReadTimeout time.Duration `value:"${read-timeout:=}"` // Read timeout, optional
 
 	// TLS configuration. When TLS.Enabled is set, the native ClickHouse driver
 	// negotiates a secure connection using the *tls.Config produced by the

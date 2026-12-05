@@ -59,9 +59,9 @@ different failure semantics and it is honest to keep them separate.
   and failing the operation over a log gap would be worse than the gap. The
   terminal write is where operators need consistency, and durable-store
   implementations should surface their own persistence monitoring.
-- **A committed saga's log is deleted.** A stored snapshot is therefore never
-  `StatusCommitted`; `Pending` returns only `StatusRunning` snapshots for
-  recovery to pick up.
+- **A committed saga's log is deleted.** A stored log is therefore never
+  `StatusCommitted`; `List(ctx, ModeSaga)` returns every Saga log and recovery
+  filters the `StatusRunning` ones. The Store never interprets Status.
 - **Saga id is caller-supplied.** `WithSagaID` sits on the request context so
   the id lines up with the caller's idempotency key. The interceptor falls
   back to the method name only as a last resort — correct for a single

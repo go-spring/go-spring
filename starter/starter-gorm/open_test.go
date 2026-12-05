@@ -89,6 +89,25 @@ func TestOpenLeavesThePoolAloneWithoutARule(t *testing.T) {
 	assert.Number(t, sqlDB.Stats().MaxOpenConnections).Equal(3)
 }
 
+// TestOpenThreadsNoRetryWhenToTheCallbacks proves the per-DB retry guard is
+// carried from Options to the resilience wrappers: the predicate is asked
+// once per statement with that statement's context. A false answer leaves the
+// policy in charge, so this only pins the wiring — the behaviour it switches
+// on is gormresilience's own test.
+func TestOpenThreadsNoRetryWhenToTheCallbacks(t *testing.T) {
+	type key struct{}
+	var asked []context.Context
+	pred := func(ctx context.Context) bool { asked = append(asked, ctx); return false }
+	db, err := Open(fakeDialector{}, PoolConfig{PingTimeout: time.Second}, Options{Center: testCenter(t), NoRetryWhen: pred})
+	assert.Error(t, err).Nil("open")
+	defer func() { _ = db.Destroy() }()
+
+	ctx := context.WithValue(context.Background(), key{}, "call-1")
+	_ = db.WithContext(ctx).Exec("UPDATE t SET a = 1")
+	assert.That(t, len(asked)).Equal(1)
+	assert.That(t, asked[0].Value(key{})).Equal("call-1")
+}
+
 // mustLbManager builds the load-balancing authority the test's runtime needs.
 func mustLbManager(t *testing.T) *loadbalance.Manager {
 	t.Helper()

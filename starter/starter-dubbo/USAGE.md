@@ -79,7 +79,7 @@ import (
 
     _ "dubbo.apache.org/dubbo-go/v3/imports" // REQUIRED side-effect import, in USER code
     greet "demo/idl/proto"
-    StarterDubbo "go-spring.org/starter-dubbo"
+    "go-spring.org/starter-dubbo"
 )
 
 type GreetProvider struct{}
@@ -107,7 +107,7 @@ import (
 
     _ "dubbo.apache.org/dubbo-go/v3/imports"
     greet "demo/idl/proto"
-    StarterDubbo "go-spring.org/starter-dubbo"
+    "go-spring.org/starter-dubbo"
     "go-spring.org/spring/gs"
 )
 

@@ -76,7 +76,7 @@ All keys live under `spring.lock.<name>`:
 | `endpoints`     | (required)| etcd cluster addresses                           |
 | `username`      | `""`      | etcd auth username                               |
 | `password`      | `""`      | etcd auth password                               |
-| `dial-timeout`  | `5s`      | initial connect timeout / `ping=true` startup probe budget |
+| `dial-timeout`  | `5s`      | initial connect timeout; not a probe budget (startup probes use `ping-timeout`) |
 | `ttl`           | `30s`     | lease TTL per acquired lock (whole seconds, rounded up, min 1s) |
 | `key-prefix`    | `/lock/`  | prefix prepended to every lock key               |
 | `tls.enabled`   | `false`   | enable TLS                                       |

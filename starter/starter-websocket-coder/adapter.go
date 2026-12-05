@@ -17,7 +17,7 @@
 // adapter.go maps coder/websocket onto the framework-neutral
 // go-spring.org/cloud/websocket capability.
 
-package StarterWebsocketCoder
+package StarterWebSocketCoder
 
 import (
 	"context"

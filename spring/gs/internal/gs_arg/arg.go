@@ -324,6 +324,14 @@ func (r *Callable) Call(ctx gs.ArgContext) ([]reflect.Value, error) {
 	return reflect.ValueOf(r.fn).Call(ret), nil
 }
 
+// Validate resolves every argument (running the same dependency and binding
+// checks as [Call]) without invoking the function. It is what lets the
+// container verify a wiring graph without constructing beans.
+func (r *Callable) Validate(ctx gs.ArgContext) error {
+	_, err := r.argList.get(ctx)
+	return err
+}
+
 // BindArg represents a bound function ready to be executed conditionally.
 type BindArg struct {
 	r          *Callable      // Wrapped Callable

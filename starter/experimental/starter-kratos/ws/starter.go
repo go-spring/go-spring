@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// Package StarterKratosWs integrates a kratos-transport WebSocket server into the
+// Package StarterKratosWS integrates a kratos-transport WebSocket server into the
 // Go-Spring server lifecycle. Import it for the side effect and provide a
 // ServiceRegister bean to bind message handlers:
 //
@@ -29,7 +29,7 @@
 // with tracing/metrics. This starter also pulls in github.com/tx7do/kratos-
 // transport (pinned to v1.3.1, see Run); that dependency is quarantined here so
 // applications that only need HTTP or gRPC never link it.
-package StarterKratosWs
+package StarterKratosWS
 
 import (
 	"context"
@@ -41,13 +41,19 @@ import (
 	kws "github.com/tx7do/kratos-transport/transport/websocket"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
+	"go-spring.org/starter-kratos/internal/logger"
 	"go-spring.org/stdlib/errutil"
 	clientv3 "go.etcd.io/etcd/client/v3"
-
-	"go-spring.org/starter-kratos/internal/logger"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("kratos-ws",
+		starter.Kind("kratos"),
+		starter.Claims("${spring.kratos.ws.server}", ""),
+		starter.Config[Config](),
+	)
 	gs.Provide(NewWsServer, gs.IndexArg(0, gs.TagArg("${spring.kratos.ws.server}"))).
 		Export(gs.As[gs.Server]()).
 		Condition(gs.OnProperty("spring.kratos.ws.server.addr"))

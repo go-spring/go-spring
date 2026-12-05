@@ -70,7 +70,7 @@ import (
 
     "github.com/cloudwego/kitex/server"
     "go-spring.org/spring/gs"
-    StarterKitex "go-spring.org/starter-kitex"
+    "go-spring.org/starter-kitex"
     echo "demo/kitex_gen/echo"
     "demo/kitex_gen/echo/echoservice"
 )
@@ -292,7 +292,7 @@ attaching to it):
 ```bash
 docker compose -f example-otel/docker-compose.yml up -d   # Jaeger :16686 / OTLP :4317
 cd example-otel && go run .                               # 20 RPCs, asserts traces in Jaeger
-curl -s :9090/metrics | grep kitex                        # starter-otel's prometheus exporter
+curl -s :9464/metrics | grep kitex                        # starter-otel's prometheus exporter
 ```
 
 Access log (internal/accesslog): one line per call, installed alongside the suite and

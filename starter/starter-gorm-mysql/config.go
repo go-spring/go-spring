@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterGormMySql
+package StarterGormMySQL
 
 import (
 	"net/url"
@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/security"
-	"go-spring.org/starter-gorm"
+	gormcore "go-spring.org/starter-gorm"
 )
 
 // Config holds the configuration parameters for a MySQL connection. The shared
@@ -37,10 +37,10 @@ type Config struct {
 	Addr         string        `value:"${addr:=}"`              // Database host:port or socket path (required unless ServiceName is set)
 	DB           string        `value:"${db}" expr:"$ != ''"`   // Database name
 	Timeout      time.Duration `value:"${timeout:=}"`           // Connection timeout
-	ReadTimeout  time.Duration `value:"${readTimeout:=}"`       // Read timeout
-	WriteTimeout time.Duration `value:"${writeTimeout:=}"`      // Write timeout
+	ReadTimeout  time.Duration `value:"${read-timeout:=}"`      // Read timeout
+	WriteTimeout time.Duration `value:"${write-timeout:=}"`     // Write timeout
 	Charset      string        `value:"${charset:=}"`           // Character set, e.g., utf8mb4
-	ParseTime    bool          `value:"${parseTime:=}"`         // Parse time values into time.Time
+	ParseTime    bool          `value:"${parse-time:=}"`        // Parse time values into time.Time
 	Location     string        `value:"${loc:=}"`               // Timezone location, e.g., Asia/Shanghai
 
 	// TLS configuration. When TLS.Enabled is set, the connection negotiates TLS

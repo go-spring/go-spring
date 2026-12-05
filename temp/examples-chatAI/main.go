@@ -72,7 +72,7 @@ func main() {
 
 	gs.Configure(func(app gs.App) {
 		// Disable the write timeout for the HTTP server
-		app.Property("http.server.writeTimeout", "0")
+		app.Property("http.server.write-timeout", "0")
 	}).Run()
 }
 

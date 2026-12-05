@@ -33,7 +33,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
-	consulstarter "go-spring.org/starter-consul"
+	StarterConsul "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
@@ -103,7 +103,7 @@ func redactSource(source string) string {
 }
 
 // parseSource parses a provider source of the form
-// <host>:<port>/<kv-path>?format=..&token=..&datacenter=..&scheme=..&retry-ms=..
+// <host>:<port>/<kv-path>?format=..&token=..&datacenter=..&scheme=..&retryMs=..
 func parseSource(source string) (configSource, error) {
 	u, err := url.Parse("consul://" + source)
 	if err != nil {
@@ -137,10 +137,10 @@ func parseSource(source string) (configSource, error) {
 		}
 	}
 	cs.retryMs = 2000
-	if v := q.Get("retry-ms"); v != "" {
+	if v := q.Get("retryMs"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
-			return configSource{}, errutil.Explain(nil, "invalid retry-ms in %q", redactSource(source))
+			return configSource{}, errutil.Explain(nil, "invalid retryMs in %q", redactSource(source))
 		}
 		cs.retryMs = n
 	}
@@ -165,7 +165,7 @@ func (c *consulCtrl) clientFor(ctx context.Context, cs configSource) (consulClie
 		return cli, nil
 	}
 
-	raw, err := consulstarter.New(consulstarter.Settings{
+	raw, err := StarterConsul.New(StarterConsul.Settings{
 		Address:    cs.address,
 		Scheme:     cs.scheme,
 		Token:      cs.token,

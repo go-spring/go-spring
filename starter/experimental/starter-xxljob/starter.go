@@ -18,16 +18,23 @@
 // "${spring.xxljob}". The executor is a gs.Server (its callback HTTP server),
 // and it registers/removes itself with the admin on startup/shutdown.
 
-package StarterXxljob
+package StarterXXLJob
 
 import (
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("xxljob",
+		starter.Kind("xxljob"),
+		starter.Claims("${spring.xxljob}", ""),
+		starter.Config[Config](),
+	)
 	// Register one executor per entry under "${spring.xxljob}". The prefix
 	// names the implementation, so there is no `backend` discriminator: every
 	// entry is an instance.

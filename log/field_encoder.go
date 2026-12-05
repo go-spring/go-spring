@@ -21,6 +21,7 @@ import (
 	"io"
 	"math"
 	"strconv"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -77,6 +78,45 @@ type JSONEncoder struct {
 // NewJSONEncoder creates a new JSONEncoder.
 func NewJSONEncoder(out Writer) *JSONEncoder {
 	return &JSONEncoder{out: out, last: JSONTokenUnknown}
+}
+
+var (
+	jsonEncoderPool = sync.Pool{New: func() any { return &JSONEncoder{} }}
+	textEncoderPool = sync.Pool{New: func() any {
+		return &TextEncoder{jsonEncoder: &JSONEncoder{}}
+	}}
+)
+
+// getJSONEncoder borrows a reset encoder for one event. Layouts pool their
+// encoders so the per-event formatting path does not allocate one.
+func getJSONEncoder(out Writer) *JSONEncoder {
+	enc := jsonEncoderPool.Get().(*JSONEncoder)
+	enc.out = out
+	enc.Reset()
+	return enc
+}
+
+func putJSONEncoder(enc *JSONEncoder) {
+	enc.out = nil
+	enc.Reset()
+	jsonEncoderPool.Put(enc)
+}
+
+func getTextEncoder(out Writer, separator string) *TextEncoder {
+	enc := textEncoderPool.Get().(*TextEncoder)
+	enc.out = out
+	enc.separator = separator
+	enc.jsonEncoder.out = out
+	enc.jsonDepth = 0
+	enc.hasWritten = false
+	enc.jsonEncoder.Reset()
+	return enc
+}
+
+func putTextEncoder(enc *TextEncoder) {
+	enc.out = nil
+	enc.jsonEncoder.out = nil
+	textEncoderPool.Put(enc)
 }
 
 // Reset resets the encoder's state.
@@ -159,17 +199,20 @@ func (enc *JSONEncoder) AppendUint64(u uint64) {
 	_, _ = enc.out.WriteString(strconv.FormatUint(u, 10))
 }
 
-// AppendFloat64 writes a float64 value.
+// AppendFloat64 writes a float64 value. The value is appended into a pooled
+// scratch buffer, so it does not allocate a temporary string.
 func (enc *JSONEncoder) AppendFloat64(v float64) {
 	enc.appendSeparator()
 	enc.last = JSONTokenValue
+	buf := scratchPool.Get().(*[32]byte)
 	if math.IsNaN(v) || math.IsInf(v, 0) {
 		_ = enc.out.WriteByte('"')
-		_, _ = enc.out.WriteString(strconv.FormatFloat(v, 'f', -1, 64))
+		_, _ = enc.out.Write(strconv.AppendFloat(buf[:0], v, 'f', -1, 64))
 		_ = enc.out.WriteByte('"')
-		return
+	} else {
+		_, _ = enc.out.Write(strconv.AppendFloat(buf[:0], v, 'f', -1, 64))
 	}
-	_, _ = enc.out.WriteString(strconv.FormatFloat(v, 'f', -1, 64))
+	scratchPool.Put(buf)
 }
 
 // AppendString writes a string value with proper escaping.
@@ -305,7 +348,9 @@ func (enc *TextEncoder) AppendFloat64(v float64) {
 		enc.jsonEncoder.AppendFloat64(v)
 		return
 	}
-	_, _ = enc.out.WriteString(strconv.FormatFloat(v, 'f', -1, 64))
+	buf := scratchPool.Get().(*[32]byte)
+	_, _ = enc.out.Write(strconv.AppendFloat(buf[:0], v, 'f', -1, 64))
+	scratchPool.Put(buf)
 }
 
 // AppendString appends a string value, using JSON encoder if nested.

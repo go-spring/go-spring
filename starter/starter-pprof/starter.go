@@ -18,9 +18,16 @@ package StarterPProf
 
 import (
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("pprof",
+		starter.Kind("pprof"),
+		starter.Claims("${spring.pprof}", ""),
+		starter.Config[Config](),
+	)
 	// enablePProfServer mirrors the built-in HTTP server's enablement
 	// (see spring.http.server.enabled in spring/gs/http.go): the pprof server
 	// is on by default and opted out of explicitly with

@@ -22,17 +22,16 @@ import (
 	"strconv"
 	"sync"
 
+	"go-spring.org/cloud/discovery"
+	"go-spring.org/log"
+	StarterK8s "go-spring.org/starter-k8s"
+	"go-spring.org/stdlib/errutil"
 	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/client-go/informers"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/cache"
-
-	"go-spring.org/cloud/discovery"
-	"go-spring.org/log"
-	k8sstarter "go-spring.org/starter-k8s"
-	"go-spring.org/stdlib/errutil"
 )
 
 // serviceNameLabel is the well-known label Kubernetes sets on every
@@ -100,7 +99,7 @@ func (h *watcherHandle) stop() {
 // backend. The client is built eagerly so a missing ServiceAccount or bad
 // kubeconfig fails at startup.
 func newEndpointSliceDiscovery(cfg Config, obs discovery.Observer) (*endpointSliceDiscovery, error) {
-	client, err := k8sstarter.NewClientset(cfg.Settings)
+	client, err := StarterK8s.NewClientset(cfg.Settings)
 	if err != nil {
 		return nil, err
 	}

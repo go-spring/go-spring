@@ -14,14 +14,14 @@
  * limitations under the License.
  */
 
-// Package StarterGormClickhouse is the gorm+clickhouse dialect starter. It
+// Package StarterGormClickHouse is the gorm+clickhouse dialect starter. It
 // registers one gorm client per entry under "spring.gorm.clickhouse" — the
 // gs.Module block below is that registration, written out here so a reader sees
 // the beans this starter contributes — with the shared open/pool/observe/
 // resilience scaffolding provided by go-spring.org/starter-gorm. The
 // ClickHouse-specific pieces — the Config + DSN, TLS and the service-discovery
 // dialer — live here.
-package StarterGormClickhouse
+package StarterGormClickHouse
 
 import (
 	"context"
@@ -40,6 +40,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	gormcore "go-spring.org/starter-gorm"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
@@ -53,6 +54,12 @@ import (
 // run — build → [gormcore.NewDB] (open, observe, governance, startup ping) — is
 // shared in starter-gorm.
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("gorm-clickhouse",
+		starter.Kind("gorm"),
+		starter.Claims("${spring.gorm.clickhouse}", ""),
+		starter.Config[Config](),
+	)
 	gs.Module(gs.OnProperty("spring.gorm.clickhouse"), func(r gs.BeanProvider, p flatten.Storage) error {
 		// Register one client per entry under "${spring.gorm.clickhouse}". The
 		// prefix names the dialect, so every entry is an instance and no

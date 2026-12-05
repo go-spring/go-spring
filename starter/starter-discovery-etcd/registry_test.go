@@ -29,7 +29,7 @@ import (
 	"go-spring.org/cloud/governance/controlplane/registration"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	balancer "go-spring.org/cloud/loadbalance"
-	etcdstarter "go-spring.org/starter-etcd"
+	StarterEtcd "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/testing/assert"
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"go.opentelemetry.io/otel/codes"
@@ -142,7 +142,7 @@ func TestUpdateWeightHotReloadLive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	cli, err := etcdstarter.New(etcdstarter.Settings{Endpoints: []string{addr}, DialTimeout: 3 * time.Second})
+	cli, err := StarterEtcd.New(StarterEtcd.Settings{Endpoints: []string{addr}, DialTimeout: 3 * time.Second})
 	assert.Error(t, err).Nil()
 	defer func() { _ = cli.Close() }()
 

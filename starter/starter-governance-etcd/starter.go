@@ -39,22 +39,23 @@ package StarterGovernanceEtcd
 import (
 	"context"
 	"reflect"
+	"strconv"
 	"time"
 
-	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
-	// The center that consumes what this source feeds: gs registers beans in
-	// package init(), and Go's import graph is the component scan — without this
-	// import the loadbalance root does not exist in the binary and the source
-	// feeds nobody.
 	"go-spring.org/cloud/governance/capability/source"
 	_ "go-spring.org/cloud/governance/controlplane/loadbalance"
+	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	etcdstarter "go-spring.org/starter-etcd"
+	StarterEtcd "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/randutil"
 	clientv3 "go.etcd.io/etcd/client/v3"
+	// The center that consumes what this source feeds: gs registers beans in
+	// package init(), and Go's import graph is the component scan — without this
+	// import the loadbalance root does not exist in the binary and the source
+	// feeds nobody.
 )
 
 var starterTag = log.RegisterAppTag("governance", "etcd")
@@ -106,7 +107,7 @@ type EtcdSource struct {
 // NewEtcdSource builds the client from the bound config and seeds the snapshot
 // from the key's current value.
 func NewEtcdSource(ctx context.Context, c governanceEtcdConfig) (*EtcdSource, error) {
-	cli, err := etcdstarter.New(c.Settings)
+	cli, err := StarterEtcd.New(c.Settings)
 	if err != nil {
 		return nil, errutil.Explain(err, "governance etcd source: create client for %v failed", c.Endpoints)
 	}
@@ -126,12 +127,18 @@ func newEtcdSource(seedCtx context.Context, kv etcdKV, key, format string) (*Etc
 	if len(resp.Kvs) == 0 {
 		return nil, errutil.Explain(nil, "governance etcd source: key %s is empty", key)
 	}
-	doc := string(resp.Kvs[0].Value)
+	kvFirst := resp.Kvs[0]
+	doc := string(kvFirst.Value)
 	cfg, err := source.Parse[loadbalance.Settings](key, []byte(doc), format)
 	if err != nil {
 		return nil, err
 	}
-	return &EtcdSource{kv: kv, key: key, format: format, doc: doc, PushSource: source.NewPushSource(cfg)}, nil
+	ps := source.NewPushSource(cfg, "etcd:"+key)
+	ps.Push(context.Background(), source.Snapshot[loadbalance.Settings]{
+		Value:   cfg,
+		Version: strconv.FormatInt(kvFirst.ModRevision, 10),
+	})
+	return &EtcdSource{kv: kv, key: key, format: format, doc: doc, PushSource: ps}, nil
 }
 
 // Init opens the watch stream (the gs bean lifecycle hook). The stream runs
@@ -151,7 +158,7 @@ func (s *EtcdSource) Init() error {
 			for _, ev := range wr.Events {
 				if ev.Type == clientv3.EventTypePut {
 					if data := string(ev.Kv.Value); data != s.doc {
-						s.apply(ctx, data)
+						s.apply(ctx, data, strconv.FormatInt(ev.Kv.ModRevision, 10))
 					}
 				}
 			}
@@ -175,7 +182,7 @@ func (s *EtcdSource) Close() error {
 // nothing. The stream ctx already carries the key field; the delivery only
 // mints its trace_id on top — one delivery is one path, and it continues into
 // the center that applies it, so the trace_id is the one both lines carry.
-func (s *EtcdSource) apply(ctx context.Context, data string) {
+func (s *EtcdSource) apply(ctx context.Context, data, version string) {
 	ctx = log.WithFields(ctx, log.String("trace_id", randutil.Hex(16)))
 	cfg, err := source.Parse[loadbalance.Settings](s.key, []byte(data), s.format)
 	if err != nil {
@@ -183,8 +190,8 @@ func (s *EtcdSource) apply(ctx context.Context, data string) {
 		return
 	}
 	s.doc = data
-	if reflect.DeepEqual(s.Snapshot(), cfg) {
+	if reflect.DeepEqual(s.Snapshot().Value, cfg) {
 		return
 	}
-	s.Push(ctx, cfg)
+	s.Push(ctx, source.Snapshot[loadbalance.Settings]{Value: cfg, Version: version})
 }

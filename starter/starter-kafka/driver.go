@@ -24,6 +24,7 @@ package StarterKafka
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
 	"github.com/twmb/franz-go/pkg/sasl"
@@ -107,8 +108,8 @@ func (d DefaultDriver) BaseOptions(ctx context.Context, c ConnConfig) ([]kgo.Opt
 //
 //	opts, _ := d.BaseOptions(ctx, c.ConnConfig)
 //	opts = append(opts, myOption)
-//	return d.Dial(ctx, name, c.Brokers, opts, c.Ping)
-func (d DefaultDriver) Dial(ctx context.Context, name, brokers string, opts []kgo.Opt, ping bool) (*kgo.Client, error) {
+//	return d.Dial(ctx, name, c.Brokers, opts, c.Ping, c.PingTimeout)
+func (d DefaultDriver) Dial(ctx context.Context, name, brokers string, opts []kgo.Opt, ping bool, pingTimeout time.Duration) (*kgo.Client, error) {
 	log.Debug(ctx, log.TagAppDef, "creating kafka client", func() []log.Field {
 		return []log.Field{log.String("name", name), log.String("brokers", brokers)}
 	})
@@ -140,7 +141,7 @@ func (d DefaultDriver) CreatePublisherClient(ctx context.Context, name string, c
 	}
 	opts = append(opts, kgo.RequiredAcks(kgo.AllISRAcks()))
 	_ = runtime // governance is applied by the direction bean, one step up
-	return d.Dial(ctx, name, c.Brokers, opts, c.Ping)
+	return d.Dial(ctx, name, c.Brokers, opts, c.Ping, c.PingTimeout)
 }
 
 // CreateConsumerClient creates the consumer client. Group and topics are
@@ -159,7 +160,7 @@ func (d DefaultDriver) CreateConsumerClient(ctx context.Context, name string, c 
 		kgo.AutoCommitMarks(),
 	)
 	_ = runtime // governance is applied by the direction bean, one step up
-	return d.Dial(ctx, name, c.Brokers, opts, c.Ping)
+	return d.Dial(ctx, name, c.Brokers, opts, c.Ping, c.PingTimeout)
 }
 
 // saslMechanism builds the franz-go SASL mechanism from the configuration.

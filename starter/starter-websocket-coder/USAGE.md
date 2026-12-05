@@ -66,16 +66,16 @@ func init() {
 
 ```properties
 spring.http.server.addr=:9797
-spring.http.server.readTimeout=0
-spring.http.server.writeTimeout=0
-spring.http.server.idleTimeout=0
+spring.http.server.read-timeout=0
+spring.http.server.write-timeout=0
+spring.http.server.idle-timeout=0
 
 spring.websocket.ws.backend=coder
 spring.websocket.ws.subprotocols=echo.v1
-spring.websocket.ws.insecureSkipVerify=false
-spring.websocket.ws.originPatterns=chat.example.com
-spring.websocket.ws.compressionMode=1
-spring.websocket.ws.compressionThreshold=0
+spring.websocket.ws.insecure-skip-verify=false
+spring.websocket.ws.origin-patterns=chat.example.com
+spring.websocket.ws.compression-mode=1
+spring.websocket.ws.compression-threshold=0
 ```
 
 ---
@@ -115,10 +115,10 @@ exact-match camelCase.
 |-----|------|---------|-------------------------|------------------------------|
 | `backend` | string | — | **Required**; must be `coder`. | Missing/wrong → not claimed; missing backend is a bind error. |
 | `subprotocols` | []string | — | coder selects the first server-listed protocol the client also requests. | Mismatch ⇒ no subprotocol. |
-| `insecureSkipVerify` | bool | `false` | Skips coder's Origin verification. | Testing only; unsafe in production. |
-| `originPatterns` | []string | — | Allowed Origin patterns. | Unlisted origins get 403. |
-| `compressionMode` | int | `0` | coder's compression mode. | Higher modes trade CPU for size. |
-| `compressionThreshold` | int | `0` | Minimum payload size to compress. | 0 compresses everything. |
+| `insecure-skip-verify` | bool | `false` | Skips coder's Origin verification. | Testing only; unsafe in production. |
+| `origin-patterns` | []string | — | Allowed Origin patterns. | Unlisted origins get 403. |
+| `compression-mode` | int | `0` | coder's compression mode. | Higher modes trade CPU for size. |
+| `compression-threshold` | int | `0` | Minimum payload size to compress. | 0 compresses everything. |
 
 For options the capability does not model, inject the raw `*coder.websocket.AcceptOptions` bean
 (same instance name) and call `websocket.Accept` yourself.
@@ -142,7 +142,7 @@ negotiation, and the capability adapter round-trip.
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | Connections drop after ~5s/60s | HTTP server timeouts | zero `spring.http.server.*Timeout`. |
-| Browser gets 403 | Origin matches no pointer in `originPatterns` | Add the pattern or disable verification for a test. |
+| Browser gets 403 | Origin matches no pointer in `origin-patterns` | Add the pattern or disable verification for a test. |
 | Subprotocol empty | client/server lists don't intersect | Align the lists. |
 | Entry not claimed | `backend` missing or not `coder` | Set `backend=coder`. |
 | Need options not modeled | e.g. custom compression tuning | inject the raw `*coder.websocket.AcceptOptions` bean. |
@@ -162,6 +162,6 @@ Design notes:
 
 1. The sibling `starter-websocket-gorilla` uses the SAME `spring.websocket` namespace with
    `backend=gorilla`; an entry belongs to exactly one backend.
-2. `insecureSkipVerify` is a deliberate escape hatch for tests; it must not be the production
+2. `insecure-skip-verify` is a deliberate escape hatch for tests; it must not be the production
    default.
 3. No observability yet.

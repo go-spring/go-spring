@@ -207,9 +207,8 @@ func (s *OrderService) place(ctx context.Context, txID string, qty, cost int) (t
 # 三个 key 全部默认开；blank import 即可。此处列出便于发现。
 spring.transaction.tcc.enabled=true
 
-# 启动恢复扫描。⚠ 默认内存 Store 下是 no-op（重启即丢日志）；只有存在持久化
-# tcc.Store bean 才真正生效。注意：与 saga（starter-transaction-saga-gorm）不同，
-# 目前没有为 TCC 发布持久化 Store starter —— 需自备 tcc.Store bean。
+# 启动恢复扫描。⚠ 默认内存 Store 下是 no-op（重启即丢日志）；引入
+# starter-transaction-gorm 并设 spring.transaction.tcc.store=gorm 才真正生效。
 spring.transaction.tcc.recover-on-start=true
 
 # --- 可观测（starter-otel）—— 完整可用副本见 example-otel/conf ---------------
@@ -220,7 +219,7 @@ spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.trace.insecure=true
 spring.observability.trace.sampler-ratio=1.0
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 spring.observability.metrics.path=/metrics
 ```
 
@@ -254,7 +253,7 @@ cd example-otel && go run .    # 断言 span 到达 Jaeger 后自退出
 ```
 import starter-transaction-tcc
   ├─ gs.Provide(tcc.NewParticipantRegistry)             [条件: enabled]
-  ├─ gs.Provide(MemoryStore as tcc.Store)               [enabled + OnMissingBean[Store]]
+  ├─ gs.Provide(MemoryStore as transaction.Store)       [enabled + OnMissingBean[transaction.Store]]
   ├─ gs.Provide(newCoordinator)                         [enabled; 导出为 Coordinator]
   └─ gs.Provide(newRecoveryRunner)                      [enabled + recover-on-start; 导出为 gs.Runner]
         │
@@ -269,8 +268,10 @@ gs.Run()
   └─ SIGTERM: 标准容器停机；无 tcc 专属 drain
 ```
 
-自备的持久化 `tcc.Store` bean（作为容器中唯一的 `tcc.Store` 注册）会同时接管协调器日志
-与恢复扫描 —— 与 saga 的 gorm store 同一个 seam，只是目前需要自己写。
+持久化 `transaction.Store` bean（作为容器中唯一的 `transaction.Store` 注册）会同时接管
+协调器日志与恢复扫描 —— 与 Saga 共用同一个 seam。随仓的
+[starter-transaction-gorm](../starter-transaction-gorm) 就是这样一个实现:
+`spring.transaction.tcc.store=gorm` 即可启用。
 
 ### 2.2 一次事务逐层走读 —— 含失败路径
 
@@ -309,10 +310,11 @@ group。
 | key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
 | `spring.transaction.tcc.enabled` | bool | `true` | `OnProperty(...).HavingValue("true").MatchIfMissing()` —— 缺省即开启。`false` 导入模块但不贡献任何 bean。 | 误设 `false` → 无 Coordinator bean → 装配期 autowire `tcc.Coordinator` 失败（可见）。 |
-| `spring.transaction.tcc.recover-on-start` | bool | `true` | 注册恢复 `gs.Runner`：扫描 `Store.Pending()` 找**非终态**快照（`Trying`/`Confirming`/`Cancelling`）并推向已决结果 —— `Confirming` 正向 Confirm，否则逆向 Cancel。⚠ **与 store seam 耦合且当前为死 key**：没有随仓的持久化 TCC Store starter；内存 store 重启后扫描恒空。自备 `tcc.Store` bean 才能激活。 | 持久化 store 下设 `false` → 崩溃遗留事务永不收敛（静默不一致）；无持久化 store 设 `true` → no-op、无告警。 |
+| `spring.transaction.tcc.recover-on-start` | bool | `true` | 注册恢复 `gs.Runner`：扫描 `transaction.Store.List(ctx, ModeTCC)` 找**非终态**日志（`Trying`/`Confirming`/`Cancelling`）并推向已决结果 —— `Confirming` 正向 Confirm，否则逆向 Cancel。⚠ **与 store seam 耦合**：内存 store 重启后扫描恒空；引入 starter-transaction-gorm 并设 `spring.transaction.tcc.store=gorm` 才激活。 | 持久化 store 下设 `false` → 崩溃遗留事务永不收敛（静默不一致）；无持久化 store 设 `true` → no-op、无告警。 |
 
 由**其他模块**持有的联动 key：`spring.observability.*`（starter-otel）。注意代码中**不存在**
-`spring.transaction.tcc.store` key —— README 曾声称有；选型靠贡献 `tcc.Store` bean，而非
+`spring.transaction.tcc.store` key —— 现由 starter-transaction-gorm 消费；选型靠贡献
+`transaction.Store` bean，而非
 配置项（见 §6）。
 
 ---
@@ -343,22 +345,21 @@ go run ./example | grep -E 'commit path OK|rollback path OK'
 
 ### 4.3 持久化边界 —— 依赖恢复前必读
 
-**本 starter 的 TCC 是内存态、非持久化的。** 默认 `tcc.Store` 是进程内 map：崩溃
+**默认配置下 TCC 是内存态、非持久化的。** 默认 `transaction.Store` 是进程内 map：崩溃
 时 TCC 日志随协调器状态一起消失，恢复 Runner
 （`spring.transaction.tcc.recover-on-start`，默认开）重启后是空转——无日志可扫。崩溃
 事务的 Confirm/Cancel 决策就此丢失，Try 到一半的参与者留给业务侧自行对账。
 
-今天就需要可崩溃恢复的分布式事务，请用 **Saga** +
-[starter-transaction-saga-gorm](../starter-transaction-saga-gorm)
-（`spring.transaction.saga.store=gorm`），其持久化 saga 日志天然驱动同类启动恢复。
-要让 TCC 自身持久化，需贡献你自己的 `tcc.Store` bean（见下一节）——本仓库不附带
-持久化 TCC store。
+需要崩溃恢复时引入
+[starter-transaction-gorm](../starter-transaction-gorm) 并设
+`spring.transaction.tcc.store=gorm`；它与 Saga 共用 `transaction_logs` 表（`mode=tcc`
+区分）和同一个 `transaction.Store` seam。也可以自备一个导出的 `transaction.Store` bean，
+内存默认项会经 `OnMissingBean` 让位。
 
-### 4.4 重启恢复演练（需自备持久化 store）
+### 4.4 重启恢复演练
 
-1. 贡献一个持久化 `tcc.Store`（仿
-   [starter-transaction-saga-gorm](../starter-transaction-saga-gorm)：导出为 `tcc.Store`
-   的 bean，AutoMigrate 一张 `tcc_snapshots` 式的表）。内存默认项经 `OnMissingBean` 让位。
+1. 引入 starter-transaction-gorm 并设 `spring.transaction.tcc.store=gorm`（或自备
+   持久化 `transaction.Store` bean）。内存默认项经 `OnMissingBean` 让位。
 2. 事务中途 kill -9。三个崩溃点恢复方向不同：
    - 崩在 **Try**（`Trying`、`InProgress` 有值）：逆向 Cancel；在飞参与者**最先**、以 nil
      Try 结果被 Cancel（空回滚），随后按逆序 Cancel 已 Try 者；
@@ -387,7 +388,7 @@ go run ./example | grep -E 'commit path OK|rollback path OK'
 |------|----------|------|
 | `tcc.Coordinator` autowire 报错 | `enabled=false` 或条件未命中 | 去掉禁用项；blank import 即默认开启。 |
 | `tcc: participant "X" must define Try, Confirm and Cancel`（任何动作前） | 存在 nil 相位 —— 协调器 `validate` 在副作用前拒绝 | 三个相位都补齐；与 Saga 步骤不同，TCC 没有可选相位。 |
-| 崩溃后 Cancel 没有执行 | 内存默认 store —— 重启丢日志 | 自备持久化 `tcc.Store` bean；仅设 `recover-on-start` 无用。 |
+| 崩溃后 Cancel 没有执行 | 内存默认 store —— 重启丢日志 | 引入 starter-transaction-gorm 并设 `spring.transaction.tcc.store=gorm`（或自备持久化 `transaction.Store` bean）；仅设 `recover-on-start` 无用。 |
 | `tcc recovery: no participants registered for method "X"` | 参与者在 Runner 里/启动后注册，或方法名漂移 | 在 bean 构造期、以持久化的精确 `Method` 字符串注册。 |
 | 并发事务重复预留 | 预留未按 tx id 键控 → Try 重放不是 no-op（违反防悬挂） | 一切预留以事务 id 为键（`WithTransactionID`），照 example 的账本做。 |
 | `StatusConfirmFailed` 且 `Execute` 返回 nil 错误 | Confirm 最终失败 —— 设计上不算 try 错误 | 对 Confirm 重试/告警（`Participant.Retry` 非零）；查 `Result.Errors`；不存在 Confirm 后的 Cancel 回退。 |
@@ -405,14 +406,14 @@ go run ./example | grep -E 'commit path OK|rollback path OK'
 
 设计嫌疑清单（审计台账；保留原有，新增在后）：
 
-- README 曾声称存在持久化 Store 选型 key `spring.transaction.tcc.store`；代码不读它、也无
-  TCC 持久化 Store starter → 已改为"自备 `tcc.Store` bean"（保留）。
+- ~~README 曾声称存在持久化 Store 选型 key `spring.transaction.tcc.store` 却无实现~~ ——
+  已解决：starter-transaction-gorm 消费该 key（2026-12 合并）。
 - README 曾说"两个 bean"；容器实际持有四个（registry、内存 store、协调器、恢复
   Runner） → README 已修（保留，数量已更正）。
 - starter.go 包文档同样写 "two beans"（24-31 行），而 `init()` 注册了四个 → 与 README 同源
   漂移，修注释。
-- `recover-on-start` 默认即死 key，且没有随仓持久化 store（与 saga 的 `-gorm` starter 不
-  对称）→ 要么补一个 tcc-gorm starter，要么把 seam 写得更醒目。
+- ~~`recover-on-start` 默认即死 key，且没有随仓持久化 store~~ —— 已解决：
+  starter-transaction-gorm 与 Saga 对称地提供持久化 Store。
 - 无 metrics、无健康指标：卡在 `ConfirmFailed`/`CancelFailed` 的事务除手工翻保留的 store
   行外不可见 → 考虑对非终态/失败快照加 gauge 或健康检查。
 - 在飞日志的持久化错误被设计性吞掉（coordinator.go `persist`）→ 持久化实现必须自监控；

@@ -24,14 +24,14 @@ import (
 
     "go-spring.org/cloud/security"
     "go-spring.org/spring/gs"
-    httpsvr "go-spring.org/starter-http-server"
+    "go-spring.org/starter-http-server"
 )
 
 gs.Provide(func(v security.TokenValidator) *gs.HttpServeMux {
     mux := http.NewServeMux()
-    mux.Handle("/api/me", httpsvr.Chain(
-        httpsvr.Authenticate(v, true),
-        httpsvr.Authorize("orders:read"),
+    mux.Handle("/api/me", StarterHTTPServer.Chain(
+        StarterHTTPServer.Authenticate(v, true),
+        StarterHTTPServer.Authorize("orders:read"),
     )(http.HandlerFunc(meHandler)))
     return &gs.HttpServeMux{Handler: mux}
 })
@@ -49,14 +49,14 @@ now: the middleware **declares** what the request is, and the resilience emitter
 signals from that declaration. There is nothing else to install:
 
 ```go
-admit, err := httpsvr.ServerPolicy("http-server::9090", mgr)
+admit, err := StarterHTTPServer.ServerPolicy("http-server::9090", mgr)
 if err != nil {
     return err
 }
-mux.Handle("/api/me", httpsvr.Chain(
+mux.Handle("/api/me", StarterHTTPServer.Chain(
     admit,
-    httpsvr.CORS(cfg),
-    httpsvr.Authenticate(v, true),
+    StarterHTTPServer.CORS(cfg),
+    StarterHTTPServer.Authenticate(v, true),
 )(handler))
 ```
 

@@ -34,9 +34,8 @@ import (
 
 	"go-spring.org/cloud/experimental/loadtest"
 	"go-spring.org/spring/gs"
-	"go-spring.org/stdlib/errutil"
-
 	StarterElasticsearch "go-spring.org/starter-elasticsearch"
+	"go-spring.org/stdlib/errutil"
 )
 
 const indexName = "starter-es-load"

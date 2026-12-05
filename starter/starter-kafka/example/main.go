@@ -14,31 +14,35 @@
  * limitations under the License.
  */
 
+// Command example is starter-kafka's example: publish/consume round-trip,
+// plus outbound rate-limit governance, actuator health probes, and OTel
+// always on with "otel" profile export to Jaeger.
 package main
 
 import (
 	"context"
-	"flag"
+	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/messaging"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-kafka"
+	_ "go-spring.org/starter-otel"
+	otelsmoke "go-spring.org/starter-otel/smoke"
 )
 
 const topic = "hello"
 
-// received carries payloads the consumer server delivered to the handler.
 var received = make(chan string, 4)
 
-// recvHandler is the single application handler: the consumer bean injects it
-// by type and tags every delivery with the topic it came from.
 type recvHandler struct{}
 
 func (recvHandler) Handle(_ context.Context, _ string, m *messaging.Message) error {
@@ -50,82 +54,107 @@ func (recvHandler) Handle(_ context.Context, _ string, m *messaging.Message) err
 }
 
 type Service struct {
-	// The outbound bean: declared under spring.messaging.publisher.b.
 	Pub messaging.Publisher `autowire:"b"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
+// beanDef is the slice of the returned bean definition this example needs.
+type beanDef interface{ Interface() any }
 
-func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
+// svrBean is the Service root; main reads it for the smoke driver.
+var svrBean beanDef
 
-	// The single handler the consumer injects, then the root service.
+func init() {
 	gs.Provide(&recvHandler{}).Export(gs.As[messaging.Handler]())
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
-
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	svrBean = gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
 }
 
-// publish sends one message through the outbound messaging bean.
-func (s *Service) publish(ctx context.Context, value string) error {
-	return s.Pub.Publish(ctx, topic, &messaging.Message{Payload: []byte(value)})
+func main() {
+
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest(svrBean.Interface().(*Service))
+	}, "curl http://127.0.0.1:9370/readyz")
 }
 
 func runTest(s *Service) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	// The consumer server is already subscribed; give the group assignment a
-	// moment to settle before publishing (a fresh group starts at the latest
-	// offset).
+	// Let consumer group assignment settle before publishing.
 	time.Sleep(3 * time.Second)
 
-	if err := s.publish(ctx, "value"); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "PUBLISH failed")
-		os.Exit(1)
+	if err := s.Pub.Publish(ctx, topic, &messaging.Message{Payload: []byte("value")}); err != nil {
+		fail("publish: %v", err)
 	}
-
 	select {
 	case body := <-received:
 		if body != "value" {
-			log.Error(ctx, log.TagAppDef, fmt.Errorf("CONSUME failed: body=%q", body), "CONSUME failed")
-			os.Exit(1)
+			fail("consume mismatch: body=%q", body)
 		}
-		fmt.Println("Response from server:", body)
+		fmt.Printf("kafka: publish/consume %q OK\n", body)
 	case <-ctx.Done():
-		log.Error(ctx, log.TagAppDef, ctx.Err(), "CONSUME failed: timed out")
-		os.Exit(1)
+		fail("consume timed out: %v", ctx.Err())
 	}
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
+
+	// Burst trips the rate limit on kafka:127.0.0.1:9092 in conf/ratelimit.properties.
+	var admitted, rejected int
+	for range 15 {
+		err := s.Pub.Publish(ctx, topic, &messaging.Message{Payload: []byte("burst")})
+		switch {
+		case err == nil:
+			admitted++
+		case errors.Is(err, chain.ErrRateLimited):
+			rejected++
+		default:
+			fail("governance publish: %v", err)
+		}
+	}
+	if rejected == 0 {
+		fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
+	}
+	fmt.Printf("governance: rate limit admitted=%d rejected=%d\n", admitted+1, rejected)
+
+	health()
+	observability()
 }
 
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
+func health() {
+	const base = "http://127.0.0.1:9370"
+	mustStatus(base+"/health", http.StatusOK)
+	mustStatus(base+"/readyz", http.StatusOK)
+	fmt.Println("health: actuator probes UP (kafka health.Indicator aggregated)")
+}
+
+func observability() {
+	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "kafka-example"); err != nil {
+		fail("%v", err)
+	}
+}
+
+func mustStatus(url string, want int) {
+	resp, err := http.Get(url)
+	if err != nil {
+		fail("request %s: %v", url, err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != want {
+		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
+	}
+}
+
+func fail(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
+	os.Exit(1)
+}
+
 func init() {
 	var execDir string
 	_, filename, _, ok := runtime.Caller(0)
 	if ok {
 		execDir = filepath.Dir(filename)
 	}
-	err := os.Chdir(execDir)
-	if err != nil {
+	if err := os.Chdir(execDir); err != nil {
 		panic(err)
 	}
 	workDir, err := os.Getwd()

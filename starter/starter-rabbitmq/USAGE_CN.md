@@ -67,7 +67,7 @@ import (
     "go-spring.org/log"
     "go-spring.org/spring/gs"
 
-    StarterRabbitMQ "go-spring.org/starter-rabbitmq"
+    "go-spring.org/starter-rabbitmq"
 )
 
 type App struct {

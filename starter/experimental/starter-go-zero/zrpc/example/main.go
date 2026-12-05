@@ -18,21 +18,18 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/spring/gs"
+	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
-
-	gozerozrpc "go-spring.org/starter-go-zero/zrpc"
 )
 
 func init() {
@@ -41,33 +38,18 @@ func init() {
 	// in the grpc module, so the example needs no protoc/goctl step while still
 	// exercising the full server wiring. Swap this for RegisterYourServer(...)
 	// with your own pb-generated service in a real project.
-	gs.Provide(func() gozerozrpc.ServiceRegister {
+	gs.Provide(func() StarterGoZeroZRPC.ServiceRegister {
 		return func(s *grpc.Server) {
 			healthpb.RegisterHealthServer(s, health.NewServer())
 		}
 	})
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	if !*manual {
+	gs.RunSmoke(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	}, "Follow the README commands in another terminal.")
 }
 
 func runTest() {
@@ -88,12 +70,12 @@ func runTest() {
 		os.Exit(1)
 	}
 	fmt.Println("Health status from server:", resp.Status)
+	verifyObservability()
 	if resp.Status != healthpb.HealthCheckResponse_SERVING {
 		fmt.Fprintln(os.Stderr, "unexpected health status:", resp.Status)
 		os.Exit(1)
 	}
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // init sets the working directory of the application to the directory

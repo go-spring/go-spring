@@ -35,7 +35,7 @@ spring.tdengine.a.max-open-conns=8
 
 ```go
 type Service struct {
-    Client *StarterTdengine.Client `autowire:"a"`
+    Client *StarterTDengine.Client `autowire:"a"`
 }
 ```
 
@@ -75,11 +75,11 @@ spring.tdengine.cold.dsn=root:taosdata@ws(10.0.0.2:6041)/archive
 线路协议或连接调优）。`Driver` 是可选容器 bean：`spring.tdengine` 下每个条目都
 经它装配（或经该条目 `${driver}` 指定的 bean），未提供时 starter 回退到内置
 `DefaultDriver`。在包 init 里
-注册（构造函数返回 `StarterTdengine.Driver`）：
+注册（构造函数返回 `StarterTDengine.Driver`）：
 
 ```go
 func init() {
-    gs.Provide(func() StarterTdengine.Driver {
+    gs.Provide(func() StarterTDengine.Driver {
         return restDriver{}
     })
 }

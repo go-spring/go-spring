@@ -51,6 +51,13 @@
   - *实现时的最小形状*：per-key fail-fast 信号量（默认不排队）→ 复用 `capability/bulkhead`
     `cloud/bulkhead` 共享 → 顺序 bulkhead → rate → breaker → 跨重试持有 → 补 per-key 指标 →
     全局安全网按需再加；排队模式必须带 deadline 并在文档声明不可重入。
+  - *2026-12-05 决策：不做自适应并发上限（gradient / Vegas）*。这类"用延迟信号取代配置
+    上限"的实现只在 Netflix `concurrency-limits`（Java）和 Envoy 的 adaptive concurrency
+    filter（实验特性）里成型；Go 生态只有系统负载式主动限流（go-zero shedding 按 CPU、
+    Sentinel system 规则按 load/CPU/RT），机制不同；kratos / go-zero / kitex / dubbo-go
+    都没有 gradient 式并发控制。因此本项触发时仍按上面的"最小形状"做静态 fail-fast
+    bulkhead，不把自适应并发列入计划；将来若要做，上限改为观测量是正确形状，但需
+    in-flight / latency 指标先行。
 
 - **F-7 `gs.Lazy` 槽位的销毁顺序无保证**（2026-11-21）。`Lazy[T]` 解析时（`injecting.go` 的
   Step 3）通过 `getBean` 构造/填充目标，但 `lazyRef` 不记录持有槽位的 bean，`beanDepMap`
@@ -78,13 +85,59 @@
     间隔分档抄 Envoy 的 no-traffic interval（有业务流量的端点少探）。
     放 loadbalance 层（家族无关），不放 redis 家族。
 
+- **F-9 架构规则不可执行（ArchUnit 式体检未做）**（2026-12-05）。`ARCHITECTURE.md`
+  里的分层与禁令靠文档纪律 + `scripts/check-go-modules.sh`（214 行 bash）执行，
+  其中一批规则是可机器判定、却没进 `go test` 的：foundation（`stdlib`/`log`）不
+  import 任何第三方；`spring` 只 import `log`/`stdlib`；`cloud` 中 import `spring`
+  的包 == {resilience, loadbalance, clientfault, serverfault, governance}；
+  starter 不 import starter、`cloud`/`spring` 不 import starter；capability 包不
+  import controlplane 根；每个 `example/main.go` blank-import 的 starter 集合 ==
+  其 `go.mod` require 的 `go-spring.org/starter-*` 集合（"配置没生效"整类问题）。
+  - *为什么暂缓（2026-12-05 用户决策）*：当前文档 + 既有 bash 脚本 + 已落地的
+    `gs.Validate()` 已覆盖大部分接线错误，新增工具面与 CI 接线的收益暂不划算。
+  - *触发条件*：分层/禁令出现一次"文档写着、代码违反、长期没人发现"的真实事故，
+    或 import 白名单要加第五个例外时。
+  - *实现时的最小形状*：`scripts/archtest`（`package main`，`go run`，与 `bomtool`
+    同款）对每个 workspace 模块 `go list -deps`，断言上述各项；先例 ArchUnit、
+    `go-arch-lint`、fitness functions。~300 行，一次投入。
+
+- **F-10 自适应重试预算未实现（静态 `RetryBudget` 兜底）**（2026-12-05）。
+  `Retry.RetryBudget` 是跨服务共享的静态在途上限（`int`，0 = 关），能防"重试打满
+  线程池"，防不了**重试风暴**：下游变慢 → 每个请求都超时 → 每个请求都重试 →
+  下游流量 ×(1+MaxRetries) → 更慢。gRPC 的 `retryThrottling`（token 桶，成功补
+  `tokenRatio`）、Envoy 的 `retry_budget`、Finagle 的 `RetryBudget`、Kitex 的
+  RetryBreaker 都把预算做成由成功率驱动的反馈量；kratos / go-zero / dubbo-go 只有
+  静态 `retries`——这是 RPC 基础设施层的能力，不是 Go 应用框架的标配。
+  - *为什么暂缓（2026-12-05 用户决策）*：仓内没有真实的重试风暴案例；静态预算
+    已覆盖大多数框架的实际需求。
+  - *触发条件*：出现"重试把下游打得更慢"的真实案例，或明确需要按下游健康度
+    自动收缩重试量时。
+  - *实现时的最小形状*：`RetryBudget` 从 `int` 改为 `{MaxTokens, TokenRatio}`
+    （配置破坏性变更）→ per-service token 桶：成功 +ratio、重试 -1、不足则放弃
+    重试并记 `ErrRetryBudgetExceeded`。先例 gRPC `retryThrottling`、Google SRE
+    "Adaptive Retry Budgeting"。
+
+- **F-11 "一个表达式语言"收敛未做（ANTLR 保留）**（2026-12-05）。复核更正：
+  gs 并不存在两套并行的表达式语言——字段值校验（`conf` 的 `expr:"..."`）与 bean
+  条件（`gs_cond.EvalExpr`）已经是同一个 expr-lang；`log/expr` 的 ANTLR 解析的是
+  **日志配置值的内联构造语法**（`appender! = "FileAppender { path = ..., level = ... }"`，
+  由 `log.RefreshConfig` 展开成扁平 map），既不是过滤语法，也不是求值语言。
+  - *为什么暂缓（2026-12-05 用户决策）*：仅去掉 ANTLR 依赖（手写递归下降 ~100 行）
+    收益不足；统一配置语言要把解析上移到 `spring/conf`/starter 并改配置模型，
+    改动面大且无消费者拉动。
+  - *触发条件*：`log/` 的第三方依赖成为实际问题（供应链/体积/审计），或配置模型
+    换代需要顺带收敛时。
+  - *若做的最小形状*：优先 A——保持 `!Type{...}` 语法不变，手写解析器替换 ANTLR，
+    让 foundation 回到零第三方依赖；B（日志配置改走 conf 嵌套绑定）只在配置模型
+    换代时考虑。
+
 ---
 
 ## 三、其它已知失败与受阻项
 
 ### 结构性坑与端口
 
-- gs 内置 `SimpleHttpServer` **默认开启**且 addr 默认 `:9090`,与 starter-otel prometheus exporter 的 `spring.observability.metrics.port=9090` 必然撞端口(`bind: address already in use`)。不需要 HTTP 的 example 加 `spring.http.server.enabled=false`;两者都要就错开 `spring.http.server.addr` 或 `metrics.port`。`metrics.port=0` 把 `/metrics` 交给 starter-actuator 托管,未引 actuator 会打 WARN(2026-09-13)。
+- ~~gs 内置 `SimpleHttpServer` 默认 `:9090` 与 starter-otel prometheus exporter 默认端口相撞~~ —— 已解决(2026-12-04):保留 `SimpleHttpServer` 的 `:9090`,`spring.observability.metrics.port` 默认改为 `9464`(OTel Prometheus exporter 惯例),两者可共存。`metrics.port=0` 仍可把 `/metrics` 交给 starter-actuator 托管。
 - 治理 `ExecutorFor` 首次调用若早于 GoLive(provider 注册)会落 noop(懒解析),测试要等就绪。`spring.resilience.driver` 现为静态 gs 属性(启动期经 `gs.TagArg` 按 bean 名注入 Driver),`app.Property` 与 conf 文件均可设置。
 - `starter-goframe` 及 contrib/goframe 系 4 个模块编译失败是上游 `otelmetric v2.10.2` × `contrib/instrumentation/runtime` 的版本冲突(`Version` 由 func 变 const),**已知且明确不修**,全仓 `go build` 直接忽略;2026-08-14 起 12 个 goframe 模块已从 go.work `use` 移除,单独 build 用 `GOWORK=off`(2026-08-13)。
 

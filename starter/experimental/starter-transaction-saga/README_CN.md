@@ -4,9 +4,10 @@
 
 `starter-transaction-saga` 把
 [`go-spring.org/cloud/experimental/transaction`](../../../cloud/experimental/transaction) 中定义的 **Saga**
-分布式事务能力接入 Go-Spring 应用。它以进程内 Coordinator + 普通装饰器的形式
-提供 `@GlobalTransactional(SAGA)` 的 Go 惯用等价物,而不复刻 Seata 的
-TC/TM/RM 角色,也不依赖字节码魔法。
+分布式事务能力接入 Go-Spring 应用。它是 `@GlobalTransactional(SAGA)` 的单进程等价物，
+以进程内 Coordinator + 普通装饰器的形式提供。
+
+要让其他进程的参与者加入同一个事务、对接真实的 TC，用 [starter-transaction-seata](../starter-transaction-seata)（AT 数据源用它的 `-gorm` 姐妹包）；两者不混用——一个 context 里要么是本协调器的 XID，要么是 Seata 的。
 
 它属于 **Contributor** 形态(见 [DESIGN.md](../../DESIGN.md) §2.3):不开端口、
 不起 server,只注册 bean。
@@ -101,26 +102,25 @@ Step 必须在**装配时**(bean 构造)注册,不能放到自定义 `Runner`,�
 | 键 | 默认 | 说明 |
 |---|---|---|
 | `spring.transaction.saga.enabled` | `true` | 启停 starter bean。 |
-| `spring.transaction.saga.tracing` | `true` | 每个 Step 阶段向 `starter-otel` 安装的 globals 发一个 otel 子 span。无 otel 时为 no-op。 |
 | `spring.transaction.saga.recover-on-start` | `true` | 启动时扫描 Store,对崩溃留下的在途 Saga 做后向补偿。 |
 
 ## 崩溃恢复
 
 默认 Saga 日志只放**内存**——单进程场景与测试足够,但不抗崩溃。当
 `recover-on-start` 为 true 时,`gs.Runner` 会在启动时扫描 `transaction.Store`,
-对每条 `StatusRunning` 快照,按 `StepRegistry` 里的方法名重建 Step,交给
+对每条 `StatusRunning` 日志,按 `StepRegistry` 里的方法名重建 Step,交给
 Coordinator 做后向恢复。若 Step 已不再注册,则记日志并跳过——恢复不能凭空
-造出业务逻辑。使用内存 Store 时 `Pending` 重启后必为空,故本扫描是无害
+造出业务逻辑。使用内存 Store 时日志重启后必已丢失,故本扫描是无害
 no-op。
 
 要让恢复有意义,需再导入一个持久化 Store 实现——目前是
-[`starter-transaction-saga-gorm`](../starter-transaction-saga-gorm)。默认内存
+[`starter-transaction-gorm`](../starter-transaction-gorm)。默认内存
 Store 用 `gs.OnMissingBean` 注册,故一旦有 `transaction.Store` 贡献,
 Coordinator 与恢复扫描会同时接过它,无需改动业务代码。
 
 ## 可观测
 
-`tracing=true` 时,Coordinator 每个 Step 阶段发一个 otel 子 span
+Coordinator 总是每个 Step 阶段发一个 otel 子 span
 (`saga.action <step>`、`saga.compensate <step>`),带上 `saga.id`、
 `saga.step`、`saga.phase` 属性;失败会记录到 span。`Observer` 缝隙放在
 Coordinator 上,故 `cloud/experimental/transaction` 不必依赖 otel。

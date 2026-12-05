@@ -17,9 +17,8 @@
 package field_value
 
 import (
-	"math"
-
 	"benchmark-fields/encoder"
+	"math"
 )
 
 type ValueType int

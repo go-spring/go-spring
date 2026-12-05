@@ -1,27 +1,26 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.pprof",
-  "type": "object",
   "properties": {
-    "enabled": {
-      "type": "boolean",
-      "default": true
-    },
     "addr": {
-      "type": "string",
-      "default": ":9981"
-    },
-    "token": {
-      "type": "string",
-      "default": ""
-    },
-    "username": {
-      "type": "string",
-      "default": ""
+      "default": ":9981",
+      "description": "Address is the listen address. It defaults to \":9981\" (all interfaces); use 127.0.0.1:9981 to restrict access to the local host.",
+      "type": "string"
     },
     "password": {
-      "type": "string",
-      "default": ""
+      "default": "",
+      "type": "string"
+    },
+    "token": {
+      "default": "",
+      "description": "Token, when set, requires each request to present it as an \"Authorization: Bearer \u003ctoken\u003e\" header. Takes precedence over Username/Password.",
+      "type": "string"
+    },
+    "username": {
+      "default": "",
+      "description": "Username and Password, when both set, require HTTP Basic authentication.",
+      "type": "string"
     }
-  }
+  },
+  "title": "spring.pprof",
+  "type": "object"
 }

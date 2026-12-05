@@ -58,12 +58,12 @@ spring.http.server.enabled=false
 spring.hertz.server.addr=127.0.0.1:8003
 
 # 超时（命名对齐 SimpleHttpServerConfig，通过 Hertz 选项应用）。
-spring.hertz.server.readTimeout=5s
-spring.hertz.server.writeTimeout=5s
-spring.hertz.server.idleTimeout=60s
+spring.hertz.server.read-timeout=5s
+spring.hertz.server.write-timeout=5s
+spring.hertz.server.idle-timeout=60s
 
 # 请求体大小上限（字节，0 表示使用 Hertz 默认值）。
-spring.hertz.server.maxBodySize=1048576
+spring.hertz.server.max-body-size=1048576
 
 # 可选的、由 starter 提供的存活探针端点。
 spring.hertz.server.health.enabled=true
@@ -73,16 +73,16 @@ spring.hertz.server.health.path=/healthz
 spring.hertz.server.tls.enabled=false
 spring.hertz.server.tls.cert-file=
 spring.hertz.server.tls.key-file=
-spring.hertz.server.tls.ca-file==# 可选：配置后强制校验该 CA 签发的客户端证书（mTLS）。
+spring.hertz.server.tls.ca-file=# 可选：配置后强制校验该 CA 签发的客户端证书（mTLS）。
 
 # 内置中间件。Recovery、RequestID、AccessLog 默认开启；
 # CORS、Gzip、SecureHeaders 默认关闭，按需开启（见"内置中间件"）。
 spring.hertz.server.middleware.recovery.enabled=true
 spring.hertz.server.middleware.requestId.enabled=true
 spring.hertz.server.middleware.accessLog.enabled=true
-spring.hertz.server.middleware.accessLog.skipPaths=
+spring.hertz.server.middleware.accessLog.skip-paths=
 spring.hertz.server.middleware.cors.enabled=false
-spring.hertz.server.middleware.cors.allowedOrigins=
+spring.hertz.server.middleware.cors.allowed-origins=
 spring.hertz.server.middleware.gzip.enabled=false
 spring.hertz.server.middleware.gzip.level=5
 spring.hertz.server.middleware.secureHeaders.enabled=false
@@ -122,11 +122,11 @@ hertz core；RequestID/CORS/Gzip 来自 hertz-contrib；LoadTest/Tracing/Metrics
 | `loadtest` | 开 | 自实现 | 请求携带 `X-Traffic`（可配置）标记头时给请求 context 打标，下游可通过 `traffic.IsLoadTest` 分流。 |
 | `tracing` | 开 | 自实现 | 每请求一个 OTel server span；未引入 `starter-otel` 时为 no-op。 |
 | `metrics` | 开 | 自实现 | 经 OTel 全局记录请求数/时长/在途数；未引入 `starter-otel` 时为 no-op。 |
-| `requestId` | 开 | hertz-contrib/requestid | 生成/透传 `X-Request-Id`，同时写入请求 context（见 `RequestIDFromContext`）。 |
-| `accessLog` | 开 | 自实现（项目 `log` 包） | 每个请求一条结构化访问日志；4xx 记 Warn、5xx 记 Error；健康端点路径自动跳过。 |
-| `cors` | 关 | hertz-contrib/cors | 没有安全的通用默认值，需显式配置 `allowedOrigins`（或开发期用 `allowAllOrigins`）。配置非法会在启动期失败。 |
+| `request-id` | 开 | hertz-contrib/requestid | 生成/透传 `X-Request-Id`，同时写入请求 context（见 `RequestIDFromContext`）。 |
+| `access-log` | 开 | 自实现（项目 `log` 包） | 每个请求一条结构化访问日志；4xx 记 Warn、5xx 记 Error；健康端点路径自动跳过。 |
+| `cors` | 关 | hertz-contrib/cors | 没有安全的通用默认值，需显式配置 `allowed-origins`（或开发期用 `allow-all-origins`）。配置非法会在启动期失败。 |
 | `gzip` | 关 | hertz-contrib/gzip | `level`（1-9，-1=默认）。 |
-| `secureHeaders` | 关 | 自实现 | `X-Content-Type-Options`/`X-Frame-Options`/`Referrer-Policy`；HSTS 仅在启用 TLS 时生效。（hertz-contrib/secure 默认带 10 年 HSTS + SSL 重定向，故刻意不用。） |
+| `secure-headers` | 关 | 自实现 | `X-Content-Type-Options`/`X-Frame-Options`/`Referrer-Policy`；HSTS 仅在启用 TLS 时生效。（hertz-contrib/secure 默认带 10 年 HSTS + SSL 重定向，故刻意不用。） |
 | 请求体限制 | `maxBodySize>0` 时开 | 引擎选项 `WithMaxRequestBodySize` | 非中间件；超限的 413 会像普通响应一样被记录。 |
 
 顺序（最外层在前）：`LoadTest -> Recovery -> RequestID -> Tracing -> Metrics -> AccessLog

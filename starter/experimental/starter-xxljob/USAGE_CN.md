@@ -50,11 +50,11 @@ import (
 
     "go-spring.org/spring/gs"
 
-    starter "go-spring.org/starter-xxljob"
+    "go-spring.org/starter-xxljob"
 )
 
 type Service struct {
-    Executor *starter.Executor `autowire:"a"`
+    Executor *StarterXXLJob.Executor `autowire:"a"`
 }
 
 // Init 在 executor bean 注入之后、回调 server 开始服务之前注册 handler

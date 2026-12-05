@@ -70,13 +70,13 @@ import (
 
     "github.com/zeromicro/go-zero/rest"
     "go-spring.org/spring/gs"
-    gozerorest "go-spring.org/starter-go-zero/rest"
+    "go-spring.org/starter-go-zero/rest"
 )
 
 func init() {
     // 恰好提供一个 HandlerRegister bean。rest.Server 归 starter 所有；
     // 你只往上面挂路由（AddRoute / rest.WithJwt / …… 均为 go-zero API）。
-    gs.Provide(func() gozerorest.HandlerRegister {
+    gs.Provide(func() StarterGoZeroREST.HandlerRegister {
         return func(server *rest.Server) {
             server.AddRoute(rest.Route{
                 Method:  http.MethodGet,
@@ -103,13 +103,13 @@ import (
     "google.golang.org/grpc"
     "google.golang.org/grpc/health"
     healthpb "google.golang.org/grpc/health/grpc_health_v1"
-    gozerozrpc "go-spring.org/starter-go-zero/zrpc"
+    "go-spring.org/starter-go-zero/zrpc"
 )
 
 func init() {
     // 恰好提供一个 ServiceRegister bean；starter 构建 *grpc.Server 后回调它，
     // 在上面注册你 pb 生成的服务。
-    gs.Provide(func() gozerozrpc.ServiceRegister {
+    gs.Provide(func() StarterGoZeroZRPC.ServiceRegister {
         return func(s *grpc.Server) {
             healthpb.RegisterHealthServer(s, health.NewServer())
         }
@@ -328,15 +328,15 @@ tag 核实）。
 
 | Bean | 类型 | 说明 |
 |------|------|------|
-| REST server | `*StarterGoZeroRest.RestServer`，导出为 `gs.Server` | 仅当 `...rest.server.port` 配置时存在。 |
-| gRPC server | `*StarterGoZeroZrpc.ZrpcServer`，导出为 `gs.Server` | 仅当 `...zrpc.server.listen-on` 配置时存在。 |
+| REST server | `*StarterGoZeroREST.RestServer`，导出为 `gs.Server` | 仅当 `...rest.server.port` 配置时存在。 |
+| gRPC server | `*StarterGoZeroZRPC.ZrpcServer`，导出为 `gs.Server` | 仅当 `...zrpc.server.listen-on` 配置时存在。 |
 
 ### 4.2 你必须提供的 bean（每个家族）
 
 | 家族 | bean 类型 | 典型写法 |
 |------|-----------|----------|
-| rest | `StarterGoZeroRest.HandlerRegister = func(*rest.Server)` | `server.AddRoute(rest.Route{...})` |
-| zrpc | `StarterGoZeroZrpc.ServiceRegister = func(*grpc.Server)` | `pb.RegisterGreeterServer(s, svc)` |
+| rest | `StarterGoZeroREST.HandlerRegister = func(*rest.Server)` | `server.AddRoute(rest.Route{...})` |
+| zrpc | `StarterGoZeroZRPC.ServiceRegister = func(*grpc.Server)` | `pb.RegisterGreeterServer(s, svc)` |
 
 不可空 autowire：零 bean → 容器失败；同型两个 → 歧义失败。各家族恰好一个。
 starter 永远不知道你的路由表或 pb 类型。

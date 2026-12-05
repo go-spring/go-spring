@@ -69,8 +69,8 @@ type InnerQuery interface {
 }
 
 // RawQuery is the adapter layer at the tail of a query's chain: it reads the
-// builder's CURRENT *gocql.Query (WithContext replaces the embedded object, so
-// a pointer captured at construction would go stale) and executes the terminal
+// builder's CURRENT *gocql.Query (WithContext replaces the raw object, so a
+// pointer captured at construction would go stale) and executes the terminal
 // call with the context the layers above derived. It holds no resource of its
 // own — see [InnerQuery] for why its Release is a pass-through.
 type RawQuery struct {
@@ -86,27 +86,27 @@ func NewRawQuery(q *Query) *RawQuery { return &RawQuery{q: q} }
 func (r *RawQuery) Release(bool) error { return nil }
 
 func (r *RawQuery) Exec(ctx context.Context) error {
-	return r.q.Query.WithContext(ctx).Exec()
+	return r.q.raw.WithContext(ctx).Exec()
 }
 
 func (r *RawQuery) Iter(ctx context.Context) *gocql.Iter {
-	return r.q.Query.WithContext(ctx).Iter()
+	return r.q.raw.WithContext(ctx).Iter()
 }
 
 func (r *RawQuery) Scan(ctx context.Context, dest ...any) error {
-	return r.q.Query.WithContext(ctx).Scan(dest...)
+	return r.q.raw.WithContext(ctx).Scan(dest...)
 }
 
 func (r *RawQuery) ScanCAS(ctx context.Context, dest ...any) (bool, error) {
-	return r.q.Query.WithContext(ctx).ScanCAS(dest...)
+	return r.q.raw.WithContext(ctx).ScanCAS(dest...)
 }
 
 func (r *RawQuery) MapScan(ctx context.Context, m map[string]any) error {
-	return r.q.Query.WithContext(ctx).MapScan(m)
+	return r.q.raw.WithContext(ctx).MapScan(m)
 }
 
 func (r *RawQuery) MapScanCAS(ctx context.Context, m map[string]any) (bool, error) {
-	return r.q.Query.WithContext(ctx).MapScanCAS(m)
+	return r.q.raw.WithContext(ctx).MapScanCAS(m)
 }
 
 // GuardQuery is the guarded layer: it builds each terminal call's semantic
@@ -242,16 +242,22 @@ func isClientQueryError(err error) bool {
 	}
 }
 
-// Query wraps a *gocql.Query so its execution methods (Exec, Iter, Scan,
-// ScanCAS, MapScan, MapScanCAS) run through the per-query [InnerQuery] chain
-// instead of the raw statement. All other gocql.Query methods (Consistency,
-// PageSize, Idempotent, ...) promote unchanged through the embedding; note
-// that the promoted configurators return the embedded *gocql.Query, so calling
-// them after execution methods (or storing the result as a *gocql.Query)
-// drops the chain — configure the wrapper's own methods (WithContext, Bind) to
-// stay on the guarded path.
+// Query is the guarded statement builder every Client.Query/Bind call
+// returns: its execution methods (Exec, Iter, Scan, ScanCAS, MapScan,
+// MapScanCAS) run through the per-query [InnerQuery] chain instead of the raw
+// statement. Nothing is embedded — an embedded *gocql.Query would promote the
+// raw Exec/Iter and every configurator would hand back the raw type, so a
+// chain of Consistency(...).PageSize(...).Exec() would slip off the guard
+// without a sign. The configurators are therefore forwarded here and each
+// returns the wrapper, so chaining stays guarded; the sub-APIs this type does
+// not forward are reached through [Query.Raw], which is neither governed nor
+// observed.
+//
+// [InnerQuery] stays embedded on purpose: it is the chain the terminal calls
+// run through, not a driver method.
 type Query struct {
-	*gocql.Query
+	// raw is the driver statement the adapter layer executes (see [RawQuery]).
+	raw *gocql.Query
 	// InnerQuery is the chain this statement's terminal calls run through;
 	// reorganize it by wrapping the head in a layer of your own (see
 	// [InnerQuery]). Build-time only — write it before the statement executes.
@@ -260,19 +266,130 @@ type Query struct {
 	stmt string
 }
 
-// WithContext attaches ctx to the query (the executor may derive a per-attempt
+// Raw returns the underlying driver statement. Calls on it bypass governance
+// and observability entirely.
+func (q *Query) Raw() *gocql.Query { return q.raw }
+
+// WithContext attaches ctx to the query (the executor derives the per-attempt
 // timeout from it) and stays on the guarded wrapper.
 func (q *Query) WithContext(ctx context.Context) *Query {
-	q.Query = q.Query.WithContext(ctx)
+	q.raw = q.raw.WithContext(ctx)
 	return q
 }
 
-// Bind shadows the embedded configurator so chaining stays on the guarded
-// wrapper.
+// Bind binds positional values and stays on the guarded wrapper.
 func (q *Query) Bind(v ...any) *Query {
-	q.Query = q.Query.Bind(v...)
+	q.raw = q.raw.Bind(v...)
 	return q
 }
+
+// Consistency sets the consistency level and stays on the guarded wrapper.
+func (q *Query) Consistency(c gocql.Consistency) *Query {
+	q.raw = q.raw.Consistency(c)
+	return q
+}
+
+// SerialConsistency sets the serial consistency level and stays on the
+// guarded wrapper.
+func (q *Query) SerialConsistency(c gocql.SerialConsistency) *Query {
+	q.raw = q.raw.SerialConsistency(c)
+	return q
+}
+
+// CustomPayload sets the custom payload and stays on the guarded wrapper.
+func (q *Query) CustomPayload(p map[string][]byte) *Query {
+	q.raw = q.raw.CustomPayload(p)
+	return q
+}
+
+// Trace sets the tracer and stays on the guarded wrapper.
+func (q *Query) Trace(trace gocql.Tracer) *Query {
+	q.raw = q.raw.Trace(trace)
+	return q
+}
+
+// Observer sets the query observer and stays on the guarded wrapper.
+func (q *Query) Observer(observer gocql.QueryObserver) *Query {
+	q.raw = q.raw.Observer(observer)
+	return q
+}
+
+// PageSize sets the page size and stays on the guarded wrapper.
+func (q *Query) PageSize(n int) *Query {
+	q.raw = q.raw.PageSize(n)
+	return q
+}
+
+// Prefetch sets the prefetch fraction and stays on the guarded wrapper.
+func (q *Query) Prefetch(p float64) *Query {
+	q.raw = q.raw.Prefetch(p)
+	return q
+}
+
+// DefaultTimestamp toggles the driver's default timestamp and stays on the
+// guarded wrapper.
+func (q *Query) DefaultTimestamp(enable bool) *Query {
+	q.raw = q.raw.DefaultTimestamp(enable)
+	return q
+}
+
+// WithTimestamp sets the write timestamp and stays on the guarded wrapper.
+func (q *Query) WithTimestamp(timestamp int64) *Query {
+	q.raw = q.raw.WithTimestamp(timestamp)
+	return q
+}
+
+// RoutingKey sets the routing key and stays on the guarded wrapper.
+func (q *Query) RoutingKey(routingKey []byte) *Query {
+	q.raw = q.raw.RoutingKey(routingKey)
+	return q
+}
+
+// RetryPolicy sets gocql's own retry policy and stays on the guarded wrapper.
+// This is the driver's per-attempt retry, below the governance rounds.
+func (q *Query) RetryPolicy(r gocql.RetryPolicy) *Query {
+	q.raw = q.raw.RetryPolicy(r)
+	return q
+}
+
+// SetSpeculativeExecutionPolicy sets gocql's speculative execution policy.
+func (q *Query) SetSpeculativeExecutionPolicy(sp gocql.SpeculativeExecutionPolicy) {
+	q.raw.SetSpeculativeExecutionPolicy(sp)
+}
+
+// Idempotent marks the statement idempotent and stays on the guarded wrapper.
+func (q *Query) Idempotent(value bool) *Query {
+	q.raw = q.raw.Idempotent(value)
+	return q
+}
+
+// PageState sets the paging state and stays on the guarded wrapper.
+func (q *Query) PageState(state []byte) *Query {
+	q.raw = q.raw.PageState(state)
+	return q
+}
+
+// NoSkipMetadata forces the result metadata to be sent and stays on the
+// guarded wrapper.
+func (q *Query) NoSkipMetadata() *Query {
+	q.raw = q.raw.NoSkipMetadata()
+	return q
+}
+
+// Keyspace returns the keyspace the statement targets.
+func (q *Query) Keyspace() string { return q.raw.Keyspace() }
+
+// Table returns the table the statement targets.
+func (q *Query) Table() string { return q.raw.Table() }
+
+// GetRoutingKey returns the routing key.
+func (q *Query) GetRoutingKey() ([]byte, error) { return q.raw.GetRoutingKey() }
+
+// IsIdempotent reports whether the statement is marked idempotent.
+func (q *Query) IsIdempotent() bool { return q.raw.IsIdempotent() }
+
+// GetConsistency returns the statement's consistency level.
+func (q *Query) GetConsistency() gocql.Consistency { return q.raw.GetConsistency() }
 
 // Exec executes the statement synchronously through the chain. On rejection
 // (rate-limit or open circuit) the statement is never attempted.
@@ -306,11 +423,6 @@ func (q *Query) MapScanCAS(m map[string]any) (bool, error) {
 	return q.InnerQuery.MapScanCAS(q.context(), m)
 }
 
-// context returns the query's context, defaulting to background when none was
-// attached (mirroring gocql's own fallback).
-func (q *Query) context() context.Context {
-	if c := q.Query.Context(); c != nil {
-		return c
-	}
-	return context.Background()
-}
+// context returns the query's context; gocql already defaults to background
+// when none was attached.
+func (q *Query) context() context.Context { return q.raw.Context() }

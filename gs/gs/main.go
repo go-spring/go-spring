@@ -28,7 +28,6 @@ import (
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
-
 	"go-spring.org/gs/cmd"
 	"go-spring.org/gs/internal/claude"
 	"go-spring.org/gs/internal/logfmt"

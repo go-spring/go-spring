@@ -18,7 +18,7 @@ package StarterEtcd
 
 import (
 	"context"
-	"time"
+	"strings"
 
 	"go-spring.org/stdlib/errutil"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -36,27 +36,50 @@ import (
 // API surface, not a domain model. A lease session runs its own renewal loop
 // inside the SDK, so a wrapper cannot see inside one — that is [Client.NewSession]'s
 // documented escape hatch.
+//
+// Per-call SDK errors are returned VERBATIM: only this layer's own boundaries
+// ([ClientParam], [Client.Probe]) add context. The capability layer is the one
+// that knows what a call means (register, resolve, ...) and wraps it there —
+// don't grow per-call annotations here.
 type Client struct {
 	raw *clientv3.Client
 }
 
-// New builds the SDK-backed [Client] from s. Construction is LAZY: clientv3
-// dials on first use, so success here only says the settings are well-formed.
-// Callers that want fail-fast startup call [Client.Probe] next.
-func New(s Settings) (*Client, error) {
+// ClientParam translates s into the SDK's clientv3.Config. It touches no
+// network — not even a TLS handshake; the TLS material is only LOADED here.
+//
+// This is also the boundary for a DIRECTLY built Settings: an empty endpoint
+// list is rejected here. The binding path already rejects it (see [Settings]),
+// so this guards literal callers only. A disabled TLS block maps to a nil
+// *tls.Config, keeping the SDK's plaintext default.
+func ClientParam(s Settings) (clientv3.Config, error) {
+	if len(s.Endpoints) == 0 {
+		return clientv3.Config{}, errutil.Explain(nil, "etcd: endpoints is required (host:port, comma-separated for a cluster)")
+	}
 	tlsCfg, err := s.TLS.BuildClient()
 	if err != nil {
-		return nil, errutil.Explain(err, "etcd: build TLS")
+		return clientv3.Config{}, errutil.Explain(err, "etcd: build TLS")
 	}
-	raw, err := clientv3.New(clientv3.Config{
+	return clientv3.Config{
 		Endpoints:   s.Endpoints,
 		Username:    s.Username,
 		Password:    s.Password,
 		DialTimeout: s.DialTimeout,
 		TLS:         tlsCfg,
-	})
+	}, nil
+}
+
+// New builds the SDK-backed [Client] from s. Construction is LAZY: clientv3
+// dials on first use, so success here only says the settings passed
+// [ClientParam]. Callers that want fail-fast startup call [Client.Probe] next.
+func New(s Settings) (*Client, error) {
+	param, err := ClientParam(s)
 	if err != nil {
-		return nil, errutil.Explain(err, "etcd: create client for %v failed", s.Endpoints)
+		return nil, err
+	}
+	raw, err := clientv3.New(param)
+	if err != nil {
+		return nil, errutil.Explain(err, "etcd: create client for %s failed", strings.Join(s.Endpoints, ","))
 	}
 	return &Client{raw: raw}, nil
 }
@@ -106,13 +129,13 @@ func (c *Client) NewSession(ttl int) (*concurrency.Session, error) {
 	return concurrency.NewSession(c.raw, concurrency.WithTTL(ttl))
 }
 
-// Probe checks that a cluster member answers within timeout — the fail-fast
-// startup check a capability starter runs when its `ping` switch is on. A
-// Status call against one endpoint proves the credentials and TLS material
-// work, so a bad configuration surfaces at boot rather than on first use.
-func (c *Client) Probe(ctx context.Context, endpoint string, timeout time.Duration) error {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
+// Probe checks that a cluster member answers — the fail-fast startup check a
+// capability starter runs when its `ping` switch is on. A Status call against
+// one endpoint proves the credentials and TLS material work, so a bad
+// configuration surfaces at boot rather than on first use. It sets no timeout
+// of its own: the caller owns the deadline through ctx (a startup caller
+// derives it from its own `ping-timeout` key).
+func (c *Client) Probe(ctx context.Context, endpoint string) error {
 	if _, err := c.raw.Status(ctx, endpoint); err != nil {
 		return errutil.Explain(err, "etcd: startup probe failed for %s", endpoint)
 	}

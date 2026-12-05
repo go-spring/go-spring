@@ -76,7 +76,7 @@ func newPrometheus(cfg metric.MetricsConfig) (sdkmetric.Reader, *metric.PromServ
 // through setupMetrics rather than being swallowed — the dedicated server would
 // otherwise appear healthy while /metrics is dead. The server runs on its own
 // listener (decoupled from any component's transport), mirroring the dedicated
-// :9090 the dubbo/kratos examples expose. The same handler is also contributed
+// scrape endpoint the backend examples expose. The same handler is also contributed
 // to the actuator (see NewEndpoint), so this dedicated server is optional and
 // skipped when port<=0.
 func serveMetrics(addr, path string, handler http.Handler) (*http.Server, error) {

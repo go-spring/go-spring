@@ -32,7 +32,7 @@
 // for every default luohua provides there is an explicit seam (a config key, a
 // Register* driver registry, or an OnMissingBean default) through which a user
 // who adopts the standard component but wants to customise here can do so.
-package luohua
+package StarterLuohua
 
 import (
 	"context"

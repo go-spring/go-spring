@@ -17,8 +17,6 @@
 package registration
 
 import (
-	"go-spring.org/cloud/discovery"
-
 	"bytes"
 	"context"
 	"errors"
@@ -27,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"go-spring.org/cloud/discovery"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"

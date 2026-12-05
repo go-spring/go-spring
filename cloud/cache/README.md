@@ -60,6 +60,30 @@ if errors.Is(err, cache.ErrMiss) {
 }
 ```
 
+### Read-through with coalescing
+
+`Load` packages that fall-through for a typed value and coalesces concurrent
+misses: on a hot key expiring under load, one caller queries the source and the
+rest wait for its result instead of each querying too. The coalescing state
+lives on the `Cache` bean itself, so there is no second object to construct or
+inject — inject the cache and call the function.
+
+```go
+u, err := cache.Load(ctx, c, "user:42", 300, func(ctx context.Context) (User, error) {
+    return loadFromSource(ctx, 42)
+})
+```
+
+The limits are part of the contract: coalescing is per key, per `Cache`, per
+process — it is in-flight only and keeps no local copy of the value, so it is
+not a second cache tier. A failed load writes nothing (no negative caching),
+and the error is shared by every waiter. A successful load whose cache write
+then fails still returns the value — the store is best-effort, and the failed
+set is what the cache's own metrics record. A cached value that cannot be
+decoded is treated as a miss: it is evicted and the source is queried again,
+so one corrupt entry cannot fail every read. There is no refresh-ahead: the
+backend seam exposes no remaining TTL.
+
 ### TTL semantics
 
 The ttl is a whole number of seconds; a non-positive value means the entry does

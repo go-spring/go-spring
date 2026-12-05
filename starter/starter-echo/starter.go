@@ -22,16 +22,24 @@ import (
 	"net"
 	"net/http"
 
-	"go-spring.org/cloud/governance"
-
 	"github.com/labstack/echo/v4"
+	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 )
 
 func init() {
+	// Component declares what this starter contributes. It is a server starter:
+	// the prefix names its own listener config, and the exported bean is the
+	// framework gs.Server seam.
+	starter.Component("echo",
+		starter.Kind("echo"),
+		starter.Claims("${spring.echo.server}", ""),
+		starter.Config[Config](),
+	)
 	gs.Provide(
 		NewSimpleEchoServer,
 		gs.IndexArg(1, gs.TagArg("?")), // nullable EngineMiddleware outer hook

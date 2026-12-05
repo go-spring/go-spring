@@ -23,7 +23,7 @@ go get go-spring.org/starter-trpc
 ### 1. Import the `starter-trpc` package
 
 ```go
-import StarterTrpc "go-spring.org/starter-trpc"
+import StarterTRPC "go-spring.org/starter-trpc"
 ```
 
 ### 2. Configure the tRPC server
@@ -38,12 +38,12 @@ spring.trpc.server.service.name=trpc.helloworld.greet.GreetService
 
 ### 3. Register your service
 
-Wrap the generated `xxx.RegisterXxxServiceService` in a `StarterTrpc.ServiceRegister` bean — the
+Wrap the generated `xxx.RegisterXxxServiceService` in a `StarterTRPC.ServiceRegister` bean — the
 starter builds the `*server.Server` and calls this to bind your handler, so it
 never depends on generated code:
 
 ```go
-gs.Provide(func() StarterTrpc.ServiceRegister {
+gs.Provide(func() StarterTRPC.ServiceRegister {
     return func(s *server.Server) {
         greet.RegisterGreetServiceService(s, &GreetServiceImpl{})
     }

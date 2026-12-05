@@ -19,7 +19,7 @@ package StarterLockConsul
 import (
 	"time"
 
-	consulstarter "go-spring.org/starter-consul"
+	StarterConsul "go-spring.org/starter-consul"
 )
 
 // Config binds one Consul-backed distributed-lock instance under
@@ -36,14 +36,28 @@ type Config struct {
 	Backend string `value:"${backend}" expr:"$ == 'consul'"`
 
 	// Settings carries address / scheme / token / datacenter / namespace /
-	// tls.*, bound flat beside the capability's own keys. TLS.Enabled implies
-	// the https scheme unless a non-http scheme is named.
-	consulstarter.Settings
+	// tls.*, bound flat beside the capability's own keys.
+	// TLS.Enabled implies the https scheme unless a non-http scheme is named.
+	StarterConsul.Settings
 
 	// TTL is the session TTL that Consul auto-renews behind api.Lock. Consul
 	// requires it in the [10s, 86400s] range; values outside that range are
 	// clamped at startup. Defaults to 30s.
 	TTL time.Duration `value:"${ttl:=30s}"`
+
+	// Ping enables the startup connectivity probe: when true the constructor
+	// probes the agent once and fails startup if it is unreachable, surfacing
+	// misconfiguration early. Default is false: an
+	// agent that is not up yet must not block the application from starting;
+	// connectivity problems surface on first use instead. Set true to restore
+	// fail-fast behaviour.
+	Ping bool `value:"${ping:=false}"`
+
+	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
+	// covers what ONE probe pays - dial, TLS handshake, auth and a trivial
+	// request - so raise it only for a genuinely slow handshake; a server that
+	// is not up yet is a reason to leave Ping off, not a longer wait.
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
 
 	// KeyPrefix is prepended to every lock key so that many applications can
 	// share one Consul cluster without colliding on flat keys. Defaults to

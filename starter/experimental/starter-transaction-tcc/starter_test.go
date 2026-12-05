@@ -21,6 +21,7 @@ import (
 	"errors"
 	"testing"
 
+	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/cloud/experimental/transaction/tcc"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -59,14 +60,15 @@ func TestCoordinator_DrivesTCCWithoutTracer(t *testing.T) {
 
 func TestRecoveryRunner_ConfirmsPendingCommit(t *testing.T) {
 	ctx := context.Background()
-	store := &tcc.MemoryStore{}
+	store := &transaction.MemoryStore{}
 	// A transaction that crashed after recording the commit decision.
-	assert.Error(t, store.Save(ctx, "tx-2", tcc.Snapshot{
-		ID:         "tx-2",
-		Method:     "OrderService.Place",
-		Status:     tcc.StatusConfirming,
-		Tried:      []string{"a"},
-		TryResults: map[string]any{"a": "tok:a"},
+	assert.Error(t, store.Save(ctx, transaction.Log{
+		ID:      "tx-2",
+		Mode:    transaction.ModeTCC,
+		Method:  "OrderService.Place",
+		Status:  int(tcc.StatusConfirming),
+		Done:    []string{"a"},
+		Results: map[string]any{"a": "tok:a"},
 	})).Nil()
 
 	reg := tcc.NewParticipantRegistry()
@@ -84,15 +86,15 @@ func TestRecoveryRunner_ConfirmsPendingCommit(t *testing.T) {
 	assert.Slice(t, confirmed).Equal([]string{"a"})
 	assert.Slice(t, cancelled).Equal([]string(nil))
 	// Committed transactions delete their log.
-	_, loadErr := store.Load(ctx, "tx-2")
+	_, loadErr := store.Load(ctx, transaction.ModeTCC, "tx-2")
 	assert.Error(t, loadErr).Matches("not found")
 }
 
 func TestRecoveryRunner_NoOpWhenNothingPending(t *testing.T) {
-	coord, err := tcc.NewCoordinator(tcc.WithStore(&tcc.MemoryStore{}))
+	coord, err := tcc.NewCoordinator(tcc.WithStore(&transaction.MemoryStore{}))
 	assert.That(t, err).Nil()
 	r := &recoveryRunner{
-		Store:    &tcc.MemoryStore{},
+		Store:    &transaction.MemoryStore{},
 		Registry: tcc.NewParticipantRegistry(),
 		Coord:    coord,
 	}

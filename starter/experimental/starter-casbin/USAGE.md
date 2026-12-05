@@ -86,7 +86,7 @@ import (
     fileadapter "github.com/casbin/casbin/v2/persist/file-adapter"
     "go-spring.org/spring/gs"
 
-    StarterCasbin "go-spring.org/starter-casbin"
+    "go-spring.org/starter-casbin"
     _ "go-spring.org/starter-casbin"
 )
 
@@ -146,7 +146,7 @@ spring.casbin.rbac.watcher=local
 # Dependency-free alternative to adapter=: plain file-backed policy.
 # spring.casbin.rbac.policy=./conf/policy.csv
 # Persist AddPolicy/RemovePolicy back to storage (default true).
-spring.casbin.rbac.autoSave=true
+spring.casbin.rbac.auto-save=true
 ```
 
 **Verify** (from `example/`, which self-asserts all of this in `runTest`):
@@ -227,7 +227,7 @@ names the implementation; every entry is an instance, with no `backend` discrimi
 | `policy` | string | `""` | File-backed policy, used only when `adapter` is empty (`newEnforcer`). **Mutually exclusive with `adapter`** — setting both fails startup. | Empty with no adapter → enforcer starts with an **empty policy** — everything denied, no startup error (value tag cannot express conditional-required). |
 | `adapter` | string | `""` | **Bean name** of the `persist.Adapter` injected into the enforcer (via `adapterArg` → `gs.TagArg`). | Bean not provided → fail-fast startup injection error for that name. |
 | `watcher` | string | `""` | **Bean name** of the `persist.Watcher` (via `watcherArg`); wires `SetWatcher` + reload callback; closed at shutdown by `destroyEnforcer`. | Bean not provided → fail-fast startup injection error. |
-| `autoSave` | bool | `true` | Passed to `e.EnableAutoSave` — whether `AddPolicy`/`RemovePolicy` persist back to the adapter/policy file. | `false` + expecting persistence → mutations vanish on reload. |
+| `auto-save` | bool | `true` | Passed to `e.EnableAutoSave` — whether `AddPolicy`/`RemovePolicy` persist back to the adapter/policy file. | `false` + expecting persistence → mutations vanish on reload. |
 
 ⚠ Coupling: `adapter` and `policy` are mutually exclusive storage selections — configuring both
 is a fail-fast startup error (`casbin: `policy` and `adapter` are mutually exclusive`). ⚠
@@ -284,7 +284,7 @@ indicator, no metrics — see §6.
 | Changed `policy` file but decisions unchanged | Policy is loaded once at construction; no watcher configured | Call `LoadPolicy()` on the bean, or configure a watcher for hot reload. |
 | Boot fails: `policy` and `adapter` are mutually exclusive | Both `policy` and `adapter` configured | Pick one storage source; drop the other key. |
 | Multi-instance: one instance's policy changes don't propagate | Watcher callback reloads, but only on an explicit `Update()` signal from the mutating peer | Ensure the mutating instance calls `watcher.Update()` after `SavePolicy`/`AddPolicy` (upstream watcher semantics). |
-| `AddPolicy` returns ok but data lost after restart | `autoSave=false` | Set `spring.casbin.<name>.autoSave=true` or call `SavePolicy()` explicitly. |
+| `AddPolicy` returns ok but data lost after restart | `autoSave=false` | Set `spring.casbin.<name>.auto-save==true` or call `SavePolicy()` explicitly. |
 | Bean not built in prod, works in tests | Service not root-reachable (no Export/injector) | `gs.Provide(&S{}).Export(gs.As[gs.Rooter]())` — see memory note on root-reachable beans. |
 
 ## 6. Design Health

@@ -260,6 +260,7 @@ prefix check); every block is bound via `BindEach` and, when `ping=true`, probed
 | `key-prefix` | string | `/services/` | Prepended to every key (read AND write share it). ⚠ must equal the block the consumer cites — the coupling is documented but never validated. | mismatch → provider registers, consumers resolve nothing, both "succeed" |
 | `tls.*` | security | off | Shared `cloud/security` block: `enabled`, `cert-file`, `key-file`, `ca-file`, `server-name`, `insecure-skip-verify`. | wrong CA → (with `ping=true`) startup probe failure |
 | `ping` | bool | false | Probes the cluster once at construction (`Status` on `endpoints[0]`) and fails startup if unreachable. Off by default so a cluster that is not up yet does not block boot; connectivity surfaces on first use. | — |
+| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `health` | bool | true | Contributes a `health.Indicator` bean named `discovery-etcd:<name>` probing `endpoints[0]` (same check as the startup probe). Only instantiated when a collector (e.g. starter-actuator) autowires it. | `false` → the cluster's health is invisible to readiness probes |
 
 Two blocks = two centers = dual registration (the discoveryServer registers into both). Mixing

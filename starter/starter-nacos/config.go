@@ -17,19 +17,24 @@
 package StarterNacos
 
 import (
+	"time"
+
 	"go-spring.org/cloud/security"
 )
 
 // Settings is the Nacos server connection block shared by every Nacos-backed
-// starter. Embed it ANONYMOUSLY in a capability starter's config struct:
-// anonymous embedding binds these fields at the enclosing block's level, so
-// the property keys stay what they have always been (`server`, `namespace`,
-// ...) rather than nesting under an extra name.
+// starter. Embed it ANONYMOUSLY in a capability starter's config struct so the
+// keys bind flat beside the capability's own (`server`, `namespace`, ...)
+// instead of nesting under an extra name.
+//
+// Only `server` is required; every other key is optional with a safe default.
 type Settings struct {
-	// Server is the Nacos server address, host:port, e.g. "127.0.0.1:8848".
-	// Required: setting it is what activates the starter (fail-loud opt-in, no
-	// silent localhost).
-	Server string `value:"${server}" expr:"$ != ''"`
+	// Servers lists the Nacos server addresses, host:port each. The property key
+	// is `server` and takes one address or a comma-separated list (Go-Spring's
+	// list binding), so a single node and a cluster share the same key.
+	// Required: a missing or empty key fails at binding time — fail-loud, never
+	// a silent localhost.
+	Servers []string `value:"${server}" expr:"len($) > 0"`
 
 	// Namespace is the Nacos namespace id; empty uses "public".
 	Namespace string `value:"${namespace:=}"`
@@ -39,10 +44,27 @@ type Settings struct {
 	Username string `value:"${username:=}"`
 	Password string `value:"${password:=}"`
 
-	// TimeoutMs bounds each Nacos API call (the SDK speaks milliseconds),
-	// including a capability's startup probe when its `ping` switch is on. A
-	// capability that exposes its own timeout key copies it in here.
-	TimeoutMs uint64 `value:"${timeout-ms:=5000}"`
+	// Timeout bounds each Nacos API call, including a capability's startup
+	// probe when its `ping` switch is on. The SDK speaks milliseconds;
+	// [ClientParam] does the conversion, the key stays a duration like every
+	// other timeout in the framework.
+	Timeout time.Duration `value:"${timeout:=5s}"`
+
+	// Scheme / ContextPath / GRPCPort are server-level options applied to every
+	// address in Servers. Empty (or 0) keeps the SDK default — http, /nacos, and
+	// server port + 1000 — so leaving them out changes nothing. Set them behind
+	// a gateway, reverse proxy, or explicit port map.
+	Scheme      string `value:"${scheme:=}"`
+	ContextPath string `value:"${context-path:=}"`
+	GRPCPort    uint64 `value:"${grpc-port:=0}"`
+
+	// LogDir / CacheDir point the SDK's own files somewhere writable; empty
+	// keeps the SDK default (./log and ./cache under the process working
+	// directory, which may be read-only in a container). LogLevel is one of
+	// debug / info / warn / error; empty means info.
+	LogDir   string `value:"${log-dir:=}"`
+	CacheDir string `value:"${cache-dir:=}"`
+	LogLevel string `value:"${log-level:=}"`
 
 	// TLS configures optional transport-layer security for a TLS-enabled Nacos
 	// server. Off by default. Uses the shared spring/cloud/security block so

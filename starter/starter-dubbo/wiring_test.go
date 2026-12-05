@@ -25,7 +25,7 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/spring/gs"
-	mapconfig "go-spring.org/starter-dubbo/internal/mapconfig"
+	"go-spring.org/starter-dubbo/internal/mapconfig"
 )
 
 // KNOWN BUG (recorded, not fixed here): DubboProtocol.Params is

@@ -80,7 +80,7 @@ func detailAttrs(op chain.Operation) []attribute.KeyValue {
 // prefix, the db.* labels and the family access-log tag.
 func TestOperationDeclaresFamilyVocabulary(t *testing.T) {
 	c := newTestClient()
-op := c.operation(context.Background(), c.NewCommand("get", "user:42"))
+	op := c.operation(context.Background(), c.NewCommand("get", "user:42"))
 	assert.String(t, op.Request.Action).Equal("get")
 	assert.String(t, op.Observe.Metric.Name).Equal("db.client")
 	assert.String(t, attrsLine(op.Observe.Metric.Attrs)).Equal("db.system=redis,db.operation=get")
@@ -93,7 +93,7 @@ op := c.operation(context.Background(), c.NewCommand("get", "user:42"))
 // without bound.
 func TestOperationKeyStaysOutOfLabels(t *testing.T) {
 	c := newTestClient()
-op := c.operation(context.Background(), c.NewCommand("get", "user:42"))
+	op := c.operation(context.Background(), c.NewCommand("get", "user:42"))
 	for _, a := range op.Observe.Metric.Attrs {
 		assert.That(t, string(a.Key) == "db.statement").False()
 	}
@@ -187,7 +187,9 @@ func (p *releasingPicker) Release() { p.released = true }
 // can drive both the success and failure halves of the probe road. Pointer
 // receivers throughout: the client holds the terminal by interface, and a
 // value copy would freeze the closure at construction.
-type probeTerminal struct{ do func(addr string, b *CmdBase) error }
+type probeTerminal struct {
+	do func(addr string, b *CmdBase) error
+}
 
 func (p *probeTerminal) Do(_ context.Context, addr string, b *CmdBase) error {
 	return p.do(addr, b)

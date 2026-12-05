@@ -128,6 +128,7 @@ Each mailer under `spring.mail.<name>` reads the following properties:
 | `from` | `` | Default sender used when a `Message` sets no `From`. |
 | `timeout` | `10s` | Bounds the startup probe and each send's dial. |
 | `ping` | `false` | Dial the server once at startup to catch a bad config early. |
+| `ping-timeout` | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. |
 | `tls.mode` | `starttls` | Transport security: `starttls`/`tls`/`none`. |
 | `tls.insecure-skip-verify` | `false` | Disable certificate verification (testing only). |
 

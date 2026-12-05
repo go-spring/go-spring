@@ -3,10 +3,9 @@
 package converter
 
 import (
-	"strconv"
-
 	"GS_PROJECT_MODULE/idl/kratos-http/pb"
 	"GS_PROJECT_MODULE/internal/application/order/dto"
+	"strconv"
 )
 
 // FromKratosHttpCreateOrderReq converts a kratoshttp pb CreateOrderReq to an

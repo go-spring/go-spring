@@ -250,6 +250,7 @@ type instanceStatus struct {
 	Readiness  string            `json:"readiness"`
 	Startup    string            `json:"startup"`
 	Components []componentStatus `json:"components,omitempty"`
+	Catalog    []catalogEntry    `json:"catalog,omitempty"`
 	GoVersion  string            `json:"go,omitempty"`
 	Module     string            `json:"module,omitempty"`
 	Version    string            `json:"version,omitempty"`
@@ -263,6 +264,16 @@ type componentStatus struct {
 	Name   string `json:"name"`
 	Status string `json:"status"`
 	Error  string `json:"error,omitempty"`
+}
+
+// catalogEntry is one starter.Component declaration reported by the target's
+// /components endpoint. It is the declared catalog, distinct from the runtime
+// readiness indicators above.
+type catalogEntry struct {
+	Name     string   `json:"name"`
+	Kind     string   `json:"kind,omitempty"`
+	Claims   []string `json:"claims,omitempty"`
+	Provides []string `json:"provides,omitempty"`
 }
 
 // pollOne fetches the four actuator endpoints for a single instance. Each call
@@ -349,6 +360,45 @@ func (s *Server) pollOne(ctx context.Context, base string, timeout time.Duration
 			if v, ok := b["time"].(string); ok {
 				out.BuildTime = v
 			}
+		}
+	}
+
+	// /components — the starter.Component catalog. Best-effort like /info: an
+	// actuator without the endpoint, or a non-gs target, is not an error.
+	if body, err := s.getJSON(ctx, base+"/components", timeout); err == nil {
+		if raw, ok := body["components"].([]any); ok {
+			for _, item := range raw {
+				m, _ := item.(map[string]any)
+				name, _ := m["name"].(string)
+				if name == "" {
+					continue
+				}
+				e := catalogEntry{Name: name}
+				e.Kind, _ = m["kind"].(string)
+				if claims, ok := m["claims"].([]any); ok {
+					for _, c := range claims {
+						cm, _ := c.(map[string]any)
+						prefix, _ := cm["prefix"].(string)
+						if prefix == "" {
+							continue
+						}
+						if backend, _ := cm["backend"].(string); backend != "" {
+							e.Claims = append(e.Claims, prefix+" (backend="+backend+")")
+						} else {
+							e.Claims = append(e.Claims, prefix)
+						}
+					}
+				}
+				if provides, ok := m["provides"].([]any); ok {
+					for _, p := range provides {
+						if s, ok := p.(string); ok {
+							e.Provides = append(e.Provides, s)
+						}
+					}
+				}
+				out.Catalog = append(out.Catalog, e)
+			}
+			sort.Slice(out.Catalog, func(i, j int) bool { return out.Catalog[i].Name < out.Catalog[j].Name })
 		}
 	}
 
@@ -536,7 +586,8 @@ const dashboardTemplate = `<!doctype html>
    <th>Health</th>
    <th>Readiness</th>
    <th>Startup</th>
-   <th>Components</th>
+   <th>Readiness indicators</th>
+   <th>Declared components</th>
    <th>Build</th>
   </tr>
  </thead>
@@ -552,6 +603,15 @@ const dashboardTemplate = `<!doctype html>
     <ul class="components">
     {{range .Components}}
      <li><span class="pill {{.Status | statusClass}}">{{.Status}}</span> {{.Name}}{{if .Error}} — {{.Error}}{{end}}</li>
+    {{end}}
+    </ul>
+    {{else}}<span class="build">—</span>{{end}}
+   </td>
+   <td>
+    {{if .Catalog}}
+    <ul class="components">
+    {{range .Catalog}}
+     <li><strong>{{.Name}}</strong>{{if .Kind}} · {{.Kind}}{{end}}{{if .Claims}}<div class="build">{{range .Claims}}{{.}} {{end}}</div>{{end}}</li>
     {{end}}
     </ul>
     {{else}}<span class="build">—</span>{{end}}

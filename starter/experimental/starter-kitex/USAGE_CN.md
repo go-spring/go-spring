@@ -67,7 +67,7 @@ import (
 
     "github.com/cloudwego/kitex/server"
     "go-spring.org/spring/gs"
-    StarterKitex "go-spring.org/starter-kitex"
+    "go-spring.org/starter-kitex"
     echo "demo/kitex_gen/echo"
     "demo/kitex_gen/echo/echoservice"
 )
@@ -281,7 +281,7 @@ provider——但该配置本就丢弃所有 span，不会造成双导出。
 ```bash
 docker compose -f example-otel/docker-compose.yml up -d   # Jaeger :16686 / OTLP :4317
 cd example-otel && go run .                               # 20 个 RPC，自验 Jaeger 有 trace
-curl -s :9090/metrics | grep kitex                        # starter-otel 的 prometheus exporter
+curl -s :9464/metrics | grep kitex                        # starter-otel 的 prometheus exporter
 ```
 
 访问日志（internal/accesslog）：每次调用一行，与 suite 一同安装且**始终**写出——

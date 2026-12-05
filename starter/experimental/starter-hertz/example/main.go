@@ -14,27 +14,43 @@
  * limitations under the License.
  */
 
+// Command example is starter-hertz's example: the server's own features, plus
+// the framework capabilities every starter composes the same way.
+//
+//   - HERTZ: path parameter routing, query parameter routing, a custom
+//     middleware and the built-in middleware (RequestID, SecureHeaders),
+//     plus the starter-served /healthz.
+//   - GOVERNANCE: an inbound rate-limit rule pushed from conf/admission.properties
+//     sheds a concurrent burst on /limited with HTTP 429 (governance.go).
+//   - HEALTH: the actuator on :9370 aggregates the readiness/liveness probes.
+//   - OBSERVABILITY: OTel traces/metrics always on (exporter=none by default;
+//     the "otel" profile exports to Jaeger and scrapes /metrics).
+//
+// The app self-asserts every item and exits non-zero on failure. No external
+// service is required for the base profile.
 package main
 
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/app/server"
 	"github.com/cloudwego/hertz/pkg/protocol/consts"
 	"go-spring.org/spring/gs"
-
+	_ "go-spring.org/starter-actuator" // aggregates health.Indicators on :9370
 	StarterHertz "go-spring.org/starter-hertz"
+	_ "go-spring.org/starter-otel"
+	otelsmoke "go-spring.org/starter-otel/smoke"
 )
 
 func init() {
@@ -44,17 +60,20 @@ func init() {
 	// middleware onto the engine it hands us.
 	gs.Provide(func(c *Controller) StarterHertz.RouterRegister {
 		return func(h *server.Hertz) {
-			// Feature 1: middleware — inject a response header on every request.
+			// Custom middleware — inject a response header on every request.
 			h.Use(func(ctx context.Context, r *app.RequestContext) {
 				r.Response.Header.Set("X-App", "go-spring")
 				r.Next(ctx)
 			})
 
-			// Feature 2: path parameter + JSON response.
+			// Path parameter + JSON response.
 			h.GET("/echo/:name", c.Echo)
 
-			// Feature 3: query parameter + JSON response.
+			// Query parameter + JSON response.
 			h.GET("/greet", c.Greet)
+
+			// A route governed by the inbound rate limit (see governance.go).
+			h.GET("/limited", c.Limited)
 		}
 	})
 }
@@ -74,125 +93,143 @@ func (c *Controller) Greet(ctx context.Context, r *app.RequestContext) {
 	r.JSON(consts.StatusOK, map[string]string{"message": "Hi, " + name})
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
-func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest()
-		}()
-	} else {
-
-		// Configuration lives under ./conf/app.properties; the built-in HTTP
-		// server is disabled there because Hertz drives its own on :8003.
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+// Limited is a plain 200 handler; the inbound rate limit is applied by the
+// starter's middleware before it runs, so a burst sees both 200s and 429s.
+func (c *Controller) Limited(ctx context.Context, r *app.RequestContext) {
+	r.String(consts.StatusOK, "ok")
 }
 
-func runTest() {
-	// Feature 2: path parameter + JSON response.
-	resp, err := http.Get("http://127.0.0.1:8003/echo/hertz")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "request /echo/hertz failed:", err)
-		os.Exit(1)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	fmt.Println("Response from server:", string(body))
+func main() {
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest()
+	}, "curl http://127.0.0.1:8003/echo/hertz")
+}
 
-	// Feature 1: middleware injected header.
+const (
+	appBase      = "http://127.0.0.1:8003" // starter-hertz business port
+	actuatorBase = "http://127.0.0.1:9370" // starter-actuator management port
+)
+
+func runTest() {
+	hertzRoutes()
+	governance()
+	health()
+	observability()
+}
+
+func hertzRoutes() {
+	resp, body := get(appBase + "/echo/hertz")
+
 	if got := resp.Header.Get("X-App"); got != "go-spring" {
-		fmt.Fprintln(os.Stderr, "unexpected X-App header:", got)
-		os.Exit(1)
+		fail("unexpected X-App header: %q", got)
 	}
-	// Built-in middleware (default-on): every response carries a request id
-	// generated/propagated by the RequestID middleware.
 	if rid := resp.Header.Get("X-Request-Id"); rid == "" {
-		fmt.Fprintln(os.Stderr, "missing X-Request-Id header")
-		os.Exit(1)
+		fail("missing X-Request-Id header")
 	}
-	// Opt-in middleware: SecureHeaders stamps safe response headers.
 	if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
-		fmt.Fprintln(os.Stderr, "unexpected X-Content-Type-Options header:", got)
-		os.Exit(1)
+		fail("unexpected X-Content-Type-Options header: %q", got)
 	}
 
 	var echoMsg map[string]string
 	if err := json.Unmarshal(body, &echoMsg); err != nil {
-		fmt.Fprintln(os.Stderr, "decode /echo/hertz failed:", err)
-		os.Exit(1)
+		fail("decode /echo/hertz failed: %v", err)
 	}
 	if echoMsg["message"] != "Hello, hertz" {
-		fmt.Fprintln(os.Stderr, "unexpected /echo/hertz message:", echoMsg["message"])
-		os.Exit(1)
+		fail("unexpected /echo/hertz message: %q", echoMsg["message"])
 	}
 
-	// Feature 3: query parameter + JSON response.
-	resp2, err := http.Get("http://127.0.0.1:8003/greet?name=world")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "request /greet failed:", err)
-		os.Exit(1)
-	}
-	body2, _ := io.ReadAll(resp2.Body)
-	_ = resp2.Body.Close()
-	fmt.Println("Response from server:", string(body2))
-
+	_, body2 := get(appBase + "/greet?name=world")
 	var greetMsg map[string]string
 	if err := json.Unmarshal(body2, &greetMsg); err != nil {
-		fmt.Fprintln(os.Stderr, "decode /greet failed:", err)
-		os.Exit(1)
+		fail("decode /greet failed: %v", err)
 	}
 	if greetMsg["message"] != "Hi, world" {
-		fmt.Fprintln(os.Stderr, "unexpected /greet message:", greetMsg["message"])
-		os.Exit(1)
+		fail("unexpected /greet message: %q", greetMsg["message"])
 	}
 
-	// Server hardening: the starter-owned health endpoint responds independently
-	// of any application route.
-	hresp, err := http.Get("http://127.0.0.1:8003/healthz")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "health request failed:", err)
-		os.Exit(1)
+	_, hbody := get(appBase + "/healthz")
+	if string(hbody) != "ok" {
+		fail("unexpected /healthz response: %q", hbody)
 	}
-	hbody, _ := io.ReadAll(hresp.Body)
-	_ = hresp.Body.Close()
-	fmt.Println("Health from server:", string(hbody))
-	if hresp.StatusCode != http.StatusOK || string(hbody) != "ok" {
-		fmt.Fprintln(os.Stderr, "unexpected /healthz response:", hresp.StatusCode, string(hbody))
-		os.Exit(1)
-	}
-
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	fmt.Println("hertz: routing, X-App/X-Request-Id/SecureHeaders middleware, /healthz OK")
 }
 
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------
+func governance() {
+	const burst = 30
+	var ok, limited atomic.Int32
+	var wg sync.WaitGroup
+	for range burst {
+		wg.Go(func() {
+			resp, err := http.Get(appBase + "/limited")
+			if err != nil {
+				fail("limited request: %v", err)
+			}
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+			switch resp.StatusCode {
+			case http.StatusOK:
+				ok.Add(1)
+			case http.StatusTooManyRequests:
+				limited.Add(1)
+			default:
+				fail("limited unexpected status %d", resp.StatusCode)
+			}
+		})
+	}
+	wg.Wait()
+	if ok.Load() == 0 || limited.Load() == 0 {
+		fail("inbound rate limit ineffective: ok=%d limited=%d", ok.Load(), limited.Load())
+	}
+	fmt.Printf("governance: inbound rate limit served=%d rejected with 429=%d\n", ok.Load(), limited.Load())
+}
 
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
+func health() {
+	mustStatus(actuatorBase+"/readyz", http.StatusOK)
+	mustStatus(actuatorBase+"/health", http.StatusOK)
+	fmt.Println("health: actuator probes UP on :9370")
+}
+
+func observability() {
+	if err := otelsmoke.Verify(actuatorBase+"/metrics", "go_goroutine_count", "hertz-example"); err != nil {
+		fail("%v", err)
+	}
+}
+
+func get(url string) (*http.Response, []byte) {
+	resp, err := http.Get(url)
+	if err != nil {
+		fail("request %s: %v", url, err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	return resp, body
+}
+
+func mustStatus(url string, want int) {
+	resp, err := http.Get(url)
+	if err != nil {
+		fail("request %s: %v", url, err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != want {
+		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
+	}
+}
+
+func fail(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
+	os.Exit(1)
+}
+
 func init() {
 	var execDir string
 	_, filename, _, ok := runtime.Caller(0)
 	if ok {
 		execDir = filepath.Dir(filename)
 	}
-	err := os.Chdir(execDir)
-	if err != nil {
+	if err := os.Chdir(execDir); err != nil {
 		panic(err)
 	}
 	workDir, err := os.Getwd()

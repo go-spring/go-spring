@@ -19,18 +19,15 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
 	StarterMail "go-spring.org/starter-mail"
 )
 
@@ -40,30 +37,14 @@ type Service struct {
 	Notify *StarterMail.Mailer `autowire:"notify"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
 	// `s` is not referenced by any other bean, so register it as a root object.
 	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
 
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest(svrBean.Interface().(*Service))
+	}, "Follow the README commands in another terminal.")
 }
 
 func fail(format string, args ...any) {
@@ -102,7 +83,7 @@ func runTest(s *Service) {
 	}
 
 	fmt.Println("Response from server: mail sent and delivered OK")
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	verifyObservability()
 }
 
 // mailhogMessageCount reads the MailHog inbox through its v2 API and returns the

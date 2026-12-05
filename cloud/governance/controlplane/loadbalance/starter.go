@@ -29,7 +29,7 @@ import (
 // injection.
 func init() {
 	gs.Provide(func() source.Source[kloadbalance.Settings] {
-		return source.NewPushSource(kloadbalance.Settings{})
+		return source.NewPushSource(kloadbalance.Settings{}, "default")
 	}).Condition(gs.OnMissingBean[source.Source[kloadbalance.Settings]]()).Caller(1)
 
 	gs.Provide(func(cp *gs.ContextProvider, mgr *kloadbalance.Manager,
@@ -37,6 +37,6 @@ func init() {
 		return NewCenter(cp.Context, mgr, src)
 	}).
 		Name("selectionCenter").
-		Export(gs.As[gs.Rooter]()).
+		Export(gs.As[gs.Rooter](), gs.As[source.Reporter]()).
 		Caller(1)
 }

@@ -31,20 +31,20 @@ import _ "go-spring.org/starter-config-vault"
 在配置文件中按 `[optional:]vault:<host>:<port>/<mount>/<path>?<query>` 语法声明导入：
 
 ```properties
-spring.config.import=optional:vault:127.0.0.1:8200/secret/gs-config-demo?kv-version=2
+spring.config.import=optional:vault:127.0.0.1:8200/secret/gs-config-demo?kvVersion=2
 ```
 
 查询参数：
 
 | 键           | 默认值       | 说明                                                       |
 |--------------|--------------|------------------------------------------------------------|
-| `kv-version` | `2`          | KV 引擎版本：`1` 或 `2`                                      |
+| `kvVersion` | `2`          | KV 引擎版本：`1` 或 `2`                                      |
 | `scheme`     | `http`       | `http` 或 `https`                                          |
 | `namespace`  | （空）         | Vault 企业版 namespace                                      |
 | `key`        | （空）         | 只读取某个字段作为文档，而非映射全部字段                     |
 | `format`     | `properties` | 该字段的格式：`properties`/`yaml`/`toml`/`json`             |
 | `prefix`     | （空）         | 为产生的每个属性 key 添加前缀                               |
-| `poll-ms`    | `5000`       | 变更检测的轮询间隔（毫秒）                                  |
+| `pollMs`    | `5000`       | 变更检测的轮询间隔（毫秒）                                  |
 | `token`      | （空）         | Vault token —— **不推荐**，优先用 `VAULT_TOKEN`（见下）     |
 
 **两种内容模式：**
@@ -63,7 +63,7 @@ Vault token 是凭据，不得写进配置文件。provider 按以下顺序解�
 
 1. `token` 查询参数（仅本地演示可用，其余场景不推荐）；
 2. `VAULT_TOKEN` 环境变量；
-3. 由 `token-file` 查询参数或 `VAULT_TOKEN_FILE` 环境变量指定的 token 文件
+3. 由 `tokenFile` 查询参数或 `VAULT_TOKEN_FILE` 环境变量指定的 token 文件
    （如 Kubernetes 注入的 token）。
 
 三者皆无则启动即 fail-fast 报清晰错误。

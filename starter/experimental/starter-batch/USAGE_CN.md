@@ -50,7 +50,7 @@ import (
 
     "go-spring.org/cloud/experimental/batch"
     "go-spring.org/spring/gs"
-    StarterBatch "go-spring.org/starter-batch"
+    "go-spring.org/starter-batch"
 )
 
 // reconcileJob 是 writer 需要活体 *gredis.Client 的 JobDefinition，

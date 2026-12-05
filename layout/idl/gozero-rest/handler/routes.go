@@ -4,11 +4,10 @@
 package handler
 
 import (
+	"GS_PROJECT_MODULE/idl/gozero-rest/types"
 	"context"
 	"encoding/json"
 	"net/http"
-
-	"GS_PROJECT_MODULE/idl/gozero-rest/types"
 )
 
 // GS_PROJECT_NAMELogic is the service surface generated from service.api. It is

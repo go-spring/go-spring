@@ -31,10 +31,9 @@ import (
 	"strings"
 	"time"
 
-	"golang.org/x/mod/semver"
-
 	"go-spring.org/gs/internal/runcmd"
 	"go-spring.org/stdlib/errutil"
+	"golang.org/x/mod/semver"
 )
 
 // The gs skill is versioned as a normal subproject of the go-spring monorepo:

@@ -28,19 +28,25 @@ import (
 	"io"
 	"net/http"
 
-	"go-spring.org/cloud/governance"
-
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/httpclt"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("http-client",
+		starter.Kind("http-client"),
+		starter.Claims("${spring.http-client}", ""),
+		starter.Config[Config](),
+	)
 	// Three beans, one module:
 	//   1. route — one per entry under ${spring.http-client}. The prefix names
 	//      the implementation, so no `backend` discriminator is needed. Each

@@ -40,10 +40,10 @@ func main() {
 | 配置项 | 说明 | 默认值 |
 |--------|------|--------|
 | `spring.http.server.addr` | 监听地址 | `:9090` |
-| `spring.http.server.readTimeout` | 读取请求的超时时间 | `5s` |
-| `spring.http.server.headerTimeout` | 读取请求头的超时时间 | `1s` |
-| `spring.http.server.writeTimeout` | 写入响应的超时时间 | `5s` |
-| `spring.http.server.idleTimeout` | 空闲连接的超时时间 | `60s` |
+| `spring.http.server.read-timeout` | 读取请求的超时时间 | `5s` |
+| `spring.http.server.header-timeout` | 读取请求头的超时时间 | `1s` |
+| `spring.http.server.write-timeout` | 写入响应的超时时间 | `5s` |
+| `spring.http.server.idle-timeout` | 空闲连接的超时时间 | `60s` |
 | `spring.http.server.enabled` | 是否启用 HTTP Server | `true` |
 
 如果需要修改监听端口，可以在配置文件中设置：

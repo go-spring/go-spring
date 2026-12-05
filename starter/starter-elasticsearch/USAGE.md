@@ -45,7 +45,7 @@ import (
     "go-spring.org/spring/gs"
     _ "go-spring.org/starter-actuator"
     _ "go-spring.org/starter-otel"
-    StarterElasticsearch "go-spring.org/starter-elasticsearch"
+    "go-spring.org/starter-elasticsearch"
     _ "demo/service"
 )
 
@@ -77,7 +77,7 @@ import (
     "strings"
 
     "go-spring.org/spring/gs"
-    StarterElasticsearch "go-spring.org/starter-elasticsearch"
+    "go-spring.org/starter-elasticsearch"
 )
 
 const indexName = "demo-docs"
@@ -126,7 +126,7 @@ spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.trace.insecure=true
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 spring.observability.metrics.path=/metrics
 ```
 
@@ -136,7 +136,7 @@ takes up to 120 s on first boot, and Jaeger via example-otel/docker-compose.yml 
 ```bash
 go run .                          # boot fails fast if the cluster is unreachable (needs ping=true; off by default)
 curl -s :9370/readyz | jq .       # components include elasticsearch:main and elasticsearch:disc
-curl -s :9090/metrics | grep -E 'db.client.*elasticsearch'   # duration + in-flight gauges
+curl -s :9464/metrics | grep -E 'db.client.*elasticsearch'   # duration + in-flight gauges
 curl "http://127.0.0.1:16686/api/traces?service=demo&limit=1" # spans in Jaeger (example-otel check)
 grep _app_elasticsearch_access app.log | tail -3              # one record per request
 ```
@@ -291,6 +291,7 @@ discriminator). There are no observability keys — observation is unconditional
 | `discovery` | string | — | Which registered discovery backend resolves `service-name`. Cited by the entry itself; there is no family-wide fallback. | Unset or an unregistered name while service-name is set → boot error. |
 | `discovery-scheme` | string | `http` | URL scheme stamped onto discovered `host:port` endpoints (`http`/`https`). | Wrong scheme → first probe (or first request) fails. |
 | `ping` | bool | `false` | Startup connectivity probe: when true the ctor runs `HealthCheck` (an `Info`) once and fails the boot if it errors, restoring fail-fast. Off by default so a cluster that is not up yet does not block startup. | `ping=true` against a down cluster → boot error "failed to reach elasticsearch cluster". |
+| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `elasticsearch:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `elasticsearch:<name>` component in `/readyz`. |
 | `cloud-id` | string | — | Elastic Cloud deployment ID; when set the client prefers it over `addresses`. | — |
 
@@ -354,7 +355,7 @@ docker start starter-elasticsearch
 
 ```bash
 curl -s "127.0.0.1:9090/search" >/dev/null  # or drive via the app
-curl -s :9090/metrics | grep -E 'db.client.operation.duration|active_requests'
+curl -s :9464/metrics | grep -E 'db.client.operation.duration|active_requests'
 grep _app_elasticsearch_access app.log | tail -1
 ```
 

@@ -23,37 +23,25 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/spring/gs"
-
-	starter "go-spring.org/starter-webhook"
+	StarterWebhook "go-spring.org/starter-webhook"
 )
 
 const receiverAddr = "127.0.0.1:18080"
 
 type Service struct {
-	Notifier *starter.Notifier `autowire:"local"`
+	Notifier *StarterWebhook.Notifier `autowire:"local"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
 	// Stand in for the chat platform: capture the POSTed webhook body.
 	received := make(chan map[string]any, 1)
 	mux := http.NewServeMux()
@@ -74,25 +62,15 @@ func main() {
 	// so we need to register it as a root object.
 	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
 
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest(svrBean.Interface().(*Service), received)
-		}()
-	} else {
-
-		// Run the Go-Spring application.
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Printf("Receiver listening on http://%s/hook\n", receiverAddr)
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest(svrBean.Interface().(*Service), received)
+	}, "Receiver listening on http://"+receiverAddr+"/hook.")
 	_ = srv.Close()
 }
 
 func runTest(s *Service, received chan map[string]any) {
-	if err := s.Notifier.Send(context.Background(), &starter.Notification{Title: "deploy", Text: "example finished"}); err != nil {
+	if err := s.Notifier.Send(context.Background(), &StarterWebhook.Notification{Title: "deploy", Text: "example finished"}); err != nil {
 		fmt.Fprintln(os.Stderr, "SEND failed:", err)
 		os.Exit(1)
 	}
@@ -109,7 +87,6 @@ func runTest(s *Service, received chan map[string]any) {
 		os.Exit(1)
 	}
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // ----------------------------------------------------------------------------

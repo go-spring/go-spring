@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterTdengine
+package StarterTDengine
 
 import (
 	"context"

@@ -28,8 +28,9 @@
 //     try failure;
 //   - a *tcc.ParticipantRegistry — where application code registers each
 //     TCC method's participants;
-//   - a tcc.Store — the TCC log, in-memory by default (see the durability note
-//     below), replaced by a durable Store when one is contributed;
+//   - a transaction.Store — the TCC log, in-memory by default (see the
+//     durability note below), replaced by a durable Store when one is
+//     contributed;
 //   - a gs.Runner — the startup recovery scan over that Store.
 //
 // Wrap the business method with the decorator to get the
@@ -49,10 +50,11 @@
 //
 // By default the TCC log is kept in memory only — enough for the common
 // single-process case and for tests, but NOT crash-recoverable. Importing a
-// durable-Store starter (spring.transaction.tcc.store=...) supplies a tcc.Store
-// bean; because the in-memory default is registered with gs.OnMissingBean, that
-// durable Store then takes over both the coordinator and the startup recovery
-// scan.
+// durable-Store starter (spring.transaction.tcc.store=...) supplies a
+// transaction.Store bean; because the in-memory default is registered with
+// gs.OnMissingBean, that durable Store then takes over both the coordinator and
+// the startup recovery scan. Saga and TCC share the one Store bean and its
+// (mode, id)-keyed logs.
 //
 // When Config.RecoverOnStart is true (the default) a gs.Runner scans the Store at
 // startup and drives any transaction a crash left in flight to its decided
@@ -74,9 +76,16 @@ import (
 	"go-spring.org/cloud/experimental/transaction/tcc"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("transaction-tcc",
+		starter.Kind("transaction"),
+		starter.Claims("${spring.transaction.tcc}", ""),
+		starter.Config[Config](),
+	)
 	// The registry where application code declares each method's TCC participants.
 	// It is a shared, concurrency-safe map, so a single instance serves the app.
 	gs.Provide(tcc.NewParticipantRegistry).
@@ -84,10 +93,11 @@ func init() {
 
 	// The default TCC-log Store: in-memory, so the framework stays standalone. It
 	// steps aside (OnMissingBean) the moment a durable-Store starter contributes
-	// its own tcc.Store, which is how crash recovery is switched on without
-	// changing this module.
-	gs.Provide(func() tcc.Store { return &tcc.MemoryStore{} }).
-		Condition(enabled, gs.OnMissingBean[tcc.Store]())
+	// its own transaction.Store, which is how crash recovery is switched on
+	// without changing this module. Saga and TCC share this bean when both
+	// starters are imported.
+	gs.Provide(func() transaction.Store { return &transaction.MemoryStore{} }).
+		Condition(enabled, gs.OnMissingBean[transaction.Store]())
 
 	// The in-process coordinator, built from the bound configuration and the
 	// autowired Store. Exported as the tcc.Coordinator
@@ -112,7 +122,7 @@ var recoverOnStart = gs.OnProperty("spring.transaction.tcc.recover-on-start").Ha
 
 // newCoordinator builds the bundled in-process coordinator over the autowired
 // TCC-log Store.
-func newCoordinator(c Config, store tcc.Store, metrics transaction.MetricsObserver) (tcc.Coordinator, error) {
+func newCoordinator(c Config, store transaction.Store, metrics transaction.MetricsObserver) (tcc.Coordinator, error) {
 	opts := []tcc.Option{tcc.WithStore(store)}
 	if metrics != nil {
 		opts = append(opts, tcc.WithMetrics(metrics))

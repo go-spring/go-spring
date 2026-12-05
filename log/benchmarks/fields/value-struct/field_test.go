@@ -17,10 +17,9 @@
 package value_struct
 
 import (
+	"benchmark-fields/encoder"
 	"bytes"
 	"testing"
-
-	"benchmark-fields/encoder"
 )
 
 func BenchmarkValueStruct(b *testing.B) {

@@ -233,7 +233,7 @@ push afterwards.
 | `group` | string | DEFAULT_GROUP | Group shared by registration and discovery — one value, both halves. | Mismatch with a provider registered elsewhere → resolution silently returns empty. |
 | `cluster` | string | DEFAULT | Nacos cluster name shared by both halves. | Provider in cluster X + this block pinned elsewhere → you miss it. |
 | `username` / `password` | string | "" | Nacos auth; validated by the startup probe when `ping=true`. | Bad credentials → (with `ping=true`) startup fails at the probe, not at first Register. |
-| `timeout-ms` | uint64 | 5000 | Bounds each nacos API call incl. the `ping=true` probe. | Too low → flaky probe/register on slow links. |
+| `timeout` | duration | `5s` | Bounds each nacos API call incl. the `ping=true` probe. | Too low → flaky probe/register on slow links. |
 | `ping` | bool | false | Probes the server once at construction (a one-service listing) and fails startup if unreachable. Off by default so a server that is not up yet does not block boot; connectivity surfaces on first use. | — |
 | `health` | bool | true | Contributes a `health.Indicator` bean named `discovery-nacos:<name>` probing the server with a one-service listing in the block's namespace/group (same check as the startup probe). Only instantiated when a collector (e.g. starter-actuator) autowires it. | `false` → the server's health is invisible to readiness probes |
 

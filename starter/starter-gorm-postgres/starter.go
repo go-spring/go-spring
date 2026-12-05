@@ -40,6 +40,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	gormcore "go-spring.org/starter-gorm"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
@@ -54,6 +55,12 @@ import (
 // run — build → [gormcore.NewDB] (open, observe, governance, startup ping) — is
 // shared in starter-gorm.
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("gorm-postgres",
+		starter.Kind("gorm"),
+		starter.Claims("${spring.gorm.postgres}", ""),
+		starter.Config[Config](),
+	)
 	gs.Module(gs.OnProperty("spring.gorm.postgres"), func(r gs.BeanProvider, p flatten.Storage) error {
 		// Register one client per entry under "${spring.gorm.postgres}". The
 		// prefix names the dialect, so every entry is an instance and no

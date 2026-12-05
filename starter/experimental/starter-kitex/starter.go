@@ -29,6 +29,7 @@ import (
 	etcd "github.com/kitex-contrib/registry-etcd"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/starter-kitex/internal/accesslog"
 	"go-spring.org/starter-kitex/internal/logger"
 	"go-spring.org/stdlib/errutil"
@@ -36,6 +37,12 @@ import (
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("kitex",
+		starter.Kind("kitex"),
+		starter.Claims("${spring.kitex.server}", ""),
+		starter.Config[Config](),
+	)
 	// Route kitex's own logs into the go-spring pipeline before any framework call.
 	logger.Install()
 

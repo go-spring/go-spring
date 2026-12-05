@@ -49,7 +49,7 @@ import (
     "github.com/golang-jwt/jwt/v5"
     "go-spring.org/cloud/security"
     "go-spring.org/spring/gs"
-    StarterOAuth2Server "go-spring.org/starter-oauth2-server"
+    "go-spring.org/starter-oauth2-server"
 )
 
 const secret = "example-shared-secret" // = spring.oauth2.server.secret

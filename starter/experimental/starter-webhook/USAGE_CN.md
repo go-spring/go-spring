@@ -66,7 +66,7 @@ import (
 
     "go-spring.org/spring/gs"
 
-    StarterWebhook "go-spring.org/starter-webhook"
+    "go-spring.org/starter-webhook"
 )
 
 // Service 注入命名 notifier。新增通道是纯配置变更加一个字段——不改 starter。

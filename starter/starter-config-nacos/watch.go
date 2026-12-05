@@ -18,6 +18,7 @@ package StarterConfigNacos
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -86,7 +87,7 @@ func (w *watchCore) Close() {
 // root each change event mints for itself.
 func sourceFields(cs configSource) []log.Field {
 	return []log.Field{
-		log.String("server", cs.server),
+		log.String("servers", strings.Join(cs.servers, ",")),
 		log.String("data_id", cs.dataID),
 		log.String("group", cs.group),
 	}

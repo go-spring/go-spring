@@ -20,18 +20,24 @@ import (
 	"context"
 	"crypto/tls"
 	"strings"
-	"time"
 
 	"github.com/wneessen/go-mail"
 	"go-spring.org/cloud/governance"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("mail",
+		starter.Kind("mail"),
+		starter.Claims("${spring.mail}", ""),
+		starter.Config[Config](),
+	)
 	// Register one SMTP mailer bean per entry under "${spring.mail}". The
 	// prefix names the implementation, so there is no `backend` discriminator:
 	// every entry is an instance. A gs.Module (rather than gs.Group) is used so
@@ -123,9 +129,9 @@ func newMailer(ctx *gs.ContextProvider, name string, c Config, runtime *governan
 	// Ping (opt-in): dial the server once and close it so a bad host, port,
 	// auth, or TLS setting is caught at startup instead of on the first send.
 	if c.Ping {
-		// The probe is a raw dial outside governance, so it needs its own
-		// written-out deadline: the previous config default (10s).
-		pctx, cancel := context.WithTimeout(ctx.Context, 10*time.Second)
+		// The probe is a raw dial outside governance, so the deadline travels
+		// in the ctx: this instance's own `ping-timeout`, not a number of our own.
+		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
 		defer cancel()
 		if err := client.DialWithContext(pctx); err != nil {
 			return nil, errutil.Explain(err, "mail: startup dial to %s:%d failed", c.Host, c.Port)

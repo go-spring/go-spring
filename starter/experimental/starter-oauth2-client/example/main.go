@@ -18,7 +18,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -27,14 +26,12 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"golang.org/x/oauth2"
-
 	StarterOAuth2Client "go-spring.org/starter-oauth2-client"
+	"golang.org/x/oauth2"
 )
 
 // issuedToken is the access token the fake authorization server hands out and
@@ -103,15 +100,7 @@ func startResourceServer() {
 // client's retries are observable.
 var flakyHits int32
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
 	go startAuthServer()
 	go startResourceServer()
 
@@ -119,18 +108,10 @@ func main() {
 	// even though nothing else depends on it.
 	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
 
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest(svrBean.Interface().(*Service))
+	}, "Follow the README commands in another terminal.")
 }
 
 func runTest(s *Service) {
@@ -210,7 +191,7 @@ func runTest(s *Service) {
 	fmt.Println("Token expiry (observed):", s.TokenSrc.Expiry())
 	fmt.Println("Authorization Code URL:", authURL)
 	fmt.Printf("Resilience: recovered after %d attempts: %s\n", atomic.LoadInt32(&flakyHits), string(flakyBody))
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	verifyObservability()
 }
 
 // ----------------------------------------------------------------------------

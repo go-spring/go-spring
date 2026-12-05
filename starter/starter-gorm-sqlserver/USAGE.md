@@ -56,7 +56,7 @@ import (
     "time"
 
     "go-spring.org/spring/gs"
-    gormcore "go-spring.org/starter-gorm"
+    "go-spring.org/starter-gorm"
     _ "go-spring.org/starter-gorm-sqlserver"
     "gorm.io/gorm"
 )
@@ -121,13 +121,13 @@ spring.gorm.sqlserver.primary.host=127.0.0.1
 spring.gorm.sqlserver.primary.port=1433
 spring.gorm.sqlserver.primary.db=master
 # pool / ping / slow log
-spring.gorm.sqlserver.primary.dialTimeout=5s
-spring.gorm.sqlserver.primary.connectTimeout=10s
+spring.gorm.sqlserver.primary.dial-timeout=5s
+spring.gorm.sqlserver.primary.connect-timeout=10s
 spring.gorm.sqlserver.primary.max-open-conns=10
 spring.gorm.sqlserver.primary.max-idle-conns=5
 spring.gorm.sqlserver.primary.conn-max-lifetime=30m
 spring.gorm.sqlserver.primary.conn-max-idle-time=5m
-spring.gorm.sqlserver.primary.ping-timeout=5s
+spring.gorm.sqlserver.primary.ping-timeout=1500ms
 spring.gorm.sqlserver.primary.slow-threshold=200ms
 # TLS (off here). To enable encryption:
 # spring.gorm.sqlserver.primary.tls.enabled=true
@@ -245,8 +245,8 @@ Keys under `spring.gorm.sqlserver.<name>.*`. Common keys (10) and wrapper `obser
 | `host` | string | "" | Dialed when no `service-name`. ⚠ One of `host`/`service-name` is mandatory (build guard, starter.go:64-66). | Both empty → instance fails fast with "one of host or service-name must be set". |
 | `port` | string | 1433 | String, appended after `:`. | Wrong port → startup ping fails within `ping-timeout`. |
 | `db` | string | — **required** | DSN `database=` parameter. | Missing → bind error. |
-| `dialTimeout` | duration | 0 | → DSN `dial+timeout=<seconds>` (integer seconds; sub-second values **round up** to 1s — truncation to 0 would mean "no timeout"). 0 = driver default. | Too low → intermittent dial timeouts on loaded networks. |
-| `connectTimeout` | duration | 0 | → DSN `connection+timeout=<seconds>` (same round-up rule). 0 = driver default. SQL Server has no DSN read/write timeout — per-op deadlines go through `WithContext` + governance. | Too low → login timeouts under load. |
+| `dial-timeout` | duration | 0 | → DSN `dial+timeout=<seconds>` (integer seconds; sub-second values **round up** to 1s — truncation to 0 would mean "no timeout"). 0 = driver default. | Too low → intermittent dial timeouts on loaded networks. |
+| `connect-timeout` | duration | 0 | → DSN `connection+timeout=<seconds>` (same round-up rule). 0 = driver default. SQL Server has no DSN read/write timeout — per-op deadlines go through `WithContext` + governance. | Too low → login timeouts under load. |
 
 ### 3.2 TLS block (`tls.*`, a SQL Server-local subset — config.go)
 
@@ -318,7 +318,7 @@ queries.
 
 Run `example-otel` (Jaeger via its compose): per-query spans `db.system=microsoft.sql_server`
 with the SQL statement, call-level `db.client.operation.duration` and attempt-level
-`db.client.attempt.duration` plus `db.client.active_requests` on :9090/metrics, access log by
+`db.client.attempt.duration` plus `db.client.active_requests` on :9464/metrics, access log by
 `observability` level. `slow-threshold=200ms` additionally swaps in gorm's slow-query
 logger (routed through go-spring.org/log, TagAppDef, plain-text body).
 
@@ -334,7 +334,7 @@ logger (routed through go-spring.org/log, TagAppDef, plain-text body).
 | Expecting mTLS, client never presents a cert | `tls.cert-file`/`key-file` are not bound | not expressible via the DSN; needs a custom connector. |
 | Cert hostname mismatch with discovery dummies | the discovery-resolved address is not the name in the certificate | set `tls.server-name` to the certificate's name (→ `hostNameInCertificate`). |
 | Discovery instance never connects | backend label mismatch (`discovery` key) or service not registered | check the bean name vs config; resolver errors log at startup. |
-| Login timeouts under load | `connectTimeout` too low | raise, or leave 0 for the driver default. |
+| Login timeouts under load | `connect-timeout` too low | raise, or leave 0 for the driver default. |
 | `key`/`value` column SQL errors | reserved words in SQL Server | remap via gorm tags (`column:kkey`), as the example does. |
 
 ## 6. Design Health

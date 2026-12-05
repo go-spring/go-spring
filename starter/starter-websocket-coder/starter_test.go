@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterWebsocketCoder
+package StarterWebSocketCoder
 
 import (
 	"context"
@@ -57,11 +57,11 @@ func TestConfigDefaults(t *testing.T) {
 func TestConfigExplicitValues(t *testing.T) {
 	// Explicit properties override every default.
 	c := bindConfig(t, map[string]any{
-		"spring.websocket.ws.subprotocols":         []any{"chat", "json"},
-		"spring.websocket.ws.insecureSkipVerify":   true,
-		"spring.websocket.ws.originPatterns":       []any{"example.com"},
-		"spring.websocket.ws.compressionMode":      1,
-		"spring.websocket.ws.compressionThreshold": 4096,
+		"spring.websocket.ws.subprotocols":          []any{"chat", "json"},
+		"spring.websocket.ws.insecure-skip-verify":  true,
+		"spring.websocket.ws.origin-patterns":       []any{"example.com"},
+		"spring.websocket.ws.compression-mode":      1,
+		"spring.websocket.ws.compression-threshold": 4096,
 	})
 	assert.That(t, c.Subprotocols[0]).Equal("chat")
 	assert.That(t, c.Subprotocols[1]).Equal("json")

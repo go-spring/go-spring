@@ -37,7 +37,7 @@ import (
 func TestParseSource(t *testing.T) {
 	// Full form: every query knob spelled out.
 	t.Setenv("VAULT_TOKEN", "tk")
-	cs, err := parseSource("127.0.0.1:8200/secret/app?scheme=https&namespace=ns&kv-version=1&key=conf&format=yaml&prefix=db&poll-ms=500&token=tk")
+	cs, err := parseSource("127.0.0.1:8200/secret/app?scheme=https&namespace=ns&kvVersion=1&key=conf&format=yaml&prefix=db&pollMs=500&token=tk")
 	assert.That(t, err).Nil()
 	assert.That(t, cs.address).Equal("https://127.0.0.1:8200")
 	assert.That(t, cs.namespace).Equal("ns")
@@ -69,13 +69,13 @@ func TestParseSource(t *testing.T) {
 	}
 
 	// Out-of-range knobs are rejected instead of silently coerced.
-	_, err = parseSource("127.0.0.1:8200/secret/app?kv-version=3&token=tk")
+	_, err = parseSource("127.0.0.1:8200/secret/app?kvVersion=3&token=tk")
 	assert.That(t, err).NotNil()
-	_, err = parseSource("127.0.0.1:8200/secret/app?kv-version=x&token=tk")
+	_, err = parseSource("127.0.0.1:8200/secret/app?kvVersion=x&token=tk")
 	assert.That(t, err).NotNil()
-	_, err = parseSource("127.0.0.1:8200/secret/app?poll-ms=0&token=tk")
+	_, err = parseSource("127.0.0.1:8200/secret/app?pollMs=0&token=tk")
 	assert.That(t, err).NotNil()
-	_, err = parseSource("127.0.0.1:8200/secret/app?poll-ms=-1&token=tk")
+	_, err = parseSource("127.0.0.1:8200/secret/app?pollMs=-1&token=tk")
 	assert.That(t, err).NotNil()
 }
 
@@ -92,12 +92,12 @@ func TestResolveToken(t *testing.T) {
 	assert.That(t, token).Equal("env-tk")
 
 	// A token file is consulted only when no token env is set: query
-	// token-file first, then VAULT_TOKEN_FILE.
+	// tokenFile first, then VAULT_TOKEN_FILE.
 	t.Setenv("VAULT_TOKEN", "")
 	dir := t.TempDir()
 	file := filepath.Join(dir, "token")
 	assert.That(t, os.WriteFile(file, []byte("  file-tk\n"), 0o600)).Nil()
-	token, err = resolveToken(url.Values{"token-file": {file}})
+	token, err = resolveToken(url.Values{"tokenFile": {file}})
 	assert.That(t, err).Nil()
 	assert.That(t, token).Equal("file-tk")
 
@@ -112,7 +112,7 @@ func TestResolveToken(t *testing.T) {
 	assert.That(t, err).NotNil()
 
 	// An unreadable token file is an error, not a silent skip.
-	_, err = resolveToken(url.Values{"token-file": {filepath.Join(dir, "missing")}})
+	_, err = resolveToken(url.Values{"tokenFile": {filepath.Join(dir, "missing")}})
 	assert.That(t, err).NotNil()
 }
 
@@ -234,7 +234,7 @@ func writeSecret(w http.ResponseWriter, data map[string]any, found, kv2 bool) {
 // source builds an import path for the fake server.
 func (f *fakeVault) source(mount, path string) string {
 	u, _ := url.Parse(f.srv.URL)
-	return u.Host + "/" + mount + "/" + path + "?token=tk&poll-ms=50"
+	return u.Host + "/" + mount + "/" + path + "?token=tk&pollMs=50"
 }
 
 func (f *fakeVault) Close() { f.srv.Close() }
@@ -263,17 +263,17 @@ func TestLoadKVv2AndV1(t *testing.T) {
 	c := newVaultCtrl()
 	defer c.Close()
 
-	m, err := c.Load(context.Background(), false, f.source("secret", "app")+"&kv-version=2")
+	m, err := c.Load(context.Background(), false, f.source("secret", "app")+"&kvVersion=2")
 	assert.That(t, err).Nil()
 	assert.That(t, m["greeting"]).Equal("hi")
 	assert.That(t, m["db.host"]).Equal("h1")
 
-	m, err = c.Load(context.Background(), false, f.source("kv1", "app")+"&kv-version=1")
+	m, err = c.Load(context.Background(), false, f.source("kv1", "app")+"&kvVersion=1")
 	assert.That(t, err).Nil()
 	assert.That(t, m["port"]).Equal("3306")
 
 	// The same source hits the client cache: one client entry, no error.
-	cs, _ := parseSource(f.source("secret", "app") + "&kv-version=2")
+	cs, _ := parseSource(f.source("secret", "app") + "&kvVersion=2")
 	cli, err := c.clientFor(context.Background(), cs)
 	assert.That(t, err).Nil()
 	cli2, _ := c.clientFor(context.Background(), cs)
@@ -417,7 +417,7 @@ func TestReadSecretThroughFakeClient(t *testing.T) {
 	c := newVaultCtrl()
 	defer c.Close()
 
-	cs, err := parseSource("127.0.0.1:8200/secret/app?token=tk&kv-version=2")
+	cs, err := parseSource("127.0.0.1:8200/secret/app?token=tk&kvVersion=2")
 	assert.That(t, err).Nil()
 	data, err := c.readSecret(context.Background(), f, cs)
 	assert.That(t, err).Nil()

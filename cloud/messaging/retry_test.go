@@ -98,29 +98,10 @@ func TestBackoffGrowthAndCap(t *testing.T) {
 	assert.That(t, RetryPolicy{}.backoff(0)).Equal(time.Duration(0))
 }
 
-// fakePublisher records every publish's topic and message.
-type fakePublisher struct {
-	dests []string
-	msgs  []*Message
-	err   error
-}
-
-func (p *fakePublisher) Publish(_ context.Context, dest string, msg *Message) error {
-	if p.err != nil {
-		return p.err
-	}
-	m := *msg
-	p.dests = append(p.dests, dest)
-	p.msgs = append(p.msgs, &m)
-	return nil
-}
-
-func (p *fakePublisher) Close() error { return nil }
-
 func TestDeadLetterRoutesExhaustedMessage(t *testing.T) {
 	boom := errutil.Explain(nil, "boom")
 	h := &countingHandler{failN: 100, err: boom}
-	dlq := &fakePublisher{}
+	dlq := NewRecorder()
 
 	err := DeadLetter(h, dlq, ".dlq", RetryPolicy{MaxRetries: 1}).Handle(context.Background(), "orders", &Message{
 		Key:     "order-1",
@@ -129,12 +110,12 @@ func TestDeadLetterRoutesExhaustedMessage(t *testing.T) {
 	})
 	// The original delivery is acked (nil): the copy went to the DLQ.
 	assert.That(t, err).Nil()
-	assert.That(t, len(dlq.msgs)).Equal(1)
+	assert.That(t, len(dlq.Messages("orders.dlq"))).Equal(1)
 	// The topic is derived from the delivery's own topic plus the suffix,
 	// so one wrapper serves a handler that fans in several subscriptions.
-	assert.String(t, dlq.dests[0]).Equal("orders.dlq")
+	assert.String(t, dlq.Topics()[0]).Equal("orders.dlq")
 
-	m := dlq.msgs[0]
+	m := dlq.Messages("orders.dlq")[0]
 	assert.That(t, string(m.Payload)).Equal("payload")
 	// Original headers ride along plus the DLQ metadata triple.
 	assert.That(t, m.Header("traceparent")).Equal("00-...")
@@ -145,17 +126,18 @@ func TestDeadLetterRoutesExhaustedMessage(t *testing.T) {
 
 func TestDeadLetterAcksWhenHandlerSucceeds(t *testing.T) {
 	h := &countingHandler{failN: 1, err: errutil.Explain(nil, "transient")}
-	dlq := &fakePublisher{}
+	dlq := NewRecorder()
 	// Recovers on the retry: nothing dead-letters.
 	err := DeadLetter(h, dlq, ".dlq", RetryPolicy{MaxRetries: 1}).Handle(context.Background(), "orders", &Message{})
 	assert.That(t, err).Nil()
-	assert.That(t, len(dlq.msgs)).Equal(0)
+	assert.That(t, len(dlq.Topics())).Equal(0)
 }
 
 func TestDeadLetterPublishFailureNacksOriginal(t *testing.T) {
 	h := &countingHandler{failN: 100, err: errutil.Explain(nil, "boom")}
 	dlqErr := errutil.Explain(nil, "dlq down")
-	dlq := &fakePublisher{err: dlqErr}
+	dlq := NewRecorder()
+	dlq.Fail(dlqErr)
 	// Losing a dead letter is worse than redelivering: the original error is
 	// returned so the broker nack path takes over.
 	err := DeadLetter(h, dlq, ".dlq", RetryPolicy{MaxRetries: 0}).Handle(context.Background(), "orders", &Message{})

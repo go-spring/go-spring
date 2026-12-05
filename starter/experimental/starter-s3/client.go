@@ -28,13 +28,12 @@ import (
 	"net/http"
 	"sync"
 
-	"go-spring.org/cloud/governance/capability/label"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/cloud/traffic"
-
 	"github.com/minio/minio-go/v7"
 	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	"go-spring.org/cloud/traffic"
 )
 
 // Client is the wrapper bean S3 clients are injected as. It embeds the concrete

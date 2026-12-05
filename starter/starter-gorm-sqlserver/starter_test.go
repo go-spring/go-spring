@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterGormSqlserver
+package StarterGormSQLServer
 
 import (
 	"context"

@@ -106,17 +106,26 @@ Connection, bound per block under `spring.discovery.nacos.<name>`:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `server` | (required) | Nacos server `host:port`; setting it activates the block. |
+| `server` | (required) | Nacos address: one `host:port`, or a comma-separated cluster list; missing fails at binding. |
 | `namespace` | (empty) | Namespace id to register into; empty uses `public`. |
 | `group` | `DEFAULT_GROUP` | Service group; clients must resolve within the same group. |
 | `cluster` | `DEFAULT` | Nacos cluster name the instance belongs to. |
 | `username` | (empty) | Auth username; empty for anonymous clusters. |
 | `password` | (empty) | Auth password. |
-| `timeout-ms` | `5000` | Per-call timeout, including the startup probe (when `ping=true`). |
+| `timeout` | `5s` | Per-call timeout, including the startup probe (when `ping=true`). The SDK speaks milliseconds; the key stays a duration like every other timeout. |
 | `tls.enabled` | `false` | Turn on the shared TLS block (TLS-enabled Nacos server). |
 | `tls.ca-file` | (empty) | CA bundle for the server (private CA). |
 | `tls.cert-file` / `tls.key-file` | (empty) | Client certificate / key for mTLS. |
 | `tls.insecure-skip-verify` | `false` | Skip server certificate verification (testing only). |
+| `scheme` | (empty, SDK default `http`) | Server scheme; set for HTTPS or a uniform scheme. |
+| `context-path` | (empty, SDK default `/nacos`) | Server context path; set behind a gateway/reverse proxy. |
+| `grpc-port` | `0` (SDK default: server port + 1000) | Server gRPC port; set when the port map differs. |
+| `log-dir` | (empty, SDK default `./log` under the working directory) | SDK log directory. |
+| `cache-dir` | (empty, SDK default `./cache` under the working directory) | SDK snapshot cache directory. |
+| `log-level` | (empty, `info`) | `debug` / `info` / `warn` / `error`. |
+| `enabled` | `true` | Turn the block off without deleting it; a disabled block contributes no beans. |
+| `ping` | `false` | Probe the server once at construction and fail startup if unreachable (off by default: a center that is not up yet must not block startup). |
+| `health` | `true` | Contribute a `health.Indicator` bean for this block (actuator readiness/startup probes). |
 
 Instance, bound under `spring.discovery` (backend-agnostic — switching discovery
 backends is a blank-import swap, not a config migration):
@@ -141,6 +150,25 @@ backends is a blank-import swap, not a config migration):
 - On shutdown `PreStop` deregisters from every center before the pre-stop
   delay, so discovery removes the instance while in-flight requests keep being
   served. `Stop` deregisters again as an idempotent fallback.
+
+## Governance and observability boundary
+
+Register, discover and the `ping` probe are all control-plane calls to the
+registry itself, not data-plane calls to a business service, so they **bypass the
+governance chain** (retry / rate-limit / breaker / fault injection) — the probe
+is a direct call too, consistent with the framework's "probes are exempt by
+construction" rule.
+
+Observability lives **in this layer**, not in the shared `starter-nacos`
+adapter: the read side's `discovery.Observer` watches each resolution sync, and
+the write side's `registration.Observer` watches register / update-weight /
+deregister, with spans and metrics labelled `discovery.system`,
+`discovery.service`, and so on. The shared adapter supplies only the ctx-explicit
+method set — the seam a future interceptor would use — and emits nothing.
+
+Connection settings (`timeout`, ...) are **startup-time static config**; a
+change requires a restart. At runtime only `UpdateWeight` and edits made
+directly in the registry vary.
 
 ## Smoke Test
 

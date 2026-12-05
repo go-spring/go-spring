@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/security"
-	"go-spring.org/starter-gorm"
+	gormcore "go-spring.org/starter-gorm"
 )
 
 // Config holds the configuration parameters for a PostgreSQL connection. The
@@ -38,7 +38,7 @@ type Config struct {
 	DB             string        `value:"${db}" expr:"$ != ''"`   // Database name
 	SSLMode        string        `value:"${sslmode:=disable}"`    // SSL mode, e.g., disable, require, verify-full
 	TimeZone       string        `value:"${timezone:=}"`          // Timezone, e.g., Asia/Shanghai
-	ConnectTimeout time.Duration `value:"${connectTimeout:=}"`    // Connection timeout
+	ConnectTimeout time.Duration `value:"${connect-timeout:=}"`   // Connection timeout
 
 	// SSL certificate material. PostgreSQL negotiates TLS through SSLMode; these
 	// paths supply the CA / client certificate / key when a verifying mode or

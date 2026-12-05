@@ -21,11 +21,10 @@ import (
 	"testing"
 	"time"
 
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/kubernetes/fake"
-
 	"go-spring.org/cloud/lock"
 	"go-spring.org/stdlib/testing/assert"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes/fake"
 )
 
 // newTestLocker builds a Locker backed by the client-go fake clientset so the

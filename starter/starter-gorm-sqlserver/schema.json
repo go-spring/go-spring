@@ -1,104 +1,126 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.gorm.sqlserver",
-  "type": "object",
   "properties": {
-    "user": {
-      "type": "string",
-      "description": "Database username"
-    },
-    "password": {
-      "type": "string",
-      "description": "Database password"
-    },
-    "host": {
-      "type": "string",
-      "default": "",
-      "description": "Database host (required unless ServiceName is set)"
-    },
-    "port": {
-      "type": "string",
-      "default": "1433",
-      "description": "Database port"
-    },
-    "db": {
-      "type": "string",
-      "description": "Database name"
-    },
-    "dialTimeout": {
-      "type": "string",
-      "description": "TCP dial timeout (DSN dial+timeout, whole seconds; sub-second rounds up to 1s)",
-      "default": ""
-    },
-    "connectTimeout": {
-      "type": "string",
-      "description": "Login/connection timeout (DSN connection+timeout, whole seconds; sub-second rounds up to 1s)",
-      "default": ""
-    },
-    "max-open-conns": {
-      "type": "integer",
-      "default": 0,
-      "description": "Max open connections (0 = unlimited)"
-    },
-    "max-idle-conns": {
-      "type": "integer",
-      "default": 0,
-      "description": "Max idle connections (0 = default 2)"
+    "conn-max-idle-time": {
+      "default": "0",
+      "description": "Max idle time of a connection (0 = unlimited)",
+      "type": "string"
     },
     "conn-max-lifetime": {
-      "type": "string",
+      "default": "0",
       "description": "Max lifetime of a connection (0 = unlimited)",
-      "default": "0"
+      "type": "string"
     },
-    "conn-max-idle-time": {
-      "type": "string",
-      "description": "Max idle time of a connection (0 = unlimited)",
-      "default": "0"
+    "connect-timeout": {
+      "default": "0",
+      "description": "Login/connection timeout",
+      "type": "string"
     },
-    "ping-timeout": {
-      "type": "string",
-      "description": "Duration string, e.g. '5s', '1m', '1h'",
-      "default": "5s"
+    "db": {
+      "description": "Database name",
+      "minLength": 1,
+      "type": "string"
     },
-    "slow-threshold": {
-      "type": "string",
-      "description": "Duration string, e.g. '5s', '1m', '1h'",
-      "default": "0"
-    },
-    "tls": {
-      "type": "object",
-      "description": "TLS block (sqlserver subset): enabled, insecure-skip-verify, ca-file, server-name only.",
-      "properties": {
-        "enabled": {
-          "type": "boolean",
-          "default": false
-        },
-        "insecure-skip-verify": {
-          "type": "boolean",
-          "default": false
-        },
-        "ca-file": {
-          "type": "string",
-          "default": ""
-        },
-        "server-name": {
-          "type": "string",
-          "default": ""
-        }
-      }
-    },
-    "service-name": {
-      "type": "string",
-      "default": ""
-    },
-    "scheme": {
-      "type": "string",
-      "default": "",
-      "description": "Narrows discovery to endpoints of one transport scheme (e.g. tls, https). Empty returns every scheme. Only used with service-name."
+    "dial-timeout": {
+      "default": "0",
+      "description": "Connect/dial timeouts. SQL Server has no DSN-level read/write timeout; per-operation deadlines are driven through context. A zero value leaves the driver default in place. The DSN parameters take whole seconds, so sub-second durations round up to 1s rather than truncating to 0 (= no timeout). TCP dial timeout",
+      "type": "string"
     },
     "discovery": {
-      "type": "string",
-      "default": ""
+      "default": "",
+      "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, \"\u003cbackend\u003e.\u003cname\u003e\", registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
+      "type": "string"
+    },
+    "health": {
+      "default": true,
+      "description": "Health controls whether the starter contributes a health.Indicator bean for this instance (readiness/startup probes via starter-actuator). On by default; set false to keep this instance out of the aggregated health report, e.g. for a backend whose downtime must not pull the pod out of rotation.",
+      "type": "boolean"
+    },
+    "host": {
+      "default": "",
+      "description": "Database host (required unless ServiceName is set)",
+      "type": "string"
+    },
+    "max-idle-conns": {
+      "default": 0,
+      "description": "Max idle connections (0 = default 2)",
+      "type": "integer"
+    },
+    "max-open-conns": {
+      "default": 0,
+      "description": "Connection pool tuning. A zero value leaves the database/sql default in place (see sql.DB.SetMaxOpenConns and friends). Max open connections (0 = unlimited)",
+      "type": "integer"
+    },
+    "password": {
+      "description": "Database password",
+      "type": "string"
+    },
+    "ping": {
+      "default": false,
+      "description": "Ping enables the startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a backend that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour.",
+      "type": "boolean"
+    },
+    "ping-timeout": {
+      "default": "1500ms",
+      "description": "PingTimeout bounds the startup connectivity check (run only when [Ping] is enabled). The client then fails fast during creation if the server cannot be reached within this window.",
+      "type": "string"
+    },
+    "port": {
+      "default": "1433",
+      "description": "Database port",
+      "type": "string"
+    },
+    "scheme": {
+      "default": "",
+      "description": "Scheme narrows discovery to endpoints of one transport scheme (e.g. \"tls\", \"https\"). Empty (the default) returns every scheme; set it when a service exposes both plain and secure instances and this client should reach only one. Only consulted when ServiceName is set.",
+      "type": "string"
+    },
+    "service-name": {
+      "default": "",
+      "description": "ServiceName routes the entry through service discovery (and load balancing) instead of a fixed address. Empty means direct addressing; when set, the Discovery name must identify a registered backend bean or assembly fails. Mesh mode ignores it: the sidecar owns discovery+LB (see [go-spring.org/cloud/governance.Runtime.UsesDiscovery]).",
+      "type": "string"
+    },
+    "slow-threshold": {
+      "default": "0",
+      "description": "SlowThreshold enables GORM slow-query logging when \u003e 0: queries slower than this are logged at warn level.",
+      "type": "string"
+    },
+    "tls": {
+      "description": "TLS block (sqlserver subset): enabled, insecure-skip-verify, ca-file, server-name only.",
+      "properties": {
+        "ca-file": {
+          "default": "",
+          "description": "CAFile is a PEM server certificate / CA path mapped to the DSN \"certificate\" parameter.",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "description": "Enabled turns on encryption (\"encrypt=true\").",
+          "type": "boolean"
+        },
+        "insecure-skip-verify": {
+          "default": false,
+          "description": "InsecureSkipVerify maps to \"TrustServerCertificate=true\": trust the server's certificate without validating it against a CA. Dev/testing only.",
+          "type": "boolean"
+        },
+        "server-name": {
+          "default": "",
+          "description": "ServerName overrides the name checked against the server certificate, mapped to the DSN \"hostNameInCertificate\" parameter. Set it when dialing by IP or through a discovery label, where the address no longer matches the name in the certificate.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "user": {
+      "description": "Database username",
+      "minLength": 1,
+      "type": "string"
     }
-  }
+  },
+  "required": [
+    "user",
+    "db"
+  ],
+  "title": "spring.gorm.sqlserver",
+  "type": "object"
 }

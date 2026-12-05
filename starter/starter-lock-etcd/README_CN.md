@@ -72,7 +72,7 @@ case <-workDone:
 | `endpoints`     | (必填)    | etcd 集群地址                           |
 | `username`      | `""`      | etcd 认证用户名                         |
 | `password`      | `""`      | etcd 认证密码                           |
-| `dial-timeout`  | `5s`      | 初始连接超时，同时是启动探针预算        |
+| `dial-timeout`  | `5s`      | 初始连接超时；不是探针预算（启动探测预算见 `ping-timeout`） |
 | `ttl`           | `30s`     | 每次加锁的租约 TTL（向上取整为整秒，最小 1 秒） |
 | `key-prefix`    | `/lock/`  | 所有锁键的前缀                          |
 | `tls.enabled`   | `false`   | 启用 TLS                                |

@@ -35,14 +35,14 @@ spring.neo4j.graph.password=password
 import StarterNeo4j "go-spring.org/starter-neo4j"
 
 type Service struct {
-    Neo4j *StarterNeo4j.Client `autowire:"graph"` // embeds neo4j.DriverWithContext
+    Neo4j *StarterNeo4j.Client `autowire:"graph"` // the governed wrapper; Raw() hands back the driver
 }
 ```
 
 ### 4. Use the Neo4j Instance
 
 ```go
-res, err := neo4j.ExecuteQuery(ctx, s.Neo4j,
+res, err := StarterNeo4j.ExecuteQuery(ctx, s.Neo4j,
     "MATCH (p:Person {name: $name}) RETURN p.age AS age",
     map[string]any{"name": "alice"},
     neo4j.EagerResultTransformer)
@@ -55,6 +55,19 @@ The [main.go](example/main.go) file demonstrates the following core Neo4j featur
 * **Create nodes**: create or update a node with properties using `MERGE ... SET`.
 * **Query nodes**: read a node back with `MATCH` and inspect its properties.
 * **Relationships**: create a `KNOWS` relationship between two nodes and count it.
+
+## Governance
+
+The driver exposes no per-command hook, so the wrapper types are the seam:
+`Client` → `NewSession` → `Session` / `Transaction` / `ExplicitTransaction` /
+`Result`, every method placing its driver call inside the governance chain
+(timeout, rate limit, breaker, retry, fault) and emitting the span, the
+`db.client.*` metrics and the access log from there. Nothing is embedded — the
+raw driver, session and result are reached only through `Raw()`, and whatever
+goes through them is ungoverned. One rule decides retry: a call the driver
+retries itself (a managed transaction's callback, or a message of an explicit
+transaction) is never re-run by the governance layer; an auto-commit statement
+and its result pages follow the configured policy.
 
 ## Advanced Features
 
@@ -90,16 +103,16 @@ The [main.go](example/main.go) file demonstrates the following core Neo4j featur
 
 The neo4j-go-driver speaks the binary Bolt protocol and ships **no official
 OpenTelemetry instrumentation**, nor a command-monitor hook comparable to the
-SQL/MongoDB drivers — there is no transparent seam to intercept every request.
-Observation is therefore opt-in per call site via the `StarterNeo4j.Query` /
-`Operation` helpers, which **declare** what each operation is (`observe.go`):
-the operation name, the `db.system`/`db.operation` labels, and the Cypher text
-as `db.statement` span/log detail. The signals themselves are emitted by the
-resilience layer — the one point on the executor chain that sees a whole call,
-retries included — so beside the call-level `db.client.operation.duration`
-histogram every call also reports an attempt-level `db.client.attempt.duration`
-one, plus the `db.client.active_requests` gauge and an `_app_neo4j_access` access
-log. All of it is a no-op unless `starter-otel` installs providers. Direct
-`neo4j.ExecuteQuery` / session calls bypass it — a documented gap driven by
-upstream driver support, not an oversight.
+SQL/MongoDB drivers — so observation rides the same wrapper governance does.
+Every governed call **declares** what it is (`observe.go`): the operation name
+(`executeQuery`, `executeRead`, `executeWrite`, `run`, `pull`, `begin`,
+`commit`, `verifyConnectivity`), the `db.system`/`db.operation` labels, and the
+Cypher text as `db.statement` span/log detail where the call has one. The
+signals themselves are emitted by the resilience layer — the one point on the
+executor chain that sees a whole call, retries included — so beside the
+call-level `db.client.operation.duration` histogram every call also reports an
+attempt-level `db.client.attempt.duration` one, plus the
+`db.client.active_requests` gauge and an `_app_neo4j_access` access log. All of
+it is a no-op unless `starter-otel` installs providers. Only calls made through
+`Raw()` bypass it.
 

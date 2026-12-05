@@ -17,17 +17,16 @@
 package redis
 
 import (
-	"go-spring.org/cloud/governance"
-	"go-spring.org/cloud/governance/capability/ratelimit"
-	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
-	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
-
 	"context"
 	"errors"
 	"slices"
 	"testing"
 
+	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
+	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/testing/assert"
 )

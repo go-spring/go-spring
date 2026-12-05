@@ -25,12 +25,10 @@ import (
 	"testing"
 	"time"
 
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-
-	"go-spring.org/cloud/governance/capability/matcher"
-
 	kfault "go-spring.org/cloud/governance/capability/fault"
+	"go-spring.org/cloud/governance/capability/matcher"
 	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/stdlib/testing/assert"
 )
 

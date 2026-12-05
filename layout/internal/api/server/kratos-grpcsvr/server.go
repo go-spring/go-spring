@@ -4,10 +4,9 @@
 package kratos_grpcsvr
 
 import (
-	"context"
-
 	"GS_PROJECT_MODULE/idl/kratos-grpc/pb"
 	"GS_PROJECT_MODULE/internal/api/server/kratos-grpcsvr/middleware"
+	"context"
 
 	"go-spring.org/spring/gs"
 )

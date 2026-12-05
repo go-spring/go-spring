@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One entry per AT datasource. Connection, pool, ping and health keys are the spring.gorm.mysql vocabulary; tls and service-name are rejected because the seata-at-mysql driver cannot honour them.",
+  "properties": {
+    "addr": {
+      "default": "",
+      "description": "Database host:port or socket path (required unless ServiceName is set)",
+      "type": "string"
+    },
+    "charset": {
+      "default": "",
+      "description": "Character set, e.g., utf8mb4",
+      "type": "string"
+    },
+    "conn-max-idle-time": {
+      "default": "0",
+      "description": "Max idle time of a connection (0 = unlimited)",
+      "type": "string"
+    },
+    "conn-max-lifetime": {
+      "default": "0",
+      "description": "Max lifetime of a connection (0 = unlimited)",
+      "type": "string"
+    },
+    "db": {
+      "description": "Database name",
+      "minLength": 1,
+      "type": "string"
+    },
+    "discovery": {
+      "default": "",
+      "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, \"\u003cbackend\u003e.\u003cname\u003e\", registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
+      "type": "string"
+    },
+    "health": {
+      "default": true,
+      "description": "Health controls whether the starter contributes a health.Indicator bean for this instance (readiness/startup probes via starter-actuator). On by default; set false to keep this instance out of the aggregated health report, e.g. for a backend whose downtime must not pull the pod out of rotation.",
+      "type": "boolean"
+    },
+    "loc": {
+      "default": "",
+      "description": "Timezone location, e.g., Asia/Shanghai",
+      "type": "string"
+    },
+    "max-idle-conns": {
+      "default": 0,
+      "description": "Max idle connections (0 = default 2)",
+      "type": "integer"
+    },
+    "max-open-conns": {
+      "default": 0,
+      "description": "Connection pool tuning. A zero value leaves the database/sql default in place (see sql.DB.SetMaxOpenConns and friends). Max open connections (0 = unlimited)",
+      "type": "integer"
+    },
+    "net": {
+      "default": "",
+      "description": "Network type (tcp, unix), optional",
+      "type": "string"
+    },
+    "parse-time": {
+      "default": false,
+      "description": "Parse time values into time.Time",
+      "type": "boolean"
+    },
+    "password": {
+      "description": "Database password",
+      "type": "string"
+    },
+    "ping": {
+      "default": false,
+      "description": "Ping enables the startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a backend that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour.",
+      "type": "boolean"
+    },
+    "ping-timeout": {
+      "default": "1500ms",
+      "description": "PingTimeout bounds the startup connectivity check (run only when [Ping] is enabled). The client then fails fast during creation if the server cannot be reached within this window.",
+      "type": "string"
+    },
+    "read-timeout": {
+      "default": "0",
+      "description": "Read timeout",
+      "type": "string"
+    },
+    "scheme": {
+      "default": "",
+      "description": "Scheme narrows discovery to endpoints of one transport scheme (e.g. \"tls\", \"https\"). Empty (the default) returns every scheme; set it when a service exposes both plain and secure instances and this client should reach only one. Only consulted when ServiceName is set.",
+      "type": "string"
+    },
+    "service-name": {
+      "default": "",
+      "description": "ServiceName routes the entry through service discovery (and load balancing) instead of a fixed address. Empty means direct addressing; when set, the Discovery name must identify a registered backend bean or assembly fails. Mesh mode ignores it: the sidecar owns discovery+LB (see [go-spring.org/cloud/governance.Runtime.UsesDiscovery]).",
+      "type": "string"
+    },
+    "slow-threshold": {
+      "default": "0",
+      "description": "SlowThreshold enables GORM slow-query logging when \u003e 0: queries slower than this are logged at warn level.",
+      "type": "string"
+    },
+    "timeout": {
+      "default": "0",
+      "description": "Connection timeout",
+      "type": "string"
+    },
+    "tls": {
+      "description": "TLS configuration. When TLS.Enabled is set, the connection negotiates TLS and a *tls.Config built from CA/cert/key/server-name/insecure-skip-verify is registered with the mysql driver, then referenced in the DSN as tls=\u003cunique-name\u003e. Uses the shared security.TLSConfig block, so keys are nested (spring.gorm.mysql.\u003cname\u003e.tls.enabled, ...tls.cert-file, ...).",
+      "properties": {
+        "ca-file": {
+          "default": "",
+          "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+          "type": "string"
+        },
+        "cert-file": {
+          "default": "",
+          "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "type": "boolean"
+        },
+        "insecure-skip-verify": {
+          "default": false,
+          "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
+          "type": "boolean"
+        },
+        "key-file": {
+          "default": "",
+          "type": "string"
+        },
+        "server-name": {
+          "default": "",
+          "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "user": {
+      "description": "Database username",
+      "minLength": 1,
+      "type": "string"
+    },
+    "write-timeout": {
+      "default": "0",
+      "description": "Write timeout",
+      "type": "string"
+    }
+  },
+  "required": [
+    "user",
+    "db"
+  ],
+  "title": "spring.transaction.seata.datasource",
+  "type": "object"
+}

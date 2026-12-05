@@ -10,11 +10,10 @@
 package goframe_wssvr
 
 import (
+	"GS_PROJECT_MODULE/internal/api/server/goframe-wssvr/middleware"
 	"context"
 	"net"
 	"net/http"
-
-	"GS_PROJECT_MODULE/internal/api/server/goframe-wssvr/middleware"
 
 	"github.com/gorilla/websocket"
 	"go-spring.org/log"

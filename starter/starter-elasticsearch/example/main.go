@@ -14,11 +14,14 @@
  * limitations under the License.
  */
 
+// Command example is starter-elasticsearch's example: Index/Get/Search +
+// custom Driver bean, plus discovery, outbound rate-limit governance, actuator
+// health probes, and OTel always on with "otel" profile export to Jaeger.
 package main
 
 import (
 	"context"
-	"flag"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -26,31 +29,25 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	_ "go-spring.org/starter-actuator"
 	StarterElasticsearch "go-spring.org/starter-elasticsearch"
+	_ "go-spring.org/starter-otel"
+	otelsmoke "go-spring.org/starter-otel/smoke"
 )
 
 func init() {
-	// Override the bundled default assembly with our own Driver BEAN. It is one
-	// bean, so no gs.Module / conf.Bind is needed. Every client under
-	// ${spring.elasticsearch} is built through it; the starter falls back to its
-	// DefaultDriver only when no Driver bean is present.
+	// Custom Driver bean overriding the bundled DefaultDriver.
 	gs.Provide(func() StarterElasticsearch.Driver {
 		return AnotherESDriver{}
 	}).Caller(1)
 }
 
-// AnotherESDriver is a custom implementation of the Driver interface. It is
-// provided as a Driver BEAN (see init). Because a Driver bean is process-wide,
-// this override delegates to the bundled default assembly
-// ([StarterElasticsearch.DefaultDriver]) so per-instance behavior (static
-// addresses or service discovery) is preserved — it exists to prove the
-// override is injected, not to change assembly.
 type AnotherESDriver struct {
 	StarterElasticsearch.DefaultDriver
 }
@@ -67,164 +64,128 @@ type Service struct {
 	DiscES *StarterElasticsearch.Client `autowire:"disc"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-	// Every client is built through the Driver bean registered in init
-	// (AnotherESDriver); check its CreateClient log at startup.
-
-	// Here `s` is not referenced by any other object,
-	// so we need to register it as a root object.
 	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
 
-	// Define a handler to index a document.
-	http.HandleFunc("/index", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		body := `{"title":"hello","views":1}`
-		res, err := s.ES.Index(indexName, strings.NewReader(body),
-			s.ES.Index.WithDocumentID("1"),
-			s.ES.Index.WithRefresh("true"))
-		if err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		defer func() { _ = res.Body.Close() }()
-		_, _ = io.Copy(w, res.Body)
-	})
-
-	// Define a handler to get a document by ID.
-	http.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		res, err := s.ES.Get(indexName, "1")
-		if err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		defer func() { _ = res.Body.Close() }()
-		_, _ = io.Copy(w, res.Body)
-	})
-
-	// Define a handler to search documents.
-	http.HandleFunc("/search", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		query := `{"query":{"match":{"title":"hello"}}}`
-		res, err := s.ES.Search(
-			s.ES.Search.WithIndex(indexName),
-			s.ES.Search.WithBody(strings.NewReader(query)))
-		if err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		defer func() { _ = res.Body.Close() }()
-		_, _ = io.Copy(w, res.Body)
-	})
-
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-
-	// Run the Go-Spring application.
-	gs.Run()
-
-	// Example usage:
-	//
-	// ~ curl http://127.0.0.1:9090/index
-	// ~ curl http://127.0.0.1:9090/get
-	// ~ curl http://127.0.0.1:9090/search
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest(svrBean.Interface().(*Service))
+	}, "curl http://127.0.0.1:9370/readyz")
 }
 
 func runTest(s *Service) {
-	ctx := context.Background()
+	esCRUD(s.ES)
+	discoveryAndGovernance(s.DiscES)
+	health()
+	observability()
+}
 
-	// Feature 1: readiness probe — verify cluster connectivity.
-	if err := StarterElasticsearch.HealthCheck(ctx, s.ES); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "HealthCheck failed")
-		os.Exit(1)
+func esCRUD(es *StarterElasticsearch.Client) {
+	ctx := context.Background()
+	if err := StarterElasticsearch.HealthCheck(ctx, es); err != nil {
+		fail("HealthCheck: %v", err)
 	}
 
-	// Feature 2: index a document (refresh so it is immediately searchable).
 	body := `{"title":"hello","views":1}`
-	idxRes, err := s.ES.Index(indexName, strings.NewReader(body),
-		s.ES.Index.WithDocumentID("1"),
-		s.ES.Index.WithRefresh("true"))
+	idxRes, err := es.Index(indexName, strings.NewReader(body),
+		es.Index.WithDocumentID("1"),
+		es.Index.WithRefresh("true"))
 	if err != nil || idxRes.IsError() {
-		log.Error(ctx, log.TagAppDef, err, "Index failed", log.Any("err", err), log.Any("idx_res", idxRes))
-		os.Exit(1)
+		fail("Index: err=%v res=%v", err, idxRes)
 	}
 	_ = idxRes.Body.Close()
 
-	// Feature 3: get the document back by ID.
-	getRes, err := s.ES.Get(indexName, "1")
+	getRes, err := es.Get(indexName, "1")
 	if err != nil || getRes.IsError() {
-		log.Error(ctx, log.TagAppDef, err, "Get failed", log.Any("err", err), log.Any("get_res", getRes))
-		os.Exit(1)
+		fail("Get: err=%v res=%v", err, getRes)
 	}
 	getBody, _ := io.ReadAll(getRes.Body)
 	_ = getRes.Body.Close()
 	if !strings.Contains(string(getBody), `"found":true`) {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("Get did not find the document: %s", getBody), "Get did not find the document", log.String("get_body", string(getBody)))
-		os.Exit(1)
+		fail("Get did not find document: %s", getBody)
 	}
 
-	// Feature 4: search the document by matching its title.
 	query := `{"query":{"match":{"title":"hello"}}}`
-	searchRes, err := s.ES.Search(
-		s.ES.Search.WithIndex(indexName),
-		s.ES.Search.WithBody(strings.NewReader(query)))
+	searchRes, err := es.Search(
+		es.Search.WithIndex(indexName),
+		es.Search.WithBody(strings.NewReader(query)))
 	if err != nil || searchRes.IsError() {
-		log.Error(ctx, log.TagAppDef, err, "Search failed", log.Any("err", err), log.Any("search_res", searchRes))
-		os.Exit(1)
+		fail("Search: err=%v res=%v", err, searchRes)
 	}
 	searchBody, _ := io.ReadAll(searchRes.Body)
 	_ = searchRes.Body.Close()
 	if !strings.Contains(string(searchBody), `"title":"hello"`) {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("Search did not return the document: %s", searchBody), "Search did not return the document", log.String("search_body", string(searchBody)))
-		os.Exit(1)
+		fail("Search did not match document: %s", searchBody)
 	}
-
-	fmt.Println("Response from server: indexed, get found, search matched")
-
-	// Feature 5: the discovery-backed client. Its node addresses came from the
-	// registered discovery backend (service-name=es-cluster), not from conf's
-	// static addresses, so a successful cluster probe proves discovery is wired.
-	if err := StarterElasticsearch.HealthCheck(ctx, s.DiscES); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "discovery HealthCheck failed")
-		os.Exit(1)
-	}
-	fmt.Println("Response from discovered server: cluster reachable")
-
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	fmt.Println("elasticsearch: Index/Get/Search OK (via custom Driver)")
 }
 
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------
+func discoveryAndGovernance(es *StarterElasticsearch.Client) {
+	ctx := context.Background()
+	if err := StarterElasticsearch.HealthCheck(ctx, es); err != nil {
+		fail("discovery HealthCheck: %v", err)
+	}
+	fmt.Println("discovery: elasticsearch resolved via backend -> cluster reachable")
 
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
+	var admitted, rejected int
+	for range 15 {
+		res, err := es.Get(indexName, "1")
+		switch {
+		case err == nil:
+			if res != nil && res.Body != nil {
+				_, _ = io.Copy(io.Discard, res.Body)
+				_ = res.Body.Close()
+			}
+			admitted++
+		case errors.Is(err, chain.ErrRateLimited):
+			rejected++
+		default:
+			fail("governance Get: %v", err)
+		}
+	}
+	if admitted == 0 || rejected == 0 {
+		fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
+	}
+	fmt.Printf("governance: rate limit admitted=%d rejected=%d\n", admitted, rejected)
+}
+
+func health() {
+	const base = "http://127.0.0.1:9370"
+	mustStatus(base+"/health", http.StatusOK)
+	mustStatus(base+"/readyz", http.StatusOK)
+	fmt.Println("health: actuator probes UP (elasticsearch health.Indicator aggregated)")
+}
+
+func observability() {
+	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "elasticsearch-example"); err != nil {
+		fail("%v", err)
+	}
+}
+
+func mustStatus(url string, want int) {
+	resp, err := http.Get(url)
+	if err != nil {
+		fail("request %s: %v", url, err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != want {
+		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
+	}
+}
+
+func fail(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
+	os.Exit(1)
+}
+
 func init() {
 	var execDir string
 	_, filename, _, ok := runtime.Caller(0)
 	if ok {
 		execDir = filepath.Dir(filename)
 	}
-	err := os.Chdir(execDir)
-	if err != nil {
+	if err := os.Chdir(execDir); err != nil {
 		panic(err)
 	}
 	workDir, err := os.Getwd()

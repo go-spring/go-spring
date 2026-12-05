@@ -1,69 +1,75 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.security.jwt",
-  "type": "object",
-  "description": "One entry per instance directly under spring.security.jwt.<name>. The prefix names the implementation, so every entry is an instance; there is no backend discriminator.",
-  "additionalProperties": {
-    "type": "object",
-    "properties": {
-      "issuer": {
-        "type": "string",
-        "default": ""
+  "description": "One entry per instance directly under spring.security.jwt.\u003cname\u003e. The prefix names the implementation, so every entry is an instance; there is no backend discriminator.",
+  "properties": {
+    "algorithm": {
+      "default": "",
+      "description": "Algorithm, when set, pins the single accepted signing algorithm (e.g. \"RS256\", \"HS256\", \"ES256\"). Empty accepts any algorithm compatible with the configured key source (never HMAC for an asymmetric source), which prevents algorithm-confusion downgrades.",
+      "type": "string"
+    },
+    "audience": {
+      "description": "Audience, when non-empty, is the set of acceptable \"aud\" values; a token is accepted if it carries at least one of them. Empty disables audience checking.",
+      "items": {
+        "type": "string"
       },
-      "audience": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        },
-        "default": ""
-      },
-      "algorithm": {
-        "type": "string",
-        "default": ""
-      },
-      "secret": {
-        "type": "string",
-        "default": ""
-      },
-      "public-key": {
-        "type": "string",
-        "default": ""
-      },
-      "public-key-file": {
-        "type": "string",
-        "default": ""
-      },
-      "jwks-url": {
-        "type": "string",
-        "default": ""
-      },
-      "jwks-refresh": {
-        "type": "string",
-        "description": "Duration string, e.g. '5s', '1m', '1h'",
-        "default": "15m"
-      },
-      "jwks-timeout": {
-        "type": "string",
-        "description": "Duration string, e.g. '5s', '1m', '1h'",
-        "default": "10s"
-      },
-      "scope-claim": {
-        "type": "string",
-        "default": "scope"
-      },
-      "roles-claim": {
-        "type": "string",
-        "default": "roles"
-      },
-      "leeway": {
-        "type": "string",
-        "description": "Duration string, e.g. '5s', '1m', '1h'",
-        "default": "0"
-      },
-      "required": {
-        "type": "boolean",
-        "default": true
-      }
+      "type": "array"
+    },
+    "issuer": {
+      "default": "",
+      "description": "Issuer, when set, is the expected \"iss\" claim; tokens with a different issuer are rejected. Empty disables issuer checking.",
+      "type": "string"
+    },
+    "jwks-refresh": {
+      "default": "15m",
+      "description": "JWKSRefresh bounds how long a fetched JWKS is cached before a refresh; a token whose \"kid\" is unknown also triggers an immediate refresh.",
+      "type": "string"
+    },
+    "jwks-timeout": {
+      "default": "10s",
+      "description": "JWKSTimeout bounds each JWKS HTTP fetch.",
+      "type": "string"
+    },
+    "jwks-url": {
+      "default": "",
+      "description": "JWKSURL is a remote JWKS (JSON Web Key Set) endpoint; keys are fetched at startup and refreshed, and each token's \"kid\" header selects the key.",
+      "type": "string"
+    },
+    "leeway": {
+      "default": "0",
+      "description": "Leeway is the clock-skew tolerance applied to exp/nbf/iat validation.",
+      "type": "string"
+    },
+    "public-key": {
+      "default": "",
+      "description": "PublicKey is an inline PEM-encoded RSA or ECDSA public key for RS*/ES*/PS* verification.",
+      "type": "string"
+    },
+    "public-key-file": {
+      "default": "",
+      "description": "PublicKeyFile is the path to a PEM-encoded public key file; an alternative to PublicKey.",
+      "type": "string"
+    },
+    "required": {
+      "default": true,
+      "description": "Required controls what happens when a request carries no bearer token: true (default) rejects with 401; false lets the request through with no Authentication attached, so downstream method-level guards decide.",
+      "type": "boolean"
+    },
+    "roles-claim": {
+      "default": "roles",
+      "description": "RolesClaim is the claim carrying granted roles; its value may be a space-delimited string or a JSON array. Default \"roles\".",
+      "type": "string"
+    },
+    "scope-claim": {
+      "default": "scope",
+      "description": "ScopeClaim is the claim carrying granted scopes; its value may be a space-delimited string (OAuth2) or a JSON array. Default \"scope\".",
+      "type": "string"
+    },
+    "secret": {
+      "default": "",
+      "description": "Secret is the shared HMAC secret for HS256/HS384/HS512 verification.",
+      "type": "string"
     }
-  }
+  },
+  "title": "spring.security.jwt",
+  "type": "object"
 }

@@ -51,11 +51,18 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("batch-redis",
+		starter.Kind("batch-repository"),
+		starter.Claims("${spring.batch-repository}", "redis"),
+		starter.Config[Config](),
+	)
 	gs.Module(gs.OnProperty("spring.batch-repository"), func(r gs.BeanProvider, p flatten.Storage) error {
 		// conf.BindByBackend scans the table first and binds ONLY the entries
 		// whose `backend` is redis, so an entry owned by another implementation

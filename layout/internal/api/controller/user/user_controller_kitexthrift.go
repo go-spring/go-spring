@@ -5,11 +5,10 @@
 package user
 
 import (
-	"context"
-
 	svc "GS_PROJECT_MODULE/idl/kitex-thrift/kitex_gen/svc"
 	"GS_PROJECT_MODULE/internal/api/controller/user/converter"
 	"GS_PROJECT_MODULE/internal/application/user"
+	"context"
 )
 
 // KitexThriftUserController adapts Kitex-generated (thrift) user calls to the

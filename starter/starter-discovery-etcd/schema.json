@@ -1,93 +1,96 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.discovery.etcd",
-  "type": "object",
   "properties": {
-    "spring.discovery.etcd": {
-      "type": "object",
-      "description": "One named block per etcd cluster. Each block becomes ONE backend bean named 'etcd.<name>' implementing both discovery.Registry (write) and discovery.Discovery (read). No default/unnamed block.",
-      "additionalProperties": {
-        "$ref": "#/$defs/etcdBlock"
-      }
+    "dial-timeout": {
+      "default": "5s",
+      "description": "DialTimeout bounds the initial connection attempt. The key keeps the SDK's own name — unlike Nacos, whose SDK speaks milliseconds, clientv3 takes a duration natively. It is not a probe budget: a startup probe's deadline comes from the caller's ctx (its `ping-timeout` key).",
+      "type": "string"
     },
-    "spring.discovery.service-name": {
-      "type": "string",
-      "description": "Registration intent signal: logical service name to advertise into every configured center. Unset means pure consumer (registers nothing).",
-      "default": ""
+    "enabled": {
+      "default": true,
+      "description": "Enabled turns this named block off without deleting it. Default true; a disabled block contributes no beans (no client, no registration, no discovery, no health indicator).",
+      "type": "boolean"
     },
-    "spring.discovery.addr": {
-      "type": "string",
-      "description": "Advertised host:port of this instance (required when service-name is set)",
-      "default": ""
-    },
-    "spring.discovery.id": {
-      "type": "string",
-      "description": "Instance id override; empty derives from service-name+addr",
-      "default": ""
-    },
-    "spring.discovery.weight": {
-      "type": "integer",
-      "description": "Initial load-balancing weight shared by every center",
-      "default": 100
-    },
-    "spring.discovery.metadata": {
-      "type": "object",
-      "description": "Arbitrary key/value attributes stored with the instance",
-      "additionalProperties": {
+    "endpoints": {
+      "description": "Endpoints lists the etcd cluster nodes to dial. The property key is `endpoints` and takes one address or a comma-separated list (Go-Spring's list binding), so a single node and a cluster share the same key. Required: a missing or empty key fails at binding time — fail-loud, never a silent localhost.",
+      "items": {
         "type": "string"
-      }
-    }
-  },
-  "$defs": {
-    "etcdBlock": {
-      "type": "object",
+      },
+      "minItems": 0,
+      "type": "array"
+    },
+    "health": {
+      "default": true,
+      "description": "Health controls whether the starter contributes a health.Indicator bean for this block (readiness/startup probes via starter-actuator). On by default; set false to keep it out of the aggregated health report.",
+      "type": "boolean"
+    },
+    "key-prefix": {
+      "default": "/services/",
+      "description": "KeyPrefix is prepended to every registered key so multiple applications can share one cluster without collisions. Trailing slashes are preserved.",
+      "type": "string"
+    },
+    "password": {
+      "default": "",
+      "type": "string"
+    },
+    "ping": {
+      "default": false,
+      "description": "Ping enables the startup connectivity probe: when true the constructor probes the cluster once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a cluster that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour.",
+      "type": "boolean"
+    },
+    "ping-timeout": {
+      "default": "1500ms",
+      "description": "PingTimeout bounds the startup probe run by Ping. The 1500ms default covers what ONE probe pays - dial, TLS handshake, auth and a trivial request - so raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave Ping off, not a longer wait.",
+      "exclusiveMinimum": 0,
+      "type": "string"
+    },
+    "tls": {
+      "description": "TLS configures optional transport-layer security. Off by default. Uses the shared spring/cloud/security block so every starter exposes the same tls.* keys.",
       "properties": {
-        "endpoints": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          },
-          "description": "etcd cluster nodes; required"
+        "ca-file": {
+          "default": "",
+          "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+          "type": "string"
         },
-        "username": {
-          "type": "string",
-          "default": ""
+        "cert-file": {
+          "default": "",
+          "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
+          "type": "string"
         },
-        "password": {
-          "type": "string",
-          "default": ""
-        },
-        "dial-timeout": {
-          "type": "string",
-          "description": "Duration string, e.g. '5s', '1m', '1h'",
-          "default": "5s"
-        },
-        "ttl": {
-          "type": "string",
-          "description": "Lease duration; rounded up to whole seconds",
-          "default": "15s"
-        },
-        "key-prefix": {
-          "type": "string",
-          "default": "/services/"
-        },
-        "tls": {
-          "type": "object"
-        },
-        "ping": {
-          "type": "boolean",
+        "enabled": {
           "default": false,
-          "description": "Probe the cluster once at startup and fail fast when unreachable; false (default) skips the probe."
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "type": "boolean"
         },
-        "health": {
-          "type": "boolean",
-          "default": true,
-          "description": "Contributes a health.Indicator bean for this block; set false to disable."
+        "insecure-skip-verify": {
+          "default": false,
+          "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
+          "type": "boolean"
+        },
+        "key-file": {
+          "default": "",
+          "type": "string"
+        },
+        "server-name": {
+          "default": "",
+          "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
+          "type": "string"
         }
       },
-      "required": [
-        "endpoints"
-      ]
+      "type": "object"
+    },
+    "ttl": {
+      "default": "15s",
+      "description": "TTL is the lease duration attached to a registered instance. The registry keeps the lease alive on a background keep-alive while the instance is up; if the process dies the lease expires after roughly TTL and etcd removes the key. etcd leases use whole-second TTLs, so sub-second values are rounded up to one second.",
+      "exclusiveMinimum": 0,
+      "type": "string"
+    },
+    "username": {
+      "default": "",
+      "description": "Username / Password authenticate against etcd when auth is enabled. Leave empty for anonymous clusters.",
+      "type": "string"
     }
-  }
+  },
+  "title": "spring.discovery.etcd",
+  "type": "object"
 }

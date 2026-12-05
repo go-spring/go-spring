@@ -3,11 +3,10 @@
 package user
 
 import (
-	"context"
-
 	"GS_PROJECT_MODULE/idl/http/proto"
 	"GS_PROJECT_MODULE/internal/api/controller/user/converter"
 	"GS_PROJECT_MODULE/internal/application/user"
+	"context"
 )
 
 // UserController implements user-related API handlers.

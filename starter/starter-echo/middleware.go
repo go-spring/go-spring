@@ -21,10 +21,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"go-spring.org/cloud/governance"
-
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
+	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/propagate"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"

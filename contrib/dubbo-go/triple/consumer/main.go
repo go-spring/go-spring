@@ -29,7 +29,7 @@ import (
 	greet "go-spring.org/dubbo-go/triple/idl"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/starter-dubbo"
+	StarterDubbo "go-spring.org/starter-dubbo"
 )
 
 // Consumer calls the GreetService discovered through the registry. Rather than

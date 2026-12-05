@@ -4,10 +4,9 @@
 package thriftsvr
 
 import (
-	"context"
-
 	thrift "GS_PROJECT_MODULE/idl/thrift/gen"
 	"GS_PROJECT_MODULE/internal/api/server/thriftsvr/middleware"
+	"context"
 
 	"go-spring.org/spring/gs"
 )

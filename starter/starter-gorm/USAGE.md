@@ -69,7 +69,7 @@ package dao
 import (
     "context"
 
-    gormcore "go-spring.org/starter-gorm"
+    "go-spring.org/starter-gorm"
     _ "go-spring.org/starter-gorm-mysql"
     "gorm.io/gorm"
 )
@@ -131,7 +131,7 @@ spring.gorm.mysql.primary.max-open-conns=10
 spring.gorm.mysql.primary.max-idle-conns=5
 spring.gorm.mysql.primary.conn-max-lifetime=30m
 spring.gorm.mysql.primary.conn-max-idle-time=5m
-spring.gorm.mysql.primary.ping-timeout=5s
+spring.gorm.mysql.primary.ping-timeout=1500ms
 spring.gorm.mysql.primary.slow-threshold=200ms
 
 # --- actuator (aggregates the per-instance gorm health indicators) ----------
@@ -301,7 +301,7 @@ the same level as the dialect's own fields). Reconciled against
 | `max-idle-conns` | int | 0 | `>0` → `SetMaxIdleConns`; 0 = database/sql default (2). | 0 with high QPS → constant reconnect churn; > max-open is clamped by database/sql. |
 | `conn-max-lifetime` | duration | 0 | `>0` → `SetConnMaxLifetime`; 0 = unlimited. | 0 against a LB that silently drops idle conns → stale-connection errors mid-run. |
 | `conn-max-idle-time` | duration | 0 | `>0` → `SetConnMaxIdleTime`; 0 = unlimited. | Mostly interacts with lifetime above. |
-| `ping-timeout` | duration | 5s | Bounds the startup ping (`PingContext`) — which runs only when `ping=true`. `<=0` falls back to 5s. | Too small → boot failure on a cold/slow DB; huge → slow boot when the DB is down. |
+| `ping-timeout` | duration | 1500ms | Bounds the startup ping (`PingContext`) — which runs only when `ping=true`. `<=0` falls back to 1500ms. | Too small → boot failure on a cold/slow DB; huge → slow boot when the DB is down. |
 | `slow-threshold` | duration | 0 | `>0` installs a warn-level gorm slow-query logger whose output is routed through **go-spring.org/log** (`log.Warn`, TagAppDef) — it lands in the configured appenders, not raw stdout. 0 keeps gorm's default logger. ⚠ The message body is GORM's one-line text, not structured fields. | 0 → no slow log at all; expecting structured fields → the payload is plain text (use the access log for that). |
 | `service-name` | string | — | Switches addressing to service discovery: the dialect binds a discovery-backed dialer so each new connection reaches a live instance. When set, `addr` is ignored (the example uses a dummy `0.0.0.0:0` to prove it). In mesh mode (`GS_MESH_MODE=on`) a sidecar owns discovery and `addr` is used as-is. | Unset + no `addr` → dialect build error ("one of addr or service-name must be set"). |
 | `scheme` | string | — | Narrows discovery to endpoints of one transport scheme (e.g. `tls`). ⚠ Dead unless `service-name` is set (only consulted then). | Set without service-name → silently ignored. |

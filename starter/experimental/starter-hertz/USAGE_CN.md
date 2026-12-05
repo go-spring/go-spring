@@ -9,7 +9,7 @@
 
 **激活条件**：仅当设置 `spring.hertz.server.addr` 时 server bean 才存在——该 key 就是
 开关，没有 `enabled` key。单 server 模型。与 gin/echo 不同，Hertz 自持 listener：starter
-通过 `WithHostPorts` 传地址，read/write/idle 超时与 `maxBodySize` 走引擎选项
+通过 `WithHostPorts` 传地址，read/write/idle 超时与 `max-body-size` 走引擎选项
 （`server.New(opts...)`，非标准 `http.Server`、非中间件——见 `NewSimpleHertzServer`）。
 
 ---
@@ -72,7 +72,7 @@ import (
     "go-spring.org/log"
     "go-spring.org/spring/gs"
 
-    StarterHertz "go-spring.org/starter-hertz"
+    "go-spring.org/starter-hertz"
 )
 
 func init() {
@@ -115,12 +115,12 @@ spring.hertz.server.health.enabled=true
 spring.hertz.server.health.path=/healthz
 
 # 请求体上限 1 MiB（WithMaxRequestBodySize，引擎层 413）。
-spring.hertz.server.maxBodySize=1048576
+spring.hertz.server.max-body-size=1048576
 
 # 超时（默认值；引擎选项，按负载调）。
-spring.hertz.server.readTimeout=5s
-spring.hertz.server.writeTimeout=5s
-spring.hertz.server.idleTimeout=60s
+spring.hertz.server.read-timeout=5s
+spring.hertz.server.write-timeout=5s
+spring.hertz.server.idle-timeout=60s
 
 # --- middleware --------------------------------------------------------------
 # 默认开：loadtest、recovery、requestId、tracing、metrics、accessLog。
@@ -138,7 +138,7 @@ spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.trace.insecure=true
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 
 # --- governance（运行期故障注入）----------------------------------------------
 # (the file source is wired in source.go; no property key)
@@ -166,7 +166,7 @@ spring:
 cd example && ./check.sh                          # 自断言冒烟，exit 0
 curl -i 127.0.0.1:8003/echo/world                 # 200,X-App: demo,X-Request-Id: ...
 curl -i 127.0.0.1:8003/healthz                    # 200 "ok"（starter 服务）
-curl -s 127.0.0.1:9090/metrics | grep http_server_request_duration
+curl -s 127.0.0.1:9464/metrics | grep http_server_request_duration
 ```
 
 ---
@@ -231,7 +231,7 @@ LoadTest → Recovery → RequestID(+propagate) → Tracing → Metrics → Acce
    空操作）
 5. Metrics 加 in-flight 量表、起耗时观测
 6. AccessLog 布防（字段在出口捕获）
-7. SecureHeaders/CORS/Gzip 按配置（引擎独立执行 `maxBodySize`）
+7. SecureHeaders/CORS/Gzip 按配置（引擎独立执行 `max-body-size`）
 8. fault：`_, err := srv.Fire(ctx, fault.Target{Service: "hertz", Action: "GET /x"})`
    （inj = 注入的 bean；内置 target 会带上 `METHOD` + `c.FullPath()`，规则可以只给单个路由放火）——`match.traffic.exact=loadtest`
    且有标记时，约 `rate` 比例的请求拿到注入错误 → 503；其余放行
@@ -250,9 +250,9 @@ LoadTest → Recovery → RequestID(+propagate) → Tracing → Metrics → Acce
 | Key | 类型 | 默认 | 行为/联动 | 配错的后果 |
 |-----|------|------|----------|-----------|
 | `addr` | string | — | **激活 key**。`OnProperty("spring.hertz.server.addr")` 注册 server bean；经 `WithHostPorts` 传入。 | 缺失 → 整个 starter 静默不生效。 |
-| `readTimeout` | duration | 5s | 引擎选项 `WithReadTimeout`。 | 过低掐死慢客户端。 |
-| `writeTimeout` / `idleTimeout` | duration | 5s / 60s | `WithWriteTimeout` / `WithIdleTimeout`。 | idleTimeout 过低 → keep-alive 频繁重建。 |
-| `maxBodySize` | int | 0 | `>0` → `WithMaxRequestBodySize`；超限由引擎 413，与普通响应同路记录。0 = Hertz 默认。 | 过低 → 合法上传 413；按请求暴露，不在启动期。 |
+| `read-timeout` | duration | 5s | 引擎选项 `WithReadTimeout`。 | 过低掐死慢客户端。 |
+| `write-timeout` / `idle-timeout` | duration | 5s / 60s | `WithWriteTimeout` / `WithIdleTimeout`。 | idleTimeout 过低 → keep-alive 频繁重建。 |
+| `max-body-size` | int | 0 | `>0` → `WithMaxRequestBodySize`；超限由引擎 413，与普通响应同路记录。0 = Hertz 默认。 | 过低 → 合法上传 413；按请求暴露，不在启动期。 |
 | `health.enabled` / `health.path` | bool / string | false / `/healthz` | starter 服务的存活路由 `GET path → "ok"`；在应用路由**之前**注册，通配路由无法遮蔽；路径自动并入访问日志跳过集（`accessLogSkipSet`）。 | 自定义路径仅在 health.enabled 为 true 时被自动跳过。 |
 | `tls.enabled` + `tls.cert-file`/`key-file` | — | 关 | `cfg.TLS.BuildServer()` → `WithTLS`（与 starter-grpc 同语义）。配置 `tls.ca-file` 即开启 **mTLS**（ClientCAs + `RequireAndVerifyClientCert`，客户端必须出示该 CA 签发的证书）。`server-name`/`insecure-skip-verify` 是客户端 key，此处绑定但**无效**。 | 随手配 `ca-file` → 没有证书的客户端全部被拒。 |
 
@@ -268,10 +268,10 @@ LoadTest → Recovery → RequestID(+propagate) → Tracing → Metrics → Acce
 | `middleware.requestId.enabled` | 开 | hertz-contrib/requestid 默认头 `X-Request-Id`；缺失生成、存在透传。其头名固定为 hertz-contrib 默认。 |
 | `middleware.tracing.enabled` / `metrics.enabled` | 开 / 开 | 无 starter-otel 的 OTel 全局对象时空操作——没有任何告警。 |
 | `middleware.accessLog.enabled` / `.skipPaths` | 开 / — | skip 列表与健康路径合并。 |
-| `middleware.cors.enabled` + 7 个子 key（`allowAllOrigins`、`allowedOrigins`、`allowedMethods`、`allowedHeaders`、`exposeHeaders`、`allowCredentials`、`maxAge`） | 全关/空 | `allowedMethods` 空 → 代码默认全动词集（`corsMiddleware`）；配置启动期经 `c.Validate()` 校验——坏策略启动即失败报 `hertz: invalid cors config`，而非首个请求 panic。`allowAllOrigins` 与显式 `allowedOrigins` 互斥。 |
+| `middleware.cors.enabled` + 7 个子 key（`allow-all-origins`、`allowed-origins`、`allowed-methods`、`allowed-headers`、`expose-headers`、`allow-credentials`、`max-age`） | 全关/空 | `allowed-methods` 空 → 代码默认全动词集（`corsMiddleware`）；配置启动期经 `c.Validate()` 校验——坏策略启动即失败报 `hertz: invalid cors config`，而非首个请求 panic。`allow-all-origins` 与显式 `allowed-origins` 互斥。 |
 | `middleware.gzip.enabled` / `.level` | 关 / 5 | level 遵循 compress/gzip 语义：1=BestSpeed … 9=BestCompression，-1=DefaultCompression。⚠ 无 minLength 调优 key。 |
 | `middleware.secureHeaders.enabled` | 关 | 打 X-Content-Type-Options: nosniff、X-Frame-Options: DENY、Referrer-Policy: no-referrer（自实现；刻意避开 hertz-contrib/secure 的 10 年 HSTS + SSL redirect 默认）。 |
-| `middleware.secureHeaders.hsts.enabled`/`.maxAge`/`.includeSubDomains`/`.preload` | 关 / 0s / 关 / 关 | 仅当 hsts 开 **且** tls.enabled **且** maxAge>0 才发头（`secureHeaders` 函数）。 |
+| `middleware.secureHeaders.hsts.enabled`/`.maxAge`/`.includeSubDomains`/`.preload` | 关 / 0s / 关 / 关 | 仅当 hsts 开 **且** tls.enabled **且** maxAge>0 才发头（`secure-headers` 函数）。 |
 
 ---
 
@@ -301,7 +301,7 @@ curl -sD- -o/dev/null -H 'X-Request-Id: fixed-42' 127.0.0.1:8003/echo/a | grep -
   高基数，与 starter-echo/gin 不一致。读取：
 
 ```bash
-curl -s 127.0.0.1:9090/metrics | grep -E 'http_server_request_(count|duration)|active_requests'
+curl -s 127.0.0.1:9464/metrics | grep -E 'http_server_request_(count|duration)|active_requests'
 ```
 
 - Trace（tracer `go-spring.org/starter-hertz`）：每请求一个 **`HTTP <method>`** span
@@ -353,7 +353,7 @@ curl -i -H 'X-Traffic: loadtest' 127.0.0.1:8003/echo/x       # ~20% → 503 serv
 | server 迟迟不服务、readyz 卡住 | `Run` 按设计阻塞等就绪信号 | 查其他 bean 的就绪；引擎在 `TriggerAndWait` 之后才启动。 |
 | 一切正常但无 trace/指标 | 未引入 starter-otel | 加上；OTel 钩子无它即静默空操作。 |
 | 启动失败 `hertz: invalid cors config` | cors 子 key 不兼容（如 allowAllOrigins 搭配 allowedOrigins/credentials） | 修策略——启动期校验是设计行为（`corsMiddleware`）。 |
-| 上传 413 | `maxBodySize` < 载荷 | 调大或去掉（引擎选项，非中间件）。 |
+| 上传 413 | `max-body-size` < 载荷 | 调大或去掉（引擎选项，非中间件）。 |
 | 客户端在 TLS 握手被拒（证书错误） | 配了 `tls.ca-file`——即开启 **mTLS**（`RequireAndVerifyClientCert`） | 去掉 `ca-file` 走单向 TLS，或给客户端发证书。 |
 | 指标按路径基数爆炸 | `http.route` 属性是原始路径 | ⚠ 与 echo/gin 已知分叉；提设计问题。 |
 
@@ -380,7 +380,7 @@ curl -i -H 'X-Traffic: loadtest' 127.0.0.1:8003/echo/x       # ~20% → 503 serv
    即开启 mTLS（`RequireAndVerifyClientCert`），与 starter-grpc 对齐；`server-name`/
    `insecure-skip-verify` 仍为客户端 key，server 侧无效果。
 5. 入站路径无韧性准入（限流/隔板）——与 starter-gin 不对称；fault 注入已接线、防护没有。
-6. `requestId` 与 `loadtest` 都不再暴露头名：标记头归 propagator bean，请求 id 归
+6. `request-id` 与 `loadtest` 都不再暴露头名：标记头归 propagator bean，请求 id 归
    hertz-contrib 默认。
 7. 无 `middleware.enabled` 总开关，与 echo/gin 不同——只有逐 key 开关（可能更安全；
    记录备跨家族一致性评审）。

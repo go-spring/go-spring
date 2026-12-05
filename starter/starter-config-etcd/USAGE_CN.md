@@ -162,12 +162,12 @@ etcd 治理规则源现已独立为 `go-spring.org/starter-governance-etcd` 模�
 
 | 组成 | 类型 | 默认值 | 行为/联动 | 配错后果 |
 |------|------|--------|-----------|----------|
-| `optional:` | 标志 | 缺省 | Get 失败**或** key 为空时跳过该 source（Warn 日志）。不豁免：source 串本身格式错误、取回内容解析失败、`dial-timeout` 值非法。 | 省略 + key 缺失 → 启动失败（符合预期）；滥用会把真实故障掩盖成"空配置"。 |
+| `optional:` | 标志 | 缺省 | Get 失败**或** key 为空时跳过该 source（Warn 日志）。不豁免：source 串本身格式错误、取回内容解析失败、`dialTimeout` 值非法。 | 省略 + key 缺失 → 启动失败（符合预期）；滥用会把真实故障掩盖成"空配置"。 |
 | host:port | string | —（**必填**） | 每个 source 单 endpoint；同时是客户端缓存 key 的组成部分。 | 缺失（`etcd:/key`）→ `missing etcd server address`。无集群地址列表 ⚠（见第 6 节）。 |
 | key（path） | string | —（**必填**） | 去掉前导 `/`；精确单 key，无前缀/区间。扩展名参与 format 推断。 | 缺失 → `missing etcd key`。写成目录式前缀会静默读不到、也 watch 不到任何东西。 |
 | `format` | string | key 扩展名，否则 `properties` | reader 注册表中的任意格式（`properties`/`yaml`/`toml`/`json`……），带不带点等价。 | 未注册格式 → 加载期 `unsupported config format`。格式对但写错 → 加载期解析错误。 |
 | `username` / `password` | string | 空 | 缓存客户端上的 etcd [鉴权](https://etcd.io/docs/v3.5/op-guide/authentication/)凭证；参与客户端缓存 key，不同凭证得到不同客户端。 | 开鉴权的集群缺凭证 → Get 失败 → 启动失败（optional 则跳过）。⚠ 明文出现在 import 串里，日志/sources 可见。 |
-| `dial-timeout` | duration | `5s` | `time.ParseDuration` 语法（`2s`、`500ms`）。仅客户端拨号超时——Get 本身固定用 5s context。 | 非 duration → 加载期 `invalid dial-timeout`。过低 → 慢网络下建客户端失败。 |
+| `dialTimeout` | duration | `5s` | `time.ParseDuration` 语法（`2s`、`500ms`）。仅客户端拨号超时——Get 本身固定用 5s context。 | 非 duration → 加载期 `invalid dialTimeout`。过低 → 慢网络下建客户端失败。 |
 
 多条 import 组合：`spring.config.import` 接受列表；重叠 key 后者覆盖前者。每条各自拿客户端
 （按 endpoint/凭证）与各自的 watcher（按 client+key 去重）。
@@ -264,4 +264,4 @@ etcdctl put gs-config-demo "demo.message=v2"    # 不重启；gs.Dync 字段翻�
 - 必填 import key 被删除后仍保留旧属性（语义不变），但现已可见：WARN 点名被删 key，且每次刷新失败各打一条 WARN（此前完全静默）。
 - 凭证以明文出现在 import 串 / 属性以及客户端缓存 key 字符串里；本 starter 无 ENC()/KMS
   专门指引。
-- Get 的 5s context 写死不可调，而 dial-timeout 可调——超时面不对称。
+- Get 的 5s context 写死不可调，而 dialTimeout 可调——超时面不对称。

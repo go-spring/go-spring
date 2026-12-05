@@ -19,7 +19,7 @@
 // context carried in the message properties. The direction beans live in
 // publisher.go and consumer.go.
 
-package StarterRocketmq
+package StarterRocketMQ
 
 import (
 	"context"

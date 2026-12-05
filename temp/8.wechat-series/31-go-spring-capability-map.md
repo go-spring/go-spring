@@ -17,8 +17,8 @@ Go-Spring 配置系统的抽象是 `Properties` 和 Path。无论输入来自文
 ```go
 type ServerConfig struct {
 	Addr         string        `value:"${spring.http.server.addr:=:9090}"`
-	ReadTimeout  time.Duration `value:"${spring.http.server.readTimeout:=5s}"`
-	WriteTimeout time.Duration `value:"${spring.http.server.writeTimeout:=5s}"`
+	ReadTimeout  time.Duration `value:"${spring.http.server.read-timeout:=5s}"`
+	WriteTimeout time.Duration `value:"${spring.http.server.write-timeout:=5s}"`
 }
 ```
 

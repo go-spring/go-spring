@@ -24,7 +24,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/stdlib/errutil"
 )

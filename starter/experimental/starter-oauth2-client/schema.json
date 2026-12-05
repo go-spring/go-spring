@@ -1,44 +1,98 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.oauth2.client",
-  "type": "object",
-  "description": "One entry per instance directly under spring.oauth2.client.<name>. The prefix names the implementation, so every entry is an instance; there is no backend discriminator. The authorization_code grant lives in a separate group, spring.oauth2.authcode.instances.<name>.",
-  "additionalProperties": {
-    "type": "object",
-    "properties": {
-      "client-id": {
-        "type": "string"
-      },
-      "client-secret": {
-        "type": "string"
-      },
-      "token-url": {
-        "type": "string"
-      },
-      "scopes": {
-        "type": "array",
-        "items": {
+  "description": "One entry per instance directly under spring.oauth2.client.\u003cname\u003e. The prefix names the implementation, so every entry is an instance; there is no backend discriminator. The authorization_code grant lives in a separate group, spring.oauth2.authcode.instances.\u003cname\u003e.",
+  "properties": {
+    "auth-style": {
+      "default": "auto",
+      "description": "AuthStyle selects how client credentials are sent to the token endpoint: \"auto\" — let the library probe (default), \"header\" — HTTP Basic auth header, \"params\" — request body parameters.",
+      "type": "string"
+    },
+    "client-id": {
+      "description": "ClientID is the OAuth2 client identifier issued by the authorization server.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "client-secret": {
+      "description": "ClientSecret is the OAuth2 client secret issued by the authorization server.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "connect-timeout": {
+      "default": "0",
+      "description": "ConnectTimeout bounds ESTABLISHING the connection within a round — the pool wait, the dial, and whatever the driver must finish before the connection is usable (TLS handshake, AUTH/SELECT session init) — independently of Timeout. \"Establishing\" is the user's mental model of \"getting a working connection\", so a driver applies this one budget to that whole sequence rather than to the TCP dial alone. It is the fast-fail knob for a blackholed peer (a refused connection answers immediately; only dropped packets eat the whole budget) and the transport counterpart mainstream drivers carry beside their call timeout (connectTimeout vs socketTimeout). It travels to the dial site on the round's context ([chain.RoundFrom]) and applies as min(connect-timeout, the site's own static cap, the remaining round budget) — it can only tighten, never widen. 0 means no bound of its own: the dial runs under the site's static cap and the round's remaining Timeout budget.",
+      "minimum": 0,
+      "type": "string"
+    },
+    "endpoint-params": {
+      "description": "EndpointParams carries extra parameters sent to the token endpoint, such as an \"audience\" (Auth0) or \"resource\" (Azure AD). Optional.",
+      "type": "object"
+    },
+    "retry": {
+      "description": "Retry is the retry schedule for this label. It is the ONLY source of retry: call-site code cannot declare one, so a call whose repetition is a second side effect (sending a mail, publishing a message) is protected by the document simply declaring no schedule for its service/interface. The zero node means \"no retry\" — the call runs exactly once. RetryBudget is read from HERE only, at the label level (see [Retry.RetryBudget]).",
+      "properties": {
+        "initial-interval": {
+          "default": "0",
+          "description": "InitialInterval is the backoff before the first retry. 0 disables backoff entirely (retries run back-to-back). Pair with Multiplier, MaxInterval and RandomizationFactor.",
+          "minimum": 0,
           "type": "string"
         },
-        "default": []
+        "max-interval": {
+          "default": "0",
+          "description": "MaxInterval caps the grown backoff so it does not expand unbounded. 0 means no cap.",
+          "minimum": 0,
+          "type": "string"
+        },
+        "max-retries": {
+          "default": 0,
+          "description": "MaxRetries is the number of extra attempts after the first failure. 0 (the zero value) means a single attempt with no retry.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "multiplier": {
+          "default": 0,
+          "description": "Multiplier is the exponential growth factor applied to InitialInterval between successive retries. 0 and 1 both mean a constant interval.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "randomization-factor": {
+          "default": 0,
+          "description": "RandomizationFactor is the jitter fraction in [0,1) applied to each computed interval as interval*(1 ± factor), decorrelating clients that would otherwise retry in lockstep. 0 means no jitter.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "retry-budget": {
+          "default": 0,
+          "description": "RetryBudget caps the number of retry attempts in flight across all services served by one executor at the same time — the process-level guard against retry amplification. An over-budget retry is rejected with [chain.ErrRetryExceeded] (the first attempt always runs; only retries take budget). 0 disables the cap.",
+          "minimum": 0,
+          "type": "integer"
+        }
       },
-      "endpoint-params": {
-        "type": "object",
-        "default": {}
+      "type": "object"
+    },
+    "scopes": {
+      "description": "Scopes is the optional list of scopes requested with the token.",
+      "items": {
+        "type": "string"
       },
-      "auth-style": {
-        "type": "string",
-        "default": "auto"
-      },
-      "spring.oauth2.authcode.instances.auth-url": {
-        "type": "string",
-        "description": "Authorization endpoint per spring.oauth2.authcode.instances.<name> instance"
-      },
-      "spring.oauth2.authcode.instances.redirect-url": {
-        "type": "string",
-        "description": "Callback URL per spring.oauth2.authcode.instances.<name> instance",
-        "default": ""
-      }
+      "type": "array"
+    },
+    "timeout": {
+      "default": "0",
+      "description": "Timeout bounds the WALL TIME of the whole [chain.Executor.Execute] — retries and backoff included — as one context deadline applied at the entry and covering every stage beneath it. It is deliberately ONE bound rather than a per-attempt one plus a total: a single deadline is what an operator reasons about (\"this call must not exceed N\"), and it is what the governance layers of every mainstream stack express. Its consequence is that rounds share the budget — a first attempt that spends it all leaves nothing for the retries — which is the same contract Istio's route timeout and gRPC's deadline carry. 0 means no bound of its own, beyond whatever the caller's context carries.",
+      "minimum": 0,
+      "type": "string"
+    },
+    "token-url": {
+      "description": "TokenURL is the token endpoint that mints access tokens, e.g., \"https://auth.example.com/oauth/token\".",
+      "minLength": 1,
+      "type": "string"
     }
-  }
+  },
+  "required": [
+    "client-id",
+    "client-secret",
+    "token-url"
+  ],
+  "title": "spring.oauth2.client",
+  "type": "object"
 }

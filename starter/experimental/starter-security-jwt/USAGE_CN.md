@@ -70,7 +70,7 @@ import (
 
     "go-spring.org/cloud/security"
     "go-spring.org/spring/gs"
-    StarterSecurityJWT "go-spring.org/starter-security-jwt"
+    "go-spring.org/starter-security-jwt"
 )
 
 func init() {

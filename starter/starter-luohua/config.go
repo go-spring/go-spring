@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package luohua
+package StarterLuohua
 
 // Config is the luohua baseline's process-wide knobs, bound from ${spring.luohua.*}.
 // It carries only what is process-wide — the master switch and the two value

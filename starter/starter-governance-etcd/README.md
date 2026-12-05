@@ -2,29 +2,28 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-governance-etcd` is the etcd member of the governance rule-source family
-— the same datasource shape as the file source built into
-[`cloud/governance/controlplane/source`](../../cloud/governance/controlplane/source). It watches ONE etcd key
-holding a governance rule document and pushes each changed version into the
-governance center through the `source.Source` contract of
-[`go-spring.org/cloud/governance/controlplane/source`](../../cloud/governance/controlplane/source).
+`starter-governance-etcd` is the etcd member of the governance rule-source
+family. It watches ONE etcd key holding an endpoint-selection document
+(`loadbalance.Settings`) and pushes each changed version into the selection
+center through the two-method `source.Source` contract of
+[`cloud/governance/capability/source`](../../cloud/governance/capability/source).
 
-Blank-importing this module is inert until `spring.governance.source.etcd.*` is configured;
-then it registers one `source.Source` bean. The document in the key uses the
-same `spring.governance.*` keys any other source accepts, so a rules file is byte-portable
-between the file, http and etcd backends.
+Blank-importing this module is inert until `source.etcd.*` is configured; then
+it registers one `source.Source[loadbalance.Settings]` bean. A changed document
+refreshes endpoint selection only — the application's own properties are never
+re-bound.
 
-## Why a separate module from `starter-config-etcd`
+## Why a separate module from starter-config-etcd
 
 Both starters speak etcd, but they play different roles and must not be merged:
 
-* The governance rule document is **governance's own**, not an application-config
+* The governance document is **governance's own**, not an application-config
   import. Enabling governance must never turn on app-wide property refresh, and
   enabling remote configuration must never arm governance.
 * [`starter-config-etcd`](../starter-config-etcd/README.md) owns the
   `spring.config.import` remote-configuration role: a change there re-reads and
-  re-binds the whole application. This module owns the governance rules role: a
-  change on its key refreshes governance **only**.
+  re-binds the whole application. This module owns the selection-rule role: a
+  change on its key refreshes the selection root **only**.
 * Splitting them also lets the source own its client exclusively, free to carry
   its own instrumentation independently of the config-import bootstrap client.
 
@@ -42,34 +41,38 @@ go get go-spring.org/starter-governance-etcd
 import _ "go-spring.org/starter-governance-etcd"
 ```
 
-This starter transitively links `cloud/governance/controlplane/source`; once configured it registers
-a `source.Source` bean, which arms the center.
+The starter links the loadbalance control-plane root; once configured it
+registers a `source.Source` bean, which arms the root's center.
 
 ### 2. Configure the source
 
-Add the two bootstrap keys to your
-[configuration file](example/conf/app.properties):
+Add the bootstrap keys to your configuration file:
 
 ```properties
-spring.governance.source.etcd.endpoints=127.0.0.1:2379
-spring.governance.source.etcd.key=/app/governance.yaml
+source.etcd.endpoints=127.0.0.1:2379
+source.etcd.key=/app/governance.yaml
 ```
 
-Only `endpoint` and `key` are required; auth and format fall back to their
-defaults.
+`endpoints` and `key` are required; auth, timeouts, TLS and format fall back to
+their defaults (see [Configuration Keys](#configuration-keys)).
 
-### 3. Publish the rules document to the key
+### 3. Publish the selection document to the key
 
-The key holds governance's rules, using the `spring.governance.*` namespace:
+The key holds a `loadbalance.Settings` document. The root `balancer` is the
+default every service runs under; `services` holds per-service overrides
+(`service` is matched exactly against the label a client registers):
 
 ```yaml
-spring:
-  governance:
-    driver: default
-    client:
-      resilience:
-        timeout: 100ms
+balancer: round_robin
+request-failures: 5
+services:
+  - service: redis:cache
+    balancer: consistent_hash
+    consistent-hash-replicas: 200
 ```
+
+An empty `balancer` falls back to round-robin. A document that binds no keys is
+legal and configures nothing.
 
 ### 4. Run
 
@@ -77,37 +80,29 @@ The initial `Get` seeds the snapshot at startup, so the key must exist before
 the application boots; a missing or unparseable document fails startup. After
 that, every PUT on the key is pushed into the center without a restart.
 
+Observe the result through the actuator (when `starter-actuator` is linked):
+
+```bash
+curl :9370/governance
+# {"roots":[{"root":"loadbalance","source":"etcd:/app/governance.yaml",
+#            "applied":"42","seen":"42","state":"ready","at":"..."}]}
+```
+
 ## Configuration Keys
 
-All keys live under `spring.governance.source.etcd` (exact match):
+All keys live under `source.etcd` (exact match):
 
 | Key | Default | Description |
 |-----|---------|-------------|
-| `endpoint` | (required) | etcd endpoint to watch |
-| `key` | (required) | KV key holding the rules document |
+| `endpoints` | (required) | etcd nodes, one address or a comma-separated list |
+| `key` | (required) | KV key holding the selection document |
 | `username` | `""` | etcd auth username; empty means no auth |
 | `password` | `""` | etcd auth password |
+| `dial-timeout` | `5s` | initial dial timeout |
+| `tls.*` | off | optional transport TLS (starter-etcd's shared block) |
 | `format` | key extension, else `properties` | document format override |
 
-## Core Behavior
+## Further reading
 
-* **Conditional registration.** The bean is registered only when a
-  `spring.governance.source.etcd.*` key is present (`gs.OnProperty` is a prefix check), so a
-  blank import without configuration is inert.
-* **Fail-fast seeding.** Construction does an initial `Get`; a missing key or a
-  document that does not parse fails startup instead of arming a silently
-  disabled center.
-* **Watch push.** After startup the source watches the one key and applies every
-  PUT: the value is parsed with the shared rule parser and, when the rules
-  actually changed, pushed to the center.
-* **Last-good on bad edits.** A value that fails to parse keeps the previous
-  snapshot and is logged, never pushed; governance is turned off with
-  a document that configures nothing (still carrying one `spring.governance.*`
-  key), not with a broken or emptied document.
-* **No-change dedupe.** A byte-identical re-delivery, or a re-parse that yields
-  an equal config, pushes nothing — a touch does not churn executors.
-* **Owned client.** The source builds and owns its etcd client, and closes it
-  when the bean is destroyed.
-
-See [USAGE.md](USAGE.md) for the full behavior reference and the runnable
-[example](example) (`example/check.sh`, docker-gated and self-asserting).
+[USAGE.md](USAGE.md) — the complete worked example, the publish path, fault
+drills and the per-key reference.

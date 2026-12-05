@@ -64,11 +64,11 @@ type deliveries struct {
 
 func watchDeliveries(s *FileSource[testDoc]) *deliveries {
 	d := &deliveries{ch: make(chan testDoc, 16)}
-	s.Subscribe(func(_ context.Context, doc testDoc) {
+	s.Subscribe(func(_ context.Context, sn Snapshot[testDoc]) {
 		d.n.Add(1)
-		d.last = doc
+		d.last = sn.Value
 		select {
-		case d.ch <- doc:
+		case d.ch <- sn.Value:
 		default:
 		}
 	})
@@ -101,7 +101,7 @@ func TestFileSource_InitialSnapshot(t *testing.T) {
 	}
 	defer func() { _ = s.Close() }()
 
-	if got := s.Snapshot().Client.Timeout; got != 100*time.Millisecond {
+	if got := s.Snapshot().Value.Client.Timeout; got != 100*time.Millisecond {
 		t.Fatalf("initial snapshot wrong: %v", got)
 	}
 }
@@ -195,7 +195,7 @@ func TestFileSource_TouchDoesNotPush(t *testing.T) {
 	}
 
 	var pushes atomic.Int32
-	s.Subscribe(func(context.Context, testDoc) { pushes.Add(1) })
+	s.Subscribe(func(context.Context, Snapshot[testDoc]) { pushes.Add(1) })
 
 	// Same content, new mtime: a "touch" must be a no-op.
 	if err = os.WriteFile(path, []byte(testDocV2), 0o644); err != nil {

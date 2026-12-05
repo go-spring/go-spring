@@ -72,8 +72,9 @@ spring.admin-ui.title=Go-Spring Admin
 > that, add `spring.admin-ui.addr=:9280`; the `enabled` key is no longer read.
 
 Each `instances[i]` entry is a base URL — the UI appends `/health`,
-`/readiness`, `/startup`, `/info` when polling. If `instances` is empty the
-dashboard still serves and shows a "No instances configured" state.
+`/readiness`, `/startup`, `/info`, `/components` when polling. If `instances`
+is empty the dashboard still serves and shows a "No instances configured"
+state.
 
 ### 3. Open the dashboard
 
@@ -105,6 +106,7 @@ Example JSON payload:
       "readiness": "UP",
       "startup": "UP",
       "components": [{ "name": "mysql:orders", "status": "UP" }],
+      "catalog": [{ "name": "lock-redis", "kind": "lock", "claims": ["${spring.lock} (backend=redis)"] }],
       "go": "go1.26",
       "module": "example.com/orders",
       "version": "v1.2.3",

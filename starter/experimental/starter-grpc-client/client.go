@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterGrpcClient
+package StarterGRPCClient
 
 import (
 	"go-spring.org/cloud/discovery"

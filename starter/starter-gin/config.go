@@ -33,9 +33,9 @@ import (
 // is chaos tooling, not governance).
 type Config struct {
 	Address      string             `value:"${addr}" expr:"$ != ''"`
-	ReadTimeout  time.Duration      `value:"${readTimeout:=5s}"`
-	WriteTimeout time.Duration      `value:"${writeTimeout:=5s}"`
-	IdleTimeout  time.Duration      `value:"${idleTimeout:=60s}"`
+	ReadTimeout  time.Duration      `value:"${read-timeout:=5s}"`
+	WriteTimeout time.Duration      `value:"${write-timeout:=5s}"`
+	IdleTimeout  time.Duration      `value:"${idle-timeout:=60s}"`
 	TLS          security.TLSConfig `value:"${tls}"`
 	Health       HealthConfig       `value:"${health}"`
 	Middleware   MiddlewareConfig   `value:"${middleware}"`
@@ -75,11 +75,11 @@ type HealthConfig struct {
 type MiddlewareConfig struct {
 	Enabled       bool                `value:"${enabled:=true}"`
 	LoadTest      LoadTestConfig      `value:"${loadtest}"`
-	RequestID     RequestIDConfig     `value:"${requestId}"`
-	AccessLog     AccessLogConfig     `value:"${accessLog}"`
+	RequestID     RequestIDConfig     `value:"${request-id}"`
+	AccessLog     AccessLogConfig     `value:"${access-log}"`
 	CORS          CORSConfig          `value:"${cors}"`
 	Gzip          GzipConfig          `value:"${gzip}"`
-	SecureHeaders SecureHeadersConfig `value:"${secureHeaders}"`
+	SecureHeaders SecureHeadersConfig `value:"${secure-headers}"`
 }
 
 // LoadTestConfig toggles inbound load-test traffic identification. When enabled
@@ -116,7 +116,7 @@ type AccessLogConfig struct {
 	// route can be skipped without listing every concrete id. The configured
 	// health endpoint path is auto-appended. A panic on a skipped path is still
 	// recorded - skip never silences failures.
-	SkipPaths []string      `value:"${skipPaths:=}"`
+	SkipPaths []string      `value:"${skip-paths:=}"`
 	Payload   PayloadConfig `value:"${payload}"`
 	Metrics   MetricsConfig `value:"${metrics}"`
 }
@@ -150,7 +150,7 @@ type MetricsConfig struct {
 	// per-event child span can't back. On by default; turn off when SSE event-size
 	// or interval distributions aren't needed to spare the (small) per-event
 	// record cost on high-event-rate streams.
-	SSEDistributions bool `value:"${sseDistributions:=true}"`
+	SSEDistributions bool `value:"${sse-distributions:=true}"`
 
 	// ActiveRequests toggles the http.server.active_requests in-flight gauge.
 	// Off by default: for short-lived HTTP requests the in-flight count is
@@ -160,7 +160,7 @@ type MetricsConfig struct {
 	// where each in-flight request holds a connection/goroutine for seconds to
 	// minutes and the in-flight count is a capacity-planning essential that
 	// latency/QPS alone can't surface.
-	ActiveRequests bool `value:"${activeRequests:=false}"`
+	ActiveRequests bool `value:"${active-requests:=false}"`
 }
 
 // CORSConfig enables gin-contrib/cors. It is off by default: cross-origin
@@ -168,13 +168,13 @@ type MetricsConfig struct {
 // supply origins (or set allowAllOrigins for development).
 type CORSConfig struct {
 	Enabled          bool          `value:"${enabled:=false}"`
-	AllowAllOrigins  bool          `value:"${allowAllOrigins:=false}"`
-	AllowedOrigins   []string      `value:"${allowedOrigins:=}"`
-	AllowedMethods   []string      `value:"${allowedMethods:=}"`
-	AllowedHeaders   []string      `value:"${allowedHeaders:=}"`
-	ExposeHeaders    []string      `value:"${exposeHeaders:=}"`
-	AllowCredentials bool          `value:"${allowCredentials:=false}"`
-	MaxAge           time.Duration `value:"${maxAge:=0s}"`
+	AllowAllOrigins  bool          `value:"${allow-all-origins:=false}"`
+	AllowedOrigins   []string      `value:"${allowed-origins:=}"`
+	AllowedMethods   []string      `value:"${allowed-methods:=}"`
+	AllowedHeaders   []string      `value:"${allowed-headers:=}"`
+	ExposeHeaders    []string      `value:"${expose-headers:=}"`
+	AllowCredentials bool          `value:"${allow-credentials:=false}"`
+	MaxAge           time.Duration `value:"${max-age:=0s}"`
 }
 
 // GzipConfig enables gin-contrib/gzip response compression. It is off by
@@ -184,7 +184,7 @@ type CORSConfig struct {
 type GzipConfig struct {
 	Enabled   bool `value:"${enabled:=false}"`
 	Level     int  `value:"${level:=5}"`
-	MinLength int  `value:"${minLength:=0}"`
+	MinLength int  `value:"${min-length:=0}"`
 }
 
 // SecureHeadersConfig toggles a small set of safe response headers. It is off
@@ -198,8 +198,8 @@ type GzipConfig struct {
 // mislead operators into thinking transport is pinned.
 type SecureHeadersConfig struct {
 	Enabled        bool       `value:"${enabled:=false}"`
-	FrameOptions   string     `value:"${frameOptions:=DENY}"`
-	ReferrerPolicy string     `value:"${referrerPolicy:=no-referrer}"`
+	FrameOptions   string     `value:"${frame-options:=DENY}"`
+	ReferrerPolicy string     `value:"${referrer-policy:=no-referrer}"`
 	HSTS           HSTSConfig `value:"${hsts}"`
 }
 
@@ -207,7 +207,7 @@ type SecureHeadersConfig struct {
 // HTTPS connections.
 type HSTSConfig struct {
 	Enabled           bool          `value:"${enabled:=false}"`
-	MaxAge            time.Duration `value:"${maxAge:=0s}"`
-	IncludeSubDomains bool          `value:"${includeSubDomains:=false}"`
+	MaxAge            time.Duration `value:"${max-age:=0s}"`
+	IncludeSubDomains bool          `value:"${include-sub-domains:=false}"`
 	Preload           bool          `value:"${preload:=false}"`
 }

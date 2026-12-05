@@ -43,7 +43,7 @@ Or programmatically:
 import (
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
-	StarterGovernanceSentinel "go-spring.org/starter-governance-sentinel"
+	"go-spring.org/starter-governance-sentinel"
 )
 
 fact, _ := ratelimit.NewFactory([]ratelimit.Provider{

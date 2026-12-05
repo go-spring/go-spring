@@ -69,7 +69,7 @@ func main() {
 package dao
 
 import (
-    gormcore "go-spring.org/starter-gorm"
+    "go-spring.org/starter-gorm"
     _ "go-spring.org/starter-gorm-postgres"
 )
 
@@ -115,7 +115,7 @@ spring.observability.service-name=demo
 spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 ```
 
 **拉起并验证**：
@@ -129,7 +129,7 @@ go run .
 
 curl -i 127.0.0.1:9370/readyz                 # UP：gorm:postgres:primary
 curl -i 127.0.0.1:9370/health
-curl -s 127.0.0.1:9090/metrics | grep db_client_operation_duration
+curl -s 127.0.0.1:9464/metrics | grep db_client_operation_duration
 curl -s '127.0.0.1:16686/api/traces?service=demo&limit=1' | grep '"data":\['
 ```
 
@@ -190,13 +190,13 @@ attempt 级 `db.client.attempt.duration`、`db.client.active_requests`，以及�
 | `sslrootcert` | string | "" | DSN `sslrootcert=`（PEM CA 路径）。对 `verify-ca`/`verify-full` 有意义。 | 路径不可读 → 首次使用时 pgx 连接错误。 |
 | `sslcert` / `sslkey` | string | "" | DSN `sslcert=` / `sslkey=`（客户端证书对），用于 mTLS 认证。⚠ `sslmode=disable` 时设置了也无效果——模式不升级就是死 key。 | 只设证书对不升 sslmode → 静默明文。 |
 | `timezone` | string | "" | DSN `TimeZone=`（字面大写 T 参数，gorm postgres 驱动的约定）。设置会话时区。 | 不设 = 服务端默认。 |
-| `connectTimeout` | duration | 0 | DSN `connect_timeout=`，取整**秒**（**向上取整**：500ms → 1、2500ms → 3，2026-08 修复；原先截断会让亚秒值变 0 = 无上限）。 | 0 = 不设上限（OS 默认）。 |
+| `connect-timeout` | duration | 0 | DSN `connect_timeout=`，取整**秒**（**向上取整**：500ms → 1、2500ms → 3，2026-08 修复；原先截断会让亚秒值变 0 = 无上限）。 | 0 = 不设上限（OS 默认）。 |
 
 方言侧 ⚠ 耦合：`sslmode` 门控 `sslrootcert`/`sslcert`/`sslkey`；`tls.enabled` + `sslmode=disable` → 启动报错；发现模式废掉 `host`/`port` 的
 拨号但保留其解析；这些 key 无法表达含空格的 DSN 值。
 
 配置核对（本 starter 的 value tag）：`host`、`port`、`user`、`password`、`db`、`sslmode`、
-`timezone`、`connectTimeout`、`sslrootcert`、`sslcert`、`sslkey`、`tls.*`——与上表一一对应，无多余项。
+`timezone`、`connect-timeout`、`sslrootcert`、`sslcert`、`sslkey`、`tls.*`——与上表一一对应，无多余项。
 
 ---
 
@@ -206,7 +206,7 @@ attempt 级 `db.client.attempt.duration`、`db.client.active_requests`，以及�
 
 ```bash
 curl -i 127.0.0.1:9370/readyz                       # gorm:postgres:primary 指示器 UP
-curl -s 127.0.0.1:9090/metrics | grep db_client_operation_duration
+curl -s 127.0.0.1:9464/metrics | grep db_client_operation_duration
 ```
 
 ### 4.2 TLS 演练
@@ -257,5 +257,5 @@ etcd discovery 后端；注册 `/services/postgres-cluster/<id>` key，值为
 | "注意/坑"条数 | 6（tls/sslmode 冲突守卫、sslmode 门控、占位端口解析、ping 不校验 db、带空格密码、connect_timeout 取整） |
 
 设计嫌疑：`user`/`password`/`db` 缺 expr `Require` 校验（空值以驱动错误暴露在 ping/首次查询）；
-DSN 值不做空格转义。（与 mysql 的 TLS 词汇不一致、`connectTimeout` 亚秒截断均已于
+DSN 值不做空格转义。（与 mysql 的 TLS 词汇不一致、`connect-timeout` 亚秒截断均已于
 2026-08 修复：新增 `tls.*` 块，亚秒值向上取整。）

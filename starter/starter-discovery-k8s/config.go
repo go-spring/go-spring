@@ -38,10 +38,9 @@ package StarterDiscoveryK8s
 import (
 	"time"
 
-	k8sstarter "go-spring.org/starter-k8s"
-
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/spring/gs"
+	StarterK8s "go-spring.org/starter-k8s"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -97,7 +96,7 @@ type Config struct {
 
 	// Settings carries `kubeconfig` (path to a kubeconfig file; empty uses the
 	// in-cluster ServiceAccount config), bound flat. Ignored in dns mode.
-	k8sstarter.Settings
+	StarterK8s.Settings
 
 	// ResyncPeriod is the informer resync period in endpointslice mode. Zero
 	// disables periodic resync (event-driven only). Ignored in dns mode.

@@ -17,7 +17,6 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -25,20 +24,18 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/spring/gs"
-
-	goframehttp "go-spring.org/starter-goframe/http"
+	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
 
 func init() {
 	// Provide a ServiceRegister bean: the only thing the application supplies.
 	// The starter's HTTPServer picks it up (via OnBean[ServiceRegister]) and
 	// hands it the response-wrapping router group to attach routes onto.
-	gs.Provide(func() goframehttp.ServiceRegister {
+	gs.Provide(func() StarterGoFrameHTTP.ServiceRegister {
 		return func(group *ghttp.RouterGroup) {
 			// Write directly to the response buffer so goframe's
 			// MiddlewareHandlerResponse leaves the body untouched (an existing
@@ -50,26 +47,11 @@ func init() {
 	})
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	if !*manual {
+	gs.RunSmoke(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	}, "Follow the README commands in another terminal.")
 }
 
 func runTest() {
@@ -81,13 +63,13 @@ func runTest() {
 	body, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	fmt.Println("Response from server:", string(body))
+	verifyObservability()
 
 	if !strings.Contains(string(body), "Hello World!") {
 		fmt.Fprintln(os.Stderr, "unexpected /hello body:", string(body))
 		os.Exit(1)
 	}
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // init sets the working directory of the application to the directory

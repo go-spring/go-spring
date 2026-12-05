@@ -23,11 +23,18 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("discovery-k8s",
+		starter.Kind("discovery"),
+		starter.Claims("${spring.discovery.k8s}", ""),
+		starter.Config[Config](),
+	)
 	// One NAMED bean per block under ${spring.discovery.k8s.<name>}: the bean
 	// name "k8s.<name>" is the label a client starter cites to pick this
 	// backend (the name carries the backend type, so blocks across backends

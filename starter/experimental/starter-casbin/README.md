@@ -57,7 +57,7 @@ ok, err := s.Enforcer.Enforce("alice", "/data", "write")
 |------------|-----------------------------------------------------------------------------|---------|
 | `model`    | Path to the Casbin model file                                               | —       |
 | `policy`   | Path to the file-backed policy; mutually exclusive with `adapter`          | —       |
-| `autoSave` | Persist policy mutations back to the storage                                | `true`  |
+| `auto-save` | Persist policy mutations back to the storage                                | `true`  |
 | `adapter`  | Bean name of the `persist.Adapter` this enforcer uses (DB/file/...); empty → file policy | — |
 | `watcher`  | Bean name of the `persist.Watcher` enabling hot reload; empty → none                  | — |
 

@@ -33,10 +33,10 @@ HTTP 入口进入生命周期之后，第一类差异通常来自部署环境：
 | 配置项 | 说明 | 默认值 |
 | --- | --- | --- |
 | `spring.http.server.addr` | 监听地址 | `:9090` |
-| `spring.http.server.readTimeout` | 读取请求超时 | `5s` |
-| `spring.http.server.headerTimeout` | 请求头读取超时 | `1s` |
-| `spring.http.server.writeTimeout` | 写响应超时 | `5s` |
-| `spring.http.server.idleTimeout` | 空闲连接超时 | `60s` |
+| `spring.http.server.read-timeout` | 读取请求超时 | `5s` |
+| `spring.http.server.header-timeout` | 请求头读取超时 | `1s` |
+| `spring.http.server.write-timeout` | 写响应超时 | `5s` |
+| `spring.http.server.idle-timeout` | 空闲连接超时 | `60s` |
 | `spring.http.server.enabled` | 是否启用内置 HTTP Server | `true` |
 
 下面的配置只证明一件事：监听地址是配置输入，不应该写死在启动代码里。

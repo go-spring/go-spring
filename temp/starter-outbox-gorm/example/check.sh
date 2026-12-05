@@ -8,17 +8,7 @@
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
+source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 
-CGO_ENABLED=1 go run . &
-pid=$!
-( sleep 30; kill -9 "${pid}" 2>/dev/null ) &
-watchdog=$!
-rc=0
-wait "${pid}" 2>/dev/null || rc=$?
-kill "${watchdog}" 2>/dev/null || true
-wait "${watchdog}" 2>/dev/null || true
-if [ "${rc}" -ne 0 ]; then
-  echo "outbox example FAILED (exit ${rc})"
-  exit "${rc}"
-fi
+CGO_ENABLED=1 smoke_run_go_example 30
 echo "outbox example smoke test passed"

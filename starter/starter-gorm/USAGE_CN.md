@@ -64,7 +64,7 @@ package dao
 import (
     "context"
 
-    gormcore "go-spring.org/starter-gorm"
+    "go-spring.org/starter-gorm"
     _ "go-spring.org/starter-gorm-mysql"
     "gorm.io/gorm"
 )
@@ -123,7 +123,7 @@ spring.gorm.mysql.primary.max-open-conns=10
 spring.gorm.mysql.primary.max-idle-conns=5
 spring.gorm.mysql.primary.conn-max-lifetime=30m
 spring.gorm.mysql.primary.conn-max-idle-time=5m
-spring.gorm.mysql.primary.ping-timeout=5s
+spring.gorm.mysql.primary.ping-timeout=1500ms
 spring.gorm.mysql.primary.slow-threshold=200ms
 
 # --- actuator(聚合每个 gorm 实例的 health indicator)--------------------
@@ -273,7 +273,7 @@ gorm:query processor 链
 | `max-idle-conns` | int | 0 | `>0` → `SetMaxIdleConns`;0 = database/sql 默认(2)。 | 高 QPS 下 0 → 反复重连抖动;> max-open 会被 database/sql 收敛。 |
 | `conn-max-lifetime` | duration | 0 | `>0` → `SetConnMaxLifetime`;0 = 不限。 | 0 且 LB 静默丢弃空闲连接 → 运行中期报 stale connection。 |
 | `conn-max-idle-time` | duration | 0 | `>0` → `SetConnMaxIdleTime`;0 = 不限。 | 主要与上面 lifetime 联动。 |
-| `ping-timeout` | duration | 5s | 启动 ping(`PingContext`)的时限——仅 `ping=true` 时执行。`<=0` 回落 5s。 | 太小 → 冷启动 DB 时启动失败;太大 → DB 宕机时启动缓慢。 |
+| `ping-timeout` | duration | 1500ms | 启动 ping(`PingContext`)的时限——仅 `ping=true` 时执行。`<=0` 回落 1500ms。 | 太小 → 冷启动 DB 时启动失败;太大 → DB 宕机时启动缓慢。 |
 | `slow-threshold` | duration | 0 | `>0` 安装 warn 级 gorm 慢查询 logger,输出经 **go-spring.org/log**(`log.Warn`,TagAppDef)转发——进配置的 appender,而非裸 stdout。0 保持 gorm 默认 logger。⚠ 消息体是 GORM 的单行文本,不是结构化字段。 | 0 → 完全没有慢日志;要结构化字段 → 消息体是纯文本(改用访问日志)。 |
 | `service-name` | string | — | 切换为服务发现寻址:方言绑定 discovery 拨号器,每条新连接到达存活实例。设置后 `addr` 被忽略(示例故意用 dummy `0.0.0.0:0` 证明)。mesh 模式(`GS_MESH_MODE=on`)下 sidecar 接管发现,`addr` 原样使用。 | 不设且无 `addr` → 方言构建报错("one of addr or service-name must be set")。 |
 | `scheme` | string | — | 把发现收窄到单一传输 scheme(如 `tls`)。⚠ 未设 `service-name` 时为死 key(仅在此时被读取)。 | 设了但无 service-name → 静默忽略。 |

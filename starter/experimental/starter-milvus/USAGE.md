@@ -78,7 +78,7 @@ import (
 
     "github.com/milvus-io/milvus-sdk-go/v2/entity"
     "go-spring.org/spring/gs"
-    StarterMilvus "go-spring.org/starter-milvus"
+    "go-spring.org/starter-milvus"
 )
 
 type Service struct {
@@ -227,6 +227,7 @@ tag, both directions.
 | `username` | string | `""` | Auth credential; both halves must be set together when the cluster has auth on. ⚠ `username` without `password` (or vice versa) is silently half-sent. | Wrong pair → auth error on first use (or the probe at boot when `ping=true`). |
 | `password` | string | `""` | See `username`. | See `username`. |
 | `ping` | bool | `false` | Startup connectivity probe: when true the ctor runs `HealthCheck` (a `ListCollections`) once and fails the boot if it errors, restoring fail-fast. Off by default so a server that is not up yet does not block startup. | `ping=true` against a down server → boot error `milvus: startup probe failed`. |
+| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `milvus:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `milvus:<name>` component in `/readyz`. |
 
 No `driver` registry, no `mode` (one topology: standalone/cluster is server-side), no

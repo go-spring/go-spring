@@ -35,10 +35,10 @@ import (
 // Option configures the in-process [Coordinator] built by [NewCoordinator].
 type Option func(*coordinator)
 
-// WithStore sets the transaction-log [Store]. Without it the coordinator keeps
-// no durable log and a crash strands an in-flight transaction; pass a durable
-// Store in production.
-func WithStore(s Store) Option { return func(c *coordinator) { c.store = s } }
+// WithStore sets the transaction-log [transaction.Store]. Without it the
+// coordinator keeps no durable log and a crash strands an in-flight transaction;
+// pass a durable Store in production.
+func WithStore(s transaction.Store) Option { return func(c *coordinator) { c.store = s } }
 
 // WithMetrics sets the [transaction.MetricsObserver] used to record the
 // transaction's terminal outcome. A nil observer disables the metric.
@@ -68,7 +68,7 @@ func NewCoordinator(opts ...Option) (Coordinator, error) {
 }
 
 type coordinator struct {
-	store Store
+	store transaction.Store
 	prop  traffic.Propagator
 
 	// metrics records the transaction's terminal outcome; nil disables it.
@@ -144,17 +144,18 @@ func (c *coordinator) Recover(ctx context.Context, t Transaction) (Result, error
 		return Result{}, err
 	}
 
-	snap, err := c.store.Load(ctx, t.ID)
+	snap, err := c.store.Load(ctx, transaction.ModeTCC, t.ID)
 	if err != nil {
-		if errors.Is(err, ErrSnapshotNotFound) {
+		if errors.Is(err, transaction.ErrLogNotFound) {
 			// Nothing persisted (committed transactions delete their log): done.
 			return Result{Status: StatusCommitted}, nil
 		}
 		return Result{}, err
 	}
-	if isTerminal(snap.Status) {
+	status := Status(snap.Status)
+	if status.IsTerminal() {
 		// Already reached a terminal outcome; report it without acting again.
-		return Result{Status: snap.Status}, nil
+		return Result{Status: status}, nil
 	}
 
 	byName := make(map[string]Participant, len(t.Participants))
@@ -162,20 +163,20 @@ func (c *coordinator) Recover(ctx context.Context, t Transaction) (Result, error
 		byName[p.Name] = p
 	}
 
-	res := Result{Status: snap.Status, TryResults: snap.TryResults}
+	res := Result{Status: status, TryResults: snap.Results}
 	if res.TryResults == nil {
 		res.TryResults = make(map[string]any)
 	}
 
 	// Rebuild the tried set in forward (try) order from the log.
-	tried := make([]triedParticipant, 0, len(snap.Tried))
-	for _, name := range snap.Tried {
+	tried := make([]triedParticipant, 0, len(snap.Done))
+	for _, name := range snap.Done {
 		if p, ok := byName[name]; ok {
-			tried = append(tried, triedParticipant{participant: p, result: snap.TryResults[name]})
+			tried = append(tried, triedParticipant{participant: p, result: snap.Results[name]})
 		}
 	}
 
-	if snap.Status == StatusConfirming {
+	if status == StatusConfirming {
 		// The commit decision was durable, so drive it forward: confirm every tried
 		// participant (idempotent), regardless of how far the first confirm got.
 		c.confirm(ctx, t, tried, &res)
@@ -188,7 +189,7 @@ func (c *coordinator) Recover(ctx context.Context, t Transaction) (Result, error
 	// result was never recorded is cancelled first, with a nil value (empty
 	// rollback), which participants must tolerate.
 	if snap.InProgress != "" {
-		if p, ok := byName[snap.InProgress]; ok && !slices.Contains(snap.Tried, snap.InProgress) {
+		if p, ok := byName[snap.InProgress]; ok && !slices.Contains(snap.Done, snap.InProgress) {
 			tried = append(tried, triedParticipant{participant: p, result: nil})
 		}
 	}
@@ -254,7 +255,7 @@ func (c *coordinator) persist(ctx context.Context, t Transaction, status Status,
 	if c.store == nil {
 		return
 	}
-	_ = c.store.Save(ctx, t.ID, c.snapshot(t, status, tried, inProgress))
+	_ = c.store.Save(ctx, c.newLog(t, status, tried, inProgress))
 }
 
 // finish writes the terminal transaction log. A committed transaction's log is
@@ -279,26 +280,27 @@ func (c *coordinator) finish(ctx context.Context, t Transaction, res *Result, tr
 		return
 	}
 	if res.Status == StatusCommitted {
-		_ = c.store.Delete(ctx, t.ID)
+		_ = c.store.Delete(ctx, transaction.ModeTCC, t.ID)
 		return
 	}
-	_ = c.store.Save(ctx, t.ID, c.snapshot(t, res.Status, tried, ""))
+	_ = c.store.Save(ctx, c.newLog(t, res.Status, tried, ""))
 }
 
-func (c *coordinator) snapshot(t Transaction, status Status, tried []triedParticipant, inProgress string) Snapshot {
+func (c *coordinator) newLog(t Transaction, status Status, tried []triedParticipant, inProgress string) transaction.Log {
 	names := make([]string, len(tried))
 	results := make(map[string]any, len(tried))
 	for i, tp := range tried {
 		names[i] = tp.participant.Name
 		results[tp.participant.Name] = tp.result
 	}
-	return Snapshot{
+	return transaction.Log{
 		ID:         t.ID,
+		Mode:       transaction.ModeTCC,
 		Method:     t.Method,
-		Status:     status,
-		Tried:      names,
+		Status:     int(status),
+		Done:       names,
 		InProgress: inProgress,
-		TryResults: results,
+		Results:    results,
 		UpdatedAt:  time.Now(),
 	}
 }
@@ -321,16 +323,6 @@ func validate(t Transaction) error {
 		}
 	}
 	return nil
-}
-
-// isTerminal reports whether a status is a final outcome (no further action).
-func isTerminal(s Status) bool {
-	switch s {
-	case StatusCommitted, StatusCancelled, StatusConfirmFailed, StatusCancelFailed:
-		return true
-	default:
-		return false
-	}
 }
 
 // runWithPolicy runs fn once when the policy is zero, or under the bundled

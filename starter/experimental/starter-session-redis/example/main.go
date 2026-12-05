@@ -18,34 +18,29 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/experimental/session"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
+	_ "go-spring.org/starter-redigo"
+	_ "go-spring.org/starter-session-redis"
 	// Blank-import both starters: starter-redigo publishes the *redis.Client
 	// under spring.redis.<name>, and starter-session-redis contributes a
 	// session.SessionStore per spring.session.redis.<name> that reuses that
 	// client by name.
-	_ "go-spring.org/starter-redigo"
-	_ "go-spring.org/starter-session-redis"
 )
 
 // idleTimeout is deliberately short so the smoke test can prove expiry without a
 // long wait. Every request that carries a session slides this deadline forward.
 const idleTimeout = 2 * time.Second
-
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
 
 // runPrefix gives every run its own Redis key space, so a shared server never
 // leaks state between runs. The web and alt stores get disjoint prefixes over
@@ -61,12 +56,6 @@ var (
 )
 
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
 	// Command-line properties outrank the bundled app.properties, so override
 	// both prefixes with this run's timestamps. -D is go-spring's highest
 	// priority config layer.
@@ -116,18 +105,10 @@ func main() {
 		return &gs.HttpServeMux{Handler: mux}, nil
 	}, gs.IndexArg(0, gs.TagArg("redis.web")), gs.IndexArg(1, gs.TagArg("redis.alt")), gs.IndexArg(2, gs.TagArg("cache")))
 
-	if !*manual {
-		go func() {
-			time.Sleep(500 * time.Millisecond)
-			runTest()
-		}()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest()
+	}, "Follow the README commands in another terminal.")
 }
 
 const base = "http://127.0.0.1:9090"
@@ -220,7 +201,6 @@ func runTest() {
 	}
 
 	fmt.Println("starter-session-redis smoke test passed")
-	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // doExpect sends GET path (optionally carrying cookie), asserts the body equals

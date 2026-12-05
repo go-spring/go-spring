@@ -17,10 +17,9 @@
 package value_struct
 
 import (
+	"benchmark-fields/encoder"
 	"math"
 	"unsafe"
-
-	"benchmark-fields/encoder"
 )
 
 type ValueType int

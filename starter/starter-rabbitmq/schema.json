@@ -1,56 +1,227 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.messaging",
-  "type": "object",
-  "description": "spring.messaging.publisher.<name> and spring.messaging.consumer.<name> each hold one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=rabbitmq). The two directions never share a bean.",
+  "additionalProperties": false,
+  "description": "spring.messaging.publisher.\u003cname\u003e and spring.messaging.consumer.\u003cname\u003e each hold one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=rabbitmq). The two directions never share a bean.",
   "properties": {
-    "publisher": {
-      "type": "object",
-      "description": "Outbound instances: each becomes a messaging.Publisher bean.",
+    "consumer": {
       "additionalProperties": {
-        "type": "object",
         "properties": {
-          "backend": { "type": "string", "const": "rabbitmq" },
-          "driver": { "type": "string", "default": "?" },
-          "url": { "type": "string", "description": "AMQP URL; use amqps:// or TLS.Enabled for TLS." },
-          "vhost": { "type": "string", "default": "" },
-          "heartbeat": { "type": "string", "default": "10s" },
-          "tls": { "type": "object" },
-          "ping": { "type": "boolean", "default": false },
-          "timeout": { "type": "string", "default": "" },
-          "connect-timeout": { "type": "string", "default": "" },
+          "backend": {
+            "const": "rabbitmq",
+            "description": "Backend names this instance's implementation; only backend=rabbitmq entries are claimed by this starter.",
+            "type": "string"
+          },
+          "driver": {
+            "default": "?",
+            "description": "Driver names the [Driver] bean that assembles this instance, selected by bean name. Empty means the by-type Driver bean: a company's bean when one is provided, otherwise the bundled [DefaultDriver].",
+            "type": "string"
+          },
+          "heartbeat": {
+            "default": "10s",
+            "description": "Heartbeat is the interval for connection heartbeats, 0 uses the URL/server default, e.g., \"10s\".",
+            "type": "string"
+          },
+          "ping": {
+            "default": false,
+            "description": "Ping enables the startup connectivity probe: when true the constructor opens and closes a probe channel once and fails startup if the AMQP layer is unreachable, surfacing misconfiguration early. Default is false. The SDK call takes no ctx (conn.Channel blocks on the connection's own dial/handshake settings), so that is the budget; there is no `ping-timeout` key here for that reason.",
+            "type": "boolean"
+          },
+          "tls": {
+            "description": "TLS configures transport encryption. It is activated either explicitly by TLS.Enabled=true or implicitly when the URL uses the \"amqps://\" scheme; the certificate files are optional and only needed for a custom CA or mTLS.",
+            "properties": {
+              "ca-file": {
+                "default": "",
+                "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+                "type": "string"
+              },
+              "cert-file": {
+                "default": "",
+                "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
+                "type": "string"
+              },
+              "enabled": {
+                "default": false,
+                "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+                "type": "boolean"
+              },
+              "insecure-skip-verify": {
+                "default": false,
+                "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
+                "type": "boolean"
+              },
+              "key-file": {
+                "default": "",
+                "type": "string"
+              },
+              "server-name": {
+                "default": "",
+                "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "topics": {
+            "description": "Topics are the queues to consume, at least one required.",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "url": {
+            "description": "URL is the AMQP connection URL, e.g., \"amqp://guest:guest@127.0.0.1:5672/\". Use the \"amqps://\" scheme (or set TLS.Enabled) to negotiate TLS.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "vhost": {
+            "default": "",
+            "description": "Vhost overrides the virtual host parsed from the URL, default is empty.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "backend",
+          "url"
+        ],
+        "type": "object"
+      },
+      "description": "Inbound instances: each becomes a gs.Server bean delivering to the single messaging.Handler. A RabbitMQ queue already IS the consumer group.",
+      "type": "object"
+    },
+    "publisher": {
+      "additionalProperties": {
+        "properties": {
+          "backend": {
+            "const": "rabbitmq",
+            "description": "Backend names this instance's implementation; only backend=rabbitmq entries are claimed by this starter.",
+            "type": "string"
+          },
+          "connect-timeout": {
+            "default": "0",
+            "description": "ConnectTimeout bounds ESTABLISHING the connection within a round — the pool wait, the dial, and whatever the driver must finish before the connection is usable (TLS handshake, AUTH/SELECT session init) — independently of Timeout. \"Establishing\" is the user's mental model of \"getting a working connection\", so a driver applies this one budget to that whole sequence rather than to the TCP dial alone. It is the fast-fail knob for a blackholed peer (a refused connection answers immediately; only dropped packets eat the whole budget) and the transport counterpart mainstream drivers carry beside their call timeout (connectTimeout vs socketTimeout). It travels to the dial site on the round's context ([chain.RoundFrom]) and applies as min(connect-timeout, the site's own static cap, the remaining round budget) — it can only tighten, never widen. 0 means no bound of its own: the dial runs under the site's static cap and the round's remaining Timeout budget.",
+            "minimum": 0,
+            "type": "string"
+          },
+          "driver": {
+            "default": "?",
+            "description": "Driver names the [Driver] bean that assembles this instance, selected by bean name. Empty means the by-type Driver bean: a company's bean when one is provided, otherwise the bundled [DefaultDriver].",
+            "type": "string"
+          },
+          "heartbeat": {
+            "default": "10s",
+            "description": "Heartbeat is the interval for connection heartbeats, 0 uses the URL/server default, e.g., \"10s\".",
+            "type": "string"
+          },
+          "ping": {
+            "default": false,
+            "description": "Ping enables the startup connectivity probe: when true the constructor opens and closes a probe channel once and fails startup if the AMQP layer is unreachable, surfacing misconfiguration early. Default is false. The SDK call takes no ctx (conn.Channel blocks on the connection's own dial/handshake settings), so that is the budget; there is no `ping-timeout` key here for that reason.",
+            "type": "boolean"
+          },
           "retry": {
-            "type": "object",
             "description": "Static retry schedule for publishes. Zero/absent means exactly once.",
             "properties": {
-              "max-retries": { "type": "integer", "default": 0 },
-              "initial-interval": { "type": "string", "default": "" },
-              "multiplier": { "type": "number", "default": 0 },
-              "max-interval": { "type": "string", "default": "" },
-              "randomization-factor": { "type": "number", "default": 0 },
-              "retry-budget": { "type": "integer", "default": 0 }
-            }
+              "initial-interval": {
+                "default": "0",
+                "description": "InitialInterval is the backoff before the first retry. 0 disables backoff entirely (retries run back-to-back). Pair with Multiplier, MaxInterval and RandomizationFactor.",
+                "minimum": 0,
+                "type": "string"
+              },
+              "max-interval": {
+                "default": "0",
+                "description": "MaxInterval caps the grown backoff so it does not expand unbounded. 0 means no cap.",
+                "minimum": 0,
+                "type": "string"
+              },
+              "max-retries": {
+                "default": 0,
+                "description": "MaxRetries is the number of extra attempts after the first failure. 0 (the zero value) means a single attempt with no retry.",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "multiplier": {
+                "default": 0,
+                "description": "Multiplier is the exponential growth factor applied to InitialInterval between successive retries. 0 and 1 both mean a constant interval.",
+                "minimum": 0,
+                "type": "number"
+              },
+              "randomization-factor": {
+                "default": 0,
+                "description": "RandomizationFactor is the jitter fraction in [0,1) applied to each computed interval as interval*(1 ± factor), decorrelating clients that would otherwise retry in lockstep. 0 means no jitter.",
+                "minimum": 0,
+                "type": "number"
+              },
+              "retry-budget": {
+                "default": 0,
+                "description": "RetryBudget caps the number of retry attempts in flight across all services served by one executor at the same time — the process-level guard against retry amplification. An over-budget retry is rejected with [chain.ErrRetryExceeded] (the first attempt always runs; only retries take budget). 0 disables the cap.",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "timeout": {
+            "default": "0",
+            "description": "Timeout bounds the WALL TIME of the whole [chain.Executor.Execute] — retries and backoff included — as one context deadline applied at the entry and covering every stage beneath it. It is deliberately ONE bound rather than a per-attempt one plus a total: a single deadline is what an operator reasons about (\"this call must not exceed N\"), and it is what the governance layers of every mainstream stack express. Its consequence is that rounds share the budget — a first attempt that spends it all leaves nothing for the retries — which is the same contract Istio's route timeout and gRPC's deadline carry. 0 means no bound of its own, beyond whatever the caller's context carries.",
+            "minimum": 0,
+            "type": "string"
+          },
+          "tls": {
+            "description": "TLS configures transport encryption. It is activated either explicitly by TLS.Enabled=true or implicitly when the URL uses the \"amqps://\" scheme; the certificate files are optional and only needed for a custom CA or mTLS.",
+            "properties": {
+              "ca-file": {
+                "default": "",
+                "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+                "type": "string"
+              },
+              "cert-file": {
+                "default": "",
+                "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
+                "type": "string"
+              },
+              "enabled": {
+                "default": false,
+                "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+                "type": "boolean"
+              },
+              "insecure-skip-verify": {
+                "default": false,
+                "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
+                "type": "boolean"
+              },
+              "key-file": {
+                "default": "",
+                "type": "string"
+              },
+              "server-name": {
+                "default": "",
+                "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "url": {
+            "description": "URL is the AMQP connection URL, e.g., \"amqp://guest:guest@127.0.0.1:5672/\". Use the \"amqps://\" scheme (or set TLS.Enabled) to negotiate TLS.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "vhost": {
+            "default": "",
+            "description": "Vhost overrides the virtual host parsed from the URL, default is empty.",
+            "type": "string"
           }
-        }
-      }
-    },
-    "consumer": {
-      "type": "object",
-      "description": "Inbound instances: each becomes a gs.Server bean delivering to the single messaging.Handler. A RabbitMQ queue already IS the consumer group.",
-      "additionalProperties": {
-        "type": "object",
-        "properties": {
-          "backend": { "type": "string", "const": "rabbitmq" },
-          "driver": { "type": "string", "default": "?" },
-          "url": { "type": "string" },
-          "vhost": { "type": "string", "default": "" },
-          "heartbeat": { "type": "string", "default": "10s" },
-          "tls": { "type": "object" },
-          "ping": { "type": "boolean", "default": false },
-          "topics": { "type": "array", "items": { "type": "string" }, "description": "Queues to consume, at least one." }
-        }
-      }
+        },
+        "required": [
+          "backend",
+          "url"
+        ],
+        "type": "object"
+      },
+      "description": "Outbound instances: each becomes a messaging.Publisher bean.",
+      "type": "object"
     }
   },
-  "additionalProperties": false
+  "title": "spring.messaging",
+  "type": "object"
 }

@@ -192,9 +192,8 @@ func (s *OrderService) place(ctx context.Context, txID string, qty, cost int) (t
 spring.transaction.tcc.enabled=true
 
 # Startup recovery scan. ⚠ No-op with the in-memory default Store (a restart
-# loses the log); real only once a durable tcc.Store bean exists. NOTE: unlike
-# saga (starter-transaction-saga-gorm), NO durable-Store starter ships for TCC
-# today — contribute your own tcc.Store bean to make this key meaningful.
+# loses the log). Import starter-transaction-gorm and set
+# spring.transaction.tcc.store=gorm to make it meaningful.
 spring.transaction.tcc.recover-on-start=true
 
 # --- observability (starter-otel) — full working copy: example-otel/conf ------
@@ -205,7 +204,7 @@ spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.trace.insecure=true
 spring.observability.trace.sampler-ratio=1.0
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 spring.observability.metrics.path=/metrics
 ```
 
@@ -240,7 +239,7 @@ cd example-otel && go run .    # asserts spans reach Jaeger, self-exits
 ```
 import starter-transaction-tcc
   ├─ gs.Provide(tcc.NewParticipantRegistry)             [condition: enabled]
-  ├─ gs.Provide(MemoryStore as tcc.Store)               [enabled + OnMissingBean[Store]]
+  ├─ gs.Provide(MemoryStore as transaction.Store)       [enabled + OnMissingBean[transaction.Store]]
   ├─ gs.Provide(newCoordinator)                         [enabled; exported as Coordinator]
   └─ gs.Provide(newRecoveryRunner)                      [enabled + recover-on-start; exported as gs.Runner]
         │
@@ -256,9 +255,10 @@ gs.Run()
   └─ on SIGTERM: standard container shutdown; no tcc-specific drain
 ```
 
-A contributed durable `tcc.Store` bean (the only `tcc.Store` in the container) takes over both
-the coordinator's log and the recovery scan — same seam as saga's gorm store, but today you
-must write it yourself.
+A durable `transaction.Store` bean (the only `transaction.Store` in the container) takes over
+both the coordinator's log and the recovery scan — the same seam Saga uses. The shipped
+[`starter-transaction-gorm`](../starter-transaction-gorm) is such a bean; enable it with
+`spring.transaction.tcc.store=gorm`.
 
 ### 2.2 One transaction, step by step — including the failure path
 
@@ -303,11 +303,11 @@ group.
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `spring.transaction.tcc.enabled` | bool | `true` | `OnProperty(...).HavingValue("true").MatchIfMissing()` — absent means ON. `false` imports the module without contributing any bean. | `false` by accident → no Coordinator bean → autowire of `tcc.Coordinator` fails at wiring (visible). |
-| `spring.transaction.tcc.recover-on-start` | bool | `true` | Registers the recovery `gs.Runner`: scans `Store.Pending()` for NON-terminal snapshots (`Trying`/`Confirming`/`Cancelling`) and drives each to its decided outcome — forward Confirm for `Confirming`, backward Cancel otherwise. ⚠ **Coupled to the store seam AND currently dead**: no durable TCC Store starter ships; with the in-memory store the scan is always empty after a restart. Contribute your own `tcc.Store` bean to activate it. | `false` with a durable store → crash-stranded transactions never resolved (silently inconsistent); `true` without one → no-op, no warning. |
+| `spring.transaction.tcc.recover-on-start` | bool | `true` | Registers the recovery `gs.Runner`: scans `transaction.Store.List(ctx, ModeTCC)` for NON-terminal logs (`Trying`/`Confirming`/`Cancelling`) and drives each to its decided outcome — forward Confirm for `Confirming`, backward Cancel otherwise. ⚠ **Coupled to the store seam**: with the in-memory store the scan is always empty after a restart; import starter-transaction-gorm and set `spring.transaction.tcc.store=gorm` to activate it. | `false` with a durable store → crash-stranded transactions never resolved (silently inconsistent); `true` without one → no-op, no warning. |
 
-Related keys owned by OTHER modules: `spring.observability.*` (starter-otel). Note there is NO
-`spring.transaction.tcc.store` key in code — the README previously claimed one; selection is by
-contributing a `tcc.Store` bean, not by a property (see §6).
+Related keys owned by OTHER modules: `spring.observability.*` (starter-otel), and
+`spring.transaction.tcc.store` (starter-transaction-gorm) — selection is by which
+`transaction.Store` bean is contributed, not by this starter.
 
 ---
 
@@ -335,25 +335,25 @@ undo a confirmed participant.
 
 ### 4.3 Durability boundary — read this before relying on recovery
 
-**TCC as shipped here is in-memory and non-durable.** The default `tcc.Store` is a
-process-local map: a crash wipes the TCC log together with the coordinator state, so
-the recovery Runner (`spring.transaction.tcc.recover-on-start`, default on) is a no-op
-after every restart — there is nothing to scan. The Confirm/Cancel decisions of a
-crashed transaction are simply gone, and half-tried participants are left for the
-business side to reconcile.
+**Under the default configuration TCC is in-memory and non-durable.** The default
+`transaction.Store` is a process-local map: a crash wipes the TCC log together with the
+coordinator state, so the recovery Runner (`spring.transaction.tcc.recover-on-start`,
+default on) is a no-op after every restart — there is nothing to scan. The
+Confirm/Cancel decisions of a crashed transaction are simply gone, and half-tried
+participants are left for the business side to reconcile.
 
-If you need crash-recoverable distributed transactions today, use **Saga** with
-[starter-transaction-saga-gorm](../starter-transaction-saga-gorm)
-(`spring.transaction.saga.store=gorm`), whose durable saga log drives the same-style
-startup recovery out of the box. Making TCC itself durable requires contributing your
-own `tcc.Store` bean (next section) — no durable TCC store ships in this repo.
+For crash recovery, import
+[starter-transaction-gorm](../starter-transaction-gorm) and set
+`spring.transaction.tcc.store=gorm`; it shares the `transaction_logs` table (partitioned
+by `mode=tcc`) and the one `transaction.Store` seam with Saga. You may also contribute
+your own exported `transaction.Store` bean; the in-memory default steps aside via
+`OnMissingBean`.
 
-### 4.4 Recovery-on-restart drill (requires your own durable store)
+### 4.4 Recovery-on-restart drill
 
-1. Contribute a durable `tcc.Store` (mirror
-   [starter-transaction-saga-gorm](../starter-transaction-saga-gorm): a bean exported as
-   `tcc.Store`, AutoMigrating a `tcc_snapshots`-style table). The in-memory default steps aside
-   via `OnMissingBean`.
+1. Import starter-transaction-gorm and set `spring.transaction.tcc.store=gorm` (or
+   contribute your own durable `transaction.Store` bean). The in-memory default steps
+   aside via `OnMissingBean`.
 2. Kill -9 mid-transaction. Three crash points recover differently:
    - crashed in **Try** (`Trying`, `InProgress` set): recovery cancels backward; the in-flight
      participant is cancelled FIRST with a nil Try result (empty rollback), then the tried ones
@@ -386,7 +386,7 @@ own `tcc.Store` bean (next section) — no durable TCC store ships in this repo.
 |---------|--------------|-----|
 | Autowire error on `tcc.Coordinator` | `enabled=false`, or the condition excluded the bean | Remove the disable; blank import is default-on. |
 | `tcc: participant "X" must define Try, Confirm and Cancel` (before anything ran) | A nil phase — the coordinator's `validate` rejects it pre-side-effect | Define all three; unlike a Saga step, TCC has no optional phase. |
-| Cancel didn't run after a crash | In-memory default store — the restart lost the log | Contribute a durable `tcc.Store` bean; `recover-on-start` alone does nothing. |
+| Cancel didn't run after a crash | In-memory default store — the restart lost the log | Import starter-transaction-gorm and set `spring.transaction.tcc.store=gorm` (or contribute a durable `transaction.Store` bean); `recover-on-start` alone does nothing. |
 | `tcc recovery: no participants registered for method "X"` | Participants registered from a Runner / after startup, or method-name drift | Register at bean-construction time under the exact persisted `Method` string. |
 | Concurrent transactions double-reserve | Reservations not keyed by tx id → Try replay isn't a no-op (anti-hanging violated) | Key every reservation by the transaction id (`WithTransactionID`), as the example's ledger does. |
 | `StatusConfirmFailed` with nil error from `Execute` | A Confirm ultimately failed — by design not a try error | Retry/alert on Confirm (`Participant.Retry` non-zero); inspect `Result.Errors`; no Cancel-after-Confirm exists. |
@@ -404,16 +404,14 @@ own `tcc.Store` bean (next section) — no durable TCC store ships in this repo.
 
 Design suspects (audit ledger; originals kept, new ones added):
 
-- README previously claimed a durable-Store selection key `spring.transaction.tcc.store`; no
-  code reads it and no TCC durable-Store starter exists → README fixed to "contribute your own
-  `tcc.Store` bean" (kept).
+- ~~README claimed a durable-Store selection key `spring.transaction.tcc.store` with no
+  implementation~~ — resolved: starter-transaction-gorm consumes the key (merged 2026-12).
 - README said "two beans"; the container actually holds four (registry, in-memory store,
   coordinator, recovery Runner) → README fixed (kept, count corrected).
 - Package doc in starter.go likewise says "two beans" (lines 24-31) while `init()` registers
   four → same drift as the README, fix the comment.
-- `recover-on-start` is dead by default and there is no shipped durable store (asymmetric with
-  saga's `-gorm` starter) → either contribute a tcc-gorm starter or document the seam more
-  loudly.
+- ~~`recover-on-start` is dead by default and there is no shipped durable store~~ — resolved:
+  starter-transaction-gorm provides one symmetrically with Saga.
 - No metrics and no health indicator: a transaction stuck `ConfirmFailed`/`CancelFailed` is
   invisible except by reading kept store rows manually → consider a gauge/health check on
   non-terminal or failed snapshots.

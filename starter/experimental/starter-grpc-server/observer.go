@@ -17,7 +17,7 @@
 // observer.go is grpc-server's observability seam: the interceptors that emit
 // this starter's request-plane signals, and the default OTel-backed adapter.
 
-package StarterGrpcServer
+package StarterGRPCServer
 
 import (
 	"go-spring.org/spring/gs"

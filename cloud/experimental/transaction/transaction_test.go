@@ -179,8 +179,8 @@ func TestExecute_StorePersistenceLifecycle(t *testing.T) {
 	ok := transaction.Saga{ID: "done", Steps: []transaction.Step{{Name: "a", Action: act(1)}}}
 	_, err = coord.Execute(context.Background(), ok)
 	assert.Error(t, err).Nil()
-	_, err = store.Load(context.Background(), "done")
-	assert.Error(t, err).Is(transaction.ErrSnapshotNotFound)
+	_, err = store.Load(context.Background(), transaction.ModeSaga, "done")
+	assert.Error(t, err).Is(transaction.ErrLogNotFound)
 
 	// Compensated saga: log is kept with the terminal status.
 	bad := transaction.Saga{ID: "bad", Steps: []transaction.Step{
@@ -189,9 +189,9 @@ func TestExecute_StorePersistenceLifecycle(t *testing.T) {
 	}}
 	_, err = coord.Execute(context.Background(), bad)
 	assert.Error(t, err).NotNil()
-	snap, err := store.Load(context.Background(), "bad")
+	snap, err := store.Load(context.Background(), transaction.ModeSaga, "bad")
 	assert.Error(t, err).Nil()
-	assert.That(t, snap.Status).Equal(transaction.StatusCompensated)
+	assert.That(t, snap.Status).Equal(int(transaction.StatusCompensated))
 	assert.That(t, snap.ID).Equal("bad")
 }
 
@@ -275,16 +275,16 @@ func TestSagaIDContextRoundTrip(t *testing.T) {
 	assert.That(t, id).Equal("abc")
 }
 
-// spyStore records every snapshot passed to Save, in order, so tests can assert
+// spyStore records every log passed to Save, in order, so tests can assert
 // the persist timing (the in-flight marker before an Action, its clearing after).
 type spyStore struct {
 	transaction.MemoryStore
-	saves []transaction.Snapshot
+	saves []transaction.Log
 }
 
-func (s *spyStore) Save(ctx context.Context, id string, snap transaction.Snapshot) error {
-	s.saves = append(s.saves, snap)
-	return s.MemoryStore.Save(ctx, id, snap)
+func (s *spyStore) Save(ctx context.Context, log transaction.Log) error {
+	s.saves = append(s.saves, log)
+	return s.MemoryStore.Save(ctx, log)
 }
 
 func TestExecute_PersistsInProgressBeforeActionThenClears(t *testing.T) {
@@ -301,45 +301,55 @@ func TestExecute_PersistsInProgressBeforeActionThenClears(t *testing.T) {
 
 	// Two steps => four running Saves: intent(a), confirm(a), intent(b), confirm(b).
 	assert.That(t, len(store.saves)).Equal(4)
-	// Before a's Action: Running, InProgress=a, nothing completed.
-	assert.That(t, store.saves[0].Status).Equal(transaction.StatusRunning)
+	// Before a's Action: Running, InProgress=a, nothing done.
+	assert.That(t, store.saves[0].Status).Equal(int(transaction.StatusRunning))
 	assert.That(t, store.saves[0].InProgress).Equal("a")
 	assert.That(t, store.saves[0].Method).Equal("Svc.Do")
-	assert.Slice(t, store.saves[0].Completed).Empty()
+	assert.Slice(t, store.saves[0].Done).Empty()
 	// After a succeeds: InProgress cleared, a folded in.
 	assert.That(t, store.saves[1].InProgress).Equal("")
-	assert.Slice(t, store.saves[1].Completed).Equal([]string{"a"})
-	// Before b's Action: b in progress, a already completed.
+	assert.Slice(t, store.saves[1].Done).Equal([]string{"a"})
+	// Before b's Action: b in progress, a already done.
 	assert.That(t, store.saves[2].InProgress).Equal("b")
-	assert.Slice(t, store.saves[2].Completed).Equal([]string{"a"})
+	assert.Slice(t, store.saves[2].Done).Equal([]string{"a"})
 	// After b succeeds.
 	assert.That(t, store.saves[3].InProgress).Equal("")
-	assert.Slice(t, store.saves[3].Completed).Equal([]string{"a", "b"})
+	assert.Slice(t, store.saves[3].Done).Equal([]string{"a", "b"})
 }
 
-func TestPending_ReturnsOnlyRunning(t *testing.T) {
+func TestList_ReturnsEveryLogOfTheMode(t *testing.T) {
 	store := &transaction.MemoryStore{}
 	ctx := context.Background()
-	assert.Error(t, store.Save(ctx, "run", transaction.Snapshot{ID: "run", Status: transaction.StatusRunning})).Nil()
-	assert.Error(t, store.Save(ctx, "gone", transaction.Snapshot{ID: "gone", Status: transaction.StatusCompensated})).Nil()
+	assert.Error(t, store.Save(ctx, transaction.Log{ID: "run", Mode: transaction.ModeSaga, Status: int(transaction.StatusRunning)})).Nil()
+	assert.Error(t, store.Save(ctx, transaction.Log{ID: "gone", Mode: transaction.ModeSaga, Status: int(transaction.StatusCompensated)})).Nil()
+	assert.Error(t, store.Save(ctx, transaction.Log{ID: "tcc", Mode: transaction.ModeTCC, Status: 0})).Nil()
 
-	pending, err := store.Pending(ctx)
+	logs, err := store.List(ctx, transaction.ModeSaga)
 	assert.Error(t, err).Nil()
-	assert.That(t, len(pending)).Equal(1)
-	assert.That(t, pending[0].ID).Equal("run")
+	assert.That(t, len(logs)).Equal(2)
+
+	// The Store does not interpret Status; the caller filters.
+	var running []string
+	for _, log := range logs {
+		if transaction.Status(log.Status) == transaction.StatusRunning {
+			running = append(running, log.ID)
+		}
+	}
+	assert.Slice(t, running).Equal([]string{"run"})
 }
 
 func TestRecover_CompensatesInProgressThenCompletedInReverse(t *testing.T) {
 	store := &transaction.MemoryStore{}
 	ctx := context.Background()
 	// A saga that crashed while running step c, having completed a then b.
-	assert.Error(t, store.Save(ctx, "r1", transaction.Snapshot{
-		ID:          "r1",
-		Method:      "Svc.Do",
-		Status:      transaction.StatusRunning,
-		Completed:   []string{"a", "b"},
-		InProgress:  "c",
-		StepResults: map[string]any{"a": "ra", "b": "rb"},
+	assert.Error(t, store.Save(ctx, transaction.Log{
+		ID:         "r1",
+		Mode:       transaction.ModeSaga,
+		Method:     "Svc.Do",
+		Status:     int(transaction.StatusRunning),
+		Done:       []string{"a", "b"},
+		InProgress: "c",
+		Results:    map[string]any{"a": "ra", "b": "rb"},
 	})).Nil()
 
 	var order []string
@@ -362,9 +372,9 @@ func TestRecover_CompensatesInProgressThenCompletedInReverse(t *testing.T) {
 	// In-flight c first, then b, then a (backward recovery).
 	assert.Slice(t, order).Equal([]string{"!c:nil", "!b:rb", "!a:ra"})
 	// Terminal log kept for inspection.
-	snap, err := store.Load(ctx, "r1")
+	snap, err := store.Load(ctx, transaction.ModeSaga, "r1")
 	assert.Error(t, err).Nil()
-	assert.That(t, snap.Status).Equal(transaction.StatusCompensated)
+	assert.That(t, snap.Status).Equal(int(transaction.StatusCompensated))
 }
 
 func TestRecover_NoLogIsNoOp(t *testing.T) {
@@ -379,7 +389,7 @@ func TestRecover_NoLogIsNoOp(t *testing.T) {
 func TestRecover_TerminalSnapshotIsIdempotent(t *testing.T) {
 	store := &transaction.MemoryStore{}
 	ctx := context.Background()
-	assert.Error(t, store.Save(ctx, "t1", transaction.Snapshot{ID: "t1", Status: transaction.StatusCompensated})).Nil()
+	assert.Error(t, store.Save(ctx, transaction.Log{ID: "t1", Mode: transaction.ModeSaga, Status: int(transaction.StatusCompensated)})).Nil()
 
 	compensated := false
 	coord, err := transaction.NewCoordinator(transaction.WithStore(store))
@@ -439,13 +449,13 @@ func TestExecute_ConcurrentSagasOnSharedStore(t *testing.T) {
 	wg.Wait()
 
 	// Even i: failed + compensated => terminal log kept. Odd i: committed => log deleted.
-	pending, err := store.Pending(context.Background())
+	logs, err := store.List(context.Background(), transaction.ModeSaga)
 	assert.Error(t, err).Nil()
-	assert.That(t, len(pending)).Equal(0) // none left Running
+	assert.That(t, len(logs)).Equal(n / 2) // only the failed sagas kept a log
 	for i := range n {
-		_, err := store.Load(context.Background(), "concurrent-"+strconv.Itoa(i))
+		_, err := store.Load(context.Background(), transaction.ModeSaga, "concurrent-"+strconv.Itoa(i))
 		if i%2 == 1 {
-			assert.Error(t, err).Is(transaction.ErrSnapshotNotFound)
+			assert.Error(t, err).Is(transaction.ErrLogNotFound)
 		} else {
 			assert.Error(t, err).Nil()
 		}
@@ -460,14 +470,14 @@ func TestMemoryStore_ConcurrentAccess(t *testing.T) {
 	for i := range 8 {
 		wg.Go(func() {
 			id := "s" + strconv.Itoa(i)
-			_ = store.Save(context.Background(), id, transaction.Snapshot{
-				ID: id, Status: transaction.StatusRunning,
-				Completed:   []string{"a"},
-				StepResults: map[string]any{"a": 1},
+			_ = store.Save(context.Background(), transaction.Log{
+				ID: id, Mode: transaction.ModeSaga, Status: int(transaction.StatusRunning),
+				Done:    []string{"a"},
+				Results: map[string]any{"a": 1},
 			})
-			_, _ = store.Load(context.Background(), id)
-			_, _ = store.Pending(context.Background())
-			_ = store.Delete(context.Background(), id)
+			_, _ = store.Load(context.Background(), transaction.ModeSaga, id)
+			_, _ = store.List(context.Background(), transaction.ModeSaga)
+			_ = store.Delete(context.Background(), transaction.ModeSaga, id)
 		})
 	}
 	wg.Wait()
@@ -479,9 +489,9 @@ func TestMemoryStore_ConcurrentAccess(t *testing.T) {
 func TestRecover_CompensationFailureIsTerminalAndIdempotent(t *testing.T) {
 	ctx := context.Background()
 	store := &transaction.MemoryStore{}
-	assert.Error(t, store.Save(ctx, "f1", transaction.Snapshot{
-		ID: "f1", Status: transaction.StatusRunning,
-		Completed: []string{"a"}, StepResults: map[string]any{"a": "ra"},
+	assert.Error(t, store.Save(ctx, transaction.Log{
+		ID: "f1", Mode: transaction.ModeSaga, Status: int(transaction.StatusRunning),
+		Done: []string{"a"}, Results: map[string]any{"a": "ra"},
 	})).Nil()
 
 	calls := 0

@@ -1,109 +1,188 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.redis",
-  "type": "object",
-  "description": "One entry per instance: spring.redis.<name>, each declaring backend=redigo. The prefix is the capability; the implementation is a value of the entry.",
   "additionalProperties": {
-    "type": "object",
     "properties": {
       "addr": {
-        "type": "string",
-        "default": ""
+        "default": "",
+        "description": "Addr is the Redis server address, e.g., \"127.0.0.1:6379\". Either Addr or ServiceName must be set.",
+        "type": "string"
       },
-      "password": {
-        "type": "string",
-        "default": ""
+      "backend": {
+        "const": "redigo",
+        "description": "Backend names this instance's implementation; only backend=redigo entries are claimed by this starter (conf.BindByBackend). The family prefix is the CAPABILITY (spring.redis) because callers inject the neutral [go-spring.org/cloud/redis.Client], not redigo's own type.",
+        "type": "string"
+      },
+      "connect-timeout": {
+        "default": "0",
+        "description": "ConnectTimeout bounds ESTABLISHING the connection within a round — the pool wait, the dial, and whatever the driver must finish before the connection is usable (TLS handshake, AUTH/SELECT session init) — independently of Timeout. \"Establishing\" is the user's mental model of \"getting a working connection\", so a driver applies this one budget to that whole sequence rather than to the TCP dial alone. It is the fast-fail knob for a blackholed peer (a refused connection answers immediately; only dropped packets eat the whole budget) and the transport counterpart mainstream drivers carry beside their call timeout (connectTimeout vs socketTimeout). It travels to the dial site on the round's context ([chain.RoundFrom]) and applies as min(connect-timeout, the site's own static cap, the remaining round budget) — it can only tighten, never widen. 0 means no bound of its own: the dial runs under the site's static cap and the round's remaining Timeout budget.",
+        "minimum": 0,
+        "type": "string"
       },
       "db": {
-        "type": "integer",
-        "default": 0
-      },
-      "username": {
-        "type": "string",
-        "default": ""
-      },
-      "service-name": {
-        "type": "string",
-        "default": ""
-      },
-      "scheme": {
-        "type": "string",
-        "default": "",
-        "description": "Narrows discovery to endpoints of one transport scheme (e.g. tls, https). Empty returns every scheme. Only used with service-name."
+        "default": 0,
+        "description": "DB is the Redis database number, default is 0.",
+        "type": "integer"
       },
       "discovery": {
-        "type": "string",
-        "default": ""
+        "default": "",
+        "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, \"\u003cbackend\u003e.\u003cname\u003e\", registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
+        "type": "string"
       },
-      "tls": {
-        "type": "object"
-      },
-      "ping": {
-        "type": "boolean",
-        "default": false,
-        "description": "Ping the backend once at startup and fail fast when it is unreachable; default off so a backend that is not up yet only surfaces on first use."
+      "driver": {
+        "default": "",
+        "description": "Driver names the [Driver] bean that assembles this instance's pool, selected by bean name. Empty means the container's default Driver bean: the bundled [DefaultDriver] unless the application provides its own (OnMissingBean). Naming a bean that does not exist fails construction.",
+        "type": "string"
       },
       "health": {
-        "type": "boolean",
         "default": true,
-        "description": "Contributes a health.Indicator bean per instance; set false to disable."
+        "description": "Health controls whether the starter contributes a health.Indicator bean (named redigo:\u003cname\u003e) for this instance (readiness/startup probes via starter-actuator). On by default; set false to keep this instance out of the aggregated health report, e.g. for a pool whose downtime must not pull the pod out of rotation. When false, no indicator bean is registered for this instance.",
+        "type": "boolean"
       },
       "max-batch-size": {
-        "type": "integer",
         "default": 0,
-        "description": "Most commands one pipeline write carries; a wider batch is sent in consecutive chunks on the same connection. 0 sends a whole batch in one write."
+        "description": "MaxBatchSize is the most commands one pipeline write carries on a connection. A wider batch is sent in consecutive chunks on the same connection — still one call to the caller — so a large batch never holds one unbounded write/read cycle. A failure in one chunk stops the batch there: the failing chunk's commands carry the failure, the commands of every chunk after it answer the family's ErrNotSent. Zero (the default) sends a whole batch in one write.",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "password": {
+        "default": "",
+        "description": "Password is the Redis server password, default is empty.",
+        "type": "string"
+      },
+      "ping": {
+        "default": false,
+        "description": "Ping enables the startup connectivity probe: when true the constructor dials one connection and PINGs it, so a misconfigured address or an unreachable server surfaces during startup rather than on the first request (the redigo pool dials lazily, so without this a bad address is only discovered once a command actually runs). Default is false: a backend that is not up yet must not block the application from starting; set true to restore fail-fast behaviour. The probe carries its OWN one-second budget (see cloud/redis): the runtime health checker owns it there, and the startup ping inherits the same evidence rule; that is why there is no `ping-timeout` key here.",
+        "type": "boolean"
       },
       "pool": {
-        "type": "object",
         "description": "Shared connection-pool block: ceiling, idle depth and lifetimes (connpool.Settings).",
         "properties": {
           "max-active": {
-            "type": "integer",
-            "default": 10
+            "default": 10,
+            "description": "MaxActive is the ceiling on connections the pool may hold at once — per endpoint under the family's own pool, pool-wide under a driver whose native pool is endpoint-agnostic.",
+            "minimum": 0,
+            "type": "integer"
           },
           "max-idle": {
-            "type": "integer",
-            "default": 5
+            "default": 5,
+            "description": "MaxIdle is the depth of the idle stack: how many released connections stay parked for reuse. Parked beyond it are closed.",
+            "minimum": 0,
+            "type": "integer"
           },
           "max-lifetime": {
-            "type": "string",
-            "description": "Duration string, e.g. '5s', '1m', '1h'",
-            "default": "2m"
+            "default": "2m",
+            "description": "MaxLifetime is how long a connection may serve before it is retired — its TOTAL age, not how long it has sat idle: a connection under constant load is rotated too, which is what keeps a failover, restart or discovery update from leaving a stale connection serving. The family's pool enforces it on release and on reuse; a driver with a native reuse cap maps it onto that. Shorter values make traffic switching during discovery updates smoother. 0 disables the cap.",
+            "minimum": 0,
+            "type": "string"
           }
-        }
-      },
-      "timeout": {
-        "type": "string",
-        "description": "Static whole-call timeout baseline seeded into governance (duration, e.g. '3s'); 0 adopts the conservative floor.",
-        "default": "0"
-      },
-      "connect-timeout": {
-        "type": "string",
-        "description": "Static connect-budget baseline (duration); 0 adopts the conservative floor.",
-        "default": "0"
+        },
+        "type": "object"
       },
       "retry": {
-        "type": "object",
         "description": "Static retry schedule baseline; absent means no retry.",
         "properties": {
+          "initial-interval": {
+            "default": "0",
+            "description": "InitialInterval is the backoff before the first retry. 0 disables backoff entirely (retries run back-to-back). Pair with Multiplier, MaxInterval and RandomizationFactor.",
+            "minimum": 0,
+            "type": "string"
+          },
+          "max-interval": {
+            "default": "0",
+            "description": "MaxInterval caps the grown backoff so it does not expand unbounded. 0 means no cap.",
+            "minimum": 0,
+            "type": "string"
+          },
           "max-retries": {
-            "type": "integer",
-            "default": 0
+            "default": 0,
+            "description": "MaxRetries is the number of extra attempts after the first failure. 0 (the zero value) means a single attempt with no retry.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "multiplier": {
+            "default": 0,
+            "description": "Multiplier is the exponential growth factor applied to InitialInterval between successive retries. 0 and 1 both mean a constant interval.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "randomization-factor": {
+            "default": 0,
+            "description": "RandomizationFactor is the jitter fraction in [0,1) applied to each computed interval as interval*(1 ± factor), decorrelating clients that would otherwise retry in lockstep. 0 means no jitter.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "retry-budget": {
+            "default": 0,
+            "description": "RetryBudget caps the number of retry attempts in flight across all services served by one executor at the same time — the process-level guard against retry amplification. An over-budget retry is rejected with [chain.ErrRetryExceeded] (the first attempt always runs; only retries take budget). 0 disables the cap.",
+            "minimum": 0,
+            "type": "integer"
           }
-        }
+        },
+        "type": "object"
       },
-      "driver": {
-        "type": "string",
+      "scheme": {
         "default": "",
-        "description": "Names the Driver bean that assembles this instance's pool. Empty injects the single Driver bean by type; naming a missing bean fails startup."
+        "description": "Scheme narrows discovery to endpoints of one transport scheme (e.g. \"tls\", \"https\"). Empty (the default) returns every scheme; set it when a service exposes both plain and secure instances and this client should reach only one. Only consulted when ServiceName is set. Field layout matches starter-redigo.",
+        "type": "string"
       },
-      "backend": {
-        "type": "string",
-        "description": "Names this instance's implementation; only backend=redigo entries are claimed by starter-redigo. Required."
+      "service-name": {
+        "default": "",
+        "description": "ServiceName routes the entry through service discovery (and load balancing) instead of a fixed address. Empty means direct addressing; when set, the Discovery name must identify a registered backend bean or assembly fails. Mesh mode ignores it: the sidecar owns discovery+LB (see [go-spring.org/cloud/governance.Runtime.UsesDiscovery]).",
+        "type": "string"
+      },
+      "timeout": {
+        "default": "0",
+        "description": "Timeout bounds the WALL TIME of the whole [chain.Executor.Execute] — retries and backoff included — as one context deadline applied at the entry and covering every stage beneath it. It is deliberately ONE bound rather than a per-attempt one plus a total: a single deadline is what an operator reasons about (\"this call must not exceed N\"), and it is what the governance layers of every mainstream stack express. Its consequence is that rounds share the budget — a first attempt that spends it all leaves nothing for the retries — which is the same contract Istio's route timeout and gRPC's deadline carry. 0 means no bound of its own, beyond whatever the caller's context carries.",
+        "minimum": 0,
+        "type": "string"
+      },
+      "tls": {
+        "description": "TLS configures an optional TLS connection to Redis. When TLS.Enabled is false (the default) the client dials in plaintext. Field layout matches starter-redigo so the two starters stay interchangeable.",
+        "properties": {
+          "ca-file": {
+            "default": "",
+            "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+            "type": "string"
+          },
+          "cert-file": {
+            "default": "",
+            "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
+            "type": "string"
+          },
+          "enabled": {
+            "default": false,
+            "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+            "type": "boolean"
+          },
+          "insecure-skip-verify": {
+            "default": false,
+            "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
+            "type": "boolean"
+          },
+          "key-file": {
+            "default": "",
+            "type": "string"
+          },
+          "server-name": {
+            "default": "",
+            "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "username": {
+        "default": "",
+        "description": "Username is the Redis ACL username, default is empty.",
+        "type": "string"
       }
     },
     "required": [
       "backend"
-    ]
-  }
+    ],
+    "type": "object"
+  },
+  "description": "One entry per instance: spring.redis.\u003cname\u003e, each declaring backend=redigo. The prefix is the capability; the implementation is a value of the entry.",
+  "title": "spring.redis",
+  "type": "object"
 }

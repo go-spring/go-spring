@@ -51,7 +51,7 @@ import (
     "go-spring.org/cloud/actuator/health"
     "go-spring.org/cloud/messaging"
     "go-spring.org/spring/gs"
-    StarterKafka "go-spring.org/starter-kafka"
+    "go-spring.org/starter-kafka"
 )
 
 type Service struct {
@@ -270,7 +270,8 @@ per-instance prefix binding). `value:` tags reconciled against source: 22 keys t
 | `brokers` | string | — | **Required** (`expr:"$ != ''"` [config.go:30]); CSV of seed brokers; also becomes the resilience service label `kafka:<brokers>`. | Empty → boot error; with `ping=true` a wrong-but-reachable host fails the 10s startup Ping. |
 | `topic` | string | "" | Passed as `kgo.ConsumeTopics` — consumer topics fixed at construction; the driver subscriber filters by it. Empty = produce-only client. | Produce works, consume never delivers (no topic subscribed). |
 | `group` | string | "" | Passed as `kgo.ConsumerGroup`; group semantics are Kafka's own (offsets, rebalancing — see kafka.apache.org). ⚠ the driver's `NewSubscriber` group arg is dead — this key is the only group switch. | Empty + topic set = ungrouped (random-group / eager) consumption; offsets not committed. |
-| `ping` | bool | false | Opt-in startup connectivity probe: `cl.Ping` with a 10s timeout [starter.go:116-123]. | true → unreachable brokers abort boot; false → surface on first produce/consume. |
+| `ping` | bool | false | Opt-in startup connectivity probe: `cl.Ping` under `ping-timeout` [driver.go]. | true → unreachable brokers abort boot; false → surface on first produce/consume. |
+| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `timeout` | duration | `""` | Static call timeout for **synchronous produces**, used only when no pushed rule names one. | — |
 | `connect-timeout` | duration | `""` | Static per-attempt connection-establishment budget for produces. | — |
 | `retry.*` | block | none | Static retry schedule for produces. Absent = exactly once: a produce is not idempotent. | Declaring it duplicates messages. |

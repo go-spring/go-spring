@@ -51,7 +51,7 @@ import (
 
     "github.com/labstack/echo/v4"
     "go-spring.org/spring/gs"
-    StarterEcho "go-spring.org/starter-echo"
+    "go-spring.org/starter-echo"
     _ "go-spring.org/starter-config-apollo" // registers the "apollo" provider
 )
 

@@ -71,17 +71,17 @@ func init() {
 # --- the HTTP server owns the port (starter-websocket-gorilla owns none) -------------
 spring.http.server.addr=:9696
 # Long-lived connections: zero the server timeouts or they cut sockets mid-stream.
-spring.http.server.readTimeout=0
-spring.http.server.writeTimeout=0
-spring.http.server.idleTimeout=0
+spring.http.server.read-timeout=0
+spring.http.server.write-timeout=0
+spring.http.server.idle-timeout=0
 
 # --- one upgrader instance (keys are exact-match camelCase) -------------------
 spring.websocket.ws.backend=gorilla
-spring.websocket.ws.handshakeTimeout=10s
-spring.websocket.ws.readBufferSize=1024
-spring.websocket.ws.writeBufferSize=1024
-spring.websocket.ws.enableCompression=true
-spring.websocket.ws.allowedOrigins=http://127.0.0.1:9696
+spring.websocket.ws.handshake-timeout=10s
+spring.websocket.ws.read-buffer-size=1024
+spring.websocket.ws.write-buffer-size=1024
+spring.websocket.ws.enable-compression=true
+spring.websocket.ws.allowed-origins=http://127.0.0.1:9696
 spring.websocket.ws.subprotocols=echo.v1
 ```
 
@@ -126,12 +126,12 @@ All keys live under `spring.websocket.<name>.` — the entry name is the bean na
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `backend` | string | — | **Required**; must be `gorilla`. Selects the implementation. | Missing/wrong → not claimed by this starter; a missing backend is a bind error. |
-| `handshakeTimeout` | duration | `10s` | Bounds the server-side handshake read. | Too low kills slow/mobile clients mid-handshake. |
-| `readBufferSize` | int | `1024` | I/O buffer for the connection's reader. | Too small ⇒ fragmented reads; too big ⇒ memory per connection. |
-| `writeBufferSize` | int | `1024` | I/O buffer for the writer. | Same tradeoff on the write path. |
-| `enableCompression` | bool | `false` | permessage-deflate (RFC 7692); the client must negotiate it too. | Enabled without client support ⇒ plain frames. |
+| `handshake-timeout` | duration | `10s` | Bounds the server-side handshake read. | Too low kills slow/mobile clients mid-handshake. |
+| `read-buffer-size` | int | `1024` | I/O buffer for the connection's reader. | Too small ⇒ fragmented reads; too big ⇒ memory per connection. |
+| `write-buffer-size` | int | `1024` | I/O buffer for the writer. | Same tradeoff on the write path. |
+| `enable-compression` | bool | `false` | permessage-deflate (RFC 7692); the client must negotiate it too. | Enabled without client support ⇒ plain frames. |
 | `subprotocols` | []string | — | Advertised in preference order; first client match wins. | Mismatch ⇒ no subprotocol on the conn (silent). |
-| `allowedOrigins` | []string | — | Empty keeps gorilla's same-origin policy; else an exact-match allowlist; `*` accepts any. | Unlisted origins get 403 at upgrade. |
+| `allowed-origins` | []string | — | Empty keeps gorilla's same-origin policy; else an exact-match allowlist; `*` accepts any. | Unlisted origins get 403 at upgrade. |
 
 For behavior the capability does not model (custom `CheckOrigin` function, `Error` hook), inject
 the raw `*gorilla.Upgrader` bean (same instance name) and upgrade through it directly.
@@ -156,7 +156,7 @@ capability adapter round-trip.
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | Connections drop after ~5s/60s | built-in HTTP server timeouts cut streams | zero `spring.http.server.*Timeout`. |
-| Browser gets 403 at connect | Origin not in `allowedOrigins` | Add the exact Origin; `*` only for public endpoints. |
+| Browser gets 403 at connect | Origin not in `allowed-origins` | Add the exact Origin; `*` only for public endpoints. |
 | Subprotocol empty | client's protocols don't intersect `subprotocols` | Align the lists. |
 | Key seems ignored | camelCase exact-match keys | Use the literal tag spelling. |
 | Need a custom CheckOrigin | no config key | inject the raw `*gorilla.Upgrader` bean. |

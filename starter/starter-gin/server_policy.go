@@ -19,8 +19,6 @@ package StarterGin
 import (
 	"context"
 	"errors"
-	"fmt"
-	"net/http"
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/cloud/governance"
@@ -89,13 +87,13 @@ func resilienceServerPolicy(in *inbound.Inbound, prop traffic.Propagator) gin.Ha
 			c.Next()
 			served = c.Writer.Written()
 			if c.Writer.Status() >= 500 {
-				return errHTTP5xx{code: c.Writer.Status()}
+				return inbound.ErrHTTP5xx{Code: c.Writer.Status()}
 			}
 			return nil
 		})
 		var ref *inbound.Refusal
 		if errors.As(err, &ref) && !c.Writer.Written() {
-			status := httpStatusFor(ref)
+			status := inbound.HTTPStatus(ref)
 			if ref.Verdict() == admission.VerdictFaultInjected {
 				if body := ref.Fault().Body; body != "" {
 					ct := ref.Fault().ContentType
@@ -110,25 +108,6 @@ func resilienceServerPolicy(in *inbound.Inbound, prop traffic.Propagator) gin.Ha
 		}
 	}
 }
-
-// httpStatusFor maps an inbound refusal to the HTTP status a client can act on:
-// rate/bulkhead rejections are 429; an injected fault answers with the status
-// the rule declared (a 4xx/5xx — the handler never ran).
-func httpStatusFor(ref *inbound.Refusal) int {
-	if ref.Verdict() == admission.VerdictFaultInjected {
-		if s := ref.Fault().Status; s != 0 {
-			return s
-		}
-		return http.StatusServiceUnavailable
-	}
-	return http.StatusTooManyRequests
-}
-
-// errHTTP5xx is the failure signal a handler-emitted 5xx carries into the
-// request record and the span status.
-type errHTTP5xx struct{ code int }
-
-func (e errHTTP5xx) Error() string { return fmt.Sprintf("http: server returned %d", e.code) }
 
 // faultTarget names the inbound request for the fault rules: the entrance
 // family ("gin" — the family, not the address label the resilience server

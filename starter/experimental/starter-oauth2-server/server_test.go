@@ -23,7 +23,6 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
-	"go-spring.org/spring/gs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -32,6 +31,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"go-spring.org/spring/gs"
 )
 
 const testSecret = "test-shared-secret"

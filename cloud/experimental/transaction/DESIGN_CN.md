@@ -44,7 +44,8 @@
   `Store.Save` 错误刻意吞掉:action 已经发生,因日志缺口整个操作失败反而更
   糟。真正需要一致性的是终态写;持久化 store 自己监控。
 - **已 Commit 的 saga 日志会被删。** 存储中永远不会看到 `StatusCommitted`;
-  `Pending` 只返 `StatusRunning`,让恢复接住。
+  `List(ctx, ModeSaga)` 返回该 mode 的全部日志,由恢复侧筛选 `StatusRunning`。
+  Store 不解释 Status。
 - **Saga id 由调用方给。** `WithSagaID` 挂 request context,让 id 对齐调用方
   的幂等 key。interceptor 兜底用方法名——只对"同一时刻只有一个 instance"
   正确,其他都误导。

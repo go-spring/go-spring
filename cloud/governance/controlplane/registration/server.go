@@ -17,10 +17,9 @@
 package registration
 
 import (
-	"go-spring.org/cloud/discovery"
-
 	"context"
 
+	"go-spring.org/cloud/discovery"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"

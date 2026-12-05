@@ -18,22 +18,18 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sync/atomic"
-	"syscall"
 	"time"
-
-	"go-spring.org/starter-thrift/example/idl/proto"
 
 	"github.com/apache/thrift/lib/go/thrift"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
 	_ "go-spring.org/starter-thrift"
+	"go-spring.org/starter-thrift/example/idl/proto"
 )
 
 func init() {
@@ -120,31 +116,11 @@ func (p *loggingProcessor) AddToProcessorMap(name string, tpf thrift.TProcessorF
 	p.inner.AddToProcessorMap(name, tpf)
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest()
-		}()
-	} else {
-
-		// HTTP server is disabled via conf/app.properties. Run the app as-is
-		// so the example matches the production wiring: no inline overrides.
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest()
+	}, "Follow the README commands in another terminal.")
 }
 
 // runTest exercises the three core Thrift features end-to-end and asserts
@@ -195,6 +171,7 @@ func runTest() {
 		os.Exit(1)
 	}
 	fmt.Println("Response from server:", resp2.Message)
+	verifyObservability()
 	if resp2.Message != "Middleware works!" {
 		log.Error(ctx, log.TagAppDef, fmt.Errorf("unexpected echo body (2): %q", resp2.Message), "unexpected echo body (2)", log.Any("message", resp2.Message))
 		os.Exit(1)
@@ -206,7 +183,6 @@ func runTest() {
 		os.Exit(1)
 	}
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // ----------------------------------------------------------------------------

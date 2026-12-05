@@ -129,7 +129,7 @@ Metrics, under `${spring.observability.metrics}`:
 | `exporter` | `otlp-grpc` | `otlp-grpc` \| `otlp-http` \| `prometheus` \| `stdout` \| `none`. |
 | `endpoint` | (empty) | Collector address; empty falls back to the SDK default (localhost:4317/:4318). |
 | `insecure` | `true` | Disable TLS for the otlp exporters. |
-| `port` | `9090` | Port of the standalone `/metrics` server (prometheus exporter). Set to `0` to skip the standalone server and serve `/metrics` **only** through the actuator management port (see [Metrics via the Actuator](#metrics-via-the-actuator)). |
+| `port` | `9464` | Port of the standalone `/metrics` server (prometheus exporter). Set to `0` to skip the standalone server and serve `/metrics` **only** through the actuator management port (see [Metrics via the Actuator](#metrics-via-the-actuator)). |
 | `path` | `/metrics` | Path of the prometheus scrape endpoint (used by both the standalone server and the actuator mount). |
 | `interval` | `10s` | Push interval for the otlp/stdout readers. |
 

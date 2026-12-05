@@ -18,26 +18,23 @@ package main
 
 import (
 	"bufio"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/gogf/gf/v2/net/gtcp"
 	"go-spring.org/spring/gs"
-
-	goframetcp "go-spring.org/starter-goframe/tcp"
+	StarterGoFrameTCP "go-spring.org/starter-goframe/tcp"
 )
 
 func init() {
 	// Provide a ServiceRegister bean that attaches a line-echo handler onto the
 	// raw *gtcp.Server via SetHandler. The starter depends only on this function
 	// type, so the concrete handler is wired here.
-	gs.Provide(func() goframetcp.ServiceRegister {
+	gs.Provide(func() StarterGoFrameTCP.ServiceRegister {
 		return func(s *gtcp.Server) {
 			s.SetHandler(func(conn *gtcp.Conn) {
 				defer conn.Close()
@@ -58,26 +55,11 @@ func init() {
 	})
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	if !*manual {
+	gs.RunSmoke(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	}, "Follow the README commands in another terminal.")
 }
 
 func runTest() {
@@ -105,7 +87,6 @@ func runTest() {
 		os.Exit(1)
 	}
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // init sets the working directory of the application to the directory

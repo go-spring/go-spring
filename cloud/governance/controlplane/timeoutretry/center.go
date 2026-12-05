@@ -28,6 +28,8 @@ package timeoutretry
 
 import (
 	"context"
+	"sync"
+	"time"
 
 	"go-spring.org/cloud/governance/capability/source"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
@@ -51,6 +53,9 @@ import (
 type Center struct {
 	mgr *resilience.Manager
 	src source.Source[resilience.TimeoutRetrySettings]
+
+	mu     sync.RWMutex
+	report source.Report
 }
 
 // NewCenter arms the limits root: it applies the source's snapshot, then
@@ -62,12 +67,13 @@ type Center struct {
 // last good document serving.
 func NewCenter(ctx context.Context, mgr *resilience.Manager, src source.Source[resilience.TimeoutRetrySettings]) (*Center, error) {
 	c := &Center{mgr: mgr, src: src}
-	if err := c.Refresh(ctx, c.src.Snapshot()); err != nil {
+	c.report.Root = "timeoutretry"
+	if err := c.apply(ctx, c.src.Snapshot()); err != nil {
 		return nil, err
 	}
-	c.src.Subscribe(func(ctx context.Context, doc resilience.TimeoutRetrySettings) {
-		// A push has no caller; Refresh logs any rejection.
-		_ = c.Refresh(ctx, doc)
+	c.src.Subscribe(func(ctx context.Context, snapshot source.Snapshot[resilience.TimeoutRetrySettings]) {
+		// A push has no caller; apply records the rejection.
+		_ = c.apply(ctx, snapshot)
 	})
 	return c, nil
 }
@@ -83,4 +89,37 @@ func (c *Center) Refresh(ctx context.Context, doc resilience.TimeoutRetrySetting
 	}
 	log.Info(ctx, log.TagAppDef, "timeoutretry: config applied")
 	return nil
+}
+
+// apply adopts one snapshot and records the outcome in the root's report. A
+// version equal to the one already applied is skipped (the source already
+// dedupes content; this also covers the initial version arriving twice).
+func (c *Center) apply(ctx context.Context, snapshot source.Snapshot[resilience.TimeoutRetrySettings]) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if snapshot.Version != "" && snapshot.Version == c.report.Applied {
+		return nil
+	}
+	err := c.Refresh(ctx, snapshot.Value)
+
+	c.report.Source = snapshot.Source
+	c.report.Seen = snapshot.Version
+	c.report.At = time.Now()
+	if err != nil {
+		c.report.State = source.StateFailed
+		c.report.Error = err.Error()
+		return err
+	}
+	c.report.Applied = snapshot.Version
+	c.report.State = source.StateReady
+	c.report.Error = ""
+	return nil
+}
+
+// Status returns the root's convergence state for the actuator.
+func (c *Center) Status() source.Report {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.report
 }

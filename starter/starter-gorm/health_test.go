@@ -19,9 +19,9 @@ package gormcore
 import (
 	"context"
 	"testing"
+	"time"
 
 	"go-spring.org/stdlib/testing/assert"
-	"time"
 )
 
 // TestGormHealth pins the indicator contract: the name joins prefix+instance,

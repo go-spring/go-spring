@@ -360,6 +360,58 @@ Dropping the `Debug` lines drops the scene an investigation needs - keep them. (
 Contextual fields (produced by `StringFromContext` / `FieldsFromContext`) precede business fields in
 both formats.
 
+## slog integration
+
+`SlogHandler` makes this package the backend for Go's standard `log/slog`
+track, so third-party libraries that log through slog join the same tag
+routing, level configuration, layout and context fields (trace_id) as the
+framework's own lines:
+
+```go
+// Register the tag during init (before the logging config refreshes).
+var tagSlog = log.RegisterAppTag("slog", "")
+
+func main() {
+    slog.SetDefault(slog.New(log.SlogHandler(tagSlog)))
+    // ...
+}
+```
+
+- Records are routed to the handler's tag. Filtering stays with that tag's
+  configured logger, so one log config governs both sources.
+- Levels map by slog's offsets: `< Debug` → TRACE, `< Info` → DEBUG,
+  `< Warn` → INFO, `< Error` → WARN, otherwise ERROR.
+- Attrs map to typed fields. Groups flatten with `.` (`http.method`); an
+  `error` attr becomes `log.Err`; duration/time render as `5s` / RFC 3339.
+- The caller comes from the record's pc; context fields (trace_id) are injected
+  exactly as for framework logs.
+- Options: `SlogLevel(func(slog.Level) Level)` overrides the mapping,
+  `SlogGroupSeparator(sep)` changes the group separator.
+
+The adapter only converts and forwards; it never re-implements filtering or
+formatting, so there is no second place to configure.
+
+## logr integration
+
+`Logr` returns a `logr.Logger` backed by this package, for libraries that use
+logr rather than slog (client-go, the OpenTelemetry SDK, controller-runtime):
+
+```go
+var tagLogr = log.RegisterAppTag("logr", "")
+
+func main() {
+    otel.SetLogger(log.Logr(tagLogr))
+    klog.SetLogger(log.Logr(tagLogr))
+}
+```
+
+- Logr verbosity maps as V(0) → INFO, V(1) → DEBUG, higher → TRACE.
+- `WithValues` / `WithName` become fields; the caller is attributed to the
+  library's call site.
+- logr calls carry no context, so context fields (trace_id) are **not**
+  injected — use slog for libraries that need correlation.
+- Option: `LogrLevel(func(int) Level)` overrides the verbosity mapping.
+
 ## Installation
 
 ```bash

@@ -1,33 +1,36 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.casbin",
-  "type": "object",
-  "description": "One entry per instance, each directly under spring.casbin.<name>. The prefix names the implementation; every entry is an instance, with no backend discriminator.",
-  "additionalProperties": {
-    "type": "object",
-    "properties": {
-      "model": {
-        "type": "string",
-        "description": "Path to the model file (model.conf)"
-      },
-      "policy": {
-        "type": "string",
-        "default": "",
-        "description": "Path to the policy file (policy.csv); mutually exclusive with Adapter"
-      },
-      "autoSave": {
-        "type": "boolean",
-        "default": true,
-        "description": "Whether policy mutations are persisted back to the storage"
-      },
-      "adapter": {
-        "type": "string",
-        "default": ""
-      },
-      "watcher": {
-        "type": "string",
-        "default": ""
-      }
+  "description": "One entry per instance, each directly under spring.casbin.\u003cname\u003e. The prefix names the implementation; every entry is an instance, with no backend discriminator.",
+  "properties": {
+    "adapter": {
+      "default": "",
+      "description": "Adapter names the persist.Adapter bean the application provides (under this bean name) that backs this enforcer. When set, the enforcer loads/saves policies through that adapter (DB, file, ...) instead of the Policy file, and the named bean is injected into it. Empty means use the file adapter backed by Policy.",
+      "type": "string"
+    },
+    "auto-save": {
+      "default": true,
+      "description": "Whether policy mutations are persisted back to the storage",
+      "type": "boolean"
+    },
+    "model": {
+      "description": "Path to the model file (model.conf)",
+      "minLength": 1,
+      "type": "string"
+    },
+    "policy": {
+      "default": "",
+      "description": "Path to the policy file (policy.csv); mutually exclusive with Adapter",
+      "type": "string"
+    },
+    "watcher": {
+      "default": "",
+      "description": "Watcher names the persist.Watcher bean the application provides (under this bean name). When set, the enforcer reloads its policy whenever the watcher signals a change from another instance, enabling hot reload and multi-instance synchronization. Empty means no watcher.",
+      "type": "string"
     }
-  }
+  },
+  "required": [
+    "model"
+  ],
+  "title": "spring.casbin",
+  "type": "object"
 }

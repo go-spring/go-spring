@@ -5,11 +5,10 @@
 package user
 
 import (
-	"context"
-
 	"GS_PROJECT_MODULE/idl/grpc/pb"
 	"GS_PROJECT_MODULE/internal/api/controller/user/converter"
 	"GS_PROJECT_MODULE/internal/application/user"
+	"context"
 )
 
 // GrpcUserController adapts gRPC user rpcs to the user application service.

@@ -297,6 +297,51 @@ log.Info(ctx, tag, "用户登录", log.String("user_id", "10001"))
 上下文字段（`StringFromContext` / `FieldsFromContext` 的产出）会排在业务字段之前，
 两种格式下均如此。
 
+## slog 集成
+
+`SlogHandler` 让本包成为 Go 标准 `log/slog` 轨道的后端：通过 slog 输出的第三方库日志，
+会进入与框架日志相同的 tag 路由、级别配置、layout 和上下文字段（trace_id）。
+
+```go
+// tag 必须在日志配置刷新之前注册（init 阶段）。
+var tagSlog = log.RegisterAppTag("slog", "")
+
+func main() {
+    slog.SetDefault(slog.New(log.SlogHandler(tagSlog)))
+    // ...
+}
+```
+
+- 记录进入 handler 指定的 tag；过滤仍由该 tag 配置的 logger 决定，一套日志配置同时管两边。
+- 级别按 slog 的相对偏移映射：`< Debug` → TRACE，`< Info` → DEBUG，`< Warn` → INFO，
+  `< Error` → WARN，其余 → ERROR。
+- 属性映射为类型化字段；group 用 `.` 扁平化（`http.method`）；`error` 属性映射为
+  `log.Err`；duration/time 输出为 `5s` / RFC 3339。
+- caller 取自 record 的 pc；上下文字段（trace_id）的注入与框架日志完全一致。
+- 选项：`SlogLevel(func(slog.Level) Level)` 覆盖级别映射，
+  `SlogGroupSeparator(sep)` 修改 group 分隔符。
+
+适配器只做转换和转发，不在里面重新实现过滤或格式化，因此不存在第二处配置。
+
+## logr 集成
+
+`Logr` 返回由本包承载的 `logr.Logger`，用于走 logr 而非 slog 的库
+（client-go、OpenTelemetry SDK、controller-runtime）：
+
+```go
+var tagLogr = log.RegisterAppTag("logr", "")
+
+func main() {
+    otel.SetLogger(log.Logr(tagLogr))
+    klog.SetLogger(log.Logr(tagLogr))
+}
+```
+
+- logr 的 verbosity 映射：V(0) → INFO，V(1) → DEBUG，更高 → TRACE。
+- `WithValues` / `WithName` 映射为字段；caller 指向库的调用点。
+- logr 调用不带 context，因此**不会**注入 trace_id；需要上下文关联的库请走 slog。
+- 选项：`LogrLevel(func(int) Level)` 覆盖 verbosity 映射。
+
 ## 安装
 
 ```bash

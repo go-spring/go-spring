@@ -247,6 +247,7 @@ gs.Run()
 | `key-prefix` | string | `/services/` | 所有 key 的前缀(读写共享)。⚠ 必须与消费方引用的块一致——耦合只有文档约束、从不校验。 | 不一致 → provider 正常注册、consumer 什么都发现不了,双方都"成功" |
 | `tls.*` | security | 关 | 共享 `cloud/security` 块:`enabled`、`cert-file`、`key-file`、`ca-file`、`server-name`、`insecure-skip-verify`。 | CA 错 →(`ping=true` 时)启动探活失败 |
 | `ping` | bool | false | 构造期对集群探活一次(`Status` 打 `endpoints[0]`),不可达即启动失败。默认关,故尚未就绪的集群不会阻塞启动,连通性问题在首次使用时暴露。 | — |
+| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `health` | bool | true | 贡献名为 `discovery-etcd:<name>` 的 `health.Indicator` bean,探针打 `endpoints[0]`(与启动探活同一检查)。仅当有采集方(如 starter-actuator)注入时才实例化。 | `false` → 集群健康对 readiness 探针不可见 |
 
 两个块 = 两个中心 = 双注册(discoveryServer 会注册进两者)。跨后端混搭(etcd 块 +

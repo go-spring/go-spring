@@ -63,7 +63,7 @@ spring.redis.cache.addr=127.0.0.1:6379
 ```go
 import (
     "github.com/gomodule/redigo/redis"
-    StarterRedigo "go-spring.org/starter-redigo"
+    "go-spring.org/starter-redigo"
 )
 
 type Service struct {

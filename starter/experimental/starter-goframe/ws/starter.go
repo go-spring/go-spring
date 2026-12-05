@@ -37,11 +37,17 @@ import (
 	"github.com/gogf/gf/v2/net/gsvc"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
+	"go-spring.org/spring/starter"
 	"go-spring.org/starter-goframe/internal/logger"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("goframe-ws",
+		starter.Kind("goframe"),
+		starter.Claims("${spring.goframe.ws.server}", ""),
+		starter.Config[Config](),
+	)
 	// Route goframe's own logs into the go-spring pipeline before any glog use.
 	logger.Install()
 

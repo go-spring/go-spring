@@ -20,10 +20,9 @@ import (
 	"context"
 	"testing"
 
-	balancer "go-spring.org/cloud/loadbalance"
-
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/capability/matcher"
+	balancer "go-spring.org/cloud/loadbalance"
 	"go-spring.org/stdlib/testing/assert"
 )
 

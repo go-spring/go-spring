@@ -30,10 +30,17 @@ import (
 	"go-spring.org/cloud/lock"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("lock-etcd",
+		starter.Kind("lock"),
+		starter.Claims("${spring.lock}", "etcd"),
+		starter.Config[Config](),
+	)
 	// Register one etcd-backed Locker per instance whose `backend` names this
 	// starter. conf.BindByBackend scans the instances table first and binds
 	// ONLY the claimed subtrees, so another backend's entry is never validated
@@ -45,7 +52,7 @@ func init() {
 			return err
 		}
 		for name, one := range claimed {
-			r.Provide(newLocker, gs.ValueArg(one)).
+			r.Provide(newLocker, gs.IndexArg(1, gs.ValueArg(one))).
 				Name(name).
 				Destroy(destroyLocker).
 				Caller(1)

@@ -5,11 +5,10 @@
 package user
 
 import (
-	"context"
-
 	"GS_PROJECT_MODULE/idl/kratos-http/pb"
 	"GS_PROJECT_MODULE/internal/api/controller/user/converter"
 	"GS_PROJECT_MODULE/internal/application/user"
+	"context"
 )
 
 // KratosHttpUserController adapts kratos-HTTP user rpcs to the user

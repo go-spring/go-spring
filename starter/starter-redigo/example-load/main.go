@@ -32,9 +32,8 @@ import (
 
 	"github.com/gomodule/redigo/redis"
 	"go-spring.org/cloud/experimental/loadtest"
-	"go-spring.org/spring/gs"
-
 	gredis "go-spring.org/cloud/redis"
+	"go-spring.org/spring/gs"
 )
 
 // Service is the root bean holding the autowired pool instance "load".

@@ -2,10 +2,9 @@
 package converter
 
 import (
-	"strconv"
-
 	svc "GS_PROJECT_MODULE/idl/kitex-grpc/kitex_gen/svc"
 	"GS_PROJECT_MODULE/internal/application/order/dto"
+	"strconv"
 )
 
 // FromKitexGrpcCreateOrderReq converts a Kitex/gRPC CreateOrderReq to an

@@ -4,9 +4,8 @@
 package kratos_wssvr
 
 import (
-	"encoding/json"
-
 	"GS_PROJECT_MODULE/idl/kratos-ws/pb"
+	"encoding/json"
 
 	"github.com/gorilla/websocket"
 	"go-spring.org/spring/gs"

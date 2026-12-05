@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
-// Package StarterOauth2ResourceServer turns an application into an OAuth2
+// Package StarterOAuth2ResourceServer turns an application into an OAuth2
 // resource server: it verifies incoming JWT bearer tokens against a trusted
 // issuer and exposes the result as the framework-neutral
 // security.TokenValidator seam.
-package StarterOauth2ResourceServer
+package StarterOAuth2ResourceServer
 
 import (
 	"context"

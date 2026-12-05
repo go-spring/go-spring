@@ -35,9 +35,9 @@ spring.http.server.enabled=false
 spring.gin.server.addr=:8001
 
 # 超时（继承自 SimpleHttpServerConfig）。
-spring.gin.server.readTimeout=5s
-spring.gin.server.writeTimeout=5s
-spring.gin.server.idleTimeout=60s
+spring.gin.server.read-timeout=5s
+spring.gin.server.write-timeout=5s
+spring.gin.server.idle-timeout=60s
 
 # 可选的、由 starter 提供的存活探针端点。
 spring.gin.server.health.enabled=true
@@ -47,7 +47,7 @@ spring.gin.server.health.path=/healthz
 spring.gin.server.tls.enabled=false
 spring.gin.server.tls.cert-file=
 spring.gin.server.tls.key-file=
-spring.gin.server.tls.ca-file==# 可选：配置后强制校验该 CA 签发的客户端证书（mTLS）。
+spring.gin.server.tls.ca-file=# 可选：配置后强制校验该 CA 签发的客户端证书（mTLS）。
 
 # 内置中间件。`enabled` 总开关（默认 true）整体启停内置中间件；关闭后由注册器接管整条链
 # （含 Recovery）。开启时，Recovery、Tracing、Metrics、AccessLog 合并进常开的 Observe 中间件；
@@ -55,18 +55,18 @@ spring.gin.server.tls.ca-file==# 可选：配置后强制校验该 CA 签发的�
 spring.gin.server.middleware.enabled=true
 spring.gin.server.middleware.requestId.enabled=true
 spring.gin.server.middleware.requestId.header=X-Request-Id
-spring.gin.server.middleware.accessLog.skipPaths=
+spring.gin.server.middleware.accessLog.skip-paths=
 spring.gin.server.middleware.accessLog.payload.enabled=true
 spring.gin.server.middleware.accessLog.payload.limit=524288
-spring.gin.server.middleware.accessLog.metrics.sseDistributions=true
-spring.gin.server.middleware.accessLog.metrics.activeRequests=false
+spring.gin.server.middleware.accessLog.metrics.sse-distributions=true
+spring.gin.server.middleware.accessLog.metrics.active-requests=false
 spring.gin.server.middleware.cors.enabled=false
-spring.gin.server.middleware.cors.allowedOrigins=
+spring.gin.server.middleware.cors.allowed-origins=
 spring.gin.server.middleware.gzip.enabled=false
 spring.gin.server.middleware.gzip.level=5
 spring.gin.server.middleware.secureHeaders.enabled=false
-spring.gin.server.middleware.secureHeaders.frameOptions=DENY
-spring.gin.server.middleware.secureHeaders.referrerPolicy=no-referrer
+spring.gin.server.middleware.secureHeaders.frame-options=DENY
+spring.gin.server.middleware.secureHeaders.referrer-policy=no-referrer
 ```
 
 当设置了 `spring.gin.server.addr`（该 key 即开关，不存在 `enabled` key）且应用提供了
@@ -109,10 +109,10 @@ starter 不安装任何内置中间件，由注册器接管整条链——含 Re
 | 中间件 | 默认 | 来源 | 说明 |
 |---|---|---|---|
 | `observe` | 常开（必选） | 自实现 | 将 Recovery、Tracing、Metrics、AccessLog 合并进单一请求生命周期：一个 defer 同时结束 span、记录指标、输出访问日志，即使 handler panic 也能正确收尾。Tracing/Metrics 搭载 OTel 全局对象（未引入 `starter-otel` 时为 no-op）；访问日志 4xx 记 Warn、5xx 记 Error，自动跳过健康端点，携带 `request_id`/`trace_id`/`span_id`，并通过 `accessLog.payload.enabled`（默认开）抓取请求 body+query+headers 与响应 body，各 512 KiB 截断，二进制内容打占位符。SSE 响应（`text/event-stream`）按每次 flush 实时逐事件落盘（不缓冲到流关闭），并由常开的 `http.server.sse.events` 计数器逐事件累加、记入 `http.server.sse.event.size` 与 `http.server.sse.event.interval` 直方图（采样无关，是 p99 事件大小 / 卡顿告警分布的可靠来源，弥补被采样的 span）、在请求 server span 下逐事件开一个 `sse.event` 子 span（duration 为距上一个事件的间隔），无论是否开启 payload 抓取都常开：事件速率与分布进指标，事件时间线在链路上呈现为子 span 链，关闭 payload 抓取的生产配置下仍可观测。SSE 流在 `http.server.request.duration` 上带 `http.response.stream=sse` 维度，便于在大盘/告警里过滤掉、不混入慢请求分位。 |
-| `requestId` | 开 | `gin-contrib/requestid` | 生成/透传 `X-Request-Id`，同时写入请求 context（见 `RequestIDFromContext`）。 |
-| `cors` | 关 | `gin-contrib/cors` | 没有安全的通用默认值，需显式配置 `allowedOrigins`（或开发期用 `allowAllOrigins`）。配置非法会在启动期失败。 |
-| `gzip` | 关 | `gin-contrib/gzip` | `level`（1-9，-1=默认）、`minLength`（0=全部压缩）。 |
-| `secureHeaders` | 关 | 自实现 | `X-Content-Type-Options`（始终 nosniff）+ 可配置 `frameOptions`（默认 DENY）/`referrerPolicy`（默认 no-referrer）；HSTS 仅在启用 TLS 时生效。 |
+| `request-id` | 开 | `gin-contrib/requestid` | 生成/透传 `X-Request-Id`，同时写入请求 context（见 `RequestIDFromContext`）。 |
+| `cors` | 关 | `gin-contrib/cors` | 没有安全的通用默认值，需显式配置 `allowed-origins`（或开发期用 `allow-all-origins`）。配置非法会在启动期失败。 |
+| `gzip` | 关 | `gin-contrib/gzip` | `level`（1-9，-1=默认）、`min-length`（0=全部压缩）。 |
+| `secure-headers` | 关 | 自实现 | `X-Content-Type-Options`（始终 nosniff）+ 可配置 `frame-options`（默认 DENY）/`referrer-policy`（默认 no-referrer）；HSTS 仅在启用 TLS 时生效。 |
 
 顺序（最外层在前）：`Observe -> RequestID -> SecureHeaders -> CORS -> Gzip`。
 Observe 在最外层，由其单一 defer 兜住后续所有层的 panic 并统一收尾 span、指标与访问日志；RequestID 位于 Observe 内部，使每条访问日志都带上请求 id 并落在被 recover 的 span 之内；策略类中间件位于链内，使短路响应（204、403）也能被观测到。

@@ -136,7 +136,7 @@ func Trace(ctx context.Context, tag *Tag, msg string, fn func() []Field) {
 		if fn != nil {
 			fields = fn()
 		}
-		record(ctx, TraceLevel, tag.tag, l, 2, append([]Field{Msg(msg)}, fields...)...)
+		record(ctx, TraceLevel, tag.tag, l, 2, msg, nil, fields)
 	}
 }
 
@@ -150,7 +150,7 @@ func Debug(ctx context.Context, tag *Tag, msg string, fn func() []Field) {
 		if fn != nil {
 			fields = fn()
 		}
-		record(ctx, DebugLevel, tag.tag, l, 2, append([]Field{Msg(msg)}, fields...)...)
+		record(ctx, DebugLevel, tag.tag, l, 2, msg, nil, fields)
 	}
 }
 
@@ -159,8 +159,7 @@ func Debug(ctx context.Context, tag *Tag, msg string, fn func() []Field) {
 // put variable data into fields instead.
 func Info(ctx context.Context, tag *Tag, msg string, fields ...Field) {
 	if l := getLogger(tag); l.GetLevel().Enable(InfoLevel) {
-		fields = append([]Field{Msg(msg)}, fields...)
-		record(ctx, InfoLevel, tag.tag, l, 2, fields...)
+		record(ctx, InfoLevel, tag.tag, l, 2, msg, nil, fields)
 	}
 }
 
@@ -169,8 +168,7 @@ func Info(ctx context.Context, tag *Tag, msg string, fields ...Field) {
 // put variable data into fields instead.
 func Warn(ctx context.Context, tag *Tag, msg string, fields ...Field) {
 	if l := getLogger(tag); l.GetLevel().Enable(WarnLevel) {
-		fields = append([]Field{Msg(msg)}, fields...)
-		record(ctx, WarnLevel, tag.tag, l, 2, fields...)
+		record(ctx, WarnLevel, tag.tag, l, 2, msg, nil, fields)
 	}
 }
 
@@ -180,12 +178,7 @@ func Warn(ctx context.Context, tag *Tag, msg string, fields ...Field) {
 // put variable data into fields instead.
 func Error(ctx context.Context, tag *Tag, err error, msg string, fields ...Field) {
 	if l := getLogger(tag); l.GetLevel().Enable(ErrorLevel) {
-		if err != nil {
-			fields = append([]Field{Err(err), Msg(msg)}, fields...)
-		} else {
-			fields = append([]Field{Msg(msg)}, fields...)
-		}
-		record(ctx, ErrorLevel, tag.tag, l, 2, fields...)
+		record(ctx, ErrorLevel, tag.tag, l, 2, msg, err, fields)
 	}
 }
 
@@ -194,8 +187,7 @@ func Error(ctx context.Context, tag *Tag, err error, msg string, fields ...Field
 // put variable data into fields instead.
 func Panic(ctx context.Context, tag *Tag, msg string, fields ...Field) {
 	if l := getLogger(tag); l.GetLevel().Enable(PanicLevel) {
-		fields = append([]Field{Msg(msg)}, fields...)
-		record(ctx, PanicLevel, tag.tag, l, 2, fields...)
+		record(ctx, PanicLevel, tag.tag, l, 2, msg, nil, fields)
 	}
 }
 
@@ -204,33 +196,96 @@ func Panic(ctx context.Context, tag *Tag, msg string, fields ...Field) {
 // put variable data into fields instead.
 func Fatal(ctx context.Context, tag *Tag, msg string, fields ...Field) {
 	if l := getLogger(tag); l.GetLevel().Enable(FatalLevel) {
-		fields = append([]Field{Msg(msg)}, fields...)
-		record(ctx, FatalLevel, tag.tag, l, 2, fields...)
+		record(ctx, FatalLevel, tag.tag, l, 2, msg, nil, fields)
 	}
 }
 
-// Record logs a message at the given level for the given tag.
+// Record logs a message at the given level for the given tag. The caller
+// supplies the complete field sequence; Record injects no msg field.
 func Record(ctx context.Context, level Level, tag *Tag, skip int, fields ...Field) {
 	if l := getLogger(tag); l.GetLevel().Enable(level) {
-		record(ctx, level, tag.tag, l, skip, fields...)
+		recordFields(ctx, level, tag.tag, l, skip, fields...)
 	}
 }
 
-// record performs the actual logging logic after level checking.
-func record(ctx context.Context, level Level, tag string, logger Logger, skip int, fields ...Field) {
-	var (
-		file string
-		line int
-	)
+// record performs the actual logging logic after level checking and builds the
+// entry's [error, msg, fields...] sequence.
+func record(ctx context.Context, level Level, tag string, logger Logger, skip int, msg string, err error, fields []Field) {
+	file, line := caller(skip)
+	appendEntry(ctx, level, tag, logger, file, line, msg, err, fields)
+}
 
+// recordFields is the Record path: the caller already ordered its fields.
+func recordFields(ctx context.Context, level Level, tag string, logger Logger, skip int, fields ...Field) {
+	file, line := caller(skip)
+	appendEvent(ctx, level, tag, logger, file, line, fields...)
+}
+
+func caller(skip int) (string, int) {
+	// skip is expressed relative to record/recordFields, exactly as before this
+	// helper existed; the extra frame is caller itself.
 	switch callerType {
 	case CallerTypeDefault:
-		_, file, line, _ = runtime.Caller(skip)
+		_, file, line, _ := runtime.Caller(skip + 1)
+		return file, line
 	case CallerTypeFast:
-		file, line = FastCaller(skip)
+		return FastCaller(skip + 1)
 	default: // for linter
+		return "", 0
+	}
+}
+
+// appendEntry builds an Event whose fields are [Err, Msg, fields...] and hands
+// it to logger. The sequence is copied into the event's inline array, so the
+// common case allocates no slice.
+func appendEntry(ctx context.Context, level Level, tag string, logger Logger,
+	file string, line int, msg string, err error, fields []Field) {
+
+	e := getEvent()
+	n := 1 + len(fields)
+	if err != nil {
+		n++
+	}
+	var dst []Field
+	if n <= len(e.inline) {
+		dst = e.inline[:n]
+	} else {
+		dst = make([]Field, n)
+	}
+	i := 0
+	if err != nil {
+		dst[i] = Err(err)
+		i++
+	}
+	dst[i] = Msg(msg)
+	i++
+	copy(dst[i:], fields)
+	e.Fields = dst
+
+	fillEvent(ctx, e, level, tag, file, line)
+	logger.Append(e)
+}
+
+// appendEvent builds one Event from fields the caller already ordered (Record
+// and the slog/logr adapters) and hands it to logger. file/line are the
+// caller's coordinates: record walks the stack, an adapter already holds the
+// caller pc.
+func appendEvent(ctx context.Context, level Level, tag string, logger Logger, file string, line int, fields ...Field) {
+	e := getEvent()
+	if len(fields) <= len(e.inline) {
+		dst := e.inline[:len(fields)]
+		copy(dst, fields)
+		e.Fields = dst
+	} else {
+		e.Fields = fields
 	}
 
+	fillEvent(ctx, e, level, tag, file, line)
+	logger.Append(e)
+}
+
+// fillEvent sets the event's metadata and context-derived fields.
+func fillEvent(ctx context.Context, e *Event, level Level, tag, file string, line int) {
 	now := time.Now()
 	if TimeNow != nil {
 		now = TimeNow(ctx)
@@ -250,14 +305,11 @@ func record(ctx context.Context, level Level, tag string, logger Logger, skip in
 		ctxFields = append(ctxFields, FieldsFromContext(ctx)...)
 	}
 
-	e := getEvent()
 	e.Level = level
 	e.Time = now
 	e.File = file
 	e.Line = line
 	e.Tag = tag
-	e.Fields = fields
 	e.CtxString = ctxString
 	e.CtxFields = ctxFields
-	logger.Append(e)
 }

@@ -21,7 +21,7 @@
 // that this starter alone knows, because only it knows these statements reach a
 // TDengine backend.
 
-package StarterTdengine
+package StarterTDengine
 
 import (
 	"context"

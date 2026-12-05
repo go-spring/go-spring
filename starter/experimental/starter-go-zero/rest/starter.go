@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// Package StarterGoZeroRest integrates go-zero's rest.Server (HTTP/API, and by
+// Package StarterGoZeroREST integrates go-zero's rest.Server (HTTP/API, and by
 // extension WebSocket, which go-zero serves as an upgrade route on rest.Server)
 // into the Go-Spring server lifecycle. Import it for the side effect and provide
 // a HandlerRegister bean to attach routes:
@@ -22,7 +22,7 @@
 //	import _ "go-spring.org/starter-go-zero/rest"
 //
 // Configuration is bound from the ${spring.go-zero.rest.server} prefix.
-package StarterGoZeroRest
+package StarterGoZeroREST
 
 import (
 	"context"
@@ -34,11 +34,17 @@ import (
 	"github.com/zeromicro/go-zero/rest"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
+	"go-spring.org/spring/starter"
 	"go-spring.org/starter-go-zero/internal/logger"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("go-zero-rest",
+		starter.Kind("go-zero"),
+		starter.Claims("${spring.go-zero.rest.server}", ""),
+		starter.Config[Config](),
+	)
 	gs.Provide(NewRestServer, gs.IndexArg(0, gs.TagArg("${spring.go-zero.rest.server}"))).
 		Export(gs.As[gs.Server]()).
 		Condition(gs.OnProperty("spring.go-zero.rest.server.port"))

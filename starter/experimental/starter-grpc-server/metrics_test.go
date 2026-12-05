@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterGrpcServer
+package StarterGRPCServer
 
 import (
 	"context"

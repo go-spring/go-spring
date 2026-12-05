@@ -14,14 +14,14 @@
  * limitations under the License.
  */
 
-// Package StarterGormSqlite is the gorm+sqlite dialect starter. It registers one
+// Package StarterGormSQLite is the gorm+sqlite dialect starter. It registers one
 // gorm client per entry under "spring.gorm.sqlite" — the gs.Module block below
 // is that registration, written out here so a reader sees the beans this
 // starter contributes — with the shared open/pool/observe/resilience scaffolding
 // provided by go-spring.org/starter-gorm. The SQLite-specific piece — the
 // Config + DSN — lives here; SQLite is an in-process database, so there is no
 // TLS or service discovery to wire.
-package StarterGormSqlite
+package StarterGormSQLite
 
 import (
 	"context"
@@ -32,6 +32,7 @@ import (
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	gormcore "go-spring.org/starter-gorm"
 	"go-spring.org/stdlib/flatten"
 )
@@ -43,6 +44,12 @@ import (
 // build → [gormcore.NewDB] (open, observe, governance, startup ping) — is shared
 // in starter-gorm.
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("gorm-sqlite",
+		starter.Kind("gorm"),
+		starter.Claims("${spring.gorm.sqlite}", ""),
+		starter.Config[Config](),
+	)
 	gs.Module(gs.OnProperty("spring.gorm.sqlite"), func(r gs.BeanProvider, p flatten.Storage) error {
 		// Register one client per entry under "${spring.gorm.sqlite}". The prefix
 		// names the dialect, so every entry is an instance and no `backend`

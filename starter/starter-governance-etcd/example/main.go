@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
-// Command example demonstrates the etcd governance rule source: the rules live
-// in their OWN etcd key (not in app.properties and not in a config import),
-// watched by starter-governance-etcd. The example seeds a 100ms policy before
-// startup, then publishes a 900ms document on the same key and observes the
-// policy flip — no restart, and no app-wide property re-bind.
+// Command example demonstrates the etcd governance rule source: the selection
+// rules live in their OWN etcd key (not in app.properties and not in a config
+// import), watched by starter-governance-etcd. The example seeds round-robin
+// before startup, then publishes least-conn on the same key and observes the
+// selection flip — no restart, and no app-wide property re-bind.
 package main
 
 import (
@@ -31,15 +31,15 @@ import (
 	"syscall"
 	"time"
 
+	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	govlb "go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
+	"go-spring.org/cloud/loadbalance"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	_ "go-spring.org/starter-governance-etcd"
 	"go-spring.org/stdlib/errutil"
 	clientv3 "go.etcd.io/etcd/client/v3"
-
-	_ "go-spring.org/starter-governance-etcd"
 )
 
 const (
@@ -47,24 +47,10 @@ const (
 	etcdAddr = "127.0.0.1:2379"
 )
 
-const rulesV1 = `spring:
-  governance:
-    enabled: true
-    client:
-      default:
-        enabled: true
-        timeout: 100ms
-        max-retries: 2
+const rulesV1 = `balancer: round_robin
 `
 
-const rulesV2 = `spring:
-  governance:
-    enabled: true
-    client:
-      default:
-        enabled: true
-        timeout: 900ms
-        max-retries: 2
+const rulesV2 = `balancer: least_conn
 `
 
 // demo reads the resolved policy off the field-injected runtime, so
@@ -102,17 +88,21 @@ func main() {
 		}()
 	} else {
 		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("The app keeps running and prints the resolved policy every second.")
+		fmt.Println("The app keeps running and prints the resolved selection every second.")
 		fmt.Println("Publish a new document to", etcdKey, " (see README) and watch it flip.")
 		fmt.Println("Press Ctrl+C to stop.")
 
-		// The policy has no OnChanged hook, so polling is the observable.
-		exec := demo.Center.Resilience.Wrap("demo:service", nil, resilience.TimeoutRetry{})
+		// The selection has no OnChanged hook, so polling is the observable.
+		chain, err := selectionChain(demo.Center)
+		if err != nil {
+			log.Error(log.RootFields(log.String("key", etcdKey)), log.TagAppDef, err, "build selection chain failed")
+			os.Exit(1)
+		}
 		go func() {
 			tk := time.NewTicker(time.Second)
 			defer tk.Stop()
 			for range tk.C {
-				fmt.Printf("policy: timeout=%v\n", resolvedTimeout(exec))
+				fmt.Printf("balancer: %s\n", chain.Selection().Balancer)
 			}
 		}()
 	}
@@ -120,31 +110,35 @@ func main() {
 	gs.Run()
 }
 
-// resolvedTimeout runs a no-op through exec and returns the timeout the call
-// resolved under — the public way to observe a pushed policy.
-func resolvedTimeout(exec chain.Executor) time.Duration {
-	rec := new(chain.Recorder)
-	_ = exec.Execute(context.Background(), chain.Operation{Service: "demo:service"}, rec,
-		func(context.Context, *chain.Round) error { return nil })
-	return rec.LastRound().Timeout
+// selectionChain builds the demo service's selection chain once. The manager
+// owns one chain per service, so the chain is created at startup and polled for
+// the selection a pushed document resolves to.
+func selectionChain(center *governance.Runtime) (*govlb.Chain, error) {
+	return center.LoadBalance.Chain(context.Background(),
+		func(context.Context) ([]discovery.Endpoint, error) {
+			return []discovery.Endpoint{{Addr: "10.0.0.1:8080", Healthy: true, Weight: 1}}, nil
+		}, "demo:service")
 }
 
-// runTest self-asserts the push chain: the cold-loaded 100ms policy, then the
-// 900ms policy after publishing v2.
+// runTest self-asserts the push chain: the cold-loaded round-robin selection,
+// then least-conn after publishing v2.
 func runTest(d *demo) {
 	ctx := log.RootFields(log.String("key", etcdKey))
-	center := d.Center
 
-	exec := center.Resilience.Wrap("demo:service", nil, resilience.TimeoutRetry{})
+	chain, err := selectionChain(d.Center)
+	if err != nil {
+		log.Error(ctx, log.TagAppDef, err, "build selection chain failed")
+		os.Exit(1)
+	}
 
 	// Cold load: the seeded document is already in effect.
-	timeout := resolvedTimeout(exec)
-	if timeout != 100*time.Millisecond {
-		err := errutil.Explain(nil, "cold-load mismatch: timeout=%v, want 100ms", timeout)
+	got := chain.Selection().Balancer
+	if got != loadbalance.RoundRobin {
+		err := errutil.Explain(nil, "cold-load mismatch: balancer=%q, want %q", got, loadbalance.RoundRobin)
 		log.Error(ctx, log.TagAppDef, err, "cold-load mismatch")
 		os.Exit(1)
 	}
-	fmt.Println("cold-load OK: timeout is", timeout)
+	fmt.Println("cold-load OK: balancer is", got)
 
 	// Hot push: publish v2, then poll until the center applies it.
 	if err := publish(rulesV2); err != nil {
@@ -155,15 +149,15 @@ func runTest(d *demo) {
 	tk := time.NewTicker(200 * time.Millisecond)
 	defer tk.Stop()
 	for range tk.C {
-		timeout = resolvedTimeout(exec)
-		fmt.Printf("policy: timeout=%v\n", timeout)
-		if timeout == 900*time.Millisecond {
-			fmt.Println("rule push observed: timeout is now", timeout)
+		got = chain.Selection().Balancer
+		fmt.Printf("balancer: %s\n", got)
+		if got == loadbalance.LeastConn {
+			fmt.Println("rule push observed: balancer is now", got)
 			_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 			return
 		}
 		if time.Now().After(deadline) {
-			err := errutil.Explain(nil, "rule push timeout: timeout=%v", timeout)
+			err := errutil.Explain(nil, "rule push timeout: balancer=%q", got)
 			log.Error(ctx, log.TagAppDef, err, "rule push timeout")
 			os.Exit(1)
 		}

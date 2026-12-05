@@ -18,9 +18,16 @@ package StarterOAuth2Server
 
 import (
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("oauth2-server",
+		starter.Kind("oauth2"),
+		starter.Claims("${spring.oauth2.server}", ""),
+		starter.Config[Config](),
+	)
 	// Register the authorization server as a single bean, gated on
 	// "spring.oauth2.server.enabled=true". Unlike client starters it is not a
 	// gs.Group: an application runs one authorization server, and its clients are
@@ -31,6 +38,6 @@ func init() {
 	// already runs (typically under an /oauth2 prefix). The signer holds no
 	// closable resource and the in-memory store owns no goroutine, so no destroy
 	// hook is needed.
-	gs.Provide(newAuthServer, gs.TagArg("${spring.oauth2.server}")).
+	gs.Provide(newAuthServer, gs.IndexArg(1, gs.TagArg("${spring.oauth2.server}"))).
 		Condition(gs.OnProperty("spring.oauth2.server.enabled").HavingValue("true"))
 }

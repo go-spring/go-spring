@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// Package StarterGoZeroZrpc integrates go-zero's zrpc.RpcServer (gRPC, with
+// Package StarterGoZeroZRPC integrates go-zero's zrpc.RpcServer (gRPC, with
 // built-in etcd service discovery) into the Go-Spring server lifecycle. Import
 // it for the side effect and provide a ServiceRegister bean to bind services:
 //
@@ -23,7 +23,7 @@
 // Configuration is bound from the ${spring.go-zero.zrpc.server} prefix. Unlike
 // rest.Server, zrpc carries the whole service-governance story — leave Etcd
 // empty for a plain direct-connect server, or set it to publish into etcd.
-package StarterGoZeroZrpc
+package StarterGoZeroZRPC
 
 import (
 	"context"
@@ -35,13 +35,19 @@ import (
 	"github.com/zeromicro/go-zero/zrpc"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
+	"go-spring.org/starter-go-zero/internal/logger"
 	"go-spring.org/stdlib/errutil"
 	"google.golang.org/grpc"
-
-	"go-spring.org/starter-go-zero/internal/logger"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("go-zero-zrpc",
+		starter.Kind("go-zero"),
+		starter.Claims("${spring.go-zero.zrpc.server}", ""),
+		starter.Config[Config](),
+	)
 	gs.Provide(NewZrpcServer, gs.IndexArg(0, gs.TagArg("${spring.go-zero.zrpc.server}"))).
 		Export(gs.As[gs.Server]()).
 		Condition(gs.OnProperty("spring.go-zero.zrpc.server.listen-on"))

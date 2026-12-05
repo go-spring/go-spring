@@ -36,7 +36,7 @@ import (
 // bean name is backend-qualified, the gorm "<dialect>.<instance>" pattern). The
 // bean is the observe-wrapped MemoryLocker; from here it is just a Locker.
 type Demo struct {
-	Locker lock.Locker `autowire:"memory.demo"`
+	Locker lock.Locker `autowire:"demo"`
 }
 
 // demoRunner adapts Demo's single pass into a gs.Runner: it executes the demo

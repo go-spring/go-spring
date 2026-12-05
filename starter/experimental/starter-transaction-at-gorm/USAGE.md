@@ -67,7 +67,7 @@ import (
 
     "go-spring.org/cloud/experimental/transaction/at"
     "go-spring.org/spring/gs"
-    atgorm "go-spring.org/starter-transaction-at-gorm"
+    "go-spring.org/starter-transaction-at-gorm"
     "gorm.io/gorm"
 )
 
@@ -100,15 +100,22 @@ func newBankService(coord at.Coordinator, lock at.GlobalLock) (*BankService, err
     if err := accountDB.AutoMigrate(&account{}); err != nil { return nil, err }
     if err := stockDB.AutoMigrate(&stock{}); err != nil { return nil, err }
 
-    // Enrollment step 1: the at_undo_log table (fail-fast).
-    if err := atgorm.Migrate(accountDB); err != nil { return nil, err }
-    if err := atgorm.Migrate(stockDB); err != nil { return nil, err }
+    // Enrollment step 1: the AT tables — at_undo_log and, for the optional
+    // global log, at_global_log (fail-fast).
+    if err := StarterTransactionATGorm.Migrate(accountDB); err != nil { return nil, err }
+    if err := StarterTransactionATGorm.Migrate(stockDB); err != nil { return nil, err }
 
     // Enrollment step 2: the AT plugin, with a DISTINCT resource id per database —
     // it is the branch id in undo logs and lock keys, and the coordinator
     // deduplicates branches by it.
-    if err := accountDB.Use(atgorm.NewPlugin("account-db", coord, lock)); err != nil { return nil, err }
-    if err := stockDB.Use(atgorm.NewPlugin("stock-db", coord, lock)); err != nil { return nil, err }
+    if err := accountDB.Use(StarterTransactionATGorm.NewPlugin("account-db", coord, lock)); err != nil { return nil, err }
+    if err := stockDB.Use(StarterTransactionATGorm.NewPlugin("stock-db", coord, lock)); err != nil { return nil, err }
+
+    // Optional: persist the coordinator's global log (branches + phase-two
+    // decision). Contribute it as a bean BEFORE the coordinator is built; with it,
+    // startup recovery replays the recorded decision instead of always rolling
+    // back. Required when the database is shared between processes.
+    // gs.Provide(func() transaction.Store { return StarterTransactionATGorm.NewStore(accountDB) })
 
     if err := accountDB.Create(&account{ID: 1, Balance: 100}).Error; err != nil { return nil, err }
     if err := stockDB.Create(&stock{ID: 1, Count: 10}).Error; err != nil { return nil, err }
@@ -162,9 +169,10 @@ spring.transaction.at.enabled=true
 # at.rollback <branch>) on the globals starter-otel installs. No-op — costs
 # almost nothing — without starter-otel (the global tracer is then a no-op).
 
-# Startup crash recovery: scan every enrolled database's at_undo_log and roll
-# back the undo logs a previous run's crash left behind. Set false only when
-# the database is shared with other processes and recovery is external.
+# Startup crash recovery. With a transaction.Store bean the coordinator first
+# replays each global transaction's recorded decision (at_global_log); then the
+# Runner scans every enrolled database's at_undo_log and rolls back whatever
+# remains. Set false only when recovery is handled externally.
 spring.transaction.at.recover-on-start=true
 
 # --- observability (starter-otel, optional; from example-otel) ---------------
@@ -203,12 +211,13 @@ gs.Run()
   ├─ lock bean: in-memory MemoryGlobalLock; a durable-lock bean from the
   │  container makes it step aside (OnMissingBean)         (starter.go:77-79)
   ├─ coordinator bean: at.NewCoordinator(WithGlobalLock(lock)
-  │  [standard otel spans when starter-otel is present])    (starter.go:91-98)
+  │  [, WithStore(store)] [standard otel spans when starter-otel is present])
   ├─ your bean constructor runs: Migrate(db) + db.Use(NewPlugin(resource, coord, lock))
   │  per database — enrollment is CODE wiring, invisible in configuration; the
   │  plugin registers the handle for the recovery scan (plugin.go Initialize)
-  └─ recovery Runner: scans each enrolled database's at_undo_log for orphans a
-     previous run's crash left and rolls them back (§4.3); no server, no port
+  └─ recovery Runner: with a Store, first replays each global transaction's
+     recorded decision (at_global_log); then scans each enrolled database's
+     at_undo_log for whatever remains (§4.3); no server, no port
 ```
 
 Log line to expect at construction: `at coordinator created metrics=true` (tag `AppDef`).
@@ -273,7 +282,7 @@ top-level absolute keys under that prefix. Verified against
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `spring.transaction.at.enabled` | bool | `true` | `OnProperty(...).HavingValue("true").MatchIfMissing()` (starter.go:70). `false` contributes neither bean — import without assembly. | `false` → autowiring `at.Coordinator`/`at.GlobalLock` fails at container assembly (no such bean); runtime writes run without capture, silently non-AT. |
-| `spring.transaction.at.recover-on-start` | bool | `true` | Registers the crash-recovery gs.Runner (starter.go:95-99, recovery.go). At startup it scans every AT-enrolled database's `at_undo_log` and rolls back each orphaned XID (see §4.3). | `false` → orphaned undo logs from a crash are NOT replayed: `at_undo_log` keeps growing and phase-one business changes stay applied until reconciled manually. |
+| `spring.transaction.at.recover-on-start` | bool | `true` | Registers the crash-recovery gs.Runner (starter.go, recovery.go). At startup it first replays the coordinator's recorded decisions (`at_global_log`, when a Store bean is contributed), then scans every AT-enrolled database's `at_undo_log` and rolls back whatever remains (see §4.3). | `false` → orphaned undo logs from a crash are NOT replayed: `at_undo_log` keeps growing and phase-one business changes stay applied until reconciled manually. |
 
 No enum keys; no coupled keys. Note the *enrollment* knobs (resource id, which databases
 join) are **code, not configuration** — see §6.

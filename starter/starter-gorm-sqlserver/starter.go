@@ -14,14 +14,14 @@
  * limitations under the License.
  */
 
-// Package StarterGormSqlserver is the gorm+sqlserver dialect starter. It
+// Package StarterGormSQLServer is the gorm+sqlserver dialect starter. It
 // registers one gorm client per entry under "spring.gorm.sqlserver" — the
 // gs.Module block below is that registration, written out here so a reader sees
 // the beans this starter contributes — with the shared open/pool/observe/
 // resilience scaffolding provided by go-spring.org/starter-gorm. The SQL
 // Server-specific pieces — the Config + DSN and the service-discovery dialer —
 // live here.
-package StarterGormSqlserver
+package StarterGormSQLServer
 
 import (
 	"context"
@@ -41,6 +41,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	gormcore "go-spring.org/starter-gorm"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
@@ -55,6 +56,12 @@ import (
 // run — build → [gormcore.NewDB] (open, observe, governance, startup ping) — is
 // shared in starter-gorm.
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("gorm-sqlserver",
+		starter.Kind("gorm"),
+		starter.Claims("${spring.gorm.sqlserver}", ""),
+		starter.Config[Config](),
+	)
 	gs.Module(gs.OnProperty("spring.gorm.sqlserver"), func(r gs.BeanProvider, p flatten.Storage) error {
 		// Register one client per entry under "${spring.gorm.sqlserver}". The
 		// prefix names the dialect, so every entry is an instance and no

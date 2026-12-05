@@ -21,4 +21,4 @@
 // package-level registration API — each container carries its own stack, so
 // two containers in one process never share interceptors.
 
-package StarterGrpcServer
+package StarterGRPCServer

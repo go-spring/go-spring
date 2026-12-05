@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"go-spring.org/cloud/governance/capability/source"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go.etcd.io/etcd/api/v3/mvccpb"
 	clientv3 "go.etcd.io/etcd/client/v3"
@@ -37,12 +38,13 @@ const govRulesV2 = `balancer: least_conn
 // watch events to the stream the source opened.
 type fakeKV struct {
 	val   string
+	rev   int64
 	watch chan clientv3.WatchResponse
 }
 
 func (f *fakeKV) Get(context.Context, string, ...clientv3.OpOption) (*clientv3.GetResponse, error) {
 	return &clientv3.GetResponse{
-		Kvs: []*mvccpb.KeyValue{{Value: []byte(f.val)}},
+		Kvs: []*mvccpb.KeyValue{{Value: []byte(f.val), ModRevision: f.rev}},
 	}, nil
 }
 
@@ -54,17 +56,18 @@ func (f *fakeKV) Close() error { return nil }
 
 // put simulates an etcd PUT on the watched key.
 func (f *fakeKV) put(val string) {
+	f.rev++
 	f.watch <- clientv3.WatchResponse{
 		Events: []*clientv3.Event{{
 			Type: clientv3.EventTypePut,
-			Kv:   &mvccpb.KeyValue{Value: []byte(val)},
+			Kv:   &mvccpb.KeyValue{Value: []byte(val), ModRevision: f.rev},
 		}},
 	}
 }
 
 func newGovTestSource(t *testing.T, val string) (*EtcdSource, *fakeKV) {
 	t.Helper()
-	fake := &fakeKV{val: val, watch: make(chan clientv3.WatchResponse, 8)}
+	fake := &fakeKV{val: val, rev: 1, watch: make(chan clientv3.WatchResponse, 8)}
 	src, err := newEtcdSource(context.Background(), fake, "/governance.yaml", "yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -84,26 +87,33 @@ func TestEtcdSource_PushChain(t *testing.T) {
 	var mu sync.Mutex
 	var pushes int
 	var pushed loadbalance.Settings
-	src.Subscribe(func(_ context.Context, cfg loadbalance.Settings) { mu.Lock(); pushed = cfg; pushes++; mu.Unlock() })
+	var pushedVersion string
+	src.Subscribe(func(_ context.Context, sn source.Snapshot[loadbalance.Settings]) {
+		mu.Lock()
+		pushed = sn.Value
+		pushedVersion = sn.Version
+		pushes++
+		mu.Unlock()
+	})
 
-	if cfg := src.Snapshot(); cfg.Balancer != "round_robin" {
-		t.Fatalf("seed snapshot: %+v", cfg)
+	if snap := src.Snapshot(); snap.Value.Balancer != "round_robin" || snap.Version != "1" {
+		t.Fatalf("seed snapshot: %+v", snap)
 	}
 
 	// A PUT with new rules pushes.
 	fake.put(govRulesV2)
 	time.Sleep(100 * time.Millisecond) // the watch goroutine delivers async
 	mu.Lock()
-	got, n := pushed.Balancer, pushes
+	got, n, ver := pushed.Balancer, pushes, pushedVersion
 	mu.Unlock()
-	if n != 1 || got != "least_conn" {
-		t.Fatalf("put should push new rules once: n=%d timeout=%v", n, got)
+	if n != 1 || got != "least_conn" || ver != "2" {
+		t.Fatalf("put should push new rules once: n=%d balancer=%v version=%q", n, got, ver)
 	}
 
 	// A bad value keeps the last good snapshot and pushes nothing.
 	fake.put("govern: { broken")
 	time.Sleep(100 * time.Millisecond)
-	if cfg := src.Snapshot(); cfg.Balancer != "least_conn" {
+	if cfg := src.Snapshot().Value; cfg.Balancer != "least_conn" {
 		t.Fatalf("bad put must keep last good snapshot: %+v", cfg)
 	}
 	mu.Lock()

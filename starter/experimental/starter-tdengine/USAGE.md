@@ -12,7 +12,7 @@ go-spring's increment.
 **Activation**: any `spring.tdengine` key (the module is `OnProperty("spring.tdengine")`, a
 prefix check [starter.go:40]). The prefix names the implementation, so `conf.BindEach`
 binds every `spring.tdengine.<name>` entry directly — no `backend` discriminator. Each
-entry creates one `*StarterTdengine.Client` bean named `<name>`, plus a health indicator
+entry creates one `*StarterTDengine.Client` bean named `<name>`, plus a health indicator
 named `tdengine:<name>`.
 
 ---
@@ -68,16 +68,16 @@ import (
     "context"
 
     "go-spring.org/spring/gs"
-    StarterTdengine "go-spring.org/starter-tdengine"
+    "go-spring.org/starter-tdengine"
 )
 
 type Service struct {
-    // Always the wrapper type *StarterTdengine.Client. It embeds the raw
+    // Always the wrapper type *StarterTDengine.Client. It embeds the raw
     // *sql.DB, so the whole database/sql surface —
     // ExecContext/QueryContext/QueryRowContext/PingContext and the rest — is
     // promoted unchanged [client.go].
-    Admin *StarterTdengine.Client `autowire:"a"` // no default database
-    Power *StarterTdengine.Client `autowire:"b"` // DSN pins /power
+    Admin *StarterTDengine.Client `autowire:"a"` // no default database
+    Power *StarterTDengine.Client `autowire:"b"` // DSN pins /power
 }
 
 func init() {
@@ -190,7 +190,7 @@ needs server ≥ 3.3.6.0 on the WebSocket path; see the README's design notes).
 
 **Assembly extension point**: client assembly is owned by a `Driver` (interface,
 `driver.go:45-46`). A company/umbrella starter may provide its own `Driver` as an **optional
-container bean** (a `gs.Provide(func() StarterTdengine.Driver{...})`, so it can inject config
+container bean** (a `gs.Provide(func() StarterTDengine.Driver{...})`, so it can inject config
 bound from the properties file at wiring time); every entry under `spring.tdengine` is
 then built through it, or through the bean named by that entry's `${driver}` key. When no such
 bean exists the starter falls back to the bundled `DefaultDriver`
@@ -270,6 +270,7 @@ starter-Pool rule). Complete list, verified against `grep -rhoE 'value:"[^"]+"'`
 | `max-idle-conns` | int | 2 | `db.SetMaxIdleConns`. ⚠ Should be ≤ max-open-conns (database/sql silently caps it, but a value above is a config smell). | Larger than open conns → clamped, idle churn. |
 | `conn-max-lifetime` | duration | 0s | `db.SetConnMaxLifetime`; 0 = never retire. ⚠ Unlike redis (2m default), there is no discovery to follow here, so 0 is safe. | — |
 | `ping` | bool | `false` | Startup connectivity probe: when true the ctor pings once (`HealthCheck`) and fails the boot if unreachable, restoring fail-fast. Off by default so a server that is not up yet does not block startup. | `ping=true` against a down server → boot error "failed to reach tdengine at <addr>". |
+| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `tdengine:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `tdengine:<name>` component in `/readyz`. |
 
 Client assembly is owned by an optional `Driver` bean (see §2.1) or the bundled

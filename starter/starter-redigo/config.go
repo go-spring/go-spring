@@ -107,6 +107,10 @@ type Config struct {
 	// only discovered once a command actually runs). Default is false: a backend
 	// that is not up yet must not block the application from starting; set true
 	// to restore fail-fast behaviour.
+	//
+	// The probe carries its OWN one-second budget (see cloud/redis): the
+	// runtime health checker owns it there, and the startup ping inherits the
+	// same evidence rule; that is why there is no `ping-timeout` key here.
 	Ping bool `value:"${ping:=false}"`
 
 	// Health controls whether the starter contributes a health.Indicator bean

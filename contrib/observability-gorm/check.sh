@@ -16,48 +16,21 @@ ROOT="$(pwd)"
 
 echo "=== observability-gorm smoke test ==="
 
-if ! command -v docker >/dev/null 2>&1; then
-    echo "WARNING: docker not found — skipping"
-    exit 0
-fi
-
-# Prefer the compose v2 plugin, fall back to the standalone docker-compose.
-if docker compose version >/dev/null 2>&1; then
-    compose() { (cd "${ROOT}" && docker compose "$@"); }
-elif command -v docker-compose >/dev/null 2>&1; then
-    compose() { (cd "${ROOT}" && docker-compose "$@"); }
-else
-    echo "WARNING: docker compose not available — skipping"
-    exit 0
-fi
+source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
+smoke_require_docker
 
 app_pid=""
 app_bin=""
-cleanup() {
+smoke_cleanup() {
+    rm -f "${SMOKE_OUT:-}"
     [ -n "${app_pid}" ] && kill "${app_pid}" 2>/dev/null || true
     [ -n "${app_bin}" ] && rm -rf "$(dirname "${app_bin}")" 2>/dev/null || true
-    compose down -v >/dev/null 2>&1 || true
 }
-trap cleanup EXIT
 
 compose up -d
 
-# wait_tcp HOST PORT [TRIES] — returns 0 once the port accepts a connection.
-wait_tcp() {
-    local host="$1" port="$2" tries="${3:-30}"
-echo "== waiting for the service to be ready =="
-    for _ in $(seq 1 "${tries}"); do
-        if (exec 3<>"/dev/tcp/${host}/${port}") 2>/dev/null; then
-            exec 3>&- 3<&- 2>/dev/null || true
-            return 0
-        fi
-        sleep 1
-    done
-    return 1
-}
-
 # The collector's OTLP ingress must be up before the app exports.
-wait_tcp 127.0.0.1 4317 || { echo "OTLP ingress (:4317) not ready"; exit 1; }
+smoke_wait_tcp 127.0.0.1 4317
 
 # MySQL must accept connections AND report healthy (initialized) before the app
 # opens its pool; a bare TCP check races the container's init phase.

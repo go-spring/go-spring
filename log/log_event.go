@@ -27,6 +27,11 @@ var eventPool = sync.Pool{
 	},
 }
 
+// eventInlineFields is how many fields an Event holds without allocating a
+// slice. Entry points copy their fields here; the pooled Event reuses the
+// array, so the common record (msg + a few fields) costs no slice allocation.
+const eventInlineFields = 8
+
 // Event represents a single log entry. It contains both the
 // log message context (e.g., time, file, line, tag) and
 // structured metadata (fields and context values).
@@ -40,6 +45,10 @@ type Event struct {
 	CtxString string    // String representation extracted from the context (e.g., trace ID)
 	CtxFields []Field   // Additional structured fields extracted from the context (e.g., request ID, user ID)
 	RawBytes  []byte    // Raw data, only used for Write operations, mutually exclusive with other fields
+
+	// inline backs Fields when the event has at most eventInlineFields
+	// fields, so building it does not allocate.
+	inline [eventInlineFields]Field
 }
 
 // getEvent retrieves an *Event from the pool.
@@ -48,7 +57,8 @@ func getEvent() *Event {
 	return eventPool.Get().(*Event)
 }
 
-// Reset clears the fields of the Event and returns it to the pool.
+// Reset clears the fields of the Event and returns it to the pool. The inline
+// array is cleared too, so a pooled Event cannot keep field values alive.
 func (e *Event) Reset() {
 	e.Level = NoneLevel
 	e.Time = time.Time{}
@@ -59,5 +69,6 @@ func (e *Event) Reset() {
 	e.CtxString = ""
 	e.CtxFields = nil
 	e.RawBytes = nil
+	clear(e.inline[:])
 	eventPool.Put(e)
 }

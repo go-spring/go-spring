@@ -25,12 +25,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
 
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	_ "go-spring.org/starter-actuator"
 	"go-spring.org/stdlib/errutil"
 )
@@ -58,6 +60,16 @@ func init() {
 	// every bean exported as health.Indicator, this is the whole integration —
 	// no import of the actuator package and no per-component registration API.
 	gs.Provide(dep)
+
+	// Declare a component so /components has an entry to report. A real
+	// starter declares its own; here the demo dependency stands in.
+	starter.Component("demo-dependency",
+		starter.Kind("demo"),
+		starter.ConfigSchema(&starter.Schema{
+			Type:        "object",
+			Description: "demo dependency used by the actuator smoke test",
+		}),
+	)
 }
 
 var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
@@ -119,6 +131,16 @@ func runTest() {
 	// Build info is served.
 	mustStatus(base+"/info", http.StatusOK)
 	fmt.Println("info OK")
+
+	// The component catalog lists the starters' Component declarations.
+	mustStatus(base+"/components", http.StatusOK)
+	mustBodyContains(base+"/components", `"name":"demo-dependency"`)
+	fmt.Println("components OK")
+
+	// The governance report is served even when no governance root is linked.
+	mustStatus(base+"/governance", http.StatusOK)
+	mustBodyContains(base+"/governance", `"roots"`)
+	fmt.Println("governance OK")
 
 	// The z-suffixed canonical probe paths behave like their legacy aliases.
 	mustStatus(base+"/healthz", http.StatusOK)
@@ -199,6 +221,22 @@ func mustStatusNoAuth(url string, want int) {
 	_ = resp.Body.Close()
 	if resp.StatusCode != want {
 		fmt.Fprintf(os.Stderr, "unexpected status for %s: got %d want %d\n", url, resp.StatusCode, want)
+		os.Exit(1)
+	}
+}
+
+// mustBodyContains fetches url with the bearer token and exits non-zero unless
+// the response is 200 and its body contains want.
+func mustBodyContains(url, want string) {
+	resp, err := authedGet(url, true)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "request failed:", url, err)
+		os.Exit(1)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), want) {
+		fmt.Fprintf(os.Stderr, "unexpected body for %s: status %d body %s\n", url, resp.StatusCode, body)
 		os.Exit(1)
 	}
 }

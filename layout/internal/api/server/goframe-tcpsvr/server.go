@@ -8,11 +8,10 @@
 package goframe_tcpsvr
 
 import (
+	"GS_PROJECT_MODULE/internal/api/server/goframe-tcpsvr/middleware"
 	"context"
 	"errors"
 	"net"
-
-	"GS_PROJECT_MODULE/internal/api/server/goframe-tcpsvr/middleware"
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"

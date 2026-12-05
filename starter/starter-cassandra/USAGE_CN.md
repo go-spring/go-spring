@@ -65,13 +65,13 @@ package service
 import (
     "context"
 
-    StarterCassandra "go-spring.org/starter-cassandra"
+    "go-spring.org/starter-cassandra"
 )
 
 type Service struct {
     // 始终用 wrapper 类型 *StarterCassandra.Client。裸
     // *gocql.Session 包内私有；Query/Bind 返回带防护的 wrapper，
-    // 其余 session 方法（Close、NewBatch、ExecuteBatch……）为显式委托。
+    // batch 同样走执行器，其余 session 方法（Close、NewBatch……）为显式委托。
     Main *StarterCassandra.Client `autowire:"a"`
     Raw  *StarterCassandra.Client `autowire:"b"` // 第二个实例，同一集群
 }
@@ -192,7 +192,7 @@ wrapper [query.go]，其执行方法全部过守卫 + 执行器。`Client.Exec` 
    service label `cassandra:<hosts[0]>`（按实例，且**只取第一个 host**
    [client.go]）。拒绝时语句**根本不会执行**。resilience manager 必填——容器始终提供，
    客户端绝不会在没有治理的情况下被组装：不存在 unmanaged/仅观测的兜底。
-3. 裸 session 的 `Query(stmt, values...).WithContext(ctx).Exec()`（经 wrapper 内嵌的
+3. 裸 session 的 `Query(stmt, values...).WithContext(ctx).Exec()`（经 wrapper 私有的
    `*gocql.Query`）执行 —— 完整 gocql 语义（预编译缓存、gocql 配置的重试、实例配置
    的默认一致性级别）。
 4. 调用返回后，韧性层（链上唯一发射点）记录调用级时长直方图、按尝试发射
@@ -200,13 +200,18 @@ wrapper [query.go]，其执行方法全部过守卫 + 执行器。`Client.Exec` 
    （ok/error 状态；错误原样保留 gocql 错误——这里没有「nil 视作成功」的
    特判）。无 starter-otel 全局件时 span/metric 为 no-op；access log 恒输出。
 
-仍不覆盖的：(a) `Iter` 首页之后的翻页——守卫框住语句执行，后续页在返回的
-`*gocql.Iter` 内部拉取（与 database/sql starter 同款语句级口径），且 `Iter` 自身的
-错误因 gocql 未提供提前读取的手段而只能等 Scan/Close 暴露；(b) `Batch`
-（NewBatch/ExecuteBatch）——batch 刻意保持原生，需要防护的批量写请走 `Query` 语句；
-(c) 链式调用内嵌配置方法（`Consistency(...)` 等返回 `*gocql.Query`，会丢掉
-wrapper）——请用 wrapper 自带的 `WithContext`/`Bind` 保持防护。后果：只要语句从
-`Client.Query`/`Client.Bind`/`Client.Exec` 出发，读写都有 breaker/limiter/metrics/
+batch（`ExecuteBatch`/`ExecuteBatchCAS`/`MapExecuteBatchCAS`）与语句走同一个执行器，
+作为一次受治理调用：op 为 `batch`、statement 为空（batch 是多条语句，gocql 不暴露），
+每轮的 ctx 挂在 batch 的浅拷贝上（gocql 的 batch 签名不带 ctx——需要时调
+`Batch.WithContext`）。wrapper 的配置方法（`Consistency`、`PageSize`、`Idempotent`、
+`Bind`、`WithContext`……）都返回 wrapper 自身，链式调用不丢防护；`Query.Raw()`
+取出驱动语句给未转发的子 API 用（不治理）。
+
+仍不覆盖的：`Iter` 首页之后的翻页——守卫框住语句执行，后续页在返回的
+`*gocql.Iter` 内部拉取（与 database/sql starter 同款语句级口径，
+`ExecuteBatchCAS` 返回的迭代器同理），且 `Iter` 自身的错误因 gocql 未提供提前读取的
+手段而只能等 Scan/Close 暴露。后果：只要从 `Client.Query`/`Client.Bind`/`Client.Exec`/
+`Client.ExecuteBatch` 出发，读、写、batch 都有 breaker/limiter/metrics/
 access-log。
 
 `Exec` 的分层顺序（由外向内）：fault 注入器（`clientfault.Manager.WrapClientExecutor` 包住注入 manager 解析
@@ -254,6 +259,7 @@ resilience 执行器（限流/熔断/重试核心）→ gocql。fault 注入器
 | `tls.server-name` | string | — | 与 host 不同时的 SNI/校验名。 | 用 IP + 证书 CN 不一致 → 校验失败。 |
 | `tls.insecure-skip-verify` | bool | false | 跳过主机校验（`EnableHostVerification = !值`，driver.go:86）。 | 生产开 = TLS 对 MITM 敞开。 |
 | `ping` | bool | `false` | 启动连通探活：true 时构造期扫一次 `system.local`（`HealthCheck`），不可达则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的集群不阻塞启动。 | `ping=true` 且集群已挂 → 启动报 "failed to reach cassandra cluster …"。 |
+| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `cassandra:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readyz` 无 `cassandra:<name>` 组件。 |
 
 ### 3.2 观测
@@ -295,9 +301,10 @@ grep _app_cassandra_access app.log | tail -1
 curl -s :9370/metrics | grep db.client   # 调用级/尝试级直方图 + active_requests
 ```
 
-再验证守卫之外的部分：跑一次 `NewBatch`/`ExecuteBatch`，或链式调用裸配置方法
-（`Consistency(...)` 返回 `*gocql.Query`）—— 不会新增 access log 行、指标无变化、
-无 span（这些路径设计上不声明身份，§2.3）。
+再验证 batch 路径：跑一次 `NewBatch`/`ExecuteBatch`，应看到 `db.operation=batch`、
+`db.statement` 为空的一行。守卫之外的部分：返回的 `*gocql.Iter` 内部翻页，以及经
+`Query.Raw()` 发出的调用 —— 不会新增 access log 行、指标无变化、无 span
+（这些路径设计上不声明身份，§2.3）。
 
 ### 4.3 故障 / resilience 演练（需治理：配好规则源）
 
@@ -326,7 +333,7 @@ docker stop cassandra-example && go run .   # 实例需 ping=true
 | 启动报 "unknown consistency" | `consistency` 拼错；枚举精确匹配 | 用九个合法值之一 [driver.go:120]。 |
 | Exec 无 span/metric | 未 import starter-otel | 发射的信号搭 OTel 全局件；import starter-otel（access log 仍会输出）。 |
 | 完全没有 access log 行 | logger 级别过滤掉了 Debug/Info，或 `_app_cassandra_access` tag 被过滤 | 检查 logger 级别及其对 `_app_cassandra_access` tag 的过滤。 |
-| breaker/limiter 永不触发 | 语句走了 batch（`NewBatch`/`ExecuteBatch`），或链式配置方法返回裸 `*gocql.Query` 丢掉了防护 | 语句从 `Client.Query`/`Client.Bind`/`Client.Exec` 出发（§2.3）。 |
+| breaker/limiter 永不触发 | 调用经 `Query.Raw()`（或别处拿到的 `*gocql.Session`）发出，绕过了 wrapper | 语句和 batch 从 `Client.Query`/`Client.Bind`/`Client.Exec`/`Client.ExecuteBatch` 出发（§2.3）。 |
 | 两个实例意外共用一个 breaker | service label 是 `cassandra:<hosts[0]>` [client.go:101] | 设计行为（多 seed 折叠到首个 host）；需要隔离就拆接触点列表。 |
 | Exec 可用但健康 DOWN | indicator 带自身 ctx 查 system.local；查权限/超时 | 看 /readiness 中该 component 的错误详情。 |
 

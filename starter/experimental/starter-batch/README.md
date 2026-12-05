@@ -42,7 +42,7 @@ so the runner collects it and matches it to its config entry by name.
 
 ```go
 import (
-    starter "go-spring.org/starter-batch"
+    "go-spring.org/starter-batch"
     "go-spring.org/cloud/experimental/batch"
 )
 
@@ -52,10 +52,10 @@ var reportStep = batch.Func("generate", func(ctx context.Context) error {
 
 func main() {
     // Cloud Task: a one-shot function wrapped as a single-step job.
-    starter.Provide("report", reportStep)
+    StarterBatch.Provide("report", reportStep)
 
     // Chunk job: multiple typed steps composed into one job.
-    starter.Provide("reconcile", &batch.ChunkStep[Row, Row]{
+    StarterBatch.Provide("reconcile", &batch.ChunkStep[Row, Row]{
         Name:      "load",
         Reader:    &csvReader{path: "/data/txn.csv"},
         Writer:    &sqlWriter{db: db},
@@ -74,7 +74,7 @@ spring.batch.jobs.report.run-on-startup=true
 spring.batch.jobs.report.params.date=2026-07-19
 
 # "reconcile" has no entry: it is launched on demand by another bean
-# (a scheduler.Job, an HTTP handler) via the *Launcher bean.
+# (a StarterScheduler.Job, an HTTP handler) via the *Launcher bean.
 ```
 
 A configured job with no matching `JobDefinition` bean is a **fail-fast
@@ -91,18 +91,18 @@ common patterns:
 | Cloud Task   | Once when the application becomes ready.                                | `spring.batch.jobs.<name>.run-on-startup=true`             |
 | Scheduled    | On every fire of a scheduler trigger (cron / fixed-rate / fixed-delay). | `spring.scheduler.jobs.<name>.cron=…` + inject `*Launcher` |
 
-For the scheduled shape, register a `scheduler.Job` that injects `*Launcher`
+For the scheduled shape, register a `StarterScheduler.Job` that injects `*Launcher`
 and calls `Launch`:
 
 ```go
 import (
-    scheduler "go-spring.org/starter-scheduler"
-    starter   "go-spring.org/starter-batch"
+    "go-spring.org/starter-scheduler"
+    "go-spring.org/starter-batch"
     "go-spring.org/cloud/experimental/batch"
 )
 
 type NightlyReconcile struct {
-    Launcher *starter.Launcher `autowire:""`
+    Launcher *StarterBatch.Launcher `autowire:""`
 }
 
 func (n *NightlyReconcile) JobName() string { return "nightly-reconcile" }
@@ -117,7 +117,7 @@ func (n *NightlyReconcile) Run(ctx context.Context) error {
 func main() {
     gs.Provide(&NightlyReconcile{}).
         Name("nightly-reconcile").
-        Export(gs.As[scheduler.Job]())
+        Export(gs.As[StarterScheduler.Job]())
     gs.Run()
 }
 ```

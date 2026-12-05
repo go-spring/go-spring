@@ -26,6 +26,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
@@ -39,6 +40,14 @@ const componentName = "go-spring.org/starter-rabbitmq"
 const rabbitmqSystem = "rabbitmq"
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("rabbitmq",
+		starter.Kind("messaging"),
+		starter.Claims("${spring.messaging.publisher}", "rabbitmq"),
+		starter.Claims("${spring.messaging.consumer}", "rabbitmq"),
+		starter.Config[PublisherConfig](),
+		starter.Config[ConsumerConfig](),
+	)
 	// The package's default observer bean: an application that contributes its
 	// own Observer bean takes precedence.
 	gs.Provide(func() (connstate.Observer, error) {

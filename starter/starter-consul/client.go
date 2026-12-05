@@ -36,18 +36,36 @@ import (
 // the API surface, not a domain model. The raw sub-clients and sessions are
 // deliberately absent — a wrapper cannot see inside them — with one documented
 // escape hatch, [Client.NewLock].
+//
+// Per-call SDK errors are returned VERBATIM: only this layer's own boundaries
+// ([ClientParam], [Client.Probe]) add context. The capability layer is the one
+// that knows what a call means (register, resolve, ...) and wraps it there —
+// don't grow per-call annotations here.
 type Client struct {
 	raw *api.Client
 }
 
-// Config translates s into the SDK's api.Config: the one place the connection
-// settings become an agent config. TLS.Enabled implies the https scheme unless
-// a non-http scheme was named, and the TLS material maps only when enabled, so
-// an untouched config behaves exactly as before.
-func Config(s Settings) *api.Config {
+// ClientParam translates s into the SDK's api.Config: the one place the
+// connection settings become an agent config. It touches no network.
+//
+// This is also the boundary for a DIRECTLY built Settings: an empty address or
+// an unknown scheme is rejected here. The binding path already rejects the
+// former (see [Settings]), so this guards literal callers only. TLS.Enabled
+// implies the https scheme unless a non-http scheme was named, and the TLS
+// material maps only when enabled, so an untouched config behaves exactly as
+// before.
+func ClientParam(s Settings) (*api.Config, error) {
+	if s.Address == "" {
+		return nil, errutil.Explain(nil, "consul: address is required (host:port, or scheme://host:port)")
+	}
 	scheme := s.Scheme
 	if scheme == "" {
 		scheme = "http"
+	}
+	switch scheme {
+	case "http", "https":
+	default:
+		return nil, errutil.Explain(nil, "consul: invalid scheme %q (want http|https)", scheme)
 	}
 	if s.TLS.Enabled && scheme == "http" {
 		scheme = "https"
@@ -68,14 +86,18 @@ func Config(s Settings) *api.Config {
 			InsecureSkipVerify: s.TLS.InsecureSkipVerify,
 		}
 	}
-	return cfg
+	return cfg, nil
 }
 
 // New builds the SDK-backed [Client] from s. Construction does not dial — the
-// SDK connects on first use — so callers that want fail-fast startup call
-// [Client.Probe] next.
+// SDK connects on first use — so success here only says the settings passed
+// [ClientParam]. Callers that want fail-fast startup call [Client.Probe] next.
 func New(s Settings) (*Client, error) {
-	raw, err := api.NewClient(Config(s))
+	cfg, err := ClientParam(s)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := api.NewClient(cfg)
 	if err != nil {
 		return nil, errutil.Explain(err, "consul: create client for %s failed", s.Address)
 	}
@@ -125,10 +147,15 @@ func (c *Client) NewLock(_ context.Context, opts *api.LockOptions) (*api.Lock, e
 }
 
 // Probe checks that the agent answers one catalog listing — the fail-fast
-// startup check a capability starter runs when its `ping` switch is on.
+// startup check a capability starter runs when its `ping` switch is on, and
+// the health check that repeats it on demand. One call proves the token and
+// TLS material work, so a bad configuration surfaces at boot rather than on
+// first use. It sets no timeout of its own: the caller owns the deadline
+// through ctx (a startup caller derives it from its `ping-timeout` key), because
+// the SDK's dialer would otherwise wait 30s on an unreachable agent.
 func (c *Client) Probe(ctx context.Context) error {
 	if _, _, err := c.raw.Catalog().Services(withCtx(nil, ctx)); err != nil {
-		return errutil.Explain(err, "consul: probe agent failed")
+		return errutil.Explain(err, "consul: startup probe failed")
 	}
 	return nil
 }

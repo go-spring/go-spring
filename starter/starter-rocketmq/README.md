@@ -66,7 +66,7 @@ gs.Provide(&Handler{}).Export(gs.As[messaging.Handler]())
 There is no shared wrapper bean. For pull consumers, orderly consumption,
 transactions and other RocketMQ features the abstraction does not model, build
 the SDK objects yourself (`rocketmq.NewProducer` / `rocketmq.NewPushConsumer`) or
-inject the `StarterRocketmq.Driver` bean and call `CreateProducer` /
+inject the `StarterRocketMQ.Driver` bean and call `CreateProducer` /
 `CreatePushConsumer`. Such objects are not governed or instrumented by this
 starter.
 

@@ -18,11 +18,10 @@ package loadbalance
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"errors"
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"

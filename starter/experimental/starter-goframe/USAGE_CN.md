@@ -68,14 +68,14 @@ import (
     "github.com/gogf/gf/v2/net/ghttp"
     "go-spring.org/spring/gs"
 
-    goframehttp "go-spring.org/starter-goframe/http"
+    "go-spring.org/starter-goframe/http"
 )
 
 func init() {
     // 每个激活的子 server，应用提供恰好一个 ServiceRegister bean。http 形态收到
     // 的是 HTTPServer 建好的响应包装 RouterGroup —— 业务路由必须绑在组内，让
     // goframe 的 MiddlewareHandlerResponse JSON 信封生效（见 §2.2）。
-    gs.Provide(func() goframehttp.ServiceRegister {
+    gs.Provide(func() StarterGoFrameHTTP.ServiceRegister {
         return func(group *ghttp.RouterGroup) {
             group.ALL("/hello", func(r *ghttp.Request) {
                 r.Response.Writeln("Hello World!")

@@ -31,30 +31,17 @@ if [ ! -f "${STACK_DIR}/docker-compose.yml" ]; then
 fi
 echo "=== observability smoke test: stack '${STACK}' ==="
 
-if ! command -v docker >/dev/null 2>&1; then
-    echo "WARNING: docker not found — skipping"
-    exit 0
-fi
-
-# Prefer the compose v2 plugin, fall back to the standalone docker-compose.
-if docker compose version >/dev/null 2>&1; then
-    compose() { (cd "${STACK_DIR}" && docker compose "$@"); }
-elif command -v docker-compose >/dev/null 2>&1; then
-    compose() { (cd "${STACK_DIR}" && docker-compose "$@"); }
-else
-    echo "WARNING: docker compose not available — skipping"
-    exit 0
-fi
+source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
+smoke_require_docker -f "${STACK_DIR}/docker-compose.yml"
 
 provider_pid=""
 provider_bin=""
-cleanup() {
+smoke_cleanup() {
+    rm -f "${SMOKE_OUT:-}"
     [ -n "${provider_pid}" ] && kill "${provider_pid}" 2>/dev/null || true
     [ -n "${provider_bin}" ] && rm -rf "$(dirname "${provider_bin}")" 2>/dev/null || true
-    compose down -v >/dev/null 2>&1 || true
     rm -rf "${ROOT}/logs" 2>/dev/null || true
 }
-trap cleanup EXIT
 
 # Create the log dir up front so the collector/Promtail bind-mount attaches to a
 # host-created directory (not one docker fabricates as root).
@@ -62,32 +49,19 @@ mkdir -p "${ROOT}/logs"
 
 compose up -d
 
-# wait_tcp HOST PORT [TRIES] — returns 0 once the port accepts a connection.
-wait_tcp() {
-    local host="$1" port="$2" tries="${3:-30}"
-    for _ in $(seq 1 "${tries}"); do
-        if (exec 3<>"/dev/tcp/${host}/${port}") 2>/dev/null; then
-            exec 3>&- 3<&- 2>/dev/null || true
-            return 0
-        fi
-        sleep 1
-    done
-    return 1
-}
-
 # Elasticsearch is slow to warm up and the collector depends_on it being
 # healthy, so give the OTLP ingress a longer runway on that stack.
 otlp_tries=30
 if [ "${STACK}" = "5-elastic" ]; then
     echo "waiting for Elasticsearch to warm up (this can take a minute)..."
-    wait_tcp 127.0.0.1 9200 120 || { echo "elasticsearch not ready"; exit 1; }
+    smoke_wait_tcp 127.0.0.1 9200 120
     otlp_tries=120
 fi
 
 # etcd (registry) and the OTLP ingress (:4317 — Jaeger in stack 1, the collector
 # in stacks 2/3/5) must be up before the app starts exporting.
-wait_tcp 127.0.0.1 2379 || { echo "etcd not ready"; exit 1; }
-wait_tcp 127.0.0.1 4317 "${otlp_tries}" || { echo "OTLP ingress (:4317) not ready"; exit 1; }
+smoke_wait_tcp 127.0.0.1 2379
+smoke_wait_tcp 127.0.0.1 4317 "${otlp_tries}" || { echo "OTLP ingress (:4317) not ready"; exit 1; }
 
 # Start the provider on the host; it registers into etcd, serves Triple on
 # :20000, exposes Prometheus metrics on :9090, exports traces to :4317 and
@@ -98,8 +72,8 @@ go build -o "${provider_bin}" ./provider
 "${provider_bin}" &
 provider_pid=$!
 
-wait_tcp 127.0.0.1 20000 || { echo "provider triple port not ready"; exit 1; }
-wait_tcp 127.0.0.1 9090  || { echo "provider metrics port not ready"; exit 1; }
+smoke_wait_tcp 127.0.0.1 20000
+smoke_wait_tcp 127.0.0.1 9090  || { echo "provider metrics port not ready"; exit 1; }
 
 # Assertion 1: the metrics endpoint serves dubbo metrics.
 if command -v curl >/dev/null 2>&1; then

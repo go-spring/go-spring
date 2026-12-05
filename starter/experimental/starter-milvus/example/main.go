@@ -18,50 +18,31 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"github.com/milvus-io/milvus-sdk-go/v2/entity"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
-	starter "go-spring.org/starter-milvus"
+	StarterMilvus "go-spring.org/starter-milvus"
 )
 
 const coll = "go_spring_example"
 
 type Service struct {
-	Client *starter.Client `autowire:"a"`
+	Client *StarterMilvus.Client `autowire:"a"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
 	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
 
-	if !*manual {
-		go func() {
-			time.Sleep(1 * time.Second)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(1 * time.Second)
+		runTest(svrBean.Interface().(*Service))
+	}, "Follow the README commands in another terminal.")
 }
 
 func runTest(s *Service) {
@@ -102,7 +83,6 @@ func runTest(s *Service) {
 	}
 
 	fmt.Println("Milvus round trip OK: hit id=", results[0].IDs.FieldData().GetScalars().GetLongData().Data)
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // init sets the working directory of the application to the directory

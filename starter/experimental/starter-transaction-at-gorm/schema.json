@@ -1,19 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.transaction.at",
-  "type": "object",
   "properties": {
     "enabled": {
-      "type": "boolean",
-      "default": true
-    },
-    "tracing": {
-      "type": "boolean",
-      "default": true
+      "default": true,
+      "description": "Enabled turns the starter's beans on. It defaults to true, so a blank import is enough; set it to false to import the module without contributing beans.",
+      "type": "boolean"
     },
     "recover-on-start": {
-      "type": "boolean",
-      "default": true
+      "default": true,
+      "description": "RecoverOnStart enables the startup crash-recovery scan: a gs.Runner reads every AT-enrolled database's at_undo_log table and replays (rolls back) the undo logs a crash left behind. In this starter's single-process model any row found at boot is an orphan. Set it to false when the database is shared with other processes and reconciliation is handled externally.",
+      "type": "boolean"
     }
-  }
+  },
+  "title": "spring.transaction.at",
+  "type": "object"
 }

@@ -159,7 +159,7 @@ spring.http.server.enabled=false
 spring.thrift.server.addr=:9292
 
 # Per-connection socket timeout on the server socket (0 = no timeout).
-spring.thrift.server.clientTimeout=30s
+spring.thrift.server.client-timeout=30s
 
 # Wire protocol: binary (default) / compact / json. The CLIENT must use the
 # matching protocol factory (example uses compact to exercise non-default).
@@ -171,7 +171,7 @@ spring.thrift.server.protocol=compact
 spring.thrift.server.transport=framed
 
 # Buffer size (buffered) / max frame size (framed), bytes.
-spring.thrift.server.bufferSize=4096
+spring.thrift.server.buffer-size=4096
 
 # Observer (tracing/metrics) is on by default; shown for discoverability:
 spring.thrift.server.observer.tracing.enabled=true
@@ -182,7 +182,7 @@ spring.observability.service-name=demo
 spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 
 # TLS (left off so the plaintext client can connect):
 # spring.thrift.server.tls.enabled=true
@@ -280,10 +280,10 @@ All keys under `spring.thrift.server.*`. Verified against
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `addr` | string | — | **Activation key + required.** Presence registers the server bean (`OnProperty`). Also the listen address; TLS path swaps in `NewTSSLServerSocketTimeout`. | Missing → starter silently inactive. Bad address → `Run` fails at listen ("failed to listen on …"). |
-| `clientTimeout` | duration | 0 | Socket timeout passed to `NewTServerSocketTimeout`/SSL variant — bounds reads/writes **per connection**. 0 = no timeout. | Too low → slow clients/requests killed mid-call. |
+| `client-timeout` | duration | 0 | Socket timeout passed to `NewTServerSocketTimeout`/SSL variant — bounds reads/writes **per connection**. 0 = no timeout. | Too low → slow clients/requests killed mid-call. |
 | `protocol` | string | binary | Enum: `binary` / `compact` / `json` / `header` (empty string = binary). Mapped in `protocolFactory()`. `header` (THeaderProtocol) self-frames, carries per-message headers — the only mode with W3C trace propagation (§4.2); pair it with `transport=none`. ⚠ the client protocol factory **must** match. | Unknown value → boot fails (`unknown thrift protocol %q`). Mismatched client → corrupted reads / deadlock, not a clean error. |
-| `transport` | string | none | Enum: `none` (raw socket, identity factory — historical default) / `buffered` / `framed` (framed sets `MaxFrameSize = bufferSize`). Mapped in `transportFactory()`. ⚠ the client transport must match; cross-language clients commonly require `framed`. | Unknown value → boot fails. Mismatch → hang/corruption. `framed` with too-small `bufferSize` → frames rejected. |
-| `bufferSize` | int | 4096 | Only meaningful for `buffered` (buffer size) and `framed` (max frame size). ⚠ dead key when `transport=none`. | Too small vs payload → framed transport errors at runtime. |
+| `transport` | string | none | Enum: `none` (raw socket, identity factory — historical default) / `buffered` / `framed` (framed sets `MaxFrameSize = bufferSize`). Mapped in `transportFactory()`. ⚠ the client transport must match; cross-language clients commonly require `framed`. | Unknown value → boot fails. Mismatch → hang/corruption. `framed` with too-small `buffer-size` → frames rejected. |
+| `buffer-size` | int | 4096 | Only meaningful for `buffered` (buffer size) and `framed` (max frame size). ⚠ dead key when `transport=none`. | Too small vs payload → framed transport errors at runtime. |
 | `tls.enabled` | bool | false | Switches `newTransport()` to the SSL server socket. | Plaintext server where TLS expected. |
 | `tls.cert-file` / `tls.key-file` | string | — | ⚠ Required together when `tls.enabled=true` (`security.BuildClient()` errors otherwise → listen fails). | Boot-time listen error "thrift: build TLS". |
 | `tls.ca-file` / `tls.server-name` / `tls.insecure-skip-verify` | — | — | **Dead on the server side**: these are client-verification keys in security; server path calls `Build()` and never verifies client certs (no mTLS). | Expecting mTLS → silently absent. |
@@ -309,7 +309,7 @@ With starter-otel + Prometheus exporter (`example-otel/conf/app.properties`):
 ```bash
 cd example-otel && docker compose up -d      # Jaeger (OTLP :4317, UI :16686)
 go run .                                     # sends 20 Echo RPCs, verifies Jaeger API, exits 0
-curl -s :9090/metrics | grep -E 'rpc_server_request_(count|duration)|rpc_server_active_requests'
+curl -s :9464/metrics | grep -E 'rpc_server_request_(count|duration)|rpc_server_active_requests'
 ```
 
 - **Spans**: name = the thrift method, kind server, attributes `rpc.system=thrift`, `rpc.method=<method>`; on error also
@@ -359,7 +359,7 @@ connection-draining thrift servers use mature frameworks.
 | Container fails at wiring | zero or multiple `thrift.TProcessor` beans provided | Provide exactly one (the non-nullable ctor arg in `NewSimpleThriftServer`). |
 | Boot fails: `unknown thrift protocol/transport %q` | typo in `protocol`/`transport` | Use binary/compact/json/header and none/buffered/framed. |
 | Client connects then hangs / garbage errors | protocol or transport mismatch client↔server | Align factories: framed↔TFramedTransport, compact↔TCompactProtocol (example pins both sides). |
-| Framed transport frame errors at runtime | `bufferSize` < actual frame size | Raise `spring.thrift.server.bufferSize`. |
+| Framed transport frame errors at runtime | `buffer-size` < actual frame size | Raise `spring.thrift.server.bufferSize`. |
 | Boot fails: `thrift: build TLS` | `tls.enabled=true` without cert/key pair (or bad files) | Provide `tls.cert-file` + `tls.key-file`. |
 | Expected mTLS, clients not verified | server path uses `security.BuildClient()`; `ca-file` etc. are dead keys | Not supported; raise as design issue if needed. |
 | No traces/metrics but observer "on" | starter-otel not imported, or wrong key prefix (`interceptor.*`) | Import starter-otel; use `observer.tracing.enabled`/`observer.metrics.enabled`. |

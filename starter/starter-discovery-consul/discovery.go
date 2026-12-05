@@ -38,14 +38,14 @@ import (
 	"github.com/hashicorp/consul/api"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/log"
-	consulstarter "go-spring.org/starter-consul"
+	StarterConsul "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/timeutil"
 )
 
 // newConsulDiscovery builds a Discovery backed by a Consul client. tag is the
 // service tag narrowing every query (empty spans all tags).
-func newConsulDiscovery(client *consulstarter.Client, tag string, obs discovery.Observer) *consulDiscovery {
+func newConsulDiscovery(client *StarterConsul.Client, tag string, obs discovery.Observer) *consulDiscovery {
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 	return &consulDiscovery{
 		client:   client,
@@ -62,7 +62,7 @@ func newConsulDiscovery(client *consulstarter.Client, tag string, obs discovery.
 // a service seeds a per-service cache and starts a background blocking query
 // that keeps it current; later calls are in-memory reads.
 type consulDiscovery struct {
-	client *consulstarter.Client
+	client *StarterConsul.Client
 	tag    string
 
 	// bgCtx anchors the background blocking queries for the backend's

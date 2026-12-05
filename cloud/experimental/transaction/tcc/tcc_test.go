@@ -22,6 +22,7 @@ import (
 	"sync"
 	"testing"
 
+	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -130,14 +131,15 @@ func TestExecute_ConfirmFailureIsSurfaced(t *testing.T) {
 
 func TestRecover_ConfirmsForwardWhenDecisionWasCommit(t *testing.T) {
 	ctx := context.Background()
-	store := &MemoryStore{}
+	store := &transaction.MemoryStore{}
 	// A transaction that crashed after recording the commit decision.
-	assert.Error(t, store.Save(ctx, "tx-5", Snapshot{
-		ID:         "tx-5",
-		Method:     "OrderService.Place",
-		Status:     StatusConfirming,
-		Tried:      []string{"a", "b"},
-		TryResults: map[string]any{"a": "tok:a", "b": "tok:b"},
+	assert.Error(t, store.Save(ctx, transaction.Log{
+		ID:      "tx-5",
+		Mode:    transaction.ModeTCC,
+		Method:  "OrderService.Place",
+		Status:  int(StatusConfirming),
+		Done:    []string{"a", "b"},
+		Results: map[string]any{"a": "tok:a", "b": "tok:b"},
 	})).Nil()
 
 	tr := &tracer{}
@@ -152,21 +154,22 @@ func TestRecover_ConfirmsForwardWhenDecisionWasCommit(t *testing.T) {
 	assert.That(t, res.Status).Equal(StatusCommitted)
 	assert.Slice(t, tr.calls).Equal([]string{"confirm:a:tok:a", "confirm:b:tok:b"})
 	// Committed transactions delete their log.
-	_, loadErr := store.Load(ctx, "tx-5")
+	_, loadErr := store.Load(ctx, transaction.ModeTCC, "tx-5")
 	assert.Error(t, loadErr).Matches("not found")
 }
 
 func TestRecover_CancelsBackwardWhenNoCommitDecision(t *testing.T) {
 	ctx := context.Background()
-	store := &MemoryStore{}
+	store := &transaction.MemoryStore{}
 	// Crashed mid-Try: a done, b in flight, no commit decision.
-	assert.Error(t, store.Save(ctx, "tx-6", Snapshot{
+	assert.Error(t, store.Save(ctx, transaction.Log{
 		ID:         "tx-6",
+		Mode:       transaction.ModeTCC,
 		Method:     "OrderService.Place",
-		Status:     StatusTrying,
-		Tried:      []string{"a"},
+		Status:     int(StatusTrying),
+		Done:       []string{"a"},
 		InProgress: "b",
-		TryResults: map[string]any{"a": "tok:a"},
+		Results:    map[string]any{"a": "tok:a"},
 	})).Nil()
 
 	tr := &tracer{}
@@ -185,7 +188,7 @@ func TestRecover_CancelsBackwardWhenNoCommitDecision(t *testing.T) {
 
 func TestRecover_NoOpWhenTerminalOrMissing(t *testing.T) {
 	ctx := context.Background()
-	store := &MemoryStore{}
+	store := &transaction.MemoryStore{}
 	coord, err := NewCoordinator(WithStore(store))
 	assert.That(t, err).Nil()
 
@@ -196,7 +199,7 @@ func TestRecover_NoOpWhenTerminalOrMissing(t *testing.T) {
 	assert.That(t, res.Status).Equal(StatusCommitted)
 
 	// Already-terminal log => reported without acting.
-	assert.Error(t, store.Save(ctx, "tx-7", Snapshot{ID: "tx-7", Status: StatusCancelled})).Nil()
+	assert.Error(t, store.Save(ctx, transaction.Log{ID: "tx-7", Mode: transaction.ModeTCC, Status: int(StatusCancelled)})).Nil()
 	res, err = coord.Recover(ctx, Transaction{ID: "tx-7",
 		Participants: []Participant{okParticipant(&tracer{}, "a")}})
 	assert.Error(t, err).Nil()
@@ -211,15 +214,14 @@ func TestRecover_RequiresStore(t *testing.T) {
 	assert.Error(t, err).Matches("requires a Store")
 }
 
-func TestStore_PendingReturnsOnlyNonTerminal(t *testing.T) {
-	ctx := context.Background()
-	store := &MemoryStore{}
-	assert.Error(t, store.Save(ctx, "run", Snapshot{ID: "run", Status: StatusConfirming})).Nil()
-	assert.Error(t, store.Save(ctx, "done", Snapshot{ID: "done", Status: StatusCancelled})).Nil()
-	pending, err := store.Pending(ctx)
-	assert.Error(t, err).Nil()
-	assert.That(t, len(pending)).Equal(1)
-	assert.That(t, pending[0].ID).Equal("run")
+func TestStatusIsTerminal(t *testing.T) {
+	assert.That(t, StatusTrying.IsTerminal()).False()
+	assert.That(t, StatusConfirming.IsTerminal()).False()
+	assert.That(t, StatusCancelling.IsTerminal()).False()
+	assert.That(t, StatusCommitted.IsTerminal()).True()
+	assert.That(t, StatusCancelled.IsTerminal()).True()
+	assert.That(t, StatusConfirmFailed.IsTerminal()).True()
+	assert.That(t, StatusCancelFailed.IsTerminal()).True()
 }
 
 func TestStatusString(t *testing.T) {
@@ -303,7 +305,7 @@ func TestExecute_RejectsDuplicateParticipantNames(t *testing.T) {
 // through one coordinator and store, so the shared log writes stay race-free
 // and every transaction reaches its own terminal status.
 func TestExecute_ConcurrentTransactions(t *testing.T) {
-	store := &MemoryStore{}
+	store := &transaction.MemoryStore{}
 	coord, err := NewCoordinator(WithStore(store))
 	assert.That(t, err).Nil()
 
@@ -324,19 +326,19 @@ func TestExecute_ConcurrentTransactions(t *testing.T) {
 	}
 	wg.Wait()
 
-	pending, err := store.Pending(context.Background())
+	logs, err := store.List(context.Background(), transaction.ModeTCC)
 	assert.Error(t, err).Nil()
-	assert.That(t, len(pending)).Equal(0) // all committed, logs deleted
+	assert.That(t, len(logs)).Equal(0) // all committed, logs deleted
 }
 
 // TestRecover_ConfirmFailedIsTerminal proves a confirm that keeps failing during
 // recovery leaves a terminal log, so a second Recover does not replay it.
 func TestRecover_ConfirmFailedIsTerminal(t *testing.T) {
 	ctx := context.Background()
-	store := &MemoryStore{}
-	assert.Error(t, store.Save(ctx, "tx-cf", Snapshot{
-		ID: "tx-cf", Status: StatusConfirming,
-		Tried: []string{"a"}, TryResults: map[string]any{"a": "tok"},
+	store := &transaction.MemoryStore{}
+	assert.Error(t, store.Save(ctx, transaction.Log{
+		ID: "tx-cf", Mode: transaction.ModeTCC, Status: int(StatusConfirming),
+		Done: []string{"a"}, Results: map[string]any{"a": "tok"},
 	})).Nil()
 
 	confirms := 0

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterGormSqlite
+package StarterGormSQLite
 
 import (
 	"strings"

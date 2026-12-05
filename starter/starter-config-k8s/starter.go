@@ -37,16 +37,15 @@ import (
 	"strings"
 	"sync"
 
-	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/client-go/kubernetes"
-
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
-	k8sstarter "go-spring.org/starter-k8s"
+	StarterK8s "go-spring.org/starter-k8s"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 )
 
 var starterTag = log.RegisterAppTag("config", "k8s")
@@ -102,7 +101,7 @@ func (c *k8sCtrl) clientFor(ctx context.Context, kubeconfig string) (k8sClient, 
 	}
 
 	// In-cluster when kubeconfig is empty, otherwise from the kubeconfig file.
-	cli, err := k8sstarter.NewClientset(k8sstarter.Settings{Kubeconfig: kubeconfig})
+	cli, err := StarterK8s.NewClientset(StarterK8s.Settings{Kubeconfig: kubeconfig})
 	if err != nil {
 		return nil, err
 	}

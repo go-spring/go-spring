@@ -65,7 +65,7 @@ import (
     "go-spring.org/log"
     "go-spring.org/spring/gs"
 
-    StarterEcho "go-spring.org/starter-echo"
+    "go-spring.org/starter-echo"
 )
 
 func init() {
@@ -109,12 +109,12 @@ spring.echo.server.health.enabled=true
 spring.echo.server.health.path=/healthz
 
 # 拒绝 > 1 MiB 的请求体(413,像普通响应一样记日志)。
-spring.echo.server.maxBodySize=1048576
+spring.echo.server.max-body-size=1048576
 
 # 超时(默认值;按负载调)。
-spring.echo.server.readTimeout=5s
-spring.echo.server.writeTimeout=5s
-spring.echo.server.idleTimeout=60s
+spring.echo.server.read-timeout=5s
+spring.echo.server.write-timeout=5s
+spring.echo.server.idle-timeout=60s
 
 # --- middleware --------------------------------------------------------------
 # 默认开:loadtest、recovery、requestId、observability。
@@ -218,7 +218,7 @@ LoadTest → Recovery → RequestID(+propagate) → Tracing → Metrics → Acce
 4. Tracing 开 server span `{method} {route}`(无 OTel provider 时空操作)
 5. Metrics 加 in-flight、起耗时观测
 6. AccessLog 布防(字段在出口捕获)
-7. SecureHeaders/CORS/Gzip 按配置;BodyLimit 执行 `maxBodySize`
+7. SecureHeaders/CORS/Gzip 按配置;BodyLimit 执行 `max-body-size`
 8. fault:`_, err := srv.Fire(ctx, fault.Target{Service: "echo", Action: "GET /x"})`
    ——`inj` 是注入的 `*serverfault.Manager` bean，内置的 target 会带上路由（`METHOD` + `c.Path()`），
    所以规则可以只给单个接口放火；`match.traffic.exact=loadtest` 且有标记时,
@@ -236,9 +236,9 @@ LoadTest → Recovery → RequestID(+propagate) → Tracing → Metrics → Acce
 | Key | 类型 | 默认 | 行为/联动 | 配错的后果 |
 |-----|------|------|----------|-----------|
 | `addr` | string | — | **激活 key**。存在即注册 server bean。 | 缺失 → 整个 starter 静默不生效(路由配了也永远不服务)。 |
-| `maxBodySize` | int | 0 | `>0` 装 BodyLimit;超限 413,与普通响应同路记录/恢复。 | 过低 → 合法上传 413;错误按请求暴露,不在启动期。 |
-| `readTimeout` | duration | 5s | 兼限 header 读取。 | 过低会掐死慢客户端。 |
-| `writeTimeout` / `idleTimeout` | duration | 5s / 60s | 透传 `http.Server`。 | idleTimeout 过低 → keep-alive 频繁重建。 |
+| `max-body-size` | int | 0 | `>0` 装 BodyLimit;超限 413,与普通响应同路记录/恢复。 | 过低 → 合法上传 413;错误按请求暴露,不在启动期。 |
+| `read-timeout` | duration | 5s | 兼限 header 读取。 | 过低会掐死慢客户端。 |
+| `write-timeout` / `idle-timeout` | duration | 5s / 60s | 透传 `http.Server`。 | idleTimeout 过低 → keep-alive 频繁重建。 |
 | `health.enabled` / `health.path` | bool / string | false / `/healthz` | starter 服务的存活路由;路径自动并入访问日志跳过集。 | 自定义路径只有在用 starter 服务的那条才自动跳过。 |
 | `tls.enabled` + `cert-file`/`key-file` | — | 关 | 切到 `security.TLSConfig.BuildServer()` 构建的 TLS listener(与 starter-grpc 同语义);配置 `ca-file` 即开启 **mTLS**(ClientCAs + `RequireAndVerifyClientCert`,客户端必须出示该 CA 签发的证书)。`server-name`/`insecure-skip-verify` 是客户端 key,此处绑定但无效。 | 随手配 `ca-file` → 没有证书的客户端全部被拒。 |
 
@@ -251,8 +251,8 @@ LoadTest → Recovery → RequestID(+propagate) → Tracing → Metrics → Acce
 | `middleware.loadtest.enabled` | 开 | 标记头经 propagator 的 `Extract` 落 ctx;用哪个头是 propagator bean 的事,不在本 starter。 |
 | `middleware.requestId.enabled` / `.header` | 开 / `X-Request-Id` | 缺失时生成、存在时透传。 |
 | `middleware.observability.enabled` | 开 | 门控请求 span、HTTP 族指标与访问日志 —— 三者都由 resilience 执行器依据 admission 中间件的声明发出。关掉不会让服务静默:请求落到 `resilience.server.*` + 一行 resilience tag 日志。 |
-| `middleware.tracing` / `metrics` / `accessLog`.enabled | 开 | LEGACY。仍可绑定;粒度已合并(三者是一组),任一 false 即整组关闭并告警一次。 |
-| `middleware.cors.*` | 关 | `allowedMethods` 空 → 代码默认全动词集;`allowAllOrigins` 与显式 `allowedOrigins` 是互斥姿态。 |
+| `middleware.tracing` / `metrics` / `access-log`.enabled | 开 | LEGACY。仍可绑定;粒度已合并(三者是一组),任一 false 即整组关闭并告警一次。 |
+| `middleware.cors.*` | 关 | `allowed-methods` 空 → 代码默认全动词集;`allow-all-origins` 与显式 `allowed-origins` 是互斥姿态。 |
 | `middleware.gzip.enabled` / `.level` | 关 / 5 | `minLength` 类调优以 config.go 为准。 |
 | `middleware.secureHeaders.*` | 关 | frameOptions DENY、referrerPolicy no-referrer;`hsts.*` 子 key(关)。 |
 | `observability.level` / `maxArgBytes` / `skipOps` | brief / 512 / — | observe 层访问日志详略。 |
@@ -320,8 +320,8 @@ curl -i -H 'X-Traffic: loadtest' :8002/echo/x       # ~20% → 503 service unava
 | 启动即端口冲突 | gs HTTP server 或其他 starter 占端口 | `spring.http.server.enabled=false` 或换 `addr`。 |
 | 容器失败:RouterRegister 缺失/歧义 | 应用提供了 0 个或 2+ 个 bean | 恰好提供一个。 |
 | 一切正常但无 trace/指标 | 未引入 starter-otel | 加上;OTel 钩子无它即静默空操作。 |
-| 上传 413 | `maxBodySize` < 载荷 | 调大或去掉。 |
-| 探针刷爆访问日志 | 自定义健康路径 | starter 服务的路径自动跳过;自己的路径加进 `skipPaths`。 |
+| 上传 413 | `max-body-size` < 载荷 | 调大或去掉。 |
+| 探针刷爆访问日志 | 自定义健康路径 | starter 服务的路径自动跳过;自己的路径加进 `skip-paths`。 |
 | app 中间件要跑到内置链外层 | echo 无 EngineMiddleware 槽(gin 有) | `RouterRegister` 最内层跑;每个内置组用各自 `middleware.<group>.enabled` 开关,无总开关 `middleware.enabled`、无导出 `ApplyMiddlewares`。 |
 | 客户端在 TLS 握手被拒(证书错误) | 配了 `tls.ca-file`——即开启 **mTLS**(`RequireAndVerifyClientCert`) | 去掉 `ca-file` 走单向 TLS,或给客户端发证书。 |
 

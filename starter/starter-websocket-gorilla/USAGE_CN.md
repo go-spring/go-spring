@@ -68,17 +68,17 @@ func init() {
 # --- HTTP server 拥有端口（starter-websocket-gorilla 不拥有） ------------------------
 spring.http.server.addr=:9696
 # 长连接：清零 server 超时，否则会在流中途切断。
-spring.http.server.readTimeout=0
-spring.http.server.writeTimeout=0
-spring.http.server.idleTimeout=0
+spring.http.server.read-timeout=0
+spring.http.server.write-timeout=0
+spring.http.server.idle-timeout=0
 
 # --- 一个 upgrader 实例（key 为精确匹配的 camelCase） ------------------------
 spring.websocket.ws.backend=gorilla
-spring.websocket.ws.handshakeTimeout=10s
-spring.websocket.ws.readBufferSize=1024
-spring.websocket.ws.writeBufferSize=1024
-spring.websocket.ws.enableCompression=true
-spring.websocket.ws.allowedOrigins=http://127.0.0.1:9696
+spring.websocket.ws.handshake-timeout=10s
+spring.websocket.ws.read-buffer-size=1024
+spring.websocket.ws.write-buffer-size=1024
+spring.websocket.ws.enable-compression=true
+spring.websocket.ws.allowed-origins=http://127.0.0.1:9696
 spring.websocket.ws.subprotocols=echo.v1
 ```
 
@@ -118,12 +118,12 @@ gs.Run()
 | Key | 类型 | 默认值 | 行为 / 交互 | 配错后果 |
 |-----|------|--------|-------------|----------|
 | `backend` | string | — | **必填**；必须为 `gorilla`，选择实现。 | 缺失/错误 → 本 starter 不认领；缺失 backend 是绑定错误。 |
-| `handshakeTimeout` | duration | `10s` | 服务端握手读取超时。 | 过低会掐死慢客户端。 |
-| `readBufferSize` | int | `1024` | 读缓冲。 | 过小 → 碎片读；过大 → 每连接内存。 |
-| `writeBufferSize` | int | `1024` | 写缓冲。 | 同上。 |
-| `enableCompression` | bool | `false` | permessage-deflate（RFC 7692），客户端也需协商。 | 客户端不支持时退化为普通帧。 |
+| `handshake-timeout` | duration | `10s` | 服务端握手读取超时。 | 过低会掐死慢客户端。 |
+| `read-buffer-size` | int | `1024` | 读缓冲。 | 过小 → 碎片读；过大 → 每连接内存。 |
+| `write-buffer-size` | int | `1024` | 写缓冲。 | 同上。 |
+| `enable-compression` | bool | `false` | permessage-deflate（RFC 7692），客户端也需协商。 | 客户端不支持时退化为普通帧。 |
 | `subprotocols` | []string | — | 按偏好顺序通告，客户端第一个匹配者胜出。 | 不匹配 → 连接无子协议（静默）。 |
-| `allowedOrigins` | []string | — | 空保持同源策略；否则精确匹配白名单；`*` 全接受。 | 未列出的来源升级时 403。 |
+| `allowed-origins` | []string | — | 空保持同源策略；否则精确匹配白名单；`*` 全接受。 | 未列出的来源升级时 403。 |
 
 能力未建模的行为（自定义 `CheckOrigin` 函数、`Error` 钩子）请注入原始 `*gorilla.Upgrader`
 bean（同名）并直接升级。
@@ -147,7 +147,7 @@ cd example && ./check.sh                                # 自断言冒烟
 | 症状 | 可能原因 | 处置 |
 |------|---------|------|
 | 连接约 5s/60s 后断开 | 内置 HTTP server 超时 | 清零 `spring.http.server.*Timeout`。 |
-| 浏览器连接 403 | Origin 不在 `allowedOrigins` | 加入精确 Origin；`*` 仅用于公开端点。 |
+| 浏览器连接 403 | Origin 不在 `allowed-origins` | 加入精确 Origin；`*` 仅用于公开端点。 |
 | 子协议为空 | 客户端协议与服务端 `subprotocols` 无交集 | 对齐列表。 |
 | key 似乎被忽略 | camelCase 精确匹配 | 使用 tag 的原样拼写。 |
 | 需要自定义 CheckOrigin | 没有对应配置键 | 注入原始 `*gorilla.Upgrader` bean。 |

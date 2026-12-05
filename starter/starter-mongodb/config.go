@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/security"
 )
 
@@ -93,10 +94,35 @@ type Config struct {
 	// surface on first use instead. Set true to restore fail-fast behaviour.
 	Ping bool `value:"${ping:=false}"`
 
+	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
+	// covers what ONE probe pays - dial, TLS handshake, auth and a trivial
+	// request - so raise it only for a genuinely slow handshake; a server that
+	// is not up yet is a reason to leave Ping off, not a longer wait.
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
+
 	// Health controls whether the starter contributes a health.Indicator bean
 	// for this instance (readiness/startup probes via starter-actuator). On by
 	// default; set false to keep this instance out of the aggregated health
 	// report, e.g. for a backend whose downtime must not pull the pod out of
 	// rotation.
 	Health bool `value:"${health:=true}"`
+
+	// RetryWrites lifts the no-retry guard on write commands (insert, update,
+	// delete, findAndModify, bulkWrite, create, drop). Off by default: the
+	// driver's own retryable writes deduplicate on the server by txnNumber,
+	// whereas a governance retry re-runs the call as a NEW command, so an
+	// insert whose reply was lost would land twice. Turn it on only for writes
+	// made idempotent by the caller, and own that guarantee.
+	RetryWrites bool `value:"${retry-writes:=false}"`
+
+	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
+	// timeout/retry baseline, seeded into the governance executor at
+	// construction: the policy a command runs under when the pushed document
+	// names no rule for this label — a pushed rule always wins, so this is the
+	// "set a sensible default in config, adjust urgently through governance"
+	// split. A leg left unset adopts the family's conservative floor for it,
+	// field-wise (see [resilience.Conservative]) — no budget leg ever stays
+	// open. Keys: timeout, connect-timeout, retry.* — the same shape
+	// [discovery.Addressing] uses for its shared block.
+	resilience.TimeoutRetry
 }

@@ -18,9 +18,8 @@ package main
 
 import (
 	"bytes"
-	"testing"
-
 	"examples/proto"
+	"testing"
 
 	"go-spring.org/stdlib/jsonflow"
 	"go-spring.org/stdlib/testing/assert"

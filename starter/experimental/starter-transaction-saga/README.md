@@ -5,9 +5,10 @@
 `starter-transaction-saga` contributes the **Saga** distributed-transaction
 capability defined in
 [`go-spring.org/cloud/experimental/transaction`](../../../cloud/experimental/transaction) to a Go-Spring
-application — the Go-idiomatic equivalent of `@GlobalTransactional(SAGA)`,
-reached with an in-process coordinator and a plain decorator rather than by
-replicating Seata's TC/TM/RM roles or requiring bytecode magic.
+application — a single-process equivalent of `@GlobalTransactional(SAGA)`,
+with an in-process coordinator and a plain decorator.
+
+To join participants in other processes under a real TC, use [starter-transaction-seata](../starter-transaction-seata) (and its `-gorm` sibling for AT datasources); the two do not mix — a context carries either this coordinator's XID or Seata's.
 
 A **Contributor**-archetype starter (see [DESIGN.md](../../DESIGN.md) §2.3):
 it opens no port and starts no server, only registers beans.
@@ -107,7 +108,6 @@ namespace is shared with `starter-transaction-tcc`).
 | Key | Default | Description |
 |---|---|---|
 | `spring.transaction.saga.enabled` | `true` | Turn the starter's beans on/off. |
-| `spring.transaction.saga.tracing` | `true` | Emit an otel child span per step phase on the globals `starter-otel` installs. No-op without it. |
 | `spring.transaction.saga.recover-on-start` | `true` | At startup, scan the Store and compensate any saga a crash left in flight. |
 
 ## Crash recovery
@@ -115,23 +115,22 @@ namespace is shared with `starter-transaction-tcc`).
 By default the saga log is kept **in memory only** — enough for the common
 single-process case and for tests, but not crash-recoverable. When
 `recover-on-start` is true, a `gs.Runner` scans the `transaction.Store` at
-startup and, for each `StatusRunning` snapshot, rebuilds the saga's steps
+startup and, for each `StatusRunning` log, rebuilds the saga's steps
 from the `StepRegistry` (keyed by method name) and hands it to the
 coordinator for backward recovery. A saga whose steps are no longer
 registered is logged and skipped — recovery cannot fabricate business
 logic. The scan is a harmless no-op with the in-memory Store, whose
-`Pending` is always empty after a restart.
+logs are gone after a restart.
 
 To make recovery meaningful, import a durable Store — currently
-[`starter-transaction-saga-gorm`](../starter-transaction-saga-gorm). The
+[`starter-transaction-gorm`](../starter-transaction-gorm). The
 default in-memory Store is registered with `gs.OnMissingBean`, so a
 contributed `transaction.Store` takes over both the coordinator and the
 recovery scan without any change to business code.
 
 ## Observability
 
-When `tracing` is true, the coordinator emits an otel child span per step
-phase (`saga.action <step>`, `saga.compensate <step>`) tagged with
+The coordinator always emits an otel child span per step phase (`saga.action <step>`, `saga.compensate <step>`) tagged with
 `saga.id`, `saga.step`, and `saga.phase`. Failures are recorded on the span.
 The `Observer` seam lives in the coordinator so `cloud/experimental/transaction` stays
 free of an otel dependency.

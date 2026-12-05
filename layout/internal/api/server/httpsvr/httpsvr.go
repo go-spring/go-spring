@@ -2,10 +2,9 @@
 package httpsvr
 
 import (
-	"net/http"
-
 	"GS_PROJECT_MODULE/idl/http/proto"
 	"GS_PROJECT_MODULE/internal/api/server/httpsvr/middleware"
+	"net/http"
 
 	"go-spring.org/spring/gs"
 )

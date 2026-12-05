@@ -1,93 +1,121 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.discovery.nacos",
-  "description": "Named blocks: one property per Nacos server, e.g. spring.discovery.nacos.main.server=... The block name is mandatory and becomes part of the backend bean name (nacos.<name>), which consumers cite for discovery (discovery=nacos.main). There is no default/unnamed block. The instance identity under spring.discovery (service-name, addr, weight, metadata) is owned by the cloud/governance/dataplane/discovery core and shared by every configured center; see the 'instance' definition.",
-  "type": "object",
-  "additionalProperties": {
-    "$ref": "#/definitions/block"
-  },
-  "definitions": {
-    "block": {
-      "type": "object",
-      "properties": {
-        "server": {
-          "type": "string",
-          "description": "Nacos server host:port; setting it activates this block"
-        },
-        "namespace": {
-          "type": "string",
-          "default": ""
-        },
-        "group": {
-          "type": "string",
-          "default": "DEFAULT_GROUP"
-        },
-        "cluster": {
-          "type": "string",
-          "default": "DEFAULT"
-        },
-        "username": {
-          "type": "string",
-          "default": ""
-        },
-        "password": {
-          "type": "string",
-          "default": ""
-        },
-        "timeout-ms": {
-          "type": "integer",
-          "default": 5000
-        },
-        "ping": {
-          "type": "boolean",
-          "default": false,
-          "description": "Probe the server once at startup and fail fast when unreachable; false (default) skips the probe."
-        },
-        "health": {
-          "type": "boolean",
-          "default": true,
-          "description": "Contributes a health.Indicator bean for this block; set false to disable."
-        }
-      },
-      "required": [
-        "server"
-      ]
+  "description": "Named blocks: one property per Nacos server, e.g. spring.discovery.nacos.main.server=... The block name is mandatory and becomes part of the backend bean name (nacos.\u003cname\u003e), which consumers cite for discovery (discovery=nacos.main). There is no default/unnamed block. The instance identity under spring.discovery (service-name, addr, weight, metadata) is owned by the cloud/governance/dataplane/discovery core and shared by every configured center; see the 'instance' definition.",
+  "properties": {
+    "cache-dir": {
+      "default": "",
+      "type": "string"
     },
-    "instance": {
-      "type": "object",
-      "description": "Bound under spring.discovery by the cloud/governance/dataplane/discovery core; shared by every configured center. service-name is the registration intent signal: set means this process registers into all centers, unset means pure consumer.",
+    "cluster": {
+      "default": "DEFAULT",
+      "description": "Cluster is the Nacos cluster name the instance belongs to.",
+      "type": "string"
+    },
+    "context-path": {
+      "default": "",
+      "type": "string"
+    },
+    "enabled": {
+      "default": true,
+      "description": "Enabled turns this named block off without deleting it. Default true; a disabled block contributes no beans (no client, no registration, no discovery, no health indicator).",
+      "type": "boolean"
+    },
+    "group": {
+      "default": "DEFAULT_GROUP",
+      "description": "Group is the service group the instance is published under. Discovery clients must resolve within the same group.",
+      "type": "string"
+    },
+    "grpc-port": {
+      "default": 0,
+      "type": "integer"
+    },
+    "health": {
+      "default": true,
+      "description": "Health controls whether the starter contributes a health.Indicator bean for this block (readiness/startup probes via starter-actuator). On by default; set false to keep it out of the aggregated health report.",
+      "type": "boolean"
+    },
+    "log-dir": {
+      "default": "",
+      "description": "LogDir / CacheDir point the SDK's own files somewhere writable; empty keeps the SDK default (./log and ./cache under the process working directory, which may be read-only in a container). LogLevel is one of debug / info / warn / error; empty means info.",
+      "type": "string"
+    },
+    "log-level": {
+      "default": "",
+      "type": "string"
+    },
+    "namespace": {
+      "default": "",
+      "description": "Namespace is the Nacos namespace id; empty uses \"public\".",
+      "type": "string"
+    },
+    "password": {
+      "default": "",
+      "type": "string"
+    },
+    "ping": {
+      "default": false,
+      "description": "Ping enables the startup connectivity probe: when true the constructor probes the cluster once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a cluster that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour. The SDK takes no ctx, so the probe's budget is the SDK's own call timeout (`timeout`); that is why there is no `ping-timeout` key here.",
+      "type": "boolean"
+    },
+    "scheme": {
+      "default": "",
+      "description": "Scheme / ContextPath / GRPCPort are server-level options applied to every address in Servers. Empty (or 0) keeps the SDK default — http, /nacos, and server port + 1000 — so leaving them out changes nothing. Set them behind a gateway, reverse proxy, or explicit port map.",
+      "type": "string"
+    },
+    "server": {
+      "description": "Servers lists the Nacos server addresses, host:port each. The property key is `server` and takes one address or a comma-separated list (Go-Spring's list binding), so a single node and a cluster share the same key. Required: a missing or empty key fails at binding time — fail-loud, never a silent localhost.",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 0,
+      "type": "array"
+    },
+    "timeout": {
+      "default": "5s",
+      "description": "Timeout bounds each Nacos API call, including a capability's startup probe when its `ping` switch is on. The SDK speaks milliseconds; [ClientParam] does the conversion, the key stays a duration like every other timeout in the framework.",
+      "type": "string"
+    },
+    "tls": {
+      "description": "TLS configures optional transport-layer security for a TLS-enabled Nacos server. Off by default. Uses the shared spring/cloud/security block so every starter exposes the same tls.* keys.",
       "properties": {
-        "spring.discovery.service-name": {
-          "type": "string",
-          "description": "Logical service name to advertise; empty = pure consumer",
-          "default": ""
+        "ca-file": {
+          "default": "",
+          "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+          "type": "string"
         },
-        "spring.discovery.addr": {
-          "type": "string",
-          "description": "Advertised host:port of this instance",
-          "default": ""
+        "cert-file": {
+          "default": "",
+          "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
+          "type": "string"
         },
-        "spring.discovery.id": {
-          "type": "string",
-          "description": "Instance id override; ignored by the nacos backend (instances are identified by ip:port)",
-          "default": ""
+        "enabled": {
+          "default": false,
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "type": "boolean"
         },
-        "spring.discovery.weight": {
-          "type": "integer",
-          "default": 100
+        "insecure-skip-verify": {
+          "default": false,
+          "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
+          "type": "boolean"
         },
-        "spring.discovery.metadata": {
-          "type": "object",
-          "description": "Arbitrary key/value attributes stored with the instance",
-          "additionalProperties": {
-            "type": "string"
-          }
+        "key-file": {
+          "default": "",
+          "type": "string"
+        },
+        "server-name": {
+          "default": "",
+          "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
+          "type": "string"
         }
       },
-      "required": [
-        "spring.discovery.service-name",
-        "spring.discovery.addr"
-      ]
+      "type": "object"
+    },
+    "username": {
+      "default": "",
+      "description": "Username / Password authenticate against Nacos when auth is enabled. Leave empty for anonymous servers.",
+      "type": "string"
     }
-  }
+  },
+  "title": "spring.discovery.nacos",
+  "type": "object"
 }

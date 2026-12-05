@@ -67,14 +67,14 @@ package service
 import (
     "context"
 
-    StarterCassandra "go-spring.org/starter-cassandra"
+    "go-spring.org/starter-cassandra"
 )
 
 type Service struct {
     // Always the wrapper type *StarterCassandra.Client. The raw
     // *gocql.Session is package-private; Query/Bind return the guarded
-    // wrapper, and the remaining session methods (Close, NewBatch,
-    // ExecuteBatch, ...) are delegated explicitly.
+    // wrapper, batches run through the executor too, and the remaining
+    // session methods (Close, NewBatch, ...) are delegated explicitly.
     Main *StarterCassandra.Client `autowire:"a"`
     Raw  *StarterCassandra.Client `autowire:"b"` // second instance, same cluster
 }
@@ -202,8 +202,8 @@ embedded `InnerQuery` head to change what a statement does:
    FIRST host only [client.go]). On rejection the statement is **never attempted**.
    The resilience manager is required — the container always supplies it, so a client is
    never assembled without governance: there is no unmanaged/observe-only fallback.
-3. The raw session's `Query(stmt, values...).WithContext(ctx).Exec()` runs (via the wrapper's embedded
-   `*gocql.Query`) — full gocql semantics
+3. The raw session's `Query(stmt, values...).WithContext(ctx).Exec()` runs (via the wrapper's
+   private `*gocql.Query`) — full gocql semantics
    (prepared-statement caching, retries per gocql's config, default consistency from the
    instance config).
 4. Once the call returns, the resilience layer — the single emitter on the chain — records the
@@ -212,16 +212,20 @@ embedded `InnerQuery` head to change what a statement does:
    errors keep gocql's error verbatim — there is no nil-as-success carve-out here, unlike
    No-op span/metric without starter-otel's globals; the access log always emits.
 
-What is still NOT covered: (a) `Iter` paging beyond the first page — the guard bounds the
+Batches (`ExecuteBatch`/`ExecuteBatchCAS`/`MapExecuteBatchCAS`) ride the same executor as one
+governed call: op `batch`, empty statement (a batch is several statements and gocql does not
+expose them), the per-round context staged on a copy of the batch (gocql's batch signatures carry
+no ctx — call `Batch.WithContext` to set one). The wrapper's configurators (`Consistency`,
+`PageSize`, `Idempotent`, `Bind`, `WithContext`, ...) each return the wrapper, so a chained
+statement stays guarded; `Query.Raw()` hands back the driver statement for anything not
+forwarded (ungoverned).
+
+What is still NOT covered: `Iter` paging beyond the first page — the guard bounds the
 statement execution; subsequent page fetches happen inside the returned `*gocql.Iter` (the same
-statement-level fidelity as the database/sql starters), and `Iter`'s own error surfaces on
-Scan/Close because gocql exposes no way to read it earlier; (b) `Batch` (NewBatch/
-ExecuteBatch) — batches are intentionally raw, route protect-worthy batch writes through
-`Query` statements or wrap them yourself; (c) chaining off the embedded configurators
-(`Consistency(...)` etc. return `*gocql.Query`, dropping the wrapper) — configure via the
-wrapper's own `WithContext`/`Bind` to stay guarded. Consequence: reads and writes both get
-breaker/limiter/metrics/access-log as long as they start from `Client.Query`/`Client.Bind`/
-`Client.Exec`.
+statement-level fidelity as the database/sql starters, and of the iterator `ExecuteBatchCAS`
+returns), and `Iter`'s own error surfaces on Scan/Close because gocql exposes no way to read
+it earlier. Consequence: reads, writes and batches all get breaker/limiter/metrics/access-log
+as long as they start from `Client.Query`/`Client.Bind`/`Client.Exec`/`Client.ExecuteBatch`.
 
 Layer order on `Exec` (outside-in): fault injector (`clientfault.Manager.WrapClientExecutor` over the executor the
 injected manager resolves) → resilience emitter (`resilience.WrapClientExecutor`: the statement's
@@ -270,6 +274,7 @@ absolute-property starter-Pool rule. There is no `backend` discriminator.
 | `tls.server-name` | string | — | SNI/verification name when it differs from the host. | Verification fails on IP+differing cert CN. |
 | `tls.insecure-skip-verify` | bool | false | Skips host verification (`EnableHostVerification = !value`, driver.go:86). | true in prod = MITM-open TLS. |
 | `ping` | bool | `false` | Startup connectivity probe: when true the ctor scans `system.local` once (`HealthCheck`) and fails the boot if unreachable, restoring fail-fast. Off by default so a cluster that is not up yet does not block startup. | `ping=true` against a down cluster → boot error "failed to reach cassandra cluster …". |
+| `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `cassandra:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `cassandra:<name>` component in `/readyz`. |
 
 ### 3.2 Instrumentation
@@ -312,8 +317,9 @@ grep _app_cassandra_access app.log | tail -1
 curl -s :9370/metrics | grep db.client   # call/attempt histograms + active_requests
 ```
 
-Then confirm what stays outside the guard: run a `NewBatch`/`ExecuteBatch` or chain a bare
-configurator (`Consistency(...)`, which returns a `*gocql.Query`), and see no new access-log
+Then confirm the batch path: run a `NewBatch`/`ExecuteBatch` and see a line with
+`db.operation=batch` and an empty `db.statement`. What stays outside the guard: page fetches
+inside a returned `*gocql.Iter`, and anything reached through `Query.Raw()` — no new access-log
 line, no metric delta, no span (those paths are undeclared by design, §2.3).
 
 ### 4.3 Fault / resilience drill (needs governance: a configured rules source)
@@ -344,7 +350,7 @@ docker stop cassandra-example && go run .   # with the instance's ping=true
 | Boot fails "unknown consistency" | Typo in `consistency`; enum is exact-match | Use one of the nine listed values [driver.go:120]. |
 | No spans/metrics from Exec | starter-otel not imported | The emitted signals ride the OTel globals; import starter-otel (access log still emits). |
 | No access-log lines at all | The logger's level filter drops Debug/Info, or the `_app_cassandra_access` tag is filtered | Check the logger's level and its tag filter for `_app_cassandra_access`. |
-| Breaker/limiter never triggers | The statement ran through a batch (`NewBatch`/`ExecuteBatch`), or through chained configurators that returned a bare `*gocql.Query` and dropped the guard | Start statements from `Client.Query`/`Client.Bind`/`Client.Exec` (§2.3). |
+| Breaker/limiter never triggers | The call went through `Query.Raw()` (or a `*gocql.Session` obtained elsewhere), which bypasses the wrapper | Start statements and batches from `Client.Query`/`Client.Bind`/`Client.Exec`/`Client.ExecuteBatch` (§2.3). |
 | Two instances share one breaker unexpectedly | Service label is `cassandra:<hosts[0]>` [client.go:101] | By design (multi-seed configs collapse to the first host); split contact lists if isolation is needed. |
 | Health DOWN though Exec works | Probe scans system.local with the indicator ctx; check permissions/timeout | Inspect the component error body in /readiness. |
 

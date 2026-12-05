@@ -14,13 +14,13 @@
  * limitations under the License.
  */
 
-package StarterGormSqlite
+package StarterGormSQLite
 
 import (
 	"fmt"
 	"strings"
 
-	"go-spring.org/starter-gorm"
+	gormcore "go-spring.org/starter-gorm"
 )
 
 // Config holds the configuration parameters for a SQLite connection. The

@@ -31,10 +31,17 @@ import (
 	"go-spring.org/cloud/lock"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("lock-consul",
+		starter.Kind("lock"),
+		starter.Claims("${spring.lock}", "consul"),
+		starter.Config[Config](),
+	)
 	// Register one Locker bean per instance whose `backend` names this
 	// implementation. conf.BindByBackend scans the instances table first and binds
 	// ONLY the claimed subtrees — a foreign backend's incomplete block is never
@@ -46,7 +53,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(newLocker, gs.ValueArg(c)).
+			r.Provide(newLocker, gs.IndexArg(1, gs.ValueArg(c))).
 				Name(name).
 				Destroy(destroyLocker).
 				Caller(1)

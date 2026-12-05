@@ -19,7 +19,7 @@
 // shutdown. It also owns the small helpers the executor uses (log files,
 // outbound IP).
 
-package StarterXxljob
+package StarterXXLJob
 
 import (
 	"bytes"

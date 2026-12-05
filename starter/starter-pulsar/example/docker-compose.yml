@@ -4,9 +4,17 @@ services:
     container_name: starter-pulsar
     command: bin/pulsar standalone
     environment:
-      # Cap the JVM/direct memory so standalone fits modest developer machines;
-      # the image defaults are too large and get OOM-killed.
       PULSAR_MEM: "-Xms256m -Xmx768m -XX:MaxDirectMemorySize=512m"
     ports:
       - "127.0.0.1:6650:6650"
       - "127.0.0.1:8080:8080"
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    container_name: pulsar-jaeger
+    profiles: ["otel"]
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4317:4317"

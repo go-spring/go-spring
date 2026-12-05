@@ -25,8 +25,9 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/common/extension"
 	"go-spring.org/cloud/governance/capability/source"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/starter-dubbo/internal/logger"
-	mapconfig "go-spring.org/starter-dubbo/internal/mapconfig"
+	"go-spring.org/starter-dubbo/internal/mapconfig"
 	"go-spring.org/stdlib/flatten"
 )
 
@@ -35,6 +36,14 @@ import (
 // plain package functions rather than subpackage inits, so everything this
 // starter registers is readable here.
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("dubbo",
+		starter.Kind("dubbo"),
+		starter.Claims("${spring.dubbo}", ""),
+		starter.Claims("${spring.dubbo.application}", ""),
+		starter.Config[DubboConfig](),
+		starter.Config[DubboApplication](),
+	)
 	logger.Install()
 	mapconfig.Install()
 }

@@ -25,13 +25,13 @@ type Config struct {
 	// BasePath is the subtree the UI is mounted under. Its trailing slash is
 	// normalized in NewUI so the endpoint claims the whole subtree
 	// ("/swagger/", "/swagger/index.html", "/swagger/openapi.json").
-	BasePath string `value:"${basePath:=/swagger}"`
+	BasePath string `value:"${base-path:=/swagger}"`
 
 	// SpecFile is the path to the OpenAPI document produced by
 	// `gs-http-gen --openapi` (default openapi.json). It is read once at
 	// startup so a missing or unreadable spec fails fast rather than 404ing
 	// after the app is live.
-	SpecFile string `value:"${specFile:=openapi.json}"`
+	SpecFile string `value:"${spec-file:=openapi.json}"`
 
 	// Title is the browser tab title of the docs page.
 	Title string `value:"${title:=API Documentation}"`
@@ -40,5 +40,5 @@ type Config struct {
 	// swagger-ui.css. Pin a major version so a breaking UI release cannot
 	// silently change the page. Point it at a self-hosted mirror in
 	// air-gapped environments.
-	AssetBaseURL string `value:"${assetBaseURL:=https://unpkg.com/swagger-ui-dist@5}"`
+	AssetBaseURL string `value:"${asset-base-url:=https://unpkg.com/swagger-ui-dist@5}"`
 }

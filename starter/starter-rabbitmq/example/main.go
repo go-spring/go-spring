@@ -18,39 +18,32 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
+	"go-spring.org/cloud/messaging"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	_ "go-spring.org/starter-actuator"
+	_ "go-spring.org/starter-otel"
+	otelsmoke "go-spring.org/starter-otel/smoke"
+	StarterRabbitMQ "go-spring.org/starter-rabbitmq"
 	"go-spring.org/stdlib/errutil"
-
-	starter "go-spring.org/starter-rabbitmq"
 )
 
 const queueName = "hello"
 
 type Service struct {
-	Pub *starter.Publisher `autowire:"a"`
+	Pub *StarterRabbitMQ.Publisher `autowire:"a"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
 	// Here `s` is not referenced by any other object,
 	// so we need to register it as a root object.
 	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
@@ -74,20 +67,10 @@ func main() {
 		_, _ = w.Write([]byte(body))
 	})
 
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-
-		// Run the Go-Spring application.
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest(svrBean.Interface().(*Service))
+	}, "Follow the README commands in another terminal.")
 
 	// Example usage:
 	//
@@ -192,8 +175,41 @@ func runTest(s *Service) {
 		os.Exit(1)
 	}
 
-	fmt.Println("Response from server:", body, "routed:", routedBody, "acked:", ackedBody)
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	// Feature 4: managed Publisher.Publish (governed + observed path; emits OTel span).
+	if err := s.Pub.Publish(ctx, queueName, &messaging.Message{Payload: []byte("governed")}); err != nil {
+		log.Error(ctx, log.TagAppDef, err, "managed PUBLISH failed")
+		os.Exit(1)
+	}
+	govBody, err := s.consume()
+	if err != nil || govBody != "governed" {
+		log.Error(ctx, log.TagAppDef, err, "managed CONSUME failed", log.String("body", govBody))
+		os.Exit(1)
+	}
+
+	fmt.Println("Response from server:", body, "routed:", routedBody, "acked:", ackedBody, "governed:", govBody)
+
+	mustStatus("http://127.0.0.1:9370/health", http.StatusOK)
+	mustStatus("http://127.0.0.1:9370/readyz", http.StatusOK)
+	fmt.Println("health: actuator probes UP on :9370")
+
+	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "rabbitmq-example"); err != nil {
+		fmt.Fprintln(os.Stderr, "FAIL:", err)
+		os.Exit(1)
+	}
+}
+
+func mustStatus(url string, want int) {
+	resp, err := http.Get(url)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "FAIL: request %s: %v\n", url, err)
+		os.Exit(1)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != want {
+		fmt.Fprintf(os.Stderr, "FAIL: unexpected status for %s: got %d want %d\n", url, resp.StatusCode, want)
+		os.Exit(1)
+	}
 }
 
 // runDirectExchange demonstrates a direct exchange bound to a queue with a

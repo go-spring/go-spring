@@ -14,16 +14,13 @@
  * limitations under the License.
  */
 
-package StarterGormClickhouse
+package StarterGormClickHouse
 
 import (
 	"context"
 	"strings"
 	"testing"
-
 	"time"
-
-	"go-spring.org/stdlib/testing/assert"
 
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/discovery"
@@ -40,6 +37,7 @@ import (
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/spring/gs"
 	gormcore "go-spring.org/starter-gorm"
+	"go-spring.org/stdlib/testing/assert"
 )
 
 // testCenter is the runtime Open requires to assemble a DB: a

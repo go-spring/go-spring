@@ -30,7 +30,7 @@ import (
 	"github.com/hashicorp/consul/api"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/controlplane/registration"
-	consulstarter "go-spring.org/starter-consul"
+	StarterConsul "go-spring.org/starter-consul"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -132,7 +132,7 @@ func newTestDiscovery(t *testing.T, fake *fakeConsul, tag string) *consulDiscove
 	t.Helper()
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
-	client, err := consulstarter.New(consulstarter.Settings{Address: srv.URL})
+	client, err := StarterConsul.New(StarterConsul.Settings{Address: srv.URL})
 	assert.That(t, err).Nil()
 	d := newConsulDiscovery(client, tag, newTestObserver())
 	t.Cleanup(d.Close)

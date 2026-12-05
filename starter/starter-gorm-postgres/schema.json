@@ -1,106 +1,155 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.gorm.postgres",
-  "type": "object",
   "properties": {
-    "host": {
-      "type": "string",
-      "default": "",
-      "description": "Database host (required unless ServiceName is set)"
-    },
-    "port": {
-      "type": "string",
-      "default": "5432",
-      "description": "Database port"
-    },
-    "user": {
-      "type": "string",
-      "description": "Database username"
-    },
-    "password": {
-      "type": "string",
-      "description": "Database password"
-    },
-    "db": {
-      "type": "string",
-      "description": "Database name"
-    },
-    "sslmode": {
-      "type": "string",
-      "default": "disable",
-      "description": "SSL mode, e.g., disable, require, verify-full"
-    },
-    "timezone": {
-      "type": "string",
-      "default": "",
-      "description": "Timezone, e.g., Asia/Shanghai"
-    },
-    "connectTimeout": {
-      "type": "string",
-      "description": "Connection timeout (DSN connect_timeout, whole seconds; sub-second rounds up to 1s)",
-      "default": ""
-    },
-    "sslrootcert": {
-      "type": "string",
-      "default": "",
-      "description": "Path to CA certificate (PEM)"
-    },
-    "sslcert": {
-      "type": "string",
-      "default": "",
-      "description": "Path to client certificate (PEM)"
-    },
-    "sslkey": {
-      "type": "string",
-      "default": "",
-      "description": "Path to client private key (PEM)"
-    },
-    "max-open-conns": {
-      "type": "integer",
-      "default": 0,
-      "description": "Max open connections (0 = unlimited)"
-    },
-    "max-idle-conns": {
-      "type": "integer",
-      "default": 0,
-      "description": "Max idle connections (0 = default 2)"
+    "conn-max-idle-time": {
+      "default": "0",
+      "description": "Max idle time of a connection (0 = unlimited)",
+      "type": "string"
     },
     "conn-max-lifetime": {
-      "type": "string",
+      "default": "0",
       "description": "Max lifetime of a connection (0 = unlimited)",
-      "default": "0"
+      "type": "string"
     },
-    "conn-max-idle-time": {
-      "type": "string",
-      "description": "Max idle time of a connection (0 = unlimited)",
-      "default": "0"
+    "connect-timeout": {
+      "default": "0",
+      "description": "Connection timeout",
+      "type": "string"
     },
-    "ping-timeout": {
-      "type": "string",
-      "description": "Duration string, e.g. '5s', '1m', '1h'",
-      "default": "5s"
-    },
-    "slow-threshold": {
-      "type": "string",
-      "description": "Duration string, e.g. '5s', '1m', '1h'",
-      "default": "0"
-    },
-    "service-name": {
-      "type": "string",
-      "default": ""
-    },
-    "scheme": {
-      "type": "string",
-      "default": "",
-      "description": "Narrows discovery to endpoints of one transport scheme (e.g. tls, https). Empty returns every scheme. Only used with service-name."
+    "db": {
+      "description": "Database name",
+      "minLength": 1,
+      "type": "string"
     },
     "discovery": {
-      "type": "string",
-      "default": ""
+      "default": "",
+      "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, \"\u003cbackend\u003e.\u003cname\u003e\", registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
+      "type": "string"
+    },
+    "health": {
+      "default": true,
+      "description": "Health controls whether the starter contributes a health.Indicator bean for this instance (readiness/startup probes via starter-actuator). On by default; set false to keep this instance out of the aggregated health report, e.g. for a backend whose downtime must not pull the pod out of rotation.",
+      "type": "boolean"
+    },
+    "host": {
+      "default": "",
+      "description": "Database host (required unless ServiceName is set)",
+      "type": "string"
+    },
+    "max-idle-conns": {
+      "default": 0,
+      "description": "Max idle connections (0 = default 2)",
+      "type": "integer"
+    },
+    "max-open-conns": {
+      "default": 0,
+      "description": "Connection pool tuning. A zero value leaves the database/sql default in place (see sql.DB.SetMaxOpenConns and friends). Max open connections (0 = unlimited)",
+      "type": "integer"
+    },
+    "password": {
+      "description": "Database password",
+      "type": "string"
+    },
+    "ping": {
+      "default": false,
+      "description": "Ping enables the startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a backend that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour.",
+      "type": "boolean"
+    },
+    "ping-timeout": {
+      "default": "1500ms",
+      "description": "PingTimeout bounds the startup connectivity check (run only when [Ping] is enabled). The client then fails fast during creation if the server cannot be reached within this window.",
+      "type": "string"
+    },
+    "port": {
+      "default": "5432",
+      "description": "Database port",
+      "type": "string"
+    },
+    "scheme": {
+      "default": "",
+      "description": "Scheme narrows discovery to endpoints of one transport scheme (e.g. \"tls\", \"https\"). Empty (the default) returns every scheme; set it when a service exposes both plain and secure instances and this client should reach only one. Only consulted when ServiceName is set.",
+      "type": "string"
+    },
+    "service-name": {
+      "default": "",
+      "description": "ServiceName routes the entry through service discovery (and load balancing) instead of a fixed address. Empty means direct addressing; when set, the Discovery name must identify a registered backend bean or assembly fails. Mesh mode ignores it: the sidecar owns discovery+LB (see [go-spring.org/cloud/governance.Runtime.UsesDiscovery]).",
+      "type": "string"
+    },
+    "slow-threshold": {
+      "default": "0",
+      "description": "SlowThreshold enables GORM slow-query logging when \u003e 0: queries slower than this are logged at warn level.",
+      "type": "string"
+    },
+    "sslcert": {
+      "default": "",
+      "description": "Path to client certificate (PEM)",
+      "type": "string"
+    },
+    "sslkey": {
+      "default": "",
+      "description": "Path to client private key (PEM)",
+      "type": "string"
+    },
+    "sslmode": {
+      "default": "disable",
+      "description": "SSL mode, e.g., disable, require, verify-full",
+      "type": "string"
+    },
+    "sslrootcert": {
+      "default": "",
+      "description": "SSL certificate material. PostgreSQL negotiates TLS through SSLMode; these paths supply the CA / client certificate / key when a verifying mode or client-cert auth is used. Path to CA certificate (PEM)",
+      "type": "string"
+    },
+    "timezone": {
+      "default": "",
+      "description": "Timezone, e.g., Asia/Shanghai",
+      "type": "string"
     },
     "tls": {
-      "type": "object",
-      "description": "Shared security block: enabled, cert-file, key-file, ca-file, server-name, insecure-skip-verify. When enabled, the built *tls.Config is injected into the pgx connection; conflicts with sslmode=disable fail at startup."
+      "description": "Shared security block: enabled, cert-file, key-file, ca-file, server-name, insecure-skip-verify. When enabled, the built *tls.Config is injected into the pgx connection; conflicts with sslmode=disable fail at startup.",
+      "properties": {
+        "ca-file": {
+          "default": "",
+          "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+          "type": "string"
+        },
+        "cert-file": {
+          "default": "",
+          "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "type": "boolean"
+        },
+        "insecure-skip-verify": {
+          "default": false,
+          "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
+          "type": "boolean"
+        },
+        "key-file": {
+          "default": "",
+          "type": "string"
+        },
+        "server-name": {
+          "default": "",
+          "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "user": {
+      "description": "Database username",
+      "minLength": 1,
+      "type": "string"
     }
-  }
+  },
+  "required": [
+    "user",
+    "db"
+  ],
+  "title": "spring.gorm.postgres",
+  "type": "object"
 }

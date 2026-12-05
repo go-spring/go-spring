@@ -66,7 +66,7 @@ import (
 
     "go-spring.org/log"
     "go-spring.org/spring/gs"
-    StarterAnts "go-spring.org/starter-ants"
+    "go-spring.org/starter-ants"
 )
 
 // panics counts task panics reported through the shared goutil chain (§2.4).

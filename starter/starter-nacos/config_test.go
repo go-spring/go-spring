@@ -18,8 +18,8 @@ package StarterNacos
 
 import (
 	"testing"
+	"time"
 
-	"go-spring.org/cloud/security"
 	"go-spring.org/spring/conf"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
@@ -28,7 +28,8 @@ import (
 // TestSettingsBindFlatWhenEmbedded pins the contract every capability starter
 // relies on: an ANONYMOUS embedding keeps the connection keys at the enclosing
 // block's level — no extra `nacos.` segment appears — and the capability's own
-// key (`group` here) binds beside them.
+// key (`group` here) binds beside them. Every key is spelled out so a mistyped
+// tag is caught here rather than in production.
 func TestSettingsBindFlatWhenEmbedded(t *testing.T) {
 	type capabilityConfig struct {
 		Settings
@@ -36,60 +37,95 @@ func TestSettingsBindFlatWhenEmbedded(t *testing.T) {
 	}
 
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
-		"server":      "127.0.0.1:8848",
-		"namespace":   "ns",
-		"username":    "u",
-		"timeout-ms":  "3000",
-		"tls.enabled": "true",
-		"group":       "G",
+		"server":       "127.0.0.1:8848, 10.0.0.2:8848",
+		"namespace":    "ns",
+		"username":     "u",
+		"password":     "p",
+		"timeout":      "3s",
+		"scheme":       "https",
+		"context-path": "/custom",
+		"grpc-port":    "9848",
+		"log-dir":      "/var/log/nacos",
+		"cache-dir":    "/var/cache/nacos",
+		"log-level":    "warn",
+		"tls.enabled":  "true",
+		"tls.ca-file":  "/ca.pem",
+		"group":        "G",
 	}))
 	var c capabilityConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
 
-	assert.String(t, c.Server).Equal("127.0.0.1:8848")
+	assert.That(t, c.Servers).Equal([]string{"127.0.0.1:8848", "10.0.0.2:8848"})
 	assert.String(t, c.Namespace).Equal("ns")
 	assert.String(t, c.Username).Equal("u")
-	assert.Number(t, int64(c.TimeoutMs)).Equal(3000)
+	assert.String(t, c.Password).Equal("p")
+	assert.Number(t, int64(c.Timeout)).Equal(int64(3 * time.Second))
+	assert.String(t, c.Scheme).Equal("https")
+	assert.String(t, c.ContextPath).Equal("/custom")
+	assert.Number(t, int64(c.GRPCPort)).Equal(9848)
+	assert.String(t, c.LogDir).Equal("/var/log/nacos")
+	assert.String(t, c.CacheDir).Equal("/var/cache/nacos")
+	assert.String(t, c.LogLevel).Equal("warn")
 	assert.That(t, c.TLS.Enabled).True()
+	assert.String(t, c.TLS.CAFile).Equal("/ca.pem")
 	assert.String(t, c.Group).Equal("G")
 }
 
-// TestClientParamMapsSettings pins the translation into the SDK's parameter
-// block: host:port split, namespace/credentials/timeout copied, cache load
-// disabled, and TLS mapped only when enabled.
-func TestClientParamMapsSettings(t *testing.T) {
-	p, err := ClientParam(Settings{
-		Server:    "10.0.0.1:8848",
-		Namespace: "ns",
-		Username:  "u",
-		Password:  "p",
-		TimeoutMs: 3000,
-	})
-	assert.That(t, err).Nil()
-	assert.Number(t, len(p.ServerConfigs)).Equal(1)
-	assert.String(t, p.ServerConfigs[0].IpAddr).Equal("10.0.0.1")
-	assert.Number(t, int64(p.ServerConfigs[0].Port)).Equal(8848)
-	assert.String(t, p.ClientConfig.NamespaceId).Equal("ns")
-	assert.String(t, p.ClientConfig.Username).Equal("u")
-	assert.String(t, p.ClientConfig.Password).Equal("p")
-	assert.Number(t, int64(p.ClientConfig.TimeoutMs)).Equal(3000)
-	assert.That(t, p.ClientConfig.NotLoadCacheAtStart).True()
-	assert.That(t, p.ClientConfig.TLSCfg.Enable).False()
+// TestSettingsDefaults pins the documented "only `server` is required" contract:
+// a minimal block binds, and every omitted key lands on its stated default.
+// Timeout matters most here — it is OURS (5s), not the SDK's 10s.
+func TestSettingsDefaults(t *testing.T) {
+	type capabilityConfig struct {
+		Settings
+	}
+	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		"server": "10.0.0.1:8848",
+	}))
+	var c capabilityConfig
+	assert.That(t, conf.Bind(p, &c)).Nil()
 
-	p, err = ClientParam(Settings{
-		Server: "10.0.0.1:8848",
-		TLS:    security.TLSConfig{Enabled: true, CAFile: "/ca.pem", ServerName: "nacos"},
-	})
-	assert.That(t, err).Nil()
-	assert.That(t, p.ClientConfig.TLSCfg.Enable).True()
-	assert.That(t, p.ClientConfig.TLSCfg.Appointed).True()
-	assert.String(t, p.ClientConfig.TLSCfg.CaFile).Equal("/ca.pem")
-	assert.String(t, p.ClientConfig.TLSCfg.ServerNameOverride).Equal("nacos")
+	assert.That(t, c.Servers).Equal([]string{"10.0.0.1:8848"})
+	assert.String(t, c.Namespace).Equal("")
+	assert.String(t, c.Username).Equal("")
+	assert.String(t, c.Password).Equal("")
+	assert.Number(t, int64(c.Timeout)).Equal(int64(5 * time.Second))
+	assert.String(t, c.Scheme).Equal("")
+	assert.String(t, c.ContextPath).Equal("")
+	assert.Number(t, int64(c.GRPCPort)).Equal(0)
+	assert.String(t, c.LogDir).Equal("")
+	assert.String(t, c.CacheDir).Equal("")
+	assert.String(t, c.LogLevel).Equal("")
+	assert.That(t, c.TLS.Enabled).False()
 }
 
-// TestClientParamRejectsBadServer pins the boundary: a server without a port is
-// a construction error, not a silent dial to nowhere.
-func TestClientParamRejectsBadServer(t *testing.T) {
-	_, err := ClientParam(Settings{Server: "nacos"})
-	assert.Error(t, err).Matches("parse server")
+// TestSettingsBindServerList pins the ONE-key cluster shorthand: the `server`
+// property key binds either a single address or a comma-separated list into
+// Servers, with each entry trimmed. A missing key fails binding, not
+// construction.
+func TestSettingsBindServerList(t *testing.T) {
+	type capabilityConfig struct {
+		Settings
+	}
+	bind := func(value string) (capabilityConfig, error) {
+		var c capabilityConfig
+		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{"server": value}))
+		return c, conf.Bind(p, &c)
+	}
+
+	c, err := bind("10.0.0.1:8848, 10.0.0.2:8848")
+	assert.That(t, err).Nil()
+	assert.That(t, c.Servers).Equal([]string{"10.0.0.1:8848", "10.0.0.2:8848"})
+
+	c, err = bind("10.0.0.1:8848")
+	assert.That(t, err).Nil()
+	assert.That(t, c.Servers).Equal([]string{"10.0.0.1:8848"})
+
+	// Required without a default: a missing key fails on "does not exist", an
+	// empty value fails the len expression — both at binding time.
+	_, err = bind("")
+	assert.Error(t, err).Matches("validation failed")
+
+	var missing capabilityConfig
+	err = conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{})), &missing)
+	assert.Error(t, err).Matches("does not exist")
 }

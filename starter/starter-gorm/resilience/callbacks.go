@@ -35,7 +35,7 @@ import (
 	"errors"
 
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/stdlib/errutil"
 	"gorm.io/gorm"
 )
@@ -53,15 +53,46 @@ type callbackProcessor interface {
 // ErrCircuitOpen / ErrBulkheadFull) surface on tx.Error so the caller sees them.
 // It is a no-op for any processor gorm has not registered (Get returns nil).
 //
+// Option configures the wrappers [ApplyCallbacks] installs.
+type Option func(*callbackConfig)
+
+type callbackConfig struct {
+	noRetryWhen func(context.Context) bool
+}
+
+// NoRetryWhen is the per-DB retry guard: a predicate asked with each call's
+// statement context, and a true answer marks that call [resilience.NoRetry] so
+// it runs exactly once however the label's retry policy would classify its
+// failure. It is for a DB whose statements carry a side effect outside the
+// statement itself that a repeat would duplicate — a Seata AT branch registered
+// with the coordinator on commit — where the caller cannot be trusted to
+// remember the mark on every call. The label's policy stays the single source
+// of retry; this only narrows it, never widens.
+func NoRetryWhen(pred func(context.Context) bool) Option {
+	return func(c *callbackConfig) { c.noRetryWhen = pred }
+}
+
+// ApplyCallbacks replaces gorm's six standard processors with wrappers that run
+// each operation under exec, scoped to service. A [gorm.ErrRecordNotFound] from
+// the op is treated as success; resilience rejections (ErrRateLimited /
+// ErrCircuitOpen / ErrBulkheadFull) surface on tx.Error so the caller sees them.
+// It is a no-op for any processor gorm has not registered (Get returns nil).
+//
 // opFor supplies the [chain.Operation] the wrapped processor is about to run —
 // its identity, built where the operation's kind and its dialect are known (see
 // the observe plugin's Plugin.Operation). It is asked once per call, at the
 // wrap point, and the result is passed EXPLICITLY to the executor rather than
 // carried on the context. It is REQUIRED: every call declares an identity, so a
 // nil builder is a wiring error rather than a "no signals" shorthand.
-func ApplyCallbacks(db *gorm.DB, exec chain.Executor, service string, opFor func(*gorm.DB, string) chain.Operation) error {
+func ApplyCallbacks(db *gorm.DB, exec chain.Executor, service string, opFor func(*gorm.DB, string) chain.Operation, opts ...Option) error {
 	if opFor == nil {
 		return errutil.Explain(nil, "gorm resilience: an operation builder is required")
+	}
+	var cfg callbackConfig
+	for _, o := range opts {
+		if o != nil {
+			o(&cfg)
+		}
 	}
 	// The dialect's own error translator answers "is this a constraint verdict"
 	// without gorm's global TranslateError: we call Translate for CLASSIFICATION
@@ -95,11 +126,46 @@ func ApplyCallbacks(db *gorm.DB, exec chain.Executor, service string, opFor func
 			// The service is this executor's label; the operation states it so a
 			// layer outside the executor (the fault layer) can match on it too.
 			op.Service = service
-			err := runGuard(tx.Statement.Context, exec, op, translator, func(actx context.Context) error {
+			origCtx := tx.Statement.Context
+			defer func() { tx.Statement.Context = origCtx }()
+			ctx := origCtx
+			if cfg.noRetryWhen != nil && cfg.noRetryWhen(ctx) {
+				ctx = resilience.NoRetry(ctx)
+			}
+			attempt := 0
+			err := runGuard(ctx, exec, op, translator, func(actx context.Context) error {
 				// Stage the round's peer on the statement context: the dialect's
 				// registered dialer reads it (connpool.DialAddrFrom) and dials
 				// exactly the endpoint the addressing stage picked for this round.
-				tx.Statement.Context = actx
+				//
+				// For gorm:row (db.Row / db.Rows / db.Raw().Scan), RowQuery returns
+				// an UNCONSUMED *sql.Row / *sql.Rows whose lifecycle continues AFTER
+				// runGuard returns and cancels actx's per-attempt timeout. Likewise,
+				// inside a *sql.Tx (ConnPool implements gorm.TxCommitter), drivers
+				// such as clickhouse-go bind PrepareContext's ctx to a batch that is
+				// only flushed on tx.Commit(). Cancelling actx on callback return
+				// makes database/sql close the rows or connection asynchronously
+				// before Scan/Commit runs. Keep actx's values (peer, span) while
+				// letting cancellation follow the caller's origCtx instead.
+				_, inTx := tx.Statement.ConnPool.(gorm.TxCommitter)
+				if kind == "row" || inTx {
+					base := origCtx
+					if base == nil {
+						base = context.Background()
+					}
+					tx.Statement.Context = valueCarryContext{Context: base, values: actx}
+				} else {
+					tx.Statement.Context = actx
+				}
+				if attempt > 0 {
+					// Every gorm processor is gated on a clean tx.Error, so a retry
+					// must clear the previous attempt's verdict or the processor
+					// would return it without re-running the statement. The first
+					// attempt keeps gorm's own rule: an error already on the chain
+					// skips the processor.
+					tx.Error = nil
+				}
+				attempt++
 				fn(tx)
 				return tx.Error
 			})
@@ -211,4 +277,17 @@ func isConstraintVerdict(translator gorm.ErrorTranslator, err error) bool {
 	return errors.Is(translated, gorm.ErrDuplicatedKey) ||
 		errors.Is(translated, gorm.ErrForeignKeyViolated) ||
 		errors.Is(translated, gorm.ErrCheckConstraintViolated)
+}
+
+// valueCarryContext inherits Done/Deadline/Err from Context (the caller's
+// context) while delegating Value lookups to values (the attempt's context,
+// carrying the round's peer address and OTel span). Used by gorm:row so an
+// unconsumed *sql.Row/*sql.Rows outlives the attempt's timeout cancel.
+type valueCarryContext struct {
+	context.Context
+	values context.Context
+}
+
+func (c valueCarryContext) Value(key any) any {
+	return c.values.Value(key)
 }

@@ -6,8 +6,10 @@
 
 `starter-transaction-tcc` 将
 [`go-spring.org/cloud/experimental/transaction/tcc`](../../../cloud/experimental/transaction/tcc) 定义的
-**TCC(Try / Confirm / Cancel)** 分布式事务能力接入 Go-Spring 应用。它是 Seata
-TCC 的 Go 惯用法等价实现——不复刻 Seata 的 TC/TM/RM 角色，也不依赖字节码/代理魔法。
+**TCC(Try / Confirm / Cancel)** 分布式事务能力接入 Go-Spring 应用。它是 Seata TCC 的
+单进程等价物，没有 TC。
+
+要让其他进程的参与者加入同一个事务、对接真实的 TC，用 [starter-transaction-seata](../starter-transaction-seata)（AT 数据源用它的 `-gorm` 姐妹包）；两者不混用——一个 context 里要么是本协调器的 XID，要么是 Seata 的。
 
 它属于 **Contributor**(贡献者)形态 starter(见 [DESIGN.md](../../DESIGN.md) §2.3):
 不监听端口、不启动服务，只注册 bean。
@@ -44,7 +46,7 @@ import _ "go-spring.org/starter-transaction-tcc"
 
 - `tcc.Coordinator`——进程内编排器;
 - `*tcc.ParticipantRegistry`——用于声明每个方法的参与者;
-- `tcc.Store`——内存默认日志,可被持久化 Store 替换(见下文);
+- `transaction.Store`——共享的内存默认日志,可被持久化 Store 替换(见下文);
 - `gs.Runner`——对该 Store 的启动恢复扫描(内存默认下为空转,见下文持久化边界)。
 
 ### 2. 定义参与者
@@ -116,21 +118,21 @@ place := tcc.GlobalTCC(coord, reg)
 | 键 | 默认值 | 说明 |
 |---|---|---|
 | `spring.transaction.tcc.enabled` | `true` | 开关 starter 的 bean。 |
-| `spring.transaction.tcc.tracing` | `true` | 在 `starter-otel` 安装的全局上为每个参与者阶段发一个 otel 子 span;无 otel 时为 no-op。 |
 | `spring.transaction.tcc.recover-on-start` | `true` | 启动时扫描 Store,把被中断的事务驱动到既定结局。 |
 
 ## 崩溃恢复
 
 默认 TCC 日志**仅存内存**——足以覆盖常见的单进程场景与测试,但不具备崩溃恢复能力。当
-`recover-on-start` 为 true 时,一个 `gs.Runner` 在启动时扫描 `tcc.Store`,对每个被中断
-的事务:若已记录提交决策则向前 **Confirm**,否则向后 **Cancel**。恢复会依据持久化的
-方法名从 `ParticipantRegistry` 重建参与者,因此你必须在装配期(bean 构造)注册参与者,
-而不能在自定义 `Runner` 里注册。
+`recover-on-start` 为 true 时,一个 `gs.Runner` 在启动时扫描共享的
+`transaction.Store`,对每个被中断的事务:若已记录提交决策则向前 **Confirm**,否则向后
+**Cancel**。恢复会依据持久化的方法名从 `ParticipantRegistry` 重建参与者,因此你必须在
+装配期(bean 构造)注册参与者,而不能在自定义 `Runner` 里注册。
 
-要让恢复真正生效,请在自己的模块里贡献一个持久化 `tcc.Store` bean;
-由于内存默认实现以 `gs.OnMissingBean` 注册,持久化 Store 会随即接管协调器与启动恢复扫描。
-(TCC 目前尚无官方持久化 Store starter——需要时可参照
-[`starter-transaction-saga-gorm`](../starter-transaction-saga-gorm) 自行实现。)
+要让恢复真正生效,引入
+[`starter-transaction-gorm`](../starter-transaction-gorm) 并设
+`spring.transaction.tcc.store=gorm`:它贡献一个与 Saga 共用的持久化
+`transaction.Store`,`gs.OnMissingBean` 会让内存默认让位。也可以自备
+`transaction.Store` bean。
 
 ## 许可证
 

@@ -172,12 +172,12 @@ everything after the leading `etcd:` is this starter's `<path>`, parsed as a URL
 
 | Part | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |------|------|---------|-------------------------|------------------------------|
-| `optional:` | flag | absent | Skips the source when the Get fails **or** the key is empty (Warn log). Does NOT suppress: malformed source strings, parse errors of fetched content, or bad `dial-timeout` values. | Omitting it + missing key → startup fails (intended); adding it hides real outages as "empty config". |
+| `optional:` | flag | absent | Skips the source when the Get fails **or** the key is empty (Warn log). Does NOT suppress: malformed source strings, parse errors of fetched content, or bad `dialTimeout` values. | Omitting it + missing key → startup fails (intended); adding it hides real outages as "empty config". |
 | host:port | string | — (**required**) | Single endpoint per source; also the client-cache key component. | Missing (`etcd:/key`) → `missing etcd server address` error. Only one endpoint — no cluster list ⚠ (see §6). |
 | key (path) | string | — (**required**) | Leading `/` trimmed; exact single key, no prefix/range. Drives format inference from its extension. | Missing → `missing etcd key`. Pointing at a directory-like prefix silently watches/reads nothing. |
 | `format` | string | key extension, else `properties` | Any format registered in the reader registry (`properties`/`yaml`/`toml`/`json`...), name or dotted form. | Unknown format → `unsupported config format` at load. Wrong-but-known format → parse error at load. |
 | `username` / `password` | string | empty | etcd [auth](https://etcd.io/docs/v3.5/op-guide/authentication/) credentials on the cached client. Part of the client cache key, so different credentials get different clients. | Missing creds on an auth-enabled cluster → Get fails → startup fails (or is skipped when optional). ⚠ plaintext in the import string, visible in logs/sources. |
-| `dial-timeout` | duration | `5s` | `time.ParseDuration` syntax (`2s`, `500ms`). Client dial timeout only — the Get itself always uses a hard-coded 5s context. | Non-duration value → `invalid dial-timeout` error at load. Too low → client creation failures on slow networks. |
+| `dialTimeout` | duration | `5s` | `time.ParseDuration` syntax (`2s`, `500ms`). Client dial timeout only — the Get itself always uses a hard-coded 5s context. | Non-duration value → `invalid dialTimeout` error at load. Too low → client creation failures on slow networks. |
 
 Multiple import entries compose: `spring.config.import` accepts a list; later entries override
 earlier ones for overlapping keys. Each entry gets its own client (per endpoint/creds) and its own
@@ -281,4 +281,4 @@ Design suspects (for the audit ledger):
   a WARN names the deleted key and each failed refresh (previously fully silent).
 - Credentials live in plaintext in the import string / properties and inside the client cache key
   string; no ENC()/KMS guidance specific to this starter.
-- Hard-coded 5s Get context is not tunable while dial-timeout is — asymmetric timeout surface.
+- Hard-coded 5s Get context is not tunable while dialTimeout is — asymmetric timeout surface.

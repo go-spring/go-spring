@@ -36,6 +36,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"fullstack/internal/consuldisc"
+	"fullstack/internal/serverspan"
 	"io"
 	"net"
 	"net/http"
@@ -47,24 +49,19 @@ import (
 	"sync"
 	"time"
 
-	"go-spring.org/log"
-	"go-spring.org/spring/gs"
-	"go.opentelemetry.io/otel"
-	"go.opentelemetry.io/otel/propagation"
-
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/cloud/security"
-	StarterSecurityJWT "go-spring.org/starter-security-jwt"
-
-	"fullstack/internal/consuldisc"
-	"fullstack/internal/serverspan"
-
-	// Contributor + provider starters, enabled by blank import.
+	"go-spring.org/log"
+	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-config-nacos"
 	_ "go-spring.org/starter-discovery-consul"
+	StarterSecurityJWT "go-spring.org/starter-security-jwt"
 	_ "go-spring.org/starter-transaction-saga"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
+	// Contributor + provider starters, enabled by blank import.
 )
 
 // discoveryName is the cloud/discovery key under which the Consul

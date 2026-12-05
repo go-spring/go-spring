@@ -18,13 +18,11 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sync"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/experimental/transaction/tcc"
@@ -137,30 +135,14 @@ func (s *OrderService) place(ctx context.Context, txID string, qty, cost int) (t
 	})
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
 	svc := newOrderService()
 	svcBean := gs.Provide(svc).Export(gs.As[gs.Rooter]())
 
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest(svcBean.Interface().(*OrderService))
-		}()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest(svcBean.Interface().(*OrderService))
+	}, "Follow the README commands in another terminal.")
 }
 
 // runTest exercises the commit and rollback paths and asserts the ledgers end in
@@ -203,8 +185,8 @@ func runTest(s *OrderService) {
 		os.Exit(1)
 	}
 	fmt.Println("rollback path OK:", res.Status, "-", res.Errors[0].Error())
+	verifyObservability()
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // ----------------------------------------------------------------------------

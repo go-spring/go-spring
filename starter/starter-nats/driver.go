@@ -21,7 +21,7 @@
 // The direction beans assemble their governance on top of the connection the
 // driver returns.
 
-package StarterNats
+package StarterNATS
 
 import (
 	"context"
@@ -42,7 +42,7 @@ const (
 
 // Driver interface defines how to create a NATS connection. It is an OPTIONAL
 // CONTAINER BEAN: a company or umbrella starter may provide its own Driver bean
-// (its constructor returns StarterNats.Driver); when none is present, the
+// (its constructor returns StarterNATS.Driver); when none is present, the
 // starter registers the bundled [DefaultDriver] as the default Driver bean
 // (OnMissingBean), so the injected parameter is never nil. A custom driver is a
 // bean, so it may inject the configuration/beans

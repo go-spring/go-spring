@@ -29,6 +29,6 @@ type Config struct {
 	// compensate any saga left in flight by a crash (backward recovery). It
 	// defaults to true. With the in-memory default Store the scan is always empty
 	// (a restart loses the log), so this only does real work once a durable Store
-	// starter — e.g. starter-transaction-saga-gorm — is imported.
+	// starter — e.g. starter-transaction-gorm — is imported.
 	RecoverOnStart bool `value:"${recover-on-start:=true}"`
 }

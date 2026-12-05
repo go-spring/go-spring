@@ -29,7 +29,7 @@ import (
 	greet "go-spring.org/discovery/etcd/idl"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/starter-dubbo"
+	StarterDubbo "go-spring.org/starter-dubbo"
 )
 
 // Consumer discovers the GreetService through the discovery center and calls it. Rather

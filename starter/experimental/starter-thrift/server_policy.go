@@ -19,12 +19,11 @@ package StarterThrift
 import (
 	"context"
 
+	"github.com/apache/thrift/lib/go/thrift"
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	observability "go-spring.org/cloud/governance/dataplane/inbound/observe"
 	"go-spring.org/cloud/traffic"
-
-	"github.com/apache/thrift/lib/go/thrift"
 )
 
 // Admit returns the middleware that runs every call through the service's

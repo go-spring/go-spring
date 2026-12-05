@@ -18,20 +18,22 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
-	StarterNats "go-spring.org/starter-nats"
+	_ "go-spring.org/starter-actuator"
+	StarterNATS "go-spring.org/starter-nats"
+	_ "go-spring.org/starter-otel"
+	otelsmoke "go-spring.org/starter-otel/smoke"
 )
 
 // The single handler every consumer bean delivers to; the topic tells it which
@@ -60,20 +62,17 @@ func (recvHandler) Handle(_ context.Context, topic string, m *messaging.Message)
 // Service wires two outbound NATS instances, proving multi-instance wiring. The
 // inbound consumers are separate server beans started by the framework.
 type Service struct {
-	Main *StarterNats.Publisher `autowire:"main"`
-	Work *StarterNats.Publisher `autowire:"work"`
+	Main *StarterNATS.Publisher `autowire:"main"`
+	Work *StarterNATS.Publisher `autowire:"work"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
+// beanDef is the slice of the returned bean definition this example needs.
+type beanDef interface{ Interface() any }
 
-func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
+// svrBean is the Service root; main reads it for the smoke driver.
+var svrBean beanDef
 
+func init() {
 	gs.Provide(&recvHandler{}).Export(gs.As[messaging.Handler]())
 	// One application middleware bean wraps every consumer's handler: consumers
 	// inject it by type and run it inside Recover.
@@ -85,19 +84,15 @@ func main() {
 			})
 		}
 	})
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	svrBean = gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+}
 
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+func main() {
+
+	gs.RunSmoke(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest(svrBean.Interface().(*Service))
+	}, "Follow the README commands in another terminal.")
 }
 
 func fail(format string, args ...any) {
@@ -151,7 +146,26 @@ func runTest(s *Service) {
 	fmt.Printf("middleware: %d deliveries wrapped\n", atomic.LoadInt32(&mwHits))
 
 	fmt.Println("Response from server: all nats features OK")
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
+
+	mustStatus("http://127.0.0.1:9370/health", http.StatusOK)
+	mustStatus("http://127.0.0.1:9370/readyz", http.StatusOK)
+	fmt.Println("health: actuator probes UP on :9370")
+
+	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "nats-example"); err != nil {
+		fail("%v", err)
+	}
+}
+
+func mustStatus(url string, want int) {
+	resp, err := http.Get(url)
+	if err != nil {
+		fail("request %s: %v", url, err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != want {
+		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
+	}
 }
 
 // ----------------------------------------------------------------------------

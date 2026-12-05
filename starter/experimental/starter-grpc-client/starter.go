@@ -23,7 +23,7 @@
 // addressed by the Dial arguments rather than by properties, and no install hook
 // to run, because governance reaches each connection through its own
 // subscription.
-package StarterGrpcClient
+package StarterGRPCClient
 
 import "go-spring.org/spring/gs"
 

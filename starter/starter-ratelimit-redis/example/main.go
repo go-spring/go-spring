@@ -19,30 +19,26 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
-
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
+	_ "go-spring.org/starter-ratelimit-redis"
+	_ "go-spring.org/starter-redigo"
 	// Blank-import both starters: starter-redigo publishes the *gredis.Client
 	// bean named by spring.redis-ratelimit.client, and starter-ratelimit-redis
 	// contributes the Redis-backed limiter provider — the one the resilience
 	// manager injects, in place of the private per-executor budgets a container
 	// with no store bean gets.
-	_ "go-spring.org/starter-ratelimit-redis"
-	_ "go-spring.org/starter-redigo"
 )
 
 // The budget under test, configured as a governance rule in conf/governance.yaml:
@@ -58,8 +54,6 @@ const (
 // label means the same executor and the same scope, so both "replicas" spend
 // one budget per scope.
 const service = "ratelimit-redis:api"
-
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
 
 func init() {
 	gs.Provide(func(runtime *governance.Runtime) *gs.HttpServeMux {
@@ -99,24 +93,10 @@ func serve(exec chain.Executor) http.HandlerFunc {
 }
 
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	if !*manual {
-		go func() {
-			time.Sleep(500 * time.Millisecond)
-			runTest()
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Try: curl http://127.0.0.1:9090/a/ && curl http://127.0.0.1:9090/b/")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest()
+	}, "Try: curl http://127.0.0.1:9090/a/ && curl http://127.0.0.1:9090/b/")
 }
 
 const base = "http://127.0.0.1:9090"
@@ -161,7 +141,6 @@ func runTest() {
 	fmt.Printf("Continuous refill at rate=%v/s: %d of %d re-allowed: OK\n", rate, pass, burst)
 
 	fmt.Println("starter-ratelimit-redis smoke test passed")
-	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // status sends one GET to path and returns the HTTP status code.

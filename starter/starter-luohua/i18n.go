@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package luohua
+package StarterLuohua
 
 import (
 	"go-spring.org/stdlib/i18n"

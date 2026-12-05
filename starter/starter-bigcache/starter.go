@@ -20,10 +20,17 @@ import (
 	"go-spring.org/cloud/cache"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("bigcache",
+		starter.Kind("bigcache"),
+		starter.Claims("${spring.bigcache}", ""),
+		starter.Config[Config](),
+	)
 	// Register multiple BigCache instances as a group, one per entry under
 	// "${spring.bigcache}". A gs.Module (rather than gs.Group) is used so each
 	// instance's name is available to label its OTel metrics - and to attach

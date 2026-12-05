@@ -32,7 +32,7 @@
           "type": "string",
           "default": ""
         },
-        "dial-timeout": {
+        "timeout": {
           "type": "string",
           "description": "Client call timeout, e.g. 5s",
           "default": "5s"

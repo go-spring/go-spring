@@ -1,100 +1,131 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.grpc.server",
-  "type": "object",
   "properties": {
     "addr": {
+      "minLength": 1,
       "type": "string"
     },
-    "connectionTimeout": {
-      "type": "string",
+    "connection-timeout": {
+      "default": "0",
       "description": "Duration string, e.g. '5s', '1m', '1h'",
-      "default": "0"
-    },
-    "maxRecvMsgSize": {
-      "type": "integer",
-      "default": 0
-    },
-    "maxSendMsgSize": {
-      "type": "integer",
-      "default": 0
-    },
-    "maxConcurrentStreams": {
-      "type": "integer",
-      "default": 0
-    },
-    "keepalive": {
-      "type": "object",
-      "properties": {
-        "time": {
-          "type": "string",
-          "description": "Duration string, e.g. '5s', '1m', '1h'",
-          "default": "0"
-        },
-        "timeout": {
-          "type": "string",
-          "description": "Duration string, e.g. '5s', '1m', '1h'",
-          "default": "0"
-        },
-        "maxConnectionIdle": {
-          "type": "string",
-          "description": "Duration string, e.g. '5s', '1m', '1h'",
-          "default": "0"
-        },
-        "maxConnectionAge": {
-          "type": "string",
-          "description": "Duration string, e.g. '5s', '1m', '1h'",
-          "default": "0"
-        }
-      }
-    },
-    "tls": {
-      "type": "object"
+      "type": "string"
     },
     "health": {
-      "type": "object",
       "properties": {
         "enabled": {
-          "type": "boolean",
-          "default": true
+          "default": true,
+          "type": "boolean"
         }
-      }
+      },
+      "type": "object"
+    },
+    "keepalive": {
+      "properties": {
+        "max-connection-age": {
+          "default": "0",
+          "description": "Duration string, e.g. '5s', '1m', '1h'",
+          "type": "string"
+        },
+        "max-connection-idle": {
+          "default": "0",
+          "description": "Duration string, e.g. '5s', '1m', '1h'",
+          "type": "string"
+        },
+        "time": {
+          "default": "0",
+          "description": "Duration string, e.g. '5s', '1m', '1h'",
+          "type": "string"
+        },
+        "timeout": {
+          "default": "0",
+          "description": "Duration string, e.g. '5s', '1m', '1h'",
+          "type": "string"
+        }
+      },
+      "type": "object"
     },
     "loadtest": {
-      "type": "object",
       "properties": {
         "enabled": {
-          "type": "boolean",
-          "default": true
+          "default": true,
+          "type": "boolean"
         }
-      }
+      },
+      "type": "object"
+    },
+    "max-concurrent-streams": {
+      "default": 0,
+      "type": "integer"
+    },
+    "max-recv-msg-size": {
+      "default": 0,
+      "type": "integer"
+    },
+    "max-send-msg-size": {
+      "default": 0,
+      "type": "integer"
     },
     "observer": {
-      "type": "object",
       "properties": {
-        "enabled": {
-          "type": "boolean",
-          "default": true
+        "metrics": {
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "type": "object"
         },
         "tracing": {
-          "type": "object",
           "properties": {
             "enabled": {
-              "type": "boolean",
-              "default": true
+              "default": true,
+              "type": "boolean"
             }
-          }
-        },
-        "metrics": {
-          "type": "object",
-          "properties": {
-            "enabled": {
-              "type": "boolean",
-              "default": true
-            }
-          }
+          },
+          "type": "object"
         }
-      }
+      },
+      "type": "object"
+    },
+    "tls": {
+      "properties": {
+        "ca-file": {
+          "default": "",
+          "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+          "type": "string"
+        },
+        "cert-file": {
+          "default": "",
+          "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "type": "boolean"
+        },
+        "insecure-skip-verify": {
+          "default": false,
+          "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
+          "type": "boolean"
+        },
+        "key-file": {
+          "default": "",
+          "type": "string"
+        },
+        "server-name": {
+          "default": "",
+          "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
+          "type": "string"
+        }
+      },
+      "type": "object"
     }
-  }
+  },
+  "required": [
+    "addr"
+  ],
+  "title": "spring.grpc.server",
+  "type": "object"
 }

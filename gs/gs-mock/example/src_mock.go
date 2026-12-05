@@ -6,10 +6,11 @@ package example
 
 import (
 	"context"
-	exp "go-spring.org/gs-mock/example/inner"
-	"go-spring.org/gs-mock/gsmock"
 	"io"
 	"net/http"
+
+	exp "go-spring.org/gs-mock/example/inner"
+	"go-spring.org/gs-mock/gsmock"
 )
 
 // RepositoryMockImpl is a generated mock implementation of the Repository interface.

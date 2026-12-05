@@ -23,8 +23,8 @@ import (
 	"time"
 
 	"go-spring.org/cloud/security"
-	HTTPServer "go-spring.org/starter-http-server"
-	luohua "go-spring.org/starter-luohua"
+	StarterHTTPServer "go-spring.org/starter-http-server"
+	StarterLuohua "go-spring.org/starter-luohua"
 )
 
 // TestHTTPGuardedRoute exercises luohua's identity through the real
@@ -33,11 +33,11 @@ import (
 // the net/http-family counterpart of router_test.go's gin TestGuardedRoute and
 // proves luohua's company token scheme feeds every go-spring HTTP family shell.
 func TestHTTPGuardedRoute(t *testing.T) {
-	sso := luohua.NewLuohuaSSO("example-secret", "luohua")
+	sso := StarterLuohua.NewLuohuaSSO("example-secret", "luohua")
 
-	handler := HTTPServer.Chain(
-		HTTPServer.Authenticate(sso, true),
-		HTTPServer.Authorize(luohua.AuthorityOrdersRead),
+	handler := StarterHTTPServer.Chain(
+		StarterHTTPServer.Authenticate(sso, true),
+		StarterHTTPServer.Authorize(StarterLuohua.AuthorityOrdersRead),
 	)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id, _ := security.FromContext(r.Context())
 		subject := ""
@@ -70,7 +70,7 @@ func TestHTTPGuardedRoute(t *testing.T) {
 		t.Fatalf("weak token: got %d, want 403", rec.Code)
 	}
 
-	good, err := sso.Issue("user-7", "acme", []string{luohua.AuthorityOrdersRead}, time.Hour)
+	good, err := sso.Issue("user-7", "acme", []string{StarterLuohua.AuthorityOrdersRead}, time.Hour)
 	if err != nil {
 		t.Fatalf("Issue: %v", err)
 	}

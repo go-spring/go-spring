@@ -54,7 +54,7 @@ import (
     "time"
 
     "go-spring.org/spring/gs"
-    gormcore "go-spring.org/starter-gorm"
+    "go-spring.org/starter-gorm"
     _ "go-spring.org/starter-gorm-clickhouse"
 )
 
@@ -134,7 +134,7 @@ spring.gorm.clickhouse.primary.max-open-conns=10
 spring.gorm.clickhouse.primary.max-idle-conns=5
 spring.gorm.clickhouse.primary.conn-max-lifetime=30m
 spring.gorm.clickhouse.primary.conn-max-idle-time=5m
-spring.gorm.clickhouse.primary.ping-timeout=5s
+spring.gorm.clickhouse.primary.ping-timeout=1500ms
 spring.gorm.clickhouse.primary.slow-threshold=200ms
 # TLS (off here; smoke server is plaintext). To enable a secure native connection:
 # spring.gorm.clickhouse.primary.tls.enabled=true
@@ -247,8 +247,8 @@ Keys under `spring.gorm.clickhouse.<name>.*`. Common keys (10) and wrapper `obse
 | `user` | string | "default" | DSN userinfo / `ch.Auth.Username`. | Wrong user → auth error at startup ping. |
 | `password` | string | "" | DSN userinfo / `ch.Auth.Password`. | — |
 | `db` | string | "default" | DSN path / `ch.Auth.Database`. | Unknown db → startup failure. |
-| `dialTimeout` | duration | 0 | DSN `dial_timeout=2s` (Go duration string, not truncated) / `ch.Options.DialTimeout`. | Too low → dial timeouts on cold clusters. |
-| `readTimeout` | duration | 0 | DSN `read_timeout=30s` / `ch.Options.ReadTimeout`. ⚠ Long analytical queries need this generous or unset. | Too low → big SELECTs aborted mid-read. |
+| `dial-timeout` | duration | 0 | DSN `dial_timeout=2s` (Go duration string, not truncated) / `ch.Options.DialTimeout`. | Too low → dial timeouts on cold clusters. |
+| `read-timeout` | duration | 0 | DSN `read_timeout=30s` / `ch.Options.ReadTimeout`. ⚠ Long analytical queries need this generous or unset. | Too low → big SELECTs aborted mid-read. |
 
 ### 3.2 TLS block (`tls.*`, shared security.TLSConfig at config.go:45)
 
@@ -323,7 +323,7 @@ makes per-iteration inserts/migrations brittle (example-load comment).
 
 Run `example-otel` (Jaeger via compose): per-query spans `db.system=clickhouse` with the
 SQL statement, call-level `db.client.operation.duration` and attempt-level
-`db.client.attempt.duration` plus `db.client.active_requests` on :9090/metrics, access log
+`db.client.attempt.duration` plus `db.client.active_requests` on :9464/metrics, access log
 by `observability` level.
 
 ---
@@ -335,7 +335,7 @@ by `observability` level.
 | Startup fails: "one of addr or service-name must be set" | both empty | set one (build guard, starter.go:62-64). |
 | Handshake garbage / immediate ping failure | `addr` points at HTTP port 8123, not native 9000 | use the native port. |
 | Startup ping fails right after enabling TLS | server not TLS-enabled on that port | §4.1: use 9440 + tls keys, or disable. |
-| Big analytical queries abort mid-read | `readTimeout` too low | raise or leave 0. |
+| Big analytical queries abort mid-read | `read-timeout` too low | raise or leave 0. |
 | `AutoMigrate` fails (missing ENGINE) | ClickHouse requires a table engine | `Set("gorm:table_options", "ENGINE=MergeTree ORDER BY (id)")`. |
 | Transaction code errors / no effect | ClickHouse has no multi-statement tx | batch writes; see dialect gotchas §3.4. |
 | Duplicate rows despite uniqueIndex tag | uniqueIndex not enforced by ClickHouse | dedupe at write/model level. |
@@ -354,5 +354,5 @@ by `observability` level.
 
 Design suspects: dual construction paths (DSN vs native) mean TLS/discovery behavior
 diverges from the DSN-only dialects — invisible in config; dummy `addr` still populates
-`opts.Addr` on the discovery path; `readTimeout` semantics differ per path (DSN string vs
+`opts.Addr` on the discovery path; `read-timeout` semantics differ per path (DSN string vs
 `ch.Options`) though both come from the same key.

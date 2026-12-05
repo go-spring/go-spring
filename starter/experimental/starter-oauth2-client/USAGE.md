@@ -52,7 +52,7 @@ import (
     "go-spring.org/spring/gs"
     "golang.org/x/oauth2"
 
-    StarterOAuth2Client "go-spring.org/starter-oauth2-client"
+    "go-spring.org/starter-oauth2-client"
 )
 
 // Service consumes the OAuth2-backed HTTP client. Both beans are registered by

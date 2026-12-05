@@ -21,7 +21,7 @@
 // hands out (installed by the guarded connector), not on this type, so the raw
 // *sql.DB is embedded and its whole method set is promoted unchanged.
 
-package StarterTdengine
+package StarterTDengine
 
 import (
 	"database/sql"

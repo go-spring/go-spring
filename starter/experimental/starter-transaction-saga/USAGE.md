@@ -203,10 +203,10 @@ spring.transaction.saga.enabled=true
 # loses the log); becomes real only with a durable Store — see below.
 spring.transaction.saga.recover-on-start=true
 
-# --- optional durable store (starter-transaction-saga-gorm) ------------------
+# --- optional durable store (starter-transaction-gorm) ------------------
 # Uncomment WITH the blank import of that starter AND a gorm driver starter
 # (mysql/postgres/...): the gorm Store then takes over the coordinator's log
-# and the recovery scan (OnMissingBean), AutoMigrating saga_snapshots.
+# and the recovery scan (OnMissingBean), AutoMigrating transaction_logs.
 # spring.transaction.saga.store=gorm
 
 # --- observability (starter-otel) --------------------------------------------
@@ -242,7 +242,7 @@ and `place` returns `err = "notify: SMTP unavailable"`,
 ```
 import starter-transaction-saga
   ├─ gs.Provide(transaction.NewStepRegistry)            [condition: enabled]
-  ├─ gs.Provide(MemoryStore as transaction.Store)       [enabled + OnMissingBean[Store]]
+  ├─ gs.Provide(MemoryStore as transaction.Store)       [enabled + OnMissingBean[transaction.Store]]
   ├─ gs.Provide(newCoordinator)                         [enabled; exported as Coordinator]
   └─ gs.Provide(newRecoveryRunner)                      [enabled + recover-on-start; exported as gs.Runner]
         │
@@ -258,7 +258,7 @@ gs.Run()
   └─ on SIGTERM: standard container shutdown; no saga-specific drain
 ```
 
-A durable-Store starter (saga-gorm) registers its `transaction.Store` under
+A durable-Store starter (starter-transaction-gorm) registers its `transaction.Store` under
 `spring.transaction.saga.store=gorm`; because the in-memory default is `OnMissingBean`, the durable
 store wins and both the coordinator and the recovery scan switch to it — no business-code change
 (starter.go comment: "It steps aside (OnMissingBean) the moment a durable-Store starter contributes
@@ -304,11 +304,11 @@ TOP-LEVEL absolute keys under `spring.transaction.saga` — the starter binds on
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `spring.transaction.saga.enabled` | bool | `true` | `OnProperty(...).HavingValue("true").MatchIfMissing()` — absent means ON. `false` imports the module without contributing any bean (useful when a test binary wants the types but not the wiring). | `false` by accident → no Coordinator bean → autowire of `transaction.Coordinator` fails at wiring (visible, not silent). |
-| `spring.transaction.saga.recover-on-start` | bool | `true` | Registers the recovery `gs.Runner` that scans `Store.Pending()` for `StatusRunning` snapshots and compensates each (backward recovery). ⚠ **Coupled to the store seam**: with the default in-memory `MemoryStore` the scan is always empty after a restart — the key is effectively dead unless a durable Store starter (e.g. `spring.transaction.saga.store=gorm` + starter-transaction-saga-gorm) is active. | Setting `false` with a durable store → crash-stranded sagas are NEVER compensated (silently inconsistent); setting `true` without one → no-op, no warning. |
+| `spring.transaction.saga.recover-on-start` | bool | `true` | Registers the recovery `gs.Runner` that scans `Store.List()` for `StatusRunning` snapshots and compensates each (backward recovery). ⚠ **Coupled to the store seam**: with the default in-memory `MemoryStore` the scan is always empty after a restart — the key is effectively dead unless a durable Store starter (e.g. `spring.transaction.saga.store=gorm` + starter-transaction-gorm) is active. | Setting `false` with a durable store → crash-stranded sagas are NEVER compensated (silently inconsistent); setting `true` without one → no-op, no warning. |
 
 Related keys owned by OTHER modules that interact here (not this starter's surface):
-`spring.transaction.saga.store=gorm` and `spring.transaction.saga.gorm.*` belong to
-starter-transaction-saga-gorm; `spring.observability.*` to starter-otel.
+`spring.transaction.saga.store=gorm` and `spring.transaction.gorm.*` belong to
+starter-transaction-gorm; `spring.observability.*` to starter-otel.
 
 ---
 
@@ -337,11 +337,11 @@ Give ChargePayment no `Compensate` and let NotifyUser fail: the coordinator reco
 
 ### 4.3 Recovery-on-restart drill (requires durable store)
 
-1. Import starter-transaction-saga-gorm + a gorm driver starter; set
+1. Import starter-transaction-gorm + a gorm driver starter; set
    `spring.transaction.saga.store=gorm`; point the driver at a database. On boot the store
-   AutoMigrates `saga_snapshots` (fail-fast if it cannot).
+   AutoMigrates `transaction_logs` (fail-fast if it cannot).
 2. Start a saga whose step 2 Action blocks (sleep), kill -9 the process mid-step.
-3. Restart. The recovery Runner scans Pending, rebuilds steps from the StepRegistry by the
+3. Restart. The recovery Runner lists Saga logs, filters StatusRunning, rebuilds steps from the StepRegistry by the
    persisted `Method`, and compensates: the in-flight step FIRST with a nil result (its Action
    return value was never recorded — the compensator must tolerate that), then the completed
    steps in reverse. Test `TestRecoveryRunner_CompensatesPendingSaga` pins the order `!b, !a`.
@@ -367,7 +367,7 @@ Give ChargePayment no `Compensate` and let NotifyUser fail: the coordinator reco
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | Autowire error on `transaction.Coordinator` | `enabled=false`, or a condition excluded the bean | Remove the disable; a blank import is the default-on path. |
-| Compensation didn't run after a crash | In-memory default store — restart lost the log | Add saga-gorm (+`store=gorm`) or your own durable `transaction.Store` bean; `recover-on-start` alone is not enough. |
+| Compensation didn't run after a crash | In-memory default store — restart lost the log | Add starter-transaction-gorm (+`store=gorm`) or your own durable `transaction.Store` bean; `recover-on-start` alone is not enough. |
 | `saga recovery: no steps registered for method "X"` | Steps registered from a Runner / after startup, or method name drift between register and execute | Register at bean-construction time under the exact `Method` string the saga persisted. |
 | Two concurrent sagas interfere / second saga overwrites the first | No `WithSagaID` → id falls back to the method name, one log slot per method | Set the id at the edge: `transaction.WithSagaID(ctx, id)`. |
 | `StatusCompensationFailed` in results | A compensation error, or a completed step with nil `Compensate` | Inspect `Result.Errors`; make Compensate idempotent + retried (`Step.Retry`); treat leftover failed logs as ops backlog. |

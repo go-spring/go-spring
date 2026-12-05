@@ -81,6 +81,8 @@ spring.discovery.metadata.version=v1
 | `datacenter` | (空) | 注册到的 datacenter,空则用 agent 的。 |
 | `token` | (空) | ACL token。 |
 | `namespace` | (空) | Consul Enterprise namespace。 |
+| `ping` | `false` | 启动探活：列一次 catalog，agent 不可达则启动失败。 |
+| `ping-timeout` | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 |
 | `tls.enabled` | `false` | 打开共享 TLS 配置块（配合 `scheme=https`）。 |
 | `tls.ca-file` | (空) | Consul 服务端 CA 证书（自建 CA）。 |
 | `tls.cert-file` | (空) | mTLS 客户端证书；需配合 `tls.key-file`。 |

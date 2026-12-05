@@ -255,6 +255,19 @@ fixed feature set and hope it fits. So in the framework layers — `stdlib/`,
   `cloud/governance/dataplane/outbound/resilience`'s built-in strategies, and the starter archetypes all
   consume their own registries/interfaces. If a built-in can't be expressed
   through the public seam, the seam is wrong, not the built-in.
+- **A capability package ships the fake for its own seam.** An interface's
+  author owes its consumers an in-package stand-in — `cache.Memory`,
+  `lock.MemoryLocker`, `discovery.NewStaticDiscovery`, `messaging.Recorder` —
+  otherwise every consumer hand-rolls one in its own test file (the rule behind
+  `testing/fstest` and client-go's `fake`). A stand-in earns its place only
+  under three conditions: it implements a *public* seam application code
+  depends on (not an internal utility such as `connpool.Pool`, nor a
+  starter-author seam such as `redis.Terminal`); it claims only the semantics
+  it can honor — a recorder records, it does not deliver; a map is not a Redis
+  server, so backend semantics (TTL, atomicity, redelivery, connection
+  degradation) stay out of fakes and belong to the example smoke suite; and the
+  framework's own tests consume it, so the fake is verified code rather than
+  dead weight.
 - **An extension is a layer, not a table entry.** Prefer the onion: wrap the
   thing you extend (`Manager.WrapClientExecutor(inner)`, `Observe(inner Driver, ...)`,
   a middleware chain) instead of registering a name in a global map, and instead
@@ -592,6 +605,34 @@ the mechanism detail lives in the owning module's doc.
   admin-ui activation semantic = configuring `addr` activates it.
 - The "governance is call-path-independent" extension: the admission authority covers the
   unified "transparent protection per request" posture.
+
+### 6.12 Design maxims
+
+The non-obvious rules the codebase keeps converging on. Each one is a standing position,
+not a tutorial; the "why" is the precedent that makes it cheap to keep.
+
+- **A layer's state lives as long as the object it wraps; its instruments live as long as
+  the process.** State belongs to the wrapped object. OTel keys an instrument by
+  name/description/unit/kind process-wide, so a per-instance copy is invisible at best
+  and wrong for an observable gauge.
+- **The caller declares expectations; the executor writes observations back.** Declarations
+  travel by value and results go through a `*Recorder` — the same split as Kubernetes
+  spec / status. Do not mix the two in one object.
+- **Parallel roots never import each other; they decouple through a shared transport
+  (source).** Like Envoy's xDS, where each resource class is watched independently.
+  Cross-importing roots is the only way to create an import cycle here.
+- **Validate format at construction; decide semantics at runtime.** `Validate()` checks
+  that arguments are well-formed. Matching outcomes, ambiguity and shadowing are runtime
+  semantics and must not be pushed into validation.
+- **Never store a state that can be derived from the call result.** Prometheus'
+  "derive, don't report": the call result is the single source of truth, and any extra
+  state surface only goes stale under concurrency.
+- **Important means always-on; unimportant means don't build it; no on/off switch either
+  way.** Kubernetes has no switch to turn the metrics server off. A config toggle is a
+  second behaviour that must be tested and documented.
+- **Layer by what a component knows: direction, document source, or neither.**
+  Knows the direction → dataplane; knows where the document comes from → controlplane;
+  knows neither → capability. Never layer by object role.
 
 ## 7. Related Documents
 

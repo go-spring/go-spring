@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterNats
+package StarterNATS
 
 import (
 	"testing"

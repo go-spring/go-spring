@@ -8,3 +8,13 @@ services:
       ETCD_LISTEN_CLIENT_URLS: "http://0.0.0.0:2379"
     ports:
       - "127.0.0.1:2379:2379"
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    container_name: lock-etcd-jaeger
+    profiles: ["otel"]
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4317:4317"

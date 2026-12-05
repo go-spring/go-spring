@@ -1,47 +1,50 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.websocket",
-  "description": "spring.websocket.<name> holds one entry per instance; the entry's backend value selects the implementation (this schema describes backend=gorilla).",
-  "type": "object",
   "additionalProperties": {
-    "type": "object",
     "properties": {
+      "allowed-origins": {
+        "description": "AllowedOrigins is an explicit allowlist matched against the request's Origin header. Empty keeps gorilla's default same-origin policy; a single \"*\" entry accepts any origin (use with care).",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
       "backend": {
-        "type": "string",
         "const": "gorilla",
-        "description": "Selects this instance's implementation; only backend=gorilla entries belong to this starter."
+        "description": "Backend names this instance's implementation; only backend=gorilla entries are claimed by this starter.",
+        "type": "string"
       },
-      "handshakeTimeout": {
-        "type": "string",
+      "enable-compression": {
+        "default": false,
+        "type": "boolean"
+      },
+      "handshake-timeout": {
+        "default": "10s",
         "description": "Duration string, e.g. '5s', '1m', '1h'",
-        "default": "10s"
+        "type": "string"
       },
-      "readBufferSize": {
-        "type": "integer",
-        "default": 1024
-      },
-      "writeBufferSize": {
-        "type": "integer",
-        "default": 1024
-      },
-      "enableCompression": {
-        "type": "boolean",
-        "default": false
+      "read-buffer-size": {
+        "default": 1024,
+        "type": "integer"
       },
       "subprotocols": {
-        "type": "array",
+        "description": "Subprotocols lists the server's supported subprotocols in order of preference. During the handshake the first match against the client's requested protocols is negotiated; if none match, no subprotocol is selected. Empty leaves the negotiation to the caller's code.",
         "items": {
           "type": "string"
         },
-        "default": ""
+        "type": "array"
       },
-      "allowedOrigins": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        },
-        "default": ""
+      "write-buffer-size": {
+        "default": 1024,
+        "type": "integer"
       }
-    }
-  }
+    },
+    "required": [
+      "backend"
+    ],
+    "type": "object"
+  },
+  "description": "spring.websocket.\u003cname\u003e holds one entry per instance; the entry's backend value selects the implementation (this schema describes backend=gorilla).",
+  "title": "spring.websocket",
+  "type": "object"
 }

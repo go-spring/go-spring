@@ -19,7 +19,7 @@ package StarterLockEtcd
 import (
 	"time"
 
-	etcdstarter "go-spring.org/starter-etcd"
+	StarterEtcd "go-spring.org/starter-etcd"
 )
 
 // Config binds one etcd-backed distributed-lock instance under
@@ -34,7 +34,7 @@ type Config struct {
 
 	// Settings carries endpoints / username / password / dial-timeout / tls.*,
 	// bound flat beside the capability's own keys.
-	etcdstarter.Settings
+	StarterEtcd.Settings
 
 	// TTL is the lease duration attached to each acquired lock. When the
 	// holder crashes the lease expires after roughly TTL and the lock becomes
@@ -52,4 +52,10 @@ type Config struct {
 	// must not block the application from starting; connectivity problems
 	// surface on first use instead. Set true to restore fail-fast behaviour.
 	Ping bool `value:"${ping:=false}"`
+
+	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
+	// covers what ONE probe pays - dial, TLS handshake, auth and a trivial
+	// request - so raise it only for a genuinely slow handshake; a server that
+	// is not up yet is a reason to leave Ping off, not a longer wait.
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
 }

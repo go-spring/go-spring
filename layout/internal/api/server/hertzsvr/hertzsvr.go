@@ -13,7 +13,6 @@ import (
 	"github.com/cloudwego/hertz/pkg/app/server"
 	"github.com/cloudwego/hertz/pkg/protocol/consts"
 	"go-spring.org/spring/gs"
-
 	StarterHertz "go-spring.org/starter-hertz"
 )
 

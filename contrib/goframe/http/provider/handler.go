@@ -22,7 +22,7 @@ import (
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/spring/gs"
-	goframehttp "go-spring.org/starter-goframe/http"
+	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
 
 func init() {
@@ -32,7 +32,7 @@ func init() {
 	// as a gs.Server; this bean is the only wiring the application supplies —
 	// the server lifecycle, log bridge and optional metrics all live in the
 	// starter now (they used to be the deleted provider/server.go).
-	gs.Provide(func() goframehttp.ServiceRegister {
+	gs.Provide(func() StarterGoFrameHTTP.ServiceRegister {
 		return func(group *ghttp.RouterGroup) {
 			group.Bind(
 				&HelloController{},

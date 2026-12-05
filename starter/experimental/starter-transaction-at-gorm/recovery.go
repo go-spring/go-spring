@@ -19,22 +19,30 @@ package StarterTransactionATGorm
 import (
 	"context"
 	"fmt"
-	"go-spring.org/stdlib/errutil"
 	"time"
 
 	"go-spring.org/cloud/experimental/transaction/at"
 	"go-spring.org/log"
+	"go-spring.org/stdlib/errutil"
 )
 
-// recoveryRunner replays, at startup, the undo logs a crash left behind. AT is
-// two-phase: phase one commits the business data together with its undo log, and
-// phase two either drops the undo log (commit) or restores the before-image and
-// drops it (rollback). If the process dies between the phases, the undo-log rows
-// survive while the in-memory coordinator — the only record of the global
-// transaction — is gone: the transaction can never commit, so rollback is the
-// only completable outcome (Seata resolves undecided AT transactions the same
-// way). The Runner therefore scans each enrolled database's at_undo_log table
-// and replays every orphan's undo.
+// recoveryRunner resolves, at startup, the AT transactions a crash left behind.
+// AT is two-phase: phase one commits the business data together with its undo
+// log, and phase two either drops the undo log (commit) or restores the
+// before-image and drops it (rollback). If the process dies between the phases,
+// the undo-log rows survive.
+//
+// Recovery has two paths, tried in order:
+//
+//  1. The coordinator's durable log ([at.Coordinator.Recover]). When the
+//     coordinator was built with a [transaction.Store], each global transaction's
+//     branches and its commit/rollback decision were persisted. A recorded
+//     commit is replayed as commit; a recorded rollback — or no decision at all,
+//     which Seata resolves as rollback — is replayed as rollback.
+//  2. The resource-side undo-log scan below. This is the only path when no
+//     Store is configured, and it also catches undo-log rows whose global log is
+//     missing. In this starter's single-process model no transaction is in
+//     flight before Runners execute, so an orphaned undo-log row is rolled back.
 //
 // The enrolled branches come from the coordinator bean: each plugin enrolled
 // itself with [at.Coordinator.Enroll] at Initialize time (during wiring), and
@@ -42,11 +50,10 @@ import (
 // applications MUST install the plugin during bean construction (as the example
 // does), not from inside a later Runner.
 //
-// Scanning at boot is unambiguous in this starter's single-process model: no
-// transaction of this process can be in flight before Runners execute, so any
-// undo-log row found is an orphan. Sharing the database between processes is
-// outside that contract — such deployments must set
-// spring.transaction.at.recover-on-start=false and reconcile manually.
+// Sharing the database between processes is outside the single-process
+// contract; such deployments must configure a Store so the recorded decision
+// wins, or set spring.transaction.at.recover-on-start=false and reconcile
+// manually.
 type recoveryRunner struct {
 	coord at.Coordinator
 }
@@ -61,6 +68,13 @@ func newRecoveryRunner(coord at.Coordinator) *recoveryRunner {
 // leaving its undo logs in place for manual recovery, so one bad database does
 // not block the rest of the application.
 func (r *recoveryRunner) Run(ctx context.Context) error {
+	// Prefer the coordinator's durable log when one is configured: a recorded
+	// commit decision must be replayed as commit, not inferred as an orphan
+	// rollback. Without a Store this is a no-op and the resource scan below is
+	// the only recovery path.
+	if err := r.coord.Recover(ctx); err != nil {
+		log.Error(ctx, log.TagAppDef, err, "at recovery: transaction-log recovery failed (orphaned undo logs remain for the resource scan)")
+	}
 	for _, b := range r.coord.Enrolled() {
 		_ = recoverBranch(ctx, b)
 	}

@@ -18,12 +18,10 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
-	"syscall"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -38,15 +36,7 @@ import (
 // authenticator the starter builds — no external identity provider needed.
 const secret = "example-shared-secret"
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
 	// Provide a *gs.HttpServeMux whose handler is the business mux wrapped by the
 	// "api" JWT authenticator. gs registers the default HttpServeMux only when
 	// none is present, so this custom one wins and every request is authenticated
@@ -75,18 +65,10 @@ func main() {
 		return &gs.HttpServeMux{Handler: auth.Wrap(mux)}
 	}, gs.TagArg("api"))
 
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest()
-		}()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest()
+	}, "Follow the README commands in another terminal.")
 
 	// Example usage:
 	//
@@ -149,7 +131,6 @@ func runTest() {
 	}
 
 	fmt.Println("Response from server: jwt rejected missing/invalid tokens, authenticated alice, and enforced the admin authority")
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // do issues a GET and returns status and body. token, when non-empty, is sent

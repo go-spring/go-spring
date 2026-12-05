@@ -5,11 +5,10 @@
 package user
 
 import (
-	"context"
-
 	"GS_PROJECT_MODULE/idl/goframe-grpc/pb"
 	"GS_PROJECT_MODULE/internal/api/controller/user/converter"
 	"GS_PROJECT_MODULE/internal/application/user"
+	"context"
 )
 
 // GoframeGrpcUserController adapts goframe gRPC user rpcs to the user

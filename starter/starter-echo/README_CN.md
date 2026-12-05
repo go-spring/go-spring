@@ -35,12 +35,12 @@ spring.http.server.enabled=false
 spring.echo.server.addr=:8002
 
 # 超时（readTimeout 兼作 ReadHeaderTimeout）。
-spring.echo.server.readTimeout=5s
-spring.echo.server.writeTimeout=5s
-spring.echo.server.idleTimeout=60s
+spring.echo.server.read-timeout=5s
+spring.echo.server.write-timeout=5s
+spring.echo.server.idle-timeout=60s
 
 # 请求体大小上限（字节，0 表示不限制）。
-spring.echo.server.maxBodySize=1048576
+spring.echo.server.max-body-size=1048576
 
 # 可选的、由 starter 提供的存活探针端点。
 spring.echo.server.health.enabled=true
@@ -50,7 +50,7 @@ spring.echo.server.health.path=/healthz
 spring.echo.server.tls.enabled=false
 spring.echo.server.tls.cert-file=
 spring.echo.server.tls.key-file=
-spring.echo.server.tls.ca-file==# 可选：配置后强制校验该 CA 签发的客户端证书（mTLS）。
+spring.echo.server.tls.ca-file=# 可选：配置后强制校验该 CA 签发的客户端证书（mTLS）。
 
 # 内置中间件。Recovery、RequestID 默认开启；
 # CORS、Gzip、SecureHeaders 默认关闭，按需开启（见"内置中间件"）。
@@ -58,7 +58,7 @@ spring.echo.server.middleware.recovery.enabled=true
 spring.echo.server.middleware.requestId.enabled=true
 spring.echo.server.middleware.observability.enabled=true
 spring.echo.server.middleware.cors.enabled=false
-spring.echo.server.middleware.cors.allowedOrigins=
+spring.echo.server.middleware.cors.allowed-origins=
 spring.echo.server.middleware.gzip.enabled=false
 spring.echo.server.middleware.gzip.level=5
 spring.echo.server.middleware.secureHeaders.enabled=false
@@ -104,12 +104,12 @@ starter 在应用的 `RouterRegister` 执行**之前**，按固定顺序在 `*ec
 |---|---|---|---|
 | `recovery` | 开 | `middleware.Recover()`（starter 接缝） | 捕获请求 goroutine 的 panic；关闭可能导致进程崩溃。 |
 | `loadtest` | 开 | 自实现 | 请求携带 `X-Traffic`（可配置）标记头时给请求 context 打标，下游可通过 `traffic.IsLoadTest` 分流。 |
-| `requestId` | 开 | `middleware.RequestID()` | 生成/透传 `X-Request-Id`，同时写入请求 context（见 `RequestIDFromContext`）。 |
+| `request-id` | 开 | `middleware.RequestID()` | 生成/透传 `X-Request-Id`，同时写入请求 context（见 `RequestIDFromContext`）。 |
 | `observability` | 开 | resilience 发射点 | 请求的 span、HTTP 族指标与访问日志。链路里不装任何东西：admission 中间件**声明**请求，执行器发信号。关掉不会让服务静默 —— 请求落到 `resilience.server.*` + 一行 resilience tag 日志。 |
-| `tracing` / `metrics` / `accessLog` | 开 | LEGACY | 保留可绑定，但按信号的粒度已合并（三者是一组），任一为 false 即整组关闭并告警一次。改用 `observability.enabled`。 |
-| `cors` | 关 | `middleware.CORS()` | 没有安全的通用默认值，需显式配置 `allowedOrigins`（或开发期用 `allowAllOrigins`）。 |
+| `tracing` / `metrics` / `access-log` | 开 | LEGACY | 保留可绑定，但按信号的粒度已合并（三者是一组），任一为 false 即整组关闭并告警一次。改用 `observability.enabled`。 |
+| `cors` | 关 | `middleware.CORS()` | 没有安全的通用默认值，需显式配置 `allowed-origins`（或开发期用 `allow-all-origins`）。 |
 | `gzip` | 关 | `middleware.Gzip()` | `level`（1-9，-1=默认）。 |
-| `secureHeaders` | 关 | `middleware.Secure()` | `X-Content-Type-Options`/`X-Frame-Options`/`Referrer-Policy`；HSTS 仅在启用 TLS 时生效。 |
+| `secure-headers` | 关 | `middleware.Secure()` | `X-Content-Type-Options`/`X-Frame-Options`/`Referrer-Policy`；HSTS 仅在启用 TLS 时生效。 |
 | 请求体限制 | `maxBodySize>0` 时开 | `middleware.BodyLimit()` | 位于链内，超限的 413 会像普通响应一样被记录。 |
 
 顺序（最外层在前）：`LoadTest -> Recovery -> RequestID -> Tracing -> Metrics -> AccessLog

@@ -66,16 +66,16 @@ func init() {
 
 ```properties
 spring.http.server.addr=:9797
-spring.http.server.readTimeout=0
-spring.http.server.writeTimeout=0
-spring.http.server.idleTimeout=0
+spring.http.server.read-timeout=0
+spring.http.server.write-timeout=0
+spring.http.server.idle-timeout=0
 
 spring.websocket.ws.backend=coder
 spring.websocket.ws.subprotocols=echo.v1
-spring.websocket.ws.insecureSkipVerify=false
-spring.websocket.ws.originPatterns=chat.example.com
-spring.websocket.ws.compressionMode=1
-spring.websocket.ws.compressionThreshold=0
+spring.websocket.ws.insecure-skip-verify=false
+spring.websocket.ws.origin-patterns=chat.example.com
+spring.websocket.ws.compression-mode=1
+spring.websocket.ws.compression-threshold=0
 ```
 
 ---
@@ -114,10 +114,10 @@ gs.Run()
 |-----|------|--------|-------------|----------|
 | `backend` | string | — | **必填**；必须为 `coder`。 | 缺失/错误 → 不认领；缺失 backend 是绑定错误。 |
 | `subprotocols` | []string | — | coder 选择服务端列表中第一个客户端也请求的协议。 | 不匹配 → 无子协议。 |
-| `insecureSkipVerify` | bool | `false` | 跳过 coder 的 Origin 校验。 | 仅测试用；生产不安全。 |
-| `originPatterns` | []string | — | 允许的 Origin 模式。 | 未匹配的来源 403。 |
-| `compressionMode` | int | `0` | coder 的压缩模式。 | 越高越省流量、越费 CPU。 |
-| `compressionThreshold` | int | `0` | 触发压缩的最小载荷。 | 0 表示全部压缩。 |
+| `insecure-skip-verify` | bool | `false` | 跳过 coder 的 Origin 校验。 | 仅测试用；生产不安全。 |
+| `origin-patterns` | []string | — | 允许的 Origin 模式。 | 未匹配的来源 403。 |
+| `compression-mode` | int | `0` | coder 的压缩模式。 | 越高越省流量、越费 CPU。 |
+| `compression-threshold` | int | `0` | 触发压缩的最小载荷。 | 0 表示全部压缩。 |
 
 能力未建模的选项请注入原始 `*coder.websocket.AcceptOptions` bean（同名）并自行调用
 `websocket.Accept`。
@@ -140,7 +140,7 @@ cd example && ./check.sh      # 自断言冒烟
 | 症状 | 可能原因 | 处置 |
 |------|---------|------|
 | 连接约 5s/60s 后断开 | HTTP server 超时 | 清零 `spring.http.server.*Timeout`。 |
-| 浏览器 403 | Origin 不匹配 `originPatterns` | 加模式，或测试时关闭校验。 |
+| 浏览器 403 | Origin 不匹配 `origin-patterns` | 加模式，或测试时关闭校验。 |
 | 子协议为空 | 客户端/服务端列表无交集 | 对齐列表。 |
 | 条目未被认领 | `backend` 缺失或不是 `coder` | 设 `backend=coder`。 |
 | 需要未建模的选项 | 如自定义压缩调优 | 注入原始 `*coder.websocket.AcceptOptions` bean。 |
@@ -160,5 +160,5 @@ cd example && ./check.sh      # 自断言冒烟
 
 1. 兄弟 starter `starter-websocket-gorilla` 使用同一 `spring.websocket` 命名空间 +
    `backend=gorilla`；一个条目只属于一个后端。
-2. `insecureSkipVerify` 是测试用的明确逃生口，不能成为生产默认。
+2. `insecure-skip-verify` 是测试用的明确逃生口，不能成为生产默认。
 3. 暂无观测。

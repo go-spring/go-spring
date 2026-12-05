@@ -63,7 +63,7 @@ gs.Provide(&Handler{}).Export(gs.As[messaging.Handler]())
 
 starter 不再提供共享的包装 bean。pull consumer、顺序消费、事务等本抽象未建模的能力，
 请自行构造 SDK 对象（`rocketmq.NewProducer` / `rocketmq.NewPushConsumer`），或注入
-`StarterRocketmq.Driver` bean 调用 `CreateProducer` / `CreatePushConsumer`。
+`StarterRocketMQ.Driver` bean 调用 `CreateProducer` / `CreatePushConsumer`。
 这类对象不受本 starter 的治理与可观测包裹。
 
 ## 说明

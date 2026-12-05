@@ -26,10 +26,17 @@ import (
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("hertz",
+		starter.Kind("hertz"),
+		starter.Claims("${spring.hertz.server}", ""),
+		starter.Config[Config](),
+	)
 	gs.Provide(
 		NewSimpleHertzServer,
 		gs.IndexArg(1, gs.TagArg("${spring.hertz.server}")),

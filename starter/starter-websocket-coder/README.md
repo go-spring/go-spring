@@ -34,10 +34,10 @@ import _ "go-spring.org/starter-websocket-coder"
 ```properties
 spring.websocket.ws.backend=coder
 spring.websocket.ws.subprotocols=echo.v1
-spring.websocket.ws.insecureSkipVerify=false
-spring.websocket.ws.originPatterns=chat.example.com
-spring.websocket.ws.compressionMode=0
-spring.websocket.ws.compressionThreshold=0
+spring.websocket.ws.insecure-skip-verify=false
+spring.websocket.ws.origin-patterns=chat.example.com
+spring.websocket.ws.compression-mode=0
+spring.websocket.ws.compression-threshold=0
 ```
 
 ### 3. Mount WebSocket routes on an HTTP server
@@ -78,9 +78,9 @@ Because WebSocket connections are long-lived, disable the HTTP server's
 read/write timeouts so they are not cut mid-stream:
 
 ```properties
-spring.http.server.readTimeout=0
-spring.http.server.writeTimeout=0
-spring.http.server.idleTimeout=0
+spring.http.server.read-timeout=0
+spring.http.server.write-timeout=0
+spring.http.server.idle-timeout=0
 ```
 
 ## Raw options (escape hatch)
@@ -96,10 +96,10 @@ coder-specific tuning the capability does not model.
 | --- | --- | --- |
 | `backend` | (required) | Must be `coder`; selects this implementation. |
 | `subprotocols` | `` | Advertised subprotocols. |
-| `insecureSkipVerify` | `false` | Skip the library's Origin verification (testing only). |
-| `originPatterns` | `` | Allowed Origin patterns. |
-| `compressionMode` | `0` | coder's compression mode. |
-| `compressionThreshold` | `0` | Minimum payload size for compression. |
+| `insecure-skip-verify` | `false` | Skip the library's Origin verification (testing only). |
+| `origin-patterns` | `` | Allowed Origin patterns. |
+| `compression-mode` | `0` | coder's compression mode. |
+| `compression-threshold` | `0` | Minimum payload size for compression. |
 
 ## Core Features
 

@@ -58,14 +58,14 @@ import (
     "google.golang.org/grpc"
     "go-spring.org/log"
     "go-spring.org/spring/gs"
-    StarterGrpc "go-spring.org/starter-grpc"
+    "go-spring.org/starter-grpc-server"
     "demo/idl/proto"
 )
 
 func init() {
     // The application provides exactly ONE ServiceRegister bean. The starter owns
     // the *grpc.Server and its lifecycle; you register services on what it hands you.
-    gs.Provide(func(c *Controller) StarterGrpc.ServiceRegister {
+    gs.Provide(func(c *Controller) StarterGRPCServer.ServiceRegister {
         return func(svr *grpc.Server) {
             proto.RegisterEchoServiceServer(svr, &Controller{})
         }
@@ -92,13 +92,13 @@ func (c *Controller) Echo(ctx context.Context, req *proto.EchoRequest) (*proto.E
 gs.Provide(func() grpc.UnaryServerInterceptor { return authGuard })
 
 conn, err := grpc.NewClient(
-    StarterGrpc.Scheme+":///echo-service", // gsdiscovery:///<service> via default backend
+    StarterGRPCServer.Scheme+":///echo-service", // gsdiscovery:///<service> via default backend
     grpc.WithTransportCredentials(insecure.NewCredentials()),
-    grpc.WithDefaultServiceConfig(StarterGrpc.LoadBalancingConfig(loadbalance.RoundRobin)),
+    grpc.WithDefaultServiceConfig(StarterGRPCServer.LoadBalancingConfig(loadbalance.RoundRobin)),
 )
 // consistent-hash affinity / zone affinity per call:
-ctx = StarterGrpc.WithHashKey(ctx, req.UserId)
-ctx = StarterGrpc.WithZone(ctx, "zone-a")
+ctx = StarterGRPCServer.WithHashKey(ctx, req.UserId)
+ctx = StarterGRPCServer.WithZone(ctx, "zone-a")
 ```
 
 **conf/app.properties** — the complete commented surface:
@@ -110,9 +110,9 @@ spring.http.server.enabled=false
 spring.grpc.server.addr=:9494
 
 # Size/concurrency caps (0 keeps the grpc-go default).
-spring.grpc.server.maxRecvMsgSize=4194304
-spring.grpc.server.maxSendMsgSize=4194304
-spring.grpc.server.maxConcurrentStreams=100
+spring.grpc.server.max-recv-msg-size=4194304
+spring.grpc.server.max-send-msg-size=4194304
+spring.grpc.server.max-concurrent-streams=100
 
 # Server-side keepalive enforcement (keepalive.ServerParameters).
 spring.grpc.server.keepalive.time=2h
@@ -136,7 +136,7 @@ spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.trace.insecure=true
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 
 # --- governance (admission + fault; hot-reloaded from this file) --------------
 # (the file source is wired in source.go; no property key)
@@ -265,7 +265,7 @@ Rationale (from the source comments, verified):
   (named backend). The resolver seeds an initial snapshot before watching, so the first RPC does
   not race an empty address list.
 - Select a strategy purely via service config: `grpc.WithDefaultServiceConfig(
-  StarterGrpc.LoadBalancingConfig(strategy))`. Balancer names are `gs_round_robin`, `gs_least_conn`,
+  StarterGRPCServer.LoadBalancingConfig(strategy))`. Balancer names are `gs_round_robin`, `gs_least_conn`,
   `gs_consistent_hash`, `gs_weighted`, `gs_zone_aware`. They are pre-registered in init and
   start with suspension DISABLED; configure it once for all of them with a governance rule —
   `spring.governance.client.loadbalance.request-failures` / `.suspend-for` (they resolve under the
@@ -293,12 +293,12 @@ All keys under `spring.grpc.server.*`. Reconciled with
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `addr` | string | — | **Activation key** (required). Listen address; also the resilience service suffix (`grpc:{addr}`) and the only instance discriminator. | Missing → whole starter silently inactive; ServiceRegister bean then fails the container. |
-| `connectionTimeout` | duration | 0 | `grpc.ConnectionTimeout` when >0. | 0 = grpc-go default. |
-| `maxRecvMsgSize` / `maxSendMsgSize` | int | 0 | Bytes; applied when >0. | Too low → `ResourceExhausted` (grpc's "received message larger than max") on large payloads, per-RPC not at boot. |
-| `maxConcurrentStreams` | uint32 | 0 | Per-connection cap. | 0 = grpc-go default (unlimited-ish). |
+| `connection-timeout` | duration | 0 | `grpc.ConnectionTimeout` when >0. | 0 = grpc-go default. |
+| `max-recv-msg-size` / `max-send-msg-size` | int | 0 | Bytes; applied when >0. | Too low → `ResourceExhausted` (grpc's "received message larger than max") on large payloads, per-RPC not at boot. |
+| `max-concurrent-streams` | uint32 | 0 | Per-connection cap. | 0 = grpc-go default (unlimited-ish). |
 | `keepalive.time` | duration | 0 | `keepalive.ServerParameters.Time`. ⚠ the whole block is applied only if ANY of the four values >0; a lone `keepalive.timeout` silently brings defaults for the rest. | Aggressive `time` + clients that ping less often → GOAWAY storms. |
 | `keepalive.timeout` | duration | 0 | `ServerParameters.Timeout`. | |
-| `keepalive.maxConnectionIdle` / `maxConnectionAge` | duration | 0 | Connection lifecycle bounds. | |
+| `keepalive.maxConnectionIdle` / `max-connection-age` | duration | 0 | Connection lifecycle bounds. | |
 | `tls.enabled` | bool | false | `credentials.NewTLS(TLS.BuildServer())`. | Expecting plaintext on a TLS port → handshake failures. |
 | `tls.cert-file` / `tls.key-file` | string | — | Key pair for the server cert. ⚠ both needed together once `tls.enabled`. | Boot error "build TLS" from `Run`. |
 | `tls.ca-file` | string | — | **Server-side this means mTLS**: sets ClientCAs + `RequireAndVerifyClientCert` (security.BuildServer). | Setting it casually → all clients without certs rejected. |
@@ -330,7 +330,7 @@ Streams: `rpc.server.stream_count`, `rpc.server.stream.duration`. Duration/count
 `rpc.grpc.status_code` = e.g. `OK`, `ResourceExhausted`.
 
 ```bash
-curl -s :9090/metrics | grep -E 'rpc_server_request_(duration|count)|active_requests'
+curl -s :9464/metrics | grep -E 'rpc_server_request_(duration|count)|active_requests'
 ```
 
 Spans (tracing.go): name = FullMethod; `rpc.system=grpc`, `rpc.service` (from the path),
@@ -393,7 +393,7 @@ the shared goutil panic chain (`goutil.ReportPanic`) — visible in log and span
 | Config for interceptors ignored | Wrong prefix: it's `observer.*`, not `interceptor.*` (example-otel's conf has this dead key) | Use `spring.grpc.server.observer.tracing/metrics.enabled`. |
 | Clients rejected at TLS handshake with cert errors | `tls.ca-file` set — that enables **mTLS** (`RequireAndVerifyClientCert`) | Remove it for one-way TLS, or issue client certs. |
 | Everything works, no fault/admission effect | governance not wired in — no policy-root bean in the container, seams yield pass-through | Configure a rules source: Provide a source.Source[governance.Config] from your source starter (see the example's source.go). |
-| `ResourceExhausted` "received message larger than max" | `maxRecvMsgSize` below payload | Raise the cap. |
+| `ResourceExhausted` "received message larger than max" | `max-recv-msg-size` below payload | Raise the cap. |
 | Stream RPCs bypass rate limit | Admission is unary-only by design | Guard streams with a user stream-interceptor bean (injected as grpc.StreamServerInterceptor). |
 | GOAWAY / connection churn | Aggressive `keepalive.time` vs client ping rate | grpc keepalive semantics; relax server params. |
 | LB client: `ErrNoSubConnAvailable` at startup | Discovery backend missing / no healthy endpoints; or unknown balancer name in service config | Register the backend bean (a named discovery.Discovery bean) and use `BalancerName`/`LoadBalancingConfig`. |

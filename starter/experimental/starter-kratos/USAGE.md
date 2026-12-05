@@ -75,13 +75,13 @@ import (
     v1 "demo/idl/helloworld/v1"
     "go-spring.org/log"
     "go-spring.org/spring/gs"
-    kratosgrpc "go-spring.org/starter-kratos/grpc"
+    "go-spring.org/starter-kratos/grpc"
 )
 
 func init() {
     // Provide exactly ONE ServiceRegister bean. The starter owns the kratos.App
     // and the transport server; you bind your generated RegisterXxxServer here.
-    gs.Provide(func() kratosgrpc.ServiceRegister {
+    gs.Provide(func() StarterKratosGRPC.ServiceRegister {
         return func(s *kgrpc.Server) error {
             v1.RegisterGreeterServer(s, &GreeterService{})
             return nil
@@ -302,17 +302,17 @@ else is forwarded as structured fields.
 
 | Bean | Type | Notes |
 |------|------|-------|
-| HTTP server | `*StarterKratosHttp.HttpServer`, exported as `gs.Server` | Wraps the `kratos.App`; created only when `spring.kratos.http.server.addr` is set. |
-| gRPC server | `*StarterKratosGrpc.GrpcServer`, exported as `gs.Server` | Same for the grpc prefix. |
-| WS server | `*StarterKratosWs.WsServer`, exported as `gs.Server` | Same for the ws prefix. |
+| HTTP server | `*StarterKratosHTTP.HttpServer`, exported as `gs.Server` | Wraps the `kratos.App`; created only when `spring.kratos.http.server.addr` is set. |
+| gRPC server | `*StarterKratosGRPC.GrpcServer`, exported as `gs.Server` | Same for the grpc prefix. |
+| WS server | `*StarterKratosWS.WsServer`, exported as `gs.Server` | Same for the ws prefix. |
 
 ### 4.2 Bean you must provide (per family)
 
 | Family | Bean type | Typical body |
 |--------|-----------|--------------|
-| http | `StarterKratosHttp.ServiceRegister = func(hs *khttp.Server) error` | `v1.RegisterGreeterHTTPServer(hs, svc)` |
-| grpc | `StarterKratosGrpc.ServiceRegister = func(gs *kgrpc.Server) error` | `v1.RegisterGreeterServer(gs, svc)` |
-| ws | `StarterKratosWs.ServiceRegister = func(ws *kws.Server) error` | `kws.RegisterServerMessageHandler(ws, msgType, handler)` |
+| http | `StarterKratosHTTP.ServiceRegister = func(hs *khttp.Server) error` | `v1.RegisterGreeterHTTPServer(hs, svc)` |
+| grpc | `StarterKratosGRPC.ServiceRegister = func(gs *kgrpc.Server) error` | `v1.RegisterGreeterServer(gs, svc)` |
+| ws | `StarterKratosWS.ServiceRegister = func(ws *kws.Server) error` | `kws.RegisterServerMessageHandler(ws, msgType, handler)` |
 
 The autowire is non-nullable: zero beans → container failure; two beans of the same type →
 ambiguity failure. Exactly one per family. The starter never learns your service types —

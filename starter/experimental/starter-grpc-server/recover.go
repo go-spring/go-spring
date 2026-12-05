@@ -24,7 +24,7 @@
 // observed — the same placement rationale the inbound guard's fault stage
 // follows for injected errors.
 
-package StarterGrpcServer
+package StarterGRPCServer
 
 import (
 	"context"

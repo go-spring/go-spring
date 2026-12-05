@@ -31,22 +31,19 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	_ "go-spring.org/starter-config-etcd"
 	"go-spring.org/stdlib/errutil"
 	clientv3 "go.etcd.io/etcd/client/v3"
-
 	// Blank-import registers the "etcd" config provider, consumable via
 	// spring.config.import with live hot-reload.
-	_ "go-spring.org/starter-config-etcd"
 )
 
 const (
@@ -60,17 +57,7 @@ type Demo struct {
 	Message gs.Dync[string] `value:"${demo.message:=none}"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
 	demoBean := gs.Provide(&Demo{}).Export(gs.As[gs.Rooter]())
 	demo := demoBean.Interface().(*Demo)
 	// Print on every change so a manual run (-manual) can watch the hot-reload
@@ -81,17 +68,10 @@ func main() {
 		}
 	})
 
-	if !*manual {
-		go func() {
-			time.Sleep(500 * time.Millisecond)
-			runTest(demo)
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest(demo)
+	}, "Follow the README commands in another terminal.")
 }
 
 func runTest(d *Demo) {
@@ -111,7 +91,6 @@ func runTest(d *Demo) {
 	for time.Now().Before(deadline) {
 		if got := d.Message.Value(); got == want {
 			fmt.Println("hot-reload observed:", got)
-			syscall.Kill(os.Getpid(), syscall.SIGTERM)
 			return
 		}
 		time.Sleep(200 * time.Millisecond)

@@ -22,16 +22,22 @@ import (
 
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
-
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 	"golang.org/x/oauth2/clientcredentials"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("oauth2-client",
+		starter.Kind("oauth2"),
+		starter.Claims("${spring.oauth2.client}", ""),
+		starter.Config[Config](),
+	)
 	// Register multiple OAuth2 client-credentials HTTP clients as a group.
 	// Each instance is created from the configuration under "${spring.oauth2.client}",
 	// allowing several downstream services (each with its own credentials) to be

@@ -18,23 +18,20 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/lock"
 	"go-spring.org/cloud/scheduling"
 	"go-spring.org/spring/gs"
-
+	_ "go-spring.org/starter-scheduler"
 	// Blank-import the scheduler starter: it registers a gs.Server that
 	// collects every *scheduling.Job bean and drives it. No network port is
 	// opened — it is a global/infrastructure starter.
-	_ "go-spring.org/starter-scheduler"
 )
 
 // Fire counters, incremented by the jobs so the smoke test can assert that each
@@ -45,8 +42,6 @@ var (
 	lockedCount atomic.Int64 // fixed-rate job guarded by a lock
 	reportCount atomic.Int64 // struct job with dependency injection
 )
-
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
 
 // The no-dependency jobs: each constructor returns a cloud scheduling.Job —
 // the only job type there is. Trivial work is an inline closure; a struct is
@@ -120,13 +115,6 @@ func (w *reportWork) run(ctx context.Context) error {
 }
 
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
 	// Every job is a bean of the cloud type *scheduling.Job, registered with
 	// gs.Provide so the container resolves its constructor's dependencies. No
 	// Export is needed: the starter collects beans of exactly this type. The
@@ -151,21 +139,13 @@ func main() {
 	gs.Provide(lock.NewMemoryLocker()).Name("memory").Export(gs.As[lock.Locker]()).
 		Destroy(func(l *lock.MemoryLocker) { _ = l.Close() })
 
-	if !*manual {
+	gs.RunSmoke(func() {
 		// Give readiness a moment to trigger and the scheduler to fire a few times.
 		// This must run alongside gs.Run() below, not before it: the container — and
 		// so the scheduler — has not started until gs.Run() is called.
-		go func() {
-			time.Sleep(1500 * time.Millisecond)
-			runTest()
-		}()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+		time.Sleep(1500 * time.Millisecond)
+		runTest()
+	}, "Follow the README commands in another terminal.")
 }
 
 func runTest() {
@@ -195,7 +175,7 @@ func runTest() {
 	}
 
 	fmt.Println("starter-scheduler smoke test passed")
-	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	verifyObservability()
 }
 
 // init sets the working directory of the application to the directory

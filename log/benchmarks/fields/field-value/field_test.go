@@ -17,11 +17,10 @@
 package field_value
 
 import (
+	"benchmark-fields/encoder"
 	"bytes"
 	"fmt"
 	"testing"
-
-	"benchmark-fields/encoder"
 )
 
 type bools []bool

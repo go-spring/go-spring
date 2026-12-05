@@ -25,12 +25,11 @@ package StarterAsynq
 import (
 	"context"
 
+	"github.com/hibiken/asynq"
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	observability "go-spring.org/cloud/governance/dataplane/outbound/observe"
 	"go-spring.org/cloud/traffic"
-
-	"github.com/hibiken/asynq"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 )

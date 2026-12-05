@@ -1,33 +1,16 @@
 #!/usr/bin/env bash
 #
-# Smoke test for starter-elasticsearch. Brings up a local Elasticsearch via
-# docker compose, runs the example (which self-asserts and exits non-zero on
-# failure), then tears the container down. Skipped gracefully when docker is
-# unavailable.
+# Smoke test for starter-elasticsearch. Brings up Elasticsearch via docker
+# compose, runs the base profile, then adds Jaeger and runs the "otel" profile.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-
-if ! command -v docker >/dev/null 2>&1; then
-    echo "WARNING: docker not found — skipping"
-    exit 0
-fi
-
-# Prefer the compose v2 plugin, fall back to the standalone docker-compose.
-if docker compose version >/dev/null 2>&1; then
-    compose() { docker compose "$@"; }
-elif command -v docker-compose >/dev/null 2>&1; then
-    compose() { docker-compose "$@"; }
-else
-    echo "WARNING: docker compose not available — skipping"
-    exit 0
-fi
-
-trap 'compose down -v >/dev/null 2>&1 || true' EXIT
-compose up -d
+source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
+smoke_require_docker --profile otel
+compose up -d elasticsearch
 
 # Wait for Elasticsearch to answer on its HTTP port (up to 120s; ES is slow to boot).
-echo "== waiting for the service to be ready =="
+echo "== waiting for elasticsearch to be ready =="
 for _ in $(seq 1 120); do
     if curl -fsS http://127.0.0.1:9200 >/dev/null 2>&1; then
         break
@@ -35,18 +18,8 @@ for _ in $(seq 1 120); do
     sleep 1
 done
 
-echo "== example boot =="
-go run . &
-pid=$!
-( sleep 60; kill -9 "${pid}" 2>/dev/null ) &
-watchdog=$!
-rc=0
-wait "${pid}" 2>/dev/null || rc=$?
-kill "${watchdog}" 2>/dev/null || true
-wait "${watchdog}" 2>/dev/null || true
-if [ "${rc}" -ne 0 ]; then
-    echo "== FAILED ==" >&2
-    exit "${rc}"
-fi
+smoke_run_go_example 60
+compose up -d jaeger
+smoke_wait_tcp 127.0.0.1 16686
+GS_SPRING_PROFILES_ACTIVE=otel smoke_run_go_example 60
 echo "== OK =="
-exit 0

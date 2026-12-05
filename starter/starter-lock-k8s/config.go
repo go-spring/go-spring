@@ -17,9 +17,8 @@
 package StarterLockK8s
 
 import (
+	StarterK8s "go-spring.org/starter-k8s"
 	"k8s.io/client-go/kubernetes"
-
-	k8sstarter "go-spring.org/starter-k8s"
 )
 
 // Config binds one Kubernetes-Lease-backed distributed-lock instance under
@@ -42,7 +41,7 @@ type Config struct {
 
 	// Settings carries `kubeconfig` (path to a kubeconfig file; empty uses the
 	// in-cluster ServiceAccount config), bound flat.
-	k8sstarter.Settings
+	StarterK8s.Settings
 
 	// KeyPrefix is prepended to every lock key to form the Lease object name so
 	// multiple applications can share one namespace without colliding. The
@@ -55,5 +54,5 @@ type Config struct {
 // is empty, otherwise from the kubeconfig file. It is built eagerly at startup
 // so a missing ServiceAccount or bad kubeconfig fails fast.
 func buildClient(c Config) (kubernetes.Interface, error) {
-	return k8sstarter.NewClientset(c.Settings)
+	return StarterK8s.NewClientset(c.Settings)
 }

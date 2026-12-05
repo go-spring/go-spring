@@ -17,6 +17,8 @@
 package gormcore
 
 import (
+	"context"
+
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
@@ -56,6 +58,11 @@ type Options struct {
 	// Baseline is this DB's static timeout/retry baseline, threaded from the
 	// Spec's embedded [resilience.TimeoutRetry] via [WithBaseline].
 	Baseline resilience.TimeoutRetry
+
+	// NoRetryWhen is the per-DB retry guard threaded from [Spec.NoRetryWhen]
+	// to [gormresilience.ApplyCallbacks]: asked with each statement's context,
+	// a true answer makes that statement run once.
+	NoRetryWhen func(context.Context) bool
 }
 
 // DB is the wrapper bean gorm clients are injected as, shared verbatim by every
@@ -125,8 +132,16 @@ func Open(dialector gorm.Dialector, pool PoolConfig, opt Options) (*DB, error) {
 	// manager resolves the backing executor lazily, on each Execute, so this call
 	// order relative to the center's wiring is irrelevant, and the fault
 	// injector is nil-safe (a transparent pass-through with no injector).
-	o.exec = opt.Center.ExecutorFor(o.engine, o.serviceLabel, opt.Picker, opt.Baseline)
-	if err := gormresilience.ApplyCallbacks(o.DB, o.exec, o.serviceLabel, opFor); err != nil {
+	// Options.Picker is a typed pointer so a dialect can leave it nil for a
+	// fixed address; the runtime takes an interface, where a typed nil is NOT
+	// nil and would wrap an unarmed chain that panics on the first pick.
+	// Normalise here, at the boundary.
+	var picker loadbalance.Picker
+	if opt.Picker != nil {
+		picker = opt.Picker
+	}
+	o.exec = opt.Center.ExecutorFor(o.engine, o.serviceLabel, picker, opt.Baseline)
+	if err := gormresilience.ApplyCallbacks(o.DB, o.exec, o.serviceLabel, opFor, gormresilience.NoRetryWhen(opt.NoRetryWhen)); err != nil {
 		_ = closeSQL(db)
 		return nil, errutil.Explain(err, "gorm resilience")
 	}

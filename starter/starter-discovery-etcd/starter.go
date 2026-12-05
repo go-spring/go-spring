@@ -52,12 +52,19 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
-	etcdstarter "go-spring.org/starter-etcd"
+	"go-spring.org/spring/starter"
+	StarterEtcd "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("discovery-etcd",
+		starter.Kind("discovery"),
+		starter.Claims("${spring.discovery.etcd}", ""),
+		starter.Config[EtcdConfig](),
+	)
 	// One NAMED bean per block under ${spring.discovery.etcd.<name>}: the bean
 	// name "etcd.<name>" is the label a client starter cites to pick this
 	// backend for discovery, and the discovery registration core collects the same
@@ -72,6 +79,7 @@ func init() {
 			}
 			r.Provide(newEtcdBackend,
 				gs.IndexArg(0, gs.ValueArg(c)),
+				gs.IndexArg(1, gs.ValueArg(name)),
 			).Name("etcd."+name).
 				Export(gs.As[discovery.Discovery](), gs.As[discovery.Registry]()).
 				Destroy((*etcdBackend).Close).Caller(1)
@@ -131,7 +139,7 @@ type etcdBackend struct {
 	// only the narrow seams (client.go); the control-plane calls that have no
 	// behaviour worth faking — the health probe's Status and the bean
 	// destructor's Close — stay here, on the real client.
-	cli *etcdstarter.Client
+	cli *StarterEtcd.Client
 
 	// endpoints is the block's dial list; kept for the health probe, which
 	// targets the first endpoint.
@@ -152,13 +160,17 @@ func newEtcdBackend(c EtcdConfig, name string, discFactory discovery.ObserverFac
 	if len(c.Endpoints) == 0 {
 		return nil, errutil.Explain(nil, "discovery-etcd: endpoints is required")
 	}
-	cli, err := etcdstarter.New(c.Settings)
+	cli, err := StarterEtcd.New(c.Settings)
 	if err != nil {
 		log.Error(context.Background(), starterTag, err, "create etcd client failed", log.Strings("endpoints", c.Endpoints))
 		return nil, errutil.Explain(err, "discovery-etcd: failed to create etcd client")
 	}
 	if c.Ping {
-		if err := cli.Probe(context.Background(), c.Endpoints[0], c.DialTimeout); err != nil {
+		// The probe honors the ctx it is given; the budget is this entry's own
+		// `ping-timeout`, never a number of the starter's own.
+		ctx, cancel := context.WithTimeout(context.Background(), c.PingTimeout)
+		defer cancel()
+		if err := cli.Probe(ctx, c.Endpoints[0]); err != nil {
 			_ = cli.Close()
 			return nil, err
 		}

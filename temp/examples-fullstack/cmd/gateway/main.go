@@ -28,18 +28,16 @@ package main
 
 import (
 	"fmt"
+	"fullstack/internal/consuldisc"
 	"os"
 	"path/filepath"
 	"runtime"
 
 	"go-spring.org/spring/gs"
-
-	"fullstack/internal/consuldisc"
-
-	// The gateway server + route table, plus observability.
 	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-gateway"
 	_ "go-spring.org/starter-otel"
+	// The gateway server + route table, plus observability.
 )
 
 // discoveryName is the cloud/discovery key the gateway's

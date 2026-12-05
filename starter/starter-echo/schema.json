@@ -1,210 +1,251 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.echo.server",
-  "type": "object",
   "properties": {
     "addr": {
+      "minLength": 1,
       "type": "string"
     },
-    "readTimeout": {
-      "type": "string",
-      "description": "Duration string, e.g. '5s', '1m', '1h'",
-      "default": "5s"
-    },
-    "writeTimeout": {
-      "type": "string",
-      "description": "Duration string, e.g. '5s', '1m', '1h'",
-      "default": "5s"
-    },
-    "idleTimeout": {
-      "type": "string",
-      "description": "Duration string, e.g. '5s', '1m', '1h'",
-      "default": "60s"
-    },
-    "maxBodySize": {
-      "type": "integer",
-      "default": 0
-    },
-    "tls": {
-      "type": "object"
+    "enabled": {
+      "default": true,
+      "description": "Enabled gates the server (enabled, default true) — the starter convention: the switch opts OUT, the addr key below opts IN.",
+      "type": "boolean"
     },
     "health": {
-      "type": "object",
       "properties": {
         "enabled": {
-          "type": "boolean",
-          "default": false
+          "default": false,
+          "type": "boolean"
         },
         "path": {
-          "type": "string",
-          "default": "/healthz"
+          "default": "/healthz",
+          "type": "string"
         }
-      }
+      },
+      "type": "object"
+    },
+    "idle-timeout": {
+      "default": "60s",
+      "description": "Duration string, e.g. '5s', '1m', '1h'",
+      "type": "string"
+    },
+    "max-body-size": {
+      "default": 0,
+      "type": "integer"
     },
     "middleware": {
-      "type": "object",
       "properties": {
-        "recovery": {
-          "type": "object",
+        "access-log": {
           "properties": {
             "enabled": {
-              "type": "boolean",
-              "default": true
-            }
-          }
-        },
-        "requestId": {
-          "type": "object",
-          "properties": {
-            "enabled": {
-              "type": "boolean",
-              "default": true
-            }
-          }
-        },
-        "accessLog": {
-          "type": "object",
-          "properties": {
-            "enabled": {
-              "type": "boolean",
-              "default": true
+              "default": true,
+              "type": "boolean"
             },
-            "skipPaths": {
-              "type": "array",
+            "skip-paths": {
               "items": {
                 "type": "string"
               },
-              "default": ""
+              "type": "array"
             }
-          }
-        },
-        "tracing": {
-          "type": "object",
-          "properties": {
-            "enabled": {
-              "type": "boolean",
-              "default": true
-            }
-          }
-        },
-        "metrics": {
-          "type": "object",
-          "properties": {
-            "enabled": {
-              "type": "boolean",
-              "default": true
-            }
-          }
+          },
+          "type": "object"
         },
         "cors": {
-          "type": "object",
           "properties": {
+            "allow-all-origins": {
+              "default": false,
+              "type": "boolean"
+            },
+            "allow-credentials": {
+              "default": false,
+              "type": "boolean"
+            },
+            "allowed-headers": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "allowed-methods": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "allowed-origins": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
             "enabled": {
-              "type": "boolean",
-              "default": false
+              "default": false,
+              "type": "boolean"
             },
-            "allowAllOrigins": {
-              "type": "boolean",
-              "default": false
-            },
-            "allowedOrigins": {
-              "type": "array",
+            "expose-headers": {
               "items": {
                 "type": "string"
               },
-              "default": ""
+              "type": "array"
             },
-            "allowedMethods": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": ""
-            },
-            "allowedHeaders": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": ""
-            },
-            "exposeHeaders": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "default": ""
-            },
-            "allowCredentials": {
-              "type": "boolean",
-              "default": false
-            },
-            "maxAge": {
-              "type": "string",
+            "max-age": {
+              "default": "0s",
               "description": "Duration string, e.g. '5s', '1m', '1h'",
-              "default": "0s"
+              "type": "string"
             }
-          }
+          },
+          "type": "object"
         },
         "gzip": {
-          "type": "object",
           "properties": {
             "enabled": {
-              "type": "boolean",
-              "default": false
+              "default": false,
+              "type": "boolean"
             },
             "level": {
-              "type": "integer",
-              "default": 5
+              "default": 5,
+              "type": "integer"
             }
-          }
-        },
-        "secureHeaders": {
-          "type": "object",
-          "properties": {
-            "enabled": {
-              "type": "boolean",
-              "default": false
-            },
-            "hsts": {
-              "type": "object",
-              "properties": {
-                "enabled": {
-                  "type": "boolean",
-                  "default": false
-                },
-                "maxAge": {
-                  "type": "string",
-                  "description": "Duration string, e.g. '5s', '1m', '1h'",
-                  "default": "0s"
-                },
-                "includeSubDomains": {
-                  "type": "boolean",
-                  "default": false
-                },
-                "preload": {
-                  "type": "boolean",
-                  "default": false
-                }
-              }
-            }
-          }
+          },
+          "type": "object"
         },
         "loadtest": {
-          "type": "object",
           "properties": {
             "enabled": {
-              "type": "boolean",
-              "default": true
-            },
-            "header": {
-              "type": "string",
-              "default": "X-Traffic",
-              "description": "Header marking load-test traffic"
+              "default": true,
+              "type": "boolean"
             }
-          }
+          },
+          "type": "object"
+        },
+        "metrics": {
+          "description": "legacy: see ObservabilityConfig",
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "observability": {
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "recovery": {
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "request-id": {
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "type": "object"
+        },
+        "secure-headers": {
+          "properties": {
+            "enabled": {
+              "default": false,
+              "type": "boolean"
+            },
+            "hsts": {
+              "properties": {
+                "enabled": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "include-sub-domains": {
+                  "default": false,
+                  "type": "boolean"
+                },
+                "max-age": {
+                  "default": "0s",
+                  "description": "Duration string, e.g. '5s', '1m', '1h'",
+                  "type": "string"
+                },
+                "preload": {
+                  "default": false,
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "tracing": {
+          "description": "legacy: see ObservabilityConfig",
+          "properties": {
+            "enabled": {
+              "default": true,
+              "type": "boolean"
+            }
+          },
+          "type": "object"
         }
-      }
+      },
+      "type": "object"
+    },
+    "read-timeout": {
+      "default": "5s",
+      "description": "Duration string, e.g. '5s', '1m', '1h'",
+      "type": "string"
+    },
+    "tls": {
+      "properties": {
+        "ca-file": {
+          "default": "",
+          "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+          "type": "string"
+        },
+        "cert-file": {
+          "default": "",
+          "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
+          "type": "string"
+        },
+        "enabled": {
+          "default": false,
+          "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+          "type": "boolean"
+        },
+        "insecure-skip-verify": {
+          "default": false,
+          "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
+          "type": "boolean"
+        },
+        "key-file": {
+          "default": "",
+          "type": "string"
+        },
+        "server-name": {
+          "default": "",
+          "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "write-timeout": {
+      "default": "5s",
+      "description": "Duration string, e.g. '5s', '1m', '1h'",
+      "type": "string"
     }
-  }
+  },
+  "required": [
+    "addr"
+  ],
+  "title": "spring.echo.server",
+  "type": "object"
 }

@@ -92,17 +92,26 @@ spring.http-client.instances.users.discovery=nacos.main
 
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
-| `server` | （必填） | Nacos 服务 `host:port`；设置它即启用该块。 |
+| `server` | （必填） | Nacos 地址：单个 `host:port`，或逗号分隔的集群列表；缺失时绑定期报错。 |
 | `namespace` | （空） | 注册到的 namespace id，空则用 `public`。 |
 | `group` | `DEFAULT_GROUP` | 服务分组；客户端须在同一分组下解析。 |
 | `cluster` | `DEFAULT` | 实例所属的 Nacos 集群名。 |
 | `username` | （空） | 认证用户名，匿名集群留空。 |
 | `password` | （空） | 认证密码。 |
-| `timeout-ms` | `5000` | 每次调用超时，含启动探测（`ping=true` 时）。 |
+| `timeout` | `5s` | 单次调用超时，含启动探测（`ping=true` 时）。SDK 说毫秒，键保持 duration，与全框架其他超时一致。 |
 | `tls.enabled` | `false` | 打开共享 TLS 配置块（TLS 版 Nacos 服务端）。 |
 | `tls.ca-file` | (空) | 服务端 CA 证书（自建 CA）。 |
 | `tls.cert-file` / `tls.key-file` | (空) | mTLS 客户端证书/私钥。 |
 | `tls.insecure-skip-verify` | `false` | 跳过服务端证书校验（仅测试用）。 |
+| `scheme` | （空，SDK 默认 `http`） | 服务端协议；走 HTTPS 或统一 scheme 时设置。 |
+| `context-path` | （空，SDK 默认 `/nacos`） | 服务端上下文路径；反代/网关改写路径时设置。 |
+| `grpc-port` | `0`（SDK 默认服务端端口 + 1000） | 服务端 gRPC 端口；端口映射不一致时设置。 |
+| `log-dir` | （空，SDK 默认工作目录下 `./log`） | SDK 自身日志目录。 |
+| `cache-dir` | （空，SDK 默认工作目录下 `./cache`） | SDK 快照缓存目录。 |
+| `log-level` | （空，即 `info`） | `debug` / `info` / `warn` / `error`。 |
+| `enabled` | `true` | 不删配置即可关闭该块；关闭的块不贡献任何 bean。 |
+| `ping` | `false` | 构造时探测一次服务端，不可达则启动失败（默认关闭：中心未就绪不应阻塞应用启动）。 |
+| `health` | `true` | 为该块贡献 `health.Indicator` bean（actuator 就绪/启动探针）。 |
 
 实例配置，绑定于 `spring.discovery`（描述实例本身，与注册中心后端无关）：
 
@@ -122,6 +131,20 @@ spring.http-client.instances.users.discovery=nacos.main
   会自动摘除。
 - 停机时 `PreStop` 在 pre-stop 延迟之前向每个中心注销，让发现体系在在途请求仍被服务时就
   摘掉它。`Stop` 作为幂等兜底再次注销。
+
+## 治理与可观测边界
+
+注册、发现与 `ping` 探活都是发往注册中心本身的控制面调用，不是对业务服务的数据面调用，
+因此**不走治理链**（重试 / 限流 / 熔断 / 放火）——探活同样直连、豁免治理，与框架"探针
+豁免靠构造"的规则一致。
+
+可观测在**本层**做，不在共享适配层 `starter-nacos`：读侧的 `discovery.Observer` 观察每次
+解析同步，写侧的 `registration.Observer` 观察注册 / 改权重 / 注销，span 与指标携带
+`discovery.system`、`discovery.service` 等标签。共享适配层只提供 ctx 显式的方法集，作为
+未来拦截器的缝，自身不埋点。
+
+连接参数（`timeout` 等）是**启动期静态配置**，运行期修改需重启。运行期可变的只有
+`UpdateWeight` 的权重，以及直接改注册中心里的实例本身。
 
 ## 冒烟测试
 

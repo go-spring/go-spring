@@ -179,7 +179,19 @@ const (
 	// StatusRollbackFailed means at least one branch failed to restore its rows.
 	// The system may be left inconsistent and needs alerting / manual intervention.
 	StatusRollbackFailed
+	// StatusCommitting means the commit decision was persisted and phase two is
+	// in flight. A recovered coordinator re-runs the commit (idempotent).
+	StatusCommitting
+	// StatusRollingBack means the rollback decision was persisted and phase two
+	// is in flight. A recovered coordinator re-runs the rollback (idempotent).
+	StatusRollingBack
 )
+
+// IsTerminal reports whether the transaction reached a final state, which a
+// recovery scan skips.
+func (s Status) IsTerminal() bool {
+	return s == StatusCommitted || s == StatusRolledBack
+}
 
 // String renders the status for logs and spans.
 func (s Status) String() string {
@@ -194,6 +206,10 @@ func (s Status) String() string {
 		return "CommitFailed"
 	case StatusRollbackFailed:
 		return "RollbackFailed"
+	case StatusCommitting:
+		return "Committing"
+	case StatusRollingBack:
+		return "RollingBack"
 	default:
 		return "Unknown"
 	}
@@ -314,4 +330,13 @@ type Coordinator interface {
 	// rollback failure is collected and reported (StatusRollbackFailed) but does
 	// not stop the others.
 	Rollback(ctx context.Context, xid string) error
+
+	// Recover resolves transactions a crash left undecided. It scans the
+	// coordinator's [transaction.Store] for non-terminal AT logs and drives each
+	// to its recorded outcome: a persisted commit decision re-runs the commit, a
+	// persisted rollback (or no decision yet) re-runs the rollback — Seata's
+	// undecided-transaction rule. Branches are resolved by [Branch.ID] from
+	// [Coordinator.Enrolled]; both phases are idempotent. With no Store it is a
+	// no-op.
+	Recover(ctx context.Context) error
 }

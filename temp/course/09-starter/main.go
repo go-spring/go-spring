@@ -1,15 +1,13 @@
 package main
 
 import (
+	"bookman-pro-09/internal/domain"
+	_ "bookman-pro-09/starter/bookprice"
 	"context"
 	"encoding/json"
 	"net/http"
 
-	"bookman-pro-09/internal/domain"
-
 	"go-spring.org/spring/gs"
-
-	_ "bookman-pro-09/starter/bookprice"
 )
 
 type MemoryBookDao struct {

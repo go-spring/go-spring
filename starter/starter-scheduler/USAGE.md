@@ -54,10 +54,10 @@ import (
     "go-spring.org/cloud/lock"
     "go-spring.org/spring/gs"
 
-    scheduler "go-spring.org/starter-scheduler"
+    "go-spring.org/starter-scheduler"
 )
 
-// Every job is a bean of the concrete type scheduler.Job, built by
+// Every job is a bean of the concrete type StarterScheduler.Job, built by
 // scheduling.NewJob in the work's constructor — the work is usually a method
 // of your own struct — and registered via gs.Provide so the container
 // resolves the constructor's dependencies. The work, the trigger and the
@@ -144,7 +144,7 @@ spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.trace.insecure=true
 spring.observability.trace.sampler-ratio=1.0
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 spring.observability.metrics.path=/metrics
 ```
 
@@ -187,7 +187,7 @@ on the planned instant — but a rising lag means runs are starting later and la
 points at a saturated or stalled process and which no other instrument in the framework
 would show. The Prometheus endpoint renders these with dots as underscores and a `_total`
 suffix on the counter (`scheduling_runs_total`). example-otel asserts all three appear on
-`:9090/metrics` after its run, alongside the trace check.
+`:9464/metrics` after its run, alongside the trace check.
 
 ---
 

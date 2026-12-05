@@ -22,7 +22,6 @@ import (
 	"time"
 
 	"github.com/hashicorp/consul/api"
-
 	"go-spring.org/cloud/lock"
 	"go-spring.org/stdlib/testing/assert"
 )

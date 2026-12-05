@@ -28,12 +28,14 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
+
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
-	nacosstarter "go-spring.org/starter-nacos"
+	StarterNacos "go-spring.org/starter-nacos"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
@@ -87,8 +89,10 @@ func (c *nacosCtrl) Close() {
 }
 
 // configSource holds the parsed components of a nacos provider source string.
+// servers keeps the host part split into addresses: one, or a comma-separated
+// cluster list — the same shorthand the `server` property key accepts.
 type configSource struct {
-	server    string
+	servers   []string
 	dataID    string
 	group     string
 	namespace string
@@ -119,14 +123,23 @@ func redactSource(source string) string {
 }
 
 // parseSource parses a provider source of the form
-// <host>:<port>/<dataId>?group=..&namespace=..&format=..&username=..&password=..&timeout-ms=..&retry-ms=..
+// <host>:<port>[,<host>:<port>...]/<dataId>?group=..&namespace=..&format=..&username=..&password=..&timeoutMs=..&retryMs=..
+//
+// The host part is split by hand BEFORE url.Parse: a comma-separated address
+// list in the authority would otherwise fail the port validation (the commas
+// end up in the port), and the list is the same shorthand the `server` property
+// key accepts.
 func parseSource(source string) (configSource, error) {
-	u, err := url.Parse("nacos://" + source)
+	serverPart, rest, hasDataID := strings.Cut(source, "/")
+	if serverPart == "" {
+		return configSource{}, errutil.Explain(nil, "missing nacos server address in %q", redactSource(source))
+	}
+	if !hasDataID {
+		return configSource{}, errutil.Explain(nil, "missing data id in %q", redactSource(source))
+	}
+	u, err := url.Parse("nacos://x/" + rest) // only the dataId + query are parsed
 	if err != nil {
 		return configSource{}, errutil.Explain(err, "invalid nacos source %q", redactSource(source))
-	}
-	if u.Host == "" {
-		return configSource{}, errutil.Explain(nil, "missing nacos server address in %q", redactSource(source))
 	}
 	dataID := strings.TrimPrefix(u.Path, "/")
 	if dataID == "" {
@@ -135,13 +148,20 @@ func parseSource(source string) (configSource, error) {
 
 	q := u.Query()
 	cs := configSource{
-		server:    u.Host,
 		dataID:    dataID,
 		group:     q.Get("group"),
 		namespace: q.Get("namespace"),
 		username:  q.Get("username"),
 		password:  q.Get("password"),
 		format:    q.Get("format"),
+	}
+	for a := range strings.SplitSeq(serverPart, ",") {
+		if a = strings.TrimSpace(a); a != "" {
+			cs.servers = append(cs.servers, a)
+		}
+	}
+	if len(cs.servers) == 0 {
+		return configSource{}, errutil.Explain(nil, "missing nacos server address in %q", redactSource(source))
 	}
 	if cs.group == "" {
 		cs.group = "DEFAULT_GROUP"
@@ -154,18 +174,18 @@ func parseSource(source string) (configSource, error) {
 		}
 	}
 	cs.timeoutMs = 5000
-	if v := q.Get("timeout-ms"); v != "" {
+	if v := q.Get("timeoutMs"); v != "" {
 		n, err := strconv.ParseUint(v, 10, 64)
 		if err != nil || n == 0 {
-			return configSource{}, errutil.Explain(err, "invalid timeout-ms in %q", redactSource(source))
+			return configSource{}, errutil.Explain(err, "invalid timeoutMs in %q", redactSource(source))
 		}
 		cs.timeoutMs = n
 	}
 	cs.retryMs = 2000
-	if v := q.Get("retry-ms"); v != "" {
+	if v := q.Get("retryMs"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n <= 0 {
-			return configSource{}, errutil.Explain(nil, "invalid retry-ms in %q", redactSource(source))
+			return configSource{}, errutil.Explain(nil, "invalid retryMs in %q", redactSource(source))
 		}
 		cs.retryMs = n
 	}
@@ -174,7 +194,7 @@ func parseSource(source string) (configSource, error) {
 
 // clientKey builds a cache key for a client.
 func clientKey(cs configSource) string {
-	return cs.server + "|" + cs.namespace + "|" + cs.username + "|" + cs.password
+	return strings.Join(cs.servers, ",") + "|" + cs.namespace + "|" + cs.username + "|" + cs.password
 }
 
 // clientFor returns a cached client for the source, creating one if necessary.
@@ -188,15 +208,15 @@ func (c *nacosCtrl) clientFor(ctx context.Context, cs configSource) (nacosClient
 		return cli, nil
 	}
 
-	cli, err := nacosstarter.NewConfigClient(nacosstarter.Settings{
-		Server:    cs.server,
+	cli, err := StarterNacos.NewConfigClient(StarterNacos.Settings{
+		Servers:   cs.servers,
 		Namespace: cs.namespace,
 		Username:  cs.username,
 		Password:  cs.password,
-		TimeoutMs: cs.timeoutMs,
+		Timeout:   time.Duration(cs.timeoutMs) * time.Millisecond,
 	})
 	if err != nil {
-		return nil, errutil.Explain(err, "create nacos config client for %s failed", cs.server)
+		return nil, errutil.Explain(err, "create nacos config client for %s failed", strings.Join(cs.servers, ","))
 	}
 	log.Info(ctx, starterTag, "create nacos client success")
 	c.clients[key] = cli
@@ -218,7 +238,7 @@ func (c *nacosCtrl) Load(ctx context.Context, optional bool, source string) (map
 	// load and its helpers print carries it without repeating it at each call
 	// site.
 	ctx = log.WithFields(ctx,
-		log.String("server", cs.server),
+		log.String("servers", strings.Join(cs.servers, ",")),
 		log.String("data_id", cs.dataID),
 		log.String("format", cs.format),
 		log.String("group", cs.group))

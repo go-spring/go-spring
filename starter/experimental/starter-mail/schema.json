@@ -1,49 +1,122 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.mail",
-  "type": "object",
-  "description": "One entry per instance: spring.mail.<name>. The prefix names the implementation, so every entry is an instance and there is no backend discriminator. No other key belongs directly under spring.mail.",
-  "additionalProperties": {
-    "type": "object",
-    "properties": {
-      "host": {
-        "type": "string",
-        "default": ""
-      },
-      "port": {
-        "type": "integer",
-        "default": 587
-      },
-      "username": {
-        "type": "string",
-        "default": ""
-      },
-      "password": {
-        "type": "string",
-        "default": ""
-      },
-      "auth-type": {
-        "type": "string",
-        "default": "auto"
-      },
-      "from": {
-        "type": "string",
-        "default": ""
-      },
-      "tls": {
-        "type": "object",
-        "properties": {
-          "mode": {
-            "type": "string",
-            "description": "starttls | tls | none",
-            "default": "starttls"
-          },
-          "insecure-skip-verify": {
-            "type": "boolean",
-            "default": false
-          }
+  "description": "One entry per instance: spring.mail.\u003cname\u003e. The prefix names the implementation, so every entry is an instance and there is no backend discriminator. No other key belongs directly under spring.mail.",
+  "properties": {
+    "auth-type": {
+      "default": "auto",
+      "description": "AuthType selects the SMTP authentication mechanism. It is only consulted when Username is set. One of: \"auto\" (negotiate the strongest mechanism the server offers), \"plain\", \"login\", \"cram-md5\". Default is \"auto\".",
+      "type": "string"
+    },
+    "connect-timeout": {
+      "default": "0",
+      "description": "ConnectTimeout bounds ESTABLISHING the connection within a round — the pool wait, the dial, and whatever the driver must finish before the connection is usable (TLS handshake, AUTH/SELECT session init) — independently of Timeout. \"Establishing\" is the user's mental model of \"getting a working connection\", so a driver applies this one budget to that whole sequence rather than to the TCP dial alone. It is the fast-fail knob for a blackholed peer (a refused connection answers immediately; only dropped packets eat the whole budget) and the transport counterpart mainstream drivers carry beside their call timeout (connectTimeout vs socketTimeout). It travels to the dial site on the round's context ([chain.RoundFrom]) and applies as min(connect-timeout, the site's own static cap, the remaining round budget) — it can only tighten, never widen. 0 means no bound of its own: the dial runs under the site's static cap and the round's remaining Timeout budget.",
+      "minimum": 0,
+      "type": "string"
+    },
+    "from": {
+      "default": "",
+      "description": "From is the default sender address used when a Message does not set its own From. It may be empty, in which case every Message must set From.",
+      "type": "string"
+    },
+    "host": {
+      "description": "Host is the SMTP server hostname, e.g., \"smtp.example.com\". It is required; there is no localhost fallback (fail-fast at startup).",
+      "minLength": 1,
+      "type": "string"
+    },
+    "password": {
+      "default": "",
+      "description": "Password is the SMTP auth password, used together with Username.",
+      "type": "string"
+    },
+    "ping": {
+      "default": false,
+      "description": "Ping enables the startup connectivity probe: when true the constructor dials the SMTP server once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a server that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour.",
+      "type": "boolean"
+    },
+    "ping-timeout": {
+      "default": "1500ms",
+      "description": "PingTimeout bounds the startup probe run by Ping. The 1500ms default covers what ONE probe pays - dial, TLS handshake, auth and a trivial request - so raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave Ping off, not a longer wait.",
+      "exclusiveMinimum": 0,
+      "type": "string"
+    },
+    "port": {
+      "default": 587,
+      "description": "Port is the SMTP server port. 587 (submission + STARTTLS) is the default; use 465 with tls.mode=tls for implicit TLS, or 25/1025 for plaintext.",
+      "type": "integer"
+    },
+    "retry": {
+      "description": "Retry is the retry schedule for this label. It is the ONLY source of retry: call-site code cannot declare one, so a call whose repetition is a second side effect (sending a mail, publishing a message) is protected by the document simply declaring no schedule for its service/interface. The zero node means \"no retry\" — the call runs exactly once. RetryBudget is read from HERE only, at the label level (see [Retry.RetryBudget]).",
+      "properties": {
+        "initial-interval": {
+          "default": "0",
+          "description": "InitialInterval is the backoff before the first retry. 0 disables backoff entirely (retries run back-to-back). Pair with Multiplier, MaxInterval and RandomizationFactor.",
+          "minimum": 0,
+          "type": "string"
+        },
+        "max-interval": {
+          "default": "0",
+          "description": "MaxInterval caps the grown backoff so it does not expand unbounded. 0 means no cap.",
+          "minimum": 0,
+          "type": "string"
+        },
+        "max-retries": {
+          "default": 0,
+          "description": "MaxRetries is the number of extra attempts after the first failure. 0 (the zero value) means a single attempt with no retry.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "multiplier": {
+          "default": 0,
+          "description": "Multiplier is the exponential growth factor applied to InitialInterval between successive retries. 0 and 1 both mean a constant interval.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "randomization-factor": {
+          "default": 0,
+          "description": "RandomizationFactor is the jitter fraction in [0,1) applied to each computed interval as interval*(1 ± factor), decorrelating clients that would otherwise retry in lockstep. 0 means no jitter.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "retry-budget": {
+          "default": 0,
+          "description": "RetryBudget caps the number of retry attempts in flight across all services served by one executor at the same time — the process-level guard against retry amplification. An over-budget retry is rejected with [chain.ErrRetryExceeded] (the first attempt always runs; only retries take budget). 0 disables the cap.",
+          "minimum": 0,
+          "type": "integer"
         }
-      }
+      },
+      "type": "object"
+    },
+    "timeout": {
+      "default": "0",
+      "description": "Timeout bounds the WALL TIME of the whole [chain.Executor.Execute] — retries and backoff included — as one context deadline applied at the entry and covering every stage beneath it. It is deliberately ONE bound rather than a per-attempt one plus a total: a single deadline is what an operator reasons about (\"this call must not exceed N\"), and it is what the governance layers of every mainstream stack express. Its consequence is that rounds share the budget — a first attempt that spends it all leaves nothing for the retries — which is the same contract Istio's route timeout and gRPC's deadline carry. 0 means no bound of its own, beyond whatever the caller's context carries.",
+      "minimum": 0,
+      "type": "string"
+    },
+    "tls": {
+      "description": "TLS configures transport security for the connection.",
+      "properties": {
+        "insecure-skip-verify": {
+          "default": false,
+          "description": "InsecureSkipVerify disables server certificate verification. It is intended for testing only and must not be used in production.",
+          "type": "boolean"
+        },
+        "mode": {
+          "default": "starttls",
+          "description": "Mode selects the transport security policy: - \"starttls\" (default): connect in plaintext then upgrade via STARTTLS, required (the connection fails if the server does not offer it). - \"tls\": implicit TLS from the first byte (SMTPS, typically port 465). - \"none\": no encryption; intended for local test servers only.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "username": {
+      "default": "",
+      "description": "Username is the SMTP auth username. When empty, no authentication is performed and the mailer connects anonymously.",
+      "type": "string"
     }
-  }
+  },
+  "required": [
+    "host"
+  ],
+  "title": "spring.mail",
+  "type": "object"
 }

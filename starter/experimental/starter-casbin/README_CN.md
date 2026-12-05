@@ -64,7 +64,7 @@ ok, err := s.Enforcer.Enforce("alice", "/data", "write")
 |------------|-------------------------------------------------------------------|----------|
 | `model`    | Casbin 模型文件路径                                               | —        |
 | `policy`   | 文件形式的策略文件路径；与 `adapter` 互斥                          | —        |
-| `autoSave` | 策略变更是否自动写回存储                                          | `true`   |
+| `auto-save` | 策略变更是否自动写回存储                                          | `true`   |
 | `adapter`  | 本 enforcer 使用的 `persist.Adapter` 的 bean 名（DB/文件/…）；空 → 用文件策略 | — |
 | `watcher`  | 启用热更新的 `persist.Watcher` 的 bean 名；空 → 无 watcher                | — |
 

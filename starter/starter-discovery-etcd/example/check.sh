@@ -11,6 +11,7 @@
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
+source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 
 # 1. Unit tests at the module root. -gcflags is required by the assert package's
 #    mockey dependency.
@@ -18,22 +19,7 @@ echo "== unit tests =="
 ( cd .. && go test -gcflags="all=-N -l" ./... )
 
 # 2. End-to-end boot against a real etcd node.
-if ! command -v docker >/dev/null 2>&1; then
-    echo "WARNING: docker not found — skipping example boot"
-    exit 0
-fi
-
-# Prefer the compose v2 plugin, fall back to the standalone docker-compose.
-if docker compose version >/dev/null 2>&1; then
-    compose() { docker compose "$@"; }
-elif command -v docker-compose >/dev/null 2>&1; then
-    compose() { docker-compose "$@"; }
-else
-    echo "WARNING: docker compose not available — skipping example boot"
-    exit 0
-fi
-
-trap 'compose down -v >/dev/null 2>&1 || true' EXIT
+smoke_require_docker
 compose up -d
 
 # Wait for etcd to answer health (up to 60s).

@@ -55,11 +55,18 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("discovery-zookeeper",
+		starter.Kind("discovery"),
+		starter.Claims("${spring.discovery.zookeeper}", ""),
+		starter.Config[ZookeeperConfig](),
+	)
 	// One NAMED bean per block under ${spring.discovery.zookeeper.<name>}: the
 	// bean name "zookeeper.<name>" is the label a client starter cites to pick
 	// this backend for discovery, and the discovery registration core collects the

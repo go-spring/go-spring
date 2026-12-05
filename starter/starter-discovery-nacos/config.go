@@ -16,13 +16,11 @@
 
 package StarterDiscoveryNacos
 
-import (
-	nacosstarter "go-spring.org/starter-nacos"
-)
+import StarterNacos "go-spring.org/starter-nacos"
 
 // NacosConfig binds the Nacos naming-server connection under
 // ${spring.discovery.nacos}. The connection knobs and their `tls.*` block come
-// from the shared [nacosstarter.Settings], bound FLAT: the property keys are
+// from the shared [StarterNacos.Settings], bound FLAT: the property keys are
 // unchanged.
 type NacosConfig struct {
 	// Enabled turns this named block off without deleting it. Default true;
@@ -30,9 +28,10 @@ type NacosConfig struct {
 	// no discovery, no health indicator).
 	Enabled bool `value:"${enabled:=true}"`
 
-	// Settings carries server / namespace / username / password / timeout-ms /
-	// tls.*, bound flat beside the capability's own keys.
-	nacosstarter.Settings
+	// Settings carries the shared connection block (server list / namespace /
+	// credentials / timeout / server options / SDK files / tls.*), bound flat
+	// beside the capability's own keys.
+	StarterNacos.Settings
 
 	// Group is the service group the instance is published under. Discovery
 	// clients must resolve within the same group.
@@ -46,6 +45,9 @@ type NacosConfig struct {
 	// misconfiguration early. Default is false: a cluster that is not up yet
 	// must not block the application from starting; connectivity problems
 	// surface on first use instead. Set true to restore fail-fast behaviour.
+	//
+	// The SDK takes no ctx, so the probe's budget is the SDK's own call
+	// timeout (`timeout`); that is why there is no `ping-timeout` key here.
 	Ping bool `value:"${ping:=false}"`
 
 	// Health controls whether the starter contributes a health.Indicator bean

@@ -17,10 +17,9 @@
 package value_interface
 
 import (
+	"benchmark-fields/encoder"
 	"bytes"
 	"testing"
-
-	"benchmark-fields/encoder"
 )
 
 func BenchmarkValueInterface(b *testing.B) {

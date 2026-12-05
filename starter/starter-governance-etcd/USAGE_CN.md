@@ -1,321 +1,219 @@
-# starter-governance-etcd 使用说明 — 参考手册
+# starter-governance-etcd 使用参考
 
 [English](USAGE.md) | [中文](USAGE_CN.md)
 
-详尽使用参考。概览见 [README_CN.md](README_CN.md)。下文所有行为声明均对照 starter 源码
-（`starter.go`、`governance.go`、`governance_test.go`）、共享解析子包
-[`cloud/governance/controlplane/source/file.go`](../../cloud/governance/controlplane/source/file.go)、
-[`cloud/governance/controlplane/source`](../../cloud/governance/controlplane/source) 的两方法 `source.Source` 契约
-（`source.go`、`center.go`）与可运行、自校验的 [example](example)
-（`example/main.go`、`example/check.sh`）核实。etcd 自身客户端语义见
-[etcd 官方文档](https://etcd.io/docs/latest/)——本文只写 go-spring 的增量。
+详细使用参考。概览见 [README_CN.md](README_CN.md)。下面的行为均可对照 starter 源码
+（`starter.go`、`governance_test.go`）、共享传输层
+[`cloud/governance/capability/source`](../../cloud/governance/capability/source)
+以及可运行的[示例](example)验证。
 
-**激活方式**：任一 `spring.governance.source.etcd.*` 配置即武装条件模块（`gs.OnProperty` 是**前缀**
-匹配，单个子键就能触发），并注册一个 `source.Source` Bean。空导入且无该配置则不注册
-任何东西。Bean 本身并不武装治理——
-[`cloud/governance/controlplane/source`](../../cloud/governance/README.md) 的中心 Bean 才把它收为构造参数，需一并引入。进程只有一个生效 Source（中心只持一个），因此 file/etcd/nacos
-只配其中一个。
+**激活**：任意 `source.etcd.*` 属性都会武装条件模块（`gs.OnProperty` 是**前缀**匹配），
+并注册一个 `source.Source[loadbalance.Settings]` bean。没有该属性的空 import 不注册任何东西。
 
 ---
 
-## 1. 完整工程示例
+## 1. 完整示例项目
 
-一个治理规则放在自己 etcd key 上、热更生效的服务。文件树：
+选择规则放在独立 etcd key 中并支持热更新的服务。
 
-```
-demo/
-├── go.mod
-├── main.go
-└── conf/
-    └── app.properties
-```
-
-**go.mod**（关键依赖）：
-
-```
-require (
-    go.etcd.io/etcd/client/v3        latest
-    go-spring.org/spring             v1.3.x
-    go-spring.org/starter-governance-etcd latest
-)
-```
-
-**main.go** —— 全部接线；`conf/app.properties` 只装两个引导键：
-
-```go
-package main
-
-import (
-    "context"
-    "fmt"
-    "time"
-
-    "go-spring.org/cloud/governance/dataplane/outbound/resilience"
-    "go-spring.org/spring/gs"
-
-    _ "go-spring.org/starter-governance-etcd"
-)
-
-type printer struct {
-    // mgr 是治理 starter 的 resilience manager bean，在此注入，
-    // 而不是从进程级 seam 解析。
-    mgr *resilience.Manager
-}
-
-func (p *printer) Run(ctx context.Context) error {
-    // 有意非阻塞：阻塞的 Runner 会拖住应用启动。
-    go func() {
-        for {
-            select {
-            case <-ctx.Done():
-                return
-            case <-time.After(time.Second):
-            }
-            pol := p.mgr.PolicyFor("demo:service")
-            fmt.Printf("enabled=%v timeout=%v retries=%d\n", !pol.IsZero(), pol.Timeout, pol.MaxRetries)
-        }
-    }()
-    return nil
-}
-
-// newPrinter 在注入的 manager 之上构建 printer。manager 为 nil——没有
-// 各策略根 bean 的容器——时归一化为一个新的未武装实例。
-func newPrinter(mgr *resilience.Manager) *printer {
-    if mgr == nil {
-        mgr = resilience.NewManager()
-    }
-    return &printer{mgr: mgr}
-}
-
-func init() { gs.Provide(newPrinter, gs.IndexArg(0, gs.TagArg("?"))).Export(gs.As[gs.Runner]()) }
-
-func main() { gs.Run() }
-```
-
-**conf/app.properties** —— 全部引导面（取自 `example/conf/app.properties`）：
+**conf/app.properties** —— 全部 bootstrap 配置：
 
 ```properties
-# 治理规则放在自己的 etcd key 上，由 starter-governance-etcd 监听——
-# spring.governance.* 下的任何东西都不走 app.properties。
-spring.governance.source.etcd.endpoints=127.0.0.1:2379
-spring.governance.source.etcd.key=/app/governance.yaml
+source.etcd.endpoints=127.0.0.1:2379
+source.etcd.key=/app/governance.yaml
 ```
 
-**规则文档**（启动前播种到该 key）：
+**选择文档**（启动前写入）：
 
 ```yaml
-spring:
-  governance:
-    driver: default
-    client:
-      resilience:
-        timeout: 100ms
+balancer: round_robin
+request-failures: 5
+services:
+  - service: demo:service
+    balancer: least_conn
 ```
 
-**验证**（本地 etcd，可用 `example/docker-compose.yml`）：
+**观察选择结果**（通过客户端 starter 注入的 runtime）：
+
+```go
+type demo struct {
+    Center *governance.Runtime `autowire:""`
+}
+
+// 一个 service 只有一条 chain；每次 Pick 读取当前 selection。
+chain, err := d.Center.LoadBalance.Chain(ctx,
+    func(context.Context) ([]discovery.Endpoint, error) {
+        return []discovery.Endpoint{{Addr: "10.0.0.1:8080", Healthy: true, Weight: 1}}, nil
+    }, "demo:service")
+fmt.Println(chain.Selection().Balancer) // 推送前 round_robin，推送后 least_conn
+```
+
+**验证**（本地 etcd，见 `example/docker-compose.yml`）：
 
 ```bash
 docker compose up -d
-ETCDCTL_API=3 etcdctl put /app/governance.yaml "$(cat governance.yaml)"   # 启动前先播种
+etcdctl put /app/governance.yaml "$(cat governance.yaml)"   # 应用启动前写入
 go run .
-ETCDCTL_API=3 etcdctl put /app/governance.yaml 'govern: {default: {timeout: 300ms}}'
-# 无需重启：源推送新文档，PolicyFor 翻到 300ms
+etcdctl put /app/governance.yaml 'balancer: least_conn'
+# 无需重启：下一次 Pick 解析为 least_conn
 ```
 
-可运行的 [example](example) 正是此形态：它播种 key，一秒后发布 900ms 文档，每 200ms 打印
-一次解析后的策略，观察到推送后打印成功信息并自终止——`example/check.sh` 用 docker compose
-包裹执行，docker 不可用时优雅跳过。
+可运行的[示例](example)就是这一形状：先写入 `round_robin`，一秒后发布 `least_conn`，
+轮询 chain 的 selection，观察到翻转后自行退出。`example/check.sh` 用 docker compose 包装。
 
 ---
 
 ## 2. 装配与时序
 
-### 2.1 Source 契约——中心真正依赖的东西
+### 2.1 Source 契约
 
-`source.Source`（`cloud/governance/controlplane/source/source.go`）是两个方法：
+`source.Source` 只有两个方法，二者都携带文档的版本与来源：
 
 ```go
-type Source interface {
-    Snapshot() Config                                    // 最新已提交值；任何推送前为零值 Config
-    Subscribe(cb func(ctx context.Context, cfg Config))  // 每次新配置提交后调用
+type Snapshot[T any] struct {
+    Value   T      // 文档
+    Version string // 源定义、不透明：这里用 etcd 的 ModRevision
+    Source  string // "etcd:<key>"
+}
+
+type Source[T any] interface {
+    Snapshot() Snapshot[T]
+    Subscribe(cb func(ctx context.Context, snapshot Snapshot[T]))
 }
 ```
 
-`EtcdSource` 实现两者，外加一对挂到 Bean 生命周期上的 `Init`/`Close`。契约有意省略的部分
-（本源全部继承）：
+投递是串行且只向前的；中心依赖这两条保证。
 
-* **无错误返回**——中心无法回滚坏推送；保留上一份好快照是源自己的事（见 §2.3）。
-* **接口无 `Close`**——中心在 Destroy 时对 `interface{ Close() error }` 做类型断言并关闭
-  恰好实现了它的源；`EtcdSource.Close` 取消 watch 并关闭自己的 client。
-* **单一回调**——中心是唯一消费者；第二次 `Subscribe` 会替换第一次。
-
-### 2.2 Bean 生命周期时序
+### 2.2 生命周期
 
 ```
 import starter-governance-etcd
-  └─ gs.Module(gs.OnProperty("spring.governance.source.etcd"))       ← 前缀匹配即武装模块
-        ├─ conf.Bind → governEtcdConfig（${endpoint}/${key} 经 expr 校验非空）
-        └─ Provide newEtcdSource Bean
-             .Init((*EtcdSource).Init)                    ← 打开 watch 流
-             .Destroy((*EtcdSource).Close)                ← 取消 watch + 关闭 client
-             .Export(gs.As[source.Source]())
-  ├─ newEtcdSource：clientv3.New(Endpoints:[endpoint], Username, Password, DialTimeout:5s)
-  │     └─ NewEtcdSource：初始 Get（5s ctx）播种快照
-  │           ├─ key 缺失   → "governance etcd source: key <key> is empty"   （启动报错）
-  │           └─ 文档坏     → source.Parse 错误                              （启动报错）
-  ├─ 源 Bean 装配：Init 打开 watch 流
-  ├─ 中心 Bean 装配：Source 作为**可空注入字段**进来（没有源则空文档）——
-  │     Center.Init 订阅 + 采纳 Snapshot() 并把初始文档分发给各权威
-  └─ SIGTERM 时：center Bean Destroy 钩子 → center.Close() → EtcdSource.Close()
+  └─ gs.Module(gs.OnProperty("source.etcd"))
+        ├─ 绑定 ${source.etcd.*}（endpoints / key 由 expr 校验必填）
+        └─ Provide EtcdSource
+             .Init((*EtcdSource).Init)        ← 打开 watch 流
+             .Destroy((*EtcdSource).Close)    ← 取消 watch + 关闭 client
+  ├─ NewEtcdSource：clientv3.New(...)，初始 Get（5s）填充快照
+  ├─ 选择中心装配：构造期采用 Snapshot()
+  └─ SIGTERM 时：center Destroy → EtcdSource.Close()
 ```
 
-本源自建并独占其 etcd client（`clientv3.New`，5s 拨号超时），与任何配置导入的引导 client
-相互独立——边界说明见 [README_CN.md](README_CN.md)。
+### 2.3 一次发布的完整路径
 
-### 2.3 一次规则发布的逐层走读
+1. `etcdctl put <key> <document>` 写入新值；etcd 分配新的 `ModRevision`。
+2. watch 流投递 PUT。内容与上一次完全相同则忽略。
+3. `source.Parse` 把文档绑定到 `loadbalance.Settings`。解析失败会在
+   `_app_governance_etcd` 下记日志，保留 last good，不推送。
+4. 成功时推送 `Snapshot{Value, Version: "<ModRevision>", Source: "etcd:<key>"}`。
+5. 中心跳过已应用的版本，否则应用新的 selection，并记录 `applied/seen/state` 供 `/governance` 展示。
 
-1. `etcdctl put <key> <document>` 写入新值。
-2. watch 流投递响应；源只对 `EventTypePut` 作出反应（`governance.go` `Init`）。无事件的响应
-   （compaction、认证刷新）被忽略。
-3. `apply(data)`：与上一次投递文档**逐字节相同**的值立即返回——无变更的重复 put 不推送。
-4. 否则执行 `source.Parse(key, data, format)`——与治理所有后端同一份解析器，因此一份作为本地
-   规则文件可用的文档在此原样可用。解析失败会在 `_app_governance_etcd` tag 下打
-   `governance etcd source: key <key> got an invalid value (keeping last good config): ...`，
-   保留上一份好快照，不推送。
-5. 解析成功后，新绑定的 `governance.Config` 与当前值比较（`reflect.DeepEqual`）；相等则不
-   推送——touch 不会触发 executor 重建。
-6. 确有变化则交换快照并调用已订阅的回调（即中心）；中心重新解析各策略并原地热换 executor
-   与 fault seam。
-
-key 上的 **DELETE** 不是 PUT，因此被忽略，上一份好快照继续生效——删文档不是关闭治理的方式。
-关闭的正确姿势是发布一份什么都不配的文档（空的 `client`/`server`、零值 `Default`、无规则），但仍要带一个
-`spring.governance.*` 键，如 `spring.resilience.driver=default`。
-
-### 2.4 日志 tag
-
-本模块运行期日志带 tag `_app_governance_etcd`
-（`log.RegisterAppTag("governance_etcd", "")`）。可独立于主日志设定：
-
-```properties
-logger.governance_etcd.type=Logger
-logger.governance_etcd.level=WARN
-logger.governance_etcd.tag=_app_governance_etcd
-```
+**DELETE** 不是 PUT，会被忽略：last good 文档继续生效。要"什么都不配置"，发布一个不含 key 的文档（或 `balancer: ""`）。
 
 ---
 
-## 3. 逐 key 行为参考
+## 3. 配置项
 
-所有 key 位于 `spring.governance.source.etcd` 之下（精确匹配，无宽松形态）。没有 `instances` 维度——
-一个源就是一个对象，中心只持一个。
+全部位于 `source.etcd` 下（精确匹配）：
 
-| Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
-|-----|------|--------|-------------|----------|
-| `endpoint` | string | —（**必填**，`expr:"$ != ''"`） | 被监听的 etcd 端点。只有一个地址——不是集群列表。 | 为空 → 启动绑定失败。 |
-| `key` | string | —（**必填**，`expr:"$ != ''"`） | 存放规则文档的单一 KV key。`format` 未设时也用它推断格式。 | 为空 → 启动绑定失败。 |
-| `username` | string | `""` | etcd 认证用户名；为空表示不认证。 | 凭据错误 → 初始 `Get` 失败 → 启动报错。 |
-| `password` | string | `""` | etcd 认证密码。 | 同上。 |
-| `format` | string | key 的扩展名，否则 `properties` | 覆盖文档格式检测。`"yaml" \| "json" \| "properties" \| "toml"`（共享 reader 注册表里注册的任意格式均可）。 | 错但已知的格式 → 解析错误（播种期启动报错，之后保留上一份好配置）。 |
+| Key | 默认值 | 行为 | 配错后果 |
+|-----|--------|------|----------|
+| `endpoints` | —（**必填**） | 单个地址或逗号分隔的集群列表 | 为空 → 启动绑定失败 |
+| `key` | —（**必填**） | 存放文档的 KV key，也是格式推断来源 | 为空 → 启动绑定失败 |
+| `username` / `password` | `""` | etcd 认证；空表示匿名 | 凭据错误 → 初始 `Get` 失败 → 启动失败 |
+| `dial-timeout` | `5s` | 初始拨号上限 | 过小 → 慢集群启动抖动 |
+| `tls.*` | 关闭 | starter-etcd 的共享 TLS 配置块 | CA/证书错误 → 拨号或 `Get` 失败 |
+| `format` | key 扩展名，否则 `properties` | `yaml` / `json` / `properties` / `toml` | 已知但不匹配的格式 → 解析错误 |
 
-格式推断：显式 `format` 优先；否则用 key 的点号扩展名（`/app/governance.yaml` → `yaml`）；再否则
-回退 `properties`。因此无扩展名的 key 配非 properties 文档时必须显式给 `format`。
+### 文档结构
 
-文档本身由 `source.Parse` 解析，它要求**至少有一个 `spring.governance.*` 键**——能解析但一个 `spring.governance.*`
-键都没有的文档（被截断或被清空）是错误，而非"没有治理"。规则键（`spring.governance.client.resilience.*`、
-`spring.governance.client.resilience.services[n].*`、`spring.fault.client.*`）见
-[`cloud/governance/controlplane/source` 的 USAGE_CN.md](../../cloud/governance/controlplane/source/USAGE_CN.md)，各后端完全一致。
+文档是 `loadbalance.Settings`：
+
+```yaml
+balancer: round_robin          # 所有服务的默认选择
+request-failures: 5            # 离群摘除阈值
+zone-aware: true
+services:                      # 按服务覆盖，按列表顺序首个匹配生效
+  - service: redis:cache       # 与客户端注册的 label 精确匹配
+    balancer: consistent_hash
+    consistent-hash-replicas: 200
+    match:                     # 可选的 metadata 选择器
+      version:
+        prefix: v2.
+```
+
+没有 `spring.governance.*` 包装，也没有"必须包含某个 key"的规则：文档省略的 key 保持零值，什么都不绑定就什么都不配置。
 
 ---
 
 ## 4. 验证与故障演练
 
-前置：本地 etcd（`example/docker-compose.yml`；无认证，故无需凭据）。`etcdctl` 使用
-`ETCDCTL_API=3`。
-
-### 4.1 冷播种
+### 4.1 冷加载
 
 ```bash
-ETCDCTL_API=3 etcdctl put /app/governance.yaml "$(cat governance.yaml)"
-go run .        # 启动；初始 Get 播种快照
+etcdctl put /app/governance.yaml "$(cat governance.yaml)"
+go run .        # 启动；初始 Get 填充快照
 ```
 
-key 必须在应用启动前存在——源的构造期会执行一次初始 `Get`。
-
-### 4.2 Watch 推送（热更）
+### 4.2 watch 推送（热更新）
 
 ```bash
 go run . &
-etcdctl put /app/governance.yaml 'govern: {default: {timeout: 300ms}}'
+etcdctl put /app/governance.yaml 'balancer: least_conn'
 ```
 
-无需重启；注入的 resilience 权威的 `PolicyFor("...")` 下次调用即翻到新超时。
+无需重启；chain 下一次 `Selection().Balancer` 就是 `least_conn`。
 
-### 4.3 坏值保留上一份好快照
+### 4.3 坏值保留 last good
 
 ```bash
-etcdctl put /app/governance.yaml 'govern: { broken'      # 或不含任何 spring.governance.* 键的文档
+etcdctl put /app/governance.yaml 'balancer: no_such_strategy'
 ```
 
-预期：`_app_governance_etcd` 下一条 Error 日志
-`governance etcd source: key ... got an invalid value (keeping last good config): ...`；
-解析出的策略不变；不推送。再次投递同样的坏值会重新解析并重新打日志，因为"上一份文档"指针
-只在解析成功时才前进。
+预期：`_app_governance_etcd` 下出现 Error 日志；selection 保持上一版；不推送。
+`/governance` 显示 `state: failed`，`seen` 为坏版本的 ModRevision，`applied` 为 last good。
 
-### 4.4 key 缺失 / 坏播种导致启动失败
+### 4.4 缺失 key / 坏种子导致启动失败
 
 | 演练 | 预期 |
 |------|------|
-| 启动前 key 不存在 | 启动报错 `governance etcd source: key <key> is empty` |
-| key 存放无法解析的文档 | `source.Parse` 报错（该文档无法被武装） |
-| etcd 不可达 | 启动报错 `governance etcd source: get <key> failed` |
-| `endpoint`/`key` 只配了一个 | `expr:"$ != ''"` 绑定报错（任一子键都会触发模块） |
+| 启动前 key 不存在 | `governance etcd source: key <key> is empty` |
+| 文档无法解析 | 构造期 `source.Parse` 错误 |
+| etcd 不可达 | `governance etcd source: get <key> failed` |
 
 ### 4.5 删除 key
 
-`etcdctl del /app/governance.yaml` 触发 DELETE 事件，源会忽略它（只应用 PUT）。治理保持上一份
-好规则，且无日志。要关闭治理，请发布一份什么都不配的文档（空的 `client`/`server`、零值 `Default`、无规则），
-但仍要带一个 `spring.governance.*` 键，如 `spring.resilience.driver=default`。
+`etcdctl del <key>` 触发 DELETE，source 忽略，last good 继续生效。要配置为空，发布空文档。
 
-### 4.6 冒烟测试
+### 4.6 冒烟
 
 ```bash
-cd example && ./check.sh    # docker 门控：compose 起 etcd，跑自校验 example
+cd example && ./check.sh    # 需要 docker：compose 起 etcd，运行自断言示例
 ```
 
-`example/check.sh` 拉起 etcd、运行 example，只有观察到被推送的规则并干净停机才退出 0；docker
-或 docker compose 不可用时打印警告并退出 0。
-
 ---
 
-## 5. 排障表
+## 5. 排障
 
-| 症状 | 可能原因 | 处置 |
+| 现象 | 可能原因 | 处理 |
 |------|----------|------|
-| key 变了但治理仍关（无策略生效） | 未链接治理中心 → 无中心 Bean，Source 从未被收集 | 链接 `cloud/governance/controlplane/source`（任一治理源 starter 都会做）。 |
-| 启动报 `key <key> is empty` | 启动前必填 key 不存在 | 启动前先播种 key。 |
-| 启动报 `get <key> failed` | etcd 不可达 / 端口错 / 需认证却未配 `username`/`password` | 检查端点与凭据。 |
-| 启动报 `endpoint`/`key` 为空 | `spring.governance.source.etcd.*` 只配了一部分（任一子键都会触发 `OnProperty`） | 补齐两个必填键，或删掉整个前缀。 |
-| `put` 之后规则不变 | (a) 值与当前逐字节相同或 DeepEqual 相等；(b) 值不可解析 / 不含 `spring.governance.*` 键（Error 日志，保留上一份好配置）；(c) 另一个源已占用中心的唯一源位 | 看 `_app_governance_etcd` 日志行；只配一个源。 |
-| 删 key 后治理仍是旧规则 | DELETE 不是 PUT，按设计被忽略 | 重新 PUT 一份文档；要关闭就发布一份什么都不配、但仍带 `spring.governance.*` 键的文档。 |
-| 无扩展名的 key 报解析错误 | 格式推断回退到了 `properties` | 设置 `spring.governance.source.etcd.format`。 |
+| selection 一直不变 | (a) 文档字节相同或内容相等；(b) 文档无法解析；(c) 另一个 source 已占用该 root 的唯一 source 槽位 | 查看 `_app_governance_etcd`；只配置一个 source |
+| `/governance` 显示 `state: failed`、`seen != applied` | 最后一次推送被拒绝，上一版仍在服务 | 看 `error`，修好文档后重新推送 |
+| 启动失败 `key <key> is empty` | 启动前没有写入 key | 先写入 key |
+| 启动失败 `get <key> failed` | 集群不可达，或需要认证但没配凭据 | 检查 `endpoints` / `username` / `password` |
+| 无扩展名的 key 解析失败 | 格式推断回退到 `properties` | 设置 `source.etcd.format` |
 
 ---
 
-## 6. 设计体检表
+## 6. 设计健康度
 
-| 指标 | 数值 |
-|------|------|
-| 配置 key 总数 | 5 |
-| 其中必填 | 2（`endpoint`、`key`） |
-| quickstart 前置外部依赖 | 1（etcd，附 compose 文件） |
-| "注意/坑"条数 | 3（单端点、无 TLS key、watch 静默间隙） |
+| 指标 | 值 |
+|------|-----|
+| 配置项 | 6 组（`endpoints`、`key`、认证、超时、TLS、格式） |
+| 必填 | 2（`endpoints`、`key`） |
+| Quickstart 外部依赖 | 1（etcd，提供 compose 文件） |
+| "注意"项 | 2（单逻辑 key、watch 断档无观测） |
 
-设计嫌疑清单：
+设计疑点：
 
-- **单端点、无集群列表、无 TLS key。** `endpoint` 是一个字符串，client 以 5s 拨号超时且无
-  TLS 配置构建——生产 etcd 集群通常需要节点列表与 TLS。候选增量，与
-  `starter-config-etcd` 记录的同类缺口一致。
-- **无 watch 间隙暴露。** watch 掉线/compaction 或认证刷新被拒时不产生任何日志或指标；
-  DELETE 被静默忽略。可观测性增量候选。
-- **共享解析语义**是文档跨后端可移植的原因；`source.Parse` 的任何变更（例如"必须含
-  `spring.governance.*` 键"这条规则）都会同时作用于所有源。
+- **watch 断档无观测**：watch 被丢弃/压缩或认证刷新被拒绝时没有日志或指标；DELETE 被静默忽略。
+- **一个 source 对应一个 root**：本 adapter 只喂选择 root。若要让 etcd 驱动多个 root，需要每个 root 一个 source（各自一个 key），符合传输层"一 root 一 key"的规则。

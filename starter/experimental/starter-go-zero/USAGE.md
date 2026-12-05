@@ -73,13 +73,13 @@ import (
 
     "github.com/zeromicro/go-zero/rest"
     "go-spring.org/spring/gs"
-    gozerorest "go-spring.org/starter-go-zero/rest"
+    "go-spring.org/starter-go-zero/rest"
 )
 
 func init() {
     // Provide exactly ONE HandlerRegister bean. The starter owns the rest.Server;
     // you only attach routes onto it (AddRoute / rest.WithJwt / ... — go-zero API).
-    gs.Provide(func() gozerorest.HandlerRegister {
+    gs.Provide(func() StarterGoZeroREST.HandlerRegister {
         return func(server *rest.Server) {
             server.AddRoute(rest.Route{
                 Method:  http.MethodGet,
@@ -106,13 +106,13 @@ import (
     "google.golang.org/grpc"
     "google.golang.org/grpc/health"
     healthpb "google.golang.org/grpc/health/grpc_health_v1"
-    gozerozrpc "go-spring.org/starter-go-zero/zrpc"
+    "go-spring.org/starter-go-zero/zrpc"
 )
 
 func init() {
     // Provide exactly ONE ServiceRegister bean; it receives the *grpc.Server that
     // zrpc builds and registers your pb-generated services onto it.
-    gs.Provide(func() gozerozrpc.ServiceRegister {
+    gs.Provide(func() StarterGoZeroZRPC.ServiceRegister {
         return func(s *grpc.Server) {
             healthpb.RegisterHealthServer(s, health.NewServer())
         }
@@ -335,15 +335,15 @@ this starter (grep-verified against all value tags).
 
 | Bean | Type | Notes |
 |------|------|-------|
-| REST server | `*StarterGoZeroRest.RestServer`, exported as `gs.Server` | Exists only when `...rest.server.port` is set. |
-| gRPC server | `*StarterGoZeroZrpc.ZrpcServer`, exported as `gs.Server` | Exists only when `...zrpc.server.listen-on` is set. |
+| REST server | `*StarterGoZeroREST.RestServer`, exported as `gs.Server` | Exists only when `...rest.server.port` is set. |
+| gRPC server | `*StarterGoZeroZRPC.ZrpcServer`, exported as `gs.Server` | Exists only when `...zrpc.server.listen-on` is set. |
 
 ### 4.2 Bean you must provide (per family)
 
 | Family | Bean type | Typical body |
 |--------|-----------|--------------|
-| rest | `StarterGoZeroRest.HandlerRegister = func(*rest.Server)` | `server.AddRoute(rest.Route{...})` |
-| zrpc | `StarterGoZeroZrpc.ServiceRegister = func(*grpc.Server)` | `pb.RegisterGreeterServer(s, svc)` |
+| rest | `StarterGoZeroREST.HandlerRegister = func(*rest.Server)` | `server.AddRoute(rest.Route{...})` |
+| zrpc | `StarterGoZeroZRPC.ServiceRegister = func(*grpc.Server)` | `pb.RegisterGreeterServer(s, svc)` |
 
 Non-nullable autowire: zero beans → container failure; two of one type → ambiguity failure.
 The starter never learns your route table or pb types.

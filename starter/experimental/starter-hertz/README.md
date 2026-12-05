@@ -56,12 +56,12 @@ spring.http.server.enabled=false
 spring.hertz.server.addr=127.0.0.1:8003
 
 # Timeouts (naming mirrors SimpleHttpServerConfig; applied via Hertz options).
-spring.hertz.server.readTimeout=5s
-spring.hertz.server.writeTimeout=5s
-spring.hertz.server.idleTimeout=60s
+spring.hertz.server.read-timeout=5s
+spring.hertz.server.write-timeout=5s
+spring.hertz.server.idle-timeout=60s
 
 # Request-body size cap in bytes (0 = Hertz default).
-spring.hertz.server.maxBodySize=1048576
+spring.hertz.server.max-body-size=1048576
 
 # Optional starter-served liveness endpoint.
 spring.hertz.server.health.enabled=true
@@ -71,16 +71,16 @@ spring.hertz.server.health.path=/healthz
 spring.hertz.server.tls.enabled=false
 spring.hertz.server.tls.cert-file=
 spring.hertz.server.tls.key-file=
-spring.hertz.server.tls.ca-file==# Optional: set to require client certificates signed by this CA (mTLS).
+spring.hertz.server.tls.ca-file=# Optional: set to require client certificates signed by this CA (mTLS).
 
 # Built-in middlewares. Recovery, RequestID and AccessLog are on by default;
 # CORS, Gzip and SecureHeaders are off until opted in (see Built-in Middlewares).
 spring.hertz.server.middleware.recovery.enabled=true
 spring.hertz.server.middleware.requestId.enabled=true
 spring.hertz.server.middleware.accessLog.enabled=true
-spring.hertz.server.middleware.accessLog.skipPaths=
+spring.hertz.server.middleware.accessLog.skip-paths=
 spring.hertz.server.middleware.cors.enabled=false
-spring.hertz.server.middleware.cors.allowedOrigins=
+spring.hertz.server.middleware.cors.allowed-origins=
 spring.hertz.server.middleware.gzip.enabled=false
 spring.hertz.server.middleware.gzip.level=5
 spring.hertz.server.middleware.secureHeaders.enabled=false
@@ -122,11 +122,11 @@ AccessLog and SecureHeaders are self-implemented.
 | `loadtest` | on | self | Tags the request context when the `X-Traffic` (configurable) marker header is present, so downstream code can branch on `traffic.IsLoadTest`. |
 | `tracing` | on | self | OTel server span per request; no-op until `starter-otel` is imported. |
 | `metrics` | on | self | Request count/duration/in-flight via the OTel globals; no-op until `starter-otel` is imported. |
-| `requestId` | on | hertz-contrib/requestid | Generates/propagates `X-Request-Id`; also stored on the request context (see `RequestIDFromContext`). |
-| `accessLog` | on | self (project `log` pkg) | One structured record per request; Warn on 4xx, Error on 5xx; the health path is auto-skipped. |
-| `cors` | off | hertz-contrib/cors | No safe universal default - supply `allowedOrigins` (or `allowAllOrigins` for dev). Misconfig fails at startup. |
+| `request-id` | on | hertz-contrib/requestid | Generates/propagates `X-Request-Id`; also stored on the request context (see `RequestIDFromContext`). |
+| `access-log` | on | self (project `log` pkg) | One structured record per request; Warn on 4xx, Error on 5xx; the health path is auto-skipped. |
+| `cors` | off | hertz-contrib/cors | No safe universal default - supply `allowed-origins` (or `allow-all-origins` for dev). Misconfig fails at startup. |
 | `gzip` | off | hertz-contrib/gzip | `level` (1-9, -1=default). |
-| `secureHeaders` | off | self | `X-Content-Type-Options`/`X-Frame-Options`/`Referrer-Policy`; HSTS only with TLS. (hertz-contrib/secure defaults to a 10-year HSTS + SSL redirect, so it is intentionally not used.) |
+| `secure-headers` | off | self | `X-Content-Type-Options`/`X-Frame-Options`/`Referrer-Policy`; HSTS only with TLS. (hertz-contrib/secure defaults to a 10-year HSTS + SSL redirect, so it is intentionally not used.) |
 | body limit | on when `maxBodySize>0` | engine option `WithMaxRequestBodySize` | Not a middleware; an over-limit 413 is logged like any response. |
 
 Order (outermost first): `LoadTest -> Recovery -> RequestID -> Tracing -> Metrics -> AccessLog

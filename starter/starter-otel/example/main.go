@@ -28,16 +28,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
-	"flag"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"time"
 
 	"go-spring.org/log"
@@ -52,7 +52,9 @@ import (
 // smoke output.
 var tag = log.RegisterBizTag("example", "")
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
+// tagSlog routes standard-library slog records (third-party libraries) into
+// the same log pipeline, under their own tag.
+var tagSlog = log.RegisterAppTag("slog", "")
 
 // installLogCorrelation wires trace ↔ log correlation for this example by
 // installing log.FieldsFromContext, the hook go-spring's log module calls on
@@ -74,31 +76,20 @@ func installLogCorrelation() {
 }
 
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
 	// starter-otel no longer ships a trace↔log hook installer (the single
 	// log.FieldsFromContext seam is too narrow to pick one strategy for every
 	// app), so this example installs the canonical trace_id/span_id hook itself
 	// to keep demonstrating log↔trace correlation.
 	installLogCorrelation()
 
-	if !*manual {
-		go func() {
-			time.Sleep(700 * time.Millisecond)
-			runTest()
-		}()
-	} else {
+	// Make this package the backend for the standard slog track: libraries
+	// logging through slog now join the same pipeline and context fields.
+	slog.SetDefault(slog.New(log.SlogHandler(tagSlog)))
 
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(700 * time.Millisecond)
+		runTest()
+	}, "Follow the README commands in another terminal.")
 }
 
 // runTest exercises the two consolidated outcomes and exits non-zero on any
@@ -113,6 +104,21 @@ func runTest() {
 	fields := log.FieldsFromContext(ctx)
 	traceID := span.SpanContext().TraceID().String()
 	spanID := span.SpanContext().SpanID().String()
+
+	// A third-party library logging through the standard slog track lands in
+	// the same pipeline and carries the same trace_id: the handler routes the
+	// record through log's context hooks, exactly like a framework line.
+	var slogBuf bytes.Buffer
+	oldStdout := log.Stdout
+	log.Stdout = &slogBuf
+	slog.InfoContext(ctx, "third-party slog line")
+	log.Stdout = oldStdout
+	if !strings.Contains(slogBuf.String(), "trace_id="+traceID) {
+		fmt.Fprintf(os.Stderr, "slog log line missing trace_id=%s: %s\n", traceID, slogBuf.String())
+		os.Exit(1)
+	}
+	fmt.Printf("slog correlation OK: trace_id=%s\n", traceID)
+
 	span.End()
 
 	if !hasKey(fields, "trace_id") || !hasKey(fields, "span_id") {
@@ -139,7 +145,6 @@ func runTest() {
 	mustStatus("http://127.0.0.1:9370/health", http.StatusOK)
 	fmt.Println("actuator /health OK")
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // hasKey reports whether fields contains a field with the given key.

@@ -18,10 +18,9 @@ package server
 
 import (
 	"context"
+	"examples/proto"
 	"strconv"
 	"time"
-
-	"examples/proto"
 
 	"go-spring.org/stdlib/httpsvr"
 )

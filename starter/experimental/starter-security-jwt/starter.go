@@ -20,10 +20,17 @@ import (
 	"go-spring.org/cloud/security"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("security-jwt",
+		starter.Kind("security"),
+		starter.Claims("${spring.security.jwt}", ""),
+		starter.Config[Config](),
+	)
 	// One Authenticator bean per entry under "${spring.security.jwt}",
 	// named after its config sub-key (e.g. ...jwt.api -> bean "api"). Each
 	// is also exported as security.TokenValidator, so an application injects the

@@ -34,9 +34,8 @@ import (
 
 	"go-spring.org/cloud/experimental/loadtest"
 	"go-spring.org/spring/gs"
-	"go-spring.org/stdlib/httpclt"
-
 	_ "go-spring.org/starter-http-client"
+	"go-spring.org/stdlib/httpclt"
 )
 
 var (

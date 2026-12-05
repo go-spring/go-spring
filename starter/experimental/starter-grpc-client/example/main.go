@@ -43,7 +43,7 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
-	"go-spring.org/starter-grpc-client"
+	StarterGRPCClient "go-spring.org/starter-grpc-client"
 	"go-spring.org/starter-grpc-client/example/idl/proto"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -181,7 +181,7 @@ func main() {
 
 	// Publish the backends under the "default" label. This main dials without a
 	// container, so it hands the dialer the two authorities directly (a gs.Run app
-	// injects *StarterGrpcClient.Client instead, and the center supplies both).
+	// injects *StarterGRPCClient.Client instead, and the center supplies both).
 	d := newDisco(eps)
 	obs, err := loadbalance.NewOTelObserver()
 	if err != nil {
@@ -193,14 +193,14 @@ func main() {
 	// is a governance rule for the connection's label — the same shape a pushed
 	// document has, which is what makes the policy hot-reloadable in production.
 	lbMgr.Apply(context.Background(), loadbalance.Settings{Rules: []loadbalance.Rule{{
-		Service: StarterGrpcClient.GovernLabel("echo"),
+		Service: StarterGRPCClient.GovernLabel("echo"),
 		Selection: loadbalance.Selection{
 			RequestFailures: 3,
 			SuspendDuration: 2 * time.Second,
 		},
 	}}})
 
-	dialer := StarterGrpcClient.NewClientFrom(
+	dialer := StarterGRPCClient.NewClientFrom(
 		discovery.NewManager(map[string]discovery.Discovery{"default": d}), lbMgr)
 
 	conn, err := dialer.Dial("echo", "",

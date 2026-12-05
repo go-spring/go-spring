@@ -70,10 +70,10 @@ func main() {
 #  - secret/gs-config-demo   <mount>/<path>
 #  - key=application.properties  单字段模式：该字段承载完整 properties
 #    文档，用 reader 的 "properties" 格式解析
-#  - poll-ms=1000  每秒轮询一次变更
+#  - pollMs=1000  每秒轮询一次变更
 # Vault token 永远不落在这个文件里：来自 VAULT_TOKEN /
-# VAULT_TOKEN_FILE / ?token-file=（见 §3）。
-spring.config.import=optional:vault:127.0.0.1:8200/secret/gs-config-demo?kv-version=2&key=application.properties&format=properties&poll-ms=1000
+# VAULT_TOKEN_FILE / ?tokenFile=（见 §3）。
+spring.config.import=optional:vault:127.0.0.1:8200/secret/gs-config-demo?kvVersion=2&key=application.properties&format=properties&pollMs=1000
 ```
 
 **docker-compose.yml**（仅本地演练）：
@@ -101,7 +101,7 @@ demo.password=topsecret"   # 或 docker exec ... vault kv put ...
 go run .                      # 期望日志：loaded vault config from secret/gs-config-demo keys=2
 # 另一个终端：
 vault kv put secret/gs-config-demo application.properties="demo.message=rotated"
-# 在 ~poll-ms + 刷新延迟内，Demo.Message.Value() == "rotated" —— 无需重启
+# 在 ~pollMs + 刷新延迟内，Demo.Message.Value() == "rotated" —— 无需重启
 ```
 
 example 还演示了属性级解密：文档值为 `ENC(aes:<base64>)` 时，conf 绑定管线在绑定前
@@ -141,9 +141,9 @@ gs.Run()
   │    └─ loadFileImports 看到 spring.config.import=vault:...
   │         └─ conf.Load → vaultController.Load(optional, source)   [starter.go:283]
   │              ├─ parseSource："vault://"+source → URL → host、mount/path、query  [starter.go:150]
-  │              ├─ resolveToken：?token → VAULT_TOKEN → ?token-file / VAULT_TOKEN_FILE  [starter.go:207]
+  │              ├─ resolveToken：?token → VAULT_TOKEN → ?tokenFile / VAULT_TOKEN_FILE  [starter.go:207]
   │              ├─ clientFor：按 address|namespace|token 缓存 vaultAPI           [starter.go:235]
-  │              ├─ registerWatch：启动 watchLoop goroutine（每 poll-ms 轮询）    [starter.go:429]
+  │              ├─ registerWatch：启动 watchLoop goroutine（每 pollMs 轮询）    [starter.go:429]
   │              ├─ readSecret：KVv2(mount).Get / KVv1(mount).Get，5s 超时        [starter.go:362]
   │              │    └─ 404 → nil data → optional? 警告+跳过 : 报错 "secret not found"
   │              ├─ toProperties：整表 flatten，或 key 模式解析单字段             [starter.go:397]
@@ -181,7 +181,7 @@ gs.Run()
 
 `vault kv put secret/gs-config-demo application.properties="demo.message=rotated"` →
 
-1. 下一个 `watchLoop` tick（≤ poll-ms 后）重读 secret；
+1. 下一个 `watchLoop` tick（≤ pollMs 后）重读 secret；
 2. 指纹与加载时不同 → watcher 触发刷新；
 3. `RefreshProperties` 重跑配置管线：`spring.config.import` 重新解析，`Load` 重读
    （新）secret，更新存储的指纹；
@@ -214,19 +214,19 @@ gs.Run()
 
 | 参数 | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-------|------|--------|-------------|----------|
-| `kv-version` | int | `2` | `1` → `cli.KVv1(mount).Get`；`2` → `cli.KVv2(mount).Get`。只接受 1/2。 | 其他值 → 启动报 `kv-version must be 1 or 2`。把 v1 secret 当 v2 读 → 404 类失败。 |
+| `kvVersion` | int | `2` | `1` → `cli.KVv1(mount).Get`；`2` → `cli.KVv2(mount).Get`。只接受 1/2。 | 其他值 → 启动报 `kvVersion must be 1 or 2`。把 v1 secret 当 v2 读 → 404 类失败。 |
 | `scheme` | string | `http` | 拼 `scheme://host:port`。⚠ 在 query 里，不在 URL scheme 位。 | HTTPS Vault 忘加 → connection reset / 明文打 TLS 端口报错。 |
 | `namespace` | string | 空 | `cli.SetNamespace`——仅 Vault Enterprise。 | 对 OSS Vault 设置 → 请求报错。 |
 | `key` | string | 空 | **单字段模式**：只读 secret 的该字段；必须存在且为 string；内容按 `format` 解析后 flatten。 | 字段缺失 / 非 string → 启动报错并指名字段。 |
 | `format` | string | `properties` | 单字段模式的解析器（`reader.Read`：properties/yaml/json/toml…）。无 `key` 时被忽略。 | 格式不匹配 → 启动解析报错。 |
 | `prefix` | string | 空 | 给每个产出 key 加 `prefix.` 前缀。 | 前缀错 → 下游 `${...}` 静默落到默认值。 |
-| `poll-ms` | int | `5000` | 每个 secret 的轮询间隔；必须 > 0。 | `0`/负数/非数字 → 启动报 `invalid poll-ms`。 |
+| `pollMs` | int | `5000` | 每个 secret 的轮询间隔；必须 > 0。 | `0`/负数/非数字 → 启动报 `invalid pollMs`。 |
 | `token` | string | — | 内联 token；**不建议**（会落配置文件/日志）。 | — |
-| `token-file` | string | — | 指向文件，trim 后内容作为 token。 | 文件不可读 → 启动报错（`optional:` 也一样）。 |
+| `tokenFile` | string | — | 指向文件，trim 后内容作为 token。 | 文件不可读 → 启动报错（`optional:` 也一样）。 |
 
 ### 3.3 token 解析与 `optional:` 语义
 
-解析顺序（starter.go:207）：`?token=` → `VAULT_TOKEN` 环境变量 → `?token-file=` →
+解析顺序（starter.go:207）：`?token=` → `VAULT_TOKEN` 环境变量 → `?tokenFile=` →
 `VAULT_TOKEN_FILE` 环境变量（文件内容 trim）。⚠ **缺 token 时即使 `optional:` 源也会启动
 失败**——token 解析发生在 `parseSource` 内部，早于 optional 判断。`optional:` 只软化
 *secret 读取*失败（404 / 网络错）：有它，应用带着零个 key 启动；没它，第一次读失败即中止
@@ -254,7 +254,7 @@ go run . 2>&1 | grep 'loaded vault config'   # "loaded vault config from secret/
 ```bash
 go run . -manual &        # example 的 manual 模式保持进程存活
 vault kv put secret/gs-config-demo application.properties="demo.message=rotated"
-# ~1s 内（poll-ms=1000）：hot-reload observed: rotated —— 无需重启，仅 gs.Dync 字段
+# ~1s 内（pollMs=1000）：hot-reload observed: rotated —— 无需重启，仅 gs.Dync 字段
 ```
 
 内容相同的重写**不会**刷新（指纹相等）——重新 put 同一份文档，观察什么都不发生即可验证。
@@ -300,14 +300,14 @@ env -u VAULT_TOKEN go run .   # ERROR "no vault token found (set VAULT_TOKEN, VA
 
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
-| 启动报 `no vault token found` | 四个槽位都没 token | export `VAULT_TOKEN` 或用 `?token-file=`；`optional:` 源同样会报。 |
-| `vault secret <mount>/<path> not found` | mount/path 错，或 KV v1 secret 被默认 `kv-version=2` 读 | 修路径；加 `&kv-version=1`；KV v2 路径不得含 `data/`。 |
+| 启动报 `no vault token found` | 四个槽位都没 token | export `VAULT_TOKEN` 或用 `?tokenFile=`；`optional:` 源同样会报。 |
+| `vault secret <mount>/<path> not found` | mount/path 错，或 KV v1 secret 被默认 `kvVersion=2` 读 | 修路径；加 `&kvVersion=1`；KV v2 路径不得含 `data/`。 |
 | `vault path must be <mount>/<path>` | path 少于两段（如 `vault:...:8200/secret`） | 补全 `<host>:<port>/<mount>/<path>`。 |
 | 应用起来了，Vault 值一直是默认值 | `optional:` 吞掉了读失败，或 `prefix` 错 | grep 启动日志 `optional config ... (skipped)`；核对 prefix 与 `${...}` key。 |
 | Vault 改了，应用不更新 | 字段非 `gs.Dync`，或轮询已失败（token 被撤销——首次失败有 WARN） | 用 `gs.Dync[T]` 绑定；跑 §4.4 演练；死 token 靠重启恢复。 |
 | connection reset / TLS 报错 | HTTPS Vault 没加 `&scheme=https` | 加上——默认 `http`。 |
 | `parse vault field "x" ... failed` / `has no field "x"` | 单字段模式不匹配 | `key=` 必须指向已存在的 string 字段；`format=` 须匹配其内容。 |
-| `kv-version must be 1 or 2` / `invalid poll-ms` | query 参数非数字或越界 | 修正取值；两者都在解析期校验。 |
+| `kvVersion must be 1 or 2` / `invalid pollMs` | query 参数非数字或越界 | 修正取值；两者都在解析期校验。 |
 | 字段刷新后又回跳 | 低优先级层（应用文件）覆盖了 Vault 层 | 记住覆盖序：后加载 import 覆盖先加载；profile 层高于 app 层。 |
 
 ---
@@ -325,7 +325,7 @@ env -u VAULT_TOKEN go run .   # ERROR "no vault token found (set VAULT_TOKEN, VA
 
 设计嫌疑清单（交设计裁决；前三条沿自上一版）：
 
-1. config 家族里最大的 source 字符串面（10 参数）；`token`/`prefix`/`poll-ms` 作为属性
+1. config 家族里最大的 source 字符串面（10 参数）；`token`/`prefix`/`pollMs` 作为属性
    key 更可读 → 候选拆分"连接类"参数为 key。
 2. 仅轮询的变更感知：无 sys/leases 通知，KV v2 version 号被忽略——同内容重写不刷新；
    `fingerprint()` 只做内容哈希，行为已核实但未文档化。

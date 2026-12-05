@@ -25,10 +25,17 @@ import (
 	observability "go-spring.org/cloud/governance/dataplane/outbound/observe"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("asynq",
+		starter.Kind("asynq"),
+		starter.Claims("${spring.asynq}", ""),
+		starter.Config[Config](),
+	)
 	// Register one Asynq instance per entry under "${spring.asynq}". The prefix
 	// names the implementation, so there is no `backend` discriminator: every
 	// entry is an instance. The producer Client bean is always wired; the

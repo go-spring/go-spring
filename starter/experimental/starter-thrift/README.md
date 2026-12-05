@@ -30,7 +30,7 @@ spring.http.server.enabled=false
 spring.thrift.server.addr=:9292
 
 # Per-connection client timeout on the server socket (0 = no timeout).
-spring.thrift.server.clientTimeout=30s
+spring.thrift.server.client-timeout=30s
 
 # Wire protocol: binary (default) / compact / json. Must match the client.
 spring.thrift.server.protocol=binary
@@ -40,7 +40,7 @@ spring.thrift.server.protocol=binary
 spring.thrift.server.transport=none
 
 # Buffer / max frame size (bytes) for buffered/framed transports.
-spring.thrift.server.bufferSize=4096
+spring.thrift.server.buffer-size=4096
 
 # TLS server transport: enable and point at a PEM cert/key pair.
 spring.thrift.server.tls.enabled=false

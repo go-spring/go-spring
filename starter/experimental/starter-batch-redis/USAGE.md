@@ -69,7 +69,7 @@ import (
     gredis "go-spring.org/cloud/redis"
     "go-spring.org/cloud/experimental/batch"
     "go-spring.org/spring/gs"
-    StarterBatch "go-spring.org/starter-batch"
+    "go-spring.org/starter-batch"
 )
 
 // reconcileJob needs a live client, so it cannot be a plain

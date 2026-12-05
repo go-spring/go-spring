@@ -31,11 +31,8 @@ package StarterMail
 import (
 	"context"
 
-	"go-spring.org/cloud/traffic"
-)
-
-import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go.opentelemetry.io/otel/attribute"
 )

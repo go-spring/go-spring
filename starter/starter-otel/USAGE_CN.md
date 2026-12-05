@@ -99,7 +99,7 @@ import (
     "github.com/labstack/echo/v4"
     "go-spring.org/spring/gs"
 
-    StarterEcho "go-spring.org/starter-echo"
+    "go-spring.org/starter-echo"
 )
 
 func init() {
@@ -317,7 +317,7 @@ go-spring 自己也用这套机制加了一个属性:被标记为压测流量的
 | `metrics.exporter` | string | otlp-grpc | otlp-grpc \| otlp-http \| prometheus \| stdout \| none(§2.2)。 | 未知名 → setup 失败并列出合法名。 |
 | `metrics.endpoint` | string | "" | 仅 otlp;与 trace 同样的 SDK 默认回落。对 prometheus/stdout 是死 key。 | 与 trace.endpoint 同样的惰性失败形态。 |
 | `metrics.insecure` | bool | true | 仅 otlp。 | 对 prometheus/stdout 是死 key——设了无效。 |
-| `metrics.port` | int | **9090** | 仅 prometheus:>0 在 setup 期**同步**起一个独立第二 HTTP server(metric/prometheus/exporter.go 的 `serveMetrics`);0 = 抓取 handler 只经 actuator 挂载服务。 | ⚠ 默认 9090 + actuator → `/metrics` 两个端口都有(endpoint bean 无条件贡献)。0 + 未引 actuator → handler 导出了却没人服务,静默。端口占用 → 启动响亮失败。 |
+| `metrics.port` | int | **9464** | 仅 prometheus:>0 在 setup 期**同步**起一个独立第二 HTTP server(metric/prometheus/exporter.go 的 `serveMetrics`);0 = 抓取 handler 只经 actuator 挂载服务。 | ⚠ 默认 9464 + actuator → `/metrics` 两个端口都有(endpoint bean 无条件贡献)。0 + 未引 actuator → handler 导出了却没人服务,静默。端口占用 → 启动响亮失败。 |
 | `metrics.path` | string | /metrics | 仅 prometheus;独立 server 与 actuator 挂载**共用**(starter.go:220)。 | 自定义 path 同时改两处——Prometheus 抓取配置要跟着改。 |
 | `metrics.interval` | duration | 10s | otlp/stdout PeriodicReader 的推送节奏(metric/provider.go:101-107)。prometheus/none 死 key。 | 0/负数回落 reader 自身默认(不是"越快越好")。 |
 | `metrics.runtime.enable` | bool | true | 经 OTel contrib 喂 Go 运行时指标(GC、heap、goroutine、GOMAXPROCS),进程内仅启动一次(starter.go:204-212)。 | 关掉丢 `go_goroutine_count` 等——example 冒烟就断言这些。 |
@@ -386,11 +386,11 @@ trace——约 5 条存活;设 `0` 则全部消失。
 ```bash
 # 用 §1 配置(metrics.exporter=prometheus、metrics.port=0):
 curl -s :9370/metrics | grep go_goroutine_count        # actuator 在服务
-curl -s --max-time 2 :9090/metrics                     # connection refused——没有第二个 server
+curl -s --max-time 2 :9464/metrics                     # connection refused——没有第二个 server
 curl -i :9370/health                                   # 探针同端口共存
 ```
 
-改回 `metrics.port=9090` 重启:`/metrics` 在 `:9090`(独立 server,日志
+改回 `metrics.port=9464` 重启:`/metrics` 在 `:9464`(独立 server,日志
 `prometheus scrape server listening`)与 `:9370`(actuator 挂载)**两处**都应答——endpoint
 bean 与 port 无关地贡献(starter.go:215-223)。再去掉 starter-actuator import 且 `port=0`:
 `/metrics` 哪都不在——但 2026-08 起该组合会在启动时 WARN 并给出修复建议。
@@ -423,7 +423,7 @@ curl -s :8002/hello/world >/dev/null
 | 别的服务有 span、唯独本服务没有 | `sampler-ratio` 比例过低 | 调高比例;≤0 自 2026-08 起启动即报错(要完全不采就用 exporter=none/enable=false)。 |
 | 启动失败:`unknown exporter` / `unknown propagator` | `trace.exporter` / `metrics.exporter` / `trace.propagator` 拼错 | 错误信息已列出注册名;改用合法名。 |
 | 启动失败:prometheus scrape server 绑定报错 | `metrics.port` > 0 且端口占用(同步绑定是刻意的,metric/prometheus/exporter.go) | 腾端口、换端口,或设 0 走 actuator 挂载。 |
-| `/metrics` 也在 :9090 应答,只想走 actuator | 默认 `metrics.port=9090` 会起独立 server,即使 actuator 挂载存在 | 设 `spring.observability.metrics.port=0`。 |
+| `/metrics` 也在 :9464 应答,只想走 actuator | 默认 `metrics.port=9464` 会起独立 server,即使 actuator 挂载存在 | 设 `spring.observability.metrics.port=0`。 |
 | `/metrics` 哪都不在、无日志 | `port=0` 且进程内没链入 starter-actuator(或没配 `spring.actuator.addr`)——无人收集的 endpoint bean 就是不被装配 | 引入 starter-actuator(并配 `spring.actuator.addr`)或改用正端口 `metrics.port`。 |
 | 跨服务链路在本跳断开、日志丢 trace_id | trace 支柱关闭(`trace.enable=false`/`none`)同时不装传播器、无有效 span context | 保持 trace 开启(传播器是横切关注点——§6 嫌疑 5),并装 log.FieldsFromContext 钩子(§1)。 |
 | SIGTERM 后停机挂住 | stopper 的 context 是 `WithoutCancel`(gs/stopper.go:92);collector 连接打结会拖住 flush | 修 collector 可达性/TLS;导出超时由 OTLP exporter 自身决定。 |

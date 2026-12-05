@@ -126,7 +126,7 @@ spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.trace.insecure=true
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 
 # --- governance（rocketmq:127.0.0.1:9876 的限流/熔断）---------------------
 # (the file source is wired in source.go; no property key)
@@ -150,7 +150,7 @@ go run .
 
 ```bash
 grep _app_rocketmq_access app.log | tail -2   # driver publish/consume 记录
-curl -s :9090/metrics | grep messaging.client # 声明式操作指标（调用级 + 尝试级）
+curl -s :9464/metrics | grep messaging.client # 声明式操作指标（调用级 + 尝试级）
 curl -s :9370/healthz
 ```
 
@@ -293,6 +293,7 @@ SDK push-consumer 协程回调 starter 的 handler [messaging.go]：
 | `access-key` | string | `""` | ACL access key。⚠ 必须与 `secret-key` 成对——单边启动即失败，错误信息带客户端名 [starter.go:60-62]。 | 单边 → 启动错误；值错误 → 首次收发失败（探测只到 TCP 层）。 |
 | `secret-key` | string | `""` | 与 access-key 配对的 ACL secret key [config.go:48]。 | 同上。 |
 | `ping` | bool | `false` | 可选：bean 创建期对 name server 列表 TCP dial；首个可达地址即通过，每地址 3s [driver.go:146-160]。 | true → 地址错误中止启动；false → 延迟到首次使用才暴露。 |
+| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `timeout` | duration | `""` | **发布**的静态调用超时，仅在没有推送治理规则时使用。 | — |
 | `connect-timeout` | duration | `""` | 发布的静态建连预算（每次尝试）。 | — |
 | `retry.*` | block | 无 | 发布的静态重试计划（`max-retries`、`initial-interval`、`multiplier`、`max-interval`、`randomization-factor`、`retry-budget`）。不配 = 恰好一次：发布会造成二次消息。 | 配置它会重复投递。 |
@@ -343,7 +344,7 @@ name-servers——须与 governance 规则一致）：
 ### 4.4 governance 标签核对
 
 ```bash
-curl -s :9090/metrics | grep resilience_calls
+curl -s :9464/metrics | grep resilience_calls
 # resilience.service / service 标签必须是 "rocketmq:127.0.0.1:9876"——
 # name server 列表，而非配置条目名（§2.2）
 ```

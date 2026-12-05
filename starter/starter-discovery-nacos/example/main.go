@@ -21,7 +21,7 @@
 // on shutdown (through the discovery registration core), while the same bean serves
 // as the consumer-side discovery backend cited by its name.
 //
-// To make the mechanism visible without an external client, a Runner resolves
+// To make the mechanism visible without an external client, a goroutine resolves
 // the just-registered instance back through the discovery backend, prints what
 // it found, then SIGTERMs the app so the example self-terminates (exercising
 // the deregister-on-shutdown path). It needs a reachable Nacos server at the
@@ -30,46 +30,29 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
+	_ "go-spring.org/starter-discovery-nacos"
 	// Blank-import registers the center module: the shared client, the
 	// register-on-ready server, and the derived discovery backend.
-	_ "go-spring.org/starter-discovery-nacos"
 )
 
 // serviceName matches ${spring.discovery.service-name} in conf/app.properties.
 const serviceName = "orders"
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-	if !*manual {
-		// The verify runner (registered here) resolves the instance once
-		// registration has happened, then SIGTERMs the app so the example
-		// terminates (and deregisters) on its own.
-		gs.Provide(NewVerifyRunner).Export(gs.As[gs.Runner]())
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	verifyBean := gs.Provide(NewVerifyRunner).Export(gs.As[gs.Rooter]())
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		verifyBean.Interface().(*VerifyRunner).verify(context.Background())
+	}, "Follow the README commands in another terminal.")
 }
 
 // VerifyRunner resolves this process's own registration back through the nacos
@@ -82,15 +65,6 @@ type VerifyRunner struct {
 
 // NewVerifyRunner builds the verify runner.
 func NewVerifyRunner() *VerifyRunner { return &VerifyRunner{} }
-
-// Run spawns the verify loop in the background and returns immediately: a
-// blocking Runner would delay the readiness signal the discovery server waits
-// for, deadlocking registration (servers register only once the app is ready,
-// which requires all Runners to have returned).
-func (v *VerifyRunner) Run(ctx context.Context) error {
-	go v.verify(ctx)
-	return nil
-}
 
 // verify polls the discovery backend until the discovery server (which registers
 // on app readiness) has published this instance, prints what it found, then
@@ -120,7 +94,6 @@ func (v *VerifyRunner) verify(ctx context.Context) {
 		fmt.Printf("registered addr=%s weight=%d meta=%v\n", e.Addr, e.Weight, e.Metadata)
 	}
 	// One-shot: stop the app so the example terminates (and deregisters).
-	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // init sets the working directory of the application to the directory

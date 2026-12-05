@@ -18,6 +18,8 @@ package StarterNacos
 
 import (
 	"context"
+	"strings"
+	"time"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/clients"
 	"github.com/nacos-group/nacos-sdk-go/v2/clients/config_client"
@@ -25,27 +27,68 @@ import (
 	"github.com/nacos-group/nacos-sdk-go/v2/common/constant"
 	"github.com/nacos-group/nacos-sdk-go/v2/model"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
+
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/netutil"
 )
 
-// ClientParam translates s into the SDK's client parameter block: the one
-// place the connection settings (server, namespace, credentials, timeout, TLS)
-// become constant.ClientConfig + ServerConfigs. It touches no network.
+// ClientParam translates s into the SDK's parameter block: the addresses become
+// ServerConfigs, every other setting a ClientOption. It touches no network.
 //
-// The shared tls.* block maps onto the SDK's TLS option only when enabled, so
-// an untouched config behaves exactly as before.
+// This is also the boundary for a DIRECTLY built Settings: an empty address
+// list or an unknown log level is rejected here. The binding path already
+// rejects both (see [Settings]), so this guards literal callers only.
+//
+// A zero-valued optional knob maps to nothing, keeping the SDK default.
 func ClientParam(s Settings) (vo.NacosClientParam, error) {
-	host, port, err := netutil.SplitHostPort(s.Server)
-	if err != nil {
-		return vo.NacosClientParam{}, errutil.Explain(err, "nacos: parse server %q", s.Server)
+	if len(s.Servers) == 0 {
+		return vo.NacosClientParam{}, errutil.Explain(nil, "nacos: server is required (host:port, comma-separated for a cluster)")
 	}
+	switch s.LogLevel {
+	case "", "debug", "info", "warn", "error":
+	default:
+		return vo.NacosClientParam{}, errutil.Explain(nil, "nacos: invalid log-level %q (want debug|info|warn|error)", s.LogLevel)
+	}
+
+	// Server-level options apply to every address alike.
+	serverOpts := make([]constant.ServerOption, 0, 3)
+	if s.Scheme != "" {
+		serverOpts = append(serverOpts, constant.WithScheme(s.Scheme))
+	}
+	if s.ContextPath != "" {
+		serverOpts = append(serverOpts, constant.WithContextPath(s.ContextPath))
+	}
+	if s.GRPCPort > 0 {
+		serverOpts = append(serverOpts, constant.WithGrpcPort(s.GRPCPort))
+	}
+	servers := make([]constant.ServerConfig, 0, len(s.Servers))
+	for _, addr := range s.Servers {
+		host, port, err := netutil.SplitHostPort(addr)
+		if err != nil {
+			return vo.NacosClientParam{}, errutil.Explain(err, "nacos: parse server %q", addr)
+		}
+		servers = append(servers, *constant.NewServerConfig(host, port, serverOpts...))
+	}
+
 	opts := []constant.ClientOption{
 		constant.WithNamespaceId(s.Namespace),
-		constant.WithTimeoutMs(s.TimeoutMs),
 		constant.WithUsername(s.Username),
 		constant.WithPassword(s.Password),
+		// Start from the server's truth, never from a snapshot a previous
+		// process may have left behind.
 		constant.WithNotLoadCacheAtStart(true),
+	}
+	if s.Timeout > 0 {
+		opts = append(opts, constant.WithTimeoutMs(uint64(s.Timeout/time.Millisecond)))
+	}
+	if s.LogDir != "" {
+		opts = append(opts, constant.WithLogDir(s.LogDir))
+	}
+	if s.CacheDir != "" {
+		opts = append(opts, constant.WithCacheDir(s.CacheDir))
+	}
+	if s.LogLevel != "" {
+		opts = append(opts, constant.WithLogLevel(s.LogLevel))
 	}
 	if s.TLS.Enabled {
 		opts = append(opts, constant.WithTLS(constant.TLSConfig{
@@ -60,15 +103,20 @@ func ClientParam(s Settings) (vo.NacosClientParam, error) {
 	}
 	return vo.NacosClientParam{
 		ClientConfig:  constant.NewClientConfig(opts...),
-		ServerConfigs: []constant.ServerConfig{*constant.NewServerConfig(host, port)},
+		ServerConfigs: servers,
 	}, nil
 }
 
-// ConfigClient is our concrete Nacos CONFIG client: the SDK calls the config
-// provider and the governance source drive, with context explicit so a future
-// interceptor can wrap them. It is a STRUCT, not an interface: callers hold
-// *ConfigClient and tests stub its methods with gs-mock's struct-method mocking
-// (receiver first, ctx second).
+// ConfigClient is the Nacos CONFIG client the capability starters drive — the
+// SDK calls behind the config provider and the governance rule source. It is a
+// STRUCT, not an interface, so tests stub it with gs-mock's struct-method
+// mocking (receiver first, ctx second). The SDK accepts no ctx; the explicit
+// one is the seam a future interceptor would wrap.
+//
+// Per-call SDK errors are returned VERBATIM: only this layer's own boundaries
+// ([ClientParam], [NamingClient.Probe]) add context. The capability layer is
+// the one that knows what a call means (register, resolve, ...) and wraps it
+// there — don't grow per-call annotations here.
 type ConfigClient struct {
 	raw config_client.IConfigClient
 }
@@ -82,7 +130,7 @@ func NewConfigClient(s Settings) (*ConfigClient, error) {
 	}
 	raw, err := clients.NewConfigClient(param)
 	if err != nil {
-		return nil, errutil.Explain(err, "nacos: create config client for %s failed", s.Server)
+		return nil, errutil.Explain(err, "nacos: create config client for %s failed", strings.Join(s.Servers, ","))
 	}
 	return &ConfigClient{raw: raw}, nil
 }
@@ -103,77 +151,73 @@ func (c *ConfigClient) CancelListenConfig(_ context.Context, param vo.ConfigPara
 }
 
 // Close stops the client's listeners and polling. It is the bean destructor's
-// call.
+// call; the SDK reports no error, so the nil return is always true.
 func (c *ConfigClient) Close() error {
 	c.raw.CloseClient()
 	return nil
 }
 
-// NamingClient is our concrete Nacos NAMING client — the service registry and
-// discovery half. Struct, not interface, for the same reasons as [ConfigClient].
+// NamingClient is the Nacos NAMING client — the registry and discovery half.
+// Struct, not interface, for the same mocking seam as [ConfigClient]; the
+// wrapped SDK client stays its interface, which already covers every method
+// used here.
 type NamingClient struct {
-	raw *naming_client.NamingClient
+	raw naming_client.INamingClient
 }
 
-// NewNamingClient builds a Nacos NAMING client from s. The SDK returns an
-// interface; its concrete *NamingClient is what the capability starters drive,
-// so the assertion is checked here rather than at each call site.
+// NewNamingClient builds a Nacos NAMING client from s. The caller owns the
+// client and closes it.
 func NewNamingClient(s Settings) (*NamingClient, error) {
 	param, err := ClientParam(s)
 	if err != nil {
 		return nil, err
 	}
-	ic, err := clients.NewNamingClient(param)
+	raw, err := clients.NewNamingClient(param)
 	if err != nil {
-		return nil, errutil.Explain(err, "nacos: create naming client for %s failed", s.Server)
-	}
-	raw, _ := ic.(*naming_client.NamingClient)
-	if raw == nil {
-		return nil, errutil.Explain(nil, "nacos: naming client is not the concrete *NamingClient")
+		return nil, errutil.Explain(err, "nacos: create naming client for %s failed", strings.Join(s.Servers, ","))
 	}
 	return &NamingClient{raw: raw}, nil
 }
 
 // RegisterInstance publishes one instance.
-func (c *NamingClient) RegisterInstance(_ context.Context, p vo.RegisterInstanceParam) (bool, error) {
-	return c.raw.RegisterInstance(p)
+func (c *NamingClient) RegisterInstance(_ context.Context, param vo.RegisterInstanceParam) (bool, error) {
+	return c.raw.RegisterInstance(param)
 }
 
 // DeregisterInstance removes one instance.
-func (c *NamingClient) DeregisterInstance(_ context.Context, p vo.DeregisterInstanceParam) (bool, error) {
-	return c.raw.DeregisterInstance(p)
+func (c *NamingClient) DeregisterInstance(_ context.Context, param vo.DeregisterInstanceParam) (bool, error) {
+	return c.raw.DeregisterInstance(param)
 }
 
 // UpdateInstance re-publishes one instance with new fields (weight included).
-func (c *NamingClient) UpdateInstance(_ context.Context, p vo.UpdateInstanceParam) (bool, error) {
-	return c.raw.UpdateInstance(p)
+func (c *NamingClient) UpdateInstance(_ context.Context, param vo.UpdateInstanceParam) (bool, error) {
+	return c.raw.UpdateInstance(param)
 }
 
 // SelectInstances lists the instances a query matches.
-func (c *NamingClient) SelectInstances(_ context.Context, p vo.SelectInstancesParam) ([]model.Instance, error) {
-	return c.raw.SelectInstances(p)
+func (c *NamingClient) SelectInstances(_ context.Context, param vo.SelectInstancesParam) ([]model.Instance, error) {
+	return c.raw.SelectInstances(param)
 }
 
 // Subscribe registers a push listener; the subscription lives until
 // [NamingClient.Unsubscribe] or the client closes.
-func (c *NamingClient) Subscribe(_ context.Context, p *vo.SubscribeParam) error {
-	return c.raw.Subscribe(p)
+func (c *NamingClient) Subscribe(_ context.Context, param *vo.SubscribeParam) error {
+	return c.raw.Subscribe(param)
 }
 
-// Unsubscribe removes a push listener.
-func (c *NamingClient) Unsubscribe(_ context.Context, p *vo.SubscribeParam) error {
-	c.raw.Unsubscribe(p)
-	return nil
+// Unsubscribe removes a push listener installed by [NamingClient.Subscribe].
+func (c *NamingClient) Unsubscribe(_ context.Context, param *vo.SubscribeParam) error {
+	return c.raw.Unsubscribe(param)
 }
 
 // GetAllServicesInfo lists the services a namespace/group holds.
-func (c *NamingClient) GetAllServicesInfo(_ context.Context, p vo.GetAllServiceInfoParam) (model.ServiceList, error) {
-	return c.raw.GetAllServicesInfo(p)
+func (c *NamingClient) GetAllServicesInfo(_ context.Context, param vo.GetAllServiceInfoParam) (model.ServiceList, error) {
+	return c.raw.GetAllServicesInfo(param)
 }
 
-// Probe checks that the server answers one service listing — the fail-fast
-// startup check a capability starter runs when its `ping` switch is on.
-// namespace/group are the capability's own scoping, supplied by the caller.
+// Probe lists one service: the fail-fast startup check a capability starter
+// runs when its `ping` switch is on. namespace/group are the capability's own
+// scoping, supplied by the caller.
 func (c *NamingClient) Probe(_ context.Context, namespace, group string) error {
 	if _, err := c.raw.GetAllServicesInfo(vo.GetAllServiceInfoParam{
 		NameSpace: namespace, GroupName: group, PageNo: 1, PageSize: 1,
@@ -183,7 +227,8 @@ func (c *NamingClient) Probe(_ context.Context, namespace, group string) error {
 	return nil
 }
 
-// Close stops the client. It is the bean destructor's call.
+// Close stops the client. It is the bean destructor's call; the SDK reports no
+// error, so the nil return is always true.
 func (c *NamingClient) Close() error {
 	c.raw.CloseClient()
 	return nil

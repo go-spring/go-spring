@@ -131,17 +131,17 @@ func (c *coordinator) Recover(ctx context.Context, s Saga) (Result, error) {
 		return Result{}, errutil.Explain(nil, "transaction: Recover requires a Store")
 	}
 
-	snap, err := c.store.Load(ctx, s.ID)
+	snap, err := c.store.Load(ctx, ModeSaga, s.ID)
 	if err != nil {
-		if errors.Is(err, ErrSnapshotNotFound) {
+		if errors.Is(err, ErrLogNotFound) {
 			// Nothing persisted (committed sagas delete their log): nothing to do.
 			return Result{Status: StatusCommitted}, nil
 		}
 		return Result{}, err
 	}
-	if snap.Status != StatusRunning {
+	if Status(snap.Status) != StatusRunning {
 		// Already reached a terminal outcome; report it without acting again.
-		return Result{Status: snap.Status}, nil
+		return Result{Status: Status(snap.Status)}, nil
 	}
 
 	byName := make(map[string]Step, len(s.Steps))
@@ -157,13 +157,13 @@ func (c *coordinator) Recover(ctx context.Context, s Saga) (Result, error) {
 			toCompensate = append(toCompensate, completedStep{step: step, result: nil})
 		}
 	}
-	for _, name := range slices.Backward(snap.Completed) {
+	for _, name := range slices.Backward(snap.Done) {
 		if step, ok := byName[name]; ok {
-			toCompensate = append(toCompensate, completedStep{step: step, result: snap.StepResults[name]})
+			toCompensate = append(toCompensate, completedStep{step: step, result: snap.Results[name]})
 		}
 	}
 
-	res := Result{Status: StatusRunning, StepResults: snap.StepResults}
+	res := Result{Status: StatusRunning, StepResults: snap.Results}
 	if res.StepResults == nil {
 		res.StepResults = make(map[string]any)
 	}
@@ -171,10 +171,10 @@ func (c *coordinator) Recover(ctx context.Context, s Saga) (Result, error) {
 
 	// The completed set (in the log's forward order) is what finish persists as
 	// the terminal snapshot.
-	completed := make([]completedStep, 0, len(snap.Completed))
-	for _, name := range snap.Completed {
+	completed := make([]completedStep, 0, len(snap.Done))
+	for _, name := range snap.Done {
 		if step, ok := byName[name]; ok {
-			completed = append(completed, completedStep{step: step, result: snap.StepResults[name]})
+			completed = append(completed, completedStep{step: step, result: snap.Results[name]})
 		}
 	}
 	c.finish(ctx, s, &res, completed)
@@ -247,7 +247,7 @@ func (c *coordinator) persistRunning(ctx context.Context, s Saga, completed []co
 	if c.store == nil {
 		return
 	}
-	_ = c.store.Save(ctx, s.ID, c.snapshot(s, StatusRunning, completed, inProgress))
+	_ = c.store.Save(ctx, c.newLog(s, StatusRunning, completed, inProgress))
 }
 
 // finish writes the terminal saga log. A committed saga's log is deleted (the
@@ -274,27 +274,28 @@ func (c *coordinator) finish(ctx context.Context, s Saga, res *Result, completed
 		return
 	}
 	if res.Status == StatusCommitted {
-		_ = c.store.Delete(ctx, s.ID)
+		_ = c.store.Delete(ctx, ModeSaga, s.ID)
 		return
 	}
-	_ = c.store.Save(ctx, s.ID, c.snapshot(s, res.Status, completed, ""))
+	_ = c.store.Save(ctx, c.newLog(s, res.Status, completed, ""))
 }
 
-func (c *coordinator) snapshot(s Saga, status Status, completed []completedStep, inProgress string) Snapshot {
+func (c *coordinator) newLog(s Saga, status Status, completed []completedStep, inProgress string) Log {
 	names := make([]string, len(completed))
 	results := make(map[string]any, len(completed))
 	for i, cs := range completed {
 		names[i] = cs.step.Name
 		results[cs.step.Name] = cs.result
 	}
-	return Snapshot{
-		ID:          s.ID,
-		Method:      s.Method,
-		Status:      status,
-		Completed:   names,
-		InProgress:  inProgress,
-		StepResults: results,
-		UpdatedAt:   time.Now(),
+	return Log{
+		ID:         s.ID,
+		Mode:       ModeSaga,
+		Method:     s.Method,
+		Status:     int(status),
+		Done:       names,
+		InProgress: inProgress,
+		Results:    results,
+		UpdatedAt:  time.Now(),
 	}
 }
 

@@ -5,11 +5,10 @@
 package order
 
 import (
-	"context"
-
 	"GS_PROJECT_MODULE/idl/grpc/pb"
 	"GS_PROJECT_MODULE/internal/api/controller/order/converter"
 	"GS_PROJECT_MODULE/internal/application/order"
+	"context"
 )
 
 // GrpcOrderController adapts gRPC order rpcs to the order application service.

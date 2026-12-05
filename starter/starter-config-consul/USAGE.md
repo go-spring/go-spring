@@ -185,7 +185,7 @@ Grammar (core split at `provider.go:84-92`, consul part at `parseSource` in `sta
 | `<kv-path>` | string | — | Exactly **one** KV entry per import (`cli.Get`, not a prefix list). Leading `/` trimmed. Required (the kv-path check in `parseSource`). | Startup error `missing kv path in %q`. No way to read a key directory. |
 | `format` | string | extension of kv-path, else `properties` | Content parser selector (`reader.Read`, called by `Load`): `properties`/`yaml`/`toml`/`json`. Inferred from the path's extension — a key named `app` containing YAML parses as properties unless `?format=yaml` is set. | Parse error at load: `parse consul kv %s as %s failed` — fails even when `optional:` (parse errors are not optional-skipped, the parse-error branch of `Load`). |
 | `scheme` | string | `http` | Passed to `api.Config.Scheme` (set in `parseSource`). Part of the client cache key. | `https` against a plain-HTTP port → every Get errors; non-optional startup failure, optional → skipped silently. |
-| `token` | string | empty (anonymous) | Consul ACL token, sent with every request. ⚠ Inline in the import string it lands in config files/logs — no env-var or token-file fallback. | Wrong/insufficient token → 403 on Get; surfaces as `get consul kv %s failed`. |
+| `token` | string | empty (anonymous) | Consul ACL token, sent with every request. ⚠ Inline in the import string it lands in config files/logs — no env-var or tokenFile fallback. | Wrong/insufficient token → 403 on Get; surfaces as `get consul kv %s failed`. |
 | `datacenter` | string | agent default | `QueryOptions.Datacenter` override for cold load and watch (cold-load `Get` and the watch `QueryOptions`). Part of the client cache key. | Unknown dc → error path same as above. |
 
 Clients are cached per `(address, scheme, token, datacenter)` tuple (`clientKey`);
@@ -290,7 +290,7 @@ success, `conf.go:130`). The app keeps the last-known values; the WARNs are the 
 
 Design suspects (for the audit ledger):
 
-- ACL token inline in the import string lands in config files — no env-var or token-file fallback
+- ACL token inline in the import string lands in config files — no env-var or tokenFile fallback
   like vault's → candidate out-of-band credential path.
 - One KV entry per import only; no prefix/list read (directory of keys) — apps modeled that way need
   one import per key.

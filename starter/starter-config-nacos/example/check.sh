@@ -6,23 +6,8 @@
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-
-if ! command -v docker >/dev/null 2>&1; then
-    echo "WARNING: docker not found — skipping"
-    exit 0
-fi
-
-# Prefer the compose v2 plugin, fall back to the standalone docker-compose.
-if docker compose version >/dev/null 2>&1; then
-    compose() { docker compose "$@"; }
-elif command -v docker-compose >/dev/null 2>&1; then
-    compose() { docker-compose "$@"; }
-else
-    echo "WARNING: docker compose not available — skipping"
-    exit 0
-fi
-
-trap 'compose down -v >/dev/null 2>&1 || true' EXIT
+source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
+smoke_require_docker
 compose up -d
 
 # Wait for the Nacos readiness endpoint (and thus the HTTP port the publish
@@ -37,18 +22,6 @@ for _ in $(seq 1 90); do
     sleep 2
 done
 
-echo "== example boot =="
-go run . &
-pid=$!
-( sleep 60; kill -9 "${pid}" 2>/dev/null ) &
-watchdog=$!
-rc=0
-wait "${pid}" 2>/dev/null || rc=$?
-kill "${watchdog}" 2>/dev/null || true
-wait "${watchdog}" 2>/dev/null || true
-if [ "${rc}" -ne 0 ]; then
-    echo "== FAILED ==" >&2
-    exit "${rc}"
-fi
+smoke_run_go_example 60
 echo "== OK =="
 exit 0

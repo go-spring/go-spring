@@ -102,7 +102,7 @@ import (
     "github.com/labstack/echo/v4"
     "go-spring.org/spring/gs"
 
-    StarterEcho "go-spring.org/starter-echo"
+    "go-spring.org/starter-echo"
 )
 
 func init() {
@@ -333,7 +333,7 @@ All under `spring.observability.*`. 17 keys total (verified against `grep -rhoE 
 | `metrics.exporter` | string | otlp-grpc | otlp-grpc \| otlp-http \| prometheus \| stdout \| none (§2.2). | Unknown name → setup fails listing valid names. |
 | `metrics.endpoint` | string | "" | otlp only; same SDK-default fallback as trace. Dead key for prometheus/stdout. | Same lazy-failure mode as trace.endpoint, plus the same one-shot startup probe WARN (internal/probe). |
 | `metrics.insecure` | bool | true | otlp only. | Dead key for prometheus/stdout — set with no effect. |
-| `metrics.port` | int | **9090** | prometheus only: >0 starts a **dedicated second HTTP server** bound synchronously at setup (metric/prometheus/exporter.go `serveMetrics`); 0 = scrape handler served solely via the actuator mount. | ⚠ Default 9090 + actuator → `/metrics` on BOTH ports (the endpoint bean is contributed regardless). 0 + no actuator in the process → `/metrics` is silently nowhere (an uncollected endpoint bean is unwired, per gs semantics); port in use → boot fails loudly. |
+| `metrics.port` | int | **9464** | prometheus only: >0 starts a **dedicated second HTTP server** bound synchronously at setup (metric/prometheus/exporter.go `serveMetrics`); 0 = scrape handler served solely via the actuator mount. | ⚠ Default 9464 + actuator → `/metrics` on BOTH ports (the endpoint bean is contributed regardless). 0 + no actuator in the process → `/metrics` is silently nowhere (an uncollected endpoint bean is unwired, per gs semantics); port in use → boot fails loudly. |
 | `metrics.path` | string | /metrics | prometheus only; used by BOTH the standalone server and the actuator mount (starter.go:220). | Custom path changes both surfaces — point your Prometheus scrape config at it. |
 | `metrics.interval` | duration | 10s | Push cadence for otlp/stdout PeriodicReader (metric/provider.go:101-107). Dead for prometheus/none. | 0/negative keeps the reader's own default (not "as fast as possible"). |
 | `metrics.runtime.enable` | bool | true | Feeds Go runtime metrics (GC, heap, goroutines, GOMAXPROCS) via OTel contrib, started exactly once per process (starter.go:204-212). | Disable loses `go_goroutine_count` etc. — the example smoke asserts on those. |
@@ -403,11 +403,11 @@ collector output — roughly 5 traces survive; `0` kills them all.
 ```bash
 # with the §1 config (metrics.exporter=prometheus, metrics.port=0):
 curl -s :9370/metrics | grep go_goroutine_count        # served by actuator
-curl -s --max-time 2 :9090/metrics                     # connection refused — no second server
+curl -s --max-time 2 :9464/metrics                     # connection refused — no second server
 curl -i :9370/health                                   # probes coexist on the same port
 ```
 
-Flip to `metrics.port=9090` and restart: `/metrics` now answers on BOTH `:9090` (dedicated server,
+Flip to `metrics.port=9464` and restart: `/metrics` now answers on BOTH `:9464` (dedicated server,
 log line `prometheus scrape server listening`) and `:9370` (actuator mount) — the endpoint bean is
 contributed regardless of port (starter.go:215-223). Then remove the starter-actuator import with
 `port=0`: `/metrics` is nowhere — but since 2026-08 this combo WARNs at startup with remediation.
@@ -441,7 +441,7 @@ curl -s :8002/hello/world >/dev/null
 | Spans appear for other services but never for this one | a very low `sampler-ratio` | Raise the ratio; ≤0 was rejected at startup since 2026-08 (to drop tracing entirely use exporter=none/enable=false). |
 | Boot fails: `unknown exporter` / `unknown propagator` | Typo in `trace.exporter` / `metrics.exporter` / `trace.propagator` | The error lists registered exporters; use one of those names. |
 | Boot fails: prometheus scrape server bind error | `metrics.port` > 0 and the port is in use (bind is synchronous by design — metric/prometheus/exporter.go) | Free the port, change it, or set 0 and mount via actuator. |
-| `/metrics` answers on :9090 too, wanted actuator-only | Default `metrics.port=9090` starts the dedicated server even when the actuator mount exists | Set `spring.observability.metrics.port=0`. |
+| `/metrics` answers on :9464 too, wanted actuator-only | Default `metrics.port=9464` starts the dedicated server even when the actuator mount exists | Set `spring.observability.metrics.port=0`. |
 | `/metrics` is nowhere, no log | `port=0` but starter-actuator is not linked into the process (or `spring.actuator.addr` unset) — the uncollected endpoint bean is simply unwired | Import starter-actuator (and set `spring.actuator.addr`) or use a positive `metrics.port`. |
 | Cross-service traces break at this hop, logs lose trace_id | trace pillar off (`trace.enable=false`/`none`) also skips propagator installation and you have no valid span context | Keep tracing enabled (propagator is cross-cutting — §6 suspect 5) and install the log.FieldsFromContext hook (§1). |
 | Shutdown hangs after SIGTERM | Stopper context is `WithoutCancel` (gs/stopper.go:92); a wedged collector holds the flush | Fix collector reachability/TLS; export timeouts are the OTLP exporter's own. |

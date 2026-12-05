@@ -2,27 +2,22 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-governance-nacos` 把 [Nacos](https://nacos.io/) 接入为 Go-Spring 的治理规则源。
-它监听一个承载治理规则文档的 Nacos dataId，把每个已发布的版本经 `source.Source`
-契约推送进 [`go-spring.org/cloud/governance/controlplane/source`](../../cloud/governance/controlplane/source) 治理中心——
-规则变更实时重解析治理策略，无需重启，也不触发全应用属性重绑。
+`starter-governance-nacos` 是治理规则源家族中的 Nacos 成员。它 watch 一个 Nacos dataId，
+dataId 中存放端点选择文档（`loadbalance.Settings`），每次变更都通过
+[`cloud/governance/capability/source`](../../cloud/governance/capability/source)
+的两方法 `source.Source` 契约推送给选择中心。
 
-它是治理规则源适配器家族（Sentinel-datasource 形态）的 Nacos 成员；etcd 成员是
-[starter-governance-etcd](../starter-governance-etcd)，文件源由
-[cloud/governance/controlplane/source](../../cloud/governance/controlplane/source) 内置。两者都经 `source.Parse` 解析同一份规则文档，
-所以文档在各后端之间逐字节可移植。
+空 import 在配置 `source.nacos.*` 之前是惰性的；配置后注册一个
+`source.Source[loadbalance.Settings]` bean。文档变更只刷新端点选择，不会重新绑定应用自身配置。
 
-## 与 starter-config-nacos 的关系
+## 为什么与 starter-config-nacos 分开
 
-本模块刻意与 [starter-config-nacos](../starter-config-nacos) 分离，尽管两者都对接 Nacos：
+两者都访问 Nacos，但角色不同，不能合并：
 
-* `starter-config-nacos` 承担 `spring.config.import` 的**远程配置**角色——把应用属性拉入合并后的
-  属性存储，并热更新到 `gs.Dync[T]` 字段。
-* `starter-governance-nacos` 承担**治理规则文档**角色。该文档是治理自己的；`app.properties`
-  里只放它的引导 key，文档变更只刷新治理。
-
-两者互不开启对方：启用治理不会启用应用属性刷新，导入远程配置也不会武装治理。本规则源还独占
-自建并持有自己的 Nacos 客户端，因此可以独立于配置导入的引导客户端携带自己的插桩。
+* 治理文档属于**治理自己**，不是应用配置导入。开启治理绝不能触发全应用属性刷新，开启远程配置也不能顺带武装治理。
+* [`starter-config-nacos`](../starter-config-nacos/README.md) 负责
+  `spring.config.import` 远程配置：变更会重读并重新绑定整个应用。本模块负责选择规则：dataId 变更只刷新选择 root。
+* 分开后 source 独占自己的 client，可以独立于配置导入的 bootstrap client 做观测。
 
 ## 安装
 
@@ -32,95 +27,67 @@ go get go-spring.org/starter-governance-nacos
 
 ## 快速开始
 
-### 1. 引入包
+### 1. 引入 starter
 
 ```go
 import _ "go-spring.org/starter-governance-nacos"
 ```
 
-只有存在 `spring.governance.source.nacos.*` 配置项时才会注册 Bean，因此空导入在其余情况下是惰性的。
+starter 会链接 loadbalance 控制面 root；配置后注册 `source.Source` bean，从而武装该 root 的中心。
 
-### 2. 配置规则源
-
-在[配置文件](example/conf/app.properties)中添加引导 key：
+### 2. 配置 source
 
 ```properties
-spring.governance.source.nacos.server=127.0.0.1:8848
-spring.governance.source.nacos.data-id=app-governance.yaml
-spring.governance.source.nacos.group=DEFAULT_GROUP
+source.nacos.server=127.0.0.1:8848
+source.nacos.data-id=governance.yaml
 ```
 
-`server` 与 `data-id` 是必填项，其余字段都有默认值（见[配置项](#配置项)）。dataId 必须已存在：
-规则源构造时会先做一次 `GetConfig`，因此 dataId 缺失或文档不可解析会在启动阶段报错，而不是
-静默装一个 disabled 中心。
+`server` 和 `data-id` 必填；group、namespace、认证、超时、格式走默认值（见[配置项](#配置项)）。
 
-### 3. 发布规则文档
+### 3. 向 dataId 发布选择文档
 
-把规则放进它自己的 dataId，键与 `app.properties` 条目完全相同：
+dataId 中放 `loadbalance.Settings`。根部的 `balancer` 是所有服务的默认值，`services`
+是按服务的覆盖（`service` 与客户端注册的 label 精确匹配）：
 
 ```yaml
-spring:
-  governance:
-    driver: default
-    client:
-      resilience:
-        timeout: 100ms
-        services:
-          - service: demo:service
-            timeout: 50ms
+balancer: round_robin
+request-failures: 5
+services:
+  - service: redis:cache
+    balancer: consistent_hash
+    consistent-hash-replicas: 200
 ```
 
-每个已发布版本都会被重新解析并推送进治理中心。规则词表（`spring.governance.client.resilience.*`、
-`spring.governance.client.resilience.services[n].*`、`spring.fault.client.*`）属于治理域，完整参考见
-[cloud/governance/controlplane/source 的 USAGE_CN.md](../../cloud/governance/controlplane/source/USAGE_CN.md)。引入治理中心本身仍是
-[cloud/governance/controlplane/source](../../cloud/governance/controlplane/source) 的职责——本模块只提供规则源。
+`balancer` 为空时回退到 round-robin；不绑定任何 key 的文档是合法的，表示"什么都不配置"。
+
+### 4. 运行
+
+启动时初始 `GetConfig` 会填充快照，因此 dataId 必须在应用启动前存在；缺失或无法解析的文档会让启动失败。
+之后每次发布都会推送到中心，无需重启。
+
+接入 `starter-actuator` 后，可通过管理端口观察：
+
+```bash
+curl :9370/governance
+# {"roots":[{"root":"loadbalance","source":"nacos:DEFAULT_GROUP/governance.yaml",
+#            "applied":"a1b2c3d4e5f6","seen":"a1b2c3d4e5f6","state":"ready","at":"..."}]}
+```
 
 ## 配置项
 
-所有配置项挂在 `spring.governance.source.nacos` 之下：
+全部位于 `source.nacos` 下（精确匹配）：
 
-| Key         | 默认值                 | 说明                                          |
-|-------------|------------------------|-----------------------------------------------|
-| `server`    | （必填）               | Nacos 服务地址，`host:port`，单服务端         |
-| `data-id`   | （必填）               | 承载规则文档的 dataId                         |
-| `group`     | `DEFAULT_GROUP`        | Nacos 分组                                    |
-| `namespace` | `""`（public）         | 命名空间 id（非名称）                          |
-| `username`  | `""`                   | 鉴权用户名；为空表示不鉴权                     |
-| `password`  | `""`                   | 鉴权密码                                      |
-| `format`    | dataId 后缀，否则 `properties` | `properties` / `yaml` / `toml` / `json` |
+| Key | 默认值 | 说明 |
+|-----|--------|------|
+| `server` | （必填） | Nacos 节点，单个地址或逗号分隔列表 |
+| `data-id` | （必填） | 存放选择文档的 dataId |
+| `group` | `DEFAULT_GROUP` | 定位 dataId 的 group |
+| `namespace` | `""` | namespace id；空表示 `public` |
+| `username` / `password` | `""` | Nacos 认证；空表示匿名 |
+| `timeout` | `5s` | 每次 Nacos API 调用上限 |
+| `scheme` / `context-path` / `grpc-port` | SDK 默认 | 网关/反向代理下的服务端选项 |
+| `format` | dataId 扩展名，否则 `properties` | 文档格式覆盖 |
 
-## 核心行为
+## 延伸阅读
 
-* **启动即校验。** 构造时调用一次 `GetConfig` 并解析结果。dataId 缺失、客户端报错、或文档不可
-  解析都会使构造（及启动）失败，因此配置错误的规则源不会静默关闭治理。
-* **发布即推送。** `ListenConfig` 投递每个已发布版本；仅当规则确实变化时才重新解析并推送。
-* **坏文档保底。** 坏发布保留上一份好快照并打日志；治理中心永远不会收到未经背书的配置。
-* **去重。** 逐字节相同的重复投递（Nacos 重连时可能重推）是 no-op；语义未变的文档不会引起
-  executor 抖动。
-* **独占客户端。** `Close` 摘除监听器并关闭 Bean 自建的客户端；规则源实现了中心在 Destroy 时
-  探测的可选关闭契约。
-
-### 日志 tag
-
-本模块的运行期日志使用 tag `_app_governance_nacos`（nacos 治理源）。如需与主日志分开单独调整，
-可为该 tag 绑定独立的 logger：
-
-```properties
-logger.governance_nacos.type=Logger
-logger.governance_nacos.level=WARN
-logger.governance_nacos.tag=_app_governance_nacos
-```
-
-## 示例
-
-可运行的 [example/](example) 在启动前先把被监听的 dataId 播种，随后发布一份更新后的文档并自断言
-解析出的策略已变化，最后以 0 退出。配合一个 standalone Nacos 运行：
-
-```bash
-cd example && ./check.sh
-```
-
-`check.sh` 受 docker 门控（docker 或 compose 命令缺失时优雅跳过），用 `docker-compose.yml`
-拉起 Nacos，等待 Nacos 就绪端点（Nacos 启动慢），在看门狗下运行示例，并在退出时拆除容器。
-
-完整参考见 [USAGE_CN.md](USAGE_CN.md)。
+[USAGE_CN.md](USAGE_CN.md) — 完整示例、推送路径、故障演练和逐项配置说明。

@@ -59,11 +59,11 @@ spring.actuator.addr=:9370
 
 # --- swagger (all defaults shown; only specFile usually changes) ---------------
 spring.swagger.enabled=true
-spring.swagger.basePath=/swagger
-spring.swagger.specFile=openapi.json
+spring.swagger.base-path=/swagger
+spring.swagger.spec-file=openapi.json
 spring.swagger.title=Greeter API Docs
 # CDN serving swagger-ui.css / swagger-ui-bundle.js; pin a major version.
-spring.swagger.assetBaseURL=https://unpkg.com/swagger-ui-dist@5
+spring.swagger.asset-base-url=https://unpkg.com/swagger-ui-dist@5
 ```
 
 **Variant B — no actuator** (this is `example/main.go:43-47`): the bean is also a plain
@@ -110,7 +110,7 @@ curl -s -o/dev/null -w '%{http_code}\n' :9370/swagger/index.html    # 200, same 
 curl -s :9370/swagger/openapi.json | jq -r .info.title    # Greeter API
 ```
 
-External services: none required by the starter; the **browser** needs to reach `assetBaseURL`
+External services: none required by the starter; the **browser** needs to reach `asset-base-url`
 (CDN) unless you self-host a mirror — see §4.4.
 
 ---
@@ -151,7 +151,7 @@ gs.Run()
 3. `GET /swagger/` or `/swagger` or `/swagger/index.html` → the pre-rendered HTML shell
    (ui.go:107-109). Anything else under the subtree → 404 (ui.go:110-111).
 4. In the **browser**, the shell then pulls `swagger-ui.css` / `swagger-ui-bundle.js` from
-   `assetBaseURL` (CDN — server-side proxying does not happen), and `SwaggerUIBundle` fetches
+   `asset-base-url` (CDN — server-side proxying does not happen), and `SwaggerUIBundle` fetches
    the spec from the same-origin `specURL` baked into the page.
 
 ### 2.3 Why the two-mount design
@@ -179,10 +179,10 @@ All keys under `spring.swagger.*` (5 including the switch; 0 of the Config field
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `enabled` | bool | true (MatchIfMissing) | The on/off switch — **diverges from the addr-activation convention** of server starters (starter.go:37). ⚠ absent means ON. | Expecting off-by-default → docs silently mounted in prod; set `false` explicitly. |
-| `basePath` | string | `/swagger` | Subtree the UI claims; trimmed/normalized in NewUI (ui.go:72). `Path()` returns `basePath + "/"`, so the whole subtree (index, spec) is served by this one handler. ⚠ collisions with other actuator endpoints fail at mount. | Overlapping path with another endpoint → mount clash at startup. |
-| `specFile` | string | `openapi.json` | Path to the OpenAPI document (typically from `gs-http-gen --openapi`); read once at startup (ui.go:74). ⚠ cwd-relative. ⚠ served **verbatim, never re-read** — regenerating the file needs a restart. | Missing/unreadable → startup fails (`swagger: reading spec file …`). |
+| `base-path` | string | `/swagger` | Subtree the UI claims; trimmed/normalized in NewUI (ui.go:72). `Path()` returns `basePath + "/"`, so the whole subtree (index, spec) is served by this one handler. ⚠ collisions with other actuator endpoints fail at mount. | Overlapping path with another endpoint → mount clash at startup. |
+| `spec-file` | string | `openapi.json` | Path to the OpenAPI document (typically from `gs-http-gen --openapi`); read once at startup (ui.go:74). ⚠ cwd-relative. ⚠ served **verbatim, never re-read** — regenerating the file needs a restart. | Missing/unreadable → startup fails (`swagger: reading spec file …`). |
 | `title` | string | `API Documentation` | Browser tab title of the docs page (HTML shell only). | Cosmetic only. |
-| `assetBaseURL` | string | `https://unpkg.com/swagger-ui-dist@5` | CDN base for `swagger-ui.css` / `swagger-ui-bundle.js`; trailing slash trimmed (ui.go:83). ⚠ pin a major version; point at a self-hosted mirror in air-gapped clusters (config.go:39-43). | Unpinned URL → a breaking UI release can silently change the page; unreachable CDN → blank page, see §5. |
+| `asset-base-url` | string | `https://unpkg.com/swagger-ui-dist@5` | CDN base for `swagger-ui.css` / `swagger-ui-bundle.js`; trailing slash trimmed (ui.go:83). ⚠ pin a major version; point at a self-hosted mirror in air-gapped clusters (config.go:39-43). | Unpinned URL → a breaking UI release can silently change the page; unreachable CDN → blank page, see §5. |
 
 No dead keys: all five are read (four via the Config value tags, `enabled` via the bean condition).
 
@@ -206,7 +206,7 @@ unmounted path; the rest of the actuator is unaffected. Remove the key → UI is
 
 ### 4.3 Fail-fast drill
 
-Point `specFile` at a non-existent file and start: the process refuses to boot with
+Point `spec-file` at a non-existent file and start: the process refuses to boot with
 `swagger: reading spec file "…": open …: no such file or directory` — the guarantee that a broken
 spec never reaches production (ui.go:74-77).
 
@@ -214,7 +214,7 @@ spec never reaches production (ui.go:74-77).
 
 Block egress to `unpkg.com` and open `/swagger/` in a browser: the shell loads (200) but the page
 is blank — the assets fail client-side. Fix by mirroring the assets and setting
-`spring.swagger.assetBaseURL=https://assets.internal/swagger-ui-dist@5`; the shell then loads them
+`spring.swagger.asset-base-url=https://assets.internal/swagger-ui-dist@5`; the shell then loads them
 from your mirror. Server-side curls in §4.1 are unaffected — the CDN is a browser-side dependency
 only.
 
@@ -231,10 +231,10 @@ the old bytes (read once at startup) — restart to pick up the new spec.
 |---------|--------------|-----|
 | Startup fails `swagger: reading spec file …` | specFile missing/unreadable, or wrong cwd | Fix path; it is working-directory relative (chdir or use an absolute path). |
 | UI served in production unexpectedly | `enabled` defaults ON (MatchIfMissing) | Set `spring.swagger.enabled=false` in the prod profile. |
-| Page loads but is blank | browser cannot reach `assetBaseURL` (CDN egress blocked) | Self-host the assets and point `assetBaseURL` at the mirror (§4.4). |
+| Page loads but is blank | browser cannot reach `asset-base-url` (CDN egress blocked) | Self-host the assets and point `asset-base-url` at the mirror (§4.4). |
 | `/swagger/openapi.json` stale after route changes | spec read once at startup, never re-read | Restart the process (regeneration alone is invisible). |
 | 404 for everything under the subtree in variant B | mux mounted without the trailing-slash pattern | Mount exactly `mux.Handle(ui.Path(), ui)` — `Path()` supplies the `/`-suffixed pattern (ui.go:98-100). |
-| Mount clash with another actuator endpoint | two endpoints claim overlapping subtrees | Change `basePath` for one of them. |
+| Mount clash with another actuator endpoint | two endpoints claim overlapping subtrees | Change `base-path` for one of them. |
 | UI renders but "Failed to load API definition" | spec URL not reachable from the browser (different host/port than the page) | Serve UI and spec from the same origin (they are, by construction — check reverse-proxy rewrites of `/swagger/`). |
 | Actuator absent, nothing served | the starter owns no listener | Use variant B: inject `*UI` and mount it on your own server (§1). |
 
@@ -251,7 +251,7 @@ Design suspects (first two carried over from the previous audit):
 
 1. `enabled` switch pattern diverges from the addr-activation convention used by server starters —
    default-on means an unconfigured import still mounts docs.
-2. `assetBaseURL` CDN dependency — offline clusters need a mirror; the failure mode (blank page)
+2. `asset-base-url` CDN dependency — offline clusters need a mirror; the failure mode (blank page)
    is client-side and invisible to server-side monitoring.
 3. Spec is read once and served forever: no `gs.Dync`-style refresh even though the config system
    supports hot reload — every spec update costs a restart.

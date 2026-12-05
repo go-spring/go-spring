@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterOauth2ResourceServer
+package StarterOAuth2ResourceServer
 
 import (
 	"context"
@@ -23,11 +23,18 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("oauth2-resource-server",
+		starter.Kind("security"),
+		starter.Claims("${spring.security.oauth2.resource.jwt}", ""),
+		starter.Config[Config](),
+	)
 	// One Validator bean per entry under spring.security.oauth2.resource.jwt,
 	// named after its config sub-key and exported as security.TokenValidator,
 	// so an application injects the seam (and composes it with

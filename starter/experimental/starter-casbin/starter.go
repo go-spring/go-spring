@@ -24,11 +24,18 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("casbin",
+		starter.Kind("casbin"),
+		starter.Claims("${spring.casbin}", ""),
+		starter.Config[Config](),
+	)
 	// Register multiple Casbin enforcers under ${spring.casbin}, one bean per map
 	// key, so an application can hold several enforcers (e.g. one per domain)
 	// side by side and inject the one it needs by bean name. The prefix names

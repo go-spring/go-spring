@@ -18,17 +18,16 @@ package StarterGovernanceNacos
 
 import (
 	"strings"
-	"time"
 
-	nacosstarter "go-spring.org/starter-nacos"
+	StarterNacos "go-spring.org/starter-nacos"
 )
 
 // governanceNacosConfig binds ${source.nacos.*}. The connection knobs come from
-// the shared [nacosstarter.Settings], bound FLAT: `server`, `namespace`,
+// the shared [StarterNacos.Settings], bound FLAT: `server`, `namespace`,
 // `username` and `password` keep their keys.
 type governanceNacosConfig struct {
-	// Settings carries the server connection block (see [nacosstarter.Settings]).
-	nacosstarter.Settings
+	// Settings carries the server connection block (see [StarterNacos.Settings]).
+	StarterNacos.Settings
 
 	// DataID is the dataId holding the rules document.
 	DataID string `value:"${data-id}" expr:"$ != ''"`
@@ -36,23 +35,9 @@ type governanceNacosConfig struct {
 	// Group locates the dataId; it defaults to DEFAULT_GROUP.
 	Group string `value:"${group:=DEFAULT_GROUP}"`
 
-	// DialTimeout is this source's own knob for the SDK call timeout (default
-	// 5s). It predates the shared block's `timeout-ms` key and is kept as-is;
-	// [governanceNacosConfig.settings] copies it into the SDK's millisecond
-	// timeout.
-	DialTimeout time.Duration `value:"${dial-timeout:=5s}"`
-
 	// Format overrides document-format detection; by default it is inferred
 	// from the dataId's extension, else properties.
 	Format string `value:"${format:=}"`
-}
-
-// settings returns the shared connection block with this source's own timeout
-// knob folded in.
-func (c governanceNacosConfig) settings() nacosstarter.Settings {
-	s := c.Settings
-	s.TimeoutMs = uint64(c.DialTimeout.Milliseconds())
-	return s
 }
 
 // sourceFormat resolves the rule document format: an explicit format wins, else

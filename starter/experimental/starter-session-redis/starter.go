@@ -51,11 +51,18 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("session-redis",
+		starter.Kind("session"),
+		starter.Claims("${spring.session.redis}", ""),
+		starter.Config[Config](),
+	)
 	// The prefix names the implementation, so no `backend` discriminator is
 	// needed: every entry under the prefix is an instance.
 	gs.Module(gs.OnProperty("spring.session.redis"), func(r gs.BeanProvider, p flatten.Storage) error {

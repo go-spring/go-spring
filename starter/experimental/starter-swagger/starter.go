@@ -19,9 +19,16 @@ package StarterSwagger
 import (
 	"go-spring.org/cloud/actuator/endpoint"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("swagger",
+		starter.Kind("swagger"),
+		starter.Claims("${spring.swagger}", ""),
+		starter.Config[Config](),
+	)
 	// Contribute the Swagger UI as an endpoint.Endpoint. The actuator autowires
 	// every bean exported as endpoint.Endpoint and mounts it on the management
 	// port.

@@ -32,6 +32,7 @@ import (
 	"errors"
 
 	"go-spring.org/stdlib/errutil"
+	"golang.org/x/sync/singleflight"
 )
 
 // ErrMiss is returned by Get/GetBytes when the key is absent. It is distinct
@@ -59,11 +60,20 @@ type ByteCache interface {
 // Get/Set, which marshal through the [Codec] fixed at construction. Since the
 // embedded ByteCache must be safe for concurrent use, a Cache wrapping it is
 // too.
+//
+// A Cache built by [New] also carries the state [Load] needs to coalesce
+// concurrent back-fills: every copy of the Cache shares it, so all consumers of
+// one cache bean join the same flight. A Cache assembled any other way has no
+// such state and [Load] refuses it; construct with [New].
 type Cache struct {
 	ByteCache
 
 	// cfg is fixed once at [New]; a per-call option works on a copy.
 	cfg config
+
+	// flights coalesces in-flight [Load] calls per key. It is a pointer so
+	// copies of the Cache share one group; nil on a Cache not built by [New].
+	flights *singleflight.Group
 }
 
 // config carries a [Cache]'s configured behaviour.
@@ -105,7 +115,11 @@ func New(bc ByteCache, opts ...Option) (*Cache, error) {
 	for _, o := range opts {
 		o(&cfg)
 	}
-	return &Cache{ByteCache: newObservedCache(bc, cfg.observer), cfg: cfg}, nil
+	return &Cache{
+		ByteCache: newObservedCache(bc, cfg.observer),
+		cfg:       cfg,
+		flights:   &singleflight.Group{},
+	}, nil
 }
 
 // configFor copies the cache's config and applies the per-call opts on top.

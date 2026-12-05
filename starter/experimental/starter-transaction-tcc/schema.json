@@ -1,19 +1,17 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.transaction.tcc",
-  "type": "object",
   "properties": {
     "enabled": {
-      "type": "boolean",
-      "default": true
-    },
-    "tracing": {
-      "type": "boolean",
-      "default": true
+      "default": true,
+      "description": "Enabled turns the starter's beans on. It defaults to true, so a blank import is enough; set it to false to import the module without contributing beans.",
+      "type": "boolean"
     },
     "recover-on-start": {
-      "type": "boolean",
-      "default": true
+      "default": true,
+      "description": "RecoverOnStart makes the starter scan the durable Store at startup and drive any transaction left in flight by a crash to its decided outcome (confirm if a commit decision was recorded, otherwise cancel). It defaults to true. With the in-memory default Store the scan is always empty (a restart loses the log), so this only does real work once a durable Store starter is imported.",
+      "type": "boolean"
     }
-  }
+  },
+  "title": "spring.transaction.tcc",
+  "type": "object"
 }

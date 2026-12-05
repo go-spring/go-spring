@@ -5,10 +5,9 @@
 package kratos_httpsvr
 
 import (
-	"context"
-
 	"GS_PROJECT_MODULE/idl/kratos-http/pb"
 	"GS_PROJECT_MODULE/internal/api/server/kratos-httpsvr/middleware"
+	"context"
 
 	"go-spring.org/spring/gs"
 )

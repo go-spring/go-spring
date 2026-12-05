@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterWebsocketGorilla
+package StarterWebSocketGorilla
 
 import (
 	"context"
@@ -58,12 +58,12 @@ func TestConfigDefaults(t *testing.T) {
 func TestConfigExplicitValues(t *testing.T) {
 	// Explicit properties override every default.
 	c := bindConfig(t, map[string]any{
-		"spring.websocket.ws.handshakeTimeout":  "5s",
-		"spring.websocket.ws.readBufferSize":    2048,
-		"spring.websocket.ws.writeBufferSize":   4096,
-		"spring.websocket.ws.enableCompression": true,
-		"spring.websocket.ws.subprotocols":      []any{"chat", "json"},
-		"spring.websocket.ws.allowedOrigins":    []any{"https://a.example", "*"},
+		"spring.websocket.ws.handshake-timeout":  "5s",
+		"spring.websocket.ws.read-buffer-size":   2048,
+		"spring.websocket.ws.write-buffer-size":  4096,
+		"spring.websocket.ws.enable-compression": true,
+		"spring.websocket.ws.subprotocols":       []any{"chat", "json"},
+		"spring.websocket.ws.allowed-origins":    []any{"https://a.example", "*"},
 	})
 	assert.That(t, c.HandshakeTimeout).Equal(5 * time.Second)
 	assert.That(t, c.ReadBufferSize).Equal(2048)

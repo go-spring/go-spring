@@ -25,7 +25,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"net/http"
@@ -33,14 +32,12 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
-	"syscall"
 	"time"
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	StarterXXLJob "go-spring.org/starter-xxljob"
 	"go-spring.org/stdlib/errutil"
-
-	starter "go-spring.org/starter-xxljob"
 )
 
 const adminAddr = "127.0.0.1:18081"
@@ -58,7 +55,7 @@ var callbacks = struct {
 }{}
 
 type Service struct {
-	Executor *starter.Executor `autowire:"a"`
+	Executor *StarterXXLJob.Executor `autowire:"a"`
 }
 
 // Init registers the handlers after the executor bean is injected.
@@ -85,33 +82,17 @@ func (s *Service) Init() error {
 	return nil
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
 	// Mock admin: /api/registry (accept register/heartbeat), /api/registry/remove,
 	// and /api/trigger which calls back into the executor's /run.
 	go mockAdmin()
 
 	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]()).Init((*Service).Init)
 
-	if !*manual {
-		go func() {
-			time.Sleep(1 * time.Second)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(1 * time.Second)
+		runTest(svrBean.Interface().(*Service))
+	}, "Follow the README commands in another terminal.")
 }
 
 // mockAdmin serves just enough xxl-job admin REST to exercise the executor:
@@ -134,9 +115,9 @@ func mockAdmin() {
 		_ = json.NewEncoder(w).Encode(map[string]any{"code": 200, "msg": nil})
 	})
 	mux.HandleFunc("/api/trigger", func(w http.ResponseWriter, r *http.Request) {
-		var param starter.TriggerParam
+		var param StarterXXLJob.TriggerParam
 		if err := json.NewDecoder(r.Body).Decode(&param); err != nil || param.ExecutorHandler == "" {
-			param = starter.TriggerParam{
+			param = StarterXXLJob.TriggerParam{
 				JobID: 1, ExecutorHandler: "demoJob", ExecutorParams: "a=1", LogID: 1001,
 				ExecutorTimeout: 30, LogDateTime: time.Now().UnixMilli(),
 			}
@@ -184,7 +165,7 @@ func runTest(s *Service) {
 		return resp
 	}
 
-	triggerBody, _ := json.Marshal(starter.TriggerParam{
+	triggerBody, _ := json.Marshal(StarterXXLJob.TriggerParam{
 		JobID: 2, ExecutorHandler: "sleepJob", LogID: 2002,
 		ExecutorTimeout: 30, LogDateTime: time.Now().UnixMilli(),
 	})
@@ -196,8 +177,8 @@ func runTest(s *Service) {
 	}
 
 	// idleBeat by jobId=2 must report "job running" (code 500).
-	idleResp := postJSON("http://127.0.0.1:9999/idleBeat", starter.IdleBeatParam{JobID: 2})
-	var idle starter.TriggerResponse
+	idleResp := postJSON("http://127.0.0.1:9999/idleBeat", StarterXXLJob.IdleBeatParam{JobID: 2})
+	var idle StarterXXLJob.TriggerResponse
 	_ = json.NewDecoder(idleResp.Body).Decode(&idle)
 	_ = idleResp.Body.Close()
 	if idle.Code != 500 {
@@ -206,8 +187,8 @@ func runTest(s *Service) {
 	}
 
 	// kill by jobId=2 must cancel the running task.
-	killResp := postJSON("http://127.0.0.1:9999/kill", starter.KillParam{JobID: 2})
-	var kill starter.TriggerResponse
+	killResp := postJSON("http://127.0.0.1:9999/kill", StarterXXLJob.KillParam{JobID: 2})
+	var kill StarterXXLJob.TriggerResponse
 	_ = json.NewDecoder(killResp.Body).Decode(&kill)
 	_ = killResp.Body.Close()
 	if kill.Code != 200 {
@@ -232,7 +213,7 @@ func runTest(s *Service) {
 		bodies := append([][]byte(nil), callbacks.bodies...)
 		callbacks.Unlock()
 		for _, body := range bodies {
-			var arr []starter.HandleCallbackParam
+			var arr []StarterXXLJob.HandleCallbackParam
 			if json.Unmarshal(body, &arr) != nil || len(arr) == 0 {
 				continue
 			}
@@ -243,7 +224,6 @@ func runTest(s *Service) {
 						os.Exit(1)
 					}
 					fmt.Printf("callback shape OK: %+v\n", c)
-					syscall.Kill(os.Getpid(), syscall.SIGTERM)
 					return
 				}
 			}

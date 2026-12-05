@@ -18,7 +18,7 @@
 // ${spring.messaging.publisher|consumer} entry whose backend is nats becomes its
 // own bean over its own connection — the directions never share a bean.
 
-package StarterNats
+package StarterNATS
 
 import (
 	"go-spring.org/cloud/messaging"
@@ -26,6 +26,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
@@ -39,6 +40,14 @@ const componentName = "go-spring.org/starter-nats"
 const natsSystem = "nats"
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("nats",
+		starter.Kind("messaging"),
+		starter.Claims("${spring.messaging.publisher}", "nats"),
+		starter.Claims("${spring.messaging.consumer}", "nats"),
+		starter.Config[PublisherConfig](),
+		starter.Config[ConsumerConfig](),
+	)
 	// The package's default observer bean: an application that contributes its
 	// own Observer bean takes precedence. The driver builds it next to the
 	// handlers it counts for, because nats.Conn's Set*Handler methods REPLACE a

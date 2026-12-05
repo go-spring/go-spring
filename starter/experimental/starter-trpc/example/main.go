@@ -18,16 +18,14 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/spring/gs"
-	StarterTrpc "go-spring.org/starter-trpc"
+	StarterTRPC "go-spring.org/starter-trpc"
 	greet "go-spring.org/starter-trpc/example/idl"
 	"trpc.group/trpc-go/trpc-go/client"
 	trpclog "trpc.group/trpc-go/trpc-go/log"
@@ -35,11 +33,11 @@ import (
 )
 
 func init() {
-	// Provide a StarterTrpc.ServiceRegister bean that binds GreetServiceImpl onto
+	// Provide a StarterTRPC.ServiceRegister bean that binds GreetServiceImpl onto
 	// the tRPC server via the generated greet.RegisterGreetServiceService.
 	// SimpleTrpcServer depends only on this function type, so the concrete
 	// service is wired here without the adapter ever knowing about GreetService.
-	gs.Provide(func() StarterTrpc.ServiceRegister {
+	gs.Provide(func() StarterTRPC.ServiceRegister {
 		return func(s *server.Server) {
 			greet.RegisterGreetServiceService(s, &GreetServiceImpl{})
 		}
@@ -57,28 +55,11 @@ func (s *GreetServiceImpl) Greet(ctx context.Context, req *greet.GreetRequest) (
 	return &greet.GreetResponse{Greeting: "Hello, " + req.Name + "!"}, nil
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest()
-		}()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest()
+	}, "Follow the README commands in another terminal.")
 }
 
 // runTest dials the server started by starter-trpc and asserts a round-trip.
@@ -95,12 +76,12 @@ func runTest() {
 	}
 
 	fmt.Printf("response from server: %s\n", resp.Greeting)
+	verifyObservability()
 	if resp.Greeting != want {
 		fmt.Fprintf(os.Stderr, "unexpected greeting: %q\n", resp.Greeting)
 		os.Exit(1)
 	}
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // init sets the working directory of the application to the directory

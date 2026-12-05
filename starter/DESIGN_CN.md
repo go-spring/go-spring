@@ -13,6 +13,10 @@ starter 是**集成模块**:只负责把某一个第三方服务或框架接入 
 
 - **一个 starter 一个 Go module。** 每个 starter 独立管理自己的 module 与依赖图,
   避免用 Redis 的应用被迫拉进 Kafka 的传递依赖。
+- **包名用大驼峰。** starter 名由多个单词合并(`starter-discovery-nacos`),小写连写
+  没有单词分界,因此包名统一写成 `StarterDiscoveryNacos` 形式——这是有意偏离 Go 的
+  小写包名惯例。缩写按 Go 惯例全大写(`StarterHTTPServer`、`StarterMQTT`);import
+  路径仍用目录名,不受影响。
 - **Component starter 是唯一可被依赖的一类。** `starter/` 下拥有某个第三方**连接
   适配层**、被多个能力 starter 共用的 module(如 `starter-etcd`、`starter-nacos`、`starter-consul`、`starter-k8s`
   服务于各自的 config / discovery / governance / lock 消费方)不声明 `init()`、不注册

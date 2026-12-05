@@ -19,25 +19,22 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"sync"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/lock"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
+	_ "go-spring.org/starter-lock-redis"
+	_ "go-spring.org/starter-redigo"
 	// Blank-import both starters: starter-redigo publishes the *gredis.Client
 	// under spring.redis.<name>, and starter-lock-redis contributes a
 	// lock.Locker per spring.lock.<name> that reuses that client by name.
-	_ "go-spring.org/starter-lock-redis"
-	_ "go-spring.org/starter-redigo"
 )
 
 // Service exercises the injected lockers. The `jobs` and `alt` tags match the
@@ -50,29 +47,12 @@ type Service struct {
 	Redis *gredis.Client `autowire:"cache"`
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
 	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
-
-	if !*manual {
-		go func() {
-			time.Sleep(500 * time.Millisecond)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest(svrBean.Interface().(*Service))
+	}, "Follow the README commands in another terminal.")
 }
 
 // runTest self-asserts the Redis lock contract against a real server. Every
@@ -284,7 +264,7 @@ func runTest(s *Service) {
 	}
 
 	fmt.Println("starter-lock-redis smoke test passed")
-	_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	verifyObservability()
 }
 
 func failf(format string, args ...any) {

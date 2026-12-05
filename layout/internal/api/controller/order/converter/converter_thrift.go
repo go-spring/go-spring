@@ -2,10 +2,9 @@
 package converter
 
 import (
-	"strconv"
-
 	thrift "GS_PROJECT_MODULE/idl/thrift/gen"
 	"GS_PROJECT_MODULE/internal/application/order/dto"
+	"strconv"
 )
 
 // FromThriftCreateOrderReq converts a Thrift CreateOrderReq to an application DTO.

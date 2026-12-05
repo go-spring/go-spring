@@ -39,15 +39,13 @@ import (
 	"syscall"
 	"time"
 
-	"k8s.io/client-go/rest"
-
 	"go-spring.org/cloud/lock"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
+	_ "go-spring.org/starter-lock-k8s"
+	"k8s.io/client-go/rest"
 	// Blank-import registers the Lease-backed Locker beans declared under
 	// spring.lock.
-	_ "go-spring.org/starter-lock-k8s"
 )
 
 // lockName matches the map key set under spring.lock.<lockName> below; leaderKey

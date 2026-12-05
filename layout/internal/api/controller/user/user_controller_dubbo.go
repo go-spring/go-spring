@@ -6,11 +6,10 @@
 package user
 
 import (
-	"context"
-
 	"GS_PROJECT_MODULE/idl/dubbo/triple"
 	"GS_PROJECT_MODULE/internal/api/controller/user/converter"
 	"GS_PROJECT_MODULE/internal/application/user"
+	"context"
 )
 
 // DubboUserController adapts Dubbo (triple) user calls to the user application

@@ -34,7 +34,7 @@ const undoTableName = "at_undo_log"
 //
 // The before/after images are JSON-encoded into a single text column so the
 // schema stays backend-agnostic — no array/JSON column type is required, exactly
-// as starter-transaction-saga-gorm stores its snapshots.
+// as starter-transaction-gorm stores its logs.
 type undoRow struct {
 	ID        int64     `gorm:"primaryKey;autoIncrement;column:id"`
 	XID       string    `gorm:"column:xid;index"`
@@ -79,5 +79,5 @@ func decodeContext(s string) (undoContext, error) {
 // starter or application calls it once at startup (fail-fast) before enabling AT
 // on that database.
 func Migrate(db *gorm.DB) error {
-	return db.AutoMigrate(&undoRow{})
+	return db.AutoMigrate(&undoRow{}, &globalLogRow{})
 }

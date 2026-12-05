@@ -2,292 +2,203 @@
 
 [English](USAGE.md) | [中文](USAGE_CN.md)
 
-Detailed usage reference. Overview: [README.md](README.md). Every behavior claim below is verified
-against the starter source (`starter.go`, `governance.go`, `governance_test.go`), the shared parse subpackage
-[`cloud/governance/controlplane/source/file.go`](../../cloud/governance/controlplane/source/file.go), the two-method
-`source.Source` contract of [`cloud/governance/controlplane/source`](../../cloud/governance/controlplane/source) (`source.go`,
-`center.go`), and the runnable, self-asserting [example](example) (`example/main.go`,
-`example/check.sh`). etcd's own client semantics are [etcd docs](https://etcd.io/docs/latest/) —
-everything below is go-spring's increment.
+Detailed usage reference. Overview: [README.md](README.md). Every behavior
+claim below is verified against the starter source (`starter.go`,
+`governance_test.go`), the shared transport
+[`cloud/governance/capability/source`](../../cloud/governance/capability/source),
+and the runnable, self-asserting [example](example).
 
-**Activation**: any `spring.governance.source.etcd.*` property arms the conditional module (`gs.OnProperty`
-is a **prefix** check, so a single sub-key is enough to fire it), and a single
-`source.Source` bean is registered. A blank import with no such property registers nothing.
-The bean alone does not arm governance — the center bean of
-[`cloud/governance/controlplane/source`](../../cloud/governance/README.md) takes it as a REQUIRED constructor
-argument (a container with no Source bean fails startup); import that too. Exactly one source is active per process (the center holds a single source), so configure
-exactly one of file/etcd/nacos.
+**Activation**: any `source.etcd.*` property arms the conditional module
+(`gs.OnProperty` is a **prefix** check), and one
+`source.Source[loadbalance.Settings]` bean is registered. A blank import with no
+such property registers nothing.
 
 ---
 
 ## 1. Complete worked project
 
-A service whose governance rules live in their OWN etcd key and hot-reload live. File tree:
+A service whose endpoint-selection rules live in their OWN etcd key and
+hot-reload live.
 
-```
-demo/
-├── go.mod
-├── main.go
-└── conf/
-    └── app.properties
-```
-
-**go.mod** (module deps that matter):
-
-```
-require (
-    go.etcd.io/etcd/client/v3        latest
-    go-spring.org/spring             v1.3.x
-    go-spring.org/starter-governance-etcd latest
-)
-```
-
-**main.go** — the whole wiring; `conf/app.properties` carries only the two bootstrap keys:
-
-```go
-package main
-
-import (
-    "context"
-    "fmt"
-    "time"
-
-    "go-spring.org/cloud/governance/dataplane/outbound/resilience"
-    "go-spring.org/spring/gs"
-
-    _ "go-spring.org/starter-governance-etcd"
-)
-
-type printer struct {
-    // mgr is the governance starter's resilience manager bean, injected here
-    // rather than resolved from a process-wide seam.
-    mgr *resilience.Manager
-}
-
-func (p *printer) Run(ctx context.Context) error {
-    // Non-blocking on purpose: a Runner that blocks would hold up app startup.
-    go func() {
-        for {
-            select {
-            case <-ctx.Done():
-                return
-            case <-time.After(time.Second):
-            }
-            pol := p.mgr.PolicyFor("demo:service")
-            fmt.Printf("enabled=%v timeout=%v retries=%d\n", !pol.IsZero(), pol.Timeout, pol.MaxRetries)
-        }
-    }()
-    return nil
-}
-
-// newPrinter builds the printer over the injected manager. A nil manager — a
-// container without the policy roots's bean — is normalized to a fresh unarmed one.
-func newPrinter(mgr *resilience.Manager) *printer {
-    if mgr == nil {
-        mgr = resilience.NewManager()
-    }
-    return &printer{mgr: mgr}
-}
-
-func init() { gs.Provide(newPrinter, gs.IndexArg(0, gs.TagArg("?"))).Export(gs.As[gs.Runner]()) }
-
-func main() { gs.Run() }
-```
-
-**conf/app.properties** — the entire bootstrap surface (from `example/conf/app.properties`):
+**conf/app.properties** — the whole bootstrap surface:
 
 ```properties
-# The governance rules live in their OWN etcd key, watched by
-# starter-governance-etcd — nothing under spring.governance.* rides app.properties.
-spring.governance.source.etcd.endpoints=127.0.0.1:2379
-spring.governance.source.etcd.key=/app/governance.yaml
+source.etcd.endpoints=127.0.0.1:2379
+source.etcd.key=/app/governance.yaml
 ```
 
-**The rules document** (seeded to the key before startup):
+**The selection document** (seed it before startup):
 
 ```yaml
-spring:
-  governance:
-    driver: default
-    client:
-      resilience:
-        timeout: 100ms
+balancer: round_robin
+request-failures: 5
+services:
+  - service: demo:service
+    balancer: least_conn
+```
+
+**Observe the selection** through the runtime the client starters inject:
+
+```go
+type demo struct {
+    Center *governance.Runtime `autowire:""`
+}
+
+// One chain per service; the chain reads the current selection on every Pick.
+chain, err := d.Center.LoadBalance.Chain(ctx,
+    func(context.Context) ([]discovery.Endpoint, error) {
+        return []discovery.Endpoint{{Addr: "10.0.0.1:8080", Healthy: true, Weight: 1}}, nil
+    }, "demo:service")
+fmt.Println(chain.Selection().Balancer) // round_robin, then least_conn after the push
 ```
 
 **Verify** (with a local etcd, e.g. `example/docker-compose.yml`):
 
 ```bash
 docker compose up -d
-ETCDCTL_API=3 etcdctl put /app/governance.yaml "$(cat governance.yaml)"   # seed BEFORE the app starts
+etcdctl put /app/governance.yaml "$(cat governance.yaml)"   # seed BEFORE the app starts
 go run .
-ETCDCTL_API=3 etcdctl put /app/governance.yaml 'govern: {default: {timeout: 300ms}}'
-# no restart: the source pushes the new document and PolicyFor flips to 300ms
+etcdctl put /app/governance.yaml 'balancer: least_conn'
+# no restart: the next Pick resolves least_conn
 ```
 
-The runnable [example](example) is exactly this shape: it seeds the key, publishes a 900ms
-document after one second, prints the resolved policy every 200ms, and self-terminates with a
-success message once the push is observed — `example/check.sh` wraps it in docker compose and is
-skipped gracefully when docker is absent.
+The runnable [example](example) is exactly this shape: it seeds `round_robin`,
+publishes `least_conn` after one second, polls the chain's selection, and
+self-terminates once the flip is observed. `example/check.sh` wraps it in docker
+compose.
 
 ---
 
 ## 2. Assembly & timing
 
-### 2.1 The Source contract — what the center depends on
+### 2.1 The Source contract
 
-`source.Source` (`cloud/governance/controlplane/source/source.go`) is two methods:
+`source.Source` is two methods; both carry the document's version and origin:
 
 ```go
-type Source interface {
-    Snapshot() Config                                    // latest committed value; zero Config before any push
-    Subscribe(cb func(ctx context.Context, cfg Config))  // invoked with each new config after it commits
+type Snapshot[T any] struct {
+    Value   T      // the document
+    Version string // source-defined, opaque: etcd's ModRevision here
+    Source  string // "etcd:<key>"
+}
+
+type Source[T any] interface {
+    Snapshot() Snapshot[T]
+    Subscribe(cb func(ctx context.Context, snapshot Snapshot[T]))
 }
 ```
 
-`EtcdSource` implements both, plus an `Init`/`Close` pair wired to the bean lifecycle. Deliberate
-omissions, all inherited from the contract:
+Deliveries are serialized and forward-only. The center trusts both guarantees.
 
-- **No error returns** — the center cannot roll back a bad push; keeping the last good snapshot is
-  the source's job (§2.3).
-- **No `Close` in the interface** — the center type-asserts `interface{ Close() error }` at
-  Destroy and closes sources that implement it; `EtcdSource.Close` cancels the watch and closes its
-  own client.
-- **A single callback** — the center is the only consumer; a second `Subscribe` replaces the first.
-
-### 2.2 Bean lifecycle timeline
+### 2.2 Lifecycle
 
 ```
 import starter-governance-etcd
-  └─ gs.Module(gs.OnProperty("spring.governance.source.etcd"))       ← prefix match arms the module
-        ├─ conf.Bind → governEtcdConfig (${endpoint}/${key} expr-validated non-empty)
-        └─ Provide newEtcdSource bean
-             .Init((*EtcdSource).Init)                    ← opens the watch stream
-             .Destroy((*EtcdSource).Close)                ← cancels watch + closes client
-             .Export(gs.As[source.Source]())
-  ├─ newEtcdSource: clientv3.New(Endpoints:[endpoint], Username, Password, DialTimeout:5s)
-  │     └─ NewEtcdSource: initial Get (5s ctx) seeds the snapshot
-  │           ├─ key missing  → "governance etcd source: key <key> is empty"   (startup error)
-  │           └─ bad document → source.Parse error                              (startup error)
-  ├─ source bean wired: Init opens the watch stream
-  ├─ center bean wired: the Source arrives as a NULLABLE constructor argument —
-  │     NewCenter subscribes + adopts Snapshot() at construction
-  ├─ center bean Init hook: GoLive() arms the center
-  └─ on SIGTERM: center bean Destroy hook → center.Close() → EtcdSource.Close()
+  └─ gs.Module(gs.OnProperty("source.etcd"))
+        ├─ bind ${source.etcd.*} (endpoints and key are expr-required)
+        └─ Provide EtcdSource
+             .Init((*EtcdSource).Init)        ← opens the watch stream
+             .Destroy((*EtcdSource).Close)    ← cancels watch + closes client
+  ├─ NewEtcdSource: clientv3.New(...), initial Get (5s) seeds the snapshot
+  ├─ selection center wired: adopts Snapshot() during construction
+  └─ on SIGTERM: center Destroy → EtcdSource.Close()
 ```
 
-The source builds and owns its etcd client (`clientv3.New` with a 5s dial timeout), separate from
-any config-import bootstrap client — see the boundary note in [README.md](README.md).
+### 2.3 One publish, end to end
 
-### 2.3 One rule publish, end to end
+1. `etcdctl put <key> <document>` writes a new value; etcd assigns it a new
+   `ModRevision`.
+2. The watch stream delivers the PUT. A byte-identical value is ignored.
+3. `source.Parse` binds the document to `loadbalance.Settings`. A parse failure
+   logs under `_app_governance_etcd`, keeps the last good snapshot, and pushes
+   nothing.
+4. On success the snapshot is pushed as
+   `Snapshot{Value, Version: "<ModRevision>", Source: "etcd:<key>"}`.
+5. The center skips a version already applied, otherwise applies the new
+   selection and records `applied/seen/state` for `/governance`.
 
-1. `etcdctl put <key> <document>` writes a new value.
-2. The watch stream delivers the response; the source reacts to `EventTypePut` only
-   (`governance.go` `Init`). Responses with no events (compactions, auth refreshes) are ignored.
-3. `apply(data)`: a value **byte-identical** to the last delivered document returns immediately —
-   a re-put with no change pushes nothing.
-4. Otherwise `source.Parse(key, data, format)` runs — the same parser every governance backend uses,
-   so a document that works as a local rules file works unchanged here. A parse failure logs
-   `governance etcd source: key <key> got an invalid value (keeping last good config): ...` under
-   tag `_app_governance_etcd`, keeps the last good snapshot, and pushes nothing.
-5. On a good parse the newly bound `governance.Config` is compared with the current one
-   (`reflect.DeepEqual`); if equal it pushes nothing — a touch does not churn executors.
-6. If it changed, the snapshot is swapped and the subscribed callback (the center) is invoked; the
-   center re-resolves policies and hot-swaps the executor and fault seams.
-
-A **DELETE** on the key is not a PUT, so it is ignored and the last good snapshot stays in effect —
-deleting the document is not how governance is turned off. Turning it off is
-publishing a document that configures nothing — empty `client`/`server`, a zero
-`Default`, no rules — yet still carries one `spring.governance.*` key, e.g.
-`spring.resilience.driver=default`.
-
-### 2.4 Log tag
-
-Runtime logs from this module carry the tag `_app_governance_etcd`
-(`log.RegisterAppTag("governance_etcd", "")`). Tune them independently of the main log:
-
-```properties
-logger.governance_etcd.type=Logger
-logger.governance_etcd.level=WARN
-logger.governance_etcd.tag=_app_governance_etcd
-```
+A **DELETE** is not a PUT and is ignored: the last good document keeps serving.
+To configure nothing, publish a document with no keys (or `balancer: ""`).
 
 ---
 
-## 3. Per-key behavior reference
+## 3. Configuration Keys
 
-All keys live under `spring.governance.source.etcd` (exact match, no relaxed forms). There is no `instances`
-dimension — a source is a single object, and the center holds one.
+All keys live under `source.etcd` (exact match):
 
-| Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
-|-----|------|---------|-------------------------|------------------------------|
-| `endpoint` | string | — (**required**, `expr:"$ != ''"`) | The etcd endpoint watched. One address only — no cluster list. | Empty → bind fails at startup. |
-| `key` | string | — (**required**, `expr:"$ != ''"`) | The single KV key holding the rules document. Also the format-inference source when `format` is unset. | Empty → bind fails at startup. |
-| `username` | string | `""` | etcd auth username; empty means no auth. | Wrong creds → the initial `Get` fails → startup error. |
-| `password` | string | `""` | etcd auth password. | As above. |
-| `format` | string | key extension, else `properties` | Services document-format detection. `"yaml" \| "json" \| "properties" \| "toml"` (any format registered in the shared reader registry). | Wrong-but-known format → parse error (startup error on seed, keep-last-good after). |
+| Key | Default | Behavior | Misconfiguration |
+|-----|---------|----------|------------------|
+| `endpoints` | — (**required**) | one address or a comma-separated cluster list | empty → bind fails at startup |
+| `key` | — (**required**) | the KV key holding the document; also the format-inference source | empty → bind fails at startup |
+| `username` / `password` | `""` | etcd auth; empty means anonymous | wrong credentials → initial `Get` fails → startup error |
+| `dial-timeout` | `5s` | initial dial bound | too low → flaky startup on a slow cluster |
+| `tls.*` | off | shared starter-etcd TLS block | wrong CA/cert → dial or `Get` fails |
+| `format` | key extension, else `properties` | `yaml` / `json` / `properties` / `toml` | wrong-but-known format → parse error |
 
-Format inference: an explicit `format` wins; otherwise the key's dotted extension is used
-(`/app/governance.yaml` → `yaml`); otherwise it falls back to `properties`. A key with no extension and
-a non-properties document therefore needs an explicit `format`.
+### Document shape
 
-The document itself is parsed by `source.Parse`, which requires **at least one `spring.governance.*` key** — a
-document that parses but carries none (truncated, or emptied) is an error, not "no governance".
-The rules keys (`spring.governance.client.resilience.*`, `spring.governance.client.resilience.services[n].*`, `spring.fault.client.*`) are
-documented in [`cloud/governance/controlplane/source`'s USAGE](../../cloud/governance/controlplane/source/USAGE.md); they are identical across
-backends.
+The document is `loadbalance.Settings`:
+
+```yaml
+balancer: round_robin          # default selection for every service
+request-failures: 5            # outlier-suspension thresholds
+zone-aware: true
+services:                      # per-service overrides, first match wins
+  - service: redis:cache       # exact label a client registered
+    balancer: consistent_hash
+    consistent-hash-replicas: 200
+    match:                     # optional metadata selector
+      version:
+        prefix: v2.
+```
+
+There is no `spring.governance.*` wrapper and no "must carry a key" rule: keys
+the document omits keep their zero value, and a document that binds nothing
+configures nothing.
 
 ---
 
 ## 4. Verification & fault drills
 
-Prereqs: a local etcd (`example/docker-compose.yml`; no auth, so no credentials). `etcdctl` uses
-`ETCDCTL_API=3`.
-
 ### 4.1 Cold seed
 
 ```bash
-ETCDCTL_API=3 etcdctl put /app/governance.yaml "$(cat governance.yaml)"
+etcdctl put /app/governance.yaml "$(cat governance.yaml)"
 go run .        # boots; the initial Get seeds the snapshot
 ```
-
-The key must exist before the app starts — the source's construction does an initial `Get`.
 
 ### 4.2 Watch push (hot reload)
 
 ```bash
 go run . &
-etcdctl put /app/governance.yaml 'govern: {default: {timeout: 300ms}}'
+etcdctl put /app/governance.yaml 'balancer: least_conn'
 ```
 
-No restart; the injected resilience authority's `PolicyFor("...")` flips to the new timeout on the
-next call.
+No restart; the chain's next `Selection().Balancer` is `least_conn`.
 
 ### 4.3 Bad value keeps the last good snapshot
 
 ```bash
-etcdctl put /app/governance.yaml 'govern: { broken'      # or a document with no spring.governance.* keys
+etcdctl put /app/governance.yaml 'balancer: no_such_strategy'
 ```
 
-Expected: an Error log `governance etcd source: key ... got an invalid value (keeping last good
-config): ...` under `_app_governance_etcd`; the resolved policy does not change; nothing is pushed.
-A subsequent identical bad value is re-parsed and re-logged, because the "last document" pointer
-only advances on a successful parse.
+Expected: an Error log under `_app_governance_etcd`; the selection stays on the
+last good document; nothing is pushed. `/governance` reports
+`state: failed`, `seen` = the bad version's ModRevision, `applied` = the last good
+one.
 
 ### 4.4 Missing key / bad seed fails startup
 
 | Drill | Expected |
 |-------|----------|
-| key absent before boot | startup error `governance etcd source: key <key> is empty` |
-| key holds an unparseable document | startup error from `source.Parse` (the document cannot be armed) |
-| etcd unreachable | startup error `governance etcd source: get <key> failed` |
-| `endpoint`/`key` only partially configured | startup error from the `expr:"$ != ''"` bind (any sub-key fires the module) |
+| key absent before boot | `governance etcd source: key <key> is empty` |
+| unparseable document | `source.Parse` error during construction |
+| etcd unreachable | `governance etcd source: get <key> failed` |
 
 ### 4.5 Deleting the key
 
-`etcdctl del /app/governance.yaml` fires a DELETE event, which the source ignores (only PUT is
-applied). Governance keeps the last good rules, with no log. To disable governance, publish a
-document that configures nothing (empty `client`/`server`, zero `Default`, no rules) yet still
-carries one `spring.governance.*` key, e.g. `spring.resilience.driver=default`.
+`etcdctl del <key>` fires a DELETE the source ignores. The last good document
+keeps serving. Publish an empty document to configure nothing.
 
 ### 4.6 Smoke test
 
@@ -295,23 +206,17 @@ carries one `spring.governance.*` key, e.g. `spring.resilience.driver=default`.
 cd example && ./check.sh    # docker-gated: compose up etcd, run the self-asserting example
 ```
 
-`example/check.sh` brings up etcd, runs the example, and exits non-zero unless the example observes
-the pushed rule and shuts down cleanly; it prints a warning and exits 0 when docker or docker
-compose is unavailable.
-
 ---
 
 ## 5. Troubleshooting
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| Governance stays off (no policy takes effect) despite the key changing | no governance center linked → no center bean, the Source is never collected | Link `cloud/governance/controlplane/source` (any governance source starter does it). |
-| Startup fails `key <key> is empty` | Required key not present before boot | Seed the key before starting. |
-| Startup fails `get <key> failed` | etcd unreachable, wrong port, or auth required but no `username`/`password` | Check endpoint and credentials. |
-| Startup fails on an empty `endpoint`/`key` | `spring.governance.source.etcd.*` partially configured (`OnProperty` fired on any sub-key) | Provide both required keys, or remove the whole prefix. |
-| Rules don't change after a `put` | (a) value byte-identical or DeepEqual to current; (b) value unparseable / carries no `spring.governance.*` key (Error log, last good kept); (c) another source already bound the single center slot | Check the `_app_governance_etcd` lines; configure exactly one source. |
-| Governance keeps old rules after deleting the key | DELETE is not a PUT and is ignored by design | Re-PUT a document; to disable, publish one that configures nothing (still carrying a `spring.governance.*` key). |
-| Parse error on a key with no extension | format inference defaulted to `properties` | Set `spring.governance.source.etcd.format`. |
+| Selection never changes | (a) byte-identical or equal document; (b) unparseable document; (c) another source already bound the root's single source slot | Check `_app_governance_etcd`; configure exactly one source |
+| `/governance` shows `state: failed`, `seen != applied` | the last pushed version was rejected; the previous one still serves | Read `error`; fix the document and re-push |
+| Startup fails `key <key> is empty` | key not seeded before boot | seed the key first |
+| Startup fails `get <key> failed` | unreachable cluster or auth required without credentials | check `endpoints` / `username` / `password` |
+| Parse error on a key with no extension | format inference defaulted to `properties` | set `source.etcd.format` |
 
 ---
 
@@ -319,17 +224,15 @@ compose is unavailable.
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 5 |
-| Required | 2 (`endpoint`, `key`) |
+| Config keys | 6 groups (`endpoints`, `key`, auth, timeout, TLS, format) |
+| Required | 2 (`endpoints`, `key`) |
 | Quickstart external deps | 1 (etcd; compose file provided) |
-| "Watch out" entries | 3 (single endpoint, no TLS keys, silent watch gaps) |
+| "Watch out" entries | 2 (single logical key, no watch-gap surfacing) |
 
-Design suspects (for the audit ledger):
+Design suspects:
 
-- **Single endpoint, no cluster list, no TLS keys.** `endpoint` is one string and the client is
-  built with a 5s dial timeout and no TLS configuration — production etcd clusters commonly need a
-  node list and TLS. Candidate increment, mirroring the same gap noted for `starter-config-etcd`.
-- **No watch-gap surfacing.** A dropped/compacted watch or a rejected auth refresh produces no log
-  or metric; DELETEs are silently ignored. Observability increment candidate.
-- **Shared parse semantics** are the reason documents are portable across backends; any change to
-  `source.Parse` (e.g. the "must carry a `spring.governance.*` key" rule) applies to every source at once.
+- **No watch-gap surfacing.** A dropped/compacted watch or a rejected auth
+  refresh produces no log or metric; DELETEs are silently ignored.
+- **One root per source.** This adapter feeds the selection root. A deployment
+  that wants etcd to drive several roots needs one source per root (one key
+  each), matching the "one root, one key" rule of the transport package.

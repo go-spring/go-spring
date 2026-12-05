@@ -4,10 +4,9 @@
 package converter
 
 import (
-	"strconv"
-
 	"GS_PROJECT_MODULE/idl/goframe-http/pb"
 	"GS_PROJECT_MODULE/internal/application/order/dto"
+	"strconv"
 )
 
 // FromGoframeHttpCreateOrderReq converts a pb CreateOrderReq to an application

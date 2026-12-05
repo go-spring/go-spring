@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterGrpcServer
+package StarterGRPCServer
 
 import (
 	"testing"
@@ -67,17 +67,17 @@ func TestConfig_BindDefaults(t *testing.T) {
 // through the dotted property path, including the nested keepalive block.
 func TestConfig_BindOverrides(t *testing.T) {
 	c := bindConfig(t, map[string]any{
-		"addr":                       ":9090",
-		"connectionTimeout":          "5s",
-		"maxRecvMsgSize":             1024,
-		"maxConcurrentStreams":       64,
-		"keepalive.time":             "1m",
-		"keepalive.maxConnectionAge": "2m",
-		"tls.enabled":                false,
-		"health.enabled":             false,
-		"loadtest.enabled":           false,
-		"observer.tracing.enabled":   false,
-		"observer.metrics.enabled":   false,
+		"addr":                         ":9090",
+		"connection-timeout":           "5s",
+		"max-recv-msg-size":            1024,
+		"max-concurrent-streams":       64,
+		"keepalive.time":               "1m",
+		"keepalive.max-connection-age": "2m",
+		"tls.enabled":                  false,
+		"health.enabled":               false,
+		"loadtest.enabled":             false,
+		"observer.tracing.enabled":     false,
+		"observer.metrics.enabled":     false,
 	})
 	assert.That(t, c.Addr).Equal(":9090")
 	assert.That(t, c.ConnectionTimeout).Equal(5 * time.Second)

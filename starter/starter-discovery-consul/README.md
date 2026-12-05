@@ -94,6 +94,8 @@ Connection, bound per block under `spring.discovery.consul.<name>`:
 | `datacenter` | (empty) | Datacenter to register into; empty uses the agent's. |
 | `token` | (empty) | ACL token. |
 | `namespace` | (empty) | Consul Enterprise namespace. |
+| `ping` | `false` | Startup probe: one catalog listing, fails boot when the agent is unreachable. |
+| `ping-timeout` | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. |
 | `tls.enabled` | `false` | Turn on the shared TLS block (with `scheme=https`). |
 | `tls.ca-file` | (empty) | CA bundle for the Consul server (private CA). |
 | `tls.cert-file` | (empty) | Client certificate for mTLS; requires `tls.key-file`. |

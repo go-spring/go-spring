@@ -67,7 +67,7 @@ import (
     "go-spring.org/log"
     "go-spring.org/spring/gs"
 
-    StarterEcho "go-spring.org/starter-echo"
+    "go-spring.org/starter-echo"
 )
 
 func init() {
@@ -113,12 +113,12 @@ spring.echo.server.health.enabled=true
 spring.echo.server.health.path=/healthz
 
 # Reject bodies > 1 MiB with 413 (logged like any response).
-spring.echo.server.maxBodySize=1048576
+spring.echo.server.max-body-size=1048576
 
 # Timeouts (defaults shown; tune per workload).
-spring.echo.server.readTimeout=5s
-spring.echo.server.writeTimeout=5s
-spring.echo.server.idleTimeout=60s
+spring.echo.server.read-timeout=5s
+spring.echo.server.write-timeout=5s
+spring.echo.server.idle-timeout=60s
 
 # --- middleware --------------------------------------------------------------
 # On by default: loadtest, recovery, requestId, observability.
@@ -230,7 +230,7 @@ Rationale (from the source comments, verified):
 4. Tracing starts the server span `{method} {route}` (no-op without an OTel provider)
 5. Metrics increments in-flight, starts the duration observation
 6. AccessLog arms (fields captured on the way out)
-7. SecureHeaders/CORS/Gzip as enabled; BodyLimit enforces `maxBodySize`
+7. SecureHeaders/CORS/Gzip as enabled; BodyLimit enforces `max-body-size`
 8. fault: `_, err := srv.Fire(ctx, fault.Target{Service: "echo", Action: "GET /x"})`
    — `inj` is the injected `*serverfault.Manager` bean, and the built-in target names the route
    (`METHOD` + `c.Path()`), so a rule can fire one endpoint; with `match.traffic.exact=loadtest` and the
@@ -248,9 +248,9 @@ Rationale (from the source comments, verified):
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `addr` | string | — | **Activation key.** Presence registers the server bean. | Missing → whole starter silently inactive (routes configured but never served). |
-| `maxBodySize` | int | 0 | `>0` installs BodyLimit middleware; oversized bodies → 413, logged and recovered like any response. | Too low → 413 on legitimate uploads; error surfaces per-request, not at boot. |
-| `readTimeout` | duration | 5s | Also bounds header read. | 0/unset → default; too low kills slow clients mid-header. |
-| `writeTimeout` / `idleTimeout` | duration | 5s / 60s | Passed to `http.Server`. | keep-alive churn if idleTimeout too low. |
+| `max-body-size` | int | 0 | `>0` installs BodyLimit middleware; oversized bodies → 413, logged and recovered like any response. | Too low → 413 on legitimate uploads; error surfaces per-request, not at boot. |
+| `read-timeout` | duration | 5s | Also bounds header read. | 0/unset → default; too low kills slow clients mid-header. |
+| `write-timeout` / `idle-timeout` | duration | 5s / 60s | Passed to `http.Server`. | keep-alive churn if idleTimeout too low. |
 | `health.enabled` / `health.path` | bool / string | false / `/healthz` | Starter-served liveness route; path auto-merged into the access-log skip set (probes never flood the log). | Custom path must be re-listed in skipPaths only if you disable the merge. |
 | `tls.enabled` + `cert-file`/`key-file` | — | off | Switches `Serve` to a TLS listener built via `security.TLSConfig.BuildServer()` (same semantics as starter-grpc). `ca-file` **enables mTLS**: ClientCAs + `RequireAndVerifyClientCert` — clients must present a certificate signed by that CA. `server-name`/`insecure-skip-verify` are client-side keys — bound but dead here. | Setting `ca-file` casually → all clients without certs rejected. |
 
@@ -263,8 +263,8 @@ Every group has `.enabled`; semantics per layer are in §2.2/§2.3.
 | `middleware.loadtest.enabled` | on | Marker header → ctx tag through the propagator's `Extract`. Which header that is belongs to the propagator bean, not to this starter. |
 | `middleware.requestId.enabled` / `.header` | on / `X-Request-Id` | Generated when absent, propagated when present. |
 | `middleware.observability.enabled` | on | Gates the request span, the HTTP family metrics and the access log — all three emitted by the resilience executor off the declaration the admission middleware makes. Off falls back to `resilience.server.*` + one resilience-tag line. |
-| `middleware.tracing` / `metrics` / `accessLog`.enabled | on | LEGACY. Still bind; granularity is gone (one set), so any false turns the set off and warns once. |
-| `middleware.cors.*` | off | `allowedMethods` empty → code default full verb set; `allowAllOrigins` vs explicit `allowedOrigins` are mutually exclusive postures. |
+| `middleware.tracing` / `metrics` / `access-log`.enabled | on | LEGACY. Still bind; granularity is gone (one set), so any false turns the set off and warns once. |
+| `middleware.cors.*` | off | `allowed-methods` empty → code default full verb set; `allow-all-origins` vs explicit `allowed-origins` are mutually exclusive postures. |
 | `middleware.gzip.enabled` / `.level` | off / 5 | `minLength`-style tuning where present in config.go. |
 | `middleware.secureHeaders.*` | off | frameOptions DENY, referrerPolicy no-referrer; `hsts.*` sub-keys (off). |
 | `observability.level` / `maxArgBytes` / `skipOps` | brief / 512 / — | Access-log verbosity for the observe layer. |
@@ -337,8 +337,8 @@ so business code can degrade features under synthetic load.
 | Port conflict at boot | gs HTTP server or another starter owns the port | `spring.http.server.enabled=false` or change `addr`. |
 | Container fails: RouterRegister missing/ambiguous | app provides zero or 2+ beans | Provide exactly one. |
 | Everything works, no traces/metrics | starter-otel not imported | Add it; the OTel hooks are silent no-ops without it. |
-| 413 on uploads | `maxBodySize` < payload | Raise or unset. |
-| Probes flood the access log | custom health path | It is auto-skipped only for the starter-served path; add yours to `skipPaths`. |
+| 413 on uploads | `max-body-size` < payload | Raise or unset. |
+| Probes flood the access log | custom health path | It is auto-skipped only for the starter-served path; add yours to `skip-paths`. |
 | App middleware must run outside the built-in chain | echo has no EngineMiddleware slot (unlike gin) | `RouterRegister` runs innermost; every built-in group is toggled by its own `middleware.<group>.enabled`, there is no master `middleware.enabled` and no exported `ApplyMiddlewares`. |
 | Clients rejected at TLS handshake with cert errors | `tls.ca-file` set — that enables **mTLS** (`RequireAndVerifyClientCert`) | Remove it for one-way TLS, or issue client certs. |
 

@@ -18,7 +18,7 @@
 // ${spring.messaging.publisher.<name>} entry, over its own NATS connection.
 // topic (a subject) is chosen per call.
 
-package StarterNats
+package StarterNATS
 
 import (
 	"context"

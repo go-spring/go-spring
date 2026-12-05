@@ -45,7 +45,7 @@ key 在 `spring.gin.server.*` 下(含 tls 约 54 个)。只有 `addr` 必填,其
 | Key | 类型 | 默认值 | 说明 |
 |-----|------|--------|------|
 | `addr` | string | — | 必填;存在即激活 starter |
-| `readTimeout` / `writeTimeout` / `idleTimeout` | duration | 5s / 5s / 60s | readTimeout 兼作 ReadHeaderTimeout |
+| `read-timeout` / `write-timeout` / `idle-timeout` | duration | 5s / 5s / 60s | readTimeout 兼作 ReadHeaderTimeout |
 | `tls.enabled` / `tls.cert-file` / `tls.key-file` / `tls.ca-file` | | false / — / — / — | 走 `security.BuildServer`(与 starter-grpc 同语义);配置 `ca-file` 即开启 **mTLS**(ClientCAs + `RequireAndVerifyClientCert`,客户端必须出示该 CA 签发的证书)。`server-name`/`insecure-skip-verify` 是客户端 key,server 侧无效。 |
 | `health.enabled` / `health.path` | bool / string | false / /healthz | |
 | `middleware.enabled` | bool | true | 总开关;false = 手动模式,自己调导出的中间件函数 |
@@ -55,11 +55,11 @@ key 在 `spring.gin.server.*` 下(含 tls 约 54 个)。只有 `addr` 必填,其
 | 分组 | 主要 key(默认值) |
 |------|------------------|
 | `loadtest` | header `X-Traffic`(开)——README 表里没有 |
-| `requestId` | header `X-Request-Id`(开)——自实现(uuid),不是 gin-contrib/requestid |
-| `accessLog` | `skipPaths`;`payload.enabled`(开!)`payload.limit` 524288;`metrics.sseDistributions` 开、`metrics.activeRequests` 关 |
+| `request-id` | header `X-Request-Id`(开)——自实现(uuid),不是 gin-contrib/requestid |
+| `access-log` | `skip-paths`;`payload.enabled`(开!)`payload.limit` 524288;`metrics.sseDistributions` 开、`metrics.activeRequests` 关 |
 | `cors` | allowAllOrigins/allowedOrigins/allowedMethods(空时代码默认全动词集)/allowedHeaders/exposeHeaders/allowCredentials/maxAge——默认关 |
 | `gzip` | level 5、minLength 0——默认关 |
-| `secureHeaders` | frameOptions DENY、referrerPolicy no-referrer、hsts.*——默认关 |
+| `secure-headers` | frameOptions DENY、referrerPolicy no-referrer、hsts.*——默认关 |
 | `admission` / `fault` | (无 key——治理驱动) |
 
 ⚠ 报文捕获**默认开启**:最大 512 KiB 的请求/响应体会进访问日志。

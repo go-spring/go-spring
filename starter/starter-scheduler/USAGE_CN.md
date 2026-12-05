@@ -52,10 +52,10 @@ import (
     "go-spring.org/cloud/lock"
     "go-spring.org/spring/gs"
 
-    scheduler "go-spring.org/starter-scheduler"
+    "go-spring.org/starter-scheduler"
 )
 
-// 每个 job 都是具体类型 scheduler.Job 的 bean，由工作自己的构造函数调
+// 每个 job 都是具体类型 StarterScheduler.Job 的 bean，由工作自己的构造函数调
 // scheduling.NewJob 建成——工作通常是自有 struct 的方法——经 gs.Provide 注册
 // （容器解析构造函数的依赖）。工作、触发器、选项都是 cloud/scheduling 的
 // 类型与本名；只有锁配置（cloud 不知道 bean）用 starter 的链式 setter。
@@ -134,7 +134,7 @@ spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.trace.insecure=true
 spring.observability.trace.sampler-ratio=1.0
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 spring.observability.metrics.path=/metrics
 ```
 
@@ -172,7 +172,7 @@ join 到解释它的那一行。失败与 panic 为 Error 级，跳过与成功�
 `lag` 是调度器自身的健康信号：它不是漂移（下一发仍锚在计划时刻），但持续爬升说明运行
 开始得越来越晚，指向一个被压垮或卡住的进程——这是框架里别处拿不到的信号。Prometheus
 端点会把点号渲染成下划线、并给 counter 加 `_total` 后缀（`scheduling_runs_total`）。
-example-otel 在 trace 检查之后，会额外断言这三者都出现在 `:9090/metrics` 上。
+example-otel 在 trace 检查之后，会额外断言这三者都出现在 `:9464/metrics` 上。
 
 ---
 

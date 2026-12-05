@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterTrpc
+package StarterTRPC
 
 import (
 	"context"
@@ -25,6 +25,7 @@ import (
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/starter-trpc/internal/logger"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/netutil"
@@ -34,6 +35,12 @@ import (
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("trpc",
+		starter.Kind("trpc"),
+		starter.Claims("${spring.trpc.server}", ""),
+		starter.Config[Config](),
+	)
 	// Route tRPC's own logs into the go-spring pipeline before any framework call.
 	logger.Install()
 

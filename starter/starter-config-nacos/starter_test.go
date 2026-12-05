@@ -78,9 +78,9 @@ func (f *fakeConfigClient) Close() error {
 
 func TestParseSource(t *testing.T) {
 	// Full form: every query knob spelled out.
-	cs, err := parseSource("127.0.0.1:8848/app.yaml?group=G&namespace=ns&username=u&password=p&timeout-ms=1000&format=yaml")
+	cs, err := parseSource("127.0.0.1:8848/app.yaml?group=G&namespace=ns&username=u&password=p&timeoutMs=1000&format=yaml")
 	assert.That(t, err).Nil()
-	assert.That(t, cs.server).Equal("127.0.0.1:8848")
+	assert.That(t, cs.servers).Equal([]string{"127.0.0.1:8848"})
 	assert.That(t, cs.dataID).Equal("app.yaml")
 	assert.That(t, cs.group).Equal("G")
 	assert.That(t, cs.namespace).Equal("ns")
@@ -106,11 +106,11 @@ func TestParseSource(t *testing.T) {
 	assert.That(t, err).NotNil()
 	_, err = parseSource("127.0.0.1:8848")
 	assert.That(t, err).NotNil()
-	// Bad timeout-ms is rejected at parse time — including zero, which the
+	// Bad timeoutMs is rejected at parse time — including zero, which the
 	// SDK would otherwise read as "no timeout" and stall the refresh cycle.
-	_, err = parseSource("127.0.0.1:8848/app?timeout-ms=abc")
+	_, err = parseSource("127.0.0.1:8848/app?timeoutMs=abc")
 	assert.That(t, err).NotNil()
-	_, err = parseSource("127.0.0.1:8848/app?timeout-ms=0")
+	_, err = parseSource("127.0.0.1:8848/app?timeoutMs=0")
 	assert.That(t, err).NotNil()
 
 	// An explicit path-only source has no host: the address check fires.
@@ -121,7 +121,14 @@ func TestParseSource(t *testing.T) {
 	// when the client is built.
 	cs, err = parseSource("nohost/app.properties")
 	assert.That(t, err).Nil()
-	assert.That(t, cs.server).Equal("nohost")
+	assert.That(t, cs.servers).Equal([]string{"nohost"})
+
+	// The host part also takes a comma-separated cluster list — the same
+	// shorthand the `server` property key accepts. Padding and blanks are
+	// dropped.
+	cs, err = parseSource("10.0.0.1:8848, 10.0.0.2:8848,,10.0.0.3:8848/app.properties")
+	assert.That(t, err).Nil()
+	assert.That(t, cs.servers).Equal([]string{"10.0.0.1:8848", "10.0.0.2:8848", "10.0.0.3:8848"})
 }
 
 // newCtrlWithFake pre-seeds the controller's client cache for source so
@@ -202,7 +209,7 @@ func TestListenerInstallRetriedUntilItSucceeds(t *testing.T) {
 	// Load — which may never come. The install keeps retrying in the background
 	// until it succeeds.
 	fake := &fakeConfigClient{data: "a=1\n", listenErr: errutil.Explain(nil, "listen down")}
-	src := "127.0.0.1:8848/app.properties?retry-ms=10"
+	src := "127.0.0.1:8848/app.properties?retryMs=10"
 	c, err := newCtrlWithFake(src, fake)
 	assert.That(t, err).Nil()
 	defer c.Close()

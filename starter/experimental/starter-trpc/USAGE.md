@@ -65,7 +65,7 @@ import (
     "context"
 
     "go-spring.org/spring/gs"
-    StarterTrpc "go-spring.org/starter-trpc"
+    "go-spring.org/starter-trpc"
     greet "demo/idl"
     "trpc.group/trpc-go/trpc-go/server"
 )
@@ -74,7 +74,7 @@ func init() {
     // The application provides exactly ONE ServiceRegister bean. The starter
     // owns the *server.Server and its lifecycle; you bind your generated
     // service onto the server it hands you.
-    gs.Provide(func() StarterTrpc.ServiceRegister {
+    gs.Provide(func() StarterTRPC.ServiceRegister {
         return func(s *server.Server) {
             greet.RegisterGreetServiceService(s, &GreetServiceImpl{})
         }
@@ -117,7 +117,7 @@ spring.observability.service-name=demo
 spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 
 # --- governance (runtime fault injection) ------------------------------------
 # (the file source is wired in source.go; no property key)
@@ -298,7 +298,7 @@ open http://localhost:16686    # service "trpc-otel-example": one span per RPC, 
 Metrics (when exported via starter-otel's Prometheus):
 
 ```bash
-curl -s :9090/metrics | grep -E 'rpc_server_request_duration|rpc_server_request_count|rpc_server_active_requests'
+curl -s :9464/metrics | grep -E 'rpc_server_request_duration|rpc_server_request_count|rpc_server_active_requests'
 ```
 
 The duration/count metrics carry `rpc.system` (`trpc`), `rpc.method` and `status`
@@ -346,7 +346,7 @@ filter from inbound metadata), so business code can degrade features under synth
 |---------|--------------|-----|
 | Server doesn't start, no trpc logs | `spring.trpc.server.addr` missing | Set it — the key is the activation switch. |
 | Startup error "failed to parse addr" | bare `:port` form | Use `host:port` (e.g. `127.0.0.1:8000`); SplitHostPort requires the host field. |
-| Container fails: ServiceRegister missing/ambiguous | app provides zero or 2+ beans | Provide exactly one `StarterTrpc.ServiceRegister`. |
+| Container fails: ServiceRegister missing/ambiguous | app provides zero or 2+ beans | Provide exactly one `StarterTRPC.ServiceRegister`. |
 | Everything works, no traces/metrics | starter-otel not imported, or `observer.*.enabled=false` | Import starter-otel; the filters ride its OTel globals silently. |
 | Filters registered but never run | generated service config doesn't reference the names | Add `tracing`/`metrics`/`loadtest`/`fault` to the service's filter chain (§3.2 ⚠). |
 | Client can't call despite direct address | `service.name` mismatch with the stub's callee | Align both sides; don't rely on the demo default. |

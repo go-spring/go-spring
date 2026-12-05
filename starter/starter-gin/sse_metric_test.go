@@ -24,8 +24,6 @@ import (
 	"testing"
 	"time"
 
-	"go-spring.org/cloud/governance/dataplane/inbound/admission"
-
 	"github.com/gin-gonic/gin"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance"
@@ -33,6 +31,7 @@ import (
 	"go-spring.org/cloud/governance/capability/source"
 	admissionplane "go-spring.org/cloud/governance/controlplane/admission"
 	loadbalanceplane "go-spring.org/cloud/governance/controlplane/loadbalance"
+	"go-spring.org/cloud/governance/dataplane/inbound/admission"
 	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"

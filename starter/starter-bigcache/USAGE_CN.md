@@ -75,7 +75,7 @@ import (
 	"go-spring.org/cloud/cache"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	StarterBigCache "go-spring.org/starter-bigcache"
+	"go-spring.org/starter-bigcache"
 	_ "go-spring.org/starter-bigcache"
 )
 
@@ -329,14 +329,14 @@ Driver **自行归因构造失败**：它返回的错误会不经包装地到达
 
 ### 4.1 观测逐调用信号与统计 gauge
 
-[example-otel/](example-otel/) 接上 starter-otel 的进程内 Prometheus 拉取导出器（并关掉 gs 默认的
-`:9090` HTTP server，让导出器独占该端口）：
+[example-otel/](example-otel/) 接上 starter-otel 的进程内 Prometheus 拉取导出器（示例同时关掉 gs
+默认的 `:9090` HTTP server，让输出聚焦缓存本身）：
 
 ```properties
 spring.http.server.enabled=false
 spring.observability.enable=true
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 spring.observability.metrics.path=/metrics
 spring.observability.trace.exporter=none
 ```
@@ -344,7 +344,7 @@ spring.observability.trace.exporter=none
 ```bash
 cd example-otel && go run . -manual
 # 制造流量，然后：
-curl -s :9090/metrics | grep 'bigcache_'
+curl -s :9464/metrics | grep 'bigcache_'
 # bigcache_operation_total{operation="get",status="ok",instance="hot"} 计数调用次数；
 # bigcache_hits{instance="hot"} 仅在 stats-enabled=true 时增长
 ```

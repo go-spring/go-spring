@@ -4,13 +4,12 @@
 package user
 
 import (
+	"GS_PROJECT_MODULE/internal/domain/user"
 	"context"
 	"encoding/json"
 	"errors"
 	"strconv"
 	"time"
-
-	"GS_PROJECT_MODULE/internal/domain/user"
 
 	"go-spring.org/cloud/redis"
 	"go-spring.org/spring/gs"

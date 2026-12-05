@@ -72,7 +72,7 @@ func main() {
 package dao
 
 import (
-    gormcore "go-spring.org/starter-gorm"
+    "go-spring.org/starter-gorm"
     _ "go-spring.org/starter-gorm-mysql"
 )
 
@@ -99,7 +99,7 @@ spring.gorm.mysql.primary.user=root
 spring.gorm.mysql.primary.password=123456
 spring.gorm.mysql.primary.addr=127.0.0.1:3306
 spring.gorm.mysql.primary.db=test
-spring.gorm.mysql.primary.parseTime=true          # scan DATETIME into time.Time
+spring.gorm.mysql.primary.parse-time=true          # scan DATETIME into time.Time
 spring.gorm.mysql.primary.max-open-conns=10
 spring.gorm.mysql.primary.max-idle-conns=5
 spring.gorm.mysql.primary.conn-max-lifetime=30m
@@ -124,7 +124,7 @@ spring.observability.service-name=demo
 spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 ```
 
 **Bring up the dependencies**:
@@ -148,7 +148,7 @@ go run .
 ```bash
 curl -i 127.0.0.1:9370/readyz                 # UP: gorm:mysql:primary + gorm:mysql:cluster
 curl -i 127.0.0.1:9370/health                 # aggregated indicators
-curl -s 127.0.0.1:9090/metrics | grep db_client_operation_duration
+curl -s 127.0.0.1:9464/metrics | grep db_client_operation_duration
 curl -s '127.0.0.1:16686/api/traces?service=demo&limit=1' | grep '"data":\['
 ```
 
@@ -208,17 +208,17 @@ slow-threshold / service-name/scheme/discovery — are in
 | `addr` | string | — | `host:port` inside `tcp(...)`. Required **unless** `service-name` is set. ⚠ In discovery mode `addr` is dead — it is replaced by the service name before dialing. | Empty with no `service-name` → build error `one of addr or service-name must be set`. |
 | `net` | string | "" | DSN network word; empty renders as `tcp`. ⚠ In discovery mode replaced by the dialer name — dead. Only meaningful value other than tcp is `unix` (addr = socket path). | Setting `net=udp` etc. → driver dial error. |
 | `timeout` | duration | 0 | DSN `timeout=` (dial + auth bound), `time.Duration.String()` format. | 0 = driver default (OS-dependent); too low → intermittent dial failures. |
-| `readTimeout` / `writeTimeout` | duration | 0 | DSN `readTimeout=` / `writeTimeout=`. | readTimeout < slowest legitimate query → `invalid connection` mid-read. |
+| `read-timeout` / `write-timeout` | duration | 0 | DSN `readTimeout=` / `writeTimeout=`. | readTimeout < slowest legitimate query → `invalid connection` mid-read. |
 | `charset` | string | "" | DSN `charset=`. | Empty = server default (often latin1 on old servers) → mojibake. |
-| `parseTime` | bool | **false** | DSN `parseTime=true` only when set. ⚠ Classic gotcha: with the default false, scanning `DATETIME`/`TIMESTAMP` columns into `time.Time` fails (`unsupported Scan`); gorm models with time fields need `parseTime=true`. | Runtime scan errors on every time column. |
+| `parse-time` | bool | **false** | DSN `parseTime=true` only when set. ⚠ Classic gotcha: with the default false, scanning `DATETIME`/`TIMESTAMP` columns into `time.Time` fails (`unsupported Scan`); gorm models with time fields need `parseTime=true`. | Runtime scan errors on every time column. |
 | `loc` | string | "" | DSN `loc=`, QueryEscaped (`Asia/Shanghai` → `Asia%2FShanghai`). Only meaningful with `parseTime=true`. | Unset = UTC; TIME_ZONE columns shift surprisingly. |
 | `tls.*` | block | off | 6 shared `security` keys (`tls.enabled`, `tls.ca-file`, `tls.cert-file`, `tls.key-file`, `tls.server-name`, `tls.insecure-skip-verify`). When enabled, a `*tls.Config` is registered with the driver as `gstls_<n>` and the DSN gets `tls=gstls_<n>`. ⚠ The DSN's built-in `tls=true`/`skip-verify`/`preferred` short names are **not reachable** through config — the starter always uses its own registered config. Empty `ca-file` falls back to system roots. | Unreadable `ca-file` fails the build (fail-fast). `server-name` unset + addr-as-IP → cert hostname mismatch in verify modes. |
 
-Dialect-specific ⚠ couplings: `parseTime`+`loc` travel together; `addr`+`net` are both dead under
+Dialect-specific ⚠ couplings: `parse-time`+`loc` travel together; `addr`+`net` are both dead under
 `service-name`; `tls.enabled=true` requires the cert files it references to exist at bind time.
 
 Config-audit (value tags in this starter): `user`, `password`, `net`, `addr`, `db`, `timeout`,
-`readTimeout`, `writeTimeout`, `charset`, `parseTime`, `loc`, `tls` — all and only the table above.
+`read-timeout`, `write-timeout`, `charset`, `parse-time`, `loc`, `tls` — all and only the table above.
 
 ---
 
@@ -228,7 +228,7 @@ Config-audit (value tags in this starter): `user`, `password`, `net`, `addr`, `d
 
 ```bash
 curl -i 127.0.0.1:9370/readyz                       # both gorm:mysql:* indicators UP
-curl -s 127.0.0.1:9090/metrics | grep db_client_operation_duration   # per-op histogram
+curl -s 127.0.0.1:9464/metrics | grep db_client_operation_duration   # per-op histogram
 ```
 
 ### 4.2 TLS
@@ -274,11 +274,11 @@ Remove `parseTime=true`, run a model with a `time.Time` field → every scan of 
 |---------|--------------|-----|
 | Build error `one of addr or service-name must be set` | Neither key configured | Set `addr` or `service-name`. |
 | Startup fails `gorm ping:` | Wrong addr/credentials, or DB down within `ping-timeout` | Fix config or raise `ping-timeout`; this is the fail-fast ping, not a runtime failure. |
-| `unsupported Scan ... []uint8 ... time.Time` | `parseTime` default false | Set `parseTime=true` (+ `loc` if needed). |
+| `unsupported Scan ... []uint8 ... time.Time` | `parse-time` default false | Set `parseTime=true` (+ `loc` if needed). |
 | Discovery client dials the config `addr`, not the discovery backend's endpoints | `service-name` unset — plain-addr path | Set `service-name` (set `discovery` to the backend bean name). |
 | Discovery dial error `no endpoints` / empty set | Backend name mismatch or no live keys | Check the `discovery` key cites the derived backend label (e.g. `etcd`) and `${spring.discovery.etcd}` is configured; check etcd keys under the prefix. |
 | Time values shifted by hours | `loc` unset (UTC default) with `parseTime=true` | Set `loc=Asia/Shanghai` (or your zone). |
-| Connection dies mid-slow-query | `readTimeout` smaller than the query | Raise `readTimeout` or tune the query. |
+| Connection dies mid-slow-query | `read-timeout` smaller than the query | Raise `read-timeout` or tune the query. |
 | No db.* spans/metrics/access log | starter-otel not imported | Import starter-otel; the observe plugin is always installed, so with providers present every operation declares its identity. |
 | TLS works locally, fails with hostname mismatch in prod | `tls.server-name` unset, addr is an IP | Set `tls.server-name` to the cert's CN. |
 

@@ -19,18 +19,16 @@ package main
 import (
 	"context"
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/experimental/transaction/at"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	atgorm "go-spring.org/starter-transaction-at-gorm"
+	StarterTransactionATGorm "go-spring.org/starter-transaction-at-gorm"
 	"go-spring.org/stdlib/errutil"
 	sqlite "gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -88,16 +86,16 @@ func newBankService(coord at.Coordinator, lock at.GlobalLock) (*BankService, err
 	if err := stockDB.AutoMigrate(&stock{}); err != nil {
 		return nil, err
 	}
-	if err := atgorm.Migrate(accountDB); err != nil {
+	if err := StarterTransactionATGorm.Migrate(accountDB); err != nil {
 		return nil, err
 	}
-	if err := atgorm.Migrate(stockDB); err != nil {
+	if err := StarterTransactionATGorm.Migrate(stockDB); err != nil {
 		return nil, err
 	}
-	if err := accountDB.Use(atgorm.NewPlugin("account-db", coord, lock)); err != nil {
+	if err := accountDB.Use(StarterTransactionATGorm.NewPlugin("account-db", coord, lock)); err != nil {
 		return nil, err
 	}
-	if err := stockDB.Use(atgorm.NewPlugin("stock-db", coord, lock)); err != nil {
+	if err := stockDB.Use(StarterTransactionATGorm.NewPlugin("stock-db", coord, lock)); err != nil {
 		return nil, err
 	}
 	if err := accountDB.Create(&account{ID: 1, Balance: 100}).Error; err != nil {
@@ -177,29 +175,13 @@ func (s *BankService) undoRows() int64 {
 	return a + b
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
 	svcBean := gs.Provide(newBankService).Export(gs.As[gs.Rooter]())
 
-	if !*manual {
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			runTest(svcBean.Interface().(*BankService))
-		}()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(time.Millisecond * 500)
+		runTest(svcBean.Interface().(*BankService))
+	}, "Follow the README commands in another terminal.")
 }
 
 // runTest exercises the commit path, the rollback path and the write-write
@@ -257,8 +239,8 @@ func runTest(s *BankService) {
 	_ = s.coord.Rollback(context.Background(), xid2)
 	_ = s.coord.Rollback(context.Background(), xid)
 	fmt.Println("isolation path OK: second global transaction rejected with ErrLockConflict")
+	verifyObservability()
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // ----------------------------------------------------------------------------

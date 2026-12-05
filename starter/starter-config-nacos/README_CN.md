@@ -26,7 +26,7 @@ import _ "go-spring.org/starter-config-nacos"
 ### 2. 从 Nacos 导入配置
 
 在配置文件中使用 Provider 语法声明导入
-`[optional:]nacos:<host>:<port>/<dataId>?<query>`：
+`[optional:]nacos:<host>:<port>[,<host>:<port>...]/<dataId>?<query>`：
 
 ```properties
 spring.config.import=optional:nacos:127.0.0.1:8848/gs-config-demo?group=DEFAULT_GROUP&format=properties
@@ -41,7 +41,11 @@ spring.config.import=optional:nacos:127.0.0.1:8848/gs-config-demo?group=DEFAULT_
 | `format`     | data id 后缀，否则 `properties` | 内容格式：`properties`/`yaml`/`toml`/`json` |
 | `username`   | （空）           | 鉴权用户名                               |
 | `password`   | （空）           | 鉴权密码                                 |
-| `timeout-ms` | `5000`           | 请求超时（毫秒）                         |
+| `timeoutMs` | `5000`           | 单次调用超时（毫秒）                     |
+| `retryMs`   | `2000`           | 监听安装失败后的重试间隔（毫秒），同时用于报警节流 |
+
+host 部分可写逗号分隔的集群地址列表（如 `nacos:10.0.0.1:8848,10.0.0.2:8848/app.yaml`），
+与 `server` 属性键的单值/逗号列表是同一套写法。
 
 加上 `optional:` 前缀后，即使 data id 尚不存在应用也能正常启动；发布后其值会被自动补全。
 
@@ -72,6 +76,20 @@ type Demo struct {
 **引导期基础设施，而非 bean。** provider 运行在属性刷新阶段，早于任何 bean 存在，因此它从 import 字符串自建 Nacos SDK client，而不是通过注入获得。client 按连接元组缓存，重复刷新不会泄漏 client 及其后台 gRPC 连接；远端变更经进程级门面 `gs.RefreshProperties(ctx)` 触达容器，完全不走 bean 装配。
 
 **只做配置中心是有意为之。** Nacos config 与 Nacos naming 位于不同层，因此本 starter 只承担配置中心角色——对齐 Spring Cloud Alibaba 的 `nacos-config` / `nacos-discovery` 拆分。
+
+### 治理与可观测边界
+
+本 starter 的 Nacos 客户端是**引导期基础设施**：它早于容器存在，也早于任何 bean 可被注入，
+因此有意不接治理链（重试 / 限流 / 熔断 / 放火），共享适配层 `starter-nacos` 也不埋点。
+
+- **治理不适用。** 这些调用打向配置中心本身，不是对业务服务的数据面调用，治理链的 Service
+  身份与规则匹配无从谈起；SDK 自身已带超时与监听重连。
+- **可观测只在日志。** 运行期日志走 tag `_app_config_nacos`。需要带插桩客户端的消费者自建
+  客户端——[starter-governance-nacos](../starter-governance-nacos) 就是按这个方式独占自己的
+  客户端；不要往本层加拦截器。
+- **连接参数是静态配置。** `timeoutMs`、`retryMs` 在启动期从 import 串解析后固定，运行期
+  不变；运行期唯一动态的是 dataId 的内容（触发属性刷新），不是连接行为。`retryMs` 只安排
+  监听安装失败后的重试节奏并节流报警，不改变单次调用超时。
 
 ### 日志 tag
 

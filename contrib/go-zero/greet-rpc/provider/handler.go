@@ -18,22 +18,21 @@ package main
 
 import (
 	"context"
+	greet "greetrpc/idl"
 
 	"go-spring.org/spring/gs"
-	gozerozrpc "go-spring.org/starter-go-zero/zrpc"
+	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"google.golang.org/grpc"
-
-	greet "greetrpc/idl"
 )
 
 func init() {
 	// Provide a ServiceRegister bean that binds the GreetProvider to the
 	// underlying grpc.Server. starter-go-zero/zrpc owns the ZrpcServer adapter
-	// (imported here for its gozerozrpc.ServiceRegister type, which also
+	// (imported here for its StarterGoZeroZRPC.ServiceRegister type, which also
 	// triggers the starter's init); its server depends only on this function
 	// type, so the concrete greet.GreetServer is wired here without the server
 	// ever knowing about it.
-	gs.Provide(func() gozerozrpc.ServiceRegister {
+	gs.Provide(func() StarterGoZeroZRPC.ServiceRegister {
 		return func(grpcServer *grpc.Server) {
 			greet.RegisterGreetServer(grpcServer, &GreetProvider{})
 		}

@@ -1,303 +1,223 @@
-# starter-governance-nacos 使用说明 — 参考手册
+# starter-governance-nacos 使用参考
 
-详细使用参考。总览见 [README_CN.md](README_CN.md)。以下每条行为断言都对照过 starter
-源码（`starter.go`、`governance.go`、`governance_test.go`）、共享解析胶水
-[cloud/governance/controlplane/source/file.go](../../cloud/governance/controlplane/source/file.go)、核心契约
-[cloud/governance/controlplane/source](../../cloud/governance/controlplane/source)（`source.go`），以及自断言的
-[example/](example)（`example/main.go`、`example/check.sh`）。Nacos 自身的语义（dataId、
-group、namespace、`ListenConfig`）见 [Nacos 文档](https://nacos.io/docs/latest/manual/admin/config/)——
-以下都是 go-spring 的增量。
+[English](USAGE.md) | [中文](USAGE_CN.md)
 
-**本 starter 是什么**：治理规则源家族的 Nacos 适配器，是一个 `source.Source` 实现；
-治理中心本身的呈现是 [cloud/governance/controlplane/source](../../cloud/governance/controlplane/source) 的职责。存在
-`spring.governance.source.nacos.*` 配置项之前，空导入本包是惰性的。
+详细使用参考。概览见 [README_CN.md](README_CN.md)。下面的行为均可对照 starter 源码
+（`starter.go`、`governance_test.go`）、共享传输层
+[`cloud/governance/capability/source`](../../cloud/governance/capability/source)
+以及可运行的[示例](example)验证。
+
+**激活**：任意 `source.nacos.*` 属性都会武装条件模块（`gs.OnProperty` 是**前缀**匹配），
+并注册一个 `source.Source[loadbalance.Settings]` bean。没有该属性的空 import 不注册任何东西。
 
 ---
 
-## 1. 完整工程示例
+## 1. 完整示例项目
 
-一个把治理规则放进自己的 Nacos dataId、并在每次发布时热更新的服务。以下是签入的示例（节选），
-完整流程见 [example/main.go](example/main.go)。
+选择规则放在独立 Nacos dataId 中并支持热更新的服务。
 
-```
-demo/
-├── go.mod
-├── main.go
-└── conf/
-    └── app.properties
-```
-
-**go.mod**（关键模块依赖）：
-
-```
-require (
-    go-spring.org/spring                  v1.3.x
-    go-spring.org/starter-governance-nacos latest
-)
-```
-
-**main.go**：
-
-```go
-package main
-
-import (
-    "go-spring.org/cloud/governance/dataplane/outbound/resilience"
-    "go-spring.org/spring/gs"
-
-    _ "go-spring.org/starter-governance-nacos"
-)
-
-// poller 观察某个 label 解析出的策略，因此无需任何客户端接线即可看到规则推送。
-type poller struct {
-    // mgr 是治理 starter 的 resilience manager bean，在此注入，
-    // 而不是从进程级 seam 解析。
-    mgr *resilience.Manager
-}
-
-func (p *poller) Run(ctx context.Context) error {
-    // ... 约 1 秒后发布一份新文档，然后轮询 mgr.PolicyFor，
-    //     直到观察到被推送的 timeout ...
-    pol := p.mgr.PolicyFor("demo:service")
-    fmt.Printf("policy: enabled=%v timeout=%v retries=%d\n", !pol.IsZero(), pol.Timeout, pol.MaxRetries)
-}
-
-// newPoller 在注入的 manager 之上构建 poller。manager 为 nil——没有
-// 各策略根 bean 的容器——时归一化为一个新的未武装实例。
-func newPoller(mgr *resilience.Manager) *poller {
-    if mgr == nil {
-        mgr = resilience.NewManager()
-    }
-    return &poller{mgr: mgr}
-}
-
-func init() {
-    gs.Provide(newPoller, gs.IndexArg(0, gs.TagArg("?"))).Export(gs.As[gs.Runner]())
-}
-
-func main() { gs.Run() }
-```
-
-**conf/app.properties**——全部接线：
+**conf/app.properties** —— 全部 bootstrap 配置：
 
 ```properties
-# 治理规则放在它自己的 dataId 里，由 starter-governance-nacos 监听——
-# app.properties 里不含任何 spring.governance.* 键。下面这段就是全部接线：它武装条件模块，
-# 其 Source Bean 被注入治理中心。
-spring.governance.source.nacos.server=127.0.0.1:8848
-spring.governance.source.nacos.data-id=gs-govern-demo.yaml
-spring.governance.source.nacos.group=DEFAULT_GROUP
+source.nacos.server=127.0.0.1:8848
+source.nacos.data-id=governance.yaml
 ```
 
-**规则文档**（发布到 dataId，不存于 `app.properties`）：
+**选择文档**（启动前发布）：
 
 ```yaml
-spring:
-  governance:
-    driver: default
-    client:
-      resilience:
-        timeout: 100ms
-      max-retries: 2
+balancer: round_robin
+request-failures: 5
+services:
+  - service: demo:service
+    balancer: least_conn
 ```
 
-**验证**（配合本地 Nacos，例如 [example/docker-compose.yml](example/docker-compose.yml)）：
+**观察选择结果**（通过客户端 starter 注入的 runtime）：
+
+```go
+type demo struct {
+    Center *governance.Runtime `autowire:""`
+}
+
+// 一个 service 只有一条 chain；每次 Pick 读取当前 selection。
+chain, err := d.Center.LoadBalance.Chain(ctx,
+    func(context.Context) ([]discovery.Endpoint, error) {
+        return []discovery.Endpoint{{Addr: "10.0.0.1:8080", Healthy: true, Weight: 1}}, nil
+    }, "demo:service")
+fmt.Println(chain.Selection().Balancer) // 推送前 round_robin，推送后 least_conn
+```
+
+**验证**（本地 Nacos，见 `example/docker-compose.yml`）：
 
 ```bash
-# 通过 HTTP open API 播种 dataId，然后运行：
-curl -fsS -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
-     -d 'dataId=gs-govern-demo.yaml&group=DEFAULT_GROUP&content=<上面的文档>'
-go run . -manual
-# policy: enabled=true timeout=100ms retries=2
-#   ... 向同一 dataId 发布 timeout: 900ms ...
-# rule push observed: timeout is now 900ms
+docker compose up -d
+# 通过 Nacos HTTP open API 发布种子文档
+curl -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
+  -d 'dataId=governance.yaml' -d 'group=DEFAULT_GROUP' \
+  --data-urlencode 'content=balancer: round_robin'
+go run .
+curl -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
+  -d 'dataId=governance.yaml' -d 'group=DEFAULT_GROUP' \
+  --data-urlencode 'content=balancer: least_conn'
+# 无需重启：下一次 Pick 解析为 least_conn
 ```
 
-可运行的 [example/](example) 完成上述全部动作、自断言并以 0 退出；
-[example/check.sh](example/check.sh) 把它包进 docker compose。
+可运行的[示例](example)就是这一形状：先发布 `round_robin`，一秒后发布 `least_conn`，
+轮询 chain 的 selection，观察到翻转后自行退出。`example/check.sh` 用 docker compose 包装。
 
 ---
 
 ## 2. 装配与时序
 
-### 2.1 Source 契约——中心真正依赖的东西
+### 2.1 Source 契约
 
-`cloud/governance/controlplane/source` 与容器无关：其中心只依赖两方法的 `Source` 接口（`cloud/governance/controlplane/source/source.go`）：
+`source.Source` 只有两个方法，二者都携带文档的版本与来源：
 
 ```go
-type Source interface {
-    Snapshot() Config                                    // 最近一次已提交的值；任何推送前为零值 Config
-    Subscribe(cb func(ctx context.Context, cfg Config))  // 每个新配置提交后回调
+type Snapshot[T any] struct {
+    Value   T      // 文档
+    Version string // 源定义、不透明：这里用内容哈希
+    Source  string // "nacos:<group>/<dataId>"
+}
+
+type Source[T any] interface {
+    Snapshot() Snapshot[T]
+    Subscribe(cb func(ctx context.Context, snapshot Snapshot[T]))
 }
 ```
 
-刻意省略（取自接口文档注释）：
+投递是串行且只向前的；中心依赖这两条保证。Nacos 的变更回调不暴露 revision，
+因此版本用短内容哈希；相同内容重复发布会去重，不推送。
 
-- **无 error 返回**——中心无法回滚一次坏推送。「你推什么，你就为它背书」：坏文档时保留上一份
-  好快照是规则源的责任（本适配器正是如此）。
-- **接口无 Close**——生命周期属于实现；中心在 Destroy 时类型断言 `interface{ Close() error }`，
-  关闭恰好实现了它的规则源。
-- **单一回调**——中心是唯一消费者；第二次 Subscribe 可能替换第一次。
-
-`NacosSource` 实现 `Snapshot`/`Subscribe`，并为 gs Bean 生命周期额外导出 `Init`/`Close`，
-因此中心会在 Destroy 时关闭它。
-
-### 2.2 Bean 生命周期时序
+### 2.2 生命周期
 
 ```
-空导入 starter-governance-nacos
-  └─ init() starter.go: gs.Module(gs.OnProperty("spring.governance.source.nacos"), ...)
-         （OnProperty 是前缀匹配：任何 spring.governance.source.nacos.* 键都会武装它）
-       ├─ conf.Bind(p, &c, "${spring.governance.source.nacos:=}")   绑定并 expr 校验各 key
-       └─ Provide newNacosSource:
-            clients.NewConfigClient（namespace、5s 超时、鉴权、NotLoadCacheAtStart）
-              → NewNacosSource: 初始 GetConfig + source.Parse   ← 在此快速失败
-            .Init((*NacosSource).Init).Destroy((*NacosSource).Close)
-            .Export(gs.As[source.Source]())
-
-gs.Run()
-  ├─ Bean 装配：导出的 Source Bean 被注入 各策略根 的 wiring
-  ├─ 规则源 Bean Init: ListenConfig 安装 OnChange 监听器
-  ├─ 你的 Runner 运行（治理已武装——Rooter 先于 Runner）
-  └─ SIGTERM 时：规则源 Bean Destroy → Close：CancelListenConfig + CloseClient
+import starter-governance-nacos
+  └─ gs.Module(gs.OnProperty("source.nacos"))
+        ├─ 绑定 ${source.nacos.*}（server / data-id 由 expr 校验必填）
+        └─ Provide NacosSource
+             .Init((*NacosSource).Init)       ← 安装变更监听
+             .Destroy((*NacosSource).Close)   ← 移除监听 + 关闭 client
+  ├─ NewNacosSource：GetConfig 填充快照
+  ├─ 选择中心装配：构造期采用 Snapshot()
+  └─ SIGTERM 时：center Destroy → NacosSource.Close()
 ```
 
-**两点须知：**
+### 2.3 一次发布的完整路径
 
-- **Export 是承重的。** 缺少 `Export(gs.As[source.Source]())` 时，Bean 对中心的接口注入不可见，
-  治理会保持 disabled。本 starter 已正确接线；手写的 Source Bean 也必须如此导出自己。
-- **启动即校验。** `NewNacosSource` 在 Bean 存在之前就调用 `GetConfig` 与 `source.Parse`。
-  dataId 缺失、客户端报错、或文档不可解析都会使构造（进而启动）失败，而不是静默装一个 disabled
-  中心（[`TestNacosSource_BadSeedFailsFast`](governance_test.go) 钉住了这一点）。
+1. 配置发布改变 dataId 内容；Nacos 把新内容回调给监听器。
+2. 内容与上一次完全相同则忽略（Nacos 重连时可能重推）。
+3. `source.Parse` 把文档绑定到 `loadbalance.Settings`。解析失败会在
+   `_app_governance_nacos` 下记日志，保留 last good，不推送。
+4. 成功时推送
+   `Snapshot{Value, Version: <内容哈希>, Source: "nacos:<group>/<dataId>"}`。
+5. 中心跳过已应用的版本，否则应用新的 selection，并记录 `applied/seen/state` 供 `/governance` 展示。
 
-### 2.3 一次规则发布，端到端
-
-1. 发布方向 dataId 写入内容（控制台、HTTP open API、SDK，任选）。
-2. Nacos 把新内容投递给 `Init` 安装的监听器（`ListenConfig` → `OnChange` → `NacosSource.apply`）。
-3. `apply` 先比字节：逐字节相同的重复投递（Nacos 重连时可能重推）是 no-op。否则经 `source.Parse`
-   重新解析；坏文档以 tag `_app_governance_nacos` 打日志并保留上一份好快照，不推送任何东西。
-4. 解析成功的配置用 `reflect.DeepEqual` 与当前快照去重；仅当规则确实变化时才替换快照并触发 `cb`。
-5. 中心订阅的回调采纳该配置，为每个已注册 label 重新解析策略并热替换 fault——因此一次推送在下一次
-   调用即生效，无需重启，也不触发全应用重绑。
-
-### 2.4 格式解析
-
-文档格式由 `sourceFormat` 解析（与 etcd 兄弟模块同款）：显式的 `format` 键优先，否则取 dataId 的
-点号后缀，否则 `properties`。dataId 带受支持后缀（`app-governance.yaml`、`app-governance.json`、
-`app-governance.toml`）时无需 `format` 键；无后缀或未知后缀的 dataId 默认为 `properties`。
-
-`source.Parse` 经相同的 `conf` value-tag 机制以前缀 `govern` 绑定，并拒绝「能解析但不含任何
-`spring.governance.*` 键」的文档（被截断或清空的文档）——关闭治理的正确姿势是发布一份什么都不配
-的文档（空的 `client`/`server`、零值 `Default`、无规则），但仍要带一个 `spring.governance.*` 键，
-如 `spring.resilience.driver=default`。
+删除 dataId 不会以监听事件的形式上报；last good 文档继续生效。要"什么都不配置"，发布一个不含 key 的文档（或 `balancer: ""`）。
 
 ---
 
-## 3. 逐 key 行为参考
+## 3. 配置项
 
-所有配置项挂在 `spring.governance.source.nacos` 之下，经 `conf.Bind` 用显式前缀 `${spring.governance.source.nacos:=}`
-绑定（精确匹配，无归一化形态）。这是本 starter 唯一的对外接口面。
+全部位于 `source.nacos` 下（精确匹配）：
 
-| Key | 类型 | 默认值 | 必填 | 行为 / 交互 | 错配后果 |
-|-----|------|--------|------|-------------|----------|
-| `server` | string | — | 是（`expr:"$ != ''"`） | Nacos 服务地址，`host:port` 形态；仅单服务端（无集群列表）。拆分为 host + 数字端口。 | 非 `host:port` → 启动报错 `nacos server address must be host:port`；端口非数字 → `invalid nacos server port ...`。 |
-| `data-id` | string | — | 是（`expr:"$ != ''"`） | 专用规则 dataId——不要复用应用配置的 dataId。也驱动格式推断。 | 为空 → 启动绑定报错；服务端不存在该 dataId → 启动时 `get <group>/<dataId> failed`（此接口面没有 `optional:` 行为）。 |
-| `group` | string | `DEFAULT_GROUP` | 否 | dataId 所在的 Nacos 分组。 | 分组错误 → 找不到 dataId → 启动 `get ... failed`。 |
-| `namespace` | string | `""`（public） | 否 | 命名空间 **id**（非名称）。 | 传名称而非 id → 找不到 dataId → 启动失败。 |
-| `username` / `password` | string | `""` | 否 | 服务端鉴权；为空表示不鉴权。 | 开启鉴权的服务端缺凭据 → 启动时 `get ... failed`。 |
-| `format` | string | dataId 后缀，否则 `properties` | 否 | `properties` / `yaml` / `toml` / `json`；覆盖推断。 | 格式不符 → 解析失败：播种失败使启动报错，后续坏发布保留上一份好配置。 |
+| Key | 默认值 | 行为 | 配错后果 |
+|-----|--------|------|----------|
+| `server` | —（**必填**） | 单个地址或逗号分隔的集群列表 | 为空 → 启动绑定失败 |
+| `data-id` | —（**必填**） | 存放文档的 dataId，也是格式推断来源 | 为空 → 启动绑定失败 |
+| `group` | `DEFAULT_GROUP` | 定位 dataId 的 group | group 错误 → 种子 `GetConfig` 失败 |
+| `namespace` | `""` | namespace id；空表示 `public` | namespace 错误 → 种子失败 |
+| `username` / `password` | `""` | Nacos 认证；空表示匿名 | 凭据错误 → 种子/监听失败 |
+| `timeout` | `5s` | 每次 Nacos API 调用上限 | 过小 → 慢服务端启动抖动 |
+| `scheme` / `context-path` / `grpc-port` | SDK 默认 | 网关场景的服务端选项 | 配置错误 → 拨号失败 |
+| `format` | dataId 扩展名，否则 `properties` | `yaml` / `json` / `properties` / `toml` | 已知但不匹配的格式 → 解析错误 |
 
-⚠ 没有 `timeout` 键：SDK 客户端超时固定为 5000 ms（`governance.go` 中的 `dialTimeoutMs`），
-这与 `starter-config-nacos` import 串的 `timeout-ms` 不同。
+### 文档结构
 
-⚠ `spring.governance.source.*` 只是引导面。规则文档本身永不走 `app.properties`——它住在自己的 dataId 里，
-其键是 `spring.governance.*` 词表，文档见 [cloud/governance/controlplane/source 的 USAGE_CN.md](../../cloud/governance/controlplane/source/USAGE_CN.md)。
+文档是 `loadbalance.Settings`：
 
-### 3.1 文档的逐字节可移植性
+```yaml
+balancer: round_robin          # 所有服务的默认选择
+request-failures: 5            # 离群摘除阈值
+zone-aware: true
+services:                      # 按服务覆盖，按列表顺序首个匹配生效
+  - service: redis:cache       # 与客户端注册的 label 精确匹配
+    balancer: consistent_hash
+    consistent-hash-replicas: 200
+    match:                     # 可选的 metadata 选择器
+      version:
+        prefix: v2.
+```
 
-文档由 各策略根 内置的 file 源与 http 源共用的同一个 `source.Parse` 解析：先扁平化，
-要求至少含一个 `spring.governance.*` 键，再绑定进 `governance.Config`。因此一份能作为本地规则文件工作的文档，
-作为 Nacos dataId（反之亦然，以及作为 etcd 值配合
-[starter-governance-etcd](../starter-governance-etcd)）也能原样工作。
+没有 `spring.governance.*` 包装，也没有"必须包含某个 key"的规则：文档省略的 key 保持零值，什么都不绑定就什么都不配置。
 
 ---
 
 ## 4. 验证与故障演练
 
-### 4.1 热推送（示例应用）
+### 4.1 冷加载
 
 ```bash
-cd example && ./check.sh        # docker 门控：compose 拉起 Nacos，运行自断言示例
+curl -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
+  -d 'dataId=governance.yaml' -d 'group=DEFAULT_GROUP' \
+  --data-urlencode 'content=balancer: round_robin'
+go run .        # 启动；初始 GetConfig 填充快照
 ```
 
-示例在启动前用 100 ms 的 `timeout` 播种 dataId（使规则源的初始 `GetConfig` 成功），随后
-发布一份 900 ms 的文档；poller 观察到 `mgr.PolicyFor("demo:service").Timeout == 900ms`
-后以 0 退出。
-
-### 4.2 坏发布保留上一份好配置（手动）
-
-应用运行中，向 dataId 发布一份被截断的文档：
+### 4.2 发布推送（热更新）
 
 ```bash
-curl -fsS -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
-     -d 'dataId=gs-govern-demo.yaml&group=DEFAULT_GROUP&content=govern: { broken'
-# 日志：governance nacos source: DEFAULT_GROUP/gs-govern-demo.yaml published an
-#      invalid document (keeping last good config): ...
-# 解析出的策略不变
+# 应用运行时，用同样的 curl 形状发布 least_conn
 ```
 
-[`TestNacosSource_PushChain`](governance_test.go) 钉住了整条链路：播种 → 发布解析并推送一次 →
-坏发布保留上一份好快照且不推送 → 逐字节相同的重推是 no-op。
+无需重启；chain 下一次 `Selection().Balancer` 就是 `least_conn`。
 
-### 4.3 启动时 dataId 不存在
+### 4.3 坏值保留 last good
 
-把 `data-id` 指向服务端上不存在的名字并启动：构造时的 `GetConfig` 失败，启动中止。此接口面没有
-`optional:` 逃生口——请先创建 dataId（示例正是这么做的）。
+发布 `balancer: no_such_strategy`。预期：`_app_governance_nacos` 下出现 Error 日志；
+selection 保持上一版；不推送。`/governance` 显示 `state: failed`，`seen` 为坏内容哈希，
+`applied` 为 last good 哈希。
 
-### 4.4 冒烟测试
+### 4.4 缺失 dataId / 坏种子导致启动失败
+
+| 演练 | 预期 |
+|------|------|
+| 启动前 dataId 不存在 | 种子 `GetConfig` 返回空/失败 → 启动错误 |
+| 文档无法解析 | 构造期 `source.Parse` 错误 |
+| Nacos 不可达 | `governance nacos source: get <group>/<dataId> failed` |
+
+### 4.5 冒烟
 
 ```bash
-cd example && ./check.sh
+cd example && ./check.sh    # 需要 docker：compose 起 nacos，运行自断言示例
 ```
-
-docker 或 compose 命令不可用时，`check.sh` 优雅跳过。否则它拉起 standalone 模式的
-`nacos/nacos-server:v2.4.3`，轮询 `/nacos/v1/console/health/readiness` 最多 3 分钟（Nacos 启动慢；
-裸 TCP 探测会与示例的首次发布竞争），在 60 s 看门狗下运行示例，并在退出时拆除容器。
 
 ---
 
-## 5. 排障表
+## 5. 排障
 
-| 症状 | 可能原因 | 处理 |
+| 现象 | 可能原因 | 处理 |
 |------|----------|------|
-| 启动报错 `nacos server address must be host:port` | `server` 无 `:` 或 host/port 为空 | 使用 `host:port`，单服务端。 |
-| 启动报错 `governance nacos source: get <group>/<dataId> failed` | dataId 缺失、分组/命名空间错误、凭据错误、或服务端宕机 | 在正确的分组/命名空间下创建 dataId；检查鉴权。 |
-| 启动在 `source.Parse` 内报错 | dataId 里的文档不可解析或不含 `spring.governance.*` 键 | 先发布一份合法文档——播种按设计快速失败。 |
-| 配了治理，`PolicyFor` 却始终为零 | 没有规则匹配该 label，或解析出的 `Default` 全零 | 给该 label 配一条匹配规则（或非零 `Default`）——没有总开关。 |
-| 一次发布没改变策略 | 日志出现 `published an invalid document (keeping last good config)` | 修正文档；「关闭」是一份什么都不配、但仍带 `spring.governance.*` 键的合法文档，不是空文档。 |
-| 发布内容完全相同却毫无反应 | 设计如此——逐字节相同的重复投递与 DeepEqual 相等的文档都不推送 | 符合预期。 |
-| 自定义 Source Bean 被静默忽略 | 缺少 `Export(gs.As[source.Source]())` | 补上 Export——否则该 Bean 对接口注入不可见。 |
-| 规则变更始终不到达 | Nacos 连通性，或推送目标不是被监听的 `(group, dataId)` | 确认发布落在配置的 group/dataId 上。 |
+| selection 一直不变 | (a) 文档字节相同或内容相等；(b) 文档无法解析；(c) 另一个 source 已占用该 root 的唯一 source 槽位 | 查看 `_app_governance_nacos`；只配置一个 source |
+| `/governance` 显示 `state: failed`、`seen != applied` | 最后一次发布被拒绝，上一版仍在服务 | 看 `error`，修好文档后重新发布 |
+| 启动失败（种子） | dataId 缺失、group/namespace 错误、或需要认证但没配凭据 | 检查 `data-id`、`group`、`namespace`、凭据 |
+| 监听一直装不上 | Nacos 不可达或认证被拒 | 检查 server 与凭据；安装会在后台重试 |
+| 无扩展名的 dataId 解析失败 | 格式推断回退到 `properties` | 设置 `source.nacos.format` |
 
 ---
 
-## 6. 设计体检表
+## 6. 设计健康度
 
 | 指标 | 值 |
 |------|-----|
-| 配置项 | 7（`server`、`data-id`、`group`、`namespace`、`username`、`password`、`format`） |
+| 配置项 | 5 组（`server`、`data-id`、group/namespace、认证/超时、服务端选项、格式） |
 | 必填 | 2（`server`、`data-id`） |
-| 快速开始外部依赖 | 1（Nacos） |
-| ⚠ 注意项 | 2 |
+| Quickstart 外部依赖 | 1（Nacos，提供 compose 文件） |
+| "注意"项 | 2（版本是内容哈希而非服务端 revision） |
 
-设计备注（供审计台账）：
+设计疑点：
 
-- 播种快速失败是刻意的：与配置导入角色不同，此接口面没有 `optional:` 模式，因此配置错误的 dataId
-  无法静默装一个 disabled 中心。代价是 dataId 必须在应用启动前存在——对于一份缺失即不可见的规则
-  文档，这是可接受的。
-- 解析胶水（`source.Parse`）就放在 `cloud/governance/controlplane/source` 里：规则文档是框架自己的格式，解析器
-  理应和它产出的模型在一起,各后端共享同一个实现。这是 `cloud/` 里唯一 import `spring/conf` 的
-  地方——可以接受,因为替代方案(每个后端各写一份解析,或把解析器塞在某个 starter 里让兄弟模块
-  反向依赖它)都更差。
-- etcd 兄弟适配器（[starter-governance-etcd](../starter-governance-etcd)）形态相同；两者保持
-  结构对齐，便于读者在两者之间迁移。
+- **没有原生 revision**：Nacos 不会把 revision 暴露给变更回调，因此版本是内容哈希。
+  它能识别相同的重复发布，但无法对两个不同文档排序。
+- **一个 source 对应一个 root**：本 adapter 只喂选择 root。若要让 Nacos 驱动多个 root，需要每个 root 一个 source（各自一个 dataId），符合传输层"一 root 一 key"的规则。

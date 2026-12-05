@@ -23,27 +23,24 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"github.com/hibiken/asynq"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
-	starter "go-spring.org/starter-asynq"
+	StarterAsynq "go-spring.org/starter-asynq"
 )
 
 const taskType = "example:greet"
 
 // Service holds the producer and worker beans.
 type Service struct {
-	Client *starter.Client `autowire:"a"`
-	Server *starter.Server `autowire:"a:server"`
+	Client *StarterAsynq.Client `autowire:"a"`
+	Server *StarterAsynq.Server `autowire:"a:server"`
 }
 
 // Init runs after gs field-injects both beans, so the handler registration
@@ -54,29 +51,13 @@ func (s *Service) Init() error {
 	return nil
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
 	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]()).Init((*Service).Init)
 
-	if !*manual {
-		go func() {
-			time.Sleep(700 * time.Millisecond)
-			runTest(svrBean.Interface().(*Service))
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(700 * time.Millisecond)
+		runTest(svrBean.Interface().(*Service))
+	}, "Follow the README commands in another terminal.")
 }
 
 // completed signals a processed task payload back to runTest.
@@ -117,7 +98,6 @@ func runTest(s *Service) {
 		os.Exit(1)
 	}
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // init sets the working directory of the application to the directory

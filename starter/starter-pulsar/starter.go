@@ -26,6 +26,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
@@ -36,6 +37,14 @@ var accessTag = log.RegisterAppTag("pulsar", "access")
 const pulsarSystem = "pulsar"
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("pulsar",
+		starter.Kind("messaging"),
+		starter.Claims("${spring.messaging.publisher}", "pulsar"),
+		starter.Claims("${spring.messaging.consumer}", "pulsar"),
+		starter.Config[PublisherConfig](),
+		starter.Config[ConsumerConfig](),
+	)
 	// The package's default Driver bean: an application or company Driver bean
 	// takes precedence, so a driver parameter is never nil.
 	gs.Provide(func() Driver { return DefaultDriver{} }).

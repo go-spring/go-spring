@@ -31,12 +31,18 @@ import (
 	"github.com/gogf/gf/v2/net/gsvc"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"google.golang.org/grpc"
-
+	"go-spring.org/spring/starter"
 	"go-spring.org/starter-goframe/internal/logger"
+	"google.golang.org/grpc"
 )
 
 func init() {
+	// Component declares what this starter contributes.
+	starter.Component("goframe-grpc",
+		starter.Kind("goframe"),
+		starter.Claims("${spring.goframe.grpc.server}", ""),
+		starter.Config[Config](),
+	)
 	// Route goframe's own logs into the go-spring pipeline before any glog use.
 	logger.Install()
 

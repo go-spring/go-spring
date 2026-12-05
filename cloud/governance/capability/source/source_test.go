@@ -55,18 +55,18 @@ func TestAs_GenericInterfaceExport(t *testing.T) {
 // snapshot and the subscriber.
 func TestPushSource_InitialSnapshotAndSubscribe(t *testing.T) {
 	src := NewPushSource(testDoc{Client: testClient{Timeout: time.Second}})
-	if got := src.Snapshot().Client.Timeout; got != time.Second {
+	if got := src.Snapshot().Value.Client.Timeout; got != time.Second {
 		t.Fatalf("initial snapshot: %v", got)
 	}
 
 	var got testDoc
-	src.Subscribe(func(_ context.Context, doc testDoc) { got = doc })
+	src.Subscribe(func(_ context.Context, sn Snapshot[testDoc]) { got = sn.Value })
 
-	src.Push(context.Background(), testDoc{Client: testClient{Timeout: 2 * time.Second}})
+	src.Push(context.Background(), Snapshot[testDoc]{Value: testDoc{Client: testClient{Timeout: 2 * time.Second}}})
 	if got.Client.Timeout != 2*time.Second {
 		t.Fatalf("subscriber got %v", got.Client.Timeout)
 	}
-	if src.Snapshot().Client.Timeout != 2*time.Second {
+	if src.Snapshot().Value.Client.Timeout != 2*time.Second {
 		t.Fatal("push must move the snapshot")
 	}
 }
@@ -78,10 +78,10 @@ func TestPushSource_InitialSnapshotAndSubscribe(t *testing.T) {
 // caller bug the contract declines to defend.
 func TestPushSource_ArmBeforeLoop(t *testing.T) {
 	src := NewPushSource(testDoc{})
-	src.Subscribe(func(context.Context, testDoc) {})
+	src.Subscribe(func(context.Context, Snapshot[testDoc]) {})
 
 	// The wiring-phase read: sees the constructor-committed document.
-	if d := src.Snapshot(); d.Client.Timeout != 0 {
+	if d := src.Snapshot().Value; d.Client.Timeout != 0 {
 		t.Fatalf("initial snapshot must be the constructor's: %v", d.Client.Timeout)
 	}
 
@@ -89,10 +89,10 @@ func TestPushSource_ArmBeforeLoop(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		src.Push(context.Background(), testDoc{Client: testClient{Timeout: time.Second}})
+		src.Push(context.Background(), Snapshot[testDoc]{Value: testDoc{Client: testClient{Timeout: time.Second}}})
 	}()
 	<-done
-	if d := src.Snapshot(); d.Client.Timeout != time.Second {
+	if d := src.Snapshot().Value; d.Client.Timeout != time.Second {
 		t.Fatalf("push after arm must move the snapshot: %v", d.Client.Timeout)
 	}
 }
@@ -103,10 +103,10 @@ func TestPushSource_ArmBeforeLoop(t *testing.T) {
 func TestPushDeliversTheChangesContext(t *testing.T) {
 	src := NewPushSource(testDoc{})
 	var got context.Context
-	src.Subscribe(func(ctx context.Context, _ testDoc) { got = ctx })
+	src.Subscribe(func(ctx context.Context, _ Snapshot[testDoc]) { got = ctx })
 
 	change := log.RootFields(log.String("trace_id", "t1"))
-	src.Push(change, testDoc{Client: testClient{Timeout: time.Second}})
+	src.Push(change, Snapshot[testDoc]{Value: testDoc{Client: testClient{Timeout: time.Second}}})
 
 	if got != change {
 		t.Fatal("the pushed context must reach the subscriber unchanged")

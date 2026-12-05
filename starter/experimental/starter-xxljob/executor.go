@@ -20,7 +20,7 @@
 // cancellable context so /kill can interrupt a long task; a panic in a task
 // is recovered through the shared goutil panic chain.
 
-package StarterXxljob
+package StarterXXLJob
 
 import (
 	"bytes"

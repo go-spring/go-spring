@@ -19,14 +19,14 @@ package StarterGovernanceEtcd
 import (
 	"strings"
 
-	etcdstarter "go-spring.org/starter-etcd"
+	StarterEtcd "go-spring.org/starter-etcd"
 )
 
 // governanceEtcdConfig binds ${source.etcd.*}.
 type governanceEtcdConfig struct {
 	// Settings carries endpoints / username / password / dial-timeout / tls.*,
 	// bound flat beside the source's own keys.
-	etcdstarter.Settings
+	StarterEtcd.Settings
 
 	// Key is the etcd key holding the rules document.
 	Key string `value:"${key}" expr:"$ != ''"`

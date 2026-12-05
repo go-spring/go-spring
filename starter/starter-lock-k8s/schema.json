@@ -1,28 +1,34 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.lock",
-  "type": "object",
-  "description": "spring.lock.<name> holds one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=k8s). Each instance is configured in full (there is no spring.lock.default bucket). No other key belongs directly under spring.lock.",
   "additionalProperties": {
-    "type": "object",
     "properties": {
       "backend": {
-        "type": "string",
         "const": "k8s",
-        "description": "Selects this instance's implementation; only backend=k8s entries belong to this starter."
-      },
-      "namespace": {
-        "type": "string",
-        "default": "default"
-      },
-      "kubeconfig": {
-        "type": "string",
-        "default": ""
+        "description": "Backend names this instance's implementation; only backend=k8s entries are claimed by this starter.",
+        "type": "string"
       },
       "key-prefix": {
-        "type": "string",
-        "default": ""
+        "default": "",
+        "description": "KeyPrefix is prepended to every lock key to form the Lease object name so multiple applications can share one namespace without colliding. The resulting name must be a valid DNS-1123 subdomain (lowercase alphanumerics, '-' and '.'); pick keys accordingly.",
+        "type": "string"
+      },
+      "kubeconfig": {
+        "default": "",
+        "description": "Kubeconfig is the path to a kubeconfig file used when running outside a cluster (local development, tests). When empty the in-cluster ServiceAccount config is used.",
+        "type": "string"
+      },
+      "namespace": {
+        "default": "default",
+        "description": "Namespace is the Kubernetes namespace the Lease objects live in. The application's ServiceAccount needs get/create/update RBAC on coordination.k8s.io/leases in this namespace.",
+        "type": "string"
       }
-    }
-  }
+    },
+    "required": [
+      "backend"
+    ],
+    "type": "object"
+  },
+  "description": "spring.lock.\u003cname\u003e holds one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=k8s). Each instance is configured in full (there is no spring.lock.default bucket). No other key belongs directly under spring.lock.",
+  "title": "spring.lock",
+  "type": "object"
 }

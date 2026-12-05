@@ -18,63 +18,32 @@ package tcc
 
 import (
 	"context"
-	"sync"
+
+	"go-spring.org/cloud/experimental/transaction"
 )
 
-// txIDKey is the context key carrying a transaction id set by [WithTransactionID].
-type txIDKey struct{}
-
-// WithTransactionID returns a context that carries id, so [GlobalTCC] can pick up
-// the transaction's idempotency key from the request context instead of the
-// business method inventing one. Set it at the edge (a middleware deriving it
-// from a request/idempotency header). The same id must key each participant's
-// reservation so idempotence, empty rollback and anti-hanging can be detected.
+// WithTransactionID returns a context that carries id; it is
+// [transaction.WithID] with [transaction.ModeTCC]. Set it at the edge (a
+// middleware deriving it from a request/idempotency header). The same id must
+// key each participant's reservation so idempotence, empty rollback and
+// anti-hanging can be detected.
 func WithTransactionID(ctx context.Context, id string) context.Context {
-	return context.WithValue(ctx, txIDKey{}, id)
+	return transaction.WithID(ctx, transaction.ModeTCC, id)
 }
 
 // TransactionIDFromContext returns the transaction id previously stored by
 // [WithTransactionID], and whether one was present.
 func TransactionIDFromContext(ctx context.Context) (string, bool) {
-	id, ok := ctx.Value(txIDKey{}).(string)
-	return id, ok
+	return transaction.IDFromContext(ctx, transaction.ModeTCC)
 }
 
 // ParticipantRegistry maps a logical method name to the ordered [Participant]s
-// that make up its TCC transaction. It is the explicit, no-reflection equivalent
-// of a @GlobalTransactional(type = TCC) declaration: business code registers a
-// method's participants once at wiring time, and [GlobalTCC] looks them up by the
-// joinpoint's method name. It is safe for concurrent use.
-type ParticipantRegistry struct {
-	mu    sync.RWMutex
-	parts map[string][]Participant
-}
+// that make up its TCC transaction.
+type ParticipantRegistry = transaction.Registry[Participant]
 
 // NewParticipantRegistry returns an empty registry.
 func NewParticipantRegistry() *ParticipantRegistry {
-	return &ParticipantRegistry{parts: make(map[string][]Participant)}
-}
-
-// Register associates method with participants, replacing any previous
-// registration for the same method. participants is copied so later caller
-// mutations do not alias the registry.
-func (r *ParticipantRegistry) Register(method string, participants ...Participant) {
-	cp := append([]Participant(nil), participants...)
-	r.mu.Lock()
-	if r.parts == nil {
-		r.parts = make(map[string][]Participant)
-	}
-	r.parts[method] = cp
-	r.mu.Unlock()
-}
-
-// Lookup returns the participants registered for method and whether any were
-// found.
-func (r *ParticipantRegistry) Lookup(method string) ([]Participant, bool) {
-	r.mu.RLock()
-	parts, ok := r.parts[method]
-	r.mu.RUnlock()
-	return parts, ok
+	return transaction.NewRegistry[Participant]()
 }
 
 // GlobalTCC returns the TCC @GlobalTransactional equivalent as a plain

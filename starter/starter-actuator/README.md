@@ -106,6 +106,8 @@ threshold and only readiness consults the indicators.
 | `/readyz` (alias `/readiness`) | `200` while every critical health indicator passes; `503` when a critical dependency is down or during graceful drain. If only non-critical indicators fail: `200` with status `DEGRADED` — still serving, problem visible in the body. |
 | `/startupz` (alias `/startup`) | Aggregate of the startup-group indicators. Before the app is ready the port answers nobody (connection refused burns the startupProbe budget — the working model above); once it serves, this endpoint reports startup health. |
 | `/info` | Version info compiled into the binary (module path/version, Go version, git revision/time when built from a checkout). |
+| `/components` | The component catalog: every starter that declares a `starter.Component` component, with its claimed config prefixes and bound config types. Empty when no starter declares one. |
+| `/governance` | The convergence state of every linked control-plane root: its source, the version currently applied, the version last seen, and the reason when a push was rejected. Empty when no governance root is linked. |
 | `/metrics` | Not served by this starter. If you import `starter-otel` with the Prometheus exporter, its scrape handler is mounted here — same port, one thing to monitor. |
 
 Health indicators are just beans: export anything as `health.Indicator` (a redis

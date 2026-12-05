@@ -101,7 +101,7 @@ func (p *Publisher) Ping(ctx context.Context) error { return p.kafka.Ping(ctx) }
 // in-flight messages are not dropped on shutdown) and the client closes. It is
 // the gs destroy method.
 func (p *Publisher) Close() error {
-	ctx, cancel := context.WithTimeout(context.Background(), pingTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), flushTimeout)
 	defer cancel()
 	flushErr := p.kafka.Flush(ctx)
 	p.kafka.Close()

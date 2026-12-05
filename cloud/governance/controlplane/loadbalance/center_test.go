@@ -128,12 +128,62 @@ func TestCenterAppliesAndKeepsLastGood(t *testing.T) {
 	// A document naming an unregistered strategy is rejected and the last good
 	// selection keeps serving — on the same registered chain, which a push
 	// rebuilds in place.
-	src.Push(context.Background(), kloadbalance.Settings{Rules: []kloadbalance.Rule{{
+	src.Push(context.Background(), source.Snapshot[kloadbalance.Settings]{Value: kloadbalance.Settings{Rules: []kloadbalance.Rule{{
 		Service:   "redis:cache",
 		Selection: kloadbalance.Selection{Balancer: "no_such_strategy"},
-	}}})
+	}}}})
 	assert.That(t, chain.Selection().Balancer).Equal(balancer.ConsistentHash)
 	assert.That(t, chain.Selection().SuspendDuration).Equal(before.SuspendDuration)
+}
+
+// TestCenterStatusTracksVersion pins the report: the applied version, a
+// same-version no-op, and the last-good state after a rejected version.
+func TestCenterStatusTracksVersion(t *testing.T) {
+	d, err := source.Parse[kloadbalance.Settings]("loadbalance.yaml", []byte(doc), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	obs, err := kloadbalance.NewOTelObserver()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mgr := kloadbalance.NewManager(kloadbalance.NewFactory([]kloadbalance.Provider{kloadbalance.NewBuiltinProvider()}), obs, kloadbalance.ManagerConfig{})
+	selectionChain(t, mgr, "redis:cache")
+	src := source.NewPushSource(d, "test")
+	src.Push(context.Background(), source.Snapshot[kloadbalance.Settings]{Value: d, Version: "1"})
+	c, err := NewCenter(context.Background(), mgr, src)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rep := c.Status()
+	assert.That(t, rep.Root).Equal("loadbalance")
+	assert.That(t, rep.Source).Equal("test")
+	assert.That(t, rep.Applied).Equal("1")
+	assert.That(t, rep.Seen).Equal("1")
+	assert.That(t, rep.State).Equal(source.StateReady)
+
+	// The same version is a no-op: an unservable document under the applied
+	// version must not run through Apply at all.
+	src.Push(context.Background(), source.Snapshot[kloadbalance.Settings]{
+		Value:   kloadbalance.Settings{Rules: []kloadbalance.Rule{{Service: "redis:cache", Selection: kloadbalance.Selection{Balancer: "no_such_strategy"}}}},
+		Version: "1",
+	})
+	rep = c.Status()
+	assert.That(t, rep.State).Equal(source.StateReady)
+	assert.That(t, rep.Error).Equal("")
+
+	// A new version that cannot apply keeps the last good version serving and
+	// records both versions and the reason.
+	src.Push(context.Background(), source.Snapshot[kloadbalance.Settings]{
+		Value:   kloadbalance.Settings{Rules: []kloadbalance.Rule{{Service: "redis:cache", Selection: kloadbalance.Selection{Balancer: "no_such_strategy"}}}},
+		Version: "2",
+	})
+	rep = c.Status()
+	assert.That(t, rep.Applied).Equal("1")
+	assert.That(t, rep.Seen).Equal("2")
+	assert.That(t, rep.State).Equal(source.StateFailed)
+	assert.That(t, rep.Error == "").False()
 }
 
 // TestNewCenterRejectsUnservableSnapshot pins the startup contract: a source

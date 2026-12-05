@@ -74,10 +74,10 @@ func main() {
 #  - secret/gs-config-demo   <mount>/<path>
 #  - key=application.properties  single-field mode: that field holds a full
 #    properties document, parsed with reader format "properties"
-#  - poll-ms=1000  poll the secret every second for changes
+#  - pollMs=1000  poll the secret every second for changes
 # The Vault token NEVER lives in this file: it comes from VAULT_TOKEN /
-# VAULT_TOKEN_FILE / ?token-file= (see §3).
-spring.config.import=optional:vault:127.0.0.1:8200/secret/gs-config-demo?kv-version=2&key=application.properties&format=properties&poll-ms=1000
+# VAULT_TOKEN_FILE / ?tokenFile= (see §3).
+spring.config.import=optional:vault:127.0.0.1:8200/secret/gs-config-demo?kvVersion=2&key=application.properties&format=properties&pollMs=1000
 ```
 
 **docker-compose.yml** (local drills only):
@@ -106,7 +106,7 @@ demo.password=topsecret"   # or: docker exec ... vault kv put ...
 go run .                      # watch for: loaded vault config from secret/gs-config-demo keys=2
 # in another terminal:
 vault kv put secret/gs-config-demo application.properties="demo.message=rotated"
-# within ~poll-ms + refresh latency, Demo.Message.Value() == "rotated" — no restart
+# within ~pollMs + refresh latency, Demo.Message.Value() == "rotated" — no restart
 ```
 
 The example also demonstrates property-level decryption: a document value of
@@ -150,9 +150,9 @@ gs.Run()
   │    └─ loadFileImports sees spring.config.import=vault:...
   │         └─ conf.Load → vaultController.Load(optional, source)   [starter.go:283]
   │              ├─ parseSource: "vault://"+source → URL → host, mount/path, query  [starter.go:150]
-  │              ├─ resolveToken: ?token → VAULT_TOKEN → ?token-file / VAULT_TOKEN_FILE  [starter.go:207]
+  │              ├─ resolveToken: ?token → VAULT_TOKEN → ?tokenFile / VAULT_TOKEN_FILE  [starter.go:207]
   │              ├─ clientFor: cached vaultAPI per address|namespace|token           [starter.go:235]
-  │              ├─ registerWatch: spawn watchLoop goroutine (poll every poll-ms)    [starter.go:429]
+  │              ├─ registerWatch: spawn watchLoop goroutine (poll every pollMs)    [starter.go:429]
   │              ├─ readSecret: KVv2(mount).Get / KVv1(mount).Get, 5s timeout       [starter.go:362]
   │              │    └─ 404 → nil data → optional? warn+skip : error "secret not found"
   │              ├─ toProperties: flatten whole map, or key-mode parse one field     [starter.go:397]
@@ -193,7 +193,7 @@ Key timings verified from source:
 
 `vault kv put secret/gs-config-demo application.properties="demo.message=rotated"` →
 
-1. next `watchLoop` tick (≤ poll-ms later) re-reads the secret;
+1. next `watchLoop` tick (≤ pollMs later) re-reads the secret;
 2. fingerprint differs from the one captured at load → the watcher fires the refresh;
 3. `RefreshProperties` re-runs the config pipeline: `spring.config.import` re-resolves,
    `Load` re-reads the (new) secret, updates the stored fingerprint;
@@ -228,19 +228,19 @@ first `/` (both parts non-empty).
 
 | Param | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-------|------|---------|--------------------------|------------------------------|
-| `kv-version` | int | `2` | `1` → `cli.KVv1(mount).Get`; `2` → `cli.KVv2(mount).Get`. Only 1 or 2 accepted. | Anything else → startup error `kv-version must be 1 or 2`. v1 secret read as v2 → 404-style failure. |
+| `kvVersion` | int | `2` | `1` → `cli.KVv1(mount).Get`; `2` → `cli.KVv2(mount).Get`. Only 1 or 2 accepted. | Anything else → startup error `kvVersion must be 1 or 2`. v1 secret read as v2 → 404-style failure. |
 | `scheme` | string | `http` | Prepended to build `scheme://host:port`. ⚠ lives in the query, not the URL scheme. | Forgetting it against an HTTPS Vault → connection reset/cleartext-to-TLS-port errors. |
 | `namespace` | string | empty | `cli.SetNamespace` — Vault Enterprise only. | Set against OSS Vault → request errors. |
 | `key` | string | empty | **Single-field mode**: read only that field of the secret; it must exist and be a string; its content is parsed with `format` and the result flattened. | Field missing / non-string → startup error naming the field. |
 | `format` | string | `properties` | Parser for single-field mode (`reader.Read`: properties/yaml/json/toml...). Ignored without `key`. | Mismatched format → parse error at startup. |
 | `prefix` | string | empty | Prepends `prefix.` to every produced key. | Wrong prefix → downstream `${...}` tags silently fall back to defaults. |
-| `poll-ms` | int | `5000` | Watch interval per secret; must be > 0. | `0`/negative/non-numeric → startup error `invalid poll-ms`. |
+| `pollMs` | int | `5000` | Watch interval per secret; must be > 0. | `0`/negative/non-numeric → startup error `invalid pollMs`. |
 | `token` | string | — | Inline token; **discouraged** (lands in config files / logs). | — |
-| `token-file` | string | — | Path to a file whose trimmed content is the token. | Unreadable file → startup error (even under `optional:`). |
+| `tokenFile` | string | — | Path to a file whose trimmed content is the token. | Unreadable file → startup error (even under `optional:`). |
 
 ### 3.3 Token resolution and `optional:` semantics
 
-Resolution order (starter.go:207): `?token=` → `VAULT_TOKEN` env → `?token-file=` →
+Resolution order (starter.go:207): `?token=` → `VAULT_TOKEN` env → `?tokenFile=` →
 `VAULT_TOKEN_FILE` env (file content trimmed). ⚠ **A missing token fails at startup even for
 `optional:` sources** — token resolution runs inside `parseSource`, before the optional
 check. `optional:` only softens *secret read* failures (404 / transport): with it the app
@@ -268,7 +268,7 @@ go run . 2>&1 | grep 'loaded vault config'   # "loaded vault config from secret/
 ```bash
 go run . -manual &        # example's manual mode keeps the server up
 vault kv put secret/gs-config-demo application.properties="demo.message=rotated"
-# within ~1s (poll-ms=1000): hot-reload observed: rotated  — no restart, only gs.Dync fields
+# within ~1s (pollMs=1000): hot-reload observed: rotated  — no restart, only gs.Dync fields
 ```
 
 Same-content rewrite does NOT refresh (fingerprint equality) — verify by re-putting the
@@ -318,14 +318,14 @@ Fails even with `optional:` (§3.3).
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| `no vault token found (set VAULT_TOKEN, ...)` at startup | No token in any of the 4 slots | Export `VAULT_TOKEN` or use `?token-file=`; error fires even for `optional:` sources. |
-| `vault secret <mount>/<path> not found` | Wrong mount/path, or KV v1 secret read with default `kv-version=2` | Fix path; add `&kv-version=1`; KV v2 paths must NOT include `data/`. |
+| `no vault token found (set VAULT_TOKEN, ...)` at startup | No token in any of the 4 slots | Export `VAULT_TOKEN` or use `?tokenFile=`; error fires even for `optional:` sources. |
+| `vault secret <mount>/<path> not found` | Wrong mount/path, or KV v1 secret read with default `kvVersion=2` | Fix path; add `&kvVersion=1`; KV v2 paths must NOT include `data/`. |
 | `vault path must be <mount>/<path>` | Path with fewer than two segments (e.g. `vault:...:8200/secret`) | Ensure `<host>:<port>/<mount>/<path>`. |
 | App starts, but Vault-sourced values stay at defaults | `optional:` swallowed a read failure, or wrong `prefix` | Grep startup logs for `optional config ... (skipped)`; check prefix vs your `${...}` keys. |
 | Secret rotated in Vault, app never updates | Field is a plain value (not `gs.Dync`), or poll failing (revoked token — WARN on first failure) | Bind via `gs.Dync[T]`; run the §4.4 drill; restart to recover a dead token. |
 | Connection reset / TLS errors | HTTPS Vault without `&scheme=https` | Add it — the default is `http`. |
 | `parse vault field "x" as properties failed` or `has no field "x"` | Single-field mode mismatch | `key=` must name an existing string field; `format=` must match its content. |
-| `kv-version must be 1 or 2` / `invalid poll-ms` | Non-numeric or out-of-range query params | Fix values; both are validated at parse time. |
+| `kvVersion must be 1 or 2` / `invalid pollMs` | Non-numeric or out-of-range query params | Fix values; both are validated at parse time. |
 | Fields flash correct then revert after refresh | A lower-priority layer (app file) overrides the Vault layer | Remember override order: later-loaded imports override earlier; profile layers beat app layers. |
 
 ---
@@ -343,7 +343,7 @@ Fails even with `optional:` (§3.3).
 
 Design suspects (for the audit ledger; first three carried over from the previous edition):
 
-1. Largest source-string surface of the config family (10 params); `token`/`prefix`/`poll-ms`
+1. Largest source-string surface of the config family (10 params); `token`/`prefix`/`pollMs`
    would read better as property keys → candidate split of "connection" params into keys.
 2. Poll-only change detection: no sys/leases notify, KV v2 version numbers ignored —
    same-content rewrite does not refresh; undocumented behavior confirmed by

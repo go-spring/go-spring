@@ -178,7 +178,7 @@ starter **没有属性 key** —— 模块树里仅有的 `value:` tag 属于 ex
 | `<kv-path>` | string | — | 每个 import 恰好**一个** KV 条目（`cli.Get`，非前缀列表）。前导 `/` 被去除。必填（`parseSource` 的 kv-path 检查）。 | 启动报错 `missing kv path in %q`。无法读 key 目录。 |
 | `format` | string | kv-path 扩展名，否则 `properties` | 内容解析器选择（`reader.Read`，由 `Load` 调用）：`properties`/`yaml`/`toml`/`json`。按路径扩展名推断 —— 名为 `app` 的 key 里放 YAML，不加 `?format=yaml` 会按 properties 解析。 | 加载期解析错误：`parse consul kv %s as %s failed` —— 即便 `optional:` 也失败（解析错误不在 optional 豁免内，`Load` 的解析错误分支）。 |
 | `scheme` | string | `http` | 传入 `api.Config.Scheme`（在 `parseSource` 中设置）。参与 client 缓存 key。 | 对纯 HTTP 端口用 `https` → 每次 Get 报错；非 optional 启动失败，optional 则静默跳过。 |
-| `token` | string | 空（匿名） | Consul ACL token，随每个请求发送。⚠ 内联在 import 字符串里会落进配置文件/日志 —— 没有 env/token-file 兜底。 | token 错误/权限不足 → Get 403；表现为 `get consul kv %s failed`。 |
+| `token` | string | 空（匿名） | Consul ACL token，随每个请求发送。⚠ 内联在 import 字符串里会落进配置文件/日志 —— 没有 env/tokenFile 兜底。 | token 错误/权限不足 → Get 403；表现为 `get consul kv %s failed`。 |
 | `datacenter` | string | agent 默认 | 冷加载与 watch 的 `QueryOptions.Datacenter` 覆盖（冷加载 `Get` 与 watch 的 `QueryOptions`）。参与 client 缓存 key。 | 未知 dc → 走上述错误路径。 |
 
 client 按 `(address, scheme, token, datacenter)` 元组缓存（`clientKey`）；
@@ -278,7 +278,7 @@ agent 不可达时同样可对比：停掉 docker（`compose stop`），比较 `
 
 设计嫌疑清单（交设计裁决）：
 
-- ACL token 内联在 import 字符串里会落进配置文件——没有像 vault 那样的 env / token-file 兜底 → 候选带外凭证通道。
+- ACL token 内联在 import 字符串里会落进配置文件——没有像 vault 那样的 env / tokenFile 兜底 → 候选带外凭证通道。
 - 一个 import 只读一个 KV 条目；不支持前缀/列表读取（key 目录）——按目录建模的应用只能每个 key 一个 import。
 - watch 出错每 2 秒重试：首次失败打一条 WARN、其后仅 Debug、恢复打一条 Info——但没有陈旧度信号（指标/健康检查），“配置已陈旧”在日志之外不可观测。
 - 非 optional key 被删除时仍退化为陈旧快照（§4.6），但加了 WARN 后该退化在日志中可见；watch goroutine 本身由 `Close` 在停机时停止。

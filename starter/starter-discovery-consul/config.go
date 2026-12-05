@@ -19,12 +19,12 @@ package StarterDiscoveryConsul
 import (
 	"time"
 
-	consulstarter "go-spring.org/starter-consul"
+	StarterConsul "go-spring.org/starter-consul"
 )
 
 // ConsulConfig binds the Consul agent connection under ${spring.discovery.consul}.
 // The connection knobs and their `tls.*` block come from the shared
-// [consulstarter.Settings], bound FLAT: the property keys are unchanged.
+// [StarterConsul.Settings], bound FLAT: the property keys are unchanged.
 type ConsulConfig struct {
 	// Enabled turns this named block off without deleting it. Default true;
 	// a disabled block contributes no beans (no client, no registration,
@@ -33,7 +33,7 @@ type ConsulConfig struct {
 
 	// Settings carries address / scheme / token / datacenter / namespace /
 	// tls.*, bound flat beside the capability's own keys.
-	consulstarter.Settings
+	StarterConsul.Settings
 
 	// TTL is the Consul TTL health check interval. The registry refreshes the
 	// check on a heartbeat at half this interval so the instance stays passing;
@@ -51,6 +51,12 @@ type ConsulConfig struct {
 	// must not block the application from starting; connectivity problems
 	// surface on first use instead. Set true to restore fail-fast behaviour.
 	Ping bool `value:"${ping:=false}"`
+
+	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
+	// covers what ONE probe pays - dial, TLS handshake, auth and a trivial
+	// request - so raise it only for a genuinely slow handshake; a server that
+	// is not up yet is a reason to leave Ping off, not a longer wait.
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
 
 	// Health controls whether the starter contributes a health.Indicator bean
 	// for this block (readiness/startup probes via starter-actuator). On by

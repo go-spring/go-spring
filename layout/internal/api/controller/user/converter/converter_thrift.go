@@ -2,10 +2,9 @@
 package converter
 
 import (
-	"strconv"
-
 	thrift "GS_PROJECT_MODULE/idl/thrift/gen"
 	"GS_PROJECT_MODULE/internal/application/user/dto"
+	"strconv"
 )
 
 // FromThriftRegisterUserReq converts a Thrift RegisterUserReq to an application DTO.

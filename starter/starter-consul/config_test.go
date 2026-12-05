@@ -19,7 +19,6 @@ package StarterConsul
 import (
 	"testing"
 
-	"go-spring.org/cloud/security"
 	"go-spring.org/spring/conf"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
@@ -28,7 +27,8 @@ import (
 // TestSettingsBindFlatWhenEmbedded pins the contract every capability starter
 // relies on: an ANONYMOUS embedding keeps the connection keys at the enclosing
 // block's level — no extra `consul.` segment appears — and the capability's own
-// key (`ttl` here) binds beside them.
+// key (`ttl` here) binds beside them. Every key is spelled out so a mistyped
+// tag is caught here rather than in production.
 func TestSettingsBindFlatWhenEmbedded(t *testing.T) {
 	type capabilityConfig struct {
 		Settings
@@ -37,52 +37,57 @@ func TestSettingsBindFlatWhenEmbedded(t *testing.T) {
 
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
 		"address":     "127.0.0.1:8500",
+		"scheme":      "https",
 		"token":       "t",
 		"datacenter":  "dc1",
+		"namespace":   "ns",
 		"tls.enabled": "true",
+		"tls.ca-file": "/ca.pem",
 		"ttl":         "30",
 	}))
 	var c capabilityConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
 
 	assert.String(t, c.Address).Equal("127.0.0.1:8500")
+	assert.String(t, c.Scheme).Equal("https")
 	assert.String(t, c.Token).Equal("t")
 	assert.String(t, c.Datacenter).Equal("dc1")
+	assert.String(t, c.Namespace).Equal("ns")
 	assert.That(t, c.TLS.Enabled).True()
+	assert.String(t, c.TLS.CAFile).Equal("/ca.pem")
 	assert.Number(t, c.TTL).Equal(30)
 }
 
-// TestConfigMapsSettings pins the translation into the SDK config, including
-// the scheme rule: TLS.Enabled implies https only when the scheme is http.
-func TestConfigMapsSettings(t *testing.T) {
-	cfg := Config(Settings{
-		Address:    "10.0.0.1:8500",
-		Scheme:     "http",
-		Token:      "t",
-		Datacenter: "dc1",
-		Namespace:  "ns",
-	})
-	assert.String(t, cfg.Address).Equal("10.0.0.1:8500")
-	assert.String(t, cfg.Scheme).Equal("http")
-	assert.String(t, cfg.Token).Equal("t")
-	assert.String(t, cfg.Datacenter).Equal("dc1")
-	assert.String(t, cfg.Namespace).Equal("ns")
-	assert.String(t, cfg.TLSConfig.CAFile).Equal("")
+// TestSettingsDefaults pins the documented "only `address` is required"
+// contract: a minimal block binds, and every omitted key lands on its stated
+// default.
+func TestSettingsDefaults(t *testing.T) {
+	type capabilityConfig struct {
+		Settings
+	}
+	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		"address": "10.0.0.1:8500",
+	}))
+	var c capabilityConfig
+	assert.That(t, conf.Bind(p, &c)).Nil()
 
-	cfg = Config(Settings{
-		Address: "10.0.0.1:8500",
-		Scheme:  "http",
-		TLS:     security.TLSConfig{Enabled: true, CAFile: "/ca.pem", ServerName: "consul"},
-	})
-	assert.String(t, cfg.Scheme).Equal("https") // TLS enabled implies https
-	assert.String(t, cfg.TLSConfig.Address).Equal("consul")
-	assert.String(t, cfg.TLSConfig.CAFile).Equal("/ca.pem")
+	assert.String(t, c.Address).Equal("10.0.0.1:8500")
+	assert.String(t, c.Scheme).Equal("http")
+	assert.String(t, c.Token).Equal("")
+	assert.String(t, c.Datacenter).Equal("")
+	assert.String(t, c.Namespace).Equal("")
+	assert.That(t, c.TLS.Enabled).False()
+}
 
-	// An explicitly named non-http scheme is left untouched.
-	cfg = Config(Settings{
-		Address: "10.0.0.1:8500",
-		Scheme:  "https",
-		TLS:     security.TLSConfig{Enabled: true},
-	})
-	assert.String(t, cfg.Scheme).Equal("https")
+// TestSettingsRequiresAddress pins the one required field: a missing key fails
+// on "does not exist", an empty value fails the expression — both at binding
+// time, so a block that forgot its agent address never boots.
+func TestSettingsRequiresAddress(t *testing.T) {
+	var missing struct{ Settings }
+	err := conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{})), &missing)
+	assert.Error(t, err).Matches("does not exist")
+
+	var empty struct{ Settings }
+	err = conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{"address": ""})), &empty)
+	assert.Error(t, err).Matches("validation failed")
 }

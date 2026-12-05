@@ -16,6 +16,7 @@
 # run replicas > 1 and confirm exactly one Pod logs "became leader".
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
+source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 
 # 1. Unit tests at the module root. -gcflags is required by the assert package's
 #    mockey dependency.
@@ -23,18 +24,6 @@ echo "== unit tests =="
 ( cd .. && go test -gcflags="all=-N -l" ./... )
 
 # 2. Boot the example; outside a cluster it self-terminates cleanly.
-echo "== example boot =="
-go run . &
-pid=$!
-( sleep 30; kill -9 "${pid}" 2>/dev/null ) &
-watchdog=$!
-rc=0
-wait "${pid}" 2>/dev/null || rc=$?
-kill "${watchdog}" 2>/dev/null || true
-wait "${watchdog}" 2>/dev/null || true
-if [ "${rc}" -ne 0 ]; then
-    echo "== FAILED ==" >&2
-    exit "${rc}"
-fi
+smoke_run_go_example 30
 echo "== OK =="
 exit 0

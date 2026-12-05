@@ -3,10 +3,9 @@
 package converter
 
 import (
-	"strconv"
-
 	"GS_PROJECT_MODULE/idl/kratos-grpc/pb"
 	"GS_PROJECT_MODULE/internal/application/order/dto"
+	"strconv"
 )
 
 // FromKratosGrpcCreateOrderReq converts a kratosgrpc pb CreateOrderReq to an

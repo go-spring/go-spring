@@ -17,26 +17,23 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gorilla/websocket"
 	"go-spring.org/spring/gs"
-
-	goframews "go-spring.org/starter-goframe/ws"
+	StarterGoFrameWS "go-spring.org/starter-goframe/ws"
 )
 
 func init() {
 	// Provide a ServiceRegister bean that binds the /echo route onto the raw
 	// *ghttp.Server. The handler upgrades the connection to WebSocket and echoes
 	// frames back — the only transport difference from the http sibling.
-	gs.Provide(func() goframews.ServiceRegister {
+	gs.Provide(func() StarterGoFrameWS.ServiceRegister {
 		return func(s *ghttp.Server) {
 			s.BindHandler("/echo", func(r *ghttp.Request) {
 				ws, err := r.WebSocket()
@@ -58,26 +55,11 @@ func init() {
 	})
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	if !*manual {
+	gs.RunSmoke(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest()
-	} else {
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+	}, "Follow the README commands in another terminal.")
 }
 
 func runTest() {
@@ -104,7 +86,6 @@ func runTest() {
 		os.Exit(1)
 	}
 
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // init sets the working directory of the application to the directory

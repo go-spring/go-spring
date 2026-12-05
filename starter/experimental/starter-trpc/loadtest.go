@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package StarterTrpc
+package StarterTRPC
 
 import (
 	"context"

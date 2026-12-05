@@ -68,7 +68,7 @@ package order
 
 import (
     "go-spring.org/spring/gs"
-    StarterOutboxGorm "go-spring.org/starter-outbox-gorm"
+    "go-spring.org/starter-outbox-gorm"
     "gorm.io/gorm"
 )
 

@@ -7,8 +7,9 @@
 `starter-transaction-at-gorm` 将
 [`go-spring.org/cloud/experimental/transaction/at`](../../../cloud/experimental/transaction/at) 中定义的
 **AT（自动事务）** 分布式事务能力接入 Go-Spring 应用，底层基于
-[gorm](https://gorm.io)。它以 Go 惯用法达到与 **Seata AT** 等价的效果，无需复刻
-Seata 的 TC/TM/RM 角色。
+[gorm](https://gorm.io)。它是 **Seata AT** 的单进程等价物——同样的保证，没有 TC。
+
+要让其他进程的参与者加入同一个事务、对接真实的 TC，用 [starter-transaction-seata](../starter-transaction-seata)（AT 数据源用它的 `-gorm` 姐妹包）；两者不混用——一个 context 里要么是本协调器的 XID，要么是 Seata 的。
 
 AT 最大的特点是**无侵入**：你不用编写任何补偿代码。一个 gorm 插件拦截每条 DML
 语句，捕获*前镜像*（对 INSERT 还捕获*后镜像*），写入一条与业务数据在同一本地事务中
@@ -55,10 +56,19 @@ import _ "go-spring.org/starter-transaction-at-gorm"
 - 一个 `gs.Runner` —— 启动崩溃恢复扫描，回滚上次运行崩溃遗留的 undo log
   （见下文 `recover-on-start`）。
 
+可选地，贡献一个持久化的 `transaction.Store`，让协调器保存每个全局事务的分支与
+提交/回滚决策。启动恢复会按已记录的决策重放，而不是一律推断为回滚——数据库被多进程
+共享时必须配置：
+
+```go
+gs.Provide(func() transaction.Store { return atgorm.NewStore(db) })
+```
+
 ### 2. 为每个数据库启用 AT
 
-对每个需要参与的 `*gorm.DB`，先迁移一次 undo log 表，再用一个独立的**资源 id**
-（记录进 undo log 与锁键）安装插件。`coord` 与 `lock` 即上述两个 bean。
+对每个需要参与的 `*gorm.DB`，先迁移一次 AT 表（`at_undo_log`，以及可选的全局日志
+`at_global_log`），再用一个独立的**资源 id**（记录进 undo log 与锁键）安装插件。
+`coord` 与 `lock` 即上述两个 bean。
 
 ```go
 if err := atgorm.Migrate(db); err != nil { ... }
@@ -115,10 +125,10 @@ place := at.GlobalAT(coord)
 
 - **写操作要放进 gorm 事务内。** undo log 与业务语句在同一连接上写入，只有外层本地
   事务才能让两者原子提交。
-- **进程内。** 全局锁与 undo 还原都在进程内 —— 这是单进程的 AT 等价实现，而非分布式
-  Seata TC 部署。
+- **进程内。** 全局锁与 undo 还原都在进程内 —— 这是单进程的 AT 等价实现，不是 Seata TC
+  部署（那请用 [starter-transaction-seata](../starter-transaction-seata)）。
 - **镜像精度。** 前/后镜像以 JSON 编码，数值列会经 `float64` 往返（与
-  `starter-transaction-saga-gorm` 相同的取舍）。
+  `starter-transaction-gorm` 相同的取舍）。
 
 ## 配置
 
@@ -128,8 +138,7 @@ place := at.GlobalAT(coord)
 | 键 | 默认 | 说明 |
 |---|---|---|
 | `spring.transaction.at.enabled` | `true` | 开关本 starter 的 bean。 |
-| `spring.transaction.at.tracing` | `true` | 在 `starter-otel` 安装的全局对象上，为每个分支阶段（提交 / 回滚）开一个 otel 子 span；无 otel 时为空操作。 |
-| `spring.transaction.at.recover-on-start` | `true` | 启动崩溃恢复：gs.Runner 扫描每个已接入库的 `at_undo_log`，回滚上次运行崩溃在一、二阶段之间遗留的 undo log。数据库被多进程共享时设 `false`。 |
+| `spring.transaction.at.recover-on-start` | `true` | 启动崩溃恢复。有 `transaction.Store` bean 时，协调器先按记录的决策重放（`at_global_log`）；随后 gs.Runner 扫描每个已接入库的 `at_undo_log` 并回滚剩余项。外部对账时设 `false`。 |
 
 ## 许可证
 

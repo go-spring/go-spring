@@ -52,7 +52,7 @@ import (
     "go-spring.org/spring/gs"
     _ "go-spring.org/starter-actuator"
     _ "go-spring.org/starter-otel"
-    StarterElasticsearch "go-spring.org/starter-elasticsearch"
+    "go-spring.org/starter-elasticsearch"
     _ "demo/service"
 )
 
@@ -84,7 +84,7 @@ import (
     "strings"
 
     "go-spring.org/spring/gs"
-    StarterElasticsearch "go-spring.org/starter-elasticsearch"
+    "go-spring.org/starter-elasticsearch"
 )
 
 const indexName = "demo-docs"
@@ -133,7 +133,7 @@ spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.trace.insecure=true
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 spring.observability.metrics.path=/metrics
 ```
 
@@ -143,7 +143,7 @@ spring.observability.metrics.path=/metrics
 ```bash
 go run .                          # 集群不可达时启动直接失败（需 ping=true；默认关闭）
 curl -s :9370/readyz | jq .       # components 含 elasticsearch:main 与 elasticsearch:disc
-curl -s :9090/metrics | grep -E 'db.client.*elasticsearch'   # duration + in-flight 指标
+curl -s :9464/metrics | grep -E 'db.client.*elasticsearch'   # duration + in-flight 指标
 curl "http://127.0.0.1:16686/api/traces?service=demo&limit=1" # Jaeger 中的 span（example-otel 同款检查）
 grep _app_elasticsearch_access app.log | tail -3              # 每请求一条访问日志
 ```
@@ -284,6 +284,7 @@ observability key——观测无条件开启（见 §3.4 插桩）。
 | `discovery` | string | — | 用哪个已注册后端解析 `service-name`。由条目自己声明，没有家族级兜底。 | service-name 已设但未配置或名字无对应 bean → 启动报错。 |
 | `discovery-scheme` | string | `http` | 拼到发现的 `host:port` 端点前的 URL scheme（`http`/`https`）。 | scheme 错 → 首探（或首个请求）失败。 |
 | `ping` | bool | `false` | 启动连通探活：true 时构造期跑一次 `HealthCheck`（一次 `Info`），出错则启动失败，恢复 fail-fast。默认关闭，使尚未就绪的集群不阻塞启动。 | `ping=true` 且集群已挂 → 启动报 "failed to reach elasticsearch cluster"。 |
+| `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `elasticsearch:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readyz` 无 `elasticsearch:<name>` 组件。 |
 | `cloud-id` | string | — | Elastic Cloud 部署 ID；设置后客户端优先于 `addresses`。 | — |
 
@@ -344,7 +345,7 @@ docker start starter-elasticsearch
 
 ```bash
 curl -s "127.0.0.1:9090/search" >/dev/null  # 或由应用驱动
-curl -s :9090/metrics | grep -E 'db.client.operation.duration|active_requests'
+curl -s :9464/metrics | grep -E 'db.client.operation.duration|active_requests'
 grep _app_elasticsearch_access app.log | tail -1
 ```
 

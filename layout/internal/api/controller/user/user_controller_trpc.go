@@ -5,11 +5,10 @@
 package user
 
 import (
-	"context"
-
 	"GS_PROJECT_MODULE/idl/trpc/pb"
 	"GS_PROJECT_MODULE/internal/api/controller/user/converter"
 	"GS_PROJECT_MODULE/internal/application/user"
+	"context"
 )
 
 // TrpcUserController adapts tRPC user rpcs to the user application service.

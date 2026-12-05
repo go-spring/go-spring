@@ -22,7 +22,6 @@ package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"net/http"
 	"os"
@@ -31,13 +30,11 @@ import (
 	"go-spring.org/cloud/security"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	httpsvr "go-spring.org/starter-http-server"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 	"go-spring.org/stdlib/errutil"
 )
 
 const base = "http://127.0.0.1:9090"
-
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
 
 // staticValidator accepts exactly one bearer token holding the "admin"
 // authority. A real app injects the TokenValidator bean contributed by
@@ -57,13 +54,6 @@ func (staticValidator) Validate(_ context.Context, token string) (*security.Auth
 }
 
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
 	gs.Provide(func() *gs.HttpServeMux {
 		v := staticValidator{}
 		mux := http.NewServeMux()
@@ -71,21 +61,21 @@ func main() {
 		// /api/me requires a valid token; /api/admin additionally requires the
 		// "admin" authority — the ordered chain authenticates before it
 		// authorizes.
-		mux.Handle("/api/me", httpsvr.Chain(
-			httpsvr.Authenticate(v, true),
+		mux.Handle("/api/me", StarterHTTPServer.Chain(
+			StarterHTTPServer.Authenticate(v, true),
 		)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			a, _ := security.FromContext(r.Context())
 			_, _ = fmt.Fprintf(w, "hello %s", a.Principal.Subject)
 		})))
-		mux.Handle("/api/admin", httpsvr.Chain(
-			httpsvr.Authenticate(v, true),
-			httpsvr.Authorize("admin"),
+		mux.Handle("/api/admin", StarterHTTPServer.Chain(
+			StarterHTTPServer.Authenticate(v, true),
+			StarterHTTPServer.Authorize("admin"),
 		)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte("admin ok"))
 		})))
 
 		// A browser-style, cookie-based route guarded by CSRF double-submit.
-		mux.Handle("/session", httpsvr.CSRF(httpsvr.CSRFConfig{})(
+		mux.Handle("/session", StarterHTTPServer.CSRF(StarterHTTPServer.CSRFConfig{})(
 			http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				_, _ = w.Write([]byte("session ok"))
 			})))
@@ -93,16 +83,10 @@ func main() {
 		return &gs.HttpServeMux{Handler: mux}
 	})
 
-	if !*manual {
-		go func() {
-			time.Sleep(500 * time.Millisecond)
-			runTest()
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running on", base, "— press Ctrl+C to stop.")
-	}
-	gs.Run()
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest()
+	}, "on "+base+".")
 }
 
 // runTest asserts every gate and exits non-zero on the first failure.
@@ -144,7 +128,6 @@ func runTest() {
 	}
 
 	log.Info(context.Background(), log.TagAppDef, "smoke ok: all security gates verified")
-	os.Exit(0)
 }
 
 func do(path, token string) (int, string) {

@@ -18,7 +18,6 @@ package main
 
 import (
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -27,7 +26,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
-	"syscall"
 	"time"
 
 	"go-spring.org/spring/gs"
@@ -36,10 +34,10 @@ import (
 )
 
 // fakeActuator is a stand-in for a real starter-actuator instance. It serves
-// the four endpoints the Admin UI polls (/health, /readiness, /startup, /info)
-// with the exact JSON shape starter-actuator produces, so the smoke test can
-// exercise the polling and rendering code paths without spinning up a full
-// second application.
+// the endpoints the Admin UI polls (/health, /readiness, /startup, /info,
+// /components) with the exact JSON shape starter-actuator produces, so the
+// smoke test can exercise the polling and rendering code paths without
+// spinning up a full second application.
 type fakeActuator struct {
 	name string
 	port int
@@ -71,19 +69,23 @@ func (f *fakeActuator) start() {
 			"build": map[string]string{"revision": "deadbeef", "time": "2026-07-19T00:00:00Z"},
 		})
 	})
+	mux.HandleFunc("GET /components", func(w http.ResponseWriter, r *http.Request) {
+		httputil.WriteJSON(w, http.StatusOK, map[string]any{
+			"components": []any{
+				map[string]any{
+					"name":    "lock-redis",
+					"kind":    "lock",
+					"claims":  []any{map[string]any{"prefix": "${spring.lock}", "backend": "redis"}},
+					"configs": []string{},
+				},
+			},
+		})
+	})
 	srv := &http.Server{Addr: fmt.Sprintf(":%d", f.port), Handler: mux, ReadHeaderTimeout: 3 * time.Second}
 	go func() { _ = srv.ListenAndServe() }()
 }
 
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
 	// Bring up two fake actuator instances that the Admin UI is configured to
 	// poll. Ports match the ones referenced in conf/app.properties.
 	(&fakeActuator{name: "alpha", port: 19371}).start()
@@ -93,22 +95,15 @@ func main() {
 	// synchronous seed poll runs; unbound targets would show as DOWN.
 	time.Sleep(200 * time.Millisecond)
 
-	if !*manual {
+	gs.RunSmoke(func() {
 		// The verification runs alongside gs.Run() (which blocks serving the
 		// dashboard): wait for the Admin UI to bind (:9280), then let one
 		// full poll interval elapse so a second sweep runs after the seed
 		// poll, and assert on the rendered dashboard and JSON API.
-		go func() {
-			waitForPort("127.0.0.1:9280", 5*time.Second)
-			time.Sleep(1500 * time.Millisecond)
-			runTest()
-		}()
-	} else {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
+		waitForPort("127.0.0.1:9280", 5*time.Second)
+		time.Sleep(1500 * time.Millisecond)
+		runTest()
+	}, "Follow the README commands in another terminal.")
 }
 
 // runTest fetches the dashboard, asserts that both configured instances
@@ -132,6 +127,7 @@ func runTest() {
 		"pill up",
 		"redis:alpha",
 		"redis:beta",
+		"lock-redis",
 	} {
 		if !strings.Contains(body, want) {
 			fmt.Fprintf(os.Stderr, "dashboard missing %q\ngot:\n%s\n", want, body)
@@ -149,6 +145,9 @@ func runTest() {
 			Health    string `json:"health"`
 			Readiness string `json:"readiness"`
 			Module    string `json:"module"`
+			Catalog   []struct {
+				Name string `json:"name"`
+			} `json:"catalog"`
 		} `json:"instances"`
 	}
 	if err := json.Unmarshal([]byte(jsonBody), &payload); err != nil {
@@ -164,14 +163,17 @@ func runTest() {
 			fmt.Fprintf(os.Stderr, "instance %s not UP: %+v\n", inst.Base, inst)
 			os.Exit(1)
 		}
+		if len(inst.Catalog) != 1 || inst.Catalog[0].Name != "lock-redis" {
+			fmt.Fprintf(os.Stderr, "instance %s missing declared catalog: %+v\n", inst.Base, inst)
+			os.Exit(1)
+		}
 	}
-	fmt.Println("json api reports both instances UP with build metadata")
+	fmt.Println("json api reports both instances UP with build metadata and declared catalog")
 
 	// The starter must still serve when Instances is unreachable — verify by
 	// pointing one instance to a closed port and re-fetching. We can't
 	// reconfigure at runtime cleanly, so just confirm the process is still
 	// alive after a normal run and shut down gracefully.
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 
 // token mirrors conf/app.properties' spring.admin-ui.token; mustGet attaches

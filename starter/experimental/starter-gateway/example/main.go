@@ -14,11 +14,14 @@
  * limitations under the License.
  */
 
+// Command example is starter-gateway's example: config-driven proxying and
+// filtering, plus the framework capabilities every starter composes the same
+// way (actuator health on :9370, OTel always on with "otel" profile export to
+// Jaeger).
 package main
 
 import (
 	"context"
-	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -26,82 +29,33 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"syscall"
 	"time"
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-
-	// Blank import registers the gateway module (Server + route table) with the
-	// container. Routes are pure config (see conf/app.properties), so no
-	// application bean is required for the gateway to serve.
+	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-gateway"
+	_ "go-spring.org/starter-otel"
+	otelsmoke "go-spring.org/starter-otel/smoke"
 )
 
-// backendAddr is the in-process upstream the gateway forwards to. It stands in
-// for a real microservice; the routes in conf/app.properties target it directly
-// via http://127.0.0.1:19000.
-const backendAddr = "127.0.0.1:19000"
-
-var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
+const (
+	backendAddr  = "127.0.0.1:19000"
+	gatewayBase  = "http://127.0.0.1:9440"
+	actuatorBase = "http://127.0.0.1:9370"
+)
 
 func main() {
-	flag.Parse()
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-	// Start the upstream the gateway proxies to. It echoes the (post-filter) path
-	// and reflects the X-From header the addRequestHeader filter injects, so the
-	// test can prove both proxying and filtering happened.
 	startBackend()
 
-	if !*manual {
-		// The smoke assertions must run AFTER the gateway server is up, so
-		// they ride a gs.Runner (runners start after servers are ready) and
-		// do their work in a background goroutine so they don't delay the
-		// readiness signal.
-		gs.Provide(newSmokeRunner).Export(gs.As[gs.Runner]())
-	} else {
-
-		// Run the Go-Spring application. The gateway server listens on :9440.
-
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. Follow the README commands in another terminal.")
-		fmt.Println("Press Ctrl+C to stop.")
-	}
-	gs.Run()
-
-	// Example usage:
-	//
-	// ~ curl -i http://127.0.0.1:9440/api/echo
-	// HTTP/1.1 200 OK
-	// path=/echo from=gw           # /api stripped, X-From injected
-	//
-	// ~ curl -i http://127.0.0.1:9440/nope
-	// HTTP/1.1 404 Not Found       # no route matches
-}
-
-// smokeRunner runs the self-assertions once the gateway server is serving.
-type smokeRunner struct{}
-
-// newSmokeRunner returns the runner as a reference-typed bean.
-func newSmokeRunner() *smokeRunner { return &smokeRunner{} }
-
-// Run returns immediately; the assertions run in a background goroutine so a
-// blocking runner cannot delay the application's readiness signal. runTest
-// sends SIGTERM on success, which shuts the application down cleanly.
-func (*smokeRunner) Run(ctx context.Context) error {
-	go func() {
-		time.Sleep(time.Millisecond * 500)
+	gs.RunSmoke(func() {
+		time.Sleep(500 * time.Millisecond)
 		runTest()
-	}()
-	return nil
+	}, "curl -i http://127.0.0.1:9440/api/echo")
 }
 
 // startBackend runs a tiny HTTP upstream that reports the path it received and
-// the X-From header, then blocks until it is accepting connections.
+// the X-From header, then serves asynchronously.
 func startBackend() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -115,28 +69,40 @@ func startBackend() {
 }
 
 func runTest() {
-	// Feature 1: a request under /api/** is routed, its /api prefix stripped, and
-	// the addRequestHeader filter injects X-From before the upstream sees it.
+	gatewayRoutes()
+	health()
+	observability()
+}
+
+func gatewayRoutes() {
+	// Route under /api/** strips /api and injects X-From before forwarding.
 	status, body := do("GET", "/api/echo")
-	if status != 200 || body != "path=/echo from=gw" {
+	if status != http.StatusOK || body != "path=/echo from=gw" {
 		fail("api route: status=%d body=%q", status, body)
 	}
 
-	// Feature 2: a path matching no route's predicates gets a clean 404 from the
-	// gateway itself — the upstream is never contacted.
+	// Unmatched path gets a clean 404 from the gateway itself.
 	status, _ = do("GET", "/nope")
-	if status != 404 {
+	if status != http.StatusNotFound {
 		fail("unmatched route: expected 404, got %d", status)
 	}
-
-	fmt.Println("Response from server: gateway routed /api/** to the upstream (prefix stripped, header injected) and 404'd an unmatched path")
-	syscall.Kill(os.Getpid(), syscall.SIGTERM)
+	fmt.Println("gateway: /api/** routed (prefix stripped, X-From injected) and /nope 404 OK")
 }
 
-// do issues a request to the gateway's listen port and returns the status and
-// body.
+func health() {
+	mustStatus(actuatorBase+"/readyz", http.StatusOK)
+	mustStatus(actuatorBase+"/health", http.StatusOK)
+	fmt.Println("health: actuator probes UP on :9370")
+}
+
+func observability() {
+	if err := otelsmoke.Verify(actuatorBase+"/metrics", "go_goroutine_count", "gateway-example"); err != nil {
+		fail("%v", err)
+	}
+}
+
 func do(method, path string) (int, string) {
-	req, err := http.NewRequest(method, "http://127.0.0.1:9440"+path, nil)
+	req, err := http.NewRequest(method, gatewayBase+path, nil)
 	if err != nil {
 		fail("build request: %v", err)
 	}
@@ -149,23 +115,30 @@ func do(method, path string) (int, string) {
 	return resp.StatusCode, string(b)
 }
 
+func mustStatus(url string, want int) {
+	resp, err := http.Get(url)
+	if err != nil {
+		fail("request %s: %v", url, err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != want {
+		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
+	}
+}
+
 func fail(format string, args ...any) {
 	log.Record(context.Background(), log.ErrorLevel, log.TagAppDef, 2, log.Msgf(format, args...))
 	os.Exit(1)
 }
 
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
 func init() {
 	var execDir string
 	_, filename, _, ok := runtime.Caller(0)
 	if ok {
 		execDir = filepath.Dir(filename)
 	}
-	err := os.Chdir(execDir)
-	if err != nil {
+	if err := os.Chdir(execDir); err != nil {
 		panic(err)
 	}
 	workDir, err := os.Getwd()

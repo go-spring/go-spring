@@ -363,7 +363,7 @@ spring.fault.client.error=timeout    # 或 generic / reset
 
 ### 4.5 观测项
 
-- 指标(starter-otel 的 prometheus exporter,如 example-otel 的 `:9090/metrics`):
+- 指标(starter-otel 的 prometheus exporter,如 example-otel 的 `:9464/metrics`):
   `resilience.client.calls` 计数器,属性 `resilience.system="http"`、
   `resilience.service="http:greet-svc"`、`status` ∈ {ok, error},以及完备的
   `resilience.error_type` ∈ {rate_limited, circuit_open, bulkhead_full, retry_exceeded,

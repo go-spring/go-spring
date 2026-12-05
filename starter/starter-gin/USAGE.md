@@ -67,7 +67,7 @@ import (
     "go-spring.org/log"
     "go-spring.org/spring/gs"
 
-    StarterGin "go-spring.org/starter-gin"
+    "go-spring.org/starter-gin"
 )
 
 func init() {
@@ -111,9 +111,9 @@ spring.gin.server.health.path=/healthz
 
 # Timeouts (defaults shown). readTimeout also bounds header read
 # (ReadHeaderTimeout reuses it — slowloris protection).
-spring.gin.server.readTimeout=5s
-spring.gin.server.writeTimeout=5s
-spring.gin.server.idleTimeout=60s
+spring.gin.server.read-timeout=5s
+spring.gin.server.write-timeout=5s
+spring.gin.server.idle-timeout=60s
 
 # --- middleware ---------------------------------------------------------------
 # On by default: LoadTest, RequestID, Observe (Recovery+Tracing+Metrics+AccessLog),
@@ -126,7 +126,7 @@ spring.observability.trace.exporter=otlp-grpc
 spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.trace.insecure=true
 spring.observability.metrics.exporter=prometheus
-spring.observability.metrics.port=9090
+spring.observability.metrics.port=9464
 spring.observability.metrics.path=/metrics
 
 # --- governance (inbound admission + fault drills) ----------------------------
@@ -142,7 +142,7 @@ spring.governance.server.rate-limit=5    # INBOUND admission: 5 QPS on every rou
 curl -sD- :8001/echo/gin | grep -Ei 'x-app|x-request-id'   # X-App: demo, X-Request-Id: ...
 curl -sD- :8001/echo/gin | grep -i x-content-type-options  # nosniff (SecureHeaders)
 curl -i :8001/healthz                                     # 200 ok (starter-served)
-curl -s :9090/metrics | grep http_server_request_duration
+curl -s :9464/metrics | grep http_server_request_duration
 for i in $(seq 1 20); do curl -s -o/dev/null -w '%{http_code}\n' :8001/echo/x; done
 # → mix of 200 and 429 once over 5 QPS (admission, §4.4)
 ```
@@ -236,8 +236,8 @@ All keys live under `spring.gin.server.*`. Reconciled against
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `addr` | string | — | **Activation key.** Presence registers the server bean (`OnProperty`). | Missing → whole starter silently inactive. |
-| `readTimeout` | duration | 5s | Also reused as `ReadHeaderTimeout` (starter.go:134-136). | Too low kills slow clients mid-header. |
-| `writeTimeout` / `idleTimeout` | duration | 5s / 60s | Passed to `http.Server`. | keep-alive churn if idleTimeout too low. |
+| `read-timeout` | duration | 5s | Also reused as `ReadHeaderTimeout` (starter.go:134-136). | Too low kills slow clients mid-header. |
+| `write-timeout` / `idle-timeout` | duration | 5s / 60s | Passed to `http.Server`. | keep-alive churn if idleTimeout too low. |
 | `tls.enabled` + `cert-file`/`key-file` | bool/strings | off | Switches `Serve` to a TLS listener built via `security.BuildServer` (same semantics as starter-grpc). `ca-file` **enables mTLS**: ClientCAs + `RequireAndVerifyClientCert` — clients must present a certificate signed by that CA. `server-name`/`insecure-skip-verify` are client-side keys — bound but dead on a server. | Setting `ca-file` casually → all clients without certs rejected. |
 | `health.enabled` / `health.path` | bool / string | false / `/healthz` | Starter-served liveness route, registered before app routes; path auto-appended to access-log skip set (middleware.go:115-117). | Custom path is auto-skipped too — only if health.enabled. |
 
@@ -253,9 +253,9 @@ All keys live under `spring.gin.server.*`. Reconciled against
 | `accessLog.payload.limit` | int | 524288 | Per-side cap (req and resp each); record bounded ~2x limit. `expr:"$ > 0"` — must be positive. | 0/negative → startup failure (by design). |
 | `accessLog.metrics.sseDistributions` | bool | true | `http.server.sse.event.size` / `.interval` histograms; off = no-op instruments, no per-event branch. | — |
 | `accessLog.metrics.activeRequests` | bool | false | `http.server.active_requests` gauge (method+scheme+proto attrs). Opt in for SSE/long-lived streams. | — |
-| `cors.enabled` + `allowAllOrigins` / `allowedOrigins` / `allowedMethods` / `allowedHeaders` / `exposeHeaders` / `allowCredentials` / `maxAge` | — | all off / false / — | gin-contrib/cors built at startup with up-front `Validate()` — misconfig fails the boot, not the first request. Empty `allowedMethods` → code default full verb set. ⚠ `allowAllOrigins` vs explicit `allowedOrigins` are mutually exclusive postures. | Invalid combo → container fails fast. |
+| `cors.enabled` + `allow-all-origins` / `allowed-origins` / `allowed-methods` / `allowed-headers` / `expose-headers` / `allow-credentials` / `max-age` | — | all off / false / — | gin-contrib/cors built at startup with up-front `Validate()` — misconfig fails the boot, not the first request. Empty `allowed-methods` → code default full verb set. ⚠ `allow-all-origins` vs explicit `allowed-origins` are mutually exclusive postures. | Invalid combo → container fails fast. |
 | `gzip.enabled` / `.level` / `.minLength` | bool/int/int | false / 5 / 0 | compress/gzip semantics (1..9, -1 default); minLength 0 = compress everything. | — |
-| `secureHeaders.enabled` | bool | false | When on: `X-Content-Type-Options:nosniff` always; `frameOptions` (DENY), `referrerPolicy` (no-referrer); "" omits. | — |
+| `secureHeaders.enabled` | bool | false | When on: `X-Content-Type-Options:nosniff` always; `frame-options` (DENY), `referrer-policy` (no-referrer); "" omits. | — |
 | `secureHeaders.frameOptions` / `.referrerPolicy` | string | DENY / no-referrer | See above. | — |
 | `secureHeaders.hsts.enabled` / `.maxAge` / `.includeSubDomains` / `.preload` | — | off / 0s / false / false | Emitted only when the request is TLS and maxAge>0 (per-request `c.Request.TLS` check). | Set without TLS → header silently absent. |
 | `admission` / `fault` | — | — | **No starter keys.** Driven entirely by the governance center (the `spring.governance.*` rules document), service label `gin::{addr}`, hot-reloaded. | — |
@@ -289,7 +289,7 @@ With the `log.FieldsFromContext` hook from §1, every business log line carries 
   `http_server_sse_event_interval_seconds`:
 
 ```bash
-curl -s :9090/metrics | grep -E 'http_server_request_duration|http_server_sse'
+curl -s :9464/metrics | grep -E 'http_server_request_duration|http_server_sse'
 ```
 
 - Traces: server span `{method} {route}` (e.g. `GET /echo/:name`), `sse.event` child spans whose
@@ -343,7 +343,7 @@ fault/admission can scope to marked traffic.
 | Container fails: RouterRegister missing/ambiguous | app provides zero or 2+ beans | Provide exactly one. |
 | Panic crashes the whole process | `middleware.enabled=false` (manual mode) removed Recovery | Install `Observe` yourself or re-enable the set. |
 | Everything works, no traces/metrics | starter-otel not imported | Add it; the OTel hooks are silent no-ops without it. |
-| Container fails at boot: "gin: invalid cors config" | mutually exclusive cors posture | Pick `allowAllOrigins` OR explicit `allowedOrigins`. |
+| Container fails at boot: "gin: invalid cors config" | mutually exclusive cors posture | Pick `allow-all-origins` OR explicit `allowed-origins`. |
 | Sensitive request bodies appear in logs | payload capture is ON by default (512 KiB) | `middleware.accessLog.payload.enabled=false`. |
 | 429s under modest traffic | governance rate-limit too low for the workload | Raise `spring.governance.server.rate-limit` (hot-reload). |
 | Clients rejected at TLS handshake with cert errors | `tls.ca-file` set — that enables **mTLS** (`RequireAndVerifyClientCert`) | Remove it for one-way TLS, or issue client certs. |

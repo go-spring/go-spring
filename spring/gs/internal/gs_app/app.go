@@ -198,6 +198,16 @@ func (app *App) Started() bool {
 	return app.started.Load()
 }
 
+// Validate loads the application configuration and checks the bean graph
+// without constructing any bean or starting any server.
+func (app *App) Validate() error {
+	p, err := app.p.Refresh(app.ctx)
+	if err != nil {
+		return err
+	}
+	return app.c.Validate(p, []*gs_bean.BeanDefinition{gs_bean.NewBean(app)})
+}
+
 // Property sets an app-level property in the application's configuration.
 // This method allows programmatic configuration during initialization.
 func (app *App) Property(key string, val string) {

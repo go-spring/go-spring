@@ -50,13 +50,14 @@ func TestRecoveryRunner_CompensatesPendingSaga(t *testing.T) {
 	ctx := context.Background()
 	store := &transaction.MemoryStore{}
 	// A saga interrupted while running step b, after completing a.
-	assert.Error(t, store.Save(ctx, "order-1", transaction.Snapshot{
-		ID:          "order-1",
-		Method:      "OrderService.Place",
-		Status:      transaction.StatusRunning,
-		Completed:   []string{"a"},
-		InProgress:  "b",
-		StepResults: map[string]any{"a": "ra"},
+	assert.Error(t, store.Save(ctx, transaction.Log{
+		ID:         "order-1",
+		Mode:       transaction.ModeSaga,
+		Method:     "OrderService.Place",
+		Status:     int(transaction.StatusRunning),
+		Done:       []string{"a"},
+		InProgress: "b",
+		Results:    map[string]any{"a": "ra"},
 	})).Nil()
 
 	reg := transaction.NewStepRegistry()
@@ -78,9 +79,9 @@ func TestRecoveryRunner_CompensatesPendingSaga(t *testing.T) {
 	assert.Error(t, r.Run(ctx)).Nil()
 	// In-flight b compensated first, then completed a.
 	assert.Slice(t, order).Equal([]string{"!b", "!a"})
-	snap, err := store.Load(ctx, "order-1")
+	snap, err := store.Load(ctx, transaction.ModeSaga, "order-1")
 	assert.Error(t, err).Nil()
-	assert.That(t, snap.Status).Equal(transaction.StatusCompensated)
+	assert.That(t, snap.Status).Equal(int(transaction.StatusCompensated))
 }
 
 func TestRecoveryRunner_NoOpWhenNothingPending(t *testing.T) {

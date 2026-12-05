@@ -82,6 +82,9 @@ type ConnConfig struct {
 	// Default is false: a broker that is not up yet must not block the
 	// application from starting; connectivity problems surface on first use
 	// instead. Set true to restore fail-fast behaviour.
+	//
+	// The SDK call takes no ctx, so the probe's budget is the SDK's own
+	// operation timeout; that is why there is no `ping-timeout` key here.
 	Ping bool `value:"${ping:=false}"`
 
 	// HealthCheckTopic is the topic used for the startup lookup probe. A

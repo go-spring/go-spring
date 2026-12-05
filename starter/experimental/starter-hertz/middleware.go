@@ -19,7 +19,6 @@ package StarterHertz
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -153,20 +152,21 @@ func buildServerPolicy(in *inbound.Inbound, prop traffic.Propagator) app.Handler
 		err := in.Run(ctx, op, func(ctx context.Context) error {
 			c.Next(ctx)
 			if c.Response.StatusCode() >= 500 {
-				return errHTTP5xx{code: c.Response.StatusCode()}
+				return inbound.ErrHTTP5xx{Code: c.Response.StatusCode()}
 			}
 			return nil
 		})
 		if err != nil {
 			var ref *inbound.Refusal
-			if errors.As(err, &ref) && !c.Response.IsBodyStream() && c.Response.StatusCode() == 0 {
-				status := httpStatusFor(ref)
+			if errors.As(err, &ref) {
+				status := inbound.HTTPStatus(ref)
 				if ref.Verdict() == admission.VerdictFaultInjected {
 					if body := ref.Fault().Body; body != "" {
 						if ct := ref.Fault().ContentType; ct != "" {
 							c.SetContentType(ct)
 						}
 						c.String(status, body)
+						c.Abort()
 						return
 					}
 				}
@@ -175,25 +175,6 @@ func buildServerPolicy(in *inbound.Inbound, prop traffic.Propagator) app.Handler
 		}
 	}
 }
-
-// httpStatusFor maps an inbound refusal to the HTTP status a client can act on:
-// rate/bulkhead rejections are 429; an injected fault answers with the status
-// the rule declared.
-func httpStatusFor(ref *inbound.Refusal) int {
-	if ref.Verdict() == admission.VerdictFaultInjected {
-		if s := ref.Fault().Status; s != 0 {
-			return s
-		}
-		return http.StatusServiceUnavailable
-	}
-	return http.StatusTooManyRequests
-}
-
-// errHTTP5xx is the failure signal a handler-emitted 5xx carries into the
-// request record and the span status.
-type errHTTP5xx struct{ code int }
-
-func (e errHTTP5xx) Error() string { return fmt.Sprintf("http: server returned %d", e.code) }
 
 // actionName names the inbound request for admission and the fault rules: the
 // entrance ("hertz") plus the interface being invoked, in the "METHOD /path"

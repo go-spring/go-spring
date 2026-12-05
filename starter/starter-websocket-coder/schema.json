@@ -1,42 +1,43 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.websocket",
-  "description": "spring.websocket.<name> holds one entry per instance; the entry's backend value selects the implementation (this schema describes backend=coder).",
-  "type": "object",
   "additionalProperties": {
-    "type": "object",
     "properties": {
       "backend": {
-        "type": "string",
         "const": "coder",
-        "description": "Selects this instance's implementation; only backend=coder entries belong to this starter."
+        "description": "Backend names this instance's implementation; only backend=coder entries are claimed by this starter.",
+        "type": "string"
+      },
+      "compression-mode": {
+        "default": 0,
+        "type": "integer"
+      },
+      "compression-threshold": {
+        "default": 0,
+        "type": "integer"
+      },
+      "insecure-skip-verify": {
+        "default": false,
+        "type": "boolean"
+      },
+      "origin-patterns": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
       },
       "subprotocols": {
-        "type": "array",
         "items": {
           "type": "string"
         },
-        "default": ""
-      },
-      "insecureSkipVerify": {
-        "type": "boolean",
-        "default": false
-      },
-      "originPatterns": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        },
-        "default": ""
-      },
-      "compressionMode": {
-        "type": "integer",
-        "default": 0
-      },
-      "compressionThreshold": {
-        "type": "integer",
-        "default": 0
+        "type": "array"
       }
-    }
-  }
+    },
+    "required": [
+      "backend"
+    ],
+    "type": "object"
+  },
+  "description": "spring.websocket.\u003cname\u003e holds one entry per instance; the entry's backend value selects the implementation (this schema describes backend=coder).",
+  "title": "spring.websocket",
+  "type": "object"
 }

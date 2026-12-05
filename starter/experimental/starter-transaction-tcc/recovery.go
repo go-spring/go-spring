@@ -19,6 +19,7 @@ package StarterTransactionTCC
 import (
 	"context"
 
+	"go-spring.org/cloud/experimental/transaction"
 	"go-spring.org/cloud/experimental/transaction/tcc"
 	"go-spring.org/log"
 )
@@ -26,15 +27,15 @@ import (
 // recoveryRunner drives transactions a crash left in flight to their decided
 // outcome. As a gs.Runner it executes once, synchronously, during application
 // startup — after wiring, so the ParticipantRegistry is already populated. It
-// scans the durable Store for non-terminal snapshots and, for each, rebuilds the
+// lists the durable Store's TCC logs and, for each non-terminal one, rebuilds the
 // transaction's participants from the registry (keyed by the persisted method
 // name) and hands them to the coordinator: forward confirm if a commit decision
 // was recorded, otherwise backward cancel.
 //
-// It is a harmless no-op under the in-memory default Store, whose Pending is
-// always empty after a restart.
+// It is a harmless no-op under the in-memory default Store, which loses its logs
+// on a restart.
 type recoveryRunner struct {
-	Store    tcc.Store                `autowire:""`
+	Store    transaction.Store        `autowire:""`
 	Registry *tcc.ParticipantRegistry `autowire:""`
 	Coord    tcc.Coordinator          `autowire:""`
 }
@@ -49,12 +50,15 @@ func newRecoveryRunner() *recoveryRunner { return &recoveryRunner{} }
 // individual recovery error is logged rather than aborting the remaining
 // transactions.
 func (r *recoveryRunner) Run(ctx context.Context) error {
-	pending, err := r.Store.Pending(ctx)
+	logs, err := r.Store.List(ctx, transaction.ModeTCC)
 	if err != nil {
 		log.Error(ctx, log.TagAppDef, err, "tcc recovery: scanning pending transactions failed")
 		return nil
 	}
-	for _, snap := range pending {
+	for _, snap := range logs {
+		if tcc.Status(snap.Status).IsTerminal() {
+			continue
+		}
 		// Every line about this transaction names it from here on: the ID rides
 		// on a context minted per entry, so it never leaks into the next
 		// transaction's lines.

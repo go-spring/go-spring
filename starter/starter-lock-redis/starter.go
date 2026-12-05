@@ -44,10 +44,19 @@ import (
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
+	// Component declares what this starter contributes. The gs-schema generator
+	// reads it statically and cross-checks it against the conf.BindByBackend call
+	// in starter.go; the actuator reads it at runtime through starter.Descriptors.
+	starter.Component("lock-redis",
+		starter.Kind("lock"),
+		starter.Claims("${spring.lock}", "redis"),
+		starter.Config[Config](),
+	)
 	// Register one redis-backed Locker per instance whose `backend` names this
 	// starter. conf.BindByBackend scans the instances table first and binds
 	// ONLY the claimed subtrees, so another backend's entry is never validated
