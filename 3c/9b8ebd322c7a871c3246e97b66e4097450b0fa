@@ -1,0 +1,1623 @@
+starter/starter-bigcache/USAGE.md
+  s_9aa639fcd537a2::t_8a1b78a472cb4f 360,366,374
+starter/starter-http-client/example/docker-compose.yml
+  s_3a423b764be92d::t_95a1b9f8a434ac 4-5,9-10
+cloud/governance/controlplane/admission/starter.go
+  s_77970aad9a84df::t_ebcf952727c5ba 31,39
+starter/experimental/starter-hertz/example/main.go
+  s_3a423b764be92d::t_442ce1a1a51cb6 17-30,42-43,50,52-53,63,69,72,74-76,96-100,104,106,109-113,115-122,125,128,131,136,139,142,145,148,151-178,180-182,184-207,209-218,221-224,232
+starter/starter-lock-redis/schema.json
+  s_9aa639fcd537a2::t_d71dac678988b7 7-8,11-12,15-18,21-23,26-28,30-33,35-44
+starter/experimental/starter-goframe/http/example/go.sum
+  s_3a423b764be92d::t_1e4b7ef5742a50 3-10,15-18,20,23-24,27-28,33,36-40,43-46,48,51-52,54,57-64,66,68-70,74,76,79-80,87-88,90-100,104-110,112-122,124-126,128-144,146-148,150,152,154-156,158-185,187-209,212-214
+cloud/governance/controlplane/fault/starter.go
+  s_77970aad9a84df::t_6cb562c560770e 47,61
+starter/experimental/starter-goframe/grpc/starter.go
+  s_77970aad9a84df::t_024d0b300957ba 34
+  s_f1c0f3d736a63b::t_43d8ab286fb207 40-45
+starter/starter-http-client/USAGE_CN.md
+  s_9aa639fcd537a2::t_b0a546d9dd4a13 366
+starter/starter-http-client/example/main.go
+  s_3a423b764be92d::t_784bd695b9b3b1 201
+starter/experimental/starter-trpc/example/main.go
+  s_3a423b764be92d::t_20cd5156c4e8e9 79
+starter/experimental/starter-oauth2-server/example/wiring_test.go
+  s_9aa639fcd537a2::t_b1e9d9cb3c2b3e 1-32
+starter/starter-rabbitmq/example/wiring_test.go
+  s_9aa639fcd537a2::t_c09b83e0dfbfcc 1-32
+starter/experimental/starter-kitex/example/wiring_test.go
+  s_9aa639fcd537a2::t_8b19a7fecc5482 1-32
+cloud/experimental/transaction/tcc/tcc.go
+  s_0d9acc554a271e::t_05170b622b57c2 71-76,193-203,317
+starter/starter-elasticsearch/example/conf/app-otel.properties
+  s_3a423b764be92d::t_378c1dcce2fb72 1-6
+starter/experimental/starter-gateway/example/conf/app-otel.properties
+  s_3a423b764be92d::t_b3978cdd128ae0 1-2
+starter/experimental/starter-s3/starter.go
+  s_f1c0f3d736a63b::t_378565b8e9737c 33-38
+  s_77970aad9a84df::t_b96e69ac5d5e68 27
+starter/starter-lock-consul/starter.go
+  s_f1c0f3d736a63b::t_fab9133a4032aa 39-44
+  s_9aa639fcd537a2::t_71460c94215ffd 56
+  s_77970aad9a84df::t_f4e6f0307dcd7c 34
+starter/starter-nats/example/docker-compose.yml
+  s_3a423b764be92d::t_543228b86467bd 8-17
+starter/starter-config-k8s/example/wiring_test.go
+  s_9aa639fcd537a2::t_f587f28f289a70 1-32
+starter/experimental/starter-neo4j/example/conf/app.properties
+  s_3a423b764be92d::t_11cc31b7d584e1 1-2,13,20-27
+starter/experimental/starter-transaction-tcc/starter_test.go
+  s_0d9acc554a271e::t_dc9b48021f934e 24,63,65-71,89,94,97
+starter/experimental/starter-neo4j/example/governance.go
+  s_3a423b764be92d::t_cb39c606015bd8 21
+starter/experimental/starter-grpc-server/example/observability.go
+  s_3a423b764be92d::t_65539c934676a4 1-51
+starter/starter-gorm-clickhouse/starter.go
+  s_77970aad9a84df::t_1b5696ac805bc3 43
+  s_f1c0f3d736a63b::t_9ceaceeca27682 57-62
+starter/experimental/starter-neo4j/USAGE_CN.md
+  s_9aa639fcd537a2::t_1d5cf0750d7d24 391
+starter/experimental/starter-transaction-tcc/schema.json
+  s_9aa639fcd537a2::t_7b725c4ba08097 5-7,10-12,14-17
+starter/experimental/starter-goframe/grpc/example/docker-compose.yml
+  s_3a423b764be92d::t_f576daf49271a3 1-12
+starter/experimental/starter-go-zero/rest/example/observability.go
+  s_3a423b764be92d::t_67b195be877fab 16,20-27,30-45,47-50
+cloud/messaging/README.md
+  s_8bb1d1ef08c8b9::t_591b0050fc6e15 30
+starter/starter-pulsar/example/conf/app-otel.properties
+  s_3a423b764be92d::t_f34acfbfdad7ce 1-6
+starter/experimental/starter-session-redis/example/wiring_test.go
+  s_9aa639fcd537a2::t_88ebca81adf5b9 1-32
+starter/starter-rabbitmq/schema.json
+  s_9aa639fcd537a2::t_e1dbb8942bf875 3-4,6,9-30,32-80,82-88,90-92,95-222,225-226
+starter/experimental/starter-ants/starter.go
+  s_77970aad9a84df::t_6694d9d258c6ff 29
+  s_f1c0f3d736a63b::t_3fb648cf83bfcd 34-39
+starter/starter-elasticsearch/USAGE_CN.md
+  s_9aa639fcd537a2::t_68e0a58cfed4e9 136,146,348
+starter/starter-gorm-clickhouse/example/go.sum
+  s_3a423b764be92d::t_2773a8ce93189a 1-6,8-10,12-14,16-18,20,22,24-31,33,35-42,44,46,48-56,58-64,66-68,70-72,74-82,84-88,90-100,102-106,108,110,112-114,116-125,127-128,130-132,134-150,152-154,156,158,160-166,168-172,174-193,195-224,226,228-229,231-237
+starter/starter-http-client/example-load/wiring_test.go
+  s_9aa639fcd537a2::t_328ef2ec9bc23e 1-32
+cloud/messaging/README_CN.md
+  s_8bb1d1ef08c8b9::t_51610c70d80822 25
+starter/starter-rabbitmq/example/conf/app-otel.properties
+  s_3a423b764be92d::t_89a8655a54ba27 1-6
+starter/starter-dubbo/dync_test.go
+  s_77970aad9a84df::t_ac7c6e6412cf13 37,42
+starter/starter-gorm/resilience/callbacks_test.go
+  s_3a423b764be92d::t_c024af53c4236f 234,292-328
+starter/starter-kafka/example/main.go
+  s_9aa639fcd537a2::t_f182001a1ff368 60-61,63-66,68,71
+  s_3a423b764be92d::t_03e7fe189fd000 17-19,24,26-27,33,36,38-39,74,76,80,83,86-87,92,94,96,98-110,112-148,157
+starter/starter-gorm-sqlserver/example-load/wiring_test.go
+  s_9aa639fcd537a2::t_be27e3e1d3c769 1-32
+cloud/experimental/transaction/at/recovery_test.go
+  s_77970aad9a84df::t_7a165db6ffdb66 17,21-25,28-34,37-55,58-76,79-94,97-111,114-118
+starter/experimental/starter-neo4j/schema.json
+  s_9aa639fcd537a2::t_ea913e7340d4e3 3-95,97-146,148-158,160-165
+starter/experimental/starter-go-zero/zrpc/example/go.sum
+  s_3a423b764be92d::t_d504ccc8d7bb19 1-14,16-36,38,40-54,56-58,60-63,65-186,188-190,192-210,212-214,216,218,220-251,253-261,263-267,269-281,283-285,287,289,291-327
+starter/starter-elasticsearch/example/docker-compose.yml
+  s_3a423b764be92d::t_c38f41a740daad 12-21
+starter/experimental/starter-kratos/http/starter.go
+  s_77970aad9a84df::t_29c72cd8a9d65a 44
+  s_f1c0f3d736a63b::t_d03b509855adf7 53-58
+starter/experimental/starter-goframe/grpc/example/observability.go
+  s_3a423b764be92d::t_2dec259399ccce 1-51
+starter/starter-lock-redis/example/conf/app-otel.properties
+  s_3a423b764be92d::t_daef057bad3123 1-6
+cloud/lock/example/wiring_test.go
+  s_9aa639fcd537a2::t_4b8cd85a2cd845 16,20-21,25-31
+starter/starter-http-client/example/go.mod
+  s_3a423b764be92d::t_630d28e77e4053 15,17,20,26,29,31-35,41-50,52,54-55,58,60-64,68,72-85
+starter/starter-governance-etcd/USAGE_CN.md
+  s_77970aad9a84df::t_0d793262e7c7f4 1,5-8,10-11,15,17,19-23,26,28-33,36,39-40,43-48,51,55,57-58,61-62,68,70,73-76,79-83,85,87,91-98,101,103-108,110,112,114,116,118-125,127,129,131-142,144,150,153-154,157,161,164,166,169,172-173,175,179-181,185,187,190,195,197,199-203,207,209-219
+starter/experimental/starter-kitex/starter.go
+  s_77970aad9a84df::t_c0d9b058b93949 32
+  s_f1c0f3d736a63b::t_8f6a3b4bd6303d 40-45
+starter/starter-otel/schema.json
+  s_9aa639fcd537a2::t_355e426a10e8e7 5-6,8,11-12,15-16,20-21,24-25,27-30,33-34,36-38,43-44,47-49,51-52,54-55,58-92,94-96
+starter/starter-gin/example/wiring_test.go
+  s_9aa639fcd537a2::t_ef588e8fdc0447 1-32
+cloud/actuator/governance/governance.go
+  s_77970aad9a84df::t_be311027ca7962 17-21,24-27,31-47,49-52
+starter/experimental/starter-transaction-at-gorm/starter.go
+  s_77970aad9a84df::t_28c16997ba2cff 78
+  s_f1c0f3d736a63b::t_c358b23e374fdd 82-87
+  s_77970aad9a84df::t_5f882c738749eb 38,47-54,74,99-108,128-129,131-135
+starter/experimental/starter-oauth2-client/example/wiring_test.go
+  s_9aa639fcd537a2::t_84a2239d890d27 1-32
+starter/experimental/starter-goframe/http/example/docker-compose.yml
+  s_3a423b764be92d::t_9c2323429afb91 1-12
+starter/starter-gin/starter.go
+  s_77970aad9a84df::t_43d6dc05ce5f70 30
+  s_f1c0f3d736a63b::t_3593bdd2e5d7ca 35-40
+starter/experimental/starter-go-zero/zrpc/starter.go
+  s_77970aad9a84df::t_00bfc1cf667fb5 38
+  s_f1c0f3d736a63b::t_ec1e6f7a82cffe 45-50
+starter/starter-gorm-mysql/USAGE_CN.md
+  s_9aa639fcd537a2::t_5d673a3f9b11fd 127,151,231
+log/go.sum
+  s_77970aad9a84df::t_be6b0a6762e0d4 3-4
+starter/starter-lock-redis/example/docker-compose.yml
+  s_3a423b764be92d::t_410b2d970ef697 9-18
+starter/starter-gorm-sqlserver/example/main.go
+  s_3a423b764be92d::t_c302d63a921f05 17-19,23,25,32,34,37-38,57,59,63-69,71-72,75,78-79,81-82,84-85,88-89,92-93,96,99-100,103,106-107,110,112-113,115,117-118,121-139,141-142,144-149,152-173,181
+starter/starter-mongodb/example/conf/app.properties
+  s_3a423b764be92d::t_1434c3aaffb3f7 1-2,11,16-24
+starter/starter-otel/USAGE_CN.md
+  s_9aa639fcd537a2::t_3e878560809b6d 320,389,393,426
+starter/starter-governance-nacos/example/wiring_test.go
+  s_9aa639fcd537a2::t_2fc9c47de4a88a 1-32
+starter/experimental/starter-thrift/example/go.sum
+  s_3a423b764be92d::t_34e81ee9bfb23c 1-2,4-140
+starter/experimental/starter-transaction-seata-gorm/example/wiring_test.go
+  s_9aa639fcd537a2::t_b5bcd283307d60 1-32
+starter/starter-mqtt/schema.json
+  s_9aa639fcd537a2::t_5205a0b702c1cd 3-4,6,9-108,110-112,115-262,265-266
+starter/experimental/starter-webhook/schema.json
+  s_9aa639fcd537a2::t_96ecd3901b79c8 3-23,25-30
+starter/starter-bigcache/example/go.sum
+  s_3a423b764be92d::t_c0606f5c3c8a51 2-138
+starter/experimental/starter-transaction-at-gorm/example/wiring_test.go
+  s_9aa639fcd537a2::t_a760c5f438d767 1-32
+starter/starter-governance-etcd/README_CN.md
+  s_77970aad9a84df::t_636daec13b86d4 5-8,10-11,13,15,17-20,30,36,38,41-42,45,47,49-50,53-58,61-62,65-74,78,82-84,86-92
+cloud/governance/controlplane/fault/center_test.go
+  s_77970aad9a84df::t_6c3dde2f259362 88
+starter/starter-nats/example/wiring_test.go
+  s_9aa639fcd537a2::t_ef71b10d75d433 1-32
+starter/starter-websocket-coder/example/wiring_test.go
+  s_9aa639fcd537a2::t_fe67fc1c9b242f 1-32
+starter/experimental/starter-trpc/example/conf/app.properties
+  s_3a423b764be92d::t_72a1441bd6765f 24-32
+starter/starter-gorm-sqlserver/example/docker-compose.yml
+  s_3a423b764be92d::t_db52a39be6d432 20-29
+cloud/governance/controlplane/ratelimit/center_test.go
+  s_77970aad9a84df::t_2f71479a4b472d 95,100
+starter/experimental/starter-webhook/example/wiring_test.go
+  s_9aa639fcd537a2::t_d8e8b88c5f6bb1 1-32
+starter/experimental/starter-go-zero/rest/example/conf/app-otel.properties
+  s_3a423b764be92d::t_09f4bf7410505d 1-2
+starter/starter-rocketmq/USAGE.md
+  s_9aa639fcd537a2::t_2cbacd596b8aaa 129,153,365
+starter/experimental/starter-transaction-tcc/example/go.mod
+  s_3a423b764be92d::t_98fcf73dee550e 14,16,21,23,26,28-32,38,40-47,49-50,52-53,56,58-62,67-81
+cloud/experimental/transaction/tcc/README.md
+  s_9aa639fcd537a2::t_d3ad8b35f60ca2 39,44
+starter/starter-gorm-postgres/example/go.mod
+  s_3a423b764be92d::t_59689c1e6fd56a 5-13,17,19,22,25,27-31,36,38-42,50,52-59,61-62,64-65,68-69,72-75,77,80-88
+cloud/experimental/transaction/tcc/global.go
+  s_0d9acc554a271e::t_9a4e8d49601227 22-23,25-29,31,37,41-42,46
+starter/experimental/starter-transaction-tcc/example/docker-compose.yml
+  s_3a423b764be92d::t_62bbd88b8277bd 4-5,9-10
+starter/starter-gorm-sqlserver/example/governance.go
+  s_3a423b764be92d::t_dba0b0357f1144 1-34
+starter/experimental/starter-go-zero/rest/example/go.sum
+  s_3a423b764be92d::t_b0030107e4c9fd 1-2,4-6,8,10,12-14,16-19,21,23,25,27,29,31-33,35,37,39,41-43,45,47,49,51-53,55,57,59,61-63,65,67,69,71,73,75-77,79,81,83-87,89-91,93,95,97,99-101,103-105,107-111,113,115,117-121,123,125,127-129,131,133,135,137,139,141,143-147,149,151,153,155,157,159,161,163-164,166,168,170,172,174,176
+starter/starter-mongodb/example/check.sh
+  s_3a423b764be92d::t_c88cf4e244ad28 3-4,9-10,13-15
+cloud/governance/controlplane/circuitbreaker/starter.go
+  s_77970aad9a84df::t_85074aa4e180be 32,40
+starter/starter-redigo/example/conf/ratelimit.properties
+  s_3a423b764be92d::t_14fa60d235a6d3 1,3-9
+starter/starter-gin/fault_class_test.go
+  s_9aa639fcd537a2::t_8a421dda127275 73
+starter/starter-mqtt/example/go.sum
+  s_3a423b764be92d::t_9b548c0f907a33 1-33,35-119,121-142
+starter/starter-otel/README_CN.md
+  s_9aa639fcd537a2::t_0f06c79ea8b137 125
+starter/experimental/starter-gateway/example/main.go
+  s_3a423b764be92d::t_6da9f288b8063d 17-20,36,38-39,42-46,52,54,58,72-78,80,84,86,89-90,92-96,98-101,105,118-129,141
+starter/experimental/starter-go-zero/zrpc/example/conf/app-otel.properties
+  s_3a423b764be92d::t_6db648076a53af 1-2
+starter/experimental/starter-grpc-server/example/go.sum
+  s_3a423b764be92d::t_22e8bbf397db32 1-8,10-19,21,23,25,27,29-73,75-77,79-95,97-99,101,103,105-115,117,119,121,123-125,127,129,131-138
+starter/experimental/starter-go-zero/zrpc/example/conf/app.properties
+  s_3a423b764be92d::t_c629b81c3dd8ea 16-24
+gs/gs-schema/README.md
+  s_9aa639fcd537a2::t_967032f9c903fd 1,3-4,9,11-14,31-33,35,37,40,43-45,48-58,66-68,92-93,99-108
+  s_77970aad9a84df::t_da649e0e543126 5-6,17-20,22,24-27,29,59-64,71-74,77-91,94-97,109-111
+  s_77970aad9a84df::t_34c15e69337791 75
+  s_9aa639fcd537a2::t_e94d077c403d53 69-70
+  s_f1c0f3d736a63b::t_257a9ec6b5d274 7,16,28,76,98
+starter/experimental/starter-transaction-saga/USAGE_CN.md
+  s_9aa639fcd537a2::t_0b6e4465ef7192 201,204,240,255,300,303-304,332,334,336,361
+starter/starter-bigcache/USAGE_CN.md
+  s_9aa639fcd537a2::t_b9753d8680335f 332-333,339,347
+starter/starter-gorm-clickhouse/example/docker-compose.yml
+  s_3a423b764be92d::t_3877300fb6f265 17-26
+starter/starter-actuator/example/wiring_test.go
+  s_9aa639fcd537a2::t_205cc48f1a8cc6 4-5,9-12
+starter/starter-gin/USAGE.md
+  s_9aa639fcd537a2::t_b54651b011068a 129,145,292
+contrib/dubbo-go/dubbo/wiring_test.go
+  s_9aa639fcd537a2::t_ce4871adbd4ea5 1-32
+starter/experimental/starter-grpc-server/USAGE.md
+  s_9aa639fcd537a2::t_89cc5119c913fc 139,333
+starter/experimental/starter-goframe/http/example/conf/app.properties
+  s_3a423b764be92d::t_aa04e98ac3951f 12-20
+starter/starter-gin/example/go.mod
+  s_3a423b764be92d::t_15763e9d390282 5-12,15-16,18,21-22,24-25,27-28,30-31,37-39,41,44,48-49,51-55,58-60,63-65,67-83,86,90-92,94-104
+cloud/governance/controlplane/admission/center_test.go
+  s_77970aad9a84df::t_d7ed44a05d516a 86,88
+starter/starter-kafka/example/go.sum
+  s_3a423b764be92d::t_48cd415549f600 1-146
+starter/experimental/starter-batch-redis/schema.json
+  s_9aa639fcd537a2::t_c1e14a26d9f20f 7-8,11-12,16-18,21-23,25-34
+starter/starter-redigo/example-load/wiring_test.go
+  s_9aa639fcd537a2::t_9bbe639fda5d17 1-32
+starter/experimental/starter-trpc/schema.json
+  s_9aa639fcd537a2::t_3c84669b44f38c 5-6,9-12,14-21,23-26,30,32-37,39,41-46,48-49,51-58,60-66
+starter/experimental/starter-transaction-gorm/README_CN.md
+  s_0d9acc554a271e::t_7f37bfea755a56 1,5-11,14-15,20,34,38-40,44,46-47,50-52,58-64,72-75,79,83-88,90-92
+starter/starter-gorm-mysql/example/go.sum
+  s_3a423b764be92d::t_d4c2b903bd94dc 1-2,4-6,8-10,12,14,16,18-21,23,25-29,31,33,35-37,39,41,43-45,47,49-51,53,55-57,59,61-71,73,75,77,79,81,83,85-87,89-105,107-109,111,113,115-121,123,125-127,129,131-142,144,146,148-150,152,154
+starter/starter-gorm-postgres/example/conf/app.properties
+  s_3a423b764be92d::t_9410a44e21c3a8 1-3,24,33-41
+contrib/observability-gorm/runner.go
+  s_9aa639fcd537a2::t_099efd13cac638 24,44
+starter/starter-redigo/example/README.md
+  s_3a423b764be92d::t_aed949bfc067f7 3-4,8-12,14-25,29-30,33,37,40-42,44-50,59-61
+starter/experimental/starter-session-redis/schema.json
+  s_9aa639fcd537a2::t_1c79177b911d8e 3-13,15-20
+starter/experimental/starter-oauth2-client/example/observability.go
+  s_3a423b764be92d::t_2a976d42a50d67 1-54
+starter/starter-http-client/example/wiring_test.go
+  s_9aa639fcd537a2::t_d30c45809a22d8 1-32
+cloud/experimental/transaction/DESIGN.md
+  s_9aa639fcd537a2::t_25ba407893a291 62-64
+starter/starter-discovery-nacos/example/wiring_test.go
+  s_9aa639fcd537a2::t_ca589c3b83b296 1-32
+starter/experimental/starter-transaction-tcc/example/main.go
+  s_3a423b764be92d::t_1dd4fa01a67fcc 188
+starter/starter-scheduler/example/wiring_test.go
+  s_9aa639fcd537a2::t_b668b318c6c0d0 1-32
+starter/experimental/starter-go-zero/rest/example/main.go
+  s_3a423b764be92d::t_996ae6c06db07c 72
+starter/experimental/starter-security-jwt/example/wiring_test.go
+  s_9aa639fcd537a2::t_1ab63a58933afd 1-32
+starter/experimental/starter-admin-ui/example/main.go
+  s_77970aad9a84df::t_919b514f4954b9 76-79
+  s_77970aad9a84df::t_ef1a8c8f34066d 37-40,72-75,80-83,130,148-150,166-169,171
+cloud/experimental/transaction/coordinator.go
+  s_9aa639fcd537a2::t_d92a85e767721e 134,136,142,144,160,162,166,174-175,177,250,277,280,283,290-298
+gs/gs-schema/go.mod
+  s_9aa639fcd537a2::t_5b3394ead78b3e 1,3,5-10
+starter/starter-kafka/example/go.mod
+  s_3a423b764be92d::t_6f72e7d9dcb132 5-11,14-82
+starter/starter-governance-etcd/example/main.go
+  s_77970aad9a84df::t_7b4490fb19bcc4 17-21,34,36-37,50,53,91,95-100,105,113-120,123-124,128-132,135-137,141,152-155,160
+starter/experimental/starter-kitex/example/conf/app-otel.properties
+  s_3a423b764be92d::t_7c4f96daad5fb5 1-6
+starter/starter-pulsar/example/conf/app.properties
+  s_3a423b764be92d::t_967893fbfa6786 1-2,16-17,19-23
+starter/experimental/starter-transaction-at-gorm/example/main.go
+  s_3a423b764be92d::t_39fccc18d611aa 242
+starter/starter-discovery-etcd/starter.go
+  s_77970aad9a84df::t_fbf9d42b8a4ec5 55
+  s_9aa639fcd537a2::t_2c807abdca3272 82
+  s_f1c0f3d736a63b::t_83ab85fb75346a 62-67
+starter/starter-redigo/example/docker-compose.yml
+  s_3a423b764be92d::t_e8e08efdd5d415 1-4,11-20
+starter/starter-gin/example/conf/admission.properties
+  s_3a423b764be92d::t_1375ed37642e02 1-8
+spring/starter/component.go
+  s_77970aad9a84df::t_24584452248e21 17,34-40,42-56,59,62-64,71-94,97-107,110-118,120-122,124-125,127-128,130-131,133-134,136-137,143-144,146-147,149-150,152,154,156-158,160-161,163,167-170,172,176-178,180-186,195,197-199,201-209,220,222-227
+  s_f1c0f3d736a63b::t_d9e9ec6593aeff 19,21-27,29-33,41,57-58,67-70,140-141,145,159,171,179,190-194,196,200,212-219,221
+starter/starter-rabbitmq/example/go.sum
+  s_3a423b764be92d::t_40298a6a9cdd6d 1-61,63-109,111-140
+starter/starter-cassandra/schema.json
+  s_9aa639fcd537a2::t_8eeb60beba8e7f 3-34,36-66,69-98,100-139,141-146,148-150
+starter/starter-scheduler/USAGE.md
+  s_9aa639fcd537a2::t_246dbe22bcb4b4 147,190
+starter/experimental/starter-oauth2-client/starter.go
+  s_77970aad9a84df::t_62d171fc60f079 29
+  s_f1c0f3d736a63b::t_3308bd2aa36de6 35-40
+cloud/governance/controlplane/ratelimit/center.go
+  s_77970aad9a84df::t_1fc1da468c0722 30-31,55-57,69-70,73-75,95-127
+starter/starter-rabbitmq/example/go.mod
+  s_3a423b764be92d::t_febb6aa8c67b23 5-78
+cloud/actuator/components/components.go
+  s_f1c0f3d736a63b::t_f1fdfa90812fec 18,43
+  s_77970aad9a84df::t_7982e836bd8988 45-49,61-65
+  s_77970aad9a84df::t_4863a92742aab4 1-17,19-42,44,50-60,66-87
+starter/starter-kafka/example/check.sh
+  s_3a423b764be92d::t_04ffadc5d2ea49 3-4,9-10,17-19
+log/slog_test.go
+  s_77970aad9a84df::t_977f0c6f99916f 17,20,22-23,25,27,30-39,42-47,50-58,60,63-72,75-80,82-87,89-92,95,97-107,109-110,112-116,118-122,125-136,140-147,149-158,160-176,178-181
+starter/starter-pprof/example/wiring_test.go
+  s_9aa639fcd537a2::t_79a1d2cce1b0c5 1-32
+starter/starter-gin/example/conf/app-otel.properties
+  s_3a423b764be92d::t_f9c25d9490f2e5 1-6
+scripts/check-all.sh
+  s_9aa639fcd537a2::t_e2a933f0e0bd58 37
+starter/experimental/starter-goframe/tcp/schema.json
+  s_77970aad9a84df::t_54cc758eb6fdce 5-6,10-12,15-20,23,26-27,29-30,32-37
+starter/starter-lock-redis/starter.go
+  s_77970aad9a84df::t_f9b8e965d71b24 47
+  s_f1c0f3d736a63b::t_3ee266585d5832 52-59
+starter/starter-redigo/example/governance.go
+  s_3a423b764be92d::t_dd2c6fc3fd05e5 1-41
+starter/experimental/starter-gateway/example/conf/app.properties
+  s_3a423b764be92d::t_e66f384059f6f4 1-2,4,9-17
+starter/starter-actuator/USAGE.md
+  s_77970aad9a84df::t_288fe1ff4af19e 185
+  s_f1c0f3d736a63b::t_f10433071d8af8 184
+starter/experimental/starter-mail/example/go.sum
+  s_3a423b764be92d::t_a65964f560f2d9 17-18,37,72-73,116-117,121,125
+starter/experimental/starter-goframe/http/example/observability.go
+  s_3a423b764be92d::t_c4cab7123d9108 1-51
+starter/starter-lock-k8s/example/wiring_test.go
+  s_9aa639fcd537a2::t_f4b91077d955fe 1-32
+starter/starter-nats/starter.go
+  s_f1c0f3d736a63b::t_869ee02f047717 43-50
+  s_77970aad9a84df::t_2be0017069e98c 29
+starter/starter-pprof/schema.json
+  s_9aa639fcd537a2::t_b4691fc9dadd07 5-11,14-16,19-21,23-26
+spring/gs/app.go
+  s_9aa639fcd537a2::t_8547005b47c878 139-167
+starter/starter-cassandra/example/wiring_test.go
+  s_9aa639fcd537a2::t_59453b570da55c 1-32
+cloud/cache/README_CN.md
+  s_8bb1d1ef08c8b9::t_aff13b1b92ef53 58-77
+cloud/observability/example-otel/wiring_test.go
+  s_9aa639fcd537a2::t_54027af72ae562 1-32
+starter/experimental/starter-transaction-saga/recovery.go
+  s_0d9acc554a271e::t_5690ddaa29127a 28-29,33-34,50,55-58
+starter/starter-rabbitmq/example/conf/app.properties
+  s_3a423b764be92d::t_a1c5492159ea43 1-2,5-13
+starter/experimental/starter-hertz/example/wiring_test.go
+  s_9aa639fcd537a2::t_9574bdeeb7c1a9 1-32
+starter/experimental/starter-oauth2-server/starter.go
+  s_77970aad9a84df::t_721dc1eb061fa6 21
+  s_f1c0f3d736a63b::t_10d24aa484e474 25-30
+  s_9aa639fcd537a2::t_50c8508bae8220 41
+starter/experimental/starter-transaction-tcc/example/wiring_test.go
+  s_9aa639fcd537a2::t_fc93d679355a7e 1-32
+starter/starter-pulsar/example/docker-compose.yml
+  s_3a423b764be92d::t_959cbe3535d4df 11-20
+starter/experimental/starter-transaction-saga/USAGE.md
+  s_9aa639fcd537a2::t_0da28f0b190d5e 206,209,245,261,307,310-311,340,342,344,370
+starter/experimental/starter-s3/schema.json
+  s_9aa639fcd537a2::t_e353e6f0a01bbf 3-90,92-113,115-122
+starter/starter-http-client/example/conf/app.properties
+  s_3a423b764be92d::t_f9b3073e9c838c 30-38
+starter/starter-echo/example/wiring_test.go
+  s_9aa639fcd537a2::t_a89ca38514c593 1-32
+starter/starter-gorm-sqlserver/example/wiring_test.go
+  s_9aa639fcd537a2::t_c112a316706295 1-32
+starter/experimental/starter-hertz/example/docker-compose.yml
+  s_3a423b764be92d::t_aa1ec5d30c2c72 1-2,6-7,11-12
+starter/experimental/starter-hertz/USAGE_CN.md
+  s_9aa639fcd537a2::t_2ef2853544dab8 141,169,304
+cloud/governance/controlplane/fault/center.go
+  s_77970aad9a84df::t_fdad2e502a4cf6 55-56,91-93,115-116,119-121,153-185
+starter/experimental/starter-transaction-at-gorm/schema.json
+  s_9aa639fcd537a2::t_df2d4860f3adf3 5-7,10-12,14-17
+starter/experimental/starter-swagger/starter.go
+  s_77970aad9a84df::t_60b11de027ed74 22
+  s_f1c0f3d736a63b::t_5eb132c752d073 26-31
+starter/experimental/starter-go-zero/rest/example/wiring_test.go
+  s_9aa639fcd537a2::t_6fada5fdf7ffba 1-32
+starter/starter-gorm-postgres/example/check.sh
+  s_3a423b764be92d::t_f960fbb51ed9f9 3-4,9-10,16-18
+starter/experimental/starter-neo4j/example/check.sh
+  s_3a423b764be92d::t_0d710a4d782df4 3-4,9-10,15,19-21
+starter/starter-rabbitmq/starter.go
+  s_f1c0f3d736a63b::t_ded0b47632098c 43-50
+  s_77970aad9a84df::t_baf2346c89b664 29
+starter/starter-gorm/observe/plugin.go
+  s_3a423b764be92d::t_07cdc98801cc3a 37-38,129-156
+starter/experimental/starter-transaction-gorm/starter.go
+  s_0d9acc554a271e::t_0cb3a1ff5d7a29 17-20,22-24,26-30,32-37,56-61,65-72,74,76-77,80
+  s_77970aad9a84df::t_d51e363998e727 45
+  s_f1c0f3d736a63b::t_0e9f08e1aae3e1 50-55
+cloud/governance/capability/source/source_test.go
+  s_77970aad9a84df::t_17eacb6cf77493 58,63,65,69,81,84,92,95,106,109
+starter/starter-gorm-clickhouse/example/conf/app-otel.properties
+  s_3a423b764be92d::t_9e9c3b0ff45608 1-6
+starter/starter-gin/example/check.sh
+  s_3a423b764be92d::t_c7ccfd18b5cfff 3-8,13,15-17
+starter/experimental/starter-grpc-server/schema.json
+  s_9aa639fcd537a2::t_569a40a79d3b6f 5,9,11,13-20,24-25,27,29-30,32,34-35,37,39-40,42,44,50-51,53-66,70,73-74,76-77,79,82-83,85-86,88-123,125-130
+starter/experimental/starter-transaction-gorm/README.md
+  s_0d9acc554a271e::t_34f58b9d398f52 1,5-8,10-14,16-21,24,27,29,32,38,42-44,48,50-51,54-56,60-69,71-72,76-81,85,87,89-96,98-101
+starter/experimental/starter-trpc/USAGE.md
+  s_9aa639fcd537a2::t_f7704f727cf3fb 120,301
+starter/starter-mqtt/starter.go
+  s_77970aad9a84df::t_9e44a69ab30aa6 29
+  s_f1c0f3d736a63b::t_5c99e7433ed1ff 43-50
+starter/experimental/starter-oauth2-resource-server/example/wiring_test.go
+  s_9aa639fcd537a2::t_7976ec0de0f701 1-32
+cloud/experimental/session/example/wiring_test.go
+  s_9aa639fcd537a2::t_f49dbf9f815924 16,20-21,25-31
+starter/experimental/starter-oauth2-client/example/go.mod
+  s_3a423b764be92d::t_468d0b4ea00192 14,16-17,19-23,25,28,30-34,40-57,60,62-66,69-85
+starter/experimental/starter-neo4j/example/wiring_test.go
+  s_9aa639fcd537a2::t_a3644fe4b4b3a9 1-32
+starter/experimental/starter-transaction-tcc/README_CN.md
+  s_9aa639fcd537a2::t_10c22394cd7aac 49,126-135
+starter/starter-gorm-sqlserver/USAGE.md
+  s_9aa639fcd537a2::t_5eb346cd690b53 321
+starter/experimental/starter-thrift/schema.json
+  s_9aa639fcd537a2::t_0a1944a4665940 5,8-10,13,15,17-20,24,27-28,30-31,33,36-37,39-40,42-85,87-92
+starter/starter-http-client/example/check.sh
+  s_3a423b764be92d::t_e6cc734467aec0 5,7-9
+starter/starter-otel/example/wiring_test.go
+  s_9aa639fcd537a2::t_e0aae1898a5c24 1-32
+starter/experimental/starter-admin-ui/starter_test.go
+  s_77970aad9a84df::t_99110da090df35 20,24,85-122
+starter/starter-pulsar/example/wiring_test.go
+  s_9aa639fcd537a2::t_246a0c5b2fc9c3 1-32
+starter/experimental/starter-transaction-saga/starter_test.go
+  s_0d9acc554a271e::t_bbcee3b9c0c8a6 53-60,82,84
+starter/starter-ratelimit-redis/starter.go
+  s_f1c0f3d736a63b::t_5c907f4ac9a066 63-68
+  s_77970aad9a84df::t_3b0b34456bb608 58
+starter/starter-kafka/example/conf/ratelimit.properties
+  s_3a423b764be92d::t_ffd22ba8dbcbf2 1,3-4
+starter/starter-governance-sentinel/example/wiring_test.go
+  s_9aa639fcd537a2::t_a913a9a63f9494 1-32
+starter/experimental/starter-trpc/example/go.mod
+  s_3a423b764be92d::t_196287fe0d45bd 15,17-18,21-22,26,28,39,44-48,54,58-73,78,85-87,93-108
+starter/starter-rocketmq/starter.go
+  s_77970aad9a84df::t_a2f9d6bea09d88 29
+  s_f1c0f3d736a63b::t_f6c3acd4a62f6d 40-47
+cloud/governance/capability/source/file_test.go
+  s_77970aad9a84df::t_8069df8e09bc0b 67,69,71,104,198
+starter/experimental/starter-transaction-gorm/schema.json
+  s_0d9acc554a271e::t_3b6ba7957f7ba9 3,5
+  s_9aa639fcd537a2::t_02a76ed43820de 4
+starter/starter-mongodb/USAGE_CN.md
+  s_9aa639fcd537a2::t_84587ac67924be 148,158,355
+starter/starter-mqtt/example/check.sh
+  s_3a423b764be92d::t_8a3bbcdbcf754c 3-4,9-10,14-16
+starter/starter-gin/schema.json
+  s_9aa639fcd537a2::t_766b7ed9e5a48e 5,11-12,15-16,18-24,30-41,43,48-49,53-55,57-58,60-65,67-68,73-74,76-78,80,84,90,92,96-100,106,109,111,113-119,124-125,128-129,132-142,144-145,147,150-151,153-155,157-158,163-164,168-169,174-175,177-179,182,184,187-188,190-191,193-196,198-199,201-238,240-246,248-253
+starter/starter-nats/example/go.mod
+  s_3a423b764be92d::t_e189b57886363d 5-12,15-26,28-30,33-61,63-64,67-81
+starter/starter-gorm-sqlite/schema.json
+  s_9aa639fcd537a2::t_3ab62c2777d762 4-18,20-32,36-37,39-42,44-69
+starter/starter-config-nacos/example/wiring_test.go
+  s_9aa639fcd537a2::t_d431e7c9b5521b 1-32
+starter/starter-gorm-sqlserver/example/conf/ratelimit.properties
+  s_3a423b764be92d::t_95312f7e7a31ee 1-2,4
+starter/experimental/starter-kitex/USAGE.md
+  s_9aa639fcd537a2::t_21336843dd592e 295
+starter/experimental/starter-transaction-tcc/example/check.sh
+  s_3a423b764be92d::t_84a9f584802a78 5,7-9
+starter/starter-gorm-sqlserver/example/conf/app-otel.properties
+  s_3a423b764be92d::t_f1e315fd45d617 1-6
+starter/starter-lock-etcd/example/conf/app-otel.properties
+  s_3a423b764be92d::t_759e22a02af58a 1-6
+starter/experimental/starter-neo4j/starter.go
+  s_77970aad9a84df::t_a72044af5feffc 27
+  s_f1c0f3d736a63b::t_688753c75a6784 33-38
+cloud/experimental/transaction/tcc/tcc_test.go
+  s_0d9acc554a271e::t_3925d50e1f6fc3 25,134,136-142,157,163,165,167,169-170,172,191,202,217-224,308,329,331,338-341
+starter/starter-rocketmq/example/check.sh
+  s_3a423b764be92d::t_d7026d8b397ccd 3-4,9-10,46-48
+cloud/experimental/transaction/transaction.go
+  s_9aa639fcd537a2::t_756cb8132d0314 18-20,45-46,236
+starter/experimental/starter-mail/example/main.go
+  s_3a423b764be92d::t_7559046829caa3 86
+starter/starter-gorm-clickhouse/schema.json
+  s_9aa639fcd537a2::t_b7c0e1a408b8c9 6-17,21-22,25,27,29-32,34-37,41-42,44-47,49-57,60-62,64-67,69-72,76-77,79-122,124-126
+starter/starter-mqtt/example/go.mod
+  s_3a423b764be92d::t_7d0275ceb67c9a 5-79
+starter/starter-gorm-clickhouse/USAGE.md
+  s_9aa639fcd537a2::t_7853967c0d6266 326
+starter/experimental/starter-thrift/example/docker-compose.yml
+  s_3a423b764be92d::t_d26d86eb51377e 1-12
+cloud/experimental/transaction/transaction_test.go
+  s_9aa639fcd537a2::t_4c8762f0c823fa 182-183,192,194,278,282,285-287,304-305,308,311-312,314,317,320,323-325,327,329-338,345-352,375,377,392,452,454,456,458,473-476,478-480,492-494
+starter/starter-mqtt/example/main.go
+  s_3a423b764be92d::t_6ef9bf9721210d 22,32,34-35,114-135
+  s_9aa639fcd537a2::t_d8336304600eb2 59-60,62-63,65,67-70
+starter/starter-gorm-postgres/example/go.sum
+  s_3a423b764be92d::t_f73fd31c058ef8 2-4,6-8,10-11,13,15,17-20,22,24-26,28,30,32-42,44,46,48-50,52,54-56,58,60-62,64-65,67-77,79,81,83,85-88,90,92,94-96,98-114,116-118,120,122,124-130,132,134-138,140,142-153,155,157-158,160-162,164,166
+starter/starter-elasticsearch/example/conf/app.properties
+  s_3a423b764be92d::t_fe6e83ad17340f 1-2,8,14-21
+starter/experimental/starter-hertz/starter.go
+  s_77970aad9a84df::t_b64ad1c476b32d 29
+  s_f1c0f3d736a63b::t_c2d0e1128848b8 34-39
+starter/experimental/starter-transaction-tcc/USAGE.md
+  s_9aa639fcd537a2::t_a4bcaeaf6dd4bc 195-196,242,258-261,306,308-310,338-356,389,407-408,413-414
+  s_9aa639fcd537a2::t_4baf4a66bd96d0 207
+starter/experimental/starter-grpc-server/example/check.sh
+  s_3a423b764be92d::t_1045bcd3631508 5,7-9
+starter/starter-discovery-k8s/starter.go
+  s_f1c0f3d736a63b::t_c57a22aeae66e1 32-37
+  s_77970aad9a84df::t_e7565dda7f026c 26
+starter/starter-echo/example/main.go
+  s_3a423b764be92d::t_9f4f1d9b6e44b3 17-30,41-42,47,49-50,60-61,69,72,75-77,82,88,94,97-100,105,107,110-115,117-128,130,132,134,138,141,144,147,150-151,154,157,160-163,165-194,196-201,203-216,220,223-252
+starter/starter-echo/example/go.mod
+  s_3a423b764be92d::t_3df68cb28b1a4a 5-12,15-27,29,32-41,44-64,66,70-85
+starter/starter-gorm-clickhouse/example/main.go
+  s_3a423b764be92d::t_78c6ff89ed2903 17-20,24,26,33,35,38-39,59,61,65-71,73-74,77,80-81,83-84,86-87,90-91,94-95,98,105-106,109-110,113,115-116,118,120-121,124-139,141-142,144-145,147-152,155-176,184
+starter/starter-lock-etcd/example/go.mod
+  s_3a423b764be92d::t_e7662c3fc3e61c 13,15,17-18,22-23,26,29,31-35,40,42-44,46,48-55,58,60-63,66,68-72,80-94
+cloud/experimental/loadtest/example/wiring_test.go
+  s_9aa639fcd537a2::t_48ef468b41f620 17,19-32
+starter/experimental/starter-transaction-gorm/USAGE_CN.md
+  s_9aa639fcd537a2::t_462e4606097da7 1,5,8-9,11-15,22,41,56,90,137,152,163,170,172,176,190-191,193,195,203,221,225,235-236,248-250,254,260-261,279,288-289,292,295,312
+starter/starter-gorm-postgres/example/docker-compose.yml
+  s_3a423b764be92d::t_0c9ea6d62da5c0 15-24
+starter/experimental/starter-hertz/example/conf/app-otel.properties
+  s_3a423b764be92d::t_a117ce1ff46303 1-6
+starter/experimental/starter-hertz/example/conf/app.properties
+  s_3a423b764be92d::t_ca337e52cdfb46 1,8,12-13,15-25
+log/log_event.go
+  s_77970aad9a84df::t_d8e718b038862e 30-34,48-51,60-61,72
+starter/experimental/starter-casbin/schema.json
+  s_9aa639fcd537a2::t_688d7f881323d8 3-28,30-35
+cloud/governance/dataplane/inbound/render.go
+  s_9aa639fcd537a2::t_808db98a4c6465 17,21-23,26-40,43-46,49-50
+starter/starter-redigo/example/driver.go
+  s_3a423b764be92d::t_3a90bb807d7328 20,22-24,26,29-33,35-39,42-47,50-56,58-60
+starter/starter-echo/starter.go
+  s_f1c0f3d736a63b::t_6084a222d427e2 35-42
+  s_77970aad9a84df::t_c575a74dba17ad 30
+starter/starter-redigo/example/main.go
+  s_3a423b764be92d::t_4d0c86d446627c 17-31,36,38,46,50-53,56-58,65,67-69,72,74-90,93-95,97,99,102-104,107-109,113,116-118,120-121,123,125,127,129-130,139,141,144,146-147,149,152-162,164-166,168-206,208-217,219-225,229,232-250
+starter/experimental/starter-swagger/example/wiring_test.go
+  s_9aa639fcd537a2::t_4f5e6ea66448a0 1-32
+starter/experimental/starter-go-zero/zrpc/example/go.mod
+  s_3a423b764be92d::t_1742171e3b0b61 8-71,73-83,85-95,97,99,101-102,105-135
+cloud/governance/controlplane/loadbalance/center_test.go
+  s_77970aad9a84df::t_bfba4afb73e2bc 131,134,139-188
+starter/experimental/starter-neo4j/USAGE.md
+  s_9aa639fcd537a2::t_ac81d289cfe61c 417
+starter/experimental/starter-session-redis/starter.go
+  s_77970aad9a84df::t_67837c7fc6aed4 54
+  s_f1c0f3d736a63b::t_27276dce749152 60-65
+starter/experimental/starter-oauth2-client/example/main.go
+  s_3a423b764be92d::t_5cbff977cffc94 194
+starter/experimental/starter-goframe/grpc/example/conf/app.properties
+  s_3a423b764be92d::t_48e836f0e9038d 10-18
+starter/experimental/starter-oauth2-resource-server/starter.go
+  s_77970aad9a84df::t_f1123ea8d2566a 26
+  s_f1c0f3d736a63b::t_129694350108b2 32-37
+starter/starter-bigcache/example/observability.go
+  s_3a423b764be92d::t_c95d99769cd411 20-27,30-48,50-54
+starter/experimental/starter-neo4j/example/go.mod
+  s_3a423b764be92d::t_7e6e6324dcf722 6,10-12,17,19,27,30,32-36,43,45-52,55,57-58,61,63-67,71-79
+starter/experimental/starter-transaction-at-gorm/example/go.sum
+  s_3a423b764be92d::t_50754ed5375747 2-4,6-8,10,12,14,16-19,21,23-25,27,29,31-33,35,37,39-41,43,45-47,49,51-53,55,57-67,69,71,73,75,77,79,81-83,85-101,103-105,107,109,111-117,119,121-123,125,127-138,140,142,144,146,148
+starter/experimental/starter-go-zero/zrpc/example/main.go
+  s_3a423b764be92d::t_cacc60119b9400 73
+starter/starter-elasticsearch/example/main.go
+  s_3a423b764be92d::t_f8044a7feceac5 17-19,24,35,38,40-41,45,71,73,77-81,83-86,90-92,94,98,100,105,109-111,113,118,120-121,123-144,146-150,152-157,159-161,163,165-174,177-180,188
+cloud/governance/controlplane/circuitbreaker/center.go
+  s_77970aad9a84df::t_df177aa2ef98fc 32-33,57-59,71-72,75-77,97-129
+starter/starter-kafka/example/wiring_test.go
+  s_9aa639fcd537a2::t_8005333d8b6a81 1-32
+cloud/actuator/governance/governance_test.go
+  s_77970aad9a84df::t_04f3bc302a0d63 1-88
+cloud/governance/capability/source/file.go
+  s_77970aad9a84df::t_bad4a1520f1174 80,84-86,153,158,165,169-171,175,177-181
+starter/starter-kafka/example/conf/app.properties
+  s_3a423b764be92d::t_9fd47e2d7af1f7 1-2,12-19
+starter/experimental/starter-mail/example/conf/app.properties
+  s_3a423b764be92d::t_78a662cda97722 13-22
+starter/starter-lock-consul/example/go.sum
+  s_3a423b764be92d::t_93bcc3cebdca5a 1-5,7-18,20-23,25-29,31,33-38,40-45,47,49-63,65-66,68,70-118,120-126,128-130,132-134,136-169,171-176,178-201,203-208,210,212,214-222,224-225,227,229-231,233-249,251-253,255,257,259-261,263-265,267-270,272-305,307-331,333-337,339,341
+starter/starter-discovery-etcd/example/wiring_test.go
+  s_9aa639fcd537a2::t_c33fd1ce19942e 1-32
+starter/experimental/starter-transaction-gorm/go.mod
+  s_9aa639fcd537a2::t_eb8453abb1a4b9 1
+starter/experimental/starter-transaction-tcc/example/conf/app-otel.properties
+  s_3a423b764be92d::t_540eec891ffbfa 1-6
+starter/experimental/starter-transaction-at-gorm/global_store.go
+  s_77970aad9a84df::t_9d4b2f7ea0ce4c 17,21-22,25-27,30-44,46-47,49-53,56-59,62-66,68-73,75-76,78-79,81,84-91,93-94,96,99-103,105,107,110-114,116-122,124-137,139
+starter/starter-discovery-k8s/schema.json
+  s_9aa639fcd537a2::t_637fd4df5dbd46 4-47,50-51
+starter/starter-mongodb/example/main.go
+  s_3a423b764be92d::t_7344614be46aeb 17-19,24,26,33,35,37-38,55,57,61-67,70,73,77-78,82-84,86-87,90-92,94,96-98,100-101,103-104,106-108,110,113,115,117-118,121-137,139-140,142-143,145-149,152-173,181
+starter/experimental/starter-neo4j/example/main.go
+  s_3a423b764be92d::t_c31d091cc8b907 17-19,24,26,35,38,40-41,45,73,75,79-83,85-86,88,94,101,105,111,117,121,127,129-130,132-134,136,140-154,156-173,175-184,187-190,198
+starter/experimental/starter-casbin/starter.go
+  s_f1c0f3d736a63b::t_89c6f860c71573 33-38
+  s_77970aad9a84df::t_720c9921689e77 27
+spring/gs/internal/gs_app/app.go
+  s_9aa639fcd537a2::t_a688c9149f0a4a 201-210
+starter/experimental/starter-migration-goose/example/wiring_test.go
+  s_9aa639fcd537a2::t_26d2b7c624f17d 1-32
+starter/starter-rocketmq/example/wiring_test.go
+  s_9aa639fcd537a2::t_ff79b66278cde6 1-32
+cloud/cache/cache.go
+  s_8bb1d1ef08c8b9::t_4319ee7b03774b 35,63-67,73-76,118-122
+starter/experimental/starter-trpc/example/conf/app-otel.properties
+  s_3a423b764be92d::t_2e1899e23c5094 1-6
+starter/experimental/starter-transaction-tcc/starter.go
+  s_77970aad9a84df::t_78ad7963c5af30 79
+  s_0d9acc554a271e::t_5a400d6dbf9d14 31-33,53-57,96-100,125
+  s_f1c0f3d736a63b::t_362382fd448aa0 83-88
+starter/experimental/starter-hertz/middleware.go
+  s_3a423b764be92d::t_910181bf0b3731 161,169
+  s_9aa639fcd537a2::t_36a19d16d84f3b 155,162
+starter/starter-echo/example/conf/app.properties
+  s_3a423b764be92d::t_16540bb6783aa3 1-3,6-7,10-11,23-40
+starter/starter-gorm-sqlserver/example/check.sh
+  s_3a423b764be92d::t_90f910b06d445c 3-4,9-10,12,15-17
+starter/experimental/starter-admin-ui/README.md
+  s_77970aad9a84df::t_e163f3c1125fc8 75-77,109
+starter/experimental/starter-neo4j/example/go.sum
+  s_3a423b764be92d::t_70139f635ea977 2-4,6-8,10,12,14,16,18-19,21,23-25,27,29,31-33,35-37,39,41-43,45-47,49,51,53-63,65,67,69,71,73,75,77-79,81-97,99-101,103,105,107-109,111-113,115,117-119,121-134,136,138,140
+starter/starter-gorm-postgres/schema.json
+  s_9aa639fcd537a2::t_c849ba8e061751 4-7,9-12,14-17,20-22,24,26-27,29-32,34,36-37,39,41-42,44,46-47,49-51,53-56,59-61,63-71,74-76,78-83,85-86,88-106,109-146,148-154
+starter/starter-nats/example/conf/app-otel.properties
+  s_3a423b764be92d::t_055f2bc3b7188a 1-6
+starter/starter-governance-nacos/governance_test.go
+  s_77970aad9a84df::t_2da663ad646437 26,104-114,120,122-123,128
+starter/experimental/starter-kitex/example/conf/app.properties
+  s_3a423b764be92d::t_831e7505dcf625 23-31
+starter/starter-otel/USAGE.md
+  s_9aa639fcd537a2::t_e5c5ed97916993 336,406,410,444
+cloud/governance/controlplane/loadbalance/starter.go
+  s_77970aad9a84df::t_09ce6aff71bb0a 32,40
+starter/experimental/starter-kratos/ws/starter.go
+  s_77970aad9a84df::t_1f7f7ffd2ed26e 44
+  s_f1c0f3d736a63b::t_17b7543964ca6d 51-56
+starter/starter-gin/example/governance.go
+  s_3a423b764be92d::t_061d38cf542763 1-36
+starter/starter-gorm-clickhouse/example/wiring_test.go
+  s_9aa639fcd537a2::t_671be2b164e206 1-32
+starter/starter-mqtt/example/conf/app.properties
+  s_3a423b764be92d::t_33a65442f55ae2 1-2,10-18
+starter/starter-pulsar/example/check.sh
+  s_3a423b764be92d::t_2786ce3bf34bfd 3-4,9-10,21-24
+starter/starter-lock-etcd/example/observability.go
+  s_3a423b764be92d::t_c34215c843c4ad 1-54
+starter/starter-gin/example/docker-compose.yml
+  s_3a423b764be92d::t_12db3fb9dee545 1-2,6-7,11-12
+log/plugin_layout.go
+  s_77970aad9a84df::t_2cc422ee0e5ab4 21-22,25-29,66-140,149,151,161,166,177-196,198,203-204,214
+starter/starter-governance-etcd/example/wiring_test.go
+  s_9aa639fcd537a2::t_5548c864372d6f 1-32
+cloud/cache/README.md
+  s_8bb1d1ef08c8b9::t_5cc8dcc57842b9 63-86
+starter/experimental/starter-thrift/starter.go
+  s_77970aad9a84df::t_107cb65d605e86 29
+  s_f1c0f3d736a63b::t_acb1113b38e984 34-39
+starter/starter-scheduler/example/check.sh
+  s_3a423b764be92d::t_b701b98eeacfe8 4-10
+starter/starter-otel/metric/provider.go
+  s_9aa639fcd537a2::t_8ff349885f655a 49
+starter/starter-lock-redis/example/conf/app.properties
+  s_3a423b764be92d::t_72ac42372f8d0a 20-29
+starter/starter-dubbo/example/wiring_test.go
+  s_9aa639fcd537a2::t_d12fd40c6b01b0 1-32
+starter/starter-gorm-sqlserver/example/go.sum
+  s_3a423b764be92d::t_1d01f919c92b59 1-18,20-22,24-26,28-31,33-35,37,39-42,44,46-58,60-61,63,65-77,79,81,83-86,88-90,92-94,96,98-104,106-111,113-125,127,129,131,133-144,146-147,149,151-153,155-171,173-175,177,179,181-187,189-203,205-256,258-286,288-306,308-311,313-314,316,318-321,323
+starter/starter-gorm-mysql/example/docker-compose.yml
+  s_3a423b764be92d::t_aebda2f3351c68 15-24
+cloud/cache/loader_test.go
+  s_8bb1d1ef08c8b9::t_b1763febc640f5 17,21,23-24,28,31-38,41-43,45-49,51-53,55,58-65,69-72,76-85,88-91,93-99,101-104,106-113,116-124,126-128,131-138,140-151,154-182,184-218,220-227,229,231-234,236-254,256-257,259-260,263-288,291-295,297,299-304,306-319
+starter/starter-rocketmq/schema.json
+  s_9aa639fcd537a2::t_321c37613ab7c6 3-4,6-75,79-123,127-175,177-184,187-188
+starter/starter-gorm-clickhouse/example/check.sh
+  s_3a423b764be92d::t_959f4dc62c0155 3-4,9-10,15-17
+starter/experimental/starter-oauth2-client/example/check.sh
+  s_3a423b764be92d::t_1e35e08d17f539 5,7-9
+starter/experimental/starter-transaction-tcc/recovery.go
+  s_0d9acc554a271e::t_efba9427384705 22,30,35-36,38,53,58-61
+starter/starter-lock-etcd/starter.go
+  s_f1c0f3d736a63b::t_13892c3ff1e91d 38-43
+  s_77970aad9a84df::t_5fd8e888727286 33
+  s_9aa639fcd537a2::t_313de2bc0c3274 55
+cloud/lock/example/service/service.go
+  s_9aa639fcd537a2::t_55a63aad52c72a 39
+starter/starter-governance-etcd/starter.go
+  s_77970aad9a84df::t_f951c666737fbd 42,130-131,136-141,161,185,193,196
+starter/starter-lock-redis/example/observability.go
+  s_3a423b764be92d::t_e369d9f8664864 1-54
+starter/experimental/starter-ants/schema.json
+  s_9aa639fcd537a2::t_13abd0a820551d 3-38,40-42
+starter/starter-governance-nacos/starter.go
+  s_77970aad9a84df::t_e3b80002cd7555 138-143,189,192-195
+starter/experimental/starter-goframe/http/example/conf/app-otel.properties
+  s_3a423b764be92d::t_5154d308404eb7 1-6
+starter/experimental/starter-grpc-server/example/go.mod
+  s_3a423b764be92d::t_76356510ebe24e 11-38,40-49,51-55,59,61-79
+starter/experimental/starter-ants/example/wiring_test.go
+  s_9aa639fcd537a2::t_9b9d7ff3564ae1 1-32
+starter/experimental/starter-grpc-server/example/conf/app.properties
+  s_3a423b764be92d::t_c32e5af05b990b 22-30
+starter/starter-http-client/example/observability.go
+  s_3a423b764be92d::t_2f78f4747448c8 1-54
+starter/experimental/starter-thrift/example/conf/app.properties
+  s_3a423b764be92d::t_f938b4fd3143dd 31-39
+starter/starter-actuator/example/main.go
+  s_f1c0f3d736a63b::t_654a78ab331d10 66,72
+  s_77970aad9a84df::t_0a54690f9d9c87 28,35,63-65,67-71,136-139,228-243
+  s_77970aad9a84df::t_077e993a455ef7 135,140-144
+cloud/experimental/transaction/tcc/coordinator.go
+  s_9aa639fcd537a2::t_f68d43dd4b935b 38-41,71,147,149,155-156,158,166,172-173,175,179,192,258,283,286,289,296,298,300-301,303
+starter/starter-config-apollo/example/wiring_test.go
+  s_9aa639fcd537a2::t_a76807e1aa5a66 1-32
+starter/experimental/starter-transaction-seata/starter.go
+  s_77970aad9a84df::t_f19b21de0c4772 57
+  s_f1c0f3d736a63b::t_ef107fd1097fdf 61-66
+  s_9aa639fcd537a2::t_8abbcd7c48e75d 90
+starter/experimental/starter-gateway/example/docker-compose.yml
+  s_3a423b764be92d::t_0103657575132f 1-12
+starter/starter-kafka/example/governance.go
+  s_3a423b764be92d::t_1c6c02a0911360 1-34
+starter/starter-echo/example/conf/app-otel.properties
+  s_3a423b764be92d::t_f06814407e84e3 1-8
+starter/starter-gorm-sqlserver/starter.go
+  s_f1c0f3d736a63b::t_5d2edb41e9a7d3 59-64
+  s_77970aad9a84df::t_600b27bafe397f 44
+starter/experimental/starter-thrift/example/go.mod
+  s_3a423b764be92d::t_08c98c91e069a4 6-79
+starter/starter-echo/example/go.sum
+  s_3a423b764be92d::t_8b9958a3f1362b 1-10,12-43,45,47-49,51,53-57,59-77,79,81,83-125,127-129,131,133,135-152,154
+starter/experimental/starter-mail/example/go.mod
+  s_3a423b764be92d::t_0e0bd42426534d 4-79
+starter/starter-gorm-sqlserver/example/conf/app.properties
+  s_3a423b764be92d::t_f314ed5abbdd3b 1-3,31-39
+starter/starter-gin/example/go.sum
+  s_3a423b764be92d::t_2b47044736d706 1-4,6-8,10,12-16,18-20,22-28,30-34,36,38-43,45,47,49,51,53,55-57,59-66,68-72,74-80,82-84,86-87,89-90,92-96,98-99,101-111,113,115-132,134,136,138-140,142-178,180-182,184,186-188,190,192,194-202,204-210,212
+starter/starter-http-client/schema.json
+  s_9aa639fcd537a2::t_4172942c1598eb 3-55,57-58,60-62
+starter/experimental/starter-transaction-tcc/USAGE_CN.md
+  s_9aa639fcd537a2::t_cbcb6cd75e68a1 222
+  s_9aa639fcd537a2::t_a567d392cf83bf 210-211,256,271-274,313,316-317,348,353-357,359,361-362,391,409-410,415-416
+starter/experimental/starter-milvus/example/wiring_test.go
+  s_9aa639fcd537a2::t_d7eef64d177595 1-32
+cloud/experimental/transaction/registry.go
+  s_0d9acc554a271e::t_c98b17cf350383 17-33,36-43,45-46,48-62
+log/slog.go
+  s_77970aad9a84df::t_6d6e2ba8302c29 17,21,26-47,49-50,52-58,62-67,70-82,86-97,99-101,103-105,107-118,120-122,124-128,130,133-135,137-141,143,146-163,166-187,189-198,200-207,209-211
+starter/experimental/starter-oauth2-client/example/docker-compose.yml
+  s_3a423b764be92d::t_58072ea825d637 4-5,9-10
+starter/starter-rocketmq/USAGE_CN.md
+  s_9aa639fcd537a2::t_7683ea55abdb88 129,153,347
+starter/starter-lock-consul/example/wiring_test.go
+  s_9aa639fcd537a2::t_a887db856226a0 1-32
+starter/experimental/starter-gateway/example/wiring_test.go
+  s_9aa639fcd537a2::t_27105536f4fc84 1-32
+starter/starter-gorm-clickhouse/USAGE_CN.md
+  s_9aa639fcd537a2::t_fb6fd2091af321 321
+cloud/messaging/retry_test.go
+  s_8bb1d1ef08c8b9::t_fb363c38b05d8c 104,113,116,118,129,133,139-140
+starter/experimental/starter-thrift/example/conf/app-otel.properties
+  s_3a423b764be92d::t_6055a1dad0e8aa 1-6
+starter/starter-mongodb/example/conf/app-otel.properties
+  s_3a423b764be92d::t_10d69dff3e086d 1-6
+starter/starter-rocketmq/example/conf/app.properties
+  s_3a423b764be92d::t_d699dffc550dfd 1-2,14-15,17-21
+starter/starter-gorm/resilience/callbacks.go
+  s_3a423b764be92d::t_80abc2d37e2dc0 129-131,140-159,281-293
+starter/experimental/starter-neo4j/example/conf/app-otel.properties
+  s_3a423b764be92d::t_5dedd0dc318778 1-6
+starter/starter-echo/example/conf/admission.properties
+  s_3a423b764be92d::t_e42c4e527345fe 1-10
+log/README.md
+  s_77970aad9a84df::t_de0b1e074eda66 363-393
+  s_77970aad9a84df::t_c21da42edeb5f7 394-414
+starter/experimental/starter-goframe/grpc/example/check.sh
+  s_3a423b764be92d::t_98d1a2bde8c6f4 5,7-9
+starter/starter-discovery-nacos/schema.json
+  s_9aa639fcd537a2::t_f848b6c9a87460 3-68,70-76,78-79,81-84,86-94,96-99,101-103,105-108,111-116,118-120
+starter/starter-nats/example/check.sh
+  s_3a423b764be92d::t_f1617021edded6 3-4,9-10,14-16
+starter/experimental/starter-transaction-saga/starter.go
+  s_77970aad9a84df::t_eec40bbdd0e1f9 69
+  s_9aa639fcd537a2::t_a8237dc9a884bc 46
+  s_f1c0f3d736a63b::t_1e4f0b988c4dc5 73-78
+starter/experimental/starter-go-zero/rest/example/docker-compose.yml
+  s_3a423b764be92d::t_b392b90ff13f4c 1-12
+starter/experimental/starter-hertz/USAGE.md
+  s_9aa639fcd537a2::t_9f84e643f755e1 145,173,316
+cloud/governance/capability/source/source.go
+  s_77970aad9a84df::t_3220cc9ef2f76d 68-70,117-138,150-166,174,176-178,186-187,191,194-206,209-211,217,221-230,232,235-285
+starter/starter-redigo/starter.go
+  s_f1c0f3d736a63b::t_e1565e7eb684d3 42-49
+  s_77970aad9a84df::t_a71812162c5337 36
+starter/experimental/starter-go-zero/rest/example/conf/app.properties
+  s_3a423b764be92d::t_0754104aa3965e 14-22
+starter/experimental/starter-oauth2-client/example/conf/app-otel.properties
+  s_3a423b764be92d::t_dd6164974f035a 1-6
+starter/starter-gorm-clickhouse/example/governance.go
+  s_3a423b764be92d::t_847250eeb5aced 21
+starter/starter-kafka/example/conf/app-otel.properties
+  s_3a423b764be92d::t_4be86b4f848f8e 1-6
+starter/experimental/starter-kitex/example/go.mod
+  s_3a423b764be92d::t_0fd726e0b87c62 14,19-20,30-31,35-37,40,42,48-50,55,59-63,72,75-98,105,112-127
+starter/experimental/starter-xxljob/example/wiring_test.go
+  s_9aa639fcd537a2::t_3f382e8409f62c 1-32
+starter/starter-gorm-mysql/example-load/wiring_test.go
+  s_9aa639fcd537a2::t_cee4dfb335c95b 1-32
+starter/starter-lock-consul/example/check.sh
+  s_3a423b764be92d::t_3fa037567661d9 5-6,10-12
+starter/starter-nats/example/conf/app.properties
+  s_3a423b764be92d::t_1f175b7f938681 1-2,25-32
+starter/starter-gorm-postgres/example/governance.go
+  s_3a423b764be92d::t_4b9cc5ce52bf24 21
+starter/experimental/starter-oauth2-client/example/conf/app.properties
+  s_3a423b764be92d::t_960b1962aab110 20-29
+starter/starter-lock-etcd/example/main.go
+  s_3a423b764be92d::t_590f28e2635d43 113
+starter/starter-mqtt/example/docker-compose.yml
+  s_3a423b764be92d::t_df2cf2280d4ae2 8-17
+starter/starter-cassandra/starter.go
+  s_f1c0f3d736a63b::t_835d55bda7e1a9 33-39
+  s_77970aad9a84df::t_c116db0853efcc 27
+starter/starter-gorm-clickhouse/example/conf/ratelimit.properties
+  s_3a423b764be92d::t_cbab0f515d5775 1-4
+starter/starter-kafka/example/docker-compose.yml
+  s_3a423b764be92d::t_49b2223afac949 16-25
+starter/starter-nats/schema.json
+  s_9aa639fcd537a2::t_fd25c750766e56 3-4,6-132,136-155,159-164,166,168-211,213-294,296-304,307-308
+starter/experimental/starter-oauth2-client/example/source.go
+  s_3a423b764be92d::t_98518389ba9484 21-22
+starter/starter-config-file/example/wiring_test.go
+  s_9aa639fcd537a2::t_bbf49ef761f817 1-32
+starter/experimental/starter-asynq/schema.json
+  s_9aa639fcd537a2::t_c28098dd60aab3 3-44,47-85,87-92,94-99
+gs/gs-schema/go.sum
+  s_9aa639fcd537a2::t_9f9f87996ef9c4 1-8
+starter/starter-echo/server_policy.go
+  s_9aa639fcd537a2::t_a8ab072f204791 96,137,146
+starter/experimental/starter-hertz/schema.json
+  s_9aa639fcd537a2::t_28181088505a86 5,11-12,15-16,18-28,35-36,42,44-45,50-51,53-55,57,61,67,69,73-77,83,86,88,90-91,96-97,100-101,103-119,121-122,124,127-140,145-146,151-152,154-156,159,161,164-165,167-168,170-171,173,176-177,179-195,197-200,202-219,221-227,229-234
+starter/starter-elasticsearch/schema.json
+  s_9aa639fcd537a2::t_106dd60bdebef2 3-96,98-121,124-150,152-154
+starter/starter-lock-consul/example/go.mod
+  s_3a423b764be92d::t_60151712244860 13-14,16,19,22,25-34,37-40,42-46,51,54,56-63,66,68-69,72,74-78,86-100
+starter/experimental/starter-tdengine/example/wiring_test.go
+  s_9aa639fcd537a2::t_c8b34002df2904 1-32
+log/log.go
+  s_77970aad9a84df::t_8cf068befe5043 139,153,162,171,181,190,199,203-204,207,211-222,224-226,229-230,232,234,236,238-266,269-272,274-280,283-288
+  s_77970aad9a84df::t_d0428634f5d283 267-268,273
+starter/experimental/starter-tdengine/schema.json
+  s_9aa639fcd537a2::t_47817c2d388427 3-90,92-98,100-105
+starter/experimental/starter-casbin/example/wiring_test.go
+  s_9aa639fcd537a2::t_63024a494f6ff1 1-32
+starter/experimental/starter-transaction-at-gorm/USAGE.md
+  s_77970aad9a84df::t_b4c187f43cac91 103-104,114-118,172-175,214,218-220,285
+scripts/check-schemas.sh
+  s_9aa639fcd537a2::t_fe9a55882683e4 3,5-6,8-14,16,18-59,62-65,67-91,93-97,99-100
+  s_77970aad9a84df::t_0bd0ce26a48944 66
+starter/starter-rabbitmq/example/docker-compose.yml
+  s_3a423b764be92d::t_3a7fcc77353721 8-17
+starter/starter-gorm-mysql/example/go.mod
+  s_3a423b764be92d::t_298af7d83d63a7 5-13,16,18,20,23,26-27,29,34,36-40,48,50-57,59-60,62-63,66,69-72,74,77-85
+starter/starter-websocket-gorilla/example/wiring_test.go
+  s_9aa639fcd537a2::t_e4753b5b81dcad 1-32
+starter/starter-gorm-sqlserver/example/go.mod
+  s_3a423b764be92d::t_5ff853ef59a3e5 5-13,17,19,22,25-27,29,34-35,37-41,49,51-58,60-61,63-64,66,68,71-74,76,79-87
+log/README_CN.md
+  s_77970aad9a84df::t_b60c3145540399 300-325
+  s_77970aad9a84df::t_b184373f8bd4e0 326-344
+starter/starter-discovery-zookeeper/schema.json
+  s_9aa639fcd537a2::t_f78a915ecda567 3-22,24-32,34-45,47-49
+starter/experimental/starter-thrift/USAGE.md
+  s_9aa639fcd537a2::t_815a2a3b8d07c0 185,312
+cloud/experimental/transaction/at/coordinator.go
+  s_77970aad9a84df::t_a784368ad9f4f0 24,32,62-69,89,101,126-128,131-144,147,153,157-158,169-172,179-183,194-197,206-210,214-315
+starter/starter-elasticsearch/example/go.mod
+  s_3a423b764be92d::t_c475fd05ce6075 5-13,16,18,20-21,28,31,33-37,44,46-53,56,58-59,62,64-68,72-79
+spring/gs/internal/gs_core/injecting/injecting.go
+  s_9aa639fcd537a2::t_8432acac18a094 91-101,142,145-147,154-160,183-189,232,683-696,786-804
+starter/starter-mongodb/USAGE.md
+  s_9aa639fcd537a2::t_3cb828427c8f53 153,163,384
+starter/experimental/starter-admin-ui/starter.go
+  s_f1c0f3d736a63b::t_ba6aa291d7ac35 269,366
+  s_77970aad9a84df::t_6fc42872a2656c 253,270-278,367-404,589-590,610-618
+starter/starter-dubbo/starter.go
+  s_77970aad9a84df::t_f6078f0ff6063b 28
+  s_f1c0f3d736a63b::t_9d229ff0506ce3 39-46
+spring/starter/component_test.go
+  s_f1c0f3d736a63b::t_738fc24f9a9736 35-39,42-44,46-47,53,65-66,74,83-84,90,97-98,106,112,119,122,125,128,131,135-139,149-151,153,157,159,168,170-171,173-178,180-181
+  s_77970aad9a84df::t_e7df7829effa46 17,20-24,27-28,31-32,48-51,54-61,63-64,67-73,75-79,82,85-89,91-93,96,99-105,107-111,113-118,120-121,123-124,126-127,129-130,132-134,140,142-145,147-148,152,154-156,158,160-161,163-167,169,172,179
+starter/starter-otel/starter.go
+  s_77970aad9a84df::t_db83dff057c0e4 34
+  s_f1c0f3d736a63b::t_7510cbecb5cb04 49-54
+starter/starter-dubbo/schema.json
+  s_9aa639fcd537a2::t_e7ed70c19d5a5e 3,6,8-10,12-19,22-23,25-27,29-31,34-35,37-39,42,44-45,47-81,83-150,153-172,174-293,295-329,332-367,370,372-374
+starter/starter-rocketmq/example/main.go
+  s_3a423b764be92d::t_df34b7323bac7c 22-23,32-34,108-129
+  s_9aa639fcd537a2::t_4bd983d691eb67 57-58,60-61,63,65-68
+cloud/go.sum
+  s_8bb1d1ef08c8b9::t_f231f9b99c8a4d 4,10,13,24,26,32,34,40,42,44,72,75-76,83
+starter/starter-redigo/example/README_CN.md
+  s_3a423b764be92d::t_6a3a3bb7c1a74b 3,7-11,13-24,28-29,32,36,39-41,43-48,57
+starter/experimental/starter-hertz/example/go.mod
+  s_3a423b764be92d::t_e55f0a5f9f4672 5-12,15-16,18,21-22,26,28-29,31-37,39-40,42-50,55-74,76-77,79-82,84-94
+starter/starter-rabbitmq/example/main.go
+  s_3a423b764be92d::t_c25c45e01bcea7 22,30,33-35,178-212
+starter/experimental/starter-tdengine/starter.go
+  s_77970aad9a84df::t_7402b8d04da24d 28
+  s_f1c0f3d736a63b::t_fb012c6d9e5238 34-39
+starter/starter-gorm-mysql/example/main.go
+  s_3a423b764be92d::t_28e3ac24197f56 17-20,24,26,33,35,38-39,60,62,66-72,74-75,78,81-82,84-85,87-88,91-92,95-96,99,102-103,106,109-110,113,115-116,118-119,121-122,125-144,146-147,149-154,157-178,186
+starter/starter-discovery-etcd/schema.json
+  s_9aa639fcd537a2::t_1fda1c7386401b 4-7,9-12,14-20,22-25,27-30,32-48,50-53,55-58,60-63,65,67-72,74-77,80-91,93-95
+starter/starter-redigo/example/go.mod
+  s_3a423b764be92d::t_dd5e60ea646e03 6,10-12,17,19,27,30,32-36,43,45-52,55,57-58,61,63-67,71-79
+starter/experimental/starter-goframe/grpc/example/go.mod
+  s_3a423b764be92d::t_fb2aac134c0a62 11-64,66-75,77-84,86-87,89-107
+starter/experimental/starter-transaction-saga/README_CN.md
+  s_9aa639fcd537a2::t_bcae79afe40f41 111,113,117
+starter/experimental/starter-mail/starter.go
+  s_f1c0f3d736a63b::t_d6d7ada768a42b 35-40
+  s_77970aad9a84df::t_637b7bf0333310 29
+starter/experimental/starter-thrift/example/main.go
+  s_3a423b764be92d::t_a6e9bf9ac0afc8 174
+starter/starter-elasticsearch/USAGE.md
+  s_9aa639fcd537a2::t_f436fcfb6470bd 129,139,358
+starter/starter-scheduler/example/main.go
+  s_3a423b764be92d::t_9bc6c6eb10fa82 178
+log/go.mod
+  s_77970aad9a84df::t_374996e9db37bb 7
+starter/experimental/starter-hertz/example/go.sum
+  s_3a423b764be92d::t_e4e31cc14ee95b 1-8,10-17,19-21,23-30,32-33,35-38,40-43,45-47,49-54,56-63,65-66,68-90,92-106,108-111,113-136,138-147,149-152,154,156,158,160-203,205-242,244-275,277-285,287-289
+starter/starter-elasticsearch/example/check.sh
+  s_3a423b764be92d::t_9a6ea2d9b2624b 3-4,9-10,13,22-24
+starter/starter-gorm-mysql/schema.json
+  s_9aa639fcd537a2::t_4caa26a0ab3c0b 6-7,9-12,14-17,19-22,24-27,29,31-32,34-37,41-42,44,46-47,49,51-52,54-57,59-62,64-66,68-71,73-76,78-81,85-86,88-101,103-146,148-154
+starter/experimental/starter-trpc/example/check.sh
+  s_3a423b764be92d::t_5be6484594728f 5,7-9
+starter/starter-gorm-postgres/example-load/wiring_test.go
+  s_9aa639fcd537a2::t_e5665ada5beba4 1-32
+starter/starter-lock-etcd/example/go.sum
+  s_3a423b764be92d::t_e1da3172833a01 2-4,6-8,10-14,16,18,20-21,23,25-30,32,34,36-38,40-44,46,48-50,52-54,56,58-68,70,72,74,76,78-80,82-88,90-92,94-110,112-114,116,118,120-122,124-130,132-135,137-151,153-176,178,180,182
+starter/starter-lock-k8s/starter.go
+  s_77970aad9a84df::t_596e4fff05d3e4 35
+  s_9aa639fcd537a2::t_bd55b0508b9f82 57
+  s_f1c0f3d736a63b::t_8d6da18199c042 40-45
+starter/starter-gorm-mysql/example/check.sh
+  s_3a423b764be92d::t_45b49baaac9b0a 3-4,9-10,16-18
+spring/gs/validate_test.go
+  s_9aa639fcd537a2::t_3f08120ce835d1 1-81
+ARCHITECTURE_CN.md
+  s_8bb1d1ef08c8b9::t_ef24777cab14e8 245-256
+  s_8bb1d1ef08c8b9::t_27d2eeb610017b 118
+starter/experimental/starter-hertz/example/governance.go
+  s_3a423b764be92d::t_2db9d0e6b11522 21,26-27
+starter/starter-echo/example/README_CN.md
+  s_3a423b764be92d::t_7dab58e970aa47 3,7-22,26-27,34,50-52,55-61,69
+starter/experimental/starter-mail/example/docker-compose.yml
+  s_3a423b764be92d::t_0f4a032b4b2324 8-17
+starter/starter-otel/README.md
+  s_9aa639fcd537a2::t_32f200a516bd37 132
+starter/experimental/starter-trpc/example/go.sum
+  s_3a423b764be92d::t_45a6c4d43f1fc4 2,5,8-9,12-15,19,25-30,32,34,36,38-39,41,43,48-49,52-53,56,65,70-71,82,85-87,89,93,98,100-110,112,122,129,132-165,167,169,171,173,175-177,186,188,194,200,203-210,214
+starter/starter-websocket-gorilla/starter.go
+  s_77970aad9a84df::t_a334a321d73e67 31
+  s_f1c0f3d736a63b::t_7bcb83e3df9f5c 36-42
+starter/starter-governance-nacos/README_CN.md
+  s_77970aad9a84df::t_ce1359bfd6336b 5-8,10-11,13,15,17-20,30,36,38,41-42,45,47,49-50,53-58,61,63,65-66,68,70-73,76,78,80-89,91,93
+starter/experimental/starter-goframe/grpc/example/conf/app-otel.properties
+  s_3a423b764be92d::t_a6c45be3293c98 1-2
+starter/starter-lock-etcd/example/check.sh
+  s_3a423b764be92d::t_fe2cd15851adfc 5-6,10-12
+cloud/governance/controlplane/timeoutretry/starter.go
+  s_77970aad9a84df::t_c2cc25a7729b23 36,47
+starter/starter-gorm-postgres/example/conf/app-otel.properties
+  s_3a423b764be92d::t_ca6331fa472d87 1-6
+starter/starter-pulsar/starter.go
+  s_77970aad9a84df::t_b82177a387cce6 29
+  s_f1c0f3d736a63b::t_231bd00bc630fa 40-47
+starter/starter-redigo/schema.json
+  s_9aa639fcd537a2::t_468eb192eeec93 6-8,10-13,15-19,21-24,27-29,31-34,38-39,43-55,61-64,67-70,73-76,78-79,84-95,97-118,120-121,123,125-126,128-177,182-187
+starter/experimental/starter-mail/example/wiring_test.go
+  s_9aa639fcd537a2::t_b08972e008d2b3 1-32
+cloud/experimental/transaction/at/at.go
+  s_77970aad9a84df::t_160688ff5d1599 182-187,190-195,209-212,333-341
+starter/experimental/starter-security-jwt/schema.json
+  s_9aa639fcd537a2::t_3e80741ca785e9 3-13,15-70,72-74
+starter/experimental/starter-mail/example/conf/app-otel.properties
+  s_3a423b764be92d::t_d5b8d1f4fbdeba 1-6
+starter/starter-scheduler/USAGE_CN.md
+  s_9aa639fcd537a2::t_5615b62696cc7d 137,175
+starter/starter-bigcache/starter.go
+  s_f1c0f3d736a63b::t_20377ac25bb5a7 28-33
+  s_77970aad9a84df::t_95b325d2dbd685 23
+starter/experimental/starter-goframe/http/example/check.sh
+  s_3a423b764be92d::t_0f57189124d66d 5,7-9
+starter/starter-bigcache/example/check.sh
+  s_3a423b764be92d::t_818e7885747941 3-4
+starter/starter-mongodb/example/conf/ratelimit.properties
+  s_3a423b764be92d::t_22275cddfb3eb5 1-5
+starter/starter-mongodb/example/wiring_test.go
+  s_9aa639fcd537a2::t_02dd8457e1f8a5 1-32
+starter/starter-websocket-coder/schema.json
+  s_9aa639fcd537a2::t_989eac6c103ee7 7-8,10-16,19-20,26,28,32,34-42
+starter/experimental/starter-oauth2-client/schema.json
+  s_9aa639fcd537a2::t_206f403ba610ec 3-36,39-68,70-75,77-88,90-97
+starter/experimental/starter-goframe/grpc/example/main.go
+  s_3a423b764be92d::t_459791eaa8ccf2 79
+starter/experimental/starter-admin-ui/example/wiring_test.go
+  s_9aa639fcd537a2::t_7faf7f94f1e95b 1-32
+starter/experimental/starter-grpc-client/example/wiring_test.go
+  s_9aa639fcd537a2::t_57d7f98b812b4b 1-32
+starter/starter-elasticsearch/starter.go
+  s_77970aad9a84df::t_53350746bd76be 27
+  s_f1c0f3d736a63b::t_e018e2651241d5 33-38
+starter/starter-echo/example/check.sh
+  s_3a423b764be92d::t_b238051380537e 3-8,13-18,20-22
+starter/starter-gorm-sqlserver/schema.json
+  s_9aa639fcd537a2::t_a4e021763749cc 4-7,9-12,14-17,20-22,25-27,29-32,34-42,46-47,49-52,54-61,64-81,84-86,91-95,97-99,102-104,107-109,111-112,114-117,119-125
+starter/experimental/starter-trpc/example/wiring_test.go
+  s_9aa639fcd537a2::t_1789f48b8bb1c9 1-32
+starter/experimental/starter-gateway/example/check.sh
+  s_3a423b764be92d::t_87db139f8b25f3 3-7,12,14-16
+starter/experimental/starter-transaction-at-gorm/global_store_test.go
+  s_77970aad9a84df::t_345588b90033f9 17,24-25,31-34,36-37,39-43,46-47,49-50,52,54-59,61,63-80,82-83,85,88-92,95-103,105-114,116,118-124,126
+cloud/security/example/wiring_test.go
+  s_9aa639fcd537a2::t_b894ec933b1677 1-32
+starter/starter-elasticsearch/example/wiring_test.go
+  s_9aa639fcd537a2::t_e7105f9aaac830 1-32
+starter/experimental/starter-security-jwt/starter.go
+  s_77970aad9a84df::t_950af861c5c74f 23
+  s_f1c0f3d736a63b::t_e496d9152c3794 28-33
+starter/experimental/starter-xxljob/starter.go
+  s_f1c0f3d736a63b::t_1d5d9954cb93c7 32-37
+  s_77970aad9a84df::t_163063331755ee 27
+starter/starter-ratelimit-redis/example/wiring_test.go
+  s_9aa639fcd537a2::t_287a7b382d1207 1-32
+KNOWN_ISSUES.md
+  s_8bb1d1ef08c8b9::t_a65d0fb490ead0 88-103
+  s_8bb1d1ef08c8b9::t_0d814c1a60fba2 54-60,104-119
+  s_8bb1d1ef08c8b9::t_662a22fdeab0b9 120-133
+  s_9aa639fcd537a2::t_8186b24a815221 140
+starter/starter-echo/example/README.md
+  s_3a423b764be92d::t_b76cbd5ba25d5c 3-4,8-23,27-28,35,51-53,56-63,71-73
+starter/experimental/starter-grpc-server/example/main.go
+  s_3a423b764be92d::t_d0b60f14dc8033 175
+starter/starter-lock-consul/example/docker-compose.yml
+  s_3a423b764be92d::t_7fe20017c27abf 8-17
+starter/experimental/starter-go-zero/zrpc/example/observability.go
+  s_3a423b764be92d::t_c05afc23fd4014 1-51
+starter/experimental/starter-trpc/example/docker-compose.yml
+  s_3a423b764be92d::t_23c7c7a32bdeae 1-2,6-7,11-12
+spring/gs/internal/gs_arg/arg.go
+  s_9aa639fcd537a2::t_2b2c3677aa33ef 327-334
+cloud/governance/controlplane/ratelimit/starter.go
+  s_77970aad9a84df::t_b9a8e5ca87e7d3 32,40
+starter/starter-lock-consul/example/observability.go
+  s_3a423b764be92d::t_b1d119438dcdac 1-54
+starter/experimental/starter-gateway/example/go.mod
+  s_3a423b764be92d::t_9ae1da31542264 4-77
+starter/experimental/starter-transaction-tcc/example/go.sum
+  s_3a423b764be92d::t_95a82bec11fbec 2-4,6-8,10,12,14,16-19,21,23-25,27,29,31-33,35-37,39,41-43,45-47,49,51-61,63,65,67,69,71,73,75-77,79-95,97-99,101,103,105-111,113,115-117,119-132,134,136,138
+starter/experimental/starter-transaction-seata-gorm/schema.json
+  s_9aa639fcd537a2::t_8fb5e52975dd1c 5-8,10-13,15-23,26-28,30-33,35-38,41-48,51-53,55-58,60-63,65-67,70-72,75-77,79-147,150-155
+starter/starter-redigo/example/go.sum
+  s_3a423b764be92d::t_5d943ec5fd29ab 2-4,6-8,10,12,14,16,18-19,21,23-25,27,29,31,33-35,37-39,41,43-45,47-49,51,53-63,65,67,69,71,73,75,77-79,81-97,99-101,103,105,107-109,111-113,115,117-119,121-134,136,138,140
+cloud/experimental/transaction/context.go
+  s_0d9acc554a271e::t_39c9e8def4074e 17,19-52
+starter/starter-otel/metric/prometheus/exporter.go
+  s_9aa639fcd537a2::t_adc2032a20b902 79
+ARCHITECTURE.md
+  s_8bb1d1ef08c8b9::t_5e2ec44e3195c5 258-270
+  s_8bb1d1ef08c8b9::t_2c5efda24d0e61 609-636
+log/logr.go
+  s_77970aad9a84df::t_7f5c376ebc47bc 17,24,27-45,47-48,50-55,60-69,72-84,86-90,94-95,98-102,104-107,109-111,113,115,117-135,137-138,140-145,148-152,154-156,159-166,168-185,187-195,197-198
+starter/experimental/starter-transaction-seata/schema.json
+  s_9aa639fcd537a2::t_9b4589bd5fc698 5-7,9-17,21-22,25,28-30,33-40,42-48,51-57
+starter/starter-http-client/example/go.sum
+  s_3a423b764be92d::t_9d703086c283a5 2-4,6-8,10,12,14-16,18,20-21,23,25-27,29,31,33-35,37-39,41,43-45,47-49,51,53-63,65,67,69,71,73,75,77-81,83-99,101-103,105,107,109-111,113-115,117,119-121,123-136,138,140,142
+starter/starter-governance-nacos/USAGE.md
+  s_77970aad9a84df::t_fa48fe99ce1057 3-14,20-21,23-27,30,32-37,40,43-44,47-52,55,58-67,70-73,79,81,84-87,90-94,96-98,100,103-111,114-129,133,135,137-146,148,150,152-163,165-167,173,176-179,182,185,188-190,192-195,197,199-205,208,217-221,229,231-241
+starter/starter-mqtt/example/wiring_test.go
+  s_9aa639fcd537a2::t_94b061e639c53e 1-32
+starter/starter-kafka/starter.go
+  s_f1c0f3d736a63b::t_e2680235b3b110 45-54
+  s_77970aad9a84df::t_873f3fa7c1ab4f 30
+starter/starter-lock-consul/example/conf/app-otel.properties
+  s_3a423b764be92d::t_a27d310bbbd2e7 1-6
+spring/gs/internal/gs_core/core.go
+  s_9aa639fcd537a2::t_bdf7d01d220380 107-131
+starter/starter-gorm-clickhouse/example-load/wiring_test.go
+  s_9aa639fcd537a2::t_c738c245fc522c 1-32
+starter/starter-lock-etcd/schema.json
+  s_9aa639fcd537a2::t_51fc10e6075b13 7-13,16,19-21,23-26,29-30,32-35,37-41,44-75,78-86,88-96
+starter/starter-actuator/README.md
+  s_77970aad9a84df::t_954e60be41501a 109-110
+starter/starter-gorm-mysql/example/conf/app-otel.properties
+  s_3a423b764be92d::t_c66d1a5555ff80 1-6
+starter/starter-lock-consul/example/main.go
+  s_3a423b764be92d::t_2c599c7cd4df76 120
+starter/experimental/starter-hertz/example/check.sh
+  s_3a423b764be92d::t_30002cead0fb1b 3-8,13,15-17
+starter/experimental/starter-swagger/schema.json
+  s_9aa639fcd537a2::t_c9876d49161ec3 4-7,10-12,15-17,20-22,24-27
+starter/starter-discovery-consul/example/wiring_test.go
+  s_9aa639fcd537a2::t_ea783ab1a7fafc 1-32
+starter/starter-gorm-mysql/example/conf/ratelimit.properties
+  s_3a423b764be92d::t_f105cd805f74df 1-2,4
+starter/experimental/starter-transaction-at-gorm/README.md
+  s_9aa639fcd537a2::t_14a8be0f21b376 147
+  s_77970aad9a84df::t_aa8f86bda309de 63-71,74-77,157
+starter/starter-lock-consul/schema.json
+  s_9aa639fcd537a2::t_f0304f024ab6ce 5-9,12-13,15-17,20-23,25-28,30-33,35-44,47-78,80-89,91-100
+cloud/messaging/recorder.go
+  s_8bb1d1ef08c8b9::t_6dded7593c5a9d 17,20-24,27-45,48-50,53-61,63-64,66-69,71-76,79-84,87-102,104-111,113-116
+starter/starter-governance-etcd/README.md
+  s_77970aad9a84df::t_910db39f4e377a 5-9,11-14,16,20,25-26,44-45,49,52-53,56-57,59,61-63,66-71,74-76,83-90,93,97-98,101-102,105-108
+starter/starter-mongodb/starter.go
+  s_f1c0f3d736a63b::t_f8bb33cac252b9 38-43
+  s_77970aad9a84df::t_2374d118c70fda 30
+cloud/messaging/recorder_test.go
+  s_8bb1d1ef08c8b9::t_f8b53027570d94 1-99
+starter/starter-lock-etcd/example/conf/app.properties
+  s_3a423b764be92d::t_66b796f0831337 11-20
+starter/starter-config-file/starter.go
+  s_77970aad9a84df::t_74403d382ec334 19-22
+  s_f1c0f3d736a63b::t_700a3d401f4bae 25-39
+starter/starter-governance-nacos/example/main.go
+  s_77970aad9a84df::t_07a420dea3a005 17-21,38,40-41,54,57,96,100-105,110,118-125,128-129,132-137,140-142,146,157-160,165
+starter/starter-gorm-postgres/example/wiring_test.go
+  s_9aa639fcd537a2::t_21b1b7884e0cc6 1-32
+starter/experimental/starter-go-zero/zrpc/example/docker-compose.yml
+  s_3a423b764be92d::t_e67e38ee019fc8 1-12
+starter/starter-discovery-consul/schema.json
+  s_9aa639fcd537a2::t_90c531734dce3a 4-7,9-12,14-17,19-22,24-27,29-51,53-56,58-61,63-66,68,70-75,77-80,83-94,96-101
+starter/starter-lock-redis/example/check.sh
+  s_3a423b764be92d::t_20088951fd8d6a 5-6,9-13
+starter/experimental/starter-transaction-gorm/USAGE.md
+  s_9aa639fcd537a2::t_3625d883c10824 1,5-8,10-11,14-19,27,46,61,98,145,160,171,178,180-181,184,199,201,203,213,234,239,249-251,263-265,269,276-277,296,305-306,309,312,329
+starter/experimental/starter-kitex/example/check.sh
+  s_3a423b764be92d::t_c82d0cbde8e2fa 5,7-9
+starter/starter-http-client/starter.go
+  s_77970aad9a84df::t_ea6204d6fc0b3c 37
+  s_f1c0f3d736a63b::t_77a7e2fda0069d 44-49
+starter/starter-actuator/schema.json
+  s_9aa639fcd537a2::t_ef4a4a3b667e29 4-26,29-44,46-49,51-54,56-61
+gs/gs-schema/.gitignore
+  s_9aa639fcd537a2::t_5b17dc6552840a 1
+starter/starter-lock-consul/example/conf/app.properties
+  s_3a423b764be92d::t_dceaa8e6727ec9 17-26
+starter/starter-websocket-gorilla/schema.json
+  s_9aa639fcd537a2::t_1d1d1a6638290f 5-11,14-15,17-19,22,24,27-28,31,35,37-39,41-49
+cloud/governance/controlplane/admission/center.go
+  s_77970aad9a84df::t_6256bfa13cc72b 28-29,52-54,66-67,70-72,89-121
+starter/experimental/starter-s3/example/wiring_test.go
+  s_9aa639fcd537a2::t_7a0215cd267e74 1-32
+cloud/governance/controlplane/timeoutretry/center.go
+  s_77970aad9a84df::t_4bbb6c27f7878a 31-32,56-58,70-71,74-76,93-125
+starter/experimental/starter-transaction-gorm/store.go
+  s_0d9acc554a271e::t_ec7b1cff45d6e8 17,25,30-36,38,42-43,48,50-53,55-61,66,68-70,79-83,86,88,93-96,99-102,104,109,111,115,120-122,124,126,128,130,134-141,146-150,153-154,156,158,160,162-163
+starter/starter-http-client/example/source.go
+  s_3a423b764be92d::t_fd658400fb67fe 21
+starter/experimental/starter-thrift/USAGE_CN.md
+  s_9aa639fcd537a2::t_366758b5de2ce5 180,304
+starter/starter-gorm-postgres/example/main.go
+  s_3a423b764be92d::t_de958d833b053c 17-19,23,25,32,34,37-38,57,59,63-69,71-72,75,78-79,81-82,84-85,88-89,92-93,96,99-100,103,106-107,110,112-113,115,117-118,121-139,141-142,144-149,152-173,181
+starter/starter-redigo/example/conf/app.properties
+  s_3a423b764be92d::t_9a1fac4b1b4247 1-4,12,16,19,25-51
+starter/experimental/starter-trpc/example/observability.go
+  s_3a423b764be92d::t_01bdccf1241414 16,20-27,30-45,47-50
+starter/starter-lock-etcd/example/docker-compose.yml
+  s_3a423b764be92d::t_5707a2bbd67089 11-20
+starter/starter-ratelimit-redis/schema.json
+  s_9aa639fcd537a2::t_8a399f90f762aa 6-8,13-15
+starter/starter-lock-etcd/example/wiring_test.go
+  s_9aa639fcd537a2::t_fdae4eacbb39b6 1-32
+starter/starter-discovery-zookeeper/example/wiring_test.go
+  s_9aa639fcd537a2::t_62a46409daccc6 1-32
+starter/experimental/starter-grpc-server/example/wiring_test.go
+  s_9aa639fcd537a2::t_e3773bdda9d9be 1-32
+starter/starter-nats/example/main.go
+  s_3a423b764be92d::t_866a0489f74cbc 22-23,33,35-36,149-168
+  s_9aa639fcd537a2::t_4c0c8bb2312252 69-70,72-73,75,87-90
+starter/starter-redigo/example/conf/app-otel.properties
+  s_3a423b764be92d::t_83159abaaa5632 1-8
+cloud/experimental/transaction/tcc/README_CN.md
+  s_9aa639fcd537a2::t_efa4de66df4513 35,40
+starter/starter-governance-etcd/governance_test.go
+  s_77970aad9a84df::t_3421f1b26ec6bf 25,41,47,59,63,70,90-100,107,109-110,116
+starter/experimental/starter-transaction-at-gorm/README_CN.md
+  s_9aa639fcd537a2::t_705f661498f35b 131
+  s_77970aad9a84df::t_ae5de93e2b01d5 59-66,69-71,141
+starter/starter-bigcache/schema.json
+  s_9aa639fcd537a2::t_e61b74d11855d0 3-43,45-47
+starter/starter-pulsar/schema.json
+  s_9aa639fcd537a2::t_6ffb0ac5da84b8 3-4,6-102,106-141,145-228,230-238,241-242
+starter/starter-websocket-coder/starter.go
+  s_77970aad9a84df::t_3f03f65a5b0128 27
+  s_f1c0f3d736a63b::t_4d175be6102ecb 32-38
+log/slog_bench_test.go
+  s_77970aad9a84df::t_0a066ddb5837fe 17,21-23,26-31,33-34,36-38,41-48,51,53-58,62-68,71-73,75-77,79,81-89,93-100,102-106,108
+  s_77970aad9a84df::t_36fe59d64f837d 109-117,119-131
+starter/starter-gin/server_policy.go
+  s_9aa639fcd537a2::t_2d8f3117c0eaba 90,96
+starter/starter-gorm-postgres/USAGE.md
+  s_9aa639fcd537a2::t_aba29adc215e29 119,133,212
+starter/experimental/starter-go-zero/rest/example/check.sh
+  s_3a423b764be92d::t_5f1d13c3052caa 5,7-9
+starter/experimental/starter-lua-filter/example/wiring_test.go
+  s_9aa639fcd537a2::t_41160384fa5208 1-32
+starter/experimental/starter-thrift/example/observability.go
+  s_3a423b764be92d::t_32bd52430ae5cb 16,20-27,30-45,47-50
+starter/starter-elasticsearch/example/go.sum
+  s_3a423b764be92d::t_4ad314c9b4daf0 2-4,6-8,10,12-16,18,20,22-23,25,27-29,31,33,35-37,39-41,43,45-47,49-51,53,55-65,67,69,71,73,75,77,79-81,83-99,101-103,105,107,109-111,113-115,117,119-121,123-136,138,140,142
+starter/starter-scheduler/example/conf/app.properties
+  s_3a423b764be92d::t_739f749f19063f 12-21
+starter/experimental/starter-transaction-seata-gorm/starter.go
+  s_77970aad9a84df::t_162b57c7d5230b 66
+  s_f1c0f3d736a63b::t_4af3c34c6601d5 79-84
+starter/experimental/starter-oauth2-resource-server/schema.json
+  s_9aa639fcd537a2::t_e7a52b0978b4da 3-13,15-65,67-69
+starter/experimental/starter-mail/example/check.sh
+  s_3a423b764be92d::t_26d26a7395e01c 5-6,10-12
+starter/experimental/starter-transaction-saga/config.go
+  s_9aa639fcd537a2::t_3925b9d01a5ee8 32
+starter/experimental/starter-thrift/example/wiring_test.go
+  s_9aa639fcd537a2::t_736c5e9e2bb3c5 1-32
+starter/starter-discovery-k8s/example/wiring_test.go
+  s_9aa639fcd537a2::t_eff0ab685201ca 1-32
+starter/starter-pprof/starter.go
+  s_f1c0f3d736a63b::t_2ce279272e7358 25-30
+  s_77970aad9a84df::t_b6c3bb61308905 21
+starter/starter-dubbo/dync.go
+  s_77970aad9a84df::t_bea1096b331234 95,97,110,134
+starter/starter-gorm-mysql/example/conf/app.properties
+  s_3a423b764be92d::t_5cf88e2fb65539 1-3,20-21,28-36
+starter/experimental/starter-transaction-at-gorm/example/go.mod
+  s_3a423b764be92d::t_fc251477f9001c 14,16,21,23,29,31-35,41,43-50,52-53,55-56,59,62-65,75-90
+starter/experimental/starter-goframe/http/starter.go
+  s_f1c0f3d736a63b::t_3ef924dbdcab7c 42-47
+  s_77970aad9a84df::t_e323a9fdf8532a 36
+starter/starter-config-etcd/example/wiring_test.go
+  s_9aa639fcd537a2::t_d9144728014b19 1-32
+starter/experimental/starter-xxljob/schema.json
+  s_9aa639fcd537a2::t_d6d0f9301e0ef3 3-13,15-41,43-48
+starter/starter-mongodb/example/governance.go
+  s_3a423b764be92d::t_dac91f30964a9c 1-34
+starter/starter-lock-redis/example/wiring_test.go
+  s_9aa639fcd537a2::t_36a6087b974a06 1-32
+starter/experimental/starter-kitex/USAGE_CN.md
+  s_9aa639fcd537a2::t_16f64f0861b897 284
+starter/starter-gin/example/main.go
+  s_3a423b764be92d::t_f5860fcd5dede5 17-30,41-42,47,49-50,60-61,66,69,71-73,78,84,90,93-96,101,103,106-111,113-122,124,127,130,132,135,138,141,144,147,150-201,203-208,210-213,215-224,227-230,238
+starter/starter-scheduler/example/go.mod
+  s_3a423b764be92d::t_d2af7a264df773 12,14,21,24,26-30,38,40-47,50,52-53,56,58-62,67-81
+starter/experimental/starter-transaction-at-gorm/example/conf/app-otel.properties
+  s_3a423b764be92d::t_c2bbfb482c6ddc 1-6
+starter/starter-http-client/example/conf/app-otel.properties
+  s_3a423b764be92d::t_026872f5c4e4de 1-6
+starter/starter-governance-nacos/README.md
+  s_77970aad9a84df::t_4cbcbd9dec60fb 5-28,38,44-45,49,52-53,56-57,59,61-63,66-71,74-75,77,79-81,83,85-88,91,93,95-104,106,108-109
+starter/experimental/starter-transaction-at-gorm/example/check.sh
+  s_3a423b764be92d::t_fd3c7967477dd9 5,7-9
+starter/starter-http-server/example/wiring_test.go
+  s_9aa639fcd537a2::t_237a886891bfe5 1-32
+starter/starter-gin/example/conf/app.properties
+  s_3a423b764be92d::t_33111267073920 1-2,5-6,14-15,17-29
+cloud/go.mod
+  s_8bb1d1ef08c8b9::t_f5128b08bf85d4 10
+cloud/cache/loader.go
+  s_8bb1d1ef08c8b9::t_fb0554d3c01f1f 17,21-22,24,27-62,64-71,73-77,80-97,99-112,114,116-118,120
+starter/experimental/starter-oauth2-client/example/go.sum
+  s_3a423b764be92d::t_75280b9a7ca952 2-4,6-12,14-16,18-27,29-31,33-35,37-39,41,43-45,47-49,51-63,65,67,69,71-73,75-115,117,119-121,123,125-138,140,142-144
+starter/experimental/starter-transaction-gorm/store_test.go
+  s_9aa639fcd537a2::t_088dbb7b83816e 17,25,36,40,45-52,54,57-59,63,66,68,70-72,74-76,78-108,110,112-114,118-119,140,142,144,146-153,178,180-216
+starter/experimental/starter-grpc-server/example/docker-compose.yml
+  s_3a423b764be92d::t_2afbc8d8375409 1-12
+starter/experimental/starter-neo4j/example-load/wiring_test.go
+  s_9aa639fcd537a2::t_067a4a69cd8518 1-32
+starter/experimental/starter-neo4j/example/conf/ratelimit.properties
+  s_3a423b764be92d::t_759069bd2d3f13 1,3
+starter/starter-lock-redis/example/main.go
+  s_3a423b764be92d::t_66b65d144a6b00 267
+starter/starter-mongodb/example/go.sum
+  s_3a423b764be92d::t_b06d759f0daf86 2-4,6-8,10,12,14,16-19,21,23-25,27,29,31-33,35,37,39,41-43,45-47,49,51-61,63,65,67,69,71,73,75,77,79-80,82,84,86-88,90-106,108-110,112,114,116-122,124-126,128,130-138,140-145,147-153,155-170,172,174,176
+starter/starter-gorm-postgres/USAGE_CN.md
+  s_9aa639fcd537a2::t_d6f06242f5f427 118,132,209
+gs/gs-schema/main.go
+  s_f1c0f3d736a63b::t_3e43f2ddbfd3e5 26,322,430,710,726,738,818,863
+  s_9aa639fcd537a2::t_6b84650b99e74b 18,30-34,38,41,43,49-52,55-58,60,70-83,85-91,93-96,98-225,230-266,269-272,275-276,278-283,285,293-302,367-369,374,382,384-388,391-425,428,442,451,453,488,510,518,532-586,588,591-606,608-611,613-631,634,637-646,648-653,655-656,658-659,661-662,664-668,670-675,677-680,682-683,685-692,694-703,705-707,1239-1331,1333-1500,1502-1506,1508-1704
+  s_77970aad9a84df::t_8bb963391e9666 17,20-25,27-29,42,45,47,61-67,286-292,303-321,323-349,351-366,370-373,375-378,380-381,383,426-427,429,431-441,443-450,452,454-473,475-482,484-487,489-492,494-509,511-513,515-517,520-522,525-529,708,711-718,721-725,727-737,739-786,788-789,791-811,813-817,820-821,823-833,835-836,838-844,846-854,856,859-862,864-875,877-878,880-884,886-893,895-902,904-911,913-921,923,925,927-952,954,957-1021,1023-1027,1029-1075,1080-1113,1115,1118-1121,1123-1238
+starter/starter-echo/example/docker-compose.yml
+  s_3a423b764be92d::t_11e460babb4530 1-2,6-7,11-12
+starter/starter-gorm-sqlserver/USAGE_CN.md
+  s_9aa639fcd537a2::t_76596ef358d109 312
+starter/experimental/starter-kitex/example/go.sum
+  s_3a423b764be92d::t_ccc7bc2e0a6dbf 1-40,42-48,50-54,56,58,60,62-79,81,83,85-86,88-89,91-92,94-96,98,100-102,104,106-108,110-118,120-127,129,131,133-167,169-185,187-201,203-214,216-222,224-235,237-240,242,244-250,252-254,256-270,272-277,279-281,283-285,287-290,292-295,297-303,305,307-311,313-346,348-353,355,357-359,361-378,380-381,383,385,387-389,391-399,401-469,471-492,494-559,561-583,585-641,643-660,662-775,777-790,792-807,809-813,815-823,825-827,829-845
+starter/experimental/starter-go-zero/rest/starter.go
+  s_f1c0f3d736a63b::t_729bc38b837254 42-47
+  s_77970aad9a84df::t_5894595b28ff92 37
+starter/experimental/starter-transaction-at-gorm/example/observability.go
+  s_3a423b764be92d::t_546e70b840f23d 1-54
+starter/experimental/starter-goframe/grpc/example/go.sum
+  s_3a423b764be92d::t_64003e7196cc12 1-10,12-31,33,35-46,48,50,52-124,126-128,130-146,148-150,152,154,156-187,189-201,203-205,207,209,211-218
+starter/starter-discovery-nacos/starter.go
+  s_f1c0f3d736a63b::t_babbf0c7642050 62-67
+  s_77970aad9a84df::t_94f56926117672 55
+starter/starter-scheduler/example/conf/app-otel.properties
+  s_3a423b764be92d::t_1f2d870d3839cc 1-6
+starter/starter-bigcache/example/main.go
+  s_8bb1d1ef08c8b9::t_00656bffaf3433 203-223
+  s_3a423b764be92d::t_a5b84b879c0d40 320
+log/field_encoder.go
+  s_77970aad9a84df::t_7a3d02c1144512 202-203,207,210,212-213,215,351-353
+  s_77970aad9a84df::t_2c0802c5989e57 24,83-121
+starter/starter-discovery-consul/starter.go
+  s_f1c0f3d736a63b::t_6ecb48bb68c778 58-63
+  s_77970aad9a84df::t_c3fa54c1bcc7e6 51
+starter/experimental/starter-transaction-at-gorm/USAGE_CN.md
+  s_77970aad9a84df::t_db03e237395a0c 100,159-161,204,260
+starter/experimental/starter-go-zero/zrpc/example/wiring_test.go
+  s_9aa639fcd537a2::t_5d2808a80322b4 1-32
+starter/experimental/starter-mail/example/observability.go
+  s_3a423b764be92d::t_92af95803be605 1-54
+starter/experimental/starter-kitex/example/docker-compose.yml
+  s_3a423b764be92d::t_c1715360dc7d3f 1-12
+starter/starter-gorm-postgres/example/conf/ratelimit.properties
+  s_3a423b764be92d::t_9bf6a00cd24d74 1-2,4
+starter/starter-rocketmq/example/go.mod
+  s_3a423b764be92d::t_a284f4a5198ff3 6,9-11,16-17,19-21,23-26,28-29,32-35,37-43,47-49,52-69,72,74-79,81-91
+starter/DESIGN.md
+  s_77970aad9a84df::t_7aa6854f5c9d2d 45-46
+  s_f1c0f3d736a63b::t_c53115846e8bbb 33-35,43-44
+starter/starter-gorm-clickhouse/example/go.mod
+  s_3a423b764be92d::t_55bc9c69a22a0c 8-11,15-17,19,21,24-26,29,31-34,36,38-39,41-48,56,58-65,67-68,70-71,74,76-80,82-84,87-96
+scripts/smoke/lib.sh
+  s_3a423b764be92d::t_0dc82975f9523d 19,79-87,93-100
+starter/experimental/starter-thrift/example/check.sh
+  s_3a423b764be92d::t_bfaeaec5ae2467 5,7-9
+starter/experimental/starter-trpc/starter.go
+  s_77970aad9a84df::t_6e0a963e125ac6 28
+  s_f1c0f3d736a63b::t_d9bdac861d6a50 38-43
+starter/experimental/starter-grpc-server/USAGE_CN.md
+  s_9aa639fcd537a2::t_23614f55deb30b 147,336
+starter/experimental/starter-transaction-at-gorm/undolog.go
+  s_9aa639fcd537a2::t_3dab5f23ef2798 37
+  s_77970aad9a84df::t_e910c0d36d63bc 82
+starter/starter-mongodb/example/docker-compose.yml
+  s_3a423b764be92d::t_1086585a7c2fd9 7-16
+gs/gs-schema/main_test.go
+  s_77970aad9a84df::t_4660ddc517e131 20,23,25,28-80,82-94,98-99,101-104,106-112,114-115,117-118,122-163,167-172,174-245,247-259
+starter/starter-bigcache/example/conf/app.properties
+  s_3a423b764be92d::t_1fdc38581d9a2d 56-64
+starter/experimental/starter-casbin/example/main.go
+  s_9aa639fcd537a2::t_84897c0ae27d22 89-90,92-95,99-100,107-112
+starter/starter-rocketmq/example/conf/app-otel.properties
+  s_3a423b764be92d::t_e4cc24e67ccbcc 1-6
+starter/starter-bigcache/example/wiring_test.go
+  s_9aa639fcd537a2::t_f88be11c66102a 1-32
+starter/experimental/starter-hertz/example/conf/admission.properties
+  s_3a423b764be92d::t_fd5e02ba6c9b81 1-6
+starter/starter-mongodb/schema.json
+  s_9aa639fcd537a2::t_d32a43d4f14ca3 3-173,175-180
+starter/experimental/starter-gateway/example/go.sum
+  s_3a423b764be92d::t_9b35cbeb7203f5 17-18,37,117,121
+starter/starter-scheduler/example/docker-compose.yml
+  s_3a423b764be92d::t_063eb2715e364f 1-10
+starter/starter-echo/example/governance.go
+  s_3a423b764be92d::t_8c825163482af3 1-39
+starter/starter-redigo/example/wiring_test.go
+  s_9aa639fcd537a2::t_42ae676374b12f 1-32
+starter/starter-bigcache/example/go.mod
+  s_3a423b764be92d::t_4aa49e00d86ad5 6-79
+starter/experimental/starter-kitex/schema.json
+  s_9aa639fcd537a2::t_e11f3cbec81b92 5,9-11,13-14,17-18,20-22,24-26,28-29,31-41,44-45,47-49,51-53,55-56,58-64
+starter/experimental/starter-goframe/ws/starter.go
+  s_f1c0f3d736a63b::t_a30ad368fc6cc7 45-50
+  s_77970aad9a84df::t_c28b02ccde9628 40
+starter/starter-gorm-sqlite/starter.go
+  s_f1c0f3d736a63b::t_28bfcf26e0d7a6 47-52
+  s_77970aad9a84df::t_209a1770063ffc 35
+starter/experimental/starter-kitex/example/observability.go
+  s_3a423b764be92d::t_6733a874881f66 16,20-27,30-45,47-50
+starter/starter-gorm-postgres/starter.go
+  s_f1c0f3d736a63b::t_72473bb5f50455 58-63
+  s_77970aad9a84df::t_136c44a12beb84 43
+contrib/observability-gorm/wiring_test.go
+  s_9aa639fcd537a2::t_5c76af4b63c13e 1-32
+starter/experimental/starter-transaction-saga/README.md
+  s_9aa639fcd537a2::t_36d86b2f370993 118,123,126
+starter/experimental/starter-transaction-tcc/example/conf/app.properties
+  s_3a423b764be92d::t_1ac0f56dd8bd47 7-16
+starter/experimental/starter-batch/example/wiring_test.go
+  s_9aa639fcd537a2::t_b8f4a099230090 1-32
+starter/starter-echo/schema.json
+  s_9aa639fcd537a2::t_01ac7108674dd4 5,8-11,16-17,20-21,23-33,40-41,47,49-50,55-56,58-60,62,66,72,74,78,80-82,88,91,93,95-96,101-102,105-106,108-115,117-118,120-148,151-155,160-161,166-167,169-171,174,176,179-180,182-183,185-186,188-189,192-193,195-196,198-235,237-243,245-250
+go.work
+  s_3a423b764be92d::t_b05cca482d28bd 60-61
+  s_9aa639fcd537a2::t_e7cce980a1d5fb 103
+starter/starter-otel/smoke/smoke_test.go
+  s_3a423b764be92d::t_3164f545c50370 1-80
+starter/experimental/starter-trpc/USAGE_CN.md
+  s_9aa639fcd537a2::t_586a5a98ffab74 117,293
+starter/starter-mongodb/example-load/wiring_test.go
+  s_9aa639fcd537a2::t_fe83ded14ef1a3 1-32
+starter/starter-http-server/server_policy.go
+  s_9aa639fcd537a2::t_d330a9a3e12a8e 81,113
+starter/starter-rocketmq/example/go.sum
+  s_3a423b764be92d::t_16eb8db5b5f32c 1,4-7,10-24,29-57,60-65,68-73,76-79,82-83,86-87,90-110,113-128,130-133,136-137,142-158,161-201,204-207,210-244,246-282,286-293,296-300
+starter/experimental/starter-mail/schema.json
+  s_9aa639fcd537a2::t_170ce75534fa2b 3-85,87-106,108-114,116-121
+starter/starter-lock-redis/example/go.mod
+  s_3a423b764be92d::t_b85494377033f7 14,16,21,24,27,29-33,40,42-49,52,54-55,58,60-64,71-85
+starter/experimental/starter-transaction-at-gorm/example/conf/app.properties
+  s_3a423b764be92d::t_784f973ef819f1 6-14
+starter/starter-scheduler/example/observability.go
+  s_3a423b764be92d::t_a0058e4e509530 1-54
+starter/starter-pulsar/example/main.go
+  s_3a423b764be92d::t_ed119bc3cad8a5 22-23,32-34,104-126
+  s_9aa639fcd537a2::t_d9403fb4f2fecf 56-57,59-60,62,64-67
+starter/starter-gorm-clickhouse/example/conf/app.properties
+  s_3a423b764be92d::t_bf38c41f7b66a7 1-3,26-34
+starter/starter-rabbitmq/example/check.sh
+  s_3a423b764be92d::t_a24beaa03a990c 3-4,9-10,14-16
+starter/experimental/starter-batch-redis/starter.go
+  s_f1c0f3d736a63b::t_6ddcc5bc56500b 60-65
+  s_77970aad9a84df::t_6dbac9fd0b9c1e 54
+starter/experimental/starter-grpc-server/starter.go
+  s_f1c0f3d736a63b::t_b9730fdc33a293 39-44
+  s_77970aad9a84df::t_85f494beb599d6 29
+starter/starter-rocketmq/example/docker-compose.yml
+  s_3a423b764be92d::t_328e3e88c379e1 28-36
+cloud/experimental/transaction/DESIGN_CN.md
+  s_9aa639fcd537a2::t_ab219e5891523b 47-48
+starter/starter-gorm-mysql/USAGE.md
+  s_9aa639fcd537a2::t_b3b3708badea5f 127,151,231
+starter/experimental/starter-transaction-tcc/README.md
+  s_9aa639fcd537a2::t_fe4c1b4108dbae 49-50,136-138,143-148
+cloud/experimental/transaction/store.go
+  s_77970aad9a84df::t_8c65f69a569e59 28-33,42-46
+  s_0d9acc554a271e::t_bdeb90a06a1d0f 27,34-41,47-62,65-72,75-86,89-91,93,97-106,108-109,111-112,114-121,123-126,134-135,138,140,143-144,146,151-152,154,157,159,163,165,170-171,174-177,183-187,189-192,194
+starter/starter-elasticsearch/example/conf/ratelimit.properties
+  s_3a423b764be92d::t_62620a3fd2814c 1-3,5
+starter/starter-gorm-sqlite/example/wiring_test.go
+  s_9aa639fcd537a2::t_9c94f65ea195f3 1-32
+starter/experimental/starter-kratos/grpc/starter.go
+  s_77970aad9a84df::t_a0b3ad4e1bcaa5 44
+  s_f1c0f3d736a63b::t_3b56f3a128c506 53-58
+starter/experimental/starter-webhook/starter.go
+  s_f1c0f3d736a63b::t_07add1414542a0 48-53
+  s_77970aad9a84df::t_c9ff0c51c6cc6e 42
+log/logr_test.go
+  s_77970aad9a84df::t_3682933283aab0 1-110
+starter/starter-lock-k8s/schema.json
+  s_9aa639fcd537a2::t_3e1e0a37595723 7-8,10-13,16-18,20-23,25-33
+starter/experimental/starter-transaction-tcc/example/observability.go
+  s_3a423b764be92d::t_828bb79d8ca071 1-54
+starter/starter-nats/example/go.sum
+  s_3a423b764be92d::t_c6ed9d825c141c 1-35,37-47,49,51,53-119,121-125,127,129-146
+starter/starter-redigo/example/check.sh
+  s_3a423b764be92d::t_5279a4b8511878 4-8,13-14,17-19
+starter/experimental/starter-goframe/http/example/go.mod
+  s_3a423b764be92d::t_b4733e2ccefdd3 9-12,15-16,18,23-26,28,31-32,37,41-46,48-57,59,61-68,71,73-79,81-86,89-105
+starter/starter-gorm-mysql/example/wiring_test.go
+  s_9aa639fcd537a2::t_ed991dac080d66 1-32
+starter/starter-gorm-mysql/starter.go
+  s_77970aad9a84df::t_2e821774f178be 43
+  s_f1c0f3d736a63b::t_5fa481f2dc9b15 57-63
+starter/experimental/starter-asynq/starter.go
+  s_77970aad9a84df::t_c0af6668a6e530 28
+  s_f1c0f3d736a63b::t_d419ae03fdd5fa 33-38
+starter/experimental/starter-go-zero/rest/example/go.mod
+  s_3a423b764be92d::t_bfd7b617b10452 8,10,13,19,23,25,30,35,37-38,40,42-45,47,49-50,54-55,60,65-66,76-92
+starter/starter-elasticsearch/example/governance.go
+  s_3a423b764be92d::t_28f00156d1de10 21
+starter/experimental/starter-transaction-at-gorm/recovery.go
+  s_77970aad9a84df::t_1af90d698f6618 29-45,53-56,71-77
+starter/experimental/starter-neo4j/example/docker-compose.yml
+  s_3a423b764be92d::t_2aec3ee3b368fb 10-19
+starter/experimental/starter-goframe/http/example/main.go
+  s_3a423b764be92d::t_1773cff83a542b 66
+starter/starter-gorm-mysql/example/governance.go
+  s_3a423b764be92d::t_7ef3c2c6ec412e 1-35
+starter/starter-otel/example/main.go
+  s_77970aad9a84df::t_242e487045a134 31,35,55-57,85-87,107-121
+starter/experimental/starter-go-zero/zrpc/example/check.sh
+  s_3a423b764be92d::t_75a6944545e50f 5,7-9
+starter/starter-governance-nacos/USAGE_CN.md
+  s_77970aad9a84df::t_a963f16576d6ee 1,3,5-11,15,17,19-23,26,28-33,36,39-40,43-48,51,54-63,66-67,73,75,78-81,84-88,90-91,93,96-104,107,109-115,117,121,123,125-134,136,138,140-151,153,159,162-165,168,171,174,176,178-180,182-190,193,198,200,202-206,210,214,216-223
+starter/starter-lock-redis/example/go.sum
+  s_3a423b764be92d::t_c3df81fe94618c 2-4,6-8,10,12,14,16-19,21,23-27,29,31,33-35,37-39,41,43-45,47-49,51,53-63,65,67,69,71,73,75,77-79,81-97,99-101,103,105,107-109,111-113,115,117-119,121-134,136,138,140
+starter/starter-http-client/USAGE.md
+  s_9aa639fcd537a2::t_f0bf0c6bd2cfc1 390
+starter/starter-pulsar/example/go.mod
+  s_3a423b764be92d::t_597754da51f1f1 6-21
+starter/starter-config-consul/example/wiring_test.go
+  s_9aa639fcd537a2::t_7fbc59a00efe04 1-32
+cloud/governance/controlplane/loadbalance/center.go
+  s_77970aad9a84df::t_29daf41108e893 29-30,53-55,66-67,70-72,77-109
+starter/starter-governance-etcd/USAGE.md
+  s_77970aad9a84df::t_4bdae9a277252f 5-14,20-21,23-27,30,32-37,40,43-44,47-52,59,61-62,65-68,74,76,79-82,85-88,91,93,96-121,125,127,129-136,138,140-157,166,174,177,182,185-188,194-196,200-201,215-219,227-228,230,232,234-238
+starter/experimental/starter-grpc-server/example/conf/app-otel.properties
+  s_3a423b764be92d::t_c45f87204ea60a 1-6
+starter/experimental/starter-goframe/tcp/starter.go
+  s_f1c0f3d736a63b::t_4da3d8831c5a00 51-56
+  s_77970aad9a84df::t_f8f838a60af249 45
+starter/starter-discovery-zookeeper/starter.go
+  s_77970aad9a84df::t_b49f5e88becab7 58
+  s_f1c0f3d736a63b::t_5ff4c64d253baf 64-69
+starter/starter-scheduler/example/go.sum
+  s_3a423b764be92d::t_0e0fa4b7f5ca23 2-4,6-8,10,12,14,16-17,19,21-23,25,27,29-31,33-35,37,39-41,43-45,47,49-59,61,63,65,67,69,71,73-75,77-93,95-97,99,101,103-105,107-109,111,113-115,117-130,132,134,136
+starter/starter-otel/smoke/smoke.go
+  s_3a423b764be92d::t_0b525bbc2c48a7 17-21,25,29,34,37-39,41-48,50-52,54-55,57-59,61-66,69-70,72-89,91,94-97,100-108,110-133,135
+starter/starter-mongodb/example/go.mod
+  s_3a423b764be92d::t_14402574bfae7e 5-12,16,18,21,24,26,30,32-36,45,48,50-57,59-60,62-63,67,71-74,78-85
+starter/starter-kafka/schema.json
+  s_9aa639fcd537a2::t_3478a7e8ddd695 3-4,6,11-17,21,24-27,31-32,34-38,40-64,66-67,69-107,109-116,118-120,125-137,141-142,144-147,149-195,198,200-221,223-262,264-272,275-276
+starter/starter-actuator/starter.go
+  s_77970aad9a84df::t_31d286a19ac7c0 22-23,45-54
+  s_f1c0f3d736a63b::t_f34af9f8d2996b 29-34,37
+  s_77970aad9a84df::t_37bf76d976f4dd 20-21,35-36,38-44
+  s_77970aad9a84df::t_f6c9f9630890dd 25
+cloud/actuator/components/components_test.go
+  s_77970aad9a84df::t_ccc8315817da28 62-63
+  s_77970aad9a84df::t_b0ff1ae1d25fc1 17,20-23,25-27,30-31,34,36-38,41-45,47-61,64,66-90
+  s_f1c0f3d736a63b::t_7f88d534bef678 35,39-40,46
+starter/experimental/starter-asynq/example/wiring_test.go
+  s_9aa639fcd537a2::t_bbc2e5d2bd2b5b 1-32
+starter/experimental/starter-transaction-at-gorm/example/docker-compose.yml
+  s_3a423b764be92d::t_837c2c0f8a186b 4-5,9-10
+starter/experimental/starter-transaction-gorm/config.go
+  s_0d9acc554a271e::t_00d00638680f49 17,19-23
+starter/starter-mqtt/example/conf/app-otel.properties
+  s_3a423b764be92d::t_813380dfd8299a 1-6
+starter/experimental/starter-transaction-saga/schema.json
+  s_9aa639fcd537a2::t_5411ca698d247d 5-7,10-12,14-17
+starter/experimental/starter-kitex/example/main.go
+  s_3a423b764be92d::t_911ce0ed209e51 83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "3c9b8ebd322c7a871c3246e97b66e4097450b0fa",
+  "prompts": {},
+  "sessions": {
+    "s_0d9acc554a271e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21f72a89-2934-4c2e-9410-af0b2b9318a6",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_3a423b764be92d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "12d7b831-ac29-4da0-a727-4d3ee72ee632",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_77970aad9a84df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8ec4e12-a369-416a-bb6b-b175e6a6df0b",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_8bb1d1ef08c8b9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "32530d12-7072-4071-ad2f-d37d2263296e",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_9aa639fcd537a2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3cfb9b87-f826-4694-875e-e6b7c6ff6c20",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_f1c0f3d736a63b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1d8080ea-9956-4e21-9f58-61af564dee9e",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
