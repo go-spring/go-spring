@@ -1,0 +1,33 @@
+starter/starter-cassandra/README.md
+  s_54071fee08b4f0::t_cfcb8e4430b2e6 81
+starter/starter-cassandra/README_CN.md
+  s_54071fee08b4f0::t_79be9ae63db9d9 75
+starter/starter-cassandra/USAGE.md
+  s_54071fee08b4f0::t_bc4eb247590e24 4,198,297
+starter/starter-cassandra/USAGE_CN.md
+  s_54071fee08b4f0::t_b819013b4e1406 190,279
+starter/starter-cassandra/cassandra_test.go
+  s_54071fee08b4f0::t_d1bc4791ae4eed 22,43,447-527
+starter/starter-cassandra/starter.go
+  s_54071fee08b4f0::t_95684fe0623bf5 32-36,83
+starter/starter-cassandra/client.go
+  s_54071fee08b4f0::t_1e11c888df399d 37-40
+starter/starter-cassandra/query.go
+  s_54071fee08b4f0::t_f2ed8257ea81b4 338-340,360-362
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "94f803f97e4188ca051bb8d33c0f0fed6eec81a4",
+  "prompts": {},
+  "sessions": {
+    "s_54071fee08b4f0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eb6cd5cc-ba9a-44f1-bd18-cdca8c11fed4",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
