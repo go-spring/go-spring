@@ -1,0 +1,21 @@
+log/field_encoder.go
+  s_77970aad9a84df::t_2c0802c5989e57 24,83-121
+log/plugin_layout.go
+  s_77970aad9a84df::t_2cc422ee0e5ab4 21-22,25-29,66-140,149,151,161,166,177-196,198,203-204,214
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "350a2fb1755a90bd47c0073242a9d2b3ee7a5730",
+  "prompts": {},
+  "sessions": {
+    "s_77970aad9a84df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8ec4e12-a369-416a-bb6b-b175e6a6df0b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
