@@ -1,0 +1,21 @@
+starter/starter-elasticsearch/example/discovery.go
+  s_3a20dc8f84ad7f::t_9c9726eb5255f3 19-21,27-56,60
+starter/starter-elasticsearch/example/main.go
+  s_3a20dc8f84ad7f::t_8be6c1dc974db3 28,33,36,82,156-204
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "82b0313fa48e3a8ae4d24d7f045a2d69bd29216f",
+  "prompts": {},
+  "sessions": {
+    "s_3a20dc8f84ad7f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6b6bbf91-13a6-4685-9e2d-1491ed34eaf4",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
