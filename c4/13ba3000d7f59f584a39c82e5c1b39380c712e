@@ -1,0 +1,33 @@
+starter/experimental/starter-transaction-at-gorm/global_store_test.go
+  s_77970aad9a84df::t_345588b90033f9 1-127
+starter/experimental/starter-transaction-at-gorm/README.md
+  s_77970aad9a84df::t_aa8f86bda309de 63-71,74-77,157
+starter/experimental/starter-transaction-at-gorm/README_CN.md
+  s_77970aad9a84df::t_ae5de93e2b01d5 59-66,69-71,141
+starter/experimental/starter-transaction-at-gorm/USAGE.md
+  s_77970aad9a84df::t_b4c187f43cac91 103-104,114-119,172-175,214,218-220,285
+starter/experimental/starter-transaction-at-gorm/USAGE_CN.md
+  s_77970aad9a84df::t_db03e237395a0c 100,159-161,204,260
+starter/experimental/starter-transaction-at-gorm/global_store.go
+  s_77970aad9a84df::t_9d4b2f7ea0ce4c 1-140
+starter/experimental/starter-transaction-at-gorm/starter.go
+  s_77970aad9a84df::t_5f882c738749eb 38,47-54,74,99-108,128-129,131-135
+starter/experimental/starter-transaction-at-gorm/undolog.go
+  s_77970aad9a84df::t_e910c0d36d63bc 82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "c413ba3000d7f59f584a39c82e5c1b39380c712e",
+  "prompts": {},
+  "sessions": {
+    "s_77970aad9a84df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8ec4e12-a369-416a-bb6b-b175e6a6df0b",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
