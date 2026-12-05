@@ -1,0 +1,37 @@
+starter/starter-cassandra/README.md
+  s_55609f563333af::t_9260bde588f2e5 76-78
+starter/starter-cassandra/README_CN.md
+  s_55609f563333af::t_944b0a01cb49a8 69-71,104-106
+starter/starter-cassandra/USAGE.md
+  s_55609f563333af::t_b076f1eb26fd90 274-278,375
+starter/starter-cassandra/USAGE_CN.md
+  s_55609f563333af::t_5a687cdd9e5e01 256-260,355
+starter/starter-cassandra/config.go
+  s_55609f563333af::t_78cdd6b3d3b2db 67-73,94-108
+starter/starter-cassandra/contactpoints_test.go
+  s_55609f563333af::t_3bb02d388acd66 24,135
+starter/starter-cassandra/driver.go
+  s_55609f563333af::t_65c4017b2cc8b0 91,114,116,121
+starter/starter-cassandra/proxy.go
+  s_55609f563333af::t_9862deddb0f4e1 29,64-67,78,83,91,100-109,113-148,156,173,213-215,221
+starter/starter-cassandra/proxy_test.go
+  s_55609f563333af::t_6d191ee4b68673 23,72-88,94,99,102,104,109,112,115,123,125,142-157,159-227
+starter/starter-cassandra/schema.json
+  s_55609f563333af::t_d3b1c80d30c191 64-69,75-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "2b587c14d20cb4532cb75168fa7df0ca98561410",
+  "prompts": {},
+  "sessions": {
+    "s_55609f563333af": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "50c5f7eb-14c1-474a-94e0-7e9029025fda",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
