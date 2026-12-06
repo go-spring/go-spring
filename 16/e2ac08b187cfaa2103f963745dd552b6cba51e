@@ -1,0 +1,35 @@
+starter/starter-governance-sentinel/README.md
+  s_e6e4d211a46012::t_da013a67311174 9,36,75
+starter/starter-governance-sentinel/README_CN.md
+  s_e6e4d211a46012::t_e6b98668bea12c 8-9,34,71
+starter/starter-governance-sentinel/USAGE.md
+  s_e6e4d211a46012::t_8a3018c38dad29 15,24,30,65,83
+starter/starter-governance-sentinel/USAGE_CN.md
+  s_e6e4d211a46012::t_5fa906958e265d 15,24,29,63,77
+starter/starter-governance-sentinel/example/README.md
+  s_e6e4d211a46012::t_fbaf8a9bc70604 9
+starter/starter-governance-sentinel/example/README_CN.md
+  s_e6e4d211a46012::t_fd36dd4ec99e54 8
+starter/starter-governance-sentinel/limiter.go
+  s_e6e4d211a46012::t_db821de99c1298 19,36-39,54-57
+starter/starter-governance-sentinel/limiter_test.go
+  s_e6e4d211a46012::t_ce350b7560b0d7 32,77
+starter/starter-governance-sentinel/starter.go
+  s_e6e4d211a46012::t_f7abf405d7ca12 21,46-49,51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "16e2ac08b187cfaa2103f963745dd552b6cba51e",
+  "prompts": {},
+  "sessions": {
+    "s_e6e4d211a46012": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bc99ef24-da89-4b9c-9470-92a426237777",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
