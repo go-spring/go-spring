@@ -1,0 +1,49 @@
+starter/starter-kafka/consumer/schema.json
+  s_d21a8e89e07b52::t_3a4bf448d7f67b 25-29
+starter/starter-kafka/producer/schema.json
+  s_d21a8e89e07b52::t_b37ccb8312ca65 26-30
+starter/starter-kafka/common/config.go
+  s_d21a8e89e07b52::t_fffed4fc3bdec3 66-73
+starter/starter-kafka/consumer/README.md
+  s_d21a8e89e07b52::t_c00659ac6418a2 72-73,76-77
+starter/starter-kafka/consumer/README_CN.md
+  s_d21a8e89e07b52::t_2684a0a9630eaf 65-66,69-70
+starter/starter-kafka/consumer/USAGE.md
+  s_d21a8e89e07b52::t_a41a6c9a449a12 12-16,76,127-130
+starter/starter-kafka/consumer/USAGE_CN.md
+  s_d21a8e89e07b52::t_5fccadeebcfd97 10-13,69,119-122
+starter/starter-kafka/consumer/consumer.go
+  s_d21a8e89e07b52::t_9745770cf3d268 183-189
+starter/starter-kafka/consumer/health.go
+  s_d21a8e89e07b52::t_438e090248eadd 1-32
+starter/starter-kafka/consumer/starter.go
+  s_d21a8e89e07b52::t_3775b454f61146 24,59-67
+starter/starter-kafka/producer/README.md
+  s_d21a8e89e07b52::t_9a04b639536deb 64-65
+starter/starter-kafka/producer/README_CN.md
+  s_d21a8e89e07b52::t_a13b8027598f81 58-59
+starter/starter-kafka/producer/USAGE.md
+  s_d21a8e89e07b52::t_8fb93b88cc0a99 12-14,76,130-132
+starter/starter-kafka/producer/USAGE_CN.md
+  s_d21a8e89e07b52::t_3bfb3892b846b5 10-11,68,122-124
+starter/starter-kafka/producer/health.go
+  s_d21a8e89e07b52::t_a05a062653e411 1-32
+starter/starter-kafka/producer/starter.go
+  s_d21a8e89e07b52::t_4545ad4930b74a 24,58-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "9d8abd26caf4f8baaf70278e2e7a30792e61541c",
+  "prompts": {},
+  "sessions": {
+    "s_d21a8e89e07b52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8bdd4bb9-3cf4-4140-8186-3c457a371803",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
