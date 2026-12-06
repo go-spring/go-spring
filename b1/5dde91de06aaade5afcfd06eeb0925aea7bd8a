@@ -1,0 +1,337 @@
+starter/starter-mqtt/common/assembly.go
+  s_d21a8e89e07b52::t_c8348526e5da52 17-23,25,47-48,50,54-55,70,142-164
+starter/starter-mqtt/common/assembly_test.go
+  s_d21a8e89e07b52::t_bed45ee729c01b 17,33
+starter/starter-mqtt/common/record_test.go
+  s_d21a8e89e07b52::t_747db26b057463 17,26,29,43
+starter/starter-mqtt/consumer/README_CN.md
+  s_d21a8e89e07b52::t_107ce1ca5f326b 1,5-9,17-20,22,25,27,32-34,37,39-41,54-76,78
+starter/starter-mqtt/consumer/USAGE.md
+  s_d21a8e89e07b52::t_8f0de1345602a9 1-141
+starter/starter-mqtt/consumer/USAGE_CN.md
+  s_d21a8e89e07b52::t_0a1d9959b3a01e 1-126
+starter/starter-mqtt/consumer/config.go
+  s_d21a8e89e07b52::t_616df987f41ed4 1-34
+starter/starter-mqtt/consumer/consumer.go
+  s_d21a8e89e07b52::t_a8972f90e03c4d 24,42,155,199-202,237,240,302,347,349,381-382,387-406
+starter/starter-mqtt/consumer/consumer_test.go
+  s_d21a8e89e07b52::t_2f501e3c7cd822 17
+starter/starter-mqtt/consumer/driver.go
+  s_d21a8e89e07b52::t_816c3d7ca37bd8 1-95
+starter/starter-mqtt/consumer/health.go
+  s_d21a8e89e07b52::t_6b05c9eb751f56 1-32
+starter/starter-mqtt/consumer/messaging_test.go
+  s_d21a8e89e07b52::t_b0ef39f98db3d9 1-44
+starter/starter-mqtt/consumer/schema.json
+  s_d21a8e89e07b52::t_253f245184c48b 3-56,58,60,63,65,68-70,73-76,78,82,84,90-109,111
+starter/starter-mqtt/example/main.go
+  s_d21a8e89e07b52::t_2bd3e1cba40267 33-34
+starter/starter-mqtt/producer/USAGE_CN.md
+  s_d21a8e89e07b52::t_b42929a1e17a83 1-120
+starter/starter-mqtt/producer/config.go
+  s_d21a8e89e07b52::t_b330a1c3d481f8 1-33
+starter/starter-mqtt/producer/health.go
+  s_d21a8e89e07b52::t_bea4f3f7991fb3 1-32
+starter/starter-mqtt/producer/publisher.go
+  s_d21a8e89e07b52::t_a1f3fcd32a3e5a 21,34,71,76,88-91,126,128,152-153,183-202
+starter/starter-mqtt/producer/schema.json
+  s_d21a8e89e07b52::t_4c2fba7221fb4b 3-8,10-35,44,94-154,156
+starter/starter-mqtt/producer/starter.go
+  s_d21a8e89e07b52::t_bfe346836bbd37 1-70
+starter/starter-nats/consumer/schema.json
+  s_d21a8e89e07b52::t_e8d229c74e2121 1-134
+starter/starter-nats/producer/publisher_test.go
+  s_d21a8e89e07b52::t_b91f2c7a9909d8 17,31,177-178,187-191,193,196,202,230,245
+starter/starter-nats/producer/schema.json
+  s_d21a8e89e07b52::t_601b7c4f4b6692 3-8,10-25,34,80-125,127-130,132-143,146,148,154-174,176
+starter/starter-pulsar/common/assembly.go
+  s_d21a8e89e07b52::t_55af3b9a9935d4 17-22,24,28,35-38,59-60,62-73,82-136
+starter/starter-pulsar/common/record.go
+  s_d21a8e89e07b52::t_e5bd4a6f1f7dd4 17-21,23,29,31,36-47,56,59,66,68
+starter/starter-pulsar/consumer/README.md
+  s_d21a8e89e07b52::t_2e420c3228d28d 1,5-10,12,18-21,23,26-27,29,34-35,38,40-43,56-71,73
+starter/starter-pulsar/consumer/README_CN.md
+  s_d21a8e89e07b52::t_de730507552d71 1,5-9,17-20,22,25,27,32-33,36,38-39,52-64,66
+starter/starter-pulsar/consumer/USAGE.md
+  s_d21a8e89e07b52::t_0ece92ec02e029 1-121
+starter/starter-pulsar/consumer/health.go
+  s_d21a8e89e07b52::t_5d4d4bd6709be1 1-32
+starter/starter-pulsar/consumer/schema.json
+  s_d21a8e89e07b52::t_c4b7c2c4c13ace 1-104
+starter/starter-pulsar/producer/README.md
+  s_d21a8e89e07b52::t_6b1a9dc8bd0d4c 1-69
+starter/starter-pulsar/producer/README_CN.md
+  s_d21a8e89e07b52::t_bbcf9b63be851d 1-64
+starter/starter-pulsar/producer/USAGE.md
+  s_d21a8e89e07b52::t_cf7249f257192a 1,3-6,8-13,15,18-32,35-100,105-122
+starter/starter-pulsar/producer/USAGE_CN.md
+  s_d21a8e89e07b52::t_0b50d5fa1723b2 1-112
+starter/starter-pulsar/producer/schema.json
+  s_d21a8e89e07b52::t_533d490b1b171c 1-143
+starter/starter-rabbitmq/common/config.go
+  s_d21a8e89e07b52::t_f1032389c4a544 17-19,21,37-39,69-75
+starter/starter-rabbitmq/consumer/USAGE.md
+  s_d21a8e89e07b52::t_6fe435387a2392 1-122
+starter/starter-rabbitmq/consumer/USAGE_CN.md
+  s_d21a8e89e07b52::t_1648e9f3dc2de1 1-107
+starter/starter-rabbitmq/consumer/config.go
+  s_d21a8e89e07b52::t_8c8015a918e3ca 1-29
+starter/starter-rabbitmq/consumer/consumer.go
+  s_d21a8e89e07b52::t_69aa724c0da223 22,35,39,41-42,72,76,81,179-180,186-189,207-295
+starter/starter-rabbitmq/consumer/driver.go
+  s_d21a8e89e07b52::t_3c74a407a3d983 1-77
+starter/starter-rabbitmq/consumer/health.go
+  s_d21a8e89e07b52::t_86f272610dad80 1-32
+starter/starter-rabbitmq/consumer/schema.json
+  s_d21a8e89e07b52::t_dde1ebcb6bf721 1-93
+starter/starter-rabbitmq/consumer/starter.go
+  s_d21a8e89e07b52::t_3cdbfac39755b9 17-19,21,24,32-34,41,59-67
+starter/starter-rabbitmq/example/main.go
+  s_d21a8e89e07b52::t_93aa4955b32099 36-37,44
+starter/starter-rabbitmq/producer/README.md
+  s_d21a8e89e07b52::t_efdcba68d66ba9 1-69
+starter/starter-rabbitmq/producer/README_CN.md
+  s_d21a8e89e07b52::t_573723fbd5a676 1-63
+starter/starter-rabbitmq/producer/USAGE.md
+  s_d21a8e89e07b52::t_8c7d44d5102cb6 1-125
+starter/starter-rabbitmq/producer/USAGE_CN.md
+  s_d21a8e89e07b52::t_e83308001c1cf0 1-110
+starter/starter-rabbitmq/producer/publisher.go
+  s_d21a8e89e07b52::t_8124119bdbd4f6 22,34,36-37,70,74,80,125-128,150-215,301-302
+starter/starter-rabbitmq/producer/publisher_test.go
+  s_d21a8e89e07b52::t_4e8f757589c21c 17,27,135-136,156-157,165-166
+starter/starter-rabbitmq/producer/schema.json
+  s_d21a8e89e07b52::t_7b8de88551a250 3-37,39-42,45-48,51-55,57-61,63-67,69-73,78-85,87-89,92-94,97,99,102,104,107,111,113,119-134,136
+starter/starter-rabbitmq/producer/starter.go
+  s_d21a8e89e07b52::t_8c44c227a17d38 1-70
+starter/starter-rocketmq/common/probe_test.go
+  s_d21a8e89e07b52::t_0691048cc0e267 17,27-29,31,36-38,50,55-57,70,78-114
+starter/starter-rocketmq/consumer/consumer.go
+  s_d21a8e89e07b52::t_6ae4111448a4b2 23,41,51-53,81,85,92,169-170,176-182
+starter/starter-rocketmq/consumer/decode.go
+  s_d21a8e89e07b52::t_a7fb28017da44c 1-51
+starter/starter-rocketmq/consumer/driver.go
+  s_d21a8e89e07b52::t_d760d989db4f58 17-25,27,32-35,37,41-46,48-62,65-68,70-85,87-104,106-110
+starter/starter-rocketmq/consumer/health.go
+  s_d21a8e89e07b52::t_3913c958d61004 1-32
+starter/starter-rocketmq/consumer/schema.json
+  s_d21a8e89e07b52::t_2d2061cab7b2e7 1-78
+starter/starter-rocketmq/consumer/starter.go
+  s_d21a8e89e07b52::t_bab7e935fb8929 17-19,21,24,32-34,59-67
+starter/starter-rocketmq/example/main.go
+  s_d21a8e89e07b52::t_9fc19325e61f85 35-36
+starter/starter-rocketmq/producer/README.md
+  s_d21a8e89e07b52::t_c83ca67c0ea781 1-76
+starter/starter-rocketmq/producer/README_CN.md
+  s_d21a8e89e07b52::t_42703e0b627cbc 1-71
+starter/starter-rocketmq/producer/USAGE.md
+  s_d21a8e89e07b52::t_18cb2e24e68fe7 1-115
+starter/starter-rocketmq/producer/encode_test.go
+  s_d21a8e89e07b52::t_7926e40f0cee02 17
+starter/starter-rocketmq/producer/publisher_test.go
+  s_d21a8e89e07b52::t_051ca48350d6c9 17,27,147,178-179
+starter/starter-rocketmq/producer/schema.json
+  s_d21a8e89e07b52::t_82fb18662bae82 1-117
+starter/starter-mqtt/common/config.go
+  s_55ab659ee34def::t_822b5b770b03d8 17-21,37-40,72-78
+starter/starter-mqtt/common/record.go
+  s_55ab659ee34def::t_16b2748e2274bf 17,19-21,23,27-28,31-41,45,47,50,52,54-59,61,73,80,91
+starter/starter-mqtt/consumer/README.md
+  s_7f2bc9c0893530::t_eac5c553723746 1,5-9,11,17-20,22,25-26,28,33-35,38,40-43,56-81,83
+starter/starter-mqtt/consumer/starter.go
+  s_55ab659ee34def::t_6c01212ded50b0 17-19,21,24,32-34,41-42,59-67
+starter/starter-mqtt/producer/README.md
+  s_55ab659ee34def::t_241f3a446e4203 1-75
+starter/starter-mqtt/producer/README_CN.md
+  s_55ab659ee34def::t_0f405fe6981e5e 1-69
+starter/starter-mqtt/producer/USAGE.md
+  s_7f2bc9c0893530::t_eeefa71edea69a 1-133
+starter/starter-mqtt/producer/driver.go
+  s_55ab659ee34def::t_36161c79386085 1-78
+starter/starter-mqtt/producer/publisher_test.go
+  s_7f2bc9c0893530::t_66f3b7a244f89f 17,27,39-40,44,60-61,68-69,127-128,131,133-134
+starter/starter-nats/common/assembly.go
+  s_d21a8e89e07b52::t_e57df2b41371c4 17-22,24,28,46,51,53-54,110-111,113-114,116,121,135-165
+starter/starter-nats/common/assembly_test.go
+  s_d21a8e89e07b52::t_000207a9a54a17 17,33
+starter/starter-nats/common/config.go
+  s_d21a8e89e07b52::t_b76744b1daa119 17-19,21,37-39,93-99
+starter/starter-nats/common/record.go
+  s_d21a8e89e07b52::t_3b28d3f096d232 17-21,23,29,31,35-44,63,65,76,80,93,96,103,105
+starter/starter-nats/common/record_test.go
+  s_d21a8e89e07b52::t_9762cf6dc032d4 17,39-40,56
+starter/starter-nats/consumer/README.md
+  s_d21a8e89e07b52::t_40806b7323063f 1-72
+starter/starter-nats/consumer/README_CN.md
+  s_d21a8e89e07b52::t_013b83a51f4cb4 1-65
+starter/starter-nats/consumer/USAGE.md
+  s_d21a8e89e07b52::t_5163a297e1a044 1-122
+starter/starter-nats/consumer/USAGE_CN.md
+  s_d21a8e89e07b52::t_733c2089c1598f 1-111
+starter/starter-nats/consumer/config.go
+  s_d21a8e89e07b52::t_35368e8f73bbc7 1-33
+starter/starter-nats/consumer/consumer.go
+  s_d21a8e89e07b52::t_c9f1e0dae5f18d 23,39,74,78,81,107,144-147,177,194-195
+starter/starter-nats/consumer/consumer_test.go
+  s_d21a8e89e07b52::t_1ed3fd57818b2e 17,22,27-30,34,36-57,59,61,64,74-75,80-81
+starter/starter-nats/consumer/driver.go
+  s_d21a8e89e07b52::t_d9b2e7ad233b31 1-80
+starter/starter-nats/consumer/health.go
+  s_d21a8e89e07b52::t_870eb8bd8de9bc 1-32
+starter/starter-nats/consumer/starter.go
+  s_d21a8e89e07b52::t_f495aa74ffb037 1-71
+starter/starter-nats/example/main.go
+  s_d21a8e89e07b52::t_5a0a43ccebd281 34-35,66-67
+starter/starter-nats/producer/README.md
+  s_d21a8e89e07b52::t_7d87bd5bee5554 1,5-9,11,17-20,22,25-26,28,35,37,45,49-68
+starter/starter-nats/producer/README_CN.md
+  s_d21a8e89e07b52::t_eb22297c986ac6 1,5-8,16-19,21,24,26,33,35,43,47-48,50,52-59,61
+starter/starter-nats/producer/USAGE.md
+  s_d21a8e89e07b52::t_9facf83be89047 1-119
+starter/starter-nats/producer/USAGE_CN.md
+  s_d21a8e89e07b52::t_21769a1c020bed 1-109
+starter/starter-nats/producer/config.go
+  s_d21a8e89e07b52::t_5de8bf5c6c93ce 1-37
+starter/starter-nats/producer/driver.go
+  s_d21a8e89e07b52::t_335dff5ec1aaed 1-81
+starter/starter-nats/producer/health.go
+  s_d21a8e89e07b52::t_be15993eff56ee 1-32
+starter/starter-nats/producer/publisher.go
+  s_d21a8e89e07b52::t_028f939cd690a2 21,32,39-42,69,73,80-81,100-103,153-154,189-190
+starter/starter-nats/producer/starter.go
+  s_d21a8e89e07b52::t_a248e1c77e85bc 1-70
+starter/starter-pulsar/common/config.go
+  s_55ab659ee34def::t_dd31a860b72d36 17-19,21,23,36-38,91-94,97-103
+starter/starter-pulsar/common/probe_test.go
+  s_55ab659ee34def::t_d893aca9e7bf38 1-84
+starter/starter-pulsar/consumer/USAGE_CN.md
+  s_55ab659ee34def::t_e1099988ea3773 1-109
+starter/starter-pulsar/consumer/config.go
+  s_55ab659ee34def::t_dca822e0f48234 1-32
+starter/starter-pulsar/consumer/consumer.go
+  s_55ab659ee34def::t_1b514a6f5ee125 22,38,54-56,68,74,79,85-91,142,145,174-175,181-187
+starter/starter-pulsar/consumer/consumer_test.go
+  s_55ab659ee34def::t_7f620d0030f017 17
+starter/starter-pulsar/consumer/driver.go
+  s_55ab659ee34def::t_1dfbe5a42cf9bd 1-70
+starter/starter-pulsar/consumer/starter.go
+  s_55ab659ee34def::t_da8e6c0c30bba0 17-19,21,24,32-34,59-67
+starter/starter-pulsar/example/main.go
+  s_55ab659ee34def::t_3d73c8475d9b6e 35-36
+starter/starter-pulsar/producer/config.go
+  s_55ab659ee34def::t_4dd86cecf81f40 1-36
+starter/starter-pulsar/producer/driver.go
+  s_55ab659ee34def::t_c4af5bd34697e0 1-70
+starter/starter-pulsar/producer/health.go
+  s_55ab659ee34def::t_d5da8e8f64efff 1-32
+starter/starter-pulsar/producer/publisher.go
+  s_55ab659ee34def::t_edc072a4022c61 21,33,48-50,63,69,72,74-78,98-99,121,149-155
+starter/starter-pulsar/producer/publisher_test.go
+  s_55ab659ee34def::t_a8f370bcd2b441 17,28,53,85-86,139,142,149
+starter/starter-pulsar/producer/starter.go
+  s_55ab659ee34def::t_868cb231de76bb 1-70
+starter/starter-rabbitmq/common/assembly.go
+  s_55ab659ee34def::t_9a4b263bbf5b22 17-22,24,29,45-48,50-51,53-56,91,122-182
+starter/starter-rabbitmq/common/assembly_test.go
+  s_55ab659ee34def::t_de64b6da0c7217 17,33
+starter/starter-rabbitmq/common/record.go
+  s_7f2bc9c0893530::t_de85f4b022d056 1-44
+starter/starter-rabbitmq/consumer/README.md
+  s_7f2bc9c0893530::t_0229e2d5e5f42f 1,5-9,11,17-20,22,25-26,28,33,36-37,39,41-44,49-50,57-73
+starter/starter-rabbitmq/consumer/README_CN.md
+  s_dbc9d0cad8b33a::t_70f4f4dded094f 1,5-9,17-20,22,25,27,32,35-36,38,40-42,47-48,55-56,58,60-68
+starter/starter-rabbitmq/consumer/messaging_test.go
+  s_55ab659ee34def::t_1471364f2f1bd4 1-44
+starter/starter-rabbitmq/producer/config.go
+  s_55ab659ee34def::t_bb8d4dbd6071e2 1-35
+starter/starter-rabbitmq/producer/driver.go
+  s_dbc9d0cad8b33a::t_22a04422564e20 1-77
+starter/starter-rabbitmq/producer/health.go
+  s_55ab659ee34def::t_3043acf66b3faa 1-32
+starter/starter-rabbitmq/producer/messaging_test.go
+  s_55ab659ee34def::t_922d245c4ec9f2 17,23,39,54
+starter/starter-rocketmq/common/assembly.go
+  s_55ab659ee34def::t_fb2f415ed2239e 17-20,22,31-36,38-42,44
+starter/starter-rocketmq/common/config.go
+  s_55ab659ee34def::t_94a5f5ee940f24 17-19,21,23,33,40-42,80-86
+starter/starter-rocketmq/common/identity.go
+  s_55ab659ee34def::t_763ab9883cee38 1-40
+starter/starter-rocketmq/common/probe.go
+  s_55ab659ee34def::t_2e6a333bf3e4ce 1-94
+starter/starter-rocketmq/consumer/README.md
+  s_55ab659ee34def::t_8156c011b3295c 1,5-10,12,18-21,23,26-27,29,34-35,38,40-43,56-79
+starter/starter-rocketmq/consumer/README_CN.md
+  s_55ab659ee34def::t_2bd7f2c49313b9 1,5-9,17-20,22,25,27,32-33,36,38-40,53-72
+starter/starter-rocketmq/consumer/USAGE.md
+  s_914d064b9b660e::t_c436a18631bfe1 1-117
+starter/starter-rocketmq/consumer/USAGE_CN.md
+  s_914d064b9b660e::t_837e9340cf1a1e 1-107
+starter/starter-rocketmq/consumer/config.go
+  s_55ab659ee34def::t_ed063d336bc735 1-32
+starter/starter-rocketmq/consumer/consumer_test.go
+  s_55ab659ee34def::t_d4e672f161d41c 17
+starter/starter-rocketmq/consumer/decode_test.go
+  s_55ab659ee34def::t_39e8d05ed6e050 1-53
+starter/starter-rocketmq/producer/USAGE_CN.md
+  s_55ab659ee34def::t_fceebe68889bb9 1-107
+starter/starter-rocketmq/producer/config.go
+  s_7f2bc9c0893530::t_c9673ee5cb4d49 1-37
+starter/starter-rocketmq/producer/driver.go
+  s_55ab659ee34def::t_6ad40ab406a63e 17-20,27,38,50-55,57-63,65-67,69,73-75,82,102,105-106,126
+starter/starter-rocketmq/producer/encode.go
+  s_55ab659ee34def::t_47b2da75b4f159 17-18,20,46-47
+starter/starter-rocketmq/producer/health.go
+  s_914d064b9b660e::t_4e331e0fde1652 1-32
+starter/starter-rocketmq/producer/publisher.go
+  s_55ab659ee34def::t_17072778a9c3e6 21,34,42-44,73,78,80,82,109-115,188-189
+starter/starter-rocketmq/producer/starter.go
+  s_55ab659ee34def::t_02161cd9794cfa 1-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "b15dde91de06aaade5afcfd06eeb0925aea7bd8a",
+  "prompts": {},
+  "sessions": {
+    "s_55ab659ee34def": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a7581cf3c63bbed1a",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_7f2bc9c0893530": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ab42d69a6bb96b264",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_914d064b9b660e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ae6f063d17d27d8d2",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_d21a8e89e07b52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8bdd4bb9-3cf4-4140-8186-3c457a371803",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_dbc9d0cad8b33a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a1e4c6c145dd39ea5",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
