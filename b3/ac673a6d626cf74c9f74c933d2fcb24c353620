@@ -1,0 +1,23 @@
+starter/starter-lock-consul/lock.go
+  s_6e3a03a7a01e47::t_bb743fc19b9689 91,103,183-186,195-196,205-207,209
+starter/starter-lock-consul/starter.go
+  s_6e3a03a7a01e47::t_ca8d0f3df7459c 73
+starter/starter-lock-k8s/lock.go
+  s_6e3a03a7a01e47::t_bc84c9f7d68868 146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "b3ac673a6d626cf74c9f74c933d2fcb24c353620",
+  "prompts": {},
+  "sessions": {
+    "s_6e3a03a7a01e47": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "46cf31f7-b61f-4c49-9d71-b2b384edfc9d",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
