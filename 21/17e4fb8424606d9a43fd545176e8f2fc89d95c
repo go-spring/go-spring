@@ -1,0 +1,29 @@
+log/adapters/hclog/go.mod
+  s_788571485245df::t_35ccf4c2ea9d64 1-19
+log/adapters/hclog/go.sum
+  s_788571485245df::t_7a568bf1cad661 1-35
+log/adapters/hclog/README.md
+  s_788571485245df::t_15deb4124fec57 1-56
+log/adapters/hclog/README_CN.md
+  s_788571485245df::t_2dddd6b602ff15 1-48
+log/adapters/hclog/hclog.go
+  s_788571485245df::t_2898c62462a1e4 1-359
+log/adapters/hclog/hclog_test.go
+  s_788571485245df::t_a3efa3c5431105 1-336
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "2117e4fb8424606d9a43fd545176e8f2fc89d95c",
+  "prompts": {},
+  "sessions": {
+    "s_788571485245df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fd33ab-ceb5-40a2-a70c-480c9771ca73",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
