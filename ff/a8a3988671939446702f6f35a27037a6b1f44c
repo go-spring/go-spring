@@ -1,0 +1,23 @@
+go.work
+  s_788571485245df::t_d4853f1661a89a 39-44
+starter/starter-k8s/go.mod
+  s_788571485245df::t_0de28f17916199 7,13-19
+starter/starter-k8s/client.go
+  s_788571485245df::t_7256b44d328275 23,31-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "ffa8a3988671939446702f6f35a27037a6b1f44c",
+  "prompts": {},
+  "sessions": {
+    "s_788571485245df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fd33ab-ceb5-40a2-a70c-480c9771ca73",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
