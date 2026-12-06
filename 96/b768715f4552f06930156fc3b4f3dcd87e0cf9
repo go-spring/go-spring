@@ -1,0 +1,31 @@
+log/adapters/zap/go.mod
+  s_788571485245df::t_41b0755f994d3c 1-16
+log/adapters/zap/go.sum
+  s_788571485245df::t_7c7e1beca30d78 1-22
+log/adapters/zap/README.md
+  s_788571485245df::t_ccdbd9a57bca88 1-53
+log/adapters/zap/README_CN.md
+  s_788571485245df::t_ee16077c79f1c7 1-44
+log/adapters/zap/fields_bench_test.go
+  s_788571485245df::t_d114a2c83ae19e 1-41
+log/adapters/zap/zap.go
+  s_788571485245df::t_809c158a5f8349 1-237
+log/adapters/zap/zap_test.go
+  s_788571485245df::t_c4cd1ab3bd5f3b 1-281
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "96b768715f4552f06930156fc3b4f3dcd87e0cf9",
+  "prompts": {},
+  "sessions": {
+    "s_788571485245df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fd33ab-ceb5-40a2-a70c-480c9771ca73",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
