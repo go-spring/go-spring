@@ -1,0 +1,23 @@
+log/adapters/zap/write_bench_test.go
+  s_788571485245df::t_3fcb4167dc6849 1-37
+log/adapters/zap/zap.go
+  s_788571485245df::t_f94aaccfd1348f 34-45,115-117
+log/adapters/zap/zap_test.go
+  s_788571485245df::t_ea7c56dd1890f8 84-88,183-184,188,191,196-213,233-252,322-328
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "f17c18692747fc0d3662efe28fc5e0f52f6ed6e3",
+  "prompts": {},
+  "sessions": {
+    "s_788571485245df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fd33ab-ceb5-40a2-a70c-480c9771ca73",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
