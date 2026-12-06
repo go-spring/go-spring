@@ -1,0 +1,29 @@
+cloud/governance/dataplane/outbound/resilience/ratelimit_test.go
+  s_e6e4d211a46012::t_f6b666a0ee08bc 159-174
+starter/starter-governance-sentinel/schema.json
+  s_e6e4d211a46012::t_de2d80de9ddebf 3-4
+starter/starter-ratelimit-redis/README.md
+  s_e6e4d211a46012::t_89d3e30ece92bc 12-16,21-22
+starter/starter-ratelimit-redis/README_CN.md
+  s_e6e4d211a46012::t_d17040accdf660 12-15,19-20
+starter/starter-ratelimit-redis/USAGE.md
+  s_e6e4d211a46012::t_c838efe2c79be3 15-18
+starter/starter-ratelimit-redis/USAGE_CN.md
+  s_e6e4d211a46012::t_dac2d48f9153a5 14-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "278f117ff82bc02b500d14de8375cef934a5abf5",
+  "prompts": {},
+  "sessions": {
+    "s_e6e4d211a46012": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bc99ef24-da89-4b9c-9470-92a426237777",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
