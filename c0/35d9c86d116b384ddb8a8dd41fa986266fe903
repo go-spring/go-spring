@@ -1,0 +1,25 @@
+log/adapters/hclog/README.md
+  s_788571485245df::t_72963fc8509c7e 26-27,38-40
+log/adapters/hclog/README_CN.md
+  s_788571485245df::t_982da4a862a775 24-25,33
+log/adapters/hclog/hclog.go
+  s_788571485245df::t_b9c81cfa701190 33-45,59,66-73,76-79,81,140-144,151-152,154-156
+log/adapters/hclog/hclog_test.go
+  s_788571485245df::t_224fb16e3c06f0 116-130,179-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "c035d9c86d116b384ddb8a8dd41fa986266fe903",
+  "prompts": {},
+  "sessions": {
+    "s_788571485245df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fd33ab-ceb5-40a2-a70c-480c9771ca73",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
