@@ -1,0 +1,33 @@
+gs/gs-schema/main_test.go
+  s_e6e4d211a46012::t_40ea48f64c0263 262-311
+starter/starter-governance-etcd/schema.json
+  s_e6e4d211a46012::t_8aed4c58e866e3 3,5-30,32-35,37-40,42-45,47-50,52-55,57-75,77-80,82-99,102-107,109-115
+starter/starter-governance-nacos/schema.json
+  s_e6e4d211a46012::t_443071cef1aef6 3,5-20,22-25,27-30,32-35,37-40,42-45,47-111,113-116,118-121,123-126,128-130,132-135,138-143,145-151
+gs/gs-schema/main.go
+  s_e6e4d211a46012::t_8a8ab556d1d6eb 313,881-903,1287-1288,1348-1351,1460
+starter/starter-governance-etcd/config.go
+  s_e6e4d211a46012::t_2d83d29c560b92 25-54,56-59,67-70
+starter/starter-governance-etcd/starter.go
+  s_e6e4d211a46012::t_81fe02b1175455 58,93-96,98-102,104-110,112,117,120-149,157
+starter/starter-governance-nacos/config.go
+  s_e6e4d211a46012::t_a34901a066924b 25-57,59-62,75-78
+starter/starter-governance-nacos/starter.go
+  s_e6e4d211a46012::t_804284fcf97f21 59,93-96,98-102,104-110,112,117,120-149,157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "1ec83309ea10b880fa0d268007b12e8594b3bee5",
+  "prompts": {},
+  "sessions": {
+    "s_e6e4d211a46012": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bc99ef24-da89-4b9c-9470-92a426237777",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
