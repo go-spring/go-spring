@@ -1,0 +1,33 @@
+starter/starter-lock-consul/schema.json
+  s_d21a8e89e07b52::t_5b468c4c214528 25-36,100
+starter/starter-lock-consul/README.md
+  s_d21a8e89e07b52::t_4a8aacf21a24c3 87-88,90
+starter/starter-lock-consul/README_CN.md
+  s_d21a8e89e07b52::t_a562394c0ecfc8 82-83,85
+starter/starter-lock-consul/USAGE.md
+  s_d21a8e89e07b52::t_9e8834e402a1fb 198-200,219-220,224-228
+starter/starter-lock-consul/USAGE_CN.md
+  s_d21a8e89e07b52::t_daaa26acecafae 196-197,215-216,220-223
+starter/starter-lock-consul/config.go
+  s_d21a8e89e07b52::t_719786eb9d62d9 45,48-57
+starter/starter-lock-consul/lock.go
+  s_d21a8e89e07b52::t_c1a8ecff2ed46d 52-57,79-83,85-89,92,94,100-103,106,183-185,194-229
+starter/starter-lock-consul/lock_test.go
+  s_d21a8e89e07b52::t_5cd5f252ce066a 82-95,97-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "0433d35262c6face430c3c23cc596e2e474711a1",
+  "prompts": {},
+  "sessions": {
+    "s_d21a8e89e07b52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8bdd4bb9-3cf4-4140-8186-3c457a371803",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
