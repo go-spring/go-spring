@@ -1,0 +1,27 @@
+starter/starter-lock-etcd/README.md
+  s_a9caeba08850f8::t_825b54c0aa6993 136-137
+starter/starter-lock-etcd/README_CN.md
+  s_a9caeba08850f8::t_fea76e0f2a305a 124
+starter/starter-lock-etcd/USAGE.md
+  s_a9caeba08850f8::t_822dd9dc48de35 210-211
+starter/starter-lock-etcd/USAGE_CN.md
+  s_a9caeba08850f8::t_5b0493f5eceb8f 205-209
+starter/starter-lock-etcd/lock.go
+  s_a9caeba08850f8::t_7cacb5af1297d3 143-147,206-214,243-248
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "c9145dc503d263f25a063672114a329fcd0efe8a",
+  "prompts": {},
+  "sessions": {
+    "s_a9caeba08850f8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dec0f16f-39c3-45fd-b54f-88bf6d014cbc",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
