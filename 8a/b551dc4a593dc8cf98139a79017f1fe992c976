@@ -1,0 +1,49 @@
+starter/starter-config-etcd/USAGE.md
+  s_e6e4d211a46012::t_96f10baed4dc98 16,161,189
+starter/starter-config-etcd/USAGE_CN.md
+  s_e6e4d211a46012::t_ecf2b62432d12c 13,151,177
+starter/starter-config-nacos/USAGE.md
+  s_e6e4d211a46012::t_9518d453c4ea2f 16,180,211,242
+starter/starter-config-nacos/USAGE_CN.md
+  s_e6e4d211a46012::t_953c8ad772febe 14,171,200,230
+starter/starter-governance-etcd/README.md
+  s_e6e4d211a46012::t_19cc05aa8fa4ae 6-10,13-27,38-39,57-59,66-68,71-74,76,78-81,92-93,97-100,106,112,116,122-128
+starter/starter-governance-etcd/README_CN.md
+  s_e6e4d211a46012::t_38f842182573df 5-7,9,11-23,31,48-49,54-56,59-60,62,64-65,76,80-81,87,93,97,103-109
+starter/starter-governance-etcd/USAGE.md
+  s_e6e4d211a46012::t_a64e5f4add00f7 11-16,28-30,33-38,67,69,105-117,140,144,149-155,174-180,189,197,205,242,250-251,253,259-262
+starter/starter-governance-etcd/USAGE_CN.md
+  s_e6e4d211a46012::t_8d713ed141b8e4 10-13,24-26,29-31,60,62,96-108,126,130,135-141,160-163,172,180,188,222,230-231,233,238
+starter/starter-governance-etcd/config_test.go
+  s_e6e4d211a46012::t_819e4200abf13b 21-35
+starter/starter-governance-etcd/schema.json
+  s_e6e4d211a46012::t_b004aabd06f58d 3-4,7,9,11-15,34-46,49,51-64,68
+starter/starter-governance-nacos/README.md
+  s_e6e4d211a46012::t_3b68f3016d262c 6-10,13-27,38-39,57-59,66-68,71-74,76,78-81,92-93,97-100,106,112,116,118,123-129
+starter/starter-governance-nacos/README_CN.md
+  s_e6e4d211a46012::t_6a2e30265d3c2a 5-7,9,11-23,31,48-49,54-56,59-60,62,64-65,76,80-81,87,93,97-99,102-110
+starter/starter-governance-nacos/USAGE.md
+  s_e6e4d211a46012::t_a8dde306cdeb75 11-16,28-30,33-36,68,72,111-123,147,151,153,158-164,183-189,199,243,251-252,261-264
+starter/starter-governance-nacos/USAGE_CN.md
+  s_e6e4d211a46012::t_24e117aaeae2d9 10-13,24-26,29-30,62,66,102-114,133,137,139,144-150,169-172,182,225,233-234,242
+starter/starter-governance-nacos/config_test.go
+  s_e6e4d211a46012::t_c9c43e7f806841 21-35
+starter/starter-governance-nacos/schema.json
+  s_e6e4d211a46012::t_1e0331ce6621cc 3-4,7,9,11,13-14,16-19,23,40,43-79,82,84-97,101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "8ab551dc4a593dc8cf98139a79017f1fe992c976",
+  "prompts": {},
+  "sessions": {
+    "s_e6e4d211a46012": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bc99ef24-da89-4b9c-9470-92a426237777",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
