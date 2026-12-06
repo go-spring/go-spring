@@ -1,0 +1,29 @@
+starter/starter-k8s/README.md
+  s_788571485245df::t_3da1468a1f9f5d 5-20,23-39,41-57,65-66,71,74-93,95-97
+starter/starter-k8s/README_CN.md
+  s_788571485245df::t_52c9f7db1b0dce 5,7-8,11-48,56,62,65-80,82-84
+starter/starter-k8s/client.go
+  s_788571485245df::t_845da29857c9a0 20-22,27,67-81
+starter/starter-k8s/client_test.go
+  s_788571485245df::t_049fa9658add24 49-52,67-82,91-109
+starter/starter-k8s/config_test.go
+  s_788571485245df::t_71c39f78100ff3 47-60
+starter/starter-k8s/doc.go
+  s_788571485245df::t_ae979edd947843 21-22,24-28,30-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "69cafa1493806003c8c2e48099098e1ec497c1cd",
+  "prompts": {},
+  "sessions": {
+    "s_788571485245df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fd33ab-ceb5-40a2-a70c-480c9771ca73",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
