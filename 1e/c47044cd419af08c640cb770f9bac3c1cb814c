@@ -1,0 +1,29 @@
+log/adapters/logrus/go.mod
+  s_788571485245df::t_3c1066e7fa2de1 1-16
+log/adapters/logrus/go.sum
+  s_788571485245df::t_bd7e1142507f2a 1-23
+log/adapters/logrus/README.md
+  s_788571485245df::t_f0eaf898981caf 1-51
+log/adapters/logrus/README_CN.md
+  s_788571485245df::t_645988937f003a 1-46
+log/adapters/logrus/logrus.go
+  s_788571485245df::t_89915e7e9ecaab 1-146
+log/adapters/logrus/logrus_test.go
+  s_788571485245df::t_1a9d27714cf799 1-283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "1ec47044cd419af08c640cb770f9bac3c1cb814c",
+  "prompts": {},
+  "sessions": {
+    "s_788571485245df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fd33ab-ceb5-40a2-a70c-480c9771ca73",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
