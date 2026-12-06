@@ -1,0 +1,135 @@
+cloud/governance/capability/ratelimit/factory.go
+  s_e6e4d211a46012::t_6e0a9cf3d692a4 48-51,54-63,77-83,134-145,174-177
+cloud/governance/capability/ratelimit/factory_test.go
+  s_6004328975c999::t_ada219aedf49b4 33-34,77-86
+cloud/governance/capability/ratelimit/fixed_window.go
+  s_e6e4d211a46012::t_a252f820032a00 97-99
+cloud/governance/capability/ratelimit/sliding_window.go
+  s_e6e4d211a46012::t_0668df3210a262 115-117
+cloud/governance/capability/ratelimit/token_bucket.go
+  s_e6e4d211a46012::t_f2e4634a874744 256-258
+cloud/redis/ratelimit_test.go
+  s_0465645b641bc1::t_c7280598626f88 23,102-115,213-216
+starter/experimental/starter-gateway/counters.go
+  s_0465645b641bc1::t_02d9c00eb6c177 63-70,80,85,89,91-97,102-109,111-113,115,119,121-124,126,129
+starter/starter-config-k8s/starter.go
+  s_6004328975c999::t_8de487300f34d8 104
+starter/starter-discovery-k8s/config.go
+  s_6004328975c999::t_5278da2af791e6 98-99,102-113
+starter/starter-discovery-k8s/endpointslice.go
+  s_6004328975c999::t_ba6d20c1800769 102,107-115
+starter/starter-discovery-k8s/schema.json
+  s_6004328975c999::t_890c76e4108ca1 4-9,35-45,56-61
+starter/starter-governance-sentinel/README.md
+  s_0465645b641bc1::t_67e796a57f042d 44,55-65,77-84,100-103
+starter/starter-governance-sentinel/README_CN.md
+  s_0465645b641bc1::t_deac6f42ddf7a6 42,53-63,74-80,93-94
+starter/starter-governance-sentinel/USAGE.md
+  s_0465645b641bc1::t_4c4d5a0d99b57a 41-51,59-61,63-66,89-97
+starter/starter-governance-sentinel/USAGE_CN.md
+  s_0465645b641bc1::t_a6c6d789c7a795 40-50,58-60,62-64,83-89
+starter/starter-k8s/client_test.go
+  s_6004328975c999::t_3797e48c576b3b 20-22,26,73-150
+starter/starter-k8s/doc.go
+  s_6004328975c999::t_f76612befd9e6c 20-22,24-30
+starter/starter-k8s/logging.go
+  s_6004328975c999::t_68e5ba6791fc79 17,20,22-23,26-31,33-42
+starter/starter-lock-k8s/config.go
+  s_6004328975c999::t_3215e605bf06e8 20-21,45-46,49-59
+starter/starter-lock-k8s/lock.go
+  s_6004328975c999::t_137cecb5a3eae9 27,63,69-80
+starter/starter-lock-k8s/schema.json
+  s_6004328975c999::t_d562f891bfe58c 10-15,30-46
+cloud/governance/capability/ratelimit/README.md
+  s_6004328975c999::t_e5f9c5af9b2fd2 13-18
+cloud/governance/capability/ratelimit/README_CN.md
+  s_6004328975c999::t_e6176cc77a84eb 11-14
+cloud/governance/capability/ratelimit/policy.go
+  s_6004328975c999::t_34f5d6926d1ff0 30-34
+cloud/governance/dataplane/inbound/admission/engine.go
+  s_6004328975c999::t_d995f6204d8382 115-119,180-186,194,219-220
+cloud/governance/dataplane/inbound/admission/guard_test.go
+  s_6004328975c999::t_aa26800a41c9e7 273-274,278-280,292-293,321-345
+cloud/governance/dataplane/inbound/admission/manager.go
+  s_6004328975c999::t_de847a58f1c090 86,102-111,125-131,142,144,148-150,153,158-165,190-194,205-206,208-211
+cloud/governance/dataplane/outbound/resilience/executor.go
+  s_6004328975c999::t_1f78eb8f617968 196-198,201,208-228,351-358,360-362,366-370,383,385,387-389,394-397,450-456
+cloud/governance/dataplane/outbound/resilience/manager.go
+  s_6004328975c999::t_e3b87af39b23ea 186-192,215-220
+cloud/governance/dataplane/outbound/resilience/ratelimit_test.go
+  s_6004328975c999::t_bda11cb08510f1 61-62,73-74,91-124
+cloud/redis/ratelimit.go
+  s_6004328975c999::t_dff9bbead0e6fb 152-165,187-190
+starter/experimental/starter-gateway/compile.go
+  s_6004328975c999::t_2282524f151019 189,191-196,198-204
+starter/experimental/starter-gateway/filter.go
+  s_6004328975c999::t_14e9ee37c85f9b 226,238,266-271,279
+starter/starter-discovery-k8s/README.md
+  s_0465645b641bc1::t_fd90e138445c6c 94-97
+starter/starter-discovery-k8s/README_CN.md
+  s_0465645b641bc1::t_02258eb821e0a2 89-92
+starter/starter-discovery-k8s/USAGE.md
+  s_0465645b641bc1::t_7318acf3218761 200-203
+starter/starter-discovery-k8s/USAGE_CN.md
+  s_0465645b641bc1::t_5df31b932ccb80 197-200
+starter/starter-governance-sentinel/limiter.go
+  s_6004328975c999::t_bba56cdea39cc4 22-25,30-31,33,40,60-75,87,93,95,98,103-104,107-140,145-146,153-155,158-160,162-169,172-174,182-282
+starter/starter-governance-sentinel/limiter_test.go
+  s_6004328975c999::t_a7378f28a44b84 22,96-224
+starter/starter-k8s/README.md
+  s_0465645b641bc1::t_030bb47708c4b1 9-10,12-18,20-21,23-24,32-35,38,40-45,48-52
+starter/starter-k8s/README_CN.md
+  s_0465645b641bc1::t_15d9834bd71320 9-21,29-32,35,37-42,45-48
+starter/starter-k8s/client.go
+  s_0465645b641bc1::t_9d0ab6336d6d5b 20-21,29-32,34-37,39,43-47,49-53,60-61,73-84
+starter/starter-k8s/config.go
+  s_0465645b641bc1::t_9cc29f4ed611c1 28-38
+starter/starter-k8s/config_test.go
+  s_0465645b641bc1::t_e5a9d1684fac71 47-61
+starter/starter-k8s/go.mod
+  s_0465645b641bc1::t_c070e5ca9419fe 6
+starter/starter-lock-k8s/README.md
+  s_0465645b641bc1::t_6aa4837d95b53e 78-81
+starter/starter-lock-k8s/README_CN.md
+  s_0465645b641bc1::t_7edade32fefa50 73-76
+starter/starter-lock-k8s/USAGE.md
+  s_0465645b641bc1::t_ce8408064b9d9c 203-206
+starter/starter-lock-k8s/USAGE_CN.md
+  s_0465645b641bc1::t_6cf4f6f9c5efa4 202-205
+starter/starter-ratelimit-redis/example/conf/ratelimit.properties
+  s_e6e4d211a46012::t_09033d4286c416 6
+starter/starter-ratelimit-redis/example/source.go
+  s_e6e4d211a46012::t_0458f4ab1e5128 21,24-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "806e3cc6efa2d4a7a64c42a088b146fabb0771bc",
+  "prompts": {},
+  "sessions": {
+    "s_0465645b641bc1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26162a8a-c1d2-4ee6-8856-0b6628660910",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_6004328975c999": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0cdb3787-0f9f-47a7-9a1f-ce666b378431",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_e6e4d211a46012": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bc99ef24-da89-4b9c-9470-92a426237777",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
