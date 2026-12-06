@@ -1,0 +1,21 @@
+log/adapters/zerolog/go.mod
+  s_788571485245df::t_8dcf8d47302174 10-17
+log/adapters/zerolog/go.sum
+  s_788571485245df::t_29944a57e2233f 1-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "6240b2620dae965f8bd5e0309f43bab46086cb71",
+  "prompts": {},
+  "sessions": {
+    "s_788571485245df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fd33ab-ceb5-40a2-a70c-480c9771ca73",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
