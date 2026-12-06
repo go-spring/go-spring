@@ -1,0 +1,23 @@
+starter/starter-discovery-k8s/schema.json
+  s_0465645b641bc1::t_f69ee1c01d720e 16
+starter/starter-lock-k8s/schema.json
+  s_0465645b641bc1::t_5b41d4fac11b66 17
+starter/starter-k8s/config.go
+  s_0465645b641bc1::t_ebd8996862b6bf 20-24,26-31,33-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "a33048a0d365608706f984ce360720ec6e89f603",
+  "prompts": {},
+  "sessions": {
+    "s_0465645b641bc1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26162a8a-c1d2-4ee6-8856-0b6628660910",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
