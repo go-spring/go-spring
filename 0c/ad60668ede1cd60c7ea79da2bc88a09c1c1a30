@@ -1,0 +1,25 @@
+log/adapters/grpclog/README.md
+  s_788571485245df::t_47d07e11c11b58 29-34
+log/adapters/grpclog/README_CN.md
+  s_788571485245df::t_6cb510f414f4c1 26-30
+log/adapters/grpclog/grpclog.go
+  s_788571485245df::t_3243be345c3c4d 25,34-52,64,71-76,78-81,83,88-89,95,156-158,166-168,176-178
+log/adapters/grpclog/grpclog_test.go
+  s_788571485245df::t_a5b2d006f2fde9 21,36-37,88-95,140-151,153-162,171,176-194
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "0cad60668ede1cd60c7ea79da2bc88a09c1c1a30",
+  "prompts": {},
+  "sessions": {
+    "s_788571485245df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fd33ab-ceb5-40a2-a70c-480c9771ca73",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
