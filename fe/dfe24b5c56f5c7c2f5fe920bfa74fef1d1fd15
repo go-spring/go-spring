@@ -1,0 +1,25 @@
+log/adapters/logr/README.md
+  s_788571485245df::t_c8327e735211e3 24-25
+log/adapters/logr/README_CN.md
+  s_788571485245df::t_5a139fe8b83153 23
+log/adapters/logr/logr.go
+  s_788571485245df::t_62a4bf4074ba03 32-44,57,64-67,92-96
+log/adapters/logr/logr_test.go
+  s_788571485245df::t_3426f6344e9d79 143-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "fedfe24b5c56f5c7c2f5fe920bfa74fef1d1fd15",
+  "prompts": {},
+  "sessions": {
+    "s_788571485245df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fd33ab-ceb5-40a2-a70c-480c9771ca73",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
