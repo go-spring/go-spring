@@ -1,0 +1,53 @@
+starter/starter-lock-consul/schema.json
+  s_d21a8e89e07b52::t_321efa3c2c7551 44,49
+starter/starter-lock-consul/README.md
+  s_d21a8e89e07b52::t_06de6b8740bdec 90-91
+starter/starter-lock-consul/README_CN.md
+  s_d21a8e89e07b52::t_205f79bfde677c 85-86
+starter/starter-lock-consul/USAGE.md
+  s_b6df84742bb8b0::t_689500631d21a6 200-202
+starter/starter-lock-consul/USAGE_CN.md
+  s_d21a8e89e07b52::t_2e906db8b259cf 197-198
+starter/starter-lock-consul/config.go
+  s_d21a8e89e07b52::t_d258776fdda762 59-61,68-70
+starter/starter-lock-consul/lock.go
+  s_b6df84742bb8b0::t_930b8937057787 84,94-136,283-295,306-313
+starter/starter-lock-consul/lock_test.go
+  s_d21a8e89e07b52::t_b0bc99e6a966a1 66-67,69,116
+starter/starter-lock-etcd/README.md
+  s_d21a8e89e07b52::t_3524d4c38e126e 136-138
+starter/starter-lock-etcd/README_CN.md
+  s_d21a8e89e07b52::t_3ef6087b76833b 124
+starter/starter-lock-etcd/USAGE.md
+  s_d21a8e89e07b52::t_52437dcc209d20 210-213
+starter/starter-lock-etcd/USAGE_CN.md
+  s_d21a8e89e07b52::t_4fe16dd1a698e3 206-208
+starter/starter-lock-etcd/lock.go
+  s_b6df84742bb8b0::t_29b8d17e792c9d 143-146
+starter/starter-lock-etcd/lock_test.go
+  s_b6df84742bb8b0::t_b4c261801fe641 20,61-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "98dc83c0805fec79cbc87cf148b0e4f92014e606",
+  "prompts": {},
+  "sessions": {
+    "s_b6df84742bb8b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d43d2709-5c6b-48d5-a9f7-6ffc653b887e",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_d21a8e89e07b52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8bdd4bb9-3cf4-4140-8186-3c457a371803",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
