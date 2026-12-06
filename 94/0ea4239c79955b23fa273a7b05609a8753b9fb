@@ -1,0 +1,61 @@
+starter/starter-governance-etcd/README.md
+  s_e6e4d211a46012::t_bb12294d8205fc 68,71-78,101-105,111,123,134
+starter/starter-governance-etcd/README_CN.md
+  s_e6e4d211a46012::t_f7bd7dc7552fec 56,59-63,83-85,91,103,114
+starter/starter-governance-etcd/schema.json
+  s_e6e4d211a46012::t_57c2d73c6167ca 5-9
+starter/starter-governance-nacos/README_CN.md
+  s_e6e4d211a46012::t_8f52adc2db798a 56,59-63,83-85,91,103,115
+starter/starter-governance-nacos/governance_test.go
+  s_e6e4d211a46012::t_0ae42f10986be3 86,152,162
+starter/starter-governance-nacos/schema.json
+  s_e6e4d211a46012::t_aa95420bb826e1 5-9
+starter/starter-governance-etcd/USAGE.md
+  s_e6e4d211a46012::t_95cc0a1f39cb4f 30,33-36,38,68,70,147,157,191,199,207,219-220,254
+starter/starter-governance-etcd/USAGE_CN.md
+  s_e6e4d211a46012::t_4da4a0f0324121 26,29-30,32,61,63,133,143,174,182,190,200-201,234
+starter/starter-governance-etcd/config.go
+  s_e6e4d211a46012::t_f6f5bac5c290e9 60-65,79-86
+starter/starter-governance-etcd/config_test.go
+  s_e6e4d211a46012::t_d0149e15734966 36-42
+starter/starter-governance-etcd/example/conf/app.properties
+  s_e6e4d211a46012::t_805ecf807faa50 4,6-9,21
+starter/starter-governance-etcd/example/main.go
+  s_e6e4d211a46012::t_de26f2374aefd5 46
+starter/starter-governance-etcd/governance_test.go
+  s_e6e4d211a46012::t_143f77839f359b 71,141
+starter/starter-governance-etcd/starter.go
+  s_e6e4d211a46012::t_bb6f97bbef1e60 23-28,88,147-152,155,159-160,171-174,176,242-246,255-259
+starter/starter-governance-nacos/README.md
+  s_e6e4d211a46012::t_3f63b394ef6566 68,71-79,102-106,112,124,136
+starter/starter-governance-nacos/USAGE.md
+  s_e6e4d211a46012::t_0db15771f2ff26 30,33-36,69,73,154,166,201,225-226,255
+starter/starter-governance-nacos/USAGE_CN.md
+  s_e6e4d211a46012::t_ebcecadb4df1e2 26,29-30,63,67,140,152,184,207-208,237
+starter/starter-governance-nacos/config.go
+  s_e6e4d211a46012::t_a652bdd6258d9d 63-68,87-94
+starter/starter-governance-nacos/config_test.go
+  s_e6e4d211a46012::t_ac9c674d5462fa 36-42
+starter/starter-governance-nacos/example/conf/app.properties
+  s_e6e4d211a46012::t_ca8a20cb358703 4,6-9,22
+starter/starter-governance-nacos/example/main.go
+  s_e6e4d211a46012::t_709a7273493a67 49
+starter/starter-governance-nacos/starter.go
+  s_e6e4d211a46012::t_b2683072c03742 23-28,88,147-152,155,159-160,171-174,176,237-242,246-254,268-279
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "940ea4239c79955b23fa273a7b05609a8753b9fb",
+  "prompts": {},
+  "sessions": {
+    "s_e6e4d211a46012": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bc99ef24-da89-4b9c-9470-92a426237777",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
