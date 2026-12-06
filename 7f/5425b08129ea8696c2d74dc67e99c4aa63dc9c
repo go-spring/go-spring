@@ -1,0 +1,49 @@
+starter/starter-discovery-etcd/config.go
+  s_6e3a03a7a01e47::t_ebc6774198251f 34-36
+starter/starter-discovery-etcd/starter.go
+  s_6e3a03a7a01e47::t_0ec97959354d3d 206-207,209
+starter/starter-discovery-nacos/client.go
+  s_6e3a03a7a01e47::t_3767d95134fc87 42-45
+starter/starter-discovery-nacos/starter.go
+  s_6e3a03a7a01e47::t_3b49b48020acf5 176-178,180
+starter/starter-etcd/README.md
+  s_6e3a03a7a01e47::t_bb50968d19a851 34-36,71-72,92-94,101-102,105-106
+starter/starter-etcd/README_CN.md
+  s_6e3a03a7a01e47::t_d50bd3f47ae6a8 29-31,61-62,82-83,86-87,89-90
+starter/starter-etcd/config.go
+  s_6e3a03a7a01e47::t_c40627f8aa1d88 47,54-73
+starter/starter-lock-etcd/README.md
+  s_6e3a03a7a01e47::t_63fa639a87ac73 80-82
+starter/starter-lock-etcd/README_CN.md
+  s_6e3a03a7a01e47::t_28700cb6f8391c 76-78
+starter/starter-lock-etcd/USAGE.md
+  s_6e3a03a7a01e47::t_807b71c10a8aaa 104-106,203,207-208
+starter/starter-lock-etcd/USAGE_CN.md
+  s_6e3a03a7a01e47::t_4c765a3925191c 105,198,202-203
+starter/starter-lock-etcd/config.go
+  s_6e3a03a7a01e47::t_a66741525d5cc9 35-37
+starter/starter-lock-etcd/example/conf/app.properties
+  s_6e3a03a7a01e47::t_d3f3b3b3b87e62 5-7
+starter/starter-lock-etcd/lock.go
+  s_6e3a03a7a01e47::t_669fcce8d30c2c 39,86,95-102
+starter/starter-lock-etcd/schema.json
+  s_6e3a03a7a01e47::t_bff9552ec973f9 32-36
+starter/starter-lock-etcd/starter.go
+  s_6e3a03a7a01e47::t_ce416daa1b7b4c 30,59-60,62-75,81-88,94,99-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "7f5425b08129ea8696c2d74dc67e99c4aa63dc9c",
+  "prompts": {},
+  "sessions": {
+    "s_6e3a03a7a01e47": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "46cf31f7-b61f-4c49-9d71-b2b384edfc9d",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
