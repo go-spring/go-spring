@@ -1,0 +1,33 @@
+log/adapters/logr/go.mod
+  s_788571485245df::t_fa6670df8fbfb5 1-15
+log/adapters/logr/go.sum
+  s_788571485245df::t_58efebe563cd67 1-10
+log/adapters/logr/README.md
+  s_788571485245df::t_55a0209449f3b8 1-44
+log/adapters/logr/README_CN.md
+  s_788571485245df::t_7682a9a7e009db 1-39
+log/adapters/logr/convert_bench_test.go
+  s_788571485245df::t_0c1623cc800c1e 1-45
+log/adapters/logr/logr.go
+  s_788571485245df::t_18ac5a58924621 1-198
+log/adapters/logr/logr_helper_test.go
+  s_788571485245df::t_0918f2e5f84545 1-25
+log/adapters/logr/logr_test.go
+  s_788571485245df::t_80996c32304088 1-265
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "77545c56cfd316768f4126d42ce48ad750af5388",
+  "prompts": {},
+  "sessions": {
+    "s_788571485245df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fd33ab-ceb5-40a2-a70c-480c9771ca73",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
