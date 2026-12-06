@@ -1,0 +1,43 @@
+starter/starter-lock-etcd/starter.go
+  s_d21a8e89e07b52::t_3199eeef535d5c 44
+starter/starter-lock-redis/lock.go
+  s_d21a8e89e07b52::t_6774f53d473729 192-197,264,283-285,287-290,329
+starter/starter-lock-redis/starter.go
+  s_d21a8e89e07b52::t_1dd6e06161013f 60
+starter/starter-lock-k8s/starter.go
+  s_b6df84742bb8b0::t_e4258d4ed0c731 46
+cloud/lock/lock.go
+  s_d21a8e89e07b52::t_4f22f31076673d 58-59
+starter/starter-lock-consul/lock.go
+  s_d21a8e89e07b52::t_1dd52c5cb4b852 164,196
+starter/starter-lock-k8s/lock.go
+  s_d21a8e89e07b52::t_431d3c85999707 64,122-125
+starter/starter-lock-k8s/lock_test.go
+  s_d21a8e89e07b52::t_99bd8a161dba97 39-47
+starter/starter-lock-redis/lock_test.go
+  s_d21a8e89e07b52::t_86ad9ea467724b 1-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "18bd5ab0623d2b44612c4d12569c5a5c9922bde4",
+  "prompts": {},
+  "sessions": {
+    "s_b6df84742bb8b0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d43d2709-5c6b-48d5-a9f7-6ffc653b887e",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_d21a8e89e07b52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8bdd4bb9-3cf4-4140-8186-3c457a371803",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
