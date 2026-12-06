@@ -1,0 +1,33 @@
+cloud/redis/ratelimit.go
+  s_6004328975c999::t_0dbd89e68ff262 152-158,164-167
+cloud/redis/ratelimit_test.go
+  s_6004328975c999::t_e27feae6fb79c0 114
+starter/starter-governance-sentinel/README.md
+  s_6004328975c999::t_2a30488faebc2b 77,84-91
+starter/starter-governance-sentinel/README_CN.md
+  s_6004328975c999::t_2453cb6d32536a 74,80-84
+starter/starter-governance-sentinel/USAGE.md
+  s_6004328975c999::t_f70c0e75e7cf25 59,66-67
+starter/starter-governance-sentinel/USAGE_CN.md
+  s_6004328975c999::t_6476f630f3cb8e 58,64
+starter/starter-governance-sentinel/limiter.go
+  s_6004328975c999::t_f47018148b91b7 225-233,245-252
+starter/starter-governance-sentinel/limiter_test.go
+  s_6004328975c999::t_c1eba739d692fa 134-174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "07848cf0e30113235233a44c02db35d6cbfadfee",
+  "prompts": {},
+  "sessions": {
+    "s_6004328975c999": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0cdb3787-0f9f-47a7-9a1f-ce666b378431",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
