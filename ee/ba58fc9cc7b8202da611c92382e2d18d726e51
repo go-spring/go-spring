@@ -1,0 +1,27 @@
+log/log_tag.go
+  s_788571485245df::t_f0870cf0b397b6 51-57
+log/README.md
+  s_788571485245df::t_d1fce381cbe9e5 394-414,635-645
+log/README_CN.md
+  s_788571485245df::t_13caec576e3f7e 326,328-330,332-340,342-343,557-565
+log/log.go
+  s_788571485245df::t_be966c39027d7a 211-220,279-282
+log/log_record_test.go
+  s_788571485245df::t_4e61917881af3d 20,27-29,31-34,36,38-42,45-49,51-52,54-58,60-62,66-71,73,75,77,80-83,85,88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "eeba58fc9cc7b8202da611c92382e2d18d726e51",
+  "prompts": {},
+  "sessions": {
+    "s_788571485245df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fd33ab-ceb5-40a2-a70c-480c9771ca73",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
