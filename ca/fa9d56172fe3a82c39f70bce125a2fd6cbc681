@@ -1,0 +1,29 @@
+log/adapters/zerolog/go.mod
+  s_788571485245df::t_34ac7cb3e4484b 1-10
+log/adapters/zerolog/zerolog_test.go
+  s_788571485245df::t_64dd2107605f07 1-299
+log/adapters/zerolog/README.md
+  s_788571485245df::t_2d1cf721138cee 1-57
+log/adapters/zerolog/README_CN.md
+  s_788571485245df::t_41bcf34c0679fe 1-50
+log/adapters/zerolog/write_bench_test.go
+  s_788571485245df::t_4fd807e39e1a65 1-37
+log/adapters/zerolog/zerolog.go
+  s_788571485245df::t_161872be0dfd99 1-246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "cafa9d56172fe3a82c39f70bce125a2fd6cbc681",
+  "prompts": {},
+  "sessions": {
+    "s_788571485245df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fd33ab-ceb5-40a2-a70c-480c9771ca73",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
