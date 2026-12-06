@@ -1,0 +1,65 @@
+starter/starter-kafka/consumer/schema.json
+  s_d21a8e89e07b52::t_8a32a11138a5f8 1-116
+starter/starter-kafka/producer/schema.json
+  s_d21a8e89e07b52::t_6b3cfea7ac897e 3-38,40-43,46-49,52-56,58-68,70-82,84,87-89,92-95,97-100,105-112,114-116,119-121,124-127,129,131,134-135,138-140,145-151,153
+starter/starter-kafka/common/assembly.go
+  s_d21a8e89e07b52::t_0a1ce9597cbd97 17-22,24,40-42,70-73,86-92,94-99,101
+starter/starter-kafka/common/config.go
+  s_d21a8e89e07b52::t_b508e8d561e1d8 17,34-36
+starter/starter-kafka/common/record.go
+  s_d21a8e89e07b52::t_aa14d6a1db3430 17-21,23,32,37-42,56,58,63,67-68,84,86-92,94,96,106,113,123,131,133,135
+starter/starter-kafka/consumer/README.md
+  s_d21a8e89e07b52::t_dd93145ce4dd69 1,5-9,19,22,25-26,28,37,39-42,55-58,60-61,65-74
+starter/starter-kafka/consumer/README_CN.md
+  s_d21a8e89e07b52::t_d1941337ae0abf 1,5-8,18,21,24,26,35,37-38,51-56,58,60-64,66-67
+starter/starter-kafka/consumer/USAGE.md
+  s_d21a8e89e07b52::t_66d7d81d518671 1-129
+starter/starter-kafka/consumer/USAGE_CN.md
+  s_d21a8e89e07b52::t_2481ba9f30c730 1-118
+starter/starter-kafka/consumer/config.go
+  s_d21a8e89e07b52::t_511e18b78b8696 1-35
+starter/starter-kafka/consumer/consumer.go
+  s_d21a8e89e07b52::t_b1d45643d9fdc6 30,46,80,83,90,93,134,136,156,229-230
+starter/starter-kafka/consumer/consumer_test.go
+  s_d21a8e89e07b52::t_cb3a3ed48d13f4 17
+starter/starter-kafka/consumer/driver.go
+  s_d21a8e89e07b52::t_08c898af69eef2 1-78
+starter/starter-kafka/consumer/starter.go
+  s_d21a8e89e07b52::t_b6ab9f7f31b9ba 17-19,21,31-33,51
+starter/starter-kafka/example/main.go
+  s_d21a8e89e07b52::t_54b95eaf8525da 37-38
+starter/starter-kafka/producer/README.md
+  s_d21a8e89e07b52::t_ce83f4680c9b83 1-66
+starter/starter-kafka/producer/README_CN.md
+  s_d21a8e89e07b52::t_b0c6b958b8e031 1-60
+starter/starter-kafka/producer/USAGE.md
+  s_d21a8e89e07b52::t_df017fec271a82 1-133
+starter/starter-kafka/producer/USAGE_CN.md
+  s_d21a8e89e07b52::t_d0619660220116 1-122
+starter/starter-kafka/producer/config.go
+  s_d21a8e89e07b52::t_89303eb4d48673 1-37
+starter/starter-kafka/producer/driver.go
+  s_d21a8e89e07b52::t_f99f88b321a602 1-72
+starter/starter-kafka/producer/publisher.go
+  s_d21a8e89e07b52::t_e01a5343096eb8 27,31,40,44-47,82,87,94,98,109,223-224
+starter/starter-kafka/producer/publisher_test.go
+  s_d21a8e89e07b52::t_f4de8fce150b24 17,28,164,195-196
+starter/starter-kafka/producer/starter.go
+  s_d21a8e89e07b52::t_72fbe6d456fe2a 1-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "4073d8d95ec12db8a10414910f5b54bd76285556",
+  "prompts": {},
+  "sessions": {
+    "s_d21a8e89e07b52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8bdd4bb9-3cf4-4140-8186-3c457a371803",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
