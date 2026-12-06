@@ -1,0 +1,31 @@
+starter/starter-config-k8s/USAGE.md
+  s_0465645b641bc1::t_0a5b3afa4058b1 215,314
+starter/starter-config-k8s/USAGE_CN.md
+  s_0465645b641bc1::t_d54daab265d1d2 206,300
+starter/starter-discovery-k8s/USAGE.md
+  s_0465645b641bc1::t_f63678950c56f4 199
+starter/starter-discovery-k8s/USAGE_CN.md
+  s_0465645b641bc1::t_6fa85e3ba2a73d 196
+starter/starter-lock-k8s/USAGE.md
+  s_0465645b641bc1::t_01ac13969e8626 202
+starter/starter-lock-k8s/USAGE_CN.md
+  s_0465645b641bc1::t_5643e807818258 201
+starter/starter-k8s/client.go
+  s_0465645b641bc1::t_d7c8cb4144c8fa 26-30,35,39,42,47-51,59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "33e1daa3f7e2b906f9bc51bba0a8a8632135e964",
+  "prompts": {},
+  "sessions": {
+    "s_0465645b641bc1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26162a8a-c1d2-4ee6-8856-0b6628660910",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
