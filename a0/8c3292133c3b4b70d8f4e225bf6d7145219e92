@@ -1,0 +1,29 @@
+starter/starter-ratelimit-redis/README.md
+  s_e6e4d211a46012::t_ec469768c6e381 78
+starter/starter-ratelimit-redis/README_CN.md
+  s_e6e4d211a46012::t_e9d297567aea6a 10,68
+starter/starter-ratelimit-redis/USAGE.md
+  s_e6e4d211a46012::t_765a7b5caab51f 15
+starter/starter-ratelimit-redis/USAGE_CN.md
+  s_e6e4d211a46012::t_63de2d265e6c14 162
+starter/starter-ratelimit-redis/starter.go
+  s_e6e4d211a46012::t_db3939505b39c0 87-89,92
+cloud/governance/capability/ratelimit/policy.go
+  s_e6e4d211a46012::t_a3e9ba348d40d5 44-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "a08c3292133c3b4b70d8f4e225bf6d7145219e92",
+  "prompts": {},
+  "sessions": {
+    "s_e6e4d211a46012": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bc99ef24-da89-4b9c-9470-92a426237777",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
