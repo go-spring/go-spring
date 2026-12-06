@@ -1,0 +1,23 @@
+log/adapters/hclog/convert.go
+  s_788571485245df::t_a87cb0e5743f9b 1-117
+log/adapters/hclog/hclog.go
+  s_788571485245df::t_8fbc1c15d303b3 84-86,109,112-116,118-120,134-135,145-167,177-178
+log/adapters/hclog/stdlog.go
+  s_788571485245df::t_3f5649a1109e71 1-83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "4a90c3290008b8b42d02f698c14add18746dd134",
+  "prompts": {},
+  "sessions": {
+    "s_788571485245df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fd33ab-ceb5-40a2-a70c-480c9771ca73",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
