@@ -1,0 +1,19 @@
+log/adapters/grpclog/grpclog.go
+  s_788571485245df::t_2b3ca38ded3d4c 20-22,104-107,115,121,127,136,142,148,154,161,167,173,179,186,195,203,211,220,225-230
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "669161d02281724aa064355387933c6c0885d193",
+  "prompts": {},
+  "sessions": {
+    "s_788571485245df": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "13fd33ab-ceb5-40a2-a70c-480c9771ca73",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
