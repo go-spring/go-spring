@@ -1,0 +1,39 @@
+starter/starter-discovery-consul/config.go
+  s_6e3a03a7a01e47::t_ffcf1272771066 35-36
+starter/starter-consul/config.go
+  s_6e3a03a7a01e47::t_2d337e141e00a2 19-23,26-29,32-33,60-78
+starter/starter-consul/config_test.go
+  s_6e3a03a7a01e47::t_adf4eb29d06494 21,95-113
+starter/starter-lock-consul/README.md
+  s_6e3a03a7a01e47::t_fd6fbdeb3addd0 90-92
+starter/starter-lock-consul/README_CN.md
+  s_6e3a03a7a01e47::t_a1fb48494a033c 85-87
+starter/starter-lock-consul/config.go
+  s_6e3a03a7a01e47::t_056abc00b56e8c 39-41
+starter/starter-lock-consul/example/conf/app.properties
+  s_6e3a03a7a01e47::t_aa006f393ceacb 5-8
+starter/starter-lock-consul/lock.go
+  s_6e3a03a7a01e47::t_d7befcb3cff2c7 39,95,97-100,103,113-117
+starter/starter-lock-consul/schema.json
+  s_6e3a03a7a01e47::t_16efb0a73de445 42-46,49,54
+starter/starter-discovery-consul/starter.go
+  s_6e3a03a7a01e47::t_0d7a4d1b4e23ea 88-91,147-148
+starter/starter-lock-consul/starter.go
+  s_6e3a03a7a01e47::t_f020283ca75cb2 31,60-61,63-76,82-89,95,100-103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "7f0a4ea26b9cc67ec4385c3e2b91fa340130f60c",
+  "prompts": {},
+  "sessions": {
+    "s_6e3a03a7a01e47": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "46cf31f7-b61f-4c49-9d71-b2b384edfc9d",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
