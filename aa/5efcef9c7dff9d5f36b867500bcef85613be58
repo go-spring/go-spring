@@ -1,0 +1,21 @@
+starter/starter-lock-k8s/lock.go
+  s_c4289b527b12b9::t_eaea391a82ca97 126,137-140,144,148,165-166,168-169,189,192-200,225,231,234
+starter/starter-lock-k8s/lock_test.go
+  s_c4289b527b12b9::t_febe049d955035 21,27,29,31,117-214
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "aa5efcef9c7dff9d5f36b867500bcef85613be58",
+  "prompts": {},
+  "sessions": {
+    "s_c4289b527b12b9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ed52cdd2-c564-4496-b6da-bd930b34ef5b",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
