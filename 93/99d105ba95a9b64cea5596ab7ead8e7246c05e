@@ -1,0 +1,27 @@
+starter/starter-discovery-etcd/starter.go
+  s_fa99e3e27c1988::t_f8e6e1357127fc 89-90,93-98,175,198-203
+starter/starter-etcd/client.go
+  s_fa99e3e27c1988::t_e70854bb3f2eeb 134-140
+starter/starter-etcd/client_test.go
+  s_fa99e3e27c1988::t_757a7078cae0d8 98
+starter/starter-lock-etcd/lock.go
+  s_fa99e3e27c1988::t_4baabf4525c2a8 75
+starter/starter-lock-etcd/starter.go
+  s_fa99e3e27c1988::t_34683587d34bb6 30-31,67,72-75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "9399d105ba95a9b64cea5596ab7ead8e7246c05e",
+  "prompts": {},
+  "sessions": {
+    "s_fa99e3e27c1988": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d4a31d53-a9ac-4186-8fca-e8eca054d602",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
