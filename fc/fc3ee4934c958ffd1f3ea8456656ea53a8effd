@@ -1,0 +1,21 @@
+starter/starter-lock-memory/schema.json
+  s_ce71aae2392a4d::t_923e22dedc3b6c 1-35
+starter/starter-lock-memory/starter_test.go
+  s_ce71aae2392a4d::t_26596777e9f366 1-96
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "fcfc3ee4934c958ffd1f3ea8456656ea53a8effd",
+  "prompts": {},
+  "sessions": {
+    "s_ce71aae2392a4d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "02090ea8-915c-47fc-827d-f155d9fae214",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
