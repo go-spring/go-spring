@@ -1,0 +1,29 @@
+starter/starter-lock-memory/config.go
+  s_ce71aae2392a4d::t_f11b18e57c0e94 19-20,22-26,31-44
+starter/starter-lock-memory/starter.go
+  s_ce71aae2392a4d::t_bb4e96bb570280 19-21,32-35,39-40,44-48,50-56,68,70-71,73-85,91-136
+starter/starter-lock-memory/README.md
+  s_ce71aae2392a4d::t_ddef8d0d3bbfb3 8,21-27
+starter/starter-lock-memory/README_CN.md
+  s_ce71aae2392a4d::t_057ce838771104 18-23
+starter/starter-websocket-coder/starter.go
+  s_ce71aae2392a4d::t_6a08144d7e8ff6 39
+starter/starter-websocket-gorilla/starter.go
+  s_ce71aae2392a4d::t_274d86ca3674c3 43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612060142.70",
+  "base_commit_sha": "a44d2451c905531a76f0c9f9a19c0e8899390761",
+  "prompts": {},
+  "sessions": {
+    "s_ce71aae2392a4d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "02090ea8-915c-47fc-827d-f155d9fae214",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
