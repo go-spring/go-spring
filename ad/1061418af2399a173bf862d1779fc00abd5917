@@ -1,0 +1,27 @@
+cloud/lock/lock.go
+  s_a9caeba08850f8::t_1309da085629da 105-111,114-116,130-132,136-137,170-171,176
+starter/starter-lock-consul/README.md
+  s_a9caeba08850f8::t_96228ff70e120f 120-122
+starter/starter-lock-consul/README_CN.md
+  s_a9caeba08850f8::t_4ef02731b36136 115-116
+starter/starter-lock-consul/USAGE.md
+  s_a9caeba08850f8::t_47d31d4e93244b 227-230
+starter/starter-lock-consul/USAGE_CN.md
+  s_a9caeba08850f8::t_b06d12506b11f5 222-225
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612031156.54",
+  "base_commit_sha": "ad1061418af2399a173bf862d1779fc00abd5917",
+  "prompts": {},
+  "sessions": {
+    "s_a9caeba08850f8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dec0f16f-39c3-45fd-b54f-88bf6d014cbc",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
