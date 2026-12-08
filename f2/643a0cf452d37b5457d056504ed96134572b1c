@@ -1,0 +1,49 @@
+ARCHITECTURE.md
+  s_3af4c4f299be2e::t_318562a9590e79 439,446-451
+ARCHITECTURE_CN.md
+  s_3af4c4f299be2e::t_8284aa5860eced 179,182
+docs/hashmap.json
+  s_3af4c4f299be2e::t_44701d5a69d322 1
+gs/gs/cmd/feature/features.json
+  s_3af4c4f299be2e::t_126c10f9f98f1d 207,225
+layout/conf/app.properties
+  s_3af4c4f299be2e::t_93eab297ed5440 37-38,50-52,56,59
+layout/go.mod
+  s_3af4c4f299be2e::t_28caf6950d0d67 9,16-17,21
+layout/internal/api/server/wssvr/wssvr.go
+  s_3af4c4f299be2e::t_a7daf33fff7319 5,33,51-56
+layout/internal/init.go
+  s_3af4c4f299be2e::t_43b3e2f7a944ed 30,33
+starter/README.md
+  s_3af4c4f299be2e::t_34d4e300c332f5 92-95
+starter/README_CN.md
+  s_3af4c4f299be2e::t_d4812aa67c4ed4 86-87
+docs/404.html
+  s_3af4c4f299be2e::t_27ebbce1ea633a 20
+docs/index.html
+  s_3af4c4f299be2e::t_d4f78be074cfb5 34
+layout/internal/api/server/goframe-wssvr/handler.go
+  s_3af4c4f299be2e::t_72f4a109641be6 1-3,7,15-26,28,32
+layout/internal/api/server/goframe-wssvr/server.go
+  s_3af4c4f299be2e::t_1d9e14f0bd9c43 1-9,13,15,19-29
+layout/internal/api/server/kratos-wssvr/handler.go
+  s_3af4c4f299be2e::t_77fd8d5989f0ad 1-3,9,12-14,16,18-19,22-26,28-33
+layout/internal/api/server/kratos-wssvr/server.go
+  s_3af4c4f299be2e::t_84fc67687c31c3 1-7,12,16,18-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612072325.82",
+  "base_commit_sha": "f2643a0cf452d37b5457d056504ed96134572b1c",
+  "prompts": {},
+  "sessions": {
+    "s_3af4c4f299be2e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d340d9cf-fad3-4d90-9b88-f0747be1b52c",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
