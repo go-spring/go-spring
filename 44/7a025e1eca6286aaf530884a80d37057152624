@@ -1,0 +1,105 @@
+starter/starter-echo/README.md
+  s_3af4c4f299be2e::t_9bd07ac0ceb34d 5-8,11,13-16,18-21,23-32,35,37-46,48,50,52,54-57
+starter/starter-echo/README_CN.md
+  s_3af4c4f299be2e::t_510153d748c74a 5-7,10,12-15,17-20,22-31,34,36-45,47,49,51,53-54
+starter/starter-echo/config.go
+  s_3af4c4f299be2e::t_bc046c1ba80e91 25-28,30
+starter/starter-echo/config_test.go
+  s_3af4c4f299be2e::t_a01170a7b504b5 21,24-27,30-43,46-67,70-75,78-82
+starter/starter-echo/example/README.md
+  s_3af4c4f299be2e::t_3ff4df072dcf91 3-4,8-10,14,16,25,32,40
+starter/starter-echo/example/README_CN.md
+  s_3af4c4f299be2e::t_75774980520146 1,3,5,7-9,13,15,24,31,39
+starter/starter-echo/example/check.sh
+  s_3af4c4f299be2e::t_8a665b045c2512 3-4
+starter/starter-echo/example/conf/app.properties
+  s_3af4c4f299be2e::t_858aebed13c0cf 1,4-5
+starter/starter-echo/example/go.mod
+  s_3af4c4f299be2e::t_2356b9c7086bf0 27
+starter/starter-echo/example/main.go
+  s_3af4c4f299be2e::t_dcc58fd6fcd721 17-21,31,40-43,46-49,52-65,72,75,77,79-82,85-86,94-99,103-105,120
+starter/starter-echo/go.mod
+  s_3af4c4f299be2e::t_99845782289640 23,42-43
+starter/starter-echo/go.sum
+  s_3af4c4f299be2e::t_51beb5c10b8712 36,44,58,62,66
+starter/starter-echo/tls_test.go
+  s_3af4c4f299be2e::t_de47cd9475efd4 67,75,77
+starter/starter-gin/README.md
+  s_3af4c4f299be2e::t_97aaf4918e28c3 5-8,11,13-16,18-21,23-30,33,35-44,46,48,50,52-55
+starter/starter-gin/README_CN.md
+  s_3af4c4f299be2e::t_f6c359bfb1376d 5-7,10,12-15,17-20,22-29,32,34-43,45,47,49,51-52
+starter/starter-gin/config.go
+  s_3af4c4f299be2e::t_36bf90c555b8f9 25-28,30
+starter/starter-gin/config_test.go
+  s_3af4c4f299be2e::t_b20c5b42483396 21,23-24,30-44,46-68,70-76,78-82
+starter/starter-gin/example/README.md
+  s_3af4c4f299be2e::t_71a179a3d59568 3-4,10,16,40
+starter/starter-gin/example/README_CN.md
+  s_3af4c4f299be2e::t_21eb0f1da9a607 1,3,5,9,15,31,39
+starter/starter-gin/example/check.sh
+  s_3af4c4f299be2e::t_b6302efe02741e 3-4
+starter/starter-gin/example/conf/app.properties
+  s_3af4c4f299be2e::t_23cb8d80e3aafa 1,4-5
+starter/starter-gin/example/go.mod
+  s_3af4c4f299be2e::t_f9ce2c261d11fe 44
+starter/starter-gin/example/main.go
+  s_3af4c4f299be2e::t_cea0905b467379 17-21,31,40-43,46-49,52-63,73,75,77-78,80,83-84,92-97,101-103
+starter/starter-gin/go.mod
+  s_3af4c4f299be2e::t_c5021aa761c1b1 40,61-62
+starter/starter-gin/tls_test.go
+  s_3af4c4f299be2e::t_00e59d2b27b6a0 61,69,71
+starter/starter-hertz/README.md
+  s_3af4c4f299be2e::t_5fc483e373c6b4 1-55
+starter/starter-hertz/README_CN.md
+  s_3af4c4f299be2e::t_24f110a5c9f24c 5-7,10,12-15,17-20,22-28,32,34-43,45,47,49,51-52
+starter/starter-hertz/config_test.go
+  s_3af4c4f299be2e::t_e09bd123005e81 17,21,23-26,30-43,46-68,70-76,78-82
+starter/starter-hertz/example/README.md
+  s_3af4c4f299be2e::t_b7d6142d2cdec5 3-4,10,16,40
+starter/starter-hertz/example/README_CN.md
+  s_3af4c4f299be2e::t_cbef2192db47a5 1,3,5,9,15,31,39
+starter/starter-hertz/example/check.sh
+  s_3af4c4f299be2e::t_210680a60ac3fb 3-4
+starter/starter-hertz/example/conf/app.properties
+  s_3af4c4f299be2e::t_fc81ddb33f035f 1,4-6
+starter/starter-hertz/example/go.mod
+  s_3af4c4f299be2e::t_676754f38d026f 36,48-51,53-54
+starter/starter-hertz/example/main.go
+  s_3af4c4f299be2e::t_2dc10c660e4e85 17-21,32,42-45,48-51,54-65,75,77,79-82,85-86,94-99,103-105
+starter/starter-hertz/go.mod
+  s_3af4c4f299be2e::t_6f30e983042e62 30,48-50
+starter/starter-hertz/go.sum
+  s_3af4c4f299be2e::t_c7cecd2ee2d328 41
+starter/starter-echo/doc.go
+  s_3af4c4f299be2e::t_ce30f3633fbd4c 17-35
+starter/starter-gin/doc.go
+  s_3af4c4f299be2e::t_c85184a4352957 17-36
+starter/starter-gin/server.go
+  s_3af4c4f299be2e::t_ffe17a45618612 31-33,36-39,45-48,50,52,61,66,68-71,73-74,79,87,96,113-115
+starter/starter-hertz/config.go
+  s_3af4c4f299be2e::t_0280305e81e668 17,20-22,25-34
+starter/starter-hertz/doc.go
+  s_3af4c4f299be2e::t_2fca6c155dacf0 17-36
+starter/starter-hertz/server.go
+  s_3af4c4f299be2e::t_56e8f152833e4a 29-31,34-38,41-44,59,62-63,69,72-75,80,87
+starter/starter-hertz/server_test.go
+  s_3af4c4f299be2e::t_9475f49c01e00d 20-25,27,29,32-51,54-64,66-67,69-80,82-90
+starter/starter-echo/server.go
+  s_3af4c4f299be2e::t_d88b66b3b983d2 31-33,36-39,45-48,51,53,62,67,69-71,78,86,95,112-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612072325.82",
+  "base_commit_sha": "447a025e1eca6286aaf530884a80d37057152624",
+  "prompts": {},
+  "sessions": {
+    "s_3af4c4f299be2e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d340d9cf-fad3-4d90-9b88-f0747be1b52c",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
