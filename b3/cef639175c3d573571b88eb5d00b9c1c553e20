@@ -1,0 +1,105 @@
+ARCHITECTURE.md
+  s_3af4c4f299be2e::t_307f44cb6f9b59 438-443
+ARCHITECTURE_CN.md
+  s_3af4c4f299be2e::t_888f80b3206ebb 179-180
+README.md
+  s_3af4c4f299be2e::t_167deec6b6a1f3 65
+README_CN.md
+  s_3af4c4f299be2e::t_91392a48a5b744 65
+cloud/governance/capability/source/USAGE.md
+  s_3af4c4f299be2e::t_281d6cf73cdcfe 207
+cloud/governance/dataplane/outbound/resilience/README.md
+  s_3af4c4f299be2e::t_90ad9aa9e15b3a 344
+cloud/security/README.md
+  s_3af4c4f299be2e::t_e4679213beffd0 173-176
+cloud/security/README_CN.md
+  s_3af4c4f299be2e::t_2e898b48af80a0 154-156
+cloud/security/example/main.go
+  s_3af4c4f299be2e::t_d029554c1bf9bb 25-26,234-235
+go.work
+  s_3af4c4f299be2e::t_3c156c3e57d5fc 72-73
+layout/conf/app.properties
+  s_3af4c4f299be2e::t_34ca1315386424 42-44
+layout/internal/api/server/echosvr/echosvr.go
+  s_3af4c4f299be2e::t_fd0cba365660b1 1-7,19-36
+layout/internal/api/server/ginsvr/ginsvr.go
+  s_3af4c4f299be2e::t_008974c1d6b8af 1-7,19-36
+layout/internal/api/server/hertzsvr/hertzsvr.go
+  s_3af4c4f299be2e::t_5edf67934eeeb4 1-7,15-16,22-39
+scripts/check-observability.sh
+  s_3af4c4f299be2e::t_fb6f7744a9f23a 373-375,607
+skills/gs/tools/new-starter.md
+  s_3af4c4f299be2e::t_65d2c50ef9657c 13
+skills/gs/tools/wire-starter.md
+  s_3af4c4f299be2e::t_ec6579f83add2a 17
+starter/DESIGN.md
+  s_3af4c4f299be2e::t_6536a891394742 80-92,128-129
+starter/DESIGN_CN.md
+  s_3af4c4f299be2e::t_989e0de032dcfe 57-66,92-93
+starter/README.md
+  s_3af4c4f299be2e::t_31820b52a69251 28-29,31
+starter/README_CN.md
+  s_3af4c4f299be2e::t_db05ff7302b5a3 25-26,28
+starter/USAGE_TEMPLATE.md
+  s_3af4c4f299be2e::t_cadda54a92a8a0 79
+starter/experimental/starter-grpc-server/USAGE.md
+  s_3af4c4f299be2e::t_3acffe97b2fc34 226
+starter/experimental/starter-grpc-server/starter.go
+  s_3af4c4f299be2e::t_76fc4757898961 218-220
+starter/experimental/starter-kratos/USAGE.md
+  s_3af4c4f299be2e::t_8149beb0b51454 399
+starter/experimental/starter-oauth2-resource-server/validator.go
+  s_3af4c4f299be2e::t_538d615f8269ea 47
+starter/starter-actuator/USAGE.md
+  s_3af4c4f299be2e::t_484af6d39186db 55,116,120-141
+starter/starter-actuator/USAGE_CN.md
+  s_3af4c4f299be2e::t_946e93f9fb3ef1 53,113,117-138
+starter/starter-config-apollo/USAGE.md
+  s_3af4c4f299be2e::t_1ed5807f2c5553 54,68-75,84
+starter/starter-config-apollo/USAGE_CN.md
+  s_3af4c4f299be2e::t_22afb8b422e65c 51,65-72,81
+starter/starter-discovery-nacos/USAGE.md
+  s_3af4c4f299be2e::t_dc38b3a5753d3d 68,72-81
+starter/starter-discovery-nacos/USAGE_CN.md
+  s_3af4c4f299be2e::t_cf150870411798 66,70-79
+starter/starter-http-server/README.md
+  s_3af4c4f299be2e::t_c244b4b6a5f1c3 41-44
+starter/starter-http-server/README_CN.md
+  s_3af4c4f299be2e::t_2731bdc336decc 39-41
+starter/starter-luohua/example/echo_guarded_test.go
+  s_3af4c4f299be2e::t_20a909ae8279cb 30-31,48
+starter/starter-luohua/example/main.go
+  s_3af4c4f299be2e::t_59736bf4b5a6a8 56-59,74-82
+starter/starter-luohua/example/router_test.go
+  s_3af4c4f299be2e::t_e8c74856dd6acf 30-31,39-40
+starter/starter-luohua/example/security_echo.go
+  s_3af4c4f299be2e::t_5afe1749380cce 1-65
+starter/starter-luohua/example/security_gin.go
+  s_3af4c4f299be2e::t_91fee1ca2e8767 1-68
+starter/starter-otel/USAGE.md
+  s_3af4c4f299be2e::t_db567b79abfcb2 58,105,109-121,268
+starter/starter-otel/USAGE_CN.md
+  s_3af4c4f299be2e::t_b8349c8014fb52 56,102,106-118,259
+stdlib/bufutil/bufutil_test.go
+  s_3af4c4f299be2e::t_4040b25494e3da 68-69
+temp/examples-cloudnative/main.go
+  s_3af4c4f299be2e::t_c7eabf5e42a627 176-181,196-220
+temp/examples-fullstack/cmd/inventory/main.go
+  s_3af4c4f299be2e::t_8396b6e51bb1a3 57-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612072325.82",
+  "base_commit_sha": "b3cef639175c3d573571b88eb5d00b9c1c553e20",
+  "prompts": {},
+  "sessions": {
+    "s_3af4c4f299be2e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d340d9cf-fad3-4d90-9b88-f0747be1b52c",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
