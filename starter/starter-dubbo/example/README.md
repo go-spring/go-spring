@@ -1,11 +1,13 @@
 # starter-dubbo Example
 
-Dubbo RPC service registration and invocation with starter-dubbo.
+The application exports the server itself and registers its services through the
+`ServiceRegister` passed to `StarterDubbo.NewServer`. It runs without a registry: the
+smoke client dials `127.0.0.1:20000` directly.
 
 ## Features
 
-- **RPC Call**: Client calls the `Greet` method via the Triple protocol and verifies request/response correctness
-- **Service Registration**: Registers `GreetProvider` as a Dubbo service via `RegisterService`
+- **RPC Call**: client calls the `Greet` method over Triple and verifies the response
+- **Service Registration**: `greet.RegisterGreetServiceHandler` inside the application's `ServiceRegister`
 
 ## Manual Testing
 
@@ -15,18 +17,14 @@ cd starter-dubbo/example
 go run . -manual
 ```
 
-Terminal 2, run the client verification script:
-```bash
-go run check_client.go
+Terminal 2, call it with a direct-dial client:
+```go
+cli, _ := client.NewClient(client.WithClientURL("127.0.0.1:20000"))
+svc, _ := greet.NewGreetService(cli)
+resp, _ := svc.Greet(ctx, &greet.GreetRequest{Name: "Hello, Dubbo-Go!"}) // -> "Hello, Dubbo-Go!"
 ```
 
-Expected output:
-```
-Response from server: Hello, Dubbo-Go!
-OK: Dubbo RPC verified
-```
-
-Press `Ctrl+C` to stop the service after verification.
+Press Ctrl+C to stop the service after verification.
 
 ## Smoke Test
 
@@ -34,4 +32,4 @@ Press `Ctrl+C` to stop the service after verification.
 ./check.sh
 ```
 
-`check.sh` runs the example and waits for self-test to complete, exit code 0 means pass.
+`check.sh` runs the example and waits for the self-test to complete; exit code 0 means pass.

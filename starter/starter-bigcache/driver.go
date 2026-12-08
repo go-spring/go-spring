@@ -43,8 +43,8 @@ import (
 // returns the cache COMPLETE: name is the config entry's key
 // (spring.bigcache.<name>) and becomes the label every signal carries,
 // so the driver sets it on the wrapper it builds. The only thing that may touch
-// the cache afterwards is post-processing that reorganizes the embedded InnerCache — its
-// operation chain — before the cache takes traffic.
+// the cache afterwards is post-processing that reorganizes its operation chain
+// ([Cache.SetCacheWrapper]) before the cache takes traffic.
 //
 // A driver attributes its own construction failures: the error it returns is
 // passed through to the container unwrapped, so it must name the stage that

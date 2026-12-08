@@ -11,7 +11,7 @@ starter（`starter-gorm-mysql`、`-postgres`、`-sqlite`、`-sqlserver`、
 
 现有五个方言 starter，每个负责自己的方言——`Config` 块、DSN、TLS / 服务发现
 拨号——以及注册 bean 的那个 `gs.Module` 块，它就写在 starter 里，读的人一眼能看到
-它贡献了什么：每个 `spring.gorm.<dialect>.<name>` 条目对应一个
+它贡献了什么：每个 `backend` 指向本方言的 `spring.gorm.<name>` 条目对应一个
 `*DB` bean 加一个配对的健康指示器。其余与方言无关的部分全部在这里，五个方言共用
 一份实现而非各自复制：
 
@@ -24,8 +24,8 @@ starter（`starter-gorm-mysql`、`-postgres`、`-sqlite`、`-sqlserver`、
   东西，因此走 OTel 全局对象，未装 `starter-otel` 时开销近乎为零；
 - resilience 回调——每个操作都在同一个后端中立的 `chain.Executor` 下执行，
   `gorm.ErrRecordNotFound` 视为成功；
-- open 之后的 `DBCustomizer` 扩展缝，以及各 starter 采用的带方言限定的 bean 命名
-  （`<dialect>.<name>`），使两个方言可以携带同名实例而不冲突。
+- open 之后的 `DBCustomizer` 扩展缝。bean 只按条目名命名；家族表由所有方言共享，
+  因此实例名跨方言唯一。
 
 ## 完整参考
 

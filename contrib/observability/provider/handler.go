@@ -19,21 +19,38 @@ package main
 import (
 	"context"
 
+	dubbo "dubbo.apache.org/dubbo-go/v3"
+	"dubbo.apache.org/dubbo-go/v3/metrics"
+	"dubbo.apache.org/dubbo-go/v3/otel/trace"
+	"dubbo.apache.org/dubbo-go/v3/registry"
+	"dubbo.apache.org/dubbo-go/v3/server"
 	greet "go-spring.org/observability/idl"
+	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
 
 func init() {
-	// Register the GreetProvider as a Dubbo service via starter-dubbo's helper.
-	// RegisterService binds ${spring.dubbo.server.services.greet} (per-service
-	// overrides, including per-method tuning under .methods) and turns it into
-	// dubbo-go server.ServiceOption passed to the generated handler - so the
-	// service is exported with that config without the server knowing about
-	// greet.GreetServiceHandler. T is inferred from the generated handler's
-	// parameter type (the handler interface); the concrete &GreetProvider{} is
-	// converted to that interface at the call site (a Go generics limitation).
-	StarterDubbo.RegisterService("greet", greet.RegisterGreetServiceHandler,
-		greet.GreetServiceHandler(&GreetProvider{}))
+	// The starter registers nothing; the application exports the server bean
+	// and gates it on the address, like every other gs.Server.
+	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.dubbo.server}"))).
+		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.dubbo.server.addr"))
+}
+
+// NewServer builds the server from ${spring.dubbo.server} and registers the
+// services on it. The registry is a dubbo-go native instance option: dubbo-go publishes greet.GreetService into etcd is a dubbo-go native instance option.
+func NewServer(cfg StarterDubbo.Config) (*StarterDubbo.Server, error) {
+	return StarterDubbo.NewServer(cfg, register,
+		dubbo.WithRegistry(registry.WithEtcdV3(), registry.WithAddress("127.0.0.1:2379")),
+		dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),
+			metrics.WithPort(9090), metrics.WithPath("/metrics")),
+		dubbo.WithTracing(trace.WithEnabled(), trace.WithOtlpGrpcExporter(), trace.WithEndpoint("127.0.0.1:4317"),
+			trace.WithInsecure(), trace.WithW3cPropagator(), trace.WithAlwaysMode(), trace.WithRatio(1.0)),
+	)
+}
+
+// register owns the application services.
+func register(svr *server.Server) error {
+	return greet.RegisterGreetServiceHandler(svr, &GreetProvider{})
 }
 
 // GreetProvider implements the GreetServiceHandler interface generated from

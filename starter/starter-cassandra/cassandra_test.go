@@ -19,6 +19,7 @@ package StarterCassandra
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,6 +40,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/testing/assert"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 // testProp is the process traffic convention these fixtures run under.
@@ -109,20 +111,26 @@ func TestParseConsistency(t *testing.T) {
 
 // --- chain (transparent per-statement resilience via the per-query chain) ---
 
-// fakeTail is a scripted InnerQuery tail: it counts executions and answers from
-// a settable error. It stands in for the raw adapter so chain tests need no
-// live Cassandra cluster.
+// ctxKey is the context key the chain tests use to prove the caller's values
+// survive the chain's round-context derivation.
+type ctxKey struct{}
+
+// fakeTail is a scripted InnerQuery tail: it counts executions, records the
+// context it ran with and answers from a settable error. It stands in for the
+// raw adapter so chain tests need no live Cassandra cluster.
 type fakeTail struct {
 	execs int
+	ctx   context.Context
 	err   error
 }
 
-func (f *fakeTail) Exec(context.Context) error {
+func (f *fakeTail) Exec(ctx context.Context) error {
 	f.execs++
+	f.ctx = ctx
 	return f.err
 }
 
-func (f *fakeTail) Iter(context.Context) *gocql.Iter              { panic("unexpected") }
+func (f *fakeTail) Iter(context.Context) (PageIter, error)        { panic("unexpected") }
 func (f *fakeTail) Scan(context.Context, ...any) error            { panic("unexpected") }
 func (f *fakeTail) ScanCAS(context.Context, ...any) (bool, error) { panic("unexpected") }
 func (f *fakeTail) MapScan(context.Context, map[string]any) error { panic("unexpected") }
@@ -207,6 +215,13 @@ func TestGuardRateLimit(t *testing.T) {
 	assert.Error(t, head.Exec(context.Background())).Is(chain.ErrRateLimited)
 	assert.That(t, cap.ops).Equal([]string{"exec", "exec"}) // identity reaches the executor on every call
 	assert.That(t, tail.execs).Equal(1)                     // the rejected statement never ran
+
+	// A rejected Iter must not hand back a zero-value iterator the caller could
+	// scan: the rejection is an error and the iterator is nil.
+	iter, err := head.Iter(context.Background())
+	assert.That(t, iter).Nil()
+	assert.Error(t, err).Is(chain.ErrRateLimited)
+	assert.That(t, cap.ops).Equal([]string{"exec", "exec", "query"})
 }
 
 // fakeRequestError implements gocql.RequestError: the driver's concrete error
@@ -245,13 +260,16 @@ func TestRetryableQueryErrorClassification(t *testing.T) {
 	for _, code := range []int{
 		gocql.ErrCodeUnavailable, gocql.ErrCodeOverloaded, gocql.ErrCodeBootstrapping,
 		gocql.ErrCodeWriteTimeout, gocql.ErrCodeReadTimeout, gocql.ErrCodeReadFailure,
-		gocql.ErrCodeWriteFailure, gocql.ErrCodeCASWriteUnknown,
+		gocql.ErrCodeWriteFailure,
 	} {
 		assert.That(t, isRetryableQueryError(fakeRequestError{code})).True()
 	}
 	for _, code := range []int{
 		gocql.ErrCodeServer, gocql.ErrCodeSyntax, gocql.ErrCodeInvalid,
 		gocql.ErrCodeUnprepared, gocql.ErrCodeAlreadyExists,
+		// Retrying an unknown CAS outcome can report applied=false for a write
+		// that landed, so it is deliberately not retryable.
+		gocql.ErrCodeCASWriteUnknown,
 	} {
 		assert.That(t, isRetryableQueryError(fakeRequestError{code})).False()
 	}
@@ -341,59 +359,83 @@ func TestInnerQueryReorganize(t *testing.T) {
 	assert.That(t, tail.execs).Equal(1)
 }
 
+// TestQueryWrapperApplies pins the client-level hook: the wrapper set on the
+// client is applied over the default statement chain when the chain is
+// assembled, so every statement the client creates carries it.
+func TestQueryWrapperApplies(t *testing.T) {
+	wrapped := false
+	c := NewClient(nil, Config{Hosts: []string{"test"}}, newTestCenter(t))
+	c.SetQueryWrapper(func(head InnerQuery) InnerQuery {
+		wrapped = true
+		return passthroughLayer{InnerQuery: head}
+	})
+	q := c.query(&gocql.Query{}, "SELECT 1")
+	_, ok := q.chain.(passthroughLayer)
+	assert.That(t, ok).True()
+	assert.That(t, wrapped).True()
+}
+
 // TestQueryChainingStaysGuarded pins the no-embedding rule: every configurator
 // hands back the wrapper with its chain intact, so a chained call still runs
-// through the guarded layer; the settings land on the raw statement, reachable
-// only through Raw().
+// through the guarded layer; the settings land on the driver statement the tail
+// executes.
 func TestQueryChainingStaysGuarded(t *testing.T) {
 	c := NewClient(nil, Config{Hosts: []string{"127.0.0.1"}}, newTestCenter(t))
 	tail := &fakeTail{}
 	cap := &captureExec{next: c.exec}
 
-	q := &Query{raw: &gocql.Query{}, stmt: "SELECT 1"}
-	q.InnerQuery = NewGuardQuery(tail, cap, "cassandra:test", q.stmt, testProp)
+	st := NewRawQuery(&gocql.Query{})
+	q := &Query{state: st, chain: NewGuardQuery(tail, cap, "cassandra:test", "SELECT 1", testProp)}
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	chained := q.Consistency(gocql.Quorum).PageSize(10).Idempotent(true).Bind(7).WithContext(ctx)
-	assert.That(t, chained).Same(q) // same wrapper, same InnerQuery chain
+	// The caller's ctx reaches the tail through the chain (the chain derives a
+	// round context from it), which is why no context is stored on the builder.
+	ctx := context.WithValue(context.Background(), ctxKey{}, "caller")
+	chained := q.Consistency(gocql.Quorum).PageSize(10).Idempotent(true).PageState([]byte("cursor"))
+	assert.That(t, chained).Same(q) // same wrapper, same Chain
 
-	assert.Error(t, chained.Exec()).Nil()
+	assert.Error(t, chained.Exec(ctx)).Nil()
 	assert.That(t, cap.ops).Equal([]string{"exec"})
 	assert.That(t, tail.execs).Equal(1)
+	assert.That(t, tail.ctx.Value(ctxKey{})).Equal("caller")
 
-	assert.That(t, chained.GetConsistency()).Equal(gocql.Quorum)
-	assert.That(t, chained.IsIdempotent()).True()
-	assert.That(t, chained.context()).Same(ctx)
-	assert.That(t, chained.Raw().Context()).Same(ctx) // the settings landed on the raw statement
+	// The settings landed on the driver statement the tail executes.
+	assert.That(t, chained.state.raw.GetConsistency()).Equal(gocql.Quorum)
+	assert.That(t, chained.state.raw.IsIdempotent()).True()
 }
 
+// fakeBatchTail is a scripted InnerBatch tail: it counts executions and answers
+// from a settable error. It stands in for the raw adapter so chain tests need
+// no live Cassandra cluster.
+type fakeBatchTail struct {
+	execs int
+	err   error
+}
+
+func (f *fakeBatchTail) Exec(context.Context) error {
+	f.execs++
+	return f.err
+}
+
+func (f *fakeBatchTail) ExecCAS(context.Context, ...any) (bool, *gocql.Iter, error) {
+	panic("unexpected")
+}
+func (f *fakeBatchTail) MapExecCAS(context.Context, map[string]any) (bool, *gocql.Iter, error) {
+	panic("unexpected")
+}
+func (f *fakeBatchTail) Release(bool) error { return nil }
+
 // TestBatchGuarded proves a batch is one governed call: the identity "batch"
-// reaches the executor explicitly, the round's context is staged on the batch
-// the call runs, and a rejection never runs the batch.
+// reaches the executor explicitly, a rejection never runs the batch, and the
+// guarded layer delegates to the chain tail it was built over.
 func TestBatchGuarded(t *testing.T) {
-	c := NewClient(nil, Config{Hosts: []string{"test"}}, newTestCenter(t))
 	cap := &captureExec{next: newGuardedExec(t, ratelimit.Policy{Limiter: ratelimit.TokenBucketAlgorithm, RateLimit: 1, Burst: 1})}
-	c.exec = cap
+	tail := &fakeBatchTail{}
+	head := NewGuardBatch(tail, cap, "cassandra:test", testProp)
 
-	batch := &gocql.Batch{}
-	runs := 0
-	_, err := runBatch(c, batch, func(ctx context.Context, b *gocql.Batch) (struct{}, error) {
-		runs++
-		assert.That(t, b).NotSame(batch) // a shallow copy, the caller's batch is untouched
-		assert.That(t, b.Context()).Same(ctx)
-		assert.That(t, ctx).NotSame(batch.Context()) // the round's ctx, not the batch's own
-		return struct{}{}, nil
-	})
-	assert.Error(t, err).Nil()
-
-	_, err = runBatch(c, batch, func(context.Context, *gocql.Batch) (struct{}, error) {
-		runs++
-		return struct{}{}, nil
-	})
-	assert.Error(t, err).Is(chain.ErrRateLimited)
+	assert.Error(t, head.Exec(context.Background())).Nil()
+	assert.Error(t, head.Exec(context.Background())).Is(chain.ErrRateLimited)
 	assert.That(t, cap.ops).Equal([]string{"batch", "batch"})
-	assert.That(t, runs).Equal(1)
+	assert.That(t, tail.execs).Equal(1) // the rejected batch never ran
 }
 
 // mustLbManager builds the load-balancing authority the test's runtime needs.
@@ -404,4 +446,85 @@ func mustLbManager(t *testing.T) *loadbalance.Manager {
 		t.Fatal(err)
 	}
 	return loadbalance.NewManager(loadbalance.NewFactory([]loadbalance.Provider{loadbalance.NewBuiltinProvider()}), obs, loadbalance.ManagerConfig{})
+}
+
+// attrsLine renders attributes as "k=v" pairs in slice order.
+func attrsLine(attrs []attribute.KeyValue) string {
+	parts := make([]string, 0, len(attrs))
+	for _, a := range attrs {
+		parts = append(parts, string(a.Key)+"="+a.Value.Emit())
+	}
+	return strings.Join(parts, ",")
+}
+
+// execOp builds the identity a statement of stmt would carry, through the
+// production path (the guarded layer's op builder).
+func execOp(stmt string) chain.Operation {
+	g := &GuardQuery{service: "cassandra:test", stmt: stmt, prop: testProp}
+	return g.op(context.Background(), "exec")
+}
+
+// TestOperationDeclaresFamilyVocabulary proves one statement declares the
+// identity the emitter needs: the operation name for the span, the family's
+// metric prefix, the db.* labels and this starter's access-log tag.
+func TestOperationDeclaresFamilyVocabulary(t *testing.T) {
+	op := execOp("INSERT INTO t VALUES (1)")
+	assert.String(t, op.Request.Action).Equal("exec")
+	assert.String(t, op.Observe.Metric.Name).Equal("db.client")
+	assert.String(t, attrsLine(op.Observe.Metric.Attrs)).Equal("db.system=cassandra,db.operation=exec")
+	assert.That(t, op.Observe.Log.Tag == accessTag).True()
+}
+
+// TestOperationStatementStaysOutOfLabels is the cardinality guard: a CQL
+// statement must reach the span and the log but never a metric label, or the
+// series multiply without bound. It is asserted on Attrs because Attrs is what
+// labels are built from.
+func TestOperationStatementStaysOutOfLabels(t *testing.T) {
+	op := execOp("INSERT INTO t VALUES (1)")
+	for _, a := range op.Observe.Metric.Attrs {
+		assert.That(t, string(a.Key) == "db.statement").False()
+	}
+	assert.String(t, attrsLine(detailAttrs(op))).Equal("db.statement=INSERT INTO t VALUES (1)")
+}
+
+// TestOperationWithoutStatementCarriesNoDetail proves a statement-less
+// operation carries no detail, which is also what levelled its success log at
+// Info rather than Debug — the same rule the emitter applies.
+func TestOperationWithoutStatementCarriesNoDetail(t *testing.T) {
+	assert.Number(t, len(detailAttrs(execOp("")))).Equal(0)
+}
+
+// TestOperationTruncatesStatement proves a long statement is bounded before it
+// reaches the span or the log.
+func TestOperationTruncatesStatement(t *testing.T) {
+	op := execOp(strings.Repeat("x", 512+50))
+	assert.Number(t, len(detailAttrs(op)[0].Value.AsString())).Equal(512)
+}
+
+// TestBatchOperationDeclaresItsIdentity pins the batch identity: op "batch"
+// with no statement detail (no single text identifies a multi-statement batch).
+func TestBatchOperationDeclaresItsIdentity(t *testing.T) {
+	g := &GuardBatch{service: "cassandra:test", prop: testProp}
+	op := g.op(context.Background())
+	assert.String(t, op.Request.Action).Equal("batch")
+	assert.String(t, attrsLine(op.Observe.Metric.Attrs)).Equal("db.system=cassandra,db.operation=batch")
+	assert.Number(t, len(detailAttrs(op))).Equal(0)
+	assert.That(t, op.Observe.Log.Tag == accessTag).True()
+}
+
+// detailAttrs returns the operation's span attributes that are NOT metric
+// labels — the per-call detail the old Call.Detail field held, reconstructed
+// from the split destination lists.
+func detailAttrs(op chain.Operation) []attribute.KeyValue {
+	labeled := make(map[attribute.Key]bool, len(op.Observe.Metric.Attrs))
+	for _, a := range op.Observe.Metric.Attrs {
+		labeled[a.Key] = true
+	}
+	var out []attribute.KeyValue
+	for _, a := range op.Observe.Span.Attrs {
+		if !labeled[a.Key] {
+			out = append(out, a)
+		}
+	}
+	return out
 }

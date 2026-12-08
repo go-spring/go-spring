@@ -54,10 +54,10 @@ type Service struct {
 // span, metrics and access log are declared here and emitted by the resilience layer.
 err := s.Client.Exec(ctx, "INSERT INTO demo.greetings (id, message) VALUES (?, ?)", 1, "hello")
 
-// Full query power through the wrapped session
+// Guarded query path: the handle is curated (ctx-first, no raw escape hatch)
 var msg string
 err = s.Client.Query("SELECT message FROM demo.greetings WHERE id = ?", 1).
-    WithContext(ctx).Scan(&msg)
+    Scan(ctx, &msg)
 ```
 
 ## Core Features
@@ -69,16 +69,19 @@ err = s.Client.Query("SELECT message FROM demo.greetings WHERE id = ?", 1).
   `starter-actuator` (`health=false` to skip it), both delegating to the same implementation.
 - **Guarded Exec** — synchronous statements and batches route through the
   governance executor; the guarded `Query` wrapper covers `Iter`/`Scan` too and
-  keeps every configurator on the guarded path, while page fetches inside the
-  returned iterator stay outside the guard (statement-level fidelity, like the
-  database/sql starters).
-- **Cluster discovery** — the contact-point list bootstraps the driver's own
-  topology discovery; entries may carry ports (`host:9042`).
+  keeps every configurator on the guarded path. `Iter` returns a governed
+  `*Iterator` that fetches every further page as its own governed call, so
+  paging is covered as well (one limiter charge, breaker sample and span per
+  page).
+- **Contact points** — the seed list bootstraps the driver's own topology
+  discovery; entries may carry ports (`host:9042`), and a missing port uses
+  `port` (default 9042). The seed list comes from `hosts` or from a
+  `service-name` resolved through service discovery.
 
 ## Observability
 
 `gocql` ships no official OpenTelemetry instrumentation. The starter therefore declares what each
-statement is (`observe.go`): the operation name, the `db.system`/`db.operation` labels, and the CQL text as
+statement is (in the guarded layer's `op`): the operation name, the `db.system`/`db.operation` labels, and the CQL text as
 `db.statement` span/log detail. The signals themselves are emitted by the resilience layer — the one point on the
 executor chain that sees a whole call, retries included — so beside the call-level `db.client.operation.duration`
 histogram every call also reports an attempt-level `db.client.attempt.duration` one, and an access log tagged
@@ -93,6 +96,50 @@ spring.cassandra.main.hosts=10.0.0.1,10.0.0.2
 spring.cassandra.main.keyspace=prod
 spring.cassandra.analytics.hosts=10.0.1.1
 ```
+
+**Service discovery** — instead of `hosts`, give the entry a service name and
+the discovery backend that resolves it:
+
+```properties
+spring.cassandra.main.service-name=cassandra
+spring.cassandra.main.discovery=static
+# optional: narrow to one transport scheme
+# spring.cassandra.main.scheme=tls
+```
+
+The service is resolved at construction into the session's contact points
+(disabled endpoints are skipped); gocql then owns topology from the ring's
+gossip. This is seed resolution, not load balancing: direct-mode contact points
+are fixed at construction and node churn is the ring's business. If the entry
+address itself must change at runtime, use proxy mode — there the entry is
+re-resolved on every topology refresh, so a discovery snapshot (or DNS) change
+reaches the driver without a session rebuild. With both `hosts`
+and `service-name` set, in-process discovery wins and `hosts` is ignored with a
+warning; in mesh mode the sidecar owns discovery, so `service-name` is ignored
+and `hosts` must carry the sidecar's address.
+
+**Proxy entry (proxy mode)** — when `hosts` (or the single endpoint resolved
+from `service-name`) names a proxy rather than Cassandra
+nodes (a VIP, a gateway, Stargate/cql-proxy), set `proxy=true`:
+
+```properties
+spring.cassandra.main.hosts=cassandra-proxy:9042
+spring.cassandra.main.proxy=true
+```
+
+Without it the driver gets the cluster's internal node addresses from gossip
+(`system.local` / `system.peers`), which the application cannot reach — the
+symptom is endless reconnects and nodes marked down. With it, every address the
+driver discovers is rewritten to the configured entry. `proxy` is a static
+declaration, never changing at runtime; `proxy=true` requires exactly one
+contact point — one `hosts` entry, or exactly one endpoint resolved from
+`service-name` (several proxy instances converge on one VIP/DNS name). Which
+of the two sources supplies that entry is orthogonal: the user states whether
+it is a proxy, and it is never inferred from the source.
+
+Note: through a plain L4 proxy the proxy forwards each connection to a node of
+its choosing, so the token-aware node's data locality is lost; correctness is
+not affected.
 
 **Custom driver** — replace session assembly (e.g. to pin a
 HostSelectionPolicy or shard-aware Scylla driver) by providing your own

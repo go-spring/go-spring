@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": {
+    "properties": {
+      "backend": {
+        "const": "memory",
+        "description": "Backend names this instance's implementation; only backend=memory entries are claimed by this starter.",
+        "type": "string"
+      },
+      "health": {
+        "default": true,
+        "description": "Health controls whether this starter contributes a health.Indicator bean for this instance (readiness/startup probes via starter-actuator). On by default; set false to keep it out of the aggregated health report.",
+        "type": "boolean"
+      },
+      "ping": {
+        "default": false,
+        "description": "Ping enables the startup probe: when true the constructor takes and releases one lock on the in-process locker and fails startup on error. Default is false, the same as every other backend.",
+        "type": "boolean"
+      },
+      "ping-timeout": {
+        "default": "1500ms",
+        "description": "PingTimeout bounds the startup probe run by Ping.",
+        "exclusiveMinimum": 0,
+        "type": "string"
+      }
+    },
+    "required": [
+      "backend"
+    ],
+    "type": "object"
+  },
+  "description": "spring.lock.\u003cname\u003e holds one entry per named instance; the entry's backend value selects the implementation (this schema describes backend=memory). Each instance is configured in full (there is no spring.lock.default bucket). No other key belongs directly under spring.lock.",
+  "title": "spring.lock",
+  "type": "object"
+}

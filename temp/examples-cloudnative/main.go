@@ -173,31 +173,12 @@ func main() {
 		fail("guard for: %v", err)
 	}
 
-	// Wire the gin routes. The RouterRegister receives the Config bean through
-	// the container, so the /greeting handler reads the live Dync value.
-	gs.Provide(func(c *Config) StarterGin.RouterRegister {
-		return func(e *gin.Engine) {
-			e.GET("/", func(ctx *gin.Context) {
-				ctx.JSON(http.StatusOK, gin.H{"app": "cloudnative"})
-			})
-
-			// The greeting reflects the hot-reloaded config value.
-			e.GET("/greeting", func(ctx *gin.Context) {
-				ctx.JSON(http.StatusOK, gin.H{"greeting": c.Greeting.Value()})
-			})
-
-			// A rate-limited route: admission is enforced by the resilience
-			// server-side seam, so excess requests are shed with HTTP 429 before
-			// the business handler runs.
-			limited := &admissionHandler{
-				next: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					_, _ = w.Write([]byte("ok"))
-				}),
-				guard: inboundGuard,
-			}
-			e.GET("/limited", gin.WrapH(limited))
-		}
-	})
+	// Wire the gin routes. The starter is a plain library, so the app exports
+	// the gs.Server itself; NewServer receives the Config bean through the
+	// container, so the /greeting handler reads the live Dync value, and the
+	// /limited route closes over the guard armed above.
+	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.gin.server}"))).
+		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.gin.server.addr"))
 
 	if !*manual {
 		go func() {
@@ -210,6 +191,31 @@ func main() {
 		fmt.Println("Press Ctrl+C to stop.")
 	}
 	gs.Run()
+}
+
+// NewServer builds the gin server and mounts the routes.
+func NewServer(cfg StarterGin.Config, c *Config) (*StarterGin.Server, error) {
+	return StarterGin.NewServer(cfg, func(e *gin.Engine) {
+		e.GET("/", func(ctx *gin.Context) {
+			ctx.JSON(http.StatusOK, gin.H{"app": "cloudnative"})
+		})
+
+		// The greeting reflects the hot-reloaded config value.
+		e.GET("/greeting", func(ctx *gin.Context) {
+			ctx.JSON(http.StatusOK, gin.H{"greeting": c.Greeting.Value()})
+		})
+
+		// A rate-limited route: the app's own handler enforces admission
+		// through the resilience server-side seam, so excess requests are
+		// shed with HTTP 429 before the business handler runs.
+		limited := &admissionHandler{
+			next: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte("ok"))
+			}),
+			guard: inboundGuard,
+		}
+		e.GET("/limited", gin.WrapH(limited))
+	})
 }
 
 // ----------------------------------------------------------------------------

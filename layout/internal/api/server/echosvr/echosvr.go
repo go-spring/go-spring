@@ -1,10 +1,10 @@
-// Package echosvr wires an Echo HTTP server into the Go-Spring lifecycle via
-// starter-echo. It is intentionally IDL-free and minimal: it only provides a
-// RouterRegister that mounts a health-check route. starter-echo owns the
-// *echo.Echo and its HTTP server (address under ${spring.echo.server}, see
-// conf/app.properties) and drives startup and graceful shutdown. Add routes,
-// middleware, and groups on the engine handed to the register as your service
-// grows.
+// Package echosvr wires an Echo HTTP server into the Go-Spring lifecycle. It is
+// intentionally IDL-free and minimal: it exports the gs.Server built by
+// starter-echo (a plain library that registers nothing) and mounts a
+// health-check route. starter-echo owns the *echo.Echo and its HTTP server
+// (address under ${spring.echo.server}, see conf/app.properties) and drives
+// startup and graceful shutdown. Add routes, middleware, and groups in routes
+// as your service grows.
 package echosvr
 
 import (
@@ -16,15 +16,23 @@ import (
 )
 
 func init() {
-	// Provide a RouterRegister bean; starter-echo registers the gs.Server
-	// wrapper only when this bean is present, then calls it with the engine
-	// it owns.
-	gs.Provide(func() StarterEcho.RouterRegister {
-		return func(e *echo.Echo) {
-			// Health-check endpoint; replace or extend with real routes.
-			e.GET("/ping", func(c echo.Context) error {
-				return c.JSON(http.StatusOK, map[string]string{"message": "pong"})
-			})
-		}
+	// The starter is a plain library: it registers nothing. This package
+	// exports the gs.Server itself, gated on the address, and hands the
+	// starter a register function that mounts this service's routes on the
+	// engine it creates.
+	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
+		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.echo.server.addr"))
+}
+
+// NewServer builds the echo server from ${spring.echo.server} and mounts routes.
+func NewServer(cfg StarterEcho.Config) (*StarterEcho.Server, error) {
+	return StarterEcho.NewServer(cfg, routes)
+}
+
+// routes owns the whole engine: application middleware first, then routes.
+func routes(e *echo.Echo) {
+	// Health-check endpoint; replace or extend with real routes.
+	e.GET("/ping", func(c echo.Context) error {
+		return c.JSON(http.StatusOK, map[string]string{"message": "pong"})
 	})
 }

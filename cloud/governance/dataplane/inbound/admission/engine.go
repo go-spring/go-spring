@@ -112,6 +112,11 @@ func New(id Identity, p Policy, factory *ratelimit.Factory, opts ...Option) (Gua
 	if err != nil {
 		return nil, err
 	}
+	if st.kind != "" {
+		if err := o.factory.Validate(st.kind, st.rate); err != nil {
+			return nil, errutil.Explain(err, "admission: rate-limit policy for service %q", id.Service)
+		}
+	}
 	rate, err := newRate(o.factory, st.kind, id.Service)
 	if err != nil {
 		return nil, err
@@ -172,6 +177,13 @@ func (s *server) Close() error {
 // the manager's own Close uses it while holding the registry's lock.
 func (s *server) closeLocal() {
 	s.closeObserve()
+	s.mu.Lock()
+	rate := s.rate
+	s.rate, s.rateKind = nil, ""
+	s.mu.Unlock()
+	if rate != nil {
+		_ = rate.Close()
+	}
 }
 
 // Admit runs the pre-handler stages in their fixed order — bulkhead, rate
@@ -179,7 +191,7 @@ func (s *server) closeLocal() {
 func (s *server) Admit(ctx context.Context, req chain.Request) (Result, Done) {
 	s.readyObserve()
 	s.mu.Lock()
-	st := s.st
+	st, rate := s.st, s.rate
 	s.mu.Unlock()
 	if st == nil {
 		return admitted(st, 0, kfault.Result{}), func() {}
@@ -204,8 +216,8 @@ func (s *server) Admit(ctx context.Context, req chain.Request) (Result, Done) {
 	// store failure is not an inbound decision: allow the request rather than
 	// turning an unreachable counter backend into an outage.
 	rateAllowed := true
-	if s.rate != nil {
-		allowed, rateErr := s.rate.Allow(ctx, st.rate, 1)
+	if rate != nil {
+		allowed, rateErr := rate.Allow(ctx, st.rate, 1)
 		// A store failure is not an inbound decision: allow the request rather
 		// than turning an unreachable counter backend into an outage.
 		if rateErr == nil {

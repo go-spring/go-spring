@@ -53,7 +53,7 @@ import (
 
     "go-spring.org/spring/gs"
     _ "go-spring.org/starter-actuator"
-    _ "go-spring.org/starter-echo"
+    StarterEcho "go-spring.org/starter-echo"
     _ "go-spring.org/starter-otel"
 )
 
@@ -99,16 +99,23 @@ import (
     "github.com/labstack/echo/v4"
     "go-spring.org/spring/gs"
 
-    "go-spring.org/starter-echo"
+    StarterEcho "go-spring.org/starter-echo"
 )
 
 func init() {
-    gs.Provide(func() StarterEcho.RouterRegister {
-        return func(e *echo.Echo) {
-            e.GET("/hello/:name", func(c echo.Context) error {
-                return c.JSON(http.StatusOK, map[string]string{"msg": "hi " + c.Param("name")})
-            })
-        }
+    gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
+        Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.echo.server.addr"))
+}
+
+// NewServer 从 ${spring.echo.server} 构造 echo server 并挂载路由。
+func NewServer(cfg StarterEcho.Config) (*StarterEcho.Server, error) {
+    return StarterEcho.NewServer(cfg, routes)
+}
+
+// routes 拥有整个引擎：先挂应用自己的中间件，再注册路由。
+func routes(e *echo.Echo) {
+    e.GET("/hello/:name", func(c echo.Context) error {
+        return c.JSON(http.StatusOK, map[string]string{"msg": "hi " + c.Param("name")})
     })
 }
 ```
@@ -249,7 +256,7 @@ SIGTERM 后,待所有 server 停止、IoC 容器关闭,`runStoppers` 逐个调�
 
 对 §1 工程发 `GET /hello/world`:
 
-1. echo 的 Tracing 中间件用 setupTrace 安装的全局传播器解析入站 `traceparent`(无则起新
+1. 应用自己的 echo tracing 中间件（starter-echo 不带中间件，在 routes 里自行添加）用 setupTrace 安装的全局传播器解析入站 `traceparent`(无则起新
    trace)——`w3c` 对应 `propagation.TraceContext{}` + `Baggage{}`(trace/provider.go:80-84)。
 2. 采样决策:`sampler-ratio` 映射为 `ParentBased(Always|Ratio|Never)`(见 §3),入站已采样的
    trace 跟随父决策,否则按比例。

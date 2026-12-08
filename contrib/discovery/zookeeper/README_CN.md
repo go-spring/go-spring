@@ -13,8 +13,8 @@ ZooKeeper 是经典的 Dubbo 注册中心 —— ZAB 强一致、久经考验 �
 
 这是 [`..`](..) 下五个兄弟示例之一 —— 注册中心总览见顶层
 [README](../README_CN.md)。四个 dubbo-go 示例(etcd / nacos / zookeeper /
-polaris)的应用代码 **完全一致**,只有 `conf/app.properties` 里的注册中心配置块
-不同。
+polaris)的应用代码形状 **完全一致**,只有 `provider/handler.go` 与
+`consumer/main.go` 里的注册中心 option 和 `conf/app.properties` 里的应用名不同。
 
 ## 目录结构
 
@@ -24,27 +24,29 @@ zookeeper/
 ├── idl/greet.pb.go          # protoc 生成的消息(请勿编辑)
 ├── idl/greet.triple.go      # Triple 生成的桩代码(请勿编辑)
 ├── idl/gen-code.sh          # 从 IDL 重新生成 idl/*.go
-├── provider/handler.go      # GreetProvider + StarterDubbo.ServiceRegister bean
+├── provider/handler.go      # GreetProvider + NewServer(starter-dubbo server + 原生注册中心 option)
 ├── provider/main.go         # gs.Run();长期运行,注册进 ZooKeeper
-├── provider/conf/app.properties  # provider 配置(注册中心 + Triple 端口)
-├── consumer/main.go         # 经 ZooKeeper 发现、调用、断言、退出
-├── consumer/conf/app.properties  # consumer 配置(注册中心 + 客户端协议)
+├── provider/conf/app.properties  # provider 配置(监听地址 + 应用名;注册中心是代码里的 option)
+├── consumer/main.go         # 自建 dubbo-go client,经 ZooKeeper 发现、调用、断言、退出
+├── consumer/conf/app.properties  # consumer 配置(关闭 HTTP server;注册中心与协议是代码里的 option)
 ├── docker-compose.yml       # 本地 ZooKeeper
 └── scripts/smoke-test.sh    # 冒烟:拉起 zookeeper+provider,跑 consumer,拆除
 ```
 
 ## 注册中心配置
 
-注册中心在 `${spring.dubbo.registries}` 下统一声明;map 的 key 是逻辑 ID,
-`protocol` 选择驱动类型。切换到别的注册中心就是改这两行。
+注册中心是 dubbo-go 原生 option,两侧传的是同一个:provider 传给
+`StarterDubbo.NewServer`,consumer 传给自己的 `dubbo.NewInstance`。切换到别的
+注册中心就是改这一处。
 
-```properties
-spring.dubbo.registries.zookeeper.protocol=zookeeper
-spring.dubbo.registries.zookeeper.address=127.0.0.1:2181
+```go
+registry.WithZookeeper(), registry.WithAddress("127.0.0.1:2181")
 ```
 
-server 默认把服务发布到所有声明的注册中心(未设置 `registry-ids`);consumer 从
-同一个注册中心解析 `greet.GreetService` —— 这个接口名固化在 Triple 桩代码里。
+`conf/app.properties` 只放 Go-Spring 需要的东西:监听地址与 dubbo 应用名
+(`spring.dubbo.server.addr` / `spring.dubbo.server.name`,consumer 用同名传给
+`dubbo.WithName`)。consumer 从同一个注册中心解析 `greet.GreetService` ——
+这个接口名固化在 Triple 桩代码里。
 
 ## 运行
 

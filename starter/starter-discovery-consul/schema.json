@@ -23,7 +23,7 @@
     },
     "health": {
       "default": true,
-      "description": "Health controls whether the starter contributes a health.Indicator bean for this block (readiness/startup probes via starter-actuator). On by default; set false to keep it out of the aggregated health report.",
+      "description": "Health controls whether the capability starter contributes a health.Indicator bean for this block (readiness/startup probes via starter-actuator). On by default; set false to keep it out of the aggregated health report.",
       "type": "boolean"
     },
     "namespace": {
@@ -33,12 +33,12 @@
     },
     "ping": {
       "default": false,
-      "description": "Ping enables the startup connectivity probe: when true the constructor probes the cluster once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a cluster that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour.",
+      "description": "Ping enables the startup connectivity probe: when true the constructor performs one catalog read — the shared check every Consul-backed starter runs — and fails startup on error, so an unreachable agent or a rejected token surfaces early. It deliberately does not exercise the capability's own path. Default is false: a cluster that is not up yet must not block the application from starting.",
       "type": "boolean"
     },
     "ping-timeout": {
       "default": "1500ms",
-      "description": "PingTimeout bounds the startup probe run by Ping. The 1500ms default covers what ONE probe pays - dial, TLS handshake, auth and a trivial request - so raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave Ping off, not a longer wait.",
+      "description": "PingTimeout bounds the startup probe run by Ping. The 1500ms default covers one read, so raise it only for a genuinely slow agent; a server that is not up yet is a reason to leave Ping off, not a longer wait.",
       "exclusiveMinimum": 0,
       "type": "string"
     },

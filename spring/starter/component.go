@@ -75,13 +75,13 @@ type Descriptor struct {
 	// Kind is the configuration family root the component belongs to, e.g.
 	// "lock". Every claim prefix must be "spring.<Kind>" or a descendant of it:
 	// lock-redis is Kind("lock") with prefix spring.lock, gorm-mysql is
-	// Kind("gorm") with prefix spring.gorm.mysql.
+	// Kind("gorm") with prefix spring.gorm (backend mysql).
 	Kind string
 
 	// Claims lists the configuration prefixes this component owns. A claim
 	// with a non-empty Backend is a capability prefix (spring.lock.<name>
 	// with backend=redis); an empty Backend is a concrete-component prefix
-	// (spring.gorm.mysql.<name>).
+	// (spring.kafka.<name>).
 	Claims []Claim
 
 	// Configs are the config struct types the component binds. A component

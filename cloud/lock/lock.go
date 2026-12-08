@@ -55,7 +55,8 @@ var ErrLockHeld = errors.New("lock: already held")
 // Lock is a currently held distributed lock. Implementations must be safe for
 // concurrent use, and [Lock.Unlock] must be idempotent.
 type Lock interface {
-	// Key returns the resource key this lock guards.
+	// Key returns the resource key this lock guards, as the caller passed it —
+	// without any backend key prefix.
 	Key() string
 
 	// Token returns the unique fencing token identifying this acquisition. A
@@ -101,13 +102,18 @@ type Options struct {
 	// so a crashed holder cannot block forever. Defaults to 30s when zero.
 	TTL time.Duration
 
-	// RenewInterval is how often the holder refreshes the lease. Defaults to
-	// TTL/3 when zero; a negative value disables auto-renew (the lock then expires
-	// after TTL regardless of how long the work runs).
+	// RenewInterval is a backend capability, not a portable knob: only backends
+	// that own their renewal loop (redis, k8s, memory) honour it. Backends that
+	// delegate renewal to an SDK (etcd, consul) fix the cadence themselves, so a
+	// positive value is a no-op and a negative one (disable auto-renew) is
+	// rejected. Defaults to TTL/3 when zero; where honoured, a negative value
+	// disables auto-renew (the lock then expires after TTL regardless of how long
+	// the work runs).
 	RenewInterval time.Duration
 
-	// RetryInterval is how often [Locker.Acquire] retries while the lock is
-	// contended. Defaults to 100ms when zero.
+	// RetryInterval is likewise a backend capability: backends with their own
+	// acquire/retry loop honour it, while backends that block inside an SDK
+	// (etcd, consul) ignore it. Defaults to 100ms when zero.
 	RetryInterval time.Duration
 
 	// Token is the fencing token / owner id. Defaults to a random 16-byte hex
@@ -121,10 +127,14 @@ type Option func(*Options)
 // WithTTL sets the lease duration.
 func WithTTL(d time.Duration) Option { return func(o *Options) { o.TTL = d } }
 
-// WithRenewInterval sets the auto-renew interval; a negative value disables renew.
+// WithRenewInterval sets the auto-renew interval; a negative value disables
+// renew. Whether the backend honours either depends on its renewal capability —
+// see [Options.RenewInterval].
 func WithRenewInterval(d time.Duration) Option { return func(o *Options) { o.RenewInterval = d } }
 
 // WithRetryInterval sets the [Locker.Acquire] retry interval under contention.
+// Whether the backend honours it depends on its acquire capability — see
+// [Options.RetryInterval].
 func WithRetryInterval(d time.Duration) Option { return func(o *Options) { o.RetryInterval = d } }
 
 // WithToken sets an explicit fencing token instead of a generated one.
@@ -157,12 +167,13 @@ type DefaultOptions struct {
 	// RenewInterval is the starter-level renew interval, applied when the
 	// acquisition did not pass [WithRenewInterval]. Zero means no opinion; any
 	// non-zero value is layered, negative included (a starter-wide disabled
-	// renew).
+	// renew). Like the per-call option it only takes effect on backends that own
+	// their renewal loop.
 	RenewInterval time.Duration
 
 	// RetryInterval is the starter-level [Locker.Acquire] retry interval,
 	// applied when the acquisition did not pass [WithRetryInterval]. Zero
-	// means no opinion.
+	// means no opinion; backends that block inside an SDK ignore it.
 	RetryInterval time.Duration
 }
 

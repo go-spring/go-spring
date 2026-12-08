@@ -14,18 +14,20 @@
  * limitations under the License.
  */
 
-// Package StarterGormPostgres is the gorm+postgres dialect starter. It registers
-// one gorm client per entry under "spring.gorm.postgres" — the gs.Module block
-// below is that registration, written out here so a reader sees the beans this
-// starter contributes — with the shared open/pool/observe/resilience scaffolding
-// provided by go-spring.org/starter-gorm. The PostgreSQL-specific pieces — the
-// Config + DSN and the service-discovery dialer — live here.
+// Package StarterGormPostgres is the gorm+postgres dialect starter. It
+// registers one gorm client per "spring.gorm" entry whose backend is postgres —
+// the gs.Module block below is that registration, written out here so a reader
+// sees the beans this starter contributes — with the shared
+// open/pool/observe/resilience scaffolding provided by
+// go-spring.org/starter-gorm. The PostgreSQL-specific pieces — the Config + DSN
+// and the service-discovery dialer — live here.
 package StarterGormPostgres
 
 import (
 	"context"
-	"fmt"
+	"database/sql"
 	"net"
+	"strconv"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -33,10 +35,7 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
-	balancer "go-spring.org/cloud/loadbalance"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -45,38 +44,38 @@ import (
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 	"gorm.io/driver/postgres"
-	"gorm.io/gorm"
 )
 
 // The registration below is written out per dialect starter rather than shared
 // through a helper, so a reader of this file sees exactly which beans it
-// contributes: one *DB named "postgres.<entry>" plus a paired health.Indicator,
-// per entry under spring.gorm.postgres. The construction those beans
+// contributes: one *DB named after its entry plus a paired health.Indicator, per
+// "spring.gorm" entry whose backend is postgres. The construction those beans
 // run — build → [gormcore.NewDB] (open, observe, governance, startup ping) — is
 // shared in starter-gorm.
 func init() {
-	// Component declares what this starter contributes.
+	// Component declares what this starter contributes: the postgres share of
+	// the "spring.gorm" capability family.
 	starter.Component("gorm-postgres",
 		starter.Kind("gorm"),
-		starter.Claims("${spring.gorm.postgres}", ""),
+		starter.Claims("${spring.gorm}", "postgres"),
 		starter.Config[Config](),
 	)
-	gs.Module(gs.OnProperty("spring.gorm.postgres"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Register one client per entry under "${spring.gorm.postgres}". The
-		// prefix names the dialect, so every entry is an instance and no
-		// `backend` discriminator is needed.
-		return conf.BindEach(p, "${spring.gorm.postgres}", func(name string, c Config) error {
-			// The dialect qualifier keeps postgres's instances in their own
-			// bean-name space, so two dialects may carry an instance of the same
-			// name.
-			beanName := "postgres." + name
+	gs.Module(gs.OnProperty("spring.gorm"), func(r gs.BeanProvider, p flatten.Storage) error {
+		// Register one client per entry whose backend names postgres. The family
+		// prefix names the capability, so the implementation is a value of the
+		// entry and the bean is named by the instance alone.
+		claimed, err := conf.BindByBackend[Config](p, "${spring.gorm}", "postgres")
+		if err != nil {
+			return err
+		}
+		for name, c := range claimed {
 			r.Provide(func(ctx *gs.ContextProvider, runtime *governance.Runtime) (*gormcore.DB, error) {
 				spec, err := build(ctx.Context, c, runtime)
 				if err != nil {
 					return nil, err
 				}
 				return gormcore.NewDB(ctx.Context, "postgresql", spec, runtime, c.Ping)
-			}).Name(beanName).Destroy((*gormcore.DB).Destroy).Caller(1)
+			}).Name(name).Destroy((*gormcore.DB).Destroy).Caller(1)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the bean just registered above
@@ -84,10 +83,10 @@ func init() {
 			if c.Health {
 				r.Provide(func(w *gormcore.DB) *health.Indicator {
 					return gormcore.NewClientHealth("gorm:postgres:", name, w)
-				}, gs.TagArg(beanName)).Name("gorm:postgres:" + name).Caller(1)
+				}, gs.TagArg(name)).Name("gorm:postgres:" + name).Caller(1)
 			}
-			return nil
-		})
+		}
+		return nil
 	})
 }
 
@@ -95,12 +94,13 @@ func init() {
 // discovery, and returns the Spec [gormcore.NewDB] assembles.
 // client.
 //
-// When in-process discovery applies (a service name is set and the process is not in mesh mode), the address is resolved
-// through the registered discovery backend: a Resolver is bound to the pgx
-// DialFunc so each new physical connection reaches a live instance and address
-// changes take effect without rebuilding the client. In mesh mode a sidecar
-// owns discovery+LB, so the configured Host is used as-is. When c.ServiceName
-// is empty this is a plain DSN dial, unchanged from before.
+// When in-process discovery applies (a service name is set and the process is
+// not in mesh mode), the client is opened over the first live endpoint and armed
+// with a per-endpoint opener: gormcore routes every governed round to the pool of
+// the peer that round picked, so a retry lands on another node and a republished
+// endpoint set takes effect without a restart. In mesh mode a sidecar owns
+// discovery+LB, so the configured Host is used as-is. When c.ServiceName is
+// empty this is a plain DSN dial, unchanged from before.
 func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore.Spec, error) {
 	if c.Host == "" && c.ServiceName == "" {
 		return gormcore.Spec{}, errutil.Explain(nil, "gorm postgres: one of host or service-name must be set")
@@ -120,14 +120,15 @@ func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore
 
 	service := label.ServiceLabel("gorm:postgresql", c.ServiceName, c.Host)
 
-	var dialector gorm.Dialector
-
 	// Mesh mode wins over a configured service-name: the sidecar owns
 	// discovery+LB, so the configured Host is used as-is and no pool is built.
 	var (
-		lb *loadbalance.Chain
-		ld discovery.Resolver
+		picker       *loadbalance.Chain
+		resolver     discovery.Resolver
+		seedAddr     string
+		openEndpoint func(addr string) (*sql.DB, error)
 	)
+	dc := c
 	if runtime.UsesDiscovery(c.ServiceName) {
 		// Resolve the discovery backend the entry cites before building the
 		// dialer: the build reads one label (c.Discovery) and fails construction
@@ -137,16 +138,25 @@ func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore
 			return gormcore.Spec{}, errutil.Explain(nil, "gorm postgres: instance routes by service-name but cites discovery backend %q, which names no bean", c.Discovery)
 		}
 		var err error
-		lb, ld, err = c.NewPickPool(ctx, backend, service, runtime.LoadBalance)
+		picker, resolver, err = c.NewPickPool(ctx, backend, service, runtime.LoadBalance)
 		if err != nil {
 			log.Error(ctx, log.TagAppDef, err, "gorm postgres build discovery resolver failed")
 			return gormcore.Spec{}, err
 		}
+		seedAddr, err = gormcore.SeedEndpoint(ctx, resolver, "gorm postgres", c.ServiceName)
+		if err != nil {
+			return gormcore.Spec{}, err
+		}
+		host, port, err := net.SplitHostPort(seedAddr)
+		if err != nil {
+			return gormcore.Spec{}, errutil.Explain(err, "gorm postgres: seed endpoint %q", seedAddr)
+		}
+		dc.Host, dc.Port = host, port
 	}
 
 	// Always go through a parsed pgx config: it validates the DSN once at
-	// startup and gives one injection point for TLS and the discovery dialer.
-	pgxCfg, err := pgx.ParseConfig(c.DSN())
+	// startup and gives one injection point for TLS and per-endpoint dialing.
+	pgxCfg, err := pgx.ParseConfig(dc.DSN())
 	if err != nil {
 		log.Error(ctx, log.TagAppDef, err, "gorm postgres parse pgx config failed")
 		return gormcore.Spec{}, err
@@ -159,70 +169,41 @@ func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore
 		}
 		pgxCfg.TLSConfig = tlsCfg
 	}
-	if ld != nil {
-		// pgconn.DialFunc is 3-arg: func(ctx, network, addr string) (net.Conn, error).
-		// Both network and addr are ignored; the dialer picks a live endpoint via
-		// the Resolver and dials it over TCP.
-		nd := &net.Dialer{}
-		pgxCfg.DialFunc = func(ctx context.Context, _, _ string) (net.Conn, error) {
-			// The chain addressing stage stages the peer it picked on the ctx (one
-			// pick per round, excluded peers avoided); dial exactly that. The chain
-			// settles the outcome - the dial only marks a failure as a connect error.
-			// A dial with no staged addr (a warm-up outside any governed call) picks
-			// for itself and settles for itself.
-			if addr, ok := connpool.DialAddrFrom(ctx); ok {
-				// Keep the context the dial handed us, before this hook adds
-				// the round's budget: if it ends, the failure is not
-				// attributable — and ambiguity resolves against blaming the
-				// peer.
-				parent := ctx
-				// The governance connection budget tightens the dial when the round staged
-				// one; the static dial timeout stays the cap for dials outside any
-				// governed call.
-				if rd, ok := chain.RoundFrom(ctx); ok && rd.ConnectTimeout > 0 {
-					var cancel context.CancelFunc
-					ctx, cancel = context.WithTimeout(ctx, rd.ConnectTimeout)
-					defer cancel()
-				}
-				conn, derr := nd.DialContext(ctx, "tcp", addr)
-				if derr != nil {
-					// A dial cut off by the context this hook was handed is not
-					// connect evidence: the peer was never given a chance to
-					// refuse. A driver's own dial budget may live on that
-					// context too, so ambiguity resolves against blaming the
-					// peer.
-					if parent.Err() != nil {
-						return nil, fmt.Errorf("%w: %w", parent.Err(), derr)
-					}
-					return nil, chain.ConnectError(derr)
-				}
-				return conn, nil
+	if resolver != nil {
+		// Every per-endpoint pool dials on its own, so the round's connect budget
+		// rides the dial context rather than a shared DialFunc that re-picks.
+		pgxCfg.DialFunc = dialInRound
+		openEndpoint = func(addr string) (*sql.DB, error) {
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, errutil.Explain(err, "gorm postgres: endpoint %q", addr)
 			}
-			pick, perr := lb.Pick(ctx, balancer.PickInfo{}, nil)
-			if perr != nil {
-				return nil, perr
+			p, err := strconv.ParseUint(port, 10, 16)
+			if err != nil {
+				return nil, errutil.Explain(err, "gorm postgres: endpoint %q", addr)
 			}
-			conn, derr := nd.DialContext(ctx, "tcp", pick.Endpoint.Addr)
-			pick.Complete(ctx, derr)
-			return conn, derr
+			cfg := pgxCfg.Copy()
+			cfg.Host = host
+			cfg.Port = uint16(p)
+			return stdlib.OpenDB(*cfg), nil
 		}
 	}
-	dialector = postgres.New(postgres.Config{Conn: stdlib.OpenDB(*pgxCfg)})
-
-	var picker *loadbalance.Chain
-	if lb != nil {
-		picker = lb
-	}
+	dialector := postgres.New(postgres.Config{Conn: stdlib.OpenDB(*pgxCfg)})
 	return gormcore.Spec{
-		Dialector: dialector,
-		Picker:    picker,
-		Pool:      c.Pool(),
-		Service:   service,
+		Dialector:    dialector,
+		Picker:       picker,
+		OpenEndpoint: openEndpoint,
+		SeedAddr:     seedAddr,
+		Resolver:     resolver,
+		Pool:         c.Pool(),
+		Service:      service,
 	}, nil
 }
 
-// Discovery dialer — a client can be dialed straight from a configured Host, or
-// (when in-process discovery applies) through a discovery resolver
-// whose background watch keeps the endpoint set fresh. The resolver (built by
-// [gormcore.Common.NewPickPool]) is adapted to pgx's DialFunc
-// stopped via the closer [build] attaches to the client.
+// dialInRound dials the address pgx hands it under the round's connect budget.
+func dialInRound(ctx context.Context, network, addr string) (net.Conn, error) {
+	ctx, cancel := gormcore.RoundConnectTimeout(ctx)
+	defer cancel()
+	nd := &net.Dialer{}
+	return nd.DialContext(ctx, network, addr)
+}

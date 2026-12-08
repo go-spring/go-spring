@@ -34,6 +34,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
 	gormcore "go-spring.org/starter-gorm"
+	"go-spring.org/stdlib/testing/assert"
 )
 
 // testCenter is the runtime Open requires to assemble a DB: a
@@ -124,4 +125,29 @@ func mustLbManager(t *testing.T) *loadbalance.Manager {
 		t.Fatal(err)
 	}
 	return loadbalance.NewManager(loadbalance.NewFactory([]loadbalance.Provider{loadbalance.NewBuiltinProvider()}), obs, loadbalance.ManagerConfig{})
+}
+
+// TestBuildDiscoverySpec pins the discovery wiring: the client is seeded with a
+// live endpoint and armed with a per-endpoint opener, so gormcore can route each
+// governed round to the peer that round picked.
+func TestBuildDiscoverySpec(t *testing.T) {
+	ctr := testCenter(t)
+	ctr.Directory = discovery.NewManager(map[string]discovery.Discovery{
+		"default": discovery.NewStaticDiscovery(discovery.Endpoint{Addr: "10.0.0.7:5432", Healthy: true}),
+	})
+	c := Config{User: "u", Password: "p", DB: "test"}
+	c.ServiceName = "pg-cluster"
+	c.Discovery = "default"
+
+	spec, err := build(context.Background(), c, ctr)
+	assert.Error(t, err).Nil("discovery build")
+	assert.That(t, spec.SeedAddr).Equal("10.0.0.7:5432")
+	assert.That(t, spec.OpenEndpoint != nil).Equal(true)
+	assert.That(t, spec.Picker != nil).Equal(true)
+	assert.That(t, spec.Resolver != nil).Equal(true)
+
+	db, err := spec.OpenEndpoint("10.0.0.8:5432")
+	assert.Error(t, err).Nil("open endpoint")
+	assert.That(t, db != nil).Equal(true)
+	_ = db.Close()
 }

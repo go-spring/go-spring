@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hashicorp/consul/api"
 	"go-spring.org/cloud/lock"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -62,43 +61,31 @@ func TestCtxStopCh_ClosesOnParentDone(t *testing.T) {
 // TestKeyPrefix_DefaultAndApplied proves the lock/ key-prefix default and that
 // it is prepended in buildLock's LockOptions.
 func TestKeyPrefix_DefaultAndApplied(t *testing.T) {
-	// An explicit prefix is used verbatim.
-	l := &consulLocker{keyPrefix: "apps/myapp/", defaults: lock.DefaultOptions{TTL: time.Minute}}
-	_ = l
-
 	// The default prefix is "lock/" (see newConsulLocker); resolved options keep
 	// the starter TTL layered beneath per-call opts.
-	l2 := &consulLocker{keyPrefix: "lock/", defaults: lock.DefaultOptions{TTL: 20 * time.Second}}
-	o := lock.Resolve(l2.defaults)
+	l := &consulLocker{defaults: lock.DefaultOptions{TTL: 20 * time.Second}}
+	o := lock.Resolve(l.defaults)
 	assert.That(t, o.TTL).Equal(20 * time.Second)
-	o = lock.Resolve(l2.defaults, lock.WithTTL(2*time.Minute))
+	o = lock.Resolve(l.defaults, lock.WithTTL(2*time.Minute))
 	assert.That(t, o.TTL).Equal(2 * time.Minute)
 }
 
-// TestSessionTTLClamp proves a per-call TTL below consul's 10s floor (including
-// the lock package's 30s default path and test-style short TTLs) is clamped
-// into consul's accepted window rather than rejected.
-func TestSessionTTLClamp(t *testing.T) {
-	clamp := func(d time.Duration) time.Duration {
-		if d < minSessionTTL {
-			d = minSessionTTL
-		}
-		if d > maxSessionTTL {
-			d = maxSessionTTL
-		}
-		return d
-	}
-	assert.That(t, clamp(500*time.Millisecond)).Equal(10 * time.Second)
-	assert.That(t, clamp(30*time.Second)).Equal(30 * time.Second)
-	assert.That(t, clamp(0)).Equal(10 * time.Second) // zero resolved later, but clamp is a floor
-	assert.That(t, clamp(200*time.Hour)).Equal(maxSessionTTL)
+// TestDisabledRenewIsRejected proves a caller-requested no-renew lease fails
+// loud: api.Lock always starts a session renewer, so silently renewing would be
+// the opposite of what the caller asked for.
+func TestDisabledRenewIsRejected(t *testing.T) {
+	l := &consulLocker{keyPrefix: "lock/"}
+	_, err := l.Acquire(context.Background(), "jobs", lock.WithRenewInterval(-time.Second))
+	assert.Error(t, err).NotNil()
+	_, _, err = l.TryAcquire(context.Background(), "jobs", lock.WithRenewInterval(-time.Second))
+	assert.Error(t, err).NotNil()
 }
 
 // TestConsulLockHandleAccessors covers the pure handle accessors over a
 // leaderCh that never fires.
 func TestConsulLockHandleAccessors(t *testing.T) {
 	leaderCh := make(chan struct{})
-	h := newConsulLock(&api.Lock{}, "jobs", "tok-1", leaderCh)
+	h := newConsulLock(nil, "jobs", "tok-1", leaderCh)
 	assert.That(t, h.Key()).Equal("jobs")
 	assert.That(t, h.Token()).Equal("tok-1")
 	select {

@@ -44,11 +44,31 @@ type Settings struct {
 	// DialTimeout bounds the initial connection attempt. The key keeps the
 	// SDK's own name — unlike Nacos, whose SDK speaks milliseconds, clientv3
 	// takes a duration natively. It is not a probe budget: a startup probe's
-	// deadline comes from the caller's ctx (its `ping-timeout` key).
+	// deadline comes from the caller's ctx (this block's `ping-timeout`).
 	DialTimeout time.Duration `value:"${dial-timeout:=5s}"`
 
 	// TLS configures optional transport-layer security. Off by default. Uses
 	// the shared spring/cloud/security block so every starter exposes the same
 	// tls.* keys.
 	TLS security.TLSConfig `value:"${tls}"`
+
+	// Ping enables the startup connectivity probe: when true the constructor
+	// performs one Status against the first endpoint — the shared check every
+	// etcd-backed starter runs — and fails startup on error, so an unreachable
+	// cluster or rejected credentials surface early. It deliberately does not
+	// exercise the capability's own path. Default is false: a cluster that is
+	// not up yet must not block the application from starting.
+	Ping bool `value:"${ping:=false}"`
+
+	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
+	// covers one Status call, so raise it only for a genuinely slow cluster; a
+	// cluster that is not up yet is a reason to leave Ping off, not a longer
+	// wait.
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
+
+	// Health controls whether the capability starter contributes a
+	// health.Indicator bean for this block (readiness/startup probes via
+	// starter-actuator). On by default; set false to keep it out of the
+	// aggregated health report.
+	Health bool `value:"${health:=true}"`
 }

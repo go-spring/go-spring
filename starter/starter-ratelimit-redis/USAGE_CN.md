@@ -11,11 +11,11 @@
 **激活方式**：任一 `spring.redis-ratelimit.*` 键即武装 starter 的 module。`redis-ratelimit`
 这个名字同时表达了能力（限流）和实现（Redis），并固定了进程级单实例语义。
 `spring.redis-ratelimit.client` 指名的 `*gredis.Client` bean（由 starter-redigo 在
-`spring.redis.<client>` 下提供）所连的 Redis 实例承载计数器。starter 贡献一个名为
-`redis:token-bucket` 的 `ratelimit.Provider` bean。容器里没有它时，每个 executor 用自己的一份预算计数，
-所以贡献本存储就是全部的开关：[cloud/governance](../../../cloud/governance/README.md) 的 driver bean
-会注入它，进程内每个 executor 从此花 Redis 里每个 scope 的同一个预算——而且是跨副本的，这是
-executor 本地预算做不到的。
+`spring.redis.<client>` 下提供）所连的 Redis 实例承载计数器。starter 贡献一个名为 `redis`、
+导出算法 `redis:token-bucket` 的 `ratelimit.Provider` bean。规则通过点名该算法来选择它
+（`limiter: redis:token-bucket`）；容器里没有导出该名字的 provider 时，文档在 apply 时被拒绝。
+一旦被选中，进程内每个 executor 都花 Redis 里每个 scope 的同一个预算——而且是跨副本的，
+这是 executor 本地预算做不到的。
 
 ---
 
@@ -159,7 +159,7 @@ import starter-redigo + starter-ratelimit-redis
                    不需要 Export）
 
 gs.Run()
-  ├─ 本存储贡献 `redis:token-bucket` kind（bean 名相同）
+  ├─ 本存储贡献 `redis:token-bucket` 算法（bean 名为 `redis`）
   ├─ bean 装配：client 指名的 *gredis.Client bean 按名注入；
   │     NewClusterLimiter 包住它的 UniversalClient（client 为 nil 是构造函数错误）
   ├─ resilience driver bean 注入 ratelimit.Provider，所以它构建的每个 executor

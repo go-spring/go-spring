@@ -149,6 +149,25 @@ func (f *rateLimitProvider) New(algorithm string, scope string) (ratelimit.Limit
 	return &rateLimitLimiter{f: f, scope: scope}, nil
 }
 
+// Validate refuses the knobs this backend cannot honor. Queueing would mean
+// polling Redis for a shared token, and the store rejects an over-limit charge
+// immediately; warm-up is not in the atomic script, which is a plain token
+// bucket. Both are rejected at document-apply time rather than silently served
+// as a different budget. A window is ignored rather than refused: the script is
+// a token bucket, and a window rule naming this provider was already refused
+// when its counter was built.
+func (f *rateLimitProvider) Validate(algorithm string, p ratelimit.Policy) error {
+	if p.MaxWait > 0 {
+		return errutil.Explain(nil,
+			"redis: rate-limit cannot queue (rate-limit-max-wait); it rejects an over-limit charge immediately")
+	}
+	if p.WarmUp > 0 {
+		return errutil.Explain(nil,
+			"redis: rate-limit does not implement warm-up (rate-limit-warm-up-duration); the script is a plain token bucket")
+	}
+	return nil
+}
+
 // overLimitCacheTTL is how long a DENIED decision is served from memory
 // without re-asking Redis — the shared-store arm of the ratelimit service's
 // local cache: an over-limit storm hammers one key, and re-asking per call
@@ -169,6 +188,10 @@ type rateLimitLimiter struct {
 }
 
 var _ ratelimit.Limiter = (*rateLimitLimiter)(nil)
+
+// Close is a no-op: the budget lives in Redis and the handle owns no
+// connection of its own.
+func (*rateLimitLimiter) Close() error { return nil }
 
 // Allow runs the refill/consume script for the scope: EVALSHA by default, and
 // a plain EVAL (which teaches the server the script) when the server does not

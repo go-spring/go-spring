@@ -195,7 +195,11 @@ The resolved TTL is then clamped into Consul's `[10s, 86400s]` session window pe
    loop until held, ctx-done (translated through a ctx→stopCh watcher goroutine) or error.
 4. Held: **Consul itself auto-renews the session** behind `api.Lock`; there is no client-side
    renew goroutine. If the session is invalidated (agent restart, expiry), the leaderCh closes —
-   that *is* `Lost()`.
+   that *is* `Lost()`. The monitor retries transient read errors (`monitor-retries`, default 5)
+   before closing it, so a leader election or a short network blip does not abort a critical
+   section that is still held. When `Lost()` fires, the handle releases itself (Unlock +
+   session destroy): a monitor false positive cannot leave a still-renewed session holding
+   the lock after the caller has abandoned the critical section.
 5. `Unlock`: `api.Lock.Unlock` (deletes the KV entry) then best-effort `Destroy` of the session.
    Idempotent; a second call returns nil. `api.ErrLockNotHeld` is treated as a benign
    "already released" — Consul cannot distinguish "we released" from "somebody else did", so this
@@ -214,12 +218,16 @@ All keys live under `spring.lock.<name>` (exact-match, no relaxed forms).
 | `scheme` | string | `http` | URL scheme only. `tls.enabled=true` forces `https` unless scheme is explicitly non-http. | TLS enabled + scheme left `http` still works (auto-https); expecting plaintext with tls block → surprised by https. |
 | `token` | string | — | Consul ACL token for the API client. Distinct from the per-acquisition fencing token. | Wrong token surfaces as 403 on first Acquire, not at boot (client creation does not authenticate). |
 | `ttl` | duration | `30s` | Session TTL; feeds layer 2 of §2.2. Clamped into `[10s, 86400s]` per acquisition. | `5s` silently becomes `10s`; `100000h` becomes `24h` — no warning. |
+| `monitor-retries` | int | `5` | How many consecutive consistency-read failures the leadership monitor rides out before closing `Lost()`. | `0` makes a single transient error (e.g. a leader election) report a lock that is still held as lost. |
+| `monitor-retry-time` | duration | `2s` | Delay between monitor retries; only used when `monitor-retries > 0`. | Too small raises request pressure during an outage; too large delays genuine lost-lock detection. |
 | `key-prefix` | string | `lock/` | Prepended to every lock key. Keeps apps sharing one Consul cluster disjoint. | Two apps with the same prefix contend on each other's locks. |
 | `tls.enabled` | bool | `false` | Applies the shared `security` block (`server-name`, `ca-file`, `cert-file`, `key-file`, `insecure-skip-verify`) to the API client. | Enabled without material → client-creation error at boot (fail fast). |
 
-⚠ There is **no** `renew-interval`/`retry-interval` key: Consul auto-renews the session and blocks
-internally (§2.2 layer 2). Instance weight (`Weight=0` drain) is a registry/loadbalance concept
-and does not apply to lock backends.
+⚠ There is **no** `renew-interval`/`retry-interval` key: Consul auto-renews the session at TTL/2
+and blocks internally (§2.2 layer 2), so a positive per-call `lock.WithRenewInterval` is a no-op.
+A `lock.WithRenewInterval(<0)` asks for an unrenewed lease, which `api.Lock` cannot express; it
+is **rejected** rather than silently renewing. Instance weight (`Weight=0` drain) is a
+registry/loadbalance concept and does not apply to lock backends.
 
 ---
 

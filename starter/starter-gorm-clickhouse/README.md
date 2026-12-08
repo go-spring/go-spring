@@ -24,13 +24,14 @@ import _ "go-spring.org/starter-gorm-clickhouse"
 Add gorm configuration in your project's [configuration file](example/conf/app.properties):
 
 ```properties
-spring.gorm.clickhouse.primary.user=default
-spring.gorm.clickhouse.primary.password=
-spring.gorm.clickhouse.primary.addr=127.0.0.1:9000
-spring.gorm.clickhouse.primary.db=default
+spring.gorm.primary.backend=clickhouse
+spring.gorm.primary.user=default
+spring.gorm.primary.password=
+spring.gorm.primary.addr=127.0.0.1:9000
+spring.gorm.primary.db=default
 ```
 
-The prefix names the dialect, so every `${spring.gorm.clickhouse}.<name>` entry is one instance; no `backend` discriminator is needed.
+The family prefix names the capability: every `spring.gorm.<name>` entry carrying `backend=clickhouse` is one instance.
 
 ### 3. Inject the gorm Instance
 
@@ -38,7 +39,7 @@ The prefix names the dialect, so every `${spring.gorm.clickhouse}.<name>` entry 
 import "go-spring.org/starter-gorm"
 
 type Service struct {
-    DB *gormcore.DB `autowire:"clickhouse.primary"` // wrapper embedding *gorm.DB
+    DB *gormcore.DB `autowire:"primary"` // wrapper embedding *gorm.DB
 }
 ```
 

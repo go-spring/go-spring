@@ -28,13 +28,14 @@ import _ "go-spring.org/starter-gorm-mysql"
 在项目的[配置文件](example/conf/app.properties)中添加 gorm 配置，比如：
 
 ```properties
-spring.gorm.mysql.primary.user=root
-spring.gorm.mysql.primary.password=123456
-spring.gorm.mysql.primary.addr=127.0.0.1:3306
-spring.gorm.mysql.primary.db=test
+spring.gorm.primary.backend=mysql
+spring.gorm.primary.user=root
+spring.gorm.primary.password=123456
+spring.gorm.primary.addr=127.0.0.1:3306
+spring.gorm.primary.db=test
 ```
 
-前缀即方言，`spring.gorm.mysql.<name>` 下每个条目就是一个实例，无需 `backend` 判别字段。
+家族前缀表达能力：`backend=mysql` 的 `spring.gorm.<name>` 条目各对应一个实例。
 
 ### 3. 注入 gorm 实例
 
@@ -44,7 +45,7 @@ spring.gorm.mysql.primary.db=test
 import "go-spring.org/starter-gorm"
 
 type Service struct {
-    DB *gormcore.DB `autowire:"mysql.primary"` // 内嵌 *gorm.DB 的包装
+    DB *gormcore.DB `autowire:"primary"` // 内嵌 *gorm.DB 的包装
 }
 ```
 

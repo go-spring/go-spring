@@ -19,7 +19,11 @@ smoke_cleanup() {
     rm -f "${SMOKE_OUT:-}"
     [ -n "${provider_pid}" ] && kill "${provider_pid}" 2>/dev/null || true
     [ -n "${provider_bin}" ] && rm -rf "$(dirname "${provider_bin}")" 2>/dev/null || true
+    compose down -v >/dev/null 2>&1 || true
 }
+
+# The provider's root FileLogger writes to ./logs and does not create it.
+mkdir -p ./logs
 
 compose up -d
 

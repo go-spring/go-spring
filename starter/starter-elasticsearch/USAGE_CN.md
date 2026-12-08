@@ -1,7 +1,7 @@
 # starter-elasticsearch 使用说明 — 参考手册
 
 详细使用参考。概述见 [README_CN.md](README_CN.md)。所有行为声明均对照 starter 源码
-（`starter.go`、`config.go`、`client.go`、`command.go`、`driver.go`、`health/health.go`、
+（`starter.go`、`config.go`、`client.go`、`driver.go`、`health/health.go`、
 `resilience_test.go`）与可运行示例核对（[example/](example/) 自校验冒烟；
 [example-otel/](example-otel/)、[example-cloudnative/](example-cloudnative/)、
 [example-load/](example-load/)）。Elasticsearch 语义与 go-elasticsearch v8 API 属于
@@ -197,26 +197,32 @@ ES 连接进入"服务中"状态。
 
 ```
 elasticsearch API（Index/Get/...）
-  → elastictransport 重试循环（MaxRetries / DisableRetry）
+  → elastictransport（其自带重试被钉死为关：MaxRetries 0 / DisableRetry）；它从池里选一个
+      连接，只为填出一个起始 URL
   → dynamicTransport（RWMutex 间接层；包装体换入前直通 http.DefaultTransport）
-  → declareTransport：把操作（db.system／db.operation + URL 路径）放到请求 context 上——
-      在 executor 之外，故 resilience 层在 Execute 入口才读得到它
-  → resilience roundTripper：executor = fault(emit(限流/熔断/bulkhead/重试))：
-      注入的 fault injector 在最外，executor 自带的发射层（每次 Execute 的 span +
-      call 级/attempt 级两个 duration 直方图 + outcome 计数 + 访问日志）在其内，
-      治理核心在最内
+  → resilience roundTripper，以 `operation` 为操作解析器：在 Execute 入口构造本次调用的
+      身份（db.system／db.operation + URL 路径）——一次调用一次声明，覆盖所有 attempt
+          executor = emit(resilience(loadbalance(fault)))：每一轮先 Pick 一个 peer
+          （排除本次调用已失败的 peer）并在轮末 settle；executor 的发射层（每次 Execute
+          的 span + call 级/attempt 级两个 duration 直方图 + outcome 计数 + 访问日志）
+          包住整个重试循环
+  → routedTransport：把 URL.Host 改写成该轮选中的 peer
   → http.DefaultTransport → 网络
 ```
 
-设计理由（源码注释，[command.go] 与 [client.go]）：
+设计理由（源码注释，[client.go]）：
 
-- **starter 只声明，resilience 层发射。** 链上只有一个发射点。声明传输层（[command.go]）
-  把 method + URL 路径变成 `chain.Operation` 放到请求 context 上；executor 在
-  Execute 入口读取它，发射唯一的 span、两个 duration 直方图、in-flight gauge 与访问日志。
-- **声明层在 executor 之外，而非它的 base。** executor 在被保护调用运行**之前**就读走操作，
-  所以放在它内部的声明没人读。因此传输栈是「声明层最外 → resilience round-tripper →
-  `http.DefaultTransport`」——这与旧分层相反：旧的那个负责发射的传输层是 executor 的
-  base，逐 attempt 运行。
+- **starter 只声明，resilience 层发射。** 链上只有一个发射点。`operation`（[client.go]）
+  把 method + URL 路径变成 `chain.Operation`；round-tripper 在 Execute 入口把它作为解析器
+  调用，executor 发射唯一的 span、两个 duration 直方图、in-flight gauge 与访问日志。
+- **操作在 Execute 入口构造，而非 executor 的逐 attempt base 层。** 放进 executor 内部的
+  工厂会在每个 attempt 各跑一次；解析器每次调用只读一次，故发射的调用覆盖所有 attempt
+  （含重试）。
+- **寻址在 executor 内，routing transport 在它下面。** 库的池只提供一个起始 URL；
+  `routedTransport` 把每个请求改写到本轮选中的 peer（`chain.RoundFrom`），所以重试会
+  重新 Pick、可能落到另一个节点——与其他出站 client 同一套接缝。走 discovery 的条目用
+  受治理的 `loadbalance.Chain`，静态地址列表用静态池，Cloud ID 则把选择留给库。正因如此
+  库自带的重试被钉死为关：治理重试是唯一重试，也正是负责重新寻址的那一层。
 - **不启用 elastic transport 自带的 OTel 插桩。**
   `elasticsearch.Config.Instrumentation` 过去装 `NewOtelInstrumentation`，会在 esapi 层
   每请求开一个 call 级 client span——同一调用第二个 span，与 resilience 层现在发射的那个
@@ -234,14 +240,16 @@ elasticsearch API（Index/Get/...）
 ### 2.3 一次请求走读：带 match 查询的 `Search`
 
 1. 生成的 API 构造 `POST /demo-docs/_search` 并交给传输链。
-2. 重试循环（至多 `max-retries`，默认 3）把请求交给 dynamicTransport。
-3. resilience executor 以 service label 为作用域申请许可，例如
+2. elastictransport 从池里选一个连接，只为填出起始 URL（其自带重试被钉死为关），然后把请求
+   交给 dynamicTransport。
+3. resilience executor 打开一轮：寻址层 Pick 一个 peer（排除本次调用已失败的 peer），
+   `routedTransport` 把 `URL.Host` 改写到它上面，`operation` 解析器在 Execute 入口命名本次
+   调用——span 名与 `db.statement` 是 `POST /demo-docs/_search`（其 URL 路径），`db.operation`
+   是 `POST`（有界的那部分），`db.system` 是 `elasticsearch` [client.go]。
+4. resilience executor 以 service label 为作用域申请许可，例如
    `elasticsearch:es-cluster` 或 `elasticsearch:http://127.0.0.1:9200`（取首个地址，
    在 `NewClient` 里经 `label.ServiceLabel` 派生）——按集群而非按请求。
    resilience manager 必填——容器始终提供；不存在 unmanaged/仅观测的兜底。
-4. declareTransport（在 executor 之外）把操作放到请求 context 上：span 名与 `db.statement`
-   是 `POST /demo-docs/_search`（其 URL 路径），`db.operation` 是 `POST`（有界的那部分），
-   `db.system` 是 `elasticsearch` [command.go]。
 5. 完成时 executor 发射唯一的 span、call 级/attempt 级 duration 直方图与访问日志。
    调用方拿到的与裸 go-elasticsearch 完全一致——包括 4xx 的 `res.IsError()` 响应体；
    只有传输层错误进入异常路径（5xx 由 resilience round-tripper 映射为可触发熔断、
@@ -251,19 +259,19 @@ elasticsearch API（Index/Get/...）
 也继承它——`HealthCheck` 与健康指示器都显式传 context [starter.go, health.go]；
 用户代码应使用 `es.Search.WithContext(ctx)` 等。
 
-### 2.4 discovery 寻址——种子 + 活的节点集
+### 2.4 discovery 寻址——受治理的 chain，启动时播种
 
-设置 `service-name` 且 mesh 模式关闭时，端点在 driver 里解析一次（由 driver 自行经
-`center.Discovery().Get(c.Discovery)` 解析后端）并固化进 `c.Addresses`；loader 是
-纯快照函数，无资源、无后台 watch，所以不保活也无需在停机时 Stop [driver.go]。
-这次读是**fail-fast 闸门兼种子**——真正持续供数的是 driver 用同一个 resolver
-装上的自定义 `ConnectionPoolFunc` [pool.go]：transport 的节点集会从命名服务重读，所以节点加入/离开
-**不用重启**即可用。传播预算是 1 秒（`refreshInterval`，在请求路径上检查），注册中心抖动或空快照
-则保留上一份可用节点集，而不是把片刻前还正常的流量打黑。
+设置 `service-name` 且 mesh 模式关闭时，driver 解析条目 `${discovery}` 标签指向的后端，
+把端点快照固化进 `c.Addresses` [driver.go]。这次读是**fail-fast 闸门兼库的种子**：服务不可达或
+无端点会在构造期失败；而库至少需要一个 URL 才能构造请求。
 
-节点选择未被动过：活池内部保留由库构建的池（transport 自己的选择器与 live/dead 记账），只在节点集
-**真的**变化时重建（已按地址排序，所以快照换序不算变化）。mesh 模式下由 sidecar 负责发现+LB，静态
-Addresses（或 CloudID）原样使用。
+运行期的寻址走与其他出站 client 相同的受治理接缝：`NewClient` 在同一个 resolver 上装一条
+`loadbalance.Chain` [client.go]，每一轮 Pick 一个 peer——命名服务里的变化（节点加入/离开、
+整个集群地址被重发布）在下一轮就生效，无需重启。本次调用里已失败的 peer 会被排除，所以重试
+会落到别处。注册中心抖动时 chain 保留上一份可用端点集，而不是把片刻前还正常的流量打黑。
+
+静态 `addresses` 走同一套机制的固定 `loadbalance.Pool`：轮次与失败排除照常，但固定集合不挂起。
+mesh 模式下由 sidecar 负责发现+LB，静态 Addresses（或 CloudID）原样使用。
 
 ---
 
@@ -278,8 +286,8 @@ observability key——观测无条件开启（见 §3.4 插桩）。
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
 | `driver` | string | `?` | 指定装配 client 的 `Driver` bean 名；`?` 按类型注入唯一 Driver bean。 | 指定不存在的 bean → 启动报错。 |
-| `addresses` | list | — | 节点 URL，如 `http://127.0.0.1:9200`（逗号分隔）。校验非空（`len($) > 0`）。⚠ 即使被 `service-name` 覆盖也必填——example 故意带一个不可解析的哑地址。⚠ 设置 `cloud-id` 时被忽略（客户端侧优先级）。 | 空 → 绑定报错；首探不可达 → 启动报 "failed to reach elasticsearch cluster"。 |
-| `service-name` | string | — | 经已注册 discovery 后端解析节点地址，并让 transport 的节点集持续跟随它（pool.go）；覆盖 `addresses`。mesh 模式忽略。⚠ 与 `scheme`/`discovery`/`discovery-scheme` 成组。 | 启动期服务无端点 → 启动报 `discovery %q returned no endpoints`；运行期空快照 → 保留上一份可用集合。 |
+| `addresses` | list | — | 节点 URL，如 `http://127.0.0.1:9200`（逗号分隔），由静态池选择、每轮带失败排除。`addresses`/`cloud-id`/`service-name` 三者至少配一个。设置 `service-name` 时其解析快照会替换此列表；设置 `cloud-id` 时此列表被忽略（客户端侧优先级）。 | 三者全空 → 启动报 "one of addresses, cloud-id or service-name is required"；首探不可达 → 启动报 "failed to reach elasticsearch cluster"。 |
+| `service-name` | string | — | 经已注册 discovery 后端路由：启动期解析一次做播种与 fail-fast，之后每个重试轮从受治理的 loadbalance chain 里 Pick 一个活的端点；覆盖 `addresses`。mesh 模式忽略。⚠ 与 `scheme`/`discovery`/`discovery-scheme` 成组。 | 启动期服务无端点 → 启动报 `discovery %q returned no endpoints`；运行期读注册中心失败 → 保留上一份可用端点集。 |
 | `scheme` | string | — | 将 discovery 收敛到单一传输 scheme 的端点。仅在设置 `service-name` 时生效。 | — |
 | `discovery` | string | — | 用哪个已注册后端解析 `service-name`。由条目自己声明，没有家族级兜底。 | service-name 已设但未配置或名字无对应 bean → 启动报错。 |
 | `discovery-scheme` | string | `http` | 拼到发现的 `host:port` 端点前的 URL scheme（`http`/`https`）。 | scheme 错 → 首探（或首个请求）失败。 |
@@ -310,7 +318,7 @@ observability key——观测无条件开启（见 §3.4 插桩）。
 ### 3.4 插桩
 
 本模块**没有插桩配置 key**（没有 level、没有跳过名单）：starter 无条件**声明**每个请求的
-身份（[observe.go]），resilience 层据此**发射**全部信号。它们都搭乘 starter-otel 安装的
+身份（[client.go]），resilience 层据此**发射**全部信号。它们都搭乘 starter-otel 安装的
 OTel 全局（`spring.observability.*`）。
 
 ---

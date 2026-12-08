@@ -9,9 +9,8 @@
 [gorm 文档](https://gorm.io/docs/)。共享的 wrapper 生命周期、连接池/observe/health
 接线与 `UseDBCustomizer` 见 [gormcore](../starter-gorm/USAGE_CN.md)，此处不再重复。
 
-**激活条件**：`spring.gorm.clickhouse` 下每个条目注册一个名为 `clickhouse.<条目名>`
-的 `*gormcore.DB` bean（外加配对的 `health.Indicator`）。前缀即方言，每个条目就是一个实例，无需 `backend`
-判别字段。没有条目时 starter 不注册任何东西（`starter_test.go:TestClickhouseNotTriggered`）。
+**激活条件**：`backend=clickhouse` 的 `spring.gorm` 条目注册一个名为 `<条目名>`
+的 `*gormcore.DB` bean（外加配对的 `health.Indicator`）。指向其他后端的条目由各自的 starter 认领。没有条目时 starter 不注册任何东西（`starter_test.go:TestClickhouseNotTriggered`）。
 
 ---
 
@@ -67,8 +66,8 @@ type KV struct {
 func (KV) TableName() string { return "kv" }
 
 type Service struct {
-    DB          *gormcore.DB `autowire:"clickhouse.primary"`
-    DiscoveryDB *gormcore.DB `autowire:"clickhouse.discovery"`
+    DB          *gormcore.DB `autowire:"primary"`
+    DiscoveryDB *gormcore.DB `autowire:"discovery"`
 }
 
 var manual = flag.Bool("manual", false, "保持服务运行")
@@ -125,30 +124,32 @@ func init() {
 **conf/app.properties**（复制自 `example/conf/app.properties`）：
 
 ```properties
-spring.gorm.clickhouse.primary.user=default
-spring.gorm.clickhouse.primary.password=
-spring.gorm.clickhouse.primary.addr=127.0.0.1:9000        # native 协议端口
-spring.gorm.clickhouse.primary.db=default
-spring.gorm.clickhouse.primary.max-open-conns=10
-spring.gorm.clickhouse.primary.max-idle-conns=5
-spring.gorm.clickhouse.primary.conn-max-lifetime=30m
-spring.gorm.clickhouse.primary.conn-max-idle-time=5m
-spring.gorm.clickhouse.primary.ping-timeout=1500ms
-spring.gorm.clickhouse.primary.slow-threshold=200ms
+spring.gorm.primary.backend=clickhouse
+spring.gorm.primary.user=default
+spring.gorm.primary.password=
+spring.gorm.primary.addr=127.0.0.1:9000        # native 协议端口
+spring.gorm.primary.db=default
+spring.gorm.primary.max-open-conns=10
+spring.gorm.primary.max-idle-conns=5
+spring.gorm.primary.conn-max-lifetime=30m
+spring.gorm.primary.conn-max-idle-time=5m
+spring.gorm.primary.ping-timeout=1500ms
+spring.gorm.primary.slow-threshold=200ms
 # TLS（此处关闭；冒烟服务器为明文）。开启安全 native 连接：
-# spring.gorm.clickhouse.primary.tls.enabled=true
-# spring.gorm.clickhouse.primary.tls.insecure-skip-verify=false
-# spring.gorm.clickhouse.primary.tls.ca-file=/path/ca.pem
-# spring.gorm.clickhouse.primary.tls.cert-file=/path/client-cert.pem   # 支持 mTLS
-# spring.gorm.clickhouse.primary.tls.key-file=/path/client-key.pem
+# spring.gorm.primary.tls.enabled=true
+# spring.gorm.primary.tls.insecure-skip-verify=false
+# spring.gorm.primary.tls.ca-file=/path/ca.pem
+# spring.gorm.primary.tls.cert-file=/path/client-cert.pem   # 支持 mTLS
+# spring.gorm.primary.tls.key-file=/path/client-key.pem
 
 # discovery 实例：addr 故意设哑值 —— 因 service-name 生效而被忽略，
 # 地址来自 discovery backend。
-spring.gorm.clickhouse.discovery.user=default
-spring.gorm.clickhouse.discovery.password=
-spring.gorm.clickhouse.discovery.addr=0.0.0.0:0
-spring.gorm.clickhouse.discovery.db=default
-spring.gorm.clickhouse.discovery.service-name=clickhouse-cluster
+spring.gorm.discovery.backend=clickhouse
+spring.gorm.discovery.user=default
+spring.gorm.discovery.password=
+spring.gorm.discovery.addr=0.0.0.0:0
+spring.gorm.discovery.db=default
+spring.gorm.discovery.service-name=clickhouse-cluster
 ```
 
 **docker-compose.yml** —— 双端口 + 健康检查的 ClickHouse 24：
@@ -181,39 +182,44 @@ go run . -manual & curl http://127.0.0.1:9090/clickhouse_version
 
 ```
 import starter-gorm-clickhouse
-  └─ init(): gs.Module(gs.OnProperty("spring.gorm.clickhouse"), ...)   —— 注册在 starter.go
+  └─ init(): gs.Module(gs.OnProperty("spring.gorm"), ...)   —— 注册在 starter.go
 gs.Run()
-  ├─ conf.BindEach 逐条绑定，每个条目一份 Config
+  ├─ conf.BindByBackend 绑定 backend 指向本方言的条目，每个条目一份 Config
   ├─ build()                                        — starter.go:61-131
   │    ├─ 守卫：addr 或 service-name 必须有一个（快速失败）
   │    ├─ useDiscovery = service-name != "" && !mesh.Enabled()
   │    ├─ useNative = useDiscovery || TLS.Enabled
   │    │    native: ch.Options{Addr, Auth, Dial/ReadTimeout}
   │    │      + opts.TLS = security.BuildClient()          （TLS 开启时）
-  │    │      + opts.DialContext = resolver 选点     （discovery 时）
+  │    │      + seed = 首个存活端点；Addr = [seed]     （discovery 时）
+  │    │      + DialContext 只承载本轮 connect 预算
+  │    │      + OpenEndpoint(addr)：Options 拷贝、Addr=[addr] → ch.OpenDB
   │    │      → clickhouse.New(Config{Conn: ch.OpenDB(opts)})
   │    └─ 直连路径：clickhouse.Open(DSN)              （无 TLS、无 discovery）
   ├─ gormcore.NewDB: gorm.Open → ApplyPool（连接池旋钮）→ DBCustomizers → observe
   │      插件（db.system=clickhouse）+ resilience 回调（resource
-  │      "gorm:clickhouse" + service-name/addr）→ *DB bean，名为 <dialect>.<entry>
+  │      "gorm:clickhouse" + service-name/addr）→ *DB bean，名为 <entry>
   ├─ ping 时启动探测：gormcore.HealthCheck（受 ping-timeout 约束）
-  └─ SIGTERM → DB.Destroy(): executor → closers（停 discovery watch）→ 关连接池
+  └─ SIGTERM → DB.Destroy(): executor → closers → 关闭所有端点池
 ```
 
 为什么有两条路径（源码注释，starter.go:73-76）：URL 风格 DSN 既表达不了自定义
 `*tls.Config`，也表达不了 discovery 拨号器 —— 任一出现都强制走 native `ch.OpenDB`
 构造；否则保持原来的 DSN 路径。
 
-### 2.2 Discovery 拨号路径 —— 与哑地址要求
+### 2.2 Discovery 寻址 —— 每端点一个池
 
-native 驱动的 `ch.Options.DialContext` 是两参 `func(ctx, addr string)` —— starter 的
-实现**忽略 addr 参数**，改拨 round-robin pool 返回的 `ep.Addr`
-（starter.go:107-113），因此池中每个新连接都落在当前存活的实例上；地址变化无需
-重建客户端即生效。设置 `service-name` 后，`addr` 永远不会被拨号 —— 但 `build` 仍要求
-`addr` **或** `service-name` 非空，且 native 路径上会先填 `opts.Addr =
-[]string{c.Addr}` 再被 `DialContext` 覆盖：保持一个可解析的哑值（example 用
-`0.0.0.0:0`）以证明寻址归 discovery 管。mesh 模式下直接使用配置的 Addr（sidecar
-负责 discovery+LB），但 TLS 仍可能强制走 native 路径。
+`database/sql` 自己决定一条语句用哪条物理连接，单池无法按轮遵守地址。设置
+`service-name` 后，`build` 解析首个存活端点作为 SEED，在其上打开 gorm（gormcore 会
+ping 它，clickhouse 也会跑 `SELECT version()`），并把 `OpenEndpoint(addr)` 交给
+gormcore：把 `Addr = [addr]` 的 `Options` 拷贝喂给 `ch.OpenDB`。治理 executor 每轮选
+一个 peer，路由 `gorm.ConnPool` 在该 peer 自己的 `*sql.DB` 上执行语句 —— 重试重新选点、
+端点重发布被跟随、离开端点的池被回收。`ch.Options.DialContext` 不再选点，只把本轮的
+connect 预算带到拨号上。
+
+设置 `service-name` 后配置的 `addr` 永远不会被拨号 —— 但 `build` 仍要求 `addr` **或**
+`service-name` 非空；example 保留哑值 `0.0.0.0:0` 证明寻址归 discovery 管。mesh 模式下
+直接使用配置的 Addr（sidecar 负责 discovery+LB），但 TLS 仍可能强制走 native 路径。
 
 ### 2.3 一次查询的逐层走读
 
@@ -224,8 +230,8 @@ native 驱动的 `ch.Options.DialContext` 是两参 `func(ctx, addr string)` —
 2. `gorm:raw` processor —— 已被 gormcore 的 executor 包装替换（治理规则 `spring.governance.*` 的
    timeout/retry/breaker，放火时含 fault 注入器；`gorm.ErrRecordNotFound` 视为成功）——
    从 ctx 读回声明的操作。
-3. 原 processor：池取连接 → native DialContext（discovery 重新选点）→ native 协议
-   握手（设了 `opts.TLS` 则加密）→ 查询。
+3. 原 processor：路由 ConnPool 选中本轮端点池 → native 协议握手（设了 `opts.TLS`
+   则加密）→ 查询。
 4. resilience 层从声明的操作发射信号：call span（db.system=clickhouse）、call 级
    `db.client.operation.duration`、attempt 级 `db.client.attempt.duration`、
    `db.client.active_requests`，以及那一条访问日志。
@@ -234,7 +240,7 @@ native 驱动的 `ch.Options.DialContext` 是两参 `func(ctx, addr string)` —
 
 ## 3. 逐 key 行为参考
 
-key 位于 `spring.gorm.clickhouse.<name>.*`。Common keys（10 个）与 wrapper 级
+key 位于 `spring.gorm.<name>.*`。Common keys（10 个）与 wrapper 级
 `observability` 见 [gormcore](../starter-gorm/USAGE_CN.md#2-配置参考)。
 
 ### 3.1 连接 key（config.go:31-45）
@@ -285,7 +291,7 @@ key 位于 `spring.gorm.clickhouse.<name>.*`。Common keys（10 个）与 wrappe
 2. 未开 TLS 的服务器上开 TLS：
 
 ```properties
-spring.gorm.clickhouse.primary.tls.enabled=true
+spring.gorm.primary.tls.enabled=true
 ```
 
 3. `go run .` → native 路径握手挂起/失败，**启动 ping 在 `ping-timeout` 内失败** ——
@@ -299,8 +305,8 @@ spring.gorm.clickhouse.primary.tls.enabled=true
 ### 4.2 验证 discovery 寻址
 
 example 的 `discovery` 实例用哑值 `0.0.0.0:0`；`Response from discovered server:`
-打印即证明地址来自 backend。扩容 backend 端点后，可观察新的池连接落在它上面
-（每次拨号 `Pick()`）。
+打印即证明地址来自 backend。扩容 backend 端点后，后续治理轮会落在新端点
+（每轮 Pick 一次，并在该端点自己的池上执行）。
 
 ### 4.3 Resilience / 放火演练（example-load）
 

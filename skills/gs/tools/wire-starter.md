@@ -14,11 +14,11 @@
 
   | 组件 | Starter | 说明 |
   | --- | --- | --- |
-  | Gin HTTP | `starter-gin` | HTTP server |
+  | Gin HTTP | `starter-gin` | HTTP server library (the app exports the `gs.Server`) |
   | Redis(redigo) | `starter-redigo` | redigo 客户端 |
   | MySQL(gorm) | `starter-gorm-mysql` | gorm + mysql driver |
   | gRPC | `starter-grpc` | gRPC server/client |
-  | Thrift | `starter-thrift` | Thrift server/client |
+  | Thrift | `starter-thrift` | Thrift server library (the app exports the `gs.Server`) |
   | pprof | `starter-pprof` | pprof 端点 |
 
   用户点的组件不在表内 → 先查 `starter/` 目录确认;仍无 → 提示「无现成 Starter,建议参考已有 Starter 结构自研,或复用同类替代品」,不直接从零写初始化。

@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": {
+    "properties": {
+      "backend": {
+        "const": "pulsar",
+        "description": "Backend names this instance's implementation; only backend=pulsar entries are claimed by this starter.",
+        "type": "string"
+      },
+      "connection-timeout": {
+        "default": "5s",
+        "description": "ConnectionTimeout is the timeout for establishing a TCP connection, e.g., \"5s\".",
+        "type": "string"
+      },
+      "driver": {
+        "default": "?",
+        "description": "Driver names the direction's Driver bean that assembles this instance, selected by bean name. Empty means the by-type Driver bean: a company's bean when one is provided, otherwise the direction's bundled DefaultDriver.",
+        "type": "string"
+      },
+      "group": {
+        "description": "Group is the subscription name, required.",
+        "minLength": 1,
+        "type": "string"
+      },
+      "health": {
+        "default": true,
+        "description": "Health controls whether the starter contributes a health.Indicator bean for this instance (named pulsar-producer:\u003cname\u003e or pulsar-consumer:\u003cname\u003e, depending on the imported starter) for readiness/startup probes. On by default; set false to keep the instance out of the aggregated health report, e.g. when the broker's downtime must not pull the pod out of rotation.",
+        "type": "boolean"
+      },
+      "health-check-topic": {
+        "default": "persistent://public/default/__health_check",
+        "description": "HealthCheckTopic is the topic used for the startup lookup probe and the runtime health probe. A lookup against a non-existent, non-partitioned topic normally succeeds (returns the topic name), so the default is safe on a fresh cluster.",
+        "type": "string"
+      },
+      "operation-timeout": {
+        "default": "30s",
+        "description": "OperationTimeout is the timeout for creating producers, subscribing, and looking up topics, e.g., \"30s\".",
+        "type": "string"
+      },
+      "ping": {
+        "default": false,
+        "description": "Ping enables the startup connectivity probe: when true the starter's bean constructor issues a lookup against HealthCheckTopic after the Driver has returned the complete client, failing startup if the broker is unreachable, surfacing bad addresses / auth / TLS early. The Driver itself never probes. Default is false: a broker that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour. The SDK call takes no ctx, so the probe's budget is the SDK's own operation timeout; that is why there is no `ping-timeout` key here.",
+        "type": "boolean"
+      },
+      "tls-allow-insecure": {
+        "default": false,
+        "description": "TLSAllowInsecure disables server certificate verification. Do not enable in production.",
+        "type": "boolean"
+      },
+      "tls-cert-file": {
+        "default": "",
+        "description": "TLSCertFile is the client certificate for mTLS. When both TLSCertFile and TLSKeyFile are set, they are wired both as ClientOptions fields and as an Authentication provider via NewAuthenticationTLS.",
+        "type": "string"
+      },
+      "tls-key-file": {
+        "default": "",
+        "description": "TLSKeyFile is the client private key that pairs with TLSCertFile.",
+        "type": "string"
+      },
+      "tls-trust-certs-file": {
+        "default": "",
+        "description": "TLSTrustCertsFilePath points to a PEM bundle of trusted CA certificates used to verify the broker.",
+        "type": "string"
+      },
+      "tls-validate-hostname": {
+        "default": false,
+        "description": "TLSValidateHostname makes the client verify the broker hostname against the certificate. Default is false to preserve pulsar-client-go's default.",
+        "type": "boolean"
+      },
+      "token": {
+        "default": "",
+        "description": "Token is a JWT authentication token, or a path to a file containing the token when TokenFromFile is true. Leave empty to disable token auth.",
+        "type": "string"
+      },
+      "token-from-file": {
+        "default": false,
+        "description": "TokenFromFile switches Token to be interpreted as a file path.",
+        "type": "boolean"
+      },
+      "topics": {
+        "description": "Topics are the topics to consume, at least one required.",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 1,
+        "type": "array"
+      },
+      "url": {
+        "description": "URL is the Pulsar service URL, e.g., \"pulsar://127.0.0.1:6650\".",
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "backend",
+      "url",
+      "group",
+      "topics"
+    ],
+    "type": "object"
+  },
+  "title": "spring.messaging.consumer",
+  "type": "object"
+}

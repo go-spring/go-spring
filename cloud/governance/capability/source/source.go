@@ -276,6 +276,12 @@ type Report struct {
 
 	// At is when the last apply attempt ran.
 	At time.Time `json:"at"`
+
+	// Document is the serving document corresponding to Applied. It moves
+	// together with Applied on every successful apply and stays at the last
+	// good document after a rejected push. Callers serving compact summaries
+	// (such as actuator /governance without ?doc=1) clear it before encoding.
+	Document any `json:"document,omitempty"`
 }
 
 // Reporter is implemented by a root's center so the actuator can aggregate the

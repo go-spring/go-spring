@@ -27,7 +27,7 @@ import (
 )
 
 // The glebarez driver is pure Go, so these tests run the real assembly chain —
-// gs container → BindEach → build → gormcore.Open → Init (observe + resilience
+// gs container → BindByBackend → build → gormcore.Open → Init (observe + resilience
 // callbacks) → real SQL — against an in-memory SQLite database, no docker and
 // no cgo required.
 
@@ -43,7 +43,8 @@ type kv struct {
 // Init installed the observe plugin + resilience callbacks.
 func TestSqliteAssembly(t *testing.T) {
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.gorm.sqlite.mem.file", ":memory:")
+		app.Property("spring.gorm.mem.backend", "sqlite")
+		app.Property("spring.gorm.mem.file", ":memory:")
 	}).RunTest(t, func(s *struct {
 		DBs  []*gormcore.DB      `autowire:""`
 		Inds []*health.Indicator `autowire:""`
@@ -83,20 +84,22 @@ func TestSqliteAssembly(t *testing.T) {
 
 // TestSqliteMultiInstance pins the registration contract this starter now owns
 // itself: exactly one *DB plus one health.Indicator per configured entry, and
-// every DB bean named "<dialect>.<entry>" so an application selects an instance
-// by name. It is the multi-instance half of [TestSqliteAssembly].
+// every DB bean named after its entry alone so an application selects an
+// instance by name. It is the multi-instance half of [TestSqliteAssembly].
 func TestSqliteMultiInstance(t *testing.T) {
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.gorm.sqlite.mem.file", ":memory:")
-		app.Property("spring.gorm.sqlite.audit.file", ":memory:")
+		app.Property("spring.gorm.mem.backend", "sqlite")
+		app.Property("spring.gorm.mem.file", ":memory:")
+		app.Property("spring.gorm.audit.backend", "sqlite")
+		app.Property("spring.gorm.audit.file", ":memory:")
 	}).RunTest(t, func(s *struct {
-		Mem   *gormcore.DB        `autowire:"sqlite.mem"`
-		Audit *gormcore.DB        `autowire:"sqlite.audit"`
+		Mem   *gormcore.DB        `autowire:"mem"`
+		Audit *gormcore.DB        `autowire:"audit"`
 		DBs   []*gormcore.DB      `autowire:""`
 		Inds  []*health.Indicator `autowire:""`
 	}) {
 		if s.Mem == nil || s.Audit == nil {
-			t.Fatalf("both \"<dialect>.<entry>\" beans must resolve by name, got %v, %v", s.Mem, s.Audit)
+			t.Fatalf("both entry-named beans must resolve by name, got %v, %v", s.Mem, s.Audit)
 		}
 		if s.Mem == s.Audit {
 			t.Fatal("each entry must get its own DB bean")
@@ -120,8 +123,25 @@ func TestSqliteMultiInstance(t *testing.T) {
 	})
 }
 
-// TestSqliteNotTriggered proves the conditional wiring: with no
-// spring.gorm.sqlite.* entries the starter registers nothing and the app starts.
+// TestSqliteIgnoresOtherBackends pins the discriminator: an entry whose backend
+// names another dialect belongs to that dialect's starter and is never bound
+// against sqlite's schema, so it registers nothing here and does not fail.
+func TestSqliteIgnoresOtherBackends(t *testing.T) {
+	gs.Web(false).Configure(func(app gs.App) {
+		app.Property("spring.gorm.mem.backend", "mysql")
+		app.Property("spring.gorm.mem.addr", "127.0.0.1:3306")
+	}).RunTest(t, func(s *struct {
+		DBs  []*gormcore.DB      `autowire:""`
+		Inds []*health.Indicator `autowire:""`
+	}) {
+		if len(s.DBs) != 0 || len(s.Inds) != 0 {
+			t.Fatalf("sqlite must ignore entries claiming another backend, got %d DB / %d indicators", len(s.DBs), len(s.Inds))
+		}
+	})
+}
+
+// TestSqliteNotTriggered proves the conditional wiring: with no spring.gorm
+// entries the starter registers nothing and the app starts.
 func TestSqliteNotTriggered(t *testing.T) {
 	gs.Web(false).RunTest(t, func(s *struct {
 		DBs  []*gormcore.DB      `autowire:""`

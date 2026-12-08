@@ -19,8 +19,10 @@ package StarterCassandra
 import (
 	"time"
 
+	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/security"
+	"go-spring.org/stdlib/errutil"
 )
 
 // Config defines the Cassandra/ScyllaDB client configuration. gocql speaks
@@ -32,10 +34,77 @@ type Config struct {
 	// bean when one is provided, otherwise the bundled [DefaultDriver].
 	Driver string `value:"${driver:=?}"`
 
+	// Addressing routes the entry through service discovery instead of the
+	// fixed host list: service-name names the thing to resolve, discovery
+	// names the backend bean that resolves it. Empty service-name means direct
+	// addressing.
+	//
+	// Whether the entry resolves through discovery or carries Hosts, the
+	// addresses are the session's initial CONTACT POINTS, not a server list:
+	// gocql bootstraps the ring from any reachable one and owns topology from
+	// there. Discovery is consulted at construction for that seed list and the
+	// call path never touches it; in proxy mode ([Proxy]) the entry is
+	// additionally re-resolved on gocql's topology refresh, so a snapshot
+	// change converges without rebuilding the session (see
+	// [discoveryProxyEntry]). See [contactPoints].
+	discovery.Addressing
+
+	// Scheme narrows discovery to endpoints of one transport scheme (e.g.
+	// "tls"), so a service exposing several schemes resolves the set this
+	// instance can speak. Only consulted when ServiceName is set.
+	Scheme string `value:"${scheme:=}"`
+
 	// Hosts is the initial contact point list, e.g., "127.0.0.1". Entries
 	// may carry a port ("host:9042"); the driver discovers the rest of the
-	// cluster from these.
-	Hosts []string `value:"${hosts}" expr:"len($) > 0"`
+	// cluster from these. Set either Hosts or ServiceName: a service-name
+	// entry resolves its contact points through discovery and Hosts is not
+	// consulted (in mesh mode the reverse holds — the sidecar owns discovery,
+	// so ServiceName is ignored and Hosts must carry its address). In proxy
+	// mode ([Proxy]) the single entry here is the proxy entry, not a
+	// Cassandra node.
+	Hosts []string `value:"${hosts:=}"`
+
+	// Port is the port used for contact points and the proxy entry that do not
+	// carry one in their address. An entry with an explicit "host:port" always
+	// wins; this default mirrors gocql's own ClusterConfig.Port and is handed
+	// to it. Set it once for deployments on a non-standard port instead of
+	// repeating the port on every entry.
+	Port int `value:"${port:=9042}" expr:"$ > 0 && $ < 65536"`
+
+	// Proxy declares that Hosts names a proxy entry rather than Cassandra
+	// nodes. A cluster behind a proxy advertises internal node addresses
+	// through gossip (system.local / system.peers) that the application cannot
+	// reach, so every address the driver discovers is rewritten to the single
+	// entry in Hosts before it dials. The ring keeps one node per host ID, so
+	// token-aware selection still works; only the physical address collapses
+	// onto the proxy (a transparent L4 proxy forwards to whichever node the
+	// driver chose, losing that node's data locality but not correctness).
+	//
+	// The flag is static: it describes what the entry IS, not a runtime state,
+	// so it never changes after construction. True requires exactly one
+	// contact point — one Hosts entry, or one endpoint from ServiceName; several
+	// proxy instances converge on one VIP or DNS name instead of being listed
+	// separately.
+	//
+	// Where the address comes from is orthogonal: Hosts and ServiceName are the
+	// two sources, and the user states here whether the resulting entry is a
+	// proxy. The decision is never inferred from the source.
+	Proxy bool `value:"${proxy:=false}"`
+
+	// ProxyDNSTTL is how long a resolved proxy NAME is reused before it is
+	// looked up again. gocql asks for a translation once per discovered host on
+	// every topology refresh, so the cache keeps one refresh from turning into
+	// one DNS query per host; it also bounds how fast a DNS switch converges.
+	// The discovery source is not affected — its snapshot freshness belongs to
+	// the backend, and caching it here would give the same data a second owner.
+	// 0 disables caching: every translation re-resolves.
+	ProxyDNSTTL time.Duration `value:"${proxy-dns-ttl:=30s}" expr:"int($) >= 0"`
+
+	// ProxyResolveTimeout bounds one resolution of the proxy entry — a DNS
+	// lookup or a discovery snapshot read. Translate has no context of its own,
+	// so this is the budget the translator supplies; it runs on gocql's
+	// topology refresh, never on the statement path.
+	ProxyResolveTimeout time.Duration `value:"${proxy-resolve-timeout:=1s}" expr:"int($) > 0"`
 
 	// Keyspace is the default keyspace for the session. Leave empty to
 	// connect without one (e.g. to run CREATE KEYSPACE first).
@@ -89,4 +158,27 @@ type Config struct {
 	// leg ever stays open. Keys: timeout, connect-timeout, retry.* — the
 	// same shape [discovery.Addressing] uses for its shared block.
 	resilience.TimeoutRetry
+}
+
+// Validate enforces the cross-field rules the tag expressions cannot express.
+// It is called by conf.Bind, and again at the driver's exported entry for a
+// hand-built Config.
+//
+// The address-source rule: an entry needs at least one source. A service-name
+// entry validates here even with no Hosts because its contact points come from
+// discovery; mesh mode, where ServiceName is ignored, is a runtime fact the
+// configuration cannot see, so [contactPoints] enforces "Hosts present" there.
+//
+// The proxy rule: proxy mode rewrites every discovered address to ONE entry, so
+// it needs exactly one contact point. For static Hosts that is checkable here;
+// for discovery the resolved count is only known at construction and
+// [contactPoints] enforces it.
+func (c Config) Validate() error {
+	if c.ServiceName == "" && len(c.Hosts) == 0 {
+		return errutil.Explain(nil, "cassandra: set hosts, or set service-name to resolve them through discovery")
+	}
+	if c.Proxy && c.ServiceName == "" && len(c.Hosts) != 1 {
+		return errutil.Explain(nil, "cassandra: proxy mode needs exactly one hosts entry (the proxy), got %d", len(c.Hosts))
+	}
+	return nil
 }

@@ -341,7 +341,7 @@ works out of the box; a caller that wants sentinel builds its executor from
   a second client proves the need general.
 
   Inbound **middleware** is not in this package: each protocol starter runs
-  its requests through `admission.Guard.Admit` (see starter-gin / starter-grpc
+  its requests through `admission.Guard.Admit` (see starter-grpc
   admission), mapping neutral rejections to 429/503 and serving each request
   exactly once.
 - **Degradation is caller-side.** `Execute` returns the failure; deciding what

@@ -18,7 +18,7 @@
 // resilience framework as a RATE-LIMIT ALGORITHM.
 //
 // The contribution is a [ratelimit.Provider] bean: a policy selects it with
-// `limiter: sentinel`, and the resilience engine keeps ownership of timeout,
+// `limiter: sentinel:flow`, and the resilience engine keeps ownership of timeout,
 // retry, breaker, rule matching, per-rule keys and metrics. Sentinel answers
 // the flow decision only — there is no second executor and no duplicated
 // pipeline.
@@ -43,9 +43,11 @@ func init() {
 		panic("starter-governance-sentinel: sentinel init failed: " + err.Error())
 	}
 	// Contribute the flow algorithm to the process limiter factory. A rule that
-	// writes `limiter: sentinel` now routes through sentinel; an unknown name
-	// still fails document validation.
+	// writes `limiter: sentinel:flow` now routes through sentinel; an unknown
+	// name still fails document validation. The bean is named after the
+	// PROVIDER, not its algorithm: one provider may export several algorithms,
+	// and the factory indexes them by [Provider.Algorithms], not by bean name.
 	gs.Provide(func() ratelimit.Provider { return Provider{} }).
-		Name(LimiterAlgorithm).Caller(1)
+		Name("sentinel").Caller(1)
 	log.Info(context.Background(), log.TagAppDef, "sentinel rate-limit provider available")
 }

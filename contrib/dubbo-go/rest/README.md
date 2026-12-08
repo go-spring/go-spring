@@ -5,11 +5,11 @@
 A [Dubbo-go](https://dubbo.apache.org/en/overview/mannual/golang-sdk/)
 `GreetService` example that speaks the **REST** protocol — HTTP/1.1
 transport with per-method (verb, path, param-source) routing served by
-go-restful — wired the Go-Spring way via the reusable **starter-dubbo**
-module: it supplies the `gs.Server` adapter, `gs.Run()` drives the
-lifecycle, the provider is just a `ServiceRegister` bean, and the protocol
-and registry come from `conf/app.properties` instead of hard-coded `main()`
-wiring.
+go-restful — wired the Go-Spring way via the reusable **starter-dubbo** library: it
+supplies the `gs.Server` adapter and `gs.Run()` drives the lifecycle; the
+provider builds the server with `StarterDubbo.NewServer`, passing its service
+registration and the registry / metrics / tracing as dubbo-go native options,
+not properties.
 
 Unlike the Triple sibling in [`../triple`](../triple), REST has no
 protobuf IDL and no code generator; unlike the classic-Dubbo
@@ -51,10 +51,11 @@ This is a runnable example, **not** a reusable starter module.
 contrib/dubbo-go/rest/
 ├── idl/greet.go             # the "IDL": interface name, method name, HTTP verb+path+query constants
 ├── idl/gen-code.sh          # no-op — REST has no IDL codegen
-├── provider/handler.go      # GreetProvider (Go struct) + RestServiceConfig + StarterDubbo.ServiceRegister bean (server comes from starter-dubbo)
+├── provider/handler.go      # GreetProvider (Go struct) + RestServiceConfig + NewServer (starter-dubbo server + native registry/metrics/tracing options)
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
-├── consumer/main.go         # RestServiceConfig registration + discovers, calls, asserts, exits (raw dubbo-go client, not gs.Run)
-├── conf/app.properties      # provider-only configuration (server role + registry + observability, metrics :9090)
+├── consumer/main.go         # RestServiceConfig registration + builds its own dubbo-go client, discovers, calls, asserts, exits
+├── provider/conf/app.properties  # provider config (listen address + log file; registry/metrics/tracing are code options)
+├── consumer/conf/app.properties  # consumer config (HTTP server off; registry/metrics/tracing are code options)
 ├── docker/                  # Prometheus & Promtail config for the backend stack
 ├── docker-compose.yml       # local etcd + Prometheus + Jaeger + Loki + Promtail
 └── scripts/smoke-test.sh    # smoke test: bring up backends+provider, run consumer, tear down
@@ -88,16 +89,16 @@ struct with the matching method signature and hand-written
 # Disable the built-in HTTP server; the provider exposes only the REST endpoint.
 spring.http.server.enabled=false
 
-# REST bind port; the key under ${spring.dubbo.protocols} is the
-# dubbo-go protocol name. REST on 20003 (20000/20001/20002 are reserved for
-# the Triple/Dubbo/JSON-RPC siblings so all four can coexist on one host).
-spring.dubbo.protocols.rest.port=20003
-
-# etcd registry, defined once under ${spring.dubbo.registries}: the map key is
-# a logical registry ID (type defaults to the key). Roles reference it by ID via
-# ${...registry-ids}; with one registry, neither sets it. Matches docker-compose.yml.
-spring.dubbo.registries.etcdv3.address=127.0.0.1:2379
+# The dubbo server only starts when its address is configured.
+spring.dubbo.server.addr=127.0.0.1:20003
+spring.dubbo.server.name=rest-demo
+spring.dubbo.server.protocol=rest
 ```
+
+Everything else is a dubbo-go native option in code, not a property: the
+registry (`dubbo.WithRegistry(registry.WithEtcdV3(), registry.WithAddress(...))`
+in `provider/handler.go` and `consumer/main.go`) and metrics / tracing
+(`dubbo.WithMetrics` / `dubbo.WithTracing`, see below).
 
 ## Run
 
@@ -134,20 +135,12 @@ bash scripts/smoke-test.sh
 
 ## Observability
 
-starter-dubbo has **metrics and tracing built in and on by default**; this
-example turns them on explicitly in `conf/app.properties` and wires a full local
-backend stack in `docker-compose.yml` so all three signals — metrics, traces,
-logs — are visible end to end. None of this needs any code; it is all
-configuration layered on the shared `Instance` bean.
-
-> **Provider-only.** Unlike the Triple/Dubbo/JSON-RPC siblings, starter-dubbo's
-> client bean has no REST protocol support, so the consumer here is a standalone
-> raw dubbo-go `client.NewClient` main() that never touches Go-Spring wiring.
-> It is not instrumented: there is no consumer `conf/`, no consumer metrics
-> port, no consumer OTel exporter, no consumer log file. Everything below is
-> about the **provider**. The single `conf/app.properties` lives at the module
-> root and is loaded only by the provider (its `init()` chdirs to the module
-> root before `gs.Run()`).
+This example turns dubbo-go's **metrics and tracing on** as native
+`dubbo.WithMetrics` / `dubbo.WithTracing` options on the instance the
+provider and the consumer each build, and wires a
+full local backend stack in `docker-compose.yml` so all three signals —
+metrics, traces, logs — are visible end to end. Only the log file is
+configuration.
 
 | Signal  | Produced by                                    | Backend         | Where to look                                        |
 | ------- | ---------------------------------------------- | --------------- | ---------------------------------------------------- |
@@ -157,20 +150,20 @@ configuration layered on the shared `Instance` bean.
 
 ### Architecture & how it works
 
-The provider (and the raw consumer) run **on the host** (scripts/smoke-test.sh
+The provider and the consumer run **on the host** (scripts/smoke-test.sh
 builds and runs the provider); every backend runs **in a container**
 (docker-compose.yml). The host↔container boundary is why each signal takes a
 slightly different path:
 
 ```
-        HOST (provider + raw consumer)          DOCKER (docker-compose.yml)
+        HOST (provider + consumer)             DOCKER (docker-compose.yml)
   ┌────────────────────────────────┐        ┌──────────────────────────────┐
   │ provider                       │  reg/  │ etcd            :2379         │
   │   REST (HTTP/1)    :20003      │◀─disc─▶│   service registry            │
   │   /metrics (HTTP)  :9090       │        │                               │
   │   OTel SDK ─┐                  │        │ Prometheus      :9099 (UI)    │
   │   log file  │                  │        │ Jaeger    :4317 / :16686 (UI) │
-  │ consumer (raw, not instrumented)        │ Loki            :3100         │
+  │ consumer (instrumented, no log file)    │ Loki            :3100         │
   │   one-shot call, then exits    │        │ Promtail (tails /var/log/app) │
   └─────────────┼──────────────────┘        └──────────────────────────────┘
                 │
@@ -181,9 +174,9 @@ slightly different path:
                          Promtail ──HTTP push──▶ Loki :3100 ─▶ query API
 ```
 
-**(1) Metrics — a pull model.** starter-dubbo's built-in Prometheus registry
-(enabled by `spring.dubbo.metrics.*`) stands up a plain HTTP endpoint that
-renders the current counter/gauge values on demand — it pushes nothing. The
+**(1) Metrics — a pull model.** dubbo-go's Prometheus registry
+(`dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), ...)`) stands up
+a plain HTTP endpoint that renders the current counter/gauge values on demand — it pushes nothing. The
 provider serves it on `:9090`. Prometheus is the active party: on its
 `scrape_interval` (5s here) it issues `GET /metrics`, parses the text-format
 response, and stores each sample with a timestamp. Because Prometheus is in a
@@ -192,47 +185,44 @@ container and the target is on the host, `docker/prometheus.yml` targets
 macOS/Windows). Metrics are registered lazily, so `dubbo_*` rows only appear
 *after* the first RPC — that is why the smoke test calls before asserting.
 
-**(2) Traces — a push model.** The dubbo-go OTel integration (enabled by
-`spring.dubbo.tracing.*`) wraps each RPC in a span on the provider side. An
+**(2) Traces — a push model.** dubbo-go's OTel integration
+(`dubbo.WithTracing(trace.WithEnabled(), ...)`) wraps each RPC in a span on the provider side. An
 in-process batch span processor buffers spans and exports them over
-**OTLP/gRPC** to the endpoint in config (`127.0.0.1:4317`), which is Jaeger's
+**OTLP/gRPC** to the endpoint in `NewServer` (`127.0.0.1:4317`), which is Jaeger's
 mapped collector port. Here the *application* is the active party — it pushes
 to the collector; Jaeger stores the spans and serves them at the `:16686` UI
 under service `rest-demo`. `mode=always`/`ratio=1.0` samples every span, so
-even a single call shows up. (The raw consumer contributes no client-side
-spans.)
+even a single call shows up.
 
 **(3) Logs — tail then push.** No log ever travels over the network from the
 application. go-spring's `log` module (a `FileLogger` with a `JSONLayout`)
-writes structured JSON lines to `logs/provider.log` on the host — because the
-provider chdirs into the module root before `gs.Run()`, this relative `logs/`
-resolves to `contrib/dubbo-go/rest/logs/`. That `logs/` directory is
+writes structured JSON lines to `../logs/provider.log` on the host — the
+provider chdirs into `provider/` before `gs.Run()`, so `../logs` resolves to the
+module-root `logs/`. That `logs/` directory is
 **bind-mounted read-only** into the Promtail container at `/var/log/app`
 (docker-compose.yml). Promtail (`docker/promtail-config.yml`) tails `*.log`,
 tracks its read offset in a positions file, tags each line with
 `job="rest-demo"` plus the source `filename`, and **pushes** batches to Loki's
 `:3100` HTTP API.
 
-Everything above is **configuration only** — no application code touches
-Prometheus, OTel, or Loki directly. It all layers onto the single shared
-`Instance` bean that starter-dubbo builds from `spring.dubbo.*`.
+No application code talks to Prometheus, OTel, or Loki directly: metrics and
+tracing are dubbo-go instance options in `NewServer` (and `NewConsumer` on the
+consumer side, metrics on `:9091`),
+
+```go
+dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),
+    metrics.WithPort(9090), metrics.WithPath("/metrics")),
+dubbo.WithTracing(trace.WithEnabled(), trace.WithOtlpGrpcExporter(), trace.WithEndpoint("127.0.0.1:4317"),
+    trace.WithInsecure(), trace.WithW3cPropagator(), trace.WithAlwaysMode(), trace.WithRatio(1.0)),
+```
+
+and only the log file is a property:
 
 ```properties
-# metrics (Prometheus) — served independently of the disabled HTTP server
-spring.dubbo.metrics.enable=true
-spring.dubbo.metrics.port=9090
-spring.dubbo.metrics.path=/metrics
-
-# tracing (OTel → Jaeger over OTLP/gRPC); mode=always so even a single call is sampled
-spring.dubbo.tracing.enable=true
-spring.dubbo.tracing.exporter=otlp-grpc
-spring.dubbo.tracing.endpoint=127.0.0.1:4317
-spring.dubbo.tracing.insecure=true
-
-# logging — structured JSON to logs/provider.log, collected by Promtail into Loki
+# logging — structured JSON to ../logs/provider.log, collected by Promtail into Loki
 logging.logger.root.type=FileLogger
 logging.logger.root.layout.type=JSONLayout
-logging.logger.root.dir=logs
+logging.logger.root.dir=../logs
 logging.logger.root.file=provider.log
 ```
 
@@ -325,8 +315,8 @@ ls logs/
 head -1 logs/provider.log
 ```
 
-Expected — one file (`provider.log`; no `consumer.log` because the raw consumer
-is not instrumented) and structured JSON lines.
+Expected — one file (`provider.log`; the consumer has no file logger and logs
+to the console) and structured JSON lines.
 
 **Step 6 — no backend crashed.**
 

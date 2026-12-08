@@ -23,6 +23,16 @@ compose up -d
 
 smoke_wait_tcp 127.0.0.1 8848
 
+# Port 8848 opens several seconds before Nacos answers requests. Starting the
+# provider earlier makes its interface->application mapping publish fail, and
+# the consumer then cannot discover it. Poll the readiness endpoint instead.
+for _ in $(seq 1 90); do
+    if curl -sf http://127.0.0.1:8848/nacos/v1/console/health/readiness >/dev/null 2>&1; then
+        break
+    fi
+    sleep 1
+done
+
 # Start the provider; it registers into the discovery center and serves Triple on :20000.
 # Build to a temp binary and run it directly — "go run ./provider" would leave the
 # compiled child orphaned when killed.

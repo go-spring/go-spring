@@ -391,26 +391,27 @@ func main() {
 The adapter only converts and forwards; it never re-implements filtering or
 formatting, so there is no second place to configure.
 
-## logr integration
+## Third-party adapters
 
-`Logr` returns a `logr.Logger` backed by this package, for libraries that use
-logr rather than slog (client-go, the OpenTelemetry SDK, controller-runtime):
+Libraries with their own logging interfaces reach this pipeline through a
+separate adapter module, so the core package depends only on the standard
+library. Each module converts that library's records into gs fields and hands
+them to `RecordAt`; filtering and formatting stay with the tag's configured
+logger, so one log config governs every source.
 
-```go
-var tagLogr = log.RegisterAppTag("logr", "")
+| Library | Module | Entry point |
+|---|---|---|
+| `log/slog` (standard library) | this package | `SlogHandler(tag)` |
+| [logr](../log/adapters/logr) | `go-spring.org/log/adapters/logr` | `logradapter.Logger(tag)` |
+| [zap](../log/adapters/zap) | `go-spring.org/log/adapters/zap` | `zapadapter.Core(tag)` |
+| [zerolog](../log/adapters/zerolog) | `go-spring.org/log/adapters/zerolog` | `zerologadapter.Writer(tag)` |
+| [logrus](../log/adapters/logrus) | `go-spring.org/log/adapters/logrus` | `logrusadapter.Hook(tag)` |
+| [grpclog](../log/adapters/grpclog) | `go-spring.org/log/adapters/grpclog` | `grpclogadapter.New(tag)` |
+| [hclog](../log/adapters/hclog) | `go-spring.org/log/adapters/hclog` | `hclogadapter.Logger(tag)` |
 
-func main() {
-    otel.SetLogger(log.Logr(tagLogr))
-    klog.SetLogger(log.Logr(tagLogr))
-}
-```
-
-- Logr verbosity maps as V(0) → INFO, V(1) → DEBUG, higher → TRACE.
-- `WithValues` / `WithName` become fields; the caller is attributed to the
-  library's call site.
-- logr calls carry no context, so context fields (trace_id) are **not**
-  injected — use slog for libraries that need correlation.
-- Option: `LogrLevel(func(int) Level)` overrides the verbosity mapping.
+Context is inherited only where the source library has it: slog records carry
+a context, logrus entries expose `Entry.Context`, and logr/zap calls carry
+none — so trace_id is not injected for logr and zap records.
 
 ## Installation
 
@@ -630,6 +631,17 @@ Two things to note:
   synchronous loggers
 - `Append` must not modify or retain the `Event` - it is a pooled object that may be reused at
   any time
+
+### Writing a third-party log adapter
+
+An adapter that brings another logging library into this pipeline has two seams:
+
+- `Tag.Enabled(level)` answers the source library's own enabled/verbosity check without
+  building any fields;
+- `RecordAt(ctx, level, tag, file, line, fields...)` emits a record when the source library
+  has already resolved the caller (zap/logrus `Entry.Caller`, zerolog's `caller` field). When
+  the caller must be derived from the stack, use `Record(ctx, level, tag, skip, fields...)`
+  and pass the frame count instead.
 
 ## Architecture & Design
 

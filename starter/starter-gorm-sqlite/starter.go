@@ -15,12 +15,12 @@
  */
 
 // Package StarterGormSQLite is the gorm+sqlite dialect starter. It registers one
-// gorm client per entry under "spring.gorm.sqlite" — the gs.Module block below
-// is that registration, written out here so a reader sees the beans this
-// starter contributes — with the shared open/pool/observe/resilience scaffolding
-// provided by go-spring.org/starter-gorm. The SQLite-specific piece — the
-// Config + DSN — lives here; SQLite is an in-process database, so there is no
-// TLS or service discovery to wire.
+// gorm client per "spring.gorm" entry whose backend is sqlite — the gs.Module
+// block below is that registration, written out here so a reader sees the beans
+// this starter contributes — with the shared open/pool/observe/resilience
+// scaffolding provided by go-spring.org/starter-gorm. The SQLite-specific piece
+// — the Config + DSN — lives here; SQLite is an in-process database, so there is
+// no TLS or service discovery to wire.
 package StarterGormSQLite
 
 import (
@@ -39,25 +39,27 @@ import (
 
 // The registration below is written out per dialect starter rather than shared
 // through a helper, so a reader of this file sees exactly which beans it
-// contributes: one *DB named "sqlite.<entry>" plus a paired health.Indicator, per
-// entry under spring.gorm.sqlite. The construction those beans run —
-// build → [gormcore.NewDB] (open, observe, governance, startup ping) — is shared
-// in starter-gorm.
+// contributes: one *DB named after its entry plus a paired health.Indicator, per
+// "spring.gorm" entry whose backend is sqlite. The construction those beans
+// run — build → [gormcore.NewDB] (open, observe, governance, startup ping) — is
+// shared in starter-gorm.
 func init() {
-	// Component declares what this starter contributes.
+	// Component declares what this starter contributes: the sqlite share of the
+	// "spring.gorm" capability family.
 	starter.Component("gorm-sqlite",
 		starter.Kind("gorm"),
-		starter.Claims("${spring.gorm.sqlite}", ""),
+		starter.Claims("${spring.gorm}", "sqlite"),
 		starter.Config[Config](),
 	)
-	gs.Module(gs.OnProperty("spring.gorm.sqlite"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Register one client per entry under "${spring.gorm.sqlite}". The prefix
-		// names the dialect, so every entry is an instance and no `backend`
-		// discriminator is needed.
-		return conf.BindEach(p, "${spring.gorm.sqlite}", func(name string, c Config) error {
-			// The dialect qualifier keeps sqlite's instances in their own bean-name
-			// space, so two dialects may carry an instance of the same name.
-			beanName := "sqlite." + name
+	gs.Module(gs.OnProperty("spring.gorm"), func(r gs.BeanProvider, p flatten.Storage) error {
+		// Register one client per entry whose backend names sqlite. The family
+		// prefix names the capability, so the implementation is a value of the
+		// entry and the bean is named by the instance alone.
+		claimed, err := conf.BindByBackend[Config](p, "${spring.gorm}", "sqlite")
+		if err != nil {
+			return err
+		}
+		for name, c := range claimed {
 			r.Provide(func(ctx *gs.ContextProvider, runtime *governance.Runtime) (*gormcore.DB, error) {
 				// SQLite has no network transport, so there is no discovery backend
 				// to resolve and the dialector dials the configured file. The center
@@ -69,7 +71,7 @@ func init() {
 					return nil, err
 				}
 				return gormcore.NewDB(ctx.Context, "sqlite", spec, runtime, c.Ping)
-			}).Name(beanName).Destroy((*gormcore.DB).Destroy).Caller(1)
+			}).Name(name).Destroy((*gormcore.DB).Destroy).Caller(1)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the bean just registered above
@@ -77,10 +79,10 @@ func init() {
 			if c.Health {
 				r.Provide(func(w *gormcore.DB) *health.Indicator {
 					return gormcore.NewClientHealth("gorm:sqlite:", name, w)
-				}, gs.TagArg(beanName)).Name("gorm:sqlite:" + name).Caller(1)
+				}, gs.TagArg(name)).Name("gorm:sqlite:" + name).Caller(1)
 			}
-			return nil
-		})
+		}
+		return nil
 	})
 }
 

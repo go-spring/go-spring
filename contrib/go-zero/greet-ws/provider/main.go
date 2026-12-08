@@ -13,6 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// The provider is a long-lived process: gs.Run() starts the go-zero REST
+// server exported in provider/handler.go — the very same rest.Server the
+// sibling greet-api uses — and blocks until it receives SIGTERM/SIGINT. The
+// lone route it exposes upgrades to WebSocket (see provider/handler.go).
+// No etcd is involved, mirroring greet-api: rest.Server has no built-in
+// service discovery, and WS inherits that limitation.
 
 package main
 
@@ -25,21 +31,13 @@ import (
 	"go-spring.org/spring/gs"
 )
 
-// The provider is a long-lived process: gs.Run() starts the go-zero REST
-// server provided by starter-go-zero/rest (imported in provider/handler.go) —
-// the very same rest.Server the sibling greet-api uses — and blocks until it
-// receives SIGTERM/SIGINT. The lone route it exposes upgrades to WebSocket
-// (see provider/handler.go). No etcd is involved, mirroring greet-api:
-// rest.Server has no built-in service discovery, and WS inherits that
-// limitation.
 func main() {
 	_ = os.Unsetenv("_")
 	_ = os.Unsetenv("TERM")
 	_ = os.Unsetenv("TERM_SESSION_ID")
 
-	// The Go-Spring built-in HTTP server is disabled via
-	// provider/conf/app.properties; gs.Run() starts only the go-zero
-	// rest.Server that starter-go-zero/rest registers.
+	// The built-in HTTP server is disabled via provider/conf/app.properties;
+	// gs.Run() starts only the go-zero server exported in provider/handler.go.
 	gs.Run()
 }
 

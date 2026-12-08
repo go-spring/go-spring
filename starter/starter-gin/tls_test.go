@@ -58,18 +58,17 @@ func TestGinServer_MTLS(t *testing.T) {
 
 	addr := freeAddr(t)
 	cfg := Config{
-		Address: addr,
+		Addr: addr,
 		TLS: security.TLSConfig{
 			Enabled:  true,
 			CertFile: certPath,
 			KeyFile:  keyPath,
 			CAFile:   certPath, // the self-signed cert doubles as its own CA
 		},
-		Middleware: MiddlewareConfig{Enabled: false},
 	}
-	svr, err := NewSimpleGinServer(func(e *gin.Engine) {
+	svr, err := NewServer(cfg, func(e *gin.Engine) {
 		e.GET("/ping", func(c *gin.Context) { c.String(http.StatusOK, "pong") })
-	}, nil, cfg, nil, nil, nil)
+	})
 	assert.That(t, err).Nil()
 
 	ctx, cancel := context.WithCancel(context.Background())

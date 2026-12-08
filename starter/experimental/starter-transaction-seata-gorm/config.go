@@ -22,7 +22,7 @@ import (
 )
 
 // Config binds one entry under ${spring.transaction.seata.datasource}. It is
-// a spring.gorm.mysql entry — the same connection, pool, ping and health keys,
+// a `spring.gorm` entry with `backend=mysql` — the same connection, pool, ping and health keys,
 // the same DSN — so moving a datasource under Seata AT is a change of prefix,
 // not of vocabulary. What the Seata driver cannot honour is refused at bind
 // time (see [Config.Validate]).

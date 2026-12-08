@@ -38,8 +38,7 @@ import (
 
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/cloud/traffic"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
@@ -57,11 +56,22 @@ import (
 // selection rides the dial layer instead (see starter.go). [NewClient] is the
 // only constructor.
 type Client struct {
-	raw          *mongo.Client
-	serviceLabel string
-	exec         chain.Executor
-	prop         traffic.Propagator
-	retryWrites  bool
+	// raw is the underlying driver client, reached only inside this package:
+	// the chain's tail and the methods the wrapper does not cover.
+	raw *mongo.Client
+	// chain is the call chain every wrapped method runs through. Reorganize it
+	// with [Client.SetCallWrapper]; build-time only.
+	chain InnerCall
+}
+
+// SetCallWrapper installs wrap over the client's call chain from now on. wrap
+// is handed the current head and must return a layer that delegates down to it —
+// a layer that cuts the call off would bypass the executor.
+//
+// Build-time only: call it after the client is assembled and before the first
+// call.
+func (c *Client) SetCallWrapper(wrap func(InnerCall) InnerCall) {
+	c.chain = wrap(c.chain)
 }
 
 // NewClient wraps a connected raw client. raw must be ready for use — the
@@ -70,11 +80,13 @@ type Client struct {
 // panics without a resilience manager, so a client can never silently exist
 // unprotected. The picker is left nil on purpose (see the type note).
 func NewClient(raw *mongo.Client, cfg Config, runtime *governance.Runtime) *Client {
-	c := &Client{raw: raw, retryWrites: cfg.RetryWrites}
-	c.serviceLabel = serviceLabel(cfg)
-	c.exec = runtime.ExecutorFor(mongodbSystem, c.serviceLabel, nil, cfg.TimeoutRetry)
-	c.prop = runtime.Traffic
-	return c
+	service := serviceLabel(cfg)
+	return &Client{
+		raw: raw,
+		chain: NewGuardCall(NewRawCall(),
+			runtime.ExecutorFor(mongodbSystem, service, nil, cfg.TimeoutRetry),
+			service, runtime.Traffic, cfg.RetryWrites),
+	}
 }
 
 // serviceLabel derives the governance label a rule, a breaker and the metrics
@@ -96,7 +108,7 @@ func (c *Client) Database(name string, opts ...options.Lister[options.DatabaseOp
 // it goes straight to the raw client so that a readiness check reflects the
 // backend rather than the rate limiter (see HealthCheck).
 func (c *Client) Ping(ctx context.Context, rp *readpref.ReadPref) error {
-	_, err := run(ctx, c, read, "ping", "", func(ctx context.Context) (struct{}, error) {
+	_, err := run(ctx, c, ReadOp, "ping", "", func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, c.raw.Ping(ctx, rp)
 	})
 	return err
@@ -104,14 +116,14 @@ func (c *Client) Ping(ctx context.Context, rp *readpref.ReadPref) error {
 
 // ListDatabases runs the listDatabases command.
 func (c *Client) ListDatabases(ctx context.Context, filter any, opts ...options.Lister[options.ListDatabasesOptions]) (mongo.ListDatabasesResult, error) {
-	return run(ctx, c, read, "listDatabases", "", func(ctx context.Context) (mongo.ListDatabasesResult, error) {
+	return run(ctx, c, ReadOp, "listDatabases", "", func(ctx context.Context) (mongo.ListDatabasesResult, error) {
 		return c.raw.ListDatabases(ctx, filter, opts...)
 	})
 }
 
 // ListDatabaseNames runs the listDatabases command and returns the names.
 func (c *Client) ListDatabaseNames(ctx context.Context, filter any, opts ...options.Lister[options.ListDatabasesOptions]) ([]string, error) {
-	return run(ctx, c, read, "listDatabases", "", func(ctx context.Context) ([]string, error) {
+	return run(ctx, c, ReadOp, "listDatabases", "", func(ctx context.Context) ([]string, error) {
 		return c.raw.ListDatabaseNames(ctx, filter, opts...)
 	})
 }
@@ -119,7 +131,7 @@ func (c *Client) ListDatabaseNames(ctx context.Context, filter any, opts ...opti
 // BulkWrite runs a batch of writes across databases and collections as one
 // governed call. A write: never re-run unless retry-writes is set.
 func (c *Client) BulkWrite(ctx context.Context, writes []mongo.ClientBulkWrite, opts ...options.Lister[options.ClientBulkWriteOptions]) (*mongo.ClientBulkWriteResult, error) {
-	return run(ctx, c, write, "bulkWrite", "", func(ctx context.Context) (*mongo.ClientBulkWriteResult, error) {
+	return run(ctx, c, WriteOp, "bulkWrite", "", func(ctx context.Context) (*mongo.ClientBulkWriteResult, error) {
 		return c.raw.BulkWrite(ctx, writes, opts...)
 	})
 }
@@ -160,12 +172,10 @@ func (c *Client) WithTransaction(ctx context.Context, fn func(context.Context) (
 	return out, err
 }
 
-// Destroy releases the governance executor and disconnects the raw client. It
-// is the gs destroy method.
+// Destroy releases the call chain (the guarded layer closes its executor) and
+// disconnects the raw client. It is the gs destroy method.
 func (c *Client) Destroy() error {
-	if c.exec != nil {
-		_ = c.exec.Close()
-	}
+	_ = c.chain.Release(true)
 	return c.raw.Disconnect(context.Background())
 }
 
@@ -193,7 +203,7 @@ func (d *Database) Collection(name string, opts ...options.Lister[options.Collec
 // which hides the failure inside the result, it returns the error alongside
 // the result so a governance rejection is not mistaken for a nil result.
 func (d *Database) RunCommand(ctx context.Context, runCommand any, opts ...options.Lister[options.RunCmdOptions]) (*mongo.SingleResult, error) {
-	return run(ctx, d.c, read, "runCommand", d.raw.Name(), func(ctx context.Context) (*mongo.SingleResult, error) {
+	return run(ctx, d.c, ReadOp, "runCommand", d.raw.Name(), func(ctx context.Context) (*mongo.SingleResult, error) {
 		sr := d.raw.RunCommand(ctx, runCommand, opts...)
 		return sr, sr.Err()
 	})
@@ -202,42 +212,42 @@ func (d *Database) RunCommand(ctx context.Context, runCommand any, opts ...optio
 // RunCommandCursor runs a command and returns a governed cursor over its
 // result batches.
 func (d *Database) RunCommandCursor(ctx context.Context, runCommand any, opts ...options.Lister[options.RunCmdOptions]) (*Cursor, error) {
-	return newCursor(ctx, d.c, read, "runCommand", d.raw.Name(), func(ctx context.Context) (*mongo.Cursor, error) {
+	return newCursor(ctx, d.c, ReadOp, "runCommand", d.raw.Name(), func(ctx context.Context) (*mongo.Cursor, error) {
 		return d.raw.RunCommandCursor(ctx, runCommand, opts...)
 	})
 }
 
 // Aggregate runs a database-level aggregation pipeline (currentOp, listLocalSessions, ...).
 func (d *Database) Aggregate(ctx context.Context, pipeline any, opts ...options.Lister[options.AggregateOptions]) (*Cursor, error) {
-	return newCursor(ctx, d.c, read, "aggregate", d.raw.Name(), func(ctx context.Context) (*mongo.Cursor, error) {
+	return newCursor(ctx, d.c, ReadOp, "aggregate", d.raw.Name(), func(ctx context.Context) (*mongo.Cursor, error) {
 		return d.raw.Aggregate(ctx, pipeline, opts...)
 	})
 }
 
 // ListCollections runs listCollections and returns a governed cursor.
 func (d *Database) ListCollections(ctx context.Context, filter any, opts ...options.Lister[options.ListCollectionsOptions]) (*Cursor, error) {
-	return newCursor(ctx, d.c, read, "listCollections", d.raw.Name(), func(ctx context.Context) (*mongo.Cursor, error) {
+	return newCursor(ctx, d.c, ReadOp, "listCollections", d.raw.Name(), func(ctx context.Context) (*mongo.Cursor, error) {
 		return d.raw.ListCollections(ctx, filter, opts...)
 	})
 }
 
 // ListCollectionNames runs listCollections and returns the names.
 func (d *Database) ListCollectionNames(ctx context.Context, filter any, opts ...options.Lister[options.ListCollectionsOptions]) ([]string, error) {
-	return run(ctx, d.c, read, "listCollections", d.raw.Name(), func(ctx context.Context) ([]string, error) {
+	return run(ctx, d.c, ReadOp, "listCollections", d.raw.Name(), func(ctx context.Context) ([]string, error) {
 		return d.raw.ListCollectionNames(ctx, filter, opts...)
 	})
 }
 
 // ListCollectionSpecifications runs listCollections and returns the specifications.
 func (d *Database) ListCollectionSpecifications(ctx context.Context, filter any, opts ...options.Lister[options.ListCollectionsOptions]) ([]mongo.CollectionSpecification, error) {
-	return run(ctx, d.c, read, "listCollections", d.raw.Name(), func(ctx context.Context) ([]mongo.CollectionSpecification, error) {
+	return run(ctx, d.c, ReadOp, "listCollections", d.raw.Name(), func(ctx context.Context) ([]mongo.CollectionSpecification, error) {
 		return d.raw.ListCollectionSpecifications(ctx, filter, opts...)
 	})
 }
 
 // CreateCollection runs the create command. A write.
 func (d *Database) CreateCollection(ctx context.Context, name string, opts ...options.Lister[options.CreateCollectionOptions]) error {
-	_, err := run(ctx, d.c, write, "create", d.raw.Name(), func(ctx context.Context) (struct{}, error) {
+	_, err := run(ctx, d.c, WriteOp, "create", d.raw.Name(), func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, d.raw.CreateCollection(ctx, name, opts...)
 	})
 	return err
@@ -245,7 +255,7 @@ func (d *Database) CreateCollection(ctx context.Context, name string, opts ...op
 
 // CreateView runs the create command for a view. A write.
 func (d *Database) CreateView(ctx context.Context, viewName, viewOn string, pipeline any, opts ...options.Lister[options.CreateViewOptions]) error {
-	_, err := run(ctx, d.c, write, "create", d.raw.Name(), func(ctx context.Context) (struct{}, error) {
+	_, err := run(ctx, d.c, WriteOp, "create", d.raw.Name(), func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, d.raw.CreateView(ctx, viewName, viewOn, pipeline, opts...)
 	})
 	return err
@@ -253,7 +263,7 @@ func (d *Database) CreateView(ctx context.Context, viewName, viewOn string, pipe
 
 // Drop runs the dropDatabase command. A write.
 func (d *Database) Drop(ctx context.Context) error {
-	_, err := run(ctx, d.c, write, "drop", d.raw.Name(), func(ctx context.Context) (struct{}, error) {
+	_, err := run(ctx, d.c, WriteOp, "drop", d.raw.Name(), func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, d.raw.Drop(ctx)
 	})
 	return err
@@ -283,70 +293,70 @@ func (c *Collection) Raw() *mongo.Collection { return c.raw }
 
 // BulkWrite runs the models as batches of writes under one governed call. A write.
 func (c *Collection) BulkWrite(ctx context.Context, models []mongo.WriteModel, opts ...options.Lister[options.BulkWriteOptions]) (*mongo.BulkWriteResult, error) {
-	return run(ctx, c.client, write, "bulkWrite", c.ns, func(ctx context.Context) (*mongo.BulkWriteResult, error) {
+	return run(ctx, c.client, WriteOp, "bulkWrite", c.ns, func(ctx context.Context) (*mongo.BulkWriteResult, error) {
 		return c.raw.BulkWrite(ctx, models, opts...)
 	})
 }
 
 // InsertOne runs the insert command for one document. A write.
 func (c *Collection) InsertOne(ctx context.Context, document any, opts ...options.Lister[options.InsertOneOptions]) (*mongo.InsertOneResult, error) {
-	return run(ctx, c.client, write, "insert", c.ns, func(ctx context.Context) (*mongo.InsertOneResult, error) {
+	return run(ctx, c.client, WriteOp, "insert", c.ns, func(ctx context.Context) (*mongo.InsertOneResult, error) {
 		return c.raw.InsertOne(ctx, document, opts...)
 	})
 }
 
 // InsertMany runs the insert command for several documents. A write.
 func (c *Collection) InsertMany(ctx context.Context, documents any, opts ...options.Lister[options.InsertManyOptions]) (*mongo.InsertManyResult, error) {
-	return run(ctx, c.client, write, "insert", c.ns, func(ctx context.Context) (*mongo.InsertManyResult, error) {
+	return run(ctx, c.client, WriteOp, "insert", c.ns, func(ctx context.Context) (*mongo.InsertManyResult, error) {
 		return c.raw.InsertMany(ctx, documents, opts...)
 	})
 }
 
 // DeleteOne runs the delete command with limit 1. A write.
 func (c *Collection) DeleteOne(ctx context.Context, filter any, opts ...options.Lister[options.DeleteOneOptions]) (*mongo.DeleteResult, error) {
-	return run(ctx, c.client, write, "delete", c.ns, func(ctx context.Context) (*mongo.DeleteResult, error) {
+	return run(ctx, c.client, WriteOp, "delete", c.ns, func(ctx context.Context) (*mongo.DeleteResult, error) {
 		return c.raw.DeleteOne(ctx, filter, opts...)
 	})
 }
 
 // DeleteMany runs the delete command with limit 0. A write.
 func (c *Collection) DeleteMany(ctx context.Context, filter any, opts ...options.Lister[options.DeleteManyOptions]) (*mongo.DeleteResult, error) {
-	return run(ctx, c.client, write, "delete", c.ns, func(ctx context.Context) (*mongo.DeleteResult, error) {
+	return run(ctx, c.client, WriteOp, "delete", c.ns, func(ctx context.Context) (*mongo.DeleteResult, error) {
 		return c.raw.DeleteMany(ctx, filter, opts...)
 	})
 }
 
 // UpdateByID runs the update command for the document with the given _id. A write.
 func (c *Collection) UpdateByID(ctx context.Context, id, update any, opts ...options.Lister[options.UpdateOneOptions]) (*mongo.UpdateResult, error) {
-	return run(ctx, c.client, write, "update", c.ns, func(ctx context.Context) (*mongo.UpdateResult, error) {
+	return run(ctx, c.client, WriteOp, "update", c.ns, func(ctx context.Context) (*mongo.UpdateResult, error) {
 		return c.raw.UpdateByID(ctx, id, update, opts...)
 	})
 }
 
 // UpdateOne runs the update command with multi=false. A write.
 func (c *Collection) UpdateOne(ctx context.Context, filter, update any, opts ...options.Lister[options.UpdateOneOptions]) (*mongo.UpdateResult, error) {
-	return run(ctx, c.client, write, "update", c.ns, func(ctx context.Context) (*mongo.UpdateResult, error) {
+	return run(ctx, c.client, WriteOp, "update", c.ns, func(ctx context.Context) (*mongo.UpdateResult, error) {
 		return c.raw.UpdateOne(ctx, filter, update, opts...)
 	})
 }
 
 // UpdateMany runs the update command with multi=true. A write.
 func (c *Collection) UpdateMany(ctx context.Context, filter, update any, opts ...options.Lister[options.UpdateManyOptions]) (*mongo.UpdateResult, error) {
-	return run(ctx, c.client, write, "update", c.ns, func(ctx context.Context) (*mongo.UpdateResult, error) {
+	return run(ctx, c.client, WriteOp, "update", c.ns, func(ctx context.Context) (*mongo.UpdateResult, error) {
 		return c.raw.UpdateMany(ctx, filter, update, opts...)
 	})
 }
 
 // ReplaceOne runs the update command with a replacement document. A write.
 func (c *Collection) ReplaceOne(ctx context.Context, filter, replacement any, opts ...options.Lister[options.ReplaceOptions]) (*mongo.UpdateResult, error) {
-	return run(ctx, c.client, write, "update", c.ns, func(ctx context.Context) (*mongo.UpdateResult, error) {
+	return run(ctx, c.client, WriteOp, "update", c.ns, func(ctx context.Context) (*mongo.UpdateResult, error) {
 		return c.raw.ReplaceOne(ctx, filter, replacement, opts...)
 	})
 }
 
 // FindOneAndDelete runs the findAndModify command and deletes one document. A write.
 func (c *Collection) FindOneAndDelete(ctx context.Context, filter any, opts ...options.Lister[options.FindOneAndDeleteOptions]) (*mongo.SingleResult, error) {
-	return run(ctx, c.client, write, "findAndModify", c.ns, func(ctx context.Context) (*mongo.SingleResult, error) {
+	return run(ctx, c.client, WriteOp, "findAndModify", c.ns, func(ctx context.Context) (*mongo.SingleResult, error) {
 		sr := c.raw.FindOneAndDelete(ctx, filter, opts...)
 		return sr, sr.Err()
 	})
@@ -354,7 +364,7 @@ func (c *Collection) FindOneAndDelete(ctx context.Context, filter any, opts ...o
 
 // FindOneAndReplace runs the findAndModify command and replaces one document. A write.
 func (c *Collection) FindOneAndReplace(ctx context.Context, filter, replacement any, opts ...options.Lister[options.FindOneAndReplaceOptions]) (*mongo.SingleResult, error) {
-	return run(ctx, c.client, write, "findAndModify", c.ns, func(ctx context.Context) (*mongo.SingleResult, error) {
+	return run(ctx, c.client, WriteOp, "findAndModify", c.ns, func(ctx context.Context) (*mongo.SingleResult, error) {
 		sr := c.raw.FindOneAndReplace(ctx, filter, replacement, opts...)
 		return sr, sr.Err()
 	})
@@ -362,7 +372,7 @@ func (c *Collection) FindOneAndReplace(ctx context.Context, filter, replacement 
 
 // FindOneAndUpdate runs the findAndModify command and updates one document. A write.
 func (c *Collection) FindOneAndUpdate(ctx context.Context, filter, update any, opts ...options.Lister[options.FindOneAndUpdateOptions]) (*mongo.SingleResult, error) {
-	return run(ctx, c.client, write, "findAndModify", c.ns, func(ctx context.Context) (*mongo.SingleResult, error) {
+	return run(ctx, c.client, WriteOp, "findAndModify", c.ns, func(ctx context.Context) (*mongo.SingleResult, error) {
 		sr := c.raw.FindOneAndUpdate(ctx, filter, update, opts...)
 		return sr, sr.Err()
 	})
@@ -371,14 +381,14 @@ func (c *Collection) FindOneAndUpdate(ctx context.Context, filter, update any, o
 // Aggregate runs the aggregate command and returns a governed cursor whose
 // getMore batches are governed calls too.
 func (c *Collection) Aggregate(ctx context.Context, pipeline any, opts ...options.Lister[options.AggregateOptions]) (*Cursor, error) {
-	return newCursor(ctx, c.client, read, "aggregate", c.ns, func(ctx context.Context) (*mongo.Cursor, error) {
+	return newCursor(ctx, c.client, ReadOp, "aggregate", c.ns, func(ctx context.Context) (*mongo.Cursor, error) {
 		return c.raw.Aggregate(ctx, pipeline, opts...)
 	})
 }
 
 // CountDocuments runs the count command with a filter.
 func (c *Collection) CountDocuments(ctx context.Context, filter any, opts ...options.Lister[options.CountOptions]) (int64, error) {
-	return run(ctx, c.client, read, "count", c.ns, func(ctx context.Context) (int64, error) {
+	return run(ctx, c.client, ReadOp, "count", c.ns, func(ctx context.Context) (int64, error) {
 		return c.raw.CountDocuments(ctx, filter, opts...)
 	})
 }
@@ -386,14 +396,14 @@ func (c *Collection) CountDocuments(ctx context.Context, filter any, opts ...opt
 // EstimatedDocumentCount runs the count command without a filter, over the
 // collection's metadata.
 func (c *Collection) EstimatedDocumentCount(ctx context.Context, opts ...options.Lister[options.EstimatedDocumentCountOptions]) (int64, error) {
-	return run(ctx, c.client, read, "count", c.ns, func(ctx context.Context) (int64, error) {
+	return run(ctx, c.client, ReadOp, "count", c.ns, func(ctx context.Context) (int64, error) {
 		return c.raw.EstimatedDocumentCount(ctx, opts...)
 	})
 }
 
 // Distinct runs the distinct command. The result's error is returned alongside it.
 func (c *Collection) Distinct(ctx context.Context, fieldName string, filter any, opts ...options.Lister[options.DistinctOptions]) (*mongo.DistinctResult, error) {
-	return run(ctx, c.client, read, "distinct", c.ns, func(ctx context.Context) (*mongo.DistinctResult, error) {
+	return run(ctx, c.client, ReadOp, "distinct", c.ns, func(ctx context.Context) (*mongo.DistinctResult, error) {
 		dr := c.raw.Distinct(ctx, fieldName, filter, opts...)
 		return dr, dr.Err()
 	})
@@ -401,7 +411,7 @@ func (c *Collection) Distinct(ctx context.Context, fieldName string, filter any,
 
 // Find runs the find command and returns a governed cursor.
 func (c *Collection) Find(ctx context.Context, filter any, opts ...options.Lister[options.FindOptions]) (*Cursor, error) {
-	return newCursor(ctx, c.client, read, "find", c.ns, func(ctx context.Context) (*mongo.Cursor, error) {
+	return newCursor(ctx, c.client, ReadOp, "find", c.ns, func(ctx context.Context) (*mongo.Cursor, error) {
 		return c.raw.Find(ctx, filter, opts...)
 	})
 }
@@ -410,7 +420,7 @@ func (c *Collection) Find(ctx context.Context, filter any, opts ...options.Liste
 // Decode; the result's error (mongo.ErrNoDocuments included) is returned
 // alongside it.
 func (c *Collection) FindOne(ctx context.Context, filter any, opts ...options.Lister[options.FindOneOptions]) (*mongo.SingleResult, error) {
-	return run(ctx, c.client, read, "find", c.ns, func(ctx context.Context) (*mongo.SingleResult, error) {
+	return run(ctx, c.client, ReadOp, "find", c.ns, func(ctx context.Context) (*mongo.SingleResult, error) {
 		sr := c.raw.FindOne(ctx, filter, opts...)
 		return sr, sr.Err()
 	})
@@ -418,7 +428,7 @@ func (c *Collection) FindOne(ctx context.Context, filter any, opts ...options.Li
 
 // Drop runs the drop command. A write.
 func (c *Collection) Drop(ctx context.Context, opts ...options.Lister[options.DropCollectionOptions]) error {
-	_, err := run(ctx, c.client, write, "drop", c.ns, func(ctx context.Context) (struct{}, error) {
+	_, err := run(ctx, c.client, WriteOp, "drop", c.ns, func(ctx context.Context) (struct{}, error) {
 		return struct{}{}, c.raw.Drop(ctx, opts...)
 	})
 	return err
@@ -426,7 +436,7 @@ func (c *Collection) Drop(ctx context.Context, opts ...options.Lister[options.Dr
 
 // newCursor runs the opening command and wraps the cursor it returns so the
 // getMore calls that follow are governed as well.
-func newCursor(ctx context.Context, c *Client, k opKind, op, ns string,
+func newCursor(ctx context.Context, c *Client, k OpKind, op, ns string,
 	open func(context.Context) (*mongo.Cursor, error)) (*Cursor, error) {
 	raw, err := run(ctx, c, k, op, ns, open)
 	if err != nil {
@@ -448,12 +458,13 @@ type Cursor struct {
 
 // Next fetches the next document, running a getMore when the current batch
 // is spent. It returns false at the end of the result set or on error; call
-// Err to tell them apart. A getMore is not re-run by the governance layer in
-// practice: the SDK puts a cursor that failed into an error state, so a retry
-// round would only see the same error again — the guard is the timeout, the
-// breaker and the limiter.
+// Err to tell them apart. Never re-run: the SDK puts a cursor that failed
+// into an error state, so a retry round would only read the same error again
+// while costing a round of breaker evidence and retry budget — the guard is
+// the timeout, the breaker and the limiter.
 func (cur *Cursor) Next(ctx context.Context) bool {
-	ok, _ := run(ctx, cur.c, read, "getMore", cur.ns, func(ctx context.Context) (bool, error) {
+	ctx = resilience.NoRetry(ctx)
+	ok, _ := run(ctx, cur.c, ReadOp, "getMore", cur.ns, func(ctx context.Context) (bool, error) {
 		ok := cur.raw.Next(ctx)
 		return ok, cur.raw.Err()
 	})
@@ -461,9 +472,11 @@ func (cur *Cursor) Next(ctx context.Context) bool {
 }
 
 // TryNext fetches the next document if one is buffered, without blocking for
-// a server round trip; it runs a getMore only when the driver chooses to.
+// a server round trip; it runs a getMore only when the driver chooses to. Not
+// re-run, for the reason [Cursor.Next] gives.
 func (cur *Cursor) TryNext(ctx context.Context) bool {
-	ok, _ := run(ctx, cur.c, read, "getMore", cur.ns, func(ctx context.Context) (bool, error) {
+	ctx = resilience.NoRetry(ctx)
+	ok, _ := run(ctx, cur.c, ReadOp, "getMore", cur.ns, func(ctx context.Context) (bool, error) {
 		ok := cur.raw.TryNext(ctx)
 		return ok, cur.raw.Err()
 	})

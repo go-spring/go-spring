@@ -10,6 +10,12 @@ is dependency-free. A rule names the **algorithm** to count with; a [Factory]
 builds the counter for one scope; a [Limiter] is that counter. All counters are
 safe for concurrent use.
 
+Two contract points beyond counting: a provider refuses a policy combination it
+cannot serve when the document is applied ([Provider.Validate]), and a counter
+releases what it holds outside its own memory when its owner drops it
+([Limiter.Close]) — both matter for a backend whose state is process-global or
+lives in a shared store.
+
 ## Algorithms
 
 ### TokenBucket — the default

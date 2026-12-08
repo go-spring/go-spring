@@ -25,6 +25,7 @@ import (
 	"crypto/tls"
 
 	"github.com/gocql/gocql"
+	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance"
 	"go-spring.org/stdlib/errutil"
 )
@@ -44,6 +45,13 @@ import (
 // [governance.Runtime]), which [NewClient] applies while building. Nothing
 // patches the client afterwards.
 //
+// A driver must NOT probe the cluster. Construction is its whole job; the
+// startup probe (Config.Ping) is the starter's lifecycle concern and runs in
+// the bean constructor only AFTER CreateClient has returned the complete
+// client, so it observes a fully assembled identity and governance path. A
+// probe performed here would run before that, and would duplicate the one
+// [HealthCheck] policy the starter and the Actuator indicator share.
+//
 // center is one object rather than a parameter per capability so this interface
 // — which every company driver implements — stays stable as capabilities are
 // added. A driver that has no use for one of its authorities simply ignores it.
@@ -59,16 +67,28 @@ type Driver interface {
 type DefaultDriver struct{}
 
 // CreateClient creates a new Cassandra client based on the provided
-// configuration. It owns full session assembly — hosts, PasswordAuthenticator,
-// consistency level, timeouts, TLS — but not the startup probe, which is the
+// configuration. It owns full session assembly — hosts, proxy address
+// translation, PasswordAuthenticator, consistency level, timeouts, TLS — but
+// not the startup probe, which is the
 // starter's lifecycle concern (see newClient in starter.go). center is handed
 // straight to [NewClient], so the returned client is complete.
 func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error) {
+	// conf.Bind has already validated a bound entry; a hand-built Config
+	// reaches this exported entry without that pass, so the cross-field rules
+	// are checked once here too.
+	if err := c.Validate(); err != nil {
+		return nil, err
+	}
+	hosts, resolve, err := contactPoints(ctx, c, runtime)
+	if err != nil {
+		return nil, err
+	}
 	consistency, err := parseConsistency(c.Consistency)
 	if err != nil {
 		return nil, err
 	}
-	cfg := gocql.NewCluster(c.Hosts...)
+	cfg := gocql.NewCluster(hosts...)
+	cfg.Port = c.Port
 	cfg.Keyspace = c.Keyspace
 	cfg.Consistency = consistency
 	// Query (Timeout) and ConnectTimeout are NOT set here: the gocql driver's
@@ -78,6 +98,31 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *govern
 	cfg.CQLVersion = c.CQLVersion
 	if c.Username != "" {
 		cfg.Authenticator = gocql.PasswordAuthenticator{Username: c.Username, Password: c.Password}
+	}
+	if c.Proxy {
+		// The entry fronts the cluster; every address gocql discovers through
+		// gossip is the cluster's internal one, so the session reaches the
+		// cluster only through the proxy. contactPoints guaranteed exactly one
+		// entry (Config.Validate / the resolved-count check).
+		//
+		// The entry is resolved on every topology refresh, so which source it
+		// came from decides what "live" means: a discovery-routed entry follows
+		// the backend's snapshot, a static one follows DNS. Neither needs the
+		// session rebuilt.
+		var entry proxyEntry
+		if resolve != nil {
+			entry = discoveryProxyEntry(resolve, c.Port)
+		} else {
+			entry, err = staticProxyEntry(hosts[0], c.Port, c.ProxyDNSTTL)
+			if err != nil {
+				return nil, err
+			}
+		}
+		tr, err := newProxyTranslator(ctx, entry, c.ProxyResolveTimeout)
+		if err != nil {
+			return nil, err
+		}
+		cfg.AddressTranslator = tr
 	}
 	if c.TLS.Enabled {
 		cfg.SslOpts = &gocql.SslOptions{
@@ -93,11 +138,72 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *govern
 	}
 	session, err := cfg.CreateSession()
 	if err != nil {
-		return nil, errutil.Explain(err, "cassandra: create session failed for %v", c.Hosts)
+		return nil, errutil.Explain(err, "cassandra: create session failed for %v", hosts)
 	}
 	// NewClient is the only way to build a Client: identity and governance are
-	// both applied here, so the driver returns a client that is complete.
+	// both applied here, so the driver returns a client that is complete. The
+	// resolved contact points replace the configured Hosts so the identity a
+	// hand-built Config derives is the one the session actually runs on.
+	c.Hosts = hosts
 	return NewClient(session, c, runtime), nil
+}
+
+// contactPoints returns the addresses the session is seeded with. The address
+// source is chosen once, at construction: a service-name entry resolves through
+// the discovery backend it cites (mesh mode excepted — the sidecar owns
+// discovery, so Hosts is dialed and ServiceName ignored); otherwise Hosts is
+// used as configured.
+//
+// Resolution is seed resolution, not load balancing: gocql bootstraps the ring
+// from any reachable contact point and owns every later address decision
+// through its topology. Every non-disabled endpoint is passed, so no selection
+// happens here at all; weight and health describe traffic eligibility, which is
+// the driver's business once it has the ring.
+//
+// Two invariants are enforced here because only this function sees the actual
+// set: there is at least one contact point (mesh mode with no Hosts would
+// otherwise surface as a cryptic dial error), and proxy mode has exactly one
+// (the address every discovered node is rewritten to).
+// The returned resolver is non-nil exactly when the entry routes through
+// in-process discovery; it is the live snapshot the proxy translator reads on
+// every topology refresh (see discoveryProxyEntry).
+func contactPoints(ctx context.Context, c Config, runtime *governance.Runtime) ([]string, discovery.Resolver, error) {
+	hosts := c.Hosts
+	var resolve discovery.Resolver
+	if runtime.UsesDiscovery(c.ServiceName) {
+		backend, _ := runtime.Directory.Get(c.Discovery)
+		if backend == nil {
+			if c.Discovery == "" {
+				return nil, nil, errutil.Explain(nil, "cassandra: service-name routes the entry through discovery but no discovery backend is set (set ${discovery} to a discovery backend bean name)")
+			}
+			return nil, nil, errutil.Explain(nil, "cassandra: discovery backend %q not found", c.Discovery)
+		}
+		var err error
+		resolve, err = discovery.NewResolver(ctx, backend, c.ServiceName, c.Scheme)
+		if err != nil {
+			return nil, nil, errutil.Explain(err, "cassandra: resolve service %s", c.ServiceName)
+		}
+		eps, err := resolve(ctx)
+		if err != nil {
+			return nil, nil, errutil.Explain(err, "cassandra: resolve service %s", c.ServiceName)
+		}
+		hosts = make([]string, 0, len(eps))
+		for _, ep := range eps {
+			if !ep.Disabled {
+				hosts = append(hosts, ep.Addr)
+			}
+		}
+		if len(hosts) == 0 {
+			return nil, nil, errutil.Explain(nil, "cassandra: service %s resolved no eligible endpoint", c.ServiceName)
+		}
+	}
+	if len(hosts) == 0 {
+		return nil, nil, errutil.Explain(nil, "cassandra: no contact point: set hosts (mesh mode ignores service-name, so the sidecar address must come from hosts)")
+	}
+	if c.Proxy && len(hosts) != 1 {
+		return nil, nil, errutil.Explain(nil, "cassandra: proxy mode needs exactly one contact point, got %d (several proxy instances converge on one VIP/DNS name)", len(hosts))
+	}
+	return hosts, resolve, nil
 }
 
 // parseConsistency maps the config string onto gocql.Consistency.

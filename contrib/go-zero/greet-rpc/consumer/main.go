@@ -51,8 +51,8 @@ func main() {
 	}()
 
 	// The consumer runs server-less: no HTTP server (disabled in
-	// consumer/conf/app.properties) and no zrpc server (no ServiceRegister
-	// bean), so gs.Run() simply blocks until runTest sends SIGTERM.
+	// consumer/conf/app.properties) and no zrpc server, so gs.Run() simply
+	// blocks until runTest sends SIGTERM.
 	gs.Run()
 }
 

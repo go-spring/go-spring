@@ -57,8 +57,8 @@ func main() {
 	}()
 
 	// The consumer runs server-less: no HTTP server (disabled in
-	// consumer/conf/app.properties) and no kratos server (no ServiceRegister
-	// bean), so gs.Run() simply blocks until runTest sends SIGTERM.
+	// consumer/conf/app.properties) and no kratos server, so gs.Run() simply
+	// blocks until runTest sends SIGTERM.
 	gs.Run()
 }
 
@@ -80,9 +80,13 @@ func runTest(c *Consumer) {
 
 	r := etcd.New(cli)
 
+	// WithBlock makes NewClient wait for the resolver's first watch event, so
+	// the selector already holds the provider's node when SayHello runs; the
+	// one-shot consumer would otherwise race the asynchronous watch.
 	conn, err := khttp.NewClient(ctx,
 		khttp.WithEndpoint("discovery:///"+c.ServiceName),
 		khttp.WithDiscovery(r),
+		khttp.WithBlock(),
 	)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "failed to dial discovered provider: %v\n", err)

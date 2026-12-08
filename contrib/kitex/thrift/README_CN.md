@@ -4,8 +4,8 @@
 
 一个 [Kitex](https://www.cloudwego.io/docs/kitex/) `EchoService` 示例:先用
 `kitex` 脚手架生成,再改造成 Go-Spring 的启动与配置方式 —— 由 `gs.Run()`
-驱动生命周期,handler 作为 IoC bean 注入,监听地址取自
-`conf/app.properties`,而不是写死在 `main()` 里。
+驱动生命周期,应用自己把 Kitex server 导出为绑定好 handler 的
+`gs.Server` bean,监听地址取自 `conf/app.properties`,而不是写死在 `main()` 里。
 
 采用 Kitex 默认的 TTHeader/Thrift 传输,并通过
 `github.com/kitex-contrib/registry-etcd` 接入 **etcd 注册中心**做真实的
@@ -13,7 +13,19 @@
 不知道 provider 的 host:port,而是从同一 etcd 解析出可用地址再发起调用。
 这才是真正的 Kitex 微服务形态,而非早期的无注册中心直连。
 
-这是一个**可运行示例**,并非可复用的 starter 模块。
+这是一个**可运行示例**,并非可复用的 starter 模块。server 生命周期放在可复用的
+[`starter-kitex`](../../../starter/starter-kitex) 组件里——它是一个不注册任何
+bean 的普通库:本应用自己导出 `gs.Server`(`provider/handler.go`),通过传给
+`NewServer` 的 `ServiceRegister` 绑定服务,并用 `server.WithRegistry` 原生接入
+etcd 注册中心。
+[`starter-kitex`](../../../starter/starter-kitex) 组件里——它是一个不注册任何
+bean 的普通库:本应用自己导出 `gs.Server`(`provider/handler.go`),通过传给
+`NewServer` 的 `ServiceRegister` 绑定服务,并用 `server.WithRegistry` 原生接入
+etcd 注册中心。
+[`starter-kitex`](../../../starter/starter-kitex) 组件里——它是一个不注册任何
+bean 的普通库:本应用自己导出 `gs.Server`(`provider/handler.go`),通过传给
+`NewServer` 的 `ServiceRegister` 绑定服务,并用 `server.WithRegistry` 原生接入
+etcd 注册中心。
 
 ## 拓扑
 
@@ -39,11 +51,10 @@ contrib/kitex/thrift/
 ├── idl/echo/...          # Kitex 生成代码(请勿手改)
 ├── idl/kitex_info.yaml      # 重新生成用的元数据
 ├── idl/gen-code.sh          # 从 IDL 重新生成 idl/echo/
-├── provider/handler.go      # EchoServiceImpl,导出为 echo.EchoService bean
-├── provider/server.go       # KitexServer 适配器(gs.Server)+ Config,配置 etcd registry
+├── provider/handler.go      # EchoServiceImpl;把 starter-kitex server 导出为 gs.Server,设置 etcd registry
 ├── provider/main.go         # gs.Run(),长驻并注册到 etcd
 ├── consumer/main.go         # 通过 etcd 发现 provider,调用并断言后退出
-├── conf/app.properties      # provider 配置
+├── conf/app.properties      # provider 配置(${spring.kitex.server})
 ├── docker-compose.yml       # 本地 etcd
 └── scripts/smoke-test.sh    # 冒烟脚本:起 etcd+provider,跑 consumer,自动清理
 ```
@@ -70,15 +81,15 @@ kitex -module go-spring.org/kitex/thrift -service echo idl/echo.thrift
 
 | 关注点   | Kitex 脚手架                            | Go-Spring 版本                                                                        |
 | -------- | --------------------------------------- | ------------------------------------------------------------------------------------- |
-| 启动     | `main()` 中 `svr.Run()` 阻塞            | `KitexServer` 实现 `gs.Server`,由 `gs.Run()` 驱动 Run/Stop                           |
-| handler  | 手动 `new(EchoServiceImpl)`             | `gs.Provide(&EchoServiceImpl{}).Export(gs.As[echo.EchoService]())`                    |
-| 是否启用 | 总是开启                                | 通过 `gs.OnBean` 条件依赖 `echo.EchoService` bean                                     |
+| 启动     | `main()` 中 `svr.Run()` 阻塞            | starter-kitex 的 server 实现 `gs.Server`,由 `gs.Run()` 驱动 Run/Stop                  |
+| handler  | 手动 `new(EchoServiceImpl)`             | 应用的 `ServiceRegister`,传给组件的 `NewServer`                                       |
+| 是否启用 | 总是开启                                | 应用的 `NewServer` 结果导出为 `gs.Server` bean,以 `addr` 为开关                       |
 | 地址     | 写死的默认值                            | 取自 `conf/app.properties` 的 `${spring.kitex.server.addr}`                           |
-| 服务注册 | 无(直连)                              | provider `server.WithRegistry(etcd.NewEtcdRegistry(...))` + `WithServerBasicInfo`     |
+| 服务注册 | 无(直连)                              | 配了 `spring.kitex.provider.registry.etcd` 时由应用传入 `server.WithRegistry(etcd.NewEtcdRegistry(...))` |
 | 服务发现 | consumer `client.WithHostPorts(":8888")`| consumer `client.WithResolver(etcd.NewEtcdResolver(...))`,按服务名从 etcd 解析地址   |
 | 关停     | 进程自持                                | 由 Go-Spring 协调优雅关停(SIGTERM → `Stop()`,注销 etcd 注册)                       |
 
-`provider/server.go` 里的适配器是关键:Kitex 的 `server.Run()` 会绑定监听
+适配器现在位于 `starter-kitex`,而不在本示例里:Kitex 的 `server.Run()` 会绑定监听
 端口、把 provider 注册进 etcd 后永久阻塞,因此将其放到一个仅在
 `sig.TriggerAndWait()` 之后启动的 goroutine 中运行,`Run` 则阻塞在一个 done
 channel 上,由 `Stop()` 关闭它,把控制权交回 Go-Spring 的关停流程。
@@ -104,45 +115,41 @@ consumer 侧只提供 etcd 地址,不提供 provider 地址:它把 provider 注�
 # 关闭内置 HTTP server,provider 只暴露 Kitex 端点。
 spring.http.server.enabled=false
 
-# Kitex 监听地址,经 ${spring.kitex.server} 前缀读取,默认 :8888。
+# Kitex 监听地址,经 ${spring.kitex.server} 前缀读取。必填:server bean 以它为开关。
 spring.kitex.server.addr=:8888
 
 # 注册到 etcd 的服务名,consumer 按同一名字解析。
-spring.kitex.server.service.name=echo
+spring.kitex.server.name=echo
 
-# etcd 注册中心地址,与 docker-compose.yml 一致。
-spring.kitex.server.registry.etcd=127.0.0.1:2379
+# 追加 server.WithCompatibleMiddlewareForUnary,thrift 代码生成的新建 server 里会带它。
+spring.kitex.server.compatible-unary-middleware=true
+
+# etcd 注册中心地址,由 provider 自行读取并传给 Kitex 的 server.WithRegistry。
+# 与 docker-compose.yml 一致。留空则为纯直连 server。
+spring.kitex.provider.registry.etcd=127.0.0.1:2379
 ```
 
 ## 可观测(日志 / trace / metric)
 
-provider 已接入三支柱,全部在 `starter-kitex` 内部接线,仅由
-`provider/conf/app.properties` 驱动——handler 只加了一行携带 ctx 的
-`klog.CtxInfof`。kitex 不像 dubbo-go/go-zero 有一键 "SetUp",所以
-`starter-kitex` 组合了它的原生 [kitex-contrib](https://github.com/kitex-contrib) 组件:
+`starter-kitex` 不带 tracing、metrics,也不桥接 klog:它构建的是裸 server,
+本示例也不再配置三支柱(原有的 `spring.kitex.server.tracing.*` /
+`spring.kitex.server.metrics.*` 配置键已删除)。需要它们的应用通过
+`StarterKitex.NewServer` 的 `server.Option` 参数传入 kitex-contrib 的 suite,
+例如 `obs-opentelemetry` 的 `server.WithSuite(tracing.NewServerSuite(...))`。
 
-| 支柱   | 机制 | 后端 |
-| ------ | ---- | ---- |
-| Trace  | `obs-opentelemetry` 的 `tracing.NewServerSuite()` → OTLP/gRPC | Jaeger(`:16686`,collector `:4317`) |
-| Metric | `monitor-prometheus` server tracer,进程自曝抓取端点 | Prometheus(`:9099`,抓取 provider `:9090`) |
-| Log    | `klog` 由 `obs-opentelemetry` logrus 适配器承接(JSON + `trace_id`/`span_id`) | 文件 → Promtail → Loki(`:3100`) |
-
-仅 **provider** 埋点,consumer 保持裸客户端。OTel meter 已关闭,指标只走
-Prometheus(不重复采集)。
-
-`docker-compose.yml` 会同时起 etcd 与 Jaeger、Prometheus、Loki、Promtail。
-跑完 provider + consumer(或冒烟脚本)后逐一核对:
-
-- **Trace** —— Jaeger UI <http://127.0.0.1:16686>,服务 `echo`,查看 `Echo` span。
-- **Metric** —— Prometheus UI <http://127.0.0.1:9099>(如查询 `kitex_server_throughput`),或 `curl 127.0.0.1:9090/metrics`。
-- **Log** —— `logs/provider.log` 为 JSON 且带 `trace_id`/`span_id`;经 Loki `127.0.0.1:3100` 查询。
+唯一保留的落地点是 go-spring 的 root `FileLogger`:应用自身的 go-spring 日志
+以 JSON 写入 `logs/provider.log`(需先创建 `logs/` 目录,`scripts/smoke-test.sh`
+会创建)。Kitex 的 `klog` 保持默认的 stderr logger。`docker-compose.yml` 仍
+带着 Jaeger、Prometheus、Loki、Promtail,供接了 suite 的应用使用;本示例
+按现状不会向它们导出任何数据。
 
 ## 运行
 
-先起注册中心与可观测后端:
+先起注册中心(并创建 root `FileLogger` 要写入的日志目录):
 
 ```bash
 docker compose up -d      # 或 docker-compose up -d
+mkdir -p logs
 ```
 
 终端 A —— 启动 provider(长驻,注册进 etcd):

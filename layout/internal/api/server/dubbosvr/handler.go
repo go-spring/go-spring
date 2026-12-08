@@ -1,5 +1,6 @@
 // Package dubbosvr wires Dubbo (triple) controllers into a single composed
-// controller and registers it as the triple service handler bean.
+// controller and registers it. NewServer (see dubbosvr.go) injects the
+// controller by its own type and registers it on the Dubbo server.
 package dubbosvr
 
 import (
@@ -12,9 +13,8 @@ import (
 )
 
 func init() {
-	// Provide the composed controller and export it as the triple service
-	// handler. dubbosvr.NewServer depends on this interface, so the Condition
-	// on the server bean triggers registration only after the handler exists.
+	// Register the composed controller as a bean, exported as the triple
+	// service handler as well.
 	gs.Provide(&GS_PROJECT_NAMEController{}).
 		Export(gs.As[triple.GS_PROJECT_NAMEServiceHandler]())
 }

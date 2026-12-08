@@ -14,6 +14,11 @@
  * limitations under the License.
  */
 
+// The provider is a long-lived process: gs.Run() starts the kratos HTTP server
+// exported in provider/handler.go, which publishes itself into etcd and
+// blocks until it receives SIGTERM/SIGINT. Discovery and the RPC call live in
+// the consumer.
+
 package main
 
 import (
@@ -23,22 +28,16 @@ import (
 	"runtime"
 
 	"go-spring.org/spring/gs"
-	_ "go-spring.org/starter-kratos/http"
 )
 
-// The provider is a long-lived process: gs.Run() starts the kratos HTTP server
-// contributed by starter-kratos/http, which publishes itself into etcd and
-// blocks until it receives SIGTERM/SIGINT. Discovery and the RPC call live in
-// the consumer.
 func main() {
 	_ = os.Unsetenv("_")
 	_ = os.Unsetenv("TERM")
 	_ = os.Unsetenv("TERM_SESSION_ID")
 
-	// The built-in HTTP server is disabled via provider/conf/app.properties; the
-	// only server gs.Run() starts is the kratos HTTP transport from
-	// starter-kratos/http, materialized because handler.go supplies a
-	// ServiceRegister bean.
+	// The built-in HTTP server is disabled via provider/conf/app.properties;
+	// the only server gs.Run() starts is the kratos HTTP server exported
+	// in provider/handler.go.
 	gs.Run()
 }
 

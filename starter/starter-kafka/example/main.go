@@ -34,7 +34,8 @@ import (
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-actuator"
-	_ "go-spring.org/starter-kafka"
+	_ "go-spring.org/starter-kafka/consumer"
+	_ "go-spring.org/starter-kafka/producer"
 	_ "go-spring.org/starter-otel"
 	otelsmoke "go-spring.org/starter-otel/smoke"
 )

@@ -12,7 +12,7 @@
       "items": {
         "type": "string"
       },
-      "minItems": 0,
+      "minItems": 1,
       "type": "array"
     },
     "app-name": {
@@ -42,7 +42,8 @@
     }
   },
   "required": [
-    "app-name"
+    "app-name",
+    "admin-addresses"
   ],
   "title": "spring.xxljob",
   "type": "object"

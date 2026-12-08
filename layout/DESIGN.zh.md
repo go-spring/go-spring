@@ -39,8 +39,9 @@ feature 裁剪、按占位符替换后生成用户项目的源模板。
   - **`idl/` 目录用 dash 分隔框架与协议**：`idl/goframe-grpc`、
     `idl/kitex-thrift`、`idl/kratos-ws`。`idl/` 不是 Go 包目录（真正的
     Go 代码在 `pb/`、`kitex_gen/` 子目录），所以 dash 可用又更易读。
-  - **server 包目录保持 Go 惯用连写 + `svr` 后缀**：`goframegrpcsvr`、
-    `kitexthriftsvr`、`kratoswssvr`。Go 包名不能含 dash。
+  - **server 包目录用 `<框架>-<协议>svr`，带 dash + `svr` 后缀**：`goframe-grpcsvr`、
+    `kitex-thriftsvr`、`kratos-wssvr`。目录里的 Go *包名*不能含 dash，用下划线
+    （`kratos_wssvr`）；`gs/gs/cmd/feature/features.json` 里必须写真实目录名。
   - **单协议框架不带协议后缀**：trpc 只有一种协议，就叫 `idl/trpc` +
     `trpcsvr`，不写 `trpc-xxx`。
   - **多协议框架必须拆分**：kitex 拆成 `kitex-thrift` + `kitex-grpc`，

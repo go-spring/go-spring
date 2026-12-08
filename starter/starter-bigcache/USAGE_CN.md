@@ -206,14 +206,14 @@ gs.Run()
   │                        进程级，每进程只解析一次，走 singleton.Singleton
   │                        ——第一个被构造的 cache 为之后所有 cache 绑定这套仪器
   │                      把本实例的统计注册到共享 gauge 上，标签 instance=<name>
-  │             链头成为嵌入的 InnerCache；Client 保留原生实例
-  │             作为只读把手
+  │             链头成为 Cache 的私有链（SetCacheWrapper 安装）；Client 保留
+  │             原生实例作为只读把手
   │    ctor 返回即 bean 完备：没有 Init 步骤；之后唯一允许触碰这个 cache 的
-  │    是接流量前在链头外再包一层自定义层。
+  │    是接流量前用 SetCacheWrapper 在链头外包一层自定义层。
   ├─（可选）*cache.Cache bean "bigcache:<name>"               [starter.go:61]
   │    惰性——无人注入则不实例化
   ├─ 就绪：所有根可达 bean 构造完毕后应用就绪
-  └─ 停机：(*Cache).Close = InnerCache.Release(true)       [client.go:241]
+  └─ 停机：(*Cache).Close = chain.Release(true)       [client.go:241]
        ObsCache.Release → obs.close() → reg.Unregister()  （gauge 不再上报）
        标记继续下传 → RawCache.Release(true) → client.Close()
        （停止后台淘汰 goroutine）

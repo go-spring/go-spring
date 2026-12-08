@@ -193,15 +193,37 @@ func (m *Manager) Wrap(service string, next chain.Executor, def TimeoutRetry) *E
 	return e
 }
 
-// Close drops this executor from its manager's registration table and closes the
-// part of the chain it owns. It runs at destroy, after the source loops have
-// stopped, so a later push cannot reach this shell.
+// Close drops this executor from its manager's registration table, releases its
+// counters and closes the part of the chain it owns. It runs at destroy, after
+// the source loops have stopped, so a later push cannot reach this shell.
 func (e *Executor) Close() error {
 	delete(e.mgr.executors, e)
+	e.closeLimiters()
 	if e.next == nil {
 		return nil
 	}
 	return e.next.Close()
+}
+
+// closeLimiters releases every counter this executor built. It is separate from
+// Close because the manager also calls it at destroy, where the executor's
+// CHAIN is not the manager's to close.
+func (e *Executor) closeLimiters() {
+	var dropped []ratelimit.Limiter
+	e.mu.Lock()
+	e.localLimiters.Range(func(k, v any) bool {
+		if entry, ok := v.(*limiterEntry); ok {
+			dropped = append(dropped, entry.limiter)
+		}
+		e.localLimiters.Delete(k)
+		return true
+	})
+	e.mu.Unlock()
+	// Close outside the lock: releasing a backend counter may take its own
+	// locks.
+	for _, l := range dropped {
+		_ = l.Close()
+	}
 }
 
 // planFor answers, for ONE call, which policy applies, which state handles
@@ -326,18 +348,26 @@ func (e *Executor) rateLimiter(key string, r RateLimitRule) ratelimit.Limiter {
 	}
 	entry := &limiterEntry{kind: kind, limiter: lim}
 	actual, _ := e.localLimiters.LoadOrStore(key, entry)
-	if old, ok := actual.(*limiterEntry); ok && old.kind != kind {
-		e.localLimiters.Store(key, entry)
-		return lim
+	current := actual.(*limiterEntry)
+	if current.kind == kind {
+		// A concurrent caller installed a counter of this kind first; ours was
+		// never charged, so release it instead of leaking it.
+		if actual != entry {
+			_ = lim.Close()
+		}
+		return current.limiter
 	}
-	return actual.(*limiterEntry).limiter
+	e.localLimiters.Store(key, entry)
+	_ = current.limiter.Close() // the superseded kind is retired with its state
+	return lim
 }
 
 // deleteUnusedLimiters drops counters whose keys the label no longer resolves to
-// under s — one key per rule naming it. It is idempotent and never touches an
-// active key, so a push that changes nothing leaves every live budget counting.
-// A call that already holds a dropped counter keeps using it until it returns;
-// the next call rebuilds a fresh one if the key is active again.
+// under s — one key per rule naming it — and releases what they hold. It is
+// idempotent and never touches an active key, so a push that changes nothing
+// leaves every live budget counting. A call that already holds a dropped
+// counter keeps using it until it returns; the next call rebuilds a fresh one
+// if the key is active again.
 func (e *Executor) deleteUnusedLimiters(s RateLimitSettings) {
 	active := make(map[string]struct{})
 	for i := range s.Services {
@@ -350,14 +380,21 @@ func (e *Executor) deleteUnusedLimiters(s RateLimitSettings) {
 		}
 		break // first group naming the label wins, as in findRule
 	}
+	var dropped []ratelimit.Limiter
 	e.mu.Lock()
-	defer e.mu.Unlock()
-	e.localLimiters.Range(func(k, _ any) bool {
+	e.localLimiters.Range(func(k, v any) bool {
 		if _, ok := active[k.(string)]; !ok {
+			if entry, ok := v.(*limiterEntry); ok {
+				dropped = append(dropped, entry.limiter)
+			}
 			e.localLimiters.Delete(k)
 		}
 		return true
 	})
+	e.mu.Unlock()
+	for _, l := range dropped {
+		_ = l.Close()
+	}
 }
 
 // retryBudget returns the label-level retry budget, rebuilt only when the
@@ -410,6 +447,13 @@ func refusedRound(rec *chain.Recorder, err error, timeout, connect time.Duration
 // It is the only outward seam. Everything it touches is either per-composition
 // (next) or per-label state held by the executor itself.
 func (e *Executor) Execute(ctx context.Context, op chain.Operation, rec *chain.Recorder, fn chain.RoundFunc) error {
+	// The executor was built for one label, so a call that leaves its target
+	// unstated is matched against that label — the fallback
+	// [chain.Operation.Service] documents. Adapters that know the target set it
+	// themselves; a direct caller need not.
+	if op.Service == "" {
+		op.Service = e.service
+	}
 	plan := e.planFor(op)
 
 	// One deadline bounds every round and the backoff between them; it only

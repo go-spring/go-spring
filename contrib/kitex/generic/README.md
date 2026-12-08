@@ -37,7 +37,13 @@ Real-world use cases: API gateways proxying REST/JSON to internal Thrift
 services, admin/ops tools that must call arbitrary services without a rebuild,
 integration test harnesses, and cross-language bridges.
 
-This is a runnable example, **not** a reusable starter module.
+This is a runnable example, **not** a reusable starter module. The server
+lifecycle lives in the reusable
+[`starter-kitex`](../../../starter/starter-kitex) component, a plain library
+that registers no bean: this application exports the `gs.Server` itself
+(`provider/handler.go`), binds its service through the `ServiceRegister` it
+passes to `NewServer` and installs the etcd registry natively through
+`server.WithRegistry`.
 
 ## Topology
 
@@ -64,8 +70,7 @@ contrib/kitex/generic/
 ├── idl/echo/...          # Kitex-generated code (used by the PROVIDER only)
 ├── idl/kitex_info.yaml      # metadata for re-generation
 ├── idl/gen-code.sh          # regenerates idl/echo/ from the IDL
-├── provider/handler.go      # EchoServiceImpl (identical to ../thrift)
-├── provider/server.go       # KitexServer adapter (gs.Server) + Config
+├── provider/handler.go      # EchoServiceImpl; exports the starter-kitex server as gs.Server, sets the etcd registry
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
 ├── consumer/main.go         # NO idl/echo import; JSON generic invocation
 ├── conf/app.properties      # provider config (port :8890, service `echo-generic`)
@@ -80,54 +85,51 @@ both run from the module root where that path resolves.
 ## Configuration
 
 ```properties
-# The built-in HTTP server is disabled so the provider exposes only Kitex.
+# Disable the built-in HTTP server; the provider exposes only Kitex.
 spring.http.server.enabled=false
 
 # Bind port 8890 (not 8888 used by thrift/protobuf) so all three subprojects
-# can run side by side.
+# can run side by side. Required: the server bean is gated on the address.
 spring.kitex.server.addr=:8890
 
 # Service name registered into etcd; consumer resolves by the same name.
 # `echo-generic` keeps it distinct from the siblings' `echo` in a shared registry.
-spring.kitex.server.service.name=echo-generic
+spring.kitex.server.name=echo-generic
 
-# etcd registry address; matches docker-compose.yml.
-spring.kitex.server.registry.etcd=127.0.0.1:2379
+# Generic invocation still speaks the standard Thrift wire format, so the server
+# needs the same unary-compatible middleware as the thrift sibling.
+spring.kitex.server.compatible-unary-middleware=true
+
+# etcd registry address; read by the provider itself and passed to Kitex's
+# server.WithRegistry. Matches docker-compose.yml. Leave empty for a plain
+# server clients dial directly.
+spring.kitex.provider.registry.etcd=127.0.0.1:2379
 ```
 
 ## Observability (log / trace / metric)
 
-The provider is instrumented for the three pillars, all wired inside
-`starter-kitex` and driven purely from `provider/conf/app.properties` — the
-handler only adds a context-aware `klog.CtxInfof` line. Kitex has no single
-"SetUp" like dubbo-go/go-zero, so `starter-kitex` composes its native
-[kitex-contrib](https://github.com/kitex-contrib) pieces:
+`starter-kitex` ships no tracing, metrics or klog bridge: the server it builds
+is bare, and this example no longer configures the three pillars (the former
+`spring.kitex.server.tracing.*` / `spring.kitex.server.metrics.*` keys are
+gone). An application that means them passes the kitex-contrib suites through
+the `server.Option` arguments of `StarterKitex.NewServer`, for example
+`server.WithSuite(tracing.NewServerSuite(...))` from `obs-opentelemetry`.
 
-| Pillar | Mechanism | Backend |
-| ------ | --------- | ------- |
-| Trace  | `obs-opentelemetry` `tracing.NewServerSuite()` → OTLP/gRPC | Jaeger (`:16686`, collector `:4317`) |
-| Metric | `monitor-prometheus` server tracer, self-hosted scrape endpoint | Prometheus (`:9099`, scrapes provider `:9090`) |
-| Log    | `klog` backed by the `obs-opentelemetry` logrus adapter (JSON + `trace_id`/`span_id`) | file → Promtail → Loki (`:3100`) |
-
-Only the **provider** is instrumented; the generic JSON consumer stays a bare
-client. Because instrumentation lives on the standard server side, the provider
-is observed identically no matter that the client calls it generically. The
-OTel meter is disabled so metrics flow solely through Prometheus (no duplicate
-pipeline).
-
-`docker-compose.yml` brings up etcd plus Jaeger, Prometheus, Loki and Promtail.
-After running the provider + consumer (or the smoke test), verify each pillar:
-
-- **Trace** — Jaeger UI <http://127.0.0.1:16686>, service `echo-generic`, look for the `Echo` span.
-- **Metric** — Prometheus UI <http://127.0.0.1:9099> (query e.g. `kitex_server_throughput`), or `curl 127.0.0.1:9090/metrics`.
-- **Log** — `logs/provider.log` holds JSON lines carrying `trace_id`/`span_id`; query them via Loki at `127.0.0.1:3100`.
+The only sink kept is go-spring's root `FileLogger`: the application's own
+go-spring log lines are written as JSON to `logs/provider.log` (create the
+`logs/` directory first; `scripts/smoke-test.sh` does). Kitex's `klog` keeps
+its default stderr logger. `docker-compose.yml` still carries the Jaeger,
+Prometheus, Loki and Promtail services for an application that wires the
+suites in; nothing is exported to them by this example as shipped.
 
 ## Run
 
-Bring up the registry and observability backends first:
+Bring up the registry first (and create the log directory the root
+`FileLogger` writes to):
 
 ```bash
 docker compose up -d      # or docker-compose up -d
+mkdir -p logs
 ```
 
 Terminal A — start the provider (long-lived, registers into etcd):

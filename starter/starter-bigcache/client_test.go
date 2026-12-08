@@ -115,11 +115,13 @@ func TestDelegations(t *testing.T) {
 // wraps the head it found — keeping the observation layer under it — and the
 // command surface then runs through it. The layer here rewrites keys, which is
 // exactly the kind of behavior change no bigcache hook could express.
-func TestInnerChainReorganize(t *testing.T) {
+func TestCacheWrapperReorganize(t *testing.T) {
 	c := newTestCache(t, "hot") // holds k=v
 	defer func() { _ = c.Close() }()
 
-	c.InnerCache = prefixLayer{InnerCache: c.InnerCache, prefix: "app:"}
+	c.SetCacheWrapper(func(head InnerCache) InnerCache {
+		return prefixLayer{InnerCache: head, prefix: "app:"}
+	})
 
 	// The old key is invisible through the layer; the prefixed one is not.
 	if _, err := c.Get(context.Background(), "k"); !errors.Is(err, bigcache.ErrEntryNotFound) {
@@ -134,35 +136,6 @@ func TestInnerChainReorganize(t *testing.T) {
 	// The raw cache sees the prefixed key, proving the layer sits over it.
 	if c.Len() != 2 {
 		t.Fatalf("Len = %d, want 2 (k and app:k)", c.Len())
-	}
-}
-
-// TestInnerChainExternalRebuild pins the full outside-the-package rebuild
-// protocol: shallow-close the old head (the reporting goes, the instance
-// stays), build the new chain over the same instance layer with a custom layer
-// in the middle, and take over Inner.
-func TestInnerChainExternalRebuild(t *testing.T) {
-	c := newTestCache(t, "hot") // holds k=v
-	defer func() { _ = c.Close() }()
-
-	if err := c.InnerCache.Release(false); err != nil {
-		t.Fatalf("shallow close: %v", err)
-	}
-	raw := NewRawCache(c.client)
-	obs, err := NewObsCache(&prefixLayer{InnerCache: raw, prefix: "app:"}, c.client, "hot")
-	if err != nil {
-		t.Fatalf("NewObsCache: %v", err)
-	}
-	c.InnerCache = obs
-
-	if _, err := c.Get(context.Background(), "k"); !errors.Is(err, bigcache.ErrEntryNotFound) {
-		t.Fatalf("Get(k) = %v, want miss under the rewritten namespace", err)
-	}
-	if err := c.Set(context.Background(), "k", []byte("v")); err != nil {
-		t.Fatalf("Set: %v", err)
-	}
-	if b, err := c.Get(context.Background(), "k"); err != nil || string(b) != "v" {
-		t.Fatalf("Get(k) = %q, %v; want \"v\" in the rewritten namespace", b, err)
 	}
 }
 

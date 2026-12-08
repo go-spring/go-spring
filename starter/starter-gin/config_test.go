@@ -18,35 +18,66 @@ package StarterGin
 
 import (
 	"testing"
+	"time"
 
+	"github.com/gin-gonic/gin"
+	"go-spring.org/cloud/security"
 	"go-spring.org/spring/conf"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
 )
 
-// PayloadConfig.Limit feeds bufutil.NewLimitedBuffer per request; the expr tag
-// must reject bad values at startup instead of letting them surface as a
-// per-request panic (negative) or a silently disabled capture (zero).
-func TestPayloadConfig_LimitValidatedAtBind(t *testing.T) {
-	bind := func(limit any) error {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
-			"limit": limit,
-		}))
-		var c PayloadConfig
-		return conf.Bind(p, &c)
-	}
+// TestConfigDefaults pins the "only addr is required" contract: a minimal
+// block binds and every omitted key lands on its documented default. Every key
+// is spelled out so a mistyped tag is caught here rather than in production.
+func TestConfigDefaults(t *testing.T) {
+	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		"addr": "127.0.0.1:8000",
+	}))
+	var c Config
+	assert.That(t, conf.Bind(p, &c)).Nil()
+	assert.String(t, c.Addr).Equal("127.0.0.1:8000")
+	assert.Number(t, c.ReadTimeout).Equal(time.Second * 5)
+	assert.Number(t, c.WriteTimeout).Equal(time.Second * 5)
+	assert.Number(t, c.IdleTimeout).Equal(time.Second * 60)
+	assert.That(t, c.TLS.Enabled).False()
+}
 
-	t.Run("negative limit fails at bind", func(t *testing.T) {
-		err := bind(-1)
-		assert.Error(t, err).Matches("expr.*\\$ > 0")
-	})
+// TestConfigOverrides binds every key to a non-default value.
+func TestConfigOverrides(t *testing.T) {
+	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		"addr":          ":9000",
+		"read-timeout":  "3s",
+		"write-timeout": "4s",
+		"idle-timeout":  "7s",
+		"tls.enabled":   "true",
+		"tls.cert-file": "/cert.pem",
+		"tls.key-file":  "/key.pem",
+		"tls.ca-file":   "/ca.pem",
+	}))
+	var c Config
+	assert.That(t, conf.Bind(p, &c)).Nil()
+	assert.String(t, c.Addr).Equal(":9000")
+	assert.Number(t, c.ReadTimeout).Equal(time.Second * 3)
+	assert.Number(t, c.WriteTimeout).Equal(time.Second * 4)
+	assert.Number(t, c.IdleTimeout).Equal(time.Second * 7)
+	assert.That(t, c.TLS.Enabled).True()
+	assert.String(t, c.TLS.CertFile).Equal("/cert.pem")
+	assert.String(t, c.TLS.KeyFile).Equal("/key.pem")
+	assert.String(t, c.TLS.CAFile).Equal("/ca.pem")
+}
 
-	t.Run("zero limit fails at bind", func(t *testing.T) {
-		err := bind(0)
-		assert.Error(t, err).Matches("expr.*\\$ > 0")
-	})
+// TestConfigAddrRequired: an empty block fails at bind, so a server can never
+// come up on an address nobody configured.
+func TestConfigAddrRequired(t *testing.T) {
+	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{}))
+	var c Config
+	assert.Error(t, conf.Bind(p, &c)).Matches("addr")
+}
 
-	t.Run("positive limit binds", func(t *testing.T) {
-		assert.That(t, bind(1024)).Nil()
-	})
+// TestNewServerTLSMisconfigured: TLS enabled without a readable pair fails at
+// construction, not on the first request.
+func TestNewServerTLSMisconfigured(t *testing.T) {
+	_, err := NewServer(Config{Addr: "127.0.0.1:0", TLS: security.TLSConfig{Enabled: true}}, func(e *gin.Engine) {})
+	assert.Error(t, err).Matches("gin: build TLS")
 }

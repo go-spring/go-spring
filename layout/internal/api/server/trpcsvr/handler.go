@@ -1,5 +1,6 @@
-// Package trpcsvr wires tRPC handlers into a single controller and registers it
-// as the pb.GS_PROJECT_NAMEService bean the server adapter depends on.
+// Package trpcsvr wires tRPC handlers into a single controller and registers
+// it. NewServer (see trpcsvr.go) injects the controller by its own type and
+// registers it on the tRPC server.
 package trpcsvr
 
 import (
@@ -12,8 +13,8 @@ import (
 )
 
 func init() {
-	// Export the composed controller as the generated tRPC service interface so
-	// the server adapter can register it against the trpc server in Run().
+	// Register the composed controller as a bean, exported as the generated
+	// tRPC service interface as well.
 	gs.Provide(&GS_PROJECT_NAMEController{}).Export(gs.As[pb.GS_PROJECT_NAMEService]())
 }
 

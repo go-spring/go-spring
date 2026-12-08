@@ -6,9 +6,9 @@
 PostgreSQL 连接串语义属于 [pgx](https://github.com/jackc/pgx/blob/master/connstring.go)
 （libpq 兼容，含 `sslmode`）**——本文只写绑定面与 go-spring 的增量（装配、服务发现、TLS、可观测、健康检查）。
 
-**激活条件**：`spring.gorm.postgres.<name>` 下每个条目对应一个 client bean（名为 `postgres.<name>`；对
-`spring.gorm.postgres` 做 OnProperty 前缀检查）。前缀即方言，每个条目就是一个实例，无需 `backend`
-判别字段。没有 `enabled` 开关。共享部分（wrapper 生命周期、
+**激活条件**：`spring.gorm.<name>` 下每个条目对应一个 client bean（名为 `<name>`；对
+`spring.gorm` 做 OnProperty 前缀检查）。条目的 `backend` 指名本方言；指向其他后端的条目由各自的
+starter 认领。没有 `enabled` 开关。共享部分（wrapper 生命周期、
 连接池、observe 插件链、健康检查、`UseDBCustomizer`、10 个 `Common` key）见
 [starter-gorm 的 USAGE](../starter-gorm/USAGE_CN.md)，此处不再重复。
 
@@ -74,7 +74,7 @@ import (
 )
 
 type Service struct {
-    DB *gormcore.DB `autowire:"postgres.primary"`
+    DB *gormcore.DB `autowire:"primary"`
 }
 
 func NewService() *Service { return &Service{} }
@@ -91,21 +91,22 @@ func (s *Service) Init() error { // gs InitMethod：建表 + 冒烟查询
 
 ```properties
 # --- primary：固定 host ---------------------------------------------------------
-spring.gorm.postgres.primary.host=127.0.0.1
-spring.gorm.postgres.primary.port=5432
-spring.gorm.postgres.primary.user=postgres
-spring.gorm.postgres.primary.password=123456
-spring.gorm.postgres.primary.db=test
-spring.gorm.postgres.primary.sslmode=disable      # 冒烟库为明文
-spring.gorm.postgres.primary.max-open-conns=10
-spring.gorm.postgres.primary.max-idle-conns=5
-spring.gorm.postgres.primary.conn-max-lifetime=30m
-spring.gorm.postgres.primary.slow-threshold=200ms
+spring.gorm.primary.backend=postgres
+spring.gorm.primary.host=127.0.0.1
+spring.gorm.primary.port=5432
+spring.gorm.primary.user=postgres
+spring.gorm.primary.password=123456
+spring.gorm.primary.db=test
+spring.gorm.primary.sslmode=disable      # 冒烟库为明文
+spring.gorm.primary.max-open-conns=10
+spring.gorm.primary.max-idle-conns=5
+spring.gorm.primary.conn-max-lifetime=30m
+spring.gorm.primary.slow-threshold=200ms
 # TLS 走 sslmode + 证书文件（注释态；见 §3）：
-# spring.gorm.postgres.primary.sslmode=verify-full
-# spring.gorm.postgres.primary.sslrootcert=/path/ca.pem
-# spring.gorm.postgres.primary.sslcert=/path/client-cert.pem
-# spring.gorm.postgres.primary.sslkey=/path/client-key.pem
+# spring.gorm.primary.sslmode=verify-full
+# spring.gorm.primary.sslrootcert=/path/ca.pem
+# spring.gorm.primary.sslcert=/path/client-cert.pem
+# spring.gorm.primary.sslkey=/path/client-key.pem
 
 # --- actuator（聚合 gorm:postgres:<name> 指示器）--------------------------------
 spring.actuator.addr=:9370
@@ -139,22 +140,23 @@ curl -s '127.0.0.1:16686/api/traces?service=demo&limit=1' | grep '"data":\['
 
 ```
 import starter-gorm-postgres
-  └─ init: gs.Module(gs.OnProperty("spring.gorm.postgres"), ...)   —— 注册在 starter.go
+  └─ init: gs.Module(gs.OnProperty("spring.gorm"), ...)   —— 注册在 starter.go
 gs.Run()
-  ├─ OnProperty("spring.gorm.postgres") 命中；conf.BindEach 逐条绑定，为每个 <name> 绑定一份 Config
+  ├─ OnProperty("spring.gorm") 命中；conf.BindByBackend 绑定 backend 指向本方言的条目，为每个 <name> 绑定一份 Config
   ├─ 每实例：build(ctx, c)
   │    ├─ host/service-name 存在性检查（必须设其一）
   │    ├─ DSN(): "host=.. port=.. user=.. password=.. dbname=.. sslmode=.."（+ 可选段）
-  │    └─ 服务发现（设了 service-name 且 mesh 关闭）：先 pgx.ParseConfig(DSN)，再把 pgx
-  │         DialFunc 替换为基于 round-robin pick pool 的拨号闭包；直连模式直接用 DSN
-  ├─ gormcore.NewDB：gormcore.Open：gorm.Open -> ApplyPool（连接池旋钮）
+  │    └─ 服务发现（设了 service-name 且 mesh 关闭）：构建受治理的 loadbalance chain + resolver，
+  │         取首个存活端点作为 SEED，在其 DSN 上 pgx.ParseConfig 一次，并把 OpenEndpoint(addr)
+  │         交给 gormcore（每个端点一份配置拷贝 + stdlib.OpenDB；DialFunc 只承载本轮 connect 预算）
+  ├─ gormcore.NewDB：gormcore.Open：在 seed 上 gorm.Open -> ApplyPool（连接池旋钮）
   │    -> ApplyDBCustomizers -> observe 插件（db.system=postgresql）
   │       -> 治理：资源 "gorm:postgresql:<host|service-name>" 的 resilience/fault executor 回调
   │       -> *DB
   ├─ ping 时启动探测：gormcore.HealthCheck（受 ping-timeout 约束）
-  ├─ Provide *DB .Name(postgres.<entry>).Destroy((*DB).Destroy)
+  ├─ Provide *DB .Name(<entry>).Destroy((*DB).Destroy)
   ├─ 健康指示器 "gorm:postgres:<name>" 以 health.Indicator 导出
-  └─ DB.Destroy（SIGTERM）：关 executor -> 停发现 watch -> 关连接池
+  └─ DB.Destroy（SIGTERM）：关 executor -> 关闭所有端点池
 ```
 
 **一次查询逐层走读**（引入 starter-otel）：
@@ -162,21 +164,19 @@ gs.Run()
 声明本次操作（名称、`db.system=postgresql`、`db.operation`、SQL）→ resilience 回调包裹 processor
 并发射信号：call span（`db.system=postgresql`）、call 级 `db.client.operation.duration`、
 attempt 级 `db.client.attempt.duration`、`db.client.active_requests`，以及那一条访问日志
-（级别来自 wrapper 的 `observability` 字段，默认 `brief`）→ database/sql 取池内连接
-（发现模式下新物理连接经替换后的 pgx `DialFunc` 拨号）→ pgx 执行。
+（级别来自 wrapper 的 `observability` 字段，默认 `brief`）→ 路由 ConnPool 读取本轮选中的
+peer，并从**该端点自己的** `*sql.DB` 取连接（重试重新选点，可能落到另一个端点池）→ pgx 执行。
 
-**为什么用 pgx `DialFunc` 而非改写 DSN**：与 mysql 驱动（自定义拨号 network 名）不同，pgx
-直接在解析后的配置上暴露拨号钩子。`build` 调一次 `pgx.ParseConfig`，然后把 `DialFunc` 换成
-忽略 network/addr 参数、经 round-robin pool 选端点走 TCP 拨号的闭包。推论：发现模式下
-`host`/`port` 不会到达网络，但**必须能解析为合法 pgx DSN**——`ParseConfig` 在替换之前运行，
-因此 `port` 非数字或越界会让 build 失败，尽管该值永远不会被拨号。（example 用
-`host=0.0.0.0 port=5432` 作占位。）
+**为什么每个端点一个池**：`database/sql` 自己决定一条语句用哪条物理连接，单池无法按轮遵守
+地址。starter 只解析一次 pgx 配置（在 seed 端点 DSN 上），然后为每个发现的 `host:port` 用
+替换了 `Host`/`Port` 的配置拷贝各开一个 `*sql.DB`（`stdlib.OpenDB`）。发现模式下配置的
+`host`/`port` 被 seed 替换，不必是真实地址；seed 本身必须可达，因为 gorm 在它上面打开并 ping。
 
 ---
 
 ## 3. 逐 key 行为参考
 
-`spring.gorm.postgres.<name>.*` 下的 PostgreSQL 专有 key（10 个共享 `Common` key 见
+`spring.gorm.<name>.*` 下的 PostgreSQL 专有 key（10 个共享 `Common` key 见
 [starter-gorm 的 USAGE](../starter-gorm/USAGE_CN.md)）：
 
 | Key | 类型 | 默认 | 行为 / 联动 | 配错后果 |
@@ -227,7 +227,7 @@ curl -s 127.0.0.1:9464/metrics | grep db_client_operation_duration
 复刻 mysql starter 的演练（其 USAGE §4.3）：加一个 `service-name=postgres-cluster` 的实例 +
 etcd discovery 后端；注册 `/services/postgres-cluster/<id>` key，值为
 `{"service_name":"postgres-cluster","addr":"host:5432"}`；`etcdctl del` 删掉一个 key → watch
-推送新快照 → 新物理连接（受 `conn-max-lifetime` 约束）只拨幸存者。演练中用
+推送新快照 → 下一轮选到幸存者并在其池上执行，离开端点的池被路由层回收。演练中用
 `SELECT inet_server_addr()` 区分落到哪台服务端。
 
 ---

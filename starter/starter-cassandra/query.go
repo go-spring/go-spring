@@ -14,14 +14,21 @@
  * limitations under the License.
  */
 
-// query.go is the "command seam" concept of this starter: the guarded *Query
-// builder every Client.Query/Client.Bind call returns, hollowed into a
-// per-query chain. gocql exposes no reject-capable middleware (QueryObserver
-// only watches), so the chain is the only seam: the guarded layer builds each
-// terminal call's statement identity and runs it under the resilience executor
-// (the operation is passed explicitly to the executor, not carried on the
-// context), and the adapter layer executes the builder's current *gocql.Query.
-// A custom layer may wrap the chain head to modify what a statement does.
+// query.go is the "command seam" concept of this starter: the [Query] handle
+// every Client.Query/Client.Bind call returns, the per-statement chain behind
+// it, and the two layers that chain is made of.
+//
+// gocql exposes no reject-capable middleware (QueryObserver only watches), so
+// the chain is the only seam: the guarded layer builds each terminal call's
+// statement identity and runs it under the resilience executor (the operation
+// is passed explicitly to the executor, not carried on the context), and the
+// tail ([RawQuery]) executes the statement state it owns. The builder shares
+// that state with the tail, so the dependency runs one way.
+//
+// The public surface of [Query] is curated, not a gocql mirror: the terminals
+// are ctx-first, the configurators are the per-statement knobs applications
+// actually need, and nothing else is reachable — there is no raw escape hatch.
+// The driver statement stays private so no call can slip past the chain.
 
 package StarterCassandra
 
@@ -34,16 +41,37 @@ import (
 	"go-spring.org/cloud/traffic"
 )
 
+// PageIter is one page of a statement's result: a response the driver has
+// already buffered, whose methods issue no network by themselves. It is the
+// unit the governed chain covers — [Query.Iter] drives one PageIter per page,
+// each through its own chain call, so no page escapes governance. It is
+// implemented by *gocql.Iter; the interface exists so the multi-page
+// [Iterator] can be driven (and tested) without a live cluster.
+type PageIter interface {
+	// Scan scans the next row of the page into dest.
+	Scan(dest ...any) bool
+	// NumRows reports the rows buffered in this page.
+	NumRows() int
+	// PageState reports the paging state of the NEXT page, nil when this is
+	// the last page.
+	PageState() []byte
+	// Columns reports the page's column metadata.
+	Columns() []gocql.ColumnInfo
+	// Close releases the page and reports the execution error carried by it.
+	Close() error
+}
+
 // InnerQuery is the terminal-execution seam a statement's traffic runs
 // through, one chain per query. gocql offers no hook or plugin point, so this
 // interface is the ONLY way to modify what happens under the Query builder's
-// Exec/Iter/Scan-family methods.
+// terminal methods.
 //
-// The default chain is the guarded layer over a raw adapter, and the builder's
-// embedded InnerQuery is where a custom layer goes: implement this interface
-// (embed the head you found to inherit the methods you do not care about), then
-// assign your layer over it. The chain under the layer keeps doing its job —
-// the executor still protects every call.
+// The default chain is the guarded layer over a raw adapter, and
+// [WithQueryWrapper] is where a custom layer goes: implement this interface
+// (embed the head you are handed to inherit the methods you do not care about)
+// and return your layer wrapping it. The wrapper is held by the client, so
+// every statement that client creates carries it. The chain under the layer
+// keeps doing its job — the executor still protects every call.
 //
 // Release follows the chain protocol: every layer takes away its OWN
 // resources and passes the flag to the layer under it. A query holds no
@@ -52,8 +80,12 @@ import (
 type InnerQuery interface {
 	// Exec executes the statement synchronously.
 	Exec(ctx context.Context) error
-	// Iter executes the query and returns the first page's iterator.
-	Iter(ctx context.Context) *gocql.Iter
+	// Iter executes the query and returns ONE page with gocql's auto-paging
+	// disabled (the caller's PageState switch does that). The page never
+	// issues a request of its own, and a page-level failure is returned HERE —
+	// the tail closes an empty error page to surface it — so the governed call
+	// sees the error instead of hiding it inside the iterator.
+	Iter(ctx context.Context) (PageIter, error)
 	// Scan executes the query and scans the first row.
 	Scan(ctx context.Context, dest ...any) error
 	// ScanCAS executes a light-weight transaction and scans the first row.
@@ -68,17 +100,265 @@ type InnerQuery interface {
 	Release(releaseRaw bool) error
 }
 
-// RawQuery is the adapter layer at the tail of a query's chain: it reads the
-// builder's CURRENT *gocql.Query (WithContext replaces the raw object, so a
-// pointer captured at construction would go stale) and executes the terminal
-// call with the context the layers above derived. It holds no resource of its
-// own — see [InnerQuery] for why its Release is a pass-through.
-type RawQuery struct {
-	q *Query
+// Query is the statement handle every Client.Query/Bind call returns: its
+// execution methods (Exec, Iter, Scan, ScanCAS, MapScan, MapScanCAS) run
+// through the per-query [InnerQuery] chain instead of the raw statement.
+// The driver statement is not embedded — an embedded *gocql.Query would
+// promote the raw Exec/Iter and every configurator would hand back the raw
+// type, so a chain of Consistency(...).PageSize(...).Exec(ctx) would slip off
+// the guard without a sign. The configurators are therefore forwarded here and
+// each returns the wrapper, so chaining stays guarded.
+//
+// The surface is curated, not a wholesale gocql mirror. Kept:
+//   - the six ctx-first terminals;
+//   - the per-statement knobs applications actually need: Consistency,
+//     SerialConsistency, PageSize, PageState, WithTimestamp, Idempotent.
+//
+// Everything else — traces, observers, custom payloads, routing keys,
+// speculative execution, the driver's own retry policy, metadata getters — is
+// deliberately absent: the driver statement is private, so those capabilities
+// are not reachable and no call can bypass the chain. RetryPolicy is absent for
+// a second reason too: retries belong to the governance layer alone, and
+// gocql's driver retry is left at its zero value (none).
+//
+// A custom layer is configured once on the client ([WithQueryWrapper]) and is
+// installed over every statement chain the client assembles; the chain is
+// private and cannot be replaced afterwards.
+//
+// A handle is per-call and not safe for concurrent use: configure it, execute
+// it, then drop it.
+type Query struct {
+	// state is the statement state, shared with the chain tail: configurators
+	// mutate it here, the tail executes it. It is a named field rather than an
+	// embedded one so the tail's terminal methods are NOT promoted onto the
+	// builder — a missing forwarder stays a compile error instead of silently
+	// running past the chain.
+	state *RawQuery
+	// chain is the execution chain this statement's terminal calls run through;
+	// it is assembled by the client (the guarded layer over the raw tail,
+	// wrapped by the client's query wrapper when one is configured).
+	chain InnerQuery
+	// pageState is the paging state the statement STARTS from (zero for the
+	// first page). [Query.Iter] owns the states after that; it is tracked here
+	// because gocql exposes no getter for the statement's current state.
+	pageState []byte
 }
 
-// NewRawQuery wraps a query builder as the [InnerQuery] tail of its chain.
-func NewRawQuery(q *Query) *RawQuery { return &RawQuery{q: q} }
+// Consistency sets the consistency level and stays on the guarded wrapper.
+func (q *Query) Consistency(c gocql.Consistency) *Query {
+	q.state.raw = q.state.raw.Consistency(c)
+	return q
+}
+
+// SerialConsistency sets the serial consistency level (used by LWT/CAS
+// statements) and stays on the guarded wrapper.
+func (q *Query) SerialConsistency(c gocql.SerialConsistency) *Query {
+	q.state.raw = q.state.raw.SerialConsistency(c)
+	return q
+}
+
+// PageSize sets the page size and stays on the guarded wrapper.
+func (q *Query) PageSize(n int) *Query {
+	q.state.raw = q.state.raw.PageSize(n)
+	return q
+}
+
+// PageState sets the paging state and stays on the guarded wrapper.
+func (q *Query) PageState(state []byte) *Query {
+	q.state.raw = q.state.raw.PageState(state)
+	q.pageState = state
+	return q
+}
+
+// WithTimestamp sets the write timestamp and stays on the guarded wrapper.
+func (q *Query) WithTimestamp(timestamp int64) *Query {
+	q.state.raw = q.state.raw.WithTimestamp(timestamp)
+	return q
+}
+
+// Idempotent marks the statement idempotent and stays on the guarded wrapper.
+func (q *Query) Idempotent(value bool) *Query {
+	q.state.raw = q.state.raw.Idempotent(value)
+	return q
+}
+
+// Exec executes the statement synchronously through the chain. On rejection
+// (rate-limit or open circuit) the statement is never attempted.
+func (q *Query) Exec(ctx context.Context) error { return q.chain.Exec(ctx) }
+
+// Iter executes the statement's first page through the chain — one governed
+// call — and returns an [Iterator] that fetches every further page as its own
+// governed call. Auto-paging is switched off (PageState), so no page ever
+// issues an ungoverned background request: each page is a real downstream
+// request under the same limiter, breaker, retry schedule, timeout and
+// observability as the first.
+//
+// The ctx given here governs the WHOLE iteration: every page fetch runs under
+// it (each with its own governance timeout), so cancelling it stops the stream.
+//
+// A rejection (rate-limit or open circuit) of the first page yields a nil
+// iterator and the rejection error; the statement is never attempted. A
+// failure of a later page surfaces from Scan (false) and Close (the error).
+func (q *Query) Iter(ctx context.Context) (*Iterator, error) {
+	it := &Iterator{
+		ctx: ctx,
+		fetch: func(pctx context.Context, pageState []byte) (PageIter, error) {
+			// PageState switches gocql's auto-paging off for this page; it is
+			// set on every fetch, nil included, because the flag lives with it.
+			q.state.raw = q.state.raw.PageState(pageState)
+			return q.chain.Iter(pctx)
+		},
+		pageState: q.pageState,
+	}
+	if !it.load() {
+		if it.err != nil {
+			return nil, it.err
+		}
+	}
+	return it, nil
+}
+
+// Iterator is the multi-page result handle [Query.Iter] returns. It drives one
+// [PageIter] at a time: rows are scanned from the page already buffered, and
+// only when that page is exhausted does it run the next governed call for the
+// next page. It is per-call and not safe for concurrent use.
+//
+// Every page is one chain call, so governance sees each real request: a page
+// failure counts against the breaker, is retried by the same schedule (paging
+// reads are idempotent) and emits its own span/metrics. The page boundary is
+// therefore also the granularity of rate-limit charging — a large scan spends
+// one permit per page.
+type Iterator struct {
+	ctx   context.Context
+	fetch func(ctx context.Context, pageState []byte) (PageIter, error)
+
+	iter      PageIter
+	pageState []byte
+	remain    int
+	finished  bool
+	err       error
+}
+
+// load advances to the next page. It returns false when the stream is
+// exhausted or a fetch failed (the failure is recorded on the iterator).
+// Closing the exhausted page before fetching the next one releases it without
+// any network: PageState was already read from the buffered response.
+func (it *Iterator) load() bool {
+	if it.finished {
+		return false
+	}
+	if it.iter != nil {
+		// gocql reports the last page with an EMPTY (not nil) paging state, so
+		// the length is what decides "no more pages"; a nil comparison would
+		// loop back to page one.
+		it.pageState = it.iter.PageState()
+		_ = it.iter.Close()
+		it.iter = nil
+		if len(it.pageState) == 0 {
+			it.finished = true
+			return false
+		}
+	}
+	iter, err := it.fetch(it.ctx, it.pageState)
+	if err != nil {
+		it.err = err
+		it.finished = true
+		return false
+	}
+	it.iter = iter
+	it.remain = iter.NumRows()
+	return true
+}
+
+// Scan scans the next row, fetching the next page (through its own governed
+// call) when the current one is exhausted. It returns false at the end of the
+// stream; the terminal error is then returned by [Iterator.Close], as with
+// gocql.
+func (it *Iterator) Scan(dest ...any) bool {
+	for it.remain == 0 {
+		if !it.load() {
+			return false
+		}
+	}
+	if !it.iter.Scan(dest...) {
+		// A scan error is client-side (a type mismatch), never a downstream
+		// fault: it ends the stream and surfaces from Close.
+		it.err = it.iter.Close()
+		it.finished = true
+		return false
+	}
+	it.remain--
+	return true
+}
+
+// Close releases the current page and returns the iteration's terminal error:
+// a failed page fetch, a scan error, or the error carried by the last page.
+func (it *Iterator) Close() error {
+	if it.iter != nil {
+		if err := it.iter.Close(); err != nil && it.err == nil {
+			it.err = err
+		}
+		it.iter = nil
+	}
+	it.finished = true
+	return it.err
+}
+
+// Columns reports the current page's column metadata (nil once no page is
+// buffered). Scan before reading it if the first page is empty.
+func (it *Iterator) Columns() []gocql.ColumnInfo {
+	if it.iter == nil {
+		return nil
+	}
+	return it.iter.Columns()
+}
+
+// NumRows reports the rows buffered in the CURRENT page, updating when the
+// iterator moves to the next page.
+func (it *Iterator) NumRows() int {
+	if it.iter == nil {
+		return 0
+	}
+	return it.iter.NumRows()
+}
+
+// Scan executes the query and scans the first row through the chain.
+func (q *Query) Scan(ctx context.Context, dest ...any) error { return q.chain.Scan(ctx, dest...) }
+
+// ScanCAS executes a light-weight transaction and scans the first row through
+// the chain.
+func (q *Query) ScanCAS(ctx context.Context, dest ...any) (bool, error) {
+	return q.chain.ScanCAS(ctx, dest...)
+}
+
+// MapScan executes the query and scans the first row into a map through the
+// chain.
+func (q *Query) MapScan(ctx context.Context, m map[string]any) error {
+	return q.chain.MapScan(ctx, m)
+}
+
+// MapScanCAS executes a light-weight transaction and scans the first row into a
+// map through the chain.
+func (q *Query) MapScanCAS(ctx context.Context, m map[string]any) (bool, error) {
+	return q.chain.MapScanCAS(ctx, m)
+}
+
+// RawQuery owns a statement's driver state and is the tail of its chain: it
+// holds the raw *gocql.Query and executes terminal calls with the context the
+// layers above derived. [Query] shares this node with the chain, so
+// configurators mutate the very statement the tail executes — the tail needs no
+// reference back to the builder, and the dependency chain runs one way
+// outward-in.
+//
+// It holds no resource of its own beyond the driver statement: the session —
+// the instance every statement bottoms out in — is released by [Client.Close],
+// which is why its Release is a pass-through (see [InnerQuery]).
+type RawQuery struct {
+	raw *gocql.Query
+}
+
+// NewRawQuery wraps a driver statement as the [InnerQuery] tail of its chain.
+func NewRawQuery(raw *gocql.Query) *RawQuery { return &RawQuery{raw: raw} }
 
 // Release is the protocol's pass-through: a query holds no resource; the
 // session — the instance every query bottoms out in — is released by
@@ -86,27 +366,39 @@ func NewRawQuery(q *Query) *RawQuery { return &RawQuery{q: q} }
 func (r *RawQuery) Release(bool) error { return nil }
 
 func (r *RawQuery) Exec(ctx context.Context) error {
-	return r.q.raw.WithContext(ctx).Exec()
+	return r.raw.WithContext(ctx).Exec()
 }
 
-func (r *RawQuery) Iter(ctx context.Context) *gocql.Iter {
-	return r.q.raw.WithContext(ctx).Iter()
+// Iter executes ONE page. The caller has set PageState (even nil), which
+// switches gocql's auto-paging off, so the returned page never fetches on its
+// own. An empty page is closed here: an error page carries zero rows and no
+// paging state, so closing it surfaces the failure inside the governed call —
+// where the breaker, retry schedule and observability can see it — instead of
+// leaving it in the iterator for the caller to find later.
+func (r *RawQuery) Iter(ctx context.Context) (PageIter, error) {
+	iter := r.raw.WithContext(ctx).Iter()
+	if iter.NumRows() == 0 && len(iter.PageState()) == 0 {
+		if err := iter.Close(); err != nil {
+			return nil, err
+		}
+	}
+	return iter, nil
 }
 
 func (r *RawQuery) Scan(ctx context.Context, dest ...any) error {
-	return r.q.raw.WithContext(ctx).Scan(dest...)
+	return r.raw.WithContext(ctx).Scan(dest...)
 }
 
 func (r *RawQuery) ScanCAS(ctx context.Context, dest ...any) (bool, error) {
-	return r.q.raw.WithContext(ctx).ScanCAS(dest...)
+	return r.raw.WithContext(ctx).ScanCAS(dest...)
 }
 
 func (r *RawQuery) MapScan(ctx context.Context, m map[string]any) error {
-	return r.q.raw.WithContext(ctx).MapScan(m)
+	return r.raw.WithContext(ctx).MapScan(m)
 }
 
 func (r *RawQuery) MapScanCAS(ctx context.Context, m map[string]any) (bool, error) {
-	return r.q.raw.WithContext(ctx).MapScanCAS(m)
+	return r.raw.WithContext(ctx).MapScanCAS(m)
 }
 
 // GuardQuery is the guarded layer: it builds each terminal call's semantic
@@ -115,10 +407,9 @@ func (r *RawQuery) MapScanCAS(ctx context.Context, m map[string]any) (bool, erro
 // rate limiting, breaking and bulkheading — and emits the statement's span,
 // metrics and access log from the one point that sees the whole call, retries
 // included. The identity is built here and passed EXPLICITLY to the executor
-// rather than carried on the context. One instance is built per client in
-// [NewClient] and shared by every query's chain; its executor's lifetime is the
-// session's, so the executor is closed by [Client.Close], not here.
-// [NewGuardQuery] builds it.
+// rather than carried on the context. One instance is built per statement in
+// [Client.Query]/[Client.Bind]; its executor's lifetime is the session's, so
+// the executor is closed by [Client.Close], not here. [NewGuardQuery] builds it.
 type GuardQuery struct {
 	exec    chain.Executor
 	service string // the governance label the executor was built for
@@ -135,10 +426,12 @@ func NewGuardQuery(next InnerQuery, exec chain.Executor, service, stmt string, p
 	return &GuardQuery{exec: exec, service: service, next: next, stmt: stmt, prop: prop}
 }
 
-// op builds one call's identity with the service label, the single place the
-// label is attached. The traffic class is recorded from ctx at construction.
+// op builds one call's identity: chain.DBOp supplies the family vocabulary
+// (db.* labels, the bounded/open split, statement truncation) and the traffic
+// class from ctx; this starter adds its access-log tag and the service label.
 func (g *GuardQuery) op(ctx context.Context, kind string) chain.Operation {
-	o := operation(ctx, g.prop, kind, g.stmt)
+	o := chain.DBOp(ctx, g.prop, cassandraSystem, kind, g.stmt)
+	o.Observe.Log.Tag = accessTag
 	o.Service = g.service
 	return o
 }
@@ -148,10 +441,51 @@ func (g *GuardQuery) op(ctx context.Context, kind string) chain.Operation {
 // so this layer has nothing of its own to take away.
 func (g *GuardQuery) Release(releaseRaw bool) error { return g.next.Release(releaseRaw) }
 
-// queryOptions is the business-error declaration every terminal call shares:
-// "no rows" and a CQL client-side verdict are normal outcomes, returned
+func (g *GuardQuery) Exec(ctx context.Context) error {
+	_, err := chain.Run(ctx, g.exec, g.op(ctx, "exec"),
+		func(ctx context.Context, _ chain.Peer) (struct{}, error) { return struct{}{}, g.next.Exec(ctx) },
+		callOptions...)
+	return err
+}
+
+func (g *GuardQuery) Iter(ctx context.Context) (PageIter, error) {
+	return chain.Run(ctx, g.exec, g.op(ctx, "query"),
+		func(ctx context.Context, _ chain.Peer) (PageIter, error) { return g.next.Iter(ctx) },
+		callOptions...)
+}
+
+func (g *GuardQuery) Scan(ctx context.Context, dest ...any) error {
+	_, err := chain.Run(ctx, g.exec, g.op(ctx, "query"),
+		func(ctx context.Context, _ chain.Peer) (struct{}, error) {
+			return struct{}{}, g.next.Scan(ctx, dest...)
+		},
+		callOptions...)
+	return err
+}
+
+func (g *GuardQuery) ScanCAS(ctx context.Context, dest ...any) (bool, error) {
+	return chain.Run(ctx, g.exec, g.op(ctx, "query"),
+		func(ctx context.Context, _ chain.Peer) (bool, error) { return g.next.ScanCAS(ctx, dest...) },
+		callOptions...)
+}
+
+func (g *GuardQuery) MapScan(ctx context.Context, m map[string]any) error {
+	_, err := chain.Run(ctx, g.exec, g.op(ctx, "query"),
+		func(ctx context.Context, _ chain.Peer) (struct{}, error) { return struct{}{}, g.next.MapScan(ctx, m) },
+		callOptions...)
+	return err
+}
+
+func (g *GuardQuery) MapScanCAS(ctx context.Context, m map[string]any) (bool, error) {
+	return chain.Run(ctx, g.exec, g.op(ctx, "query"),
+		func(ctx context.Context, _ chain.Peer) (bool, error) { return g.next.MapScanCAS(ctx, m) },
+		callOptions...)
+}
+
+// callOptions is the business-error declaration the statement and batch chains
+// share: "no rows" and a CQL client-side verdict are normal outcomes, returned
 // verbatim but counted against neither the breaker nor the retry schedule.
-var queryOptions = []chain.RunOption{
+var callOptions = []chain.RunOption{
 	chain.AsSuccess(gocql.ErrNotFound),
 	chain.AnswerIf(isClientQueryError),
 	chain.RetryOn(isRetryableQueryError),
@@ -160,63 +494,27 @@ var queryOptions = []chain.RunOption{
 // isRetryableQueryError reports whether the CQL protocol classifies the failure
 // as transient: the node could not serve this attempt but another may succeed
 // (unavailable, overloaded, a coordinator still bootstrapping, a read/write
-// timeout or failure, a partially-applied CAS). Client verdicts and transport
-// errors are not retried.
+// timeout or failure). Client verdicts and transport errors are not retried.
+//
+// ErrCodeCASWriteUnknown is deliberately NOT retryable: the first attempt may
+// have been applied, and retrying the same CAS would find the condition no
+// longer holds and report applied=false — a "not applied" verdict for a write
+// that landed. The caller resolves the unknown outcome by reading back; the
+// error still counts as a downstream fault.
 func isRetryableQueryError(err error) bool {
 	var re gocql.RequestError
 	if !errors.As(err, &re) {
 		return false
 	}
 	switch re.Code() {
-	case gocql.ErrCodeUnavailable, gocql.ErrCodeOverloaded, gocql.ErrCodeBootstrapping,
-		gocql.ErrCodeWriteTimeout, gocql.ErrCodeReadTimeout, gocql.ErrCodeReadFailure,
-		gocql.ErrCodeWriteFailure, gocql.ErrCodeCASWriteUnknown:
+	case gocql.ErrCodeUnavailable, gocql.ErrCodeOverloaded,
+		gocql.ErrCodeBootstrapping, gocql.ErrCodeWriteTimeout,
+		gocql.ErrCodeReadTimeout, gocql.ErrCodeReadFailure,
+		gocql.ErrCodeWriteFailure:
 		return true
 	default:
 		return false
 	}
-}
-
-func (g *GuardQuery) Exec(ctx context.Context) error {
-	_, err := chain.Run(ctx, g.exec, g.op(ctx, "exec"),
-		func(ctx context.Context, _ chain.Peer) (struct{}, error) { return struct{}{}, g.next.Exec(ctx) },
-		queryOptions...)
-	return err
-}
-
-func (g *GuardQuery) Iter(ctx context.Context) *gocql.Iter {
-	it, _ := chain.Run(ctx, g.exec, g.op(ctx, "query"),
-		func(ctx context.Context, _ chain.Peer) (*gocql.Iter, error) { return g.next.Iter(ctx), nil },
-		queryOptions...)
-	return it
-}
-
-func (g *GuardQuery) Scan(ctx context.Context, dest ...any) error {
-	_, err := chain.Run(ctx, g.exec, g.op(ctx, "query"),
-		func(ctx context.Context, _ chain.Peer) (struct{}, error) {
-			return struct{}{}, g.next.Scan(ctx, dest...)
-		},
-		queryOptions...)
-	return err
-}
-
-func (g *GuardQuery) ScanCAS(ctx context.Context, dest ...any) (bool, error) {
-	return chain.Run(ctx, g.exec, g.op(ctx, "query"),
-		func(ctx context.Context, _ chain.Peer) (bool, error) { return g.next.ScanCAS(ctx, dest...) },
-		queryOptions...)
-}
-
-func (g *GuardQuery) MapScan(ctx context.Context, m map[string]any) error {
-	_, err := chain.Run(ctx, g.exec, g.op(ctx, "query"),
-		func(ctx context.Context, _ chain.Peer) (struct{}, error) { return struct{}{}, g.next.MapScan(ctx, m) },
-		queryOptions...)
-	return err
-}
-
-func (g *GuardQuery) MapScanCAS(ctx context.Context, m map[string]any) (bool, error) {
-	return chain.Run(ctx, g.exec, g.op(ctx, "query"),
-		func(ctx context.Context, _ chain.Peer) (bool, error) { return g.next.MapScanCAS(ctx, m) },
-		queryOptions...)
 }
 
 // isClientQueryError reports whether Cassandra gave a DEFINITE verdict on the
@@ -231,8 +529,9 @@ func isClientQueryError(err error) bool {
 	}
 	switch re.Code() {
 	case gocql.ErrCodeProtocol, gocql.ErrCodeCredentials,
-		gocql.ErrCodeSyntax, gocql.ErrCodeUnauthorized, gocql.ErrCodeInvalid,
-		gocql.ErrCodeConfig, gocql.ErrCodeAlreadyExists:
+		gocql.ErrCodeSyntax, gocql.ErrCodeUnauthorized,
+		gocql.ErrCodeInvalid, gocql.ErrCodeConfig,
+		gocql.ErrCodeAlreadyExists:
 		return true
 	default:
 		// Server error, unavailable, overloaded, bootstrapping, truncate,
@@ -241,188 +540,3 @@ func isClientQueryError(err error) bool {
 		return false
 	}
 }
-
-// Query is the guarded statement builder every Client.Query/Bind call
-// returns: its execution methods (Exec, Iter, Scan, ScanCAS, MapScan,
-// MapScanCAS) run through the per-query [InnerQuery] chain instead of the raw
-// statement. Nothing is embedded — an embedded *gocql.Query would promote the
-// raw Exec/Iter and every configurator would hand back the raw type, so a
-// chain of Consistency(...).PageSize(...).Exec() would slip off the guard
-// without a sign. The configurators are therefore forwarded here and each
-// returns the wrapper, so chaining stays guarded; the sub-APIs this type does
-// not forward are reached through [Query.Raw], which is neither governed nor
-// observed.
-//
-// [InnerQuery] stays embedded on purpose: it is the chain the terminal calls
-// run through, not a driver method.
-type Query struct {
-	// raw is the driver statement the adapter layer executes (see [RawQuery]).
-	raw *gocql.Query
-	// InnerQuery is the chain this statement's terminal calls run through;
-	// reorganize it by wrapping the head in a layer of your own (see
-	// [InnerQuery]). Build-time only — write it before the statement executes.
-	InnerQuery
-	// stmt is the CQL text, retained for the identity declaration.
-	stmt string
-}
-
-// Raw returns the underlying driver statement. Calls on it bypass governance
-// and observability entirely.
-func (q *Query) Raw() *gocql.Query { return q.raw }
-
-// WithContext attaches ctx to the query (the executor derives the per-attempt
-// timeout from it) and stays on the guarded wrapper.
-func (q *Query) WithContext(ctx context.Context) *Query {
-	q.raw = q.raw.WithContext(ctx)
-	return q
-}
-
-// Bind binds positional values and stays on the guarded wrapper.
-func (q *Query) Bind(v ...any) *Query {
-	q.raw = q.raw.Bind(v...)
-	return q
-}
-
-// Consistency sets the consistency level and stays on the guarded wrapper.
-func (q *Query) Consistency(c gocql.Consistency) *Query {
-	q.raw = q.raw.Consistency(c)
-	return q
-}
-
-// SerialConsistency sets the serial consistency level and stays on the
-// guarded wrapper.
-func (q *Query) SerialConsistency(c gocql.SerialConsistency) *Query {
-	q.raw = q.raw.SerialConsistency(c)
-	return q
-}
-
-// CustomPayload sets the custom payload and stays on the guarded wrapper.
-func (q *Query) CustomPayload(p map[string][]byte) *Query {
-	q.raw = q.raw.CustomPayload(p)
-	return q
-}
-
-// Trace sets the tracer and stays on the guarded wrapper.
-func (q *Query) Trace(trace gocql.Tracer) *Query {
-	q.raw = q.raw.Trace(trace)
-	return q
-}
-
-// Observer sets the query observer and stays on the guarded wrapper.
-func (q *Query) Observer(observer gocql.QueryObserver) *Query {
-	q.raw = q.raw.Observer(observer)
-	return q
-}
-
-// PageSize sets the page size and stays on the guarded wrapper.
-func (q *Query) PageSize(n int) *Query {
-	q.raw = q.raw.PageSize(n)
-	return q
-}
-
-// Prefetch sets the prefetch fraction and stays on the guarded wrapper.
-func (q *Query) Prefetch(p float64) *Query {
-	q.raw = q.raw.Prefetch(p)
-	return q
-}
-
-// DefaultTimestamp toggles the driver's default timestamp and stays on the
-// guarded wrapper.
-func (q *Query) DefaultTimestamp(enable bool) *Query {
-	q.raw = q.raw.DefaultTimestamp(enable)
-	return q
-}
-
-// WithTimestamp sets the write timestamp and stays on the guarded wrapper.
-func (q *Query) WithTimestamp(timestamp int64) *Query {
-	q.raw = q.raw.WithTimestamp(timestamp)
-	return q
-}
-
-// RoutingKey sets the routing key and stays on the guarded wrapper.
-func (q *Query) RoutingKey(routingKey []byte) *Query {
-	q.raw = q.raw.RoutingKey(routingKey)
-	return q
-}
-
-// RetryPolicy sets gocql's own retry policy and stays on the guarded wrapper.
-// This is the driver's per-attempt retry, below the governance rounds.
-func (q *Query) RetryPolicy(r gocql.RetryPolicy) *Query {
-	q.raw = q.raw.RetryPolicy(r)
-	return q
-}
-
-// SetSpeculativeExecutionPolicy sets gocql's speculative execution policy.
-func (q *Query) SetSpeculativeExecutionPolicy(sp gocql.SpeculativeExecutionPolicy) {
-	q.raw.SetSpeculativeExecutionPolicy(sp)
-}
-
-// Idempotent marks the statement idempotent and stays on the guarded wrapper.
-func (q *Query) Idempotent(value bool) *Query {
-	q.raw = q.raw.Idempotent(value)
-	return q
-}
-
-// PageState sets the paging state and stays on the guarded wrapper.
-func (q *Query) PageState(state []byte) *Query {
-	q.raw = q.raw.PageState(state)
-	return q
-}
-
-// NoSkipMetadata forces the result metadata to be sent and stays on the
-// guarded wrapper.
-func (q *Query) NoSkipMetadata() *Query {
-	q.raw = q.raw.NoSkipMetadata()
-	return q
-}
-
-// Keyspace returns the keyspace the statement targets.
-func (q *Query) Keyspace() string { return q.raw.Keyspace() }
-
-// Table returns the table the statement targets.
-func (q *Query) Table() string { return q.raw.Table() }
-
-// GetRoutingKey returns the routing key.
-func (q *Query) GetRoutingKey() ([]byte, error) { return q.raw.GetRoutingKey() }
-
-// IsIdempotent reports whether the statement is marked idempotent.
-func (q *Query) IsIdempotent() bool { return q.raw.IsIdempotent() }
-
-// GetConsistency returns the statement's consistency level.
-func (q *Query) GetConsistency() gocql.Consistency { return q.raw.GetConsistency() }
-
-// Exec executes the statement synchronously through the chain. On rejection
-// (rate-limit or open circuit) the statement is never attempted.
-func (q *Query) Exec() error { return q.InnerQuery.Exec(q.context()) }
-
-// Iter executes the query and returns the first page's iterator through the
-// chain. Flow control applies (a rate-limited or open-circuit call never
-// reaches the cluster); the iterator's own error surfaces to the caller on
-// Scan/Close as usual, because gocql offers no exported way to read it before
-// then. Subsequent page fetches happen inside the returned *gocql.Iter and
-// are not additionally guarded (the same statement-level fidelity as the
-// database/sql starters).
-func (q *Query) Iter() *gocql.Iter { return q.InnerQuery.Iter(q.context()) }
-
-// Scan executes the query and scans the first row through the chain.
-func (q *Query) Scan(dest ...any) error { return q.InnerQuery.Scan(q.context(), dest...) }
-
-// ScanCAS executes a light-weight transaction and scans the first row through
-// the chain.
-func (q *Query) ScanCAS(dest ...any) (bool, error) {
-	return q.InnerQuery.ScanCAS(q.context(), dest...)
-}
-
-// MapScan executes the query and scans the first row into a map through the
-// chain.
-func (q *Query) MapScan(m map[string]any) error { return q.InnerQuery.MapScan(q.context(), m) }
-
-// MapScanCAS executes a light-weight transaction and scans the first row into
-// a map through the chain.
-func (q *Query) MapScanCAS(m map[string]any) (bool, error) {
-	return q.InnerQuery.MapScanCAS(q.context(), m)
-}
-
-// context returns the query's context; gocql already defaults to background
-// when none was attached.
-func (q *Query) context() context.Context { return q.raw.Context() }

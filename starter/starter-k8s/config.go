@@ -17,12 +17,21 @@
 package StarterK8s
 
 // Settings is the Kubernetes connection block shared by every k8s-backed
-// starter. Embed it ANONYMOUSLY in a capability starter's config struct:
-// anonymous embedding binds these fields at the enclosing block's level, so the
-// property key is the same `kubeconfig` it has always been.
+// starter. A capability starter that binds a config struct embeds it
+// ANONYMOUSLY, so these fields land at the enclosing block's level and the
+// property key stays a flat `kubeconfig`; a provider that gets its settings
+// another way (config-k8s reads `kubeconfig` from the source URL) builds the
+// struct directly.
+//
+// Only the connection choice lives here. Credentials, TLS and proxy settings
+// come from the kubeconfig file or the in-cluster ServiceAccount, and there is
+// deliberately no rate-limit key: client-go's 5 QPS / 10 burst is ample for
+// this layer's control-plane call volume (Lease renewals every TTL/3, one list
+// plus a long watch per informer), so a public tuning key would be contract
+// without a demonstrated need.
 type Settings struct {
-	// Kubeconfig is the path to a kubeconfig file used when running outside a
-	// cluster (local development, tests). When empty the in-cluster
-	// ServiceAccount config is used.
+	// Kubeconfig is the path to a kubeconfig file for runs outside a cluster
+	// (local development, tests). Empty selects the in-cluster ServiceAccount
+	// config; outside a cluster, that path fails at construction.
 	Kubeconfig string `value:"${kubeconfig:=}"`
 }

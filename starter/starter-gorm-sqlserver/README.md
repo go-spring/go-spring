@@ -24,14 +24,15 @@ import _ "go-spring.org/starter-gorm-sqlserver"
 Add gorm configuration in your project's [configuration file](example/conf/app.properties):
 
 ```properties
-spring.gorm.sqlserver.primary.user=sa
-spring.gorm.sqlserver.primary.password=Str0ng!Passw0rd
-spring.gorm.sqlserver.primary.host=127.0.0.1
-spring.gorm.sqlserver.primary.port=1433
-spring.gorm.sqlserver.primary.db=master
+spring.gorm.primary.backend=sqlserver
+spring.gorm.primary.user=sa
+spring.gorm.primary.password=Str0ng!Passw0rd
+spring.gorm.primary.host=127.0.0.1
+spring.gorm.primary.port=1433
+spring.gorm.primary.db=master
 ```
 
-The prefix names the dialect, so every `${spring.gorm.sqlserver}.<name>` entry is one instance; no `backend` discriminator is needed.
+The family prefix names the capability: every `spring.gorm.<name>` entry carrying `backend=sqlserver` is one instance.
 
 ### 3. Inject the gorm Instance
 
@@ -39,7 +40,7 @@ The prefix names the dialect, so every `${spring.gorm.sqlserver}.<name>` entry i
 import "go-spring.org/starter-gorm"
 
 type Service struct {
-    DB *gormcore.DB `autowire:"sqlserver.primary"` // wrapper embedding *gorm.DB
+    DB *gormcore.DB `autowire:"primary"` // wrapper embedding *gorm.DB
 }
 ```
 

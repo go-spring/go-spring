@@ -24,6 +24,7 @@ import (
 	"go-spring.org/cloud/lock"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	StarterK8s "go-spring.org/starter-k8s"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/timeutil"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -59,7 +60,8 @@ func newK8sLocker(ctx *gs.ContextProvider, c Config) (*k8sLocker, error) {
 		}
 	})
 
-	client, err := buildClient(c)
+	StarterK8s.UseGoSpringLogging()
+	client, err := StarterK8s.NewClientset(c.Settings)
 	if err != nil {
 		log.Error(ctx.Context, log.TagAppDef, err, "lock-k8s: build client failed")
 		return nil, err
@@ -117,6 +119,11 @@ func (l *k8sLocker) Close() error { return nil }
 // On success it starts the handle's renewal loop and returns a held Lock; on
 // contention it returns ok=false with no error.
 func (l *k8sLocker) tryOnce(ctx context.Context, key string, o lock.Options) (lock.Lock, bool, error) {
+	if o.RenewInterval < 0 {
+		return nil, false, errutil.Explain(nil,
+			"lock-k8s: disabling auto-renew is not supported; the lease renewal loop always runs")
+	}
+	loopCtx, cancel := context.WithCancel(context.Background())
 	h := &k8sLock{
 		key:           key,
 		token:         o.Token,
@@ -127,17 +134,21 @@ func (l *k8sLocker) tryOnce(ctx context.Context, key string, o lock.Options) (lo
 			Client:     l.client.CoordinationV1(),
 			LockConfig: resourcelock.ResourceLockConfig{Identity: o.Token},
 		},
-		stop: make(chan struct{}),
-		lost: make(chan struct{}),
+		loopCtx: loopCtx,
+		cancel:  cancel,
+		done:    make(chan struct{}),
+		lost:    make(chan struct{}),
 	}
 	ok, err := h.tryAcquireOrRenew(ctx)
 	if err != nil {
+		cancel()
 		return nil, false, err
 	}
 	if !ok {
+		cancel()
 		return nil, false, nil
 	}
-	h.start()
+	go h.renewLoop()
 	return h, true, nil
 }
 
@@ -151,8 +162,11 @@ type k8sLock struct {
 	renewInterval time.Duration
 	rl            *resourcelock.LeaseLock
 
-	stop     chan struct{} // closed by Unlock to stop the renew loop
+	loopCtx  context.Context // cancelled by Unlock to abort the renew loop
+	cancel   context.CancelFunc
 	stopOnce sync.Once
+	done     chan struct{} // closed when the renew loop has exited
+
 	lost     chan struct{}
 	lostOnce sync.Once
 }
@@ -172,8 +186,17 @@ func (h *k8sLock) Lost() <-chan struct{} { return h.lost }
 // holderIdentity so a waiter can take it immediately instead of waiting out the
 // lease duration. It is idempotent.
 func (h *k8sLock) Unlock(ctx context.Context) error {
-	h.stopOnce.Do(func() { close(h.stop) })
+	h.stopOnce.Do(h.cancel)
 	h.fireLost()
+
+	// Wait for the renew loop to exit before clearing the lease: an in-flight
+	// renewal must not land after the clear, or the waiter would see the lease
+	// still held by us and block for a full TTL.
+	select {
+	case <-h.done:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 
 	// Best-effort release: clear holderIdentity. A failure here (lease already
 	// lost, API blip) is harmless — the lease expires after its duration
@@ -194,23 +217,21 @@ func (h *k8sLock) Unlock(ctx context.Context) error {
 	return nil
 }
 
-// start launches the background renewal loop for a held lease.
-func (h *k8sLock) start() { go h.renewLoop() }
-
 // renewLoop refreshes the lease every renewInterval. It fires Lost() when a
 // renewal proves the lease is gone (taken over by another holder) or when the
 // API has been unreachable for longer than the lease duration, so a holder that
 // silently lost its lease stops its critical section.
 func (h *k8sLock) renewLoop() {
+	defer close(h.done)
 	t := time.NewTicker(h.renewInterval)
 	defer t.Stop()
 	lastRenew := time.Now()
 	for {
 		select {
-		case <-h.stop:
+		case <-h.loopCtx.Done():
 			return
 		case <-t.C:
-			ctx, cancel := context.WithTimeout(context.Background(), h.renewInterval)
+			ctx, cancel := context.WithTimeout(h.loopCtx, h.renewInterval)
 			ok, err := h.tryAcquireOrRenew(ctx)
 			cancel()
 			switch {
@@ -301,5 +322,3 @@ func (h *k8sLock) leaseSeconds() int {
 	}
 	return s
 }
-
-// sleep waits for d or until ctx is done; it returns false if ctx ended first.

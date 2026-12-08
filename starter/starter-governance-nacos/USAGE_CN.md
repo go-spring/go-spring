@@ -7,8 +7,10 @@
 [`cloud/governance/capability/source`](../../cloud/governance/capability/source)
 以及可运行的[示例](example)验证。
 
-**激活**：任意 `source.nacos.*` 属性都会武装条件模块（`gs.OnProperty` 是**前缀**匹配），
-并注册一个 `source.Source[loadbalance.Settings]` bean。没有该属性的空 import 不注册任何东西。
+**激活**：任意 `spring.governance.source` 属性都会武装条件模块（`gs.OnProperty` 是**前缀**匹配）。
+随后 `backend` 仲裁由哪个已导入的 source starter 接管该块；当它为 `nacos` 时，为
+`spring.governance.source.data-id` 表里出现的每个根注册一个 `source.Source[T]` bean。
+没有该属性的空 import 不注册任何东西。
 
 ---
 
@@ -19,9 +21,13 @@
 **conf/app.properties** —— 全部 bootstrap 配置：
 
 ```properties
-source.nacos.server=127.0.0.1:8848
-source.nacos.data-id=governance.yaml
+spring.governance.source.backend=nacos
+spring.governance.source.server=127.0.0.1:8848
+spring.governance.source.app-name=demo
 ```
+
+传输块由所有根共享。每个根的文档 dataId 默认为 `<app-name>-governance-<root>.yaml`；显式写
+`data-id.<root>` 时覆盖默认。默认推导出的 dataId 缺失时该根保持未配置；显式配置的 dataId 缺失则启动失败。
 
 **选择文档**（启动前发布）：
 
@@ -54,11 +60,11 @@ fmt.Println(chain.Selection().Balancer) // 推送前 round_robin，推送后 lea
 docker compose up -d
 # 通过 Nacos HTTP open API 发布种子文档
 curl -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
-  -d 'dataId=governance.yaml' -d 'group=DEFAULT_GROUP' \
+  -d 'dataId=demo-governance-loadbalance.yaml' -d 'group=DEFAULT_GROUP' \
   --data-urlencode 'content=balancer: round_robin'
 go run .
 curl -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
-  -d 'dataId=governance.yaml' -d 'group=DEFAULT_GROUP' \
+  -d 'dataId=demo-governance-loadbalance.yaml' -d 'group=DEFAULT_GROUP' \
   --data-urlencode 'content=balancer: least_conn'
 # 无需重启：下一次 Pick 解析为 least_conn
 ```
@@ -94,14 +100,19 @@ type Source[T any] interface {
 
 ```
 import starter-governance-nacos
-  └─ gs.Module(gs.OnProperty("source.nacos"))
-        ├─ 绑定 ${source.nacos.*}（server / data-id 由 expr 校验必填）
-        └─ Provide NacosSource
-             .Init((*NacosSource).Init)       ← 安装变更监听
-             .Destroy((*NacosSource).Close)   ← 移除监听 + 关闭 client
-  ├─ NewNacosSource：GetConfig 填充快照
-  ├─ 选择中心装配：构造期采用 Snapshot()
-  └─ SIGTERM 时：center Destroy → NacosSource.Close()
+  └─ gs.Module(gs.OnProperty("spring.governance.source"))
+        ├─ 绑定 ${spring.governance.source.backend}；不是 nacos 就让位
+        ├─ 绑定 ${spring.governance.source}（server 由 expr 校验必填）
+        ├─ Provide nacosHub               ← 所有根共享的一个 client
+        │      .Destroy(nacosHub.Close)
+        └─ BindEach ${spring.governance.source.data-id}：root → dataId
+             └─ 每个根 Provide 一个 NacosSource[T]
+                  .Init((*NacosSource[T]).Init)     ← 安装该根的监听
+                  .Destroy((*NacosSource[T]).Close) ← 只移除监听
+  ├─ nacosHub：NewConfigClient(...)，由各 source 共享
+  ├─ 每个 NacosSource：GetConfig 填充自己的快照
+  ├─ 每个根的中心装配：构造期采用 Snapshot()
+  └─ SIGTERM 时：先销毁各 source（移除监听），再销毁 hub（关闭 client）
 ```
 
 ### 2.3 一次发布的完整路径
@@ -120,18 +131,25 @@ import starter-governance-nacos
 
 ## 3. 配置项
 
-全部位于 `source.nacos` 下（精确匹配）：
+传输块位于 `spring.governance.source` 下（精确匹配）：
 
 | Key | 默认值 | 行为 | 配错后果 |
 |-----|--------|------|----------|
+| `backend` | —（**必填**） | 必须为 `nacos`；其他值让本 starter 让位 | 缺失 → 启动绑定失败 |
 | `server` | —（**必填**） | 单个地址或逗号分隔的集群列表 | 为空 → 启动绑定失败 |
-| `data-id` | —（**必填**） | 存放文档的 dataId，也是格式推断来源 | 为空 → 启动绑定失败 |
-| `group` | `DEFAULT_GROUP` | 定位 dataId 的 group | group 错误 → 种子 `GetConfig` 失败 |
+| `app-name` | `""` | 应用身份，用于推导各根的默认 dataId | 任一根没有显式条目时必填 |
+| `group` | `DEFAULT_GROUP` | 定位所有文档的 group | group 错误 → 种子 `GetConfig` 失败 |
 | `namespace` | `""` | namespace id；空表示 `public` | namespace 错误 → 种子失败 |
 | `username` / `password` | `""` | Nacos 认证；空表示匿名 | 凭据错误 → 种子/监听失败 |
 | `timeout` | `5s` | 每次 Nacos API 调用上限 | 过小 → 慢服务端启动抖动 |
 | `scheme` / `context-path` / `grpc-port` | SDK 默认 | 网关场景的服务端选项 | 配置错误 → 拨号失败 |
-| `format` | dataId 扩展名，否则 `properties` | `yaml` / `json` / `properties` / `toml` | 已知但不匹配的格式 → 解析错误 |
+| `format` | dataId 扩展名，否则 `properties` | `yaml` / `json` / `properties` / `toml`，所有根共用 | 已知但不匹配的格式 → 解析错误 |
+
+定位表位于 `spring.governance.source.data-id` 下（精确匹配）：
+
+| Key | 默认值 | 行为 | 配错后果 |
+|-----|--------|------|----------|
+| `loadbalance` / `timeoutretry` / `ratelimit` / `circuitbreaker` / `admission` / `fault` | `<app-name>-governance-<root>.yaml` | 该根文档所在的 dataId；显式条目覆盖默认 dataId | 未知根名 / 空值 / 无条目且无 `app-name` → 装配失败 |
 
 ### 文档结构
 
@@ -150,7 +168,10 @@ services:                      # 按服务覆盖，按列表顺序首个匹配�
         prefix: v2.
 ```
 
-没有 `spring.governance.*` 包装，也没有"必须包含某个 key"的规则：文档省略的 key 保持零值，什么都不绑定就什么都不配置。
+没有 `spring.governance.*` 包装，也没有"必须包含某个 key"的规则：`data-id` 表里的地址已经标识了根，
+文档内容就是该根自己的配置——省略的 key 保持零值，什么都不绑定就什么都不配置。每个根有自己的文档类型
+（`loadbalance.Settings`、`resilience.TimeoutRetrySettings`、`resilience.RateLimitSettings`、
+`resilience.BreakerSettings`、`admission.Settings`、`fault.Document`），放在自己的 dataId 上。
 
 ---
 
@@ -160,7 +181,7 @@ services:                      # 按服务覆盖，按列表顺序首个匹配�
 
 ```bash
 curl -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
-  -d 'dataId=governance.yaml' -d 'group=DEFAULT_GROUP' \
+  -d 'dataId=demo-governance-loadbalance.yaml' -d 'group=DEFAULT_GROUP' \
   --data-urlencode 'content=balancer: round_robin'
 go run .        # 启动；初始 GetConfig 填充快照
 ```
@@ -183,7 +204,8 @@ selection 保持上一版；不推送。`/governance` 显示 `state: failed`，`
 
 | 演练 | 预期 |
 |------|------|
-| 启动前 dataId 不存在 | 种子 `GetConfig` 返回空/失败 → 启动错误 |
+| 显式配置的 dataId 启动前不存在 | 种子 `GetConfig` 失败 → 启动错误 |
+| 由 app-name 推导的 dataId 启动前不存在 | 不报错；该根保持未配置 |
 | 文档无法解析 | 构造期 `source.Parse` 错误 |
 | Nacos 不可达 | `governance nacos source: get <group>/<dataId> failed` |
 
@@ -203,7 +225,7 @@ cd example && ./check.sh    # 需要 docker：compose 起 nacos，运行自断�
 | `/governance` 显示 `state: failed`、`seen != applied` | 最后一次发布被拒绝，上一版仍在服务 | 看 `error`，修好文档后重新发布 |
 | 启动失败（种子） | dataId 缺失、group/namespace 错误、或需要认证但没配凭据 | 检查 `data-id`、`group`、`namespace`、凭据 |
 | 监听一直装不上 | Nacos 不可达或认证被拒 | 检查 server 与凭据；安装会在后台重试 |
-| 无扩展名的 dataId 解析失败 | 格式推断回退到 `properties` | 设置 `source.nacos.format` |
+| 无扩展名的 dataId 解析失败 | 格式推断回退到 `properties` | 设置 `spring.governance.source.format` |
 
 ---
 
@@ -211,8 +233,8 @@ cd example && ./check.sh    # 需要 docker：compose 起 nacos，运行自断�
 
 | 指标 | 值 |
 |------|-----|
-| 配置项 | 5 组（`server`、`data-id`、group/namespace、认证/超时、服务端选项、格式） |
-| 必填 | 2（`server`、`data-id`） |
+| 配置项 | 1 个传输块（`backend`、server、group/namespace、认证/超时、服务端选项、格式）+ 1 张定位表（`data-id.<root>`） |
+| 必填 | `backend`、`server`，以及 `app-name` 或至少一条 `data-id.<root>` |
 | Quickstart 外部依赖 | 1（Nacos，提供 compose 文件） |
 | "注意"项 | 2（版本是内容哈希而非服务端 revision） |
 
@@ -220,4 +242,4 @@ cd example && ./check.sh    # 需要 docker：compose 起 nacos，运行自断�
 
 - **没有原生 revision**：Nacos 不会把 revision 暴露给变更回调，因此版本是内容哈希。
   它能识别相同的重复发布，但无法对两个不同文档排序。
-- **一个 source 对应一个 root**：本 adapter 只喂选择 root。若要让 Nacos 驱动多个 root，需要每个 root 一个 source（各自一个 dataId），符合传输层"一 root 一 key"的规则。
+- **一传输多 source**：adapter 共享一个 Nacos client，每个配置的根各装一个监听，符合传输层"一 root 一 key"的规则；监听数量等于 `data-id` 表里的根数。

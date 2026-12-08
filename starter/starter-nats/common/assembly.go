@@ -1,0 +1,168 @@
+/*
+ * Copyright 2025 The Go-Spring Authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// assembly.go holds the direction-neutral construction helpers each
+// direction's Driver composes: the shared options (reconnect/timeout handlers,
+// auth, TLS), the connect dial, the startup connectivity check and the runtime
+// round-trip probe. The Driver interface and its default implementation belong
+// to producer and consumer — a company may replace either side independently —
+// but neither side re-implements how a NATS connection is assembled.
+
+package common
+
+import (
+	"context"
+	"time"
+
+	"github.com/nats-io/nats.go"
+	"go-spring.org/cloud/messaging/connstate"
+	"go-spring.org/log"
+	"go-spring.org/stdlib/errutil"
+)
+
+// Connection-state values the counter and the log lines share.
+const (
+	connDisconnected = "disconnected"
+	connReconnected  = "reconnected"
+	connClosed       = "closed"
+)
+
+// Options assembles the generic connection options: the name/reconnect/timeout
+// options, the async error/disconnect/reconnect/close handlers (which both log
+// and count, see connStateCounter), the user/token/creds/nkey auth and TLS. A
+// direction's Driver appends its own options after these and calls [Dial].
+//
+// nats.Conn's Set*Handler methods replace a slot rather than layering, so a
+// custom driver cannot add handlers on top of these: it either keeps the base
+// options or replaces the handlers outright.
+func Options(ctx context.Context, c ConnConfig, observe connstate.Observer) ([]nats.Option, error) {
+	// Connection-layer events are counted as well as logged, from this one
+	// place (see connstate.NewCounter for why the pair cannot be split).
+	connState := connstate.NewCounter(System, observe)
+	opts := []nats.Option{
+		nats.Name(c.Name),
+		nats.MaxReconnects(c.MaxReconnects),
+		nats.ReconnectWait(c.ReconnectWait),
+		nats.Timeout(c.ConnectTimeout),
+		nats.ErrorHandler(func(_ *nats.Conn, sub *nats.Subscription, err error) {
+			subj := ""
+			if sub != nil {
+				subj = sub.Subject
+			}
+			log.Error(ctx, log.TagAppDef, err, "nats async error", log.String("subject", subj))
+		}),
+		nats.DisconnectErrHandler(func(_ *nats.Conn, err error) {
+			log.Warn(ctx, log.TagAppDef, "nats disconnected", append(connState.Record(ctx, connDisconnected),
+				log.Err(err))...)
+		}),
+		nats.ReconnectHandler(func(nc *nats.Conn) {
+			log.Info(ctx, log.TagAppDef, "nats reconnected", append(connState.Record(ctx, connReconnected),
+				log.String("url", nc.ConnectedUrl()))...)
+		}),
+		nats.ClosedHandler(func(_ *nats.Conn) {
+			log.Info(ctx, log.TagAppDef, "nats connection closed", connState.Record(ctx, connClosed)...)
+		}),
+	}
+	if c.Username != "" {
+		opts = append(opts, nats.UserInfo(c.Username, c.Password))
+	}
+	if c.Token != "" {
+		opts = append(opts, nats.Token(c.Token))
+	}
+	if c.CredsFile != "" {
+		opts = append(opts, nats.UserCredentials(c.CredsFile))
+	}
+	if c.NKeyFile != "" {
+		opt, err := nats.NkeyOptionFromSeed(c.NKeyFile)
+		if err != nil {
+			return nil, errutil.Explain(err, "failed to load nats nkey seed: %s", c.NKeyFile)
+		}
+		opts = append(opts, opt)
+	}
+	if c.TLS.Enabled {
+		tlsCfg, err := c.TLS.BuildClient()
+		if err != nil {
+			log.Error(ctx, log.TagAppDef, err, "nats build TLS failed")
+			return nil, errutil.Explain(err, "nats: build TLS")
+		}
+		if tlsCfg != nil {
+			opts = append(opts, nats.Secure(tlsCfg))
+		} else {
+			opts = append(opts, nats.Secure())
+		}
+	}
+	return opts, nil
+}
+
+// Dial gives a complete connection: the base [Options] plus extra, nats.Connect
+// and the construction logs. It does not probe. A custom driver composes it:
+//
+//	func (d CorpDriver) CreateProducerConn(ctx context.Context, name string, c PublisherConfig, rt *governance.Runtime) (*nats.Conn, error) {
+//		return common.Dial(ctx, name, c.ConnConfig, d.Observe, nats.UserInfo(user, pass))
+//	}
+func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Observer, extra ...nats.Option) (*nats.Conn, error) {
+	cctx := log.WithFields(ctx, log.String("url", c.URL), log.String("name", name))
+	log.Debug(cctx, log.TagAppDef, "creating nats connection", func() []log.Field {
+		return []log.Field{log.String("name", c.Name)}
+	})
+	opts, err := Options(cctx, c, observe)
+	if err != nil {
+		log.Error(cctx, log.TagAppDef, err, "nats: create connection failed")
+		return nil, errutil.Explain(err, "failed to create nats connection: %s", c.URL)
+	}
+	nc, err := nats.Connect(c.URL, append(opts, extra...)...)
+	if err != nil {
+		log.Error(cctx, log.TagAppDef, err, "nats connect failed", log.String("url", c.URL))
+		return nil, errutil.Explain(err, "failed to connect nats: %s", c.URL)
+	}
+	log.Info(cctx, log.TagAppDef, "create nats connection success")
+	return nc, nil
+}
+
+// CheckStartupConnectivity is the optional startup probe (config Ping), run by
+// the direction bean constructors AFTER the Driver has returned the complete
+// connection. A Driver only constructs, so the probe lives here, not in it. On
+// failure it drains the just-built connection and returns the explained error.
+//
+// The check is one flush round trip the server must answer, bounded by
+// ping-timeout — the same evidence the runtime health probe uses.
+func CheckStartupConnectivity(ctx context.Context, name string, nc *nats.Conn, c ConnConfig) error {
+	if !c.Ping {
+		return nil
+	}
+	cctx := log.WithFields(ctx, log.String("url", c.URL), log.String("name", name))
+	if err := nc.FlushTimeout(c.PingTimeout); err != nil {
+		log.Error(cctx, log.TagAppDef, err, "nats: check connectivity at startup failed")
+		_ = nc.Drain()
+		return errutil.Explain(err, "nats: startup connectivity check failed: %s", c.URL)
+	}
+	return nil
+}
+
+// Ping is the runtime health round trip: a flush for which the server must
+// answer, bounded by the caller's context. Health indicators get a ctx with the
+// actuator's check timeout; without a deadline one second is used, matching the
+// other client starters.
+func Ping(ctx context.Context, nc *nats.Conn) error {
+	timeout := time.Second
+	if deadline, ok := ctx.Deadline(); ok {
+		timeout = time.Until(deadline)
+		if timeout <= 0 {
+			return ctx.Err()
+		}
+	}
+	return nc.FlushTimeout(timeout)
+}

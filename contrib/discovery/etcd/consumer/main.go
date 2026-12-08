@@ -25,25 +25,50 @@ import (
 	"syscall"
 	"time"
 
+	dubbo "dubbo.apache.org/dubbo-go/v3"
+	"dubbo.apache.org/dubbo-go/v3/client"
 	_ "dubbo.apache.org/dubbo-go/v3/imports"
+	"dubbo.apache.org/dubbo-go/v3/registry"
 	greet "go-spring.org/discovery/etcd/idl"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	StarterDubbo "go-spring.org/starter-dubbo"
 )
 
-// Consumer discovers the GreetService through the discovery center and calls it. Rather
-// than holding the raw *client.Client and rebuilding the stub on every call, it
-// depends on the greet.GreetService stub bean (registered in main below via
-// StarterDubbo.RegisterReference, which itself is built from starter-dubbo's
-// single global client) - the same layering real apps use: a business bean
-// depends on the typed RPC stub, the stub depends on the client.
+// Consumer discovers the GreetService through the discovery center and calls it.
+// It owns its dubbo-go client: NewConsumer builds the native instance pointed
+// at the registry, dials the typed stub once and every call reuses it - the
+// same layering real apps use: a business bean depends on the typed RPC stub,
+// the stub depends on the client.
 type Consumer struct {
-	Svc greet.GreetService `autowire:""`
+	Svc greet.GreetService
 }
 
-// Greet invokes the Greet RPC through the autowired typed stub. The stub is
-// built once (when the bean is wired), not on every call.
+// NewConsumer builds the consumer's dubbo-go client natively: the application
+// name is its identity in etcd, the registry is the provider's, and the
+// reference is resolved by interface name (greet.GreetService). Like the old
+// starter default the reference checks for providers, so a registry without
+// the provider fails here instead of on the first call.
+func NewConsumer() (*Consumer, error) {
+	ins, err := dubbo.NewInstance(
+		dubbo.WithName("greet-etcd"),
+		dubbo.WithRegistry(registry.WithEtcdV3(), registry.WithAddress("127.0.0.1:2379")),
+	)
+	if err != nil {
+		return nil, err
+	}
+	cli, err := ins.NewClient(client.WithClientProtocolTriple())
+	if err != nil {
+		return nil, err
+	}
+	svc, err := greet.NewGreetService(cli)
+	if err != nil {
+		return nil, err
+	}
+	return &Consumer{Svc: svc}, nil
+}
+
+// Greet invokes the Greet RPC through the typed stub. The stub is built once
+// (when the bean is constructed), not on every call.
 func (c *Consumer) Greet(ctx context.Context, name string) (string, error) {
 	resp, err := c.Svc.Greet(ctx, &greet.GreetRequest{Name: name})
 	if err != nil {
@@ -52,24 +77,27 @@ func (c *Consumer) Greet(ctx context.Context, name string) (string, error) {
 	return resp.Greeting, nil
 }
 
-func main() {
-	// Register the Triple-generated GreetService stub as a bean (instead of
-	// rebuilding it on every call). StarterDubbo.RegisterReference wires the
-	// single global client and the per-reference config under
-	// ${spring.dubbo.client.references.greet} into the stub constructor - a starter
-	// helper reusable for any stub. The stub bean is then autowired into
-	// Consumer below (business bean -> RPC stub -> client).
-	StarterDubbo.RegisterReference("greet", greet.NewGreetService)
-
-	svrBean := gs.Provide(&Consumer{}).Export(gs.As[gs.Rooter]())
-
+// Run runs once after all beans are wired, which is when the dubbo-go client
+// and the typed stub exist. The check itself still runs in the background: on
+// success it stops the process with SIGTERM, and that needs the signal handler
+// gs installs only after startup completes.
+func (c *Consumer) Run(ctx context.Context) error {
 	go func() {
 		time.Sleep(time.Millisecond * 500)
-		runTest(svrBean.Interface().(*Consumer))
+		runTest(c)
 	}()
+	return nil
+}
 
-	// The consumer runs server-less: no HTTP server and no Dubbo server, so
-	// gs.Run() simply blocks until runTest sends SIGTERM.
+func main() {
+	// Exporting Consumer as a gs.Runner makes its Run the one-shot check's
+	// entry point: gs calls it after every bean is wired, so the client
+	// exists when the check starts.
+	gs.Provide(NewConsumer).Export(gs.As[gs.Runner]())
+
+	// The consumer runs server-less: no HTTP server (disabled in
+	// consumer/conf/app.properties) and no Dubbo server (no spring.dubbo.server.addr),
+	// so gs.Run() simply blocks until runTest sends SIGTERM.
 	gs.Run()
 }
 

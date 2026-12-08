@@ -26,6 +26,7 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
@@ -38,19 +39,56 @@ const mongodbSystem = "mongodb"
 // property refresh — see [log.RegisterTag].
 var accessTag = log.RegisterAppTag("mongodb", "access")
 
-// opKind says whether an operation mutates state. It decides the retry guard
+// OpKind says whether an operation mutates state. It decides the retry guard
 // below and nothing else.
-type opKind int
+type OpKind int
 
 const (
-	read opKind = iota
-	write
+	ReadOp OpKind = iota
+	WriteOp
 )
 
-// run executes one SDK call under c's executor. op is the server command name
-// (the db.operation every signal carries); ns is the namespace the command
-// targets, kept as the statement because the filter itself is open-ended and
-// may hold user data.
+// InnerCall is the seam every wrapped SDK call runs through, one chain per
+// client. The mongo driver exposes no per-command hook, so this interface is
+// the ONLY way to modify what happens under the client's wrapped methods.
+//
+// The seam carries only the error: each client method owns its typed result and
+// captures it in fn, so the interface stays generic-free and implementable from
+// outside the package. The default chain is the guarded layer ([GuardCall])
+// over a raw adapter ([RawCall]); install a custom layer with
+// [Client.SetCallWrapper].
+//
+// Release follows the chain protocol: every layer takes away its OWN resources
+// and passes the flag to the layer under it; [Client.Destroy] is the head's
+// Release(true).
+type InnerCall interface {
+	// Run executes one SDK call declared as kind/op/ns, with fn doing the
+	// actual work under the per-round context.
+	Run(ctx context.Context, kind OpKind, op, ns string, fn func(context.Context) error) error
+	// Release releases the layer's own resources, then hands releaseRaw to
+	// the layer under it.
+	Release(releaseRaw bool) error
+}
+
+// RawCall is the adapter layer at the tail: it runs fn with the context the
+// layers above derived. It holds no resource of its own.
+type RawCall struct{}
+
+// NewRawCall builds the adapter tail.
+func NewRawCall() *RawCall { return &RawCall{} }
+
+// Release is the protocol's pass-through: the raw client is disconnected by
+// [Client.Destroy], not the chain.
+func (r *RawCall) Release(bool) error { return nil }
+
+// Run executes fn with the per-round context.
+func (r *RawCall) Run(ctx context.Context, _ OpKind, _, _ string, fn func(context.Context) error) error {
+	return fn(ctx)
+}
+
+// GuardCall is the governed layer: it builds each call's identity, applies the
+// retry guards, and runs the call under the client's executor (observe → rate
+// limit/breaker → fault). It owns the executor, so its Release closes it.
 //
 // Two retry guards, both narrowing (see [resilience.NoRetry]):
 //
@@ -62,22 +100,62 @@ const (
 //     re-runs the whole transaction callback on a transient error, and a
 //     governance retry inside it would interleave with that.
 //
-// Reads outside a transaction follow the configured policy as usual. A Client
-// with no executor (hand-built, governance off) runs fn inline.
-func run[T any](ctx context.Context, c *Client, k opKind, op, ns string,
-	fn func(context.Context) (T, error)) (T, error) {
-	if c.exec == nil {
+// Reads outside a transaction follow the configured policy as usual. A nil
+// executor (hand-built, governance off) runs fn inline.
+type GuardCall struct {
+	next        InnerCall
+	exec        chain.Executor
+	service     string
+	prop        traffic.Propagator
+	retryWrites bool
+}
+
+// NewGuardCall builds the guarded layer over next. exec may be nil (a bare
+// client in tests): the call then runs inline.
+func NewGuardCall(next InnerCall, exec chain.Executor, service string,
+	prop traffic.Propagator, retryWrites bool) *GuardCall {
+	return &GuardCall{next: next, exec: exec, service: service, prop: prop, retryWrites: retryWrites}
+}
+
+// Run declares and executes one call.
+func (g *GuardCall) Run(ctx context.Context, kind OpKind, op, ns string, fn func(context.Context) error) error {
+	if g.exec == nil {
 		return fn(ctx)
 	}
-	o := chain.DBOp(ctx, c.prop, mongodbSystem, op, ns)
-	o.Service = c.serviceLabel
+	o := chain.DBOp(ctx, g.prop, mongodbSystem, op, ns)
+	o.Service = g.service
 	o.Observe.Log.Tag = accessTag
-	if (k == write && !c.retryWrites) || inTransaction(ctx) {
+	if (kind == WriteOp && !g.retryWrites) || inTransaction(ctx) {
 		ctx = resilience.NoRetry(ctx)
 	}
-	return chain.Run(ctx, c.exec, o, func(ctx context.Context, _ chain.Peer) (T, error) {
-		return fn(ctx)
+	_, err := chain.Run(ctx, g.exec, o, func(ctx context.Context, _ chain.Peer) (struct{}, error) {
+		return struct{}{}, g.next.Run(ctx, kind, op, ns, fn)
 	})
+	return err
+}
+
+// Release releases the layer under it, then closes the executor this layer
+// owns when the teardown is full.
+func (g *GuardCall) Release(releaseRaw bool) error {
+	err := g.next.Release(releaseRaw)
+	if releaseRaw && g.exec != nil {
+		_ = g.exec.Close()
+	}
+	return err
+}
+
+// run adapts one typed SDK call onto the client's chain: the seam carries only
+// the error, so the typed result is captured here and returned after the chain
+// finishes (including any retry rounds).
+func run[T any](ctx context.Context, c *Client, k OpKind, op, ns string,
+	fn func(context.Context) (T, error)) (T, error) {
+	var res T
+	err := c.chain.Run(ctx, k, op, ns, func(ctx context.Context) error {
+		var err error
+		res, err = fn(ctx)
+		return err
+	})
+	return res, err
 }
 
 // inTransaction reports whether ctx carries a session with a transaction in

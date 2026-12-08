@@ -49,7 +49,7 @@ import (
 
     "go-spring.org/spring/gs"
     _ "go-spring.org/starter-actuator"
-    _ "go-spring.org/starter-gorm-mysql" // 注册 spring.gorm.mysql.* 下的实例
+    _ "go-spring.org/starter-gorm-mysql" // 注册 backend=mysql 的 spring.gorm 条目
     _ "go-spring.org/starter-otel"
 )
 
@@ -78,9 +78,9 @@ type User struct {
 
 // Repository 按名注入 "primary" 实例。bean 类型是共享的 gormcore.DB
 // （内嵌 *gorm.DB，所有 gorm 方法原样提升），所有方言 starter 共用同一类型。
-// 第二个实例("replica")用 autowire:"mysql.replica"；每个实例各自贡献 health indicator。
+// 第二个实例("replica")用 autowire:"replica"；每个实例各自贡献 health indicator。
 type Repository struct {
-    DB *gormcore.DB `autowire:"mysql.primary"`
+    DB *gormcore.DB `autowire:"primary"`
 }
 
 func NewRepository(r *Repository) { /* 注册为 Rooter 或提供 HTTP handler */ }
@@ -113,18 +113,19 @@ key 见各方言 USAGE):
 
 ```properties
 # --- gorm mysql 实例 "primary"(方言 key 略)-------------------------------
-spring.gorm.mysql.primary.user=root
-spring.gorm.mysql.primary.password=123456
-spring.gorm.mysql.primary.addr=127.0.0.1:3306
-spring.gorm.mysql.primary.db=test
+spring.gorm.primary.backend=mysql
+spring.gorm.primary.user=root
+spring.gorm.primary.password=123456
+spring.gorm.primary.addr=127.0.0.1:3306
+spring.gorm.primary.db=test
 
 # 本参考文档覆盖的共享 key(Common 块):
-spring.gorm.mysql.primary.max-open-conns=10
-spring.gorm.mysql.primary.max-idle-conns=5
-spring.gorm.mysql.primary.conn-max-lifetime=30m
-spring.gorm.mysql.primary.conn-max-idle-time=5m
-spring.gorm.mysql.primary.ping-timeout=1500ms
-spring.gorm.mysql.primary.slow-threshold=200ms
+spring.gorm.primary.max-open-conns=10
+spring.gorm.primary.max-idle-conns=5
+spring.gorm.primary.conn-max-lifetime=30m
+spring.gorm.primary.conn-max-idle-time=5m
+spring.gorm.primary.ping-timeout=1500ms
+spring.gorm.primary.slow-threshold=200ms
 
 # --- actuator(聚合每个 gorm 实例的 health indicator)--------------------
 spring.http.server.enabled=false
@@ -153,9 +154,10 @@ spring.governance.client.resilience.timeout=500ms
 `lbMgr.Chain(resolver, label)` 调用时注册到
 该 entry 的服务标签——`*loadbalance.Manager` bean 注入模块构造函数后一路传到方言的 `Build`——
 也就是它保护策略用的同一个标签——于是 `balancer` / `request-failures` /
-`suspend-for` 会**整条重建**（全新的 balancer、tracker 与池），不用重启、不用重建客户端。dialer 能拿到的成败信号只有拨号本身，
-所以 `request-failures` 摘的是**反复连不上**的实例；查询失败归 resilience executor 管。直连
-（只配 `addr`/`host`）的 entry 没有候选集，这些 key 对它无效。
+`suspend-for` 会**整条重建**（全新的 balancer、tracker 与池），不用重启、不用重建客户端。
+每一轮用该轮的成败结算选中的 peer，所以 `request-failures`/`suspend-for` 摘的是**反复失败**的
+实例（含拨号失败），重试会绕开它重新选点。直连（只配 `addr`/`host`）的 entry 没有候选集，
+这些 key 对它无效。
 
 前置外部依赖(docker):
 
@@ -181,10 +183,10 @@ curl -s :9370/metrics | grep db_client_operation_duration
 
 ```
 import starter-gorm-mysql
-  └─ init: gs.Module(gs.OnProperty("spring.gorm.mysql"))   [前缀判定:任一条目即触发]
+  └─ init: gs.Module(gs.OnProperty("spring.gorm"))   [前缀判定:任一条目即触发]
         └─ 注册写在该 starter(本文件)里,构造仍共享在 gormcore
 gs.Run()
-  ├─ 配置绑定:conf.BindEach 遍历 ${spring.gorm.mysql} → 每个 <name> 一份 Config
+  ├─ 配置绑定:conf.BindByBackend 遍历 ${spring.gorm}(backend=mysql)→ 每个 <name> 一份 Config
   ├─ 每个实例 <name>:
   │    ├─ build(ctx, c)   方言构造 DSN/dialector;处理 TLS、服务发现
   │    │                  (仅 mysql 等)、service label
@@ -193,14 +195,14 @@ gs.Run()
   │    │                  → 治理:由 Params.ExecutorFor 构建 resilience executor
   │    │                  → ApplyCallbacks 替换六个 gorm processor
   │    ├─ ping 时启动探测:gormcore.HealthCheck(内部调用 Ping,受 ping-timeout 约束)—— 在装配完成之后
-  │    ├─ Provide *DB .Name(<dialect>.<entry>).Destroy((*DB).Destroy)
+  │    ├─ Provide *DB .Name(<entry>).Destroy((*DB).Destroy)
   │    └─ health=false 除外 → Provide health.Indicator "gorm:mysql:<name>"(按名注入上面的 *DB,
   │       导出为 health.Indicator)  ← .Name 必须加:多实例 bean 共享类型
   │          (Indicator、*DB);没有独立名字容器会报 (Name,Type) 重复键
   ├─ bean 装配:gs 按名组装各 *DB wrapper bean
   ├─ Run / 就绪:actuator 聚合各 indicator → /readyz UP
-  └─ SIGTERM:DB.Destroy → executor.Close → 方言 closers(停 discovery watch、
-     注销 TLS)→ 关闭底层 *sql.DB 连接池
+  └─ SIGTERM:DB.Destroy → 两个 executor.Close → 方言 closers(注销 TLS)
+     → 关闭所有端点 *sql.DB 池
 ```
 
 装配由 `gormcore.NewDB` 调用 `gormcore.Open` 全部完成(观测 + 治理一并应用,构造函数返回时 DB 即为
@@ -242,6 +244,11 @@ gorm:query processor 链
   捕获方言自己的 processor,在共用 statement 的 session 上先空跑一次:构造照跑,空跑
   在触达 driver 前停下,真正的执行随后复用留下的 SQL——只构造一次,且用的是 gorm 自己的
   代码而非它的副本。
+- **寻址按轮进行,且每个端点一个 vendor 池**(endpoint.go):条目按 `service-name` 路由时,
+  治理 executor 为每一轮选一个 peer,路由 `gorm.ConnPool` 就在该 peer 自己的 `*sql.DB` 上
+  执行语句。重试会重新选点(排除本次调用已失败的 peer),因此落到另一个池;端点重发布会为新
+  地址开池并回收离开的池。每端点一个池意味着 `max-open-conns` 是**每端点**预算。`PrepareStmt`
+  与该路由不兼容(缓存的 `*sql.Stmt` 绑在 prepare 时的端点上),发现条目请保持关闭。
 - **resilience 替换 processor 本体**(resilience/callbacks.go:53-90):其他 starter 用
   redis Hook、grpc interceptor 驱动的同一个后端中立 Executor,这里经由 gorm 回调链驱动
   ——一份共享实现替代五份方言拷贝。
@@ -260,22 +267,29 @@ gorm:query processor 链
 `db.Transaction(...)` 跑在 session `*gorm.DB` 上;被替换的 processor 被 session 继承,
 事务内每条语句各自被观测与保护(事务整体不是独立 span)。
 
+走发现的条目,`Begin` 会选**一个** peer 并把事务绑到该端点的池上。事务内语句用**不带寻址**的
+executor 执行（不能重新选点），并被标记 `NoRetry`——事务内语句失败后事务通常已不可用,重放
+最好也是浪费、最坏是错误的。peer 只在 `Commit`/`Rollback` 结算一次。因此事务不会在端点间
+迁移流量,只有事务外的语句会。
+
 ---
 
 ## 3. 逐 key 行为参考
 
-所有 key 位于 `spring.gorm.<dialect>.<name>.*`(内嵌 `Common`,与方言自身字段同级绑定)。
+所有 key 位于 `spring.gorm.<name>.*`(内嵌 `Common`,与方言自身字段同级绑定);
+条目的 `backend` 决定哪个方言 starter 认领它。
 已与 `grep -rhoE 'value:"[^"]+"' starter/starter-gorm` 核对——共享 key 恰为这 12 个。
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|----------|
+| `backend` | string | — | **必填。** 指明认领该条目的方言(`mysql`、`postgres`、`sqlite`、`sqlserver`、`clickhouse`)。只有该方言的 starter 绑定它,其余跳过。 | 缺失 → 点名条目的接线错误。值写错 → 没有 starter 认领,该条目静默地什么都不注册。 |
 | `max-open-conns` | int | 0 | `>0` → `sql.DB.SetMaxOpenConns`;0 = database/sql 不限。 | 并发下太小 → `WaitCount` 增长、查询排队(经 `gormcore.Stats` 可见)。 |
 | `max-idle-conns` | int | 0 | `>0` → `SetMaxIdleConns`;0 = database/sql 默认(2)。 | 高 QPS 下 0 → 反复重连抖动;> max-open 会被 database/sql 收敛。 |
 | `conn-max-lifetime` | duration | 0 | `>0` → `SetConnMaxLifetime`;0 = 不限。 | 0 且 LB 静默丢弃空闲连接 → 运行中期报 stale connection。 |
 | `conn-max-idle-time` | duration | 0 | `>0` → `SetConnMaxIdleTime`;0 = 不限。 | 主要与上面 lifetime 联动。 |
 | `ping-timeout` | duration | 1500ms | 启动 ping(`PingContext`)的时限——仅 `ping=true` 时执行。`<=0` 回落 1500ms。 | 太小 → 冷启动 DB 时启动失败;太大 → DB 宕机时启动缓慢。 |
 | `slow-threshold` | duration | 0 | `>0` 安装 warn 级 gorm 慢查询 logger,输出经 **go-spring.org/log**(`log.Warn`,TagAppDef)转发——进配置的 appender,而非裸 stdout。0 保持 gorm 默认 logger。⚠ 消息体是 GORM 的单行文本,不是结构化字段。 | 0 → 完全没有慢日志;要结构化字段 → 消息体是纯文本(改用访问日志)。 |
-| `service-name` | string | — | 切换为服务发现寻址:方言绑定 discovery 拨号器,每条新连接到达存活实例。设置后 `addr` 被忽略(示例故意用 dummy `0.0.0.0:0` 证明)。mesh 模式(`GS_MESH_MODE=on`)下 sidecar 接管发现,`addr` 原样使用。 | 不设且无 `addr` → 方言构建报错("one of addr or service-name must be set")。 |
+| `service-name` | string | — | 切换为服务发现寻址:客户端在首个存活端点上打开,之后每个治理轮选一个 peer 并在它自己的池上执行（重试重新选点;端点重发布会跟随并回收旧池）。设置后 `addr` 被忽略(示例故意用 dummy `0.0.0.0:0` 证明)。mesh 模式(`GS_MESH_MODE=on`)下 sidecar 接管发现,`addr` 原样使用。⚠ `max-open-conns` 变成每端点预算;此模式下 `PrepareStmt` 不受支持。 | 不设且无 `addr` → 方言构建报错("one of addr or service-name must be set")。 |
 | `scheme` | string | — | 把发现收窄到单一传输 scheme(如 `tls`)。⚠ 未设 `service-name` 时为死 key(仅在此时被读取)。 | 设了但无 service-name → 静默忽略。 |
 | `discovery` | string | — | 选择解析 `service-name` 的已注册 discovery 后端。没有家族级回退:条目自己命名后端。⚠ 未设 `service-name` 时为死 key。 | service-name 已设但未配置或名字无对应 bean → 启动报错；设了但无 service-name → 静默忽略。 |
 | `ping` | bool | false | 可选启动探测:装配完成后 `gormcore.HealthCheck` 单次 ping,DB 不可达则启动失败;默认关,未就绪的 DB 到首次使用才暴露。 | 期待 fail-fast 却没开 → 启动"成功",首个查询失败。 |
@@ -367,8 +381,9 @@ health.go:33-35),因此探针失败不会触发 resilience 熔断。
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
 | 启动失败 "gorm ping: ..." | `ping-timeout` 内 DB 不可达/凭据错误 | 仅 `ping=true` 时抛出;修 addr/凭据,冷启动调大 `ping-timeout`。这是有意的 fail-fast,不是 bug。 |
-| 一个 bean 都没注册 | 无任何 `spring.gorm.<dialect>.*` 条目——`OnProperty(prefix)` 未触发 | 至少加一个实例块;默认不装配。 |
-| 容器报 duplicate beans | 又 Provide 了未 `.Name` 的 `*DB`/`health.Indicator` | 不要自行 Provide DB bean；DB bean 名为 `<dialect>.<entry>`（如 `mysql.primary`），health indicator 名为 `gorm:<dialect>:<entry>`（module.go:163-167）。 |
+| 一个 bean 都没注册 | 无任何 `spring.gorm` 条目——`OnProperty(prefix)` 未触发 | 至少加一个实例块;默认不装配。 |
+| 条目存在却没有 bean | 该条目的 `backend` 指向的方言 starter 没被 import | import 对应的 `starter-gorm-<dialect>`(或修正 `backend` 值)。 |
+| 容器报 duplicate beans | 又 Provide 了未 `.Name` 的 `*DB`/`health.Indicator` | 不要自行 Provide DB bean;DB bean 按条目名命名(如 `primary`),health indicator 名为 `gorm:<dialect>:<entry>`(module.go:163-167)。 |
 | 注入报 "not a simple value"/类型不匹配 | 注入 `*gorm.DB` 而非 wrapper | autowire 共享的 `*gormcore.DB` bean；它内嵌 `*gorm.DB`。 |
 | 无 db.* span/指标/访问日志 | 未 import starter-otel | import starter-otel;observe 插件始终安装,provider 就绪时每个操作都会声明自己的身份。 |
 | 慢查询行是纯文本 | `slow-threshold` 把 GORM 的 warn 输出经 go-spring.org/log 转发,但消息体是 GORM 单行文本 | 按消息过滤;要结构化慢日志改用访问日志。 |

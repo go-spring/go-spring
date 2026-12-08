@@ -2,13 +2,25 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-governance-etcd` 是治理规则源家族中的 etcd 成员。它 watch 一个 etcd key，
-key 中存放端点选择文档（`loadbalance.Settings`），每次变更都通过
+`starter-governance-etcd` 是治理规则源家族中的 etcd 成员。一个部署只有一套传输 ——
+一个 etcd client、一个 `backend` —— 但每个控制面根各自寻址自己的文档。每个配置了的根
+都会得到一个 `source.Source` 实例，watch 自己的 etcd key，变更通过
 [`cloud/governance/capability/source`](../../cloud/governance/capability/source)
-的两方法 `source.Source` 契约推送给选择中心。
+的两方法 `source.Source` 契约推送给该根的中心。
 
-空 import 在配置 `source.etcd.*` 之前是惰性的；配置后注册一个
-`source.Source[loadbalance.Settings]` bean。文档变更只刷新端点选择，不会重新绑定应用自身配置。
+根与文档类型是固定词汇：
+
+| 根 | 文档类型 |
+|----|----------|
+| `loadbalance` | `loadbalance.Settings` |
+| `timeoutretry` | `resilience.TimeoutRetrySettings` |
+| `ratelimit` | `resilience.RateLimitSettings` |
+| `circuitbreaker` | `resilience.BreakerSettings` |
+| `admission` | `admission.Settings` |
+| `fault` | `fault.Document` |
+
+空 import 在配置 `spring.governance.source` 之前是惰性的；配置后为 `key` 表里出现的每个根
+注册一个 `source.Source[T]` bean。文档变更只刷新对应根，不会重新绑定应用自身配置。
 
 ## 为什么与 starter-config-etcd 分开
 
@@ -16,7 +28,7 @@ key 中存放端点选择文档（`loadbalance.Settings`），每次变更都通
 
 * 治理文档属于**治理自己**，不是应用配置导入。开启治理绝不能触发全应用属性刷新，开启远程配置也不能顺带武装治理。
 * [`starter-config-etcd`](../starter-config-etcd/README.md) 负责
-  `spring.config.import` 远程配置：变更会重读并重新绑定整个应用。本模块负责选择规则：key 变更只刷新选择 root。
+  `spring.config.import` 远程配置：变更会重读并重新绑定整个应用。本模块负责规则源：某个 key 变更只刷新它的根。
 * 分开后 source 独占自己的 client，可以独立于配置导入的 bootstrap client 做观测。
 
 ## 安装
@@ -33,21 +45,27 @@ go get go-spring.org/starter-governance-etcd
 import _ "go-spring.org/starter-governance-etcd"
 ```
 
-starter 会链接 loadbalance 控制面 root；配置后注册 `source.Source` bean，从而武装该 root 的中心。
+starter 会链接全部控制面根；配置后为 `spring.governance.source.key` 里出现的每个根注册
+`source.Source[T]`，从而武装该根的中心。
 
 ### 2. 配置 source
 
 ```properties
-source.etcd.endpoints=127.0.0.1:2379
-source.etcd.key=/app/governance.yaml
+spring.governance.source.backend=etcd
+spring.governance.source.endpoints=127.0.0.1:2379
+spring.governance.source.app-name=order
 ```
 
-`endpoints` 和 `key` 必填；认证、超时、TLS、格式走默认值（见[配置项](#配置项)）。
+`backend`、`endpoints` 必填；认证、超时、TLS、格式走默认值（见[配置项](#配置项)）。
 
-### 3. 向 key 发布选择文档
+每个根的文档地址默认为 `/<app-name>/governance/<root>.yaml`；显式写
+`spring.governance.source.key.<root>` 时覆盖默认。默认推导出的 key 缺失时该根保持未配置、不会让启动失败；
+显式配置的 key 缺失则启动失败。
 
-key 中放 `loadbalance.Settings`。根部的 `balancer` 是所有服务的默认值，`services`
-是按服务的覆盖（`service` 与客户端注册的 label 精确匹配）：
+### 3. 向每个根的 key 发布它自己的文档
+
+`loadbalance` 的 key 里放 `loadbalance.Settings`。根部的 `balancer` 是所有服务的默认值，
+`services` 是按服务的覆盖（`service` 与客户端注册的 label 精确匹配）：
 
 ```yaml
 balancer: round_robin
@@ -58,34 +76,42 @@ services:
     consistent-hash-replicas: 200
 ```
 
-`balancer` 为空时回退到 round-robin；不绑定任何 key 的文档是合法的，表示"什么都不配置"。
+文档不带能力前缀：`key` 表里的地址已经标识了根，文档内容就是该根自己的配置。
 
 ### 4. 运行
 
-启动时初始 `Get` 会填充快照，因此 key 必须在应用启动前存在；缺失或无法解析的文档会让启动失败。
-之后 key 上的每次 PUT 都会推送到中心，无需重启。
+启动时每个根各做一次初始 `Get` 填充快照。显式配置的 key 必须存在——缺失或无法解析的文档会让启动失败；
+由 `app-name` 推导出的 key 允许缺失，该根保持未配置（watch 仍会在文档后续出现时接管）。之后 key 上的每次 PUT
+都会推送到对应的中心，无需重启。
 
 接入 `starter-actuator` 后，可通过管理端口观察：
 
 ```bash
 curl :9370/governance
-# {"roots":[{"root":"loadbalance","source":"etcd:/app/governance.yaml",
+# {"roots":[{"root":"loadbalance","source":"etcd:/order/governance/loadbalance.yaml",
 #            "applied":"42","seen":"42","state":"ready","at":"..."}]}
 ```
 
 ## 配置项
 
-全部位于 `source.etcd` 下（精确匹配）：
+传输块位于 `spring.governance.source` 下（精确匹配）：
 
 | Key | 默认值 | 说明 |
 |-----|--------|------|
+| `backend` | （必填） | 必须为 `etcd`；其他值让本 starter 让位 |
 | `endpoints` | （必填） | etcd 节点，单个地址或逗号分隔列表 |
-| `key` | （必填） | 存放选择文档的 KV key |
+| `app-name` | `""` | 应用身份，用于推导各根的默认 key；任一根没有显式条目时必填 |
 | `username` | `""` | etcd 认证用户名；空表示不认证 |
 | `password` | `""` | etcd 认证密码 |
 | `dial-timeout` | `5s` | 初始拨号超时 |
 | `tls.*` | 关闭 | 可选传输层 TLS（starter-etcd 的共享配置块） |
-| `format` | key 扩展名，否则 `properties` | 文档格式覆盖 |
+| `format` | key 扩展名，否则 `properties` | 文档格式覆盖，所有根共用 |
+
+定位表位于 `spring.governance.source.key` 下：
+
+| Key | 默认值 | 说明 |
+|-----|--------|------|
+| `loadbalance` / `timeoutretry` / `ratelimit` / `circuitbreaker` / `admission` / `fault` | `/<app-name>/governance/<root>.yaml` | 该根文档所在的 etcd key；显式条目覆盖默认 key |
 
 ## 延伸阅读
 

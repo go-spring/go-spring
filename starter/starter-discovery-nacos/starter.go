@@ -45,7 +45,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/controlplane/registration"
@@ -174,16 +173,11 @@ func newNacosBackend(c NacosConfig, name string, discFactory discovery.ObserverF
 	}, nil
 }
 
-// probe reports this server's health for the block's health.Indicator: a
-// one-service listing within the block's namespace/group, the same check the
-// startup probe runs, repeated on demand.
+// probe reports this server's health for the block's health.Indicator: the
+// same [StarterNacos.NamingClient.Probe] the startup check runs, repeated on
+// demand.
 func (b *nacosBackend) probe(ctx context.Context) error {
-	if _, err := b.reg.client.GetAllServicesInfo(ctx, vo.GetAllServiceInfoParam{
-		NameSpace: b.namespace, GroupName: b.group, PageNo: 1, PageSize: 1,
-	}); err != nil {
-		return errutil.Explain(err, "discovery-nacos: probe server")
-	}
-	return nil
+	return b.reg.client.Probe(ctx, b.namespace, b.group)
 }
 
 // Close releases the block's client. It is the bean destructor.

@@ -359,10 +359,8 @@ check_family() {
 # 注:原来的 otelhttp 条(client 侧 http.client.request.duration)已撤 —— client 侧不再
 # 自建指标,http-client 的 metric 与 span 现在是 resilience 发射点/otelhttp 的事,
 # HTTP server 族的成员里没有 http-client,这条登记已无用武之地。
-METRIC_FROM_BACKEND="
-  starter-kitex:rpc.server.duration:tracing.NewServerSuite\(\)
-  starter-kratos:server_requests_code_total,server_requests_seconds:kmetrics\.Server\(
-"
+# kitex / kratos 自 2026-12-08 起是纯 server 库,不再自带观测套件,本表已空。
+METRIC_FROM_BACKEND=""
 
 # ── 族规(改这里等于改规约)────────────────────────────────────────────
 
@@ -370,18 +368,9 @@ METRIC_FROM_BACKEND="
 # (实验目录下的组件在归节时已剥掉 experimental/ 前缀 —— 守卫比对的也是剥过前缀的名字。)
 CLASSIFIED=''
 
-# HTTP 族(server 类,本轮未迁移 —— 仍自建)
-#   gateway 不算本族:它是代理,不是 server,且自有 gateway_* 命名的一套。
-#   本族统一到 OTel HTTP semconv 命名 —— metric 名本就是 semconv,日志键与 label 同名
-#   才能 join,所以日志也照它写(echo/hertz 原用裸名 method/path/status/latency)。
-check_family HTTP \
-  'http.server.request.duration' \
-  'http.server.request.duration:Float64Histogram http.server.active_requests:Int64UpDownCounter' \
-  'http.request.method http.response.status_code' \
-  'http.request.method http.response.status_code' \
-  'http.request.method url.path http.response.status_code duration_ms' \
-  '' \
-  ''
+# HTTP 族已无自建插桩的成员(2026-12-08):gin / echo / hertz 改成纯 server 库,不再发
+#   `http.server.request.*`;gateway 不算本族(代理,自有 gateway_* 命名)。应用的 HTTP
+#   入站观测归应用自己的中间件,本脚本不再对这一族做共同内容检查。
 
 # RPC 族(server 类,本轮未迁移 —— 仍自建)
 #
@@ -404,14 +393,9 @@ check_family HTTP \
 #       server_requests_code_total / server_requests_seconds,label 是 kind/operation/code/reason,
 #       其中 seconds 只有 kind/operation —— duration 同样分不出成败(已登记缺口)。
 #       另:其 ws 子包零插桩,尚未裁决(见 USAGE)。
-check_family RPC \
-  'rpc.server.request.duration' \
-  'rpc.server.request.duration:Float64Histogram rpc.server.active_requests:Int64UpDownCounter rpc.server.request_count:Int64Counter' \
-  'rpc.system rpc.method status' \
-  'rpc.system rpc.method' \
-  'rpc.method status duration_ms' \
-  'starter-kitex:tracing.NewServerSuite\(\) starter-kratos:tracing.Server\(\)' \
-  'starter-kitex starter-kratos'
+# RPC 族已无自建插桩的成员(2026-12-08):grpc / thrift / trpc / kitex / kratos / dubbo /
+#   go-zero / goframe 的 server 全部改成纯库,不再发 `rpc.server.*`;入站观测归应用用框架原生
+#   中间件自己加,本脚本不再对这一族做共同内容检查。METRIC_FROM_BACKEND 同理留空。
 
 # ── 声明族:client 侧只声明,发射在 resilience 的上报链上 ─────────────────
 #
@@ -613,7 +597,7 @@ check_observability_only() {
 check_observability_only \
   starter-kafka starter-nats starter-pulsar \
   starter-rabbitmq starter-rocketmq starter-mqtt starter-asynq starter-webhook \
-  starter-http-server starter-echo starter-gin
+  starter-http-server
 
 # ── 登记缺口:mongodb 在 command 层自建发射 ──────────────────────────────
 #
@@ -896,14 +880,15 @@ check_config() {
   done
 }
 
-# ── 自发射的进程内组件:bigcache ──────────────────────────────────────────
+# ── 自发射的进程内组件:bigcache / ants ───────────────────────────────────
 #
-# bigcache 是进程内堆缓存:没有外部依赖,于是既没有可保护的对象,也没有值得逐调用记一
-# 行日志的"外部调用"。它因此**不走执行器链** —— 不接治理、也不借信封 —— 而是自己开
-# span、自己记指标。这是本仓唯一一个自发射的 client starter。
+# bigcache(堆缓存)与 ants(协程池)都是纯进程内组件:没有外部依赖,于是既没有可保护
+# 的下游,也没有值得逐调用记一行日志或开 span 的"外部调用"(trace 拓扑由边构成)。
+# 它们因此**不走执行器链** —— 不接治理、也不借信封 —— 而是通过各自的 Observer 接
+# 口自己发 OTel 指标(计数器 + 实例状态 gauge)。
 #
-# 检查四项:前两项是正向(这个类别的观测就是它自己发的),后两项是回归绊线。
-SELF_EMITTING="starter-bigcache"
+# 检查四项:前两项是正向(这个类别的观测就是它自己发的 metric),后两项是回归绊线。
+SELF_EMITTING="starter-bigcache starter-ants"
 
 check_self_emitting() {
   local comp dir
@@ -911,10 +896,10 @@ check_self_emitting() {
     dir="starter/$comp"
     [ -d "$dir" ] || { report "[自发射] $comp: 目录不存在(清单漂移)"; continue; }
 
-    grep -rqE 'otel\.Tracer\(' --include='*.go' --exclude='*_test.go' "$dir" 2>/dev/null \
-      || report "[自发射] $comp: 找不到 otel.Tracer( —— 自己开 span 是这个类别的观测本体"
+    grep -rqE 'otel\.Meter\(' --include='*.go' --exclude='*_test.go' "$dir" 2>/dev/null \
+      || report "[自发射] $comp: 找不到 otel.Meter( —— 自建 OTel 指标是这个类别的观测本体"
     grep -rqE 'Int64Counter\(|Float64Histogram\(' --include='*.go' --exclude='*_test.go' "$dir" 2>/dev/null \
-      || report "[自发射] $comp: 找不到自建指标 —— 这个类别自己发 span 与 metric"
+      || report "[自发射] $comp: 找不到自建指标 —— 这个类别自己发 metric"
 
     # 绊线一:接回执行器链,就是把"永不设防、不借信封"这个决定撤销了 —— 那正是它从链上
     # 摘下来的原因(进程内缓存的瞬时失败会被熔断放大成拒服务)。

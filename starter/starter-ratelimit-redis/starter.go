@@ -66,6 +66,7 @@ func init() {
 		starter.Claims("${spring.redis-ratelimit}", ""),
 		starter.Config[Config](),
 	)
+
 	// The block's presence is the switch: the module's condition gates the
 	// contribution, and the body binds the block before providing the bean. An
 	// imported but unconfigured starter contributes nothing, so each executor
@@ -84,10 +85,12 @@ func init() {
 		// governance needs this provider (the store rides the governed path), so a
 		// direct *gredis.Client parameter would be a construction cycle: the slot is
 		// recorded now and filled once wiring completes. Algorithms() lists the
-		// kinds a rule may name ("redis:token-bucket").
+		// kinds a rule may name ("redis:token-bucket"). The bean is named after the
+		// PROVIDER, not its algorithm: one provider may export several algorithms,
+		// and the factory indexes them by Algorithms(), not by bean name.
 		r.Provide(func(client gs.Lazy[*gredis.Client]) (ratelimit.Provider, error) {
 			return gredis.NewRateLimitProvider(client)
-		}, gs.TagArg(c.Client)).Name(gredis.TokenBucketLimiter).Caller(1)
+		}, gs.TagArg(c.Client)).Name("redis").Caller(1)
 		return nil
 	})
 }

@@ -32,7 +32,8 @@ import (
 	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-otel"
 	otelsmoke "go-spring.org/starter-otel/smoke"
-	_ "go-spring.org/starter-pulsar"
+	_ "go-spring.org/starter-pulsar/consumer"
+	_ "go-spring.org/starter-pulsar/producer"
 )
 
 const topic = "hello"

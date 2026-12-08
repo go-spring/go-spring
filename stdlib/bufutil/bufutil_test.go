@@ -65,7 +65,8 @@ func TestWriteString_MatchesWrite(t *testing.T) {
 
 // The defining property: feeding a LimitedBuffer via io.TeeReader must never
 // backpressure or error the primary reader, even when the buffer is full. This is
-// the contract starter-gin's body capture relies on.
+// the contract a response-body capture (as a framework middleware would do)
+// relies on.
 func TestWrite_TeeReaderNeverBlocksOrErrorsOnOverflow(t *testing.T) {
 	const cap = 8
 	b := NewLimitedBuffer(cap)

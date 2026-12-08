@@ -107,7 +107,7 @@ func newChainMailer(t *testing.T, tail InnerMailer) *Mailer {
 	}
 	raw := NewRawMailer(nil, "")
 	guard := NewGuardMailer(raw, "hot", "", resilience.TimeoutRetry{}, ctr)
-	return &Mailer{InnerMailer: NewObsMailer(&GuardMailer{exec: guard.exec, next: tail, prop: guard.prop})}
+	return &Mailer{chain: NewObsMailer(&GuardMailer{exec: guard.exec, next: tail, prop: guard.prop})}
 }
 
 // TestNormalSendErrorIsPermanentAnswer pins the classification the guard hands
@@ -126,12 +126,14 @@ func TestNormalSendErrorIsPermanentAnswer(t *testing.T) {
 	assert.That(t, isNormalSendError(nil)).False()
 }
 
-// TestInnerChainRewritesMessages pins the wrap-head protocol: a custom layer
+// TestMailerWrapperRewritesMessages pins the wrap-head protocol: a custom layer
 // over the chain head rewrites the batch, and Send runs through it.
-func TestInnerChainRewritesMessages(t *testing.T) {
+func TestMailerWrapperRewritesMessages(t *testing.T) {
 	fake := &fakeMailer{}
 	m := newChainMailer(t, fake)
-	m.InnerMailer = bccLayer{InnerMailer: m.InnerMailer, bcc: "audit@example.com"}
+	m.SetMailerWrapper(func(head InnerMailer) InnerMailer {
+		return bccLayer{InnerMailer: head, bcc: "audit@example.com"}
+	})
 
 	msg := &Message{From: "a@example.com", To: []string{"b@example.com"}, Subject: "s"}
 	assert.Error(t, m.Send(context.Background(), msg)).Nil()

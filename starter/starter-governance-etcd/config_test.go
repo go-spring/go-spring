@@ -18,6 +18,28 @@ package StarterGovernanceEtcd
 
 import "testing"
 
+// TestGovernanceRoots pins the fixed vocabulary: the locator table's allowed
+// entries are exactly the control-plane roots, so a renamed or missing root is
+// caught here rather than at a deployment's wiring.
+func TestGovernanceRoots(t *testing.T) {
+	want := []string{"admission", "circuitbreaker", "fault", "loadbalance", "ratelimit", "timeoutretry"}
+	if len(governanceRoots) != len(want) {
+		t.Fatalf("governanceRoots has %d roots, want %d", len(governanceRoots), len(want))
+	}
+	for _, root := range want {
+		if _, ok := governanceRoots[root]; !ok {
+			t.Errorf("governanceRoots is missing %q", root)
+		}
+	}
+}
+
+func TestDefaultKey(t *testing.T) {
+	got := defaultKey("order", "circuitbreaker")
+	if want := "/order/governance/circuitbreaker.yaml"; got != want {
+		t.Fatalf("defaultKey = %q, want %q", got, want)
+	}
+}
+
 func TestSourceFormat(t *testing.T) {
 	tests := []struct {
 		explicit string

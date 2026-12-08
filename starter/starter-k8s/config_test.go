@@ -44,3 +44,17 @@ func TestSettingsBindFlatWhenEmbedded(t *testing.T) {
 	assert.String(t, c.Kubeconfig).Equal("/tmp/kubeconfig")
 	assert.String(t, c.Namespace).Equal("ns")
 }
+
+// TestSettingsDefaults pins the documented "omitting the key is valid"
+// contract: `kubeconfig` defaults to empty, which selects the in-cluster path,
+// so a minimal block binds without the key.
+func TestSettingsDefaults(t *testing.T) {
+	type capabilityConfig struct {
+		Settings
+	}
+
+	var c capabilityConfig
+	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{}))
+	assert.That(t, conf.Bind(p, &c)).Nil()
+	assert.String(t, c.Kubeconfig).Equal("")
+}

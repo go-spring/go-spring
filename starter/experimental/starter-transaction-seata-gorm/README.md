@@ -49,7 +49,7 @@ err := tm.WithGlobalTx(ctx, &tm.GtxConfig{Name: "PlaceOrder", Timeout: time.Minu
   local commit has already registered a branch, and a repeat would register a
   second one for the same effect. Outside a global transaction the policy
   applies as for any gorm client.
-- **Same keys as `spring.gorm.mysql`, minus two.** Connection, pool, `ping`,
+- **Same keys as a `spring.gorm` entry with `backend=mysql`, minus two.** Connection, pool, `ping`,
   `health` keys are identical, so moving a datasource under Seata AT is a
   change of prefix. `tls` and `service-name` are **rejected at bind time**: the
   Seata driver wraps the plain go-sql-driver connector with the DSN alone, so a

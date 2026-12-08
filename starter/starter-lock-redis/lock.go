@@ -30,6 +30,7 @@ import (
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/errutil"
 )
 
 // unlockScript releases the key only when it still carries the caller's token
@@ -134,6 +135,9 @@ type redisLocker struct {
 // The client's lifecycle (Ping, Close, ...) is owned by the redis starter;
 // this locker never closes it.
 func newRedisLocker(ctx *gs.ContextProvider, c Config, client *gredis.Client) (*redisLocker, error) {
+	if err := validateConfig(c); err != nil {
+		return nil, err
+	}
 	log.Debug(ctx.Context, log.TagAppDef, "creating redis locker", func() []log.Field {
 		return []log.Field{
 			log.String("client", c.Client),
@@ -146,6 +150,23 @@ func newRedisLocker(ctx *gs.ContextProvider, c Config, client *gredis.Client) (*
 		client: client,
 		stop:   make(chan struct{}),
 	}, nil
+}
+
+// validateConfig rejects a starter-level renew interval that is not shorter
+// than the lease: the first refresh would arrive only after the lease had
+// already expired, so every acquisition would be unrenewable. Zero means "use
+// the package default (TTL/3)" and a negative value disables auto-renew, so
+// both are left alone.
+//
+// It validates only this starter's own config. A per-call
+// lock.WithRenewInterval is the caller's to get right.
+func validateConfig(c Config) error {
+	o := lock.Resolve(lock.DefaultOptions{TTL: c.TTL, RenewInterval: c.RenewInterval})
+	if o.RenewInterval > 0 && o.RenewInterval >= o.TTL {
+		return errutil.Explain(nil,
+			"lock-redis: renew-interval %s must be shorter than ttl %s", o.RenewInterval, o.TTL)
+	}
+	return nil
 }
 
 // key applies KeyPrefix so multiple apps can safely share a Redis instance.
@@ -189,11 +210,12 @@ func (l *redisLocker) TryAcquire(ctx context.Context, key string, opts ...lock.O
 	}
 
 	h := &redisLock{
-		locker: l,
-		key:    fullKey,
-		token:  o.Token,
-		lost:   make(chan struct{}),
-		done:   make(chan struct{}),
+		locker:   l,
+		key:      key,
+		storeKey: fullKey,
+		token:    o.Token,
+		lost:     make(chan struct{}),
+		done:     make(chan struct{}),
 	}
 	if o.RenewInterval > 0 {
 		l.wg.Add(1)
@@ -240,8 +262,16 @@ func (l *redisLocker) Close() error {
 }
 
 // renewLoop refreshes the lease every `every` until the handle is unlocked,
-// the locker is closed, or Redis reports the key is gone / owned by someone
-// else — at which point the handle's lost channel fires.
+// the locker is closed, or ownership can no longer be proven — at which point
+// the handle's lost channel fires.
+//
+// Ownership stops being provable in two ways. Redis may answer the refresh
+// with 0 (the key is gone or another token took it over); or the refresh may
+// keep failing until the last successful one is older than the TTL, by which
+// point Redis has expired (or may have expired) the key even though we cannot
+// ask. The second case is why the loop tracks lastRenew: without it, a
+// partitioned or wedged backend would leave the holder believing it still owns
+// a lease that is long gone.
 func (l *redisLocker) renewLoop(h *redisLock, ttl, every time.Duration) {
 	defer l.wg.Done()
 	ticker := time.NewTicker(every)
@@ -251,6 +281,7 @@ func (l *redisLocker) renewLoop(h *redisLock, ttl, every time.Duration) {
 	if ttlMillis <= 0 {
 		ttlMillis = 1
 	}
+	lastRenew := time.Now()
 
 	for {
 		select {
@@ -260,31 +291,70 @@ func (l *redisLocker) renewLoop(h *redisLock, ttl, every time.Duration) {
 			return
 		case <-ticker.C:
 			ctx, cancel := context.WithTimeout(context.Background(), every)
-			res, err := eval(ctx, l.client, renewLua, renewSHA, []string{h.key}, h.token, ttlMillis)
+			res, err := eval(ctx, l.client, renewLua, renewSHA, []string{h.storeKey}, h.token, ttlMillis)
 			cancel()
 			if err != nil {
-				// Transient failure: try again on the next tick. Redis is the
-				// source of truth for lease expiry, so a missed refresh only
-				// hurts if it keeps failing until TTL elapses.
+				// A refresh already in flight when Unlock/Close ran answers
+				// after the handle was released; that is not a loss.
+				if l.released(h) {
+					return
+				}
+				// Transient failure: keep retrying while the last successful
+				// refresh is still within the TTL. Past that the lease is no
+				// longer provable — declare the lock lost so the critical
+				// section stops even though the backend is unreachable.
+				if time.Since(lastRenew) >= ttl {
+					log.Warn(context.Background(), log.TagAppDef,
+						"redis lock lost: renewal failed past ttl",
+						log.String("lock.key", h.key), log.Err(err))
+					h.markLost()
+					return
+				}
 				continue
 			}
 			if res == 0 {
+				if l.released(h) {
+					return
+				}
 				// The key vanished or a new owner took over: we no longer hold
 				// the lock. Fire Lost() so the critical section can bail.
+				log.Warn(context.Background(), log.TagAppDef,
+					"redis lock lost: key released or taken over",
+					log.String("lock.key", h.key))
 				h.markLost()
 				return
 			}
+			lastRenew = time.Now()
 		}
 	}
 }
 
+// released reports whether the handle was unlocked or the locker closed while
+// a refresh was in flight. It lets the refresh loop tell a voluntary release
+// apart from an actual loss, so Unlock does not log a spurious takeover.
+func (l *redisLocker) released(h *redisLock) bool {
+	select {
+	case <-h.done:
+		return true
+	default:
+	}
+	select {
+	case <-l.stop:
+		return true
+	default:
+	}
+	return false
+}
+
 // redisLock is a currently-held lock returned by redisLocker.TryAcquire.
-// It carries the (prefixed) key, the fencing token, and a `lost` channel
-// closed exactly once when the lease is lost or the handle is unlocked.
+// key is the caller-facing key Key() reports; storeKey is the prefixed key the
+// Redis commands actually use. It also carries the fencing token and a `lost`
+// channel closed exactly once when the lease is lost or the handle is unlocked.
 type redisLock struct {
-	locker *redisLocker
-	key    string
-	token  string
+	locker   *redisLocker
+	key      string
+	storeKey string
+	token    string
 
 	lost     chan struct{}
 	lostOnce sync.Once
@@ -323,7 +393,7 @@ func (h *redisLock) Unlock(ctx context.Context) error {
 		// race a fresh PEXPIRE against our DEL.
 		h.stopRenew()
 
-		res, err := eval(ctx, h.locker.client, unlockLua, unlockSHA, []string{h.key}, h.token)
+		res, err := eval(ctx, h.locker.client, unlockLua, unlockSHA, []string{h.storeKey}, h.token)
 		if err != nil {
 			h.unlockErr = err
 			// Even on backend error, mark lost so Lost() consumers unblock.

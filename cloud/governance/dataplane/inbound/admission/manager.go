@@ -83,7 +83,7 @@ func DefaultPolicy() Policy {
 //
 // A policy that cannot be built (see [New]) rejects the document whole: no
 // Guard is moved and the current document keeps serving.
-func (m *Manager) Apply(s Settings) error {
+func (m *Manager) Apply(s Settings) (err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed || reflect.DeepEqual(m.settings, s) {
@@ -99,6 +99,16 @@ func (m *Manager) Apply(s Settings) error {
 		rate ratelimit.Limiter // built only when the kind changed
 	}
 	updates := make([]update, 0, len(m.guards))
+	defer func() {
+		if err == nil {
+			return
+		}
+		for _, u := range updates {
+			if u.rate != nil {
+				_ = u.rate.Close()
+			}
+		}
+	}()
 	for g := range m.guards {
 		p, rule := resolvePolicy(s, g.id.Service)
 		g.mu.Lock()
@@ -112,6 +122,13 @@ func (m *Manager) Apply(s Settings) error {
 		if err != nil {
 			return err
 		}
+		if st.kind != "" {
+			// Building the counter proves the kind exists; Validate proves the
+			// backend can actually serve this knob combination.
+			if err := m.opts.factory.Validate(st.kind, st.rate); err != nil {
+				return errutil.Explain(err, "admission: rate-limit policy for service %q", g.id.Service)
+			}
+		}
 		u := update{g: g, st: st}
 		if oldKind != st.kind {
 			if u.rate, err = newRate(m.opts.factory, st.kind, g.id.Service); err != nil {
@@ -122,16 +139,30 @@ func (m *Manager) Apply(s Settings) error {
 	}
 
 	m.settings = s
+	var retired []ratelimit.Limiter
 	for _, u := range updates {
+		installed := false
 		u.g.mu.Lock()
 		if !u.g.closed {
 			if u.g.rateKind != u.st.kind {
+				if u.g.rate != nil {
+					retired = append(retired, u.g.rate)
+				}
 				u.g.rateKind = u.st.kind
 				u.g.rate = u.rate
+				installed = true
 			}
 			u.g.st = u.st
 		}
 		u.g.mu.Unlock()
+		if u.rate != nil && !installed {
+			// The guard closed while this generation was built; the counter
+			// never reached it.
+			retired = append(retired, u.rate)
+		}
+	}
+	for _, l := range retired {
+		_ = l.Close()
 	}
 	return nil
 }
@@ -156,6 +187,11 @@ func (m *Manager) GuardFor(id Identity, opts ...Option) (Guard, error) {
 	if err != nil {
 		return nil, err
 	}
+	if st.kind != "" {
+		if err := o.factory.Validate(st.kind, st.rate); err != nil {
+			return nil, errutil.Explain(err, "admission: rate-limit policy for service %q", id.Service)
+		}
+	}
 	rate, err := newRate(o.factory, st.kind, id.Service)
 	if err != nil {
 		return nil, err
@@ -166,7 +202,13 @@ func (m *Manager) GuardFor(id Identity, opts ...Option) (Guard, error) {
 		rateKind: st.kind,
 	}
 	if m.closed {
+		// A Guard created on a closed manager is returned closed and is never
+		// registered, so release its counter here rather than leak it.
 		s.closed = true
+		if rate != nil {
+			_ = rate.Close()
+		}
+		s.rate, s.rateKind = nil, ""
 	} else {
 		m.guards[s] = struct{}{}
 	}

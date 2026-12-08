@@ -58,7 +58,8 @@ func newExternalExecutor(t *testing.T, label string, p ratelimit.Policy) chain.E
 // exists only to observe HOW the executor charges a store, not to test
 // algorithms.
 type testStore struct {
-	spent map[string]int
+	spent  map[string]int
+	closed int
 }
 
 func (c *testStore) Algorithms() []string {
@@ -68,6 +69,8 @@ func (c *testStore) Algorithms() []string {
 func (c *testStore) New(_ string, scope string) (ratelimit.Limiter, error) {
 	return &testScoped{store: c, scope: scope}, nil
 }
+
+func (c *testStore) Validate(string, ratelimit.Policy) error { return nil }
 
 type testScoped struct {
 	store *testStore
@@ -83,6 +86,40 @@ func (s *testScoped) Allow(_ context.Context, spec ratelimit.Policy, n int) (boo
 	}
 	s.store.spent[s.scope] += n
 	return true, nil
+}
+
+func (s *testScoped) Close() error {
+	s.store.closed++
+	return nil
+}
+
+// TestRateCountersAreReleasedWithTheirRules pins the lifecycle half of the
+// counter contract: a push that removes a rule releases the counter that served
+// it, and the manager's destroy releases whatever is still live. A backend
+// whose state is process-global or shared would otherwise leak it.
+func TestRateCountersAreReleasedWithTheirRules(t *testing.T) {
+	store := &testStore{}
+	factories, err := ratelimit.NewFactory([]ratelimit.Provider{store})
+	assert.That(t, err).Nil()
+	m, err := resilience.NewManager(factories)
+	assert.That(t, err).Nil()
+	p := ratelimit.Policy{RateLimit: 10, Burst: 10, Limiter: "token-bucket"}
+	assert.That(t, m.ApplyRateLimit(svcRule("svc", p))).Nil()
+	e := m.Wrap("svc", nil, resilience.TimeoutRetry{})
+	run := func() error {
+		return e.Execute(context.Background(), chain.Operation{Service: "svc"}, new(chain.Recorder),
+			func(context.Context, *chain.Round) error { return nil })
+	}
+	assert.That(t, run()).Nil() // materializes the counter
+	assert.That(t, store.closed).Equal(0)
+
+	assert.That(t, m.ApplyRateLimit(resilience.RateLimitSettings{})).Nil()
+	assert.That(t, store.closed).Equal(1) // the removed rule's counter was released
+
+	assert.That(t, m.ApplyRateLimit(svcRule("svc", p))).Nil()
+	assert.That(t, run()).Nil()
+	assert.Error(t, m.Close()).Nil()
+	assert.That(t, store.closed).Equal(2) // destroy released the live counter
 }
 
 // TestApplyRateLimitRejectsUnknownLimiterKind pins the apply-time check: a rule
@@ -117,6 +154,22 @@ func TestRateCounterCountsPerManager(t *testing.T) {
 	assert.That(t, run(e1)).Nil() // e1 spends its own budget...
 	assert.That(t, run(e2)).Nil() // ...so e2 still has one of its own
 	assert.That(t, errors.Is(run(e1), chain.ErrRateLimited)).True()
+}
+
+// TestOperationServiceFallsBackToTheExecutorLabel pins the fallback
+// [chain.Operation.Service] documents: an executor built for one label matches
+// that label for a call that leaves its target unstated. Without it a direct
+// caller — no protocol adapter filling the field — would match no rule at all.
+func TestOperationServiceFallsBackToTheExecutorLabel(t *testing.T) {
+	e := newExternalExecutor(t, "svc",
+		ratelimit.Policy{Limiter: ratelimit.TokenBucketAlgorithm, RateLimit: 1, Burst: 1})
+	run := func() error {
+		return e.Execute(context.Background(),
+			chain.Operation{Request: chain.Request{Action: "serve"}},
+			new(chain.Recorder), func(context.Context, *chain.Round) error { return nil })
+	}
+	assert.That(t, run()).Nil() // the label's rule matched with Service empty
+	assert.That(t, errors.Is(run(), chain.ErrRateLimited)).True()
 }
 
 // TestDefaultDriverSharesSuppliedStore is the other half of that default: hand

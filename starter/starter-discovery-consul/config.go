@@ -32,7 +32,8 @@ type ConsulConfig struct {
 	Enabled bool `value:"${enabled:=true}"`
 
 	// Settings carries address / scheme / token / datacenter / namespace /
-	// tls.*, bound flat beside the capability's own keys.
+	// tls.* plus the ping / ping-timeout startup probe, bound flat beside the
+	// capability's own keys.
 	StarterConsul.Settings
 
 	// TTL is the Consul TTL health check interval. The registry refreshes the
@@ -44,22 +45,4 @@ type ConsulConfig struct {
 	// its check stays critical this long (e.g. after an ungraceful crash that
 	// skipped Deregister). Zero disables auto-deregistration.
 	DeregisterCriticalAfter time.Duration `value:"${deregister-critical-after:=1m}"`
-
-	// Ping enables the startup connectivity probe: when true the constructor
-	// probes the cluster once and fails startup if it is unreachable, surfacing
-	// misconfiguration early. Default is false: a cluster that is not up yet
-	// must not block the application from starting; connectivity problems
-	// surface on first use instead. Set true to restore fail-fast behaviour.
-	Ping bool `value:"${ping:=false}"`
-
-	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
-	// covers what ONE probe pays - dial, TLS handshake, auth and a trivial
-	// request - so raise it only for a genuinely slow handshake; a server that
-	// is not up yet is a reason to leave Ping off, not a longer wait.
-	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
-
-	// Health controls whether the starter contributes a health.Indicator bean
-	// for this block (readiness/startup probes via starter-actuator). On by
-	// default; set false to keep it out of the aggregated health report.
-	Health bool `value:"${health:=true}"`
 }

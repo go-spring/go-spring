@@ -36,12 +36,13 @@ func (f fakeReporter) Status() source.Report { return f.report }
 
 type body struct {
 	Roots []struct {
-		Root    string `json:"root"`
-		Source  string `json:"source"`
-		Applied string `json:"applied"`
-		Seen    string `json:"seen"`
-		State   string `json:"state"`
-		Error   string `json:"error"`
+		Root     string          `json:"root"`
+		Source   string          `json:"source"`
+		Applied  string          `json:"applied"`
+		Seen     string          `json:"seen"`
+		State    string          `json:"state"`
+		Error    string          `json:"error"`
+		Document json.RawMessage `json:"document"`
 	} `json:"roots"`
 }
 
@@ -85,4 +86,47 @@ func TestHandlerEmpty(t *testing.T) {
 	require.Number(t, len(got.Roots)).Equal(0)
 	// An empty list is [] rather than null.
 	require.String(t, rec.Body.String()).Equal("{\"roots\":[]}\n")
+}
+
+func TestHandlerDocumentOptInAndRootFilter(t *testing.T) {
+	h := governance.NewHandler([]source.Reporter{
+		fakeReporter{source.Report{
+			Root:     "fault",
+			Applied:  "41",
+			Seen:     "41",
+			State:    source.StateReady,
+			Document: map[string]any{"runId": "drill-1"},
+		}},
+		fakeReporter{source.Report{
+			Root:     "loadbalance",
+			Applied:  "42",
+			Seen:     "42",
+			State:    source.StateReady,
+			Document: map[string]any{"balancer": "least_conn"},
+		}},
+	})
+
+	// Default response omits Document so /governance stays compact.
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/governance", nil))
+	got := decode(t, rec)
+	require.Number(t, len(got.Roots)).Equal(2)
+	require.Number(t, len(got.Roots[0].Document)).Equal(0)
+	require.Number(t, len(got.Roots[1].Document)).Equal(0)
+
+	// ?doc=1 includes each root's serving document.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/governance?doc=1", nil))
+	got = decode(t, rec)
+	require.Number(t, len(got.Roots)).Equal(2)
+	require.String(t, string(got.Roots[0].Document)).Equal(`{"runId":"drill-1"}`)
+	require.String(t, string(got.Roots[1].Document)).Equal(`{"balancer":"least_conn"}`)
+
+	// ?root=loadbalance&doc=true filters to the named root with its document.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/governance?root=loadbalance&doc=true", nil))
+	got = decode(t, rec)
+	require.Number(t, len(got.Roots)).Equal(1)
+	require.String(t, got.Roots[0].Root).Equal("loadbalance")
+	require.String(t, string(got.Roots[0].Document)).Equal(`{"balancer":"least_conn"}`)
 }

@@ -1,89 +1,35 @@
-// Package kratos_httpsvr bootstraps the kratos-HTTP server and binds it to the
-// Go-Spring server lifecycle. It mirrors grpcsvr but targets kratos's HTTP
-// transport so the container drives startup and graceful shutdown; kratos HTTP
-// runs on its own port independent of the plain HTTP server.
+// Package kratos_httpsvr wires the kratos HTTP server into the Go-Spring
+// lifecycle. It exports the gs.Server built by starter-kratos/http (a plain
+// library that registers nothing) and registers the composed controller on it
+// as the generated service. The starter owns the kratos transport server and
+// the App around it (address under ${spring.kratos.http.server}, see
+// conf/app.properties) and drives startup and graceful shutdown. Add kratos
+// middleware or a registrar through the options passed to
+// StarterKratosHTTP.NewServer as the service grows.
 package kratos_httpsvr
 
 import (
-	"GS_PROJECT_MODULE/idl/kratos-http/pb"
-	"GS_PROJECT_MODULE/internal/api/server/kratos-httpsvr/middleware"
-	"context"
-
+	"github.com/go-kratos/kratos/v2/transport/http"
 	"go-spring.org/spring/gs"
+	StarterKratosHTTP "go-spring.org/starter-kratos/http"
+
+	"GS_PROJECT_MODULE/idl/kratos-http/pb"
 )
 
 func init() {
-	// Register the kratos-HTTP server and bind it to the Go-Spring server
-	// lifecycle. Config is filled from the ${spring.kratos.http.server} prefix;
-	// the server only materialises when a pb.GS_PROJECT_NAMEServer bean has
-	// been exported, mirroring how the grpc / dubbo / thrift starters gate on
-	// their handler bean.
+	// The starter is a plain library: it registers nothing. This package
+	// exports the gs.Server itself, gated on the address, and hands the
+	// starter a register function that binds this service's controller to the
+	// server it creates.
 	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.kratos.http.server}"))).
-		Export(gs.As[gs.Server]()).
-		Condition(gs.OnBean[pb.GS_PROJECT_NAMEServer]())
+		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.kratos.http.server.addr"))
 }
 
-// Config defines kratos-HTTP server configuration, bound from
-// ${spring.kratos.http.server}.
-type Config struct {
-	Addr           string                    `value:"${addr:=:8005}"`
-	RecoveryConfig middleware.RecoveryConfig `value:"${recovery}"`
-	TraceConfig    middleware.TraceConfig    `value:"${trace}"`
-	MetricConfig   middleware.MetricConfig   `value:"${metric}"`
-}
-
-// Server adapts a kratos-HTTP server to the Go-Spring server lifecycle. The
-// underlying kratos transport blocks in Start(), so Run offloads it to a
-// goroutine and parks on a done channel; Stop closes done to hand control back
-// to Go-Spring's shutdown sequence.
-type Server struct {
-	cfg  Config
-	ctrl *GS_PROJECT_NAMEController
-	done chan struct{}
-}
-
-// NewServer creates a kratos-HTTP Server from ${spring.kratos.http.server}
-// config and the composed controller bean.
-func NewServer(cfg Config, ctrl *GS_PROJECT_NAMEController) *Server {
-	return &Server{cfg: cfg, ctrl: ctrl, done: make(chan struct{})}
-}
-
-// Run builds the kratos-HTTP server on the configured address, registers the
-// generated routes against s.ctrl, then starts serving once Go-Spring signals
-// readiness.
-func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
-	// TODO: build the kratos-HTTP server with the middleware chain and
-	// register the generated routes backed by s.ctrl, e.g.:
-	//   srv := kratoshttp.NewServer(
-	//       kratoshttp.Address(s.cfg.Addr),
-	//       kratoshttp.Middleware(
-	//           middleware.Recovery(s.cfg.RecoveryConfig),
-	//           middleware.Trace(s.cfg.TraceConfig),
-	//           middleware.Metric(s.cfg.MetricConfig),
-	//       ),
-	//   )
-	//   pb.RegisterGS_PROJECT_NAMEHTTPServer(srv, s.ctrl)
-
-	<-sig.TriggerAndWait()
-
-	errCh := make(chan error, 1)
-	go func() {
-		// TODO: errCh <- srv.Start(ctx) — kratos Server.Start blocks until Stop.
-		errCh <- nil
-	}()
-
-	select {
-	case err := <-errCh:
-		return err
-	case <-s.done:
+// NewServer builds the kratos HTTP server from ${spring.kratos.http.server}
+// and registers routes on it.
+func NewServer(cfg StarterKratosHTTP.Config, ctrl *GS_PROJECT_NAMEController) (*StarterKratosHTTP.Server, error) {
+	return StarterKratosHTTP.NewServer(cfg, func(svr *http.Server) error {
+		pb.RegisterGS_PROJECT_NAMEServer(svr, ctrl)
 		return nil
-	}
-}
-
-// Stop receives the shutdown context from Go-Spring (values-only, no cancellation) and holds the real
-// shutdown logic.
-func (s *Server) Stop(ctx context.Context) error {
-	// TODO: srv.Stop(ctx)
-	close(s.done)
-	return nil
+	})
 }

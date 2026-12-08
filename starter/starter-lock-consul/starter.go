@@ -28,6 +28,7 @@
 package StarterLockConsul
 
 import (
+	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/lock"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -42,6 +43,7 @@ func init() {
 		starter.Claims("${spring.lock}", "consul"),
 		starter.Config[Config](),
 	)
+
 	// Register one Locker bean per instance whose `backend` names this
 	// implementation. conf.BindByBackend scans the instances table first and binds
 	// ONLY the claimed subtrees — a foreign backend's incomplete block is never
@@ -55,19 +57,34 @@ func init() {
 		for name, c := range claimed {
 			r.Provide(newLocker, gs.IndexArg(1, gs.ValueArg(c))).
 				Name(name).
-				Destroy(destroyLocker).
+				Export(gs.As[lock.Locker]()).
+				Destroy((*lockerBean).Close).
 				Caller(1)
+
+			// Contribute a health indicator for this instance unless the user
+			// disabled it (health=false). It injects the bean registered above by
+			// name and reuses the same shared connectivity probe as the startup
+			// check.
+			if c.Health {
+				indicatorName := "lock-consul:" + name
+				r.Provide(func(b *lockerBean) *health.Indicator {
+					return &health.Indicator{
+						Name:  indicatorName,
+						Probe: b.consul.client.Probe,
+					}
+				}, gs.TagArg(name)).Name(indicatorName).Caller(1)
+			}
 		}
 		return nil
 	})
 }
 
-// destroyLocker is the per-bean destructor. The api.Client itself has no
-// Close, so Close on the locker only guards the sync.Once contract; the actual
-// cleanup work lives in each Lock handle's Unlock. The bean is a lock.Locker
-// (possibly observe-wrapped); Close passes through the wrapper.
-func destroyLocker(l lock.Locker) error {
-	return l.Close()
+// lockerBean is the named Locker bean plus its consul backend. [lock.Locker]
+// exposes no health surface, so the concrete type keeps the backend around for
+// the indicator registered beside it.
+type lockerBean struct {
+	lock.Locker
+	consul *consulLocker
 }
 
 // newLocker is the bean constructor behind the instance name: it builds the
@@ -75,10 +92,13 @@ func destroyLocker(l lock.Locker) error {
 // duration metric + access log; lock.system="consul"). Observability is part of
 // the locker's contract, not a switch — when starter-otel is not imported the
 // global OTel providers are no-ops, so the wrapper adds negligible overhead.
-func newLocker(ctx *gs.ContextProvider, c Config, obs lock.Observer) (lock.Locker, error) {
+func newLocker(ctx *gs.ContextProvider, c Config, obs lock.Observer) (*lockerBean, error) {
 	inner, err := newConsulLocker(ctx, c)
 	if err != nil {
 		return nil, err
 	}
-	return lock.ObserveWith(inner, "consul", obs), nil
+	return &lockerBean{
+		Locker: lock.ObserveWith(inner, "consul", obs),
+		consul: inner,
+	}, nil
 }

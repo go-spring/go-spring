@@ -550,16 +550,6 @@ func TestPoolPerEndpointIsolation(t *testing.T) {
 	assert.Error(t, err).Is(ErrPoolExhausted)
 }
 
-func TestDialAddrContextRoundTrip(t *testing.T) {
-	ctx := WithDialAddr(context.Background(), "10.0.0.1:6379")
-	addr, ok := DialAddrFrom(ctx)
-	assert.That(t, ok).True()
-	assert.That(t, addr).Equal("10.0.0.1:6379")
-
-	_, ok = DialAddrFrom(context.Background())
-	assert.That(t, ok).False()
-}
-
 // TestPoolAcquireHonorsConnectBudget pins the budget's effect at the pool: the
 // staged governance budget bounds the whole establishment — an endpoint that
 // never answers is refused at the budget, with the pool adding no timeout of

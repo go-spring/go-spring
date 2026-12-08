@@ -12,11 +12,10 @@ that makes the store reach the driver bean, and the self-asserting [example/](ex
 single process-level instance. `spring.redis-ratelimit.client` names the
 `*gredis.Client` bean (provided by starter-redigo under `spring.redis.<client>`) whose Redis
 instance backs the counters. The starter contributes one `ratelimit.Provider` bean named
-`redis:token-bucket`. With none in the container
-each executor counts in a budget of its own, so contributing this one is the whole switch:
-[cloud/governance](../../../cloud/governance/README.md)'s driver bean injects it, and every executor in the
-process then spends one Redis budget per scope — across replicas, which an executor-local budget
-cannot do.
+`redis`, exporting the algorithm `redis:token-bucket`. A rule selects it by naming that algorithm
+(`limiter: redis:token-bucket`); with no provider exporting the name the document is refused at
+apply time. Once selected, every executor in the process spends one Redis budget per scope —
+across replicas, which an executor-local budget cannot do.
 
 ---
 

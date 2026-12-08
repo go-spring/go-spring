@@ -12,10 +12,11 @@ services:
 
   # ── Observability backends ──────────────────────────────────────────────────
   # The provider runs on the HOST (scripts/smoke-test.sh builds & runs it), not
-  # in a container; the consumer is a raw dubbo-go standalone main() and is not
-  # instrumented (starter-dubbo's client has no REST protocol support). So
-  # Prometheus scrapes ONLY the provider on the host via host.docker.internal,
-  # Promtail bind-mounts the host ./logs (provider.log only), and the host sends
+  # in a container; the consumer builds its own dubbo-go client (metrics on
+  # :9091, tracing) but this stack scrapes only the provider and the consumer
+  # has no file logger. So Prometheus scrapes ONLY the provider on the host via
+  # host.docker.internal, Promtail bind-mounts the host ./logs (provider.log
+  # only), and the host sends
   # traces to Jaeger's mapped 127.0.0.1:4317. See docker/*.yml.
 
   # Prometheus scrapes the provider's :9090/metrics. Its own UI is mapped to

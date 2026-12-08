@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "One entry per instance, each directly under spring.tdengine.\u003cname\u003e. The prefix names the implementation; every entry is an instance, with no backend discriminator.",
+  "properties": {
+    "connect-timeout": {
+      "default": "0",
+      "description": "ConnectTimeout bounds ESTABLISHING the connection within a round — the pool wait, the dial, and whatever the driver must finish before the connection is usable (TLS handshake, AUTH/SELECT session init) — independently of Timeout. \"Establishing\" is the user's mental model of \"getting a working connection\", so a driver applies this one budget to that whole sequence rather than to the TCP dial alone. It is the fast-fail knob for a blackholed peer (a refused connection answers immediately; only dropped packets eat the whole budget) and the transport counterpart mainstream drivers carry beside their call timeout (connectTimeout vs socketTimeout). It travels to the dial site on the round's context ([chain.RoundFrom]) and applies as min(connect-timeout, the site's own static cap, the remaining round budget) — it can only tighten, never widen. 0 means no bound of its own: the dial runs under the site's static cap and the round's remaining Timeout budget.",
+      "minimum": 0,
+      "type": "string"
+    },
+    "driver": {
+      "default": "",
+      "description": "Driver names the [Driver] bean that assembles this instance's client, selected by bean name. Empty means the container's default Driver bean: the bundled [DefaultDriver] unless the application provides its own (OnMissingBean). Naming a bean that does not exist fails construction.",
+      "type": "string"
+    },
+    "dsn": {
+      "description": "DSN is the TDengine websocket DSN in the driver's unified format: [user[:password]@]ws(host:port)/[dbname][?params], e.g., \"root:taosdata@ws(127.0.0.1:6041)/power\".",
+      "minLength": 1,
+      "type": "string"
+    },
+    "health": {
+      "default": true,
+      "description": "Health controls whether the starter contributes a health.Indicator bean for this instance (readiness/startup probes via starter-actuator). On by default; set false to keep this instance out of the aggregated health report, e.g. for a backend whose downtime must not pull the pod out of rotation.",
+      "type": "boolean"
+    },
+    "ping": {
+      "default": false,
+      "description": "Ping enables the startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a backend that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour.",
+      "type": "boolean"
+    },
+    "ping-timeout": {
+      "default": "1500ms",
+      "description": "PingTimeout bounds the startup probe run by Ping. The 1500ms default covers what ONE probe pays - dial, TLS handshake, auth and a trivial request - so raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave Ping off, not a longer wait.",
+      "exclusiveMinimum": 0,
+      "type": "string"
+    },
+    "pool": {
+      "description": "Pool is the shared connection-pool block (see [connpool.Settings]), the one every pooled starter binds the same way. This driver runs a native database/sql pool, so the block is translated onto it: MaxActive is SetMaxOpenConns, MaxIdle is SetMaxIdleConns, MaxLifetime is SetConnMaxLifetime (a connection's total age — the same meaning database/sql gives it). Pool metrics are always registered when the runtime carries a pool observer.",
+      "properties": {
+        "max-active": {
+          "default": 10,
+          "description": "MaxActive is the ceiling on connections the pool may hold at once — per endpoint under the family's own pool, pool-wide under a driver whose native pool is endpoint-agnostic.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max-idle": {
+          "default": 5,
+          "description": "MaxIdle is the depth of the idle stack: how many released connections stay parked for reuse. Parked beyond it are closed.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max-lifetime": {
+          "default": "2m",
+          "description": "MaxLifetime is how long a connection may serve before it is retired — its TOTAL age, not how long it has sat idle: a connection under constant load is rotated too, which is what keeps a failover, restart or discovery update from leaving a stale connection serving. The family's pool enforces it on release and on reuse; a driver with a native reuse cap maps it onto that. Shorter values make traffic switching during discovery updates smoother. 0 disables the cap.",
+          "minimum": 0,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "retry": {
+      "description": "Retry is the retry schedule for this label. It is the ONLY source of retry: call-site code cannot declare one, so a call whose repetition is a second side effect (sending a mail, publishing a message) is protected by the document simply declaring no schedule for its service/interface. The zero node means \"no retry\" — the call runs exactly once. RetryBudget is read from HERE only, at the label level (see [Retry.RetryBudget]).",
+      "properties": {
+        "initial-interval": {
+          "default": "0",
+          "description": "InitialInterval is the backoff before the first retry. 0 disables backoff entirely (retries run back-to-back). Pair with Multiplier, MaxInterval and RandomizationFactor.",
+          "minimum": 0,
+          "type": "string"
+        },
+        "max-interval": {
+          "default": "0",
+          "description": "MaxInterval caps the grown backoff so it does not expand unbounded. 0 means no cap.",
+          "minimum": 0,
+          "type": "string"
+        },
+        "max-retries": {
+          "default": 0,
+          "description": "MaxRetries is the number of extra attempts after the first failure. 0 (the zero value) means a single attempt with no retry.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "multiplier": {
+          "default": 0,
+          "description": "Multiplier is the exponential growth factor applied to InitialInterval between successive retries. 0 and 1 both mean a constant interval.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "randomization-factor": {
+          "default": 0,
+          "description": "RandomizationFactor is the jitter fraction in [0,1) applied to each computed interval as interval*(1 ± factor), decorrelating clients that would otherwise retry in lockstep. 0 means no jitter.",
+          "minimum": 0,
+          "type": "number"
+        },
+        "retry-budget": {
+          "default": 0,
+          "description": "RetryBudget caps the number of retry attempts in flight across all services served by one executor at the same time — the process-level guard against retry amplification. An over-budget retry is rejected with [chain.ErrRetryExceeded] (the first attempt always runs; only retries take budget). 0 disables the cap.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "timeout": {
+      "default": "0",
+      "description": "Timeout bounds the WALL TIME of the whole [chain.Executor.Execute] — retries and backoff included — as one context deadline applied at the entry and covering every stage beneath it. It is deliberately ONE bound rather than a per-attempt one plus a total: a single deadline is what an operator reasons about (\"this call must not exceed N\"), and it is what the governance layers of every mainstream stack express. Its consequence is that rounds share the budget — a first attempt that spends it all leaves nothing for the retries — which is the same contract Istio's route timeout and gRPC's deadline carry. 0 means no bound of its own, beyond whatever the caller's context carries.",
+      "minimum": 0,
+      "type": "string"
+    }
+  },
+  "required": [
+    "dsn"
+  ],
+  "title": "spring.tdengine",
+  "type": "object"
+}

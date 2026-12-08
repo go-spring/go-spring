@@ -8,9 +8,9 @@ docs** — driver: [glebarez/sqlite](https://github.com/glebarez/sqlite) (pure-G
 Shared wrapper lifecycle, pool/observe/health wiring and `UseDBCustomizer` live in
 [gormcore](../starter-gorm/USAGE.md) and are not repeated here.
 
-**Activation**: one `*gormcore.DB` bean named `sqlite.<entry>` (plus a paired `health.Indicator`) per entry
-under `spring.gorm.sqlite`. The prefix names the dialect, so every entry is an instance; no `backend`
-discriminator is needed. Zero entries → the starter registers nothing
+**Activation**: one `*gormcore.DB` bean named `<entry>` (plus a paired `health.Indicator`) per entry
+under `spring.gorm` whose `backend` is sqlite. Entries naming another backend are left to their own
+starter. Zero entries → the starter registers nothing
 and the app starts (`starter_test.go:TestSqliteNotTriggered`). SQLite is in-process: **no TLS block and
 no service-discovery path exist for this dialect** (the discovery keys of the shared Common
 block are deliberately not bound here — see §3.2).
@@ -65,7 +65,7 @@ type greeting struct {
 }
 
 type Service struct {
-    DB *gormcore.DB `autowire:"sqlite.primary"` // instance "primary" from conf
+    DB *gormcore.DB `autowire:"primary"` // instance "primary" from conf
 }
 
 var manual = flag.Bool("manual", false, "keep the process up")
@@ -102,15 +102,16 @@ func runTest(s *Service) {
 ```properties
 # In-memory database; each connection opens its own :memory: store, so pin the
 # pool to a single connection for a stable in-memory round trip (see §4.1).
-spring.gorm.sqlite.primary.file=:memory:
-spring.gorm.sqlite.primary.journal-mode=wal
-spring.gorm.sqlite.primary.busy-timeout=5000
-spring.gorm.sqlite.primary.foreign-keys=true
-spring.gorm.sqlite.primary.max-open-conns=1
+spring.gorm.primary.backend=sqlite
+spring.gorm.primary.file=:memory:
+spring.gorm.primary.journal-mode=wal
+spring.gorm.primary.busy-timeout=5000
+spring.gorm.primary.foreign-keys=true
+spring.gorm.primary.max-open-conns=1
 
 # A file-backed database shows the more typical multi-connection setup.
-# spring.gorm.sqlite.file.file=/tmp/go-spring-example.db
-# spring.gorm.sqlite.file.max-open-conns=8
+# spring.gorm.file.file=/tmp/go-spring-example.db
+# spring.gorm.file.max-open-conns=8
 ```
 
 **Verify** (identical in shape to `example/check.sh`):
@@ -133,11 +134,11 @@ without docker.
 
 ```
 import starter-gorm-sqlite
-  └─ init(): gs.Module(gs.OnProperty("spring.gorm.sqlite"), ...)   — registration in starter.go
+  └─ init(): gs.Module(gs.OnProperty("spring.gorm"), ...)   — registration in starter.go
         │
 gs.Run()
-  ├─ OnProperty("spring.gorm.sqlite") fires only if ≥1 entry exists
-  ├─ conf.BindEach binds every entry, each → Config (value tags; file passes expr "$ != ''")
+  ├─ OnProperty("spring.gorm") fires only if ≥1 entry exists
+  ├─ conf.BindByBackend binds the entries whose backend is this dialect, each → Config (value tags; file passes expr "$ != ''")
   ├─ build(): Config → Spec{Dialector: glebarez/sqlite.Open(DSN), Pool,
   │          Service: "gorm:sqlite"+file}
   ├─ gormcore.NewDB → gormcore.Open: gorm.Open → ApplyPool (pool knobs)
@@ -176,7 +177,7 @@ No TLS registration (no transport) and no discovery dialer (the "server" is a fi
 
 ## 3. Per-key behavior reference
 
-Keys under `spring.gorm.sqlite.<name>.*`. Pool keys (6, `gormcore.PoolSettings`),
+Keys under `spring.gorm.<name>.*`. Pool keys (6, `gormcore.PoolSettings`),
 the wrapper
 `observability` key is shared — see
 [gormcore](../starter-gorm/USAGE.md#2-configuration-reference).
@@ -219,8 +220,8 @@ Demonstrate (same shape as the example, which pins `max-open-conns=1` in
 `example/conf/app.properties:3-8`):
 
 ```properties
-# spring.gorm.sqlite.primary.max-open-conns=   ← comment this out to reproduce
-spring.gorm.sqlite.primary.file=:memory:
+# spring.gorm.primary.max-open-conns=   ← comment this out to reproduce
+spring.gorm.primary.file=:memory:
 ```
 
 ```bash

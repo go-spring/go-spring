@@ -94,8 +94,8 @@ func offlineClient(t *testing.T) *mongo.Client {
 // TestRunPassThrough proves the zero-config stance: a Client with no executor
 // (governance off) runs fn inline, unchanged.
 func TestRunPassThrough(t *testing.T) {
-	c := &Client{}
-	got, err := run(context.Background(), c, read, "find", "test.kv", func(context.Context) (int, error) {
+	c := &Client{chain: NewGuardCall(NewRawCall(), nil, "", testProp, false)}
+	got, err := run(context.Background(), c, ReadOp, "find", "test.kv", func(context.Context) (int, error) {
 		return 7, nil
 	})
 	assert.Error(t, err).Nil()
@@ -108,8 +108,8 @@ func TestRunPassThrough(t *testing.T) {
 // an open set), and the access-log tag.
 func TestRunDeclaresOperation(t *testing.T) {
 	e := &captureExec{}
-	c := &Client{serviceLabel: "mongodb:test", exec: e, prop: testProp}
-	_, err := run(context.Background(), c, read, "find", "test.kv", func(context.Context) (int, error) {
+	c := &Client{chain: NewGuardCall(NewRawCall(), e, "mongodb:test", testProp, false)}
+	_, err := run(context.Background(), c, ReadOp, "find", "test.kv", func(context.Context) (int, error) {
 		return 0, nil
 	})
 	assert.Error(t, err).Nil()
@@ -128,8 +128,8 @@ func TestRunDeclaresOperation(t *testing.T) {
 // (ping, listDatabases): no namespace, so no db.statement anywhere.
 func TestRunDeclaresOperationWithoutStatement(t *testing.T) {
 	e := &captureExec{}
-	c := &Client{serviceLabel: "mongodb:test", exec: e, prop: testProp}
-	_, err := run(context.Background(), c, read, "ping", "", func(context.Context) (int, error) {
+	c := &Client{chain: NewGuardCall(NewRawCall(), e, "mongodb:test", testProp, false)}
+	_, err := run(context.Background(), c, ReadOp, "ping", "", func(context.Context) (int, error) {
 		return 0, nil
 	})
 	assert.Error(t, err).Nil()
@@ -139,9 +139,9 @@ func TestRunDeclaresOperationWithoutStatement(t *testing.T) {
 // TestRunReadRetries: a read under a retry rule with a transport error runs
 // the configured number of times.
 func TestRunReadRetries(t *testing.T) {
-	c := &Client{serviceLabel: "svc", exec: newRetryManager(t).Wrap("svc", nil, resilience.TimeoutRetry{}), prop: testProp}
+	c := &Client{chain: NewGuardCall(NewRawCall(), newRetryManager(t).Wrap("svc", nil, resilience.TimeoutRetry{}), "svc", testProp, false)}
 	var calls int
-	_, err := run(context.Background(), c, read, "find", "test.kv", failing(&calls))
+	_, err := run(context.Background(), c, ReadOp, "find", "test.kv", failing(&calls))
 	assert.Error(t, err).NotNil()
 	assert.Number(t, calls).Equal(3)
 }
@@ -150,20 +150,40 @@ func TestRunReadRetries(t *testing.T) {
 // governance layer, whatever the retry rule says — an insert whose reply was
 // lost would otherwise land twice (see opKind).
 func TestRunWriteIsNotRetried(t *testing.T) {
-	c := &Client{serviceLabel: "svc", exec: newRetryManager(t).Wrap("svc", nil, resilience.TimeoutRetry{}), prop: testProp}
+	c := &Client{chain: NewGuardCall(NewRawCall(), newRetryManager(t).Wrap("svc", nil, resilience.TimeoutRetry{}), "svc", testProp, false)}
 	var calls int
-	_, err := run(context.Background(), c, write, "insert", "test.kv", failing(&calls))
+	_, err := run(context.Background(), c, WriteOp, "insert", "test.kv", failing(&calls))
 	assert.Error(t, err).NotNil()
 	assert.Number(t, calls).Equal(1)
+}
+
+// callLayer rewrites the operation name on its way down — the wrap protocol.
+type callLayer struct{ InnerCall }
+
+func (l callLayer) Run(ctx context.Context, kind OpKind, op, ns string, fn func(context.Context) error) error {
+	return l.InnerCall.Run(ctx, kind, op+"-wrapped", ns, fn)
+}
+
+// TestCallWrapperApplies pins the client-level hook: a layer installed with
+// SetCallWrapper sees every wrapped call and can rewrite what the guarded layer
+// declares.
+func TestCallWrapperApplies(t *testing.T) {
+	e := &captureExec{}
+	c := &Client{chain: NewGuardCall(NewRawCall(), e, "svc", testProp, false)}
+	c.SetCallWrapper(func(head InnerCall) InnerCall { return callLayer{InnerCall: head} })
+
+	_, err := run(context.Background(), c, ReadOp, "find", "ns", func(context.Context) (int, error) { return 0, nil })
+	assert.Error(t, err).Nil()
+	assert.String(t, e.ops[0].Request.Action).Equal("find-wrapped")
 }
 
 // TestRunRetryWritesOptIn: the retry-writes switch lifts the guard; the
 // configurer owns idempotency from there.
 func TestRunRetryWritesOptIn(t *testing.T) {
-	c := &Client{serviceLabel: "svc", retryWrites: true,
-		exec: newRetryManager(t).Wrap("svc", nil, resilience.TimeoutRetry{}), prop: testProp}
+	c := &Client{chain: NewGuardCall(NewRawCall(),
+		newRetryManager(t).Wrap("svc", nil, resilience.TimeoutRetry{}), "svc", testProp, true)}
 	var calls int
-	_, err := run(context.Background(), c, write, "insert", "test.kv", failing(&calls))
+	_, err := run(context.Background(), c, WriteOp, "insert", "test.kv", failing(&calls))
 	assert.Error(t, err).NotNil()
 	assert.Number(t, calls).Equal(3)
 }
@@ -172,7 +192,7 @@ func TestRunRetryWritesOptIn(t *testing.T) {
 // a read runs once — the SDK re-runs the whole transaction callback itself,
 // so a governance retry inside it would interleave with that.
 func TestRunInTransactionIsNotRetried(t *testing.T) {
-	c := &Client{serviceLabel: "svc", exec: newRetryManager(t).Wrap("svc", nil, resilience.TimeoutRetry{}), prop: testProp}
+	c := &Client{chain: NewGuardCall(NewRawCall(), newRetryManager(t).Wrap("svc", nil, resilience.TimeoutRetry{}), "svc", testProp, false)}
 	raw := offlineClient(t)
 	sess, err := raw.StartSession()
 	assert.Error(t, err).Nil()
@@ -181,7 +201,7 @@ func TestRunInTransactionIsNotRetried(t *testing.T) {
 
 	var calls int
 	err = mongo.WithSession(context.Background(), sess, func(ctx context.Context) error {
-		_, err := run(ctx, c, read, "find", "test.kv", failing(&calls))
+		_, err := run(ctx, c, ReadOp, "find", "test.kv", failing(&calls))
 		return err
 	})
 	assert.Error(t, err).NotNil()
@@ -191,7 +211,7 @@ func TestRunInTransactionIsNotRetried(t *testing.T) {
 // TestRunOutsideTransactionStillRetries: a session without a running
 // transaction (causal consistency only) leaves the read policy alone.
 func TestRunOutsideTransactionStillRetries(t *testing.T) {
-	c := &Client{serviceLabel: "svc", exec: newRetryManager(t).Wrap("svc", nil, resilience.TimeoutRetry{}), prop: testProp}
+	c := &Client{chain: NewGuardCall(NewRawCall(), newRetryManager(t).Wrap("svc", nil, resilience.TimeoutRetry{}), "svc", testProp, false)}
 	raw := offlineClient(t)
 	sess, err := raw.StartSession()
 	assert.Error(t, err).Nil()
@@ -199,7 +219,7 @@ func TestRunOutsideTransactionStillRetries(t *testing.T) {
 
 	var calls int
 	_ = mongo.WithSession(context.Background(), sess, func(ctx context.Context) error {
-		_, err := run(ctx, c, read, "find", "test.kv", failing(&calls))
+		_, err := run(ctx, c, ReadOp, "find", "test.kv", failing(&calls))
 		return err
 	})
 	assert.Number(t, calls).Equal(3)
@@ -222,12 +242,13 @@ func TestRunRateLimitMatchesCommandName(t *testing.T) {
 			Policy:      ratelimit.Policy{Limiter: "token-bucket", RateLimit: 5},
 		}},
 	}}})).Nil()
-	c := &Client{serviceLabel: "mongodb:mongodb://127.0.0.1:27017", prop: testProp,
-		exec: m.Wrap("mongodb:mongodb://127.0.0.1:27017", nil, resilience.TimeoutRetry{})}
+	c := &Client{chain: NewGuardCall(NewRawCall(),
+		m.Wrap("mongodb:mongodb://127.0.0.1:27017", nil, resilience.TimeoutRetry{}),
+		"mongodb:mongodb://127.0.0.1:27017", testProp, false)}
 
 	var admitted, rejected int
 	for range 40 {
-		_, err := run(context.Background(), c, write, "insert", "test.kv", func(context.Context) (int, error) {
+		_, err := run(context.Background(), c, WriteOp, "insert", "test.kv", func(context.Context) (int, error) {
 			return 0, nil
 		})
 		switch {

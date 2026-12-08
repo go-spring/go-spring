@@ -39,12 +39,11 @@ import (
 // No executor sits under these calls: nothing here reaches out, so there is no
 // protection to apply and no access log worth writing. See [NewCache].
 //
-// Its exported surface is the embedded [InnerCache] the command surface runs
-// through (reorganized by wrapping the current head in a layer of your own; a
-// plain assignment in reviewable sight) plus the delegated management methods.
-// [NewCache] is the only way to build one, so a cache can never exist without
-// its identity. The raw instance is private: running commands through it would
-// bypass the observation layer.
+// Its exported surface is the three command methods and the delegated
+// management methods; the chain behind them is private and reorganized with
+// [Cache.SetCacheWrapper]. [NewCache] is the only way to build one, so a cache
+// can never exist without its identity. The raw instance is private: running
+// commands through it would bypass the observation layer.
 //
 // The type is exported because bigcache (unlike gorm) offers no
 // hook/plugin extension point, so the only way to observe per-operation traffic
@@ -52,15 +51,14 @@ import (
 // *bigcache.BigCache; [Driver.CreateClient] returns this type too, so a custom
 // driver works with the same type the ecosystem sees.
 type Cache struct {
-	// The embedded InnerCache is the chain the three business operations run
-	// through, exposed so a driver's post-processing (or the app, right after
-	// wiring) can reorganize it: wrap the current head in its own layer, or
+	// chain is the chain the three business operations run through, installed
+	// by [Cache.SetCacheWrapper]: wrap the current head in your own layer, or
 	// replace the chain outright. By default it is the observability layer over
 	// the raw cache, so the default path is always observed; a custom layer
 	// keeps that by wrapping rather than discarding the head it found.
 	// Rebuilding is a build-time move — write it before the cache takes
 	// traffic, not racing it.
-	InnerCache
+	chain InnerCache
 
 	// client is the raw bigcache instance this cache bottoms out in, reached
 	// only inside this package: the chain's tail and the management
@@ -75,9 +73,9 @@ type Cache struct {
 // modify what happens under [Cache.Get]/[Cache.Set]/[Cache.Delete].
 //
 // The default chain is the observability layer over a raw adapter, and
-// the embedded InnerCache is where a custom layer goes: implement this
-// interface (embed the head you found to inherit the methods you do not care
-// about), then assign your layer over it. The chain under the layer keeps
+// [Cache.SetCacheWrapper] is where a custom layer goes: implement this
+// interface (embed the head you are handed to inherit the methods you do not
+// care about) and return your layer wrapping it. The chain under the layer keeps
 // doing its job — the keys the layer rewrites are the keys the observation
 // layer counts — which is usually the point of adding it.
 //
@@ -234,8 +232,28 @@ func NewCacheWithObserver(client *bigcache.BigCache, instanceName string, obs Ob
 	if err != nil {
 		return nil, err
 	}
-	return &Cache{client: client, InnerCache: o}, nil
+	return &Cache{client: client, chain: o}, nil
 }
+
+// SetCacheWrapper installs wrap over the cache's chain from now on. wrap is
+// handed the current head and must return a layer that delegates down to it.
+//
+// Build-time only: call it after the cache bean is constructed and before the
+// first command.
+func (c *Cache) SetCacheWrapper(wrap func(InnerCache) InnerCache) {
+	c.chain = wrap(c.chain)
+}
+
+// Get returns the value stored under key through the chain.
+func (c *Cache) Get(ctx context.Context, key string) ([]byte, error) { return c.chain.Get(ctx, key) }
+
+// Set stores entry under key through the chain.
+func (c *Cache) Set(ctx context.Context, key string, entry []byte) error {
+	return c.chain.Set(ctx, key, entry)
+}
+
+// Delete removes key from the cache through the chain.
+func (c *Cache) Delete(ctx context.Context, key string) error { return c.chain.Delete(ctx, key) }
 
 // Close tears the cache down through its chain — the head's Release(true),
 // layer by layer, observability registration first, raw cache last — because a
@@ -243,7 +261,7 @@ func NewCacheWithObserver(client *bigcache.BigCache, instanceName string, obs Ob
 // dead cache. It is also the gs destroy method, registered on the bean.
 // bigcache's close is not idempotent (it closes a channel), so calling it
 // twice panics.
-func (c *Cache) Close() error { return c.InnerCache.Release(true) }
+func (c *Cache) Close() error { return c.chain.Release(true) }
 
 // The methods below delegate to the raw cache. They exist because the raw cache
 // is an unexported field, so nothing is promoted: every method the raw

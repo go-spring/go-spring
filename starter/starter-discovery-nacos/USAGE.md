@@ -65,9 +65,19 @@ package main
 
 import (
     "go-spring.org/spring/gs"
-    _ "go-spring.org/starter-echo"              // serves :8080
+    StarterEcho "go-spring.org/starter-echo"      // builds the gs.Server serving :8080
     _ "go-spring.org/starter-discovery-nacos"    // registers :8080 into nacos on ready
 )
+
+func init() {
+    gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
+        Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.echo.server.addr"))
+}
+
+// NewServer builds the echo server from ${spring.echo.server} and mounts routes.
+func NewServer(cfg StarterEcho.Config) (*StarterEcho.Server, error) {
+    return StarterEcho.NewServer(cfg, routes)
+}
 
 func main() { gs.Run() }
 ```

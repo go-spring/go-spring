@@ -10,9 +10,9 @@ GORM semantics are [gorm's](https://gorm.io/docs/). Shared wrapper lifecycle, po
 health wiring and `UseDBCustomizer` live in [gormcore](../starter-gorm/USAGE.md) and are
 not repeated here.
 
-**Activation**: one `*gormcore.DB` bean named `sqlserver.<entry>` (plus a paired `health.Indicator`) per entry
-under `spring.gorm.sqlserver`. The prefix names the dialect, so every entry is an instance; no `backend`
-discriminator is needed. Zero entries → the starter registers
+**Activation**: one `*gormcore.DB` bean named `<entry>` (plus a paired `health.Indicator`) per entry
+under `spring.gorm` whose `backend` is sqlserver. Entries naming another backend are left to their own
+starter. Zero entries → the starter registers
 nothing (`starter_test.go:TestSqlserverNotTriggered`).
 
 ---
@@ -69,8 +69,8 @@ type KV struct {
 }
 
 type Service struct {
-    DB          *gormcore.DB `autowire:"sqlserver.primary"`
-    DiscoveryDB *gormcore.DB `autowire:"sqlserver.discovery"`
+    DB          *gormcore.DB `autowire:"primary"`
+    DiscoveryDB *gormcore.DB `autowire:"discovery"`
 }
 
 var manual = flag.Bool("manual", false, "keep the server up")
@@ -115,33 +115,35 @@ func init() {
 **conf/app.properties** (copied from `example/conf/app.properties`):
 
 ```properties
-spring.gorm.sqlserver.primary.user=sa
-spring.gorm.sqlserver.primary.password=Str0ng!Passw0rd
-spring.gorm.sqlserver.primary.host=127.0.0.1
-spring.gorm.sqlserver.primary.port=1433
-spring.gorm.sqlserver.primary.db=master
+spring.gorm.primary.backend=sqlserver
+spring.gorm.primary.user=sa
+spring.gorm.primary.password=Str0ng!Passw0rd
+spring.gorm.primary.host=127.0.0.1
+spring.gorm.primary.port=1433
+spring.gorm.primary.db=master
 # pool / ping / slow log
-spring.gorm.sqlserver.primary.dial-timeout=5s
-spring.gorm.sqlserver.primary.connect-timeout=10s
-spring.gorm.sqlserver.primary.max-open-conns=10
-spring.gorm.sqlserver.primary.max-idle-conns=5
-spring.gorm.sqlserver.primary.conn-max-lifetime=30m
-spring.gorm.sqlserver.primary.conn-max-idle-time=5m
-spring.gorm.sqlserver.primary.ping-timeout=1500ms
-spring.gorm.sqlserver.primary.slow-threshold=200ms
+spring.gorm.primary.dial-timeout=5s
+spring.gorm.primary.connect-timeout=10s
+spring.gorm.primary.max-open-conns=10
+spring.gorm.primary.max-idle-conns=5
+spring.gorm.primary.conn-max-lifetime=30m
+spring.gorm.primary.conn-max-idle-time=5m
+spring.gorm.primary.ping-timeout=1500ms
+spring.gorm.primary.slow-threshold=200ms
 # TLS (off here). To enable encryption:
-# spring.gorm.sqlserver.primary.tls.enabled=true
-# spring.gorm.sqlserver.primary.tls.insecure-skip-verify=true
-# spring.gorm.sqlserver.primary.tls.ca-file=/path/server-cert.pem
+# spring.gorm.primary.tls.enabled=true
+# spring.gorm.primary.tls.insecure-skip-verify=true
+# spring.gorm.primary.tls.ca-file=/path/server-cert.pem
 
 # Discovery instance: host/port are dummies on purpose — ignored because
 # service-name is set; the address comes from the discovery backend.
-spring.gorm.sqlserver.discovery.user=sa
-spring.gorm.sqlserver.discovery.password=Str0ng!Passw0rd
-spring.gorm.sqlserver.discovery.host=0.0.0.0
-spring.gorm.sqlserver.discovery.port=0
-spring.gorm.sqlserver.discovery.db=master
-spring.gorm.sqlserver.discovery.service-name=sqlserver-cluster
+spring.gorm.discovery.backend=sqlserver
+spring.gorm.discovery.user=sa
+spring.gorm.discovery.password=Str0ng!Passw0rd
+spring.gorm.discovery.host=0.0.0.0
+spring.gorm.discovery.port=0
+spring.gorm.discovery.db=master
+spring.gorm.discovery.service-name=sqlserver-cluster
 ```
 
 **docker-compose.yml** — SQL Server 2022 with a healthcheck (startup is slow; the port
@@ -179,40 +181,41 @@ curl http://127.0.0.1:9090/sqlserver_version
 
 ```
 import starter-gorm-sqlserver
-  └─ init(): gs.Module(gs.OnProperty("spring.gorm.sqlserver"), ...)   — registration in starter.go
+  └─ init(): gs.Module(gs.OnProperty("spring.gorm"), ...)   — registration in starter.go
 gs.Run()
-  ├─ conf.BindEach binds every entry, one Config per <entry>
+  ├─ conf.BindByBackend binds the entries whose backend is this dialect, one Config per <entry>
   ├─ build()                                        — starter.go:63-107
   │    ├─ guard: host or service-name must be set (fail fast)
   │    ├─ c.NewResolver(ctx)                        — nil when no service-name or mesh on
-  │    ├─ discovery path: msdsn.Parse(DSN) → mssql.NewConnectorConfig
-  │    │    → connector.Dialer = resolverDialer     — every dial re-picks a live endpoint
+  │    ├─ discovery path: seed = first live endpoint; msdsn.Parse(DSN over the seed)
+  │    │    → mssql.NewConnectorConfig; Dialer only carries the round's connect budget
   │    │    → sqlserver.New(Config{Conn: sql.OpenDB(connector)})
+  │    │    → OpenEndpoint(addr): msdsn.Config copy, Host/Port swapped, new connector + sql.OpenDB
   │    └─ plain path: sqlserver.Open(DSN)
   ├─ gormcore.NewDB: gorm.Open → ApplyPool (pool knobs) → DBCustomizers → observe
   │      plugin (db.system=microsoft.sql_server) + resilience callbacks (resource
-  │      "gorm:sqlserver" + service-name/host) → *DB bean, named <dialect>.<entry>
+  │      "gorm:sqlserver" + service-name/host) → *DB bean, named <entry>
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)
-  ├─ run; the resolver's background watch keeps the endpoint set fresh
-  └─ SIGTERM → DB.Destroy(): executor → closers (stop the discovery watch) → pool close
+  ├─ run; every governed round routes to the picked endpoint's own pool
+  └─ SIGTERM → DB.Destroy(): executor → closers → close every endpoint pool
 ```
 
-### 2.2 Discovery dial path — and the dummy-addr requirement
+### 2.2 Discovery addressing — one pool per endpoint
 
-The adapter is **not** `database/sql`'s `RegisterDialContext`; go-mssqldb exposes a
-dedicated hook: `mssql.NewConnectorConfig(msdsn.Parse(dsn))` gives a Connector whose
-`Dialer` field accepts any `mssql.Dialer`. The starter sets
-`resolverDialer{r: resolver, nd: &net.Dialer{}}`; its `DialContext` **ignores the network
-and addr arguments** and dials `ep.Addr` from the round-robin pick pool (starter.go:124-130) — so
-each new pool connection lands on a currently-live instance and address changes take effect
-without rebuilding the client.
+`database/sql` decides by itself which physical connection a statement uses, so a single
+pool cannot honour a per-round address. With `service-name` set, `build` resolves the first
+live endpoint as the SEED, opens gorm over it, and hands gormcore an `OpenEndpoint(addr)`
+opener: an `msdsn.Config` copy with `Host`/`Port` swapped, fed to
+`mssql.NewConnectorConfig` + `sql.OpenDB`. The governance executor picks a peer per round
+and the routing `gorm.ConnPool` executes on that peer's own `*sql.DB` — a retry re-picks, a
+republished endpoint set is followed, departed pools are reclaimed. The Connector's
+`Dialer` no longer selects anything; it only carries the round's connect budget.
 
-Consequence: with `service-name` set, `host`/`port` are never dialed — but they are **not
-optional either**: the DSN still embeds them (`sqlserver://...@host:port?...`) and must
-parse through `msdsn.Parse`. The example sets the deliberate dummies `0.0.0.0`/`0` to prove
-the address really comes from discovery (example/conf/app.properties, `discovery` block).
-In mesh mode (`Runtime.UsesDiscovery` returns false) the configured Host is used as-is —
-the sidecar owns discovery+LB.
+Consequence: with `service-name` set, the configured `host`/`port` are never dialed — but
+they are **not optional either**: the seed DSN must parse through `msdsn.Parse`. The
+example sets deliberate dummies `0.0.0.0`/`0` to prove addressing comes from discovery. In
+mesh mode (`Runtime.UsesDiscovery` returns false) the configured Host is used as-is — the
+sidecar owns discovery+LB.
 
 ### 2.3 One query, layer by layer
 
@@ -223,8 +226,8 @@ the sidecar owns discovery+LB.
 2. the `gorm:raw` processor — replaced by gormcore's executor wrapper (governance center:
    timeout/retry/breaker, fault injector when armed; `gorm.ErrRecordNotFound` = success) —
    reads the declared operation off the ctx.
-3. the original processor: pool checkout → resolverDialer.DialContext (discovery
-   instances) or the driver's plain dial → TDS login (encrypt per DSN, §3.2) → query.
+3. the original processor: the routing ConnPool selects the round's endpoint pool →
+   TDS login (encrypt per DSN, §3.2) → query.
 4. the resilience layer EMITS the signals from the declared operation: the call span
    (db.system=microsoft.sql_server), call-level `db.client.operation.duration`,
    attempt-level `db.client.attempt.duration`, `db.client.active_requests`, and the one
@@ -234,7 +237,7 @@ the sidecar owns discovery+LB.
 
 ## 3. Per-key behavior reference
 
-Keys under `spring.gorm.sqlserver.<name>.*`. Common keys (10) and wrapper `observability`:
+Keys under `spring.gorm.<name>.*`. Common keys (10) and wrapper `observability`:
 [gormcore](../starter-gorm/USAGE.md#2-configuration-reference).
 
 ### 3.1 Connection keys (config.go:32-45)
@@ -278,7 +281,7 @@ validates.
 2. Enable encryption without trusting it:
 
 ```properties
-spring.gorm.sqlserver.primary.tls.enabled=true
+spring.gorm.primary.tls.enabled=true
 ```
 
 3. `go run .` → startup ping fails within `ping-timeout` with a TLS trust error
@@ -286,7 +289,7 @@ spring.gorm.sqlserver.primary.tls.enabled=true
 4. Add trust (either fixes it):
 
 ```properties
-spring.gorm.sqlserver.primary.tls.insecure-skip-verify=true   # dev only
+spring.gorm.primary.tls.insecure-skip-verify=true   # dev only
 # or: tls.ca-file=/path/to/server-cert.pem
 ```
 
@@ -298,7 +301,7 @@ spring.gorm.sqlserver.primary.tls.insecure-skip-verify=true   # dev only
 The example's `discovery` instance uses dummy `0.0.0.0:0`; a successful
 `Response from discovered server:` line proves the dialed address came from the backend.
 With a live backend, scale the service and watch new pool connections land on the new
-instance (per-dial `Pick()`).
+endpoint — every governed round picks a peer and runs on that endpoint's pool.
 
 ### 4.3 Resilience / fault drill (example-load)
 

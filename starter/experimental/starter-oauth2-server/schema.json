@@ -1,84 +1,56 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "spring.oauth2.server",
-  "type": "object",
   "properties": {
-    "issuer": {
-      "type": "string",
-      "default": ""
+    "access-token-ttl": {
+      "default": "1h",
+      "description": "AccessTokenTTL is the lifetime of an issued access token.",
+      "type": "string"
     },
     "algorithm": {
-      "type": "string",
-      "default": ""
-    },
-    "secret": {
-      "type": "string",
-      "default": ""
-    },
-    "private-key": {
-      "type": "string",
-      "default": ""
-    },
-    "private-key-file": {
-      "type": "string",
-      "default": ""
-    },
-    "key-id": {
-      "type": "string",
-      "default": "default"
-    },
-    "access-token-ttl": {
-      "type": "string",
-      "description": "Duration string, e.g. '5s', '1m', '1h'",
-      "default": "1h"
-    },
-    "refresh-token-ttl": {
-      "type": "string",
-      "description": "Duration string, e.g. '5s', '1m', '1h'",
-      "default": "24h"
-    },
-    "code-ttl": {
-      "type": "string",
-      "description": "Duration string, e.g. '5s', '1m', '1h'",
-      "default": "1m"
+      "default": "",
+      "description": "Algorithm optionally pins the signing algorithm (e.g. \"RS256\", \"HS256\", \"ES256\"). Empty picks a sensible default for the key source: HS256 for an HMAC secret, RS256 for an RSA key, ES256 for an EC key.",
+      "type": "string"
     },
     "clients": {
-      "type": "object",
-      "additionalProperties": {
-        "type": "object",
-        "properties": {
-          "secret": {
-            "type": "string",
-            "default": ""
-          },
-          "public": {
-            "type": "boolean",
-            "default": false
-          },
-          "redirect-uris": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "default": []
-          },
-          "scopes": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "default": []
-          },
-          "grant-types": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "default": []
-          }
-        }
-      },
-      "default": ""
+      "description": "Clients maps a client_id to its registration. An unregistered client_id is rejected at both /authorize and /token.",
+      "type": "object"
+    },
+    "code-ttl": {
+      "default": "1m",
+      "description": "CodeTTL is the lifetime of an authorization code; it should be short since the code is redeemed immediately at the token endpoint.",
+      "type": "string"
+    },
+    "issuer": {
+      "default": "",
+      "description": "Issuer is the \"iss\" claim stamped on every issued token; when the resource server pins an issuer, the two must agree. Empty omits the claim.",
+      "type": "string"
+    },
+    "key-id": {
+      "default": "default",
+      "description": "KeyID is the \"kid\" stamped on the token header and published in the JWKS, so a rotating resource server can select the right key. Empty uses \"default\".",
+      "type": "string"
+    },
+    "private-key": {
+      "default": "",
+      "description": "PrivateKey is an inline PEM-encoded RSA or ECDSA private key for RS*/ES*/PS* signing. Its public half is published at /jwks.",
+      "type": "string"
+    },
+    "private-key-file": {
+      "default": "",
+      "description": "PrivateKeyFile is the path to a PEM private key file; an alternative to PrivateKey.",
+      "type": "string"
+    },
+    "refresh-token-ttl": {
+      "default": "24h",
+      "description": "RefreshTokenTTL is the lifetime of an issued refresh token.",
+      "type": "string"
+    },
+    "secret": {
+      "default": "",
+      "description": "Secret is the shared HMAC secret used to sign (and, by the resource server, to verify) HS256/384/512 tokens. Mutually exclusive with the PEM key.",
+      "type": "string"
     }
-  }
+  },
+  "title": "spring.oauth2.server",
+  "type": "object"
 }

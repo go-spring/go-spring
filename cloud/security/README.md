@@ -170,9 +170,10 @@ component-specific one.
 
 This package deliberately ships no HTTP middleware: each server family installs
 its own, in its own idiom, on top of the shared identity model — stdlib
-`http.Handler` decorators in `starter-http-server`, `gin.HandlerFunc` in
-`starter-gin`, `echo.MiddlewareFunc` in `starter-echo`. CORS is likewise each
-family's own concern (`starter-http-server` ships one; gin uses
+`http.Handler` decorators in `starter-http-server`; gin and echo applications
+wrap the same primitives in `gin.HandlerFunc` / `echo.MiddlewareFunc` themselves
+(`starter-luohua/example/security_gin.go` is a worked example). CORS is
+likewise each family's own concern (`starter-http-server` ships one; gin uses
 `gin-contrib/cors`, echo its built-in).
 
 A new server family follows the same rule: write a thin shell in the family's

@@ -24,7 +24,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/elastic/elastic-transport-go/v8/elastictransport"
 	"github.com/elastic/go-elasticsearch/v8"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance"
@@ -83,12 +82,15 @@ type DefaultDriver struct{}
 // declaration+resilience stack in, with the indirection keeping it installable
 // after elasticsearch.NewClient has already captured the transport.
 //
-// When in-process discovery applies (a service name is set and the process is not in mesh mode), the discovery backend the
-// entry's ${discovery} label names is resolved from center.Directory and its
-// current live endpoint snapshot overrides c.Addresses (the fail-fast probe and
-// seed); the live feed is the connection pool installed below over the same
-// resolver. An entry routed by service-name that cites no existing backend fails
-// here, at construction.
+// When in-process discovery applies (a service name is set and the process is
+// not in mesh mode), the discovery backend the entry's ${discovery} label names
+// is resolved from center.Directory and its snapshot overrides c.Addresses —
+// the boot-time seed the library needs to build a request and the fail-fast
+// gate. Following the naming service afterwards is NOT this driver's job: the
+// governed [loadbalance.Chain] armed by [NewClient] picks a peer on every
+// round, so membership changes reach the wire through the same seam every other
+// outbound client uses. An entry routed by service-name that cites no existing
+// backend fails at construction.
 func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error) {
 	// Seed the node addresses from the discovery backend this entry cites. The
 	// label rides on the config (c.Discovery, cited by the entry itself);
@@ -122,33 +124,23 @@ func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *govern
 		EnableDebugLogger:   c.EnableDebugLogger,
 		Transport:           dyn,
 	}
-	// Service discovery in effect: replace the transport's static node set with a
-	// live one, so cluster membership follows the naming service instead of the
-	// boot-time snapshot. Transport node selection is untouched — the live pool
-	// keeps a library-built inner pool and only rebuilds it when the node set
-	// changes. Without discovery the static Addresses stand as configured.
-	if useDiscovery {
-		resolver, err := discovery.NewResolver(ctx, backend, c.ServiceName, c.Scheme)
-		if err != nil {
-			return nil, errutil.Explain(err, "elasticsearch: resolve service %s", c.ServiceName)
-		}
-		cfg.ConnectionPoolFunc = func(conns []*elastictransport.Connection, sel elastictransport.Selector) elastictransport.ConnectionPool {
-			return newLivePool(resolver, c.DiscoveryScheme, sel, conns)
-		}
-	}
+	// The library's own pool stands over the seeded addresses. It still hands
+	// each request a starting URL, but the governance stack rewrites it onto the
+	// peer the addressing stage picked for the round (see [routedTransport]), so
+	// its selection and dead-node bookkeeping no longer decide the destination.
 	client, err := elasticsearch.NewClient(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return NewClient(client, dyn, c, runtime), nil
+	return NewClient(client, dyn, c, runtime)
 }
 
 // resolveAddresses resolves c.ServiceName through the discovery backend the
 // driver resolved from c.Discovery and returns the current live endpoint
 // snapshot as "scheme://host:port" node addresses. It is a single read: the
-// fail-fast gate and the seed for the live connection pool (see the
-// ConnectionPoolFunc in [DefaultDriver.CreateClient]), which is what keeps the
-// node set following the naming service afterwards. It fails
+// fail-fast gate and the seed the library builds its first request from —
+// per-round node selection is the governed chain's job (see [NewClient]). It
+// fails
 // fast when backend is nil (no backend bean cited by the ${discovery} label) or
 // the service has no endpoints. It must only be called when service discovery is
 // in effect (the caller has already gated on service-name being set and mesh

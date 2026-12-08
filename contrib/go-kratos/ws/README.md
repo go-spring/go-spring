@@ -3,12 +3,16 @@
 [English](README.md) | [中文](README_CN.md)
 
 A [go-kratos](https://github.com/go-kratos/kratos) `Greeter` example driven the
-Go-Spring way: `gs.Run()` owns the lifecycle, the service is an IoC bean, and
-the kratos WebSocket transport server (via
+Go-Spring way: `gs.Run()` owns the lifecycle, the application exports the
+kratos WebSocket transport server as a `gs.Server` bean with its handler
+bound. The server (via
 [`github.com/tx7do/kratos-transport`](https://github.com/tx7do/kratos-transport),
-pinned to v1.3.1) is contributed by the
-[`starter-kratos/ws`](../../../starter/experimental/starter-kratos) starter instead of
-hand-wired in `main()`.
+pinned to v1.3.1) has its lifecycle in the
+[`starter-kratos/ws`](../../../starter/starter-kratos) component, a plain
+library that registers no bean, instead of hand-wired in `main()`: this
+application exports the `gs.Server` itself (`provider/handler.go`), binds its
+service through the `ServiceRegister` it passes to `NewServer` and installs
+the etcd registrar natively through `kratos.Registrar`.
 
 Unlike the HTTP and gRPC halves, kratos-transport WebSocket carries
 **application-defined framed messages, not proto RPCs**, and its client has
@@ -41,7 +45,7 @@ deps.
 
 ```
 ws/
-├── provider/            gs.Run() + ServiceRegister bean (handler.go binds
+├── provider/            gs.Run() + the exported server bean (handler.go binds
 │   │                    message-type 1 to a handler, not a proto RPC)
 │   └── conf/app.properties
 ├── consumer/            direct-dial WebSocket client (no etcd discovery)
@@ -83,12 +87,16 @@ The kratos WebSocket server binds from `${spring.kratos.ws.server}` (see
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `spring.kratos.ws.server.name` | `kratos-ws` | service name published into etcd |
-| `spring.kratos.ws.server.addr` | `0.0.0.0:9002` | WebSocket listen address |
+| `spring.kratos.ws.server.addr` | `0.0.0.0:9002` | WebSocket listen address (required; gates the server bean) |
 | `spring.kratos.ws.server.path` | `/` | WebSocket upgrade path |
-| `spring.kratos.ws.server.etcd.addr` | *(empty)* | etcd endpoint; empty = no registration |
+| `kratos.provider.registry.etcd` | `127.0.0.1:2379` | etcd endpoint read by the provider and passed to `kratos.Registrar`; empty = direct-connect, no registration |
 
-Observability (tracing/metrics) for HTTP and gRPC is deferred to
-[`starter-otel`](../../../starter/starter-otel). WebSocket is intentionally
+The etcd registrar is likewise the application's: `handler.go` builds
+`kratos.Registrar(etcd.New(cli))` from `kratos.provider.registry.etcd` and
+passes it as a `kratos.Option` to `NewServer`.
+
+Observability (tracing/metrics) for HTTP and gRPC is not wired by
+`starter-kratos` (it installs no middleware). WebSocket is intentionally
 **not** instrumented here: kratos-transport's WS server has no middleware
 chain to hook, so this transport is a blind spot until an application-level
 tracer is wired in.

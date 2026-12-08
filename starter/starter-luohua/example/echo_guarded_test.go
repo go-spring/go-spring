@@ -24,12 +24,11 @@ import (
 
 	"github.com/labstack/echo/v4"
 	"go-spring.org/cloud/security"
-	StarterEcho "go-spring.org/starter-echo"
 	StarterLuohua "go-spring.org/starter-luohua"
 )
 
-// TestEchoGuardedRoute exercises luohua's identity through the real
-// starter-echo security shell over HTTP: no token → 401, wrong authority → 403,
+// TestEchoGuardedRoute exercises luohua's identity through the example's own
+// echo security adapter (security_echo.go) over HTTP: no token → 401, wrong authority → 403,
 // a luohua token with the right authority → 200 with the subject. Together with
 // router_test.go (gin) and http_server_guarded_test.go it shows luohua's
 // company token scheme feeds every go-spring HTTP family security shell.
@@ -46,7 +45,7 @@ func TestEchoGuardedRoute(t *testing.T) {
 			subject = id.Principal.Subject
 		}
 		return c.String(http.StatusOK, subject)
-	}, StarterEcho.Authenticate(sso, true), StarterEcho.Authorize(StarterLuohua.AuthorityOrdersRead))
+	}, echoAuthenticate(sso, true), echoAuthorize(StarterLuohua.AuthorityOrdersRead))
 
 	do := func(authHeader string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, "/api/orders", nil)

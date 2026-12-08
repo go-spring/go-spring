@@ -16,8 +16,9 @@ role; the richer governance features layer on the same registered instances.
 
 This is one of five sibling examples under [`..`](..) — see the top-level
 [README](../README.md) for the discovery overview. The four dubbo-go examples
-(etcd / nacos / zookeeper / polaris) share **identical application code**; only
-the discovery block in `conf/app.properties` differs.
+(etcd / nacos / zookeeper / polaris) share the same application shape; only the
+registry option in `provider/handler.go` and `consumer/main.go` and the
+application name in `conf/app.properties` differ.
 
 ## Layout
 
@@ -27,29 +28,30 @@ polaris/
 ├── idl/greet.pb.go          # protoc-generated messages (DO NOT EDIT)
 ├── idl/greet.triple.go      # Triple-generated stubs (DO NOT EDIT)
 ├── idl/gen-code.sh          # regenerates idl/*.go from the IDL
-├── provider/handler.go      # GreetProvider + StarterDubbo.ServiceRegister bean
+├── provider/handler.go      # GreetProvider + NewServer (starter-dubbo server + native registry option)
 ├── provider/main.go         # gs.Run(); long-lived, registers into Polaris
-├── provider/conf/app.properties  # provider config (discovery center + Triple port)
-├── consumer/main.go         # discovers via Polaris, calls, asserts, exits
-├── consumer/conf/app.properties  # consumer config (discovery center + client protocol)
+├── provider/conf/app.properties  # provider config (listen address + application name; registry is a code option)
+├── consumer/main.go         # builds its own dubbo-go client, discovers via Polaris, calls, asserts, exits
+├── consumer/conf/app.properties  # consumer config (HTTP server off; registry and protocol are code options)
 ├── docker-compose.yml       # local Polaris (standalone)
 └── scripts/smoke-test.sh    # smoke test: up polaris+provider, run consumer, tear down
 ```
 
 ## The discovery configuration
 
-Registries are declared once under `${spring.dubbo.registries}`; the map key is
-a logical ID and `protocol` selects the driver. Switching to another discovery center is
-just these two lines.
+The registry is a dubbo-go native option, the same one on both sides: the
+provider passes it to `StarterDubbo.NewServer`, the consumer to its own
+`dubbo.NewInstance`. Switching to another discovery center is just this call.
 
-```properties
-spring.dubbo.registries.polaris.protocol=polaris
-spring.dubbo.registries.polaris.address=127.0.0.1:8091
+```go
+registry.WithPolaris(), registry.WithAddress("127.0.0.1:8091")
 ```
 
-The server publishes into every declared discovery center by default (no `registry-ids`
-set); the consumer resolves `greet.GreetService` — the interface name baked into
-the Triple stub — from the same discovery center.
+`conf/app.properties` only carries what Go-Spring needs: the listen address and
+the dubbo application name (`spring.dubbo.server.addr` / `spring.dubbo.server.name`,
+the same name the consumer passes to `dubbo.WithName`). The consumer resolves
+`greet.GreetService` — the interface name baked into the Triple stub — from the
+same discovery center.
 
 ## Run
 

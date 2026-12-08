@@ -8,9 +8,8 @@
 共享的 wrapper 生命周期、连接池/observe/health 接线与 `UseDBCustomizer` 见
 [gormcore](../starter-gorm/USAGE_CN.md)，此处不再重复。
 
-**激活条件**：`spring.gorm.sqlite` 下每个条目注册一个名为 `sqlite.<条目名>` 的
-`*gormcore.DB` bean（外加配对的 `health.Indicator`）。前缀即方言，每个条目就是一个实例，无需 `backend`
-判别字段。没有条目时 starter 不注册任何东西，应用正常启动（`starter_test.go:TestSqliteNotTriggered`）。SQLite 是进程内数据库：**本方言
+**激活条件**：`backend=sqlite` 的 `spring.gorm` 条目注册一个名为 `<条目名>` 的
+`*gormcore.DB` bean（外加配对的 `health.Indicator`）。指向其他后端的条目由各自的 starter 认领。没有条目时 starter 不注册任何东西，应用正常启动（`starter_test.go:TestSqliteNotTriggered`）。SQLite 是进程内数据库：**本方言
 没有 TLS 配置块，也没有服务发现通道**（共享 Common 的 discovery keys 已刻意不再绑定 —— 见 §3.2）。
 
 ---
@@ -63,7 +62,7 @@ type greeting struct {
 }
 
 type Service struct {
-    DB *gormcore.DB `autowire:"sqlite.primary"` // conf 里的 "primary" 实例
+    DB *gormcore.DB `autowire:"primary"` // conf 里的 "primary" 实例
 }
 
 var manual = flag.Bool("manual", false, "保持进程运行")
@@ -99,15 +98,16 @@ func runTest(s *Service) {
 ```properties
 # 内存数据库；每个连接都会打开自己的 :memory: 存储，因此必须把连接池钉在
 # 单连接上，内存往返才稳定（见 §4.1）。
-spring.gorm.sqlite.primary.file=:memory:
-spring.gorm.sqlite.primary.journal-mode=wal
-spring.gorm.sqlite.primary.busy-timeout=5000
-spring.gorm.sqlite.primary.foreign-keys=true
-spring.gorm.sqlite.primary.max-open-conns=1
+spring.gorm.primary.backend=sqlite
+spring.gorm.primary.file=:memory:
+spring.gorm.primary.journal-mode=wal
+spring.gorm.primary.busy-timeout=5000
+spring.gorm.primary.foreign-keys=true
+spring.gorm.primary.max-open-conns=1
 
 # 文件型数据库展示更典型的多连接配置。
-# spring.gorm.sqlite.file.file=/tmp/go-spring-example.db
-# spring.gorm.sqlite.file.max-open-conns=8
+# spring.gorm.file.file=/tmp/go-spring-example.db
+# spring.gorm.file.max-open-conns=8
 ```
 
 **验证**（与 `example/check.sh` 同构）：
@@ -129,11 +129,11 @@ grep "SQLite round trip OK:" smoke.out    # 必须打印；仅看退出码不算
 
 ```
 import starter-gorm-sqlite
-  └─ init(): gs.Module(gs.OnProperty("spring.gorm.sqlite"), ...)   —— 注册在 starter.go
+  └─ init(): gs.Module(gs.OnProperty("spring.gorm"), ...)   —— 注册在 starter.go
         │
 gs.Run()
-  ├─ OnProperty("spring.gorm.sqlite") 仅在存在 ≥1 条目时触发
-  ├─ conf.BindEach 逐条绑定，每个 → Config（value tag；file 过 expr "$ != ''" 校验）
+  ├─ OnProperty("spring.gorm") 仅在存在 ≥1 条目时触发
+  ├─ conf.BindByBackend 绑定 backend 指向本方言的条目，每个 → Config（value tag；file 过 expr "$ != ''" 校验）
   ├─ build(): Config → Spec{Dialector: glebarez/sqlite.Open(DSN), Pool,
   │          Service: "gorm:sqlite"+file}
   ├─ gormcore.NewDB → gormcore.Open: gorm.Open → ApplyPool（连接池旋钮）
@@ -169,7 +169,7 @@ gs.Run()
 
 ## 3. 逐 key 行为参考
 
-key 位于 `spring.gorm.sqlite.<name>.*`。连接池 keys（6 个，`gormcore.PoolSettings`）、
+key 位于 `spring.gorm.<name>.*`。连接池 keys（6 个，`gormcore.PoolSettings`）、
 wrapper 级 `observability` 为共享项 —— 见
 [gormcore](../starter-gorm/USAGE_CN.md#2-配置参考)。
 
@@ -209,8 +209,8 @@ wrapper 级 `observability` 为共享项 —— 见
 `max-open-conns=1`）：
 
 ```properties
-# spring.gorm.sqlite.primary.max-open-conns=   ← 注释掉即可复现
-spring.gorm.sqlite.primary.file=:memory:
+# spring.gorm.primary.max-open-conns=   ← 注释掉即可复现
+spring.gorm.primary.file=:memory:
 ```
 
 ```bash

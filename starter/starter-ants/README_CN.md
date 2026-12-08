@@ -1,0 +1,77 @@
+# starter-ants
+
+[English](README.md) | [中文](README_CN.md)
+
+`starter-ants` 基于 [ants](https://github.com/panjf2000/ants) 提供了进程内协程池封装，
+让你在 Go-Spring 应用中轻松集成并使用高性能、资源可控的协程池。
+
+完整配置参考、装配时序与排障指南见 [USAGE_CN.md](USAGE_CN.md)。
+
+## 安装
+
+```bash
+go get go-spring.org/starter-ants
+```
+
+## 快速开始
+
+### 1. 引入 `starter-ants` 包
+
+参考 [main.go](example/main.go) 文件。
+
+```go
+import _ "go-spring.org/starter-ants"
+```
+
+### 2. 配置 ants 协程池
+
+在项目的[配置文件](example/conf/app.properties)中添加 ants 配置，例如：
+
+```properties
+spring.ants.main.size=256
+```
+
+### 3. 注入 ants 协程池
+
+参考 [main.go](example/main.go) 文件。
+
+```go
+import StarterAnts "go-spring.org/starter-ants"
+
+type Service struct {
+    Pool StarterAnts.Pool `autowire:"main"`
+}
+```
+
+### 4. 使用 ants 协程池
+
+参考 [main.go](example/main.go) 文件。
+
+```go
+err := s.Pool.Submit(func() {
+    // 在池化协程上执行任务
+})
+```
+
+## 核心特性
+
+[main.go](example/main.go) 程序演示并断言了核心能力：
+
+* **Submit** —— 把任务分发到池化协程上执行，并确认全部运行。
+* **实例隔离** —— 两个命名池彼此完全独立，由各自配置的容量证明。
+* **非阻塞过载** —— 配置为非阻塞的池在满载时，`Submit` 返回 `ants.ErrPoolOverload` 而非阻塞等待。
+* **panic 处理** —— 提交任务的 panic 由池捕获并经共享 `goutil.ReportPanic` 链上报，不崩溃 worker。
+* **任务观察者** —— 注册导出为 `PoolObserver` 的 bean，在提交时包裹每个任务（如上下文透传、耗时日志、按池限流）。
+
+## 高级特性
+
+* **支持多个命名池**：`spring.ants` 前缀即实现名，因此 `spring.ants.<name>` 下每个条目
+  都会注册为一个具名 `StarterAnts.Pool` bean，没有 `backend` 判别字段。
+* **可插拔 `Driver` bean**：提供 `StarterAnts.Driver` bean 即可自定义建池逻辑（默认按类型注入，
+  多 Driver 并存时通过 `spring.ants.<name>.driver` 按名选择）。
+* **内置 OTel 指标（`Observer`）**：默认通过 `NewOTelObserver()`（`gs.OnMissingBean[Observer]()`）
+  上报 `ants.submit.total{instance,status}` 以及各池的实时 gauge
+  （`ants.pool.cap`、`ants.pool.running`、`ants.pool.free`、`ants.pool.waiting`），
+  提供自定义 `Observer` bean 即可替换。
+* **优雅关闭**：destroy 回调会注销该池的指标回调，并调用 `Release()`（若配置了
+  `release-timeout` 则调用 `ReleaseTimeout` 等待在途任务完成），干净回收所有 worker。

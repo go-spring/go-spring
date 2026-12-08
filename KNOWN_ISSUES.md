@@ -139,7 +139,7 @@
 
 - ~~gs 内置 `SimpleHttpServer` 默认 `:9090` 与 starter-otel prometheus exporter 默认端口相撞~~ —— 已解决(2026-12-04):保留 `SimpleHttpServer` 的 `:9090`,`spring.observability.metrics.port` 默认改为 `9464`(OTel Prometheus exporter 惯例),两者可共存。`metrics.port=0` 仍可把 `/metrics` 交给 starter-actuator 托管。
 - 治理 `ExecutorFor` 首次调用若早于 GoLive(provider 注册)会落 noop(懒解析),测试要等就绪。`spring.resilience.driver` 现为静态 gs 属性(启动期经 `gs.TagArg` 按 bean 名注入 Driver),`app.Property` 与 conf 文件均可设置。
-- `starter-goframe` 及 contrib/goframe 系 4 个模块编译失败是上游 `otelmetric v2.10.2` × `contrib/instrumentation/runtime` 的版本冲突(`Version` 由 func 变 const),**已知且明确不修**,全仓 `go build` 直接忽略;2026-08-14 起 12 个 goframe 模块已从 go.work `use` 移除,单独 build 用 `GOWORK=off`(2026-08-13)。
+- ~~`starter-goframe` 及 contrib/goframe 系 4 个模块编译失败是上游 `otelmetric v2.10.2` × `contrib/instrumentation/runtime` 的版本冲突~~ —— 已解决(2026-12-08):`starter-goframe` 改成纯 server 库,不再依赖 otelmetric 与 prometheus exporter,冲突随之消失;goframe 四个 example 与 contrib/goframe 系模块已回到 go.work `use`。
 
 ### 待补跑
 

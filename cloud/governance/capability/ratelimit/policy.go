@@ -27,8 +27,11 @@ import (
 // a field-by-field mapping to keep in sync.
 //
 // Which fields an algorithm reads is the applicability matrix (see each
-// algorithm's file); a field an algorithm does not read is ignored, never an
-// error:
+// algorithm's file). A field an algorithm does not read is ignored, not an
+// error — but a backend that cannot honor a knob COMBINATION at all (a shared
+// store that cannot queue, an algorithm whose warm-up ramp needs a per-second
+// rate) rejects the policy when its document is applied; see
+// [Provider.Validate].
 //
 //	             Limiter  RateLimit  Window  Burst  MaxWait  WarmUp  ColdFactor
 //	token-bucket    bind       ●        -       ●       ●        ●         ●
@@ -41,8 +44,10 @@ import (
 //
 // Every field is zero-value-safe, and a zero policy disables the stage.
 type Policy struct {
-	// Limiter names the algorithm that counts this stage: the bean name of a
-	// [Provider] ("token-bucket", "sliding-window", "redis:token-bucket", ...).
+	// Limiter names the algorithm that counts this stage: a name exported by a
+	// [Provider]'s Algorithms ("token-bucket", "sliding-window",
+	// "redis:token-bucket", ...). The provider bean's own name carries no
+	// semantics and need not match.
 	// The configuration binding defaults it to "token-bucket" when a document
 	// omits it; a programmatic caller must name it. An unregistered algorithm
 	// is rejected when the document is applied.

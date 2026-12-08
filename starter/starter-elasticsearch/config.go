@@ -70,15 +70,13 @@ type Config struct {
 	// EnableDebugLogger enables the debug logging of the transport, default is false.
 	EnableDebugLogger bool `value:"${enable-debug-logger:=false}"`
 
-	// ServiceName resolves the node addresses through a registered discovery
-	// backend instead of the static Addresses list. When set, the endpoints are
-	// resolved once at startup and turned into "scheme://host:port" addresses.
-	//
-	// Limitation: this is a one-shot resolution at startup — the resulting node
-	// list is fixed for the client's lifetime. Elasticsearch cluster addresses
-	// are typically stable VIPs, so this is usually sufficient; when it is not,
-	// leave ServiceName empty and configure Addresses directly. When empty, the
-	// static Addresses (or CloudID) are used unchanged.
+	// ServiceName routes this entry through service discovery instead of the
+	// static Addresses list. The endpoints are resolved at startup to seed the
+	// client and fail fast when the service has none; afterwards the client
+	// follows the naming service — every retry round picks a live endpoint from
+	// the governed loadbalance chain, so an instance joining or leaving (or a
+	// whole cluster's addresses being republished) takes effect without a
+	// restart. When empty, the static Addresses (or CloudID) are used unchanged.
 	// Addressing is the shared discovery-citation block (see discovery.Addressing
 	// for the shared contract); the family-specific caveats above the fields it
 	// replaced still apply. Discovery is cited by the entry itself — there is no

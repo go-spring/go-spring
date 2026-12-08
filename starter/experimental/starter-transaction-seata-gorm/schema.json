@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "One entry per AT datasource. Connection, pool, ping and health keys are the spring.gorm.mysql vocabulary; tls and service-name are rejected because the seata-at-mysql driver cannot honour them.",
+  "description": "One entry per AT datasource. Connection, pool, ping and health keys are the `spring.gorm` vocabulary with `backend=mysql`; tls and service-name are rejected because the seata-at-mysql driver cannot honour them.",
   "properties": {
     "addr": {
       "default": "",
@@ -102,7 +102,7 @@
       "type": "string"
     },
     "tls": {
-      "description": "TLS configuration. When TLS.Enabled is set, the connection negotiates TLS and a *tls.Config built from CA/cert/key/server-name/insecure-skip-verify is registered with the mysql driver, then referenced in the DSN as tls=\u003cunique-name\u003e. Uses the shared security.TLSConfig block, so keys are nested (spring.gorm.mysql.\u003cname\u003e.tls.enabled, ...tls.cert-file, ...).",
+      "description": "TLS configuration. When TLS.Enabled is set, the connection negotiates TLS and a *tls.Config built from CA/cert/key/server-name/insecure-skip-verify is registered with the mysql driver, then referenced in the DSN as tls=\u003cunique-name\u003e. Uses the shared security.TLSConfig block, so keys are nested (spring.gorm.\u003cname\u003e.tls.enabled, ...tls.cert-file, ...).",
       "properties": {
         "ca-file": {
           "default": "",

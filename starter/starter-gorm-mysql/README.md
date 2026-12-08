@@ -24,13 +24,14 @@ import _ "go-spring.org/starter-gorm-mysql"
 Add gorm configuration in your project's [configuration file](example/conf/app.properties):
 
 ```properties
-spring.gorm.mysql.primary.user=root
-spring.gorm.mysql.primary.password=123456
-spring.gorm.mysql.primary.addr=127.0.0.1:3306
-spring.gorm.mysql.primary.db=test
+spring.gorm.primary.backend=mysql
+spring.gorm.primary.user=root
+spring.gorm.primary.password=123456
+spring.gorm.primary.addr=127.0.0.1:3306
+spring.gorm.primary.db=test
 ```
 
-The prefix names the dialect, so every `${spring.gorm.mysql}.<name>` entry is one instance; no `backend` discriminator is needed.
+The family prefix names the capability: every `spring.gorm.<name>` entry carrying `backend=mysql` is one instance.
 
 ### 3. Inject the gorm Instance
 
@@ -38,7 +39,7 @@ The prefix names the dialect, so every `${spring.gorm.mysql}.<name>` entry is on
 import "go-spring.org/starter-gorm"
 
 type Service struct {
-    DB *gormcore.DB `autowire:"mysql.primary"` // wrapper embedding *gorm.DB
+    DB *gormcore.DB `autowire:"primary"` // wrapper embedding *gorm.DB
 }
 ```
 

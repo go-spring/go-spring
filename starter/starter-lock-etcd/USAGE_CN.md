@@ -102,7 +102,7 @@ spring.lock.main.backend=etcd
 spring.lock.main.endpoints=127.0.0.1:2379
 spring.lock.main.ttl=10s
 spring.lock.main.key-prefix=/starter-lock-etcd/
-# dial-timeout 同时限定初始连接与启动就绪探针——集群不可达时启动即失败，
+# dial-timeout 只限定初始连接；ping=true 的启动探针有独立预算（ping-timeout，默认 1500ms）——集群不可达时启动即失败，
 # 而不是等到第一次 Acquire。
 # spring.lock.main.dial-timeout=5s
 
@@ -195,15 +195,19 @@ TTL / renew / retry 经 `lock.Resolve`（cloud/lock/resolve.go）解析，高层
 | `backend` | string | — | **必填**。必须为 `etcd`；本 starter 据此认领实例。 | 其他值或缺失 → 该条目不被本 starter 认领。 |
 | `endpoints` | []string | — | **必填**。集群节点地址，绑定认领到的实例时检查。 | 空 → 启动失败并点名实例。 |
 | `username` / `password` | string | — | etcd 鉴权凭据；匿名集群留空。 | 凭据错误（`ping=true` 时）在启动 `Status` 探针即失败（不只是建 client）。 |
-| `dial-timeout` | duration | `5s` | 同时限定初始连接**与** `ping=true` 时的就绪探针预算。 | 过低 → 慢网络启动失败；过高 → fail-fast 变慢。 |
+| `dial-timeout` | duration | `5s` | 限定初始连接。`ping=true` 的探针有自己的预算（`ping-timeout`）。 | 过低 → 慢网络启动失败；过高 → fail-fast 变慢。 |
 | `ttl` | duration | `30s` | 每把锁的 lease TTL，进 §2.2 第 2 层。不足 1 秒**向上取整**。 | `500ms` 无声变 `1s`。 |
 | `key-prefix` | string | `/lock/` | 拼在每个锁 key 前；尾部斜杠保留。 | 跨应用共享前缀 → 互相争锁。 |
 | `tls.enabled` | bool | `false` | 经 `security.Build` 应用共享 `security` 块（`server-name`、`ca-file`、`cert-file`、`key-file`、`insecure-skip-verify`）。 | 材料错误 → 启动期建 client 失败。 |
-| `ping` | bool | `false` | 构造期对集群探活一次（`dial-timeout` 内 `Status` 打 `endpoints[0]`），不可达即启动失败。默认关，故尚未就绪的集群不阻塞启动，连通性问题在首次 `Acquire` 时暴露。 | — |
+| `ping` | bool | `false` | 构造期对集群探活一次（`ping-timeout` 内 `Status` 打 `endpoints[0]`），不可达即启动失败。默认关，故尚未就绪的集群不阻塞启动，连通性问题在首次 `Acquire` 时暴露。 | — |
+| `health` | bool | `true` | 每个实例注册一个 `health.Indicator`，复用同一个 `Status` 探针；`false` 则不进聚合的 readiness/startup 报告。 | — |
 | `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 
-⚠ 本 starter **没有** `renew-interval`/`retry-interval` key：etcd concurrency 包自动维持
-lease（§2.2 第 2 层）。实例权重（`Weight=0` 摘流）是注册中心/负载均衡概念，与锁后端无关。
+⚠ 本 starter **没有** `renew-interval`/`retry-interval` key：etcd concurrency 包以服务端
+TTL/3 的节奏自动维持 lease（§2.2 第 2 层），这正是锁包默认语义，因此正数的 per-call
+`RenewInterval` 是无操作。`lock.WithRenewInterval(<0)` 表达的是"不续约"，concurrency 包
+无法表达，因此会被**显式拒绝**，而不是静默地继续续约。实例权重（`Weight=0` 摘流）是
+注册中心/负载均衡概念，与锁后端无关。
 
 ---
 

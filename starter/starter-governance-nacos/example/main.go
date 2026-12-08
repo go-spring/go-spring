@@ -46,7 +46,7 @@ import (
 )
 
 const (
-	dataID    = "gs-govern-demo.yaml"
+	dataID    = "gs-govern-demo-governance-loadbalance.yaml"
 	group     = "DEFAULT_GROUP"
 	nacosAddr = "127.0.0.1:8848"
 )

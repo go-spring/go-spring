@@ -30,6 +30,8 @@ func (p repeatingProvider) Algorithms() []string { return p.algorithms }
 
 func (repeatingProvider) New(string, string) (Limiter, error) { return &tokenBucket{}, nil }
 
+func (repeatingProvider) Validate(string, Policy) error { return nil }
+
 func TestFactoryToleratesOneProvidersRepeats(t *testing.T) {
 	f, err := NewFactory([]Provider{repeatingProvider{algorithms: []string{TokenBucketAlgorithm, TokenBucketAlgorithm}}})
 	if err != nil {
@@ -71,4 +73,14 @@ func TestLocalProviderExportsEveryAlgorithm(t *testing.T) {
 		assert.Error(t, err).Nil()
 		assert.That(t, l != nil).True()
 	}
+}
+
+// TestFactoryValidateRoutesToTheProvider pins the document-boundary check: an
+// unknown algorithm is the factory's own error, and a known one is the
+// provider's call.
+func TestFactoryValidateRoutesToTheProvider(t *testing.T) {
+	f, err := NewFactory([]Provider{NewLocalProvider()})
+	assert.That(t, err).Nil()
+	assert.Error(t, f.Validate(TokenBucketAlgorithm, Policy{RateLimit: 1})).Nil()
+	assert.Error(t, f.Validate("no-such-algorithm", Policy{})).NotNil()
 }

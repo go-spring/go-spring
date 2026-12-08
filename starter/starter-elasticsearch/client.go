@@ -19,29 +19,36 @@
 // and teardown ([Client.Destroy]), the service label, and the
 // dynamicTransport indirection that lets the resilience transport
 // be installed after the raw client — whose transport is fixed at construction
-// — has been built. The per-request declaration seam lives in command.go.
+// — has been built. The request's semantic identity is [operation], also here.
 
 package StarterElasticsearch
 
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"sync"
 
 	"github.com/elastic/go-elasticsearch/v8"
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
+	"go-spring.org/stdlib/errutil"
 )
+
+// elasticsearchSystem is the value the family's db.system label carries for this
+// backend — the family's shared vocabulary, not a per-file choice.
+const elasticsearchSystem = "elasticsearch"
 
 // Client is the wrapper bean Elasticsearch clients are injected as. It embeds
 // the concrete *elasticsearch.Client, so its whole surface promotes unchanged —
 // both the lifecycle/administrative methods (Close, Perform, Metrics, ...) and
 // the API tree. There is no per-method delegation to keep in step: the request
 // naming does not live on the wrapper at all, but on the client's HTTP transport
-// (command.go), which [NewClient] swaps in. The wrapper's whole job is
+// ([operation], wired in [NewClient]), which [NewClient] swaps in. The wrapper's whole job is
 // thus to own that transport stack and the
 // identity it is scoped by, so it stays a holder rather than a re-declaration of
 // the client API.
@@ -87,6 +94,23 @@ type Client struct {
 	// prop records the process traffic convention on each request's operation,
 	// so a rule can match a load-test call like any other dimension.
 	prop traffic.Propagator
+	// transport is the COMPLETE request stack (the resilience round-tripper
+	// over the base transport), swapped into dyn on construction. It is the head
+	// a custom layer wraps with [Client.SetTransportWrapper].
+	transport http.RoundTripper
+}
+
+// SetTransportWrapper installs wrap over the complete request stack from now
+// on. wrap is handed the current head and must return a transport that
+// delegates down to it — a transport that does not call the inner one would cut
+// the request off before governance.
+//
+// Build-time only: call it after the client is assembled and before the first
+// request. It re-installs the stack, so a client with no swappable transport
+// (dyn == nil) simply records it for nothing.
+func (c *Client) SetTransportWrapper(wrap func(http.RoundTripper) http.RoundTripper) {
+	c.transport = wrap(c.transport)
+	c.installTransport()
 }
 
 // NewClient builds a Client over a connected raw client, fixing its identity,
@@ -109,7 +133,16 @@ type Client struct {
 // Elasticsearch cluster rather than per request. Runtime.ExecutorFor resolves
 // the executor lazily, on each Execute, so the call order relative to the
 // center's wiring is irrelevant.
-func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Config, runtime *governance.Runtime) *Client {
+//
+// Addressing rides the executor: the picker is a governed [loadbalance.Chain]
+// when the entry routes by service-name, a static [loadbalance.Pool] when it
+// lists addresses, and nil for a Cloud ID (the library resolves its single
+// endpoint itself). Every ROUND then picks its own peer and the routing
+// transport below rewrites the request onto it, so a retry lands on another
+// node — the same seam the other outbound clients use. Building the picker can
+// fail (unknown discovery backend, unresolvable service), which is why this
+// constructor reports an error.
+func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Config, runtime *governance.Runtime) (*Client, error) {
 	c := &Client{
 		Client: client,
 		cfg:    cfg,
@@ -124,27 +157,103 @@ func NewClient(client *elasticsearch.Client, transport http.RoundTripper, cfg Co
 		first = cfg.Addresses[0]
 	}
 	c.serviceLabel = label.ServiceLabel("elasticsearch", cfg.ServiceName, cfg.CloudID, first)
-	c.exec = runtime.ExecutorFor("elasticsearch", c.serviceLabel, nil, cfg.TimeoutRetry)
+	picker, err := pickerFor(cfg, c.serviceLabel, runtime)
+	if err != nil {
+		return nil, err
+	}
+	c.exec = runtime.ExecutorFor("elasticsearch", c.serviceLabel, picker, cfg.TimeoutRetry)
 	c.prop = runtime.Traffic
+	// The round-tripper is handed only the request, so this callback is the
+	// declaration seam: it builds the operation at Execute entry, which is where
+	// the executor reads it. Building it inside the executor would run per
+	// attempt; see [operation]. The routing transport sits BELOW the executor
+	// so each round's pick is what the actual dial uses.
+	c.transport = resilience.NewRoundTripper(&routedTransport{base: http.DefaultTransport}, c.exec, c.serviceLabel,
+		func(req *http.Request) chain.Operation {
+			return operation(req.Context(), c.prop, req.Method, req.URL.Path)
+		})
 	c.installTransport()
-	return c
+	return c, nil
 }
 
-// installTransport (re)installs the client's transport stack onto dyn: the
-// resilience round-tripper wraps http.DefaultTransport, and it derives each
-// request's operation itself through [callFor] — passed as the callFor callback,
-// so the operation the executor reads at Execute entry is declared from the
-// request, not carried on the context. It is a no-op when dyn is nil: a custom
-// driver that did not install the indirection has nothing to swap.
+// pickerFor arms the client's endpoint selection, the same seam whether the
+// addresses are dynamic or static: with discovery in effect a governed chain is
+// registered under the service (every round picks, a retry re-picks excluding
+// the peers the call already failed against, outlier suspension applies);
+// otherwise a static pool over the configured addresses carries the rounds and
+// failover exclusion (a fixed set never suspends). A Cloud ID or an empty
+// address list leaves selection to the library: it resolves its single
+// endpoint itself and there is nothing for go-spring to choose.
+func pickerFor(cfg Config, serviceLabel string, runtime *governance.Runtime) (loadbalance.Picker, error) {
+	if runtime.UsesDiscovery(cfg.ServiceName) {
+		return runtime.DiscoveryChain(context.Background(), "elasticsearch", cfg.Discovery, cfg.ServiceName, cfg.Scheme)
+	}
+	if len(cfg.Addresses) == 0 {
+		return nil, nil
+	}
+	hosts := make([]string, 0, len(cfg.Addresses))
+	for _, a := range cfg.Addresses {
+		u, err := url.Parse(a)
+		if err != nil || u.Host == "" {
+			return nil, errutil.Explain(nil, "elasticsearch: address %q has no host", a)
+		}
+		hosts = append(hosts, u.Host)
+	}
+	sp, err := loadbalance.NewStaticPool(serviceLabel, hosts...)
+	if err != nil {
+		return nil, errutil.Explain(err, "elasticsearch: fixed-address pool")
+	}
+	return sp, nil
+}
+
+// routedTransport rewrites each request onto the peer the addressing stage
+// picked for the round: a retry re-picks, so it can land on another node. With
+// no peer staged — no picker armed, or a request that never entered the
+// executor — the URL the library chose flows through untouched.
+type routedTransport struct {
+	base http.RoundTripper
+}
+
+func (t *routedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	addr := ""
+	if rd, ok := chain.RoundFrom(req.Context()); ok {
+		addr = rd.Peer.Addr
+	}
+	if addr == "" {
+		return t.base.RoundTrip(req)
+	}
+	// Clone before mutating: the resilience layer above reuses the original
+	// request across attempts.
+	r := req.Clone(req.Context())
+	r.URL.Host = addr
+	r.Host = addr
+	return t.base.RoundTrip(r)
+}
+
+// operation is the semantic identity of one Elasticsearch request, seen at the
+// HTTP transport as its method and URL path. The bounded operation word is the
+// HTTP method; the open-set path rides in detail while the full "METHOD /path"
+// names the span. The family's vocabulary lives in [wire].
+//
+// [NewClient] passes it to [resilience.NewRoundTripper] as the operation
+// resolver: a RoundTripper is handed only the request, so this derivation is
+// the ctx-free way to declare the call. Every link of the chain then reads the
+// operation from the Execute signature rather than from the context.
+func operation(ctx context.Context, prop traffic.Propagator, method, path string) chain.Operation {
+	op := chain.DBOp(ctx, prop, elasticsearchSystem, method, path)
+	op.Request.Action = method + " " + path
+	op.Observe.Log.Tag = accessTag
+	return op
+}
+
+// installTransport (re)installs the client's transport stack onto dyn. It is a
+// no-op when dyn is nil: a custom driver that did not install the indirection
+// has nothing to swap.
 func (c *Client) installTransport() {
 	if c.dyn == nil {
 		return
 	}
-	rt := resilience.NewRoundTripper(http.DefaultTransport, c.exec, c.serviceLabel,
-		func(req *http.Request) chain.Operation {
-			return callFor(req.Context(), c.prop, req)
-		})
-	c.dyn.Swap(rt)
+	c.dyn.Swap(c.transport)
 }
 
 // Destroy releases the resilience executor and closes the underlying client.

@@ -212,7 +212,7 @@ For this starter the `<path>` part is parsed by `parseSource` (`starter.go`) as:
 | `namespace` | query | `default` | Both the Get and the informer's namespace scope (starter.go, starter.go). Cross-namespace reads need RBAC there. | Forbidden → boot error (or silent skip under `optional:`). |
 | `key` | query | all entries | Selects ONE data entry of the object (starter.go). ⚠ In `key=` mode an entry with an unknown extension is a hard error demanding `format=` (starter.go), while the same entry is silently *skipped* in all-entries mode — see §6. | `?key=README` on a ConfigMap containing a bare `README` → boot error "entry … has no known format; set format=". |
 | `format` | query | by extension | Forces the parser for every read entry (starter.go, 111-115). Value must be known to `reader.Has` — validated at parse time. | Unknown value → boot error "unsupported k8s config format" even before any cluster call. |
-| `kubeconfig` | query | in-cluster | Path to a kubeconfig file for out-of-cluster runs (starter.go). Empty → `rest.InClusterConfig()` (starter.go). | Outside a cluster with no param → boot error "in-cluster config (set kubeconfig when running outside a cluster)" — or Warn+skip under `optional:`. |
+| `kubeconfig` | query | in-cluster | Path to a kubeconfig file for out-of-cluster runs (starter.go). Empty → `rest.InClusterConfig()` (starter.go). | Outside a cluster with no param → boot error "load in-cluster config failed (set kubeconfig when running outside a cluster)" — or Warn+skip under `optional:`. |
 
 For ConfigMaps, `data` and `binaryData` are merged into a single
 `name -> bytes` map before parsing (`starter.go`) — an entry counts the
@@ -311,7 +311,7 @@ cd starter/starter-config-k8s && go test -gcflags="all=-N -l" ./...
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| Boot error `in-cluster config (set kubeconfig when running outside a cluster)` | running locally, no `kubeconfig=` param | add `?kubeconfig=$HOME/.kube/config`, or `optional:` to skip |
+| Boot error `load in-cluster config failed (set kubeconfig when running outside a cluster)` | running locally, no `kubeconfig=` param | add `?kubeconfig=$HOME/.kube/config`, or `optional:` to skip |
 | Boot error `get configmap … not found` | wrong `name`/`namespace`, or object not applied | fix the source string or apply the ConfigMap; `optional:` to tolerate |
 | Boot error `forbidden: User … cannot get/list/watch configmaps` | RBAC missing/too narrow | apply example/deploy/rbac.yaml; needs get+list+watch (informer), in the target namespace |
 | Config loads but never hot-reloads | informer failed best-effort (cache sync) or watch verbs missing while get works | check RBAC `watch`; restart to retry watch setup; look for Warn/Error under tag `_app_config_k8s` |

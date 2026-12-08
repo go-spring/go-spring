@@ -38,8 +38,10 @@ gs.Provide(func(v security.TokenValidator) *gs.HttpServeMux {
 ```
 
 For method-level checks inside a service, use `security.Require` from the
-core package. For the gin and echo equivalents of these middlewares, see
-`starter-gin` and `starter-echo`. A runnable, self-verifying example lives in
+core package. `starter-gin` and `starter-echo` ship no middleware; wrap the
+shared `security` primitives in the framework's own handler type where you
+need them (see `starter-luohua/example/security_gin.go` for a worked gin
+adapter). A runnable, self-verifying example lives in
 [example](example/main.go).
 
 ## Observability

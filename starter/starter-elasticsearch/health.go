@@ -20,7 +20,26 @@ import (
 	"context"
 
 	"go-spring.org/cloud/actuator/health"
+	"go-spring.org/stdlib/errutil"
 )
+
+// HealthCheck reports whether the Elasticsearch cluster is reachable by issuing
+// an Info request. It is a thin readiness probe suitable for wiring into a
+// health endpoint, and the single place an Elasticsearch liveness check is
+// defined. The probe goes straight to the raw client on purpose: a readiness
+// check must reflect the backend, not the wrapper. A context is always passed to
+// Info so the probe inherits cancellation and a deadline from its caller.
+func HealthCheck(ctx context.Context, client *Client) error {
+	res, err := client.Client.Info(client.Client.Info.WithContext(ctx))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.IsError() {
+		return errutil.Explain(nil, "elasticsearch: info returned %s", res.Status())
+	}
+	return nil
+}
 
 // NewClientHealth builds an indicator for an Elasticsearch client. It is
 // registered once per configured instance and exported as health.Indicator, so

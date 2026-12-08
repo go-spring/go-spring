@@ -112,3 +112,6 @@ func (w *slidingWindow) open(window time.Duration, now time.Time) {
 	w.count = 0
 	w.prevCount = 0
 }
+
+// Close is a no-op: the window's state is this value, reclaimed with it.
+func (*slidingWindow) Close() error { return nil }

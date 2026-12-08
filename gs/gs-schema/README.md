@@ -23,7 +23,8 @@ instead, and the generator emits that schema directly.
 
 A component declaration must set `Kind`, and every claim prefix must be
 `spring.<Kind>` or a descendant of it (`lock-redis` → Kind `lock`, prefix
-`spring.lock`; `gorm-mysql` → Kind `gorm`, prefix `spring.gorm.mysql`). This is
+`spring.lock`; `gorm-mysql` → Kind `gorm`, prefix `spring.gorm` with
+`backend=mysql`). This is
 the family-shape rule `scripts/check-config-namespace.sh` enforces, now a hard
 failure for Component-enabled starters; the script keeps covering the rest until
 they migrate.

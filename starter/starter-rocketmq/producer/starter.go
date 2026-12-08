@@ -1,0 +1,70 @@
+/*
+ * Copyright 2025 The Go-Spring Authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// starter.go is the outbound starter's entry point: the component declaration
+// and one messaging.Publisher bean per ${spring.messaging.publisher.<name>}
+// entry whose backend is rocketmq.
+
+package StarterRocketMQProducer
+
+import (
+	"go-spring.org/cloud/actuator/health"
+	"go-spring.org/cloud/messaging"
+	"go-spring.org/spring/conf"
+	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
+	"go-spring.org/stdlib/flatten"
+)
+
+func init() {
+	// Component declares the outbound half of the rocketmq backend. It owns only
+	// the publisher prefix; the inbound half is the rocketmq-consumer component.
+	starter.Component("rocketmq-producer",
+		starter.Kind("messaging"),
+		starter.Claims("${spring.messaging.publisher}", "rocketmq"),
+		starter.Config[PublisherConfig](),
+	)
+	// The package's default Driver bean: an application or company Driver bean
+	// takes precedence, so a driver parameter is never nil.
+	gs.Provide(func() Driver { return DefaultDriver{} }).
+		Condition(gs.OnMissingBean[Driver]()).Caller(1)
+
+	// Outbound: one messaging.Publisher per publisher entry.
+	gs.Module(gs.OnProperty("spring.messaging.publisher"), func(r gs.BeanProvider, p flatten.Storage) error {
+		claimed, err := conf.BindByBackend[PublisherConfig](p, "${spring.messaging.publisher}", "rocketmq")
+		if err != nil {
+			return err
+		}
+		for name, c := range claimed {
+			r.Provide(newPublisher,
+				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(2, gs.ValueArg(c)),
+				gs.IndexArg(3, gs.TagArg(c.Driver)),
+			).Name(name).Destroy((*Publisher).Close).
+				Export(gs.As[messaging.Publisher]()).Caller(1)
+
+			// Contribute a readiness/startup indicator for this instance unless
+			// the user disabled it (health=false), injecting the bean above by
+			// name.
+			if c.Health {
+				r.Provide(func(pub *Publisher) *health.Indicator {
+					return newHealth(name, pub)
+				}, gs.TagArg(name)).Name("rocketmq-producer:" + name).Caller(1)
+			}
+		}
+		return nil
+	})
+}

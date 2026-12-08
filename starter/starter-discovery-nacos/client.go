@@ -39,5 +39,9 @@ type namingClient interface {
 	Unsubscribe(ctx context.Context, p *vo.SubscribeParam) error
 	GetAllServicesInfo(ctx context.Context, p vo.GetAllServiceInfoParam) (model.ServiceList, error)
 
+	// Probe is the shared startup/health connectivity check; namespace and
+	// group are the capability's own scoping.
+	Probe(ctx context.Context, namespace, group string) error
+
 	Close() error
 }

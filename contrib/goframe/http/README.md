@@ -4,8 +4,9 @@
 
 A [GoFrame](https://goframe.org) `Hello` service, generated with `gf init` and
 then refactored to boot and be configured the Go-Spring way: `gs.Run()` drives
-the lifecycle, the goframe `*ghttp.Server` is an IoC bean, and the bind address
-comes from `conf/app.properties` instead of `manifest/config/config.yaml`.
+the lifecycle, the application exports the goframe `*ghttp.Server` as a
+`gs.Server` bean, and the bind address comes from `conf/app.properties` instead
+of `manifest/config/config.yaml`.
 
 On top of that lift it wires in an **etcd registry** for real **service
 registration & discovery**: on startup the provider registers `goframe.hello`
@@ -19,11 +20,13 @@ different server type (`grpcx.GrpcServer` vs `*ghttp.Server`) with a different
 codegen chain (`protoc` vs `gf gen ctrl`), so the two protocols are split into
 sibling modules. For the gRPC variant, see [`../grpc`](../grpc).
 
-The server lifecycle, log bridge and optional metrics are **not** hand-rolled
-here anymore: they live in the reusable
-[`starter-goframe/http`](../../../starter/experimental/starter-goframe) module. This example
-just imports that starter and supplies a `ServiceRegister` bean; tracing is
-deferred to [`starter-otel`](../../../starter/starter-otel).
+The server lifecycle is **not** hand-rolled here anymore: it lives in the
+reusable [`starter-goframe/http`](../../../starter/starter-goframe) component,
+a plain library that registers no bean. This application exports the
+`gs.Server` itself (`provider/handler.go`), supplies the routes through the
+`ServiceRegister` it passes to `NewServer` and installs the etcd registry
+natively before construction; tracing is deferred to
+[`starter-otel`](../../../starter/starter-otel).
 
 ## Topology
 
@@ -46,20 +49,20 @@ deferred to [`starter-otel`](../../../starter/starter-otel).
 ```
 contrib/goframe/http/
 ├── provider/main.go              # gs.Run() + blank-import starter-otel; long-lived, registers into etcd
-├── provider/handler.go           # imports starter-goframe/http, provides its ServiceRegister; hand-written HelloController
+├── provider/handler.go           # exports the starter-goframe/http server as gs.Server, sets the etcd registry; hand-written HelloController
 ├── consumer/main.go              # discovers the provider via etcd, calls it and asserts, then exits
 ├── conf/app.properties           # provider configuration (${spring.goframe.http.server} + ${spring.observability})
 ├── scripts/gen-code.sh           # no-op: the handler is hand-written, no IDL codegen
-├── docker-compose.yml            # local etcd + observability backends (Prometheus/Jaeger/Loki/Promtail)
-├── docker/prometheus.yml         # Prometheus scrape config (targets the host's :8000/metrics)
+├── docker-compose.yml            # local etcd + observability backends (Jaeger/Loki/Promtail)
 ├── docker/promtail-config.yml    # Promtail config (tails ./logs, pushes to Loki)
-└── scripts/smoke-test.sh         # smoke test: bring up backends+provider, run consumer, assert three pillars, tear down
+└── scripts/smoke-test.sh         # smoke test: bring up backends+provider, run consumer, assert the call + log sink, tear down
 ```
 
-The `GoFrameServer` adapter (`gs.Server` + `Config` + etcd registry + metrics)
-and the glog bridge that used to sit in `provider/server.go` and
-`provider/logbridge.go` now live in `starter-goframe/http`, so those two files
-are gone from this example.
+The `GoFrameServer` adapter (`gs.Server` + `Config`) that used to sit in
+`provider/server.go` now lives in `starter-goframe/http`; the glog bridge and
+the metrics endpoint were dropped along the way (goframe's `glog` writes its
+own log, and no `/metrics` endpoint is exposed), so `provider/server.go` and
+`provider/logbridge.go` are gone from this example.
 
 ## How it was generated
 
@@ -84,17 +87,17 @@ part.
 | Concern         | goframe scaffold                                    | Go-Spring version                                                              |
 | --------------- | --------------------------------------------------- | ------------------------------------------------------------------------------ |
 | Startup         | `cmd.Main.Run()` → `s.Run()` blocks in `main()`     | starter-goframe/http's server implements `gs.Server`; `gs.Run()` drives Run/Stop |
-| Server creation | `g.Server()` inline in `internal/cmd`               | `starter-goframe/http`'s `NewHTTPServer`, a `gs.Server` bean                    |
-| Route wiring    | `s.Group(...)` inline in `internal/cmd`             | the app's `ServiceRegister` bean, bound inside the starter's server constructor |
+| Server creation | `g.Server()` inline in `internal/cmd`               | the app's `NewServer` calls the component's `NewServer` and exports the result as a `gs.Server` |
+| Route wiring    | `s.Group(...)` inline in `internal/cmd`             | the app's `ServiceRegister`, passed to the component's `NewServer`             |
 | Config source   | `manifest/config/config.yaml` via `g.Cfg()`         | `conf/app.properties` bound via `value:"${...}"` tags under `${spring.goframe.http.server}` |
-| Registration    | none (direct)                                       | starter calls `gsvc.SetRegistry(etcd.New(addr))` before `g.Server(name)` when `registry.etcd` is set |
+| Registration    | none (direct)                                       | the app calls `gsvc.SetRegistry(etcd.New(addr))` before `NewServer` when `registry.etcd` is set |
 | Discovery       | consumer hard-coded `http://localhost:8000/hello`   | consumer `g.Client().Discovery(etcd.New(addr)).Get(ctx, "http://<name>/hello")` |
 | Shutdown        | `s.Run()`'s own signal handling                     | graceful shutdown by Go-Spring (SIGTERM → `Stop()`, deregisters from etcd)     |
 
 The adapter now lives in `starter-goframe/http`, not this example.
 `ghttp.Server` snapshots `gsvc.GetRegistry()` at construction time (see
-`ghttp_server.go` `registrar: gsvc.GetRegistry()`), so the starter sets the etcd
-registry *before* calling `g.Server(name)`. `s.Start()` is non-blocking, so `Run`
+`ghttp_server.go` `registrar: gsvc.GetRegistry()`), so the application sets the
+etcd registry *before* calling `NewServer`. `s.Start()` is non-blocking, so `Run`
 parks on a done channel that `Stop()` closes to hand control back to Go-Spring's
 shutdown, which in turn triggers `s.Shutdown()` and the etcd deregister.
 
@@ -122,7 +125,7 @@ the registered services directly in its built-in `:8848/nacos` console.
 spring.http.server.enabled=false
 
 # HTTP bind address for the goframe *ghttp.Server.
-spring.goframe.http.server.address=:8000
+spring.goframe.http.server.addr=:8000
 
 # Service name the provider registers under; the consumer resolves this same
 # name from etcd.
@@ -132,13 +135,8 @@ spring.goframe.http.server.name=goframe.hello
 # server clients dial directly.
 spring.goframe.http.server.registry.etcd=127.0.0.1:2379
 
-# Metrics: the starter serves goframe's native Prometheus (pull) endpoint on the
-# HTTP port. Tracing is deferred to starter-otel (see the section below).
-spring.goframe.http.server.metrics.enabled=true
-spring.goframe.http.server.metrics.path=/metrics
-
 # starter-otel: install the global OTel TracerProvider; ghttp auto-instruments
-# off it. Metrics are goframe-native above, so starter-otel's metrics stay off.
+# off it. No metrics pipeline is wired, so starter-otel's metrics stay off.
 spring.observability.service-name=goframe.hello
 spring.observability.trace.exporter=otlp-http
 spring.observability.trace.endpoint=127.0.0.1:4318
@@ -180,22 +178,19 @@ bash scripts/smoke-test.sh
 
 ## Observability
 
-Observability is split between two starters: **tracing** rides
-[`starter-otel`](../../../starter/starter-otel) (which installs the global OTel
-`TracerProvider` that goframe's `ghttp` auto-instruments off), while **metrics**
-stay goframe-native, served by `starter-goframe/http` when
-`spring.goframe.http.server.metrics.enabled=true`. **Logging** flows through the
-starter's glog→go-spring bridge into the single `log` pipeline. Only the
-**provider** is instrumented; the consumer stays a bare client, matching the
-dubbo-go / go-zero examples. The backend stack (Prometheus/Jaeger/Loki/Promtail)
-is the same shared one the other contrib examples use, defined in
-`docker-compose.yml`.
+**Tracing** rides [`starter-otel`](../../../starter/starter-otel), which
+installs the global OTel `TracerProvider` that goframe's `ghttp`
+auto-instruments off. **Metrics** are not wired: the component exposes no
+`/metrics` endpoint. **Logging**: goframe's `glog` is no longer bridged into
+go-spring and writes its own log; only the application's go-spring logs go
+through the `log` pipeline. Only the **provider** is instrumented; the consumer
+stays a bare client, matching the dubbo-go / go-zero examples. The backend
+stack (Jaeger/Loki/Promtail) is defined in `docker-compose.yml`.
 
 | Signal  | Produced by                                            | Backend         | Where to look                                        |
 | ------- | ------------------------------------------------------ | --------------- | ---------------------------------------------------- |
-| Metrics | `starter-goframe/http` → goframe-native Prometheus exporter | Prometheus | UI http://127.0.0.1:9099 (query `target_info`, `otel_scope_info`) |
 | Traces  | `starter-otel` global `TracerProvider` → OTLP/HTTP `127.0.0.1:4318` | Jaeger | UI http://127.0.0.1:16686 (service `goframe.hello`)  |
-| Logs    | glog → `starter-goframe` bridge → go-spring `log` FileLogger under `logs/` | Loki (Promtail) | Loki HTTP API, port `:3100`             |
+| Logs    | go-spring `log` FileLogger under `logs/`               | Loki (Promtail) | Loki HTTP API, port `:3100`                          |
 
 ### How it works
 
@@ -206,37 +201,16 @@ every backend runs **in a container** (`docker-compose.yml`).
   `provider/main.go`) installs the global OTel `TracerProvider` from
   `${spring.observability.trace}` — here `otlp-http` to Jaeger `:4318`. Once that
   global is set, **ghttp auto-instruments every request** off it — no per-server
-  wiring, replacing the inline `contrib/trace/otlphttp` block the old
-  `provider/server.go` carried.
-- **Metrics — pull, goframe-native.** `starter-goframe/http` feeds a Prometheus
-  (pull) exporter into a goframe `otelmetric` `MeterProvider` and binds
-  `otelmetric.PrometheusHandler` at the server **root** (outside the
-  response-wrapping group, so the exposition stays valid Prometheus text). goframe
-  serves `/metrics` on the **same HTTP port** (`:8000`); Prometheus scrapes
-  `host.docker.internal:8000` (`docker/prometheus.yml`). This is a separate
-  pipeline from starter-otel's metrics, so `spring.observability.metrics.exporter`
-  is left `none` to avoid a second `MeterProvider`.
-- **Logging — bridged, then tailed.** The starter routes goframe's `glog` into
-  go-spring's `log` module; the root `FileLogger` (JSONLayout, `conf/app.properties`)
-  writes one structured line per event to `../logs/provider.log`. That `logs/` dir
-  is bind-mounted into Promtail, which tails it and pushes to Loki `:3100`.
+  wiring.
+- **Logging — tailed.** The root `FileLogger` (JSONLayout, `conf/app.properties`)
+  writes one structured line per go-spring event to `../logs/provider.log`. That
+  `logs/` dir is bind-mounted into Promtail, which tails it and pushes to Loki
+  `:3100`.
 
-Everything is provider-local and deterministic up to the backends; whether the
-data is then queryable in Prometheus/Jaeger/Loki is a manual step. With the stack
-up and after at least one call:
+Whether the data is then queryable in Jaeger/Loki is a manual step. With the
+stack up and after at least one call:
 
 ```bash
-# Metrics — the exporter always emits target_info once wired
-curl -s http://127.0.0.1:8000/metrics | grep target_info
-
 # Traces — the service appears in Jaeger after the first request
 open http://127.0.0.1:16686        # service: goframe.hello
-
-# Logs — each ctx-scoped line carries a non-empty "TraceId"
-grep '"TraceId"' logs/provider.log
 ```
-
-> If your shell exports an HTTP proxy, add `127.0.0.1,localhost` to
-> `no_proxy`/`NO_PROXY` first, otherwise the local `curl`s get routed through the
-> proxy and return nothing.
-

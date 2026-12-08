@@ -22,8 +22,8 @@
 // It self-asserts every step and exits non-zero on mismatch, so it doubles as
 // the package's smoke test. No external services are required: a fixed token
 // table stands in for the crypto a real validator would do. The production
-// HTTP shells (starter-http-server / starter-gin / starter-echo) and a JWT
-// validator (starter-security-jwt) are shown in their own examples.
+// HTTP shell (starter-http-server) and a JWT validator (starter-security-jwt)
+// are shown in their own examples.
 package main
 
 import (
@@ -231,8 +231,8 @@ func run() error {
 
 // authenticate is a server-family middleware in miniature. Each family ships
 // its own shell in its own idiom — stdlib decorators in starter-http-server,
-// gin.HandlerFunc in starter-gin, echo.MiddlewareFunc in starter-echo — but
-// they all parse the credential the same way and attach the same identity.
+// gin.HandlerFunc / echo.MiddlewareFunc — but they all parse the credential the
+// same way and attach the same identity.
 // required=false is the "authority decision deferred to a later gate" case.
 func authenticate(v security.TokenValidator, required bool, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

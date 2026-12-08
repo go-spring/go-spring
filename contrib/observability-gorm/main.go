@@ -19,7 +19,7 @@
 // globals) plus starter-gorm-mysql (whose client is auto-bridged to those
 // globals) is enough to get GORM query spans and connection-pool metrics — no
 // per-component instrumentation code. Configuration lives entirely in
-// conf/app.properties under ${spring.observability} and ${spring.gorm.mysql}.
+// conf/app.properties under ${spring.observability} and ${spring.gorm}.
 package main
 
 import (

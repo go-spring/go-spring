@@ -14,86 +14,53 @@
  * limitations under the License.
  */
 
-// Command example is starter-gin's example: the server's own features, plus
-// the framework capabilities every starter composes the same way.
-//
-//   - GIN: path parameter routing, query parameter routing, a custom
-//     middleware and the built-in middleware (RequestID, SecureHeaders),
-//     plus the starter-served /healthz.
-//   - GOVERNANCE: an inbound rate-limit rule pushed from conf/admission.properties
-//     sheds a concurrent burst on /limited with HTTP 429 (governance.go).
-//   - HEALTH: the actuator on :9370 aggregates the readiness/liveness probes.
-//   - OBSERVABILITY: OTel traces/metrics always on (exporter=none by default;
-//     the "otel" profile exports to Jaeger and scrapes /metrics).
-//
-// The app self-asserts every item and exits non-zero on failure. No external
-// service is required for the base profile.
+// Command example is gin's example: the application exports the server
+// itself and mounts its routes through the RouterRegister it passes to
+// StarterGin.NewServer. The starter ships no middleware, so the X-App
+// header below is the application's own. The app self-asserts the routes and
+// exits non-zero on failure.
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"sync"
-	"sync/atomic"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/spring/gs"
-	_ "go-spring.org/starter-actuator" // aggregates health.Indicators on :9370
 	StarterGin "go-spring.org/starter-gin"
-	_ "go-spring.org/starter-otel"
-	otelsmoke "go-spring.org/starter-otel/smoke"
 )
 
 func init() {
-	gs.Provide(&Controller{})
-	// Provide a RouterRegister: the starter owns the *gin.Engine and its HTTP
-	// server (address from ${spring.gin.server}); we only wire routes and
-	// middleware onto the engine it hands us.
-	gs.Provide(func(c *Controller) StarterGin.RouterRegister {
-		return func(e *gin.Engine) {
-			// Custom middleware — stamp an application-level header on every
-			// response so callers can identify the service.
-			e.Use(func(ctx *gin.Context) {
-				ctx.Header("X-App", "go-spring")
-			})
+	// The starter registers nothing; the application exports the server bean
+	// and gates it on the address, like every other gs.Server.
+	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.gin.server}"))).
+		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.gin.server.addr"))
+}
 
-			// Path parameter + JSON response.
-			e.GET("/echo/:name", c.Echo)
+// NewServer builds the server from ${spring.gin.server} and mounts the
+// example's routes on the engine.
+func NewServer(cfg StarterGin.Config) (*StarterGin.Server, error) {
+	return StarterGin.NewServer(cfg, routes)
+}
 
-			// Query-parameter handler.
-			e.GET("/greet", c.Greet)
-
-			// A route governed by the inbound rate limit (see governance.go).
-			e.GET("/limited", c.Limited)
-		}
+// routes owns the whole engine: application middleware first, then routes.
+func routes(e *gin.Engine) {
+	e.Use(func(ctx *gin.Context) {
+		ctx.Header("X-App", "go-spring")
+		ctx.Next()
 	})
-}
-
-// Controller holds the gin handlers.
-type Controller struct{}
-
-// Echo returns a JSON greeting using the `:name` path parameter.
-func (c *Controller) Echo(ctx *gin.Context) {
-	name := ctx.Param("name")
-	ctx.JSON(http.StatusOK, gin.H{"message": "Hello, " + name})
-}
-
-// Greet returns a JSON greeting using the `name` query parameter.
-func (c *Controller) Greet(ctx *gin.Context) {
-	name := ctx.Query("name")
-	ctx.JSON(http.StatusOK, gin.H{"message": "Hi, " + name})
-}
-
-// Limited is a plain 200 handler; the inbound rate limit is applied by the
-// starter's middleware before it runs, so a burst sees both 200s and 429s.
-func (c *Controller) Limited(ctx *gin.Context) {
-	ctx.String(http.StatusOK, "ok")
+	e.GET("/echo/:name", func(ctx *gin.Context) {
+		ctx.JSON(http.StatusOK, gin.H{"message": "Hello, " + ctx.Param("name")})
+	})
+	e.GET("/greet", func(ctx *gin.Context) {
+		ctx.JSON(http.StatusOK, gin.H{"message": "Hi, " + ctx.Query("name")})
+	})
 }
 
 func main() {
@@ -103,105 +70,18 @@ func main() {
 	}, "curl http://127.0.0.1:8001/echo/gin")
 }
 
-const (
-	appBase      = "http://127.0.0.1:8001" // starter-gin business port
-	actuatorBase = "http://127.0.0.1:9370" // starter-actuator management port
-)
+const appBase = "http://127.0.0.1:8001"
 
-// runTest walks the example's capabilities in order; fail exits non-zero.
+// runTest walks the example's routes; fail exits non-zero.
 func runTest() {
-	ginRoutes()
-	governance()
-	health()
-	observability()
-}
-
-// ginRoutes exercises routing, the custom middleware and the built-ins.
-func ginRoutes() {
-	resp, body := get(appBase + "/echo/gin")
-
-	if got := resp.Header.Get("X-App"); got != "go-spring" {
-		fail("unexpected X-App header: %q", got)
-	}
-	if rid := resp.Header.Get("X-Request-Id"); rid == "" {
-		fail("missing X-Request-Id header")
-	}
-	if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
-		fail("unexpected X-Content-Type-Options header: %q", got)
-	}
-
-	var echoResp map[string]string
-	if err := json.Unmarshal(body, &echoResp); err != nil {
-		fail("invalid JSON from /echo/:name: %v", err)
-	}
-	if echoResp["message"] != "Hello, gin" {
-		fail("unexpected /echo/:name message: %q", echoResp["message"])
-	}
-
+	_, body := get(appBase + "/echo/gin")
+	assertBody(body, `{"message":"Hello, gin"}`)
 	_, body = get(appBase + "/greet?name=world")
-	var greetResp map[string]string
-	if err := json.Unmarshal(body, &greetResp); err != nil {
-		fail("invalid JSON from /greet: %v", err)
-	}
-	if greetResp["message"] != "Hi, world" {
-		fail("unexpected /greet message: %q", greetResp["message"])
-	}
-
-	_, body = get(appBase + "/healthz")
-	if string(body) != "ok" {
-		fail("unexpected /healthz response: %q", body)
-	}
-	fmt.Println("gin: routing, X-App/X-Request-Id/SecureHeaders middleware, /healthz OK")
+	assertBody(body, `{"message":"Hi, world"}`)
 }
 
-// governance proves the inbound rate-limit rule in conf/admission.properties
-// governs this server: a concurrent burst on /limited overflows the queue and
-// is partly shed with HTTP 429.
-func governance() {
-	const burst = 30
-	var ok, limited atomic.Int32
-	var wg sync.WaitGroup
-	for range burst {
-		wg.Go(func() {
-			resp, err := http.Get(appBase + "/limited")
-			if err != nil {
-				fail("limited request: %v", err)
-			}
-			_, _ = io.Copy(io.Discard, resp.Body)
-			_ = resp.Body.Close()
-			switch resp.StatusCode {
-			case http.StatusOK:
-				ok.Add(1)
-			case http.StatusTooManyRequests:
-				limited.Add(1)
-			default:
-				fail("limited unexpected status %d", resp.StatusCode)
-			}
-		})
-	}
-	wg.Wait()
-	if ok.Load() == 0 || limited.Load() == 0 {
-		fail("inbound rate limit ineffective: ok=%d limited=%d", ok.Load(), limited.Load())
-	}
-	fmt.Printf("governance: inbound rate limit served=%d rejected with 429=%d\n", ok.Load(), limited.Load())
-}
-
-// health proves the actuator serves the probes on its management port.
-func health() {
-	mustStatus(actuatorBase+"/readyz", http.StatusOK)
-	mustStatus(actuatorBase+"/health", http.StatusOK)
-	fmt.Println("health: actuator probes UP on :9370")
-}
-
-// observability proves the OTel providers are live: /metrics on the actuator
-// exposes the Go runtime metrics. Under the "otel" profile it also flushes the
-// batch processor and checks Jaeger.
-func observability() {
-	if err := otelsmoke.Verify(actuatorBase+"/metrics", "go_goroutine_count", "gin-example"); err != nil {
-		fail("%v", err)
-	}
-}
-
+// get performs the request and fails unless the response is 200 and carries
+// the application's X-App header.
 func get(url string) (*http.Response, []byte) {
 	resp, err := http.Get(url)
 	if err != nil {
@@ -209,18 +89,18 @@ func get(url string) (*http.Response, []byte) {
 	}
 	body, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fail("unexpected status for %s: got %d", url, resp.StatusCode)
+	}
+	if got := resp.Header.Get("X-App"); got != "go-spring" {
+		fail("missing X-App header on %s: got %q", url, got)
+	}
 	return resp, body
 }
 
-func mustStatus(url string, want int) {
-	resp, err := http.Get(url)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != want {
-		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
+func assertBody(got []byte, want string) {
+	if strings.TrimSpace(string(got)) != want {
+		fail("unexpected body: got %s want %s", got, want)
 	}
 }
 

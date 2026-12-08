@@ -26,7 +26,7 @@ import (
 
 // bindConfig binds one datasource entry the way the container would bind
 // ${spring.transaction.seata.datasource.<name>}: the same keys a
-// spring.gorm.mysql entry takes. The connection keys are always supplied
+// `spring.gorm` entry with `backend=mysql` takes. The connection keys are always supplied
 // unless the test is about their absence.
 func bindConfig(t *testing.T, props map[string]any) (Config, error) {
 	t.Helper()
@@ -55,7 +55,7 @@ func TestConfig_BindSharesTheMysqlKeys(t *testing.T) {
 
 // TestConfig_RejectsTLSAndDiscovery proves the boundary: seata-go's AT driver
 // wraps the plain go-sql-driver connector and bypasses the TLS registration
-// and the discovery dialer a spring.gorm.mysql entry may configure, so those
+// and the discovery dialer a `spring.gorm` entry with `backend=mysql` may configure, so those
 // keys are refused at bind time rather than silently ignored.
 func TestConfig_RejectsTLSAndDiscovery(t *testing.T) {
 	_, err := bindConfig(t, map[string]any{"tls.enabled": "true"})

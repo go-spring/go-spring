@@ -196,7 +196,7 @@ All keys live under `${spring.discovery.k8s.<block-name>}`; the block name becom
 | `port` | int | `0` | numeric port when `port-name` empty | ⚠ dns mode with **both** `port-name` and `port` empty fails startup (`config.go:105-108`); `0` in endpointslice mode falls back to the slice's sole port (`endpointslice.go:306-309`) |
 | `cluster-domain` | string | `cluster.local` | FQDN suffix in dns mode | wrong domain → NXDOMAIN on every resolve; **ignored** in endpointslice mode |
 | `refresh-interval` | duration | `10s` | dns snapshot TTL | `0` behaves as `10s` (`dns.go:91-94`); ignored in endpointslice mode |
-| `kubeconfig` | string | `` | endpointslice auth; empty = in-cluster ServiceAccount | out-of-cluster with empty value → error `in-cluster config (set kubeconfig ...)` (`endpointslice.go:127-130`); ignored in dns mode |
+| `kubeconfig` | string | `` | endpointslice auth; empty = in-cluster ServiceAccount | out-of-cluster with empty value → error `load in-cluster config failed (set kubeconfig ...)` (`endpointslice.go:127-130`); ignored in dns mode |
 | `resync-period` | duration | `0` | informer periodic resync | `0` = event-driven only; ignored in dns mode |
 
 Couplings: dns mode needs a **headless** Service (a ClusterIP Service resolves to one virtual address);

@@ -63,9 +63,19 @@ package main
 
 import (
     "go-spring.org/spring/gs"
-    _ "go-spring.org/starter-echo"              // 服务 :8080
+    StarterEcho "go-spring.org/starter-echo"      // 构造服务 :8080 的 gs.Server
     _ "go-spring.org/starter-discovery-nacos"    // 就绪后把 :8080 注册进 nacos
 )
+
+func init() {
+    gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
+        Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.echo.server.addr"))
+}
+
+// NewServer 从 ${spring.echo.server} 构造 echo server 并挂载路由。
+func NewServer(cfg StarterEcho.Config) (*StarterEcho.Server, error) {
+    return StarterEcho.NewServer(cfg, routes)
+}
 
 func main() { gs.Run() }
 ```

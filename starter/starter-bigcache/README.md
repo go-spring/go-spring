@@ -42,11 +42,11 @@ type Service struct {
 }
 ```
 
-The bean is the starter's `*Cache` wrapper. Get/Set/Delete run through an embedded
+The bean is the starter's `*Cache` wrapper. Get/Set/Delete run through a private
 `InnerCache` chain — the observability layer over a raw adapter — so every business
 operation emits its metrics itself; the remaining raw methods (Stats, Len, Close, …) are
-re-exposed as plain delegations, and the raw `*bigcache.BigCache` stays private; chains
-are reorganized by wrapping the head. Nothing rate-limits or breaks these calls, and no
+re-exposed as plain delegations, and the raw `*bigcache.BigCache` stays private; a custom
+layer is installed with `SetCacheWrapper`. Nothing rate-limits or breaks these calls, and no
 access log is written: an in-process cache has no external dependency to protect and no
 external call to record. See [Design Notes](README.md#design-notes).
 

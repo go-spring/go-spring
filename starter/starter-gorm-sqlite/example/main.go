@@ -35,7 +35,7 @@ import (
 )
 
 type Service struct {
-	DB *gormcore.DB `autowire:"sqlite.primary"`
+	DB *gormcore.DB `autowire:"primary"`
 }
 
 func main() {

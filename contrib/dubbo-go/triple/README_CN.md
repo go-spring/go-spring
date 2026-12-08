@@ -4,10 +4,10 @@
 
 一个由 **protobuf** IDL 通过 `protoc-gen-go-triple` 生成的
 [Dubbo-go](https://dubbo.apache.org/zh-cn/overview/mannual/golang-sdk/)
-`GreetService` 示例,并通过可复用的 **starter-dubbo** 模块以 Go-Spring 的方式装配:
-由它提供 `gs.Server` 适配器,`gs.Run()` 驱动生命周期,provider 只是一个
-`ServiceRegister` bean,协议与注册中心都取自 `conf/app.properties`,而不是
-写死在 `main()` 里。
+`GreetService` 示例,并通过可复用的 **starter-dubbo** 库以 Go-Spring 的方式装配:
+由它提供 `gs.Server` 适配器,`gs.Run()` 驱动生命周期;provider 用
+`StarterDubbo.NewServer` 构建 server,把服务注册与注册中心 / metrics / tracing
+作为 dubbo-go 原生 option 传入,而不是配置属性。
 
 采用 **Triple** 协议 —— Dubbo 在 Go 上的旗舰协议,基于 protobuf-over-HTTP/2,
 与 gRPC 线格式兼容;并接入 **etcd 注册中心**做真实的**服务注册与发现**:
@@ -44,11 +44,11 @@ contrib/dubbo-go/triple/
 ├── idl/greet.pb.go          # protoc 生成的消息(请勿手改)
 ├── idl/greet.triple.go      # Triple 生成的桩代码(请勿手改)
 ├── idl/gen-code.sh          # 从 IDL 重新生成 idl/*.go
-├── provider/handler.go      # GreetProvider + StarterDubbo.ServiceRegister bean(server 由 starter-dubbo 提供)
+├── provider/handler.go      # GreetProvider + NewServer:starter-dubbo server + 原生 registry/metrics/tracing option
 ├── provider/main.go         # gs.Run(),长驻并注册到 etcd
 ├── provider/conf/app.properties  # provider 配置(server 角色 + 注册中心 + 可观测,metrics :9090)
-├── consumer/main.go         # 通过 etcd 发现 provider,调用并断言后退出(Go-Spring 风格:client bean + gs.Run())
-├── consumer/conf/app.properties  # consumer 配置(client 角色 + 注册中心 + 可观测,metrics :9091)
+├── consumer/main.go         # 自建 dubbo-go client,通过 etcd 发现 provider,调用并断言后退出
+├── consumer/conf/app.properties  # consumer 配置(关闭 HTTP server + 日志文件;注册中心/metrics/tracing 是代码里的 option)
 ├── docker/                  # 后端栈的 Prometheus 与 Promtail 配置
 ├── docker-compose.yml       # 本地 etcd + Prometheus + Jaeger + Loki + Promtail
 └── scripts/smoke-test.sh    # 冒烟脚本:起后端+provider,跑 consumer,断言后自动清理
@@ -80,12 +80,12 @@ provider 与 consumer 共享。重新执行 `./idl/gen-code.sh` 只会再生成�
 
 | 关注点   | Dubbo-go 脚手架                            | Go-Spring 版本                                                            |
 | -------- | ------------------------------------------ | ------------------------------------------------------------------------- |
-| 启动     | `main()` 中 `srv.Serve()` 阻塞             | starter-dubbo 的 `SimpleDubboServer` 实现 `gs.Server`,由 `gs.Run()` 驱动 Run/Stop |
-| handler  | `RegisterGreetServiceHandler(srv, &impl)`  | `StarterDubbo.RegisterService(...)`,服务无关地绑定（+ per-service/method 配置）|
-| 是否启用 | 总是开启                                   | 通过 `gs.OnBean` 条件依赖 `ServiceRegister` bean                          |
-| 端口     | 写死的默认值                               | 取自 `conf/app.properties` 的 `${spring.dubbo.protocols.tri.port}` |
-| 服务注册 | 无(直连)                                | 顶层 `${spring.dubbo.registries.etcdv3}` 配置 → 注册进 etcd               |
-| 服务发现 | consumer `WithClientURL("host:port")` 直连 | consumer autowire 默认 `*client.Client` bean,按接口名从 etcd 解析地址     |
+| 启动     | `main()` 中 `srv.Serve()` 阻塞             | `StarterDubbo.Server` 实现 `gs.Server`,由 `gs.Run()` 驱动 Run/Stop |
+| handler  | `RegisterGreetServiceHandler(svr, &impl)`  | 应用自己的 `ServiceRegister` 闭包,传给 `StarterDubbo.NewServer` |
+| 是否启用 | 总是开启                                   | 通过 `gs.OnProperty` 依赖 `spring.dubbo.server.addr` |
+| 端口     | 写死的默认值                               | 取自 `conf/app.properties` 的 `${spring.dubbo.server.addr}` |
+| 服务注册 | 无(直连)                                | 传给 `NewServer` 的 `dubbo.WithRegistry(...)` → 注册进 etcd |
+| 服务发现 | consumer `WithClientURL("host:port")` 直连 | consumer 自建 `dubbo.NewInstance` + `ins.NewClient`,按接口名从 etcd 解析地址 |
 | 关停     | 进程自持                                   | 由 Go-Spring 协调优雅关停(SIGTERM → `Stop()`,注销 etcd 注册)           |
 
 `gs.Server` 适配器位于可复用的 **starter-dubbo** 模块,这是关键:Dubbo-go 的
@@ -93,20 +93,19 @@ provider 与 consumer 共享。重新执行 `./idl/gen-code.sh` 只会再生成�
 放到一个仅在 `sig.TriggerAndWait()` 之后启动的 goroutine 中运行,`Run` 则阻塞在
 一个 done channel 上,由 `Stop()` 关闭它,把控制权交回 Go-Spring 的关停流程。
 
-consumer 侧只提供 etcd 地址(经 `spring.dubbo.registries`),不提供 provider
-地址:`greet.GreetService` 这个接口名由 Triple 生成的桩代码内置,Dubbo 据此
-在 etcd 中查到一个存活的 provider 并调用。Triple 有代码生成的桩,因此 consumer
-用注入的 `*client.Client` 构造桩(`greet.NewGreetService(cli)`),直接调用
-`svc.Greet(ctx, req)` —— 不同于 Hessian2 兄弟目录那种反射式的
-`conn.CallUnary`。
-
+consumer 侧只提供 etcd 地址(在自己的 instance 上传 `dubbo.WithRegistry(...)`),
+不提供 provider 地址:`greet.GreetService` 这个接口名由 Triple 生成的桩代码内置,
+Dubbo 据此在 etcd 中查到一个存活的 provider 并调用。Triple 有代码生成的桩,因此
+consumer 用自己的 `*client.Client` 构造桩(`greet.NewGreetService(cli)`),直接调用
+`svc.Greet(ctx, req)` —— 不同于 Hessian2 兄弟目录那种反射式的 `conn.CallUnary`。
 ## 注册中心的选择
 
 本示例统一用 **etcd** 便于与其他 contrib 示例横向对比。Dubbo-go 原生同样支持
-**Nacos**、**ZooKeeper**、**Polaris** 等:只需在 `${spring.dubbo.registries}`
-下按 dubbo-go 的注册中心名(`nacos` / `zookeeper` / `polaris`)再加一个条目并填上
-`address`,同时把 consumer 的对应选项换掉即可。选用 Nacos 时还能通过其自带的
-`:8848/nacos` 控制台直接查看已注册的服务列表。
+**Nacos**、**ZooKeeper**、**Polaris** 等:把 `provider/handler.go` 与
+`consumer/main.go` 里的 `registry.WithEtcdV3()` 换成 `registry.WithNacos()` /
+`registry.WithZookeeper()` / `registry.WithPolaris()` 并配上对应的
+`registry.WithAddress(...)` 即可(`../discovery/*` 各有一个示例)。选用 Nacos 时还能
+通过其自带的 `:8848/nacos` 控制台直接查看已注册的服务列表。
 
 ## 配置
 
@@ -120,24 +119,18 @@ provider 的配置。
 # 关闭内置 HTTP server:provider 只暴露 Dubbo 端点,consumer 无 server 运行。
 spring.http.server.enabled=false
 
-# 注册中心只在这一处定义(${spring.dubbo.registries})。map 驱动:key 是逻辑
-# 注册中心 ID;未给 `protocol` 时类型默认取 key。角色不再内联定义注册中心,而是
-# 通过 ${...registry-ids} 按 ID 引用。此处只定义一个注册中心,两个角色都不设
-# registry-ids,于是 provider(server)与 consumer(client)默认都用它。
-# 与 docker-compose.yml 一致。
-spring.dubbo.registries.etcdv3.address=127.0.0.1:2379
-
-# Provider 协议监听;${spring.dubbo.protocols} 下的 key 即 dubbo-go 协议名。
-# Triple 在 20000(20001 留给经典 Dubbo/Hessian2 兄弟,便于两者同机共存)。
-spring.dubbo.protocols.tri.port=20000
+# 配置了地址 dubbo server 才会启动;协议默认 tri,这里因示例所用协议而显式写出。
+spring.dubbo.server.addr=127.0.0.1:20000
+spring.dubbo.server.name=triple-demo
+spring.dubbo.server.protocol=tri
 ```
 
-Dubbo **client** 由 starter-dubbo 作为进程级单 bean(由 `${spring.dubbo.client}`
-加顶层 `${spring.dubbo.registries}` 构建)提供;consumer 按类型 autowire 它,
-再用 Triple 生成的桩发起调用。若要运行两个同类型注册中心,给各自一个不同的
-map-key ID 并显式设置 `protocol`,例如 `spring.dubbo.registries.bj.protocol=etcdv3` /
-`...sh.protocol=etcdv3`,再让 client(或逐引用条目)用 registry-ids 挑选
-(如 `spring.dubbo.client.registry-ids=bj`)。
+其余全是代码里的 dubbo-go 原生 option,不是配置属性:注册中心
+(`dubbo.WithRegistry(registry.WithEtcdV3(), registry.WithAddress(...))`,在
+`provider/handler.go` 与 `consumer/main.go` 里)以及 metrics / tracing
+(`dubbo.WithMetrics` / `dubbo.WithTracing`,见下文)。consumer 用与 provider 相同的
+注册中心和应用名 `dubbo.NewInstance(...)` 自建 client,于是服务接口就能解析到上面
+注册的 provider。
 
 ## 运行
 
@@ -173,10 +166,10 @@ bash scripts/smoke-test.sh
 
 ## 可观测
 
-starter-dubbo **内置 metrics 与 tracing 且默认开启**;本示例在各角色各自的
-`conf/app.properties` 里把它们显式打开,并在 `docker-compose.yml` 里配好一整套
-本地后端栈,让 metrics、traces、logs 三种信号都能端到端看到。这一切**无需任何
-代码**,只是在共享的 `Instance` bean 之上做配置。
+本示例把 dubbo-go 的 **metrics 与 tracing 打开**:provider 与 consumer 各自构建的
+instance 上传原生 `dubbo.WithMetrics` / `dubbo.WithTracing` option,并在
+`docker-compose.yml` 里配好一整套本地后端栈,让 metrics、traces、logs 三种信号都能
+端到端看到。只有日志文件是配置。
 
 | 信号    | 产生方                                       | 后端            | 在哪看                                             |
 | ------- | -------------------------------------------- | --------------- | ------------------------------------------------- |
@@ -211,18 +204,18 @@ provider 与 consumer 跑在**宿主机**上(由 scripts/smoke-test.sh 构建并
                        Promtail ──HTTP push──▶ Loki :3100 ─▶ 查询 API
 ```
 
-**(1) Metrics —— 拉(pull)模型。** starter-dubbo 内置的 Prometheus registry(由
-`spring.dubbo.metrics.*` 开启)起了一个纯 HTTP 端点,按需渲染当前的
-counter/gauge 值 —— 它自己**不主动推**。provider 在 `:9090` 提供,consumer 在
+**(1) Metrics —— 拉(pull)模型。** dubbo-go 的 Prometheus
+registry(`dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), ...)`)起了一个
+纯 HTTP 端点,按需渲染当前的 counter/gauge 值 —— 它自己**不主动推**。provider 在 `:9090` 提供,consumer 在
 `:9091`。主动方是 Prometheus:按 `scrape_interval`(这里 5s)发 `GET /metrics`,
 解析文本格式响应,给每个样本打上时间戳存下来。因为 Prometheus 在容器里而目标在
 宿主机上,`docker/prometheus.yml` 把目标写成 `host.docker.internal:9090`
 (Linux 经 `extra_hosts` 映射,macOS/Windows 原生支持)。指标是**懒注册**的,
 `dubbo_*` 只有在首次 RPC **之后**才出现 —— 所以冒烟脚本先调用再断言。
 
-**(2) Traces —— 推(push)模型。** dubbo-go 的 OTel 集成(由
-`spring.dubbo.tracing.*` 开启)给每次 RPC 包一个 span。进程内的 batch span
-processor 缓冲后,经 **OTLP/gRPC** 上报到配置里的 endpoint(`127.0.0.1:4317`),
+**(2) Traces —— 推(push)模型。** dubbo-go 的 OTel 集成
+(`dubbo.WithTracing(trace.WithEnabled(), ...)`)给每次 RPC 包一个 span。进程内的 batch span
+processor 缓冲后,经 **OTLP/gRPC** 上报到 `dubbo.WithTracing` 传入的 endpoint(`127.0.0.1:4317`),
 也就是 Jaeger 映射出来的 collector 端口。这里主动方是**应用** —— 它把 span 推给
 collector;Jaeger 存下并在 `:16686` UI 以服务 `triple-demo` 展示。
 `mode=always`/`ratio=1.0` 对每个 span 全采样,单次调用也能看到。
@@ -235,21 +228,19 @@ collector;Jaeger 存下并在 `:16686` UI 以服务 `triple-demo` 展示。
 `filename` 标签,再把批次**推**给 Loki 的 `:3100` HTTP API。Loki 只索引标签;
 JSON 正文通过手动步骤里展示的标签选择器可查。
 
-以上全部只是**配置** —— 没有任何应用代码直接碰 Prometheus、OTel 或 Loki,都是
-叠加在 starter-dubbo 从 `spring.dubbo.*` 构建出的那个共享 `Instance` bean 之上。
+没有任何应用代码直接碰 Prometheus、OTel 或 Loki:metrics 与 tracing 是 `NewServer` /
+`NewConsumer` 里的 dubbo-go instance option,
+
+```go
+dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),
+    metrics.WithPort(9090), metrics.WithPath("/metrics")),
+dubbo.WithTracing(trace.WithEnabled(), trace.WithOtlpGrpcExporter(), trace.WithEndpoint("127.0.0.1:4317"),
+    trace.WithInsecure(), trace.WithW3cPropagator(), trace.WithAlwaysMode(), trace.WithRatio(1.0)),
+```
+
+只有日志文件是配置:
 
 ```properties
-# metrics(Prometheus)—— 独立于已关闭的 HTTP server 单独提供
-spring.dubbo.metrics.enable=true
-spring.dubbo.metrics.port=9090
-spring.dubbo.metrics.path=/metrics
-
-# tracing(OTel → Jaeger,走 OTLP/gRPC);mode=always,单次调用也会被采样
-spring.dubbo.tracing.enable=true
-spring.dubbo.tracing.exporter=otlp-grpc
-spring.dubbo.tracing.endpoint=127.0.0.1:4317
-spring.dubbo.tracing.insecure=true
-
 # logging —— 结构化 JSON 写到 logs/provider.log,由 Promtail 采集进 Loki
 logging.logger.root.type=FileLogger
 logging.logger.root.layout.type=JSONLayout

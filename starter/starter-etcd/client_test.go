@@ -95,7 +95,7 @@ func TestProbeSurfacesTheEndpoint(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 	defer cancel()
-	err = cli.Probe(ctx, "127.0.0.1:1")
+	err = cli.Probe(ctx)
 	assert.That(t, err != nil).True()
 	assert.String(t, err.Error()).Contains("127.0.0.1:1")
 	assert.String(t, err.Error()).Contains("startup probe failed")

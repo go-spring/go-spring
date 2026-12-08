@@ -162,6 +162,9 @@ func TestCenterStatusTracksVersion(t *testing.T) {
 	assert.That(t, rep.Applied).Equal("1")
 	assert.That(t, rep.Seen).Equal("1")
 	assert.That(t, rep.State).Equal(source.StateReady)
+	gotDoc, ok := rep.Document.(kloadbalance.Settings)
+	assert.That(t, ok).True()
+	assert.That(t, gotDoc.Balancer).Equal(d.Balancer)
 
 	// The same version is a no-op: an unservable document under the applied
 	// version must not run through Apply at all.
@@ -184,6 +187,10 @@ func TestCenterStatusTracksVersion(t *testing.T) {
 	assert.That(t, rep.Seen).Equal("2")
 	assert.That(t, rep.State).Equal(source.StateFailed)
 	assert.That(t, rep.Error == "").False()
+	// Document stays at the last good serving document matching Applied.
+	gotDoc, ok = rep.Document.(kloadbalance.Settings)
+	assert.That(t, ok).True()
+	assert.That(t, gotDoc.Balancer).Equal(d.Balancer)
 }
 
 // TestNewCenterRejectsUnservableSnapshot pins the startup contract: a source

@@ -18,6 +18,7 @@ package StarterCassandra
 
 import (
 	"context"
+	"strings"
 
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/governance"
@@ -28,6 +29,11 @@ import (
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
+
+// accessTag is the static log tag for the cassandra access log. It is registered
+// here, at package init, because a tag must exist before the framework's first
+// property refresh — see [log.RegisterTag].
+var accessTag = log.RegisterAppTag("cassandra", "access")
 
 func init() {
 	// Component declares what this starter contributes. The prefix names the
@@ -73,9 +79,18 @@ func init() {
 	})
 }
 
+// contactTarget names what the client talks to, for diagnostics: the resolved
+// service when discovery owns the addresses, the configured hosts otherwise.
+func contactTarget(c Config) string {
+	if c.ServiceName != "" {
+		return "service " + c.ServiceName
+	}
+	return "cluster " + strings.Join(c.Hosts, ",")
+}
+
 // newClient creates a new Cassandra client based on the provided
 // configuration, wrapped so every statement declares its identity (see
-// observe.go) and flows through the governance guard.
+// [GuardQuery.op]) and flows through the governance guard.
 //
 // center is the runtime — the family's sole injection point. The
 // wiring injects it NULLABLY, so it is nil in a container without governance as
@@ -86,14 +101,24 @@ func init() {
 // center, so a center without one fails at construction.
 func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
 	log.Debug(ctx.Context, log.TagAppDef, "creating cassandra client", func() []log.Field {
-		return []log.Field{
-			log.Strings("hosts", c.Hosts),
-			log.String("keyspace", c.Keyspace),
+		fields := []log.Field{log.Strings("hosts", c.Hosts)}
+		if c.ServiceName != "" {
+			fields = append(fields, log.String("service_name", c.ServiceName))
 		}
+		return append(fields, log.String("keyspace", c.Keyspace))
 	})
 
 	if (c.Username == "") != (c.Password == "") {
 		return nil, errutil.Explain(nil, "cassandra username and password must be set together")
+	}
+
+	// When in-process discovery owns the contact points, a configured hosts
+	// list can never take effect — say so instead of dropping it silently. (In
+	// mesh mode the sidecar owns discovery, so the service-name is the one
+	// ignored; that is the documented, shared-config case and stays quiet.)
+	if runtime != nil && runtime.UsesDiscovery(c.ServiceName) && len(c.Hosts) > 0 {
+		log.Warn(ctx.Context, log.TagAppDef, "cassandra: hosts is ignored for an instance with a service-name: contact points are resolved via service discovery",
+			log.String("service_name", c.ServiceName))
 	}
 
 	// No company Driver bean → fall back to the bundled default assembly.
@@ -121,9 +146,13 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.
 		if err := HealthCheck(pctx, client); err != nil {
 			log.Error(ctx.Context, log.TagAppDef, err, "cassandra: startup probe failed")
 			_ = client.Close()
-			return nil, errutil.Explain(err, "failed to reach cassandra cluster %v", c.Hosts)
+			return nil, errutil.Explain(err, "failed to reach cassandra %s", contactTarget(c))
 		}
 	}
-	log.Info(ctx.Context, log.TagAppDef, "init cassandra client success", log.Strings("hosts", c.Hosts))
+	logOpts := []log.Field{log.Strings("hosts", c.Hosts)}
+	if c.ServiceName != "" {
+		logOpts = append(logOpts, log.String("service_name", c.ServiceName))
+	}
+	log.Info(ctx.Context, log.TagAppDef, "init cassandra client success", logOpts...)
 	return client, nil
 }

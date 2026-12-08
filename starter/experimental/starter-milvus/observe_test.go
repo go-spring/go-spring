@@ -102,7 +102,7 @@ func (e *captureExecutor) Close() error { return nil }
 func TestUnaryGuardDeclaresOperationBeforeExecuting(t *testing.T) {
 	exec := &captureExecutor{}
 	slot := &guardSlot{}
-	slot.apply(exec, "milvus:test", testProp)
+	slot.apply(NewGuardCall(NewRawCall(), exec, "milvus:test"), testProp)
 
 	var ran int
 	invoker := func(context.Context, string, any, any, *grpc.ClientConn, ...grpc.CallOption) error {
@@ -122,7 +122,7 @@ func TestUnaryGuardDeclaresOperationBeforeExecuting(t *testing.T) {
 func TestStreamGuardDeclaresOperationBeforeExecuting(t *testing.T) {
 	exec := &captureExecutor{}
 	slot := &guardSlot{}
-	slot.apply(exec, "milvus:test", testProp)
+	slot.apply(NewGuardCall(NewRawCall(), exec, "milvus:test"), testProp)
 
 	streamer := func(context.Context, *grpc.StreamDesc, *grpc.ClientConn, string, ...grpc.CallOption) (grpc.ClientStream, error) {
 		return nil, nil

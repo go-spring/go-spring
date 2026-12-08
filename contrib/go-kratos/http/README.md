@@ -3,10 +3,14 @@
 [English](README.md) | [中文](README_CN.md)
 
 A [go-kratos](https://github.com/go-kratos/kratos) `Greeter` example driven the
-Go-Spring way: `gs.Run()` owns the lifecycle, the service is an IoC bean, and
-the kratos HTTP transport server is contributed by the
-[`starter-kratos/http`](../../../starter/experimental/starter-kratos) starter instead of
-hand-wired in `main()`.
+Go-Spring way: `gs.Run()` owns the lifecycle, the application exports the
+kratos HTTP transport server as a `gs.Server` bean with its handler bound. The
+server lifecycle lives in the
+[`starter-kratos/http`](../../../starter/starter-kratos) component, a plain
+library that registers no bean, instead of hand-wired in `main()`: this
+application exports the `gs.Server` itself (`provider/handler.go`), binds its
+service through the `ServiceRegister` it passes to `NewServer` and installs
+the etcd registrar natively through `kratos.Registrar`.
 
 The provider registers itself into an **etcd registry** on startup; the
 consumer never learns the provider's host:port and instead resolves a live
@@ -36,7 +40,7 @@ its own kratos transport, so importing one never pulls the others' deps.
 
 ```
 http/
-├── provider/            gs.Run() + ServiceRegister bean (handler.go)
+├── provider/            gs.Run() + the exported server bean (handler.go)
 │   └── conf/app.properties
 ├── consumer/            etcd-discovery HTTP client
 │   └── conf/app.properties
@@ -73,10 +77,15 @@ The kratos HTTP server binds from `${spring.kratos.http.server}` (see
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `spring.kratos.http.server.name` | `kratos-http` | service name published into etcd |
-| `spring.kratos.http.server.addr` | `0.0.0.0:8000` | HTTP listen address |
-| `spring.kratos.http.server.etcd.addr` | *(empty)* | etcd endpoint; empty = direct-connect, no registration |
+| `spring.kratos.http.server.addr` | `0.0.0.0:8000` | HTTP listen address (required; gates the server bean) |
+| `spring.kratos.http.server.timeout` | `1s` | transport per-request timeout |
+| `kratos.provider.registry.etcd` | `127.0.0.1:2379` | etcd endpoint read by the provider and passed to `kratos.Registrar`; empty = direct-connect, no registration |
 
-Observability (tracing/metrics) is deferred to
-[`starter-otel`](../../../starter/starter-otel): import it and the starter's
-`tracing.Server()` middleware exports spans automatically. This lean example
-ships neither.
+The etcd registrar is likewise the application's: `handler.go` builds
+`kratos.Registrar(etcd.New(cli))` from `kratos.provider.registry.etcd` and
+passes it as a `kratos.Option` to `NewServer`.
+
+Observability (tracing/metrics) is not wired: `starter-kratos/http` installs
+no middleware, and this lean example passes no `kratos.Middleware` option.
+`starter-otel`'s `tracing.Server()` can be added the same way when an
+application means it.

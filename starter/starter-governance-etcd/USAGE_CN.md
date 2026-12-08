@@ -7,8 +7,10 @@
 [`cloud/governance/capability/source`](../../cloud/governance/capability/source)
 以及可运行的[示例](example)验证。
 
-**激活**：任意 `source.etcd.*` 属性都会武装条件模块（`gs.OnProperty` 是**前缀**匹配），
-并注册一个 `source.Source[loadbalance.Settings]` bean。没有该属性的空 import 不注册任何东西。
+**激活**：任意 `spring.governance.source` 属性都会武装条件模块（`gs.OnProperty` 是**前缀**匹配）。
+随后 `backend` 仲裁由哪个已导入的 source starter 接管该块；当它为 `etcd` 时，为
+`spring.governance.source.key` 表里出现的每个根注册一个 `source.Source[T]` bean。
+没有该属性的空 import 不注册任何东西。
 
 ---
 
@@ -19,11 +21,15 @@
 **conf/app.properties** —— 全部 bootstrap 配置：
 
 ```properties
-source.etcd.endpoints=127.0.0.1:2379
-source.etcd.key=/app/governance.yaml
+spring.governance.source.backend=etcd
+spring.governance.source.endpoints=127.0.0.1:2379
+spring.governance.source.app-name=demo
 ```
 
-**选择文档**（启动前写入）：
+传输块由所有根共享。每个根的文档 key 默认为 `/<app-name>/governance/<root>.yaml`；显式写
+`key.<root>` 时覆盖默认。默认推导出的 key 缺失时该根保持未配置；显式配置的 key 缺失则启动失败。
+
+**选择文档**（启动前写入 `/demo/governance/loadbalance.yaml`）：
 
 ```yaml
 balancer: round_robin
@@ -52,9 +58,9 @@ fmt.Println(chain.Selection().Balancer) // 推送前 round_robin，推送后 lea
 
 ```bash
 docker compose up -d
-etcdctl put /app/governance.yaml "$(cat governance.yaml)"   # 应用启动前写入
+etcdctl put /demo/governance/loadbalance.yaml "$(cat loadbalance.yaml)"   # 应用启动前写入
 go run .
-etcdctl put /app/governance.yaml 'balancer: least_conn'
+etcdctl put /demo/governance/loadbalance.yaml 'balancer: least_conn'
 # 无需重启：下一次 Pick 解析为 least_conn
 ```
 
@@ -88,14 +94,19 @@ type Source[T any] interface {
 
 ```
 import starter-governance-etcd
-  └─ gs.Module(gs.OnProperty("source.etcd"))
-        ├─ 绑定 ${source.etcd.*}（endpoints / key 由 expr 校验必填）
-        └─ Provide EtcdSource
-             .Init((*EtcdSource).Init)        ← 打开 watch 流
-             .Destroy((*EtcdSource).Close)    ← 取消 watch + 关闭 client
-  ├─ NewEtcdSource：clientv3.New(...)，初始 Get（5s）填充快照
-  ├─ 选择中心装配：构造期采用 Snapshot()
-  └─ SIGTERM 时：center Destroy → EtcdSource.Close()
+  └─ gs.Module(gs.OnProperty("spring.governance.source"))
+        ├─ 绑定 ${spring.governance.source.backend}；不是 etcd 就让位
+        ├─ 绑定 ${spring.governance.source}（endpoints 由 expr 校验必填）
+        ├─ Provide etcdHub               ← 所有根共享的一个 client
+        │      .Destroy(etcdHub.Close)
+        └─ BindEach ${spring.governance.source.key}：root → key
+             └─ 每个根 Provide 一个 EtcdSource[T]
+                  .Init((*EtcdSource[T]).Init)     ← 打开该根的 watch
+                  .Destroy((*EtcdSource[T]).Close) ← 只取消 watch
+  ├─ etcdHub：clientv3.New(...)，由各 source 共享
+  ├─ 每个 EtcdSource：初始 Get（5s）填充自己的快照
+  ├─ 每个根的中心装配：构造期采用 Snapshot()
+  └─ SIGTERM 时：先销毁各 source（取消 watch），再销毁 hub（关闭 client）
 ```
 
 ### 2.3 一次发布的完整路径
@@ -113,16 +124,23 @@ import starter-governance-etcd
 
 ## 3. 配置项
 
-全部位于 `source.etcd` 下（精确匹配）：
+传输块位于 `spring.governance.source` 下（精确匹配）：
 
 | Key | 默认值 | 行为 | 配错后果 |
 |-----|--------|------|----------|
+| `backend` | —（**必填**） | 必须为 `etcd`；其他值让本 starter 让位 | 缺失 → 启动绑定失败 |
 | `endpoints` | —（**必填**） | 单个地址或逗号分隔的集群列表 | 为空 → 启动绑定失败 |
-| `key` | —（**必填**） | 存放文档的 KV key，也是格式推断来源 | 为空 → 启动绑定失败 |
+| `app-name` | `""` | 应用身份，用于推导各根的默认 key | 任一根没有显式条目时必填 |
 | `username` / `password` | `""` | etcd 认证；空表示匿名 | 凭据错误 → 初始 `Get` 失败 → 启动失败 |
 | `dial-timeout` | `5s` | 初始拨号上限 | 过小 → 慢集群启动抖动 |
 | `tls.*` | 关闭 | starter-etcd 的共享 TLS 配置块 | CA/证书错误 → 拨号或 `Get` 失败 |
-| `format` | key 扩展名，否则 `properties` | `yaml` / `json` / `properties` / `toml` | 已知但不匹配的格式 → 解析错误 |
+| `format` | key 扩展名，否则 `properties` | `yaml` / `json` / `properties` / `toml`，所有根共用 | 已知但不匹配的格式 → 解析错误 |
+
+定位表位于 `spring.governance.source.key` 下（精确匹配）：
+
+| Key | 默认值 | 行为 | 配错后果 |
+|-----|--------|------|----------|
+| `loadbalance` / `timeoutretry` / `ratelimit` / `circuitbreaker` / `admission` / `fault` | `/<app-name>/governance/<root>.yaml` | 该根文档所在的 etcd key；显式条目覆盖默认 key | 未知根名 / 空值 / 无条目且无 `app-name` → 装配失败 |
 
 ### 文档结构
 
@@ -141,7 +159,10 @@ services:                      # 按服务覆盖，按列表顺序首个匹配�
         prefix: v2.
 ```
 
-没有 `spring.governance.*` 包装，也没有"必须包含某个 key"的规则：文档省略的 key 保持零值，什么都不绑定就什么都不配置。
+没有 `spring.governance.*` 包装，也没有"必须包含某个 key"的规则：`key` 表里的地址已经标识了根，
+文档内容就是该根自己的配置——省略的 key 保持零值，什么都不绑定就什么都不配置。每个根有自己的文档类型
+（`loadbalance.Settings`、`resilience.TimeoutRetrySettings`、`resilience.RateLimitSettings`、
+`resilience.BreakerSettings`、`admission.Settings`、`fault.Document`），放在自己的 key 上。
 
 ---
 
@@ -150,7 +171,7 @@ services:                      # 按服务覆盖，按列表顺序首个匹配�
 ### 4.1 冷加载
 
 ```bash
-etcdctl put /app/governance.yaml "$(cat governance.yaml)"
+etcdctl put /demo/governance/loadbalance.yaml "$(cat governance.yaml)"
 go run .        # 启动；初始 Get 填充快照
 ```
 
@@ -158,7 +179,7 @@ go run .        # 启动；初始 Get 填充快照
 
 ```bash
 go run . &
-etcdctl put /app/governance.yaml 'balancer: least_conn'
+etcdctl put /demo/governance/loadbalance.yaml 'balancer: least_conn'
 ```
 
 无需重启；chain 下一次 `Selection().Balancer` 就是 `least_conn`。
@@ -166,7 +187,7 @@ etcdctl put /app/governance.yaml 'balancer: least_conn'
 ### 4.3 坏值保留 last good
 
 ```bash
-etcdctl put /app/governance.yaml 'balancer: no_such_strategy'
+etcdctl put /demo/governance/loadbalance.yaml 'balancer: no_such_strategy'
 ```
 
 预期：`_app_governance_etcd` 下出现 Error 日志；selection 保持上一版；不推送。
@@ -176,7 +197,8 @@ etcdctl put /app/governance.yaml 'balancer: no_such_strategy'
 
 | 演练 | 预期 |
 |------|------|
-| 启动前 key 不存在 | `governance etcd source: key <key> is empty` |
+| 显式配置的 key 启动前不存在 | `governance etcd source: key <key> is empty` |
+| 由 app-name 推导的 key 启动前不存在 | 不报错；该根保持未配置 |
 | 文档无法解析 | 构造期 `source.Parse` 错误 |
 | etcd 不可达 | `governance etcd source: get <key> failed` |
 
@@ -200,7 +222,7 @@ cd example && ./check.sh    # 需要 docker：compose 起 etcd，运行自断言
 | `/governance` 显示 `state: failed`、`seen != applied` | 最后一次推送被拒绝，上一版仍在服务 | 看 `error`，修好文档后重新推送 |
 | 启动失败 `key <key> is empty` | 启动前没有写入 key | 先写入 key |
 | 启动失败 `get <key> failed` | 集群不可达，或需要认证但没配凭据 | 检查 `endpoints` / `username` / `password` |
-| 无扩展名的 key 解析失败 | 格式推断回退到 `properties` | 设置 `source.etcd.format` |
+| 无扩展名的 key 解析失败 | 格式推断回退到 `properties` | 设置 `spring.governance.source.format` |
 
 ---
 
@@ -208,12 +230,12 @@ cd example && ./check.sh    # 需要 docker：compose 起 etcd，运行自断言
 
 | 指标 | 值 |
 |------|-----|
-| 配置项 | 6 组（`endpoints`、`key`、认证、超时、TLS、格式） |
-| 必填 | 2（`endpoints`、`key`） |
+| 配置项 | 1 个传输块（`backend`、endpoints、认证、超时、TLS、格式）+ 1 张定位表（`key.<root>`） |
+| 必填 | `backend`、`endpoints`，以及 `app-name` 或至少一条 `key.<root>` |
 | Quickstart 外部依赖 | 1（etcd，提供 compose 文件） |
-| "注意"项 | 2（单逻辑 key、watch 断档无观测） |
+| "注意"项 | 2（每个配置的根一个 watch、watch 断档无观测） |
 
 设计疑点：
 
 - **watch 断档无观测**：watch 被丢弃/压缩或认证刷新被拒绝时没有日志或指标；DELETE 被静默忽略。
-- **一个 source 对应一个 root**：本 adapter 只喂选择 root。若要让 etcd 驱动多个 root，需要每个 root 一个 source（各自一个 key），符合传输层"一 root 一 key"的规则。
+- **一传输多 source**：adapter 共享一个 etcd client，每个配置的根各开一个 watch，符合传输层"一 root 一 key"的规则；watch 数量等于 `key` 表里的根数。

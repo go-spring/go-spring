@@ -55,14 +55,14 @@ Go 生态缺的正是这样一个中立的、Spring Boot 形态的应用平台�
 
 这是它与 **dubbo-go、Kitex、Kratos、go-zero** 这类项目最本质的区别：那些（主要）是 **RPC / 微服务框架**——它们拥有传输层、服务模型，往往还有一套代码生成流水线。你的应用*就是*一个 dubbo 应用或 Kitex 应用；采纳它意味着采纳它的编程模型。
 
-Go-Spring **不拥有任何协议、任何传输**。它是**它们之下、它们之旁的装配与运行时层**：依赖注入、带热更新的分层配置、生命周期管理、集中的服务治理。有本仓库为证——dubbo-go、Kitex、Kratos、go-zero、GoFrame、gRPC、tRPC、Thrift 在这里各自都只是 **90 个 Starter 中的一个**，与 Redis、MySQL 用同一套 `gs.Module` 机制接进来：
+Go-Spring **不拥有任何协议、任何传输**。它是**它们之下、它们之旁的装配与运行时层**：依赖注入、带热更新的分层配置、生命周期管理、集中的服务治理。有本仓库为证——dubbo-go、Kitex、Kratos、go-zero、GoFrame、gRPC、tRPC、Thrift 在这里各自都只是 **90 个 Starter 中的一个**，与 Redis、MySQL 用同一套 `gs.Server` 生命周期接进来：
 
 | | dubbo-go / Kitex / go-zero / Kratos | Go-Spring |
 |---|---|---|
 | **品类** | RPC / 微服务框架（拥有传输、服务模型、代码生成） | 应用装配与运行时平台（IoC + 配置 + 生命周期 + 治理） |
-| **关系** | *被 Go-Spring 集成*——`starter-dubbo` 包住 dubbo-go；`starter-kitex`、`starter-kratos`、`starter-go-zero`… 包住其余 | 一视同仁地集成它们；不选边 |
+| **关系** | *被 Go-Spring 集成*——`starter-dubbo` 托管 dubbo-go server；`starter-kitex`、`starter-kratos`、`starter-go-zero`… 托管其余，各自走原生 option | 一视同仁地集成它们；不选边 |
 | **配置** | 各带一套配置模型 | 一套分层引擎（命令行 → 环境变量 → 配置文件 → Nacos/etcd/Consul/Vault/K8s）驱动所有组件，配 `gs.Dync[T]` 热更新 |
-| **治理** | 只管自己的 RPC 调用（dubbo-go：URL 参数覆盖） | **一个集中式治理中心**——超时/重试/熔断/限流 + 故障注入，统一作用于 Redis、GORM、HTTP、gRPC、gin、dubbo…，出自同一份治理规则文档，规则源可插拔（文件/HTTP 控制台/nacos/etcd 直连监听） |
+| **治理** | 只管自己的 RPC 调用（dubbo-go：URL 参数覆盖） | **一个集中式治理中心**——超时/重试/熔断/限流 + 故障注入，统一作用于 Redis、GORM、HTTP…，出自同一份治理规则文档，规则源可插拔（文件/HTTP 控制台/nacos/etcd 直连监听） |
 | **编程模型** | 必须使用框架定义的接口与结构 | 零侵入：标准 `net/http`、普通 struct、你自己的目录结构 |
 | **能否单独使用** | 可以 | 可以——核心（`spring`）与生态抽象库（`cloud`）完全不依赖任何 RPC 框架 |
 
@@ -121,7 +121,6 @@ Go-Spring 用两种抽象覆盖了所有服务形态：
 
 - **Web 框架**：Gin、Echo、Hertz、go-zero、GoFrame、Kratos——另有一整套标准库 `net/http` 服务端的中间件组件
 - **RPC 框架**：gRPC、Kitex、Thrift、tRPC、Dubbo-go、go-zero/zrpc、GoFrame/gRPC、Kratos/gRPC
-- **WebSocket**：Gorilla、Coder、GoFrame、Kratos
 - **HTTP 客户端**：以接口声明远程服务，服务发现、负载均衡、弹性都已接好（调用点由 `gs-http-gen` 生成）
 - **数据库**：MySQL、PostgreSQL、SQL Server、ClickHouse、SQLite、MongoDB、Neo4j、Elasticsearch、Cassandra/ScyllaDB、Milvus、InfluxDB、TDengine
 - **缓存**：Redis（redigo）、BigCache

@@ -23,16 +23,19 @@ import (
 )
 
 func init() {
-	// Provide a HandlerRegister bean that wires the injected GreetLogic bean
-	// into a ServiceContext and hands it to the goctl-generated route table.
-	// starter-go-zero/rest owns the RestServer adapter (imported here for its
-	// StarterGoZeroREST.HandlerRegister type, which also triggers the starter's init);
-	// its server depends only on this function type, so the concrete route
-	// registration stays here without the server ever knowing about it —
-	// mirroring the ServiceRegister pattern in the sibling greet-rpc.
-	gs.Provide(func(l *GreetLogic) StarterGoZeroREST.HandlerRegister {
-		return func(server *rest.Server) {
-			RegisterHandlers(server, &ServiceContext{Logic: l})
-		}
+	// starter-go-zero/rest registers nothing: the application exports the
+	// server bean, gated on the address like every other gs.Server, and
+	// mounts the goctl-generated route table through the HandlerRegister it
+	// passes in.
+	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.go-zero.rest.server}"))).
+		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.go-zero.rest.server.addr"))
+}
+
+// NewServer builds the go-zero rest.Server from ${spring.go-zero.rest.server}
+// and hands it the goctl-generated route table backed by the injected
+// GreetLogic bean.
+func NewServer(cfg StarterGoZeroREST.Config, l *GreetLogic) (*StarterGoZeroREST.Server, error) {
+	return StarterGoZeroREST.NewServer(cfg, func(server *rest.Server) {
+		RegisterHandlers(server, &ServiceContext{Logic: l})
 	})
 }

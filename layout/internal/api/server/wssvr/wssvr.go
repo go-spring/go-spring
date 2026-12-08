@@ -2,7 +2,7 @@
 // Go-Spring server lifecycle. It owns its own http.Server on an independent
 // port (${spring.websocket.server}) instead of sharing the core gs.HttpServeMux,
 // so the WebSocket endpoints listen separately from the plain HTTP server. The
-// *websocket.Upgrader is contributed by starter-websocket-gorilla; this package only
+// gorilla upgrader is owned by this package; this package only
 // mounts the upgrade routes and drives startup/graceful shutdown.
 package wssvr
 
@@ -30,8 +30,7 @@ func init() {
 
 // Config defines the WebSocket server configuration, bound from
 // ${spring.websocket.server}. Addr is the independent listen address; the
-// handshake middleware chain is tuned via the sub-configs. Upgrader tuning
-// (buffer sizes, handshake timeout) lives under ${spring.websocket}.
+// handshake middleware chain is tuned via the sub-configs.
 type Config struct {
 	Addr           string                    `value:"${addr:=:8010}"`
 	RecoveryConfig middleware.RecoveryConfig `value:"${recovery}"`
@@ -49,11 +48,12 @@ type Server struct {
 	svr      *http.Server
 }
 
-// NewServer creates a WebSocket Server from ${spring.websocket.server} config,
-// the composed WebSocket controller bean, and the shared *websocket.Upgrader
-// contributed by starter-websocket-gorilla.
-func NewServer(cfg Config, ctrl *GS_PROJECT_NAMEWebsocketController, upgrader *websocket.Upgrader) *Server {
-	return &Server{cfg: cfg, ctrl: ctrl, upgrader: upgrader}
+// NewServer creates a WebSocket Server from ${spring.websocket.server} config
+// and the composed WebSocket controller bean.
+func NewServer(cfg Config, ctrl *GS_PROJECT_NAMEWebsocketController) *Server {
+	// gorilla defaults: CheckOrigin enforces same-origin. Set CheckOrigin,
+	// buffer sizes or read limits here when the endpoints need them.
+	return &Server{cfg: cfg, ctrl: ctrl, upgrader: &websocket.Upgrader{}}
 }
 
 // Run builds the WebSocket routes on the configured address and starts serving

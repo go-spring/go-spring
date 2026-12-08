@@ -24,12 +24,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"time"
 
+	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-actuator" // aggregates the gorm health.Indicator on :9370
@@ -49,8 +52,8 @@ type KV struct {
 }
 
 type Service struct {
-	DB          *gormcore.DB `autowire:"mysql.primary"`
-	DiscoveryDB *gormcore.DB `autowire:"mysql.discovery"`
+	DB          *gormcore.DB `autowire:"primary"`
+	DiscoveryDB *gormcore.DB `autowire:"discovery"`
 }
 
 func main() {
@@ -65,6 +68,7 @@ func main() {
 func runTest(s *Service) {
 	mysqlCRUD(s.DB)
 	discoveryAndGovernance(s.DiscoveryDB)
+	discoverySwitch(s.DiscoveryDB)
 	health()
 	observability()
 }
@@ -144,6 +148,102 @@ func discoveryAndGovernance(db *gormcore.DB) {
 		fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
 	}
 	fmt.Printf("governance: rate limit admitted=%d rejected=%d\n", admitted+1, rejected)
+}
+
+// discoverySwitch proves the running client follows the naming service: the
+// discovery backend republishes the service's address (the emergency "switch the
+// whole cluster" move) and the very next statement reaches the new endpoint,
+// with no restart and no new client. The second endpoint is a local TCP proxy
+// that forwards to the real MySQL and counts connections, so the assertion is
+// about WHERE the statement went — a failed switch would keep hitting the real
+// pool and the proxy count would stay zero.
+func discoverySwitch(db *gormcore.DB) {
+	const realEndpoint = "127.0.0.1:3306"
+
+	// The previous step exhausted the instant rate budget; let it refill.
+	time.Sleep(1200 * time.Millisecond)
+
+	proxyAddr, proxied, stop := startProxy(realEndpoint)
+	defer stop()
+
+	var one int
+	if err := db.Raw("SELECT 1").Scan(&one).Error; err != nil {
+		fail("discovery switch baseline: %v", err)
+	}
+	if n := proxied.Load(); n != 0 {
+		fail("proxy hit before the switch: %d", n)
+	}
+
+	discoveryBackend.set(discovery.Endpoint{Addr: proxyAddr, Healthy: true, Weight: 1})
+	if err := db.Raw("SELECT 42").Scan(&one).Error; err != nil {
+		fail("discovery switch to proxy endpoint: %v", err)
+	}
+	if one != 42 {
+		fail("switched query returned %d", one)
+	}
+	if proxied.Load() == 0 {
+		fail("address republish not followed: statement still went to the old endpoint")
+	}
+
+	// A transaction on the republished endpoint: one connection, no retry.
+	err := db.Transaction(func(tx *gorm.DB) error {
+		var v int
+		if err := tx.Raw("SELECT 7").Scan(&v).Error; err != nil {
+			return err
+		}
+		if v != 7 {
+			return fmt.Errorf("tx SELECT 7 returned %d", v)
+		}
+		return nil
+	})
+	if err != nil {
+		fail("transaction on switched endpoint: %v", err)
+	}
+
+	discoveryBackend.set(discovery.Endpoint{Addr: realEndpoint, Healthy: true, Weight: 1})
+	before := proxied.Load()
+	if err := db.Raw("SELECT 1").Scan(&one).Error; err != nil {
+		fail("discovery switch back: %v", err)
+	}
+	if n := proxied.Load(); n != before {
+		fail("switch back not followed: statement still went through the proxy")
+	}
+	fmt.Printf("discovery switch: endpoint republished %s -> %s -> %s, gorm followed live\n",
+		realEndpoint, proxyAddr, realEndpoint)
+}
+
+// startProxy runs a TCP forwarder to target and counts accepted connections.
+func startProxy(target string) (addr string, conns *atomic.Int64, stop func()) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		fail("start proxy: %v", err)
+	}
+	conns = &atomic.Int64{}
+	done := make(chan struct{})
+	go func() {
+		for {
+			src, err := ln.Accept()
+			if err != nil {
+				close(done)
+				return
+			}
+			conns.Add(1)
+			go func() {
+				defer src.Close()
+				dst, err := net.Dial("tcp", target)
+				if err != nil {
+					return
+				}
+				defer dst.Close()
+				go io.Copy(dst, src)
+				_, _ = io.Copy(src, dst)
+			}()
+		}
+	}()
+	return ln.Addr().String(), conns, func() {
+		_ = ln.Close()
+		<-done
+	}
 }
 
 func health() {

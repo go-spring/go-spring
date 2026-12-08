@@ -85,7 +85,10 @@ func init() {
 			// above by name.
 			if c.Health {
 				r.Provide(func(b *consulBackend) *health.Indicator {
-					return &health.Indicator{Name: "discovery-consul:" + name, Probe: b.probe}
+					return &health.Indicator{
+						Name:  "discovery-consul:" + name,
+						Probe: b.probe,
+					}
 				}, gs.TagArg("consul."+name)).Name("discovery-consul:" + name)
 			}
 			return nil
@@ -141,8 +144,8 @@ func newConsulBackend(c ConsulConfig, name string, discFactory discovery.Observe
 		return nil, errutil.Explain(err, "discovery-consul: create client for %s", c.Address)
 	}
 	if c.Ping {
-		// The probe honors the ctx it is given; the budget is this entry's own
-		// `ping-timeout`, never a number of the starter's own.
+		// The shared connectivity check: one catalog read (agent reachable, token
+		// valid). The budget is this entry's own `ping-timeout`.
 		ctx, cancel := context.WithTimeout(context.Background(), c.PingTimeout)
 		defer cancel()
 		if err := client.Probe(ctx); err != nil {

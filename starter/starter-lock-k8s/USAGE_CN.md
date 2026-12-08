@@ -198,7 +198,7 @@ TTL / renew / retry 经 `lock.Resolve`（cloud/lock/resolve.go）解析，高层
 |-----|------|--------|-------------|----------|
 | `backend` | string | — | **必填**。必须为 `k8s`；本 starter 据此认领实例。 | 其他值或缺失 → 该条目不被本 starter 认领。 |
 | `namespace` | string | `default` | Lease 对象所在 namespace；ServiceAccount 需在此具备 lease RBAC。 | RBAC 缺失 → 首次 acquire 报 API 错误（启动仍成功——建 client 不碰 lease）。 |
-| `kubeconfig` | string | — | 集群外 kubeconfig 路径；空则用集群内 ServiceAccount 配置。 | 集群外留空 → 启动报 `in-cluster config (set kubeconfig when running outside a cluster)`。 |
+| `kubeconfig` | string | — | 集群外 kubeconfig 路径；空则用集群内 ServiceAccount 配置。 | 集群外留空 → 启动报 `load in-cluster config failed (set kubeconfig when running outside a cluster)`。 |
 | `key-prefix` | string | — | 拼在每个锁 key 前构成 Lease 名。结果必须是合法 DNS-1123 subdomain。 | 名字非法（下划线、大写）→ acquire 时 Lease 创建/更新被拒。 |
 
 ⚠ 本 starter **完全没有时序 key**：TTL/renew/retry 只走每次调用的 `lock.Option`（§2.2）。

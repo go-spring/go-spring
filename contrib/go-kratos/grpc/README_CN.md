@@ -3,9 +3,12 @@
 [English](README.md) | [中文](README_CN.md)
 
 一个以 Go-Spring 方式驱动的 [go-kratos](https://github.com/go-kratos/kratos)
-`Greeter` 示例:`gs.Run()` 掌管生命周期,服务是一个 IoC bean,kratos gRPC transport
-server 由 [`starter-kratos/grpc`](../../../starter/experimental/starter-kratos) starter 贡献,而非在
-`main()` 里手工接线。
+`Greeter` 示例:`gs.Run()` 掌管生命周期,应用自己把 kratos gRPC transport server
+导出为绑定好 handler 的 `gs.Server` bean;server 生命周期放在
+[`starter-kratos/grpc`](../../../starter/starter-kratos) 组件里 —— 它是一个不注册任何
+bean 的普通库,而非在 `main()` 里手工接线:本应用自己导出 `gs.Server`
+(`provider/handler.go`),通过传给 `NewServer` 的 `ServiceRegister` 绑定服务,并用
+`kratos.Registrar` 原生接入 etcd 注册中心。
 
 provider 启动时把自己注册进 **etcd 注册中心**;consumer 从不知道 provider 的 host:port,
 而是通过 `discovery:///<name>` 从同一个 etcd 解析出一个存活地址并以 gRPC 拨号。
@@ -33,7 +36,7 @@ WebSocket 两半在隔壁 [`../http`](../http) 与 [`../ws`](../ws) —— 各�
 
 ```
 grpc/
-├── provider/            gs.Run() + ServiceRegister bean(handler.go)
+├── provider/            gs.Run() + 导出的 server bean(handler.go)
 │   └── conf/app.properties
 ├── consumer/            走 etcd 发现的 gRPC 客户端
 │   └── conf/app.properties
@@ -70,9 +73,13 @@ kratos gRPC server 从 `${spring.kratos.grpc.server}` 前缀绑定(见
 | 键 | 默认值 | 含义 |
 | --- | --- | --- |
 | `spring.kratos.grpc.server.name` | `kratos-grpc` | 发布进 etcd 的服务名 |
-| `spring.kratos.grpc.server.addr` | `0.0.0.0:9000` | gRPC 监听地址 |
-| `spring.kratos.grpc.server.etcd.addr` | *(空)* | etcd 端点;空 = 直连,不注册 |
+| `spring.kratos.grpc.server.addr` | `0.0.0.0:9000` | gRPC 监听地址(必填,server bean 以它为开关) |
+| `spring.kratos.grpc.server.timeout` | `1s` | transport 的单请求超时 |
+| `kratos.provider.registry.etcd` | `127.0.0.1:2379` | etcd 端点,由 provider 自行读取并传给 `kratos.Registrar`;空 = 直连,不注册 |
 
-可观测(tracing/metrics)让路给
-[`starter-otel`](../../../starter/starter-otel):import 它,starter 的
-`tracing.Server()` 中间件便会自动导出 span。本精简示例二者都不含。
+etcd 注册同样归应用:`handler.go` 依据 `kratos.provider.registry.etcd` 构造
+`kratos.Registrar(etcd.New(cli))`,作为 `kratos.Option` 传给 `NewServer`。
+
+可观测(tracing/metrics)未接线:`starter-kratos/grpc` 不装任何中间件,本精简示例
+也没有传 `kratos.Middleware` 选项;需要时应用可用同样的方式加上 starter-otel 的
+`tracing.Server()`。

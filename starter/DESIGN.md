@@ -77,9 +77,24 @@ lifecycle, its port behavior, and how the application consumes it.
 
 ### 2.1 Server starters (own a listener)
 
-Web (`gin`, `echo`, `hertz`, ...) and RPC (`grpc`, `kitex`, `thrift`,
-`dubbo`, ...) starters own a network listener and plug into the Go-Spring server
-lifecycle by exporting a `gs.Server` bean.
+RPC (`grpc`, `kitex`, `thrift`, `dubbo`, ...) starters own a network listener
+and plug into the Go-Spring server lifecycle by exporting a `gs.Server` bean.
+
+Every web / RPC framework server is the exception (2026-12-08): `gin`, `echo`,
+`hertz`, `dubbo`, `kitex`, `go-zero/{rest,zrpc}`, `trpc`, `goframe/{grpc,http,tcp,ws}`,
+`kratos/{grpc,http,ws}`, `grpc-server`, `thrift` are server **libraries** in the
+component shape (§1) — no `init()`, no bean, no middleware, no registry wiring.
+`NewServer(cfg, register, native options...)` returns a `gs.Server` built from
+`addr` plus the framework's transport knobs (timeouts, TLS, protocol); the
+application exports it
+(`gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.<x>.server}"))).
+Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.<x>.server.addr"))`)
+and owns the whole engine inside the register — recovery, tracing, request IDs,
+CORS, health routes and governance are the application's. The bullets below
+about engine configuration, `Health` and `Enabled` therefore do not apply to
+them. Registry, tracing, metrics and recovery are the application's, added with
+the framework's own options. Do not grow middleware or policy back into these
+libraries.
 
 - **Each server binds its own port, and the port must be explicitly configured.** A server starter reads a distinct address from its own `Config` (e.g. `${spring.grpc.server}` → `addr`). No default value is set — the `addr` tag is written as `value:"${addr}"` without `:=`. The port configuration itself is the server bean's startup gate: the bean is only created when `OnProperty` detects the address is configured (`Condition(gs.OnProperty("spring.<x>.server.addr"))`). Two server starters in one process must not share a port; the application assigns non-conflicting addresses. Contributor starters (§2.3) deliberately do *not* open a port — they mount onto a server the app already runs. The pprof server is the exception and uses a unified default port `:9981`.
 - **Listen early, serve on the ready signal.** `Run(ctx, sig)` binds the
@@ -115,9 +130,8 @@ lifecycle by exporting a `gs.Server` bean.
     `instances` key is itself the opt-in), and `oauth2-server` (the other activation
     model, `enabled` defaulting off).
   - **Landed range — do not treat this as repo-wide.** The `Enabled` first field +
-    `gs.And` combination currently exists only in actuator / echo / thrift / trpc /
-    admin-ui; gin / hertz / grpc / gateway / go-zero / goframe are **still
-    addr/port-only** (first field `Address`/`Addr`/`Name`, condition
+    `gs.And` combination currently exists only in actuator / thrift / trpc /
+    admin-ui; grpc / gateway / go-zero / goframe are **still addr/port-only** (first field `Address`/`Addr`/`Name`, condition
     `OnProperty(<prefix>.addr)`). §2.1's own "the port configuration is the gate"
     rule above describes that older shape — the two have not yet been reconciled,
     so do not hold it against an old starter.
@@ -159,11 +173,12 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
     `*kgo.Client`, `*mongo.Client`) → the implementation is part of the user
     contract, so the prefix names the concrete component and there is no
     `backend` field. The prefix states what you got.
-  - It injects a **capability interface abstracted by go-spring**
-    (`lock.Locker`, `batch.JobRepository`) → the implementation is a runtime
-    detail, so the prefix names the capability and each entry names its
-    implementation with `backend`. This is the lock shape, and the same idea as
-    Spring Boot's `spring.cache.type` / `spring.datasource.type`.
+  - It injects a **capability type abstracted by go-spring** (`lock.Locker`,
+    `batch.JobRepository`, the dialect-neutral `*gormcore.DB`) → the
+    implementation is a runtime detail, so the prefix names the capability and
+    each entry names its implementation with `backend`. This is the lock shape,
+    and the same idea as Spring Boot's `spring.cache.type` /
+    `spring.datasource.type`.
   - The abstraction exists but has **no configuration surface of its own**
     (`cache.Cache`, a 1:1 derived bean over a client) → do not open a new
     config family for it; configuration follows the client. Promote it to the
@@ -178,7 +193,7 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   abstraction before users depend on the concrete prefix.
 
   **Concrete-component-prefixed family** (`spring.redis`, `spring.kafka`,
-  `spring.gorm.mysql`, `spring.session.redis`, ...): the prefix already names
+  `spring.session.redis`, ...): the prefix already names
   the implementation, so `backend` would only repeat it.
 
   ```
@@ -190,12 +205,14 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   means adding a second prefix (`spring.redis-<impl>`), not growing this table.
 
   **Capability-prefixed family** (`spring.lock`, `spring.redis`,
-  `spring.batch-repository`, `spring.outbox`): the prefix names the capability,
-  so the implementation is a value of the entry and one table is shared by
-  several starters. `spring.redis` is the client-side case: callers inject the
-  neutral `cloud/redis.Client`, so redigo is a backend
+  `spring.gorm`, `spring.batch-repository`, `spring.outbox`): the prefix names
+  the capability, so the implementation is a value of the entry and one table is
+  shared by several starters. `spring.redis` is the client-side case: callers
+  inject the neutral `cloud/redis.Client`, so redigo is a backend
   (`spring.redis.<name>.backend=redigo`), next to lock, which consumes that same
-  client.
+  client. `spring.gorm` is the same shape over the dialect-neutral
+  `*gormcore.DB` (`spring.gorm.<name>.backend=mysql|postgres|...`), one table
+  shared by the five dialect starters.
 
   ```
   spring.<family>.<name>.backend=<impl>   required; the implementation that claims the entry
@@ -504,30 +521,7 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   starters.** Provide it as `.Name(module-prefix + ":" + name)` (e.g. `"mongo:" +
   name`). General rule: every bean that `.Export(gs.As[SharedInterface]())` must
   have a globally unique Name, and the lightest way is the module prefix.
-- **dubbo's config model is one `*Instance` under `${spring.dubbo}`** carrying
-  eight top-level nodes: `application` / `registries` / `protocols` (global, not
-  provider-level) / `provider` / `consumer` / `metrics` / `tracing` (the v3 OTel
-  surface) / `shutdown`; `internal-signal` is a `bool` defaulting true (the
-  binder rejects pointer value types). References live under
-  `${spring.dubbo.consumer.references.<name>}`, services under
-  `${spring.dubbo.provider.services.<name>}` (optionally `.methods.<m>`). There is
-  **no `${spring.dubbo.client}` key**: the `*client.Client` bean is derived by
-  `NewClient` from the shared `*Instance`. Non-Triple consumers (classic dubbo /
-  JSON-RPC / REST) get a hand-written typed struct wrapper in the **application**
-  (e.g. `consumer/main.go`), never hand-written into `idl/` (`idl/` holds only
-  constants, or it misleads as generated code). `RegisterReference[T any](name
-  string, ctor func(*client.Client, ...client.ReferenceOption) (T, error))`
-  registers a typed stub bean; the starter ships the helper, the app calls it per
-  stub. Provider-side dynamic config is not needed: `dyncPoller` watches only
-  `${spring.dubbo.consumer}`, and a provider override re-exports through dubbo-go
-  itself.
-
-### 2.3 Contributor starters (no port of their own)
-
-WebSocket (`websocket`, `websocket-coder`), middleware (`lua-filter`), and
-authorization (`casbin`, `oauth2-client`) starters contribute a configured bean
-that the application mounts onto infrastructure it already runs.
-
+- **dubbo has no config model any more (2026-12-08).** `starter-dubbo` is a plain server library: `Config{addr, name, protocol}`; registries, consumer references and everything else are dubbo-go native options the application passes to `NewServer` or its own client. The former `*Instance` tree, `RegisterService` / `RegisterReference` helpers and the consumer wrapper are gone.
 - **They open no listener.** A WebSocket starter contributes a
   `*websocket.Upgrader` / `*websocket.AcceptOptions`; the app upgrades
   connections on its existing HTTP server. This is why WebSocket lives apart from
@@ -718,8 +712,8 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   - *Have native registration + discovery — use theirs (opt-in):* `kitex`
     (`kitex-contrib/registry-etcd`), `kratos` (`kratos.Registrar`), `go-zero`
     (`discov.EtcdConf`), `goframe` (`gsvc`), `dubbo` (config registries), `trpc`
-    (naming plugins). Each starter already wires this behind an empty-means-
-    direct-connect toggle.
+    (naming plugins). Since 2026-12-08 none of these starters wires it any more —
+    the application passes the framework's own registry option to `NewServer`.
   - *No native provider registration — candidates if a real need appears:* plain
     gRPC (`starter-grpc`), Apache Thrift (`starter-thrift`), and plain HTTP web
     servers (gin/echo/hertz). Only these would justify a Go-Spring registration

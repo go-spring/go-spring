@@ -18,13 +18,17 @@ package StarterLockK8s
 
 import (
 	"context"
+	"sync"
 	"testing"
 	"time"
 
 	"go-spring.org/cloud/lock"
 	"go-spring.org/stdlib/testing/assert"
+	coordinationv1 "k8s.io/api/coordination/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
+	typedcoordinationv1 "k8s.io/client-go/kubernetes/typed/coordination/v1"
 )
 
 // newTestLocker builds a Locker backed by the client-go fake clientset so the
@@ -36,6 +40,15 @@ func newTestLocker() *k8sLocker {
 // TestTryAcquireContendedThenReleased proves the core mutual-exclusion contract:
 // the first TryAcquire wins, a second contends (ok=false, no lease created twice),
 // and after Unlock the key is free to take again.
+// TestDisabledRenewIsRejected proves a caller-requested no-renew lease fails
+// loud: the renewal loop always runs, and a negative interval would otherwise
+// reach time.NewTicker and panic.
+func TestDisabledRenewIsRejected(t *testing.T) {
+	l := newTestLocker()
+	_, _, err := l.TryAcquire(context.Background(), "job", lock.WithRenewInterval(-time.Second))
+	assert.Error(t, err).NotNil()
+}
+
 func TestTryAcquireContendedThenReleased(t *testing.T) {
 	ctx := context.Background()
 	l := newTestLocker()
@@ -100,6 +113,104 @@ func TestUnlockIsIdempotent(t *testing.T) {
 		t.Fatal("Lost() not closed after Unlock")
 	}
 }
+
+// TestUnlockWaitsForInFlightRenewal proves Unlock cannot leave a renewal write
+// landing after its release clear: the renewal is held at the API layer while
+// Unlock runs, and the final Lease state must still be unheld. Without waiting
+// for the renew loop to exit, the in-flight update would re-stamp our identity
+// after the clear and make a waiter wait out a full TTL.
+func TestUnlockWaitsForInFlightRenewal(t *testing.T) {
+	ctx := context.Background()
+	base := fake.NewSimpleClientset()
+	g := newGatedLeases(base.CoordinationV1().Leases("default"))
+	l := newK8sLockerWithClient(&gatedClientset{Interface: base, leases: g}, "default", "lock-")
+	defer func() { assert.Error(t, l.Close()).Nil() }()
+
+	held, ok, err := l.TryAcquire(ctx, "job",
+		lock.WithTTL(5*time.Second), lock.WithRenewInterval(20*time.Millisecond))
+	assert.Error(t, err).Nil()
+	assert.That(t, ok).True()
+
+	select {
+	case <-g.hit:
+	case <-time.After(2 * time.Second):
+		t.Fatal("renewal did not reach the API")
+	}
+
+	unlocked := make(chan error, 1)
+	go func() { unlocked <- held.Unlock(ctx) }()
+
+	// Unlock must not return while the renewal write is still in flight.
+	select {
+	case <-unlocked:
+	case <-time.After(200 * time.Millisecond):
+	}
+	close(g.gate)
+
+	select {
+	case <-g.landed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("renewal write never completed")
+	}
+	select {
+	case err := <-unlocked:
+		assert.Error(t, err).Nil()
+	case <-time.After(2 * time.Second):
+		t.Fatal("Unlock did not return after the renewal finished")
+	}
+
+	lease, err := base.CoordinationV1().Leases("default").Get(ctx, "lock-job", metav1.GetOptions{})
+	assert.Error(t, err).Nil()
+	assert.That(t, lease.Spec.HolderIdentity != nil && *lease.Spec.HolderIdentity == "").True()
+}
+
+// gatedLeases blocks the first Lease Update until gate is closed, modeling a
+// renewal write that is in flight when Unlock runs. Subsequent writes pass
+// through untouched.
+type gatedLeases struct {
+	typedcoordinationv1.LeaseInterface
+	hit     chan struct{} // closed when the first Update starts
+	gate    chan struct{} // closed by the test to let the first Update finish
+	landed  chan struct{} // closed when the first Update has been applied
+	hitOnce sync.Once
+	done    sync.Once
+}
+
+func newGatedLeases(inner typedcoordinationv1.LeaseInterface) *gatedLeases {
+	return &gatedLeases{
+		LeaseInterface: inner,
+		hit:            make(chan struct{}),
+		gate:           make(chan struct{}),
+		landed:         make(chan struct{}),
+	}
+}
+
+func (g *gatedLeases) Update(ctx context.Context, lease *coordinationv1.Lease, opts metav1.UpdateOptions) (*coordinationv1.Lease, error) {
+	g.hitOnce.Do(func() {
+		close(g.hit)
+		<-g.gate
+	})
+	out, err := g.LeaseInterface.Update(ctx, lease, opts)
+	g.done.Do(func() { close(g.landed) })
+	return out, err
+}
+
+// gatedClientset routes all Lease traffic through the gated LeaseInterface.
+type gatedClientset struct {
+	kubernetes.Interface
+	leases typedcoordinationv1.LeaseInterface
+}
+
+func (c *gatedClientset) CoordinationV1() typedcoordinationv1.CoordinationV1Interface {
+	return &gatedCoordination{CoordinationV1Interface: c.Interface.CoordinationV1(), leases: c.leases}
+}
+
+type gatedCoordination struct {
+	typedcoordinationv1.CoordinationV1Interface
+	leases typedcoordinationv1.LeaseInterface
+}
+
+func (c *gatedCoordination) Leases(string) typedcoordinationv1.LeaseInterface { return c.leases }
 
 // TestAcquireBlocksUntilReleased proves the blocking Acquire returns once the
 // current holder releases, exercising the retry loop.

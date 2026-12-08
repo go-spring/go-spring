@@ -25,28 +25,61 @@ import (
 	"syscall"
 	"time"
 
+	dubbo "dubbo.apache.org/dubbo-go/v3"
+	"dubbo.apache.org/dubbo-go/v3/client"
 	_ "dubbo.apache.org/dubbo-go/v3/imports"
+	"dubbo.apache.org/dubbo-go/v3/metrics"
+	"dubbo.apache.org/dubbo-go/v3/otel/trace"
+	"dubbo.apache.org/dubbo-go/v3/registry"
 	greet "go-spring.org/dubbo-go/triple/idl"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	StarterDubbo "go-spring.org/starter-dubbo"
 )
 
-// Consumer calls the GreetService discovered through the registry. Rather than
-// holding the raw *client.Client and rebuilding the stub on every call, it
-// depends on the greet.GreetService stub bean (registered in main below, which
-// itself is built from starter-dubbo's single global client) - the same layering
-// real apps use: a business bean depends on the typed RPC stub, the stub depends
-// on the client, the same way the redis example autowires *redis.Client into its
-// Service bean.
+// Consumer calls the GreetService discovered through the registry. It owns its
+// dubbo-go client: NewConsumer builds the native instance pointed at etcd with
+// the observability backends attached, dials the typed stub once and every
+// call reuses it - the same layering real apps use: a business bean depends on
+// the typed RPC stub, the stub depends on the client.
 type Consumer struct {
-	Svc greet.GreetService `autowire:""`
+	Svc greet.GreetService
 }
 
-// Greet invokes the Greet RPC through the autowired typed stub. Unlike the
-// classic Dubbo/Hessian2 sibling, Triple has a code-generated stub, so the stub
-// bean calls svc.Greet directly - no reflective conn.CallUnary and no per-call
-// dial (the stub is built once, when the bean is wired).
+// NewConsumer builds the consumer's dubbo-go client natively. The application
+// name is its identity in etcd; metrics (:9091) and OTel tracing are instance
+// options just like on the provider, only with the consumer's own port. The
+// reference resolves greet.GreetService from etcd; like the old starter default
+// it checks for providers, so an empty registry fails here instead of on the
+// first call.
+func NewConsumer() (*Consumer, error) {
+	ins, err := dubbo.NewInstance(
+		dubbo.WithName("triple-demo"),
+		dubbo.WithRegistry(registry.WithEtcdV3(), registry.WithAddress("127.0.0.1:2379")),
+		dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),
+			metrics.WithPort(9091), metrics.WithPath("/metrics")),
+		dubbo.WithTracing(trace.WithEnabled(), trace.WithOtlpGrpcExporter(), trace.WithEndpoint("127.0.0.1:4317"),
+			trace.WithInsecure(), trace.WithW3cPropagator(), trace.WithAlwaysMode(), trace.WithRatio(1.0)),
+	)
+	if err != nil {
+		return nil, err
+	}
+	cli, err := ins.NewClient(client.WithClientProtocolTriple())
+	if err != nil {
+		return nil, err
+	}
+	// Reference tuning: 3s per call, 2 retries on a round-robin failover cluster.
+	svc, err := greet.NewGreetService(cli, client.WithRequestTimeout(3*time.Second), client.WithRetries(2),
+		client.WithCluster("failover"), client.WithLoadBalance("roundrobin"))
+	if err != nil {
+		return nil, err
+	}
+	return &Consumer{Svc: svc}, nil
+}
+
+// Greet invokes the Greet RPC through the typed stub. Triple has a
+// code-generated stub, so it calls c.Svc.Greet directly - no reflective
+// conn.CallUnary, and the stub is built once (when the bean is constructed),
+// not on every call.
 func (c *Consumer) Greet(ctx context.Context, name string) (string, error) {
 	resp, err := c.Svc.Greet(ctx, &greet.GreetRequest{Name: name})
 	if err != nil {
@@ -55,28 +88,27 @@ func (c *Consumer) Greet(ctx context.Context, name string) (string, error) {
 	return resp.Greeting, nil
 }
 
-func main() {
-	// Register the Triple-generated GreetService stub as a bean (instead of
-	// rebuilding it on every call). StarterDubbo.RegisterReference wires the
-	// single global client (autowired by type) and the per-reference config
-	// under ${spring.dubbo.client.references.greet} into the stub constructor -
-	// a starter helper reusable for any stub. The stub bean is then autowired
-	// into Consumer below (business bean -> RPC stub -> client).
-	StarterDubbo.RegisterReference("greet", greet.NewGreetService)
-
-	// Consumer is not referenced by any other bean, so register it as a root
-	// object and grab the handle to drive the one-shot call from runTest.
-	svrBean := gs.Provide(&Consumer{}).Export(gs.As[gs.Rooter]())
-
+// Run runs once after all beans are wired, which is when the dubbo-go client
+// and the typed stub exist. The check itself still runs in the background: on
+// success it stops the process with SIGTERM, and that needs the signal handler
+// gs installs only after startup completes.
+func (c *Consumer) Run(ctx context.Context) error {
 	go func() {
 		time.Sleep(time.Millisecond * 500)
-		runTest(svrBean.Interface().(*Consumer))
+		runTest(c)
 	}()
+	return nil
+}
+
+func main() {
+	// Exporting Consumer as a gs.Runner makes its Run the one-shot check's
+	// entry point: gs calls it after every bean is wired, so the client
+	// exists when the check starts.
+	gs.Provide(NewConsumer).Export(gs.As[gs.Runner]())
 
 	// The consumer runs server-less: no HTTP server (disabled in
-	// consumer/conf/app.properties) and no Dubbo server (no ServiceRegister
-	// bean, so starter-dubbo's server condition never fires), so gs.Run() simply
-	// blocks until runTest sends SIGTERM.
+	// consumer/conf/app.properties) and no Dubbo server (no spring.dubbo.server.addr),
+	// so gs.Run() simply blocks until runTest sends SIGTERM.
 	gs.Run()
 }
 
@@ -84,7 +116,7 @@ func main() {
 // wiring, but it leaves the observability backends nearly empty (one span, one
 // log line, a counter of 1). Issuing a batch gives Prometheus a counter worth
 // graphing, Jaeger a handful of traces to browse, and Loki several structured
-// log lines to query - so the manual verification steps in the README show real
+// log lines to query — so the manual verification steps in the README show real
 // data, not a lone sample.
 const greetCalls = 20
 
@@ -96,7 +128,6 @@ const greetCalls = 20
 // scripts/smoke-test.sh.
 func runTest(c *Consumer) {
 	ctx := context.Background()
-
 	// Canonical call: deterministic payload the provider echoes back.
 	// scripts/smoke-test.sh asserts on the printed line below, so keep its
 	// wording stable.
@@ -111,7 +142,6 @@ func runTest(c *Consumer) {
 		log.Error(ctx, log.TagAppDef, fmt.Errorf("unexpected greet body: %q", resp), "unexpected greet body")
 		os.Exit(1)
 	}
-
 	// Batch of additional calls to give the observability backends real volume.
 	// Each call is a fresh trace (span "Greet"), bumps the provider's request
 	// counters, and emits a structured INFO log line that Promtail ships to Loki.
@@ -129,7 +159,6 @@ func runTest(c *Consumer) {
 		log.Info(ctx, log.TagAppDef, "greet ok", log.Int("i", i), log.String("body", got))
 	}
 	fmt.Printf("Sent %d greetings (1 canonical + %d batch)\n", greetCalls+1, greetCalls)
-
 	syscall.Kill(os.Getpid(), syscall.SIGTERM)
 }
 

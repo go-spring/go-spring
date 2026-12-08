@@ -253,3 +253,6 @@ func (b *tokenBucket) refund(now time.Time, cost, spend, rate, maxPermits float6
 		}
 	}
 }
+
+// Close is a no-op: the bucket's state is this value, reclaimed with it.
+func (*tokenBucket) Close() error { return nil }

@@ -39,7 +39,7 @@ import (
 
 // Service is the root bean holding the autowired client instance "load".
 type Service struct {
-	DB *gormcore.DB `autowire:"sqlserver.load"`
+	DB *gormcore.DB `autowire:"load"`
 }
 
 var (

@@ -127,10 +127,11 @@ func (o *OrderSaga) Run(ctx context.Context) error {
 
 ```properties
 # --- datasource (starter-gorm-mysql; provides the autowired *gorm.DB) --------
-spring.gorm.mysql.main.addr=127.0.0.1:3306
-spring.gorm.mysql.main.user=app
-spring.gorm.mysql.main.password=pass
-spring.gorm.mysql.main.db=demo
+spring.gorm.main.backend=mysql
+spring.gorm.main.addr=127.0.0.1:3306
+spring.gorm.main.user=app
+spring.gorm.main.password=pass
+spring.gorm.main.db=demo
 
 # --- Saga durable store (THIS starter's activation key) ----------------------
 # Must be exactly "gorm" for this Store to register
@@ -292,7 +293,7 @@ whatever context the Runner passes — check your collector after the §4.2 rest
 
 ### 4.4 AutoMigrate fail-fast drill
 
-Point `spring.gorm.mysql.main` at a database the user cannot DDL: the store bean fails at
+Point `spring.gorm.main` (backend=mysql) at a database the user cannot DDL: the store bean fails at
 construction (`auto-migrate transaction_logs failed`, tag `AppDef`) and startup aborts —
 misconfiguration surfaces at boot, not on the first saga.
 

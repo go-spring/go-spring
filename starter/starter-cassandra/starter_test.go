@@ -19,6 +19,7 @@ package StarterCassandra
 import (
 	"testing"
 
+	"go-spring.org/cloud/discovery"
 	"go-spring.org/spring/conf"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
@@ -51,4 +52,11 @@ func TestInstancesBind(t *testing.T) {
 	assert.That(t, c.CQLVersion).Equal("3.4.0")
 	assert.That(t, c.Consistency).Equal("one")
 	assert.That(t, c.Hosts).Equal([]string{"10.0.0.1"})
+}
+
+// TestContactTarget pins the diagnostic wording: discovery-routed entries name
+// the service (hosts is a leftover there), direct entries name the hosts.
+func TestContactTarget(t *testing.T) {
+	assert.String(t, contactTarget(Config{Hosts: []string{"a:9042", "b:9042"}})).Equal("cluster a:9042,b:9042")
+	assert.String(t, contactTarget(Config{Addressing: discovery.Addressing{ServiceName: "cassandra"}, Hosts: []string{"leftover"}})).Equal("service cassandra")
 }

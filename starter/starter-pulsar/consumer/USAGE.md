@@ -1,0 +1,121 @@
+# starter-pulsar consumer — Usage Reference
+
+Detailed reference for the inbound Pulsar starter. Overview:
+[README.md](README.md). Outbound side: [../producer](../producer).
+Connection keys, TLS and message mapping are shared with the producer through
+[../common](../common).
+
+**Activation**: importing the package and declaring at least one
+`spring.messaging.consumer.<name>` property. The module is
+`gs.Module(gs.OnProperty("spring.messaging.consumer"))`; only entries whose
+`backend` is `pulsar` are claimed. Each entry becomes one `gs.Server`. Each
+instance also registers a readiness/startup health indicator (named
+`pulsar-consumer:<name>`) by default; `health=false` opts out.
+
+## 1. Bean lifecycle
+
+```
+import _ "go-spring.org/starter-pulsar/consumer"
+  └─ gs.Module(OnProperty("spring.messaging.consumer")) fires
+        └─ conf.BindByBackend("${spring.messaging.consumer}", "pulsar")
+              └─ Provide(newConsumer, IndexArg name/config/driver/middleware)
+                   .Name(name).Export(As[gs.Server]())
+
+newConsumer
+  1. optional Driver bean — none → bundled DefaultDriver
+  2. d.CreateConsumerClient: ClientOptions (timeouts, auth, TLS) + pulsar.NewClient
+  3. common.Probe when ping=true; a failed probe closes the just-built client
+     and fails boot
+  4. build the inbound handle (observe → admission → handler); wrap the single
+     application handler with recover + optional middleware
+
+Run  — after the readiness signal, subscribe every topic under the shared
+       subscription, one receive loop per topic; Stop — cancel the loops, wait,
+       close every consumer and the client.
+```
+
+## 2. Delivery semantics
+
+Each receive loop blocks on `Consumer.Receive(ctx)` and handles one message at a
+time:
+
+1. The traffic propagator restores the load-test marker; the W3C trace context
+   is extracted from the message properties.
+2. The delivery runs through the inbound handle: observe → admission (rate
+   limit / bulkhead / fault) → handler.
+3. Success acks. A governance refusal or a handler error nacks, so Pulsar
+   redelivers the message according to the subscription's redelivery policy.
+   Bounding retries (or a dead-letter policy) is the subscription's job.
+
+The message mapping preserves Key, Payload, Headers and PublishTime; the topic
+the message came from is passed to the handler as the topic.
+
+All configured topics are subscribed under the required `group` as a shared
+subscription (competing consumers); a broadcast/exclusive subscription is not
+modelled.
+
+## 3. Configuration keys
+
+All keys live under `spring.messaging.consumer.<name>.`.
+
+### 3.1 Connection and probe
+
+| Key | Type | Default | Behavior |
+|---|---|---|---|
+| `backend` | string | — | **Required**, must be `pulsar`. |
+| `driver` | string | "" | Optional Driver bean name for this entry; empty = the single Driver bean by type (company bean or `DefaultDriver`). |
+| `url` | string | — | **Required**; Pulsar service URL, e.g. `pulsar://127.0.0.1:6650`. |
+| `operation-timeout` | duration | `30s` | Timeout for subscribing and looking up topics. |
+| `connection-timeout` | duration | `5s` | TCP connection budget. |
+| `token` | string | "" | JWT token, or a token file path when `token-from-file=true`. |
+| `token-from-file` | bool | false | Interpret `token` as a file path. |
+| `ping` | bool | false | Startup connectivity check: look up `health-check-topic` after the driver returns; failure closes the client and fails boot. |
+| `health-check-topic` | string | `persistent://public/default/__health_check` | Topic used by both the startup probe and the runtime health probe. |
+| `health` | bool | true | Contribute a readiness/startup indicator (`pulsar-consumer:<name>`, probe = `(*Consumer).Ping`). |
+
+### 3.2 TLS
+
+| Key | Type | Default | Behavior |
+|---|---|---|---|
+| `tls-trust-certs-file` | string | "" | PEM bundle of trusted CA certificates. |
+| `tls-cert-file` / `tls-key-file` | string | "" | mTLS client certificate pair; when both are set they are also wired as a TLS authentication provider. |
+| `tls-allow-insecure` | bool | false | Disable server certificate verification (never in production). |
+| `tls-validate-hostname` | bool | false | Verify the broker hostname against the certificate. |
+
+### 3.3 Consumer identity
+
+| Key | Type | Default | Behavior |
+|---|---|---|---|
+| `group` | string | — | **Required**; Pulsar subscription name applied to every topic (shared subscription, competing consumers). |
+| `topics` | list | — | **Required** (at least one); every topic is subscribed under the group, and the handler receives the originating topic. |
+
+## 4. Governance and observability
+
+- The service label is `pulsar:<url>` — exactly the `url` string. All consumer
+  instances over the same URL share limiter/breaker state.
+- Each delivery declares the operation (`messaging.system=pulsar`,
+  `messaging.operation=process`, topic as detail) and runs under the inbound
+  handle, which emits the span, duration metrics, active-request gauge and the
+  access log.
+- The access log tag is `pulsar.access`.
+
+## 5. Troubleshooting
+
+| Symptom | Likely cause | Fix |
+|---|---|---|
+| Boot fails `pulsar broker probe failed` | Unreachable broker or bad auth/TLS | Fix connectivity or credentials; the probe runs only with `ping=true`. |
+| Messages redelivered repeatedly | Handler keeps failing or admission keeps refusing | Fix the handler; tune limits; use the subscription's redelivery/dead-letter policy. |
+| No messages despite a running app | App never signalled readiness, or `topics` mismatch | Run `Run` only after the readiness signal; check the topic names. |
+| No traces/metrics | `starter-otel` not imported | The inbound handle rides the OTel globals. |
+
+## 6. Design Notes
+
+- Each instance registers a health indicator by default (`health=true`): name
+  `pulsar-consumer:<name>`, probe over `(*Consumer).Ping`. The SDK has no
+  connection ping, so Ping performs a partitioned-topic metadata lookup of
+  `health-check-topic` (a broker round trip), bounded by the caller's context
+  (one second when no deadline is supplied). The readiness + startup groups
+  come from the collector default (never liveness).
+- The client is package-private: the Consumer is the only entry.
+- A custom `Driver` replaces only consumer client assembly; governance stays one
+  step up, in the Consumer bean.

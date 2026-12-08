@@ -99,6 +99,7 @@ func (h *watcherHandle) stop() {
 // backend. The client is built eagerly so a missing ServiceAccount or bad
 // kubeconfig fails at startup.
 func newEndpointSliceDiscovery(cfg Config, obs discovery.Observer) (*endpointSliceDiscovery, error) {
+	StarterK8s.UseGoSpringLogging()
 	client, err := StarterK8s.NewClientset(cfg.Settings)
 	if err != nil {
 		return nil, err

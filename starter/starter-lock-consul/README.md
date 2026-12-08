@@ -84,9 +84,12 @@ All keys live under `spring.lock.<name>`; the entry declares
 | `scheme`           | `http`   | `http` or `https`. Auto-promoted to `https` when `tls.enabled=true` and left as `http`.|
 | `token`            | (empty)  | Consul ACL token used by the API client (distinct from the per-lock fencing token).    |
 | `ttl`              | `30s`    | Session TTL. Consul clamps to `[10s, 86400s]`; auto-renewed behind `api.Lock`.         |
+| `monitor-retries`  | `5`      | Leadership-monitor retries over transient consistency errors. `0` restores consul's default (Lost fires on the first error). |
+| `monitor-retry-time` | `2s`   | Delay between monitor retries. |
 | `key-prefix`       | `lock/`  | Prepended to every lock key so many apps can share a Consul cluster.                   |
-| `ping`             | `false`  | Startup probe: one catalog listing, fails boot when the agent is unreachable. Off by default so an agent that is not up yet does not block startup. |
-| `ping-timeout` | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake. |
+| `ping`             | `false`  | Startup probe: one catalog read — proves the agent is reachable and the token is valid, and nothing more. Off by default so an agent that is not up yet does not block startup. |
+| `ping-timeout` | `1500ms` | Budget of the `ping` startup probe: a single read. Raise it only for a genuinely slow agent. |
+| `health`           | `true`   | Contribute a `health.Indicator` bean for this instance (readiness/startup via starter-actuator). `false` keeps it out of the aggregated report. |
 | `tls.enabled`      | `false`  | Turn on TLS to the Consul agent.                                                       |
 | `tls.server-name`  | (empty)  | Overrides the server name checked against the presented certificate.                   |
 | `tls.ca-file`      | (empty)  | PEM bundle of CAs used to verify the agent's cert.                                     |
@@ -114,6 +117,9 @@ go e.Run(ctx)
 - Each instance owns its own `*consul/api.Client`, built from the bound `Config`.
 - Every `Acquire` / `TryAcquire` builds a fresh `*api.Lock` with the configured
   `SessionTTL`; Consul auto-renews the session while the handle is alive.
+- `renew-interval` does not apply: Consul renews at TTL/2 inside `api.Lock`, so a
+  positive per-call `lock.WithRenewInterval` is a no-op, while a negative one
+  (disable auto-renew) is rejected.
 - The `<-chan struct{}` returned by `api.Lock.Lock` is used verbatim as the
   handle's `Lost()` channel, so a session invalidation or agent partition is
   observable to the critical section.

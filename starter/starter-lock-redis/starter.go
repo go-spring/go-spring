@@ -57,6 +57,7 @@ func init() {
 		starter.Claims("${spring.lock}", "redis"),
 		starter.Config[Config](),
 	)
+
 	// Register one redis-backed Locker per instance whose `backend` names this
 	// starter. conf.BindByBackend scans the instances table first and binds
 	// ONLY the claimed subtrees, so another backend's entry is never validated
@@ -75,18 +76,11 @@ func init() {
 				gs.IndexArg(2, gs.TagArg(one.Client)),
 			).
 				Name(name).
-				Destroy(destroyLocker).
+				Destroy(lock.Locker.Close).
 				Caller(1)
 		}
 		return nil
 	})
-}
-
-// destroyLocker stops background renew goroutines. It never touches the
-// injected *gredis.Client — the redis starter owns that lifecycle. The bean is a
-// lock.Locker (possibly observe-wrapped); Close passes through the wrapper.
-func destroyLocker(l lock.Locker) error {
-	return l.Close()
 }
 
 // newLocker is the bean constructor behind the instance name: it builds the

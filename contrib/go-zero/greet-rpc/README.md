@@ -19,20 +19,12 @@ This is the RPC half of the go-zero examples. The HTTP/REST half — same
 next door in [`../greet-api`](../greet-api).
 
 This is a runnable example, **not** a reusable starter module. The
-`zrpc.RpcServer` → `gs.Server` adapter (including the etcd registration and the
-logx→go-spring log bridge) is not inlined here; it lives in the reusable
-[`starter-go-zero/zrpc`](../../../starter/experimental/starter-go-zero) module, which this
-example imports. The example only supplies a `ServiceRegister` bean.
-
-## Why zRPC, and why is there no etcd here for the REST sibling?
-
-Unlike the other framework examples (dubbo-go, kitex, kratos, goframe),
-go-zero has **no service discovery in its REST server** (`rest.Server`). The
-whole registry story exists only in **zRPC**. To demonstrate go-zero's real
-service governance we ship this zRPC-based example — a REST version would be
-a fake, hard-coded direct call. The sibling `greet-api/` therefore keeps the
-same Go-Spring wiring pattern but drops etcd, and calls the provider
-directly over HTTP.
+`zrpc.RpcServer` → `gs.Server` adapter is not inlined here; it lives in the
+reusable [`starter-go-zero/zrpc`](../../../starter/starter-go-zero) component,
+a plain library that registers no bean. This application exports the
+`gs.Server` itself (`provider/handler.go`), publishes into etcd through the
+`configure` callback and binds its service through the `ServiceRegister` it
+passes to `NewServer`.
 
 ## Topology
 
@@ -58,13 +50,13 @@ contrib/go-zero/greet-rpc/
 ├── idl/gen-code.sh         # regenerates idl/ stubs from idl/greet.proto via goctl
 ├── idl/greet.pb.go         # protoc-generated messages (DO NOT EDIT)
 ├── idl/greet_grpc.pb.go    # protoc-generated gRPC stubs (DO NOT EDIT)
-├── provider/handler.go     # GreetProvider, exported as a ServiceRegister bean
+├── provider/handler.go     # exports the zrpc server as gs.Server, publishes into etcd, binds GreetProvider
 ├── provider/main.go        # gs.Run(); long-lived, registers into etcd
 ├── consumer/main.go        # discovers the provider via etcd, calls it and asserts, then exits
-├── conf/app.properties     # provider configuration (incl. observability)
+├── conf/app.properties     # provider configuration (${spring.go-zero.zrpc.server})
 ├── docker-compose.yml      # etcd + observability backends (prometheus/jaeger/loki/promtail)
 ├── docker/                 # prometheus.yml + promtail-config.yml
-└── scripts/smoke-test.sh   # smoke test: bring up etcd+backends+provider, run consumer, assert, tear down
+└── scripts/smoke-test.sh   # smoke test: bring up etcd+provider, run consumer, assert, tear down
 ```
 
 ## How it was generated
@@ -92,10 +84,10 @@ provider/consumer.
 | Concern         | Stock go-zero zRPC scaffold                | Go-Spring version (zRPC + etcd)                                                     |
 | --------------- | ------------------------------------------ | ----------------------------------------------------------------------------------- |
 | Startup         | `server.Start()` blocks in `main()`        | starter's `ZrpcServer` implements `gs.Server`; `gs.Run()` drives Run/Stop           |
-| Handler wiring  | `server.RegisterGreetServer(srv, logic)`   | `gs.Provide(func() gozerozrpc.ServiceRegister { return greet.RegisterGreetServer(...) })` |
-| Server enable   | always on                                  | conditional on a `ServiceRegister` bean via `gs.OnBean`                             |
-| Listen addr     | hard-coded YAML                            | `${spring.go-zero.zrpc.server.listen-on}` from `conf/app.properties`                |
-| Registration    | zrpc.RpcServerConf inline in main          | Config struct bound from `${spring.go-zero.zrpc.server}` prefix                     |
+| Handler wiring  | `server.RegisterGreetServer(srv, logic)`   | the app's `ServiceRegister`, passed to the component's `NewServer`          |
+| Server enable   | always on                                  | gated on `addr` via `gs.OnProperty`                                             |
+| Listen addr     | hard-coded YAML                            | `${spring.go-zero.zrpc.server.addr}` from `conf/app.properties`                   |
+| Registration    | zrpc.RpcServerConf inline in main          | the app sets `conf.Etcd` in the `configure` callback when `gozero.provider.registry` is set |
 | Shutdown        | process-owned                              | graceful shutdown by Go-Spring (SIGTERM → `Stop()`, deregisters from etcd)          |
 
 The adapter in `starter-go-zero/zrpc` is the crux: `zrpc.RpcServer.Start()`
@@ -110,65 +102,45 @@ to Go-Spring's shutdown.
 # Disable the built-in HTTP server; the provider exposes only zRPC.
 spring.http.server.enabled=false
 
-# zRPC bind address; read by starter-go-zero/zrpc via the ${spring.go-zero.zrpc.server} prefix.
-spring.go-zero.zrpc.server.listen-on=0.0.0.0:8081
+# zRPC bind address; read by starter-go-zero/zrpc via the
+# ${spring.go-zero.zrpc.server} prefix. Addr is required: the server bean is
+# gated on it.
+spring.go-zero.zrpc.server.name=greet-rpc
+spring.go-zero.zrpc.server.addr=0.0.0.0:8081
 
-# etcd registry address + key; matches docker-compose.yml.
-spring.go-zero.zrpc.server.etcd.addr=127.0.0.1:2379
-spring.go-zero.zrpc.server.etcd.key=greet.rpc
-
-# Observability (provider-only). See the Observability section below.
-spring.go-zero.zrpc.server.tracing.endpoint=127.0.0.1:4317
-spring.go-zero.zrpc.server.metrics.port=6060
-spring.go-zero.zrpc.server.log.level=info
+# etcd registry address + key; read by the provider itself and passed to
+# zrpc's native EtcdConf through the configure callback. Matches
+# docker-compose.yml. Leave the address empty for a plain direct-connect server.
+gozero.provider.registry=127.0.0.1:2379
+gozero.provider.key=greet.rpc
 ```
 
 ## Observability
 
-Unlike the dubbo-go examples — where `starter-dubbo` hand-wires OTel and
-Prometheus — go-zero ships all three pillars natively. `zrpc.MustNewServer`
-calls `service.ServiceConf.SetUp()` internally (the same code path
-`rest.MustNewServer` uses next door in `greet-api`), which starts the tracing
-agent, the metrics DevServer and logx; the zrpc server's default interceptors
-(trace / prometheus / stat / log) then instrument every RPC. **We write no
-OpenTelemetry/Prometheus code** — the starter's `ZrpcServer` only populates the
-`ServiceConf` fields from `conf/app.properties`.
+`starter-go-zero/zrpc` ships no observability and no logx bridge: it builds a
+bare `zrpc.RpcServer`, and this example no longer configures the three pillars
+(the former `spring.go-zero.zrpc.server.{tracing,metrics,log}.*` keys are
+gone). go-zero still wires them natively inside `zrpc.MustNewServer` via
+`service.ServiceConf.SetUp()` — an application that means them fills the
+`zrpc.RpcServerConf` (`Telemetry`, `DevServer`, `Log`) through the `configure`
+callback it passes to `NewServer`; nothing is written here.
 
-| Pillar  | go-zero field           | Backend (docker-compose.yml)               |
-| ------- | ----------------------- | ------------------------------------------ |
-| Tracing | `ServiceConf.Telemetry` | Jaeger via OTLP/gRPC (:4317, UI 16686)     |
-| Metrics | `ServiceConf.DevServer` | Prometheus scrapes :6060/metrics (UI 9099) |
-| Logging | `ServiceConf.Log` (logx) → `logx.SetWriter` → go-spring `log` | JSON files → Promtail → Loki (:3100) |
-
-Only the **provider** is instrumented; the consumer is a raw zrpc client.
-zrpc's prometheus interceptor uses the **`rpc_server_requests_*`** metric
-family (not the `http_server_requests_*` family that `rest.Server` exposes in
-the sibling `greet-api`). Logs no longer land in go-zero's own `.log` files:
-the starter (`starter-go-zero/zrpc`) installs a `logx.Writer` via `logx.SetWriter`, so every
-framework log line is forwarded into go-spring's `log` module and written by
-the root `FileLogger` (Promtail → Loki) alongside the business logs. Trace
-correlation still travels: `logx.WithContext(ctx)` injects trace/span as
-`LogField`s and the bridge forwards them as structured fields.
-
-Bring up etcd + the backends and run the instrumented smoke test:
-
-```bash
-docker compose up -d
-bash scripts/smoke-test.sh   # asserts /metrics serves rpc_server_requests_*
-```
-
-Manual verification while the provider is running and after a request:
-
-- **Metrics**: Prometheus UI at http://127.0.0.1:9099 — query `rpc_server_requests_duration_ms_count`.
-- **Traces**: Jaeger UI at http://127.0.0.1:16686 — pick service `greet-rpc`.
-- **Logs**: `curl -s 'http://127.0.0.1:3100/loki/api/v1/query_range?query=%7Bjob%3D%22greet-rpc%22%7D'`.
+The only sink kept is go-spring's root `FileLogger`: the application's own
+go-spring log lines are written as JSON to `logs/provider.log` (create the
+`logs/` directory first; `scripts/smoke-test.sh` does). go-zero's logx keeps
+its default console writer. `docker-compose.yml` still carries the Jaeger,
+Prometheus, Loki and Promtail services for an application that fills the
+`RpcServerConf` in; nothing is exported to them by this example as shipped, and the
+smoke test no longer asserts on `/metrics`.
 
 ## Run
 
-Bring up the registry first:
+Bring up the registry first (and create the log directory the root
+`FileLogger` writes to):
 
 ```bash
 docker compose up -d      # or docker-compose up -d
+mkdir -p logs
 ```
 
 Terminal A — start the provider (long-lived, registers into etcd):

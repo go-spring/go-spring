@@ -25,13 +25,13 @@ Serve an application-provided web engine through the Go-Spring server lifecycle.
 
 | Starter | Underlying library | Notes |
 | --- | --- | --- |
-| `starter-gin` | [gin-gonic/gin](https://github.com/gin-gonic/gin) | Serves a `*gin.Engine` bean |
-| `starter-echo` | [labstack/echo](https://github.com/labstack/echo) | Serves a `*echo.Echo` bean |
+| `starter-gin` | [gin-gonic/gin](https://github.com/gin-gonic/gin) | Plain library: builds a `gs.Server` around a `*gin.Engine`; the app exports it and mounts routes via `RouterRegister` |
+| `starter-echo` | [labstack/echo](https://github.com/labstack/echo) | Plain library: builds a `gs.Server` around an `*echo.Echo`; the app exports it and mounts routes via `RouterRegister` |
 | `starter-http-server` | Go `net/http` | Security middleware kit (`Authenticate` / `Authorize` / `CORS` / `CSRF`) for the framework-built-in stdlib HTTP server |
-| `starter-hertz` | [CloudWeGo Hertz](https://github.com/cloudwego/hertz) | Serves a Hertz HTTP server |
-| `starter-go-zero/rest` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | Serves a go-zero `rest.Server` via a `HandlerRegister` bean |
-| `starter-goframe/http` | [gogf/gf](https://github.com/gogf/gf) | Serves a goframe `*ghttp.Server` (also ships a `/tcp` raw-TCP sub-package) |
-| `starter-kratos/http` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | Serves a kratos HTTP transport server |
+| `starter-hertz` | [CloudWeGo Hertz](https://github.com/cloudwego/hertz) | Plain library: builds a `gs.Server` around a `*server.Hertz`; the app exports it and mounts routes via `RouterRegister` |
+| `starter-go-zero/rest` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | Plain library: `NewServer(cfg, register, configure ...func(*rest.RestConf))` |
+| `starter-goframe/http` | [gogf/gf](https://github.com/gogf/gf) | Plain library around a goframe `*ghttp.Server` (also ships a `/tcp` raw-TCP sub-package) |
+| `starter-kratos/http` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | Plain library: `NewServer(cfg, register, ...kratos.Option)` |
 
 ## HTTP Client
 
@@ -73,31 +73,32 @@ only the per-center `Registry`.
 
 ## RPC Frameworks
 
-Register a service and let the starter handle listener/server setup, lifecycle,
-and graceful shutdown.
+Plain server libraries: `NewServer(cfg, register, native options...)` returns a
+`gs.Server`; the application exports it and registers services on the native
+handle. No middleware, registry wiring or governance — use the framework's own.
 
 | Starter | Underlying library | Notes |
 | --- | --- | --- |
-| `starter-grpc` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | Lightweight gRPC server wrapper |
-| `starter-kitex` | [cloudwego/kitex](https://github.com/cloudwego/kitex) | Server wrapper with optional etcd registration |
-| `starter-thrift` | [Apache Thrift](https://thrift.apache.org/) | `TSimpleServer` wrapper for a `TProcessor` bean |
-| `starter-trpc` | [trpc-group/trpc-go](https://github.com/trpc-group/trpc-go) | Server wrapper configured via properties (no `trpc_go.yaml`), direct-connect |
-| `starter-dubbo` | [dubbo-go/v3](https://pkg.go.dev/dubbo.apache.org/dubbo-go/v3) | Full server + client with registry-based discovery |
-| `starter-go-zero/zrpc` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | zrpc gRPC server via a `ServiceRegister` bean, with optional etcd registration |
-| `starter-goframe/grpc` | [gogf/gf](https://github.com/gogf/gf) | goframe gRPC server (`grpcx.GrpcServer`) |
-| `starter-kratos/grpc` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | kratos gRPC transport server, with etcd registration |
+| `starter-grpc-server` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | Plain library: `NewServer(cfg, register, ...grpc.ServerOption)` |
+| `starter-kitex` | [cloudwego/kitex](https://github.com/cloudwego/kitex) | Plain library: `NewServer(cfg, register, ...server.Option)` — registry via native options |
+| `starter-thrift` | [Apache Thrift](https://thrift.apache.org/) | Plain library: `NewServer(cfg, processor)` around `TSimpleServer` |
+| `starter-trpc` | [trpc-group/trpc-go](https://github.com/trpc-group/trpc-go) | Plain library: `NewServer(cfg, register)`, no `trpc_go.yaml` |
+| `starter-dubbo` | [dubbo-go/v3](https://pkg.go.dev/dubbo.apache.org/dubbo-go/v3) | Plain library: server only, `NewServer(cfg, register, ...dubbo.InstanceOption)`; no client wrapper |
+| `starter-go-zero/zrpc` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | Plain library: `NewServer(cfg, register, configure ...func(*zrpc.RpcServerConf))` |
+| `starter-goframe/grpc` | [gogf/gf](https://github.com/gogf/gf) | Plain library around `grpcx.GrpcServer` |
+| `starter-kratos/grpc` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | Plain library: `NewServer(cfg, register, ...kratos.Option)` |
 
 ## WebSocket
 
-Contribute a configured upgrader/accept-options bean; you mount routes onto an
-HTTP server the application already runs (no own port).
+Framework-owned WebSocket transports. For a plain library such as
+gorilla/websocket or coder/websocket there is no starter: build the upgrader in
+your own `gs.Provide` and mount routes onto an HTTP server the application
+already runs.
 
 | Starter | Underlying library | Notes |
 | --- | --- | --- |
-| `starter-websocket-gorilla` | [gorilla/websocket](https://github.com/gorilla/websocket) | WebSocket upgrade capability (`backend=gorilla`) |
-| `starter-websocket-coder` | [coder/websocket](https://github.com/coder/websocket) | WebSocket upgrade capability (`backend=coder`) |
-| `starter-goframe/ws` | [gogf/gf](https://github.com/gogf/gf) | WebSocket upgrade served on a `*ghttp.Server` |
-| `starter-kratos/ws` | [tx7do/kratos-transport](https://github.com/tx7do/kratos-transport) | kratos WebSocket transport server |
+| `starter-goframe/ws` | [gogf/gf](https://github.com/gogf/gf) | Plain library: WebSocket upgrade on a `*ghttp.Server` |
+| `starter-kratos/ws` | [tx7do/kratos-transport](https://github.com/tx7do/kratos-transport) | Plain library: kratos WebSocket transport |
 
 ## Databases
 

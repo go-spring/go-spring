@@ -1,4 +1,4 @@
-// Package goframetcpsvr also holds the per-connection handler. This mirrors
+// Package goframe_tcpsvr also holds the per-connection handler. This mirrors
 // wssvr: the connection loop lives in the server package (there is no
 // controller matrix in api/controller), so the frame codec and dispatch are
 // self-contained here.
@@ -16,8 +16,8 @@ func init() {
 }
 
 // GS_PROJECT_NAMETCPController owns the per-connection dispatch loop. It maps
-// pb.Frame requests to protocol-agnostic business entrypoints; the outer server
-// only drives the accept loop and the middleware chain.
+// pb.Frame requests to protocol-agnostic business entrypoints; the server only
+// drives the accept loop and hands it each connection.
 type GS_PROJECT_NAMETCPController struct{}
 
 // Serve reads one frame at a time and echoes it back until the peer closes the

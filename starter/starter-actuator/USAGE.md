@@ -52,7 +52,7 @@ import (
 
     "go-spring.org/spring/gs"
     _ "go-spring.org/starter-actuator"
-    _ "go-spring.org/starter-echo"
+    StarterEcho "go-spring.org/starter-echo"
     _ "go-spring.org/starter-otel"
 )
 
@@ -113,25 +113,32 @@ import (
     "go-spring.org/spring/gs"
 
     healthpkg "demo/health"
-    "go-spring.org/starter-echo"
+    StarterEcho "go-spring.org/starter-echo"
 )
 
 func init() {
-    gs.Provide(func() StarterEcho.RouterRegister {
-        return func(e *echo.Echo) {
-            e.GET("/orders/:id", func(c echo.Context) error {
-                return c.JSON(http.StatusOK, map[string]string{"id": c.Param("id")})
-            })
-            // Drill hooks (§3): flip the demo indicators from outside.
-            e.POST("/admin/dep/:state", func(c echo.Context) error {
-                healthpkg.DepDown.Store(c.Param("state") == "down")
-                return c.NoContent(http.StatusOK)
-            })
-            e.POST("/admin/cache/:state", func(c echo.Context) error {
-                healthpkg.CacheDown.Store(c.Param("state") == "down")
-                return c.NoContent(http.StatusOK)
-            })
-        }
+    gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
+        Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.echo.server.addr"))
+}
+
+// NewServer builds the echo server from ${spring.echo.server} and mounts routes.
+func NewServer(cfg StarterEcho.Config) (*StarterEcho.Server, error) {
+    return StarterEcho.NewServer(cfg, routes)
+}
+
+// routes owns the whole engine: application middleware first, then routes.
+func routes(e *echo.Echo) {
+    e.GET("/orders/:id", func(c echo.Context) error {
+        return c.JSON(http.StatusOK, map[string]string{"id": c.Param("id")})
+    })
+    // Drill hooks (§3): flip the demo indicators from outside.
+    e.POST("/admin/dep/:state", func(c echo.Context) error {
+        healthpkg.DepDown.Store(c.Param("state") == "down")
+        return c.NoContent(http.StatusOK)
+    })
+    e.POST("/admin/cache/:state", func(c echo.Context) error {
+        healthpkg.CacheDown.Store(c.Param("state") == "down")
+        return c.NoContent(http.StatusOK)
     })
 }
 ```

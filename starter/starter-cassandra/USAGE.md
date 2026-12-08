@@ -1,7 +1,7 @@
 # starter-cassandra Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
-against the starter source (`starter.go`, `config.go`, `client.go`, `driver.go`, `observe.go`,
+against the starter source (`starter.go`, `config.go`, `client.go`, `driver.go`,
 `health.go`) and the runnable [example/](example/) (self-asserting smoke via
 `example/check.sh`) — file:line spot-checks in brackets below. **CQL semantics and the gocql API
 are [gocql's own documentation](https://pkg.go.dev/github.com/gocql/gocql)** (ScyllaDB speaks the
@@ -72,9 +72,9 @@ import (
 
 type Service struct {
     // Always the wrapper type *StarterCassandra.Client. The raw
-    // *gocql.Session is package-private; Query/Bind return the guarded
-    // wrapper, batches run through the executor too, and the remaining
-    // session methods (Close, NewBatch, ...) are delegated explicitly.
+    // *gocql.Session is package-private; Query/Bind and NewBatch return the
+    // guarded wrappers, and the remaining session methods (Close,
+    // SetConsistency, ...) are delegated explicitly.
     Main *StarterCassandra.Client `autowire:"a"`
     Raw  *StarterCassandra.Client `autowire:"b"` // second instance, same cluster
 }
@@ -90,7 +90,7 @@ func (s *Service) Run(ctx context.Context) error {
     // (§2.3) — Scan/Iter/ScanCAS/MapScan... all route through the executor.
     var msg string
     return s.Main.Query("SELECT message FROM demo.greetings WHERE id = 1").
-        WithContext(ctx).Scan(&msg)
+        Scan(ctx, &msg)
 }
 ```
 
@@ -187,45 +187,56 @@ the query object itself: `Client.Query`/`Client.Bind` mirror the raw session met
 return a guarded `*Query` builder [query.go] whose execution methods run through a per-query
 chain — guarded layer (`GuardQuery`, builds the identity and runs the executor) over raw
 adapter (`RawQuery`, executes the builder's current statement). `Client.Exec` is a
-thin alias over that builder (kept for callers written against the earlier opt-in helper).
+thin alias over that builder (`Query(stmt, values...).Exec(ctx)` as a shortcut).
 Every statement execution method — `Exec`, `Iter`, `Scan`, `ScanCAS`, `MapScan`, `MapScanCAS` —
-is guarded+declared with no opt-in at the call site; a custom layer may wrap the builder's
-embedded `InnerQuery` head to change what a statement does:
+is guarded+declared with no opt-in at the call site. A driver customizes execution through
+`Client.SetQueryWrapper` / `Client.SetBatchWrapper` after the client is assembled: each wrapper
+receives the default chain head and must return a layer that delegates down to it, so the
+executor still runs underneath.
 
-`Client.Exec(ctx, stmt, values...)` / `Client.Query(...).Exec()` [client.go, query.go]:
+`Client.Exec(ctx, stmt, values...)` / `Client.Query(...).Exec(ctx)` [client.go, query.go]:
 
-1. `GuardQuery` builds the statement's identity (`operation`, [observe.go]): span name `exec`,
+1. `GuardQuery` builds the statement's identity (`chain.DBOp`): span name `exec`,
    the `db.system`/`db.operation` labels, and the bounded `db.statement` detail (truncated to
    512 bytes). The operation is passed **explicitly** to the executor, not carried on the ctx.
 2. `GuardQuery` then asks the governance executor for a permit — limiter/
-   breaker scoped to the service label `cassandra:<hosts[0]>` (per instance, keyed on the
-   FIRST host only [client.go]). On rejection the statement is **never attempted**.
+   breaker scoped to the service label `cassandra:<service-name>` when the entry
+   resolves through discovery, otherwise `cassandra:<hosts[0]>` (per instance
+   [client.go]). On rejection the statement is **never attempted**.
    The resilience manager is required — the container always supplies it, so a client is
    never assembled without governance: there is no unmanaged/observe-only fallback.
-3. The raw session's `Query(stmt, values...).WithContext(ctx).Exec()` runs (via the wrapper's
-   private `*gocql.Query`) — full gocql semantics
-   (prepared-statement caching, retries per gocql's config, default consistency from the
-   instance config).
+3. The driver statement executes with the call's ctx (via the wrapper's private
+   `*gocql.Query`) — prepared-statement caching and the instance's default consistency; the
+   driver's own retry policy is left unset, because retries belong to the governance layer.
 4. Once the call returns, the resilience layer — the single emitter on the chain — records the
    call-level duration histogram, emits the attempt-level `db.client.attempt.duration` per try,
    balances the in-flight gauge, ends the span, and writes the access-log line (ok/error status;
    errors keep gocql's error verbatim — there is no nil-as-success carve-out here, unlike
    No-op span/metric without starter-otel's globals; the access log always emits.
 
-Batches (`ExecuteBatch`/`ExecuteBatchCAS`/`MapExecuteBatchCAS`) ride the same executor as one
-governed call: op `batch`, empty statement (a batch is several statements and gocql does not
-expose them), the per-round context staged on a copy of the batch (gocql's batch signatures carry
-no ctx — call `Batch.WithContext` to set one). The wrapper's configurators (`Consistency`,
-`PageSize`, `Idempotent`, `Bind`, `WithContext`, ...) each return the wrapper, so a chained
-statement stays guarded; `Query.Raw()` hands back the driver statement for anything not
-forwarded (ungoverned).
+Batches (`Client.NewBatch(...).Query(...).Exec(ctx)` / `ExecCAS` / `MapExecCAS`) ride the same
+executor as one governed call: op `batch`, empty statement (a batch is several statements and no
+single text identifies it), the per-round context staged on a copy of the driver batch. The
+batch is a curated handle like `Query`: its driver batch is private, its configurators
+(`Consistency`, `SerialConsistency`, `WithTimestamp`) each return the wrapper, and a custom
+layer is configured once on the client (`Client.SetBatchWrapper`, a
+`func(InnerBatch) InnerBatch`) and applied to every batch chain that client assembles — the
+chain itself is private and cannot be replaced afterwards. The wrapper's configurators (`Consistency`,
+`SerialConsistency`, `PageSize`, `PageState`, `WithTimestamp`, `Idempotent`) each return the
+wrapper, so a chained statement stays guarded. Nothing beyond that curated set is forwarded and
+the driver statement is private: there is no ungoverned escape hatch.
 
-What is still NOT covered: `Iter` paging beyond the first page — the guard bounds the
-statement execution; subsequent page fetches happen inside the returned `*gocql.Iter` (the same
-statement-level fidelity as the database/sql starters, and of the iterator `ExecuteBatchCAS`
-returns), and `Iter`'s own error surfaces on Scan/Close because gocql exposes no way to read
-it earlier. Consequence: reads, writes and batches all get breaker/limiter/metrics/access-log
-as long as they start from `Client.Query`/`Client.Bind`/`Client.Exec`/`Client.ExecuteBatch`.
+`Iter` returns `(*Iterator, error)`: the first page goes through the chain like any statement,
+and the iterator fetches every further page as its OWN chain call — gocql's auto-paging is
+switched off (`PageState`), so no page issues an ungoverned background request. Paging is
+therefore fully covered: one limiter charge, breaker sample, retry (page reads are idempotent),
+timeout and span/metrics per page. A governance rejection of the first page yields a nil
+iterator plus the error; a later page's failure surfaces from `Scan` (false) and `Close`. The
+`*Iterator` surface is `Scan`/`Close`/`Columns`/`NumRows`, and the ctx given to `Iter` governs
+the whole stream. The iterator `ExecCAS` returns remains a raw driver page: CAS is a single
+response, not a stream.
+Reads, writes and batches all get breaker/limiter/metrics/access-log as long as they start from
+`Client.Query`/`Client.Bind`/`Client.Exec`/`Client.NewBatch`.
 
 Layer order on `Exec` (outside-in): fault injector (`clientfault.Manager.WrapClientExecutor` over the executor the
 injected manager resolves) → resilience emitter (`resilience.WrapClientExecutor`: the statement's
@@ -261,7 +272,14 @@ absolute-property starter-Pool rule. There is no `backend` discriminator.
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `driver` | string | `?` | Names the Driver bean for this instance. `?`/empty → the single Driver bean by type (bundled `DefaultDriver` when none is provided); a name that matches no bean fails startup. | Typo → boot error. |
-| `hosts` | list | — | Initial contact points; entries may carry `:port` (default port 9042); the driver discovers the rest of the cluster from these. Required (expr `len($) > 0`, config.go:41). | Missing/empty → bind validation error at boot. |
+| `service-name` | string | `""` | Routes the entry through in-process service discovery: resolved at construction into the session's contact points (disabled endpoints skipped); gocql then owns topology from gossip. This is seed resolution, not load balancing: direct-mode contact points are fixed at construction and node churn is the ring's business; a changing entry address is proxy mode's job. There the entry is re-resolved on every topology refresh. Mesh mode ignores it (the sidecar owns discovery). | Set alongside a discovery backend that does not exist, or resolving no eligible endpoint → boot error. |
+| `discovery` | string | `""` | Bean name of the discovery backend that resolves `service-name` (registered by a discovery starter, e.g. `static`). Required when `service-name` is set; there is no family-wide fallback. | `service-name` set without it → boot error. |
+| `scheme` | string | `""` | Narrows discovery to endpoints of one transport scheme (e.g. `tls`). Only consulted when `service-name` is set. | Scheme matches no endpoint → resolves empty → boot error. |
+| `hosts` | list | — | Initial contact points; entries may carry `:port` (a missing port uses `port`); the driver discovers the rest of the cluster from these. Required unless `service-name` is set (with both, discovery wins and `hosts` is ignored with a warning; in mesh mode the reverse). | Neither source set → bind validation error at boot. |
+| `port` | int | `9042` | Port for entries that omit one, in both `hosts` and the proxy entry; handed to gocql's `ClusterConfig.Port`. An explicit `host:port` always wins. | Outside 1..65535 → bind error. |
+| `proxy` | bool | `false` | Declares that the single contact point is a proxy (VIP/gateway/Stargate), not a node: every address gocql discovers through gossip is rewritten to it. Static, never changes at runtime. Exactly one contact point is required — one `hosts` entry or one resolved endpoint. The entry is re-resolved on every topology refresh — a discovery snapshot read, or a DNS name through the `proxy-dns-ttl` cache (no per-host lookup fan-out) — so a runtime change converges without rebuilding the session. |
+| `proxy-dns-ttl` | duration | `30s` | TTL of a resolved proxy NAME; bounds both DNS load per refresh and how fast a DNS switch converges. The discovery source is not cached here — its freshness belongs to the backend. `0` disables caching (re-resolve on every translation). | Negative → bind error. |
+| `proxy-resolve-timeout` | duration | `1s` | Budget of one proxy-entry resolution (DNS lookup or discovery snapshot read). Runs on gocql's topology refresh, never on the statement path. | `0` or negative → bind error. | More than one contact point in proxy mode → boot error. |
 | `keyspace` | string | — | Default keyspace for the session. Leave empty to connect without one (e.g. to run `CREATE KEYSPACE` first). | Wrong name → every keyed statement errors "Keyspace … does not exist". |
 | `username` / `password` | string | — | Both set → `gocql.PasswordAuthenticator` (driver.go:74-76); both empty → no auth. ⚠ Pairing enforced: exactly one set → boot error "username and password must be set together" (starter.go:77-79). | Only one set → boot error. |
 | `consistency` | string | `local-quorum` | Default consistency for the session; exact-match enum `any\|one\|two\|three\|quorum\|all\|local-quorum\|each-quorum\|local-one` (driver.go:99-120). No kebab/camel variants. | Typo → boot error naming the wanted set. |
@@ -281,14 +299,14 @@ absolute-property starter-Pool rule. There is no `backend` discriminator.
 
 There are no observability config keys in this starter — instrumentation is always on.
 No `otel.*` keys exist either (unlike starter-redigo): the emitted signals ride the OTel
-globals directly; import starter-otel or spans/metrics are no-ops. No service-discovery keys
-either — no `service-name`, no `scheme`, no `discovery`.
+globals directly; import starter-otel or spans/metrics are no-ops. Address-source keys are
+in §3.1 (`service-name` / `discovery` / `scheme` / `proxy`), not here.
 
 ### 3.3 Metrics / log field reference (declared by Exec, emitted by the resilience layer)
 
 - Metrics: `db.client.operation.duration` (histogram, seconds) and `db.client.attempt.duration`
   (histogram, seconds, one per downstream try), plus `db.client.active_requests` (UpDownCounter)
-  — attributes `db.system=cassandra`, `db.operation`, `status` (declared in observe.go; the
+  — attributes `db.system=cassandra`, `db.operation`, `status` (declared by the guarded layer; the
   emitter appends `status` and the `resilience.client.calls` counter).
 - Access log: tag `_app_cassandra_access` (`log.RegisterAppTag("cassandra","access")`),
   one record per Exec at the resilience layer's levels: error → Warn; success with the
@@ -317,10 +335,10 @@ grep _app_cassandra_access app.log | tail -1
 curl -s :9370/metrics | grep db.client   # call/attempt histograms + active_requests
 ```
 
-Then confirm the batch path: run a `NewBatch`/`ExecuteBatch` and see a line with
-`db.operation=batch` and an empty `db.statement`. What stays outside the guard: page fetches
-inside a returned `*gocql.Iter`, and anything reached through `Query.Raw()` — no new access-log
-line, no metric delta, no span (those paths are undeclared by design, §2.3).
+Then confirm the batch path: run a `NewBatch(...).Exec(ctx)` and see a line with
+`db.operation=batch` and an empty `db.statement`. A paged scan (`Iter` with `PageSize` small
+enough to cross pages) emits one access-log line, one span and one metric sample PER PAGE —
+every page is a governed call (§2.3).
 
 ### 4.3 Fault / resilience drill (needs governance: a configured rules source)
 
@@ -350,24 +368,25 @@ docker stop cassandra-example && go run .   # with the instance's ping=true
 | Boot fails "unknown consistency" | Typo in `consistency`; enum is exact-match | Use one of the nine listed values [driver.go:120]. |
 | No spans/metrics from Exec | starter-otel not imported | The emitted signals ride the OTel globals; import starter-otel (access log still emits). |
 | No access-log lines at all | The logger's level filter drops Debug/Info, or the `_app_cassandra_access` tag is filtered | Check the logger's level and its tag filter for `_app_cassandra_access`. |
-| Breaker/limiter never triggers | The call went through `Query.Raw()` (or a `*gocql.Session` obtained elsewhere), which bypasses the wrapper | Start statements and batches from `Client.Query`/`Client.Bind`/`Client.Exec`/`Client.ExecuteBatch` (§2.3). |
-| Two instances share one breaker unexpectedly | Service label is `cassandra:<hosts[0]>` [client.go:101] | By design (multi-seed configs collapse to the first host); split contact lists if isolation is needed. |
+| Breaker/limiter never triggers | The call went through a `*gocql.Session` obtained elsewhere, which bypasses the wrapper (the wrapper's driver statement is private) | Start statements and batches from `Client.Query`/`Client.Bind`/`Client.Exec`/`Client.NewBatch` (§2.3). |
+| Two instances share one breaker unexpectedly | Service label is `cassandra:<hosts[0]>` (or `cassandra:<service-name>`) [client.go] | By design (multi-seed configs collapse to the first host; discovery-routed entries share the service name); split contact lists or use distinct service names if isolation is needed. |
 | Health DOWN though Exec works | Probe scans system.local with the indicator ctx; check permissions/timeout | Inspect the component error body in /readiness. |
 
 ## 6. Design Health
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 13 instance keys + tls group (6) |
-| Required | 1 (`hosts`) |
+| Config keys | 20 instance keys + tls group (6) |
+| Required | 0 fixed — at least one of `hosts` / `service-name` |
 | Quickstart external deps | 1 (Cassandra) |
 | "Watch out" entries | 4 |
 
 Design suspects (audit ledger — kept from the previous audit, still true):
 
-- ~~Only `Exec` is guarded/observed~~ Fixed: the guarded `*Query` wrapper covers the normal
-  statement path (§2.3); batches and deep `Iter` paging remain outside the guard.
-- Service label uses `hosts[0]` only, so multi-seed configs share one resilience bucket keyed
-  on the first host.
+- ~~Only `Exec` is guarded/observed~~ Fixed: the guarded `*Query` and `*Batch` wrappers cover
+  the normal statement and batch paths (§2.3), and `Iter` pages through governed calls — every
+  page is its own limiter/breaker/retry/timeout/observe unit.
+- Service label uses `service-name` when set, else `hosts[0]`: multi-seed configs share one
+  resilience bucket keyed on the first host, discovery-routed entries on the service name.
 - Health indicator is per instance (`health=false` opts out); the startup probe is opt-in
   (`ping=true`) — the `health`/`ping` pair replaces redigo's `health.enabled`/`startup-ping`.

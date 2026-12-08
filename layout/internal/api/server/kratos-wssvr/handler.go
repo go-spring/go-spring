@@ -1,59 +1,35 @@
-// Package kratoswssvr wires kratos-WebSocket connection handlers into a single
-// controller and holds the connection-loop logic. It uses the payload types
-// from idl/kratos-ws/pb to decode envelope frames.
+// Package kratos_wssvr wires kratos-WebSocket message handlers into a single
+// controller. WebSocket is message-typed, not RPC-typed: a NetMessageType
+// constant selects the handler and the payload type is agreed out of band.
 package kratos_wssvr
 
 import (
 	"GS_PROJECT_MODULE/idl/kratos-ws/pb"
-	"encoding/json"
 
-	"github.com/gorilla/websocket"
-	"go-spring.org/spring/gs"
+	kws "github.com/tx7do/kratos-transport/transport/websocket"
 )
 
-func init() {
-	gs.Provide(&GS_PROJECT_NAMEWebsocketController{})
-}
+// EchoMessageType is the message type of the /ws echo endpoint. The client
+// must send the same value in its frame header.
+const EchoMessageType kws.NetMessageType = 1
 
-// GS_PROJECT_NAMEWebsocketController owns the kratos-WebSocket connection
+// GS_PROJECT_NAMEWebsocketController owns the kratos-WebSocket message
 // handlers. Unlike the RPC servers there is no protocol-agnostic business
-// entrypoint per method here; the loop decodes the wire envelope and dispatches
-// on Envelope.Type.
+// entrypoint per method here; each message type is bound to a handler that
+// replies asynchronously over the same session.
 type GS_PROJECT_NAMEWebsocketController struct{}
 
-// Echo reads each envelope from the connection, treats the payload as an
-// EchoPayload, and writes it back unchanged until the peer closes the
-// connection or an error occurs. Replace this loop with real dispatch: switch
-// on env.Type, decode the correct payload, call an embedded controller method,
-// and write the encoded response back.
-func (c *GS_PROJECT_NAMEWebsocketController) Echo(conn *websocket.Conn) {
-	defer conn.Close()
-	for {
-		mt, raw, err := conn.ReadMessage()
-		if err != nil {
-			return
-		}
+// Register binds every message type to its handler on the server.
+func (c *GS_PROJECT_NAMEWebsocketController) Register(ws *kws.Server) error {
+	kws.RegisterServerMessageHandler(ws, EchoMessageType, c.echo(ws))
+	return nil
+}
 
-		// Decode the wire envelope. Non-JSON frames are echoed back verbatim so
-		// simple clients still work; typed clients get an Envelope round-trip.
-		var env pb.Envelope
-		if err := json.Unmarshal(raw, &env); err != nil {
-			if err = conn.WriteMessage(mt, raw); err != nil {
-				return
-			}
-			continue
-		}
-
-		// TODO: switch on env.Type once more command payload types are added.
-		var payload pb.EchoPayload
-		if len(env.Payload) > 0 {
-			_ = json.Unmarshal(env.Payload, &payload)
-		}
-		respPayload, _ := json.Marshal(&payload)
-		resp, _ := json.Marshal(&pb.Envelope{Type: env.Type, Payload: respPayload})
-
-		if err = conn.WriteMessage(mt, resp); err != nil {
-			return
-		}
+// echo sends the payload back with the same message type. Replace this with
+// real dispatch: call an embedded controller method and send its reply with
+// ws.SendMessage.
+func (c *GS_PROJECT_NAMEWebsocketController) echo(ws *kws.Server) func(kws.SessionID, *pb.EchoPayload) error {
+	return func(sessionID kws.SessionID, req *pb.EchoPayload) error {
+		return ws.SendMessage(sessionID, EchoMessageType, req)
 	}
 }

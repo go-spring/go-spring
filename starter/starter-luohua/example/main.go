@@ -53,9 +53,10 @@ func (c *Controller) Router() StarterGin.RouterRegister {
 			ctx.JSON(http.StatusOK, gin.H{"token": tok})
 		})
 
-		// Protected group: luohua's validator + the standard Authorize shell.
-		auth := e.Group("/api", StarterGin.Authenticate(c.Validator, true),
-			StarterGin.Authorize(StarterLuohua.AuthorityOrdersRead))
+		// Protected group: luohua's validator behind the example's own gin
+		// security adapter (security_gin.go).
+		auth := e.Group("/api", ginAuthenticate(c.Validator, true),
+			ginAuthorize(StarterLuohua.AuthorityOrdersRead))
 		auth.GET("/orders", func(ctx *gin.Context) {
 			id, _ := security.FromContext(ctx.Request.Context())
 			subject := ""
@@ -70,7 +71,15 @@ func (c *Controller) Router() StarterGin.RouterRegister {
 
 func init() {
 	gs.Provide(&Controller{})
-	gs.Provide(func(c *Controller) StarterGin.RouterRegister { return c.Router() })
+	// starter-gin is a plain library: the app exports the gs.Server itself,
+	// gated on the address, and passes the controller's router to NewServer.
+	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.gin.server}"))).
+		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.gin.server.addr"))
+}
+
+// NewServer builds the gin server from ${spring.gin.server} and mounts routes.
+func NewServer(cfg StarterGin.Config, c *Controller) (*StarterGin.Server, error) {
+	return StarterGin.NewServer(cfg, c.Router())
 }
 
 func main() {

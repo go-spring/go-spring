@@ -77,10 +77,10 @@ traces 这条轴的成熟选项比四套栈展示的更多。若要自建、开�
 ```
 contrib/observability/
 ├── idl/                       # 共享 Triple IDL + 生成的桩(*.go 请勿手改)
-├── provider/                  # GreetService provider(与 dubbo-go/triple 相同)
-│   └── conf/app.properties    # metrics :9090, OTLP → :4317, JSON 日志 → ../logs
-├── consumer/                  # 经 etcd 发现、调用、断言、退出
-│   └── conf/app.properties    # metrics :9091, JSON 日志 → ../logs
+├── provider/                  # GreetService provider(形状同 dubbo-go/triple):metrics :9090,OTLP → :4317
+│   └── conf/app.properties    # 监听地址 + JSON 日志 → ../logs(metrics/tracing 是代码里的 option)
+├── consumer/                  # 自建 dubbo-go client(metrics :9091,OTLP → :4317),经 etcd 发现、调用、断言、退出
+│   └── conf/app.properties    # 关闭 HTTP server + JSON 日志 → ../logs(metrics/tracing 是代码里的 option)
 ├── stacks/
 │   ├── 1-classic/             # docker-compose + prometheus/promtail/grafana 配置
 │   ├── 2-collector/           # + otel-collector-config.yml
@@ -151,19 +151,18 @@ Sent 21 greetings (1 canonical + 20 batch)
 
 ## 应用为何零改动
 
-provider/consumer 用的是 **starter-dubbo 内置的可观测能力**,完全由
-`conf/app.properties` 驱动——`main.go` 里没有任何可观测代码:
+provider/consumer 用 dubbo-go 原生的 `dubbo.WithMetrics` / `dubbo.WithTracing`
+instance option 打开可观测(在 `NewServer` / `NewConsumer` 里,provider `:9090`、
+consumer `:9091`);只有日志文件来自 `conf/app.properties`:
+
+```go
+dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),
+    metrics.WithPort(9090), metrics.WithPath("/metrics")),
+dubbo.WithTracing(trace.WithEnabled(), trace.WithOtlpGrpcExporter(), trace.WithEndpoint("127.0.0.1:4317"),
+    trace.WithInsecure(), trace.WithW3cPropagator(), trace.WithAlwaysMode(), trace.WithRatio(1.0)),
+```
 
 ```properties
-# metrics —— 独立于 HTTP server 的 Prometheus 抓取端点
-spring.dubbo.metrics.enable=true
-spring.dubbo.metrics.port=9090
-
-# tracing —— OTel span 经 OTLP/gRPC 发往当前 stack 里占据 :4317 的那个组件
-spring.dubbo.tracing.enable=true
-spring.dubbo.tracing.exporter=otlp-grpc
-spring.dubbo.tracing.endpoint=127.0.0.1:4317
-
 # logging —— 结构化 JSON 写入 ../logs,由 Promtail(stack 1)或 collector 的
 # filelog receiver(stack 2/3/5)采集
 logging.logger.root.type=FileLogger

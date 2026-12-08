@@ -193,7 +193,7 @@ Kubernetes 没有 `UpdateWeight`；摘流是平台的事，走的是同一份快
 | `port` | int | `0` | `port-name` 为空时的数字端口 | ⚠ dns 模式下 `port-name` 与 `port` **都**为空则启动失败（`config.go:105-108`）；endpointslice 模式下 `0` 退回该 slice 的唯一端口（`endpointslice.go:306-309`） |
 | `cluster-domain` | string | `cluster.local` | dns 模式的 FQDN 后缀 | 域写错 → 每次解析 NXDOMAIN；endpointslice 模式**忽略** |
 | `refresh-interval` | duration | `10s` | dns 快照 TTL | `0` 等同 `10s`（`dns.go:91-94`）；endpointslice 模式忽略 |
-| `kubeconfig` | string | `` | endpointslice 鉴权；空 = in-cluster ServiceAccount | 集群外留空 → 报 `in-cluster config (set kubeconfig ...)`（`endpointslice.go:127-130`）；dns 模式忽略 |
+| `kubeconfig` | string | `` | endpointslice 鉴权；空 = in-cluster ServiceAccount | 集群外留空 → 报 `load in-cluster config failed (set kubeconfig ...)`（`endpointslice.go:127-130`）；dns 模式忽略 |
 | `resync-period` | duration | `0` | informer 周期重同步 | `0` = 仅事件驱动；dns 模式忽略 |
 
 耦合：dns 模式需要 **headless** Service（ClusterIP Service 只会解析成一个虚拟地址）；

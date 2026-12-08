@@ -31,19 +31,22 @@ use (
 	./gs/experimental/gs-k8s
 	./gs/experimental/gs-serve
 	./gs/gs
+	./gs/gs-console
 	./gs/gs-http-gen
 	./gs/gs-http-gen/examples/go
 	./gs/gs-mock
 	./layout
 	./log
+	./log/adapters/grpclog
+	./log/adapters/hclog
+	./log/adapters/logr
+	./log/adapters/logrus
+	./log/adapters/zap
+	./log/adapters/zerolog
 	./log/benchmarks/fields
 	./log/benchmarks/logs
 	./scripts/bomtool
 	./spring
-	./starter/experimental/starter-admin-ui
-	./starter/experimental/starter-admin-ui/example
-	./starter/experimental/starter-ants
-	./starter/experimental/starter-ants/example
 	./starter/experimental/starter-asynq
 	./starter/experimental/starter-asynq/example
 	./starter/experimental/starter-batch
@@ -53,21 +56,8 @@ use (
 	./starter/experimental/starter-casbin/example
 	./starter/experimental/starter-gateway
 	./starter/experimental/starter-gateway/example
-	./starter/experimental/starter-go-zero
-	./starter/experimental/starter-go-zero/rest/example
-	./starter/experimental/starter-go-zero/zrpc/example
-	./starter/experimental/starter-goframe
-	./starter/experimental/starter-goframe/grpc/example
-	./starter/experimental/starter-goframe/http/example
 	./starter/experimental/starter-grpc-client
 	./starter/experimental/starter-grpc-client/example
-	./starter/experimental/starter-grpc-server
-	./starter/experimental/starter-grpc-server/example
-	./starter/experimental/starter-hertz
-	./starter/experimental/starter-hertz/example
-	./starter/experimental/starter-kitex
-	./starter/experimental/starter-kitex/example
-	./starter/experimental/starter-kratos
 	./starter/experimental/starter-lua-filter
 	./starter/experimental/starter-lua-filter/example
 	./starter/experimental/starter-mail
@@ -76,44 +66,37 @@ use (
 	./starter/experimental/starter-migration-goose/example
 	./starter/experimental/starter-milvus
 	./starter/experimental/starter-milvus/example
-	./starter/experimental/starter-neo4j
-	./starter/experimental/starter-neo4j/example
-	./starter/experimental/starter-neo4j/example-load
 	./starter/experimental/starter-oauth2-client
 	./starter/experimental/starter-oauth2-client/example
 	./starter/experimental/starter-oauth2-resource-server
 	./starter/experimental/starter-oauth2-resource-server/example
 	./starter/experimental/starter-oauth2-server
 	./starter/experimental/starter-oauth2-server/example
-	./starter/experimental/starter-s3
-	./starter/experimental/starter-s3/example
 	./starter/experimental/starter-security-jwt
 	./starter/experimental/starter-security-jwt/example
 	./starter/experimental/starter-session-redis
 	./starter/experimental/starter-session-redis/example
 	./starter/experimental/starter-swagger
 	./starter/experimental/starter-swagger/example
-	./starter/experimental/starter-tdengine
-	./starter/experimental/starter-tdengine/example
-	./starter/experimental/starter-thrift
-	./starter/experimental/starter-thrift/example
 	./starter/experimental/starter-transaction-at-gorm
 	./starter/experimental/starter-transaction-at-gorm/example
-	./starter/experimental/starter-transaction-saga
 	./starter/experimental/starter-transaction-gorm
+	./starter/experimental/starter-transaction-saga
 	./starter/experimental/starter-transaction-seata
 	./starter/experimental/starter-transaction-seata-gorm
 	./starter/experimental/starter-transaction-seata-gorm/example
 	./starter/experimental/starter-transaction-tcc
 	./starter/experimental/starter-transaction-tcc/example
-	./starter/experimental/starter-trpc
-	./starter/experimental/starter-trpc/example
 	./starter/experimental/starter-webhook
 	./starter/experimental/starter-webhook/example
 	./starter/experimental/starter-xxljob
 	./starter/experimental/starter-xxljob/example
 	./starter/starter-actuator
 	./starter/starter-actuator/example
+	./starter/starter-admin-ui
+	./starter/starter-admin-ui/example
+	./starter/starter-ants
+	./starter/starter-ants/example
 	./starter/starter-bigcache
 	./starter/starter-bigcache/example
 	./starter/starter-cassandra
@@ -154,6 +137,14 @@ use (
 	./starter/starter-etcd
 	./starter/starter-gin
 	./starter/starter-gin/example
+	./starter/starter-go-zero
+	./starter/starter-go-zero/rest/example
+	./starter/starter-go-zero/zrpc/example
+	./starter/starter-goframe
+	./starter/starter-goframe/grpc/example
+	./starter/starter-goframe/http/example
+	./starter/starter-goframe/tcp/example
+	./starter/starter-goframe/ws/example
 	./starter/starter-gorm
 	./starter/starter-gorm-clickhouse
 	./starter/starter-gorm-clickhouse/example
@@ -175,6 +166,10 @@ use (
 	./starter/starter-governance-nacos/example
 	./starter/starter-governance-sentinel
 	./starter/starter-governance-sentinel/example
+	./starter/starter-grpc-server
+	./starter/starter-grpc-server/example
+	./starter/starter-hertz
+	./starter/starter-hertz/example
 	./starter/starter-http-client
 	./starter/starter-http-client/example
 	./starter/starter-http-client/example-load
@@ -183,6 +178,9 @@ use (
 	./starter/starter-k8s
 	./starter/starter-kafka
 	./starter/starter-kafka/example
+	./starter/starter-kitex
+	./starter/starter-kitex/example
+	./starter/starter-kratos
 	./starter/starter-lock-consul
 	./starter/starter-lock-consul/example
 	./starter/starter-lock-etcd
@@ -202,6 +200,9 @@ use (
 	./starter/starter-nacos
 	./starter/starter-nats
 	./starter/starter-nats/example
+	./starter/starter-neo4j
+	./starter/starter-neo4j/example
+	./starter/starter-neo4j/example-load
 	./starter/starter-otel
 	./starter/starter-otel/example
 	./starter/starter-pprof
@@ -217,11 +218,15 @@ use (
 	./starter/starter-redigo/example-load
 	./starter/starter-rocketmq
 	./starter/starter-rocketmq/example
+	./starter/starter-s3
+	./starter/starter-s3/example
 	./starter/starter-scheduler
 	./starter/starter-scheduler/example
-	./starter/starter-websocket-coder
-	./starter/starter-websocket-coder/example
-	./starter/starter-websocket-gorilla
-	./starter/starter-websocket-gorilla/example
+	./starter/starter-tdengine
+	./starter/starter-tdengine/example
+	./starter/starter-thrift
+	./starter/starter-thrift/example
+	./starter/starter-trpc
+	./starter/starter-trpc/example
 	./stdlib
 )

@@ -7,9 +7,9 @@ PostgreSQL connection-string semantics are [pgx's](https://github.com/jackc/pgx/
 (libpq-compatible, incl. `sslmode`)** — this doc covers the binding surface and the go-spring increment
 (wiring, discovery, TLS, observe, health).
 
-**Activation**: one client bean (named `postgres.<name>`) per `spring.gorm.postgres.<name>` entry
-(`OnProperty` prefix check on `spring.gorm.postgres`). The prefix names the dialect, so every entry is an
-instance; no `backend` discriminator is needed. No `enabled` key. Shared lifecycle (wrapper, pool, observe plugin, health,
+**Activation**: one client bean (named `<name>`) per `spring.gorm.<name>` entry
+(`OnProperty` prefix check on `spring.gorm`). The entry's `backend` names this dialect; entries
+naming another backend are left to their own starter. No `enabled` key. Shared lifecycle (wrapper, pool, observe plugin, health,
 `UseDBCustomizer`, the 10 `Common` keys) is documented in
 [starter-gorm's USAGE](../starter-gorm/USAGE.md) and not repeated here.
 
@@ -75,7 +75,7 @@ import (
 )
 
 type Service struct {
-    DB *gormcore.DB `autowire:"postgres.primary"`
+    DB *gormcore.DB `autowire:"primary"`
 }
 
 func NewService() *Service { return &Service{} }
@@ -92,21 +92,22 @@ func (s *Service) Init() error { // gs InitMethod: table + smoke query
 
 ```properties
 # --- primary: fixed host ------------------------------------------------------
-spring.gorm.postgres.primary.host=127.0.0.1
-spring.gorm.postgres.primary.port=5432
-spring.gorm.postgres.primary.user=postgres
-spring.gorm.postgres.primary.password=123456
-spring.gorm.postgres.primary.db=test
-spring.gorm.postgres.primary.sslmode=disable      # smoke DB is plaintext
-spring.gorm.postgres.primary.max-open-conns=10
-spring.gorm.postgres.primary.max-idle-conns=5
-spring.gorm.postgres.primary.conn-max-lifetime=30m
-spring.gorm.postgres.primary.slow-threshold=200ms
+spring.gorm.primary.backend=postgres
+spring.gorm.primary.host=127.0.0.1
+spring.gorm.primary.port=5432
+spring.gorm.primary.user=postgres
+spring.gorm.primary.password=123456
+spring.gorm.primary.db=test
+spring.gorm.primary.sslmode=disable      # smoke DB is plaintext
+spring.gorm.primary.max-open-conns=10
+spring.gorm.primary.max-idle-conns=5
+spring.gorm.primary.conn-max-lifetime=30m
+spring.gorm.primary.slow-threshold=200ms
 # TLS via sslmode + cert material (commented; see §3):
-# spring.gorm.postgres.primary.sslmode=verify-full
-# spring.gorm.postgres.primary.sslrootcert=/path/ca.pem
-# spring.gorm.postgres.primary.sslcert=/path/client-cert.pem
-# spring.gorm.postgres.primary.sslkey=/path/client-key.pem
+# spring.gorm.primary.sslmode=verify-full
+# spring.gorm.primary.sslrootcert=/path/ca.pem
+# spring.gorm.primary.sslcert=/path/client-cert.pem
+# spring.gorm.primary.sslkey=/path/client-key.pem
 
 # --- actuator (aggregates gorm:postgres:<name> indicators) ---------------------
 spring.actuator.addr=:9370
@@ -140,22 +141,23 @@ curl -s '127.0.0.1:16686/api/traces?service=demo&limit=1' | grep '"data":\['
 
 ```
 import starter-gorm-postgres
-  └─ init: gs.Module(gs.OnProperty("spring.gorm.postgres"), ...)   — registration in starter.go
+  └─ init: gs.Module(gs.OnProperty("spring.gorm"), ...)   — registration in starter.go
 gs.Run()
-  ├─ OnProperty("spring.gorm.postgres") fires; conf.BindEach binds every entry, one Config per <name>
+  ├─ OnProperty("spring.gorm") fires; conf.BindByBackend binds the entries whose backend is this dialect, one Config per <name>
   ├─ per instance: build(ctx, c)
   │    ├─ host/service-name presence check (one must be set)
   │    ├─ DSN(): "host=.. port=.. user=.. password=.. dbname=.. sslmode=.." (+ optional parts)
-  │    └─ discovery (service-name set, mesh off): pgx.ParseConfig(DSN) once, then the pgx
-  │         DialFunc is replaced with a pool-backed round-robin dialer; plain mode uses the
-  │         DSN directly
-  ├─ gormcore.NewDB: gormcore.Open: gorm.Open -> ApplyPool (pool knobs)
+  │    └─ discovery (service-name set, mesh off): build the governed loadbalance chain + resolver,
+  │         resolve the first live endpoint as the SEED, parse pgx.ParseConfig(DSN over the seed),
+  │         and hand gormcore an OpenEndpoint(addr) opener (one pgx config copy + stdlib.OpenDB per
+  │         endpoint; the pgx DialFunc only carries the round's connect budget)
+  ├─ gormcore.NewDB: gormcore.Open: gorm.Open over the seed -> ApplyPool (pool knobs)
   │    -> ApplyDBCustomizers -> observe plugin (db.system=postgresql) -> governance: resilience/fault executor callbacks
   │       on resource "gorm:postgresql:<host|service-name>" -> *DB bean
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)
-  ├─ Provide *DB .Name(postgres.<entry>).Destroy((*DB).Destroy)
+  ├─ Provide *DB .Name(<entry>).Destroy((*DB).Destroy)
   ├─ health indicator "gorm:postgres:<name>" exported as health.Indicator
-  └─ DB.Destroy (SIGTERM): executor close -> discovery watch stop -> pool close
+  └─ DB.Destroy (SIGTERM): executor close -> close every endpoint pool
 ```
 
 **One query, layer by layer** (starter-otel imported):
@@ -164,22 +166,21 @@ statement's context and DECLARES the operation (name, `db.system=postgresql`, `d
 resilience callbacks wrap the processor and EMIT the signals: the call span (`db.system=postgresql`),
 the call-level `db.client.operation.duration`, the attempt-level `db.client.attempt.duration`,
 `db.client.active_requests`, and one access log record (level from the wrapper `observability`
-field, default `brief`) → database/sql takes a pooled conn (a new physical conn dials through the
-replaced pgx `DialFunc` in discovery mode) → pgx executes.
+field, default `brief`) → the routing ConnPool reads the peer the round picked and takes a conn from
+THAT endpoint's own `*sql.DB` (a retry re-picks, so it can land on another endpoint) → pgx executes.
 
-**Why pgx `DialFunc` and not a DSN rewrite**: unlike the mysql driver (custom dial network names),
-pgx exposes the dial hook directly on its parsed config. `build` calls `pgx.ParseConfig` once and
-swaps `DialFunc` for a closure that ignores the network/addr arguments and dials
-the pick pool's endpoint over TCP. Consequence: in discovery mode `host`/`port` never reach the
-network, but they **must still parse as a valid pgx DSN** — `ParseConfig` runs before the swap, so a
-non-numeric or out-of-range `port` fails the build even though the value is never dialed. (The
-example uses `host=0.0.0.0 port=5432` as plausible dummies.)
+**Why one pool per endpoint**: `database/sql` decides which physical connection a statement uses
+itself, so a single pool cannot honour a per-round address. The starter parses the pgx config once
+(over the seed endpoint) and opens one `*sql.DB` per discovered `host:port` from a config copy with
+`Host`/`Port` swapped (`stdlib.OpenDB`). In discovery mode the configured `host`/`port` are replaced
+by the resolved seed, so they need not be real addresses; the seed itself must be reachable because
+gorm opens (and pings) over it.
 
 ---
 
 ## 3. Per-key behavior reference
 
-PostgreSQL-specific keys under `spring.gorm.postgres.<name>.*` (the 10 shared `Common` keys are in
+PostgreSQL-specific keys under `spring.gorm.<name>.*` (the 10 shared `Common` keys are in
 [starter-gorm's USAGE](../starter-gorm/USAGE.md)):
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
@@ -231,9 +232,9 @@ then `AutoMigrate` in `Init` fails with `database "x" does not exist`. Keep `db`
 Mirror the mysql starter's drill (§4.3 of its USAGE): add an instance with
 `service-name=postgres-cluster` + an etcd discovery backend; register
 `/services/postgres-cluster/<id>` keys with `{"service_name":"postgres-cluster","addr":"host:5432"}`;
-`etcdctl del` one key → the watch pushes a fresh snapshot → new physical connections (bounded by
-`conn-max-lifetime`) dial the survivor only. Distinguish servers with
-`SELECT inet_server_addr()` in the drill's queries.
+`etcdctl del` one key → the watch pushes a fresh snapshot → the next round picks the survivor and
+runs on its pool; the departed endpoint's pool is reclaimed by the routing layer. Distinguish
+servers with `SELECT inet_server_addr()` in the drill's queries.
 
 ---
 

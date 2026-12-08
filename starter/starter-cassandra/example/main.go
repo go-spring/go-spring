@@ -24,6 +24,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/gocql/gocql"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterCassandra "go-spring.org/starter-cassandra"
@@ -66,12 +67,50 @@ func runTest(s *Service) {
 	}
 
 	var msg string
-	if err := s.Client.Query("SELECT message FROM demo.greetings WHERE id = 1").WithContext(ctx).Scan(&msg); err != nil || msg != "hello" {
+	if err := s.Client.Query("SELECT message FROM demo.greetings WHERE id = 1").Scan(ctx, &msg); err != nil || msg != "hello" {
 		log.Error(ctx, log.TagAppDef, err, "QUERY failed: msg", log.String("msg", msg))
 		os.Exit(1)
 	}
 
-	fmt.Println("Cassandra round trip OK:", msg)
+	// The batch path is governed like a statement: NewBatch returns the curated
+	// handle, Exec runs it as one governed call.
+	batch := s.Client.NewBatch(gocql.LoggedBatch)
+	batch.Query("INSERT INTO demo.greetings (id, message) VALUES (?, ?)", 2, "hi")
+	batch.Query("INSERT INTO demo.greetings (id, message) VALUES (?, ?)", 3, "bye")
+	if err := batch.Exec(ctx); err != nil {
+		log.Error(ctx, log.TagAppDef, err, "EXEC failed (batch)")
+		os.Exit(1)
+	}
+	var batched string
+	if err := s.Client.Query("SELECT message FROM demo.greetings WHERE id = 3").Scan(ctx, &batched); err != nil || batched != "bye" {
+		log.Error(ctx, log.TagAppDef, err, "QUERY failed (batch): msg", log.String("msg", batched))
+		os.Exit(1)
+	}
+
+	// Paged scan: every page is its own governed call. PageSize(2) over three
+	// rows makes the iterator fetch a second page through the chain, which the
+	// unit tests cannot exercise without a live cluster.
+	pageSize := 2
+	iter, err := s.Client.Query("SELECT id FROM demo.greetings WHERE id IN (1, 2, 3)").PageSize(pageSize).Iter(ctx)
+	if err != nil {
+		log.Error(ctx, log.TagAppDef, err, "ITER failed")
+		os.Exit(1)
+	}
+	rows := 0
+	var id int
+	for iter.Scan(&id) {
+		rows++
+	}
+	if err := iter.Close(); err != nil {
+		log.Error(ctx, log.TagAppDef, err, "ITER failed (close)")
+		os.Exit(1)
+	}
+	if rows != 3 {
+		log.Error(ctx, log.TagAppDef, fmt.Errorf("want 3 rows, got %d", rows), "paged scan failed")
+		os.Exit(1)
+	}
+
+	fmt.Println("Cassandra round trip OK:", msg, batched, "rows:", rows)
 }
 
 // ----------------------------------------------------------------------------

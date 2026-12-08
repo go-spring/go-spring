@@ -172,6 +172,7 @@ func (c *Center) apply(ctx context.Context, snapshot source.Snapshot[Document]) 
 		return err
 	}
 	c.report.Applied = snapshot.Version
+	c.report.Document = snapshot.Value
 	c.report.State = source.StateReady
 	c.report.Error = ""
 	return nil

@@ -204,7 +204,7 @@ always come through a Source.
 
 **Variant — combining with a server starter**: any client starter that injects a module authority
 (the `*resilience.Manager` / `*clientfault.Manager` beans this starter registers) picks the policy up
-automatically — no application code changes. See starter-echo's USAGE §4.4 for a worked fault drill
+automatically — no application code changes. See starter-grpc-server's USAGE for a worked fault drill
 through an HTTP server with `match.traffic.exact=loadtest`.
 
 ---

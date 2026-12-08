@@ -16,18 +16,46 @@
 package main
 
 import (
+	"context"
+	"sync"
+
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/spring/gs"
 )
 
-// This file plays the part a company's adapter would: it registers a discovery
-// backend under the default name. Here it is a fixed-address static backend (a
-// real adapter would talk to Consul/Nacos/an internal registry and push fresh
-// snapshots when instances come and go); the client configured with
-// `service-name` (see conf/app.properties) dials the address it hands out.
+// This file plays the part a company's adapter would: it contributes a discovery
+// backend bean under the default name. A real adapter would talk to
+// Consul/Nacos/an internal registry and refresh its snapshot when instances come
+// and go; the mutable backend below stands in for that refresh — the smoke flips
+// its endpoint to prove a running client follows the naming service without a
+// restart.
+
+// switchableDiscovery is a discovery backend whose endpoint set can be replaced
+// at runtime, the way an operator republishes a service's addresses.
+type switchableDiscovery struct {
+	mu  sync.Mutex
+	eps []discovery.Endpoint
+}
+
+// set replaces the endpoint set the next Resolve reports.
+func (d *switchableDiscovery) set(eps ...discovery.Endpoint) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.eps = eps
+}
+
+func (d *switchableDiscovery) Resolve(context.Context, string) ([]discovery.Endpoint, error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return append([]discovery.Endpoint(nil), d.eps...), nil
+}
+
+var discoveryBackend = &switchableDiscovery{
+	eps: []discovery.Endpoint{{Addr: "127.0.0.1:3306", Healthy: true, Weight: 1}},
+}
 
 func init() {
 	gs.Provide(func() (discovery.Discovery, error) {
-		return discovery.NewStaticDiscovery(discovery.Endpoint{Addr: "127.0.0.1:3306", Healthy: true}), nil
+		return discoveryBackend, nil
 	}).Name("default")
 }

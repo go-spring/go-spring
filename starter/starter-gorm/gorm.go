@@ -215,6 +215,14 @@ func ApplyPool(db *gorm.DB, pool PoolConfig) error {
 	if err != nil {
 		return err
 	}
+	return applyPoolSQL(sqlDB, pool)
+}
+
+// applyPoolSQL applies the same settings to a raw pool. The router calls it for
+// every per-endpoint pool it opens, so each endpoint honors the instance's
+// budget rather than database/sql defaults. A zero field leaves the
+// database/sql default in place (see [ApplyPool]).
+func applyPoolSQL(sqlDB *sql.DB, pool PoolConfig) error {
 	if pool.MaxOpenConns > 0 {
 		sqlDB.SetMaxOpenConns(pool.MaxOpenConns)
 	}
@@ -248,4 +256,18 @@ func Stats(db *gorm.DB) (sql.DBStats, error) {
 		return sql.DBStats{}, err
 	}
 	return sqlDB.Stats(), nil
+}
+
+// Stats reports the connection-pool counters of the wrapped DB. For a
+// discovery-routed instance it is the SUM over the per-endpoint pools (the
+// seed included); MaxOpenConnections is 0 when any pool is unlimited.
+func (o *DB) Stats() sql.DBStats {
+	if o.router != nil {
+		return o.router.Stats()
+	}
+	sqlDB, err := o.DB.DB()
+	if err != nil {
+		return sql.DBStats{}
+	}
+	return sqlDB.Stats()
 }

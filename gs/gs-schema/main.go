@@ -310,6 +310,7 @@ func main() {
 	var gen *Node
 	switch {
 	case comp != nil:
+		bindings = applyClaimBackends(comp, bindings)
 		if err := checkComponent(comp, bindings); err != nil {
 			fail(err)
 		}
@@ -877,6 +878,29 @@ func checkNames(d *componentDecl) error {
 	return nil
 }
 
+// applyClaimBackends fills a root binding's backend from the component's
+// claim. conf.Bind has no place for the discriminator the way
+// conf.BindByBackend does, so a capability component that binds one struct at
+// its prefix gets the backend from its own starter.Claims declaration; without
+// this join the Claims cross-check would reject it.
+func applyClaimBackends(comp *componentDecl, bindings []binding) []binding {
+	if comp == nil {
+		return bindings
+	}
+	for i := range bindings {
+		if bindings[i].impl != "" {
+			continue
+		}
+		for _, c := range comp.claims {
+			if c.prefix == bindings[i].prefix && c.backend != "" {
+				bindings[i].impl = c.backend
+				break
+			}
+		}
+	}
+	return bindings
+}
+
 func hasClaim(claims []componentClaim, prefix, backend string) bool {
 	for _, c := range claims {
 		if c.prefix == prefix && c.backend == backend {
@@ -1260,6 +1284,8 @@ func applyExpr(n *Node, expr string) {
 	}
 	if m := minItemsExpr.FindStringSubmatch(expr); m != nil {
 		if i, err := strconv.Atoi(m[1]); err == nil {
+			// len($) > N means at least N+1 items.
+			i++
 			n.MinItems = &i
 		}
 	}
@@ -1317,6 +1343,10 @@ func structNode(t types.Type, docs map[types.Object]string) *Node {
 		}
 		if notEmptyExpr.MatchString(expr) {
 			node.MinLength = intPtr(1)
+			required = append(required, key)
+		}
+		if minItemsExpr.MatchString(expr) {
+			// A missing slice binds empty, which the expr rejects.
 			required = append(required, key)
 		}
 		applyExpr(node, expr)
@@ -1427,9 +1457,19 @@ func buildSchema(bindings []binding, docs map[types.Object]string) *Node {
 	entries := make([]*Node, len(bindings))
 	for i, b := range bindings {
 		e := structNode(b.typ, docs)
-		if b.mode == "entries" && b.impl != "" {
+		if b.impl != "" {
 			if backend, ok := e.Properties["backend"]; ok {
 				backend.Const = b.impl
+			} else {
+				// The discriminator is the binding's, not a field of the bound
+				// Config: BindByBackend reads it through its own probe, so a
+				// dialect Config stays embeddable by other prefixes (e.g. the
+				// seata datasource embedding the mysql Config).
+				e.Properties["backend"] = &Node{
+					Type:        "string",
+					Const:       b.impl,
+					Description: "Backend names this instance's implementation; only backend=" + b.impl + " entries are claimed by this starter.",
+				}
 			}
 			e.Required = dedup(append(e.Required, "backend"))
 		}

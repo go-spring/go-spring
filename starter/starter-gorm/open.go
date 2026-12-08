@@ -18,7 +18,9 @@ package gormcore
 
 import (
 	"context"
+	"database/sql"
 
+	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
@@ -55,6 +57,13 @@ type Options struct {
 	// executor so every ROUND of a statement picks its endpoint.
 	Picker *loadbalance.Chain
 
+	// OpenEndpoint, SeedAddr and Resolver arm per-endpoint routing (see
+	// [Spec]); they are zero for a fixed-address or mesh entry, where the single
+	// pool gorm opened carries every statement.
+	OpenEndpoint func(addr string) (*sql.DB, error)
+	SeedAddr     string
+	Resolver     discovery.Resolver
+
 	// Baseline is this DB's static timeout/retry baseline, threaded from the
 	// Spec's embedded [resilience.TimeoutRetry] via [WithBaseline].
 	Baseline resilience.TimeoutRetry
@@ -76,7 +85,9 @@ type DB struct {
 	engine       string
 	serviceLabel string
 	closers      []func()
-	exec         chain.Executor // from governance.Runtime.ExecutorFor; the center is required to carry a manager
+	exec         chain.Executor // governance executor WITH the endpoint picker
+	txExec       chain.Executor // same stack WITHOUT the picker: statements inside a transaction run on the tx's bound connection
+	router       *endpointPool  // nil for a fixed-address or mesh entry
 }
 
 // Open opens gorm with the given dialector, applies the pool settings and runs
@@ -95,7 +106,15 @@ func Open(dialector gorm.Dialector, pool PoolConfig, opt Options) (*DB, error) {
 	if err != nil {
 		return nil, errutil.Explain(err, "gorm open")
 	}
-	if err := ApplyPool(db, pool); err != nil {
+	// The seed pool is the one gorm opened. It backs every call that runs
+	// outside a governed round and doubles as the reporting handle for
+	// db.DB(); the router owns it from here on (Destroy closes it).
+	sqlDB, err := db.DB()
+	if err != nil {
+		_ = closeSQL(db)
+		return nil, errutil.Explain(err, "gorm pool")
+	}
+	if err := applyPoolSQL(sqlDB, pool); err != nil {
 		_ = closeSQL(db)
 		return nil, errutil.Explain(err, "gorm pool")
 	}
@@ -109,6 +128,31 @@ func Open(dialector gorm.Dialector, pool PoolConfig, opt Options) (*DB, error) {
 		serviceLabel: opt.Service,
 		closers:      opt.Closers,
 	}
+	// Options.Picker is a typed pointer so a dialect can leave it nil for a
+	// fixed address; the runtime takes an interface, where a typed nil is NOT
+	// nil and would wrap an unarmed chain that panics on the first pick.
+	// Normalise here, at the boundary.
+	var picker loadbalance.Picker
+	if opt.Picker != nil {
+		picker = opt.Picker
+	}
+	// Error cleanup: once the router exists it owns the seed pool, so a later
+	// failure must close through it rather than through closeSQL.
+	cleanup := func() {
+		if o.router != nil {
+			_ = o.router.Close()
+			return
+		}
+		_ = closeSQL(db)
+	}
+	if opt.OpenEndpoint != nil {
+		o.router = newEndpointPool(o.serviceLabel, opt.SeedAddr, sqlDB, opt.OpenEndpoint, picker, opt.Resolver, pool)
+		// gorm copies ConnPool into Statement.ConnPool at Open and clauses clone
+		// from it, so BOTH handles must point at the router or callbacks and
+		// transactions would keep using the seed pool.
+		db.ConnPool = o.router
+		db.Statement.ConnPool = o.router
+	}
 	// The observe plugin is part of what the client IS, not a later assembly
 	// step, so it is installed here rather than from a lifecycle hook. It MUST
 	// run before the governance callbacks below: its Initialize captures the
@@ -120,7 +164,7 @@ func Open(dialector gorm.Dialector, pool PoolConfig, opt Options) (*DB, error) {
 	// and the operation kind) and the executor meet at the wrap point.
 	plugin := gormobserve.NewPlugin(o.engine, opt.Center.Traffic)
 	if err := o.DB.Use(plugin); err != nil {
-		_ = closeSQL(db)
+		cleanup()
 		return nil, errutil.Explain(err, "gorm observe")
 	}
 	opFor := plugin.Operation
@@ -132,17 +176,17 @@ func Open(dialector gorm.Dialector, pool PoolConfig, opt Options) (*DB, error) {
 	// manager resolves the backing executor lazily, on each Execute, so this call
 	// order relative to the center's wiring is irrelevant, and the fault
 	// injector is nil-safe (a transparent pass-through with no injector).
-	// Options.Picker is a typed pointer so a dialect can leave it nil for a
-	// fixed address; the runtime takes an interface, where a typed nil is NOT
-	// nil and would wrap an unarmed chain that panics on the first pick.
-	// Normalise here, at the boundary.
-	var picker loadbalance.Picker
-	if opt.Picker != nil {
-		picker = opt.Picker
-	}
+	cbOpts := []gormresilience.Option{gormresilience.NoRetryWhen(opt.NoRetryWhen)}
 	o.exec = opt.Center.ExecutorFor(o.engine, o.serviceLabel, picker, opt.Baseline)
-	if err := gormresilience.ApplyCallbacks(o.DB, o.exec, o.serviceLabel, opFor, gormresilience.NoRetryWhen(opt.NoRetryWhen)); err != nil {
-		_ = closeSQL(db)
+	if o.router != nil {
+		// A statement inside a transaction runs on the tx's bound connection, so
+		// it must not be picked for: this executor is the same protection stack
+		// WITHOUT addressing. The callbacks also mark in-tx statements NoRetry.
+		o.txExec = opt.Center.ExecutorFor(o.engine, o.serviceLabel, nil, opt.Baseline)
+		cbOpts = append(cbOpts, gormresilience.WithTransactionExecutor(o.txExec))
+	}
+	if err := gormresilience.ApplyCallbacks(o.DB, o.exec, o.serviceLabel, opFor, cbOpts...); err != nil {
+		cleanup()
 		return nil, errutil.Explain(err, "gorm resilience")
 	}
 	return o, nil
@@ -155,10 +199,16 @@ func (o *DB) Destroy() error {
 	if o.exec != nil {
 		_ = o.exec.Close()
 	}
+	if o.txExec != nil {
+		_ = o.txExec.Close()
+	}
 	for _, c := range o.closers {
 		if c != nil {
 			c()
 		}
+	}
+	if o.router != nil {
+		return o.router.Close()
 	}
 	return closeSQL(o.DB)
 }

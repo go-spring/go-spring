@@ -14,26 +14,30 @@
  * limitations under the License.
  */
 
-// Package StarterGovernanceEtcd adapts etcd as a governance rule source: it
-// watches one etcd key holding the selection rule document and pushes every
-// changed version into the selection center through the
-// [go-spring.org/cloud/governance/capability/source.Source[loadbalance.Settings]] contract.
+// Package StarterGovernanceEtcd adapts etcd as a governance rule source. A
+// deployment has ONE transport — one etcd client, one backend — but each
+// control-plane root addresses its own document:
 //
-// It is the etcd member of the selection-source adapter family — the
-// Sentinel-datasource shape. The rule document is governance's own, not an
-// application-config import, so enabling governance never turns on app-property
-// refresh and vice versa; this module is therefore separate from
-// starter-config-etcd even though both speak to etcd. The source owns its
-// client exclusively, so it is free to carry its own instrumentation
-// independently of the config-import bootstrap client.
+//	spring.governance.source.backend=etcd
+//	spring.governance.source.endpoints=127.0.0.1:2379
+//	spring.governance.source.app-name=order
 //
-// Configure with ${source.etcd.*}:
+// Each root's key defaults to /<app-name>/governance/<root>.yaml; an explicit
+// spring.governance.source.key.<root> entry overrides it. A document missing at
+// a derived key leaves that root unconfigured; a missing explicit key fails
+// startup.
 //
-//	source.etcd.endpoints=127.0.0.1:2379
-//	source.etcd.key=/app/governance.yaml
+// Every configured root gets its own [source.Source] instance, watched on its
+// own key; a root with no entry keeps its unconfigured default source. The
+// roots and their document types are fixed vocabulary (loadbalance,
+// timeoutretry, ratelimit, circuitbreaker, admission, fault), so an unknown
+// entry name is a typo and fails at wiring.
 //
-// The bean is registered only when that key is present, so importing this
-// package is inert otherwise.
+// The rule document is governance's own, not an application-config import, so
+// enabling governance never turns on app-property refresh and vice versa; this
+// module is therefore separate from starter-config-etcd even though both speak
+// to etcd. The client belongs to the transport, not to one root's source, so
+// every root shares it; the sources only own their watch.
 package StarterGovernanceEtcd
 
 import (
@@ -43,33 +47,138 @@ import (
 	"time"
 
 	"go-spring.org/cloud/governance/capability/source"
+	_ "go-spring.org/cloud/governance/controlplane/admission"
+	_ "go-spring.org/cloud/governance/controlplane/circuitbreaker"
+	"go-spring.org/cloud/governance/controlplane/fault"
 	_ "go-spring.org/cloud/governance/controlplane/loadbalance"
-	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
+	_ "go-spring.org/cloud/governance/controlplane/ratelimit"
+	_ "go-spring.org/cloud/governance/controlplane/timeoutretry"
+	govadmission "go-spring.org/cloud/governance/dataplane/inbound/admission"
+	govloadbalance "go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/log"
+	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
 	StarterEtcd "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/randutil"
 	clientv3 "go.etcd.io/etcd/client/v3"
-	// The center that consumes what this source feeds: gs registers beans in
-	// package init(), and Go's import graph is the component scan — without this
-	// import the loadbalance root does not exist in the binary and the source
-	// feeds nobody.
+	// The centers that consume what these sources feed: gs registers beans in
+	// package init(), and Go's import graph is the component scan — without
+	// these imports the roots do not exist in the binary and the sources feed
+	// nobody. `controlplane/fault` is imported non-blank for fault.Document.
 )
 
 var starterTag = log.RegisterAppTag("governance", "etcd")
 
+const (
+	// sourcePrefix is the transport block: backend + connection knobs.
+	sourcePrefix = "spring.governance.source"
+	// keyPrefix is the locator table: root → etcd key holding that root's
+	// document. The table name (`key`) states what the values are, so a
+	// different backend contributes its own table (`data-id`, `path`, ...).
+	keyPrefix = "spring.governance.source.key"
+)
+
+// governanceRoots maps a source-document root to the bean wiring that turns its
+// locator into a Source[T]. The root name is FIXED vocabulary — an entry per
+// root is the whole table, and an unknown name is a typo to reject.
+var governanceRoots = map[string]func(gs.BeanProvider, string, bool){
+	"loadbalance":    provideEtcdSource[govloadbalance.Settings],
+	"timeoutretry":   provideEtcdSource[resilience.TimeoutRetrySettings],
+	"ratelimit":      provideEtcdSource[resilience.RateLimitSettings],
+	"circuitbreaker": provideEtcdSource[resilience.BreakerSettings],
+	"admission":      provideEtcdSource[govadmission.Settings],
+	"fault":          provideEtcdSource[fault.Document],
+}
+
+// init declares the component and registers its conditional module. gs-schema
+// joins the declaration with the conf.Bind call below: the claim, the backend
+// and the bound type must agree, and the generated schema is derived from
+// transportConfig.
 func init() {
-	gs.Module(gs.OnProperty("source.etcd"), func(r gs.BeanProvider, _ flatten.Storage) error {
-		r.Provide(func(ctx *gs.ContextProvider, c governanceEtcdConfig) (*EtcdSource, error) {
-			return NewEtcdSource(ctx.Context, c)
-		}, gs.IndexArg(1, gs.TagArg("${source.etcd:=}"))).
-			Init((*EtcdSource).Init).
-			Destroy((*EtcdSource).Close).
-			Export(gs.As[source.Source[loadbalance.Settings]]()).Caller(1)
+	starter.Component("governance-etcd",
+		starter.Kind("governance"),
+		starter.Claims("${spring.governance.source}", "etcd"),
+		starter.Config[transportConfig](),
+	)
+	gs.Module(gs.OnProperty(sourcePrefix), func(r gs.BeanProvider, p flatten.Storage) error {
+		// The backend is the arbiter, and it is read BEFORE the block is bound:
+		// etcd's connection fields are required, so a config belonging to another
+		// backend must not be validated against them. It is a selector and is
+		// expected to be a literal.
+		backend, _ := p.Value(sourcePrefix + ".backend")
+		if backend == "" {
+			return errutil.Explain(nil, "governance etcd source: %q is required", sourcePrefix+".backend")
+		}
+		if backend != "etcd" {
+			return nil
+		}
+
+		var c transportConfig
+		if err := conf.Bind(p, &c, "${spring.governance.source}"); err != nil {
+			return err
+		}
+		// Reject a typo instead of silently skipping the root: the struct binding
+		// ignores unknown keys, but the table is closed vocabulary.
+		children := map[string]struct{}{}
+		p.MapKeys(keyPrefix, children)
+		for root := range children {
+			if _, ok := governanceRoots[root]; !ok {
+				return errutil.Explain(nil,
+					"governance etcd source: unknown root %q (want loadbalance, timeoutretry, ratelimit, circuitbreaker, admission or fault)", root)
+			}
+			if v, _ := p.Value(keyPrefix + "." + root); v == "" {
+				return errutil.Explain(nil, "governance etcd source: root %q has an empty key", root)
+			}
+		}
+
+		configured := 0
+		for _, e := range []struct{ root, key string }{
+			{"loadbalance", c.Key.Loadbalance},
+			{"timeoutretry", c.Key.TimeoutRetry},
+			{"ratelimit", c.Key.RateLimit},
+			{"circuitbreaker", c.Key.CircuitBreaker},
+			{"admission", c.Key.Admission},
+			{"fault", c.Key.Fault},
+		} {
+			key, defaulted := e.key, false
+			if key == "" {
+				if c.AppName == "" {
+					continue
+				}
+				key, defaulted = defaultKey(c.AppName, e.root), true
+			}
+			configured++
+			governanceRoots[e.root](r, key, defaulted)
+		}
+		if configured == 0 {
+			return errutil.Explain(nil,
+				"governance etcd source: backend is etcd but neither %q nor %q has entries",
+				keyPrefix, sourcePrefix+".app-name")
+		}
+		// One client per process, shared by every root's source; the sources
+		// only own their watch. gs destroys the sources before the hub, so no
+		// watch outlives the client.
+		r.Provide(newEtcdHub, gs.IndexArg(0, gs.ValueArg(c))).Destroy((*etcdHub).Close)
 		return nil
 	})
+}
+
+// provideEtcdSource registers one root's Source[T]. The constructor captures the
+// already-bound key and whether it was derived from the app name (a missing
+// document at a derived key means "not configured", not a startup error); the
+// shared hub is injected.
+func provideEtcdSource[T any](r gs.BeanProvider, key string, optional bool) {
+	r.Provide(func(cp *gs.ContextProvider, hub *etcdHub) (*EtcdSource[T], error) {
+		return newEtcdSource[T](cp.Context, hub, key, optional)
+	}).
+		Init((*EtcdSource[T]).Init).
+		Destroy((*EtcdSource[T]).Close).
+		Export(gs.As[source.Source[T]]()).
+		Caller(1)
 }
 
 // etcdKV is the subset of *clientv3.Client the source needs — an interface so
@@ -80,79 +189,101 @@ type etcdKV interface {
 	Close() error
 }
 
-// EtcdSource is a source.Source[loadbalance.Settings] backed by one etcd key. The initial Get
-// seeds the snapshot (a missing key or bad document fails construction, so a
-// misconfigured path surfaces at startup); the Watch stream then delivers each
-// PUT, which re-parses through source.Parse and pushes when the rules
-// actually changed. A bad value keeps the last good snapshot and logs.
-type EtcdSource struct {
-	kv     etcdKV
-	key    string
+// etcdHub is the one transport instance of the block: the etcd client shared by
+// all roots, plus the document-format override. It owns the client's lifetime;
+// the per-root sources watch through it.
+type etcdHub struct {
+	cli    etcdKV
 	format string
-	doc    string // latest document bytes (for dedupe before parsing)
-
-	// source.PushSource[loadbalance.Settings] is embedded so this transport inherits the [Source]
-	// read and subscribe pair (the watch stream feeds it through apply).
-	// Embedding also promotes Push — the INTERNAL commit path that skips apply's
-	// parse and change-dedup guards — so callers must never call Push directly.
-	*source.PushSource[loadbalance.Settings]
-
-	// cancel stops the watch stream. It is set by Init and called by Close with
-	// no lock: gs runs Init synchronously while wiring the bean and Destroy
-	// exactly once at shutdown, so Close runs at most once and only in that order
-	// — the nil check tolerates a source dropped without ever being initialized.
-	cancel context.CancelFunc
 }
 
-// NewEtcdSource builds the client from the bound config and seeds the snapshot
-// from the key's current value.
-func NewEtcdSource(ctx context.Context, c governanceEtcdConfig) (*EtcdSource, error) {
+// newEtcdHub builds the client from the bound transport config. Construction is
+// lazy like the SDK's: no key is read until a source seeds its snapshot.
+func newEtcdHub(c transportConfig) (*etcdHub, error) {
 	cli, err := StarterEtcd.New(c.Settings)
 	if err != nil {
 		return nil, errutil.Explain(err, "governance etcd source: create client for %v failed", c.Endpoints)
 	}
-	return newEtcdSource(ctx, cli, c.Key, sourceFormat(c.Format, c.Key))
+	return &etcdHub{cli: cli, format: c.Format}, nil
 }
 
-// newEtcdSource seeds the snapshot from the key's current value on an existing
-// client. The Get is bounded by a timeout on top of the caller's ctx (the
-// injected app ctx).
-func newEtcdSource(seedCtx context.Context, kv etcdKV, key, format string) (*EtcdSource, error) {
+// Close closes the shared client. It runs after the sources' Destroy hooks
+// (gs destroys in reverse construction order).
+func (h *etcdHub) Close() error {
+	return h.cli.Close()
+}
+
+// EtcdSource is a source.Source[T] backed by one etcd key. The initial Get
+// seeds the snapshot (a missing key or bad document fails construction, so a
+// misconfigured path surfaces at startup); the Watch stream then delivers each
+// PUT, which re-parses through source.Parse and pushes when the rules
+// actually changed. A bad value keeps the last good snapshot and logs.
+type EtcdSource[T any] struct {
+	hub    *etcdHub
+	key    string
+	format string
+	doc    string // latest document bytes (for dedupe before parsing)
+
+	// source.PushSource[T] is embedded so this transport inherits the [Source]
+	// read and subscribe pair (the watch stream feeds it through apply).
+	// Embedding also promotes Push — the INTERNAL commit path that skips apply's
+	// parse and change-dedup guards — so callers must never call Push directly.
+	*source.PushSource[T]
+
+	// cancel stops the watch stream. It is set by Init and called by Close with
+	// no lock: gs runs Init synchronously while wiring the bean and Destroy
+	// exactly once at shutdown, so Close runs at most once and only in that
+	// order — the nil check tolerates a source dropped without ever being
+	// initialized. The client is the hub's, not the source's.
+	cancel context.CancelFunc
+}
+
+// newEtcdSource seeds the snapshot from the key's current value. The Get is
+// bounded by a timeout on top of the caller's ctx (the injected app ctx). When
+// optional is true (the key was derived from the app name) an absent key seeds
+// an empty snapshot and keeps watching, so the root stays unconfigured without
+// failing startup; an explicitly configured key still fails fast.
+func newEtcdSource[T any](seedCtx context.Context, hub *etcdHub, key string, optional bool) (*EtcdSource[T], error) {
+	format := sourceFormat(hub.format, key)
 	ctx, cancel := context.WithTimeout(seedCtx, 5*time.Second)
 	defer cancel()
-	resp, err := kv.Get(ctx, key)
+	resp, err := hub.cli.Get(ctx, key)
 	if err != nil {
 		return nil, errutil.Explain(err, "governance etcd source: get %s failed", key)
 	}
 	if len(resp.Kvs) == 0 {
-		return nil, errutil.Explain(nil, "governance etcd source: key %s is empty", key)
+		if !optional {
+			return nil, errutil.Explain(nil, "governance etcd source: key %s is empty", key)
+		}
+		ps := source.NewPushSource(*new(T), "etcd:"+key)
+		return &EtcdSource[T]{hub: hub, key: key, format: format, PushSource: ps}, nil
 	}
 	kvFirst := resp.Kvs[0]
 	doc := string(kvFirst.Value)
-	cfg, err := source.Parse[loadbalance.Settings](key, []byte(doc), format)
+	cfg, err := source.Parse[T](key, []byte(doc), format)
 	if err != nil {
 		return nil, err
 	}
 	ps := source.NewPushSource(cfg, "etcd:"+key)
-	ps.Push(context.Background(), source.Snapshot[loadbalance.Settings]{
+	ps.Push(context.Background(), source.Snapshot[T]{
 		Value:   cfg,
 		Version: strconv.FormatInt(kvFirst.ModRevision, 10),
 	})
-	return &EtcdSource{kv: kv, key: key, format: format, doc: doc, PushSource: ps}, nil
+	return &EtcdSource[T]{hub: hub, key: key, format: format, doc: doc, PushSource: ps}, nil
 }
 
 // Init opens the watch stream (the gs bean lifecycle hook). The stream runs
 // until Close; watch responses without events (compactions, auth refreshes)
 // are ignored. The stream ctx carries the key field once, so every delivery
 // apply handles logs with it.
-func (s *EtcdSource) Init() error {
+func (s *EtcdSource[T]) Init() error {
 	ctx, cancel := context.WithCancel(log.RootFields(
 		log.String("source", "etcd"),
 		log.String("key", s.key),
 	))
 	s.cancel = cancel
 
-	ch := s.kv.Watch(ctx, s.key)
+	ch := s.hub.cli.Watch(ctx, s.key)
 	go func() {
 		for wr := range ch {
 			for _, ev := range wr.Events {
@@ -167,14 +298,14 @@ func (s *EtcdSource) Init() error {
 	return nil
 }
 
-// Close stops the watch stream and closes the source's own client — the client
-// is built by the bean ctor and dies with the bean. Implements the
-// optional-close contract the selection center probes for on Destroy.
-func (s *EtcdSource) Close() error {
-	if s.cancel != nil { // never initialized — only the client to close
+// Close stops the watch stream. The client belongs to the hub and is closed
+// there, after every source has been destroyed. Implements the optional-close
+// contract the root's center probes for on Destroy.
+func (s *EtcdSource[T]) Close() error {
+	if s.cancel != nil { // never initialized
 		s.cancel()
 	}
-	return s.kv.Close()
+	return nil
 }
 
 // apply parses one delivered value and, when the rules actually changed,
@@ -182,9 +313,9 @@ func (s *EtcdSource) Close() error {
 // nothing. The stream ctx already carries the key field; the delivery only
 // mints its trace_id on top — one delivery is one path, and it continues into
 // the center that applies it, so the trace_id is the one both lines carry.
-func (s *EtcdSource) apply(ctx context.Context, data, version string) {
+func (s *EtcdSource[T]) apply(ctx context.Context, data, version string) {
 	ctx = log.WithFields(ctx, log.String("trace_id", randutil.Hex(16)))
-	cfg, err := source.Parse[loadbalance.Settings](s.key, []byte(data), s.format)
+	cfg, err := source.Parse[T](s.key, []byte(data), s.format)
 	if err != nil {
 		log.Error(ctx, starterTag, err, "governance etcd source got an invalid value (keeping last good config)")
 		return
@@ -193,5 +324,5 @@ func (s *EtcdSource) apply(ctx context.Context, data, version string) {
 	if reflect.DeepEqual(s.Snapshot().Value, cfg) {
 		return
 	}
-	s.Push(ctx, source.Snapshot[loadbalance.Settings]{Value: cfg, Version: version})
+	s.Push(ctx, source.Snapshot[T]{Value: cfg, Version: version})
 }

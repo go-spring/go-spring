@@ -1,0 +1,156 @@
+/*
+ * Copyright 2025 The Go-Spring Authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package StarterTDengine
+
+import (
+	"context"
+	"net/url"
+
+	taosws "github.com/taosdata/driver-go/v3/taosWS"
+	"go-spring.org/cloud/actuator/health"
+	"go-spring.org/cloud/governance"
+	"go-spring.org/log"
+	"go-spring.org/spring/conf"
+	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
+	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/flatten"
+)
+
+func init() {
+	// Component declares what this starter contributes.
+	starter.Component("tdengine",
+		starter.Kind("tdengine"),
+		starter.Claims("${spring.tdengine}", ""),
+		starter.Config[Config](),
+	)
+	// The bundled driver is a DEFAULT bean, not a nil fallback: a company
+	// Driver bean takes precedence (OnMissingBean), so the constructor below
+	// can require one — under gs the Driver is never nil.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Condition(gs.OnMissingBean[Driver]()).Caller(1)
+
+	// Register one TDengine client per entry under "${spring.tdengine}". The
+	// prefix names the implementation, so no `backend` discriminator is needed:
+	// every entry is an instance. A gs.Module (rather than gs.Group) is used so
+	// each instance's *Client bean can be paired with a health.Indicator
+	// registered under the same name — and to attach the file:line of this
+	// registration to the bean for diagnostics.
+	gs.Module(gs.OnProperty("spring.tdengine"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.tdengine}", func(name string, c Config) error {
+			// The wrapper bean owns the resilience executor, so the ctor
+			// applies it while building the client (with the injected governance
+			// beans) and Destroy tears it down. The Driver param (index 2) is
+			// selected by the entry's ${driver} key: unset → the single Driver
+			// bean (the company's, or the default registered above); set →
+			// that bean name, and naming a bean that does not exist fails loud.
+			r.Provide(newClient,
+				gs.IndexArg(1, gs.ValueArg(c)),
+				gs.IndexArg(2, gs.TagArg(c.Driver)),
+				// The runtime is the family's sole injection point: it hands
+				// out the resilience/fault/loadbalance authorities.
+			).Name(name).Destroy((*Client).Destroy).Caller(1)
+			// Contribute a health indicator for this instance, injecting the
+			// client just registered above by name. Skipped when c.Health is
+			// false.
+			if c.Health {
+				r.Provide(func(w *Client) *health.Indicator {
+					return NewClientHealth(name, w)
+				}, gs.TagArg(name)).Name("tdengine:" + name).Caller(1)
+			}
+			return nil
+		})
+	})
+}
+
+// newClient creates a new TDengine client based on the provided
+// configuration. The driver assembles the client complete — governance applied
+// while it is built — and when c.Ping is set the server is then pinged, so that
+// misconfiguration or an unreachable taosAdapter fails fast rather than on
+// first use; the probe is off by default, so a server that is not up yet does
+// not block startup. A failed probe abandons the client.
+//
+// center is the runtime the container injects — the family's sole
+// injection point; the ctor hands it to the driver, which passes it to
+// [NewClient]. The resilience manager is required — the container supplies it
+// via the runtime — so a center without one fails at construction.
+func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
+	// The client's identity rides on a context derived here: every line below
+	// carries it without repeating it. The provider's own context is left
+	// alone — that one is the shared application context, not this
+	// constructor's.
+	cctx := log.WithFields(ctx.Context, log.String("dsn_addr", dsnAddr(c.DSN)))
+
+	// The identity is already on the context; there is nothing to add.
+	log.Debug(cctx, log.TagAppDef, "creating tdengine client", func() []log.Field {
+		return nil
+	})
+
+	// d owns client assembly (the injected Driver — the company's, or the
+	// bundled default — never nil under gs) and returns the Client complete:
+	// identity, governance and pool metrics are all applied while it is built.
+	cl, err := d.CreateClient(ctx.Context, c, runtime)
+	if err != nil {
+		log.Error(cctx, log.TagAppDef, err, "tdengine create client failed")
+		return nil, errutil.Explain(err, "failed to create tdengine client")
+	}
+	if cl == nil {
+		return nil, errutil.Explain(nil, "tdengine driver returned a nil client")
+	}
+	// Fail fast: probe the assembled client with a ping at startup. The probe is
+	// [HealthCheck], the single liveness implementation; it goes straight to the
+	// raw pool on purpose: it is a connectivity check, not business traffic, so
+	// it must not open a span or spend limiter/breaker budget. A failure
+	// abandons the client, so release what was just applied. Off by default
+	// (c.Ping): a server that is not up yet must not block startup.
+	if c.Ping {
+		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		defer cancel()
+		if err = HealthCheck(pctx, cl); err != nil {
+			log.Error(cctx, log.TagAppDef, err, "tdengine: startup ping failed")
+			_ = cl.Destroy()
+			return nil, errutil.Explain(err, "failed to reach tdengine at %s", dsnAddr(c.DSN))
+		}
+	}
+	log.Info(cctx, log.TagAppDef, "create tdengine client success")
+	return cl, nil
+}
+
+// HealthCheck reports whether the TDengine instance is reachable. It is a
+// thin readiness probe suitable for wiring into a health endpoint, and the
+// single place a TDengine liveness check is defined.
+func HealthCheck(ctx context.Context, client *Client) error {
+	return client.DB.PingContext(ctx)
+}
+
+// dsnAddr is the display-safe address of the DSN's first endpoint — what the
+// service label, the boot log and the ping error name the instance by — read
+// through the driver's own parser and normalizer, so the DSN has ONE reader:
+// there is no second grammar here to drift from taosws. A DSN the driver
+// rejects, or one that names no endpoint, has no address to show (the Driver
+// fails on it before any address is needed); the host is taken without
+// credentials, so it is safe to log. A multi-endpoint DSN is named by its
+// first endpoint: one client, one label.
+func dsnAddr(dsn string) string {
+	cfg, err := taosws.ParseDSN(dsn)
+	if err != nil || cfg.Normalize("") != nil || len(cfg.Endpoints) == 0 {
+		return ""
+	}
+	// The normalizer builds every endpoint through net/url, so parsing one
+	// back cannot fail.
+	u, _ := url.Parse(cfg.Endpoints[0])
+	return u.Host
+}

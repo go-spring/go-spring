@@ -41,34 +41,117 @@ import (
 	"google.golang.org/grpc"
 )
 
-// guardSlot carries the executor [NewClient] applies. The interceptors consult
-// it on every RPC; before that it is transparent (nil exec) — the same shape as
-// starter-tdengine's clientSlot.
+// guardSlot carries the call chain [NewClient] applies. The interceptors
+// consult it on every RPC; before that it is transparent (nil chain) — the same
+// shape as starter-tdengine's clientSlot.
 type guardSlot struct {
-	mu      sync.RWMutex
-	exec    chain.Executor
-	service string // the governance label the executor was built for
-	prop    traffic.Propagator
+	mu    sync.RWMutex
+	chain InnerCall
+	prop  traffic.Propagator
 }
 
-// apply installs the executor the interceptors route through, with the service
-// label it was built for (each call states it on its operation so a layer
-// outside the executor — the fault layer — matches the same service) and the
-// process traffic convention each call's operation records.
-func (s *guardSlot) apply(exec chain.Executor, service string, prop traffic.Propagator) {
+// apply installs the chain the interceptors route through, with the process
+// traffic convention each call's operation records.
+func (s *guardSlot) apply(chain InnerCall, prop traffic.Propagator) {
 	s.mu.Lock()
-	s.exec = exec
-	s.service = service
+	s.chain = chain
 	s.prop = prop
 	s.mu.Unlock()
 }
 
-// load returns the applied executor and its service label, or nil before
-// [NewClient] applies it, along with the process traffic convention.
-func (s *guardSlot) load() (chain.Executor, string, traffic.Propagator) {
+// wrap installs a custom layer over the current head.
+func (s *guardSlot) wrap(wrap func(InnerCall) InnerCall) {
+	s.mu.Lock()
+	s.chain = wrap(s.chain)
+	s.mu.Unlock()
+}
+
+// load returns the applied chain, or nil before [NewClient] applies it, along
+// with the process traffic convention.
+func (s *guardSlot) load() (InnerCall, traffic.Propagator) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.exec, s.service, s.prop
+	return s.chain, s.prop
+}
+
+// InnerCall is the seam every RPC runs through, one chain per client. The SDK
+// carries the guard on its gRPC interceptor chain, so this interface is the
+// ONLY way to modify what happens under it. Install a custom layer with
+// [Client.SetCallWrapper].
+//
+// Release follows the chain protocol; [Client.Destroy] is the head's
+// Release(true).
+type InnerCall interface {
+	// Unary opens a unary call declared as op, with invoke doing the RPC.
+	Unary(ctx context.Context, op chain.Operation, invoke func(context.Context) error) error
+	// Stream opens a stream declared as op, with invoke opening it.
+	Stream(ctx context.Context, op chain.Operation, invoke func(context.Context) (grpc.ClientStream, error)) (grpc.ClientStream, error)
+	// Release releases the layer's own resources, then hands releaseRaw to the
+	// layer under it.
+	Release(releaseRaw bool) error
+}
+
+// RawCall is the adapter layer at the tail: it runs invoke with the context the
+// layers above derived. It holds no resource of its own.
+type RawCall struct{}
+
+// NewRawCall builds the adapter tail.
+func NewRawCall() *RawCall { return &RawCall{} }
+
+// Release is the protocol's pass-through: the connection is closed by
+// [Client.Destroy], not the chain.
+func (r *RawCall) Release(bool) error { return nil }
+
+// Unary opens the call with the per-round context.
+func (r *RawCall) Unary(ctx context.Context, _ chain.Operation, invoke func(context.Context) error) error {
+	return invoke(ctx)
+}
+
+// Stream opens the stream with the per-round context.
+func (r *RawCall) Stream(ctx context.Context, _ chain.Operation, invoke func(context.Context) (grpc.ClientStream, error)) (grpc.ClientStream, error) {
+	return invoke(ctx)
+}
+
+// GuardCall is the governed layer: it names the service on the operation and
+// runs the RPC under the client's executor. It owns the executor, so its
+// Release closes it.
+type GuardCall struct {
+	next    InnerCall
+	exec    chain.Executor
+	service string
+}
+
+// NewGuardCall builds the guarded layer over next. exec may be nil (a bare
+// client in tests): the RPC then runs inline.
+func NewGuardCall(next InnerCall, exec chain.Executor, service string) *GuardCall {
+	return &GuardCall{next: next, exec: exec, service: service}
+}
+
+// Unary runs one unary call under the executor.
+func (g *GuardCall) Unary(ctx context.Context, op chain.Operation, invoke func(context.Context) error) error {
+	op.Service = g.service
+	_, err := chain.Run(ctx, g.exec, op, func(ctx context.Context, _ chain.Peer) (struct{}, error) {
+		return struct{}{}, g.next.Unary(ctx, op, invoke)
+	}, milvusOptions...)
+	return err
+}
+
+// Stream opens one stream under the executor.
+func (g *GuardCall) Stream(ctx context.Context, op chain.Operation, invoke func(context.Context) (grpc.ClientStream, error)) (grpc.ClientStream, error) {
+	op.Service = g.service
+	return chain.Run(ctx, g.exec, op, func(ctx context.Context, _ chain.Peer) (grpc.ClientStream, error) {
+		return g.next.Stream(ctx, op, invoke)
+	}, milvusOptions...)
+}
+
+// Release releases the layer under it, then closes the executor this layer owns
+// when the teardown is full.
+func (g *GuardCall) Release(releaseRaw bool) error {
+	err := g.next.Release(releaseRaw)
+	if releaseRaw && g.exec != nil {
+		_ = g.exec.Close()
+	}
+	return err
 }
 
 // guardDialOptions returns the gRPC dial options that route every RPC through
@@ -99,13 +182,11 @@ func unaryGuard(slot *guardSlot) grpc.UnaryClientInterceptor {
 		method string, req, reply any,
 		cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption,
 	) error {
-		if exec, service, prop := slot.load(); exec != nil {
+		if c, prop := slot.load(); c != nil {
 			op := operation(ctx, prop, method)
-			op.Service = service
-			_, err := chain.Run(ctx, exec, op, func(ctx context.Context, _ chain.Peer) (struct{}, error) {
-				return struct{}{}, invoker(ctx, method, req, reply, cc, opts...)
-			}, milvusOptions...)
-			return err
+			return c.Unary(ctx, op, func(ctx context.Context) error {
+				return invoker(ctx, method, req, reply, cc, opts...)
+			})
 		}
 		return invoker(ctx, method, req, reply, cc, opts...)
 	}
@@ -198,13 +279,11 @@ func streamGuard(slot *guardSlot) grpc.StreamClientInterceptor {
 		desc *grpc.StreamDesc, cc *grpc.ClientConn,
 		method string, streamer grpc.Streamer, opts ...grpc.CallOption,
 	) (grpc.ClientStream, error) {
-		if exec, service, prop := slot.load(); exec != nil {
+		if c, prop := slot.load(); c != nil {
 			op := operation(ctx, prop, method)
-			op.Service = service
-			cs, err := chain.Run(ctx, exec, op, func(ctx context.Context, _ chain.Peer) (grpc.ClientStream, error) {
+			return c.Stream(ctx, op, func(ctx context.Context) (grpc.ClientStream, error) {
 				return streamer(ctx, desc, cc, method, opts...)
-			}, milvusOptions...)
-			return cs, err
+			})
 		}
 		return streamer(ctx, desc, cc, method, opts...)
 	}

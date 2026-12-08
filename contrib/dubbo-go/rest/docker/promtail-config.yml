@@ -5,9 +5,9 @@
 # those files and pushes them to Loki, so provider logs become queryable
 # through Loki's HTTP API (see README).
 #
-# Only the provider writes logs: the raw dubbo-go consumer is not instrumented
-# (starter-dubbo's client has no REST protocol support), so provider.log is the
-# sole file under ./logs on this module.
+# Only the provider writes a log file: the consumer is instrumented (metrics,
+# tracing) but has no file logger configured, so provider.log is the sole file
+# under ./logs on this module.
 server:
   http_listen_port: 9080
   grpc_listen_port: 0

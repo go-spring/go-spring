@@ -15,7 +15,7 @@ require (
 	github.com/bytedance/mockey v1.4.6 // indirect
 	github.com/casbin/govaluate v1.3.0 // indirect
 	github.com/expr-lang/expr v1.17.8 // indirect
-	github.com/golang/mock v1.6.0 // indirect
+	github.com/golang/mock v1.7.0-rc.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/gopherjs/gopherjs v1.20.2 // indirect
 	github.com/jtolds/gls v4.20.0+incompatible // indirect

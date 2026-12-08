@@ -219,7 +219,7 @@ gs.Run()
   │                        instrument set for every later one
   │                      registers THIS cache's statistics against the shared
   │                      gauges, labelled instance=<name>
-  │             the chain head becomes the embedded InnerCache; the raw
+  │             the chain head becomes the Cache's private chain; the raw
   │             instance stays private to the Cache
   │    The bean is complete when the ctor returns: no Init step; the only thing
   │    that may touch the cache afterwards is wrapping the chain head in a
@@ -227,7 +227,7 @@ gs.Run()
   ├─ (optional) *cache.Cache bean "bigcache:<name>"           [starter.go:61]
   │    lazy — un-injected, it never instantiates
   ├─ readiness: the app is up once every root-reachable bean is built
-  └─ shutdown: (*Cache).Close = InnerCache.Release(true)   [client.go:241]
+  └─ shutdown: (*Cache).Close = chain.Release(true)   [client.go:241]
        ObsCache.Release → obs.close() → reg.Unregister()  (gauges stop reporting)
        flag passes down → RawCache.Release(true) → client.Close()
        (stops the background eviction goroutine)
@@ -246,9 +246,9 @@ Two ordering facts worth knowing:
 
 bigcache (unlike gorm) exposes no plugin or interceptor seam, so per-operation
 observability can only come from the chain the wrapper runs its commands through — the
-embedded `InnerCache`. That decides the shape of the public type:
+private chain (`SetCacheWrapper`). That decides the shape of the public type:
 
-- `Get`/`Set`/`Delete` are promoted from the embedded chain head (`ObsCache` by default) —
+- `Get`/`Set`/`Delete` delegate to the private chain head (`ObsCache` by default) —
   the three operations that carry business traffic, each observed on its way down.
 - Every other raw method (`Stats`, `Len`, `Capacity`, `KeyMetadata`, `Iterator`) is
   re-exposed as a plain pass-through delegation, deliberately unobserved.

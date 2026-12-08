@@ -173,7 +173,7 @@ func TestObserveMarksFailures(t *testing.T) {
 	defer func() { _ = c.Close() }()
 
 	boom := errors.New("boom")
-	err := c.InnerCache.(*ObsCache).obs.observe(context.Background(), opSet, func(context.Context) error { return boom })
+	err := c.chain.(*ObsCache).obs.observe(context.Background(), opSet, func(context.Context) error { return boom })
 	if !errors.Is(err, boom) {
 		t.Fatalf("observe returned %v, want the call's own error", err)
 	}

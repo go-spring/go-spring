@@ -29,7 +29,6 @@ import (
 	"github.com/milvus-io/milvus-sdk-go/v2/client"
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -49,13 +48,19 @@ type Client struct {
 	// cfg is the connection config, retained for the resilience service label.
 	cfg Config
 
-	// exec is the resilience executor the guard interceptors route through,
-	// set by [NewClient] from the runtime; it is also the single
-	// emitter of each RPC's span, metrics and access log.
-	exec chain.Executor
-	// serviceLabel is the resilience service key ("milvus:<addr>") exec scopes
-	// limiter/breaker state by.
-	serviceLabel string
+	// slot is the per-RPC guard every connection consults; the call chain (and
+	// the executor it owns) lives on it.
+	slot *guardSlot
+}
+
+// SetCallWrapper installs wrap over the client's RPC chain from now on. wrap is
+// handed the current head and must return a layer that delegates down to it — a
+// layer that cuts the call off would bypass the executor.
+//
+// Build-time only: call it after the client is assembled and before the first
+// RPC.
+func (o *Client) SetCallWrapper(wrap func(InnerCall) InnerCall) {
+	o.slot.wrap(wrap)
 }
 
 // NewClient builds a complete Client — connection, identity, guard and
@@ -92,18 +97,17 @@ func NewClient(ctx context.Context, cfg Config, runtime *governance.Runtime) (*C
 	if err != nil {
 		return nil, errutil.Explain(err, "milvus: create client")
 	}
-	o := &Client{Client: raw, cfg: cfg}
-	o.serviceLabel = label.ServiceLabel("milvus", cfg.Addr)
-	o.exec = runtime.ExecutorFor("milvus", o.serviceLabel, nil, cfg.TimeoutRetry)
-	slot.apply(o.exec, o.serviceLabel, runtime.Traffic)
-	return o, nil
+	service := label.ServiceLabel("milvus", cfg.Addr)
+	exec := runtime.ExecutorFor("milvus", service, nil, cfg.TimeoutRetry)
+	slot.apply(NewGuardCall(NewRawCall(), exec, service), runtime.Traffic)
+	return &Client{Client: raw, cfg: cfg, slot: slot}, nil
 }
 
 // Destroy releases the resilience executor (if governance was applied) and
 // closes the connection. It is the gs destroy method.
 func (o *Client) Destroy() error {
-	if o.exec != nil {
-		_ = o.exec.Close()
+	if c, _ := o.slot.load(); c != nil {
+		_ = c.Release(true)
 	}
 	return o.Close()
 }

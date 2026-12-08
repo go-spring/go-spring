@@ -1,70 +1,79 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "properties": {
-    "busy-timeout": {
-      "default": 5000,
-      "description": "BusyTimeout is the SQLite busy timeout in milliseconds, applied as a _busy_timeout pragma so concurrent writers wait rather than fail with SQLITE_BUSY. Default 5000.",
-      "type": "integer"
+  "additionalProperties": {
+    "properties": {
+      "backend": {
+        "const": "sqlite",
+        "description": "Backend names this instance's implementation; only backend=sqlite entries are claimed by this starter.",
+        "type": "string"
+      },
+      "busy-timeout": {
+        "default": 5000,
+        "description": "BusyTimeout is the SQLite busy timeout in milliseconds, applied as a _busy_timeout pragma so concurrent writers wait rather than fail with SQLITE_BUSY. Default 5000.",
+        "type": "integer"
+      },
+      "conn-max-idle-time": {
+        "default": "0",
+        "description": "Max idle time of a connection (0 = unlimited)",
+        "type": "string"
+      },
+      "conn-max-lifetime": {
+        "default": "0",
+        "description": "Max lifetime of a connection (0 = unlimited)",
+        "type": "string"
+      },
+      "file": {
+        "description": "File is the SQLite database path, or \":memory:\" for a per-connection in-memory database. Required. The URI is built from it via DSN().",
+        "minLength": 1,
+        "type": "string"
+      },
+      "foreign-keys": {
+        "default": true,
+        "description": "ForeignKeys enables the foreign_keys pragma (1 = on). Default true, the common expectation for a relational database.",
+        "type": "boolean"
+      },
+      "health": {
+        "default": true,
+        "description": "Health controls whether the starter contributes a health.Indicator bean for this instance (readiness/startup probes via starter-actuator). On by default; set false to keep this instance out of the aggregated health report, e.g. for a backend whose downtime must not pull the pod out of rotation.",
+        "type": "boolean"
+      },
+      "journal-mode": {
+        "default": "wal",
+        "description": "JournalMode sets the SQLite journal mode (wal, delete, truncate, persist, memory, off). Default \"wal\". Appended as a _pragma.",
+        "type": "string"
+      },
+      "max-idle-conns": {
+        "default": 0,
+        "description": "Max idle connections (0 = default 2)",
+        "type": "integer"
+      },
+      "max-open-conns": {
+        "default": 0,
+        "description": "Connection pool tuning. A zero value leaves the database/sql default in place (see sql.DB.SetMaxOpenConns and friends). Max open connections (0 = unlimited)",
+        "type": "integer"
+      },
+      "ping": {
+        "default": false,
+        "description": "Ping enables the startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a backend that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour.",
+        "type": "boolean"
+      },
+      "ping-timeout": {
+        "default": "1500ms",
+        "description": "PingTimeout bounds the startup connectivity check (run only when [Ping] is enabled). The client then fails fast during creation if the server cannot be reached within this window.",
+        "type": "string"
+      },
+      "slow-threshold": {
+        "default": "0",
+        "description": "SlowThreshold enables GORM slow-query logging when \u003e 0: queries slower than this are logged at warn level.",
+        "type": "string"
+      }
     },
-    "conn-max-idle-time": {
-      "default": "0",
-      "description": "Max idle time of a connection (0 = unlimited)",
-      "type": "string"
-    },
-    "conn-max-lifetime": {
-      "default": "0",
-      "description": "Max lifetime of a connection (0 = unlimited)",
-      "type": "string"
-    },
-    "file": {
-      "description": "File is the SQLite database path, or \":memory:\" for a per-connection in-memory database. Required. The URI is built from it via DSN().",
-      "minLength": 1,
-      "type": "string"
-    },
-    "foreign-keys": {
-      "default": true,
-      "description": "ForeignKeys enables the foreign_keys pragma (1 = on). Default true, the common expectation for a relational database.",
-      "type": "boolean"
-    },
-    "health": {
-      "default": true,
-      "description": "Health controls whether the starter contributes a health.Indicator bean for this instance (readiness/startup probes via starter-actuator). On by default; set false to keep this instance out of the aggregated health report, e.g. for a backend whose downtime must not pull the pod out of rotation.",
-      "type": "boolean"
-    },
-    "journal-mode": {
-      "default": "wal",
-      "description": "JournalMode sets the SQLite journal mode (wal, delete, truncate, persist, memory, off). Default \"wal\". Appended as a _pragma.",
-      "type": "string"
-    },
-    "max-idle-conns": {
-      "default": 0,
-      "description": "Max idle connections (0 = default 2)",
-      "type": "integer"
-    },
-    "max-open-conns": {
-      "default": 0,
-      "description": "Connection pool tuning. A zero value leaves the database/sql default in place (see sql.DB.SetMaxOpenConns and friends). Max open connections (0 = unlimited)",
-      "type": "integer"
-    },
-    "ping": {
-      "default": false,
-      "description": "Ping enables the startup connectivity probe: when true the constructor pings the backend once and fails startup if it is unreachable, surfacing misconfiguration early. Default is false: a backend that is not up yet must not block the application from starting; connectivity problems surface on first use instead. Set true to restore fail-fast behaviour.",
-      "type": "boolean"
-    },
-    "ping-timeout": {
-      "default": "1500ms",
-      "description": "PingTimeout bounds the startup connectivity check (run only when [Ping] is enabled). The client then fails fast during creation if the server cannot be reached within this window.",
-      "type": "string"
-    },
-    "slow-threshold": {
-      "default": "0",
-      "description": "SlowThreshold enables GORM slow-query logging when \u003e 0: queries slower than this are logged at warn level.",
-      "type": "string"
-    }
+    "required": [
+      "file",
+      "backend"
+    ],
+    "type": "object"
   },
-  "required": [
-    "file"
-  ],
-  "title": "spring.gorm.sqlite",
+  "title": "spring.gorm",
   "type": "object"
 }

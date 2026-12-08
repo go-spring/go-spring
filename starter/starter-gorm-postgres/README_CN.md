@@ -28,15 +28,16 @@ import _ "go-spring.org/starter-gorm-postgres"
 在项目的[配置文件](example/conf/app.properties)中添加 gorm 配置，比如：
 
 ```properties
-spring.gorm.postgres.primary.host=127.0.0.1
-spring.gorm.postgres.primary.port=5432
-spring.gorm.postgres.primary.user=postgres
-spring.gorm.postgres.primary.password=123456
-spring.gorm.postgres.primary.db=test
-spring.gorm.postgres.primary.sslmode=disable
+spring.gorm.primary.backend=postgres
+spring.gorm.primary.host=127.0.0.1
+spring.gorm.primary.port=5432
+spring.gorm.primary.user=postgres
+spring.gorm.primary.password=123456
+spring.gorm.primary.db=test
+spring.gorm.primary.sslmode=disable
 ```
 
-前缀即方言，`spring.gorm.postgres.<name>` 下每个条目就是一个实例，无需 `backend` 判别字段。
+家族前缀表达能力：`backend=postgres` 的 `spring.gorm.<name>` 条目各对应一个实例。
 
 ### 3. 注入 gorm 实例
 
@@ -46,7 +47,7 @@ spring.gorm.postgres.primary.sslmode=disable
 import "go-spring.org/starter-gorm"
 
 type Service struct {
-    DB *gormcore.DB `autowire:"postgres.primary"` // 内嵌 *gorm.DB 的包装
+    DB *gormcore.DB `autowire:"primary"` // 内嵌 *gorm.DB 的包装
 }
 ```
 

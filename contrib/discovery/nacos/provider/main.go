@@ -22,12 +22,11 @@ import (
 	"path/filepath"
 	"runtime"
 
-	_ "dubbo.apache.org/dubbo-go/v3/imports"
 	"go-spring.org/spring/gs"
 )
 
 // The provider is a long-lived process: gs.Run() starts the Dubbo server
-// registered in handler.go, which publishes itself into the discovery center (etcd),
+// built in handler.go, which publishes itself into the discovery center (etcd),
 // then blocks until it receives SIGTERM/SIGINT. Discovery and the RPC call live
 // in the consumer.
 func main() {

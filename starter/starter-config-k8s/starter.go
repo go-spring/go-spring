@@ -101,6 +101,7 @@ func (c *k8sCtrl) clientFor(ctx context.Context, kubeconfig string) (k8sClient, 
 	}
 
 	// In-cluster when kubeconfig is empty, otherwise from the kubeconfig file.
+	StarterK8s.UseGoSpringLogging()
 	cli, err := StarterK8s.NewClientset(StarterK8s.Settings{Kubeconfig: kubeconfig})
 	if err != nil {
 		return nil, err

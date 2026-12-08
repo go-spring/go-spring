@@ -22,13 +22,13 @@ starter,并通过它们的公开缝提供一整家组织的默认 —— 身份�
 
 | Starter | 底层库 | 说明 |
 | --- | --- | --- |
-| `starter-gin` | [gin-gonic/gin](https://github.com/gin-gonic/gin) | 托管 `*gin.Engine` bean |
-| `starter-echo` | [labstack/echo](https://github.com/labstack/echo) | 托管 `*echo.Echo` bean |
+| `starter-gin` | [gin-gonic/gin](https://github.com/gin-gonic/gin) | 纯库：围绕 `*gin.Engine` 构造 `gs.Server`，应用自己导出并通过 `RouterRegister` 挂路由 |
+| `starter-echo` | [labstack/echo](https://github.com/labstack/echo) | 纯库：围绕 `*echo.Echo` 构造 `gs.Server`，应用自己导出并通过 `RouterRegister` 挂路由 |
 | `starter-http-server` | Go `net/http` | 框架内置 stdlib HTTP 服务器的安全中间件套件(`Authenticate` / `Authorize` / `CORS` / `CSRF`) |
-| `starter-hertz` | [CloudWeGo Hertz](https://github.com/cloudwego/hertz) | 托管 Hertz HTTP 服务 |
-| `starter-go-zero/rest` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | 通过 `HandlerRegister` bean 托管 go-zero `rest.Server` |
-| `starter-goframe/http` | [gogf/gf](https://github.com/gogf/gf) | 托管 goframe `*ghttp.Server`(另有 `/tcp` 裸 TCP 子包) |
-| `starter-kratos/http` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | 托管 kratos HTTP 传输服务 |
+| `starter-hertz` | [CloudWeGo Hertz](https://github.com/cloudwego/hertz) | 纯库：围绕 `*server.Hertz` 构造 `gs.Server`，应用自己导出并通过 `RouterRegister` 挂路由 |
+| `starter-go-zero/rest` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | 纯库：`NewServer(cfg, register, configure ...func(*rest.RestConf))` |
+| `starter-goframe/http` | [gogf/gf](https://github.com/gogf/gf) | 纯库：围绕 goframe `*ghttp.Server`（另有 `/tcp` 裸 TCP 子包） |
+| `starter-kratos/http` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | 纯库：`NewServer(cfg, register, ...kratos.Option)` |
 
 ## HTTP 客户端
 
@@ -68,30 +68,28 @@ starter 只贡献各自的 `Registry`。
 
 ## RPC 框架
 
-注册服务后由 starter 负责监听/服务构建、生命周期与优雅关闭。
+纯 server 库：`NewServer(cfg, register, 原生 option...)` 返回一个 `gs.Server`，应用自己导出并在原生句柄上注册服务。不带中间件、注册中心接线或治理——用各框架自己的。
 
 | Starter | 底层库 | 说明 |
 | --- | --- | --- |
-| `starter-grpc` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | 轻量 gRPC 服务封装 |
-| `starter-kitex` | [cloudwego/kitex](https://github.com/cloudwego/kitex) | 服务封装，可选 etcd 注册 |
-| `starter-thrift` | [Apache Thrift](https://thrift.apache.org/) | 基于 `TSimpleServer` 封装 `TProcessor` bean |
-| `starter-trpc` | [trpc-group/trpc-go](https://github.com/trpc-group/trpc-go) | 通过属性配置服务（不使用 `trpc_go.yaml`），直连方式 |
-| `starter-dubbo` | [dubbo-go/v3](https://pkg.go.dev/dubbo.apache.org/dubbo-go/v3) | 完整服务端 + 客户端，支持注册中心服务发现 |
-| `starter-go-zero/zrpc` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | 通过 `ServiceRegister` bean 托管 zrpc gRPC 服务，可选 etcd 注册 |
-| `starter-goframe/grpc` | [gogf/gf](https://github.com/gogf/gf) | goframe gRPC 服务（`grpcx.GrpcServer`） |
-| `starter-kratos/grpc` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | kratos gRPC 传输服务，支持 etcd 注册 |
+| `starter-grpc-server` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | 纯库：`NewServer(cfg, register, ...grpc.ServerOption)` |
+| `starter-kitex` | [cloudwego/kitex](https://github.com/cloudwego/kitex) | 纯库：`NewServer(cfg, register, ...server.Option)`，注册中心走原生 option |
+| `starter-thrift` | [Apache Thrift](https://thrift.apache.org/) | 纯库：`NewServer(cfg, processor)`，基于 `TSimpleServer` |
+| `starter-trpc` | [trpc-group/trpc-go](https://github.com/trpc-group/trpc-go) | 纯库：`NewServer(cfg, register)`，不使用 `trpc_go.yaml` |
+| `starter-dubbo` | [dubbo-go/v3](https://pkg.go.dev/dubbo.apache.org/dubbo-go/v3) | 纯库：只有 server，`NewServer(cfg, register, ...dubbo.InstanceOption)`；不封装 client |
+| `starter-go-zero/zrpc` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | 纯库：`NewServer(cfg, register, configure ...func(*zrpc.RpcServerConf))` |
+| `starter-goframe/grpc` | [gogf/gf](https://github.com/gogf/gf) | 围绕 `grpcx.GrpcServer` 的纯库 |
+| `starter-kratos/grpc` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | 纯库：`NewServer(cfg, register, ...kratos.Option)` |
 
 ## WebSocket
 
-提供已配置好的 upgrader / accept-options bean；路由挂载在应用已有的 HTTP 服务上
-（自身不占用端口）。
+框架自带的 WebSocket 传输。gorilla/websocket、coder/websocket 这类基础库不设 starter：
+在自己的 `gs.Provide` 里建 upgrader，路由挂载在应用已有的 HTTP 服务上。
 
 | Starter | 底层库 | 说明 |
 | --- | --- | --- |
-| `starter-websocket-gorilla` | [gorilla/websocket](https://github.com/gorilla/websocket) | WebSocket 升级能力（`backend=gorilla`） |
-| `starter-websocket-coder` | [coder/websocket](https://github.com/coder/websocket) | WebSocket 升级能力（`backend=coder`） |
-| `starter-goframe/ws` | [gogf/gf](https://github.com/gogf/gf) | 基于 `*ghttp.Server` 的 WebSocket 升级 |
-| `starter-kratos/ws` | [tx7do/kratos-transport](https://github.com/tx7do/kratos-transport) | kratos WebSocket 传输服务 |
+| `starter-goframe/ws` | [gogf/gf](https://github.com/gogf/gf) | 纯库：在 `*ghttp.Server` 上做 WebSocket 升级 |
+| `starter-kratos/ws` | [tx7do/kratos-transport](https://github.com/tx7do/kratos-transport) | 纯库：kratos WebSocket 传输 |
 
 ## 数据库
 

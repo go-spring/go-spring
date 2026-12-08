@@ -48,8 +48,8 @@ type KV struct {
 func (KV) TableName() string { return "kv" }
 
 type Service struct {
-	DB          *gormcore.DB `autowire:"clickhouse.primary"`
-	DiscoveryDB *gormcore.DB `autowire:"clickhouse.discovery"`
+	DB          *gormcore.DB `autowire:"primary"`
+	DiscoveryDB *gormcore.DB `autowire:"discovery"`
 }
 
 func main() {

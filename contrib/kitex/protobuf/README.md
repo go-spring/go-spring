@@ -4,8 +4,9 @@
 
 A [Kitex](https://www.cloudwego.io/docs/kitex/) `EchoService` example generated
 from a **protobuf** IDL and refactored to boot and be configured the Go-Spring
-way: `gs.Run()` drives the lifecycle, the handler is an IoC bean, and the bind
-address comes from `conf/app.properties` instead of hard-coded `main()` wiring.
+way: `gs.Run()` drives the lifecycle, the application exports the Kitex
+server as a `gs.Server` bean with its handler bound, and the bind address
+comes from `conf/app.properties` instead of hard-coded `main()` wiring.
 
 Because the service is defined in protobuf, one provider serves **both**
 protobuf transports on the same port at once:
@@ -24,7 +25,13 @@ discovery**: on startup the provider registers the `echo` service into etcd;
 the consumer never learns the provider's host:port and instead resolves a live
 address from the same etcd.
 
-This is a runnable example, **not** a reusable starter module.
+This is a runnable example, **not** a reusable starter module. The server
+lifecycle lives in the reusable
+[`starter-kitex`](../../../starter/starter-kitex) component, a plain library
+that registers no bean: this application exports the `gs.Server` itself
+(`provider/handler.go`), binds its service through the `ServiceRegister` it
+passes to `NewServer` and installs the etcd registry natively through
+`server.WithRegistry`.
 
 ## Topology
 
@@ -50,11 +57,10 @@ contrib/kitex/protobuf/
 ├── idl/echo/...          # Kitex-generated code (DO NOT EDIT)
 ├── idl/kitex_info.yaml      # metadata for re-generation
 ├── idl/gen-code.sh          # regenerates idl/echo/ from the IDL
-├── provider/handler.go      # EchoServiceImpl, exported as an echo.EchoService bean
-├── provider/server.go       # KitexServer adapter (gs.Server) + Config, configures the etcd registry
+├── provider/handler.go      # EchoServiceImpl; exports the starter-kitex server as gs.Server, sets the etcd registry
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
 ├── consumer/main.go         # discovers via etcd, calls once over each transport, asserts, exits
-├── conf/app.properties      # provider configuration
+├── conf/app.properties      # provider configuration (${spring.kitex.server})
 ├── docker-compose.yml       # local etcd
 └── scripts/smoke-test.sh    # smoke test: bring up etcd+provider, run consumer, tear down
 ```
@@ -98,49 +104,46 @@ asserts both, proving the single provider speaks both protocols.
 # Disable the built-in HTTP server; the provider exposes only Kitex.
 spring.http.server.enabled=false
 
-# Kitex bind address; read via the ${spring.kitex.server} prefix, default :8888.
-# This one port serves both KitexProtobuf and gRPC.
+# Kitex bind address; read via the ${spring.kitex.server} prefix. Required:
+# the server bean is gated on it. This one port serves both KitexProtobuf and gRPC.
 spring.kitex.server.addr=:8888
 
 # Service name registered into etcd; consumer resolves by the same name.
-spring.kitex.server.service.name=echo
+spring.kitex.server.name=echo
 
-# etcd registry address; matches docker-compose.yml.
-spring.kitex.server.registry.etcd=127.0.0.1:2379
+# No compatible-unary-middleware here: the protobuf codegen omits it, matching
+# the component's default.
+
+# etcd registry address; read by the provider itself and passed to Kitex's
+# server.WithRegistry. Matches docker-compose.yml. Leave empty for a plain
+# server clients dial directly.
+spring.kitex.provider.registry.etcd=127.0.0.1:2379
 ```
 
 ## Observability (log / trace / metric)
 
-The provider is instrumented for the three pillars, all wired inside
-`starter-kitex` and driven purely from `provider/conf/app.properties` — the
-handler only adds a context-aware `klog.CtxInfof` line. Kitex has no single
-"SetUp" like dubbo-go/go-zero, so `starter-kitex` composes its native
-[kitex-contrib](https://github.com/kitex-contrib) pieces:
+`starter-kitex` ships no tracing, metrics or klog bridge: the server it builds
+is bare, and this example no longer configures the three pillars (the former
+`spring.kitex.server.tracing.*` / `spring.kitex.server.metrics.*` keys are
+gone). An application that means them passes the kitex-contrib suites through
+the `server.Option` arguments of `StarterKitex.NewServer`, for example
+`server.WithSuite(tracing.NewServerSuite(...))` from `obs-opentelemetry`.
 
-| Pillar | Mechanism | Backend |
-| ------ | --------- | ------- |
-| Trace  | `obs-opentelemetry` `tracing.NewServerSuite()` → OTLP/gRPC | Jaeger (`:16686`, collector `:4317`) |
-| Metric | `monitor-prometheus` server tracer, self-hosted scrape endpoint | Prometheus (`:9099`, scrapes provider `:9090`) |
-| Log    | `klog` backed by the `obs-opentelemetry` logrus adapter (JSON + `trace_id`/`span_id`) | file → Promtail → Loki (`:3100`) |
-
-Only the **provider** is instrumented; the consumer stays a bare client. The
-OTel meter is disabled so metrics flow solely through Prometheus (no duplicate
-pipeline). A single provider serves both KitexProtobuf and gRPC, and both
-transports share this same instrumentation.
-
-`docker-compose.yml` brings up etcd plus Jaeger, Prometheus, Loki and Promtail.
-After running the provider + consumer (or the smoke test), verify each pillar:
-
-- **Trace** — Jaeger UI <http://127.0.0.1:16686>, service `echo`, look for the `Echo` span.
-- **Metric** — Prometheus UI <http://127.0.0.1:9099> (query e.g. `kitex_server_throughput`), or `curl 127.0.0.1:9090/metrics`.
-- **Log** — `logs/provider.log` holds JSON lines carrying `trace_id`/`span_id`; query them via Loki at `127.0.0.1:3100`.
+The only sink kept is go-spring's root `FileLogger`: the application's own
+go-spring log lines are written as JSON to `logs/provider.log` (create the
+`logs/` directory first; `scripts/smoke-test.sh` does). Kitex's `klog` keeps
+its default stderr logger. `docker-compose.yml` still carries the Jaeger,
+Prometheus, Loki and Promtail services for an application that wires the
+suites in; nothing is exported to them by this example as shipped.
 
 ## Run
 
-Bring up the registry and observability backends first:
+Bring up the registry first (and create the log directory the root
+`FileLogger` writes to):
 
 ```bash
 docker compose up -d      # or docker-compose up -d
+mkdir -p logs
 ```
 
 Terminal A — start the provider (long-lived, registers into etcd):

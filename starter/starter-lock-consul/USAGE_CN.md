@@ -193,6 +193,9 @@ TTL / renew / retry 经 `lock.Resolve`（cloud/lock/resolve.go）解析，高层
    拿锁、ctx 结束（经 ctx→stopCh 监听 goroutine 转换）或出错。
 4. 持有期：**Consul 服务端自动续约 session**（`api.Lock` 背后），客户端没有续约
    goroutine。session 失效（agent 重启、过期）时 leaderCh 关闭——它就是 `Lost()`。
+   监视器会先重试瞬时读错误（`monitor-retries`，默认 5），因此选主或短暂网络抖动
+   不会中止仍在持有的临界区。`Lost()` 触发时句柄会自动释放（Unlock + 销毁
+   session）：监控误报不会在调用方放弃临界区后留下一个仍在续租的 session 占着锁。
 5. `Unlock`：`api.Lock.Unlock`（删 KV 条目）+ best-effort `Destroy` session。幂等，第二次
    调用返回 nil。`api.ErrLockNotHeld` 被当作良性"已释放"——Consul 无法区分"我们释放的"
    还是"别人释放的"，因此本后端的 Unlock 永不返回 `lock.ErrNotHeld`。
@@ -210,12 +213,16 @@ TTL / renew / retry 经 `lock.Resolve`（cloud/lock/resolve.go）解析，高层
 | `scheme` | string | `http` | 仅 URL scheme。`tls.enabled=true` 会强制 `https`（scheme 显式非 http 时除外）。 | 开 TLS 且 scheme 留 `http` 反而正常（自动 https）；期望明文 + tls 块 → 莫名变成 https。 |
 | `token` | string | — | API client 的 Consul ACL token。与每次获取的 fencing token 是两回事。 | token 错误在首次 Acquire 才 403，启动不报（建 client 不鉴权）。 |
 | `ttl` | duration | `30s` | session TTL，进 §2.2 第 2 层。每次获取时钳入 `[10s, 86400s]`。 | `5s` 无声变 `10s`；`100000h` 变 `24h`——无任何告警。 |
+| `monitor-retries` | int | `5` | 领导权监视器对连续一致性读错误的容忍次数，超过才关闭 `Lost()`。 | `0` 会让一次瞬时错误（如选主）把仍在持有的锁误报为丢失。 |
+| `monitor-retry-time` | duration | `2s` | 监视器重试间隔；仅在 `monitor-retries > 0` 时使用。 | 过小会在故障期增加请求压力；过大会延迟真正丢锁的发现。 |
 | `key-prefix` | string | `lock/` | 拼在每个锁 key 前，让共享一个 Consul 集群的多个应用互不冲突。 | 前缀相同的两个应用会互相争锁。 |
 | `tls.enabled` | bool | `false` | 应用共享 `security` 块（`server-name`、`ca-file`、`cert-file`、`key-file`、`insecure-skip-verify`）。 | 开了没材料 → 启动期建 client 报错（fail fast）。 |
 
-⚠ 本 starter **没有** `renew-interval`/`retry-interval` key：Consul 自动续约 session 且
-在内部阻塞（§2.2 第 2 层）。实例权重（`Weight=0` 摘流）是注册中心/负载均衡概念，与锁
-后端无关。
+⚠ 本 starter **没有** `renew-interval`/`retry-interval` key：Consul 按 TTL/2 自动续约且在
+内部阻塞（§2.2 第 2 层），因此正数的 per-call `lock.WithRenewInterval` 是无操作。
+per-call `lock.WithRenewInterval(<0)` 表达的是"不续约"，而 `api.Lock` 无法表达，因此会被
+**显式拒绝**，而不是静默地继续续约。实例权重（`Weight=0` 摘流）是注册中心/负载均衡概念，
+与锁后端无关。
 
 ---
 

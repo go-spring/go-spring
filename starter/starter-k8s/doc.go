@@ -17,14 +17,18 @@
 // Package StarterK8s is the shared Kubernetes adapter for the k8s-backed
 // starters (config, discovery, lock): the ONE definition of how a REST config
 // and a clientset are obtained — in-cluster when no kubeconfig is given,
-// otherwise from the named file.
+// otherwise from the named file — together with the one seam every consumer
+// needs around that client: [UseGoSpringLogging], which routes client-go/klog
+// into the gs log pipeline.
 //
-// It is a COMPONENT starter, not a leaf one: it declares no init(), registers
-// no bean, and importing it is inert. A capability starter embeds [Settings]
-// anonymously in its own config block — the field binds FLAT, so the existing
-// `kubeconfig` key is unchanged — and calls [NewClientset] from its own
-// constructor. Each capability starter still owns its client.
+// It is a COMPONENT starter, not a leaf one: it registers no bean and importing
+// it is inert (it declares one log tag at package init, which produces no
+// output). A capability starter embeds [Settings] anonymously in its own config
+// block, calls [NewClientset] and [UseGoSpringLogging] from its own constructor,
+// and keeps owning its client.
 //
-// Namespaces, object kinds, lease names and RBAC expectations stay in the
-// capability that means them.
+// There is deliberately no probe helper: [NewClientset] does not dial, and the
+// first real API call is the reachability check — it also covers RBAC, which a
+// health endpoint could not. See README.md for connection settings and the
+// maintainer checklist.
 package StarterK8s

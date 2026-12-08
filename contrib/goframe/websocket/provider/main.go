@@ -25,10 +25,9 @@ import (
 	"go-spring.org/spring/gs"
 )
 
-// The provider is a long-lived process: gs.Run() starts the *ghttp.Server
-// contributed by starter-goframe/ws (registered as a gs.Server when the
-// application provides a ServiceRegister bean — see provider/handler.go), which
-// publishes itself into etcd, then blocks until it receives SIGTERM/SIGINT.
+// The provider is a long-lived process: gs.Run() starts the *ghttp.Server the
+// application exports in provider/handler.go, which publishes itself into etcd
+// (when registry.etcd is set), then blocks until it receives SIGTERM/SIGINT.
 // Discovery and the WebSocket dial live in the consumer.
 func main() {
 	_ = os.Unsetenv("_")
@@ -36,7 +35,7 @@ func main() {
 	_ = os.Unsetenv("TERM_SESSION_ID")
 
 	// The built-in HTTP server is disabled via provider/conf/app.properties;
-	// gs.Run() starts only the goframe WebSocket server contributed by the starter.
+	// gs.Run() starts only the goframe WebSocket server the application exports.
 	gs.Run()
 }
 

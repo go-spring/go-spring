@@ -46,8 +46,8 @@ type KV struct {
 }
 
 type Service struct {
-	DB          *gormcore.DB `autowire:"sqlserver.primary"`
-	DiscoveryDB *gormcore.DB `autowire:"sqlserver.discovery"`
+	DB          *gormcore.DB `autowire:"primary"`
+	DiscoveryDB *gormcore.DB `autowire:"discovery"`
 }
 
 func main() {

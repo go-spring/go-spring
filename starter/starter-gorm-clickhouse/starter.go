@@ -15,17 +15,17 @@
  */
 
 // Package StarterGormClickHouse is the gorm+clickhouse dialect starter. It
-// registers one gorm client per entry under "spring.gorm.clickhouse" — the
-// gs.Module block below is that registration, written out here so a reader sees
-// the beans this starter contributes — with the shared open/pool/observe/
-// resilience scaffolding provided by go-spring.org/starter-gorm. The
-// ClickHouse-specific pieces — the Config + DSN, TLS and the service-discovery
-// dialer — live here.
+// registers one gorm client per "spring.gorm" entry whose backend is clickhouse
+// — the gs.Module block below is that registration, written out here so a
+// reader sees the beans this starter contributes — with the shared
+// open/pool/observe/resilience scaffolding provided by
+// go-spring.org/starter-gorm. The ClickHouse-specific pieces — the Config +
+// DSN, TLS and the service-discovery dialer — live here.
 package StarterGormClickHouse
 
 import (
 	"context"
-	"fmt"
+	"database/sql"
 	"net"
 
 	ch "github.com/ClickHouse/clickhouse-go/v2"
@@ -33,10 +33,7 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
-	balancer "go-spring.org/cloud/loadbalance"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -45,37 +42,39 @@ import (
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 	"gorm.io/driver/clickhouse"
+	"gorm.io/gorm"
 )
 
 // The registration below is written out per dialect starter rather than shared
 // through a helper, so a reader of this file sees exactly which beans it
-// contributes: one *DB named "clickhouse.<entry>" plus a paired health.Indicator,
-// per entry under spring.gorm.clickhouse. The construction those beans
+// contributes: one *DB named after its entry plus a paired health.Indicator, per
+// "spring.gorm" entry whose backend is clickhouse. The construction those beans
 // run — build → [gormcore.NewDB] (open, observe, governance, startup ping) — is
 // shared in starter-gorm.
 func init() {
-	// Component declares what this starter contributes.
+	// Component declares what this starter contributes: the clickhouse share of
+	// the "spring.gorm" capability family.
 	starter.Component("gorm-clickhouse",
 		starter.Kind("gorm"),
-		starter.Claims("${spring.gorm.clickhouse}", ""),
+		starter.Claims("${spring.gorm}", "clickhouse"),
 		starter.Config[Config](),
 	)
-	gs.Module(gs.OnProperty("spring.gorm.clickhouse"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Register one client per entry under "${spring.gorm.clickhouse}". The
-		// prefix names the dialect, so every entry is an instance and no
-		// `backend` discriminator is needed.
-		return conf.BindEach(p, "${spring.gorm.clickhouse}", func(name string, c Config) error {
-			// The dialect qualifier keeps clickhouse's instances in their own
-			// bean-name space, so two dialects may carry an instance of the same
-			// name.
-			beanName := "clickhouse." + name
+	gs.Module(gs.OnProperty("spring.gorm"), func(r gs.BeanProvider, p flatten.Storage) error {
+		// Register one client per entry whose backend names clickhouse. The
+		// family prefix names the capability, so the implementation is a value
+		// of the entry and the bean is named by the instance alone.
+		claimed, err := conf.BindByBackend[Config](p, "${spring.gorm}", "clickhouse")
+		if err != nil {
+			return err
+		}
+		for name, c := range claimed {
 			r.Provide(func(ctx *gs.ContextProvider, runtime *governance.Runtime) (*gormcore.DB, error) {
 				spec, err := build(ctx.Context, c, runtime)
 				if err != nil {
 					return nil, err
 				}
 				return gormcore.NewDB(ctx.Context, "clickhouse", spec, runtime, c.Ping)
-			}).Name(beanName).Destroy((*gormcore.DB).Destroy).Caller(1)
+			}).Name(name).Destroy((*gormcore.DB).Destroy).Caller(1)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the bean just registered above
@@ -83,23 +82,23 @@ func init() {
 			if c.Health {
 				r.Provide(func(w *gormcore.DB) *health.Indicator {
 					return gormcore.NewClientHealth("gorm:clickhouse:", name, w)
-				}, gs.TagArg(beanName)).Name("gorm:clickhouse:" + name).Caller(1)
+				}, gs.TagArg(name)).Name("gorm:clickhouse:" + name).Caller(1)
 			}
-			return nil
-		})
+		}
+		return nil
 	})
 }
 
 // build constructs the driver-specific dialector for a Config, handling TLS and
 // service discovery, and returns the Spec [gormcore.NewDB] assembles.
 //
-// When in-process discovery applies (a service name is set and the process is not in mesh mode), the connection is routed
-// through a Resolver: the ClickHouse native driver builds a *sql.DB with our
-// DialContext, so each new connection reaches a live instance resolved from the
-// discovery backend and address changes take effect without rebuilding the
-// client. In mesh mode a sidecar owns discovery+LB, so the configured Addr is
-// used as-is. When c.ServiceName is empty this is a plain DSN dial, unchanged
-// from before.
+// When in-process discovery applies (a service name is set and the process is
+// not in mesh mode), the client is opened over the first live endpoint and armed
+// with a per-endpoint opener: gormcore routes every governed round to the pool of
+// the peer that round picked, so a retry lands on another node and a republished
+// endpoint set takes effect without a restart. In mesh mode a sidecar owns
+// discovery+LB, so the configured Addr is used as-is. When c.ServiceName is
+// empty this is a plain DSN dial, unchanged from before.
 func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore.Spec, error) {
 	if c.Addr == "" && c.ServiceName == "" {
 		return gormcore.Spec{}, errutil.Explain(nil, "gorm clickhouse: one of addr or service-name must be set")
@@ -130,13 +129,29 @@ func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore
 	}
 
 	var (
-		dialector = clickhouse.Open(c.DSN())
+		dialector    gorm.Dialector = clickhouse.Open(c.DSN())
+		resolver     discovery.Resolver
+		seedAddr     string
+		openEndpoint func(addr string) (*sql.DB, error)
 	)
 
 	useNative := useDiscovery || c.TLS.Enabled
 	if useNative {
+		seedAddr = c.Addr
+		if useDiscovery {
+			lb, ld, derr := c.NewPickPool(ctx, backend, service, runtime.LoadBalance)
+			if derr != nil {
+				log.Error(ctx, log.TagAppDef, derr, "gorm clickhouse build discovery resolver failed")
+				return gormcore.Spec{}, derr
+			}
+			picker, resolver = lb, ld
+			seedAddr, derr = gormcore.SeedEndpoint(ctx, resolver, "gorm clickhouse", c.ServiceName)
+			if derr != nil {
+				return gormcore.Spec{}, derr
+			}
+		}
 		opts := &ch.Options{
-			Addr: []string{c.Addr},
+			Addr: []string{seedAddr},
 			Auth: ch.Auth{
 				Database: c.DB,
 				Username: c.User,
@@ -154,72 +169,31 @@ func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore
 			opts.TLS = tlsCfg
 		}
 		if useDiscovery {
-			lb, _, derr := c.NewPickPool(ctx, backend, service, runtime.LoadBalance)
-			if derr != nil {
-				log.Error(ctx, log.TagAppDef, derr, "gorm clickhouse build discovery resolver failed")
-				return gormcore.Spec{}, derr
-			}
-			picker = lb
 			// ch.Options.DialContext is 2-arg: func(ctx, addr string) (net.Conn, error).
-			// The addr is ignored; the dialer picks a live endpoint from the
-			// chain's current generation.
-			nd := &net.Dialer{}
-			opts.DialContext = func(ctx context.Context, _ string) (net.Conn, error) {
-				// The chain addressing stage stages the peer it picked on the ctx (one
-				// pick per round, excluded peers avoided); dial exactly that. The chain
-				// settles the outcome - the dial only marks a failure as a connect error.
-				// A dial with no staged addr (a warm-up outside any governed call) picks
-				// for itself and settles for itself.
-				if addr, ok := connpool.DialAddrFrom(ctx); ok {
-					// Keep the context the dial handed us, before this hook
-					// adds the round's budget: if it ends, the failure is not
-					// attributable — and ambiguity resolves against blaming
-					// the peer.
-					parent := ctx
-					// The governance connection budget tightens the dial when the round staged
-					// one; the static dial timeout stays the cap for dials outside any
-					// governed call.
-					if rd, ok := chain.RoundFrom(ctx); ok && rd.ConnectTimeout > 0 {
-						var cancel context.CancelFunc
-						ctx, cancel = context.WithTimeout(ctx, rd.ConnectTimeout)
-						defer cancel()
-					}
-					conn, derr := nd.DialContext(ctx, "tcp", addr)
-					if derr != nil {
-						// A dial cut off by the context this hook was handed is
-						// not connect evidence: the peer was never given a
-						// chance to refuse. A driver's own dial budget may live
-						// on that context too, so ambiguity resolves against
-						// blaming the peer.
-						if parent.Err() != nil {
-							return nil, fmt.Errorf("%w: %w", parent.Err(), derr)
-						}
-						return nil, chain.ConnectError(derr)
-					}
-					return conn, nil
-				}
-				pick, perr := lb.Pick(ctx, balancer.PickInfo{}, nil)
-				if perr != nil {
-					return nil, perr
-				}
-				conn, derr := nd.DialContext(ctx, "tcp", pick.Endpoint.Addr)
-				pick.Complete(ctx, derr)
-				return conn, derr
+			// The address is fixed by the per-endpoint pool; this hook only carries
+			// the round's connect budget onto the dial.
+			opts.DialContext = func(ctx context.Context, addr string) (net.Conn, error) {
+				ctx, cancel := gormcore.RoundConnectTimeout(ctx)
+				defer cancel()
+				nd := &net.Dialer{}
+				return nd.DialContext(ctx, "tcp", addr)
+			}
+			openEndpoint = func(addr string) (*sql.DB, error) {
+				o := *opts
+				o.Addr = []string{addr}
+				return ch.OpenDB(&o), nil
 			}
 		}
 		dialector = clickhouse.New(clickhouse.Config{Conn: ch.OpenDB(opts)})
 	}
 
 	return gormcore.Spec{
-		Dialector: dialector,
-		Picker:    picker,
-		Pool:      c.Pool(),
-		Service:   service,
+		Dialector:    dialector,
+		Picker:       picker,
+		OpenEndpoint: openEndpoint,
+		SeedAddr:     seedAddr,
+		Resolver:     resolver,
+		Pool:         c.Pool(),
+		Service:      service,
 	}, nil
 }
-
-// Discovery dialer — a client can be dialed straight from a configured Addr, or
-// (when in-process discovery applies) through a discovery resolver
-// whose background watch keeps the endpoint set fresh. The resolver (built by
-// [gormcore.Common.NewPickPool]) is adapted to the native driver's DialContext,
-// and its watch is stopped via the closer [build] attaches to the client.

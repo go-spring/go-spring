@@ -73,6 +73,9 @@ case <-workDone:
 | `username`      | `""`      | etcd 认证用户名                         |
 | `password`      | `""`      | etcd 认证密码                           |
 | `dial-timeout`  | `5s`      | 初始连接超时；不是探针预算（启动探测预算见 `ping-timeout`） |
+| `ping`          | `false`   | 启动探活：对首个 endpoint 发一次 `Status`（集群可达、凭据有效） |
+| `ping-timeout`  | `1500ms`  | `ping` 启动探测的预算 |
+| `health`        | `true`    | 是否为该实例注册 `health.Indicator`（经 starter-actuator 参与 readiness/startup） |
 | `ttl`           | `30s`     | 每次加锁的租约 TTL（向上取整为整秒，最小 1 秒） |
 | `key-prefix`    | `/lock/`  | 所有锁键的前缀                          |
 | `tls.enabled`   | `false`   | 启用 TLS                                |
@@ -121,4 +124,4 @@ logger.lock_access.tag=_app_lock_access
 
 * **自持客户端——没有 `client=` 键。** 与复用应用 `*redis.Client` 的 Redis 后端不同，仅用于协调的 etcd 集群十分常见，因此锁从绑定的配置自建 `clientv3.Client`，并在 destroy 时关闭。
 * **TTL 归一化为整秒。** etcd 拒绝亚秒级的 session TTL，因此配置的 TTL 会向上取整为整秒（最小 1s）；`0` 或负值则回退到 `30s` 默认值。
-* **此处不适用 `renew-interval`。** etcd 的 `concurrency.Session` 自行维持租约存活，没有可调的续期旋钮——该配置项只服务于 consul 与 redis 后端。
+* **此处不适用 `renew-interval`。** etcd 的 `concurrency.Session` 以服务端 TTL/3 的节奏自行维持租约存活，这正是锁包的默认语义，因此正数的 per-call `RenewInterval` 是无操作。per-call `lock.WithRenewInterval(<0)` 表达的是"不续约"，会被显式拒绝，而不是静默地继续续约。

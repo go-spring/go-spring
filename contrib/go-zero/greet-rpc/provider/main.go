@@ -13,6 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// The provider is a long-lived process: gs.Run() starts the zrpc server
+// exported in provider/handler.go, which publishes itself into etcd, then
+// blocks until it receives SIGTERM/SIGINT. Unlike a stock go-zero REST
+// example, the RPC and the discovery live in the consumer, not inline in
+// main().
 
 package main
 
@@ -25,18 +30,13 @@ import (
 	"go-spring.org/spring/gs"
 )
 
-// The provider is a long-lived process: gs.Run() starts the zrpc server
-// provided by starter-go-zero/zrpc (imported in provider/handler.go), which
-// publishes itself into etcd, then blocks until it receives SIGTERM/SIGINT.
-// Unlike a stock go-zero REST example, the RPC and the discovery live in the
-// consumer, not inline in main().
 func main() {
 	_ = os.Unsetenv("_")
 	_ = os.Unsetenv("TERM")
 	_ = os.Unsetenv("TERM_SESSION_ID")
 
 	// The built-in HTTP server is disabled via provider/conf/app.properties;
-	// gs.Run() starts only the zrpc server that starter-go-zero/zrpc registers.
+	// gs.Run() starts only the go-zero server exported in provider/handler.go.
 	gs.Run()
 }
 

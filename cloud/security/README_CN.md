@@ -151,9 +151,9 @@ grpc，看到的同名旋钮行为一致。
 ## HTTP 中间件在哪里
 
 本包刻意不提供 HTTP 中间件：各 server 家族基于共享身份模型、用自家惯用法自行
-装配——stdlib 的 `http.Handler` 装饰器在 `starter-http-server`，
-`gin.HandlerFunc` 在 `starter-gin`，`echo.MiddlewareFunc` 在
-`starter-echo`。CORS 同理（`starter-http-server` 自带一份；gin 用
+装配——stdlib 的 `http.Handler` 装饰器在 `starter-http-server`；gin / echo
+应用自己用 `gin.HandlerFunc` / `echo.MiddlewareFunc` 包同一组原语
+（`starter-luohua/example/security_gin.go` 是现成示例）。CORS 同理（`starter-http-server` 自带一份；gin 用
 `gin-contrib/cors`，echo 用其内建）。
 
 新的 server 家族遵循同样的规则：用自家惯用法在本身份模型之上写一层薄壳，

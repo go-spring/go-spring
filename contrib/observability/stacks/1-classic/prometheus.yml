@@ -1,7 +1,7 @@
 # Prometheus scrape config for the classic (direct-connect) observability stack.
 #
 # The provider/consumer are NOT containers: scripts/smoke-test.sh builds and
-# runs them on the host, where starter-dubbo exposes Prometheus endpoints on
+# runs them on the host, where dubbo-go (dubbo.WithMetrics) exposes Prometheus endpoints on
 # :9090 (provider) and :9091 (consumer). From inside this container the host
 # is reachable as host.docker.internal (mapped via docker-compose.yml's
 # extra_hosts on Linux; native on macOS/Windows).

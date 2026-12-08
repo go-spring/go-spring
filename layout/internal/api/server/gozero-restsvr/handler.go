@@ -1,5 +1,6 @@
-// Package gozerosvr wires go-zero handlers into a single controller and
-// exports it as the GS_PROJECT_NAMELogic bean that the server gates on.
+// Package gozero_restsvr wires go-zero handlers into a single controller and
+// registers it. NewServer (see server.go) injects the controller by its own
+// type and mounts the goctl-generated routes on the go-zero server.
 package gozero_restsvr
 
 import (
@@ -13,10 +14,8 @@ import (
 )
 
 func init() {
-	// Register the composed controller as a handler.GS_PROJECT_NAMELogic bean.
-	// The go-zero server (see gozerosvr.go) declares a dependency on this
-	// interface, so exporting it here is what wires the goctl-generated routes
-	// into Go-Spring's IoC container instead of a hand-built main().
+	// Register the composed controller as a bean, exported as the
+	// handler.GS_PROJECT_NAMELogic interface as well.
 	gs.Provide(&GS_PROJECT_NAMEController{}).
 		Export(gs.As[handler.GS_PROJECT_NAMELogic]())
 }

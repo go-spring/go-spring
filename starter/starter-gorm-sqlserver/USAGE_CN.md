@@ -10,9 +10,8 @@ GORM 语义见 [gorm 文档](https://gorm.io/docs/)。共享的 wrapper 生命�
 observe/health 接线与 `UseDBCustomizer` 见 [gormcore](../starter-gorm/USAGE_CN.md)，
 此处不再重复。
 
-**激活条件**：`spring.gorm.sqlserver` 下每个条目注册一个名为 `sqlserver.<条目名>`
-的 `*gormcore.DB` bean（外加配对的 `health.Indicator`）。前缀即方言，每个条目就是一个实例，无需 `backend`
-判别字段。没有条目时 starter 不注册任何东西（`starter_test.go:TestSqlserverNotTriggered`）。
+**激活条件**：`backend=sqlserver` 的 `spring.gorm` 条目注册一个名为 `<条目名>`
+的 `*gormcore.DB` bean（外加配对的 `health.Indicator`）。指向其他后端的条目由各自的 starter 认领。没有条目时 starter 不注册任何东西（`starter_test.go:TestSqlserverNotTriggered`）。
 
 ---
 
@@ -67,8 +66,8 @@ type KV struct {
 }
 
 type Service struct {
-    DB          *gormcore.DB `autowire:"sqlserver.primary"`
-    DiscoveryDB *gormcore.DB `autowire:"sqlserver.discovery"`
+    DB          *gormcore.DB `autowire:"primary"`
+    DiscoveryDB *gormcore.DB `autowire:"discovery"`
 }
 
 var manual = flag.Bool("manual", false, "保持服务运行")
@@ -113,33 +112,35 @@ func init() {
 **conf/app.properties**（复制自 `example/conf/app.properties`）：
 
 ```properties
-spring.gorm.sqlserver.primary.user=sa
-spring.gorm.sqlserver.primary.password=Str0ng!Passw0rd
-spring.gorm.sqlserver.primary.host=127.0.0.1
-spring.gorm.sqlserver.primary.port=1433
-spring.gorm.sqlserver.primary.db=master
+spring.gorm.primary.backend=sqlserver
+spring.gorm.primary.user=sa
+spring.gorm.primary.password=Str0ng!Passw0rd
+spring.gorm.primary.host=127.0.0.1
+spring.gorm.primary.port=1433
+spring.gorm.primary.db=master
 # 连接池 / ping / 慢日志
-spring.gorm.sqlserver.primary.dial-timeout=5s
-spring.gorm.sqlserver.primary.connect-timeout=10s
-spring.gorm.sqlserver.primary.max-open-conns=10
-spring.gorm.sqlserver.primary.max-idle-conns=5
-spring.gorm.sqlserver.primary.conn-max-lifetime=30m
-spring.gorm.sqlserver.primary.conn-max-idle-time=5m
-spring.gorm.sqlserver.primary.ping-timeout=1500ms
-spring.gorm.sqlserver.primary.slow-threshold=200ms
+spring.gorm.primary.dial-timeout=5s
+spring.gorm.primary.connect-timeout=10s
+spring.gorm.primary.max-open-conns=10
+spring.gorm.primary.max-idle-conns=5
+spring.gorm.primary.conn-max-lifetime=30m
+spring.gorm.primary.conn-max-idle-time=5m
+spring.gorm.primary.ping-timeout=1500ms
+spring.gorm.primary.slow-threshold=200ms
 # TLS（此处关闭）。开启加密：
-# spring.gorm.sqlserver.primary.tls.enabled=true
-# spring.gorm.sqlserver.primary.tls.insecure-skip-verify=true
-# spring.gorm.sqlserver.primary.tls.ca-file=/path/server-cert.pem
+# spring.gorm.primary.tls.enabled=true
+# spring.gorm.primary.tls.insecure-skip-verify=true
+# spring.gorm.primary.tls.ca-file=/path/server-cert.pem
 
 # discovery 实例：host/port 故意设为哑值 —— 因 service-name 生效而被忽略，
 # 地址来自 discovery backend。
-spring.gorm.sqlserver.discovery.user=sa
-spring.gorm.sqlserver.discovery.password=Str0ng!Passw0rd
-spring.gorm.sqlserver.discovery.host=0.0.0.0
-spring.gorm.sqlserver.discovery.port=0
-spring.gorm.sqlserver.discovery.db=master
-spring.gorm.sqlserver.discovery.service-name=sqlserver-cluster
+spring.gorm.discovery.backend=sqlserver
+spring.gorm.discovery.user=sa
+spring.gorm.discovery.password=Str0ng!Passw0rd
+spring.gorm.discovery.host=0.0.0.0
+spring.gorm.discovery.port=0
+spring.gorm.discovery.db=master
+spring.gorm.discovery.service-name=sqlserver-cluster
 ```
 
 **docker-compose.yml** —— 带健康检查的 SQL Server 2022（启动慢；端口先于服务可用
@@ -177,38 +178,36 @@ curl http://127.0.0.1:9090/sqlserver_version
 
 ```
 import starter-gorm-sqlserver
-  └─ init(): gs.Module(gs.OnProperty("spring.gorm.sqlserver"), ...)   —— 注册在 starter.go
+  └─ init(): gs.Module(gs.OnProperty("spring.gorm"), ...)   —— 注册在 starter.go
 gs.Run()
-  ├─ conf.BindEach 逐条绑定，每个条目一份 Config
+  ├─ conf.BindByBackend 绑定 backend 指向本方言的条目，每个条目一份 Config
   ├─ build()                                        — starter.go:63-107
   │    ├─ 守卫：host 或 service-name 必须有一个（快速失败）
-  │    ├─ c.NewResolver(ctx)                        — 无 service-name 或 mesh 开启时为 nil
-  │    ├─ discovery 路径：msdsn.Parse(DSN) → mssql.NewConnectorConfig
-  │    │    → connector.Dialer = resolverDialer     — 每次拨号重新挑一个存活实例
+  │    ├─ discovery 路径：seed = 首个存活端点；msdsn.Parse(seed DSN)
+  │    │    → mssql.NewConnectorConfig；Dialer 只承载本轮 connect 预算
   │    │    → sqlserver.New(Config{Conn: sql.OpenDB(connector)})
+  │    │    → OpenEndpoint(addr)：拷贝 msdsn.Config、替换 Host/Port，新建 connector + sql.OpenDB
   │    └─ 直连路径：sqlserver.Open(DSN)
   ├─ gormcore.NewDB: gorm.Open → ApplyPool（连接池旋钮）→ DBCustomizers → observe
   │      插件（db.system=microsoft.sql_server）+ resilience 回调（resource
-  │      "gorm:sqlserver" + service-name/host）→ *DB bean，名为 <dialect>.<entry>
+  │      "gorm:sqlserver" + service-name/host）→ *DB bean，名为 <entry>
   ├─ ping 时启动探测：gormcore.HealthCheck（受 ping-timeout 约束）
-  ├─ 运行；resolver 的后台 watch 持续刷新端点集
-  └─ SIGTERM → DB.Destroy(): executor → closers（停 discovery watch）→ 关连接池
+  ├─ 运行；每个治理轮路由到被选中端点自己的池
+  └─ SIGTERM → DB.Destroy(): executor → closers → 关闭所有端点池
 ```
 
-### 2.2 Discovery 拨号路径 —— 与哑地址要求
+### 2.2 Discovery 寻址 —— 每端点一个池
 
-适配点**不是** `database/sql` 的 `RegisterDialContext`；go-mssqldb 提供了专门钩子：
-`mssql.NewConnectorConfig(msdsn.Parse(dsn))` 得到的 Connector 有一个 `Dialer` 字段，
-接受任意 `mssql.Dialer`。starter 设置 `resolverDialer{r: resolver, nd: &net.Dialer{}}`；
-其 `DialContext` **忽略 network 与 addr 参数**，改拨 round-robin pool 返回的
-`ep.Addr`（starter.go:124-130）—— 因此池中每个新连接都落在当前存活的实例上，地址
-变化无需重建客户端即生效。
+`database/sql` 自己决定一条语句用哪条物理连接，单池无法按轮遵守地址。设置
+`service-name` 后，`build` 解析首个存活端点作为 SEED，在其上打开 gorm，并把
+`OpenEndpoint(addr)` 交给 gormcore：拷贝 `msdsn.Config`、替换 `Host`/`Port`，经
+`mssql.NewConnectorConfig` + `sql.OpenDB` 开池。治理 executor 每轮选 peer，路由
+`gorm.ConnPool` 在该 peer 自己的 `*sql.DB` 上执行 —— 重试重新选点、端点重发布被跟随、
+离开端点的池被回收。Connector 的 `Dialer` 不再选点，只承载本轮 connect 预算。
 
-推论：设置 `service-name` 后，`host`/`port` 永远不会被拨号 —— 但它们**也不是可选项**：
-DSN 仍会嵌入它们（`sqlserver://...@host:port?...`），且必须能通过 `msdsn.Parse` 解析。
-example 特意设哑值 `0.0.0.0`/`0`，以证明地址确实来自 discovery
-（example/conf/app.properties 的 `discovery` 块）。mesh 模式下（`NewResolver` 返回
-nil）直接使用配置的 Host —— sidecar 负责 discovery+LB。
+推论：设置 `service-name` 后配置的 `host`/`port` 永远不会被拨号 —— 但 seed DSN 仍必须
+能通过 `msdsn.Parse` 解析。example 特意设哑值 `0.0.0.0`/`0`，证明寻址来自 discovery。
+mesh 模式下直接使用配置的 Host —— sidecar 负责 discovery+LB。
 
 ### 2.3 一次查询的逐层走读
 
@@ -219,8 +218,8 @@ nil）直接使用配置的 Host —— sidecar 负责 discovery+LB。
 2. `gorm:raw` processor —— 已被 gormcore 的 executor 包装替换（治理规则 `spring.governance.*` 的
    timeout/retry/breaker，放火时含 fault 注入器；`gorm.ErrRecordNotFound` 视为成功）——
    从 ctx 读回声明的操作。
-3. 原 processor：池取连接 → resolverDialer.DialContext（discovery 实例）或驱动直拨
-   → TDS 登录（encrypt 按 DSN，见 §3.2）→ 查询。
+3. 原 processor：路由 ConnPool 选中本轮端点池 → TDS 登录（encrypt 按 DSN，见 §3.2）
+   → 查询。
 4. resilience 层从声明的操作发射信号：call span（db.system=microsoft.sql_server）、call 级
    `db.client.operation.duration`、attempt 级 `db.client.attempt.duration`、
    `db.client.active_requests`，以及那一条访问日志。
@@ -229,7 +228,7 @@ nil）直接使用配置的 Host —— sidecar 负责 discovery+LB。
 
 ## 3. 逐 key 行为参考
 
-key 位于 `spring.gorm.sqlserver.<name>.*`。Common keys（10 个）与 wrapper 级
+key 位于 `spring.gorm.<name>.*`。Common keys（10 个）与 wrapper 级
 `observability` 见 [gormcore](../starter-gorm/USAGE_CN.md#2-配置参考)。
 
 ### 3.1 连接 key（config.go:32-45）
@@ -273,7 +272,7 @@ mTLS 仍无法经 DSN 表达 —— 需要时用自定义 connector。
 2. 开启加密但不加信任：
 
 ```properties
-spring.gorm.sqlserver.primary.tls.enabled=true
+spring.gorm.primary.tls.enabled=true
 ```
 
 3. `go run .` → 启动 ping 在 `ping-timeout` 内报 TLS 信任错误
@@ -281,7 +280,7 @@ spring.gorm.sqlserver.primary.tls.enabled=true
 4. 补上信任（任一即可修复）：
 
 ```properties
-spring.gorm.sqlserver.primary.tls.insecure-skip-verify=true   # 仅开发环境
+spring.gorm.primary.tls.insecure-skip-verify=true   # 仅开发环境
 # 或：tls.ca-file=/path/to/server-cert.pem
 ```
 
@@ -290,8 +289,8 @@ spring.gorm.sqlserver.primary.tls.insecure-skip-verify=true   # 仅开发环境
 ### 4.2 验证 discovery 寻址
 
 example 的 `discovery` 实例用哑值 `0.0.0.0:0`；`Response from discovered server:` 打印
-即证明实际拨号地址来自 backend。接入真实 backend 后扩容服务，可观察新的池连接落在
-新实例上（每次拨号 `Pick()`）。
+即证明实际拨号地址来自 backend。接入真实 backend 后扩容服务，后续治理轮会落在
+新端点（每轮 Pick 一次，并在该端点自己的池上执行）。
 
 ### 4.3 Resilience / 放火演练（example-load）
 

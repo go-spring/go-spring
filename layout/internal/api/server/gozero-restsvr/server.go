@@ -1,107 +1,53 @@
-// Package gozero_restsvr bootstraps a goctl-style HTTP server and binds it to the
-// Go-Spring server lifecycle. The generated types + routes live under
-// idl/gozero-rest; this file only owns the gs.Server adapter so the container
-// drives startup and graceful shutdown.
+// Package gozero_restsvr wires a go-zero REST server into the Go-Spring
+// lifecycle. It exports the gs.Server built by starter-go-zero/rest (a plain
+// library that registers nothing) and mounts the goctl-generated routes on it.
+// The generated types and handlers live under idl/gozero-rest; the starter
+// owns the rest.Server (address under ${spring.go-zero.rest.server}, see
+// conf/app.properties) and drives startup and graceful shutdown.
 package gozero_restsvr
 
 import (
-	"GS_PROJECT_MODULE/idl/gozero-rest/handler"
-	"GS_PROJECT_MODULE/internal/api/server/gozero-restsvr/middleware"
-	"context"
-	"fmt"
 	"net/http"
 
+	"github.com/zeromicro/go-zero/rest"
 	"go-spring.org/spring/gs"
-	"go-spring.org/stdlib/errutil"
+	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
+
+	"GS_PROJECT_MODULE/idl/gozero-rest/handler"
 )
 
 func init() {
-	// Register the go-zero server and bind it to the Go-Spring server lifecycle.
-	// Config is filled from the ${spring.gozero.server} prefix. The server only
-	// materializes when a handler.GS_PROJECT_NAMELogic bean exists, mirroring
-	// how the thrift/grpc starters gate on their processor bean.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.gozero.server}"))).
-		Export(gs.As[gs.Server]()).
-		Condition(gs.OnBean[handler.GS_PROJECT_NAMELogic]())
+	// The starter is a plain library: it registers nothing. This package
+	// exports the gs.Server itself, gated on the address, and hands the
+	// starter a register function that mounts this service's routes on the
+	// server it creates.
+	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.go-zero.rest.server}"))).
+		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.go-zero.rest.server.addr"))
 }
 
-// Config defines go-zero rest server configuration, bound from
-// ${spring.gozero.server}. Fields mirror go-zero's rest.RestConf naming so the
-// bound config can be handed directly to rest.MustNewServer once the
-// integration is filled in.
-type Config struct {
-	Name string `value:"${name:=GS_PROJECT_NAME}"`
-	Host string `value:"${host:=0.0.0.0}"`
-	Port int    `value:"${port:=8899}"`
-
-	RecoveryConfig middleware.RecoveryConfig `value:"${recovery}"`
-	TraceConfig    middleware.TraceConfig    `value:"${trace}"`
-	MetricConfig   middleware.MetricConfig   `value:"${metric}"`
+// NewServer builds the go-zero REST server from ${spring.go-zero.rest.server}
+// and mounts routes on it.
+func NewServer(cfg StarterGoZeroREST.Config, ctrl *GS_PROJECT_NAMEController) (*StarterGoZeroREST.Server, error) {
+	return StarterGoZeroREST.NewServer(cfg, func(svr *rest.Server) { routes(svr, ctrl) })
 }
 
-// Server adapts a goctl-style HTTP server to the Go-Spring server lifecycle.
-// httpSvr is captured so Stop can perform a graceful Shutdown; done backs the
-// same "block in Run, close in Stop" pattern used by dubbosvr/thriftsvr, so the
-// container drives shutdown ordering.
-type Server struct {
-	cfg     Config
-	logic   handler.GS_PROJECT_NAMELogic
-	httpSvr *http.Server
-	done    chan struct{}
-}
-
-// NewServer creates a go-zero Server from ${spring.gozero.server} config and
-// the exported logic bean.
-func NewServer(cfg Config, logic handler.GS_PROJECT_NAMELogic) *Server {
-	return &Server{cfg: cfg, logic: logic, done: make(chan struct{})}
-}
-
-// Run builds the goctl-generated routes, wraps them in the middleware chain,
-// then starts serving once Go-Spring signals readiness. ListenAndServe blocks,
-// so it runs in a goroutine while Run parks on the done channel; Stop closes
-// done to hand control back to Go-Spring's shutdown sequence.
-func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
+// routes owns the whole router: middleware first, then routes. The generated
+// handler.RegisterHandlers targets a stdlib ServeMux with "METHOD /path"
+// patterns, so the mux is the single handler and each route is registered on
+// svr in go-zero's own method/path form; ServeMux re-matches the request and
+// fills the path variables the handlers read with r.PathValue.
+func routes(svr *rest.Server, logic handler.GS_PROJECT_NAMELogic) {
 	mux := http.NewServeMux()
-	handler.RegisterHandlers(mux, s.logic)
-
-	root := middleware.Chain(
-		mux,
-		middleware.Recovery(s.cfg.RecoveryConfig),
-		middleware.Trace(s.cfg.TraceConfig),
-		middleware.Metric(s.cfg.MetricConfig),
-	)
-
-	s.httpSvr = &http.Server{
-		Addr:    fmt.Sprintf("%s:%d", s.cfg.Host, s.cfg.Port),
-		Handler: root,
+	handler.RegisterHandlers(mux, logic)
+	for _, r := range []rest.Route{
+		{Method: http.MethodGet, Path: "/ping"},
+		{Method: http.MethodPost, Path: "/orders"},
+		{Method: http.MethodPost, Path: "/orders/:id/pay"},
+		{Method: http.MethodPost, Path: "/orders/:id/ship"},
+		{Method: http.MethodPost, Path: "/users"},
+		{Method: http.MethodPost, Path: "/users/:id/upgrade"},
+	} {
+		r.Handler = mux.ServeHTTP
+		svr.AddRoute(r)
 	}
-
-	<-sig.TriggerAndWait()
-
-	errCh := make(chan error, 1)
-	go func() {
-		// TODO: swap for rest.MustNewServer(...).Start() once the go-zero
-		// dependency is pulled in; net/http keeps the template compilable.
-		errCh <- s.httpSvr.ListenAndServe()
-	}()
-
-	select {
-	case err := <-errCh:
-		if errutil.IsServerClosed(err) {
-			return nil
-		}
-		return errutil.Explain(err, "failed to serve on %s", s.httpSvr.Addr)
-	case <-s.done:
-		return nil
-	}
-}
-
-// Stop receives the shutdown context from Go-Spring (values-only, no cancellation) and holds the real
-// shutdown logic.
-func (s *Server) Stop(ctx context.Context) error {
-	if s.httpSvr != nil {
-		_ = s.httpSvr.Shutdown(ctx)
-	}
-	close(s.done)
-	return nil
 }

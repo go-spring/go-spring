@@ -18,7 +18,6 @@ package StarterLockK8s
 
 import (
 	StarterK8s "go-spring.org/starter-k8s"
-	"k8s.io/client-go/kubernetes"
 )
 
 // Config binds one Kubernetes-Lease-backed distributed-lock instance under
@@ -48,11 +47,4 @@ type Config struct {
 	// resulting name must be a valid DNS-1123 subdomain (lowercase alphanumerics,
 	// '-' and '.'); pick keys accordingly.
 	KeyPrefix string `value:"${key-prefix:=}"`
-}
-
-// buildClient builds a Kubernetes clientset for c: in-cluster when Kubeconfig
-// is empty, otherwise from the kubeconfig file. It is built eagerly at startup
-// so a missing ServiceAccount or bad kubeconfig fails fast.
-func buildClient(c Config) (kubernetes.Interface, error) {
-	return StarterK8s.NewClientset(c.Settings)
 }

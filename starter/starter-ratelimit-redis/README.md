@@ -9,17 +9,17 @@ replica counting its own.
 
 - Contributes exactly one bean of type `ratelimit.Provider`, over the `*gredis.Client` bean named
   by [`spring.redis-ratelimit.client`](#configuration).
-- Nothing to step aside for: with no `redis:token-bucket` provider in the container each executor
-  counts in a budget it holds itself (one per service label all the same — the manager
-  builds one executor per label). Contributing this one is the whole switch: the resilience driver
-  injects it, so every executor it builds spends the shared budget — a limit is made of its
-  counters, not of its executor. What widens is only how far a budget reaches, never what it covers.
+- A rule selects the store by naming its algorithm, `limiter: redis:token-bucket`. With no provider
+  exporting that name the document is refused at apply time; contributing this one makes the name
+  available, and every executor that resolves the rule charges the shared store. The counter is
+  shared, the executor is not — the manager builds one per caller — and what a shared store widens
+  is only how far a budget reaches, never what it covers.
 - The counting itself (atomic refill + consume in one Lua `EVAL`, bucket state in a hash, key TTL
   against cold-key pileup) is the implementation in `cloud/redis`; this starter
   only decides where the counters live.
 - The executor/breaker/retry driver is untouched: rejecting or queueing over-limit calls stays the
-  executor's job. Cross-replica limiting is therefore "run this starter", with nothing per route and
-  nothing per client to switch.
+  executor's job. Cross-replica limiting is therefore "run this starter and name
+  `redis:token-bucket` in the rule", with nothing per route and nothing per client to switch.
 
 ## Configuration
 
@@ -75,7 +75,7 @@ err := exec.Execute(ctx, chain.Operation{}, func(context.Context) error { return
 ## Testing
 
 `go test ./...` is pure unit coverage: the wiring contract (a configured starter contributes the
-`ratelimit.Provider` bean named `redis:token-bucket`, an unconfigured one contributes none, an
+`ratelimit.Provider` bean named `redis` exporting the algorithm `redis:token-bucket`, an unconfigured one contributes none, an
 empty client name fails startup), and — in `cloud/redis` — what the store sends (EVALSHA for the
 `ratelimit:<scope>` key with the policy's rate/burst/requested tokens, the EVAL fallback on
 NOSCRIPT, and the no-Redis pass-through for an empty budget). What only Redis can answer —

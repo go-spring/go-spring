@@ -18,8 +18,10 @@ package gormcore
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
+	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
@@ -43,6 +45,22 @@ type Spec struct {
 	// ROUND of a statement picks its endpoint — a retry re-picks, excluding the
 	// peers the call already failed against.
 	Picker *loadbalance.Chain
+
+	// OpenEndpoint opens (does not dial) a database/sql pool for one discovered
+	// "host:port". Nil for a fixed-address or mesh entry, where the single pool
+	// gorm opened is the whole story. With it set, [Open] routes every governed
+	// round to the pool of the peer that round picked.
+	OpenEndpoint func(addr string) (*sql.DB, error)
+
+	// SeedAddr is the discovered endpoint the dialect opened the gorm client
+	// over (the seed pool). [Open] registers it as the fallback for calls that
+	// run outside any governed round.
+	SeedAddr string
+
+	// Resolver re-reads the service's live endpoint snapshot. The router uses it
+	// to reclaim pools for endpoints that left; selection freshness lives in
+	// the resolver itself, which the picker reads on every Pick.
+	Resolver discovery.Resolver
 
 	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
 	// timeout/retry baseline, seeded into the governance channel at
@@ -81,13 +99,16 @@ func NewDB(ctx context.Context, engine string, spec Spec, runtime *governance.Ru
 	// the client is complete before it is checked, and a failure at any step
 	// releases what was just assembled.
 	db, err := Open(spec.Dialector, spec.Pool, Options{
-		Engine:      engine,
-		Service:     spec.Service,
-		Closers:     spec.Closers,
-		Picker:      spec.Picker,
-		Baseline:    spec.TimeoutRetry,
-		NoRetryWhen: spec.NoRetryWhen,
-		Center:      runtime,
+		Engine:       engine,
+		Service:      spec.Service,
+		Closers:      spec.Closers,
+		Picker:       spec.Picker,
+		OpenEndpoint: spec.OpenEndpoint,
+		SeedAddr:     spec.SeedAddr,
+		Resolver:     spec.Resolver,
+		Baseline:     spec.TimeoutRetry,
+		NoRetryWhen:  spec.NoRetryWhen,
+		Center:       runtime,
 	})
 	if err != nil {
 		runClosers(spec.Closers)

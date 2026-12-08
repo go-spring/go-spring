@@ -17,40 +17,66 @@
 package StarterK8s
 
 import (
+	"sync"
+
+	"go-spring.org/log"
+	logradapter "go-spring.org/log/adapters/logr"
 	"go-spring.org/stdlib/errutil"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
+	"k8s.io/klog/v2"
 )
 
-// RESTConfig selects in-cluster config or an explicit kubeconfig file: the one
-// place that choice is made. It reads files but does not dial.
-func RESTConfig(s Settings) (*rest.Config, error) {
+// k8sTag receives client-go's log lines. It is declared at package init
+// because log.RegisterTag panics once the log system has been refreshed.
+var k8sTag = log.RegisterRPCTag("k8s", "")
+
+var klogOnce sync.Once
+
+// UseGoSpringLogging routes client-go's klog output into the gs log pipeline
+// under `_rpc_k8s`. Capability starters call it before building their first
+// clientset; it is process-wide and a no-op after the first call.
+func UseGoSpringLogging() {
+	klogOnce.Do(func() {
+		klog.SetLogger(logradapter.Logger(k8sTag))
+	})
+}
+
+// restConfig resolves the single connection decision this package owns: an
+// explicit kubeconfig file when one is configured, otherwise the in-cluster
+// ServiceAccount config. It reads files but never dials. It stays unexported
+// because no consumer outside this package needs a *rest.Config; exporting it
+// would add a second public path to that one decision.
+func restConfig(s Settings) (*rest.Config, error) {
 	if s.Kubeconfig != "" {
 		cfg, err := clientcmd.BuildConfigFromFlags("", s.Kubeconfig)
 		if err != nil {
-			return nil, errutil.Explain(err, "k8s: load kubeconfig %q", s.Kubeconfig)
+			return nil, errutil.Explain(err, "k8s: load kubeconfig %q failed", s.Kubeconfig)
 		}
 		return cfg, nil
 	}
+
 	cfg, err := rest.InClusterConfig()
 	if err != nil {
-		return nil, errutil.Explain(err, "k8s: in-cluster config (set kubeconfig when running outside a cluster)")
+		return nil, errutil.Explain(err, "k8s: load in-cluster config failed (set kubeconfig when running outside a cluster)")
 	}
 	return cfg, nil
 }
 
-// NewClientset builds a Kubernetes clientset from s. It reads the config
-// eagerly, so a missing ServiceAccount or bad kubeconfig fails here rather
-// than on first use; the caller owns the client.
+// NewClientset builds a Kubernetes clientset from s and hands it to the
+// caller; this layer keeps no reference and runs no lifecycle. Config reading
+// is eager, so a missing ServiceAccount or an unreadable kubeconfig fails here
+// instead of on first use. It does not dial: the first real API call is the
+// reachability check, and it covers the RBAC failures a health endpoint cannot.
 func NewClientset(s Settings) (kubernetes.Interface, error) {
-	cfg, err := RESTConfig(s)
+	cfg, err := restConfig(s)
 	if err != nil {
 		return nil, err
 	}
 	cli, err := kubernetes.NewForConfig(cfg)
 	if err != nil {
-		return nil, errutil.Explain(err, "k8s: build clientset")
+		return nil, errutil.Explain(err, "k8s: build clientset for %s failed", cfg.Host)
 	}
 	return cli, nil
 }

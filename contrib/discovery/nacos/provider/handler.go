@@ -19,27 +19,40 @@ package main
 import (
 	"context"
 
+	dubbo "dubbo.apache.org/dubbo-go/v3"
+	"dubbo.apache.org/dubbo-go/v3/registry"
+	"dubbo.apache.org/dubbo-go/v3/server"
 	greet "go-spring.org/discovery/nacos/idl"
+	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
 
 func init() {
-	// Register the GreetProvider via starter-dubbo's helper. RegisterService
-	// binds ${spring.dubbo.server.services.greet} (per-service overrides +
-	// per-method tuning) into the register bean and turns it into dubbo-go
-	// server.ServiceOption passed to the generated handler. T is inferred from
-	// the generated handler's parameter type (the handler interface); the
-	// concrete &GreetProvider{} is converted to that interface at the call site
-	// (a Go generics limitation).
-	StarterDubbo.RegisterService("greet", greet.RegisterGreetServiceHandler,
-		greet.GreetServiceHandler(&GreetProvider{}))
+	// The starter registers nothing; the application exports the server bean
+	// and gates it on the address, like every other gs.Server.
+	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.dubbo.server}"))).
+		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.dubbo.server.addr"))
 }
 
-// GreetProvider implements the GreetServiceHandler generated from greet.proto.
+// NewServer builds the server from ${spring.dubbo.server} and registers the
+// services on it. The registry is a dubbo-go native instance option: dubbo-go publishes greet.GreetService into Nacos is a dubbo-go native instance option.
+func NewServer(cfg StarterDubbo.Config) (*StarterDubbo.Server, error) {
+	return StarterDubbo.NewServer(cfg, register,
+		dubbo.WithRegistry(registry.WithNacos(), registry.WithAddress("127.0.0.1:8848")),
+	)
+}
+
+// register owns the application services.
+func register(svr *server.Server) error {
+	return greet.RegisterGreetServiceHandler(svr, &GreetProvider{})
+}
+
+// GreetProvider implements the GreetServiceHandler interface generated from
+// greet.proto.
 type GreetProvider struct{}
 
-// Greet echoes the request name back, giving the consumer a deterministic value
-// to assert on.
+// Greet echoes the request name back as the greeting, giving the consumer a
+// deterministic value to assert on.
 func (s *GreetProvider) Greet(ctx context.Context, req *greet.GreetRequest) (*greet.GreetResponse, error) {
 	return &greet.GreetResponse{Greeting: req.Name}, nil
 }

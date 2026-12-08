@@ -44,7 +44,7 @@ var (
 // server. It implements security.TokenValidator and is contributed as a named
 // bean under spring.security.oauth2.resource.jwt.<name>; the application
 // composes it with a server-family middleware (e.g. StarterHTTPServer.
-// Authenticate, StarterGin.Authenticate) or any consumer of the TokenValidator
+// Authenticate) or any consumer of the TokenValidator
 // seam to protect its endpoints.
 type Validator struct {
 	cfg     Config

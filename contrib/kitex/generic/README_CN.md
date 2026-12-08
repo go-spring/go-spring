@@ -34,7 +34,11 @@ provider 与 [`../thrift`](../thrift) 完全一致 —— 就是普通的、经�
 新构建的情况下调用任意服务的运维/管理工具、集成测试脚手架、跨语言桥接
 层。
 
-这是一个**可运行示例**,并非可复用的 starter 模块。
+这是一个**可运行示例**,并非可复用的 starter 模块。server 生命周期放在可复用的
+[`starter-kitex`](../../../starter/starter-kitex) 组件里——它是一个不注册任何
+bean 的普通库:本应用自己导出 `gs.Server`(`provider/handler.go`),通过传给
+`NewServer` 的 `ServiceRegister` 绑定服务,并用 `server.WithRegistry` 原生接入
+etcd 注册中心。
 
 ## 拓扑
 
@@ -61,8 +65,7 @@ contrib/kitex/generic/
 ├── idl/echo/...          # Kitex 生成代码(仅 PROVIDER 使用)
 ├── idl/kitex_info.yaml      # 重新生成用的元数据
 ├── idl/gen-code.sh          # 从 IDL 重新生成 idl/echo/
-├── provider/handler.go      # EchoServiceImpl(与 ../thrift 一致)
-├── provider/server.go       # KitexServer 适配器(gs.Server)+ Config
+├── provider/handler.go      # EchoServiceImpl;把 starter-kitex server 导出为 gs.Server,设置 etcd registry
 ├── provider/main.go         # gs.Run(),长驻并注册到 etcd
 ├── consumer/main.go         # 不 import idl/echo;JSON 泛化调用
 ├── conf/app.properties      # provider 配置(端口 :8890,服务名 `echo-generic`)
@@ -80,47 +83,43 @@ IDL 文件由 consumer 以**相对路径**(`idl/echo.thrift`)加载,因此
 # 关闭内置 HTTP server,provider 只暴露 Kitex 端点。
 spring.http.server.enabled=false
 
-# 监听 :8890(不是 thrift/protobuf 使用的 :8888),便于三个子项目并行运行。
+# 监听端口 8890(不是 thrift/protobuf 用的 8888),三个子项目可并排运行。
+# 必填:server bean 以地址为开关。
 spring.kitex.server.addr=:8890
 
 # 注册到 etcd 的服务名,consumer 按同一名字解析。
-# `echo-generic` 使其与兄弟子项目的 `echo` 在共享注册中心中区分开。
-spring.kitex.server.service.name=echo-generic
+# 用 `echo-generic` 与同级示例共享注册中心里的 `echo` 区分开。
+spring.kitex.server.name=echo-generic
 
-# etcd 注册中心地址,与 docker-compose.yml 一致。
-spring.kitex.server.registry.etcd=127.0.0.1:2379
+# 泛化调用仍走标准 Thrift 线格式,所以与 thrift 同级示例一样需要 unary 兼容中间件。
+spring.kitex.server.compatible-unary-middleware=true
+
+# etcd 注册中心地址,由 provider 自行读取并传给 Kitex 的 server.WithRegistry。
+# 与 docker-compose.yml 一致。留空则为纯直连 server。
+spring.kitex.provider.registry.etcd=127.0.0.1:2379
 ```
 
 ## 可观测(日志 / trace / metric)
 
-provider 已接入三支柱,全部在 `starter-kitex` 内部接线,仅由
-`provider/conf/app.properties` 驱动——handler 只加了一行携带 ctx 的
-`klog.CtxInfof`。kitex 不像 dubbo-go/go-zero 有一键 "SetUp",所以
-`starter-kitex` 组合了它的原生 [kitex-contrib](https://github.com/kitex-contrib) 组件:
+`starter-kitex` 不带 tracing、metrics,也不桥接 klog:它构建的是裸 server,
+本示例也不再配置三支柱(原有的 `spring.kitex.server.tracing.*` /
+`spring.kitex.server.metrics.*` 配置键已删除)。需要它们的应用通过
+`StarterKitex.NewServer` 的 `server.Option` 参数传入 kitex-contrib 的 suite,
+例如 `obs-opentelemetry` 的 `server.WithSuite(tracing.NewServerSuite(...))`。
 
-| 支柱   | 机制 | 后端 |
-| ------ | ---- | ---- |
-| Trace  | `obs-opentelemetry` 的 `tracing.NewServerSuite()` → OTLP/gRPC | Jaeger(`:16686`,collector `:4317`) |
-| Metric | `monitor-prometheus` server tracer,进程自曝抓取端点 | Prometheus(`:9099`,抓取 provider `:9090`) |
-| Log    | `klog` 由 `obs-opentelemetry` logrus 适配器承接(JSON + `trace_id`/`span_id`) | 文件 → Promtail → Loki(`:3100`) |
-
-仅 **provider** 埋点,泛化 JSON consumer 保持裸客户端。埋点位于标准 server 侧,
-所以无论客户端是否用泛化调用,provider 的观测都一致。OTel meter 已关闭,
-指标只走 Prometheus(不重复采集)。
-
-`docker-compose.yml` 会同时起 etcd 与 Jaeger、Prometheus、Loki、Promtail。
-跑完 provider + consumer(或冒烟脚本)后逐一核对:
-
-- **Trace** —— Jaeger UI <http://127.0.0.1:16686>,服务 `echo-generic`,查看 `Echo` span。
-- **Metric** —— Prometheus UI <http://127.0.0.1:9099>(如查询 `kitex_server_throughput`),或 `curl 127.0.0.1:9090/metrics`。
-- **Log** —— `logs/provider.log` 为 JSON 且带 `trace_id`/`span_id`;经 Loki `127.0.0.1:3100` 查询。
+唯一保留的落地点是 go-spring 的 root `FileLogger`:应用自身的 go-spring 日志
+以 JSON 写入 `logs/provider.log`(需先创建 `logs/` 目录,`scripts/smoke-test.sh`
+会创建)。Kitex 的 `klog` 保持默认的 stderr logger。`docker-compose.yml` 仍
+带着 Jaeger、Prometheus、Loki、Promtail,供接了 suite 的应用使用;本示例
+按现状不会向它们导出任何数据。
 
 ## 运行
 
-先起注册中心与可观测后端:
+先起注册中心(并创建 root `FileLogger` 要写入的日志目录):
 
 ```bash
 docker compose up -d      # 或 docker-compose up -d
+mkdir -p logs
 ```
 
 终端 A —— 启动 provider(长驻,注册进 etcd):

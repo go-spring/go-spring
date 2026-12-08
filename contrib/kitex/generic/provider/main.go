@@ -26,7 +26,7 @@ import (
 )
 
 // The provider is a long-lived process: gs.Run() starts the Kitex server
-// registered in server.go, which publishes itself into etcd, then blocks until
+// exported in handler.go, which publishes itself into etcd, then blocks until
 // it receives SIGTERM/SIGINT. Unlike the old single-process example, there is
 // no inline client here — discovery and the RPC call live in the consumer.
 func main() {
@@ -35,11 +35,7 @@ func main() {
 	_ = os.Unsetenv("TERM_SESSION_ID")
 
 	// The built-in HTTP server is disabled via provider/conf/app.properties;
-	// gs.Run() starts only the Kitex server registered in server.go. starter-kitex
-	// bridges kitex' klog into go-spring's log module from its init() (see
-	// starter-kitex/internal/logger), so framework logs emitted during bean init
-	// already flow through go-spring's log pipeline instead of kitex' default
-	// stderr logger.
+	// gs.Run() starts only the Kitex server exported in handler.go.
 	gs.Run()
 }
 

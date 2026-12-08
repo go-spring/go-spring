@@ -7,7 +7,7 @@ require (
 	go-spring.org/spring v1.3.4
 	go-spring.org/stdlib v0.1.7
 	go.opentelemetry.io/otel v1.45.0
-	go.opentelemetry.io/otel/trace v1.45.0 // indirect
+	go.opentelemetry.io/otel/trace v1.45.0
 )
 
 // Local, not-yet-published observe kit. Removed once the module is tagged.

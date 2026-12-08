@@ -16,13 +16,30 @@
 
 package StarterLockMemory
 
+import "time"
+
 // Config binds one in-process lock instance under
-// "spring.lock.<name>" with `backend=memory`. It has no knobs beyond
-// that value: the MemoryLocker has no backend of its own to configure, and
-// timing comes from the per-acquire [lock.Option] values like on every other
-// backend.
+// "spring.lock.<name>" with `backend=memory`. Besides the backend value it
+// carries only the keys every lock backend accepts — the startup probe and
+// the health switch — so switching an instance to memory is a one-value
+// change. Timing comes from the per-acquire [lock.Option] values like on
+// every other backend.
 type Config struct {
 	// Backend names this instance's implementation; only backend=memory entries
 	// are claimed by this starter.
 	Backend string `value:"${backend}" expr:"$ == 'memory'"`
+
+	// Health controls whether this starter contributes a health.Indicator
+	// bean for this instance (readiness/startup probes via starter-actuator).
+	// On by default; set false to keep it out of the aggregated health
+	// report.
+	Health bool `value:"${health:=true}"`
+
+	// Ping enables the startup probe: when true the constructor takes and
+	// releases one lock on the in-process locker and fails startup on error.
+	// Default is false, the same as every other backend.
+	Ping bool `value:"${ping:=false}"`
+
+	// PingTimeout bounds the startup probe run by Ping.
+	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
 }

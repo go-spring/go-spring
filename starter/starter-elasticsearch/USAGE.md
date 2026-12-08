@@ -1,7 +1,7 @@
 # starter-elasticsearch Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
-against the starter source (`starter.go`, `config.go`, `client.go`, `command.go`, `driver.go`,
+against the starter source (`starter.go`, `config.go`, `client.go`, `driver.go`,
 `health/health.go`, `resilience_test.go`) and the runnable examples
 ([example/](example/) — self-asserting smoke; [example-otel/](example-otel/),
 [example-cloudnative/](example-cloudnative/), [example-load/](example-load/)). Elasticsearch
@@ -192,29 +192,36 @@ Every request passes through the layers below. Order as built:
 
 ```
 elasticsearch API (Index/Get/...)
-  → elastictransport retry loop (MaxRetries / DisableRetry)
-  → dynamicTransport (RWMutex indirection; http.DefaultTransport until the wrapper swaps)
-  → declareTransport: puts the operation (db.system/db.operation + URL path) on the request
-      context — OUTSIDE the executor, so the resilience layer reads it at Execute entry
-  → resilience roundTripper: executor = fault(emit(limiter/breaker/bulkhead/retry)):
-      the injected fault injector outermost, the executor's own emit layer (span + call-level
-      and attempt-level duration histograms + outcome counter + access log per Execute)
-      inside it, the governed core innermost
+  → elastictransport (its own retry loop pinned OFF: MaxRetries 0 / DisableRetry); it picks
+      a connection from its pool only to fill in a starting URL
+  → dynamicTransport (RWMutex indirection; until the wrapper swaps)
+  → resilience roundTripper, with `operation` as its operation resolver: builds the call's
+      identity (db.system/db.operation + URL path) at Execute entry — one declaration per
+      call, covering every attempt
+          executor = emit(resilience(loadbalance(fault))): every ROUND picks a peer
+          (excluding the peers this call already failed against) and settles it; the
+          executor's emit layer (span + call-level and attempt-level duration histograms +
+          outcome counter + access log per Execute) wraps the whole retry loop
+  → routedTransport: rewrites URL.Host onto the peer the round picked
   → http.DefaultTransport → network
 ```
 
-Rationale (source comments, [command.go] and [client.go]):
+Rationale (source comments, [client.go]):
 
 - **The starter DECLARES, the resilience layer EMITS.** There is exactly one emitter on the
-  chain. The declaration transport ([command.go]) turns the method + URL path into an
-  `chain.Operation` and puts it on the request context; the executor reads it at
-  Execute entry and emits the one span, both duration histograms, the in-flight gauge and the
-  access log.
-- **The declaration sits OUTSIDE the executor, not as its base.** The executor reads the
-  operation *before* the protected call runs, so a declaration made inside it would be read by
-  nobody. The stack is therefore declaration-outermost, wrapping the resilience round-tripper,
-  which wraps `http.DefaultTransport` — the reverse of the old layering, where the emitting
-  transport was the executor's base and ran per attempt.
+  chain. `operation` ([client.go]) turns the method + URL path into a `chain.Operation`; the
+  round-tripper invokes it as the resolver at Execute entry, and the executor emits the one
+  span, both duration histograms, the in-flight gauge and the access log.
+- **The operation is built at Execute entry, not as a per-attempt base layer.** A factory
+  nested inside the executor would run per attempt; the resolver is read once per call, so
+  the emitted call covers every attempt, retries included.
+- **Addressing rides the executor, and the routing transport sits UNDER it.** The library's
+  pool only supplies a starting URL; `routedTransport` rewrites each request onto the peer the
+  round picked (`chain.RoundFrom`), so a retry re-picks and can land on another node — the
+  same seam every other outbound client uses. Selection is a governed `loadbalance.Chain` for
+  a discovery-routed entry and a static pool for a fixed address list; a Cloud ID leaves
+  selection to the library. This is why the library's own retry is pinned off: the governance
+  retry is the only retry, and it is the layer that re-addresses.
 - **The elastic transport's own OTel instrumentation is NOT enabled.**
   `elasticsearch.Config.Instrumentation` used to carry `NewOtelInstrumentation`, which opened a
   call-level client span per request from the esapi layer — a second span for the same call,
@@ -235,10 +242,13 @@ Rationale (source comments, [command.go] and [client.go]):
 ### 2.3 One request through the chain: `Search` with a match query
 
 1. The generated API builds `POST /demo-docs/_search` and hands it to the transport chain.
-2. The retry loop (up to `max-retries`, default 3) hands the request to dynamicTransport.
-3. declareTransport (outside the executor) puts the operation on the request context: the span
-   name and `db.statement` are `POST /demo-docs/_search` (its URL path), `db.operation` is
-   `POST` (the bounded part), `db.system` is `elasticsearch` [command.go].
+2. elastictransport picks a connection from its pool only to fill in a starting URL (its own
+   retry is pinned off) and hands the request to dynamicTransport.
+3. The resilience executor opens a round: the addressing layer picks a peer (excluding the
+   peers this call already failed against), `routedTransport` rewrites `URL.Host` onto it, and
+   the `operation` resolver names the call at Execute entry — the span name and `db.statement`
+   are `POST /demo-docs/_search` (its URL path), `db.operation` is `POST` (the bounded part),
+   `db.system` is `elasticsearch` [client.go].
 4. The resilience executor asks for a permit scoped to the service label, e.g.
    `elasticsearch:es-cluster` or `elasticsearch:http://127.0.0.1:9200` (first address;
    derived via `label.ServiceLabel` in `NewClient`) — per cluster, not per request.
@@ -254,23 +264,25 @@ operation span the resilience layer opens inherits it — `HealthCheck` and the 
 always pass one explicitly [starter.go, health.go]; user code should use
 `es.Search.WithContext(ctx)` etc.
 
-### 2.4 Discovery addressing — seed plus a live node set
+### 2.4 Discovery addressing — the governed chain, seeded at boot
 
-When `service-name` is set and mesh mode is off, the endpoints are resolved once in the driver
-(the driver resolves the backend itself via `center.Discovery().Get(c.Discovery)`) and
-baked into `c.Addresses`; the loader is a pure snapshot function with no resources and no
-background watch, so nothing is kept alive and nothing needs stopping on shutdown
-[driver.go]. That read is the **fail-fast gate and the seed** — the
-live feed is a custom `ConnectionPoolFunc` the driver installs over the same resolver
-[pool.go]: the transport's node set is re-read from the naming service, so a node joining or
-leaving the cluster becomes usable without a restart. The propagation budget is one second
-(`refreshInterval`, checked on the request path), and a registry hiccup or an empty snapshot
-keeps the last good node set rather than black-holing traffic that a moment ago worked.
+When `service-name` is set and mesh mode is off, the driver resolves the discovery backend the
+entry's `${discovery}` label names and bakes the endpoint snapshot into `c.Addresses`
+[driver.go]. That read is the **fail-fast gate and the library's seed**: an unreachable or
+empty service fails at construction, and the library still needs at least one URL to build a
+request.
 
-Node selection is untouched: the live pool keeps a library-built inner pool with the transport's
-own selector and live/dead bookkeeping, and rebuilds it only when the node set actually changes
-(address-sorted, so a reordered snapshot does not look like a change). In mesh mode the sidecar
-owns discovery+LB and the static Addresses (or CloudID) are used unchanged.
+Runtime addressing is the same governed seam every other outbound client uses: `NewClient`
+arms a `loadbalance.Chain` over the same resolver [client.go], and every round picks a peer —
+a DNS/registry change (a node joining or leaving, or a whole cluster's addresses being
+republished) reaches the wire on the next round, no restart required. A failed peer is
+excluded from the remaining rounds of that call, so a retry lands elsewhere. If the registry
+hiccups, the chain keeps its last good endpoint set rather than black-holing traffic that a
+moment ago worked.
+
+With static `addresses` the same machinery runs as a fixed `loadbalance.Pool`: rounds and
+failover exclusion still apply, but a fixed set never suspends. In mesh mode the sidecar owns
+discovery+LB and the static Addresses (or CloudID) are used unchanged.
 
 ---
 
@@ -285,8 +297,8 @@ discriminator). There are no observability keys — observation is unconditional
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `driver` | string | `?` | Names the `Driver` bean that assembles the client; `?` injects the single Driver bean by type. | Naming a missing bean → startup error. |
-| `addresses` | list | — | Node URLs, e.g. `http://127.0.0.1:9200` (comma-separated). Validated non-empty (`len($) > 0`). ⚠ Required even when `service-name` overrides it — the example carries a non-resolvable dummy on purpose. ⚠ Ignored when `cloud-id` is set (client-side precedence). | Empty → bind error; wrong address → error on first use (or boot error "failed to reach elasticsearch cluster" when `ping=true`). |
-| `service-name` | string | — | Resolve node addresses via a registered discovery backend, and keep the transport's node set following it (pool.go); overrides `addresses`. Ignored in mesh mode. ⚠ Pairs with `scheme`/`discovery`/`discovery-scheme`. | Service has no endpoints at boot → boot error `discovery %q returned no endpoints`; empty at runtime → last good set kept. |
+| `addresses` | list | — | Node URLs, e.g. `http://127.0.0.1:9200` (comma-separated), selected by a static pool with per-round failover exclusion. One of `addresses`/`cloud-id`/`service-name` is required. When `service-name` is set its resolved snapshot replaces this list; when `cloud-id` is set this list is ignored (client-side precedence). | None of the three set → boot error "one of addresses, cloud-id or service-name is required"; wrong address → error on first use (or boot error "failed to reach elasticsearch cluster" when `ping=true`). |
+| `service-name` | string | — | Route through a registered discovery backend: resolved at boot to seed the client and fail fast, then every retry round picks a live endpoint from the governed loadbalance chain; overrides `addresses`. Ignored in mesh mode. ⚠ Pairs with `scheme`/`discovery`/`discovery-scheme`. | Service has no endpoints at boot → boot error `discovery %q returned no endpoints`; a registry read failure at runtime keeps the last good endpoint set. |
 | `scheme` | string | — | Narrows discovery to endpoints of one transport scheme. Only consulted when `service-name` is set. | — |
 | `discovery` | string | — | Which registered discovery backend resolves `service-name`. Cited by the entry itself; there is no family-wide fallback. | Unset or an unregistered name while service-name is set → boot error. |
 | `discovery-scheme` | string | `http` | URL scheme stamped onto discovered `host:port` endpoints (`http`/`https`). | Wrong scheme → first probe (or first request) fails. |
@@ -317,7 +329,7 @@ discriminator). There are no observability keys — observation is unconditional
 ### 3.4 Instrumentation
 
 There are **no instrumentation config keys** (no level, no skip list): the starter DECLARES
-each request's identity unconditionally ([observe.go]), and the resilience layer EMITS every
+each request's identity unconditionally ([client.go]), and the resilience layer EMITS every
 signal from that declaration. All ride the OTel globals starter-otel installs
 (`spring.observability.*`).
 

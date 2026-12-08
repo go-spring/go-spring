@@ -30,7 +30,8 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-actuator"
-	_ "go-spring.org/starter-mqtt"
+	_ "go-spring.org/starter-mqtt/consumer"
+	_ "go-spring.org/starter-mqtt/producer"
 	_ "go-spring.org/starter-otel"
 	otelsmoke "go-spring.org/starter-otel/smoke"
 )

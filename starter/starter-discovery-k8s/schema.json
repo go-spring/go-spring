@@ -13,7 +13,7 @@
     },
     "kubeconfig": {
       "default": "",
-      "description": "Kubeconfig is the path to a kubeconfig file used when running outside a cluster (local development, tests). When empty the in-cluster ServiceAccount config is used.",
+      "description": "Kubeconfig is the path to a kubeconfig file for runs outside a cluster (local development, tests). Empty selects the in-cluster ServiceAccount config; outside a cluster, that path fails at construction.",
       "type": "string"
     },
     "mode": {

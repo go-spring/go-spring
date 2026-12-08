@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "addr": {
+      "description": "Addr is the listen address for the Admin UI HTTP server. There is no default: setting this key is what activates the starter (matching starter-actuator's spring.actuator.addr contract). Documented layout: main HTTP server (:9090), actuator (:9370), admin UI (:9280), pprof (127.0.0.1:9981), so all four can coexist in a single process.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "enabled": {
+      "default": true,
+      "description": "Enabled gates the starter (spring.admin-ui.enabled, default true) — the starter convention: the switch opts OUT, the addr key below opts IN.",
+      "type": "boolean"
+    },
+    "instances": {
+      "description": "Instances is the list of actuator base URLs the UI polls, e.g. \"http://10.0.0.1:9370\". Empty is intentionally allowed: an operator may configure instances later without redeploying, and the UI degrades to a \"no instances configured\" state rather than failing to start.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "interval": {
+      "default": "10s",
+      "description": "Interval is how often the background poller refreshes the snapshot. A short default keeps the dashboard usefully live while staying cheap: with N instances and 5 endpoints each the load is 5N/Interval requests/sec.",
+      "exclusiveMinimum": 0,
+      "type": "string"
+    },
+    "password": {
+      "default": "",
+      "description": "Optional HTTP Basic password (with username)",
+      "type": "string"
+    },
+    "poll-password": {
+      "default": "",
+      "type": "string"
+    },
+    "poll-token": {
+      "default": "",
+      "description": "PollToken, when set, is sent as \"Authorization: Bearer \u003ctoken\u003e\" on every poll request to the configured actuator instances. Takes precedence over PollUsername/PollPassword. Matches starter-actuator's spring.actuator.token.",
+      "type": "string"
+    },
+    "poll-username": {
+      "default": "",
+      "description": "PollUsername and PollPassword, when both set, are sent as HTTP Basic credentials on every poll request to the configured actuator instances.",
+      "type": "string"
+    },
+    "timeout": {
+      "default": "3s",
+      "description": "Timeout bounds a single HTTP call to one endpoint on one instance. The 5 endpoints per instance are polled concurrently, so a slow or wedged instance adds at most roughly one Timeout to a sweep.",
+      "exclusiveMinimum": 0,
+      "type": "string"
+    },
+    "title": {
+      "default": "Go-Spring Admin",
+      "description": "Title is rendered in the page \u003ctitle\u003e and header. Configurable so the same binary shipped to multiple environments can label the dashboard with the environment name (\"prod cluster\", \"staging\", ...).",
+      "type": "string"
+    },
+    "token": {
+      "default": "",
+      "description": "Token, when set, requires each request to present it as an \"Authorization: Bearer \u003ctoken\u003e\" header. Takes precedence over Username/Password. The dashboard aggregates operational detail (build revisions, component errors), so on a non-loopback Addr it should be protected by Token or Username+Password — otherwise startup logs a warning.",
+      "type": "string"
+    },
+    "username": {
+      "default": "",
+      "description": "Username and Password, when both set, require HTTP Basic authentication on incoming dashboard requests.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "addr"
+  ],
+  "title": "spring.admin-ui",
+  "type": "object"
+}

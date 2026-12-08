@@ -21,6 +21,7 @@ import (
 
 	"github.com/cloudwego/kitex/pkg/klog"
 	"github.com/cloudwego/kitex/server"
+	etcd "github.com/kitex-contrib/registry-etcd"
 	echo "go-spring.org/kitex/thrift/idl/echo"
 	"go-spring.org/kitex/thrift/idl/echo/echoservice"
 	"go-spring.org/spring/gs"
@@ -28,26 +29,41 @@ import (
 )
 
 func init() {
-	// Provide a StarterKitex.ServiceRegister bean that binds the EchoServiceImpl
-	// to a raw Kitex server via the generated echoservice.RegisterService.
-	// starter-kitex's SimpleKitexServer depends only on this function type, so
-	// the concrete service is wired here without the server ever knowing about
-	// the generated echo service.
-	gs.Provide(func() StarterKitex.ServiceRegister {
-		return func(svr server.Server) error {
-			return echoservice.RegisterService(svr, &EchoServiceImpl{})
+	// starter-kitex registers nothing: the application exports the server
+	// bean, gated on the address like every other gs.Server, and owns the
+	// etcd registry address itself (an empty address means no registration).
+	gs.Provide(NewServer,
+		gs.IndexArg(0, gs.TagArg("${spring.kitex.server}")),
+		gs.IndexArg(1, gs.TagArg("${spring.kitex.provider.registry.etcd:=127.0.0.1:2379}")),
+	).Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.kitex.server.addr"))
+}
+
+// NewServer builds the Kitex server from ${spring.kitex.server}, binds the
+// echo service and registers the provider into etcd so the consumer can
+// resolve it by service name.
+func NewServer(cfg StarterKitex.Config, registryAddr string) (*StarterKitex.Server, error) {
+	var opts []server.Option
+	if registryAddr != "" {
+		r, err := etcd.NewEtcdRegistry([]string{registryAddr})
+		if err != nil {
+			return nil, err
 		}
-	})
+		opts = append(opts, server.WithRegistry(r))
+	}
+	return StarterKitex.NewServer(cfg, register, opts...)
+}
+
+// register binds EchoServiceImpl to the native Kitex server via the generated
+// echoservice.RegisterService.
+func register(svr server.Server) error {
+	return echoservice.RegisterService(svr, &EchoServiceImpl{})
 }
 
 // EchoServiceImpl implements the EchoService interface defined in echo.thrift.
 type EchoServiceImpl struct{}
 
 // Echo returns the request message unchanged, giving the client a
-// deterministic value to assert on. The klog.CtxInfof call is context-aware, so
-// the go-spring log bridge (see starter-kitex/internal/logger) receives the request ctx and
-// go-spring's FieldsFromContext hook tags each line with the incoming
-// trace_id/span_id, correlating logs with traces.
+// deterministic value to assert on.
 func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*echo.EchoResponse, error) {
 	klog.CtxInfof(ctx, "echo request: %s", req.Message)
 	return &echo.EchoResponse{Message: req.Message}, nil

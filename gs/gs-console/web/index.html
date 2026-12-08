@@ -1,0 +1,1960 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Go-Spring 治理控制台</title>
+<style>
+  :root {
+    --bg: #f5f7fa;
+    --panel: #ffffff;
+    --subtle: #f0f3f7;
+    --border: #dfe4ea;
+    --text: #1c2430;
+    --muted: #667085;
+    --accent: #1677ff;
+    --accent-hover: #0958d9;
+    --accent-soft: #e6f4ff;
+    --ok: #15803d;
+    --ok-bg: #dcfce7;
+    --err: #dc2626;
+    --err-bg: #fee2e2;
+    --warn: #b45309;
+    --warn-bg: #fef3c7;
+    --code-bg: #0f172a;
+    --code-text: #e2e8f0;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    font-family: var(--sans);
+    font-size: 14px;
+    color: var(--text);
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Top bar: 3 clear regions only */
+  header {
+    height: 56px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-shrink: 0;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+  .brand-mark {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: var(--accent);
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .conn-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--subtle);
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+    max-width: 480px;
+    transition: border-color .15s, background .15s;
+  }
+  .conn-pill:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .conn-badge {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+  }
+  .conn-text {
+    font-family: var(--mono);
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .conn-edit {
+    font-size: 12px;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+
+  /* Buttons & Inputs */
+  button.btn {
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 7px 14px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background .15s, border-color .15s;
+    white-space: nowrap;
+  }
+  button.btn:hover:not(:disabled) { background: var(--subtle); }
+  button.btn:disabled { opacity: 0.55; cursor: not-allowed; }
+  button.btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  button.btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  button.btn-ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+    padding: 5px 9px;
+  }
+  button.btn-ghost:hover { background: var(--subtle); color: var(--text); }
+  button.btn-danger-ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--err);
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+  button.btn-danger-ghost:hover { background: var(--err-bg); }
+  button.btn-sm { padding: 5px 10px; font-size: 12px; }
+
+  input[type="text"], input[type="number"], input[type="password"], select {
+    font-family: inherit;
+    font-size: 13px;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    background: #fff;
+    color: var(--text);
+    width: 100%;
+    transition: border-color .15s;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(22, 119, 255, 0.12);
+  }
+  .mono { font-family: var(--mono); }
+  .muted { color: var(--muted); }
+  .hidden { display: none !important; }
+
+  /* Workspace layout */
+  .workspace {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 216px 1fr;
+  }
+  aside {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 16px 10px;
+    overflow-y: auto;
+  }
+  .aside-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    letter-spacing: 0.05em;
+    padding: 0 10px 10px;
+  }
+  .root-tab {
+    width: 100%;
+    text-align: left;
+    border: 1px solid transparent;
+    background: transparent;
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 4px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--text);
+    transition: background .15s;
+  }
+  .root-tab:hover { background: var(--subtle); }
+  .root-tab.active {
+    background: var(--accent-soft);
+    border-color: #91caff;
+  }
+  .root-tab .t-main { font-weight: 600; font-size: 14px; }
+  .root-tab .t-sub {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #d0d7de;
+    flex-shrink: 0;
+  }
+  .dot.dirty { background: var(--warn); }
+  .dot.ok { background: var(--ok); }
+  .dot.err { background: var(--err); }
+
+  /* Main canvas */
+  main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .canvas-head {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .head-info h1 {
+    margin: 0;
+    font-size: 17px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .addr-chip {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--muted);
+    background: var(--subtle);
+    padding: 3px 8px;
+    border-radius: 6px;
+  }
+  .head-info p {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .head-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    position: relative;
+  }
+
+  /* Segmented mode switch */
+  .seg {
+    display: inline-flex;
+    background: var(--subtle);
+    padding: 3px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+  }
+  .seg button {
+    border: none;
+    background: transparent;
+    padding: 5px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .seg button.active {
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+  }
+
+  /* More menu popover */
+  .more-wrap { position: relative; }
+  .popover {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    width: 280px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+    padding: 12px;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .popover-row { display: flex; flex-direction: column; gap: 4px; }
+  .popover-row label { font-size: 12px; color: var(--muted); }
+  .popover-divider { height: 1px; background: var(--border); margin: 2px 0; }
+  .check-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    color: var(--text);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  /* Scrollable content body */
+  .canvas-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 20px 24px 28px;
+  }
+  .form-container {
+    max-width: 920px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  /* Cards inside form */
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .card-title {
+    font-weight: 600;
+    font-size: 14px;
+  }
+  .card-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 12px 14px;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 14px;
+  }
+  .f-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .f-group label {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .f-group label code {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: #98a2b3;
+    font-weight: 400;
+  }
+  .sub-card {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+    margin-bottom: 10px;
+  }
+  .sub-card:last-child { margin-bottom: 0; }
+  .sub-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .rule-box {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin-top: 10px;
+  }
+  .rule-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px dashed var(--border);
+  }
+  .rule-tag {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--subtle);
+    color: var(--muted);
+  }
+  details.fold {
+    margin-top: 12px;
+    border-top: 1px dashed var(--border);
+    padding-top: 10px;
+  }
+  details.fold summary {
+    cursor: pointer;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    user-select: none;
+    margin-bottom: 10px;
+  }
+  .empty-tip {
+    text-align: center;
+    padding: 22px 12px;
+    color: var(--muted);
+    font-size: 13px;
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+  }
+
+  /* YAML view */
+  .yaml-wrap {
+    height: 100%;
+    min-height: 420px;
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    background: var(--code-bg);
+  }
+  .yaml-bar {
+    background: #1e293b;
+    color: #94a3b8;
+    font-size: 12px;
+    padding: 7px 14px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  textarea#yamlEditor {
+    flex: 1;
+    width: 100%;
+    border: none;
+    resize: none;
+    padding: 14px 16px;
+    background: var(--code-bg);
+    color: var(--code-text);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.6;
+    tab-size: 2;
+  }
+  textarea#yamlEditor:focus { outline: none; box-shadow: none; }
+
+  /* Compact footer feedback bar */
+  .feedback {
+    flex-shrink: 0;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+    padding: 9px 24px;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .feedback.ok { background: var(--ok-bg); color: var(--ok); }
+  .feedback.err { background: var(--err-bg); color: var(--err); }
+  .feedback.warn { background: var(--warn-bg); color: var(--warn); }
+  .feedback-msg {
+    font-family: var(--mono);
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 84px;
+    overflow-y: auto;
+    flex: 1;
+  }
+
+  /* Modal & Drawer overlays */
+  .backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.42);
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal {
+    background: var(--panel);
+    border-radius: 12px;
+    width: min(500px, 92vw);
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+    overflow: hidden;
+  }
+  .modal-head, .drawer-head {
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+    font-size: 15px;
+  }
+  .modal-body {
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .modal-foot {
+    padding: 12px 18px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    background: var(--bg);
+  }
+  .backend-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+  .backend-tab {
+    border: 1px solid var(--border);
+    background: var(--panel);
+    border-radius: 8px;
+    padding: 10px;
+    cursor: pointer;
+    text-align: center;
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .backend-tab.active {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .backend-tab small {
+    display: block;
+    font-weight: 400;
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* Right Drawer for /governance */
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.32);
+    z-index: 40;
+    display: flex;
+    justify-content: flex-end;
+  }
+  .drawer {
+    width: min(680px, 95vw);
+    height: 100%;
+    background: var(--panel);
+    box-shadow: -8px 0 32px rgba(15, 23, 42, 0.16);
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+  th, td {
+    text-align: left;
+    padding: 8px 8px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--mono);
+  }
+  th { font-family: var(--sans); font-weight: 600; color: var(--muted); background: var(--bg); }
+  .pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: var(--sans);
+  }
+  .pill.ready { background: var(--ok-bg); color: var(--ok); }
+  .pill.failed { background: var(--err-bg); color: var(--err); }
+  .pill.match { background: var(--accent-soft); color: var(--accent); margin-left: 4px; }
+  .doc-pre {
+    margin: 6px 0 0;
+    padding: 10px 12px;
+    background: var(--code-bg);
+    color: var(--code-text);
+    border-radius: 7px;
+    font-family: var(--mono);
+    font-size: 12px;
+    line-height: 1.5;
+    max-height: 240px;
+    overflow: auto;
+    white-space: pre;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span class="brand-mark">GS</span>
+    Go-Spring 治理控制台
+  </div>
+
+  <button class="conn-pill" id="btnOpenConn" title="点击切换后端与连接配置">
+    <span class="conn-badge" id="pillKind">etcd</span>
+    <span class="conn-text" id="pillSummary">127.0.0.1:2379 · demo</span>
+    <span class="conn-edit">切换</span>
+  </button>
+
+  <button class="btn" id="btnOpenDrawer">
+    实例状态 <span class="muted" style="font-size:11px;">/governance</span>
+  </button>
+</header>
+
+<div class="workspace">
+  <aside>
+    <div class="aside-title">治理规则 (6 根)</div>
+    <div id="rootList"></div>
+  </aside>
+
+  <main>
+    <div class="canvas-head">
+      <div class="head-info">
+        <h1>
+          <span id="curTitle">-</span>
+          <span class="addr-chip" id="addrChip">-</span>
+        </h1>
+        <p id="curDesc"></p>
+      </div>
+
+      <div class="head-actions">
+        <div class="seg" role="tablist">
+          <button id="modeForm" class="active">可视化表单</button>
+          <button id="modeYAML">YAML 源码</button>
+        </div>
+        <button class="btn" id="btnLoad">读取</button>
+        <button class="btn btn-primary" id="btnPublish">发布</button>
+        <div class="more-wrap">
+          <button class="btn" id="btnMore" title="更多操作与高级选项">更多 ▾</button>
+          <div class="popover hidden" id="moreMenu">
+            <button class="btn btn-sm" id="btnValidate" style="justify-content:center;">仅校验规则 (⌘S)</button>
+            <button class="btn btn-sm" id="btnTemplate" style="justify-content:center;">恢复默认示例</button>
+            <div class="popover-divider"></div>
+            <div class="popover-row">
+              <label>自定义目标地址（留空按 app-name 推导）</label>
+              <input type="text" id="targetOverride" placeholder="如 /custom/lb.yaml">
+            </div>
+            <div class="popover-row">
+              <label>文档格式</label>
+              <select id="docFormat">
+                <option value="">按后缀自动识别</option>
+                <option value="yaml">yaml</option>
+                <option value="properties">properties</option>
+                <option value="json">json</option>
+                <option value="toml">toml</option>
+              </select>
+            </div>
+            <label class="check-row" title="跳过本地校验直接写入后端，用于测试实例拒绝非法推送">
+              <input type="checkbox" id="skipValidate"> 跳过发布前校验（负向测试）
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="canvas-body">
+      <div id="formView" class="form-container"></div>
+      <div id="yamlView" class="yaml-wrap hidden">
+        <div class="yaml-bar">
+          <span>直接编辑 YAML 源码 · Tab 插入两个空格 · ⌘/Ctrl+S 校验</span>
+          <span id="yamlStats">0 lines</span>
+        </div>
+        <textarea id="yamlEditor" spellcheck="false"></textarea>
+      </div>
+    </div>
+
+    <div class="feedback" id="feedbackBar">
+      <div class="feedback-msg" id="feedbackMsg">就绪：直接修改上方表单后点「发布」写入后端，发布前会自动按框架规则校验。</div>
+      <button class="btn btn-sm hidden" id="btnQuickObserve">查看实例收敛 →</button>
+    </div>
+  </main>
+</div>
+
+<!-- Backend Connection Modal -->
+<div class="backdrop hidden" id="connModal">
+  <div class="modal">
+    <div class="modal-head">
+      <span>后端连接配置</span>
+      <button class="btn btn-ghost" id="btnCloseConn">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="backend-tabs">
+        <button type="button" class="backend-tab active" data-kind="etcd">etcd<small>v3 key-value</small></button>
+        <button type="button" class="backend-tab" data-kind="nacos">Nacos<small>配置中心</small></button>
+        <button type="button" class="backend-tab" data-kind="file">本地文件<small>FileSource</small></button>
+      </div>
+
+      <div class="f-group" id="mAppName">
+        <label>应用名 <code>app-name（用于自动推导各根默认地址）</code></label>
+        <input type="text" id="inAppName" value="demo" placeholder="order">
+      </div>
+
+      <div class="f-group" id="mEtcd">
+        <label>etcd 地址 <code>endpoints</code></label>
+        <input type="text" id="inEtcdEndpoints" value="127.0.0.1:2379" placeholder="127.0.0.1:2379">
+      </div>
+
+      <div class="f-group hidden" id="mNacosServer">
+        <label>Nacos 地址 <code>server</code></label>
+        <input type="text" id="inNacosServer" value="127.0.0.1:8848" placeholder="127.0.0.1:8848">
+      </div>
+      <div class="grid-2 hidden" id="mNacosExtra">
+        <div class="f-group">
+          <label>分组 <code>group</code></label>
+          <input type="text" id="inNacosGroup" value="DEFAULT_GROUP" placeholder="DEFAULT_GROUP">
+        </div>
+        <div class="f-group">
+          <label>命名空间 <code>namespace</code></label>
+          <input type="text" id="inNacosNamespace" value="" placeholder="留空为 public">
+        </div>
+      </div>
+
+      <div class="f-group hidden" id="mFileDir">
+        <label>规则目录 <code>dir</code></label>
+        <input type="text" id="inFileDir" value="./conf/governance" placeholder="./conf/governance">
+      </div>
+
+      <div class="grid-2" id="mAuth">
+        <div class="f-group">
+          <label>用户名 <code>可选，不落盘</code></label>
+          <input type="text" id="inAuthUser" value="" autocomplete="off">
+        </div>
+        <div class="f-group">
+          <label>密码 <code>可选，不落盘</code></label>
+          <input type="password" id="inAuthPass" value="" autocomplete="off">
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn" id="btnConnCancel">取消</button>
+      <button class="btn" id="btnConnSave">仅保存</button>
+      <button class="btn btn-primary" id="btnConnSaveLoad">保存并读取当前根</button>
+    </div>
+  </div>
+</div>
+
+<!-- Actuator /governance Drawer -->
+<div class="drawer-backdrop hidden" id="statusDrawer">
+  <div class="drawer">
+    <div class="drawer-head">
+      <span>实例收敛观察 (/governance)</span>
+      <button class="btn btn-ghost" id="btnCloseDrawer">✕</button>
+    </div>
+    <div class="drawer-body">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <input type="text" id="actuatorURL" value="http://127.0.0.1:9370" placeholder="http://127.0.0.1:9370" style="flex:1;min-width:180px;">
+        <input type="password" id="actuatorToken" value="" placeholder="Bearer Token (可选)" autocomplete="off" style="width:160px;">
+        <button class="btn btn-primary" id="btnStatus">查询</button>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+        <div style="display:flex;gap:14px;">
+          <label class="check-row"><input type="checkbox" id="includeDoc" checked> 含生效文档 (?doc=1)</label>
+          <label class="check-row"><input type="checkbox" id="autoPoll"> 每 3s 自动刷新</label>
+        </div>
+        <span class="muted" id="statusMsg" style="font-size:12px;"></span>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>root</th>
+            <th>applied / seen</th>
+            <th>state</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="statusBody">
+          <tr><td colspan="4" class="muted">填好实例 actuator 地址后点「查询」查看各根收敛与生效内容。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<datalist id="lbStrategies">
+  <option value="round_robin"></option>
+  <option value="least_conn"></option>
+  <option value="consistent_hash"></option>
+  <option value="weighted"></option>
+  <option value="random"></option>
+  <option value="p2c"></option>
+</datalist>
+<datalist id="rlLimiters">
+  <option value="token-bucket"></option>
+  <option value="sliding-window"></option>
+  <option value="fixed-window"></option>
+  <option value="redis:token-bucket"></option>
+  <option value="redis:sliding-window"></option>
+  <option value="redis:fixed-window"></option>
+  <option value="sentinel:flow"></option>
+</datalist>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  let roots = [];
+  let activeRoot = "";
+  let mode = "form"; // "form" | "yaml"
+  let pollTimer = null;
+  const expandedDocs = new Set();
+
+  const conn = {
+    kind: "etcd",
+    appName: "demo",
+    endpoints: "127.0.0.1:2379",
+    server: "127.0.0.1:8848",
+    group: "DEFAULT_GROUP",
+    namespace: "",
+    dir: "./conf/governance",
+    username: "",
+    password: "",
+  };
+
+  // Per-root state: { data: object, yaml: string, targetOverride: string, format: string, status: ""|"dirty"|"ok"|"err", publishedVersion: string }
+  const state = {};
+
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[c]));
+  }
+
+  async function apiPost(path, body) {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, data: await res.json() };
+  }
+
+  function currentBackend(root) {
+    const st = state[root] || {};
+    return {
+      kind: conn.kind,
+      appName: conn.appName,
+      target: (st.targetOverride || "").trim(),
+      dir: conn.dir,
+      endpoints: conn.endpoints,
+      server: conn.server,
+      group: conn.group,
+      namespace: conn.namespace,
+      username: conn.username,
+      password: conn.password,
+    };
+  }
+
+  function deriveAddress(root) {
+    const cfg = currentBackend(root);
+    if (cfg.target) return cfg.target;
+    if (cfg.kind === "etcd") return cfg.appName ? `/${cfg.appName}/governance/${root}.yaml` : "(未填 app-name)";
+    if (cfg.kind === "nacos") return cfg.appName ? `${cfg.group || "DEFAULT_GROUP"}/${cfg.appName}-governance-${root}.yaml` : "(未填 app-name)";
+    if (cfg.kind === "file") {
+      const dir = cfg.dir.replace(/\/+$/, "");
+      return dir ? `${dir}/${root}.yaml` : "(未填目录)";
+    }
+    return "-";
+  }
+
+  function updateConnPill() {
+    $("pillKind").textContent = conn.kind;
+    if (conn.kind === "etcd") {
+      $("pillSummary").textContent = `${conn.endpoints || "(未配置)"} · ${conn.appName || "(无 app)"}`;
+    } else if (conn.kind === "nacos") {
+      $("pillSummary").textContent = `${conn.server || "(未配置)"} · ${conn.group || "DEFAULT_GROUP"} · ${conn.appName || "(无 app)"}`;
+    } else {
+      $("pillSummary").textContent = conn.dir || "(未填目录)";
+    }
+    if (activeRoot) $("addrChip").textContent = `${conn.kind}:${deriveAddress(activeRoot)}`;
+  }
+
+  function setFeedback(cls, msg, showObserve = false) {
+    const bar = $("feedbackBar");
+    bar.className = "feedback" + (cls ? " " + cls : "");
+    $("feedbackMsg").textContent = msg;
+    $("btnQuickObserve").classList.toggle("hidden", !showObserve);
+  }
+
+  function markDirty() {
+    if (state[activeRoot]) {
+      state[activeRoot].status = "dirty";
+      renderRootList();
+    }
+  }
+
+  // Deep clean helper: strips empty strings, null, undefined, empty arrays/objects so generated YAML stays clean and passes Go-Spring's binder.
+  function pruneEmpty(obj) {
+    if (Array.isArray(obj)) {
+      return obj.map(pruneEmpty).filter((v) => v !== undefined);
+    }
+    if (obj && typeof obj === "object") {
+      const out = {};
+      for (const [k, v] of Object.entries(obj)) {
+        const pv = pruneEmpty(v);
+        if (pv === undefined || pv === "" || pv === null) continue;
+        if (Array.isArray(pv) && pv.length === 0) continue;
+        if (typeof pv === "object" && !Array.isArray(pv) && Object.keys(pv).length === 0) continue;
+        out[k] = pv;
+      }
+      return out;
+    }
+    return obj;
+  }
+
+  async function syncFormToYAML(root) {
+    const st = state[root];
+    const clean = pruneEmpty(st.data || {});
+    const { data } = await apiPost("/api/json-to-yaml", { data: clean });
+    if (!data.ok) throw new Error(data.error || "YAML 序列化失败");
+    st.yaml = data.content;
+    return st.yaml;
+  }
+
+  async function syncYAMLToForm(root) {
+    const st = state[root];
+    const { data } = await apiPost("/api/yaml-to-json", { content: st.yaml });
+    if (!data.ok) throw new Error(data.error || "YAML 解析失败");
+    st.data = data.data || {};
+    return st.data;
+  }
+
+  async function activeContent() {
+    const st = state[activeRoot];
+    if (mode === "yaml") {
+      st.yaml = $("yamlEditor").value;
+      return st.yaml;
+    }
+    return await syncFormToYAML(activeRoot);
+  }
+
+  function renderRootList() {
+    const box = $("rootList");
+    box.innerHTML = "";
+    for (const r of roots) {
+      const st = state[r.name] || {};
+      const btn = document.createElement("button");
+      btn.className = "root-tab" + (r.name === activeRoot ? " active" : "");
+      btn.innerHTML = `
+        <div>
+          <div class="t-main">${esc(r.title)}</div>
+          <div class="t-sub">${esc(r.name)}${st.publishedVersion ? " · " + esc(st.publishedVersion) : ""}</div>
+        </div>
+        <span class="dot ${st.status || ""}"></span>
+      `;
+      btn.addEventListener("click", () => selectRoot(r.name));
+      box.appendChild(btn);
+    }
+  }
+
+  async function selectRoot(name) {
+    if (activeRoot && state[activeRoot] && mode === "yaml") {
+      state[activeRoot].yaml = $("yamlEditor").value;
+    }
+    activeRoot = name;
+    const spec = roots.find((r) => r.name === name);
+    if (!spec) return;
+    if (!state[name]) {
+      state[name] = { data: {}, yaml: spec.template, targetOverride: "", format: "", status: "", publishedVersion: "" };
+      try {
+        await syncYAMLToForm(name);
+      } catch {
+        state[name].data = {};
+      }
+    }
+    const st = state[name];
+    $("curTitle").textContent = spec.title;
+    $("curDesc").textContent = `${spec.description}（${spec.docType}）`;
+    $("addrChip").textContent = `${conn.kind}:${deriveAddress(name)}`;
+    $("targetOverride").value = st.targetOverride;
+    $("docFormat").value = st.format;
+    renderRootList();
+    if (mode === "form") {
+      renderForm();
+    } else {
+      $("yamlEditor").value = st.yaml;
+      updateYAMLStats();
+    }
+  }
+
+  async function switchMode(next) {
+    if (next === mode) return;
+    const st = state[activeRoot];
+    try {
+      if (next === "yaml") {
+        const y = await syncFormToYAML(activeRoot);
+        $("yamlEditor").value = y;
+        updateYAMLStats();
+      } else {
+        st.yaml = $("yamlEditor").value;
+        await syncYAMLToForm(activeRoot);
+        renderForm();
+      }
+      mode = next;
+      $("modeForm").classList.toggle("active", mode === "form");
+      $("modeYAML").classList.toggle("active", mode === "yaml");
+      $("formView").classList.toggle("hidden", mode !== "form");
+      $("yamlView").classList.toggle("hidden", mode !== "yaml");
+    } catch (e) {
+      setFeedback("err", `切换失败：${e.message}`);
+    }
+  }
+
+  function updateYAMLStats() {
+    const val = $("yamlEditor").value;
+    const lines = val ? val.split("\n").length : 0;
+    $("yamlStats").textContent = `${lines} 行 · ${val.length} 字符`;
+  }
+
+  // ==================== Visual Form Renderers ====================
+
+  function bindInput(el, getter, setter, transform = (v) => v) {
+    el.value = getter() ?? "";
+    el.addEventListener("input", () => {
+      setter(transform(el.value));
+      markDirty();
+    });
+    return el;
+  }
+
+  function numOrEmpty(v) {
+    const t = String(v).trim();
+    if (t === "") return undefined;
+    const n = Number(t);
+    return Number.isFinite(n) ? n : t;
+  }
+
+  function intOrEmpty(v) {
+    const t = String(v).trim();
+    if (t === "") return undefined;
+    const n = parseInt(t, 10);
+    return Number.isFinite(n) ? n : t;
+  }
+
+  function fieldText(label, keyHint, val, onChange, opts = {}) {
+    const g = document.createElement("div");
+    g.className = "f-group";
+    g.innerHTML = `<label>${esc(label)}${keyHint ? `<code>${esc(keyHint)}</code>` : ""}</label>`;
+    const inp = document.createElement("input");
+    inp.type = opts.type || "text";
+    if (opts.placeholder) inp.placeholder = opts.placeholder;
+    if (opts.step) inp.step = opts.step;
+    if (opts.list) inp.setAttribute("list", opts.list);
+    inp.value = val ?? "";
+    inp.addEventListener("input", () => {
+      onChange(opts.transform ? opts.transform(inp.value) : inp.value);
+      markDirty();
+    });
+    g.appendChild(inp);
+    return g;
+  }
+
+  function fieldSelect(label, keyHint, val, options, onChange) {
+    const g = document.createElement("div");
+    g.className = "f-group";
+    g.innerHTML = `<label>${esc(label)}${keyHint ? `<code>${esc(keyHint)}</code>` : ""}</label>`;
+    const sel = document.createElement("select");
+    const cur = val ?? "";
+    let matched = false;
+    for (const o of options) {
+      const opt = document.createElement("option");
+      opt.value = o.value;
+      opt.textContent = o.label;
+      if (o.value === cur) matched = true;
+      sel.appendChild(opt);
+    }
+    if (cur && !matched) {
+      const opt = document.createElement("option");
+      opt.value = cur;
+      opt.textContent = `${cur} (自定义)`;
+      sel.appendChild(opt);
+    }
+    sel.value = cur;
+    sel.addEventListener("change", () => {
+      onChange(sel.value);
+      markDirty();
+    });
+    g.appendChild(sel);
+    return g;
+  }
+
+  function actionScopeKind(action) {
+    if (!action) return "service";
+    if (action.prefix) return "prefix";
+    if (action.exact && action.exact !== "-") return "exact";
+    return "service";
+  }
+
+  function buildActionRow(rule, onRerender) {
+    const row = document.createElement("div");
+    row.className = "grid-2";
+    row.style.marginBottom = "10px";
+    const kind = actionScopeKind(rule.action);
+    row.appendChild(fieldSelect("匹配范围", "action", kind, [
+      { value: "service", label: "整个服务兜底 (-)" },
+      { value: "exact", label: "精确接口 (exact)" },
+      { value: "prefix", label: "接口前缀 (prefix)" },
+    ], (v) => {
+      if (v === "service") rule.action = { exact: "-" };
+      else if (v === "exact") rule.action = { exact: rule.action?.exact && rule.action.exact !== "-" ? rule.action.exact : "/api/example" };
+      else rule.action = { prefix: rule.action?.prefix || "GET /api/" };
+      onRerender();
+    }));
+    if (kind === "exact") {
+      row.appendChild(fieldText("精确匹配值", "action.exact", rule.action?.exact || "", (v) => {
+        rule.action = { exact: v };
+      }, { placeholder: "GET /orders" }));
+    } else if (kind === "prefix") {
+      row.appendChild(fieldText("前缀匹配值", "action.prefix", rule.action?.prefix || "", (v) => {
+        rule.action = { prefix: v };
+      }, { placeholder: "GET /orders/" }));
+    }
+    return row;
+  }
+
+  function renderForm() {
+    const box = $("formView");
+    box.innerHTML = "";
+    const data = state[activeRoot].data || (state[activeRoot].data = {});
+    switch (activeRoot) {
+      case "loadbalance": renderLoadBalanceForm(box, data); break;
+      case "timeoutretry": renderTimeoutRetryForm(box, data); break;
+      case "ratelimit": renderRateLimitForm(box, data); break;
+      case "circuitbreaker": renderCircuitBreakerForm(box, data); break;
+      case "admission": renderAdmissionForm(box, data); break;
+      case "fault": renderFaultForm(box, data); break;
+    }
+  }
+
+  // 1. Load Balance
+  function renderLoadBalanceForm(box, data) {
+    const defCard = document.createElement("div");
+    defCard.className = "card";
+    defCard.innerHTML = `<div class="card-head"><div><div class="card-title">全局默认策略</div><div class="card-sub">所有未单独覆盖的下游服务都采用此策略</div></div></div>`;
+    const g1 = document.createElement("div");
+    g1.className = "grid";
+    g1.appendChild(fieldSelect("负载均衡算法", "balancer", data.balancer || "", [
+      { value: "", label: "（默认 round_robin）" },
+      { value: "round_robin", label: "轮询 (round_robin)" },
+      { value: "least_conn", label: "最少连接 (least_conn)" },
+      { value: "consistent_hash", label: "一致性哈希 (consistent_hash)" },
+      { value: "weighted", label: "平滑加权 (weighted)" },
+      { value: "random", label: "随机 (random)" },
+      { value: "p2c", label: "二选一低延迟 (p2c)" },
+    ], (v) => { data.balancer = v; renderForm(); }));
+
+    if (data.balancer === "consistent_hash") {
+      g1.appendChild(fieldText("虚拟节点数", "consistent-hash-replicas", data["consistent-hash-replicas"], (v) => {
+        data["consistent-hash-replicas"] = v;
+      }, { type: "number", placeholder: "100 (1~1000)", transform: intOrEmpty }));
+    }
+
+    const zoneWrap = document.createElement("div");
+    zoneWrap.className = "f-group";
+    zoneWrap.innerHTML = `<label>同可用区优先<code>zone-aware</code></label>`;
+    const zLbl = document.createElement("label");
+    zLbl.className = "check-row";
+    zLbl.style.padding = "7px 0";
+    const zChk = document.createElement("input");
+    zChk.type = "checkbox";
+    zChk.checked = Boolean(data["zone-aware"]);
+    zChk.addEventListener("change", () => { data["zone-aware"] = zChk.checked || undefined; markDirty(); });
+    zLbl.append(zChk, "优先路由到本可用区节点");
+    zoneWrap.appendChild(zLbl);
+    g1.appendChild(zoneWrap);
+    defCard.appendChild(g1);
+
+    const fold = document.createElement("details");
+    fold.className = "fold";
+    fold.open = Boolean(data["dial-failures"] || data["request-failures"] || data["suspend-for"]);
+    fold.innerHTML = `<summary>异常节点摘除参数（可选）</summary>`;
+    const g2 = document.createElement("div");
+    g2.className = "grid";
+    g2.appendChild(fieldText("连续拨号失败阈值", "dial-failures", data["dial-failures"], (v) => { data["dial-failures"] = v; }, { type: "number", placeholder: "2", transform: intOrEmpty }));
+    g2.appendChild(fieldText("连续请求失败阈值", "request-failures", data["request-failures"], (v) => { data["request-failures"] = v; }, { type: "number", placeholder: "5", transform: intOrEmpty }));
+    g2.appendChild(fieldText("摘除时长", "suspend-for", data["suspend-for"], (v) => { data["suspend-for"] = v; }, { placeholder: "30s" }));
+    g2.appendChild(fieldText("最大退避摘除时长", "max-suspend-for", data["max-suspend-for"], (v) => { data["max-suspend-for"] = v; }, { placeholder: "300s" }));
+    g2.appendChild(fieldText("最大摘除比例 (%)", "max-ejection-percent", data["max-ejection-percent"], (v) => { data["max-ejection-percent"] = v; }, { type: "number", placeholder: "10", transform: intOrEmpty }));
+    g2.appendChild(fieldText("最低健康比例 (%)", "min-healthy-percent", data["min-healthy-percent"], (v) => { data["min-healthy-percent"] = v; }, { type: "number", placeholder: "50", transform: intOrEmpty }));
+    fold.appendChild(g2);
+    defCard.appendChild(fold);
+    box.appendChild(defCard);
+
+    // Per-service overrides
+    if (!Array.isArray(data.services)) data.services = [];
+    const svcCard = document.createElement("div");
+    svcCard.className = "card";
+    const head = document.createElement("div");
+    head.className = "card-head";
+    head.innerHTML = `<div><div class="card-title">按服务覆盖</div><div class="card-sub">按客户端注册的 service 标签精确匹配（如 redis:cache、http:order）</div></div>`;
+    const addBtn = document.createElement("button");
+    addBtn.className = "btn btn-sm";
+    addBtn.textContent = "+ 添加服务覆盖";
+    addBtn.addEventListener("click", () => {
+      data.services.push({ service: "", balancer: "round_robin" });
+      markDirty();
+      renderForm();
+    });
+    head.appendChild(addBtn);
+    svcCard.appendChild(head);
+
+    if (!data.services.length) {
+      svcCard.insertAdjacentHTML("beforeend", `<div class="empty-tip">暂无服务级覆盖，全部服务沿用全局默认策略。</div>`);
+    } else {
+      data.services.forEach((s, idx) => {
+        const sub = document.createElement("div");
+        sub.className = "sub-card";
+        const sh = document.createElement("div");
+        sh.className = "sub-card-head";
+        sh.innerHTML = `<span class="rule-tag">服务 #${idx + 1}</span>`;
+        const del = document.createElement("button");
+        del.className = "btn btn-danger-ghost";
+        del.textContent = "删除";
+        del.addEventListener("click", () => { data.services.splice(idx, 1); markDirty(); renderForm(); });
+        sh.appendChild(del);
+        sub.appendChild(sh);
+
+        const g = document.createElement("div");
+        g.className = "grid";
+        g.appendChild(fieldText("服务标签", "service", s.service, (v) => { s.service = v; }, { placeholder: "redis:cache" }));
+        g.appendChild(fieldText("算法", "balancer", s.balancer, (v) => { s.balancer = v; }, { list: "lbStrategies", placeholder: "consistent_hash" }));
+        g.appendChild(fieldText("哈希虚拟节点数", "consistent-hash-replicas", s["consistent-hash-replicas"], (v) => { s["consistent-hash-replicas"] = v; }, { type: "number", placeholder: "可选，如 200", transform: intOrEmpty }));
+        g.appendChild(fieldText("摘除时长", "suspend-for", s["suspend-for"], (v) => { s["suspend-for"] = v; }, { placeholder: "可选，如 30s" }));
+        sub.appendChild(g);
+        svcCard.appendChild(sub);
+      });
+    }
+    box.appendChild(svcCard);
+  }
+
+  // Helper for service-grouped resilience roots (timeoutretry, ratelimit, circuitbreaker)
+  function renderServiceGrouped(box, data, opts) {
+    if (!Array.isArray(data.services)) data.services = [];
+    const topBar = document.createElement("div");
+    topBar.style.display = "flex";
+    topBar.style.justifyContent = "space-between";
+    topBar.style.alignItems = "center";
+    topBar.innerHTML = `<span class="muted" style="font-size:13px;">${esc(opts.hint)}</span>`;
+    const addSvc = document.createElement("button");
+    addSvc.className = "btn btn-sm";
+    addSvc.textContent = "+ 添加服务";
+    addSvc.addEventListener("click", () => {
+      data.services.push({ service: "", rules: [opts.newRule()] });
+      markDirty();
+      renderForm();
+    });
+    topBar.appendChild(addSvc);
+    box.appendChild(topBar);
+
+    if (!data.services.length) {
+      box.insertAdjacentHTML("beforeend", `<div class="empty-tip">暂无配置，点右上角「+ 添加服务」开始配置规则。</div>`);
+      return;
+    }
+
+    data.services.forEach((svc, sIdx) => {
+      if (!Array.isArray(svc.rules)) svc.rules = [];
+      const card = document.createElement("div");
+      card.className = "card";
+
+      const head = document.createElement("div");
+      head.className = "card-head";
+      const svcInputWrap = document.createElement("div");
+      svcInputWrap.style.flex = "1";
+      svcInputWrap.style.maxWidth = "320px";
+      svcInputWrap.appendChild(fieldText(`服务 #${sIdx + 1} 标签`, "service", svc.service, (v) => { svc.service = v; }, { placeholder: "http:order" }));
+      head.appendChild(svcInputWrap);
+
+      const btns = document.createElement("div");
+      btns.style.display = "flex";
+      btns.style.gap = "6px";
+      const addRule = document.createElement("button");
+      addRule.className = "btn btn-sm";
+      addRule.textContent = "+ 添加规则";
+      addRule.addEventListener("click", () => { svc.rules.push(opts.newRule()); markDirty(); renderForm(); });
+      const delSvc = document.createElement("button");
+      delSvc.className = "btn btn-danger-ghost";
+      delSvc.textContent = "删除服务";
+      delSvc.addEventListener("click", () => { data.services.splice(sIdx, 1); markDirty(); renderForm(); });
+      btns.append(addRule, delSvc);
+      head.appendChild(btns);
+      card.appendChild(head);
+
+      svc.rules.forEach((rule, rIdx) => {
+        const rb = document.createElement("div");
+        rb.className = "rule-box";
+        const rh = document.createElement("div");
+        rh.className = "rule-head";
+        rh.innerHTML = `<span class="rule-tag">规则 #${rIdx + 1}</span>`;
+        const delR = document.createElement("button");
+        delR.className = "btn btn-danger-ghost";
+        delR.textContent = "删除规则";
+        delR.addEventListener("click", () => { svc.rules.splice(rIdx, 1); markDirty(); renderForm(); });
+        rh.appendChild(delR);
+        rb.appendChild(rh);
+
+        rb.appendChild(buildActionRow(rule, renderForm));
+        opts.renderRule(rb, rule);
+        card.appendChild(rb);
+      });
+      box.appendChild(card);
+    });
+  }
+
+  // 2. Timeout & Retry
+  function renderTimeoutRetryForm(box, data) {
+    renderServiceGrouped(box, data, {
+      hint: "按服务配置单次超时与退避重试；精确/前缀规则优先于服务级兜底 (-)。",
+      newRule: () => ({ action: { exact: "-" }, timeout: "3s", retry: { "max-retries": 2, "initial-interval": "100ms" } }),
+      renderRule: (rb, rule) => {
+        const g1 = document.createElement("div");
+        g1.className = "grid";
+        g1.appendChild(fieldText("请求超时", "timeout", rule.timeout, (v) => { rule.timeout = v; }, { placeholder: "如 3s、500ms" }));
+        g1.appendChild(fieldText("建连超时", "connect-timeout", rule["connect-timeout"], (v) => { rule["connect-timeout"] = v; }, { placeholder: "如 500ms" }));
+        rb.appendChild(g1);
+
+        const retry = rule.retry || (rule.retry = {});
+        const fold = document.createElement("details");
+        fold.className = "fold";
+        fold.open = Boolean(retry["max-retries"] || retry["retry-budget"]);
+        fold.innerHTML = `<summary>重试策略（可选）</summary>`;
+        const g2 = document.createElement("div");
+        g2.className = "grid";
+        g2.appendChild(fieldText("最大重试次数", "max-retries", retry["max-retries"], (v) => { retry["max-retries"] = v; }, { type: "number", placeholder: "0 (不重试)", transform: intOrEmpty }));
+        g2.appendChild(fieldText("初始退避间隔", "initial-interval", retry["initial-interval"], (v) => { retry["initial-interval"] = v; }, { placeholder: "100ms" }));
+        g2.appendChild(fieldText("退避倍率", "multiplier", retry.multiplier, (v) => { retry.multiplier = v; }, { type: "number", step: "0.1", placeholder: "2", transform: numOrEmpty }));
+        g2.appendChild(fieldText("最大退避间隔", "max-interval", retry["max-interval"], (v) => { retry["max-interval"] = v; }, { placeholder: "1s" }));
+        if (actionScopeKind(rule.action) === "service") {
+          g2.appendChild(fieldText("重试预算 (%)", "retry-budget", retry["retry-budget"], (v) => { retry["retry-budget"] = v; }, { type: "number", placeholder: "20 (仅服务级有效)", transform: intOrEmpty }));
+        }
+        fold.appendChild(g2);
+        rb.appendChild(fold);
+      },
+    });
+  }
+
+  // 3. Rate Limit
+  function renderRateLimitForm(box, data) {
+    renderServiceGrouped(box, data, {
+      hint: "按服务配置出站限流；默认使用进程内 token-bucket，可填 sentinel:flow 或 redis:*。",
+      newRule: () => ({ action: { exact: "-" }, limiter: "token-bucket", "rate-limit": 100, window: "1s", burst: 20 }),
+      renderRule: (rb, rule) => {
+        const g = document.createElement("div");
+        g.className = "grid";
+        g.appendChild(fieldText("限流算法", "limiter", rule.limiter, (v) => { rule.limiter = v; }, { list: "rlLimiters", placeholder: "token-bucket" }));
+        g.appendChild(fieldText("速率上限", "rate-limit", rule["rate-limit"], (v) => { rule["rate-limit"] = v; }, { type: "number", step: "any", placeholder: "100", transform: numOrEmpty }));
+        g.appendChild(fieldText("统计窗口", "window", rule.window, (v) => { rule.window = v; }, { placeholder: "1s" }));
+        g.appendChild(fieldText("突发容量", "burst", rule.burst, (v) => { rule.burst = v; }, { type: "number", placeholder: "20", transform: intOrEmpty }));
+        g.appendChild(fieldText("最大排队等待", "rate-limit-max-wait", rule["rate-limit-max-wait"], (v) => { rule["rate-limit-max-wait"] = v; }, { placeholder: "可选，如 50ms" }));
+        g.appendChild(fieldText("预热时长", "rate-limit-warm-up-duration", rule["rate-limit-warm-up-duration"], (v) => { rule["rate-limit-warm-up-duration"] = v; }, { placeholder: "可选，如 10s" }));
+        rb.appendChild(g);
+      },
+    });
+  }
+
+  // 4. Circuit Breaker
+  function renderCircuitBreakerForm(box, data) {
+    renderServiceGrouped(box, data, {
+      hint: "按策略自动显示对应的熔断触发阈值，减少误配。",
+      newRule: () => ({ action: { exact: "-" }, "breaker-strategy": "error-rate", "error-rate-threshold": 0.5, "min-requests": 20, "breaker-window": "10s", "open-duration": "30s", "half-open-requests": 5 }),
+      renderRule: (rb, rule) => {
+        const strategy = rule["breaker-strategy"] || "";
+        const g = document.createElement("div");
+        g.className = "grid";
+        g.appendChild(fieldSelect("熔断策略", "breaker-strategy", strategy, [
+          { value: "consecutive", label: "连续错误 (consecutive)" },
+          { value: "error-count", label: "窗口错误数 (error-count)" },
+          { value: "error-rate", label: "错误率 (error-rate)" },
+          { value: "smooth-error-rate", label: "平滑错误率 (smooth-error-rate)" },
+          { value: "slow-call", label: "慢调用比例 (slow-call)" },
+        ], (v) => { rule["breaker-strategy"] = v; renderForm(); }));
+
+        if (strategy === "consecutive" || strategy === "error-count" || strategy === "") {
+          g.appendChild(fieldText("错误次数阈值", "error-threshold", rule["error-threshold"], (v) => { rule["error-threshold"] = v; }, { type: "number", placeholder: "5", transform: intOrEmpty }));
+        }
+        if (strategy === "error-rate" || strategy === "smooth-error-rate") {
+          g.appendChild(fieldText("错误率阈值 (0~1)", "error-rate-threshold", rule["error-rate-threshold"], (v) => { rule["error-rate-threshold"] = v; }, { type: "number", step: "0.05", placeholder: "0.5", transform: numOrEmpty }));
+        }
+        if (strategy === "slow-call") {
+          g.appendChild(fieldText("慢调用耗时阈值", "slow-call-duration-threshold", rule["slow-call-duration-threshold"], (v) => { rule["slow-call-duration-threshold"] = v; }, { placeholder: "500ms" }));
+          g.appendChild(fieldText("慢调用比例 (0~1)", "slow-call-rate-threshold", rule["slow-call-rate-threshold"], (v) => { rule["slow-call-rate-threshold"] = v; }, { type: "number", step: "0.05", placeholder: "0.5", transform: numOrEmpty }));
+        }
+        if (strategy !== "consecutive") {
+          g.appendChild(fieldText("最小样本请求数", "min-requests", rule["min-requests"], (v) => { rule["min-requests"] = v; }, { type: "number", placeholder: "20", transform: intOrEmpty }));
+          g.appendChild(fieldText("统计窗口", "breaker-window", rule["breaker-window"], (v) => { rule["breaker-window"] = v; }, { placeholder: "10s" }));
+        }
+        g.appendChild(fieldText("熔断开启时长", "open-duration", rule["open-duration"], (v) => { rule["open-duration"] = v; }, { placeholder: "30s" }));
+        g.appendChild(fieldText("半开试探请求数", "half-open-requests", rule["half-open-requests"], (v) => { rule["half-open-requests"] = v; }, { type: "number", placeholder: "5", transform: intOrEmpty }));
+        rb.appendChild(g);
+      },
+    });
+  }
+
+  // 5. Admission
+  function renderAdmissionForm(box, data) {
+    const defCard = document.createElement("div");
+    defCard.className = "card";
+    defCard.innerHTML = `<div class="card-head"><div><div class="card-title">全局默认入站准入</div><div class="card-sub">0 或留空表示不限制该项</div></div></div>`;
+    const g1 = document.createElement("div");
+    g1.className = "grid";
+    g1.appendChild(fieldText("最大并发数", "max-concurrent", data["max-concurrent"], (v) => { data["max-concurrent"] = v; }, { type: "number", placeholder: "200", transform: intOrEmpty }));
+    g1.appendChild(fieldText("满载排队等待上限", "bulkhead-queue-duration", data["bulkhead-queue-duration"], (v) => { data["bulkhead-queue-duration"] = v; }, { placeholder: "50ms" }));
+    g1.appendChild(fieldText("单请求处理超时", "timeout", data.timeout, (v) => { data.timeout = v; }, { placeholder: "5s" }));
+    defCard.appendChild(g1);
+    box.appendChild(defCard);
+
+    if (!Array.isArray(data.services)) data.services = [];
+    const svcCard = document.createElement("div");
+    svcCard.className = "card";
+    const head = document.createElement("div");
+    head.className = "card-head";
+    head.innerHTML = `<div><div class="card-title">按服务覆盖</div><div class="card-sub">命中某服务时整体替换全局默认策略</div></div>`;
+    const addBtn = document.createElement("button");
+    addBtn.className = "btn btn-sm";
+    addBtn.textContent = "+ 添加服务覆盖";
+    addBtn.addEventListener("click", () => {
+      data.services.push({ service: "", "max-concurrent": 100, timeout: "3s" });
+      markDirty();
+      renderForm();
+    });
+    head.appendChild(addBtn);
+    svcCard.appendChild(head);
+
+    if (!data.services.length) {
+      svcCard.insertAdjacentHTML("beforeend", `<div class="empty-tip">暂无服务级覆盖。</div>`);
+    } else {
+      data.services.forEach((s, idx) => {
+        const sub = document.createElement("div");
+        sub.className = "sub-card";
+        const sh = document.createElement("div");
+        sh.className = "sub-card-head";
+        sh.innerHTML = `<span class="rule-tag">服务 #${idx + 1}</span>`;
+        const del = document.createElement("button");
+        del.className = "btn btn-danger-ghost";
+        del.textContent = "删除";
+        del.addEventListener("click", () => { data.services.splice(idx, 1); markDirty(); renderForm(); });
+        sh.appendChild(del);
+        sub.appendChild(sh);
+
+        const g = document.createElement("div");
+        g.className = "grid";
+        g.appendChild(fieldText("服务标签", "service", s.service, (v) => { s.service = v; }, { placeholder: "http:api" }));
+        g.appendChild(fieldText("最大并发数", "max-concurrent", s["max-concurrent"], (v) => { s["max-concurrent"] = v; }, { type: "number", placeholder: "100", transform: intOrEmpty }));
+        g.appendChild(fieldText("排队等待上限", "bulkhead-queue-duration", s["bulkhead-queue-duration"], (v) => { s["bulkhead-queue-duration"] = v; }, { placeholder: "50ms" }));
+        g.appendChild(fieldText("请求超时", "timeout", s.timeout, (v) => { s.timeout = v; }, { placeholder: "3s" }));
+        sub.appendChild(g);
+        svcCard.appendChild(sub);
+      });
+    }
+    box.appendChild(svcCard);
+  }
+
+  // 6. Fault Injection
+  function renderFaultForm(box, data) {
+    if (!data.spring || typeof data.spring !== "object") data.spring = {};
+    if (!data.spring.fault || typeof data.spring.fault !== "object") data.spring.fault = {};
+    const f = data.spring.fault;
+    if (!f.client || typeof f.client !== "object") f.client = {};
+    if (!f.server || typeof f.server !== "object") f.server = {};
+    if (!Array.isArray(f.client.rules)) f.client.rules = [];
+    if (!Array.isArray(f.server.rules)) f.server.rules = [];
+
+    const runCard = document.createElement("div");
+    runCard.className = "card";
+    const rh = document.createElement("div");
+    rh.className = "card-head";
+    rh.innerHTML = `<div><div class="card-title">演练标识（必填）</div><div class="card-sub">每次故障演练分配唯一 run-id；撤防时保留 run-id 并清空规则</div></div>`;
+    const actions = document.createElement("div");
+    actions.style.display = "flex";
+    actions.style.gap = "8px";
+    const genBtn = document.createElement("button");
+    genBtn.className = "btn btn-sm";
+    genBtn.textContent = "生成新 run-id";
+    genBtn.addEventListener("click", () => {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      f["run-id"] = `drill-${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+      markDirty();
+      renderForm();
+    });
+    const disarmBtn = document.createElement("button");
+    disarmBtn.className = "btn btn-sm";
+    disarmBtn.textContent = "一键清空规则（撤防）";
+    disarmBtn.addEventListener("click", () => {
+      f.client.rules = [];
+      f.server.rules = [];
+      markDirty();
+      renderForm();
+      setFeedback("warn", "已清空所有放火规则，点「发布」即可撤防。");
+    });
+    actions.append(genBtn, disarmBtn);
+    rh.appendChild(actions);
+    runCard.appendChild(rh);
+    runCard.appendChild(fieldText("演练 ID", "spring.fault.run-id", f["run-id"], (v) => { f["run-id"] = v; }, { placeholder: "drill-001" }));
+    box.appendChild(runCard);
+
+    function renderFaultSection(title, sub, rules, isServer) {
+      const card = document.createElement("div");
+      card.className = "card";
+      const head = document.createElement("div");
+      head.className = "card-head";
+      head.innerHTML = `<div><div class="card-title">${esc(title)}</div><div class="card-sub">${esc(sub)}</div></div>`;
+      const add = document.createElement("button");
+      add.className = "btn btn-sm";
+      add.textContent = isServer ? "+ 添加入站规则" : "+ 添加出站规则";
+      add.addEventListener("click", () => {
+        rules.push(isServer
+          ? { name: `server-fault-${rules.length + 1}`, service: "http:api", rate: 0.1, status: 503, "max-duration": "5m" }
+          : { name: `client-fault-${rules.length + 1}`, service: "redis:cache", rate: 0.1, latency: "50ms", "max-duration": "5m", match: { traffic: { exact: "loadtest" } } });
+        markDirty();
+        renderForm();
+      });
+      head.appendChild(add);
+      card.appendChild(head);
+
+      if (!rules.length) {
+        card.insertAdjacentHTML("beforeend", `<div class="empty-tip">暂无规则（当前方向未布防）。</div>`);
+      } else {
+        rules.forEach((r, idx) => {
+          const item = document.createElement("div");
+          item.className = "sub-card";
+          const ih = document.createElement("div");
+          ih.className = "sub-card-head";
+          ih.innerHTML = `<span class="rule-tag">${isServer ? "入站" : "出站"}规则 #${idx + 1}</span>`;
+          const del = document.createElement("button");
+          del.className = "btn btn-danger-ghost";
+          del.textContent = "删除";
+          del.addEventListener("click", () => { rules.splice(idx, 1); markDirty(); renderForm(); });
+          ih.appendChild(del);
+          item.appendChild(ih);
+
+          const g = document.createElement("div");
+          g.className = "grid";
+          g.appendChild(fieldText("规则名 (必填)", "name", r.name, (v) => { r.name = v; }, { placeholder: "redis-latency" }));
+          g.appendChild(fieldText("目标服务 (必填)", "service", r.service, (v) => { r.service = v; }, { placeholder: isServer ? "http:api" : "redis:cache" }));
+          g.appendChild(fieldText("触发比例 (0~1)", "rate", r.rate, (v) => { r.rate = v; }, { type: "number", step: "0.05", placeholder: "0.1", transform: numOrEmpty }));
+          g.appendChild(fieldText("注入延迟", "latency", r.latency, (v) => { r.latency = v; }, { placeholder: "50ms" }));
+          g.appendChild(fieldText("延迟抖动", "latency-jitter", r["latency-jitter"], (v) => { r["latency-jitter"] = v; }, { placeholder: "10ms" }));
+          g.appendChild(fieldText("流量标签匹配", "match.traffic.exact", r.match?.traffic?.exact || "", (v) => {
+            if (!v) {
+              if (r.match) delete r.match.traffic;
+            } else {
+              r.match = { ...(r.match || {}), traffic: { exact: v } };
+            }
+          }, { placeholder: "如 loadtest（留空全流量）" }));
+
+          if (!isServer) {
+            g.appendChild(fieldSelect("错误种类", "error", r.error || "", [
+              { value: "", label: "默认 (generic)" },
+              { value: "generic", label: "generic" },
+              { value: "timeout", label: "timeout" },
+              { value: "reset", label: "reset" },
+              { value: "refused", label: "refused" },
+            ], (v) => { r.error = v; }));
+            g.appendChild(fieldSelect("错误分类", "class", r.class || "", [
+              { value: "", label: "默认 (transient)" },
+              { value: "transient", label: "transient (可重试)" },
+              { value: "permanent", label: "permanent (不可重试)" },
+            ], (v) => { r.class = v; }));
+            g.appendChild(fieldText("状态码 (400~599)", "status", r.status, (v) => { r.status = v; }, { type: "number", placeholder: "可选，如 503", transform: intOrEmpty }));
+          } else {
+            g.appendChild(fieldText("返回状态码 (400~599)", "status", r.status, (v) => { r.status = v; }, { type: "number", placeholder: "503", transform: intOrEmpty }));
+            g.appendChild(fieldText("响应体", "body", r.body, (v) => { r.body = v; }, { placeholder: '{"error":"fault"}' }));
+            g.appendChild(fieldText("Content-Type", "content-type", r["content-type"], (v) => { r["content-type"] = v; }, { placeholder: "application/json" }));
+          }
+          g.appendChild(fieldText("最长生效时长", "max-duration", r["max-duration"], (v) => { r["max-duration"] = v; }, { placeholder: "5m" }));
+          g.appendChild(fieldText("最大影响次数", "max-affected", r["max-affected"], (v) => { r["max-affected"] = v; }, { type: "number", placeholder: "100", transform: intOrEmpty }));
+          item.appendChild(g);
+          card.appendChild(item);
+        });
+      }
+      box.appendChild(card);
+    }
+
+    renderFaultSection("出站故障规则 (client)", "作用于本进程发起的下游调用", f.client.rules, false);
+    renderFaultSection("入站故障规则 (server)", "作用于本进程收到的入站请求", f.server.rules, true);
+  }
+
+  // ==================== Actions ====================
+
+  async function doValidate() {
+    const st = state[activeRoot];
+    setFeedback("", "正在校验...");
+    try {
+      const content = await activeContent();
+      const { data } = await apiPost("/api/validate", {
+        root: activeRoot,
+        address: deriveAddress(activeRoot),
+        format: st.format,
+        content,
+      });
+      if (data.ok) {
+        st.status = "ok";
+        setFeedback("ok", `校验通过 (${activeRoot}) · version=${data.version}`);
+      } else {
+        st.status = "err";
+        setFeedback("err", `校验未通过：${data.error}`);
+      }
+      renderRootList();
+    } catch (e) {
+      setFeedback("err", `校验失败：${e.message}`);
+    }
+  }
+
+  async function doLoad() {
+    setFeedback("", "正在从后端读取...");
+    try {
+      const { data } = await apiPost("/api/load", {
+        root: activeRoot,
+        backend: currentBackend(activeRoot),
+      });
+      if (!data.ok) {
+        setFeedback("err", `读取失败：${data.error}`);
+        return;
+      }
+      if (!data.found) {
+        setFeedback("warn", `后端暂无文档 ${data.address}（保持当前编辑内容，可直接点「发布」创建）。`);
+        return;
+      }
+      const st = state[activeRoot];
+      st.yaml = data.content;
+      st.status = "";
+      st.publishedVersion = data.version || "";
+      if (mode === "form") {
+        try {
+          await syncYAMLToForm(activeRoot);
+          renderForm();
+        } catch (e) {
+          // Non-YAML (e.g. properties) falls back to source mode smoothly.
+          mode = "yaml";
+          $("modeForm").classList.remove("active");
+          $("modeYAML").classList.add("active");
+          $("formView").classList.add("hidden");
+          $("yamlView").classList.remove("hidden");
+          $("yamlEditor").value = st.yaml;
+          updateYAMLStats();
+          setFeedback("warn", `已读取 ${data.address}，因内容非 YAML 已自动切到源码视图（${e.message}）。`);
+          renderRootList();
+          return;
+        }
+      } else {
+        $("yamlEditor").value = st.yaml;
+        updateYAMLStats();
+      }
+      renderRootList();
+      setFeedback("ok", `已从后端读取 ${data.address} · version=${data.version}`);
+    } catch (e) {
+      setFeedback("err", `读取请求失败：${e.message}`);
+    }
+  }
+
+  async function doPublish() {
+    const st = state[activeRoot];
+    const skip = $("skipValidate").checked;
+    setFeedback("", skip ? "正在发布（已跳过校验）..." : "正在校验并发布...");
+    try {
+      const content = await activeContent();
+      const { data } = await apiPost("/api/publish", {
+        root: activeRoot,
+        format: st.format,
+        content,
+        backend: currentBackend(activeRoot),
+        skipValidate: skip,
+      });
+      if (!data.ok) {
+        st.status = "err";
+        renderRootList();
+        const prefix = data.stage === "validate" ? "校验未通过（未写入后端）" : `发布失败 (${data.stage || "error"})`;
+        setFeedback("err", `${prefix}：${data.error}`);
+        return;
+      }
+      st.status = "ok";
+      st.publishedVersion = data.version;
+      renderRootList();
+      setFeedback("ok", `发布成功 → ${data.address} · version=${data.version}`, true);
+    } catch (e) {
+      setFeedback("err", `发布请求失败：${e.message}`);
+    }
+  }
+
+  // ==================== Connection Modal ====================
+
+  let modalKind = conn.kind;
+
+  function syncModalKind(kind) {
+    modalKind = kind;
+    for (const btn of document.querySelectorAll(".backend-tab")) {
+      btn.classList.toggle("active", btn.dataset.kind === kind);
+    }
+    $("mAppName").classList.toggle("hidden", kind === "file");
+    $("mEtcd").classList.toggle("hidden", kind !== "etcd");
+    $("mNacosServer").classList.toggle("hidden", kind !== "nacos");
+    $("mNacosExtra").classList.toggle("hidden", kind !== "nacos");
+    $("mFileDir").classList.toggle("hidden", kind !== "file");
+    $("mAuth").classList.toggle("hidden", kind === "file");
+  }
+
+  function openConnModal() {
+    $("inAppName").value = conn.appName;
+    $("inEtcdEndpoints").value = conn.endpoints;
+    $("inNacosServer").value = conn.server;
+    $("inNacosGroup").value = conn.group;
+    $("inNacosNamespace").value = conn.namespace;
+    $("inFileDir").value = conn.dir;
+    $("inAuthUser").value = conn.username;
+    $("inAuthPass").value = conn.password;
+    syncModalKind(conn.kind);
+    $("connModal").classList.remove("hidden");
+  }
+
+  function applyConnModal() {
+    conn.kind = modalKind;
+    conn.appName = $("inAppName").value.trim();
+    conn.endpoints = $("inEtcdEndpoints").value.trim();
+    conn.server = $("inNacosServer").value.trim();
+    conn.group = $("inNacosGroup").value.trim() || "DEFAULT_GROUP";
+    conn.namespace = $("inNacosNamespace").value.trim();
+    conn.dir = $("inFileDir").value.trim();
+    conn.username = $("inAuthUser").value;
+    conn.password = $("inAuthPass").value;
+    updateConnPill();
+    $("connModal").classList.add("hidden");
+  }
+
+  // ==================== Status Drawer ====================
+
+  async function doStatus() {
+    const url = $("actuatorURL").value.trim();
+    if (!url) {
+      $("statusMsg").textContent = "请先填写 actuator 地址";
+      return;
+    }
+    $("statusMsg").textContent = "查询中...";
+    try {
+      const { data } = await apiPost("/api/status", {
+        url,
+        token: $("actuatorToken").value,
+        includeDoc: $("includeDoc").checked,
+      });
+      if (!data.ok) {
+        $("statusMsg").textContent = `失败 (${data.statusCode || "network"}): ${data.error}`;
+        return;
+      }
+      $("statusMsg").textContent = `${new Date().toLocaleTimeString()} 更新`;
+      renderStatusTable(data.roots || []);
+    } catch (e) {
+      $("statusMsg").textContent = `查询失败：${e.message}`;
+    }
+  }
+
+  function renderStatusTable(list) {
+    const tbody = $("statusBody");
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="4" class="muted">实例未链接任何控制面根 (roots=[])。</td></tr>';
+      return;
+    }
+    tbody.innerHTML = "";
+    for (const r of list) {
+      const pubVer = state[r.root]?.publishedVersion;
+      const matched = pubVer && r.applied === pubVer;
+      const stateCls = r.state === "ready" ? "ready" : (r.state === "failed" ? "failed" : "");
+      const hasDoc = r.document !== undefined && r.document !== null;
+      const isOpen = hasDoc && expandedDocs.has(r.root);
+
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><strong>${esc(r.root || "")}</strong><div class="muted" style="font-size:11px;">${esc(r.source || "")}</div></td>
+        <td>${esc(r.applied || "-")}${matched ? '<span class="pill match">已收敛</span>' : ""}${r.seen && r.seen !== r.applied ? `<div class="muted" style="font-size:11px;">seen: ${esc(r.seen)}</div>` : ""}</td>
+        <td><span class="pill ${stateCls}">${esc(r.state || "-")}</span>${r.error ? `<div style="color:var(--err);font-size:11px;margin-top:2px;">${esc(r.error)}</div>` : ""}</td>
+        <td>${hasDoc ? `<button class="btn btn-sm" data-doc-root="${esc(r.root)}">${isOpen ? "收起文档" : "查看文档"}</button>` : '<span class="muted">-</span>'}</td>
+      `;
+      tbody.appendChild(tr);
+
+      if (isOpen) {
+        const docRow = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 4;
+        const pre = document.createElement("pre");
+        pre.className = "doc-pre";
+        pre.textContent = JSON.stringify(r.document, null, 2);
+        td.appendChild(pre);
+        docRow.appendChild(td);
+        tbody.appendChild(docRow);
+      }
+    }
+    for (const btn of tbody.querySelectorAll("button[data-doc-root]")) {
+      btn.addEventListener("click", () => {
+        const name = btn.getAttribute("data-doc-root");
+        if (expandedDocs.has(name)) expandedDocs.delete(name);
+        else expandedDocs.add(name);
+        renderStatusTable(list);
+      });
+    }
+  }
+
+  function openDrawer() {
+    $("statusDrawer").classList.remove("hidden");
+    if ($("actuatorURL").value.trim()) doStatus();
+  }
+
+  // ==================== Event Wiring ====================
+
+  $("btnOpenConn").addEventListener("click", openConnModal);
+  $("btnCloseConn").addEventListener("click", () => $("connModal").classList.add("hidden"));
+  $("btnConnCancel").addEventListener("click", () => $("connModal").classList.add("hidden"));
+  $("connModal").addEventListener("click", (e) => { if (e.target === $("connModal")) $("connModal").classList.add("hidden"); });
+  for (const btn of document.querySelectorAll(".backend-tab")) {
+    btn.addEventListener("click", () => syncModalKind(btn.dataset.kind));
+  }
+  $("btnConnSave").addEventListener("click", applyConnModal);
+  $("btnConnSaveLoad").addEventListener("click", () => { applyConnModal(); doLoad(); });
+
+  $("btnOpenDrawer").addEventListener("click", openDrawer);
+  $("btnQuickObserve").addEventListener("click", openDrawer);
+  $("btnCloseDrawer").addEventListener("click", () => $("statusDrawer").classList.add("hidden"));
+  $("statusDrawer").addEventListener("click", (e) => { if (e.target === $("statusDrawer")) $("statusDrawer").classList.add("hidden"); });
+  $("btnStatus").addEventListener("click", doStatus);
+  $("autoPoll").addEventListener("change", (e) => {
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    if (e.target.checked) { doStatus(); pollTimer = setInterval(doStatus, 3000); }
+  });
+
+  $("modeForm").addEventListener("click", () => switchMode("form"));
+  $("modeYAML").addEventListener("click", () => switchMode("yaml"));
+  $("btnLoad").addEventListener("click", doLoad);
+  $("btnPublish").addEventListener("click", doPublish);
+
+  $("btnMore").addEventListener("click", (e) => {
+    e.stopPropagation();
+    $("moreMenu").classList.toggle("hidden");
+  });
+  document.addEventListener("click", (e) => {
+    if (!$("moreMenu").contains(e.target) && e.target !== $("btnMore")) {
+      $("moreMenu").classList.add("hidden");
+    }
+  });
+  $("btnValidate").addEventListener("click", () => { $("moreMenu").classList.add("hidden"); doValidate(); });
+  $("btnTemplate").addEventListener("click", async () => {
+    $("moreMenu").classList.add("hidden");
+    const spec = roots.find((r) => r.name === activeRoot);
+    if (!spec) return;
+    state[activeRoot].yaml = spec.template;
+    state[activeRoot].status = "dirty";
+    await syncYAMLToForm(activeRoot);
+    if (mode === "form") renderForm();
+    else { $("yamlEditor").value = spec.template; updateYAMLStats(); }
+    renderRootList();
+    setFeedback("", `已恢复 ${spec.title} 默认示例。`);
+  });
+  $("targetOverride").addEventListener("input", () => {
+    if (state[activeRoot]) {
+      state[activeRoot].targetOverride = $("targetOverride").value;
+      $("addrChip").textContent = `${conn.kind}:${deriveAddress(activeRoot)}`;
+    }
+  });
+  $("docFormat").addEventListener("change", () => {
+    if (state[activeRoot]) state[activeRoot].format = $("docFormat").value;
+  });
+
+  $("yamlEditor").addEventListener("input", () => {
+    if (state[activeRoot]) state[activeRoot].yaml = $("yamlEditor").value;
+    markDirty();
+    updateYAMLStats();
+  });
+  $("yamlEditor").addEventListener("keydown", (e) => {
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const el = e.target;
+      const start = el.selectionStart, end = el.selectionEnd;
+      el.value = el.value.slice(0, start) + "  " + el.value.slice(end);
+      el.selectionStart = el.selectionEnd = start + 2;
+      el.dispatchEvent(new Event("input"));
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      doValidate();
+    }
+  });
+
+  async function init() {
+    updateConnPill();
+    const res = await fetch("/api/roots");
+    const data = await res.json();
+    roots = data.roots || [];
+    if (roots.length) await selectRoot(roots[0].name);
+  }
+  init();
+})();
+</script>
+</body>
+</html>

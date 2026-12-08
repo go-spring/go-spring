@@ -25,19 +25,10 @@
 但由 `greet.proto` 生成 —— 在旁边的 [`../greet-rpc`](../greet-rpc)。
 
 这是一个**可运行示例**,并非可复用的 starter 模块。`rest.Server` →
-`gs.Server` 适配器与 logx→go-spring log 桥接不再内联在此,而是放在可复用的
-[`starter-go-zero/rest`](../../../starter/experimental/starter-go-zero) 模块里,由本示例导入;
-示例本身只提供一个 `HandlerRegister` bean。
-
-## 拓扑
-
-```
-┌────────────┐        HTTP POST /greet      ┌────────────┐
-│  provider  │◀─────────────────────────────│  consumer  │
-│ gs.Run()   │  {"name":"Hello, go-zero!"}  │  一次性调用 │
-│  :8888     │──────────────────────────────▶│  断言后退出 │
-└────────────┘   {"greeting":"Hello, ..."}  └────────────┘
-```
+`gs.Server` 适配器不再内联在此,而是放在可复用的
+[`starter-go-zero/rest`](../../../starter/starter-go-zero) 组件里 —— 它是一个不注册任何
+bean 的普通库。本应用自己导出 `gs.Server`(`provider/handler.go`),把路由经传给
+`NewServer` 的 `HandlerRegister` 挂上去。
 
 ## 目录结构
 
@@ -50,13 +41,13 @@ contrib/go-zero/greet-api/
 ├── provider/greethandler.go            # 手写,解析请求并调用 Logic bean
 ├── provider/servicecontext.go          # 手写,承载被注入的 Logic bean
 ├── provider/logic.go                   # 手写,GreetLogic IoC bean
-├── provider/handler.go                 # HandlerRegister bean,把路由与 Logic 绑起来
+├── provider/handler.go                 # 把 rest.Server 导出为 gs.Server,挂上路由与 Logic
 ├── provider/main.go                    # gs.Run(),长驻 HTTP server
 ├── consumer/main.go                    # HTTP POST,断言响应后退出
-├── conf/app.properties                # provider 配置(含可观测)
+├── conf/app.properties                # provider 配置(${spring.go-zero.rest.server})
 ├── docker-compose.yml                 # 可观测后端(prometheus/jaeger/loki/promtail)
 ├── docker/                            # prometheus.yml + promtail-config.yml
-└── scripts/smoke-test.sh              # 冒烟脚本:起后端、构建并启动 provider、跑 consumer、断言、自动清理
+└── scripts/smoke-test.sh              # 冒烟脚本:构建并启动 provider、跑 consumer、断言、自动清理
 ```
 
 ## 如何生成
@@ -82,12 +73,12 @@ goctl 生成的其余部分 —— `greet.go`(main)、`etc/greet.yaml`、`intern
 | 关注点   | 原生 go-zero REST 脚手架                       | Go-Spring 版本                                                            |
 | -------- | ---------------------------------------------- | -------------------------------------------------------------------------- |
 | 启动     | `main()` 中 `server.Start()` 阻塞              | starter 的 `RestServer` 实现 `gs.Server`,由 `gs.Run()` 驱动 Run/Stop      |
-| handler  | `handler.RegisterHandlers(server, svcCtx)`     | `gs.Provide(func(*GreetLogic) gozerorest.HandlerRegister { ... })`        |
+| handler  | `handler.RegisterHandlers(server, svcCtx)`     | 应用的 `NewServer(cfg, *GreetLogic)` 挂上 `RegisterHandlers`,导出为 `gs.Server` |
 | 业务逻辑 | `logic.NewGreetLogic(ctx, svcCtx).Greet(req)`  | `GreetLogic` 是单例 IoC bean,ServiceContext 只是把它带进 handler         |
-| 是否启用 | 总是开启                                       | 通过 `gs.OnBean` 条件依赖 `HandlerRegister` bean                          |
+| 是否启用 | 总是开启                                       | 通过 `gs.OnProperty` 以 `addr` 为开关                                       |
 | 配置来源 | 写死在 `etc/greet.yaml`                        | 取自 `conf/app.properties` 的 `${spring.go-zero.rest.server}`             |
 | 服务注册 | 无(REST 无发现能力)                          | 无 —— 需要注册中心请看相邻的 `greet-rpc`                                  |
-| 关停     | 进程自持                                       | 由 Go-Spring 协调优雅关停(SIGTERM → `Stop()` → `rest.Server.Stop()`)     |
+| 关停     | 进程自持                                       | 由 Go-Spring 协调优雅关停(SIGTERM → `Stop()`)                             |
 
 ## 配置
 
@@ -96,56 +87,31 @@ goctl 生成的其余部分 —— `greet.go`(main)、`etc/greet.yaml`、`intern
 spring.http.server.enabled=false
 
 # go-zero rest.Server 配置,由 starter-go-zero/rest 经 ${spring.go-zero.rest.server} 前缀读取。
+# addr 必填:server bean 以它为开关。
 spring.go-zero.rest.server.name=greet
-spring.go-zero.rest.server.host=0.0.0.0
-spring.go-zero.rest.server.port=8888
-
-# 可观测(仅 provider),详见下方「可观测」一节。
-spring.go-zero.rest.server.tracing.endpoint=127.0.0.1:4317
-spring.go-zero.rest.server.metrics.port=6060
-spring.go-zero.rest.server.log.level=info
+spring.go-zero.rest.server.addr=0.0.0.0:8888
 ```
 
 ## 可观测
 
-与 dubbo-go 示例(靠 `starter-dubbo` 手工接线 OTel 和 Prometheus)不同,
-go-zero 原生自带三支柱。`rest.MustNewServer` 内部会调用
-`service.ServiceConf.SetUp()`,启动 tracing agent、metrics DevServer 和 logx;
-`rest.Server` 的中间件(Trace/Prometheus/Metrics/Log,默认全开)随后对每个
-请求自动埋点。**我们不写任何 OpenTelemetry/Prometheus 代码** ——
-starter 的 `RestServer` 只是把 `conf/app.properties` 里的值填进 `ServiceConf`。
+`starter-go-zero/rest` 不带可观测,也不桥接 logx:它构建的是裸 `rest.Server`,
+本示例也不再配置三支柱(原有的 `spring.go-zero.rest.server.{tracing,metrics,log}.*`
+配置键已删除)。go-zero 仍会在 `rest.MustNewServer` 内部经
+`service.ServiceConf.SetUp()` 原生接线 —— 需要它们的应用通过传给 `NewServer` 的
+`configure` 回调填充 `rest.RestConf`(`Telemetry`、`DevServer`、`Log`);本示例不填。
 
-| 支柱   | go-zero 字段            | 后端(docker-compose.yml)              |
-| ------ | ----------------------- | --------------------------------------- |
-| Trace  | `ServiceConf.Telemetry` | Jaeger,OTLP/gRPC(:4317,UI 16686)      |
-| Metric | `ServiceConf.DevServer` | Prometheus 抓 :6060/metrics(UI 9099)   |
-| 日志   | `ServiceConf.Log`(logx) → `logx.SetWriter` → go-spring `log` | JSON 文件 → Promtail → Loki(:3100) |
-
-只有 **provider** 埋点;consumer 是裸 `net/http` 客户端。日志已经不再落到
-go-zero 自己的 `.log` 文件里:starter(`starter-go-zero/rest`)通过 `logx.SetWriter`
-注入 `logx.Writer`,把每条框架日志转发进 go-spring 的 `log` 模块,由根部的
-`FileLogger`(Promtail → Loki)与业务日志一同写出。trace 关联仍然可用:
-`logx.WithContext(ctx)` 会以 `LogField` 的形式注入 trace/span,桥接层会把
-它们作为结构化字段一并转发。
-
-拉起后端并跑带可观测的冒烟脚本:
-
-```bash
-docker compose up -d
-bash scripts/smoke-test.sh   # 断言 /metrics 暴露了 http_server_requests_*
-```
-
-provider 运行且发生过一次请求后,手动验证:
-
-- **Metric**:Prometheus UI http://127.0.0.1:9099 —— 查询 `http_server_requests_duration_ms_count`。
-- **Trace**:Jaeger UI http://127.0.0.1:16686 —— 选择 service `greet`。
-- **日志**:`curl -s 'http://127.0.0.1:3100/loki/api/v1/query_range?query=%7Bjob%3D%22greet-api%22%7D'`。
+唯一保留的落地点是 go-spring 的 root `FileLogger`:应用自身的 go-spring 日志
+以 JSON 写入 `logs/provider.log`(需先创建 `logs/` 目录,`scripts/smoke-test.sh`
+会创建)。go-zero 的 logx 保持默认的 console writer。`docker-compose.yml` 仍
+带着 Jaeger、Prometheus、Loki、Promtail,供填了 `RestConf` 的应用使用;本示例
+按现状不会向它们导出任何数据,冒烟脚本也不再断言 `/metrics`。
 
 ## 运行
 
-终端 A —— 启动 provider(长驻):
+终端 A —— 启动 provider(长驻;先创建 `logs/`,root `FileLogger` 写在那里):
 
 ```bash
+mkdir -p logs
 go run ./provider
 ```
 

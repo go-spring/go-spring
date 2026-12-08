@@ -18,8 +18,13 @@ package main
 
 import (
 	"go-spring.org/cloud/governance/capability/source"
+	_ "go-spring.org/cloud/governance/controlplane/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/spring/gs"
+	// Importing the root links its center: gs has no classpath scan, and the
+	// source bean below feeds nobody unless the consumer exists in the binary.
+	// A source starter does this on the app's behalf; an example wiring its own
+	// source must do it too.
 )
 
 // This example wires the rate-limit root's file source. The root is isolated, so

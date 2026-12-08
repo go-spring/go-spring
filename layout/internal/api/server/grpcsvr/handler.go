@@ -1,5 +1,6 @@
-// Package grpcsvr wires gRPC handlers into a single controller and registers it
-// as the pb.GS_PROJECT_NAMEServer bean the server adapter depends on.
+// Package grpcsvr wires gRPC handlers into a single controller and registers
+// it. NewServer (see grpcsvr.go) injects the controller by its own type and
+// registers it on the grpc.Server.
 package grpcsvr
 
 import (
@@ -12,8 +13,8 @@ import (
 )
 
 func init() {
-	// Export the composed controller as the generated gRPC server interface so
-	// the server adapter can register it against grpc.Server in Run().
+	// Register the composed controller as a bean, exported as the generated
+	// gRPC server interface as well.
 	gs.Provide(&GS_PROJECT_NAMEController{}).Export(gs.As[pb.GS_PROJECT_NAMEServer]())
 }
 

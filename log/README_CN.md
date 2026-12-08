@@ -323,24 +323,24 @@ func main() {
 
 适配器只做转换和转发，不在里面重新实现过滤或格式化，因此不存在第二处配置。
 
-## logr 集成
+## 第三方适配
 
-`Logr` 返回由本包承载的 `logr.Logger`，用于走 logr 而非 slog 的库
-（client-go、OpenTelemetry SDK、controller-runtime）：
+带自有日志接口的库通过独立的适配模块接入本管道，核心包只依赖标准库。
+各适配模块把来源库的记录转换为 gs 字段后交给 `RecordAt`；过滤和格式化仍由
+tag 所配置的 logger 决定，一套日志配置同时管所有来源。
 
-```go
-var tagLogr = log.RegisterAppTag("logr", "")
+| 库 | 模块 | 入口 |
+|---|---|---|
+| `log/slog`（标准库） | 本包 | `SlogHandler(tag)` |
+| [logr](../log/adapters/logr) | `go-spring.org/log/adapters/logr` | `logradapter.Logger(tag)` |
+| [zap](../log/adapters/zap) | `go-spring.org/log/adapters/zap` | `zapadapter.Core(tag)` |
+| [zerolog](../log/adapters/zerolog) | `go-spring.org/log/adapters/zerolog` | `zerologadapter.Writer(tag)` |
+| [logrus](../log/adapters/logrus) | `go-spring.org/log/adapters/logrus` | `logrusadapter.Hook(tag)` |
+| [grpclog](../log/adapters/grpclog) | `go-spring.org/log/adapters/grpclog` | `grpclogadapter.New(tag)` |
+| [hclog](../log/adapters/hclog) | `go-spring.org/log/adapters/hclog` | `hclogadapter.Logger(tag)` |
 
-func main() {
-    otel.SetLogger(log.Logr(tagLogr))
-    klog.SetLogger(log.Logr(tagLogr))
-}
-```
-
-- logr 的 verbosity 映射：V(0) → INFO，V(1) → DEBUG，更高 → TRACE。
-- `WithValues` / `WithName` 映射为字段；caller 指向库的调用点。
-- logr 调用不带 context，因此**不会**注入 trace_id；需要上下文关联的库请走 slog。
-- 选项：`LogrLevel(func(int) Level)` 覆盖 verbosity 映射。
+context 只在来源库自带时才继承：slog 记录带 context，logrus 的 entry 有
+`Entry.Context`，logr/zap 的调用不带 —— 因此 logr 与 zap 记录不会注入 trace_id。
 
 ## 安装
 
@@ -553,6 +553,15 @@ func init() {
 - `ConcurrentSafe` 返回 `false` 的 appender 只能挂在 `AsyncLogger` 下（由后台单线程
   串行写入）；声明为并发安全的 appender 也可用于同步 logger
 - `Append` 不得修改或滞留 `Event` -- 它是池化对象，返回后随时被复用
+
+### 编写第三方日志适配器
+
+把其他日志库接入本管道的适配器有两个接缝：
+
+- `Tag.Enabled(level)`：回答来源库自己的 enabled/verbosity 判断，不需要构建任何字段；
+- `RecordAt(ctx, level, tag, file, line, fields...)`：来源库已经解析好 caller
+  （zap/logrus 的 `Entry.Caller`、zerolog 的 `caller` 字段）时用它发射记录；如果 caller
+  需要从调用栈推导，改用 `Record(ctx, level, tag, skip, fields...)` 并传入帧数。
 
 ## 架构设计
 

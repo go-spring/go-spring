@@ -3,9 +3,18 @@ module go-spring.org/starter-k8s
 go 1.26.1
 
 require (
+	go-spring.org/log v0.1.4
+	go-spring.org/log/adapters/logr v0.0.0
 	go-spring.org/spring v1.3.4
 	go-spring.org/stdlib v0.1.7
 	k8s.io/client-go v0.34.3
+)
+
+// The log adapter and the log package itself are not released yet; both are
+// resolved from the workspace until they are tagged.
+replace (
+	go-spring.org/log => ../../log
+	go-spring.org/log/adapters/logr => ../../log/adapters/logr
 )
 
 require (

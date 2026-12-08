@@ -58,6 +58,16 @@ type Option func(*callbackConfig)
 
 type callbackConfig struct {
 	noRetryWhen func(context.Context) bool
+	txExec      chain.Executor
+}
+
+// WithTransactionExecutor supplies the executor statements inside a transaction
+// run on. It must be the same protection stack WITHOUT endpoint addressing: a
+// transaction is bound to the connection its Begin picked, so re-picking a peer
+// per statement would settle health on peers the statement never touched. The
+// callbacks also mark in-tx statements [resilience.NoRetry] regardless.
+func WithTransactionExecutor(exec chain.Executor) Option {
+	return func(c *callbackConfig) { c.txExec = exec }
 }
 
 // NoRetryWhen is the per-DB retry guard: a predicate asked with each call's
@@ -128,26 +138,39 @@ func ApplyCallbacks(db *gorm.DB, exec chain.Executor, service string, opFor func
 			op.Service = service
 			origCtx := tx.Statement.Context
 			defer func() { tx.Statement.Context = origCtx }()
+			// A transaction is bound to the connection its Begin picked. Its
+			// statements run on that connection, so they must not be addressed (a
+			// pick would settle a peer the statement never touched) and must not be
+			// retried (a failed statement usually leaves the transaction unusable).
+			_, inTx := tx.Statement.ConnPool.(gorm.TxCommitter)
+			callExec := exec
+			if inTx && cfg.txExec != nil {
+				callExec = cfg.txExec
+			}
 			ctx := origCtx
+			if inTx {
+				if ctx == nil {
+					ctx = context.Background()
+				}
+				ctx = resilience.NoRetry(ctx)
+			}
 			if cfg.noRetryWhen != nil && cfg.noRetryWhen(ctx) {
 				ctx = resilience.NoRetry(ctx)
 			}
 			attempt := 0
-			err := runGuard(ctx, exec, op, translator, func(actx context.Context) error {
-				// Stage the round's peer on the statement context: the dialect's
-				// registered dialer reads it (connpool.DialAddrFrom) and dials
-				// exactly the endpoint the addressing stage picked for this round.
+			err := runGuard(ctx, callExec, op, translator, func(actx context.Context) error {
+				// Stage the attempt's context on the statement: the router reads the
+				// round's picked peer from it and executes on that peer's pool.
 				//
 				// For gorm:row (db.Row / db.Rows / db.Raw().Scan), RowQuery returns
 				// an UNCONSUMED *sql.Row / *sql.Rows whose lifecycle continues AFTER
 				// runGuard returns and cancels actx's per-attempt timeout. Likewise,
-				// inside a *sql.Tx (ConnPool implements gorm.TxCommitter), drivers
-				// such as clickhouse-go bind PrepareContext's ctx to a batch that is
-				// only flushed on tx.Commit(). Cancelling actx on callback return
-				// makes database/sql close the rows or connection asynchronously
-				// before Scan/Commit runs. Keep actx's values (peer, span) while
-				// letting cancellation follow the caller's origCtx instead.
-				_, inTx := tx.Statement.ConnPool.(gorm.TxCommitter)
+				// inside a transaction, drivers such as clickhouse-go bind
+				// PrepareContext's ctx to a batch that is only flushed on tx.Commit().
+				// Cancelling actx on callback return makes database/sql close the
+				// rows or connection asynchronously before Scan/Commit runs. Keep
+				// actx's values (peer, span) while letting cancellation follow the
+				// caller's origCtx instead.
 				if kind == "row" || inTx {
 					base := origCtx
 					if base == nil {

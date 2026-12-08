@@ -25,10 +25,10 @@ import (
 	"go-spring.org/spring/gs"
 )
 
-// The provider is a long-lived process: gs.Run() starts the *gtcp.Server
-// contributed by starter-goframe/tcp (registered as a gs.Server when the
-// application provides a ServiceRegister bean — see provider/handler.go), which
-// publishes itself into etcd, then blocks until it receives SIGTERM/SIGINT.
+// The provider is a long-lived process: gs.Run() starts the gs.Server the
+// application builds in provider/handler.go (the component's *gtcp.Server plus
+// a hand-written etcd registration), which publishes itself into etcd, then
+// blocks until it receives SIGTERM/SIGINT.
 // Discovery and the TCP dial live in the consumer.
 func main() {
 	_ = os.Unsetenv("_")
@@ -36,7 +36,7 @@ func main() {
 	_ = os.Unsetenv("TERM_SESSION_ID")
 
 	// The built-in HTTP server is disabled via provider/conf/app.properties;
-	// gs.Run() starts only the TCP server contributed by the starter.
+	// gs.Run() starts only the TCP server the application exports.
 	gs.Run()
 }
 

@@ -23,21 +23,11 @@
   `idl/gen-code.sh` 是一个明确的 no-op，仅用于与两个兄弟子项目保持相同的入口约定。
 
 这是一个可运行的示例，**不是**可复用的 starter 模块。`rest.Server` →
-`gs.Server` 适配器与 logx→go-spring log 桥接不再内联在此，而是放在可复用的
-[`starter-go-zero/rest`](../../../starter/experimental/starter-go-zero) 模块里（与 `greet-api`
-用的是同一个），由本示例导入；示例本身只提供一个路由会升级为 WebSocket 的
-`HandlerRegister` bean。
-
-## 拓扑
-
-```
-┌────────────┐        WS /greet             ┌────────────┐
-│  provider  │◀─────────────────────────────│  consumer  │
-│ gs.Run()   │  {"name":"Hello, go-zero!"}  │ 一次性     │
-│  :8890     │──────────────────────────────▶│ 断言并退出 │
-└────────────┘   {"greeting":"Hello, ..."}  └────────────┘
-        （持久 WebSocket，各方向一帧）
-```
+`gs.Server` 适配器不再内联在此，而是放在可复用的
+[`starter-go-zero/rest`](../../../starter/starter-go-zero) 组件里（与 `greet-api`
+用的是同一个）—— 它是一个不注册任何 bean 的普通库。本应用自己导出 `gs.Server`
+（`provider/handler.go`），经传给 `NewServer` 的 `HandlerRegister` 挂上会升级为
+WebSocket 的路由。
 
 ## 目录结构
 
@@ -45,13 +35,13 @@
 contrib/go-zero/greet-ws/
 ├── idl/gen-code.sh                     # 说明性 no-op（go-zero WS 无 IDL 生成）
 ├── idl/greet.go                        # 手写：WS 帧载荷（JSON），即“IDL”
-├── provider/handler.go                 # 手写：HandlerRegister bean、WS 升级循环、GreetLogic bean
+├── provider/handler.go                 # 手写：导出 rest.Server 为 gs.Server、WS 升级循环、GreetLogic bean
 ├── provider/main.go                    # gs.Run()；常驻进程
 ├── consumer/main.go                    # WS 拨号，断言 echo，退出
-├── conf/app.properties                 # provider 配置（含可观测）
+├── conf/app.properties                 # provider 配置（${spring.go-zero.rest.server}）
 ├── docker-compose.yml                  # 可观测后端（prometheus/jaeger/loki/promtail）
 ├── docker/                             # prometheus.yml + promtail-config.yml
-└── scripts/smoke-test.sh               # 冒烟测试：起后端 → 起 provider → 跑 consumer → 断言 → 收尾
+└── scripts/smoke-test.sh               # 冒烟测试：起 provider → 跑 consumer → 断言 → 收尾
 ```
 
 ## WebSocket 与 `greet-api` / `greet-rpc` 的差异
@@ -77,59 +67,25 @@ WebSocket 由**同一个** `rest.Server` 承载；变化的只是注册进去的
 spring.http.server.enabled=false
 
 # go-zero rest.Server 设置，由 starter-go-zero/rest 经 ${spring.go-zero.rest.server} 前缀读取。
-# 端口 8890（而非 greet-api 的 8888），以便两个示例可并存运行不冲突。
+# addr 必填：server bean 以它为开关。端口 8890（而非 greet-api 的 8888），以便两个示例可
+# 并存运行不冲突。
 spring.go-zero.rest.server.name=greet-ws
-spring.go-zero.rest.server.host=0.0.0.0
-spring.go-zero.rest.server.port=8890
-
-# 可观测（仅 provider），详见下文可观测章节。
-spring.go-zero.rest.server.tracing.endpoint=127.0.0.1:4317
-spring.go-zero.rest.server.metrics.port=6060
-spring.go-zero.rest.server.log.level=info
+spring.go-zero.rest.server.addr=0.0.0.0:8890
 ```
 
 ## 可观测
 
-WS 与 `greet-api` 共用同一个 `rest.Server`，因此可观测接法完全一致：
-`rest.MustNewServer` 内部会调用 `service.ServiceConf.SetUp()`，自动启动
-tracing agent、metrics DevServer 与 logx；`rest.Server` 的中间件
-（Trace/Prometheus/Metrics/Log，默认全开）随后为每次请求埋点 —— 包括
-开启 WS 连接的 HTTP upgrade 请求。**我们没有手写任何 OpenTelemetry / Prometheus
-代码** —— starter 的 `RestServer` 只是从 `conf/app.properties` 里读取字段填进
-`ServiceConf`。
+`starter-go-zero/rest` 不带可观测，也不桥接 logx：它构建的是裸 `rest.Server`，
+本示例也不再配置三支柱（原有的 `spring.go-zero.rest.server.{tracing,metrics,log}.*`
+配置键已删除）。go-zero 仍会在 `rest.MustNewServer` 内部经
+`service.ServiceConf.SetUp()` 原生接线 —— 需要它们的应用通过传给 `NewServer` 的
+`configure` 回调填充 `rest.RestConf`（`Telemetry`、`DevServer`、`Log`）；本示例不填。
 
-| 支柱   | go-zero 字段            | 后端（docker-compose.yml）              |
-| ------ | ----------------------- | ---------------------------------------- |
-| Tracing | `ServiceConf.Telemetry` | Jaeger via OTLP/gRPC（:4317，UI 16686）  |
-| Metrics | `ServiceConf.DevServer` | Prometheus 抓 :6060/metrics（UI 9099）   |
-| Logging | `ServiceConf.Log`（logx） → `logx.SetWriter` → go-spring `log` | JSON 文件 → Promtail → Loki（:3100） |
-
-只有 **provider** 被埋点；consumer 是裸的 `gorilla/websocket` 客户端。
-日志已经不再落到 go-zero 自己的 `.log` 文件里：starter（`starter-go-zero/rest`）
-通过 `logx.SetWriter` 注入 `logx.Writer`，把每条框架日志（包括 WS handler
-里的 `logx.WithContext(...).Errorf(...)`）转发进 go-spring 的 `log` 模块，
-由根部的 `FileLogger`（Promtail → Loki）与业务日志一同写出。trace 关联仍然
-可用：`logx.WithContext(ctx)` 会以 `LogField` 形式注入 trace/span，桥接层
-会把它们作为结构化字段一并转发。
-
-起后端并跑一次带断言的冒烟测试：
-
-```bash
-docker compose up -d
-bash scripts/smoke-test.sh   # 断言 /metrics 暴露 go_* 进程指标
-```
-
-冒烟断言故意用 `go_*`（始终在线）而不是 `http_server_requests_*`：因为 WS 是
-长连接，`rest.Server` 的 Prometheus 中间件只在连接关闭时才落这条 HTTP 请求样本，
-断言时机不稳定。consumer 断开后，`http_server_requests_*` 也会针对 WS
-upgrade 请求出现。
-
-provider 运行且发生过一次请求后的手动验证：
-
-- **Metrics**：Prometheus UI http://127.0.0.1:9099，查询 `go_goroutines`
-  作为在线信号；WS 请求指标 `http_server_requests_*` 会在连接关闭后出现。
-- **Traces**：Jaeger UI http://127.0.0.1:16686，服务选 `greet-ws`。
-- **Logs**：`curl -s 'http://127.0.0.1:3100/loki/api/v1/query_range?query=%7Bjob%3D%22greet-ws%22%7D'`。
+唯一保留的落地点是 go-spring 的 root `FileLogger`：应用自身的 go-spring 日志
+以 JSON 写入 `logs/provider.log`（需先创建 `logs/` 目录，`scripts/smoke-test.sh`
+会创建）。go-zero 的 logx 保持默认的 console writer。`docker-compose.yml` 仍
+带着 Jaeger、Prometheus、Loki、Promtail，供填了 `RestConf` 的应用使用；本示例
+按现状不会向它们导出任何数据，冒烟脚本也不再断言 `/metrics`。
 
 ## 运行
 

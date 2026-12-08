@@ -31,6 +31,11 @@ import (
 // probe in [NewClientHealth] both delegate here, so there is exactly one
 // implementation.
 func HealthCheck(ctx context.Context, db *DB) error {
+	if db.router != nil {
+		// Discovery-routed instance: probe one live endpoint under the current
+		// selection, which is what readiness means when the address set moves.
+		return db.router.Ping(ctx)
+	}
 	return Ping(ctx, db.DB)
 }
 

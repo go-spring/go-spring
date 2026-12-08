@@ -203,7 +203,7 @@ provider 都跑在生命周期第 2 步、先于 starter 的原因。app 启动�
 | `namespace` | query | `default` | 同时作用于 Get 与 informer 的命名空间范围（starter.go、starter.go）。跨命名空间读取需要那里的 RBAC。 | Forbidden → 启动报错（`optional:` 下则静默跳过）。 |
 | `key` | query | 全部条目 | 只选对象的一个 data 条目（starter.go）。⚠ `key=` 模式下，扩展名未知的条目是硬错误、要求 `format=`（starter.go）；而同一条目在全条目模式下会被静默*跳过*——见 §6。 | 对含裸 `README` 的 ConfigMap 用 `?key=README` → 启动报错 "entry … has no known format; set format="。 |
 | `format` | query | 按扩展名 | 为所有读到的条目强制指定解析器（starter.go、111-115）。取值必须是 `reader.Has` 认识的格式——parse 阶段即校验。 | 未知取值 → 连集群都还没碰就启动报错 "unsupported k8s config format"。 |
-| `kubeconfig` | query | 集群内 | 集群外运行时的 kubeconfig 文件路径（starter.go）。空 → `rest.InClusterConfig()`（starter.go）。 | 集群外且未给参数 → 启动报错 "in-cluster config (set kubeconfig when running outside a cluster)"——`optional:` 下为 Warn+跳过。 |
+| `kubeconfig` | query | 集群内 | 集群外运行时的 kubeconfig 文件路径（starter.go）。空 → `rest.InClusterConfig()`（starter.go）。 | 集群外且未给参数 → 启动报错 "load in-cluster config failed (set kubeconfig when running outside a cluster)"——`optional:` 下为 Warn+跳过。 |
 
 对 ConfigMap，`data` 与 `binaryData` 会先合并为一个 `name -> bytes` map 再解析
 （`starter.go`）——条目无论放在哪个字段都一视同仁，`key=`/`format=`
@@ -297,7 +297,7 @@ cd starter/starter-config-k8s && go test -gcflags="all=-N -l" ./...
 
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
-| 启动报错 `in-cluster config (set kubeconfig when running outside a cluster)` | 本地运行且未给 `kubeconfig=` 参数 | 加 `?kubeconfig=$HOME/.kube/config`，或 `optional:` 跳过 |
+| 启动报错 `load in-cluster config failed (set kubeconfig when running outside a cluster)` | 本地运行且未给 `kubeconfig=` 参数 | 加 `?kubeconfig=$HOME/.kube/config`，或 `optional:` 跳过 |
 | 启动报错 `get configmap … not found` | `name`/`namespace` 写错，或对象未 apply | 改 source 字符串或 apply ConfigMap；用 `optional:` 容忍 |
 | 启动报错 `forbidden: User … cannot get/list/watch configmaps` | RBAC 缺失/过窄 | apply example/deploy/rbac.yaml；informer 需要 get+list+watch，且在目标命名空间 |
 | 配置能加载但从不热刷新 | informer best-effort 失败（cache 同步）或缺少 watch 权限而 get 正常 | 检查 RBAC 的 `watch`；重启以重试 watch 建立；看 tag `_app_config_k8s` 下的 Warn/Error |

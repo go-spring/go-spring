@@ -3,14 +3,21 @@
 [English](README.md) | [中文](README_CN.md)
 
 一个 [GoFrame](https://goframe.org) 的 WebSocket **echo** 服务，按 Go-Spring
-风格启动：`gs.Run()` 驱动生命周期，goframe 的 `*ghttp.Server` 是一个 IoC bean，
-监听地址来自 `conf/app.properties` 而不是 `manifest/config/config.yaml`。
+风格启动：`gs.Run()` 驱动生命周期，应用把 goframe 的 `*ghttp.Server` 导出为一个
+`gs.Server` bean，监听地址来自 `conf/app.properties` 而不是
+`manifest/config/config.yaml`。
 
 与兄弟模块 [`../http`](../http) 一样，本示例也引入了 **etcd 注册中心** 完成真正
 的**服务注册与发现**：Provider 启动时把 `goframe.websocket.echo` 注册进 etcd；
 Consumer 完全不知道 Provider 的 host:port，而是通过 goframe 的 `gsvc` 从同一个
 etcd 里查出一个存活的 endpoint，然后用 `gorilla/websocket` 拨号
 `ws://<host>:<port>/echo`。
+
+server 生命周期已不再在这里手写：它放进了可复用的
+[`starter-goframe/ws`](../../../starter/starter-goframe) 组件 —— 一个不注册任何
+bean 的普通库。本应用自己导出 `gs.Server`（`provider/handler.go`），通过传给
+`NewServer` 的 `ServiceRegister` 提供 upgrade 路由，并在构造前以 goframe 原生方式
+设置 etcd registry。
 
 ## 为什么 WebSocket 长在 `*ghttp.Server` 上
 
@@ -34,9 +41,11 @@ s.BindHandler("/echo", func(r *ghttp.Request) {
 `gsvc.SetRegistry` 调用、同一条优雅停机路径——**唯一改动的就是 `/echo` handler**：
 不再"写响应体"，而是"升级连接、原样回帧"。
 
-server 生命周期与 glog 日志桥接已不再在这里手写:它们都放进了可复用的
-[`starter-goframe/ws`](../../../starter/experimental/starter-goframe) 模块。本示例只是导入
-该 starter 并提供一个 `ServiceRegister` bean。
+server 生命周期已不再在这里手写:它放进了可复用的
+[`starter-goframe/ws`](../../../starter/starter-goframe) 组件 —— 一个不注册任何
+bean 的普通库。本应用自己导出 `gs.Server`(`provider/handler.go`),通过传给
+`NewServer` 的 `ServiceRegister` 提供 upgrade 路由,并在构造前以 goframe 原生方式
+设置 etcd registry。
 
 ## 拓扑
 
@@ -59,7 +68,7 @@ server 生命周期与 glog 日志桥接已不再在这里手写:它们都放进
 ```
 contrib/goframe/websocket/
 ├── provider/main.go              # gs.Run()；常驻，注册进 etcd
-├── provider/handler.go           # 提供 starter-goframe/ws 的 ServiceRegister；/echo 升级 + 帧回显处理器
+├── provider/handler.go           # 把 starter-goframe/ws 的 server 导出为 gs.Server，设置 etcd registry；/echo 升级 + 帧回显处理器
 ├── consumer/main.go              # gsvc.Search → gorilla-websocket 拨号，断言回显后退出
 ├── conf/app.properties           # Provider 配置（${spring.goframe.ws.server}）
 ├── scripts/gen-code.sh           # 有注释的空操作（WS/HTTP handler 手写，无代码生成）
@@ -89,7 +98,7 @@ goframe 的 `gclient` 发现中间件只吃 HTTP，grpcx 的 resolver builder �
 spring.http.server.enabled=false
 
 # goframe *ghttp.Server 的绑定地址（/echo 路由在这里升级为 WS）。
-spring.goframe.ws.server.address=:8002
+spring.goframe.ws.server.addr=:8002
 
 # Provider 注册用的服务名；Consumer 也用这个名字从 etcd 里查。
 spring.goframe.ws.server.name=goframe.websocket.echo

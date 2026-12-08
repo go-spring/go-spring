@@ -6,9 +6,9 @@ Detailed usage reference. Overview: [README.md](README.md). Anchored to [example
 MySQL DSN parameter semantics are [go-sql-driver/mysql's](https://github.com/go-sql-driver/mysql#dsn-data-source-name)**
 — this doc covers the binding surface and the go-spring increment (wiring, discovery, TLS, observe, health).
 
-**Activation**: one client bean (named `mysql.<name>`) per `spring.gorm.mysql.<name>` entry
-(`OnProperty` prefix check on `spring.gorm.mysql`). The prefix names the dialect, so every entry is an
-instance; no `backend` discriminator is needed. No `enabled` key — presence of any entry activates the
+**Activation**: one client bean (named `<name>`) per `spring.gorm.<name>` entry
+(`OnProperty` prefix check on `spring.gorm`). The entry's `backend` names this dialect; entries
+naming another backend are left to their own starter. No `enabled` key — presence of any entry activates the
 starter; with no entries, nothing registers. Shared lifecycle (wrapper, pool, observe plugin, health, `UseDBCustomizer`, the 10
 `Common` keys) is documented in [starter-gorm's USAGE](../starter-gorm/USAGE.md) and not repeated here.
 
@@ -77,8 +77,8 @@ import (
 )
 
 type Service struct {
-    Primary *gormcore.DB `autowire:"mysql.primary"` // fixed addr, pool-tuned
-    Cluster *gormcore.DB `autowire:"mysql.cluster"` // discovery-resolved (etcd)
+    Primary *gormcore.DB `autowire:"primary"` // fixed addr, pool-tuned
+    Cluster *gormcore.DB `autowire:"cluster"` // discovery-resolved (etcd)
 }
 
 func NewService() *Service { return &Service{} }
@@ -95,23 +95,25 @@ func (s *Service) Init() error { // gs InitMethod: table + smoke query on both p
 
 ```properties
 # --- primary: fixed addr ------------------------------------------------------
-spring.gorm.mysql.primary.user=root
-spring.gorm.mysql.primary.password=123456
-spring.gorm.mysql.primary.addr=127.0.0.1:3306
-spring.gorm.mysql.primary.db=test
-spring.gorm.mysql.primary.parse-time=true          # scan DATETIME into time.Time
-spring.gorm.mysql.primary.max-open-conns=10
-spring.gorm.mysql.primary.max-idle-conns=5
-spring.gorm.mysql.primary.conn-max-lifetime=30m
-spring.gorm.mysql.primary.slow-threshold=200ms
+spring.gorm.primary.backend=mysql
+spring.gorm.primary.user=root
+spring.gorm.primary.password=123456
+spring.gorm.primary.addr=127.0.0.1:3306
+spring.gorm.primary.db=test
+spring.gorm.primary.parse-time=true          # scan DATETIME into time.Time
+spring.gorm.primary.max-open-conns=10
+spring.gorm.primary.max-idle-conns=5
+spring.gorm.primary.conn-max-lifetime=30m
+spring.gorm.primary.slow-threshold=200ms
 
 # --- cluster: discovery-resolved (etcd) ----------------------------------------
-spring.gorm.mysql.cluster.user=root
-spring.gorm.mysql.cluster.password=123456
-spring.gorm.mysql.cluster.db=test
-spring.gorm.mysql.cluster.service-name=mysql-cluster
-spring.gorm.mysql.cluster.discovery=etcd.main    # -> the backend bean from ${spring.discovery.etcd.main}
-spring.gorm.mysql.cluster.conn-max-lifetime=30m  # bounds failover lag (see §4.3)
+spring.gorm.cluster.backend=mysql
+spring.gorm.cluster.user=root
+spring.gorm.cluster.password=123456
+spring.gorm.cluster.db=test
+spring.gorm.cluster.service-name=mysql-cluster
+spring.gorm.cluster.discovery=etcd.main    # -> the backend bean from ${spring.discovery.etcd.main}
+spring.gorm.cluster.conn-max-lifetime=30m  # pool hygiene only; endpoint switches are per round (see §4.3)
 
 # --- etcd discovery center (shared by registration and discovery) -------------
 spring.discovery.etcd.main.endpoints=127.0.0.1:2379
@@ -158,22 +160,24 @@ curl -s '127.0.0.1:16686/api/traces?service=demo&limit=1' | grep '"data":\['
 
 ```
 import starter-gorm-mysql
-  └─ init: gs.Module(gs.OnProperty("spring.gorm.mysql"), ...)   — registration in starter.go
+  └─ init: gs.Module(gs.OnProperty("spring.gorm"), ...)   — registration in starter.go
 gs.Run()
-  ├─ OnProperty("spring.gorm.mysql") fires; conf.BindEach binds every entry, one Config per <name>
+  ├─ OnProperty("spring.gorm") fires; conf.BindByBackend binds the entries whose backend is this dialect, one Config per <name>
   ├─ per instance: build(ctx, c)
   │    ├─ addr/service-name presence check (one must be set)
   │    ├─ TLS: c.TLS.BuildClient() -> *tls.Config; mysql.RegisterTLSConfig("gstls_<n>", cfg)
   │    ├─ DSN(): user:pass@tcp(addr)/db?params
-  │    └─ discovery (service-name set, mesh off): mysql.RegisterDialContext("gsdisco_<svc>_<n>",
-  │         dial via the round-robin pick pool) and the DSN is rewritten to net(gsdisco_...)(<service-name>)
-  ├─ gormcore.NewDB: gormcore.Open: gorm.Open -> ApplyPool (pool knobs)
+  │    └─ discovery (service-name set, mesh off): build the governed loadbalance chain + resolver,
+  │         resolve the first live endpoint as the SEED, open gorm over it, and hand gormcore an
+  │         OpenEndpoint(addr) opener (one mysql.NewConnector + sql.OpenDB per endpoint)
+  ├─ gormcore.NewDB: gormcore.Open: gorm.Open over the seed -> ApplyPool (per-endpoint pools get it too)
   │    -> ApplyDBCustomizers -> observe plugin (db.system=mysql) -> governance: resilience/fault executor callbacks
-  │       on resource "gorm:mysql:<addr|service-name>" -> *DB bean
+  │       on resource "gorm:mysql:<addr|service-name>" -> routing ConnPool installed on db.ConnPool AND
+  │       db.Statement.ConnPool -> *DB bean
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)
-  ├─ Provide *DB .Name(mysql.<entry>).Destroy((*DB).Destroy)
+  ├─ Provide *DB .Name(<entry>).Destroy((*DB).Destroy)
   ├─ health indicator "gorm:mysql:<name>" exported as health.Indicator
-  └─ DB.Destroy (SIGTERM): executor close -> discovery watch stop + TLS deregister -> pool close
+  └─ DB.Destroy (SIGTERM): executor close -> TLS deregister -> close every endpoint pool
 ```
 
 **One query, layer by layer** (with starter-otel imported):
@@ -182,21 +186,23 @@ statement's context and DECLARES the operation (name, `db.system=mysql`, `db.ope
 resilience callbacks wrap the processor (governance executor when configured, no-op otherwise) and
 EMIT the signals: the call span (`db.system=mysql`), the call-level `db.client.operation.duration`,
 the attempt-level `db.client.attempt.duration`, `db.client.active_requests`, and one access log
-record (level from the wrapper `observability` field, default `brief`) → database/sql picks a pooled
-conn (dialing through the registered discovery dialer for a new conn) → the driver executes.
+record (level from the wrapper `observability` field, default `brief`) → the routing ConnPool reads
+the peer the round picked and checks out a connection from THAT endpoint's own `*sql.DB` (a retry
+re-picks, so it can land on another endpoint's pool) → the driver executes.
 
-**Why the DSN rewrite**: go-sql-driver only routes through a `RegisterDialContext` dialer when the
-DSN's *network* part is the registered name — the host part is then ignored by the dialer (it picks a
-live endpoint itself). The starter rewrites both (`Network=gsdisco_...`, `Addr=<service-name>`), so
-the `addr` you configured is not dialed at all in discovery mode; only `user`/`password`/`db` and the
-option params survive from the config. If you hand-build the same DSN yourself and forget the rewrite,
-the driver falls back to a normal TCP dial of whatever host you wrote.
+**Why one pool per endpoint**: `database/sql` decides which physical connection a statement uses
+itself, so a single pool cannot honour a per-round address. The starter therefore opens one
+`*sql.DB` per discovered `host:port` (built from the parsed seed DSN with `Addr` swapped, via
+`mysql.NewConnector` + `sql.OpenDB`) and routes the statement to the picked endpoint's pool. The
+seed is the endpoint gorm is opened over; a call that runs outside any governed round (a warm-up)
+uses it. `PrepareStmt` is incompatible with this routing — a cached `*sql.Stmt` is bound to the
+endpoint it was prepared on.
 
 ---
 
 ## 3. Per-key behavior reference
 
-MySQL-specific keys under `spring.gorm.mysql.<name>.*` (the 10 shared `Common` keys — pool, ping,
+MySQL-specific keys under `spring.gorm.<name>.*` (the 10 shared `Common` keys — pool, ping,
 slow-threshold / service-name/scheme/discovery — are in
 [starter-gorm's USAGE](../starter-gorm/USAGE.md)):
 
@@ -205,8 +211,8 @@ slow-threshold / service-name/scheme/discovery — are in
 | `user` | string | — | DSN user part. **Required** (no expr validation; empty user yields `":pass@..."` and a driver auth error). | Auth failure at startup ping. |
 | `password` | string | — | DSN password part. **Required**, no URL-escaping applied (go-sql-driver requires percent-encoding of `:` `/` etc. — escape it yourself). | Auth failure; a password with special chars breaks parsing unless escaped. |
 | `db` | string | — | Database name. **Required.** | `No database selected` on first query (ping passes — ping doesn't touch the db). |
-| `addr` | string | — | `host:port` inside `tcp(...)`. Required **unless** `service-name` is set. ⚠ In discovery mode `addr` is dead — it is replaced by the service name before dialing. | Empty with no `service-name` → build error `one of addr or service-name must be set`. |
-| `net` | string | "" | DSN network word; empty renders as `tcp`. ⚠ In discovery mode replaced by the dialer name — dead. Only meaningful value other than tcp is `unix` (addr = socket path). | Setting `net=udp` etc. → driver dial error. |
+| `addr` | string | — | `host:port` inside `tcp(...)`. Required **unless** `service-name` is set. ⚠ In discovery mode `addr` is dead — the seed endpoint resolved from discovery replaces it. | Empty with no `service-name` → build error `one of addr or service-name must be set`. |
+| `net` | string | "" | DSN network word; empty renders as `tcp`. ⚠ In discovery mode forced to `tcp` — the seed DSN is rebuilt per endpoint. Only meaningful value other than tcp is `unix` (addr = socket path). | Setting `net=udp` etc. → driver dial error. |
 | `timeout` | duration | 0 | DSN `timeout=` (dial + auth bound), `time.Duration.String()` format. | 0 = driver default (OS-dependent); too low → intermittent dial failures. |
 | `read-timeout` / `write-timeout` | duration | 0 | DSN `readTimeout=` / `writeTimeout=`. | readTimeout < slowest legitimate query → `invalid connection` mid-read. |
 | `charset` | string | "" | DSN `charset=`. | Empty = server default (often latin1 on old servers) → mojibake. |
@@ -246,17 +252,17 @@ ETCDCTL_API=3 etcdctl put /services/mysql-cluster/a '{"service_name":"mysql-clus
 ETCDCTL_API=3 etcdctl put /services/mysql-cluster/b '{"service_name":"mysql-cluster","addr":"127.0.0.1:3307"}'
 ```
 
-2. Start the app; both keys are in the resolver's endpoint set; every **new** connection dials one of
-   them via the round-robin pick pool.
+2. Start the app; both keys are in the resolver's endpoint set; every governed round picks one of
+   them and runs on that endpoint's own pool.
 3. Deregister one endpoint:
 
 ```bash
 ETCDCTL_API=3 etcdctl del /services/mysql-cluster/b
 ```
 
-4. The etcd watch pushes a fresh snapshot; new dials only reach `a`. Already-open connections keep
-   serving until closed — bound them with `conn-max-lifetime` (30m above) so failover lags at most
-   that long. To observe immediately, set `conn-max-lifetime=30s` in the drill.
+4. The watch pushes a fresh snapshot; the next round picks `a` only, and `b`'s pool is reclaimed
+   once it is no longer in the snapshot. A statement in flight on `b` finishes; nothing else is
+   routed there.
 5. Watch the fire: `docker stop` the MySQL behind the deleted key — new dials succeed against the
    survivor (queries keep returning 200), the `db.client.operation.duration` metric keeps recording,
    and the access log shows no new dial errors after the watch settles.

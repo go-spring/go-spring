@@ -11,11 +11,11 @@ transitively.
 ## What it does
 
 Five dialect starters exist, and each one owns its dialect — the `Config` block,
-the DSN, TLS/discovery dialing — and the `gs.Module` block that registers its
+the DSN, TLS/discovery addressing — and the `gs.Module` block that registers its
 beans, written out in the starter so a reader sees exactly what it contributes:
-one `*DB` plus a paired health indicator per configured
-`spring.gorm.<dialect>.<name>` entry. Everything dialect-agnostic lives
-here, shared by all five instead of copy-pasted:
+one `*DB` plus a paired health indicator per `spring.gorm.<name>` entry whose
+`backend` names that dialect. Everything dialect-agnostic lives here, shared by
+all five instead of copy-pasted:
 
 - the per-entry construction the starters' beans run, `NewDB`: the
   open/ping/customize sequence, connection-pool tuning, and the `*DB` wrapper
@@ -29,9 +29,9 @@ here, shared by all five instead of copy-pasted:
   and is near-zero overhead without `starter-otel`;
 - the resilience callbacks — every operation runs under one backend-neutral
   `chain.Executor`, with `gorm.ErrRecordNotFound` counted as success;
-- the post-open `DBCustomizer` extension seam, and the dialect-qualified bean
-  name (`<dialect>.<name>`) each starter applies, so two dialects can carry an
-  instance of the same name without colliding.
+- the post-open `DBCustomizer` extension seam. The bean is named by its entry
+  alone; the family table is shared by every dialect, so an instance name is
+  unique across dialects.
 
 ## Full reference
 

@@ -29,20 +29,11 @@ This is the HTTP half of the go-zero examples; the zRPC/gRPC half — same
 [`../greet-rpc`](../greet-rpc).
 
 This is a runnable example, **not** a reusable starter module. The
-`rest.Server` → `gs.Server` adapter and the logx→go-spring log bridge are not
-inlined here; they live in the reusable
-[`starter-go-zero/rest`](../../../starter/experimental/starter-go-zero) module, which this
-example imports. The example only supplies a `HandlerRegister` bean.
-
-## Topology
-
-```
-┌────────────┐        HTTP POST /greet      ┌────────────┐
-│  provider  │◀─────────────────────────────│  consumer  │
-│ gs.Run()   │  {"name":"Hello, go-zero!"}  │ one-shot   │
-│  :8888     │──────────────────────────────▶│ assert+exit│
-└────────────┘   {"greeting":"Hello, ..."}  └────────────┘
-```
+`rest.Server` → `gs.Server` adapter is not inlined here; it lives in the
+reusable [`starter-go-zero/rest`](../../../starter/starter-go-zero) component,
+a plain library that registers no bean. This application exports the
+`gs.Server` itself (`provider/handler.go`) and mounts its routes through the
+`HandlerRegister` it passes to `NewServer`.
 
 ## Layout
 
@@ -55,13 +46,13 @@ contrib/go-zero/greet-api/
 ├── provider/greethandler.go            # hand-written; parses request, calls Logic bean
 ├── provider/servicecontext.go          # hand-written; injected Logic bean surface
 ├── provider/logic.go                   # hand-written; GreetLogic IoC bean
-├── provider/handler.go                 # HandlerRegister bean wiring routes + Logic
+├── provider/handler.go                 # exports the rest.Server as gs.Server, mounting routes + Logic
 ├── provider/main.go                    # gs.Run(); long-lived HTTP server
 ├── consumer/main.go                    # HTTP POST, asserts on response, exits
-├── conf/app.properties                # provider configuration (incl. observability)
+├── conf/app.properties                # provider configuration (${spring.go-zero.rest.server})
 ├── docker-compose.yml                 # observability backends (prometheus/jaeger/loki/promtail)
 ├── docker/                            # prometheus.yml + promtail-config.yml
-└── scripts/smoke-test.sh              # smoke test: backends up, build+run provider, run consumer, assert, tear down
+└── scripts/smoke-test.sh              # smoke test: build+run provider, run consumer, assert, tear down
 ```
 
 ## How it was generated
@@ -89,12 +80,12 @@ Go-Spring bean rather than a per-request `NewGreetLogic()`.
 | Concern         | Stock go-zero REST scaffold                    | Go-Spring version                                                          |
 | --------------- | ---------------------------------------------- | -------------------------------------------------------------------------- |
 | Startup         | `server.Start()` blocks in `main()`            | starter's `RestServer` implements `gs.Server`; `gs.Run()` drives Run/Stop  |
-| Handler wiring  | `handler.RegisterHandlers(server, svcCtx)`     | `gs.Provide(func(*GreetLogic) gozerorest.HandlerRegister { ... })`         |
+| Handler wiring  | `handler.RegisterHandlers(server, svcCtx)`     | the app's `NewServer(cfg, *GreetLogic)` mounts `RegisterHandlers`, exported as a `gs.Server` |
 | Business logic  | `logic.NewGreetLogic(ctx, svcCtx).Greet(req)`  | `GreetLogic` is a singleton IoC bean; ServiceContext just carries it in    |
-| Server enable   | always on                                      | conditional on a `HandlerRegister` bean via `gs.OnBean`                    |
+| Server enable   | always on                                      | gated on `addr` via `gs.OnProperty`                                         |
 | Config source   | hard-coded `etc/greet.yaml`                    | `${spring.go-zero.rest.server}` from `conf/app.properties`                 |
 | Registration    | none (REST has no discovery)                   | none — see the sibling `greet-rpc` for the etcd story                      |
-| Shutdown        | process-owned                                  | graceful shutdown by Go-Spring (SIGTERM → `Stop()` → `rest.Server.Stop()`) |
+| Shutdown        | process-owned                                  | graceful shutdown by Go-Spring (SIGTERM → `Stop()`)                        |
 
 ## Configuration
 
@@ -104,59 +95,37 @@ Go-Spring bean rather than a per-request `NewGreetLogic()`.
 spring.http.server.enabled=false
 
 # go-zero rest.Server settings; read by starter-go-zero/rest via the
-# ${spring.go-zero.rest.server} prefix.
+# ${spring.go-zero.rest.server} prefix. Addr is required: the server bean is
+# gated on it.
 spring.go-zero.rest.server.name=greet
-spring.go-zero.rest.server.host=0.0.0.0
-spring.go-zero.rest.server.port=8888
-
-# Observability (provider-only). See the Observability section below.
-spring.go-zero.rest.server.tracing.endpoint=127.0.0.1:4317
-spring.go-zero.rest.server.metrics.port=6060
-spring.go-zero.rest.server.log.level=info
+spring.go-zero.rest.server.addr=0.0.0.0:8888
 ```
 
 ## Observability
 
-Unlike the dubbo-go examples — where `starter-dubbo` hand-wires OTel and
-Prometheus — go-zero ships all three pillars natively. `rest.MustNewServer`
-calls `service.ServiceConf.SetUp()` internally, which starts the tracing agent,
-the metrics DevServer and logx; the `rest.Server` middlewares
-(Trace/Prometheus/Metrics/Log, on by default) then instrument every request.
-**We write no OpenTelemetry/Prometheus code** — the starter's `RestServer` only
-populates the `ServiceConf` fields from `conf/app.properties`.
+`starter-go-zero/rest` ships no observability and no logx bridge: it builds a
+bare `rest.Server`, and this example no longer configures the three pillars
+(the former `spring.go-zero.rest.server.{tracing,metrics,log}.*` keys are
+gone). go-zero still wires them natively inside `rest.MustNewServer` via
+`service.ServiceConf.SetUp()` — an application that means them fills the
+`rest.RestConf` (`Telemetry`, `DevServer`, `Log`) through the `configure`
+callback it passes to `NewServer`; nothing is written here.
 
-| Pillar  | go-zero field           | Backend (docker-compose.yml)          |
-| ------- | ----------------------- | ------------------------------------- |
-| Tracing | `ServiceConf.Telemetry` | Jaeger via OTLP/gRPC (:4317, UI 16686) |
-| Metrics | `ServiceConf.DevServer` | Prometheus scrapes :6060/metrics (UI 9099) |
-| Logging | `ServiceConf.Log` (logx) → `logx.SetWriter` → go-spring `log` | JSON files → Promtail → Loki (:3100) |
-
-Only the **provider** is instrumented; the consumer is a raw `net/http` client.
-Logs no longer land in go-zero's own `.log` files: the starter (`starter-go-zero/rest`)
-installs a `logx.Writer` via `logx.SetWriter`, so every framework log line is
-forwarded into go-spring's `log` module and written by the root `FileLogger`
-(Promtail → Loki) alongside the business logs. Trace correlation still
-travels: `logx.WithContext(ctx)` injects trace/span as `LogField`s and the
-bridge forwards them as structured fields.
-
-Bring up the backends and run the instrumented smoke test:
-
-```bash
-docker compose up -d
-bash scripts/smoke-test.sh   # asserts /metrics serves http_server_requests_*
-```
-
-Manual verification while the provider is running and after a request:
-
-- **Metrics**: Prometheus UI at http://127.0.0.1:9099 — query `http_server_requests_duration_ms_count`.
-- **Traces**: Jaeger UI at http://127.0.0.1:16686 — pick service `greet`.
-- **Logs**: `curl -s 'http://127.0.0.1:3100/loki/api/v1/query_range?query=%7Bjob%3D%22greet-api%22%7D'`.
+The only sink kept is go-spring's root `FileLogger`: the application's own
+go-spring log lines are written as JSON to `logs/provider.log` (create the
+`logs/` directory first; `scripts/smoke-test.sh` does). go-zero's logx keeps
+its default console writer. `docker-compose.yml` still carries the Jaeger,
+Prometheus, Loki and Promtail services for an application that fills the
+`RestConf` in; nothing is exported to them by this example as shipped, and the
+smoke test no longer asserts on `/metrics`.
 
 ## Run
 
-Terminal A — start the provider (long-lived):
+Terminal A — start the provider (long-lived; create `logs/` first, the root
+`FileLogger` writes there):
 
 ```bash
+mkdir -p logs
 go run ./provider
 ```
 

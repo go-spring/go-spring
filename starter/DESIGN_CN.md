@@ -54,8 +54,18 @@ starter 是**集成模块**:只负责把某一个第三方服务或框架接入 
 
 ### 2.1 Server 类(自持监听端口)
 
-Web(`gin`、`echo`、`hertz`……)与 RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)
-类 starter 自持一个网络监听器,通过导出 `gs.Server` bean 接入 Go-Spring 服务生命周期。
+RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络监听器,通过导出
+`gs.Server` bean 接入 Go-Spring 服务生命周期。
+
+所有 web / RPC 框架的 server 都是例外(2026-12-08):`gin`、`echo`、`hertz`、`dubbo`、`kitex`、
+`go-zero/{rest,zrpc}`、`trpc`、`goframe/{grpc,http,tcp,ws}`、`kratos/{grpc,http,ws}`、
+`grpc-server`、`thrift` 都是 component 形态(§1)的 server **库**——没有 `init()`、没有 bean、
+没有中间件、没有注册中心接线。`NewServer(cfg, register, 原生 option...)` 用 `addr` 加该框架的
+传输层参数(超时、TLS、协议)构造一个 `gs.Server`;应用自己导出它
+(`gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.<x>.server}"))).
+Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.<x>.server.addr"))`),
+并在 register 里拥有整个引擎——恢复、追踪、请求 ID、CORS、健康路由、治理都归应用。
+下面关于引擎配置、`Health`、`Enabled` 的条目对它们不适用。注册中心、tracing、metrics、recovery 都归应用,用各框架自己的 option 加。别再往这些库里长中间件或策略。
 
 - **端口必须由用户显式配置，不设默认值。** addr 字段 tag 写作 `value:"${addr}"` 不带 `:=` 默认值。端口配置本身即为 server bean 的启动条件：仅在 `OnProperty` 检测到地址已配置时才创建 bean（`Condition(gs.OnProperty("spring.<x>.server.addr"))`）。pprof server 除外，使用统一默认端口 `:6060`。
   同一进程内的两个 server starter 不得共用端口，由应用分配互不冲突的地址。Contributor 类（§2.3）刻意**不**开端口 —— 它们挂载到应用已运行的 server 上。
@@ -81,8 +91,8 @@ Web(`gin`、`echo`、`hertz`……)与 RPC(`grpc`、`kitex`、`thrift`、`dubbo`
   gs.OnProperty("spring.xxx.addr"))`。
   - **不适用**(勿强加):`websocket` / `websocket-coder`(基础设施工件,不拥有 server)、`xxljob`
     (命名实例族,`instances` 键即 opt-in)、`oauth2-server`(enabled 默认关的另一种激活模型)。
-  - **已落地范围——别当全仓已统一。** `Enabled` 首字段 + `gs.And` 组合目前只在 actuator / echo /
-    thrift / trpc / admin-ui;gin / hertz / grpc / gateway / go-zero / goframe **仍是 addr/port-only**
+  - **已落地范围——别当全仓已统一。** `Enabled` 首字段 + `gs.And` 组合目前只在 actuator /
+    thrift / trpc / admin-ui;grpc / gateway / go-zero / goframe **仍是 addr/port-only**
     (首字段是 `Address`/`Addr`/`Name`,条件只有 `OnProperty(<prefix>.addr)`)。上面那条「端口配置
     本身就是启动闸门」描述的是这个旧形状——两条尚未对齐,别拿去指责老 starter。
   - **命名实例族**(discovery 的 zookeeper/consul/etcd/nacos/k8s 等)**不走 `gs.And`**:`Config`
@@ -109,9 +119,10 @@ Web(`gin`、`echo`、`hertz`……)与 RPC(`grpc`、`kitex`、`thrift`、`dubbo`
 
   - 注入的是**具体组件类型**(`*gredis.Client`、`*kgo.Client`、`*mongo.Client`)→ 实现是
     用户契约的一部分,前缀写具体组件,不加 `backend`;前缀就是在声明"你拿到的是它"。
-  - 注入的是**go-spring 抽象出来的能力接口**(`lock.Locker`、`batch.JobRepository`)→
-    实现是运行期细节,前缀写能力,条目用 `backend` 指名实现。这就是 lock 的形状,也是
-    Spring Boot `spring.cache.type` / `spring.datasource.type` 的同一思路。
+  - 注入的是**go-spring 抽象出来的能力类型**(`lock.Locker`、`batch.JobRepository`、
+    方言无关的 `*gormcore.DB`)→ 实现是运行期细节,前缀写能力,条目用 `backend` 指名
+    实现。这就是 lock 的形状,也是 Spring Boot `spring.cache.type` /
+    `spring.datasource.type` 的同一思路。
   - 抽象存在但**没有自己的配置面**(`cache.Cache`,只是 client 的 1:1 派生 bean)→ 不为它
     新开配置家族;配置跟着 client 走。等它有了独立设置,再升级成能力型。
 
@@ -121,8 +132,8 @@ Web(`gin`、`echo`、`hertz`……)与 RPC(`grpc`、`kitex`、`thrift`、`dubbo`
   (`spring.redis` → `spring.redis.<name>.client=redigo`),所以抽象要在用户大规模依赖
   具体前缀之前引入。
 
-  **具体组件前缀**(`spring.redis`、`spring.kafka`、`spring.gorm.mysql`、
-  `spring.session.redis`……):前缀已经表达实现,`backend` 只是重复。
+  **具体组件前缀**(`spring.redis`、`spring.kafka`、`spring.session.redis`……):
+  前缀已经表达实现,`backend` 只是重复。
 
   ```
   spring.<family>.<name>.*   一个实例;没有 backend 字段
@@ -132,10 +143,13 @@ Web(`gin`、`echo`、`hertz`……)与 RPC(`grpc`、`kitex`、`thrift`、`dubbo`
   `conf.BindEach(p, "${spring.<family>}", ...)` 绑定。要加第二个实现是加第二个前缀
   (`spring.redis-<impl>`),不是把这张表撑大。
 
-  **能力型前缀**(`spring.lock`、`spring.redis`、`spring.batch-repository`、
-  `spring.outbox`):前缀表达能力,实现是条目的值,一张表由多个 starter 共享。
-  `spring.redis` 是客户端侧的例子:调用方注入中性的 `cloud/redis.Client`,所以 redigo
-  是一个后端(`spring.redis.<name>.backend=redigo`),与消费同一 client 的 lock 并列。
+  **能力型前缀**(`spring.lock`、`spring.redis`、`spring.gorm`、
+  `spring.batch-repository`、`spring.outbox`):前缀表达能力,实现是条目的值,一张表
+  由多个 starter 共享。`spring.redis` 是客户端侧的例子:调用方注入中性的
+  `cloud/redis.Client`,所以 redigo 是一个后端
+  (`spring.redis.<name>.backend=redigo`),与消费同一 client 的 lock 并列。
+  `spring.gorm` 是同一形状:调用方注入方言无关的 `*gormcore.DB`,
+  `spring.gorm.<name>.backend=mysql|postgres|...` 一张表由五个方言 starter 共享。
 
   ```
   spring.<family>.<name>.backend=<impl>   必填;声明认领该条目的实现
@@ -341,23 +355,7 @@ Web(`gin`、`echo`、`hertz`……)与 RPC(`grpc`、`kitex`、`thrift`、`dubbo`
 - **多实例 health indicator 的 `.Name` 跨 starter 全局唯一。** 提供成 `.Name(模块前缀 + ":" + name)`
   (如 `"mongo:" + name`)。通用规则:凡 `.Export(gs.As[共享接口]())` 的 bean,其 Name 必须跨 starter 唯一,
   最轻做法是模块前缀。
-- **dubbo 的 config model 是 `${spring.dubbo}` 下的单个 `*Instance`**,承载 8 个顶层节点:`application` /
-  `registries` / `protocols`(**全局非 provider 级**)/ `provider` / `consumer` / `metrics` / `tracing`
-  (v3 OTel 面)/ `shutdown`;`internal-signal` 用 `bool` 缺省 true(binder 拒指针值类型)。references 在
-  `${spring.dubbo.consumer.references.<name>}`,服务在 `${spring.dubbo.provider.services.<name>}`
-  (可带 `.methods.<m>`)。**没有 `${spring.dubbo.client}` 这个键**:`*client.Client` bean 由
-  `NewClient` 从共享 `*Instance` 派生。非 Triple consumer(classic dubbo / JSON-RPC / REST)手写 typed
-  struct wrapper 放**应用**(如 `consumer/main.go`),不手写进 `idl/`(`idl/` 只放常量,否则误导为代码生成)。
-  `RegisterReference[T any](name string, ctor func(*client.Client, ...client.ReferenceOption) (T, error))`
-  注册 typed stub bean;starter 提供 helper,app 逐 stub 显式调用。Provider 侧动态配置不需要:`dyncPoller`
-  只 watch `${spring.dubbo.consumer}`,provider 参数 override 后由 dubbo-go 自身 re-export。
-
-### 2.3 Contributor 类(不自持端口)
-
-WebSocket(`websocket`、`websocket-coder`)、中间件(`lua-filter`)、鉴权
-(`casbin`、`oauth2-client`)类 starter 贡献一个配置好的 bean,由应用挂载到它已经
-运行的基础设施上。
-
+- **dubbo 不再有配置模型(2026-12-08)。** `starter-dubbo` 是纯 server 库:`Config{addr, name, protocol}`;注册中心、consumer 引用等全部是应用传给 `NewServer` 或自己 client 的 dubbo-go 原生 option。原先的 `*Instance` 配置树、`RegisterService` / `RegisterReference` helper 与 consumer 封装均已删除。
 - **不开监听器。** WebSocket starter 贡献一个 `*websocket.Upgrader` /
   `*websocket.AcceptOptions`;应用在已有的 HTTP server 上升级连接。这正是 WebSocket
   独立于 server 形态的原因。
@@ -488,8 +486,8 @@ WebSocket(`websocket`、`websocket-coder`)、中间件(`lua-filter`)、鉴权
   这层耦合让"统一"变成净亏损。截至 2026-07-18 的评估:
   - *有原生注册+发现,用它们的(opt-in):* `kitex`(`kitex-contrib/registry-etcd`)、
     `kratos`(`kratos.Registrar`)、`go-zero`(`discov.EtcdConf`)、`goframe`(`gsvc`)、
-    `dubbo`(config registries)、`trpc`(naming 插件)。各 starter 均已用"空=直连"
-    的开关接好。
+    `dubbo`(config registries)、`trpc`(naming 插件)。2026-12-08 起这些 starter 都不再
+    代为接线——应用把各框架自己的注册 option 传给 `NewServer`。
   - *无原生 provider 注册,有真实需求时才是候选:* 裸 gRPC(`starter-grpc`)、
     Apache Thrift(`starter-thrift`)、纯 HTTP web(gin/echo/hertz)。只有这些才值得
     做 Go-Spring 注册 seam,且要等具体需求落地。

@@ -67,7 +67,7 @@
       "items": {
         "type": "string"
       },
-      "minItems": 0,
+      "minItems": 1,
       "type": "array"
     },
     "timeout": {
@@ -116,6 +116,9 @@
       "type": "string"
     }
   },
+  "required": [
+    "server"
+  ],
   "title": "spring.discovery.nacos",
   "type": "object"
 }

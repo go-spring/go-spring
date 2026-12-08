@@ -15,6 +15,12 @@ observe 包装全部一致，但零外部依赖即可运行。适用于本地开
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
 | `backend` | 必填 | 必须为 `memory`；starter 据此认领实例。 |
+| `health` | `true` | 注册 `lock-memory:<name>` 的 health.Indicator（供 starter-actuator 的 readiness/startup 探针使用）。设为 `false` 则不出现在聚合健康报告里。 |
+| `ping` | `false` | 启动时跑一次探针，失败则启动失败。没有可拨的连接，探针做的是在进程内锁上取一把锁再释放。 |
+| `ping-timeout` | `1500ms` | `ping` 启动探针的超时预算。 |
+
+`ping` / `ping-timeout` / `health` 与其他后端同名、同义、同默认值，
+把一个实例切到 memory 只需改 `backend` 一个值。
 
 锁时序（TTL、续约、重试）不在此配置：它们由每次获取的 `lock.Option` 值承载，
 所有后端完全一致。

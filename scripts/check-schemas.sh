@@ -32,12 +32,9 @@ MANUAL=(
 	starter/starter-config-consul
 	starter/starter-config-k8s
 	starter/starter-config-vault
-	starter/starter-governance-etcd
-	starter/starter-governance-nacos
 	starter/starter-governance-sentinel
 	starter/starter-scheduler
 	starter/experimental/starter-batch
-	starter/experimental/starter-admin-ui
 	starter/experimental/starter-gateway
 	starter/experimental/starter-lua-filter
 )

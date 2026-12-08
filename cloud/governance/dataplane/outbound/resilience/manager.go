@@ -183,6 +183,13 @@ func (m *Manager) checkRateLimiters(s RateLimitSettings) error {
 			if _, err := m.limiterFactory.NewLimiter(r.Policy.Limiter, key); err != nil {
 				return errutil.Explain(err, "resilience: rate-limit rule for service %q", g.Service)
 			}
+			// The counter can be built, but the backend may still not serve this
+			// knob combination (sentinel's warm-up needs a per-second rate, a
+			// shared store cannot queue). Reject the document whole rather than
+			// serve a different budget than it asks for.
+			if err := m.limiterFactory.Validate(r.Policy.Limiter, r.Policy); err != nil {
+				return errutil.Explain(err, "resilience: rate-limit rule for service %q", g.Service)
+			}
 		}
 	}
 	return nil
@@ -205,6 +212,12 @@ func (m *Manager) Close() error {
 	m.limits.Store(&TimeoutRetrySettings{})
 	m.breaker.Store(&BreakerSettings{})
 	m.rateLimit.Store(&RateLimitSettings{})
+	// Release what the counters hold outside the process heap (a sentinel rule
+	// table, a store handle). The executor's CHAIN is deliberately left alone:
+	// its client is a sibling bean that gs tears down on its own schedule.
+	for ex := range m.executors {
+		ex.closeLimiters()
+	}
 	m.executors = make(map[*Executor]struct{})
 	return nil
 }

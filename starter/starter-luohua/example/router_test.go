@@ -24,12 +24,11 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/cloud/security"
-	StarterGin "go-spring.org/starter-gin"
 	StarterLuohua "go-spring.org/starter-luohua"
 )
 
-// TestGuardedRoute exercises luohua's identity through the real gin security
-// shell over HTTP: no token → 401, wrong authority → 403, a luohua token with
+// TestGuardedRoute exercises luohua's identity through the example's own gin
+// security adapter (security_gin.go) over HTTP: no token → 401, wrong authority → 403, a luohua token with
 // the right authority → 200 with the authenticated subject.
 func TestGuardedRoute(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -37,8 +36,8 @@ func TestGuardedRoute(t *testing.T) {
 
 	router := gin.New()
 	router.GET("/api/orders",
-		StarterGin.Authenticate(sso, true),
-		StarterGin.Authorize(StarterLuohua.AuthorityOrdersRead),
+		ginAuthenticate(sso, true),
+		ginAuthorize(StarterLuohua.AuthorityOrdersRead),
 		func(c *gin.Context) {
 			id, _ := security.FromContext(c.Request.Context())
 			c.JSON(http.StatusOK, gin.H{"subject": id.Principal.Subject})

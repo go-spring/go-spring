@@ -13,7 +13,7 @@ everything below is go-spring's increment.
 key.
 
 Governance rule sourcing from Nacos now lives in its own module,
-`go-spring.org/starter-governance-nacos` (`spring.governance.source.nacos.*`).
+`go-spring.org/starter-governance-nacos` (`spring.governance.source` with its `data-id.<root>` table).
 
 ---
 
@@ -177,7 +177,7 @@ unrelated refresh re-ran the import.
 ### 2.3 Governance rules-push path (moved out)
 
 Governance rule sourcing from Nacos now lives in its own module,
-`go-spring.org/starter-governance-nacos` (`spring.governance.source.nacos.*`).
+`go-spring.org/starter-governance-nacos` (`spring.governance.source` with its `data-id.<root>` table).
 
 ---
 
@@ -208,7 +208,7 @@ single `host:port`.
 ### 3.2 Governance property keys (moved out)
 
 Governance rule sourcing from Nacos now lives in its own module,
-`go-spring.org/starter-governance-nacos` (`spring.governance.source.nacos.*`).
+`go-spring.org/starter-governance-nacos` (`spring.governance.source` with its `data-id.<root>` table).
 
 ---
 
@@ -239,7 +239,7 @@ self-asserting, 60 s watchdog).
 ### 4.3 Governance rules push (moved out)
 
 Governance rule sourcing from Nacos now lives in its own module,
-`go-spring.org/starter-governance-nacos` (`spring.governance.source.nacos.*`).
+`go-spring.org/starter-governance-nacos` (`spring.governance.source` with its `data-id.<root>` table).
 
 ### 4.4 Malformed dataId / source string
 

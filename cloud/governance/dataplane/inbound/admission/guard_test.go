@@ -270,11 +270,14 @@ func (l *fakeLimiter) Allow(_ context.Context, spec ratelimit.Policy, _ int) (bo
 	return l.allow, nil
 }
 
+func (l *fakeLimiter) Close() error { return nil }
+
 // fakeProvider builds the one fake limiter and records the scope it was built
 // for.
 type fakeProvider struct {
-	l     *fakeLimiter
-	scope string
+	l           *fakeLimiter
+	scope       string
+	validateErr error
 }
 
 func (f *fakeProvider) Algorithms() []string {
@@ -285,6 +288,8 @@ func (f *fakeProvider) New(_ string, scope string) (ratelimit.Limiter, error) {
 	f.scope = scope
 	return f.l, nil
 }
+
+func (f *fakeProvider) Validate(string, ratelimit.Policy) error { return f.validateErr }
 
 func TestApplyRejectsUnknownLimiterKind(t *testing.T) {
 	f := &fakeProvider{l: &fakeLimiter{allow: true}}
@@ -310,6 +315,31 @@ func TestApplyRejectsUnknownLimiterKind(t *testing.T) {
 	bucket := Settings{Default: Policy{Policy: ratelimit.Policy{RateLimit: 1, Limiter: "token-bucket"}}}
 	if err := m.Apply(bucket); err != nil {
 		t.Fatalf("token-bucket rule refused: %v", err)
+	}
+}
+
+// TestApplyRejectsPolicyTheBackendCannotServe pins the capability check: a
+// kind that exists can still refuse a knob combination, and the document is
+// rejected whole rather than served as a different budget.
+func TestApplyRejectsPolicyTheBackendCannotServe(t *testing.T) {
+	f := &fakeProvider{l: &fakeLimiter{allow: true}, validateErr: errors.New("cannot queue")}
+	factories, err := ratelimit.NewFactory([]ratelimit.Provider{f})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := NewManager(factories)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = m.Close() }()
+	g := mustGuardFor(t, m, id)
+	defer g.Close()
+
+	queued := Settings{Default: Policy{Policy: ratelimit.Policy{
+		RateLimit: 1, Limiter: "token-bucket", MaxWait: time.Second,
+	}}}
+	if err := m.Apply(queued); err == nil {
+		t.Fatal("a policy the backend cannot serve was accepted")
 	}
 }
 

@@ -16,11 +16,11 @@
 
 // client.go is the "resource entity" concept of this starter: the Client
 // wrapper Cassandra sessions are injected as, its lifecycle (construction/
-// Close), and the statement builders that run through per-query chains
-// (query.go). gocql exposes no reject-capable middleware, so the chain rides
-// the guarded *Query wrapper every Client.Query/Client.Bind call returns —
-// coverage of the normal statement path is transparent, no opt-in helper
-// required.
+// Close), and the factories for the guarded handles — statements (query.go)
+// and batches (batch.go) — that run through their per-call chains. gocql
+// exposes no reject-capable middleware, so the chain rides the guarded *Query
+// wrapper every Client.Query/Client.Bind call returns — coverage of the normal
+// statement path is transparent, no opt-in helper required.
 
 package StarterCassandra
 
@@ -34,6 +34,10 @@ import (
 	"go-spring.org/cloud/traffic"
 )
 
+// cassandraSystem is the value the family's db.system label carries for this
+// backend — the family's shared vocabulary, not a per-file choice.
+const cassandraSystem = "cassandra"
+
 // Client is the wrapper bean Cassandra sessions are injected as. It holds the
 // raw *gocql.Session privately — running statements through it would bypass the
 // chains — plus what every per-query chain is assembled around. [NewClient] is
@@ -46,58 +50,87 @@ import (
 // *Client rather than *gocql.Session. [Driver.CreateClient] returns this type
 // too, so a custom driver works with the same type the ecosystem sees.
 //
-// gocql exposes more than the guarded statement path (session tuning, batches,
+// gocql exposes more than the guarded statement path (session tuning,
 // metadata). None of that promotes — the session is a private field — so each of
-// those methods is delegated explicitly below; batches ride the executor like
-// statements do, the session knobs and metadata are plain forwards.
+// those methods is delegated explicitly below; the session knobs and metadata
+// are plain forwards. Batches are governed calls of their own, so they get a
+// curated handle ([Batch]) rather than riding the raw session.
 type Client struct {
 	// session is the raw gocql session, reached only inside this package. It is
 	// NOT exported: running statements through it would bypass the chain.
 	session *gocql.Session
 
-	// exec is the resilience executor protecting every statement, set by
-	// [NewClient] from the runtime, which is required to carry a
+	// exec is the resilience executor protecting every call (statement and
+	// batch), set by [NewClient] from the runtime, which is required to carry a
 	// [resilience.Manager] — a client is never assembled without one. Held for
-	// teardown only: the chains are per-query, so there is no session-level
+	// teardown only: the chains are per-call, so there is no session-level
 	// chain head whose Release could close it — [Client.Close] is that release
 	// point.
 	exec chain.Executor
 
 	// serviceLabel is the governance label the executor was built for; each
-	// query's operation states it, so a layer outside the executor (the fault
+	// call's operation states it, so a layer outside the executor (the fault
 	// layer) matches the same service.
 	serviceLabel string
 
 	// prop is the process traffic convention, taken from the runtime when the
 	// client is built; each call's operation records its traffic class.
 	prop traffic.Propagator
+
+	// queryWrap, when set, is installed over the default statement chain of
+	// every statement this client creates (see [Client.SetQueryWrapper]).
+	queryWrap func(InnerQuery) InnerQuery
+
+	// batchWrap, when set, is installed over the default batch chain of every
+	// batch this client creates (see [Client.SetBatchWrapper]).
+	batchWrap func(InnerBatch) InnerBatch
 }
+
+// SetQueryWrapper installs wrap over the default statement chain of every
+// statement the client creates from now on. wrap is handed the guarded layer
+// and must return a layer that delegates down to it — a layer that cuts the
+// call off would bypass the executor.
+//
+// Build-time only: call it after the driver has returned the client and before
+// the client's first use. Changing it while calls are in flight is not safe.
+func (o *Client) SetQueryWrapper(wrap func(InnerQuery) InnerQuery) { o.queryWrap = wrap }
+
+// SetBatchWrapper installs wrap over the default batch chain of every batch the
+// client creates from now on. wrap is handed the guarded layer and must return
+// a layer that delegates down to it — a layer that cuts the call off would
+// bypass the executor.
+//
+// Build-time only: call it after the driver has returned the client and before
+// the client's first use. Changing it while calls are in flight is not safe.
+func (o *Client) SetBatchWrapper(wrap func(InnerBatch) InnerBatch) { o.batchWrap = wrap }
 
 // NewClient builds a complete Client — identity, governance and all — over a
 // connected raw session. session must be ready for use — it is normally the
 // Driver's product. The wrapper derives its service label from the connection
 // config.
 //
-// center carries the container's facilities (see [governance.Runtime]), and is
+// runtime carries the container's facilities (see [governance.Runtime]), and is
 // applied HERE so a Client cannot exist half-assembled: there is no Init step,
 // no later patching, and nothing the container has to remember to call. A
 // hand-built client must supply a [governance.Runtime] over a
-// [resilience.Manager]: [governance.Runtime.ResilienceClient] is required, so a nil
-// center is a construction error — [governance.Runtime.ExecutorFor] panics —
-// never a graceful downgrade to an unprotected client.
+// [resilience.Manager]: [governance.Runtime.ResilienceClient] is required, so a
+// nil runtime is a construction error — [governance.Runtime.ExecutorFor]
+// panics — never a graceful downgrade to an unprotected client.
 //
-// Runtime.ExecutorFor resolves the executor lazily, on each
-// Execute, so the call order relative to the center's wiring is
-// irrelevant.
+// The executor is composed once, here; the label's pushed policy is still read
+// by the resilience and fault layers on each Execute, so the call order relative
+// to the runtime's wiring is irrelevant.
 func NewClient(session *gocql.Session, cfg Config, runtime *governance.Runtime) *Client {
-	// The service label prefers the first contact point. Guard the index so a
-	// malformed Config (empty hosts, which the value:"${hosts}" expr is meant to
-	// reject) degrades to the bare prefix instead of panicking in the ctor.
+	// The service label prefers the configured service name, then the first
+	// contact point: a discovery-routed instance must keep one governance
+	// identity across rolling endpoint changes, which the fixed name gives and
+	// an address does not. Guard the index so a malformed Config degrades to
+	// the bare prefix instead of panicking in the ctor.
 	var host string
 	if len(cfg.Hosts) > 0 {
 		host = cfg.Hosts[0]
 	}
-	serviceLabel := label.ServiceLabel("cassandra", host)
+	serviceLabel := label.ServiceLabel("cassandra", cfg.ServiceName, host)
 	return &Client{
 		session:      session,
 		exec:         runtime.ExecutorFor("cassandra", serviceLabel, nil, cfg.TimeoutRetry),
@@ -106,48 +139,66 @@ func NewClient(session *gocql.Session, cfg Config, runtime *governance.Runtime) 
 	}
 }
 
-// Close releases the resilience executor and closes the session. It is the gs
-// destroy method, and the one place the client touches the executor: the
-// chains are per-query, so the executor's session-level release point lives
-// here rather than in a layer. gocql's Close is idempotent, so calling Close
-// twice is safe apart from the executor already being closed (best-effort).
-func (o *Client) Close() error {
-	if o.exec != nil {
-		_ = o.exec.Close()
-	}
-	o.session.Close()
-	return nil
-}
-
-// Query mirrors (*gocql.Session).Query but returns a guarded wrapper instead
-// of a raw *gocql.Query, so the normal statement path is transparently
-// protected; the wrapper forwards the configurators, so chaining stays on it.
+// Query mirrors (*gocql.Session).Query but returns the curated [Query] handle
+// instead of a raw *gocql.Query, so the normal statement path is transparently
+// protected.
 func (o *Client) Query(stmt string, values ...any) *Query {
-	q := &Query{raw: o.session.Query(stmt, values...), stmt: stmt}
-	q.InnerQuery = o.chain(q)
-	return q
+	return o.query(o.session.Query(stmt, values...), stmt)
 }
 
 // Bind mirrors (*gocql.Session).Bind for the same reason as Query: bound
 // statements get the same transparent chain.
 func (o *Client) Bind(stmt string, b func(q *gocql.QueryInfo) ([]any, error)) *Query {
-	q := &Query{raw: o.session.Bind(stmt, b), stmt: stmt}
-	q.InnerQuery = o.chain(q)
-	return q
+	return o.query(o.session.Bind(stmt, b), stmt)
 }
 
-// chain assembles one query's chain: the guarded layer (identity + governance)
-// over the query's own raw adapter.
-func (o *Client) chain(q *Query) InnerQuery {
-	return NewGuardQuery(NewRawQuery(q), o.exec, o.serviceLabel, q.stmt, o.prop)
+// query builds a [Query] over one driver statement and wires its chain: the
+// guarded layer over the raw tail, wrapped by the client's query wrapper when
+// one is configured. The builder and the chain tail share the same [RawQuery]:
+// the configurators mutate it and the tail executes it, so the dependency runs
+// one way.
+func (o *Client) query(raw *gocql.Query, stmt string) *Query {
+	tail := NewRawQuery(raw)
+	var chain InnerQuery = NewGuardQuery(tail, o.exec, o.serviceLabel, stmt, o.prop)
+	if o.queryWrap != nil {
+		chain = o.queryWrap(chain)
+	}
+	return &Query{state: tail, chain: chain}
 }
 
-// Exec executes a statement synchronously through the guarded path. It is a
-// thin alias over the guarded Query wrapper (kept for callers written against
-// the earlier opt-in helper); Query(...).Exec() is the same call. For iterators
-// and paging use Query(...).Iter(), which is guarded too.
+// NewBatch creates a curated batch handle of the given type. Like a statement,
+// a batch is one governed call: it runs under the same executor with the same
+// declaration (op "batch", empty statement). See [Batch] for the curated
+// surface.
+//
+// The chain is the guarded layer over the raw batch, with the client's batch
+// wrapper ([Client.SetBatchWrapper]) applied over it when one is configured;
+// the chain is private and cannot be replaced afterwards.
+func (o *Client) NewBatch(typ gocql.BatchType) *Batch {
+	tail := NewRawBatch(o.session, o.session.NewBatch(typ))
+	var chain InnerBatch = NewGuardBatch(tail, o.exec, o.serviceLabel, o.prop)
+	if o.batchWrap != nil {
+		chain = o.batchWrap(chain)
+	}
+	return &Batch{state: tail, chain: chain}
+}
+
+// Exec executes a single statement synchronously through the guarded path: a
+// convenience shortcut for Query(stmt, values...).Exec(ctx). For iterators and
+// paging use Query(...).Iter(ctx), which is guarded too.
 func (o *Client) Exec(ctx context.Context, stmt string, values ...any) error {
-	return o.Query(stmt, values...).WithContext(ctx).Exec()
+	return o.Query(stmt, values...).Exec(ctx)
+}
+
+// Close releases the resilience executor and closes the session. It is the gs
+// destroy method, and the one place the client touches the executor: the
+// chains are per-call, so the executor's session-level release point lives
+// here rather than in a layer. gocql's Close is idempotent, so calling Close
+// twice is safe apart from the executor already being closed (best-effort).
+func (o *Client) Close() error {
+	_ = o.exec.Close()
+	o.session.Close()
+	return nil
 }
 
 // --- Explicit delegation of the raw session's remaining methods ---
@@ -173,69 +224,10 @@ func (o *Client) SetPageSize(n int) { o.session.SetPageSize(n) }
 // session.
 func (o *Client) SetPrefetch(p float64) { o.session.SetPrefetch(p) }
 
-// SetTrace sets the tracer the session reports query traces to.
-func (o *Client) SetTrace(trace gocql.Tracer) { o.session.SetTrace(trace) }
-
 // Closed reports whether the session has been closed.
 func (o *Client) Closed() bool { return o.session.Closed() }
 
 // KeyspaceMetadata returns the metadata for the named keyspace.
 func (o *Client) KeyspaceMetadata(keyspace string) (*gocql.KeyspaceMetadata, error) {
 	return o.session.KeyspaceMetadata(keyspace)
-}
-
-// --- Batches ---
-//
-// A batch is one governed call, like a statement: gocql's signatures carry no
-// ctx (the batch holds its own, see Batch.WithContext), so the executor's
-// per-round context is staged on a shallow copy of the batch before it runs.
-// The identity is op "batch" with an empty statement — a batch is several
-// statements and gocql does not expose them, so there is no single text to
-// declare. Scans on the iterator ExecuteBatchCAS returns are not additionally
-// guarded (the same statement-level fidelity as [Query.Iter]). Rejection
-// never reaches the cluster; a CAS batch that was not applied comes back as
-// applied=false with a nil error, as in gocql.
-
-// NewBatch creates a new batch of the given type.
-func (o *Client) NewBatch(typ gocql.BatchType) *gocql.Batch { return o.session.NewBatch(typ) }
-
-// runBatch runs one batch call under o's executor, handing fn the batch with
-// the round's context staged.
-func runBatch[T any](o *Client, batch *gocql.Batch,
-	fn func(context.Context, *gocql.Batch) (T, error)) (T, error) {
-	ctx := batch.Context()
-	op := operation(ctx, o.prop, "batch", "")
-	op.Service = o.serviceLabel
-	return chain.Run(ctx, o.exec, op, func(ctx context.Context, _ chain.Peer) (T, error) {
-		return fn(ctx, batch.WithContext(ctx))
-	}, queryOptions...)
-}
-
-// ExecuteBatch executes a batch, atomically by default.
-func (o *Client) ExecuteBatch(batch *gocql.Batch) error {
-	_, err := runBatch(o, batch, func(ctx context.Context, b *gocql.Batch) (struct{}, error) {
-		return struct{}{}, o.session.ExecuteBatch(b)
-	})
-	return err
-}
-
-// ExecuteBatchCAS executes a batch as a light-weight transaction, returning
-// whether it was applied and the result iterator (nil when rejected).
-func (o *Client) ExecuteBatchCAS(batch *gocql.Batch, dest ...any) (applied bool, iter *gocql.Iter, err error) {
-	_, err = runBatch(o, batch, func(ctx context.Context, b *gocql.Batch) (struct{}, error) {
-		applied, iter, err = o.session.ExecuteBatchCAS(b, dest...)
-		return struct{}{}, err
-	})
-	return applied, iter, err
-}
-
-// MapExecuteBatchCAS executes a batch as a light-weight transaction, scanning
-// the first row into dest. It returns the result iterator (nil when
-// rejected); the applied flag lands in dest as gocql's own method does.
-func (o *Client) MapExecuteBatchCAS(batch *gocql.Batch, dest map[string]any) (applied bool, iter *gocql.Iter, err error) {
-	_, err = runBatch(o, batch, func(ctx context.Context, b *gocql.Batch) (struct{}, error) {
-		applied, iter, err = o.session.MapExecuteBatchCAS(b, dest)
-		return struct{}{}, err
-	})
-	return applied, iter, err
 }

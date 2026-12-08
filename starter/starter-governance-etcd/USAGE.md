@@ -8,10 +8,12 @@ claim below is verified against the starter source (`starter.go`,
 [`cloud/governance/capability/source`](../../cloud/governance/capability/source),
 and the runnable, self-asserting [example](example).
 
-**Activation**: any `source.etcd.*` property arms the conditional module
-(`gs.OnProperty` is a **prefix** check), and one
-`source.Source[loadbalance.Settings]` bean is registered. A blank import with no
-such property registers nothing.
+**Activation**: any `spring.governance.source` property arms the conditional
+module (`gs.OnProperty` is a **prefix** check). The `backend` entry then
+arbitrates which imported source starter owns the block; when it is `etcd`,
+one `source.Source[T]` bean is registered per root listed in the
+`spring.governance.source.key` table. A blank import with no such property
+registers nothing.
 
 ---
 
@@ -23,11 +25,18 @@ hot-reload live.
 **conf/app.properties** — the whole bootstrap surface:
 
 ```properties
-source.etcd.endpoints=127.0.0.1:2379
-source.etcd.key=/app/governance.yaml
+spring.governance.source.backend=etcd
+spring.governance.source.endpoints=127.0.0.1:2379
+spring.governance.source.app-name=demo
 ```
 
-**The selection document** (seed it before startup):
+The transport block is shared by every root. Each root's document key defaults
+to `/<app-name>/governance/<root>.yaml`; an explicit `key.<root>` entry
+overrides it. A root whose derived key has no document stays unconfigured; an
+explicitly configured key that is missing fails startup.
+
+**The selection document** (seed `/demo/governance/loadbalance.yaml` before
+startup):
 
 ```yaml
 balancer: round_robin
@@ -56,9 +65,9 @@ fmt.Println(chain.Selection().Balancer) // round_robin, then least_conn after th
 
 ```bash
 docker compose up -d
-etcdctl put /app/governance.yaml "$(cat governance.yaml)"   # seed BEFORE the app starts
+etcdctl put /demo/governance/loadbalance.yaml "$(cat loadbalance.yaml)"   # seed BEFORE the app starts
 go run .
-etcdctl put /app/governance.yaml 'balancer: least_conn'
+etcdctl put /demo/governance/loadbalance.yaml 'balancer: least_conn'
 # no restart: the next Pick resolves least_conn
 ```
 
@@ -94,14 +103,19 @@ Deliveries are serialized and forward-only. The center trusts both guarantees.
 
 ```
 import starter-governance-etcd
-  └─ gs.Module(gs.OnProperty("source.etcd"))
-        ├─ bind ${source.etcd.*} (endpoints and key are expr-required)
-        └─ Provide EtcdSource
-             .Init((*EtcdSource).Init)        ← opens the watch stream
-             .Destroy((*EtcdSource).Close)    ← cancels watch + closes client
-  ├─ NewEtcdSource: clientv3.New(...), initial Get (5s) seeds the snapshot
-  ├─ selection center wired: adopts Snapshot() during construction
-  └─ on SIGTERM: center Destroy → EtcdSource.Close()
+  └─ gs.Module(gs.OnProperty("spring.governance.source"))
+        ├─ bind ${spring.governance.source.backend}; another value ⇒ step aside
+        ├─ bind ${spring.governance.source} (endpoints are expr-required)
+        ├─ Provide etcdHub                ← one shared client for every root
+        │      .Destroy(etcdHub.Close)
+        └─ BindEach ${spring.governance.source.key}: root → key
+             └─ Provide EtcdSource[T] per root
+                  .Init((*EtcdSource[T]).Init)     ← opens that root's watch
+                  .Destroy((*EtcdSource[T]).Close) ← cancels the watch only
+  ├─ etcdHub: clientv3.New(...) shared by the sources
+  ├─ each EtcdSource: initial Get (5s) seeds its snapshot
+  ├─ each root's center wired: adopts Snapshot() during construction
+  └─ on SIGTERM: sources destroyed first (watches canceled), then the hub (client closed)
 ```
 
 ### 2.3 One publish, end to end
@@ -124,16 +138,23 @@ To configure nothing, publish a document with no keys (or `balancer: ""`).
 
 ## 3. Configuration Keys
 
-All keys live under `source.etcd` (exact match):
+The transport block lives under `spring.governance.source` (exact match):
 
 | Key | Default | Behavior | Misconfiguration |
 |-----|---------|----------|------------------|
+| `backend` | — (**required**) | must be `etcd`; any other value makes this starter step aside | missing → bind fails at startup |
 | `endpoints` | — (**required**) | one address or a comma-separated cluster list | empty → bind fails at startup |
-| `key` | — (**required**) | the KV key holding the document; also the format-inference source | empty → bind fails at startup |
+| `app-name` | `""` | application identity used to derive a root's default key | required when a root has no explicit entry |
 | `username` / `password` | `""` | etcd auth; empty means anonymous | wrong credentials → initial `Get` fails → startup error |
 | `dial-timeout` | `5s` | initial dial bound | too low → flaky startup on a slow cluster |
 | `tls.*` | off | shared starter-etcd TLS block | wrong CA/cert → dial or `Get` fails |
-| `format` | key extension, else `properties` | `yaml` / `json` / `properties` / `toml` | wrong-but-known format → parse error |
+| `format` | key extension, else `properties` | `yaml` / `json` / `properties` / `toml`; shared by all roots | wrong-but-known format → parse error |
+
+The locator table lives under `spring.governance.source.key` (exact match):
+
+| Key | Default | Behavior | Misconfiguration |
+|-----|---------|----------|------------------|
+| `loadbalance` / `timeoutretry` / `ratelimit` / `circuitbreaker` / `admission` / `fault` | `/<app-name>/governance/<root>.yaml` | etcd key holding that root's document; an entry overrides the derived key | unknown root name → wiring error; empty value → wiring error; no entries and no `app-name` → wiring error |
 
 ### Document shape
 
@@ -152,9 +173,13 @@ services:                      # per-service overrides, first match wins
         prefix: v2.
 ```
 
-There is no `spring.governance.*` wrapper and no "must carry a key" rule: keys
-the document omits keep their zero value, and a document that binds nothing
-configures nothing.
+There is no `spring.governance.*` wrapper and no "must carry a key" rule: the
+address in the `key` table already identifies the root, so the document's
+content is that root's own config — keys it omits keep their zero value, and a
+document that binds nothing configures nothing. Each root has its own document
+type (`loadbalance.Settings`, `resilience.TimeoutRetrySettings`,
+`resilience.RateLimitSettings`, `resilience.BreakerSettings`,
+`admission.Settings`, `fault.Document`) at its own key.
 
 ---
 
@@ -163,7 +188,7 @@ configures nothing.
 ### 4.1 Cold seed
 
 ```bash
-etcdctl put /app/governance.yaml "$(cat governance.yaml)"
+etcdctl put /demo/governance/loadbalance.yaml "$(cat governance.yaml)"
 go run .        # boots; the initial Get seeds the snapshot
 ```
 
@@ -171,7 +196,7 @@ go run .        # boots; the initial Get seeds the snapshot
 
 ```bash
 go run . &
-etcdctl put /app/governance.yaml 'balancer: least_conn'
+etcdctl put /demo/governance/loadbalance.yaml 'balancer: least_conn'
 ```
 
 No restart; the chain's next `Selection().Balancer` is `least_conn`.
@@ -179,7 +204,7 @@ No restart; the chain's next `Selection().Balancer` is `least_conn`.
 ### 4.3 Bad value keeps the last good snapshot
 
 ```bash
-etcdctl put /app/governance.yaml 'balancer: no_such_strategy'
+etcdctl put /demo/governance/loadbalance.yaml 'balancer: no_such_strategy'
 ```
 
 Expected: an Error log under `_app_governance_etcd`; the selection stays on the
@@ -191,7 +216,8 @@ one.
 
 | Drill | Expected |
 |-------|----------|
-| key absent before boot | `governance etcd source: key <key> is empty` |
+| explicitly configured key absent before boot | `governance etcd source: key <key> is empty` |
+| derived (app-name) key absent before boot | no error; that root stays unconfigured |
 | unparseable document | `source.Parse` error during construction |
 | etcd unreachable | `governance etcd source: get <key> failed` |
 
@@ -216,7 +242,7 @@ cd example && ./check.sh    # docker-gated: compose up etcd, run the self-assert
 | `/governance` shows `state: failed`, `seen != applied` | the last pushed version was rejected; the previous one still serves | Read `error`; fix the document and re-push |
 | Startup fails `key <key> is empty` | key not seeded before boot | seed the key first |
 | Startup fails `get <key> failed` | unreachable cluster or auth required without credentials | check `endpoints` / `username` / `password` |
-| Parse error on a key with no extension | format inference defaulted to `properties` | set `source.etcd.format` |
+| Parse error on a key with no extension | format inference defaulted to `properties` | set `spring.governance.source.format` |
 
 ---
 
@@ -224,15 +250,16 @@ cd example && ./check.sh    # docker-gated: compose up etcd, run the self-assert
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 6 groups (`endpoints`, `key`, auth, timeout, TLS, format) |
-| Required | 2 (`endpoints`, `key`) |
+| Config keys | 1 transport block (`backend`, endpoints, auth, timeout, TLS, format) + 1 locator table (`key.<root>`) |
+| Required | `backend`, `endpoints`, plus `app-name` or at least one `key.<root>` entry |
 | Quickstart external deps | 1 (etcd; compose file provided) |
-| "Watch out" entries | 2 (single logical key, no watch-gap surfacing) |
+| "Watch out" entries | 2 (one watch per configured root, no watch-gap surfacing) |
 
 Design suspects:
 
 - **No watch-gap surfacing.** A dropped/compacted watch or a rejected auth
   refresh produces no log or metric; DELETEs are silently ignored.
-- **One root per source.** This adapter feeds the selection root. A deployment
-  that wants etcd to drive several roots needs one source per root (one key
-  each), matching the "one root, one key" rule of the transport package.
+- **One source per root, one transport for all.** The adapter shares one etcd
+  client and opens one watch per configured root, matching the "one root, one
+  key" rule of the transport package. The number of watches equals the number of
+  roots named in the `key` table.

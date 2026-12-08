@@ -19,15 +19,20 @@ package StarterElasticsearch
 import (
 	"context"
 
-	"github.com/elastic/go-elasticsearch/v8/esapi"
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/governance"
+	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
+
+// accessTag is the static log tag for the elasticsearch access log. It is
+// registered here, at package init, because a tag must exist before the
+// framework's first property refresh — see [log.RegisterTag].
+var accessTag = log.RegisterAppTag("elasticsearch", "access")
 
 func init() {
 	// Component declares what this starter contributes.
@@ -81,14 +86,15 @@ func init() {
 // cluster fails fast rather than on first use; the probe is off by default, so a
 // cluster that is not up yet does not block startup.
 //
-// When in-process discovery applies (a service name is set and the process is not in mesh mode), the driver builds a by-name
-// loader against the discovery backend the entry's ${discovery} label names,
-// its current live endpoint snapshot is turned into "scheme://host:port" node
-// addresses, and those override c.Addresses. This read is the fail-fast probe
-// and the seed; the live feed is the connection pool DefaultDriver installs over
-// the same resolver, so cluster membership keeps following the naming service
-// (see pool.go). In mesh mode the sidecar owns discovery+LB, so the static
-// Addresses (or CloudID) are used unchanged. See Config.ServiceName.
+// When in-process discovery applies (a service name is set and the process is
+// not in mesh mode), the driver reads the discovery backend the entry's
+// ${discovery} label names and turns its endpoint snapshot into
+// "scheme://host:port" node addresses that override c.Addresses. This read is
+// the fail-fast probe and the library's seed; runtime endpoint selection is the
+// governed loadbalance chain the wrapper arms, so a retry lands on another node
+// and membership changes reach the wire without a restart (see [NewClient]). In
+// mesh mode the sidecar owns discovery+LB, so the static Addresses (or CloudID)
+// are used unchanged. See Config.ServiceName.
 //
 // The entry's ${discovery} label is bound directly on the config (there is no
 // family-wide fallback); the driver resolves the backend it names itself.
@@ -129,28 +135,4 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver,
 		}
 	}
 	return client, nil
-}
-
-// HealthCheck reports whether the Elasticsearch cluster is reachable by issuing
-// an Info request. It is a thin readiness probe suitable for wiring into a
-// health endpoint, and the single place an Elasticsearch liveness check is
-// defined. The probe goes straight to the raw client on purpose: a readiness
-// check must reflect the backend, not the wrapper. A context is always passed to
-// Info so the probe inherits cancellation and a deadline from its caller.
-func HealthCheck(ctx context.Context, client *Client) error {
-	res, err := client.Client.Info(client.Client.Info.WithContext(ctx))
-	if err != nil {
-		return err
-	}
-	return infoStatus(res)
-}
-
-// infoStatus closes an Info response body and turns its HTTP status into an
-// error, so the startup probe and the readiness probe read the same way.
-func infoStatus(res *esapi.Response) error {
-	defer func() { _ = res.Body.Close() }()
-	if res.IsError() {
-		return errutil.Explain(nil, "elasticsearch: info returned %s", res.Status())
-	}
-	return nil
 }

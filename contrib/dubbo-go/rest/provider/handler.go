@@ -19,9 +19,14 @@ package main
 import (
 	"context"
 
+	dubbo "dubbo.apache.org/dubbo-go/v3"
+	"dubbo.apache.org/dubbo-go/v3/metrics"
+	"dubbo.apache.org/dubbo-go/v3/otel/trace"
 	"dubbo.apache.org/dubbo-go/v3/protocol/rest/config"
+	"dubbo.apache.org/dubbo-go/v3/registry"
 	"dubbo.apache.org/dubbo-go/v3/server"
 	greet "go-spring.org/dubbo-go/rest/idl"
+	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
 
@@ -80,20 +85,33 @@ func init() {
 }
 
 func init() {
-	// Provide a StarterDubbo.ServiceRegister bean that binds the GreetProvider
-	// to the Dubbo server. starter-dubbo's SimpleDubboServer depends only on this
-	// function type, so the concrete service is wired here without the server
-	// ever knowing about the greet interface.
-	//
-	// server.WithInterface(...) publishes the provider into etcd under the
-	// Java-style dotted interface name; the REST server exposes it at the
-	// URL layout registered above (`GET /greet?name=...`). Cross-language
-	// consumers do not need a Dubbo SDK — any HTTP client works.
-	StarterDubbo.RegisterService("greet",
-		func(svr *server.Server, hdlr *GreetProvider, opts ...server.ServiceOption) error {
-			opts = append([]server.ServiceOption{server.WithInterface(greet.GreetServiceInterface)}, opts...)
-			return svr.Register(hdlr, nil, opts...)
-		}, &GreetProvider{})
+	// The starter registers nothing; the application exports the server bean
+	// and gates it on the address, like every other gs.Server.
+	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.dubbo.server}"))).
+		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.dubbo.server.addr"))
+}
+
+// NewServer builds the server from ${spring.dubbo.server} and registers the
+// services on it. The registry and the observability backends are dubbo-go
+// native instance options: dubbo-go publishes com.example.GreetService into
+// etcd, serves Prometheus on :9090 and exports spans to the OTLP endpoint in
+// docker-compose.yml.
+func NewServer(cfg StarterDubbo.Config) (*StarterDubbo.Server, error) {
+	return StarterDubbo.NewServer(cfg, register,
+		dubbo.WithRegistry(registry.WithEtcdV3(), registry.WithAddress("127.0.0.1:2379")),
+		dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),
+			metrics.WithPort(9090), metrics.WithPath("/metrics")),
+		dubbo.WithTracing(trace.WithEnabled(), trace.WithOtlpGrpcExporter(), trace.WithEndpoint("127.0.0.1:4317"),
+			trace.WithInsecure(), trace.WithW3cPropagator(), trace.WithAlwaysMode(), trace.WithRatio(1.0)),
+	)
+}
+
+// register owns the application services. server.WithInterface publishes the
+// provider into etcd under the Java-style dotted interface name; the REST
+// server exposes it at the URL layout registered above (`GET /greet?name=...`).
+// Cross-language consumers do not need a Dubbo SDK, any HTTP client works.
+func register(svr *server.Server) error {
+	return svr.Register(&GreetProvider{}, nil, server.WithInterface(greet.GreetServiceInterface))
 }
 
 // GreetProvider implements the REST GreetService. dubbo-go reflects over its
@@ -103,7 +121,7 @@ type GreetProvider struct{}
 
 // Reference pins the bean id under which the RestServiceConfig above is
 // keyed. If this were omitted, dubbo-go would fall back to the Go struct
-// name ("GreetProvider"), which happens to match — but we make it explicit
+// name ("GreetProvider"), which happens to match, but we make it explicit
 // so the coupling is visible from a single place (greet.BeanName).
 func (s *GreetProvider) Reference() string {
 	return greet.BeanName

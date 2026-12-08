@@ -3,9 +3,9 @@ module go-spring.org/starter-config-k8s
 go 1.26.1
 
 require (
-	go-spring.org/starter-k8s v0.0.0
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
+	go-spring.org/starter-k8s v0.0.0
 	go-spring.org/stdlib v0.1.7
 	k8s.io/api v0.34.3
 	k8s.io/apimachinery v0.34.3
@@ -15,7 +15,6 @@ require (
 require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
-	github.com/google/pprof v0.0.0-20250317173921-a4b03ec1a45e // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/otel v1.45.0 // indirect
 	go.opentelemetry.io/otel/metric v1.45.0 // indirect

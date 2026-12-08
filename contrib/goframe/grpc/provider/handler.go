@@ -19,6 +19,8 @@ package main
 import (
 	"context"
 
+	etcdreg "github.com/gogf/gf/contrib/registry/etcd/v2"
+	"github.com/gogf/gf/v2/net/gsvc"
 	"go-spring.org/goframe/grpc/idl/echo"
 	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
@@ -26,17 +28,24 @@ import (
 )
 
 func init() {
-	// Provide the starter's ServiceRegister bean that binds the EchoServiceImpl
-	// onto the raw *grpc.Server via the generated echo.RegisterEchoServiceServer.
-	// Importing the starter package (goframegrpc) triggers its module init, which
-	// registers the grpcx server as a gs.Server; this bean is the only wiring the
-	// application supplies — the server lifecycle and log bridge live in the
-	// starter now (they used to be the deleted provider/server.go).
-	gs.Provide(func() StarterGoFrameGRPC.ServiceRegister {
-		return func(s grpc.ServiceRegistrar) {
-			echo.RegisterEchoServiceServer(s, &EchoServiceImpl{})
-		}
-	})
+	// The component registers nothing; the application exports the server bean
+	// and gates it on the address, like every other gs.Server. The etcd address
+	// is an application property: an empty value means no registration.
+	gs.Provide(NewServer,
+		gs.IndexArg(0, gs.TagArg("${spring.goframe.grpc.server}")),
+		gs.IndexArg(1, gs.TagArg("${spring.goframe.grpc.server.registry.etcd:=}")),
+	).Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.goframe.grpc.server.addr"))
+}
+
+// NewServer builds the server from ${spring.goframe.grpc.server}, registers the
+// example's service and, when an etcd address is set, installs the goframe
+// registry first: grpcx snapshots gsvc.GetRegistry() at construction and
+// publishes itself into it on Start.
+func NewServer(cfg StarterGoFrameGRPC.Config, etcdAddr string) (*StarterGoFrameGRPC.Server, error) {
+	if etcdAddr != "" {
+		gsvc.SetRegistry(etcdreg.New(etcdAddr))
+	}
+	return StarterGoFrameGRPC.NewServer(cfg, register)
 }
 
 // EchoServiceImpl implements the EchoService gRPC interface defined in
@@ -51,4 +60,10 @@ type EchoServiceImpl struct {
 // deterministic value to assert on.
 func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*echo.EchoResponse, error) {
 	return &echo.EchoResponse{Message: req.Message}, nil
+}
+
+// register binds EchoServiceImpl onto the raw *grpc.Server via the generated
+// echo.RegisterEchoServiceServer.
+func register(s grpc.ServiceRegistrar) {
+	echo.RegisterEchoServiceServer(s, &EchoServiceImpl{})
 }

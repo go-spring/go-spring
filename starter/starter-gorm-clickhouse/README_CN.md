@@ -28,13 +28,14 @@ import _ "go-spring.org/starter-gorm-clickhouse"
 在项目的[配置文件](example/conf/app.properties)中添加 gorm 配置，比如：
 
 ```properties
-spring.gorm.clickhouse.primary.user=default
-spring.gorm.clickhouse.primary.password=
-spring.gorm.clickhouse.primary.addr=127.0.0.1:9000
-spring.gorm.clickhouse.primary.db=default
+spring.gorm.primary.backend=clickhouse
+spring.gorm.primary.user=default
+spring.gorm.primary.password=
+spring.gorm.primary.addr=127.0.0.1:9000
+spring.gorm.primary.db=default
 ```
 
-前缀即方言，`spring.gorm.clickhouse.<name>` 下每个条目就是一个实例，无需 `backend` 判别字段。
+家族前缀表达能力：`backend=clickhouse` 的 `spring.gorm.<name>` 条目各对应一个实例。
 
 ### 3. 注入 gorm 实例
 
@@ -44,7 +45,7 @@ spring.gorm.clickhouse.primary.db=default
 import "go-spring.org/starter-gorm"
 
 type Service struct {
-    DB *gormcore.DB `autowire:"clickhouse.primary"` // 内嵌 *gorm.DB 的包装
+    DB *gormcore.DB `autowire:"primary"` // 内嵌 *gorm.DB 的包装
 }
 ```
 

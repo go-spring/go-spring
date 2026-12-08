@@ -88,10 +88,10 @@ self-hosted, open-source trace store the practical Go choices today are:
 ```
 contrib/observability/
 ├── idl/                       # shared Triple IDL + generated stubs (DO NOT EDIT the *.go)
-├── provider/                  # the GreetService provider (identical to dubbo-go/triple)
-│   └── conf/app.properties    # metrics :9090, OTLP → :4317, JSON logs → ../logs
-├── consumer/                  # discovers via etcd, calls, asserts, exits
-│   └── conf/app.properties    # metrics :9091, JSON logs → ../logs
+├── provider/                  # the GreetService provider (same shape as dubbo-go/triple): metrics :9090, OTLP → :4317
+│   └── conf/app.properties    # listen address + JSON logs → ../logs (metrics/tracing are code options)
+├── consumer/                  # builds its own dubbo-go client (metrics :9091, OTLP → :4317), discovers via etcd, calls, asserts, exits
+│   └── conf/app.properties    # HTTP server off + JSON logs → ../logs (metrics/tracing are code options)
 ├── stacks/
 │   ├── 1-classic/             # docker-compose + prometheus/promtail/grafana config
 │   ├── 2-collector/           # + otel-collector-config.yml
@@ -164,19 +164,19 @@ signals land in Elasticsearch (`logs-obs-demo`, `traces-obs-demo`,
 
 ## How the app stays unchanged
 
-The provider/consumer use **starter-dubbo's built-in observability**, driven
-entirely by `conf/app.properties` — no observability code in `main.go`:
+The provider/consumer turn on dubbo-go's observability with native
+`dubbo.WithMetrics` / `dubbo.WithTracing` instance options (in `NewServer` /
+`NewConsumer`, provider on `:9090`, consumer on `:9091`); only the log file comes
+from `conf/app.properties`:
+
+```go
+dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),
+    metrics.WithPort(9090), metrics.WithPath("/metrics")),
+dubbo.WithTracing(trace.WithEnabled(), trace.WithOtlpGrpcExporter(), trace.WithEndpoint("127.0.0.1:4317"),
+    trace.WithInsecure(), trace.WithW3cPropagator(), trace.WithAlwaysMode(), trace.WithRatio(1.0)),
+```
 
 ```properties
-# metrics — a Prometheus scrape endpoint, independent of the HTTP server
-spring.dubbo.metrics.enable=true
-spring.dubbo.metrics.port=9090
-
-# tracing — OTel spans over OTLP/gRPC to whoever owns :4317 in the chosen stack
-spring.dubbo.tracing.enable=true
-spring.dubbo.tracing.exporter=otlp-grpc
-spring.dubbo.tracing.endpoint=127.0.0.1:4317
-
 # logging — structured JSON to ../logs, tailed by Promtail (stack 1) or the
 # collector's filelog receiver (stacks 2/3/5)
 logging.logger.root.type=FileLogger

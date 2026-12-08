@@ -3,11 +3,14 @@
 [English](README.md) | [中文](README_CN.md)
 
 一个以 Go-Spring 方式驱动的 [go-kratos](https://github.com/go-kratos/kratos)
-`Greeter` 示例:`gs.Run()` 掌管生命周期,服务是一个 IoC bean,kratos WebSocket
-transport server(经
+`Greeter` 示例:`gs.Run()` 掌管生命周期,应用自己把 kratos WebSocket transport
+server(经
 [`github.com/tx7do/kratos-transport`](https://github.com/tx7do/kratos-transport),
-锁定 v1.3.1)由 [`starter-kratos/ws`](../../../starter/experimental/starter-kratos)
-starter 贡献,而非在 `main()` 里手工接线。
+锁定 v1.3.1)导出为绑定好 handler 的 `gs.Server` bean;server 生命周期放在
+[`starter-kratos/ws`](../../../starter/starter-kratos) 组件里 —— 它是一个不注册任何
+bean 的普通库,而非在 `main()` 里手工接线:本应用自己导出 `gs.Server`
+(`provider/handler.go`),通过传给 `NewServer` 的 `ServiceRegister` 绑定消息处理,
+并用 `kratos.Registrar` 原生接入 etcd 注册中心。
 
 与 HTTP、gRPC 两半不同,kratos-transport WebSocket 承载的是**应用自定义的帧消息,
 而不是 proto RPC**,并且其客户端**没有服务发现钩子**。因此 provider 启动时仍会
@@ -37,7 +40,7 @@ module,接线自己的 kratos transport,因此 import 其中一个绝不会拖�
 
 ```
 ws/
-├── provider/            gs.Run() + ServiceRegister bean(handler.go 把
+├── provider/            gs.Run() + 导出的 server bean(handler.go 把
 │   │                    message-type 1 绑定到 handler,而不是 proto RPC)
 │   └── conf/app.properties
 ├── consumer/            直连 dial 的 WebSocket 客户端(不走 etcd 发现)
@@ -78,11 +81,14 @@ kratos WebSocket server 从 `${spring.kratos.ws.server}` 前缀绑定(见
 | 键 | 默认值 | 含义 |
 | --- | --- | --- |
 | `spring.kratos.ws.server.name` | `kratos-ws` | 发布进 etcd 的服务名 |
-| `spring.kratos.ws.server.addr` | `0.0.0.0:9002` | WebSocket 监听地址 |
+| `spring.kratos.ws.server.addr` | `0.0.0.0:9002` | WebSocket 监听地址(必填,server bean 以它为开关) |
 | `spring.kratos.ws.server.path` | `/` | WebSocket 升级路径 |
-| `spring.kratos.ws.server.etcd.addr` | *(空)* | etcd 端点;空 = 不注册 |
+| `kratos.provider.registry.etcd` | `127.0.0.1:2379` | etcd 端点,由 provider 自行读取并传给 `kratos.Registrar`;空 = 直连,不注册 |
 
-HTTP / gRPC 的可观测(tracing/metrics)让路给
-[`starter-otel`](../../../starter/starter-otel)。WebSocket 在此处**有意**不做
-埋点:kratos-transport 的 WS server 没有可挂载的中间件链,因此在应用层自行接入
+etcd 注册同样归应用:`handler.go` 依据 `kratos.provider.registry.etcd` 构造
+`kratos.Registrar(etcd.New(cli))`,作为 `kratos.Option` 传给 `NewServer`。
+
+HTTP / gRPC 的可观测(tracing/metrics)未由 `starter-kratos` 接线(它不装任何
+中间件)。WebSocket 在此处**有意**不做埋点:kratos-transport 的 WS server 没有可挂载
+的中间件链,因此在应用层自行接入
 tracer 之前,该 transport 是一个盲点。

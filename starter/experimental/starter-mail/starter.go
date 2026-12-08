@@ -150,7 +150,7 @@ func newMailer(ctx *gs.ContextProvider, name string, c Config, runtime *governan
 	// otherwise, never a graceful downgrade.
 	raw := NewRawMailer(client, c.From)
 	guard := NewGuardMailer(raw, name, c.Host, c.TimeoutRetry, runtime)
-	return &Mailer{Client: client, from: c.From, InnerMailer: NewObsMailer(guard)}, nil
+	return &Mailer{Client: client, from: c.From, chain: NewObsMailer(guard)}, nil
 }
 
 // parseAuthType maps the config string onto a go-mail SMTP auth mechanism.

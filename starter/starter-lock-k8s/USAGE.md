@@ -199,7 +199,7 @@ All keys live under `spring.lock.<name>` (exact-match, no relaxed forms).
 |-----|------|---------|-------------------------|------------------------------|
 | `backend` | string | — | **Required.** Must be `k8s`; it is how this starter claims the instance. | Any other value (or missing) is not claimed here. |
 | `namespace` | string | `default` | Namespace the Lease objects live in; the ServiceAccount needs lease RBAC there. | Missing RBAC → API errors on first acquire (boot still succeeds — client build does not talk to leases). |
-| `kubeconfig` | string | — | Out-of-cluster kubeconfig path; empty uses the in-cluster ServiceAccount config. | Empty outside a cluster → boot fails `in-cluster config (set kubeconfig when running outside a cluster)`. |
+| `kubeconfig` | string | — | Out-of-cluster kubeconfig path; empty uses the in-cluster ServiceAccount config. | Empty outside a cluster → boot fails `load in-cluster config failed (set kubeconfig when running outside a cluster)`. |
 | `key-prefix` | string | — | Prepended to each lock key to form the Lease name. Result must be a valid DNS-1123 subdomain. | Invalid name (underscores, uppercase) → Lease create/update rejected at acquire time. |
 
 ⚠ There are **no timing keys at all**: TTL/renew/retry ride per-acquisition `lock.Option` values

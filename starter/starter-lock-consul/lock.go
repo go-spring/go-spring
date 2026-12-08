@@ -36,7 +36,7 @@ import (
 // the entire starter at boot.
 const (
 	minSessionTTL = 10 * time.Second
-	maxSessionTTL = 86400 * time.Second
+	maxSessionTTL = 24 * time.Hour
 
 	// tryWaitTime bounds a single non-blocking TryAcquire round-trip. Consul's
 	// LockTryOnce still needs a wait window in which to observe contention;
@@ -49,10 +49,12 @@ const (
 // out per-acquisition *api.Lock handles that each own their own consul session,
 // so cancelling one handle never affects another.
 type consulLocker struct {
-	client    *StarterConsul.Client
-	keyPrefix string
-	defaults  lock.DefaultOptions
-	closeOnce sync.Once
+	client           *StarterConsul.Client
+	keyPrefix        string
+	monitorRetries   int
+	monitorRetryTime time.Duration
+	defaults         lock.DefaultOptions
+	closeOnce        sync.Once
 }
 
 // newConsulLocker builds a locker plus its api.Client from a bound Config,
@@ -74,33 +76,38 @@ func newConsulLocker(ctx *gs.ContextProvider, c Config) (*consulLocker, error) {
 		return nil, errutil.Explain(err, "lock-consul: create client for %s failed", c.Address)
 	}
 
-	if c.Ping {
-		// Fail-fast readiness probe: one catalog listing proves the token and
-		// TLS material work, so a bad configuration surfaces at boot instead of
-		// on the first Acquire. The probe honors the ctx it is given; the
-		// budget is this instance's own `ping-timeout`.
-		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
-		defer cancel()
-		if err := cli.Probe(pctx); err != nil {
-			log.Error(ctx.Context, log.TagAppDef, err, "lock-consul: startup probe failed", log.String("address", c.Address))
-			return nil, err
-		}
-	}
-
 	kp := c.KeyPrefix
 	if kp == "" {
 		kp = "lock/"
 	}
-	log.Info(ctx.Context, log.TagAppDef, "create consul locker success", log.String("address", c.Address))
-	return &consulLocker{
-		client:    cli,
-		keyPrefix: kp,
+
+	l := &consulLocker{
+		client:           cli,
+		keyPrefix:        kp,
+		monitorRetries:   c.MonitorRetries,
+		monitorRetryTime: c.MonitorRetryTime,
 		// Consul manages session renewal internally and blocks in its own acquire
 		// loop, so only TTL is a meaningful starter-level default here. The
 		// consul [10s, 86400s] floor is applied per acquisition in buildLock, so
 		// both the starter default and a per-call WithTTL get clamped the same way.
 		defaults: lock.DefaultOptions{TTL: c.TTL},
-	}, nil
+	}
+
+	if c.Ping {
+		// The shared connectivity check: one catalog read. It proves the agent is
+		// reachable and the token is valid; whether the token may lock is
+		// authorization, which surfaces on first use — the example smoke covers
+		// the real lock path. The budget is this instance's own `ping-timeout`.
+		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
+		defer cancel()
+		if err := cli.Probe(pctx); err != nil {
+			log.Error(ctx.Context, log.TagAppDef, err, "lock-consul: startup probe failed", log.String("address", c.Address))
+			return nil, errutil.Explain(err, "lock-consul: startup probe failed: %s", c.Address)
+		}
+	}
+
+	log.Info(ctx.Context, log.TagAppDef, "create consul locker success", log.String("address", c.Address))
+	return l, nil
 }
 
 // Acquire blocks until the lock is held, ctx is done, or the backend returns a
@@ -128,7 +135,7 @@ func (l *consulLocker) Acquire(ctx context.Context, key string, opts ...lock.Opt
 		}
 		return nil, errutil.Explain(nil, "lock-consul: acquire %s returned no leader channel", key)
 	}
-	return newConsulLock(al, l.keyPrefix+key, o.Token, leaderCh), nil
+	return newConsulLock(al, key, o.Token, leaderCh), nil
 }
 
 // TryAcquire makes a single non-blocking attempt. ok=false with nil error is
@@ -160,7 +167,7 @@ func (l *consulLocker) TryAcquire(ctx context.Context, key string, opts ...lock.
 		}
 		return nil, false, nil
 	}
-	return newConsulLock(al, l.keyPrefix+key, o.Token, leaderCh), true, nil
+	return newConsulLock(al, key, o.Token, leaderCh), true, nil
 }
 
 // Close is idempotent. The api.Client has no Close method; held handles keep
@@ -173,28 +180,29 @@ func (l *consulLocker) Close() error {
 
 // buildLock constructs a per-acquisition *api.Lock with the shared client. The
 // tryOnce flag switches between blocking and single-shot semantics.
+//
+// It rejects a disabled auto-renew: api.Lock always starts session.RenewPeriodic,
+// so a caller asking for an unrenewed lease (RenewInterval < 0) would silently
+// get the opposite behavior.
 func (l *consulLocker) buildLock(ctx context.Context, key string, o lock.Options, tryOnce bool) (*api.Lock, error) {
+	if o.RenewInterval < 0 {
+		return nil, errutil.Explain(nil,
+			"lock-consul: disabling auto-renew is not supported; consul renews the session at TTL/2")
+	}
 	// o.TTL is already resolved (per-call WithTTL > starter default > package
 	// default) by lock.Resolve. Clamp into consul's accepted [10s, 86400s] window
 	// so neither a sub-floor per-call TTL nor the 30s package default is rejected.
-	ttl := o.TTL
-	if ttl < minSessionTTL {
-		ttl = minSessionTTL
-	}
-	if ttl > maxSessionTTL {
-		ttl = maxSessionTTL
-	}
-	sessionTTL := fmt.Sprintf("%ds", int(ttl.Round(time.Second).Seconds()))
-
-	opts := &api.LockOptions{
-		Key:          l.keyPrefix + key,
-		Value:        []byte(o.Token),
-		SessionTTL:   sessionTTL,
-		SessionName:  "go-spring/lock",
-		LockTryOnce:  tryOnce,
-		LockWaitTime: tryWaitTime,
-	}
-	al, err := l.client.NewLock(ctx, opts)
+	ttl := max(minSessionTTL, min(o.TTL, maxSessionTTL))
+	al, err := l.client.NewLock(ctx, &api.LockOptions{
+		Key:              l.keyPrefix + key,
+		Value:            []byte(o.Token),
+		SessionTTL:       fmt.Sprintf("%ds", int(ttl.Round(time.Second).Seconds())),
+		SessionName:      "go-spring/lock",
+		LockTryOnce:      tryOnce,
+		LockWaitTime:     tryWaitTime,
+		MonitorRetries:   l.monitorRetries,
+		MonitorRetryTime: l.monitorRetryTime,
+	})
 	if err != nil {
 		return nil, errutil.Explain(err, "lock-consul: LockOpts for %s failed", key)
 	}
@@ -227,7 +235,19 @@ type consulLock struct {
 }
 
 func newConsulLock(al *api.Lock, key, token string, leaderCh <-chan struct{}) *consulLock {
-	return &consulLock{al: al, key: key, token: token, leaderCh: leaderCh}
+	h := &consulLock{al: al, key: key, token: token, leaderCh: leaderCh}
+	// A closed leaderCh means the lock is no longer held (or a monitor error
+	// says we cannot know). Release the handle either way: leaving a
+	// still-renewed session behind after Lost() fired would hold the lock
+	// forever while the caller has already abandoned the critical section.
+	go func() {
+		<-leaderCh
+		if err := h.release(); err != nil {
+			log.Warn(context.Background(), log.TagAppDef, "lock-consul: release after loss failed",
+				log.String("key", key), log.Err(err))
+		}
+	}()
+	return h
 }
 
 func (h *consulLock) Key() string           { return h.key }
@@ -238,7 +258,14 @@ func (h *consulLock) Lost() <-chan struct{} { return h.leaderCh }
 // second call returns nil, and api.ErrLockNotHeld is treated as a benign
 // "already released" signal rather than surfaced as [lock.ErrNotHeld], because
 // consul cannot distinguish "we released it" from "somebody else did".
-func (h *consulLock) Unlock(_ context.Context) error {
+func (h *consulLock) Unlock(_ context.Context) error { return h.release() }
+
+// release is the once-only unlock shared by the caller and the lost-lock
+// watcher.
+func (h *consulLock) release() error {
+	if h.al == nil { // bare test handles carry no SDK lock
+		return nil
+	}
 	var out error
 	h.once.Do(func() {
 		if err := h.al.Unlock(); err != nil && !errors.Is(err, api.ErrLockNotHeld) {

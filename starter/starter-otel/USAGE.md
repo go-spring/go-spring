@@ -55,7 +55,7 @@ import (
 
     "go-spring.org/spring/gs"
     _ "go-spring.org/starter-actuator"
-    _ "go-spring.org/starter-echo"
+    StarterEcho "go-spring.org/starter-echo"
     _ "go-spring.org/starter-otel"
 )
 
@@ -102,16 +102,23 @@ import (
     "github.com/labstack/echo/v4"
     "go-spring.org/spring/gs"
 
-    "go-spring.org/starter-echo"
+    StarterEcho "go-spring.org/starter-echo"
 )
 
 func init() {
-    gs.Provide(func() StarterEcho.RouterRegister {
-        return func(e *echo.Echo) {
-            e.GET("/hello/:name", func(c echo.Context) error {
-                return c.JSON(http.StatusOK, map[string]string{"msg": "hi " + c.Param("name")})
-            })
-        }
+    gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
+        Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.echo.server.addr"))
+}
+
+// NewServer builds the echo server from ${spring.echo.server} and mounts routes.
+func NewServer(cfg StarterEcho.Config) (*StarterEcho.Server, error) {
+    return StarterEcho.NewServer(cfg, routes)
+}
+
+// routes owns the whole engine: application middleware first, then routes.
+func routes(e *echo.Echo) {
+    e.GET("/hello/:name", func(c echo.Context) error {
+        return c.JSON(http.StatusOK, map[string]string{"msg": "hi " + c.Param("name")})
     })
 }
 ```
@@ -258,7 +265,7 @@ every registered stopper (gs/stopper.go:26-30, 86-100). Registered here: `otel-t
 
 `GET /hello/world` against the §1 project:
 
-1. echo's Tracing middleware extracts the inbound `traceparent` (or starts a fresh trace) using the
+1. the application's echo tracing middleware (added in its routes, since starter-echo ships none) extracts the inbound `traceparent` (or starts a fresh trace) using the
    global propagator installed by setupTrace — `propagation.TraceContext{}` + `Baggage{}` for
    `w3c` (trace/provider.go:80-84).
 2. The sampler decides: `sampler-ratio` maps to `ParentBased(Always|Ratio|Never)` (§3), so with an

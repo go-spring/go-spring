@@ -175,11 +175,9 @@ go-spring 是完整、开箱即用的生态(不接任何公司扩展也能独立
 - 「go-spring 自研 X」需论证该领域没有可用的成熟件;成熟组件久经验证的边界(方言 / 并发 / 锁)自研要重付学费。
 - 云原生取舍:注册中心只做注册、不解析是可接受的(不必为 etcd / consul / nacos / zk 补 Discovery 后端);gRPC / thrift 协议建设不追求完善,倾向依赖成熟框架(dubbo-go、kitex 等自带完整 RPC 生态)(2026-08-11)。
 - **框架自带治理生态的组件不接 go-spring 治理**(2026-09-12)。判据 = 该组件是否自带一套治理 / 观测生态(接入会重复或打架);看对应 starter 是否暴露框架自己的 observer / registry / middleware / filter 配置块。
-  - **不接**(自带治理生态):dubbo、trpc、kitex、hertz、kratos、go-zero、goframe。
-  - **接**(薄封装,框架侧无治理层):gin、echo、grpc、thrift、http-server、websocket。
-  - 别再提议给 dubbo 入站侧、或给 trpc / kitex / hertz / kratos / go-zero / goframe 接治理。
-  - 边界:本决策只约束「还要不要往里加」,**不追溯已有的**——dubbo 出站 timeout/retries 桥接是已做完且有测试的既有事实,保留;`fault` 在这些组件上的既有接入同理(2026-09-12)。
-  - `starter-websocket-gorilla` 只提供 WebSocket 升级能力（以及原始 `*websocket.Upgrader`）、不拥有 server,升级请求走应用自己选的 HTTP 服务器。
+  - **所有 web / RPC 框架的 server 自 2026-12-08 起都是纯库**(gin、echo、hertz、dubbo、kitex、go-zero、trpc、goframe、kratos、grpc、thrift):`NewServer(cfg, register, 原生 option...)` 用 addr 加该框架的传输层参数构造一个 `gs.Server`,仅此而已——没有中间件、没有 tracing/metrics/访问日志桥接、没有日志桥、没有 health 路由、没有治理、没有注册中心接线、没有 `enabled`。应用自己导出 server,通过传入的 register 拥有原生句柄,注册中心与可观测用各框架自己的 option 配。只有 `http-server` 还带中间件套件。
+  - 别再提议往这些库里加治理、注册 seam 或中间件。dubbo 原有的出站 timeout/retries 桥接、`fault` 过滤器与 consumer 封装已于 2026-12-08 随 client 侧一起删除,勿恢复。
+  - WebSocket 不设 go-spring 能力层(2026-12-08):`cloud/websocket` 与 gorilla/coder 两个 starter 已删除。中立的 `Conn` 是漏的(没有 ping/pong、close code、读上限),上面也没有长出任何东西(无治理、无 server);从配置建一个 upgrader 用几行 `gs.Provide` 即可。应用直接用库本身。框架自带的传输(`starter-goframe/ws`、`starter-kratos/ws`)保留。
 
 ### 6.6 稳定性五件套
 

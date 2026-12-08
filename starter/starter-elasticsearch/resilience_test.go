@@ -40,6 +40,40 @@ func (m *mockRT) RoundTrip(*http.Request) (*http.Response, error) {
 	return &http.Response{StatusCode: m.status, Body: io.NopCloser(strings.NewReader(""))}, nil
 }
 
+// markRT records that it was reached, then delegates down.
+type markRT struct {
+	inner http.RoundTripper
+	hit   *bool
+}
+
+func (m markRT) RoundTrip(r *http.Request) (*http.Response, error) {
+	*m.hit = true
+	return m.inner.RoundTrip(r)
+}
+
+// TestTransportWrapperApplies pins the client-level hook: a wrapper installed
+// with SetTransportWrapper becomes the stack swapped into dyn, and it delegates
+// down to the stack it was handed.
+func TestTransportWrapperApplies(t *testing.T) {
+	base := &mockRT{status: http.StatusOK}
+	dyn := newDynamicTransport()
+	c := &Client{transport: base, dyn: dyn}
+
+	hit := false
+	c.SetTransportWrapper(func(head http.RoundTripper) http.RoundTripper {
+		return markRT{inner: head, hit: &hit}
+	})
+
+	req, _ := http.NewRequest(http.MethodGet, "http://es.internal/x", nil)
+	resp, err := dyn.RoundTrip(req)
+	if err != nil {
+		t.Fatalf("round trip: %v", err)
+	}
+	if resp.StatusCode != http.StatusOK || !hit {
+		t.Fatalf("wrapper not applied: status=%d hit=%v", resp.StatusCode, hit)
+	}
+}
+
 // TestDynamicTransportSwapDifferentTypes is the regression test for the
 // resilience wiring panic: dynamicTransport used to back its slot with an
 // atomic.Value, which panics when two distinct concrete types are stored in a

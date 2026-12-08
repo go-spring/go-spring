@@ -81,15 +81,15 @@ func TestComponentAccumulates(t *testing.T) {
 
 // A concrete-component prefix carries no backend.
 func TestComponentConcretePrefix(t *testing.T) {
-	starter.Component("gorm-mysql-test",
-		starter.Kind("gorm-mysql"),
-		starter.Claims("${spring.gorm.mysql}", ""),
+	starter.Component("widget-store-test",
+		starter.Kind("widget"),
+		starter.Claims("${spring.widget.store}", ""),
 		starter.Config[testConfig](),
 	)
 
-	c := find(t, "gorm-mysql-test")
+	c := find(t, "widget-store-test")
 	require.Slice(t, c.Claims).Equal([]starter.Claim{
-		{Prefix: "${spring.gorm.mysql}", Backend: ""},
+		{Prefix: "${spring.widget.store}", Backend: ""},
 	})
 }
 

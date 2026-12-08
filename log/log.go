@@ -208,6 +208,16 @@ func Record(ctx context.Context, level Level, tag *Tag, skip int, fields ...Fiel
 	}
 }
 
+// RecordAt logs fields at level for the given tag with explicit caller
+// coordinates. Unlike [Record], which derives file/line from a frame-skip
+// count, it is the seam for adapters whose source library has already resolved
+// the caller (zap/logrus `Entry.Caller`, zerolog's parsed caller field).
+func RecordAt(ctx context.Context, level Level, tag *Tag, file string, line int, fields ...Field) {
+	if l := getLogger(tag); l.GetLevel().Enable(level) {
+		appendEvent(ctx, level, tag.tag, l, file, line, fields...)
+	}
+}
+
 // record performs the actual logging logic after level checking and builds the
 // entry's [error, msg, fields...] sequence.
 func record(ctx context.Context, level Level, tag string, logger Logger, skip int, msg string, err error, fields []Field) {
@@ -266,10 +276,10 @@ func appendEntry(ctx context.Context, level Level, tag string, logger Logger,
 	logger.Append(e)
 }
 
-// appendEvent builds one Event from fields the caller already ordered (Record
-// and the slog/logr adapters) and hands it to logger. file/line are the
-// caller's coordinates: record walks the stack, an adapter already holds the
-// caller pc.
+// appendEvent builds one Event from fields the caller already ordered (Record,
+// RecordAt and the slog handler) and hands it to logger. file/line are the
+// caller's coordinates: record walks the stack, an adapter already holds
+// them.
 func appendEvent(ctx context.Context, level Level, tag string, logger Logger, file string, line int, fields ...Field) {
 	e := getEvent()
 	if len(fields) <= len(e.inline) {

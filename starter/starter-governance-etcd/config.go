@@ -22,28 +22,76 @@ import (
 	StarterEtcd "go-spring.org/starter-etcd"
 )
 
-// governanceEtcdConfig binds ${source.etcd.*}.
-type governanceEtcdConfig struct {
+// locators is the fixed root→key table. It is a struct, not a map, so the
+// allowed root names are statically readable by gs-schema; an empty value means
+// that root's document is not configured and its default source stays armed.
+type locators struct {
+	// Loadbalance is the key holding the selection document (loadbalance.Settings).
+	Loadbalance string `value:"${loadbalance:=}"`
+
+	// TimeoutRetry is the key holding the timeout/retry document
+	// (resilience.TimeoutRetrySettings).
+	TimeoutRetry string `value:"${timeoutretry:=}"`
+
+	// RateLimit is the key holding the rate-limit document
+	// (resilience.RateLimitSettings).
+	RateLimit string `value:"${ratelimit:=}"`
+
+	// CircuitBreaker is the key holding the circuit-breaker document
+	// (resilience.BreakerSettings).
+	CircuitBreaker string `value:"${circuitbreaker:=}"`
+
+	// Admission is the key holding the inbound admission document
+	// (admission.Settings).
+	Admission string `value:"${admission:=}"`
+
+	// Fault is the key holding the fault-injection document (fault.Document).
+	Fault string `value:"${fault:=}"`
+}
+
+// transportConfig binds ${spring.governance.source}: which backend serves the
+// governance documents, etcd's connection block, and one document address per
+// root. There is ONE transport per process — but not necessarily one document.
+type transportConfig struct {
+	// Backend is the arbiter: more than one source starter may be imported, and
+	// only the named one binds (and therefore validates) the rest of the block.
+	Backend string `value:"${backend}" expr:"$ != ''"`
+
+	// AppName is the application identity used to derive a root's document
+	// location when that root has no explicit entry: /<app-name>/governance/
+	// <root>.yaml. It is required only when at least one root is defaulted; an
+	// explicit `key.<root>` entry always wins.
+	AppName string `value:"${app-name:=}"`
+
 	// Settings carries endpoints / username / password / dial-timeout / tls.*,
 	// bound flat beside the source's own keys.
 	StarterEtcd.Settings
 
-	// Key is the etcd key holding the rules document.
-	Key string `value:"${key}" expr:"$ != ''"`
-
-	// Format overrides document-format detection; by default it is inferred
-	// from the key's extension, else properties.
+	// Format overrides document-format detection for every root; by default it
+	// is inferred from each key's extension, else properties.
 	Format string `value:"${format:=}"`
+
+	// Key addresses each root's document. The table name states what the
+	// values are, so a different backend contributes its own table.
+	Key locators `value:"${key:=}"`
 }
 
-// sourceFormat resolves the rule document format: an explicit format wins, else
-// the name's extension, else properties.
-func sourceFormat(explicit, name string) string {
+// defaultKey derives a root's document key from the application identity. Only
+// a root without an explicit `key.<root>` entry reaches this path; a missing
+// document at the derived key leaves the root unconfigured instead of failing
+// startup.
+func defaultKey(app, root string) string {
+	return "/" + app + "/governance/" + root + ".yaml"
+}
+
+// sourceFormat resolves one rule document's format: an explicit format wins,
+// else the key's extension, else properties.
+func sourceFormat(explicit, key string) string {
 	if explicit != "" {
 		return explicit
 	}
-	if i := strings.LastIndexByte(name, '.'); i >= 0 {
-		if ext := name[i+1:]; ext != "" {
+	if i := strings.LastIndexByte(key, '.'); i >= 0 {
+		if ext := key[i+1:]; ext != "" {
 			return ext
 		}
 	}

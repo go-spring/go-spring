@@ -7,8 +7,6 @@ require (
 	github.com/labstack/echo/v4 v4.13.4
 	go-spring.org/cloud v0.0.0
 	go-spring.org/spring v1.3.4
-	go-spring.org/starter-echo v0.0.0
-	go-spring.org/starter-gin v0.0.0
 	go-spring.org/starter-http-server v0.0.0
 	go-spring.org/starter-luohua v0.0.0
 	go-spring.org/stdlib v0.1.7
@@ -23,10 +21,7 @@ require (
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/cloudwego/base64x v0.1.7 // indirect
 	github.com/expr-lang/expr v1.17.8 // indirect
-	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.13 // indirect
-	github.com/gin-contrib/cors v1.7.7 // indirect
-	github.com/gin-contrib/gzip v1.2.6 // indirect
 	github.com/gin-contrib/sse v1.1.1 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
@@ -71,9 +66,9 @@ require (
 	golang.org/x/crypto v0.55.0 // indirect
 	golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f // indirect
 	golang.org/x/net v0.58.0 // indirect
+	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/sys v0.47.0 // indirect
 	golang.org/x/text v0.41.0 // indirect
-	golang.org/x/time v0.14.0 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
@@ -83,8 +78,6 @@ replace (
 	go-spring.org/gs-mock => ../../../gs/gs-mock
 	go-spring.org/log => ../../../log
 	go-spring.org/spring => ../../../spring
-	go-spring.org/starter-echo => ../../starter-echo
-	go-spring.org/starter-gin => ../../starter-gin
 	go-spring.org/starter-http-server => ../../starter-http-server
 	go-spring.org/starter-luohua => ..
 	go-spring.org/starter-otel => ../../starter-otel

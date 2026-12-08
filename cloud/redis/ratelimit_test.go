@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/matcher"
@@ -96,6 +97,21 @@ func TestOverLimitCacheServesDenialsFromMemory(t *testing.T) {
 	ok, _ := lim.Allow(context.Background(), pol, 1)
 	assert.That(t, ok).False() // ...but the warm denial still stands
 	assert.Number(t, stub.calls).Equal(1)
+}
+
+// TestValidateRefusesQueueing pins the capability check: the atomic script is a
+// token bucket and cannot wait, so a policy that asks to queue is rejected at
+// document-apply time instead of being silently served as an immediate reject.
+func TestValidateRefusesQueueing(t *testing.T) {
+	stub := &stubTerm{reply: 1}
+	c := NewClient(testRuntime(), ClientConfig{System: "redis", Service: "redis:test"}, stub)
+	p, err := NewRateLimitProvider(lazyClient{c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	assert.Error(t, p.Validate(TokenBucketLimiter, ratelimit.Policy{RateLimit: 1})).Nil()
+	assert.Error(t, p.Validate(TokenBucketLimiter, ratelimit.Policy{RateLimit: 1, MaxWait: time.Second})).NotNil()
+	assert.Error(t, p.Validate(TokenBucketLimiter, ratelimit.Policy{RateLimit: 1, WarmUp: time.Second})).NotNil()
 }
 
 // TestAllowBypassesStoreWithoutBudget pins the two pass-through arms: a policy
@@ -193,6 +209,10 @@ type settableProvider struct {
 func (s *settableProvider) Algorithms() []string { return s.kinds }
 func (s *settableProvider) New(algorithm, scope string) (ratelimit.Limiter, error) {
 	return s.p.New(algorithm, scope)
+}
+
+func (s *settableProvider) Validate(algorithm string, p ratelimit.Policy) error {
+	return s.p.Validate(algorithm, p)
 }
 
 // TestStoreDoesNotLimitItself pins the re-entrancy exclusion: the store rides

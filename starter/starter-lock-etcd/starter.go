@@ -27,6 +27,9 @@
 package StarterLockEtcd
 
 import (
+	"context"
+
+	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/lock"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -41,6 +44,7 @@ func init() {
 		starter.Claims("${spring.lock}", "etcd"),
 		starter.Config[Config](),
 	)
+
 	// Register one etcd-backed Locker per instance whose `backend` names this
 	// starter. conf.BindByBackend scans the instances table first and binds
 	// ONLY the claimed subtrees, so another backend's entry is never validated
@@ -54,19 +58,35 @@ func init() {
 		for name, one := range claimed {
 			r.Provide(newLocker, gs.IndexArg(1, gs.ValueArg(one))).
 				Name(name).
-				Destroy(destroyLocker).
+				Export(gs.As[lock.Locker]()).
+				Destroy((*lockerBean).Close).
 				Caller(1)
+
+			// Contribute a health indicator for this instance unless the user
+			// disabled it (health=false). It injects the bean registered above by
+			// name and runs the same Status check as the startup probe.
+			if one.Health {
+				indicatorName := "lock-etcd:" + name
+				r.Provide(func(b *lockerBean) *health.Indicator {
+					return &health.Indicator{
+						Name: indicatorName,
+						Probe: func(ctx context.Context) error {
+							return b.etcd.client.Probe(ctx)
+						},
+					}
+				}, gs.TagArg(name)).Name(indicatorName).Caller(1)
+			}
 		}
 		return nil
 	})
 }
 
-// destroyLocker releases the shared etcd client. Locks handed out before
-// shutdown own their own sessions and are unaffected; their leases expire
-// naturally once the process exits. The bean is a lock.Locker (possibly
-// observe-wrapped); Close passes through the wrapper.
-func destroyLocker(l lock.Locker) error {
-	return l.Close()
+// lockerBean is the named Locker bean plus its etcd backend. [lock.Locker]
+// exposes no health surface, so the concrete type keeps the backend around for
+// the indicator registered beside it.
+type lockerBean struct {
+	lock.Locker
+	etcd *etcdLocker
 }
 
 // newLocker is the bean constructor behind the instance name: it builds the
@@ -74,10 +94,13 @@ func destroyLocker(l lock.Locker) error {
 // duration metric + access log; lock.system="etcd"). Observability is part of
 // the locker's contract, not a switch — when starter-otel is not imported the
 // global OTel providers are no-ops, so the wrapper adds negligible overhead.
-func newLocker(ctx *gs.ContextProvider, c Config, obs lock.Observer) (lock.Locker, error) {
+func newLocker(ctx *gs.ContextProvider, c Config, obs lock.Observer) (*lockerBean, error) {
 	inner, err := newEtcdLocker(ctx, c)
 	if err != nil {
 		return nil, err
 	}
-	return lock.ObserveWith(inner, "etcd", obs), nil
+	return &lockerBean{
+		Locker: lock.ObserveWith(inner, "etcd", obs),
+		etcd:   inner,
+	}, nil
 }

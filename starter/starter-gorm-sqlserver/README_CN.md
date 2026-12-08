@@ -28,14 +28,15 @@ import _ "go-spring.org/starter-gorm-sqlserver"
 在项目的[配置文件](example/conf/app.properties)中添加 gorm 配置，比如：
 
 ```properties
-spring.gorm.sqlserver.primary.user=sa
-spring.gorm.sqlserver.primary.password=Str0ng!Passw0rd
-spring.gorm.sqlserver.primary.host=127.0.0.1
-spring.gorm.sqlserver.primary.port=1433
-spring.gorm.sqlserver.primary.db=master
+spring.gorm.primary.backend=sqlserver
+spring.gorm.primary.user=sa
+spring.gorm.primary.password=Str0ng!Passw0rd
+spring.gorm.primary.host=127.0.0.1
+spring.gorm.primary.port=1433
+spring.gorm.primary.db=master
 ```
 
-前缀即方言，`spring.gorm.sqlserver.<name>` 下每个条目就是一个实例，无需 `backend` 判别字段。
+家族前缀表达能力：`backend=sqlserver` 的 `spring.gorm.<name>` 条目各对应一个实例。
 
 ### 3. 注入 gorm 实例
 
@@ -45,7 +46,7 @@ spring.gorm.sqlserver.primary.db=master
 import "go-spring.org/starter-gorm"
 
 type Service struct {
-    DB *gormcore.DB `autowire:"sqlserver.primary"` // 内嵌 *gorm.DB 的包装
+    DB *gormcore.DB `autowire:"primary"` // 内嵌 *gorm.DB 的包装
 }
 ```
 

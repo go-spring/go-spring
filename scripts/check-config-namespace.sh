@@ -3,10 +3,10 @@
 # 维护者工具:检查配置族命名法(starter/DESIGN.md §2.2)是否被遵守。
 #
 # 规则一:直接子键是"用户自选实例名"的家族,前缀下只有实例条目,形状按前缀语义分两种:
-#   实现型前缀(spring.redis / spring.kafka / spring.gorm.mysql):
+#   实现型前缀(spring.redis / spring.kafka):
 #     spring.<family>.<name>.*               一个实例,无 backend 字段
 #     用 conf.BindEach(p, "${spring.<family>}", ...) 绑定
-#   能力型前缀(spring.lock / spring.batch-repository / spring.outbox):
+#   能力型前缀(spring.lock / spring.gorm / spring.batch-repository / spring.outbox):
 #     spring.<family>.<name>.backend=<impl>  认领该条目的实现(必填)
 #     spring.<family>.<name>.*               该实例的完整配置
 #     用 conf.BindByBackend(p, "${spring.<family>}", "<impl>") 认领

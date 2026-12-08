@@ -19,24 +19,47 @@ package main
 import (
 	"context"
 
+	"github.com/go-kratos/kratos/contrib/registry/etcd/v2"
+	"github.com/go-kratos/kratos/v2"
 	kgrpc "github.com/go-kratos/kratos/v2/transport/grpc"
 	v1 "go-spring.org/go-kratos-grpc/idl/helloworld/v1"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
+	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
 func init() {
-	// Provide the single-argument ServiceRegister bean starter-kratos/grpc
-	// depends on: it binds GreeterService onto the kratos gRPC transport server.
-	// The starter's GrpcServer only materializes because this bean exists, and it
-	// never learns about v1.GreeterServer — registration is entirely here.
-	gs.Provide(func() StarterKratosGRPC.ServiceRegister {
-		return func(gs *kgrpc.Server) error {
-			v1.RegisterGreeterServer(gs, &GreeterService{})
-			return nil
+	// starter-kratos/grpc registers nothing: the application exports the
+	// server bean, gated on the address like every other gs.Server, and owns
+	// the etcd registrar through the native kratos.Option it passes in.
+	gs.Provide(NewServer,
+		gs.IndexArg(0, gs.TagArg("${spring.kratos.grpc.server}")),
+		gs.IndexArg(1, gs.TagArg("${kratos.provider.registry.etcd:=127.0.0.1:2379}")),
+	).Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.kratos.grpc.server.addr"))
+}
+
+// NewServer builds the kratos grpc transport server from
+// ${spring.kratos.grpc.server}, binds the GreeterService and registers the
+// App into etcd so the consumer can resolve it by service name. An empty
+// registry address means a plain direct-connect server.
+func NewServer(cfg StarterKratosGRPC.Config, registryAddr string) (*StarterKratosGRPC.Server, error) {
+	var opts []kratos.Option
+	if registryAddr != "" {
+		cli, err := clientv3.New(clientv3.Config{Endpoints: []string{registryAddr}})
+		if err != nil {
+			return nil, err
 		}
-	})
+		opts = append(opts, kratos.Registrar(etcd.New(cli)))
+	}
+	return StarterKratosGRPC.NewServer(cfg, register, opts...)
+}
+
+// register binds GreeterService onto the kratos grpc transport server; the
+// server never learns about v1.GreeterServer.
+func register(s *kgrpc.Server) error {
+	v1.RegisterGreeterServer(s, &GreeterService{})
+	return nil
 }
 
 // GreeterService implements the GreeterServer interface generated from
@@ -48,11 +71,9 @@ type GreeterService struct {
 }
 
 // SayHello echoes the request name back as "Hello <name>", giving the consumer
-// a deterministic value to assert on over gRPC.
+// a deterministic value to assert on over grpc.
 func (s *GreeterService) SayHello(ctx context.Context, in *v1.HelloRequest) (*v1.HelloReply, error) {
-	// Business log line, emitted through go-spring's log module (configured as a
-	// JSON FileLogger in provider/conf/app.properties). kratos' own framework
-	// logs are bridged into the same pipeline by starter-kratos.
+	// Business log line, emitted through go-spring's log module.
 	log.Info(ctx, log.TagBizDef, "SayHello", log.String("name", in.Name))
 	return &v1.HelloReply{Message: "Hello " + in.Name}, nil
 }

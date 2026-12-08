@@ -17,26 +17,40 @@
 package main
 
 import (
+	etcdreg "github.com/gogf/gf/contrib/registry/etcd/v2"
 	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/net/gsvc"
 	"go-spring.org/spring/gs"
 	StarterGoFrameWS "go-spring.org/starter-goframe/ws"
 )
 
 func init() {
-	// Provide the starter's ServiceRegister bean that binds the /echo route onto
-	// the raw *ghttp.Server. Importing the starter package (goframews) triggers
-	// its module init, which registers the *ghttp.Server as a gs.Server; this
-	// bean is the only wiring the application supplies — the server lifecycle and
-	// log bridge live in the starter now (they used to be the deleted
-	// provider/server.go).
-	gs.Provide(func() StarterGoFrameWS.ServiceRegister {
-		return func(s *ghttp.Server) {
-			s.BindHandler("/echo", echoHandler)
-		}
-	})
+	// The component registers nothing; the application exports the server bean
+	// and gates it on the address, like every other gs.Server. The etcd address
+	// is an application property: an empty value means no registration.
+	gs.Provide(NewServer,
+		gs.IndexArg(0, gs.TagArg("${spring.goframe.ws.server}")),
+		gs.IndexArg(1, gs.TagArg("${spring.goframe.ws.server.registry.etcd:=}")),
+	).Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.goframe.ws.server.addr"))
 }
 
-// echoHandler is the /echo route bound via the ServiceRegister bean above. It
+// NewServer builds the server from ${spring.goframe.ws.server}, binds the
+// example's upgrade route and, when an etcd address is set, installs the
+// goframe registry first: ghttp snapshots gsvc.GetRegistry() at construction
+// and publishes itself into it on Start.
+func NewServer(cfg StarterGoFrameWS.Config, etcdAddr string) (*StarterGoFrameWS.Server, error) {
+	if etcdAddr != "" {
+		gsvc.SetRegistry(etcdreg.New(etcdAddr))
+	}
+	return StarterGoFrameWS.NewServer(cfg, register)
+}
+
+// register binds /echo onto the raw *ghttp.Server.
+func register(s *ghttp.Server) {
+	s.BindHandler("/echo", echoHandler)
+}
+
+// echoHandler is the /echo route bound in register above. It
 // is a plain ghttp handler that promotes the connection to WebSocket. This is
 // the *entire* transport difference vs the http sibling: instead of writing a
 // response body, it calls r.WebSocket() to swap the HTTP connection for a

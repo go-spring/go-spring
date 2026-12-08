@@ -46,23 +46,64 @@ users:
 	return p
 }
 
-// TestNewClientsetReadsTheKubeconfig pins the file arm: the rest config comes
-// from the named file, and the clientset is built without dialing.
-func TestNewClientsetReadsTheKubeconfig(t *testing.T) {
+// TestRestConfigReadsTheKubeconfigFile pins the file arm of the one connection
+// decision: a configured path wins over the in-cluster ServiceAccount, and the
+// host is exactly what the file says.
+func TestRestConfigReadsTheKubeconfigFile(t *testing.T) {
 	s := Settings{Kubeconfig: kubeconfigFile(t, "https://127.0.0.1:6443")}
 
-	cfg, err := RESTConfig(s)
+	cfg, err := restConfig(s)
 	assert.That(t, err).Nil()
 	assert.String(t, cfg.Host).Equal("https://127.0.0.1:6443")
+}
+
+// TestRestConfigRejectsABadKubeconfig pins the boundary: an unreadable
+// kubeconfig is a construction error, not a silent fallback to in-cluster.
+func TestRestConfigRejectsABadKubeconfig(t *testing.T) {
+	_, err := restConfig(Settings{Kubeconfig: filepath.Join(t.TempDir(), "missing")})
+	assert.Error(t, err).Matches("load kubeconfig")
+}
+
+// TestRestConfigFallsBackToInCluster pins the other arm: an empty path selects
+// the in-cluster ServiceAccount config, and outside a cluster that fails at
+// construction — not on first use — with a message naming the fix. The env
+// vars are cleared so the result does not depend on where the test runs.
+func TestRestConfigFallsBackToInCluster(t *testing.T) {
+	t.Setenv("KUBERNETES_SERVICE_HOST", "")
+	t.Setenv("KUBERNETES_SERVICE_PORT", "")
+
+	_, err := restConfig(Settings{})
+	assert.Error(t, err).Matches("in-cluster")
+	assert.Error(t, err).Matches("set kubeconfig")
+}
+
+// TestRestConfigKeepsClientGoDefaults pins that this layer must not bake in
+// rate limits of its own. Zero means "keep client-go's default" (5 QPS / 10
+// burst), so a future audit cannot quietly reintroduce a public tuning key.
+func TestRestConfigKeepsClientGoDefaults(t *testing.T) {
+	s := Settings{Kubeconfig: kubeconfigFile(t, "https://127.0.0.1:6443")}
+
+	cfg, err := restConfig(s)
+	assert.That(t, err).Nil()
+	assert.That(t, cfg.QPS).Equal(float32(0))
+	assert.That(t, cfg.Burst).Equal(0)
+}
+
+// TestNewClientsetDoesNotDial pins the lazy contract in the README: an address
+// nothing listens on still builds. The first real API call is the reachability
+// check (and the RBAC check), so construction must not spend one.
+func TestNewClientsetDoesNotDial(t *testing.T) {
+	s := Settings{Kubeconfig: kubeconfigFile(t, "https://127.0.0.1:1")}
 
 	cli, err := NewClientset(s)
 	assert.That(t, err).Nil()
 	assert.That(t, cli != nil).True()
 }
 
-// TestRESTConfigRejectsABadKubeconfig pins the boundary: an unreadable
-// kubeconfig is a construction error, not a silent fallback to in-cluster.
-func TestRESTConfigRejectsABadKubeconfig(t *testing.T) {
-	_, err := RESTConfig(Settings{Kubeconfig: filepath.Join(t.TempDir(), "missing")})
-	assert.Error(t, err).Matches("load kubeconfig")
+// TestUseGoSpringLoggingIsIdempotent pins the sync.Once contract every
+// capability starter relies on: each constructor calls it unconditionally, so
+// a second call must be a no-op — not a panic, and not a re-installed logger.
+func TestUseGoSpringLoggingIsIdempotent(t *testing.T) {
+	UseGoSpringLogging()
+	UseGoSpringLogging()
 }

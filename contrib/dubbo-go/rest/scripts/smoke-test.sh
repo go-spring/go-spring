@@ -5,9 +5,9 @@
 # observability backends (Prometheus, Jaeger, Loki, Promtail) via docker
 # compose, starts the provider (registers com.example.GreetService into etcd,
 # serves REST on :20003, exposes Prometheus metrics on :9090, exports traces to
-# Jaeger, writes JSON logs to logs/), runs the consumer (discovers
-# the provider via starter-dubbo's RegisterReference + typed stub, calls it,
-# self-asserts, and exits non-zero on failure), then
+# Jaeger, writes JSON logs to logs/), runs the consumer (builds its own
+# dubbo-go client, discovers the provider through etcd, calls it, self-asserts,
+# and exits non-zero on failure), then
 # tears everything down. Skipped gracefully when docker is unavailable.
 #
 # Unlike the Triple/Dubbo/JSON-RPC sibling smoke tests, the consumer here makes

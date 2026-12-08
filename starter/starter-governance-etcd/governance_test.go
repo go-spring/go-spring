@@ -65,10 +65,10 @@ func (f *fakeKV) put(val string) {
 	}
 }
 
-func newGovTestSource(t *testing.T, val string) (*EtcdSource, *fakeKV) {
+func newGovTestSource(t *testing.T, val string) (*EtcdSource[loadbalance.Settings], *fakeKV) {
 	t.Helper()
 	fake := &fakeKV{val: val, rev: 1, watch: make(chan clientv3.WatchResponse, 8)}
-	src, err := newEtcdSource(context.Background(), fake, "/governance.yaml", "yaml")
+	src, err := newEtcdSource[loadbalance.Settings](context.Background(), &etcdHub{cli: fake}, "/governance.yaml", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestEtcdSource_PushChain(t *testing.T) {
 // initial value fails construction instead of arming a disabled center.
 func TestEtcdSource_BadSeedFailsFast(t *testing.T) {
 	fake := &fakeKV{val: "govern: {", watch: make(chan clientv3.WatchResponse, 1)}
-	if _, err := newEtcdSource(context.Background(), fake, "/governance.yaml", "yaml"); err == nil {
+	if _, err := newEtcdSource[loadbalance.Settings](context.Background(), &etcdHub{cli: fake}, "/governance.yaml", false); err == nil {
 		t.Fatal("bad initial value should fail construction")
 	}
 }

@@ -25,26 +25,32 @@ import (
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
-	_ "dubbo.apache.org/dubbo-go/v3/imports"
-	"go-spring.org/log"
+	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/example/idl/proto"
 )
 
 func init() {
-	// Register the GreetProvider as a Dubbo service via starter-dubbo's helper.
-	// RegisterService binds ${spring.dubbo.provider.services.greet} (per-service
-	// overrides, including per-method tuning under .methods) and turns it into
-	// dubbo-go server.ServiceOption passed to the generated handler - so the
-	// service is exported with that config without the server knowing about
-	// greet.GreetServiceHandler. T is inferred from the generated handler's
-	// parameter type (the handler interface); the concrete &GreetProvider{} is
-	// converted to that interface at the call site (a Go generics limitation -
-	// a concrete value can't match a type parameter inferred as an interface). SimpleDubboServer collects this ServiceRegister
-	// bean (and any others) and invokes it when the server starts.
-	StarterDubbo.RegisterService("greet", greet.RegisterGreetServiceHandler,
-		greet.GreetServiceHandler(&GreetProvider{}))
+	// The starter registers nothing; the application exports the server bean
+	// and gates it on the address, like every other gs.Server.
+	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.dubbo.server}"))).
+		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.dubbo.server.addr"))
+}
+
+// NewServer builds the server from ${spring.dubbo.server} and registers the
+// example's services on it. This example runs without a registry so the smoke
+// test needs no external service; to publish the services, add the registry
+// here as a native dubbo-go option:
+//
+//	dubbo.WithRegistry(registry.WithNacos(), registry.WithAddress("127.0.0.1:8848"))
+func NewServer(cfg StarterDubbo.Config) (*StarterDubbo.Server, error) {
+	return StarterDubbo.NewServer(cfg, register)
+}
+
+// register exports the application's services on the dubbo-go server.
+func register(svr *server.Server) error {
+	return greet.RegisterGreetServiceHandler(svr, &GreetProvider{})
 }
 
 // GreetProvider implements the GreetServiceHandler interface generated from
@@ -58,58 +64,48 @@ func (s *GreetProvider) Greet(ctx context.Context, req *greet.GreetRequest) (*gr
 }
 
 func main() {
-	// The built-in HTTP server is disabled via conf/app.properties; gs.Run()
-	// starts only the Dubbo server registered by starter-dubbo. No inline
-	// overrides so the example matches production wiring.
 	gs.RunSmoke(func() {
-		time.Sleep(time.Millisecond * 500)
+		time.Sleep(500 * time.Millisecond)
 		runTest()
-	}, "Use check_client.sh in another terminal, or run: go run . (without -manual) for a one-shot smoke test.")
+	}, "go run . -manual")
 }
 
-// runTest dials the Dubbo server, exercises the Greet RPC end-to-end and
-// asserts on the result. On failure it exits(1); on success it sends SIGTERM
-// so gs.Run() shuts down cleanly.
+const appAddr = "127.0.0.1:20000"
+
+// runTest dials the server directly (no registry), calls Greet end-to-end
+// and asserts on the result; fail exits non-zero.
 func runTest() {
 	ctx := context.Background()
-
-	cli, err := client.NewClient(client.WithClientURL("127.0.0.1:20000"))
+	cli, err := client.NewClient(client.WithClientURL(appAddr))
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "failed to create client")
-		os.Exit(1)
+		fail("create client: %v", err)
 	}
-
 	svc, err := greet.NewGreetService(cli)
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "failed to create greet service")
-		os.Exit(1)
+		fail("create greet service: %v", err)
 	}
-
 	resp, err := svc.Greet(ctx, &greet.GreetRequest{Name: "Hello, Dubbo-Go!"})
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "error calling Greet")
-		os.Exit(1)
+		fail("call Greet: %v", err)
+	}
+	if resp.Greeting != "Hello, Dubbo-Go!" {
+		fail("unexpected greeting: got %q", resp.Greeting)
 	}
 	fmt.Println("Response from server:", resp.Greeting)
-	if resp.Greeting != "Hello, Dubbo-Go!" {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("unexpected greet body: %q", resp.Greeting), "unexpected greet body")
-		os.Exit(1)
-	}
-
 }
 
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
+func fail(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
+	os.Exit(1)
+}
+
 func init() {
 	var execDir string
 	_, filename, _, ok := runtime.Caller(0)
 	if ok {
 		execDir = filepath.Dir(filename)
 	}
-	err := os.Chdir(execDir)
-	if err != nil {
+	if err := os.Chdir(execDir); err != nil {
 		panic(err)
 	}
 	workDir, err := os.Getwd()

@@ -70,8 +70,8 @@ import (
 
 type Service struct {
     // 始终用 wrapper 类型 *StarterCassandra.Client。裸
-    // *gocql.Session 包内私有；Query/Bind 返回带防护的 wrapper，
-    // batch 同样走执行器，其余 session 方法（Close、NewBatch……）为显式委托。
+    // *gocql.Session 包内私有；Query/Bind 与 NewBatch 返回带防护的 wrapper，
+    // 其余 session 方法（Close、SetConsistency……）为显式委托。
     Main *StarterCassandra.Client `autowire:"a"`
     Raw  *StarterCassandra.Client `autowire:"b"` // 第二个实例，同一集群
 }
@@ -86,7 +86,7 @@ func (s *Service) Run(ctx context.Context) error {
     // Scan/Iter/ScanCAS/MapScan... 全部过治理执行器。
     var msg string
     return s.Main.Query("SELECT message FROM demo.greetings WHERE id = 1").
-        WithContext(ctx).Scan(&msg)
+        Scan(ctx, &msg)
 }
 ```
 
@@ -180,39 +180,45 @@ cassandra 条目不再意味着"启动时必须可用"，连通问题推迟到�
 gocql 不提供可拒绝的中间件，因此防护落在 query 对象
 本身：`Client.Query`/`Client.Bind` 对应裸 session 同名方法、返回带防护的 `*Query`
 wrapper [query.go]，其执行方法全部过守卫 + 执行器。`Client.Exec` 是该 wrapper 上的
-薄别名（为早前 opt-in 时代的调用方保留）。所有语句执行方法——`Exec`、`Iter`、`Scan`、
-`ScanCAS`、`MapScan`、`MapScanCAS`——无需调用点 opt-in 即有防护+声明：
+薄别名（`Query(stmt, values...).Exec(ctx)` 的便捷写法）。所有语句执行方法——`Exec`、`Iter`、`Scan`、
+`ScanCAS`、`MapScan`、`MapScanCAS`——无需调用点 opt-in 即有防护+声明。自定义执行由 driver
+在 client 装配完成后通过 `Client.SetQueryWrapper` / `Client.SetBatchWrapper` 安装：wrapper 收到默认链头，
+必须返回委托给它的层，执行器仍在下面照常工作。
 
-`Client.Exec(ctx, stmt, values...)` / `Client.Query(...).Exec()` [client.go, query.go]：
+`Client.Exec(ctx, stmt, values...)` / `Client.Query(...).Exec(ctx)` [client.go, query.go]：
 
-1. `GuardQuery` 构造该语句的身份（`operation`，[observe.go]）：span 名 `exec`、
+1. `GuardQuery` 构造该语句的身份（`chain.DBOp`）：span 名 `exec`、
    `db.system`/`db.operation` 标签、有界的 `db.statement` 明细（截断到 512 字节）。
    该 operation 被**显式**传给 executor，而非挂到 ctx 上。
 2. `GuardQuery` 随后向治理执行器申请许可 —— limiter/breaker 作用于
-   service label `cassandra:<hosts[0]>`（按实例，且**只取第一个 host**
-   [client.go]）。拒绝时语句**根本不会执行**。resilience manager 必填——容器始终提供，
+   service label：走服务发现的条目为 `cassandra:<service-name>`，否则为
+   `cassandra:<hosts[0]>`（按实例 [client.go]）。拒绝时语句**根本不会执行**。resilience manager 必填——容器始终提供，
    客户端绝不会在没有治理的情况下被组装：不存在 unmanaged/仅观测的兜底。
-3. 裸 session 的 `Query(stmt, values...).WithContext(ctx).Exec()`（经 wrapper 私有的
-   `*gocql.Query`）执行 —— 完整 gocql 语义（预编译缓存、gocql 配置的重试、实例配置
-   的默认一致性级别）。
+3. 驱动语句带着本次调用的 ctx 执行（经 wrapper 私有的 `*gocql.Query`）—— 预编译缓存
+   与实例配置的默认一致性级别；驱动自身的重试策略保持未设置，因为重试只归治理层。
 4. 调用返回后，韧性层（链上唯一发射点）记录调用级时长直方图、按尝试发射
    `db.client.attempt.duration`、回落 in-flight、结束 span、输出 access-log 行
    （ok/error 状态；错误原样保留 gocql 错误——这里没有「nil 视作成功」的
    特判）。无 starter-otel 全局件时 span/metric 为 no-op；access log 恒输出。
 
-batch（`ExecuteBatch`/`ExecuteBatchCAS`/`MapExecuteBatchCAS`）与语句走同一个执行器，
-作为一次受治理调用：op 为 `batch`、statement 为空（batch 是多条语句，gocql 不暴露），
-每轮的 ctx 挂在 batch 的浅拷贝上（gocql 的 batch 签名不带 ctx——需要时调
-`Batch.WithContext`）。wrapper 的配置方法（`Consistency`、`PageSize`、`Idempotent`、
-`Bind`、`WithContext`……）都返回 wrapper 自身，链式调用不丢防护；`Query.Raw()`
-取出驱动语句给未转发的子 API 用（不治理）。
+batch（`Client.NewBatch(...).Query(...).Exec(ctx)` / `ExecCAS` / `MapExecCAS`）与语句走
+同一个执行器，作为一次受治理调用：op 为 `batch`、statement 为空（batch 是多条语句，
+没有哪一条能代表整个 batch），每轮的 ctx 挂在驱动 batch 的浅拷贝上。batch 与 `Query`
+一样是策展句柄：驱动 batch 私有，配置方法（`Consistency`、`SerialConsistency`、
+`WithTimestamp`）都返回 wrapper；自定义层在 client 上一次性配置（`Client.SetBatchWrapper`，
+`func(InnerBatch) InnerBatch`），应用于该 client 的每一条 batch 链——链本身私有，
+构造后不可替换。wrapper 的配置方法（`Consistency`、`SerialConsistency`、`PageSize`、
+`PageState`、`WithTimestamp`、`Idempotent`）都返回 wrapper 自身，链式调用不丢防护。
+策展集合之外不再转发任何方法，驱动语句包内私有：不存在绕过治理的逃生口。
 
-仍不覆盖的：`Iter` 首页之后的翻页——守卫框住语句执行，后续页在返回的
-`*gocql.Iter` 内部拉取（与 database/sql starter 同款语句级口径，
-`ExecuteBatchCAS` 返回的迭代器同理），且 `Iter` 自身的错误因 gocql 未提供提前读取的
-手段而只能等 Scan/Close 暴露。后果：只要从 `Client.Query`/`Client.Bind`/`Client.Exec`/
-`Client.ExecuteBatch` 出发，读、写、batch 都有 breaker/limiter/metrics/
-access-log。
+`Iter` 返回 `(*Iterator, error)`：首屏和普通语句一样过链，之后每一页都是一次**独立的治理调用**
+——gocql 的自动翻页已关闭（`PageState`），不存在后台未受治理的请求。因此翻页被完整覆盖：
+每页一次限流计费、熔断采样、重试（页读幂等）、超时与 span/指标。首屏被拒绝时返回 nil 迭代器
++ 错误；后续页失败从 `Scan`（false）和 `Close` 暴露。`*Iterator` 的公开面是
+`Scan`/`Close`/`Columns`/`NumRows`，`Iter` 传入的 ctx 约束整段迭代。`ExecCAS` 返回的迭代器
+仍是驱动原始页：CAS 是单个响应，不是流。
+只要从 `Client.Query`/`Client.Bind`/`Client.Exec`/`Client.NewBatch` 出发，读、写、batch 都有
+breaker/limiter/metrics/access-log。
 
 `Exec` 的分层顺序（由外向内）：fault 注入器（`clientfault.Manager.WrapClientExecutor` 包住注入 manager 解析
 出的执行器）→ resilience 发射器（`resilience.WrapClientExecutor`：语句的 span、调用级/尝试级
@@ -246,7 +252,14 @@ resilience 执行器（限流/熔断/重试核心）→ gocql。fault 注入器
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|----------|
 | `driver` | string | `?` | 指定本实例的 Driver bean。`?`/空 → 按类型注入唯一 Driver bean（无则内置 `DefaultDriver`）；名字匹配不到 bean 则启动失败。 | 拼错 → 启动失败。 |
-| `hosts` | list | — | 初始接触点；条目可带 `:port`（默认端口 9042）；driver 自此发现集群其余节点。必填（expr `len($) > 0`，config.go:41）。 | 缺失/空 → 绑定校验报错，启动失败。 |
+| `service-name` | string | `""` | 走进程内服务发现：构造期解析得到 session 的接触点（跳过 disabled 端点），之后拓扑由 gocql 从 gossip 维护。这是种子解析，不是负载均衡：直连模式的接触点构造期固定，节点更替归 ring；入口地址要变就用 proxy 模式，那里入口在每次拓扑刷新时重新解析。mesh 模式下被忽略（sidecar 拥有发现）。 | 配了 `service-name` 却没配 `discovery`、后端不存在、或解析不到可用端点 → 启动失败。 |
+| `discovery` | string | `""` | 解析 `service-name` 的发现后端 bean 名（由 discovery starter 注册，如 `static`）。`service-name` 存在时必填，无家族级兜底。 | 缺 → 启动失败。 |
+| `scheme` | string | `""` | 按传输 scheme（如 `tls`）收窄发现结果。仅在 `service-name` 设置时生效。 | 无匹配端点 → 解析为空 → 启动失败。 |
+| `hosts` | list | — | 初始接触点；条目可带 `:port`（省略时用 `port`）；driver 自此发现集群其余节点。`service-name` 未设时必填（两者同设时发现优先、`hosts` 被忽略并告警；mesh 模式相反）。 | 两个来源都没设 → 绑定校验报错，启动失败。 |
+| `port` | int | `9042` | 条目省略端口时使用的端口，同时作用于 `hosts` 与代理入口，并传给 gocql 的 `ClusterConfig.Port`。显式 `host:port` 优先。 | 不在 1..65535 → 绑定报错。 |
+| `proxy` | bool | `false` | 声明唯一接触点是代理（VIP/网关/Stargate）而非节点：gocql 从 gossip 发现的每个地址都改写到它。静态值，运行期不变。要求接触点恰好一个——一条 `hosts` 或一个解析结果。入口在每次拓扑刷新时重新解析（发现快照读，或 DNS 走 `proxy-dns-ttl` 缓存、不会退化成按节点逐个查询），运行期变化无需重建 session 即可收敛。 |
+| `proxy-dns-ttl` | duration | `30s` | 代理域名解析结果的 TTL：既限制每次刷新的 DNS 压力，也决定 DNS 切换多快收敛。discovery 来源不在此缓存——新鲜度归后端。`0` 关闭缓存（每次翻译都重新解析）。 | 负数 → 绑定报错。 |
+| `proxy-resolve-timeout` | duration | `1s` | 单次代理入口解析的预算（DNS 查询或 discovery 快照读）。运行在 gocql 拓扑刷新上，不在语句路径。 | `0` 或负数 → 绑定报错。 | proxy 模式下接触点多于一个 → 启动失败。 |
 | `keyspace` | string | — | session 默认 keyspace。留空则以无 keyspace 连接（比如先跑 `CREATE KEYSPACE`）。 | 名字错 → 每条带 keyspace 的语句报 "Keyspace … does not exist"。 |
 | `username` / `password` | string | — | 两者都设 → `gocql.PasswordAuthenticator`（driver.go:74-76）；都空 → 无认证。⚠ 成对强制：只设其一 → 启动报 "username and password must be set together"（starter.go:77-79）。 | 只设一个 → 启动失败。 |
 | `consistency` | string | `local-quorum` | session 默认一致性级别；精确匹配枚举 `any\|one\|two\|three\|quorum\|all\|local-quorum\|each-quorum\|local-one`（driver.go:99-120），无 kebab/camel 变体。 | 拼错 → 启动报错并列出合法值。 |
@@ -266,13 +279,13 @@ resilience 执行器（限流/熔断/重试核心）→ gocql。fault 注入器
 
 本 starter 没有观测类配置 key —— 插桩恒开启。也没有 `otel.*` key（与 starter-redigo
 不同）：发射的信号直接搭 OTel 全局件；不 import starter-otel 则 span/metric 为 no-op。
-也没有服务发现类 key —— 没有 `service-name`、`scheme`、`discovery`。
+地址来源类 key 在 §3.1（`service-name` / `discovery` / `scheme` / `proxy`），不在此节。
 
 ### 3.3 指标 / 日志字段参考（Exec 声明，韧性层发射）
 
 - 指标：`db.client.operation.duration`（直方图，秒）与 `db.client.attempt.duration`
   （直方图，秒，每次下游尝试一条），以及 `db.client.active_requests`（UpDownCounter）
-  —— 属性 `db.system=cassandra`、`db.operation`、`status`（observe.go 声明；`status`
+  —— 属性 `db.system=cassandra`、`db.operation`、`status`（守卫层声明；`status`
   与 `resilience.client.calls` 计数由发射器补充）。
 - access log：tag `_app_cassandra_access`（`log.RegisterAppTag("cassandra","access")`），
   每次 Exec 一条，走韧性层的分级：错误 → Warn；成功且带语句参数（截断至 512 字节）
@@ -301,17 +314,17 @@ grep _app_cassandra_access app.log | tail -1
 curl -s :9370/metrics | grep db.client   # 调用级/尝试级直方图 + active_requests
 ```
 
-再验证 batch 路径：跑一次 `NewBatch`/`ExecuteBatch`，应看到 `db.operation=batch`、
-`db.statement` 为空的一行。守卫之外的部分：返回的 `*gocql.Iter` 内部翻页，以及经
-`Query.Raw()` 发出的调用 —— 不会新增 access log 行、指标无变化、无 span
-（这些路径设计上不声明身份，§2.3）。
+再验证 batch 路径：跑一次 `NewBatch(...).Exec(ctx)`，应看到 `db.operation=batch`、
+`db.statement` 为空的一行。多页扫描（`Iter` 配足够小的 `PageSize`）**每页**都会新增
+一条 access log、一个 span、一组指标 —— 每一页都是一次治理调用（§2.3）。
 
 ### 4.3 故障 / resilience 演练（需治理：配好规则源）
 
 为 service `cassandra:127.0.0.1` 在 `spring.governance.*` 下配 breaker 或 limiter，压测 `Exec`
 插入，观察拒绝以快速错误返回且语句**未执行**（Cassandra 侧无行），并有 resilience
 发射器的 outcome 计数。运行期翻转策略 —— 执行器热生效，无需重启。注意 service label
-只取 hosts[0]：首 host 相同的实例 `b` 与实例 `a` 共用同一个 breaker 桶。
+取 `hosts[0]`（或 `service-name`）：首 host 相同的实例 `b` 与实例 `a` 共用同一个
+breaker 桶；走服务发现的条目按服务名共用。
 
 ### 4.4 fail-fast 探活演练（`ping=true`）
 
@@ -333,23 +346,25 @@ docker stop cassandra-example && go run .   # 实例需 ping=true
 | 启动报 "unknown consistency" | `consistency` 拼错；枚举精确匹配 | 用九个合法值之一 [driver.go:120]。 |
 | Exec 无 span/metric | 未 import starter-otel | 发射的信号搭 OTel 全局件；import starter-otel（access log 仍会输出）。 |
 | 完全没有 access log 行 | logger 级别过滤掉了 Debug/Info，或 `_app_cassandra_access` tag 被过滤 | 检查 logger 级别及其对 `_app_cassandra_access` tag 的过滤。 |
-| breaker/limiter 永不触发 | 调用经 `Query.Raw()`（或别处拿到的 `*gocql.Session`）发出，绕过了 wrapper | 语句和 batch 从 `Client.Query`/`Client.Bind`/`Client.Exec`/`Client.ExecuteBatch` 出发（§2.3）。 |
-| 两个实例意外共用一个 breaker | service label 是 `cassandra:<hosts[0]>` [client.go:101] | 设计行为（多 seed 折叠到首个 host）；需要隔离就拆接触点列表。 |
+| breaker/limiter 永不触发 | 调用经别处拿到的 `*gocql.Session` 发出，绕过了 wrapper（wrapper 的驱动语句包内私有） | 语句和 batch 从 `Client.Query`/`Client.Bind`/`Client.Exec`/`Client.NewBatch` 出发（§2.3）。 |
+| 两个实例意外共用一个 breaker | service label 是 `cassandra:<hosts[0]>`（或 `cassandra:<service-name>`）[client.go] | 设计行为（多 seed 折叠到首个 host；走服务发现的按服务名共用）；需要隔离就拆接触点列表或换服务名。 |
 | Exec 可用但健康 DOWN | indicator 带自身 ctx 查 system.local；查权限/超时 | 看 /readiness 中该 component 的错误详情。 |
 
 ## 6. 设计体检表
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key 总数 | 13 个实例 key + tls 组 6 个 |
-| 其中必填 | 1（`hosts`） |
+| 配置 key 总数 | 20 个实例 key + tls 组 6 个 |
+| 其中必填 | 无固定项 —— `hosts` / `service-name` 至少一个 |
 | quickstart 前置外部依赖数 | 1（Cassandra） |
 | 文档中"注意/坑"条数 | 4 |
 
 设计嫌疑清单（审计台账 —— 沿自上一轮审计，仍然成立）：
 
-- ~~只有 `Exec` 有防护/观测~~ 已修：带防护的 `*Query` wrapper 覆盖常规语句路径
-  （§2.3）；batch 与 `Iter` 深翻页仍在守卫之外。
-- service label 只用 `hosts[0]`，多 seed 配置共享一个以首 host 为键的 resilience 桶。
+- ~~只有 `Exec` 有防护/观测~~ 已修：带防护的 `*Query` 与 `*Batch` wrapper 覆盖常规
+  语句与 batch 路径（§2.3），且 `Iter` 逐页走治理调用 —— 每页都是独立的
+  限流/熔断/重试/超时/观测单元。
+- service label 优先 `service-name`，否则 `hosts[0]`：多 seed 共享以首 host 为键的
+  resilience 桶，走服务发现的按服务名共享。
 - 健康指示器每实例默认注册（`health=false` 可关）；启动探活为 opt-in（`ping=true`）——即
   redigo 拆成 `health.enabled`/`startup-ping` 的那两个旋钮。

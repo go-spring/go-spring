@@ -6,7 +6,7 @@ algorithm** of the resilience engine.
 ## What it shows
 
 - One `ratelimit.Factory` collects the built-in provider and the sentinel
-  provider; a policy names the algorithm with `limiter: sentinel`.
+  provider; a policy names the algorithm with `limiter: sentinel:flow`.
 - The call still runs through the resilience engine, so the rejection is the
   engine's neutral `ErrRateLimited` — not a sentinel error leaking out.
 - A budget of 2/s: three immediate requests admit two and reject the third.

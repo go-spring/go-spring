@@ -43,7 +43,7 @@ import (
 )
 
 const (
-	etcdKey  = "/gs-govern-demo.yaml"
+	etcdKey  = "/gs-govern-demo/governance/loadbalance.yaml"
 	etcdAddr = "127.0.0.1:2379"
 )
 

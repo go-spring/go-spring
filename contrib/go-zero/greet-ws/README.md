@@ -28,22 +28,12 @@ Two consequences follow, both intentional:
   projects.
 
 This is a runnable example, **not** a reusable starter module. The
-`rest.Server` → `gs.Server` adapter and the logx→go-spring log bridge are not
-inlined here; they live in the reusable
-[`starter-go-zero/rest`](../../../starter/experimental/starter-go-zero) module (the very same
-one `greet-api` uses), which this example imports. The example only supplies a
-`HandlerRegister` bean whose route upgrades to WebSocket.
-
-## Topology
-
-```
-┌────────────┐        WS /greet             ┌────────────┐
-│  provider  │◀─────────────────────────────│  consumer  │
-│ gs.Run()   │  {"name":"Hello, go-zero!"}  │ one-shot   │
-│  :8890     │──────────────────────────────▶│ assert+exit│
-└────────────┘   {"greeting":"Hello, ..."}  └────────────┘
-        (persistent WebSocket, single frame each way)
-```
+`rest.Server` → `gs.Server` adapter is not inlined here; it lives in the
+reusable [`starter-go-zero/rest`](../../../starter/starter-go-zero) component
+(the very same one `greet-api` uses), a plain library that registers no bean.
+This application exports the `gs.Server` itself (`provider/handler.go`) and
+attaches the WebSocket route through the `HandlerRegister` it passes to
+`NewServer`.
 
 ## Layout
 
@@ -51,13 +41,13 @@ one `greet-api` uses), which this example imports. The example only supplies a
 contrib/go-zero/greet-ws/
 ├── idl/gen-code.sh                     # documented no-op (WS has no IDL in go-zero)
 ├── idl/greet.go                        # hand-written; WS frame payloads (JSON), the "IDL"
-├── provider/handler.go                 # hand-written; HandlerRegister bean, WS upgrade loop, GreetLogic bean
+├── provider/handler.go                 # hand-written; exports the rest.Server as gs.Server, WS upgrade loop, GreetLogic bean
 ├── provider/main.go                    # gs.Run(); long-lived process
 ├── consumer/main.go                    # WS dialer, asserts on echo, exits
-├── conf/app.properties                 # provider configuration (incl. observability)
+├── conf/app.properties                 # provider configuration (${spring.go-zero.rest.server})
 ├── docker-compose.yml                  # observability backends (prometheus/jaeger/loki/promtail)
 ├── docker/                             # prometheus.yml + promtail-config.yml
-└── scripts/smoke-test.sh               # smoke test: backends up, build+run provider, run consumer, assert, tear down
+└── scripts/smoke-test.sh               # smoke test: build+run provider, run consumer, assert, tear down
 ```
 
 ## Why WebSocket differs from `greet-api` / `greet-rpc`
@@ -74,8 +64,8 @@ contrib/go-zero/greet-ws/
 
 The adapter code lives in `starter-go-zero/rest` and is therefore shared
 verbatim with `greet-api`: WebSocket is *served* by the same `rest.Server`
-binary; the only thing that changes is what the registered `HandlerRegister`
-bean does inside the request — call `httpx.OkJsonCtx` (HTTP) or upgrade to WS.
+binary; the only thing that changes is what the `HandlerRegister` passed to
+`NewServer` does inside the request — call `httpx.OkJsonCtx` (HTTP) or upgrade to WS.
 
 ## Configuration
 
@@ -85,70 +75,38 @@ bean does inside the request — call `httpx.OkJsonCtx` (HTTP) or upgrade to WS.
 spring.http.server.enabled=false
 
 # go-zero rest.Server settings; read by starter-go-zero/rest via the
-# ${spring.go-zero.rest.server} prefix. Port 8890 (rather than greet-api's
-# 8888) so the two examples can run side by side without colliding.
+# ${spring.go-zero.rest.server} prefix. Addr is required: the server bean is
+# gated on it. Port 8890 (rather than greet-api's 8888) so the two examples
+# can run side by side without colliding.
 spring.go-zero.rest.server.name=greet-ws
-spring.go-zero.rest.server.host=0.0.0.0
-spring.go-zero.rest.server.port=8890
-
-# Observability (provider-only). See the Observability section below.
-spring.go-zero.rest.server.tracing.endpoint=127.0.0.1:4317
-spring.go-zero.rest.server.metrics.port=6060
-spring.go-zero.rest.server.log.level=info
+spring.go-zero.rest.server.addr=0.0.0.0:8890
 ```
 
 ## Observability
 
-WS is served by the same `rest.Server` as `greet-api`, so the observability
-wiring is identical: `rest.MustNewServer` calls `service.ServiceConf.SetUp()`
-internally, which starts the tracing agent, the metrics DevServer and logx;
-the `rest.Server` middlewares (Trace/Prometheus/Metrics/Log, on by default)
-then instrument every request — including the HTTP upgrade that opens the WS
-connection. **We write no OpenTelemetry/Prometheus code** — the starter's
-`RestServer` only populates the `ServiceConf` fields from `conf/app.properties`.
+`starter-go-zero/rest` ships no observability and no logx bridge: it builds a
+bare `rest.Server`, and this example no longer configures the three pillars
+(the former `spring.go-zero.rest.server.{tracing,metrics,log}.*` keys are
+gone). go-zero still wires them natively inside `rest.MustNewServer` via
+`service.ServiceConf.SetUp()` — an application that means them fills the
+`rest.RestConf` (`Telemetry`, `DevServer`, `Log`) through the `configure`
+callback it passes to `NewServer`; nothing is written here.
 
-| Pillar  | go-zero field           | Backend (docker-compose.yml)          |
-| ------- | ----------------------- | ------------------------------------- |
-| Tracing | `ServiceConf.Telemetry` | Jaeger via OTLP/gRPC (:4317, UI 16686) |
-| Metrics | `ServiceConf.DevServer` | Prometheus scrapes :6060/metrics (UI 9099) |
-| Logging | `ServiceConf.Log` (logx) → `logx.SetWriter` → go-spring `log` | JSON files → Promtail → Loki (:3100) |
-
-Only the **provider** is instrumented; the consumer is a raw
-`gorilla/websocket` client. Logs no longer land in go-zero's own `.log` files:
-the starter (`starter-go-zero/rest`) installs a `logx.Writer` via `logx.SetWriter`, so every
-framework log line (including `logx.WithContext(...).Errorf(...)` from the WS
-handler) is forwarded into go-spring's `log` module and written by the root
-`FileLogger` (Promtail → Loki) alongside the business logs. Trace correlation
-still travels: `logx.WithContext(ctx)` injects trace/span as `LogField`s and
-the bridge forwards them as structured fields.
-
-Bring up the backends and run the instrumented smoke test:
-
-```bash
-docker compose up -d
-bash scripts/smoke-test.sh   # asserts /metrics serves go_* process metrics
-```
-
-The smoke assertion targets `go_*` (always live) rather than
-`http_server_requests_*` because WS is a long-lived connection: the
-`rest.Server` Prometheus middleware only records the HTTP request sample when
-the connection closes, so its timing is racy relative to the assertion. Once
-the consumer disconnects, `http_server_requests_*` does show up for the WS
-upgrade request.
-
-Manual verification while the provider is running and after a request:
-
-- **Metrics**: Prometheus UI at http://127.0.0.1:9099 — query `go_goroutines`
-  for a live signal; WS request metrics appear as `http_server_requests_*`
-  after the connection closes.
-- **Traces**: Jaeger UI at http://127.0.0.1:16686 — pick service `greet-ws`.
-- **Logs**: `curl -s 'http://127.0.0.1:3100/loki/api/v1/query_range?query=%7Bjob%3D%22greet-ws%22%7D'`.
+The only sink kept is go-spring's root `FileLogger`: the application's own
+go-spring log lines are written as JSON to `logs/provider.log` (create the
+`logs/` directory first; `scripts/smoke-test.sh` does). go-zero's logx keeps
+its default console writer. `docker-compose.yml` still carries the Jaeger,
+Prometheus, Loki and Promtail services for an application that fills the
+`RestConf` in; nothing is exported to them by this example as shipped, and the
+smoke test no longer asserts on `/metrics`.
 
 ## Run
 
-Terminal A — start the provider (long-lived):
+Terminal A — start the provider (long-lived; create `logs/` first, the root
+`FileLogger` writes there):
 
 ```bash
+mkdir -p logs
 go run ./provider
 ```
 

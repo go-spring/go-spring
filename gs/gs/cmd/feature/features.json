@@ -65,14 +65,14 @@
       "category": "server",
       "desc": "go-zero server",
       "owns": {
-        "dirs": ["idl/gozero", "internal/api/server/gozerosvr"],
+        "dirs": ["idl/gozero-rest", "internal/api/server/gozero-restsvr"],
         "files": [
           "internal/api/controller/order/order_controller_gozero.go",
           "internal/api/controller/order/converter/converter_gozero.go",
           "internal/api/controller/user/user_controller_gozero.go",
           "internal/api/controller/user/converter/converter_gozero.go"
         ],
-        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/gozerosvr"]
+        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/gozero-restsvr"]
       }
     },
     {
@@ -80,14 +80,14 @@
       "category": "server",
       "desc": "Kitex + Thrift server",
       "owns": {
-        "dirs": ["idl/kitex-thrift", "internal/api/server/kitexthriftsvr"],
+        "dirs": ["idl/kitex-thrift", "internal/api/server/kitex-thriftsvr"],
         "files": [
           "internal/api/controller/order/order_controller_kitexthrift.go",
           "internal/api/controller/order/converter/converter_kitexthrift.go",
           "internal/api/controller/user/user_controller_kitexthrift.go",
           "internal/api/controller/user/converter/converter_kitexthrift.go"
         ],
-        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/kitexthriftsvr"]
+        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/kitex-thriftsvr"]
       }
     },
     {
@@ -95,14 +95,14 @@
       "category": "server",
       "desc": "Kitex + gRPC server",
       "owns": {
-        "dirs": ["idl/kitex-grpc", "internal/api/server/kitexgrpcsvr"],
+        "dirs": ["idl/kitex-grpc", "internal/api/server/kitex-grpcsvr"],
         "files": [
           "internal/api/controller/order/order_controller_kitexgrpc.go",
           "internal/api/controller/order/converter/converter_kitexgrpc.go",
           "internal/api/controller/user/user_controller_kitexgrpc.go",
           "internal/api/controller/user/converter/converter_kitexgrpc.go"
         ],
-        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/kitexgrpcsvr"]
+        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/kitex-grpcsvr"]
       }
     },
     {
@@ -110,14 +110,14 @@
       "category": "server",
       "desc": "Kratos + HTTP server",
       "owns": {
-        "dirs": ["idl/kratos-http", "internal/api/server/kratoshttpsvr"],
+        "dirs": ["idl/kratos-http", "internal/api/server/kratos-httpsvr"],
         "files": [
           "internal/api/controller/order/order_controller_kratoshttp.go",
           "internal/api/controller/order/converter/converter_kratoshttp.go",
           "internal/api/controller/user/user_controller_kratoshttp.go",
           "internal/api/controller/user/converter/converter_kratoshttp.go"
         ],
-        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/kratoshttpsvr"]
+        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/kratos-httpsvr"]
       }
     },
     {
@@ -125,14 +125,14 @@
       "category": "server",
       "desc": "Kratos + gRPC server",
       "owns": {
-        "dirs": ["idl/kratos-grpc", "internal/api/server/kratosgrpcsvr"],
+        "dirs": ["idl/kratos-grpc", "internal/api/server/kratos-grpcsvr"],
         "files": [
           "internal/api/controller/order/order_controller_kratosgrpc.go",
           "internal/api/controller/order/converter/converter_kratosgrpc.go",
           "internal/api/controller/user/user_controller_kratosgrpc.go",
           "internal/api/controller/user/converter/converter_kratosgrpc.go"
         ],
-        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/kratosgrpcsvr"]
+        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/kratos-grpcsvr"]
       }
     },
     {
@@ -140,14 +140,14 @@
       "category": "server",
       "desc": "GoFrame + HTTP server",
       "owns": {
-        "dirs": ["idl/goframe-http", "internal/api/server/goframehttpsvr"],
+        "dirs": ["idl/goframe-http", "internal/api/server/goframe-httpsvr"],
         "files": [
           "internal/api/controller/order/order_controller_goframehttp.go",
           "internal/api/controller/order/converter/converter_goframehttp.go",
           "internal/api/controller/user/user_controller_goframehttp.go",
           "internal/api/controller/user/converter/converter_goframehttp.go"
         ],
-        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/goframehttpsvr"]
+        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/goframe-httpsvr"]
       }
     },
     {
@@ -155,14 +155,14 @@
       "category": "server",
       "desc": "GoFrame + gRPC server",
       "owns": {
-        "dirs": ["idl/goframe-grpc", "internal/api/server/goframegrpcsvr"],
+        "dirs": ["idl/goframe-grpc", "internal/api/server/goframe-grpcsvr"],
         "files": [
           "internal/api/controller/order/order_controller_goframegrpc.go",
           "internal/api/controller/order/converter/converter_goframegrpc.go",
           "internal/api/controller/user/user_controller_goframegrpc.go",
           "internal/api/controller/user/converter/converter_goframegrpc.go"
         ],
-        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/goframegrpcsvr"]
+        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/goframe-grpcsvr"]
       }
     },
     {
@@ -203,8 +203,8 @@
       "category": "server",
       "desc": "Kratos + WebSocket server",
       "owns": {
-        "dirs": ["idl/kratos-ws", "internal/api/server/kratoswssvr"],
-        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/kratoswssvr"]
+        "dirs": ["idl/kratos-ws", "internal/api/server/kratos-wssvr"],
+        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/kratos-wssvr"]
       }
     },
     {
@@ -212,8 +212,8 @@
       "category": "server",
       "desc": "GoFrame + TCP server",
       "owns": {
-        "dirs": ["idl/goframe-tcp", "internal/api/server/goframetcpsvr"],
-        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/goframetcpsvr"]
+        "dirs": ["idl/goframe-tcp", "internal/api/server/goframe-tcpsvr"],
+        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/goframe-tcpsvr"]
       }
     },
     {
@@ -221,8 +221,8 @@
       "category": "server",
       "desc": "GoFrame + WebSocket server",
       "owns": {
-        "dirs": ["idl/goframe-ws", "internal/api/server/goframewssvr"],
-        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/goframewssvr"]
+        "dirs": ["idl/goframe-ws", "internal/api/server/goframe-wssvr"],
+        "init_imports": ["GS_PROJECT_MODULE/internal/api/server/goframe-wssvr"]
       }
     },
     {
@@ -232,8 +232,7 @@
       "owns": {
         "dirs": ["internal/api/server/ginsvr"],
         "init_imports": [
-          "GS_PROJECT_MODULE/internal/api/server/ginsvr",
-          "go-spring.org/starter-gin"
+          "GS_PROJECT_MODULE/internal/api/server/ginsvr"
         ]
       }
     },
@@ -244,8 +243,7 @@
       "owns": {
         "dirs": ["internal/api/server/echosvr"],
         "init_imports": [
-          "GS_PROJECT_MODULE/internal/api/server/echosvr",
-          "go-spring.org/starter-echo"
+          "GS_PROJECT_MODULE/internal/api/server/echosvr"
         ]
       }
     },
@@ -256,8 +254,7 @@
       "owns": {
         "dirs": ["internal/api/server/hertzsvr"],
         "init_imports": [
-          "GS_PROJECT_MODULE/internal/api/server/hertzsvr",
-          "go-spring.org/starter-hertz"
+          "GS_PROJECT_MODULE/internal/api/server/hertzsvr"
         ]
       }
     }

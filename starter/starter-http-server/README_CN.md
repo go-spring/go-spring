@@ -36,8 +36,9 @@ gs.Provide(func(v security.TokenValidator) *gs.HttpServeMux {
 })
 ```
 
-服务方法级校验用核心包的 `security.Require`。这些中间件的 gin / echo 等价物
-见 `starter-gin`、`starter-echo`。可运行、自校验的示例在
+服务方法级校验用核心包的 `security.Require`。`starter-gin`、`starter-echo` 不带中间件，
+需要时用各框架自己的 handler 类型包一层共享的 `security` 原语
+（gin 适配示例见 `starter-luohua/example/security_gin.go`）。可运行、自校验的示例在
 [example](example/main.go)。
 
 ## 可观测

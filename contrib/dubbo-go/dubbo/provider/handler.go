@@ -19,27 +19,44 @@ package main
 import (
 	"context"
 
+	dubbo "dubbo.apache.org/dubbo-go/v3"
+	"dubbo.apache.org/dubbo-go/v3/metrics"
+	"dubbo.apache.org/dubbo-go/v3/otel/trace"
+	"dubbo.apache.org/dubbo-go/v3/registry"
 	"dubbo.apache.org/dubbo-go/v3/server"
 	greet "go-spring.org/dubbo-go/dubbo/idl"
+	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
 
 func init() {
-	// Register the GreetProvider via starter-dubbo's helper. RegisterService
-	// binds ${spring.dubbo.server.services.greet} (per-service overrides +
-	// per-method tuning) into the register bean and turns it into dubbo-go
-	// server.ServiceOption, threaded here into the reflective svr.Register
-	// alongside the essential WithInterface. T is the concrete *GreetProvider
-	// (classic Dubbo has no generated handler, so a closure wraps svr.Register).
-	// server.WithInterface is what makes this classic Dubbo rather than a bare
-	// RPC exposure: the provider registers into etcd under the Java-style dotted
-	// interface name so cross-language consumers (Java Dubbo included) can dial
-	// it by the same name.
-	StarterDubbo.RegisterService("greet",
-		func(svr *server.Server, hdlr *GreetProvider, opts ...server.ServiceOption) error {
-			opts = append([]server.ServiceOption{server.WithInterface(greet.GreetServiceInterface)}, opts...)
-			return svr.Register(hdlr, nil, opts...)
-		}, &GreetProvider{})
+	// The starter registers nothing; the application exports the server bean
+	// and gates it on the address, like every other gs.Server.
+	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.dubbo.server}"))).
+		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.dubbo.server.addr"))
+}
+
+// NewServer builds the server from ${spring.dubbo.server} and registers the
+// services on it. The registry and the observability backends are dubbo-go
+// native instance options: dubbo-go publishes com.example.GreetService into
+// etcd, serves Prometheus on :9090 and exports spans to the OTLP endpoint in
+// docker-compose.yml.
+func NewServer(cfg StarterDubbo.Config) (*StarterDubbo.Server, error) {
+	return StarterDubbo.NewServer(cfg, register,
+		dubbo.WithRegistry(registry.WithEtcdV3(), registry.WithAddress("127.0.0.1:2379")),
+		dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),
+			metrics.WithPort(9090), metrics.WithPath("/metrics")),
+		dubbo.WithTracing(trace.WithEnabled(), trace.WithOtlpHttpExporter(), trace.WithEndpoint("127.0.0.1:4318"),
+			trace.WithInsecure(), trace.WithW3cPropagator(), trace.WithAlwaysMode(), trace.WithRatio(1.0)),
+	)
+}
+
+// register owns the application services. server.WithInterface is what makes
+// this classic Dubbo rather than a bare RPC exposure: the provider registers
+// into etcd under the Java-style dotted interface name so cross-language
+// consumers (Java Dubbo included) can dial it by the same name.
+func register(svr *server.Server) error {
+	return svr.Register(&GreetProvider{}, nil, server.WithInterface(greet.GreetServiceInterface))
 }
 
 // GreetProvider implements the classic-Dubbo GreetService. The method

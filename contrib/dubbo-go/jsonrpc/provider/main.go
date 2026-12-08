@@ -22,12 +22,11 @@ import (
 	"path/filepath"
 	"runtime"
 
-	_ "dubbo.apache.org/dubbo-go/v3/imports"
 	"go-spring.org/spring/gs"
 )
 
 // The provider is a long-lived process: gs.Run() starts the Dubbo server
-// registered in server.go, which publishes itself into etcd, then blocks
+// built in handler.go, which publishes itself into etcd, then blocks
 // until it receives SIGTERM/SIGINT. Unlike the Triple sibling, discovery
 // and the RPC call live in the consumer.
 func main() {
@@ -36,7 +35,7 @@ func main() {
 	_ = os.Unsetenv("TERM_SESSION_ID")
 
 	// The built-in HTTP server is disabled via provider/conf/app.properties;
-	// gs.Run() starts only the Dubbo server registered in server.go.
+	// gs.Run() starts only the Dubbo server built in handler.go.
 	gs.Run()
 }
 

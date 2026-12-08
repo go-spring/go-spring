@@ -33,14 +33,15 @@ import (
 	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-otel"
 	otelsmoke "go-spring.org/starter-otel/smoke"
-	StarterRabbitMQ "go-spring.org/starter-rabbitmq"
+	_ "go-spring.org/starter-rabbitmq/consumer"
+	StarterRabbitMQProducer "go-spring.org/starter-rabbitmq/producer"
 	"go-spring.org/stdlib/errutil"
 )
 
 const queueName = "hello"
 
 type Service struct {
-	Pub *StarterRabbitMQ.Publisher `autowire:"a"`
+	Pub *StarterRabbitMQProducer.Publisher `autowire:"a"`
 }
 
 func main() {

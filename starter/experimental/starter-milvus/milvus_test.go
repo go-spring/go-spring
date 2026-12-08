@@ -81,7 +81,7 @@ func TestUnaryGuardRetriesTransient(t *testing.T) {
 		}},
 	}}})).Nil()
 	slot := &guardSlot{}
-	slot.apply(m.Wrap("svc", nil, resilience.TimeoutRetry{}), "milvus:test", testProp)
+	slot.apply(NewGuardCall(NewRawCall(), m.Wrap("svc", nil, resilience.TimeoutRetry{}), "milvus:test"), testProp)
 
 	var ran int
 	invoker := func(context.Context, string, any, any, *grpc.ClientConn, ...grpc.CallOption) error {
@@ -115,13 +115,51 @@ func newGuardedSlot(t *testing.T, p ratelimit.Policy) *guardSlot {
 	}}})).Nil()
 	exec := m.Wrap("svc", nil, resilience.TimeoutRetry{})
 	s := &guardSlot{}
-	s.apply(exec, "milvus:test", testProp)
+	s.apply(NewGuardCall(NewRawCall(), exec, "milvus:test"), testProp)
 	return s
 }
 
 // TestUnaryGuardPassThrough proves an unapplied slot passes RPCs straight
 // through — the transparent branch the guard degrades to before [NewClient]
 // installs its executor.
+// callLayer rewrites the operation name on its way down — the wrap protocol.
+type callLayer struct{ InnerCall }
+
+func (l callLayer) Unary(ctx context.Context, op chain.Operation, invoke func(context.Context) error) error {
+	op.Request.Action += "-wrapped"
+	return l.InnerCall.Unary(ctx, op, invoke)
+}
+
+// recordingCall records the operation that reached the tail.
+type recordingCall struct{ op chain.Operation }
+
+func (r *recordingCall) Unary(ctx context.Context, op chain.Operation, invoke func(context.Context) error) error {
+	r.op = op
+	return invoke(ctx)
+}
+func (r *recordingCall) Stream(ctx context.Context, _ chain.Operation, invoke func(context.Context) (grpc.ClientStream, error)) (grpc.ClientStream, error) {
+	return invoke(ctx)
+}
+func (r *recordingCall) Release(bool) error { return nil }
+
+// TestCallWrapperApplies pins the client-level hook: a layer installed with
+// SetCallWrapper sees every RPC and can rewrite what the guarded layer
+// declares.
+func TestCallWrapperApplies(t *testing.T) {
+	tail := &recordingCall{}
+	slot := &guardSlot{}
+	slot.apply(NewGuardCall(tail, nil, "svc"), testProp)
+	c := &Client{slot: slot}
+	c.SetCallWrapper(func(head InnerCall) InnerCall { return callLayer{InnerCall: head} })
+
+	invoker := func(context.Context, string, any, any, *grpc.ClientConn, ...grpc.CallOption) error {
+		return nil
+	}
+	err := unaryGuard(slot)(context.Background(), "/milvus.proto.Flush/Flush", nil, nil, nil, invoker)
+	assert.Error(t, err).Nil()
+	assert.String(t, tail.op.Request.Action).Equal("Flush-wrapped")
+}
+
 func TestUnaryGuardPassThrough(t *testing.T) {
 	var ran int
 	invoker := func(context.Context, string, any, any, *grpc.ClientConn, ...grpc.CallOption) error {

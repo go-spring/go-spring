@@ -72,15 +72,14 @@ type Message struct {
 // Mailer wraps an SMTP client configured for one server. It is safe to hold as a
 // bean: each Send dials the server, delivers, and closes the connection, so no
 // long-lived socket is kept between calls. It holds exactly two things: the
-// embedded [InnerMailer] chain head Send runs through — reorganized by wrapping
-// the head in a layer of your own — and [Mailer.Client], the raw client as a
-// read-only handle. [newMailer] is the only way to build one.
+// private chain Send runs through (reorganized with [Mailer.SetMailerWrapper])
+// and [Mailer.Client], the raw client as a read-only handle. [newMailer] is the
+// only way to build one.
 type Mailer struct {
-	// The embedded InnerMailer is the chain Send runs through: identity over
-	// governance over the raw adapter by default, so the default path is always
-	// declared and protected. Reorganize it by wrapping the head (see
-	// [InnerMailer]); build-time only.
-	InnerMailer
+	// chain is the chain Send runs through: identity over governance over the
+	// raw adapter by default, so the default path is always declared and
+	// protected. Reorganize it with [Mailer.SetMailerWrapper]; build-time only.
+	chain InnerMailer
 
 	// Client is the raw go-mail client — the original object, not a wrapper. A
 	// read-only handle, never to send through: that would bypass the chain.
@@ -88,6 +87,16 @@ type Mailer struct {
 
 	// from is the default sender, fixed by [newMailer].
 	from string
+}
+
+// SetMailerWrapper installs wrap over the mailer's chain from now on. wrap is
+// handed the current head and must return a layer that delegates down to it — a
+// layer that cuts the call off would bypass the executor.
+//
+// Build-time only: call it after the mailer bean is constructed and before the
+// first send.
+func (m *Mailer) SetMailerWrapper(wrap func(InnerMailer) InnerMailer) {
+	m.chain = wrap(m.chain)
 }
 
 // Send delivers one or more messages. It opens a single connection, sends all of
@@ -98,14 +107,14 @@ func (m *Mailer) Send(ctx context.Context, msgs ...*Message) error {
 	if len(msgs) == 0 {
 		return nil
 	}
-	return m.InnerMailer.Send(ctx, msgs...)
+	return m.chain.Send(ctx, msgs...)
 }
 
 // Close tears the mailer down through its chain — the head's Release(true):
 // the executor goes, and with it nothing else, because the SMTP client holds no
 // live resource (each Send dials and closes its own connection). It is the gs
 // destroy method.
-func (m *Mailer) Close() error { return m.InnerMailer.Release(true) }
+func (m *Mailer) Close() error { return m.chain.Release(true) }
 
 // InnerMailer is the seam the mailer's internals are hollowed into: the send
 // traffic SMTP carries. go-mail offers no hook or plugin point and delivers a
@@ -113,9 +122,9 @@ func (m *Mailer) Close() error { return m.InnerMailer.Release(true) }
 // the promoted Send.
 //
 // The default chain is the identity layer over the governance layer over a raw
-// adapter, and the embedded InnerMailer is where a custom layer goes: implement
-// this interface (embed the head you found to inherit the methods you do not
-// care about), then assign your layer over it. The chain under the layer keeps
+// adapter, and [Mailer.SetMailerWrapper] is where a custom layer goes: implement
+// this interface (embed the head you are handed to inherit the methods you do
+// not care about) and return your layer wrapping it. The chain under the layer keeps
 // doing its job — the batch a layer rewrites is the batch the identity layer
 // declares, and the executor still protects every send.
 //

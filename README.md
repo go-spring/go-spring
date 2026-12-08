@@ -55,14 +55,14 @@ The neutral Spring-Boot-shaped application platform for Go is an essentially emp
 
 This is the sharpest day-to-day difference from projects like **dubbo-go, Kitex, Kratos, or go-zero**: those are (primarily) **RPC / microservice frameworks** — they own the transport layer, the service model, and often a code-generation pipeline. Your application *is* a dubbo application or a Kitex application; adopting one means adopting its programming model.
 
-Go-Spring owns **no protocol and no transport**. It is the **assembly and runtime layer beneath and beside them**: dependency injection, layered configuration with hot reload, lifecycle management, and centralized service governance. Proof by construction — in this very repository, dubbo-go, Kitex, Kratos, go-zero, GoFrame, gRPC, tRPC, and Thrift each appear as **one Starter among 90**, integrated by the same `gs.Module` mechanism as Redis or MySQL:
+Go-Spring owns **no protocol and no transport**. It is the **assembly and runtime layer beneath and beside them**: dependency injection, layered configuration with hot reload, lifecycle management, and centralized service governance. Proof by construction — in this very repository, dubbo-go, Kitex, Kratos, go-zero, GoFrame, gRPC, tRPC, and Thrift each appear as **one server library among 90**, driven by the same `gs.Server` lifecycle as Redis or MySQL:
 
 | | dubbo-go / Kitex / go-zero / Kratos | Go-Spring |
 |---|---|---|
 | **Category** | RPC / microservice framework (owns transport, service model, codegen) | Application assembly & runtime platform (IoC + config + lifecycle + governance) |
-| **Relationship** | *Integrated by Go-Spring* — `starter-dubbo` wraps dubbo-go; `starter-kitex`, `starter-kratos`, `starter-go-zero`… wrap the rest | Integrates them all symmetrically; picks no winner |
+| **Relationship** | *Integrated by Go-Spring* — `starter-dubbo` drives a dubbo-go server; `starter-kitex`, `starter-kratos`, `starter-go-zero`… drive the rest, each through its own native options | Integrates them all symmetrically; picks no winner |
 | **Configuration** | Each ships its own config model | One layered engine (CLI → env → files → Nacos/etcd/Consul/Vault/K8s) driving every component, with `gs.Dync[T]` hot reload |
-| **Governance** | Scoped to its own RPC calls (dubbo-go: URL-param overrides) | **One centralized governance center** — timeout/retry/breaker/rate-limit + fault injection applied uniformly across Redis, GORM, HTTP, gRPC, gin, dubbo… from one governance rules document, with pluggable rule sources (file/HTTP console/nacos/etcd direct listeners) |
+| **Governance** | Scoped to its own RPC calls (dubbo-go: URL-param overrides) | **One centralized governance center** — timeout/retry/breaker/rate-limit + fault injection applied uniformly across Redis, GORM, HTTP… from one governance rules document, with pluggable rule sources (file/HTTP console/nacos/etcd direct listeners) |
 | **Programming model** | Framework-defined interfaces and structure required | Zero intrusion: standard `net/http`, plain structs, your layout |
 | **Use alone** | Yes | Yes — the core (`spring`) and ecosystem library (`cloud`) are usable without any RPC framework at all |
 
@@ -121,7 +121,6 @@ Each starter is an independent Go module. Pull in only what you need; the depend
 
 - **Web Frameworks**: Gin, Echo, Hertz, go-zero, GoFrame, Kratos — plus a middleware kit for the stdlib `net/http` server
 - **RPC Frameworks**: gRPC, Kitex, Thrift, tRPC, Dubbo-go, go-zero/zrpc, GoFrame/gRPC, Kratos/gRPC
-- **WebSocket**: Gorilla, Coder, GoFrame, Kratos
 - **HTTP Client**: interface-driven clients with discovery, load balancing and resilience wired in (`gs-http-gen` generates the call sites)
 - **Databases**: MySQL, PostgreSQL, SQL Server, ClickHouse, SQLite, MongoDB, Neo4j, Elasticsearch, Cassandra/ScyllaDB, Milvus, InfluxDB, TDengine
 - **Caching**: Redis (redigo), BigCache

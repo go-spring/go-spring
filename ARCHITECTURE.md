@@ -433,19 +433,26 @@ abstraction layer only where a domain has multiple interchangeable components
   own governance / observability ecosystem (connecting would duplicate or fight
   it)? Check whether its starter exposes the framework's own
   observer / registry / middleware / filter config blocks.
-  - **Not connected** (have their own): dubbo, trpc, kitex, hertz, kratos,
-    go-zero, goframe.
-  - **Connected** (thin wrapper; no framework-side governance layer): gin, echo,
-    grpc, thrift, http-server, websocket.
-  - Do not propose adding governance to dubbo's inbound side, or to
-    trpc / kitex / hertz / kratos / go-zero / goframe.
-  - Boundary: this decision only constrains "should we add more" — it does
-    **not** retroactively remove what exists (dubbo outbound timeout/retries
-    bridging, and `fault` wiring on these components, are done facts with tests)
-    (2026-09-12).
-  - `starter-websocket-gorilla` only provides the WebSocket upgrade capability (plus the raw `*websocket.Upgrader`)
-    and owns no server; the upgrade request goes through the app-chosen HTTP
-    server.
+  - **Every web / RPC framework server is a plain library since 2026-12-08**
+    (gin, echo, hertz, dubbo, kitex, go-zero, trpc, goframe, kratos, grpc,
+    thrift): `NewServer(cfg, register, native options...)` builds a `gs.Server`
+    from `addr` plus the framework's transport knobs and nothing else — no
+    middleware, no tracing/metrics/access-log bridging, no log bridge, no
+    health route, no governance, no registry wiring, no `enabled` toggle. The
+    application exports the server, owns the native handle through the register
+    it passes in, and configures registry/observability with the framework's own
+    options. Only `http-server` still carries the middleware kit.
+  - Do not propose adding governance, registration seams or middleware back to
+    these libraries. dubbo's former outbound timeout/retries bridge, `fault`
+    filters and consumer wrapper were removed with its client side on
+    2026-12-08; do not restore them.
+  - WebSocket has no go-spring capability layer (2026-12-08): `cloud/websocket`
+    and the gorilla/coder starters were removed. The neutral `Conn` was lossy
+    (no ping/pong, close codes, read limits) and nothing was built on top (no
+    governance, no server); an upgrader built from config is a few lines of
+    `gs.Provide`. Applications use the library directly. The framework-owned
+    transports (`starter-goframe/ws`, `starter-kratos/ws`) stay, as plain
+    server libraries like the rest.
 
 ### 6.6 The stability quintuplet
 

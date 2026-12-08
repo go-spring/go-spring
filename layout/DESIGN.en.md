@@ -48,9 +48,11 @@ prunes, and placeholder-substitutes into a new user project.
     `idl/goframe-grpc`, `idl/kitex-thrift`, `idl/kratos-ws`. `idl/` is
     not a Go package tree (real Go code lives under `pb/`, `kitex_gen/`
     subdirs), so dashes are allowed and improve readability.
-  - **Server package directories use Go-idiomatic concat + `svr`
-    suffix**: `goframegrpcsvr`, `kitexthriftsvr`, `kratoswssvr`.
-    Go package names can't contain dashes.
+  - **Server package directories use `<framework>-<protocol>svr` with
+    dashes + `svr` suffix**: `goframe-grpcsvr`, `kitex-thriftsvr`,
+    `kratos-wssvr`. The Go *package name* inside can't contain dashes and
+    uses underscores (`kratos_wssvr`); `gs/gs/cmd/feature/features.json`
+    must list the real directory names.
   - **Single-protocol frameworks drop the suffix**: `trpc` has one
     protocol, so it is `idl/trpc` + `trpcsvr`, not `trpc-xxx`.
   - **Multi-protocol frameworks must split**: kitex is

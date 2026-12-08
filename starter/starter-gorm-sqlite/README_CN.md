@@ -2,9 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-gorm-sqlite` 是 gorm starter 家族的 SQLite 方言：`spring.gorm.sqlite.
-<name>` 下每个条目一个 gorm client，复用 `go-spring.org/starter-gorm` 的
-池/观测/韧性/健康脚手架。底层是 [glebarez/sqlite](https://github.com/glebarez/sqlite)
+`starter-gorm-sqlite` 是 gorm starter 家族的 SQLite 方言：`backend=sqlite` 的
+`spring.gorm.<name>` 条目各对应一个 gorm client，复用
+`go-spring.org/starter-gorm` 的池/观测/韧性/健康脚手架。底层是 [glebarez/sqlite](https://github.com/glebarez/sqlite)
 （纯 Go、零 CGO，基于 [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite)）。
 
 ## 安装
@@ -24,13 +24,14 @@ import _ "go-spring.org/starter-gorm-sqlite"
 ### 2. 配置
 
 ```properties
-spring.gorm.sqlite.primary.file=:memory:
-spring.gorm.sqlite.primary.journal-mode=wal
-spring.gorm.sqlite.primary.busy-timeout=5000
-spring.gorm.sqlite.primary.max-open-conns=1
+spring.gorm.primary.backend=sqlite
+spring.gorm.primary.file=:memory:
+spring.gorm.primary.journal-mode=wal
+spring.gorm.primary.busy-timeout=5000
+spring.gorm.primary.max-open-conns=1
 ```
 
-前缀即方言，`spring.gorm.sqlite.<name>` 下每个条目就是一个实例，无需 `backend` 判别字段。
+家族前缀表达能力：`backend=sqlite` 的 `spring.gorm.<name>` 条目各对应一个实例。
 
 ### 3. 注入
 
@@ -38,7 +39,7 @@ spring.gorm.sqlite.primary.max-open-conns=1
 import "go-spring.org/starter-gorm"
 
 type Service struct {
-    DB *gormcore.DB `autowire:"sqlite.primary"`
+    DB *gormcore.DB `autowire:"primary"`
 }
 ```
 

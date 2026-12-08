@@ -17,6 +17,7 @@
 package StarterLockEtcd
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -56,4 +57,15 @@ func TestDefaults_OnlyTTL(t *testing.T) {
 	// A per-call WithTTL always wins over the starter default.
 	o = lock.Resolve(l.defaults, lock.WithTTL(time.Second))
 	assert.That(t, o.TTL).Equal(time.Second)
+}
+
+// TestDisabledRenewIsRejected proves a caller-requested no-renew lease fails
+// loud: the concurrency package always keepalives the session, so silently
+// renewing would be the opposite of what the caller asked for.
+func TestDisabledRenewIsRejected(t *testing.T) {
+	l := &etcdLocker{}
+	_, err := l.Acquire(context.Background(), "jobs", lock.WithRenewInterval(-time.Second))
+	assert.Error(t, err).NotNil()
+	_, _, err = l.TryAcquire(context.Background(), "jobs", lock.WithRenewInterval(-time.Second))
+	assert.Error(t, err).NotNil()
 }

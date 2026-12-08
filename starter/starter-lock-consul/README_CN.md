@@ -79,9 +79,12 @@ bean 名就是 `<name>` 本身。
 | `scheme`            | `http`    | `http` 或 `https`；开启 TLS 时自动升级为 `https`。               |
 | `token`             | (空)      | Consul ACL 令牌（与每次加锁的 fencing token 无关）。             |
 | `ttl`               | `30s`     | 会话 TTL；Consul 允许范围 `[10s, 86400s]`，由 `api.Lock` 自动续约。|
+| `monitor-retries`   | `5`       | 领导权监视器对瞬时一致性错误的容忍次数；`0` 恢复 Consul 默认（首次错误就触发 Lost）。 |
+| `monitor-retry-time` | `2s`     | 监视器重试间隔。 |
 | `key-prefix`        | `lock/`   | 会拼接到每个 Key 前面，便于多应用共用同一 Consul 集群。          |
-| `ping`              | `false`   | 启动探活：列一次 catalog，agent 不可达则启动失败；默认关闭，agent 未就绪不阻塞启动。 |
-| `ping-timeout` | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求；只在握手确实慢时调大。 |
+| `ping`              | `false`   | 启动探活：一次 catalog 读，只证明 agent 可达、token 有效，不做加锁路径验证；默认关闭，agent 未就绪不阻塞启动。 |
+| `ping-timeout` | `1500ms` | `ping` 启动探测的预算：单次读；只在 agent 确实慢时调大。 |
+| `health`            | `true`    | 是否为该实例注册 `health.Indicator`（经 starter-actuator 参与 readiness/startup）；`false` 则不进聚合健康报告。 |
 | `tls.enabled`       | `false`   | 是否启用到 Consul agent 的 TLS。                                 |
 | `tls.server-name`   | (空)      | 覆盖用于校验服务器证书的主机名。                                 |
 | `tls.ca-file`       | (空)      | 用于校验 agent 证书的 CA PEM 束。                                |
@@ -109,6 +112,8 @@ go e.Run(ctx)
 - 每个实例持有自己的 `*consul/api.Client`，由绑定的 `Config` 构造。
 - 每次 `Acquire` / `TryAcquire` 都会用配置的 `SessionTTL` 构建一个新的
   `*api.Lock`；持锁期间 Consul 会自动续约会话。
+- 此处不适用 `renew-interval`：Consul 在 `api.Lock` 内按 TTL/2 续约，因此正数的
+  per-call `lock.WithRenewInterval` 是无操作，负数（关闭续约）会被显式拒绝。
 - `api.Lock.Lock` 返回的 `<-chan struct{}` 直接作为句柄的 `Lost()`，因此会话
   失效或 agent 分区时业务临界区能立即感知。
 - `Unlock` 释放锁并销毁会话，具备幂等性；`api.ErrLockNotHeld` 视为无害的

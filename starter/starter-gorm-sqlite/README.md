@@ -3,8 +3,9 @@
 [English](README.md) | [中文](README_CN.md)
 
 `starter-gorm-sqlite` is the SQLite dialect of the gorm starter family: one
-gorm client per entry under `spring.gorm.sqlite.<name>`, with the shared
-pool/observe/resilience/health scaffolding from `go-spring.org/starter-gorm`.
+gorm client per `spring.gorm.<name>` entry carrying `backend=sqlite`, with the
+shared pool/observe/resilience/health scaffolding from
+`go-spring.org/starter-gorm`.
 It uses [glebarez/sqlite](https://github.com/glebarez/sqlite) (pure Go, no
 CGO) over [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite).
 
@@ -25,13 +26,14 @@ import _ "go-spring.org/starter-gorm-sqlite"
 ### 2. Configure
 
 ```properties
-spring.gorm.sqlite.primary.file=:memory:
-spring.gorm.sqlite.primary.journal-mode=wal
-spring.gorm.sqlite.primary.busy-timeout=5000
-spring.gorm.sqlite.primary.max-open-conns=1
+spring.gorm.primary.backend=sqlite
+spring.gorm.primary.file=:memory:
+spring.gorm.primary.journal-mode=wal
+spring.gorm.primary.busy-timeout=5000
+spring.gorm.primary.max-open-conns=1
 ```
 
-The prefix names the dialect, so every `${spring.gorm.sqlite}.<name>` entry is one instance; no `backend` discriminator is needed.
+The family prefix names the capability: every `spring.gorm.<name>` entry carrying `backend=sqlite` is one instance.
 
 ### 3. Inject
 
@@ -39,7 +41,7 @@ The prefix names the dialect, so every `${spring.gorm.sqlite}.<name>` entry is o
 import "go-spring.org/starter-gorm"
 
 type Service struct {
-    DB *gormcore.DB `autowire:"sqlite.primary"`
+    DB *gormcore.DB `autowire:"primary"`
 }
 ```
 

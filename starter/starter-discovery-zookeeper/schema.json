@@ -31,7 +31,7 @@
       "items": {
         "type": "string"
       },
-      "minItems": 0,
+      "minItems": 1,
       "type": "array"
     },
     "session-timeout": {
@@ -45,6 +45,9 @@
       "type": "string"
     }
   },
+  "required": [
+    "servers"
+  ],
   "title": "spring.discovery.zookeeper",
   "type": "object"
 }

@@ -42,7 +42,7 @@ err := tm.WithGlobalTx(ctx, &tm.GtxConfig{Name: "PlaceOrder", Timeout: time.Minu
 - **全局事务内不重试。** context 携带 Seata XID 的语句只跑一次，不管 label 的重试策略怎么
   配：本地提交已经注册了分支，再跑一次就是给同一效果注册第二个分支。全局事务之外，策略
   与任何 gorm 客户端一样生效。
-- **与 `spring.gorm.mysql` 同一套 key，少两个。** 连接、连接池、`ping`、`health` 的 key
+- **与 `backend=mysql` 的 `spring.gorm` 条目同一套 key，少两个。** 连接、连接池、`ping`、`health` 的 key
   完全相同，把数据源挪到 Seata AT 下只是换个前缀。`tls` 和 `service-name` **在绑定时被
   拒绝**：Seata 驱动只拿 DSN 包了裸的 go-sql-driver connector，注册的 TLS 配置或发现
   dialer 永远到不了连接。

@@ -4,10 +4,10 @@
 
 一个使用 **JSON-RPC 2.0 协议** —— HTTP/1.1 传输 + **JSON** 负载 —— 的
 [Dubbo-go](https://dubbo.apache.org/zh-cn/overview/mannual/golang-sdk/)
-`GreetService` 示例,并通过可复用的 **starter-dubbo** 模块以 Go-Spring 的方式装配:
-由它提供 `gs.Server` 适配器,`gs.Run()` 驱动生命周期,provider 只是一个
-`ServiceRegister` bean,协议与注册中心都取自 `conf/app.properties`,而不是
-写死在 `main()` 里。
+`GreetService` 示例,并通过可复用的 **starter-dubbo** 库以 Go-Spring 的方式装配:
+由它提供 `gs.Server` 适配器,`gs.Run()` 驱动生命周期;provider 用
+`StarterDubbo.NewServer` 构建 server,把服务注册与注册中心 / metrics / tracing
+作为 dubbo-go 原生 option 传入,而不是配置属性。
 
 与 [`../triple`](../triple) 中的 Triple 版本不同:JSON-RPC 协议在 dubbo-go v3
 里**没有 protobuf IDL,也没有代码生成器** —— 服务就是纯 Go 结构体,注册时通过
@@ -43,11 +43,11 @@ provider 的 host:port,而是从同一 etcd 解析出可用地址再发起调用
 contrib/dubbo-go/jsonrpc/
 ├── idl/greet.go             # 「IDL」:接口名与方法名常量
 ├── idl/gen-code.sh          # no-op —— JSON-RPC 无 IDL codegen
-├── provider/handler.go      # GreetProvider + StarterDubbo.ServiceRegister bean(server 由 starter-dubbo 提供)
+├── provider/handler.go      # GreetProvider + NewServer:starter-dubbo server + 原生 registry/metrics/tracing option
 ├── provider/main.go         # gs.Run(),长驻并注册到 etcd
 ├── provider/conf/app.properties  # provider 配置(server 角色 + 注册中心 + 可观测,metrics :9090)
-├── consumer/main.go         # 通过 etcd 发现 provider,调用并断言后退出(Go-Spring 风格:client bean + gs.Run())
-├── consumer/conf/app.properties  # consumer 配置(client 角色 + 注册中心 + 可观测,metrics :9091)
+├── consumer/main.go         # 自建 dubbo-go client,通过 etcd 发现 provider,调用并断言后退出
+├── consumer/conf/app.properties  # consumer 配置(关闭 HTTP server + 日志文件;注册中心/metrics/tracing 是代码里的 option)
 ├── docker/                  # 后端栈的 Prometheus 与 Promtail 配置
 ├── docker-compose.yml       # 本地 etcd + Prometheus + Jaeger + Loki + Promtail
 └── scripts/smoke-test.sh    # 冒烟脚本:起后端+provider,跑 consumer,断言后自动清理
@@ -80,26 +80,18 @@ contrib/dubbo-go/jsonrpc/
 # 关闭内置 HTTP server:provider 只暴露 JSON-RPC 端点,consumer 无 server 运行。
 spring.http.server.enabled=false
 
-# 注册中心只在这一处定义(${spring.dubbo.registries})。map 驱动:key 是逻辑
-# 注册中心 ID;未给 `protocol` 时类型默认取 key。角色不再内联定义注册中心,而是
-# 通过 ${...registry-ids} 按 ID 引用。此处只定义一个注册中心,两个角色都不设
-# registry-ids,于是 provider(server)与 consumer(client)默认都用它。
-# 与 docker-compose.yml 一致。
-spring.dubbo.registries.etcdv3.address=127.0.0.1:2379
-
-# Provider 协议监听;${spring.dubbo.protocols} 下的 key 即 dubbo-go 协议名。
-# JSON-RPC 在 20002(20000/20001 留给 Triple / classic-Dubbo 兄弟,便于三者
-# 同机共存)。
-spring.dubbo.protocols.jsonrpc.port=20002
+# 配置了地址 dubbo server 才会启动;协议默认 tri,这里因示例所用协议而显式写出。
+spring.dubbo.server.addr=127.0.0.1:20002
+spring.dubbo.server.name=jsonrpc-demo
+spring.dubbo.server.protocol=jsonrpc
 ```
 
-Dubbo **client** 由 starter-dubbo 作为进程级单 bean(由 `${spring.dubbo.client}`
-加顶层 `${spring.dubbo.registries}` 构建)提供;consumer 按类型 autowire 它并 dial
-服务。`spring.dubbo.client.protocol=jsonrpc` 会让底层 `NewClient` 加上
-`client.WithClientProtocolJsonRPC()`。若要运行两个同类型注册中心,给各自一个不同的
-map-key ID 并显式设置 `protocol`,例如 `spring.dubbo.registries.bj.protocol=etcdv3` /
-`...sh.protocol=etcdv3`,再让 client(或逐引用条目)用 registry-ids 挑选
-(如 `spring.dubbo.client.registry-ids=bj`)。
+其余全是代码里的 dubbo-go 原生 option,不是配置属性:注册中心
+(`dubbo.WithRegistry(registry.WithEtcdV3(), registry.WithAddress(...))`,在
+`provider/handler.go` 与 `consumer/main.go` 里)以及 metrics / tracing
+(`dubbo.WithMetrics` / `dubbo.WithTracing`,见下文)。consumer 用与 provider 相同的
+注册中心和应用名 `dubbo.NewInstance(...)` 自建 client,于是服务接口就能解析到上面
+注册的 provider。
 
 ## 运行
 
@@ -135,10 +127,10 @@ bash scripts/smoke-test.sh
 
 ## 可观测
 
-starter-dubbo **内置 metrics 与 tracing 且默认开启**;本示例在各角色各自的
-`conf/app.properties` 里把它们显式打开,并在 `docker-compose.yml` 里配好一整套
-本地后端栈,让 metrics、traces、logs 三种信号都能端到端看到。这一切**无需任何
-代码**,只是在共享的 `Instance` bean 之上做配置。
+本示例把 dubbo-go 的 **metrics 与 tracing 打开**:provider 与 consumer 各自构建的
+instance 上传原生 `dubbo.WithMetrics` / `dubbo.WithTracing` option,并在
+`docker-compose.yml` 里配好一整套本地后端栈,让 metrics、traces、logs 三种信号都能
+端到端看到。只有日志文件是配置。
 
 | 信号    | 产生方                                       | 后端            | 在哪看                                             |
 | ------- | -------------------------------------------- | --------------- | ------------------------------------------------- |
@@ -173,18 +165,18 @@ provider 与 consumer 跑在**宿主机**上(由 scripts/smoke-test.sh 构建并
                        Promtail ──HTTP push──▶ Loki :3100 ─▶ 查询 API
 ```
 
-**(1) Metrics —— 拉(pull)模型。** starter-dubbo 内置的 Prometheus registry(由
-`spring.dubbo.metrics.*` 开启)起了一个纯 HTTP 端点,按需渲染当前的
-counter/gauge 值 —— 它自己**不主动推**。provider 在 `:9090` 提供,consumer 在
+**(1) Metrics —— 拉(pull)模型。** dubbo-go 的 Prometheus
+registry(`dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), ...)`)起了一个
+纯 HTTP 端点,按需渲染当前的 counter/gauge 值 —— 它自己**不主动推**。provider 在 `:9090` 提供,consumer 在
 `:9091`。主动方是 Prometheus:按 `scrape_interval`(这里 5s)发 `GET /metrics`,
 解析文本格式响应,给每个样本打上时间戳存下来。因为 Prometheus 在容器里而目标在
 宿主机上,`docker/prometheus.yml` 把目标写成 `host.docker.internal:9090`
 (Linux 经 `extra_hosts` 映射,macOS/Windows 原生支持)。指标是**懒注册**的,
 `dubbo_*` 只有在首次 RPC **之后**才出现 —— 所以冒烟脚本先调用再断言。
 
-**(2) Traces —— 推(push)模型。** dubbo-go 的 OTel 集成(由
-`spring.dubbo.tracing.*` 开启)给每次 RPC 包一个 span。进程内的 batch span
-processor 缓冲后,经 **OTLP/gRPC** 上报到配置里的 endpoint(`127.0.0.1:4317`),
+**(2) Traces —— 推(push)模型。** dubbo-go 的 OTel 集成
+(`dubbo.WithTracing(trace.WithEnabled(), ...)`)给每次 RPC 包一个 span。进程内的 batch span
+processor 缓冲后,经 **OTLP/gRPC** 上报到 `dubbo.WithTracing` 传入的 endpoint(`127.0.0.1:4317`),
 也就是 Jaeger 映射出来的 collector 端口。这里主动方是**应用** —— 它把 span 推给
 collector;Jaeger 存下并在 `:16686` UI 以服务 `jsonrpc-demo` 展示。
 `mode=always`/`ratio=1.0` 对每个 span 全采样,单次调用也能看到。
@@ -197,21 +189,19 @@ collector;Jaeger 存下并在 `:16686` UI 以服务 `jsonrpc-demo` 展示。
 `filename` 标签,再把批次**推**给 Loki 的 `:3100` HTTP API。Loki 只索引标签;
 JSON 正文通过手动步骤里展示的标签选择器可查。
 
-以上全部只是**配置** —— 没有任何应用代码直接碰 Prometheus、OTel 或 Loki,都是
-叠加在 starter-dubbo 从 `spring.dubbo.*` 构建出的那个共享 `Instance` bean 之上。
+没有任何应用代码直接碰 Prometheus、OTel 或 Loki:metrics 与 tracing 是 `NewServer` /
+`NewConsumer` 里的 dubbo-go instance option,
+
+```go
+dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),
+    metrics.WithPort(9090), metrics.WithPath("/metrics")),
+dubbo.WithTracing(trace.WithEnabled(), trace.WithOtlpGrpcExporter(), trace.WithEndpoint("127.0.0.1:4317"),
+    trace.WithInsecure(), trace.WithW3cPropagator(), trace.WithAlwaysMode(), trace.WithRatio(1.0)),
+```
+
+只有日志文件是配置:
 
 ```properties
-# metrics(Prometheus)—— 独立于已关闭的 HTTP server 单独提供
-spring.dubbo.metrics.enable=true
-spring.dubbo.metrics.port=9090
-spring.dubbo.metrics.path=/metrics
-
-# tracing(OTel → Jaeger,走 OTLP/gRPC);mode=always,单次调用也会被采样
-spring.dubbo.tracing.enable=true
-spring.dubbo.tracing.exporter=otlp-grpc
-spring.dubbo.tracing.endpoint=127.0.0.1:4317
-spring.dubbo.tracing.insecure=true
-
 # logging —— 结构化 JSON 写到 logs/provider.log,由 Promtail 采集进 Loki
 logging.logger.root.type=FileLogger
 logging.logger.root.layout.type=JSONLayout

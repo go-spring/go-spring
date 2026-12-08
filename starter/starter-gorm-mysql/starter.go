@@ -15,15 +15,17 @@
  */
 
 // Package StarterGormMySQL is the gorm+mysql dialect starter. It registers one
-// gorm client per entry under "spring.gorm.mysql" — the gs.Module block below is
-// that registration, written out here so a reader sees the beans this starter
-// contributes — with the shared open/pool/observe/resilience scaffolding
-// provided by go-spring.org/starter-gorm. The MySQL-specific pieces — the
-// Config + DSN, TLS registration and the service-discovery dialer — live here.
+// gorm client per "spring.gorm" entry whose backend is mysql — the gs.Module
+// block below is that registration, written out here so a reader sees the beans
+// this starter contributes — with the shared open/pool/observe/resilience
+// scaffolding provided by go-spring.org/starter-gorm. The MySQL-specific pieces
+// — the Config + DSN, TLS registration and the service-discovery dialer — live
+// here.
 package StarterGormMySQL
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"net"
 	"sync/atomic"
@@ -33,10 +35,7 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
-	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
-	balancer "go-spring.org/cloud/loadbalance"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -49,33 +48,34 @@ import (
 
 // The registration below is written out per dialect starter rather than shared
 // through a helper, so a reader of this file sees exactly which beans it
-// contributes: one *DB named "mysql.<entry>" plus a paired health.Indicator, per
-// entry under spring.gorm.mysql. The construction those beans run —
+// contributes: one *DB named after its entry plus a paired health.Indicator, per
+// "spring.gorm" entry whose backend is mysql. The construction those beans run —
 // build → [gormcore.NewDB] (open, observe, governance, startup ping) — is shared
 // in starter-gorm.
 func init() {
-	// Component declares what this starter contributes. The prefix names the
-	// dialect, so the claim carries no backend value.
+	// Component declares what this starter contributes: the mysql share of the
+	// "spring.gorm" capability family.
 	starter.Component("gorm-mysql",
 		starter.Kind("gorm"),
-		starter.Claims("${spring.gorm.mysql}", ""),
+		starter.Claims("${spring.gorm}", "mysql"),
 		starter.Config[Config](),
 	)
-	gs.Module(gs.OnProperty("spring.gorm.mysql"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// Register one client per entry under "${spring.gorm.mysql}". The prefix
-		// names the dialect, so every entry is an instance and no `backend`
-		// discriminator is needed.
-		return conf.BindEach(p, "${spring.gorm.mysql}", func(name string, c Config) error {
-			// The dialect qualifier keeps mysql's instances in their own bean-name
-			// space, so two dialects may carry an instance of the same name.
-			beanName := "mysql." + name
+	gs.Module(gs.OnProperty("spring.gorm"), func(r gs.BeanProvider, p flatten.Storage) error {
+		// Register one client per entry whose backend names mysql. The family
+		// prefix names the capability, so the implementation is a value of the
+		// entry and the bean is named by the instance alone.
+		claimed, err := conf.BindByBackend[Config](p, "${spring.gorm}", "mysql")
+		if err != nil {
+			return err
+		}
+		for name, c := range claimed {
 			r.Provide(func(ctx *gs.ContextProvider, runtime *governance.Runtime) (*gormcore.DB, error) {
 				spec, err := build(ctx.Context, c, runtime)
 				if err != nil {
 					return nil, err
 				}
 				return gormcore.NewDB(ctx.Context, "mysql", spec, runtime, c.Ping)
-			}).Name(beanName).Destroy((*gormcore.DB).Destroy).Caller(1)
+			}).Name(name).Destroy((*gormcore.DB).Destroy).Caller(1)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the bean just registered above
@@ -83,10 +83,10 @@ func init() {
 			if c.Health {
 				r.Provide(func(w *gormcore.DB) *health.Indicator {
 					return gormcore.NewClientHealth("gorm:mysql:", name, w)
-				}, gs.TagArg(beanName)).Name("gorm:mysql:" + name).Caller(1)
+				}, gs.TagArg(name)).Name("gorm:mysql:" + name).Caller(1)
 			}
-			return nil
-		})
+		}
+		return nil
 	})
 }
 
@@ -96,13 +96,13 @@ var tlsSeq atomic.Uint64
 // build constructs the driver-specific dialector for a Config, handling TLS and
 // service-discovery routing, and returns the Spec [gormcore.NewDB] assembles.
 //
-// When in-process discovery applies (a service name is set and the process is not in mesh mode), the address is resolved
-// through the registered discovery backend: a Resolver is bound to a unique
-// mysql dial network name and the DSN routes through it, so each new connection
-// reaches a live instance and address changes take effect without rebuilding
-// the client. In mesh mode a sidecar owns discovery+LB, so the configured Addr
-// is used as-is. When c.ServiceName is empty this is a plain Addr dial,
-// unchanged from before.
+// When in-process discovery applies (a service name is set and the process is
+// not in mesh mode), the client is opened over the first live endpoint and armed
+// with a per-endpoint opener: gormcore routes every governed round to the pool of
+// the peer that round picked, so a retry lands on another node and a republished
+// endpoint set takes effect without a restart. In mesh mode a sidecar owns
+// discovery+LB, so the configured Addr is used as-is. When c.ServiceName is
+// empty this is a plain Addr dial, unchanged from before.
 func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore.Spec, error) {
 	if c.Addr == "" && c.ServiceName == "" {
 		return gormcore.Spec{}, errutil.Explain(nil, "gorm mysql: one of addr or service-name must be set")
@@ -112,10 +112,7 @@ func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore
 		return []log.Field{log.String("addr", c.Addr), log.String("service_name", c.ServiceName), log.String("db", c.DB)}
 	})
 
-	var (
-		discoCloser func()
-		tlsCloser   func()
-	)
+	var tlsCloser func()
 
 	// Resolve the TLS DSN parameter. The shared TLS builder returns a fully
 	// materialized *tls.Config when TLS is enabled (empty CAFile falls back to
@@ -142,138 +139,77 @@ func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore
 	// Mesh mode wins over a configured service-name: the sidecar owns
 	// discovery+LB, so the configured Addr is dialed as-is.
 	useDiscovery := runtime.UsesDiscovery(c.ServiceName)
-	var conn *discoveryConn
+	var (
+		picker       *loadbalance.Chain
+		resolver     discovery.Resolver
+		seedAddr     string
+		openEndpoint func(addr string) (*sql.DB, error)
+	)
 	if useDiscovery {
 		backend, _ := runtime.Directory.Get(c.Discovery)
 		if backend == nil {
 			return gormcore.Spec{}, errutil.Explain(nil, "gorm mysql: instance routes by service-name but cites discovery backend %q, which names no bean", c.Discovery)
 		}
-		conn, err = newDiscoveryConn(ctx, c, backend, service, runtime.LoadBalance)
+		picker, resolver, err = c.NewPickPool(ctx, backend, service, runtime.LoadBalance)
 		if err != nil {
-			log.Error(ctx, log.TagAppDef, err, "gorm mysql build discovery dialer failed")
+			log.Error(ctx, log.TagAppDef, err, "gorm mysql build discovery chain failed")
 			if tlsCloser != nil {
 				tlsCloser()
 			}
 			return gormcore.Spec{}, err
 		}
-	}
-	if useDiscovery {
-		// Route the DSN through the registered dialer; Addr becomes a label the
-		// dialer ignores since it picks a live endpoint itself.
+		seedAddr, err = gormcore.SeedEndpoint(ctx, resolver, "gorm mysql", c.ServiceName)
+		if err != nil {
+			if tlsCloser != nil {
+				tlsCloser()
+			}
+			return gormcore.Spec{}, err
+		}
+
+		// Open gorm over the seed endpoint: gorm's Initialize runs SELECT VERSION()
+		// and its automatic ping dials, so the seed must be a live node. Every
+		// governed round is then routed to that round's picked peer instead.
 		dc := c
-		dc.Network = conn.netName
-		dc.Addr = c.ServiceName
+		dc.Network = "tcp"
+		dc.Addr = seedAddr
 		dsn = dc.DSN()
-		discoCloser = func() { stopDiscoveryConn(conn) }
+		parsed, perr := mysql.ParseDSN(dsn)
+		if perr != nil {
+			if tlsCloser != nil {
+				tlsCloser()
+			}
+			return gormcore.Spec{}, errutil.Explain(perr, "gorm mysql: parse seed DSN")
+		}
+		nd := &net.Dialer{}
+		openEndpoint = func(addr string) (*sql.DB, error) {
+			cfg := *parsed
+			cfg.Net = "tcp"
+			cfg.Addr = addr
+			cfg.DialFunc = func(dctx context.Context, network, daddr string) (net.Conn, error) {
+				dctx, cancel := gormcore.RoundConnectTimeout(dctx)
+				defer cancel()
+				return nd.DialContext(dctx, network, daddr)
+			}
+			connector, cerr := mysql.NewConnector(&cfg)
+			if cerr != nil {
+				return nil, cerr
+			}
+			return sql.OpenDB(connector), nil
+		}
 	}
 
 	closers := []func(){}
-	if discoCloser != nil {
-		closers = append(closers, discoCloser)
-	}
 	if tlsCloser != nil {
 		closers = append(closers, tlsCloser)
 	}
-
-	var picker *loadbalance.Chain
-	if conn != nil {
-		picker = conn.lb
-	}
 	return gormcore.Spec{
-		Dialector: gormmysql.Open(dsn),
-		Picker:    picker,
-		Pool:      c.Pool(),
-		Service:   service,
-		Closers:   closers,
+		Dialector:    gormmysql.Open(dsn),
+		Picker:       picker,
+		OpenEndpoint: openEndpoint,
+		SeedAddr:     seedAddr,
+		Resolver:     resolver,
+		Pool:         c.Pool(),
+		Service:      service,
+		Closers:      closers,
 	}, nil
-}
-
-// Discovery dialer — the live-dialer + resolver lifecycle concept. A client can
-// be dialed straight from a configured Addr, or (when in-process discovery
-// applies) through a discovery resolver whose background watch keeps the
-// endpoint set fresh. The resolver is registered under a unique mysql dial
-// network name, and its watch is stopped (and the dialer deregistered) via the
-// closer [build] attaches to the client.
-
-// netSeq makes each registered mysql dial network name unique, so multiple
-// instances discovering the same service never collide.
-var netSeq atomic.Uint64
-
-// discoveryConn pairs a live Resolver with the unique mysql dial network name
-// it registered, so the closer can stop the watch and deregister the dialer.
-type discoveryConn struct {
-	netName string
-	lb      *loadbalance.Chain
-}
-
-// newDiscoveryConn resolves the registered discovery backend for c and registers
-// a mysql dialer that routes each new connection through a live endpoint. The
-// caller invokes it only when in-process discovery applies
-// ([governance.Runtime.UsesDiscovery]); mesh mode dials the configured Addr
-// directly instead. The caller owns the lifecycle and must release the conn via
-// stopDiscoveryConn. service is the entry's governance label, to which the
-// pool's endpoint selection is bound.
-func newDiscoveryConn(ctx context.Context, c Config, backend discovery.Discovery, service string, lbMgr *loadbalance.Manager) (*discoveryConn, error) {
-	lb, _, err := c.NewPickPool(ctx, backend, service, lbMgr)
-	if err != nil {
-		return nil, err
-	}
-	netName := fmt.Sprintf("gsdisco_%s_%d", c.ServiceName, netSeq.Add(1))
-	nd := &net.Dialer{}
-	// mysql.DialContextFunc is 2-arg: func(ctx, addr string) (net.Conn, error).
-	// The addr is ignored; the dialer picks a live endpoint via the chain's
-	// current generation.
-	mysql.RegisterDialContext(netName, func(ctx context.Context, _ string) (net.Conn, error) {
-		// The chain addressing stage stages the peer it picked on the ctx (one
-		// pick per round, excluded peers avoided); dial exactly that. The chain
-		// settles the outcome - the dial only marks a failure as a connect error.
-		// A dial with no staged addr (a warm-up outside any governed call) picks
-		// for itself and settles for itself.
-		if addr, ok := connpool.DialAddrFrom(ctx); ok {
-			// Keep the context the dial handed us, before this hook adds the
-			// round's budget: if it ends, the failure is not attributable —
-			// and ambiguity resolves against blaming the peer.
-			parent := ctx
-			// The governance connection budget tightens the dial when the round staged
-			// one; the static dial timeout stays the cap for dials outside any
-			// governed call.
-			if rd, ok := chain.RoundFrom(ctx); ok && rd.ConnectTimeout > 0 {
-				var cancel context.CancelFunc
-				ctx, cancel = context.WithTimeout(ctx, rd.ConnectTimeout)
-				defer cancel()
-			}
-			conn, derr := nd.DialContext(ctx, "tcp", addr)
-			if derr != nil {
-				// A dial cut off by the context this hook was handed is not
-				// connect evidence: the peer was never given a chance to
-				// refuse. A driver's own dial budget may live on that context
-				// too, so ambiguity resolves against blaming the peer.
-				if parent.Err() != nil {
-					return nil, fmt.Errorf("%w: %w", parent.Err(), derr)
-				}
-				return nil, chain.ConnectError(derr)
-			}
-			return conn, nil
-		}
-		pick, perr := lb.Pick(ctx, balancer.PickInfo{}, nil)
-		if perr != nil {
-			return nil, perr
-		}
-		conn, derr := nd.DialContext(ctx, "tcp", pick.Endpoint.Addr)
-		pick.Complete(ctx, derr)
-		return conn, derr
-	})
-	return &discoveryConn{netName: netName, lb: lb}, nil
-}
-
-// stopDiscoveryConn deregisters the mysql dialer behind conn. It is the
-// close-half of the discovery lifecycle, symmetric with newDiscoveryConn; it is
-// a no-op for a nil conn (a client that never had one). The pool's
-// endpoint-selection binding is one-way — released with the loadbalance
-// authority, not here.
-func stopDiscoveryConn(conn *discoveryConn) {
-	if conn == nil {
-		return
-	}
-	mysql.DeregisterDialContext(conn.netName)
 }

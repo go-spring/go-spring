@@ -76,7 +76,7 @@ starter 是对成熟组件的封装，go-spring 的增量价值在**可观测、
 
 ## 参考手册级标准（2026-08-27 用户拍板：全维度深度）
 
-每份 USAGE 必须达到六节深度（样板：starter/starter-echo 的 USAGE.md/USAGE_CN.md）：
+每份 USAGE 必须达到六节深度（样板：starter/starter-redigo 的 USAGE.md/USAGE_CN.md）：
 
 1. **完整工程示例**：多文件工程（go.mod/main/业务文件/完整注释配置），组合 actuator/otel/
    governance 等生态件的真实配置，附验证命令——不是单文件片段

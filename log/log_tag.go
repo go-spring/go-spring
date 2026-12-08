@@ -48,6 +48,13 @@ func (t *Tag) reset() {
 	t.logger.Store(&loggerValue{})
 }
 
+// Enabled reports whether level is enabled for this tag under the current
+// configuration. Adapters use it to answer a source library's Enabled check
+// without formatting fields first.
+func (t *Tag) Enabled(level Level) bool {
+	return getLogger(t).GetLevel().Enable(level)
+}
+
 // GetAllTags returns the names of all registered tags.
 func GetAllTags() []string {
 	return ordered.MapKeys(tagRegistry)

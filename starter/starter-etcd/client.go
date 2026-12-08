@@ -131,11 +131,13 @@ func (c *Client) NewSession(ttl int) (*concurrency.Session, error) {
 
 // Probe checks that a cluster member answers — the fail-fast startup check a
 // capability starter runs when its `ping` switch is on. A Status call against
-// one endpoint proves the credentials and TLS material work, so a bad
-// configuration surfaces at boot rather than on first use. It sets no timeout
-// of its own: the caller owns the deadline through ctx (a startup caller
-// derives it from its own `ping-timeout` key).
-func (c *Client) Probe(ctx context.Context, endpoint string) error {
+// the first configured endpoint proves the credentials and TLS material work,
+// so a bad configuration surfaces at boot rather than on first use. The
+// endpoint is the client's own: callers never name it. It sets no timeout of
+// its own: the caller owns the deadline through ctx (a startup caller derives
+// it from its own `ping-timeout` key).
+func (c *Client) Probe(ctx context.Context) error {
+	endpoint := c.raw.Endpoints()[0]
 	if _, err := c.raw.Status(ctx, endpoint); err != nil {
 		return errutil.Explain(err, "etcd: startup probe failed for %s", endpoint)
 	}

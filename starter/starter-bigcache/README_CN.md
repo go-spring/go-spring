@@ -41,9 +41,10 @@ type Service struct {
 }
 ```
 
-注入的 bean 是 starter 的 `*Cache` 封装。Get/Set/Delete 走嵌入的 `InnerCache` 链条——
+注入的 bean 是 starter 的 `*Cache` 封装。Get/Set/Delete 走私有的 `InnerCache` 链——
 观测层套在原生适配器之上——因此每个业务操作自己发射指标；其余原生方法（Stats、Len、
-Close 等）以纯委托形式重新导出，原生 `*bigcache.BigCache` 保持私有；链条重组走包裹链头。这些调用不会被限流或熔断，也不写访问日志：进程内缓存没有需要保护的外部依赖，
+Close 等）以纯委托形式重新导出，原生 `*bigcache.BigCache` 保持私有；自定义层通过
+`SetCacheWrapper` 安装。这些调用不会被限流或熔断，也不写访问日志：进程内缓存没有需要保护的外部依赖，
 也没有进程外的调用需要记录。见[设计说明](README_CN.md#设计说明)。
 
 ### 4. 使用 BigCache 实例

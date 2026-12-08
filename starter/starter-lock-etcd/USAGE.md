@@ -101,8 +101,9 @@ spring.lock.main.backend=etcd
 spring.lock.main.endpoints=127.0.0.1:2379
 spring.lock.main.ttl=10s
 spring.lock.main.key-prefix=/starter-lock-etcd/
-# dial-timeout bounds both the initial connection and the ping=true startup
-# readiness probe — an unreachable cluster fails boot instead of the first Acquire.
+# dial-timeout bounds the initial connection; the ping=true startup probe has
+# its own budget (ping-timeout, default 1500ms) — an unreachable cluster fails
+# boot instead of the first Acquire.
 # spring.lock.main.dial-timeout=5s
 
 # --- observability (starter-otel) --------------------------------------------
@@ -199,16 +200,20 @@ All keys live under `spring.lock.<name>` (exact-match, no relaxed forms).
 | `backend` | string | — | **Required.** Must be `etcd`; it is how this starter claims the instance. | Any other value (or missing) is not claimed here. |
 | `endpoints` | []string | — | **Required.** Cluster node addresses; checked while binding the claimed instance. | Empty → boot fails naming the instance. |
 | `username` / `password` | string | — | etcd auth credentials; empty for anonymous clusters. | Wrong credentials (with `ping=true`) fail the startup `Status` probe (not merely client creation). |
-| `dial-timeout` | duration | `5s` | Bounds the initial connection **and** the `ping=true` readiness probe budget. | Too low → boot failures on slow networks; too high → slow fail-fast. |
+| `dial-timeout` | duration | `5s` | Bounds the initial connection. The `ping=true` probe has its own budget (`ping-timeout`). | Too low → boot failures on slow networks; too high → slow fail-fast. |
 | `ttl` | duration | `30s` | Lease TTL per lock; feeds layer 2 of §2.2. Sub-second values round **up** to 1s. | `500ms` silently becomes `1s`. |
 | `key-prefix` | string | `/lock/` | Prepended to every lock key; trailing slashes preserved. | Shared prefix across apps → mutual contention. |
 | `tls.enabled` | bool | `false` | Applies the shared `security` block (`server-name`, `ca-file`, `cert-file`, `key-file`, `insecure-skip-verify`) via `security.Build`. | Bad material → boot failure at client creation. |
-| `ping` | bool | `false` | Probes the cluster once at construction (`Status` on `endpoints[0]` within `dial-timeout`) and fails boot if unreachable. Off by default so a cluster that is not up yet does not block boot; connectivity surfaces on first `Acquire`. | — |
+| `ping` | bool | `false` | Probes the cluster once at construction (`Status` on `endpoints[0]` within `ping-timeout`) and fails boot if unreachable. Off by default so a cluster that is not up yet does not block boot; connectivity surfaces on first `Acquire`. | — |
+| `health` | bool | `true` | Contributes a `health.Indicator` per instance, reusing the same `Status` probe. `false` keeps it out of the aggregated readiness/startup report. | — |
 | `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 
 ⚠ There is **no** `renew-interval`/`retry-interval` key: etcd's concurrency package keeps each
-session's lease alive automatically (§2.2 layer 2). Instance weight (`Weight=0` drain) is a
-registry/loadbalance concept and does not apply to lock backends.
+session's lease alive automatically at the server's TTL/3 pace (§2.2 layer 2), which is the lock
+package default, so a positive per-call `RenewInterval` is a no-op. A `lock.WithRenewInterval(<0)`
+asks for an unrenewed lease, which the concurrency package cannot express; it is **rejected**
+rather than silently renewed. Instance weight (`Weight=0` drain) is a registry/loadbalance
+concept and does not apply to lock backends.
 
 ---
 

@@ -46,7 +46,9 @@ type Config struct {
 
 	// RenewInterval is the default lease-refresh interval. Zero means "use
 	// TTL/3" (the lock package default). A negative value disables auto-renew
-	// so the lock expires strictly after TTL regardless of work duration.
+	// so the lock expires strictly after TTL regardless of work duration. A
+	// positive value must be shorter than TTL — the starter refuses to boot
+	// otherwise, since the first refresh would arrive after the lease expired.
 	RenewInterval time.Duration `value:"${renew-interval:=0}"`
 
 	// RetryInterval is how often Acquire polls the backend while contended.

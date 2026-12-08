@@ -5,7 +5,7 @@
 ## 展示内容
 
 - 一个 `ratelimit.Factory` 同时收集内置 provider 和 sentinel provider；
-  策略用 `limiter: sentinel` 指定算法。
+  策略用 `limiter: sentinel:flow` 指定算法。
 - 调用仍然走 resilience 引擎，所以拒绝是引擎的中立 `ErrRateLimited`，
   不会把 sentinel 的错误泄露出去。
 - 预算 2/s：连续三次请求放行两次、拒绝一次。

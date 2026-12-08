@@ -80,10 +80,10 @@ func (f *fakeConfigClient) publish(data string) {
 	}
 }
 
-func newGovTestSource(t *testing.T, data string) (*NacosSource, *fakeConfigClient) {
+func newGovTestSource(t *testing.T, data string) (*NacosSource[loadbalance.Settings], *fakeConfigClient) {
 	t.Helper()
 	fake := &fakeConfigClient{data: data}
-	src, err := newNacosSource(context.Background(), fake, governanceSource{dataID: "governance.yaml", group: "DEFAULT_GROUP", format: "yaml"})
+	src, err := newNacosSource[loadbalance.Settings](context.Background(), &nacosHub{cli: fake, group: "DEFAULT_GROUP"}, "governance.yaml", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,16 +149,17 @@ func TestNacosSource_PushChain(t *testing.T) {
 // initial document fails construction instead of arming a disabled center.
 func TestNacosSource_BadSeedFailsFast(t *testing.T) {
 	fake := &fakeConfigClient{data: "govern: {"}
-	if _, err := newNacosSource(context.Background(), fake, governanceSource{dataID: "governance.yaml", format: "yaml"}); err == nil {
+	if _, err := newNacosSource[loadbalance.Settings](context.Background(), &nacosHub{cli: fake, group: "DEFAULT_GROUP"}, "governance.yaml", false); err == nil {
 		t.Fatal("bad initial document should fail construction")
 	}
 }
 
-// TestNacosSource_CloseCancelsListenAndClient pins the destroy path: Close
-// unlistsens and closes the source's own client.
-func TestNacosSource_CloseCancelsListenAndClient(t *testing.T) {
+// TestNacosSource_CloseCancelsListenerOnly pins the destroy path: the source
+// removes its listener, while the shared client is the hub's to close.
+func TestNacosSource_CloseCancelsListenerOnly(t *testing.T) {
 	fake := &fakeConfigClient{data: govRulesV1}
-	src, err := newNacosSource(context.Background(), fake, governanceSource{dataID: "governance.yaml", group: "DEFAULT_GROUP", format: "yaml"})
+	hub := &nacosHub{cli: fake, group: "DEFAULT_GROUP"}
+	src, err := newNacosSource[loadbalance.Settings](context.Background(), hub, "governance.yaml", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +169,13 @@ func TestNacosSource_CloseCancelsListenAndClient(t *testing.T) {
 	if err := src.Close(); err != nil {
 		t.Fatal(err)
 	}
+	if fake.closed {
+		t.Fatal("the source must not close the shared client")
+	}
+	if err := hub.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if !fake.closed {
-		t.Fatal("close should close the source's own client")
+		t.Fatal("the hub must close the shared client")
 	}
 }

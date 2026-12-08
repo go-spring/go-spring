@@ -4,7 +4,6 @@ go 1.26
 
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1
-	github.com/go-logr/logr v1.4.4
 	go-spring.org/stdlib v0.1.7
 )
 

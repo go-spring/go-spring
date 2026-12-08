@@ -1,6 +1,6 @@
-// Package kratosgrpcsvr wires kratos-gRPC handlers into a single controller and
-// registers it as the pb.GS_PROJECT_NAMEServer bean the server adapter depends
-// on.
+// Package kratos_grpcsvr wires kratos-gRPC handlers into a single controller
+// and registers it. NewServer (see server.go) injects the controller by its
+// own type and registers it on the kratos gRPC transport server.
 package kratos_grpcsvr
 
 import (
@@ -13,9 +13,8 @@ import (
 )
 
 func init() {
-	// Export the composed controller as the generated kratos-gRPC server
-	// interface so the server adapter can register it against the kratos
-	// gRPC server in Run().
+	// Register the composed controller as a bean, exported as the generated
+	// kratos-gRPC server interface as well.
 	gs.Provide(&GS_PROJECT_NAMEController{}).Export(gs.As[pb.GS_PROJECT_NAMEServer]())
 }
 

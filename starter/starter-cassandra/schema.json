@@ -18,6 +18,11 @@
       "description": "CQLVersion is the CQL dialect version (default \"3.0.0\").",
       "type": "string"
     },
+    "discovery": {
+      "default": "",
+      "description": "Discovery is the name of the discovery backend that resolves ServiceName (its bean name, \"\u003cbackend\u003e.\u003cname\u003e\", registered by a discovery starter). Empty means unset: no discovery backend is wired, and the entry must not route by service-name alone. There is no family-wide fallback; an entry that routes by service-name names its backend here.",
+      "type": "string"
+    },
     "driver": {
       "default": "?",
       "description": "Driver names the [Driver] bean that assembles this instance's client, selected by bean name. Empty means the by-type Driver bean: a company's bean when one is provided, otherwise the bundled [DefaultDriver].",
@@ -29,11 +34,10 @@
       "type": "boolean"
     },
     "hosts": {
-      "description": "Hosts is the initial contact point list, e.g., \"127.0.0.1\". Entries may carry a port (\"host:9042\"); the driver discovers the rest of the cluster from these.",
+      "description": "Hosts is the initial contact point list, e.g., \"127.0.0.1\". Entries may carry a port (\"host:9042\"); the driver discovers the rest of the cluster from these. Set either Hosts or ServiceName: a service-name entry resolves its contact points through discovery and Hosts is not consulted (in mesh mode the reverse holds — the sidecar owns discovery, so ServiceName is ignored and Hosts must carry its address). In proxy mode ([Proxy]) the single entry here is the proxy entry, not a Cassandra node.",
       "items": {
         "type": "string"
       },
-      "minItems": 0,
       "type": "array"
     },
     "keyspace": {
@@ -54,6 +58,29 @@
     "ping-timeout": {
       "default": "1500ms",
       "description": "PingTimeout bounds the startup probe run by Ping. The 1500ms default covers what ONE probe pays - dial, TLS handshake, auth and a trivial request - so raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave Ping off, not a longer wait.",
+      "exclusiveMinimum": 0,
+      "type": "string"
+    },
+    "port": {
+      "default": 9042,
+      "description": "Port is the port used for contact points and the proxy entry that do not carry one in their address. An entry with an explicit \"host:port\" always wins; this default mirrors gocql's own ClusterConfig.Port and is handed to it. Set it once for deployments on a non-standard port instead of repeating the port on every entry.",
+      "exclusiveMinimum": 0,
+      "type": "integer"
+    },
+    "proxy": {
+      "default": false,
+      "description": "Proxy declares that Hosts names a proxy entry rather than Cassandra nodes. A cluster behind a proxy advertises internal node addresses through gossip (system.local / system.peers) that the application cannot reach, so every address the driver discovers is rewritten to the single entry in Hosts before it dials. The ring keeps one node per host ID, so token-aware selection still works; only the physical address collapses onto the proxy (a transparent L4 proxy forwards to whichever node the driver chose, losing that node's data locality but not correctness). The flag is static: it describes what the entry IS, not a runtime state, so it never changes after construction. True requires exactly one contact point — one Hosts entry, or one endpoint from ServiceName; several proxy instances converge on one VIP or DNS name instead of being listed separately. Where the address comes from is orthogonal: Hosts and ServiceName are the two sources, and the user states here whether the resulting entry is a proxy. The decision is never inferred from the source.",
+      "type": "boolean"
+    },
+    "proxy-dns-ttl": {
+      "default": "30s",
+      "description": "ProxyDNSTTL is how long a resolved proxy NAME is reused before it is looked up again. gocql asks for a translation once per discovered host on every topology refresh, so the cache keeps one refresh from turning into one DNS query per host; it also bounds how fast a DNS switch converges. The discovery source is not affected — its snapshot freshness belongs to the backend, and caching it here would give the same data a second owner. 0 disables caching: every translation re-resolves.",
+      "minimum": 0,
+      "type": "string"
+    },
+    "proxy-resolve-timeout": {
+      "default": "1s",
+      "description": "ProxyResolveTimeout bounds one resolution of the proxy entry — a DNS lookup or a discovery snapshot read. Translate has no context of its own, so this is the budget the translator supplies; it runs on gocql's topology refresh, never on the statement path.",
       "exclusiveMinimum": 0,
       "type": "string"
     },
@@ -98,6 +125,16 @@
         }
       },
       "type": "object"
+    },
+    "scheme": {
+      "default": "",
+      "description": "Scheme narrows discovery to endpoints of one transport scheme (e.g. \"tls\"), so a service exposing several schemes resolves the set this instance can speak. Only consulted when ServiceName is set.",
+      "type": "string"
+    },
+    "service-name": {
+      "default": "",
+      "description": "ServiceName routes the entry through service discovery (and load balancing) instead of a fixed address. Empty means direct addressing; when set, the Discovery name must identify a registered backend bean or assembly fails. Mesh mode ignores it: the sidecar owns discovery+LB (see [go-spring.org/cloud/governance.Runtime.UsesDiscovery]).",
+      "type": "string"
     },
     "timeout": {
       "default": "0",

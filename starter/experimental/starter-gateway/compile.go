@@ -186,14 +186,22 @@ func newRouteTable(ctx *gs.ContextProvider, o Observer,
 // limiterFor resolves a route's limiter kind to a scope-bound constructor. Every
 // kind — the local algorithms as much as a shared store — is created by the
 // container's factory; the gateway only caches the result per scope.
-func (t *RouteTable) limiterFor(kind string) (func(string) (ratelimit.Limiter, error), bool) {
+func (t *RouteTable) limiterFor(kind string) (routeLimiter, bool) {
 	alg := string(kind)
-	// Building one counter is how the route learns the kind is servable.
-	if _, err := t.factories.NewLimiter(alg, ""); err != nil {
-		return nil, false
+	// Building one counter is how the route learns the kind is servable; it is
+	// never charged, so release it before discarding it.
+	if probe, err := t.factories.NewLimiter(alg, ""); err != nil {
+		return routeLimiter{}, false
+	} else {
+		_ = probe.Close()
 	}
-	return func(scope string) (ratelimit.Limiter, error) {
-		return t.scopes.limiter(alg, scope)
+	return routeLimiter{
+		make: func(scope string) (ratelimit.Limiter, error) {
+			return t.scopes.limiter(alg, scope)
+		},
+		validate: func(p ratelimit.Policy) error {
+			return t.factories.Validate(alg, p)
+		},
 	}, true
 }
 

@@ -45,8 +45,22 @@ const (
 // not be read or updated. The two are deliberately separate: a store failure is
 // not a budget decision, and each direction decides what to do with it (both
 // currently allow the call).
+//
+// A positive [Policy.MaxWait] is a wait the implementation performs: it must
+// end when ctx is done, and a turn it cannot reach in time is a rejection, not
+// an error.
 type Limiter interface {
 	Allow(ctx context.Context, policy Policy, n int) (admitted bool, err error)
+	// Close releases what the counter holds outside its own memory — a
+	// process-global rule table, a store handle — and retires its budget. The
+	// owner drops a counter exactly when its rule left the document, its
+	// algorithm kind changed, or the process shuts down; a process-local
+	// counter has nothing to release and returns nil.
+	//
+	// A call already in flight may still reach Allow after Close. That must be
+	// safe, and the retired budget admits rather than rejects: the limit it
+	// enforced no longer exists.
+	Close() error
 }
 
 // Provider is ONE limiter implementation — the process-local algorithms, a
@@ -60,6 +74,13 @@ type Limiter interface {
 type Provider interface {
 	Algorithms() []string
 	New(algorithm string, scope string) (Limiter, error)
+	// Validate reports whether this provider's implementation of algorithm can
+	// serve p. The neutral vocabulary is wider than any one backend, and a
+	// backend must not silently serve a different budget than the one the
+	// document asked for: an unsupported knob combination is an error here, at
+	// document-apply time. An algorithm this provider does not export is the
+	// [Factory]'s check, not this one's.
+	Validate(algorithm string, p Policy) error
 }
 
 // Factory holds the collected limiter providers and is the one place that
@@ -110,6 +131,18 @@ func (f *Factory) NewLimiter(algorithm string, scope string) (Limiter, error) {
 	return p.New(algorithm, scope)
 }
 
+// Validate routes p to the provider that answers algorithm and reports whether
+// it can serve the policy. An unknown algorithm is an error — the same one
+// NewLimiter reports — so this is the document-boundary check that can run
+// without creating a counter.
+func (f *Factory) Validate(algorithm string, p Policy) error {
+	provider, ok := f.providers[algorithm]
+	if !ok {
+		return fmt.Errorf("ratelimit: unknown algorithm %q", algorithm)
+	}
+	return provider.Validate(algorithm, p)
+}
+
 // localProvider is the process-local implementation: token bucket, sliding
 // window and fixed window, backed by in-memory state. It is unexported because
 // callers only ever need the [Provider] value [NewLocalProvider] returns.
@@ -138,3 +171,7 @@ func (localProvider) New(algorithm, _ string) (Limiter, error) {
 	}
 	return nil, fmt.Errorf("ratelimit: local provider does not support %q", algorithm)
 }
+
+// Validate accepts every policy: the process-local algorithms read the whole
+// vocabulary, and a knob they do not read is ignored rather than rejected.
+func (localProvider) Validate(string, Policy) error { return nil }

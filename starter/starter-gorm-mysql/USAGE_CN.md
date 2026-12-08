@@ -6,9 +6,9 @@
 MySQL DSN 参数语义属于 [go-sql-driver/mysql](https://github.com/go-sql-driver/mysql#dsn-data-source-name)**
 ——本文只写绑定面与 go-spring 的增量（装配、服务发现、TLS、可观测、健康检查）。
 
-**激活条件**：`spring.gorm.mysql.<name>` 下每个条目对应一个 client bean（名为 `mysql.<name>`；对
-`spring.gorm.mysql` 做 OnProperty 前缀检查）。前缀即方言，每个条目就是一个实例，无需 `backend`
-判别字段。没有 `enabled` 开关——存在条目即激活；没有条目时完全不注册。共享部分
+**激活条件**：`spring.gorm.<name>` 下每个条目对应一个 client bean（名为 `<name>`；对
+`spring.gorm` 做 OnProperty 前缀检查）。条目的 `backend` 指名本方言；指向其他后端的条目由各自的
+starter 认领。没有 `enabled` 开关——存在条目即激活；没有条目时完全不注册。共享部分
 （wrapper 生命周期、连接池、observe 插件链、健康检查、`UseDBCustomizer`、10 个 `Common` key）
 见 [starter-gorm 的 USAGE](../starter-gorm/USAGE_CN.md)，此处不再重复。
 
@@ -77,8 +77,8 @@ import (
 )
 
 type Service struct {
-    Primary *gormcore.DB `autowire:"mysql.primary"` // 固定 addr，带连接池调优
-    Cluster *gormcore.DB `autowire:"mysql.cluster"` // 走服务发现（etcd）
+    Primary *gormcore.DB `autowire:"primary"` // 固定 addr，带连接池调优
+    Cluster *gormcore.DB `autowire:"cluster"` // 走服务发现（etcd）
 }
 
 func NewService() *Service { return &Service{} }
@@ -95,23 +95,25 @@ func (s *Service) Init() error { // gs InitMethod：建表 + 两条链路冒烟
 
 ```properties
 # --- primary：固定 addr ---------------------------------------------------------
-spring.gorm.mysql.primary.user=root
-spring.gorm.mysql.primary.password=123456
-spring.gorm.mysql.primary.addr=127.0.0.1:3306
-spring.gorm.mysql.primary.db=test
-spring.gorm.mysql.primary.parse-time=true          # DATETIME 扫描为 time.Time
-spring.gorm.mysql.primary.max-open-conns=10
-spring.gorm.mysql.primary.max-idle-conns=5
-spring.gorm.mysql.primary.conn-max-lifetime=30m
-spring.gorm.mysql.primary.slow-threshold=200ms
+spring.gorm.primary.backend=mysql
+spring.gorm.primary.user=root
+spring.gorm.primary.password=123456
+spring.gorm.primary.addr=127.0.0.1:3306
+spring.gorm.primary.db=test
+spring.gorm.primary.parse-time=true          # DATETIME 扫描为 time.Time
+spring.gorm.primary.max-open-conns=10
+spring.gorm.primary.max-idle-conns=5
+spring.gorm.primary.conn-max-lifetime=30m
+spring.gorm.primary.slow-threshold=200ms
 
 # --- cluster：服务发现解析（etcd）----------------------------------------------
-spring.gorm.mysql.cluster.user=root
-spring.gorm.mysql.cluster.password=123456
-spring.gorm.mysql.cluster.db=test
-spring.gorm.mysql.cluster.service-name=mysql-cluster
-spring.gorm.mysql.cluster.discovery=etcd.main    # -> ${spring.discovery.etcd.main} 块的后端 bean
-spring.gorm.mysql.cluster.conn-max-lifetime=30m  # 约束故障切换滞后（见 §4.3）
+spring.gorm.cluster.backend=mysql
+spring.gorm.cluster.user=root
+spring.gorm.cluster.password=123456
+spring.gorm.cluster.db=test
+spring.gorm.cluster.service-name=mysql-cluster
+spring.gorm.cluster.discovery=etcd.main    # -> ${spring.discovery.etcd.main} 块的后端 bean
+spring.gorm.cluster.conn-max-lifetime=30m  # 仅连接池卫生；端点切换按轮生效（见 §4.3）
 
 # --- etcd 注册中心（注册与发现共用）---------------------------------------------
 spring.discovery.etcd.main.endpoints=127.0.0.1:2379
@@ -158,24 +160,24 @@ curl -s '127.0.0.1:16686/api/traces?service=demo&limit=1' | grep '"data":\['
 
 ```
 import starter-gorm-mysql
-  └─ init: gs.Module(gs.OnProperty("spring.gorm.mysql"), ...)   —— 注册在 starter.go
+  └─ init: gs.Module(gs.OnProperty("spring.gorm"), ...)   —— 注册在 starter.go
 gs.Run()
-  ├─ OnProperty("spring.gorm.mysql") 命中；conf.BindEach 逐条绑定，为每个 <name> 绑定一份 Config
+  ├─ OnProperty("spring.gorm") 命中；conf.BindByBackend 绑定 backend 指向本方言的条目，为每个 <name> 绑定一份 Config
   ├─ 每实例：build(ctx, c)
   │    ├─ addr/service-name 存在性检查（必须设其一）
   │    ├─ TLS：c.TLS.BuildClient() -> *tls.Config；mysql.RegisterTLSConfig("gstls_<n>", cfg)
   │    ├─ DSN(): user:pass@tcp(addr)/db?params
-  │    └─ 服务发现（设了 service-name 且 mesh 关闭）：
-  │         mysql.RegisterDialContext("gsdisco_<svc>_<n>", 经 round-robin pick pool 拨号)
-  │         并把 DSN 改写为 net(gsdisco_...)(<service-name>)
-  ├─ gormcore.NewDB：gormcore.Open：gorm.Open -> ApplyPool（连接池旋钮）
+  │    └─ 服务发现（设了 service-name 且 mesh 关闭）：构建受治理的 loadbalance chain + resolver，
+  │         取首个存活端点作为 SEED，在其上打开 gorm，并把 OpenEndpoint(addr) 交给 gormcore
+  │         （每个端点一个 mysql.NewConnector + sql.OpenDB）
+  ├─ gormcore.NewDB：gormcore.Open：在 seed 上 gorm.Open -> ApplyPool（每个端点池同样套用）
   │    -> ApplyDBCustomizers -> observe 插件（db.system=mysql）
   │       -> 治理：资源 "gorm:mysql:<addr|service-name>" 的 resilience/fault executor 回调
   │       -> *DB
   ├─ ping 时启动探测：gormcore.HealthCheck（受 ping-timeout 约束）
-  ├─ Provide *DB .Name(mysql.<entry>).Destroy((*DB).Destroy)
+  ├─ Provide *DB .Name(<entry>).Destroy((*DB).Destroy)
   ├─ 健康指示器 "gorm:mysql:<name>" 以 health.Indicator 导出
-  └─ DB.Destroy（SIGTERM）：关 executor -> 停发现 watch + 注销 TLS -> 关连接池
+  └─ DB.Destroy（SIGTERM）：关 executor -> 注销 TLS -> 关闭所有端点池
 ```
 
 **一次查询逐层走读**（引入 starter-otel）：
@@ -184,19 +186,20 @@ gs.Run()
 （配置了治理中心则生效，否则 no-op）并发射信号：call span（`db.system=mysql`）、call 级
 `db.client.operation.duration`、attempt 级 `db.client.attempt.duration`、
 `db.client.active_requests`，以及那一条访问日志（级别来自 wrapper 的 `observability` 字段，
-默认 `brief`）→ database/sql 取池内连接（新连接经注册的发现 dialer 拨号）→ 驱动执行。
+默认 `brief`）→ 路由 ConnPool 读取本轮选中的 peer，并从**该端点自己的** `*sql.DB` 取连接
+（重试重新选点，可能落到另一个端点的池）→ 驱动执行。
 
-**为什么改写 DSN**：go-sql-driver 只有在 DSN 的 *network* 段等于注册名时才走
-`RegisterDialContext` 的自定义拨号器——host 段随即被拨号器忽略（它自己挑活实例）。starter 同时
-改写两者（`Network=gsdisco_...`、`Addr=<service-name>`），因此发现模式下你配置的 `addr` 完全
-不会被拨号；配置里只有 `user`/`password`/`db` 和参数项生效。若自己手拼同样 DSN 却忘了改写，
-驱动会对写下的 host 走普通 TCP 拨号。
+**为什么每个端点一个池**：`database/sql` 自己决定一条语句用哪条物理连接，单池无法按轮遵守
+地址。因此 starter 为每个发现的 `host:port` 各开一个 `*sql.DB`（用解析好的 seed DSN、替换
+`Addr` 后经 `mysql.NewConnector` + `sql.OpenDB` 构造），并把语句路由到被选中端点的池。seed 是
+gorm 打开时用的端点，治理轮之外的调用（如预热）用它。`PrepareStmt` 与该路由不兼容——缓存的
+`*sql.Stmt` 绑在 prepare 时的端点上。
 
 ---
 
 ## 3. 逐 key 行为参考
 
-`spring.gorm.mysql.<name>.*` 下的 MySQL 专有 key（10 个共享 `Common` key——连接池、ping、
+`spring.gorm.<name>.*` 下的 MySQL 专有 key（10 个共享 `Common` key——连接池、ping、
 slow-threshold、service-name/scheme/discovery——见
 [starter-gorm 的 USAGE](../starter-gorm/USAGE_CN.md)）：
 
@@ -205,8 +208,8 @@ slow-threshold、service-name/scheme/discovery——见
 | `user` | string | — | DSN user 段。**必填**（无 expr 校验；空值拼出 `":pass@..."`，驱动报认证错误）。 | 启动 ping 认证失败。 |
 | `password` | string | — | DSN password 段。**必填**，不做 URL 转义（go-sql-driver 要求对 `:` `/` 等做百分号转义——需自行处理）。 | 认证失败；含特殊字符的密码未转义会破坏解析。 |
 | `db` | string | — | 库名。**必填。** | 首次查询报 `No database selected`（ping 不碰库，能通过）。 |
-| `addr` | string | — | `tcp(...)` 里的 host:port。未设 `service-name` 时**必填**。⚠ 发现模式下 `addr` 是死 key——拨号前被替换为服务名。 | 两者都不设 → build 报 `one of addr or service-name must be set`。 |
-| `net` | string | "" | DSN network 词；空值渲染为 `tcp`。⚠ 发现模式下被拨号器名替换——死 key。除 tcp 外只有 `unix` 有意义（addr=socket 路径）。 | 设 `net=udp` 等 → 驱动拨号错误。 |
+| `addr` | string | — | `tcp(...)` 里的 host:port。未设 `service-name` 时**必填**。⚠ 发现模式下 `addr` 是死 key——被发现的 seed 端点替换。 | 两者都不设 → build 报 `one of addr or service-name must be set`。 |
+| `net` | string | "" | DSN network 词；空值渲染为 `tcp`。⚠ 发现模式下强制 `tcp`（seed DSN 按端点重建）。除 tcp 外只有 `unix` 有意义（addr=socket 路径）。 | 设 `net=udp` 等 → 驱动拨号错误。 |
 | `timeout` | duration | 0 | DSN `timeout=`（拨号+认证上限），`time.Duration.String()` 格式。 | 0 = 驱动默认（依赖 OS）；太小 → 间歇拨号失败。 |
 | `read-timeout` / `write-timeout` | duration | 0 | DSN `readTimeout=` / `writeTimeout=`。 | readTimeout 小于最慢合法查询 → 读中途 `invalid connection`。 |
 | `charset` | string | "" | DSN `charset=`。 | 空 = 服务端默认（老服务端常 latin1）→ 乱码。 |
@@ -246,16 +249,15 @@ ETCDCTL_API=3 etcdctl put /services/mysql-cluster/a '{"service_name":"mysql-clus
 ETCDCTL_API=3 etcdctl put /services/mysql-cluster/b '{"service_name":"mysql-cluster","addr":"127.0.0.1:3307"}'
 ```
 
-2. 启动应用；两个 key 都进入 resolver 端点集；每条**新**连接经 round-robin pool 二选一拨号。
+2. 启动应用；两个 key 都进入 resolver 端点集；每个治理轮二选一，并在该端点自己的池上执行。
 3. 摘除一个端点：
 
 ```bash
 ETCDCTL_API=3 etcdctl del /services/mysql-cluster/b
 ```
 
-4. etcd watch 推送新快照；新拨号只到 `a`。已建立的连接继续用到关闭——用
-   `conn-max-lifetime`（上面 30m）约束故障切换的最长滞后；演练想立刻看到效果可设
-   `conn-max-lifetime=30s`。
+4. watch 推送新快照；下一轮只选到 `a`，`b` 的池在离开快照后被回收。已在 `b` 上执行的
+   语句会跑完，其余不会再路由到它。
 5. 观察火焰：`docker stop` 被删 key 背后的 MySQL——新拨号命中幸存者（查询继续 200）、
    `db.client.operation.duration` 继续记录、watch 稳定后访问日志不再出现新的拨号错误。
 

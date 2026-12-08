@@ -77,6 +77,9 @@ All keys live under `spring.lock.<name>`:
 | `username`      | `""`      | etcd auth username                               |
 | `password`      | `""`      | etcd auth password                               |
 | `dial-timeout`  | `5s`      | initial connect timeout; not a probe budget (startup probes use `ping-timeout`) |
+| `ping`          | `false`   | startup probe: one `Status` against the first endpoint (cluster reachable, credentials valid) |
+| `ping-timeout`  | `1500ms`  | budget of the `ping` startup probe |
+| `health`        | `true`    | contribute a `health.Indicator` per instance (readiness/startup via starter-actuator) |
 | `ttl`           | `30s`     | lease TTL per acquired lock (whole seconds, rounded up, min 1s) |
 | `key-prefix`    | `/lock/`  | prefix prepended to every lock key               |
 | `tls.enabled`   | `false`   | enable TLS                                       |
@@ -133,5 +136,7 @@ logger.lock_access.tag=_app_lock_access
   the configured TTL is rounded **up** to a whole second (minimum 1s); `0` or a
   negative value falls back to the `30s` default.
 * **`renew-interval` does not apply here.** etcd's `concurrency.Session` keeps the
-  lease alive on its own, so there is no renewal knob to tune — that setting serves
-  the consul and redis backends only.
+  lease alive on its own at the server's TTL/3 pace, which is already the lock
+  package default, so a positive per-call `RenewInterval` is a no-op. A
+  `lock.WithRenewInterval(<0)` asks for an unrenewed lease and is rejected rather
+  than silently renewed.

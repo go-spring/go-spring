@@ -9,9 +9,9 @@ examples: [example/](example/), [example-load/](example-load/), [example-otel/](
 [gorm's](https://gorm.io/docs/). Shared wrapper lifecycle, pool/observe/health wiring and
 `UseDBCustomizer` live in [gormcore](../starter-gorm/USAGE.md) and are not repeated here.
 
-**Activation**: one `*gormcore.DB` bean named `clickhouse.<entry>` (plus a paired `health.Indicator`) per entry
-under `spring.gorm.clickhouse`. The prefix names the dialect, so every entry is an instance; no `backend`
-discriminator is needed. Zero entries → the starter
+**Activation**: one `*gormcore.DB` bean named `<entry>` (plus a paired `health.Indicator`) per entry
+under `spring.gorm` whose `backend` is clickhouse. Entries naming another backend are left to their own
+starter. Zero entries → the starter
 registers nothing (`starter_test.go:TestClickhouseNotTriggered`).
 
 ---
@@ -68,8 +68,8 @@ type KV struct {
 func (KV) TableName() string { return "kv" }
 
 type Service struct {
-    DB          *gormcore.DB `autowire:"clickhouse.primary"`
-    DiscoveryDB *gormcore.DB `autowire:"clickhouse.discovery"`
+    DB          *gormcore.DB `autowire:"primary"`
+    DiscoveryDB *gormcore.DB `autowire:"discovery"`
 }
 
 var manual = flag.Bool("manual", false, "keep the server up")
@@ -126,30 +126,32 @@ func init() {
 **conf/app.properties** (copied from `example/conf/app.properties`):
 
 ```properties
-spring.gorm.clickhouse.primary.user=default
-spring.gorm.clickhouse.primary.password=
-spring.gorm.clickhouse.primary.addr=127.0.0.1:9000        # native protocol port
-spring.gorm.clickhouse.primary.db=default
-spring.gorm.clickhouse.primary.max-open-conns=10
-spring.gorm.clickhouse.primary.max-idle-conns=5
-spring.gorm.clickhouse.primary.conn-max-lifetime=30m
-spring.gorm.clickhouse.primary.conn-max-idle-time=5m
-spring.gorm.clickhouse.primary.ping-timeout=1500ms
-spring.gorm.clickhouse.primary.slow-threshold=200ms
+spring.gorm.primary.backend=clickhouse
+spring.gorm.primary.user=default
+spring.gorm.primary.password=
+spring.gorm.primary.addr=127.0.0.1:9000        # native protocol port
+spring.gorm.primary.db=default
+spring.gorm.primary.max-open-conns=10
+spring.gorm.primary.max-idle-conns=5
+spring.gorm.primary.conn-max-lifetime=30m
+spring.gorm.primary.conn-max-idle-time=5m
+spring.gorm.primary.ping-timeout=1500ms
+spring.gorm.primary.slow-threshold=200ms
 # TLS (off here; smoke server is plaintext). To enable a secure native connection:
-# spring.gorm.clickhouse.primary.tls.enabled=true
-# spring.gorm.clickhouse.primary.tls.insecure-skip-verify=false
-# spring.gorm.clickhouse.primary.tls.ca-file=/path/ca.pem
-# spring.gorm.clickhouse.primary.tls.cert-file=/path/client-cert.pem   # mTLS supported
-# spring.gorm.clickhouse.primary.tls.key-file=/path/client-key.pem
+# spring.gorm.primary.tls.enabled=true
+# spring.gorm.primary.tls.insecure-skip-verify=false
+# spring.gorm.primary.tls.ca-file=/path/ca.pem
+# spring.gorm.primary.tls.cert-file=/path/client-cert.pem   # mTLS supported
+# spring.gorm.primary.tls.key-file=/path/client-key.pem
 
 # Discovery instance: addr is a dummy on purpose — ignored because service-name
 # is set; the address comes from the discovery backend.
-spring.gorm.clickhouse.discovery.user=default
-spring.gorm.clickhouse.discovery.password=
-spring.gorm.clickhouse.discovery.addr=0.0.0.0:0
-spring.gorm.clickhouse.discovery.db=default
-spring.gorm.clickhouse.discovery.service-name=clickhouse-cluster
+spring.gorm.discovery.backend=clickhouse
+spring.gorm.discovery.user=default
+spring.gorm.discovery.password=
+spring.gorm.discovery.addr=0.0.0.0:0
+spring.gorm.discovery.db=default
+spring.gorm.discovery.service-name=clickhouse-cluster
 ```
 
 **docker-compose.yml** — ClickHouse 24 with both ports and a healthcheck:
@@ -182,40 +184,47 @@ go run . -manual & curl http://127.0.0.1:9090/clickhouse_version
 
 ```
 import starter-gorm-clickhouse
-  └─ init(): gs.Module(gs.OnProperty("spring.gorm.clickhouse"), ...)   — registration in starter.go
+  └─ init(): gs.Module(gs.OnProperty("spring.gorm"), ...)   — registration in starter.go
 gs.Run()
-  ├─ conf.BindEach binds every entry, one Config per <entry>
+  ├─ conf.BindByBackend binds the entries whose backend is this dialect, one Config per <entry>
   ├─ build()                                        — starter.go:61-131
   │    ├─ guard: addr or service-name must be set (fail fast)
   │    ├─ useDiscovery = service-name != "" && !mesh.Enabled()
   │    ├─ useNative = useDiscovery || TLS.Enabled
   │    │    native: ch.Options{Addr, Auth, Dial/ReadTimeout}
   │    │      + opts.TLS = security.BuildClient()          (when TLS on)
-  │    │      + opts.DialContext = resolver pick     (when discovery)
+  │    │      + seed = first live endpoint; Addr = [seed]  (when discovery)
+  │    │      + DialContext carries the round's connect budget only
+  │    │      + OpenEndpoint(addr): Options copy with Addr=[addr] → ch.OpenDB
   │    │      → clickhouse.New(Config{Conn: ch.OpenDB(opts)})
   │    └─ plain path: clickhouse.Open(DSN)           (no TLS, no discovery)
   ├─ gormcore.NewDB: gorm.Open → ApplyPool (pool knobs) → DBCustomizers → observe
   │      plugin (db.system=clickhouse) + resilience callbacks (resource
-  │      "gorm:clickhouse" + service-name/addr) → *DB bean, named <dialect>.<entry>
+  │      "gorm:clickhouse" + service-name/addr) → *DB bean, named <entry>
   ├─ if ping: startup probe: gormcore.HealthCheck (bounded by ping-timeout)
-  └─ SIGTERM → DB.Destroy(): executor → closers (stop the discovery watch) → pool close
+  └─ SIGTERM → DB.Destroy(): executor → closers → close every endpoint pool
 ```
 
 Why two paths (source comment, starter.go:73-76): the URL-style DSN can express neither a
 custom `*tls.Config` nor a discovery-backed dialer — so either forces the native
 `ch.OpenDB` construction; otherwise the plain DSN path stays.
 
-### 2.2 Discovery dial path — and the dummy-addr requirement
+### 2.2 Discovery addressing — one pool per endpoint
 
-The native driver's `ch.Options.DialContext` is a 2-arg `func(ctx, addr string)` — the
-starter's implementation **ignores the addr argument** and dials `ep.Addr` from
-the round-robin pick pool (starter.go:107-113), so every new pool connection lands on a
-currently-live instance; address changes take effect without rebuilding the client. With
-`service-name` set, `addr` is never dialed — but `build` still requires a non-empty
-`addr` **or** `service-name`, and on the native path `opts.Addr = []string{c.Addr}` is
-populated before `DialContext` overrides it: keep a parseable dummy (`0.0.0.0:0` in the
-example) to prove discovery owns addressing. In mesh mode the configured Addr is used
-as-is (sidecar owns discovery+LB), though TLS may still force the native path.
+`database/sql` decides by itself which physical connection a statement uses, so a single
+pool cannot honour a per-round address. With `service-name` set, `build` resolves the
+first live endpoint as the SEED, opens gorm over it (gormcore pings it and clickhouse runs
+`SELECT version()`), and hands gormcore an `OpenEndpoint(addr)` opener: an `Options` copy
+with `Addr = [addr]` fed to `ch.OpenDB`. The governance executor picks a peer for every
+round and the routing `gorm.ConnPool` executes the statement on that peer's own `*sql.DB`
+— a retry re-picks, a republished endpoint set is followed, and departed pools are
+reclaimed. `ch.Options.DialContext` no longer selects anything; it only carries the
+round's connect budget onto the dial.
+
+With `service-name` set, the configured `addr` is never dialed — `build` still requires a
+non-empty `addr` **or** `service-name`, and the example keeps a dummy `0.0.0.0:0` to prove
+discovery owns addressing. In mesh mode the configured Addr is used as-is (sidecar owns
+discovery+LB), though TLS may still force the native path.
 
 ### 2.3 One query, layer by layer
 
@@ -226,7 +235,7 @@ as-is (sidecar owns discovery+LB), though TLS may still force the native path.
 2. the `gorm:raw` processor — replaced by gormcore's executor wrapper (governance center:
    timeout/retry/breaker, fault injector when armed; `gorm.ErrRecordNotFound` = success) —
    reads the declared operation off the ctx.
-3. the original processor: pool checkout → native DialContext (discovery re-pick) →
+3. the original processor: the routing ConnPool selects the round's endpoint pool →
    native protocol handshake (TLS if `opts.TLS` set) → query.
 4. the resilience layer EMITS the signals from the declared operation: the call span
    (db.system=clickhouse), call-level `db.client.operation.duration`, attempt-level
@@ -236,7 +245,7 @@ as-is (sidecar owns discovery+LB), though TLS may still force the native path.
 
 ## 3. Per-key behavior reference
 
-Keys under `spring.gorm.clickhouse.<name>.*`. Common keys (10) and wrapper `observability`:
+Keys under `spring.gorm.<name>.*`. Common keys (10) and wrapper `observability`:
 [gormcore](../starter-gorm/USAGE.md#2-configuration-reference).
 
 ### 3.1 Connection keys (config.go:31-45)
@@ -288,7 +297,7 @@ parseable for `opts.Addr`.
 2. Enable TLS without a TLS-enabled server:
 
 ```properties
-spring.gorm.clickhouse.primary.tls.enabled=true
+spring.gorm.primary.tls.enabled=true
 ```
 
 3. `go run .` → the native-path handshake hangs/fails and the **startup ping fails within
@@ -304,7 +313,7 @@ spring.gorm.clickhouse.primary.tls.enabled=true
 
 The example's `discovery` instance uses dummy `0.0.0.0:0`; `Response from discovered
 server:` proves the address came from the backend. Scale the backend endpoint and watch new
-pool connections land on it (per-dial `Pick()`).
+subsequent governed rounds land on it — every round picks a peer and runs on that endpoint's pool.
 
 ### 4.3 Resilience / fault drill (example-load)
 

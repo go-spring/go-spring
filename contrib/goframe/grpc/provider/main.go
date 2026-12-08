@@ -25,10 +25,9 @@ import (
 	"go-spring.org/spring/gs"
 )
 
-// The provider is a long-lived process: gs.Run() starts the grpcx server
-// contributed by starter-goframe/grpc (registered as a gs.Server when the
-// application provides a ServiceRegister bean — see provider/handler.go), which
-// publishes itself into etcd, then blocks until it receives SIGTERM/SIGINT.
+// The provider is a long-lived process: gs.Run() starts the grpcx server the
+// application exports in provider/handler.go, which publishes itself into etcd
+// (when registry.etcd is set), then blocks until it receives SIGTERM/SIGINT.
 // Unlike the grpcx scaffold there is no inline client here — discovery and the
 // RPC call live in the consumer.
 func main() {
@@ -37,7 +36,7 @@ func main() {
 	_ = os.Unsetenv("TERM_SESSION_ID")
 
 	// The built-in HTTP server is disabled via provider/conf/app.properties;
-	// gs.Run() starts only the grpcx server contributed by the starter.
+	// gs.Run() starts only the grpcx server the application exports.
 	gs.Run()
 }
 

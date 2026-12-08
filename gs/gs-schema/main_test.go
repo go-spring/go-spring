@@ -39,8 +39,8 @@ func TestCheckNames(t *testing.T) {
 		},
 		{
 			name: "concrete descendant",
-			decl: componentDecl{name: "gorm-mysql", kind: "gorm", claims: []componentClaim{
-				{prefix: "spring.gorm.mysql"},
+			decl: componentDecl{name: "widget-store", kind: "widget", claims: []componentClaim{
+				{prefix: "spring.widget.store"},
 			}},
 		},
 		{
@@ -258,4 +258,54 @@ func TestCheckComponent(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestApplyClaimBackends pins the join used by a capability component that
+// binds one struct at its prefix: conf.Bind cannot carry the discriminator, so
+// the declaration supplies it and the Claims cross-check still applies.
+func TestApplyClaimBackends(t *testing.T) {
+	comp := &componentDecl{claims: []componentClaim{
+		{prefix: "spring.governance.source", backend: "etcd"},
+	}}
+	got := applyClaimBackends(comp, []binding{
+		{prefix: "spring.governance.source", mode: "root"},
+		{prefix: "spring.lock", mode: "entries", impl: "redis"},
+	})
+	if got[0].impl != "etcd" {
+		t.Fatalf("root binding impl = %q, want the claim's backend", got[0].impl)
+	}
+	if got[1].impl != "redis" {
+		t.Fatalf("entries binding impl = %q, want it preserved", got[1].impl)
+	}
+}
+
+// TestApplyExprMinItems pins the off-by-one: len($) > N requires at least N+1
+// items, and a missing slice binds empty (so the field is required).
+func TestApplyExprMinItems(t *testing.T) {
+	n := &Node{}
+	applyExpr(n, "len($) > 0")
+	if n.MinItems == nil || *n.MinItems != 1 {
+		t.Fatalf("minItems = %v, want 1", n.MinItems)
+	}
+}
+
+func TestStructNodeMinItemsRequired(t *testing.T) {
+	st := types.NewStruct(
+		[]*types.Var{types.NewField(0, nil, "Endpoints", types.NewSlice(types.Typ[types.String]), false)},
+		[]string{`value:"${endpoints}" expr:"len($) > 0"`},
+	)
+	n := structNode(st, nil)
+	ep, ok := n.Properties["endpoints"]
+	if !ok || ep.Type != "array" {
+		t.Fatalf("endpoints property = %+v", ep)
+	}
+	if ep.MinItems == nil || *ep.MinItems != 1 {
+		t.Fatalf("endpoints minItems = %v, want 1", ep.MinItems)
+	}
+	for _, k := range n.Required {
+		if k == "endpoints" {
+			return
+		}
+	}
+	t.Fatalf("endpoints is missing from required %v", n.Required)
 }

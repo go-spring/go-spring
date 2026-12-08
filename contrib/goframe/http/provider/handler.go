@@ -19,26 +19,41 @@ package main
 import (
 	"context"
 
+	etcdreg "github.com/gogf/gf/contrib/registry/etcd/v2"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/net/gsvc"
 	"go-spring.org/spring/gs"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
 
 func init() {
-	// Provide the starter's ServiceRegister bean that binds the HelloController
-	// onto the response-wrapping router group. Importing the starter package
-	// (goframehttp) triggers its module init, which registers the *ghttp.Server
-	// as a gs.Server; this bean is the only wiring the application supplies —
-	// the server lifecycle, log bridge and optional metrics all live in the
-	// starter now (they used to be the deleted provider/server.go).
-	gs.Provide(func() StarterGoFrameHTTP.ServiceRegister {
-		return func(group *ghttp.RouterGroup) {
-			group.Bind(
-				&HelloController{},
-			)
-		}
-	})
+	// The component registers nothing; the application exports the server bean
+	// and gates it on the address, like every other gs.Server. The etcd address
+	// is an application property: an empty value means no registration.
+	gs.Provide(NewServer,
+		gs.IndexArg(0, gs.TagArg("${spring.goframe.http.server}")),
+		gs.IndexArg(1, gs.TagArg("${spring.goframe.http.server.registry.etcd:=}")),
+	).Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.goframe.http.server.addr"))
+}
+
+// NewServer builds the server from ${spring.goframe.http.server}, binds the
+// example's routes and, when an etcd address is set, installs the goframe
+// registry first: ghttp snapshots gsvc.GetRegistry() at construction and
+// publishes itself into it on Start.
+func NewServer(cfg StarterGoFrameHTTP.Config, etcdAddr string) (*StarterGoFrameHTTP.Server, error) {
+	if etcdAddr != "" {
+		gsvc.SetRegistry(etcdreg.New(etcdAddr))
+	}
+	return StarterGoFrameHTTP.NewServer(cfg, register)
+}
+
+// register binds HelloController onto the response-wrapping router group the
+// component already carries.
+func register(group *ghttp.RouterGroup) {
+	group.Bind(
+		&HelloController{},
+	)
 }
 
 // HelloReq / HelloRes are the request and response types for the hello route.
@@ -58,7 +73,7 @@ type HelloRes struct {
 	g.Meta `mime:"text/html" example:"string"`
 }
 
-// HelloController is bound via group.Bind in server.go. goframe reflects over
+// HelloController is bound via group.Bind in register. goframe reflects over
 // its methods whose signature is (ctx, *Req) (*Res, error) and wires each to
 // the route declared on the request type's g.Meta tag.
 type HelloController struct{}

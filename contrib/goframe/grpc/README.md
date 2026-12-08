@@ -6,9 +6,9 @@ A [GoFrame](https://goframe.org) `EchoService` example generated from a
 **protobuf** IDL via `protoc` + the standard Go plugins and served by goframe's
 gRPC layer (`github.com/gogf/gf/contrib/rpc/grpcx/v2`). It is refactored to
 boot and be configured the Go-Spring way: `gs.Run()` drives the lifecycle, the
-`grpcx.GrpcServer` is an IoC bean, the handler is exported as an
-`echo.EchoServiceServer` bean, and the bind address comes from
-`conf/app.properties` instead of `manifest/config/config.yaml`.
+application exports the `grpcx.GrpcServer` as a `gs.Server` bean with its
+handler bound, and the bind address comes from `conf/app.properties` instead
+of `manifest/config/config.yaml`.
 
 It wires in an **etcd registry** (via
 `github.com/gogf/gf/contrib/registry/etcd/v2`) for real **service registration
@@ -21,10 +21,12 @@ This is the **gRPC** protocol variant. For the HTTP variant (goframe
 two are split because goframe uses two different server types with two
 different codegen pipelines; nothing forces them into a single provider.
 
-The server lifecycle and glog log bridge are **not** hand-rolled here anymore:
-they live in the reusable
-[`starter-goframe/grpc`](../../../starter/experimental/starter-goframe) module. This example
-just imports that starter and supplies a `ServiceRegister` bean.
+The server lifecycle is **not** hand-rolled here anymore: it lives in the
+reusable [`starter-goframe/grpc`](../../../starter/starter-goframe) component,
+a plain library that registers no bean. This application exports the
+`gs.Server` itself (`provider/handler.go`), registers its service through the
+`ServiceRegister` it passes to `NewServer` and installs the etcd registry
+natively before construction.
 
 ## Topology
 
@@ -49,7 +51,7 @@ contrib/goframe/grpc/
 ├── idl/echo.proto              # protobuf IDL
 ├── idl/echo/                   # protoc-generated Go stubs (DO NOT EDIT)
 ├── idl/gen-code.sh             # regenerates idl/echo/ from the IDL
-├── provider/handler.go         # EchoServiceImpl + provides starter-goframe/grpc's ServiceRegister bean
+├── provider/handler.go         # EchoServiceImpl; exports the starter-goframe/grpc server as gs.Server, sets the etcd registry
 ├── provider/main.go            # gs.Run(); long-lived, registers into etcd
 ├── consumer/main.go            # discovers via etcd, calls Echo and asserts, then exits
 ├── conf/app.properties         # provider configuration (${spring.goframe.grpc.server})
@@ -89,18 +91,18 @@ and is not required to keep this example runnable.
 | Concern         | grpcx scaffold                                                             | Go-Spring version                                                                                             |
 | --------------- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | Startup         | `s.Run()` blocks in `main()`, installs its own `gproc` signal handler      | starter-goframe/grpc's server implements `gs.Server`; `gs.Run()` drives Run/Stop; `s.Start()` + park-on-done  |
-| Handler wiring  | `echo.RegisterEchoServiceServer(s.Server, &EchoServiceImpl{})` in `main()` | the app's `ServiceRegister` bean, invoked inside the starter's server constructor                             |
-| Server enable   | always on                                                                  | the starter's server is a `gs.Server` bean; the app supplies the `ServiceRegister`                            |
-| Address         | `grpcx.Server.NewConfig()` reads `grpc.address` from `config.yaml`         | `${spring.goframe.grpc.server.address}` from `conf/app.properties`                                            |
-| Registration    | none (direct)                                                              | starter calls `gsvc.SetRegistry(etcd.New(addr))` before `grpcx.Server.New` when `registry.etcd` is set        |
+| Handler wiring  | `echo.RegisterEchoServiceServer(s.Server, &EchoServiceImpl{})` in `main()` | the app's `ServiceRegister`, passed to the component's `NewServer`                                           |
+| Server enable   | always on                                                                  | the app's `NewServer` result is exported as a `gs.Server` bean, gated on `addr`                             |
+| Address         | `grpcx.Server.NewConfig()` reads `grpc.address` from `config.yaml`         | `${spring.goframe.grpc.server.addr}` from `conf/app.properties`                                                |
+| Registration    | none (direct)                                                              | the app calls `gsvc.SetRegistry(etcd.New(addr))` before `NewServer` when `registry.etcd` is set               |
 | Discovery       | consumer `grpc.NewClient("host:port")`                                     | consumer `grpcx.Client.MustNewGrpcClientConn(serviceName)` (gsvc scheme resolves via etcd)                    |
 | Shutdown        | process-owned via `gproc`                                                  | graceful shutdown by Go-Spring (SIGTERM → `Stop()`, `GracefulStop` + etcd deregister)                         |
 
 The adapter now lives in `starter-goframe/grpc`, not this example.
 `grpcx.GrpcServer` snapshots
 `gsvc.GetRegistry()` at construction time (see the grpcx source:
-`registrar: gsvc.GetRegistry()`), so the starter sets the etcd registry
-*before* calling `grpcx.Server.New`. `s.Start()` is non-blocking, so `Run`
+`registrar: gsvc.GetRegistry()`), so the application sets the etcd registry
+*before* calling `NewServer`. `s.Start()` is non-blocking, so `Run`
 parks on a done channel that `Stop()` closes to hand control back to
 Go-Spring's shutdown, which in turn triggers `s.Stop()` (GracefulStop + etcd
 deregister). Using `Start` deliberately avoids `grpcx.Server.Run`, which
@@ -130,7 +132,7 @@ and update `goframe.grpc.registry.etcd` accordingly.
 spring.http.server.enabled=false
 
 # gRPC bind address for grpcx.GrpcServer.
-spring.goframe.grpc.server.address=:8001
+spring.goframe.grpc.server.addr=:8001
 
 # Service name registered into etcd; consumer resolves by the same name.
 spring.goframe.grpc.server.name=goframe.grpc.echo

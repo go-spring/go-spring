@@ -31,7 +31,8 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-actuator"
-	StarterNATS "go-spring.org/starter-nats"
+	_ "go-spring.org/starter-nats/consumer"
+	StarterNATSProducer "go-spring.org/starter-nats/producer"
 	_ "go-spring.org/starter-otel"
 	otelsmoke "go-spring.org/starter-otel/smoke"
 )
@@ -62,8 +63,8 @@ func (recvHandler) Handle(_ context.Context, topic string, m *messaging.Message)
 // Service wires two outbound NATS instances, proving multi-instance wiring. The
 // inbound consumers are separate server beans started by the framework.
 type Service struct {
-	Main *StarterNATS.Publisher `autowire:"main"`
-	Work *StarterNATS.Publisher `autowire:"work"`
+	Main *StarterNATSProducer.Publisher `autowire:"main"`
+	Work *StarterNATSProducer.Publisher `autowire:"work"`
 }
 
 // beanDef is the slice of the returned bean definition this example needs.

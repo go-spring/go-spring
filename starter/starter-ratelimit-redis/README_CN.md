@@ -7,16 +7,17 @@ Go-Spring 限流阶段的 Redis 计数器后端：贡献一份
 
 ## 功能
 
-- 只贡献一个名为 `redis:token-bucket` 的 `ratelimit.Provider` bean，建立在
+- 只贡献一个名为 `redis`、导出算法 `redis:token-bucket` 的 `ratelimit.Provider` bean，建立在
   [`spring.redis-ratelimit.client`](#配置方式) 所指名的 `*gredis.Client` bean 之上。
-- 不需要让谁让位：容器里没有贡献该 kind 的 provider 时，每个 executor 用自己持有的一份
-  预算计数（"一份预算覆盖该 label 的所有调用方"依然成立——manager 按 label 建一份 executor）。
-  贡献本存储就是全部的开关：resilience driver 会注入它，它构建的每个 executor 从此花同一个
-  共享预算——限流由计数器构成，而不由 executor 构成。改变的只是预算能扩多宽，覆盖范围不变。
+- 规则通过点名算法来选择本存储：`limiter: redis:token-bucket`。容器里没有导出该名字的 provider 时，
+  文档在 apply 时被拒绝；贡献本 provider 让这个名字可用，解析到该规则的每个 executor 都去花这个
+  共享存储。共享的是计数器而不是 executor（manager 为每个调用方各建一个）——共享存储加宽的只是
+  一份预算能扩多宽，覆盖范围不变。
 - 计数本身（单条 Lua `EVAL` 原子完成补充+扣减、桶状态存 hash、key 带 TTL 防冷键堆积）就是
   `cloud/redis` 家族实现；本 starter 只决定计数器放在哪里。
 - executor/熔断/重试 driver 原封不动：超限请求是拒绝还是排队仍由 executor 决定。所以
-  跨副本限流就是"跑起本 starter"，既没有按路由的开关，也没有按客户端的开关。
+  跨副本限流就是"跑起本 starter 并在规则里点名 `redis:token-bucket`"，既没有按路由的开关，
+  也没有按客户端的开关。
 
 ## 配置方式
 
@@ -65,7 +66,7 @@ err := exec.Execute(ctx, chain.Operation{}, func(context.Context) error { return
 
 ## 测试
 
-`go test ./...` 是纯单测：装配契约（配置后贡献 `redis:token-bucket`，未配置不贡献，client 为空则启动失败），
+`go test ./...` 是纯单测：装配契约（配置后贡献导出 `redis:token-bucket` 算法的 provider，未配置不贡献，client 为空则启动失败），
 以及在 `cloud/redis` 里对"我们发给 Redis 的东西"的断言（针对 `ratelimit:<scope>` key 的 EVALSHA、
 策略的 rate/burst/请求数、NOSCRIPT 时回退 EVAL、空预算时完全不碰 Redis）。只有 Redis 能回答的——
 跨副本共享预算、批量原子性、TTL 到期、并发下的放行数——由 [example](example) 的 docker 冒烟脚本

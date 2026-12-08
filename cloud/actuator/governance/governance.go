@@ -18,6 +18,11 @@
 // convergence state of every linked control-plane root. Each root's center
 // implements [source.Reporter]; the handler sorts the reports by root so the
 // output is stable across calls.
+//
+// Query parameters:
+//   - doc=1 (or doc=true): include each root's currently serving document in
+//     its report (omitted by default so the endpoint stays compact).
+//   - root=<name>: return only the named root.
 package governance
 
 import (
@@ -39,10 +44,21 @@ func NewHandler(reporters []source.Reporter) *Handler {
 	return &Handler{reporters: reporters}
 }
 
-func (h *Handler) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	rootFilter := q.Get("root")
+	includeDoc := q.Get("doc") == "1" || q.Get("doc") == "true"
+
 	reports := make([]source.Report, 0, len(h.reporters))
-	for _, r := range h.reporters {
-		reports = append(reports, r.Status())
+	for _, rep := range h.reporters {
+		st := rep.Status()
+		if rootFilter != "" && st.Root != rootFilter {
+			continue
+		}
+		if !includeDoc {
+			st.Document = nil
+		}
+		reports = append(reports, st)
 	}
 	sort.Slice(reports, func(i, j int) bool { return reports[i].Root < reports[j].Root })
 

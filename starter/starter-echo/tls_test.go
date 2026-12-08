@@ -34,7 +34,6 @@ import (
 
 	"github.com/labstack/echo/v4"
 	"go-spring.org/cloud/security"
-	"go-spring.org/cloud/traffic"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -65,18 +64,17 @@ func TestEchoServer_MTLS(t *testing.T) {
 	_ = ln0.Close()
 
 	cfg := Config{
-		Address: addr,
+		Addr: addr,
 		TLS: security.TLSConfig{
 			Enabled:  true,
 			CertFile: certPath,
 			KeyFile:  keyPath,
 			CAFile:   certPath, // the self-signed cert doubles as its own CA
 		},
-		Middleware: MiddlewareConfig{},
 	}
-	svr, err := NewSimpleEchoServer(func(e *echo.Echo) {
+	svr, err := NewServer(cfg, func(e *echo.Echo) {
 		e.GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, "pong") })
-	}, nil, cfg, testCenter(nil), traffic.NewDefaultPropagator(traffic.DefaultBinding()))
+	})
 	assert.That(t, err).Nil()
 
 	ctx, cancel := context.WithCancel(context.Background())

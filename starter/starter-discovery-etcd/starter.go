@@ -86,10 +86,16 @@ func init() {
 
 			// Contribute a health indicator for this cluster unless the user
 			// disabled it (health=false), injecting the backend registered
-			// above by name.
+			// above by name. It runs the same Status check as the startup
+			// probe.
 			if c.Health {
 				r.Provide(func(b *etcdBackend) *health.Indicator {
-					return &health.Indicator{Name: "discovery-etcd:" + name, Probe: b.probe}
+					return &health.Indicator{
+						Name: "discovery-etcd:" + name,
+						Probe: func(ctx context.Context) error {
+							return b.cli.Probe(ctx)
+						},
+					}
 				}, gs.TagArg("etcd."+name)).Name("discovery-etcd:" + name)
 			}
 			return nil
@@ -140,10 +146,6 @@ type etcdBackend struct {
 	// behaviour worth faking — the health probe's Status and the bean
 	// destructor's Close — stay here, on the real client.
 	cli *StarterEtcd.Client
-
-	// endpoints is the block's dial list; kept for the health probe, which
-	// targets the first endpoint.
-	endpoints []string
 }
 
 // newEtcdBackend builds the client and, when Ping is set, probes the cluster.
@@ -170,7 +172,7 @@ func newEtcdBackend(c EtcdConfig, name string, discFactory discovery.ObserverFac
 		// `ping-timeout`, never a number of the starter's own.
 		ctx, cancel := context.WithTimeout(context.Background(), c.PingTimeout)
 		defer cancel()
-		if err := cli.Probe(ctx, c.Endpoints[0]); err != nil {
+		if err := cli.Probe(ctx); err != nil {
 			_ = cli.Close()
 			return nil, err
 		}
@@ -193,24 +195,13 @@ func newEtcdBackend(c EtcdConfig, name string, discFactory discovery.ObserverFac
 	}
 	bgCtx, bgCancel := context.WithCancel(context.Background())
 	return &etcdBackend{
-		reg:       reg,
-		disc:      &etcdDiscovery{client: kv, keyPrefix: c.KeyPrefix, bgCtx: bgCtx, entries: map[string]*serviceEntry{}, obs: obs},
-		obs:       obs,
-		regObs:    regObs,
-		bgCancel:  bgCancel,
-		cli:       cli,
-		endpoints: c.Endpoints,
+		reg:      reg,
+		disc:     &etcdDiscovery{client: kv, keyPrefix: c.KeyPrefix, bgCtx: bgCtx, entries: map[string]*serviceEntry{}, obs: obs},
+		obs:      obs,
+		regObs:   regObs,
+		bgCancel: bgCancel,
+		cli:      cli,
 	}, nil
-}
-
-// probe reports this cluster's health for the block's health.Indicator: one
-// Status call against the first endpoint, the same check the startup probe
-// runs, repeated on demand.
-func (b *etcdBackend) probe(ctx context.Context) error {
-	if _, err := b.cli.Status(ctx, b.endpoints[0]); err != nil {
-		return errutil.Explain(err, "discovery-etcd: probe %s", b.endpoints[0])
-	}
-	return nil
 }
 
 // Close releases the block's client. It is the bean destructor.

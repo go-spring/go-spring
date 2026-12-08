@@ -5,9 +5,9 @@
 一个由 **protobuf** IDL(用 `protoc` + 标准 Go 插件生成)、并由 goframe 的
 gRPC 层(`github.com/gogf/gf/contrib/rpc/grpcx/v2`)提供的
 [GoFrame](https://goframe.org) `EchoService` 示例,改造成 Go-Spring 的启动与
-配置方式:由 `gs.Run()` 驱动生命周期,`grpcx.GrpcServer` 作为 IoC bean 注入,
-handler 导出为 `echo.EchoServiceServer` bean,监听地址取自
-`conf/app.properties`,而非 `manifest/config/config.yaml`。
+配置方式:由 `gs.Run()` 驱动生命周期,应用把绑好 handler 的 `grpcx.GrpcServer`
+导出为一个 `gs.Server` bean,监听地址取自 `conf/app.properties`,而非
+`manifest/config/config.yaml`。
 
 同时接入 **etcd 注册中心**(通过 `github.com/gogf/gf/contrib/registry/etcd/v2`)
 实现真正的**服务注册与发现**:provider 启动时把 `goframe.grpc.echo` 注册进
@@ -18,9 +18,11 @@ resolver 从同一 etcd 解析出可用地址。
 代码生成链)见 [`../http`](../http)。两者拆开是因为 goframe 用了两种不同的
 server 与两条不同的 codegen 流水线,没必要硬塞进一个 provider。
 
-server 生命周期和 glog 日志桥接已不再在这里手写:它们都放进了可复用的
-[`starter-goframe/grpc`](../../../starter/experimental/starter-goframe) 模块。本示例只是导入
-该 starter 并提供一个 `ServiceRegister` bean。
+server 生命周期已不再在这里手写:它放进了可复用的
+[`starter-goframe/grpc`](../../../starter/starter-goframe) 组件 —— 一个不注册任何
+bean 的普通库。本应用自己导出 `gs.Server`(`provider/handler.go`),通过传给
+`NewServer` 的 `ServiceRegister` 注册服务,并在构造前以 goframe 原生方式设置 etcd
+registry。
 
 ## 拓扑
 
@@ -45,7 +47,7 @@ contrib/goframe/grpc/
 ├── idl/echo.proto              # protobuf IDL
 ├── idl/echo/                   # protoc 生成的 Go 代码(请勿手改)
 ├── idl/gen-code.sh             # 从 IDL 重新生成 idl/echo/
-├── provider/handler.go         # EchoServiceImpl,提供 starter-goframe/grpc 的 ServiceRegister bean
+├── provider/handler.go         # EchoServiceImpl;把 starter-goframe/grpc 的 server 导出为 gs.Server,设置 etcd registry
 ├── provider/main.go            # gs.Run(),长驻并注册到 etcd
 ├── consumer/main.go            # 通过 etcd 发现,调用 Echo 并断言后退出
 ├── conf/app.properties         # provider 配置(${spring.goframe.grpc.server})
@@ -83,16 +85,16 @@ gRPC 的代码生成走的是原生 `protoc` + `protoc-gen-go` + `protoc-gen-go-
 | 关注点   | grpcx 脚手架                                                                | Go-Spring 版本                                                                                                        |
 | -------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | 启动     | `s.Run()` 在 `main()` 中阻塞,自持 `gproc` 信号处理                          | starter-goframe/grpc 的 server 实现 `gs.Server`,由 `gs.Run()` 驱动 Run/Stop;用 `s.Start()` + park-on-done            |
-| Handler  | `echo.RegisterEchoServiceServer(s.Server, &EchoServiceImpl{})` 直接写在 main | 由 app 的 `ServiceRegister` bean 提供,在 starter 的 server 构造函数中调用                                              |
-| 是否启用 | 始终启用                                                                     | starter 的 server 是 `gs.Server` bean;由 app 提供 `ServiceRegister`                                                    |
-| 地址     | `grpcx.Server.NewConfig()` 从 `config.yaml` 读 `grpc.address`                | 从 `conf/app.properties` 通过 `${spring.goframe.grpc.server.address}` 读取                                              |
-| 服务注册 | 无(直连)                                                                    | 当设置了 `registry.etcd` 时,starter 在 `grpcx.Server.New` 前调用 `gsvc.SetRegistry(etcd.New(addr))`                    |
+| Handler  | `echo.RegisterEchoServiceServer(s.Server, &EchoServiceImpl{})` 直接写在 main | 由 app 的 `ServiceRegister` 提供,传给组件的 `NewServer`                                                               |
+| 是否启用 | 始终启用                                                                     | app 的 `NewServer` 结果导出为 `gs.Server` bean,以 `addr` 为开关                                                        |
+| 地址     | `grpcx.Server.NewConfig()` 从 `config.yaml` 读 `grpc.address`                | 从 `conf/app.properties` 通过 `${spring.goframe.grpc.server.addr}` 读取                                                  |
+| 服务注册 | 无(直连)                                                                    | 当设置了 `registry.etcd` 时,app 在 `NewServer` 前调用 `gsvc.SetRegistry(etcd.New(addr))`                                  |
 | 服务发现 | consumer `grpc.NewClient("host:port")`                                       | consumer `grpcx.Client.MustNewGrpcClientConn(serviceName)`(gsvc scheme 通过 etcd 解析)                                 |
 | 关停     | `gproc` 自持                                                                | 由 Go-Spring 协调优雅关停(SIGTERM → `Stop()`,`GracefulStop` + etcd 注销)                                              |
 
 适配器现在住在 `starter-goframe/grpc`,不在本示例里。`grpcx.GrpcServer` 在构造时
 会读取一次 `gsvc.GetRegistry()`(见 grpcx 源码中的 `registrar: gsvc.GetRegistry()`),
-因此 starter 在调用 `grpcx.Server.New` 之前先设置好 etcd registry。
+因此应用在调用 `NewServer` 之前先设置好 etcd registry。
 `s.Start()` 非阻塞,所以 `Run` 阻塞在一个 done channel 上,由 `Stop()` 关闭以
 把控制权交回 Go-Spring 的关停流程,后者进一步触发 `s.Stop()`(GracefulStop
 + etcd 注销)。使用 `Start` 而非 `Run` 是有意的:`grpcx.Server.Run` 会安装
@@ -119,7 +121,7 @@ consumer 侧只知道 etcd 地址,不知道 provider 的 host:port:它把服务�
 spring.http.server.enabled=false
 
 # grpcx.GrpcServer 监听地址。
-spring.goframe.grpc.server.address=:8001
+spring.goframe.grpc.server.addr=:8001
 
 # provider 注册使用的服务名;consumer 从 etcd 中按此名解析地址。
 spring.goframe.grpc.server.name=goframe.grpc.echo

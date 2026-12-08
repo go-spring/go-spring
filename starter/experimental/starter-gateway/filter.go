@@ -223,7 +223,7 @@ func requestIDFilter(args []string) (Filter, error) {
 // One store covers the whole process, and with a shared backend (a Redis store,
 // say) every gateway replica shares one budget per key with no route-level
 // switch.
-func rateLimitFilter(args []string, limiterFor func(string) (func(string) (ratelimit.Limiter, error), bool)) (Filter, error) {
+func rateLimitFilter(args []string, limiterFor func(string) (routeLimiter, bool)) (Filter, error) {
 	kv, err := parseKV(args)
 	if err != nil {
 		return nil, err
@@ -235,7 +235,7 @@ func rateLimitFilter(args []string, limiterFor func(string) (func(string) (ratel
 	if kind == "" {
 		kind = ratelimit.TokenBucketAlgorithm
 	}
-	makeLimiter, ok := limiterFor(kind)
+	routeLimiter, ok := limiterFor(kind)
 	if !ok {
 		return nil, &parseError{what: "rateLimit limiter (unregistered kind)", token: kind}
 	}
@@ -263,6 +263,12 @@ func rateLimitFilter(args []string, limiterFor func(string) (func(string) (ratel
 			return nil, &parseError{what: "rateLimit max-wait", token: s}
 		}
 	}
+	// The backend may not serve every knob combination (a shared store cannot
+	// queue, say). Refuse the route at compile time rather than serve a
+	// different budget than the route asks for.
+	if err := routeLimiter.validate(pol); err != nil {
+		return nil, &parseError{what: "rateLimit policy", token: err.Error()}
+	}
 	keyMode := kv["key"] // "" or "route" -> per-route budget; "ip" -> per client
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -270,7 +276,7 @@ func rateLimitFilter(args []string, limiterFor func(string) (func(string) (ratel
 			if keyMode == "ip" {
 				scope = scope + "|" + clientIP(r)
 			}
-			lim, err := makeLimiter(scope)
+			lim, err := routeLimiter.make(scope)
 			if err == nil {
 				var admitted bool
 				if admitted, err = lim.Allow(r.Context(), pol, 1); err == nil && !admitted {

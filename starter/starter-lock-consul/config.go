@@ -36,28 +36,25 @@ type Config struct {
 	Backend string `value:"${backend}" expr:"$ == 'consul'"`
 
 	// Settings carries address / scheme / token / datacenter / namespace /
-	// tls.*, bound flat beside the capability's own keys.
-	// TLS.Enabled implies the https scheme unless a non-http scheme is named.
+	// tls.* plus the ping / ping-timeout startup probe, bound flat beside the
+	// capability's own keys. TLS.Enabled implies the https scheme unless a
+	// non-http scheme is named.
 	StarterConsul.Settings
 
 	// TTL is the session TTL that Consul auto-renews behind api.Lock. Consul
 	// requires it in the [10s, 86400s] range; values outside that range are
-	// clamped at startup. Defaults to 30s.
+	// clamped per acquisition. Defaults to 30s.
 	TTL time.Duration `value:"${ttl:=30s}"`
 
-	// Ping enables the startup connectivity probe: when true the constructor
-	// probes the agent once and fails startup if it is unreachable, surfacing
-	// misconfiguration early. Default is false: an
-	// agent that is not up yet must not block the application from starting;
-	// connectivity problems surface on first use instead. Set true to restore
-	// fail-fast behaviour.
-	Ping bool `value:"${ping:=false}"`
+	// MonitorRetries is how many consecutive consistency-read failures the
+	// leadership monitor rides out before reporting the lock lost. 0 (consul's
+	// own default) makes a single transient error — e.g. a leader election —
+	// close Lost() on a lock that is still held. Defaults to 5.
+	MonitorRetries int `value:"${monitor-retries:=5}" expr:"$ >= 0"`
 
-	// PingTimeout bounds the startup probe run by Ping. The 1500ms default
-	// covers what ONE probe pays - dial, TLS handshake, auth and a trivial
-	// request - so raise it only for a genuinely slow handshake; a server that
-	// is not up yet is a reason to leave Ping off, not a longer wait.
-	PingTimeout time.Duration `value:"${ping-timeout:=1500ms}" expr:"int($) > 0"`
+	// MonitorRetryTime is the delay between monitor retries. Defaults to 2s
+	// (consul's DefaultMonitorRetryTime). Only consulted when MonitorRetries > 0.
+	MonitorRetryTime time.Duration `value:"${monitor-retry-time:=2s}" expr:"int($) > 0"`
 
 	// KeyPrefix is prepended to every lock key so that many applications can
 	// share one Consul cluster without colliding on flat keys. Defaults to

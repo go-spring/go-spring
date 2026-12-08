@@ -19,7 +19,7 @@
       },
       "renew-interval": {
         "default": "0",
-        "description": "RenewInterval is the default lease-refresh interval. Zero means \"use TTL/3\" (the lock package default). A negative value disables auto-renew so the lock expires strictly after TTL regardless of work duration.",
+        "description": "RenewInterval is the default lease-refresh interval. Zero means \"use TTL/3\" (the lock package default). A negative value disables auto-renew so the lock expires strictly after TTL regardless of work duration. A positive value must be shorter than TTL — the starter refuses to boot otherwise, since the first refresh would arrive after the lease expired.",
         "type": "string"
       },
       "retry-interval": {

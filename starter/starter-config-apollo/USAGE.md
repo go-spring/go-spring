@@ -51,7 +51,7 @@ import (
 
     "github.com/labstack/echo/v4"
     "go-spring.org/spring/gs"
-    "go-spring.org/starter-echo"
+    StarterEcho "go-spring.org/starter-echo"
     _ "go-spring.org/starter-config-apollo" // registers the "apollo" provider
 )
 
@@ -65,16 +65,22 @@ type Demo struct {
 func init() {
     demo := gs.Provide(&Demo{}).Export(gs.As[gs.Rooter]())
 
-    gs.Provide(func() StarterEcho.RouterRegister {
-        return func(e *echo.Echo) {
+    // starter-echo is a plain library: export the gs.Server, gated on the
+    // address; NewServer receives the Demo bean through the container.
+    gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
+        Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.echo.server.addr"))
+
+// NewServer builds the echo server from ${spring.echo.server} and mounts routes.
+func NewServer(cfg StarterEcho.Config, demo *Demo) (*StarterEcho.Server, error) {
+    return StarterEcho.NewServer(cfg, func(e *echo.Echo) {
             // Reading .Value() always returns the latest refreshed value.
             e.GET("/message", func(c echo.Context) error {
                 return c.JSON(http.StatusOK, map[string]string{
                     "message": demo.Interface().(*Demo).Message.Value(),
                 })
             })
-        }
     })
+}
 }
 
 func main() { gs.Run() }

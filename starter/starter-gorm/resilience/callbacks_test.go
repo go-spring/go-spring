@@ -326,3 +326,42 @@ func (p *rowCapturePool) QueryRowContext(ctx context.Context, _ string, _ ...any
 	}
 	return nil
 }
+
+// failingTxPool looks like a transaction connection to gorm (it implements
+// gorm.TxCommitter), which is exactly how the callbacks detect "this statement
+// runs inside a transaction".
+type failingTxPool struct{ failingPool }
+
+func (p *failingTxPool) Commit() error   { return nil }
+func (p *failingTxPool) Rollback() error { return nil }
+
+// countingExec counts Executes and delegates straight to the round function.
+type countingExec struct{ n int }
+
+func (c *countingExec) Execute(ctx context.Context, op chain.Operation, rec *chain.Recorder, fn chain.RoundFunc) error {
+	c.n++
+	return fn(ctx, rec.NewRound())
+}
+func (c *countingExec) Close() error { return nil }
+
+// TestApplyCallbacksTransactionUsesTxExecutorAndNeverRetries pins the
+// transaction semantics: a statement inside a transaction runs on the executor
+// WITHOUT endpoint addressing (a transaction is bound to the connection its
+// Begin picked) and is never retried, even under a retry policy.
+func TestApplyCallbacksTransactionUsesTxExecutorAndNeverRetries(t *testing.T) {
+	pool := &failingTxPool{}
+	db, err := gorm.Open(failingDialector{pool}, &gorm.Config{DryRun: false, DisableAutomaticPing: true})
+	assert.Error(t, err).Nil("gorm open")
+
+	mainExec := &countingExec{}
+	txExec := &countingExec{}
+	opFor := func(*gorm.DB, string) chain.Operation { return chain.Operation{Service: "svc"} }
+	assert.Error(t, ApplyCallbacks(db, mainExec, "svc", opFor, WithTransactionExecutor(txExec))).Nil("apply callbacks")
+
+	// A retry policy on the tx executor must not be reached twice: in-tx calls
+	// are marked NoRetry.
+	assert.Error(t, db.Exec("UPDATE t SET a = 1").Error).NotNil()
+	assert.That(t, pool.calls).Equal(1)
+	assert.That(t, mainExec.n).Equal(0)
+	assert.That(t, txExec.n).Equal(1)
+}

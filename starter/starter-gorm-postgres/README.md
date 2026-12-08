@@ -24,15 +24,16 @@ import _ "go-spring.org/starter-gorm-postgres"
 Add gorm configuration in your project's [configuration file](example/conf/app.properties):
 
 ```properties
-spring.gorm.postgres.primary.host=127.0.0.1
-spring.gorm.postgres.primary.port=5432
-spring.gorm.postgres.primary.user=postgres
-spring.gorm.postgres.primary.password=123456
-spring.gorm.postgres.primary.db=test
-spring.gorm.postgres.primary.sslmode=disable
+spring.gorm.primary.backend=postgres
+spring.gorm.primary.host=127.0.0.1
+spring.gorm.primary.port=5432
+spring.gorm.primary.user=postgres
+spring.gorm.primary.password=123456
+spring.gorm.primary.db=test
+spring.gorm.primary.sslmode=disable
 ```
 
-The prefix names the dialect, so every `${spring.gorm.postgres}.<name>` entry is one instance; no `backend` discriminator is needed.
+The family prefix names the capability: every `spring.gorm.<name>` entry carrying `backend=postgres` is one instance.
 
 ### 3. Inject the gorm Instance
 
@@ -40,7 +41,7 @@ The prefix names the dialect, so every `${spring.gorm.postgres}.<name>` entry is
 import "go-spring.org/starter-gorm"
 
 type Service struct {
-    DB *gormcore.DB `autowire:"postgres.primary"` // wrapper embedding *gorm.DB
+    DB *gormcore.DB `autowire:"primary"` // wrapper embedding *gorm.DB
 }
 ```
 

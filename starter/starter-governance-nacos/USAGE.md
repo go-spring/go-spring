@@ -8,10 +8,12 @@ claim below is verified against the starter source (`starter.go`,
 [`cloud/governance/capability/source`](../../cloud/governance/capability/source),
 and the runnable, self-asserting [example](example).
 
-**Activation**: any `source.nacos.*` property arms the conditional module
-(`gs.OnProperty` is a **prefix** check), and one
-`source.Source[loadbalance.Settings]` bean is registered. A blank import with no
-such property registers nothing.
+**Activation**: any `spring.governance.source` property arms the conditional
+module (`gs.OnProperty` is a **prefix** check). The `backend` entry then
+arbitrates which imported source starter owns the block; when it is `nacos`,
+one `source.Source[T]` bean is registered per root listed in the
+`spring.governance.source.data-id` table. A blank import with no such property
+registers nothing.
 
 ---
 
@@ -23,9 +25,15 @@ hot-reload live.
 **conf/app.properties** — the whole bootstrap surface:
 
 ```properties
-source.nacos.server=127.0.0.1:8848
-source.nacos.data-id=governance.yaml
+spring.governance.source.backend=nacos
+spring.governance.source.server=127.0.0.1:8848
+spring.governance.source.app-name=demo
 ```
+
+The transport block is shared by every root. Each root's document dataId
+defaults to `<app-name>-governance-<root>.yaml`; an explicit `data-id.<root>`
+entry overrides it. A root whose derived dataId has no document stays
+unconfigured; an explicitly configured dataId that is missing fails startup.
 
 **The selection document** (publish it before startup):
 
@@ -58,11 +66,11 @@ fmt.Println(chain.Selection().Balancer) // round_robin, then least_conn after th
 docker compose up -d
 # publish the seed document through the Nacos HTTP open API
 curl -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
-  -d 'dataId=governance.yaml' -d 'group=DEFAULT_GROUP' \
+  -d 'dataId=demo-governance-loadbalance.yaml' -d 'group=DEFAULT_GROUP' \
   --data-urlencode 'content=balancer: round_robin'
 go run .
 curl -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
-  -d 'dataId=governance.yaml' -d 'group=DEFAULT_GROUP' \
+  -d 'dataId=demo-governance-loadbalance.yaml' -d 'group=DEFAULT_GROUP' \
   --data-urlencode 'content=balancer: least_conn'
 # no restart: the next Pick resolves least_conn
 ```
@@ -101,14 +109,19 @@ content hash; a re-push of identical content is deduped and pushes nothing.
 
 ```
 import starter-governance-nacos
-  └─ gs.Module(gs.OnProperty("source.nacos"))
-        ├─ bind ${source.nacos.*} (server and data-id are expr-required)
-        └─ Provide NacosSource
-             .Init((*NacosSource).Init)       ← installs the change listener
-             .Destroy((*NacosSource).Close)   ← removes listener + closes client
-  ├─ NewNacosSource: GetConfig seeds the snapshot
-  ├─ selection center wired: adopts Snapshot() during construction
-  └─ on SIGTERM: center Destroy → NacosSource.Close()
+  └─ gs.Module(gs.OnProperty("spring.governance.source"))
+        ├─ bind ${spring.governance.source.backend}; another value ⇒ step aside
+        ├─ bind ${spring.governance.source} (server is expr-required)
+        ├─ Provide nacosHub               ← one shared client for every root
+        │      .Destroy(nacosHub.Close)
+        └─ BindEach ${spring.governance.source.data-id}: root → dataId
+             └─ Provide NacosSource[T] per root
+                  .Init((*NacosSource[T]).Init)     ← installs that root's listener
+                  .Destroy((*NacosSource[T]).Close) ← removes the listener only
+  ├─ nacosHub: NewConfigClient(...) shared by the sources
+  ├─ each NacosSource: GetConfig seeds its snapshot
+  ├─ each root's center wired: adopts Snapshot() during construction
+  └─ on SIGTERM: sources destroyed first (listeners removed), then the hub (client closed)
 ```
 
 ### 2.3 One publish, end to end
@@ -132,18 +145,25 @@ document keeps serving. To configure nothing, publish a document with no keys
 
 ## 3. Configuration Keys
 
-All keys live under `source.nacos` (exact match):
+The transport block lives under `spring.governance.source` (exact match):
 
 | Key | Default | Behavior | Misconfiguration |
 |-----|---------|----------|------------------|
+| `backend` | — (**required**) | must be `nacos`; any other value makes this starter step aside | missing → bind fails at startup |
 | `server` | — (**required**) | one address or a comma-separated cluster list | empty → bind fails at startup |
-| `data-id` | — (**required**) | the dataId holding the document; also the format-inference source | empty → bind fails at startup |
-| `group` | `DEFAULT_GROUP` | group locating the dataId | wrong group → the seed `GetConfig` fails |
+| `app-name` | `""` | application identity used to derive a root's default dataId | required when a root has no explicit entry |
+| `group` | `DEFAULT_GROUP` | group locating every document | wrong group → the seed `GetConfig` fails |
 | `namespace` | `""` | namespace id; empty uses `public` | wrong namespace → seed fails |
 | `username` / `password` | `""` | Nacos auth; empty means anonymous | wrong credentials → seed/listener fails |
 | `timeout` | `5s` | per Nacos API call | too low → flaky startup on a slow server |
 | `scheme` / `context-path` / `grpc-port` | SDK defaults | server-level options behind gateways | wrong values → dial failures |
-| `format` | dataId extension, else `properties` | `yaml` / `json` / `properties` / `toml` | wrong-but-known format → parse error |
+| `format` | dataId extension, else `properties` | `yaml` / `json` / `properties` / `toml`; shared by all roots | wrong-but-known format → parse error |
+
+The locator table lives under `spring.governance.source.data-id` (exact match):
+
+| Key | Default | Behavior | Misconfiguration |
+|-----|---------|----------|------------------|
+| `loadbalance` / `timeoutretry` / `ratelimit` / `circuitbreaker` / `admission` / `fault` | `<app-name>-governance-<root>.yaml` | dataId holding that root's document; an entry overrides the derived dataId | unknown root name → wiring error; empty value → wiring error; no entries and no `app-name` → wiring error |
 
 ### Document shape
 
@@ -162,9 +182,13 @@ services:                      # per-service overrides, first match wins
         prefix: v2.
 ```
 
-There is no `spring.governance.*` wrapper and no "must carry a key" rule: keys
-the document omits keep their zero value, and a document that binds nothing
-configures nothing.
+There is no `spring.governance.*` wrapper and no "must carry a key" rule: the
+dataId in the `data-id` table already identifies the root, so the document's
+content is that root's own config — keys it omits keep their zero value, and a
+document that binds nothing configures nothing. Each root has its own document
+type (`loadbalance.Settings`, `resilience.TimeoutRetrySettings`,
+`resilience.RateLimitSettings`, `resilience.BreakerSettings`,
+`admission.Settings`, `fault.Document`) at its own dataId.
 
 ---
 
@@ -174,7 +198,7 @@ configures nothing.
 
 ```bash
 curl -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
-  -d 'dataId=governance.yaml' -d 'group=DEFAULT_GROUP' \
+  -d 'dataId=demo-governance-loadbalance.yaml' -d 'group=DEFAULT_GROUP' \
   --data-urlencode 'content=balancer: round_robin'
 go run .        # boots; the initial GetConfig seeds the snapshot
 ```
@@ -198,7 +222,8 @@ is pushed. `/governance` reports `state: failed`, `seen` = the bad content hash,
 
 | Drill | Expected |
 |-------|----------|
-| dataId absent before boot | seed `GetConfig` returns empty/fails → startup error |
+| explicitly configured dataId absent before boot | seed `GetConfig` fails → startup error |
+| derived (app-name) dataId absent before boot | no error; the root stays unconfigured |
 | unparseable document | `source.Parse` error during construction |
 | Nacos unreachable | `governance nacos source: get <group>/<dataId> failed` |
 
@@ -218,7 +243,7 @@ cd example && ./check.sh    # docker-gated: compose up nacos, run the self-asser
 | `/governance` shows `state: failed`, `seen != applied` | the last published version was rejected; the previous one still serves | Read `error`; fix the document and publish again |
 | Startup fails on seed | dataId missing, wrong group/namespace, or auth required without credentials | check `data-id`, `group`, `namespace`, credentials |
 | Listener never installs | Nacos unreachable or auth rejected | check server and credentials; install retries in the background |
-| Parse error on a dataId with no extension | format inference defaulted to `properties` | set `source.nacos.format` |
+| Parse error on a dataId with no extension | format inference defaulted to `properties` | set `spring.governance.source.format` |
 
 ---
 
@@ -226,8 +251,8 @@ cd example && ./check.sh    # docker-gated: compose up nacos, run the self-asser
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 5 groups (`server`, `data-id`, `group/namespace`, auth/timeout, server options, format) |
-| Required | 2 (`server`, `data-id`) |
+| Config keys | 1 transport block (`backend`, server, group/namespace, auth/timeout, server options, format) + 1 locator table (`data-id.<root>`) |
+| Required | `backend`, `server`, plus `app-name` or at least one `data-id.<root>` entry |
 | Quickstart external deps | 1 (Nacos; compose file provided) |
 | "Watch out" entries | 2 (version is a content hash, not a server revision) |
 
@@ -236,6 +261,7 @@ Design suspects:
 - **No native revision.** Nacos does not expose a revision to the change
   callback, so the version is a content hash. It detects identical re-pushes
   but cannot order two different documents.
-- **One root per source.** This adapter feeds the selection root. A deployment
-  that wants Nacos to drive several roots needs one source per root (one
-  dataId each), matching the "one root, one key" rule of the transport package.
+- **One source per root, one transport for all.** The adapter shares one Nacos
+  client and installs one listener per configured root, matching the "one root,
+  one key" rule of the transport package. The number of listeners equals the
+  number of roots named in the `data-id` table.

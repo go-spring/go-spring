@@ -72,7 +72,7 @@ func newEtcdLocker(ctx *gs.ContextProvider, c Config) (*etcdLocker, error) {
 		// is given; the budget is this instance's own `ping-timeout`.
 		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
 		defer cancel()
-		if err := cli.Probe(pctx, c.Endpoints[0]); err != nil {
+		if err := cli.Probe(pctx); err != nil {
 			log.Error(ctx.Context, log.TagAppDef, err, "lock-etcd: startup probe failed", log.String("endpoint", c.Endpoints[0]))
 			_ = cli.Close()
 			return nil, err
@@ -140,6 +140,15 @@ func (l *etcdLocker) Close() error {
 // keepalive, TTL drawn from the resolved per-acquisition options) and a Mutex
 // bound to the prefixed key.
 func (l *etcdLocker) newMutex(key string, o lock.Options) (*concurrency.Session, *concurrency.Mutex, error) {
+	// The concurrency package renews at the server's TTL/3 pace and exposes no
+	// knob. TTL/3 is exactly the lock package default, so a positive override is
+	// a no-op here rather than an error. A negative one (disable renew) cannot
+	// be honoured at all, so it fails loud instead of silently renewing the
+	// opposite of what the caller asked for.
+	if o.RenewInterval < 0 {
+		return nil, nil, errutil.Explain(nil,
+			"lock-etcd: disabling auto-renew is not supported; etcd's concurrency package owns the session keepalive")
+	}
 	sess, err := l.client.NewSession(int(ttlSeconds(o.TTL)))
 	if err != nil {
 		return nil, nil, errutil.Explain(err, "lock-etcd: failed to create session")
@@ -194,6 +203,15 @@ func newEtcdLock(key, token string, sess *concurrency.Session, mu *concurrency.M
 	go func() {
 		select {
 		case <-sess.Done():
+			// Unlock closes the session too, so a closed released channel means
+			// the end was requested and must not be reported as a lease loss.
+			select {
+			case <-h.released:
+			default:
+				log.Warn(context.Background(), log.TagAppDef,
+					"lock-etcd: lease lost before unlock",
+					log.String("key", h.key), log.String("token", h.token))
+			}
 		case <-h.released:
 		}
 		close(h.lost)
@@ -222,13 +240,18 @@ func (h *etcdLock) Lost() <-chan struct{} { return h.lost }
 func (h *etcdLock) Unlock(ctx context.Context) error {
 	var err error
 	h.once.Do(func() {
+		// Signal the voluntary release before touching the backend: Lost() must
+		// fire as soon as Unlock is called even if a dead network makes the
+		// calls below block, and the watcher goroutine uses this signal to tell
+		// a voluntary release from a lost lease.
+		close(h.released)
+
 		// Best-effort mutex.Unlock: if the lease is already gone the delete
 		// call may fail, but the session close below still frees resources.
 		unlockErr := h.mutex.Unlock(ctx)
 		if closeErr := h.session.Close(); closeErr != nil && unlockErr == nil {
 			unlockErr = closeErr
 		}
-		close(h.released)
 		// Swallow lease-expiry unlock errors: the abstraction treats an
 		// already-released lock as a successful (idempotent) unlock. Only
 		// surface errors that are not the natural consequence of a lost

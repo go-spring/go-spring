@@ -4,11 +4,11 @@
 
 A [Dubbo-go](https://dubbo.apache.org/en/overview/mannual/golang-sdk/)
 `GreetService` example that speaks the **JSON-RPC 2.0** protocol — HTTP/1.1
-transport with a **JSON** body — wired the Go-Spring way via the reusable
-**starter-dubbo** module: it supplies the `gs.Server` adapter, `gs.Run()`
-drives the lifecycle, the provider is just a `ServiceRegister` bean, and the
-protocol and registry come from `conf/app.properties` instead of hard-coded
-`main()` wiring.
+transport with a **JSON** body — wired the Go-Spring way via the reusable **starter-dubbo** library: it
+supplies the `gs.Server` adapter and `gs.Run()` drives the lifecycle; the
+provider builds the server with `StarterDubbo.NewServer`, passing its service
+registration and the registry / metrics / tracing as dubbo-go native options,
+not properties.
 
 Unlike the Triple sibling in [`../triple`](../triple), this protocol has no
 protobuf IDL and no code generator in dubbo-go v3: services are plain Go
@@ -48,11 +48,11 @@ This is a runnable example, **not** a reusable starter module.
 contrib/dubbo-go/jsonrpc/
 ├── idl/greet.go             # the "IDL": interface name + method-name constants
 ├── idl/gen-code.sh          # no-op — JSON-RPC has no IDL codegen
-├── provider/handler.go      # GreetProvider + StarterDubbo.ServiceRegister bean (server comes from starter-dubbo)
+├── provider/handler.go      # GreetProvider + NewServer: starter-dubbo server + native registry/metrics/tracing options
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
-├── provider/conf/app.properties  # provider config (server role + registry + observability, metrics :9090)
-├── consumer/main.go         # discovers the provider via etcd, calls it and asserts, then exits (Go-Spring style: client bean + gs.Run())
-├── consumer/conf/app.properties  # consumer config (client role + registry + observability, metrics :9091)
+├── provider/conf/app.properties  # provider config (listen address + log file; registry/metrics/tracing are code options)
+├── consumer/main.go         # builds its own dubbo-go client, discovers the provider via etcd, calls it and asserts, then exits
+├── consumer/conf/app.properties  # consumer config (HTTP server off + log file; registry/metrics/tracing are code options)
 ├── docker/                  # Prometheus & Promtail config for the backend stack
 ├── docker-compose.yml       # local etcd + Prometheus + Jaeger + Loki + Promtail
 └── scripts/smoke-test.sh    # smoke test: bring up backends+provider, run consumer, tear down
@@ -88,36 +88,26 @@ directory (`provider/conf/`, `consumer/conf/`); at startup each process chdirs
 into its own directory (see `main.go`) and loads its file. The two share the
 same registry, application name, and tracing setup, but differ where they must
 not collide — the metrics port and log file — so no runtime env-var overrides
-are needed. Both snippets below are drawn from the provider's file.
+are needed. The snippet below is drawn from the provider's file.
 
 ```properties
 # Disable the built-in HTTP server; the provider exposes only JSON-RPC and the
 # consumer runs server-less.
 spring.http.server.enabled=false
 
-# Registries are defined once, only here under ${spring.dubbo.registries}. The
-# map key is a logical registry ID; the type defaults to the key when no
-# `protocol` is given. Roles never define registries inline — they reference
-# these by ID via ${...registry-ids}. With one registry defined, neither role
-# sets registry-ids, so both the provider (server) and consumer (client) use it
-# by default. Matches docker-compose.yml.
-spring.dubbo.registries.etcdv3.address=127.0.0.1:2379
-
-# Provider protocol listener; the key under ${spring.dubbo.protocols} is
-# the dubbo-go protocol name. JSON-RPC on 20002 (20000/20001 are reserved for
-# the Triple / classic-Dubbo siblings so all three can coexist on one host).
-spring.dubbo.protocols.jsonrpc.port=20002
+# The dubbo server only starts when its address is configured.
+spring.dubbo.server.addr=127.0.0.1:20002
+spring.dubbo.server.name=jsonrpc-demo
+spring.dubbo.server.protocol=jsonrpc
 ```
 
-The Dubbo **client** is provided by starter-dubbo as a single process-wide bean
-(built from `${spring.dubbo.client}` on top of the shared
-`${spring.dubbo.registries}`); the consumer autowires it by type and dials the
-service. `spring.dubbo.client.protocol=jsonrpc` is what makes `NewClient` apply
-`client.WithClientProtocolJsonRPC()` under the hood. To run two registries of
-the same type, give each a distinct map-key ID and set `protocol` explicitly,
-e.g. `spring.dubbo.registries.bj.protocol=etcdv3` / `...sh.protocol=etcdv3`,
-then let the client (or a per-reference entry) pick with `registry-ids` (e.g.
-`spring.dubbo.client.registry-ids=bj`).
+Everything else is a dubbo-go native option in code, not a property: the
+registry (`dubbo.WithRegistry(registry.WithEtcdV3(), registry.WithAddress(...))`
+in `provider/handler.go` and `consumer/main.go`) and metrics / tracing
+(`dubbo.WithMetrics` / `dubbo.WithTracing`, see below). The consumer builds its
+own client from a `dubbo.NewInstance(...)` with the same registry and
+application name as the provider, so the service interface resolves to the
+provider registered above.
 
 ## Run
 
@@ -154,11 +144,12 @@ bash scripts/smoke-test.sh
 
 ## Observability
 
-starter-dubbo has **metrics and tracing built in and on by default**; this
-example turns them on explicitly in each role's `conf/app.properties` and wires
-a full local backend stack in `docker-compose.yml` so all three signals —
-metrics, traces, logs — are visible end to end. None of this needs any code; it
-is all configuration layered on the shared `Instance` bean.
+This example turns dubbo-go's **metrics and tracing on** as native
+`dubbo.WithMetrics` / `dubbo.WithTracing` options on the instance the
+provider and the consumer each build, and wires a
+full local backend stack in `docker-compose.yml` so all three signals —
+metrics, traces, logs — are visible end to end. Only the log file is
+configuration.
 
 | Signal  | Produced by                                    | Backend         | Where to look                                        |
 | ------- | ---------------------------------------------- | --------------- | ---------------------------------------------------- |
@@ -193,9 +184,9 @@ boundary is why each signal takes a slightly different path:
                          Promtail ──HTTP push──▶ Loki :3100 ─▶ query API
 ```
 
-**(1) Metrics — a pull model.** starter-dubbo's built-in Prometheus registry
-(enabled by `spring.dubbo.metrics.*`) stands up a plain HTTP endpoint that
-renders the current counter/gauge values on demand — it pushes nothing. The
+**(1) Metrics — a pull model.** dubbo-go's Prometheus registry
+(`dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), ...)`) stands up
+a plain HTTP endpoint that renders the current counter/gauge values on demand — it pushes nothing. The
 provider serves it on `:9090`, the consumer on `:9091`. Prometheus is the active
 party: on its `scrape_interval` (5s here) it issues `GET /metrics`, parses the
 text-format response, and stores each sample with a timestamp. Because Prometheus
@@ -204,10 +195,10 @@ targets `host.docker.internal:9090` (mapped via `extra_hosts` on Linux, native o
 macOS/Windows). Metrics are registered lazily, so `dubbo_*` rows only appear
 *after* the first RPC — that is why the smoke test calls before asserting.
 
-**(2) Traces — a push model.** The dubbo-go OTel integration (enabled by
-`spring.dubbo.tracing.*`) wraps each RPC in a span. An in-process batch span
-processor buffers spans and exports them over **OTLP/gRPC** to the endpoint in
-config (`127.0.0.1:4317`), which is Jaeger's mapped collector port. Here the
+**(2) Traces — a push model.** dubbo-go's OTel integration
+(`dubbo.WithTracing(trace.WithEnabled(), ...)`) wraps each RPC in a span. An
+in-process batch span processor buffers spans and exports them over **OTLP/gRPC** to the endpoint passed to
+`dubbo.WithTracing` (`127.0.0.1:4317`), which is Jaeger's mapped collector port. Here the
 *application* is the active party — it pushes to the collector; Jaeger stores the
 spans and serves them at the `:16686` UI under service `jsonrpc-demo`.
 `mode=always`/`ratio=1.0` samples every span, so even a single call shows up.
@@ -222,22 +213,19 @@ is **bind-mounted read-only** into the Promtail container at `/var/log/app`
 `:3100` HTTP API. Loki indexes only the labels; the JSON body stays queryable via
 the label selectors shown in the manual steps.
 
-Everything above is **configuration only** — no application code touches
-Prometheus, OTel, or Loki directly. It all layers onto the single shared
-`Instance` bean that starter-dubbo builds from `spring.dubbo.*`.
+No application code talks to Prometheus, OTel, or Loki directly: metrics and
+tracing are dubbo-go instance options in `NewServer` / `NewConsumer`,
+
+```go
+dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),
+    metrics.WithPort(9090), metrics.WithPath("/metrics")),
+dubbo.WithTracing(trace.WithEnabled(), trace.WithOtlpGrpcExporter(), trace.WithEndpoint("127.0.0.1:4317"),
+    trace.WithInsecure(), trace.WithW3cPropagator(), trace.WithAlwaysMode(), trace.WithRatio(1.0)),
+```
+
+and only the log file is a property:
 
 ```properties
-# metrics (Prometheus) — served independently of the disabled HTTP server
-spring.dubbo.metrics.enable=true
-spring.dubbo.metrics.port=9090
-spring.dubbo.metrics.path=/metrics
-
-# tracing (OTel → Jaeger over OTLP/gRPC); mode=always so even a single call is sampled
-spring.dubbo.tracing.enable=true
-spring.dubbo.tracing.exporter=otlp-grpc
-spring.dubbo.tracing.endpoint=127.0.0.1:4317
-spring.dubbo.tracing.insecure=true
-
 # logging — structured JSON to logs/provider.log, collected by Promtail into Loki
 logging.logger.root.type=FileLogger
 logging.logger.root.layout.type=JSONLayout

@@ -185,26 +185,6 @@ func NewPool[C any](cfg PoolConfig[C]) (*Pool[C], error) {
 	return p, nil
 }
 
-// dialAddrKey is the context key a command path uses to tell its vendor
-// driver's dial hook which address the chain's addressing stage picked.
-type dialAddrKey struct{}
-
-// WithDialAddr returns a context carrying addr for the dial hook to read (see
-// [DialAddrFrom]). It is the seam between a chain that picked a peer and a
-// driver that dials deep inside its own call stack — the vendor pool between
-// them would otherwise choose an address of its own.
-func WithDialAddr(ctx context.Context, addr string) context.Context {
-	return context.WithValue(ctx, dialAddrKey{}, addr)
-}
-
-// DialAddrFrom reads the address [WithDialAddr] staged, reporting whether one
-// was staged at all. A dial hook that finds none dials on its own — the call
-// did not run under a chain that addresses (a warm-up dial, a plain client).
-func DialAddrFrom(ctx context.Context) (string, bool) {
-	addr, ok := ctx.Value(dialAddrKey{}).(string)
-	return addr, ok
-}
-
 // ConnRef is one acquired connection. The holder returns it with
 // [ConnRef.Release] (park it for reuse) or discards it with [ConnRef.Close].
 // Both are idempotent; the first call wins.

@@ -60,6 +60,14 @@ func newScopeStore(factory *ratelimit.Factory) *scopeStore {
 	return &scopeStore{factory: factory, byKey: map[string]*scopeCounter{}}
 }
 
+// routeLimiter is a route's rate-limit backend: make binds a counter to a
+// scope, and validate reports whether the backend serves the policy the route
+// asked for (a shared store cannot queue, for instance).
+type routeLimiter struct {
+	make     func(scope string) (ratelimit.Limiter, error)
+	validate func(p ratelimit.Policy) error
+}
+
 // limiter returns the counter for (kind, scope), building it through the
 // factory on first use.
 func (s *scopeStore) limiter(kind string, scope string) (ratelimit.Limiter, error) {
@@ -67,35 +75,56 @@ func (s *scopeStore) limiter(kind string, scope string) (ratelimit.Limiter, erro
 	now := time.Now()
 
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if c, ok := s.byKey[key]; ok {
 		c.used = now
+		s.mu.Unlock()
 		return c.limiter, nil
 	}
 	l, err := s.factory.NewLimiter(kind, scope)
 	if err != nil {
+		s.mu.Unlock()
 		return nil, err
 	}
 	s.byKey[key] = &scopeCounter{limiter: l, used: now}
+	var dropped []ratelimit.Limiter
 	if len(s.byKey) > maxScopes {
-		s.evict(now)
+		dropped = s.evict(now, key)
+	}
+	s.mu.Unlock()
+	// Release evicted counters outside the store lock: a backend counter may
+	// take its own locks (or, for sentinel, the process-global rule table's).
+	for _, d := range dropped {
+		_ = d.Close()
 	}
 	return l, nil
 }
 
-// evict drops the keys that have gone idle, and then — if the cache is
-// still over its cap, which only an unbounded key space can cause — arbitrary
-// ones until it is under. Re-creating an evicted key starts a fresh counter.
-func (s *scopeStore) evict(now time.Time) {
+// evict drops the keys that have gone idle, and then — if the cache is still
+// over its cap, which only an unbounded key space can cause — arbitrary ones
+// until it is under. keep is the key just added and is never dropped: the
+// caller is about to return that counter. Re-creating an evicted key starts a
+// fresh counter. It returns the evicted counters so the caller can release
+// them; callers hold s.mu.
+func (s *scopeStore) evict(now time.Time, keep string) []ratelimit.Limiter {
+	var dropped []ratelimit.Limiter
 	for k, c := range s.byKey {
+		if k == keep {
+			continue
+		}
 		if now.Sub(c.used) > idleScope {
+			dropped = append(dropped, c.limiter)
 			delete(s.byKey, k)
 		}
 	}
-	for k := range s.byKey {
+	for k, c := range s.byKey {
 		if len(s.byKey) <= maxScopes {
-			return
+			break
 		}
+		if k == keep {
+			continue
+		}
+		dropped = append(dropped, c.limiter)
 		delete(s.byKey, k)
 	}
+	return dropped
 }

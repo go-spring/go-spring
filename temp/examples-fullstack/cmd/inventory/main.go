@@ -54,14 +54,20 @@ var bizTag = log.RegisterBizTag("inventory", "")
 func init() {
 	gs.Provide(&store{})
 
-	// The starter owns the *gin.Engine and its HTTP server (${spring.gin.server});
-	// we only wire routes and the trace-continuation middleware onto it.
-	gs.Provide(func(s *store) StarterGin.RouterRegister {
-		return func(e *gin.Engine) {
-			e.Use(traceMiddleware)
-			e.POST("/reserve", s.reserve)
-			e.POST("/release", s.release)
-		}
+	// The starter is a plain library: export the gs.Server, gated on the
+	// address (${spring.gin.server}), and mount routes through the register
+	// passed to NewServer.
+	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.gin.server}"))).
+		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.gin.server.addr"))
+}
+
+// NewServer builds the gin server and mounts the routes plus the
+// trace-continuation middleware.
+func NewServer(cfg StarterGin.Config, s *store) (*StarterGin.Server, error) {
+	return StarterGin.NewServer(cfg, func(e *gin.Engine) {
+		e.Use(traceMiddleware)
+		e.POST("/reserve", s.reserve)
+		e.POST("/release", s.release)
 	})
 }
 

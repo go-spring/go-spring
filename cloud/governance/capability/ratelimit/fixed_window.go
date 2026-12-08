@@ -94,3 +94,6 @@ func (w *fixedWindow) open(window time.Duration, now time.Time) {
 	w.start = now.Truncate(window)
 	w.count = 0
 }
+
+// Close is a no-op: the window's state is this value, reclaimed with it.
+func (*fixedWindow) Close() error { return nil }

@@ -1,0 +1,546 @@
+/*
+ * Copyright 2025 The Go-Spring Authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package StarterAdminUI
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"go-spring.org/cloud/security"
+	"go-spring.org/spring/conf"
+	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
+	"go-spring.org/stdlib/flatten"
+)
+
+// The guard tests target Server.newHandler directly (the same handler Run
+// installs behind http.Server) so they exercise the real wrap path without
+// spinning up a listener or poller goroutine.
+
+// TestGuardToken tests that a configured spring.admin-ui.token rejects
+// requests without the bearer header (401) and admits requests with it (200).
+func TestGuardToken(t *testing.T) {
+	s := NewServer(Config{Addr: "127.0.0.1:0", Token: "s3cret", Interval: 10 * time.Second, Timeout: time.Second})
+	h := s.newHandler(context.Background())
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/status", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("without token: want 401, got %d", rec.Code)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	req.Header.Set("Authorization", "Bearer s3cret")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("with token: want 200, got %d", rec.Code)
+	}
+}
+
+// TestGuardBasicAuth tests that configured username/password rejects requests
+// without credentials and admits correct Basic credentials.
+func TestGuardBasicAuth(t *testing.T) {
+	s := NewServer(Config{Addr: "127.0.0.1:0", Username: "admin", Password: "pw", Interval: 10 * time.Second, Timeout: time.Second})
+	h := s.newHandler(context.Background())
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/status", nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("without credentials: want 401, got %d", rec.Code)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/status", nil)
+	req.SetBasicAuth("admin", "pw")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("with credentials: want 200, got %d", rec.Code)
+	}
+}
+
+// TestGuardDisabled tests that with no credentials configured the handler
+// serves unauthenticated (the loopback/trust decision is the operator's).
+func TestGuardDisabled(t *testing.T) {
+	s := NewServer(Config{Addr: "127.0.0.1:0", Interval: 10 * time.Second, Timeout: time.Second})
+	h := s.newHandler(context.Background())
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/status", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("no guard: want 200, got %d", rec.Code)
+	}
+}
+
+// TestRoutesExactRoot verifies that GET / serves the HTML dashboard while
+// unknown paths (like /favicon.ico) return 404 instead of matching the root
+// handler.
+func TestRoutesExactRoot(t *testing.T) {
+	s := NewServer(Config{Addr: "127.0.0.1:0", Title: "Test Admin", Interval: 10 * time.Second, Timeout: time.Second})
+	h := s.newHandler(context.Background())
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /: want 200, got %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "Test Admin") {
+		t.Fatalf("GET / did not render dashboard: %s", rec.Body.String())
+	}
+
+	for _, path := range []string{"/favicon.ico", "/unknown", "/api/unknown"} {
+		rec = httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("GET %s: want 404, got %d", path, rec.Code)
+		}
+	}
+}
+
+// TestConfigValidate checks cross-field auth rules and instance URL invariants.
+func TestConfigValidate(t *testing.T) {
+	cases := []struct {
+		name    string
+		cfg     Config
+		wantErr string
+	}{
+		{
+			name: "valid empty instances",
+			cfg:  Config{Addr: ":9280"},
+		},
+		{
+			name: "valid http and https with both basic pairs",
+			cfg: Config{
+				Addr:         ":9280",
+				Username:     "admin",
+				Password:     "pw",
+				PollUsername: "ops",
+				PollPassword: "secret",
+				Instances:    []string{"http://10.0.0.1:9370", "https://10.0.0.2:9370/mgmt"},
+			},
+		},
+		{
+			name:    "half basic auth (username only)",
+			cfg:     Config{Addr: ":9280", Username: "admin"},
+			wantErr: "username and password",
+		},
+		{
+			name:    "half poll basic auth (password only)",
+			cfg:     Config{Addr: ":9280", PollPassword: "secret"},
+			wantErr: "poll-username and poll-password",
+		},
+		{
+			name:    "empty instance entry",
+			cfg:     Config{Addr: ":9280", Instances: []string{""}},
+			wantErr: "instances[0]",
+		},
+		{
+			name:    "missing scheme",
+			cfg:     Config{Addr: ":9280", Instances: []string{"10.0.0.1:9370"}},
+			wantErr: "instances[0]",
+		},
+		{
+			name:    "unsupported scheme",
+			cfg:     Config{Addr: ":9280", Instances: []string{"ftp://10.0.0.1:9370"}},
+			wantErr: "instances[0]",
+		},
+		{
+			name:    "missing host",
+			cfg:     Config{Addr: ":9280", Instances: []string{"http://"}},
+			wantErr: "instances[0]",
+		},
+		{
+			name:    "embedded credentials rejected",
+			cfg:     Config{Addr: ":9280", Instances: []string{"http://user:pass@10.0.0.1:9370"}},
+			wantErr: "must not embed credentials",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.cfg.Validate()
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("unexpected error: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("want error containing %q, got %v", tc.wantErr, err)
+			}
+		})
+	}
+}
+
+// TestConfigExprRejectsNonPositiveDurations verifies that interval and timeout
+// fail fast at bind time instead of silently falling back internally.
+func TestConfigExprRejectsNonPositiveDurations(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  string
+		val  string
+	}{
+		{"zero interval", "spring.admin-ui.interval", "0s"},
+		{"negative interval", "spring.admin-ui.interval", "-5s"},
+		{"zero timeout", "spring.admin-ui.timeout", "0s"},
+		{"negative timeout", "spring.admin-ui.timeout", "-1s"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := flatten.NewPropertiesStorage(flatten.NewProperties(map[string]string{
+				"spring.admin-ui.addr": "127.0.0.1:9280",
+				tc.key:                 tc.val,
+			}))
+			var cfg Config
+			if err := conf.Bind(p, &cfg, "${spring.admin-ui}"); err == nil {
+				t.Fatalf("%s=%s: want bind error, got nil", tc.key, tc.val)
+			}
+		})
+	}
+}
+
+// TestPollOneReadsActuatorContract verifies that pollOne parses the exact JSON
+// shapes produced by starter-actuator: /health, /readiness (including DEGRADED
+// and per-component errors), /startup, /info (with vcs.revision / vcs.time),
+// and /components.
+func TestPollOneReadsActuatorContract(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/health", "/startup":
+			_, _ = w.Write([]byte(`{"status":"UP"}`))
+		case "/readiness":
+			_, _ = w.Write([]byte(`{"status":"DEGRADED","components":{` +
+				`"cache":{"status":"DOWN","error":"dial timeout"},` +
+				`"db":{"status":"UP"}}}`))
+		case "/info":
+			_, _ = w.Write([]byte(`{"go":"go1.26.0","module":{"path":"example.com/app","version":"v1.2.3"},` +
+				`"vcs":{"vcs.revision":"0123456789abcdef0123456789abcdef01234567","vcs.time":"2026-07-19T00:00:00Z"}}`))
+		case "/components":
+			_, _ = w.Write([]byte(`{"components":[` +
+				`{"name":"lock-redis","kind":"lock","claims":[{"prefix":"${spring.lock}","backend":"redis"}],"configs":[]},` +
+				`{"name":"config-file","kind":"config","claims":[],"configs":[]}]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ts.Close()
+
+	s := NewServer(Config{Addr: "127.0.0.1:0", Interval: 10 * time.Second, Timeout: time.Second})
+	s.client = ts.Client()
+	out := s.pollOne(context.Background(), ts.URL, time.Second)
+
+	if out.Health != "UP" || out.Readiness != "DEGRADED" || out.Startup != "UP" {
+		t.Fatalf("unexpected probe statuses: %+v", out)
+	}
+	if out.Error != "" {
+		t.Fatalf("unexpected error: %q", out.Error)
+	}
+	if len(out.Components) != 2 || out.Components[0].Name != "cache" || out.Components[0].Error != "dial timeout" {
+		t.Fatalf("unexpected readiness components: %+v", out.Components)
+	}
+	if out.Revision != "0123456789abcdef0123456789abcdef01234567" || out.BuildTime != "2026-07-19T00:00:00Z" {
+		t.Fatalf("vcs build metadata not parsed: rev=%q time=%q", out.Revision, out.BuildTime)
+	}
+	if out.Module != "example.com/app" || out.Version != "v1.2.3" || out.GoVersion != "go1.26.0" {
+		t.Fatalf("info metadata mismatch: %+v", out)
+	}
+	if len(out.Catalog) != 2 {
+		t.Fatalf("want 2 catalog entries, got %d", len(out.Catalog))
+	}
+	if out.Catalog[0].Name != "config-file" || out.Catalog[1].Name != "lock-redis" {
+		t.Fatalf("catalog not sorted by name: %+v", out.Catalog)
+	}
+	if got := out.Catalog[1].Claims; len(got) != 1 || got[0] != "${spring.lock} (backend=redis)" {
+		t.Fatalf("unexpected claims: %v", got)
+	}
+}
+
+// TestPollOneAuthAndStatusErrors verifies poll-token / poll-username+password
+// headers against a guarded actuator, and confirms that 401 is reported clearly
+// as an HTTP status error rather than a JSON decode error or silent UNKNOWN.
+func TestPollOneAuthAndStatusErrors(t *testing.T) {
+	okMux := http.NewServeMux()
+	okMux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"status":"UP"}`))
+	})
+	okMux.HandleFunc("GET /readiness", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"status":"UP"}`))
+	})
+	okMux.HandleFunc("GET /startup", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"status":"UP"}`))
+	})
+	okMux.HandleFunc("GET /info", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"go":"go1.26"}`))
+	})
+	okMux.HandleFunc("GET /components", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"components":[]}`))
+	})
+
+	// Bearer-protected target.
+	tokenTS := httptest.NewServer((security.Guard{Token: "act-tok"}).Wrap(okMux))
+	defer tokenTS.Close()
+
+	// Without credentials: HTTP 401 surfaced as clear error.
+	sNoAuth := NewServer(Config{Addr: "127.0.0.1:0", Interval: 10 * time.Second, Timeout: time.Second})
+	sNoAuth.client = tokenTS.Client()
+	out := sNoAuth.pollOne(context.Background(), tokenTS.URL, time.Second)
+	if out.Health != "DOWN" || !strings.Contains(out.Error, "HTTP 401") {
+		t.Fatalf("unauthenticated poll: want DOWN with HTTP 401, got health=%q err=%q", out.Health, out.Error)
+	}
+
+	// With matching poll-token: succeeds.
+	sTok := NewServer(Config{Addr: "127.0.0.1:0", PollToken: "act-tok", Interval: 10 * time.Second, Timeout: time.Second})
+	sTok.client = tokenTS.Client()
+	out = sTok.pollOne(context.Background(), tokenTS.URL, time.Second)
+	if out.Health != "UP" || out.Readiness != "UP" || out.Error != "" {
+		t.Fatalf("token poll failed: %+v", out)
+	}
+
+	// Basic-protected target.
+	basicTS := httptest.NewServer((security.Guard{Username: "ops", Password: "pw"}).Wrap(okMux))
+	defer basicTS.Close()
+
+	sBasic := NewServer(Config{Addr: "127.0.0.1:0", PollUsername: "ops", PollPassword: "pw", Interval: 10 * time.Second, Timeout: time.Second})
+	sBasic.client = basicTS.Client()
+	out = sBasic.pollOne(context.Background(), basicTS.URL, time.Second)
+	if out.Health != "UP" || out.Readiness != "UP" || out.Error != "" {
+		t.Fatalf("basic poll failed: %+v", out)
+	}
+}
+
+// TestPollOneConcurrentEndpoints verifies that the 5 endpoints for one instance
+// are fetched concurrently rather than sequentially.
+func TestPollOneConcurrentEndpoints(t *testing.T) {
+	const delay = 120 * time.Millisecond
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-time.After(delay):
+		case <-r.Context().Done():
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":"UP"}`))
+	}))
+	defer ts.Close()
+
+	s := NewServer(Config{Addr: "127.0.0.1:0", Interval: 10 * time.Second, Timeout: time.Second})
+	s.client = ts.Client()
+
+	start := time.Now()
+	out := s.pollOne(context.Background(), ts.URL, time.Second)
+	elapsed := time.Since(start)
+
+	if out.Health != "UP" {
+		t.Fatalf("want UP, got %+v", out)
+	}
+	// Sequential would take >= 5 * 120ms = 600ms.
+	if elapsed >= 4*delay {
+		t.Fatalf("endpoints appear to be polled sequentially: elapsed=%v", elapsed)
+	}
+}
+
+type testReadySignal struct {
+	ready chan struct{}
+}
+
+func (r testReadySignal) TriggerAndWait() <-chan struct{} {
+	close(r.ready)
+	return r.ready
+}
+
+// TestStopCancelsInFlightPoll verifies that Stop immediately cancels an
+// in-flight slow poll instead of waiting for Timeout or Interval.
+func TestStopCancelsInFlightPoll(t *testing.T) {
+	var inFlight atomic.Int32
+	pollStarted := make(chan struct{}, 1)
+	var polls atomic.Int32
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Seed poll succeeds quickly; the first background tick hangs until canceled.
+		if polls.Add(1) <= endpointsPerInstance {
+			_, _ = w.Write([]byte(`{"status":"UP"}`))
+			return
+		}
+		if inFlight.Add(1) == 1 {
+			select {
+			case pollStarted <- struct{}{}:
+			default:
+			}
+		}
+		<-r.Context().Done()
+	}))
+	defer ts.Close()
+
+	s := NewServer(Config{
+		Addr:      "127.0.0.1:0",
+		Instances: []string{ts.URL},
+		Interval:  50 * time.Millisecond,
+		Timeout:   10 * time.Second,
+	})
+	s.client = ts.Client()
+
+	sig := testReadySignal{ready: make(chan struct{})}
+	runErr := make(chan error, 1)
+	go func() {
+		runErr <- s.Run(context.Background(), sig)
+	}()
+
+	<-sig.ready
+	// Wait until the background pollLoop has entered a hanging request.
+	select {
+	case <-pollStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("background poll never started")
+	}
+
+	start := time.Now()
+	if err := s.Stop(context.Background()); err != nil {
+		t.Fatalf("Stop failed: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("Stop blocked on in-flight poll: elapsed=%v", elapsed)
+	}
+	if err := <-runErr; err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+}
+
+// TestDashboardRendersSummaryDetailsAndShortRev checks the HTML summary line,
+// DEGRADED styling, collapsible catalog details, and truncated git revision.
+func TestDashboardRendersSummaryDetailsAndShortRev(t *testing.T) {
+	s := NewServer(Config{Addr: "127.0.0.1:0", Title: "Cluster", Interval: 10 * time.Second, Timeout: time.Second})
+	s.snapshot = []instanceStatus{
+		{
+			Base:      "http://10.0.0.1:9370",
+			Health:    "UP",
+			Readiness: "UP",
+			Startup:   "UP",
+			Revision:  "0123456789abcdef0123456789abcdef01234567",
+			Catalog:   []catalogEntry{{Name: "lock-redis", Kind: "lock"}},
+		},
+		{
+			Base:      "http://10.0.0.2:9370",
+			Health:    "UP",
+			Readiness: "DEGRADED",
+			Startup:   "UP",
+		},
+		{
+			Base:      "http://10.0.0.3:9370",
+			Health:    "DOWN",
+			Readiness: "DOWN",
+			Startup:   "DOWN",
+			Error:     "connection refused",
+		},
+	}
+	s.polledAt = time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+
+	rec := httptest.NewRecorder()
+	s.newHandler(context.Background()).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("want 200, got %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		"3 instances",
+		"1 UP",
+		"1 DEGRADED",
+		"1 DOWN",
+		"pill degraded",
+		`class="row-degraded"`,
+		`class="row-down"`,
+		`<details class="catalog">`,
+		"<summary>1 components</summary>",
+		`title="0123456789abcdef0123456789abcdef01234567"`,
+		"rev: 01234567",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("dashboard missing %q\nbody:\n%s", want, body)
+		}
+	}
+}
+
+// TestComponentRegistered verifies the starter declares itself in the component
+// catalog so /components and gs-schema can discover it.
+func TestComponentRegistered(t *testing.T) {
+	for _, d := range starter.Descriptors() {
+		if d.Name == "admin-ui" {
+			if d.Kind != "admin-ui" {
+				t.Fatalf("want kind admin-ui, got %q", d.Kind)
+			}
+			if len(d.Claims) != 1 || d.Claims[0].Prefix != "${spring.admin-ui}" {
+				t.Fatalf("unexpected claims: %+v", d.Claims)
+			}
+			return
+		}
+	}
+	t.Fatal("admin-ui component descriptor not registered")
+}
+
+// TestActivationNoAddr tests the activation contract: with no
+// spring.admin-ui.addr property the starter registers no gs.Server bean at
+// all (default-off, matching starter-actuator).
+func TestActivationNoAddr(t *testing.T) {
+	gs.Web(false).RunTest(t, func(s *struct {
+		Servers []gs.Server `autowire:"?"`
+	}) {
+		for _, sv := range s.Servers {
+			if _, ok := sv.(*Server); ok {
+				t.Fatalf("admin-ui server must not exist without spring.admin-ui.addr")
+			}
+		}
+	})
+}
+
+// TestActivationDisabled tests that spring.admin-ui.enabled=false turns the
+// server off even when spring.admin-ui.addr is configured.
+func TestActivationDisabled(t *testing.T) {
+	gs.Web(false).Configure(func(app gs.App) {
+		app.Property("spring.admin-ui.enabled", "false")
+		app.Property("spring.admin-ui.addr", "127.0.0.1:19386")
+	}).RunTest(t, func(s *struct {
+		Servers []gs.Server `autowire:"?"`
+	}) {
+		for _, sv := range s.Servers {
+			if _, ok := sv.(*Server); ok {
+				t.Fatalf("admin-ui server must not exist when spring.admin-ui.enabled=false")
+			}
+		}
+	})
+}
+
+// TestActivationAddrSet tests that configuring spring.admin-ui.addr assembles
+// and runs the server bean.
+func TestActivationAddrSet(t *testing.T) {
+	gs.Web(false).Configure(func(app gs.App) {
+		app.Property("spring.admin-ui.addr", "127.0.0.1:19385")
+	}).RunTest(t, func(s *struct {
+		Servers []gs.Server `autowire:""`
+	}) {
+		var admin *Server
+		for _, sv := range s.Servers {
+			if v, ok := sv.(*Server); ok {
+				admin = v
+			}
+		}
+		if admin == nil {
+			t.Fatalf("admin-ui server must exist when spring.admin-ui.addr is set")
+		}
+	})
+}

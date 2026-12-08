@@ -43,6 +43,7 @@ func init() {
 		starter.Claims("${spring.lock}", "k8s"),
 		starter.Config[Config](),
 	)
+
 	// Register one k8s-backed Locker per instance whose `backend` names this
 	// starter. conf.BindByBackend scans the instances table first and binds
 	// ONLY the claimed subtrees, so another backend's entry is never validated
@@ -56,19 +57,11 @@ func init() {
 		for name, one := range claimed {
 			r.Provide(newLocker, gs.IndexArg(1, gs.ValueArg(one))).
 				Name(name).
-				Destroy(destroyK8sLocker).
+				Destroy(lock.Locker.Close).
 				Caller(1)
 		}
 		return nil
 	})
-}
-
-// destroyK8sLocker releases the Locker's backend resources on shutdown. Locks
-// handed out before shutdown own their own renewal goroutines and Lease objects;
-// their leases expire naturally once the process exits. The bean is a
-// lock.Locker (possibly observe-wrapped); Close passes through the wrapper.
-func destroyK8sLocker(l lock.Locker) error {
-	return l.Close()
 }
 
 // newLocker is the bean constructor behind the instance name: it builds the

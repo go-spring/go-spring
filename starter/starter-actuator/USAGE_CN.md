@@ -50,7 +50,7 @@ import (
 
     "go-spring.org/spring/gs"
     _ "go-spring.org/starter-actuator"
-    _ "go-spring.org/starter-echo"
+    StarterEcho "go-spring.org/starter-echo"
     _ "go-spring.org/starter-otel"
 )
 
@@ -110,25 +110,32 @@ import (
     "go-spring.org/spring/gs"
 
     healthpkg "demo/health"
-    "go-spring.org/starter-echo"
+    StarterEcho "go-spring.org/starter-echo"
 )
 
 func init() {
-    gs.Provide(func() StarterEcho.RouterRegister {
-        return func(e *echo.Echo) {
-            e.GET("/orders/:id", func(c echo.Context) error {
-                return c.JSON(http.StatusOK, map[string]string{"id": c.Param("id")})
-            })
-            // 演练钩子（§3）：从外部翻转演示 indicator。
-            e.POST("/admin/dep/:state", func(c echo.Context) error {
-                healthpkg.DepDown.Store(c.Param("state") == "down")
-                return c.NoContent(http.StatusOK)
-            })
-            e.POST("/admin/cache/:state", func(c echo.Context) error {
-                healthpkg.CacheDown.Store(c.Param("state") == "down")
-                return c.NoContent(http.StatusOK)
-            })
-        }
+    gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
+        Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.echo.server.addr"))
+}
+
+// NewServer 从 ${spring.echo.server} 构造 echo server 并挂载路由。
+func NewServer(cfg StarterEcho.Config) (*StarterEcho.Server, error) {
+    return StarterEcho.NewServer(cfg, routes)
+}
+
+// routes 拥有整个引擎：先挂应用自己的中间件，再注册路由。
+func routes(e *echo.Echo) {
+    e.GET("/orders/:id", func(c echo.Context) error {
+        return c.JSON(http.StatusOK, map[string]string{"id": c.Param("id")})
+    })
+    // 演练钩子（§3）：从外部翻转演示 indicator。
+    e.POST("/admin/dep/:state", func(c echo.Context) error {
+        healthpkg.DepDown.Store(c.Param("state") == "down")
+        return c.NoContent(http.StatusOK)
+    })
+    e.POST("/admin/cache/:state", func(c echo.Context) error {
+        healthpkg.CacheDown.Store(c.Param("state") == "down")
+        return c.NoContent(http.StatusOK)
     })
 }
 ```
