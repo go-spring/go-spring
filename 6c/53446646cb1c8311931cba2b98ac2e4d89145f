@@ -1,0 +1,21 @@
+contrib/go-kratos/ws/go.mod
+  s_3af4c4f299be2e::t_92bf3cbc8b2f12 10,63-64
+go.work.sum
+  s_3af4c4f299be2e::t_91ef9eec38139b 228
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612072325.82",
+  "base_commit_sha": "6c53446646cb1c8311931cba2b98ac2e4d89145f",
+  "prompts": {},
+  "sessions": {
+    "s_3af4c4f299be2e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d340d9cf-fad3-4d90-9b88-f0747be1b52c",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
