@@ -1,0 +1,89 @@
+cloud/actuator/governance/governance_test.go
+  s_1b2c5fbd3d1987::t_38e5ad39cbca27 39-45,90-132
+go.work.sum
+  s_1b2c5fbd3d1987::t_8f7fca53262391 375,635
+gs/gs-console/example/check-nacos.sh
+  s_1b2c5fbd3d1987::t_b3c7cb1f4163b2 1-75
+gs/gs-console/go.mod
+  s_1b2c5fbd3d1987::t_c9a759ba9c264f 1-104
+gs/gs-console/go.sum
+  s_1b2c5fbd3d1987::t_041c2241a10421 1-424
+cloud/actuator/governance/governance.go
+  s_1b2c5fbd3d1987::t_07a422c8ed8682 21-25,47-51,53-61
+cloud/governance/capability/source/source.go
+  s_1b2c5fbd3d1987::t_bb471b81f787cb 279-284
+cloud/governance/controlplane/admission/center.go
+  s_1b2c5fbd3d1987::t_feb8ac97a14116 111
+cloud/governance/controlplane/circuitbreaker/center.go
+  s_1b2c5fbd3d1987::t_2eb7057464cc8e 119
+cloud/governance/controlplane/fault/center.go
+  s_1b2c5fbd3d1987::t_d226cabab712bd 175
+cloud/governance/controlplane/loadbalance/center.go
+  s_1b2c5fbd3d1987::t_bda69c4233db7f 98
+cloud/governance/controlplane/loadbalance/center_test.go
+  s_1b2c5fbd3d1987::t_dd26f0b63f7872 165-167,190-193
+cloud/governance/controlplane/ratelimit/center.go
+  s_1b2c5fbd3d1987::t_02da2fe7046c3b 117
+cloud/governance/controlplane/timeoutretry/center.go
+  s_1b2c5fbd3d1987::t_1a30a293a57d73 115
+go.work
+  s_1b2c5fbd3d1987::t_0a9dd68648d46c 34
+gs/README.md
+  s_1b2c5fbd3d1987::t_99640ab99ca2e3 5-6
+gs/gs-console/DESIGN.md
+  s_1b2c5fbd3d1987::t_450a27f6933b7f 1-17
+gs/gs-console/DESIGN_CN.md
+  s_1b2c5fbd3d1987::t_dc999be9749e42 1-17
+gs/gs-console/README.md
+  s_1b2c5fbd3d1987::t_d96051f8beb513 1-67
+gs/gs-console/README_CN.md
+  s_1b2c5fbd3d1987::t_4fac6f5c3d5d50 1-73
+gs/gs-console/backend.go
+  s_1b2c5fbd3d1987::t_0f5a442653b992 1-144
+gs/gs-console/backend_test.go
+  s_1b2c5fbd3d1987::t_e2e9e7eba9a4e2 1-152
+gs/gs-console/etcd.go
+  s_1b2c5fbd3d1987::t_f32c347d240394 1-104
+gs/gs-console/example/check.sh
+  s_1b2c5fbd3d1987::t_348f1e55abd182 1-64
+gs/gs-console/example/docker-compose-nacos.yml
+  s_1b2c5fbd3d1987::t_c18eebc16cc18e 1-9
+gs/gs-console/example/docker-compose.yml
+  s_1b2c5fbd3d1987::t_a07557be243982 1-12
+gs/gs-console/file.go
+  s_1b2c5fbd3d1987::t_f50d9635154799 1-95
+gs/gs-console/main.go
+  s_1b2c5fbd3d1987::t_417685a215ad08 1-160
+gs/gs-console/main_test.go
+  s_1b2c5fbd3d1987::t_a90a859080eb86 1-54
+gs/gs-console/nacos.go
+  s_1b2c5fbd3d1987::t_7248f7a492feb0 1-175
+gs/gs-console/root.go
+  s_1b2c5fbd3d1987::t_252a9f823abcbe 1-191
+gs/gs-console/server.go
+  s_1b2c5fbd3d1987::t_45df5a270acc9d 1-349
+gs/gs-console/server_test.go
+  s_1b2c5fbd3d1987::t_d753bf62b9708d 1-285
+gs/gs-console/validate.go
+  s_1b2c5fbd3d1987::t_ef6e40f3370307 1-59
+gs/gs-console/validate_test.go
+  s_1b2c5fbd3d1987::t_28f02daf19fc25 1-107
+gs/gs-console/web/index.html
+  s_1b2c5fbd3d1987::t_886d7ca9044cf6 1-892
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612081211.86",
+  "base_commit_sha": "9b646c03e6812888544906deb8473191d2e86f2a",
+  "prompts": {},
+  "sessions": {
+    "s_1b2c5fbd3d1987": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "561b9841-baac-4311-91e4-545fab3986c5",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
