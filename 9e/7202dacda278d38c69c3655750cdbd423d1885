@@ -1,0 +1,141 @@
+ARCHITECTURE.md
+  s_fdb154698004ac::t_14649b7453c0c3 436-447
+ARCHITECTURE_CN.md
+  s_fdb154698004ac::t_e915a70743cf31 178
+contrib/DIRECTORY_CONVENTIONS.md
+  s_fdb154698004ac::t_8bb167aac34961 46
+contrib/discovery/etcd/README.md
+  s_fdb154698004ac::t_397909496c7699 26,38
+contrib/discovery/etcd/README_CN.md
+  s_fdb154698004ac::t_1c7bad91f2d0fa 24,35-36
+contrib/discovery/nacos/README.md
+  s_fdb154698004ac::t_1e567e9b1fe8f4 30,42
+contrib/discovery/nacos/README_CN.md
+  s_fdb154698004ac::t_54224758c38afe 27,38-39
+contrib/discovery/polaris/README.md
+  s_fdb154698004ac::t_88440d00ce6e2a 31,43
+contrib/discovery/polaris/README_CN.md
+  s_fdb154698004ac::t_786ee99a818708 28,39-40
+contrib/discovery/zookeeper/README.md
+  s_fdb154698004ac::t_75278b998ccf4b 29,41
+contrib/discovery/zookeeper/README_CN.md
+  s_fdb154698004ac::t_d4f91ed3a49fc7 27,38-39
+contrib/dubbo-go/dubbo/README.md
+  s_fdb154698004ac::t_ad611f251783bd 8-11,51,228-229
+contrib/dubbo-go/dubbo/README_CN.md
+  s_fdb154698004ac::t_2e8f0721655554 8-10,46,203-204
+contrib/dubbo-go/jsonrpc/README.md
+  s_fdb154698004ac::t_00bb76d96a8f00 8-11,51,218-219
+contrib/dubbo-go/jsonrpc/README_CN.md
+  s_fdb154698004ac::t_9d686219367a9c 8-10,46,193-194
+contrib/dubbo-go/rest/README.md
+  s_fdb154698004ac::t_e72b27f9161e6a 9-12,54,192,210-211
+contrib/dubbo-go/rest/README_CN.md
+  s_fdb154698004ac::t_b9da87fd3c0d4d 8-10,47,190-191
+contrib/dubbo-go/triple/README.md
+  s_fdb154698004ac::t_3d9e2e44037b41 8-11,51,88-90,92,253-254
+contrib/dubbo-go/triple/README_CN.md
+  s_fdb154698004ac::t_e6ddae8109b908 8-10,47,83-85,87,232-233
+contrib/go-kratos/grpc/README.md
+  s_fdb154698004ac::t_76374c5784c048 6-14,44,83,85-88
+contrib/go-kratos/grpc/README_CN.md
+  s_fdb154698004ac::t_46e8e439d69b88 6-12,40,79,81-82
+contrib/go-kratos/http/README.md
+  s_fdb154698004ac::t_bed067ea819c73 6-14,44,83,85-88
+contrib/go-kratos/http/README_CN.md
+  s_fdb154698004ac::t_8c87ac4e3317c9 6-12,40,79,81-82
+contrib/go-kratos/ws/README.md
+  s_fdb154698004ac::t_89ed208e7cdd05 6-8,10-16,49,93,95-98
+contrib/go-kratos/ws/README_CN.md
+  s_fdb154698004ac::t_a32359721817e8 6,9-14,44,87,89-90
+contrib/go-zero/greet-api/README.md
+  s_fdb154698004ac::t_c4096f2a30b8f2 33-36,49,82-83,85,111-112
+contrib/go-zero/greet-api/README_CN.md
+  s_fdb154698004ac::t_5dcf730466054f 29-31,75-76,78,100-101
+contrib/go-zero/greet-rpc/README.md
+  s_fdb154698004ac::t_5dcfae855bd44c 23-28,54,87-89,91,112-113,126-127
+contrib/go-zero/greet-rpc/README_CN.md
+  s_fdb154698004ac::t_bb2e5f0f71aa57 21-24,81-83,85,104,115-116
+contrib/go-zero/greet-ws/README.md
+  s_fdb154698004ac::t_95303ce7db42c3 32-36,44,63,67-68,92-93
+contrib/go-zero/greet-ws/README_CN.md
+  s_fdb154698004ac::t_7dcaba8de59a69 28-30,57,60-61,81-82
+contrib/goframe/grpc/README.md
+  s_fdb154698004ac::t_0ae7a38f885e28 9,25-32,57,60,97-100,107-109,118,130,138-140,142,145,149
+contrib/goframe/grpc/README_CN.md
+  s_fdb154698004ac::t_af74a29528eb46 8-9,22-27,52,55,90-93,99,106,117,125-127,129,132,135
+contrib/goframe/grpc/provider/conf/app.properties
+  s_fdb154698004ac::t_7cf4f5fc224ec4 7,11-12,16,23
+contrib/goframe/grpc/provider/handler.go
+  s_fdb154698004ac::t_6969216a141fa8 31-37,40-43,47-61
+contrib/goframe/http/README.md
+  s_fdb154698004ac::t_37856b880a2236 7,24-32,56,58,94-97,103-105,111,132-134,136,140,144
+contrib/goframe/http/README_CN.md
+  s_fdb154698004ac::t_ea6c1cb8e32c78 6-7,20-25,48,50,83-86,92-93,98,118-120,122,125,128
+contrib/goframe/http/provider/conf/app.properties
+  s_fdb154698004ac::t_64f81ee59533ea 8,12-13,17,24
+contrib/goframe/tcp/README.md
+  s_fdb154698004ac::t_e480c04e18cca3 6-8,33-41,64,66,105,108-109,113,117
+contrib/goframe/tcp/README_CN.md
+  s_fdb154698004ac::t_7bce2c1dd2f412 6-7,28-33,56,58,91,94-95,98,101
+contrib/goframe/tcp/provider/conf/app.properties
+  s_fdb154698004ac::t_cb38bf646d0b7c 8,14,20-21,25,31
+contrib/goframe/tcp/provider/handler.go
+  s_fdb154698004ac::t_cb793fc330f26d 35-41,43-47,72-76,78,81,85-88,90
+contrib/goframe/websocket/README.md
+  s_fdb154698004ac::t_5398502934587f 6,42-49,72,74,103-105,107,111,115
+contrib/goframe/websocket/README_CN.md
+  s_fdb154698004ac::t_5fb2056249abcc 6,16-22,47-52,75,77,105-108,111,114
+contrib/goframe/websocket/provider/conf/app.properties
+  s_fdb154698004ac::t_861d86ce29a5f0 8,15-16,20,27
+contrib/goframe/websocket/provider/handler.go
+  s_fdb154698004ac::t_bccf2c6ee81b20 20,29-35,38-41,45-59
+contrib/kitex/generic/README.md
+  s_fdb154698004ac::t_c7bb096b257d42 42-45,72,113-115
+contrib/kitex/generic/README_CN.md
+  s_fdb154698004ac::t_b2da911b144859 38-41,68,106-107
+contrib/kitex/protobuf/README.md
+  s_fdb154698004ac::t_605a6db9418f58 7-8,30-33,59,127-129
+contrib/kitex/protobuf/README_CN.md
+  s_fdb154698004ac::t_402b7f279f7a99 7,25-28,54,118-119
+contrib/kitex/thrift/README.md
+  s_fdb154698004ac::t_aed1850df01c77 8-9,21-24,50,81-83,85,138-140
+contrib/kitex/thrift/README_CN.md
+  s_fdb154698004ac::t_ed40a0066fb953 7-8,17-20,46,76-78,128-129
+contrib/observability/README.md
+  s_fdb154698004ac::t_a755e535b9951a 168-169
+contrib/observability/README_CN.md
+  s_fdb154698004ac::t_c9d75d8a2ec6ea 155-156
+layout/internal/api/server/echosvr/echosvr.go
+  s_fdb154698004ac::t_a7fd3c2ffa3e61 1-7
+layout/internal/api/server/ginsvr/ginsvr.go
+  s_fdb154698004ac::t_945264a6445574 1-7
+layout/internal/api/server/hertzsvr/hertzsvr.go
+  s_fdb154698004ac::t_61538b2c98e350 1-7
+contrib/goframe/grpc/consumer/conf/app.properties
+  s_fdb154698004ac::t_cf3314c51daeec 15
+contrib/goframe/http/consumer/conf/app.properties
+  s_fdb154698004ac::t_b21625e30fe898 15
+contrib/goframe/tcp/consumer/conf/app.properties
+  s_fdb154698004ac::t_8e43cd0d6a5a2c 15
+contrib/goframe/websocket/consumer/conf/app.properties
+  s_fdb154698004ac::t_fc76ffedbf5fab 16
+contrib/goframe/http/provider/handler.go
+  s_fdb154698004ac::t_b67ff243438d53 31-37,40-43,47-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "9e7202dacda278d38c69c3655750cdbd423d1885",
+  "prompts": {},
+  "sessions": {
+    "s_fdb154698004ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7213bd98-890f-43a9-af69-b2d750f19ad1",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
