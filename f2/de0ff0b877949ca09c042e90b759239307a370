@@ -1,0 +1,85 @@
+layout/conf/app.properties
+  s_fdb154698004ac::t_41a88c8fd955b9 63,68
+layout/internal/api/server/kitex-grpcsvr/server.go
+  s_fdb154698004ac::t_d8aed79ddb3c05 20,43,46,60
+layout/internal/api/server/kitex-thriftsvr/server.go
+  s_fdb154698004ac::t_25b6b052578df5 20,43,45,59
+layout/internal/api/server/thriftsvr/thriftsvr.go
+  s_fdb154698004ac::t_cf90d8bce5131e 19,41,43
+layout/internal/api/server/wssvr/wssvr.go
+  s_fdb154698004ac::t_60b626b42bda4a 26,51,53
+layout/internal/infra/repo/order/order_repo.go
+  s_fdb154698004ac::t_18af0236d5930a 10,78
+layout/internal/infra/repo/user/user_repo.go
+  s_fdb154698004ac::t_1e03d1a70bd80f 16,51
+starter/starter-dubbo/starter.go
+  s_fdb154698004ac::t_574b3a52a31cbf 39-41,55
+starter/starter-echo/starter.go
+  s_fdb154698004ac::t_3db66596811121 39-41,55
+starter/starter-gin/starter.go
+  s_fdb154698004ac::t_fc10c84d3edc19 39-41,55
+starter/starter-go-zero/rest/starter.go
+  s_fdb154698004ac::t_c8dbe82c0abe91 23-25,39
+starter/starter-go-zero/zrpc/starter.go
+  s_fdb154698004ac::t_73237faf3c041f 23-25,39
+starter/starter-goframe/README.md
+  s_fdb154698004ac::t_e7db074beec615 46
+starter/starter-goframe/README_CN.md
+  s_fdb154698004ac::t_96c2f204d8e48f 45
+starter/starter-goframe/grpc/starter.go
+  s_fdb154698004ac::t_dfbede0e1baa87 23-25,39
+starter/starter-goframe/http/config.go
+  s_fdb154698004ac::t_380359bf50217f 22-24
+starter/starter-goframe/http/starter.go
+  s_fdb154698004ac::t_a8deed49af520d 23-25,39
+starter/starter-goframe/tcp/starter.go
+  s_fdb154698004ac::t_ea4f226a311d83 23-25,39
+starter/starter-goframe/ws/config.go
+  s_fdb154698004ac::t_431815f2ff0b2e 23-25
+starter/starter-goframe/ws/starter.go
+  s_fdb154698004ac::t_393cb7591311e1 23-25,39
+starter/starter-grpc-server/starter.go
+  s_fdb154698004ac::t_4b3b03f22a9f3e 39-41,55
+starter/starter-hertz/starter.go
+  s_fdb154698004ac::t_c68787f04ff97f 39-41,55
+starter/starter-kafka/consumer/starter.go
+  s_fdb154698004ac::t_d85d5b027ee210 58
+starter/starter-kitex/starter.go
+  s_fdb154698004ac::t_3dbd7ee2f276c0 39-41,55
+starter/starter-kratos/grpc/starter.go
+  s_fdb154698004ac::t_4c324914f713e7 23-25,39
+starter/starter-kratos/http/starter.go
+  s_fdb154698004ac::t_c4d3061d31d959 23-25,39
+starter/starter-kratos/ws/starter.go
+  s_fdb154698004ac::t_50cf54210f8953 23-25,39
+starter/starter-mqtt/consumer/starter.go
+  s_fdb154698004ac::t_9f8a2fc19b68cb 58
+starter/starter-nats/consumer/starter.go
+  s_fdb154698004ac::t_e4a00c66b67c33 58
+starter/starter-pulsar/consumer/starter.go
+  s_fdb154698004ac::t_d61fce4ad291b0 58
+starter/starter-rabbitmq/consumer/starter.go
+  s_fdb154698004ac::t_2260cbc8506f0f 58
+starter/starter-rocketmq/consumer/starter.go
+  s_fdb154698004ac::t_357cf48bd5ca06 58
+starter/starter-thrift/starter.go
+  s_fdb154698004ac::t_0c990d5aa95edb 39-41,55
+starter/starter-trpc/starter.go
+  s_fdb154698004ac::t_f2d7706628bc8b 39-41,55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "f2de0ff0b877949ca09c042e90b759239307a370",
+  "prompts": {},
+  "sessions": {
+    "s_fdb154698004ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7213bd98-890f-43a9-af69-b2d750f19ad1",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
