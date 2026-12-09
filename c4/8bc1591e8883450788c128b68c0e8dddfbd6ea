@@ -1,0 +1,123 @@
+layout/conf/app.properties
+  s_fdb154698004ac::t_ce9c7fd0d18e79 43-45,47-52
+layout/internal/api/server/echosvr/echosvr.go
+  s_fdb154698004ac::t_6eed2fbc11275a 11,20-23,26-28,31-35,37,40
+layout/internal/api/server/ginsvr/ginsvr.go
+  s_fdb154698004ac::t_4b29d52ba9b733 11,20-23,26-28,31-35,37,40
+layout/internal/api/server/hertzsvr/hertzsvr.go
+  s_fdb154698004ac::t_17de9b47b2570b 14,20-23,26-28,31-35,37,40
+starter/starter-echo/README.md
+  s_fdb154698004ac::t_40c9078cbff48d 5-9,14,16-22,25-26,30-34,37-38,41-56,60-61,63,66
+starter/starter-echo/README_CN.md
+  s_fdb154698004ac::t_7dd5c275e8eec5 5-7,12,14-20,23-24,28-32,35-36,39-52,61
+starter/starter-echo/config.go
+  s_fdb154698004ac::t_41f3e1df32f539 25-27,30-35
+starter/starter-echo/config_test.go
+  s_fdb154698004ac::t_31d9c5dccc5156 20,39,50,62,84
+starter/starter-echo/doc.go
+  s_fdb154698004ac::t_2e82c6ae2b7ba3 17-19,21-24,26,28-34,37-42
+starter/starter-echo/driver.go
+  s_fdb154698004ac::t_3cacbb448c6a82 1-97
+starter/starter-echo/driver_test.go
+  s_fdb154698004ac::t_16d3552ddf581c 1-80
+starter/starter-echo/example/README.md
+  s_fdb154698004ac::t_ce5f5a238041f3 3-5,9-11
+starter/starter-echo/example/README_CN.md
+  s_fdb154698004ac::t_f2b8fc5942e06d 3-4,8-10,30,38
+starter/starter-echo/example/conf/app.properties
+  s_fdb154698004ac::t_1747fea7243f5c 4-6
+starter/starter-echo/example/main.go
+  s_fdb154698004ac::t_9ea0fa75c23ac1 17-21,25,41,44-46,49-54,67
+starter/starter-echo/schema.json
+  s_fdb154698004ac::t_500beca6f96765 1-65
+starter/starter-echo/server.go
+  s_fdb154698004ac::t_3b85f0fc39cbf0 31-33,35,40-45,48-51,53-54,64-65
+starter/starter-echo/starter.go
+  s_fdb154698004ac::t_e0474be01ec38d 1-65
+starter/starter-echo/tls_test.go
+  s_fdb154698004ac::t_1ebdaa0c27b8a4 75,77
+starter/starter-gin/README.md
+  s_fdb154698004ac::t_59c044319b2ee4 5-9,14,16-22,25-26,30-34,37-38,41-56,60-61,63,66
+starter/starter-gin/README_CN.md
+  s_fdb154698004ac::t_88402a08c33753 5-7,12,14-20,23-24,28-32,35-36,39-52,61
+starter/starter-gin/config.go
+  s_fdb154698004ac::t_88ca97d1cd34af 25-27,30-35
+starter/starter-gin/config_test.go
+  s_fdb154698004ac::t_2fc28c592f1ed5 20,39,50,62,84
+starter/starter-gin/doc.go
+  s_fdb154698004ac::t_ffe813d3fde448 17-19,21-24,26,28-34,37-42
+starter/starter-gin/driver.go
+  s_fdb154698004ac::t_4b016980c25a29 1-96
+starter/starter-gin/driver_test.go
+  s_fdb154698004ac::t_849d6ad7f741d6 1-80
+starter/starter-gin/example/README.md
+  s_fdb154698004ac::t_e762307f6f071a 3-5,9-13,31-32
+starter/starter-gin/example/README_CN.md
+  s_fdb154698004ac::t_2ac101b71d261b 3-4,8-12,30-31,34,42
+starter/starter-gin/example/conf/app.properties
+  s_fdb154698004ac::t_8d10359284cc03 1,4-8
+starter/starter-gin/example/main.go
+  s_fdb154698004ac::t_dad64dd93e3c4b 17-23,27,43-46,49-51,54-59,70-86,104-108,111,122-126
+starter/starter-gin/schema.json
+  s_fdb154698004ac::t_3cd1d4c5373b6c 1-65
+starter/starter-gin/server.go
+  s_fdb154698004ac::t_639d9d64cef7ff 32-33,35,40-45,48-51,53-54,64-65
+starter/starter-gin/starter.go
+  s_fdb154698004ac::t_ea71725d2737eb 1-65
+starter/starter-gin/tls_test.go
+  s_fdb154698004ac::t_c77d47dae0b20e 69,71
+starter/starter-hertz/README.md
+  s_fdb154698004ac::t_cec011e2b073cb 5-9,12-13,15-19,21-27,30-31,35-39,42-43,46-61,65-66,68,71
+starter/starter-hertz/README_CN.md
+  s_fdb154698004ac::t_01b0b9068c70ef 5-7,10-11,13-17,19-25,28-29,33-37,40-41,44-57,61,66
+starter/starter-hertz/config.go
+  s_fdb154698004ac::t_4cde751cbf5d8c 25-27,30-35
+starter/starter-hertz/config_test.go
+  s_fdb154698004ac::t_3fbd6a417b7c1c 20,39,50,62,84
+starter/starter-hertz/doc.go
+  s_fdb154698004ac::t_f9a9484877e44b 17-19,21-24,26,28-34,37-42
+starter/starter-hertz/driver.go
+  s_fdb154698004ac::t_cdc8cf98fe709c 1-91
+starter/starter-hertz/driver_test.go
+  s_fdb154698004ac::t_c1fe27e9720937 1-50
+starter/starter-hertz/example/README.md
+  s_fdb154698004ac::t_fbb378545ac25f 3-5,9-11
+starter/starter-hertz/example/README_CN.md
+  s_fdb154698004ac::t_c8fc85ba07a3e1 3-4,8-10,30,38
+starter/starter-hertz/example/conf/app.properties
+  s_fdb154698004ac::t_31bb7678ec2797 4-6
+starter/starter-hertz/example/main.go
+  s_fdb154698004ac::t_85ddc9a6148083 17-21,41,44-46,49-54,65
+starter/starter-hertz/schema.json
+  s_0ac24e4bed1419::t_7412ca19bd90f2 1-65
+starter/starter-hertz/server.go
+  s_fdb154698004ac::t_ec0c40a2e61856 29-30,35-38,41-44
+starter/starter-hertz/server_test.go
+  s_fdb154698004ac::t_eccc690bddef4d 54,58,60-62
+starter/starter-hertz/starter.go
+  s_fdb154698004ac::t_01d612b2afb7dd 1-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "c48bc1591e8883450788c128b68c0e8dddfbd6ea",
+  "prompts": {},
+  "sessions": {
+    "s_0ac24e4bed1419": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "59fef70b-bc05-4d27-a4fb-68e0742fce55",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_fdb154698004ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7213bd98-890f-43a9-af69-b2d750f19ad1",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
