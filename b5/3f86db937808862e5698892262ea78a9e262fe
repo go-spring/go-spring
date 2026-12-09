@@ -1,0 +1,39 @@
+cloud/goroutine/observer.go
+  s_67072724724e28::t_16fd34c80ceba1 77,81-84,141
+cloud/goroutine/pool.go
+  s_67072724724e28::t_4e197510fa2b93 42,51-52,58-70,81
+cloud/goroutine/pool_test.go
+  s_67072724724e28::t_2a24587f3c645d 35,58-60
+starter/starter-ants/USAGE.md
+  s_67072724724e28::t_66c6fe7e159bdb 140,242
+starter/starter-ants/USAGE_CN.md
+  s_67072724724e28::t_6114fc2c3f7df8 136,229
+starter/starter-ants/driver.go
+  s_67072724724e28::t_4446893fbf9971 50-58
+starter/starter-ants/driver_test.go
+  s_67072724724e28::t_d4cfa787a30b2b 43-44,74-75
+starter/starter-ants/example/README.md
+  s_67072724724e28::t_c2f58d99a5b0f3 10
+starter/starter-ants/example/README_CN.md
+  s_67072724724e28::t_bbb3f9b7aaafe2 10
+starter/starter-ants/example/main.go
+  s_67072724724e28::t_5a046218cb22fe 96-98,126-128
+starter/starter-ants/starter_test.go
+  s_67072724724e28::t_de78aa177e1cfa 80-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "b53f86db937808862e5698892262ea78a9e262fe",
+  "prompts": {},
+  "sessions": {
+    "s_67072724724e28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f5af5d9-34d8-4609-b8a1-f2daaa6d18f9",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
