@@ -1,0 +1,29 @@
+starter/starter-ants/README.md
+  s_67072724724e28::t_65efb733127315 79-80
+starter/starter-ants/README_CN.md
+  s_67072724724e28::t_b9e938729328c4 78
+starter/starter-ants/USAGE.md
+  s_67072724724e28::t_0c069523c2ef05 160,171-172,208,226-230,249,304
+starter/starter-ants/USAGE_CN.md
+  s_67072724724e28::t_2bc196be63dec0 155,164-165,198-199,215-217,236,290
+starter/starter-ants/driver.go
+  s_67072724724e28::t_8200d6cb6121d9 50-54
+starter/starter-ants/starter.go
+  s_67072724724e28::t_91cbf0f2dfb5eb 62-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "92301802d1fb520b3ddc8d2850aee63a5d63aca9",
+  "prompts": {},
+  "sessions": {
+    "s_67072724724e28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f5af5d9-34d8-4609-b8a1-f2daaa6d18f9",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
