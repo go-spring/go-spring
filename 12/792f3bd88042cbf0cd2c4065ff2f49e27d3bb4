@@ -1,0 +1,83 @@
+cloud/experimental/transaction/README.md
+  s_dd184e40e5b3c6::t_e6099cdc444076 43-44
+cloud/experimental/transaction/README_CN.md
+  s_dd184e40e5b3c6::t_6b2cf693f93f46 37-38
+cloud/experimental/transaction/at/README.md
+  s_dd184e40e5b3c6::t_18b8d381145f8f 37-38
+cloud/experimental/transaction/at/README_CN.md
+  s_dd184e40e5b3c6::t_271f70a5cc36e7 34-35
+cloud/experimental/transaction/at/at_test.go
+  s_dd184e40e5b3c6::t_0546f3b4c1a521 108-109,188-189
+cloud/experimental/transaction/at/coordinator.go
+  s_dd184e40e5b3c6::t_86e721d38bfc4c 42-70,73-79,82,86,95,101,118,133,152,177,215-216,219,242,275-276,285-286,300,309,324-326,333,337
+cloud/experimental/transaction/at/recovery_test.go
+  s_dd184e40e5b3c6::t_16989bcbd50e06 42-43,63-64,90-91,109-110
+cloud/experimental/transaction/coordinator.go
+  s_dd184e40e5b3c6::t_305c5d78a20b3c 38-47,49-51,53-54,57-63,68,78,119-120,124,176,187,214,220,236-237,240,248-250,263,267,270,273
+cloud/experimental/transaction/tcc/README.md
+  s_dd184e40e5b3c6::t_e499086372e668 44-45
+cloud/experimental/transaction/tcc/README_CN.md
+  s_dd184e40e5b3c6::t_c1609e2ac939e9 40-41
+cloud/experimental/transaction/tcc/coordinator.go
+  s_dd184e40e5b3c6::t_2fb3a0e94dfd0f 35-44,46-48,50-52,55-61,66,76,130-131,138,194,209,225,231,245-246,249,255-257,270,274,277,280
+cloud/experimental/transaction/tcc/tcc_test.go
+  s_dd184e40e5b3c6::t_fd4d94d2ee7cee 146-149,179-182,198-201,318-321,357-360
+cloud/experimental/transaction/transaction_test.go
+  s_dd184e40e5b3c6::t_da1da5976bed14 175-178,295-298,362-365,391-394,407-410,434-437,516-519,584-587
+cloud/redis/ratelimit.go
+  s_dd184e40e5b3c6::t_138ad9674d2e9d 91-99,102,104,134,138,143,149,163,187,222,225-226
+starter/experimental/starter-batch-redis/redisrepo.go
+  s_dd184e40e5b3c6::t_b836cef97c80e3 32,47-49,53-54,58,62,68-69,76-77,83-84,90-91,94,98,109,113,130,150,160,166,176,185,194-195,212-213,249
+starter/experimental/starter-transaction-at-gorm/USAGE.md
+  s_dd184e40e5b3c6::t_59fc3b987ca116 213-214
+starter/experimental/starter-transaction-at-gorm/USAGE_CN.md
+  s_dd184e40e5b3c6::t_949b18e15d1101 199-200
+starter/experimental/starter-transaction-at-gorm/global_store.go
+  s_dd184e40e5b3c6::t_32029466264c9d 57
+starter/experimental/starter-transaction-at-gorm/global_store_test.go
+  s_dd184e40e5b3c6::t_75b3ae9132f84f 106-107
+starter/experimental/starter-transaction-at-gorm/starter.go
+  s_dd184e40e5b3c6::t_49c2cc780fb44a 128-134,137
+starter/experimental/starter-transaction-at-gorm/store_test.go
+  s_dd184e40e5b3c6::t_dd22a1a6c1f709 65-66,93-94,115-116,138-139,165-166
+starter/experimental/starter-transaction-gorm/starter.go
+  s_dd184e40e5b3c6::t_9fe3bdd9d4cc9d 74-75,81
+starter/experimental/starter-transaction-gorm/store.go
+  s_dd184e40e5b3c6::t_1980977cce350c 50,62-65,68,71,76,82,84,96-97,103,105
+starter/experimental/starter-transaction-gorm/store_test.go
+  s_dd184e40e5b3c6::t_0182df2bb53dac 32,37,128-131,162-165,204-207
+starter/experimental/starter-transaction-saga/starter.go
+  s_dd184e40e5b3c6::t_3ca7a86ea8153d 113-121,123,125-126
+starter/experimental/starter-transaction-saga/starter_test.go
+  s_dd184e40e5b3c6::t_754b29feddf490 72-75,91-94
+starter/experimental/starter-transaction-tcc/starter.go
+  s_dd184e40e5b3c6::t_14134cba3c8647 123-131,133,135-136
+starter/experimental/starter-transaction-tcc/starter_test.go
+  s_dd184e40e5b3c6::t_96363b11044901 78-81,97-100
+starter/starter-discovery-k8s/backend_test.go
+  s_dd184e40e5b3c6::t_831af6c1d5b40f 1-44
+starter/starter-discovery-k8s/starter.go
+  s_dd184e40e5b3c6::t_c6048ed62e8e7c 58-60,82-96,99,103,107
+starter/starter-ratelimit-redis/starter_test.go
+  s_dd184e40e5b3c6::t_207e80c4422f8d 94-95,100-103
+starter/starter-discovery-k8s/config.go
+  s_dd184e40e5b3c6::t_14e9bb24b8c893 124-126,128,131,135,139-140,142-146,149
+starter/starter-ratelimit-redis/starter.go
+  s_dd184e40e5b3c6::t_04cabc1e447de9 91,93-95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "12792f3bd88042cbf0cd2c4065ff2f49e27d3bb4",
+  "prompts": {},
+  "sessions": {
+    "s_dd184e40e5b3c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62ab017c-e809-47df-981f-8edcaa3c9394",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
