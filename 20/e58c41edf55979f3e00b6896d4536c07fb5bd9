@@ -1,0 +1,33 @@
+cloud/goroutine/pool.go
+  s_67072724724e28::t_2f5c8f40c4fbe8 18-19,87-90
+cloud/goroutine/pool_test.go
+  s_67072724724e28::t_de0d8140824fcf 121,135,155,168,228-229
+starter/starter-ants/USAGE.md
+  s_67072724724e28::t_afa96d97e86a93 8,21,143,166,169-170,177,184,187,189,191,267,324-326
+starter/starter-ants/USAGE_CN.md
+  s_67072724724e28::t_b2496367a97621 7,18-19,138,160,163,170,176,178,180,182,254,309-310
+starter/starter-ants/example/main.go
+  s_67072724724e28::t_925b65b1e6c2fa 54-55
+starter/starter-ants/starter.go
+  s_67072724724e28::t_08ca5f22a51300 48,54,56-57,70-72,88
+starter/starter-ants/driver.go
+  s_67072724724e28::t_b84b44058d335c 83-85
+starter/starter-ants/starter_test.go
+  s_67072724724e28::t_66c84c83cb7ff1 166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "20e58c41edf55979f3e00b6896d4536c07fb5bd9",
+  "prompts": {},
+  "sessions": {
+    "s_67072724724e28": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f5af5d9-34d8-4609-b8a1-f2daaa6d18f9",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
