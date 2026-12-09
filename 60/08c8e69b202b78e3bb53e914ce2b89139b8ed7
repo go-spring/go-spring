@@ -1,0 +1,69 @@
+cloud/experimental/session/README.md
+  s_0ac24e4bed1419::t_3a6d5439aa1e26 160-175,183
+cloud/experimental/session/README_CN.md
+  s_0ac24e4bed1419::t_f5a1abb3352320 146-159,166
+cloud/experimental/session/example/conf/app.properties
+  s_0ac24e4bed1419::t_e1ff7303c2c09a 4-8
+cloud/experimental/session/example/main.go
+  s_0ac24e4bed1419::t_037979841d81cc 22-26,45
+go.work
+  s_0ac24e4bed1419::t_efe594728abc4d 78
+starter/DESIGN.md
+  s_0ac24e4bed1419::t_b26e821edbfe8f 201-202,261-264
+starter/DESIGN_CN.md
+  s_0ac24e4bed1419::t_685baa1e4a8140 140,186-188
+starter/experimental/starter-session-memory/README.md
+  s_0ac24e4bed1419::t_5d133cce6aeea6 1-42
+starter/experimental/starter-session-memory/README_CN.md
+  s_0ac24e4bed1419::t_7110aed6b2cfe1 1-39
+starter/experimental/starter-session-memory/config.go
+  s_0ac24e4bed1419::t_ee40514993a6b4 17,19,21-27
+starter/experimental/starter-session-memory/go.mod
+  s_0ac24e4bed1419::t_114921b4799e8f 1-39
+starter/experimental/starter-session-memory/go.sum
+  s_0ac24e4bed1419::t_bacfd65e271cde 1-71
+starter/experimental/starter-session-memory/schema.json
+  s_0ac24e4bed1419::t_0ae331fd1ca287 1-24
+starter/experimental/starter-session-memory/starter.go
+  s_0ac24e4bed1419::t_32c5fe477e617c 1-87
+starter/experimental/starter-session-memory/starter_test.go
+  s_0ac24e4bed1419::t_5e6ee112a47148 1-117
+starter/experimental/starter-session-redis/README.md
+  s_0ac24e4bed1419::t_4020b766d51e75 5,16-19,45-49,52-54,58-59,100,104,125-126,133-136
+starter/experimental/starter-session-redis/README_CN.md
+  s_0ac24e4bed1419::t_0415cbd24ed920 12-15,41-44,47-48,52-53,92,96,116,121
+starter/experimental/starter-session-redis/USAGE.md
+  s_0ac24e4bed1419::t_2da47d0b67db58 10-15,111-113,135-139,143,149,181,185-186,189,257-258,273-274,280
+starter/experimental/starter-session-redis/USAGE_CN.md
+  s_0ac24e4bed1419::t_74e06ac94b3f58 12-16,111-113,135-139,143,148,178,182-183,186,253-254,269-270,276
+starter/experimental/starter-session-redis/config.go
+  s_0ac24e4bed1419::t_2af0536d46cd42 21,27-30
+starter/experimental/starter-session-redis/example/conf/app.properties
+  s_0ac24e4bed1419::t_0f24417e7a8904 7-13,19-21
+starter/experimental/starter-session-redis/example/main.go
+  s_0ac24e4bed1419::t_a78a7d3645a9d4 37,63-64,106
+starter/experimental/starter-session-redis/schema.json
+  s_0ac24e4bed1419::t_259b90631dd5e8 3-19,21-25,27-28
+starter/experimental/starter-session-redis/starter.go
+  s_0ac24e4bed1419::t_5f8448fba6fcaf 19,30-34,62,65-74,80,92,95-96
+starter/experimental/starter-session-redis/starter_test.go
+  s_0ac24e4bed1419::t_503b9ea77ab304 41,46-47,49,52
+cloud/experimental/session/example/go.mod
+  s_0ac24e4bed1419::t_08d461f88c7a84 9,39-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "6008c8e69b202b78e3bb53e914ce2b89139b8ed7",
+  "prompts": {},
+  "sessions": {
+    "s_0ac24e4bed1419": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "59fef70b-bc05-4d27-a4fb-68e0742fce55",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
