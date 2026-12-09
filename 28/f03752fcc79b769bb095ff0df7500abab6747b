@@ -1,0 +1,23 @@
+go.work.sum
+  s_fdb154698004ac::t_3f6a26e0a929a5 280,297,356,378,388,390,392,397,502-503,558,601
+gs/gs-console/go.mod
+  s_fdb154698004ac::t_d8af43ffb2cf62 39
+gs/gs-console/go.sum
+  s_fdb154698004ac::t_7c3acf8cd7ce0e 71-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "28f03752fcc79b769bb095ff0df7500abab6747b",
+  "prompts": {},
+  "sessions": {
+    "s_fdb154698004ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7213bd98-890f-43a9-af69-b2d750f19ad1",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
