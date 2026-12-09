@@ -1,0 +1,61 @@
+cloud/goroutine/pool.go
+  s_dd184e40e5b3c6::t_aa348c37680503 23-27
+cloud/goroutine/pool_test.go
+  s_dd184e40e5b3c6::t_8715bc13289b95 63,91,105-106,122-131,138-140,142,245,256,276
+cloud/lock/README.md
+  s_dd184e40e5b3c6::t_e4194460aed4dd 165-168,171
+cloud/lock/README_CN.md
+  s_dd184e40e5b3c6::t_65130a961aa803 152-154,157
+cloud/lock/observe.go
+  s_dd184e40e5b3c6::t_de812fba9c5664 37-40,156-168,173,177,185,191-192,217,221,238,241,254,257,267,271-273,300,303,325-326,347,359-361
+cloud/lock/observe_test.go
+  s_dd184e40e5b3c6::t_97f73b44c3b4db 240,333,361,390,411,430,449,465,505
+scripts/check-observability.sh
+  s_dd184e40e5b3c6::t_447a957fb56a3c 891,1000-1002,1007,1010-1013
+starter/starter-ants/USAGE.md
+  s_dd184e40e5b3c6::t_9c70ff7d17b26a 169,175-177,184-191,197,203-206,311
+starter/starter-ants/USAGE_CN.md
+  s_dd184e40e5b3c6::t_6825c7e1ce8a64 164,169-171,178-184,190,194-196,296
+starter/starter-ants/driver.go
+  s_dd184e40e5b3c6::t_df6bbcc5fd07aa 18,30-31,35-54,62-70,72,79-81,84-86,88-91,94-104,122-125,131,135-136,140,143,155
+starter/starter-ants/driver_test.go
+  s_dd184e40e5b3c6::t_bfb59bbf0619e3 185-220
+starter/starter-ants/starter.go
+  s_dd184e40e5b3c6::t_4f414376e56fd9 48-49,57,62,73-78,93,95
+starter/starter-ants/starter_test.go
+  s_dd184e40e5b3c6::t_2f32e0b62cc8a0 60,105-133
+starter/starter-lock-consul/starter.go
+  s_dd184e40e5b3c6::t_58f6ef6d8d2680 86,91-96,103-104
+starter/starter-lock-etcd/starter.go
+  s_dd184e40e5b3c6::t_f16a5cfd0ac1ce 88,93-98,105-106
+starter/starter-lock-k8s/starter.go
+  s_dd184e40e5b3c6::t_82f4b330761730 60-61,69-75,80
+starter/starter-lock-memory/starter.go
+  s_dd184e40e5b3c6::t_2830da037e729c 113,117-123,134-135
+starter/starter-lock-redis/README.md
+  s_dd184e40e5b3c6::t_facbb582e94c3a 142-143
+starter/starter-lock-redis/README_CN.md
+  s_dd184e40e5b3c6::t_07efd3a2e00638 135
+starter/starter-lock-redis/starter.go
+  s_dd184e40e5b3c6::t_6bcbc4a77c9865 79-80,88-94,99
+starter/starter-lock-redis/starter_test.go
+  s_dd184e40e5b3c6::t_bf6b956931d505 28-31,33-35
+cloud/goroutine/observer.go
+  s_dd184e40e5b3c6::t_ca2ddf6866bdbf 59-61
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "e7e2cc00488cd04ccb559967e94982a1e80a5850",
+  "prompts": {},
+  "sessions": {
+    "s_dd184e40e5b3c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62ab017c-e809-47df-981f-8edcaa3c9394",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
