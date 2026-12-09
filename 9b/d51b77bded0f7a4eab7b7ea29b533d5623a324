@@ -1,0 +1,289 @@
+contrib/go-kratos/grpc/README.md
+  s_fdb154698004ac::t_7d79b265b8b5ac 74,79-81
+contrib/go-kratos/grpc/README_CN.md
+  s_fdb154698004ac::t_21f29b24dc0209 70,75-77
+contrib/go-kratos/grpc/consumer/conf/app.properties
+  s_fdb154698004ac::t_86006edb4b0315 16
+contrib/go-kratos/grpc/provider/conf/app.properties
+  s_fdb154698004ac::t_982a6fcc9d888f 6,10-13
+contrib/go-kratos/grpc/provider/handler.go
+  s_fdb154698004ac::t_e4bf572496003a 33-38,41-44,53-67
+contrib/go-kratos/http/README.md
+  s_fdb154698004ac::t_1957b7ce318d46 74,79-81
+contrib/go-kratos/http/README_CN.md
+  s_fdb154698004ac::t_9237ad0e144ebd 70,75-77
+contrib/go-kratos/http/consumer/conf/app.properties
+  s_fdb154698004ac::t_030f872117de83 16
+contrib/go-kratos/http/provider/conf/app.properties
+  s_fdb154698004ac::t_5180eb0c357bae 6,10-13
+contrib/go-kratos/http/provider/handler.go
+  s_fdb154698004ac::t_61b78ed1e9d7a4 33-38,41-44,53-67
+contrib/go-kratos/ws/README.md
+  s_fdb154698004ac::t_22c868ebf54729 84,89-91
+contrib/go-kratos/ws/README_CN.md
+  s_fdb154698004ac::t_696c94dd2a527c 78,83-85
+contrib/go-kratos/ws/provider/conf/app.properties
+  s_fdb154698004ac::t_11ccf487e49e3a 6,11-14
+contrib/go-kratos/ws/provider/handler.go
+  s_fdb154698004ac::t_84593238752d6b 53-58,61-64,73-87
+contrib/go-zero/greet-api/README.md
+  s_fdb154698004ac::t_4982948d3af593 52,86,98,100-101,108
+contrib/go-zero/greet-api/README_CN.md
+  s_fdb154698004ac::t_af2332d014d2cc 47,79,89,91-92,98
+contrib/go-zero/greet-api/provider/conf/app.properties
+  s_fdb154698004ac::t_acb5501069ebf6 8,15-17
+contrib/go-zero/greet-api/provider/handler.go
+  s_fdb154698004ac::t_ac296a038e287c 20,26-29,32-44
+contrib/go-zero/greet-rpc/README.md
+  s_fdb154698004ac::t_c9a8c411e1560b 56,89,106,108-109,122
+contrib/go-zero/greet-rpc/README_CN.md
+  s_fdb154698004ac::t_30125fb9a54f49 52,83,98,100-101,112
+contrib/go-zero/greet-rpc/docker-compose.yml
+  s_fdb154698004ac::t_8058d6afcc7975 4
+contrib/go-zero/greet-rpc/provider/conf/app.properties
+  s_fdb154698004ac::t_c2db369070d897 7,13-15
+contrib/go-zero/greet-rpc/provider/handler.go
+  s_fdb154698004ac::t_681dbe1f21c969 31-38,41-58
+contrib/go-zero/greet-ws/README.md
+  s_fdb154698004ac::t_6c98b4994466da 47,78,81-82,89
+contrib/go-zero/greet-ws/README_CN.md
+  s_fdb154698004ac::t_ed38f6d23c13f5 41,69,72-73,79
+contrib/go-zero/greet-ws/provider/conf/app.properties
+  s_fdb154698004ac::t_c0cff0dc68ad50 8,16-18
+contrib/go-zero/greet-ws/provider/handler.go
+  s_fdb154698004ac::t_39fac31ce9458d 34-37,40-57,59
+layout/conf/app.properties
+  s_fdb154698004ac::t_f0bbc52a58babf 33-34,60-67,72-77
+layout/internal/api/server/goframe-grpcsvr/server.go
+  s_fdb154698004ac::t_6574061893d18a 1-5,9,17-29,32-38
+layout/internal/api/server/goframe-httpsvr/server.go
+  s_fdb154698004ac::t_e436a5d8622b16 1-5,9,18-30,33-41,43
+layout/internal/api/server/goframe-tcpsvr/server.go
+  s_fdb154698004ac::t_dbc060a14e9c8a 1-5,9,17-29,32-40,42
+layout/internal/api/server/goframe-wssvr/server.go
+  s_fdb154698004ac::t_547a11f236ee29 1-5,9,15-21,25-39
+layout/internal/api/server/gozero-restsvr/server.go
+  s_fdb154698004ac::t_3eb081c584b95a 1-5,9,20-32,35-41
+layout/internal/api/server/kratos-grpcsvr/server.go
+  s_fdb154698004ac::t_7743e09cf405bb 1-5,9,17-29,32-38
+layout/internal/api/server/kratos-httpsvr/server.go
+  s_fdb154698004ac::t_d1240df44782bb 1-5,9,17-29,32-38
+layout/internal/api/server/kratos-wssvr/server.go
+  s_fdb154698004ac::t_47bfcf54331165 1-5,9,15-21,25-36
+starter/DESIGN.md
+  s_fdb154698004ac::t_025bf46cc90c84 108-115
+starter/DESIGN_CN.md
+  s_fdb154698004ac::t_8c88c90f0c56b8 77-80
+starter/README.md
+  s_fdb154698004ac::t_b41fe75ee6027d 32-34,88-90,101-102
+starter/README_CN.md
+  s_fdb154698004ac::t_65f0e1736290b1 29-31,80-82,91-92
+starter/starter-go-zero/README.md
+  s_fdb154698004ac::t_6cde711159ec21 6-9,11-15,18,20-21,24-30,33-34,40,44-46,48,52-54,57,61,69
+starter/starter-go-zero/README_CN.md
+  s_fdb154698004ac::t_5aadb3d9e97526 6-8,10-14,17,19-20,23-29,32-33,39,43-45,47,51-53,56,60,67-68
+starter/starter-go-zero/rest/config.go
+  s_fdb154698004ac::t_f1e4511ab20b17 18-19,26-27,30-35,56-70
+starter/starter-go-zero/rest/config_test.go
+  s_fdb154698004ac::t_6de0fc9658d6d3 34,42-44,48,63,66
+starter/starter-go-zero/rest/doc.go
+  s_fdb154698004ac::t_6aef12657e2c7e 15-17,19-21,23-34,36-37,40-43
+starter/starter-go-zero/rest/driver.go
+  s_fdb154698004ac::t_5d2d2145878e9c 1-56
+starter/starter-go-zero/rest/example/README.md
+  s_fdb154698004ac::t_3a7a63f6755f8d 3-4
+starter/starter-go-zero/rest/example/conf/app.properties
+  s_fdb154698004ac::t_3d44b8370b9cf7 7-9
+starter/starter-go-zero/rest/example/main.go
+  s_fdb154698004ac::t_a2a468afbd3a03 16-18,22,38,41-52
+starter/starter-go-zero/rest/schema.json
+  s_fdb154698004ac::t_34f8f18ded9ea6 1-23
+starter/starter-go-zero/rest/server.go
+  s_fdb154698004ac::t_9e90473c5dd127 1,21-24,27-29
+starter/starter-go-zero/rest/server_test.go
+  s_fdb154698004ac::t_64197a25e5d5cc 54,58-60,68
+starter/starter-go-zero/rest/starter.go
+  s_fdb154698004ac::t_26dc71f7ac944e 1-49
+starter/starter-go-zero/zrpc/config.go
+  s_fdb154698004ac::t_917b456e33918c 17-23,26-31,35-44
+starter/starter-go-zero/zrpc/config_test.go
+  s_fdb154698004ac::t_407c50d48b5dcc 35,43-45,49
+starter/starter-go-zero/zrpc/doc.go
+  s_fdb154698004ac::t_111ed6e05abb76 15-17,19-21,23-34,36-37,40-43
+starter/starter-go-zero/zrpc/driver.go
+  s_fdb154698004ac::t_b94c478acd3d1b 1-54
+starter/starter-go-zero/zrpc/example/README.md
+  s_fdb154698004ac::t_dc991d8de516dc 3-4
+starter/starter-go-zero/zrpc/example/conf/app.properties
+  s_fdb154698004ac::t_3f1ce1f54f620e 8-10
+starter/starter-go-zero/zrpc/example/main.go
+  s_fdb154698004ac::t_2acc3514c67812 16-18,35-36,40,43-48
+starter/starter-go-zero/zrpc/schema.json
+  s_fdb154698004ac::t_7677ddccbc0f7d 1-23
+starter/starter-go-zero/zrpc/server.go
+  s_fdb154698004ac::t_601f2466ecc780 1,11-14,21-24,27-29
+starter/starter-go-zero/zrpc/server_test.go
+  s_fdb154698004ac::t_0cd462f3424043 20,56,60-62,65
+starter/starter-go-zero/zrpc/starter.go
+  s_fdb154698004ac::t_0e9fd01f709617 1-49
+starter/starter-goframe/README.md
+  s_fdb154698004ac::t_a1780eeb047d5e 5-17,22-23,26-36,39-40,48,52,56,60,64,68,72,76,89-90
+starter/starter-goframe/README_CN.md
+  s_fdb154698004ac::t_2dd3426c000ce5 6-8,10-16,21-22,25-35,38-39,47,51,55,59,63,67,71,75,87
+starter/starter-goframe/grpc/config.go
+  s_fdb154698004ac::t_e6b855ce2857f7 19-24,27-32,36-45
+starter/starter-goframe/grpc/config_test.go
+  s_fdb154698004ac::t_d02d8e39bb7f07 35,43-45,49
+starter/starter-goframe/grpc/doc.go
+  s_fdb154698004ac::t_74bb13429ccb72 17-19,21-23,25-36,38-39,42-45
+starter/starter-goframe/grpc/driver.go
+  s_fdb154698004ac::t_577bf825f48281 1-52
+starter/starter-goframe/grpc/example/README.md
+  s_fdb154698004ac::t_d92f43459ef07e 3-4
+starter/starter-goframe/grpc/example/conf/app.properties
+  s_fdb154698004ac::t_09bd897a9e7e1d 5-7
+starter/starter-goframe/grpc/example/main.go
+  s_fdb154698004ac::t_a33c5f64d6608b 17-19,38,41-52
+starter/starter-goframe/grpc/schema.json
+  s_fdb154698004ac::t_cc779e4fba6963 1-23
+starter/starter-goframe/grpc/server.go
+  s_fdb154698004ac::t_2c31f3ca9e684a 11,17-20,23-26
+starter/starter-goframe/grpc/server_test.go
+  s_fdb154698004ac::t_fc727f616bbd8f 61-63,65
+starter/starter-goframe/grpc/starter.go
+  s_fdb154698004ac::t_13ceae1b9ca72a 1-49
+starter/starter-goframe/http/config.go
+  s_fdb154698004ac::t_c3f203fdafdef6 19-20,23-28
+starter/starter-goframe/http/config_test.go
+  s_fdb154698004ac::t_f3bf6b7f686de7 35,43-45,49
+starter/starter-goframe/http/doc.go
+  s_fdb154698004ac::t_f81c7277d6a1cc 17-19,21-23,25-36,38-39,42-45
+starter/starter-goframe/http/driver.go
+  s_fdb154698004ac::t_66a3e181a198cf 1-53
+starter/starter-goframe/http/example/README.md
+  s_fdb154698004ac::t_0ecebd8759a89c 3-4
+starter/starter-goframe/http/example/conf/app.properties
+  s_fdb154698004ac::t_48d346bae2ae33 5-7
+starter/starter-goframe/http/example/main.go
+  s_fdb154698004ac::t_84ace4213f29d8 17-19,23,39,42-57
+starter/starter-goframe/http/schema.json
+  s_fdb154698004ac::t_57aaef84c4d4e8 1-23
+starter/starter-goframe/http/server.go
+  s_fdb154698004ac::t_3892f381387a60 11,17-20,23-26
+starter/starter-goframe/http/server_test.go
+  s_fdb154698004ac::t_0dcd5c329d1311 58-60
+starter/starter-goframe/http/starter.go
+  s_fdb154698004ac::t_a2f973376804bc 1-49
+starter/starter-goframe/tcp/config.go
+  s_fdb154698004ac::t_d7ab93eaff58e7 20,23-28
+starter/starter-goframe/tcp/config_test.go
+  s_fdb154698004ac::t_9a91eb766fd33d 35,43-45,49
+starter/starter-goframe/tcp/doc.go
+  s_fdb154698004ac::t_933e67d7226703 17-19,21-23,25-36,38-39,41-45
+starter/starter-goframe/tcp/driver.go
+  s_fdb154698004ac::t_089cc4992f06d0 1-52
+starter/starter-goframe/tcp/example/README.md
+  s_fdb154698004ac::t_6c0adfa821c5a5 3-4
+starter/starter-goframe/tcp/example/conf/app.properties
+  s_fdb154698004ac::t_f45df4492c29f2 5-7
+starter/starter-goframe/tcp/example/main.go
+  s_fdb154698004ac::t_634a4118a9c40f 17-19,24,37,40-51
+starter/starter-goframe/tcp/schema.json
+  s_fdb154698004ac::t_0fa3698270f73b 1-23
+starter/starter-goframe/tcp/server.go
+  s_fdb154698004ac::t_71f2d26ce2c0f2 8,11,13-15,19-22,25-28
+starter/starter-goframe/tcp/server_test.go
+  s_fdb154698004ac::t_afdde94035a738 57-59,75
+starter/starter-goframe/tcp/starter.go
+  s_fdb154698004ac::t_4c7f3a05b27ff6 1-49
+starter/starter-goframe/ws/config.go
+  s_fdb154698004ac::t_78694bb9671cc5 19-20,24-29
+starter/starter-goframe/ws/config_test.go
+  s_fdb154698004ac::t_1d0f925e1210e8 35,43-45,49
+starter/starter-goframe/ws/doc.go
+  s_fdb154698004ac::t_9a81608ca19c16 17-19,21-23,25-27,29-36,38-39,41-45
+starter/starter-goframe/ws/driver.go
+  s_fdb154698004ac::t_889586026dce49 1-53
+starter/starter-goframe/ws/example/README.md
+  s_fdb154698004ac::t_3f9e58a55ee8d6 3-4
+starter/starter-goframe/ws/example/conf/app.properties
+  s_fdb154698004ac::t_cbf7e2d0a45bb4 5-7
+starter/starter-goframe/ws/example/main.go
+  s_fdb154698004ac::t_0d791a7fe227c6 17-19,23,37,40-51
+starter/starter-goframe/ws/schema.json
+  s_fdb154698004ac::t_cdb86c7e31baf4 1-23
+starter/starter-goframe/ws/server.go
+  s_fdb154698004ac::t_13586cdf2bf70d 11,17-20,23-26
+starter/starter-goframe/ws/server_test.go
+  s_fdb154698004ac::t_25ba7b940b5450 58-60,77
+starter/starter-goframe/ws/starter.go
+  s_fdb154698004ac::t_9b93620e06b044 1-49
+starter/starter-kratos/README.md
+  s_fdb154698004ac::t_eea2fda8c0cbe1 6-9,11-15,17-19,24-25,28-34,37-38,46,50,56,60,66,70,82,89
+starter/starter-kratos/README_CN.md
+  s_fdb154698004ac::t_ea8244de52add1 6-8,10-14,16-18,23-24,27-33,36-37,45,49,55,59,65,69,81,86-87
+starter/starter-kratos/grpc/config.go
+  s_fdb154698004ac::t_a9d80391eb4bdc 18-19,21-25,29-34,40-53
+starter/starter-kratos/grpc/config_test.go
+  s_fdb154698004ac::t_e7402e3fb4f932 37,47,55
+starter/starter-kratos/grpc/doc.go
+  s_fdb154698004ac::t_aa53d61e49a8f3 17-19,21-23,25-36,38-39,42-45
+starter/starter-kratos/grpc/driver.go
+  s_fdb154698004ac::t_6efafde4c76c82 1-54
+starter/starter-kratos/grpc/schema.json
+  s_fdb154698004ac::t_4aefe8a477c78d 1-31
+starter/starter-kratos/grpc/server.go
+  s_fdb154698004ac::t_0176ee6b5543e9 12-13,16,21-24,27-30
+starter/starter-kratos/grpc/server_test.go
+  s_fdb154698004ac::t_39b2fc1925f424 78-80,83
+starter/starter-kratos/grpc/starter.go
+  s_fdb154698004ac::t_e3e87b1f4baf64 1-49
+starter/starter-kratos/http/config.go
+  s_fdb154698004ac::t_b47eb6d20429d0 18-19,21-25,29-34,40-53
+starter/starter-kratos/http/config_test.go
+  s_fdb154698004ac::t_94e6b385c60efd 37,47,55
+starter/starter-kratos/http/doc.go
+  s_fdb154698004ac::t_3d45d1928d8136 17-19,21-23,25-36,38-39,42-45
+starter/starter-kratos/http/driver.go
+  s_fdb154698004ac::t_65c22a72e0af89 1-54
+starter/starter-kratos/http/schema.json
+  s_fdb154698004ac::t_1794c864684d14 1-31
+starter/starter-kratos/http/server.go
+  s_fdb154698004ac::t_353d49a4130a66 12-13,16,21-24,27-30
+starter/starter-kratos/http/server_test.go
+  s_fdb154698004ac::t_b3849b72ad20c5 58-60,65
+starter/starter-kratos/http/starter.go
+  s_fdb154698004ac::t_7201a92cc1c626 1-49
+starter/starter-kratos/ws/config.go
+  s_fdb154698004ac::t_8735a3a2247fdf 18-21,23,27-32,38-53
+starter/starter-kratos/ws/config_test.go
+  s_fdb154698004ac::t_3b32ef3c7e8570 36,46,54
+starter/starter-kratos/ws/doc.go
+  s_fdb154698004ac::t_0c60e034eaf5f0 17-19,21-23,25-27,29-36,38-39,41-45
+starter/starter-kratos/ws/driver.go
+  s_fdb154698004ac::t_ae4d033abfe43c 1-54
+starter/starter-kratos/ws/schema.json
+  s_fdb154698004ac::t_6d7405dfa96803 1-31
+starter/starter-kratos/ws/server.go
+  s_fdb154698004ac::t_1509fa26cc6f47 12-13,16,21-24,27-30
+starter/starter-kratos/ws/server_test.go
+  s_fdb154698004ac::t_a378e26484f7eb 61-63,71
+starter/starter-kratos/ws/starter.go
+  s_fdb154698004ac::t_b698cdf630062f 1-49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "9bd51b77bded0f7a4eab7b7ea29b533d5623a324",
+  "prompts": {},
+  "sessions": {
+    "s_fdb154698004ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7213bd98-890f-43a9-af69-b2d750f19ad1",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
