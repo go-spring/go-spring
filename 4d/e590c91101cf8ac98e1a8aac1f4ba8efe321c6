@@ -1,0 +1,21 @@
+starter/DESIGN.md
+  s_dd184e40e5b3c6::t_47659160c3e1b1 317-331
+starter/DESIGN_CN.md
+  s_dd184e40e5b3c6::t_88e51f9488c794 223-231
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "4de590c91101cf8ac98e1a8aac1f4ba8efe321c6",
+  "prompts": {},
+  "sessions": {
+    "s_dd184e40e5b3c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "62ab017c-e809-47df-981f-8edcaa3c9394",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
