@@ -1,0 +1,43 @@
+starter/starter-ants/README.md
+  s_771c1279b139bb::t_4feef1adc59321 36-39,42,62,71
+starter/starter-ants/README_CN.md
+  s_771c1279b139bb::t_48c81b8b246817 39-42,45,65,72
+starter/starter-ants/USAGE.md
+  s_771c1279b139bb::t_c234284f28b132 4,68,71,92-93,142,155,172,187,190-192,259,283,295,304,307,310
+starter/starter-ants/USAGE_CN.md
+  s_771c1279b139bb::t_3e231cd95ec6da 4,66,69,89-90,138,151,167,180,182-183,246,270,281,290,293,296
+starter/starter-ants/driver_test.go
+  s_771c1279b139bb::t_0973645468aff9 28,102-103,106-111
+starter/starter-ants/example/main.go
+  s_771c1279b139bb::t_7945a2cbb7c081 30,33,70-71,78,124,138
+starter/starter-ants/starter_test.go
+  s_771c1279b139bb::t_066091a7c37c61 26,30-55,61,93-95,115,134,147,163-164,166,194,196,222
+cloud/goroutine/observer.go
+  s_771c1279b139bb::t_0b4ccc5c4aaa80 17,50-56,73,75
+cloud/goroutine/pool.go
+  s_771c1279b139bb::t_389b05a7e5d3f1 17-26,29,35-41,44-45,47-49,68-69,74-86,99,105-108,111-112,116,130-139,167,175-179
+cloud/goroutine/pool_test.go
+  s_771c1279b139bb::t_5f5e82a2487fe0 17,25,34-46,48-56,59-62,64-67,69-73,75-78,80-84,86-87,89-94,96,98-101,104-106,108-111,115-119,121-129,137,147,150,159-181,183-185,187-188,190-192,195,198-204,206-228,233-320,336-345
+starter/starter-ants/driver.go
+  s_771c1279b139bb::t_667d400715d6e2 24,29,34,39-50,79,96
+starter/starter-ants/go.mod
+  s_771c1279b139bb::t_c7338c438b45b3 7,45-46
+starter/starter-ants/starter.go
+  s_771c1279b139bb::t_584daab8734973 22,41,57,63,74,90,96-97
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612082032.91",
+  "base_commit_sha": "886e21953202b7eacbbd911bac0b670260e9a64f",
+  "prompts": {},
+  "sessions": {
+    "s_771c1279b139bb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cf2b2ebb-4f48-4f5a-9451-ed60bfa3bf5c",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
