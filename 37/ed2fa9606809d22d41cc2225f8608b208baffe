@@ -1,0 +1,79 @@
+starter/starter-cassandra/USAGE.md
+  s_8b71d324a592c7::t_d6c415c1d503da 154,252
+starter/starter-cassandra/USAGE_CN.md
+  s_8b71d324a592c7::t_54200007af77a2 149,233
+starter/starter-cassandra/driver.go
+  s_8b71d324a592c7::t_1bd285e2b72417 63-69,71,83
+starter/starter-cassandra/starter.go
+  s_8b71d324a592c7::t_b4c0982fbfe04b 64,69-71,109,131
+starter/starter-elasticsearch/USAGE.md
+  s_8b71d324a592c7::t_5e6f7723488522 171
+starter/starter-elasticsearch/USAGE_CN.md
+  s_8b71d324a592c7::t_bb02945d7886e8 175
+starter/starter-elasticsearch/driver.go
+  s_8b71d324a592c7::t_b0e41bf314c1c9 63-69,71,101
+starter/starter-elasticsearch/example/main.go
+  s_8b71d324a592c7::t_076a57e0947911 59,61
+starter/starter-elasticsearch/starter.go
+  s_8b71d324a592c7::t_448f0bcf69e7a6 64,69-71,115,117
+starter/starter-neo4j/USAGE.md
+  s_8b71d324a592c7::t_4c89c12cf76eb5 196,220
+starter/starter-neo4j/USAGE_CN.md
+  s_8b71d324a592c7::t_b4ab4bfd71b89a 191,214
+starter/starter-neo4j/driver.go
+  s_8b71d324a592c7::t_571ae9b4936ed1 68-74,76,96
+starter/starter-neo4j/example/main.go
+  s_8b71d324a592c7::t_fa96fe69644e2f 56,58
+starter/starter-neo4j/starter.go
+  s_8b71d324a592c7::t_9aca5c8937807b 60,65-67,123,136
+starter/starter-redigo/GUIDE.md
+  s_8b71d324a592c7::t_1908f89883c069 219,259
+starter/starter-redigo/USAGE.md
+  s_8b71d324a592c7::t_ecae5beceedbb7 173
+starter/starter-redigo/USAGE_CN.md
+  s_8b71d324a592c7::t_cdea6d7b7ebfc2 169
+starter/starter-redigo/driver.go
+  s_8b71d324a592c7::t_cc57da699e1f44 72-78,80,114
+starter/starter-redigo/driver_test.go
+  s_8b71d324a592c7::t_e3bf4303f12e6a 139,241
+starter/starter-redigo/example/driver.go
+  s_8b71d324a592c7::t_c6a7779191b8bb 45,47
+starter/starter-redigo/starter.go
+  s_8b71d324a592c7::t_35e82ecc845c22 71-73,78,82-84,121,162
+starter/starter-redigo/starter_test.go
+  s_8b71d324a592c7::t_50c247977e8bb2 39,41,117,119,152,184
+starter/starter-redigo/tls_test.go
+  s_8b71d324a592c7::t_100881dbc192b5 55,75
+starter/starter-s3/USAGE.md
+  s_8b71d324a592c7::t_3f05cde3d0c670 168
+starter/starter-s3/USAGE_CN.md
+  s_8b71d324a592c7::t_64e0205ca4eef6 162
+starter/starter-s3/driver.go
+  s_8b71d324a592c7::t_e891b14da8cec2 61-67,69,84
+starter/starter-s3/starter.go
+  s_8b71d324a592c7::t_e606324133dc3a 55,60-62,96,108
+starter/starter-tdengine/USAGE.md
+  s_8b71d324a592c7::t_357193488be271 170
+starter/starter-tdengine/USAGE_CN.md
+  s_8b71d324a592c7::t_54f33f88e62071 161
+starter/starter-tdengine/driver.go
+  s_8b71d324a592c7::t_376bac3f5ef555 62-68,70,85
+starter/starter-tdengine/starter.go
+  s_8b71d324a592c7::t_30e12727d2b7bf 58,63-65,93,108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612100003.100",
+  "base_commit_sha": "37ed2fa9606809d22d41cc2225f8608b208baffe",
+  "prompts": {},
+  "sessions": {
+    "s_8b71d324a592c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7df5729a-d6b2-456b-91ed-3980534cc650",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
