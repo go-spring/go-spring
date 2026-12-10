@@ -1,0 +1,53 @@
+starter/DESIGN.md
+  s_63cd32805d615f::t_f34ae5c483b817 318-322,324-334
+starter/DESIGN_CN.md
+  s_63cd32805d615f::t_2142c27cddd3c2 223-232
+starter/starter-ants/README.md
+  s_63cd32805d615f::t_ecbf6106bc87d7 42,55-56,71,78,82-84
+starter/starter-ants/README_CN.md
+  s_63cd32805d615f::t_514456e851619f 45,59-60,73,79,81-82
+starter/starter-ants/USAGE.md
+  s_63cd32805d615f::t_4041eab9ba2095 92-93,169,175-177,184,186-191,197-206,210,302,311
+starter/starter-ants/USAGE_CN.md
+  s_63cd32805d615f::t_37992b5887ddc4 89-90,164,169-171,177,180-183,189-196,200,287,296
+starter/starter-ants/config.go
+  s_07ae537ef5b714::t_9c2794c0629554 36
+starter/starter-ants/driver_test.go
+  s_63cd32805d615f::t_8a1041a0eb89f4 33,37,65,68,80,83,120,146,149,153,156,164,175
+starter/starter-ants/example/main.go
+  s_63cd32805d615f::t_8fdf38e38dace3 42,53-54,96,145
+starter/starter-ants/starter.go
+  s_63cd32805d615f::t_b852e8f9f0722b 48,56,61,72-75,85
+starter/starter-ants/starter_test.go
+  s_63cd32805d615f::t_eeb7f4aec2f9a4 60,63,72-74,94,105-111,114,117,119,121,123,136,149,163,165,168-174
+cloud/goroutine/pool.go
+  s_63cd32805d615f::t_c703f74fe8e7b6 21-31,38,42-43,49-59,62,66-152
+cloud/goroutine/pool_test.go
+  s_63cd32805d615f::t_06280a3945569f 34-35,37,43-45,47-49,51,54-55,58-59,62,121,124,242-322,325,327,336-337,345,356
+starter/starter-ants/driver.go
+  s_63cd32805d615f::t_f315fbb88cba09 18,32-35,38-43,46,48,50,54,56-59,63-64,82-84,91,95-96,100-101,103,115
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612100003.100",
+  "base_commit_sha": "6768093ce75a9ae4afa55b4771b4a27d1ea026dc",
+  "prompts": {},
+  "sessions": {
+    "s_07ae537ef5b714": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d9fb0a8c-756d-4a28-9dd6-8056d8261eef",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_63cd32805d615f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dfc009e4-cb92-492d-99cb-765ff1510c1a",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
