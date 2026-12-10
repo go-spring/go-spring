@@ -1,0 +1,603 @@
+ARCHITECTURE.md
+  s_07ae537ef5b714::t_ed65594b057ec0 347-359,400-403
+ARCHITECTURE_CN.md
+  s_07ae537ef5b714::t_985c8646914e01 137-138,161
+starter/DESIGN.md
+  s_07ae537ef5b714::t_03eb5a201f3b06 254-260,313-317,543-553,683-685
+starter/DESIGN_CN.md
+  s_07ae537ef5b714::t_54f94e8d453df2 181-184,220-222,370-375,468
+starter/experimental/starter-asynq/config.go
+  s_07ae537ef5b714::t_e4c78937c782f7 29-34
+starter/experimental/starter-asynq/driver.go
+  s_07ae537ef5b714::t_9277cd76b07fd6 32-36,40-41
+starter/experimental/starter-asynq/schema.json
+  s_07ae537ef5b714::t_2ed6b0e796f308 21-22
+starter/starter-ants/README.md
+  s_07ae537ef5b714::t_56f80f4a60bdef 80-84
+starter/starter-ants/README_CN.md
+  s_07ae537ef5b714::t_29364b636d1b22 80-82
+starter/starter-ants/USAGE.md
+  s_07ae537ef5b714::t_e2c0e490692032 136,170-174,176-177,265,314,340
+starter/starter-ants/USAGE_CN.md
+  s_07ae537ef5b714::t_6dbc0cd942f051 132,165-168,170-171,251,299,324
+starter/starter-ants/config.go
+  s_07ae537ef5b714::t_fa102b29483e89 31-35
+starter/starter-ants/driver.go
+  s_07ae537ef5b714::t_1fb7fd4ea66656 75-81,87-92
+starter/starter-ants/schema.json
+  s_07ae537ef5b714::t_383b10504b4725 11-12
+starter/starter-bigcache/README.md
+  s_07ae537ef5b714::t_8a0206b4f6bfdb 84-86
+starter/starter-bigcache/README_CN.md
+  s_07ae537ef5b714::t_9d67f75359fca1 79-81
+starter/starter-bigcache/USAGE.md
+  s_07ae537ef5b714::t_445406b278db4b 42-43,45,49,54,57,61-62,213-215,294,304-309,346-347,350-354
+starter/starter-bigcache/USAGE_CN.md
+  s_07ae537ef5b714::t_7417e87b28e544 36-37,39,43,48,51,55,202-204,283-286,319-320,323-327
+starter/starter-bigcache/config.go
+  s_07ae537ef5b714::t_047fb56ae5c455 32-37
+starter/starter-bigcache/example/driver.go
+  s_07ae537ef5b714::t_f22392344c2825 89-91
+starter/starter-bigcache/schema.json
+  s_07ae537ef5b714::t_698c88ab5d294b 11-12
+starter/starter-cassandra/driver.go
+  s_07ae537ef5b714::t_b88e095c6f1572 33-39,60-62
+starter/starter-cassandra/schema.json
+  s_07ae537ef5b714::t_7aac888686aa13 27-28
+starter/starter-dubbo/README.md
+  s_07ae537ef5b714::t_8620120c641f69 40
+starter/starter-dubbo/README_CN.md
+  s_07ae537ef5b714::t_0dffd84ee18f8e 40
+starter/starter-dubbo/schema.json
+  s_07ae537ef5b714::t_961c502ee18979 10
+starter/starter-echo/README.md
+  s_07ae537ef5b714::t_c7af71fa494e15 41
+starter/starter-echo/README_CN.md
+  s_07ae537ef5b714::t_58a221c6c6a7d0 39
+starter/starter-echo/schema.json
+  s_07ae537ef5b714::t_0b8bde127ba637 10
+starter/starter-elasticsearch/driver.go
+  s_07ae537ef5b714::t_66641177a0d960 33-39,55-57
+starter/starter-elasticsearch/schema.json
+  s_07ae537ef5b714::t_6fe498d3a817ca 49-50
+starter/starter-gin/README.md
+  s_07ae537ef5b714::t_1f1f609b124820 41
+starter/starter-gin/README_CN.md
+  s_07ae537ef5b714::t_d41e2f49e59ba6 39
+starter/starter-gin/schema.json
+  s_07ae537ef5b714::t_8077c684a8632d 10
+starter/starter-go-zero/README.md
+  s_07ae537ef5b714::t_dac0cd12594a06 44,52
+starter/starter-go-zero/README_CN.md
+  s_07ae537ef5b714::t_cd789400cb86fd 43,51
+starter/starter-go-zero/rest/schema.json
+  s_07ae537ef5b714::t_cb6a0ad473bc11 10,21
+starter/starter-go-zero/zrpc/schema.json
+  s_07ae537ef5b714::t_b266a089b6a8e3 10,21
+starter/starter-goframe/README.md
+  s_07ae537ef5b714::t_edc5873b5a6334 52,60,68,76
+starter/starter-goframe/README_CN.md
+  s_07ae537ef5b714::t_5b0b1e53caf985 51,59,67,75
+starter/starter-goframe/grpc/schema.json
+  s_07ae537ef5b714::t_426a7e941fb07c 10,21
+starter/starter-goframe/http/schema.json
+  s_07ae537ef5b714::t_d48014bba61e59 10,21
+starter/starter-goframe/tcp/schema.json
+  s_07ae537ef5b714::t_0aeb23e718392d 10,21
+starter/starter-goframe/ws/schema.json
+  s_07ae537ef5b714::t_a98804a0a331ac 10,21
+starter/starter-grpc-server/README.md
+  s_07ae537ef5b714::t_059457ac41b99f 40-41
+starter/starter-grpc-server/README_CN.md
+  s_07ae537ef5b714::t_7e8e7f2eb2f9cf 40-41
+starter/starter-grpc-server/schema.json
+  s_07ae537ef5b714::t_6abf1f71582a6c 14
+starter/starter-hertz/README.md
+  s_07ae537ef5b714::t_b707b62e5c92f7 46
+starter/starter-hertz/README_CN.md
+  s_07ae537ef5b714::t_7dc13f741dc36c 44
+starter/starter-hertz/schema.json
+  s_07ae537ef5b714::t_d5d20bddfa8776 10
+starter/starter-http-client/config.go
+  s_07ae537ef5b714::t_0206d448c31085 36-41
+starter/starter-http-client/driver.go
+  s_07ae537ef5b714::t_2d845780bf0a30 31-36
+starter/starter-http-client/schema.json
+  s_07ae537ef5b714::t_904f56e536795b 16-17
+starter/starter-kafka/consumer/README.md
+  s_07ae537ef5b714::t_8fc1d6583a3b87 69-72
+starter/starter-kafka/consumer/README_CN.md
+  s_07ae537ef5b714::t_139726df6079df 63-65
+starter/starter-kafka/consumer/USAGE.md
+  s_07ae537ef5b714::t_902ad218900280 28,72
+starter/starter-kafka/consumer/USAGE_CN.md
+  s_07ae537ef5b714::t_9503cfaf0557a3 25,65
+starter/starter-kafka/consumer/schema.json
+  s_07ae537ef5b714::t_5ad63ec901e089 16-17
+starter/starter-kafka/producer/README.md
+  s_07ae537ef5b714::t_4817b65a6912cb 61-64
+starter/starter-kafka/producer/README_CN.md
+  s_07ae537ef5b714::t_42526cc4362b79 56-58
+starter/starter-kafka/producer/USAGE.md
+  s_07ae537ef5b714::t_43caa8eeae450c 26,72
+starter/starter-kafka/producer/USAGE_CN.md
+  s_07ae537ef5b714::t_3ed17d71e5032b 23,64
+starter/starter-kafka/producer/schema.json
+  s_07ae537ef5b714::t_60b040983c88dc 22-23
+starter/starter-kitex/README.md
+  s_07ae537ef5b714::t_299b96f9b8a9c7 40
+starter/starter-kitex/README_CN.md
+  s_07ae537ef5b714::t_5443917b818b87 40
+starter/starter-kitex/schema.json
+  s_07ae537ef5b714::t_f0786bf91a737a 15
+starter/starter-kratos/README.md
+  s_07ae537ef5b714::t_8a831f5f4c603f 50,60,70
+starter/starter-kratos/README_CN.md
+  s_07ae537ef5b714::t_5f2881b92f0dfa 49,59,69
+starter/starter-kratos/grpc/schema.json
+  s_07ae537ef5b714::t_5a3d53cdffebc6 10,29
+starter/starter-kratos/http/schema.json
+  s_07ae537ef5b714::t_5d6cfcb09fdc56 10,29
+starter/starter-kratos/ws/schema.json
+  s_07ae537ef5b714::t_dfb49c33c8fb7b 10,29
+starter/starter-mqtt/consumer/README.md
+  s_07ae537ef5b714::t_6a81d2bf2500af 76-79
+starter/starter-mqtt/consumer/README_CN.md
+  s_07ae537ef5b714::t_a1e27c526c20f3 72-74
+starter/starter-mqtt/consumer/USAGE.md
+  s_07ae537ef5b714::t_0e031235998635 25,78
+starter/starter-mqtt/consumer/USAGE_CN.md
+  s_07ae537ef5b714::t_16c0195a4a2b8f 23,67
+starter/starter-mqtt/consumer/schema.json
+  s_07ae537ef5b714::t_97c77fa1be44c6 31-32
+starter/starter-mqtt/producer/README.md
+  s_07ae537ef5b714::t_05d9b1b5ff4d84 67-70
+starter/starter-mqtt/producer/README_CN.md
+  s_07ae537ef5b714::t_a585b6cef9ec8a 62-64
+starter/starter-mqtt/producer/USAGE.md
+  s_07ae537ef5b714::t_3c357c54e9cd44 25,70
+starter/starter-mqtt/producer/USAGE_CN.md
+  s_07ae537ef5b714::t_10909211ec9166 23,62
+starter/starter-mqtt/producer/schema.json
+  s_07ae537ef5b714::t_35dfd5d05c4beb 31-32
+starter/starter-nats/consumer/README.md
+  s_07ae537ef5b714::t_d7cd96386ba075 65-68
+starter/starter-nats/consumer/README_CN.md
+  s_07ae537ef5b714::t_c35ed8ca3906fe 59-61
+starter/starter-nats/consumer/USAGE.md
+  s_07ae537ef5b714::t_a3d5c68f10f7f5 25,65
+starter/starter-nats/consumer/USAGE_CN.md
+  s_07ae537ef5b714::t_20bbaf334cf0cc 23,57
+starter/starter-nats/consumer/schema.json
+  s_07ae537ef5b714::t_2045f999828b1f 21-22
+starter/starter-nats/producer/README.md
+  s_07ae537ef5b714::t_fcf6fd150aed9c 60-63
+starter/starter-nats/producer/README_CN.md
+  s_07ae537ef5b714::t_2d59ec31ce72c1 55-57
+starter/starter-nats/producer/USAGE.md
+  s_07ae537ef5b714::t_d5e9a848255058 25,62
+starter/starter-nats/producer/USAGE_CN.md
+  s_07ae537ef5b714::t_3216f4936ac2cc 23,54
+starter/starter-nats/producer/schema.json
+  s_07ae537ef5b714::t_e373edbefe1a1d 21-22
+starter/starter-neo4j/driver.go
+  s_07ae537ef5b714::t_c7194279f3139c 40-45,60-62
+starter/starter-neo4j/schema.json
+  s_07ae537ef5b714::t_83c6bf1bb2ab1e 18
+starter/starter-pulsar/consumer/README.md
+  s_07ae537ef5b714::t_83167726eb56e0 67-69
+starter/starter-pulsar/consumer/README_CN.md
+  s_07ae537ef5b714::t_47e01a4ffb9368 60-62
+starter/starter-pulsar/consumer/USAGE.md
+  s_07ae537ef5b714::t_1cdc471978590c 25,66
+starter/starter-pulsar/consumer/USAGE_CN.md
+  s_07ae537ef5b714::t_1b0c72b2bf5d2b 23,57
+starter/starter-pulsar/consumer/schema.json
+  s_07ae537ef5b714::t_d66e8d22a90101 16-17
+starter/starter-pulsar/producer/README.md
+  s_07ae537ef5b714::t_8de045d801c09c 64-66
+starter/starter-pulsar/producer/README_CN.md
+  s_07ae537ef5b714::t_459cb4cf41c480 58-60
+starter/starter-pulsar/producer/USAGE.md
+  s_07ae537ef5b714::t_f753a23450927a 25,63
+starter/starter-pulsar/producer/USAGE_CN.md
+  s_07ae537ef5b714::t_9fea150c9eaca6 23,57
+starter/starter-pulsar/producer/schema.json
+  s_07ae537ef5b714::t_61daed7861ef0b 22-23
+starter/starter-rabbitmq/consumer/README.md
+  s_07ae537ef5b714::t_cb00e3cc1b0ca6 67-70
+starter/starter-rabbitmq/consumer/README_CN.md
+  s_07ae537ef5b714::t_81653b842a57dd 63-65
+starter/starter-rabbitmq/consumer/USAGE.md
+  s_07ae537ef5b714::t_77e2664a44c5e9 25,67
+starter/starter-rabbitmq/consumer/USAGE_CN.md
+  s_07ae537ef5b714::t_3d7d0f1327a49e 23,58
+starter/starter-rabbitmq/consumer/schema.json
+  s_07ae537ef5b714::t_6296227578efd7 11-12
+starter/starter-rabbitmq/producer/README.md
+  s_07ae537ef5b714::t_64fc072b18101e 61-64
+starter/starter-rabbitmq/producer/README_CN.md
+  s_07ae537ef5b714::t_aa536d11bc64b8 57-59
+starter/starter-rabbitmq/producer/USAGE.md
+  s_07ae537ef5b714::t_1c39e52aa073d2 25,68
+starter/starter-rabbitmq/producer/USAGE_CN.md
+  s_07ae537ef5b714::t_34e999cb9c96bc 23,58
+starter/starter-rabbitmq/producer/schema.json
+  s_07ae537ef5b714::t_faef06d1da2e78 17-18
+starter/starter-redigo/config.go
+  s_07ae537ef5b714::t_98840df2622ca2 34-38
+starter/starter-redigo/driver.go
+  s_07ae537ef5b714::t_414b7bd65eb400 35-39,43-49
+starter/starter-redigo/schema.json
+  s_07ae537ef5b714::t_d7be03eadfc8d5 33
+starter/starter-rocketmq/consumer/README.md
+  s_07ae537ef5b714::t_bf220e45fd7c25 67-70
+starter/starter-rocketmq/consumer/README_CN.md
+  s_07ae537ef5b714::t_9b761025f438ce 61-63
+starter/starter-rocketmq/consumer/USAGE.md
+  s_07ae537ef5b714::t_6b6818ec909ae1 25,66
+starter/starter-rocketmq/consumer/USAGE_CN.md
+  s_07ae537ef5b714::t_4e175fd9ddb3f4 23,60
+starter/starter-rocketmq/consumer/schema.json
+  s_07ae537ef5b714::t_7372bb795c1027 16-17
+starter/starter-rocketmq/producer/README.md
+  s_07ae537ef5b714::t_ab18b1e31912be 65-67
+starter/starter-rocketmq/producer/README_CN.md
+  s_07ae537ef5b714::t_b45d78ab346897 61-63
+starter/starter-rocketmq/producer/USAGE.md
+  s_07ae537ef5b714::t_3ca4fe335e2fd5 25,62
+starter/starter-rocketmq/producer/USAGE_CN.md
+  s_07ae537ef5b714::t_3fc631b1d8c3bb 23,56
+starter/starter-rocketmq/producer/schema.json
+  s_07ae537ef5b714::t_79204e31cc37db 22-23
+starter/starter-s3/README.md
+  s_07ae537ef5b714::t_ca946526425fe2 111-118,122,126-129
+starter/starter-s3/driver.go
+  s_07ae537ef5b714::t_af80e8503baeac 35-38,41-44,59-60
+starter/starter-s3/schema.json
+  s_07ae537ef5b714::t_e5fed7327b5c5e 23
+starter/starter-tdengine/README.md
+  s_07ae537ef5b714::t_2f58f8e784a1ae 84-92,98,102-105
+starter/starter-tdengine/README_CN.md
+  s_07ae537ef5b714::t_7e6d99296e0053 78-82,88,92-95
+starter/starter-tdengine/driver.go
+  s_07ae537ef5b714::t_543d9751619ed6 39-45,57-59
+starter/starter-tdengine/schema.json
+  s_07ae537ef5b714::t_799c800aa9bf45 13
+starter/starter-thrift/README.md
+  s_07ae537ef5b714::t_81cf2f7194a395 41-42
+starter/starter-thrift/README_CN.md
+  s_07ae537ef5b714::t_9046329f9cae24 41-42
+starter/starter-thrift/schema.json
+  s_07ae537ef5b714::t_862b05bed605c1 18
+starter/starter-trpc/README.md
+  s_07ae537ef5b714::t_e45b6db407b405 41-42
+starter/starter-trpc/README_CN.md
+  s_07ae537ef5b714::t_f38f2d5ac2b86a 41-42
+starter/starter-trpc/schema.json
+  s_07ae537ef5b714::t_8fed1afdfadc61 11
+starter/experimental/starter-asynq/USAGE.md
+  s_07ae537ef5b714::t_4620b265ec543e 246,309
+starter/experimental/starter-asynq/USAGE_CN.md
+  s_07ae537ef5b714::t_c98c8432f9c216 237,299
+starter/experimental/starter-asynq/asynq_test.go
+  s_07ae537ef5b714::t_2d9df54312f099 21,116-119,122-123,127,135-154
+starter/experimental/starter-asynq/context_test.go
+  s_07ae537ef5b714::t_6c0fc2b35af6d2 71
+starter/experimental/starter-asynq/starter.go
+  s_07ae537ef5b714::t_5f7fd4bf4a6627 39-45,54-59
+starter/starter-ants/config_test.go
+  s_07ae537ef5b714::t_4a876d72102d57 42-43
+starter/starter-ants/starter.go
+  s_07ae537ef5b714::t_073eaf3d13579e 43-49,58-61,80-82
+starter/starter-ants/starter_test.go
+  s_07ae537ef5b714::t_9b00557bdddc31 21,75,80-83,91-97,99-106,121-122
+starter/starter-bigcache/driver.go
+  s_07ae537ef5b714::t_eefb43b23fc279 18-24,35-40,69-71
+starter/starter-bigcache/starter.go
+  s_07ae537ef5b714::t_909a1c1469b849 34-40,54-56,81
+starter/starter-bigcache/starter_test.go
+  s_07ae537ef5b714::t_1eb9ea97887c44 21,29,40-41,48,56-59,72-78,80-87
+starter/starter-cassandra/README.md
+  s_07ae537ef5b714::t_ea94ccce30d4e5 146-150,154,157-160
+starter/starter-cassandra/README_CN.md
+  s_ae1e09e22becbe::t_42fbc373b45aa0 128-132,136,139-142
+starter/starter-cassandra/USAGE.md
+  s_ae1e09e22becbe::t_38ec01b9ab6574 148-153,257-265,279
+starter/starter-cassandra/USAGE_CN.md
+  s_ae1e09e22becbe::t_95f1deacf49a4b 144-148,237-238,240-243,257
+starter/starter-cassandra/config.go
+  s_07ae537ef5b714::t_e8cd20617e645e 32-37
+starter/starter-cassandra/starter.go
+  s_07ae537ef5b714::t_895e92e8efa62d 46-52,63-67
+starter/starter-dubbo/config.go
+  s_07ae537ef5b714::t_20544b6390c24b 34-38
+starter/starter-dubbo/driver.go
+  s_07ae537ef5b714::t_8e63cb77348b20 33-38,41-46
+starter/starter-dubbo/starter.go
+  s_07ae537ef5b714::t_bf99e753b9ef11 34-39,47-51
+starter/starter-echo/config.go
+  s_07ae537ef5b714::t_0983f6acceea3c 30-34
+starter/starter-echo/driver.go
+  s_07ae537ef5b714::t_cb16d16ab27aa0 30-35,39-43
+starter/starter-echo/starter.go
+  s_07ae537ef5b714::t_2bdcae460fb3e0 34-39,47-51
+starter/starter-elasticsearch/README.md
+  s_84118c820f51a7::t_f5d7a536346bf7 109-115
+starter/starter-elasticsearch/README_CN.md
+  s_ae1e09e22becbe::t_5163bfe8418f8a 98-100
+starter/starter-elasticsearch/USAGE.md
+  s_84118c820f51a7::t_153b75dc0dcc36 166-170,301
+starter/starter-elasticsearch/USAGE_CN.md
+  s_ae1e09e22becbe::t_18132ab29bbf6b 172-175,289
+starter/starter-elasticsearch/config.go
+  s_07ae537ef5b714::t_fd5d1f2b19c960 32-37
+starter/starter-elasticsearch/example/conf/app.properties
+  s_07ae537ef5b714::t_7afb1836b4bace 4-6,9,15
+starter/starter-elasticsearch/example/main.go
+  s_07ae537ef5b714::t_8928faae2e5e06 48-49,52
+starter/starter-elasticsearch/starter.go
+  s_07ae537ef5b714::t_033325ddaabb19 44-50,63-67
+starter/starter-gin/config.go
+  s_07ae537ef5b714::t_8619b9322ceeab 30-34
+starter/starter-gin/driver.go
+  s_07ae537ef5b714::t_66f88d68407df3 30-35,39-43
+starter/starter-gin/example/main.go
+  s_07ae537ef5b714::t_129a0ed208c30c 18-21
+starter/starter-gin/starter.go
+  s_07ae537ef5b714::t_6d929a99f78261 34-39,47-51
+starter/starter-go-zero/rest/config.go
+  s_07ae537ef5b714::t_39e13737c8a72e 30-34
+starter/starter-go-zero/rest/driver.go
+  s_07ae537ef5b714::t_b3d56b35664661 12-15,18-25
+starter/starter-go-zero/rest/starter.go
+  s_07ae537ef5b714::t_f40ec5e09c18b0 18-23,31-35
+starter/starter-go-zero/zrpc/config.go
+  s_07ae537ef5b714::t_a324171acb9169 26-30
+starter/starter-go-zero/zrpc/driver.go
+  s_07ae537ef5b714::t_838d6de1fd94fe 12-15,18-25
+starter/starter-go-zero/zrpc/starter.go
+  s_07ae537ef5b714::t_c74c7e0ca5cc92 18-23,31-35
+starter/starter-goframe/grpc/config.go
+  s_07ae537ef5b714::t_008ceb28e5c720 27-31
+starter/starter-goframe/grpc/driver.go
+  s_07ae537ef5b714::t_7d3bc39dbf166a 12-15,18-25
+starter/starter-goframe/grpc/starter.go
+  s_07ae537ef5b714::t_8654386f16c895 18-23,31-35
+starter/starter-goframe/http/config.go
+  s_07ae537ef5b714::t_52f2af5544616b 26-30
+starter/starter-goframe/http/driver.go
+  s_07ae537ef5b714::t_7d6ef4db2e034f 12-15,18-25
+starter/starter-goframe/http/starter.go
+  s_07ae537ef5b714::t_c014c9880382fe 18-23,31-35
+starter/starter-goframe/tcp/config.go
+  s_07ae537ef5b714::t_db2cf58dc97bb3 23-27
+starter/starter-goframe/tcp/driver.go
+  s_07ae537ef5b714::t_603c271579d4f2 12-15,18-25
+starter/starter-goframe/tcp/starter.go
+  s_07ae537ef5b714::t_0f0d8b7af72f39 18-23,31-35
+starter/starter-goframe/ws/config.go
+  s_07ae537ef5b714::t_337cb47b9ff773 27-31
+starter/starter-goframe/ws/driver.go
+  s_07ae537ef5b714::t_639903cc2cf515 12-15,18-25
+starter/starter-goframe/ws/starter.go
+  s_07ae537ef5b714::t_6b61d86f634c61 18-23,31-35
+starter/starter-grpc-server/config.go
+  s_07ae537ef5b714::t_dc288c0829764b 45-49
+starter/starter-grpc-server/driver.go
+  s_07ae537ef5b714::t_5a7eab74018d82 28-31,35-40
+starter/starter-grpc-server/starter.go
+  s_07ae537ef5b714::t_bc961de4558644 34-39,47-51
+starter/starter-hertz/config.go
+  s_07ae537ef5b714::t_9ec7264a892eac 30-34
+starter/starter-hertz/driver.go
+  s_07ae537ef5b714::t_c1de4c1dc12a60 29-34,38-42
+starter/starter-hertz/starter.go
+  s_07ae537ef5b714::t_cdd6ccb425f9ed 34-39,47-51
+starter/starter-http-client/README.md
+  s_ae1e09e22becbe::t_fc29d30a9b32c5 122
+starter/starter-http-client/README_CN.md
+  s_ae1e09e22becbe::t_3e3eb188aebe77 108
+starter/starter-http-client/USAGE.md
+  s_ae1e09e22becbe::t_241f70c5d2a41d 257-266,272,276,291
+starter/starter-http-client/USAGE_CN.md
+  s_ae1e09e22becbe::t_c9c42b94bf77f6 243-249,255,259,273
+starter/starter-http-client/driver_test.go
+  s_07ae537ef5b714::t_adcadebee85cb9 22,40-43,75,77,80,106-107,170,173,201-202,224-241
+starter/starter-http-client/starter.go
+  s_07ae537ef5b714::t_887fe1df4be398 50-56,74-76,161-162
+starter/starter-http-client/starter_test.go
+  s_07ae537ef5b714::t_3523888396d54a 79,83
+starter/starter-kafka/common/config.go
+  s_07ae537ef5b714::t_57ea96361f2313 35-38
+starter/starter-kafka/consumer/driver.go
+  s_07ae537ef5b714::t_600b0582f565a0 32-38
+starter/starter-kafka/consumer/starter.go
+  s_07ae537ef5b714::t_90d7584c7fa519 39-42
+starter/starter-kafka/producer/driver.go
+  s_07ae537ef5b714::t_e3be6497ccd9e5 32-38
+starter/starter-kafka/producer/starter.go
+  s_07ae537ef5b714::t_09e97bdc50389e 40-43
+starter/starter-kitex/config.go
+  s_07ae537ef5b714::t_407a9b196e74d3 31-35
+starter/starter-kitex/driver.go
+  s_07ae537ef5b714::t_30907c32fdc38a 28-32,35-40
+starter/starter-kitex/starter.go
+  s_07ae537ef5b714::t_acf234ced59b3d 34-39,47-51
+starter/starter-kratos/grpc/config.go
+  s_07ae537ef5b714::t_13af35058358a4 29-33
+starter/starter-kratos/grpc/driver.go
+  s_07ae537ef5b714::t_59e08dbbba7849 13-16,19-26
+starter/starter-kratos/grpc/starter.go
+  s_07ae537ef5b714::t_43ee0fb5ed2fbd 18-23,31-35
+starter/starter-kratos/http/config.go
+  s_07ae537ef5b714::t_008865075bdf2a 29-33
+starter/starter-kratos/http/driver.go
+  s_07ae537ef5b714::t_5c269d9f1e195e 13-16,19-26
+starter/starter-kratos/http/starter.go
+  s_07ae537ef5b714::t_ae21862a5675b6 18-23,31-35
+starter/starter-kratos/ws/config.go
+  s_07ae537ef5b714::t_73534781325015 27-31
+starter/starter-kratos/ws/driver.go
+  s_07ae537ef5b714::t_910847ae847c57 13-16,19-26
+starter/starter-kratos/ws/starter.go
+  s_07ae537ef5b714::t_7110ac84b79e3d 18-23,31-35
+starter/starter-mqtt/common/config.go
+  s_07ae537ef5b714::t_dbe77b8f9e7ef1 38-42
+starter/starter-mqtt/consumer/driver.go
+  s_07ae537ef5b714::t_9f4643b1c9ac32 36-42
+starter/starter-mqtt/consumer/starter.go
+  s_07ae537ef5b714::t_61f6876f3b49e5 39-42
+starter/starter-mqtt/producer/driver.go
+  s_07ae537ef5b714::t_bc92f7710ca79d 35-41
+starter/starter-mqtt/producer/starter.go
+  s_07ae537ef5b714::t_037a3f1fedb4a7 40-43
+starter/starter-nats/common/config.go
+  s_07ae537ef5b714::t_7d994cca9ba5aa 38-41
+starter/starter-nats/consumer/driver.go
+  s_07ae537ef5b714::t_423d1428d5eea7 37-42
+starter/starter-nats/consumer/starter.go
+  s_07ae537ef5b714::t_55646282d5ea5c 39-42
+starter/starter-nats/producer/driver.go
+  s_07ae537ef5b714::t_8e7010830dc1f4 36-42
+starter/starter-nats/producer/starter.go
+  s_07ae537ef5b714::t_b02665e00f566e 40-43
+starter/starter-neo4j/USAGE.md
+  s_ae1e09e22becbe::t_cb6a67de465e14 189-194,217-229,362
+starter/starter-neo4j/USAGE_CN.md
+  s_b8b8fc18857002::t_b3c9be9b17b471 187-190,212-213,216-220,335
+starter/starter-neo4j/config.go
+  s_07ae537ef5b714::t_223e32f1ee3700 35-38
+starter/starter-neo4j/example/conf/app.properties
+  s_07ae537ef5b714::t_f18a4fcc528929 3-5,10,22
+starter/starter-neo4j/example/main.go
+  s_07ae537ef5b714::t_61965f0ebc9b4f 45-46,49
+starter/starter-neo4j/starter.go
+  s_07ae537ef5b714::t_5525e2b77965c0 39-44,54-63,83-89,133-134
+starter/starter-pulsar/common/config.go
+  s_07ae537ef5b714::t_445022f0093d15 37-40
+starter/starter-pulsar/consumer/driver.go
+  s_07ae537ef5b714::t_10eac6afae79cc 33-38
+starter/starter-pulsar/consumer/starter.go
+  s_07ae537ef5b714::t_7b8741b7887aa5 39-42
+starter/starter-pulsar/producer/driver.go
+  s_07ae537ef5b714::t_ab9aa70ef2eac2 32-38
+starter/starter-pulsar/producer/starter.go
+  s_07ae537ef5b714::t_d64d1c1b8059e7 40-43
+starter/starter-rabbitmq/common/config.go
+  s_07ae537ef5b714::t_86fdca9b86f4b2 38-41
+starter/starter-rabbitmq/consumer/driver.go
+  s_07ae537ef5b714::t_edc95dbf9e6e0d 36-41
+starter/starter-rabbitmq/consumer/starter.go
+  s_07ae537ef5b714::t_6891c059878ccf 39-42
+starter/starter-rabbitmq/producer/driver.go
+  s_07ae537ef5b714::t_1dfea4cab64d1b 36-41
+starter/starter-rabbitmq/producer/starter.go
+  s_07ae537ef5b714::t_7accf9a6556d6c 40-43
+starter/starter-redigo/GUIDE.md
+  s_b8b8fc18857002::t_0757801423003a 36,48,123,229-230,234-241
+starter/starter-redigo/USAGE.md
+  s_ae1e09e22becbe::t_76236312b5c1ef 263,283-287,291-297
+starter/starter-redigo/USAGE_CN.md
+  s_ae1e09e22becbe::t_9a7f040271e634 250,270-273,275-278
+starter/starter-redigo/example/README.md
+  s_b8b8fc18857002::t_aace26cfd1b820 9
+starter/starter-redigo/example/README_CN.md
+  s_07ae537ef5b714::t_68e8629c891967 8
+starter/starter-redigo/example/conf/app.properties
+  s_07ae537ef5b714::t_ec8a1578d3295a 5-6,8,17
+starter/starter-redigo/example/driver.go
+  s_07ae537ef5b714::t_fb6dd395b760ba 50-52,54-57,61
+starter/starter-redigo/starter.go
+  s_07ae537ef5b714::t_6d12a95de23b2d 50-55,106-112
+starter/starter-redigo/starter_test.go
+  s_07ae537ef5b714::t_0b3e20207373aa 22,44-47,67-73,76-83,132,134
+starter/starter-rocketmq/common/config.go
+  s_07ae537ef5b714::t_af951e0c282d73 41-44
+starter/starter-rocketmq/consumer/driver.go
+  s_07ae537ef5b714::t_a8bb97781da5a9 41-46
+starter/starter-rocketmq/consumer/starter.go
+  s_07ae537ef5b714::t_7dfdbbfc907892 39-42
+starter/starter-rocketmq/producer/driver.go
+  s_07ae537ef5b714::t_556f10faf05373 50-55
+starter/starter-rocketmq/producer/starter.go
+  s_07ae537ef5b714::t_85687736c76a9d 40-43
+starter/starter-s3/README_CN.md
+  s_6ff60588af7826::t_d8b97a9373fa90 95-100,104,108-111
+starter/starter-s3/USAGE.md
+  s_84118c820f51a7::t_dfe59ba2080331 149-150,162-167,249,340-341
+starter/starter-s3/USAGE_CN.md
+  s_b8b8fc18857002::t_7939ce3cc46f64 145-146,158-161,230,313-314
+starter/starter-s3/config.go
+  s_07ae537ef5b714::t_ab7f16689740a1 34-37
+starter/starter-s3/starter.go
+  s_07ae537ef5b714::t_2f111087521d97 39-44,54-58,78-87
+starter/starter-tdengine/USAGE.md
+  s_6ff60588af7826::t_6c290df5a318ba 163-169,195-205,293,302-304
+starter/starter-tdengine/USAGE_CN.md
+  s_07ae537ef5b714::t_58c7783828b789 156-160,184-190,267,276-277
+starter/starter-tdengine/config.go
+  s_07ae537ef5b714::t_43e9db156c8e83 32-35
+starter/starter-tdengine/starter.go
+  s_07ae537ef5b714::t_0ccc9e465152d6 41-46,56-61
+starter/starter-thrift/config.go
+  s_07ae537ef5b714::t_5a3620d20f8f56 37-41
+starter/starter-thrift/driver.go
+  s_07ae537ef5b714::t_bc5906326eda9a 26-31,34-39
+starter/starter-thrift/starter.go
+  s_07ae537ef5b714::t_dac474df67ca54 34-39,47-51
+starter/starter-trpc/config.go
+  s_07ae537ef5b714::t_4399c38cbbe311 37-41
+starter/starter-trpc/driver.go
+  s_07ae537ef5b714::t_9c1ddde97326e7 27-32,35-40
+starter/starter-trpc/starter.go
+  s_07ae537ef5b714::t_345f0b40025bb5 34-39,47-51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612100003.100",
+  "base_commit_sha": "42e8e062a0a303059c14e5d66d8be370ad81e312",
+  "prompts": {},
+  "sessions": {
+    "s_07ae537ef5b714": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d9fb0a8c-756d-4a28-9dd6-8056d8261eef",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_6ff60588af7826": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a51316415013e174c",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_84118c820f51a7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a035fbd544bac96f3",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_ae1e09e22becbe": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aa80a59b351a7c91b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_b8b8fc18857002": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ac5d6bb8f5adea28f",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
