@@ -1,0 +1,57 @@
+starter/experimental/starter-milvus/health.go
+  s_8b71d324a592c7::t_2a66b4801245e6 19,26
+starter/experimental/starter-milvus/starter.go
+  s_8b71d324a592c7::t_02addba9a935c4 50-52
+starter/starter-cassandra/health.go
+  s_8b71d324a592c7::t_2899eb7f05bcd3 19,24
+starter/starter-cassandra/starter.go
+  s_8b71d324a592c7::t_8f118bd1db09ba 81-83
+starter/starter-elasticsearch/USAGE.md
+  s_8b71d324a592c7::t_dacbd1cb96c4b8 5
+starter/starter-elasticsearch/USAGE_CN.md
+  s_8b71d324a592c7::t_18ee50488ec319 4
+starter/starter-elasticsearch/starter.go
+  s_8b71d324a592c7::t_02fa42245452de 80-82
+starter/starter-mongodb/USAGE.md
+  s_8b71d324a592c7::t_2750441aa2d4d6 4
+starter/starter-mongodb/USAGE_CN.md
+  s_8b71d324a592c7::t_70aefd4c12cac2 4
+starter/starter-mongodb/starter.go
+  s_8b71d324a592c7::t_ab81edd2269309 69-71
+starter/starter-neo4j/USAGE.md
+  s_8b71d324a592c7::t_1eae279df5d764 179
+starter/starter-neo4j/USAGE_CN.md
+  s_8b71d324a592c7::t_0c98ad6b0515a5 178
+starter/starter-neo4j/health.go
+  s_8b71d324a592c7::t_3cb5d3586741d0 19,26
+starter/starter-neo4j/starter.go
+  s_8b71d324a592c7::t_6bb483de16bbaf 76-78
+starter/starter-s3/USAGE.md
+  s_8b71d324a592c7::t_5c0329371b930f 5,232-234,348
+starter/starter-s3/USAGE_CN.md
+  s_8b71d324a592c7::t_87290cd23dcfb6 4,214-215,321
+starter/starter-s3/starter.go
+  s_8b71d324a592c7::t_626b7f504b2ad9 71
+starter/starter-tdengine/USAGE.md
+  s_8b71d324a592c7::t_2fba95c57ae301 5,325
+starter/starter-tdengine/USAGE_CN.md
+  s_8b71d324a592c7::t_2893139208d871 4,296
+starter/starter-tdengine/starter.go
+  s_8b71d324a592c7::t_327100b0df4ae4 74-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612100003.100",
+  "base_commit_sha": "2534145ee59711155a7013d4d2b49ff287518bd5",
+  "prompts": {},
+  "sessions": {
+    "s_8b71d324a592c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7df5729a-d6b2-456b-91ed-3980534cc650",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
