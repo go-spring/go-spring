@@ -1,0 +1,81 @@
+starter/experimental/starter-asynq/README.md
+  s_8b71d324a592c7::t_d8e980495734ab 89
+starter/experimental/starter-asynq/README_CN.md
+  s_8b71d324a592c7::t_17b4b053ee9cd0 83
+starter/experimental/starter-asynq/USAGE.md
+  s_8b71d324a592c7::t_df81399aa3a4bb 208
+starter/experimental/starter-asynq/USAGE_CN.md
+  s_8b71d324a592c7::t_5b89a063fb81fc 200
+starter/experimental/starter-asynq/client.go
+  s_8b71d324a592c7::t_740ed4859f100c 21-22,36,171-189
+starter/experimental/starter-mail/USAGE.md
+  s_8b71d324a592c7::t_6f9d6e6314278c 4
+starter/experimental/starter-mail/USAGE_CN.md
+  s_8b71d324a592c7::t_b639c415bf46b1 4
+starter/experimental/starter-mail/client.go
+  s_8b71d324a592c7::t_eaf140aee280b2 20-26,41,43,274,343-409
+starter/experimental/starter-mail/client_test.go
+  s_8b71d324a592c7::t_85e68cd4588ad1 22,34,40,167-233
+starter/experimental/starter-milvus/README.md
+  s_8b71d324a592c7::t_a0a07731fa231d 65
+starter/experimental/starter-milvus/README_CN.md
+  s_8b71d324a592c7::t_4dd041f7a20778 61
+starter/experimental/starter-milvus/USAGE.md
+  s_8b71d324a592c7::t_24da7e610f7011 4,17,311
+starter/experimental/starter-milvus/USAGE_CN.md
+  s_8b71d324a592c7::t_390e9772b582aa 3,15,301
+starter/experimental/starter-milvus/example/README.md
+  s_8b71d324a592c7::t_8f7437df99a8c7 8
+starter/experimental/starter-milvus/example/README_CN.md
+  s_8b71d324a592c7::t_f31c2198efbcbb 8
+starter/experimental/starter-milvus/guard.go
+  s_8b71d324a592c7::t_c3641f54ef8d35 25-28,36,43-44,295-327
+starter/experimental/starter-webhook/USAGE.md
+  s_8b71d324a592c7::t_2f6d386442d9b6 4
+starter/experimental/starter-webhook/USAGE_CN.md
+  s_8b71d324a592c7::t_47028489c04dba 4
+starter/experimental/starter-webhook/starter.go
+  s_8b71d324a592c7::t_55723a42daa0db 20-30,54-56,112,142-145,240-311
+starter/starter-neo4j/README.md
+  s_8b71d324a592c7::t_74d08deac03a6a 107
+starter/starter-neo4j/README_CN.md
+  s_8b71d324a592c7::t_bc970f9961504e 103
+starter/starter-neo4j/USAGE.md
+  s_8b71d324a592c7::t_36fbd314eadfb4 280,394
+starter/starter-neo4j/USAGE_CN.md
+  s_8b71d324a592c7::t_e4442acd218960 267,367
+starter/starter-neo4j/run.go
+  s_8b71d324a592c7::t_48f6dd31f63e67 24,36,212-229
+starter/starter-s3/USAGE.md
+  s_8b71d324a592c7::t_2a9c8bb9b6434a 5,207
+starter/starter-s3/USAGE_CN.md
+  s_8b71d324a592c7::t_734f5c7acde07b 4,195
+starter/starter-s3/client.go
+  s_8b71d324a592c7::t_92c25af7eabc2c 22-23,38,42-50,243-254
+starter/starter-tdengine/README.md
+  s_8b71d324a592c7::t_08ceee6c3c183a 109
+starter/starter-tdengine/README_CN.md
+  s_8b71d324a592c7::t_48b3d65fa01b97 99
+starter/starter-tdengine/USAGE.md
+  s_8b71d324a592c7::t_7625b242cefa95 224,240,330
+starter/starter-tdengine/USAGE_CN.md
+  s_8b71d324a592c7::t_d56880cfc8cf87 207,222,300
+starter/starter-tdengine/driver.go
+  s_8b71d324a592c7::t_e88b519bbdbe5b 21-22,37,440-459
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612100003.100",
+  "base_commit_sha": "685fc884375322160ce1f4343d8da855fda68109",
+  "prompts": {},
+  "sessions": {
+    "s_8b71d324a592c7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7df5729a-d6b2-456b-91ed-3980534cc650",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
