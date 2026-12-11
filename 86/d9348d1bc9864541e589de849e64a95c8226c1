@@ -1,0 +1,41 @@
+starter/starter-trpc/README.md
+  s_de61371f180e7a::t_cc916b2a3ef3bc 12-15,21-25,75-79,81-83
+starter/starter-trpc/README_CN.md
+  s_de61371f180e7a::t_d6dd5d84da9459 10-12,18-22,69-72,74-76
+starter/starter-trpc/doc.go
+  s_de61371f180e7a::t_853356da7fe306 19,25,27-31,33-37,39
+starter/starter-trpc/example/README.md
+  s_de61371f180e7a::t_dcc2fff8bde826 21-23
+starter/starter-trpc/example/README_CN.md
+  s_de61371f180e7a::t_85cfd49cf418d5 17-18
+starter/starter-trpc/example/conf/app.properties
+  s_de61371f180e7a::t_da7829529f4e42 5-6
+starter/starter-trpc/example/main.go
+  s_de61371f180e7a::t_d33fe12e9b9998 20-22,53-67,71
+starter/starter-trpc/example/trpc_go.yaml
+  s_de61371f180e7a::t_941a45926a1865 25
+starter/starter-trpc/server.go
+  s_de61371f180e7a::t_302b96ba3013f5 33-44,52-53,57-59,68,76,83,92-94,97-98
+starter/starter-trpc/server_test.go
+  s_de61371f180e7a::t_e9aafb55e1feb2 59,61
+starter/starter-trpc/starter.go
+  s_de61371f180e7a::t_b74df35f97fb5a 28,40-42,48-55
+starter/starter-trpc/config_test.go
+  s_de61371f180e7a::t_642fdfb37a6f4b 27-29,41,44,60-92,126-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "86d9348d1bc9864541e589de849e64a95c8226c1",
+  "prompts": {},
+  "sessions": {
+    "s_de61371f180e7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9aacea1c-1d16-4177-b71b-ac881c011081",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
