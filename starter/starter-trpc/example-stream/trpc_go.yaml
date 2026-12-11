@@ -1,0 +1,26 @@
+# The framework file of tRPC-Go for the streaming example. A streaming RPC
+# is served by an ordinary service entry: nothing here says "stream" except
+# the stream filters.
+
+global:
+  namespace: Development
+  env_name: starter-trpc-example-stream
+
+server:
+  app: go-spring
+  server: starter-trpc-example-stream
+  # Stream filters wrap each stream once, before any message crosses it.
+  stream_filter:
+    - streamstats
+  service:
+    - name: trpc.helloworld.stream.Numbers
+      ip: 127.0.0.1
+      port: 8001
+      protocol: trpc
+
+client:
+  service:
+    - callee: trpc.helloworld.stream.Numbers
+      target: ip://127.0.0.1:8001
+      stream_filter:
+        - streamstats

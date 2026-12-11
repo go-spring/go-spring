@@ -1,6 +1,6 @@
 module go-spring.org/starter-lock-k8s/example
 
-go 1.26.1
+go 1.27
 
 require k8s.io/client-go v0.34.3
 

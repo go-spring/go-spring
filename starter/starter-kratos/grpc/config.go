@@ -15,15 +15,40 @@
  */
 package StarterKratosGRPC
 
-import "time"
+import (
+	"time"
 
-// Config is the kratos gRPC server's listen and transport settings, bound
-// from ${spring.kratos.grpc.server}. Addr must be explicitly configured;
+	kgrpc "github.com/go-kratos/kratos/v2/transport/grpc"
+)
+
+// Config is one kratos gRPC server instance's listen and transport settings, bound
+// from ${spring.kratos-grpc.<name>}. Addr must be explicitly configured;
 // the server does not start without it. Network empty means kratos' default
 // (tcp); Timeout is the transport's per-request timeout.
 type Config struct {
+	// Driver names the [Driver] bean that assembles this instance, selected by bean
+	// name. Empty means the single Driver bean in the container — fine while the
+	// bundled [DefaultDriver] is the only one, an error once the application
+	// contributes its own (then name the one to use). Naming a bean that does not
+	// exist fails construction.
+	Driver string `value:"${driver:=}"`
+
 	Addr    string        `value:"${addr}" expr:"$ != ''"`
 	Name    string        `value:"${name:=kratos-grpc}"`
 	Network string        `value:"${network:=}"`
 	Timeout time.Duration `value:"${timeout:=1s}"`
+}
+
+// ServerOptions maps the bound Config onto kgrpc.ServerOption values. It is
+// how a Driver that REPLACES the standard assembly still honors the entry's
+// config.
+func (c Config) ServerOptions() []kgrpc.ServerOption {
+	opts := []kgrpc.ServerOption{kgrpc.Address(c.Addr)}
+	if c.Network != "" {
+		opts = append(opts, kgrpc.Address(c.Network))
+	}
+	if c.Timeout != 0 {
+		opts = append(opts, kgrpc.Timeout(c.Timeout))
+	}
+	return opts
 }

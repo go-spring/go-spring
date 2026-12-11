@@ -81,7 +81,7 @@ The [main.go](example/main.go) program builds an RBAC enforcer and asserts:
   ```go
   func init() {
       gs.Provide(func() persist.Adapter { return gormAdapter }).
-          Name("gorm").Export(gs.As[persist.Adapter]())
+          Name("gorm").As[persist.Adapter]()
   }
   ```
   ```properties

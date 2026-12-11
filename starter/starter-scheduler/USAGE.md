@@ -63,7 +63,7 @@ import (
 // resolves the constructor's dependencies. The work, the trigger and the
 // options are cloud/scheduling types under their real names; only the lock
 // configuration (a bean-name bridge cloud cannot know) uses the starter's
-// chained setters. No Export is needed: the scheduler collects beans of
+// chained setters. No .As[T]() is needed: the scheduler collects beans of
 // exactly this type.
 type tickWork struct{}
 
@@ -92,7 +92,7 @@ func main() {
     // production it comes from starter-lock-{redis,etcd,consul}; here an
     // in-process one stands in.
     ml := lock.NewMemoryLocker()
-    gs.Provide(ml).Name("memory").Export(gs.As[lock.Locker]()).
+    gs.Provide(ml).Name("memory").As[lock.Locker]().
         Destroy(func(l lock.Locker) { _ = ml.Close() })
 
     gs.Run()
@@ -200,7 +200,7 @@ import starter-scheduler
   └─ init: gs.Provide(&Server{}).Name("schedulerServer")
         .Condition(OnProperty("spring.scheduler.enabled").HavingValue("true").MatchIfMissing())
         .Condition(OnBean[Job]())
-        .Export(gs.As[gs.Server]())                                 [starter.go:58-62]
+        .As[gs.Server]()                                 [starter.go:58-62]
 gs.Run()
   ├─ config bind: ${spring.scheduler} → Server.Config (NO expr validation —
   │  see §2.2 asymmetry), plus field injection:

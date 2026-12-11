@@ -60,12 +60,12 @@ type Demo struct {
 }
 
 func init() {
-    demo := gs.Provide(&Demo{}).Export(gs.As[gs.Rooter]())
+    demo := gs.Provide(&Demo{}).As[gs.Rooter]()
 
     // starter-echo is a plain library: export the gs.Server, gated on the
     // address; NewServer receives the Demo bean through the container.
     gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
-        Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.echo.server.addr"))
+        As[gs.Server]().Condition(gs.OnProperty("spring.echo.server.addr"))
 
 // NewServer 从 ${spring.echo.server} 构造 echo server 并挂载路由。
 func NewServer(cfg StarterEcho.Config, demo *Demo) (*StarterEcho.Server, error) {

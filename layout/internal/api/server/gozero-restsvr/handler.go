@@ -17,7 +17,7 @@ func init() {
 	// Register the composed controller as a bean, exported as the
 	// handler.GS_PROJECT_NAMELogic interface as well.
 	gs.Provide(&GS_PROJECT_NAMEController{}).
-		Export(gs.As[handler.GS_PROJECT_NAMELogic]())
+		As[handler.GS_PROJECT_NAMELogic]()
 }
 
 // GS_PROJECT_NAMEController composes the go-zero order and user controllers

@@ -5,10 +5,10 @@
 A [Dubbo-go](https://dubbo.apache.org/en/overview/mannual/golang-sdk/)
 `GreetService` example that speaks the **JSON-RPC 2.0** protocol — HTTP/1.1
 transport with a **JSON** body — wired the Go-Spring way via the reusable **starter-dubbo** library: it
-supplies the `gs.Server` adapter and `gs.Run()` drives the lifecycle; the
-provider builds the server with `StarterDubbo.NewServer`, passing its service
-registration and the registry / metrics / tracing as dubbo-go native options,
-not properties.
+registers one `gs.Server` bean per configured instance and `gs.Run()` drives
+the lifecycle; the provider supplies a `Driver` bean whose `CreateServer`
+registers its services and passes the registry / metrics / tracing as dubbo-go
+native instance options, not properties.
 
 Unlike the Triple sibling in [`../triple`](../triple), this protocol has no
 protobuf IDL and no code generator in dubbo-go v3: services are plain Go
@@ -48,7 +48,7 @@ This is a runnable example, **not** a reusable starter module.
 contrib/dubbo-go/jsonrpc/
 ├── idl/greet.go             # the "IDL": interface name + method-name constants
 ├── idl/gen-code.sh          # no-op — JSON-RPC has no IDL codegen
-├── provider/handler.go      # GreetProvider + NewServer: starter-dubbo server + native registry/metrics/tracing options
+├── provider/handler.go      # GreetProvider + the Driver bean: starter-dubbo server + native registry/metrics/tracing options
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
 ├── provider/conf/app.properties  # provider config (listen address + log file; registry/metrics/tracing are code options)
 ├── consumer/main.go         # builds its own dubbo-go client, discovers the provider via etcd, calls it and asserts, then exits
@@ -96,9 +96,10 @@ are needed. The snippet below is drawn from the provider's file.
 spring.http.server.enabled=false
 
 # The dubbo server only starts when its address is configured.
-spring.dubbo.server.addr=127.0.0.1:20002
-spring.dubbo.server.name=jsonrpc-demo
-spring.dubbo.server.protocol=jsonrpc
+spring.dubbo.api.driver=providerDriver
+spring.dubbo.api.addr=127.0.0.1:20002
+spring.dubbo.api.name=jsonrpc-demo
+spring.dubbo.api.protocol=jsonrpc
 ```
 
 Everything else is a dubbo-go native option in code, not a property: the
@@ -214,7 +215,8 @@ is **bind-mounted read-only** into the Promtail container at `/var/log/app`
 the label selectors shown in the manual steps.
 
 No application code talks to Prometheus, OTel, or Loki directly: metrics and
-tracing are dubbo-go instance options in `NewServer` / `NewConsumer`,
+tracing are dubbo-go instance options (appended by the provider's `Driver`,
+passed by the consumer's `NewConsumer`),
 
 ```go
 dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),

@@ -176,7 +176,7 @@ func (s *BankService) undoRows() int64 {
 }
 
 func main() {
-	svcBean := gs.Provide(newBankService).Export(gs.As[gs.Rooter]())
+	svcBean := gs.Provide(newBankService).As[gs.Rooter]()
 
 	gs.RunSmoke(func() {
 		time.Sleep(time.Millisecond * 500)

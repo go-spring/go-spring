@@ -1,12 +1,12 @@
-// Package gozero_restsvr wires a go-zero REST server into the Go-Spring
-// lifecycle. It exports the gs.Server built by starter-go-zero/rest (a plain
-// library that registers nothing) and mounts the goctl-generated routes on it.
-// The generated types and handlers live under idl/gozero-rest; the starter
-// owns the rest.Server (address under ${spring.go-zero.rest.server}, see
-// conf/app.properties) and drives startup and graceful shutdown.
+// Package gozero-restsvr wires a go-zero REST server into the Go-Spring lifecycle. It
+// provides the Driver bean that assembles the "api" instance and registers the
+// composed controller on it; the framework starter owns the native server and
+// drives startup and graceful shutdown.
+
 package gozero_restsvr
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/zeromicro/go-zero/rest"
@@ -17,18 +17,28 @@ import (
 )
 
 func init() {
-	// The starter is a plain library: it registers nothing. This package
-	// exports the gs.Server itself, gated on the address, and hands the
-	// starter a register function that mounts this service's routes on the
-	// server it creates.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.go-zero.rest.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.go-zero.rest.server.addr"))
+	// The starter registers one server bean per instance under its family
+	// prefix and no service: this package provides the Driver that assembles
+	// the "api" instance. The Driver is a bean, so it injects this service's
+	// controller itself.
+	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterGoZeroREST.Driver {
+		return gozeroRestDriver{ctrl: ctrl}
+	}).Name("gozeroRestDriver").Caller(1)
 }
 
-// NewServer builds the go-zero REST server from ${spring.go-zero.rest.server}
-// and mounts routes on it.
-func NewServer(cfg StarterGoZeroREST.Config, ctrl *GS_PROJECT_NAMEController) (*StarterGoZeroREST.Server, error) {
-	return StarterGoZeroREST.NewServer(cfg, func(svr *rest.Server) { routes(svr, ctrl) })
+// gozeroRestDriver adds this service to the standard assembly.
+type gozeroRestDriver struct {
+	StarterGoZeroREST.DefaultDriver
+	ctrl *GS_PROJECT_NAMEController
+}
+
+func (d gozeroRestDriver) CreateServer(ctx context.Context, name string, c StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
+	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	routes(svr.REST(), d.ctrl)
+	return svr, nil
 }
 
 // routes owns the whole router: middleware first, then routes. The generated

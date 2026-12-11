@@ -22,9 +22,10 @@
 // protected without any opt-in at the call site.
 //
 // The interceptors are also this starter's naming seam: each one builds the
-// RPC's semantic identity (see observe.go) and passes it EXPLICITLY as the
-// operation argument to [chain.Executor.Execute], so the resilience layer inside
-// the executor — the single emitter — names the span, the db.client.* metrics
+// RPC's semantic identity ([operation], defined below) and passes it
+// EXPLICITLY as the operation argument to [chain.Executor.Execute], so the
+// resilience layer inside the executor — the single emitter — names the span,
+// the db.client.* metrics and the access log from it. It emits nothing itself.
 // and the access log from it. It emits nothing itself.
 
 package StarterMilvus
@@ -32,12 +33,15 @@ package StarterMilvus
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 
 	"github.com/milvus-io/milvus-sdk-go/v2/client"
 	"github.com/milvus-io/milvus-sdk-go/v2/merr"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/traffic"
+	"go-spring.org/log"
+	"go.opentelemetry.io/otel/attribute"
 	"google.golang.org/grpc"
 )
 
@@ -287,4 +291,37 @@ func streamGuard(slot *guardSlot) grpc.StreamClientInterceptor {
 		}
 		return streamer(ctx, desc, cc, method, opts...)
 	}
+}
+
+// milvusSystem is the value the family's db.system label carries for this
+// backend — the family's shared vocabulary, not a per-file choice.
+const milvusSystem = "milvus"
+
+// accessTag is the static log tag for the Milvus access log. It is registered
+// here, at package init, because a tag must exist before the framework's first
+// property refresh — see [log.RegisterAppTag].
+var accessTag = log.RegisterAppTag("milvus", "access")
+
+// operation is the semantic identity of one Milvus RPC, derived from the gRPC
+// method the guard interceptor is handed (guard.go). The Milvus SDK is
+// gRPC-based, so the only thing the transport exposes at the guard is the fully
+// qualified method path, e.g. "/milvus.proto.milvus.MilvusService/Search".
+//
+// The operation name is the whole method's last segment ("Search") — a bounded
+// word drawn from the SDK's fixed method set. The collection name and the search
+// expression are NOT available here (caller-supplied arguments, consumed inside
+// the SDK), so nothing unbounded is ever put at risk of becoming a label. The
+// full method path rides in detail under the family's own key, reaching the span
+// and the log but never a label. The family's vocabulary lives in [wire].
+func operation(ctx context.Context, prop traffic.Propagator, method string) chain.Operation {
+	name := method
+	if i := strings.LastIndex(method, "/"); i >= 0 {
+		name = method[i+1:]
+	}
+	o := chain.DBOp(ctx, prop, milvusSystem, name, "")
+	o.Observe.Span.Attrs = append(o.Observe.Span.Attrs, attribute.String("db.method", method))
+	o.Observe.Log.Fields = append(o.Observe.Log.Fields, log.String("db.method", method))
+	o.Observe.Log.QuietSuccess = true
+	o.Observe.Log.Tag = accessTag
+	return o
 }

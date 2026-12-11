@@ -32,28 +32,20 @@ type Server struct {
 	svr  *thrift.TSimpleServer
 }
 
-// NewServer creates a Server from cfg and the application's processor. The
-// processor is the application's hook: it is handed to TSimpleServer as is,
-// so any middleware must already be wrapped around it. Protocol and transport
-// names are validated here, so an unknown value fails at construction instead
-// of at startup.
-func NewServer(cfg Config, proc thrift.TProcessor) (*Server, error) {
-	s := &Server{cfg: cfg, proc: proc}
-	if _, err := s.protocolFactory(); err != nil {
-		return nil, err
-	}
-	if _, err := s.transportFactory(); err != nil {
-		return nil, err
-	}
-	log.Debug(context.Background(), log.TagAppDef, "create thrift server success", func() []log.Field {
-		return []log.Field{
-			log.String("addr", cfg.Addr),
-			log.String("protocol", cfg.Protocol),
-			log.String("transport", cfg.Transport),
-		}
-	})
-	return s, nil
+// NewServer wraps the application's processor and the configured address in a
+// [Server]. It is how a Driver returns what it assembled: Run builds the
+// TSimpleServer from them.
+func NewServer(cfg Config, proc thrift.TProcessor) *Server {
+	return &Server{cfg: cfg, proc: proc}
 }
+
+// Processor returns the processor the server will serve, for a Driver that
+// wraps the one already bound.
+func (s *Server) Processor() thrift.TProcessor { return s.proc }
+
+// SetProcessor binds the processor the server serves, for a Driver that
+// takes the standard assembly and supplies its own (optionally decorated).
+func (s *Server) SetProcessor(proc thrift.TProcessor) { s.proc = proc }
 
 // newTransport builds a server transport honoring the client timeout and,
 // when enabled, TLS.
@@ -124,9 +116,12 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	if err != nil {
 		return err
 	}
+	if s.proc == nil {
+		return errutil.Explain(nil, "thrift: instance on %s has no processor; the Driver must bind one", s.cfg.Addr)
+	}
 	s.svr = thrift.NewTSimpleServer4(s.proc, transport, transFactory, protoFactory)
 	<-sig.TriggerAndWait()
-	log.Info(ctx, log.TagAppDef, "thrift server starting")
+	log.Info(ctx, log.TagAppDef, "thrift server starting", log.String("addr", s.cfg.Addr))
 	if err = s.svr.Serve(); err != nil {
 		log.Error(ctx, log.TagAppDef, err, "thrift server failed")
 		return errutil.Explain(err, "failed to serve on %s", s.cfg.Addr)
@@ -138,7 +133,6 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 // accept loop and waits for in-flight connections; it takes no context, so
 // ctx only tags the shutdown log.
 func (s *Server) Stop(ctx context.Context) error {
-	log.Info(ctx, log.TagAppDef, "thrift server shutting down",
-		log.String("addr", s.cfg.Addr))
+	log.Info(ctx, log.TagAppDef, "thrift server shutting down", log.String("addr", s.cfg.Addr))
 	return s.svr.Stop()
 }

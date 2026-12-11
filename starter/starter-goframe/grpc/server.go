@@ -25,48 +25,30 @@ import (
 	"google.golang.org/grpc"
 )
 
-// ServiceRegister binds a service handler onto the raw *grpc.Server that the
-// grpcx server wraps, typically wrapping the generated
-// xxx.RegisterXxxServiceServer. It keeps Server service-agnostic.
-type ServiceRegister func(s grpc.ServiceRegistrar)
-
-// Server wraps a grpcx.GrpcServer so it satisfies gs.Server. The stock grpcx
-// pattern is a blocking s.Run() in main(); here Go-Spring drives startup and
-// graceful shutdown.
+// Server adapts a goframe gRPC server to the Go-Spring server lifecycle.
 type Server struct {
 	svr  *grpcx.GrpcServer
 	done chan struct{}
 }
 
-// NewServer builds the grpcx server from cfg and binds the service handler
-// onto the underlying *grpc.Server through reg. The server is bare: no
-// interceptors, no registry — grpcx reads the global gsvc registry at
-// construction, so an application that wants etcd registration sets it
-// natively before this is called.
-func NewServer(cfg Config, reg ServiceRegister) (*Server, error) {
-	grpcCfg := grpcx.Server.NewConfig()
-	grpcCfg.Name = cfg.Name
-	grpcCfg.Address = cfg.Addr
-
-	s := grpcx.Server.New(grpcCfg)
-	reg(s.Server)
-
-	log.Debug(context.Background(), log.TagAppDef, "create goframe grpc server success", func() []log.Field {
-		return []log.Field{
-			log.String("name", cfg.Name),
-			log.String("addr", cfg.Addr),
-		}
-	})
-	return &Server{svr: s, done: make(chan struct{})}, nil
+// NewServer wraps an assembled *grpcx.GrpcServer in a [Server]. It is how a
+// Driver returns what it built.
+func NewServer(svr *grpcx.GrpcServer) *Server {
+	return &Server{svr: svr, done: make(chan struct{})}
 }
+
+// GRPC returns the native registrar, for a Driver that registers its services
+// on the standard assembly.
+func (s *Server) GRPC() grpc.ServiceRegistrar { return s.svr.Server }
 
 // Run starts serving once Go-Spring signals readiness. grpcx.Server.Start is
 // non-blocking (it binds the listener and spawns Serve in a goroutine), so Run
 // blocks on done until Stop is called.
 //
-// Note: grpcx.Server.Run installs its own gproc signal handler, which would
-// fight Go-Spring's signal handling. Using Start + park-on-done keeps shutdown
-// owned by the Go-Spring lifecycle.
+// Note: grpcx.Start serves through grpcx.Run, which also installs grpcx's own
+// gproc shutdown handler. That handler coexists with Go-Spring's: both paths
+// call Stop, and grpc.Server.GracefulStop is safe to call more than once, so
+// Go-Spring still decides when shutdown begins.
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
 	log.Info(ctx, log.TagAppDef, "goframe grpc server starting")

@@ -50,20 +50,18 @@ type WSHelloReply struct {
 }
 
 func init() {
-	// starter-kratos/ws registers nothing: the application exports the
-	// server bean, gated on the address like every other gs.Server, and owns
-	// the etcd registrar through the native kratos.Option it passes in.
-	gs.Provide(NewServer,
-		gs.IndexArg(0, gs.TagArg("${spring.kratos.ws.server}")),
-		gs.IndexArg(1, gs.TagArg("${kratos.provider.registry.etcd:=127.0.0.1:2379}")),
-	).Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.kratos.ws.server.addr"))
+	// starter-spring.kratos.ws registers one server bean per ${spring.kratos-ws.<name>} entry and no
+	// service: this package provides the Driver that assembles the "api"
+	// instance and owns the etcd registrar through native kratos.Option values.
+	gs.Provide(newProviderDriver,
+		gs.IndexArg(0, gs.TagArg("${kratos.provider.registry.etcd:=127.0.0.1:2379}")),
+	).Name("providerDriver").Caller(1)
 }
 
-// NewServer builds the kratos-transport WebSocket server from
-// ${spring.kratos.ws.server}, binds the message handler and registers the App
-// into etcd (for parity with the http/grpc siblings; the WS consumer dials
-// directly). An empty registry address means no registration.
-func NewServer(cfg StarterKratosWS.Config, registryAddr string) (*StarterKratosWS.Server, error) {
+// newProviderDriver builds the Driver with the etcd registrar the provider
+// publishes into, so the consumer can discover it; an empty address means no
+// registration.
+func newProviderDriver(registryAddr string) (StarterKratosWS.Driver, error) {
 	var opts []kratos.Option
 	if registryAddr != "" {
 		cli, err := clientv3.New(clientv3.Config{Endpoints: []string{registryAddr}})
@@ -72,7 +70,21 @@ func NewServer(cfg StarterKratosWS.Config, registryAddr string) (*StarterKratosW
 		}
 		opts = append(opts, kratos.Registrar(etcd.New(cli)))
 	}
-	return StarterKratosWS.NewServer(cfg, register, opts...)
+	return providerDriver{opts: opts}, nil
+}
+
+// providerDriver builds the transport server from the entry's config, adds
+// the registrar options and serves it through a kratos.App.
+type providerDriver struct {
+	opts []kratos.Option
+}
+
+func (d providerDriver) CreateServer(_ context.Context, _ string, c StarterKratosWS.Config) (*StarterKratosWS.Server, error) {
+	srv := kws.NewServer(c.ServerOptions()...)
+	if err := register(srv); err != nil {
+		return nil, err
+	}
+	return StarterKratosWS.NewServer(c, srv, kratos.New(append([]kratos.Option{kratos.Name(c.Name), kratos.Server(srv)}, d.opts...)...)), nil
 }
 
 // register binds WSHelloMessageType to a handler on the kratos-transport WS

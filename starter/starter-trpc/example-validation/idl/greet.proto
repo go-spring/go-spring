@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package trpc.helloworld.greet;
+
+import "validate/validate.proto";
+
+option go_package = "go-spring.org/starter-trpc/example-validation/idl;greet";
+
+message GreetRequest {
+  // The rules live in the IDL next to the field they constrain; protoc-gen-validate
+  // turns them into a Validate method the validation filter calls.
+  string name = 1 [(validate.rules).string = {min_len: 1, max_len: 20}];
+  int32 age = 2 [(validate.rules).int32 = {gte: 0, lte: 150}];
+}
+
+message GreetResponse {
+  string greeting = 1;
+}
+
+service GreetService {
+  rpc Greet(GreetRequest) returns (GreetResponse);
+}

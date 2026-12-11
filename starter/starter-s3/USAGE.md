@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `driver.go`, `client.go`,
-`observe.go`, `health.go`, `s3_test.go`) and the runnable [example/](example/)
+`s3_test.go`) and the runnable [example/](example/)
 (smoke-verified against MinIO via docker-compose). **Object-storage operation semantics
 (bucket/object APIs, retention, versioning) are [minio-go's documentation](https://github.com/minio/minio-go)**
 — everything below is go-spring's increment: configuration, wiring, opt-in fail-fast startup,
@@ -82,7 +82,7 @@ type Service struct {
 }
 
 func init() {
-    gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+    gs.Provide(&Service{}).As[gs.Rooter]()
 }
 
 // Put demonstrates one upload; the declaration/resilience transport sits inside
@@ -146,8 +146,8 @@ mc ls local/go-spring-example                              # via the compose net
 
 ```
 import starter-s3
-  └─ init(): gs.Provide(DefaultDriver) under gs.OnMissingBean[Driver] — the DEFAULT
-        Driver bean a company Driver bean overrides
+  └─ init(): gs.Provide(DefaultDriver), unconditional — the bundled Driver
+        bean, never overridden; an application Driver bean coexists with it
      gs.Module(gs.OnProperty("spring.s3"), ...) — a Module (not gs.Group) so each
         instance's *Client can be PAIRED with a health.Indicator under the same name
 
@@ -157,13 +157,15 @@ gs.Run()
   ├─ per instance:
   │    ├─ r.Provide(newClient, IndexArg(1, ValueArg(c)), IndexArg(2, TagArg(c.Driver)))
   │    │      .Name(name).Destroy((*Client).Destroy).Caller(1)
-  │    ├─ r.Provide(health indicator).Name("s3:"+name).Export(health.Indicator)
+  │    ├─ r.Provide(health indicator).Name("s3:"+name).As[health.Indicator]()
   │    │      — .Name is what keeps multi-instance (Name,Type) keys unique
-  │    ├─ newClient: the Driver bean (required — always present: the company's, or
-  │    │      the bundled DefaultDriver; several coexist → the entry selects one by name:
-  │    │      spring.s3.<name>.driver = <bean-name>; empty is the by-type default,
-  │    │      naming a missing bean fails startup)
-  │    │      → d.CreateClient(cfg, runtime):
+  │    ├─ newClient: the Driver bean (required — always present; the entry selects
+  │    │      it by name: spring.s3.<name>.driver = <bean-name>; empty means the
+  │    │      single Driver bean in the container, fine only while the bundled
+  │    │      DefaultDriver is the only one; an application Driver must be named
+  │    │      and selected explicitly, else boot fails as ambiguous; naming a
+  │    │      missing bean fails startup)
+  │    │      → d.CreateClient(ctx, name, cfg, runtime):
   │    │        static creds + region + bucket-lookup + a dynamicTransport over the
   │    │        connection pool (NewTransport, from the entry's pool block) inside minio.Options
   │    │      → NewClient builds the *Client wrapper: identity, exec =
@@ -202,7 +204,7 @@ runtime's pool observer).
 1. `Client.PutObject` is the raw `*minio.Client`'s method (promoted), which signs the request (SigV4
    static credentials) and issues the HTTP request through the configured transport — the
    swapped-in resilience transport.
-2. Resilience round-tripper (observe.go/client.go): it builds the request's identity through
+2. Resilience round-tripper (client.go): it builds the request's identity through
    `operation` — `db.system=s3`, `db.operation=PUT` (bounded, becomes a metric label), and
    `db.statement=/bucket/key` (per-call detail) with span name `"PUT /bucket/key"` — and
    passes it explicitly to the executor at `Execute` entry, so the emitted call covers every
@@ -227,9 +229,9 @@ runtime's pool observer).
 
 `Client.Probe` (client.go) probes with `ListBuckets` — it verifies both endpoint
 reachability **and** that the credential pair is accepted. It is the single liveness
-implementation: the startup probe in `newClient` and the `NewClientHealth` indicator
-(health.go) both call it. `NewClientHealth` registers per instance under `s3:<name>` and
-exports a `health.Indicator`, so an app importing starter-actuator gets S3 readiness folded
+implementation: the startup probe in `newClient` and the health indicator both call it.
+The indicator is registered per instance in `starter.go` under `s3:<name>` as a
+`health.Indicator`, so an app importing starter-actuator gets S3 readiness folded
 into `/readiness` with no extra wiring. The probe does NOT run the governed executor: the
 `DynamicTransport` routes a probe-marked ctx straight to the connection pool, and the mark
 is unexported so application code cannot claim that road — a tight limiter, an open breaker
@@ -244,7 +246,7 @@ Prefix `spring.s3.<name>.*` for the ctor-bound `Config` keys (config.go).
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `driver` | string | — | Names the `Driver` bean that assembles the client. Empty means the container's default Driver bean: the bundled `DefaultDriver` unless the application provides its own (OnMissingBean). | Naming a missing bean → startup error. |
+| `driver` | string | — | Names the `Driver` bean that assembles the client. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Naming a missing bean → startup error. |
 | `endpoint` | string | — | **Required** (`expr:"$ != ''"`). `host:port` without scheme. | Missing/empty → bind-time validation error at startup. |
 | `access-key-id` | string | — | **Required**; static SigV4 credential. | Missing → startup error; wrong → error on first use (or the ListBuckets probe rejects boot when `ping=true`). |
 | `secret-access-key` | string | — | **Required**; static SigV4 credential. | Same as above. |
@@ -335,13 +337,13 @@ per round-trip, not per stream: uploads with large bodies may re-send the body.
 | "Watch out" entries | 5 |
 
 Design suspects (for the audit ledger; first two carried over from the previous edition):
-- Client assembly is a `Driver` container bean (the bundled DefaultDriver under
-  OnMissingBean, a company bean overrides it; an entry selects one by name through `driver`);
+- Client assembly is a `Driver` container bean (the bundled DefaultDriver registered
+  unconditionally, a company bean coexists with it; an entry selects one by name through `driver`);
   the dynamicTransport handshake between driver and wrapper is implicit.
 - `bucket-lookup` accepts both "virtual-host" and "dns" aliases for one mode — mild config
   surface redundancy.
 - NEW: service label is `s3:<endpoint>` only — two instances on one endpoint (like the
   example's `a`/`b`) share one resilience scope; no per-instance disambiguation.
 - The health probe and the fail-fast probe are the same ListBuckets call, now defined once in
-  `Client.Probe`; `NewClientHealth` and the `newClient` startup probe both delegate to it,
+  `Client.Probe`; the health indicator and the `newClient` startup probe both delegate to it,
   and the probe's exemption lives in one place, `DynamicTransport.RoundTrip`.

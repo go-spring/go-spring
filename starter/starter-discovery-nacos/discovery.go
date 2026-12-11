@@ -16,8 +16,8 @@
 
 // This file is the CONSUMER half of Nacos service discovery: the
 // cloud/discovery Discovery backend serving snapshots of instances from Nacos
-// naming. It is derived from the ${spring.discovery.nacos} center (starter.go)
-// under the fixed label "nacos" — there is no separate discovery config block;
+// naming. It is derived from the ${spring.discovery} center (starter.go)
+// under the fixed label "nacos" — there is no separate discovery config entry;
 // read and write share the center's namespace/group/cluster, so they can never
 // diverge. Freshness is internal: the first Resolve of a service subscribes to
 // Nacos pushes that keep the cached snapshot current, so later calls are
@@ -47,7 +47,7 @@ type nacosDiscovery struct {
 	group   string
 	cluster string
 
-	// obs is the block's observability layer; it carries the identity (system,
+	// obs is the entry's observability layer; it carries the identity (system,
 	// center) every reported sync and log line is labelled with.
 	obs discovery.Observer
 
@@ -63,7 +63,7 @@ type nacosEntry struct {
 	seeded bool
 }
 
-// newNacosDiscovery returns the read side of one block, backed by client. The
+// newNacosDiscovery returns the read side of one entry, backed by client. The
 // cache map is created here: a caller that builds the struct literally leaves
 // it nil and panics on the first Resolve.
 func newNacosDiscovery(client namingClient, group, cluster string, obs discovery.Observer) *nacosDiscovery {

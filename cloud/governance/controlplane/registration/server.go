@@ -30,7 +30,7 @@ import (
 // lifecycle across every configured discovery center. The backend starters
 // (starter-discovery-etcd, starter-discovery-consul, starter-discovery-nacos,
 // starter-discovery-zookeeper) each contribute one [discovery.Registry] per configured
-// ${spring.discovery.<backend>.<name>} block; [Server] collects them all and
+// spring.discovery.<name>.backend=<impl> entry; [Server] collects them all and
 // drives them in lockstep — registered everywhere once the app is ready,
 // deregistered everywhere as shutdown begins, weight changes broadcast to all.
 // A backend missing from one center would split consumers' views, so any
@@ -52,9 +52,9 @@ var (
 // of the Go-Spring server lifecycle. Its exported fields are populated by the
 // container.
 type Server struct {
-	// Config is the instance identity, bound from ${spring.discovery} and
+	// Config is the instance identity, bound from ${spring.registration} and
 	// shared by every center.
-	Config RegistrationConfig `value:"${spring.discovery}"`
+	Config RegistrationConfig `value:"${spring.registration}"`
 
 	// Registries collects every backend's discovery bean — one per configured
 	// discovery-center block, across all backends.
@@ -72,10 +72,10 @@ func NewServer() *Server { return &Server{} }
 // misconfiguration fails startup rather than surfacing later.
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	if s.Config.ServiceName == "" || s.Config.Addr == "" {
-		return errutil.Explain(nil, "discovery: ${spring.discovery.service-name} and ${spring.discovery.addr} are required")
+		return errutil.Explain(nil, "discovery: ${spring.registration.service-name} and ${spring.registration.addr} are required")
 	}
 	if len(s.Registries) == 0 {
-		return errutil.Explain(nil, "discovery: ${spring.discovery.service-name} is set but no discovery center is configured (e.g. ${spring.discovery.etcd.<name>.endpoints})")
+		return errutil.Explain(nil, "discovery: ${spring.registration.service-name} is set but no discovery center is configured (e.g. ${spring.discovery.<name>.backend=etcd with its endpoints)")
 	}
 	s.inst = discovery.Instance{
 		ServiceName: s.Config.ServiceName,
@@ -170,12 +170,16 @@ func instanceFields(inst discovery.Instance) []log.Field {
 	}
 }
 
-// RegistrationConfig binds the instance identity under ${spring.discovery}.
+// RegistrationConfig binds the instance identity under ${spring.registration}.
 // These fields describe the instance itself and are shared by every registry
 // backend this process registers into: configuring multiple centers
-// (spring.discovery.etcd.*, spring.discovery.zookeeper.*, ...) fans ONE
+// (spring.discovery.<name>.backend=etcd, =zookeeper, ...) fans ONE
 // publication out to all of them — same service name, same address, same
 // weight everywhere.
+//
+// The identity has its own table: ${spring.discovery} is the capability's
+// instance table (one entry per configured center, claimed by its `backend`),
+// and every direct child of it is read as an entry.
 type RegistrationConfig struct {
 	// ServiceName is the service this instance belongs to. Its presence is the
 	// registration intent signal: set means this process publishes itself into

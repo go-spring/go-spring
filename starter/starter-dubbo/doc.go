@@ -14,30 +14,39 @@
  * limitations under the License.
  */
 
-// Package StarterDubbo adapts a dubbo-go server to the Go-Spring server
-// lifecycle: [NewServer] builds the dubbo-go instance with the protocol bound
-// to the configured address, applies the application's [ServiceRegister] and
-// wraps it in a [Server] that serves on the readiness signal and stops with
-// the container.
+// Package StarterDubbo registers dubbo servers as Go-Spring starter beans. Each
+// "${spring.dubbo.<name>}" entry becomes one [Server] bean exported as a
+// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
 //
-// It is a COMPONENT, not a leaf starter: it declares no init(), registers no
-// bean and ships no registry, consumer, metrics, tracing, logger bridge or
-// governance. Importing it is inert. The application owns service
-// registration and every dubbo-go option (registry, shutdown, metrics, ...) it
-// passes to [NewServer], and exports the server itself:
+// The starter registers no service and installs no interceptor or middleware:
+// assembly is the Driver's job. The bundled [DefaultDriver] is the standard
+// assembly — a dubbo-go instance named by [Config.Name] with one protocol bound to Addr, and its server — and an application customizes it by providing its own
+// Driver bean:
 //
-//	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.dubbo.server}"))).
-//		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.dubbo.server.addr"))
-//
-//	func NewServer(cfg StarterDubbo.Config) (*StarterDubbo.Server, error) {
-//		return StarterDubbo.NewServer(cfg, register,
-//			dubbo.WithRegistry(registry.WithNacos(), registry.WithAddress("127.0.0.1:8848")))
+//	type apiDriver struct {
+//		StarterDubbo.DefaultDriver
 //	}
 //
-//	func register(svr *server.Server) error {
-//		return greet.RegisterGreetServiceHandler(svr, &GreetProvider{})
+//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterDubbo.Config) (*StarterDubbo.Server, error) {
+//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
+//		}
+//		return svr, greet.RegisterGreetServiceHandler(svr.Dubbo(), &GreetProvider{})
 //	}
 //
-// Do not add registries, filters or policies here: they mean something only
-// to the application that configures them.
+//	func init() {
+//		gs.Provide(func() StarterDubbo.Driver { return apiDriver{} }).Name("dubboApiDriver")
+//	}
+//
+// with spring.dubbo.<name>.driver=<bean-name> selecting it for that instance.
+//
+// Do not add interceptors or policy here: recovery, tracing, metrics, access
+// logs, health and governance belong to the application that means them.
+//
+// Only one server can serve per process: dubbo-go keys service definitions in
+// process-global maps and exports its internal health and reflection services
+// without a per-instance discriminator, so a second served entry fails with
+// "service already defined". The starter still creates one bean per entry; the
+// process should configure one served entry.
 package StarterDubbo

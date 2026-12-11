@@ -1,6 +1,6 @@
 module go-spring.org/starter-config-vault
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/hashicorp/vault/api v1.16.0

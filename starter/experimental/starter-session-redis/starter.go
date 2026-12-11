@@ -16,7 +16,7 @@
 
 // Package StarterSessionRedis contributes Redis-backed
 // [session.SessionStore] beans to a Go-Spring application. Blank-importing this
-// package registers one Store per entry under spring.session.redis.<name>; each
+// package registers one Store per spring.session.<name>.backend=redis entry; each
 // Store reuses the family *gredis.Client bean named by its `client` field
 // (provided by a redis starter, starter-redigo, under
 // spring.redis.<client>).
@@ -27,12 +27,11 @@
 // the session backend from Redis to any other distributed store is therefore a
 // blank-import swap — no business code changes.
 //
-// The Store bean is named "<impl>.<name>" — here "redis.<name>", the config
-// instance's name qualified by this backend — because session.SessionStore is a
-// replaceable seam that more than one session backend can contribute. A bare
-// instance name would let this backend and a second one register the same
-// (name, session.SessionStore) pair and fail the container's start-up
-// duplicate check. See starter/DESIGN.md §2.2.
+// The Store bean is named by the instance alone. session.SessionStore is a
+// replaceable seam that more than one session backend contributes to, and the
+// instances of all of them share the spring.session table: one name is one
+// entry, so two backends can never register the same (name,
+// session.SessionStore) pair. See starter/DESIGN.md §2.2.
 //
 // It is exported as session.SessionStore, so an application injects it by
 // interface and hands it to a session.Manager to serve shared, cross-replica
@@ -60,19 +59,25 @@ func init() {
 	// Component declares what this starter contributes.
 	starter.Component("session-redis",
 		starter.Kind("session"),
-		starter.Claims("${spring.session.redis}", ""),
+		starter.Claims("${spring.session}", "redis"),
 		starter.Config[Config](),
 	)
-	// The prefix names the implementation, so no `backend` discriminator is
-	// needed: every entry under the prefix is an instance.
-	gs.Module(gs.OnProperty("spring.session.redis"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.session.redis}", func(name string, c Config) error {
+	// Register one store per instance whose `backend` names this starter.
+	// conf.BindByBackend binds only the claimed entries, so another backend's
+	// entry is never validated against this schema. The bean is named by the
+	// instance alone, so application wiring never mentions the backend.
+	gs.Module(gs.OnProperty("spring.session"), func(r gs.BeanProvider, p flatten.Storage) error {
+		claimed, err := conf.BindByBackend[Config](p, "${spring.session}", "redis")
+		if err != nil {
+			return err
+		}
+		for name, c := range claimed {
 			// Fail fast: silently defaulting to some arbitrary *gredis.Client
 			// would hide a misconfiguration that only surfaces on the first
 			// session read/write, potentially in production.
 			if c.Client == "" {
 				return errutil.Explain(nil, "session-redis: instance %q missing required property %q",
-					name, "spring.session.redis."+name+".client")
+					name, "spring.session."+name+".client")
 			}
 			log.Debug(context.Background(), log.TagAppDef, "creating session store", func() []log.Field {
 				return []log.Field{
@@ -84,15 +89,10 @@ func init() {
 			// TagArg injects the *gredis.Client bean by name — this is the seam
 			// that ties the store to a specific redis instance.
 			r.Provide(newStore, gs.ValueArg(c), gs.TagArg(c.Client)).
-				Name(beanQualifier + "." + name).
-				Export(gs.As[session.SessionStore]()).
+				Name(name).
+				As[session.SessionStore]().
 				Caller(1)
-			return nil
-		})
+		}
+		return nil
 	})
 }
-
-// beanQualifier names this backend inside the session.SessionStore seam: a
-// store's bean is "<beanQualifier>.<config name>", matching the gorm and
-// registry families' <impl>.<name> shape (starter/DESIGN.md §2.2).
-const beanQualifier = "redis"

@@ -158,7 +158,7 @@ import starter-redigo + starter-ratelimit-redis
              ├─ Config.Client is required (value tag + expr) — boot error names it
              └─ Provide func(client gs.Lazy[*gredis.Client]) (ratelimit.Provider, error)
                   (gs.TagArg(c.Client); the interface return type IS the bean type —
-                   no Export is needed)
+                   no .As[T]() is needed)
 
 gs.Run()
   ├─ this store contributes the `redis:token-bucket` kind (bean of the same name)

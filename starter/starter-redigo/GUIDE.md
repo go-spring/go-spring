@@ -33,7 +33,7 @@
 |---|---|---|
 | **`Pool`** | 治理连接池 bean | 你注入的就是它。`Get()` 交出虚拟 `*Conn`（每条命令走 用户拦截器→声明→resilience→每轮寻址→取连接 的完整链）；`Stats()` 报实时账目，`Close()` 一并拆掉连接池与 executor。每个 `${spring.redis.<name>}` 条目产出一个 `*Pool` bean，名字是 `<name>`。 |
 | **`Conn`** | `redis.Conn` 的插桩包装 | `pool.Get()` 拿到的连接其实是 `*Conn`。它对每条命令（`Do` / `DoContext` / `DoWithTimeout`）自动套上 trace span、metric、访问日志，并在开启 resilience 时套上执行器。**对调用方完全透明**——你照常用 redigo 的 `conn.Do(...)`，插桩在背后发生。 |
-| **`Driver`** | 创建连接池的扩展接口 | 默认实现 `DefaultDriver` 以 `OnMissingBean` 注册，满足绝大多数场景。需要自定义拨号逻辑（公司内部寻址、特殊鉴权、代理…）时实现它并作为 Driver bean 提供以覆盖默认，详见[第七节](#七扩展自定义-driver)。 |
+| **`Driver`** | 创建连接池的扩展接口 | 默认实现 `DefaultDriver` 无条件注册，满足绝大多数场景。需要自定义拨号逻辑（公司内部寻址、特殊鉴权、代理…）时实现它、作为**具名** Driver bean 提供并在实例上用 `driver` 键选用（内置实现不会被覆盖），详见[第七节](#七扩展自定义-driver)。 |
 
 ---
 
@@ -45,7 +45,7 @@
 import _ "go-spring.org/starter-redigo"
 ```
 
-`init()` 会在导入时完成所有注册。[自定义 Driver](#七扩展自定义-driver) 走可选容器 bean，不需要非空导入。
+`init()` 会在导入时完成所有注册。[自定义 Driver](#七扩展自定义-driver) 走具名容器 bean，不需要非空导入。
 
 ### 2. 配置一个实例
 
@@ -119,8 +119,8 @@ n, err := redis.Int(conn.Do("INCR", "counter")) // INCR
 |---|---|---|
 | `service-name` | _空_ | 填了就走[服务发现](#十服务发现)，`addr` 被忽略。 |
 | `scheme` | _空_ | 发现时按传输 scheme 过滤（如 `tls`）。仅 `service-name` 非空时有效。 |
-| `discovery` | — | 选哪个已注册的 discovery 后端。仅 `service-name` 非空时有效；未配置即无后端。 |
-| `driver` | `DefaultDriver` | 选哪个[ Driver](#七扩展自定义-driver)。 |
+| `discovery` | — | 选哪个 discovery bean，值为 `spring.discovery.<name>` 下注册中心条目的名字（如 `main`）。仅 `service-name` 非空时有效；未配置即无后端。 |
+| `driver` | _空_ | 选哪个[Driver](#七扩展自定义-driver) bean（按名）。留空 = 容器中唯一的 Driver bean，仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 Driver 后必须写明。 |
 | `ping` | `false` | 启动期 `HealthCheck` 拨一条连接 `PING`，地址错/不可达时启动即失败（fail-fast），而非等到首次请求。redigo 池是惰性拨号的，建议生产打开。 |
 
 > **resilience 是全局键**（`resilience.*`，见[第五节](#五resilience限流--熔断--重试--超时)）。声明层内置无条件（未装 starter-otel 时空操作）；health 可按实例关闭，见[第九节](#九关闭内置功能)（`health`）。
@@ -216,7 +216,7 @@ TracerProvider/MeterProvider（`spring.observability.*` 管理 exporter、采样
 
 ```go
 type Driver interface {
-    CreateClient(ctx context.Context, c Config, center *governance.Runtime) (*Pool, error)
+    CreateClient(ctx context.Context, name string, c Config, center *governance.Runtime) (*Pool, error)
 }
 ```
 
@@ -226,14 +226,19 @@ type Driver interface {
 import StarterRedigo "go-spring.org/starter-redigo"
 
 func init() {
-    // 可选容器 bean：构造函数返回 Driver 接口即可
-    gs.Provide(func() StarterRedigo.Driver { return MyDriver{} })
+    // 容器 bean：构造函数返回 Driver 接口即可，必须命名
+    gs.Provide(func() StarterRedigo.Driver { return MyDriver{} }).Name("corp")
 }
 ```
 
-启动器默认把内置 `DefaultDriver` 注册为 Driver bean（`OnMissingBean`），用户自己提供 Driver bean 时
-覆盖它；存在多个 Driver bean 时，实例可按名指定：`spring.redis.<name>.driver = <bean 名>`
-（留空 = 按类型注入默认 bean；指定的 bean 不存在则启动失败）。
+```properties
+spring.redis.<name>.driver=corp
+```
+
+启动器无条件注册内置 `DefaultDriver`，用户自己的 Driver bean 与它并存、不覆盖它。模块注册实现，
+配置决定用哪一个：每个实例用 `spring.redis.<name>.driver = <bean 名>` 选择 Driver。留空表示容器中
+唯一的 Driver bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 Driver 之后，留空即启动
+报错（两个候选），须给 bean 命名并在每个要经它构建的实例上写 `driver`。指定的 bean 不存在则启动失败。
 
 ### teardown（关闭语义）
 
@@ -251,7 +256,7 @@ func init() {
 ```go
 type MyDriver struct{}
 
-func (MyDriver) CreateClient(ctx context.Context, c StarterRedigo.Config, center *governance.Runtime) (*StarterRedigo.Pool, error) {
+func (MyDriver) CreateClient(ctx context.Context, name string, c StarterRedigo.Config, center *governance.Runtime) (*StarterRedigo.Pool, error) {
     // 复用标准装配，再按需定制（如 Use）；center 在 NewPool 内部应用。
     return StarterRedigo.NewPool(ctx, c, center)
 }
@@ -330,7 +335,7 @@ spring.redis.softcache.health=false
 ```properties
 spring.redis.cache.backend=redigo
 spring.redis.cache.service-name=redis-cluster
-spring.redis.cache.discovery=nacos.default   # 可选，选已注册的 discovery 后端；未配置即无后端
+spring.redis.cache.discovery=main   # 可选，discovery bean 名，即 spring.discovery.<name> 的 <name>；未配置即无后端
 spring.redis.cache.scheme=tls          # 可选，按 scheme 过滤端点
 spring.redis.cache.conn-max-lifetime=30s  # 建议调短，平滑切址
 ```
@@ -342,7 +347,7 @@ spring.redis.cache.conn-max-lifetime=30s  # 建议调短，平滑切址
 - loader 无资源、无 `Stop`——`Pool.Close` 只需关 resilience executor + 底层 redis 池，无需停任何 watch（`pool.go:150-152`）。
 - **mesh 模式**（`GS_MESH_MODE=on`）下，发现被整个跳过——sidecar 接管发现+LB，池直接拨配置的 `addr`（服务的稳定 mesh 地址）。
 
-注册一个 discovery 后端的示例见 [example/discovery.go](example/discovery.go)。
+注册 discovery bean 的示例（一个名为 `default` 的静态后端，客户端写 `discovery=default`）见 [example/discovery.go](example/discovery.go)。
 
 ---
 

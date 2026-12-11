@@ -18,13 +18,11 @@ package StarterDubbo
 
 import (
 	"context"
-	"errors"
 	"net"
 	"sync"
 	"testing"
 	"time"
 
-	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -48,25 +46,13 @@ func freeAddr(t *testing.T) string {
 	return addr
 }
 
-// noopRegister is the ServiceRegister of a server that exports no service.
-func noopRegister(*server.Server) error { return nil }
-
 // TestNewServerAddrRejected: every malformed address fails at construction,
 // naming the addr key.
 func TestNewServerAddrRejected(t *testing.T) {
 	for _, addr := range []string{"", "127.0.0.1", "127.0.0.1:0", "127.0.0.1:70000", "127.0.0.1:http"} {
-		_, err := NewServer(Config{Addr: addr}, noopRegister)
+		_, err := DefaultDriver{}.CreateServer(context.Background(), "api", Config{Addr: addr})
 		assert.Error(t, err).Matches("addr")
 	}
-}
-
-// TestNewServerRegisterError: a failing ServiceRegister fails construction
-// instead of leaving a server that exports nothing.
-func TestNewServerRegisterError(t *testing.T) {
-	_, err := NewServer(Config{Addr: "127.0.0.1:20000"}, func(*server.Server) error {
-		return errors.New("boom")
-	})
-	assert.Error(t, err).Matches("register service")
 }
 
 // TestServerRunStop verifies the lifecycle skeleton: Serve listens on the
@@ -75,7 +61,7 @@ func TestNewServerRegisterError(t *testing.T) {
 // which owns a generated stub.
 func TestServerRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer(Config{Addr: addr}, noopRegister)
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
 	assert.That(t, err).Nil()
 
 	ctx, cancel := context.WithCancel(context.Background())

@@ -81,8 +81,9 @@ See [example/README.md](example/README.md) for the list, and
 
 * **Supports multiple BigCache instances**: Every `spring.bigcache.<name>` entry creates one instance; reference it by name in your project.
 * **Support BigCache extensions**: You can extend BigCache creation by implementing the `Driver` interface.
-  When several Driver beans coexist, an instance selects one by name: `spring.bigcache.<name>.driver = <bean-name>`
-  (empty = the single Driver bean by type; naming a missing bean fails startup).
+  Name your Driver bean (`gs.Provide(...).Name("corp")`) and select it per instance:
+  `spring.bigcache.<name>.driver = <bean-name>` (empty = the single `Driver` bean in the container,
+  valid only while the bundled `DefaultDriver` is the only one; naming a missing bean fails startup).
 * **Observability**: Get/Set/Delete emit a `get`/`set`/`delete` span and the `bigcache.operation.total`
   counter and `bigcache.operation.duration` histogram, labelled `operation` × `status` × `instance`.
   The key rides the span as `bigcache.key`, never a metric label.

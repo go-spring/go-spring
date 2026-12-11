@@ -132,11 +132,11 @@ type UserController struct {
 
 func init() {
 	gs.Provide(&UserController{})
-	gs.Provide(NewUserServiceImpl).Export(gs.As[UserService]())
+	gs.Provide(NewUserServiceImpl).As[UserService]()
 }
 ```
 
-上面的代码中，`UserController` 依赖的是 `UserService` 接口，而实际注册的是 `*UserServiceImpl`。我们通过 `.Export(gs.As[UserService]())` 表示这个实现可以按 `UserService` 接口参与装配。
+上面的代码中，`UserController` 依赖的是 `UserService` 接口，而实际注册的是 `*UserServiceImpl`。我们通过 `.As[UserService]()` 表示这个实现可以按 `UserService` 接口参与装配。
 
 如果一个 Bean 需要承担多个角色，也可以导出多个接口。
 

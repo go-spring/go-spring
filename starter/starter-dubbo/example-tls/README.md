@@ -1,0 +1,106 @@
+# starter-dubbo TLS Example
+
+One Triple service served over mutual TLS. The certificates are generated at startup, so the
+example commits no private key and never expires.
+
+[English](README.md) | [中文](README_CN.md)
+
+## What it teaches
+
+**1. TLS is an instance option, not a starter key.** The starter's `Config` only names the address
+and protocol, so the Driver supplies `dubbo.WithTLS` when it builds the instance — the REPLACE
+driver shape:
+
+```go
+opts, _ := c.InstanceOptions()
+opts = append(opts, dubbo.WithTLS(
+    tls.WithCACertFile("certs/ca.crt"),   // enables mTLS on the server
+    tls.WithCertFile("certs/server.crt"),
+    tls.WithKeyFile("certs/server.key"),
+    tls.WithServerName("localhost"),
+))
+ins, _ := dubbo.NewInstance(opts...)
+```
+
+**2. `WithCACertFile` means different things on the two sides.**
+
+| Side | Option | Meaning |
+| --- | --- | --- |
+| server | `WithCACertFile` | the CA that signed **client** certificates; set, it turns on mTLS |
+| server | `WithCertFile` / `WithKeyFile` | the server's own pair |
+| client | `WithCACertFile` | the CA that signed the **server** certificate |
+| client | `WithCertFile` / `WithKeyFile` | the client's own pair, presented when the server asks |
+| client | `WithServerName` | the name checked against the server certificate's SANs |
+
+**3. One-way TLS is the same configuration with one field removed**: drop the server's
+`WithCACertFile` and the server stops asking for a client certificate; drop the client's pair and
+the client presents none.
+
+**4. The certificates are generated, not committed.** `certs.go` builds a CA, a server pair for
+`localhost` / `127.0.0.1` and a client pair, and writes them under `certs/` (gitignored) before
+`gs.RunSmoke` starts the application. Nothing in the example is a fixed secret.
+
+## What the self-test asserts
+
+- a client that presents the client pair and verifies the server against the CA succeeds over
+  mutual TLS;
+- a client that keeps the CA but presents no client certificate is rejected in the handshake
+  (`tls: certificate required`).
+
+The two clients are separate, so the second never reuses the first one's verified connection.
+
+## Layout
+
+- `idl/proto`: the generated Triple service
+- `certs.go`: the certificate authority and the two leaf pairs
+- `main.go`: the TLS driver, the handler and the self-test
+- `conf/app.properties`: the instance entry
+
+## Configuration
+
+`conf/app.properties`:
+
+```properties
+spring.http.server.enabled=false
+
+spring.dubbo.tls.driver=dubboTLSDriver
+spring.dubbo.tls.addr=127.0.0.1:20002
+spring.dubbo.tls.name=greeter-tls
+```
+
+## Manual Testing
+
+Terminal 1, start the service and keep it running:
+```bash
+cd starter/starter-dubbo/example-tls
+go run . -manual
+```
+
+Terminal 2, call it with a mutually-authenticated client:
+```go
+cli, _ := client.NewClient(
+    client.WithClientURL("127.0.0.1:20002"),
+    client.WithClientTLSOption(
+        tls.WithCACertFile("certs/ca.crt"),
+        tls.WithCertFile("certs/client.crt"),
+        tls.WithKeyFile("certs/client.key"),
+        tls.WithServerName("localhost"),
+    ),
+)
+svc, _ := greet.NewGreetService(cli)
+resp, _ := svc.Greet(ctx, &greet.GreetRequest{Name: "Go-Spring"})
+// -> "Hello over mutual TLS from tls, Go-Spring!"
+```
+
+Press Ctrl+C to stop the service after verification.
+
+## Smoke Test
+
+```bash
+./check.sh
+```
+
+`check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
+both directions above with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh` requires that
+marker, then verifies that port 20002 no longer accepts connections after the graceful exit. Exit
+code 0 means pass. No external service is needed.

@@ -29,16 +29,16 @@ func TestManager_LookupByName(t *testing.T) {
 	etcd := NewStaticDiscovery(Endpoint{Addr: "10.0.0.1:2379"})
 	nacos := NewStaticDiscovery(Endpoint{Addr: "10.0.0.2:8848"})
 	m := NewManager(map[string]Discovery{
-		"etcd.main":  etcd,
-		"nacos.main": nacos,
+		"etcd":  etcd,
+		"nacos": nacos,
 	})
 
 	for _, tc := range []struct {
 		name string
 		want Discovery
 	}{
-		{"etcd.main", etcd},
-		{"nacos.main", nacos},
+		{"etcd", etcd},
+		{"nacos", nacos},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, ok := m.Get(tc.name)
@@ -47,7 +47,7 @@ func TestManager_LookupByName(t *testing.T) {
 		})
 	}
 
-	got, ok := m.Get("zookeeper.main")
+	got, ok := m.Get("zookeeper")
 	assert.That(t, ok).False()
 	assert.That(t, got).Nil()
 }
@@ -57,16 +57,16 @@ func TestManager_LookupByName(t *testing.T) {
 // hands out a copy instead of the Manager's own storage.
 func TestManager_NamesSorted(t *testing.T) {
 	m := NewManager(map[string]Discovery{
-		"nacos.main":     NewStaticDiscovery(),
-		"etcd.main":      NewStaticDiscovery(),
-		"consul.default": NewStaticDiscovery(),
+		"nacos":  NewStaticDiscovery(),
+		"etcd":   NewStaticDiscovery(),
+		"consul": NewStaticDiscovery(),
 	})
 
 	names := m.Names()
-	assert.That(t, names).Equal([]string{"consul.default", "etcd.main", "nacos.main"})
+	assert.That(t, names).Equal([]string{"consul", "etcd", "nacos"})
 
 	names[0] = "mutated"
-	assert.That(t, m.Names()[0]).Equal("consul.default")
+	assert.That(t, m.Names()[0]).Equal("consul")
 }
 
 // TestManager_EmptyIsAMiss pins the no-backend case: a Manager over a nil map
@@ -74,7 +74,7 @@ func TestManager_NamesSorted(t *testing.T) {
 func TestManager_EmptyIsAMiss(t *testing.T) {
 	empty := NewManager(nil)
 
-	got, ok := empty.Get("etcd.main")
+	got, ok := empty.Get("etcd")
 	assert.That(t, ok).False()
 	assert.That(t, got).Nil()
 	assert.Slice(t, empty.Names()).Empty()

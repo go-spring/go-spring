@@ -84,7 +84,7 @@ func init() {
 	gs.Provide(&Server{}).
 		Name("batchServer").
 		Condition(enabled, gs.OnBean[JobDefinition]()).
-		Export(gs.As[gs.Server]())
+		As[gs.Server]()
 }
 
 var (

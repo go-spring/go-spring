@@ -12,21 +12,23 @@ go-spring's increment: registration lifecycle, discovery adapters, and weight/dr
 
 **Scope**: this starter ships BOTH halves of Nacos service discovery, both carried by ONE bean
 per configured center —
-- **Provider half** (`spring.discovery.nacos.<name>.*` + `spring.discovery.*`): registers this
+- **Provider half** (`spring.discovery.<name>.*` with `backend=nacos`, plus the
+  `spring.registration.*` instance table): registers this
   process into every configured Nacos center once the app is ready. For VM / bare-metal /
   hybrid deployments; in pure Kubernetes the platform registers Pods for you.
 - **Consumer half** (no config of its own): the same bean is a `cloud/discovery` backend which
   client starters (gateway `lb://` routes, `spring.http-client.instances.<n>.discovery`, etc.)
-  resolve through by citing the bean name `nacos.<name>`.
+  resolve through by citing the bean name `<name>`.
 
-**Activation**: each `spring.discovery.nacos.<name>` block is one discovery center — one shared
-naming client, one lifecycle (a startup probe only when `ping=true`; `starter.go`). The bean named `nacos.<name>`
+**Activation**: each `spring.discovery.<name>` entry whose `backend` is `nacos` is one discovery
+center — one shared naming client, one lifecycle (a startup probe only when `ping=true`; `starter.go`). The bean named `<name>`
 exports BOTH `registration.Registry` (collected by the cloud/governance/controlplane/registration core when
-`spring.discovery.service-name` is set — a pure consumer app registers nothing) and
+`spring.registration.service-name` is set — a pure consumer app registers nothing) and
 `discovery.Discovery` (cited by bean name, so a pure provider never pays for the read half).
 
-No `enabled` key anywhere. No default/unnamed block: the block name is mandatory and becomes
-part of the bean name.
+No default/unnamed entry: the entry name is mandatory and IS the bean name, so names cannot
+collide across backends (one name = one entry). `backend` is required on every entry: one
+without it fails startup naming the entry ("backend is required").
 
 ---
 
@@ -71,7 +73,7 @@ import (
 
 func init() {
     gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
-        Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.echo.server.addr"))
+        As[gs.Server]().Condition(gs.OnProperty("spring.echo.server.addr"))
 }
 
 // NewServer builds the echo server from ${spring.echo.server} and mounts routes.
@@ -85,22 +87,24 @@ func main() { gs.Run() }
 **provider/conf/app.properties** — the complete commented surface:
 
 ```properties
-# --- nacos naming connection: one NAMED block per server (setting server
-#     ACTIVATES that block; the bean name is "nacos." + the block name) ------
-spring.discovery.nacos.main.server=127.0.0.1:8848
-spring.discovery.nacos.main.namespace=            # empty = "public"
-spring.discovery.nacos.main.group=DEFAULT_GROUP   # shared by registration AND discovery
-spring.discovery.nacos.main.cluster=DEFAULT       # shared by registration AND discovery
-# spring.discovery.nacos.main.username= / password=   # when nacos auth is enabled
-# a second center is a second block: registration fans out to both (dual write)
-# spring.discovery.nacos.dr.server=10.0.2.1:8848
+# --- nacos naming connection: one NAMED entry per server (backend selects the
+#     nacos implementation; the bean name is the bare entry name) -------------
+spring.discovery.main.backend=nacos
+spring.discovery.main.server=127.0.0.1:8848
+spring.discovery.main.namespace=            # empty = "public"
+spring.discovery.main.group=DEFAULT_GROUP   # shared by registration AND discovery
+spring.discovery.main.cluster=DEFAULT       # shared by registration AND discovery
+# spring.discovery.main.username= / password=   # when nacos auth is enabled
+# a second center is a second entry: registration fans out to both (dual write)
+# spring.discovery.dr.backend=nacos
+# spring.discovery.dr.server=10.0.2.1:8848
 
 # --- the instance to advertise (backend-agnostic keys, shared by ALL centers)
-spring.discovery.service-name=orders
-spring.discovery.addr=127.0.0.1:8080         # required when registering; never guessed for you
-spring.discovery.weight=100
-spring.discovery.metadata.zone=cn-north
-spring.discovery.metadata.version=v1
+spring.registration.service-name=orders
+spring.registration.addr=127.0.0.1:8080         # required when registering; never guessed for you
+spring.registration.weight=100
+spring.registration.metadata.zone=cn-north
+spring.registration.metadata.version=v1
 
 # --- the served surface ------------------------------------------------------
 spring.http.server.enabled=false
@@ -121,16 +125,17 @@ import (
 func main() { gs.Run() }
 ```
 
-**gateway/conf/app.properties** — only the connection block; discovery cites the backend
+**gateway/conf/app.properties** — only the connection entry; discovery cites the backend
 bean's name and needs no config of its own:
 
 ```properties
-# The center: same block a pure provider would set (no service-name → registers nothing).
-spring.discovery.nacos.main.server=127.0.0.1:8848
-spring.discovery.nacos.main.group=DEFAULT_GROUP
+# The center: same entry a pure provider would set (no service-name → registers nothing).
+spring.discovery.main.backend=nacos
+spring.discovery.main.server=127.0.0.1:8848
+spring.discovery.main.group=DEFAULT_GROUP
 
 spring.gateway.server.addr=:9440
-spring.gateway.discovery=nacos.main                 # the backend bean's name
+spring.gateway.discovery=main                 # the backend bean's name
 
 spring.gateway.routes.orders.path=/api/**
 spring.gateway.routes.orders.upstream.target=lb://orders
@@ -160,19 +165,20 @@ The example's one-shot self-verification (`go run ./example -manual` to keep it 
 ### 2.1 Registration lifecycle (provider half)
 
 Registration is owned by the **cloud/governance/controlplane/registration core** (`../starter-discovery`), imported
-transitively by this starter; the nacos starter only contributes one registry bean per block:
+transitively by this starter; the nacos starter only contributes one registry bean per entry:
 
 ```
 import starter-discovery-nacos
-  ├─ per block ${spring.discovery.nacos.<name>}: Provide(newNacosBackend)
-  │    Name("nacos."+name).Export(As[discovery.Discovery], As[registration.Registry])
-  │    condition: gs.OnProperty("spring.discovery.nacos")              [starter.go]
+  ├─ per entry ${spring.discovery.<name>} with backend=nacos: Provide(newNacosBackend)
+  │    Name(name).As[discovery.Discovery]().As[registration.Registry]()
+  │    condition: gs.OnProperty("spring.discovery")              [starter.go]
   └─ import starter-discovery (core, exactly once per process)
-       └─ gs.Provide(NewServer).Name("discoveryServer").Export(gs.As[gs.Server]())
-            condition: gs.OnProperty("spring.discovery.service-name")
+       └─ gs.Provide(NewServer).Name("discoveryServer").As[gs.Server]()
+            condition: gs.OnProperty("spring.registration.service-name")
 gs.Run()
-  ├─ conf.BindEach over spring.discovery.nacos.* → one NacosConfig per block
-  ├─ newNacosBackend per block: build nacos naming client + FAIL-FAST PROBE
+  ├─ conf.BindByBackend[NacosConfig]("${spring.discovery}", "nacos") → one NacosConfig per entry
+  │    (an entry without backend aborts startup: "backend is required")
+  ├─ newNacosBackend per entry: build nacos naming client + FAIL-FAST PROBE
   │    (GetAllServicesInfo page-1 — unreachable/auth-bad server aborts startup)  [starter.go]
   ├─ discoveryServer collects every backend's Registry via []registration.Registry
   │    slice injection (across ALL backends — nacos, zookeeper, ...)
@@ -199,7 +205,7 @@ Freshness lives entirely inside the backend; there is no client-side watch loop
 (`discovery.go`):
 
 1. The FIRST `Resolve(service)` pays a seed query (`SelectInstances` with `HealthyOnly=true`)
-   within the block's group/cluster, then opens a Nacos subscription
+   within the entry's group/cluster, then opens a Nacos subscription
    (`client.Subscribe(ServiceName, GroupName, cb)`). Subscribe failure fails that Resolve.
 2. Every Nacos push (register/deregister/weight/health change) invokes the callback, which
    maps instances → endpoints (`Enable` inverted into `Disabled`, `Metadata["scheme"]`
@@ -234,40 +240,41 @@ push afterwards.
 
 ## 3. Per-key behavior reference
 
-### 3.1 `spring.discovery.nacos.<name>.*` (nacos connection — 7 keys per block, `config.go`)
+### 3.1 `spring.discovery.<name>.*` (nacos connection — 8 keys per entry, `config.go`)
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `server` | string | — | **Block activation key**. `host:port`; split/parsed at ctor. | Missing in a block → binding fails for that block. Malformed → startup error "must be host:port". |
-| `namespace` | string | "" (public) | Namespace id shared by registration and discovery (the block owns it). | Mismatch with the providers you consume → they are in a different namespace. |
+| `backend` | string | — | **Required discriminator.** Must be `nacos` for this starter to claim the entry; `conf.BindByBackend` binds only those entries. | Missing → startup fails naming the entry: "backend is required". Another value → the entry belongs to another starter and is never validated against this table. |
+| `server` | string | — | **Required.** `host:port`; split/parsed at ctor. | Missing in an entry → binding fails for that entry. Malformed → startup error "must be host:port". |
+| `namespace` | string | "" (public) | Namespace id shared by registration and discovery (the entry owns it). | Mismatch with the providers you consume → they are in a different namespace. |
 | `group` | string | DEFAULT_GROUP | Group shared by registration and discovery — one value, both halves. | Mismatch with a provider registered elsewhere → resolution silently returns empty. |
-| `cluster` | string | DEFAULT | Nacos cluster name shared by both halves. | Provider in cluster X + this block pinned elsewhere → you miss it. |
+| `cluster` | string | DEFAULT | Nacos cluster name shared by both halves. | Provider in cluster X + this entry pinned elsewhere → you miss it. |
 | `username` / `password` | string | "" | Nacos auth; validated by the startup probe when `ping=true`. | Bad credentials → (with `ping=true`) startup fails at the probe, not at first Register. |
 | `timeout` | duration | `5s` | Bounds each nacos API call incl. the `ping=true` probe. | Too low → flaky probe/register on slow links. |
 | `ping` | bool | false | Probes the server once at construction (a one-service listing) and fails startup if unreachable. Off by default so a server that is not up yet does not block boot; connectivity surfaces on first use. | — |
-| `health` | bool | true | Contributes a `health.Indicator` bean named `discovery-nacos:<name>` probing the server with a one-service listing in the block's namespace/group (same check as the startup probe). Only instantiated when a collector (e.g. starter-actuator) autowires it. | `false` → the server's health is invisible to readiness probes |
+| `health` | bool | true | Contributes a `health.Indicator` bean named `discovery-nacos:<name>` probing the server with a one-service listing in the entry's namespace/group (same check as the startup probe). Only instantiated when a collector (e.g. starter-actuator) autowires it. | `false` → the server's health is invisible to readiness probes |
 
-Two blocks with the same `<name>` fail loudly in the container (duplicate bean name); block
-names across backends never collide (the bean name carries the backend type, e.g. `nacos.main`
-vs `zookeeper.main`).
+The bean name is the bare `<name>`, shared across backends: since one name is one entry,
+names cannot collide across backends; a second entry with the same `<name>` would simply
+overwrite the same table row.
 
-### 3.2 `spring.discovery.*` (the instance — 5 keys, `../starter-discovery/config.go`)
+### 3.2 `spring.registration.*` (the instance — 5 keys, `cloud/governance/controlplane/registration/server.go`)
 
 | Key | Type | Default | Behavior | Misconfiguration consequence |
 |-----|------|---------|----------|------------------------------|
-| `service-name` | string | "" | Logical name clients resolve. **Registration intent signal**: set means this process publishes itself into every configured center; unset means pure consumer. | Unset with blocks configured → registers nothing (a valid pure-consumer app). |
+| `service-name` | string | "" | Logical name clients resolve. **Registration intent signal** (it is also the `discoveryServer` bean's condition): set means this process publishes itself into every configured center; unset means pure consumer. | Unset with entries configured → registers nothing (a valid pure-consumer app). |
 | `addr` | string | "" | Advertised `host:port`. Required when registering; never guessed. | Empty with service-name set → startup error listing both required keys. |
-| `id` | string | "" | Bound by the core; the nacos backend ignores it (Nacos identifies instances by ip:port). | — |
+| `id` | string | "" | Bound by the registration core; the nacos backend ignores it (Nacos identifies instances by ip:port). | — |
 | `weight` | int | 100 | Write-side normalization: only a **negative** weight is stored as 1. 0 is the drain signal and passes through on both write paths. | Negative weight silently becomes 1 rather than erroring. |
 | `metadata` | map | empty | Stored with the instance; `scheme` key is the transport convention (`tls`/`https`/...), others are free-form (zone, version). | Consumers using scheme-filtering and no `scheme` key treat the instance as plain TCP. |
 
 ### 3.3 Discovery (no keys — cite the bean name)
 
-There is no per-backend discovery config path. Each block's bean IS the discovery backend,
-named `nacos.<name>` (`starter.go`), sharing the block's naming client, namespace, group and
+Discovery has no config of its own beyond the connection entry. Each entry's bean IS the discovery backend,
+named `<name>` (`starter.go`), sharing the entry's naming client, namespace, group and
 cluster — read and write cannot diverge because they are the same values. Clients cite the
-bean name: gateway `spring.gateway.discovery=nacos.main` / per-route
-`upstream.discovery=nacos.main`, `spring.http-client.instances.<n>.discovery=nacos.main`,
+bean name: gateway `spring.gateway.discovery=main` / per-route
+`upstream.discovery=main`, `spring.http-client.instances.<n>.discovery=main`,
 etc. The read half costs nothing until first cited: a pure provider never pays for it. To
 resolve from several centers, cite each center's bean where you need it.
 
@@ -289,9 +296,9 @@ kill -TERM <provider-pid>     # PreStop deregisters: same query now returns host
 The example self-runs this loop (`example/check.sh` asserts `registered addr=` in the output,
 then the SIGTERM exercises deregister).
 
-### 4.2 Dual write (two blocks) and drain
+### 4.2 Dual write (two entries) and drain
 
-Add a second block (`spring.discovery.nacos.dr.server=...`) to the provider and repeat the
+Add a second entry (`spring.discovery.dr.backend=nacos` + `spring.discovery.dr.server=...`) to the provider and repeat the
 §4.1 query against BOTH servers: the instance appears in each (one publication fanned out),
 and the log line says `in 2 discovery center(s)`. Then drain — expose the `discoveryServer`
 bean (autowire by name) and call `UpdateWeight(ctx, 0)` from a signal handler or admin
@@ -327,8 +334,9 @@ or all Disabled).
 ### 4.5 Fail-fast at boot
 
 ```properties
-spring.discovery.nacos.main.server=127.0.0.1:9999   # nothing there
-spring.discovery.nacos.main.ping=true               # probe at boot
+spring.discovery.main.backend=nacos
+spring.discovery.main.server=127.0.0.1:9999   # nothing there
+spring.discovery.main.ping=true               # probe at boot
 ```
 
 ```bash
@@ -341,12 +349,14 @@ go run ./provider   # startup aborts: "discovery-nacos: startup probe failed for
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| No registration, no logs at all | no `spring.discovery.nacos.*` block (or its `server` missing) | Configure a named block — any key under `spring.discovery.nacos.<name>.*` activates the backend. |
+| No registration, no logs at all | no `spring.discovery.<name>` entry (or its `server` missing) | Configure a named entry: `spring.discovery.<name>.backend=nacos` plus its `server`. |
+| Startup aborts `... entry "<name>": backend is required` | a `spring.discovery.<name>` entry without a `backend` value | Add `spring.discovery.<name>.backend=nacos` (the name of the offending entry is in the message). |
+| Entry silently ignored by this starter | `backend` set to another starter's implementation | Intended: only `backend=nacos` entries are bound here; fix the value if Nacos was meant. |
 | Startup aborts "startup probe failed" (only with `ping=true`) | Nacos unreachable, or bad namespace/credentials | Fix server/namespace/username/password; the probe is a 1-row service listing. |
-| Startup aborts "service-name and addr are required" | `spring.discovery.*` incomplete | Set both; validation runs before readiness. |
-| Startup aborts "... but no discovery center is configured" | `service-name` set yet no connection block anywhere | Add at least one `spring.discovery.<backend>.<name>` block. |
-| Registered but consumer resolves nothing | the provider registered under a different group/namespace than the cited block's | Both sides must use the same block-level `group`/`namespace` (this starter shares one value for read and write). |
-| Consumer sees the service but not the instance | block `cluster` (default DEFAULT) pinned to a cluster the provider is not in | Align the block's `cluster` with the provider's cluster. |
+| Startup aborts "service-name and addr are required" | `spring.registration.*` incomplete | Set both; validation runs before readiness. |
+| Startup aborts "... but no discovery center is configured" | `service-name` set yet no connection entry anywhere | Add at least one `spring.discovery.<name>` entry with `backend=nacos` and its `server`. |
+| Registered but consumer resolves nothing | the provider registered under a different group/namespace than the cited entry's | Both sides must use the same entry-level `group`/`namespace` (this starter shares one value for read and write). |
+| Consumer sees the service but not the instance | entry `cluster` (default DEFAULT) pinned to a cluster the provider is not in | Align the entry's `cluster` with the provider's cluster. |
 | Consumer keeps stale addresses forever | nacos down / push errors — the backend intentionally keeps the last snapshot | Restore nacos; check Warn `push ... failed` lines. |
 | `UpdateWeight` errors "instance not registered yet" | called before Run registered | Call only after readiness (log line `registered ...`). |
 | Negative `weight` silently registers at 1 | write-side normalization clamps only `<0` | Intended guard against misconfiguration; set `0` (or a positive value) instead. |
@@ -359,15 +369,18 @@ tune verbosity via `logger.<name>.tag=_app_discovery_nacos`.
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 12 (7 per-block connection + 5 instance) |
-| Required | 1 per block (`server`) + 2 when registering (`service-name`, `addr`); a pure consumer needs only one block's `server` |
+| Config keys | 13 (8 per-entry connection incl. `backend` + 5 instance) |
+| Required | 2 per entry (`backend`, `server`) + 2 when registering (`service-name`, `addr`); a pure consumer needs only one entry's `backend` + `server` |
 | Quickstart external deps | 1 (nacos server; docker-gated in example) |
 | "Watch out" entries | 6 |
 
 Resolved 2026-08 (config-hygiene pass): dead `id` key deleted (Nacos identifies instances by
-ip:port; the core still binds an `id` under `${spring.discovery}` for other backends and the
-nacos side ignores it). Resolved 2026-09 (multi-center named blocks): the single-block form
-was replaced by `spring.discovery.nacos.<name>.*` — one backend bean per block named
-`nacos.<name>` carrying BOTH the registry and the discovery backend, registration moved into
+ip:port; the core still binds an `id` under `${spring.registration}` for other backends and the
+nacos side ignores it). Resolved 2026-09 (multi-center named entries): the single-entry form
+was replaced by `spring.discovery.<name>.*` — one backend bean per entry named
+`<name>` carrying BOTH the registry and the discovery backend, registration moved into
 the shared cloud/governance/controlplane/registration core (one publication fanned out to every center), and discovery
-now cites the bean name instead of a fixed label. Observability: registration and discovery emit OTel metrics through the global providers — a no-op unless `starter-otel` is imported. `register`, `deregister` and `update_weight` each produce a client span plus a `discovery.operation.duration` record labelled `system`/`operation`/`service`/`status`; `discovery.registration.attempts_total` counts attempts by `reason` and `status`; the `discovery.instance.registered` gauge reads 1 while this instance is published and 0 while it is not, so a failed self-heal lands there instead of only in a log line. The discovery half reports every background cache sync to `discovery.sync_total` and keeps `discovery.cache.age_seconds` (seconds since the snapshot was last confirmed fresh), so a dead watch shows a climbing age rather than a silently stale address list. Nacos has no self-healing re-register — the SDK's ephemeral heartbeat keeps the instance alive — so `reason` is always `initial`.
+now cites the bean name instead of a fixed label. Resolved 2026-12 (capability table): the
+implementation prefix moved into a `backend=nacos` value (`conf.BindByBackend`), the instance
+identity moved to its own `spring.registration` table, and the bean name became the bare
+entry name. Observability: registration and discovery emit OTel metrics through the global providers — a no-op unless `starter-otel` is imported. `register`, `deregister` and `update_weight` each produce a client span plus a `discovery.operation.duration` record labelled `system`/`operation`/`service`/`status`; `discovery.registration.attempts_total` counts attempts by `reason` and `status`; the `discovery.instance.registered` gauge reads 1 while this instance is published and 0 while it is not, so a failed self-heal lands there instead of only in a log line. The discovery half reports every background cache sync to `discovery.sync_total` and keeps `discovery.cache.age_seconds` (seconds since the snapshot was last confirmed fresh), so a dead watch shows a climbing age rather than a silently stale address list. Nacos has no self-healing re-register — the SDK's ephemeral heartbeat keeps the instance alive — so `reason` is always `initial`.

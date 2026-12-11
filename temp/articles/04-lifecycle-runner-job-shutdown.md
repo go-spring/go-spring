@@ -37,7 +37,7 @@ func (r *StartupCheckRunner) Run(ctx context.Context) error {
 注册成 `gs.Runner`：
 
 ```go
-gs.Provide(&StartupCheckRunner{}).Export(gs.As[gs.Runner]())
+gs.Provide(&StartupCheckRunner{}).As[gs.Runner]()
 ```
 
 `bookman.seed.required` 给了一个小开关：默认要求种子数据存在，如果某个环境允许空数据启动，可以改成：
@@ -95,7 +95,7 @@ func (r *JobRunner) Run(ctx context.Context) error {
 
 ```go
 gs.Provide(&BookStatsJob{})
-gs.Provide(&JobRunner{}).Export(gs.As[gs.Runner]())
+gs.Provide(&JobRunner{}).As[gs.Runner]()
 ```
 
 这里有一个约束：Runner 不能长期阻塞。长期任务要放到 goroutine 里，并且必须监听传入的 Context。

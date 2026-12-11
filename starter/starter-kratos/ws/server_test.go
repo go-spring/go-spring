@@ -19,7 +19,6 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"net"
 	"testing"
 	"time"
@@ -59,7 +58,9 @@ const echoMessageType kws.NetMessageType = 1
 // gorilla client gets one binary frame echoed back.
 func TestServerEcho(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer(Config{Addr: addr}, func(ws *kws.Server) error {
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
+	assert.That(t, err).Nil()
+	func(ws *kws.Server) error {
 		// WebSocket is message-typed, not RPC-typed: the handler replies
 		// asynchronously over the same session via ws.SendMessage.
 		kws.RegisterServerMessageHandler(ws, echoMessageType,
@@ -67,7 +68,7 @@ func TestServerEcho(t *testing.T) {
 				return ws.SendMessage(sessionID, echoMessageType, req)
 			})
 		return nil
-	})
+	}(svr.WS())
 	assert.That(t, err).Nil()
 	assert.That(t, svr.app).NotNil()
 
@@ -112,14 +113,4 @@ func TestServerEcho(t *testing.T) {
 	var reply map[string]string
 	assert.That(t, json.Unmarshal(data[4:], &reply)).Nil()
 	assert.String(t, reply["message"]).Equal("ping")
-}
-
-// TestNewServerRegisterError: a failing hook fails at construction. The path
-// differs from the echo test's because kratos-transport registers its upgrade
-// route on http.DefaultServeMux, which panics on a duplicate pattern.
-func TestNewServerRegisterError(t *testing.T) {
-	_, err := NewServer(Config{Addr: "127.0.0.1:0", Path: "/register-error"}, func(ws *kws.Server) error {
-		return errors.New("boom")
-	})
-	assert.Error(t, err).Matches("register kratos ws service")
 }

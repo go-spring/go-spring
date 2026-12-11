@@ -49,7 +49,7 @@ func (Handler) Handle(ctx context.Context, topic string, m *messaging.Message) e
     return nil
 }
 
-gs.Provide(&Handler{}).Export(gs.As[messaging.Handler]())
+gs.Provide(&Handler{}).As[messaging.Handler]()
 ```
 
 Every configured consumer joins the required queue group (competing
@@ -62,8 +62,10 @@ logged and the message is dropped; a handler error is logged and not redelivered
   becomes an independently configured bean with its own group and topics.
 * **Custom driver**: provide a bean implementing `StarterNATSConsumer.Driver`
   to take over consumer connection assembly (`common.Dial` is the shared
-  helper). The bundled `DefaultDriver` is registered only when no such bean
-  exists.
+  helper). The bundled `DefaultDriver` is registered unconditionally; an entry
+  picks it or a company bean by name via its `driver` key (empty = the single
+  `Driver` bean; once the application registers its own, an empty key is an
+  error — name the bean in `driver`).
 * **Middleware**: an optional `messaging.Middleware` bean is applied around the
   handler.
 * **Health**: each instance registers a readiness/startup indicator (probe =

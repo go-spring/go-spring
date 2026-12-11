@@ -105,7 +105,7 @@ _, resp, err := client.Greet(ctx, &proto.GreetReq{Name: "Grace"})
 | `spring.http-client.<name>.addr` | — | 直连 `host:port`;可与 `service-name` 同配,此时 service-name 只作纯治理 label。 |
 | `spring.http-client.<name>.service-name` | — | 经由发现解析的逻辑名;只要设置即同时是治理 service label。 |
 | `spring.http-client.<name>.discovery` | — | 已注册的发现后端名,设置 `service-name` 时必填。没有家族级回退。 |
-| `spring.http-client.<name>.driver` | `?` | 本实例使用的 Driver bean。`?` 表示存在时按类型注入唯一 Driver bean（公司 bean 或内置 `DefaultDriver`）；写名字则注入该 bean，不存在则启动失败。嵌 `DefaultDriver` 在装配产物外加 auth/metric，或整体替换为自己的 `httpx.NewTransport` 调用。 |
+| `spring.http-client.<name>.driver` | — | 按名指定装配该实例的 Driver bean。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver`（始终注册）时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。嵌 `DefaultDriver` 在装配产物外加 auth/metric，或整体替换为自己的 `httpx.NewTransport` 调用。 |
 | `spring.http-client.<name>.tls.enabled` | `false` | 打开该 entry 的 TLS 配置面(完整 `tls.*`:cert-file/key-file/ca-file/server-name/insecure-skip-verify)。 |
 
 韧性、故障注入与端点选择在这里**没有配置 key**:它们是按服务的策略,写在治理规则文档里(见

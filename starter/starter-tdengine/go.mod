@@ -1,6 +1,6 @@
 module go-spring.org/starter-tdengine
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/taosdata/driver-go/v3 v3.8.2

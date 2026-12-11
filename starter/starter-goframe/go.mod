@@ -1,6 +1,6 @@
 module go-spring.org/starter-goframe
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/gogf/gf/contrib/rpc/grpcx/v2 v2.10.2

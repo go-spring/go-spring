@@ -14,23 +14,32 @@
  * limitations under the License.
  */
 
-// Package StarterGRPCServer adapts a gRPC server to the Go-Spring server
-// lifecycle: [NewServer] builds a bare *grpc.Server from the transport
-// settings, applies the application's [ServiceRegister] and wraps it in a
-// [Server] that binds the configured address, serves on the readiness signal
-// and stops gracefully.
+// Package StarterGRPCServer registers gRPC servers as Go-Spring starter beans. Each
+// "${spring.grpc.<name>}" entry becomes one [Server] bean exported as a
+// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
 //
-// It is a COMPONENT, not a leaf starter: it declares no init(), registers no
-// bean and ships no interceptor, so importing it is inert. The application
-// owns services, interceptors and recovery inside the [ServiceRegister] and
-// the grpc.ServerOption values it passes in, and exports the server itself:
+// The starter registers no service and installs no interceptor or middleware:
+// assembly is the Driver's job. The bundled [DefaultDriver] is the standard
+// assembly — a bare *grpc.Server built from [Config.ServerOptions] — and an application customizes it by providing its own
+// Driver bean:
 //
-//	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.grpc.server}"))).
-//		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.grpc.server.addr"))
+//	type apiDriver struct{}
 //
-//	func NewServer(cfg StarterGRPCServer.Config) (*StarterGRPCServer.Server, error) {
-//		return StarterGRPCServer.NewServer(cfg, registerServices)
+//	func (apiDriver) CreateServer(_ context.Context, _ string, c StarterGRPCServer.Config) (*StarterGRPCServer.Server, error) {
+//		opts, err := c.ServerOptions()
+//		if err != nil {
+//			return nil, err
+//		}
+//		svr := grpc.NewServer(append(opts, grpc.ChainUnaryInterceptor(auth))...)
+//		proto.RegisterEchoServiceServer(svr, &EchoService{})
+//		return StarterGRPCServer.NewServer(c.Addr, svr), nil
 //	}
+//
+//	func init() {
+//		gs.Provide(func() StarterGRPCServer.Driver { return apiDriver{} }).Name("grpcApiDriver")
+//	}
+//
+// with spring.grpc.<name>.driver=<bean-name> selecting it for that instance.
 //
 // Do not add interceptors or policy here: recovery, tracing, metrics, access
 // logs, health and governance belong to the application that means them.

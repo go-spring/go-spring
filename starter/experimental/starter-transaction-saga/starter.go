@@ -94,14 +94,14 @@ func init() {
 	// abstraction, not this construction.
 	gs.Provide(newCoordinator, gs.IndexArg(0, gs.TagArg("${spring.transaction.saga}")), gs.IndexArg(1, gs.TagArg(""))).
 		Condition(enabled).
-		Export(gs.As[transaction.Coordinator]())
+		As[transaction.Coordinator]()
 
 	// The startup recovery Runner. It is a no-op under the in-memory default Store
 	// (Pending is always empty after a restart) and does real work only with a
 	// durable Store.
 	gs.Provide(newRecoveryRunner).
 		Condition(enabled, recoverOnStart).
-		Export(gs.As[gs.Runner]())
+		As[gs.Runner]()
 }
 
 // enabled matches when the starter is not explicitly disabled.
@@ -110,13 +110,18 @@ var enabled = gs.OnProperty("spring.transaction.saga.enabled").HavingValue("true
 // recoverOnStart matches when startup recovery is not explicitly disabled.
 var recoverOnStart = gs.OnProperty("spring.transaction.saga.recover-on-start").HavingValue("true").MatchIfMissing()
 
-// newCoordinator builds the bundled in-process coordinator over the autowired
-// saga-log Store.
-func newCoordinator(c Config, store transaction.Store, metrics transaction.MetricsObserver) (transaction.Coordinator, error) {
-	opts := []transaction.Option{transaction.WithStore(store)}
-	if metrics != nil {
-		opts = append(opts, transaction.WithMetrics(metrics))
+// newCoordinator builds the bundled in-process coordinator over the saga-log
+// Store and returns it as the concrete [transaction.SagaCoordinator], exported
+// as transaction.Coordinator at registration.
+func newCoordinator(c Config, store transaction.Store, metrics transaction.MetricsObserver) (*transaction.SagaCoordinator, error) {
+	coord, err := transaction.NewCoordinator()
+	if err != nil {
+		return nil, err
 	}
-	log.Info(context.Background(), log.TagAppDef, "create saga coordinator success", log.Bool("metrics", metrics != nil))
-	return transaction.NewCoordinator(opts...)
+	coord.Store = store
+	if metrics != nil {
+		coord.Metrics = metrics
+	}
+	log.Info(context.Background(), log.TagAppDef, "create saga coordinator success", log.Bool("metrics", coord.Metrics != nil))
+	return coord, nil
 }

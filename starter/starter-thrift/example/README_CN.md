@@ -1,7 +1,7 @@
 # starter-thrift 示例
 
-应用自己导出 server，并通过 `StarterThrift.NewServer` 绑定自己的 processor（生成的 processor 外面
-套一层应用自己的日志装饰器）。
+一个配置实例，由 `driver` 键指定的 `Driver` bean 装配。starter 不绑定 processor，所以由 driver 绑定：
+生成的 processor 外面套一层应用自己的日志装饰器。
 
 ## 功能
 

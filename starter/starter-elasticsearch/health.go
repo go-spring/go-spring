@@ -18,8 +18,6 @@ package StarterElasticsearch
 
 import (
 	"context"
-
-	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -39,19 +37,4 @@ func HealthCheck(ctx context.Context, client *Client) error {
 		return errutil.Explain(nil, "elasticsearch: info returned %s", res.Status())
 	}
 	return nil
-}
-
-// NewClientHealth builds an indicator for an Elasticsearch client. It is
-// registered once per configured instance and exported as health.Indicator, so
-// an application that also imports starter-actuator gets Elasticsearch readiness
-// folded into /readiness with no extra wiring.
-//
-// The probe delegates to [HealthCheck], the single liveness implementation:
-// there is one place a readiness check is defined, so the indicator and an
-// ad-hoc caller can never drift apart. A context is always passed so the probe
-// inherits cancellation and a deadline from its caller.
-func NewClientHealth(name string, c *Client) *health.Indicator {
-	return &health.Indicator{Name: "elasticsearch:" + name, Probe: func(ctx context.Context) error {
-		return HealthCheck(ctx, c)
-	}}
 }

@@ -165,8 +165,8 @@ signals land in Elasticsearch (`logs-obs-demo`, `traces-obs-demo`,
 ## How the app stays unchanged
 
 The provider/consumer turn on dubbo-go's observability with native
-`dubbo.WithMetrics` / `dubbo.WithTracing` instance options (in `NewServer` /
-`NewConsumer`, provider on `:9090`, consumer on `:9091`); only the log file comes
+`dubbo.WithMetrics` / `dubbo.WithTracing` instance options (the provider appends them in its
+`Driver`'s `CreateServer`, the consumer in `NewConsumer`; provider on `:9090`, consumer on `:9091`); only the log file comes
 from `conf/app.properties`:
 
 ```go

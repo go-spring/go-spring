@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
-// Command example is starter-thrift's example: the application exports the
-// server itself and binds its processor through StarterThrift.NewServer. The
-// component ships no middleware, so the logging processor decorator below is
-// the application's own. The app self-asserts real Thrift calls and exits
-// non-zero on failure.
+// Command example is starter-thrift's example: one configured instance,
+// assembled through the Driver bean its ${driver} key names. The starter
+// binds no processor, so the driver does: the logging processor decorator
+// below is the application's own. The app self-asserts real Thrift calls and
+// exits non-zero on failure.
 package main
 
 import (
@@ -37,17 +37,22 @@ import (
 )
 
 func init() {
-	// The component registers nothing; the application exports the server
-	// bean and gates it on the address, like every other gs.Server.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.thrift.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.thrift.server.addr"))
+	gs.Provide(func() StarterThrift.Driver { return apiDriver{} }).Name("thriftApiDriver").Caller(1)
 }
 
-// NewServer builds the server from ${spring.thrift.server} and binds the
-// example's processor: the application's logging decorator around the
-// generated one.
-func NewServer(cfg StarterThrift.Config) (*StarterThrift.Server, error) {
-	return StarterThrift.NewServer(cfg, newLoggingProcessor(proto.NewEchoServiceProcessor(&Controller{})))
+// apiDriver adds the example's processor to the standard assembly: the
+// application's logging decorator around the generated one.
+type apiDriver struct {
+	StarterThrift.DefaultDriver
+}
+
+func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterThrift.Config) (*StarterThrift.Server, error) {
+	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	svr.SetProcessor(newLoggingProcessor(proto.NewEchoServiceProcessor(&Controller{})))
+	return svr, nil
 }
 
 // Controller is the EchoService handler. Echo returns the request message

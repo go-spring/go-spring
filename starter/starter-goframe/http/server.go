@@ -19,51 +19,27 @@ package StarterGoFrameHTTP
 import (
 	"context"
 
-	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
 
-// ServiceRegister binds business routes onto the response-wrapping router group
-// that Server sets up. It keeps Server service-agnostic: the adapter owns the
-// server and goframe's routing convention, while the application supplies its
-// controllers. The param is the *ghttp.RouterGroup on purpose: goframe's own
-// convention is that handlers return a value which MiddlewareHandlerResponse
-// wraps into the standard envelope.
-type ServiceRegister func(group *ghttp.RouterGroup)
-
-// Server wraps a goframe *ghttp.Server so it satisfies gs.Server. The stock
-// goframe pattern is a blocking s.Run() in main(); here Go-Spring drives
-// startup and graceful shutdown.
+// Server adapts a goframe HTTP server to the Go-Spring server lifecycle.
 type Server struct {
 	svr  *ghttp.Server
 	done chan struct{}
 }
 
-// NewServer builds the goframe server from cfg and binds business routes
-// through reg inside goframe's response-wrapping group. The server is bare:
-// no metrics endpoint, no middleware beyond goframe's own response wrapper,
-// no registry — ghttp reads the global gsvc registry at construction, so an
-// application that wants etcd registration sets it natively before this is
-// called.
-func NewServer(cfg Config, reg ServiceRegister) (*Server, error) {
-	svr := g.Server(cfg.Name)
-	svr.SetAddr(cfg.Addr)
-	svr.Group("/", func(group *ghttp.RouterGroup) {
-		group.Middleware(ghttp.MiddlewareHandlerResponse)
-		reg(group)
-	})
-
-	log.Debug(context.Background(), log.TagAppDef, "create goframe http server success", func() []log.Field {
-		return []log.Field{
-			log.String("name", cfg.Name),
-			log.String("addr", cfg.Addr),
-		}
-	})
-	return &Server{svr: svr, done: make(chan struct{})}, nil
+// NewServer wraps an assembled *ghttp.Server in a [Server]. It is how a
+// Driver returns what it built.
+func NewServer(svr *ghttp.Server) *Server {
+	return &Server{svr: svr, done: make(chan struct{})}
 }
+
+// HTTP returns the native server, for a Driver that mounts route groups and
+// middleware on the standard assembly.
+func (s *Server) HTTP() *ghttp.Server { return s.svr }
 
 // Run starts serving once Go-Spring signals readiness. goframe's Start() is
 // non-blocking (it listens in a background goroutine), so Run blocks on done

@@ -16,7 +16,7 @@
 # resolves them through go.work, so they must never be pinned via require.
 
 # Blessed Go toolchain version.
-go: "1.26"
+go: "1.27"
 
 # Versions known to break the toolchain or codegen. Recorded for reference; the
 # governance check does not yet enforce this list.

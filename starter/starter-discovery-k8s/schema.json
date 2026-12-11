@@ -1,52 +1,63 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "properties": {
-    "cluster-domain": {
-      "default": "cluster.local",
-      "description": "ClusterDomain is the cluster DNS suffix used to build the Service FQDN in dns mode. It has no effect in endpointslice mode.",
-      "type": "string"
+  "additionalProperties": {
+    "properties": {
+      "backend": {
+        "const": "k8s",
+        "description": "Backend names this instance's implementation; only backend=k8s entries are claimed by this starter.",
+        "type": "string"
+      },
+      "cluster-domain": {
+        "default": "cluster.local",
+        "description": "ClusterDomain is the cluster DNS suffix used to build the Service FQDN in dns mode. It has no effect in endpointslice mode.",
+        "type": "string"
+      },
+      "enabled": {
+        "default": true,
+        "description": "Enabled turns this entry off without deleting it. Default true; a disabled entry contributes no beans (no resolver, no discovery).",
+        "type": "boolean"
+      },
+      "kubeconfig": {
+        "default": "",
+        "description": "Kubeconfig is the path to a kubeconfig file for runs outside a cluster (local development, tests). Empty selects the in-cluster ServiceAccount config; outside a cluster, that path fails at construction.",
+        "type": "string"
+      },
+      "mode": {
+        "default": "dns",
+        "description": "Mode selects the discovery mechanism: \"dns\" (default, headless Service DNS, zero dependency) or \"endpointslice\" (client-go informer, real-time).",
+        "type": "string"
+      },
+      "namespace": {
+        "default": "default",
+        "description": "Namespace is the Kubernetes namespace the target Service lives in.",
+        "type": "string"
+      },
+      "port": {
+        "default": 0,
+        "description": "Port is the numeric port used when PortName is empty. Required for dns A-record mode (records carry no port); optional in endpointslice mode.",
+        "type": "integer"
+      },
+      "port-name": {
+        "default": "",
+        "description": "PortName selects which named Service port to connect to. - dns mode: when set, an SRV query on \"_\u003cport-name\u003e._tcp.\u003csvc\u003e...\" yields both address and port; when empty an A query is used and the Port field supplies the port. - endpointslice mode: matches EndpointSlice port entries by name; when empty the Port field (or the slice's sole port) is used.",
+        "type": "string"
+      },
+      "refresh-interval": {
+        "default": "10s",
+        "description": "RefreshInterval is how often the dns-mode watcher re-resolves the Service to detect endpoint changes (DNS has no push channel). Ignored in endpointslice mode, which is driven by informer events.",
+        "type": "string"
+      },
+      "resync-period": {
+        "default": "0",
+        "description": "ResyncPeriod is the informer resync period in endpointslice mode. Zero disables periodic resync (event-driven only). Ignored in dns mode.",
+        "type": "string"
+      }
     },
-    "enabled": {
-      "default": true,
-      "description": "Enabled turns this named block off without deleting it. Default true; a disabled block contributes no beans (no resolver, no discovery).",
-      "type": "boolean"
-    },
-    "kubeconfig": {
-      "default": "",
-      "description": "Kubeconfig is the path to a kubeconfig file for runs outside a cluster (local development, tests). Empty selects the in-cluster ServiceAccount config; outside a cluster, that path fails at construction.",
-      "type": "string"
-    },
-    "mode": {
-      "default": "dns",
-      "description": "Mode selects the discovery mechanism: \"dns\" (default, headless Service DNS, zero dependency) or \"endpointslice\" (client-go informer, real-time).",
-      "type": "string"
-    },
-    "namespace": {
-      "default": "default",
-      "description": "Namespace is the Kubernetes namespace the target Service lives in.",
-      "type": "string"
-    },
-    "port": {
-      "default": 0,
-      "description": "Port is the numeric port used when PortName is empty. Required for dns A-record mode (records carry no port); optional in endpointslice mode.",
-      "type": "integer"
-    },
-    "port-name": {
-      "default": "",
-      "description": "PortName selects which named Service port to connect to. - dns mode: when set, an SRV query on \"_\u003cport-name\u003e._tcp.\u003csvc\u003e...\" yields both address and port; when empty an A query is used and the Port field supplies the port. - endpointslice mode: matches EndpointSlice port entries by name; when empty the Port field (or the slice's sole port) is used.",
-      "type": "string"
-    },
-    "refresh-interval": {
-      "default": "10s",
-      "description": "RefreshInterval is how often the dns-mode watcher re-resolves the Service to detect endpoint changes (DNS has no push channel). Ignored in endpointslice mode, which is driven by informer events.",
-      "type": "string"
-    },
-    "resync-period": {
-      "default": "0",
-      "description": "ResyncPeriod is the informer resync period in endpointslice mode. Zero disables periodic resync (event-driven only). Ignored in dns mode.",
-      "type": "string"
-    }
+    "required": [
+      "backend"
+    ],
+    "type": "object"
   },
-  "title": "spring.discovery.k8s",
+  "title": "spring.discovery",
   "type": "object"
 }

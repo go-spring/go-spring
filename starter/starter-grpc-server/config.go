@@ -17,6 +17,10 @@
 package StarterGRPCServer
 
 import (
+	"go-spring.org/stdlib/errutil"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/keepalive"
 	"time"
 
 	"go-spring.org/cloud/security"
@@ -31,13 +35,20 @@ type KeepaliveConfig struct {
 	MaxConnectionAge  time.Duration `value:"${max-connection-age:=0}"`
 }
 
-// Config is the gRPC server's listen and transport settings, bound from
-// ${spring.grpc.server}. Addr must be explicitly configured; the server does
-// not start without it. The size, timeout and keepalive knobs are zero by
+// Config is one gRPC server instance's listen and transport settings, bound
+// from ${spring.grpc.<name>}. Addr must be explicitly configured; the instance
+// does not exist without it. The size, timeout and keepalive knobs are zero by
 // default, which keeps gRPC's own defaults. TLS carries server semantics:
 // cert-file/key-file is the server pair and ca-file requires and verifies
 // client certificates.
 type Config struct {
+	// Driver names the [Driver] bean that assembles this instance, selected by bean
+	// name. Empty means the single Driver bean in the container — fine while the
+	// bundled [DefaultDriver] is the only one, an error once the application
+	// contributes its own (then name the one to use). Naming a bean that does not
+	// exist fails construction.
+	Driver string `value:"${driver:=}"`
+
 	Addr                 string             `value:"${addr}" expr:"$ != ''"`
 	ConnectionTimeout    time.Duration      `value:"${connection-timeout:=0}"`
 	MaxRecvMsgSize       int                `value:"${max-recv-msg-size:=0}"`
@@ -45,4 +56,40 @@ type Config struct {
 	MaxConcurrentStreams uint32             `value:"${max-concurrent-streams:=0}"`
 	Keepalive            KeepaliveConfig    `value:"${keepalive}"`
 	TLS                  security.TLSConfig `value:"${tls}"`
+}
+
+// ServerOptions maps the bound Config onto grpc.ServerOption values: the
+// size, timeout and keepalive knobs that are set, then TLS. It is how a
+// Driver that REPLACES the standard assembly still honors the entry's config.
+func (c Config) ServerOptions() ([]grpc.ServerOption, error) {
+	var opts []grpc.ServerOption
+	if c.ConnectionTimeout > 0 {
+		opts = append(opts, grpc.ConnectionTimeout(c.ConnectionTimeout))
+	}
+	if c.MaxRecvMsgSize > 0 {
+		opts = append(opts, grpc.MaxRecvMsgSize(c.MaxRecvMsgSize))
+	}
+	if c.MaxSendMsgSize > 0 {
+		opts = append(opts, grpc.MaxSendMsgSize(c.MaxSendMsgSize))
+	}
+	if c.MaxConcurrentStreams > 0 {
+		opts = append(opts, grpc.MaxConcurrentStreams(c.MaxConcurrentStreams))
+	}
+	ka := c.Keepalive
+	if ka.Time > 0 || ka.Timeout > 0 || ka.MaxConnectionIdle > 0 || ka.MaxConnectionAge > 0 {
+		opts = append(opts, grpc.KeepaliveParams(keepalive.ServerParameters{
+			Time:              ka.Time,
+			Timeout:           ka.Timeout,
+			MaxConnectionIdle: ka.MaxConnectionIdle,
+			MaxConnectionAge:  ka.MaxConnectionAge,
+		}))
+	}
+	if c.TLS.Enabled {
+		tlsCfg, err := c.TLS.BuildServer()
+		if err != nil {
+			return nil, errutil.Explain(err, "grpc: build TLS")
+		}
+		opts = append(opts, grpc.Creds(credentials.NewTLS(tlsCfg)))
+	}
+	return opts, nil
 }

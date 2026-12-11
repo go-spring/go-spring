@@ -91,7 +91,7 @@ func init() {
 	// application plugin installation depend on the abstraction.
 	gs.Provide(func() at.GlobalLock { return &at.MemoryGlobalLock{} }).
 		Condition(enabled, gs.OnMissingBean[at.GlobalLock]()).
-		Export(gs.As[at.GlobalLock]())
+		As[at.GlobalLock]()
 
 	// The in-process coordinator, built from the bound configuration and the
 	// autowired GlobalLock. Exported as the at.Coordinator
@@ -107,7 +107,7 @@ func init() {
 		gs.IndexArg(2, gs.TagArg("?")),
 	).
 		Condition(enabled).
-		Export(gs.As[at.Coordinator]())
+		As[at.Coordinator]()
 
 	// The startup crash-recovery Runner. It scans the at_undo_log table of every
 	// database the AT plugin was installed on (registered at plugin Initialize
@@ -115,7 +115,7 @@ func init() {
 	// the undo logs a previous run's crash left between phase one and phase two.
 	gs.Provide(newRecoveryRunner).
 		Condition(enabled, recoverOnStart).
-		Export(gs.As[gs.Runner]())
+		As[gs.Runner]()
 }
 
 // enabled matches when the starter is not explicitly disabled.
@@ -125,13 +125,13 @@ var enabled = gs.OnProperty("spring.transaction.at.enabled").HavingValue("true")
 var recoverOnStart = gs.OnProperty("spring.transaction.at.recover-on-start").HavingValue("true").MatchIfMissing()
 
 // newCoordinator builds the bundled in-process coordinator over the autowired
-// global lock and, when the application contributes one, the durable Store.
-func newCoordinator(c Config, lock at.GlobalLock, store transaction.Store) at.Coordinator {
-	opts := []at.Option{at.WithGlobalLock(lock)}
-	if store != nil {
-		opts = append(opts, at.WithStore(store))
-	}
-	log.Info(context.Background(), log.TagAppDef, "create at coordinator success",
-		log.Bool("enabled", c.Enabled), log.Bool("store", store != nil))
-	return at.NewCoordinator(opts...)
+// global lock and, when the application contributes one, the durable Store. It
+// returns the concrete [at.AtCoordinator], exported as at.Coordinator at
+// registration.
+func newCoordinator(c Config, lock at.GlobalLock, store transaction.Store) *at.AtCoordinator {
+	coord := at.NewCoordinator()
+	coord.Lock = lock
+	coord.Store = store
+	log.Debug(context.Background(), log.TagAppDef, "creating at coordinator", nil)
+	return coord
 }

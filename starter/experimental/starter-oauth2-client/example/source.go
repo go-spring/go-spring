@@ -32,7 +32,7 @@ func init() {
 	}).
 		Name("example.timeoutretry.source").
 		Destroy((*source.FileSource[resilience.TimeoutRetrySettings]).Close).
-		Export(gs.As[source.Source[resilience.TimeoutRetrySettings]](), gs.As[gs.Runner]()).
+		As[source.Source[resilience.TimeoutRetrySettings]]().As[gs.Runner]().
 		Caller(1)
 
 	gs.Provide(func() (*source.FileSource[resilience.BreakerSettings], error) {
@@ -40,6 +40,6 @@ func init() {
 	}).
 		Name("example.circuitbreaker.source").
 		Destroy((*source.FileSource[resilience.BreakerSettings]).Close).
-		Export(gs.As[source.Source[resilience.BreakerSettings]](), gs.As[gs.Runner]()).
+		As[source.Source[resilience.BreakerSettings]]().As[gs.Runner]().
 		Caller(1)
 }

@@ -269,7 +269,7 @@ handler is skipped. grep the access log of the fronting server for 500s under th
 | Double deny / "http: superfluous WriteHeader" | script calls `deny()` twice or writes after deny | Return immediately after `deny()`. |
 | Script edits have no effect | `Reload()` never called — the compiled prototype is from startup | Trigger `Reload()` (API-only; see §4.3) or restart. |
 | VM/memory growth under load | pool keeps every VM it created (they are reused, closed only at shutdown) | Expected bounded behavior; scripts with unbounded table growth leak per-VM — keep scripts stateless (globals re-bound per request). |
-| `no FilterWrapper bean named "guard"` in a gateway app | filter bean not exported as `gateway.FilterWrapper` before warmup | Export via `.Export(gs.As[gateway.FilterWrapper]())` or a named provider (§2.5). |
+| `no FilterWrapper bean named "guard"` in a gateway app | filter bean not exported as `gateway.FilterWrapper` before warmup | Export via `.As[gateway.FilterWrapper]()` or a named provider (§2.5). |
 | Bean name collision | another group starter also registers bean `guard` | Rename the config sub-key (bean name = sub-key, no namespace). |
 
 ## 6. Design Health

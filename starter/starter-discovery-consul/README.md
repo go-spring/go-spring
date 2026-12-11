@@ -22,18 +22,18 @@ scope (see [starter/DESIGN §3](../DESIGN.md)).
 
 ## Model
 
-Configuration is **named blocks**: each
-`spring.discovery.consul.<name>.*` block describes ONE Consul agent/cluster and
-becomes ONE backend bean named `consul.<name>` that implements BOTH the write
+Configuration is a **capability table with named entries**: each
+`spring.discovery.<name>.*` entry whose `backend` is `consul` describes ONE
+Consul agent/cluster and becomes ONE backend bean named `<name>` that implements BOTH the write
 side (`registration.Registry`) and the read side (`discovery.Discovery`), sharing
-the block's client. There is no default/unnamed block.
+the entry's client. There is no default/unnamed entry.
 
 Registration itself is owned by the [cloud/discovery](../../cloud/discovery)
 core (imported transitively): its single `discoveryServer` `gs.Server` collects
 the registry beans of **every** configured center — across backends — and
 registers the instance into all of them once the app is ready, deregisters from
-all on shutdown, and broadcasts `UpdateWeight`. Configure two blocks (consul +
-consul, or consul + etcd, ...) plus `spring.discovery.service-name` and you get
+all on shutdown, and broadcasts `UpdateWeight`. Configure two entries (consul +
+consul, or consul + etcd, ...) plus `spring.registration.service-name` and you get
 dual/multi registration with zero extra config.
 
 The starter opens no port: the exported `gs.Server` exists purely so
@@ -59,25 +59,27 @@ import _ "go-spring.org/starter-discovery-consul"
 ### 2. Configure the Consul agents and the instance
 
 ```properties
-# One named block per Consul agent; "main" is the block name (your choice).
-spring.discovery.consul.main.address=127.0.0.1:8500
-spring.discovery.consul.main.ttl=15s
-spring.discovery.consul.main.deregister-critical-after=1m
+# One entry per Consul agent under spring.discovery; "main" is the entry name (your choice).
+spring.discovery.main.backend=consul
+spring.discovery.main.address=127.0.0.1:8500
+spring.discovery.main.ttl=15s
+spring.discovery.main.deregister-critical-after=1m
 
-# A second block = a second center = dual registration (zero extra config).
-# spring.discovery.consul.dr.address=10.9.0.1:8500
+# A second entry = a second center = dual registration (zero extra config).
+# spring.discovery.dr.backend=consul
+# spring.discovery.dr.address=10.9.0.1:8500
 
 # The instance to advertise (backend-agnostic, shared by every center).
-spring.discovery.service-name=orders
-spring.discovery.addr=10.0.0.5:8080
-spring.discovery.weight=100
-spring.discovery.metadata.zone=cn-north
-spring.discovery.metadata.version=v1
+spring.registration.service-name=orders
+spring.registration.addr=10.0.0.5:8080
+spring.registration.weight=100
+spring.registration.metadata.zone=cn-north
+spring.registration.metadata.version=v1
 ```
 
 That is all: on startup the instance is registered into **every** configured
 agent and kept alive by a TTL heartbeat; on shutdown it is deregistered
-everywhere. Each block's bean is also a discovery backend named `consul.<name>`
+everywhere. Each entry's bean is also a discovery backend named `<name>`
 (see below), so a client elsewhere — or this process itself — resolves it by
 service name through the shared connection.
 
@@ -85,11 +87,13 @@ service name through the shared connection.
 
 ### Registering (this instance)
 
-Connection, bound per block under `spring.discovery.consul.<name>`:
+Connection, bound per entry under `spring.discovery.<name>`; the entry belongs to
+this starter only when `backend` is `consul`:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `address` | (required) | Consul HTTP API address; setting a block activates it. |
+| `backend` | (required) | Implementation to use for this entry; `consul` for this starter. An entry without `backend` fails startup with `backend is required`. |
+| `address` | (required) | Consul HTTP API address; setting an entry activates it. |
 | `scheme` | `http` | `http` or `https`. |
 | `datacenter` | (empty) | Datacenter to register into; empty uses the agent's. |
 | `token` | (empty) | ACL token. |
@@ -104,12 +108,14 @@ Connection, bound per block under `spring.discovery.consul.<name>`:
 | `ttl` | `15s` | TTL health check; the starter heartbeats at half this interval. |
 | `deregister-critical-after` | `1m` | Consul drops the instance if its check stays critical this long (e.g. after a crash). |
 
-Each block becomes ONE backend bean `consul.<name>` — one client, one lifecycle
-(a startup probe only when `ping=true`); both halves of the naming idiom share them, so read and
-write can never diverge. **Registration activates only when `service-name` is
-set**; a consumer-only app omits that key and registers nothing.
+Each entry with `backend=consul` becomes ONE backend bean `<name>` — one client,
+one lifecycle (a startup probe only when `ping=true`); both halves of the naming
+idiom share them, so read and write can never diverge. One name is one entry,
+so bean names cannot collide across backends. **Registration activates only
+when `spring.registration.service-name` is set**; a consumer-only app omits
+that key and registers nothing.
 
-Instance, bound under `spring.discovery` (backend-agnostic, shared by every
+Instance, bound under `spring.registration` (backend-agnostic, shared by every
 center — switching discovery backends is a blank-import swap, not a config
 migration):
 
@@ -123,31 +129,33 @@ migration):
 
 ### Discovering (other instances)
 
-Discovery needs **no configuration of its own**: each block's bean IS a
-`cloud/discovery` backend under the bean name `consul.<name>`. Client starters
+Discovery needs **no configuration of its own**: each entry's bean IS a
+`cloud/discovery` backend under the bean name `<name>`. Client starters
 cite that name:
 
 ```properties
-spring.discovery.consul.main.address=127.0.0.1:8500
-spring.discovery.service-name=orders
-spring.discovery.addr=10.0.0.5:8080
-# discovery: cite the block's bean name, nothing to configure
-spring.http-client.instances.users.discovery=consul.main
+spring.discovery.main.backend=consul
+spring.discovery.main.address=127.0.0.1:8500
+spring.registration.service-name=orders
+spring.registration.addr=10.0.0.5:8080
+# discovery: cite the entry's bean name, nothing to configure
+spring.http-client.instances.users.discovery=main
 ```
 
 The discovery bean is lazy — a pure provider that never resolves anything
-never pays for it. A **pure consumer** configures ONLY connection blocks and
+never pays for it. A **pure consumer** configures ONLY connection entries and
 registers nothing: registration activates only when
-`spring.discovery.service-name` is set.
+`spring.registration.service-name` is set.
 
 ```properties
-# consumer-only app: connection blocks, no service-name/addr, registers nothing
-spring.discovery.consul.main.address=127.0.0.1:8500
-spring.http-client.instances.users.discovery=consul.main
+# consumer-only app: connection entries, no service-name/addr, registers nothing
+spring.discovery.main.backend=consul
+spring.discovery.main.address=127.0.0.1:8500
+spring.http-client.instances.users.discovery=main
 ```
 
-Multi-agent discovery is now just multiple blocks: discover from `consul.dr`
-while registering into `consul.main` and `consul.dr` — or from a block you
+Multi-agent discovery is now just multiple entries: discover from `dr`
+while registering into `main` and `dr` — or from an entry you
 never register into at all.
 
 Resolve asks Consul for **passing** instances only, so unhealthy instances
@@ -159,10 +167,13 @@ meta key carries transport selection, mirroring the etcd/nacos adapters.
 
 ## How It Works
 
-- For each block the starter builds ONE backend bean (`consul.<name>`) holding
-  the agent's client and both halves of the naming idiom. With `ping=true` it
-  probes the agent (`Catalog().Services`) so an unreachable one fails startup,
-  once per block.
+- The module is conditioned on `OnProperty("spring.discovery")` — it runs
+  whenever the table exists — and binds `conf.BindByBackend[ConsulConfig](p,
+  "${spring.discovery}", "consul")`, so only entries whose `backend` is `consul`
+  are validated against this schema and produce beans. For each such entry the
+  starter builds ONE backend bean (`<name>`) holding the agent's client and both
+  halves of the naming idiom. With `ping=true` it probes the agent
+  (`Catalog().Services`) so an unreachable one fails startup, once per entry.
 - The `discoveryServer` from the [cloud/governance/controlplane/registration](../../cloud/governance/controlplane/registration) core
   (transitively imported) collects every backend's registry — across all
   backends — and waits for readiness, then `Register`s the instance into every

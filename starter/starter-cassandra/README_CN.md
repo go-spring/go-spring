@@ -125,13 +125,18 @@ spring.cassandra.main.proxy=true
 注意：经普通 L4 代理时，节点由代理转发选择，token-aware 选中的节点数据本地性
 会丢失，正确性不受影响。
 
-**自定义 driver** — 把自己的 `Driver` 作为可选容器 bean 提供，替换
-session 装配（例如锁定 HostSelectionPolicy 或 Scylla 分片感知驱动）。
-`spring.cassandra` 下的每个条目都经它构建（或经该条目 `${driver}` 指定的
-bean）；无该 bean 时 starter 回退到内置 `DefaultDriver`：
+**自定义 driver** — 把自己的 `Driver` 作为具名容器 bean 提供，并让条目指向它，替换
+session 装配（例如锁定 HostSelectionPolicy 或 Scylla 分片感知驱动）。starter 始终注册
+内置 `DefaultDriver`；`${driver}` 留空表示容器中唯一的 `Driver` bean，因此自己的 bean
+与之并存后留空即启动歧义报错。给 bean 起名，并在每个要经它构建的条目上设置
+`spring.cassandra.<name>.driver`：
 
 ```go
 func init() {
-    gs.Provide(func() StarterCassandra.Driver { return scyllaDriver{} })
+    gs.Provide(func() StarterCassandra.Driver { return scyllaDriver{} }).Name("scylla")
 }
+```
+
+```properties
+spring.cassandra.main.driver=scylla
 ```

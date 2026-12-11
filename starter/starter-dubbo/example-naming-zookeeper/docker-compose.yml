@@ -1,0 +1,20 @@
+# Only the registry runs in docker: the example itself runs on the host, so the
+# endpoint it registers (127.0.0.1:20003) is reachable by its own consumer.
+# ZooKeeper does not probe providers over the network, unlike Consul/Nacos, so
+# there is no container-to-host reachability problem to solve.
+services:
+  zookeeper:
+    image: zookeeper:3.9
+    container_name: starter-dubbo-naming-zk
+    ports:
+      - "127.0.0.1:2181:2181"
+    environment:
+      # Server startup can take a while; the whitelist keeps the health check's
+      # ruok probe enabled.
+      ZOO_4LW_COMMANDS_WHITELIST: "srvr,ruok"
+    healthcheck:
+      test: ["CMD-SHELL", "echo ruok | nc -w 2 localhost 2181 | grep -q imok"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s

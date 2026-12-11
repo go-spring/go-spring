@@ -61,7 +61,9 @@ the `messaging.*` span, metrics and access log.
 * **Custom driver**: provide a bean implementing
   `StarterPulsarProducer.Driver` to take over producer client assembly
   (`common.Dial` is the shared helper). The bundled `DefaultDriver` is
-  registered only when no such bean exists.
+  registered unconditionally; an entry picks it or a company bean by name via
+  its `driver` key (empty = the single `Driver` bean; once the application
+  registers its own, an empty key is an error — name the bean in `driver`).
 * **Health**: each instance registers a readiness/startup indicator (probe =
   `(*Publisher).Ping`, a topic-metadata round trip) unless `health=false`.
 

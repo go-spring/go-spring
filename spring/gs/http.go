@@ -43,7 +43,7 @@ func init() {
 		r.Provide(
 			NewSimpleHttpServer,
 			IndexArg(1, TagArg("${spring.http.server}")),
-		).Export(As[Server]())
+		).As[Server]()
 
 		return nil
 	})

@@ -62,7 +62,7 @@ type Service struct {
 }
 
 func main() {
-	svc := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	svc := gs.Provide(&Service{}).As[gs.Rooter]()
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest(svc.Interface().(*Service))

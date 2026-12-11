@@ -45,7 +45,7 @@ func (Handler) Handle(ctx context.Context, topic string, m *messaging.Message) e
     return nil
 }
 
-gs.Provide(&Handler{}).Export(gs.As[messaging.Handler]())
+gs.Provide(&Handler{}).As[messaging.Handler]()
 ```
 
 只有 handler 成功后 record 才会被提交。治理拒绝会在原地重试同一条 record；
@@ -60,7 +60,9 @@ franz-go 在构造时固定 group 与 topics，因此**一个逻辑消费者用�
 * **多实例**：`spring.messaging.consumer` 下每个条目都是独立配置的 bean，
   各有自己的 group 与 topics。
 * **自定义 driver**：提供实现 `StarterKafkaConsumer.Driver` 的 bean 接管消费者
-  client 装配；只有不存在该 bean 时才注册内置 `DefaultDriver`。
+  client 装配。内置 `DefaultDriver` 无条件注册；条目通过 `driver` key 按名
+  选它或公司 bean（留空 = 容器中唯一的 `Driver` bean；应用自己注册了
+  `Driver` 后留空即报错，须在 `driver` 里写明用哪个）。
 * **中间件**：可选的 `messaging.Middleware` bean 会包在 handler 外层。
 * **健康检查**：每个实例默认注册 readiness/startup indicator（探针为
   `(*Consumer).Ping`），可用 `health=false` 关闭。

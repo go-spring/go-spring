@@ -4,7 +4,7 @@
 
 A [GoFrame](https://goframe.org) `Hello` service, generated with `gf init` and
 then refactored to boot and be configured the Go-Spring way: `gs.Run()` drives
-the lifecycle, the application exports the goframe `*ghttp.Server` as a
+the lifecycle, starter-goframe registers the goframe `*ghttp.Server` as a
 `gs.Server` bean, and the bind address comes from `conf/app.properties` instead
 of `manifest/config/config.yaml`.
 
@@ -21,11 +21,15 @@ codegen chain (`protoc` vs `gf gen ctrl`), so the two protocols are split into
 sibling modules. For the gRPC variant, see [`../grpc`](../grpc).
 
 The server lifecycle is **not** hand-rolled here anymore: it lives in the
-reusable [`starter-goframe/http`](../../../starter/starter-goframe) component,
-a plain library that registers no bean. This application exports the
-`gs.Server` itself (`provider/handler.go`), supplies the routes through the
-`ServiceRegister` it passes to `NewServer` and installs the etcd registry
-natively before construction; tracing is deferred to
+reusable [`starter-goframe/http`](../../../starter/starter-goframe) starter,
+which registers one `gs.Server` bean per configured instance
+(`spring.goframe-http.api.*`). The application only contributes a `Driver`
+bean (`providerDriver`, `provider/handler.go`, selected by the instance's
+`driver` key): its constructor injects `goframe.provider.registry.etcd` and
+installs the goframe registry (`gsvc.SetRegistry`) before any server is built,
+and its `CreateServer` adds the example's routes to the starter's standard
+assembly through `Server.HTTP()`, mounting the response-envelope middleware
+(`ghttp.MiddlewareHandlerResponse`) on a `/` route group; tracing is deferred to
 [`starter-otel`](../../../starter/starter-otel).
 
 ## Topology
@@ -49,9 +53,9 @@ natively before construction; tracing is deferred to
 ```
 contrib/goframe/http/
 ├── provider/main.go              # gs.Run() + blank-import starter-otel; long-lived, registers into etcd
-├── provider/handler.go           # exports the starter-goframe/http server as gs.Server, sets the etcd registry; hand-written HelloController
+├── provider/handler.go           # the providerDriver bean: sets the etcd registry, mounts HandlerResponse + routes on Server.HTTP(); hand-written HelloController
 ├── consumer/main.go              # discovers the provider via etcd, calls it and asserts, then exits
-├── conf/app.properties           # provider configuration (${spring.goframe.http.server} + ${spring.observability})
+├── conf/app.properties           # provider configuration (${spring.goframe-http.api.<name>} + ${spring.observability})
 ├── scripts/gen-code.sh           # no-op: the handler is hand-written, no IDL codegen
 ├── docker-compose.yml            # local etcd + observability backends (Jaeger/Loki/Promtail)
 ├── docker/promtail-config.yml    # Promtail config (tails ./logs, pushes to Loki)
@@ -87,23 +91,24 @@ part.
 | Concern         | goframe scaffold                                    | Go-Spring version                                                              |
 | --------------- | --------------------------------------------------- | ------------------------------------------------------------------------------ |
 | Startup         | `cmd.Main.Run()` → `s.Run()` blocks in `main()`     | starter-goframe/http's server implements `gs.Server`; `gs.Run()` drives Run/Stop |
-| Server creation | `g.Server()` inline in `internal/cmd`               | the app's `NewServer` calls the component's `NewServer` and exports the result as a `gs.Server` |
-| Route wiring    | `s.Group(...)` inline in `internal/cmd`             | the app's `ServiceRegister`, passed to the component's `NewServer`             |
-| Config source   | `manifest/config/config.yaml` via `g.Cfg()`         | `conf/app.properties` bound via `value:"${...}"` tags under `${spring.goframe.http.server}` |
-| Registration    | none (direct)                                       | the app calls `gsvc.SetRegistry(etcd.New(addr))` before `NewServer` when `registry.etcd` is set |
+| Server creation | `g.Server()` inline in `internal/cmd`               | starter-goframe registers one `gs.Server` bean per `spring.goframe-http.api.<name>` instance |
+| Route wiring    | `s.Group(...)` inline in `internal/cmd`             | the app's `providerDriver.CreateServer` adds them on the starter's `Server.HTTP()` |
+| Config source   | `manifest/config/config.yaml` via `g.Cfg()`         | `conf/app.properties` bound via `value:"${...}"` tags under `${spring.goframe-http.api.<name>}` |
+| Registration    | none (direct)                                       | the app's `providerDriver` bean calls `gsvc.SetRegistry(etcd.New(addr))` when `goframe.provider.registry.etcd` is set |
 | Discovery       | consumer hard-coded `http://localhost:8000/hello`   | consumer `g.Client().Discovery(etcd.New(addr)).Get(ctx, "http://<name>/hello")` |
 | Shutdown        | `s.Run()`'s own signal handling                     | graceful shutdown by Go-Spring (SIGTERM → `Stop()`, deregisters from etcd)     |
 
 The adapter now lives in `starter-goframe/http`, not this example.
 `ghttp.Server` snapshots `gsvc.GetRegistry()` at construction time (see
-`ghttp_server.go` `registrar: gsvc.GetRegistry()`), so the application sets the
-etcd registry *before* calling `NewServer`. `s.Start()` is non-blocking, so `Run`
+`ghttp_server.go` `registrar: gsvc.GetRegistry()`), so the `providerDriver`
+bean installs the etcd registry in its own constructor, which always runs
+*before* the starter builds the server. `s.Start()` is non-blocking, so `Run`
 parks on a done channel that `Stop()` closes to hand control back to Go-Spring's
 shutdown, which in turn triggers `s.Shutdown()` and the etcd deregister.
 
 The consumer never learns the provider's host:port: it passes the same etcd
 address plus the service name (`goframe.hello`, matching
-`spring.goframe.http.server.name` in `conf/app.properties`) to `gclient`, whose
+`spring.goframe-http.api.name` in `conf/app.properties`) to `gclient`, whose
 internal `Discovery` middleware treats `r.URL.Host` as a service name and
 resolves it against etcd.
 
@@ -124,16 +129,19 @@ the registered services directly in its built-in `:8848/nacos` console.
 # Disable Go-Spring's built-in HTTP server; the goframe *ghttp.Server owns the port.
 spring.http.server.enabled=false
 
+# Driver bean building the instance; providerDriver is provided by provider/handler.go.
+spring.goframe-http.api.driver=providerDriver
+
 # HTTP bind address for the goframe *ghttp.Server.
-spring.goframe.http.server.addr=:8000
+spring.goframe-http.api.addr=:8000
 
 # Service name the provider registers under; the consumer resolves this same
 # name from etcd.
-spring.goframe.http.server.name=goframe.hello
+spring.goframe-http.api.name=goframe.hello
 
 # etcd registry address; matches docker-compose.yml. Leave empty for a plain
 # server clients dial directly.
-spring.goframe.http.server.registry.etcd=127.0.0.1:2379
+goframe.provider.registry.etcd=127.0.0.1:2379
 
 # starter-otel: install the global OTel TracerProvider; ghttp auto-instruments
 # off it. No metrics pipeline is wired, so starter-otel's metrics stay off.

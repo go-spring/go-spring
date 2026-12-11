@@ -31,6 +31,6 @@ func init() {
 	}).
 		Name("example.circuitbreaker.source").
 		Destroy((*source.FileSource[resilience.BreakerSettings]).Close).
-		Export(gs.As[source.Source[resilience.BreakerSettings]](), gs.As[gs.Runner]()).
+		As[source.Source[resilience.BreakerSettings]]().As[gs.Runner]().
 		Caller(1)
 }

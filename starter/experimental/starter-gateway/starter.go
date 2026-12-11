@@ -44,7 +44,7 @@ func init() {
 	// exports gs.Server) without a duplicate-bean clash.
 	gs.Provide(newGatewayServer).
 		Name("gatewayServer").
-		Export(gs.As[gs.Server]()).
+		As[gs.Server]().
 		Condition(gs.OnProperty("spring.gateway.server.addr"))
 
 	// Report gateway health, unless the user turned it off (spring.gateway.health

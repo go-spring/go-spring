@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-session-redis` contributes a Redis-backed
+`starter-session-redis` contributes Redis-backed
 [`session.SessionStore`](../../../cloud/experimental/session) bean to a Go-Spring application,
 so replicas share HTTP sessions: replica A writes, replica B reads —
 the Spring Session equivalent, expressed with a middleware plus config instead of
@@ -13,7 +13,10 @@ It follows the *Contributor* archetype (see
 client of its own. It reuses the `*gredis.Client` bean registered by
 `starter-redigo` and contributes a bean behind the framework-neutral
 `session.SessionStore` seam. Switching the session backend to any other
-distributed store is therefore a blank-import swap — no business code changes.
+implementation with a `backend` value, exactly like `spring.lock` / `spring.gorm`;
+switching to another backend (e.g.
+[`starter-session-memory`](../starter-session-memory/)) is therefore a
+blank-import swap — no business code changes.
 
 ## Installation
 
@@ -39,17 +42,21 @@ import (
 spring.redis.cache.backend=redigo
 spring.redis.cache.addr=127.0.0.1:6379
 
-# A session store bound to that client. `client` is the redis instance name.
-spring.session.redis.web.client=cache
-spring.session.redis.web.key-prefix=myapp:session:
+# A session store bound to that client. `backend` selects the implementation;
+# `client` is the redis instance name.
+spring.session.web.backend=redis
+spring.session.web.client=cache
+spring.session.web.key-prefix=myapp:session:
 ```
 
-The `client` property is **required**. Booting without it fails fast — the
-starter refuses to silently default to some arbitrary Redis instance.
+`backend` and `client` are **required**. Booting without `backend` fails with
+`backend is required`; booting without `client` fails fast — the starter
+refuses to silently default to some arbitrary Redis instance.
 
 ### 3. Inject the store and mount the session middleware
 
-The store exports behind the `session.SessionStore` interface. Hand it to a
+The store exports behind the `session.SessionStore` interface, under its bare
+instance name `web` (the backend never appears in bean wiring). Hand it to a
 `session.Manager` and wrap your handler; the middleware reads the session id from
 the request cookie, loads the session into the context, and writes it back before
 the response headers are sent.
@@ -90,10 +97,11 @@ transparently.
 
 ## Configuration
 
-All keys sit under `spring.session.redis.<name>`:
+All keys sit under `spring.session.<name>` with `backend=redis`:
 
 | Key          | Default     | Description                                                                        |
 |--------------|-------------|------------------------------------------------------------------------------------|
+| `backend`    | —           | **Required.** Implementation selector; only `redis` is valid here.           |
 | `client`     | —           | **Required.** Name of the `*gredis.Client` bean under `spring.redis.<client>`.   |
 | `key-prefix` | `session:`  | Prepended to every session id so multiple apps can share a Redis instance safely.  |
 
@@ -114,14 +122,18 @@ config.
 * **Lazy allocation** — a visitor who never writes to the session gets no cookie
   and creates no Redis entry; the first `Set` issues the id.
 * **Secure ids** — 256 bits of `crypto/rand`, so ids are unguessable.
-* **Fail-fast configuration** — a missing `client` refuses to boot instead of
-  surfacing on the first session read.
+* **Fail-fast configuration** — a missing `backend` or `client` refuses to boot
+  instead of surfacing on the first session read.
 
 ## Design Notes
 
 * **This starter is storage only.** Cookie parsing, lazy allocation, write-back and
   the `Manager` middleware live in `cloud/experimental/session`; this starter maps one
   config entry to a `SessionStore` and nothing more.
+* **The bean is named by the instance alone.** Every session backend contributes
+  to the same `session.SessionStore` seam from the shared `spring.session` table,
+  so one name is one entry and two backends can never register the same
+  (name, `SessionStore`) pair.
 * **One instance per named Redis client.** A `SessionStore` reuses the
   `*gredis.Client` bean named by `client=`; the client's lifecycle belongs to
   `starter-redigo`, so there is no destroy hook here.

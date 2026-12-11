@@ -30,38 +30,33 @@ import (
 )
 
 func init() {
-	// starter-go-zero/rest registers nothing: the application exports the
-	// server bean, gated on the address like every other gs.Server, and
-	// attaches the WebSocket route through the HandlerRegister it passes in.
-	//
-	// There is no goctl-generated routes.go for WS — the .api DSL cannot
-	// express a WS endpoint, so nothing is generated (see idl/gen-code.sh,
-	// a documented no-op) and, unlike the sibling greet-api, there is no
-	// separate handler/ package. Everything the WS endpoint needs lives here
-	// in the provider.
-	//
-	// The route is a normal GET route; the handler upgrades to WS on demand.
-	// go-zero's rest.Server response wrapper implements http.Hijacker, which
-	// is what gorilla/websocket needs to steal the underlying TCP connection
-	// away from the HTTP stack.
 	gs.Provide(&GreetLogic{})
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.go-zero.rest.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.go-zero.rest.server.addr"))
+	// starter-go-zero/rest registers one server bean per ${spring.go-zero-rest.<name>}
+	// entry and no route: this package provides the Driver that assembles the
+	// "api" instance. The Driver is a bean, so it injects the logic itself.
+	gs.Provide(func(l *GreetLogic) StarterGoZeroREST.Driver { return providerDriver{l: l} }).Name("providerDriver").Caller(1)
 }
 
-// NewServer builds the go-zero rest.Server from ${spring.go-zero.rest.server}
-// — the very same server the sibling greet-api uses — and adds the lone WS
-// route to it.
-func NewServer(cfg StarterGoZeroREST.Config, l *GreetLogic) (*StarterGoZeroREST.Server, error) {
-	return StarterGoZeroREST.NewServer(cfg, func(server *rest.Server) {
-		server.AddRoutes([]rest.Route{
-			{
-				Method:  http.MethodGet,
-				Path:    "/greet",
-				Handler: greetWSHandler(l),
-			},
-		})
+// providerDriver adds the example's routes to the standard assembly.
+type providerDriver struct {
+	StarterGoZeroREST.DefaultDriver
+	l *GreetLogic
+}
+
+func (d providerDriver) CreateServer(ctx context.Context, name string, c StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
+	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	server := svr.REST()
+	server.AddRoutes([]rest.Route{
+		{
+			Method:  http.MethodGet,
+			Path:    "/greet",
+			Handler: greetWSHandler(d.l),
+		},
 	})
+	return svr, nil
 }
 
 // GreetLogic implements the Greet operation. It is stateless in this example

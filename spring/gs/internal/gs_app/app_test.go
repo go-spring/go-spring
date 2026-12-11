@@ -26,7 +26,6 @@ import (
 
 	"go-spring.org/gs-mock/gsmock"
 	"go-spring.org/log"
-	"go-spring.org/spring/gs/internal/gs"
 	"go-spring.org/spring/gs/internal/gs_dync"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/goutil"
@@ -149,7 +148,7 @@ func TestApp(t *testing.T) {
 		}}
 
 		app := NewApp()
-		app.c.Provide(r).Export(gs.As[Runner]())
+		app.c.Provide(r).As[Runner]()
 
 		assert.Panic(t, func() {
 			_ = app.Start()
@@ -165,7 +164,7 @@ func TestApp(t *testing.T) {
 		}}
 
 		app := NewApp()
-		app.c.Provide(r).Export(gs.As[Runner]())
+		app.c.Provide(r).As[Runner]()
 		err := app.Start()
 		assert.Error(t, err).Matches("runner return error")
 	})
@@ -180,13 +179,13 @@ func TestApp(t *testing.T) {
 		r1 := &funcRunner{fn: func(ctx context.Context) error {
 			return nil
 		}}
-		app.c.Provide(r1).Export(gs.As[Runner]()).Name("r1")
+		app.c.Provide(r1).As[Runner]().Name("r1")
 
 		// error
 		r2 := &funcRunner{fn: func(ctx context.Context) error {
 			return errutil.Explain(nil, "runner error")
 		}}
-		app.c.Provide(r2).Export(gs.As[Runner]()).Name("r2")
+		app.c.Provide(r2).As[Runner]().Name("r2")
 
 		err := app.Start()
 		assert.Error(t, err).Matches("runner error")
@@ -202,7 +201,7 @@ func TestApp(t *testing.T) {
 		r.MockRun().ReturnValue(errutil.Explain(nil, "server return error"))
 
 		app := NewApp()
-		app.c.Provide(r).Export(gs.As[Server]())
+		app.c.Provide(r).As[Server]()
 		err := app.Start()
 		assert.Error(t, err).String("server intercepted")
 		time.Sleep(50 * time.Millisecond)
@@ -221,7 +220,7 @@ func TestApp(t *testing.T) {
 		})
 
 		app := NewApp()
-		app.c.Provide(r).Export(gs.As[Server]())
+		app.c.Provide(r).As[Server]()
 		err := app.Start()
 		assert.Error(t, err).String("server intercepted")
 		time.Sleep(50 * time.Millisecond)
@@ -245,13 +244,13 @@ func TestApp(t *testing.T) {
 				<-ch
 				return nil
 			},
-		}).Export(gs.As[Server]()).Name("ready")
+		}).As[Server]().Name("ready")
 		app.c.Provide(&funcServer{
 			run: func(ctx context.Context, sig ReadySignal) error {
 				<-readyForFail
 				return errutil.Explain(nil, "server return error")
 			},
-		}).Export(gs.As[Server]()).Name("fail")
+		}).As[Server]().Name("fail")
 
 		err := app.Start()
 		assert.Error(t, err).String("server intercepted")
@@ -279,13 +278,13 @@ func TestApp(t *testing.T) {
 			r := &funcRunner{fn: func(ctx context.Context) error {
 				return nil
 			}}
-			app.c.Provide(r).Export(gs.As[Runner]()).Name("r1")
+			app.c.Provide(r).As[Runner]().Name("r1")
 		}
 		{
 			r := &funcRunner{fn: func(ctx context.Context) error {
 				return nil
 			}}
-			app.c.Provide(r).Export(gs.As[Runner]()).Name("r2")
+			app.c.Provide(r).As[Runner]().Name("r2")
 		}
 		{
 			m := gsmock.NewManager()
@@ -296,7 +295,7 @@ func TestApp(t *testing.T) {
 				return nil
 			})
 
-			app.c.Provide(r).Export(gs.As[Server]()).Name("s1")
+			app.c.Provide(r).As[Server]().Name("s1")
 		}
 		{
 			m := gsmock.NewManager()
@@ -307,7 +306,7 @@ func TestApp(t *testing.T) {
 				return nil
 			})
 
-			app.c.Provide(r).Export(gs.As[Server]()).Name("s2")
+			app.c.Provide(r).As[Server]().Name("s2")
 		}
 		go func() {
 			time.Sleep(50 * time.Millisecond)
@@ -338,7 +337,7 @@ func TestApp(t *testing.T) {
 			return nil
 		})
 
-		app.c.Provide(r).Export(gs.As[Server]())
+		app.c.Provide(r).As[Server]()
 		go func() {
 			time.Sleep(50 * time.Millisecond)
 			app.ShutDown()
@@ -372,7 +371,7 @@ func TestApp(t *testing.T) {
 			return nil
 		})
 
-		app.c.Provide(r).Export(gs.As[Server]())
+		app.c.Provide(r).As[Server]()
 		go func() {
 			time.Sleep(50 * time.Millisecond)
 			app.ShutDown()
@@ -419,7 +418,7 @@ func TestApp(t *testing.T) {
 				stopAt = time.Now()
 				return nil
 			},
-		}).Export(gs.As[Server]())
+		}).As[Server]()
 
 		go func() {
 			time.Sleep(50 * time.Millisecond)

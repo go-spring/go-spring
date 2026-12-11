@@ -36,10 +36,10 @@ func init() {
 		starter.Claims("${spring.messaging.consumer}", "rabbitmq"),
 		starter.Config[ConsumerConfig](),
 	)
-	// The package's default Driver bean: an application or company Driver bean
-	// takes precedence, so a driver parameter is never nil.
-	gs.Provide(func() Driver { return DefaultDriver{} }).
-		Condition(gs.OnMissingBean[Driver]()).Caller(1)
+	// The package's default Driver bean, registered unconditionally so a driver
+	// parameter is never nil. An application or company Driver bean does not
+	// displace it: the instance's ${driver} key names the one to use.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
 
 	// Inbound: one gs.Server per consumer entry. The handler param (index 4) is
 	// injected by type: exactly one messaging.Handler bean is expected.
@@ -55,7 +55,7 @@ func init() {
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// Optional application middleware bean, applied around the handler.
 				gs.IndexArg(6, gs.TagArg("?")),
-			).Name(name).Export(gs.As[gs.Server]()).Caller(1)
+			).Name("messaging.consumer." + name).As[gs.Server]().Caller(1)
 
 			// Contribute a readiness/startup indicator for this instance unless
 			// the user disabled it (health=false), injecting the bean above by

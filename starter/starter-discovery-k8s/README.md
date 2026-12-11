@@ -7,12 +7,11 @@ discovery** for Go-Spring. The platform registers every Pod behind a Service
 in-cluster, so an application discovers peers through that capability instead of
 standing up a second discovery center (Nacos/Consul).
 
-Blank-importing this starter and declaring a `spring.discovery.k8s.<name>` block
-provides a `discovery.Discovery` backend bean (from `cloud/discovery`) named
-`k8s.<name>` — the same block-to-bean naming as the other discovery backends
-(`consul.<name>`, `etcd.<name>`, ...). Any client starter that supports
-discovery — Redis, GORM, ... — resolves a Kubernetes **Service name** to live Pod
-endpoints by setting its `discovery: k8s.<name>` field. This starter does
+Blank-importing this starter and declaring a `spring.discovery.<name>` entry with
+`backend=k8s` provides a `discovery.Discovery` backend bean (from `cloud/discovery`) named
+`<name>` — the bare instance name, the same entry-to-bean rule as the other discovery
+backends. Any client starter that supports discovery — Redis, GORM, ... — resolves a
+Kubernetes **Service name** to live Pod endpoints by setting its `discovery` field. This starter does
 **client-side discovery only**; it contributes no write side (the platform
 registers Pods).
 
@@ -42,48 +41,51 @@ import _ "go-spring.org/starter-discovery-k8s"
 DNS mode against a headless Service, using an SRV query on the named port:
 
 ```properties
-spring.discovery.k8s.main.mode=dns
-spring.discovery.k8s.main.namespace=default
-spring.discovery.k8s.main.port-name=grpc
-spring.discovery.k8s.main.cluster-domain=cluster.local
-spring.discovery.k8s.main.refresh-interval=5s
+spring.discovery.main.backend=k8s
+spring.discovery.main.mode=dns
+spring.discovery.main.namespace=default
+spring.discovery.main.port-name=grpc
+spring.discovery.main.cluster-domain=cluster.local
+spring.discovery.main.refresh-interval=5s
 ```
 
 EndpointSlice mode (real-time; requires RBAC — see [example/deploy/rbac.yaml](example/deploy/rbac.yaml)):
 
 ```properties
-spring.discovery.k8s.main.mode=endpointslice
-spring.discovery.k8s.main.namespace=default
-spring.discovery.k8s.main.port-name=grpc
+spring.discovery.main.backend=k8s
+spring.discovery.main.mode=endpointslice
+spring.discovery.main.namespace=default
+spring.discovery.main.port-name=grpc
 # kubeconfig is empty for in-cluster auth; set a path to run out-of-cluster.
 ```
 
 ### 3. Consume it from a client
 
-The block above declares the bean `k8s.main`, which is what a client
+The entry above declares the bean `main`, which is what a client
 references. For example a Redis client resolves its address through it:
 
 ```properties
 spring.redis.cache.backend=redigo
 spring.redis.cache.service-name=my-redis   # the Kubernetes Service name
-spring.redis.cache.discovery=k8s.main       # this backend
+spring.redis.cache.discovery=main       # this backend
 ```
 
 The Redis client now dials a live Pod of the `my-redis` Service, refreshed as
 Pods come and go. See [example/main.go](example/main.go) for resolving a
 Service directly through the injected backend bean.
 
-Do **not** set `spring.discovery.service-name` / `.addr` expecting this backend
+Do **not** set `spring.registration.service-name` / `.addr` expecting this backend
 to register the instance: it contributes no write side, and with no write-side
 backend configured the discovery core fails startup rather than silently
 publishing nothing.
 
 ## Configuration
 
-Bound under `spring.discovery.k8s.<name>`:
+Bound under `spring.discovery.<name>`; `backend` selects this starter:
 
 | Key | Default | Applies to | Description |
 | --- | --- | --- | --- |
+| `backend` | (required) | both | Must be `k8s`. |
 | `mode` | `dns` | both | `dns` or `endpointslice`. |
 | `namespace` | `default` | both | Namespace of the target Service. |
 | `port-name` | (empty) | both | Named port to select. In `dns` mode a non-empty value triggers an SRV query; empty falls back to an A query with `port`. |
@@ -95,10 +97,10 @@ Bound under `spring.discovery.k8s.<name>`:
 
 ## How It Works
 
-- The block-to-bean mapping is declared during the container's bean-registration
+- The entry-to-bean mapping is declared during the container's bean-registration
   phase, before any client constructor runs — so a Redis/GORM client naming
-  `k8s.<name>` in its config resolves to a bean the container already knows
-  about. The backend itself is built at injection time, so an uncited block
+  `<name>` in its config resolves to a bean the container already knows
+  about. The backend itself is built at injection time, so an uncited entry
   costs nothing.
 - **DNS mode** resolves `<service>.<namespace>.svc.<cluster-domain>`. With
   `port-name` set it issues an SRV query (`_<port-name>._tcp.<fqdn>`) for
@@ -137,18 +139,19 @@ kubectl scale deploy/demo --replicas=4              # candidate pool updates liv
 
 ## Design Notes
 
-* **Duplicate bean names fail fast.** Two `spring.discovery.k8s.*` blocks
-  resolving to the same `k8s.<name>` are rejected by the container rather than
-  silently overwriting one another.
+* **One name, one bean.** One name under `spring.discovery` is a single entry,
+  whatever its `backend`, so it yields exactly one bean `<name>`; a duplicate
+  bean name is still rejected by the container rather than silently
+  overwriting one another.
 * **DNS mode needs port information to resolve.** SRV mode requires
   `port-name`; A-record mode requires `port`. Setting neither is rejected at
   validation — there is no default port.
 * **This backend is read-only.** It never publishes the process, so the
-  family registration keys (`spring.discovery.service-name` / `.addr`) are inert
-  here; configuring them with only k8s blocks present fails startup at the
+  family registration keys (`spring.registration.service-name` / `.addr`) are inert
+  here; configuring them with only k8s entries present fails startup at the
   discovery core ("no discovery center is configured") — a deliberate loud
   signal, not a silent no-op.
-* **The block mapping is eager, the backend is lazy.** The `k8s.<name>` name is
+* **The entry mapping is eager, the backend is lazy.** The `<name>` name is
   registered during the container's bean-registration phase (so a client can
   cite it in config), but the backend is only constructed when something injects
-  it — an uncited block costs nothing.
+  it — an uncited entry costs nothing.

@@ -55,7 +55,8 @@ const (
 // constructors, after the driver has returned the complete connection.
 func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Observer) (*amqp.Connection, error) {
 	log.Debug(ctx, log.TagAppDef, "creating rabbitmq connection", func() []log.Field {
-		return []log.Field{log.String("name", name), log.String("url", c.URL)}
+		// The URL carries credentials: it is never logged.
+		return []log.Field{log.String("name", name)}
 	})
 	tc, err := c.TLS.BuildClient()
 	if err != nil {
@@ -115,7 +116,6 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 		}
 	}()
 
-	log.Info(cctx, log.TagAppDef, "create rabbitmq connection success", log.String("name", name))
 	return conn, nil
 }
 

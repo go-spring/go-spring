@@ -265,7 +265,7 @@ if err := guard.Reload(); err != nil { /* 坏编辑：旧脚本仍在运行 */ }
 | 双重 deny / "http: superfluous WriteHeader" | 脚本调了两次 `deny()` 或 deny 后再写 | `deny()` 后立即 return。 |
 | 脚本改了没效果 | 没人调 `Reload()`——编译原型还是启动时的 | 触发 `Reload()`（纯 API，见 §4.3）或重启。 |
 | 高负载下 VM/内存增长 | 池保留创建过的每个 VM（复用，停机才关闭） | 有界的预期行为；脚本内 table 无界增长会按 VM 泄漏——脚本保持无状态（全局变量每请求重绑）。 |
-| gateway 应用报 `no FilterWrapper bean named "guard"` | filter bean 未在 warmup 前导出为 `gateway.FilterWrapper` | 用 `.Export(gs.As[gateway.FilterWrapper]())` 或具名 provider 导出（§2.5）。 |
+| gateway 应用报 `no FilterWrapper bean named "guard"` | filter bean 未在 warmup 前导出为 `gateway.FilterWrapper` | 用 `.As[gateway.FilterWrapper]()` 或具名 provider 导出（§2.5）。 |
 | bean 名冲突 | 另一个 group starter 也注册了 `guard` bean | 改配置子键名（bean 名 = 子键，无命名空间）。 |
 
 ## 6. 设计体检表

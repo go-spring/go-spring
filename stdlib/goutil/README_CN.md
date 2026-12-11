@@ -216,6 +216,8 @@ func ProcessBatch(items []Item) error {
 
 - `Go(ctx context.Context, f func(ctx context.Context), mode CancelMode) *Status` —— 启动带 panic 恢复的 goroutine，`Status.Wait()` 等待结束
 - `GoValue[T any](ctx context.Context, f GoValueFunc[T], mode CancelMode) *ValueStatus[T]` —— 同上，但捕获 `(T, error)`；panic 被恢复后转成 `Wait()` 返回的 error
+- `Task(ctx context.Context, f func(ctx context.Context), mode CancelMode) (*Status, func())` —— `Go` 背后的构件：返回完成句柄和待调度的裸闭包，用于在非新起 goroutine 的地方执行（如协程池）
+- `TaskValue[T any](ctx context.Context, f GoValueFunc[T], mode CancelMode) (*ValueStatus[T], func())` —— `Task` 的 `GoValue` 对应物
 - `SafeRun(ctx context.Context, f func(ctx context.Context) error) error` —— 同步执行 `f`，把 panic 转成返回的 error
 - `ReportPanic(ctx context.Context, recovered any)` —— 把已 recover 的 panic 值上报给 `OnPanic`（用于自己的 recover 站点）
 - `OnPanic func(ctx context.Context, info PanicInfo)` —— 全局 panic 回调，默认打印到 stdout

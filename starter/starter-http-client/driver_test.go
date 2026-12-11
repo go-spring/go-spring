@@ -19,6 +19,7 @@ package StarterHTTPClient
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"go-spring.org/cloud/discovery"
@@ -36,10 +37,10 @@ import (
 	"go-spring.org/spring/gs"
 )
 
-// TestDefaultDriverFallback proves assembleTransport falls back to the bundled
-// DefaultDriver when no Driver bean is provided (nil). Building the transport
-// needs no live server — it only assembles the RoundTripper.
-func TestDefaultDriverFallback(t *testing.T) {
+// TestDefaultDriverAssembles proves the bundled DefaultDriver builds a working
+// transport. Building it needs no live server — it only assembles the
+// RoundTripper.
+func TestDefaultDriverAssembles(t *testing.T) {
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
 	if err != nil {
 		t.Fatal(err)
@@ -71,12 +72,12 @@ func TestDefaultDriverFallback(t *testing.T) {
 	if _, err := admissionplane.NewCenter(context.Background(), runtime.Admission, source.NewPushSource(admission.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	rt, _, err := assembleTransport(nil, "x", Config{Addr: "10.0.0.1:8080"}, nil, nil, runtime, nil)
+	rt, _, err := assembleTransport(nil, "x", Config{Addr: "10.0.0.1:8080"}, nil, DefaultDriver{}, runtime, nil)
 	if err != nil {
-		t.Fatalf("assembleTransport with nil driver failed: %v", err)
+		t.Fatalf("assembleTransport with DefaultDriver failed: %v", err)
 	}
 	if rt == nil {
-		t.Fatal("expected a transport from the DefaultDriver fallback")
+		t.Fatal("expected a transport from DefaultDriver")
 	}
 }
 
@@ -102,8 +103,8 @@ func (d *recordingDriver) CreateTransport(ctx context.Context, name string, c Co
 	return d.DefaultDriver.CreateTransport(ctx, name, c, backend, runtime, prop)
 }
 
-// TestCustomDriverUsed proves a provided Driver bean is the one assembleTransport
-// dispatches through, replacing the internal DefaultDriver fallback.
+// TestCustomDriverUsed proves the Driver assembleTransport is handed is the one
+// it dispatches through, whichever Driver the entry selected.
 func TestCustomDriverUsed(t *testing.T) {
 	drv := &recordingDriver{}
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
@@ -166,9 +167,10 @@ func TestCustomDriverReceivesResolvedBackend(t *testing.T) {
 	gs.Web(false).Configure(func(app gs.App) {
 		app.Property("spring.http-client.demo.service-name", "user-svc")
 		app.Property("spring.http-client.demo.discovery", "nacos")
+		app.Property("spring.http-client.demo.driver", "corp")
 		app.Provide(func() discovery.Discovery { return nacos }).Name("nacos")
 		app.Provide(func() discovery.Discovery { return consul }).Name("consul")
-		app.Provide(func() Driver { return &drv })
+		app.Provide(func() Driver { return &drv }).Name("corp")
 	}).RunTest(t, func(ts *struct {
 		DT *dispatchTransport `autowire:""`
 	}) {
@@ -196,7 +198,8 @@ func TestCustomDriverReceivesGovernanceBeans(t *testing.T) {
 	var drv recordingDriver
 	gs.Web(false).Configure(func(app gs.App) {
 		app.Property("spring.http-client.demo.addr", "10.0.0.1:8080")
-		app.Provide(func() Driver { return &drv })
+		app.Property("spring.http-client.demo.driver", "corp")
+		app.Provide(func() Driver { return &drv }).Name("corp")
 	}).RunTest(t, func(ts *struct {
 		DT  *dispatchTransport   `autowire:""`
 		Mgr *resilience.Manager  `autowire:""`
@@ -216,6 +219,24 @@ func TestCustomDriverReceivesGovernanceBeans(t *testing.T) {
 			t.Fatalf("the driver must receive the container's fault injector, got %p want %p", drv.runtime.ClientFault, ts.Inj)
 		}
 	})
+}
+
+// TestOwnDriverMustBeNamed pins that an application's own Driver bean does not
+// displace the bundled default: the starter registers [DefaultDriver]
+// unconditionally, so with both in the container an entry that leaves
+// ${driver} empty is ambiguous and fails — naming the candidates — until the
+// entry says which one to use.
+func TestOwnDriverMustBeNamed(t *testing.T) {
+	err := gs.Web(false).Configure(func(app gs.App) {
+		app.Property("spring.http-client.demo.addr", "10.0.0.1:8080")
+		app.Provide(func() Driver { return &recordingDriver{} }).Name("corp")
+	}).Validate()
+	if err == nil {
+		t.Fatal("expected an ambiguity error with two Driver beans and an empty ${driver}")
+	}
+	if !strings.Contains(err.Error(), "found 2 beans") {
+		t.Fatalf("expected the error to name the two candidates, got: %v", err)
+	}
 }
 
 // TestDriverBeanNamedSelection proves the per-entry

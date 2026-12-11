@@ -34,9 +34,10 @@ type ConnConfig struct {
 	Backend string `value:"${backend}" expr:"$ == 'pulsar'"`
 
 	// Driver names the direction's Driver bean that assembles this instance,
-	// selected by bean name. Empty means the by-type Driver bean: a company's
-	// bean when one is provided, otherwise the direction's bundled DefaultDriver.
-	Driver string `value:"${driver:=?}"`
+	// selected by bean name. Empty means the single Driver bean in the container —
+	// fine while the direction's bundled [DefaultDriver] is the only one, an error
+	// once a company contributes its own (then name the one to use).
+	Driver string `value:"${driver:=}"`
 
 	// URL is the Pulsar service URL,
 	// e.g., "pulsar://127.0.0.1:6650".

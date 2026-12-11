@@ -22,9 +22,9 @@ import (
 	"go-spring.org/cloud/security"
 )
 
-// Config is the Thrift server's listen and wire settings, bound from
-// ${spring.thrift.server}. Addr must be explicitly configured; the server
-// does not start without it.
+// Config is one Thrift server instance's listen and wire settings, bound
+// from ${spring.thrift.<name>}. Addr must be explicitly configured; the
+// instance does not exist without it.
 //
 // Protocol selects the on-the-wire message encoding and must match the
 // client (binary/compact/json/header). Transport selects an optional transport
@@ -34,6 +34,13 @@ import (
 // carries server semantics: cert-file/key-file is the server pair and ca-file
 // requires and verifies client certificates.
 type Config struct {
+	// Driver names the [Driver] bean that assembles this instance, selected by bean
+	// name. Empty means the single Driver bean in the container — fine while the
+	// bundled [DefaultDriver] is the only one, an error once the application
+	// contributes its own (then name the one to use). Naming a bean that does not
+	// exist fails construction.
+	Driver string `value:"${driver:=}"`
+
 	Addr          string             `value:"${addr}" expr:"$ != ''"`
 	ClientTimeout time.Duration      `value:"${client-timeout:=0}"`
 	Protocol      string             `value:"${protocol:=binary}"`

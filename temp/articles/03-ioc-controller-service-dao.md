@@ -41,11 +41,11 @@ DAO 注册时要显式导出接口：
 
 ```go
 func init() {
-	gs.Provide(NewMemoryBookDao).Export(gs.As[BookRepository]())
+	gs.Provide(NewMemoryBookDao).As[BookRepository]()
 }
 ```
 
-Go-Spring 不会因为 `MemoryBookDao` 刚好实现了 `BookRepository` 就自动把它当接口暴露。`Export(gs.As[BookRepository]())` 是应用作者主动声明的装配边界。
+Go-Spring 不会因为 `MemoryBookDao` 刚好实现了 `BookRepository` 就自动把它当接口暴露。`.As[BookRepository]()` 是应用作者主动声明的装配边界。
 
 ## Service 用构造函数拿依赖
 

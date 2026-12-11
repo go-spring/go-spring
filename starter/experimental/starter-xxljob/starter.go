@@ -43,7 +43,7 @@ func init() {
 			r.Provide(newExecutor,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
-			).Name(name).Export(gs.As[gs.Server]()).Destroy((*Executor).Destroy).Caller(1)
+			).Name(name).As[gs.Server]().Destroy((*Executor).Destroy).Caller(1)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false). The probe reports whether the executor's

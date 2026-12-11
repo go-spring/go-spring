@@ -91,7 +91,7 @@ func init() {
 	})
 	gs.Provide(NewEchoServer).
 		Condition(gs.OnProperty("bookman.echo-server.enabled").HavingValue("true").MatchIfMissing()).
-		Export(gs.As[gs.Server]())
+		As[gs.Server]()
 }
 
 func main() {

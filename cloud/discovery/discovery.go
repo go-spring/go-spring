@@ -25,8 +25,8 @@
 //
 // A company adapts its own naming service by implementing the single
 // [Discovery] interface; each backend is a named bean in the IoC container
-// (a discovery starter derives one per ${spring.discovery.<backend>.<name>}
-// block, named "<backend>.<name>" — e.g. "etcd.main"). Every client cites the
+// (a discovery starter derives one per spring.discovery.<name>.backend=<impl>
+// entry, named by the instance — e.g. "main"). Every client cites the
 // backend it wants by that name: the container is the discovery directory, and
 // [Manager] is its object form — the one bean that hands a backend out by name.
 // The runtime composition root carries that manager, so a client whose single

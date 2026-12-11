@@ -67,7 +67,7 @@ func init() {
 		for name, one := range claimed {
 			r.Provide(newLocker, gs.IndexArg(1, gs.ValueArg(one))).
 				Name(name).
-				Export(gs.As[lock.Locker]()).
+				As[lock.Locker]().
 				Destroy((*lockerBean).Close).
 				Caller(1)
 
@@ -110,17 +110,17 @@ func (l *memoryLocker) Probe(ctx context.Context) error {
 // lockerBean is the named Locker bean plus its in-process backend. The
 // concrete type is kept around for the indicator registered beside it.
 type lockerBean struct {
-	lock.Locker
+	*lock.ObservedLocker
 	memory *memoryLocker
 }
 
-// newLocker is the bean constructor behind the instance name. With Ping set it
-// runs the probe once so a broken instance fails at boot, like every other
-// backend; the budget is this instance's own `ping-timeout`. It then wraps
-// the locker with the shared observe adapter — observability is part of the
-// locker's contract, not a switch. Timing knobs (TTL, renew, retry) are not
-// configured here: they are per-acquire [lock.Option] values, identical
-// across every backend.
+// newLocker is the bean constructor behind the instance name: it builds the
+// memory locker and returns it as the concrete [lock.ObservedLocker] (trace
+// span + duration metric + access log; lock.system="memory"). Observability is
+// part of the locker's contract, not a switch — when starter-otel is not
+// imported the global OTel providers are no-ops, so it adds negligible
+// overhead. The locker is exported as lock.Locker by the registration's
+// As[lock.Locker]().
 func newLocker(ctx *gs.ContextProvider, c Config, obs lock.Observer) (*lockerBean, error) {
 	inner := &memoryLocker{MemoryLocker: lock.NewMemoryLocker()}
 	if c.Ping {
@@ -131,7 +131,7 @@ func newLocker(ctx *gs.ContextProvider, c Config, obs lock.Observer) (*lockerBea
 		}
 	}
 	return &lockerBean{
-		Locker: lock.ObserveWith(inner, "memory", obs),
-		memory: inner,
+		ObservedLocker: &lock.ObservedLocker{Locker: inner, System: "memory", Observer: obs},
+		memory:         inner,
 	}, nil
 }

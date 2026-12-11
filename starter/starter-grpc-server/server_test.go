@@ -53,18 +53,16 @@ func freeAddr(t *testing.T) string {
 }
 
 // TestServerLifecycle drives the real lifecycle on an ephemeral port: Run
-// serves, a real client call reaches a service mounted through the register,
+// serves, a real client call reaches a service registered on Server.GRPC,
 // Stop makes Run return nil. The health service is the application's here —
-// the component ships none, so the test registers it like an app would.
+// the starter registers none, so the test registers it like a Driver would.
 func TestServerLifecycle(t *testing.T) {
 	addr := freeAddr(t)
-	reg := func(svr *grpc.Server) {
-		hs := health.NewServer()
-		healthpb.RegisterHealthServer(svr, hs)
-		hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
-	}
-	s, err := NewServer(Config{Addr: addr}, reg)
+	s, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
 	assert.That(t, err).Nil()
+	hs := health.NewServer()
+	healthpb.RegisterHealthServer(s.GRPC(), hs)
+	hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
 
 	done := make(chan error, 1)
 	go func() { done <- s.Run(context.Background(), firedSignal{}) }()
@@ -99,10 +97,11 @@ func TestServerLifecycle(t *testing.T) {
 	}
 }
 
-// TestNewServerAppliesCallerOptions verifies the caller's grpc.ServerOption
-// values reach the server: a unary interceptor passed in opts wraps the
-// service registered afterwards.
-func TestNewServerAppliesCallerOptions(t *testing.T) {
+// TestDriverReplace is the REPLACE shape: a driver adds its own options on
+// top of the configured transport ones and returns the server through
+// NewServer; a unary interceptor it installed wraps the service registered
+// afterwards.
+func TestDriverReplace(t *testing.T) {
 	addr := freeAddr(t)
 	called := make(chan struct{}, 1)
 	interceptor := func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
@@ -114,8 +113,11 @@ func TestNewServerAppliesCallerOptions(t *testing.T) {
 		healthpb.RegisterHealthServer(svr, hs)
 		hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
 	}
-	s, err := NewServer(Config{Addr: addr}, reg, grpc.ChainUnaryInterceptor(interceptor))
+	opts, err := Config{Addr: addr}.ServerOptions()
 	assert.That(t, err).Nil()
+	svr := grpc.NewServer(append(opts, grpc.ChainUnaryInterceptor(interceptor))...)
+	reg(svr)
+	s := NewServer(addr, svr)
 
 	done := make(chan error, 1)
 	go func() { done <- s.Run(context.Background(), firedSignal{}) }()

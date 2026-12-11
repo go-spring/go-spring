@@ -56,28 +56,28 @@ const (
 // obsNow reads the wall clock. A variable so tests can advance time.
 var obsNow = time.Now
 
-// Observer reports one configured registration block: the publish, deregister
-// and weight operations of that block and the "is this instance published"
-// gauge they feed. It is a layer the block owns — created by the block's
+// Observer reports one configured registration entry: the publish, deregister
+// and weight operations of that entry and the "is this instance published"
+// gauge they feed. It is a layer the entry owns — created by the entry's
 // constructor, closed by its destructor — so the state it accumulates lives
-// exactly as long as the block that produced it, and two blocks in one process
+// exactly as long as the entry that produced it, and two entries in one process
 // cannot contaminate each other. Each observer resolves its own instrument set
-// at construction; only the state is per block.
+// at construction; only the state is per entry.
 //
 // The two axes of that identity travel with every reading: system names the
 // backend implementation ("etcd", "nacos", ...), center names the configured
-// block (${spring.discovery.<backend>.<name>}). Both are needed for more than
+// entry (${spring.discovery.<name>}, claimed by its `backend`). Both are needed for more than
 // bookkeeping: one process routinely publishes the same service into several
 // centers at once (the discovery core drives every configured registry), so
 // without center the readings of two clusters would be one indistinguishable
 // series.
-// Observer reports one configured registry block's WRITE side: publish,
+// Observer reports one configured registry entry's WRITE side: publish,
 // deregister and weight-change operations, each wrapped in a span and counted
 // with its outcome, plus the gauge of currently registered instances. The read
 // side is the discovery package's observer; the two planes are independent.
 //
-// The two axes of the block's identity travel with every reading: system names
-// the backend implementation, center names the configured block. A nil Observer
+// The two axes of the entry's identity travel with every reading: system names
+// the backend implementation, center names the configured entry. A nil Observer
 // reports nothing.
 type Observer interface {
 	// RegisterAttempt records one publish attempt, labelled with reason, and
@@ -91,7 +91,7 @@ type Observer interface {
 	// WeightChange records one weight-update attempt.
 	WeightChange(ctx context.Context, service string, a Attempt)
 
-	// System and Center report this block's identity.
+	// System and Center report this entry's identity.
 	System() string
 	Center() string
 
@@ -108,8 +108,8 @@ type Attempt struct {
 	Duration time.Duration
 }
 
-// ObserverFactory builds an [Observer] for one configured block. It is the
-// injection seam: a registry starter asks the factory for the block's observer.
+// ObserverFactory builds an [Observer] for one configured entry. It is the
+// injection seam: a registry starter asks the factory for the entry's observer.
 type ObserverFactory interface {
 	New(system, center string) (Observer, error)
 }
@@ -119,7 +119,7 @@ func NewOTelObserverFactory() (ObserverFactory, error) {
 	return otelObserverFactory{}, nil
 }
 
-// otelObserverFactory resolves no instruments itself: each block resolves its
+// otelObserverFactory resolves no instruments itself: each entry resolves its
 // own set.
 type otelObserverFactory struct{}
 
@@ -171,8 +171,8 @@ type otelObserver struct {
 	regAttempts metric.Int64Counter
 	registered  metric.Int64ObservableGauge
 
-	// regOnce registers this block's gauge callback on the set resolved at
-	// construction. It runs on first use so a block that never reports never
+	// regOnce registers this entry's gauge callback on the set resolved at
+	// construction. It runs on first use so an entry that never reports never
 	// registers a callback.
 	regOnce sync.Once
 
@@ -186,22 +186,22 @@ type otelObserver struct {
 	unregs    []metric.Registration
 }
 
-// NewObserver builds the default observer for one configured block. It is the
+// NewObserver builds the default observer for one configured entry. It is the
 // convenience entry for a backend that is not wired through the container.
 func NewObserver(system, center string) (Observer, error) {
 	return otelObserverFactory{}.New(system, center)
 }
 
-// System and Center report this block's identity — the values its instrument
+// System and Center report this entry's identity — the values its instrument
 // attributes carry. A backend's log lines take them from here rather than from
-// its own copy, so a log line and a metric can never disagree about which block
+// its own copy, so a log line and a metric can never disagree about which entry
 // they describe.
 func (o *otelObserver) System() string { return o.system }
 
-// Center names the configured discovery block (see [NewObserver]).
+// Center names the configured discovery entry (see [NewObserver]).
 func (o *otelObserver) Center() string { return o.center }
 
-// attrs is the identity prefix every instrument of this block carries.
+// attrs is the identity prefix every instrument of this entry carries.
 func (o *otelObserver) attrs(extra ...attribute.KeyValue) []attribute.KeyValue {
 	return append([]attribute.KeyValue{
 		attribute.String("system", o.system),
@@ -225,15 +225,15 @@ func (o *otelObserver) live() bool {
 	return !o.closed
 }
 
-// register registers this block's gauge callback against the shared gauge. It
+// register registers this entry's gauge callback against the shared gauge. It
 // runs once per observer and pairs with [Observer.Close]'s unregistration: a
-// block that is torn down (and rebuilt later, as a re-registered instance is)
+// entry that is torn down (and rebuilt later, as a re-registered instance is)
 // must not leave its callback behind, or the same service would be reported
 // twice.
 //
 // RegisterCallback is used rather than a creation-time callback because one
 // instrument descriptor can only be created once per meter: a second observer's
-// creation-time callbacks would be silently dropped, so every block but the
+// creation-time callbacks would be silently dropped, so every entry but the
 // first would report nothing. RegisterCallback is additive, and unlike creation
 // it is reversible.
 func (o *otelObserver) register() {
@@ -246,14 +246,14 @@ func (o *otelObserver) register() {
 	})
 }
 
-// ready registers this block's gauge callback. The instruments were resolved at
+// ready registers this entry's gauge callback. The instruments were resolved at
 // construction; calling this on every reporting path is cheap because [register]
 // is once-only.
 func (o *otelObserver) ready() {
 	o.register()
 }
 
-// observeRegistered reports this block's per-service publication state.
+// observeRegistered reports this entry's per-service publication state.
 func (o *otelObserver) observeRegistered(_ context.Context, ob metric.Observer) error {
 	o.mu.Lock()
 	snapshot := make(map[string]bool, len(o.published))
@@ -271,7 +271,7 @@ func (o *otelObserver) observeRegistered(_ context.Context, ob metric.Observer) 
 }
 
 // Close stops this observer from reporting and unregisters its gauge callback.
-// It is the block destructor's obligation: a block that is torn down (and
+// It is the entry destructor's obligation: an entry that is torn down (and
 // rebuilt later, as a re-registered instance is) must not leave its callback
 // behind, or the same service would be reported twice.
 func (o *otelObserver) Close() error {
@@ -454,7 +454,7 @@ func finishAttempt(ctx context.Context, end func(err error), fn func(ctx context
 
 // setPublished records whether the instance is currently published.
 //
-// The state is per service and lives as long as this observer: a discovery block
+// The state is per service and lives as long as this observer: a discovery entry
 // publishes exactly one service identity per process.
 func (o *otelObserver) setPublished(service string, ok bool) {
 	o.mu.Lock()

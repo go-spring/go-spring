@@ -1,0 +1,38 @@
+# The framework file, as tRPC-Go documents it. TLS is not a starter key: it is
+# the server and client entries' own `tls_cert`, `tls_key`, `ca_cert` and
+# `tls_server_name`. main.go writes the certificates these paths name before
+# the file is loaded.
+global:
+  namespace: Development
+  env_name: starter-trpc-example-tls
+
+server:
+  app: go-spring
+  server: starter-trpc-example-tls
+  service:
+    - name: trpc.helloworld.greet.GreetService
+      ip: 127.0.0.1
+      port: 8010
+      protocol: trpc
+      # The server presents this pair. `ca_cert` makes the server require a
+      # client certificate signed by the CA: that is the second half of mTLS.
+      tls_cert: certs/server.crt
+      tls_key: certs/server.key
+      ca_cert: certs/ca.crt
+  admin:
+    ip: 127.0.0.1
+    port: 11015
+
+# The client entry the generated proxy finds by callee name: it presents its
+# own pair and verifies the server against the CA. `tls_server_name` is the
+# name checked against the server certificate's SANs (localhost and
+# 127.0.0.1 here).
+client:
+  service:
+    - callee: trpc.helloworld.greet.GreetService
+      target: ip://127.0.0.1:8010
+      timeout: 1000
+      tls_cert: certs/client.crt
+      tls_key: certs/client.key
+      ca_cert: certs/ca.crt
+      tls_server_name: localhost

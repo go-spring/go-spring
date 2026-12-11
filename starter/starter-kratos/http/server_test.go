@@ -17,7 +17,6 @@ package StarterKratosHTTP
 
 import (
 	"context"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -56,12 +55,14 @@ func freeAddr(t *testing.T) string {
 // call reaches it.
 func TestServerHello(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer(Config{Addr: addr}, func(s *khttp.Server) error {
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
+	assert.That(t, err).Nil()
+	func(s *khttp.Server) error {
 		s.HandlePrefix("/hello", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte("Hello World!"))
 		}))
 		return nil
-	})
+	}(svr.HTTP())
 	assert.That(t, err).Nil()
 	assert.That(t, svr.app).NotNil()
 
@@ -92,12 +93,4 @@ func TestServerHello(t *testing.T) {
 	assert.That(t, err).Nil()
 	assert.That(t, resp.StatusCode).Equal(http.StatusOK)
 	assert.String(t, string(body)).Equal("Hello World!")
-}
-
-// TestNewServerRegisterError: a failing hook fails at construction.
-func TestNewServerRegisterError(t *testing.T) {
-	_, err := NewServer(Config{Addr: "127.0.0.1:0"}, func(s *khttp.Server) error {
-		return errors.New("boom")
-	})
-	assert.Error(t, err).Matches("register kratos http service")
 }

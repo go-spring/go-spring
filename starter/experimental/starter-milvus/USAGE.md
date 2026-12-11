@@ -1,7 +1,7 @@
 # starter-milvus Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified against the starter source
-(`starter.go`, `config.go`, `client.go`, `guard.go`, `observe.go`, `health.go`) and the runnable [example/](example/)
+(`starter.go`, `config.go`, `client.go`, `guard.go`, `health.go`) and the runnable [example/](example/)
 — file:line spot-checks in brackets below. **Milvus semantics and the milvus-sdk-go v2 API are
 [Milvus's own documentation](https://milvus.io/docs/install-go.md)
 ([SDK](https://github.com/milvus-io/milvus-sdk-go))** — everything below is go-spring's increment.
@@ -14,7 +14,7 @@ creates one `*StarterMilvus.Client` bean named `<name>`, plus a health indicator
 **Honest scope note**: since the per-RPC governance guard landed (guard.go — gRPC client
 interceptors on the SDK dial options), every Milvus RPC is transparently protected
 (rate-limit/breaker/bulkhead/retry/timeout + fault injection) with no opt-in at the call
-site. The starter only **declares** what each RPC is (`observe.go`: span name, the
+site. The starter only **declares** what each RPC is (`guard.go`: span name, the
 `db.client` metric prefix, the `db.system`/`db.operation` labels, the full method path as
 span/log detail); the **resilience layer emits** — the one point on the executor chain
 inside the injected executor that sees a whole call, retries included — so every call
@@ -155,7 +155,7 @@ import starter-milvus
               ├─ addr validated non-empty by the expr tag at bind time [config.go:30]
               ├─ Provide(newClient).Name(<name>).Destroy((*Client).Destroy) [starter.go:40-46]
               └─ Provide health.Indicator named "milvus:<name>", TagArg(<name>) picks the
-                   right *Client, Export(gs.As[health.Indicator]()) [starter.go:49-51]
+                   right *Client, .As[health.Indicator]() [starter.go:49-51]
 
 gs.Run()
   ├─ ctor newClient [starter.go:69]: NewClient(ctx, c, center)
@@ -308,7 +308,7 @@ Design suspects (audit ledger — kept and extended):
   (`ping=true`) — the `health`/`ping` pair replaces redigo's `health.enabled`/`startup-ping`.
 - No TLS key — SDK TLS is expressed in the address; nothing in the starter documents how a
   user would even do it without forking `newClient`.
-- ~~Missing instrumentation~~ resolved: `observe.go` declares each RPC's identity and the
+- ~~Missing instrumentation~~ resolved: `guard.go` declares each RPC's identity and the
   resilience layer emits the `db.client.*` signals + access log from the guard interceptors.
   Still open: a TLS/auth `DialOptions` escape hatch on Config — an app wanting to add its
   own interceptor (auth tokens, custom tracing) must fork `newClient`.

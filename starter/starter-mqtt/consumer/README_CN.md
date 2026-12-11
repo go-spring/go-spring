@@ -48,7 +48,7 @@ func (Handler) Handle(ctx context.Context, topic string, m *messaging.Message) e
     return nil
 }
 
-gs.Provide(&Handler{}).Export(gs.As[messaging.Handler]())
+gs.Provide(&Handler{}).As[messaging.Handler]()
 ```
 
 非空 `group` 会把每个 topic 变成 MQTT 5 共享订阅
@@ -69,8 +69,9 @@ consumer（或两个副本）使用相同的 `client-id`，broker 会驱逐其�
 * **多实例**：`spring.messaging.consumer` 下的每个条目都是独立配置的 bean，
   各自拥有 group 与 topics。
 * **自定义 Driver**：提供实现 `StarterMQTTConsumer.Driver` 的 bean 即可接管
-  consumer 连接组装（`common.Dial` 是共享助手）。仅当不存在该 bean 时，框架才
-  注册内置的 `DefaultDriver`。
+  consumer 连接组装（`common.Dial` 是共享助手）。内置 `DefaultDriver` 无条件注册；条目通过 `driver` key 按名选它或公司
+  bean（留空 = 容器中唯一的 `Driver` bean；应用自己注册了 `Driver` 后留空
+  即报错，须在 `driver` 里写明用哪个）。
 * **中间件**：可选的 `messaging.Middleware` bean 会包裹 handler。
 * **健康检查**：除非 `health=false`，每个实例注册一个就绪/启动探针（probe =
   `(*Consumer).Ping`）。

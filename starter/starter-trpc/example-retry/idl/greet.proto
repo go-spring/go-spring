@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package trpc.helloworld.greet;
+
+option go_package = "go-spring.org/starter-trpc/example-retry/idl;greet";
+
+message GreetRequest {
+  string name = 1;
+}
+
+message GreetResponse {
+  string greeting = 1;
+}
+
+service GreetService {
+  // Greet carries the retry policy: it fails a few times and then succeeds.
+  rpc Greet(GreetRequest) returns (GreetResponse);
+  // Hedge carries the hedging policy: it answers slowly, so a second attempt
+  // is started before the first response arrives.
+  rpc Hedge(GreetRequest) returns (GreetResponse);
+}

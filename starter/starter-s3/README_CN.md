@@ -92,15 +92,21 @@ spring.s3.assets.access-key-id=...
 spring.s3.assets.secret-access-key=...
 ```
 
-**自定义 driver** — 把自己的 `Driver` 作为容器 bean 提供，替换客户端装配
-（例如接入 IAM 角色凭证或自定义 `http.Transport`）。它优先于内置
-`DefaultDriver`（后者由 starter 挂 `OnMissingBean` 注册）。`spring.s3` 下每个
-client 都经它构建（条目也可用 `spring.s3.<name>.driver=<bean 名>` 指定某个 bean）：
+**自定义 driver** — 把自己的 `Driver` 作为**具名**容器 bean 提供，替换客户端装配
+（例如接入 IAM 角色凭证或自定义 `http.Transport`）。starter 无条件注册内置
+`DefaultDriver`；你的 bean 与它并存，不覆盖任何东西。`spring.s3.<name>.driver=<bean 名>`
+指向它的每个条目都经它构建。`driver` 留空表示容器中唯一的 `Driver` bean，仅当只有内置
+`DefaultDriver` 时成立——你的 bean 存在之后留空即启动报错，因此每个要用它的实例都要写
+`driver`。模块注册实现，配置决定用哪一个：
 
 ```go
 func init() {
-    gs.Provide(func() StarterS3.Driver { return iamDriver{} })
+    gs.Provide(func() StarterS3.Driver { return iamDriver{} }).Name("iam")
 }
+```
+
+```properties
+spring.s3.assets.driver=iam
 ```
 
 **连接池** — 与其他带池 starter 相同的共享 `pool` 块，映射到客户端的 HTTP transport：

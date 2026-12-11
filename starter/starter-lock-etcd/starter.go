@@ -58,7 +58,7 @@ func init() {
 		for name, one := range claimed {
 			r.Provide(newLocker, gs.IndexArg(1, gs.ValueArg(one))).
 				Name(name).
-				Export(gs.As[lock.Locker]()).
+				As[lock.Locker]().
 				Destroy((*lockerBean).Close).
 				Caller(1)
 
@@ -85,22 +85,24 @@ func init() {
 // exposes no health surface, so the concrete type keeps the backend around for
 // the indicator registered beside it.
 type lockerBean struct {
-	lock.Locker
+	*lock.ObservedLocker
 	etcd *etcdLocker
 }
 
 // newLocker is the bean constructor behind the instance name: it builds the
-// etcd locker and wraps it with the shared observe-lock adapter (trace span +
-// duration metric + access log; lock.system="etcd"). Observability is part of
-// the locker's contract, not a switch — when starter-otel is not imported the
-// global OTel providers are no-ops, so the wrapper adds negligible overhead.
+// etcd locker and returns it as the concrete [lock.ObservedLocker] (trace
+// span + duration metric + access log; lock.system="etcd"). Observability is
+// part of the locker's contract, not a switch — when starter-otel is not
+// imported the global OTel providers are no-ops, so it adds negligible
+// overhead. The locker is exported as lock.Locker by the registration's
+// As[lock.Locker]().
 func newLocker(ctx *gs.ContextProvider, c Config, obs lock.Observer) (*lockerBean, error) {
 	inner, err := newEtcdLocker(ctx, c)
 	if err != nil {
 		return nil, err
 	}
 	return &lockerBean{
-		Locker: lock.ObserveWith(inner, "etcd", obs),
-		etcd:   inner,
+		ObservedLocker: &lock.ObservedLocker{Locker: inner, System: "etcd", Observer: obs},
+		etcd:           inner,
 	}, nil
 }

@@ -203,7 +203,7 @@ no run to trace.
   interchangeable" — do not add an interface to a single implementation.
 - A job bean starts under the pointer condition `gs.OnBean[*Job]()`. A value
   condition on `Job` never matches (already tripped over); `AsJob` / `Runnable`
-  are gone (a method value is already a func), and nothing needs `Export`.
+  are gone (a method value is already a func), and nothing needs `.As[T]()`.
 - `WithLock(l lock.Locker, key string, ttl time.Duration)` goes through the
   same option entry as `WithTimeout` / `WithConcurrencyPolicy` (a `Job` has no
   chained setter). It takes `cloud/lock.Locker` directly — no intermediate

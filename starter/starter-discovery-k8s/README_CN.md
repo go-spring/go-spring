@@ -6,11 +6,11 @@
 集群内，平台已经把每个 Pod 注册在 Service 之后，因此应用应当直接借助这套平台能力发
 现对端，而不必再额外架一套外部注册中心（Nacos/Consul）造成能力重复。
 
-匿名导入本 starter 并声明一个 `spring.discovery.k8s.<name>` 命名块，即可得到一个名为
-`k8s.<name>` 的 `discovery.Discovery` 后端 bean（来自 `cloud/discovery`）——块到
-bean 的命名与家族其他注册中心后端（`consul.<name>`、`etcd.<name>`……）一致。任何支持
-服务发现的 client starter——Redis、GORM 等——只需把自己的 `discovery: k8s.<name>`
-字段指向它，就能把 Kubernetes **Service 名**解析成一组存活的 Pod 端点。本 starter
+匿名导入本 starter 并声明一个 `backend=k8s` 的 `spring.discovery.<name>` 条目，即可得到
+一个名为 `<name>` 的 `discovery.Discovery` 后端 bean（来自 `cloud/discovery`）——裸实例名
+即 bean 名，与家族其他注册中心后端的条目到 bean 规则一致。任何支持服务发现的 client
+starter——Redis、GORM 等——只需把自己的 `discovery` 字段指向它，就能把 Kubernetes
+**Service 名**解析成一组存活的 Pod 端点。本 starter
 **只做客户端发现**，不提供写侧注册（Pod 的注册由平台负责）。
 
 ## 两种模式
@@ -39,46 +39,49 @@ import _ "go-spring.org/starter-discovery-k8s"
 DNS 模式，面向 headless Service，用命名端口做 SRV 查询：
 
 ```properties
-spring.discovery.k8s.main.mode=dns
-spring.discovery.k8s.main.namespace=default
-spring.discovery.k8s.main.port-name=grpc
-spring.discovery.k8s.main.cluster-domain=cluster.local
-spring.discovery.k8s.main.refresh-interval=5s
+spring.discovery.main.backend=k8s
+spring.discovery.main.mode=dns
+spring.discovery.main.namespace=default
+spring.discovery.main.port-name=grpc
+spring.discovery.main.cluster-domain=cluster.local
+spring.discovery.main.refresh-interval=5s
 ```
 
 EndpointSlice 模式（实时；需要 RBAC——见 [example/deploy/rbac.yaml](example/deploy/rbac.yaml)）：
 
 ```properties
-spring.discovery.k8s.main.mode=endpointslice
-spring.discovery.k8s.main.namespace=default
-spring.discovery.k8s.main.port-name=grpc
+spring.discovery.main.backend=k8s
+spring.discovery.main.mode=endpointslice
+spring.discovery.main.namespace=default
+spring.discovery.main.port-name=grpc
 # kubeconfig 留空则用集群内 ServiceAccount 鉴权；集群外运行时填写路径。
 ```
 
 ### 3. 在 client 中消费
 
-上面的块声明的 bean 是 `k8s.main`，这就是 client 要引用的名字。例如 Redis 客户端
+上面的条目声明的 bean 是 `main`，这就是 client 要引用的名字。例如 Redis 客户端
 通过它解析地址：
 
 ```properties
 spring.redis.cache.backend=redigo
 spring.redis.cache.service-name=my-redis   # Kubernetes Service 名
-spring.redis.cache.discovery=k8s.main       # 本后端
+spring.redis.cache.discovery=main             # 本后端
 ```
 
 此时 Redis 客户端会拨向 `my-redis` Service 的存活 Pod，并随 Pod 上下线刷新。直接通过
 注入后端 bean 解析 Service 的用法见 [example/main.go](example/main.go)。
 
-**不要**为了让它注册本实例而设置 `spring.discovery.service-name` / `.addr`：本后端不
+**不要**为了让它注册本实例而设置 `spring.registration.service-name` / `.addr`：本后端不
 提供写侧注册，且在没有任何写侧后端时会由 discovery 核心启动失败，而不是静默
 地什么都不发布。
 
 ## 配置项
 
-绑定在 `spring.discovery.k8s.<name>` 下：
+绑定在 `spring.discovery.<name>` 下；`backend` 选中本 starter：
 
 | 键 | 默认值 | 适用模式 | 说明 |
 | --- | --- | --- | --- |
+| `backend` | （必填） | 两者 | 必须为 `k8s`。 |
 | `mode` | `dns` | 两者 | `dns` 或 `endpointslice`。 |
 | `namespace` | `default` | 两者 | 目标 Service 所在命名空间。 |
 | `port-name` | （空） | 两者 | 选择的命名端口。`dns` 模式下非空触发 SRV 查询，空则退回用 `port` 的 A 查询。 |
@@ -90,9 +93,9 @@ spring.redis.cache.discovery=k8s.main       # 本后端
 
 ## 工作原理
 
-- 块到 bean 的映射在容器的 Bean 注册阶段声明，早于任何 client 构造函数运行——因此
-  Redis/GORM 客户端在配置里写 `k8s.<name>` 时，容器已经知道这个 bean。后端本身在注入
-  时才构建，所以没人引用的块不花任何代价。
+- 条目到 bean 的映射在容器的 Bean 注册阶段声明，早于任何 client 构造函数运行——因此
+  Redis/GORM 客户端在配置里写 `<name>` 时，容器已经知道这个 bean。后端本身在注入
+  时才构建，所以没人引用的条目不花任何代价。
 - **DNS 模式** 解析 `<service>.<namespace>.svc.<cluster-domain>`。设置了
   `port-name` 时发起 SRV 查询（`_<port-name>._tcp.<fqdn>`）拿到地址+端口；否则用 A
   查询并配上 `port`。watcher 按 `refresh-interval` 轮询，仅在端点集合变化时才推送快照。
@@ -127,13 +130,14 @@ kubectl scale deploy/demo --replicas=4              # 候选池实时更新
 
 ## 设计说明
 
-* **bean 名冲突启动失败。** 两个 `spring.discovery.k8s.*` 块解析出同一个
-  `k8s.<name>` 时由容器拒绝，而不是静默互相覆盖。
+* **一个名字一个 bean。** `spring.discovery` 下的一个名字就是一个条目，不论
+  `backend` 是什么，因此只会产出一个 bean `<name>`；bean 名重复仍由容器拒绝，
+  而不是静默互相覆盖。
 * **DNS 模式需要端口信息才能解析。** SRV 模式需 `port-name`；A 记录模式需 `port`。
   两者都不设会在校验期被拒绝——不存在默认端口。
 * **本后端是只读的。** 它从不发布本进程，因此家族级注册键
-  （`spring.discovery.service-name` / `.addr`）在这里不生效；只配了 k8s 块却设置
+  （`spring.registration.service-name` / `.addr`）在这里不生效；只配了 k8s 条目却设置
   它们，会在 discovery 核心处以“no discovery center is configured”启动失败——这是
   刻意为之的响亮信号，而非静默空转。
-* **块映射是提前的，后端是惰性的。** `k8s.<name>` 名字在容器的 Bean 注册阶段登记
-  （因此客户端可以在配置里引用它），但后端只在被注入时才构建——没人引用的块零代价。
+* **条目映射是提前的，后端是惰性的。** `<name>` 名字在容器的 Bean 注册阶段登记
+  （因此客户端可以在配置里引用它），但后端只在被注入时才构建——没人引用的条目零代价。

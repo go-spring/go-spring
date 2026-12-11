@@ -209,8 +209,8 @@ func TestResolving(t *testing.T) {
 
 	t.Run("duplicate bean with same name", func(t *testing.T) {
 		r := New()
-		r.Provide(&ZeroLogger{}).Name("a").Export(gs.As[Logger]())
-		r.Provide(&SimpleLogger{}).Name("a").Export(gs.As[Logger]())
+		r.Provide(&ZeroLogger{}).Name("a").As[Logger]()
+		r.Provide(&SimpleLogger{}).Name("a").As[Logger]()
 		err := r.Refresh(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
 		assert.Error(t, err).Matches("found duplicate beans")
 	})
@@ -219,7 +219,7 @@ func TestResolving(t *testing.T) {
 		r := New()
 		r.Provide(func() Logger {
 			return &SimpleLogger{}
-		}).Name("logger").Export(gs.As[Logger]())
+		}).Name("logger").As[Logger]()
 		err := r.Refresh(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
 		assert.That(t, err).Nil()
 	})
@@ -261,7 +261,7 @@ func TestResolving(t *testing.T) {
 			for _, name := range ordered.MapKeys(keys) {
 				arg := gs_arg.Tag(fmt.Sprintf("logger.%s", name))
 				r.Provide(NewZeroLogger, arg).
-					Export(gs.As[Logger](), gs.As[CtxLogger]()).
+					As[Logger]().As[CtxLogger]().
 					Name(name)
 			}
 			return nil

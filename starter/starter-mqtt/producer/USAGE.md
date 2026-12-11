@@ -19,10 +19,10 @@ import _ "go-spring.org/starter-mqtt/producer"
   └─ gs.Module(OnProperty("spring.messaging.publisher")) fires
         └─ conf.BindByBackend("${spring.messaging.publisher}", "mqtt")
               └─ Provide(newPublisher, IndexArg name/config/driver).Name(name)
-                   .Destroy((*Publisher).Close).Export(As[messaging.Publisher]())
+                   .Destroy((*Publisher).Close).As[messaging.Publisher]()
 
 newPublisher
-  1. optional Driver bean — none → bundled DefaultDriver
+  1. bundled DefaultDriver bean, registered unconditionally — the entry's `driver` key selects it or a company bean by name
   2. d.CreatePublisher → common.Dial: broker URL, MQTT 5 options (client id,
      credentials, clean start, keep-alive, connect timeout, TLS), lifecycle
      log/counter bridge; with ping=true the first connection is awaited,
@@ -67,7 +67,7 @@ All keys live under `spring.messaging.publisher.<name>.`.
 | Key | Type | Default | Behavior |
 |---|---|---|---|
 | `backend` | string | — | **Required**, must be `mqtt`. |
-| `driver` | string | `?` | Optional Driver bean name for this entry; `?` = the single Driver bean by type (company bean or `DefaultDriver`). |
+| `driver` | string | "" | Driver bean name for this entry. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. |
 | `broker` | string | — | **Required**; e.g. `tcp://host:1883`, `ssl://` for MQTTS. |
 | `client-id` | string | "" | Client id presented to the broker; empty = library generated. **Must be unique per live connection.** |
 | `username` / `password` | string | "" | Broker auth. |

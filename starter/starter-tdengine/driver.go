@@ -18,7 +18,8 @@
 // interface + the bundled DefaultDriver, which owns full client assembly —
 // parsing the DSN into a taosWS connector, wrapping it in the guarded
 // connector/conn pair, and building the *sql.DB pool. It mirrors
-// starter-gorm-mysql's driver shape.
+// starter-gorm-mysql's driver shape. Each statement's identity is [operation],
+// also here — a declaration only — the signals (span, duration metrics, access log) are emitted by the resilience layer.
 
 package StarterTDengine
 
@@ -33,16 +34,17 @@ import (
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/traffic"
+	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 )
 
-// Driver interface defines how to create a TDengine client (the starter's
-// Client wrapper). It is an OPTIONAL CONTAINER BEAN: a company or umbrella
-// starter may provide its own Driver bean (its constructor returns
-// StarterTDengine.Driver); when none is present, starter-tdengine falls back to
-// the bundled [DefaultDriver] inside client assembly. A custom driver is a
-// bean, so it may inject the configuration/beans it needs — e.g. company config
-// bound from a properties file at wiring time.
+// Driver interface defines how to create a TDengine client (the starter's Client
+// wrapper). It is a CONTAINER BEAN: the starter registers the bundled
+// [DefaultDriver] unconditionally, and a company or umbrella starter may provide
+// its own Driver bean — the entry's ${driver} key decides which one an instance
+// is built through. A custom driver is a bean, so it may inject the
+// configuration/beans it needs — e.g. company config bound from a properties
+// file at wiring time.
 //
 // CreateClient returns the module's exported [Client] — the wrapper apps inject
 // — not the raw *sql.DB, so a driver takes part in the type the rest of the
@@ -54,11 +56,18 @@ import (
 // — which every company driver implements — stays stable as capabilities are
 // added. A driver that has no use for one of its authorities simply ignores it.
 //
-// At most one Driver bean is expected per process; every client under
-// ${spring.tdengine} is built through it, and per-instance differences are
-// expressed through [Config].
+// Every client under ${spring.tdengine} is built through the Driver bean its
+// ${driver} key selects, and per-instance differences are expressed through
+// [Config].
+//
+// name is the config entry's key (spring.tdengine.<name>), passed as an argument rather
+// than carried on Config — Config stays a pure projection of the entry's
+// properties, and the instance name is the map key, not a value in it. Every
+// Driver constructor in this project takes it whether or not a given
+// implementation uses it, so a custom driver always has the instance's
+// identity at hand — for its own logs, errors or labels.
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error)
+	CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -73,7 +82,7 @@ type DefaultDriver struct{}
 // assembled complete — identity and governance both applied — before it is
 // returned. It does not run the startup ping probe, which is the starter's
 // lifecycle concern (newClient in starter.go).
-func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error) {
+func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error) {
 	cfg, err := taosws.ParseDSN(c.DSN)
 	if err != nil {
 		return nil, errutil.Explain(err, "tdengine: invalid dsn")
@@ -434,4 +443,24 @@ func queryContext(c driver.Conn, ctx context.Context, query string, args []drive
 		return nil, driver.ErrSkip
 	}
 	return q.QueryContext(ctx, query, args)
+}
+
+// tdengineSystem is the value the family's db.system label carries for this
+// backend — the family's shared vocabulary, not a per-file choice.
+const tdengineSystem = "tdengine"
+
+// accessTag is the static log tag for the tdengine access log. It is registered
+// here, at package init, because a tag must exist before the framework's first
+// property refresh — see [log.RegisterTag].
+var accessTag = log.RegisterAppTag("tdengine", "access")
+
+// operation is the semantic identity of one TDengine statement. op is the
+// statement kind — "exec", "query" or "prepare" — a closed set; stmt is the
+// SQL text. The
+// family's vocabulary lives in [wire]; this starter supplies only what only it
+// knows.
+func operation(ctx context.Context, prop traffic.Propagator, op, stmt string) chain.Operation {
+	o := chain.DBOp(ctx, prop, tdengineSystem, op, stmt)
+	o.Observe.Log.Tag = accessTag
+	return o
 }

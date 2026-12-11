@@ -150,9 +150,9 @@ type Runner struct {
 func main() {
 	gs.Provide(&reconcileJob{}).
 		Name(jobName).
-		Export(gs.As[StarterBatch.JobDefinition]())
+		As[StarterBatch.JobDefinition]()
 
-	runnerBean := gs.Provide(&Runner{}).Export(gs.As[gs.Rooter]())
+	runnerBean := gs.Provide(&Runner{}).As[gs.Rooter]()
 
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)

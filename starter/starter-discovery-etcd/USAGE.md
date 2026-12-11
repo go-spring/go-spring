@@ -6,16 +6,17 @@ the starter source (`starter.go`, `config.go`, `registry.go`, `discovery.go`,
 tests plus a docker-compose etcd end-to-end boot). **etcd's own semantics (leases, watches, KV,
 auth) are [etcd documentation](https://etcd.io/docs/)** — everything below is go-spring's increment.
 
-**Model**: config is NAMED BLOCKS — each `spring.discovery.etcd.<name>.*` block describes ONE etcd
-cluster and becomes ONE backend bean named `etcd.<name>` (`starter.go`). The bean implements BOTH
+**Model**: config is a capability table with a `backend` value (same shape as `spring.lock` /
+`spring.gorm`) — each `spring.discovery.<name>.*` entry whose `backend` is `etcd` describes ONE etcd
+cluster and becomes ONE backend bean named `<name>` (`starter.go`). The bean implements BOTH
 sides of the naming idiom: `registration.Registry` (write — collected by the `discoveryServer` from
 the [cloud/governance/controlplane/registration](../../cloud/governance/controlplane/registration) core, imported transitively, which registers into
 EVERY configured center across backends) and `discovery.Discovery` (read — consumers cite the bean
-name, e.g. `discovery=etcd.main`; the bean is lazy, so a pure provider never pays for the read
-half). Read and write share the block's client and key prefix, so they can never diverge. There is
-no default/unnamed block. Registration activates only when `spring.discovery.service-name` is set —
-a pure consumer app configures only connection blocks and registers nothing. Multi-center (dual
-registration, cross-backend mixes) is just more blocks: configure two blocks + service-name and
+name, e.g. `discovery=main`; the bean is lazy, so a pure provider never pays for the read
+half). Read and write share the entry's client and key prefix, so they can never diverge. There is
+no default/unnamed entry. Registration activates only when `spring.registration.service-name` is set —
+a pure consumer app configures only connection entries and registers nothing. Multi-center (dual
+registration, cross-backend mixes) is just more entries: configure two entries + service-name and
 every center gets the instance. It opens no port — the exported `gs.Server` (in the
 cloud/governance/controlplane/registration core) exists purely to plug registration into the app lifecycle.
 
@@ -101,24 +102,25 @@ func (d *Drainer) Restore(ctx context.Context) error { return d.srv.UpdateWeight
 ```properties
 spring.app.name=discovery-etcd-example
 
-# One named block per etcd cluster; each block becomes the backend bean
-# "etcd.<name>" serving both registration (via the cloud/governance/controlplane/registration core)
+# One entry per etcd cluster; each enabled entry becomes the backend bean
+# "<name>" serving both registration (via the cloud/governance/controlplane/registration core)
 # and discovery.
-spring.discovery.etcd.main.endpoints=127.0.0.1:2379
-spring.discovery.etcd.main.ttl=10s
-spring.discovery.etcd.main.key-prefix=/services/
+spring.discovery.main.backend=etcd
+spring.discovery.main.endpoints=127.0.0.1:2379
+spring.discovery.main.ttl=10s
+spring.discovery.main.key-prefix=/services/
 
 # The instance to advertise (backend-agnostic, shared by every center;
 # switching discovery backends is a blank-import swap, not a config change).
-spring.discovery.service-name=orders
-spring.discovery.addr=127.0.0.1:8080
-spring.discovery.weight=100
-spring.discovery.metadata.zone=cn-north
-spring.discovery.metadata.version=v1
+spring.registration.service-name=orders
+spring.registration.addr=127.0.0.1:8080
+spring.registration.weight=100
+spring.registration.metadata.zone=cn-north
+spring.registration.metadata.version=v1
 
-# Consumer side: no extra config. Client starters cite the block's bean name:
+# Consumer side: no extra config. Client starters cite the entry's bean name:
 # spring.redis.demo.service-name=orders
-# spring.redis.demo.discovery=etcd.main
+# spring.redis.demo.discovery=main
 ```
 
 **Verify** (mirrors `example/check.sh`):
@@ -139,22 +141,24 @@ etcdctl get /services/orders/ --prefix
 
 ```
 import starter-discovery-etcd (transitively imports starter-discovery)
-  ├─ per ${spring.discovery.etcd.<name>} block: gs.Provide(newEtcdBackend).Name("etcd.<name>")
-  │      Module Condition: OnProperty("spring.discovery.etcd")       [starter.go]
-  │      Export(As[discovery.Discovery], As[registration.Registry]) + Destroy(Close)
+  ├─ per ${spring.discovery.<name>} entry with backend=etcd (BindByBackend, enabled=true):
+  │      gs.Provide(newEtcdBackend).Name("<name>")
+  │      Module Condition: OnProperty("spring.discovery") — a table any backend may populate
+  │      .As[discovery.Discovery]().As[registration.Registry]() + Destroy(Close)
   │
   ├─ cloud/governance/controlplane/registration core: gs.Provide(NewServer).Name("discoveryServer")
-  │      Condition: OnProperty("spring.discovery.service-name")      [starter-discovery/starter.go]
+  │      Condition: OnProperty("spring.registration.service-name")      [starter-discovery/starter.go]
   │      Registries []registration.Registry — the container collects EVERY backend
   │      bean's registry (etcd, zookeeper, ... mixed) by slice injection
   │
 gs.Run()
-  ├─ bind: ${spring.discovery.etcd} → one EtcdConfig per block (BindEach);
-  │        ${spring.discovery} → Server.Config field
-  ├─ newEtcdBackend (per block): clientv3.New; when ping=true a Status probe
+  ├─ bind: ${spring.discovery} → one EtcdConfig per backend=etcd entry (BindByBackend;
+  │        an entry without `backend` fails here with `backend is required`);
+  │        ${spring.registration} → Server.Config field
+  ├─ newEtcdBackend (per entry): clientv3.New; when ping=true a Status probe
   │      on endpoints[0] — unreachable/misauthed cluster FAILS STARTUP here,
-  │      not on first Register; once per block                      [starter.go]
-  ├─ discovery half of each backend (lazy) resolves on the block's client at first use
+  │      not on first Register; once per entry                      [starter.go]
+  ├─ discovery half of each backend (lazy) resolves on the entry's client at first use
   ├─ Runners start → readiness signal fires
   ├─ discoveryServer.Run: validate service-name/addr + ≥1 registry
   │      wait <-sig.TriggerAndWait()  (ready-gate: register only after ALL servers up)
@@ -245,46 +249,50 @@ with no Register call).
 
 ## 3. Per-key behavior reference
 
-### 3.1 `${spring.discovery.etcd.<name>.*}` — per-cluster block (`config.go`)
+### 3.1 `${spring.discovery.<name>.*}` — per-cluster entry (`config.go`)
 
-One block per etcd cluster; the block name is yours to choose and becomes the backend bean
-`etcd.<name>`. Any block present activates the module (`OnProperty("spring.discovery.etcd")` is a
-prefix check); every block is bound via `BindEach` and, when `ping=true`, probed at boot.
+One entry per etcd cluster; the entry name is yours to choose and becomes the backend bean
+`<name>`. Any entry under the table activates the module (`OnProperty("spring.discovery")` is a
+prefix check, so another backend's entry activates it too); only entries whose `backend` is
+`etcd` are bound via `BindByBackend[EtcdConfig]` and, when `ping=true`, probed at boot. An entry
+naming another backend is never validated against this table.
 
 | key | type | default | behavior / interactions | misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `endpoints` | []string | — | Required per block. With `ping=true`, probed at boot: `Status` on `endpoints[0]`. | unset: block fails bind (`endpoints is required`); unreachable with `ping=true`: startup fails `discovery-etcd: startup probe failed` (`starter.go`) |
+| `backend` | string | — | Required on every entry; `etcd` selects this starter. One name is one entry across all backends, so bean names cannot collide between backends. | unset: startup fails with `backend is required`, naming the entry; another backend's value → not this starter's entry (nothing is built here) |
+| `enabled` | bool | true | Set `false` to turn the entry off without deleting it: no client, no registration, no discovery, no health indicator. | `false` → the entry contributes no beans; registration still goes to the other centers |
+| `endpoints` | []string | — | Required per entry. With `ping=true`, probed at boot: `Status` on `endpoints[0]`. | unset: entry fails construction (`endpoints is required`); unreachable with `ping=true`: startup fails `discovery-etcd: startup probe failed` (`starter.go`) |
 | `username` / `password` | string | "" | etcd auth credentials. | auth-enabled cluster without them → (with `ping=true`) probe fails at startup |
 | `dial-timeout` | duration | 5s | Bounds client dial AND the `ping=true` startup probe timeout. | too low → flaky startup failures on slow networks |
 | `ttl` | duration | 15s | Lease TTL; rounded up to whole seconds, min 1s. ⚠ `<=0` silently becomes 15s, not a bind error. | too long delays crash-eviction to ~TTL; 0 does not disable anything |
-| `key-prefix` | string | `/services/` | Prepended to every key (read AND write share it). ⚠ must equal the block the consumer cites — the coupling is documented but never validated. | mismatch → provider registers, consumers resolve nothing, both "succeed" |
-| `tls.*` | security | off | Shared `cloud/security` block: `enabled`, `cert-file`, `key-file`, `ca-file`, `server-name`, `insecure-skip-verify`. | wrong CA → (with `ping=true`) startup probe failure |
+| `key-prefix` | string | `/services/` | Prepended to every key (read AND write share it). ⚠ must equal the entry the consumer cites — the coupling is documented but never validated. | mismatch → provider registers, consumers resolve nothing, both "succeed" |
+| `tls.*` | security | off | Shared `cloud/security` sub-table: `enabled`, `cert-file`, `key-file`, `ca-file`, `server-name`, `insecure-skip-verify`. | wrong CA → (with `ping=true`) startup probe failure |
 | `ping` | bool | false | Probes the cluster once at construction (`Status` on `endpoints[0]`) and fails startup if unreachable. Off by default so a cluster that is not up yet does not block boot; connectivity surfaces on first use. | — |
 | `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `health` | bool | true | Contributes a `health.Indicator` bean named `discovery-etcd:<name>` probing `endpoints[0]` (same check as the startup probe). Only instantiated when a collector (e.g. starter-actuator) autowires it. | `false` → the cluster's health is invisible to readiness probes |
 
-Two blocks = two centers = dual registration (the discoveryServer registers into both). Mixing
-backends (an etcd block + a zookeeper block in one app) works identically — the registry
+Two entries = two centers = dual registration (the discoveryServer registers into both). Mixing
+backends (an etcd entry + a zookeeper entry in one app) works identically — the registry
 collection is backend-agnostic.
 
-### 3.2 `${spring.discovery.*}` — the advertised instance (starter-discovery `config.go`)
+### 3.2 `${spring.registration.*}` — the advertised instance (starter-discovery `config.go`)
 
 | key | type | default | behavior / interactions | misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `service-name` | string | "" | Logical name; becomes the key segment and the name consumers resolve/watch. **Its presence is the registration intent signal** — set registers into every center, unset = pure consumer. | empty → pure consumer; set without any block → Run error `discovery: ${spring.discovery.service-name} is set but no discovery center is configured` |
+| `service-name` | string | "" | Logical name; becomes the key segment and the name consumers resolve/watch. **Its presence is the registration intent signal** — set registers into every center, unset = pure consumer. | empty → pure consumer; set without any center entry → Run error `discovery: ${spring.registration.service-name} is set but no discovery center is configured` |
 | `addr` | string | "" | Advertised `host:port`. Never guessed. | empty with service-name set → same Run error; Register also `RequireField`s it (`registry.go`) |
 | `id` | string | "" | Instance id override; empty derives `<service-name>-<addr>` so restarts replace the same key. ⚠ duplicate ids across processes overwrite each other's lease holds. | same name+addr in two processes → one entry, lease ping-pong |
 | `weight` | int | 100 | Stored weight; negative normalized to 1 at write time (`registry.go`). 0 = drained, honored from startup. | negative weight silently becomes 1 rather than erroring |
 | `metadata` | map[string]string | empty | Arbitrary attributes (zone, version); `scheme` is the reserved key driving consumer-side scheme filtering (`discovery.go`). | wrong `scheme` value → instance filtered out of scheme-scoped queries |
 
-### 3.3 Discovery — cite the block's bean name (no config)
+### 3.3 Discovery — cite the entry's bean name (no config)
 
-There is no discovery configuration path. Every block's backend bean IS a
-`cloud/discovery.Discovery` named `etcd.<name>` on the block's shared client (`starter.go`).
-Client starters cite that bean name (`spring.http-client.instances.<n>.discovery=etcd.main`).
+There is no discovery configuration path. Every enabled entry's backend bean IS a
+`cloud/discovery.Discovery` named `<name>` on the entry's shared client (`starter.go`).
+Client starters cite that bean name (`spring.http-client.instances.<n>.discovery=main`).
 The bean is lazy — a pure provider never resolves, never pays for the read half. A pure consumer
-configures only connection blocks (no `service-name`/`addr`) and registers nothing.
-Multi-cluster discovery is just multiple blocks: cite whichever block's cluster you want to read
+configures only connection entries (no `service-name`/`addr`) and registers nothing.
+Multi-cluster discovery is just multiple entries: cite whichever entry's cluster you want to read
 from — it need not be one you register into.
 
 ---
@@ -344,7 +352,7 @@ All drills use `etcdctl` (or `curl` v3 API) against the §1 stack. Keys:
    stale snapshot keeps serving — "stale addresses are safer than none"; the cache refreshes when
    events resume.
 
-8. **Bad cluster fail-fast**: set a block's `endpoints=127.0.0.1:9999` and `ping=true`, boot →
+8. **Bad cluster fail-fast**: set an entry's `endpoints=127.0.0.1:9999` and `ping=true`, boot →
    startup fails with `discovery-etcd: startup probe failed for 127.0.0.1:9999` (`starter.go`) —
    not a silent runtime gap.
 
@@ -360,16 +368,17 @@ Observability: registration and discovery emit OTel metrics through the global p
 
 | symptom | cause | fix |
 |---------|-------|-----|
-| startup error `discovery: ${spring.discovery.service-name} and ${spring.discovery.addr} are required` | `service-name` set but `addr` unset | set both (starter-discovery `starter.go`) |
-| startup error `... is set but no discovery center is configured` | `service-name` set but no `spring.discovery.etcd.<name>` block | add at least one block with `endpoints` |
-| startup error `startup probe failed` (only with `ping=true`) | etcd unreachable / wrong TLS / missing auth | fix the block's `endpoints`/`tls.*`/credentials; the probe proves them at boot |
-| provider runs fine, consumers resolve nothing | `key-prefix` differs between the block the provider registers into and the block the consumer cites | align both (default `/services/`); the mismatch is never validated |
-| consumer cites `etcd.main` and gets no such bean | block named differently, or block missing entirely | the bean name is `etcd.<block-name>`; check the exact block key |
+| startup error `discovery: ${spring.registration.service-name} and ${spring.registration.addr} are required` | `service-name` set but `addr` unset | set both (starter-discovery `starter.go`) |
+| startup error `... is set but no discovery center is configured` | `service-name` set but no `spring.discovery.<name>` entry | add at least one entry with `backend=etcd` and `endpoints` |
+| startup error naming an entry with `backend is required` | a `spring.discovery.<name>` entry omits `backend` | add `spring.discovery.<name>.backend=etcd` (or the backend you meant); the error names the entry |
+| startup error `startup probe failed` (only with `ping=true`) | etcd unreachable / wrong TLS / missing auth | fix the entry's `endpoints`/`tls.*`/credentials; the probe proves them at boot |
+| provider runs fine, consumers resolve nothing | `key-prefix` differs between the entry the provider registers into and the entry the consumer cites | align both (default `/services/`); the mismatch is never validated |
+| consumer cites `main` and gets no such bean | entry named differently, entry missing, or its `backend` is not `etcd` / `enabled=false` | the bean name is the bare entry name; check the exact key and `backend` |
 | instance briefly vanishes then returns | lease died (etcd restart, out-of-band revoke) and the self-healing loop re-registered | nothing to do — self-heals (drill 6); check etcd health if it recurs often |
 | consumer keeps routing to a drained instance | pool saw only weight-0 endpoints and fell back to full set (`pool.go:97-99`), or snapshot stale | check whether ALL endpoints are drained; verify the watch delivered the 0-weight snapshot |
 | restart leaves stale duplicate key | prior manual `etcdctl put` created a lease-less key that never expires | delete manual keys; never hand-write instance keys |
 | `discovery: instance not registered yet` on UpdateWeight | called before Run registered (or Run failed) | call after the `registered` log line |
-| two processes, one etcd key | same name+addr → same derived id | set distinct `spring.discovery.id` |
+| two processes, one etcd key | same name+addr → same derived id | set distinct `spring.registration.id` |
 | `skip malformed instance` Warn in consumer logs | non-JSON value under the service prefix | remove the offending key (manual write, wrong-tool write) |
 
 ---
@@ -378,16 +387,16 @@ Observability: registration and discovery emit OTel metrics through the global p
 
 | metric | value |
 |--------|-------|
-| config keys | 7 per block (connection, incl. shared `tls.*`) + 5 instance (`spring.discovery.*`) |
-| required | 1 at bind per block (`endpoints`) + 2 at Run (`service-name`, `addr`) — registration only |
+| config keys | 8 per entry (incl. `backend` and shared `tls.*`) + 5 instance (`spring.registration.*`) |
+| required | 2 at bind per entry (`backend`, `endpoints`) + 2 at Run (`service-name`, `addr`) — registration only |
 | quickstart external deps | 1 (etcd; docker-gated in example) |
 | "watch out" entries | 6 |
 
-Suspect ledger (updated for the named-block model):
+Suspect ledger (updated for the backend-value model):
 
-1. `key-prefix` coupling between the block the provider registers into and the block the consumer
-   cites is documented but never validated (within one block the two halves share one prefix; a
-   cross-block mismatch remains possible).
+1. `key-prefix` coupling between the entry the provider registers into and the entry the consumer
+   cites is documented but never validated (within one entry the two halves share one prefix; a
+   cross-entry mismatch remains possible).
 2. ~~Lease keep-alive death = silent disappearance~~ RESOLVED: the keep-alive watcher re-registers
    with exponential backoff (`watchKeepAlive`, `registry.go`).
 3. Background refresh errors are logged but a permanently dead etcd keeps serving the stale snapshot.

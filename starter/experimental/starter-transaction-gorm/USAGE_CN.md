@@ -93,7 +93,7 @@ func init() {
                 Compensate: func(ctx context.Context, _ any) error { return nil }},
         )
         return &OrderSaga{coord: coord, reg: reg}
-    }).Export(gs.As[gs.Rooter]())
+    }).As[gs.Rooter]()
 }
 
 type OrderSaga struct {

@@ -14,22 +14,31 @@
  * limitations under the License.
  */
 
-// Package StarterGin adapts a Gin engine to the Go-Spring server lifecycle:
-// [NewServer] builds the engine, applies the application's [RouterRegister] and
-// wraps it in an [Server] that binds the configured address, serves on the
-// readiness signal and shuts down gracefully.
+// Package StarterGin registers Gin servers as Go-Spring starter beans. Each
+// "${spring.gin.<name>}" entry becomes one [Server] bean exported as a
+// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
 //
-// It is a COMPONENT, not a leaf starter: it declares no init(), registers no
-// bean and ships no middleware, so importing it is inert. The application
-// owns routes, middleware and engine tuning inside the [RouterRegister] it
-// passes in, and exports the server itself:
+// The starter mounts no routes and no middleware: assembly, routes included,
+// is the Driver's job. The bundled [DefaultDriver] is the standard assembly —
+// a bare engine in an http.Server configured from [Config] — and an
+// application customizes it by providing its own Driver bean:
 //
-//	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.gin.server}"))).
-//		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.gin.server.addr"))
+//	type apiDriver struct{ StarterGin.DefaultDriver }
 //
-//	func NewServer(cfg StarterGin.Config) (*StarterGin.Server, error) {
-//		return StarterGin.NewServer(cfg, routes)
+//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterGin.Config) (*StarterGin.Server, error) {
+//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
+//		}
+//		svr.Engine().GET("/ping", ping)
+//		return svr, nil
 //	}
+//
+//	func init() {
+//		gs.Provide(func() StarterGin.Driver { return apiDriver{} }).Name("apiDriver")
+//	}
+//
+// with spring.gin.<name>.driver=apiDriver selecting it for that instance.
 //
 // Do not add middleware or policy here: recovery, tracing, request IDs, CORS
 // and the like belong to the application that means them.

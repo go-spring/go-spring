@@ -34,7 +34,7 @@ func init() {
 	// the example because starter-kitex only knows how to build an etcd discovery center —
 	// so this file plays the role starter-kitex's SimpleKitexServer would, but with
 	// a consul discovery center.
-	gs.Provide(&KitexServer{}).Export(gs.As[gs.Server]())
+	gs.Provide(&KitexServer{}).As[gs.Server]()
 }
 
 // KitexServer adapts a Kitex server.Server to the Go-Spring server lifecycle and

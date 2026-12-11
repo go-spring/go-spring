@@ -14,12 +14,11 @@
  * limitations under the License.
  */
 
-// Command example is starter-grpc-server's example: the application exports
-// the server itself and registers its services through the ServiceRegister
-// it passes to StarterGRPCServer.NewServer. The component ships no
-// interceptor and no health service, so the unary interceptor and the
-// grpc_health_v1 service below are the application's own. The app
-// self-asserts a real gRPC call and exits non-zero on failure.
+// Command example is starter-grpc-server's example: one configured instance,
+// assembled through the Driver bean its ${driver} key names. The starter
+// registers no service and installs no interceptor, so the driver does: the
+// unary interceptor and the grpc_health_v1 service below are the application's
+// own. The app self-asserts a real gRPC call and exits non-zero on failure.
 package main
 
 import (
@@ -41,16 +40,21 @@ import (
 )
 
 func init() {
-	// The component registers nothing; the application exports the server
-	// bean and gates it on the address, like every other gs.Server.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.grpc.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.grpc.server.addr"))
+	gs.Provide(func() StarterGRPCServer.Driver { return apiDriver{} }).Name("grpcApiDriver").Caller(1)
 }
 
-// NewServer builds the server from ${spring.grpc.server}, installs the
-// application's interceptor and registers its services.
-func NewServer(cfg StarterGRPCServer.Config) (*StarterGRPCServer.Server, error) {
-	return StarterGRPCServer.NewServer(cfg, registerServices, grpc.ChainUnaryInterceptor(loggingInterceptor))
+// apiDriver builds the server: the configured transport options, the
+// application's interceptor, then its services.
+type apiDriver struct{}
+
+func (apiDriver) CreateServer(_ context.Context, _ string, c StarterGRPCServer.Config) (*StarterGRPCServer.Server, error) {
+	opts, err := c.ServerOptions()
+	if err != nil {
+		return nil, err
+	}
+	svr := grpc.NewServer(append(opts, grpc.ChainUnaryInterceptor(loggingInterceptor))...)
+	registerServices(svr)
+	return StarterGRPCServer.NewServer(c.Addr, svr), nil
 }
 
 // registerServices owns the server: the health service probes query, then

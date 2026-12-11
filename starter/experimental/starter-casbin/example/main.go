@@ -100,13 +100,13 @@ func init() {
 	// gs.Validate() without running the process.
 	seedPolicy()
 	gs.Provide(func() persist.Adapter { return fileadapter.NewAdapter(policyPath) }).
-		Name("file").Export(gs.As[persist.Adapter]())
+		Name("file").As[persist.Adapter]()
 	gs.Provide(func() persist.Watcher { return watcher }).
-		Name("local").Export(gs.As[persist.Watcher]())
+		Name("local").As[persist.Watcher]()
 
 	// Here `Service` is not referenced by any other object, so it needs to be
 	// registered as a root object.
-	svrBean = gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	svrBean = gs.Provide(&Service{}).As[gs.Rooter]()
 }
 
 func main() {

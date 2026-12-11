@@ -32,47 +32,38 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// Option configures the in-process [Coordinator] built by [NewCoordinator].
-type Option func(*coordinator)
+// TccCoordinator is the bundled in-process [Coordinator]: it tries every
+// participant in order and then confirms all (on success) or cancels the tried
+// ones in reverse (on any try failure). It is a concrete type with open fields
+// — set what an instance needs after [NewCoordinator] and export it as
+// [Coordinator] at bean registration.
+type TccCoordinator struct {
+	// Store is the transaction-log [transaction.Store]. Without it the
+	// coordinator keeps no durable log and a crash strands an in-flight
+	// transaction; pass a durable Store in production.
+	Store transaction.Store
 
-// WithStore sets the transaction-log [transaction.Store]. Without it the
-// coordinator keeps no durable log and a crash strands an in-flight transaction;
-// pass a durable Store in production.
-func WithStore(s transaction.Store) Option { return func(c *coordinator) { c.store = s } }
+	// Prop is the process traffic convention used to stamp each phase's
+	// operation, so a fault rule can target match.traffic.exact.
+	Prop traffic.Propagator
 
-// WithMetrics sets the [transaction.MetricsObserver] used to record the
-// transaction's terminal outcome. A nil observer disables the metric.
-func WithMetrics(o transaction.MetricsObserver) Option { return func(c *coordinator) { c.metrics = o } }
-
-// WithTraffic sets the process traffic convention used to stamp each phase's
-// operation, so a fault rule can target match.traffic.exact. Without it the
-// coordinator uses go-spring's standard binding.
-func WithTraffic(prop traffic.Propagator) Option {
-	return func(c *coordinator) { c.prop = prop }
+	// Metrics records the transaction's terminal outcome; nil disables the
+	// metric.
+	Metrics transaction.MetricsObserver
 }
 
-// NewCoordinator returns the bundled in-process [Coordinator]: it tries every
-// participant in order and then confirms all (on success) or cancels the tried
-// ones in reverse (on any try failure). With no options it uses no store, which
-// is a valid transparent setup for tests and development.
-func NewCoordinator(opts ...Option) (Coordinator, error) {
+var _ Coordinator = (*TccCoordinator)(nil)
+
+// NewCoordinator returns a [TccCoordinator] with the process defaults: the
+// OTel-backed metrics observer and go-spring's standard traffic binding. With
+// no Store it uses no durable log, which is a valid transparent setup for
+// tests and development.
+func NewCoordinator() (*TccCoordinator, error) {
 	metrics, err := transaction.NewMetricsOTelObserver()
 	if err != nil {
 		return nil, err
 	}
-	c := &coordinator{prop: traffic.NewDefaultPropagator(traffic.DefaultBinding()), metrics: metrics}
-	for _, opt := range opts {
-		opt(c)
-	}
-	return c, nil
-}
-
-type coordinator struct {
-	store transaction.Store
-	prop  traffic.Propagator
-
-	// metrics records the transaction's terminal outcome; nil disables it.
-	metrics transaction.MetricsObserver
+	return &TccCoordinator{Prop: traffic.NewDefaultPropagator(traffic.DefaultBinding()), Metrics: metrics}, nil
 }
 
 // triedParticipant records a participant whose Try ran, with the value it
@@ -82,7 +73,7 @@ type triedParticipant struct {
 	result      any
 }
 
-func (c *coordinator) Execute(ctx context.Context, t Transaction) (Result, error) {
+func (c *TccCoordinator) Execute(ctx context.Context, t Transaction) (Result, error) {
 	res := Result{Status: StatusTrying, TryResults: make(map[string]any, len(t.Participants))}
 
 	// Fail fast on a malformed transaction before any side effect: unlike a Saga
@@ -136,15 +127,15 @@ func (c *coordinator) Execute(ctx context.Context, t Transaction) (Result, error
 // no-op, so recovery is idempotent. The recorded decision drives the direction:
 // StatusConfirming confirms forward; StatusTrying or StatusCancelling cancels
 // backward. t supplies the participant definitions the log cannot.
-func (c *coordinator) Recover(ctx context.Context, t Transaction) (Result, error) {
-	if c.store == nil {
+func (c *TccCoordinator) Recover(ctx context.Context, t Transaction) (Result, error) {
+	if c.Store == nil {
 		return Result{}, errutil.Explain(nil, "tcc: Recover requires a Store")
 	}
 	if err := validate(t); err != nil {
 		return Result{}, err
 	}
 
-	snap, err := c.store.Load(ctx, transaction.ModeTCC, t.ID)
+	snap, err := c.Store.Load(ctx, transaction.ModeTCC, t.ID)
 	if err != nil {
 		if errors.Is(err, transaction.ErrLogNotFound) {
 			// Nothing persisted (committed transactions delete their log): done.
@@ -200,7 +191,7 @@ func (c *coordinator) Recover(ctx context.Context, t Transaction) (Result, error
 
 // confirm commits every tried participant in try order, collecting failures into
 // res.Errors and downgrading the status on any failure.
-func (c *coordinator) confirm(ctx context.Context, t Transaction, tried []triedParticipant, res *Result) {
+func (c *TccCoordinator) confirm(ctx context.Context, t Transaction, tried []triedParticipant, res *Result) {
 	res.Status = StatusCommitted
 	for _, tp := range tried {
 		_, err := c.runPhase(ctx, t.ID, tp.participant, PhaseConfirm, func(ctx context.Context) (any, error) {
@@ -215,7 +206,7 @@ func (c *coordinator) confirm(ctx context.Context, t Transaction, tried []triedP
 
 // cancel releases every tried participant in reverse try order, collecting
 // failures into res.Errors and downgrading the status on any failure.
-func (c *coordinator) cancel(ctx context.Context, t Transaction, tried []triedParticipant, res *Result) {
+func (c *TccCoordinator) cancel(ctx context.Context, t Transaction, tried []triedParticipant, res *Result) {
 	res.Status = StatusCancelled
 	for _, tp := range slices.Backward(tried) {
 		_, err := c.runPhase(ctx, t.ID, tp.participant, PhaseCancel, func(ctx context.Context) (any, error) {
@@ -231,13 +222,13 @@ func (c *coordinator) cancel(ctx context.Context, t Transaction, tried []triedPa
 // runPhase runs one participant phase under its retry policy and its standard
 // span. The span's end func always fires with the phase's final error so
 // failures are visible in the trace.
-func (c *coordinator) runPhase(ctx context.Context, txID string, p Participant, phase Phase,
+func (c *TccCoordinator) runPhase(ctx context.Context, txID string, p Participant, phase Phase,
 	fn func(context.Context) (any, error)) (any, error) {
 
 	ctx, end := transaction.BeginTccSpan(ctx, txID, p.Name, phase.TxPhase())
 
 	var result any
-	err := runWithPolicy(ctx, c.prop, p.Retry, p.Name, func(ctx context.Context, _ *chain.Round) error {
+	err := runWithPolicy(ctx, c.Prop, p.Retry, p.Name, func(ctx context.Context, _ *chain.Round) error {
 		var e error
 		result, e = fn(ctx)
 		return e
@@ -251,19 +242,19 @@ func (c *coordinator) runPhase(ctx context.Context, txID string, p Participant, 
 // has already made progress and failing the whole operation on a log write would
 // be worse than a gap in the log. Durable-store implementations should surface
 // such problems through their own monitoring.
-func (c *coordinator) persist(ctx context.Context, t Transaction, status Status, tried []triedParticipant, inProgress string) {
-	if c.store == nil {
+func (c *TccCoordinator) persist(ctx context.Context, t Transaction, status Status, tried []triedParticipant, inProgress string) {
+	if c.Store == nil {
 		return
 	}
-	_ = c.store.Save(ctx, c.newLog(t, status, tried, inProgress))
+	_ = c.Store.Save(ctx, c.newLog(t, status, tried, inProgress))
 }
 
 // finish writes the terminal transaction log. A committed transaction's log is
 // deleted (the work is done and needs no recovery); a cancelled or failed
 // transaction's log is kept so operators and recovery can inspect it.
-func (c *coordinator) finish(ctx context.Context, t Transaction, res *Result, tried []triedParticipant) {
-	if c.metrics != nil {
-		c.metrics.Outcome(ctx, "tcc", res.Status.String())
+func (c *TccCoordinator) finish(ctx context.Context, t Transaction, res *Result, tried []triedParticipant) {
+	if c.Metrics != nil {
+		c.Metrics.Outcome(ctx, "tcc", res.Status.String())
 	}
 	if res.Status == StatusCommitted {
 		log.Info(ctx, log.TagAppDef, "transaction: tcc committed",
@@ -276,17 +267,17 @@ func (c *coordinator) finish(ctx context.Context, t Transaction, res *Result, tr
 			log.String("status", res.Status.String()),
 			log.Int("participants", len(tried)))
 	}
-	if c.store == nil {
+	if c.Store == nil {
 		return
 	}
 	if res.Status == StatusCommitted {
-		_ = c.store.Delete(ctx, transaction.ModeTCC, t.ID)
+		_ = c.Store.Delete(ctx, transaction.ModeTCC, t.ID)
 		return
 	}
-	_ = c.store.Save(ctx, c.newLog(t, res.Status, tried, ""))
+	_ = c.Store.Save(ctx, c.newLog(t, res.Status, tried, ""))
 }
 
-func (c *coordinator) newLog(t Transaction, status Status, tried []triedParticipant, inProgress string) transaction.Log {
+func (c *TccCoordinator) newLog(t Transaction, status Status, tried []triedParticipant, inProgress string) transaction.Log {
 	names := make([]string, len(tried))
 	results := make(map[string]any, len(tried))
 	for i, tp := range tried {

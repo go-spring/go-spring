@@ -1,6 +1,6 @@
 module go-spring.org/starter-grpc-server/example
 
-go 1.26.1
+go 1.27
 
 require (
 	google.golang.org/grpc v1.80.0

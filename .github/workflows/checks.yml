@@ -22,9 +22,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The modules do not declare one version (268 say 1.26.1, 41 say 1.26, one
-      # says 1.24), so pin the newest of them — a newer toolchain builds the
-      # older-version modules, and the workflow only needs a toolchain for gofmt.
+      # Every module declares the same go version; read it from one of them so
+      # the gate follows versions.yaml instead of a second hand-maintained pin.
       - uses: actions/setup-go@v5
         with:
           go-version-file: starter/starter-http-client/go.mod

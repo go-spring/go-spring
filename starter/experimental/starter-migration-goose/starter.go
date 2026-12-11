@@ -46,5 +46,5 @@ func init() {
 	gs.Provide(&Runner{}).
 		Name("migrationRunner").
 		Condition(gs.OnProperty("spring.migration")).
-		Export(gs.As[gs.Runner]())
+		As[gs.Runner]()
 }

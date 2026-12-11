@@ -18,6 +18,7 @@ package StarterBigCache
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"go-spring.org/cloud/cache"
@@ -25,7 +26,7 @@ import (
 )
 
 // recordingDriver stands in for a company driver: it records that the instance
-// was built through it rather than through the bundled fallback, then assembles
+// was built through it rather than through the bundled default, then assembles
 // as usual so the test can also use the resulting cache.
 type recordingDriver struct{ calls int }
 
@@ -36,15 +37,15 @@ func (d *recordingDriver) CreateClient(ctx context.Context, name string, c Confi
 
 // TestInstanceWiring pins what one configured instance becomes: the starter's
 // own wrapper bean under the entry's name, and the `cache.Cache` façade under
-// `bigcache:<name>` — both of them usable, and no Driver bean in sight when the
-// application provides none.
+// `bigcache:<name>` — both of them usable, and the bundled [DefaultDriver] as
+// the single Driver bean when the application provides none.
 func TestInstanceWiring(t *testing.T) {
 	gs.Web(false).Configure(func(app gs.App) {
 		app.Property("spring.bigcache.hot.shards", "16")
 	}).RunTest(t, func(ts *struct {
 		Hot    *Cache       `autowire:"hot"`
 		Facade *cache.Cache `autowire:"bigcache:hot"`
-		Driver Driver       `autowire:"?"`
+		Driver Driver       `autowire:""`
 	}) {
 		if ts.Hot == nil {
 			t.Fatal("expected the instance bean under the entry's name")
@@ -52,8 +53,10 @@ func TestInstanceWiring(t *testing.T) {
 		if ts.Facade == nil {
 			t.Fatal("expected the cache.Cache façade under bigcache:<name>")
 		}
-		if ts.Driver != nil {
-			t.Fatal("no Driver bean is provided by default; newClient falls back to DefaultDriver internally")
+		switch ts.Driver.(type) {
+		case DefaultDriver, *DefaultDriver:
+		default:
+			t.Fatalf("default Driver bean = %T, want DefaultDriver", ts.Driver)
 		}
 
 		if err := ts.Hot.Set(context.Background(), "k", []byte("v")); err != nil {
@@ -66,23 +69,22 @@ func TestInstanceWiring(t *testing.T) {
 	})
 }
 
-// TestProvidedDriverIsUsed pins that a Driver bean in the container replaces the
-// bundled fallback: the instance is assembled through it.
-func TestProvidedDriverIsUsed(t *testing.T) {
-	d := &recordingDriver{}
-	gs.Web(false).Configure(func(app gs.App) {
+// TestOwnDriverMustBeNamed pins that an application's own Driver bean does not
+// displace the bundled default: the starter registers [DefaultDriver]
+// unconditionally, so with both in the container an entry that leaves
+// ${driver} empty is ambiguous and fails — naming the candidates — until the
+// entry says which one to use.
+func TestOwnDriverMustBeNamed(t *testing.T) {
+	err := gs.Web(false).Configure(func(app gs.App) {
 		app.Property("spring.bigcache.hot.shards", "16")
-		app.Provide(func() Driver { return d })
-	}).RunTest(t, func(ts *struct {
-		Hot *Cache `autowire:"hot"`
-	}) {
-		if ts.Hot == nil {
-			t.Fatal("expected the instance bean")
-		}
-		if d.calls != 1 {
-			t.Fatalf("CreateClient called %d times, want 1", d.calls)
-		}
-	})
+		app.Provide(func() Driver { return &recordingDriver{} }).Name("corp")
+	}).Validate()
+	if err == nil {
+		t.Fatal("expected an ambiguity error with two Driver beans and an empty ${driver}")
+	}
+	if !strings.Contains(err.Error(), "found 2 beans") {
+		t.Fatalf("expected the error to name the two candidates, got: %v", err)
+	}
 }
 
 // TestNamedDriverSelection pins the per-instance `${driver}` key: with more than

@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "conf": {
+      "default": "trpc_go.yaml",
+      "description": "Conf is the path of the framework file trpc_go.yaml, the same one trpc.NewServer reads. The default is tRPC-Go's own, relative to the working directory.",
+      "type": "string"
+    }
+  },
+  "title": "spring.trpc",
+  "type": "object"
+}

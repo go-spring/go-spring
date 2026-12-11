@@ -168,8 +168,8 @@ func waitFor(t *testing.T, cond func() bool, msg string) {
 	}
 }
 
-// TestRegisterMultiInstanceLive pins the BindEach assembly through a real gs
-// container against a live etcd: two blocks become two backend beans, each
+// TestRegisterMultiInstanceLive pins the BindByBackend assembly through a real gs
+// container against a live etcd: two entries become two backend beans, each
 // contributing one discovery.Registry (what the discovery registration core
 // collects) and one health.Indicator whose probe answers for its own cluster.
 // Skips when no live etcd is reachable — the consul starter carries the
@@ -181,14 +181,16 @@ func TestRegisterMultiInstanceLive(t *testing.T) {
 	}
 
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.discovery.etcd.one.endpoints", addr)
-		app.Property("spring.discovery.etcd.two.endpoints", addr)
+		app.Property("spring.discovery.one.backend", "etcd")
+		app.Property("spring.discovery.one.endpoints", addr)
+		app.Property("spring.discovery.two.backend", "etcd")
+		app.Property("spring.discovery.two.endpoints", addr)
 	}).RunTest(t, func(s *struct {
 		Regs []discovery.Registry `autowire:""`
 		Inds []*health.Indicator  `autowire:""`
 	}) {
 		if len(s.Regs) != 2 {
-			t.Fatalf("want 2 registry beans (one per block), got %d", len(s.Regs))
+			t.Fatalf("want 2 registry beans (one per entry), got %d", len(s.Regs))
 		}
 
 		names := map[string]bool{}
@@ -205,7 +207,7 @@ func TestRegisterMultiInstanceLive(t *testing.T) {
 }
 
 // TestRegisterNotTriggered proves the OnProperty guard: with no
-// ${spring.discovery.etcd.*} entries configured, no backend or indicator beans
+// ${spring.discovery.*} entries configured, no backend or indicator beans
 // register.
 func TestRegisterNotTriggered(t *testing.T) {
 	gs.Web(false).RunTest(t, func(s *struct {
@@ -217,6 +219,24 @@ func TestRegisterNotTriggered(t *testing.T) {
 		}
 		if len(s.Inds) != 0 {
 			t.Fatalf("no indicators should register without config, got %d", len(s.Inds))
+		}
+	})
+}
+
+// TestOtherBackendEntryNotBound pins the capability-table claim: an entry whose
+// backend names another starter is skipped before it is validated against
+// EtcdConfig, so its keys may have that backend's shape and no etcd bean
+// appears. The table exists, so the module runs; it just claims nothing.
+func TestOtherBackendEntryNotBound(t *testing.T) {
+	gs.Web(false).Configure(func(app gs.App) {
+		app.Property("spring.discovery.other.backend", "consul")
+		app.Property("spring.discovery.other.address", "127.0.0.1:8500") // not an etcd key
+	}).RunTest(t, func(s *struct {
+		Regs []discovery.Registry `autowire:""`
+		Inds []*health.Indicator  `autowire:""`
+	}) {
+		if len(s.Regs) != 0 || len(s.Inds) != 0 {
+			t.Fatalf("a consul entry must yield no etcd beans, got %d registries and %d indicators", len(s.Regs), len(s.Inds))
 		}
 	})
 }

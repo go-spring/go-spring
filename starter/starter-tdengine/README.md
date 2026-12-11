@@ -81,24 +81,32 @@ spring.tdengine.cold.dsn=root:taosdata@ws(10.0.0.2:6041)/archive
 
 **Custom driver** — replace client assembly (e.g. to pin a different wire
 protocol or connection tuning) by providing your own `Driver` bean. The
-`Driver` is an optional container bean: every entry under `spring.tdengine`
-is built through it (or through the bean named by that entry's `${driver}` key).
-The bundled `DefaultDriver` is itself registered as a default bean, so a
-`Driver` provided here takes precedence (`OnMissingBean`). Register it in a
-package init (its constructor returns `StarterTDengine.Driver`):
+starter registers the bundled `DefaultDriver` unconditionally; your bean
+coexists with it and overrides nothing. Give it a name and every entry whose
+`${driver}` key names it is built through it. An empty `driver` means the
+single `Driver` bean in the container — fine only while the bundled
+`DefaultDriver` is the only one; once your bean exists, an empty key is a
+startup error, so set `spring.tdengine.<name>.driver` on every instance that
+should use yours. The module registers its implementation; the config selects
+which one is used. Register it in a package init (its constructor returns
+`StarterTDengine.Driver`):
 
 ```go
 func init() {
     gs.Provide(func() StarterTDengine.Driver {
         return restDriver{}
-    })
+    }).Name("rest")
 }
+```
+
+```properties
+spring.tdengine.hot.driver=rest
 ```
 
 ## Observability
 
 `driver-go` ships no instrumentation of its own. The starter therefore only **declares** what each statement is
-(`observe.go`): the statement kind (`exec`/`query`/`prepare`), the `db.system`/`db.operation` labels, and the SQL as `db.statement`
+(`driver.go`): the statement kind (`exec`/`query`/`prepare`), the `db.system`/`db.operation` labels, and the SQL as `db.statement`
 span/log detail (truncated to 512 bytes). The signals themselves are **emitted by the resilience layer** — the one point
 on the executor chain that sees a whole call, retries included. Beside the call-level `db.client.operation.duration`
 histogram, every call also reports an attempt-level `db.client.attempt.duration` one, and an access log tagged

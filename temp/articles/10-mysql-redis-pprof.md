@@ -41,7 +41,7 @@ curl http://127.0.0.1:9090/books
 ```go
 gs.Provide(NewMemoryBookDao).
 	Condition(gs.OnProperty("bookman.dao.type").HavingValue("memory").MatchIfMissing()).
-	Export(gs.As[BookRepository]())
+	As[BookRepository]()
 ```
 
 `MatchIfMissing()` 表示没有配置 `bookman.dao.type` 时，也走内存实现。
@@ -51,7 +51,7 @@ gs.Provide(NewMemoryBookDao).
 ```go
 gs.Provide(NewFakeMysqlBookDao).
 	Condition(gs.OnProperty("bookman.dao.type").HavingValue("mysql")).
-	Export(gs.As[BookRepository]())
+	As[BookRepository]()
 ```
 
 这两个 Bean 都导出成 `BookRepository`，所以条件必须互斥。否则容器里会出现多个同类型候选，Service 不知道该注入哪个。

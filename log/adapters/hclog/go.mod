@@ -1,6 +1,6 @@
 module go-spring.org/log/adapters/hclog
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/hashicorp/go-hclog v1.6.3

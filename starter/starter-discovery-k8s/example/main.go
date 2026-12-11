@@ -16,8 +16,8 @@
 
 // Command example demonstrates wiring starter-discovery-k8s into a Go-Spring
 // application. Blank-importing the starter and declaring one
-// "${spring.discovery.k8s.<name>}" block provides a discovery backend bean named
-// "k8s.<name>"; any client (Redis/GORM/...) then resolves a Kubernetes Service
+// "${spring.discovery.<name>}" entry with backend=k8s provides a bean named
+// "<name>"; any client (Redis/GORM/...) then resolves a Kubernetes Service
 // by setting its `discovery:` field to that bean name.
 //
 // This program has no external client — it resolves a target Service directly
@@ -40,19 +40,19 @@ import (
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-discovery-k8s"
 	// Blank-import provides the Kubernetes discovery backend bean(s) declared
-	// under spring.discovery.k8s.
+	// under spring.discovery.
 )
 
 // backendName matches the block name in conf/app.properties
-// (spring.discovery.k8s.<block> provides the bean "k8s.<block>"); targetService
+// (spring.discovery.<name> provides the bean "<name>"); targetService
 // is the Kubernetes Service name to resolve through it.
 const (
-	backendName   = "k8s.main"
+	backendName   = "main"
 	targetService = "demo"
 )
 
 func main() {
-	resolveBean := gs.Provide(newResolveRunner).Export(gs.As[gs.Rooter]())
+	resolveBean := gs.Provide(newResolveRunner).As[gs.Rooter]()
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)
 		resolveBean.Interface().(*resolveRunner).resolve(context.Background())
@@ -64,9 +64,9 @@ func main() {
 // error: outside a cluster the lookup is expected to fail, and the example's
 // job is to show the call, not to assert on a cluster that may be absent.
 type resolveRunner struct {
-	// backend is the discovery bean named after the spring.discovery.k8s.<block>
-	// entry in conf/app.properties ("k8s.<block>").
-	backend discovery.Discovery `autowire:"k8s.main"`
+	// backend is the discovery bean named after the spring.discovery.main
+	// entry in conf/app.properties.
+	backend discovery.Discovery `autowire:"main"`
 }
 
 // newResolveRunner builds the one-shot resolve runner.

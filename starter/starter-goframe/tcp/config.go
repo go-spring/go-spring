@@ -17,9 +17,16 @@
 package StarterGoFrameTCP
 
 // Config is the goframe raw-TCP server's listen settings, bound from
-// ${spring.goframe.tcp.server}. Addr must be explicitly configured; the
+// ${spring.goframe-tcp.<name>}. Addr must be explicitly configured; the
 // server does not start without it.
 type Config struct {
+	// Driver names the [Driver] bean that assembles this instance, selected by bean
+	// name. Empty means the single Driver bean in the container — fine while the
+	// bundled [DefaultDriver] is the only one, an error once the application
+	// contributes its own (then name the one to use). Naming a bean that does not
+	// exist fails construction.
+	Driver string `value:"${driver:=}"`
+
 	Addr string `value:"${addr}" expr:"$ != ''"`
 	Name string `value:"${name:=goframe}"`
 }

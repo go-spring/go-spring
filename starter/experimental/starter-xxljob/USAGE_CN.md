@@ -70,7 +70,7 @@ func (s *Service) Init() error {
 }
 
 func main() {
-    gs.Provide(&Service{}).Export(gs.As[gs.Rooter]()).Init((*Service).Init)
+    gs.Provide(&Service{}).As[gs.Rooter]().Init((*Service).Init)
     gs.Run()
 }
 ```
@@ -118,7 +118,7 @@ import starter-xxljob
              ├─ Config 的 expr 校验（app-name != ''、admin-addresses
              │  非空、port > 0——绑定期即失败）
              ├─ Provide(newExecutor).Name(<name>).
-             │   Export(gs.As[gs.Server]()).Destroy(...)           [starter.go:32-38]
+             │   .As[gs.Server]().Destroy(...)           [starter.go:32-38]
              └─ if c.Health: Provide(health.Indicator).
                 Name("xxljob:"+<name>)                             [starter.go:40-45]
 gs.Run()

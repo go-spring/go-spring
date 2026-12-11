@@ -16,13 +16,58 @@
 
 package StarterDubbo
 
-// Config is the dubbo server's listen and identity settings, bound from
-// ${spring.dubbo.server}. Addr must be explicitly configured; the server does
-// not start without it. Everything else dubbo-go can tune (registries,
-// metrics, tracing, shutdown, filters) comes from the dubbo.Option list the
-// application passes to [NewServer].
+import (
+	"net"
+	"strconv"
+
+	dubbo "dubbo.apache.org/dubbo-go/v3"
+	"dubbo.apache.org/dubbo-go/v3/protocol"
+	"go-spring.org/stdlib/errutil"
+)
+
+// Config is one dubbo server instance's listen and identity settings, bound
+// from ${spring.dubbo.<name>}. Addr must be explicitly configured; the
+// instance does not exist without it. Everything else dubbo-go can tune
+// (registries, metrics, tracing, shutdown, filters) is a dubbo.InstanceOption
+// the application's [Driver] appends when it assembles the instance.
 type Config struct {
+	// Driver names the [Driver] bean that assembles this instance, selected by bean
+	// name. Empty means the single Driver bean in the container — fine while the
+	// bundled [DefaultDriver] is the only one, an error once the application
+	// contributes its own (then name the one to use). Naming a bean that does not
+	// exist fails construction.
+	Driver string `value:"${driver:=}"`
+
 	Addr     string `value:"${addr}" expr:"$ != ''"`
 	Name     string `value:"${name:=go-spring}"`
 	Protocol string `value:"${protocol:=tri}"`
+}
+
+// InstanceOptions maps the bound Config onto the dubbo-go InstanceOption
+// values that name the instance and bind its one protocol to Addr. It is how
+// a Driver that REPLACES the standard assembly still honors the entry's
+// config: append the application's registry, metrics, tracing and shutdown
+// options after these. A zero Protocol means the documented default, so a
+// Config literal without the tag machinery behaves like a bound one.
+func (c Config) InstanceOptions() ([]dubbo.InstanceOption, error) {
+	host, portStr, err := net.SplitHostPort(c.Addr)
+	if err != nil {
+		return nil, errutil.Explain(err, "dubbo: addr %q", c.Addr)
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil || port < 1 || port > 65535 {
+		return nil, errutil.Explain(nil, "dubbo: addr %q: port must be 1..65535", c.Addr)
+	}
+	if c.Protocol == "" {
+		c.Protocol = "tri"
+	}
+	return []dubbo.InstanceOption{
+		dubbo.WithName(c.Name),
+		dubbo.WithProtocol(
+			protocol.WithID(c.Protocol),
+			protocol.WithProtocol(c.Protocol),
+			protocol.WithIp(host),
+			protocol.WithPort(port),
+		),
+	}, nil
 }

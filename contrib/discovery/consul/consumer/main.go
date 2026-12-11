@@ -51,7 +51,7 @@ type Consumer struct {
 }
 
 func main() {
-	bean := gs.Provide(&Consumer{}).Export(gs.As[gs.Rooter]())
+	bean := gs.Provide(&Consumer{}).As[gs.Rooter]()
 
 	go func() {
 		time.Sleep(500 * time.Millisecond)

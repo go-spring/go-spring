@@ -42,19 +42,20 @@ import (
 )
 
 func init() {
-	// Custom Driver bean overriding the bundled DefaultDriver.
+	// A custom Driver bean, named so each entry can cite it in its ${driver}
+	// key. It sits beside the bundled DefaultDriver rather than replacing it.
 	gs.Provide(func() StarterNeo4j.Driver {
 		return AnotherNeo4jDriver{}
-	}).Caller(1)
+	}).Name("another").Caller(1)
 }
 
 type AnotherNeo4jDriver struct {
 	StarterNeo4j.DefaultDriver
 }
 
-func (d AnotherNeo4jDriver) CreateClient(ctx context.Context, c StarterNeo4j.Config, runtime *governance.Runtime) (*StarterNeo4j.Client, error) {
+func (d AnotherNeo4jDriver) CreateClient(ctx context.Context, name string, c StarterNeo4j.Config, runtime *governance.Runtime) (*StarterNeo4j.Client, error) {
 	log.Info(context.Background(), log.TagAppDef, "AnotherNeo4jDriver::CreateClient")
-	return d.DefaultDriver.CreateClient(ctx, c, runtime)
+	return d.DefaultDriver.CreateClient(ctx, name, c, runtime)
 }
 
 type Service struct {
@@ -67,7 +68,7 @@ func (s *Service) query(ctx context.Context, cypher string, params map[string]an
 }
 
 func main() {
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)

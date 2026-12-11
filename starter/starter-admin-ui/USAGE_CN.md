@@ -114,7 +114,7 @@ import starter-admin-ui
        - gs.Provide(NewServer, gs.TagArg("${spring.admin-ui}")).Name("adminUIServer")
            .Condition(And(OnProperty("spring.admin-ui.enabled")=true|missing,
                           OnProperty("spring.admin-ui.addr")))
-           .Export(gs.As[gs.Server]())
+           .As[gs.Server]()
 
 gs.Run()
   ├─ 配置绑定与 Validate():${spring.admin-ui} → Config(expr 与 Validate() 启动期快速失败)

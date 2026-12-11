@@ -41,6 +41,13 @@ func init() {
 		starter.Claims("${spring.elasticsearch}", ""),
 		starter.Config[Config](),
 	)
+	// The bundled driver is a DEFAULT bean, not a nil fallback: it is registered
+	// unconditionally, so the ctor below can require one — under gs the Driver
+	// is never nil. Which Driver an instance uses is the config's call: an
+	// application that contributes its own names it in the entry's ${driver}
+	// key; nothing is displaced implicitly.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
+
 	// Register one Elasticsearch client per entry under
 	// "${spring.elasticsearch}". The prefix names the implementation, so every
 	// entry is an instance and no `backend` discriminator is needed. A
@@ -53,15 +60,15 @@ func init() {
 			// governance are applied while the Driver builds it, and Destroy tears
 			// down the executor. The entry's ${discovery} label is bound directly
 			// on the config (there is no family-wide fallback) and resolved against
-			// the center's discovery directory. The Driver bean is selected by the
-			// entry's ${driver} key:
-			// unset → "?" (nullable by-type — injects the single Driver bean when
-			// one is provided, nil otherwise, and the ctor falls back to the
-			// bundled DefaultDriver); set → that bean name, and naming a bean that
-			// does not exist fails loud.
+			// the center's discovery directory.
+			// The Driver param (index 3) is selected by the entry's ${driver} key:
+			// unset → the single Driver bean (an error when more than one is
+			// registered — then name the one to use); set → that bean name, and
+			// naming a bean that does not exist fails loud.
 			r.Provide(newClient,
-				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.TagArg(c.Driver)),
+				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(2, gs.ValueArg(c)),
+				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
 			).Name(name).Destroy((*Client).Destroy).Caller(1)
@@ -70,7 +77,9 @@ func init() {
 			// false.
 			if c.Health {
 				r.Provide(func(w *Client) *health.Indicator {
-					return NewClientHealth(name, w)
+					return &health.Indicator{Name: "elasticsearch:" + name, Probe: func(ctx context.Context) error {
+						return HealthCheck(ctx, w)
+					}}
 				}, gs.TagArg(name)).Name("elasticsearch:" + name).Caller(1)
 			}
 			return nil
@@ -105,13 +114,9 @@ func init() {
 // assembled complete in one step, with the resilience manager required: the
 // container supplies it via the runtime, so a center without one fails
 // at construction.
-func newClient(ctx *gs.ContextProvider, c Config, d Driver,
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
 	runtime *governance.Runtime) (*Client, error) {
-	// No company Driver bean → fall back to the bundled default assembly.
-	if d == nil {
-		d = DefaultDriver{}
-	}
-	client, err := d.CreateClient(ctx.Context, c, runtime)
+	client, err := d.CreateClient(ctx.Context, name, c, runtime)
 	if err != nil {
 		return nil, errutil.Explain(err, "failed to create elasticsearch client")
 	}

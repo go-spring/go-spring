@@ -105,7 +105,7 @@ func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore
 	}
 
 	log.Debug(ctx, log.TagAppDef, "creating gorm clickhouse client", func() []log.Field {
-		return []log.Field{log.String("addr", c.Addr), log.String("service_name", c.ServiceName), log.String("db", c.DB)}
+		return []log.Field{log.String("addr", c.Addr), log.String("db", c.DB)}
 	})
 
 	service := label.ServiceLabel("gorm:clickhouse", c.ServiceName, c.Addr)

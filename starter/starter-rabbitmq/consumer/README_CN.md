@@ -49,7 +49,7 @@ func (Handler) Handle(ctx context.Context, queue string, m *messaging.Message) e
     return nil
 }
 
-gs.Provide(&Handler{}).Export(gs.As[messaging.Handler]())
+gs.Provide(&Handler{}).As[messaging.Handler]()
 ```
 
 处理成功则 ack。handler 出错或被治理拒绝则 nack 并 requeue，让 broker 重新投递；
@@ -60,8 +60,9 @@ gs.Provide(&Handler{}).Export(gs.As[messaging.Handler]())
 * **多实例**：`spring.messaging.consumer` 下的每个条目都是独立配置的 bean，
   各自订阅自己的队列。
 * **自定义驱动**：提供实现 `StarterRabbitMQConsumer.Driver` 的 bean 即可接管
-  consumer 连接装配（`common.Dial` 是共享辅助函数）。只有不存在该 bean 时才会
-  注册内置的 `DefaultDriver`。
+  consumer 连接装配（`common.Dial` 是共享辅助函数）。内置 `DefaultDriver` 无条件注册；条目通过 `driver` key 按名选它或公司
+  bean（留空 = 容器中唯一的 `Driver` bean；应用自己注册了 `Driver` 后留空
+  即报错，须在 `driver` 里写明用哪个）。
 * **中间件**：可选的 `messaging.Middleware` bean 会包裹 handler。
 * **健康检查**：除非 `health=false`，每个实例注册一个就绪/启动探针
   （探针 = `(*Consumer).Ping`）。

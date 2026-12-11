@@ -93,7 +93,7 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(c)),
 				gs.IndexArg(2, gs.TagArg(c.Client))).
 				Name(beanQualifier + "." + name).
-				Export(gs.As[batch.JobRepository]()).
+				As[batch.JobRepository]().
 				Caller(1)
 		}
 		return nil

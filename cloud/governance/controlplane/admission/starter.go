@@ -36,6 +36,6 @@ func init() {
 		return NewCenter(cp.Context, mgr, src)
 	}).
 		Name("admissionCenter").
-		Export(gs.As[gs.Rooter](), gs.As[source.Reporter]()).
+		As[gs.Rooter]().As[source.Reporter]().
 		Caller(1)
 }

@@ -1,0 +1,32 @@
+# The framework file of one provider instance. ${...} is expanded from the
+# environment, so every instance runs from this same file: CONSUL_ADDR is
+# where to find Consul, PROVIDER_IP and PROVIDER_PORT what to serve on.
+
+global:
+  namespace: Development
+  env_name: starter-trpc-example-naming
+
+plugins:
+  naming:
+    consul:
+      address: ${CONSUL_ADDR}
+      # The service this process provides. The plugin registers a registry
+      # under this name, and the framework picks it up for the service entry
+      # of the same name below: nothing else ties the two together.
+      services:
+        - trpc.helloworld.naming.Greeter
+      register:
+        interval: 1s
+        timeout: 1s
+
+server:
+  app: go-spring
+  server: starter-trpc-example-naming-provider
+  service:
+    - name: trpc.helloworld.naming.Greeter
+      # Consul health-checks this address over TCP, from inside its own
+      # container: it has to be an address the container can reach, not
+      # 127.0.0.1. check.sh picks it and exports it.
+      ip: ${PROVIDER_IP}
+      port: ${PROVIDER_PORT}
+      protocol: trpc

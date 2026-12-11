@@ -104,7 +104,7 @@ statement follows the configured policy.
 The neo4j-go-driver speaks the binary Bolt protocol and ships **no official
 OpenTelemetry instrumentation**, nor a command-monitor hook comparable to the
 SQL/MongoDB drivers — so observation rides the same wrapper governance does.
-Every governed call **declares** what it is (`observe.go`): the operation name
+Every governed call **declares** what it is (`run.go`): the operation name
 (`executeQuery`, `executeRead`, `executeWrite`, `run`, `pull`, `begin`,
 `commit`, `verifyConnectivity`), the `db.system`/`db.operation` labels, and the
 Cypher text as `db.statement` span/log detail where the call has one. The

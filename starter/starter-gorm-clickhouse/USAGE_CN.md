@@ -74,7 +74,7 @@ var manual = flag.Bool("manual", false, "保持服务运行")
 
 func main() {
     flag.Parse()
-    svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+    svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
     http.HandleFunc("/clickhouse_version", func(w http.ResponseWriter, r *http.Request) {
         s := svrBean.Interface().(*Service)
         var version string

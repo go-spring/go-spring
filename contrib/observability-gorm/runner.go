@@ -25,7 +25,7 @@ import (
 )
 
 func init() {
-	gs.Provide(&demoRunner{}).Export(gs.As[gs.Runner]())
+	gs.Provide(&demoRunner{}).As[gs.Runner]()
 }
 
 // Widget is a trivial table the runner creates and populates so the GORM otel

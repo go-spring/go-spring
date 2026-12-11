@@ -118,20 +118,8 @@ func BeanIDFor[T any](name ...string) BeanID {
 type Dync[T any] = gs_dync.Value[T]
 
 // As returns the [reflect.Type] of the given generic interface type T.
-// It is typically used with [BeanDefinition.Export] to register interfaces
-// that a bean implements, allowing dependency injection by interface type.
-//
-// Example:
-//
-//	type Service interface {
-//	    Serve() error
-//	}
-//
-//	type ServiceImpl struct{}
-//
-//	func (s *ServiceImpl) Serve() error { return nil }
-//
-//	gs.Provide(&ServiceImpl{}).Export(gs.As[Service]())
+// To export a bean as an interface, use the As method on the bean definition
+// instead, e.g. gs.Provide(&ServiceImpl{}).As[Service]().
 func As[T any]() reflect.Type {
 	return gs.As[T]()
 }

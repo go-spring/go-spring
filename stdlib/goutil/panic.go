@@ -31,7 +31,7 @@ type PanicInfo struct {
 }
 
 // OnPanic is a global callback invoked whenever a panic is recovered by this
-// package (Go, GoValue, SafeRun) or reported through [ReportPanic] from
+// package (Go, GoValue, SafeRun, Task, TaskValue) or reported through [ReportPanic] from
 // external recover sites such as server interceptors and message-handler
 // loops.
 //

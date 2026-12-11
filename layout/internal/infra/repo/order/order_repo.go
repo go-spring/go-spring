@@ -7,6 +7,7 @@ import (
 	"errors"
 
 	"go-spring.org/spring/gs"
+	gormcore "go-spring.org/starter-gorm"
 	"go-spring.org/stdlib/errutil"
 	"gorm.io/gorm"
 )
@@ -74,7 +75,7 @@ type Query struct {
 
 // Repo is a GORM-backed implementation of the order repository.
 type Repo struct {
-	DB *gorm.DB `autowire:""`
+	DB *gormcore.DB `autowire:""`
 }
 
 // migrate ensures the underlying table exists. It runs after dependency injection.

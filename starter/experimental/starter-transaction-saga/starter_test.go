@@ -69,7 +69,10 @@ func TestRecoveryRunner_CompensatesPendingSaga(t *testing.T) {
 			Compensate: func(context.Context, any) error { order = append(order, "!b"); return nil }},
 	)
 
-	coord, err := transaction.NewCoordinator(transaction.WithStore(store))
+	coord, err := transaction.NewCoordinator()
+	if err == nil {
+		coord.Store = store
+	}
 	assert.That(t, err).Nil()
 	r := &recoveryRunner{
 		Store:    store,
@@ -85,7 +88,10 @@ func TestRecoveryRunner_CompensatesPendingSaga(t *testing.T) {
 }
 
 func TestRecoveryRunner_NoOpWhenNothingPending(t *testing.T) {
-	coord, err := transaction.NewCoordinator(transaction.WithStore(&transaction.MemoryStore{}))
+	coord, err := transaction.NewCoordinator()
+	if err == nil {
+		coord.Store = &transaction.MemoryStore{}
+	}
 	assert.That(t, err).Nil()
 	r := &recoveryRunner{
 		Store:    &transaction.MemoryStore{},

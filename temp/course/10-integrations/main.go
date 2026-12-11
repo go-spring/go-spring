@@ -142,10 +142,10 @@ func (c *BookController) PProfIndex(w http.ResponseWriter, r *http.Request) {
 func init() {
 	gs.Provide(NewMemoryBookDao).
 		Condition(gs.OnProperty("bookman.dao.type").HavingValue("memory").MatchIfMissing()).
-		Export(gs.As[BookRepository]())
+		As[BookRepository]()
 	gs.Provide(NewFakeMysqlBookDao).
 		Condition(gs.OnProperty("bookman.dao.type").HavingValue("mysql")).
-		Export(gs.As[BookRepository]())
+		As[BookRepository]()
 	gs.Provide(NewBookCache)
 	gs.Provide(NewBookService)
 	gs.Provide(&BookController{})

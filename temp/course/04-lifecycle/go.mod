@@ -1,6 +1,6 @@
 module bookman-pro-04
 
-go 1.26
+go 1.27
 
 require go-spring.org/spring v1.3.3
 

@@ -14,23 +14,33 @@
  * limitations under the License.
  */
 
-// Package StarterGoFrameHTTP adapts goframe's *ghttp.Server to the Go-Spring
-// server lifecycle: [NewServer] builds the server, applies the application's
-// [ServiceRegister] inside goframe's response-wrapping router group and wraps
-// it in a [Server] that starts on the readiness signal and stops gracefully.
+// Package StarterGoFrameHTTP registers goframe HTTP servers as Go-Spring starter beans. Each
+// "${spring.goframe-http.<name>}" entry becomes one [Server] bean exported as a
+// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
 //
-// It is a COMPONENT, not a leaf starter: it declares no init(), registers no
-// bean and installs no logger bridge, metrics endpoint or registry, so
-// importing it is inert. The application owns its routes and middleware, and
-// exports the server itself:
+// The starter mounts no route and registers no service: assembly is the
+// Driver's job. The bundled [DefaultDriver] is the standard assembly — a bare *ghttp.Server named by [Config.Name] on Addr, with no route group and no middleware —
+// and an application customizes it by providing its own Driver bean:
 //
-//	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.goframe.http.server}"))).
-//		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.goframe.http.server.addr"))
-//
-//	func NewServer(cfg StarterGoFrameHTTP.Config) (*StarterGoFrameHTTP.Server, error) {
-//		return StarterGoFrameHTTP.NewServer(cfg, register)
+//	type apiDriver struct {
+//		StarterGoFrameHTTP.DefaultDriver
 //	}
 //
-// Do not add middleware or policy here: recovery, tracing, CORS and the like
-// belong to the application that means them.
+//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameHTTP.Config) (*StarterGoFrameHTTP.Server, error) {
+//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
+//		}
+//		svr.HTTP().Group("/api", register)
+//		return svr, nil
+//	}
+//
+//	func init() {
+//		gs.Provide(func() StarterGoFrameHTTP.Driver { return apiDriver{} }).Name("apiDriver")
+//	}
+//
+// with spring.goframe-http.<name>.driver=<bean-name> selecting it for that instance.
+//
+// Do not add middleware or policy here: recovery, tracing, metrics, access
+// logs, health and governance belong to the application that means them.
 package StarterGoFrameHTTP

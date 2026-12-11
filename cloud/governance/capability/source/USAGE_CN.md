@@ -106,7 +106,7 @@ func (p *printer) Run(ctx context.Context) error {
 }
 
 func init() {
-    gs.Provide(&printer{}).Export(gs.As[gs.Runner]())
+    gs.Provide(&printer{}).As[gs.Runner]()
 }
 
 func main() {
@@ -129,7 +129,7 @@ func init() {
 	}).
 		Name("example.governance.source").
 		Destroy((*source.FileSource[governance.Config]).Close).
-		Export(gs.As[source.Source[governance.Config]](), gs.As[gs.Runner]()).
+		As[source.Source[governance.Config]]().As[gs.Runner]().
 		Caller(1)
 
 	gs.Provide(func() (*source.FileSource[faultplane.Document], error) {
@@ -137,7 +137,7 @@ func init() {
 	}).
 		Name("example.fault.source").
 		Destroy((*source.FileSource[faultplane.Document]).Close).
-		Export(gs.As[source.Source[faultplane.Document]](), gs.As[gs.Runner]()).
+		As[source.Source[faultplane.Document]]().As[gs.Runner]().
 		Caller(1)
 }
 ```
@@ -246,7 +246,7 @@ nacos（ListenConfig 推送）在 `starter-governance-nacos`，etcd（Watch 推�
   │      cloud/governance/dataplane/{outbound,inbound}/fault → 两个独立的 fault manager
   ├─ 部署的 source starter 为它驱动的每个根注册一个 Source[T]
   │      （示例直接提供 Source bean；不需要任何 key）
-  └─ 两个 Center 都 Export(gs.As[gs.Rooter]())：没人注入也会被构造并武装
+  └─ 两个 Center 都 .As[gs.Rooter]()：没人注入也会被构造并武装
 
 gs.Run()
   ├─ source 构造：由 source starter 自己的接线决定（示例不需要 key）
@@ -268,8 +268,8 @@ gs.Run()
 两个值得知道的设计点（均来自源码注释，已核对）：
 
 - **Rooter export 是承重的。** 没有可治理 client 的进程里，center bean 不被任何东西注入，而 gs 不会实例化既未导出又
-  未被注入的 bean——没有 `Export(gs.As[gs.Rooter]())` 生产环境不会触发任何注册
-  （`cloud/governance/controlplane/timeoutretry/starter.go`）。同理，你自己的自定义 Source bean 若不 `Export(gs.As[source.Source[governance.Config]]())`
+  未被注入的 bean——没有 `.As[gs.Rooter]()` 生产环境不会触发任何注册
+  （`cloud/governance/controlplane/timeoutretry/starter.go`）。同理，你自己的自定义 Source bean 若不 `.As[source.Source[governance.Config]]()`
   就对接口注入不可见——少了 Export 会让治理静默 disabled。
 - **Center 本身就是 bean。** 各策略根不暴露包级门面、也不持全局；它自己的 `starter.go`
   把 `*governance.Runtime` 建在同它导出给客户的 `*resilience.Manager` / `*loadbalance.Manager` /
@@ -495,7 +495,7 @@ source；中心从不合并——整体替换；换 source 即重启。
 | 改了规则文件 policy 不动 | 路径错；或目录监听漏掉的罕见 symlink 场景 | 核对启动时 arm 的路径；看日志 tag `governance` 有没有 `reload ... failed`。 |
 | 日志出现 `reload ... failed (keeping last good config)` | 文档被截断/清空（无 `spring.governance.*` key）或语法错 | 修文档；"关"是一份什么都不配、但仍带 `spring.governance.*` key 的文档，不是空文件。 |
 | 启动报错 `governance source: ... contains no spring.governance.* keys` | 首次加载到空文档 | 同上，发生在构造期——刻意设计。 |
-| 自定义 Source bean 被静默忽略 | 少了 `Export(gs.As[source.Source[governance.Config]]())` | 补上 Export——没有它 bean 对接口注入不可见。 |
+| 自定义 Source bean 被静默忽略 | 少了 `.As[source.Source[governance.Config]]()` | 补上 .As[T]()——没有它 bean 对接口注入不可见。 |
 | 按服务的规则把默认 retries 干掉了 | 命中规则整体**替换** default（无合并） | 在规则里重述所有想保留的旋钮。 |
 | fault `max-duration` 调大火没复燃 | 调长不会重启已过期的火 | 窗口从规则的首次生效算起、跨推送保留；改规则身份（如调整位置）或重启进程来重新武装。 |
 | RunTest 断言治理、看到 disabled 中心 | RunTest 克隆 bean；你自建/配置的 center 在克隆之外 | 注入你代码本来就取的权威 bean，或测试里用 `governance.NewCenter` 自建 center。 |
@@ -519,7 +519,7 @@ source；中心从不合并——整体替换；换 source 即重启。
    只有一处可查，但框架侧没有校验。
 2. resilience 规则（整体替换、空 service 不匹配）与 fault 规则（catch-all + 全局兜底）的
    替换/合并不对称——必须死记。
-3. 少了 `Export(gs.As[...])` 的自定义 Source bean 对注入不可见，中心会以空文档武装，进程静默地无治理运行。
+3. 少了 `.As[...]()` 的自定义 Source bean 对注入不可见，中心会以空文档武装，进程静默地无治理运行。
 5. example 的自灭冒烟脚本仍未以可跑的 `check.sh` 形式入库。
 6. 文档必须定义的概念（Center / Source / Snapshot vs Subscribe / 权威）——对初次
    使用者是实打实的认知负担。

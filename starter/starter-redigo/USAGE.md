@@ -170,7 +170,7 @@ import starter-redigo
 
 gs.Run()
   ├─ ctor newClient [starter.go]: RequireAny(addr|service-name) → driver lookup
-  │   → d.CreateClient(ctx, c, center) (= NewClient): TLS build → discovery resolver →
+  │   → d.CreateClient(ctx, name, c, center) (= NewClient): TLS build → discovery resolver →
   │     loadbalance chain (its Picker feeds the executor's addressing) → connpool.Pool
   │     → governance applied in the constructor: resilience executor with per-round addressing
   │   → one PING (ONLY if ping=true), AFTER assembly [starter.go]
@@ -260,7 +260,7 @@ All keys live under `spring.redis.<name>.`.
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `backend` | string | — | **Required.** Only `redigo` entries are claimed by this starter. | Missing or another backend → entry not claimed. |
-| `driver` | string | — | Driver bean name that assembles this instance's pool. Empty = the single Driver bean by type. | Named bean missing → boot error. |
+| `driver` | string | — | Names the `Driver` bean that assembles this instance's pool. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Named bean missing → boot error. |
 | `addr` | string | — | Static target. ⚠ Exactly one of `addr` / `service-name` required (RequireAny [starter.go:111]). | Neither → boot error; both → service-name wins, addr ignored. |
 | `service-name` | string | — | Discovery-resolved address; `addr` becomes a label only. Per-dial endpoint pick + conn-max-lifetime recycling. | Unregistered backend → boot error. |
 | `scheme` | string | — | Narrows discovery endpoints to one scheme. Only with service-name. | — |
@@ -280,16 +280,21 @@ All keys live under `spring.redis.<name>.`.
 
 - `Pool.Use(...CommandInterceptor)` — the per-command onion above; first
   registered outermost; nil interceptor panics.
-- - A `Driver` **bean** — the optional pool-assembly override. redigo injects it into every pool
-  under `${spring.redis}`. The bundled `DefaultDriver` registers as the default Driver bean
-  (`OnMissingBean`); a user Driver bean overrides it. Provide one whose constructor returns
-  `StarterRedigo.Driver` (the
+- - A `Driver` **bean** — the pool-assembly extension point. redigo injects the one each entry
+  under `${spring.redis}` names into that pool. The bundled `DefaultDriver` registers
+  unconditionally — a user Driver bean overrides nothing, the two coexist. Provide one whose
+  constructor returns `StarterRedigo.Driver` and give it a name
+  (`gs.Provide(func() StarterRedigo.Driver {...}).Name("corp")`; the
   example's `AnotherRedisDriver` shows the delegate-then-customize shape). Two customization
   shapes in [driver.go](driver.go): ADD (call `NewClient`, then customize the Pool via its public
   API) or REPLACE (own the whole assembly via NewClient). Because the driver is a bean, a
-  company driver can inject config bound from its own file keys at wiring time. When several
-  Driver beans coexist, an entry selects one by name: `spring.redis.<name>.driver = <bean-name>`
-  (empty = the single Driver bean by type; naming a missing bean fails startup).
+  company driver can inject config bound from its own file keys at wiring time. Each entry
+  selects its Driver by name: `spring.redis.<name>.driver = <bean-name>`. Empty means the
+  single `Driver` bean in the container, which holds only while the bundled `DefaultDriver` is
+  the only one; once the application registers its own `Driver`, an empty key is a startup
+  error (two candidates) — name the bean and set `driver` on every instance that should be
+  built through it. Naming a missing bean fails startup. The module registers its
+  implementation; the config selects which one is used.
 
 ---
 

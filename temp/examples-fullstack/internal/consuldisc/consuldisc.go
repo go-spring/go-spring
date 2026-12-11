@@ -69,7 +69,7 @@ func Register(name, addr string) error {
 		return err
 	}
 	gs.Provide(func() discovery.Discovery { return b }).Name(name).
-		Export(gs.As[discovery.Discovery]())
+		As[discovery.Discovery]()
 	return nil
 }
 

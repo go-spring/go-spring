@@ -19,43 +19,27 @@ package StarterGoFrameWS
 import (
 	"context"
 
-	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
 
-// ServiceRegister binds routes onto the raw *ghttp.Server that Server wraps.
-// It keeps Server service-agnostic: each application supplies its own route
-// (typically an /echo-style route that calls r.WebSocket() to upgrade). The
-// param is the raw server, not a router group, because a WebSocket upgrade
-// route must not sit under goframe's response-wrapping middleware.
-type ServiceRegister func(s *ghttp.Server)
-
-// Server wraps a goframe *ghttp.Server so it satisfies gs.Server.
+// Server adapts a goframe WebSocket server to the Go-Spring server lifecycle.
 type Server struct {
 	svr  *ghttp.Server
 	done chan struct{}
 }
 
-// NewServer builds the goframe server from cfg and binds the upgrade routes
-// through reg. The server is bare: no middleware, no registry — ghttp reads
-// the global gsvc registry at construction, so an application that wants etcd
-// registration sets it natively before this is called.
-func NewServer(cfg Config, reg ServiceRegister) (*Server, error) {
-	svr := g.Server(cfg.Name)
-	svr.SetAddr(cfg.Addr)
-	reg(svr)
-
-	log.Debug(context.Background(), log.TagAppDef, "create goframe ws server success", func() []log.Field {
-		return []log.Field{
-			log.String("name", cfg.Name),
-			log.String("addr", cfg.Addr),
-		}
-	})
-	return &Server{svr: svr, done: make(chan struct{})}, nil
+// NewServer wraps an assembled *ghttp.Server in a [Server]. It is how a
+// Driver returns what it built.
+func NewServer(svr *ghttp.Server) *Server {
+	return &Server{svr: svr, done: make(chan struct{})}
 }
+
+// WS returns the native server, for a Driver that mounts WebSocket routes
+// on the standard assembly.
+func (s *Server) WS() *ghttp.Server { return s.svr }
 
 // Run starts serving once Go-Spring signals readiness. goframe's Start() is
 // non-blocking, so Run blocks on done until Stop is called.

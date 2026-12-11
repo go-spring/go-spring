@@ -18,61 +18,31 @@ package StarterKitex
 
 import (
 	"context"
-	"net"
 
-	"github.com/cloudwego/kitex/pkg/rpcinfo"
 	"github.com/cloudwego/kitex/server"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
 
-// ServiceRegister binds a service handler onto the native Kitex
-// server.Server, typically wrapping a generated xxxservice.RegisterService.
-type ServiceRegister func(svr server.Server) error
-
 // Server adapts a Kitex server.Server to the Go-Spring server lifecycle.
 type Server struct {
 	addr string
 	name string
-	reg  ServiceRegister
 	svr  server.Server
 	done chan struct{}
 }
 
-// NewServer builds the native server.Server from cfg, applies reg and appends
-// opts after the options derived from cfg, so the application's native
-// options win. The server carries no middleware, registry or observability:
-// pass server.WithSuite / server.WithRegistry / server.WithRegistryInfo in
-// opts when the application means them. It returns an error when Addr cannot
-// be resolved or reg fails, so the server fails at construction instead of on
-// the first call.
-func NewServer(cfg Config, reg ServiceRegister, opts ...server.Option) (*Server, error) {
-	addr, err := net.ResolveTCPAddr("tcp", cfg.Addr)
-	if err != nil {
-		return nil, errutil.Explain(err, "kitex: resolve addr %s", cfg.Addr)
-	}
-	opts = append([]server.Option{
-		server.WithServiceAddr(addr),
-		server.WithServerBasicInfo(&rpcinfo.EndpointBasicInfo{
-			ServiceName: cfg.Name,
-		}),
-	}, opts...)
-	if cfg.CompatibleUnaryMiddleware {
-		opts = append(opts, server.WithCompatibleMiddlewareForUnary())
-	}
-	svr := server.NewServer(opts...)
-	if err = reg(svr); err != nil {
-		return nil, errutil.Explain(err, "kitex: register service")
-	}
-	log.Debug(context.Background(), log.TagAppDef, "create kitex server success", func() []log.Field {
-		return []log.Field{
-			log.String("addr", cfg.Addr), log.String("service", cfg.Name),
-			log.Bool("compatible_unary_middleware", cfg.CompatibleUnaryMiddleware),
-		}
-	})
-	return &Server{addr: cfg.Addr, name: cfg.Name, reg: reg, svr: svr, done: make(chan struct{})}, nil
+// NewServer wraps an assembled kitex server.Server in a [Server]. It is how
+// a Driver returns what it built. The server carries no middleware, registry
+// or observability: those are options the Driver passed when it built it.
+func NewServer(cfg Config, svr server.Server) *Server {
+	return &Server{addr: cfg.Addr, name: cfg.Name, svr: svr, done: make(chan struct{})}
 }
+
+// Kitex returns the native server, for a Driver that registers its services
+// on the standard assembly.
+func (s *Server) Kitex() server.Server { return s.svr }
 
 var _ gs.Server = (*Server)(nil)
 
@@ -84,7 +54,7 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	// The listening address rides on the context: every line this server logs
 	// about its own lifecycle carries it without repeating it.
 	ctx = log.WithFields(ctx, log.String("addr", s.addr))
-	log.Info(ctx, log.TagAppDef, "kitex server starting", log.String("service", s.name))
+	log.Info(ctx, log.TagAppDef, "kitex server starting", log.String("addr", s.addr))
 	errCh := make(chan error, 1)
 	go func() { errCh <- s.svr.Run() }()
 	select {

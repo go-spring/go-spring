@@ -22,12 +22,12 @@ import (
 	StarterEtcd "go-spring.org/starter-etcd"
 )
 
-// EtcdConfig binds the etcd cluster connection under ${spring.discovery.etcd}.
-// The connection knobs and their `tls.*` block come from the shared
+// EtcdConfig binds the etcd cluster connection under ${spring.discovery}.
+// The connection knobs and their `tls.*` entry come from the shared
 // [StarterEtcd.Settings], bound FLAT: the property keys are unchanged.
 type EtcdConfig struct {
-	// Enabled turns this named block off without deleting it. Default true;
-	// a disabled block contributes no beans (no client, no registration,
+	// Enabled turns this entry off without deleting it. Default true;
+	// a disabled entry contributes no beans (no client, no registration,
 	// no discovery, no health indicator).
 	Enabled bool `value:"${enabled:=true}"`
 

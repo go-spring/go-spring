@@ -1,6 +1,6 @@
 module go-spring.org/gs-mock
 
-go 1.26
+go 1.27
 
 require (
 	github.com/bytedance/mockey v1.4.6

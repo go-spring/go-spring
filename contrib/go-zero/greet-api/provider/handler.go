@@ -17,25 +17,29 @@
 package main
 
 import (
-	"github.com/zeromicro/go-zero/rest"
+	"context"
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
 func init() {
-	// starter-go-zero/rest registers nothing: the application exports the
-	// server bean, gated on the address like every other gs.Server, and
-	// mounts the goctl-generated route table through the HandlerRegister it
-	// passes in.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.go-zero.rest.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.go-zero.rest.server.addr"))
+	// starter-go-zero/rest registers one server bean per ${spring.go-zero-rest.<name>}
+	// entry and no route: this package provides the Driver that assembles the
+	// "api" instance. The Driver is a bean, so it injects the logic itself.
+	gs.Provide(func(l *GreetLogic) StarterGoZeroREST.Driver { return providerDriver{l: l} }).Name("providerDriver").Caller(1)
 }
 
-// NewServer builds the go-zero rest.Server from ${spring.go-zero.rest.server}
-// and hands it the goctl-generated route table backed by the injected
-// GreetLogic bean.
-func NewServer(cfg StarterGoZeroREST.Config, l *GreetLogic) (*StarterGoZeroREST.Server, error) {
-	return StarterGoZeroREST.NewServer(cfg, func(server *rest.Server) {
-		RegisterHandlers(server, &ServiceContext{Logic: l})
-	})
+// providerDriver adds the example's routes to the standard assembly.
+type providerDriver struct {
+	StarterGoZeroREST.DefaultDriver
+	l *GreetLogic
+}
+
+func (d providerDriver) CreateServer(ctx context.Context, name string, c StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
+	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	RegisterHandlers(svr.REST(), &ServiceContext{Logic: d.l})
+	return svr, nil
 }

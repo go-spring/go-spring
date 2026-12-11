@@ -237,7 +237,7 @@ func TestObserve_AcquireSuccess(t *testing.T) {
 	spanExp, rdr, cleanup := installGlobals(t)
 	defer cleanup()
 
-	l := ObserveWith(fakeLocker{}, "redis", mustObserver(t))
+	l := &ObservedLocker{Locker: fakeLocker{}, System: "redis", Observer: mustObserver(t)}
 	held, err := l.Acquire(context.Background(), "jobs:1")
 	require.NoError(t, err)
 	assert.Equal(t, "jobs:1", held.Key())
@@ -330,7 +330,7 @@ func testOperationTotals(t *testing.T, rdr sdkmetric.Reader) {
 // dashboard can separate misses from wins without parsing errors.
 func testTryAcquireMiss(t *testing.T, spanExp *tracetest.InMemoryExporter, rdr sdkmetric.Reader) {
 
-	l := ObserveWith(fakeLocker{tryOK: false}, "etcd", mustObserver(t))
+	l := &ObservedLocker{Locker: fakeLocker{tryOK: false}, System: "etcd", Observer: mustObserver(t)}
 	_, ok, err := l.TryAcquire(context.Background(), "leader")
 	require.NoError(t, err)
 	assert.False(t, ok)
@@ -358,7 +358,7 @@ func testTryAcquireMiss(t *testing.T, spanExp *tracetest.InMemoryExporter, rdr s
 func testAcquireError(t *testing.T, spanExp *tracetest.InMemoryExporter, rdr sdkmetric.Reader) {
 	backendErr := errutil.Explain(nil, "backend down")
 
-	l := ObserveWith(fakeLocker{err: backendErr}, "consul", mustObserver(t))
+	l := &ObservedLocker{Locker: fakeLocker{err: backendErr}, System: "consul", Observer: mustObserver(t)}
 	_, err := l.Acquire(context.Background(), "jobs:2")
 	require.ErrorIs(t, err, backendErr)
 
@@ -387,7 +387,7 @@ func testAcquireError(t *testing.T, spanExp *tracetest.InMemoryExporter, rdr sdk
 // "unlock" client span and a duration datapoint, so a dashboard can see how
 // often releasing fails as well as how long locks are held.
 func testUnlockOK(t *testing.T, spanExp *tracetest.InMemoryExporter, rdr sdkmetric.Reader) {
-	l := ObserveWith(fakeLocker{}, "k8s", mustObserver(t))
+	l := &ObservedLocker{Locker: fakeLocker{}, System: "k8s", Observer: mustObserver(t)}
 	held, err := l.Acquire(context.Background(), "jobs:3")
 	require.NoError(t, err)
 	require.NoError(t, held.Unlock(context.Background()))
@@ -408,7 +408,7 @@ func testUnlockNotHeld(t *testing.T, spanExp *tracetest.InMemoryExporter, rdr sd
 	handle := newFakeLock("jobs:4")
 	handle.unlockErr = ErrNotHeld
 
-	l := ObserveWith(fakeLocker{handle: handle}, "memory", mustObserver(t))
+	l := &ObservedLocker{Locker: fakeLocker{handle: handle}, System: "memory", Observer: mustObserver(t)}
 	held, err := l.Acquire(context.Background(), "jobs:4")
 	require.NoError(t, err)
 	require.ErrorIs(t, held.Unlock(context.Background()), ErrNotHeld)
@@ -427,7 +427,7 @@ func testUnlockNotHeld(t *testing.T, spanExp *tracetest.InMemoryExporter, rdr sd
 func testLostReported(t *testing.T, rdr sdkmetric.Reader) {
 	handle := newFakeLock("jobs:5")
 
-	l := ObserveWith(fakeLocker{handle: handle}, "k8s", mustObserver(t))
+	l := &ObservedLocker{Locker: fakeLocker{handle: handle}, System: "k8s", Observer: mustObserver(t)}
 	_, err := l.Acquire(context.Background(), "jobs:5")
 	require.NoError(t, err)
 
@@ -446,7 +446,7 @@ func testLostReported(t *testing.T, rdr sdkmetric.Reader) {
 func testNilLostChannel(t *testing.T, rdr sdkmetric.Reader) {
 	handle := &fakeLock{key: "jobs:7"} // no lost channel: nothing can be lost
 
-	l := ObserveWith(fakeLocker{handle: handle}, "memory", mustObserver(t))
+	l := &ObservedLocker{Locker: fakeLocker{handle: handle}, System: "memory", Observer: mustObserver(t)}
 	held, err := l.Acquire(context.Background(), "jobs:7")
 	require.NoError(t, err)
 	assert.Nil(t, held.Lost(), "the wrapper must not invent a channel the backend never had")
@@ -462,7 +462,7 @@ func testNilLostChannel(t *testing.T, rdr sdkmetric.Reader) {
 func testResignedNotLost(t *testing.T, rdr sdkmetric.Reader) {
 	handle := newFakeLock("jobs:6")
 
-	l := ObserveWith(fakeLocker{handle: handle}, "etcd", mustObserver(t))
+	l := &ObservedLocker{Locker: fakeLocker{handle: handle}, System: "etcd", Observer: mustObserver(t)}
 	held, err := l.Acquire(context.Background(), "jobs:6")
 	require.NoError(t, err)
 	require.NoError(t, held.Unlock(context.Background()))
@@ -502,7 +502,7 @@ func (o *recordingObserver) Lost(_ context.Context, _ string) { o.lost++ }
 
 func TestObserverSeam(t *testing.T) {
 	obs := &recordingObserver{}
-	l := ObserveWith(NewMemoryLocker(), "memory", obs)
+	l := &ObservedLocker{Locker: NewMemoryLocker(), System: "memory", Observer: obs}
 	defer func() { _ = l.Close() }()
 
 	held, err := l.Acquire(context.Background(), "k")

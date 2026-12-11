@@ -69,7 +69,7 @@ func main() {
 	_ = os.Unsetenv("TERM")
 	_ = os.Unsetenv("TERM_SESSION_ID")
 	gs.Provide(openDB).Name("app")
-	appBean := gs.Provide(newApp).Export(gs.As[gs.Rooter]())
+	appBean := gs.Provide(newApp).As[gs.Rooter]()
 
 	if !*manual {
 		go func() {

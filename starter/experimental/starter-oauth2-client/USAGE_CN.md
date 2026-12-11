@@ -68,7 +68,7 @@ type Service struct {
 }
 
 func main() {
-    svr := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]()) // 根可达
+    svr := gs.Provide(&Service{}).As[gs.Rooter]() // 根可达
     _ = svr
     // ... 在 handler 里 s.Client.Get("https://api.example.com/service")
     gs.Run()

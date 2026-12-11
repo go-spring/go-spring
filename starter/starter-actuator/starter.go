@@ -66,5 +66,5 @@ func init() {
 			gs.OnProperty("spring.actuator.enabled").HavingValue("true").MatchIfMissing(),
 			gs.OnProperty("spring.actuator.addr"),
 		)).
-		Export(gs.As[gs.Server]())
+		As[gs.Server]()
 }

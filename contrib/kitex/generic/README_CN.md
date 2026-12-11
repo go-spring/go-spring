@@ -35,10 +35,10 @@ provider 与 [`../thrift`](../thrift) 完全一致 —— 就是普通的、经�
 层。
 
 这是一个**可运行示例**,并非可复用的 starter 模块。server 生命周期放在可复用的
-[`starter-kitex`](../../../starter/starter-kitex) 组件里——它是一个不注册任何
-bean 的普通库:本应用自己导出 `gs.Server`(`provider/handler.go`),通过传给
-`NewServer` 的 `ServiceRegister` 绑定服务,并用 `server.WithRegistry` 原生接入
-etcd 注册中心。
+这是一个**可运行示例**,并非可复用的 starter 模块。server 生命周期放在可复用的
+[`starter-kitex`](../../../starter/starter-kitex) starter 里:它为每个配置的实例
+注册一个 `gs.Server` bean,本应用提供 `Driver` bean(`provider/handler.go`),
+在其 `CreateServer` 里绑定服务,并用 `server.WithRegistry` 原生接入 etcd 注册中心。
 
 ## 拓扑
 
@@ -65,7 +65,7 @@ contrib/kitex/generic/
 ├── idl/echo/...          # Kitex 生成代码(仅 PROVIDER 使用)
 ├── idl/kitex_info.yaml      # 重新生成用的元数据
 ├── idl/gen-code.sh          # 从 IDL 重新生成 idl/echo/
-├── provider/handler.go      # EchoServiceImpl;把 starter-kitex server 导出为 gs.Server,设置 etcd registry
+├── provider/handler.go      # EchoServiceImpl;starter-kitex gs.Server 的 Driver bean,设置 etcd registry
 ├── provider/main.go         # gs.Run(),长驻并注册到 etcd
 ├── consumer/main.go         # 不 import idl/echo;JSON 泛化调用
 ├── conf/app.properties      # provider 配置(端口 :8890,服务名 `echo-generic`)
@@ -85,14 +85,14 @@ spring.http.server.enabled=false
 
 # 监听端口 8890(不是 thrift/protobuf 用的 8888),三个子项目可并排运行。
 # 必填:server bean 以地址为开关。
-spring.kitex.server.addr=:8890
+spring.kitex.api.addr=:8890
 
 # 注册到 etcd 的服务名,consumer 按同一名字解析。
 # 用 `echo-generic` 与同级示例共享注册中心里的 `echo` 区分开。
-spring.kitex.server.name=echo-generic
+spring.kitex.api.name=echo-generic
 
 # 泛化调用仍走标准 Thrift 线格式,所以与 thrift 同级示例一样需要 unary 兼容中间件。
-spring.kitex.server.compatible-unary-middleware=true
+spring.kitex.api.compatible-unary-middleware=true
 
 # etcd 注册中心地址,由 provider 自行读取并传给 Kitex 的 server.WithRegistry。
 # 与 docker-compose.yml 一致。留空则为纯直连 server。
@@ -102,9 +102,9 @@ spring.kitex.provider.registry.etcd=127.0.0.1:2379
 ## 可观测(日志 / trace / metric)
 
 `starter-kitex` 不带 tracing、metrics,也不桥接 klog:它构建的是裸 server,
-本示例也不再配置三支柱(原有的 `spring.kitex.server.tracing.*` /
-`spring.kitex.server.metrics.*` 配置键已删除)。需要它们的应用通过
-`StarterKitex.NewServer` 的 `server.Option` 参数传入 kitex-contrib 的 suite,
+本示例也不再配置三支柱(原有的 `spring.kitex.api.tracing.*` /
+`spring.kitex.api.metrics.*` 配置键已删除)。需要它们的应用在自己的 `Driver` 里,
+在 `Config.ServerOptions()` 之上追加 kitex-contrib suite 的 `server.Option`,
 例如 `obs-opentelemetry` 的 `server.WithSuite(tracing.NewServerSuite(...))`。
 
 唯一保留的落地点是 go-spring 的 root `FileLogger`:应用自身的 go-spring 日志

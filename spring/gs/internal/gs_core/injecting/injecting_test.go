@@ -222,7 +222,7 @@ func TestInjecting(t *testing.T) {
 
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(s),
-			objectBean(myFilter).Name("my_filter").Export(gs.As[Filter]()),
+			objectBean(myFilter).Name("my_filter").As[Filter](),
 			objectBean(&ReqFilter{}).Name("my_filter"),
 			objectBean(&Repository{}),
 			objectBean(c).DependsOn(
@@ -235,7 +235,7 @@ func TestInjecting(t *testing.T) {
 			objectBean(&SimpleLogger{}).Name("rpc"),
 			provideBean(func() Logger { return SimpleLogger{} }).Name("sys"),
 			provideBean(NewZeroLogger, gs_arg.Tag("${logger.biz.file}")).
-				Export(gs.As[Logger](), gs.As[CtxLogger]()).
+				As[Logger]().As[CtxLogger]().
 				Name("biz"),
 			objectBean(&BizLogger{}).Name("biz"),
 			provideBean(
@@ -322,8 +322,8 @@ func TestInjecting(t *testing.T) {
 			objectBean(new(struct {
 				Logger Logger `autowire:""`
 			})),
-			objectBean(&SimpleLogger{}).Name("a").Export(gs.As[Logger]()),
-			objectBean(&SimpleLogger{}).Name("b").Export(gs.As[Logger]()),
+			objectBean(&SimpleLogger{}).Name("a").As[Logger](),
+			objectBean(&SimpleLogger{}).Name("b").As[Logger](),
 		}
 		err := r.Refresh(extractBeans(beans))
 		assert.Error(t, err).Matches("found 2 beans")
@@ -335,7 +335,7 @@ func TestInjecting(t *testing.T) {
 			objectBean(new(struct {
 				Logger Logger `autowire:"*"`
 			})),
-			objectBean(&SimpleLogger{}).Export(gs.As[Logger]()),
+			objectBean(&SimpleLogger{}).As[Logger](),
 		}
 		err := r.Refresh(extractBeans(beans))
 		assert.Error(t, err).Matches("the \\* wildcard is not allowed for single bean injection")
@@ -347,7 +347,7 @@ func TestInjecting(t *testing.T) {
 			objectBean(new(struct {
 				Logger Logger `autowire:"*?"`
 			})),
-			objectBean(&SimpleLogger{}).Export(gs.As[Logger]()),
+			objectBean(&SimpleLogger{}).As[Logger](),
 		}
 		err := r.Refresh(extractBeans(beans))
 		assert.Error(t, err).Matches("the \\* wildcard is not allowed for single bean injection")
@@ -381,8 +381,8 @@ func TestInjecting(t *testing.T) {
 			objectBean(new(struct {
 				Loggers []Logger `autowire:"biz,*"`
 			})),
-			objectBean(&ZeroLogger{}).Name("biz").Export(gs.As[Logger]()),
-			objectBean(&SimpleLogger{}).Name("biz").Export(gs.As[Logger]()),
+			objectBean(&ZeroLogger{}).Name("biz").As[Logger](),
+			objectBean(&SimpleLogger{}).Name("biz").As[Logger](),
 		}
 		err := r.Refresh(extractBeans(beans))
 		assert.Error(t, err).Matches("found 2 beans")
@@ -394,7 +394,7 @@ func TestInjecting(t *testing.T) {
 			objectBean(new(struct {
 				Loggers []Logger `autowire:"biz,biz"`
 			})),
-			objectBean(&ZeroLogger{}).Name("biz").Export(gs.As[Logger]()),
+			objectBean(&ZeroLogger{}).Name("biz").As[Logger](),
 		}
 		err := r.Refresh(extractBeans(beans))
 		assert.Error(t, err).Matches("duplicate bean")
@@ -430,7 +430,7 @@ func TestInjecting(t *testing.T) {
 			})),
 			objectBean(&SimpleLogger{}).Init(func(*SimpleLogger) error {
 				return errutil.Explain(nil, "init error")
-			}).Export(gs.As[Logger]()).Name("sys"),
+			}).As[Logger]().Name("sys"),
 		}
 		err := r.Refresh(extractBeans(beans))
 		assert.Error(t, err).Matches("init error")
@@ -465,7 +465,7 @@ func TestInjecting(t *testing.T) {
 		})
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(s),
-			objectBean(&SimpleLogger{}).Export(gs.As[Logger]()),
+			objectBean(&SimpleLogger{}).As[Logger](),
 		}
 		err := r.Refresh(extractBeans(beans))
 		assert.That(t, err).Nil()
@@ -616,8 +616,8 @@ func TestInjecting(t *testing.T) {
 	t.Run("map injection", func(t *testing.T) {
 		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
 		beans := []*gs_bean.BeanDefinition{
-			objectBean(&ZeroLogger{}).Name("logger1").Export(gs.As[CtxLogger]()),
-			objectBean(&ZeroLogger{}).Name("logger2").Export(gs.As[CtxLogger]()),
+			objectBean(&ZeroLogger{}).Name("logger1").As[CtxLogger](),
+			objectBean(&ZeroLogger{}).Name("logger2").As[CtxLogger](),
 			objectBean(new(struct {
 				Loggers map[string]CtxLogger `inject:"*"`
 			})),
@@ -629,7 +629,7 @@ func TestInjecting(t *testing.T) {
 	t.Run("map injection non string key returns error", func(t *testing.T) {
 		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
 		beans := []*gs_bean.BeanDefinition{
-			objectBean(&ZeroLogger{}).Name("1").Export(gs.As[CtxLogger]()),
+			objectBean(&ZeroLogger{}).Name("1").As[CtxLogger](),
 			objectBean(new(struct {
 				Loggers map[int]CtxLogger `inject:"*"`
 			})),
@@ -646,8 +646,8 @@ func TestInjecting(t *testing.T) {
 			Loggers []Logger `inject:"z,a"`
 		})
 		beans := []*gs_bean.BeanDefinition{
-			objectBean(a).Name("a").Export(gs.As[Logger]()),
-			objectBean(z).Name("z").Export(gs.As[Logger]()),
+			objectBean(a).Name("a").As[Logger](),
+			objectBean(z).Name("z").As[Logger](),
 			objectBean(s),
 		}
 		err := r.Refresh(extractBeans(beans))
@@ -1189,7 +1189,7 @@ func TestLazyTypeEdges(t *testing.T) {
 		impl := &lazyEdgeSvcImpl{}
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(holder),
-			objectBean(impl).Name("lazy_edge_svc").Export(gs.As[lazyEdgeSvc]()),
+			objectBean(impl).Name("lazy_edge_svc").As[lazyEdgeSvc](),
 		}
 		assert.Error(t, newInjector().Refresh(extractBeans(beans))).Nil()
 		assert.That(t, holder.Target.Get()).Equal(lazyEdgeSvc(impl))

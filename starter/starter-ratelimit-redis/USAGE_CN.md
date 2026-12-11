@@ -156,7 +156,7 @@ import starter-redigo + starter-ratelimit-redis
              ├─ Config.Client 必填（value tag + expr），启动报错会点名它
              └─ Provide func(client gs.Lazy[*gredis.Client]) (ratelimit.Provider, error)
                   （gs.TagArg(c.Client)；接口返回类型即 bean 类型——
-                   不需要 Export）
+                   不需要 .As[T]()）
 
 gs.Run()
   ├─ 本存储贡献 `redis:token-bucket` 算法（bean 名为 `redis`）

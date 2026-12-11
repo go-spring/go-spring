@@ -1,7 +1,7 @@
 # starter-webhook 使用说明 — 参考手册
 
 深度使用文档。概览见 [README.md](README.md)。所有行为声明均对照源码
-（`starter.go`、`config.go`、`payload.go`、`observe.go`、`webhook_test.go`）与自包含的
+（`starter.go`、`config.go`、`payload.go`、`webhook_test.go`）与自包含的
 [example/](example/)（自带本地 HTTP receiver；`go run .` 冒烟验证，无需 docker）核实。
 **本 starter 就是组件本身**——generic/DingTalk/Feishu/WeCom/Slack 的 payload 格式与签名
 在仓内实现；接收端配置见各平台机器人文档
@@ -76,7 +76,7 @@ type Service struct {
 }
 
 func init() {
-    gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+    gs.Provide(&Service{}).As[gs.Rooter]()
 }
 
 // Fire 投递一条告警。Send 负责构建渠道 payload、签名、声明本次投递的语义身份，

@@ -14,25 +14,33 @@
  * limitations under the License.
  */
 
-// Package StarterGoFrameWS adapts goframe's WebSocket support to the Go-Spring
-// server lifecycle: [NewServer] builds the *ghttp.Server that owns the
-// listener, applies the application's [ServiceRegister] and wraps it in a
-// [Server] that starts on the readiness signal and stops gracefully.
+// Package StarterGoFrameWS registers goframe WebSocket servers as Go-Spring starter beans. Each
+// "${spring.goframe-ws.<name>}" entry becomes one [Server] bean exported as a
+// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
 //
-// goframe has no standalone WebSocket server type: a WebSocket connection
-// starts as an HTTP GET whose "Upgrade" header a normal ghttp handler turns
-// into a frame stream via r.WebSocket(). So this package wraps the same
-// *ghttp.Server as the http sibling; the difference lives in the handler the
-// application binds.
+// The starter mounts no route and registers no service: assembly is the
+// Driver's job. The bundled [DefaultDriver] is the standard assembly — a bare *ghttp.Server named by [Config.Name] on Addr, with no route and no middleware —
+// and an application customizes it by providing its own Driver bean:
 //
-// It is a COMPONENT, not a leaf starter: it declares no init(), registers no
-// bean and installs no logger bridge or registry, so importing it is inert.
-// The application owns the upgrade routes and exports the server itself:
-//
-//	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.goframe.ws.server}"))).
-//		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.goframe.ws.server.addr"))
-//
-//	func NewServer(cfg StarterGoFrameWS.Config) (*StarterGoFrameWS.Server, error) {
-//		return StarterGoFrameWS.NewServer(cfg, register)
+//	type apiDriver struct {
+//		StarterGoFrameWS.DefaultDriver
 //	}
+//
+//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameWS.Config) (*StarterGoFrameWS.Server, error) {
+//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
+//		}
+//		svr.WS().BindHandler("/ws/echo", echo)
+//		return svr, nil
+//	}
+//
+//	func init() {
+//		gs.Provide(func() StarterGoFrameWS.Driver { return apiDriver{} }).Name("apiDriver")
+//	}
+//
+// with spring.goframe-ws.<name>.driver=<bean-name> selecting it for that instance.
+//
+// Do not add middleware or policy here: recovery, tracing, metrics, access
+// logs, health and governance belong to the application that means them.
 package StarterGoFrameWS

@@ -71,7 +71,7 @@ type Service struct {
 }
 
 func main() {
-    svr := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]()) // root-reachable
+    svr := gs.Provide(&Service{}).As[gs.Rooter]() // root-reachable
     _ = svr
     // ... use s.Client.Get("https://api.example.com/service") from a handler
     gs.Run()

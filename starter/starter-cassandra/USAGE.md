@@ -145,11 +145,13 @@ import starter-cassandra
 
 gs.Run()
   ├─ ctor newClient [starter.go:74]:
-  │     username/password pairing check → optional Driver bean
-  │     (none → bundled DefaultDriver; several coexist → the entry selects
-  │     one by name: spring.cassandra.<name>.driver = <bean-name>, the zero value `?` =
-  │     the single Driver bean by type, naming a missing bean fails startup)
-  │     → driver.CreateClient(ctx, c, center) returns the *Client
+  │     username/password pairing check → the Driver bean the entry's ${driver} selects
+  │     (the bundled DefaultDriver is always registered; empty key = the single
+  │     Driver bean in the container, valid only while it is the only one — once
+  │     the app registers its own, leave it empty → "found 2 beans" boot error;
+  │     spring.cassandra.<name>.driver = <bean-name> picks one, a missing bean
+  │     fails startup)
+  │     → driver.CreateClient(ctx, name, c, center) returns the *Client
   │       (session + identity + governance): NewClient sets exec = center.ExecutorFor("cassandra", service),
   │       which builds center.FaultClient().WrapClientExecutor(center.ResilienceClient().ExecutorFor("cassandra", service))
   │       over the authorities the injected *governance.Runtime hands out — exec chain complete at construction
@@ -247,17 +249,20 @@ rejections both flow through retry/breaker/timeout and are counted and logged.
 
 ### 2.4 Driver seam
 
-`Driver.CreateClient(ctx, Config, center *governance.Runtime) (*Client, error)` owns full session
+`Driver.CreateClient(ctx, name string, Config, center *governance.Runtime) (*Client, error)` owns full session
 assembly — hosts, PasswordAuthenticator, consistency, timeouts, CQL version, TLS [driver.go:63-95] —
 and applies the governance from `center` while building, returning the exported `*Client` wrapper complete
 (identity and governance both fixed via `NewClient` [driver.go:95]); only the startup probe stays in
 the starter's lifecycle (`newClient`). Session
-assembly is an **optional container bean**: a company or umbrella starter may provide its own
-`Driver` bean (a `gs.Provide(func() StarterCassandra.Driver{...})`, so it can inject config bound
-from the properties file at wiring time); every entry under `spring.cassandra` is then
-built through it, or through the bean named by that entry's `${driver}` key. When no such bean
-exists the starter falls back to the bundled `DefaultDriver` (`driver.go:56`) inside assembly
-(`starter.go:82-84`).
+assembly is a **container bean**: the starter registers its bundled `DefaultDriver` (`driver.go:56`)
+unconditionally — nothing is optional and nothing falls back to it. A company or umbrella starter
+may provide its own `Driver` bean too (a `gs.Provide(func() StarterCassandra.Driver{...})`, so it
+can inject config bound from the properties file at wiring time); it must give that bean a name
+(`.Name("scylla")`) and every entry under `spring.cassandra` that should be built through it sets
+`${driver}=scylla`. An empty `${driver}` means the single `Driver` bean in the container, so it is
+an ambiguity error once the application's bean coexists with the bundled one — the container never
+picks one on the user's behalf. The module registers its implementation; the config selects which
+one is used.
 
 ---
 
@@ -271,7 +276,7 @@ absolute-property starter-Pool rule. There is no `backend` discriminator.
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `driver` | string | `?` | Names the Driver bean for this instance. `?`/empty → the single Driver bean by type (bundled `DefaultDriver` when none is provided); a name that matches no bean fails startup. | Typo → boot error. |
+| `driver` | string | `""` | Names the Driver bean to assemble this instance through. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Typo → boot error. Several `Driver` beans and the key left empty → startup ambiguity error (`found 2 beans for tag "" and type ...`). |
 | `service-name` | string | `""` | Routes the entry through in-process service discovery: resolved at construction into the session's contact points (disabled endpoints skipped); gocql then owns topology from gossip. This is seed resolution, not load balancing: direct-mode contact points are fixed at construction and node churn is the ring's business; a changing entry address is proxy mode's job. There the entry is re-resolved on every topology refresh. Mesh mode ignores it (the sidecar owns discovery). | Set alongside a discovery backend that does not exist, or resolving no eligible endpoint → boot error. |
 | `discovery` | string | `""` | Bean name of the discovery backend that resolves `service-name` (registered by a discovery starter, e.g. `static`). Required when `service-name` is set; there is no family-wide fallback. | `service-name` set without it → boot error. |
 | `scheme` | string | `""` | Narrows discovery to endpoints of one transport scheme (e.g. `tls`). Only consulted when `service-name` is set. | Scheme matches no endpoint → resolves empty → boot error. |

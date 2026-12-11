@@ -1,6 +1,6 @@
 module bookman
 
-go 1.26
+go 1.27
 
 require (
 	go-spring.org/log v0.1.4

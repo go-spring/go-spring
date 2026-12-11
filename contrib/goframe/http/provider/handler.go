@@ -28,24 +28,41 @@ import (
 )
 
 func init() {
-	// The component registers nothing; the application exports the server bean
-	// and gates it on the address, like every other gs.Server. The etcd address
-	// is an application property: an empty value means no registration.
-	gs.Provide(NewServer,
-		gs.IndexArg(0, gs.TagArg("${spring.goframe.http.server}")),
-		gs.IndexArg(1, gs.TagArg("${spring.goframe.http.server.registry.etcd:=}")),
-	).Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.goframe.http.server.addr"))
+	// starter-goframe registers one server bean per ${spring.goframe-http.api.<name>}
+	// entry and no service: this package provides the Driver that assembles the
+	// "api" instance. The Driver is a bean, so it injects the etcd address
+	// itself; an empty value means no registration.
+	gs.Provide(newProviderDriver,
+		gs.IndexArg(0, gs.TagArg("${goframe.provider.registry.etcd:=}")),
+	).Name("providerDriver").Caller(1)
 }
 
-// NewServer builds the server from ${spring.goframe.http.server}, binds the
-// example's routes and, when an etcd address is set, installs the goframe
-// registry first: ghttp snapshots gsvc.GetRegistry() at construction and
-// publishes itself into it on Start.
-func NewServer(cfg StarterGoFrameHTTP.Config, etcdAddr string) (*StarterGoFrameHTTP.Server, error) {
+// newProviderDriver installs the goframe registry the server publishes into
+// before any server is built: ghttp and grpcx snapshot gsvc's registry at
+// construction, so it must be in place by then.
+func newProviderDriver(etcdAddr string) (StarterGoFrameHTTP.Driver, error) {
 	if etcdAddr != "" {
 		gsvc.SetRegistry(etcdreg.New(etcdAddr))
 	}
-	return StarterGoFrameHTTP.NewServer(cfg, register)
+	return providerDriver{}, nil
+}
+
+// providerDriver adds this application's services to the standard assembly.
+type providerDriver struct {
+	StarterGoFrameHTTP.DefaultDriver
+}
+
+func (d providerDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameHTTP.Config) (*StarterGoFrameHTTP.Server, error) {
+	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	// The goframe response envelope is the application's own middleware.
+	svr.HTTP().Group("/", func(group *ghttp.RouterGroup) {
+		group.Middleware(ghttp.MiddlewareHandlerResponse)
+		register(group)
+	})
+	return svr, nil
 }
 
 // register binds HelloController onto the response-wrapping router group the

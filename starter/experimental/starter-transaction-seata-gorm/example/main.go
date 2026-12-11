@@ -103,8 +103,8 @@ func main() {
 	coupon := newCouponTCC()
 	// The TCC resource is exported as rm.TwoPhaseInterface so the starter's
 	// Runner registers it with the TC.
-	gs.Provide(coupon).Export(gs.As[rm.TwoPhaseInterface]())
-	svcBean := gs.Provide(&Service{Coupon: coupon}).Export(gs.As[gs.Rooter]())
+	gs.Provide(coupon).As[rm.TwoPhaseInterface]()
+	svcBean := gs.Provide(&Service{Coupon: coupon}).As[gs.Rooter]()
 
 	gs.RunSmoke(func() {
 		time.Sleep(time.Millisecond * 500)

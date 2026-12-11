@@ -17,8 +17,17 @@
 // starter.go is the gs registration + glue concept of this starter: it
 // registers the per-instance webhook notifier group under "${spring.webhook}"
 // (thin, mail-style: stateless per call, no destroy hook) and owns the
-// Notifier send path — payload build, operation declaration, resilience
-// executor.
+// Notifier send path — payload build, the operation declaration ([operation])
+// and the emission it drives itself.
+//
+// A delivery does not go through the resilience executor — its transport has no
+// seam for one — so this starter emits its own signals through
+// [observability.OperationObserver], which produces exactly what the executor
+// path would (the same span, metric names, labels and access log) and applies
+// no governance. The vocabulary is the messaging family's: a delivery is a
+// producer publish to a fixed external receiver (the span is a producer kind
+// and the system is "webhook"), so messaging.system / messaging.operation
+// describe it faithfully, and the metric prefix is messaging.client.
 
 package StarterWebhook
 
@@ -42,6 +51,9 @@ import (
 	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
+	"go-spring.org/stdlib/strutil"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func init() {
@@ -97,7 +109,7 @@ type Notifier struct {
 // notification at boot is worse than failing on first use.
 //
 // A webhook delivery is emitted by this starter's own observer rather than
-// routed through the resilience executor (see observe.go) — a delivery has no
+// routed through the resilience executor (see [operation]) — a delivery has no
 // seam for one — so no runtime is injected here.
 func newNotifier(ctx *gs.ContextProvider, name string, c Config, prop traffic.Propagator, obsFactory observability.Metrics) (*Notifier, error) {
 
@@ -127,14 +139,10 @@ func newNotifier(ctx *gs.ContextProvider, name string, c Config, prop traffic.Pr
 func (n *Notifier) Channel() string { return n.cfg.Channel }
 
 // Send delivers the notification: it builds the channel payload, declares the
-// delivery's semantic identity (see observe.go) on the context, and routes the
-// POST through the resilience executor (rate limit / circuit breaking / fault
-// injection from the manager the container supplies) via [chain.Run].
-//
-// The span, the duration metrics and the access log are emitted by the
-// resilience layer, the one point on the chain that sees the whole call,
-// retries included. Declaring the identity is this layer's whole job — it emits
-// nothing itself.
+// delivery's semantic identity ([operation]), and hands the POST to the
+// starter's own observer, which emits the span, the duration metrics and the
+// access log from it — exactly what the executor path would emit. There is no
+// governance on this path: no retry, no rate limit, no circuit breaking.
 func (n *Notifier) Send(ctx context.Context, notification *Notification) error {
 	body, extra, err := buildPayload(n.cfg.Channel, notification, n.cfg.Secret, time.Now())
 	if err != nil {
@@ -228,4 +236,76 @@ func withQuery(raw string, extra url.Values) (string, error) {
 	}
 	u.RawQuery = q.Encode()
 	return u.String(), nil
+}
+
+// webhookSystem is the value the messaging.system label carries — the
+// capability's name, not a per-instance choice.
+const webhookSystem = "webhook"
+
+// maxDetail bounds the destination host captured as per-call detail. A span or a
+// log line has no use for more of it.
+const maxDetail = 512
+
+// accessTag is the static log tag for the webhook access log. It is registered
+// here, at package init, because a tag must exist before the framework's first
+// property refresh — see [log.RegisterAppTag].
+var accessTag = log.RegisterAppTag("webhook", "access")
+
+// operation is the semantic identity of one webhook delivery.
+//
+// messaging.system, messaging.operation and the channel ride in Attrs: all three
+// are bounded (one system, one verb, five channels), so all three may label a
+// metric without multiplying the series. The destination host rides in Detail
+// instead: it is drawn from config and varies per instance, so as a metric label
+// it would multiply the series — Detail reaches the span and the log, where the
+// target is exactly what makes a line worth reading, and never a label. A
+// delivery that resolves no host (an unparseable URL) carries no detail at all,
+// which is also what levels its success log at Info.
+func operation(ctx context.Context, prop traffic.Propagator, channel, endpoint string) chain.Operation {
+	o := chain.NewOperation(ctx, prop)
+	// A delivery is a producer publish: the webhook endpoint is downstream
+	// of us, and the direction is what keeps that edge visible once the
+	// emitter opens the span.
+	o.Observe.Span.Kind = trace.SpanKindProducer
+	o.Request.System = webhookSystem
+	o.Request.Action = "webhook.send"
+	o.Observe = chain.Observe{
+		Metric: chain.Metric{
+			Name: "messaging.client",
+			Attrs: []attribute.KeyValue{
+				attribute.String("messaging.system", webhookSystem),
+				attribute.String("messaging.operation", "send"),
+				attribute.String("webhook.channel", channel),
+			},
+		},
+		Span: chain.Span{Attrs: []attribute.KeyValue{
+			attribute.String("messaging.system", webhookSystem),
+			attribute.String("messaging.operation", "send"),
+			attribute.String("webhook.channel", channel),
+		}},
+		Log: chain.Log{
+			Tag: accessTag,
+			Fields: []log.Field{
+				log.String("messaging.system", webhookSystem),
+				log.String("messaging.operation", "send"),
+				log.String("webhook.channel", channel),
+			},
+		},
+	}
+	if host := hostOf(endpoint); host != "" {
+		dest := strutil.Truncate(host, maxDetail)
+		o.Observe.Span.Attrs = append(o.Observe.Span.Attrs, attribute.String("webhook.destination.host", dest))
+		o.Observe.Log.Fields = append(o.Observe.Log.Fields, log.String("webhook.destination.host", dest))
+		o.Observe.Log.QuietSuccess = true
+	}
+	return o
+}
+
+// hostOf extracts scheme://host for the span detail, keeping full endpoints —
+// signed URLs with access tokens — out of telemetry.
+func hostOf(endpoint string) string {
+	if u, err := url.Parse(endpoint); err == nil && u.Host != "" {
+		return u.Scheme + "://" + u.Host
+	}
+	return ""
 }

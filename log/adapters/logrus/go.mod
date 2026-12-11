@@ -1,6 +1,6 @@
 module go-spring.org/log/adapters/logrus
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/sirupsen/logrus v1.9.3

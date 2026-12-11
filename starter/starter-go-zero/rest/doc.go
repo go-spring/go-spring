@@ -12,25 +12,39 @@
  * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  * See the License for the specific language governing permissions and
  * limitations under the License.
- */ // Package StarterGoZeroREST adapts a go-zero rest.Server (HTTP, and WebSocket
-// as an upgrade route on it) to the Go-Spring server lifecycle: [NewServer]
-// builds the native rest.Server, applies the application's [HandlerRegister]
-// and wraps it in a [Server] that serves on the readiness signal and stops
-// gracefully.
+ */
+
+// Package StarterGoZeroREST registers go-zero REST servers as Go-Spring starter beans. Each
+// "${spring.go-zero-rest.<name>}" entry becomes one [Server] bean exported as a
+// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
 //
-// It is a COMPONENT, not a leaf starter: it declares no init(), registers no
-// bean and installs no middleware or log bridge, so importing it is inert.
-// The application owns routes, middleware and server tuning inside the
-// [HandlerRegister] and the native configure functions it passes in, and
-// exports the server itself:
+// The starter mounts no route and registers no service: assembly is the
+// Driver's job. The bundled [DefaultDriver] is the standard assembly — a bare *rest.Server built from [Config.RestConf] —
+// and an application customizes it by providing its own Driver bean:
 //
-//	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.go-zero.rest.server}"))).
-//		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.go-zero.rest.server.addr"))
-//
-//	func NewServer(cfg StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
-//		return StarterGoZeroREST.NewServer(cfg, handlers)
+//	type apiDriver struct {
+//		StarterGoZeroREST.DefaultDriver
 //	}
 //
-// Do not add middleware or policy here: tracing, metrics, log writers and the
-// like belong to the application that means them.
+//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
+//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
+//		}
+//		svr.REST().AddRoutes(routes)
+//		return svr, nil
+//	}
+//
+//	func init() {
+//		gs.Provide(func() StarterGoZeroREST.Driver { return apiDriver{} }).Name("apiDriver")
+//	}
+//
+// with spring.go-zero-rest.<name>.driver=<bean-name> selecting it for that instance.
+//
+// The starter binds only driver, addr and name. Everything else the native
+// RestConf carries — TLS, timeouts, CORS, middlewares, the go-zero
+// tracing/metrics agents — is set in the Driver.
+//
+// Do not add middleware or policy here: recovery, tracing, metrics, access
+// logs, health and governance belong to the application that means them.
 package StarterGoZeroREST

@@ -100,7 +100,7 @@ explicit transaction 的一条消息）和结果取数，治理层绝不重跑�
 
 neo4j-go-driver 使用二进制 Bolt 协议，**没有官方的 OpenTelemetry instrumentation**，
 也没有类似 SQL/MongoDB 驱动的 command-monitor 钩子——所以观测与治理同走 wrapper。
-每次受治理调用都**声明**自己是什么（`observe.go`）：操作名（`executeQuery`、`executeRead`、
+每次受治理调用都**声明**自己是什么（`run.go`）：操作名（`executeQuery`、`executeRead`、
 `executeWrite`、`run`、`pull`、`begin`、`commit`、`verifyConnectivity`）、`db.system`/
 `db.operation` 标签，以及有语句的调用把 Cypher 文本作为 `db.statement` span/日志细节。
 信号本身由 resilience 层发射——它是 executor 链条上唯一看得见整次调用（含重试）的点——

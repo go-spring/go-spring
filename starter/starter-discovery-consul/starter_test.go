@@ -146,8 +146,8 @@ func intGaugeValue(t *testing.T, name string, want map[string]string) int64 {
 	return 0
 }
 
-// TestRegisterMultiInstance pins the BindEach assembly through a real gs
-// container: two blocks under ${spring.discovery.consul} become two backend
+// TestRegisterMultiInstance pins the BindByBackend assembly through a real gs
+// container: two spring.discovery entries with backend=consul become two backend
 // beans, each contributing one discovery.Registry (what the discovery
 // registration core collects) and one health.Indicator. The two fake agents
 // stand in for two Consul clusters, so the whole construction path — client,
@@ -159,14 +159,16 @@ func TestRegisterMultiInstance(t *testing.T) {
 	defer srvB.Close()
 
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.discovery.consul.one.address", srvA.URL)
-		app.Property("spring.discovery.consul.two.address", srvB.URL)
+		app.Property("spring.discovery.one.backend", "consul")
+		app.Property("spring.discovery.one.address", srvA.URL)
+		app.Property("spring.discovery.two.backend", "consul")
+		app.Property("spring.discovery.two.address", srvB.URL)
 	}).RunTest(t, func(s *struct {
 		Regs []discovery.Registry `autowire:""`
 		Inds []*health.Indicator  `autowire:""`
 	}) {
 		if len(s.Regs) != 2 {
-			t.Fatalf("want 2 registry beans (one per block), got %d", len(s.Regs))
+			t.Fatalf("want 2 registry beans (one per entry), got %d", len(s.Regs))
 		}
 
 		names := map[string]bool{}
@@ -183,7 +185,7 @@ func TestRegisterMultiInstance(t *testing.T) {
 }
 
 // TestRegisterNotTriggered proves the OnProperty guard: with no
-// ${spring.discovery.consul.*} entries configured, no backend or indicator
+// ${spring.discovery.*} entries configured, no backend or indicator
 // beans register.
 func TestRegisterNotTriggered(t *testing.T) {
 	gs.Web(false).RunTest(t, func(s *struct {

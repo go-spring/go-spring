@@ -19,10 +19,10 @@ import _ "go-spring.org/starter-pulsar/producer"
   └─ gs.Module(OnProperty("spring.messaging.publisher")) fires
         └─ conf.BindByBackend("${spring.messaging.publisher}", "pulsar")
               └─ Provide(newPublisher, IndexArg name/config/driver).Name(name)
-                   .Destroy((*Publisher).Close).Export(As[messaging.Publisher]())
+                   .Destroy((*Publisher).Close).As[messaging.Publisher]()
 
 newPublisher
-  1. optional Driver bean — none → bundled DefaultDriver
+  1. bundled DefaultDriver bean, registered unconditionally — the entry's `driver` key selects it or a company bean by name
   2. d.CreateProducerClient: ClientOptions (timeouts, auth, TLS) + pulsar.NewClient
   3. common.Probe when ping=true; a failed probe closes the just-built client
      and fails boot
@@ -60,7 +60,7 @@ All keys live under `spring.messaging.publisher.<name>.`.
 | Key | Type | Default | Behavior |
 |---|---|---|---|
 | `backend` | string | — | **Required**, must be `pulsar`. |
-| `driver` | string | "" | Optional Driver bean name for this entry; empty = the single Driver bean by type (company bean or `DefaultDriver`). |
+| `driver` | string | "" | Driver bean name for this entry. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. |
 | `url` | string | — | **Required**; Pulsar service URL, e.g. `pulsar://127.0.0.1:6650`. |
 | `operation-timeout` | duration | `30s` | Timeout for creating producers, subscribing and looking up topics. |
 | `connection-timeout` | duration | `5s` | TCP connection budget. |

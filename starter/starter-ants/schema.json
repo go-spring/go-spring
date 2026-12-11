@@ -8,8 +8,8 @@
       "type": "boolean"
     },
     "driver": {
-      "default": "?",
-      "description": "Driver names the [Driver] bean that assembles this instance's pool, selected by bean name. \"?\" (the default) injects the single Driver bean by type when one is provided, nil otherwise, and createPool falls back to the bundled [DefaultDriver]. Naming a bean that does not exist fails construction.",
+      "default": "",
+      "description": "Driver names the [Driver] bean that assembles this instance's pool, selected by bean name. Empty means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own (then name the one to use). Naming a bean that does not exist fails construction.",
       "type": "string"
     },
     "expiry-duration": {
@@ -32,11 +32,6 @@
       "default": false,
       "description": "PreAlloc pre-allocates memory for the worker queue when true, trading startup cost for lower allocation churn under load. Requires Size \u003e 0.",
       "type": "boolean"
-    },
-    "release-timeout": {
-      "default": "0s",
-      "description": "ReleaseTimeout bounds how long shutdown waits for in-flight workers to finish via ReleaseTimeout. 0 calls Release immediately without waiting.",
-      "type": "string"
     },
     "size": {
       "default": 256,

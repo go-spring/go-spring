@@ -80,7 +80,7 @@ spring.asynq.a.queues.default=3
 
 ## 可观测
 
-starter **只声明**每次被观测入队的身份（`observe.go`）：span 名 `enqueue`、
+starter **只声明**每次被观测入队的身份（`client.go`）：span 名 `enqueue`、
 `messaging.system`/`messaging.operation` 标签，以及任务类型作 `messaging.destination.name`
 的 span/日志 detail。信号本身由 observer 发射——它是调用路径上唯一看得见整次调用的点——
 所以除 call 级 `messaging.client.operation.duration` 直方图外，每次调用还多一条

@@ -1,6 +1,6 @@
 module go-spring.org/starter-neo4j/example-load
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/neo4j/neo4j-go-driver/v5 v5.28.4

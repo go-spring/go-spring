@@ -1,6 +1,6 @@
 module go-spring.org/starter-redigo
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/gomodule/redigo v1.9.3

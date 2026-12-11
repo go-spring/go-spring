@@ -60,7 +60,7 @@ type Demo struct {
 }
 
 func main() {
-    gs.Provide(&Demo{}).Export(gs.As[gs.Rooter]())
+    gs.Provide(&Demo{}).As[gs.Rooter]()
     gs.Run()
 }
 ```

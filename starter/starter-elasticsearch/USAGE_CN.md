@@ -1,7 +1,7 @@
 # starter-elasticsearch 使用说明 — 参考手册
 
 详细使用参考。概述见 [README_CN.md](README_CN.md)。所有行为声明均对照 starter 源码
-（`starter.go`、`config.go`、`client.go`、`driver.go`、`health/health.go`、
+（`starter.go`、`config.go`、`client.go`、`driver.go`、`health.go`、
 `resilience_test.go`）与可运行示例核对（[example/](example/) 自校验冒烟；
 [example-otel/](example-otel/)、[example-cloudnative/](example-cloudnative/)、
 [example-load/](example-load/)）。Elasticsearch 语义与 go-elasticsearch v8 API 属于
@@ -108,7 +108,7 @@ func init() {
             _, _ = s.Main.Index(indexName, strings.NewReader(body),
                 s.Main.Index.WithDocumentID("1"), s.Main.Index.WithRefresh("true"))
         }
-    }).Export(gs.As[gs.Rooter]())
+    }).As[gs.Rooter]()
 }
 ```
 
@@ -163,15 +163,16 @@ import starter-elasticsearch
               │            IndexArg(2, TagArg(c.Driver))).Name(<name>)
               │      .Destroy((*Client).Destroy).Caller(1)
               └─ Provide health.Indicator，名为 "elasticsearch:<name>"
-                     .Export(gs.As[health.Indicator]())
+                     .As[health.Indicator]()
 
 gs.Run()
   ├─ 构造 newClient：
   │    ├─ 条目自己的 `${discovery}` label 直接绑在 config 上（没有家族级兜底），
   │    │      构造器把注入的 *governance.Runtime（变量 center）交给 driver
-  │    ├─ 可选 Driver bean（无则用内置 DefaultDriver；多个并存时实例可按名指定：
-  │    │      `spring.elasticsearch.<name>.driver = <bean 名>`；默认 "?" 表示按类型
-  │    │      注入唯一 Driver bean，指定的 bean 不存在则启动失败）→ driver.CreateClient(ctx, c, center)：
+  │    ├─ 条目 `${driver}` 选中的 Driver bean（内置 DefaultDriver 始终注册；留空 =
+  │    │      容器中唯一的 Driver bean，仅当它只有一个时成立——应用自己注册后留空
+  │    │      即 "found 2 beans" 启动报错：`spring.elasticsearch.<name>.driver = <bean 名>`
+  │    │      按名选定，指定的 bean 不存在则启动失败）→ driver.CreateClient(ctx, name, c, center)：
   │    │      设置了 service-name 且 !mesh.Enabled() 时由 DRIVER 自行解析后端——
   │    │      center.Discovery().Get(c.Discovery)——并读其快照
   │    │      → "scheme://host:port" 覆盖 c.Addresses
@@ -285,7 +286,7 @@ observability key——观测无条件开启（见 §3.4 插桩）。
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
-| `driver` | string | `?` | 指定装配 client 的 `Driver` bean 名；`?` 按类型注入唯一 Driver bean。 | 指定不存在的 bean → 启动报错。 |
+| `driver` | string | — | 按名指定装配 client 的 `Driver` bean。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 指定不存在的 bean → 启动报错。存在多个 `Driver` bean 而留空 → 启动歧义报错（`found 2 beans for tag "" and type ...`）。 |
 | `addresses` | list | — | 节点 URL，如 `http://127.0.0.1:9200`（逗号分隔），由静态池选择、每轮带失败排除。`addresses`/`cloud-id`/`service-name` 三者至少配一个。设置 `service-name` 时其解析快照会替换此列表；设置 `cloud-id` 时此列表被忽略（客户端侧优先级）。 | 三者全空 → 启动报 "one of addresses, cloud-id or service-name is required"；首探不可达 → 启动报 "failed to reach elasticsearch cluster"。 |
 | `service-name` | string | — | 经已注册 discovery 后端路由：启动期解析一次做播种与 fail-fast，之后每个重试轮从受治理的 loadbalance chain 里 Pick 一个活的端点；覆盖 `addresses`。mesh 模式忽略。⚠ 与 `scheme`/`discovery`/`discovery-scheme` 成组。 | 启动期服务无端点 → 启动报 `discovery %q returned no endpoints`；运行期读注册中心失败 → 保留上一份可用端点集。 |
 | `scheme` | string | — | 将 discovery 收敛到单一传输 scheme 的端点。仅在设置 `service-name` 时生效。 | — |

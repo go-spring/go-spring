@@ -62,7 +62,8 @@ func undoCount(t *testing.T, db *gorm.DB, xid string) int64 {
 
 func TestAT_UpdateRollbackRestoresBeforeImage(t *testing.T) {
 	ctx := context.Background()
-	coord := at.NewCoordinator(at.WithGlobalLock(&at.MemoryGlobalLock{}))
+	coord := at.NewCoordinator()
+	coord.Lock = &at.MemoryGlobalLock{}
 	db := newTestDB(t, coord, &at.MemoryGlobalLock{})
 
 	assert.Error(t, db.Create(&account{ID: 1, Balance: 100}).Error).Nil()
@@ -89,7 +90,8 @@ func TestAT_UpdateRollbackRestoresBeforeImage(t *testing.T) {
 
 func TestAT_UpdateCommitClearsUndoLog(t *testing.T) {
 	ctx := context.Background()
-	coord := at.NewCoordinator(at.WithGlobalLock(&at.MemoryGlobalLock{}))
+	coord := at.NewCoordinator()
+	coord.Lock = &at.MemoryGlobalLock{}
 	db := newTestDB(t, coord, &at.MemoryGlobalLock{})
 
 	assert.Error(t, db.Create(&account{ID: 1, Balance: 100}).Error).Nil()
@@ -110,7 +112,8 @@ func TestAT_UpdateCommitClearsUndoLog(t *testing.T) {
 
 func TestAT_InsertRollbackDeletesRow(t *testing.T) {
 	ctx := context.Background()
-	coord := at.NewCoordinator(at.WithGlobalLock(&at.MemoryGlobalLock{}))
+	coord := at.NewCoordinator()
+	coord.Lock = &at.MemoryGlobalLock{}
 	db := newTestDB(t, coord, &at.MemoryGlobalLock{})
 
 	gctx, xid := coord.Begin(ctx)
@@ -132,7 +135,8 @@ func TestAT_InsertRollbackDeletesRow(t *testing.T) {
 
 func TestAT_DeleteRollbackReinsertsRow(t *testing.T) {
 	ctx := context.Background()
-	coord := at.NewCoordinator(at.WithGlobalLock(&at.MemoryGlobalLock{}))
+	coord := at.NewCoordinator()
+	coord.Lock = &at.MemoryGlobalLock{}
 	db := newTestDB(t, coord, &at.MemoryGlobalLock{})
 
 	assert.Error(t, db.Create(&account{ID: 3, Balance: 250}).Error).Nil()
@@ -158,7 +162,8 @@ func TestAT_DeleteRollbackReinsertsRow(t *testing.T) {
 func TestAT_WriteWriteConflictIsRejected(t *testing.T) {
 	ctx := context.Background()
 	lock := &at.MemoryGlobalLock{}
-	coord := at.NewCoordinator(at.WithGlobalLock(lock))
+	coord := at.NewCoordinator()
+	coord.Lock = lock
 	db := newTestDB(t, coord, lock)
 
 	assert.Error(t, db.Create(&account{ID: 1, Balance: 100}).Error).Nil()

@@ -5,7 +5,7 @@
 
 ## 可观测性
 
-starter 只**声明**每个 RPC 是什么（`observe.go`：span 名、`db.client` 指标前缀、
+starter 只**声明**每个 RPC 是什么（`guard.go`：span 名、`db.client` 指标前缀、
 `db.system`/`db.operation` 标签、完整方法路径作为 span/日志 detail）；**发射**由 resilience
 层完成——executor 内唯一能看到整次调用（含重试）的位置。因此每次调用都产出调用级
 `db.client.operation.duration` 直方图、尝试级 `db.client.attempt.duration` 直方图，以及

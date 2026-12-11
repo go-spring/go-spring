@@ -28,7 +28,7 @@ import (
     "go-spring.org/cloud/discovery"
 )
 
-// d 是 starter 注入的发现后端 bean(bean 名 = 后端名字，如由 ${spring.discovery.etcd.main} 派生的 "etcd.main")。
+// d 是 starter 注入的发现后端 bean(bean 名 = 后端名字，如由 ${spring.discovery.main} 派生的 "main")。
 // 只在客户端发现生效时构造：配置了 service-name 且进程不在 mesh 模式（Runtime.UsesDiscovery）。
 load, err := discovery.NewResolver(ctx, d, "orders-redis", "")
 if err != nil { return err }                    // fail-fast：构造时没有端点直接报错
@@ -52,8 +52,8 @@ type Discovery interface {
 - 收窄刻意不做成参数：后端只回答"这个名字现在有哪些地址"，而所有消费方的过滤
   语义一致，因为实现只在 discovery 包里。`NewResolver` 施加固定的 scheme，
   `FilterByMetadata` 施加动态 selector；直接读快照的调用方自己套这两步。
-- 后端是 IoC 容器里的命名 bean（各注册中心 starter 由自己的 `${spring.discovery.<backend>.<name>}`
-  配置块派生，bean 名为 "<backend>.<name>"，如 "etcd.main"）；client 在配置里写这个
+- 后端是 IoC 容器里的命名 bean（各注册中心 starter 由自己的 `${spring.discovery.<name>}`
+  配置块派生，bean 名为 "<name>"，如 "main"）；client 在配置里写这个
   名字，starter 按名注入该 bean。容器就是发现目录——名字写错在装配期即报错。
 
 没有注册中心？用内置的 static 后端：
@@ -189,33 +189,36 @@ starter 里，本包只依赖本仓库的 `stdlib` / `matcher`，不引入第三
 
 | 部分 | 回答的问题 | 配置前缀 | 谁来配 |
 |------|-----------|---------|--------|
-| ① 实例身份 | 我是谁 | `${spring.discovery}.*` | 仅提供方 |
-| ② 注册中心 | 往哪注册、从哪发现 | `${spring.discovery.<backend>.<name>}.*` | 提供方和/或消费方 |
+| ① 实例身份 | 我是谁 | `${spring.registration}.*` | 仅提供方 |
+| ② 注册中心 | 往哪注册、从哪发现 | `${spring.discovery.<name>.*`（`backend=<impl>`） | 提供方和/或消费方 |
 | ③ 引用 | 消费方用哪个中心 | 各 client starter 自己的配置段 | 仅消费方 |
 
-**① 实例身份**——`${spring.discovery}.*`：所有中心共享同一份。`service-name` 是
+**① 实例身份**——`${spring.registration}.*`：所有中心共享同一份。`service-name` 是
 注册意图信号：**有值 = 发布本进程；无值 = 纯消费端**（不向任何中心注册）。
 
 ```properties
-spring.discovery.service-name=orders
-spring.discovery.addr=10.0.0.5:8080      # 注册时必填
-# spring.discovery.id=                   # 可选，留空自动派生
-# spring.discovery.weight=100            # 0 = 摘流；负数写入时归一为 1
-# spring.discovery.version=              # 应用版本，消费端可按版本灰度路由
-# spring.discovery.zone=                 # 可用区，消费端可同区优先
-# spring.discovery.scheme=               # 传输协议提示（tcp/tls/http/https）
-# spring.discovery.metadata.zone=cn-north
+spring.registration.service-name=orders
+spring.registration.addr=10.0.0.5:8080      # 注册时必填
+# spring.registration.id=                   # 可选，留空自动派生
+# spring.registration.weight=100            # 0 = 摘流；负数写入时归一为 1
+# spring.registration.version=              # 应用版本，消费端可按版本灰度路由
+# spring.registration.zone=                 # 可用区，消费端可同区优先
+# spring.registration.scheme=               # 传输协议提示（tcp/tls/http/https）
+# spring.registration.metadata.zone=cn-north
 ```
 
-**② 注册中心**——命名块，一块一个中心：块数不限、后端可混用（etcd + zookeeper
-同进程正常）。每个块是一个 bean，名字为 `<backend>.<name>`，**一体两面**：写侧被
+**② 注册中心**——能力表，一条一个中心：`spring.discovery.<name>.backend=<impl>`
+选实现，条数不限、后端可混用（etcd + zookeeper 同进程正常）。每条是一个 bean，名字为 `<name>`，**一体两面**：写侧被
 `registration.Server` 收集为 `registration.Registry`，读侧是消费端按名引用的
 `Discovery` 后端。各后端的完整 key 见其 starter 的 README/USAGE。
 
 ```properties
-spring.discovery.etcd.main.endpoints=10.0.0.1:2379
-spring.discovery.etcd.dr.endpoints=10.9.0.1:2379      # 双注册：注册扇出到两个中心
-spring.discovery.zookeeper.bz.servers=10.1.0.1:2181   # 混用后端
+spring.discovery.main.backend=etcd
+spring.discovery.main.endpoints=10.0.0.1:2379
+spring.discovery.dr.backend=etcd
+spring.discovery.dr.endpoints=10.9.0.1:2379      # 双注册：注册扇出到两个中心
+spring.discovery.bz.backend=zookeeper
+spring.discovery.bz.servers=10.1.0.1:2181   # 混用后端
 ```
 
 **③ 引用**——消费端按 bean 名指定中心，写在各 client starter 自己的配置段里；
@@ -223,8 +226,8 @@ spring.discovery.zookeeper.bz.servers=10.1.0.1:2181   # 混用后端
 
 ```properties
 spring.http-client.users.service-name=users
-spring.http-client.users.discovery=etcd.main    # bean 名 "<backend>.<name>"
-spring.http-client.default.discovery=etcd.main            # 家族默认
+spring.http-client.users.discovery=main    # bean 名 "<name>"
+spring.http-client.default.discovery=main            # 家族默认
 ```
 
 三部分的边界：
@@ -305,35 +308,38 @@ func (m *Manager) Names() []string
 
 ## registry 家族配置（终态 v2，旧单块方案已废弃）
 
-- 命名空间是 **`spring.discovery.*`**（不是 `spring.registry.*`——后者在代码里零命中）。
-  命名块：`spring.discovery.<backend>.<name>.*`，**无默认块**（与 client starter 多实例
-  约定一致；默认块 + 命名块同层会因标量/子树不可判定而不可行）。（2026-09-09）
-- 每块一个 backend bean，名 `<backend>.<name>`，**同 bean 同时实现 `registration.Registry`
+- 命名空间是 **`spring.discovery.*`**，是与 `spring.lock` / `spring.gorm` 同构的能力表：
+  一条一个中心，`spring.discovery.<name>.backend=<impl>`，各后端 starter 用
+  `conf.BindByBackend` 认领自己的条目，**无默认块**。实例身份**不在这张表里**，在
+  **`spring.registration.*`**（`service-name`、`addr`、`weight`……）——因为
+  `spring.discovery` 的每个直接子键都会被读成一个中心条目。（2026-12-09 改；此前是
+  `spring.discovery.<impl>.<name>`、身份与它平级、没有 `backend` 字段。）
+- 每条一个 backend bean，名 `<name>`，**同 bean 同时实现 `registration.Registry`
   + `discovery.Discovery`**（一个 bean 两种 Export），连接/探活/key-prefix 或 namespace
   单源。
 - `discoveryServer` 是唯一 `gs.Server`，注入
   `Registries []registration.Registry  autowire:"?"` 切片收集**跨后端全部** registrar：
-  就绪注册全部 / PreStop 反注册全部 / UpdateWeight 广播；绑全局 `${spring.discovery}`
+  就绪注册全部 / PreStop 反注册全部 / UpdateWeight 广播；绑 `${spring.registration}`
   身份（`service-name` 为注册意图信号）。后端 starter `import _` 传递引入，Go package
   init 去重保证单 Server，**勿用 OnMissingBean 协商**。
-- 发现端引用写 `discovery=etcd.main`：键名是 `discovery`，值是 backend bean 名（带后端
-  类型前缀，跨界永不撞名）。client 侧每个条目自己命名后端：
-  `spring.redis.<name>.discovery=etcd.main`。
+- 发现端引用写 `discovery=main`：键名是 `discovery`，值是 backend bean 名——裸实例名、
+  不带后端前缀（一个名字就是一条，跨后端不可能撞名）。client 侧每个条目自己命名后端：
+  `spring.redis.<name>.discovery=main`。
 - 服务端多写默认：多块 + `service-name` = Dubbo 式全量双注册；纯消费端 = 只配块无
   `service-name`。
-- 值分派（type=字符串）被否——需全局注册表 + 激活协商 + 晚绑定，违背「类型在 key 里」
-  与「容器只装配」拍板。
+- 后端是条目的一个**值**（`backend=<impl>`），由 `BindByBackend` 挑选；没有全局类型
+  注册表、没有激活协商——每个 starter 自己扫表、只绑自己的条目，容器只装配。
 - 注册端形态：每家构建一个共享客户端 bean（含启动探测），注册端 Server 与发现端后端都
   从它派生；发现端 bean 从中心自动派生（默认名 = 后端名），双角色应用只配一次集群、
   读写同 prefix/scope 不漂移。
-- 新后端照抄四家形态（`BindEach(p, "${spring.discovery.<backend>}", ...)` + `OnProperty`
+- 新后端照抄四家形态（`BindByBackend(p, "${spring.discovery}", "<impl>")` + `OnProperty`
   前缀 + 双 Export + import 核心）；registrar 不需要命名（接口收集）；多集群发现 = 多块。
-- k8s 在后端家族里，配置 `spring.discovery.k8s.<name>`、bean 名 `k8s.<name>`、客户端
-  `discovery: k8s.<name>`；但**目录名仍是 `starter-discovery-k8s`**（并没有改名成
+- k8s 在后端家族里，配置 `spring.discovery.<name>`（`backend=k8s`）、bean 名 `<name>`、
+  客户端 `discovery: <name>`；但**目录名仍是 `starter-discovery-k8s`**（并没有改名成
   `starter-registry-*`）。命名统一性优先于「registry 暗示写侧」的论证——没有 registrar
   的后端也在家族里，用文档说明它只做发现。
 - **「只做发现」成员判别标志：** 不 import registry 核心、不提供 `registration.Registry`、
-  不读 `${spring.discovery.service-name}` / `.addr`。该例外在三处登记别再当漏配
+  不读 `${spring.registration.service-name}` / `.addr`。该例外在三处登记别再当漏配
   （`scripts/check-observability.sh` 的 `NO_REGISTRAR="k8s"`、`starter/DESIGN{,_CN}.md`
   §3/§4），也别提议「补一个 registrar」；只做发现的后端仍要上报读侧（`obsSystem` +
   成功/失败两侧 `discovery.Synced`）。

@@ -76,9 +76,9 @@ value, err := s.Cache.Get(ctx, "key")
 ## 高级特性
 
 * **支持多个 BigCache 实例**：你可以在配置文件中定义多个 BigCache 实例，并在项目中按名称引用它们。
-* **支持 BigCache 扩展**：你可以通过实现 `Driver` 接口来扩展 BigCache 的创建逻辑。当容器中存在多个
-  Driver bean 时，实例可按名指定：`spring.bigcache.<name>.driver = <bean 名>`（留空 = 按类型注入唯一
-  Driver bean；指定的 bean 不存在则启动失败）。
+* **支持 BigCache 扩展**：你可以通过实现 `Driver` 接口来扩展 BigCache 的创建逻辑。给自己的 Driver bean
+  命名（`gs.Provide(...).Name("corp")`），并按实例选中它：`spring.bigcache.<name>.driver = <bean 名>`
+  （留空 = 容器中唯一的 `Driver` bean，仅当只有内置 `DefaultDriver` 时成立；指定的 bean 不存在则启动失败）。
 * **可观测**：Get/Set/Delete 自己发射 `get`/`set`/`delete` span，以及 `bigcache.operation.total` 计数器与
   `bigcache.operation.duration` 直方图，标签为 `operation` × `status` × `instance`。
   key 作为 `bigcache.key` 只进 span，永不作为指标标签。

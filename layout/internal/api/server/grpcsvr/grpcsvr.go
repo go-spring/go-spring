@@ -1,34 +1,42 @@
 // Package grpcsvr wires a gRPC server into the Go-Spring lifecycle. It
-// exports the gs.Server built by starter-grpc-server (a plain library that
-// registers nothing) and registers the composed controller on it as the
-// generated service. starter-grpc-server owns the *grpc.Server and its
-// transport settings (address under ${spring.grpc.server}, see
-// conf/app.properties) and drives startup and graceful shutdown. Add
-// interceptors through the options passed to StarterGRPCServer.NewServer as
-// the service grows.
+// provides the Driver bean that assembles the "api" instance under
+// ${spring.grpc.api} (see conf/app.properties) and registers the composed
+// controller on it as the generated service; starter-grpc-server owns the
+// *grpc.Server and drives startup and graceful shutdown. Add interceptors by
+// giving the driver options of its own (Config.ServerOptions) as the service
+// grows.
 package grpcsvr
 
 import (
+	"context"
+
 	"go-spring.org/spring/gs"
 	StarterGRPCServer "go-spring.org/starter-grpc-server"
-	"google.golang.org/grpc"
 
 	"GS_PROJECT_MODULE/idl/grpc/pb"
 )
 
 func init() {
-	// The starter is a plain library: it registers nothing. This package
-	// exports the gs.Server itself, gated on the address, and hands the
-	// starter a register function that binds this service's controller to the
-	// server it creates.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.grpc.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.grpc.server.addr"))
+	// The starter registers one server bean per ${spring.grpc.<name>} entry
+	// and no service: this package provides the Driver that assembles the
+	// "api" instance. The Driver is a bean, so it injects this service's
+	// controller itself.
+	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterGRPCServer.Driver {
+		return grpcDriver{ctrl: ctrl}
+	}).Name("grpcDriver").Caller(1)
 }
 
-// NewServer builds the gRPC server from ${spring.grpc.server} and registers
-// services on it.
-func NewServer(cfg StarterGRPCServer.Config, ctrl *GS_PROJECT_NAMEController) (*StarterGRPCServer.Server, error) {
-	return StarterGRPCServer.NewServer(cfg, func(svr *grpc.Server) {
-		pb.RegisterGS_PROJECT_NAMEServer(svr, ctrl)
-	})
+// grpcDriver adds this service to the standard assembly.
+type grpcDriver struct {
+	StarterGRPCServer.DefaultDriver
+	ctrl *GS_PROJECT_NAMEController
+}
+
+func (d grpcDriver) CreateServer(ctx context.Context, name string, c StarterGRPCServer.Config) (*StarterGRPCServer.Server, error) {
+	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	pb.RegisterGS_PROJECT_NAMEServer(svr.GRPC(), d.ctrl)
+	return svr, nil
 }

@@ -2,48 +2,70 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-thrift` 把 Thrift `TSimpleServer` 接到 Go-Spring 的 server 生命周期上。它是 component 而不是
-叶子 starter：不声明 `init()`、不注册 bean、不给 processor 包任何中间件。应用用 `StarterThrift.NewServer`
-构造 server，传入自己的 `thrift.TProcessor`（生成的，或生成的加上应用自己的装饰器），然后自己把结果
-导出为 `gs.Server`。
+`starter-thrift` 把每个 `${spring.thrift.<name>}` 条目变成一个 Thrift server bean，并导出为 `gs.Server`。
+starter 不注册任何服务、不装任何拦截器或中间件：整个装配归 `Driver`。内置的 `DefaultDriver` 是标准装配
+（配置的地址和线上格式设置，不绑定 processor）；应用需要注册服务或加原生 option 时，提供自己的 `Driver` bean。
 
 ```go
-import StarterThrift "go-spring.org/starter-thrift"
+import StarterThrift "starter-thrift"
+
+type apiDriver struct {
+	StarterThrift.DefaultDriver
+}
+
+func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterThrift.Config) (*StarterThrift.Server, error) {
+	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	svr.SetProcessor(proto.NewEchoServiceProcessor(&EchoService{}))
+	return svr, nil
+}
 
 func init() {
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.thrift.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.thrift.server.addr"))
+	gs.Provide(func() StarterThrift.Driver { return apiDriver{} }).Name("thriftApiDriver")
 }
+```
 
-// NewServer 从 ${spring.thrift.server} 构造 server 并绑定 processor。
-func NewServer(cfg StarterThrift.Config) (*StarterThrift.Server, error) {
-	return StarterThrift.NewServer(cfg, proto.NewEchoServiceProcessor(&EchoService{}))
-}
+```properties
+spring.thrift.api.addr=:9292
+spring.thrift.api.driver=thriftApiDriver
 ```
 
 ## 配置
 
+按实例，前缀 `spring.thrift.<name>`：
+
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
-| `spring.thrift.server.addr` | —（必填） | 监听地址；不配置则 server 不启动 |
-| `spring.thrift.server.client-timeout` | `0` | 每连接的客户端 socket 超时（`0` = 不超时） |
-| `spring.thrift.server.protocol` | `binary` | 线协议：`binary` / `compact` / `json` / `header` |
-| `spring.thrift.server.transport` | `none` | 传输层包装：`none`（裸 socket）/ `buffered` / `framed` |
-| `spring.thrift.server.buffer-size` | `4096` | `buffered` 的缓冲大小、`framed` 的最大帧大小 |
-| `spring.thrift.server.tls.enabled` | `false` | 是否以 TLS 提供服务 |
-| `spring.thrift.server.tls.cert-file` | | 服务端证书 |
-| `spring.thrift.server.tls.key-file` | | 服务端私钥 |
-| `spring.thrift.server.tls.ca-file` | | 信任的客户端 CA；设置后要求客户端证书（mTLS） |
+| `spring.thrift.<name>.driver` | — | 装配该实例的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean |
+| `spring.thrift.<name>.driver` | — | 装配该实例的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean |
+| `spring.thrift.<name>.addr` | —（必填） | 监听地址；不配置则 server 不启动 |
+| `spring.thrift.<name>.client-timeout` | `0` | 每连接的客户端 socket 超时（`0` = 不超时） |
+| `spring.thrift.<name>.protocol` | `binary` | 线协议：`binary` / `compact` / `json` / `header` |
+| `spring.thrift.<name>.transport` | `none` | 传输层包装：`none`（裸 socket）/ `buffered` / `framed` |
+| `spring.thrift.<name>.buffer-size` | `4096` | `buffered` 的缓冲大小、`framed` 的最大帧大小 |
+| `spring.thrift.<name>.tls.enabled` | `false` | 是否以 TLS 提供服务 |
+| `spring.thrift.<name>.tls.cert-file` | | 服务端证书 |
+| `spring.thrift.<name>.tls.key-file` | | 服务端私钥 |
+| `spring.thrift.<name>.tls.ca-file` | | 信任的客户端 CA；设置后要求客户端证书（mTLS） |
 
 协议和传输层必须与客户端一致，不一致会破坏线上数据。
 
+## 定制 Driver
+
+- **追加**：嵌入 `DefaultDriver`（或调用 `DefaultDriver.CreateServer`），再通过 `Server.SetProcessor` 绑定 processor。
+- **替换**：用自己构建的 processor（可加装饰）通过 `StarterThrift.NewServer(cfg, processor)` 返回。
+
+## 定制 Driver
+
+- **追加**：嵌入 `DefaultDriver`（或调用 `DefaultDriver.CreateServer`），再通过 `Server.SetProcessor` 绑定 processor。
+- **替换**：用自己构建的 processor（可加装饰）通过 `StarterThrift.NewServer(cfg, processor)` 返回。
+
 ## 生命周期
 
-`NewServer` 在构造期校验协议和传输层名字。`Run` 组装 `TSimpleServer` 并在收到就绪信号后调用
-`Serve`（监听器在那之后才绑定，所以端口冲突在启动期就失败）； `Stop` 中断 accept 循环并等待在途连接
-处理完。
+未知的 protocol 或 transport 在构造期失败。`Run` 在就绪信号前绑定监听器（端口冲突或 TLS 配置错误在那里失败），收到信号后开始服务；`Stop` 用 `TSimpleServer.Stop` 中断 accept 循环并等待在途连接。Driver 没绑定 processor 的实例在 Run 时失败。
 
 ## 哪些东西归应用
 
-恢复、链路追踪、指标、访问日志和治理（限流、放火）都不内置。需要的话包住传进来的
-`thrift.TProcessor`（`thrift.WrapProcessor` 与 `thrift.ProcessorMiddleware`），或者加到生成的 handler 里。
+processor 中间件（日志、恢复、追踪、指标）、processor 本身和治理都不内置。需要的话在自己的 Driver 里加。

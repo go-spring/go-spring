@@ -9,8 +9,10 @@
 
 它遵循 *Contributor*(贡献者)形态(见 [starter/DESIGN.md](../../DESIGN.md)):starter
 不开端口、自身不持有客户端。它复用 `starter-redigo` 注册的 `*gredis.Client` bean,
-在框架中立的 `session.SessionStore` 缝隙背后贡献一个 bean。因此把会话后端切换到任何
-其它分布式存储,只是一次 blank-import 的替换——业务代码不变。
+在框架中立的 `session.SessionStore` 缝隙背后贡献 bean。所有会话后端共用 `spring.session`
+表,用 `backend` 值选择实现,与 `spring.lock` / `spring.gorm` 完全一致;因此切换到
+其它后端(如 [`starter-session-memory`](../starter-session-memory/))只是一次
+blank-import 的替换——业务代码不变。
 
 ## 安装
 
@@ -36,17 +38,19 @@ import (
 spring.redis.cache.backend=redigo
 spring.redis.cache.addr=127.0.0.1:6379
 
-# 绑定到该客户端的会话存储。`client` 即上面的 redis 实例名。
-spring.session.redis.web.client=cache
-spring.session.redis.web.key-prefix=myapp:session:
+# 绑定到该客户端的会话存储。`backend` 选择实现;`client` 即上面的 redis 实例名。
+spring.session.web.backend=redis
+spring.session.web.client=cache
+spring.session.web.key-prefix=myapp:session:
 ```
 
-`client` 属性是**必填**的。缺失即启动失败(fail-fast)——starter 拒绝静默回退到某个
-任意的 Redis 实例。
+`backend` 与 `client` 属性都是**必填**的。缺 `backend` 报 `backend is required`;
+缺 `client` 则启动失败(fail-fast)——starter 拒绝静默回退到某个任意的 Redis 实例。
 
 ### 3. 注入存储并挂载会话中间件
 
-存储以 `session.SessionStore` 接口导出。把它交给 `session.Manager` 并包裹你的
+存储以 `session.SessionStore` 接口导出,bean 名就是裸实例名 `web`(后端名不出现在 bean 接线里)。
+把它交给 `session.Manager` 并包裹你的
 handler;中间件会从请求 Cookie 解析 session id,把会话加载进 context,并在响应头
 发送前写回。
 
@@ -85,10 +89,11 @@ Redis,就能透明地共享会话状态。
 
 ## 配置
 
-所有配置项位于 `spring.session.redis.<name>` 之下:
+所有配置项位于 `spring.session.<name>`(`backend=redis`)之下:
 
 | 配置项       | 默认值      | 说明                                                                    |
 |--------------|-------------|-------------------------------------------------------------------------|
+| `backend`    | —           | **必填。** 实现选择器,此处只能是 `redis`。                               |
 | `client`     | —           | **必填。** `spring.redis.<client>` 下 `*gredis.Client` bean 的名字。   |
 | `key-prefix` | `session:`  | 拼在每个 session id 前,使多个应用可安全共享同一个 Redis 实例。          |
 
@@ -108,11 +113,12 @@ Cookie 名称、路径、`Secure`、`SameSite` 以及空闲超时都在构建 `M
 * **惰性分配**——从不写会话的访客不会拿到 Cookie,也不会创建 Redis 条目;id 在第一次
   `Set` 时才签发。
 * **安全 id**——256 位 `crypto/rand`,id 不可猜测。
-* **fail-fast 配置**——缺失 `client` 直接拒绝启动,而不是等到第一次读会话才暴露。
+* **fail-fast 配置**——缺失 `backend` 或 `client` 直接拒绝启动,而不是等到第一次读会话才暴露。
 
 ## 设计说明
 
 * **本 starter 只提供存储。** Cookie 解析、惰性分配、写回与 `Manager` 中间件都在 `cloud/experimental/session`；本 starter 只把一条配置映射为一个 `SessionStore`，仅此而已。
+* **bean 只以实例名命名。** 所有会话后端都从共享的 `spring.session` 表向同一个 `session.SessionStore` 缝隙贡献 bean，因此一个名字就是一条配置，两个后端不可能注册出相同的（名字，`SessionStore`）组合。
 * **一个实例对应一个具名 Redis 客户端。** `SessionStore` 复用 `client=` 指名的 `*gredis.Client` bean；客户端生命周期归 `starter-redigo`，因此这里没有 destroy 钩子。
 * **会话以 JSON 存储。** 存储实现较窄的 `ByteStore` 接缝，并由 `FromByteStore` 抬升——它把 `sessionData{Attributes, CreatedAt}` JSON 编码，因此会话属性必须可被 JSON 序列化。
 * **生命周期就是 Redis key TTL。** 每次保存都写入一个 key TTL；过期与滑动续期由 Redis 强制，`redis.Nil` 映射为未命中——没有单独的清扫器在跑。

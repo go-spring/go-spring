@@ -25,42 +25,23 @@ import (
 	"go-spring.org/spring/gs"
 )
 
-// ServiceRegister binds a connection handler onto the raw *gtcp.Server that
-// Server wraps (via s.SetHandler). It keeps Server protocol-agnostic: each
-// application supplies its own handler.
-type ServiceRegister func(s *gtcp.Server)
-
-// Server wraps a goframe *gtcp.Server so it satisfies gs.Server. gtcp has no
-// Start/Stop pair: Run owns the Accept loop and blocks, so it runs in its own
-// goroutine and Stop closes the listener.
+// Server adapts a goframe TCP server to the Go-Spring server lifecycle.
 type Server struct {
-	svr    *gtcp.Server
-	done   chan struct{}
-	runErr chan error
-	// stopping is set before the listener is closed so Run can tell the
-	// resulting accept error apart from a real serve failure.
+	svr      *gtcp.Server
+	done     chan struct{}
+	runErr   chan error
 	stopping atomic.Bool
 }
 
-// NewServer builds the gtcp server from cfg with a nil handler, then lets reg
-// attach the connection handler via SetHandler. The server is bare: no
-// registration, no discovery — gtcp does not integrate with gsvc.
-func NewServer(cfg Config, reg ServiceRegister) (*Server, error) {
-	s := gtcp.NewServer(cfg.Addr, nil, cfg.Name)
-	reg(s)
-
-	log.Debug(context.Background(), log.TagAppDef, "create goframe tcp server success", func() []log.Field {
-		return []log.Field{
-			log.String("name", cfg.Name),
-			log.String("addr", cfg.Addr),
-		}
-	})
-	return &Server{
-		svr:    s,
-		done:   make(chan struct{}),
-		runErr: make(chan error, 1),
-	}, nil
+// NewServer wraps an assembled *gtcp.Server in a [Server]. It is how a
+// Driver returns what it built.
+func NewServer(svr *gtcp.Server) *Server {
+	return &Server{svr: svr, done: make(chan struct{}), runErr: make(chan error, 1)}
 }
+
+// TCP returns the native server, for a Driver that binds its handler on the
+// standard assembly.
+func (s *Server) TCP() *gtcp.Server { return s.svr }
 
 // Run starts serving once Go-Spring signals readiness and parks until Stop
 // closes done. gtcp.Server.Run() is blocking (it owns the Accept loop), so it

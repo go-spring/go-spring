@@ -122,7 +122,7 @@ External services: none required by the starter; the **browser** needs to reach 
 ```
 import starter-swagger (+ starter-actuator)
   └─ gs.Provide(NewUI, TagArg("${spring.swagger}"))
-        .Export(endpoint.Endpoint)
+        .As[endpoint.Endpoint]()
         .Condition(OnProperty("spring.swagger.enabled")="true" MatchIfMissing)  starter.go:35-37
 
 gs.Run()

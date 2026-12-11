@@ -17,6 +17,7 @@ package StarterGoZeroZRPC
 
 import (
 	"context"
+	"github.com/zeromicro/go-zero/zrpc"
 	"net"
 	"testing"
 	"time"
@@ -52,14 +53,16 @@ func freeAddr(t *testing.T) string {
 }
 
 // TestServerRunStop drives the lifecycle on a real ephemeral port: the test's
-// ServiceRegister mounts grpc_health_v1, a real grpc client checks it, then
+// register callback mounts grpc_health_v1, a real grpc client checks it, then
 // Stop makes Run return nil.
 func TestServerRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer(Config{Addr: addr, Name: "test"}, func(s *grpc.Server) {
+	// zrpc has no registration handle, so the test uses the REPLACE shape.
+	rc := Config{Addr: addr, Name: "test"}.RpcServerConf()
+	native := zrpc.MustNewServer(rc, func(s *grpc.Server) {
 		healthpb.RegisterHealthServer(s, health.NewServer())
 	})
-	assert.That(t, err).Nil()
+	svr := NewServer(Config{Addr: addr, Name: "test"}, native)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

@@ -34,7 +34,7 @@ import (
 	_ "go-spring.org/starter-session-redis"
 	// Blank-import both starters: starter-redigo publishes the *redis.Client
 	// under spring.redis.<name>, and starter-session-redis contributes a
-	// session.SessionStore per spring.session.redis.<name> that reuses that
+	// session.SessionStore per spring.session.<name>.backend=redis entry that reuses that
 	// client by name.
 )
 
@@ -60,8 +60,8 @@ func main() {
 	// both prefixes with this run's timestamps. -D is go-spring's highest
 	// priority config layer.
 	os.Args = append(os.Args,
-		"-D", "spring.session.redis.web.key-prefix="+runPrefix+"web:",
-		"-D", "spring.session.redis.alt.key-prefix="+runPrefix+"alt:",
+		"-D", "spring.session.web.key-prefix="+runPrefix+"web:",
+		"-D", "spring.session.alt.key-prefix="+runPrefix+"alt:",
 	)
 	// mgrA and mgrB share ONE Redis-backed store. They model two replicas: no
 	// in-process state is shared between them, only Redis. What A writes, B reads.
@@ -103,7 +103,7 @@ func main() {
 		})))
 
 		return &gs.HttpServeMux{Handler: mux}, nil
-	}, gs.IndexArg(0, gs.TagArg("redis.web")), gs.IndexArg(1, gs.TagArg("redis.alt")), gs.IndexArg(2, gs.TagArg("cache")))
+	}, gs.IndexArg(0, gs.TagArg("web")), gs.IndexArg(1, gs.TagArg("alt")), gs.IndexArg(2, gs.TagArg("cache")))
 
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)

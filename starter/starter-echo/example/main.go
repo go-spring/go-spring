@@ -14,14 +14,15 @@
  * limitations under the License.
  */
 
-// Command example is echo's example: the application exports the server
-// itself and mounts its routes through the RouterRegister it passes to
-// StarterEcho.NewServer. The starter ships no middleware, so the X-App
-// header below is the application's own. The app self-asserts the routes and
-// exits non-zero on failure.
+// Command example is starter-echo's example: one configured instance,
+// assembled through the Driver bean its ${driver} key names. The starter
+// mounts no routes, so the driver mounts the example's routes on the engine
+// the standard assembly returned. The app self-asserts the routes and exits
+// non-zero on failure.
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -37,20 +38,20 @@ import (
 )
 
 func init() {
-	// The starter registers nothing; the application exports the server bean
-	// and gates it on the address, like every other gs.Server.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.echo.server.addr"))
+	gs.Provide(func() StarterEcho.Driver { return apiDriver{} }).Name("apiDriver").Caller(1)
 }
 
-// NewServer builds the server from ${spring.echo.server} and mounts the
-// example's routes on the engine.
-func NewServer(cfg StarterEcho.Config) (*StarterEcho.Server, error) {
-	return StarterEcho.NewServer(cfg, routes)
+// apiDriver adds the example's routes to the standard assembly.
+type apiDriver struct {
+	StarterEcho.DefaultDriver
 }
 
-// routes owns the whole engine: application middleware first, then routes.
-func routes(e *echo.Echo) {
+func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterEcho.Config) (*StarterEcho.Server, error) {
+	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	e := svr.Echo()
 	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
 			c.Response().Header().Set("X-App", "go-spring")
@@ -63,6 +64,7 @@ func routes(e *echo.Echo) {
 	e.GET("/greet", func(c echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]string{"message": "Hi, " + c.QueryParam("name")})
 	})
+	return svr, nil
 }
 
 func main() {

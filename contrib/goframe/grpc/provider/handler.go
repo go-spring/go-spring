@@ -28,24 +28,37 @@ import (
 )
 
 func init() {
-	// The component registers nothing; the application exports the server bean
-	// and gates it on the address, like every other gs.Server. The etcd address
-	// is an application property: an empty value means no registration.
-	gs.Provide(NewServer,
-		gs.IndexArg(0, gs.TagArg("${spring.goframe.grpc.server}")),
-		gs.IndexArg(1, gs.TagArg("${spring.goframe.grpc.server.registry.etcd:=}")),
-	).Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.goframe.grpc.server.addr"))
+	// starter-goframe registers one server bean per ${spring.goframe-grpc.api.<name>}
+	// entry and no service: this package provides the Driver that assembles the
+	// "api" instance. The Driver is a bean, so it injects the etcd address
+	// itself; an empty value means no registration.
+	gs.Provide(newProviderDriver,
+		gs.IndexArg(0, gs.TagArg("${goframe.provider.registry.etcd:=}")),
+	).Name("providerDriver").Caller(1)
 }
 
-// NewServer builds the server from ${spring.goframe.grpc.server}, registers the
-// example's service and, when an etcd address is set, installs the goframe
-// registry first: grpcx snapshots gsvc.GetRegistry() at construction and
-// publishes itself into it on Start.
-func NewServer(cfg StarterGoFrameGRPC.Config, etcdAddr string) (*StarterGoFrameGRPC.Server, error) {
+// newProviderDriver installs the goframe registry the server publishes into
+// before any server is built: ghttp and grpcx snapshot gsvc's registry at
+// construction, so it must be in place by then.
+func newProviderDriver(etcdAddr string) (StarterGoFrameGRPC.Driver, error) {
 	if etcdAddr != "" {
 		gsvc.SetRegistry(etcdreg.New(etcdAddr))
 	}
-	return StarterGoFrameGRPC.NewServer(cfg, register)
+	return providerDriver{}, nil
+}
+
+// providerDriver adds this application's services to the standard assembly.
+type providerDriver struct {
+	StarterGoFrameGRPC.DefaultDriver
+}
+
+func (d providerDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameGRPC.Config) (*StarterGoFrameGRPC.Server, error) {
+	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	register(svr.GRPC())
+	return svr, nil
 }
 
 // EchoServiceImpl implements the EchoService gRPC interface defined in

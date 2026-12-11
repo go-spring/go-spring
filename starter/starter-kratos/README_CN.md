@@ -2,70 +2,71 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-kratos` 把 [go-kratos/kratos](https://github.com/go-kratos/kratos) 的 transport server 接到 Go-Spring
-的 server 生命周期上。它是 component 而不是叶子 starter：不声明 `init()`、不注册 bean、不带中间件，也不装
-日志桥和注册器。应用用子包的 `NewServer` 构造 server，传入注册自己服务的 `ServiceRegister`，然后自己把结果
-导出为 `gs.Server`。
 
-kratos 的多种传输实际上彼此独立（各自一个监听器和端口）。本模块拆成 **三个独立的子包**，按需 import：
+`starter-kratos` 把每个 `${spring.kratos.<name>}` 条目变成一个 kratos server bean，并导出为 `gs.Server`。
+每个子包是独立的 starter，有自己的键族、Config 和 `Driver`；starter 不挂路由、不注册服务——整个装配归 `Driver`。
+内置的 `DefaultDriver` 是标准装配：按条目配置构建的裸原生 server。
 
-| 子包 | kratos server | 配置前缀 | 注册钩子 |
-| --- | --- | --- | --- |
-| `go-spring.org/starter-kratos/http` | `transport/http.Server` | `spring.kratos.http.server` | `ServiceRegister func(*http.Server) error` |
-| `go-spring.org/starter-kratos/grpc` | `transport/grpc.Server` | `spring.kratos.grpc.server` | `ServiceRegister func(*grpc.Server) error` |
-| `go-spring.org/starter-kratos/ws` | [`tx7do/kratos-transport`](https://github.com/tx7do/kratos-transport) `websocket.Server` | `spring.kratos.ws.server` | `ServiceRegister func(*websocket.Server) error` |
+| 子包 | 键族 | 原生 server | 追加式 | 替换式 |
+| --- | --- | --- | --- | --- |
+| `grpc` | `spring.kratos-grpc.<name>` | `transport/grpc.Server` | 在 `Server.GRPC()` 上注册服务 | `Config.ServerOptions` + 应用的 `kratos.Option` |
+| `http` | `spring.kratos-http.<name>` | `transport/http.Server` | 在 `Server.HTTP()` 上注册服务 | `Config.ServerOptions` + 应用的 `kratos.Option` |
+| `ws` | `spring.kratos-ws.<name>` | kratos-transport `websocket.Server` | 在 `Server.WS()` 上注册服务 | `Config.ServerOptions` + 应用的 `kratos.Option` |
 
-import `http` 或 `grpc` **不会**把 WebSocket 传输（及其锁定在 `v1.3.1` 的
-`github.com/tx7do/kratos-transport` 依赖）链进二进制。
+kratos 的几种传输实际上是彼此独立的 server（各有监听和端口）；按需选子包。
+
+实例的 `driver` 键指定装配它的 `Driver` bean（`spring.<键族>.<name>.driver`）。
 
 ```go
 import StarterKratosHTTP "go-spring.org/starter-kratos/http"
 
+type apiDriver struct {
+	StarterKratosHTTP "go-spring.org/starter-kratos/http".DefaultDriver
+}
+
+func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterKratosHTTP "go-spring.org/starter-kratos/http".Config) (*StarterKratosHTTP "go-spring.org/starter-kratos/http".Server, error) {
+	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	svr.HTTP().HandlePrefix("/hello", hello)
+	return svr, nil
+}
+
 func init() {
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.kratos.http.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.kratos.http.server.addr"))
-}
-
-// NewServer 从 ${spring.kratos.http.server} 构造 server 并注册服务。
-// 额外的 kratos option（中间件、注册器……）放在最后。
-func NewServer(cfg StarterKratosHTTP.Config) (*StarterKratosHTTP.Server, error) {
-	return StarterKratosHTTP.NewServer(cfg, register, kratos.Middleware(...))
-}
-
-// register 把应用自己的服务绑到 transport server 上。
-func register(hs *khttp.Server) error {
-	return v1.RegisterGreeterHTTPServer(hs, &GreeterService{})
+	gs.Provide(func() StarterKratosHTTP "go-spring.org/starter-kratos/http".Driver { return apiDriver{} }).Name("apiDriver")
 }
 ```
-
-其余两个子包形状相同；可运行示例见 [contrib/go-kratos](../../../contrib/go-kratos)。
 
 ## 配置
 
 只有 `addr` 必填；配了它 server bean 才存在。没有 `enabled` 开关。
 
-### `spring.kratos.http.server`
+### `spring.kratos-http.<name>`
 
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
+| `spring.kratos-http.<name>.driver` | — | 装配该实例的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean |
 | `addr` | —（必填） | 监听地址 |
 | `name` | `kratos-http` | kratos app 名 |
 | `network` | | 监听网络；留空用 kratos 默认 |
 | `timeout` | `1s` | transport 单请求超时 |
 
-### `spring.kratos.grpc.server`
+### `spring.kratos-grpc.<name>`
 
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
+| `spring.kratos-grpc.<name>.driver` | — | 装配该实例的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean |
 | `addr` | —（必填） | 监听地址 |
 | `name` | `kratos-grpc` | kratos app 名 |
 | `network` | | 监听网络；留空用 kratos 默认 |
 | `timeout` | `1s` | transport 单请求超时 |
 
-### `spring.kratos.ws.server`
+### `spring.kratos-ws.<name>`
 
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
+| `spring.kratos-ws.<name>.driver` | — | 装配该实例的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean |
 | `addr` | —（必填） | 监听地址 |
 | `name` | `kratos-ws` | kratos app 名 |
 | `network` | | 监听网络；留空用传输层默认 |
@@ -77,11 +78,10 @@ WebSocket 帧在两个方向上都是对称的二进制格式：
 
 ## 生命周期
 
-`NewServer` 在构造期就建好原生 transport server 和 `kratos.App`；`Run` 在就绪信号后调用 `app.Run()`，
-`Stop` 通过 `app.Stop()` 关闭 App。
+非法地址在构造期失败。
 
 ## 哪些东西归应用
 
 恢复、链路追踪、指标、访问日志、请求 ID、kratos 日志桥、服务注册（etcd 或任何
-`registry.Registrar`）和治理都不内置。需要的话作为 `kratos.Option` 传给 `NewServer`，或者在
-`ServiceRegister` 里直接设到 transport server 上。
+`registry.Registrar`）和治理都不内置。需要的话在 Driver 里传 `kratos.Option`，或者在
+Driver 里直接设到 transport server 上。

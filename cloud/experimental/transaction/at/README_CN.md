@@ -31,9 +31,8 @@ import (
     "go-spring.org/cloud/experimental/transaction/at"
 )
 
-var coord = at.NewCoordinator(
-    at.WithGlobalLock(&at.MemoryGlobalLock{}),
-)
+coord := at.NewCoordinator()
+coord.Lock = &at.MemoryGlobalLock{}
 
 // global 是 AT 的 @GlobalTransactional 等价物:手工包裹业务方法(没有共享
 // 拦截器协议——每个调用点自己嵌套装饰器)。GORM 后端在 context 上看到

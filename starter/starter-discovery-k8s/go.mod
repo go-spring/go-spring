@@ -1,6 +1,6 @@
 module go-spring.org/starter-discovery-k8s
 
-go 1.26.1
+go 1.27
 
 require (
 	go-spring.org/starter-k8s v0.0.0

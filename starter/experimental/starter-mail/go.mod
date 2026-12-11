@@ -1,6 +1,6 @@
 module go-spring.org/starter-mail
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/wneessen/go-mail v0.8.1

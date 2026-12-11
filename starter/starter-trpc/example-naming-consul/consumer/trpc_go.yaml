@@ -1,0 +1,21 @@
+# The framework file of the consumer. The target names a registry rather than
+# an address, and the load balancer is chosen per backend. CONSUL_ADDR is
+# where to find Consul.
+
+global:
+  namespace: Development
+  env_name: starter-trpc-example-naming
+
+plugins:
+  naming:
+    consul:
+      address: ${CONSUL_ADDR}
+
+client:
+  service:
+    - callee: trpc.helloworld.naming.Greeter
+      # consul:// looks the service up by name; ip:// would name an address.
+      target: consul://trpc.helloworld.naming.Greeter
+      # round_robin, weight_round_robin, consistent_hash or random.
+      loadbalance: round_robin
+      timeout: 2000

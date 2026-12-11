@@ -40,7 +40,8 @@ import (
 )
 
 func main() {
-    coord := transaction.NewCoordinator(transaction.WithStore(&transaction.MemoryStore{}))
+    coord := transaction.NewCoordinator()
+coord.Store = &transaction.MemoryStore{}
 
     saga := transaction.Saga{
         ID:     "order-42",

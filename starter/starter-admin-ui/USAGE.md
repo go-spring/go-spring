@@ -122,7 +122,7 @@ import starter-admin-ui
        - gs.Provide(NewServer, gs.TagArg("${spring.admin-ui}")).Name("adminUIServer")
            .Condition(And(OnProperty("spring.admin-ui.enabled")=true|missing,
                           OnProperty("spring.admin-ui.addr")))
-           .Export(gs.As[gs.Server]())
+           .As[gs.Server]()
 
 gs.Run()
   ├─ config bind & Validate(): ${spring.admin-ui} → Config (expr + Validate() fail fast)

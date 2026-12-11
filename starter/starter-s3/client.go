@@ -19,8 +19,8 @@
 // teardown ([Client.Destroy]), the resilience service label, and the
 // dynamicTransport indirection that lets the resilience transport
 // be installed after the raw minio client — whose transport is fixed at
-// construction — has been built. The per-request identity is declared in
-// observe.go ([operation]) and wired in here.
+// construction — has been built. The per-request identity is [operation], also
+// here — a declaration only — the signals (span, duration metrics, access log) are emitted by the resilience layer.
 
 package StarterS3
 
@@ -35,8 +35,18 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
+	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 )
+
+// s3System is the value the family's db.system label carries for this
+// backend — the family's shared vocabulary, not a per-file choice.
+const s3System = "s3"
+
+// accessTag is the static log tag for the s3 access log. It is registered here,
+// at package init, because a tag must exist before the framework's first
+// property refresh — see [log.RegisterTag].
+var accessTag = log.RegisterAppTag("s3", "access")
 
 // Client is the wrapper bean S3 clients are injected as. It embeds the concrete
 // *minio.Client, so every method of the raw client promotes unchanged and there
@@ -229,4 +239,16 @@ func (t *DynamicTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 		return t.base.RoundTrip(req)
 	}
 	return t.cur.Load().rt.RoundTrip(req)
+}
+
+// operation is the semantic identity of one S3 HTTP call. The bounded operation
+// word is the HTTP method; the open-set path rides in detail, while the span
+// Name keeps the descriptive "METHOD /path" form — Name is a span name, not a
+// label, so it is the right place for a path to survive. The family's vocabulary
+// lives in [wire].
+func operation(ctx context.Context, prop traffic.Propagator, method, path string) chain.Operation {
+	op := chain.DBOp(ctx, prop, s3System, method, path)
+	op.Request.Action = method + " " + path
+	op.Observe.Log.Tag = accessTag
+	return op
 }

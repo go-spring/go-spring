@@ -88,9 +88,11 @@ func init() {
 		// kinds a rule may name ("redis:token-bucket"). The bean is named after the
 		// PROVIDER, not its algorithm: one provider may export several algorithms,
 		// and the factory indexes them by Algorithms(), not by bean name.
-		r.Provide(func(client gs.Lazy[*gredis.Client]) (ratelimit.Provider, error) {
+		r.Provide(func(client gs.Lazy[*gredis.Client]) (*gredis.RateLimitProvider, error) {
 			return gredis.NewRateLimitProvider(client)
-		}, gs.TagArg(c.Client)).Name("redis").Caller(1)
+		}, gs.TagArg(c.Client)).Name("redis").
+			As[ratelimit.Provider]().
+			Caller(1)
 		return nil
 	})
 }

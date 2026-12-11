@@ -1,0 +1,38 @@
+# Polaris, the provider instances and the consumer share one network: the
+# address a provider registers must be reachable both by Polaris and by the
+# caller.
+#
+# BIN_DIR is exported by check.sh: the directory holding the Linux binaries.
+services:
+  polaris:
+    # The newest server release; it keeps its data in the embedded boltdb, so
+    # no database is needed. There is no standalone image of this version.
+    image: polarismesh/polaris-server:v1.18.1
+    container_name: starter-trpc-naming-polaris
+    ports:
+      - "127.0.0.1:8090:8090"   # OpenAPI
+      - "127.0.0.1:8091:8091"   # gRPC
+
+  provider-a: &provider
+    image: hashicorp/consul:1.21.5
+    working_dir: /work
+    volumes:
+      - .:/src:ro
+      - ${BIN_DIR:?set BIN_DIR}:/app:ro
+    # The Polaris SDK writes under its working directory, so the service
+    # runs from a scratch copy of its configuration rather than the mount.
+    command: sh -c 'cp -r /src/provider/conf /src/provider/trpc_go.yaml /work/ && PROVIDER_IP=$$(hostname -i) PROVIDER_INSTANCE=a PROVIDER_PORT=8201 PROVIDER_WEIGHT=1 exec /app/provider'
+    depends_on: [polaris]
+
+  provider-b:
+    <<: *provider
+    command: sh -c 'cp -r /src/provider/conf /src/provider/trpc_go.yaml /work/ && PROVIDER_IP=$$(hostname -i) PROVIDER_INSTANCE=b PROVIDER_PORT=8202 PROVIDER_WEIGHT=9 exec /app/provider'
+
+  consumer:
+    image: hashicorp/consul:1.21.5
+    working_dir: /work
+    volumes:
+      - .:/src:ro
+      - ${BIN_DIR:?set BIN_DIR}:/app:ro
+    command: sh -c 'cp -r /src/consumer/conf /src/consumer/trpc_go.yaml /work/ && exec /app/consumer'
+    depends_on: [polaris]

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": {
+    "properties": {
+      "backend": {
+        "const": "memory",
+        "description": "Backend names this instance's implementation; only backend=memory entries are claimed by this starter.",
+        "type": "string"
+      },
+      "clean-interval": {
+        "default": "0",
+        "description": "CleanInterval is how often a background sweep drops expired sessions. 0 (the default) leaves expiry lazy: an expired session is reclaimed the next time a request presents its id, so one that expires and is never read again stays in memory.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "backend"
+    ],
+    "type": "object"
+  },
+  "description": "spring.session.\u003cname\u003e holds one entry per named session store; the entry's backend value selects the implementation (this schema describes backend=memory). Each entry is configured in full (there is no spring.session.default bucket). No other key belongs directly under spring.session.",
+  "title": "spring.session",
+  "type": "object"
+}

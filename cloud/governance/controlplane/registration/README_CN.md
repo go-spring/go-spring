@@ -29,10 +29,10 @@ type Registry interface {
 `Server` 收集容器中**全部**后端贡献的 `Registry`,统一驱动:任一中心注册失败即
 启动失败(消费方视图分裂比启动失败更糟);反注册对每个中心幂等;`UpdateWeight`
 让实例在摘流时仍保持可发现。`discoveryServer` 是唯一 `gs.Server` bean,仅在
-`${spring.discovery.service-name}` 有值时激活——有值即"发布本进程",无值即纯消费端。
+`${spring.registration.service-name}` 有值时激活——有值即"发布本进程",无值即纯消费端。
 
-实例身份(`Instance`,配置前缀 `${spring.discovery}.*`)、naming center 配置
-(`${spring.discovery.<backend>.<name>}.*`)与消费端引用规则的完整说明见
+实例身份(`Instance`,配置前缀 `${spring.registration}.*`)、naming center 配置
+(`${spring.discovery.<name>.*`,按 `backend` 认领)与消费端引用规则的完整说明见
 [discovery README](../../../discovery/README_CN.md) 的“配置”一节。
 
 ## 可观测性

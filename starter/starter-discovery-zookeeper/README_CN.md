@@ -15,19 +15,21 @@
 provider 注册仍保持框架原生，不在本 starter 范围内（见
 [starter/DESIGN_CN.md §3](../DESIGN_CN.md)）。
 
-## 命名块，一个中心一个 bean
+## 命名条目，一个中心一个 bean
 
-配置是**命名块**：每个 ZooKeeper 集群一个 `spring.discovery.zookeeper.<name>.*` 块。没有
-默认块、没有匿名块 —— 名字就是地址的一部分。每个块成为**一个**名为
-`zookeeper.<name>` 的后端 bean，同时实现 `registration.Registry`（写）与
-`discovery.Discovery`（读），共享该块的会话与 base-path：
+配置是**命名条目**：每个 ZooKeeper 集群一个 `spring.discovery.<name>.*` 条目，由
+`backend=zookeeper` 认领给本 starter。没有默认条目、没有匿名条目 —— 名字就是 bean 名。
+每个条目成为**一个**名为 `<name>` 的后端 bean，同时实现 `registration.Registry`（写）与
+`discovery.Discovery`（读），共享该条目的会话与 base-path：
 
 ```properties
-spring.discovery.zookeeper.bz.servers=10.1.0.1:2181,10.1.0.2:2181
-spring.discovery.zookeeper.dr.servers=10.2.0.1:2181   # 第二个集群，bean 名 zookeeper.dr
+spring.discovery.bz.backend=zookeeper
+spring.discovery.bz.servers=10.1.0.1:2181,10.1.0.2:2181
+spring.discovery.dr.backend=zookeeper
+spring.discovery.dr.servers=10.2.0.1:2181   # 第二个集群，bean 名 dr
 ```
 
-两个块 = 一次注册同时写入两个集群；不同后端（zookeeper + nacos……）的块也可以在同一
+两个条目 = 一次注册同时写入两个集群；不同后端（zookeeper + nacos……）的条目也可以在同一
 应用里自由混用。
 
 ## 注册归 starter-discovery 所有
@@ -37,8 +39,8 @@ spring.discovery.zookeeper.dr.servers=10.2.0.1:2181   # 第二个集群，bean �
 注册进**每一个**已配置的中心，停机开始时（经 `PreStop`）从所有中心注销，并广播
 `UpdateWeight`。任一中心注册失败即启动失败，各中心的消费侧视图因此不会分裂。
 
-注册意图由 `spring.discovery.service-name`（连同 `spring.discovery.addr`）表达，所有中心
-共享。纯消费方应用只配置连接块，不注册任何实例。
+注册意图由 `spring.registration.service-name`（连同 `spring.registration.addr`）表达，所有中心
+共享。纯消费方应用只配置连接条目，不注册任何实例。
 
 ## 安装
 
@@ -57,49 +59,52 @@ import _ "go-spring.org/starter-discovery-zookeeper"
 ### 2. 配置 ZooKeeper 集群与实例
 
 ```properties
-# 一个集群 = 一个命名块（设置 servers 即启用该块）。
-spring.discovery.zookeeper.main.servers=127.0.0.1:2181
-spring.discovery.zookeeper.main.session-timeout=10s
-spring.discovery.zookeeper.main.base-path=/services
+# 一个集群 = 一个命名条目（backend 选中本 starter，servers 必填）。
+spring.discovery.main.backend=zookeeper
+spring.discovery.main.servers=127.0.0.1:2181
+spring.discovery.main.session-timeout=10s
+spring.discovery.main.base-path=/services
 
 # 要注册的实例（与后端无关，所有中心共享）。
-spring.discovery.service-name=orders
-spring.discovery.addr=10.0.0.5:8080
-spring.discovery.weight=100
-spring.discovery.metadata.zone=cn-north
-spring.discovery.metadata.version=v1
+spring.registration.service-name=orders
+spring.registration.addr=10.0.0.5:8080
+spring.registration.weight=100
+spring.registration.metadata.zone=cn-north
+spring.registration.metadata.version=v1
 ```
 
-到此即可：启动时把实例写进每个已配置块，成为生命周期绑定该块会话的**临时节点**；停机时
+到此即可：启动时把实例写进每个已配置条目，成为生命周期绑定该条目会话的**临时节点**；停机时
 删除节点。若进程异常退出，会话过期后 ZooKeeper 自动删除这些节点。
 
 ## 发现
 
-消费方引用块的 **bean 名** —— 不存在任何 discovery 专属 key。该 bean 读侧惰性：从不引用
+消费方引用条目的 **bean 名** —— 不存在任何 discovery 专属 key。该 bean 读侧惰性：从不引用
 它的应用不为发现半区付出任何成本。
 
 ```properties
-spring.discovery.zookeeper.main.servers=127.0.0.1:2181
-spring.http-client.instances.users.discovery=zookeeper.main
+spring.discovery.main.backend=zookeeper
+spring.discovery.main.servers=127.0.0.1:2181
+spring.http-client.instances.users.discovery=main
 ```
 
-读写共享该块的 base-path，天然不会漂移。健康度由 znode 存活推导：实例是一个临时节点，
+读写共享该条目的 base-path，天然不会漂移。健康度由 znode 存活推导：实例是一个临时节点，
 注册方会话一死 ZooKeeper 就把它删除，因此列举到的每个节点都是存活实例 —— 无需探测协议。
 注册实例上可选的 `scheme` metadata 键承载传输选择。
 
 ## 配置项
 
-连接配置，按块绑定于 `spring.discovery.zookeeper.<name>`：
+连接配置，按条目绑定于 `spring.discovery.<name>`：
 
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
-| `servers` | （必填） | 集群成员；设置它即启用该块。 |
+| `backend` | （必填） | 条目的实现；必须为 `zookeeper` 才由本 starter 接手。 |
+| `servers` | （必填） | 集群成员。 |
 | `session-timeout` | `10s` | 会话超时；临时节点在会话存续期间存活。 |
 | `base-path` | `/services` | 创建服务目录所在的持久父 znode。 |
 | `username` | （空） | digest 认证用户名，设置即启用认证。 |
 | `password` | （空） | digest 认证密码。 |
 
-实例配置，绑定于 `spring.discovery`（描述实例本身，与注册中心后端无关）：
+实例配置，绑定于 `spring.registration`（描述实例本身，与注册中心后端无关）：
 
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -115,8 +120,8 @@ spring.http-client.instances.users.discovery=zookeeper.main
 
 ## 工作原理
 
-- 每个块的后端 bean 立即构造：拨号该集群（`ping=true` 时探测 —— 一次 `Exists` 调用会阻塞
-  到会话连上 —— 不可达的 ZooKeeper 会让启动失败）并持有该块的会话，两个半区共享它。
+- 每个条目的后端 bean 立即构造：拨号该集群（`ping=true` 时探测 —— 一次 `Exists` 调用会阻塞
+  到会话连上 —— 不可达的 ZooKeeper 会让启动失败）并持有该条目的会话，两个半区共享它。
 - cloud/governance/controlplane/registration 核心的 `discoveryServer` 收集每个后端的 registry，等待就绪，然后把实例
   注册进每个中心：按需创建持久父目录，并把实例写成一个**临时**叶子节点。
 - 停机时 `PreStop` 在 pre-stop 延迟之前向每个中心注销（删除 znode），让发现体系在在途

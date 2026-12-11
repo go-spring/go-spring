@@ -17,15 +17,15 @@ provider 注册仍保持框架原生,不在本 starter 范围内(见
 
 ## 模型
 
-配置是**命名块**:每个 `spring.discovery.consul.<name>.*` 块描述一个 Consul
-agent/集群,并成为一个名为 `consul.<name>` 的后端 bean,同时实现写侧
-(`registration.Registry`)与读侧(`discovery.Discovery`),共享该块的客户端。没有默认/无名块。
+配置是**带 backend 的能力表**:`spring.discovery.<name>.*` 下 `backend=consul` 的每个条目描述一个 Consul
+agent/集群,并成为一个名为 `<name>` 的后端 bean,同时实现写侧
+(`registration.Registry`)与读侧(`discovery.Discovery`),共享该条目的客户端。没有默认/无名条目。
 
 注册本身由 [cloud/governance/controlplane/registration](../../cloud/governance/controlplane/registration) 核心拥有(传递依赖自动引入):它
 唯一的 `discoveryServer`(`gs.Server`)收集**所有**已配置中心的 registry bean——跨后端
 ——在应用就绪后把实例注册进每一个中心,停机时从全部中心注销,并向所有中心广播
-`UpdateWeight`。配两个块(consul + consul,或 consul + etcd……)再加
-`spring.discovery.service-name`,即得双中心/多中心注册,零额外配置。
+`UpdateWeight`。配两个条目(consul + consul,或 consul + etcd……)再加
+`spring.registration.service-name`,即得双中心/多中心注册,零额外配置。
 
 本 starter 不开端口:导出的 `gs.Server` 纯粹为了让注册接入服务生命周期——**应用就绪
 后**发布实例,**停机开始时**(经 `PreStop`)注销,使发现体系在实例真正停止服务之前
@@ -48,35 +48,38 @@ import _ "go-spring.org/starter-discovery-consul"
 ### 2. 配置 Consul agent 与实例
 
 ```properties
-# 每个命名块一个 Consul agent;"main" 是块名(自选)。
-spring.discovery.consul.main.address=127.0.0.1:8500
-spring.discovery.consul.main.ttl=15s
-spring.discovery.consul.main.deregister-critical-after=1m
+# spring.discovery 下每个条目一个 Consul agent;"main" 是条目名(自选)。
+spring.discovery.main.backend=consul
+spring.discovery.main.address=127.0.0.1:8500
+spring.discovery.main.ttl=15s
+spring.discovery.main.deregister-critical-after=1m
 
-# 第二个块 = 第二个中心 = 双注册(零额外配置)。
-# spring.discovery.consul.dr.address=10.9.0.1:8500
+# 第二个条目 = 第二个中心 = 双注册(零额外配置)。
+# spring.discovery.dr.backend=consul
+# spring.discovery.dr.address=10.9.0.1:8500
 
 # 要注册的实例(与后端无关,所有中心共享)。
-spring.discovery.service-name=orders
-spring.discovery.addr=10.0.0.5:8080
-spring.discovery.weight=100
-spring.discovery.metadata.zone=cn-north
-spring.discovery.metadata.version=v1
+spring.registration.service-name=orders
+spring.registration.addr=10.0.0.5:8080
+spring.registration.weight=100
+spring.registration.metadata.zone=cn-north
+spring.registration.metadata.version=v1
 ```
 
 到此即可:启动时把实例注册进**每一个**已配置 agent 并由 TTL 心跳保活,停机时全部
-注销。每个块的 bean 同时是名为 `consul.<name>` 的 discovery 后端(见下文),别处的
+注销。每个条目的 bean 同时是名为 `<name>` 的 discovery 后端(见下文),别处的
 客户端 —— 或本进程自身 —— 经共享连接按服务名解析到它。
 
 ## 配置项
 
 ### 注册(本实例)
 
-连接配置,按块绑定于 `spring.discovery.consul.<name>`:
+连接配置,按条目绑定于 `spring.discovery.<name>`;仅 `backend` 为 `consul` 的条目归本 starter:
 
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
-| `address` | (必填) | Consul HTTP API 地址;设置一个块即激活它。 |
+| `backend` | (必填) | 该条目使用的实现,本 starter 取 `consul`;缺 `backend` 的条目启动时报 `backend is required`。 |
+| `address` | (必填) | Consul HTTP API 地址;设置一个条目即激活它。 |
 | `scheme` | `http` | `http` 或 `https`。 |
 | `datacenter` | (空) | 注册到的 datacenter,空则用 agent 的。 |
 | `token` | (空) | ACL token。 |
@@ -91,11 +94,11 @@ spring.discovery.metadata.version=v1
 | `ttl` | `15s` | TTL 健康检查;starter 以 TTL 一半的间隔心跳。 |
 | `deregister-critical-after` | `1m` | 检查持续 critical 超过此时长(如崩溃后),Consul 自动摘除实例。 |
 
-每个块成为**一个**后端 bean `consul.<name>`——一个客户端、一个生命周期(仅 `ping=true` 时才有一次启动探测);
-命名体系的两半共享它们,读写永不分裂。**只有设置了 `service-name` 才会注册**;纯消费方
-应用省略该键,不注册任何实例。
+`backend=consul` 的每个条目成为**一个**后端 bean `<name>`——一个客户端、一个生命周期(仅 `ping=true` 时才有一次启动探测);
+命名体系的两半共享它们,读写永不分裂。一个名字对应一个条目,bean 名不会跨后端冲突。**只有设置了
+`spring.registration.service-name` 才会注册**;纯消费方应用省略该键,不注册任何实例。
 
-实例配置,绑定于 `spring.discovery`(描述实例本身,所有已配置中心共享,与注册中心后端
+实例配置,绑定于 `spring.registration`(描述实例本身,所有已配置中心共享,与注册中心后端
 无关——换注册后端是换 blank-import,不是配置迁移):
 
 | 键 | 默认值 | 说明 |
@@ -108,28 +111,30 @@ spring.discovery.metadata.version=v1
 
 ### 发现(消费侧)
 
-发现**无需任何自有配置**:每个块的 bean 本身就是一个 `cloud/discovery` 后端,bean 名即
-`consul.<name>`。client starter 按该名字引用:
+发现**无需任何自有配置**:每个条目的 bean 本身就是一个 `cloud/discovery` 后端,bean 名即
+`<name>`。client starter 按该名字引用:
 
 ```properties
-spring.discovery.consul.main.address=127.0.0.1:8500
-spring.discovery.service-name=orders
-spring.discovery.addr=10.0.0.5:8080
-# 发现:引用块的 bean 名即可,无需任何配置
-spring.http-client.instances.users.discovery=consul.main
+spring.discovery.main.backend=consul
+spring.discovery.main.address=127.0.0.1:8500
+spring.registration.service-name=orders
+spring.registration.addr=10.0.0.5:8080
+# 发现:引用条目的 bean 名即可,无需任何配置
+spring.http-client.instances.users.discovery=main
 ```
 
 discovery bean 是惰性的——从不做解析的纯 provider 不会为它付出任何代价。**纯消费方**
-只配连接块,不注册任何实例——注册仅在设置 `spring.discovery.service-name` 后激活:
+只配连接条目,不注册任何实例——注册仅在设置 `spring.registration.service-name` 后激活:
 
 ```properties
-# 纯消费应用:只配连接块,无 service-name/addr,不注册
-spring.discovery.consul.main.address=127.0.0.1:8500
-spring.http-client.instances.users.discovery=consul.main
+# 纯消费应用:只配连接条目,无 service-name/addr,不注册
+spring.discovery.main.backend=consul
+spring.discovery.main.address=127.0.0.1:8500
+spring.http-client.instances.users.discovery=main
 ```
 
-多 agent 发现现在就是多个块:注册进 `consul.main` 与 `consul.dr` 的同时从 `consul.dr`
-发现——或只从某个从不注册进去的块发现。
+多 agent 发现现在就是多个条目:注册进 `main` 与 `dr` 的同时从 `dr`
+发现——或只从某个从不注册进去的条目发现。
 
 Resolve 只向 Consul 查询 **passing** 实例,不健康实例不会进入快照。保鲜靠每个已解析
 服务一条后台 Consul blocking query(基于 index 的长轮询):首次 Resolve 播种缓存,
@@ -138,9 +143,11 @@ blocking query 持续刷新,后续 Resolve 都是内存读。通告的 passing �
 
 ## 工作原理
 
-- 每个块在 bean 构造阶段成为**一个**后端 bean(`consul.<name>`),持有该 agent 的
+- 模块以 `OnProperty("spring.discovery")` 为条件——表存在即运行——经
+  `conf.BindByBackend[ConsulConfig](p, "${spring.discovery}", "consul")` 绑定,只有 `backend=consul` 的条目会按本 schema 校验并产出 bean。
+  每个这样的条目在 bean 构造阶段成为**一个**后端 bean(`<name>`),持有该 agent 的
   客户端与命名体系的两半。`ping=true` 时它会探测 agent(`Catalog().Services`),不可达即
-  启动失败,每块一次。
+  启动失败,每条目一次。
 - [cloud/governance/controlplane/registration](../../cloud/governance/controlplane/registration) 核心(传递依赖自动引入)的 `discoveryServer`
   收集每个后端的 registry——跨所有后端——等待就绪,然后带一个 Consul **TTL 健康检查**
   把实例 `Register` 进每个中心。它立即让检查通过,并以 TTL 一半的间隔在后台心跳保活。

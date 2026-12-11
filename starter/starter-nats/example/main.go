@@ -74,7 +74,7 @@ type beanDef interface{ Interface() any }
 var svrBean beanDef
 
 func init() {
-	gs.Provide(&recvHandler{}).Export(gs.As[messaging.Handler]())
+	gs.Provide(&recvHandler{}).As[messaging.Handler]()
 	// One application middleware bean wraps every consumer's handler: consumers
 	// inject it by type and run it inside Recover.
 	gs.Provide(func() messaging.Middleware {
@@ -85,7 +85,7 @@ func init() {
 			})
 		}
 	})
-	svrBean = gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	svrBean = gs.Provide(&Service{}).As[gs.Rooter]()
 }
 
 func main() {

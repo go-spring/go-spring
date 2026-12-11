@@ -15,7 +15,7 @@ func init() {
 	// Export the composed controller as svc.GS_PROJECT_NAMEService. The server
 	// bean (see kitexthriftsvr.go) gates on this interface bean, mirroring how the
 	// dubbo/grpc starters wire a generated service handler.
-	gs.Provide(&GS_PROJECT_NAMEController{}).Export(gs.As[svc.GS_PROJECT_NAMEService]())
+	gs.Provide(&GS_PROJECT_NAMEController{}).As[svc.GS_PROJECT_NAMEService]()
 }
 
 // GS_PROJECT_NAMEController composes the Kitex/Thrift order and user controllers

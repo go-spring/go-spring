@@ -90,14 +90,14 @@ func init() {
             return errors.New("dependency unavailable")
         }
         return nil // your real probe: e.g. db.PingContext(ctx)
-    })).Export(gs.As[health.Indicator]()).Name("mysql-orders-indicator")
+    })).As[health.Indicator]().Name("mysql-orders-indicator")
 
     gs.Provide(health.NewIndicator("redis:cache", func(ctx context.Context) error {
         if CacheDown.Load() {
             return errors.New("cache unavailable")
         }
         return nil
-    }, health.NonCritical())).Export(gs.As[health.Indicator]()).Name("redis-cache-indicator")
+    }, health.NonCritical())).As[health.Indicator]().Name("redis-cache-indicator")
 }
 ```
 
@@ -118,7 +118,7 @@ import (
 
 func init() {
     gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
-        Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.echo.server.addr"))
+        As[gs.Server]().Condition(gs.OnProperty("spring.echo.server.addr"))
 }
 
 // NewServer builds the echo server from ${spring.echo.server} and mounts routes.

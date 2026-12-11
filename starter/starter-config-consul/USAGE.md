@@ -83,7 +83,7 @@ type Demo struct {
 }
 
 func main() {
-    demo := gs.Provide(&Demo{}).Export(gs.As[gs.Rooter]())
+    demo := gs.Provide(&Demo{}).As[gs.Rooter]()
     gs.Run()
     fmt.Println("final:", demo.Interface().(*Demo).Message.Value())
 }

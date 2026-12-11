@@ -33,7 +33,7 @@ import (
 )
 
 func init() {
-	gs.Provide(&TestRunner{}).Export(gs.As[gs.Runner]())
+	gs.Provide(&TestRunner{}).As[gs.Runner]()
 }
 
 func main() {

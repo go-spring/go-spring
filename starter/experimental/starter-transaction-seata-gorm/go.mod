@@ -1,6 +1,6 @@
 module go-spring.org/starter-transaction-seata-gorm
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/seata/seata-go v1.2.0

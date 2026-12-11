@@ -1,6 +1,6 @@
 module go-spring.org/starter-governance-etcd/example
 
-go 1.26.1
+go 1.27
 
 require go.etcd.io/etcd/client/v3 v3.6.2
 

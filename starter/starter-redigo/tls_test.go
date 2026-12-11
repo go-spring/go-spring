@@ -52,7 +52,7 @@ func TestDefaultDriverNegotiatesTLS(t *testing.T) {
 
 	cfg := Config{Addr: ln.Addr().String()}
 	cfg.TLS = security.TLSConfig{Enabled: true, CAFile: caFile, ServerName: "localhost"}
-	c, err := DefaultDriver{}.CreateClient(context.Background(), cfg, newCenter(t, nil))
+	c, err := DefaultDriver{}.CreateClient(context.Background(), "test", cfg, newCenter(t, nil))
 	assert.Error(t, err).Nil()
 	defer c.Close()
 
@@ -72,7 +72,7 @@ func TestDefaultDriverTLSRejectsUntrustedServer(t *testing.T) {
 
 	cfg := Config{Addr: ln.Addr().String()}
 	cfg.TLS = security.TLSConfig{Enabled: true, ServerName: "localhost"}
-	c, err := DefaultDriver{}.CreateClient(context.Background(), cfg, newCenter(t, nil))
+	c, err := DefaultDriver{}.CreateClient(context.Background(), "test", cfg, newCenter(t, nil))
 	assert.Error(t, err).Nil()
 	defer c.Close()
 

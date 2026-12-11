@@ -6,7 +6,7 @@
 # (no shell, no package manager, runs as non-root). Adjust GO_VERSION to match
 # your toolchain. This Dockerfile is a starting point — edit freely.
 
-ARG GO_VERSION=1.26
+ARG GO_VERSION=1.27
 
 # ---- build stage ----
 FROM golang:${GO_VERSION} AS build

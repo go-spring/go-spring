@@ -1,0 +1,40 @@
+# The framework file of one provider instance. ${...} is expanded from the
+# environment, so every instance runs from this same file.
+
+global:
+  namespace: Development
+  env_name: starter-trpc-example-naming-polaris
+
+plugins:
+  # The registry plugin initializes after the selector plugin, which is where
+  # the SDK's log and cache directories are set. They default to the working
+  # directory, which is read-only in a container here.
+  selector:
+    polarismesh:
+      protocol: grpc
+      address_list: polaris:8091
+      logDir: /tmp/polaris-log
+      persistDir: /tmp/polaris-cache
+  # The registry plugin is of type "registry" in tRPC-Go's plugin registry.
+  registry:
+    polarismesh:
+      register_self: true
+      heartbeat_interval: 3000
+      protocol: grpc
+      address_list: polaris:8091
+      service:
+        - name: trpc.helloworld.polaris.Greeter
+          namespace: Development
+          # The weight this instance is balanced with.
+          weight: ${PROVIDER_WEIGHT}
+
+server:
+  app: go-spring
+  server: starter-trpc-example-naming-polaris-provider
+  service:
+    - name: trpc.helloworld.polaris.Greeter
+      ip: ${PROVIDER_IP}
+      port: ${PROVIDER_PORT}
+      protocol: trpc
+      # Names the registry plugin for this service entry.
+      registry: polarismesh

@@ -14,26 +14,33 @@
  * limitations under the License.
  */
 
-// Package StarterKratosWS adapts a kratos-transport WebSocket server to the
-// Go-Spring server lifecycle: [NewServer] builds the native transport server,
-// applies the application's [ServiceRegister], wraps it in a kratos.App and
-// returns a [Server] that runs the App on the readiness signal and stops it
-// gracefully.
+// Package StarterKratosWS registers kratos WebSocket servers as Go-Spring starter beans. Each
+// "${spring.kratos-ws.<name>}" entry becomes one [Server] bean exported as a
+// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
 //
-// WebSocket carries application-defined framed messages, not proto RPCs, and
-// has no middleware chain. The github.com/tx7do/kratos-transport dependency
-// (pinned to v1.3.1, see NewServer) is quarantined here so applications that
-// only need HTTP or gRPC never link it.
+// The starter mounts no route and registers no service: assembly is the
+// Driver's job. The bundled [DefaultDriver] is the standard assembly — a bare transport server built from [Config.ServerOptions], served by a kratos.App carrying only the service name —
+// and an application customizes it by providing its own Driver bean:
 //
-// It is a COMPONENT, not a leaf starter: it declares no init(), registers no
-// bean and installs no logger or registrar, so importing it is inert. The
-// application owns its message handlers and discovery, and exports the server
-// itself:
-//
-//	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.kratos.ws.server}"))).
-//		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.kratos.ws.server.addr"))
-//
-//	func NewServer(cfg StarterKratosWS.Config) (*StarterKratosWS.Server, error) {
-//		return StarterKratosWS.NewServer(cfg, register)
+//	type apiDriver struct {
+//		StarterKratosWS.DefaultDriver
 //	}
+//
+//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterKratosWS.Config) (*StarterKratosWS.Server, error) {
+//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
+//		}
+//		pb.RegisterGreeterServer(svr.WS(), &Greeter{})
+//		return svr, nil
+//	}
+//
+//	func init() {
+//		gs.Provide(func() StarterKratosWS.Driver { return apiDriver{} }).Name("apiDriver")
+//	}
+//
+// with spring.kratos-ws.<name>.driver=<bean-name> selecting it for that instance.
+//
+// Do not add middleware or policy here: recovery, tracing, metrics, access
+// logs, health and governance belong to the application that means them.
 package StarterKratosWS

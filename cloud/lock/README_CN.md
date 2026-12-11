@@ -149,11 +149,12 @@ client 并导出一个 `Locker` bean；业务代码注入 `lock.Locker`，永不
 
 ## 可观测性
 
-`Observe` 在接口上装饰 `Locker`，任何后端都不携带自己的插桩。各 lock
-starter 以自己后端的 system 值安装它：
+每个后端都把具体类型 `lock.ObservedLocker` 注册为 bean（注册时导出为 `Locker`），
+任何后端都不携带自己的插桩。各 lock starter 以自己后端的 system 值构造它；字段公开，
+未经观测的后端仍可直接拿到：
 
 ```go
-locker = lock.Observe(inner, "redis")
+locker := &lock.ObservedLocker{Locker: inner, System: "redis", Observer: obs}
 ```
 
 每个操作（`acquire`、`try_acquire`、`unlock`）都产生一条客户端 span、一个

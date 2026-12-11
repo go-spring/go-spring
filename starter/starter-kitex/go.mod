@@ -1,6 +1,6 @@
 module go-spring.org/starter-kitex
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/cloudwego/kitex v0.16.3

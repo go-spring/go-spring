@@ -88,16 +88,20 @@ type LazyClient interface {
 	IsSet() bool
 }
 
-// rateLimitProvider is the driver-free half: it owns the algorithm and speaks
-// only the client's out-of-band seam.
-type rateLimitProvider struct {
-	client LazyClient
-	prefix string
+// RateLimitProvider is the driver-free half: it owns the algorithm and speaks
+// only the client's out-of-band seam. It is the concrete type the
+// starter-ratelimit-redis bean holds, exported as [ratelimit.Provider] at
+// registration; its fields are open.
+type RateLimitProvider struct {
+	// Client is the lazy family client each charge resolves.
+	Client LazyClient
+	// Prefix is put in front of every scope's Redis key.
+	Prefix string
 }
 
-var _ ratelimit.Provider = (*rateLimitProvider)(nil)
+var _ ratelimit.Provider = (*RateLimitProvider)(nil)
 
-// NewRateLimitProvider returns the Redis-backed [ratelimit.Provider] over the
+// NewRateLimitProvider returns the Redis-backed [RateLimitProvider] over the
 // family client the getter returns — one token budget per scope, shared by
 // every replica, in contrast to a process-local limiter, which each counter
 // keeps to itself. Contribute it to the container under [TokenBucketLimiter]
@@ -127,22 +131,22 @@ var _ ratelimit.Provider = (*rateLimitProvider)(nil)
 // not offered either: waiting for a token would mean polling Redis, so the
 // store rejects an over-limit unit immediately — keep queueing for the
 // process-local limiter.
-func NewRateLimitProvider(client LazyClient) (ratelimit.Provider, error) {
+func NewRateLimitProvider(client LazyClient) (*RateLimitProvider, error) {
 	if client == nil {
 		return nil, errutil.Explain(nil, "redis: nil redis rate-limit lazy client")
 	}
-	return &rateLimitProvider{client: client, prefix: "ratelimit:"}, nil
+	return &RateLimitProvider{Client: client, Prefix: "ratelimit:"}, nil
 }
 
 // Algorithms reports the kinds this provider answers: the Redis backend's
 // token bucket only.
-func (f *rateLimitProvider) Algorithms() []string {
+func (f *RateLimitProvider) Algorithms() []string {
 	return []string{TokenBucketLimiter}
 }
 
 // New binds a new handle to scope. The handle is cheap; the state stays in
 // Redis.
-func (f *rateLimitProvider) New(algorithm string, scope string) (ratelimit.Limiter, error) {
+func (f *RateLimitProvider) New(algorithm string, scope string) (ratelimit.Limiter, error) {
 	if algorithm != TokenBucketLimiter {
 		return nil, errutil.Explain(nil, "redis: rate-limit provider does not support %q", algorithm)
 	}
@@ -156,7 +160,7 @@ func (f *rateLimitProvider) New(algorithm string, scope string) (ratelimit.Limit
 // as a different budget. A window is ignored rather than refused: the script is
 // a token bucket, and a window rule naming this provider was already refused
 // when its counter was built.
-func (f *rateLimitProvider) Validate(algorithm string, p ratelimit.Policy) error {
+func (f *RateLimitProvider) Validate(algorithm string, p ratelimit.Policy) error {
 	if p.MaxWait > 0 {
 		return errutil.Explain(nil,
 			"redis: rate-limit cannot queue (rate-limit-max-wait); it rejects an over-limit charge immediately")
@@ -180,7 +184,7 @@ const overLimitCacheTTL = 10 * time.Millisecond
 // under "ratelimit:" so per-scope counters never collide with application
 // data.
 type rateLimitLimiter struct {
-	f     *rateLimitProvider
+	f     *RateLimitProvider
 	scope string
 	// deniedUntil is the over-limit cache: unix-nano until which Allow
 	// denies without touching Redis (see [overLimitCacheTTL]). 0 = unset.
@@ -215,11 +219,11 @@ func (l *rateLimitLimiter) Allow(ctx context.Context, policy ratelimit.Policy, n
 	// probe can reach: there is no ledger yet, so the charge is skipped — like a
 	// nil limiter — rather than reported as a store failure (which DenyOnFailure
 	// would turn into a boot outage).
-	if !l.f.client.IsSet() {
+	if !l.f.Client.IsSet() {
 		return true, nil
 	}
-	client := l.f.client.Get()
-	key := l.f.prefix + l.scope
+	client := l.f.Client.Get()
+	key := l.f.Prefix + l.scope
 	args := []any{policy.RateLimit, float64(burst), nowMilli(), n}
 	reply, err := client.NewCommand("EVALSHA", append([]any{scriptSHA, 1, key}, args...)...).Result(ctx)
 	if err != nil && strings.Contains(err.Error(), "NOSCRIPT") {

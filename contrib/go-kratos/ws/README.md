@@ -3,16 +3,17 @@
 [English](README.md) | [中文](README_CN.md)
 
 A [go-kratos](https://github.com/go-kratos/kratos) `Greeter` example driven the
-Go-Spring way: `gs.Run()` owns the lifecycle, the application exports the
-kratos WebSocket transport server as a `gs.Server` bean with its handler
-bound. The server (via
+Go-Spring way: `gs.Run()` owns the lifecycle, the starter registers the
+kratos WebSocket transport server as a `gs.Server` bean and the application's
+`Driver` binds its handler. The server (via
 [`github.com/tx7do/kratos-transport`](https://github.com/tx7do/kratos-transport),
-pinned to v1.3.1) has its lifecycle in the
-[`starter-kratos/ws`](../../../starter/starter-kratos) component, a plain
-library that registers no bean, instead of hand-wired in `main()`: this
-application exports the `gs.Server` itself (`provider/handler.go`), binds its
-service through the `ServiceRegister` it passes to `NewServer` and installs
-the etcd registrar natively through `kratos.Registrar`.
+pinned to v1.3.1) has its lifecycle in the reusable
+[`starter-kratos/ws`](../../../starter/starter-kratos) starter, which
+registers one `gs.Server` bean per configured instance instead of hand-wiring
+it in `main()`: this application provides the `Driver` bean for it
+(`provider/handler.go`), which builds the transport server from
+`Config.ServerOptions()`, binds its message handlers and installs the etcd
+registrar natively as `kratos.Option` values on its `kratos.App`.
 
 Unlike the HTTP and gRPC halves, kratos-transport WebSocket carries
 **application-defined framed messages, not proto RPCs**, and its client has
@@ -45,7 +46,7 @@ deps.
 
 ```
 ws/
-├── provider/            gs.Run() + the exported server bean (handler.go binds
+├── provider/            gs.Run() + the Driver bean for the starter's server (handler.go binds
 │   │                    message-type 1 to a handler, not a proto RPC)
 │   └── conf/app.properties
 ├── consumer/            direct-dial WebSocket client (no etcd discovery)
@@ -81,19 +82,20 @@ Or run the whole loop end-to-end:
 
 ## Configuration
 
-The kratos WebSocket server binds from `${spring.kratos.ws.server}` (see
+The kratos WebSocket server binds from `${spring.kratos-ws}` (see
 `provider/conf/app.properties`):
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `spring.kratos.ws.server.name` | `kratos-ws` | service name published into etcd |
-| `spring.kratos.ws.server.addr` | `0.0.0.0:9002` | WebSocket listen address (required; gates the server bean) |
-| `spring.kratos.ws.server.path` | `/` | WebSocket upgrade path |
-| `kratos.provider.registry.etcd` | `127.0.0.1:2379` | etcd endpoint read by the provider and passed to `kratos.Registrar`; empty = direct-connect, no registration |
+| `spring.kratos-ws.<name>.name` | `kratos-ws` | service name published into etcd |
+| `spring.kratos-ws.<name>.addr` | `0.0.0.0:9002` | WebSocket listen address (required; gates the server bean) |
+| `spring.kratos-ws.<name>.path` | `/` | WebSocket upgrade path |
+| `kratos.provider.registry.etcd` | `127.0.0.1:2379` | etcd endpoint injected into the provider's `Driver` and passed to `kratos.Registrar`; empty = direct-connect, no registration |
 
-The etcd registrar is likewise the application's: `handler.go` builds
-`kratos.Registrar(etcd.New(cli))` from `kratos.provider.registry.etcd` and
-passes it as a `kratos.Option` to `NewServer`.
+The etcd registrar is likewise the application's: the `Driver` in `handler.go`
+injects `kratos.provider.registry.etcd`, builds
+`kratos.Registrar(etcd.New(cli))` and passes it as a `kratos.Option` to its
+`kratos.App`.
 
 Observability (tracing/metrics) for HTTP and gRPC is not wired by
 `starter-kratos` (it installs no middleware). WebSocket is intentionally

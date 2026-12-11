@@ -28,18 +28,35 @@ import (
 )
 
 func init() {
-	// The starter registers nothing; the application exports the server bean
-	// and gates it on the address, like every other gs.Server.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.dubbo.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.dubbo.server.addr"))
+	// The starter registers one server bean per ${spring.dubbo.<name>} entry
+	// and no service: this package provides the Driver that assembles the
+	// "api" instance, with the registry and observability backends it needs.
+	gs.Provide(func() StarterDubbo.Driver { return providerDriver{} }).Name("providerDriver").Caller(1)
 }
 
-// NewServer builds the server from ${spring.dubbo.server} and registers the
-// services on it. The registry is a dubbo-go native instance option: dubbo-go publishes greet.GreetService into Nacos is a dubbo-go native instance option.
-func NewServer(cfg StarterDubbo.Config) (*StarterDubbo.Server, error) {
-	return StarterDubbo.NewServer(cfg, register,
+// providerDriver builds the dubbo-go instance from the entry's config plus
+// the options below, and its server.
+//
+// The registry is a dubbo-go native instance option: dubbo-go publishes greet.GreetService into Nacos is a dubbo-go native instance option.
+type providerDriver struct{}
+
+func (providerDriver) CreateServer(_ context.Context, _ string, c StarterDubbo.Config) (*StarterDubbo.Server, error) {
+	opts, err := c.InstanceOptions()
+	if err != nil {
+		return nil, err
+	}
+	opts = append(opts,
 		dubbo.WithRegistry(registry.WithNacos(), registry.WithAddress("127.0.0.1:8848")),
 	)
+	ins, err := dubbo.NewInstance(opts...)
+	if err != nil {
+		return nil, err
+	}
+	svr, err := ins.NewServer()
+	if err != nil {
+		return nil, err
+	}
+	return StarterDubbo.NewServer(c, svr), nil
 }
 
 // register owns the application services.

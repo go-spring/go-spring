@@ -68,7 +68,7 @@ func init() {
 		Name("schedulerServer").
 		Condition(gs.OnProperty("spring.scheduler.enabled").HavingValue("true").MatchIfMissing()).
 		Condition(gs.OnBean[*scheduling.Job]()).
-		Export(gs.As[gs.Server]())
+		As[gs.Server]()
 }
 
 // Server drives the scheduled jobs and plugs the scheduler into the Go-Spring

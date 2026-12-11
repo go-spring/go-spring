@@ -1,6 +1,6 @@
 # starter-grpc-server 示例
 
-应用自己导出 server，并通过传给 `StarterGRPCServer.NewServer` 的 `ServiceRegister` 注册服务。
+一个配置实例，由 `driver` 键指定的 `Driver` bean 装配。starter 不注册服务，所以由 driver 安装应用的拦截器并注册服务。
 
 ## 功能
 

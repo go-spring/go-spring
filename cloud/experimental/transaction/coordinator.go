@@ -35,47 +35,37 @@ import (
 // package reports under.
 const componentName = "go-spring.org/cloud/experimental/transaction"
 
-// Option configures the in-process [Coordinator] built by [NewCoordinator].
-type Option func(*coordinator)
+// SagaCoordinator is the bundled in-process [Coordinator]: it runs a saga's
+// steps synchronously and, on the first failure, compensates the already-
+// succeeded steps in reverse order. It is a concrete type with open fields —
+// set what an instance needs after [NewCoordinator] and export it as
+// [Coordinator] at bean registration.
+type SagaCoordinator struct {
+	// Store is the saga-log [Store]. Without it the coordinator keeps no durable
+	// log and a crash strands any in-flight saga; pass a durable Store in
+	// production.
+	Store Store
 
-// WithStore sets the saga-log [Store]. Without it the coordinator keeps no
-// durable log and a crash strands any in-flight saga; pass a durable Store in
-// production.
-func WithStore(s Store) Option { return func(c *coordinator) { c.store = s } }
+	// Prop is the process traffic convention used to stamp the operation each
+	// step runs under, so a fault rule can target match.traffic.exact.
+	Prop traffic.Propagator
 
-// WithMetrics sets the [MetricsObserver] used to record the saga's terminal
-// outcome. A nil observer disables the metric.
-func WithMetrics(o MetricsObserver) Option { return func(c *coordinator) { c.metrics = o } }
-
-// WithTraffic sets the process traffic convention used to stamp the operation
-// each step runs under, so a fault rule can target match.traffic.exact. Without it the
-// coordinator uses go-spring's standard binding.
-func WithTraffic(prop traffic.Propagator) Option {
-	return func(c *coordinator) { c.prop = prop }
+	// Metrics records the saga's terminal outcome; nil disables the metric.
+	Metrics MetricsObserver
 }
 
-// NewCoordinator returns the bundled in-process [Coordinator]: it runs a saga's
-// steps synchronously and, on the first failure, compensates the already-
-// succeeded steps in reverse order. With no options it uses no store, which is
-// a valid transparent setup for tests and development.
-func NewCoordinator(opts ...Option) (Coordinator, error) {
+var _ Coordinator = (*SagaCoordinator)(nil)
+
+// NewCoordinator returns a [SagaCoordinator] with the process defaults: the
+// OTel-backed metrics observer and go-spring's standard traffic binding. With
+// no Store it keeps no durable log, which is a valid transparent setup for
+// tests and development.
+func NewCoordinator() (*SagaCoordinator, error) {
 	metrics, err := NewMetricsOTelObserver()
 	if err != nil {
 		return nil, err
 	}
-	c := &coordinator{prop: traffic.NewDefaultPropagator(traffic.DefaultBinding()), metrics: metrics}
-	for _, opt := range opts {
-		opt(c)
-	}
-	return c, nil
-}
-
-type coordinator struct {
-	store Store
-	prop  traffic.Propagator
-
-	// metrics records the saga's terminal outcome; nil disables it.
-	metrics MetricsObserver
+	return &SagaCoordinator{Prop: traffic.NewDefaultPropagator(traffic.DefaultBinding()), Metrics: metrics}, nil
 }
 
 // completedStep records a step that succeeded, so compensation can replay it in
@@ -85,7 +75,7 @@ type completedStep struct {
 	result any
 }
 
-func (c *coordinator) Execute(ctx context.Context, s Saga) (Result, error) {
+func (c *SagaCoordinator) Execute(ctx context.Context, s Saga) (Result, error) {
 	res := Result{Status: StatusCommitted, StepResults: make(map[string]any, len(s.Steps))}
 	completed := make([]completedStep, 0, len(s.Steps))
 
@@ -126,12 +116,12 @@ func (c *coordinator) Execute(ctx context.Context, s Saga) (Result, error) {
 // idempotent. The in-flight step (if any) is compensated first with a nil
 // result — its Action return value was never recorded — followed by the
 // completed steps in reverse. s supplies the step definitions the log cannot.
-func (c *coordinator) Recover(ctx context.Context, s Saga) (Result, error) {
-	if c.store == nil {
+func (c *SagaCoordinator) Recover(ctx context.Context, s Saga) (Result, error) {
+	if c.Store == nil {
 		return Result{}, errutil.Explain(nil, "transaction: Recover requires a Store")
 	}
 
-	snap, err := c.store.Load(ctx, ModeSaga, s.ID)
+	snap, err := c.Store.Load(ctx, ModeSaga, s.ID)
 	if err != nil {
 		if errors.Is(err, ErrLogNotFound) {
 			// Nothing persisted (committed sagas delete their log): nothing to do.
@@ -183,7 +173,7 @@ func (c *coordinator) Recover(ctx context.Context, s Saga) (Result, error) {
 
 // compensate undoes the succeeded steps in reverse order, collecting every
 // failure into res.Errors and downgrading the status when one occurs.
-func (c *coordinator) compensate(ctx context.Context, sagaID string, completed []completedStep, res *Result) {
+func (c *SagaCoordinator) compensate(ctx context.Context, sagaID string, completed []completedStep, res *Result) {
 	ordered := make([]completedStep, 0, len(completed))
 	for _, cs := range slices.Backward(completed) {
 		ordered = append(ordered, cs)
@@ -194,7 +184,7 @@ func (c *coordinator) compensate(ctx context.Context, sagaID string, completed [
 // compensateOrdered compensates the steps in the order given (already
 // most-recent-first), collecting every failure into res.Errors and downgrading
 // the status. An irreversible step (nil Compensate) is a compensation failure.
-func (c *coordinator) compensateOrdered(ctx context.Context, sagaID string, ordered []completedStep, res *Result) {
+func (c *SagaCoordinator) compensateOrdered(ctx context.Context, sagaID string, ordered []completedStep, res *Result) {
 	res.Status = StatusCompensated
 	for _, cs := range ordered {
 		if cs.step.Compensate == nil {
@@ -221,13 +211,13 @@ func (c *coordinator) compensateOrdered(ctx context.Context, sagaID string, orde
 // runPhase runs one step phase under its retry policy and its standard span.
 // The span's end func always fires with the phase's final error so failures are
 // visible in the trace.
-func (c *coordinator) runPhase(ctx context.Context, sagaID string, step Step, phase Phase,
+func (c *SagaCoordinator) runPhase(ctx context.Context, sagaID string, step Step, phase Phase,
 	fn func(context.Context) (any, error)) (any, error) {
 
 	ctx, end := BeginSagaSpan(ctx, sagaID, step.Name, phase)
 
 	var result any
-	err := runWithPolicy(ctx, c.prop, step.Retry, step.Name, func(ctx context.Context, _ *chain.Round) error {
+	err := runWithPolicy(ctx, c.Prop, step.Retry, step.Name, func(ctx context.Context, _ *chain.Round) error {
 		var e error
 		result, e = fn(ctx)
 		return e
@@ -243,11 +233,11 @@ func (c *coordinator) runPhase(ctx context.Context, sagaID string, step Step, ph
 // already made progress and failing the whole operation on a log write would be
 // worse than a gap in the log. Durable-store implementations should surface such
 // problems through their own monitoring.
-func (c *coordinator) persistRunning(ctx context.Context, s Saga, completed []completedStep, inProgress string) {
-	if c.store == nil {
+func (c *SagaCoordinator) persistRunning(ctx context.Context, s Saga, completed []completedStep, inProgress string) {
+	if c.Store == nil {
 		return
 	}
-	_ = c.store.Save(ctx, c.newLog(s, StatusRunning, completed, inProgress))
+	_ = c.Store.Save(ctx, c.newLog(s, StatusRunning, completed, inProgress))
 }
 
 // finish writes the terminal saga log. A committed saga's log is deleted (the
@@ -255,9 +245,9 @@ func (c *coordinator) persistRunning(ctx context.Context, s Saga, completed []co
 // kept so operators and recovery can inspect it. Every terminal state leaves a
 // log line too — a saga's outcome is the key lifecycle event an operator
 // greps for, and the span alone is not greppable text.
-func (c *coordinator) finish(ctx context.Context, s Saga, res *Result, completed []completedStep) {
-	if c.metrics != nil {
-		c.metrics.Outcome(ctx, "saga", res.Status.String())
+func (c *SagaCoordinator) finish(ctx context.Context, s Saga, res *Result, completed []completedStep) {
+	if c.Metrics != nil {
+		c.Metrics.Outcome(ctx, "saga", res.Status.String())
 	}
 	if res.Status == StatusCommitted {
 		log.Info(ctx, log.TagAppDef, "transaction: saga committed",
@@ -270,17 +260,17 @@ func (c *coordinator) finish(ctx context.Context, s Saga, res *Result, completed
 			log.String("status", res.Status.String()),
 			log.Int("steps", len(completed)))
 	}
-	if c.store == nil {
+	if c.Store == nil {
 		return
 	}
 	if res.Status == StatusCommitted {
-		_ = c.store.Delete(ctx, ModeSaga, s.ID)
+		_ = c.Store.Delete(ctx, ModeSaga, s.ID)
 		return
 	}
-	_ = c.store.Save(ctx, c.newLog(s, res.Status, completed, ""))
+	_ = c.Store.Save(ctx, c.newLog(s, res.Status, completed, ""))
 }
 
-func (c *coordinator) newLog(s Saga, status Status, completed []completedStep, inProgress string) Log {
+func (c *SagaCoordinator) newLog(s Saga, status Status, completed []completedStep, inProgress string) Log {
 	names := make([]string, len(completed))
 	results := make(map[string]any, len(completed))
 	for i, cs := range completed {

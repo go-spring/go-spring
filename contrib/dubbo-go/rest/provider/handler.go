@@ -85,25 +85,42 @@ func init() {
 }
 
 func init() {
-	// The starter registers nothing; the application exports the server bean
-	// and gates it on the address, like every other gs.Server.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.dubbo.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.dubbo.server.addr"))
+	// The starter registers one server bean per ${spring.dubbo.<name>} entry
+	// and no service: this package provides the Driver that assembles the
+	// "api" instance, with the registry and observability backends it needs.
+	gs.Provide(func() StarterDubbo.Driver { return providerDriver{} }).Name("providerDriver").Caller(1)
 }
 
-// NewServer builds the server from ${spring.dubbo.server} and registers the
-// services on it. The registry and the observability backends are dubbo-go
-// native instance options: dubbo-go publishes com.example.GreetService into
-// etcd, serves Prometheus on :9090 and exports spans to the OTLP endpoint in
+// providerDriver builds the dubbo-go instance from the entry's config plus
+// the options below, and its server.
+//
+// The registry and the observability backends are dubbo-go native instance
+// options: dubbo-go publishes com.example.GreetService into etcd, serves
+// Prometheus on :9090 and exports spans to the OTLP endpoint in
 // docker-compose.yml.
-func NewServer(cfg StarterDubbo.Config) (*StarterDubbo.Server, error) {
-	return StarterDubbo.NewServer(cfg, register,
+type providerDriver struct{}
+
+func (providerDriver) CreateServer(_ context.Context, _ string, c StarterDubbo.Config) (*StarterDubbo.Server, error) {
+	opts, err := c.InstanceOptions()
+	if err != nil {
+		return nil, err
+	}
+	opts = append(opts,
 		dubbo.WithRegistry(registry.WithEtcdV3(), registry.WithAddress("127.0.0.1:2379")),
 		dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),
 			metrics.WithPort(9090), metrics.WithPath("/metrics")),
 		dubbo.WithTracing(trace.WithEnabled(), trace.WithOtlpGrpcExporter(), trace.WithEndpoint("127.0.0.1:4317"),
 			trace.WithInsecure(), trace.WithW3cPropagator(), trace.WithAlwaysMode(), trace.WithRatio(1.0)),
 	)
+	ins, err := dubbo.NewInstance(opts...)
+	if err != nil {
+		return nil, err
+	}
+	svr, err := ins.NewServer()
+	if err != nil {
+		return nil, err
+	}
+	return StarterDubbo.NewServer(c, svr), nil
 }
 
 // register owns the application services. server.WithInterface publishes the

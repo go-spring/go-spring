@@ -1,6 +1,6 @@
 module go-spring.org/kitex/thrift
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/cloudwego/gopkg v0.2.0

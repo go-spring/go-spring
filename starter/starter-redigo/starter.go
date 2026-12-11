@@ -47,10 +47,12 @@ func init() {
 		starter.Claims("${spring.redis}", "redigo"),
 		starter.Config[Config](),
 	)
-	// The bundled driver is a DEFAULT bean, not a nil fallback: a company
-	// Driver bean takes precedence (OnMissingBean), so the constructor below
-	// can require one — under gs the Driver is never nil.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Condition(gs.OnMissingBean[Driver]()).Caller(1)
+	// The bundled driver is a DEFAULT bean, not a nil fallback: it is registered
+	// unconditionally, so the ctor below can require one — under gs the Driver is
+	// never nil. Which Driver an instance uses is the config's call: an application
+	// that contributes its own names it in the entry's ${driver} key; nothing is
+	// displaced implicitly.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
 
 	// Register one Redis client per entry under "${spring.redis}" whose `backend`
 	// is redigo. The prefix is the CAPABILITY: callers inject the neutral
@@ -66,19 +68,20 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			// This ctor is the gs entry: it takes the *gs.ContextProvider and
-			// the bound Config, then dispatches to the injected Driver, which
-			// owns the whole assembly. The Driver param (index 2) is selected
+			// This ctor is the gs entry: it takes the *gs.ContextProvider,
+			// the instance name and the bound Config, then dispatches to the injected Driver, which
+			// owns the whole assembly. The Driver param (index 3) is selected
 			// by the entry's ${driver} key: unset → the single Driver bean (the
 			// company's, or the default registered above); set → that bean
 			// name, and naming a bean that does not exist fails loud.
 			//
-			// The runtime (index 3) is the family's sole injection point: it
+			// The runtime (index 4) is the family's sole injection point: it
 			// hands out the resilience/fault/loadbalance authorities.
 			r.Provide(
 				newClient,
-				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.TagArg(c.Driver)),
+				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(2, gs.ValueArg(c)),
+				gs.IndexArg(3, gs.TagArg(c.Driver)),
 			).Name(name).Destroy((*gredis.Client).Close).Caller(1)
 
 			// Contribute a health indicator for this instance unless the user
@@ -101,13 +104,13 @@ func init() {
 	})
 }
 
-// newClient is the gs entry: it dispatches to the injected Driver — the
-// required pool-assembly Driver bean, which the container always supplies (the
-// bundled DefaultDriver registers under OnMissingBean) — and the driver owns
-// the full assembly. The Driver returns the Client complete: identity and
-// governance are both applied while it is built, so nothing runs after this
-// returns. See the Driver interface doc for the assembly contract and the two
-// customization shapes.
+// newClient is the gs entry: it dispatches to the injected Driver — the required
+// pool-assembly Driver bean, which the container always supplies (the bundled
+// DefaultDriver is registered unconditionally) — and the driver owns the full
+// assembly. The Driver returns the Client complete: identity and governance are
+// both applied while it is built, so nothing runs after this returns. See the
+// Driver interface doc for the assembly contract and the two customization
+// shapes.
 //
 // center is the runtime bean — the family's sole spokesperson: the
 // resilience/fault/loadbalance authorities and the discovery directory are read
@@ -115,7 +118,7 @@ func init() {
 // to the driver, which applies it in the constructor. The resilience manager is
 // required — the container supplies it via the runtime — so a center
 // without one fails at construction rather than degrading.
-func newClient(ctx *gs.ContextProvider, c Config, d Driver,
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
 	runtime *governance.Runtime) (*gredis.Client, error) {
 
 	// The pool's identity rides on a context derived here: every line below
@@ -156,7 +159,7 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver,
 	// runtime into the driver, so the pool is assembled complete — a
 	// custom Driver's pool is governed too, without the Driver having to know
 	// where the beans came from.
-	w, err := d.CreateClient(ctx.Context, c, runtime)
+	w, err := d.CreateClient(ctx.Context, name, c, runtime)
 	if err != nil {
 		log.Error(ctx.Context, log.TagAppDef, err, "redigo create client failed")
 		return nil, errutil.Explain(err, "failed to create redis client")

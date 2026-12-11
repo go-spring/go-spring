@@ -47,12 +47,12 @@ const (
 	producerSendRetries = 2
 )
 
-// Driver defines how to create a RocketMQ producer. It is an OPTIONAL CONTAINER
-// BEAN: a company or umbrella starter may provide its own Driver bean (its
-// constructor returns StarterRocketMQProducer.Driver); when none is present, the
-// starter registers the bundled [DefaultDriver] as the default Driver bean
-// (OnMissingBean), so the injected parameter is never nil. A custom driver is a
-// bean, so it may inject the configuration/beans it needs.
+// Driver defines how to create a RocketMQ producer. It is a CONTAINER BEAN: the
+// starter registers the bundled [DefaultDriver] unconditionally, so the injected
+// parameter is never nil, and a company or umbrella starter may provide its own
+// Driver bean (its constructor returns StarterRocketMQProducer.) — the
+// instance's ${driver} key decides which one is used. A custom driver is a bean,
+// so it may inject the configuration/beans it needs.
 //
 // CreateProducer returns a STARTED producer that the direction bean keeps
 // private and owns. opts carry the direction identity the caller knows (the

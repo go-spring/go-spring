@@ -103,7 +103,8 @@ func TestRecoverThroughGormStore(t *testing.T) {
 	store := NewStore(newStoreDB(t))
 	ctx := context.Background()
 
-	c := at.NewCoordinator(at.WithStore(store))
+	c := at.NewCoordinator()
+	c.Store = store
 	b := &storeBranch{id: "db1"}
 	c.Enroll(b)
 

@@ -1,7 +1,7 @@
 # starter-mongodb 使用说明 — 参考手册
 
 详细使用参考。概述见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
-（`starter.go`、`config.go`、`client.go`、`run.go`、`driver.go`、`health.go`）与
+（`starter.go`、`config.go`、`client.go`、`run.go`、`driver.go`）与
 可运行示例（[example/](example/)、[example-otel/](example-otel/)、
 [example-cloudnative/](example-cloudnative/)、[example-load/](example-load/)）核实——文中方括号
 为 file:line 抽查点。**MongoDB 语义与 mongo-driver v2 API 属于

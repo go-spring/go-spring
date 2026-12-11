@@ -45,19 +45,20 @@ import (
 )
 
 func init() {
-	// Custom Driver bean overriding the bundled DefaultDriver.
+	// A custom Driver bean, named so each entry can cite it in its ${driver}
+	// key. It sits beside the bundled DefaultDriver rather than replacing it.
 	gs.Provide(func() StarterElasticsearch.Driver {
 		return AnotherESDriver{}
-	}).Caller(1)
+	}).Name("another").Caller(1)
 }
 
 type AnotherESDriver struct {
 	StarterElasticsearch.DefaultDriver
 }
 
-func (d AnotherESDriver) CreateClient(ctx context.Context, c StarterElasticsearch.Config, runtime *governance.Runtime) (*StarterElasticsearch.Client, error) {
+func (d AnotherESDriver) CreateClient(ctx context.Context, name string, c StarterElasticsearch.Config, runtime *governance.Runtime) (*StarterElasticsearch.Client, error) {
 	log.Info(context.Background(), log.TagAppDef, "AnotherESDriver::CreateClient")
-	return d.DefaultDriver.CreateClient(ctx, c, runtime)
+	return d.DefaultDriver.CreateClient(ctx, name, c, runtime)
 }
 
 const indexName = "starter-es-example"
@@ -68,7 +69,7 @@ type Service struct {
 }
 
 func main() {
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)

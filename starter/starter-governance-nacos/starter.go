@@ -177,7 +177,7 @@ func provideNacosSource[T any](r gs.BeanProvider, dataID string, optional bool) 
 	}).
 		Init((*NacosSource[T]).Init).
 		Destroy((*NacosSource[T]).Close).
-		Export(gs.As[source.Source[T]]()).
+		As[source.Source[T]]().
 		Caller(1)
 }
 

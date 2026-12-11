@@ -34,9 +34,10 @@ import (
 
 // Observability contract.
 //
-// A Locker is observed by decorating the interface, so no backend carries
-// instrumentation of its own and a service can switch backend — or use several
-// at once — without changing what gets reported.
+// Every backend's locker is observed through [ObservedLocker], the concrete
+// type the backend starters register, so no backend carries instrumentation of
+// its own and a service can switch backend — or use several at once — without
+// changing what gets reported.
 //
 // Every signal shares one vocabulary, so a metric, a span and a log line always
 // agree:
@@ -152,25 +153,28 @@ func (o *otelObserver) Lost(ctx context.Context, system string) {
 	o.lost.Add(ctx, 1, metric.WithAttributes(attribute.String("system", system)))
 }
 
-// ObserveWith decorates inner with observability, labelled with the backend's
-// system value. A nil observer disables observation.
-func ObserveWith(inner Locker, system string, obs Observer) Locker {
-	return &observedLocker{system: system, inner: inner, obs: obs}
-}
-
-type observedLocker struct {
-	system string
-	inner  Locker
-	obs    Observer
+// ObservedLocker is the concrete, observed locker every lock backend
+// registers as its bean (exported as [Locker] at registration). A backend
+// builds its own raw locker, then returns
+//
+//	&ObservedLocker{Locker: raw, System: "redis", Observer: obs}
+//
+// Its fields are open: Locker is the backend's unobserved locker, System is the
+// backend's name on every signal, and Observer is the metric seam (nil
+// disables the metric; the span and the access log stay).
+type ObservedLocker struct {
+	Locker
+	System   string
+	Observer Observer
 }
 
 // begin opens the span for one lock operation. Span handling is the STANDARD
 // OTel capability, not part of the metric seam.
-func (l *observedLocker) begin(ctx context.Context, op, key string) (context.Context, trace.Span) {
+func (l *ObservedLocker) begin(ctx context.Context, op, key string) (context.Context, trace.Span) {
 	return otel.Tracer(componentName).Start(ctx, op,
 		trace.WithSpanKind(trace.SpanKindClient),
 		trace.WithAttributes(
-			attribute.String("lock.system", l.system),
+			attribute.String("lock.system", l.System),
 			attribute.String("lock.operation", op),
 			attribute.String("lock.key", key),
 		))
@@ -178,14 +182,14 @@ func (l *observedLocker) begin(ctx context.Context, op, key string) (context.Con
 
 // end finishes the operation's span and reports its metric event. A nil
 // observer disables the metric.
-func (l *observedLocker) end(ctx context.Context, span trace.Span, op string, r OperationResult) {
+func (l *ObservedLocker) end(ctx context.Context, span trace.Span, op string, r OperationResult) {
 	span.SetAttributes(attribute.String("status", r.Status))
 	if r.Err != nil {
 		span.SetStatus(codes.Error, r.Err.Error())
 	}
 	span.End()
-	if l.obs != nil {
-		l.obs.Operation(ctx, l.system, op, r)
+	if l.Observer != nil {
+		l.Observer.Operation(ctx, l.System, op, r)
 	}
 }
 
@@ -210,11 +214,11 @@ func statusOf(err error, acquired bool) string {
 // carries the same outcome: an error or a lost lease at Warn, a contended
 // TryAcquire at Info, a plain success at Debug (lock acquisition is frequent and
 // uninteresting until it fails or misses).
-func (l *observedLocker) record(ctx context.Context, op, key, status string, start time.Time, err error) {
+func (l *ObservedLocker) record(ctx context.Context, op, key, status string, start time.Time, err error) {
 	elapsed := time.Since(start)
 	fields := func() []log.Field {
 		return []log.Field{
-			log.String("system", l.system),
+			log.String("system", l.System),
 			log.String("operation", op),
 			log.String("lock.key", key),
 			log.String("status", status),
@@ -231,10 +235,10 @@ func (l *observedLocker) record(ctx context.Context, op, key, status string, sta
 	}
 }
 
-func (l *observedLocker) Acquire(ctx context.Context, key string, opts ...Option) (Lock, error) {
+func (l *ObservedLocker) Acquire(ctx context.Context, key string, opts ...Option) (Lock, error) {
 	ctx, span := l.begin(ctx, "acquire", key)
 	start := time.Now()
-	held, err := l.inner.Acquire(ctx, key, opts...)
+	held, err := l.Locker.Acquire(ctx, key, opts...)
 	status := statusOf(err, err == nil)
 	l.end(ctx, span, "acquire", OperationResult{Status: status, Duration: time.Since(start), Err: err})
 	l.record(ctx, "acquire", key, status, start, err)
@@ -247,10 +251,10 @@ func (l *observedLocker) Acquire(ctx context.Context, key string, opts ...Option
 	return l.observe(ctx, held, key), nil
 }
 
-func (l *observedLocker) TryAcquire(ctx context.Context, key string, opts ...Option) (Lock, bool, error) {
+func (l *ObservedLocker) TryAcquire(ctx context.Context, key string, opts ...Option) (Lock, bool, error) {
 	ctx, span := l.begin(ctx, "try_acquire", key)
 	start := time.Now()
-	held, ok, err := l.inner.TryAcquire(ctx, key, opts...)
+	held, ok, err := l.Locker.TryAcquire(ctx, key, opts...)
 	status := statusOf(err, err == nil && ok)
 	l.end(ctx, span, "try_acquire", OperationResult{Status: status, Duration: time.Since(start), Err: err})
 	l.record(ctx, "try_acquire", key, status, start, err)
@@ -260,13 +264,13 @@ func (l *observedLocker) TryAcquire(ctx context.Context, key string, opts ...Opt
 	return l.observe(ctx, held, key), ok, nil
 }
 
-func (l *observedLocker) Close() error { return l.inner.Close() }
+func (l *ObservedLocker) Close() error { return l.Locker.Close() }
 
 // observe wraps a held lock so its release and its loss are reported through
 // the same system the acquisition was.
-func (l *observedLocker) observe(ctx context.Context, inner Lock, key string) Lock {
-	if l.obs != nil {
-		l.obs.Held(ctx, l.system, 1)
+func (l *ObservedLocker) observe(ctx context.Context, inner Lock, key string) Lock {
+	if l.Observer != nil {
+		l.Observer.Held(ctx, l.System, 1)
 	}
 	// The loss is reported from a goroutine that outlives the call that
 	// acquired the lock, so the caller's context is long done by then. Carry
@@ -293,10 +297,10 @@ func (l *observedLocker) observe(ctx context.Context, inner Lock, key string) Lo
 	return h
 }
 
-// observedLock is the handle [observedLocker] hands back: identical to the
+// observedLock is the handle [ObservedLocker] hands back: identical to the
 // backend's own, with Unlock and the loss of the lease reported as they happen.
 type observedLock struct {
-	locker   *observedLocker
+	locker   *ObservedLocker
 	inner    Lock
 	key      string
 	lost     <-chan struct{}
@@ -318,8 +322,8 @@ func (h *observedLock) Unlock(ctx context.Context) error {
 	// a silent loss. The Swap return halves the held gauge exactly once per
 	// handle — repeated Unlock calls must not under-count it.
 	firstUnlock := !h.released.Swap(true)
-	if firstUnlock && h.locker.obs != nil {
-		h.locker.obs.Held(ctx, h.locker.system, -1)
+	if firstUnlock && h.locker.Observer != nil {
+		h.locker.Observer.Held(ctx, h.locker.System, -1)
 	}
 
 	ctx, span := h.locker.begin(ctx, "unlock", h.key)
@@ -340,7 +344,7 @@ func (h *observedLock) reportLost() {
 
 	fields := func() []log.Field {
 		return []log.Field{
-			log.String("system", h.locker.system),
+			log.String("system", h.locker.System),
 			log.String("lock.key", h.key),
 			log.Float("held_ms", float64(time.Since(h.acquired).Nanoseconds())/1e6),
 		}
@@ -352,9 +356,9 @@ func (h *observedLock) reportLost() {
 		return
 	}
 
-	if h.locker.obs != nil {
-		h.locker.obs.Held(h.ctx, h.locker.system, -1)
-		h.locker.obs.Lost(h.ctx, h.locker.system)
+	if h.locker.Observer != nil {
+		h.locker.Observer.Held(h.ctx, h.locker.System, -1)
+		h.locker.Observer.Lost(h.ctx, h.locker.System)
 	}
 	log.Warn(h.ctx, lockTag, "lock lost while still held", append(fields(),
 		log.String("status", "lost"))...)

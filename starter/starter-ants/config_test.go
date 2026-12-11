@@ -39,8 +39,8 @@ func TestConfigDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BindEach: %v", err)
 	}
-	if got.Driver != "?" {
-		t.Fatalf("Driver = %q, want \"?\"", got.Driver)
+	if got.Driver != "" {
+		t.Fatalf("Driver = %q, want empty", got.Driver)
 	}
 	if got.Size != 256 {
 		t.Fatalf("Size = %d, want 256", got.Size)
@@ -54,9 +54,6 @@ func TestConfigDefaults(t *testing.T) {
 	if got.MaxBlockingTasks != 0 {
 		t.Fatalf("MaxBlockingTasks = %d, want 0", got.MaxBlockingTasks)
 	}
-	if got.ReleaseTimeout != 0 {
-		t.Fatalf("ReleaseTimeout = %v, want 0s", got.ReleaseTimeout)
-	}
 }
 
 func TestConfigExplicitBinding(t *testing.T) {
@@ -68,7 +65,6 @@ func TestConfigExplicitBinding(t *testing.T) {
 		"spring.ants.io.max-blocking-tasks": "32",
 		"spring.ants.io.nonblocking":        "true",
 		"spring.ants.io.disable-purge":      "true",
-		"spring.ants.io.release-timeout":    "3s",
 	}))
 	var got Config
 	if err := conf.BindEach(p, "${spring.ants}", func(_ string, c Config) error {
@@ -85,7 +81,6 @@ func TestConfigExplicitBinding(t *testing.T) {
 		MaxBlockingTasks: 32,
 		Nonblocking:      true,
 		DisablePurge:     true,
-		ReleaseTimeout:   3 * time.Second,
 	}
 	if got != want {
 		t.Fatalf("bound config = %+v, want %+v", got, want)
@@ -107,12 +102,6 @@ func TestConfigValidation(t *testing.T) {
 			name: "negative max-blocking-tasks",
 			props: map[string]string{
 				"spring.ants.bad.max-blocking-tasks": "-1",
-			},
-		},
-		{
-			name: "negative release-timeout",
-			props: map[string]string{
-				"spring.ants.bad.release-timeout": "-500ms",
 			},
 		},
 		{

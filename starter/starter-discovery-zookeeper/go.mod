@@ -1,6 +1,6 @@
 module go-spring.org/starter-discovery-zookeeper
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/go-zookeeper/zk v1.0.4

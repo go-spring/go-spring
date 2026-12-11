@@ -25,7 +25,7 @@ import (
 )
 
 func init() {
-	gs.Provide(&Job{}).Export(gs.As[gs.Runner]())
+	gs.Provide(&Job{}).As[gs.Runner]()
 }
 
 type Job struct{}

@@ -49,7 +49,7 @@ type Consumer struct {
 func main() {
 	// Consumer is not referenced by any other bean, so register it as a root
 	// object and grab the handle to drive the one-shot call from runTest.
-	bean := gs.Provide(&Consumer{}).Export(gs.As[gs.Rooter]())
+	bean := gs.Provide(&Consumer{}).As[gs.Rooter]()
 
 	go func() {
 		time.Sleep(500 * time.Millisecond)

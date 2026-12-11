@@ -36,10 +36,12 @@ func init() {
 		starter.Claims("${spring.s3}", ""),
 		starter.Config[Config](),
 	)
-	// The bundled driver is a DEFAULT bean, not a nil fallback: a company
-	// Driver bean takes precedence (OnMissingBean), so the constructor below
-	// can require one — under gs the Driver is never nil.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Condition(gs.OnMissingBean[Driver]()).Caller(1)
+	// The bundled driver is a DEFAULT bean, not a nil fallback: it is registered
+	// unconditionally, so the ctor below can require one — under gs the Driver is
+	// never nil. Which Driver an instance uses is the config's call: an application
+	// that contributes its own names it in the entry's ${driver} key; nothing is
+	// displaced implicitly.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
 
 	// Register one S3 client per entry under "${spring.s3}". The prefix names
 	// the implementation, so every entry is an instance and no `backend`
@@ -49,15 +51,15 @@ func init() {
 	// registration to the bean for diagnostics.
 	gs.Module(gs.OnProperty("spring.s3"), func(r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.s3}", func(name string, c Config) error {
-			// The wrapper bean owns the resilience executor, so the ctor builds it
-			// from the injected runtime and Destroy tears it down. The
-			// Driver param (index 2) is selected by the entry's ${driver}
-			// key: unset → the single Driver bean (the company's, or the
-			// default registered above); set → that bean name, and naming a
-			// bean that does not exist fails loud.
+			// The wrapper bean owns the resilience executor, so the ctor builds it from
+			// the injected runtime and Destroy tears it down. The Driver param (index 3)
+			// is selected by the entry's ${driver} key: unset → the single Driver bean
+			// (an error when more than one is registered — then name the one to use); set
+			// → that bean name, and naming a bean that does not exist fails loud.
 			r.Provide(newClient,
-				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.TagArg(c.Driver)),
+				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(2, gs.ValueArg(c)),
+				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
 			).Name(name).Destroy((*Client).Destroy).Caller(1)
@@ -66,7 +68,7 @@ func init() {
 			// false.
 			if c.Health {
 				r.Provide(func(w *Client) *health.Indicator {
-					return NewClientHealth(name, w)
+					return &health.Indicator{Name: "s3:" + name, Probe: w.Probe}
 				}, gs.TagArg(name)).Name("s3:" + name).Caller(1)
 			}
 			return nil
@@ -74,16 +76,16 @@ func init() {
 	})
 }
 
-// newClient is the gs entry: it dispatches to the injected Driver — the
-// required assembly Driver bean, which the container always supplies (the
-// bundled DefaultDriver registers under OnMissingBean) — and the driver owns
-// the full assembly. The Driver returns the Client complete: identity and
-// governance are both applied while it is built, so nothing runs after this
-// returns. See the Driver interface doc for the assembly contract and the two
-// customization shapes. When c.Ping is set the endpoint is then probed once
-// at startup (ListBuckets) so that misconfiguration or an unreachable endpoint
-// fails fast rather than on first use; the probe is off by default, so an
-// endpoint that is not up yet does not block startup.
+// newClient is the gs entry: it dispatches to the injected Driver — the required
+// assembly Driver bean, which the container always supplies (the bundled
+// DefaultDriver is registered unconditionally) — and the driver owns the full
+// assembly. The Driver returns the Client complete: identity and governance are
+// both applied while it is built, so nothing runs after this returns. See the
+// Driver interface doc for the assembly contract and the two customization
+// shapes. When c.Ping is set the endpoint is then probed once at startup
+// (ListBuckets) so that misconfiguration or an unreachable endpoint fails fast
+// rather than on first use; the probe is off by default, so an endpoint that is
+// not up yet does not block startup.
 //
 // runtime is the runtime bean — the family's sole spokesperson: the
 // resilience/fault/loadbalance authorities and the pool observer are read from
@@ -91,7 +93,7 @@ func init() {
 // driver, which applies it in the constructor. The resilience manager is
 // required — the container supplies it via the runtime — so a runtime without
 // one fails at construction rather than degrading.
-func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
 	log.Debug(ctx.Context, log.TagAppDef, "creating s3 client", func() []log.Field {
 		return []log.Field{
 			log.String("endpoint", c.Endpoint),
@@ -103,7 +105,7 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.
 	// into the driver, so the client is assembled complete — a custom Driver's
 	// client is governed too, without the Driver having to know where the
 	// beans came from.
-	client, err := d.CreateClient(ctx.Context, c, runtime)
+	client, err := d.CreateClient(ctx.Context, name, c, runtime)
 	if err != nil {
 		log.Error(ctx.Context, log.TagAppDef, err, "s3 create client failed")
 		return nil, errutil.Explain(err, "failed to create s3 client")

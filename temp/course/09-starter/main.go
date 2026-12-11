@@ -65,10 +65,10 @@ func (c *BookController) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func init() {
-	gs.Provide(NewMemoryBookDao).Export(gs.As[domain.BookRepository]())
+	gs.Provide(NewMemoryBookDao).As[domain.BookRepository]()
 	gs.Provide(&FixedPriceClient{}).
 		Condition(gs.OnMissingBean[domain.PriceClient]()).
-		Export(gs.As[domain.PriceClient]())
+		As[domain.PriceClient]()
 	gs.Provide(NewBookService)
 	gs.Provide(&BookController{})
 	gs.Provide(func(c *BookController) *gs.HttpServeMux {

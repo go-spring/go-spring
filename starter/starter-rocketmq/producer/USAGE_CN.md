@@ -17,10 +17,10 @@ import _ "go-spring.org/starter-rocketmq/producer"
   └─ gs.Module(OnProperty("spring.messaging.publisher")) 触发
         └─ conf.BindByBackend("${spring.messaging.publisher}", "rocketmq")
               └─ Provide(newPublisher, IndexArg name/config/driver).Name(name)
-                   .Destroy((*Publisher).Close).Export(As[messaging.Publisher]())
+                   .Destroy((*Publisher).Close).As[messaging.Publisher]()
 
 newPublisher
-  1. 可选 Driver bean——不存在则用内置 DefaultDriver
+  1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
   2. d.CreateProducer：凭据成对检查、producer 选项、NewProducer、Start
   3. ping=true 时执行 common.Probe：在 ping-timeout 内对 name server 做 TCP
      拨号扫描；失败会关掉刚创建的 producer 并让启动失败
@@ -53,7 +53,7 @@ Close（gs destroy）
 | Key | 类型 | 默认 | 行为 |
 |---|---|---|---|
 | `backend` | string | — | **必填**，必须是 `rocketmq`。 |
-| `driver` | string | "" | 可选的 Driver bean 名；空 = 按类型注入唯一 Driver bean。 |
+| `driver` | string | "" | 本条目使用的 Driver bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 |
 | `name-servers` | list | — | **必填**（至少一个）；RocketMQ NameServer 地址列表。 |
 | `instance-name` | string | "" | 客户端实例名；空 = SDK 默认。 |
 | `access-key` / `secret-key` | string | "" | ACL 凭据；必须成对设置或都留空。 |

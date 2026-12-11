@@ -61,7 +61,7 @@ func (c *FixedPriceClient) GetPrice(ctx context.Context, isbn string) (float64, 
 ```go
 gs.Provide(&FixedPriceClient{}).
 	Condition(gs.OnMissingBean[domain.PriceClient]()).
-	Export(gs.As[domain.PriceClient]())
+	As[domain.PriceClient]()
 ```
 
 这行代码的意思是：如果容器里还没有 `domain.PriceClient`，就用这个默认实现。
@@ -107,7 +107,7 @@ starter 的注册代码是这一篇最核心的部分：
 func init() {
 	gs.Provide(NewClient, gs.TagArg("${bookman.price}")).
 		Condition(gs.OnProperty("bookman.price.base-url")).
-		Export(gs.As[domain.PriceClient]()).
+		As[domain.PriceClient]().
 		Destroy(CloseClient)
 }
 ```
@@ -117,7 +117,7 @@ func init() {
 `Condition(gs.OnProperty("bookman.price.base-url"))`
 只有配置了价格服务地址，才创建真实客户端。
 
-`Export(gs.As[domain.PriceClient]())`
+`.As[domain.PriceClient]()`
 把具体类型导出成业务层需要的接口。
 
 `Destroy(CloseClient)`

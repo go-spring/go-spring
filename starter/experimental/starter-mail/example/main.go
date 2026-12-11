@@ -39,7 +39,7 @@ type Service struct {
 
 func main() {
 	// `s` is not referenced by any other bean, so register it as a root object.
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	gs.RunSmoke(func() {
 		time.Sleep(time.Millisecond * 500)

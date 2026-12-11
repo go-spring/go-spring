@@ -432,7 +432,7 @@ func (m *DBMigrator) Run(ctx context.Context) error {
 }
 
 func init() {
-	gs.Provide(&DBMigrator{}).Export(gs.As[gs.Runner]())
+	gs.Provide(&DBMigrator{}).As[gs.Runner]()
 }
 ```
 

@@ -60,7 +60,7 @@ type Demo struct {
 func main() {
     // Export as gs.Rooter so the container creates the bean eagerly (unexported,
     // non-injected beans are not wired in prod runs).
-    gs.Provide(&Demo{}).Export(gs.As[gs.Rooter]())
+    gs.Provide(&Demo{}).As[gs.Rooter]()
     gs.Run()
 }
 ```

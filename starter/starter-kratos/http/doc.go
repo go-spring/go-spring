@@ -14,25 +14,33 @@
  * limitations under the License.
  */
 
-// Package StarterKratosHTTP adapts kratos' HTTP transport server to the
-// Go-Spring server lifecycle: [NewServer] builds the native transport server,
-// applies the application's [ServiceRegister], wraps it in a kratos.App and
-// returns a [Server] that runs the App on the readiness signal and stops it
-// gracefully.
+// Package StarterKratosHTTP registers kratos HTTP servers as Go-Spring starter beans. Each
+// "${spring.kratos-http.<name>}" entry becomes one [Server] bean exported as a
+// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
 //
-// It is a COMPONENT, not a leaf starter: it declares no init(), registers no
-// bean and installs no middleware, logger or registrar, so importing it is
-// inert. The application owns its middleware (through the kratos.Option it
-// passes in or on the transport server inside [ServiceRegister]), service
-// registration and discovery, and exports the server itself:
+// The starter mounts no route and registers no service: assembly is the
+// Driver's job. The bundled [DefaultDriver] is the standard assembly — a bare transport server built from [Config.ServerOptions], served by a kratos.App carrying only the service name —
+// and an application customizes it by providing its own Driver bean:
 //
-//	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.kratos.http.server}"))).
-//		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.kratos.http.server.addr"))
-//
-//	func NewServer(cfg StarterKratosHTTP.Config) (*StarterKratosHTTP.Server, error) {
-//		return StarterKratosHTTP.NewServer(cfg, register)
+//	type apiDriver struct {
+//		StarterKratosHTTP.DefaultDriver
 //	}
 //
-// Do not add middleware or policy here: recovery, tracing, metrics and the
-// like belong to the application that means them.
+//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterKratosHTTP.Config) (*StarterKratosHTTP.Server, error) {
+//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
+//		}
+//		pb.RegisterGreeterHTTPServer(svr.HTTP(), &Greeter{})
+//		return svr, nil
+//	}
+//
+//	func init() {
+//		gs.Provide(func() StarterKratosHTTP.Driver { return apiDriver{} }).Name("apiDriver")
+//	}
+//
+// with spring.kratos-http.<name>.driver=<bean-name> selecting it for that instance.
+//
+// Do not add middleware or policy here: recovery, tracing, metrics, access
+// logs, health and governance belong to the application that means them.
 package StarterKratosHTTP

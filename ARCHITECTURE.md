@@ -344,9 +344,19 @@ collection point answers a real need — legitimate.
   exclude / blacklist / disable-list mechanism; a new starter must gate
   registration on a config key, `init()` must never `Provide` unconditionally,
   and a component that should be on by default needs explicit user sign-off plus
-  an explicit `enabled` switch (the pprof precedent).
-- **A starter that offers a default bean must gate it on `OnMissingBean` /
-  `OnProperty`.**
+  an explicit `enabled` switch (the pprof precedent). The one thing a starter
+  may register unconditionally is a default implementation that a config key
+  selects (the Driver rule below): it is inert until an entry's key resolves
+  to it.
+- **A default bean is either gated on a condition or selected by a config key.**
+  When nothing in the config selects the implementation (an observer, a store),
+  the default steps aside via `OnMissingBean` and is gated by `OnProperty`.
+  When a key already names the implementation, the module registers its default
+  unconditionally and the key decides — the Driver rule (since 2026-12-10):
+  every starter registers its bundled `DefaultDriver`, an empty `${driver}` key
+  means the single Driver bean in the container, and once the application
+  contributes its own an empty key is an ambiguity error naming the candidates.
+  Nothing is displaced implicitly; the application names the bean to use.
 
 ### 6.2 The onion, applied
 
@@ -387,8 +397,10 @@ around this principle (2026-09-06).
 - The invariant that holds at every layer (recursively across framework →
   company umbrella → app): everyone has a default; every default enters through
   a public seam; every default can be explicitly overridden by a higher layer
-  (defaults always yield via `OnMissingBean` and are gated by `OnProperty`; an
-  app's explicit bean/key overrides). Contracts live in the neutral layer;
+  (defaults are gated by `OnProperty` and yield either to a key that names the
+  implementation — the `driver` key — or, where nothing selects the bean, via
+  `OnMissingBean`; an app's explicit bean/key overrides). Contracts live in the
+  neutral layer;
   defaults live in the replaceable layer.
 - In one line: there may be many layers, but each layer does exactly one thing —
   provide a default and leave a seam.
@@ -433,15 +445,18 @@ abstraction layer only where a domain has multiple interchangeable components
   own governance / observability ecosystem (connecting would duplicate or fight
   it)? Check whether its starter exposes the framework's own
   observer / registry / middleware / filter config blocks.
-  - **Every web / RPC framework server is a plain library since 2026-12-08**
-    (gin, echo, hertz, dubbo, kitex, go-zero, trpc, goframe, kratos, grpc,
-    thrift): `NewServer(cfg, register, native options...)` builds a `gs.Server`
-    from `addr` plus the framework's transport knobs and nothing else — no
-    middleware, no tracing/metrics/access-log bridging, no log bridge, no
-    health route, no governance, no registry wiring, no `enabled` toggle. The
-    application exports the server, owns the native handle through the register
-    it passes in, and configures registry/observability with the framework's own
-    options. Only `http-server` still carries the middleware kit.
+  - **Every web / RPC framework server is a multi-instance Driver starter
+    since 2026-12-09** (gin, echo, hertz, dubbo, kitex, go-zero, trpc, goframe,
+    kratos, grpc, thrift): each `spring.<framework>.<name>` entry (or
+    `spring.<framework>-<protocol>.<name>` for the multi-protocol ones) is one
+    `gs.Server` bean assembled by the `Driver` bean its `driver` key names. The
+    bundled `DefaultDriver` builds the native server from `addr` plus the
+    framework's transport knobs and nothing else — no middleware, no
+    tracing/metrics/access-log bridging, no log bridge, no health route, no
+    governance, no registry wiring, no `enabled` toggle. The application's
+    Driver owns the native handle (services, middleware) and configures
+    registry/observability with the framework's own options. Only `http-server`
+    still carries the middleware kit.
   - Do not propose adding governance, registration seams or middleware back to
     these libraries. dubbo's former outbound timeout/retries bridge, `fault`
     filters and consumer wrapper were removed with its client side on

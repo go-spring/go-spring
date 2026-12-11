@@ -1,32 +1,40 @@
 // Package trpcsvr wires a tRPC server into the Go-Spring lifecycle. It
-// exports the gs.Server built by starter-trpc (a plain library that registers
-// nothing) and registers the composed controller on it as the generated
-// service. starter-trpc owns the trpc-go server and its settings (address
-// under ${spring.trpc.server}, see conf/app.properties) and drives startup
-// and graceful shutdown.
+// provides the Driver bean that assembles the "api" instance under
+// ${spring.trpc.api} (see conf/app.properties) and registers the composed
+// controller on it as the generated service; starter-trpc owns the
+// server.Server and drives startup and graceful shutdown.
 package trpcsvr
 
 import (
+	"context"
+
 	"go-spring.org/spring/gs"
 	StarterTRPC "go-spring.org/starter-trpc"
-	"trpc.group/trpc-go/trpc-go/server"
 
 	"GS_PROJECT_MODULE/idl/trpc/pb"
 )
 
 func init() {
-	// The starter is a plain library: it registers nothing. This package
-	// exports the gs.Server itself, gated on the address, and hands the
-	// starter a register function that binds this service's controller to the
-	// server it creates.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.trpc.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.trpc.server.addr"))
+	// The starter registers one server bean per ${spring.trpc.<name>} entry
+	// and no service: this package provides the Driver that assembles the
+	// "api" instance. The Driver is a bean, so it injects this service's
+	// controller itself.
+	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterTRPC.Driver {
+		return trpcDriver{ctrl: ctrl}
+	}).Name("trpcDriver").Caller(1)
 }
 
-// NewServer builds the tRPC server from ${spring.trpc.server} and registers
-// services on it.
-func NewServer(cfg StarterTRPC.Config, ctrl *GS_PROJECT_NAMEController) (*StarterTRPC.Server, error) {
-	return StarterTRPC.NewServer(cfg, func(svr *server.Server) {
-		pb.RegisterGS_PROJECT_NAMEService(svr, ctrl)
-	})
+// trpcDriver adds this service to the standard assembly.
+type trpcDriver struct {
+	StarterTRPC.DefaultDriver
+	ctrl *GS_PROJECT_NAMEController
+}
+
+func (d trpcDriver) CreateServer(ctx context.Context, name string, c StarterTRPC.Config) (*StarterTRPC.Server, error) {
+	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	pb.RegisterGS_PROJECT_NAMEService(svr.TRPC(), d.ctrl)
+	return svr, nil
 }

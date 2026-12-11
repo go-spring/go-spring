@@ -51,19 +51,19 @@ const (
 )
 
 // Config binds one Kubernetes discovery backend under
-// "${spring.discovery.k8s.<name>}". The block key <name> becomes the bean name
-// "k8s.<name>" that a client starter references via its `discovery:` field
-// (e.g. redis `discovery: k8s.main`). The service name passed to Resolve/Watch
+// "${spring.discovery.<name>}" with backend=k8s. The instance name becomes
+// the bean name that a client starter references via its `discovery:` field
+// (e.g. redis `discovery: main`). The service name passed to Resolve/Watch
 // is the Kubernetes Service name; this Config supplies the surrounding context
 // (namespace, port selection, auth) that turns it into live endpoints.
 //
 // This backend contributes a discovery.Discovery only — no registry. The
-// family-wide registration keys (${spring.discovery.service-name} / .addr)
+// family-wide registration keys (${spring.registration.service-name} / .addr)
 // belong to the discovery core and are deliberately not bound here: in a cluster
 // the platform already registers every Pod behind a Service.
 type Config struct {
-	// Enabled turns this named block off without deleting it. Default true;
-	// a disabled block contributes no beans (no resolver, no discovery).
+	// Enabled turns this entry off without deleting it. Default true;
+	// a disabled entry contributes no beans (no resolver, no discovery).
 	Enabled bool `value:"${enabled:=true}"`
 
 	// Mode selects the discovery mechanism: "dns" (default, headless Service
@@ -121,25 +121,31 @@ func (c Config) validate() error {
 	return nil
 }
 
-// newBackend builds the discovery.Discovery backend for the given Config.
-func newBackend(ctx *gs.ContextProvider, c Config, name string, discFactory discovery.ObserverFactory) (discovery.Discovery, error) {
+// newBackend builds the mode implementation for the given Config, with the
+// function that releases its background resources.
+func newBackend(ctx *gs.ContextProvider, c Config, name string, discFactory discovery.ObserverFactory) (discovery.Discovery, func() error, error) {
 	if err := c.validate(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if discFactory == nil {
-		return nil, errutil.Explain(nil, "discovery: observer factory is required")
+		return nil, nil, errutil.Explain(nil, "discovery: observer factory is required")
 	}
 	obs, err := discFactory.New(obsSystem, name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	switch c.Mode {
 	case ModeDNS:
-		return newDNSDiscovery(c, nil, obs), nil
+		d := newDNSDiscovery(c, nil, obs)
+		return d, d.Close, nil
 	case ModeEndpointSlice:
-		return newEndpointSliceDiscovery(c, obs)
+		d, err := newEndpointSliceDiscovery(c, obs)
+		if err != nil {
+			return nil, nil, err
+		}
+		return d, d.Close, nil
 	default:
 		// Unreachable: validate already rejected unknown modes.
-		return nil, errutil.Explain(nil, "discovery-k8s: invalid mode %q", c.Mode)
+		return nil, nil, errutil.Explain(nil, "discovery-k8s: invalid mode %q", c.Mode)
 	}
 }

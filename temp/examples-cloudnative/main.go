@@ -122,7 +122,7 @@ func init() {
 	// named after the label consumers cite, exported as discovery.Discovery.
 	gs.Provide(func() discovery.Discovery { return staticDiscovery }).
 		Name("static").
-		Export(gs.As[discovery.Discovery]())
+		As[discovery.Discovery]()
 
 	// Contribute the health indicator to the actuator. Because the actuator
 	// collects every bean exported as health.Indicator, this is the whole
@@ -132,7 +132,7 @@ func init() {
 
 	// The config bean is a root object so the container creates it eagerly and
 	// binds its Dync field at startup.
-	gs.Provide(&Config{}).Export(gs.As[gs.Rooter]())
+	gs.Provide(&Config{}).As[gs.Rooter]()
 }
 
 var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
@@ -178,7 +178,7 @@ func main() {
 	// container, so the /greeting handler reads the live Dync value, and the
 	// /limited route closes over the guard armed above.
 	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.gin.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.gin.server.addr"))
+		As[gs.Server]().Condition(gs.OnProperty("spring.gin.server.addr"))
 
 	if !*manual {
 		go func() {

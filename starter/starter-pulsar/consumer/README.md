@@ -50,7 +50,7 @@ func (Handler) Handle(ctx context.Context, topic string, m *messaging.Message) e
     return nil
 }
 
-gs.Provide(&Handler{}).Export(gs.As[messaging.Handler]())
+gs.Provide(&Handler{}).As[messaging.Handler]()
 ```
 
 Every configured topic is subscribed under the required `group` as a shared
@@ -64,7 +64,9 @@ handler error nacks, so Pulsar redelivers.
 * **Custom driver**: provide a bean implementing
   `StarterPulsarConsumer.Driver` to take over consumer client assembly
   (`common.Dial` is the shared helper). The bundled `DefaultDriver` is
-  registered only when no such bean exists.
+  registered unconditionally; an entry picks it or a company bean by name via
+  its `driver` key (empty = the single `Driver` bean; once the application
+  registers its own, an empty key is an error — name the bean in `driver`).
 * **Middleware**: an optional `messaging.Middleware` bean is applied around the
   handler.
 * **Health**: each instance registers a readiness/startup indicator (probe =

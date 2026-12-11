@@ -1,9 +1,10 @@
 module go-spring.org/starter-ants
 
-go 1.26.0
+go 1.27
 
 require (
 	github.com/panjf2000/ants/v2 v2.11.3
+	go-spring.org/cloud v0.0.0
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
 	go-spring.org/stdlib v0.1.7
@@ -41,3 +42,5 @@ require (
 	golang.org/x/sys v0.47.0 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
+
+replace go-spring.org/cloud => ../../cloud

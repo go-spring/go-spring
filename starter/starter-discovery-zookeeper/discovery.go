@@ -17,7 +17,7 @@
 // This file is the CONSUMER half of ZooKeeper service discovery: the
 // cloud/discovery Discovery backend serving snapshots of the instances the
 // registry (registry.go) publishes. It is derived from the
-// ${spring.discovery.zookeeper} center (starter.go) under the fixed label
+// ${spring.discovery} center (starter.go) under the fixed label
 // "zookeeper" — there is no separate discovery config block. Freshness is
 // internal: each resolved service gets a background watcher that keeps the
 // cached snapshot current, so Resolve is a cheap read after the first call.

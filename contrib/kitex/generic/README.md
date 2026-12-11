@@ -39,11 +39,10 @@ integration test harnesses, and cross-language bridges.
 
 This is a runnable example, **not** a reusable starter module. The server
 lifecycle lives in the reusable
-[`starter-kitex`](../../../starter/starter-kitex) component, a plain library
-that registers no bean: this application exports the `gs.Server` itself
-(`provider/handler.go`), binds its service through the `ServiceRegister` it
-passes to `NewServer` and installs the etcd registry natively through
-`server.WithRegistry`.
+[`starter-kitex`](../../../starter/starter-kitex) starter: it registers one
+`gs.Server` bean per configured instance, and this application provides the
+`Driver` bean for it (`provider/handler.go`), whose `CreateServer` binds its
+service and installs the etcd registry natively through `server.WithRegistry`.
 
 ## Topology
 
@@ -70,7 +69,7 @@ contrib/kitex/generic/
 ├── idl/echo/...          # Kitex-generated code (used by the PROVIDER only)
 ├── idl/kitex_info.yaml      # metadata for re-generation
 ├── idl/gen-code.sh          # regenerates idl/echo/ from the IDL
-├── provider/handler.go      # EchoServiceImpl; exports the starter-kitex server as gs.Server, sets the etcd registry
+├── provider/handler.go      # EchoServiceImpl; the Driver bean for the starter-kitex gs.Server, sets the etcd registry
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
 ├── consumer/main.go         # NO idl/echo import; JSON generic invocation
 ├── conf/app.properties      # provider config (port :8890, service `echo-generic`)
@@ -90,15 +89,15 @@ spring.http.server.enabled=false
 
 # Bind port 8890 (not 8888 used by thrift/protobuf) so all three subprojects
 # can run side by side. Required: the server bean is gated on the address.
-spring.kitex.server.addr=:8890
+spring.kitex.api.addr=:8890
 
 # Service name registered into etcd; consumer resolves by the same name.
 # `echo-generic` keeps it distinct from the siblings' `echo` in a shared registry.
-spring.kitex.server.name=echo-generic
+spring.kitex.api.name=echo-generic
 
 # Generic invocation still speaks the standard Thrift wire format, so the server
 # needs the same unary-compatible middleware as the thrift sibling.
-spring.kitex.server.compatible-unary-middleware=true
+spring.kitex.api.compatible-unary-middleware=true
 
 # etcd registry address; read by the provider itself and passed to Kitex's
 # server.WithRegistry. Matches docker-compose.yml. Leave empty for a plain
@@ -110,10 +109,10 @@ spring.kitex.provider.registry.etcd=127.0.0.1:2379
 
 `starter-kitex` ships no tracing, metrics or klog bridge: the server it builds
 is bare, and this example no longer configures the three pillars (the former
-`spring.kitex.server.tracing.*` / `spring.kitex.server.metrics.*` keys are
-gone). An application that means them passes the kitex-contrib suites through
-the `server.Option` arguments of `StarterKitex.NewServer`, for example
-`server.WithSuite(tracing.NewServerSuite(...))` from `obs-opentelemetry`.
+`spring.kitex.api.tracing.*` / `spring.kitex.api.metrics.*` keys are
+gone). An application that means them appends the kitex-contrib suites to the
+`server.Option` values its `Driver` adds on top of `Config.ServerOptions()`, for
+example `server.WithSuite(tracing.NewServerSuite(...))` from `obs-opentelemetry`.
 
 The only sink kept is go-spring's root `FileLogger`: the application's own
 go-spring log lines are written as JSON to `logs/provider.log` (create the

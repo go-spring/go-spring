@@ -86,8 +86,9 @@ func (HookingBigCacheDriver) CreateClient(ctx context.Context, name string,
 
 func init() {
 	// One Driver BEAN, so no gs.Module / conf.Bind is needed. Every instance under
-	// ${spring.bigcache} is built through it; the starter falls back to its bundled
-	// DefaultDriver only when no Driver bean is registered.
+	// ${spring.bigcache} names it in its ${driver} key: the starter's bundled
+	// DefaultDriver is registered alongside it and is used only by an entry that
+	// names nothing else — with both present, an empty key is an ambiguity error.
 	gs.Provide(func() StarterBigCache.Driver {
 		return HookingBigCacheDriver{}
 	}).Name("hook").Caller(1)

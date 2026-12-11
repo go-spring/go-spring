@@ -220,6 +220,8 @@ func ProcessBatch(items []Item) error {
 
 - `Go(ctx context.Context, f func(ctx context.Context), mode CancelMode) *Status` — launch a goroutine with panic recovery; `Status.Wait()` joins it
 - `GoValue[T any](ctx context.Context, f GoValueFunc[T], mode CancelMode) *ValueStatus[T]` — same, capturing `(T, error)`; a recovered panic comes back as an error from `Wait()`
+- `Task(ctx context.Context, f func(ctx context.Context), mode CancelMode) (*Status, func())` — the building block behind `Go`: returns the completion handle plus the plain closure to schedule somewhere other than a fresh goroutine (e.g. a goroutine pool)
+- `TaskValue[T any](ctx context.Context, f GoValueFunc[T], mode CancelMode) (*ValueStatus[T], func())` — the `GoValue` counterpart of `Task`
 - `SafeRun(ctx context.Context, f func(ctx context.Context) error) error` — run `f` synchronously, converting a panic into the returned error
 - `ReportPanic(ctx context.Context, recovered any)` — report an already-recovered panic value to `OnPanic` (use at your own recover sites)
 - `OnPanic func(ctx context.Context, info PanicInfo)` — global panic callback; default prints to stdout

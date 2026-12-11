@@ -15,16 +15,17 @@
  */
 
 // Package StarterDiscoveryNacos adapts Nacos as a service registry. Each
-// ${spring.discovery.nacos.<name>} block becomes ONE backend bean named
-// "nacos.<name>" serving both sides of the naming idiom: the write side (a
+// spring.discovery.<name>.backend=nacos entry becomes ONE backend bean named
+// "<name>" serving both sides of the naming idiom: the write side (a
 // discovery.Registry collected by the discovery registration core, which registers
 // this instance once the app is ready and deregisters it on shutdown) and the
 // read side (a discovery.Discovery consumers cite by the bean's name).
-// Blank-import the package and configure one block per Nacos server:
+// Blank-import the package and configure one entry per Nacos server:
 //
-//	spring.discovery.nacos.main.server=127.0.0.1:8848
-//	spring.discovery.service-name=orders
-//	spring.discovery.addr=10.0.0.5:8080
+//	spring.discovery.main.backend=nacos
+//	spring.discovery.main.server=127.0.0.1:8848
+//	spring.registration.service-name=orders
+//	spring.registration.addr=10.0.0.5:8080
 //
 // It exists for VM / bare-metal / hybrid deployments where the platform does
 // not register instances for you. In pure Kubernetes the platform already
@@ -61,26 +62,30 @@ func init() {
 	// Component declares what this starter contributes.
 	starter.Component("discovery-nacos",
 		starter.Kind("discovery"),
-		starter.Claims("${spring.discovery.nacos}", ""),
+		starter.Claims("${spring.discovery}", "nacos"),
 		starter.Config[NacosConfig](),
 	)
-	// One NAMED bean per block under ${spring.discovery.nacos.<name>}: the bean
-	// name "nacos.<name>" is the label a client starter cites to pick this
-	// backend for discovery, and the discovery registration core collects the same
-	// bean (as a discovery.Registry) into the single publication lifecycle.
-	// Blocks across backends never collide (the name carries the backend
-	// type); a duplicate name within one backend fails loudly in the
-	// container.
-	gs.Module(gs.OnProperty("spring.discovery.nacos"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.discovery.nacos}", func(name string, c NacosConfig) error {
+	// One NAMED bean per spring.discovery.<name>.backend=nacos entry: the bean
+	// is named by the instance alone, the label a client starter cites to pick
+	// this backend for discovery, and the discovery registration core collects
+	// the same bean (as a discovery.Registry) into the single publication
+	// lifecycle. conf.BindByBackend binds only the entries whose `backend` is
+	// nacos, so another backend's entry is never validated against this schema;
+	// one name is one entry, so names cannot collide across backends.
+	gs.Module(gs.OnProperty("spring.discovery"), func(r gs.BeanProvider, p flatten.Storage) error {
+		claimed, err := conf.BindByBackend[NacosConfig](p, "${spring.discovery}", "nacos")
+		if err != nil {
+			return err
+		}
+		for name, c := range claimed {
 			if !c.Enabled {
-				return nil
+				continue
 			}
 			r.Provide(newNacosBackend,
 				gs.IndexArg(0, gs.ValueArg(c)),
 				gs.IndexArg(1, gs.ValueArg(name)),
-			).Name("nacos."+name).
-				Export(gs.As[discovery.Discovery](), gs.As[discovery.Registry]()).
+			).Name(name).
+				As[discovery.Discovery]().As[discovery.Registry]().
 				Destroy((*nacosBackend).Close).Caller(1)
 
 			// Contribute a health indicator for this server unless the user
@@ -89,10 +94,10 @@ func init() {
 			if c.Health {
 				r.Provide(func(b *nacosBackend) *health.Indicator {
 					return &health.Indicator{Name: "discovery-nacos:" + name, Probe: b.probe}
-				}, gs.TagArg("nacos."+name)).Name("discovery-nacos:" + name)
+				}, gs.TagArg(name)).Name("discovery-nacos:" + name)
 			}
-			return nil
-		})
+		}
+		return nil
 	})
 }
 
@@ -105,20 +110,20 @@ var (
 // "system" attribute, so one dashboard can compare discovery centers.
 const obsSystem = "nacos"
 
-// nacosBackend is ONE configured discovery center: the
-// ${spring.discovery.nacos.<name>} block made a bean. It owns the single Nacos
+// nacosBackend is ONE configured discovery center: one spring.discovery.<name>
+// entry with backend=nacos, made a bean. It owns the single Nacos
 // naming client for that server (probed at construction, closed by the bean
 // destructor) and serves both halves of the naming idiom through it: the
 // write side (a discovery.Registry collected by the discovery registration core)
 // and the read side (a discovery.Discovery consumers cite by the bean's name
-// "nacos.<name>"; lazy, so an app that never cites it pays nothing for the
-// read half). Both sides resolve within the block's namespace/group/cluster,
+// the instance name; lazy, so an app that never cites it pays nothing for the
+// read half). Both sides resolve within the entry's namespace/group/cluster,
 // so read and write can never diverge.
 type nacosBackend struct {
 	reg  *nacosRegistry
 	disc *nacosDiscovery
 
-	// obs and regObs are this block's two observability layers: the read-side
+	// obs and regObs are this entry's two observability layers: the read-side
 	// sync observer (data plane) and the registration observer (control plane).
 	// They are independent by design and both are closed by the bean destructor.
 	obs    discovery.Observer
@@ -132,7 +137,7 @@ type nacosBackend struct {
 
 // newNacosBackend builds the naming client (probing the server when Ping is
 // set) and both halves. The probe is the fail-fast: a misconfigured or
-// unreachable Nacos fails startup here, once per block; with Ping off (the
+// unreachable Nacos fails startup here, once per entry; with Ping off (the
 // default) construction skips it.
 func newNacosBackend(c NacosConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*nacosBackend, error) {
 	if discFactory == nil {
@@ -173,20 +178,20 @@ func newNacosBackend(c NacosConfig, name string, discFactory discovery.ObserverF
 	}, nil
 }
 
-// probe reports this server's health for the block's health.Indicator: the
+// probe reports this server's health for the entry's health.Indicator: the
 // same [StarterNacos.NamingClient.Probe] the startup check runs, repeated on
 // demand.
 func (b *nacosBackend) probe(ctx context.Context) error {
 	return b.reg.client.Probe(ctx, b.namespace, b.group)
 }
 
-// Close releases the block's client. It is the bean destructor.
+// Close releases the entry's client. It is the bean destructor.
 func (b *nacosBackend) Close() error {
 	if b == nil || b.disc == nil || b.disc.client == nil {
 		return nil
 	}
 	_ = b.disc.client.Close()
-	// Drop this block's gauge callbacks with it: the block owns them, so nothing
+	// Drop this entry's gauge callbacks with it: the entry owns them, so nothing
 	// of it may keep reporting after it is gone.
 	_ = b.obs.Close()
 	_ = b.regObs.Close()
@@ -214,9 +219,9 @@ func (b *nacosBackend) Resolve(ctx context.Context, name string) ([]discovery.En
 	return b.disc.Resolve(ctx, name)
 }
 
-// newNamingClient builds a Nacos naming client for the block's config and,
+// newNamingClient builds a Nacos naming client for the entry's config and,
 // when Ping is set, probes it with a one-service listing. It is the single
-// construction path behind the backend. The shared tls.* block maps onto the
+// construction path behind the backend. The shared tls.* entry maps onto the
 // SDK's TLS option only when enabled, so an untouched config behaves exactly
 // as before.
 func newNamingClient(c NacosConfig) (*StarterNacos.NamingClient, error) {

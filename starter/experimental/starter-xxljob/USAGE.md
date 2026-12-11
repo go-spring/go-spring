@@ -74,7 +74,7 @@ func (s *Service) Init() error {
 }
 
 func main() {
-    gs.Provide(&Service{}).Export(gs.As[gs.Rooter]()).Init((*Service).Init)
+    gs.Provide(&Service{}).As[gs.Rooter]().Init((*Service).Init)
     gs.Run()
 }
 ```
@@ -124,7 +124,7 @@ import starter-xxljob
              ├─ expr validation on Config (app-name != '', admin-addresses
              │  non-empty, port > 0 — BIND-time failure)
              ├─ Provide(newExecutor).Name(<name>).
-             │   Export(gs.As[gs.Server]()).Destroy(...)           [starter.go:32-38]
+             │   .As[gs.Server]().Destroy(...)           [starter.go:32-38]
              └─ if c.Health: Provide(health.Indicator).
                 Name("xxljob:"+<name>)                             [starter.go:40-45]
 gs.Run()

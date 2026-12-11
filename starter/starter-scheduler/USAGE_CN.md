@@ -59,7 +59,7 @@ import (
 // scheduling.NewJob 建成——工作通常是自有 struct 的方法——经 gs.Provide 注册
 // （容器解析构造函数的依赖）。工作、触发器、选项都是 cloud/scheduling 的
 // 类型与本名；只有锁配置（cloud 不知道 bean）用 starter 的链式 setter。
-// 无需 Export：调度器直接收集这个类型的 bean。
+// 无需 .As[T]()：调度器直接收集这个类型的 bean。
 type tickWork struct{}
 
 func (tickWork) Run(context.Context) error { return nil } // fixed-rate
@@ -86,7 +86,7 @@ func main() {
     // 跨副本去重：按 bean 名引用 lock.Locker。生产来自
     // starter-lock-{redis,etcd,consul}；此处用进程内实现顶替。
     ml := lock.NewMemoryLocker()
-    gs.Provide(ml).Name("memory").Export(gs.As[lock.Locker]()).
+    gs.Provide(ml).Name("memory").As[lock.Locker]().
         Destroy(func(l lock.Locker) { _ = ml.Close() })
 
     gs.Run()
@@ -185,7 +185,7 @@ import starter-scheduler
   └─ init: gs.Provide(&Server{}).Name("schedulerServer")
         .Condition(OnProperty("spring.scheduler.enabled").HavingValue("true").MatchIfMissing())
         .Condition(OnBean[Job]())
-        .Export(gs.As[gs.Server]())                                 [starter.go:58-62]
+        .As[gs.Server]()                                 [starter.go:58-62]
 gs.Run()
   ├─ 配置绑定：${spring.scheduler} → Server.Config（无 expr 校验——
   │  见 §2.2 的不对称），另有字段注入：

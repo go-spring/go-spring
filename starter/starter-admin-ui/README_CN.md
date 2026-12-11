@@ -101,7 +101,7 @@ JSON 载荷示例:
       "startup": "UP",
       "components": [{ "name": "mysql:orders", "status": "UP" }],
       "catalog": [{ "name": "lock-redis", "kind": "lock", "claims": ["${spring.lock} (backend=redis)"] }],
-      "go": "go1.26",
+      "go": "go1.27",
       "module": "example.com/orders",
       "version": "v1.2.3",
       "revision": "deadbeef1234567890abcdef",

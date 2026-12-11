@@ -5,10 +5,10 @@
 A [Dubbo-go](https://dubbo.apache.org/en/overview/mannual/golang-sdk/) `GreetService`
 example generated from a **protobuf** IDL via `protoc-gen-go-triple`, then
 wired the Go-Spring way via the reusable **starter-dubbo** library: it
-supplies the `gs.Server` adapter and `gs.Run()` drives the lifecycle; the
-provider builds the server with `StarterDubbo.NewServer`, passing its service
-registration and the registry / metrics / tracing as dubbo-go native options,
-not properties.
+registers one `gs.Server` bean per configured instance and `gs.Run()` drives
+the lifecycle; the provider supplies a `Driver` bean whose `CreateServer`
+registers its services and passes the registry / metrics / tracing as dubbo-go
+native instance options, not properties.
 
 It uses the **Triple** protocol — Dubbo's flagship protobuf-over-HTTP/2
 transport that is wire-compatible with gRPC — and wires in an **etcd registry**
@@ -48,7 +48,7 @@ contrib/dubbo-go/triple/
 ├── idl/greet.pb.go          # protoc-generated messages (DO NOT EDIT)
 ├── idl/greet.triple.go      # Triple-generated stubs (DO NOT EDIT)
 ├── idl/gen-code.sh          # regenerates idl/*.go from the IDL
-├── provider/handler.go      # GreetProvider + NewServer: starter-dubbo server + native registry/metrics/tracing options
+├── provider/handler.go      # GreetProvider + the Driver bean: starter-dubbo server + native registry/metrics/tracing options
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
 ├── provider/conf/app.properties  # provider config (listen address + log file; registry/metrics/tracing are code options)
 ├── consumer/main.go         # builds its own dubbo-go client, discovers the provider via etcd, calls it and asserts, then exits
@@ -85,11 +85,11 @@ regenerates only those files without touching the refactored business code.
 
 | Concern         | Dubbo-go scaffold                          | Go-Spring version                                                              |
 | --------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
-| Startup         | `srv.Serve()` blocks in `main()`           | `StarterDubbo.Server` implements `gs.Server`; `gs.Run()` drives Run/Stop |
-| Handler wiring  | `RegisterGreetServiceHandler(svr, &impl)`  | the application's `ServiceRegister` closure, passed to `StarterDubbo.NewServer` |
-| Server enable   | always on                                  | conditional on `spring.dubbo.server.addr` via `gs.OnProperty`            |
-| Port            | hard-coded default                         | `${spring.dubbo.server.addr}` from `conf/app.properties`                |
-| Registration    | none (direct)                              | `dubbo.WithRegistry(...)` passed to `NewServer` → etcd                   |
+| Startup         | `srv.Serve()` blocks in `main()`           | starter registers one `gs.Server` bean per instance; `gs.Run()` drives Run/Stop |
+| Handler wiring  | `RegisterGreetServiceHandler(svr, &impl)`  | the application's `Driver` bean (`driver` key), which registers the service in `CreateServer` |
+| Server enable   | always on                                  | one `gs.Server` bean per `spring.dubbo.<name>` entry (`driver`, `addr`)   |
+| Port            | hard-coded default                         | `${spring.dubbo.api.addr}` from `conf/app.properties`                |
+| Registration    | none (direct)                              | `dubbo.WithRegistry(...)` appended by the `Driver` → etcd                  |
 | Discovery       | consumer `WithClientURL("host:port")`      | consumer's own `dubbo.NewInstance` + `ins.NewClient`, resolves by interface name from etcd |
 | Shutdown        | process-owned                              | graceful shutdown by Go-Spring (SIGTERM → `Stop()`, deregisters from etcd)     |
 
@@ -131,9 +131,10 @@ are needed. The snippet below is drawn from the provider's file.
 spring.http.server.enabled=false
 
 # The dubbo server only starts when its address is configured.
-spring.dubbo.server.addr=127.0.0.1:20000
-spring.dubbo.server.name=triple-demo
-spring.dubbo.server.protocol=tri
+spring.dubbo.api.driver=providerDriver
+spring.dubbo.api.addr=127.0.0.1:20000
+spring.dubbo.api.name=triple-demo
+spring.dubbo.api.protocol=tri
 ```
 
 Everything else is a dubbo-go native option in code, not a property: the
@@ -249,7 +250,8 @@ is **bind-mounted read-only** into the Promtail container at `/var/log/app`
 the label selectors shown in the manual steps.
 
 No application code talks to Prometheus, OTel, or Loki directly: metrics and
-tracing are dubbo-go instance options in `NewServer` / `NewConsumer`,
+tracing are dubbo-go instance options (appended by the provider's `Driver`,
+passed by the consumer's `NewConsumer`),
 
 ```go
 dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),

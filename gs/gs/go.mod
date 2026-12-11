@@ -1,6 +1,6 @@
 module go-spring.org/gs
 
-go 1.26
+go 1.27
 
 require (
 	github.com/spf13/cobra v1.9.1

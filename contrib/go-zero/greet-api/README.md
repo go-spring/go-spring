@@ -30,10 +30,10 @@ This is the HTTP half of the go-zero examples; the zRPC/gRPC half — same
 
 This is a runnable example, **not** a reusable starter module. The
 `rest.Server` → `gs.Server` adapter is not inlined here; it lives in the
-reusable [`starter-go-zero/rest`](../../../starter/starter-go-zero) component,
-a plain library that registers no bean. This application exports the
-`gs.Server` itself (`provider/handler.go`) and mounts its routes through the
-`HandlerRegister` it passes to `NewServer`.
+reusable [`starter-go-zero/rest`](../../../starter/starter-go-zero) starter,
+which registers one `gs.Server` bean per configured instance. This application
+provides the `Driver` bean for it (`provider/handler.go`): it embeds
+`DefaultDriver` and mounts its routes on `Server.REST()` inside `CreateServer`.
 
 ## Layout
 
@@ -46,10 +46,10 @@ contrib/go-zero/greet-api/
 ├── provider/greethandler.go            # hand-written; parses request, calls Logic bean
 ├── provider/servicecontext.go          # hand-written; injected Logic bean surface
 ├── provider/logic.go                   # hand-written; GreetLogic IoC bean
-├── provider/handler.go                 # exports the rest.Server as gs.Server, mounting routes + Logic
+├── provider/handler.go                 # the Driver bean for the starter's gs.Server, mounting routes + Logic
 ├── provider/main.go                    # gs.Run(); long-lived HTTP server
 ├── consumer/main.go                    # HTTP POST, asserts on response, exits
-├── conf/app.properties                # provider configuration (${spring.go-zero.rest.server})
+├── conf/app.properties                # provider configuration (${spring.go-zero-rest})
 ├── docker-compose.yml                 # observability backends (prometheus/jaeger/loki/promtail)
 ├── docker/                            # prometheus.yml + promtail-config.yml
 └── scripts/smoke-test.sh              # smoke test: build+run provider, run consumer, assert, tear down
@@ -79,11 +79,11 @@ Go-Spring bean rather than a per-request `NewGreetLogic()`.
 
 | Concern         | Stock go-zero REST scaffold                    | Go-Spring version                                                          |
 | --------------- | ---------------------------------------------- | -------------------------------------------------------------------------- |
-| Startup         | `server.Start()` blocks in `main()`            | starter's `RestServer` implements `gs.Server`; `gs.Run()` drives Run/Stop  |
-| Handler wiring  | `handler.RegisterHandlers(server, svcCtx)`     | the app's `NewServer(cfg, *GreetLogic)` mounts `RegisterHandlers`, exported as a `gs.Server` |
+| Startup         | `server.Start()` blocks in `main()`            | starter registers one `gs.Server` bean per instance; `gs.Run()` drives Run/Stop |
+| Handler wiring  | `handler.RegisterHandlers(server, svcCtx)`     | the app's `Driver` (embedding `DefaultDriver`) mounts `RegisterHandlers` on `Server.REST()` |
 | Business logic  | `logic.NewGreetLogic(ctx, svcCtx).Greet(req)`  | `GreetLogic` is a singleton IoC bean; ServiceContext just carries it in    |
-| Server enable   | always on                                      | gated on `addr` via `gs.OnProperty`                                         |
-| Config source   | hard-coded `etc/greet.yaml`                    | `${spring.go-zero.rest.server}` from `conf/app.properties`                 |
+| Server enable   | always on                                      | one `gs.Server` bean per `spring.go-zero-rest.<name>` entry (`driver`, `addr`) |
+| Config source   | hard-coded `etc/greet.yaml`                    | `${spring.go-zero-rest}` from `conf/app.properties`                 |
 | Registration    | none (REST has no discovery)                   | none — see the sibling `greet-rpc` for the etcd story                      |
 | Shutdown        | process-owned                                  | graceful shutdown by Go-Spring (SIGTERM → `Stop()`)                        |
 
@@ -95,21 +95,21 @@ Go-Spring bean rather than a per-request `NewGreetLogic()`.
 spring.http.server.enabled=false
 
 # go-zero rest.Server settings; read by starter-go-zero/rest via the
-# ${spring.go-zero.rest.server} prefix. Addr is required: the server bean is
+# ${spring.go-zero-rest} prefix. Addr is required: the server bean is
 # gated on it.
-spring.go-zero.rest.server.name=greet
-spring.go-zero.rest.server.addr=0.0.0.0:8888
+spring.go-zero-rest.api.name=greet
+spring.go-zero-rest.api.addr=0.0.0.0:8888
 ```
 
 ## Observability
 
 `starter-go-zero/rest` ships no observability and no logx bridge: it builds a
 bare `rest.Server`, and this example no longer configures the three pillars
-(the former `spring.go-zero.rest.server.{tracing,metrics,log}.*` keys are
+(the former `spring.go-zero-rest.{tracing,metrics,log}.*` keys are
 gone). go-zero still wires them natively inside `rest.MustNewServer` via
 `service.ServiceConf.SetUp()` — an application that means them fills the
-`rest.RestConf` (`Telemetry`, `DevServer`, `Log`) through the `configure`
-callback it passes to `NewServer`; nothing is written here.
+`rest.RestConf` (`Telemetry`, `DevServer`, `Log`) in its own `Driver`; nothing
+is written here.
 
 The only sink kept is go-spring's root `FileLogger`: the application's own
 go-spring log lines are written as JSON to `logs/provider.log` (create the

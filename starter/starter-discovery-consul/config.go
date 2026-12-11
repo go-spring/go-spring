@@ -22,12 +22,12 @@ import (
 	StarterConsul "go-spring.org/starter-consul"
 )
 
-// ConsulConfig binds the Consul agent connection under ${spring.discovery.consul}.
-// The connection knobs and their `tls.*` block come from the shared
+// ConsulConfig binds the Consul agent connection under ${spring.discovery}.
+// The connection knobs and their `tls.*` entry come from the shared
 // [StarterConsul.Settings], bound FLAT: the property keys are unchanged.
 type ConsulConfig struct {
-	// Enabled turns this named block off without deleting it. Default true;
-	// a disabled block contributes no beans (no client, no registration,
+	// Enabled turns this entry off without deleting it. Default true;
+	// a disabled entry contributes no beans (no client, no registration,
 	// no discovery, no health indicator).
 	Enabled bool `value:"${enabled:=true}"`
 

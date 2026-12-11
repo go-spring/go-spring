@@ -57,7 +57,7 @@ type Demo struct {
 func main() {
     // Export 为 gs.Rooter，让容器急切创建该 bean（未导出且不被注入的
     // bean 在 prod 运行中不会被装配）。
-    gs.Provide(&Demo{}).Export(gs.As[gs.Rooter]())
+    gs.Provide(&Demo{}).As[gs.Rooter]()
     gs.Run()
 }
 ```

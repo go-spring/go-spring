@@ -1,0 +1,38 @@
+syntax = "proto3";
+
+package trpc.helloworld.stream;
+
+option go_package = "go-spring.org/starter-trpc/example-stream/idl;streampb";
+
+// Numbers is a service with one RPC in each streaming mode.
+service Numbers {
+  // Count is server streaming: the server sends the numbers from 1 to n,
+  // then ends the stream.
+  rpc Count(CountRequest) returns (stream Number);
+
+  // Sum is client streaming: the client sends numbers, closes its side, and
+  // the server answers with their sum.
+  rpc Sum(stream Number) returns (SumResponse);
+
+  // Talk is bidirectional streaming: each line the client sends is echoed
+  // back with the speaker's name attached.
+  rpc Talk(stream Line) returns (stream Line);
+}
+
+message CountRequest {
+  int32 n = 1;
+}
+
+message Number {
+  int32 value = 1;
+}
+
+message SumResponse {
+  int32 sum = 1;
+  int32 count = 2;
+}
+
+message Line {
+  string text = 1;
+  string speaker = 2;
+}

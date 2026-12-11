@@ -104,7 +104,7 @@ import (
 
 func init() {
     gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
-        Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.echo.server.addr"))
+        As[gs.Server]().Condition(gs.OnProperty("spring.echo.server.addr"))
 }
 
 // NewServer 从 ${spring.echo.server} 构造 echo server 并挂载路由。
@@ -190,7 +190,7 @@ gs.Run()
   │     └─ setupMetrics:MeterProvider → otel.SetMeterProvider
   │        ├─ runtime 指标(进程内仅一次)                              [starter.go:204-212]
   │        ├─ prometheus:RegisterStopper("otel-metrics-scrape-server", ...)
-  │        └─ Provide(metric.NewEndpoint).Export(As[endpoint.Endpoint])
+  │        └─ Provide(metric.NewEndpoint).As[endpoint.Endpoint]()
   ├─ bean 构造(gorm client、echo engine、http transport……)
   │     —— 任何读 otel.GetTracerProvider()/GetMeterProvider() 的组件
   │        看到的都是已生效的全局对象

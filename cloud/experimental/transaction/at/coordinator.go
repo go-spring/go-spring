@@ -39,61 +39,51 @@ import (
 // resolved).
 var ErrUnknownTransaction = errors.New("at: unknown global transaction")
 
-// Option configures the in-process [Coordinator] built by [NewCoordinator].
-type Option func(*coordinator)
+// AtCoordinator is the bundled in-process [Coordinator]. It is a concrete type
+// with open fields — set what an instance needs after [NewCoordinator] and
+// export it as [Coordinator] at bean registration. With no Lock it provides no
+// write-write isolation, which is acceptable for single-writer setups and
+// tests; pass one in production.
+type AtCoordinator struct {
+	// Lock is the [GlobalLock] released when a global transaction resolves.
+	Lock GlobalLock
 
-// WithGlobalLock sets the [GlobalLock] released when a global transaction
-// resolves. Without it the coordinator provides no write-write isolation, which
-// is acceptable for single-writer setups and tests; pass one in production.
-func WithGlobalLock(l GlobalLock) Option { return func(c *coordinator) { c.lock = l } }
+	// Retry is applied to each branch's second-phase operation. The zero value
+	// means a single attempt; a non-zero policy is useful because
+	// commit/rollback are expected to eventually succeed.
+	Retry Retry
 
-// WithTraffic sets the process traffic convention used to stamp each branch
-// phase's operation, so a fault rule can target match.traffic.exact. Without it the
-// coordinator uses go-spring's standard binding.
-func WithTraffic(prop traffic.Propagator) Option {
-	return func(c *coordinator) { c.prop = prop }
-}
+	// Prop is the process traffic convention used to stamp each branch phase's
+	// operation, so a fault rule can target match.traffic.exact.
+	Prop traffic.Propagator
 
-// WithRetry sets the [Retry] applied to each branch's second-phase
-// operation. The zero value (default) means a single attempt; a non-zero policy
-// is useful because commit/rollback are expected to eventually succeed.
-func WithRetry(p Retry) Option { return func(c *coordinator) { c.retry = p } }
-
-// WithStore sets the transaction-log [transaction.Store]. When set, the
-// coordinator persists each global transaction's branches and phase-two
-// decision under [transaction.ModeAT], so [Coordinator.Recover] can resolve an
-// in-doubt transaction after a crash. The resource-side undo logs remain the
-// durable record of what to restore; this log records which branches
-// participated and whether commit or rollback was decided.
-func WithStore(s transaction.Store) Option { return func(c *coordinator) { c.store = s } }
-
-// NewCoordinator returns the bundled in-process [Coordinator]. With no options it
-// uses no global lock, which is a valid transparent setup for
-// tests and single-writer development.
-func NewCoordinator(opts ...Option) Coordinator {
-	c := &coordinator{
-		active:   make(map[string][]Branch),
-		enrolled: make(map[string]Branch),
-		prop:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
-	}
-	for _, opt := range opts {
-		opt(c)
-	}
-	return c
-}
-
-type coordinator struct {
-	lock  GlobalLock
-	retry Retry
-	prop  traffic.Propagator
-	store transaction.Store
+	// Store is the transaction-log [transaction.Store]. When set, the
+	// coordinator persists each global transaction's branches and phase-two
+	// decision under [transaction.ModeAT], so [Coordinator.Recover] can resolve
+	// an in-doubt transaction after a crash. The resource-side undo logs remain
+	// the durable record of what to restore; this log records which branches
+	// participated and whether commit or rollback was decided.
+	Store transaction.Store
 
 	mu       sync.Mutex
 	active   map[string][]Branch // xid -> registered branches, in registration order
 	enrolled map[string]Branch   // branch id -> startup-enrolled branch
 }
 
-func (c *coordinator) Begin(ctx context.Context) (context.Context, string) {
+var _ Coordinator = (*AtCoordinator)(nil)
+
+// NewCoordinator returns a [AtCoordinator] with go-spring's standard traffic
+// binding. With no Lock it provides no write-write isolation, which is a valid
+// transparent setup for tests and single-writer development.
+func NewCoordinator() *AtCoordinator {
+	return &AtCoordinator{
+		active:   make(map[string][]Branch),
+		enrolled: make(map[string]Branch),
+		Prop:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
+	}
+}
+
+func (c *AtCoordinator) Begin(ctx context.Context) (context.Context, string) {
 	xid := randutil.Hex(16) // a random 16-byte hex global transaction id
 	c.mu.Lock()
 	c.active[xid] = nil
@@ -102,13 +92,13 @@ func (c *coordinator) Begin(ctx context.Context) (context.Context, string) {
 	return WithXID(ctx, xid), xid
 }
 
-func (c *coordinator) Enroll(b Branch) {
+func (c *AtCoordinator) Enroll(b Branch) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.enrolled[b.ID()] = b
 }
 
-func (c *coordinator) Enrolled() []Branch {
+func (c *AtCoordinator) Enrolled() []Branch {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	ids := make([]string, 0, len(c.enrolled))
@@ -125,7 +115,7 @@ func (c *coordinator) Enrolled() []Branch {
 
 // enrolledByID resolves a log's branch ids against the enrolled resources,
 // returning the found branches in log order and the ids no resource enrolled.
-func (c *coordinator) enrolledByID(ids []string) ([]Branch, []string) {
+func (c *AtCoordinator) enrolledByID(ids []string) ([]Branch, []string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	branches := make([]Branch, 0, len(ids))
@@ -140,7 +130,7 @@ func (c *coordinator) enrolledByID(ids []string) ([]Branch, []string) {
 	return branches, missing
 }
 
-func (c *coordinator) Register(ctx context.Context, xid string, b Branch) error {
+func (c *AtCoordinator) Register(ctx context.Context, xid string, b Branch) error {
 	c.mu.Lock()
 	branches, ok := c.active[xid]
 	if !ok {
@@ -159,7 +149,7 @@ func (c *coordinator) Register(ctx context.Context, xid string, b Branch) error 
 	return nil
 }
 
-func (c *coordinator) Commit(ctx context.Context, xid string) error {
+func (c *AtCoordinator) Commit(ctx context.Context, xid string) error {
 	branches, err := c.take(xid)
 	if err != nil {
 		return err
@@ -184,7 +174,7 @@ func (c *coordinator) Commit(ctx context.Context, xid string) error {
 	return errors.Join(errs...)
 }
 
-func (c *coordinator) Rollback(ctx context.Context, xid string) error {
+func (c *AtCoordinator) Rollback(ctx context.Context, xid string) error {
 	branches, err := c.take(xid)
 	if err != nil {
 		return err
@@ -222,11 +212,11 @@ func (c *coordinator) Rollback(ctx context.Context, xid string) error {
 // names but no resource enrolled is reported and skipped (its undo logs remain
 // for the resource-side scan). Every phase is idempotent, so re-running one is
 // safe. With no Store, Recover is a no-op.
-func (c *coordinator) Recover(ctx context.Context) error {
-	if c.store == nil {
+func (c *AtCoordinator) Recover(ctx context.Context) error {
+	if c.Store == nil {
 		return nil
 	}
-	logs, err := c.store.List(ctx, transaction.ModeAT)
+	logs, err := c.Store.List(ctx, transaction.ModeAT)
 	if err != nil {
 		return errutil.Explain(err, "at recovery: list transaction logs failed")
 	}
@@ -249,7 +239,7 @@ func (c *coordinator) Recover(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-func (c *coordinator) recoverOne(ctx context.Context, xid string, status Status, branches []Branch) error {
+func (c *AtCoordinator) recoverOne(ctx context.Context, xid string, status Status, branches []Branch) error {
 	var errs []error
 	switch status {
 	case StatusCommitting, StatusCommitFailed:
@@ -282,8 +272,8 @@ func (c *coordinator) recoverOne(ctx context.Context, xid string, status Status,
 // persist records the xid's current branches and status. Log write failures are
 // logged, not returned: the in-process coordinator is authoritative while the
 // process lives, and the resource-side undo logs remain the durable record.
-func (c *coordinator) persist(ctx context.Context, xid string, status Status) {
-	if c.store == nil {
+func (c *AtCoordinator) persist(ctx context.Context, xid string, status Status) {
+	if c.Store == nil {
 		return
 	}
 	c.mu.Lock()
@@ -292,8 +282,8 @@ func (c *coordinator) persist(ctx context.Context, xid string, status Status) {
 	c.persistBranches(ctx, xid, status, branches)
 }
 
-func (c *coordinator) persistBranches(ctx context.Context, xid string, status Status, branches []Branch) {
-	if c.store == nil {
+func (c *AtCoordinator) persistBranches(ctx context.Context, xid string, status Status, branches []Branch) {
+	if c.Store == nil {
 		return
 	}
 	done := make([]string, 0, len(branches))
@@ -307,7 +297,7 @@ func (c *coordinator) persistBranches(ctx context.Context, xid string, status St
 		Done:      done,
 		UpdatedAt: time.Now(),
 	}
-	if err := c.store.Save(ctx, entry); err != nil {
+	if err := c.Store.Save(ctx, entry); err != nil {
 		log.Error(ctx, log.TagAppDef, err, "at: persist transaction log failed",
 			log.String("xid", xid), log.String("status", status.String()))
 	}
@@ -316,7 +306,7 @@ func (c *coordinator) persistBranches(ctx context.Context, xid string, status St
 // take removes and returns the branches for xid, erroring if it is unknown. It
 // makes resolution single-shot: a second Commit/Rollback of the same xid finds
 // nothing and reports ErrUnknownTransaction.
-func (c *coordinator) take(xid string) ([]Branch, error) {
+func (c *AtCoordinator) take(xid string) ([]Branch, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	branches, ok := c.active[xid]
@@ -331,20 +321,20 @@ func (c *coordinator) take(xid string) ([]Branch, error) {
 // the transaction has already been resolved and failing the whole operation on a
 // lock-release error would be worse than a stranded lock, which a lock backend's
 // own TTL / monitoring should reclaim.
-func (c *coordinator) release(ctx context.Context, xid string) {
-	if c.lock != nil {
-		_ = c.lock.Release(ctx, xid)
+func (c *AtCoordinator) release(ctx context.Context, xid string) {
+	if c.Lock != nil {
+		_ = c.Lock.Release(ctx, xid)
 	}
 }
 
 // runPhase runs one branch phase under the retry policy and its standard span.
 // The span's end func always fires with the phase's final error so failures are
 // observable.
-func (c *coordinator) runPhase(ctx context.Context, xid string, b Branch, phase Phase,
+func (c *AtCoordinator) runPhase(ctx context.Context, xid string, b Branch, phase Phase,
 	fn func(context.Context, string) error) error {
 
 	ctx, end := transaction.BeginAtSpan(ctx, xid, b.ID(), phase.TxPhase())
-	err := runWithPolicy(ctx, c.prop, c.retry, b.ID(), func(ctx context.Context, _ *chain.Round) error {
+	err := runWithPolicy(ctx, c.Prop, c.Retry, b.ID(), func(ctx context.Context, _ *chain.Round) error {
 		return fn(ctx, xid)
 	})
 	end(err)

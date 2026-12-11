@@ -1,7 +1,7 @@
 # starter-mail Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
-against the starter source (`starter.go`, `config.go`, `observe.go`) and the runnable
+against the starter source (`starter.go`, `config.go`, `client.go`) and the runnable
 [example/](example/) / [example-otel/](example-otel/). **SMTP and message semantics (headers,
 MIME, attachments, auth mechanisms) are [go-mail's documentation](https://github.com/wneessen/go-mail)
 and [RFC 5321](https://www.rfc-editor.org/rfc/rfc5321)** — everything below is go-spring's
@@ -74,7 +74,7 @@ type Service struct {
 }
 
 func init() {
-    gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+    gs.Provide(&Service{}).As[gs.Rooter]()
 }
 
 // SendReport renders the body itself (the starter ships no template engine,

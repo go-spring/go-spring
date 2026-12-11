@@ -20,7 +20,7 @@
 ## 连接配置
 
 能力 starter 匿名嵌入 `Settings`，因此以下键在各自前缀下**平铺**绑定
-（如 `spring.discovery.nacos.main.<key>`）。默认值只在"省略即合法"时设置。
+（如 `spring.discovery.main.<key>`）。默认值只在"省略即合法"时设置。
 
 | 键 | 默认值 | 说明 |
 |---|---|---|

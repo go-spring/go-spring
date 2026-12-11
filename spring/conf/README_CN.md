@@ -280,4 +280,4 @@ conf.Bind(flatten.NewPropertiesStorage(props), &cfg, "${app}") // 所有字段�
 - **config provider 是带生命周期的对象。** 除 `Load` 外实现 `Close`(停 watcher/listener/client 并清缓存)。`Close` 可重复调用,下一次 `Load` 要能**重新武装**(生成代次 ctx、清空 `clients`/`listened` 等 map)。注册控制器对象本身,**绝不**注册 `ctrl.Load` 方法值(丢接收者);纯函数来源用 `provider.ProviderFunc` 包一层(其 `Close` 是 no-op)。
 - **`CloseAll` 由应用运行时在关停时调用一次**(优雅路径在容器关闭前;`gs.Run` / `gs.RunTest` 另有 defer 兜底,覆盖启动失败)。注册表不拥有生命周期、`Close` 后不清空注册表——同一进程可先后跑多个实例(如 `gs.RunTest` 连跑);目录不等于生命周期所有者。
 - **家族配置每个实例一个条目;只有能力型前缀才加 `backend`。** 实现型前缀(`spring.kafka`、`spring.nats`)下是 `spring.<family>.<name>.*` 条目,没有 `backend`——前缀已表达实现——用 `conf.BindEach` 绑定。多个实现共享的能力型前缀(`spring.lock`、`spring.redis`)下,条目的 `backend=<impl>` 认领归属,用 `conf.BindByBackend` 绑定。形状由用户契约决定
-（具体组件类型还是 go-spring 能力接口），与当前实现数量无关。两种形状都没有家族级 `default` 桶和 `instances` 层;条目完整配置,bean 名就是裸 `<name>`。不变式仍成立:用户自选的名字永不与框架 key 同层——家族这一层只有实例条目。子键由框架命名的家族(`spring.discovery.<backend>.<name>`)与单实例家族(`spring.http.server`)键直挂前缀下。
+（具体组件类型还是 go-spring 能力接口），与当前实现数量无关。两种形状都没有家族级 `default` 桶和 `instances` 层;条目完整配置,bean 名就是裸 `<name>`。不变式仍成立:用户自选的名字永不与框架 key 同层——家族这一层只有实例条目。单实例家族(`spring.http.server`)键直挂前缀下。

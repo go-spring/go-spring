@@ -24,7 +24,6 @@ import (
 	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/cloudwego/hertz/pkg/app/server"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -52,16 +51,15 @@ func freeAddr(t *testing.T) string {
 }
 
 // TestServerRunStop drives the lifecycle on a real port: Run serves only after
-// the readiness signal, the RouterRegister's route answers, and Stop drains
+// the readiness signal, the route mounted through Server.Hertz answers, and Stop drains
 // the engine so Run returns nil.
 func TestServerRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer(Config{Addr: addr}, func(h *server.Hertz) {
-		h.GET("/ping", func(_ context.Context, c *app.RequestContext) {
-			c.String(http.StatusOK, "pong")
-		})
-	})
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "ping", Config{Addr: addr})
 	assert.That(t, err).Nil()
+	svr.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
+		c.String(http.StatusOK, "pong")
+	})
 
 	done := make(chan error, 1)
 	go func() { done <- svr.Run(context.Background(), firedSignal{}) }()

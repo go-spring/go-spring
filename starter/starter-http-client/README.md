@@ -119,7 +119,7 @@ and asserts all four outcomes end to end:
 | `spring.http-client.<name>.addr` | — | Direct `host:port`. May be combined with `service-name`, which then stays a pure governance label. |
 | `spring.http-client.<name>.service-name` | — | Logical name resolved through discovery; whenever set it is also the governance service label. |
 | `spring.http-client.<name>.discovery` | — | Registered discovery backend name. Required when `service-name` is set. There is no family-wide fallback. |
-| `spring.http-client.<name>.driver` | `?` | Driver bean for this entry. `?` injects the single Driver bean by type when one is provided (company bean or bundled `DefaultDriver`); a name selects that bean and fails startup if absent. Embed `DefaultDriver` to add auth/metrics around the assembled transport, or replace it entirely with your own `httpx.NewTransport` call. |
+| `spring.http-client.<name>.driver` | — | Names the Driver bean to assemble this entry through. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` (always registered) is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. Embed `DefaultDriver` to add auth/metrics around the assembled transport, or replace it entirely with your own `httpx.NewTransport` call. |
 | `spring.http-client.<name>.tls.enabled` | `false` | Turns the entry's TLS surface on (see the `tls.*` block: cert-file/key-file/ca-file/server-name/insecure-skip-verify). |
 
 Resilience, fault injection and endpoint selection have **no keys here**: they

@@ -28,13 +28,12 @@ import (
 
 // Driver defines how to create one client entry's transport — THE extension
 // point for customizing HTTP client assembly (the same shape starter-redigo
-// uses). It is an OPTIONAL CONTAINER BEAN: a company may provide its own Driver
-// bean (its constructor returns StarterHTTPClient.Driver); when none is
-// present, starter-http-client falls back to the bundled [DefaultDriver] inside
-// transport assembly. Because a custom driver is a bean, it may inject the
-// configuration it needs at wiring time. Every configured entry is assembled
-// through this one Driver; per-entry differences still reach it via the `name`
-// and `c Config` it is called with.
+// uses). It is a CONTAINER BEAN: the starter registers the bundled
+// [DefaultDriver] unconditionally, and a company may provide its own Driver bean
+// (its constructor returns StarterHTTPClient.Driver) — the entry's ${driver} key
+// decides which one assembles it. Because a custom driver is a bean, it may
+// inject the configuration it needs at wiring time. Per-entry differences still
+// reach the driver via the `name` and `c Config` it is called with.
 //
 // The driver owns the FULL assembly and returns the assembled RoundTripper
 // together with the close function that releases its discovery watch and

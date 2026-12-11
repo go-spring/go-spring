@@ -15,13 +15,40 @@
  */
 package StarterKratosWS
 
+import (
+	kws "github.com/tx7do/kratos-transport/transport/websocket"
+)
+
 // Config is the kratos-transport WebSocket server's listen settings, bound
-// from ${spring.kratos.ws.server}. Addr must be explicitly configured; the
+// from ${spring.kratos-ws.<name>}. Addr must be explicitly configured; the
 // server does not start without it. Network empty means the transport's
 // default; Path is the upgrade route.
 type Config struct {
+	// Driver names the [Driver] bean that assembles this instance, selected by bean
+	// name. Empty means the single Driver bean in the container — fine while the
+	// bundled [DefaultDriver] is the only one, an error once the application
+	// contributes its own (then name the one to use). Naming a bean that does not
+	// exist fails construction.
+	Driver string `value:"${driver:=}"`
+
 	Addr    string `value:"${addr}" expr:"$ != ''"`
 	Name    string `value:"${name:=kratos-ws}"`
 	Network string `value:"${network:=}"`
 	Path    string `value:"${path:=/}"`
+}
+
+// ServerOptions maps the bound Config onto kws.ServerOption values. It is how
+// a Driver that REPLACES the standard assembly still honors the entry's
+// config.
+func (c Config) ServerOptions() []kws.ServerOption {
+	opts := []kws.ServerOption{
+		kws.WithPath(c.Path),
+		kws.WithCodec("json"),
+		kws.WithPayloadType(kws.PayloadTypeBinary),
+		kws.WithAddress(c.Addr),
+	}
+	if c.Network != "" {
+		opts = append(opts, kws.WithNetwork(c.Network))
+	}
+	return opts
 }

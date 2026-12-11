@@ -3,7 +3,7 @@
 [English](README.md) | [中文](README_CN.md)
 
 A [GoFrame](https://goframe.org) WebSocket **echo** service booted the
-Go-Spring way. `gs.Run()` drives the lifecycle, the application exports the
+Go-Spring way. `gs.Run()` drives the lifecycle, starter-goframe registers the
 goframe `*ghttp.Server` as a `gs.Server` bean, and the bind address comes from
 `conf/app.properties` instead of `manifest/config/config.yaml`.
 
@@ -39,11 +39,14 @@ same graceful shutdown path — with **only the `/echo` handler swapped** from
 "write a response body" to "upgrade and echo frames".
 
 The server lifecycle is **not** hand-rolled here anymore: it lives in the
-reusable [`starter-goframe/ws`](../../../starter/starter-goframe) component, a
-plain library that registers no bean. This application exports the `gs.Server`
-itself (`provider/handler.go`), supplies the upgrade route through the
-`ServiceRegister` it passes to `NewServer` and installs the etcd registry
-natively before construction.
+reusable [`starter-goframe/ws`](../../../starter/starter-goframe) starter,
+which registers one `gs.Server` bean per configured instance
+(`spring.goframe-ws.api.*`). The application only contributes a `Driver` bean
+(`providerDriver`, `provider/handler.go`, selected by the instance's `driver`
+key): its constructor injects `goframe.provider.registry.etcd` and installs the
+goframe registry (`gsvc.SetRegistry`) before any server is built, and its
+`CreateServer` adds the example's `/echo` route to the starter's standard
+assembly through `Server.WS()`.
 
 ## Topology
 
@@ -66,9 +69,9 @@ natively before construction.
 ```
 contrib/goframe/websocket/
 ├── provider/main.go              # gs.Run(); long-lived, registers into etcd
-├── provider/handler.go           # exports the starter-goframe/ws server as gs.Server, sets the etcd registry; /echo upgrade + frame-echo handler
+├── provider/handler.go           # the providerDriver bean: sets the etcd registry, binds /echo on Server.WS(); upgrade + frame-echo handler
 ├── consumer/main.go              # gsvc.Search → gorilla-websocket dial, asserts on echo, then exits
-├── conf/app.properties           # provider configuration (${spring.goframe.ws.server})
+├── conf/app.properties           # provider configuration (${spring.goframe-ws.api.<name>})
 ├── scripts/gen-code.sh           # documented no-op (WS/HTTP handlers are hand-written)
 ├── docker-compose.yml            # local etcd
 └── scripts/smoke-test.sh         # smoke test: bring up etcd+provider, run consumer, tear down
@@ -97,16 +100,19 @@ ship a wired-up client for).
 # Disable Go-Spring's built-in HTTP server; the goframe *ghttp.Server owns the port.
 spring.http.server.enabled=false
 
+# Driver bean building the instance; providerDriver is provided by provider/handler.go.
+spring.goframe-ws.api.driver=providerDriver
+
 # HTTP bind address for the goframe *ghttp.Server (the /echo route upgrades to WS here).
-spring.goframe.ws.server.addr=:8002
+spring.goframe-ws.api.addr=:8002
 
 # Service name the provider registers under; the consumer resolves this same
 # name from etcd.
-spring.goframe.ws.server.name=goframe.websocket.echo
+spring.goframe-ws.api.name=goframe.websocket.echo
 
 # etcd registry address; matches docker-compose.yml. Leave empty for a plain
 # server clients dial directly.
-spring.goframe.ws.server.registry.etcd=127.0.0.1:2379
+goframe.provider.registry.etcd=127.0.0.1:2379
 ```
 
 ## Run

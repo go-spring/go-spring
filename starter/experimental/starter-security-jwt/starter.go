@@ -52,7 +52,7 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c))).
 				Name(name).
-				Export(gs.As[security.TokenValidator]()).
+				As[security.TokenValidator]().
 				Caller(1)
 			return nil
 		})

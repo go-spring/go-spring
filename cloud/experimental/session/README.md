@@ -157,12 +157,22 @@ gs.Provide(func(store session.SessionStore) *gs.HttpServeMux {
 })
 ```
 
-`starter-session-redis` contributes that `session.SessionStore` per
-`spring.session.redis.<name>` entry (backend=redis). An in-memory store is
-contributed the same way: [example/](example/) defines a local starter in
-[starter.go](example/starter.go) that does it under
-`spring.session.memory.instances.<name>`, so the two backends differ by a
-blank import and a config key, not by handler code.
+Both backends are starters that contribute `session.SessionStore` beans from the
+shared `spring.session` table, each claiming the entries whose `backend` names
+it:
+
+```properties
+spring.session.main.backend=redis     # starter-session-redis
+spring.session.main.client=cache      # the *redis.Client bean (starter-redigo)
+
+spring.session.main.backend=memory    # starter-session-memory
+spring.session.main.clean-interval=1m # optional background sweep
+```
+
+The bean is named by the instance (`main`), so switching an application from
+the in-process store to Redis — or back — is a blank-import swap plus the
+`backend` value and that backend's keys; no handler code changes.
+[example/](example/) runs on `starter-session-memory`.
 
 ### Reclaim expired sessions in a long-running process
 
@@ -170,7 +180,7 @@ blank import and a config key, not by handler code.
 drops it then. A session that expires and is never read again would therefore
 stay in the map for the life of the process — the case a distributed backend
 covers with its key TTL. `Memory.StartCleanup(interval)` adds a background
-sweep for that, with a matching `Stop`. The example's local starter exposes
+sweep for that, with a matching `Stop`. `starter-session-memory` exposes
 the interval as `clean-interval` and stops the sweeper from the bean's
 destroy hook; a non-positive interval (the default) leaves only the lazy path.
 

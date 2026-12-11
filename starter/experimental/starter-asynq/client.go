@@ -18,7 +18,8 @@
 // wrapper bean (enqueue producer) and the Server wrapper bean (worker), plus
 // their Destroy. Both are fully assembled by their constructors — there is no
 // Init hook — and share the Config-derived RedisConnOpt; the server
-// additionally holds the handler registry the app populates before Run.
+// additionally holds the handler registry the app populates before Run. An
+// enqueue's identity is [operation], also here — a declaration only — the signals (span, duration metrics, access log) are emitted by the resilience layer.
 
 package StarterAsynq
 
@@ -32,6 +33,7 @@ import (
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Client is the producer bean: it enqueues tasks into one Asynq queue. It
@@ -165,4 +167,23 @@ func (o *Server) Stop(ctx context.Context) error {
 // Destroy shuts the worker down, draining in-flight tasks (bean destroy path).
 func (o *Server) Destroy() error {
 	return o.Stop(context.Background())
+}
+
+// asynqSystem is the value the family's messaging.system label carries for this
+// backend — the family's shared vocabulary, not a per-file choice.
+const asynqSystem = "asynq"
+
+// accessTag is the static log tag for the Asynq access log. It is registered
+// here, at package init, because a tag must exist before the framework's first
+// property refresh — see [log.RegisterTag].
+var accessTag = log.RegisterAppTag("asynq", "access")
+
+// operation is the semantic identity of one enqueue call. An enqueue is a
+// publish — the task is handed to a broker for a worker to consume later — so
+// the messaging family's vocabulary in [wire] describes it; this starter
+// supplies only the system and the task type.
+func operation(ctx context.Context, prop traffic.Propagator, op, taskType string) chain.Operation {
+	o := chain.MessagingOp(ctx, prop, trace.SpanKindProducer, asynqSystem, op, taskType)
+	o.Observe.Log.Tag = accessTag
+	return o
 }

@@ -108,13 +108,7 @@ func newEnforcer(ctx context.Context, c Config, adapter persist.Adapter, watcher
 		err error
 	)
 
-	log.Debug(ctx, log.TagAppDef, "creating casbin enforcer", func() []log.Field {
-		return []log.Field{
-			log.String("model", c.Model),
-			log.String("adapter", c.Adapter),
-			log.String("watcher", c.Watcher),
-		}
-	})
+	log.Debug(ctx, log.TagAppDef, "creating casbin enforcer", nil)
 
 	// `policy` and `adapter` are mutually exclusive storage selections: the
 	// enforcer must load from exactly one place. Configuring both is almost

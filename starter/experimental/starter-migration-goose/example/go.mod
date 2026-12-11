@@ -1,6 +1,6 @@
 module go-spring.org/starter-migration-goose/example
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/pressly/goose/v3 v3.24.3

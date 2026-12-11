@@ -177,7 +177,7 @@ func provideEtcdSource[T any](r gs.BeanProvider, key string, optional bool) {
 	}).
 		Init((*EtcdSource[T]).Init).
 		Destroy((*EtcdSource[T]).Close).
-		Export(gs.As[source.Source[T]]()).
+		As[source.Source[T]]().
 		Caller(1)
 }
 

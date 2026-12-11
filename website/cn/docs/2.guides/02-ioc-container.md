@@ -345,9 +345,9 @@ type Application struct {
 
 func init() {
 	// 将多个实现注册为 Plugin 类型的 Bean
-	gs.Provide(NewPluginA).Export(gs.As[Plugin]())
-	gs.Provide(NewPluginB).Export(gs.As[Plugin]())
-	gs.Provide(NewPluginC).Export(gs.As[Plugin]())
+	gs.Provide(NewPluginA).As[Plugin]()
+	gs.Provide(NewPluginB).As[Plugin]()
+	gs.Provide(NewPluginC).As[Plugin]()
 }
 ```
 
@@ -1048,7 +1048,7 @@ func (s *UserServiceImpl) Get(id int) (*User, error) {
 
 func init() {
 	// 将 UserServiceImpl 导出为 UserService 接口，供依赖方按接口注入
-	gs.Provide(NewUserServiceImpl).Export(gs.As[UserService]())
+	gs.Provide(NewUserServiceImpl).As[UserService]()
 }
 ```
 
@@ -1709,7 +1709,7 @@ Go-Spring 在实现过程中做出了一系列关键设计决策，这些决策�
 #### 接口分离
 
 无论一个结构体实现了多少接口，Go-Spring 都会将**接口 Bean**与**原始 Bean**视为彼此独立的实体。
-如果希望通过接口进行注入，必须使用 `Export` 方法显式地导出对应接口。
+如果希望通过接口进行注入，必须使用 `As` 方法显式地导出对应接口。
 
 之所以采用这种设计，是因为 Go 语言没有 `implements` 关键字，若依赖自动推导，容易引发意料之外的行为。
 例如，一个结构体可能“恰好”实现了某个接口，但这并非我们的本意，从而导致错误的依赖被注入。
@@ -1738,7 +1738,7 @@ func init() {
 func init() {
 	// 正确方式：显式导出接口
 	// 这样既可以按接口注入，也保留了对具体类型的支持
-	gs.Provide(NewServiceImpl).Export(gs.As[Service]())
+	gs.Provide(NewServiceImpl).As[Service]()
 }
 ```
 
@@ -1813,7 +1813,7 @@ Go-Spring **不支持**在运行时动态获取 Bean（即不提供 `getBean()` 
 此外，在大多数场景下，我们并不一定需要通过接口进行解耦，
 Go 更推荐在合适的范围内直接使用具体类型，以保持代码简洁。
 
-因此，Go-Spring 要求通过 `Export` 显式声明接口实现关系，使依赖关系更加**明确、可控、可读**。
+因此，Go-Spring 要求通过 `.As[T]()` 显式声明接口实现关系，使依赖关系更加**明确、可控、可读**。
 
 ### 3. 支持循环依赖吗？
 

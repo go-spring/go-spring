@@ -34,7 +34,7 @@ demo/
 ```
 module demo
 
-go 1.26
+go 1.27
 
 require (
     go-spring.org/spring               v1.3.4
@@ -61,7 +61,7 @@ import (
 )
 
 func main() {
-    gs.Provide(dao.NewService).Export(gs.As[gs.Rooter]())
+    gs.Provide(dao.NewService).As[gs.Rooter]()
     gs.Run()
 }
 ```
@@ -112,11 +112,12 @@ spring.gorm.cluster.user=root
 spring.gorm.cluster.password=123456
 spring.gorm.cluster.db=test
 spring.gorm.cluster.service-name=mysql-cluster
-spring.gorm.cluster.discovery=etcd.main    # -> the backend bean from ${spring.discovery.etcd.main}
+spring.gorm.cluster.discovery=main    # -> the backend bean from ${spring.discovery.main}
 spring.gorm.cluster.conn-max-lifetime=30m  # pool hygiene only; endpoint switches are per round (see §4.3)
 
 # --- etcd discovery center (shared by registration and discovery) -------------
-spring.discovery.etcd.main.endpoints=127.0.0.1:2379
+spring.discovery.main.backend=etcd
+spring.discovery.main.endpoints=127.0.0.1:2379
 
 # --- actuator (aggregates gorm:mysql:<name> indicators) ------------------------
 spring.actuator.addr=:9370
@@ -281,8 +282,8 @@ Remove `parseTime=true`, run a model with a `time.Time` field → every scan of 
 | Build error `one of addr or service-name must be set` | Neither key configured | Set `addr` or `service-name`. |
 | Startup fails `gorm ping:` | Wrong addr/credentials, or DB down within `ping-timeout` | Fix config or raise `ping-timeout`; this is the fail-fast ping, not a runtime failure. |
 | `unsupported Scan ... []uint8 ... time.Time` | `parse-time` default false | Set `parseTime=true` (+ `loc` if needed). |
-| Discovery client dials the config `addr`, not the discovery backend's endpoints | `service-name` unset — plain-addr path | Set `service-name` (set `discovery` to the backend bean name). |
-| Discovery dial error `no endpoints` / empty set | Backend name mismatch or no live keys | Check the `discovery` key cites the derived backend label (e.g. `etcd`) and `${spring.discovery.etcd}` is configured; check etcd keys under the prefix. |
+| Discovery client dials the config `addr`, not the discovery backend's endpoints | `service-name` unset — plain-addr path | Set `service-name` (set `discovery` to the discovery bean name, i.e. the instance name under `spring.discovery`). |
+| Discovery dial error `no endpoints` / empty set | Instance name mismatch or no live keys | Check the `discovery` key cites a `spring.discovery.<name>` entry (e.g. `main`) whose `backend` is set; check etcd keys under the prefix. |
 | Time values shifted by hours | `loc` unset (UTC default) with `parseTime=true` | Set `loc=Asia/Shanghai` (or your zone). |
 | Connection dies mid-slow-query | `read-timeout` smaller than the query | Raise `read-timeout` or tune the query. |
 | No db.* spans/metrics/access log | starter-otel not imported | Import starter-otel; the observe plugin is always installed, so with providers present every operation declares its identity. |

@@ -1,6 +1,6 @@
 module go-spring.org/starter-mqtt
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/eclipse/paho.golang v0.24.0

@@ -109,7 +109,7 @@ func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore
 	}
 
 	log.Debug(ctx, log.TagAppDef, "creating gorm mysql client", func() []log.Field {
-		return []log.Field{log.String("addr", c.Addr), log.String("service_name", c.ServiceName), log.String("db", c.DB)}
+		return []log.Field{log.String("addr", c.Addr), log.String("db", c.DB)}
 	})
 
 	var tlsCloser func()

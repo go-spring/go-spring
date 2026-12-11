@@ -1,6 +1,6 @@
 module GS_PROJECT_MODULE
 
-go 1.26
+go 1.27
 
 require (
 	github.com/cloudwego/hertz v0.10.3

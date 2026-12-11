@@ -29,16 +29,16 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// Driver builds the Redis connection options for one instance. It is an
-// OPTIONAL CONTAINER BEAN: a company or umbrella starter may provide its own
-// Driver bean (its constructor returns StarterAsynq.Driver); when none is
-// present, starter-asynq falls back to the bundled [DefaultDriver] inside the
-// client/server assembly. A custom driver is a bean, so it may inject the
+// Driver builds the Redis connection options for one instance. It is a CONTAINER
+// BEAN: the starter registers the bundled [DefaultDriver] unconditionally, and a
+// company or umbrella starter may provide its own Driver bean (its constructor
+// returns StarterAsynq.Driver) — the entry's ${driver} key decides which one
+// assembles an instance. A custom driver is a bean, so it may inject the
 // configuration/beans it needs — e.g. company config bound from a properties
 // file at wiring time.
 //
-// At most one Driver bean is expected per process; every instance (its producer
-// Client and, when enabled, worker Server) is built through it, and per-instance
+// Every instance (its producer Client and, when enabled, worker Server) is built
+// through the Driver bean its ${driver} key selects, and per-instance
 // differences are expressed through [Config]. It is the single extension point
 // for customizing the Redis dial (e.g. a sentinel topology the default URI form
 // cannot express).

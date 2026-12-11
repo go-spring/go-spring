@@ -1,6 +1,6 @@
 # starter-milvus 使用说明 — 参考手册
 
-详细使用参考。概述见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码（`starter.go`、`config.go`、`client.go`、`guard.go`、`observe.go`、`health.go`）与可运行的
+详细使用参考。概述见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码（`starter.go`、`config.go`、`client.go`、`guard.go`、`health.go`）与可运行的
 [example/](example/) 核验——下文方括号为 file:line 抽查点。**Milvus 语义与 milvus-sdk-go v2 API 属于
 [Milvus 官方文档](https://milvus.io/docs/install-go.md)
 （[SDK](https://github.com/milvus-io/milvus-sdk-go)）**——本文只写 go-spring 增量。
@@ -12,7 +12,7 @@
 
 **诚实的边界声明**：自逐 RPC 治理守卫落地（guard.go——装在 SDK dial options 上的
 gRPC 客户端拦截器）起，所有 Milvus RPC 都被透明保护（限流/熔断/隔舱/重试/超时 + 故障
-注入），调用点零改动、无 opt-in。starter 只负责**声明**每个 RPC 是什么（`observe.go`：
+注入），调用点零改动、无 opt-in。starter 只负责**声明**每个 RPC 是什么（`guard.go`：
 span 名、`db.client` 指标前缀、`db.system`/`db.operation` 标签、完整方法路径作为
 span/日志 detail），**发射**交给 resilience 层——executor 内唯一能看到整次调用（含重试）
 的位置——因此每次调用都会产出调用级 `db.client.operation.duration` 直方图、尝试级
@@ -151,7 +151,7 @@ import starter-milvus
               ├─ addr 由 expr tag 在绑定期校验非空 [config.go:30]
               ├─ Provide(newClient).Name(<name>).Destroy((*Client).Destroy) [starter.go:40-46]
               └─ Provide health.Indicator，名为 "milvus:<name>"，
-                   TagArg(<name>) 选中对应 *Client，Export(gs.As[health.Indicator]())
+                   TagArg(<name>) 选中对应 *Client，.As[health.Indicator]()
                    [starter.go:49-51]
 
 gs.Run()
@@ -298,6 +298,6 @@ grep "round trip" app.log    # check.sh grep 的 marker（"Milvus round trip OK:
   redigo 拆成 `health.enabled`/`startup-ping` 的那两个旋钮。
 - 无 TLS key——SDK 的 TLS 经地址表达；而且当前不给任何 dial option，用户想配 TLS
   只能 fork `newClient`，starter 内也无文档说明。
-- ~~缺失埋点~~ 已解决：`observe.go` 声明每个 RPC 的身份，resilience 层经守卫拦截器发射
+- ~~缺失埋点~~ 已解决：`guard.go` 声明每个 RPC 的身份，resilience 层经守卫拦截器发射
   `db.client.*` 信号与访问日志。仍开放：Config 上无 TLS/鉴权 `DialOptions` 逃生口——
   应用想加自己的拦截器（鉴权 token、自定义 trace）只能 fork `newClient`。

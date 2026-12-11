@@ -6,10 +6,10 @@ A [Dubbo-go](https://dubbo.apache.org/en/overview/mannual/golang-sdk/)
 `GreetService` example that speaks the **REST** protocol — HTTP/1.1
 transport with per-method (verb, path, param-source) routing served by
 go-restful — wired the Go-Spring way via the reusable **starter-dubbo** library: it
-supplies the `gs.Server` adapter and `gs.Run()` drives the lifecycle; the
-provider builds the server with `StarterDubbo.NewServer`, passing its service
-registration and the registry / metrics / tracing as dubbo-go native options,
-not properties.
+registers one `gs.Server` bean per configured instance and `gs.Run()` drives
+the lifecycle; the provider supplies a `Driver` bean whose `CreateServer`
+registers its services and passes the registry / metrics / tracing as dubbo-go
+native instance options, not properties.
 
 Unlike the Triple sibling in [`../triple`](../triple), REST has no
 protobuf IDL and no code generator; unlike the classic-Dubbo
@@ -51,7 +51,7 @@ This is a runnable example, **not** a reusable starter module.
 contrib/dubbo-go/rest/
 ├── idl/greet.go             # the "IDL": interface name, method name, HTTP verb+path+query constants
 ├── idl/gen-code.sh          # no-op — REST has no IDL codegen
-├── provider/handler.go      # GreetProvider (Go struct) + RestServiceConfig + NewServer (starter-dubbo server + native registry/metrics/tracing options)
+├── provider/handler.go      # GreetProvider (Go struct) + RestServiceConfig + the Driver bean (starter-dubbo server + native registry/metrics/tracing options)
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
 ├── consumer/main.go         # RestServiceConfig registration + builds its own dubbo-go client, discovers, calls, asserts, exits
 ├── provider/conf/app.properties  # provider config (listen address + log file; registry/metrics/tracing are code options)
@@ -90,9 +90,10 @@ struct with the matching method signature and hand-written
 spring.http.server.enabled=false
 
 # The dubbo server only starts when its address is configured.
-spring.dubbo.server.addr=127.0.0.1:20003
-spring.dubbo.server.name=rest-demo
-spring.dubbo.server.protocol=rest
+spring.dubbo.api.driver=providerDriver
+spring.dubbo.api.addr=127.0.0.1:20003
+spring.dubbo.api.name=rest-demo
+spring.dubbo.api.protocol=rest
 ```
 
 Everything else is a dubbo-go native option in code, not a property: the
@@ -188,7 +189,7 @@ macOS/Windows). Metrics are registered lazily, so `dubbo_*` rows only appear
 **(2) Traces — a push model.** dubbo-go's OTel integration
 (`dubbo.WithTracing(trace.WithEnabled(), ...)`) wraps each RPC in a span on the provider side. An
 in-process batch span processor buffers spans and exports them over
-**OTLP/gRPC** to the endpoint in `NewServer` (`127.0.0.1:4317`), which is Jaeger's
+**OTLP/gRPC** to the endpoint in the provider's `Driver` (`127.0.0.1:4317`), which is Jaeger's
 mapped collector port. Here the *application* is the active party — it pushes
 to the collector; Jaeger stores the spans and serves them at the `:16686` UI
 under service `rest-demo`. `mode=always`/`ratio=1.0` samples every span, so
@@ -206,8 +207,8 @@ tracks its read offset in a positions file, tags each line with
 `:3100` HTTP API.
 
 No application code talks to Prometheus, OTel, or Loki directly: metrics and
-tracing are dubbo-go instance options in `NewServer` (and `NewConsumer` on the
-consumer side, metrics on `:9091`),
+tracing are dubbo-go instance options (appended by the provider's `Driver`; the
+consumer passes its own to `NewConsumer`, metrics on `:9091`),
 
 ```go
 dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),

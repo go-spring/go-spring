@@ -29,12 +29,12 @@ import (
 
 // Config defines Elasticsearch client connection configuration.
 type Config struct {
-	// Driver names the [Driver] bean that assembles this instance's client,
-	// selected by bean name. "?" (the default) injects the single Driver bean
-	// by type when one is provided, nil otherwise, and the ctor falls back to
-	// the bundled [DefaultDriver]. Naming a bean that does not exist fails
-	// construction.
-	Driver string `value:"${driver:=?}"`
+	// Driver names the [Driver] bean that assembles this instance's client, selected by
+	// bean name. Empty means the single Driver bean in the container — fine
+	// while the bundled [DefaultDriver] is the only one, an error once the
+	// application contributes its own (then name the one to use). Naming a
+	// bean that does not exist fails construction.
+	Driver string `value:"${driver:=}"`
 
 	// Addresses is the list of Elasticsearch node addresses to connect to,
 	// e.g., "http://127.0.0.1:9200". Multiple addresses can be separated by commas.

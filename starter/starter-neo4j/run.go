@@ -21,6 +21,7 @@
 // and the wrapper types in client.go and result.go route every wrapped call
 // through it. ExecuteQuery[T] lives here too because Go has no generic
 // methods — it is the one governed entry that cannot be a method on Client.
+// Every call's identity is [operation], also here — a declaration only — the signals (span, duration metrics, access log) are emitted by the resilience layer.
 
 package StarterNeo4j
 
@@ -32,6 +33,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
+	"go-spring.org/log"
 )
 
 // OpKind says who retries a call: the governance layer follows the configured
@@ -206,4 +208,22 @@ func ExecuteQuery[T any](
 	return run(ctx, client, InTransaction, "executeQuery", query, func(ctx context.Context) (T, error) {
 		return neo4j.ExecuteQuery(ctx, client.raw, query, parameters, newResultTransformer, settings...)
 	})
+}
+
+// neo4jSystem is the value the family's db.system label carries for this
+// backend — the family's shared vocabulary, not a per-file choice.
+const neo4jSystem = "neo4j"
+
+// accessTag is the static log tag for the neo4j access log. It is registered
+// here, at package init, because a tag must exist before the framework's first
+// property refresh — see [log.RegisterTag].
+var accessTag = log.RegisterAppTag(neo4jSystem, "access")
+
+// operation is the semantic identity of one neo4j operation. op names the
+// operation; summary is the Cypher text. The family's vocabulary lives in
+// [wire]; this starter supplies only what only it knows.
+func operation(ctx context.Context, prop traffic.Propagator, op, summary string) chain.Operation {
+	o := chain.DBOp(ctx, prop, neo4jSystem, op, summary)
+	o.Observe.Log.Tag = accessTag
+	return o
 }

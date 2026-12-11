@@ -95,7 +95,7 @@ GET    /               静态首页
 
 ```go
 func init() {
-	gs.Provide(&TestRunner{}).Export(gs.As[gs.Runner]())
+	gs.Provide(&TestRunner{}).As[gs.Runner]()
 }
 ```
 

@@ -17,8 +17,8 @@ func init() {
 	// the server only materializes when a svc.GS_PROJECT_NAMEService bean exists,
 	// mirroring the dubbo/grpc starters that gate on their generated service
 	// interface.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.kitex.thrift.server}"))).
-		Export(gs.As[gs.Server]()).
+	gs.Provide(NewKitexThriftServer, gs.IndexArg(0, gs.TagArg("${spring.kitex.thrift.server}"))).
+		As[gs.Server]().
 		Condition(gs.OnBean[svc.GS_PROJECT_NAMEService]())
 }
 
@@ -40,9 +40,9 @@ type Server struct {
 	done    chan struct{}
 }
 
-// NewServer creates a Kitex/Thrift Server from ${spring.kitex.thrift.server}
+// NewKitexThriftServer creates a Kitex/Thrift Server from ${spring.kitex.thrift.server}
 // config and the registered svc.GS_PROJECT_NAMEService bean.
-func NewServer(cfg Config, handler svc.GS_PROJECT_NAMEService) *Server {
+func NewKitexThriftServer(cfg Config, handler svc.GS_PROJECT_NAMEService) *Server {
 	return &Server{cfg: cfg, handler: handler, done: make(chan struct{})}
 }
 
@@ -56,7 +56,7 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	// the endpoint middleware chain, backed by s.handler as the service
 	// implementation, e.g.:
 	//   addr, _ := net.ResolveTCPAddr("tcp", s.cfg.Addr)
-	//   svr := gs_project_nameservice.NewServer(s.handler,
+	//   svr := gs_project_nameservice.NewKitexThriftServer(s.handler,
 	//       server.WithServiceAddr(addr),
 	//       server.WithMiddleware(middleware.Chain(
 	//           middleware.Recovery(s.cfg.RecoveryConfig),

@@ -1,0 +1,54 @@
+# The framework file of tRPC-Go, as the upstream documents it: starter-trpc
+# starts it the way trpc.NewServer does, and translates none of it. Keys are
+# documented in trpc-go's docs/user_guide/framework_conf.
+
+global:
+  namespace: Development
+  env_name: starter-trpc-example
+
+server:
+  app: go-spring
+  server: starter-trpc-example
+  # Filters run in this order for every service below. recovery comes from
+  # trpc-filter/recovery, imported by main.go; greeting is registered by the
+  # plugin at the bottom of this file.
+  filter:
+    - recovery
+    - greeting
+  service:
+    - name: trpc.helloworld.greet.GreetService
+      ip: 127.0.0.1
+      port: 8000
+      protocol: trpc
+      timeout: 5000
+    # The process's second service, registered by the same RegisterFunc.
+    - name: trpc.helloworld.greet.EchoService
+      ip: 127.0.0.1
+      port: 8006
+      protocol: trpc
+      timeout: 5000
+  # The admin server: /cmds, /version, /is_healthy, log level, pprof — and the
+  # command the example's RegisterFunc adds.
+  admin:
+    ip: 127.0.0.1
+    port: 11014
+
+# Backends for the generated client stubs: a proxy created with no option
+# finds its target and timeout here, by callee name.
+client:
+  service:
+    - callee: trpc.helloworld.greet.GreetService
+      target: ip://127.0.0.1:8000
+      timeout: 200
+      # A client-side unary filter, registered by name in clientfilter.go.
+      filter: [clientmeta]
+    # gzip on the wire for this backend only.
+    - callee: trpc.helloworld.greet.EchoService
+      target: ip://127.0.0.1:8006
+      timeout: 1000
+      compression: 1
+
+plugins:
+  greeting:
+    default:
+      word: Welcome

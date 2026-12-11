@@ -34,7 +34,7 @@ demo/
 ```
 module demo
 
-go 1.26
+go 1.27
 
 require (
     go-spring.org/spring               v1.3.4
@@ -61,7 +61,7 @@ import (
 )
 
 func main() {
-    gs.Provide(dao.NewService).Export(gs.As[gs.Rooter]())
+    gs.Provide(dao.NewService).As[gs.Rooter]()
     gs.Run()
 }
 ```
@@ -112,11 +112,12 @@ spring.gorm.cluster.user=root
 spring.gorm.cluster.password=123456
 spring.gorm.cluster.db=test
 spring.gorm.cluster.service-name=mysql-cluster
-spring.gorm.cluster.discovery=etcd.main    # -> ${spring.discovery.etcd.main} 块的后端 bean
+spring.gorm.cluster.discovery=main    # -> ${spring.discovery.main} 块的后端 bean
 spring.gorm.cluster.conn-max-lifetime=30m  # 仅连接池卫生；端点切换按轮生效（见 §4.3）
 
 # --- etcd 注册中心（注册与发现共用）---------------------------------------------
-spring.discovery.etcd.main.endpoints=127.0.0.1:2379
+spring.discovery.main.backend=etcd
+spring.discovery.main.endpoints=127.0.0.1:2379
 
 # --- actuator（聚合 gorm:mysql:<name> 指示器）-----------------------------------
 spring.actuator.addr=:9370
@@ -275,8 +276,8 @@ ETCDCTL_API=3 etcdctl del /services/mysql-cluster/b
 | build 报 `one of addr or service-name must be set` | 两个 key 都没配 | 设 `addr` 或 `service-name`。 |
 | 启动失败 `gorm ping:` | addr/凭据错误，或 `ping-timeout` 内 DB 不可达 | 修配置或调大 `ping-timeout`；这是 fail-fast ping，不是运行期故障。 |
 | `unsupported Scan ... []uint8 ... time.Time` | `parse-time` 默认 false | 设 `parseTime=true`（需要时加 `loc`）。 |
-| 发现型 client 拨的是配置 `addr` 而非注册中心端点 | 未设 `service-name`——走了直连路径 | 设 `service-name`（把 `discovery` 设为后端 bean 名）。 |
-| 发现拨号报 `no endpoints` / 端点集为空 | 后端名不匹配或无存活 key | 检查 `discovery` key 引用的是派生后端标签（如 `etcd`）且已配置 `${spring.discovery.etcd}`；检查前缀下 etcd key。 |
+| 发现型 client 拨的是配置 `addr` 而非注册中心端点 | 未设 `service-name`——走了直连路径 | 设 `service-name`（把 `discovery` 设为 discovery bean 名，即 `spring.discovery` 下的实例名）。 |
+| 发现拨号报 `no endpoints` / 端点集为空 | 实例名不匹配或无存活 key | 检查 `discovery` key 引用的是已设 `backend` 的 `spring.discovery.<name>` 条目（如 `main`）；检查前缀下 etcd key。 |
 | 时间值差了几个小时 | `parseTime=true` 但 `loc` 未设（默认 UTC） | 设 `loc=Asia/Shanghai`（或你的时区）。 |
 | 慢查询中途连接断开 | `read-timeout` 小于查询耗时 | 调大 `read-timeout` 或优化查询。 |
 | 每查询无 db.* span/指标/访问日志 | 未引入 starter-otel | 引入 starter-otel；observe 插件始终安装，provider 就绪时每个操作都会声明自己的身份。 |

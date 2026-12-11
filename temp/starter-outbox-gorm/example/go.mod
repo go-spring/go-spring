@@ -1,6 +1,6 @@
 module go-spring.org/starter-outbox-gorm/example
 
-go 1.26.1
+go 1.27
 
 require (
 	go-spring.org/log v0.1.4

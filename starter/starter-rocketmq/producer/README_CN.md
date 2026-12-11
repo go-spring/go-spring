@@ -58,8 +58,9 @@ user properties。
 * **多实例**：`spring.messaging.publisher` 下每个条目都是独立配置的 bean，
   按名注入即可访问不同集群。
 * **自定义 driver**：提供实现 `StarterRocketMQProducer.Driver` 的 bean 接管
-  生产者装配（共享基座是 `DefaultDriver.DialProducer`）；只有不存在该 bean
-  时才注册内置 `DefaultDriver`。
+  生产者装配（共享基座是 `DefaultDriver.DialProducer`）；内置 `DefaultDriver` 无条件注册；条目通过 `driver` key 按名选它或公司
+  bean（留空 = 容器中唯一的 `Driver` bean；应用自己注册了 `Driver` 后留空
+  即报错，须在 `driver` 里写明用哪个）。
 * **链路定制**：`(*Publisher).SetPublishWrapper` 在装配期给发布链加一层。
 * **健康检查**：每个实例默认注册 readiness/startup indicator（探针为
   `(*Publisher).Ping`），可用 `health=false` 关闭。

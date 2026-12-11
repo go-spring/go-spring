@@ -1,6 +1,6 @@
 module go-spring.org/spring
 
-go 1.26
+go 1.27
 
 require (
 	github.com/expr-lang/expr v1.17.8

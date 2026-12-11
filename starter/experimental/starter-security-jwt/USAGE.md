@@ -189,7 +189,7 @@ curl -i :9370/healthz                                # actuator liveness
 ```
 import starter-security-jwt
   └─ gs.Module(OnProperty("spring.security.jwt"))        [starter.go]
-       → per sub-key: Provide(newAuthenticator).Name(name).Export(As[security.TokenValidator])
+       → per sub-key: Provide(newAuthenticator).Name(name).As[security.TokenValidator]()
 gs.Run()
   ├─ bind: each sub-key -> Config (value tags)
   ├─ newAuthenticator (jwt.go:57-103), per source — all fail fast:

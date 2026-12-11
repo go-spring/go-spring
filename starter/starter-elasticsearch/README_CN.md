@@ -95,7 +95,9 @@ res, err := s.ES.Search(s.ES.Search.WithIndex("index"), s.ES.Search.WithBody(que
   三者都留空则启动失败，因为探针无处可去。
 * **v8 客户端没有 `Close`。** 它的 transport 复用空闲 `net/http` 连接，因此 destroy 回调刻意是空实现——
   与其他 client starter 的生命周期对称，而非疏漏。
-* **自定义 `Driver` 是进程级的。** Driver 是服务所有实例的单个容器 bean，因此自定义 driver 应委托
+* **自定义 `Driver` 按名逐实例选用。** starter 始终注册内置 `DefaultDriver`；`driver` 留空表示容器中
+  唯一的 `Driver` bean，因此应用自己注册了 `Driver` 后须给 bean 起名，并在每个经它构建的实例上设置
+  `spring.elasticsearch.<name>.driver`——留空即启动歧义报错。自定义 driver 应委托
   内置 `DefaultDriver` 以保留按实例行为。transport 包装（如 APM/OTel transport）归 driver 的
   `CreateClient`；基础 transport 保持纯 `net/http`，因此从不引入 `starter-otel` 的应用零负担。
 

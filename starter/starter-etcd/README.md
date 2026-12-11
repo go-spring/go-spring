@@ -23,7 +23,7 @@ It is a *component* starter, not a leaf one:
 ## Connection settings
 
 A capability starter embeds `Settings` anonymously, so these keys bind **flat**
-under its own prefix (e.g. `spring.discovery.etcd.main.<key>`). Defaults exist
+under its own prefix (e.g. `spring.discovery.main.<key>`). Defaults exist
 only where omitting the key is a valid configuration.
 
 | Key | Default | Description |

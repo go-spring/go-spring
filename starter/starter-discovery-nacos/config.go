@@ -19,16 +19,16 @@ package StarterDiscoveryNacos
 import StarterNacos "go-spring.org/starter-nacos"
 
 // NacosConfig binds the Nacos naming-server connection under
-// ${spring.discovery.nacos}. The connection knobs and their `tls.*` block come
+// ${spring.discovery}. The connection knobs and their `tls.*` entry come
 // from the shared [StarterNacos.Settings], bound FLAT: the property keys are
 // unchanged.
 type NacosConfig struct {
-	// Enabled turns this named block off without deleting it. Default true;
-	// a disabled block contributes no beans (no client, no registration,
+	// Enabled turns this entry off without deleting it. Default true;
+	// a disabled entry contributes no beans (no client, no registration,
 	// no discovery, no health indicator).
 	Enabled bool `value:"${enabled:=true}"`
 
-	// Settings carries the shared connection block (server list / namespace /
+	// Settings carries the shared connection entry (server list / namespace /
 	// credentials / timeout / server options / SDK files / tls.*), bound flat
 	// beside the capability's own keys.
 	StarterNacos.Settings
@@ -43,7 +43,7 @@ type NacosConfig struct {
 	// Ping enables the startup connectivity probe: when true the constructor
 	// probes the cluster once and fails startup if it is unreachable, surfacing
 	// misconfiguration early. Default is false: a cluster that is not up yet
-	// must not block the application from starting; connectivity problems
+	// must not entry the application from starting; connectivity problems
 	// surface on first use instead. Set true to restore fail-fast behaviour.
 	//
 	// The SDK takes no ctx, so the probe's budget is the SDK's own call
@@ -51,7 +51,7 @@ type NacosConfig struct {
 	Ping bool `value:"${ping:=false}"`
 
 	// Health controls whether the starter contributes a health.Indicator bean
-	// for this block (readiness/startup probes via starter-actuator). On by
+	// for this entry (readiness/startup probes via starter-actuator). On by
 	// default; set false to keep it out of the aggregated health report.
 	Health bool `value:"${health:=true}"`
 }

@@ -5,7 +5,7 @@ starter-redigo 的唯一示例：客户端自身的功能，加上每个 starter
 ## 功能验证
 
 - **Redigo**：字符串（SET/GET）、计数器（INCR）、过期（EXPIRE/TTL）、分块 pipeline（`max-batch-size=2` → 2+2+1 次写入）
-- **定制化**：自定义 `Driver` bean 覆盖内置实现，并从配置文件注入输入（`driver.go`）；一个实例通过 discovery 后端寻址（`discovery.go`）
+- **定制化**：自定义 `Driver` bean 以 `another` 之名与内置 `DefaultDriver` 并存注册，两个实例都用 `driver=another` 选用它，并从配置文件注入输入（`driver.go`）；一个实例通过 discovery 后端寻址（`discovery.go`）
 - **治理**：`conf/ratelimit.properties` 中的限流规则把 `cache` 实例的 `INCR` 限制为 5/s；突发请求部分被 `ErrRateLimited` 拒绝，其他命令不受影响（`governance.go`）
 - **健康**：连接池的 `health.Indicator` 由 starter-actuator 汇聚到 `:9370`（`/readyz`、`/health`）
 - **可观测**：OTel 常开。默认 profile 不导出；`otel` profile 把 trace 导出到 Jaeger，并在 `:9370` 提供 Prometheus `/metrics`

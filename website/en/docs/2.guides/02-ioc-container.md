@@ -344,9 +344,9 @@ type Application struct {
 
 func init() {
 	// Register multiple implementations as Beans of type Plugin.
-	gs.Provide(NewPluginA).Export(gs.As[Plugin]())
-	gs.Provide(NewPluginB).Export(gs.As[Plugin]())
-	gs.Provide(NewPluginC).Export(gs.As[Plugin]())
+	gs.Provide(NewPluginA).As[Plugin]()
+	gs.Provide(NewPluginB).As[Plugin]()
+	gs.Provide(NewPluginC).As[Plugin]()
 }
 ```
 
@@ -1046,7 +1046,7 @@ func (s *UserServiceImpl) Get(id int) (*User, error) {
 
 func init() {
 	// Export UserServiceImpl as the UserService interface for dependents to inject by interface.
-	gs.Provide(NewUserServiceImpl).Export(gs.As[UserService]())
+	gs.Provide(NewUserServiceImpl).As[UserService]()
 }
 ```
 
@@ -1706,7 +1706,7 @@ Deeply understanding these design ideas helps us use Go-Spring more efficiently 
 #### Interface Separation
 
 No matter how many interfaces a struct implements, Go-Spring treats **interface Beans** and **original Beans** as independent entities.
-If you want to inject through an interface, you must explicitly export the corresponding interface by using the `Export` method.
+If you want to inject through an interface, you must explicitly export the corresponding interface by using the `As` method.
 
 This design is adopted because Go does not have an `implements` keyword. If dependencies were inferred automatically, unexpected behavior could easily occur.
 For example, a struct may "happen to" implement an interface, but that may not be our intention, resulting in the wrong dependency being injected.
@@ -1735,7 +1735,7 @@ func init() {
 func init() {
 	// Correct approach: explicitly export the interface.
 	// This allows injection by interface while retaining support for the concrete type.
-	gs.Provide(NewServiceImpl).Export(gs.As[Service]())
+	gs.Provide(NewServiceImpl).As[Service]()
 }
 ```
 
@@ -1810,7 +1810,7 @@ This means that if dependencies were inferred automatically, a struct that "happ
 In addition, in most scenarios, you may not necessarily need to decouple through interfaces.
 Go more strongly recommends using concrete types directly within an appropriate scope to keep code concise.
 
-Therefore, Go-Spring requires `Export` to explicitly declare interface implementation relationships, making dependencies more **explicit, controllable, and readable**.
+Therefore, Go-Spring requires `.As[T]()` to explicitly declare interface implementation relationships, making dependencies more **explicit, controllable, and readable**.
 
 ### 3. Are circular dependencies supported?
 

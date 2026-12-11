@@ -35,11 +35,11 @@ them in lockstep: any center failing to register fails startup (split consumer
 views are worse than a failed start); deregistration is idempotent per center;
 `UpdateWeight` keeps an instance discoverable while it drains. `discoveryServer`
 is the one `gs.Server` bean and is activated only when
-`${spring.discovery.service-name}` is set — set means "publish this process",
+`${spring.registration.service-name}` is set — set means "publish this process",
 unset means a pure consumer.
 
-The instance identity (`Instance`, keys under `${spring.discovery}.*`), the
-naming-center blocks (`${spring.discovery.<backend>.<name>}.*`) and the
+The instance identity (`Instance`, keys under `${spring.registration}.*`), the
+naming-center entries (`${spring.discovery.<name>.*`, claimed by `backend`) and the
 consumer-side citation rules are documented in the
 [discovery README](../../../discovery/README.md) under "Configuration".
 

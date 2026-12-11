@@ -240,22 +240,23 @@ gs.Run()
 ### 2.4 扩展点:driver bean(driver.go)
 
 传输装配由 `Driver`(接口,driver.go)负责。每条配置项都经其自身选择的 Driver 装配(在
-`assembleTransport` 内解析)。Driver 是**可选容器 bean**,其构造函数返回
-`StarterHTTPClient.Driver`;未提供时 starter 回退到内置的 `DefaultDriver`(标准
-starter-http-client/httpx 装配)。选择按条目解析:
-`spring.http-client.<name>.driver = <bean 名>` 指定该实例的 Driver bean;`?`(默认)表示存在时
-按类型注入唯一 Driver bean。没有家族级回退。指定的 bean 不存在则启动失败;因此不同实例可以走
-不同 driver:
+`assembleTransport` 内解析)。starter 无条件把内置的 `DefaultDriver`(标准
+starter-http-client/httpx 装配)注册为容器 bean——它不是可选 bean,也不存在"回退到它"一说。
+选择按条目解析:`spring.http-client.<name>.driver = <bean 名>` 指定该实例的 Driver bean;
+默认留空表示容器中**唯一**的 `Driver` bean,仅当只有内置 `DefaultDriver` 时成立。应用自己
+注册了 `Driver` 后留空即启动歧义报错(`found 2 beans for tag "" ...`):容器不会替用户挑一个,
+须写明用哪个 bean。指定的 bean 不存在同样启动失败。模块注册实现,配置选用哪个——因此不同
+实例可以走不同 driver:
 
 ```go
 func init() {
     gs.Provide(func() StarterHTTPClient.Driver {
         return authDriver{}   // 嵌 DefaultDriver + 包 RoundTripper 以"增强",或自建 httpx.NewTransport 以"整体替换"
-    })
+    }).Name("auth")            // 再在每个经它装配的条目上写 spring.http-client.<name>.driver=auth
 }
 ```
 
-- **增强默认**:override 嵌 `DefaultDriver`(其内委托 `httpx.NewTransport`),包裹返回的
+- **增强默认**:自定义 driver 嵌 `DefaultDriver`(其内委托 `httpx.NewTransport`),包裹返回的
   `RoundTripper`——加 auth header、自定义 metric、请求过滤。
 - **整体替换**:完全自建 transport——如带自定义 `Base` 的 `httpx.NewTransport`(代理、
   连接池调优)。返回的 teardown 归你管。
@@ -269,7 +270,7 @@ func init() {
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
-| `driver` | string | `?` | Driver bean 名。`?` 表示存在时按类型注入（公司 `Driver` 或内置 `DefaultDriver`）；写名字则注入该 bean，不存在则启动失败。 | bean 名未知 → 启动报错。 |
+| `driver` | string | "" | 按名指定装配该实例的 Driver bean。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | bean 名未知 → 启动报错。存在多个 `Driver` bean 而留空 → 启动歧义报错（`found 2 beans for tag "" and type ...`）。 |
 | `addr` | string | "" | 直连模式:`fixedHostTransport` 把每个请求钉到该 host:port。可与 `service-name` 同配,此时 service-name 只是纯治理 label(不触发发现)。 | 都不配 → 快速失败 "one of addr or service-name is required"。 |
 | `service-name` | string | "" | 发现模式:经指定后端解析的逻辑名;只要设置了就同时是治理 service label(发现与直连模式皆是)。配了 `addr` 时它不是发现目标。 | 都不配 → 快速失败;只配 service-name 不配 `addr`/`discovery` → 快速失败。 |
 | `discovery` | string | "" | 发现后端 bean 名(bean 名=标签，由 discovery starter 注册)。条目直接指名后端，没有家族级回退。`service-name` 未配 `addr` 时必填(config.go validate)。 | 缺失 → 快速失败。名字未知 → 装配期报错并列出已注册 bean(starter.go newRoute)。 |

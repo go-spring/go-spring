@@ -88,13 +88,30 @@ component shape (§1) — no `init()`, no bean, no middleware, no registry wirin
 `addr` plus the framework's transport knobs (timeouts, TLS, protocol); the
 application exports it
 (`gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.<x>.server}"))).
-Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.<x>.server.addr"))`)
+.As[gs.Server]().Condition(gs.OnProperty("spring.<x>.server.addr"))`)
 and owns the whole engine inside the register — recovery, tracing, request IDs,
 CORS, health routes and governance are the application's. The bullets below
 about engine configuration, `Health` and `Enabled` therefore do not apply to
 them. Registry, tracing, metrics and recovery are the application's, added with
 the framework's own options. Do not grow middleware or policy back into these
 libraries.
+
+`gin`, `echo` and `hertz` left that shape on 2026-12-09 for the multi-instance
+Driver model (§2.2): each `spring.<framework>.<name>` entry is one `gs.Server`
+bean assembled by the `Driver` bean its `driver` key names (`spring.<framework>.<name>.driver`).
+The starter still mounts no routes and no middleware — the Driver does — and
+the three share no abstraction: one starter, one key family, one Driver each.
+
+The single-protocol RPC servers followed the same day: `grpc-server`, `thrift`,
+`trpc`, `kitex` and `dubbo` are multi-instance Driver starters too
+(`spring.<framework>.<name>`), their `ServiceRegister` replaced by the Driver.
+The multi-protocol frameworks followed as well, one flat key family per
+protocol (2026-12-09): `spring.go-zero-rest.<name>`, `spring.go-zero-zrpc.<name>`,
+`spring.goframe-{grpc,http,tcp,ws}.<name>`, `spring.kratos-{grpc,http,ws}.<name>`.
+The sub-packages share a module but nothing else: each declares its own
+component (e.g. `kratos-ws`, which is also its Kind) and its own Driver, the
+same shape as `gin`. No framework-server library is left: every one is a
+multi-instance Driver starter.
 
 - **Each server binds its own port, and the port must be explicitly configured.** A server starter reads a distinct address from its own `Config` (e.g. `${spring.grpc.server}` → `addr`). No default value is set — the `addr` tag is written as `value:"${addr}"` without `:=`. The port configuration itself is the server bean's startup gate: the bean is only created when `OnProperty` detects the address is configured (`Condition(gs.OnProperty("spring.<x>.server.addr"))`). Two server starters in one process must not share a port; the application assigns non-conflicting addresses. Contributor starters (§2.3) deliberately do *not* open a port — they mount onto a server the app already runs. The pprof server is the exception and uses a unified default port `:9981`.
 - **Listen early, serve on the ready signal.** `Run(ctx, sig)` binds the
@@ -192,8 +209,8 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   (`spring.redis` → `spring.redis.<name>.client=redigo`), so introduce the
   abstraction before users depend on the concrete prefix.
 
-  **Concrete-component-prefixed family** (`spring.redis`, `spring.kafka`,
-  `spring.session.redis`, ...): the prefix already names
+  **Concrete-component-prefixed family** (`spring.kafka`, `spring.nats`, ...):
+  the prefix already names
   the implementation, so `backend` would only repeat it.
 
   ```
@@ -234,9 +251,13 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
     level holds only user-chosen instance names, so any name stays legal.
   - **A `driver` key is a bean name, not an implementation selector.** It
     selects a `Driver` bean by name and is bound as an ordinary Config field
-    (`${driver:=?}` / `${driver:=}`); empty means the by-type bean (the
-    company's, else the bundled default). It does not decide which starter
-    claims the entry.
+    (`${driver:=}` — required, default empty; there is no `?` form). The
+    starter registers its bundled `DefaultDriver` bean unconditionally. Empty
+    means the single `Driver` bean in the container, which holds only while
+    the bundled default is the only one; with several, an empty key is an
+    ambiguity error naming the candidates — the starter never picks one. So an
+    application that contributes a `Driver` names that bean and sets `driver`
+    to it. It does not decide which starter claims the entry.
   - **Bean name carries an implementation qualifier when the returned type is a
     replaceable seam.** The criterion is "**will this type have more than one
     implementation**", not "how many does it have now".
@@ -252,9 +273,10 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
     modules (`starter-gorm-mysql`, `-postgres`, `-sqlite`, `-sqlserver`,
     `-clickhouse`) all register `gormcore.DB`, so they qualify the bean name as
     `<dialect>.<name>` (each dialect starter hardcodes its own qualifier in the
-    `gs.Module` block it registers); discovery's
-    `etcd.<name>` / `nacos.<name>` and session-redis' / batch-redis' `redis.<name>`
-    are the same shape.
+    `gs.Module` block it registers); batch-redis' `redis.<name>` is the same
+    shape. Discovery and session no longer qualify: since 2026-12-09 they are
+    capability tables (`spring.discovery.<name>.backend`, `spring.session.<name>.backend`)
+    whose bean is the bare instance name.
 
     Not a seam (a type private to the starter, which no second implementation
     will claim, such as `*gredis.Client`) → the bare instance name is fine. And
@@ -270,11 +292,11 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
     which is the hardest thing to anticipate.
   - **Where it applies.** The shape is for families whose direct children are
     *user-chosen* instance names. A family that owns its child namespace keeps its
-    own shape: `spring.discovery.*` holds this process's registration identity
-    (`service-name`, `addr`, `weight`, ...) beside its center blocks
-    `spring.discovery.<backend>.<name>`, and no user-controlled name can collide
-    there (the `<backend>` segment is the framework's, and the user's `<name>` is
-    one level deeper).
+    own shape: the discovery centers used to be `spring.discovery.<backend>.<name>`
+    with the registration identity beside them. Since 2026-12-09 discovery has
+    this shape too (`spring.discovery.<name>.backend=<impl>`), and the identity
+    moved to its own table, `spring.registration.*` — a direct child of
+    `spring.discovery` is always a center entry.
   - The invariant either way: **never let a user-chosen name share a level with a
     framework key.** The entry model satisfies it by construction — the family
     level holds nothing but instance entries. A family that needs framework-level
@@ -288,14 +310,35 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   service-name") use `errutil.RequireAny` in the constructor, since `expr` cannot
   express cross-field constraints.
 - **Driver pattern for pluggable backends.** A client exposes a `Driver`
-  interface; `DefaultDriver` ships built in and the container is the driver
-  directory — a company contributes its own with
-  `gs.Provide(...).Name("corp").Export(gs.As[Driver]())` and selects it with
-  `${driver:=...}` without forking the starter. There is no package-level
+  interface; `DefaultDriver` is registered unconditionally and the container is
+  the driver directory — a company contributes its own with
+  `gs.Provide(...).Name("corp").As[Driver]()` and selects it with the entry's
+  `driver=corp` without forking the starter. Nothing is overridden: from then on
+  an entry with an empty `driver` is an ambiguity error, not the bundled default. There is no package-level
   registry: naming a bean that does not exist fails startup. This is also the
   seam through which service discovery is injected (the driver builds the
   dialer). Optional capabilities go on *separate* interfaces (e.g. a cluster-capable
   driver's `ClusterDriver`) so existing custom drivers keep compiling.
+- **A Driver returns a concrete type, never an interface.** The signature is
+  fixed, so a custom driver returns the same concrete type — it builds on
+  `DefaultDriver`, changes what it needs on the result and returns it. Whatever
+  a user may change is an **open field**; add a setter only when exposing the
+  field has a real hazard (a coupled invariant, or concurrent reads and writes),
+  not for hypothetical future validation. The framework's own layers (metrics,
+  tracing) belong inside the concrete type / `DefaultDriver`, not wrapped around
+  it at assembly: the assembly only fills instance information. A family's
+  interface appears in exactly one place — `.As[...]()` at bean registration.
+  Returning an interface at the Driver seam hides the concrete capabilities and
+  takes the outermost layer away from the user.
+  When the family owns a struct — `redis.Client`, `gopool.Pool` — the Driver
+  returns that struct instead, and the framework's layers live in it, above the
+  backend seam (`Terminal`) the driver supplies: the driver decides the
+  backend and cannot skip what the family guarantees. `gopool.Pool` is a
+  struct and not an interface because an interface method cannot take type
+  parameters while a concrete type's method can (`Pool.SubmitValue[T]`).
+  Exception: a third-party or stdlib
+  interface with no concrete type to return (`pulsar.Client`,
+  `http.RoundTripper`), where the driver owns the whole assembly.
 - **A client starter whose component reaches out gets governance from its own imports.** No
   governance import is needed: each authority is registered by the package that
   **owns it** — `cloud/governance/dataplane/outbound/resilience` registers `*resilience.Manager`,
@@ -391,7 +434,7 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   item 4 references this skeleton.
 - **`gs.Group` has no registry access — use `gs.Module` where it cannot reach.**
   `gs.Group` returns one bean per bucket entry and cannot `.Name(...)` /
-  `.Export(...)` or inject other beans. A starter that must export a per-instance
+  `.As[T]()`` or inject other beans. A starter that must export a per-instance
   seam bean, or whose constructor must inject additional beans, hand-writes a
   `gs.Module` over the instances bucket instead.
 - **A transport fixed at construction gets a mutable indirection, and only the
@@ -497,12 +540,17 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   `T` itself embeds lets the shallower `*S` win; if the field is already exported,
   hand-writing `&Wrapper{T: raw}` leaves the shallower one nil → panic on access).
 - **A driver bean is selected per instance by a Config field.** The entry's
-  `driver` key binds into `Config.Driver` (`${driver:=?}`, or `${driver:=}` when
-  the default is required rather than nullable) and the constructor's driver
-  parameter is `gs.TagArg(c.Driver)` — an empty value selects the sole driver
-  bean by type. A configured bean name that resolves to nothing fails startup.
-  There is no family-wide fallback: an entry that wants a specific driver names
-  it.
+  `driver` key binds into `Config.Driver` (`${driver:=}` everywhere: required,
+  default empty) and the constructor's driver parameter is `gs.TagArg(c.Driver)`.
+  The starter registers its bundled `DefaultDriver` bean unconditionally, so an
+  empty value means the single `Driver` bean in the container — fine while the
+  bundled default is the only one. Once the application contributes another
+  `Driver` bean, an empty key is an ambiguity error naming the candidates: the
+  container never picks on the user's behalf, so that application names its bean
+  (`gs.Provide(...).Name("corp")`) and sets `driver=corp` on every instance built
+  through it. A configured bean name that resolves to nothing fails startup.
+  The model in one line: the module registers its implementation; the config
+  selects which one is used.
 - **A client that needs governance injects the required `*governance.Runtime`.**
   Import `go-spring.org/cloud/governance` (or blank-import any governance source
   starter), then take an **injected, required** `*governance.Runtime` (by type, no
@@ -519,7 +567,7 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   (`gs.IndexArg(N)` does not compile).
 - **A multi-instance health indicator's `.Name` is globally unique across
   starters.** Provide it as `.Name(module-prefix + ":" + name)` (e.g. `"mongo:" +
-  name`). General rule: every bean that `.Export(gs.As[SharedInterface]())` must
+  name`). General rule: every bean that `.As[SharedInterface]()` must
   have a globally unique Name, and the lightest way is the module prefix.
 - **dubbo has no config model any more (2026-12-08).** `starter-dubbo` is a plain server library: `Config{addr, name, protocol}`; registries, consumer references and everything else are dubbo-go native options the application passes to `NewServer` or its own client. The former `*Instance` tree, `RegisterService` / `RegisterReference` helpers and the consumer wrapper are gone.
 - **They open no listener.** A WebSocket starter contributes a
@@ -632,7 +680,9 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   default — is wrong.
 - **Defaults step aside.** A company default is provided with `gs.Provide` +
   `gs.OnMissingBean` / config gating so an application that brings its own
-  identity / catalog / driver wins; the aggregator never adjudicates.
+  identity / catalog / driver wins; the aggregator never adjudicates (a Driver
+  is the config-selected kind: the company bean is named, and the entry's
+  `driver` key decides).
 - **Own config prefix, armed by config.** Bind under its own
   `${spring.<name>}` prefix (e.g. `spring.luohua`); arming is `gs.OnProperty`
   on the prefix, per-capability toggles inside. Importing it is inert until
@@ -999,7 +1049,7 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   | Field | Value |
   |---|---|
   | `system` | the backend name (`etcd`, `nacos`, ...) — take it from `Observer.System()`, the same value the metric's own `system` attribute carries |
-  | `center` | the configured block (`${spring.discovery.<backend>.<name>}`) — from `Observer.Center()`. One process publishes the same service into every configured center, so without this the readings of two clusters are one indistinguishable series |
+  | `center` | the configured block (`${spring.discovery.<name>}`) — from `Observer.Center()`. One process publishes the same service into every configured center, so without this the readings of two clusters are one indistinguishable series |
   | `service` | the name being registered or synced |
   | `operation` | `register` / `deregister` / `update_weight` / `sync` |
   | `reason` | `initial` / `self_heal` — registration only |

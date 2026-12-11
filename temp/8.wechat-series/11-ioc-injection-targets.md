@@ -88,9 +88,9 @@ type Application struct {
 }
 
 func init() {
-	gs.Provide(NewPluginA).Export(gs.As[Plugin]())
-	gs.Provide(NewPluginB).Export(gs.As[Plugin]())
-	gs.Provide(NewPluginC).Export(gs.As[Plugin]())
+	gs.Provide(NewPluginA).As[Plugin]()
+	gs.Provide(NewPluginB).As[Plugin]()
+	gs.Provide(NewPluginC).As[Plugin]()
 }
 ```
 

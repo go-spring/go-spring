@@ -61,7 +61,7 @@ func main() {
 	_ = os.Unsetenv("_")
 	_ = os.Unsetenv("TERM")
 	_ = os.Unsetenv("TERM_SESSION_ID")
-	bean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	bean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	if !*manual {
 		go func() {

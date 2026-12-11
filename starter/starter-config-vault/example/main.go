@@ -68,7 +68,7 @@ type Demo struct {
 }
 
 func main() {
-	demoBean := gs.Provide(&Demo{}).Export(gs.As[gs.Rooter]())
+	demoBean := gs.Provide(&Demo{}).As[gs.Rooter]()
 	demo := demoBean.Interface().(*Demo)
 	// Print on every change so a manual run (-manual) can watch the hot-reload
 	// happen; the self-test reads the fields directly.

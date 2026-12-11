@@ -15,7 +15,7 @@ import (
 func init() {
 	// Register the composed controller as a bean, exported as the generated
 	// tRPC service interface as well.
-	gs.Provide(&GS_PROJECT_NAMEController{}).Export(gs.As[pb.GS_PROJECT_NAMEService]())
+	gs.Provide(&GS_PROJECT_NAMEController{}).As[pb.GS_PROJECT_NAMEService]()
 }
 
 // GS_PROJECT_NAMEController composes the per-domain tRPC controllers into a

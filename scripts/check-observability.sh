@@ -888,7 +888,7 @@ check_config() {
 # 口自己发 OTel 指标(计数器 + 实例状态 gauge)。
 #
 # 检查四项:前两项是正向(这个类别的观测就是它自己发的 metric),后两项是回归绊线。
-SELF_EMITTING="starter-bigcache starter-ants"
+SELF_EMITTING="starter-bigcache"
 
 check_self_emitting() {
   local comp dir
@@ -997,19 +997,20 @@ check_baseline() {
 #
 # 登记形如 组件:证据1|证据2 —— 竖线分隔,全部都要命中。证据同样在**去注释源码**上匹配。
 #
-# lock 与 transaction 两族也走这里:它们自己不建仪器,只在装配处把 cloud 侧的装饰器接上
-# (lock.Observe / transaction.WithObserver),所以可查的就是"接线还在不在"。
-# lock 的证据里**带上后端名**(lock.Observe(inner, "redis")) —— 那个字符串同时是指标的
+# lock, ants 与 transaction 也走这里:它们自己不建仪器,只把 cloud 侧的观测接上
+# (lock.ObservedLocker / gopool.Observer / transaction.WithObserver),所以可查的就是"接线还在不在"。
+# lock 的证据里**带上后端名**(System: "redis") —— 那个字符串同时是指标的
 # system 取值,写错后端名等于把两个后端的遥测混在一起,是这族最该防的一种漂移。
 # 新增一个都必须写清:信号来自哪个共享层、本组件为什么不自己发。这条登记比族规弱
 # (它证明不了成不成立,只能证明接线没被拆),登记表不是免检牌。
 DELEGATES="
+  starter-ants:pool\.Observer[[:space:]]*=[[:space:]]*obs|goroutine\.SubmitStatus\(
   starter-http-client:otelhttp.NewTransport|ExecutorFor\(
   starter-oauth2-client:otelhttp.NewTransport|resilience.NewRoundTripper\(
-  starter-lock-consul:lock.Observe\(inner,[[:space:]]*\"consul\"
-  starter-lock-etcd:lock.Observe\(inner,[[:space:]]*\"etcd\"
-  starter-lock-k8s:lock.Observe\(inner,[[:space:]]*\"k8s\"
-  starter-lock-redis:lock.Observe\(inner,[[:space:]]*\"redis\"
+  starter-lock-consul:ObservedLocker\{Locker:[[:space:]]*inner,[[:space:]]*System:[[:space:]]*\"consul\"
+  starter-lock-etcd:ObservedLocker\{Locker:[[:space:]]*inner,[[:space:]]*System:[[:space:]]*\"etcd\"
+  starter-lock-k8s:ObservedLocker\{Locker:[[:space:]]*inner,[[:space:]]*System:[[:space:]]*\"k8s\"
+  starter-lock-redis:ObservedLocker\{Locker:[[:space:]]*inner,[[:space:]]*System:[[:space:]]*\"redis\"
   starter-scheduler:scheduling.NewScheduler\(
   starter-transaction-at-gorm:\.WithObserver\(transaction\.AtObserver\{\}\)
   starter-transaction-saga:\.WithObserver\(transaction\.SagaObserver\{\}\)

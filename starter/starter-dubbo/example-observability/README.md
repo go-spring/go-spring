@@ -1,0 +1,134 @@
+# starter-dubbo Observability Example
+
+One Triple call observed two ways, both through dubbo-go's native instance options in a REPLACE
+driver: RPC counters served in the Prometheus format, and spans written by the stdout OpenTelemetry
+exporter. The app self-asserts the counters on the metrics endpoint; the smoke script asserts the
+flushed span output after the process exits.
+
+[English](README.md) | [中文](README_CN.md)
+
+## What it teaches
+
+**1. Observability belongs to the Driver.** The starter installs no filter and no exporter. A
+REPLACE driver appends `dubbo.WithMetrics` and `dubbo.WithTracing` to `Config.InstanceOptions()`,
+then builds the instance and registers the service on it. This is the same extension point the
+starter's README describes for registries, TLS and shutdown options.
+
+**2. Enabling metrics adds the filter on both sides.** The metrics filter is appended automatically
+to the provider and consumer filter chains when metrics are enabled:
+
+```go
+dubbo.WithMetrics(
+    metrics.WithEnabled(),
+    metrics.WithPrometheus(),
+    metrics.WithPrometheusExporterEnabled(),
+    metrics.WithPort(9091),
+)
+```
+
+In v3.3.1 `WithPrometheusExporterEnabled()` takes no argument (some older snippets pass `true`).
+The exporter starts its own HTTP server and serves `127.0.0.1:9091/metrics`; it binds
+`":<port>"`, so the port is exposed on every interface.
+
+**3. The counters are dubbo-go's own RPC metric names.** A call produces labels such as
+`application_name`, `interface`, `method`, `group` and `version`:
+
+```
+dubbo_provider_requests_total{application_name="greeter-observability",interface="greet.GreetService",method="Greet",...}
+dubbo_provider_requests_succeed_total{...}
+dubbo_provider_requests_failed_total{...}
+dubbo_consumer_requests_total{...}
+```
+
+A plain handler error becomes a Triple business error, and the provider and consumer both count it
+in `requests_failed_total`. The example asserts the names and the `interface="greet.GreetService"`
+label after four calls (three succeeding, one refused).
+
+**4. Enabling tracing adds both trace filters.** `dubbo.WithTracing` appends the server and client
+trace filters automatically:
+
+```go
+dubbo.WithTracing(
+    trace.WithEnabled(),
+    trace.WithStdoutExporter(),
+    trace.WithAlwaysMode(),
+    trace.WithW3cPropagator(),
+)
+```
+
+In v3.3.1 `WithStdoutExporter()` takes no argument as well. `always` mode keeps every call; the
+default `ratio` mode samples half of them.
+
+**5. The stdout exporter writes pretty JSON per span.** Each span carries the method as its name
+(`"Name": "Greet"`), `rpc.system=apache_dubbo`, `rpc.service=greet.GreetService`,
+`rpc.method=Greet`, and a span kind of client or server. The smoke script greps
+`"Name": "Greet"`, which is deterministic because the example flushes the exporter before it
+returns (see the limitation below).
+
+**6. A direct client needs its own switches.** The smoke client is created with
+`client.NewClient`, not from the instance, so it starts with metrics and tracing disabled. Passing
+`client.SetClientMetrics(...)` and `client.SetClientOtel(...)` adds the same consumer filters. The
+exporters stay the ones the instance initialized, so the client spans go to the same stdout
+exporter.
+
+## Limitations
+
+- **The trace exporter must be flushed explicitly.** `stdouttrace` uses a batch span processor.
+  `gs.RunSmoke` and dubbo-go each install a SIGTERM handler, and which one finishes first is not
+  guaranteed, so the example calls `extension.GetTraceShutdownCallback()` at the end of its test
+  before printing the success marker. Without that call the span output could race the process
+  exit.
+- **stdout is not a tracing backend.** It makes the smoke assertion possible offline. For Jaeger,
+  Zipkin or OTLP, swap the exporter option and point it at the collector; those paths need a
+  running backend.
+- **The metrics exporter has no host option.** v3.3.1 binds `":<port>"`; in a real deployment put
+  it behind your network policy or serve it on a private interface.
+- **One served server per process.** dubbo-go keys exported services globally, so this example
+  serves one `${spring.dubbo.*}` entry; see the starter README for the full limit.
+
+## Layout
+
+- `idl/greet.proto`: the service
+- `main.go`: the REPLACE driver with the metrics and tracing options, the handler, and the
+  self-test
+- `conf/app.properties`: the one instance, named `observe`
+
+## Configuration
+
+```properties
+spring.http.server.enabled=false
+
+spring.dubbo.observe.driver=dubboObserveDriver
+spring.dubbo.observe.addr=127.0.0.1:20010
+spring.dubbo.observe.name=greeter-observability
+```
+
+## Manual Testing
+
+Terminal 1, start the service and keep it running:
+
+```bash
+cd starter/starter-dubbo/example-observability
+go run . -manual
+```
+
+Terminal 2:
+
+```bash
+curl 127.0.0.1:9091/metrics | grep dubbo_      # RPC counters
+```
+
+The stdout exporter writes spans when the provider shuts down, so Ctrl+C and watch the first
+terminal for the JSON span objects.
+
+## Smoke Test
+
+```bash
+./check.sh
+```
+
+The example makes three successful calls and one refused call, asserts the provider and consumer
+counter names and the interface label on `127.0.0.1:9091/metrics`, flushes the trace exporter,
+and prints `SMOKE OK`. `check.sh` requires that marker, greps the stdout span name, and verifies
+that ports 20010 and 9091 are released after the graceful exit. No external service is needed;
+exit code 0 means pass.

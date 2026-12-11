@@ -72,6 +72,29 @@ func (s *Status) Wait() {
 	<-s.ch
 }
 
+// Task prepares f to run on something other than the caller's goroutine — a
+// fresh goroutine ([Go]) or a pooled worker — and returns the completion
+// handle together with the plain closure to schedule.
+//
+// The returned closure resolves mode, recovers any panic raised by f (reporting
+// it through OnPanic), and completes the returned Status when f returns, so
+// Status.Wait is safe to call before the closure has been scheduled.
+func Task(ctx context.Context, f func(ctx context.Context), mode CancelMode) (*Status, func()) {
+	if mode == DetachCancel && ctx != nil {
+		ctx = context.WithoutCancel(ctx)
+	}
+	s := newStatus()
+	return s, func() {
+		defer s.done()
+		defer func() {
+			if r := recover(); r != nil {
+				ReportPanic(ctx, r)
+			}
+		}()
+		f(ctx)
+	}
+}
+
 // Go launches a new goroutine to execute f with panic recovery enabled.
 //
 // Any panic raised during execution of f is recovered, and the global
@@ -85,19 +108,8 @@ func (s *Status) Wait() {
 // context.WithoutCancel. In that case, cancellation and deadlines of the
 // parent context will not propagate to the goroutine.
 func Go(ctx context.Context, f func(ctx context.Context), mode CancelMode) *Status {
-	if mode == DetachCancel && ctx != nil {
-		ctx = context.WithoutCancel(ctx)
-	}
-	s := newStatus()
-	go func() {
-		defer s.done()
-		defer func() {
-			if r := recover(); r != nil {
-				ReportPanic(ctx, r)
-			}
-		}()
-		f(ctx)
-	}()
+	s, task := Task(ctx, f, mode)
+	go task()
 	return s
 }
 
@@ -145,11 +157,21 @@ type GoValueFunc[T any] func(ctx context.Context) (T, error)
 // context.WithoutCancel. In that case, cancellation and deadlines of the
 // parent context will not propagate to the goroutine.
 func GoValue[T any](ctx context.Context, f GoValueFunc[T], mode CancelMode) *ValueStatus[T] {
+	s, task := TaskValue(ctx, f, mode)
+	go task()
+	return s
+}
+
+// TaskValue is [Task] for a function that returns a value: it returns the
+// completion handle together with the plain closure to schedule. If f panics,
+// the panic is recovered, reported via OnPanic, and converted into the error
+// returned by ValueStatus.Wait.
+func TaskValue[T any](ctx context.Context, f GoValueFunc[T], mode CancelMode) (*ValueStatus[T], func()) {
 	if mode == DetachCancel && ctx != nil {
 		ctx = context.WithoutCancel(ctx)
 	}
 	s := newValueStatus[T]()
-	go func() {
+	return s, func() {
 		defer s.done()
 		defer func() {
 			if r := recover(); r != nil {
@@ -158,6 +180,5 @@ func GoValue[T any](ctx context.Context, f GoValueFunc[T], mode CancelMode) *Val
 			}
 		}()
 		s.val, s.err = f(ctx)
-	}()
-	return s
+	}
 }

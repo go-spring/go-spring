@@ -184,7 +184,7 @@ gs.Run()
   │        （starter.go:39-41）—— "no/multiple key source" 在任何 bean 产生前
   │        失败，错误里带实例名
   ├─ r.Provide(newValidator, gs.ValueArg(c)).Name(name)
-  │        .Export(gs.As[security.TokenValidator]())                    [starter.go:43-46]
+  │        .As[security.TokenValidator]()                    [starter.go:43-46]
   ├─ newValidator（validator.go:59-106），按 source：
   │     HMAC ： keyfunc 返回 secret                              —— 无 I/O
   │     PEM  ： parsePEMPublicKey（先 RSA 后 ECDSA；file 优先于 inline）—— fail fast

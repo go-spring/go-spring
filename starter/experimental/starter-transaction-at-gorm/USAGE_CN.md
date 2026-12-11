@@ -196,8 +196,8 @@ gs.Run()
   ├─ 配置绑定: ${spring.transaction.at} → Config      （3 个 value tag）
   ├─ lock bean: 进程内 MemoryGlobalLock；容器里出现 durable-lock bean 时
   │  它让位（OnMissingBean）                              (starter.go:77-79)
-  ├─ coordinator bean: at.NewCoordinator(WithGlobalLock(lock)
-  │  [引入 starter-otel 时使用标准 otel span])   (starter.go:91-98)
+  ├─ coordinator bean: at.NewCoordinator() → *at.AtCoordinator，再设
+  │  coord.Lock = lock（有 Store 时再设 coord.Store）(导出为 at.Coordinator)
   ├─ 你的 bean 构造函数执行: 每库 Migrate(db) + db.Use(NewPlugin(resource, coord, lock))
   │  —— 接入是代码接线，配置里看不见；plugin 同时把句柄登记给恢复扫描
   │  （plugin.go Initialize）

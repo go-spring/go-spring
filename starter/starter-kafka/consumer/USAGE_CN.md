@@ -19,10 +19,10 @@ import _ "go-spring.org/starter-kafka/consumer"
   └─ gs.Module(OnProperty("spring.messaging.consumer")) 触发
         └─ conf.BindByBackend("${spring.messaging.consumer}", "kafka")
               └─ Provide(NewConsumer, IndexArg name/config/driver/middleware)
-                   .Name(name).Export(As[gs.Server]())
+                   .Name(name).As[gs.Server]()
 
 NewConsumer
-  1. 可选 Driver bean——不存在则用内置 DefaultDriver
+  1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
   2. d.CreateConsumerClient：seeds + kotel hooks + SASL/TLS + consumer group、
      topics 与 AutoCommitMarks——group/topics 在构造时固定
   3. ping=true 时执行 common.Probe；失败会关闭 client 并让启动失败
@@ -62,7 +62,7 @@ group 与 topics 在 client 构造时固定，因此一个 consumer bean 就是�
 | Key | 类型 | 默认 | 行为 |
 |---|---|---|---|
 | `backend` | string | — | **必填**，必须是 `kafka`。 |
-| `driver` | string | "" | 可选的 Driver bean 名；空 = 按类型注入唯一 Driver bean（公司 bean 或 `DefaultDriver`）。 |
+| `driver` | string | "" | 本条目使用的 Driver bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 |
 | `brokers` | string | — | **必填**；seed broker CSV。 |
 | `ping` | bool | false | 启动探针：driver 返回 client 后执行一次 `Ping`（受 `ping-timeout` 约束）。 |
 | `ping-timeout` | duration | `1500ms` | 单次启动探针预算。 |

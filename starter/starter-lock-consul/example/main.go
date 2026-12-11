@@ -41,7 +41,7 @@ type Service struct {
 func main() {
 	// Here `s` is not referenced by any other object, so we register it as a
 	// root bean to keep it in the container graph.
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)

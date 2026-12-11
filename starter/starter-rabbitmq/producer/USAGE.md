@@ -19,10 +19,10 @@ import _ "go-spring.org/starter-rabbitmq/producer"
   └─ gs.Module(OnProperty("spring.messaging.publisher")) fires
         └─ conf.BindByBackend("${spring.messaging.publisher}", "rabbitmq")
               └─ Provide(newPublisher, IndexArg name/config/driver).Name(name)
-                   .Destroy((*Publisher).Close).Export(As[messaging.Publisher]())
+                   .Destroy((*Publisher).Close).As[messaging.Publisher]()
 
 newPublisher
-  1. optional Driver bean — none → bundled DefaultDriver
+  1. bundled DefaultDriver bean, registered unconditionally — the entry's `driver` key selects it or a company bean by name
   2. d.CreateConn: TLS build, amqp.Dial/DialConfig, connection-state bridge
   3. common.Probe when ping=true; a failed probe closes the connection and
      fails boot
@@ -65,7 +65,7 @@ All keys live under `spring.messaging.publisher.<name>.`.
 | Key | Type | Default | Behavior |
 |---|---|---|---|
 | `backend` | string | — | **Required**, must be `rabbitmq`. |
-| `driver` | string | ? | Optional Driver bean name for this entry; empty = the single Driver bean by type (company bean or `DefaultDriver`). |
+| `driver` | string | "" | Driver bean name for this entry. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. |
 | `url` | string | — | **Required**; AMQP URL. Use `amqps://` or `tls.enabled=true` for TLS. |
 | `vhost` | string | "" | Overrides the virtual host parsed from the URL. |
 | `heartbeat` | duration | `10s` | Connection heartbeat interval; `0` uses the server default. |

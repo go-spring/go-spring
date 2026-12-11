@@ -19,6 +19,7 @@ package StarterRedigo
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"go-spring.org/cloud/discovery"
@@ -35,15 +36,15 @@ type recordingDriver struct {
 	called bool
 }
 
-func (d *recordingDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*gredis.Client, error) {
+func (d *recordingDriver) CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*gredis.Client, error) {
 	d.called = true
-	return DefaultDriver{}.CreateClient(ctx, c, runtime)
+	return DefaultDriver{}.CreateClient(ctx, name, c, runtime)
 }
 
-// TestDriverBeanDefault proves the bundled DefaultDriver registers as the
-// DEFAULT Driver bean (OnMissingBean), so newClient always receives one — under
-// gs the Driver is never nil. The redigo pool dials lazily, so creating the
-// pool bean (NewClient) needs no live redis.
+// TestDriverBeanDefault proves the bundled DefaultDriver is the single Driver
+// bean when the application provides none, so newClient always receives one —
+// under gs the Driver is never nil. The redigo pool dials lazily, so creating
+// the pool bean (NewClient) needs no live redis.
 func TestDriverBeanDefault(t *testing.T) {
 	gs.Web(false).Configure(func(app gs.App) {
 		app.Property("spring.redis.cache.backend", "redigo")
@@ -63,25 +64,23 @@ func TestDriverBeanDefault(t *testing.T) {
 	})
 }
 
-// TestDriverBeanOverrideReachesPool proves an application-provided Driver bean
-// takes precedence over the default (OnMissingBean) and is injected into
-// newClient when a pool instance is assembled.
-func TestDriverBeanOverrideReachesPool(t *testing.T) {
-	driver := &recordingDriver{}
-	gs.Web(false).Configure(func(app gs.App) {
+// TestOwnDriverMustBeNamed pins that an application's own Driver bean does not
+// displace the bundled default: the starter registers [DefaultDriver]
+// unconditionally, so with both in the container an entry that leaves
+// ${driver} empty is ambiguous and fails — naming the candidates — until the
+// entry says which one to use.
+func TestOwnDriverMustBeNamed(t *testing.T) {
+	err := gs.Web(false).Configure(func(app gs.App) {
 		app.Property("spring.redis.cache.backend", "redigo")
 		app.Property("spring.redis.cache.addr", "127.0.0.1:6379")
-		app.Provide(func() Driver { return driver })
-	}).RunTest(t, func(ts *struct {
-		Client *gredis.Client `autowire:"cache"`
-	}) {
-		if ts.Client == nil {
-			t.Fatal("expected a wired pool")
-		}
-		if !driver.called {
-			t.Fatal("expected newClient to dispatch through the overriding Driver bean")
-		}
-	})
+		app.Provide(func() Driver { return &recordingDriver{} }).Name("corp")
+	}).Validate()
+	if err == nil {
+		t.Fatal("expected an ambiguity error with two Driver beans and an empty ${driver}")
+	}
+	if !strings.Contains(err.Error(), "found 2 beans") {
+		t.Fatalf("expected the error to name the two candidates, got: %v", err)
+	}
 }
 
 // TestDriverBeanNamedSelection proves the per-instance ${driver} key selects a
@@ -115,9 +114,9 @@ type captureDriver struct {
 	got discovery.Discovery
 }
 
-func (d *captureDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*gredis.Client, error) {
+func (d *captureDriver) CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*gredis.Client, error) {
 	d.got, _ = runtime.Directory.Get(c.Discovery)
-	return DefaultDriver{}.CreateClient(ctx, c, runtime)
+	return DefaultDriver{}.CreateClient(ctx, name, c, runtime)
 }
 
 // TestDiscoveryFromEntry pins the per-entry citation: the instance's own
@@ -129,9 +128,10 @@ func TestDiscoveryFromEntry(t *testing.T) {
 	gs.Web(false).Configure(func(app gs.App) {
 		app.Property("spring.redis.cache.backend", "redigo")
 		app.Property("spring.redis.cache.service-name", "cache-svc")
-		app.Property("spring.redis.cache.discovery", "consul.main")
-		app.Provide(func() discovery.Discovery { return backend }).Name("consul.main")
-		app.Provide(func() Driver { return captured })
+		app.Property("spring.redis.cache.discovery", "main")
+		app.Property("spring.redis.cache.driver", "capturing")
+		app.Provide(func() discovery.Discovery { return backend }).Name("main")
+		app.Provide(func() Driver { return captured }).Name("capturing")
 	}).RunTest(t, func(ts *struct {
 		Client *gredis.Client `autowire:"cache"`
 	}) {
@@ -149,7 +149,7 @@ func TestDiscoveryFromEntry(t *testing.T) {
 // let it through.
 type failingDriver struct{ err error }
 
-func (d failingDriver) CreateClient(context.Context, Config, *governance.Runtime) (*gredis.Client, error) {
+func (d failingDriver) CreateClient(context.Context, string, Config, *governance.Runtime) (*gredis.Client, error) {
 	return nil, d.err
 }
 
@@ -181,7 +181,7 @@ func TestNewClientValidation(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := newClient(ctx, tt.cfg, failingDriver{driverErr}, nil)
+			_, err := newClient(ctx, "test", tt.cfg, failingDriver{driverErr}, nil)
 			if tt.wantAddrFail {
 				assert.Error(t, err).Matches("addr")
 				return

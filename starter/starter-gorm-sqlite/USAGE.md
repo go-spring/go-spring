@@ -72,7 +72,7 @@ var manual = flag.Bool("manual", false, "keep the process up")
 
 func main() {
     flag.Parse()
-    bean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+    bean := gs.Provide(&Service{}).As[gs.Rooter]()
     if !*manual {
         go func() {
             time.Sleep(500 * time.Millisecond)

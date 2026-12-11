@@ -55,7 +55,9 @@ func freeAddr(t *testing.T) string {
 // bound through the group and checks a real HTTP call reaches it.
 func TestServerHello(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer(Config{Addr: addr}, func(group *ghttp.RouterGroup) {
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
+	assert.That(t, err).Nil()
+	svr.HTTP().Group("/", func(group *ghttp.RouterGroup) {
 		// Writing to the response buffer directly leaves the body untouched
 		// (an existing buffer is not re-wrapped in the JSON envelope).
 		group.ALL("/hello", func(r *ghttp.Request) {

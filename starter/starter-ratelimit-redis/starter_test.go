@@ -91,10 +91,15 @@ func TestWiring_CycleWithRedisClientStarter(t *testing.T) {
 		app.Property("spring.redis.cache.addr", "127.0.0.1:6379")
 		app.Property("spring.redis-ratelimit.client", "cache")
 	}).RunTest(t, func(ts *struct {
-		Factory *ratelimit.Factory `autowire:""`
+		Factory  *ratelimit.Factory        `autowire:""`
+		Provider *gredis.RateLimitProvider `autowire:"redis"`
 	}) {
 		if ts.Factory == nil {
 			t.Fatal("the limiter factory must be wired")
+		}
+		// The bean is the concrete provider, exported as ratelimit.Provider.
+		if ts.Provider == nil || ts.Provider.Client == nil {
+			t.Fatal("the redis provider bean must resolve as *gredis.RateLimitProvider with its open Client field")
 		}
 		if _, err := ts.Factory.NewLimiter(gredis.TokenBucketLimiter, "api"); err != nil {
 			t.Fatalf("the redis store must be registered: %v", err)

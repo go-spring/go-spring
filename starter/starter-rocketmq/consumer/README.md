@@ -50,7 +50,7 @@ func (Handler) Handle(ctx context.Context, topic string, m *messaging.Message) e
     return nil
 }
 
-gs.Provide(&Handler{}).Export(gs.As[messaging.Handler]())
+gs.Provide(&Handler{}).As[messaging.Handler]()
 ```
 
 A handler error (or a governance refusal) returns `ConsumeRetryLater`, so
@@ -64,7 +64,10 @@ message (retry / dead-letter) is the handler's job.
 * **Custom driver**: provide a bean implementing
   `StarterRocketMQConsumer.Driver` to take over consumer assembly
   (`DefaultDriver.DialPushConsumer` is the shared base). The bundled
-  `DefaultDriver` is registered only when no such bean exists.
+  `DefaultDriver` is registered unconditionally; an entry picks it or a
+  company bean by name via its `driver` key (empty = the single `Driver` bean;
+  once the application registers its own, an empty key is an error — name the
+  bean in `driver`).
 * **Middleware**: an optional `messaging.Middleware` bean is applied around the
   handler.
 * **Health**: each instance registers a readiness/startup indicator (probe =

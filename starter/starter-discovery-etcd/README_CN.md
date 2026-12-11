@@ -17,15 +17,17 @@ provider 注册仍保持框架原生,不在本 starter 范围内(见
 
 ## 模型
 
-配置是**命名块**:每个 `spring.discovery.etcd.<name>.*` 块描述一个 etcd 集群,并成为
-一个名为 `etcd.<name>` 的后端 bean,同时实现写侧(`registration.Registry`)与读侧
-(`discovery.Discovery`),共享该块的客户端与键前缀。没有默认/无名块。
+配置是**带 `backend` 值的能力表**(与 `spring.lock` / `spring.gorm` 同形):每个
+`backend=etcd` 的 `spring.discovery.<name>.*` 条目描述一个 etcd 集群,并成为
+一个名为 `<name>` 的后端 bean,同时实现写侧(`registration.Registry`)与读侧
+(`discovery.Discovery`),共享该条目的客户端与键前缀。没有默认/无名条目。
 
 注册本身由 [cloud/governance/controlplane/registration](../../cloud/governance/controlplane/registration) 核心拥有(传递依赖自动引入):它
 唯一的 `discoveryServer`(`gs.Server`)收集**所有**已配置中心的 discovery bean——跨后端
 ——在应用就绪后把实例注册进每一个中心,停机时从全部中心注销,并向所有中心广播
-`UpdateWeight`。配两个块(etcd + etcd,或 etcd + zookeeper……)再加
-`spring.discovery.service-name`,即得双中心/多中心注册,零额外配置——Dubbo 式默认。
+`UpdateWeight`。配两个条目(两个 `backend=etcd`,或 etcd + zookeeper……)再加
+`spring.registration.service-name`,即得双中心/多中心注册,零额外配置——Dubbo 式默认。
+跨所有后端一个名字只对应一个条目,因此名字不会在后端之间冲突。
 
 本 starter 不开端口:导出的 `gs.Server` 纯粹为了让注册接入服务生命周期——**应用就绪
 后**发布实例,**停机开始时**(经 `PreStop`)注销,使发现体系在实例真正停止服务之前
@@ -48,20 +50,22 @@ import _ "go-spring.org/starter-discovery-etcd"
 ### 2. 配置 etcd 集群与实例
 
 ```properties
-# 每个命名块一个 etcd 集群;"main" 是块名(自选)。
-spring.discovery.etcd.main.endpoints=127.0.0.1:2379
-spring.discovery.etcd.main.ttl=15s
-spring.discovery.etcd.main.key-prefix=/services/
+# 每个条目一个 etcd 集群;"main" 是实例名(自选)。
+spring.discovery.main.backend=etcd
+spring.discovery.main.endpoints=127.0.0.1:2379
+spring.discovery.main.ttl=15s
+spring.discovery.main.key-prefix=/services/
 
-# 第二个块 = 第二个中心 = 双注册(零额外配置)。
-# spring.discovery.etcd.dr.endpoints=10.9.0.1:2379
+# 第二个条目 = 第二个中心 = 双注册(零额外配置)。
+# spring.discovery.dr.backend=etcd
+# spring.discovery.dr.endpoints=10.9.0.1:2379
 
 # 要注册的实例(与后端无关,所有中心共享)。
-spring.discovery.service-name=orders
-spring.discovery.addr=10.0.0.5:8080
-spring.discovery.weight=100
-spring.discovery.metadata.zone=cn-north
-spring.discovery.metadata.version=v1
+spring.registration.service-name=orders
+spring.registration.addr=10.0.0.5:8080
+spring.registration.weight=100
+spring.registration.metadata.zone=cn-north
+spring.registration.metadata.version=v1
 ```
 
 到此即可:启动时把实例写进**每一个**已配置集群的**租约**下并由后台 keep-alive 保活,
@@ -72,23 +76,25 @@ spring.discovery.metadata.version=v1
 
 ### 注册(本实例)
 
-连接配置,按块绑定于 `spring.discovery.etcd.<name>`:
+连接配置,按条目绑定于 `spring.discovery.<name>`:
 
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
-| `endpoints` | (必填) | etcd 集群节点;设置一个块即激活它。 |
+| `backend` | (必填) | 使用的实现,本 starter 取 `etcd`。缺省该键启动即失败(`backend is required`);写明其他后端的条目不会按本表校验。 |
+| `enabled` | `true` | 设为 `false` 可关闭该条目而无需删除:不建客户端、不注册、不发现、无健康指标。 |
+| `endpoints` | (必填) | etcd 集群节点。 |
 | `username` | (空) | 认证用户名,匿名集群留空。 |
 | `password` | (空) | 认证密码。 |
-| `dial-timeout` | `5s` | 限定初次连接耗时；启动探测的预算是本块自己的 `ping-timeout`。 |
+| `dial-timeout` | `5s` | 限定初次连接耗时；启动探测的预算是本条目自己的 `ping-timeout`。 |
 | `ttl` | `15s` | 租约时长;实例存活期间持续保活。向上取整到整秒。 |
 | `key-prefix` | `/services/` | 拼在每个键之前,便于多应用共享一个集群。 |
 | `tls.*` | (关闭) | 可选客户端 TLS(`enabled`、`cert-file`、`key-file`、`ca-file`)。 |
 
-每个块成为**一个**后端 bean `etcd.<name>`——一个客户端、一次启动探测、一个生命周期;
-命名体系的两半共享它们,读写永不分裂。**只有设置了 `service-name` 才会注册**;纯消费方
-应用省略该键,不注册任何实例。
+每个启用的条目成为**一个**后端 bean `<name>`——一个客户端、一次启动探测、一个生命周期;
+命名体系的两半共享它们,读写永不分裂。**只有设置了 `spring.registration.service-name`
+才会注册**;纯消费方应用省略该键,不注册任何实例。
 
-实例配置,绑定于 `spring.discovery`(描述实例本身,所有已配置中心共享,与注册中心后端
+实例配置,绑定于 `spring.registration`(描述实例本身,所有已配置中心共享,与注册中心后端
 无关):
 
 | 键 | 默认值 | 说明 |
@@ -99,34 +105,40 @@ spring.discovery.metadata.version=v1
 | `weight` | `100` | 随实例存储的负载均衡权重。 |
 | `metadata.*` | (无) | 随实例存储的任意键值属性。 |
 
+每个 `spring.discovery.<name>` 条目暴露一个名为 `discovery-etcd:<name>` 的健康指标
+(设 `health=false` 可关闭)。
+
 实例以 JSON(`service_name`、`addr`、`weight`、`metadata`)存储于
 `<key-prefix><service-name>/<id>`,读取同一前缀的 discovery 后端即可还原成 `Endpoint`。
 
 ### 发现(消费侧)
 
-发现**无需任何自有配置**:每个块的 bean 本身就是一个 `cloud/discovery` 后端,bean 名即
-`etcd.<name>`。client starter 按该名字引用:
+发现**无需任何自有配置**:每个条目的 bean 本身就是一个 `cloud/discovery` 后端,bean 名即
+`<name>`。client starter 按该名字引用:
 
 ```properties
-spring.discovery.etcd.main.endpoints=127.0.0.1:2379
-spring.discovery.etcd.dr.endpoints=10.9.0.1:2379
-spring.discovery.service-name=orders
-spring.discovery.addr=10.0.0.5:8080
-# 发现:引用块的 bean 名即可,无需任何配置
-spring.http-client.instances.users.discovery=etcd.main
+spring.discovery.main.backend=etcd
+spring.discovery.main.endpoints=127.0.0.1:2379
+spring.discovery.dr.backend=etcd
+spring.discovery.dr.endpoints=10.9.0.1:2379
+spring.registration.service-name=orders
+spring.registration.addr=10.0.0.5:8080
+# 发现:引用条目的 bean 名即可,无需任何配置
+spring.http-client.instances.users.discovery=main
 ```
 
 discovery bean 是惰性的——从不做解析的纯 provider 不会为它付出任何代价。**纯消费方**
-只配连接块,不注册任何实例——注册仅在设置 `spring.discovery.service-name` 后激活:
+只配连接条目,不注册任何实例——注册仅在设置 `spring.registration.service-name` 后激活:
 
 ```properties
-# 纯消费应用:只配连接块,无 service-name/addr,不注册
-spring.discovery.etcd.main.endpoints=127.0.0.1:2379
-spring.http-client.instances.users.discovery=etcd.main
+# 纯消费应用:只配连接条目,无 service-name/addr,不注册
+spring.discovery.main.backend=etcd
+spring.discovery.main.endpoints=127.0.0.1:2379
+spring.http-client.instances.users.discovery=main
 ```
 
-多集群发现现在就是多个块:注册进 `etcd.main` 与 `etcd.dr` 的同时从 `etcd.dr` 发现——
-或只从某个从不注册进去的块发现。
+多集群发现现在就是多个条目:注册进 `main` 与 `dr` 的同时从 `dr` 发现——
+或只从某个从不注册进去的条目发现。
 
 健康由键的存活性推导:实例键只在租约存活期间存在,因此找到的每个键都是活实例 ——
 无需探测协议。注册实例元数据里可选的 `scheme` 键承担传输选择,
@@ -134,9 +146,9 @@ spring.http-client.instances.users.discovery=etcd.main
 
 ## 工作原理
 
-- 每个块在 bean 构造阶段成为**一个**后端 bean(`etcd.<name>`),持有该集群的客户端与
-  命名体系的两半。`ping=true` 时它会探测集群(一次 `Status` 调用),不可达的 etcd 会让
-  启动失败,每块一次。
+- 每个启用的 `backend=etcd` 的 `spring.discovery.<name>` 条目在 bean 构造阶段成为**一个**
+  后端 bean(`<name>`),持有该集群的客户端与命名体系的两半。`ping=true` 时它会探测集群
+  (一次 `Status` 调用),不可达的 etcd 会让启动失败,每条目一次。
 - [cloud/governance/controlplane/registration](../../cloud/governance/controlplane/registration) 核心(传递依赖自动引入)的 `discoveryServer`
   收集每个后端的 registry——跨所有后端——等待就绪,然后把实例 `Register` 进每个中心:
   每中心申请一个**租约**、把键写在该租约下并用后台 keep-alive 保活。若租约在服务端死亡,

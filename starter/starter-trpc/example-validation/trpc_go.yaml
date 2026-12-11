@@ -1,0 +1,26 @@
+# The framework file, as tRPC-Go documents it. The validation filter comes
+# from trpc-filter/validation, imported by main.go; naming it here is all the
+# configuration it needs.
+global:
+  namespace: Development
+  env_name: starter-trpc-example-validation
+
+server:
+  app: go-spring
+  server: starter-trpc-example-validation
+  filter:
+    - validation
+  service:
+    - name: trpc.helloworld.greet.GreetService
+      ip: 127.0.0.1
+      port: 8011
+      protocol: trpc
+  admin:
+    ip: 127.0.0.1
+    port: 11016
+
+client:
+  service:
+    - callee: trpc.helloworld.greet.GreetService
+      target: ip://127.0.0.1:8011
+      timeout: 1000

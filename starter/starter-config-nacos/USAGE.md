@@ -60,7 +60,7 @@ type Demo struct {
 func init() {
     // Export as gs.Rooter so the container creates it eagerly even though
     // nothing autowires it.
-    gs.Provide(&Demo{}).Export(gs.As[gs.Rooter]())
+    gs.Provide(&Demo{}).As[gs.Rooter]()
 }
 
 func main() { gs.Run() }

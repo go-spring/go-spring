@@ -1,0 +1,11 @@
+# Jaeger receives traces over OTLP directly — its collector speaks the
+# protocol — so there is no OpenTelemetry collector in between.
+services:
+  jaeger:
+    image: jaegertracing/all-in-one:1.76.0
+    container_name: starter-trpc-tracing
+    ports:
+      - "127.0.0.1:16686:16686"   # query API and UI
+      - "127.0.0.1:4317:4317"     # OTLP gRPC
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"

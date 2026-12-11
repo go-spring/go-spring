@@ -143,12 +143,18 @@ not affected.
 
 **Custom driver** — replace session assembly (e.g. to pin a
 HostSelectionPolicy or shard-aware Scylla driver) by providing your own
-`Driver` as an optional container bean. Every entry under `spring.cassandra` is
-built through it (or through the bean named by that entry's `${driver}` key);
-when none is present the starter falls back to its bundled `DefaultDriver`:
+`Driver` as a named container bean and point the entries at it. The starter
+always registers its bundled `DefaultDriver`; an empty `${driver}` key means the
+single `Driver` bean in the container, so once your own bean coexists with it,
+leaving the key empty is a startup ambiguity error. Name your bean and set
+`spring.cassandra.<name>.driver` on every entry that should be built through it:
 
 ```go
 func init() {
-    gs.Provide(func() StarterCassandra.Driver { return scyllaDriver{} })
+    gs.Provide(func() StarterCassandra.Driver { return scyllaDriver{} }).Name("scylla")
 }
+```
+
+```properties
+spring.cassandra.main.driver=scylla
 ```

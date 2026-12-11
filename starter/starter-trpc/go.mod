@@ -1,12 +1,13 @@
 module go-spring.org/starter-trpc
 
-go 1.26.1
+go 1.27
 
 require (
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
 	go-spring.org/stdlib v0.1.7
-	trpc.group/trpc-go/trpc-go v1.0.4
+	go.uber.org/automaxprocs v1.6.0
+	trpc.group/trpc-go/trpc-go v1.1.0
 )
 
 require (
@@ -26,6 +27,7 @@ require (
 	github.com/hashicorp/go-multierror v1.1.1 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/jtolds/gls v4.20.0+incompatible // indirect
+	github.com/kavu/go_reuseport v1.5.0 // indirect
 	github.com/klauspost/compress v1.20.3 // indirect
 	github.com/lestrrat-go/strftime v1.0.6 // indirect
 	github.com/magiconair/properties v1.8.10 // indirect
@@ -45,7 +47,6 @@ require (
 	github.com/valyala/fasthttp v1.43.0 // indirect
 	go-spring.org/gs-mock v0.0.9 // indirect
 	go.uber.org/atomic v1.11.0 // indirect
-	go.uber.org/automaxprocs v1.6.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	go.uber.org/zap v1.27.0 // indirect
 	golang.org/x/arch v0.26.0 // indirect
@@ -53,9 +54,9 @@ require (
 	golang.org/x/net v0.58.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/sys v0.47.0 // indirect
-	google.golang.org/protobuf v1.36.11 // indirect
+	google.golang.org/protobuf v1.36.12 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
-	trpc.group/trpc-go/tnet v1.0.1 // indirect
-	trpc.group/trpc/trpc-protocol/pb/go/trpc v1.0.0 // indirect
+	trpc.group/trpc-go/tnet v1.1.1 // indirect
+	trpc.group/trpc/trpc-protocol/pb/go/trpc v1.0.1 // indirect
 )

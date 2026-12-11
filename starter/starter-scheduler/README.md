@@ -41,7 +41,7 @@ A job is the cloud type `scheduling.Job` (no interface — nothing can
 implement it by accident, and navigation lands on the struct), built by
 `scheduling.NewJob` in the work's constructor, typically from a bound method of
 your own struct so the job's dependencies ride in that struct and are resolved
-by the container. No `Export` is needed: the scheduler collects beans of
+by the container. No `.As[T]()` is needed: the scheduler collects beans of
 exactly this type.
 
 ```go

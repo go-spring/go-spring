@@ -75,7 +75,7 @@ func init() {
 	// and after the client exists (it injects it).
 	gs.Provide(newTCCRunner).
 		Condition(enabled).
-		Export(gs.As[gs.Runner]())
+		As[gs.Runner]()
 }
 
 // enabled matches when the starter is not explicitly disabled.

@@ -16,10 +16,29 @@
 
 package StarterGoFrameGRPC
 
-// Config is the goframe gRPC server's listen settings, bound from
-// ${spring.goframe.grpc.server}. Addr must be explicitly configured; the
+import "github.com/gogf/gf/contrib/rpc/grpcx/v2"
+
+// Config is one goframe gRPC server instance's listen settings, bound from
+// ${spring.goframe-grpc.<name>}. Addr must be explicitly configured; the
 // server does not start without it.
 type Config struct {
+	// Driver names the [Driver] bean that assembles this instance, selected by bean
+	// name. Empty means the single Driver bean in the container — fine while the
+	// bundled [DefaultDriver] is the only one, an error once the application
+	// contributes its own (then name the one to use). Naming a bean that does not
+	// exist fails construction.
+	Driver string `value:"${driver:=}"`
+
 	Addr string `value:"${addr}" expr:"$ != ''"`
 	Name string `value:"${name:=goframe}"`
+}
+
+// GrpcServerConfig maps the bound Config onto the *grpcx.GrpcServerConfig the
+// server is built from. It is how a Driver that REPLACES the standard
+// assembly still honors the entry's config.
+func (c Config) GrpcServerConfig() *grpcx.GrpcServerConfig {
+	cfg := grpcx.Server.NewConfig()
+	cfg.Name = c.Name
+	cfg.Address = c.Addr
+	return cfg
 }

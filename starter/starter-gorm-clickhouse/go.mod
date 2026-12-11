@@ -1,6 +1,6 @@
 module go-spring.org/starter-gorm-clickhouse
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/ClickHouse/clickhouse-go/v2 v2.34.0

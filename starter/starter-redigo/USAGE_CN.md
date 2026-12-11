@@ -166,7 +166,7 @@ import starter-redigo
 
 gs.Run()
   ├─ 构造 newClient [starter.go]：RequireAny(addr|service-name) → 查 driver
-  │   → d.CreateClient(ctx, c, center)（= NewClient）：TLS 构建 → discovery resolver →
+  │   → d.CreateClient(ctx, name, c, center)（= NewClient）：TLS 构建 → discovery resolver →
   │     loadbalance 链（其 Picker 注入 executor 的寻址层）→ connpool.Pool
   │     → 构造期即应用治理：resilience executor + 每轮寻址
   │   → HealthCheck 启动探测（仅 ping=true 时），在装配完成之后 [starter.go]
@@ -247,7 +247,7 @@ pipeline 整批一次执行，队列缓存在 Conn 上（见 [client.go] 的 `Se
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|----------|
 | `backend` | string | — | **必填。** 只有 `redigo` 会被本 starter 认领。 | 缺失或填其它 backend → 条目不被认领。 |
-| `driver` | string | — | 装配本实例池的 Driver bean 名。留空 = 按类型注入唯一 Driver bean。 | 指定 bean 不存在 → 启动失败。 |
+| `driver` | string | — | 指定装配本实例池的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 指定 bean 不存在 → 启动失败。 |
 | `addr` | string | — | 静态目标。⚠ `addr` / `service-name` 至少其一（RequireAny [starter.go:111]）。 | 都缺 → 启动报错；都配 → service-name 生效，addr 被忽略。 |
 | `service-name` | string | — | 经发现解析地址；`addr` 只作标签。每次拨号选端点 + conn-max-lifetime 回收。 | 后端未注册 → 启动报错。 |
 | `scheme` | string | — | 把发现端点收窄到单一 scheme。仅 service-name 时生效。 | — |
@@ -267,14 +267,15 @@ pipeline 整批一次执行，队列缓存在 Conn 上（见 [client.go] 的 `Se
 
 - `Pool.Use(...CommandInterceptor)` —— 上述每命令洋葱；先注册在外；
   传 nil 拦截器直接 panic。
-- `Driver` **bean** —— 可覆盖的池装配扩展。启动器默认把内置 `DefaultDriver` 注册为 Driver bean
-  （`OnMissingBean`），用户提供自己的 Driver bean 时覆盖它；redigo 把它注入到 ${spring.redis} 下每个池。
-  提供构造函数返回 `StarterRedigo.Driver`
-  的 Driver bean 即可（example 的 `AnotherRedisDriver` 演示"委托+定制"形态）。两种定制形态见
+- `Driver` **bean** —— 池装配扩展点。redigo 把 ${spring.redis} 下每个条目按名选中的 Driver 注入到该池。
+  启动器无条件注册内置 `DefaultDriver`——用户 Driver bean 不覆盖任何东西，两者并存。提供构造函数返回
+  `StarterRedigo.Driver` 的 bean 并给它命名即可（`gs.Provide(func() StarterRedigo.Driver {...}).Name("corp")`；
+  example 的 `AnotherRedisDriver` 演示"委托+定制"形态）。两种定制形态见
   [driver.go](driver.go)：ADD（调 `NewClient` 后经其公开 API 定制 Pool）或 REPLACE（仍经 `NewClient`
-  返回、完全自管装配）。因 driver 是 bean，公司 driver 可在装配期注入自己配置文件绑定的输入。当容器中存在
-  多个 Driver bean 时，实例可按名指定：`spring.redis.<name>.driver = <bean 名>`（留空 = 按类型注入
-  唯一 Driver bean；指定的 bean 不存在则启动失败）。
+  返回、完全自管装配）。因 driver 是 bean，公司 driver 可在装配期注入自己配置文件绑定的输入。每个条目按名
+  选择自己的 Driver：`spring.redis.<name>.driver = <bean 名>`。留空表示容器中唯一的 `Driver` bean，仅当只有
+  内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 之后留空即启动报错（两个候选）——给 bean 命名，并在
+  每个要经它构建的实例上写 `driver`。指定的 bean 不存在则启动失败。模块注册自己的实现，配置决定用哪一个。
 
 ---
 

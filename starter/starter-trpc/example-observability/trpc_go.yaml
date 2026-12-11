@@ -1,0 +1,71 @@
+# The framework file of tRPC-Go for the observability example. Observing a
+# call is a matter of plugins, each imported by main.go and switched on here.
+
+global:
+  namespace: Development
+  env_name: starter-trpc-example-observability
+
+server:
+  app: go-spring
+  server: starter-trpc-example-observability
+  # debuglog logs every request and response, prometheus counts every call.
+  # The client filter chain runs for the calls this process makes, so one
+  # call is counted on both sides.
+  filter:
+    - debuglog
+    - prometheus
+  service:
+    - name: trpc.helloworld.observe.Greeter
+      ip: 127.0.0.1
+      port: 8112
+      protocol: trpc
+  admin:
+    ip: 127.0.0.1
+    port: 11015
+    # rpcz keeps the most recent calls in memory; a fraction of 1 records
+    # every one of them.
+    rpcz:
+      fraction: 1
+
+client:
+  filter:
+    - prometheus
+  service:
+    - callee: trpc.helloworld.observe.Greeter
+      target: ip://127.0.0.1:8112
+
+plugins:
+  # The framework's own log plugin: one output, a rolling JSON file. The
+  # debuglog filter above writes its request lines here.
+  log:
+    default:
+      - writer: file
+        writer_config:
+          log_path: ./logs
+          filename: observability.log
+          write_mode: 1 # synchronous, so the file holds each line at once
+          roll_type: size
+          max_size: 10
+          max_backups: 3
+          max_age: 7
+        formatter: json
+        level: info
+  # trpc-metrics-runtime reports goroutines, threads, GOMAXPROCS, GC pauses
+  # and memory once a minute into the same metrics sink. It is too slow to
+  # assert in this smoke test; it is here to show the switch.
+  runtime:
+    stat: {}
+  # The debuglog plugin is of type "tracing" in tRPC-Go's plugin registry.
+  tracing:
+    debuglog:
+      # simple leaves the bodies out of the log; the default prints them.
+      log_type: simple
+  metrics:
+    prometheus:
+      # The plugin serves its metrics itself, on its own port, under
+      # <namespace>_<subsystem>_... names.
+      ip: 0.0.0.0
+      port: 8113
+      path: /metrics
+      namespace: Development
+      subsystem: trpc

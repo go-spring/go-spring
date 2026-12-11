@@ -75,7 +75,7 @@ type Batch struct {
 }
 
 func init() {
-    gs.Provide(&Batch{}).Export(gs.As[gs.Rooter]())
+    gs.Provide(&Batch{}).As[gs.Rooter]()
 }
 
 func (b *Batch) Run(ctx context.Context) {

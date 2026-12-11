@@ -74,7 +74,7 @@ func init() {
 	// starter-gin is a plain library: the app exports the gs.Server itself,
 	// gated on the address, and passes the controller's router to NewServer.
 	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.gin.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.gin.server.addr"))
+		As[gs.Server]().Condition(gs.OnProperty("spring.gin.server.addr"))
 }
 
 // NewServer builds the gin server from ${spring.gin.server} and mounts routes.

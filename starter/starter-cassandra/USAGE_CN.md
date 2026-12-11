@@ -141,11 +141,12 @@ import starter-cassandra
 
 gs.Run()
   ├─ 构造 newClient [starter.go:74]：
-  │     username/password 成对校验 → 可选 Driver bean
-  │     （无则用内置 DefaultDriver；多个并存时实例可按名指定：
-  │     `spring.cassandra.<name>.driver = <bean 名>`，零值 `?` = 按类型注入
-  │     唯一 Driver bean，指定的 bean 不存在则启动失败）→
-  │     driver.CreateClient(ctx, c, center) 返回 *Client
+  │     username/password 成对校验 → 条目 ${driver} 选中的 Driver bean
+  │     （内置 DefaultDriver 始终注册；留空 = 容器中唯一的 Driver bean，
+  │     仅当它只有一个时成立——应用自己注册后留空 → "found 2 beans" 启动报错；
+  │     `spring.cassandra.<name>.driver = <bean 名>` 按名选定，指定的 bean 不存在
+  │     则启动失败）→
+  │     driver.CreateClient(ctx, name, c, center) 返回 *Client
   │     （session + 身份 + 治理）：NewClient 设 exec = center.ExecutorFor("cassandra", service)，
   │     即 center.FaultClient().WrapClientExecutor(center.ResilienceClient().ExecutorFor("cassandra", service))，
   │     center 为注入的 *governance.Runtime —— 构造期 exec 链即就绪
@@ -229,15 +230,17 @@ resilience 执行器（限流/熔断/重试核心）→ gocql。fault 注入器
 
 ### 2.4 Driver 构造缝
 
-`Driver.CreateClient(ctx, Config, center *governance.Runtime) (*Client, error)` 拥有完整 session
+`Driver.CreateClient(ctx, name string, Config, center *governance.Runtime) (*Client, error)` 拥有完整 session
 装配 —— hosts、PasswordAuthenticator、一致性级别、超时、CQL 版本、TLS [driver.go:63-95] ——
 并在构建期应用 center 的治理，返回已完整的 `*Client` wrapper（身份与治理均经 `NewClient` 固定
 [driver.go:95]）；只有启动探活留在 starter 生命周期里（`newClient`）。session 装配是
-**可选容器 bean**：公司/伞包 starter 可把自己的 `Driver` 作为 bean 提供
+**容器 bean**：starter 无条件注册内置的 `DefaultDriver`（`driver.go:56`）——没有可选 bean，
+也不存在回退到它一说。公司/伞包 starter 也可以提供自己的 `Driver` bean
 （`gs.Provide(func() StarterCassandra.Driver{...})`，因为是 bean，可在装配期注入从配置
-文件绑定的配置）；`spring.cassandra` 下每个条目都经它构建，或经该条目
-`${driver}` 指定的 bean。没有该 bean 时 starter 在装配内回退到内置 `DefaultDriver`
-（`driver.go:56`，`starter.go:82-84`）。
+文件绑定的配置）；须给它起名（`.Name("scylla")`），并让 `spring.cassandra` 下每个要经它
+构建的条目写 `${driver}=scylla`。`${driver}` 留空表示容器中唯一的 `Driver` bean，因此
+应用的 bean 与内置 bean 并存后留空即歧义报错——容器不会替用户挑一个。模块注册实现，
+配置选用哪个。
 
 ---
 
@@ -251,7 +254,7 @@ resilience 执行器（限流/熔断/重试核心）→ gocql。fault 注入器
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|----------|
-| `driver` | string | `?` | 指定本实例的 Driver bean。`?`/空 → 按类型注入唯一 Driver bean（无则内置 `DefaultDriver`）；名字匹配不到 bean 则启动失败。 | 拼错 → 启动失败。 |
+| `driver` | string | `""` | 按名指定装配该实例的 Driver bean。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 拼错 → 启动失败。存在多个 `Driver` bean 而留空 → 启动歧义报错（`found 2 beans for tag "" and type ...`）。 |
 | `service-name` | string | `""` | 走进程内服务发现：构造期解析得到 session 的接触点（跳过 disabled 端点），之后拓扑由 gocql 从 gossip 维护。这是种子解析，不是负载均衡：直连模式的接触点构造期固定，节点更替归 ring；入口地址要变就用 proxy 模式，那里入口在每次拓扑刷新时重新解析。mesh 模式下被忽略（sidecar 拥有发现）。 | 配了 `service-name` 却没配 `discovery`、后端不存在、或解析不到可用端点 → 启动失败。 |
 | `discovery` | string | `""` | 解析 `service-name` 的发现后端 bean 名（由 discovery starter 注册，如 `static`）。`service-name` 存在时必填，无家族级兜底。 | 缺 → 启动失败。 |
 | `scheme` | string | `""` | 按传输 scheme（如 `tls`）收窄发现结果。仅在 `service-name` 设置时生效。 | 无匹配端点 → 解析为空 → 启动失败。 |

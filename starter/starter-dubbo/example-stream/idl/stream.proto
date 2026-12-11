@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package numbers;
+
+option go_package = "go-spring.org/starter-dubbo/example-stream/idl/proto;streampb";
+
+// Numbers has one RPC in each Triple streaming mode.
+service Numbers {
+  // Count is server streaming: the server sends 1..n, then ends the stream.
+  rpc Count(CountRequest) returns (stream Number);
+
+  // Sum is client streaming: the client sends numbers, closes its side, and
+  // the server answers once with their sum.
+  rpc Sum(stream Number) returns (SumResponse);
+
+  // Talk is bidirectional streaming: every line the client sends is echoed
+  // back at once with the speaker's name attached.
+  rpc Talk(stream Line) returns (stream Line);
+}
+
+message CountRequest {
+  int32 n = 1;
+}
+
+message Number {
+  int32 value = 1;
+}
+
+message SumResponse {
+  int32 sum = 1;
+  int32 count = 2;
+}
+
+message Line {
+  string text = 1;
+  string speaker = 2;
+}

@@ -52,7 +52,7 @@ func (s *Service) Init() error {
 }
 
 func main() {
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]()).Init((*Service).Init)
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]().Init((*Service).Init)
 
 	gs.RunSmoke(func() {
 		time.Sleep(700 * time.Millisecond)

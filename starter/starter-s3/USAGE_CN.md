@@ -1,7 +1,7 @@
 # starter-s3 使用说明 — 参考手册
 
 深度使用文档。概览见 [README.md](README.md)。所有行为声明均对照源码
-（`starter.go`、`config.go`、`driver.go`、`client.go`、`observe.go`、`health.go`、
+（`starter.go`、`config.go`、`driver.go`、`client.go`、
 `s3_test.go`）与可运行的 [example/](example/)（经 docker-compose 的 MinIO 冒烟验证）核实。
 **对象存储操作语义（bucket/object API、保留策略、版本化）见
 [minio-go 官方文档](https://github.com/minio/minio-go)** —— 本文只写 go-spring 的增量：
@@ -80,7 +80,7 @@ type Service struct {
 }
 
 func init() {
-    gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+    gs.Provide(&Service{}).As[gs.Rooter]()
 }
 
 // Put 演示一次上传；声明/resilience transport 装在 client 内部，
@@ -142,8 +142,8 @@ mc ls local/go-spring-example                              # 若有 mc，经 com
 
 ```
 import starter-s3
-  └─ init(): gs.Provide(DefaultDriver) 且带 gs.OnMissingBean[Driver] —— 默认
-        Driver bean，公司自定义 Driver bean 可覆盖
+  └─ init(): gs.Provide(DefaultDriver)，无条件 —— 内置 Driver bean，
+        不被覆盖；应用自己的 Driver bean 与它并存
      gs.Module(gs.OnProperty("spring.s3"), ...) —— 用 Module 而非 gs.Group，
         是为了给每个实例的 *Client 配一个同名 health.Indicator
 
@@ -153,12 +153,13 @@ gs.Run()
   ├─ 每个实例：
   │    ├─ r.Provide(newClient, IndexArg(1, ValueArg(c)), IndexArg(2, TagArg(c.Driver)))
   │    │      .Name(name).Destroy((*Client).Destroy).Caller(1)
-  │    ├─ r.Provide(健康指示器).Name("s3:"+name).Export(health.Indicator)
+  │    ├─ r.Provide(健康指示器).Name("s3:"+name).As[health.Indicator]()
   │    │      —— .Name 保证多实例 (Name,Type) 键唯一
-  │    ├─ newClient：Driver bean（必填——始终存在：公司的，或内置 DefaultDriver；
-  │    │      多个并存时实例可按名指定：`spring.s3.<name>.driver = <bean 名>`；
-  │    │      留空即按类型取默认，指定的 bean 不存在则启动失败）
-  │    │      → d.CreateClient(cfg, runtime)：
+  │    ├─ newClient：Driver bean（必填——始终存在；条目按名选择：
+  │    │      `spring.s3.<name>.driver = <bean 名>`；留空表示容器中唯一的
+  │    │      Driver bean，仅当只有内置 DefaultDriver 时成立；应用自己的 Driver
+  │    │      必须命名并显式指定，否则启动报歧义错；指定的 bean 不存在则启动失败）
+  │    │      → d.CreateClient(ctx, name, cfg, runtime)：
   │    │        静态凭据 + region + bucket-lookup + minio.Options 里的 dynamicTransport，
   │    │        其下是连接池（NewTransport，来自条目的 pool 块）
   │    │      → NewClient 构建 *Client 包装体：定身份、exec =
@@ -191,7 +192,7 @@ atomic.Value，因为活动的 tripper 是多种具体类型之一）——并�
 
 1. `Client.PutObject` 即裸 `*minio.Client` 的方法（提升而来），后者用 SigV4 静态凭据签名，经配置的
    transport 发 HTTP 请求——即被换入的 resilience transport。
-2. Resilience round-tripper（observe.go/client.go）：经 `operation` 构造请求身份——`db.system=s3`、
+2. Resilience round-tripper（client.go）：经 `operation` 构造请求身份——`db.system=s3`、
    `db.operation=PUT`（有界，成为指标标签）、`db.statement=/bucket/key`（逐调用明细），
    span 名 `"PUT /bucket/key"`——并在 `Execute` 入口**显式**传给 executor，使发射的信号覆盖
    每次尝试（含重试）；若在执行器之内逐次构造身份则无人读取。
@@ -210,8 +211,8 @@ atomic.Value，因为活动的 tripper 是多种具体类型之一）——并�
 ### 2.4 健康检查
 
 `Client.Probe`（client.go）用 `ListBuckets` 探测——同时验证端点可达
-**与**凭据被接受。它是唯一的探活实现：`newClient` 里的启动探测与 `NewClientHealth`
-指示器（health.go）都调用它。`NewClientHealth` 按实例以 `s3:<name>` 注册并导出为
+**与**凭据被接受。它是唯一的探活实现：`newClient` 里的启动探测与健康指示器都调用它。
+指示器在 `starter.go` 里按实例以 `s3:<name>` 注册为
 `health.Indicator`，因此引入 starter-actuator 的应用无需额外接线即可把 S3 readiness
 并入 `/readiness`。探测**不走**治理 executor：`DynamicTransport` 把带探针标记的 ctx
 直接路由到连接池，标记未导出、应用代码无法占用这条路——限流再紧、熔断打开、放火
@@ -226,7 +227,7 @@ ctor 绑定的 `Config` key（config.go）带前缀 `spring.s3.<name>.*`。
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
-| `driver` | string | — | 指定装配 client 的 `Driver` bean 名。留空表示容器默认 Driver bean：内置 `DefaultDriver`，应用自提供时（OnMissingBean）取其自己的。 | 指定不存在的 bean → 启动报错。 |
+| `driver` | string | — | 指定装配 client 的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 指定不存在的 bean → 启动报错。 |
 | `endpoint` | string | — | **必填**（`expr:"$ != ''"`）。`host:port`，不带 scheme。 | 缺失/为空 → 启动期绑定校验报错。 |
 | `access-key-id` | string | — | **必填**；静态 SigV4 凭据。 | 缺失 → 启动报错；错误 → 首次使用时（`ping=true` 时为 ListBuckets 探测）拒绝启动。 |
 | `secret-access-key` | string | — | **必填**；静态 SigV4 凭据。 | 同上。 |
@@ -309,12 +310,12 @@ Debug、纯成功 Info。连接池经共享的 `connpool.*` 指标上报，标�
 | "注意/坑" 条数 | 5 |
 
 设计嫌疑清单（前两条沿用上一版）：
-- client 装配是 `Driver` 容器 bean（内置 DefaultDriver 挂 OnMissingBean，公司 bean
-  可覆盖；条目经 `driver` 按名选择）；driver 与 wrapper 之间的 dynamicTransport
+- client 装配是 `Driver` 容器 bean（内置 DefaultDriver 无条件注册，公司 bean 与它
+  并存；条目经 `driver` 按名选择）；driver 与 wrapper 之间的 dynamicTransport
   握手是隐式的。
 - `bucket-lookup` 对同一模式接受 "virtual-host" 与 "dns" 两个别名——配置面轻度冗余。
 - 新增：服务标签只有 `s3:<endpoint>`——同端点两实例（如 example 的 `a`/`b`）共享
   一个 resilience 作用域，无按实例区分。
 - 健康探测与 fail-fast 探测同为 ListBuckets，现只在 `Client.Probe` 定义一处，
   探测豁免只落在 `DynamicTransport.RoundTrip` 一处；
-  `NewClientHealth` 与 `newClient` 的启动探测都委托给它。
+  健康指示器与 `newClient` 的启动探测都委托给它。

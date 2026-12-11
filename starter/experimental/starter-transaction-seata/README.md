@@ -44,7 +44,7 @@ func (a *accountTCC) Commit(ctx context.Context, bac *tm.BusinessActionContext) 
 func (a *accountTCC) Rollback(ctx context.Context, bac *tm.BusinessActionContext) (bool, error) { /* ... */ }
 func (a *accountTCC) GetActionName() string { return "AccountService" }
 
-gs.Provide(&accountTCC{}).Export(gs.As[rm.TwoPhaseInterface]())
+gs.Provide(&accountTCC{}).As[rm.TwoPhaseInterface]()
 ```
 
 ## Configuration

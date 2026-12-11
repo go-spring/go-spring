@@ -22,10 +22,10 @@ import _ "go-spring.org/starter-kafka/consumer"
   └─ gs.Module(OnProperty("spring.messaging.consumer")) fires
         └─ conf.BindByBackend("${spring.messaging.consumer}", "kafka")
               └─ Provide(NewConsumer, IndexArg name/config/driver/middleware)
-                   .Name(name).Export(As[gs.Server]())
+                   .Name(name).As[gs.Server]()
 
 NewConsumer
-  1. optional Driver bean — none → bundled DefaultDriver
+  1. bundled DefaultDriver bean, registered unconditionally — the entry's `driver` key selects it or a company bean by name
   2. d.CreateConsumerClient: seeds + kotel hooks + SASL/TLS + consumer group,
      topics and AutoCommitMarks — group/topics are fixed at construction
   3. common.Probe when ping=true; a failed probe closes the client and fails boot
@@ -69,7 +69,7 @@ All keys live under `spring.messaging.consumer.<name>.`.
 | Key | Type | Default | Behavior |
 |---|---|---|---|
 | `backend` | string | — | **Required**, must be `kafka`. |
-| `driver` | string | "" | Optional Driver bean name for this entry; empty = the single Driver bean by type (company bean or `DefaultDriver`). |
+| `driver` | string | "" | Driver bean name for this entry. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. |
 | `brokers` | string | — | **Required**; CSV of seed brokers. |
 | `ping` | bool | false | Startup probe: one `Ping` under `ping-timeout` after the driver returns the client. |
 | `ping-timeout` | duration | `1500ms` | Budget of the one startup probe. |

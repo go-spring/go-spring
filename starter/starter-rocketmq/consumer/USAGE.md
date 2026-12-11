@@ -19,10 +19,10 @@ import _ "go-spring.org/starter-rocketmq/consumer"
   └─ gs.Module(OnProperty("spring.messaging.consumer")) fires
         └─ conf.BindByBackend("${spring.messaging.consumer}", "rocketmq")
               └─ Provide(newConsumer, IndexArg name/config/driver/middleware)
-                   .Name(name).Export(As[gs.Server]())
+                   .Name(name).As[gs.Server]()
 
 newConsumer
-  1. optional Driver bean — none → bundled DefaultDriver
+  1. bundled DefaultDriver bean, registered unconditionally — the entry's `driver` key selects it or a company bean by name
   2. d.CreatePushConsumer: credential-pair check, consumer options, group,
      NewPushConsumer (UNSTARTED)
   3. common.Probe when ping=true: TCP sweep of the name servers under
@@ -63,7 +63,7 @@ All keys live under `spring.messaging.consumer.<name>.`.
 | Key | Type | Default | Behavior |
 |---|---|---|---|
 | `backend` | string | — | **Required**, must be `rocketmq`. |
-| `driver` | string | "" | Optional Driver bean name for this entry; empty = the single Driver bean by type (company bean or `DefaultDriver`). |
+| `driver` | string | "" | Driver bean name for this entry. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. |
 | `name-servers` | list | — | **Required** (at least one); RocketMQ NameServer addresses. |
 | `instance-name` | string | "" | Client instance name; empty = SDK default. |
 | `access-key` / `secret-key` | string | "" | ACL credentials; must be set together or both empty. |

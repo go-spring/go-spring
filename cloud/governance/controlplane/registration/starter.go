@@ -28,15 +28,15 @@ import (
 // cloud/discovery.
 func init() {
 	// Activated only when the registration intent signal is set: a
-	// ${spring.discovery.service-name} means this process publishes itself.
+	// ${spring.registration.service-name} means this process publishes itself.
 	// Pure consumers leave it unset and nothing registers anywhere. The
 	// Registries field is the container's slice collection of every
 	// registration.Registry bean the backend starters derived from their
 	// configured blocks.
 	gs.Provide(NewServer).
 		Name("discoveryServer").
-		Export(gs.As[gs.Server]()).
-		Condition(gs.OnProperty("spring.discovery.service-name"))
+		As[gs.Server]().
+		Condition(gs.OnProperty("spring.registration.service-name"))
 
 	// The package's default ObserverFactory bean: an application that
 	// contributes its own factory takes precedence.

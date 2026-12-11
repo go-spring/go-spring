@@ -78,7 +78,7 @@ type Worker struct {
 }
 
 func init() {
-    gs.Provide(&Worker{}).Export(gs.As[gs.Rooter]())
+    gs.Provide(&Worker{}).As[gs.Rooter]()
 }
 
 func (w *Worker) Init(ctx context.Context) {

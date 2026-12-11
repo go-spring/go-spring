@@ -122,7 +122,7 @@ curl -s :9370/swagger/openapi.json | jq -r .info.title    # Greeter API
 ```
 import starter-swagger (+ starter-actuator)
   └─ gs.Provide(NewUI, TagArg("${spring.swagger}"))
-        .Export(endpoint.Endpoint)
+        .As[endpoint.Endpoint]()
         .Condition(OnProperty("spring.swagger.enabled")="true" MatchIfMissing)  starter.go:35-37
 
 gs.Run()

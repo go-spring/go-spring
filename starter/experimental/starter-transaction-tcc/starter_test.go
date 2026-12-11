@@ -75,7 +75,10 @@ func TestRecoveryRunner_ConfirmsPendingCommit(t *testing.T) {
 	var confirmed, cancelled []string
 	reg.Register("OrderService.Place", okParticipant("a", &confirmed, &cancelled))
 
-	coord, err := tcc.NewCoordinator(tcc.WithStore(store))
+	coord, err := tcc.NewCoordinator()
+	if err == nil {
+		coord.Store = store
+	}
 	assert.That(t, err).Nil()
 	r := &recoveryRunner{
 		Store:    store,
@@ -91,7 +94,10 @@ func TestRecoveryRunner_ConfirmsPendingCommit(t *testing.T) {
 }
 
 func TestRecoveryRunner_NoOpWhenNothingPending(t *testing.T) {
-	coord, err := tcc.NewCoordinator(tcc.WithStore(&transaction.MemoryStore{}))
+	coord, err := tcc.NewCoordinator()
+	if err == nil {
+		coord.Store = &transaction.MemoryStore{}
+	}
 	assert.That(t, err).Nil()
 	r := &recoveryRunner{
 		Store:    &transaction.MemoryStore{},

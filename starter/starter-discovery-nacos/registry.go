@@ -56,7 +56,7 @@ func newNacosRegistry(c NacosConfig, client namingClient, obs registration.Obser
 
 // normalizeWeight clamps a misconfigured negative weight to 1 at write time.
 // 0 passes through as the drain signal; an unset weight is expressed by the
-// ${spring.discovery.weight} default, not by this clamp. Register and
+// ${spring.registration.weight} default, not by this clamp. Register and
 // UpdateWeight share it so both write paths agree on the contract.
 func normalizeWeight(w int) int {
 	if w < 0 {

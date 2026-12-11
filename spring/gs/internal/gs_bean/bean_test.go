@@ -198,21 +198,19 @@ func TestBeanDefinition(t *testing.T) {
 		}, "method DestroyV3 not found on type \\*gs_bean.TestBean")
 	})
 
-	t.Run("export", func(t *testing.T) {
+	t.Run("as", func(t *testing.T) {
 		v := reflect.ValueOf(&TestBean{})
 		bean := makeBean(v.Type(), v, nil, "test")
-		bean.Export(gs.As[TestBeanInterface]())
+		// 导出同一接口两次只登记一次。
+		bean.As[TestBeanInterface]()
 		assert.That(t, len(bean.GetExports())).Equal(1)
-		bean.Export(gs.As[TestBeanInterface]())
+		bean.As[TestBeanInterface]()
 		assert.That(t, len(bean.GetExports())).Equal(1)
 		assert.Panic(t, func() {
-			bean.Export(nil)
-		}, "export type cannot be nil")
-		assert.Panic(t, func() {
-			bean.Export(reflect.TypeFor[int]())
+			bean.As[int]()
 		}, "export failed: int is not an interface type")
 		assert.Panic(t, func() {
-			bean.Export(reflect.TypeFor[io.Reader]())
+			bean.As[io.Reader]()
 		}, "export failed: \\*gs_bean.TestBean does not implement interface io.Reader")
 	})
 

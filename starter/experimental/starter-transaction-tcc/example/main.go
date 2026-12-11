@@ -137,7 +137,7 @@ func (s *OrderService) place(ctx context.Context, txID string, qty, cost int) (t
 
 func main() {
 	svc := newOrderService()
-	svcBean := gs.Provide(svc).Export(gs.As[gs.Rooter]())
+	svcBean := gs.Provide(svc).As[gs.Rooter]()
 
 	gs.RunSmoke(func() {
 		time.Sleep(time.Millisecond * 500)

@@ -258,13 +258,13 @@ func init() {
 // 在应用配置中注册 Bean
 gs.Configure(func(app gs.App) {
 	app.Provide(&MyService{})
-	app.Provide(&Bootstrap{}).Export(gs.As[gs.Rooter]()) // 导出为根 Bean
+	app.Provide(&Bootstrap{}).As[gs.Rooter]() // 导出为根 Bean
 })
 ```
 
 > **💡 关于根可达 Bean 与 `Rooter`**  
 > Go-Spring 采用**按需实例化**策略——只有被依赖的 Bean、或者本身作为依赖图根的 Bean 才会被实例化。  
-> 把 Bean 通过 `.Export(gs.As[gs.Rooter]())` 导出（与导出 `gs.Runner`、`gs.Server` 的方式相同）即可标记为应用的入口点：框架会实例化它，并完成它及其（传递）依赖的全部注入。  
+> 把 Bean 通过 `.As[gs.Rooter]()` 导出（与导出 `gs.Runner`、`gs.Server` 的方式相同）即可标记为应用的入口点：框架会实例化它，并完成它及其（传递）依赖的全部注入。  
 
 ### 2️⃣ 注入方式
 
@@ -338,8 +338,8 @@ gs.Provide(NewService).
 	Destroy(func(s *Service) { ... }).           // 销毁函数
 	Condition(gs.OnProperty("feature.enabled")). // 条件注册
 	DependsOn(gs.BeanIDFor[*Repo]()).            // 声明显式依赖
-	Export(gs.As[ServiceInterface]()).           // 作为接口导出
-	Export(gs.As[gs.Runner]())                   // 支持多接口导出
+	.As[ServiceInterface]().           // 作为接口导出
+	.As[gs.Runner]()                   // 支持多接口导出
 ```
 
 完整配置选项说明：
@@ -351,7 +351,7 @@ gs.Provide(NewService).
 | `Destroy(fn)` | 销毁函数 | 应用关闭时调用，同时支持 `DestroyMethod("Close")` 按方法名指定 |
 | `DependsOn(...)` | 声明依赖 | 指定 Bean 依赖的其他 Bean，保证正确的初始化顺序 |
 | `Condition(...)` | 条件注册 | 只有满足条件才注册当前 Bean，不满足则跳过注册 |
-| `Export(as)` | 接口导出 | 将 Bean 作为特定接口注册到容器，方便按接口注入，支持多次调用导出多个接口 |
+| `.As[T]()` | 接口导出 | 将 Bean 作为接口 T 注册到容器，方便按接口注入；链式多次调用导出多个接口 |
 
 ### 4️⃣ 配置类与子 Bean
 
@@ -622,7 +622,7 @@ func init() {
 			// 2. 注册基于 Redis 的 Cache 实现，并导出为 Cache 接口
 			// 这样其他组件可以按接口注入，与具体实现解耦
 			r.Provide(NewRedisCache).
-				Export(gs.As[Cache]())
+				As[Cache]()
 
 			// 还可以继续注册其他相关的 Bean...
 			return nil
@@ -684,11 +684,11 @@ http:
 - `gs.Group[T, R](tag string, fn func(cp *gs.ContextProvider, name string, c T) (R, error), d func(R) error)`：`fn` 收 **3 个参数**（ContextProvider、条目名、配置值），`tag` 必须是 `${...}` 形式否则 panic，map key 作 bean 名、第三参 `d` 作 Destroy。需要额外注入依赖时手写 `gs.Module` + `conf.BindEach`。
 - func 类型 arg 注入：`gs.TagArg("?")` → 单个可空 bean（无 bean 时 nil，零值保留，两个 bean 报歧义）；`[]SomeFuncType` → 集合（空切片 / 按名排序）；map 集合 `map[string]Iface` 的 `?` 给**空非 nil map**，判别码须同时容忍空 map 与 nil。`gs.IndexArg(n, gs.TagArg("?"))` 可单独出现，不会被「indexed 与 non-indexed 混用」拒绝。
 - ctor 返回值上带 tag 的结构体字段会被 gs autowire（不止直接 `gs.Provide(&Struct{})`）；未带 tag 的 ctor 参数按类型绑，带 tag 的字段随后填。
-- gs 只实例化 **root 可达**的 bean（唯一 root = `*gs_app.App`，按类型收 `[]Rooter`/`[]Runner`/`[]Server`）。无 `.Export(gs.As[Rooter/Runner/Server]())` 且不被任何可达 bean 注入的 bean，ctor/Init 都**不执行**（prod 死，单测因手动构造照过）。Init 顺序 **Rooter 先于 Runner**；排序用 `.DependsOn(gs.BeanIDFor[T]())`。排查信号：grep 不到 Export 也搜不到注入者。
+- gs 只实例化 **root 可达**的 bean（唯一 root = `*gs_app.App`，按类型收 `[]Rooter`/`[]Runner`/`[]Server`）。无 `.As[Rooter/Runner/Server]()` 且不被任何可达 bean 注入的 bean，ctor/Init 都**不执行**（prod 死，单测因手动构造照过）。Init 顺序 **Rooter 先于 Runner**；排序用 `.DependsOn(gs.BeanIDFor[T]())`。排查信号：grep 不到 `.As[T]()` 也搜不到注入者。
 - `gs.Provide` 只能在 init 期调用（`gs.Run()` 翻转 `inited` 前；`main` 里也行，package var 初始化会 panic）；`gs.Configure`（内部 `inited=true`）必须排在 `gs.Provide` **之后**。
-- `gs.Provide` 返回 `*gs_bean.BeanDefinition`（`spring/gs/internal/`）：外部包能接收并链式调 `.Condition()`/`.Name()`/`.Export()`/`.SetFileLine()`，但**不能在签名里命名该类型**；封装 helper 无法返回它。`gs.Provide` 记 `Caller(2)` 作 debug file:line，封装 helper 会指向 helper，要用 `b.SetFileLine(file, line)` + `runtime.Caller(1)` 指回 app。
+- `gs.Provide` 返回 `*gs_bean.BeanDefinition`（`spring/gs/internal/`）：外部包能接收并链式调 `.Condition()`/`.Name()`/`.As[T]()`/`.SetFileLine()`，但**不能在签名里命名该类型**；封装 helper 无法返回它。`gs.Provide` 记 `Caller(2)` 作 debug file:line，封装 helper 会指向 helper，要用 `b.SetFileLine(file, line)` + `runtime.Caller(1)` 指回 app。
 - `autowire` tag 可以是 `${...}` 配置表达式（wiring 时解析成 bean 名，`:=` 默认值支持）。`autowire:""` 按类型；`autowire:"<name>"` 按名。
-- `gs.Group` 每项只 `r.Provide(fn, ...).Name(name).Destroy(d)`，拿不到注册表 → **挂不上 `Name`+`Export` 同时**。要「每实例具名并导出为接口」，手写 `gs.Module` + `conf.BindEach` + `r.Provide(fn, ...).Name(name).Export(gs.As[Iface]()).Caller(1)`。
+- `gs.Group` 每项只 `r.Provide(fn, ...).Name(name).Destroy(d)`，拿不到注册表 → **挂不上 `Name`+`As` 同时**。要「每实例具名并导出为接口」，手写 `gs.Module` + `conf.BindEach` + `r.Provide(fn, ...).Name(name).As[Iface]().Caller(1)`。
 - 条件（`OnMissingBean`）在**所有 module 注册完之后**求值：跨 starter 的"默认实现让位"可靠、不依赖 init 顺序；但让位方若**不导出**那个接口类型则看不见别家，默认会静默顶替。
 - struct-bean 的**具名结构体字段**（`Cfg Config`）里的 value 标签**不会被绑定**；要拆 Config 必须走构造函数 + `gs.TagArg("${prefix}")`（Config 字段用相对键）。嵌入字段是否绑定未验证（用户否掉嵌入，勿用）。
 - `gs.OnOnce` = `gs_cond.And` + 进程级只求值一次并缓存：同进程跑多套配置的测试第二次用首次缓存结果、全部误判。组合条件一律用 **`gs.And`**（无缓存）。
@@ -749,7 +749,7 @@ Go-Spring 将应用运行阶段的组件抽象为两个核心角色：`Runner` �
 | **Runner** | 一次性执行 | 数据库初始化、缓存预热、数据迁移等启动任务 |
 | **Server** | 长期运行 | HTTP 服务、gRPC 服务、WebSocket 服务等 |
 
-所有角色都通过 `.Export(gs.As[Interface]())` 方式注册。
+所有角色都通过 `.As[Interface]()` 方式注册。
 
 > **设计说明**：早期版本曾包含 `Job` 类型用于后台定时任务，但为了简化模型、降低认知负担，最新版本已将其移除。
 > 对于需要持续运行的后台任务，建议直接使用 `Server` 接口实现，在 `Run` 方法中用循环处理即可。
@@ -767,7 +767,7 @@ import (
 
 func init() {
 	// 注册 Bootstrap 并导出为 Runner 接口
-	gs.Provide(&Bootstrap{}).Export(gs.As[gs.Runner]())
+	gs.Provide(&Bootstrap{}).As[gs.Runner]()
 }
 
 type Bootstrap struct{}
@@ -822,7 +822,7 @@ import (
 )
 
 func init() {
-	gs.Provide(NewServer).Export(gs.As[gs.Server]())
+	gs.Provide(NewServer).As[gs.Server]()
 }
 
 type MyServer struct {
@@ -887,13 +887,13 @@ func (s *GRPCServer) Stop() error {
 
 ### 5️⃣ 💡 多 Server 并发运行
 
-所有通过 `.Export(gs.As[gs.Server]())` 注册的服务，框架会在 `gs.Run()` 时**并发启动**，并统一处理退出信号：
+所有通过 `.As[gs.Server]()` 注册的服务，框架会在 `gs.Run()` 时**并发启动**，并统一处理退出信号：
 
 ```go
 func init() {
 	// HTTP 和 gRPC 服务并发运行
-	gs.Provide(&HTTPServer{}).Export(gs.As[gs.Server]())
-	gs.Provide(&GRPCServer{}).Export(gs.As[gs.Server]())
+	gs.Provide(&HTTPServer{}).As[gs.Server]()
+	gs.Provide(&GRPCServer{}).As[gs.Server]()
 }
 ```
 

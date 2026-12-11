@@ -54,7 +54,7 @@ type gormStore struct {
 }
 
 // NewStore returns a [transaction.Store] backed by db. Pass it to
-// at.WithStore when building the coordinator; Migrate creates the table.
+// the coordinator's Store field; Migrate creates the table.
 func NewStore(db *gorm.DB) transaction.Store {
 	return &gormStore{db: db}
 }

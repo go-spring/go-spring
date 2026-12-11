@@ -100,7 +100,7 @@ type Progress struct {
 func init() {
     gs.Provide(&reconcileJob{}).
         Name("reconcile").
-        Export(gs.As[StarterBatch.JobDefinition]())
+        As[StarterBatch.JobDefinition]()
     gs.Provide(&Progress{}) // inject where you need status queries
 }
 ```
@@ -151,7 +151,7 @@ import starter-redigo + starter-batch + starter-batch-redis
   ├─ redigo: gs.Group("${spring.redis}") → *gredis.Client bean "cache"
   ├─ batch-redis: gs.Module(OnProperty("spring.batch-repository"), BindByBackend)
   │     └─ per entry <name>: Provide(newRedisRepository, ValueArg(c), TagArg(<client>))
-  │                        .Name(<name>).Export(batch.JobRepository)   starter.go:64-67
+  │                        .Name(<name>).As[batch.JobRepository]()   starter.go:64-67
   └─ batch: Launcher + Server beans, gated OnBean[JobDefinition]()
 
 gs.Run()

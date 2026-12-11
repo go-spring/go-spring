@@ -1,6 +1,6 @@
 module go-spring.org/starter-asynq/example
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/hibiken/asynq v0.26.0

@@ -1,6 +1,6 @@
 module benchmark-logs
 
-go 1.26
+go 1.27
 
 require (
 	github.com/apex/log v1.9.0

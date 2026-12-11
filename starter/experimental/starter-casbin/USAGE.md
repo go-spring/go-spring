@@ -107,12 +107,12 @@ func main() {
     // Contribute the adapter/watcher the config names as ordinary beans (before
     // gs.Run). The starter's Module injects them into the enforcer by name.
     gs.Provide(func() persist.Adapter { return fileadapter.NewAdapter("./conf/policy.csv") }).
-        Name("file").Export(gs.As[persist.Adapter]())
+        Name("file").As[persist.Adapter]()
 
     // Export the service as a root object so the container instantiates it
     // (nothing else injects it; unexported-only beans are never built in prod).
     // The autowired Enforcer is available after gs.Run assembles the bean.
-    svr := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+    svr := gs.Provide(&Service{}).As[gs.Rooter]()
 
     http.HandleFunc("/enforce", func(w http.ResponseWriter, r *http.Request) {
         q := r.URL.Query()
@@ -167,8 +167,8 @@ curl 'http://127.0.0.1:9090/enforce?sub=carol&obj=/data&act=read'    # deny
 
 ```
 func init() (user code, before gs.Run)
-  └─ gs.Provide(func() persist.Adapter { return a }).Name("file").Export(gs.As[persist.Adapter]())
-  └─ gs.Provide(func() persist.Watcher { return w }).Name("local").Export(gs.As[persist.Watcher]())
+  └─ gs.Provide(func() persist.Adapter { return a }).Name("file").As[persist.Adapter]()
+  └─ gs.Provide(func() persist.Watcher { return w }).Name("local").As[persist.Watcher]()
 
 import starter-casbin
   └─ init(): gs.Module(OnProperty("spring.casbin"), registerEnforcer)  [starter.go]
@@ -232,7 +232,7 @@ names the implementation; every entry is an instance, with no `backend` discrimi
 ⚠ Coupling: `adapter` and `policy` are mutually exclusive storage selections — configuring both
 is a fail-fast startup error (`casbin: `policy` and `adapter` are mutually exclusive`). ⚠
 `adapter`/`watcher` values are **bean names**: provide each as a bean named to match (optionally
-`Export(gs.As[persist.Adapter]())` / `gs.As[persist.Watcher]()`), and it must exist by wiring time.
+`.As[persist.Adapter]()` / `gs.As[persist.Watcher]()`), and it must exist by wiring time.
 
 ---
 
@@ -285,7 +285,7 @@ indicator, no metrics — see §6.
 | Boot fails: `policy` and `adapter` are mutually exclusive | Both `policy` and `adapter` configured | Pick one storage source; drop the other key. |
 | Multi-instance: one instance's policy changes don't propagate | Watcher callback reloads, but only on an explicit `Update()` signal from the mutating peer | Ensure the mutating instance calls `watcher.Update()` after `SavePolicy`/`AddPolicy` (upstream watcher semantics). |
 | `AddPolicy` returns ok but data lost after restart | `autoSave=false` | Set `spring.casbin.<name>.auto-save==true` or call `SavePolicy()` explicitly. |
-| Bean not built in prod, works in tests | Service not root-reachable (no Export/injector) | `gs.Provide(&S{}).Export(gs.As[gs.Rooter]())` — see memory note on root-reachable beans. |
+| Bean not built in prod, works in tests | Service not root-reachable (no As/injector) | `gs.Provide(&S{}).As[gs.Rooter]()` — see memory note on root-reachable beans. |
 
 ## 6. Design Health
 

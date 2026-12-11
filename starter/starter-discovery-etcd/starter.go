@@ -15,16 +15,16 @@
  */
 
 // Package StarterDiscoveryEtcd adapts etcd as a service registry. Each
-// ${spring.discovery.etcd.<name>} block becomes ONE backend bean named
+// ${spring.discovery.<name>} entry becomes ONE backend bean named
 // "etcd.<name>" serving both sides of the naming idiom: the write side (a
 // discovery.Registry collected by the discovery registration core, which registers
 // this instance once the app is ready and deregisters it on shutdown) and the
 // read side (a discovery.Discovery consumers cite by the bean's name). Blank-
-// import the package and configure one block per etcd cluster:
+// import the package and configure one entry per etcd cluster:
 //
-//	spring.discovery.etcd.main.endpoints=127.0.0.1:2379
-//	spring.discovery.service-name=orders
-//	spring.discovery.addr=10.0.0.5:8080
+//	spring.discovery.main.endpoints=127.0.0.1:2379
+//	spring.registration.service-name=orders
+//	spring.registration.addr=10.0.0.5:8080
 //
 // It exists for VM / bare-metal / hybrid deployments where the platform does
 // not register instances for you. In pure Kubernetes the platform already
@@ -62,26 +62,30 @@ func init() {
 	// Component declares what this starter contributes.
 	starter.Component("discovery-etcd",
 		starter.Kind("discovery"),
-		starter.Claims("${spring.discovery.etcd}", ""),
+		starter.Claims("${spring.discovery}", "etcd"),
 		starter.Config[EtcdConfig](),
 	)
-	// One NAMED bean per block under ${spring.discovery.etcd.<name>}: the bean
-	// name "etcd.<name>" is the label a client starter cites to pick this
-	// backend for discovery, and the discovery registration core collects the same
-	// bean (as a discovery.Registry) into the single publication lifecycle.
-	// Blocks across backends never collide (the name carries the backend
-	// type); a duplicate name within one backend fails loudly in the
-	// container.
-	gs.Module(gs.OnProperty("spring.discovery.etcd"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.discovery.etcd}", func(name string, c EtcdConfig) error {
+	// One NAMED bean per spring.discovery.<name>.backend=etcd entry.
+	// conf.BindByBackend binds only the entries whose `backend` is etcd, so
+	// another backend's entry is never validated against this schema; one name
+	// is one entry, so names cannot collide across backends. The bean is named
+	// by the instance alone, the label a client starter cites to pick this
+	// backend, and the discovery registration core collects the same bean (as
+	// a discovery.Registry) into the single publication lifecycle.
+	gs.Module(gs.OnProperty("spring.discovery"), func(r gs.BeanProvider, p flatten.Storage) error {
+		claimed, err := conf.BindByBackend[EtcdConfig](p, "${spring.discovery}", "etcd")
+		if err != nil {
+			return err
+		}
+		for name, c := range claimed {
 			if !c.Enabled {
-				return nil
+				continue
 			}
 			r.Provide(newEtcdBackend,
 				gs.IndexArg(0, gs.ValueArg(c)),
 				gs.IndexArg(1, gs.ValueArg(name)),
-			).Name("etcd."+name).
-				Export(gs.As[discovery.Discovery](), gs.As[discovery.Registry]()).
+			).Name(name).
+				As[discovery.Discovery]().As[discovery.Registry]().
 				Destroy((*etcdBackend).Close).Caller(1)
 
 			// Contribute a health indicator for this cluster unless the user
@@ -96,10 +100,10 @@ func init() {
 							return b.cli.Probe(ctx)
 						},
 					}
-				}, gs.TagArg("etcd."+name)).Name("discovery-etcd:" + name)
+				}, gs.TagArg(name)).Name("discovery-etcd:" + name)
 			}
-			return nil
-		})
+		}
+		return nil
 	})
 }
 
@@ -112,8 +116,8 @@ var (
 // "system" attribute and log field.
 const obsSystem = "etcd"
 
-// etcdBackend is ONE configured discovery center: the ${spring.discovery.etcd.<name>}
-// block made a bean. It owns the single etcd client for that cluster (probed at
+// etcdBackend is ONE configured discovery center: the ${spring.discovery.<name>}
+// entry made a bean. It owns the single etcd client for that cluster (probed at
 // construction, closed by the bean destructor) and serves both halves of the
 // naming idiom through it:
 //
@@ -124,12 +128,12 @@ const obsSystem = "etcd"
 //     name ("etcd.<name>") through their discovery key; the bean is lazy, so
 //     an app that never cites it pays nothing for the read half.
 //
-// Read and write share the block's key-prefix, so they can never diverge.
+// Read and write share the entry's key-prefix, so they can never diverge.
 type etcdBackend struct {
 	reg  *etcdRegistry
 	disc *etcdDiscovery
 
-	// obs and regObs are this block's two observability layers: the read-side
+	// obs and regObs are this entry's two observability layers: the read-side
 	// sync observer (data plane) and the registration observer (control plane).
 	// They are independent by design and both are closed by the bean destructor.
 	obs    discovery.Observer
@@ -141,7 +145,7 @@ type etcdBackend struct {
 	// keep re-arming against a closed client for as long as the process lived.
 	bgCancel context.CancelFunc
 
-	// cli is the concrete client this block owns. The data-plane halves hold
+	// cli is the concrete client this entry owns. The data-plane halves hold
 	// only the narrow seams (client.go); the control-plane calls that have no
 	// behaviour worth faking — the health probe's Status and the bean
 	// destructor's Close — stay here, on the real client.
@@ -150,8 +154,8 @@ type etcdBackend struct {
 
 // newEtcdBackend builds the client and, when Ping is set, probes the cluster.
 // The probe is the fail-fast: a misconfigured or unreachable cluster fails
-// startup here, once per block. With Ping off (the default) construction skips
-// the probe so a cluster that is not up yet does not block startup.
+// startup here, once per entry. With Ping off (the default) construction skips
+// the probe so a cluster that is not up yet does not entry startup.
 func newEtcdBackend(c EtcdConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*etcdBackend, error) {
 	if discFactory == nil {
 		return nil, errutil.Explain(nil, "discovery: observer factory is required")
@@ -204,7 +208,7 @@ func newEtcdBackend(c EtcdConfig, name string, discFactory discovery.ObserverFac
 	}, nil
 }
 
-// Close releases the block's client. It is the bean destructor.
+// Close releases the entry's client. It is the bean destructor.
 func (b *etcdBackend) Close() error {
 	if b == nil || b.cli == nil {
 		return nil
@@ -212,7 +216,7 @@ func (b *etcdBackend) Close() error {
 	// Retire the watch loops before the client they read through goes away, so
 	// they exit on their lifetime signal rather than reading a closed client.
 	b.bgCancel()
-	// Drop this block's gauge callbacks with it: the block is the unit that owns
+	// Drop this entry's gauge callbacks with it: the entry is the unit that owns
 	// them, so nothing of it may keep reporting after it is gone.
 	_ = b.obs.Close()
 	_ = b.regObs.Close()

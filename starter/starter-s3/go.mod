@@ -1,6 +1,6 @@
 module go-spring.org/starter-s3
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/minio/minio-go/v7 v7.0.74

@@ -81,12 +81,12 @@ type Runner struct {
 }
 
 func main() {
-    // Export 是关键承载：gs 只装配根可达 bean，JobDefinition 靠 export
-    // 被收集。漏掉 Export 则 job 静默不注册（见 §2.1）。
+    // As 是关键承载：gs 只装配根可达 bean，JobDefinition 靠 export
+    // 被收集。漏掉 As 则 job 静默不注册（见 §2.1）。
     gs.Provide(&reconcileJob{}).
         Name("reconcile").
-        Export(gs.As[StarterBatch.JobDefinition]())
-    gs.Provide(&Runner{}).Export(gs.As[gs.Rooter]())
+        As[StarterBatch.JobDefinition]()
+    gs.Provide(&Runner{}).As[gs.Rooter]()
     gs.Run()
 }
 ```
@@ -131,7 +131,7 @@ import starter-batch
   │            .Condition(enabled, gs.OnBean[JobDefinition]())
   ├─ init(): gs.Provide(&Server{}).Name("batchServer")
   │            .Condition(enabled, gs.OnBean[JobDefinition]())
-  │            .Export(gs.As[gs.Server]())
+  │            .As[gs.Server]()
 gs.Run()
   ├─ 绑定：Launcher.Config ← ${spring.batch}（value tag）
   ├─ 注入：Launcher.Defs ← []JobDefinition（"?"）、Launcher.Repos ←
@@ -148,10 +148,10 @@ gs.Run()
         有界等待 wg，然后返回
 ```
 
-**Export 强制性**（记忆：gs 只装配根可达 bean）：用 `gs.Provide` 注册、既不被任何
+**As 强制性**（记忆：gs 只装配根可达 bean）：用 `gs.Provide` 注册、既不被任何
 对象注入、又没有 export `JobDefinition` 接口的定义不会被收集 —— `Launcher.Defs`
 为空，job 静默不可 Launch（`Launch` 报 "unknown job"）。这正是 `Provide` 与 example
-都链上 `.Name(...).Export(gs.As[JobDefinition]())` 的原因。见 §6 嫌疑 #1。
+都链上 `.Name(...).As[JobDefinition]()` 的原因。见 §6 嫌疑 #1。
 
 ### 2.2 一次 job launch 的逐层走读
 
@@ -254,8 +254,8 @@ logger.batch.tag=_app_batch
 
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
-| 启动报 "no JobDefinition bean of that name is registered" | `spring.batch.jobs.<name>` 拼错，或 job bean 缺失/未 Export | 改名；给 Provide 链上 `.Export(gs.As[JobDefinition]())`。 |
-| Launch 运行时报 "unknown job"，但确实注册了 | job bean 未 Export → 未被收集（根可达性） | 同上 —— Export 是关键承载（§2.1）。 |
+| 启动报 "no JobDefinition bean of that name is registered" | `spring.batch.jobs.<name>` 拼错，或 job bean 缺失/未 As | 改名；给 Provide 链上 `.As[JobDefinition]()`。 |
+| Launch 运行时报 "unknown job"，但确实注册了 | job bean 未 As → 未被收集（根可达性） | 同上 —— As 是关键承载（§2.1）。 |
 | "duplicate JobDefinition bean named %q" | 两个定义共用 JobName | JobName 必须在容器内唯一。 |
 | "%d batch.JobRepository beans present but spring.batch.repository is empty" | 导入两个 repo 后端且未指名 | 设置 `spring.batch.repository=<bean 名>`。 |
 | 重启后全部重跑/从零开始 | 内存 repository 兜底（启动日志 "using in-process NewMemoryRepository"） | 导入持久化后端（starter-batch-redis）并指名。 |
@@ -276,8 +276,8 @@ logger.batch.tag=_app_batch
 
 设计嫌疑清单（沿用上版，交设计裁决）：
 
-1. `JobDefinition` 必须由调用方自行 Export —— 容易忘掉
-   `Export(gs.As[JobDefinition]())`，job 静默不被收集。
+1. `JobDefinition` 必须由调用方自行 As —— 容易忘掉
+   `.As[JobDefinition]()`，job 静默不被收集。
 2. 启动型 launch 由 `Stop` drain，但 `Run` 返回后的按需 `Launch` 不被跟踪 ——
    生命周期所有权拆分微妙。
 3. （新增）`Launcher.Init` 仅为校验对每个定义 Build 并丢弃结果 —— Build 按设计每

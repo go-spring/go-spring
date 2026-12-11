@@ -14,24 +14,34 @@
  * limitations under the License.
  */
 
-// Package StarterThrift adapts a Thrift TSimpleServer to the Go-Spring server
-// lifecycle: [NewServer] wires the application's thrift.TProcessor to the
-// configured transport, protocol and address, and [Server] serves on the
-// readiness signal and stops on shutdown.
+// Package StarterThrift registers Thrift servers as Go-Spring starter beans. Each
+// "${spring.thrift.<name>}" entry becomes one [Server] bean exported as a
+// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
 //
-// It is a COMPONENT, not a leaf starter: it declares no init(), registers no
-// bean and wraps the processor with no middleware, so importing it is inert.
-// The processor IS the application's hook — services, logging, recovery and
-// governance are layered by wrapping it — and the application exports the
-// server itself:
+// The starter registers no service and installs no interceptor or middleware:
+// assembly is the Driver's job. The bundled [DefaultDriver] is the standard
+// assembly — the configured address and wire settings, with no processor bound — and an application customizes it by providing its own
+// Driver bean:
 //
-//	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.thrift.server}"))).
-//		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.thrift.server.addr"))
-//
-//	func NewServer(cfg StarterThrift.Config) (*StarterThrift.Server, error) {
-//		return StarterThrift.NewServer(cfg, proto.NewEchoServiceProcessor(&EchoService{}))
+//	type apiDriver struct {
+//		StarterThrift.DefaultDriver
 //	}
 //
-// Do not add middleware or policy here: recovery, tracing, metrics, access
-// logs and governance belong to the application that means them.
+//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterThrift.Config) (*StarterThrift.Server, error) {
+//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
+//		}
+//		svr.SetProcessor(proto.NewEchoServiceProcessor(&EchoService{}))
+//		return svr, nil
+//	}
+//
+//	func init() {
+//		gs.Provide(func() StarterThrift.Driver { return apiDriver{} }).Name("thriftApiDriver")
+//	}
+//
+// with spring.thrift.<name>.driver=<bean-name> selecting it for that instance.
+//
+// Do not add interceptors or policy here: recovery, tracing, metrics, access
+// logs, health and governance belong to the application that means them.
 package StarterThrift

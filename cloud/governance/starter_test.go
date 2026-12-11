@@ -90,7 +90,7 @@ func TestStarter_SourceBeanReachesTheRuntime(t *testing.T) {
 		app.Provide(func(m *resilience.Manager) *managerProbe {
 			resClient = m
 			return &managerProbe{}
-		}).Export(gs.As[gs.Rooter]())
+		}).As[gs.Rooter]()
 	}).RunTest(t, func(_ *struct{}) {
 		if resClient == nil {
 			t.Fatal("the resilience manager bean was not injected")
@@ -114,7 +114,7 @@ func TestRuntime_IsTheInjectedBean(t *testing.T) {
 		app.Provide(func(r *Runtime) *managerProbe {
 			rt = r
 			return &managerProbe{}
-		}).Export(gs.As[gs.Rooter]())
+		}).As[gs.Rooter]()
 	}).RunTest(t, func(_ *struct{}) {
 		if rt == nil {
 			t.Fatal("the runtime bean was not injected")
@@ -135,7 +135,7 @@ func TestRuntime_IsTheInjectedBean(t *testing.T) {
 // dispatches it.
 func TestRuntime_HandsOutDiscovery(t *testing.T) {
 	backend := discovery.NewStaticDiscovery(discovery.Endpoint{Addr: "10.0.0.1:2379"})
-	disc := discovery.NewManager(map[string]discovery.Discovery{"etcd.main": backend})
+	disc := discovery.NewManager(map[string]discovery.Discovery{"main": backend})
 
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
 	if err != nil {
@@ -172,7 +172,7 @@ func TestRuntime_HandsOutDiscovery(t *testing.T) {
 	if rt.Directory != disc {
 		t.Fatal("the runtime must hand out the discovery manager it was built with")
 	}
-	got, ok := rt.Directory.Get("etcd.main")
+	got, ok := rt.Directory.Get("main")
 	if !ok || got != backend {
 		t.Fatalf("discovery lookup: ok=%v backend=%v", ok, got)
 	}

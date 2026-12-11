@@ -60,7 +60,7 @@ func main() {
 
 	// Here `s` is not referenced by any other object,
 	// so we need to register it as a root object.
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	gs.RunSmoke(func() {
 		time.Sleep(time.Millisecond * 500)

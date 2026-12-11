@@ -1,12 +1,14 @@
 # starter-hertz Example
 
-The application exports the server itself and mounts its routes through the
-`RouterRegister` passed to `StarterHertz.NewServer`.
+One configured instance, assembled through the `Driver` bean its `driver` key names. The
+starter mounts no routes, so the driver does: `apiDriver` adds routes to the standard
+assembly and mounts them on `Server.Hertz()`.
 
 ## Features
 
-- **Routing**: `/echo/:name` path parameter + JSON response
-- **Routing**: `/greet` query parameter + JSON response
+- **Instance**: `spring.hertz.api` on :8003
+- **Driver (add)**: `apiDriver` embeds `DefaultDriver` and mounts routes on `Server.Hertz()`
+- **Routing**: `/echo/:name` path parameter + JSON response, `/greet` query parameter + JSON response
 - **Middleware**: the application's own `X-App` response header
 
 ## Manual Testing
@@ -24,9 +26,6 @@ curl http://localhost:8003/echo/hertz
 
 curl 'http://localhost:8003/greet?name=world'
 # -> {"message":"Hi, world"}
-
-curl -v http://localhost:8003/echo/hertz 2>&1 | grep -i x-app
-# -> X-App: go-spring
 ```
 
 Press Ctrl+C to stop the service after verification.

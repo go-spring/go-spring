@@ -115,7 +115,7 @@ func main() {
 		}
 		// The main server is unused; keep the smoke test focused on the lock.
 		app.Property("spring.http.server.enabled", "false")
-		app.Provide(demo).Export(gs.As[gs.Rooter]())
+		app.Provide(demo).As[gs.Rooter]()
 	}).Run()
 }
 

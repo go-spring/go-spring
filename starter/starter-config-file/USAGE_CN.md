@@ -84,10 +84,10 @@ type AppSettings struct {
 }
 
 func init() {
-    // Export 成 gs.Rooter 让容器急切创建这些 bean
-    // （无注入点的未 Export Provide bean 在 prod 会被裁剪）。
-    gs.Provide(&DbConfig{}).Export(gs.As[gs.Rooter]())
-    gs.Provide(&AppSettings{}).Export(gs.As[gs.Rooter]())
+    // .As[gs.Rooter]() 导出成 gs.Rooter 让容器急切创建这些 bean
+    // （无注入点、未导出的 Provide bean 在 prod 会被裁剪）。
+    gs.Provide(&DbConfig{}).As[gs.Rooter]()
+    gs.Provide(&AppSettings{}).As[gs.Rooter]()
 }
 ```
 

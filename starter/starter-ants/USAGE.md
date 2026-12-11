@@ -1,11 +1,11 @@
 # starter-ants Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
-against the starter source (`starter.go`, `config.go`, `driver.go`, `pool.go`, `observer.go`)
+against the starter source (`starter.go`, `config.go`, `driver.go`) plus the shared contract in `cloud/gopool`
 and the runnable [example/](example/) (`example/check.sh` — self-asserting, no external
 dependencies). **ants' own semantics (worker pool, purge, overload) are in
 [ants docs](https://github.com/panjf2000/ants)** — everything below is go-spring's increment:
-wiring, task observers, panic policy, OTel metrics, and graceful shutdown.
+wiring, panic policy, OTel metrics, and graceful shutdown.
 
 **Activation**: any `spring.ants.<name>` entry. The starter registers via
 `gs.Module(gs.OnProperty("spring.ants"))` + `conf.BindEach`, creating one named `Pool`
@@ -18,7 +18,7 @@ switch.
 ## 1. Complete worked project
 
 A service with two isolated pools (small nonblocking I/O pool, larger blocking CPU pool),
-panic reporting through the shared chain, and a custom `PoolObserver`. File tree:
+and panic reporting through the shared chain. File tree:
 
 ```
 demo/
@@ -65,9 +65,10 @@ import (
     "sync/atomic"
     "time"
 
+    "go-spring.org/cloud/gopool"
     "go-spring.org/log"
     "go-spring.org/spring/gs"
-    StarterAnts "go-spring.org/starter-ants"
+    _ "go-spring.org/starter-ants"
     "go-spring.org/stdlib/goutil"
 )
 
@@ -75,9 +76,9 @@ import (
 var panics atomic.Int64
 
 func init() {
-    // Observe the shared chain: pool-task panics are bridged into
-    // goutil.ReportPanic by DefaultDriver, so every recover site (goroutines,
-    // handlers, pool tasks) lands in one stream.
+    // Observe the shared chain: pool-task panics are recovered by goutil.Task
+    // and reported through goutil.ReportPanic, so every recover site
+    // (goroutines, handlers, pool tasks) lands in one stream.
     prev := goutil.OnPanic
     goutil.OnPanic = func(ctx context.Context, info goutil.PanicInfo) {
         panics.Add(1)
@@ -88,8 +89,8 @@ func init() {
 
 // Service injects pools BY NAME (the map keys under spring.ants).
 type Service struct {
-    IO  StarterAnts.Pool `autowire:"io"`
-    CPU StarterAnts.Pool `autowire:"cpu"`
+    IO  *gopool.Pool `autowire:"io"`
+    CPU *gopool.Pool `autowire:"cpu"`
 }
 
 func init() {
@@ -102,12 +103,21 @@ func init() {
         go func() {
             time.Sleep(500 * time.Millisecond)
             var n atomic.Int64
+            ctx := context.Background()
+            var handles []*goutil.Status
             for range 100 {
-                _ = s.CPU.Submit(func() { n.Add(1) })
+                h, err := s.CPU.Submit(ctx, func(context.Context) { n.Add(1) }, goutil.DetachCancel)
+                if err != nil {
+                    log.Error(ctx, log.TagAppDef, err, "submit failed")
+                }
+                handles = append(handles, h)
+            }
+            for _, h := range handles {
+                h.Wait() // replaces a caller-side WaitGroup
             }
         }()
         return s
-    }).Export(gs.As[gs.Rooter]())
+    }).As[gs.Rooter]()
 }
 ```
 
@@ -123,11 +133,10 @@ spring.ants.cpu.size=8
 spring.ants.cpu.expiry-duration=10s
 
 # --- optional knobs (defaults shown; see §3) -------------------------------
-# spring.ants.cpu.driver=?
+# spring.ants.cpu.driver=<bean-name>
 # spring.ants.cpu.max-blocking-tasks=0
 # spring.ants.cpu.pre-alloc=false
 # spring.ants.cpu.disable-purge=false
-# spring.ants.cpu.release-timeout=0s
 ```
 
 **Verify** (isomorphic to `example/check.sh`):
@@ -137,9 +146,9 @@ cd demo && go run .                       # watch for "init ants pool success"
 grep -c "recovered panic" <log>           # after submitting a panicking task
 ```
 
-The example asserts programmatically: 100/100 tasks ran, `IO.Cap()==2`, `CPU.Cap()==8`,
-the third submit to a full nonblocking pool returns `ants.ErrPoolOverload`, the panic
-handler fired, and the custom `PoolObserver` wrapped all 101 CPU tasks.
+The example asserts programmatically: 100/100 tasks ran, `IO.Stats().Cap==2`, `CPU.Stats().Cap==8`,
+the third submit to a full nonblocking pool returns `gopool.ErrPoolOverload`, the panic
+handler fired.
 
 ---
 
@@ -151,53 +160,63 @@ handler fired, and the custom `PoolObserver` wrapped all 101 CPU tasks.
 import starter-ants
   └─ init():
        starter.Component("ants", ...)
-       gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]())
-       // optional custom task observer: gs.Provide(NewX).Export(gs.As[PoolObserver]())
+       gs.Provide(gopool.NewOTelObserver).Condition(gs.OnMissingBean[gopool.Observer]())
        // optional custom metrics observer: gs.Provide(NewMyObserver) (replaces default OTel)
 gs.Run()
   ├─ gs.Module(gs.OnProperty("spring.ants")) fires (prefix check: any spring.ants.* key)
   ├─ conf.BindEach("${spring.ants}") → one Config per entry (runs expr + Config.Validate)
   │     (the prefix names the implementation; every entry is an instance)
-  ├─ per name: r.Provide(ctor).Name(name).Destroy(destroyPool).Caller(1)
-  │     ctor wires ①optional Driver bean — none → bundled DefaultDriver; several
-  │               coexist → the entry selects one by name:
-  │               spring.ants.<name>.driver = <bean-name> (default "?" = the single
-  │               Driver bean by type; naming a missing bean fails startup)
-  │               ②[]PoolObserver collection — container collects every bean exported
-  │                  as PoolObserver ("?" allows empty)
-  │               ③Observer — default NewOTelObserver (or user override)
-  ├─ bean init: createPool → (Driver bean | DefaultDriver).CreatePool
-  │     (ants.NewPool with WithLogger(antsLogger) + WithPanicHandler(goutil.ReportPanic))
-  │     newObservedPool folds observers into a fixed chain and registers per-pool
-  │     OTel state gauges via Observer.ObserveStats
+  ├─ per name: r.Provide(ctor).Name(name).Destroy(release).Caller(1)
+  │     ctor wires ①bundled DefaultDriver bean, registered unconditionally —
+  │               the entry's `driver` key selects it or a company bean by name:
+  │               spring.ants.<name>.driver = <bean-name> (default "" = the single
+  │               Driver bean, an ambiguity error once the app registers its own;
+  │               naming a missing bean fails startup)
+  │               ②Observer — default NewOTelObserver (or user override)
+  ├─ bean init: createPool → Driver bean (the bundled DefaultDriver unless `driver` names
+  │     another).CreatePool → *gopool.Pool
+  │     (ants.NewPool with WithLogger(antsLogger) behind the ants Terminal; NewPool
+  │     registers the stats gauges); createPool does not wrap the pool
   ├─ readiness: pools usable from Init/Run hooks
-  └─ on shutdown: destroyPool → unregisters OTel gauge callback, then calls
-        ReleaseTimeout(c.ReleaseTimeout) if > 0, else Release()
+  └─ on shutdown: the Destroy hook calls Release() → unregisters the OTel gauge
+        callback, stops the purge goroutine; queued tasks are dropped
 ```
 
 Design note: the starter uses `gs.Module` instead of `gs.Group` so the pool's bean name
-is available to label `PoolObserver.OnSubmit` and `Observer` metrics, and to attach
-`Caller(1)`.
+is available to pass to the Driver, and to attach `Caller(1)`.
+
+Driver contract: `Driver.CreatePool(ctx, name, Config, Observer) (*gopool.Pool, error)`
+always returns the family type. The family owns the submit path — task wrapping, metrics,
+stats registration — over a `gopool.Terminal`; the ants Terminal
+([`driver.go`](driver.go)) only enqueues and translates ants' native errors. A custom
+Driver decides the backend: it builds on `DefaultDriver` with the configuration it wants,
+or supplies a Terminal of its own through `gopool.NewPool`.
 
 ### 2.2 One Submit, layer by layer
 
-`s.CPU.Submit(task)`:
+`s.CPU.Submit(ctx, task, mode) (*goutil.Status, error)`:
 
-1. `observedPool.Submit` (`pool.go`) runs the folded `PoolObserver` chain (if any) around
-   `task`, innermost = your task. With zero `PoolObserver` beans, no wrapper closure is
-   allocated.
-2. `antsPool.Submit` (`driver.go`) hands the task to `*ants.Pool`.
-3. `observedPool.Submit` reports the outcome to `Observer.Submit(instance, status)`
-   (`ok`, `overload`, `closed`, or `error`) — lock-free.
-4. On the worker goroutine: panic → the goutil report bridge (see §2.4).
+1. `gopool.Pool.Submit` (`cloud/gopool`) builds the task with `goutil.Task` — the
+   building block behind `goutil.Go`, which resolves `mode`, installs panic recovery and
+   hands back the completion handle — and enqueues the resulting plain closure on the
+   `Terminal`. The ants Terminal (`driver.go`) translates ants' native overload / closed
+   errors onto `gopool.ErrPoolOverload` / `gopool.ErrPoolClosed`, so callers never
+   import the ants package. A rejected task returns a nil handle together with the error.
+2. `gopool.Pool.Submit` reports the outcome to `Observer.Submit(instance, status)`
+   (`ok`, `overload`, `closed`, or `error`) — lock-free. The per-pool OTel state gauges
+   are registered by `gopool.NewPool` at construction via `Observer.ObserveStats`; a
+   refused registration fails the construction. A nil `Observer` means no metrics.
+3. On the worker goroutine: `task(ctx)` runs; a panic is recovered by `goutil.Task` and
+   reported through `goutil.OnPanic` before the handle completes (see §2.4).
 
-### 2.3 Observers — task wrapping & OTel metrics
+`Submit` mirrors `goutil.Go` and `SubmitValue` mirrors `goutil.GoValue`: the
+context is an argument instead of a closure capture, and `Status.Wait` replaces a
+caller-side `WaitGroup`.
 
-Two distinct extension seams:
+### 2.3 Observer — OTel metrics
 
 | Seam | Signature | Registered by | Purpose |
 |------|-----------|---------------|---------|
-| `PoolObserver` | `OnSubmit(name string, task func()) func()` | `gs.Provide(NewX).Export(gs.As[PoolObserver]())` (0..N) | Wrap every submitted task (context propagation, duration logging, per-pool rate limiting). |
 | `Observer` | `Submit(instance, status string)` / `ObserveStats(instance string, read func() Stats) (off func(), err error)` | Built-in `NewOTelObserver` under `OnMissingBean[Observer]()` (0..1) | Export pool metrics. Provide your own `Observer` bean to replace OTel. |
 
 Built-in OTel instruments (`go-spring.org/starter-ants` meter scope):
@@ -212,32 +231,27 @@ Built-in OTel instruments (`go-spring.org/starter-ants` meter scope):
 
 Because ants is purely in-process (no external dependency), it does not route through the
 resilience executor chain and emits no per-submit span or access log. Each pool registers
-its own gauge callback via `meter.RegisterCallback` and unregisters it on `Release()` /
-`ReleaseTimeout()` so destroyed pools are never reported or pinned in memory.
+its own gauge callback via `meter.RegisterCallback` and unregisters it on `Release()` so destroyed pools are never reported or pinned in memory.
 
 ### 2.4 Panic & log bridging
 
-`DefaultDriver.CreatePool` installs:
+- Panic recovery lives in `goutil.Task`, the same wrapper `goutil.Go` uses: a panicking task
+  is recovered on the worker and reported through `goutil.OnPanic` — the same chain
+  goroutine/handler/job panics use (the structured-log bridge `go-spring.org/log`
+  installs) — before `Status.Wait` returns. No ants panic handler is installed, because
+  the panic never reaches ants.
+- `DefaultDriver.CreatePool` installs `ants.WithLogger(antsLogger{})`: forwards ants'
+  internal logger output to `go-spring.org/log` instead of stdlib `log`.
 
-- `ants.WithPanicHandler`: bridges straight into `goutil.ReportPanic(context.Background(), p)`
-  — the same goutil chain goroutine/handler/job panics use (the structured-log bridge
-  `go-spring.org/log` installs). ants hands over only the panic value, so `ReportPanic` is
-  called from the deferred recover in the worker with panicking frames still on the stack.
-- `ants.WithLogger(antsLogger{})`: forwards ants' internal logger output to
-  `go-spring.org/log` instead of stdlib `log`.
-
-A process needing custom panic handling contributes its own `Driver` bean with its own
-`ants.WithPanicHandler`.
+A process needing custom panic handling wraps `goutil.OnPanic`.
 
 ### 2.5 Shutdown
 
-`destroyPool` first unregisters the pool's metrics callback, then:
-
-- When `release-timeout` is `0s` (default): calls `pool.Release()`, stopping the background
-  purge goroutine and closing the pool immediately. Tasks still queued are dropped by ants
-  — drain business work in your own Stop hooks before returning.
-- When `release-timeout` > 0: calls `ReleaseTimeout(c.ReleaseTimeout)`, blocking up to that
-  duration for in-flight workers to finish before returning `ants.ErrTimeout` if any remain.
+The Destroy hook calls `pool.Release()`, which unregisters the pool's metrics callback,
+stops the background purge goroutine and closes the pool immediately. Tasks still queued
+are dropped by ants — drain business work in your own Stop hooks before returning. The
+pool offers no shutdown wait: a bounded wait (`release-timeout`) was dropped because the
+timeout error was unactionable at destroy time.
 
 ---
 
@@ -248,16 +262,15 @@ bind directly via `conf.BindEach` (no `backend` discriminator).
 
 | Key | Type | Default | Validation | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|------------|-------------------------|------------------------------|
-| `driver` | string | `?` | — | Names the `Driver` bean that assembles the pool; `?` injects the single Driver bean by type (or falls back to `DefaultDriver`). | Naming a missing bean → startup error. |
-| `size` | int | `256` | `> 0` when `pre-alloc=true` | Max concurrent workers; `<= 0` = unbounded (`Cap()` / `Free()` return `-1`). | Too small + `nonblocking=false` → submitters block; too large → no backpressure. |
+| `driver` | string | `""` | — | Names the `Driver` bean that assembles the pool. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Naming a missing bean → startup error. |
+| `size` | int | `256` | `> 0` when `pre-alloc=true` | Max concurrent workers; `<= 0` = unbounded (`Stats().Cap` / `Stats().Free` return `-1`). | Too small + `nonblocking=false` → submitters block; too large → no backpressure. |
 | `expiry-duration` | duration | `1s` | `>= 0` | Idle-worker reclaim interval for ants' periodic purger (`0` uses ants' 1s default). ⚠ Ignored when `disable-purge=true`. | Negative → bind error. Very low → worker churn; very high → idle goroutines linger. |
 | `pre-alloc` | bool | `false` | requires `size > 0` | Pre-allocates worker-queue memory. | `pre-alloc=true` with `size <= 0` → bind error (`Config.Validate`). |
 | `max-blocking-tasks` | int | `0` | `>= 0` (`expr`) | Cap on submitters blocked waiting for a free worker; `0` = unlimited. ⚠ Ignored when `nonblocking=true`. | Negative → bind error. `0` + tiny pool + blocking mode → unbounded submitter pileup. |
-| `nonblocking` | bool | `false` | — | `Submit` returns `ants.ErrPoolOverload` immediately instead of blocking when full. ⚠ Overrides `max-blocking-tasks`. | True without checking `Submit`'s error → silently dropped tasks. |
+| `nonblocking` | bool | `false` | — | `Submit` returns `gopool.ErrPoolOverload` immediately instead of blocking when full. ⚠ Overrides `max-blocking-tasks`. | True without checking `Submit`'s error → silently dropped tasks. |
 | `disable-purge` | bool | `false` | — | Keeps workers forever; no purge goroutine. ⚠ Makes `expiry-duration` dead. | Bursty pools retain peak goroutine count. |
-| `release-timeout` | duration | `0s` | `>= 0` | Shutdown wait bound for in-flight workers via `ReleaseTimeout`; `0s` calls `Release` immediately. | Negative → bind error. Too small for slow tasks → `ants.ErrTimeout` on shutdown. |
 
-Reconciled against `schema.json` and `config.go` — exactly these 8 keys.
+Reconciled against `schema.json` and `config.go` — exactly these 7 keys.
 
 ---
 
@@ -270,14 +283,13 @@ go test -race -v ./starter/starter-ants/...
 go test -race -v ./starter/starter-ants/example/...
 cd starter/starter-ants/example && ./check.sh
 # expects: "Nonblocking pool correctly rejected submit",
-#          "Panic handler fired: 1 times",
-#          "PoolObserver observed CPU tasks: 101", "== OK ==", exit 0
+#          "Panic handler fired: 1 times", "== OK ==", exit 0
 ```
 
 ### 4.2 Overload behavior drill
 
 With `io.size=2` + `io.nonblocking=true`: submit two tasks that block on a channel, then a
-third — `Submit` returns `ants.ErrPoolOverload` and increments
+third — `Submit` returns `gopool.ErrPoolOverload` and increments
 `ants.submit.total{instance="io",status="overload"}`.
 
 ### 4.3 Panic drill
@@ -289,7 +301,7 @@ panic surfaces through `goutil.ReportPanic` (structured log).
 
 With `starter-otel` (or any global `otel.MeterProvider`) configured, scrape the meter to
 observe `ants.submit.total` and `ants.pool.{cap,running,free,waiting}` labelled by
-`instance`. To substitute a custom backend, provide a bean of type `StarterAnts.Observer`.
+`instance`. To substitute a custom metrics sink, provide a bean of type `gopool.Observer`.
 
 ---
 
@@ -298,13 +310,12 @@ observe `ants.submit.total` and `ants.pool.{cap,running,free,waiting}` labelled 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | No pool beans; autowire `Pool` fails | No `spring.ants.*` entries | Add at least one `spring.ants.<name>.*` entry — any entry activates the starter. |
-| Autowire `*ants.Pool` fails | Injected concrete `*ants.Pool` instead of `StarterAnts.Pool` | Autowire `StarterAnts.Pool` (interface), not `*ants.Pool`. |
-| Custom `Driver` bean never used | Multiple `Driver` beans exist or entry did not select it | Select per pool with `spring.ants.<name>.driver = <bean-name>` (default `"?"` injects the sole Driver bean by type). |
+| Autowire `gopool.Pool` or `*ants.Pool` fails | `gopool.Pool` is a struct, not an interface; the ants pool is not a bean | Autowire `*gopool.Pool` (the registered bean type). |
+| Custom `Driver` bean never used | The entry did not select it (with another `Driver` bean present, an empty `driver` key fails startup as ambiguous) | Name the bean and select it per pool: `spring.ants.<name>.driver = <bean-name>`. |
 | Bind fails with `pre-alloc requires size > 0` | `pre-alloc=true` combined with `size <= 0` | Set a positive `size` or set `pre-alloc=false`. |
-| Tasks silently dropped | `nonblocking=true` + unchecked `Submit` error | Check `Submit`'s error (`errors.Is(err, ants.ErrPoolOverload)`). |
+| Tasks silently dropped | `nonblocking=true` + unchecked `Submit` error | Check `Submit`'s error (`errors.Is(err, gopool.ErrPoolOverload)`). |
 | Submitters hang | Blocking pool at capacity, `max-blocking-tasks=0` | Raise `size`, set `max-blocking-tasks`, or enable `nonblocking=true`. |
 | Pool panics unobserved by custom logic | Default chain only reports via `goutil.OnPanic` | Install a `goutil.OnPanic` wrapper or contribute a custom `Driver` bean. |
-| Custom `PoolObserver` ignored | Bean not exported as `PoolObserver` | `gs.Provide(NewX).Export(gs.As[StarterAnts.PoolObserver]())`. |
 | High goroutine count on idle | `disable-purge=true` or huge `expiry-duration` | Re-enable purge / lower `expiry-duration`. |
 | Panic reported twice | A `goutil.OnPanic` override chains to `prev` more than once | Wrap-and-forward (`prev(ctx, info)`) at most once. |
 
@@ -314,7 +325,7 @@ observe `ants.submit.total` and `ants.pool.{cap,running,free,waiting}` labelled 
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 8 |
+| Config keys | 7 |
 | Required | 0 |
 | Quickstart external deps | 0 |
 | Unit tests | `config_test.go`, `driver_test.go`, `observer_test.go`, `starter_test.go` |
@@ -326,8 +337,9 @@ Resolved historical suspects:
    seam (`NewOTelObserver` under `OnMissingBean[Observer]()`) aligned with
    `starter-bigcache`: lock-free submit counter + per-pool observable gauges unregistered
    on destroy.
-2. ~~(fixed)~~ per-pool driver selection — supported via `Config.Driver` (`${driver:=?}`).
+2. ~~(fixed)~~ per-pool driver selection — supported via `Config.Driver` (`${driver:=}`).
 3. ~~(fixed)~~ package-level `SetPanicHandler` global — removed; panics bridge into
    `goutil.ReportPanic`, custom handling goes through a `Driver` bean.
-4. ~~(fixed)~~ package-level `RegisterObserver` global — replaced with container-collected
-   `[]PoolObserver` folded at pool build time (zero wrapper overhead when empty).
+4. ~~(removed)~~ package-level `RegisterObserver` global, later container-collected
+   `PoolObserver` task wrappers — dropped: no real consumer, and task wrapping is not
+   an observability concern.

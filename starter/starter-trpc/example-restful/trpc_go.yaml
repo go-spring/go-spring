@@ -1,0 +1,42 @@
+# The framework file of tRPC-Go for the RESTful example. One protobuf service
+# is served by four entries, each with its own port and protocol — tRPC
+# requires a port per service entry. The code registers the service once; each
+# entry takes what its protocol needs from it.
+
+global:
+  namespace: Development
+  env_name: starter-trpc-example-restful
+
+server:
+  app: go-spring
+  server: starter-trpc-example-restful
+  # Filters run for every entry below, whatever its protocol.
+  filter:
+    - recovery
+  service:
+    # The tRPC protocol: called through the generated client proxy.
+    - name: trpc.helloworld.rest.Greeter
+      ip: 127.0.0.1
+      port: 8002
+      protocol: trpc
+    # The generic HTTP RPC protocol: the same stubs, POST JSON to
+    # /<package.service>/<method>.
+    - name: trpc.helloworld.rest.GreeterHTTP
+      ip: 127.0.0.1
+      port: 8003
+      protocol: http
+    # RESTful: the HttpRule annotations in greet.proto define the routes.
+    - name: trpc.helloworld.rest.GreeterREST
+      ip: 127.0.0.1
+      port: 8004
+      protocol: restful
+    # A standard HTTP service: no IDL, handlers written as with net/http.
+    - name: trpc.helloworld.rest.Static
+      ip: 127.0.0.1
+      port: 8005
+      protocol: http_no_protocol
+
+client:
+  service:
+    - callee: trpc.helloworld.rest.Greeter
+      target: ip://127.0.0.1:8002

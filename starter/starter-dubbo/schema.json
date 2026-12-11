@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "addr": {
+      "description": "Listen address host:port. It is required: the instance does not exist without it.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "driver": {
+      "default": "",
+      "description": "Driver names the [Driver] bean that assembles this instance, selected by bean name. Empty means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own (then name the one to use). Naming a bean that does not exist fails construction.",
+      "type": "string"
+    },
+    "name": {
+      "default": "go-spring",
+      "description": "dubbo application name used when the instance is built.",
+      "type": "string"
+    },
+    "protocol": {
+      "default": "tri",
+      "description": "dubbo protocol: tri, dubbo, jsonrpc or rest.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "addr"
+  ],
+  "title": "spring.dubbo",
+  "type": "object"
+}

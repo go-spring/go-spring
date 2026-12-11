@@ -14,24 +14,33 @@
  * limitations under the License.
  */
 
-// Package StarterGoFrameGRPC adapts goframe's grpcx server to the Go-Spring
-// server lifecycle: [NewServer] builds the grpcx server, applies the
-// application's [ServiceRegister] and wraps it in a [Server] that starts on
-// the readiness signal and stops gracefully.
+// Package StarterGoFrameGRPC registers goframe gRPC servers as Go-Spring starter beans. Each
+// "${spring.goframe-grpc.<name>}" entry becomes one [Server] bean exported as a
+// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
 //
-// It is a COMPONENT, not a leaf starter: it declares no init(), registers no
-// bean and installs no logger bridge or registry, so importing it is inert.
-// The application owns service registration and any gsvc registry it wants
-// (set natively through gsvc before construction), and exports the server
-// itself:
+// The starter mounts no route and registers no service: assembly is the
+// Driver's job. The bundled [DefaultDriver] is the standard assembly — a bare *grpcx.GrpcServer built from [Config.GrpcServerConfig] —
+// and an application customizes it by providing its own Driver bean:
 //
-//	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.goframe.grpc.server}"))).
-//		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.goframe.grpc.server.addr"))
-//
-//	func NewServer(cfg StarterGoFrameGRPC.Config) (*StarterGoFrameGRPC.Server, error) {
-//		return StarterGoFrameGRPC.NewServer(cfg, register)
+//	type apiDriver struct {
+//		StarterGoFrameGRPC.DefaultDriver
 //	}
 //
-// Do not add interceptors or policy here: recovery, tracing and the like
-// belong to the application that means them.
+//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameGRPC.Config) (*StarterGoFrameGRPC.Server, error) {
+//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
+//		}
+//		proto.RegisterEchoServer(svr.GRPC(), &EchoService{})
+//		return svr, nil
+//	}
+//
+//	func init() {
+//		gs.Provide(func() StarterGoFrameGRPC.Driver { return apiDriver{} }).Name("apiDriver")
+//	}
+//
+// with spring.goframe-grpc.<name>.driver=<bean-name> selecting it for that instance.
+//
+// Do not add middleware or policy here: recovery, tracing, metrics, access
+// logs, health and governance belong to the application that means them.
 package StarterGoFrameGRPC

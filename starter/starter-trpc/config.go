@@ -16,23 +16,16 @@
 
 package StarterTRPC
 
-// Config is the tRPC server's listen settings, bound from
-// ${spring.trpc.server}. Addr must be explicitly configured; the server does
-// not start without it.
+// Config is the tRPC server's settings, bound from ${spring.trpc}.
 //
-// tRPC-Go's own trpc.NewServer reads a trpc_go.yaml and owns configuration
-// globally. This component takes the other fork: it builds a trpc.Config
-// programmatically from these Go-Spring properties and hands it to
-// trpc.NewServerWithConfig, so there is no trpc_go.yaml and all config lives
-// in conf/app.properties like every other Go-Spring service.
+// tRPC-Go configures itself from a framework file, trpc_go.yaml, and nearly
+// every framework behavior — listening, filters, the client backends, plugins,
+// the admin server — is tuned there. This component keeps that file as the one
+// place a tRPC service is configured: it translates nothing, so the upstream
+// documentation applies as written.
 type Config struct {
-	// Addr is the host:port the service listens on, split into tRPC's IP/Port.
-	Addr string `value:"${addr}" expr:"$ != ''"`
-	// Name is the fully-qualified tRPC service name (trpc.app.server.service).
-	// It must match the callee name baked into the generated client stub.
-	Name string `value:"${name:=trpc.helloworld.greet.GreetService}"`
-	// Network and Protocol default to tRPC's own tcp + trpc wire protocol. tRPC
-	// does not repair an empty Network, so a Config built in code must set it.
-	Network  string `value:"${network:=tcp}"`
-	Protocol string `value:"${protocol:=trpc}"`
+	// Conf is the path of the framework file trpc_go.yaml, the same one
+	// trpc.NewServer reads. The default is tRPC-Go's own, relative to the
+	// working directory.
+	Conf string `value:"${conf:=trpc_go.yaml}"`
 }

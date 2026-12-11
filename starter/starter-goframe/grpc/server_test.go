@@ -58,9 +58,11 @@ func freeAddr(t *testing.T) string {
 // lands on it.
 func TestServerEcho(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer(Config{Addr: addr}, func(s grpc.ServiceRegistrar) {
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
+	assert.That(t, err).Nil()
+	func(s grpc.ServiceRegistrar) {
 		healthpb.RegisterHealthServer(s, health.NewServer())
-	})
+	}(svr.GRPC())
 	assert.That(t, err).Nil()
 	var _ *grpcx.GrpcServer = svr.svr
 

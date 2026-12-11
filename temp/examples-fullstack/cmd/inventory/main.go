@@ -58,7 +58,7 @@ func init() {
 	// address (${spring.gin.server}), and mount routes through the register
 	// passed to NewServer.
 	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.gin.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.gin.server.addr"))
+		As[gs.Server]().Condition(gs.OnProperty("spring.gin.server.addr"))
 }
 
 // NewServer builds the gin server and mounts the routes plus the

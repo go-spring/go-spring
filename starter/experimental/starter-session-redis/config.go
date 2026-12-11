@@ -18,12 +18,16 @@ package StarterSessionRedis
 
 // Config configures one Redis-backed
 // [go-spring.org/cloud/experimental/session.SessionStore]
-// instance bound under spring.session.redis.<name>. Like the lock starter it
+// instance bound under spring.session.<name> with `backend=redis`. Like the lock starter it
 // carries no Redis connection details: session storage reuses an existing
 // *gredis.Client bean registered by starter-redigo, so switching between
 // share-a-cluster / dedicated-cluster topologies is a config-only change on the
 // redis side.
 type Config struct {
+	// Backend names this instance's implementation; only backend=redis entries
+	// are claimed by this starter.
+	Backend string `value:"${backend}" expr:"$ == 'redis'"`
+
 	// Client is the name of the *gredis.Client bean that backs this store. The
 	// bean must be provided by starter-redigo under spring.redis.<Client>.
 	// Empty is a fail-fast configuration error — the starter refuses to boot

@@ -43,7 +43,7 @@ contrib/<framework>/<variant>/
 │   ├── <name>.<x>.go       # framework stubs, generated (DO NOT EDIT)
 │   └── gen-code.sh         # regenerates idl/*.go from the IDL
 ├── provider/               # the long-lived server
-│   ├── handler.go          # business handler + ServiceRegister bean
+│   ├── handler.go          # business handler + the Driver bean that assembles the server
 │   ├── main.go             # gs.Run()
 │   └── conf/app.properties # provider config (server role)
 ├── consumer/               # one-shot client: calls provider, asserts, exits

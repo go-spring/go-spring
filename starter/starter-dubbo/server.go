@@ -18,11 +18,7 @@ package StarterDubbo
 
 import (
 	"context"
-	"net"
-	"strconv"
 
-	dubbo "dubbo.apache.org/dubbo-go/v3"
-	"dubbo.apache.org/dubbo-go/v3/protocol"
 	"dubbo.apache.org/dubbo-go/v3/server"
 	// The imports package registers dubbo-go's protocol/registry plugins; the
 	// library owns it so the configured protocol works without the application
@@ -34,9 +30,6 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// ServiceRegister registers services on a dubbo-go server.Server.
-type ServiceRegister func(svr *server.Server) error
-
 // Server adapts a dubbo-go server to the Go-Spring server lifecycle.
 type Server struct {
 	addr string
@@ -44,55 +37,15 @@ type Server struct {
 	done chan struct{}
 }
 
-// NewServer builds a dubbo-go instance named cfg.Name with one protocol
-// bound to cfg.Addr, creates the server from it and applies reg. opts are
-// appended after the instance's own options, so the application's registry,
-// metrics, tracing and shutdown settings take precedence. The address and the
-// port are validated here so a bad one fails at construction.
-func NewServer(cfg Config, reg ServiceRegister, opts ...dubbo.InstanceOption) (*Server, error) {
-	host, portStr, err := net.SplitHostPort(cfg.Addr)
-	if err != nil {
-		return nil, errutil.Explain(err, "dubbo: addr %q", cfg.Addr)
-	}
-	port, err := strconv.Atoi(portStr)
-	if err != nil || port < 1 || port > 65535 {
-		return nil, errutil.Explain(nil, "dubbo: addr %q: port must be 1..65535", cfg.Addr)
-	}
-	// A zero Protocol means the documented default, so a Config literal without
-	// the tag machinery behaves like a bound one.
-	if cfg.Protocol == "" {
-		cfg.Protocol = "tri"
-	}
-
-	insOpts := []dubbo.InstanceOption{
-		dubbo.WithName(cfg.Name),
-		dubbo.WithProtocol(
-			protocol.WithID(cfg.Protocol),
-			protocol.WithProtocol(cfg.Protocol),
-			protocol.WithIp(host),
-			protocol.WithPort(port),
-		),
-	}
-	insOpts = append(insOpts, opts...)
-	ins, err := dubbo.NewInstance(insOpts...)
-	if err != nil {
-		return nil, errutil.Explain(err, "dubbo: create instance")
-	}
-	svr, err := ins.NewServer()
-	if err != nil {
-		return nil, errutil.Explain(err, "dubbo: create server")
-	}
-	if err := reg(svr); err != nil {
-		return nil, errutil.Explain(err, "dubbo: register service")
-	}
-
-	log.Debug(context.Background(), log.TagAppDef, "create dubbo server success", func() []log.Field {
-		return []log.Field{
-			log.String("addr", cfg.Addr), log.String("name", cfg.Name), log.String("protocol", cfg.Protocol),
-		}
-	})
-	return &Server{addr: cfg.Addr, svr: svr, done: make(chan struct{})}, nil
+// NewServer wraps an assembled dubbo-go *server.Server in a [Server]. It is
+// how a Driver returns what it built.
+func NewServer(cfg Config, svr *server.Server) *Server {
+	return &Server{addr: cfg.Addr, svr: svr, done: make(chan struct{})}
 }
+
+// Dubbo returns the native server, for a Driver that registers its services
+// on the standard assembly.
+func (s *Server) Dubbo() *server.Server { return s.svr }
 
 // Run serves after Go-Spring signals readiness and blocks until Serve fails or
 // Stop is called. dubbo-go's Serve never returns on its own, so an error here
@@ -100,7 +53,7 @@ func NewServer(cfg Config, reg ServiceRegister, opts ...dubbo.InstanceOption) (*
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
 	ctx = log.WithFields(ctx, log.String("addr", s.addr))
-	log.Info(ctx, log.TagAppDef, "dubbo server starting")
+	log.Info(ctx, log.TagAppDef, "dubbo server starting", log.String("addr", s.addr))
 	errCh := make(chan error, 1)
 	go func() {
 		errCh <- s.svr.Serve()
@@ -116,9 +69,11 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 }
 
 // Stop signals Run to return so Go-Spring can complete its shutdown sequence.
-// dubbo-go's server has no context-aware stop; its own shutdown hooks (the
-// graceful_shutdown option) handle in-flight requests, so ctx is only used for
-// logging.
+// dubbo-go's *server.Server exposes no Stop: Serve blocks on an unbounded
+// select, and graceful shutdown in dubbo-go is driven by its own OS signal
+// handler, not by a method. The listener is therefore released when the
+// process exits, and in-flight requests are bounded by that handler's
+// configuration. ctx is only used for logging.
 func (s *Server) Stop(ctx context.Context) error {
 	log.Info(ctx, log.TagAppDef, "dubbo server shutting down", log.String("addr", s.addr))
 	close(s.done)

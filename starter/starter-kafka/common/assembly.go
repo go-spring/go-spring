@@ -79,7 +79,6 @@ func Dial(ctx context.Context, name, brokers string, opts []kgo.Opt) (*kgo.Clien
 		log.Error(ctx, log.TagAppDef, err, "kafka: create client failed")
 		return nil, errutil.Explain(err, "failed to create kafka client: %s", brokers)
 	}
-	log.Info(ctx, log.TagAppDef, "create kafka client success", log.String("name", name), log.String("brokers", brokers))
 	return cl, nil
 }
 

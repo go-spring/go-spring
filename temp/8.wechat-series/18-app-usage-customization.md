@@ -143,11 +143,11 @@ func (m *DBMigrator) Run(ctx context.Context) error {
 }
 
 func init() {
-	gs.Provide(&DBMigrator{}).Export(gs.As[gs.Runner]())
+	gs.Provide(&DBMigrator{}).As[gs.Runner]()
 }
 ```
 
-注册 `DBMigrator` Bean 时，需要使用 `Export(gs.As[gs.Runner]())` 将它导出为 `gs.Runner`，这样 App 才能发现并执行它。
+注册 `DBMigrator` Bean 时，需要使用 `.As[gs.Runner]()` 将它导出为 `gs.Runner`，这样 App 才能发现并执行它。
 
 如果存在多个 Runner，它们会按顺序执行。只有前一个 Runner 执行完成后，下一个 Runner 才会开始执行。任意一个 Runner 返回错误，应用都会终止启动。
 
@@ -203,7 +203,7 @@ func (s *MyServer) Stop() error {
 }
 
 func init() {
-	gs.Provide(&MyServer{}).Export(gs.As[gs.Server]())
+	gs.Provide(&MyServer{}).As[gs.Server]()
 }
 ```
 

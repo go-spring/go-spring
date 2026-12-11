@@ -19,11 +19,11 @@
 // middleware, lazy session allocation, typed attribute access, session-id
 // rotation on login, logout invalidation, and idle expiry.
 //
-// The store arrives as a bean. starter.go next to this file is a local
-// contributor starter that turns each spring.session.memory.instances.<name>
-// config entry into a session.SessionStore; a distributed backend is the same
-// bean type from a published starter (starter-session-redis) behind the sibling
-// config key, and nothing else in this file changes.
+// The store arrives as a bean: starter-session-memory turns each
+// spring.session.<name>.backend=memory config entry into a session.SessionStore.
+// A distributed backend is the same bean type from starter-session-redis, and
+// switching is a one-value change (backend=redis plus its keys); nothing in
+// this file changes.
 //
 // It self-asserts every step and exits non-zero on mismatch, so it doubles as
 // the package's smoke test. No external services are required.
@@ -42,6 +42,7 @@ import (
 	"go-spring.org/cloud/experimental/session"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	_ "go-spring.org/starter-session-memory"
 )
 
 // user is an attribute value read back through the typed session.Get.

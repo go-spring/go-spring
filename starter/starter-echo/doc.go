@@ -14,22 +14,31 @@
  * limitations under the License.
  */
 
-// Package StarterEcho adapts an Echo instance to the Go-Spring server
-// lifecycle: [NewServer] builds the engine, applies the application's
-// [RouterRegister] and wraps it in a [Server] that binds the configured
-// address, serves on the readiness signal and shuts down gracefully.
+// Package StarterEcho registers Echo servers as Go-Spring starter beans. Each
+// "${spring.echo.<name>}" entry becomes one [Server] bean exported as a
+// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
 //
-// It is a COMPONENT, not a leaf starter: it declares no init(), registers no
-// bean and ships no middleware, so importing it is inert. The application
-// owns routes, middleware and engine tuning inside the [RouterRegister] it
-// passes in, and exports the server itself:
+// The starter mounts no routes and no middleware: assembly, routes included,
+// is the Driver's job. The bundled [DefaultDriver] is the standard assembly —
+// a bare engine in an http.Server configured from [Config] — and an
+// application customizes it by providing its own Driver bean:
 //
-//	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
-//		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.echo.server.addr"))
+//	type apiDriver struct{ StarterEcho.DefaultDriver }
 //
-//	func NewServer(cfg StarterEcho.Config) (*StarterEcho.Server, error) {
-//		return StarterEcho.NewServer(cfg, routes)
+//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterEcho.Config) (*StarterEcho.Server, error) {
+//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
+//		}
+//		svr.Echo().GET("/ping", ping)
+//		return svr, nil
 //	}
+//
+//	func init() {
+//		gs.Provide(func() StarterEcho.Driver { return apiDriver{} }).Name("apiDriver")
+//	}
+//
+// with spring.echo.<name>.driver=apiDriver selecting it for that instance.
 //
 // Do not add middleware or policy here: recovery, tracing, request IDs, CORS
 // and the like belong to the application that means them.

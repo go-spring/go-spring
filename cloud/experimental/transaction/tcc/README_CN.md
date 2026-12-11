@@ -37,7 +37,8 @@ import (
 )
 
 func main() {
-    coord := tcc.NewCoordinator(tcc.WithStore(&transaction.MemoryStore{}))
+    coord := tcc.NewCoordinator()
+coord.Store = &transaction.MemoryStore{}
 
     tx := tcc.Transaction{
         ID:     "order-42",

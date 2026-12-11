@@ -9,9 +9,11 @@
 `RenewID`）在 session 包；Redis 语义见
 [Redis 官方文档](https://redis.io/docs/latest/commands/set/)——本文只写 go-spring 的增量。
 
-**激活方式**：任一 `spring.session.redis.<name>` 条目注册一个
-`session.SessionStore` 实例；前缀即实现名，`conf.BindEach` 绑定每个条目，没有 `backend` 判别器。
-每个实例复用其 `client` 字段指名的 `*gredis.Client` bean
+**激活方式**：只要 `spring.session` 表存在模块就会执行；每个 `backend` 为 `redis` 的
+`spring.session.<name>` 条目注册一个 `session.SessionStore` 实例。`backend` 在每个条目上都是必填的
+（缺失即报 `backend is required`），而指名其它后端（如 [`starter-session-memory`](../starter-session-memory/)）
+的条目不会按本 starter 的 schema 校验——`conf.BindByBackend` 只绑定被认领的条目。bean 名就是裸实例名
+`<name>`。每个实例复用其 `client` 字段指名的 `*gredis.Client` bean
 （由 starter-redigo 在 `spring.redis.<client>` 下提供）。本 starter 不持有任何连接。
 
 ---
@@ -106,8 +108,9 @@ spring.redis.cache.backend=redigo
 spring.redis.cache.addr=127.0.0.1:6379
 
 # --- session store --------------------------------------------------------------
-spring.session.redis.web.client=cache                 # 必填；为空 fail-fast
-spring.session.redis.web.key-prefix=starter-session-redis:example:
+spring.session.web.backend=redis                      # 必填；选择本 starter
+spring.session.web.client=cache                        # 必填；为空 fail-fast
+spring.session.web.key-prefix=starter-session-redis:example:
 ```
 
 **验证**（本地 Redis，可用 `example/docker-compose.yml`）：
@@ -129,19 +132,20 @@ curl -s --cookie 'SESSION=<id>' localhost:9090/b/get              # alice ——
 
 ```
 import starter-redigo + starter-session-redis
-  └─ gs.Module(gs.OnProperty("spring.session.redis"))
-        └─ conf.BindEach("${spring.session.redis}") 逐条目 <name>：
-             ├─ client == "" 时 fail fast（启动报错并点名实例）
-             └─ Provide newStore → bean "redis.<name>"  （Export session.SessionStore；
+  └─ gs.Module(gs.OnProperty("spring.session"))
+        └─ conf.BindByBackend("${spring.session}", "redis") → 仅 backend=redis 的条目 <name>：
+             │    缺 backend 在此之前就失败（"backend is required"）
+             ├─ client == "" 时 fail fast（启动报错并点名 spring.session.<name>.client）
+             └─ Provide newStore → bean "<name>"  （Export session.SessionStore；
                   gs.ValueArg(c), gs.TagArg(c.Client)  无 destroy 钩子）
 
 gs.Run()
-  ├─ 配置绑定：${spring.session.redis.<name>} → Config（value tag）
+  ├─ 配置绑定：${spring.session.<name>} → Config（value tag）
   ├─ newStore：不拨号——注入现成的 *gredis.Client bean。
   │    Store 内嵌 session.FromByteStore(&redisByteStore{client, prefix})：
   │    session（反）序列化全部留在 stdlib 抽象里；具体类型只是
   │    可导出命名的包装（gs bean 不能返回未导出的接口实现）。
-  ├─ bean 装配：消费方 autowire:"redis.<name>" 解析
+  ├─ bean 装配：消费方 autowire:"<name>" 解析
   └─ SIGTERM：无需释放——没有 destroy 钩子；session 留在 Redis 里
                  由 key TTL 过期。redis client 的 Close 属于 starter-redigo。
 ```
@@ -171,14 +175,15 @@ HTTP 相关（cookie 名/路径/Secure/SameSite、空闲超时）都在 Manager 
 
 ## 3. 逐 key 行为参考
 
-所有 key 位于 `spring.session.redis.<name>` 之下（精确匹配，无宽松形态）。
+所有 key 位于 `spring.session.<name>`（`backend=redis`）之下（精确匹配，无宽松形态）。
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
-| `client` | string | — | **必填**。`spring.redis.<client>` 下的 `*gredis.Client` bean 名，注册前检查。`TagArg(c.Client)` 即 store 与 redis 实例的接线 seam。 | 空 → 启动失败并点名实例；拼错 → 启动期装配失败。 |
+| `backend` | string | — | **必填**。实现选择器，此处只能是 `redis`。它是条目的值而非 key 的一部分，因此同一张 `spring.session` 表可服务所有会话后端。 | 缺失 → 启动报 `backend is required`；其它值 → 本 starter 忽略该条目。 |
+| `client` | string | — | **必填**。`spring.redis.<client>` 下的 `*gredis.Client` bean 名，注册前检查。`TagArg(c.Client)` 即 store 与 redis 实例的接线 seam。 | 空 → 启动失败并点名实例与 `spring.session.<name>.client`；拼错 → 启动期装配失败。 |
 | `key-prefix` | string | `session:` | 拼在每个 session id 前再进 Redis，让共享一个 Redis 的多应用键空间不冲突。 | 跨应用共享前缀 → session 跨应用泄漏（同 cookie 值可互相解析）。 |
 
-⚠ 这就是全部配置面：两个 key。其余（cookie、过期、序列化）要么是 `session.Options`
+⚠ 这就是全部配置面：三个 key。其余（cookie、过期、序列化）要么是 `session.Options`
 要么在共享抽象里。
 
 ---
@@ -245,7 +250,8 @@ go test ./...               # 只覆盖接线/契约；不需要 Redis
 
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
-| 启动报 `session-redis: instance "<n>" missing required property ...client` | 实例缺 `client` | 设为既有 `spring.redis.<name>`。 |
+| 启动报 `backend is required` | `spring.session.<name>` 条目缺 `backend` | 设 `spring.session.<name>.backend=redis`（或你本来想要的后端）。 |
+| 启动报 `session-redis: instance "<n>" missing required property "spring.session.<n>.client"` | 实例缺 `client` | 把 `spring.session.<n>.client` 设为既有 `spring.redis.<client>` 条目的名字。 |
 | 启动期装配 `*gredis.Client` 失败 | `client` 拼错 | 改名对齐 `spring.redis.<client>` 条目。 |
 | 无关应用之间 session 串了 | 同一 Redis 上 `key-prefix` 相同（或都用默认 `session:`） | 每个应用独立 `key-prefix`。 |
 | session 永不过期 | `Options` 的 `IdleTimeout` 为 0/负 → Redis "永不过期" | 设正的 `IdleTimeout`。 |
@@ -260,14 +266,14 @@ go test ./...               # 只覆盖接线/契约；不需要 Redis
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key 总数 | 2 |
-| 其中必填 | 1（`client`） |
+| 配置 key 总数 | 3 |
+| 其中必填 | 2（`backend`、`client`） |
 | quickstart 前置外部依赖 | 1（Redis） |
 | "注意/坑"条数 | 2 |
 
 设计嫌疑清单：
 
-- 无结构性问题。两 key 配置面极简，HTTP/session 的分层干净；唯一摩擦是所有 redis 消费型
+- 无结构性问题。三 key 配置面极简，HTTP/session 的分层干净；唯一摩擦是所有 redis 消费型
   starter 共享的跨模块 `client` 名引用（上文已注明）。
 - 本 starter 完全无可观测（没有 lock 家族的 observer 块）——store 时延/错误不可见；未来可
   做 observe-session 桥，镜像 observe-lock。

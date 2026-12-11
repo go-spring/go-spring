@@ -88,7 +88,7 @@ func init() {
 	// container's bean before serving. Exported as a gs.Rooter so gs
 	// instantiates it even though nothing autowires it.
 	gs.Provide(newLoadTestHook, gs.IndexArg(0, gs.TagArg("?"))).
-		Export(gs.As[gs.Rooter]()).Caller(1)
+		As[gs.Rooter]().Caller(1)
 }
 
 var (

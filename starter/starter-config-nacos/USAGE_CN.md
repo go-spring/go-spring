@@ -56,8 +56,8 @@ type Demo struct {
 }
 
 func init() {
-    // Export 成 gs.Rooter：即使没有其它 bean 注入它，容器也会实例化。
-    gs.Provide(&Demo{}).Export(gs.As[gs.Rooter]())
+    // .As[gs.Rooter]() 导出：即使没有其它 bean 注入它，容器也会实例化。
+    gs.Provide(&Demo{}).As[gs.Rooter]()
 }
 
 func main() { gs.Run() }

@@ -72,10 +72,9 @@ func TestEchoServer_MTLS(t *testing.T) {
 			CAFile:   certPath, // the self-signed cert doubles as its own CA
 		},
 	}
-	svr, err := NewServer(cfg, func(e *echo.Echo) {
-		e.GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, "pong") })
-	})
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "mtls", cfg)
 	assert.That(t, err).Nil()
+	svr.Echo().GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, "pong") })
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

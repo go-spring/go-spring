@@ -186,13 +186,30 @@ func (s *AppStarter) teardown() {
 	log.Destroy()
 }
 
+// exit terminates the process. It is a variable so that what Run does with a
+// failed start can be observed from a test instead of ending it.
+var exit = os.Exit
+
 // Run starts the application, applies configuration, and waits for
 // termination signals (e.g., SIGTERM, Ctrl+C) to trigger a graceful shutdown.
+//
+// It does not return: a start failure exits the process with status 1, after
+// the teardown a graceful shutdown would run. Logging the error alone is not
+// enough — the exit status is what a shell, a smoke script and an orchestrator
+// read, and returning normally would report a process that never served as a
+// success.
 func (s *AppStarter) Run() {
-	defer s.teardown()
+	code := 0
+	defer func() {
+		s.teardown()
+		if code != 0 {
+			exit(code)
+		}
+	}()
 
 	// Error has already been logged
 	if err := s.startApp(); err != nil {
+		code = 1
 		return
 	}
 
@@ -255,7 +272,7 @@ func (s *AppStarter) RunTest(t *testing.T, f any) {
 	obj := reflect.New(ft.In(0).Elem())
 
 	// Register the root bean
-	s.app.Provide(obj.Interface()).Export(As[Rooter]())
+	s.app.Provide(obj.Interface()).As[Rooter]()
 
 	// Force autowire to be nullable
 	s.app.Property("spring.force-autowire-is-nullable", "true")

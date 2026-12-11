@@ -93,10 +93,10 @@ func main() {
 	// Exporting Consumer as a gs.Runner makes its Run the one-shot check's
 	// entry point: gs calls it after every bean is wired, so the client
 	// exists when the check starts.
-	gs.Provide(NewConsumer).Export(gs.As[gs.Runner]())
+	gs.Provide(NewConsumer).As[gs.Runner]()
 
 	// The consumer runs server-less: no HTTP server (disabled in
-	// consumer/conf/app.properties) and no Dubbo server (no spring.dubbo.server.addr),
+	// consumer/conf/app.properties) and no Dubbo server (no spring.dubbo.api.addr),
 	// so gs.Run() simply blocks until runTest sends SIGTERM.
 	gs.Run()
 }

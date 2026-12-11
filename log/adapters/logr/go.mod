@@ -1,6 +1,6 @@
 module go-spring.org/log/adapters/logr
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/go-logr/logr v1.4.4

@@ -162,12 +162,13 @@ backends.
 
 ## Observability
 
-`Observe` decorates a `Locker` at the interface, so no backend carries
-instrumentation of its own. Each lock starter installs it with its backend's
-system value:
+Every backend registers the concrete `lock.ObservedLocker` as its bean (exported
+as `Locker` at registration), so no backend carries instrumentation of its own.
+Each lock starter builds it with its backend's system value; the fields are open,
+so the unobserved backend stays reachable:
 
 ```go
-locker = lock.Observe(inner, "redis")
+locker := &lock.ObservedLocker{Locker: inner, System: "redis", Observer: obs}
 ```
 
 Every operation (`acquire`, `try_acquire`, `unlock`) gets a client span, a

@@ -139,8 +139,8 @@ go test ./...              # unit tests: observe-wrapping contract, no Redis nee
 cd example && ./check.sh   # self-asserting example against a real Redis
 ```
 
-Unit tests cover the unconditional observe-wrapping contract (`lock.ObserveWith`
-around a memory locker). Everything that needs a real server is proven by the
+Unit tests cover the observed-locker contract (the bean is a `lock.ObservedLocker`
+around the backend). Everything that needs a real server is proven by the
 self-asserting [example/](example): contention, key-prefix separation, idempotent
 `Unlock`, token fencing after a takeover, auto-renew past the TTL, `Lost()` when
 the key vanishes, blocking `Acquire`, and the single-winner concurrent

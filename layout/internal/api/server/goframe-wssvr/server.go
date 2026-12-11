@@ -1,39 +1,40 @@
-// Package goframe_wssvr wires goframe's WebSocket support into the Go-Spring
-// lifecycle. goframe has no standalone WebSocket server: an HTTP route
-// upgrades the connection through r.WebSocket() on a *ghttp.Server. This
-// package exports the gs.Server built by starter-goframe/ws (a plain library
-// that registers nothing) and binds the upgrade routes on it, so the endpoints
-// listen on their own port (address under ${spring.goframe.ws.server}, see
-// conf/app.properties), separate from every other server. There is no
-// request-response IDL surface — the wire codec agreed with the client lives
-// in idl/goframe-ws/payload.proto and the dispatch loop lives in the
-// controller in this package.
+// Package goframe-wssvr wires a goframe WebSocket server into the Go-Spring lifecycle. It
+// provides the Driver bean that assembles the "api" instance and registers the
+// composed controller on it; the framework starter owns the native server and
+// drives startup and graceful shutdown.
+
 package goframe_wssvr
 
 import (
-	"github.com/gogf/gf/v2/net/ghttp"
+	"context"
 	"go-spring.org/spring/gs"
 	StarterGoFrameWS "go-spring.org/starter-goframe/ws"
 )
 
 func init() {
-	// The starter is a plain library: it registers nothing. This package
-	// exports the gs.Server itself, gated on the address, and hands the
-	// starter a register function that mounts this service's WebSocket routes
-	// on the server it creates.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.goframe.ws.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.goframe.ws.server.addr"))
-
+	// The starter registers one server bean per instance under its family
+	// prefix and no service: this package provides the Driver that assembles
+	// the "api" instance. The Driver is a bean, so it injects this service's
+	// controller itself.
+	gs.Provide(func(ctrl *GS_PROJECT_NAMEWebsocketController) StarterGoFrameWS.Driver {
+		return goframeWsDriver{ctrl: ctrl}
+	}).Name("goframeWsDriver").Caller(1)
 	gs.Provide(&GS_PROJECT_NAMEWebsocketController{})
 }
 
-// NewServer builds the goframe WebSocket server from ${spring.goframe.ws.server}
-// and binds the upgrade routes on it.
-func NewServer(cfg StarterGoFrameWS.Config, ctrl *GS_PROJECT_NAMEWebsocketController) (*StarterGoFrameWS.Server, error) {
-	return StarterGoFrameWS.NewServer(cfg, func(s *ghttp.Server) {
-		// Register all WebSocket endpoints here. Routes go on the raw server
-		// because an upgrade route must not sit under goframe's
-		// response-wrapping middleware.
-		s.BindHandler("/ws/echo", ctrl.Echo)
-	})
+// goframeWsDriver adds this service to the standard assembly.
+type goframeWsDriver struct {
+	StarterGoFrameWS.DefaultDriver
+	ctrl *GS_PROJECT_NAMEWebsocketController
+}
+
+func (d goframeWsDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameWS.Config) (*StarterGoFrameWS.Server, error) {
+	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	// Routes go on the raw server because an upgrade route must not sit under
+	// goframe's response-wrapping middleware.
+	svr.WS().BindHandler("/ws/echo", d.ctrl.Echo)
+	return svr, nil
 }

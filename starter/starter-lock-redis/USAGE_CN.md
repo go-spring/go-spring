@@ -77,7 +77,7 @@ type Jobs struct {
 }
 
 func init() {
-    gs.Provide(&Jobs{}).Export(gs.As[gs.Rooter]())
+    gs.Provide(&Jobs{}).As[gs.Rooter]()
 }
 
 func (j *Jobs) Run(ctx context.Context) {

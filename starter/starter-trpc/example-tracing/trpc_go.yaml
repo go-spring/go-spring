@@ -1,0 +1,51 @@
+# The framework file of tRPC-Go for the tracing example. The opentelemetry
+# filter is imported by main.go and switched on here, on both sides of the
+# call, so one request leaves a client span and a server span in one trace.
+
+global:
+  namespace: Development
+  env_name: starter-trpc-example-tracing
+
+server:
+  app: go-spring
+  server: starter-trpc-example-tracing
+  filter:
+    - opentelemetry
+  admin:
+    ip: 127.0.0.1
+    port: 11016
+  service:
+    - name: trpc.helloworld.trace.Greeter
+      ip: 127.0.0.1
+      port: 8122
+      protocol: trpc
+
+client:
+  filter:
+    - opentelemetry
+  admin:
+    ip: 127.0.0.1
+    port: 11016
+  service:
+    - callee: trpc.helloworld.trace.Greeter
+      target: ip://127.0.0.1:8122
+
+plugins:
+  telemetry:
+    opentelemetry:
+      # Traces are exported over OTLP, the OpenTelemetry protocol: any
+      # collector that speaks it works. Jaeger's collector is addressed
+      # directly here.
+      addr: 127.0.0.1:4317
+      tenant_id: default
+      # Every call is sampled; production would sample a fraction.
+      sampler:
+        fraction: 1
+      # This plugin's metrics and logs target a platform of their own.
+      metrics:
+        enabled: false
+        enable_register: false
+      logs:
+        enabled: false
+      traces:
+        enable_zpage: true

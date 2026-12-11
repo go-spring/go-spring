@@ -43,6 +43,13 @@ func init() {
 		starter.Claims("${spring.cassandra}", ""),
 		starter.Config[Config](),
 	)
+	// The bundled driver is a DEFAULT bean, not a nil fallback: it is registered
+	// unconditionally, so the ctor below can require one — under gs the Driver
+	// is never nil. Which Driver an instance uses is the config's call: an
+	// application that contributes its own names it in the entry's ${driver}
+	// key; nothing is displaced implicitly.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
+
 	// Register one Cassandra client per entry under "${spring.cassandra}". The
 	// prefix names the implementation, so no `backend` discriminator is needed:
 	// every entry is an instance. A gs.Module (rather than gs.Group) is used so
@@ -53,15 +60,15 @@ func init() {
 		return conf.BindEach(p, "${spring.cassandra}", func(name string, c Config) error {
 			// The ctor reads the authorities off the injected runtime and
 			// hands them to the Driver, which passes them to NewClient — so the client is assembled
-			// complete in one step, and Destroy tears the executor down. The
-			// Driver bean is selected by the entry's ${driver} key: unset → "?" (nullable
-			// by-type — injects the single Driver bean when one is provided,
-			// nil otherwise, and the ctor falls back to the bundled
-			// DefaultDriver); set → that bean name, and naming a bean that
-			// does not exist fails loud.
+			// complete in one step, and Destroy tears the executor down.
+			// The Driver param (index 3) is selected by the entry's ${driver} key:
+			// unset → the single Driver bean (an error when more than one is
+			// registered — then name the one to use); set → that bean name, and
+			// naming a bean that does not exist fails loud.
 			r.Provide(newClient,
-				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.TagArg(c.Driver)),
+				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(2, gs.ValueArg(c)),
+				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
 			).Name(name).Destroy((*Client).Close).Caller(1)
@@ -71,7 +78,9 @@ func init() {
 			// c.Health is false.
 			if c.Health {
 				r.Provide(func(w *Client) *health.Indicator {
-					return NewClientHealth(name, w)
+					return &health.Indicator{Name: "cassandra:" + name, Probe: func(ctx context.Context) error {
+						return HealthCheck(ctx, w)
+					}}
 				}, gs.TagArg(name)).Name("cassandra:" + name).Caller(1)
 			}
 			return nil
@@ -99,7 +108,7 @@ func contactTarget(c Config) string {
 // [NewClient] — so the client is assembled complete in one step, with the
 // resilience manager required: the container supplies it via the governance
 // center, so a center without one fails at construction.
-func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
 	log.Debug(ctx.Context, log.TagAppDef, "creating cassandra client", func() []log.Field {
 		fields := []log.Field{log.Strings("hosts", c.Hosts)}
 		if c.ServiceName != "" {
@@ -121,11 +130,7 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.
 			log.String("service_name", c.ServiceName))
 	}
 
-	// No company Driver bean → fall back to the bundled default assembly.
-	if d == nil {
-		d = DefaultDriver{}
-	}
-	client, err := d.CreateClient(ctx.Context, c, runtime)
+	client, err := d.CreateClient(ctx.Context, name, c, runtime)
 	if err != nil {
 		return nil, err
 	}

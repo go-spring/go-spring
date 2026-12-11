@@ -66,7 +66,9 @@ func init() {
 			// the wrapper's raw client. Skipped when c.Health is false.
 			if c.Health {
 				r.Provide(func(w *Client) *health.Indicator {
-					return NewClientHealth(name, w)
+					return &health.Indicator{Name: "mongo:" + name, Probe: func(ctx context.Context) error {
+						return HealthCheck(ctx, w)
+					}}
 				}, gs.TagArg(name)).Name("mongo:" + name).Caller(1)
 			}
 			return nil

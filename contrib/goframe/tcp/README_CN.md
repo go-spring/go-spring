@@ -3,8 +3,8 @@
 [English](README.md) | [中文](README_CN.md)
 
 一个 [GoFrame](https://goframe.org) 的原生 TCP **按行 echo** 服务，按
-Go-Spring 风格启动：`gs.Run()` 驱动生命周期，应用把 goframe 的 `*gtcp.Server`
-（连同它的 etcd 注册）导出为一个 `gs.Server` bean，监听地址来自
+Go-Spring 风格启动：`gs.Run()` 驱动生命周期，应用把包着 goframe `*gtcp.Server`
+（连同它的 etcd 注册）的自己的 `gs.Server` 包装导出为一个 bean，监听地址来自
 `conf/app.properties` 而不是 `manifest/config/config.yaml`。
 
 与兄弟模块 [`../http`](../http)、[`../websocket`](../websocket) 一样，也接入了
@@ -25,11 +25,12 @@ Consumer 端也是对称的：goframe 没有一个理解 `gsvc://<name>` 的原�
 所以走的是和 WebSocket 兄弟一样的原语路径—— `gsvc.Discovery.Search()` 解出一个
 endpoint，然后把 host:port 交给 `gtcp.NewNetConn`。
 
-server 生命周期已不再在这里手写:它放进了可复用的
-[`starter-goframe/tcp`](../../../starter/starter-goframe) 组件 —— 一个不注册任何
-bean 的普通库。手写的 gsvc 注册/注销是**应用代码**(`provider/handler.go`):应用
-包一层组件的 `Server`、把结果导出为 `gs.Server`，并通过传给 `NewServer` 的
-`ServiceRegister` 提供连接处理器。
+server 生命周期已不再在这里手写:里面的 server 就是可复用的
+[`starter-goframe/tcp`](../../../starter/starter-goframe) starter 的标准装配(`DefaultDriver`),
+连接处理器绑在 `Server.TCP()` 上。因为 gtcp 没有 gsvc 集成,手写的 gsvc 注册/注销仍是
+**应用代码**(`provider/handler.go`):应用导出自己的 `gs.Server` 包装,包住 starter 的
+`Server`,并围绕 listener 的生命周期手工向 etcd 注册/注销。本示例没有
+`spring.goframe-tcp` 配置项,所以 starter 不会为它注册任何 server bean。
 
 ## 拓扑
 
@@ -52,9 +53,9 @@ bean 的普通库。手写的 gsvc 注册/注销是**应用代码**(`provider/ha
 ```
 contrib/goframe/tcp/
 ├── provider/main.go              # gs.Run()；常驻，注册进 etcd
-├── provider/handler.go           # 把 starter-goframe/tcp 的 server + 手写 etcd 注册导出为 gs.Server；bufio 按行回显处理器
+├── provider/handler.go           # 自己的 gs.Server 包装，内含 starter-goframe/tcp 的 server（handler 绑在 Server.TCP()）+ 手写 etcd 注册；bufio 按行回显处理器
 ├── consumer/main.go              # gsvc.Search → gtcp.NewNetConn 拨号，断言回显后退出
-├── conf/app.properties           # Provider 配置（${spring.goframe.tcp.server}）
+├── conf/app.properties           # Provider 配置（${goframe.tcp} + ${goframe.provider}）
 ├── scripts/gen-code.sh           # 有注释的空操作（原生 TCP 无 IDL）
 ├── docker-compose.yml            # 本地 etcd
 └── scripts/smoke-test.sh         # 冒烟测试：起 etcd+Provider，跑 Consumer，再拆掉
@@ -87,17 +88,17 @@ gtcp 不会像 ghttp 的注册路径那样帮你探测公网 IP，所以是把�
 spring.http.server.enabled=false
 
 # gtcp 绑定地址。
-spring.goframe.tcp.server.addr=:8003
+goframe.tcp.addr=:8003
 
 # Provider 广播进 etcd 的 host:port。
-spring.goframe.tcp.server.advertise.host=127.0.0.1
-spring.goframe.tcp.server.advertise.port=8003
+goframe.provider.advertise.host=127.0.0.1
+goframe.provider.advertise.port=8003
 
 # Provider 注册用的服务名；Consumer 也用这个名字从 etcd 里查。
-spring.goframe.tcp.server.name=goframe.tcp.echo
+goframe.tcp.name=goframe.tcp.echo
 
 # etcd 注册中心地址；对齐 docker-compose.yml。留空则为普通 TCP server，不注册。
-spring.goframe.tcp.server.registry.etcd=127.0.0.1:2379
+goframe.provider.registry.etcd=127.0.0.1:2379
 ```
 
 ## 运行

@@ -1,0 +1,30 @@
+syntax = "proto3";
+
+package stream;
+
+option go_package = "go-spring.org/starter-goframe/grpc/example-stream/idl/stream;stream";
+
+// Numbers is a service with one RPC in each of the two streaming modes this
+// example needs: server streaming and bidirectional streaming.
+service Numbers {
+  // Count is server streaming: the server sends the numbers from 1 to n,
+  // then ends the stream.
+  rpc Count(CountRequest) returns (stream Number);
+
+  // Talk is bidirectional streaming: each line the client sends is echoed
+  // back with the speaker's name attached.
+  rpc Talk(stream Line) returns (stream Line);
+}
+
+message CountRequest {
+  int32 n = 1;
+}
+
+message Number {
+  int32 value = 1;
+}
+
+message Line {
+  string text = 1;
+  string speaker = 2;
+}

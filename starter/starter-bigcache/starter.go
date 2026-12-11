@@ -31,6 +31,13 @@ func init() {
 		starter.Claims("${spring.bigcache}", ""),
 		starter.Config[Config](),
 	)
+	// The bundled driver is a DEFAULT bean, not a nil fallback: it is registered
+	// unconditionally, so the ctor below can require one — under gs the Driver
+	// is never nil. Which Driver an instance uses is the config's call: an
+	// application that contributes its own names it in the entry's ${driver}
+	// key; nothing is displaced implicitly.
+	gs.Provide(func(obs Observer) Driver { return DefaultDriver{Observe: obs} }).Caller(1)
+
 	// Register multiple BigCache instances as a group, one per entry under
 	// "${spring.bigcache}". A gs.Module (rather than gs.Group) is used so each
 	// instance's name is available to label its OTel metrics - and to attach
@@ -44,10 +51,9 @@ func init() {
 			// index 0 (*gs.ContextProvider) to be autowired - the documented
 			// pattern for a ctor whose first param is ContextProvider. The
 			// Driver param (index 3) is selected by the entry's ${driver} key:
-			// unset → "?" (nullable by-type — injects the single Driver bean
-			// when a company provides one, nil otherwise, and newClient falls
-			// back to DefaultDriver); set → that bean name, and naming a bean
-			// that does not exist fails loud.
+			// unset → the single Driver bean (an error when more than one is
+			// registered — then name the one to use); set → that bean name, and
+			// naming a bean that does not exist fails loud.
 			r.Provide(newClient,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
@@ -72,11 +78,7 @@ func init() {
 // newClient creates a new BigCache instance from the provided configuration. The
 // Driver returns it complete — identity fixed and observability installed, by
 // [NewCache] — so nothing here patches it afterwards.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, obs Observer) (*Cache, error) {
-	// No company Driver bean → fall back to the bundled default assembly.
-	if d == nil {
-		d = DefaultDriver{Observe: obs}
-	}
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver) (*Cache, error) {
 	// The error is returned as the driver produced it: attribution belongs to
 	// the layer that ran the failing step (see [Driver]), and the container
 	// adds the bean name and this registration's file:line on top.

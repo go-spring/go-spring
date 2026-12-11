@@ -143,7 +143,10 @@ func TestRecover_ConfirmsForwardWhenDecisionWasCommit(t *testing.T) {
 	})).Nil()
 
 	tr := &tracer{}
-	coord, err := NewCoordinator(WithStore(store))
+	coord, err := NewCoordinator()
+	if err == nil {
+		coord.Store = store
+	}
 	assert.That(t, err).Nil()
 	res, err := coord.Recover(ctx, Transaction{
 		ID:           "tx-5",
@@ -173,7 +176,10 @@ func TestRecover_CancelsBackwardWhenNoCommitDecision(t *testing.T) {
 	})).Nil()
 
 	tr := &tracer{}
-	coord, err := NewCoordinator(WithStore(store))
+	coord, err := NewCoordinator()
+	if err == nil {
+		coord.Store = store
+	}
 	assert.That(t, err).Nil()
 	res, err := coord.Recover(ctx, Transaction{
 		ID:           "tx-6",
@@ -189,7 +195,10 @@ func TestRecover_CancelsBackwardWhenNoCommitDecision(t *testing.T) {
 func TestRecover_NoOpWhenTerminalOrMissing(t *testing.T) {
 	ctx := context.Background()
 	store := &transaction.MemoryStore{}
-	coord, err := NewCoordinator(WithStore(store))
+	coord, err := NewCoordinator()
+	if err == nil {
+		coord.Store = store
+	}
 	assert.That(t, err).Nil()
 
 	// Missing log => treated as committed no-op.
@@ -306,7 +315,10 @@ func TestExecute_RejectsDuplicateParticipantNames(t *testing.T) {
 // and every transaction reaches its own terminal status.
 func TestExecute_ConcurrentTransactions(t *testing.T) {
 	store := &transaction.MemoryStore{}
-	coord, err := NewCoordinator(WithStore(store))
+	coord, err := NewCoordinator()
+	if err == nil {
+		coord.Store = store
+	}
 	assert.That(t, err).Nil()
 
 	const n = 16
@@ -342,7 +354,10 @@ func TestRecover_ConfirmFailedIsTerminal(t *testing.T) {
 	})).Nil()
 
 	confirms := 0
-	coord, err := NewCoordinator(WithStore(store))
+	coord, err := NewCoordinator()
+	if err == nil {
+		coord.Store = store
+	}
 	assert.That(t, err).Nil()
 	tx := Transaction{ID: "tx-cf", Participants: []Participant{{
 		Name:    "a",

@@ -1,0 +1,58 @@
+# The framework file of the consumer.
+
+global:
+  namespace: Development
+  env_name: starter-trpc-example-naming-polaris
+
+client:
+  namespace: Development
+  service:
+    - callee: trpc.helloworld.polaris.Greeter
+      # polarismesh:// looks the service up in Polaris.
+      target: polarismesh://trpc.helloworld.polaris.Greeter
+      timeout: 2000
+      # A failed call is reported to the selector even when the error is a
+      # broken reused connection, so the circuit breaker sees every failure.
+      report_any_err_to_selector: true
+      # Skip the service router, so a lookup waits for the instances and the
+      # routing rules only.
+      disable_servicerouter: true
+
+plugins:
+  # The selector plugin is of type "selector" in tRPC-Go's plugin registry.
+  selector:
+    polarismesh:
+      default: true
+      debug: true
+      protocol: grpc
+      address_list: polaris:8091
+      # How long a lookup waits for its answer, in ms. The default of one
+      # second is tight for the first lookup after a process starts; setting
+      # it also stops the SDK from retrying a lookup, which would double the
+      # wait.
+      timeout: 3000
+      # How long the SDK waits for any single message on its connection to
+      # Polaris.
+      message_timeout: 3s
+      # The SDK writes its own logs under the working directory by default,
+      # which is read-only in a container here.
+      log_dir: /tmp/polaris-log
+      # The SDK writes its logs and cache under the working directory by
+      # default; the consumer runs from a scratch copy of its configuration.
+      logDir: /tmp/polaris-log
+      persistDir: /tmp/polaris-cache
+      # Tuned to act within seconds instead of the defaults' half minute:
+      # the breaker checks every second, opens after 3 consecutive errors,
+      # lets one probe through 2 seconds later and closes on its success.
+      circuitbreaker:
+        checkPeriod: 1s
+        requestCountAfterHalfOpen: 1
+        successCountAfterHalfOpen: 1
+        sleepWindow: 2s
+        errorCount:
+          continuousErrorThreshold: 3
+        errorRate:
+          errorRateThreshold: 0.5
+          metricNumBuckets: 5
+          metricStatTimeWindow: 10s
+          requestVolumeThreshold: 10

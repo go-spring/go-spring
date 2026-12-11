@@ -16,8 +16,8 @@ func init() {
 	// Config is filled from the ${spring.thrift.server} prefix; the server only
 	// materializes when a thrift.GS_PROJECT_NAMEService bean exists, mirroring the
 	// dubbo/grpc/kitex starters that gate on their generated service interface.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.thrift.server}"))).
-		Export(gs.As[gs.Server]()).
+	gs.Provide(NewThriftServer, gs.IndexArg(0, gs.TagArg("${spring.thrift.server}"))).
+		As[gs.Server]().
 		Condition(gs.OnBean[thrift.GS_PROJECT_NAMEService]())
 }
 
@@ -38,9 +38,9 @@ type Server struct {
 	done    chan struct{}
 }
 
-// NewServer creates a Thrift Server from ${spring.thrift.server} config and the
+// NewThriftServer creates a Thrift Server from ${spring.thrift.server} config and the
 // registered thrift.GS_PROJECT_NAMEService bean.
-func NewServer(cfg Config, handler thrift.GS_PROJECT_NAMEService) *Server {
+func NewThriftServer(cfg Config, handler thrift.GS_PROJECT_NAMEService) *Server {
 	return &Server{cfg: cfg, handler: handler, done: make(chan struct{})}
 }
 

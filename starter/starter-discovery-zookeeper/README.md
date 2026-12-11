@@ -18,20 +18,22 @@ This starter publishes a **plain instance** (any transport — HTTP, gRPC, ...) 
 RPC-framework provider registration stays framework-native and is out of scope (see
 [starter/DESIGN §3](../DESIGN.md)).
 
-## Named Blocks, One Bean Per Center
+## Named Entries, One Bean Per Center
 
-Configuration is **named blocks**: one `spring.discovery.zookeeper.<name>.*` block per
-ZooKeeper ensemble. There is no default or unnamed block — the name is part of the address.
-Each block becomes ONE backend bean named `zookeeper.<name>` implementing BOTH
-`registration.Registry` (write) and `discovery.Discovery` (read), sharing the block's session
-and base-path:
+Configuration is **named entries**: one `spring.discovery.<name>.*` entry per
+ZooKeeper ensemble, claimed by this starter through `backend=zookeeper`. There is no default
+or unnamed entry — the name is the bean name. Each entry becomes ONE backend bean named
+`<name>` implementing BOTH `registration.Registry` (write) and `discovery.Discovery` (read),
+sharing the entry's session and base-path:
 
 ```properties
-spring.discovery.zookeeper.bz.servers=10.1.0.1:2181,10.1.0.2:2181
-spring.discovery.zookeeper.dr.servers=10.2.0.1:2181   # a second ensemble, bean zookeeper.dr
+spring.discovery.bz.backend=zookeeper
+spring.discovery.bz.servers=10.1.0.1:2181,10.1.0.2:2181
+spring.discovery.dr.backend=zookeeper
+spring.discovery.dr.servers=10.2.0.1:2181   # a second ensemble, bean dr
 ```
 
-Two blocks = one registration fanned out to two ensembles; blocks across backends
+Two entries = one registration fanned out to two ensembles; entries across backends
 (zookeeper + nacos, ...) mix freely in one app.
 
 ## Registration Is Owned by starter-discovery
@@ -43,8 +45,8 @@ configured center once the app is ready, deregisters from all of them as shutdow
 (via `PreStop`), and broadcasts `UpdateWeight`. Any registration failure fails startup, so
 the centers can never split consumers' views.
 
-Registration intent is `spring.discovery.service-name` (plus `spring.discovery.addr`), shared
-by all centers. A pure consumer app configures connection blocks only and registers nothing.
+Registration intent is `spring.registration.service-name` (plus `spring.registration.addr`), shared
+by all centers. A pure consumer app configures connection entries only and registers nothing.
 
 ## Installation
 
@@ -63,35 +65,37 @@ import _ "go-spring.org/starter-discovery-zookeeper"
 ### 2. Configure the ZooKeeper ensemble and the instance
 
 ```properties
-# One ensemble = one named block (setting servers activates the block).
-spring.discovery.zookeeper.main.servers=127.0.0.1:2181
-spring.discovery.zookeeper.main.session-timeout=10s
-spring.discovery.zookeeper.main.base-path=/services
+# One ensemble = one named entry (backend selects this starter; servers is required).
+spring.discovery.main.backend=zookeeper
+spring.discovery.main.servers=127.0.0.1:2181
+spring.discovery.main.session-timeout=10s
+spring.discovery.main.base-path=/services
 
 # The instance to advertise (backend-agnostic, shared by every center).
-spring.discovery.service-name=orders
-spring.discovery.addr=10.0.0.5:8080
-spring.discovery.weight=100
-spring.discovery.metadata.zone=cn-north
-spring.discovery.metadata.version=v1
+spring.registration.service-name=orders
+spring.registration.addr=10.0.0.5:8080
+spring.registration.weight=100
+spring.registration.metadata.zone=cn-north
+spring.registration.metadata.version=v1
 ```
 
-That is all: on startup the instance is written into every configured block as an
-**ephemeral znode** whose lifetime is tied to that block's session; on shutdown the nodes
+That is all: on startup the instance is written into every configured entry as an
+**ephemeral znode** whose lifetime is tied to that entry's session; on shutdown the nodes
 are deleted. If the process dies the sessions expire and ZooKeeper removes the nodes on its
 own.
 
 ## Discovery
 
-Consumers cite the **bean name** of a block — no discovery-specific keys exist. The bean is
+Consumers cite the **bean name** of an entry — no discovery-specific keys exist. The bean is
 lazy on the read side: an app that never cites it never pays for the discovery half.
 
 ```properties
-spring.discovery.zookeeper.main.servers=127.0.0.1:2181
-spring.http-client.instances.users.discovery=zookeeper.main
+spring.discovery.main.backend=zookeeper
+spring.discovery.main.servers=127.0.0.1:2181
+spring.http-client.instances.users.discovery=main
 ```
 
-Read and write share the block's base-path, so they can never diverge. Health is derived
+Read and write share the entry's base-path, so they can never diverge. Health is derived
 from znode liveness: an instance is an ephemeral znode that ZooKeeper removes when the
 registry's session dies, so every node found is a live instance — no probing protocol is
 needed. An optional `scheme` metadata key on the registered instance carries transport
@@ -99,17 +103,18 @@ selection.
 
 ## Configuration
 
-Connection, bound per block under `spring.discovery.zookeeper.<name>`:
+Connection, bound per entry under `spring.discovery.<name>`:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `servers` | (required) | Ensemble members; setting them activates the block. |
+| `backend` | (required) | Implementation of the entry; must be `zookeeper` to select this starter. |
+| `servers` | (required) | Ensemble members. |
 | `session-timeout` | `10s` | Session timeout; ephemeral nodes survive as long as the session. |
 | `base-path` | `/services` | Persistent parent znode under which service directories are created. |
 | `username` | (empty) | Digest-auth username; enables auth when set. |
 | `password` | (empty) | Digest-auth password. |
 
-Instance, bound under `spring.discovery` (backend-agnostic — switching discovery backends is
+Instance, bound under `spring.registration` (backend-agnostic — switching discovery backends is
 a blank-import swap, not a config migration):
 
 | Key | Default | Description |
@@ -126,9 +131,9 @@ reconstruct an `Endpoint`.
 
 ## How It Works
 
-- Each block's backend bean is constructed eagerly: it dials the ensemble (probing it — an
+- Each entry's backend bean is constructed eagerly: it dials the ensemble (probing it — an
   `Exists` call blocks until the session connects — so an unreachable ZooKeeper fails
-  startup) and owns the block's session, both halves sharing it.
+  startup) and owns the entry's session, both halves sharing it.
 - The `discoveryServer` from the cloud/governance/controlplane/registration core collects every backend's registry,
   waits for readiness, then `Register`s the instance into each center: it creates the
   persistent parent directories on demand and writes the instance as an **ephemeral** leaf

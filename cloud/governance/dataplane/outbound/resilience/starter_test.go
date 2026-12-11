@@ -41,7 +41,7 @@ func TestStarter_ManagerBeanIsInjected(t *testing.T) {
 		app.Provide(func(mgr *Manager) *managerProbe {
 			m = mgr
 			return &managerProbe{}
-		}).Export(gs.As[gs.Rooter]())
+		}).As[gs.Rooter]()
 	}).RunTest(t, func(_ *struct{}) {
 		if m == nil {
 			t.Fatal("the manager bean was not injected")

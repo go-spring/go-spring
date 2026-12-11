@@ -63,9 +63,21 @@ RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络�
 没有中间件、没有注册中心接线。`NewServer(cfg, register, 原生 option...)` 用 `addr` 加该框架的
 传输层参数(超时、TLS、协议)构造一个 `gs.Server`;应用自己导出它
 (`gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.<x>.server}"))).
-Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.<x>.server.addr"))`),
+.As[gs.Server]().Condition(gs.OnProperty("spring.<x>.server.addr"))`),
 并在 register 里拥有整个引擎——恢复、追踪、请求 ID、CORS、健康路由、治理都归应用。
 下面关于引擎配置、`Health`、`Enabled` 的条目对它们不适用。注册中心、tracing、metrics、recovery 都归应用,用各框架自己的 option 加。别再往这些库里长中间件或策略。
+
+`gin`、`echo`、`hertz` 已于 2026-12-09 改走多实例 Driver 模型(§2.2):每个
+`spring.<框架>.<name>` 条目是一个 `gs.Server` bean,由其 `driver` 键指定的 `Driver` bean 装配
+(`spring.<框架>.<name>.driver`)。starter 仍不挂路由和中间件——归 Driver——三者之间也没有共享抽象:
+一个 starter、一个键族、一个 Driver。
+
+单协议的 RPC server 同日跟进:`grpc-server`、`thrift`、`trpc`、`kitex`、`dubbo` 也是多实例 Driver starter
+(`spring.<框架>.<name>`),原来的 `ServiceRegister` 由 Driver 取代。多协议的(`go-zero/{rest,zrpc}`、`goframe/*`、
+`kratos/*`)也已于同日跟进,每个协议一个扁平键族:`spring.go-zero-rest.<name>`、`spring.go-zero-zrpc.<name>`、
+`spring.goframe-{grpc,http,tcp,ws}.<name>`、`spring.kratos-{grpc,http,ws}.<name>`。子包只共用一个模块,
+其余各自独立:每个子包声明自己的组件(如 `kratos-ws`,同时也是它的 Kind)和自己的 Driver,与 `gin` 同形。
+至此没有框架 server 纯库了:全部是多实例 Driver starter。
 
 - **端口必须由用户显式配置，不设默认值。** addr 字段 tag 写作 `value:"${addr}"` 不带 `:=` 默认值。端口配置本身即为 server bean 的启动条件：仅在 `OnProperty` 检测到地址已配置时才创建 bean（`Condition(gs.OnProperty("spring.<x>.server.addr"))`）。pprof server 除外，使用统一默认端口 `:6060`。
   同一进程内的两个 server starter 不得共用端口，由应用分配互不冲突的地址。Contributor 类（§2.3）刻意**不**开端口 —— 它们挂载到应用已运行的 server 上。
@@ -132,7 +144,7 @@ Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.<x>.server.addr"))`),
   (`spring.redis` → `spring.redis.<name>.client=redigo`),所以抽象要在用户大规模依赖
   具体前缀之前引入。
 
-  **具体组件前缀**(`spring.redis`、`spring.kafka`、`spring.session.redis`……):
+  **具体组件前缀**(`spring.kafka`、`spring.nats`……):
   前缀已经表达实现,`backend` 只是重复。
 
   ```
@@ -166,8 +178,10 @@ Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.<x>.server.addr"))`),
     层:跨实例共享的值是配置中心的职责(同一份文档到处 import),不是绑定规则。它也以
     另一种方式消除了保留词问题:家族这一层只有用户自选的实例名,任何名字都合法。
   - **`driver` key 是 bean 名,不是实现选择器。** 它按名选中一个 `Driver` bean,作为普通
-    Config 字段绑定(`${driver:=?}` / `${driver:=}`);留空 = 按类型取 bean(公司提供的,
-    否则内置默认)。它不决定哪个 starter 认领该条目。
+    Config 字段绑定(`${driver:=}`——必填、默认空串,已没有 `?` 形式)。starter 无条件注册内置的
+    `DefaultDriver` bean。留空 = 容器中唯一的 `Driver` bean,这只在内置默认是唯一一个时成立;
+    有多个时留空是歧义报错并列出候选 —— starter 不替用户挑。所以应用自己贡献 `Driver` 时,
+    给 bean 起名并把 `driver` 指向它。它不决定哪个 starter 认领该条目。
   - **bean 名带实现限定词 —— 当返回类型是可替换接缝时。** 判据是「**这个类型将来会
     不会有多种实现**」，与现在有几种实现无关。
 
@@ -178,8 +192,9 @@ Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.<x>.server.addr"))`),
     实现带一个同名实例就会注册出同一个键，容器直接拒绝启动。gorm 的五个方言模块
     （`starter-gorm-mysql`、`-postgres`、`-sqlite`、`-sqlserver`、`-clickhouse`）共享
     `gormcore.DB`，所以 bean 名是 `<dialect>.<name>`（各 dialect starter 在它自己注册的
-    `gs.Module` 块里硬编码限定词）；discovery 的 `etcd.<name>` /
-    `nacos.<name>`、session-redis 与 batch-redis 的 `redis.<name>` 同理。
+    `gs.Module` 块里硬编码限定词）；batch-redis 的 `redis.<name>` 同理。discovery 与
+    session 自 2026-12-09 起不再带限定词：它们是能力表
+    （`spring.discovery.<name>.backend`、`spring.session.<name>.backend`），bean 名就是裸实例名。
 
     不是接缝（该 starter 私有的类型，不会有第二个实现来抢，如 `*gredis.Client`）→ 裸的
     实例名即可。另外「一个构造函数一个 bean」的实现可以不写 `Name`：gs 的默认 bean 名
@@ -190,10 +205,10 @@ Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.<x>.server.addr"))`),
     方言时也叫 `mysql.default`。拿个数当判据，家族长第二个成员时就必须回头给第一个改名，
     而那次改名由「别人加了个 starter」触发，最难预料。
   - **适用边界。** 这个形状针对的是"直接子键就是**用户自选**实例名"的家族。自己拥有
-    子命名空间的家族保持自己的形状:`spring.discovery.*` 下是本进程的注册身份
-    (`service-name`、`addr`、`weight`……)与各中心块 `spring.discovery.<backend>.<name>`,
-    那里不存在用户可控的名字可以撞(`<backend>` 段归框架,用户自选的 `<name>` 在更深
-    一层)。
+    子命名空间的家族保持自己的形状:discovery 中心曾是 `spring.discovery.<backend>.<name>`、
+    注册身份与它平级。2026-12-09 起 discovery 也是这个形状
+    (`spring.discovery.<name>.backend=<impl>`),身份挪到自己的表 `spring.registration.*`
+    ——`spring.discovery` 的直接子键永远是一个中心条目。
   - 两条路的不变量一致:**永远不要让用户自选的名字和框架 key 同层。** 条目模型由构造保证
     这一点 —— 家族这一层只有实例条目。需要把框架级设置和实例并列的家族不得采用本形状。
     单实例家族(`spring.http.server`)的 key 直接挂在家族前缀下,因为它根本没有实例名。
@@ -202,11 +217,22 @@ Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.<x>.server.addr"))`),
   `expr:"$ != ''"`,切片用 `expr:"len($) > 0"`）。跨字段规则（"addr 或 service-name
   至少一个"）在构造函数中用 `errutil.RequireAny` 校验,因为 `expr` 不支持跨字段约束。
 - **driver 模式支持可插拔后端。** client 暴露一个 `Driver` 接口;`DefaultDriver`
-  内置随包发布,容器即 driver 目录 —— 公司用
-  `gs.Provide(...).Name("corp").Export(gs.As[Driver]())` 贡献自己的 driver,再用
-  `${driver:=...}` 选中,无需 fork starter。没有包级注册表:点名一个不存在的 bean
+  无条件注册,容器即 driver 目录 —— 公司用
+  `gs.Provide(...).Name("corp").As[Driver]()` 贡献自己的 driver,再在条目上用
+  `driver=corp` 选中,无需 fork starter。没有任何东西被覆盖:此后 `driver` 留空的条目是歧义报错,而不是内置默认。没有包级注册表:点名一个不存在的 bean
   在启动期失败。这也是注入服务发现的接缝(由 driver 构建 dialer)。可选能力放到
   **独立**接口上(如集群 driver 的 `ClusterDriver`),让已有的自定义 driver 保持可编译。
+- **Driver 只返回具体类型,不返回接口。** 签名固定,自定义 driver 返回的也是同一个具体类型 ——
+  在 `DefaultDriver` 的结果上改自己需要的再返回。用户可能改的东西一律是**公开字段**;只有公开
+  字段有实际隐患(字段之间有需要联动的不变量、或存在并发读写)时才加 setter,不为"将来可能要校验"
+  而加。框架自己的那一层(指标、链路)放在具体类型 / `DefaultDriver` 内部,不在装配处往外包:装配处
+  只填实例信息。家族接口只在 bean 注册的 `.As[...]()` 出现这一次。在 Driver 缝上返回接口,既藏住
+  了具体能力,又把最外层从用户手里拿走。
+  族自己有结构体时(`redis.Client`、`gopool.Pool`),Driver 改为返回这个结构体,框架的那一层
+  放在它里面、架在 driver 提供的后端缝(`Terminal`)之上:driver 决定后端,跳不掉族保证的东西。
+  `gopool.Pool` 是结构体而不是接口,因为接口方法不能带类型参数,具体类型的方法可以
+  (`Pool.SubmitValue[T]`)。例外:没有具体类型可返回的第三方 / 标准库接口(`pulsar.Client`、
+  `http.RoundTripper`),此时 driver 自己拥有全部装配。
 - **要对外访问的 client starter 靠自己的 import 拿到治理能力。** 不需要任何治理 import:每个 authority
   由**管它的那个包**注册 —— `cloud/governance/dataplane/outbound/resilience` 注册 `*resilience.Manager`、
   `cloud/governance/dataplane/outbound/loadbalance` 注册 `*loadbalance.Manager`、`cloud/governance/dataplane/{outbound,inbound}/fault` 注册
@@ -271,7 +297,7 @@ Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.<x>.server.addr"))`),
   这一划分与生态内既有 client starter(redigo、gorm-*、mongodb、elasticsearch、
   neo4j……)现遵循的关注点边界一致,新增 starter 应照抄。§4 清单第 4 条引用此骨架。
 - **`gs.Group` 没有注册表能力——够不到时用 `gs.Module`。** `gs.Group` 每个桶条目返回一个 bean，
-  且无法 `.Name(...)` / `.Export(...)`，也无法注入其它 bean。若 starter 必须导出每实例的可替换
+  且无法 `.Name(...)` / `.As[T]()``，也无法注入其它 bean。若 starter 必须导出每实例的可替换
   接缝 bean，或其构造函数还必须注入别的 bean，就在 instances 桶上自己写一个 `gs.Module`。
 - **构造期钉死的传输层要加一层可变的间接，且只保护对过载敏感的那条路径。** 当被封装的 SDK 在构造期
   就固定了传输层 / 连接器时，starter 装一个可替换的持有者，在构造**之后**把它的声明层 + resilience
@@ -341,9 +367,12 @@ Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.<x>.server.addr"))`),
   类型的方法数成正比。已知坑:冗余内嵌会遮蔽(同时内嵌 `*T` 与 `T` 自己也内嵌的 `*S`,`*S` 在更浅深度胜出;
   字段已导出时手写 `&Wrapper{T: raw}` 会让更浅那条为 nil → 访问即 panic)。
 - **driver bean 靠 Config 字段按实例选择。** 条目里的 `driver` key 绑定到
-  `Config.Driver`(`${driver:=?}`,需要必填而非可空时用 `${driver:=}`),构造函数的 driver
-  参数是 `gs.TagArg(c.Driver)` —— 空值按类型注入唯一 driver bean。配了 bean 名但找不到则
-  启动失败。没有家族级回退:要指定 driver 的条目自己写。
+  `Config.Driver`(一律 `${driver:=}`:必填、默认空串),构造函数的 driver 参数是
+  `gs.TagArg(c.Driver)`。starter 无条件注册内置的 `DefaultDriver` bean,所以空值表示容器中
+  唯一的 `Driver` bean —— 仅当只有内置默认时成立。应用再贡献一个 `Driver` bean 后,留空即
+  歧义报错并列出候选:容器绝不替用户挑,所以该应用要给自己的 bean 起名
+  (`gs.Provide(...).Name("corp")`),并在每个经它装配的实例上写 `driver=corp`。配了 bean 名
+  但找不到则启动失败。一句话:模块注册自己的实现,配置选用哪一个。
 - **需要治理的 client 注入**必填**的 `*governance.Runtime`。** import `go-spring.org/cloud/governance`
   (或 blank-import 任一 governance 源 starter),按类型注入**必填**的 `*governance.Runtime`(不写 `"?"` /
   `IndexArg`),再由 `rt.ResilienceClient()` / `FaultClient()` / `FaultServer()` / `Loadbalance()` / `Discovery()` 展开。关治理是
@@ -353,7 +382,7 @@ Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.<x>.server.addr"))`),
   `ratelimit.Limiter`、gorm `disc`,nil 是有意义状态)。`gs.IndexArg` 必须两参:去可空写
   `gs.IndexArg(N, gs.TagArg(""))`(`gs.IndexArg(N)` 编译不过)。
 - **多实例 health indicator 的 `.Name` 跨 starter 全局唯一。** 提供成 `.Name(模块前缀 + ":" + name)`
-  (如 `"mongo:" + name`)。通用规则:凡 `.Export(gs.As[共享接口]())` 的 bean,其 Name 必须跨 starter 唯一,
+  (如 `"mongo:" + name`)。通用规则:凡 `.As[共享接口]()` 的 bean,其 Name 必须跨 starter 唯一,
   最轻做法是模块前缀。
 - **dubbo 不再有配置模型(2026-12-08)。** `starter-dubbo` 是纯 server 库:`Config{addr, name, protocol}`;注册中心、consumer 引用等全部是应用传给 `NewServer` 或自己 client 的 dubbo-go 原生 option。原先的 `*Instance` 配置树、`RegisterService` / `RegisterReference` helper 与 consumer 封装均已删除。
 - **不开监听器。** WebSocket starter 贡献一个 `*websocket.Upgrader` /
@@ -436,7 +465,7 @@ Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.<x>.server.addr"))`),
   一个 `i18n.MessageSource` 词表、一个注册的 driver、一个 log ctx 钩子 —— 都经该能力既有的
   公开缝 (ARCHITECTURE §5:内置实现走同样的缝)。若某聚合默认必须走私有路径才生效,错的是缝,不是默认。
 - **默认一律让步。** 公司默认用 `gs.Provide` + `gs.OnMissingBean` / 配置门控提供,app 自带身份 /
-  词表 / driver 时优先;聚合 starter 不裁决。
+  词表 / driver 时优先;聚合 starter 不裁决(driver 属于配置选用那一类:公司 bean 要具名,由条目的 `driver` 键决定)。
 - **独有前缀、按配置装配。** 绑在自己的 `${spring.<name>}` 前缀下(如 `spring.luohua`);
   用 `gs.OnProperty` 前缀武装,能力开关在内。导入即 inert,配置才生效。
 - **主体是一组 `gs.Module` + `Register*`。** 每个能力一个 `gs.Module`(绑配置 → 给默认 / 覆盖)
@@ -674,7 +703,7 @@ Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.<x>.server.addr"))`),
   | 字段 | 取值 |
   |---|---|
   | `system` | 后端名（`etcd`、`nacos`……）—— 取自 `Observer.System()`,与该指标自身的 `system` 属性同值 |
-  | `center` | 配置块名（`${spring.discovery.<backend>.<name>}`）—— 取自 `Observer.Center()`。一个进程会把同一个服务注册进每一个配好的中心,没有这一维,两个集群的读数就是一条分不开的序列 |
+  | `center` | 配置块名（`${spring.discovery.<name>}`）—— 取自 `Observer.Center()`。一个进程会把同一个服务注册进每一个配好的中心,没有这一维,两个集群的读数就是一条分不开的序列 |
   | `service` | 正在注册或同步的服务名 |
   | `operation` | `register` / `deregister` / `update_weight` / `sync` |
   | `reason` | `initial` / `self_heal`,仅注册时有 |

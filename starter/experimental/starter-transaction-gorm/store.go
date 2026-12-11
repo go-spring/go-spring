@@ -47,7 +47,7 @@ type transactionLogRow struct {
 // TableName pins the table name regardless of gorm's pluralization rules.
 func (transactionLogRow) TableName() string { return "transaction_logs" }
 
-// gormStore is a durable [transaction.Store] backed by a *gorm.DB. It lets a
+// GormStore is a durable [transaction.Store] backed by a *gorm.DB. It lets a
 // crashed application recover in-flight Saga and TCC instances after restart:
 // the coordinators write progress here as they run, and the recovery scans read
 // it back.
@@ -59,27 +59,29 @@ func (transactionLogRow) TableName() string { return "transaction_logs" }
 // tokens and other scalars) and not rely on rich Go types in the second phase.
 // The in-progress name is always recovered with a nil result, so it sidesteps
 // this entirely.
-type gormStore struct {
-	db *gorm.DB
+// GormStore is the concrete durable store the starter registers, exported as
+// transaction.Store at registration; the *gorm.DB it writes stays reachable.
+type GormStore struct {
+	DB *gorm.DB
 }
 
-var _ transaction.Store = (*gormStore)(nil)
+var _ transaction.Store = (*GormStore)(nil)
 
 // Save upserts log, keyed by (log.Mode, log.ID), overwriting any previous row.
-func (s *gormStore) Save(ctx context.Context, log transaction.Log) error {
+func (s *GormStore) Save(ctx context.Context, log transaction.Log) error {
 	row, err := toRow(log)
 	if err != nil {
 		return err
 	}
-	return s.db.WithContext(ctx).
+	return s.DB.WithContext(ctx).
 		Clauses(clause.OnConflict{UpdateAll: true}).
 		Create(&row).Error
 }
 
 // Load returns the log for (mode, id), or [transaction.ErrLogNotFound].
-func (s *gormStore) Load(ctx context.Context, mode transaction.Mode, id string) (transaction.Log, error) {
+func (s *GormStore) Load(ctx context.Context, mode transaction.Mode, id string) (transaction.Log, error) {
 	var row transactionLogRow
-	err := s.db.WithContext(ctx).
+	err := s.DB.WithContext(ctx).
 		First(&row, "mode = ? AND id = ?", string(mode), id).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -91,16 +93,16 @@ func (s *gormStore) Load(ctx context.Context, mode transaction.Mode, id string) 
 }
 
 // Delete removes the log for (mode, id); deleting an absent key is not an error.
-func (s *gormStore) Delete(ctx context.Context, mode transaction.Mode, id string) error {
-	return s.db.WithContext(ctx).
+func (s *GormStore) Delete(ctx context.Context, mode transaction.Mode, id string) error {
+	return s.DB.WithContext(ctx).
 		Delete(&transactionLogRow{}, "mode = ? AND id = ?", string(mode), id).Error
 }
 
 // List returns every log of mode, regardless of status. The owning model's
 // recovery filters by its Status values.
-func (s *gormStore) List(ctx context.Context, mode transaction.Mode) ([]transaction.Log, error) {
+func (s *GormStore) List(ctx context.Context, mode transaction.Mode) ([]transaction.Log, error) {
 	var rows []transactionLogRow
-	err := s.db.WithContext(ctx).
+	err := s.DB.WithContext(ctx).
 		Where("mode = ?", string(mode)).
 		Find(&rows).Error
 	if err != nil {

@@ -17,10 +17,10 @@
 package StarterEcho
 
 import (
+	"context"
 	"testing"
 	"time"
 
-	"github.com/labstack/echo/v4"
 	"go-spring.org/cloud/security"
 	"go-spring.org/spring/conf"
 	"go-spring.org/stdlib/flatten"
@@ -36,6 +36,7 @@ func TestConfigDefaults(t *testing.T) {
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
+	assert.String(t, c.Driver).Equal("")
 	assert.String(t, c.Addr).Equal("127.0.0.1:8000")
 	assert.Number(t, c.ReadTimeout).Equal(time.Second * 5)
 	assert.Number(t, c.WriteTimeout).Equal(time.Second * 5)
@@ -46,6 +47,7 @@ func TestConfigDefaults(t *testing.T) {
 // TestConfigOverrides binds every key to a non-default value.
 func TestConfigOverrides(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		"driver":        "myDriver",
 		"addr":          ":9000",
 		"read-timeout":  "3s",
 		"write-timeout": "4s",
@@ -57,6 +59,7 @@ func TestConfigOverrides(t *testing.T) {
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
+	assert.String(t, c.Driver).Equal("myDriver")
 	assert.String(t, c.Addr).Equal(":9000")
 	assert.Number(t, c.ReadTimeout).Equal(time.Second * 3)
 	assert.Number(t, c.WriteTimeout).Equal(time.Second * 4)
@@ -78,6 +81,6 @@ func TestConfigAddrRequired(t *testing.T) {
 // TestNewServerTLSMisconfigured: TLS enabled without a readable pair fails at
 // construction, not on the first request.
 func TestNewServerTLSMisconfigured(t *testing.T) {
-	_, err := NewServer(Config{Addr: "127.0.0.1:0", TLS: security.TLSConfig{Enabled: true}}, func(e *echo.Echo) {})
+	_, err := DefaultDriver{}.CreateServer(context.Background(), "", Config{Addr: "127.0.0.1:0", TLS: security.TLSConfig{Enabled: true}})
 	assert.Error(t, err).Matches("echo: build TLS")
 }

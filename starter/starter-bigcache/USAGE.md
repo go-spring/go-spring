@@ -39,21 +39,27 @@ showing a different shape:
 spring.http.server.addr=127.0.0.1:9090
 
 # Each entry is configured in full; there is no family-wide default bucket.
+# driver.go registers one Driver bean, named "hook"; every entry selects it by
+# name (once it exists, an empty driver key is an ambiguity error).
 # hot: the default 1024 shards, a short retention.
+spring.bigcache.hot.driver=hook
 spring.bigcache.hot.life-window=1m
 
 # cold: a different life-window is the whole reason for a second instance.
+spring.bigcache.cold.driver=hook
 spring.bigcache.cold.life-window=30m
 
 # cleaned / uncleaned: the same 1s life-window, differing only in clean-window -
 # they pin down that a stale entry is still served unless a cleaner removes it.
+spring.bigcache.cleaned.driver=hook
 spring.bigcache.cleaned.life-window=1s
 spring.bigcache.cleaned.clean-window=100ms
+spring.bigcache.uncleaned.driver=hook
 spring.bigcache.uncleaned.life-window=1s
 spring.bigcache.uncleaned.clean-window=0
 
-# evict: tiny and hard-capped, and the one instance that needs the hooking
-# driver - filling it past 1MB forces evictions.
+# evict: tiny and hard-capped - filling it past 1MB forces evictions, which
+# is when the hooking driver's OnRemove fires.
 spring.bigcache.evict.driver=hook
 spring.bigcache.evict.shards=2
 spring.bigcache.evict.life-window=1m
@@ -103,7 +109,7 @@ type Service struct {
 func main() {
 	// Service is not referenced by any other bean, so it must be exported as a
 	// root object or the container would not instantiate it.
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	http.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
 		s := svrBean.Interface().(*Service)
@@ -204,8 +210,9 @@ import _ "go-spring.org/starter-bigcache"
 
 gs.Run()
   ├─ ctor newClient                                            [starter.go:72]
-  │    d == nil → DefaultDriver{} (no company Driver bean registered)
-  │    → DefaultDriver.CreateClient(ctx, name, c)              [driver.go:81]
+  │    d = the Driver bean named by ${...<name>.driver} — empty = the single
+  │      Driver bean (the bundled DefaultDriver, registered unconditionally)
+  │    → d.CreateClient(ctx, name, c) (DefaultDriver:       [driver.go:81])
   │        bigcache.DefaultConfig(LifeWindow) + the six other knobs
   │        → bigcache.New(ctx, conf)          ← the only step that can fail on
   │          the raw cache (e.g. shards not a power of two)
@@ -284,7 +291,7 @@ All keys live under `spring.bigcache.<name>.` ([config.go:26](config.go#L26)).
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `driver` | string | — | Driver bean name; empty = the single `Driver` bean by type. | Named bean missing → boot error. |
+| `driver` | string | — | Driver bean name. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Named bean missing → boot error; empty key with two `Driver` beans → boot ambiguity error. |
 | `shards` | int | 1024 | Shard count; bigcache requires a power of two. | Non-power-of-two → `bigcache.New` fails at startup, naming the instance. |
 | `life-window` | duration | 10m | How long an entry may live before it is **stale**. One value for the whole instance — not per entry. Truncated to whole seconds internally, and staleness is a strict `>`: an entry goes stale after more than `life-window` whole seconds. **A stale entry is still served** — see the ⚠ below. | Short → churn; long → stale reads. |
 | `clean-window` | duration | 1m | How often the background cleaner removes stale entries. This — not `life-window` — decides when a value stops being readable. 0 disables the cleaner goroutine. | 0 → stale entries are served until capacity eviction removes them. |
@@ -294,9 +301,12 @@ All keys live under `spring.bigcache.<name>.` ([config.go:26](config.go#L26)).
 | `stats-enabled` | bool | **true** | Records per-key hit/miss/collision counters, readable via `Stats()`/`KeyMetadata()` and exported as the five `bigcache.hits`… gauges. **On by default, unlike bigcache's own `DefaultConfig`** — the starter's headline gauges read exactly this ([config.go:48-54](config.go#L48-L54)). | Off → those gauges are exported as a constant **zero**, not absent: a dashboard showing no hits would then mean the counter is off, not that the cache is cold. Off also drops the per-key bookkeeping bigcache keeps while it is on, which is the only reason to turn it off. |
 
 **Driver selection** — `spring.bigcache.<name>.driver`
-([starter.go:51](starter.go#L51)): empty = the single `Driver` bean by type, or the bundled
-`DefaultDriver` when none is registered; set = that bean name, and naming a missing bean fails
-startup. There is no family-wide fallback: an entry that wants a specific driver names it.
+([starter.go:51](starter.go#L51)): the starter registers its bundled `DefaultDriver` bean
+unconditionally — the module registers the implementation, the config selects which one is
+used. Empty = the single `Driver` bean in the container, which holds only while
+`DefaultDriver` is the only one; set = that bean name, and naming a missing bean fails startup.
+There is no family-wide fallback: an application that contributes its own `Driver` names the
+bean (`gs.Provide(...).Name("hook")`) and sets `driver` on every instance built through it.
 
 **⚠ `life-window` is not a read-side TTL.** It marks an entry stale; it does not hide it. `Get`
 returns an entry whatever its age, and removal is the cleaner's job — every `clean-window`. With
@@ -333,11 +343,15 @@ type Driver interface {
 }
 ```
 
-Provide your own as an **optional container bean** — its constructor may inject config bound
-from the properties file at wiring time:
+Provide your own as a **named container bean** — its constructor may inject config bound from
+the properties file at wiring time — and select it on each instance:
 
 ```go
-gs.Provide(func(c *MyConf) StarterBigCache.Driver { return myDriver{c} })
+gs.Provide(func(c *MyConf) StarterBigCache.Driver { return myDriver{c} }).Name("hook")
+```
+
+```properties
+spring.bigcache.<name>.driver=hook
 ```
 
 This is the only way to reach `bigcache.Config` fields the starter does not bind, such as

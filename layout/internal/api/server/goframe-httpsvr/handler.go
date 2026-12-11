@@ -15,7 +15,7 @@ import (
 func init() {
 	// Register the composed controller as a bean, exported as the generated
 	// goframe HTTP server interface as well.
-	gs.Provide(&GS_PROJECT_NAMEController{}).Export(gs.As[pb.GS_PROJECT_NAMEServer]())
+	gs.Provide(&GS_PROJECT_NAMEController{}).As[pb.GS_PROJECT_NAMEServer]()
 }
 
 // GS_PROJECT_NAMEController composes the per-domain goframe HTTP controllers

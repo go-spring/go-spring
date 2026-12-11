@@ -39,7 +39,8 @@ func loadLog(t *testing.T, store *transaction.MemoryStore, xid string) transacti
 // terminal state.
 func TestStoreTracksBranchesAndDecision(t *testing.T) {
 	store := &transaction.MemoryStore{}
-	c := NewCoordinator(WithStore(store))
+	c := NewCoordinator()
+	c.Store = store
 	ctx, xid := c.Begin(context.Background())
 	b := &fakeBranch{id: "db1"}
 	assert.Error(t, c.Register(ctx, xid, b)).Nil()
@@ -59,7 +60,8 @@ func TestStoreTracksBranchesAndDecision(t *testing.T) {
 // recorded decision is rolled back, and a second scan is a no-op.
 func TestRecoverRollsBackUndecided(t *testing.T) {
 	store := &transaction.MemoryStore{}
-	c := NewCoordinator(WithStore(store))
+	c := NewCoordinator()
+	c.Store = store
 	ctx, xid := c.Begin(context.Background())
 	b := &fakeBranch{id: "db1"}
 	assert.Error(t, c.Register(ctx, xid, b)).Nil()
@@ -85,7 +87,8 @@ func TestRecoverCommitsDecided(t *testing.T) {
 		ID: "xid-1", Mode: transaction.ModeAT, Status: int(StatusCommitting), Done: []string{"db1"},
 	})).Nil()
 
-	c := NewCoordinator(WithStore(store))
+	c := NewCoordinator()
+	c.Store = store
 	c.Enroll(b)
 	assert.Error(t, c.Recover(context.Background())).Nil()
 
@@ -103,7 +106,8 @@ func TestRecoverRetriesFailedCommit(t *testing.T) {
 		ID: "xid-1", Mode: transaction.ModeAT, Status: int(StatusCommitFailed), Done: []string{"db1"},
 	})).Nil()
 
-	c := NewCoordinator(WithStore(store))
+	c := NewCoordinator()
+	c.Store = store
 	c.Enroll(b)
 	assert.Error(t, c.Recover(context.Background())).Matches("commit")
 	assert.That(t, b.commits).Equal(1)

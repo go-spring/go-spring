@@ -19,6 +19,7 @@ package StarterAnts
 import (
 	"context"
 
+	"go-spring.org/cloud/gopool"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -37,67 +38,61 @@ func init() {
 
 	// Default OTel Observer bean; an application that contributes its own
 	// Observer takes precedence.
-	gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]()).Caller(1)
+	gs.Provide(gopool.NewOTelObserver).Condition(gs.OnMissingBean[gopool.Observer]()).Caller(1)
+
+	// The bundled driver is a DEFAULT bean, not a nil fallback: it is registered
+	// unconditionally, so the ctor below can require one — under gs the Driver
+	// is never nil. Which Driver an instance uses is the config's call: an
+	// application that contributes its own names it in the entry's ${driver}
+	// key; nothing is displaced implicitly.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
 
 	// Register one pool per entry under ${spring.ants}. The prefix names the
 	// implementation, so every entry is an instance and no `backend`
 	// discriminator is needed; each entry's name becomes a named Pool bean.
 	//
 	// We use gs.Module instead of gs.Group so that the pool's bean name is
-	// available to pass to PoolObserver and Observer, and to attach Caller(1).
+	// available to pass to the Driver, and to attach Caller(1).
 	gs.Module(gs.OnProperty("spring.ants"), func(r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.ants}", func(name string, c Config) error {
-			// Index 1 selects the Driver bean by ${driver} ("?" → nullable
-			// by-type, falling back to DefaultDriver when absent; an explicit
-			// missing name fails startup).
-			// Index 2 collects every PoolObserver bean ("?" allows empty).
-			// Index 3 injects the Observer bean ("?" allows disabling metrics
+			// Index 1 selects the Driver bean by ${driver}: unset → the single
+			// Driver bean (an error when more than one is registered — then
+			// name the one to use); set → that bean name, and naming a bean
+			// that does not exist fails loud.
+			// Index 2 injects the Observer bean ("?" allows disabling metrics
 			// when nil is supplied explicitly).
-			r.Provide(func(ctx *gs.ContextProvider, d Driver, observers []PoolObserver, obs Observer) (Pool, error) {
-				return createPool(ctx.Context, name, c, d, observers, obs)
+			r.Provide(func(ctx *gs.ContextProvider, d Driver, obs gopool.Observer) (*gopool.Pool, error) {
+				return createPool(ctx.Context, name, c, d, obs)
 			},
 				gs.IndexArg(1, gs.TagArg(c.Driver)),
 				gs.IndexArg(2, gs.TagArg("?")),
-				gs.IndexArg(3, gs.TagArg("?")),
-			).Name(name).Destroy(func(pool Pool) error {
-				return destroyPool(pool, c)
+			).Name(name).Destroy(func(pool *gopool.Pool) error {
+				// Release stops the purge goroutine and unregisters the
+				// pool's stats observer; queued tasks are dropped.
+				pool.Release()
+				return nil
 			}).Caller(1)
 			return nil
 		})
 	})
 }
 
-// createPool builds the pool through the supplied Driver (falling back to the
-// bundled DefaultDriver when d is nil) and wraps it with the folded
-// PoolObserver chain and Observer metrics hooks.
-func createPool(ctx context.Context, instanceName string, c Config, d Driver, observers []PoolObserver, obs Observer) (Pool, error) {
+// createPool builds the pool through the supplied Driver — the required
+// pool-assembly Driver bean, which the container always supplies (the bundled
+// DefaultDriver is registered unconditionally) — which assembles the family's
+// *gopool.Pool around its backend. The starter does not wrap the result.
+func createPool(ctx context.Context, instanceName string, c Config, d Driver, obs gopool.Observer) (*gopool.Pool, error) {
 	cctx := log.WithFields(ctx,
 		log.String("instance", instanceName),
 		log.Int("size", c.Size))
 
 	log.Debug(cctx, log.TagAppDef, "creating ants pool", nil)
 
-	if d == nil {
-		d = DefaultDriver{}
-	}
-	pool, err := d.CreatePool(c)
+	pool, err := d.CreatePool(ctx, instanceName, c, obs)
 	if err != nil {
 		log.Error(cctx, log.TagAppDef, err, "ants: create pool failed")
 		return nil, errutil.Explain(err, "ants: create pool %q", instanceName)
 	}
 	log.Info(cctx, log.TagAppDef, "init ants pool success")
-	return newObservedPool(pool, instanceName, observers, obs), nil
-}
-
-// destroyPool releases the pool, stopping its background purge goroutine and
-// unregistering its stats observer. When ReleaseTimeout > 0, it waits up to
-// that duration for in-flight workers to finish.
-func destroyPool(pool Pool, c Config) error {
-	if c.ReleaseTimeout > 0 {
-		if rp, ok := pool.(releaseTimeoutPool); ok {
-			return rp.ReleaseTimeout(c.ReleaseTimeout)
-		}
-	}
-	pool.Release()
-	return nil
+	return pool, nil
 }

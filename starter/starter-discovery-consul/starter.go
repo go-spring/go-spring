@@ -15,16 +15,16 @@
  */
 
 // Package StarterDiscoveryConsul adapts Consul as a service registry. Each
-// ${spring.discovery.consul.<name>} block becomes ONE backend bean named
+// ${spring.discovery.<name>} entry becomes ONE backend bean named
 // "consul.<name>" serving both sides of the naming idiom: the write side (a
 // discovery.Registry collected by the discovery registration core, which registers
 // this instance once the app is ready and deregisters it on shutdown) and the
 // read side (a discovery.Discovery consumers cite by the bean's name).
-// Blank-import the package and configure one block per Consul agent:
+// Blank-import the package and configure one entry per Consul agent:
 //
-//	spring.discovery.consul.main.address=127.0.0.1:8500
-//	spring.discovery.service-name=orders
-//	spring.discovery.addr=10.0.0.5:8080
+//	spring.discovery.main.address=127.0.0.1:8500
+//	spring.registration.service-name=orders
+//	spring.registration.addr=10.0.0.5:8080
 //
 // It exists for VM / bare-metal / hybrid deployments where the platform does
 // not register instances for you. In pure Kubernetes the platform already
@@ -58,26 +58,30 @@ func init() {
 	// Component declares what this starter contributes.
 	starter.Component("discovery-consul",
 		starter.Kind("discovery"),
-		starter.Claims("${spring.discovery.consul}", ""),
+		starter.Claims("${spring.discovery}", "consul"),
 		starter.Config[ConsulConfig](),
 	)
-	// One NAMED bean per block under ${spring.discovery.consul.<name>}: the
-	// bean name "consul.<name>" is the label a client starter cites to pick
-	// this backend for discovery, and the discovery registration core collects the
-	// same bean (as a discovery.Registry) into the single publication
-	// lifecycle. Blocks across backends never collide (the name carries the
-	// backend type); a duplicate name within one backend fails loudly in the
-	// container.
-	gs.Module(gs.OnProperty("spring.discovery.consul"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.discovery.consul}", func(name string, c ConsulConfig) error {
+	// One NAMED bean per spring.discovery.<name>.backend=consul entry.
+	// conf.BindByBackend binds only the entries whose `backend` is consul, so
+	// another backend's entry is never validated against this schema; one name
+	// is one entry, so names cannot collide across backends. The bean is named
+	// by the instance alone, the label a client starter cites to pick this
+	// backend, and the discovery registration core collects the same bean (as
+	// a discovery.Registry) into the single publication lifecycle.
+	gs.Module(gs.OnProperty("spring.discovery"), func(r gs.BeanProvider, p flatten.Storage) error {
+		claimed, err := conf.BindByBackend[ConsulConfig](p, "${spring.discovery}", "consul")
+		if err != nil {
+			return err
+		}
+		for name, c := range claimed {
 			if !c.Enabled {
-				return nil
+				continue
 			}
 			r.Provide(newConsulBackend,
 				gs.IndexArg(0, gs.ValueArg(c)),
 				gs.IndexArg(1, gs.ValueArg(name)),
-			).Name("consul."+name).
-				Export(gs.As[discovery.Discovery](), gs.As[discovery.Registry]()).
+			).Name(name).
+				As[discovery.Discovery]().As[discovery.Registry]().
 				Destroy((*consulBackend).Close).Caller(1)
 
 			// Contribute a health indicator for this agent unless the user
@@ -89,10 +93,10 @@ func init() {
 						Name:  "discovery-consul:" + name,
 						Probe: b.probe,
 					}
-				}, gs.TagArg("consul."+name)).Name("discovery-consul:" + name)
+				}, gs.TagArg(name)).Name("discovery-consul:" + name)
 			}
-			return nil
-		})
+		}
+		return nil
 	})
 }
 
@@ -104,7 +108,7 @@ const obsSystem = "consul"
 var starterTag = log.RegisterAppTag("discovery_consul", "")
 
 // consulBackend is ONE configured discovery center: the
-// ${spring.discovery.consul.<name>} block made a bean. It owns the single
+// ${spring.discovery.<name>} entry made a bean. It owns the single
 // Consul api client for that agent (probed at construction) and serves both
 // halves of the naming idiom through it: the write side (a
 // discovery.Registry collected by the discovery registration core) and the read
@@ -120,7 +124,7 @@ type consulBackend struct {
 	reg  *consulRegistry
 	disc *consulDiscovery
 
-	// obs and regObs are this block's two observability layers: the read-side
+	// obs and regObs are this entry's two observability layers: the read-side
 	// sync observer (data plane) and the registration observer (control plane).
 	// They are independent by design and both are closed by the bean destructor.
 	obs    discovery.Observer
@@ -129,7 +133,7 @@ type consulBackend struct {
 
 // newConsulBackend builds the client and, when Ping is set, probes the agent.
 // The probe is the fail-fast: a misconfigured or unreachable agent fails
-// startup here, once per block. With Ping off (the default) construction skips
+// startup here, once per entry. With Ping off (the default) construction skips
 // it.
 func newConsulBackend(c ConsulConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*consulBackend, error) {
 	if discFactory == nil {
@@ -178,7 +182,7 @@ func (b *consulBackend) Close() error {
 		return nil
 	}
 	b.disc.Close()
-	// Drop this block's gauge callbacks with it: the block owns them, so nothing
+	// Drop this entry's gauge callbacks with it: the entry owns them, so nothing
 	// of it may keep reporting after it is gone.
 	_ = b.obs.Close()
 	_ = b.regObs.Close()
@@ -206,7 +210,7 @@ func (b *consulBackend) Resolve(ctx context.Context, name string) ([]discovery.E
 	return b.disc.Resolve(ctx, name)
 }
 
-// probe reports this agent's health for the block's health.Indicator: one
+// probe reports this agent's health for the entry's health.Indicator: one
 // catalog listing, the same check the startup probe runs, repeated on demand.
 func (b *consulBackend) probe(ctx context.Context) error {
 	if err := b.reg.client.Probe(ctx); err != nil {

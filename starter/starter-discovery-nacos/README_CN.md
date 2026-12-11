@@ -16,20 +16,24 @@
 provider 注册仍保持框架原生，不在本 starter 范围内（见
 [starter/DESIGN_CN.md §3](../DESIGN_CN.md)）。
 
-## 命名块，一个中心一个 bean
+## 命名条目，一个中心一个 bean
 
-配置是**命名块**：每个 Nacos 服务端一个 `spring.discovery.nacos.<name>.*` 块。没有默认
-块、没有匿名块 —— 名字就是地址的一部分。每个块成为**一个**名为 `nacos.<name>` 的后端
-bean，同时实现 `registration.Registry`（写）与 `discovery.Discovery`（读），共享该块的
+配置是一张**带命名条目的能力表**：每个 Nacos 服务端一个 `spring.discovery.<name>.*`
+条目，每个条目都带 `backend=nacos`（与 `spring.lock` / `spring.gorm` 同形）。没有默认
+条目、没有匿名条目 —— 名字就是地址的一部分。每个条目成为**一个**名为 `<name>` 的后端
+bean，同时实现 `registration.Registry`（写）与 `discovery.Discovery`（读），共享该条目的
 client 与 namespace/group/cluster：
 
 ```properties
-spring.discovery.nacos.main.server=10.0.0.1:8848
-spring.discovery.nacos.dr.server=10.0.2.1:8848   # 第二个中心，bean 名 nacos.dr
+spring.discovery.main.backend=nacos
+spring.discovery.main.server=10.0.0.1:8848
+spring.discovery.dr.backend=nacos
+spring.discovery.dr.server=10.0.2.1:8848   # 第二个中心，bean 名 dr
 ```
 
-两个块 = 一次注册同时写入两个 Nacos（Dubbo 式默认双写）；不同后端（nacos +
-zookeeper……）的块也可以在同一应用里自由混用。
+两个条目 = 一次注册同时写入两个 Nacos（Dubbo 式默认双写）；不同后端（nacos +
+zookeeper……）的条目也可以在同一应用里自由混用，且 bean 名跨后端永不冲突 —— 一个名字
+就是一个条目。
 
 ## 注册归 starter-discovery 所有
 
@@ -38,8 +42,8 @@ zookeeper……）的块也可以在同一应用里自由混用。
 注册进**每一个**已配置的中心，停机开始时（经 `PreStop`）从所有中心注销，并广播
 `UpdateWeight`。任一中心注册失败即启动失败，各中心的消费侧视图因此不会分裂。
 
-注册意图由 `spring.discovery.service-name`（连同 `spring.discovery.addr`）表达，所有中心
-共享。纯消费方应用只配置连接块，不注册任何实例。
+注册意图由 `spring.registration.service-name`（连同 `spring.registration.addr`）表达，所有中心
+共享。纯消费方应用只配置连接条目，不注册任何实例。
 
 ## 安装
 
@@ -58,40 +62,43 @@ import _ "go-spring.org/starter-discovery-nacos"
 ### 2. 配置 Nacos 服务与实例
 
 ```properties
-# 一个 Nacos 服务端 = 一个命名块（设置 server 即启用该块）。
-spring.discovery.nacos.main.server=127.0.0.1:8848
-spring.discovery.nacos.main.group=DEFAULT_GROUP
-spring.discovery.nacos.main.cluster=DEFAULT
+# 一个 Nacos 服务端 = 一个命名条目（backend 选 nacos；server 必填）。
+spring.discovery.main.backend=nacos
+spring.discovery.main.server=127.0.0.1:8848
+spring.discovery.main.group=DEFAULT_GROUP
+spring.discovery.main.cluster=DEFAULT
 
 # 要注册的实例（与后端无关，所有中心共享）。
-spring.discovery.service-name=orders
-spring.discovery.addr=10.0.0.5:8080
-spring.discovery.weight=100
-spring.discovery.metadata.zone=cn-north
-spring.discovery.metadata.version=v1
+spring.registration.service-name=orders
+spring.registration.addr=10.0.0.5:8080
+spring.registration.weight=100
+spring.registration.metadata.zone=cn-north
+spring.registration.metadata.version=v1
 ```
 
-到此即可：启动时把实例注册为每个已配置块中的**临时（ephemeral）实例**，由 SDK 自身的
+到此即可：启动时把实例注册为每个已配置条目中的**临时（ephemeral）实例**，由 SDK 自身的
 心跳保活；停机时处处注销。
 
 ## 发现
 
-消费方引用块的 **bean 名** —— 不存在任何 discovery 专属 key。该 bean 读侧惰性：从不引用
+消费方引用条目的 **bean 名** —— 不存在任何 discovery 专属 key。该 bean 读侧惰性：从不引用
 它的应用不为发现半区付出任何成本。
 
 ```properties
-spring.discovery.nacos.main.server=127.0.0.1:8848
-spring.http-client.instances.users.discovery=nacos.main
+spring.discovery.main.backend=nacos
+spring.discovery.main.server=127.0.0.1:8848
+spring.http-client.instances.users.discovery=main
 ```
 
-读写共享该块的 namespace/group/cluster，天然不会漂移。
+读写共享该条目的 namespace/group/cluster，天然不会漂移。
 
 ## 配置项
 
-连接配置，按块绑定于 `spring.discovery.nacos.<name>`：
+连接配置，按条目绑定于 `spring.discovery.<name>`：
 
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
+| `backend` | （必填） | 所用实现，本 starter 必须为 `nacos`。条目缺 `backend` 时启动报 "backend is required"；写了别的后端的条目不会按本表校验。 |
 | `server` | （必填） | Nacos 地址：单个 `host:port`，或逗号分隔的集群列表；缺失时绑定期报错。 |
 | `namespace` | （空） | 注册到的 namespace id，空则用 `public`。 |
 | `group` | `DEFAULT_GROUP` | 服务分组；客户端须在同一分组下解析。 |
@@ -109,23 +116,23 @@ spring.http-client.instances.users.discovery=nacos.main
 | `log-dir` | （空，SDK 默认工作目录下 `./log`） | SDK 自身日志目录。 |
 | `cache-dir` | （空，SDK 默认工作目录下 `./cache`） | SDK 快照缓存目录。 |
 | `log-level` | （空，即 `info`） | `debug` / `info` / `warn` / `error`。 |
-| `enabled` | `true` | 不删配置即可关闭该块；关闭的块不贡献任何 bean。 |
+| `enabled` | `true` | 不删配置即可关闭该条目；关闭的条目不贡献任何 bean。 |
 | `ping` | `false` | 构造时探测一次服务端，不可达则启动失败（默认关闭：中心未就绪不应阻塞应用启动）。 |
-| `health` | `true` | 为该块贡献 `health.Indicator` bean（actuator 就绪/启动探针）。 |
+| `health` | `true` | 为该条目贡献名为 `discovery-nacos:<name>` 的 `health.Indicator` bean（actuator 就绪/启动探针）。 |
 
-实例配置，绑定于 `spring.discovery`（描述实例本身，与注册中心后端无关）：
+实例配置，绑定在独立的 `spring.registration` 表下（描述实例本身，与注册中心后端无关）：
 
 | 键 | 默认值 | 说明 |
 | --- | --- | --- |
-| `service-name` | （空） | 要发布的逻辑名；设置它即表达注册意图。 |
+| `service-name` | （空） | 要发布的逻辑名；设置它即表达注册意图（同时激活 `discoveryServer` bean）。 |
 | `addr` | （注册时必填） | 对外通告的可连 `host:port`。Nacos 按 ip:port 识别实例，因此没有 id key。 |
 | `weight` | `100` | 负载均衡权重；写入时负值归一为 `1`，`0` 即摘流。 |
 | `metadata.*` | （无） | 随实例存储的任意键值属性。 |
 
 ## 工作原理
 
-- 每个块的后端 bean 立即构造：构建 naming client，`ping=true` 时探测服务端（列举服务），
-  配置错误或不可达的 Nacos 会让启动失败，每块一次。
+- 每个条目的后端 bean 立即构造：构建 naming client，`ping=true` 时探测服务端（列举服务），
+  配置错误或不可达的 Nacos 会让启动失败，每条目一次。
 - cloud/governance/controlplane/registration 核心的 `discoveryServer` 收集每个后端的 registry，等待就绪，然后把实例
   作为**临时实例**注册进每个中心。Nacos SDK 以后台心跳保活；若进程未注销就退出，Nacos
   会自动摘除。

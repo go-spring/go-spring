@@ -157,7 +157,7 @@ func init() {
             },
         )
         return s
-    }).Export(gs.As[gs.Rooter]())
+    }).As[gs.Rooter]()
 }
 ```
 

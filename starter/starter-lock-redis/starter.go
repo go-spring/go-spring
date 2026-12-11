@@ -76,7 +76,8 @@ func init() {
 				gs.IndexArg(2, gs.TagArg(one.Client)),
 			).
 				Name(name).
-				Destroy(lock.Locker.Close).
+				As[lock.Locker]().
+				Destroy((*lock.ObservedLocker).Close).
 				Caller(1)
 		}
 		return nil
@@ -84,14 +85,16 @@ func init() {
 }
 
 // newLocker is the bean constructor behind the instance name: it builds the
-// redis locker and wraps it with the shared observe-lock adapter (trace span +
-// duration metric + access log; lock.system="redis"). Observability is part of
-// the locker's contract, not a switch — when starter-otel is not imported the
-// global OTel providers are no-ops, so the wrapper adds negligible overhead.
-func newLocker(ctx *gs.ContextProvider, c Config, client *gredis.Client, obs lock.Observer) (lock.Locker, error) {
+// redis locker and returns it as the concrete [lock.ObservedLocker] (trace
+// span + duration metric + access log; lock.system="redis"). Observability is
+// part of the locker's contract, not a switch — when starter-otel is not
+// imported the global OTel providers are no-ops, so it adds negligible
+// overhead. The locker is exported as lock.Locker by the registration's
+// As[lock.Locker]().
+func newLocker(ctx *gs.ContextProvider, c Config, client *gredis.Client, obs lock.Observer) (*lock.ObservedLocker, error) {
 	inner, err := newRedisLocker(ctx, c, client)
 	if err != nil {
 		return nil, err
 	}
-	return lock.ObserveWith(inner, "redis", obs), nil
+	return &lock.ObservedLocker{Locker: inner, System: "redis", Observer: obs}, nil
 }

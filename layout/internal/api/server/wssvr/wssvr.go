@@ -23,8 +23,8 @@ func init() {
 	// lifecycle. Config is filled from ${spring.websocket.server}; the server
 	// only materialises when the WebSocket controller bean has been provided,
 	// mirroring how the other transport servers gate on their handler bean.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.websocket.server}"))).
-		Export(gs.As[gs.Server]()).
+	gs.Provide(NewWebsocketServer, gs.IndexArg(0, gs.TagArg("${spring.websocket.server}"))).
+		As[gs.Server]().
 		Condition(gs.OnBean[*GS_PROJECT_NAMEWebsocketController]())
 }
 
@@ -48,9 +48,9 @@ type Server struct {
 	svr      *http.Server
 }
 
-// NewServer creates a WebSocket Server from ${spring.websocket.server} config
+// NewWebsocketServer creates a WebSocket Server from ${spring.websocket.server} config
 // and the composed WebSocket controller bean.
-func NewServer(cfg Config, ctrl *GS_PROJECT_NAMEWebsocketController) *Server {
+func NewWebsocketServer(cfg Config, ctrl *GS_PROJECT_NAMEWebsocketController) *Server {
 	// gorilla defaults: CheckOrigin enforces same-origin. Set CheckOrigin,
 	// buffer sizes or read limits here when the endpoints need them.
 	return &Server{cfg: cfg, ctrl: ctrl, upgrader: &websocket.Upgrader{}}

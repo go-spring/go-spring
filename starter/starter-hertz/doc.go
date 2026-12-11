@@ -14,22 +14,31 @@
  * limitations under the License.
  */
 
-// Package StarterHertz adapts a Hertz engine to the Go-Spring server
-// lifecycle: [NewServer] builds the engine, applies the application's
-// [RouterRegister] and wraps it in a [Server] that starts serving on the
-// readiness signal and shuts down gracefully.
+// Package StarterHertz registers Hertz servers as Go-Spring starter beans. Each
+// "${spring.hertz.<name>}" entry becomes one [Server] bean exported as a
+// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
 //
-// It is a COMPONENT, not a leaf starter: it declares no init(), registers no
-// bean and ships no middleware, so importing it is inert. The application
-// owns routes, middleware and engine tuning inside the [RouterRegister] it
-// passes in, and exports the server itself:
+// The starter mounts no routes and no middleware: assembly, routes included,
+// is the Driver's job. The bundled [DefaultDriver] is the standard assembly —
+// — a bare engine built from [Config] — and an
+// application customizes it by providing its own Driver bean:
 //
-//	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.hertz.server}"))).
-//		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.hertz.server.addr"))
+//	type apiDriver struct{ StarterHertz.DefaultDriver }
 //
-//	func NewServer(cfg StarterHertz.Config) (*StarterHertz.Server, error) {
-//		return StarterHertz.NewServer(cfg, routes)
+//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterHertz.Config) (*StarterHertz.Server, error) {
+//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
+//		}
+//		svr.Hertz().GET("/ping", ping)
+//		return svr, nil
 //	}
+//
+//	func init() {
+//		gs.Provide(func() StarterHertz.Driver { return apiDriver{} }).Name("apiDriver")
+//	}
+//
+// with spring.hertz.<name>.driver=apiDriver selecting it for that instance.
 //
 // Do not add middleware or policy here: recovery, tracing, request IDs, CORS
 // and the like belong to the application that means them.

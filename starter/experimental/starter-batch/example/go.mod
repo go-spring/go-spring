@@ -1,6 +1,6 @@
 module go-spring.org/starter-batch/example
 
-go 1.26.1
+go 1.27
 
 require go-spring.org/starter-redigo v1.3.4
 

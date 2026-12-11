@@ -40,7 +40,7 @@ const componentName = "go-spring.org/cloud/governance/dataplane/discovery"
 // that a stale snapshot's age actually climbs.
 var obsNow = time.Now
 
-// Observer reports one configured discovery block's READ side: the background
+// Observer reports one configured discovery entry's READ side: the background
 // endpoint syncs and the freshness gauge they feed. The write side — publish /
 // deregister / weight — is observed by the registration package on the control
 // plane; the two observers are independent so neither package has to import the
@@ -48,15 +48,15 @@ var obsNow = time.Now
 //
 // The two axes of that identity travel with every reading: system names the
 // backend implementation ("etcd", "nacos", ...), center names the configured
-// block (${spring.discovery.<backend>.<name>}). Both are needed because one
-// process routinely talks to several centers at once. A nil Observer reports
+// entry, spring.discovery.<name> with its `backend`). Both are needed because
+// one process routinely talks to several centers at once. A nil Observer reports
 // nothing.
 type Observer interface {
 	// Synced reports one background endpoint-cache sync. A successful sync
 	// advances this service's freshness clock; a failed one only counts.
 	Synced(service string, err error)
 
-	// System and Center report this block's identity — the values every reading
+	// System and Center report this entry's identity — the values every reading
 	// and log line carries.
 	System() string
 	Center() string
@@ -66,8 +66,8 @@ type Observer interface {
 	Close() error
 }
 
-// ObserverFactory builds an [Observer] for one configured block. It is the
-// injection seam: a backend starter asks the factory for the block's observer,
+// ObserverFactory builds an [Observer] for one configured entry. It is the
+// injection seam: a backend starter asks the factory for the entry's observer,
 // and an application may replace the factory with its own bean.
 type ObserverFactory interface {
 	New(system, center string) (Observer, error)
@@ -78,14 +78,14 @@ func NewOTelObserverFactory() (ObserverFactory, error) {
 	return otelObserverFactory{}, nil
 }
 
-// NewObserver builds the default observer for one configured block. It is the
+// NewObserver builds the default observer for one configured entry. It is the
 // convenience entry for a backend that is not wired through the container.
 func NewObserver(system, center string) (Observer, error) {
 	return otelObserverFactory{}.New(system, center)
 }
 
-// otelObserverFactory resolves no instruments itself: each block resolves its
-// own set, so a block that is never used registers no metrics.
+// otelObserverFactory resolves no instruments itself: each entry resolves its
+// own set, so an entry that is never used registers no metrics.
 type otelObserverFactory struct{}
 
 // New implements [ObserverFactory].
@@ -111,7 +111,7 @@ func (otelObserverFactory) New(system, center string) (Observer, error) {
 	}
 	// The gauge is created WITHOUT a callback on purpose; see
 	// [otelObserver.register] for why a creation-time callback would report only
-	// the first block.
+	// the first entry.
 	o.age, err = m.Float64ObservableGauge("discovery.cache.age_seconds",
 		metric.WithDescription("Seconds since the cached endpoint snapshot for this service was last confirmed fresh"),
 		metric.WithUnit("s"))
@@ -152,8 +152,8 @@ type otelObserver struct {
 	syncTotal metric.Int64Counter
 	age       metric.Float64ObservableGauge
 
-	// regOnce registers this block's gauge callback on the set resolved at
-	// construction. It runs on first use so a block that never reports never
+	// regOnce registers this entry's gauge callback on the set resolved at
+	// construction. It runs on first use so an entry that never reports never
 	// registers a callback.
 	regOnce sync.Once
 
@@ -173,7 +173,7 @@ func (o *otelObserver) System() string { return o.system }
 // Center implements [Observer].
 func (o *otelObserver) Center() string { return o.center }
 
-// attrs is the identity prefix every instrument of this block carries.
+// attrs is the identity prefix every instrument of this entry carries.
 func (o *otelObserver) attrs(extra ...attribute.KeyValue) []attribute.KeyValue {
 	return append([]attribute.KeyValue{
 		attribute.String("system", o.system),
@@ -191,7 +191,7 @@ func (o *otelObserver) live() bool {
 	return !o.closed
 }
 
-// register registers this block's gauge callback against the shared gauge. It
+// register registers this entry's gauge callback against the shared gauge. It
 // runs once per observer and pairs with [otelObserver.Close]'s unregistration.
 //
 // RegisterCallback is used rather than a creation-time callback because one
@@ -207,7 +207,7 @@ func (o *otelObserver) register() {
 	})
 }
 
-// observeAge reports, per service, how long this block's cached endpoint
+// observeAge reports, per service, how long this entry's cached endpoint
 // snapshot has gone unconfirmed.
 func (o *otelObserver) observeAge(_ context.Context, ob metric.Observer) error {
 	now := obsNow()

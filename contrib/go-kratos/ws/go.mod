@@ -1,6 +1,6 @@
 module go-spring.org/go-kratos-ws
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/go-kratos/kratos/contrib/registry/etcd/v2 v2.0.0-20260404020628-f149714c1d54

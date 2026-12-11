@@ -119,9 +119,9 @@ import starter-gateway
   ├─ gs.Provide(newMetrics)                                   // shared counters
   ├─ gs.Provide(newRouteTable).Destroy(RouteTable.Destroy)    // compiled route table
   ├─ gs.Provide(newGatewayServer).Name("gatewayServer")
-  │      .Export(gs.As[gs.Server]())
+  │      .As[gs.Server]()
   │      .Condition(gs.OnProperty("spring.gateway.server.addr"))
-  └─ gs.Provide(newGatewayHealth).Export(health.Indicator)    // "gateway"
+  └─ gs.Provide(newGatewayHealth).As[health.Indicator]()    // "gateway"
        .Condition(gs.OnProperty("spring.gateway.health")
                     .HavingValue("true").MatchIfMissing())       // on by default
        (metrics ride OTel; starter-otel's exporter serves them on /metrics)
@@ -371,7 +371,7 @@ Stop the upstream → each request gets `502 Bad Gateway` (proxy.go:180) with a 
 | Always 404 | No route's predicates match (path typo, methods/host/headers predicate rejecting) | Remember first-match in priority-then-id order; a more specific route with a later id never wins over an overlapping earlier id — set `priority` to override. |
 | `unknown resilience policy` | `resilience.policy` names no key under `spring.gateway.resilience` | Add the name as a (value-less) key; policy VALUES come from the governance rules document (`spring.governance.*`) under `gateway:<name>`. |
 | Legacy `resilience.<name>.max-retries` etc. have no effect | By design — value is an empty struct; driver ignores sub-keys (route.go:121-128) | Move policy to the governance center, service label `gateway:<name>`. |
-| `no FilterWrapper bean named …` | `jwt-auth(x)`/`lua(x)` references a bean not exported as `gateway.FilterWrapper` | Export the bean with `.Export(gs.As[gateway.FilterWrapper]())` before startup (wrappers inject pre-warmup). |
+| `no FilterWrapper bean named …` | `jwt-auth(x)`/`lua(x)` references a bean not exported as `gateway.FilterWrapper` | Export the bean with `.As[gateway.FilterWrapper]()` before startup (wrappers inject pre-warmup). |
 | `lb:// upstream requires in-process discovery … mesh mode` | lb route while the process runs in mesh mode | Use an `http(s)://host:port` upstream pointing at the service's stable address; the sidecar owns discovery+LB (proxy.go:101). |
 | 429s you didn't ask for / limiter not shared across replicas | `rateLimit` key defaults to route id, and the in-memory counter store counts per replica | Use `key=ip` for per-client budgets; run a starter that contributes a shared counter store (`starter-ratelimit-redis`) for cross-replica budgets. |
 | Upstream sees wrong path/Host | stripPrefix count off; Host rewritten by default | Tune `stripPrefix(n)`; add `preserveHostHeader()` or `rewriteHost(h)`. |

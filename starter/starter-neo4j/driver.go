@@ -37,13 +37,12 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// Driver interface defines how to create a Neo4j client. It is an OVERRIDABLE
-// CONTAINER BEAN: the starter registers the bundled [DefaultDriver] as the
-// default bean (gs.OnMissingBean), and a company or umbrella starter may
-// provide its own Driver bean (its constructor returns StarterNeo4j.Driver) to
-// take precedence. A custom driver is a bean, so it may inject the
-// configuration/beans it needs — e.g. company config bound from a properties
-// file at wiring time.
+// Driver interface defines how to create a Neo4j client. It is a CONTAINER BEAN:
+// the starter registers the bundled [DefaultDriver] unconditionally, and a
+// company or umbrella starter may provide its own Driver bean — the entry's
+// ${driver} key decides which one an instance is built through. A custom driver
+// is a bean, so it may inject the configuration/beans it needs — e.g. company
+// config bound from a properties file at wiring time.
 //
 // CreateClient returns the module's exported [Client] — the wrapper apps inject
 // — not the raw neo4j.DriverWithContext, so a driver takes part in the type the
@@ -58,16 +57,23 @@ import (
 // — which every company driver implements — stays stable as capabilities are
 // added. A driver that has no use for one of its facilities simply ignores it.
 //
-// At most one Driver bean is expected per process; every client under
-// ${spring.neo4j} is built through it, and per-instance differences are
-// expressed through [Config].
+// Every client under ${spring.neo4j} is built through the Driver bean its
+// ${driver} key selects, and per-instance differences are expressed through
+// [Config].
 //
 // The entry's ${discovery} label rides on the config (c.Discovery, cited by the
 // entry itself): the driver resolves the backend it names from
 // center.Directory itself, failing construction when an entry routes by
 // service-name and the label names no bean.
+//
+// name is the config entry's key (spring.neo4j.<name>), passed as an argument rather
+// than carried on Config — Config stays a pure projection of the entry's
+// properties, and the instance name is the map key, not a value in it. Every
+// Driver constructor in this project takes it whether or not a given
+// implementation uses it, so a custom driver always has the instance's
+// identity at hand — for its own logs, errors or labels.
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error)
+	CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -87,7 +93,7 @@ type DefaultDriver struct{}
 // routed by service-name that cites no existing backend fails here, at
 // construction. [Config.Validate] runs at bind time and has already rejected a
 // service name paired with a direct (bolt) scheme.
-func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error) {
+func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error) {
 	// Seed the URI host from the discovery backend this entry cites. The label
 	// rides on the config (c.Discovery, cited by the entry itself); a missing
 	// backend fails loudly.

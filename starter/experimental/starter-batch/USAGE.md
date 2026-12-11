@@ -82,13 +82,13 @@ type Runner struct {
 }
 
 func main() {
-    // The Export is LOAD-BEARING: gs only wires root-reachable beans, and a
+    // The As is LOAD-BEARING: gs only wires root-reachable beans, and a
     // JobDefinition that nothing injects is collected via its export. Miss the
-    // Export and the job silently never registers (see §2.1).
+    // As and the job silently never registers (see §2.1).
     gs.Provide(&reconcileJob{}).
         Name("reconcile").
-        Export(gs.As[StarterBatch.JobDefinition]())
-    gs.Provide(&Runner{}).Export(gs.As[gs.Rooter]())
+        As[StarterBatch.JobDefinition]()
+    gs.Provide(&Runner{}).As[gs.Rooter]()
     gs.Run()
 }
 ```
@@ -133,7 +133,7 @@ import starter-batch
   │            .Condition(enabled, gs.OnBean[JobDefinition]())
   ├─ init(): gs.Provide(&Server{}).Name("batchServer")
   │            .Condition(enabled, gs.OnBean[JobDefinition]())
-  │            .Export(gs.As[gs.Server]())
+  │            .As[gs.Server]()
 gs.Run()
   ├─ bind: Launcher.Config ← ${spring.batch} (value tags)
   ├─ autowire: Launcher.Defs ← []JobDefinition ("?"), Launcher.Repos ←
@@ -150,11 +150,11 @@ gs.Run()
         drain-timeout, then return
 ```
 
-**The Export requirement** (memory: gs wires only root-reachable beans): a `JobDefinition`
+**The As requirement** (memory: gs wires only root-reachable beans): a `JobDefinition`
 registered with `gs.Provide` that neither injects into anything nor exports the
 `JobDefinition` interface is never collected — `Launcher.Defs` stays empty and the job is
 silently unlaunchable (`Launch` would report "unknown job"). This is why `Provide`/the
-example always chain `.Name(...).Export(gs.As[JobDefinition]())`. Suspect #1 in §6.
+example always chain `.Name(...).As[JobDefinition]()`. Suspect #1 in §6.
 
 ### 2.2 One job launch, step by step
 
@@ -262,8 +262,8 @@ wiring sanity check.
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| "no JobDefinition bean of that name is registered" at boot | `spring.batch.jobs.<name>` typo, or job bean missing/not exported | Fix the name; ensure `.Export(gs.As[JobDefinition]())` on the Provide. |
-| "unknown job" from Launch at runtime, but you registered it | Job bean not exported → not collected (root-reachability) | Same as above — the Export is load-bearing (§2.1). |
+| "no JobDefinition bean of that name is registered" at boot | `spring.batch.jobs.<name>` typo, or job bean missing/not exported | Fix the name; ensure `.As[JobDefinition]()` on the Provide. |
+| "unknown job" from Launch at runtime, but you registered it | Job bean not exported → not collected (root-reachability) | Same as above — the As is load-bearing (§2.1). |
 | "duplicate JobDefinition bean named %q" | Two definitions share a JobName | JobName must be unique across beans. |
 | "%d batch.JobRepository beans present but spring.batch.repository is empty" | Two repo backends imported, none named | Set `spring.batch.repository=<bean name>`. |
 | Restart reprocesses everything / job restarts from zero | Memory repository fallback (boot logs "using in-process NewMemoryRepository") | Import a durable backend (starter-batch-redis) and name it. |
@@ -285,7 +285,7 @@ wiring sanity check.
 Design suspects (kept from the previous edition; for the audit ledger):
 
 1. `JobDefinition` must be exported as a bean by the caller when self-implemented — easy to
-   forget the `Export(gs.As[JobDefinition]())`, leaving the job silently uncollected.
+   forget the `.As[JobDefinition]()`, leaving the job silently uncollected.
 2. Startup launches launched in background goroutines are drained by `Stop`, but on-demand
    `Launch` calls after `Run` returns are untracked — lifetime ownership split is subtle.
 3. (New) `Launcher.Init` Builds each definition purely for validation and discards the

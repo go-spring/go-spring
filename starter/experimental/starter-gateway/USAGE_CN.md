@@ -117,9 +117,9 @@ import starter-gateway
   ├─ gs.Provide(newMetrics)                                   // 共享计数器
   ├─ gs.Provide(newRouteTable).Destroy(RouteTable.Destroy)    // 编译后的路由表
   ├─ gs.Provide(newGatewayServer).Name("gatewayServer")
-  │      .Export(gs.As[gs.Server]())
+  │      .As[gs.Server]()
   │      .Condition(gs.OnProperty("spring.gateway.server.addr"))
-  └─ gs.Provide(newGatewayHealth).Export(health.Indicator)    // "gateway"
+  └─ gs.Provide(newGatewayHealth).As[health.Indicator]()    // "gateway"
        .Condition(gs.OnProperty("spring.gateway.health")
                     .HavingValue("true").MatchIfMissing())       // 默认开
        (指标走 OTel;由 starter-otel 的 exporter 在 /metrics 上暴露)
@@ -360,7 +360,7 @@ for i in $(seq 1 100); do curl -s -o /dev/null -w '%{http_code}\n' -X POST :9440
 | 永远 404 | 没有路由断言能匹配(path 拼写错、methods/host/headers 断言拒绝) | 记住按 priority→id 顺序取首个匹配;id 靠后的更具体路由赢不了靠前的重叠路由——配 `priority` 可覆盖。 |
 | `unknown resilience policy` | `resilience.policy` 指向的名字不在 `spring.gateway.resilience` 下 | 把名字加为(无值的)key;策略值来自治理规则文档(`spring.governance.*`)、服务标签 `gateway:<name>`。 |
 | 遗留 `resilience.<name>.max-retries` 等不生效 | 设计如此——value 是空结构体;绑定器忽略子 key(route.go:121-128) | 把策略迁到治理中心,服务标签 `gateway:<name>`。 |
-| `no FilterWrapper bean named …` | `jwt-auth(x)`/`lua(x)` 引用的 bean 未以 `gateway.FilterWrapper` 导出 | 用 `.Export(gs.As[gateway.FilterWrapper]())` 导出(bean 注入发生在 warmup 之前)。 |
+| `no FilterWrapper bean named …` | `jwt-auth(x)`/`lua(x)` 引用的 bean 未以 `gateway.FilterWrapper` 导出 | 用 `.As[gateway.FilterWrapper]()` 导出(bean 注入发生在 warmup 之前)。 |
 | `lb:// upstream requires in-process discovery … mesh mode` | 进程处于 mesh 模式时的 lb 路由 | 改用 `http(s)://host:port` upstream 指向服务的稳定地址；发现+LB 归 sidecar (proxy.go:101)。 |
 | 莫名 429 / 限流不跨实例 | `rateLimit` key 默认按路由 id,内存计数器存储按副本计数 | 按客户端用 `key=ip`;跨实例预算需起一个贡献共享计数器存储的 starter(`starter-ratelimit-redis`)。 |
 | 上游收到错误 path/Host | stripPrefix 段数不对;Host 默认被改写 | 调 `stripPrefix(n)`;加 `preserveHostHeader()` 或 `rewriteHost(h)`。 |

@@ -15,8 +15,8 @@
  */
 
 // Command example wires starter-discovery-etcd into a Go-Spring application:
-// blank-importing the starter plus a ${spring.discovery.etcd.main} block
-// creates the backend bean "etcd.main"; ${spring.discovery.service-name} then
+// blank-importing the starter plus a spring.discovery.main.backend=etcd entry
+// creates the backend bean "main"; ${spring.registration.service-name} then
 // registers this instance into etcd once the app is ready and deregisters it
 // on shutdown (through the discovery registration core), while the same bean serves
 // as the consumer-side discovery backend cited by its name.
@@ -45,7 +45,7 @@ import (
 )
 
 func main() {
-	verifyBean := gs.Provide(NewVerifyRunner).Export(gs.As[gs.Rooter]())
+	verifyBean := gs.Provide(NewVerifyRunner).As[gs.Rooter]()
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)
 		verifyBean.Interface().(*VerifyRunner).verify(context.Background())
@@ -53,11 +53,11 @@ func main() {
 }
 
 // VerifyRunner resolves this process's own registration back through the
-// etcd discovery backend "etcd.main", proving the register→discover loop end to end.
+// etcd discovery backend "main", proving the register→discover loop end to end.
 type VerifyRunner struct {
-	// backend is the backend bean named "etcd.main" — the named block it was
+	// backend is the backend bean named "main" — the entry it was
 	// configured from.
-	backend discovery.Discovery `autowire:"etcd.main"`
+	backend discovery.Discovery `autowire:"main"`
 }
 
 // NewVerifyRunner builds the verify runner.
@@ -69,7 +69,7 @@ func NewVerifyRunner() *VerifyRunner { return &VerifyRunner{} }
 func (v *VerifyRunner) verify(ctx context.Context) {
 	d := v.backend
 	if d == nil {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("discovery backend %q not wired", "etcd.main"), "discovery backend", log.String("value", "etcd.main"))
+		log.Error(ctx, log.TagAppDef, fmt.Errorf("discovery backend %q not wired", "main"), "discovery backend", log.String("value", "main"))
 		return
 	}
 	var eps []discovery.Endpoint

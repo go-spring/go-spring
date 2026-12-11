@@ -76,11 +76,11 @@ func TestNewRoute_ResolvesDiscoveryLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = newRoute(nil, "x", Config{ServiceName: "user-svc", Discovery: "nope"}, nil, center, nil)
+	_, err = newRoute(nil, "x", Config{ServiceName: "user-svc", Discovery: "nope"}, DefaultDriver{}, center, nil)
 	assert.Error(t, err).Matches("no such backend")
 	assert.String(t, err.Error()).Contains("default") // the registered labels are reported
 
-	rt, err := newRoute(nil, "x", Config{ServiceName: "user-svc", Discovery: "default"}, nil, center, nil)
+	rt, err := newRoute(nil, "x", Config{ServiceName: "user-svc", Discovery: "default"}, DefaultDriver{}, center, nil)
 	assert.That(t, err).Nil()
 	assert.That(t, rt).NotNil()
 	_ = rt.Close()

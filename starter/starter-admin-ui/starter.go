@@ -83,7 +83,7 @@ func init() {
 			gs.OnProperty("spring.admin-ui.enabled").HavingValue("true").MatchIfMissing(),
 			gs.OnProperty("spring.admin-ui.addr"),
 		)).
-		Export(gs.As[gs.Server]())
+		As[gs.Server]()
 }
 
 // Server serves the Admin UI dashboard and drives the background poller.

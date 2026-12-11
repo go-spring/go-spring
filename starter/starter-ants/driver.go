@@ -15,38 +15,53 @@
  */
 
 // driver.go defines the pool-creation seam (Driver + DefaultDriver) and the
-// concrete *ants.Pool adapter.
+// ants [gopool.Terminal].
 
 package StarterAnts
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"time"
 
 	"github.com/panjf2000/ants/v2"
+	"go-spring.org/cloud/gopool"
 	"go-spring.org/log"
-	"go-spring.org/stdlib/goutil"
 )
 
-// Ensure antsPool implements Pool and releaseTimeoutPool.
-var (
-	_ Pool               = (*antsPool)(nil)
-	_ releaseTimeoutPool = (*antsPool)(nil)
-)
-
-// antsPool wraps *ants.Pool to implement Pool.
-type antsPool struct {
+// terminal is the starter's [gopool.Terminal]: one *ants.Pool. It only
+// enqueues and translates; what a task means is decided above it.
+type terminal struct {
 	pool *ants.Pool
 }
 
-func (p *antsPool) Submit(task func()) error             { return p.pool.Submit(task) }
-func (p *antsPool) Running() int                         { return p.pool.Running() }
-func (p *antsPool) Free() int                            { return p.pool.Free() }
-func (p *antsPool) Cap() int                             { return p.pool.Cap() }
-func (p *antsPool) Waiting() int                         { return p.pool.Waiting() }
-func (p *antsPool) Release()                             { p.pool.Release() }
-func (p *antsPool) ReleaseTimeout(d time.Duration) error { return p.pool.ReleaseTimeout(d) }
+var _ gopool.Terminal = (*terminal)(nil)
+
+// Submit enqueues the prepared task and translates ants' native rejection
+// onto the family's sentinels, so callers never depend on the ants package.
+func (t *terminal) Submit(task func()) error {
+	err := t.pool.Submit(task)
+	switch {
+	case errors.Is(err, ants.ErrPoolOverload):
+		return gopool.ErrPoolOverload
+	case errors.Is(err, ants.ErrPoolClosed):
+		return gopool.ErrPoolClosed
+	}
+	return err
+}
+
+// Stats returns one point-in-time snapshot of the pool's state.
+func (t *terminal) Stats() gopool.Stats {
+	return gopool.Stats{
+		Cap:     t.pool.Cap(),
+		Running: t.pool.Running(),
+		Free:    t.pool.Free(),
+		Waiting: t.pool.Waiting(),
+	}
+}
+
+// Release closes the pool and releases all workers.
+func (t *terminal) Release() { t.pool.Release() }
 
 // antsLogger bridges ants' internal log output into go-spring.org/log so
 // library messages stay in the application's structured log stream rather than
@@ -57,36 +72,38 @@ func (antsLogger) Printf(format string, args ...any) {
 	log.Warn(context.Background(), log.TagAppDef, fmt.Sprintf(format, args...))
 }
 
-// Driver defines how to create a Pool from configuration. It is an OPTIONAL
-// CONTAINER BEAN: a company or umbrella starter may provide its own Driver bean
-// (its constructor returns StarterAnts.Driver); when none is present,
-// starter-ants falls back to the bundled [DefaultDriver] inside pool assembly.
-// A custom driver is a bean, so it may inject the configuration/beans it needs
-// — e.g. company config bound from a properties file at wiring time.
+// Driver defines how to create a Pool from configuration. It is a CONTAINER
+// BEAN: the starter registers the bundled [DefaultDriver] unconditionally, and a
+// company or umbrella starter may provide its own Driver bean (its constructor
+// returns StarterAnts.Driver) — the entry's ${driver} key decides which one a
+// pool is built through. A custom driver is a bean, so it may inject the
+// configuration/beans it needs — e.g. company config bound from a properties
+// file at wiring time.
 //
-// When several Driver beans coexist in the container, a pool entry selects
-// one by name via its ${driver} key (spring.ants.<name>.driver = <bean-name>;
-// "?" = the single Driver bean by type; naming a missing bean fails startup),
-// and per-instance differences are otherwise expressed through [Config].
+// A Driver always returns the family's *gopool.Pool: task semantics and
+// metrics are the family's and cannot be skipped, so a custom Driver decides
+// the backend (it may build on [DefaultDriver]) and nothing else.
+//
+// A pool entry selects its Driver via its ${driver} key
+// (spring.ants.<name>.driver = <bean-name>): the key may stay empty only while
+// the bundled [DefaultDriver] is the sole Driver bean — once the application
+// contributes its own, leaving it empty is an ambiguity error that names the
+// candidates — and naming a missing bean fails startup. Per-instance differences
+// are otherwise expressed through [Config].
 type Driver interface {
-	CreatePool(c Config) (Pool, error)
+	CreatePool(ctx context.Context, name string, c Config, obs gopool.Observer) (*gopool.Pool, error)
 }
 
 // DefaultDriver is the bundled default implementation of the Driver interface.
-// It creates a standard *ants.Pool wrapped in an antsPool. Observer chaining
-// and metrics observation are applied on top by pool assembly (createPool), not
-// by the driver.
+// It creates a standard *ants.Pool behind a [terminal], inside the family's
+// [gopool.Pool].
 type DefaultDriver struct{}
 
 // CreatePool creates a new ants pool based on the provided configuration.
-// A panicking task is bridged straight into the shared goutil panic chain
-// (the structured-log bridge go-spring.org/log installs), so pool panics
-// land in the same report stream as goroutine, handler and job panics. ants
-// hands over only the panic value, so ReportPanic is called from the
-// deferred recover in the worker — the panicking frames are still on the
-// stack. A process needing custom panic handling contributes its own Driver
-// bean with its own ants.WithPanicHandler.
-func (DefaultDriver) CreatePool(c Config) (Pool, error) {
+// Panic recovery is not configured here: [gopool.Pool.Submit] wraps every
+// task in goutil.Task, whose deferred recover reports into the shared goutil
+// panic chain before the panic can reach ants.
+func (DefaultDriver) CreatePool(ctx context.Context, name string, c Config, obs gopool.Observer) (*gopool.Pool, error) {
 	pool, err := ants.NewPool(c.Size,
 		ants.WithExpiryDuration(c.ExpiryDuration),
 		ants.WithPreAlloc(c.PreAlloc),
@@ -94,14 +111,9 @@ func (DefaultDriver) CreatePool(c Config) (Pool, error) {
 		ants.WithNonblocking(c.Nonblocking),
 		ants.WithDisablePurge(c.DisablePurge),
 		ants.WithLogger(antsLogger{}),
-		ants.WithPanicHandler(func(p any) {
-			goutil.ReportPanic(context.Background(), p)
-		}),
 	)
 	if err != nil {
 		return nil, err
 	}
-	return &antsPool{
-		pool: pool,
-	}, nil
+	return gopool.NewPool(name, &terminal{pool: pool}, obs)
 }

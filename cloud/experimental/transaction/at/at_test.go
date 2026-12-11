@@ -105,7 +105,8 @@ func TestCoordinator_RegisterUnknownTransaction(t *testing.T) {
 
 func TestCoordinator_ReleasesGlobalLockOnResolve(t *testing.T) {
 	lk := &MemoryGlobalLock{}
-	c := NewCoordinator(WithGlobalLock(lk))
+	c := NewCoordinator()
+	c.Lock = lk
 	ctx, xid := c.Begin(context.Background())
 
 	keys := []LockKey{{Resource: "db1", Table: "account", PK: "1"}}
@@ -184,7 +185,8 @@ func TestGlobalAT_CommitsOnSuccessRollsBackOnError(t *testing.T) {
 // transactions (distinct rows) through one coordinator and lock concurrently:
 // all must resolve exactly once and the shared lock state must stay race-free.
 func TestCoordinator_ConcurrentGlobalTransactions(t *testing.T) {
-	c := NewCoordinator(WithGlobalLock(&MemoryGlobalLock{}))
+	c := NewCoordinator()
+	c.Lock = &MemoryGlobalLock{}
 
 	const n = 8
 	branches := make([]*fakeBranch, n)

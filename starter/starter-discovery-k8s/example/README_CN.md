@@ -5,7 +5,7 @@
 ## 功能验证
 
 - **Service 发现**：通过 K8s API 发现集群中的 Service 实例
-- **后端接线**：声明 K8s discovery 后端 bean（`k8s.main`）并经由它解析 Service
+- **后端接线**：声明 K8s discovery 后端 bean（`main`，来自 `spring.discovery.main.backend=k8s`）并经由它解析 Service
 
 > 注意：此示例需要在 Kubernetes 集群中运行。`check.sh` 在无集群环境下会跳过。
 

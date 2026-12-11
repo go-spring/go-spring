@@ -17,6 +17,7 @@
 package main
 
 import (
+	"context"
 	etcdreg "github.com/gogf/gf/contrib/registry/etcd/v2"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/net/gsvc"
@@ -25,24 +26,37 @@ import (
 )
 
 func init() {
-	// The component registers nothing; the application exports the server bean
-	// and gates it on the address, like every other gs.Server. The etcd address
-	// is an application property: an empty value means no registration.
-	gs.Provide(NewServer,
-		gs.IndexArg(0, gs.TagArg("${spring.goframe.ws.server}")),
-		gs.IndexArg(1, gs.TagArg("${spring.goframe.ws.server.registry.etcd:=}")),
-	).Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.goframe.ws.server.addr"))
+	// starter-goframe registers one server bean per ${spring.goframe-ws.api.<name>}
+	// entry and no service: this package provides the Driver that assembles the
+	// "api" instance. The Driver is a bean, so it injects the etcd address
+	// itself; an empty value means no registration.
+	gs.Provide(newProviderDriver,
+		gs.IndexArg(0, gs.TagArg("${goframe.provider.registry.etcd:=}")),
+	).Name("providerDriver").Caller(1)
 }
 
-// NewServer builds the server from ${spring.goframe.ws.server}, binds the
-// example's upgrade route and, when an etcd address is set, installs the
-// goframe registry first: ghttp snapshots gsvc.GetRegistry() at construction
-// and publishes itself into it on Start.
-func NewServer(cfg StarterGoFrameWS.Config, etcdAddr string) (*StarterGoFrameWS.Server, error) {
+// newProviderDriver installs the goframe registry the server publishes into
+// before any server is built: ghttp and grpcx snapshot gsvc's registry at
+// construction, so it must be in place by then.
+func newProviderDriver(etcdAddr string) (StarterGoFrameWS.Driver, error) {
 	if etcdAddr != "" {
 		gsvc.SetRegistry(etcdreg.New(etcdAddr))
 	}
-	return StarterGoFrameWS.NewServer(cfg, register)
+	return providerDriver{}, nil
+}
+
+// providerDriver adds this application's services to the standard assembly.
+type providerDriver struct {
+	StarterGoFrameWS.DefaultDriver
+}
+
+func (d providerDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameWS.Config) (*StarterGoFrameWS.Server, error) {
+	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	register(svr.WS())
+	return svr, nil
 }
 
 // register binds /echo onto the raw *ghttp.Server.

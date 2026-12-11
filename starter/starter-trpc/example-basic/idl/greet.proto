@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package trpc.helloworld.greet;
+
+option go_package = "go-spring.org/starter-trpc/example-basic/idl;greet";
+
+message GreetRequest {
+  string name = 1;
+}
+
+message GreetResponse {
+  string greeting = 1;
+}
+
+service GreetService {
+  rpc Greet(GreetRequest) returns (GreetResponse);
+}
+
+message EchoRequest {
+  string text = 1;
+}
+
+message EchoResponse {
+  string text = 1;
+}
+
+// EchoService is the process's second service: one RegisterFunc registers
+// both, each with its own entry in trpc_go.yaml.
+service EchoService {
+  rpc Echo(EchoRequest) returns (EchoResponse);
+}

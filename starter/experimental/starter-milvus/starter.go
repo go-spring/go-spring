@@ -47,7 +47,9 @@ func init() {
 			// false.
 			if c.Health {
 				r.Provide(func(w *Client) *health.Indicator {
-					return NewClientHealth(name, w)
+					return &health.Indicator{Name: "milvus:" + name, Probe: func(ctx context.Context) error {
+						return HealthCheck(ctx, w)
+					}}
 				}, gs.TagArg(name)).Name("milvus:" + name).Caller(1)
 			}
 			return nil

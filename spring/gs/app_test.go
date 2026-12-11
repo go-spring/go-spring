@@ -143,17 +143,30 @@ var errFailingRunner = errors.New("failing runner")
 // never reaches WaitForShutdown), the top-level defer in Run still flushes
 // registered stoppers. Without that defer a stopper registered during setup
 // would leak its buffered data on a failed boot.
+//
+// The same run covers what Run does after the teardown: it exits the process
+// with status 1 instead of returning, so a process that never served is not
+// reported as a success. exit is swapped here, since the real one would end
+// the test binary.
 func TestStopperFlushedOnStartFailure(t *testing.T) {
 	resetStoppersForTest()
 
-	// Run() blocks until startApp fails (failingRunner) then returns; it never
-	// enters the signal-wait phase. The defer flushes the stopper registered here.
 	var ran atomic.Bool
 	RegisterStopper("test-start-failure", func(context.Context) error {
 		ran.Store(true)
 		return nil
 	})
 
+	var code int
+	var flushedAtExit bool
+	swapExit(t, func(c int) {
+		code = c
+		flushedAtExit = ran.Load()
+	})
+
+	// Run() blocks until startApp fails (failingRunner); it never enters the
+	// signal-wait phase. The defer flushes the stopper registered here, then
+	// exits.
 	Configure(func(g App) {
 		g.Provide(func() Runner { return failingRunner{} })
 	}).Run()
@@ -161,6 +174,21 @@ func TestStopperFlushedOnStartFailure(t *testing.T) {
 	if !ran.Load() {
 		t.Fatal("stopper was not flushed on Start failure; the failure-path defer is missing")
 	}
+	if !flushedAtExit {
+		t.Fatal("Run exited before the teardown flushed the stoppers")
+	}
+	if code != 1 {
+		t.Fatalf("Run exited with status %d on Start failure, want 1", code)
+	}
+}
+
+// swapExit replaces the process exit for the duration of the test and restores
+// it afterwards.
+func swapExit(t *testing.T, fn func(int)) {
+	t.Helper()
+	old := exit
+	exit = fn
+	t.Cleanup(func() { exit = old })
 }
 
 // runTestTarget is a plain struct used to exercise RunTest's signature checks.

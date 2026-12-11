@@ -117,7 +117,7 @@ func (n *NightlyReconcile) Run(ctx context.Context) error {
 func main() {
     gs.Provide(&NightlyReconcile{}).
         Name("nightly-reconcile").
-        Export(gs.As[StarterScheduler.Job]())
+        As[StarterScheduler.Job]()
     gs.Run()
 }
 ```

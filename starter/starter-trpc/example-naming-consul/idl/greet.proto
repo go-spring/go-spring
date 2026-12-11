@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package trpc.helloworld.naming;
+
+option go_package = "go-spring.org/starter-trpc/example-naming-consul/idl;greetpb";
+
+// Greeter is provided by several instances at once: the caller reaches it by
+// name, and the registry decides which instance answers.
+service Greeter {
+  // SayHi answers with the name of the instance that served the call, so the
+  // caller can see where the load balancer sent it.
+  rpc SayHi(SayHiRequest) returns (SayHiReply);
+}
+
+message SayHiRequest {
+  string name = 1;
+}
+
+message SayHiReply {
+  string greeting = 1;
+  string instance = 2;
+}

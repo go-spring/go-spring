@@ -51,11 +51,13 @@ func freeAddr(t *testing.T) string {
 }
 
 // TestServerRunStop drives the lifecycle on a real ephemeral port: a real
-// HTTP client hits the route mounted by the HandlerRegister, then Stop makes
+// HTTP client hits the route mounted by the Driver, then Stop makes
 // Run return nil and the port is released.
 func TestServerRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer(Config{Addr: addr, Name: "test"}, func(s *rest.Server) {
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr, Name: "test"})
+	assert.That(t, err).Nil()
+	func(s *rest.Server) {
 		s.AddRoute(rest.Route{
 			Method: http.MethodGet,
 			Path:   "/greet",
@@ -63,7 +65,7 @@ func TestServerRunStop(t *testing.T) {
 				_, _ = w.Write([]byte("Hi, " + r.URL.Query().Get("name")))
 			},
 		})
-	})
+	}(svr.REST())
 	assert.That(t, err).Nil()
 
 	ctx, cancel := context.WithCancel(context.Background())

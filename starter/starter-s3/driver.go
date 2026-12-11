@@ -32,16 +32,16 @@ import (
 )
 
 // Driver interface defines how to create an S3 client — THE extension point for
-// customizing client assembly. It is an OVERRIDABLE CONTAINER BEAN: the starter
-// registers the bundled [DefaultDriver] as the default bean (gs.OnMissingBean),
-// and a company or umbrella starter may contribute its own Driver bean to take
-// precedence. Because a custom driver is a bean, it may inject the
+// customizing client assembly. It is a CONTAINER BEAN: the starter registers the
+// bundled [DefaultDriver] unconditionally, and a company or umbrella starter may
+// contribute its own Driver bean — the entry's ${driver} key decides which one a
+// client is built through. Because a custom driver is a bean, it may inject the
 // configuration/beans it needs — e.g. company config bound from a properties
 // file at wiring time. Two customization shapes: ADD to the default by calling
-// [DefaultDriver.CreateClient] (or embedding DefaultDriver) and customizing
-// the returned Client; REPLACE by building the raw minio client your own way —
-// over a [NewDynamicTransport], the one seat through which [NewClient] can
-// govern it — and handing both to [NewClient].
+// [DefaultDriver.CreateClient] (or embedding DefaultDriver) and customizing the
+// returned Client; REPLACE by building the raw minio client your own way — over
+// a [NewDynamicTransport], the one seat through which [NewClient] can govern it
+// — and handing both to [NewClient].
 //
 // CreateClient returns the module's exported [Client] — the wrapper apps inject
 // — not the raw *minio.Client, so a driver takes part in the type the rest of
@@ -56,11 +56,17 @@ import (
 // — which every company driver implements — stays stable as capabilities are
 // added. A driver that has no use for one of its authorities simply ignores it.
 //
-// At most one Driver bean is expected per process; every client under
-// ${spring.s3} is built through it, and per-instance differences are expressed
-// through [Config].
+// Every client under ${spring.s3} is built through the Driver bean its ${driver}
+// key selects, and per-instance differences are expressed through [Config].
+//
+// name is the config entry's key (spring.s3.<name>), passed as an argument rather
+// than carried on Config — Config stays a pure projection of the entry's
+// properties, and the instance name is the map key, not a value in it. Every
+// Driver constructor in this project takes it whether or not a given
+// implementation uses it, so a custom driver always has the instance's
+// identity at hand — for its own logs, errors or labels.
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error)
+	CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -75,7 +81,7 @@ type DefaultDriver struct{}
 // transport and returns a wrapper built over it: [NewClient] swaps the
 // declaration+resilience stack in, with the indirection keeping it installable
 // after minio.New has already captured the transport.
-func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*Client, error) {
+func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error) {
 	dyn := NewDynamicTransport(NewTransport(c.Pool))
 	cl, err := minio.New(c.Endpoint, &minio.Options{
 		Creds:        credentials.NewStaticV4(c.AccessKeyID, c.SecretAccessKey, c.SessionToken),

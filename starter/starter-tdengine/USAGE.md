@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `client.go`, `driver.go`,
-`health/health.go`, `tdengine_test.go`) and the runnable [example/](example/) — file:line
+`tdengine_test.go`) and the runnable [example/](example/) — file:line
 spot-checks in brackets below. **TDengine SQL semantics, the DSN format, and the driver-go
 WebSocket connector are [TDengine's own documentation](https://docs.taosdata.com/reference/connector/go/)
 (the WebSocket endpoint is served by
@@ -160,12 +160,14 @@ import starter-tdengine
                   health.Indicator (registered unless the instance sets health=false)
 
 gs.Run()
-  ├─ ctor newClient [starter.go]: the injected Driver bean — the company's, or the
-  │     bundled DefaultDriver registered as a default bean (OnMissingBean), never nil;
-  │     when several Driver beans coexist, the entry selects one by name:
-  │     spring.tdengine.<name>.driver = <bean-name> (empty = the single Driver
-  │     bean by type; naming a missing bean fails startup)
-  │     → d.CreateClient(ctx, c, center): the ctor hands the driver the injected
+  ├─ ctor newClient [starter.go]: the injected Driver bean — required, never nil; the
+  │     bundled DefaultDriver is registered unconditionally and the entry selects
+  │     its Driver by name: spring.tdengine.<name>.driver = <bean-name> (empty =
+  │     the single Driver bean in the container, fine only while the bundled
+  │     DefaultDriver is the only one; an application Driver must be named and
+  │     selected explicitly, else boot fails as ambiguous; naming a missing bean
+  │     fails startup)
+  │     → d.CreateClient(ctx, name, c, center): the ctor hands the driver the injected
   │       *governance.Runtime (variable center); the *resilience.Manager / *clientfault.Manager
   │       it needs are read from the center (via center.ResilienceClient() / center.FaultClient()) →
   │       ParseDSN → taosws.NewConnector → NewClient
@@ -190,13 +192,17 @@ the process never reaches "serving" with a dead TDengine (version floor: driver-
 needs server ≥ 3.3.6.0 on the WebSocket path; see the README's design notes).
 
 **Assembly extension point**: client assembly is owned by a `Driver` (interface,
-`driver.go`). The bundled `DefaultDriver` is registered as a **default bean**
-(`gs.Provide(func() Driver {...}).Condition(OnMissingBean[Driver]())`); a company/umbrella
-starter provides its own `Driver` bean (a `gs.Provide(func() StarterTDengine.Driver{...})`,
-so it can inject config bound from the properties file at wiring time) and that bean takes
-precedence. Every entry under `spring.tdengine` is built through it, or through the bean
-named by that entry's `${driver}` key. The constructor requires a Driver — there is no
-nil fallback inside assembly.
+`driver.go`). The bundled `DefaultDriver` is registered **unconditionally**
+(`gs.Provide(func() Driver {...})`); nothing overrides or displaces it. A company/umbrella
+starter provides its own `Driver` bean as a **named** bean (a
+`gs.Provide(func() StarterTDengine.Driver{...}).Name("corp")`, so it can inject config bound
+from the properties file at wiring time) that coexists with the bundled one. Every entry
+under `spring.tdengine` is built through the bean its `${driver}` key names; an empty key
+means the single `Driver` bean in the container, which holds only while the bundled
+`DefaultDriver` is the only one — once the application registers its own, an empty key is a
+startup error, so name the bean and set `driver` on every instance that should be built
+through it. The constructor requires a Driver — there is no nil fallback inside assembly.
+The module registers its implementation; the config selects which one is used.
 
 ### 2.2 The statement seam — exact order and why
 
@@ -215,7 +221,7 @@ One statement, e.g. `QueryContext("SELECT COUNT(*) ...")`:
         ├─ declare: chain.WithOperation(ctx, operation("query", sql)) — the
         │    statement's identity goes on ctx BEFORE the executor runs, because the
         │    executor reads it at Execute entry: a declaration made inside it (per
-        │    attempt) would be read by nobody [observe.go].
+        │    attempt) would be read by nobody [driver.go].
         ├─ run: resilience.Run(ctx, exec, chain.Call{}, call)
         │    (OUTER: rate limit / breaker / fault decide BEFORE the statement runs; a
         │     rejection never reaches the connection — unit-tested [tdengine_test.go:62-76].
@@ -231,7 +237,7 @@ One statement, e.g. `QueryContext("SELECT COUNT(*) ...")`:
 Contrast with starter-redigo, where the declaration rides an interceptor above the
 breaker: here the declaration is made at the call seam and the executor is outermost, so
 the emitter sees the whole call. driver-go ships no instrumentation of its own, so this
-starter only declares the statement's identity (see observe.go); the resilience layer is
+starter only declares the statement's identity (see driver.go); the resilience layer is
 the single emitter of all three signals (span + metrics + log).
 
 The prepared-statement path is guarded too: `PrepareContext` is a round of its own
@@ -284,7 +290,7 @@ starter-Pool rule). Complete list, verified against `grep -rhoE 'value:"[^"]+"'`
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `driver` | string | `` | Names the Driver bean for this instance. Empty → the single Driver bean by type (the company's, else the bundled `DefaultDriver`, registered as a default bean); a name that matches no bean fails startup. | Typo → boot error. |
+| `driver` | string | `` | Names the `Driver` bean that assembles the client. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Typo → boot error. |
 | `dsn` | string | — | **required** (expr `$ != ''` [config.go:41]). Driver's unified DSN `[user[:password]@]ws(host:port)/[dbname][?params]`. Also the source of the resilience service label (§2.3) and of boot error messages. TLS is expressed here (`wss(...)`, cert params) — there is no `tls.*` block. | Empty → boot error at bind. Wrong addr/credentials → error on first use (or the fail-fast ping error "failed to reach tdengine at <addr>" when `ping=true`). |
 | `pool.max-active` | int | 10 | `db.SetMaxOpenConns` on the embedded pool (0 = unlimited). The shared `connpool.Settings` block, translated onto database/sql. | Too low → statements queue waiting for a free conn. |
 | `pool.max-idle` | int | 5 | `db.SetMaxIdleConns`. ⚠ Should be ≤ max-active (database/sql silently caps it, but a value above is a config smell). | Larger than open conns → clamped, idle churn. |
@@ -293,8 +299,9 @@ starter-Pool rule). Complete list, verified against `grep -rhoE 'value:"[^"]+"'`
 | `ping-timeout` | duration | `1500ms` | Budget of the `ping` startup probe: one dial, TLS handshake, auth and a trivial request. Raise it only for a genuinely slow handshake; a server that is not up yet is a reason to leave `ping` off. | Too small → boot fails on a slow handshake; huge → slow boot when the server is down. |
 | `health` | bool | `true` | Whether this instance contributes a `health.Indicator` (name `tdengine:<name>`) for the actuator's readiness/startup probes. Set false to keep the instance out of the aggregated health report. | `health=false` → no `tdengine:<name>` component in `/readyz`. |
 
-Client assembly is owned by the `Driver` bean (see §2.1): the company's, else the bundled
-`DefaultDriver`, selectable per entry via `driver`. No observability keys exist —
+Client assembly is owned by the `Driver` bean (see §2.1): the bundled `DefaultDriver`,
+registered unconditionally, or an application-provided bean — each entry selects one by
+name via `driver`. No observability keys exist —
 instrumentation and pool metrics are always on (§4.2). Pool metrics follow the family's
 `connpool.*` vocabulary with the `pool` attribute set to the service label; `database/sql`
 keeps no reuse counter, so the `hit` outcome of `connpool.acquire.total` is never reported
@@ -315,12 +322,12 @@ docker start <tdengine>
 ```
 
 The probe draws a real websocket connection and exercises taosAdapter's action chain
-[health/health.go:33-37].
+[`HealthCheck`] in `starter.go`.
 
 ### 4.2 What the starter declares, and what the resilience layer emits
 
 The starter emits nothing per call: it declares each statement's identity on the context
-(`observe.go`) — the statement kind (`exec`/`query`), the `db.system`/`db.operation` labels,
+(`driver.go`) — the statement kind (`exec`/`query`), the `db.system`/`db.operation` labels,
 and the SQL as `db.statement` detail (truncated to 512 bytes). The resilience layer, the one
 point on the executor chain that sees a whole call, emits every signal from that declaration.
 

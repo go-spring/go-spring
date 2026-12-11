@@ -18,6 +18,7 @@ package StarterAsynq
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/hibiken/asynq"
@@ -112,23 +113,43 @@ func (f *fakeDriver) RedisConnOpt(ctx context.Context, c Config) (asynq.RedisCon
 	return asynq.RedisClientOpt{Addr: "fake:" + c.Addr}, nil
 }
 
-// TestNewClientDriverFallback pins the optional-Driver-bean semantics: a nil
-// Driver (no bean provided) falls back to the bundled DefaultDriver, while a
-// provided Driver (a bean override) is used directly.
-func TestNewClientDriverFallback(t *testing.T) {
+// TestNewClientThroughDrivers pins that the ctor dispatches to whichever Driver
+// it is handed: the bundled DefaultDriver assembles the client, and so does an
+// application's own Driver, used as-is.
+func TestNewClientThroughDrivers(t *testing.T) {
 	cp := &gs.ContextProvider{Context: context.Background()}
 
-	// No Driver bean → the bundled DefaultDriver assembles the client.
-	c, err := newClient(cp, Config{Addr: "127.0.0.1:6379"}, nil, testCenter(), nil)
+	// The bundled DefaultDriver assembles the client.
+	c, err := newClient(cp, Config{Addr: "127.0.0.1:6379"}, DefaultDriver{}, testCenter(), nil)
 	assert.Error(t, err).Nil()
 	_ = c.Close()
 
-	// A provided Driver bean override is used as-is.
+	// An application's own Driver is used as-is.
 	fd := &fakeDriver{}
 	c, err = newClient(cp, Config{Addr: "127.0.0.1:6379"}, fd, testCenter(), nil)
 	assert.Error(t, err).Nil()
 	_ = c.Close()
 	assert.That(t, fd.called).True()
+}
+
+// TestOwnDriverMustBeNamed pins that an application's own Driver bean does not
+// displace the bundled default: the starter registers [DefaultDriver]
+// unconditionally, so with both in the container an entry that leaves
+// ${driver} empty is ambiguous and fails — naming the candidates — until the
+// entry says which one to use. The worker Server is enabled so the entry has a
+// root bean for the graph-only Validate pass to reach it through.
+func TestOwnDriverMustBeNamed(t *testing.T) {
+	err := gs.Web(false).Configure(func(app gs.App) {
+		app.Property("spring.asynq.cache.addr", "127.0.0.1:6379")
+		app.Property("spring.asynq.cache.server.enabled", "true")
+		app.Provide(func() Driver { return &fakeDriver{} }).Name("corp")
+	}).Validate()
+	if err == nil {
+		t.Fatal("expected an ambiguity error with two Driver beans and an empty ${driver}")
+	}
+	if !strings.Contains(err.Error(), "found 2 beans") {
+		t.Fatalf("expected the error to name the two candidates, got: %v", err)
+	}
 }
 
 // TestDriverBeanNamedSelection proves the per-instance ${driver} key selects a

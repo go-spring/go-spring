@@ -18,12 +18,18 @@ package StarterTRPC
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
+	"trpc.group/trpc-go/trpc-go/client"
+	"trpc.group/trpc-go/trpc-go/plugin"
 	"trpc.group/trpc-go/trpc-go/server"
 )
 
@@ -39,33 +45,36 @@ func (firedSignal) TriggerAndWait() <-chan struct{} {
 
 var _ gs.ReadySignal = firedSignal{}
 
-// freeAddr grabs an ephemeral port the server can bind.
-func freeAddr(t *testing.T) string {
+// freePort grabs an ephemeral port the server can bind, and releases it.
+func freePort(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	assert.That(t, err).Nil()
-	addr := ln.Addr().String()
+	_, port, err := net.SplitHostPort(ln.Addr().String())
+	assert.That(t, err).Nil()
 	_ = ln.Close()
-	return addr
+	return port
 }
 
-// TestServerLifecycle drives the real lifecycle on an ephemeral port: Run
-// serves, the listener accepts a TCP connection, Stop makes Run return nil.
+// TestServerLifecycle drives the real lifecycle on an ephemeral port, with a
+// plugin configured in the file: Run serves, the listener accepts a TCP
+// connection, Stop makes Run return nil and closes the plugin.
 func TestServerLifecycle(t *testing.T) {
-	addr := freeAddr(t)
-	var registered *server.Server
-	s, err := NewServer(Config{Addr: addr, Network: "tcp", Protocol: "trpc"}, func(svr *server.Server) { registered = svr })
+	demo.setups, demo.closes = 0, 0
+	port := freePort(t)
+	svr, err := NewServer(writeYaml(t, fmt.Sprintf(greetPluginYaml, port)), noopRegister)
 	assert.That(t, err).Nil()
-	assert.That(t, registered != nil).True()
+	assert.Number(t, demo.setups).Equal(1)
+	assert.String(t, demo.word).Equal("hi")
 
 	done := make(chan error, 1)
-	go func() { done <- s.Run(context.Background(), firedSignal{}) }()
+	go func() { done <- svr.Run(context.Background(), firedSignal{}) }()
 
 	// Serve binds the listener after the readiness signal; dial briefly
 	// until it is up.
 	var conn net.Conn
 	for {
-		conn, err = net.DialTimeout("tcp", addr, 100*time.Millisecond)
+		conn, err = net.DialTimeout("tcp", "127.0.0.1:"+port, 100*time.Millisecond)
 		if err == nil {
 			break
 		}
@@ -77,11 +86,182 @@ func TestServerLifecycle(t *testing.T) {
 	}
 	_ = conn.Close()
 
-	assert.That(t, s.Stop(context.Background())).Nil()
+	assert.That(t, svr.Stop(context.Background())).Nil()
 	select {
 	case err := <-done:
 		assert.That(t, err).Nil()
 	case <-time.After(5 * time.Second):
 		t.Fatal("server did not stop")
 	}
+	assert.Number(t, demo.closes).Equal(1)
+}
+
+// TestNewServerCallsRegisterFunc: the server built from the file is handed to
+// the application's RegisterFunc, and is the one returned.
+func TestNewServerCallsRegisterFunc(t *testing.T) {
+	var registered *Server
+	s, err := NewServer(writeYaml(t, greetYaml), func(s *Server) error {
+		registered = s
+		return nil
+	})
+	assert.That(t, err).Nil()
+	assert.That(t, registered == s).True()
+	assert.That(t, s.Service("trpc.test.Greet") != nil).True()
+}
+
+// TestNewServerRegisterFuncError: an error from the RegisterFunc fails the
+// construction.
+func TestNewServerRegisterFuncError(t *testing.T) {
+	_, err := NewServer(writeYaml(t, greetYaml), func(s *Server) error {
+		return errors.New("boom")
+	})
+	assert.Error(t, err).Matches("failed to register services on the trpc server")
+}
+
+// TestNewFrameworkCallsSetupFunc: a process that serves nothing gets the
+// file loaded — the client backend registered — before its SetupFunc runs.
+func TestNewFrameworkCallsSetupFunc(t *testing.T) {
+	var registered bool
+	_, err := NewFramework(writeYaml(t, greetYaml), func() error {
+		registered = client.DefaultClientConfig()["trpc.test.Greet"] != nil
+		return nil
+	})
+	assert.That(t, err).Nil()
+	assert.That(t, registered).True()
+}
+
+// TestNewFrameworkSetupFuncError: an error from the SetupFunc fails the
+// construction.
+func TestNewFrameworkSetupFuncError(t *testing.T) {
+	_, err := NewFramework(writeYaml(t, greetYaml), func() error {
+		return errors.New("boom")
+	})
+	assert.Error(t, err).Matches("trpc setup failed")
+}
+
+// greetPluginYaml is greetYaml's server on a given port, plus one plugin.
+const greetPluginYaml = `
+server:
+  service:
+    - name: trpc.test.Greet
+      ip: 127.0.0.1
+      port: %s
+plugins:
+  demo:
+    greeter:
+      word: hi
+`
+
+// writeYaml writes a trpc_go.yaml into a scratch directory and returns a
+// Config pointing at it.
+func writeYaml(t *testing.T, body string) Config {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "trpc_go.yaml")
+	assert.That(t, os.WriteFile(path, []byte(body), 0o600)).Nil()
+	return Config{Conf: path}
+}
+
+// greetYaml is a minimal trpc_go.yaml on port 0, with a client backend for
+// the same service.
+const greetYaml = `
+server:
+  service:
+    - name: trpc.test.Greet
+      ip: 127.0.0.1
+      port: 0
+client:
+  service:
+    - callee: trpc.test.Greet
+      target: ip://127.0.0.1:1
+      timeout: 800
+`
+
+// TestNewServerRegistersClientBackend: the file's client section is registered, so
+// a proxy created with no option finds its target and timeout by callee name.
+func TestNewServerRegistersClientBackend(t *testing.T) {
+	_, err := NewServer(writeYaml(t, greetYaml), noopRegister)
+	assert.That(t, err).Nil()
+	backend := client.DefaultClientConfig()["trpc.test.Greet"]
+	assert.That(t, backend != nil).True()
+	assert.Number(t, backend.Timeout).Equal(800)
+}
+
+// TestNewServerOptionOverridesFile: a server option handed to NewServer is accepted and
+// wins over the file, as it does with trpc.NewServer.
+func TestNewServerOptionOverridesFile(t *testing.T) {
+	svr, err := NewServer(writeYaml(t, greetYaml), noopRegister, server.WithMaxRoutines(8))
+	assert.That(t, err).Nil()
+	assert.That(t, svr != nil).True()
+}
+
+// TestNewServerMissingFile: a file that does not exist fails NewServer with an error,
+// where trpc.NewServer would panic.
+func TestNewServerMissingFile(t *testing.T) {
+	_, err := NewServer(Config{Conf: filepath.Join(t.TempDir(), "absent.yaml")}, noopRegister)
+	assert.Error(t, err).Matches("failed to load")
+}
+
+// TestNewServerUnregisteredFilter: a filter named in the file but never imported
+// fails NewServer with an error, where trpc.NewServer would panic.
+func TestNewServerUnregisteredFilter(t *testing.T) {
+	_, err := NewServer(writeYaml(t, `
+server:
+  service:
+    - name: trpc.test.Greet
+      ip: 127.0.0.1
+      port: 0
+      filter:
+        - never-imported
+`), noopRegister)
+	assert.Error(t, err).Matches("filter never-imported no registered")
+}
+
+// TestNewServerUnknownPlugin: a plugin configured in the file but never imported
+// fails NewServer.
+func TestNewServerUnknownPlugin(t *testing.T) {
+	_, err := NewServer(writeYaml(t, `
+plugins:
+  demo:
+    never-imported:
+      word: hi
+`), noopRegister)
+	assert.Error(t, err).Matches("never-imported no registered")
+}
+
+// noopRegister is a RegisterFunc that registers nothing, for the tests that
+// exercise what the file alone does.
+func noopRegister(*Server) error { return nil }
+
+// demoFactory is the shape of a tRPC-Go plugin the way the ecosystem ships
+// them: a Factory registered under a type and a name, configured by the
+// plugins section of trpc_go.yaml, closed with the server. It records what
+// the framework did to it.
+type demoFactory struct {
+	setups, closes int
+	word           string
+}
+
+func (*demoFactory) Type() string { return "demo" }
+
+func (f *demoFactory) Setup(_ string, dec plugin.Decoder) error {
+	var cfg struct {
+		Word string `yaml:"word"`
+	}
+	if err := dec.Decode(&cfg); err != nil {
+		return err
+	}
+	f.setups++
+	f.word = cfg.Word
+	return nil
+}
+
+func (f *demoFactory) Close() error {
+	f.closes++
+	return nil
+}
+
+var demo = &demoFactory{}
+
+func init() {
+	plugin.Register("greeter", demo)
 }

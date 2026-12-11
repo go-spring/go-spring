@@ -1,6 +1,6 @@
 module go-spring.org/starter-pulsar
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/apache/pulsar-client-go v0.14.0

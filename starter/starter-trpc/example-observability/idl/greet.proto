@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package trpc.helloworld.observe;
+
+option go_package = "go-spring.org/starter-trpc/example-observability/idl;greetpb";
+
+// Greeter is observed three ways at once: every call is traced, counted, and
+// kept in the admin server's rpcz store.
+service Greeter {
+  // SayHi greets; the name "fail" answers with a business error code, so an
+  // unsuccessful call is observed too.
+  rpc SayHi(SayHiRequest) returns (SayHiReply);
+}
+
+message SayHiRequest {
+  string name = 1;
+}
+
+message SayHiReply {
+  string greeting = 1;
+}

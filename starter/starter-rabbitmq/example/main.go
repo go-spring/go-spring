@@ -47,7 +47,7 @@ type Service struct {
 func main() {
 	// Here `s` is not referenced by any other object,
 	// so we need to register it as a root object.
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	http.HandleFunc("/publish", func(w http.ResponseWriter, r *http.Request) {
 		s := svrBean.Interface().(*Service)

@@ -1,6 +1,6 @@
 module go-spring.org/starter-elasticsearch
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/elastic/elastic-transport-go/v8 v8.9.0 // indirect

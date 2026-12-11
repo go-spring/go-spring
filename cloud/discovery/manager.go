@@ -39,7 +39,7 @@ type Manager struct {
 }
 
 // NewManager returns a Manager over backends, keyed by bean name (the name a
-// client cites, e.g. "etcd.main"). A nil map is a valid "no backend configured"
+// client cites, e.g. "main"). A nil map is a valid "no backend configured"
 // manager: every lookup misses. The map is captured as-is, so the caller must
 // not mutate it after this call.
 func NewManager(backends map[string]Discovery) *Manager {

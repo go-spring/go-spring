@@ -17,8 +17,6 @@
 package StarterDiscoveryK8s
 
 import (
-	"context"
-
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -32,31 +30,34 @@ func init() {
 	// Component declares what this starter contributes.
 	starter.Component("discovery-k8s",
 		starter.Kind("discovery"),
-		starter.Claims("${spring.discovery.k8s}", ""),
+		starter.Claims("${spring.discovery}", "k8s"),
 		starter.Config[Config](),
 	)
-	// One NAMED bean per block under ${spring.discovery.k8s.<name>}: the bean
-	// name "k8s.<name>" is the label a client starter cites to pick this
-	// backend (the name carries the backend type, so blocks across backends
-	// never collide). The container is the discovery directory — a backend is
-	// constructed at injection time (only when something cites it) and its
-	// background resources (client-go informers) are released by the bean
-	// destructor on shutdown. A duplicate name within this backend fails loudly
-	// in the container.
-	gs.Module(gs.OnProperty("spring.discovery.k8s"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.discovery.k8s}", func(name string, c Config) error {
+	// One NAMED bean per spring.discovery.<name>.backend=k8s entry.
+	// conf.BindByBackend binds only the entries whose `backend` is k8s, so
+	// another backend's entry is never validated against this schema; one name
+	// is one entry, so names cannot collide across backends. The bean is named
+	// by the instance alone, the label a client starter cites to pick this
+	// backend (the container is the discovery directory — a backend is
+	// constructed at injection time, only when something cites it, and its
+	// background resources are released by the bean destructor on shutdown).
+	gs.Module(gs.OnProperty("spring.discovery"), func(r gs.BeanProvider, p flatten.Storage) error {
+		claimed, err := conf.BindByBackend[Config](p, "${spring.discovery}", "k8s")
+		if err != nil {
+			return err
+		}
+		for name, c := range claimed {
 			if !c.Enabled {
-				return nil
+				continue
 			}
 			r.Provide(newBackendBean,
 				gs.IndexArg(1, gs.ValueArg(c)),
 				gs.IndexArg(2, gs.ValueArg(name)),
-			).Name("k8s." + name).Destroy(destroyBackendBean).Caller(1)
-			log.Debug(context.Background(), starterTag, "declared k8s discovery backend bean", func() []log.Field {
-				return []log.Field{log.String("name", "k8s."+name), log.String("mode", c.Mode), log.String("namespace", c.Namespace)}
-			})
-			return nil
-		})
+			).Name(name).
+				As[discovery.Discovery]().
+				Destroy((*Backend).Close).Caller(1)
+		}
+		return nil
 	})
 }
 
@@ -73,25 +74,30 @@ var (
 // registry, so it emits no RegisterAttempt / DeregisterAttempt / WeightChange.
 const obsSystem = "k8s"
 
+// Backend is the concrete discovery bean: the entry's mode implementation
+// (DNS or EndpointSlice discovery), exported as discovery.Discovery at
+// registration. The implementation stays reachable through the open field.
+type Backend struct {
+	discovery.Discovery
+	close func() error
+}
+
+// Close releases the backend's background resources — the endpointslice
+// mode's watchers, and in both modes the gauge callbacks its observer
+// registered.
+func (b *Backend) Close() error {
+	return errutil.Explain(b.close(), "discovery-k8s: close backend")
+}
+
 // newBackendBean builds the discovery backend for c. It runs at injection
 // time, so an invalid mode or an unreachable API server fails startup.
-func newBackendBean(ctx *gs.ContextProvider, c Config, name string, discFactory discovery.ObserverFactory) (discovery.Discovery, error) {
+func newBackendBean(ctx *gs.ContextProvider, c Config, name string, discFactory discovery.ObserverFactory) (*Backend, error) {
 	log.Debug(ctx.Context, starterTag, "creating k8s discovery backend", func() []log.Field {
-		return []log.Field{log.String("mode", c.Mode), log.String("namespace", c.Namespace)}
+		return []log.Field{log.String("name", name), log.String("namespace", c.Namespace)}
 	})
-	b, err := newBackend(ctx, c, name, discFactory)
+	d, closeFn, err := newBackend(ctx, c, name, discFactory)
 	if err != nil {
 		return nil, errutil.Explain(err, "discovery-k8s: build backend")
 	}
-	return b, nil
-}
-
-// destroyBackendBean releases the backend's background resources on shutdown —
-// the endpointslice mode's watchers, and in both modes the gauge callbacks the
-// backend's observer registered.
-func destroyBackendBean(d discovery.Discovery) error {
-	if c, ok := d.(interface{ Close() error }); ok {
-		return errutil.Explain(c.Close(), "discovery-k8s: close backend")
-	}
-	return nil
+	return &Backend{Discovery: d, close: closeFn}, nil
 }

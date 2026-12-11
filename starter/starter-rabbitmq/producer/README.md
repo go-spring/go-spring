@@ -58,8 +58,10 @@ the `messaging.*` span, metrics and access log.
   brokers or virtual hosts.
 * **Custom driver**: provide a bean implementing `StarterRabbitMQProducer.Driver`
   to take over producer connection assembly (`common.Dial` is the shared
-  helper). The bundled `DefaultDriver` is registered only when no such bean
-  exists.
+  helper). The bundled `DefaultDriver` is registered unconditionally; an entry
+  picks it or a company bean by name via its `driver` key (empty = the single
+  `Driver` bean; once the application registers its own, an empty key is an
+  error — name the bean in `driver`).
 * **Chain customization**: `(*Publisher).SetPublishWrapper` installs a layer
   over the publish chain at build time.
 * **Health**: each instance registers a readiness/startup indicator (probe =

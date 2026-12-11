@@ -33,20 +33,26 @@ go get go-spring.org/starter-bigcache
 spring.http.server.addr=127.0.0.1:9090
 
 # 每个条目都完整配置；没有家族级 default 桶。
+# driver.go 注册了一个 Driver bean，名为 "hook"；每个条目都按名选中它
+#（它存在之后，driver 留空即歧义报错）。
 # hot：默认 1024 个分片，较短的存活时长。
+spring.bigcache.hot.driver=hook
 spring.bigcache.hot.life-window=1m
 
 # cold：不同的 life-window 正是第二个实例存在的理由。
+spring.bigcache.cold.driver=hook
 spring.bigcache.cold.life-window=30m
 
 # cleaned / uncleaned：同一个 1s life-window，只有 clean-window 不同——
 # 用来钉死"没有清理器时陈旧条目照样被返回"这一点。
+spring.bigcache.cleaned.driver=hook
 spring.bigcache.cleaned.life-window=1s
 spring.bigcache.cleaned.clean-window=100ms
+spring.bigcache.uncleaned.driver=hook
 spring.bigcache.uncleaned.life-window=1s
 spring.bigcache.uncleaned.clean-window=0
 
-# evict：极小且硬顶，也是唯一需要挂钩 driver 的实例——写满 1MB 即触发淘汰。
+# evict：极小且硬顶——写满 1MB 即触发淘汰，此时挂钩 driver 的 OnRemove 触发。
 spring.bigcache.evict.driver=hook
 spring.bigcache.evict.shards=2
 spring.bigcache.evict.life-window=1m
@@ -94,7 +100,7 @@ type Service struct {
 
 func main() {
 	// Service 不被任何其他 bean 引用，必须导出为根对象，否则容器不会实例化它。
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	http.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
 		s := svrBean.Interface().(*Service)
@@ -193,8 +199,9 @@ import _ "go-spring.org/starter-bigcache"
 
 gs.Run()
   ├─ ctor newClient                                            [starter.go:72]
-  │    d == nil → DefaultDriver{}（未注册公司 Driver bean）
-  │    → DefaultDriver.CreateClient(ctx, name, c)              [driver.go:81]
+  │    d = ${...<name>.driver} 指名的 Driver bean——留空 = 容器中唯一的
+  │      Driver bean（无条件注册的内置 DefaultDriver）
+  │    → d.CreateClient(ctx, name, c)（DefaultDriver：      [driver.go:81]）
   │        bigcache.DefaultConfig(LifeWindow) + 其余六个旋钮
   │        → bigcache.New(ctx, conf)          ← 唯一可能因原生缓存而失败的步骤
   │          （例如 shards 不是 2 的幂）
@@ -273,9 +280,10 @@ c.Get(ctx, "key")                                                     [client.go
 | `stats-enabled` | bool | **true** | 记录每 key 命中/未命中/冲突计数，可经 `Stats()`/`KeyMetadata()` 读取，并导出为五个 `bigcache.hits`… gauge。**默认开，与 bigcache 自己的 `DefaultConfig` 不同**——本 starter 的头条 gauge 读的正是它（[config.go:48-54](config.go#L48-L54)）。 | 关 → 那些 gauge 被导出为常量 **zero** 而非缺省：面板上没命中就只说明计数器没开，不代表缓存是冷的。关掉同时也省掉 bigcache 在开启期间维护的每 key 记账，这是关它唯一的理由。 |
 
 **Driver 选择**——`spring.bigcache.<name>.driver`
-（[starter.go:51](starter.go#L51)）：留空 = 按类型注入唯一 `Driver` bean，未注册时回退内置
-`DefaultDriver`；设值 = 指定该 bean 名，指定的 bean 不存在则启动失败。没有家族级回退：
-要指定 driver 的条目自己写。
+（[starter.go:51](starter.go#L51)）：starter 无条件注册内置 `DefaultDriver` bean——模块注册实现，
+配置决定用哪个。留空 = 容器中唯一的 `Driver` bean，仅当只有 `DefaultDriver` 时成立；
+设值 = 指定该 bean 名，指定的 bean 不存在则启动失败。没有家族级回退：应用自己提供
+`Driver` 时给 bean 命名（`gs.Provide(...).Name("hook")`），并在每个经它构建的实例上写 `driver`。
 
 **⚠ `life-window` 不是读侧 TTL。** 它只是把条目标记为陈旧，并不会把它藏起来：`Get` 不看年龄，
 一律返回；移除是清理器的职责——每个 `clean-window` 一次。因此在 `clean-window=0` 时，一个值可以
@@ -308,10 +316,15 @@ type Driver interface {
 }
 ```
 
-把它作为**可选容器 bean** 提供——其构造函数可在装配期注入从配置文件绑定的配置：
+把它作为**具名容器 bean** 提供——其构造函数可在装配期注入从配置文件绑定的配置——并在每个实例上
+选中它：
 
 ```go
-gs.Provide(func(c *MyConf) StarterBigCache.Driver { return myDriver{c} })
+gs.Provide(func(c *MyConf) StarterBigCache.Driver { return myDriver{c} }).Name("hook")
+```
+
+```properties
+spring.bigcache.<name>.driver=hook
 ```
 
 这是触达 starter 未绑定的 `bigcache.Config` 字段（例如 `OnRemove`）的唯一途径。

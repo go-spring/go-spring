@@ -3,7 +3,7 @@
 [English](README.md) | [中文](README_CN.md)
 
 一个 [GoFrame](https://goframe.org) 的 WebSocket **echo** 服务，按 Go-Spring
-风格启动：`gs.Run()` 驱动生命周期，应用把 goframe 的 `*ghttp.Server` 导出为一个
+风格启动：`gs.Run()` 驱动生命周期，starter 把 goframe 的 `*ghttp.Server` 注册为一个
 `gs.Server` bean，监听地址来自 `conf/app.properties` 而不是
 `manifest/config/config.yaml`。
 
@@ -13,11 +13,13 @@ Consumer 完全不知道 Provider 的 host:port，而是通过 goframe 的 `gsvc
 etcd 里查出一个存活的 endpoint，然后用 `gorilla/websocket` 拨号
 `ws://<host>:<port>/echo`。
 
-server 生命周期已不再在这里手写：它放进了可复用的
-[`starter-goframe/ws`](../../../starter/starter-goframe) 组件 —— 一个不注册任何
-bean 的普通库。本应用自己导出 `gs.Server`（`provider/handler.go`），通过传给
-`NewServer` 的 `ServiceRegister` 提供 upgrade 路由，并在构造前以 goframe 原生方式
-设置 etcd registry。
+server 生命周期已不再在这里手写:它放进了可复用的
+[`starter-goframe/ws`](../../../starter/starter-goframe) starter,它为每个配置的实例
+(`spring.goframe-ws.api.*`)注册一个 `gs.Server` bean。应用只贡献一个 `Driver`
+bean(`providerDriver`,`provider/handler.go`,由实例的 `driver` 键选中):它的构造函数
+注入 `goframe.provider.registry.etcd`,并在任何 server 构建之前装好 goframe registry
+(`gsvc.SetRegistry`);它的 `CreateServer` 通过 `Server.WS()` 把示例的 `/echo` 路由挂到
+starter 的标准装配上。
 
 ## 为什么 WebSocket 长在 `*ghttp.Server` 上
 
@@ -42,10 +44,12 @@ s.BindHandler("/echo", func(r *ghttp.Request) {
 不再"写响应体"，而是"升级连接、原样回帧"。
 
 server 生命周期已不再在这里手写:它放进了可复用的
-[`starter-goframe/ws`](../../../starter/starter-goframe) 组件 —— 一个不注册任何
-bean 的普通库。本应用自己导出 `gs.Server`(`provider/handler.go`),通过传给
-`NewServer` 的 `ServiceRegister` 提供 upgrade 路由,并在构造前以 goframe 原生方式
-设置 etcd registry。
+[`starter-goframe/ws`](../../../starter/starter-goframe) starter,它为每个配置的实例
+(`spring.goframe-ws.api.*`)注册一个 `gs.Server` bean。应用只贡献一个 `Driver`
+bean(`providerDriver`,`provider/handler.go`,由实例的 `driver` 键选中):它的构造函数
+注入 `goframe.provider.registry.etcd`,并在任何 server 构建之前装好 goframe registry
+(`gsvc.SetRegistry`);它的 `CreateServer` 通过 `Server.WS()` 把示例的 `/echo` 路由挂到
+starter 的标准装配上。
 
 ## 拓扑
 
@@ -68,9 +72,9 @@ bean 的普通库。本应用自己导出 `gs.Server`(`provider/handler.go`),通
 ```
 contrib/goframe/websocket/
 ├── provider/main.go              # gs.Run()；常驻，注册进 etcd
-├── provider/handler.go           # 把 starter-goframe/ws 的 server 导出为 gs.Server，设置 etcd registry；/echo 升级 + 帧回显处理器
+├── provider/handler.go           # providerDriver bean：设置 etcd registry，在 Server.WS() 上绑定 /echo；升级 + 帧回显处理器
 ├── consumer/main.go              # gsvc.Search → gorilla-websocket 拨号，断言回显后退出
-├── conf/app.properties           # Provider 配置（${spring.goframe.ws.server}）
+├── conf/app.properties           # Provider 配置（${spring.goframe-ws.api.<name>}）
 ├── scripts/gen-code.sh           # 有注释的空操作（WS/HTTP handler 手写，无代码生成）
 ├── docker-compose.yml            # 本地 etcd
 └── scripts/smoke-test.sh         # 冒烟测试：起 etcd+Provider，跑 Consumer，再拆掉
@@ -98,13 +102,16 @@ goframe 的 `gclient` 发现中间件只吃 HTTP，grpcx 的 resolver builder �
 spring.http.server.enabled=false
 
 # goframe *ghttp.Server 的绑定地址（/echo 路由在这里升级为 WS）。
-spring.goframe.ws.server.addr=:8002
+# 构建该实例的 Driver bean；providerDriver 由 provider/handler.go 提供。
+spring.goframe-ws.api.driver=providerDriver
+
+spring.goframe-ws.api.addr=:8002
 
 # Provider 注册用的服务名；Consumer 也用这个名字从 etcd 里查。
-spring.goframe.ws.server.name=goframe.websocket.echo
+spring.goframe-ws.api.name=goframe.websocket.echo
 
 # etcd 注册中心地址；对齐 docker-compose.yml。留空则为普通 server，客户端直连。
-spring.goframe.ws.server.registry.etcd=127.0.0.1:2379
+goframe.provider.registry.etcd=127.0.0.1:2379
 ```
 
 ## 运行

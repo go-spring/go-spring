@@ -31,10 +31,11 @@ type Config struct {
 	// [go-spring.org/cloud/redis.Client], not redigo's own type.
 	Backend string `value:"${backend}" expr:"$ == 'redigo'"`
 
-	// Driver names the [Driver] bean that assembles this instance's pool,
-	// selected by bean name. Empty means the container's default Driver bean:
-	// the bundled [DefaultDriver] unless the application provides its own
-	// (OnMissingBean). Naming a bean that does not exist fails construction.
+	// Driver names the [Driver] bean that assembles this instance's pool, selected
+	// by bean name. Empty means the single Driver bean in the container — fine while
+	// the bundled [DefaultDriver] is the only one, an error once the application
+	// contributes its own (then name the one to use). Naming a bean that does not
+	// exist fails construction.
 	Driver string `value:"${driver:=}"`
 
 	// Addr is the Redis server address, e.g., "127.0.0.1:6379".

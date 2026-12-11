@@ -1,6 +1,6 @@
 module go-spring.org/starter-thrift/example
 
-go 1.26.1
+go 1.27
 
 require github.com/apache/thrift v0.23.0
 

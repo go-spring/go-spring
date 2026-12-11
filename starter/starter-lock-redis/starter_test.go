@@ -25,13 +25,14 @@ import (
 )
 
 // TestObserve_AlwaysWrapped proves the unconditional contract: the bean
-// constructor always returns an observe-wrapped Locker whose lock semantics
-// still hold, and Close passes through to the inner locker.
-func TestObserve_AlwaysWrapped(t *testing.T) {
+// bean's concrete type is lock.ObservedLocker: the backend stays reachable
+// through the open Locker field, lock semantics still hold through it, and
+// Close passes through to the backend.
+func TestObservedLocker_PassesThrough(t *testing.T) {
 	inner := lock.NewMemoryLocker()
-	l := lock.ObserveWith(inner, "redis", mustObserve(t))
-	if l == lock.Locker(inner) {
-		t.Fatal("newLocker must wrap the locker")
+	l := &lock.ObservedLocker{Locker: inner, System: "redis", Observer: mustObserve(t)}
+	if l.Locker != lock.Locker(inner) {
+		t.Fatal("the backend's locker must stay reachable through the open Locker field")
 	}
 	held, ok, err := l.TryAcquire(context.Background(), "k", lock.WithRenewInterval(-1))
 	assert.Error(t, err).Nil()

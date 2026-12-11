@@ -1,8 +1,7 @@
 # starter-mongodb Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
-against the starter source (`starter.go`, `config.go`, `client.go`, `run.go`, `driver.go`,
-`health.go`) and the runnable examples ([example/](example/),
+against the starter source (`starter.go`, `config.go`, `client.go`, `run.go`, `driver.go`) and the runnable examples ([example/](example/),
 [example-otel/](example-otel/), [example-cloudnative/](example-cloudnative/),
 [example-load/](example-load/) — file:line spot-checks in brackets below). **MongoDB semantics
 and the mongo-driver v2 API are [the driver's own

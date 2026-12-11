@@ -106,9 +106,13 @@ The [main.go](example/main.go) file demonstrates the following core Elasticsearc
 * **The v8 client has no `Close`.** Its transport reuses idle `net/http`
   connections, so the destroy callback is deliberately a no-op — lifecycle
   symmetry with the other client starters, not an oversight.
-* **A custom `Driver` is process-wide.** The Driver is a single container bean
-  serving every instance, so a custom driver should delegate to the bundled
-  `DefaultDriver` to keep per-instance behaviour. Transport wrapping (e.g. an
+* **A custom `Driver` is selected by name, per instance.** The starter always
+  registers its bundled `DefaultDriver`; an empty `driver` key means the single
+  `Driver` bean in the container, so once the application registers its own it
+  must name that bean and set `spring.elasticsearch.<name>.driver` on every
+  instance built through it — leaving the key empty is a startup ambiguity error.
+  A custom driver should delegate to the bundled `DefaultDriver` to keep
+  per-instance behaviour. Transport wrapping (e.g. an
   APM/OTel transport) belongs in the driver's `CreateClient`; the base transport
   stays plain `net/http`, so an app that never imports `starter-otel` pays nothing.
 

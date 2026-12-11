@@ -106,7 +106,7 @@ func main() {
 
 	// Register the service as a root object so the container instantiates it
 	// even though nothing else depends on it.
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	gs.RunSmoke(func() {
 		time.Sleep(time.Millisecond * 500)

@@ -63,7 +63,7 @@ func init() {
 	})
 	gs.Provide(func(d *Demo) demoRunner {
 		return demoRunner{d: d}
-	}).Export(gs.As[gs.Runner]())
+	}).As[gs.Runner]()
 }
 
 // pass executes the demo steps once, in order.

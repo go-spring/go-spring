@@ -19,10 +19,10 @@ package StarterDiscoveryZookeeper
 import "time"
 
 // ZookeeperConfig binds the ZooKeeper ensemble connection under
-// ${spring.discovery.zookeeper}.
+// ${spring.discovery}.
 type ZookeeperConfig struct {
-	// Enabled turns this named block off without deleting it. Default true;
-	// a disabled block contributes no beans (no session, no registration,
+	// Enabled turns this entry off without deleting it. Default true;
+	// a disabled entry contributes no beans (no session, no registration,
 	// no discovery, no health indicator).
 	Enabled bool `value:"${enabled:=true}"`
 
@@ -49,16 +49,16 @@ type ZookeeperConfig struct {
 	// Ping enables the startup connectivity probe: when true the constructor
 	// probes the cluster once and fails startup if it is unreachable, surfacing
 	// misconfiguration early. Default is false: a cluster that is not up yet
-	// must not block the application from starting; connectivity problems
+	// must not entry the application from starting; connectivity problems
 	// surface on first use instead. Set true to restore fail-fast behaviour.
 	//
-	// The SDK call takes no ctx: it blocks until the session connects or the
+	// The SDK call takes no ctx: it entries until the session connects or the
 	// session timeout elapses, so that timeout IS the budget; that is why there
 	// is no `ping-timeout` key here.
 	Ping bool `value:"${ping:=false}"`
 
 	// Health controls whether the starter contributes a health.Indicator bean
-	// for this block (readiness/startup probes via starter-actuator). On by
+	// for this entry (readiness/startup probes via starter-actuator). On by
 	// default; set false to keep it out of the aggregated health report.
 	Health bool `value:"${health:=true}"`
 }

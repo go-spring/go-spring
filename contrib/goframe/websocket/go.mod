@@ -1,6 +1,6 @@
 module go-spring.org/goframe/websocket
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/gogf/gf/contrib/registry/etcd/v2 v2.10.2

@@ -42,20 +42,21 @@ type AnotherRedisDriver struct {
 // CreateClient delegates to the standard one-shot assembly; the driver could
 // then customize the pool via its public API. The runtime carries the
 // container's facilities, applied inside NewClient.
-func (d AnotherRedisDriver) CreateClient(ctx context.Context, c StarterRedigo.Config, runtime *governance.Runtime) (*gredis.Client, error) {
+func (d AnotherRedisDriver) CreateClient(ctx context.Context, name string, c StarterRedigo.Config, runtime *governance.Runtime) (*gredis.Client, error) {
 	log.Info(context.Background(), log.TagAppDef, "AnotherRedisDriver::CreateClient", log.String("external", d.external))
-	return StarterRedigo.DefaultDriver{}.CreateClient(ctx, c, runtime)
+	return StarterRedigo.DefaultDriver{}.CreateClient(ctx, name, c, runtime)
 }
 
-// This file plays the part a company's adapter would: it overrides the bundled
-// assembly with its own Driver BEAN. It is one bean, so no gs.Module /
-// conf.Bind is needed — the constructor takes a config struct whose
+// This file plays the part a company's adapter would: its own Driver BEAN,
+// beside the bundled assembly rather than in place of it. It is one bean, so no
+// gs.Module / conf.Bind is needed — the constructor takes a config struct whose
 // ${spring.example.*} values the container binds straight from the config file
-// at wiring, proving a bean-supplied driver sees config-file input. redigo
-// injects this Driver into every pool, falling back to its DefaultDriver only
-// when no Driver bean is present.
+// at wiring, proving a bean-supplied driver sees config-file input. It is named
+// so every pool under spring.redis can cite it in its ${driver} key; the
+// starter's DefaultDriver stays registered too, and an entry naming neither
+// would be ambiguous.
 func init() {
 	gs.Provide(func(c AppConfig) StarterRedigo.Driver {
 		return AnotherRedisDriver{external: c.RedisExtra}
-	}, gs.TagArg("${spring.example}")).Caller(1)
+	}, gs.TagArg("${spring.example}")).Name("another").Caller(1)
 }

@@ -1,7 +1,8 @@
 # starter-grpc-server Example
 
-The application exports the server itself and registers its services through the
-`ServiceRegister` passed to `StarterGRPCServer.NewServer`.
+One configured instance, assembled through the `Driver` bean its `driver` key names.
+The starter registers no service, so the driver installs the application's interceptor and
+registers its services.
 
 ## Features
 

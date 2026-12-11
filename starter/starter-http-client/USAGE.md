@@ -254,24 +254,26 @@ Rationale (from the source comments, verified):
 ### 2.4 Extensions: the driver bean (driver.go)
 
 Transport assembly is owned by a `Driver` (interface, driver.go). Each configured entry is
-assembled through the Driver its own key selects (resolved inside `assembleTransport`). The Driver
-is an **optional container bean** whose constructor returns `StarterHTTPClient.Driver`; when none is
-provided the starter falls back to its bundled `DefaultDriver` (the standard starter-http-client/httpx
-assembly). Selection is per entry:
-`spring.http-client.<name>.driver = <bean-name>` names that instance's Driver bean; `?` (the
-default) injects the single Driver bean by type when one exists. There is no family-wide
-fallback. Naming a bean that does not exist fails startup, so different instances may assemble
-through different drivers:
+assembled through the Driver its own key selects (resolved inside `assembleTransport`). The
+starter registers its bundled `DefaultDriver` (the standard starter-http-client/httpx assembly) as
+a container bean unconditionally — it is not an optional bean and nothing falls back to it.
+Selection is per entry: `spring.http-client.<name>.driver = <bean-name>` names that instance's
+Driver bean; the empty default means THE SINGLE `Driver` bean in the container, which holds only
+while the bundled `DefaultDriver` is the only one. Once the application registers its own
+`Driver`, an empty key is a startup ambiguity error (`found 2 beans for tag "" ...`): the
+container never picks one on the user's behalf, so name the bean to use. Naming a bean that does
+not exist fails startup too. The module registers its implementation; the config selects which
+one is used — different instances may assemble through different drivers:
 
 ```go
 func init() {
     gs.Provide(func() StarterHTTPClient.Driver {
         return authDriver{}   // embed DefaultDriver + wrap the RoundTripper to ADD, or own httpx.NewTransport to REPLACE
-    })
+    }).Name("auth")            // then set spring.http-client.<name>.driver=auth on every entry built through it
 }
 ```
 
-- **ADD to the default**: the override embeds `DefaultDriver` (which delegates to
+- **ADD to the default**: the custom driver embeds `DefaultDriver` (which delegates to
   `httpx.NewTransport`) and wraps the returned `RoundTripper` — auth headers, custom metrics,
   request filters.
 - **REPLACE**: build the transport entirely your own way — e.g. `httpx.NewTransport` with a
@@ -286,7 +288,7 @@ Keys under `spring.http-client.<name>.*` (cross-checked with
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `driver` | string | `?` | Driver bean name. `?` injects the by-type Driver bean when one exists (company `Driver` or bundled `DefaultDriver`); a name injects that bean and fails startup if absent. | Unknown bean name → boot error. |
+| `driver` | string | "" | Names the Driver bean to assemble this instance through. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Unknown bean name → boot error. Several `Driver` beans and the key left empty → startup ambiguity error (`found 2 beans for tag "" and type ...`). |
 | `addr` | string | "" | Direct mode: `fixedHostTransport` pins every request to this host:port. May be combined with `service-name`, which then stays a pure governance label (no discovery). | Neither set → fail fast "one of addr or service-name is required". |
 | `service-name` | string | "" | Discovery mode: logical name resolved via the named backend; ALWAYS the governance service label when set (discovery or direct mode). With `addr` set it is not a discovery target. | Neither set → fail fast; set without `addr` and without `discovery` → fail fast. |
 | `discovery` | string | "" | Names a discovery backend bean (bean name = label, registered by a discovery starter). The entry names it directly — there is no family-wide fallback. Required iff `service-name` set without `addr` (config.go validate). | Missing → fail fast. Unknown name → wiring-time error listing the registered beans (starter.go newRoute). |

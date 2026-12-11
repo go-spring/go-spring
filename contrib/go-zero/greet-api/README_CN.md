@@ -26,9 +26,9 @@
 
 这是一个**可运行示例**,并非可复用的 starter 模块。`rest.Server` →
 `gs.Server` 适配器不再内联在此,而是放在可复用的
-[`starter-go-zero/rest`](../../../starter/starter-go-zero) 组件里 —— 它是一个不注册任何
-bean 的普通库。本应用自己导出 `gs.Server`(`provider/handler.go`),把路由经传给
-`NewServer` 的 `HandlerRegister` 挂上去。
+[`starter-go-zero/rest`](../../../starter/starter-go-zero) starter 里 —— 它为每个配置的
+实例注册一个 `gs.Server` bean。本应用提供 `Driver` bean(`provider/handler.go`):
+嵌入 `DefaultDriver`,并在 `CreateServer` 里把路由挂到 `Server.REST()` 上。
 
 ## 目录结构
 
@@ -44,7 +44,7 @@ contrib/go-zero/greet-api/
 ├── provider/handler.go                 # 把 rest.Server 导出为 gs.Server,挂上路由与 Logic
 ├── provider/main.go                    # gs.Run(),长驻 HTTP server
 ├── consumer/main.go                    # HTTP POST,断言响应后退出
-├── conf/app.properties                # provider 配置(${spring.go-zero.rest.server})
+├── conf/app.properties                # provider 配置(${spring.go-zero-rest})
 ├── docker-compose.yml                 # 可观测后端(prometheus/jaeger/loki/promtail)
 ├── docker/                            # prometheus.yml + promtail-config.yml
 └── scripts/smoke-test.sh              # 冒烟脚本:构建并启动 provider、跑 consumer、断言、自动清理
@@ -72,11 +72,11 @@ goctl 生成的其余部分 —— `greet.go`(main)、`etc/greet.yaml`、`intern
 
 | 关注点   | 原生 go-zero REST 脚手架                       | Go-Spring 版本                                                            |
 | -------- | ---------------------------------------------- | -------------------------------------------------------------------------- |
-| 启动     | `main()` 中 `server.Start()` 阻塞              | starter 的 `RestServer` 实现 `gs.Server`,由 `gs.Run()` 驱动 Run/Stop      |
-| handler  | `handler.RegisterHandlers(server, svcCtx)`     | 应用的 `NewServer(cfg, *GreetLogic)` 挂上 `RegisterHandlers`,导出为 `gs.Server` |
+| 启动     | `main()` 中 `server.Start()` 阻塞              | starter 为每个实例注册一个 `gs.Server` bean,由 `gs.Run()` 驱动 Run/Stop |
+| handler  | `handler.RegisterHandlers(server, svcCtx)`     | 应用的 `Driver`(嵌入 `DefaultDriver`)在 `Server.REST()` 上挂 `RegisterHandlers` |
 | 业务逻辑 | `logic.NewGreetLogic(ctx, svcCtx).Greet(req)`  | `GreetLogic` 是单例 IoC bean,ServiceContext 只是把它带进 handler         |
-| 是否启用 | 总是开启                                       | 通过 `gs.OnProperty` 以 `addr` 为开关                                       |
-| 配置来源 | 写死在 `etc/greet.yaml`                        | 取自 `conf/app.properties` 的 `${spring.go-zero.rest.server}`             |
+| 是否启用 | 总是开启                                       | 每个 `spring.go-zero-rest.<name>` 条目一个 `gs.Server` bean(`driver`、`addr`) |
+| 配置来源 | 写死在 `etc/greet.yaml`                        | 取自 `conf/app.properties` 的 `${spring.go-zero-rest}`             |
 | 服务注册 | 无(REST 无发现能力)                          | 无 —— 需要注册中心请看相邻的 `greet-rpc`                                  |
 | 关停     | 进程自持                                       | 由 Go-Spring 协调优雅关停(SIGTERM → `Stop()`)                             |
 
@@ -86,19 +86,19 @@ goctl 生成的其余部分 —— `greet.go`(main)、`etc/greet.yaml`、`intern
 # 关闭 Go-Spring 内置 HTTP server,provider 只暴露下面绑定的 go-zero rest.Server。
 spring.http.server.enabled=false
 
-# go-zero rest.Server 配置,由 starter-go-zero/rest 经 ${spring.go-zero.rest.server} 前缀读取。
+# go-zero rest.Server 配置,由 starter-go-zero/rest 经 ${spring.go-zero-rest} 前缀读取。
 # addr 必填:server bean 以它为开关。
-spring.go-zero.rest.server.name=greet
-spring.go-zero.rest.server.addr=0.0.0.0:8888
+spring.go-zero-rest.api.name=greet
+spring.go-zero-rest.api.addr=0.0.0.0:8888
 ```
 
 ## 可观测
 
 `starter-go-zero/rest` 不带可观测,也不桥接 logx:它构建的是裸 `rest.Server`,
-本示例也不再配置三支柱(原有的 `spring.go-zero.rest.server.{tracing,metrics,log}.*`
+本示例也不再配置三支柱(原有的 `spring.go-zero-rest.{tracing,metrics,log}.*`
 配置键已删除)。go-zero 仍会在 `rest.MustNewServer` 内部经
-`service.ServiceConf.SetUp()` 原生接线 —— 需要它们的应用通过传给 `NewServer` 的
-`configure` 回调填充 `rest.RestConf`(`Telemetry`、`DevServer`、`Log`);本示例不填。
+`service.ServiceConf.SetUp()` 原生接线 —— 需要它们的应用在自己的 `Driver` 里
+填充 `rest.RestConf`(`Telemetry`、`DevServer`、`Log`);本示例不填。
 
 唯一保留的落地点是 go-spring 的 root `FileLogger`:应用自身的 go-spring 日志
 以 JSON 写入 `logs/provider.log`(需先创建 `logs/` 目录,`scripts/smoke-test.sh`

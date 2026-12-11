@@ -13,6 +13,7 @@ import (
 
 	"go-spring.org/cloud/redis"
 	"go-spring.org/spring/gs"
+	gormcore "go-spring.org/starter-gorm"
 	"go-spring.org/stdlib/errutil"
 	"gorm.io/gorm"
 )
@@ -47,7 +48,7 @@ func fromDomain(u *user.User) *userPO {
 // Repo is a GORM-backed implementation of the user repository,
 // with a Redis read-through cache in front of FindByID.
 type Repo struct {
-	DB    *gorm.DB      `autowire:""`
+	DB    *gormcore.DB  `autowire:""`
 	Redis *redis.Client `autowire:""`
 }
 

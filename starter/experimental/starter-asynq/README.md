@@ -86,7 +86,7 @@ everything it needs.
 
 ## Observability
 
-The starter **declares** what each observed enqueue is (`observe.go`): the span name `enqueue`, the
+The starter **declares** what each observed enqueue is (`client.go`): the span name `enqueue`, the
 `messaging.system`/`messaging.operation` labels, and the task type as `messaging.destination.name`
 span/log detail. The signals themselves are emitted by the observer — the one point on the call
 path that sees a whole call — so beside the call-level

@@ -94,7 +94,7 @@ func handleGreet(ctx context.Context, task *asynq.Task) error {
 }
 
 func main() {
-    svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]()).Init((*Service).Init)
+    svrBean := gs.Provide(&Service{}).As[gs.Rooter]().Init((*Service).Init)
 
     go func() {
         time.Sleep(700 * time.Millisecond)
@@ -165,9 +165,9 @@ import starter-asynq
              ├─ Provide(newClient).Name(<name>).Destroy            [always]
              ├─ if c.Server.Enabled:
              │    Provide(newServer).Name(<name> ":server").
-             │      Export(gs.As[gs.Server]()).Destroy             [worker opt-in]
+             │      .As[gs.Server]().Destroy             [worker opt-in]
              └─ unless health=false → Provide(health.Indicator).Name("asynq:"+<name>).
-                Export(gs.As[health.Indicator]())
+                As[health.Indicator]()
 gs.Run()
   ├─ bean wiring: app beans autowire *Client / *Server by instance name
   ├─ ctor newClient (starter.go): resolves RedisConnOpt, then NewClient fixes
@@ -205,7 +205,7 @@ gs.Run()
 1. App calls the **wrapper's** `Client.Enqueue(ctx, task, opts...)` (client.go:77-91). Do not
    call the promoted `*asynq.Client.Enqueue` — only the wrapper runs the call under the observer.
 2. The starter **declares** the operation's identity (`operation("enqueue", task.Type())`,
-   observe.go: span name `enqueue`, the `messaging.system`/`messaging.operation` labels, the
+   client.go: span name `enqueue`, the `messaging.system`/`messaging.operation` labels, the
    task type as `messaging.destination.name` detail) and puts it on the ctx. It emits nothing.
 3. The enqueue runs under the **observer**, not an executor. `newClient` injects the required
    `*governance.Runtime` (`center`) — the governance family's sole injection point, the one object
@@ -243,7 +243,7 @@ every entry is an instance and is bound directly by `conf.BindEach`. There is no
 | `..shutdown-timeout` | duration | 8s | Bounds the worker's drain (`srv.Shutdown()`); ctx passed to `Stop` is unused — the drain rides this timeout (client.go:176-183). | Too low → in-flight tasks abandoned mid-run on deploy. |
 | `..server.enabled` | bool | false | **Worker opt-in switch.** Also gates whether the `*Server` bean exists at all — an `autowire:"a:server"` without it fails wiring. | Injecting the worker without this key → container "bean not found". |
 | `..health` | bool | true | Contributes the `asynq:<name>` health.Indicator (probes Redis via a fresh inspector); false keeps the instance out of aggregate health. | false → no indicator bean; readiness of that Redis is no longer reported. |
-| `..driver` | string | `?` | Names the Driver bean to assemble this instance through. `?` = inject the single Driver bean by type (none → bundled DefaultDriver); naming a missing bean fails startup. | Several Driver beans coexist → select one per instance by name. |
+| `..driver` | string | `""` | Names the Driver bean to assemble this instance through. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` (always registered) is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. Naming a missing bean fails startup. | Several `Driver` beans and the key left empty → startup ambiguity error (`found 2 beans for tag "" and type ...`); select one per instance by name. |
 
 ---
 
@@ -306,7 +306,7 @@ producer client has no seam to apply it.
 | No governance on the enqueue path | The asynq producer client has no seam for a resilience executor, so the injected `*governance.Runtime` cannot be applied (client.go:57-59) | By design: calls are observed only (span/metrics/access log), never throttled; use the wrapper's `Enqueue` (client.go:71) for the observed path. |
 | Health DOWN though enqueue works | `default` queue never created / ACL limits Inspector | Health checks the `default` queue specifically; ensure Redis reachable and permissions. |
 | Tasks lost on deploy | `shutdown-timeout` shorter than in-flight run | Raise it above the longest expected task. |
-| Custom Driver bean never used | The entry did not select it and by-type injection picked another | When several `Driver` beans coexist, select one per instance: `spring.asynq.<name>.driver = <bean-name>` (`?` = the single Driver bean by type; naming a missing bean fails startup). |
+| Boot error `found 2 beans for tag "" and type "...asynq.Driver"` | The application registered its own `Driver` but an entry left `driver` empty; the bundled `DefaultDriver` is always registered too, and the container never picks one on the user's behalf | Give the bean a name (`.Name("corp")`) and select it per instance: `spring.asynq.<name>.driver = corp` on every instance to build through it (empty = the single Driver bean; naming a missing bean fails startup). |
 
 ## 6. Design Health
 

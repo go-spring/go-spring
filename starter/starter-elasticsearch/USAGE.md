@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `client.go`, `driver.go`,
-`health/health.go`, `resilience_test.go`) and the runnable examples
+`health.go`, `resilience_test.go`) and the runnable examples
 ([example/](example/) — self-asserting smoke; [example-otel/](example-otel/),
 [example-cloudnative/](example-cloudnative/), [example-load/](example-load/)). Elasticsearch
 semantics and the go-elasticsearch v8 API are
@@ -101,7 +101,7 @@ func init() {
             _, _ = s.Main.Index(indexName, strings.NewReader(body),
                 s.Main.Index.WithDocumentID("1"), s.Main.Index.WithRefresh("true"))
         }
-    }).Export(gs.As[gs.Rooter]())
+    }).As[gs.Rooter]()
 }
 ```
 
@@ -156,17 +156,19 @@ import starter-elasticsearch
               │            IndexArg(2, TagArg(c.Driver))).Name(<name>)
               │      .Destroy((*Client).Destroy).Caller(1)
               └─ Provide health.Indicator named "elasticsearch:<name>"
-                     .Export(gs.As[health.Indicator]())
+                     .As[health.Indicator]()
 
 gs.Run()
   ├─ ctor newClient:
   │    ├─ the entry's own ${discovery} label rides on the config (no family-wide
   │    │      fallback) and the ctor hands the injected *governance.Runtime
   │    │      (variable center) to the driver
-  │    ├─ optional Driver bean (none → bundled DefaultDriver; several coexist →
-  │    │      the entry selects one by name: spring.elasticsearch.<name>.driver =
-  │    │      <bean-name>; the default "?" injects the single Driver bean by type,
-  │    │      naming a missing bean fails startup) → driver.CreateClient(ctx, c, center):
+  │    ├─ the Driver bean the entry's ${driver} selects (the bundled DefaultDriver
+  │    │      is always registered; an empty key = the single Driver bean in the
+  │    │      container, valid only while it is the only one — once the app
+  │    │      registers its own, leaving it empty is a "found 2 beans" boot error:
+  │    │      spring.elasticsearch.<name>.driver = <bean-name> selects one, and
+  │    │      naming a missing bean fails startup) → driver.CreateClient(ctx, name, c, center):
   │    │      when service-name set && !mesh.Enabled() the DRIVER resolves the backend
   │    │      itself — center.Discovery().Get(c.Discovery) — and reads its snapshot
   │    │      → "scheme://host:port" overrides c.Addresses
@@ -296,7 +298,7 @@ discriminator). There are no observability keys — observation is unconditional
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `driver` | string | `?` | Names the `Driver` bean that assembles the client; `?` injects the single Driver bean by type. | Naming a missing bean → startup error. |
+| `driver` | string | — | Names the `Driver` bean that assembles the client. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Naming a missing bean → startup error. Several `Driver` beans and the key left empty → startup ambiguity error (`found 2 beans for tag "" and type ...`). |
 | `addresses` | list | — | Node URLs, e.g. `http://127.0.0.1:9200` (comma-separated), selected by a static pool with per-round failover exclusion. One of `addresses`/`cloud-id`/`service-name` is required. When `service-name` is set its resolved snapshot replaces this list; when `cloud-id` is set this list is ignored (client-side precedence). | None of the three set → boot error "one of addresses, cloud-id or service-name is required"; wrong address → error on first use (or boot error "failed to reach elasticsearch cluster" when `ping=true`). |
 | `service-name` | string | — | Route through a registered discovery backend: resolved at boot to seed the client and fail fast, then every retry round picks a live endpoint from the governed loadbalance chain; overrides `addresses`. Ignored in mesh mode. ⚠ Pairs with `scheme`/`discovery`/`discovery-scheme`. | Service has no endpoints at boot → boot error `discovery %q returned no endpoints`; a registry read failure at runtime keeps the last good endpoint set. |
 | `scheme` | string | — | Narrows discovery to endpoints of one transport scheme. Only consulted when `service-name` is set. | — |

@@ -93,11 +93,11 @@ func (c *BookController) List(w http.ResponseWriter, r *http.Request) {
 }
 
 func init() {
-	gs.Provide(NewMemoryBookDao).Export(gs.As[BookRepository]())
+	gs.Provide(NewMemoryBookDao).As[BookRepository]()
 	gs.Provide(NewBookService)
-	gs.Provide(&StartupCheckRunner{}).Export(gs.As[gs.Runner]())
+	gs.Provide(&StartupCheckRunner{}).As[gs.Runner]()
 	gs.Provide(&BookStatsJob{})
-	gs.Provide(&JobRunner{}).Export(gs.As[gs.Runner]())
+	gs.Provide(&JobRunner{}).As[gs.Runner]()
 	gs.Provide(&BookController{})
 	gs.Provide(func(c *BookController) *gs.HttpServeMux {
 		mux := http.NewServeMux()

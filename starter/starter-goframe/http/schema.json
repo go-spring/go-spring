@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "addr": {
+      "description": "Listen address. Required: the server bean exists only when it is set.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "driver": {
+      "default": "",
+      "description": "Driver names the [Driver] bean that assembles this instance, selected by bean name. Empty means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own (then name the one to use). Naming a bean that does not exist fails construction.",
+      "type": "string"
+    },
+    "name": {
+      "default": "goframe",
+      "description": "Server name, unique among the goframe HTTP servers in the process: goframe keeps its *ghttp.Server instances in a named registry, so two instances sharing a name are the same server.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "addr"
+  ],
+  "title": "spring.goframe-http",
+  "type": "object"
+}

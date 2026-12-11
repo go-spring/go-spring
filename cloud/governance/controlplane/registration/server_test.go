@@ -117,9 +117,9 @@ func init() {
 	// slice collection the Server bean autowires is exactly the mechanism under
 	// test (one bean per configured center, across backends).
 	gs.Provide(func() *fakeRegistry { return regA }).
-		Name("fake-a").Export(gs.As[discovery.Registry]())
+		Name("fake-a").As[discovery.Registry]()
 	gs.Provide(func() *fakeRegistry { return regB }).
-		Name("fake-b").Export(gs.As[discovery.Registry]())
+		Name("fake-b").As[discovery.Registry]()
 }
 
 // waitFor polls cond until it holds or the deadline passes.
@@ -143,13 +143,13 @@ func TestServerLifecycle(t *testing.T) {
 	regB.reset()
 
 	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.discovery.service-name", "orders")
-		app.Property("spring.discovery.addr", "10.0.0.5:8080")
+		app.Property("spring.registration.service-name", "orders")
+		app.Property("spring.registration.addr", "10.0.0.5:8080")
 	}).RunTest(t, func(s *struct {
 		Server *Server `autowire:"discoveryServer"`
 	}) {
 		if s.Server == nil {
-			t.Fatal("discoveryServer bean must exist when ${spring.discovery.service-name} is set")
+			t.Fatal("discoveryServer bean must exist when ${spring.registration.service-name} is set")
 		}
 		if len(s.Server.Registries) != 2 {
 			t.Fatalf("the server must collect every discovery bean, want 2 got %d", len(s.Server.Registries))
@@ -171,7 +171,7 @@ func TestServerLifecycle(t *testing.T) {
 }
 
 // TestServerNotTriggeredWithoutServiceName pins the OnProperty guard: with no
-// ${spring.discovery.service-name} the server bean does not exist — pure
+// ${spring.registration.service-name} the server bean does not exist — pure
 // consumers register nothing anywhere, and the discovery beans simply sit
 // uninstantiated.
 func TestServerNotTriggeredWithoutServiceName(t *testing.T) {
@@ -181,7 +181,7 @@ func TestServerNotTriggeredWithoutServiceName(t *testing.T) {
 		Server *Server `autowire:"discoveryServer"`
 	}) {
 		if s.Server != nil {
-			t.Fatal("discoveryServer must not exist without ${spring.discovery.service-name}")
+			t.Fatal("discoveryServer must not exist without ${spring.registration.service-name}")
 		}
 	})
 	if regA.has("register") {

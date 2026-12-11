@@ -1,7 +1,7 @@
 # starter-webhook Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
-against the starter source (`starter.go`, `config.go`, `payload.go`, `observe.go`,
+against the starter source (`starter.go`, `config.go`, `payload.go`,
 `webhook_test.go`) and the self-contained [example/](example/) (spins its own local HTTP
 receiver; smoke-verified with `go run .`, no docker). **This starter IS the component** —
 payload formats and signing for generic/DingTalk/Feishu/WeCom/Slack are implemented here;
@@ -79,7 +79,7 @@ type Service struct {
 }
 
 func init() {
-    gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+    gs.Provide(&Service{}).As[gs.Rooter]()
 }
 
 // Fire delivers one alert. Send builds the channel payload, signs it, declares

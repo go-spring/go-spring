@@ -60,7 +60,7 @@ type JobDefinition interface {
 //
 //	gs.Provide(func() (batch.JobDefinition, error) {
 //	    return batch.NewJob("reconcile", reconcileStep)
-//	}).Name("reconcile").Export(gs.As[batch.JobDefinition]())
+//	}).Name("reconcile").As[batch.JobDefinition]()
 //
 // Prefer [Provide], which does exactly that in one call.
 func NewJob(name string, steps ...batch.Step) (JobDefinition, error) {
@@ -86,7 +86,7 @@ func Provide(name string, steps ...batch.Step) {
 		return newJob(name, steps, obs)
 	}).
 		Name(name).
-		Export(gs.As[JobDefinition]())
+		As[JobDefinition]()
 }
 
 // NewJobWithObserver is [NewJob] with an explicit observability adapter.

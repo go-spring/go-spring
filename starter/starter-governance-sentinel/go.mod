@@ -1,6 +1,6 @@
 module go-spring.org/starter-governance-sentinel
 
-go 1.26.1
+go 1.27
 
 require github.com/alibaba/sentinel-golang v1.0.4
 

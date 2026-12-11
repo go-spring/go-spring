@@ -15,17 +15,17 @@
  */
 
 // Package StarterDiscoveryZookeeper adapts ZooKeeper as a service registry.
-// Each ${spring.discovery.zookeeper.<name>} block becomes ONE backend bean
+// Each ${spring.discovery.<name>} entry becomes ONE backend bean
 // named "zookeeper.<name>" serving both sides of the naming idiom: the write
 // side (a discovery.Registry collected by the discovery registration core, which
 // registers this instance once the app is ready and deregisters it on
 // shutdown) and the read side (a discovery.Discovery consumers cite by the
-// bean's name). Blank-import the package and configure one block per
+// bean's name). Blank-import the package and configure one entry per
 // ensemble:
 //
-//	spring.discovery.zookeeper.main.servers=127.0.0.1:2181
-//	spring.discovery.service-name=orders
-//	spring.discovery.addr=10.0.0.5:8080
+//	spring.discovery.main.servers=127.0.0.1:2181
+//	spring.registration.service-name=orders
+//	spring.registration.addr=10.0.0.5:8080
 //
 // It exists for VM / bare-metal / hybrid deployments where the platform does
 // not register instances for you. In pure Kubernetes the platform already
@@ -64,26 +64,30 @@ func init() {
 	// Component declares what this starter contributes.
 	starter.Component("discovery-zookeeper",
 		starter.Kind("discovery"),
-		starter.Claims("${spring.discovery.zookeeper}", ""),
+		starter.Claims("${spring.discovery}", "zookeeper"),
 		starter.Config[ZookeeperConfig](),
 	)
-	// One NAMED bean per block under ${spring.discovery.zookeeper.<name>}: the
-	// bean name "zookeeper.<name>" is the label a client starter cites to pick
-	// this backend for discovery, and the discovery registration core collects the
-	// same bean (as a discovery.Registry) into the single publication
-	// lifecycle. Blocks across backends never collide (the name carries the
-	// backend type); a duplicate name within one backend fails loudly in the
-	// container.
-	gs.Module(gs.OnProperty("spring.discovery.zookeeper"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.discovery.zookeeper}", func(name string, c ZookeeperConfig) error {
+	// One NAMED bean per spring.discovery.<name>.backend=zookeeper entry.
+	// conf.BindByBackend binds only the entries whose `backend` is zookeeper, so
+	// another backend's entry is never validated against this schema; one name
+	// is one entry, so names cannot collide across backends. The bean is named
+	// by the instance alone, the label a client starter cites to pick this
+	// backend, and the discovery registration core collects the same bean (as
+	// a discovery.Registry) into the single publication lifecycle.
+	gs.Module(gs.OnProperty("spring.discovery"), func(r gs.BeanProvider, p flatten.Storage) error {
+		claimed, err := conf.BindByBackend[ZookeeperConfig](p, "${spring.discovery}", "zookeeper")
+		if err != nil {
+			return err
+		}
+		for name, c := range claimed {
 			if !c.Enabled {
-				return nil
+				continue
 			}
 			r.Provide(newZkBackend,
 				gs.IndexArg(0, gs.ValueArg(c)),
 				gs.IndexArg(1, gs.ValueArg(name)),
-			).Name("zookeeper."+name).
-				Export(gs.As[discovery.Discovery](), gs.As[discovery.Registry]()).
+			).Name(name).
+				As[discovery.Discovery]().As[discovery.Registry]().
 				Destroy((*zkBackend).Close).Caller(1)
 
 			// Contribute a health indicator for this ensemble unless the user
@@ -92,10 +96,10 @@ func init() {
 			if c.Health {
 				r.Provide(func(b *zkBackend) *health.Indicator {
 					return &health.Indicator{Name: "discovery-zookeeper:" + name, Probe: b.probe}
-				}, gs.TagArg("zookeeper."+name)).Name("discovery-zookeeper:" + name)
+				}, gs.TagArg(name)).Name("discovery-zookeeper:" + name)
 			}
-			return nil
-		})
+		}
+		return nil
 	})
 }
 
@@ -109,25 +113,25 @@ var (
 )
 
 // zkBackend is ONE configured discovery center: the
-// ${spring.discovery.zookeeper.<name>} block made a bean. It owns the single
+// ${spring.discovery.<name>} entry made a bean. It owns the single
 // ZooKeeper session for that ensemble (probed at construction, closed by the
 // bean destructor) and serves both halves of the naming idiom through it: the
 // write side (a discovery.Registry collected by the discovery registration core)
 // and the read side (a discovery.Discovery consumers cite by the bean's name
 // "zookeeper.<name>"; lazy, so an app that never cites it pays nothing for
-// the read half). Both sides share the block's base-path, so read and write
+// the read half). Both sides share the entry's base-path, so read and write
 // can never diverge.
 type zkBackend struct {
 	reg  *zkRegistry
 	disc *zkDiscovery
 
-	// obs and regObs are this block's two observability layers: the read-side
+	// obs and regObs are this entry's two observability layers: the read-side
 	// sync observer (data plane) and the registration observer (control plane).
 	// They are independent by design and both are closed by the bean destructor.
 	obs    discovery.Observer
 	regObs registration.Observer
 
-	// conn is the session this block created and owns. The registry and the
+	// conn is the session this entry created and owns. The registry and the
 	// discovery watchers both read through it; nothing else in the process
 	// holds it, so Close is what releases it.
 	conn *zk.Conn
@@ -135,7 +139,7 @@ type zkBackend struct {
 
 // newZkBackend builds the session (probing the ensemble when Ping is set) and
 // both halves. The probe is the fail-fast: a misconfigured or unreachable
-// ensemble fails startup here, once per block; with Ping off (the default)
+// ensemble fails startup here, once per entry; with Ping off (the default)
 // construction skips it.
 func newZkBackend(c ZookeeperConfig, name string, discFactory discovery.ObserverFactory, regFactory registration.ObserverFactory) (*zkBackend, error) {
 	if discFactory == nil {
@@ -173,7 +177,7 @@ func newZkBackend(c ZookeeperConfig, name string, discFactory discovery.Observer
 	}, nil
 }
 
-// Close releases the block's session. It is the bean destructor. The background
+// Close releases the entry's session. It is the bean destructor. The background
 // loops are stopped first, so they retire on their own signal instead of
 // racing the session close — the discovery watchers in particular cannot infer
 // shutdown from a connection error, which is indistinguishable from a
@@ -185,7 +189,7 @@ func (b *zkBackend) Close() error {
 	b.reg.Close()
 	b.disc.Close()
 	b.conn.Close()
-	// Drop this block's gauge callbacks with it: the block owns them, so nothing
+	// Drop this entry's gauge callbacks with it: the entry owns them, so nothing
 	// of it may keep reporting after it is gone.
 	_ = b.obs.Close()
 	_ = b.regObs.Close()
@@ -214,7 +218,7 @@ func (b *zkBackend) Resolve(ctx context.Context, name string) ([]discovery.Endpo
 	return b.disc.Resolve(ctx, name)
 }
 
-// probe reports this ensemble's health for the block's health.Indicator: one
+// probe reports this ensemble's health for the entry's health.Indicator: one
 // Exists call, the same check the startup probe runs, repeated on demand.
 func (b *zkBackend) probe(ctx context.Context) error {
 	if _, _, err := b.reg.conn.Exists("/"); err != nil {
@@ -224,7 +228,7 @@ func (b *zkBackend) probe(ctx context.Context) error {
 }
 
 // connectZookeeper dials the ensemble for c, applies digest auth when set, and
-// when Ping is set probes it (an Exists call blocks until the session connects)
+// when Ping is set probes it (an Exists call entries until the session connects)
 // so an unreachable ensemble fails startup rather than surfacing on the first
 // operation.
 func connectZookeeper(c ZookeeperConfig) (*zk.Conn, error) {
@@ -243,7 +247,7 @@ func connectZookeeper(c ZookeeperConfig) (*zk.Conn, error) {
 		}
 	}
 	if c.Ping {
-		// Fail-fast probe: an Exists call blocks until the session connects (or
+		// Fail-fast probe: an Exists call entries until the session connects (or
 		// the session timeout elapses), so an unreachable ensemble surfaces at
 		// boot.
 		if _, _, err := conn.Exists("/"); err != nil {

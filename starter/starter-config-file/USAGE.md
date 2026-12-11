@@ -87,8 +87,8 @@ type AppSettings struct {
 func init() {
     // Export as gs.Rooter so the container creates these beans eagerly
     // (unexported Provide beans without injection sites are pruned in prod).
-    gs.Provide(&DbConfig{}).Export(gs.As[gs.Rooter]())
-    gs.Provide(&AppSettings{}).Export(gs.As[gs.Rooter]())
+    gs.Provide(&DbConfig{}).As[gs.Rooter]()
+    gs.Provide(&AppSettings{}).As[gs.Rooter]()
 }
 ```
 

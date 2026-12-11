@@ -54,8 +54,9 @@ topic 即队列名，经默认交换机发送；每个 topic 懒加载一个 cha
 * **多实例**：`spring.messaging.publisher` 下的每个条目都是独立配置的 bean，
   按名注入即可访问不同 broker 或虚拟主机。
 * **自定义驱动**：提供实现 `StarterRabbitMQProducer.Driver` 的 bean 即可接管
-  producer 连接装配（`common.Dial` 是共享辅助函数）。只有不存在该 bean 时才会
-  注册内置的 `DefaultDriver`。
+  producer 连接装配（`common.Dial` 是共享辅助函数）。内置 `DefaultDriver` 无条件注册；条目通过 `driver` key 按名选它或公司
+  bean（留空 = 容器中唯一的 `Driver` bean；应用自己注册了 `Driver` 后留空
+  即报错，须在 `driver` 里写明用哪个）。
 * **链定制**：`(*Publisher).SetPublishWrapper` 在构建期给发布链加一层。
 * **健康检查**：除非 `health=false`，每个实例注册一个就绪/启动探针
   （探针 = `(*Publisher).Ping`）。

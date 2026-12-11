@@ -322,6 +322,5 @@ All extensions must be registered during `init()`:
   `default` bucket or an `instances` level; an entry is configured in full, and
   the bean is the plain `<name>`. The invariant still holds: a user-chosen name
   never shares a level with a framework key — the family level holds only
-  instance entries. Families whose children are framework-named
-  (`spring.discovery.<backend>.<name>`) and single-instance families
-  (`spring.http.server`) keep their keys directly under the prefix.
+  instance entries. Single-instance families (`spring.http.server`) keep their
+  keys directly under the prefix.

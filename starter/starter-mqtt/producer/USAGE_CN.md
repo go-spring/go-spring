@@ -17,10 +17,10 @@ import _ "go-spring.org/starter-mqtt/producer"
   └─ gs.Module(OnProperty("spring.messaging.publisher")) 触发
         └─ conf.BindByBackend("${spring.messaging.publisher}", "mqtt")
               └─ Provide(newPublisher, IndexArg name/config/driver).Name(name)
-                   .Destroy((*Publisher).Close).Export(As[messaging.Publisher]())
+                   .Destroy((*Publisher).Close).As[messaging.Publisher]()
 
 newPublisher
-  1. 可选 Driver bean —— 不存在则用内置 DefaultDriver
+  1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
   2. d.CreatePublisher → common.Dial：broker URL、MQTT 5 选项（client id、
      凭据、clean start、keep-alive、connect timeout、TLS）、连接生命周期
      日志/计数桥；ping=true 时按 ping-timeout 有界等待首次连接
@@ -59,7 +59,7 @@ publish/consume 时暴露。
 | 键 | 类型 | 默认值 | 行为 |
 |---|---|---|---|
 | `backend` | string | — | **必填**，必须为 `mqtt`。 |
-| `driver` | string | `?` | 可选：本条目使用的 Driver bean 名；`?` = 按类型注入唯一 Driver bean（公司 bean 或 `DefaultDriver`）。 |
+| `driver` | string | "" | 本条目使用的 Driver bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 |
 | `broker` | string | — | **必填**；如 `tcp://host:1883`，MQTTS 用 `ssl://`。 |
 | `client-id` | string | "" | 呈现给 broker 的 client id；空则库自动生成。**每条活跃连接必须唯一。** |
 | `username` / `password` | string | "" | broker 认证。 |

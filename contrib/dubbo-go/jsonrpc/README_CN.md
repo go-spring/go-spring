@@ -5,9 +5,9 @@
 一个使用 **JSON-RPC 2.0 协议** —— HTTP/1.1 传输 + **JSON** 负载 —— 的
 [Dubbo-go](https://dubbo.apache.org/zh-cn/overview/mannual/golang-sdk/)
 `GreetService` 示例,并通过可复用的 **starter-dubbo** 库以 Go-Spring 的方式装配:
-由它提供 `gs.Server` 适配器,`gs.Run()` 驱动生命周期;provider 用
-`StarterDubbo.NewServer` 构建 server,把服务注册与注册中心 / metrics / tracing
-作为 dubbo-go 原生 option 传入,而不是配置属性。
+它为每个配置的实例注册一个 `gs.Server` bean,`gs.Run()` 驱动生命周期;provider
+提供 `Driver` bean,在 `CreateServer` 里注册服务,并把注册中心 / metrics / tracing
+作为 dubbo-go 原生 instance option 追加,而不是配置属性。
 
 与 [`../triple`](../triple) 中的 Triple 版本不同:JSON-RPC 协议在 dubbo-go v3
 里**没有 protobuf IDL,也没有代码生成器** —— 服务就是纯 Go 结构体,注册时通过
@@ -43,7 +43,7 @@ provider 的 host:port,而是从同一 etcd 解析出可用地址再发起调用
 contrib/dubbo-go/jsonrpc/
 ├── idl/greet.go             # 「IDL」:接口名与方法名常量
 ├── idl/gen-code.sh          # no-op —— JSON-RPC 无 IDL codegen
-├── provider/handler.go      # GreetProvider + NewServer:starter-dubbo server + 原生 registry/metrics/tracing option
+├── provider/handler.go      # GreetProvider + Driver bean:starter-dubbo server + 原生 registry/metrics/tracing option
 ├── provider/main.go         # gs.Run(),长驻并注册到 etcd
 ├── provider/conf/app.properties  # provider 配置(server 角色 + 注册中心 + 可观测,metrics :9090)
 ├── consumer/main.go         # 自建 dubbo-go client,通过 etcd 发现 provider,调用并断言后退出
@@ -81,9 +81,10 @@ contrib/dubbo-go/jsonrpc/
 spring.http.server.enabled=false
 
 # 配置了地址 dubbo server 才会启动;协议默认 tri,这里因示例所用协议而显式写出。
-spring.dubbo.server.addr=127.0.0.1:20002
-spring.dubbo.server.name=jsonrpc-demo
-spring.dubbo.server.protocol=jsonrpc
+spring.dubbo.api.driver=providerDriver
+spring.dubbo.api.addr=127.0.0.1:20002
+spring.dubbo.api.name=jsonrpc-demo
+spring.dubbo.api.protocol=jsonrpc
 ```
 
 其余全是代码里的 dubbo-go 原生 option,不是配置属性:注册中心
@@ -189,8 +190,8 @@ collector;Jaeger 存下并在 `:16686` UI 以服务 `jsonrpc-demo` 展示。
 `filename` 标签,再把批次**推**给 Loki 的 `:3100` HTTP API。Loki 只索引标签;
 JSON 正文通过手动步骤里展示的标签选择器可查。
 
-没有任何应用代码直接碰 Prometheus、OTel 或 Loki:metrics 与 tracing 是 `NewServer` /
-`NewConsumer` 里的 dubbo-go instance option,
+没有任何应用代码直接碰 Prometheus、OTel 或 Loki:metrics 与 tracing 是 dubbo-go instance option
+(provider 的 `Driver` 追加,consumer 的 `NewConsumer` 传入),
 
 ```go
 dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),

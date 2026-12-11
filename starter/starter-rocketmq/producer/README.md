@@ -62,7 +62,9 @@ metrics and access log. W3C trace context rides the message user properties.
 * **Custom driver**: provide a bean implementing
   `StarterRocketMQProducer.Driver` to take over producer assembly
   (`DefaultDriver.DialProducer` is the shared base). The bundled `DefaultDriver`
-  is registered only when no such bean exists.
+  is registered unconditionally; an entry picks it or a company bean by name
+  via its `driver` key (empty = the single `Driver` bean; once the application
+  registers its own, an empty key is an error — name the bean in `driver`).
 * **Chain customization**: `(*Publisher).SetPublishWrapper` installs a layer
   over the publish chain at build time.
 * **Health**: each instance registers a readiness/startup indicator (probe =

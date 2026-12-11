@@ -1,6 +1,6 @@
 module go-spring.org/starter-milvus/example
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/milvus-io/milvus-sdk-go/v2 v2.4.2

@@ -1,6 +1,6 @@
 module go-spring.org/starter-casbin/example
 
-go 1.26.1
+go 1.27
 
 require github.com/casbin/casbin/v2 v2.135.0
 

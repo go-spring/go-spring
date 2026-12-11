@@ -1,11 +1,13 @@
 # starter-hertz 示例
 
-应用自己导出 server，并通过传给 `StarterHertz.NewServer` 的 `RouterRegister` 挂载路由。
+一个配置实例，由 `driver` 键指定的 `Driver` bean 装配。starter 不挂路由，路由由 driver 挂：
+`apiDriver` 在标准装配上追加路由，挂在 `Server.Hertz()` 上。
 
 ## 功能
 
-- **路由**：`/echo/:name` 路径参数 + JSON 响应
-- **路由**：`/greet` 查询参数 + JSON 响应
+- **实例**：`spring.hertz.api` 在 :8003
+- **Driver（追加）**：`apiDriver` 嵌入 `DefaultDriver`，在 `Server.Hertz()` 上挂路由
+- **路由**：`/echo/:name` 路径参数 + JSON 响应，`/greet` 查询参数 + JSON 响应
 - **中间件**：应用自己的 `X-App` 响应头
 
 ## 手动验证
@@ -23,12 +25,9 @@ curl http://localhost:8003/echo/hertz
 
 curl 'http://localhost:8003/greet?name=world'
 # -> {"message":"Hi, world"}
-
-curl -v http://localhost:8003/echo/hertz 2>&1 | grep -i x-app
-# -> X-App: go-spring
 ```
 
-验证完后 Ctrl+C 停止服务。
+验证完成后按 Ctrl+C 停止服务。
 
 ## 冒烟测试
 
@@ -36,4 +35,4 @@ curl -v http://localhost:8003/echo/hertz 2>&1 | grep -i x-app
 ./check.sh
 ```
 
-`check.sh` 运行示例并等待自检完成，退出码 0 表示通过。
+`check.sh` 运行示例并等待自测完成；退出码 0 表示通过。

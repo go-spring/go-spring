@@ -15,13 +15,13 @@
  */
 
 // Command example wires starter-discovery-consul into a Go-Spring application:
-// blank-importing the starter plus a ${spring.discovery.consul.main} block
-// creates the backend bean "consul.main"; ${spring.discovery.service-name} then
+// blank-importing the starter plus a spring.discovery.main.backend=consul entry
+// creates the backend bean "main"; ${spring.registration.service-name} then
 // registers this instance into Consul once the app is ready and deregisters it
 // on shutdown (through the discovery registration core), while the same bean serves
 // as the consumer-side discovery backend, which the
 // verify loop uses to resolve this process's own registration back — proving
-// the register→discover loop end to end on one config block.
+// the register→discover loop end to end on one config entry.
 //
 // It needs a reachable Consul agent at the configured address; check.sh starts
 // one in Docker.
@@ -44,7 +44,7 @@ import (
 )
 
 func main() {
-	verifyBean := gs.Provide(NewVerifyRunner).Export(gs.As[gs.Rooter]())
+	verifyBean := gs.Provide(NewVerifyRunner).As[gs.Rooter]()
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)
 		verifyBean.Interface().(*VerifyRunner).verify(context.Background())
@@ -52,11 +52,11 @@ func main() {
 }
 
 // VerifyRunner resolves this process's own registration back through the
-// discovery backend derived from the ${spring.discovery.consul.main} block.
+// discovery backend derived from the ${spring.discovery.main} entry.
 type VerifyRunner struct {
-	// backend is the backend bean named "consul.main" — the named block it was
+	// backend is the backend bean named "main" — the entry it was
 	// configured from.
-	backend discovery.Discovery `autowire:"consul.main"`
+	backend discovery.Discovery `autowire:"main"`
 }
 
 // NewVerifyRunner builds the verify runner.
@@ -68,7 +68,7 @@ func NewVerifyRunner() *VerifyRunner { return &VerifyRunner{} }
 func (v *VerifyRunner) verify(ctx context.Context) {
 	d := v.backend
 	if d == nil {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("discovery backend %q not wired", "consul.main"), "discovery backend", log.String("value", "consul.main"))
+		log.Error(ctx, log.TagAppDef, fmt.Errorf("discovery backend %q not wired", "main"), "discovery backend", log.String("value", "main"))
 		return
 	}
 	var eps []discovery.Endpoint

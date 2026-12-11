@@ -1,0 +1,38 @@
+# Consul, the provider instances and the consumer share one network: the
+# address a provider registers must be reachable both by Consul's health check
+# and by the caller. With the providers on the host and Consul in a
+# container, 127.0.0.1 is not — so everything runs here.
+#
+# BIN_DIR is exported by check.sh: the directory holding the Linux binaries.
+services:
+  consul:
+    image: hashicorp/consul:1.21.5
+    container_name: starter-trpc-naming-consul
+    ports:
+      - "127.0.0.1:8500:8500"
+    command: agent -dev -client=0.0.0.0
+
+  provider-a: &provider
+    image: hashicorp/consul:1.21.5
+    environment: &consul_addr
+      CONSUL_ADDR: consul:8500
+    working_dir: /src/provider
+    volumes:
+      - .:/src:ro
+      - ${BIN_DIR:?set BIN_DIR}:/app:ro
+    command: sh -c 'PROVIDER_IP=$$(hostname -i) PROVIDER_INSTANCE=a PROVIDER_PORT=8101 /app/provider'
+    depends_on: [consul]
+
+  provider-b:
+    <<: *provider
+    command: sh -c 'PROVIDER_IP=$$(hostname -i) PROVIDER_INSTANCE=b PROVIDER_PORT=8102 /app/provider'
+
+  consumer:
+    image: hashicorp/consul:1.21.5
+    environment: *consul_addr
+    working_dir: /src/consumer
+    volumes:
+      - .:/src:ro
+      - ${BIN_DIR:?set BIN_DIR}:/app:ro
+    command: /app/consumer
+    depends_on: [consul]

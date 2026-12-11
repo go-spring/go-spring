@@ -17,7 +17,7 @@
 // This file is the CONSUMER half of Consul service discovery: the
 // cloud/discovery Discovery backend serving snapshots of the instances the
 // registry (registry.go) publishes. It is derived from the
-// ${spring.discovery.consul} center (starter.go) under the fixed label "consul"
+// ${spring.discovery} center (starter.go) under the fixed label "consul"
 // — there is no separate discovery config block. Freshness is internal: each
 // resolved service gets a background Consul blocking query (index-based long
 // poll) that keeps the cached snapshot current, so Resolve is a cheap read

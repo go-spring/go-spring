@@ -31,7 +31,7 @@ import (
 )
 
 // d is the discovery backend bean a starter injected (named after its config
-// label, e.g. the "etcd.main" backend derived from ${spring.discovery.etcd.main}).
+// label, e.g. the "main" backend derived from ${spring.discovery.main}).
 // Construct it only when client-side discovery applies — a service name is
 // configured and the runtime is not in mesh mode (Runtime.UsesDiscovery).
 load, err := discovery.NewResolver(ctx, d, "orders-redis", "")
@@ -60,8 +60,8 @@ type Discovery interface {
   the fixed scheme and `FilterByMetadata` applies the dynamic selector; a
   caller taking a bare snapshot applies them itself.
 - Backends are NAMED BEANS in the IoC container (each discovery starter derives
-  one from its `${spring.discovery.<backend>.<name>}` block named
-  "<backend>.<name>", e.g. "etcd.main"); a client
+  one from its `${spring.discovery.<name>}` block named
+  "<name>", e.g. "main"); a client
   cites the label in its config and the starter injects the bean by that name.
   The container is the discovery directory — duplicate labels and typos fail
   loudly at wiring time.
@@ -209,36 +209,41 @@ independent and each optionally present on its own:
 
 | part | answers | keys | who sets it |
 |------|---------|------|-------------|
-| ① instance identity | who am I | `${spring.discovery}.*` | providers only |
-| ② discovery centers | where to register / discover | `${spring.discovery.<backend>.<name>}.*` | providers and/or consumers |
+| ① instance identity | who am I | `${spring.registration}.*` | providers only |
+| ② discovery centers | where to register / discover | `${spring.discovery.<name>.*` (`backend=<impl>`) | providers and/or consumers |
 | ③ citation | which center a consumer uses | each client starter's own config | consumers only |
 
-**① Instance identity** — `${spring.discovery}.*`: ONE set of fields shared by
+**① Instance identity** — `${spring.registration}.*`: ONE set of fields shared by
 every center. `service-name` is the registration intent signal: **set = publish
 this process; unset = pure consumer** (registers nothing anywhere).
 
 ```properties
-spring.discovery.service-name=orders
-spring.discovery.addr=10.0.0.5:8080      # required when registering
-# spring.discovery.id=                   # optional, derived when empty
-# spring.discovery.weight=100            # 0 = drained; negative normalized to 1
-# spring.discovery.version=              # app version, consumers may canary on it
-# spring.discovery.zone=                 # availability zone, consumers may prefer same-zone
-# spring.discovery.scheme=               # transport hint (tcp/tls/http/https)
-# spring.discovery.metadata.zone=cn-north
+spring.registration.service-name=orders
+spring.registration.addr=10.0.0.5:8080      # required when registering
+# spring.registration.id=                   # optional, derived when empty
+# spring.registration.weight=100            # 0 = drained; negative normalized to 1
+# spring.registration.version=              # app version, consumers may canary on it
+# spring.registration.zone=                 # availability zone, consumers may prefer same-zone
+# spring.registration.scheme=               # transport hint (tcp/tls/http/https)
+# spring.registration.metadata.zone=cn-north
 ```
 
-**② Discovery centers** — one NAMED block per center: any number of blocks, any
-mix of backends (etcd + zookeeper in one process is fine). Each block is a bean
-named `<backend>.<name>` serving **both halves**: the write side collected by
+**② Discovery centers** — a capability table, one entry per center:
+`spring.discovery.<name>.backend=<impl>` picks the implementation; any number of
+entries, any mix of backends (etcd + zookeeper in one process is fine). Each
+entry is a bean
+named `<name>` serving **both halves**: the write side collected by
 `registration.Server` as a `registration.Registry`, and the read side cited by
 consumers as a `Discovery` backend. Each backend's full key set lives in its
 starter's README/USAGE.
 
 ```properties
-spring.discovery.etcd.main.endpoints=10.0.0.1:2379
-spring.discovery.etcd.dr.endpoints=10.9.0.1:2379      # dual registration
-spring.discovery.zookeeper.bz.servers=10.1.0.1:2181   # mixed backends
+spring.discovery.main.backend=etcd
+spring.discovery.main.endpoints=10.0.0.1:2379
+spring.discovery.dr.backend=etcd
+spring.discovery.dr.endpoints=10.9.0.1:2379      # dual registration
+spring.discovery.bz.backend=zookeeper
+spring.discovery.bz.servers=10.1.0.1:2181   # mixed backends
 ```
 
 **③ Citation** — consumers name a center by its bean name, written in each
@@ -247,8 +252,8 @@ the backend never knows who cites it.
 
 ```properties
 spring.http-client.users.service-name=users
-spring.http-client.users.discovery=etcd.main    # bean name "<backend>.<name>"
-spring.http-client.default.discovery=etcd.main           # family default
+spring.http-client.users.discovery=main    # bean name "<name>"
+spring.http-client.default.discovery=main           # family default
 ```
 
 How the three relate:
@@ -356,48 +361,53 @@ func (m *Manager) Names() []string
 
 ## Registry family configuration (v2 — the old single-block scheme is dead)
 
-- The namespace is **`spring.discovery.*`** (NOT `spring.registry.*` — the
-  latter has zero hits in code). Blocks are
-  `spring.discovery.<backend>.<name>.*`, and there is **no default block**
-  (consistent with the client starter's multi-instance convention; a default
-  block at the same level as named blocks is undecidable because scalar/subtree
-  cannot be told apart). (2026-09-09)
-- One block, one backend bean named `<backend>.<name>`, the **same bean
+- The namespace is **`spring.discovery.*`**, a capability table shaped like
+  `spring.lock` / `spring.gorm`: one entry per center,
+  `spring.discovery.<name>.backend=<impl>`, each backend starter claiming its
+  own entries with `conf.BindByBackend`. There is **no default block**.
+  The instance identity is NOT in this table — it lives under
+  **`spring.registration.*`** (`service-name`, `addr`, `weight`, ...), because
+  every direct child of `spring.discovery` is read as a center entry. (changed
+  2026-12-09; before that the table was `spring.discovery.<impl>.<name>` and
+  the identity sat beside it, with no `backend` field.)
+- One entry, one backend bean named `<name>`, the **same bean
   implementing both `registration.Registry` and `discovery.Discovery`** (one bean,
   two Exports); connection / liveness / key-prefix or namespace have a single
   source.
 - `discoveryServer` is the one `gs.Server`, injecting
   `Registries []registration.Registry  autowire:"?"` to collect **every** registrar
   across backends: register all when ready / deregister all on PreStop /
-  broadcast `UpdateWeight`; it binds the global `${spring.discovery}` identity
+  broadcast `UpdateWeight`; it binds the `${spring.registration}` identity
   (`service-name` being the registration-intent signal). Backend starters
   `import _` transitively; Go package-init dedup guarantees a single `Server` —
   do **not** use `OnMissingBean` to negotiate.
-- A client cites a center with `discovery=etcd.main`: the key is `discovery`,
-  the value is the backend bean name (prefixed with the backend type, so it never
-  collides across backends). Client side each entry names its own backend:
-  `spring.redis.<name>.discovery=etcd.main`.
+- A client cites a center with `discovery=main`: the key is `discovery`,
+  the value is the backend bean name — the bare instance name, with no backend
+  prefix (one name is one entry, so names cannot collide across backends).
+  Client side each entry names its own backend:
+  `spring.redis.<name>.discovery=main`.
 - Server side defaults to writing everywhere: several blocks + a `service-name`
   = Dubbo-style full dual registration; a pure consumer = blocks with no
   `service-name`.
-- Value dispatch (`type=` as a string) is rejected — it needs a global registry
-  plus activation negotiation and late binding, contradicting "the type is in
-  the key" and "the container only assembles".
+- The backend is a VALUE of the entry (`backend=<impl>`), selected by
+  `BindByBackend`; no global type registry or activation negotiation — each
+  starter scans the table and binds only its own entries, and the container
+  only assembles.
 - Registration shape: each backend builds one shared client bean (with a
   startup probe); both the registrar `Server` and the discovery-side backend
   derive from it; the discovery-side bean is derived from the center
   automatically (default name = backend name), so a dual-role app configures the
   cluster once and reads and writes under the same prefix/scope without drift.
-- New backends copy the four existing shapes (`BindEach(p, "${spring.discovery.<backend>}", …)`
+- New backends copy the four existing shapes (`BindByBackend(p, "${spring.discovery}", "<impl>")`
   + `OnProperty` prefix + double Export + import the core); registrars need no
   name (interface collection); multiple clusters = multiple blocks.
-- `k8s` is in the backend family — config `spring.discovery.k8s.<name>`, bean
-  `k8s.<name>`, client `discovery: k8s.<name>` — but the **directory name stays
+- `k8s` is in the backend family — config `spring.discovery.<name>` with
+  `backend=k8s`, bean `<name>`, client `discovery: <name>` — but the **directory name stays
   `starter-discovery-k8s`** (it was not renamed to `starter-registry-*`). Naming
   uniformity beats the "registry implies a write side" argument: backends with no
   registrar are still in the family, documented as discovery-only.
 - **Discovery-only member marker:** it does not import the registry core, offers
-  no `registration.Registry`, and reads neither `${spring.discovery.service-name}`
+  no `registration.Registry`, and reads neither `${spring.registration.service-name}`
   nor `.addr`. That exception is registered in three places (don't flag it as a
   misconfiguration): `scripts/check-observability.sh`'s `NO_REGISTRAR="k8s"` and
   `starter/DESIGN{,_CN}.md` §3/§4. A discovery-only backend still reports the

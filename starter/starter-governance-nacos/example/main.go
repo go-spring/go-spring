@@ -74,7 +74,7 @@ func main() {
 	_ = os.Unsetenv("TERM")
 	_ = os.Unsetenv("TERM_SESSION_ID")
 
-	demoBean := gs.Provide(&demo{}).Export(gs.As[gs.Rooter]())
+	demoBean := gs.Provide(&demo{}).As[gs.Rooter]()
 	demo := demoBean.Interface().(*demo)
 
 	// Seed the dataId BEFORE the container starts: the source's construction

@@ -62,8 +62,8 @@ type beanDef interface{ Interface() any }
 var svrBean beanDef
 
 func init() {
-	gs.Provide(&recvHandler{}).Export(gs.As[messaging.Handler]())
-	svrBean = gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	gs.Provide(&recvHandler{}).As[messaging.Handler]()
+	svrBean = gs.Provide(&Service{}).As[gs.Rooter]()
 }
 
 func main() {

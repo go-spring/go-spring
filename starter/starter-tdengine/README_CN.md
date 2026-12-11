@@ -75,23 +75,28 @@ spring.tdengine.cold.dsn=root:taosdata@ws(10.0.0.2:6041)/archive
 ```
 
 **自定义 driver** — 提供自己的 `Driver` bean 来替换客户端装配（例如锁定其它
-线路协议或连接调优）。`Driver` 是可选容器 bean：`spring.tdengine` 下每个条目都
-经它装配（或经该条目 `${driver}` 指定的 bean）。内置的 `DefaultDriver` 本身
-注册为默认 bean，因此这里提供的 `Driver` 优先生效（`OnMissingBean`）。在包 init
-里注册（构造函数返回 `StarterTDengine.Driver`）：
+线路协议或连接调优）。starter 无条件注册内置的 `DefaultDriver`；你的 bean 与它并存，
+不覆盖任何东西。给它命名，`${driver}` 键指向它的每个条目都经它装配。`driver` 留空表示
+容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；你的 bean 存在之后留空
+即启动报错，因此每个要用它的实例都要写 `spring.tdengine.<name>.driver`。模块注册实现，
+配置决定用哪一个。在包 init 里注册（构造函数返回 `StarterTDengine.Driver`）：
 
 ```go
 func init() {
     gs.Provide(func() StarterTDengine.Driver {
         return restDriver{}
-    })
+    }).Name("rest")
 }
+```
+
+```properties
+spring.tdengine.hot.driver=rest
 ```
 
 ## 可观测
 
 `driver-go` 自身不带埋点。starter 因此只**声明**每条语句是什么
-（`observe.go`）：语句种类（`exec`/`query`/`prepare`）、`db.system`/`db.operation`
+（`driver.go`）：语句种类（`exec`/`query`/`prepare`）、`db.system`/`db.operation`
 标签，以及作为 `db.statement` span/日志 detail 的 SQL（截断至 512 字节）。
 信号本身由 **resilience 层发射**——它是 executor 链条上唯一看得见整次调用
 （含重试）的点。除 call 级 `db.client.operation.duration` 直方图外，每次

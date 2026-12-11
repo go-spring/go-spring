@@ -1,6 +1,6 @@
 module go-spring.org/starter-nats
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/nats-io/nats.go v1.38.0

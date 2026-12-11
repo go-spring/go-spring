@@ -32,6 +32,7 @@ func TestConfigDefaults(t *testing.T) {
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
+	assert.String(t, c.Driver).Equal("")
 	assert.String(t, c.Addr).Equal("127.0.0.1:8888")
 	assert.String(t, c.Name).Equal("kitex")
 	assert.That(t, c.CompatibleUnaryMiddleware).False()
@@ -40,12 +41,14 @@ func TestConfigDefaults(t *testing.T) {
 // TestConfigOverrides binds every key to a non-default value.
 func TestConfigOverrides(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		"driver":                      "myDriver",
 		"addr":                        ":9000",
 		"name":                        "echo",
 		"compatible-unary-middleware": "true",
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
+	assert.String(t, c.Driver).Equal("myDriver")
 	assert.String(t, c.Addr).Equal(":9000")
 	assert.String(t, c.Name).Equal("echo")
 	assert.That(t, c.CompatibleUnaryMiddleware).True()

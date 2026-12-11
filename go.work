@@ -1,4 +1,4 @@
-go 1.26.1
+go 1.27
 
 use (
 	./cloud
@@ -75,6 +75,7 @@ use (
 	./starter/experimental/starter-security-jwt
 	./starter/experimental/starter-security-jwt/example
 	./starter/experimental/starter-session-redis
+	./starter/experimental/starter-session-memory
 	./starter/experimental/starter-session-redis/example
 	./starter/experimental/starter-swagger
 	./starter/experimental/starter-swagger/example
@@ -128,7 +129,12 @@ use (
 	./starter/starter-discovery-zookeeper
 	./starter/starter-discovery-zookeeper/example
 	./starter/starter-dubbo
-	./starter/starter-dubbo/example
+	./starter/starter-dubbo/example-basic
+	./starter/starter-dubbo/example-naming-zookeeper
+	./starter/starter-dubbo/example-observability
+	./starter/starter-dubbo/example-retry
+	./starter/starter-dubbo/example-stream
+	./starter/starter-dubbo/example-tls
 	./starter/starter-echo
 	./starter/starter-echo/example
 	./starter/starter-elasticsearch
@@ -138,13 +144,23 @@ use (
 	./starter/starter-gin
 	./starter/starter-gin/example
 	./starter/starter-go-zero
-	./starter/starter-go-zero/rest/example
-	./starter/starter-go-zero/zrpc/example
+	./starter/starter-go-zero/rest/example-basic
+	./starter/starter-go-zero/rest/example-tls
+	./starter/starter-go-zero/rest/example-validation
+	./starter/starter-go-zero/zrpc/example-basic
+	./starter/starter-go-zero/zrpc/example-naming-etcd
+	./starter/starter-go-zero/zrpc/example-observability
+	./starter/starter-go-zero/zrpc/example-stream
+	./starter/starter-go-zero/zrpc/example-tls
 	./starter/starter-goframe
-	./starter/starter-goframe/grpc/example
-	./starter/starter-goframe/http/example
-	./starter/starter-goframe/tcp/example
-	./starter/starter-goframe/ws/example
+	./starter/starter-goframe/grpc/example-basic
+	./starter/starter-goframe/grpc/example-naming-etcd
+	./starter/starter-goframe/grpc/example-stream
+	./starter/starter-goframe/http/example-basic
+	./starter/starter-goframe/http/example-tls
+	./starter/starter-goframe/http/example-validation
+	./starter/starter-goframe/tcp/example-basic
+	./starter/starter-goframe/ws/example-basic
 	./starter/starter-gorm
 	./starter/starter-gorm-clickhouse
 	./starter/starter-gorm-clickhouse/example
@@ -179,7 +195,12 @@ use (
 	./starter/starter-kafka
 	./starter/starter-kafka/example
 	./starter/starter-kitex
-	./starter/starter-kitex/example
+	./starter/starter-kitex/example-basic
+	./starter/starter-kitex/example-naming-consul
+	./starter/starter-kitex/example-observability
+	./starter/starter-kitex/example-retry
+	./starter/starter-kitex/example-stream
+	./starter/starter-kitex/example-tls
 	./starter/starter-kratos
 	./starter/starter-lock-consul
 	./starter/starter-lock-consul/example
@@ -227,6 +248,14 @@ use (
 	./starter/starter-thrift
 	./starter/starter-thrift/example
 	./starter/starter-trpc
-	./starter/starter-trpc/example
+	./starter/starter-trpc/example-basic
+	./starter/starter-trpc/example-tls
+	./starter/starter-trpc/example-validation
+	./starter/starter-trpc/example-retry
+	./starter/starter-trpc/example-stream
+	./starter/starter-trpc/example-restful
+	./starter/starter-trpc/example-naming-consul
+	./starter/starter-trpc/example-observability
+	./starter/starter-trpc/example-tracing
 	./stdlib
 )

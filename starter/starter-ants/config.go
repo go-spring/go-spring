@@ -28,12 +28,12 @@ import (
 // in-process worker pool, so there is no address or connection to configure —
 // only sizing, scheduling, and shutdown knobs.
 type Config struct {
-	// Driver names the [Driver] bean that assembles this instance's pool,
-	// selected by bean name. "?" (the default) injects the single Driver bean
-	// by type when one is provided, nil otherwise, and createPool falls back
-	// to the bundled [DefaultDriver]. Naming a bean that does not exist fails
-	// construction.
-	Driver string `value:"${driver:=?}"`
+	// Driver names the [Driver] bean that assembles this instance's pool, selected
+	// by bean name. Empty means the single Driver bean in the container — fine while
+	// the bundled [DefaultDriver] is the only one, an error once the application
+	// contributes its own (then name the one to use). Naming a bean that does not
+	// exist fails construction.
+	Driver string `value:"${driver:=}"`
 
 	// Size is the capacity of the pool, i.e. the maximum number of concurrent
 	// workers. A value <= 0 means the pool is unbounded.
@@ -58,10 +58,6 @@ type Config struct {
 	// DisablePurge keeps workers alive forever, disabling the background purge
 	// goroutine. Useful for pools that stay busy and want to avoid churn.
 	DisablePurge bool `value:"${disable-purge:=false}"`
-
-	// ReleaseTimeout bounds how long shutdown waits for in-flight workers to
-	// finish via ReleaseTimeout. 0 calls Release immediately without waiting.
-	ReleaseTimeout time.Duration `value:"${release-timeout:=0s}"`
 }
 
 // Validate checks invariants that single-field expr tags cannot express
@@ -70,9 +66,6 @@ type Config struct {
 func (c Config) Validate() error {
 	if c.ExpiryDuration < 0 {
 		return errutil.Explain(nil, "ants: expiry-duration must be >= 0, got %s", c.ExpiryDuration)
-	}
-	if c.ReleaseTimeout < 0 {
-		return errutil.Explain(nil, "ants: release-timeout must be >= 0, got %s", c.ReleaseTimeout)
 	}
 	if c.PreAlloc && c.Size <= 0 {
 		return errutil.Explain(nil, "ants: pre-alloc requires size > 0, got %d", c.Size)

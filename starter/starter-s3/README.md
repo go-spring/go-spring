@@ -108,15 +108,23 @@ spring.s3.assets.secret-access-key=...
 
 **Custom driver** — replace client assembly (e.g. to plug an IAM-role
 credential provider or a custom `http.Transport`) by providing your own
-`Driver` as a container bean: it takes precedence over the bundled
-`DefaultDriver`, which the starter registers under `OnMissingBean`. Every client
-under `spring.s3` is built through it (an entry may also name a specific bean by
-`spring.s3.<name>.driver=<bean-name>`):
+`Driver` as a **named** container bean. The starter registers the bundled
+`DefaultDriver` unconditionally; your bean coexists with it and overrides
+nothing. Every entry whose `spring.s3.<name>.driver=<bean-name>` names your bean
+is built through it. Leaving `driver` empty means the single `Driver` bean in
+the container, which holds only while the bundled `DefaultDriver` is the only
+one — once your bean exists, an empty key is a startup error, so set `driver`
+on every instance that should use yours. The module registers its
+implementation; the config selects which one is used:
 
 ```go
 func init() {
-    gs.Provide(func() StarterS3.Driver { return iamDriver{} })
+    gs.Provide(func() StarterS3.Driver { return iamDriver{} }).Name("iam")
 }
+```
+
+```properties
+spring.s3.assets.driver=iam
 ```
 
 **Connection pool** — the shared `pool` block other pooled starters bind, mapped

@@ -15,12 +15,13 @@
  */
 
 // driver.go is the "construction seam" concept of this starter: the Driver
-// interface + DefaultDriver owns full client assembly. The Driver is an OPTIONAL
-// container bean: a company or umbrella starter may provide its own Driver bean
-// (its constructor returns StarterBigCache.Driver); when none is present,
-// starter-bigcache falls back to the bundled [DefaultDriver] inside client
-// assembly. Because a custom driver is a bean, it may inject the configuration
-// it needs at wiring time.
+// interface + DefaultDriver owns full client assembly. The Driver is a
+// container bean: the starter registers the bundled [DefaultDriver]
+// unconditionally, and a company or umbrella starter may provide its own
+// Driver bean (its constructor returns StarterBigCache.Driver) — the entry's
+// ${driver} key decides which one an instance is built through. Because a
+// custom driver is a bean, it may inject the configuration it needs at wiring
+// time.
 
 package StarterBigCache
 
@@ -31,11 +32,12 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// Driver interface defines how to create a BigCache instance. It is an OPTIONAL
-// CONTAINER BEAN: a company or umbrella starter may provide its own Driver bean
-// (its constructor returns StarterBigCache.Driver); when none is present,
-// starter-bigcache falls back to the bundled [DefaultDriver] inside client
-// assembly.
+// Driver interface defines how to create a BigCache instance. It is a
+// CONTAINER BEAN: the starter registers the bundled [DefaultDriver]
+// unconditionally, and a company or umbrella starter may provide its own
+// Driver bean (its constructor returns StarterBigCache.Driver). The two never
+// displace each other: each instance names the one it is built through via its
+// ${driver} key, and an empty key is an error while more than one exists.
 //
 // CreateClient returns the module's exported [Cache] — the wrapper apps inject —
 // not the raw *bigcache.BigCache, so a driver takes part in the type the rest of
@@ -64,9 +66,9 @@ import (
 // pure projection of the entry's properties, and the instance name is the map
 // key, not a value in it.
 //
-// At most one Driver bean is expected per process; every instance under
-// ${spring.bigcache} is built through it, and per-instance differences are
-// expressed through [Config].
+// Every instance under ${spring.bigcache} is built through the Driver bean its
+// ${driver} key selects, and per-instance differences are expressed through
+// [Config].
 type Driver interface {
 	CreateClient(ctx context.Context, name string, c Config) (*Cache, error)
 }

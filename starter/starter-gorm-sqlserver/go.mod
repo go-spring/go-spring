@@ -1,6 +1,6 @@
 module go-spring.org/starter-gorm-sqlserver
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/microsoft/go-mssqldb v1.8.2

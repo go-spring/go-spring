@@ -3,8 +3,9 @@
 [English](README.md) | [中文](README_CN.md)
 
 A [GoFrame](https://goframe.org) raw-TCP **line-echo** service booted the
-Go-Spring way. `gs.Run()` drives the lifecycle, the application exports the
-goframe `*gtcp.Server` (plus its etcd registration) as a `gs.Server` bean, and
+Go-Spring way. `gs.Run()` drives the lifecycle, the application exports its own
+`gs.Server` wrapper around the goframe `*gtcp.Server` (plus its etcd
+registration) as a bean, and
 the bind address comes from `conf/app.properties` instead of
 `manifest/config/config.yaml`.
 
@@ -29,12 +30,15 @@ that understands `gsvc://<name>`, so it goes through the same primitive path
 the WebSocket sibling uses — `gsvc.Discovery.Search()` to resolve an
 endpoint, then hand its host:port to `gtcp.NewNetConn`.
 
-The server lifecycle is **not** hand-rolled here anymore: it lives in the
-reusable [`starter-goframe/tcp`](../../../starter/starter-goframe) component,
-a plain library that registers no bean. The manual gsvc register/deregister is
-**application code** (`provider/handler.go`): the application wraps the
-component's `Server`, exports the result as a `gs.Server` and supplies its
-connection handler through the `ServiceRegister` it passes to `NewServer`.
+The server lifecycle is **not** hand-rolled here anymore: the server inside is
+the standard assembly of the reusable
+[`starter-goframe/tcp`](../../../starter/starter-goframe) starter (`DefaultDriver`),
+with the connection handler bound on `Server.TCP()`. Because gtcp has no gsvc
+integration, the manual gsvc register/deregister is **application code**
+(`provider/handler.go`): the application exports its own `gs.Server` wrapper
+around the starter's `Server` and registers with etcd by hand around the
+listener lifetime. There is no `spring.goframe-tcp` entry, so the starter
+registers no server bean for this example.
 
 ## Topology
 
@@ -57,9 +61,9 @@ connection handler through the `ServiceRegister` it passes to `NewServer`.
 ```
 contrib/goframe/tcp/
 ├── provider/main.go              # gs.Run(); long-lived, registers into etcd
-├── provider/handler.go           # exports the starter-goframe/tcp server + manual etcd registration as gs.Server; bufio line-echo handler
+├── provider/handler.go           # own gs.Server wrapper around the starter-goframe/tcp server (handler on Server.TCP()) + manual etcd registration; bufio line-echo handler
 ├── consumer/main.go              # gsvc.Search → gtcp.NewNetConn dial, asserts on echo, then exits
-├── conf/app.properties           # provider configuration (${spring.goframe.tcp.server})
+├── conf/app.properties           # provider configuration (${goframe.tcp} + ${goframe.provider})
 ├── scripts/gen-code.sh           # documented no-op (raw TCP has no IDL)
 ├── docker-compose.yml            # local etcd
 └── scripts/smoke-test.sh         # smoke test: bring up etcd+provider, run consumer, tear down
@@ -98,19 +102,19 @@ to `127.0.0.1` and the same port as the bind address.
 spring.http.server.enabled=false
 
 # gtcp bind address.
-spring.goframe.tcp.server.addr=:8003
+goframe.tcp.addr=:8003
 
 # Host:port the provider advertises into etcd.
-spring.goframe.tcp.server.advertise.host=127.0.0.1
-spring.goframe.tcp.server.advertise.port=8003
+goframe.provider.advertise.host=127.0.0.1
+goframe.provider.advertise.port=8003
 
 # Service name the provider registers under; the consumer resolves this same
 # name from etcd.
-spring.goframe.tcp.server.name=goframe.tcp.echo
+goframe.tcp.name=goframe.tcp.echo
 
 # etcd registry address; matches docker-compose.yml. Leave empty for a plain
 # TCP server with no registration.
-spring.goframe.tcp.server.registry.etcd=127.0.0.1:2379
+goframe.provider.registry.etcd=127.0.0.1:2379
 ```
 
 ## Run

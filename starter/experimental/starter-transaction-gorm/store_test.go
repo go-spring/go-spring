@@ -29,12 +29,12 @@ import (
 )
 
 // newTestStore opens a fresh in-memory sqlite database and migrates the schema.
-func newTestStore(t *testing.T) *gormStore {
+func newTestStore(t *testing.T) *GormStore {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	assert.Error(t, err).Nil()
 	assert.Error(t, db.AutoMigrate(&transactionLogRow{})).Nil()
-	return &gormStore{db: db}
+	return &GormStore{DB: db}
 }
 
 func TestGormStore_SaveLoadDeleteList(t *testing.T) {
@@ -125,7 +125,10 @@ func TestGormStore_EndToEndExecuteThenRecover(t *testing.T) {
 
 	// A live execution that fails on its last step: the coordinator compensates
 	// and keeps a terminal Compensated log.
-	coord, err := transaction.NewCoordinator(transaction.WithStore(store))
+	coord, err := transaction.NewCoordinator()
+	if err == nil {
+		coord.Store = store
+	}
 	assert.That(t, err).Nil()
 	_, err = coord.Execute(ctx, transaction.Saga{
 		ID:     "live",
@@ -156,7 +159,10 @@ func TestGormStore_EndToEndExecuteThenRecover(t *testing.T) {
 	// A fresh coordinator over the same durable store recovers it: backward
 	// recovery compensates the in-flight b first, then the completed a.
 	var order []string
-	coord2, err := transaction.NewCoordinator(transaction.WithStore(store))
+	coord2, err := transaction.NewCoordinator()
+	if err == nil {
+		coord2.Store = store
+	}
 	assert.That(t, err).Nil()
 	res, err := coord2.Recover(ctx, transaction.Saga{
 		ID:     "crashed",
@@ -195,7 +201,10 @@ func TestGormStore_TCCRecover(t *testing.T) {
 	})).Nil()
 
 	var confirmed []string
-	coord, err := tcc.NewCoordinator(tcc.WithStore(store))
+	coord, err := tcc.NewCoordinator()
+	if err == nil {
+		coord.Store = store
+	}
 	assert.That(t, err).Nil()
 	res, err := coord.Recover(ctx, tcc.Transaction{
 		ID:     "tx",

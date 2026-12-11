@@ -1,7 +1,7 @@
 # starter-mail 使用说明 — 参考手册
 
 深度使用文档。概览见 [README.md](README.md)。所有行为声明均对照源码
-（`starter.go`、`config.go`、`observe.go`）与可运行的 [example/](example/) /
+（`starter.go`、`config.go`、`client.go`）与可运行的 [example/](example/) /
 [example-otel/](example-otel/) 核实。**SMTP 与消息语义（header、MIME、附件、认证机制）
 见 [go-mail 官方文档](https://github.com/wneessen/go-mail) 与
 [RFC 5321](https://www.rfc-editor.org/rfc/rfc5321)** —— 本文只写 go-spring 的增量：
@@ -74,7 +74,7 @@ type Service struct {
 }
 
 func init() {
-    gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+    gs.Provide(&Service{}).As[gs.Rooter]()
 }
 
 // SendReport 自行渲染正文（starter 刻意不带模板引擎），发送一封

@@ -35,7 +35,7 @@ import _ "go-spring.org/starter-scheduler"
 job 就是 cloud 类型 `scheduling.Job`(没有接口——不会有类型意外实现它,
 代码跳转直达 struct 本体),由工作自己的构造函数调 `scheduling.NewJob`
 建成,通常传入你自有 struct 的绑定方法,让任务的依赖待在那个 struct 里、
-由容器解析。**不需要 `Export`**:starter 直接收集这个类型的 bean;job
+由容器解析。**不需要 `.As[T]()`**:starter 直接收集这个类型的 bean;job
 构造里不会用到任何 starter 符号。
 
 ```go

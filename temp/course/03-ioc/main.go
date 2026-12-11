@@ -74,7 +74,7 @@ func (c *BookController) Count(w http.ResponseWriter, r *http.Request) {
 }
 
 func init() {
-	gs.Provide(NewMemoryBookDao).Export(gs.As[BookRepository]())
+	gs.Provide(NewMemoryBookDao).As[BookRepository]()
 	gs.Provide(NewBookService)
 	gs.Provide(&BookController{})
 	gs.Provide(func(c *BookController) *gs.HttpServeMux {

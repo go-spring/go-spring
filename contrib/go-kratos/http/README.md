@@ -3,14 +3,15 @@
 [English](README.md) | [中文](README_CN.md)
 
 A [go-kratos](https://github.com/go-kratos/kratos) `Greeter` example driven the
-Go-Spring way: `gs.Run()` owns the lifecycle, the application exports the
-kratos HTTP transport server as a `gs.Server` bean with its handler bound. The
-server lifecycle lives in the
-[`starter-kratos/http`](../../../starter/starter-kratos) component, a plain
-library that registers no bean, instead of hand-wired in `main()`: this
-application exports the `gs.Server` itself (`provider/handler.go`), binds its
-service through the `ServiceRegister` it passes to `NewServer` and installs
-the etcd registrar natively through `kratos.Registrar`.
+Go-Spring way: `gs.Run()` owns the lifecycle, the starter registers the
+kratos HTTP transport server as a `gs.Server` bean and the application's
+`Driver` binds its handler. The server lifecycle lives in the reusable
+[`starter-kratos/http`](../../../starter/starter-kratos) starter, which
+registers one `gs.Server` bean per configured instance instead of hand-wiring
+it in `main()`: this application provides the `Driver` bean for it
+(`provider/handler.go`), which builds the transport server from
+`Config.ServerOptions()`, binds its service and installs the etcd registrar
+natively as `kratos.Option` values on its `kratos.App`.
 
 The provider registers itself into an **etcd registry** on startup; the
 consumer never learns the provider's host:port and instead resolves a live
@@ -40,7 +41,7 @@ its own kratos transport, so importing one never pulls the others' deps.
 
 ```
 http/
-├── provider/            gs.Run() + the exported server bean (handler.go)
+├── provider/            gs.Run() + the Driver bean for the starter's server (handler.go)
 │   └── conf/app.properties
 ├── consumer/            etcd-discovery HTTP client
 │   └── conf/app.properties
@@ -71,19 +72,20 @@ Or run the whole loop end-to-end:
 
 ## Configuration
 
-The kratos HTTP server binds from `${spring.kratos.http.server}` (see
+The kratos HTTP server binds from `${spring.kratos-http}` (see
 `provider/conf/app.properties`):
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `spring.kratos.http.server.name` | `kratos-http` | service name published into etcd |
-| `spring.kratos.http.server.addr` | `0.0.0.0:8000` | HTTP listen address (required; gates the server bean) |
-| `spring.kratos.http.server.timeout` | `1s` | transport per-request timeout |
-| `kratos.provider.registry.etcd` | `127.0.0.1:2379` | etcd endpoint read by the provider and passed to `kratos.Registrar`; empty = direct-connect, no registration |
+| `spring.kratos-http.<name>.name` | `kratos-http` | service name published into etcd |
+| `spring.kratos-http.<name>.addr` | `0.0.0.0:8000` | HTTP listen address (required; gates the server bean) |
+| `spring.kratos-http.<name>.timeout` | `1s` | transport per-request timeout |
+| `kratos.provider.registry.etcd` | `127.0.0.1:2379` | etcd endpoint injected into the provider's `Driver` and passed to `kratos.Registrar`; empty = direct-connect, no registration |
 
-The etcd registrar is likewise the application's: `handler.go` builds
-`kratos.Registrar(etcd.New(cli))` from `kratos.provider.registry.etcd` and
-passes it as a `kratos.Option` to `NewServer`.
+The etcd registrar is likewise the application's: the `Driver` in `handler.go`
+injects `kratos.provider.registry.etcd`, builds
+`kratos.Registrar(etcd.New(cli))` and passes it as a `kratos.Option` to its
+`kratos.App`.
 
 Observability (tracing/metrics) is not wired: `starter-kratos/http` installs
 no middleware, and this lean example passes no `kratos.Middleware` option.

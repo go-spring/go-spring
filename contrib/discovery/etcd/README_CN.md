@@ -21,7 +21,7 @@ etcd/
 ├── idl/greet.pb.go          # protoc 生成的消息(请勿编辑)
 ├── idl/greet.triple.go      # Triple 生成的桩代码(请勿编辑)
 ├── idl/gen-code.sh          # 从 IDL 重新生成 idl/*.go
-├── provider/handler.go      # GreetProvider + NewServer(starter-dubbo server + 原生注册中心 option)
+├── provider/handler.go      # GreetProvider + Driver bean(starter-dubbo server + 原生注册中心 instance option)
 ├── provider/main.go         # gs.Run();长期运行,注册进 etcd
 ├── provider/conf/app.properties  # provider 配置(监听地址 + 应用名;注册中心是代码里的 option)
 ├── consumer/main.go         # 自建 dubbo-go client,经 etcd 发现、调用、断言、退出
@@ -32,8 +32,8 @@ etcd/
 
 ## 注册中心配置
 
-注册中心是 dubbo-go 原生 option,两侧传的是同一个:provider 传给
-`StarterDubbo.NewServer`,consumer 传给自己的 `dubbo.NewInstance`。切换到别的
+注册中心是 dubbo-go 原生 option,两侧传的是同一个:provider 在自己
+Driver 的 `CreateServer` 里追加(经 `Config.InstanceOptions()`),consumer 传给自己的 `dubbo.NewInstance`。切换到别的
 注册中心就是改这一处。
 
 ```go
@@ -41,7 +41,7 @@ registry.WithEtcdV3(), registry.WithAddress("127.0.0.1:2379")
 ```
 
 `conf/app.properties` 只放 Go-Spring 需要的东西:监听地址与 dubbo 应用名
-(`spring.dubbo.server.addr` / `spring.dubbo.server.name`,consumer 用同名传给
+(`spring.dubbo.api.addr` / `spring.dubbo.api.name`,consumer 用同名传给
 `dubbo.WithName`)。consumer 从同一个注册中心解析 `greet.GreetService` ——
 这个接口名固化在 Triple 桩代码里。
 

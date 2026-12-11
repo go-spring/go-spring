@@ -34,9 +34,8 @@ import (
     "go-spring.org/cloud/experimental/transaction/at"
 )
 
-var coord = at.NewCoordinator(
-    at.WithGlobalLock(&at.MemoryGlobalLock{}),
-)
+coord := at.NewCoordinator()
+coord.Lock = &at.MemoryGlobalLock{}
 
 // global is the AT @GlobalTransactional equivalent: wrap the business method
 // by hand (there is no shared interceptor protocol — each call site nests its

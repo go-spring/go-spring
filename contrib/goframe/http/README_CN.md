@@ -3,8 +3,8 @@
 [English](README.md) | [中文](README_CN.md)
 
 一个 [GoFrame](https://goframe.org) `Hello` 示例:先用 `gf init` 生成脚手架,
-再改造成 Go-Spring 的启动与配置方式 —— 由 `gs.Run()` 驱动生命周期,应用把 goframe
-的 `*ghttp.Server` 导出为一个 `gs.Server` bean,监听地址取自
+再改造成 Go-Spring 的启动与配置方式 —— 由 `gs.Run()` 驱动生命周期,starter 把 goframe
+的 `*ghttp.Server` 注册为一个 `gs.Server` bean,监听地址取自
 `conf/app.properties`,而不是 `manifest/config/config.yaml`。
 
 在此基础上接入 **etcd 注册中心**做真实的**服务注册与发现**:provider 启动时把
@@ -17,10 +17,12 @@ goframe `gclient` 的 discovery 中间件从同一 etcd 解析出可用地址再
 两个协议被拆到两个平级子模块中。gRPC 版本见 [`../grpc`](../grpc)。
 
 server 生命周期已不再在这里手写:它放进了可复用的
-[`starter-goframe/http`](../../../starter/starter-goframe) 组件 —— 一个不注册任何
-bean 的普通库。本应用自己导出 `gs.Server`(`provider/handler.go`),通过传给
-`NewServer` 的 `ServiceRegister` 提供路由,并在构造前以 goframe 原生方式设置 etcd
-registry;链路追踪交给 [`starter-otel`](../../../starter/starter-otel)。
+[`starter-goframe/http`](../../../starter/starter-goframe) starter,它为每个配置的实例
+(`spring.goframe-http.api.*`)注册一个 `gs.Server` bean。应用只贡献一个 `Driver`
+bean(`providerDriver`,`provider/handler.go`,由实例的 `driver` 键选中):它的构造函数
+注入 `goframe.provider.registry.etcd`,并在任何 server 构建之前装好 goframe registry
+(`gsvc.SetRegistry`);它的 `CreateServer` 通过 `Server.HTTP()` 把示例路由挂到 starter
+的标准装配上,并在 `/` 路由组上挂载响应包装中间件(`ghttp.MiddlewareHandlerResponse`);链路追踪交给 [`starter-otel`](../../../starter/starter-otel)。
 
 ## 拓扑
 
@@ -43,9 +45,9 @@ registry;链路追踪交给 [`starter-otel`](../../../starter/starter-otel)。
 ```
 contrib/goframe/http/
 ├── provider/main.go              # gs.Run() + 空导入 starter-otel;长驻并注册到 etcd
-├── provider/handler.go           # 把 starter-goframe/http 的 server 导出为 gs.Server,设置 etcd registry;手写 HelloController
+├── provider/handler.go           # providerDriver bean:设置 etcd registry,在 Server.HTTP() 上挂 HandlerResponse 与路由;手写 HelloController
 ├── consumer/main.go              # 通过 etcd 发现 provider,调用并断言后退出
-├── conf/app.properties           # provider 配置(${spring.goframe.http.server} + ${spring.observability})
+├── conf/app.properties           # provider 配置(${spring.goframe-http.api.<name>} + ${spring.observability})
 ├── scripts/gen-code.sh           # 空操作:handler 手写,无 IDL 代码生成
 ├── docker-compose.yml            # 本地 etcd + 可观测后端(Jaeger/Loki/Promtail)
 ├── docker/promtail-config.yml    # Promtail 配置(tail ./logs 推送到 Loki)
@@ -78,22 +80,22 @@ gf init goframe -g go-spring.org/goframe/http
 | 关注点   | goframe 脚手架                                       | Go-Spring 版本                                                           |
 | -------- | ---------------------------------------------------- | ------------------------------------------------------------------------ |
 | 启动     | `cmd.Main.Run()` → `main()` 中 `s.Run()` 阻塞        | starter-goframe/http 的 server 实现 `gs.Server`,由 `gs.Run()` 驱动 Run/Stop |
-| 建 server| `internal/cmd` 中直接调用 `g.Server()`               | app 的 `NewServer` 调用组件的 `NewServer`,并把结果导出为 `gs.Server`   |
-| 路由     | `internal/cmd` 中直接 `s.Group(...)`                 | 由 app 的 `ServiceRegister` 提供,传给组件的 `NewServer`                 |
-| 配置来源 | `manifest/config/config.yaml`,由 `g.Cfg()` 隐式加载 | `conf/app.properties`,通过 `value:"${...}"` 标签在 `${spring.goframe.http.server}` 下绑定 |
-| 服务注册 | 无(直连)                                          | 当设置了 `registry.etcd` 时,app 在 `NewServer` 前调用 `gsvc.SetRegistry(etcd.New(addr))` |
+| 建 server| `internal/cmd` 中直接调用 `g.Server()`               | starter-goframe 为每个 `spring.goframe-http.api.<name>` 实例注册一个 `gs.Server` bean |
+| 路由     | `internal/cmd` 中直接 `s.Group(...)`                 | 由 app 的 `providerDriver.CreateServer` 挂到 starter 的 `Server.HTTP()` 上 |
+| 配置来源 | `manifest/config/config.yaml`,由 `g.Cfg()` 隐式加载 | `conf/app.properties`,通过 `value:"${...}"` 标签在 `${spring.goframe-http.api.<name>}` 下绑定 |
+| 服务注册 | 无(直连)                                          | 设置了 `goframe.provider.registry.etcd` 时,app 的 `providerDriver` bean 调用 `gsvc.SetRegistry(etcd.New(addr))` |
 | 服务发现 | consumer 硬编码 `http://localhost:8000/hello`        | consumer `g.Client().Discovery(etcd.New(addr)).Get(ctx, "http://<name>/hello")` |
 | 关停     | `s.Run()` 自持信号处理                               | 由 Go-Spring 协调优雅关停(SIGTERM → `Stop()`,注销 etcd 注册)          |
 
 适配器现在住在 `starter-goframe/http`,不在本示例里。`ghttp.Server` 在构造时会
 读取一次 `gsvc.GetRegistry()`(见 `ghttp_server.go` 中的
-`registrar: gsvc.GetRegistry()`),因此应用在调用 `NewServer` 之前先设置好
-etcd registry。`s.Start()` 非阻塞,所以 `Run` 阻塞在一个 done channel 上,
+`registrar: gsvc.GetRegistry()`),因此 `providerDriver` bean 在自己的构造函数里
+安装 etcd registry,它一定先于 starter 构建 server 执行。`s.Start()` 非阻塞,所以 `Run` 阻塞在一个 done channel 上,
 由 `Stop()` 关闭以把控制权交回 Go-Spring 的关停流程,后者进一步触发
 `s.Shutdown()` 与 etcd 注销。
 
 consumer 侧不知道 provider 的 host:port:它把同一 etcd 地址加上服务名
-(`goframe.hello`,与 `conf/app.properties` 中的 `spring.goframe.http.server.name`
+(`goframe.hello`,与 `conf/app.properties` 中的 `spring.goframe-http.api.name`
 一致)传给 `gclient`,其内置的 `Discovery` 中间件会把 `r.URL.Host` 视作服务名并
 从 etcd 中解析出真实地址。
 
@@ -113,14 +115,17 @@ consumer 侧不知道 provider 的 host:port:它把同一 etcd 地址加上服�
 # 关闭 Go-Spring 内置 HTTP server,由 goframe *ghttp.Server 独占端口。
 spring.http.server.enabled=false
 
+# 构建该实例的 Driver bean;providerDriver 由 provider/handler.go 提供。
+spring.goframe-http.api.driver=providerDriver
+
 # goframe *ghttp.Server 监听地址。
-spring.goframe.http.server.addr=:8000
+spring.goframe-http.api.addr=:8000
 
 # provider 注册使用的服务名;consumer 从 etcd 中按此名解析地址。
-spring.goframe.http.server.name=goframe.hello
+spring.goframe-http.api.name=goframe.hello
 
 # etcd 注册中心地址,与 docker-compose.yml 一致。留空则为普通 server,客户端直连。
-spring.goframe.http.server.registry.etcd=127.0.0.1:2379
+goframe.provider.registry.etcd=127.0.0.1:2379
 
 # starter-otel:安装全局 OTel TracerProvider,ghttp 会自动基于它埋点。没有接指标
 # 管道,所以 starter-otel 的 metrics 保持关闭。

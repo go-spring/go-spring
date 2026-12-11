@@ -33,10 +33,12 @@ import (
 // by its Target (addr or service-name), so switching a call between a direct
 // address and a discovered service is a pure-config change.
 type Config struct {
-	// Driver names the [Driver] bean that assembles this entry's transport,
-	// selected by bean name. Empty means the by-type Driver bean: a company's
-	// bean when one is provided, otherwise the bundled [DefaultDriver].
-	Driver string `value:"${driver:=?}"`
+	// Driver names the [Driver] bean that assembles this entry's transport, selected
+	// by bean name. Empty means the single Driver bean in the container — fine while
+	// the bundled [DefaultDriver] is the only one, an error once the application
+	// contributes its own (then name the one to use). Naming a bean that does not
+	// exist fails construction.
+	Driver string `value:"${driver:=}"`
 
 	// Addr is the direct "host:port" to call. Used when ServiceName is empty;
 	// mutually exclusive with it.

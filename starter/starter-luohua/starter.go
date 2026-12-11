@@ -140,7 +140,7 @@ func init() {
 		// container's single-value autowire ambiguous and startup fails.
 		r.Provide(func() *LuohuaSSO { return sso }).
 			Condition(gs.OnMissingBean[security.TokenValidator]()).
-			Export(gs.As[security.TokenValidator]()).Caller(1)
+			As[security.TokenValidator]().Caller(1)
 		return nil
 	})
 }
@@ -162,7 +162,7 @@ func init() {
 		}
 		r.Provide(func() *i18n.MapSource { return luohuaCatalog(c.DefaultLocale) }).
 			Condition(gs.OnMissingBean[i18n.MessageSource]()).
-			Export(gs.As[i18n.MessageSource]()).Caller(1)
+			As[i18n.MessageSource]().Caller(1)
 		return nil
 	})
 }
@@ -191,7 +191,7 @@ func init() {
 		}
 		r.Provide(lockDefault).
 			Condition(gs.OnMissingBean[lock.Locker]()).
-			Export(gs.As[lock.Locker]()).Caller(1)
+			As[lock.Locker]().Caller(1)
 		return nil
 	})
 }

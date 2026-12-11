@@ -25,13 +25,13 @@ Serve an application-provided web engine through the Go-Spring server lifecycle.
 
 | Starter | Underlying library | Notes |
 | --- | --- | --- |
-| `starter-gin` | [gin-gonic/gin](https://github.com/gin-gonic/gin) | Plain library: builds a `gs.Server` around a `*gin.Engine`; the app exports it and mounts routes via `RouterRegister` |
-| `starter-echo` | [labstack/echo](https://github.com/labstack/echo) | Plain library: builds a `gs.Server` around an `*echo.Echo`; the app exports it and mounts routes via `RouterRegister` |
+| `starter-gin` | [gin-gonic/gin](https://github.com/gin-gonic/gin) | Multi-instance (`spring.gin.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` bean its `driver` key names; routes and middleware are the Driver's |
+| `starter-echo` | [labstack/echo](https://github.com/labstack/echo) | Multi-instance (`spring.echo.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` bean its `driver` key names; routes and middleware are the Driver's |
 | `starter-http-server` | Go `net/http` | Security middleware kit (`Authenticate` / `Authorize` / `CORS` / `CSRF`) for the framework-built-in stdlib HTTP server |
-| `starter-hertz` | [CloudWeGo Hertz](https://github.com/cloudwego/hertz) | Plain library: builds a `gs.Server` around a `*server.Hertz`; the app exports it and mounts routes via `RouterRegister` |
-| `starter-go-zero/rest` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | Plain library: `NewServer(cfg, register, configure ...func(*rest.RestConf))` |
-| `starter-goframe/http` | [gogf/gf](https://github.com/gogf/gf) | Plain library around a goframe `*ghttp.Server` (also ships a `/tcp` raw-TCP sub-package) |
-| `starter-kratos/http` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | Plain library: `NewServer(cfg, register, ...kratos.Option)` |
+| `starter-hertz` | [CloudWeGo Hertz](https://github.com/cloudwego/hertz) | Multi-instance (`spring.hertz.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` bean its `driver` key names; routes and middleware are the Driver's |
+| `starter-go-zero/rest` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | Multi-instance (`spring.go-zero-rest.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names; routes and `RestConf` tuning are the Driver's |
+| `starter-goframe/http` | [gogf/gf](https://github.com/gogf/gf) | Multi-instance (`spring.goframe-http.<name>`, also `/tcp`, `/ws`, `/grpc`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names |
+| `starter-kratos/http` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | Multi-instance (`spring.kratos-http.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names; services and `kratos.Option` are the Driver's |
 
 ## HTTP Client
 
@@ -56,9 +56,10 @@ assembled `*http.Client` with discovery, load balancing and resilience wired in.
 ## Service Discovery
 
 Register this instance into a discovery center and/or resolve a service name into
-live endpoints. Each backend is configured as a named block under
-`${spring.discovery.<backend>.<name>}`, and clients cite the resulting bean by name
-(`discovery: consul.main`). The publication lifecycle itself — the single
+live endpoints. Each center is one entry under `${spring.discovery.<name>}` whose
+`backend` picks the implementation, and clients cite the resulting bean by its
+instance name (`discovery: main`). This instance's own identity is configured
+under `spring.registration.*`. The publication lifecycle itself — the single
 `Server` that drives every center — lives in
 [`cloud/discovery`](../cloud/discovery/README.md); these starters contribute
 only the per-center `Registry`.
@@ -79,14 +80,14 @@ handle. No middleware, registry wiring or governance — use the framework's own
 
 | Starter | Underlying library | Notes |
 | --- | --- | --- |
-| `starter-grpc-server` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | Plain library: `NewServer(cfg, register, ...grpc.ServerOption)` |
-| `starter-kitex` | [cloudwego/kitex](https://github.com/cloudwego/kitex) | Plain library: `NewServer(cfg, register, ...server.Option)` — registry via native options |
-| `starter-thrift` | [Apache Thrift](https://thrift.apache.org/) | Plain library: `NewServer(cfg, processor)` around `TSimpleServer` |
-| `starter-trpc` | [trpc-group/trpc-go](https://github.com/trpc-group/trpc-go) | Plain library: `NewServer(cfg, register)`, no `trpc_go.yaml` |
-| `starter-dubbo` | [dubbo-go/v3](https://pkg.go.dev/dubbo.apache.org/dubbo-go/v3) | Plain library: server only, `NewServer(cfg, register, ...dubbo.InstanceOption)`; no client wrapper |
-| `starter-go-zero/zrpc` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | Plain library: `NewServer(cfg, register, configure ...func(*zrpc.RpcServerConf))` |
-| `starter-goframe/grpc` | [gogf/gf](https://github.com/gogf/gf) | Plain library around `grpcx.GrpcServer` |
-| `starter-kratos/grpc` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | Plain library: `NewServer(cfg, register, ...kratos.Option)` |
+| `starter-grpc-server` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | Multi-instance (`spring.grpc.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names; service registration and options are the Driver's |
+| `starter-kitex` | [cloudwego/kitex](https://github.com/cloudwego/kitex) | Multi-instance (`spring.kitex.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names; registration, options and registry are the Driver's |
+| `starter-thrift` | [Apache Thrift](https://thrift.apache.org/) | Multi-instance (`spring.thrift.<name>`): one `gs.Server` bean per entry around `TSimpleServer`, assembled by the `Driver` its `driver` key names; the processor is the Driver's |
+| `starter-trpc` | [trpc-group/trpc-go](https://github.com/trpc-group/trpc-go) | Multi-instance (`spring.trpc.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names; no `trpc_go.yaml` |
+| `starter-dubbo` | [dubbo-go/v3](https://pkg.go.dev/dubbo.apache.org/dubbo-go/v3) | Multi-instance (`spring.dubbo.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names; server only, no client wrapper |
+| `starter-go-zero/zrpc` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | Multi-instance (`spring.go-zero-zrpc.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names; zrpc exposes no registration handle, so the Driver builds the server |
+| `starter-goframe/grpc` | [gogf/gf](https://github.com/gogf/gf) | Multi-instance (`spring.goframe-grpc.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names |
+| `starter-kratos/grpc` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | Multi-instance (`spring.kratos-grpc.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names |
 
 ## WebSocket
 
@@ -97,8 +98,8 @@ already runs.
 
 | Starter | Underlying library | Notes |
 | --- | --- | --- |
-| `starter-goframe/ws` | [gogf/gf](https://github.com/gogf/gf) | Plain library: WebSocket upgrade on a `*ghttp.Server` |
-| `starter-kratos/ws` | [tx7do/kratos-transport](https://github.com/tx7do/kratos-transport) | Plain library: kratos WebSocket transport |
+| `starter-goframe/ws` | [gogf/gf](https://github.com/gogf/gf) | Multi-instance (`spring.goframe-ws.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names |
+| `starter-kratos/ws` | [tx7do/kratos-transport](https://github.com/tx7do/kratos-transport) | Multi-instance (`spring.kratos-ws.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names |
 
 ## Databases
 

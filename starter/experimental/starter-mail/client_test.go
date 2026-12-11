@@ -19,6 +19,7 @@ package StarterMail
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/wneessen/go-mail"
@@ -30,11 +31,13 @@ import (
 	loadbalanceplane "go-spring.org/cloud/governance/controlplane/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/inbound/admission"
 	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/stdlib/testing/assert"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 // fakeMailer is a scripted tail: it records the batches it was handed. It
@@ -160,4 +163,71 @@ func mustLbManager(t *testing.T) *loadbalance.Manager {
 		t.Fatal(err)
 	}
 	return loadbalance.NewManager(loadbalance.NewFactory([]loadbalance.Provider{loadbalance.NewBuiltinProvider()}), obs, loadbalance.ManagerConfig{})
+}
+
+// testProp is the traffic convention these fixtures run under.
+var testProp = traffic.NewDefaultPropagator(traffic.DefaultBinding())
+
+// attrsLine renders attributes as "k=v" pairs in slice order.
+func attrsLine(attrs []attribute.KeyValue) string {
+	parts := make([]string, 0, len(attrs))
+	for _, a := range attrs {
+		parts = append(parts, string(a.Key)+"="+a.Value.Emit())
+	}
+	return strings.Join(parts, ",")
+}
+
+// TestOperationDeclaresFamilyVocabulary proves one send declares the identity the
+// emitter needs: the span name, the family's metric prefix, the bounded email.*
+// labels and this starter's access-log tag. Retry is governance-only — a resend
+// would deliver a second mail — so the operation carries nothing about it.
+func TestOperationDeclaresFamilyVocabulary(t *testing.T) {
+	op := operation(context.Background(), testProp, []*Message{{To: []string{"alice@example.com"}, Subject: "hi"}})
+	assert.String(t, op.Request.Action).Equal("mail.send")
+	assert.String(t, op.Observe.Metric.Name).Equal("email.client")
+	assert.String(t, attrsLine(op.Observe.Metric.Attrs)).Equal("email.system=smtp,email.operation=send")
+	assert.That(t, op.Observe.Log.Tag == accessTag).True()
+}
+
+// TestOperationDetailCarriesNoPII is the privacy guard: recipients and subject
+// are personal data, and a failed send writes its detail to the access log at
+// Warn unconditionally — so neither may appear anywhere the operation declares.
+// Asserted over Attrs and Detail together, because either one would record it.
+func TestOperationDetailCarriesNoPII(t *testing.T) {
+	op := operation(context.Background(), testProp, []*Message{{
+		To:      []string{"alice@example.com", "bob@example.com"},
+		Cc:      []string{"carol@example.com"},
+		Subject: "daily report",
+	}})
+	rendered := op.Request.Action + "," + attrsLine(op.Observe.Metric.Attrs) + "," + attrsLine(detailAttrs(op))
+	for _, pii := range []string{"alice@example.com", "bob@example.com", "carol@example.com", "daily report"} {
+		assert.That(t, strings.Contains(rendered, pii)).False()
+	}
+}
+
+// TestOperationCountsEveryRecipient proves the detail still says how big the
+// batch was, aggregating To and Cc across every message of the call.
+func TestOperationCountsEveryRecipient(t *testing.T) {
+	op := operation(context.Background(), testProp, []*Message{
+		{To: []string{"alice@example.com"}, Cc: []string{"carol@example.com"}},
+		{To: []string{"bob@example.com"}},
+	})
+	assert.String(t, attrsLine(detailAttrs(op))).Equal("email.recipients.count=3")
+}
+
+// detailAttrs returns the operation's span attributes that are NOT metric
+// labels — the per-call detail the old Call.Detail field held, reconstructed
+// from the split destination lists.
+func detailAttrs(op chain.Operation) []attribute.KeyValue {
+	labeled := make(map[attribute.Key]bool, len(op.Observe.Metric.Attrs))
+	for _, a := range op.Observe.Metric.Attrs {
+		labeled[a.Key] = true
+	}
+	var out []attribute.KeyValue
+	for _, a := range op.Observe.Span.Attrs {
+		if !labeled[a.Key] {
+			out = append(out, a)
+		}
+	}
+	return out
 }

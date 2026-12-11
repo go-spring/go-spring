@@ -32,20 +32,21 @@ import (
 )
 
 // Driver interface defines how to create a Redis client (a connection pool) —
-// THE extension point for customizing pool assembly. It is an OVERRIDABLE
-// CONTAINER BEAN: the starter registers the bundled [DefaultDriver] as the
-// default bean (gs.OnMissingBean), and a company or umbrella starter may
-// contribute its own Driver bean (exported via [go-spring.org/spring/gs.As]) to
-// take precedence. Because a custom driver is a bean, it may inject the
+// THE extension point for customizing pool assembly. It is a CONTAINER BEAN: the
+// starter registers the bundled [DefaultDriver] unconditionally, and a company
+// or umbrella starter may contribute its own Driver bean (exported via
+// [go-spring.org/spring/gs.As]) — the entry's ${driver} key decides which one a
+// pool is built through. Because a custom driver is a bean, it may inject the
 // configuration/beans it needs — e.g. company config bound from a properties
 // file at wiring time, which an init-time seam could not see.
 //
-// At most one Driver bean is expected per process by default: every pool under
-// ${spring.redis} is built through it, and per-instance differences are
-// expressed through [Config]. When several Driver beans coexist, each entry
-// selects one by name via its ${driver} key (spring.redis.<name>.driver =
-// <bean-name>); the key is empty for the by-type default (the company's bean,
-// else the bundled one) and naming a missing bean fails startup.
+// Every pool under ${spring.redis} is built through the Driver bean its
+// ${driver} key selects, and per-instance differences are expressed through
+// [Config]. When several Driver beans coexist, each entry selects one by name
+// via its ${driver} key (spring.redis.<name>.driver = <bean-name>); the key may
+// stay empty only while the bundled [DefaultDriver] is the sole Driver bean —
+// once the application contributes its own, leaving it empty is an ambiguity
+// error that names the candidates — and naming a missing bean fails startup.
 //
 // The driver owns the FULL assembly and returns the family's *gredis.Client,
 // fully assembled — identity (the service label), the resilience executor, the
@@ -68,8 +69,15 @@ import (
 // capabilities are added; a driver that has no use for one of its facilities
 // simply ignores it. A hand-built client (an example, a test) must supply a
 // runtime holding a [resilience.Manager]; a nil one is a construction error.
+//
+// name is the config entry's key (spring.redis.<name>), passed as an argument rather
+// than carried on Config — Config stays a pure projection of the entry's
+// properties, and the instance name is the map key, not a value in it. Every
+// Driver constructor in this project takes it whether or not a given
+// implementation uses it, so a custom driver always has the instance's
+// identity at hand — for its own logs, errors or labels.
 type Driver interface {
-	CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*gredis.Client, error)
+	CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*gredis.Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -103,7 +111,7 @@ type DefaultDriver struct{}
 // governance, observation — so nothing reaches into it afterwards. A runtime
 // without a [resilience.Manager] is a construction error (ExecutorFor
 // panics), never a bare client.
-func (DefaultDriver) CreateClient(ctx context.Context, c Config, runtime *governance.Runtime) (*gredis.Client, error) {
+func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*gredis.Client, error) {
 	serviceLabel := label.ServiceLabel("redigo", c.ServiceName, c.Addr)
 	tlsConfig, err := c.TLS.BuildClient()
 	if err != nil {

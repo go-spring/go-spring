@@ -70,7 +70,7 @@ func init() {
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				gs.IndexArg(4, gs.ValueArg(name)),
 			).Name(name).Init((*Relay).Init).Destroy((*Relay).Destroy).
-				Export(gs.As[gs.Rooter]()).Caller(1)
+				As[gs.Rooter]().Caller(1)
 
 			// Health indicator probes the backing database through gorm, unless
 			// the user disabled it (health=false).

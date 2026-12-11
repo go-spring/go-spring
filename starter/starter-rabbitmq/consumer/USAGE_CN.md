@@ -17,10 +17,10 @@ import _ "go-spring.org/starter-rabbitmq/consumer"
   └─ gs.Module(OnProperty("spring.messaging.consumer")) 触发
         └─ conf.BindByBackend("${spring.messaging.consumer}", "rabbitmq")
               └─ Provide(newConsumer, IndexArg name/config/driver/middleware)
-                   .Name(name).Export(As[gs.Server]())
+                   .Name(name).As[gs.Server]()
 
 newConsumer
-  1. 可选 Driver bean —— 不存在则用内置 DefaultDriver
+  1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
   2. d.CreateConn：TLS 构建、amqp.Dial/DialConfig、连接状态桥接
   3. ping=true 时 common.Probe；失败会关闭连接并中止启动
   4. 构建入站 handle（可观测 → 准入 → handler）；用 recover + 可选中间件
@@ -55,7 +55,7 @@ RabbitMQ 队列本身就是消费组：没有 group 键。多个实例消费同�
 | 键 | 类型 | 默认 | 行为 |
 |---|---|---|---|
 | `backend` | string | — | **必填**，必须为 `rabbitmq`。 |
-| `driver` | string | ? | 可选的 Driver bean 名；空 = 按类型的单一 Driver bean（公司 bean 或 `DefaultDriver`）。 |
+| `driver` | string | "" | 本条目使用的 Driver bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 |
 | `url` | string | — | **必填**；AMQP URL。TLS 用 `amqps://` 或 `tls.enabled=true`。 |
 | `vhost` | string | "" | 覆盖从 URL 解析出的虚拟主机。 |
 | `heartbeat` | duration | `10s` | 连接心跳间隔；`0` 使用服务端默认。 |

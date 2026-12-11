@@ -1,6 +1,6 @@
 module go-spring.org/starter-governance-nacos
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/nacos-group/nacos-sdk-go/v2 v2.3.2

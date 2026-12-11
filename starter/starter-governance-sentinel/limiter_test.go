@@ -83,7 +83,7 @@ func TestProviderIsRegisteredInTheContainer(t *testing.T) {
 		app.Provide(func(fact *ratelimit.Factory) *factoryProbe {
 			f = fact
 			return &factoryProbe{}
-		}).Export(gs.As[gs.Rooter]())
+		}).As[gs.Rooter]()
 	}).RunTest(t, func(_ *struct{}) {
 		if f == nil {
 			t.Fatal("the limiter factory bean was not injected")

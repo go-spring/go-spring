@@ -34,11 +34,12 @@ import (
 const componentName = "go-spring.org/starter-nats/consumer"
 
 // Driver defines how to create the connection a consumer subscribes over. It is
-// an OPTIONAL CONTAINER BEAN: a company or umbrella starter may provide its own
-// Driver bean (its constructor returns StarterNATSConsumer.Driver); when none
-// is present, the starter registers the bundled [DefaultDriver] as the default
-// Driver bean (OnMissingBean), so the injected parameter is never nil. A custom
-// driver is a bean, so it may inject the configuration/beans it needs.
+// a CONTAINER BEAN: the starter registers the bundled [DefaultDriver]
+// unconditionally, so the injected parameter is never nil, and a company or
+// umbrella starter may provide its own Driver bean (its constructor returns
+// StarterNATSConsumer.) — the instance's ${driver} key decides which one is
+// used. A custom driver is a bean, so it may inject the configuration/beans it
+// needs.
 //
 // CreateConsumerConn returns the dialed *nats.Conn, complete when returned —
 // options/auth/TLS applied — and the direction bean keeps it private. A driver

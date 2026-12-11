@@ -104,14 +104,14 @@ func init() {
 	// interface so business code depends on the abstraction, not this construction.
 	gs.Provide(newCoordinator, gs.IndexArg(0, gs.TagArg("${spring.transaction.tcc}")), gs.IndexArg(1, gs.TagArg(""))).
 		Condition(enabled).
-		Export(gs.As[tcc.Coordinator]())
+		As[tcc.Coordinator]()
 
 	// The startup recovery Runner. It is a no-op under the in-memory default Store
 	// (Pending is always empty after a restart) and does real work only with a
 	// durable Store.
 	gs.Provide(newRecoveryRunner).
 		Condition(enabled, recoverOnStart).
-		Export(gs.As[gs.Runner]())
+		As[gs.Runner]()
 }
 
 // enabled matches when the starter is not explicitly disabled.
@@ -120,13 +120,18 @@ var enabled = gs.OnProperty("spring.transaction.tcc.enabled").HavingValue("true"
 // recoverOnStart matches when startup recovery is not explicitly disabled.
 var recoverOnStart = gs.OnProperty("spring.transaction.tcc.recover-on-start").HavingValue("true").MatchIfMissing()
 
-// newCoordinator builds the bundled in-process coordinator over the autowired
-// TCC-log Store.
-func newCoordinator(c Config, store transaction.Store, metrics transaction.MetricsObserver) (tcc.Coordinator, error) {
-	opts := []tcc.Option{tcc.WithStore(store)}
-	if metrics != nil {
-		opts = append(opts, tcc.WithMetrics(metrics))
+// newCoordinator builds the bundled in-process coordinator over the TCC-log
+// Store and returns it as the concrete [tcc.TccCoordinator], exported as
+// tcc.Coordinator at registration.
+func newCoordinator(c Config, store transaction.Store, metrics transaction.MetricsObserver) (*tcc.TccCoordinator, error) {
+	coord, err := tcc.NewCoordinator()
+	if err != nil {
+		return nil, err
 	}
-	log.Info(context.Background(), log.TagAppDef, "create tcc coordinator success", log.Bool("metrics", metrics != nil))
-	return tcc.NewCoordinator(opts...)
+	coord.Store = store
+	if metrics != nil {
+		coord.Metrics = metrics
+	}
+	log.Info(context.Background(), log.TagAppDef, "create tcc coordinator success", log.Bool("metrics", coord.Metrics != nil))
+	return coord, nil
 }

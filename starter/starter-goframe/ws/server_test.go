@@ -55,7 +55,9 @@ func freeAddr(t *testing.T) string {
 // frame.
 func TestServerEcho(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer(Config{Addr: addr}, func(s *ghttp.Server) {
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
+	assert.That(t, err).Nil()
+	func(s *ghttp.Server) {
 		s.BindHandler("/echo", func(r *ghttp.Request) {
 			ws, err := r.WebSocket()
 			if err != nil {
@@ -72,7 +74,7 @@ func TestServerEcho(t *testing.T) {
 				}
 			}
 		})
-	})
+	}(svr.WS())
 	assert.That(t, err).Nil()
 
 	done := make(chan error, 1)

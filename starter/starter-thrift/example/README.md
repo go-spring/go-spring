@@ -1,7 +1,7 @@
 # starter-thrift Example
 
-The application exports the server itself and binds its processor (the generated one wrapped
-by the application's own logging decorator) through `StarterThrift.NewServer`.
+One configured instance, assembled through the `Driver` bean its `driver` key names. The starter
+binds no processor, so the driver does: the logging processor decorator below is the application's own.
 
 ## Features
 

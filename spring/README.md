@@ -323,7 +323,7 @@ func init() {
 // Register Bean in application configuration
 gs.Configure(func(app gs.App) {
 	app.Provide(&MyService{})
-	app.Provide(&Bootstrap{}).Export(gs.As[gs.Rooter]()) // Mark as a root bean
+	app.Provide(&Bootstrap{}).As[gs.Rooter]() // Mark as a root bean
 })
 ```
 
@@ -415,8 +415,8 @@ gs.Provide(NewService).
 	Destroy(func(s *Service) { ... }).           // Destruction function
 	Condition(gs.OnProperty("feature.enabled")). // Conditional registration
 	DependsOn(gs.BeanIDFor[*Repo]()).            // Declare explicit dependency
-	Export(gs.As[ServiceInterface]()).           // Export as interface
-	Export(gs.As[gs.Runner]())                   // Supports multiple interface exports
+	.As[ServiceInterface]().           // Export as interface
+	.As[gs.Runner]()                   // Supports multiple interface exports
 ```
 
 Complete configuration option description:
@@ -428,7 +428,7 @@ Complete configuration option description:
 | `Destroy(fn)` | Destruction function | Called when application shuts down, also supports `DestroyMethod("Close")` specification by method name |
 | `DependsOn(...)` | Declare dependency | Specify other beans that this bean depends on, ensuring correct initialization order |
 | `Condition(...)` | Conditional registration | Only registers the current bean when condition is met, skips registration otherwise |
-| `Export(as)` | Interface export | Register the bean as a specific interface to the container, convenient for injection by interface, supports multiple calls to export multiple interfaces |
+| `.As[T]()` | Interface export | Register the bean as interface T, convenient for injection by interface; chain calls to export several interfaces |
 
 ### 4️⃣ Configuration Classes and Sub-Beans
 
@@ -745,7 +745,7 @@ func init() {
 			// 2. Register Redis-based Cache implementation and export as Cache interface
 			// This allows other components to inject by interface, decoupled from specific implementation
 			r.Provide(NewRedisCache).
-				Export(gs.As[Cache]())
+				As[Cache]()
 
 			// You can continue to register other related beans...
 			return nil
@@ -813,11 +813,11 @@ such as **multiple data sources**, **multi-tenancy**, **dynamic plugins**, etc.
 - `gs.Group[T, R](tag string, fn func(cp *gs.ContextProvider, name string, c T) (R, error), d func(R) error)`: `fn` takes **three** parameters (ContextProvider, entry name, config value); `tag` must be `${...}` or it panics; the map key is the bean name, and the third parameter `d` is Destroy. To inject extra dependencies, hand-write `gs.Module` + `conf.BindEach`.
 - Func-type arg injection: `gs.TagArg("?")` → a single nullable bean (nil when absent, zero value kept, two beans = ambiguity); `[]SomeFuncType` → a collection (empty slice / name-sorted); a map collection `map[string]Iface` with `?` gets an **empty, non-nil map**, so the discriminant must tolerate both an empty map and nil. `gs.IndexArg(n, gs.TagArg("?"))` may appear alone and is not rejected as "indexed / non-indexed mixed".
 - A struct field with a tag on the ctor's **return** value is autowired by gs (not only a direct `gs.Provide(&Struct{})`); untagged ctor parameters bind by type, tagged fields are filled afterwards.
-- gs instantiates only **root-reachable** beans (the sole root = `*gs_app.App`, collecting `[]Rooter` / `[]Runner` / `[]Server` by type). A bean with no `.Export(gs.As[Rooter/Runner/Server]())` and no injector has its ctor / Init **never run** (dead in prod; unit tests pass because they construct manually). Init order is **Rooter before Runner**; order with `.DependsOn(gs.BeanIDFor[T]())`. Triage signal: no `Export` and no injector found by grep.
+- gs instantiates only **root-reachable** beans (the sole root = `*gs_app.App`, collecting `[]Rooter` / `[]Runner` / `[]Server` by type). A bean with no `.As[Rooter/Runner/Server]()` and no injector has its ctor / Init **never run** (dead in prod; unit tests pass because they construct manually). Init order is **Rooter before Runner**; order with `.DependsOn(gs.BeanIDFor[T]())`. Triage signal: no `.As[T]()` and no injector found by grep.
 - `gs.Provide` may only be called during init (before `gs.Run()` flips `inited`; also inside `main`, but a package-var initializer panics); `gs.Configure` (which sets `inited=true` internally) must come **after** `gs.Provide`.
-- `gs.Provide` returns `*gs_bean.BeanDefinition` (`spring/gs/internal/`): an external package can receive it and chain `.Condition()` / `.Name()` / `.Export()` / `.SetFileLine()`, but **cannot name that type in a signature** — so a helper cannot return it. `gs.Provide` records `Caller(2)` as the debug file:line, so a helper would point at itself; use `b.SetFileLine(file, line)` + `runtime.Caller(1)` to point back at the app.
+- `gs.Provide` returns `*gs_bean.BeanDefinition` (`spring/gs/internal/`): an external package can receive it and chain `.Condition()` / `.Name()` / `.As[T]()` / `.SetFileLine()`, but **cannot name that type in a signature** — so a helper cannot return it. `gs.Provide` records `Caller(2)` as the debug file:line, so a helper would point at itself; use `b.SetFileLine(file, line)` + `runtime.Caller(1)` to point back at the app.
 - The `autowire` tag may be a `${...}` config expression (resolved to a bean name at wiring, with `:=` defaults). `autowire:""` is by type; `autowire:"<name>"` by name.
-- `gs.Group` only does `r.Provide(fn, ...).Name(name).Destroy(d)` per entry and has no registry access, so it **cannot attach `Name` and `Export` at once**. To get "each instance named and exported as an interface", hand-write `gs.Module` + `conf.BindEach` + `r.Provide(fn, ...).Name(name).Export(gs.As[Iface]()).Caller(1)`.
+- `gs.Group` only does `r.Provide(fn, ...).Name(name).Destroy(d)` per entry and has no registry access, so it **cannot attach `Name` and `As` at once**. To get "each instance named and exported as an interface", hand-write `gs.Module` + `conf.BindEach` + `r.Provide(fn, ...).Name(name).As[Iface]().Caller(1)`.
 - Conditions (`OnMissingBean`) are evaluated **after all modules are registered**: cross-starter "default yields" is reliable and independent of init order — but a yielder that does **not export** that interface type cannot see the other, and its default silently takes over.
 - A struct-bean's **named struct field** (`Cfg Config`) does **not** get its value tags bound; to split a Config, use a constructor + `gs.TagArg("${prefix}")` (the Config's fields then use relative keys). Whether an embedded field binds is unverified — do not use embedding.
 - `gs.OnOnce` = `gs_cond.And` + evaluate-once-and-cache per process: a test that runs several configs in one process gets the first result on every later run (all misjudged). Combine conditions with **`gs.And`** (no cache).
@@ -888,7 +888,7 @@ into two core roles: `Runner` and `Server`, with clear division of responsibilit
 | **Runner** | One-time execution | Database initialization, cache warming, data migration and other startup tasks |
 | **Server** | Long-running | HTTP services, gRPC services, WebSocket services, etc. |
 
-All roles are registered via `.Export(gs.As[Interface]())`.
+All roles are registered via `.As[Interface]()`.
 
 > **Design Note**: Early versions included a `Job` type for background scheduled tasks,
 > but to simplify the model and reduce cognitive burden, it has been removed in the latest version.
@@ -908,7 +908,7 @@ import (
 
 func init() {
 	// Register Bootstrap and export as Runner interface
-	gs.Provide(&Bootstrap{}).Export(gs.As[gs.Runner]())
+	gs.Provide(&Bootstrap{}).As[gs.Runner]()
 }
 
 type Bootstrap struct{}
@@ -969,7 +969,7 @@ import (
 )
 
 func init() {
-	gs.Provide(NewServer).Export(gs.As[gs.Server]())
+	gs.Provide(NewServer).As[gs.Server]()
 }
 
 type MyServer struct {
@@ -1034,14 +1034,14 @@ func (s *GRPCServer) Stop() error {
 
 ### 5️⃣ 💡 Multiple Servers Running Concurrently
 
-All services registered via `.Export(gs.As[gs.Server]())` will be **started concurrently**
+All services registered via `.As[gs.Server]()` will be **started concurrently**
 when `gs.Run()` is called, and exit signals will be handled uniformly:
 
 ```go
 func init() {
 	// HTTP and gRPC services run concurrently
-	gs.Provide(&HTTPServer{}).Export(gs.As[gs.Server]())
-	gs.Provide(&GRPCServer{}).Export(gs.As[gs.Server]())
+	gs.Provide(&HTTPServer{}).As[gs.Server]()
+	gs.Provide(&GRPCServer{}).As[gs.Server]()
 }
 ```
 

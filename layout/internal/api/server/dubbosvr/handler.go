@@ -16,7 +16,7 @@ func init() {
 	// Register the composed controller as a bean, exported as the triple
 	// service handler as well.
 	gs.Provide(&GS_PROJECT_NAMEController{}).
-		Export(gs.As[triple.GS_PROJECT_NAMEServiceHandler]())
+		As[triple.GS_PROJECT_NAMEServiceHandler]()
 }
 
 // GS_PROJECT_NAMEController composes the Dubbo order and user controllers into

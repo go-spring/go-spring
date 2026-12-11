@@ -17,7 +17,7 @@
 // This file is the CONSUMER half of etcd service discovery: the
 // cloud/discovery Discovery backend serving snapshots of the instances the
 // registry (registry.go) publishes. It is derived from the
-// ${spring.discovery.etcd} center (starter.go) under the fixed label "etcd" —
+// ${spring.discovery} center (starter.go) under the fixed label "etcd" —
 // there is no separate discovery config block. Freshness is internal: each
 // resolved service gets a background etcd watcher that keeps the cached
 // snapshot current, so Resolve is a cheap read after the first call.

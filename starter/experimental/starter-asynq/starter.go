@@ -36,6 +36,13 @@ func init() {
 		starter.Claims("${spring.asynq}", ""),
 		starter.Config[Config](),
 	)
+	// The bundled driver is a DEFAULT bean, not a nil fallback: it is registered
+	// unconditionally, so the ctor below can require one — under gs the Driver
+	// is never nil. Which Driver an instance uses is the config's call: an
+	// application that contributes its own names it in the entry's ${driver}
+	// key; nothing is displaced implicitly.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
+
 	// Register one Asynq instance per entry under "${spring.asynq}". The prefix
 	// names the implementation, so there is no `backend` discriminator: every
 	// entry is an instance. The producer Client bean is always wired; the
@@ -44,12 +51,12 @@ func init() {
 	// conventions).
 	gs.Module(gs.OnProperty("spring.asynq"), func(r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.asynq}", func(name string, c Config) error {
-			// The Driver bean is selected by the entry's ${driver} key: "?" →
-			// the by-type Driver bean (a company's when provided, nil
-			// otherwise, and the ctor falls back to the bundled DefaultDriver);
-			// a name → that bean, and naming a bean that does not exist fails
-			// loud. Client, Server and the health indicator share the one
-			// Driver bean, so every role dials through the same assembly.
+			// The Driver param (index 2) is selected by the entry's ${driver} key:
+			// unset → the single Driver bean (an error when more than one is
+			// registered — then name the one to use); set → that bean name, and
+			// naming a bean that does not exist fails loud.
+			// Client, Server and the health indicator share the one Driver bean, so
+			// every role dials through the same assembly.
 			r.Provide(newClient,
 				gs.IndexArg(1, gs.ValueArg(c)),
 				gs.IndexArg(2, gs.TagArg(c.Driver)),
@@ -62,17 +69,13 @@ func init() {
 					gs.IndexArg(1, gs.ValueArg(c)),
 					gs.IndexArg(2, gs.TagArg(c.Driver)),
 				).Name(name + ":server").Destroy((*Server).Destroy).
-					Export(gs.As[gs.Server]()).Caller(1)
+					As[gs.Server]().Caller(1)
 			}
 
 			// Health indicator probes Redis via a fresh inspector round trip,
 			// unless the user disabled it (health=false).
 			if c.Health {
 				r.Provide(func(d Driver) (*health.Indicator, error) {
-					// No company Driver bean → fall back to the bundled default.
-					if d == nil {
-						d = DefaultDriver{}
-					}
 					connOpt, err := d.RedisConnOpt(context.Background(), c)
 					if err != nil {
 						return nil, err
@@ -97,10 +100,6 @@ func init() {
 // so a bundle carrying none is a construction error, never a graceful
 // downgrade.
 func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.Runtime, obsFactory observability.Metrics) (*Client, error) {
-	// No company Driver bean → fall back to the bundled default assembly.
-	if d == nil {
-		d = DefaultDriver{}
-	}
 	connOpt, err := d.RedisConnOpt(ctx.Context, c)
 	if err != nil {
 		return nil, err
@@ -113,10 +112,6 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.
 // complete when this ctor returns, and the app's handlers register against the
 // lazily-created mux before Run.
 func newServer(ctx *gs.ContextProvider, c Config, d Driver) (*Server, error) {
-	// No company Driver bean → fall back to the bundled default assembly.
-	if d == nil {
-		d = DefaultDriver{}
-	}
 	connOpt, err := d.RedisConnOpt(ctx.Context, c)
 	if err != nil {
 		return nil, err

@@ -77,7 +77,7 @@ var manual = flag.Bool("manual", false, "keep the server up")
 
 func main() {
     flag.Parse()
-    svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+    svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
     http.HandleFunc("/sqlserver_version", func(w http.ResponseWriter, r *http.Request) {
         s := svrBean.Interface().(*Service)
         var version string

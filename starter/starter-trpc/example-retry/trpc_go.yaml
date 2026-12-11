@@ -1,0 +1,53 @@
+# The framework file, as tRPC-Go documents it. Retry and hedging are the
+# slime plugin's: it reads the client config below (the same one the framework
+# reads) and registers the `slime` filter.
+global:
+  namespace: Development
+  env_name: starter-trpc-example-retry
+
+# retry1 is selected for every method of the service unless a method names
+# its own policy. 31 is RetServerSystemErr, the code Greet answers while it is
+# failing; the four default retryable codes are 21, 111, 131 and 141.
+retry1: &retry1
+  name: retry1
+  max_attempts: 3
+  backoff:
+    linear: [10ms, 50ms]
+  retryable_error_codes: [31]
+
+# hedging1 starts a new attempt every 30ms while the first is still in flight.
+# A successful answer cancels the rest.
+hedging1: &hedging1
+  name: hedging1
+  max_attempts: 3
+  hedging_delay: 30ms
+  non_fatal_error_codes: [31]
+
+server:
+  app: go-spring
+  server: starter-trpc-example-retry
+  service:
+    - name: trpc.helloworld.greet.GreetService
+      ip: 127.0.0.1
+      port: 8012
+      protocol: trpc
+  admin:
+    ip: 127.0.0.1
+    port: 11017
+
+client: &client
+  filter: [slime]
+  service:
+    - callee: trpc.helloworld.greet.GreetService
+      target: ip://127.0.0.1:8012
+      timeout: 3000
+      retry_hedging:
+        retry: *retry1
+      methods:
+        - callee: Hedge
+          retry_hedging:
+            hedging: *hedging1
+
+plugins:
+  slime:
+    default: *client

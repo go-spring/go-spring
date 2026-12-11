@@ -133,7 +133,9 @@ var ctx = context.Background()
 // configured framed transport, Stop makes Run return nil.
 func TestServerLifecycle(t *testing.T) {
 	addr := freeAddr(t)
-	s, err := NewServer(Config{Addr: addr, Transport: "framed"}, echoProcessor{})
+	s, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr, Transport: "framed"})
+	assert.That(t, err).Nil()
+	s.SetProcessor(echoProcessor{})
 	assert.That(t, err).Nil()
 
 	done := make(chan error, 1)

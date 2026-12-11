@@ -37,10 +37,10 @@ func init() {
 		starter.Claims("${spring.messaging.publisher}", "pulsar"),
 		starter.Config[PublisherConfig](),
 	)
-	// The package's default Driver bean: an application or company Driver bean
-	// takes precedence, so a driver parameter is never nil.
-	gs.Provide(func() Driver { return DefaultDriver{} }).
-		Condition(gs.OnMissingBean[Driver]()).Caller(1)
+	// The package's default Driver bean, registered unconditionally so a driver
+	// parameter is never nil. An application or company Driver bean does not
+	// displace it: the instance's ${driver} key names the one to use.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
 
 	// Outbound: one messaging.Publisher per publisher entry.
 	gs.Module(gs.OnProperty("spring.messaging.publisher"), func(r gs.BeanProvider, p flatten.Storage) error {
@@ -54,7 +54,7 @@ func init() {
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
 			).Name(name).Destroy((*Publisher).Close).
-				Export(gs.As[messaging.Publisher]()).Caller(1)
+				As[messaging.Publisher]().Caller(1)
 
 			// Contribute a readiness/startup indicator for this instance unless
 			// the user disabled it (health=false), injecting the bean above by

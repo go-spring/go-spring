@@ -1,6 +1,6 @@
 module go-spring.org/starter-hertz
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/cloudwego/hertz v0.10.3

@@ -2,23 +2,22 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified against
 the starter source (`starter.go`, `registry.go`, `discovery.go`, `config.go`,
-`starter_test.go`, `registry_test.go`, `discovery_test.go`), the registration core (`../starter-discovery/starter.go`,
-`../starter-discovery/config.go`), the `cloud/discovery` seam (`cloud/discovery/registry.go`,
+`starter_test.go`, `registry_test.go`, `discovery_test.go`), the registration core (`../../cloud/governance/controlplane/registration/starter.go`), the `cloud/discovery` seam (`cloud/discovery/registry.go`,
 `cloud/governance/dataplane/outbound/loadbalance/pool.go`) and the runnable [example/](example/) (`example/check.sh` runs unit
 tests + a docker-compose ZooKeeper end-to-end boot). **ZooKeeper's own semantics (sessions,
 ephemeral znodes, watchers, digest auth) are
 [ZooKeeper documentation](https://zookeeper.apache.org/doc/current/zookeeperProgrammers.html)** —
 everything below is go-spring's increment.
 
-**Activation**: each `spring.discovery.zookeeper.<name>` block is one discovery center — one shared
-session, one lifecycle (a startup probe only when `ping=true`; `starter.go`). The bean named `zookeeper.<name>` exports
+**Activation**: each `spring.discovery.<name>` entry with `backend=zookeeper` is one discovery
+center — one shared session, one lifecycle (a startup probe only when `ping=true`; `starter.go`). The bean named `<name>` exports
 BOTH `registration.Registry` (collected by the cloud/governance/controlplane/registration core when
-`spring.discovery.service-name` is set — a pure consumer app registers nothing) and
+`spring.registration.service-name` is set — a pure consumer app registers nothing) and
 `discovery.Discovery` (cited by bean name, so a pure provider never pays for the read half). This
 starter serves **both sides**: it advertises this instance to ZooKeeper as an ephemeral znode AND
 ships the client-side discovery backend (see §1 consumer note). It opens no port — registration
-plugs into the app lifecycle via the `discoveryServer` from the core. No default/unnamed block: the
-block name is mandatory and becomes part of the bean name.
+plugs into the app lifecycle via the `discoveryServer` from the core. No default/unnamed entry: the
+entry name is mandatory and is the bean name.
 
 ---
 
@@ -74,38 +73,40 @@ func main() { gs.Run() }
 ```properties
 spring.app.name=discovery-zookeeper-example
 
-# ZooKeeper ensemble to register into. One NAMED block per ensemble; setting
-# servers activates that block (the bean name is "zookeeper." + the block name).
-spring.discovery.zookeeper.main.servers=127.0.0.1:2181
-spring.discovery.zookeeper.main.session-timeout=10s
-spring.discovery.zookeeper.main.base-path=/services
+# ZooKeeper ensemble to register into. One NAMED entry per ensemble; backend
+# selects this starter and servers is required (the bean name is the bare entry name).
+spring.discovery.main.backend=zookeeper
+spring.discovery.main.servers=127.0.0.1:2181
+spring.discovery.main.session-timeout=10s
+spring.discovery.main.base-path=/services
 
 # The instance to advertise (backend-agnostic; switching discovery backends is a
 # blank-import swap, not a config change).
-spring.discovery.service-name=orders
-spring.discovery.addr=127.0.0.1:8080
-spring.discovery.weight=100
-spring.discovery.metadata.zone=cn-north
-spring.discovery.metadata.version=v1
+spring.registration.service-name=orders
+spring.registration.addr=127.0.0.1:8080
+spring.registration.weight=100
+spring.registration.metadata.zone=cn-north
+spring.registration.metadata.version=v1
 ```
 
 **Consumer side.** This starter ships the ZooKeeper discovery backend
-(`discovery.go`): the `zookeeper.<name>` bean lists the children of
+(`discovery.go`): the `<name>` bean lists the children of
 `<base-path>/<service-name>` (each child name is the instance id), `Get`s each znode's data,
 decodes the self-describing `instanceValue` JSON, maps to
 `discovery.Endpoint{Addr, Weight, Metadata}`, and keeps the snapshot fresh with
 `ChildrenW`/`GetW` watchers (see §2.3 for the watch loop shape). There is no discovery config:
-the backend IS the block's bean, sharing the block's connection and base-path — read and write
-can never diverge. A pure consumer sets only the connection block (no `service-name`) and
+the backend IS the entry's bean, sharing the entry's connection and base-path — read and write
+can never diverge. A pure consumer sets only the connection entry (no `service-name`) and
 registers nothing; a pure provider never cites the bean and never pays for it.
 
 ```properties
-# pure consumer: connection block only, registration stays off
-spring.discovery.zookeeper.main.servers=10.0.0.9:2181
+# pure consumer: connection entry only, registration stays off
+spring.discovery.main.backend=zookeeper
+spring.discovery.main.servers=10.0.0.9:2181
 
 spring.redis.demo.backend=redigo
 spring.redis.demo.service-name=orders
-spring.redis.demo.discovery=zookeeper.main   # the backend bean's name
+spring.redis.demo.discovery=main   # the backend bean's name
 ```
 
 **Verify** (mirrors `example/main.go` and `example/check.sh`):
@@ -134,15 +135,15 @@ docker exec -it starter-discovery-zookeeper zkCli.sh
 
 ```
 blank-import starter-discovery-zookeeper
-  ├─ per block ${spring.discovery.zookeeper.<name>}: Provide(newZkBackend)
-  │    Name("zookeeper."+name).Export(As[discovery.Discovery], As[registration.Registry])
-  │    condition: gs.OnProperty("spring.discovery.zookeeper")           [starter.go]
-  └─ import starter-discovery (core, exactly once per process)
-       └─ gs.Provide(NewServer).Name("discoveryServer").Export(gs.As[gs.Server]())
-            condition: gs.OnProperty("spring.discovery.service-name")
+  ├─ per entry ${spring.discovery.<name>} with backend=zookeeper: Provide(newZkBackend)
+  │    Name(name).As[discovery.Discovery]().As[registration.Registry]()
+  │    condition: gs.OnProperty("spring.discovery")           [starter.go]
+  └─ the registration core (cloud/governance/controlplane/registration, once per process)
+       └─ gs.Provide(NewServer).Name("discoveryServer").As[gs.Server]()
+            condition: gs.OnProperty("spring.registration.service-name")
 gs.Run()
-  ├─ conf.BindEach over spring.discovery.zookeeper.* → one ZookeeperConfig per block
-  ├─ newZkBackend per block: zk.Connect(servers, session-timeout) + digest AddAuth
+  ├─ conf.BindByBackend over ${spring.discovery}, backend=zookeeper → one ZookeeperConfig per entry
+  ├─ newZkBackend per entry: zk.Connect(servers, session-timeout) + digest AddAuth
   │    when set; ping=true → fail-fast probe Exists("/") — blocks until the
   │    session connects, so an unreachable ensemble fails STARTUP, not the first Register   [starter.go]
   ├─ discoveryServer collects every backend's Registry via []registration.Registry
@@ -162,7 +163,7 @@ gs.Run()
 ### 2.2 Session & ephemeral node mechanics — the crash-safety contract
 
 - Registration is `Create(path, val, zk.FlagEphemeral, ...)` — one ephemeral znode per instance,
-  owned by that block's client session (`registry.go`).
+  owned by that entry's client session (`registry.go`).
 - An ephemeral node lives only as long as the session: if the process dies without deregistering,
   ZooKeeper removes the node once the session expires — self-healing with no reaper, no TTL
   heartbeat goroutine, nothing to configure beyond `session-timeout`. Correctness never depends
@@ -211,28 +212,29 @@ so `weight=0` in config registers an already-drained instance.
 
 ## 3. Per-key behavior reference
 
-Connection keys bind per block under `${spring.discovery.zookeeper.<name>}` (`config.go`);
-instance keys under `${spring.discovery}` (`../starter-discovery/config.go`). There is no
-discovery config: the backend bean IS the block's bean, named `zookeeper.<name>` (`starter.go`).
+Connection keys bind per entry under `${spring.discovery.<name>}` (`config.go`);
+instance keys under `${spring.registration}` (the cloud/governance/controlplane/registration core). There is no
+discovery config: the backend bean IS the entry's bean, named `<name>` (`starter.go`).
 
 | key | type | default | behavior / interactions | misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `spring.discovery.zookeeper.<n>.servers` | []string | — (required) | ensemble members; **its presence activates the block** | unset everywhere: starter inert, no error; wrong value with `ping=true`: startup fails at the probe (`discovery-zookeeper: startup probe failed`) |
-| `spring.discovery.zookeeper.<n>.session-timeout` | duration | `10s` | zk session timeout; bounds the `ping=true` startup probe AND how long a crashed process's ephemeral node lingers | ⚠ too long delays crash-driven instance removal; too short risks session expiry on GC pauses / transient partitions → silent deregistration |
-| `spring.discovery.zookeeper.<n>.base-path` | string | `/services` | persistent parent znode; trailing `/` trimmed; service dirs created on demand | consumers must list the same path; a mismatch is invisible to the provider |
-| `spring.discovery.zookeeper.<n>.ping` | bool | `false` | Probes the ensemble once at construction (an `Exists("/")` call that blocks until the session connects) and fails startup if unreachable. Off by default so an ensemble that is not up yet does not block boot; connectivity surfaces on first use. | — |
-| `spring.discovery.zookeeper.<n>.health` | bool | `true` | Contributes a `health.Indicator` bean named `discovery-zookeeper:<name>` probing the ensemble with one `Exists("/")` call (same check as the startup probe). Only instantiated when a collector (e.g. starter-actuator) autowires it. | `false` → the ensemble's health is invisible to readiness probes |
-| `spring.discovery.zookeeper.<n>.username` | string | `` | digest auth, applied via `AddAuth("digest", user:pass)`; set together with `password` | ⚠ one set, one empty → auth scheme error / ACL-denied writes |
-| `spring.discovery.zookeeper.<n>.password` | string | `` | digest password (see above) | as above |
-| `spring.discovery.service-name` | string | `` | logical name; becomes the znode directory and what discovery clients resolve. **Registration intent signal**: unset with blocks configured → a valid pure consumer | set with `addr` empty: Run returns `discovery: ${spring.discovery.service-name} and ${spring.discovery.addr} are required` — after the app is otherwise up |
-| `spring.discovery.addr` | string | `` (required when registering) | advertised `host:port`; never guessed | empty: same Run error; malformed is NOT validated (no numeric-port check unlike consul) — stored verbatim, consumers fail to dial |
-| `spring.discovery.id` | string | `` | instance-id override; empty derives `<service-name>-<addr>` so restarts replace the same znode (`registry.go`) | ⚠ duplicate ids across processes → one process's Register deletes and replaces the other's node |
-| `spring.discovery.weight` | int | `100` | advertised LB weight; negative normalized to 1 at write time | 0 = drained, honored from startup as well as via `UpdateWeight(0)` |
-| `spring.discovery.metadata.*` | map[string]string | empty | arbitrary attributes (zone, version, ...) stored in the znode payload and passed through to discovery Metadata | — |
+| `spring.discovery.<n>.backend` | string | — (required) | implementation of the entry; `zookeeper` hands it to this starter, any other value to its own starter (never validated against this Config) | missing or empty: startup fails with `backend is required`, naming the entry |
+| `spring.discovery.<n>.servers` | []string | — (required) | ensemble members; required on every zookeeper entry | unset: startup fails when the entry is bound; wrong value with `ping=true`: startup fails at the probe (`discovery-zookeeper: startup probe failed`) |
+| `spring.discovery.<n>.session-timeout` | duration | `10s` | zk session timeout; bounds the `ping=true` startup probe AND how long a crashed process's ephemeral node lingers | ⚠ too long delays crash-driven instance removal; too short risks session expiry on GC pauses / transient partitions → silent deregistration |
+| `spring.discovery.<n>.base-path` | string | `/services` | persistent parent znode; trailing `/` trimmed; service dirs created on demand | consumers must list the same path; a mismatch is invisible to the provider |
+| `spring.discovery.<n>.ping` | bool | `false` | Probes the ensemble once at construction (an `Exists("/")` call that blocks until the session connects) and fails startup if unreachable. Off by default so an ensemble that is not up yet does not block boot; connectivity surfaces on first use. | — |
+| `spring.discovery.<n>.health` | bool | `true` | Contributes a `health.Indicator` bean named `discovery-zookeeper:<name>` probing the ensemble with one `Exists("/")` call (same check as the startup probe). Only instantiated when a collector (e.g. starter-actuator) autowires it. | `false` → the ensemble's health is invisible to readiness probes |
+| `spring.discovery.<n>.username` | string | `` | digest auth, applied via `AddAuth("digest", user:pass)`; set together with `password` | ⚠ one set, one empty → auth scheme error / ACL-denied writes |
+| `spring.discovery.<n>.password` | string | `` | digest password (see above) | as above |
+| `spring.registration.service-name` | string | `` | logical name; becomes the znode directory and what discovery clients resolve. **Registration intent signal**: unset with entries configured → a valid pure consumer | set with `addr` empty: Run returns `discovery: ${spring.registration.service-name} and ${spring.registration.addr} are required` — after the app is otherwise up |
+| `spring.registration.addr` | string | `` (required when registering) | advertised `host:port`; never guessed | empty: same Run error; malformed is NOT validated (no numeric-port check unlike consul) — stored verbatim, consumers fail to dial |
+| `spring.registration.id` | string | `` | instance-id override; empty derives `<service-name>-<addr>` so restarts replace the same znode (`registry.go`) | ⚠ duplicate ids across processes → one process's Register deletes and replaces the other's node |
+| `spring.registration.weight` | int | `100` | advertised LB weight; negative normalized to 1 at write time | 0 = drained, honored from startup as well as via `UpdateWeight(0)` |
+| `spring.registration.metadata.*` | map[string]string | empty | arbitrary attributes (zone, version, ...) stored in the znode payload and passed through to discovery Metadata | — |
 
-Two blocks with the same `<name>` fail loudly in the container (duplicate bean name); block names
-across backends never collide (the bean name carries the backend type, e.g. `zookeeper.main` vs
-`nacos.main`).
+One name is one entry under `spring.discovery`, whatever its backend: the bare instance name is
+the bean name, so bean names cannot collide across backends. The observability `system`
+attribute stays `zookeeper`; the `center` label is the instance name.
 
 ---
 
@@ -259,14 +261,14 @@ All zk-side checks work with `zkCli.sh` inside the container (see §1) or any zk
    example) later — no critical-marking phase, no reaper config, unlike TTL-based registries.
    Watch it vanish: `zkCli.sh ls -w /services/orders` or poll `get` until `NoNode`. A consumer's
    `ChildrenW` fires on the deletion and its next snapshot drops the endpoint.
-5. **Bad ensemble fail-fast**: set `servers=127.0.0.1:9999` on the block and `ping=true`, boot →
+5. **Bad ensemble fail-fast**: set `servers=127.0.0.1:9999` on the entry and `ping=true`, boot →
    startup fails with `discovery-zookeeper: startup probe failed` — by design, instead of surfacing
    on the first Register.
 6. **Restart replacement**: kill -9, restart immediately (before the old session expires) —
    Register succeeds despite the lingering old ephemeral node (delete + recreate); zkCli shows
    exactly one child.
-7. **Dual write (two blocks)**: add a second block
-   (`spring.discovery.zookeeper.dr.servers=...`) — the same instance appears under both
+7. **Dual write (two entries)**: add a second entry
+   (`spring.discovery.dr.backend=zookeeper` + `spring.discovery.dr.servers=...`) — the same instance appears under both
    ensembles (one publication fanned out), and the startup log says `in 2 discovery center(s)`.
 
 Runtime logs carry the tag `_app_discovery_zookeeper`
@@ -280,14 +282,15 @@ shared registration lifecycle lines. Observability: registration and discovery e
 
 | symptom | cause | fix |
 |---------|-------|-----|
-| starter inert, nothing registered | no `spring.discovery.zookeeper.*` block anywhere | configure a named block — its `servers` is the activation switch |
-| startup fails `startup probe failed` (only with `ping=true`) | ensemble unreachable / wrong servers | start ZooKeeper, fix the block's `servers`; the probe blocks up to `session-timeout` |
+| starter inert, nothing registered | no `spring.discovery.*` entry with `backend=zookeeper` anywhere | configure a named entry with `backend=zookeeper` and `servers` |
+| startup fails `backend is required` | a `spring.discovery.<name>` entry has no `backend` | set `spring.discovery.<name>.backend` (`zookeeper` for this starter) |
+| startup fails `startup probe failed` (only with `ping=true`) | ensemble unreachable / wrong servers | start ZooKeeper, fix the entry's `servers`; the probe blocks up to `session-timeout` |
 | startup error `service-name and addr are required` | either instance key unset while registering | set both — note this fires at Run, after other servers are already up |
-| startup aborts "... but no discovery center is configured" | `service-name` set yet no connection block anywhere | add at least one `spring.discovery.<backend>.<name>` block |
+| startup aborts "... but no discovery center is configured" | `service-name` set yet no connection entry anywhere | add at least one `spring.discovery.<name>` entry with `backend=zookeeper` |
 | instance vanished while the app was running | session expired (long GC pause, network partition, session-timeout too low); zk removed the ephemeral node and the starter never re-registers | raise `session-timeout`; restart the process; watch for reconnect gaps in the zk client logs |
 | node lingers long after `kill -9` | session not yet expired — removal takes up to one `session-timeout` | wait it out or lower `session-timeout`; do not add a reaper, the mechanism is ephemeral-by-design |
 | consumer still sends traffic after `UpdateWeight(0)` | consumer snapshot stale (watch not yet fired) or backend ignores the omitted-weight field and defaults it to 1 | re-read the node; ensure the backend decodes absent `weight` as 0, not 1 |
-| two processes, only one node | derived id collision (same name+addr) — later Register deletes and replaces the earlier node | set distinct `spring.discovery.id` per instance |
+| two processes, only one node | derived id collision (same name+addr) — later Register deletes and replaces the earlier node | set distinct `spring.registration.id` per instance |
 | `UpdateWeight` errors `update weight for unregistered instance` | node gone (session expired) or called before Run | re-register by restarting, or call after readiness |
 | ACL / auth errors on write | ensemble requires digest auth, `username`/`password` unset or half-set | set both together |
 | restart failed `create ... ErrNodeExists`-style replace error | replace raced a concurrent registrant on the same path | distinct ids per instance fixes it |
@@ -298,22 +301,22 @@ shared registration lifecycle lines. Observability: registration and discovery e
 
 | metric | value |
 |--------|-------|
-| config keys | 10 (5 per-block connection + 5 instance) |
-| required | 1 per block (`servers`) + 2 when registering (`service-name`, `addr`) |
+| config keys | 11 (6 per-entry connection + 5 instance) |
+| required | 2 per entry (`backend`, `servers`) + 2 when registering (`service-name`, `addr`) |
 | quickstart external deps | 1 (ZooKeeper, docker) |
 | "notes/gotchas" | 4 (session-expiry silence; weight normalization; restart replacement; id collision) |
 
 Suspect ledger (kept from the previous edition, plus new findings):
 
 1. ~~`spring.discovery.*` instance keys bound in this one starter~~ RESOLVED 2026-09: the
-   `${spring.discovery}` identity block now lives in the shared cloud/governance/controlplane/registration core
+   `${spring.registration}` identity block now lives in the shared cloud/governance/controlplane/registration core
    (`RegistrationConfig`), so every backend starter binds it exactly once.
 2. No re-registration after session loss: the zk library reconnects transparently, but once the
    session has expired the ephemeral node is gone and the running process never notices — the
    instance silently disappears from discovery until restart. A SessionW/State-driven
    re-register loop is the candidate fix.
 3. ~~No shipped consumer side~~ RESOLVED: `discovery.go` ships the backend — since the
-   2026-09 multi-discovery named-block redesign it IS the block's bean (`zookeeper.<name>`),
+   2026-09 multi-discovery named-block redesign it IS the entry's bean (`<name>`),
    implementing both `registration.Registry` and `discovery.Discovery`; registration moved into
    the shared cloud/governance/controlplane/registration core.
 4. `addr` is not validated for `host:port` shape at write time (consul validates a numeric port);

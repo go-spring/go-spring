@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
-// Command example is hertz's example: the application exports the server
-// itself and mounts its routes through the RouterRegister it passes to
-// StarterHertz.NewServer. The starter ships no middleware, so the X-App
-// header below is the application's own. The app self-asserts the routes and
-// exits non-zero on failure.
+// Command example is starter-hertz's example: one configured instance,
+// assembled through the Driver bean its ${driver} key names. The starter
+// mounts no routes, so the driver mounts the example's routes on the engine
+// the standard assembly returned. The app self-asserts the routes and exits
+// non-zero on failure.
 package main
 
 import (
@@ -33,26 +33,25 @@ import (
 	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
-	"github.com/cloudwego/hertz/pkg/app/server"
 	"go-spring.org/spring/gs"
 	StarterHertz "go-spring.org/starter-hertz"
 )
 
 func init() {
-	// The starter registers nothing; the application exports the server bean
-	// and gates it on the address, like every other gs.Server.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.hertz.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.hertz.server.addr"))
+	gs.Provide(func() StarterHertz.Driver { return apiDriver{} }).Name("apiDriver").Caller(1)
 }
 
-// NewServer builds the server from ${spring.hertz.server} and mounts the
-// example's routes on the engine.
-func NewServer(cfg StarterHertz.Config) (*StarterHertz.Server, error) {
-	return StarterHertz.NewServer(cfg, routes)
+// apiDriver adds the example's routes to the standard assembly.
+type apiDriver struct {
+	StarterHertz.DefaultDriver
 }
 
-// routes owns the whole engine: application middleware first, then routes.
-func routes(e *server.Hertz) {
+func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterHertz.Config) (*StarterHertz.Server, error) {
+	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	e := svr.Hertz()
 	e.Use(func(ctx context.Context, c *app.RequestContext) {
 		c.Header("X-App", "go-spring")
 		c.Next(ctx)
@@ -63,6 +62,7 @@ func routes(e *server.Hertz) {
 	e.GET("/greet", func(_ context.Context, c *app.RequestContext) {
 		c.JSON(http.StatusOK, map[string]string{"message": "Hi, " + c.Query("name")})
 	})
+	return svr, nil
 }
 
 func main() {

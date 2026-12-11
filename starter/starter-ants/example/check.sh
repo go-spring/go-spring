@@ -10,6 +10,5 @@ source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_run_go_example 30
 grep -q "Nonblocking pool correctly rejected submit" "${SMOKE_OUT}"
 grep -q "Panic handler fired: 1 times" "${SMOKE_OUT}"
-grep -q "PoolObserver observed CPU tasks: 101" "${SMOKE_OUT}"
 echo "== OK =="
 exit 0

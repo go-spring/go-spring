@@ -1,6 +1,6 @@
 module go-spring.org/dubbo-go/triple
 
-go 1.26.1
+go 1.27
 
 require (
 	dubbo.apache.org/dubbo-go/v3 v3.3.1

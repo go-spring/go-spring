@@ -25,9 +25,9 @@
 这是一个可运行的示例，**不是**可复用的 starter 模块。`rest.Server` →
 `gs.Server` 适配器不再内联在此，而是放在可复用的
 [`starter-go-zero/rest`](../../../starter/starter-go-zero) 组件里（与 `greet-api`
-用的是同一个）—— 它是一个不注册任何 bean 的普通库。本应用自己导出 `gs.Server`
-（`provider/handler.go`），经传给 `NewServer` 的 `HandlerRegister` 挂上会升级为
-WebSocket 的路由。
+用的是同一个）—— 它为每个配置的实例注册一个 `gs.Server` bean。本应用提供
+`Driver` bean（`provider/handler.go`）：嵌入 `DefaultDriver`，并在 `CreateServer` 里
+把会升级为 WebSocket 的路由挂到 `Server.REST()` 上。
 
 ## 目录结构
 
@@ -38,7 +38,7 @@ contrib/go-zero/greet-ws/
 ├── provider/handler.go                 # 手写：导出 rest.Server 为 gs.Server、WS 升级循环、GreetLogic bean
 ├── provider/main.go                    # gs.Run()；常驻进程
 ├── consumer/main.go                    # WS 拨号，断言 echo，退出
-├── conf/app.properties                 # provider 配置（${spring.go-zero.rest.server}）
+├── conf/app.properties                 # provider 配置（${spring.go-zero-rest}）
 ├── docker-compose.yml                  # 可观测后端（prometheus/jaeger/loki/promtail）
 ├── docker/                             # prometheus.yml + promtail-config.yml
 └── scripts/smoke-test.sh               # 冒烟测试：起 provider → 跑 consumer → 断言 → 收尾
@@ -54,11 +54,11 @@ contrib/go-zero/greet-ws/
 | Handler 形态| 解析 → 调 logic → JSON 渲染                    | proto 生成的方法                            | upgrade → `conn.ReadMessage` for 循环 → 每帧分发                           |
 | 服务发现    | 无（rest.Server 没有注册中心）                 | 通过 zRPC 的 `EtcdConf` 走 etcd             | 无（WS 继承了 rest.Server 的限制）                                         |
 | Consumer    | `http.Post` + JSON 解码                        | zRPC 客户端，resolver `etcd://…`            | `websocket.Dialer.Dial` + 一次帧交换                                       |
-| 启动        | `RestServer` 实现 `gs.Server`；`gs.Run()` 驱动 | `RpcServer` 实现 `gs.Server`；`gs.Run()` 驱动 | 与 greet-api 完全一致 —— 共用同一 starter 适配器                           |
+| 启动        | starter 为每个实例注册一个 `gs.Server` bean；`gs.Run()` 驱动 | starter 为每个实例注册一个 `gs.Server` bean；`gs.Run()` 驱动 | 与 greet-api 完全一致 —— 共用同一 starter 与 `Driver` 形态              |
 
 适配器代码位于 `starter-go-zero/rest`，因此与 `greet-api` 逐字共用:
-WebSocket 由**同一个** `rest.Server` 承载；变化的只是注册进去的
-`HandlerRegister` bean 内部行为 —— 调 `httpx.OkJsonCtx`（HTTP）还是升级为 WS。
+WebSocket 由**同一个** `rest.Server` 承载；变化的只是应用的 `Driver`
+挂上去的那条路由的内部行为 —— 调 `httpx.OkJsonCtx`（HTTP）还是升级为 WS。
 
 ## 配置
 
@@ -66,20 +66,20 @@ WebSocket 由**同一个** `rest.Server` 承载；变化的只是注册进去的
 # 关闭 Go-Spring 内置 HTTP 服务器；provider 只暴露下面绑定的 go-zero rest.Server。
 spring.http.server.enabled=false
 
-# go-zero rest.Server 设置，由 starter-go-zero/rest 经 ${spring.go-zero.rest.server} 前缀读取。
+# go-zero rest.Server 设置，由 starter-go-zero/rest 经 ${spring.go-zero-rest} 前缀读取。
 # addr 必填：server bean 以它为开关。端口 8890（而非 greet-api 的 8888），以便两个示例可
 # 并存运行不冲突。
-spring.go-zero.rest.server.name=greet-ws
-spring.go-zero.rest.server.addr=0.0.0.0:8890
+spring.go-zero-rest.api.name=greet-ws
+spring.go-zero-rest.api.addr=0.0.0.0:8890
 ```
 
 ## 可观测
 
 `starter-go-zero/rest` 不带可观测，也不桥接 logx：它构建的是裸 `rest.Server`，
-本示例也不再配置三支柱（原有的 `spring.go-zero.rest.server.{tracing,metrics,log}.*`
+本示例也不再配置三支柱（原有的 `spring.go-zero-rest.{tracing,metrics,log}.*`
 配置键已删除）。go-zero 仍会在 `rest.MustNewServer` 内部经
-`service.ServiceConf.SetUp()` 原生接线 —— 需要它们的应用通过传给 `NewServer` 的
-`configure` 回调填充 `rest.RestConf`（`Telemetry`、`DevServer`、`Log`）；本示例不填。
+`service.ServiceConf.SetUp()` 原生接线 —— 需要它们的应用在自己的 `Driver` 里
+填充 `rest.RestConf`（`Telemetry`、`DevServer`、`Log`）；本示例不填。
 
 唯一保留的落地点是 go-spring 的 root `FileLogger`：应用自身的 go-spring 日志
 以 JSON 写入 `logs/provider.log`（需先创建 `logs/` 目录，`scripts/smoke-test.sh`

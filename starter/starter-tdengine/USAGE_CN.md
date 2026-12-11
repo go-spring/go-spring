@@ -1,7 +1,7 @@
 # starter-tdengine 使用说明（参考手册）
 
 详细使用文档。概述见 [README_CN.md](README_CN.md)。所有行为声明均与源码核对
-（`starter.go`、`config.go`、`client.go`、`driver.go`、`health/health.go`、`tdengine_test.go`）
+（`starter.go`、`config.go`、`client.go`、`driver.go`、`tdengine_test.go`）
 并锚定可运行的 [example/](example/)——文内以方括号给出 file:line 抽查点。**TDengine SQL 语义、
 DSN 格式与 driver-go WebSocket 连接器属于 [TDengine 官方文档](https://docs.taosdata.com/reference/connector/go/)**
 （WebSocket 端点由 [taosAdapter](https://docs.taosdata.com/reference/taosadapter/) 提供）——
@@ -153,11 +153,12 @@ import starter-tdengine
                   health.Indicator（除实例 health=false 外均注册）
 
 gs.Run()
-  ├─ 构造 newClient [starter.go]：注入的 Driver bean——公司的，或作为默认 bean
-  │     （OnMissingBean）注册的内置 DefaultDriver，永不为 nil；容器中存在多个
-  │     Driver bean 时，实例可按名指定：`spring.tdengine.<name>.driver = <bean 名>`
-  │     （空 = 按类型注入唯一 Driver bean；指定的 bean 不存在则启动失败）
-  │     → d.CreateClient(ctx, c, center)：构造器把注入的
+  ├─ 构造 newClient [starter.go]：注入的 Driver bean——必填、永不为 nil；内置
+  │     DefaultDriver 无条件注册，条目按名选择自己的 Driver：
+  │     `spring.tdengine.<name>.driver = <bean 名>`（留空 = 容器中唯一的 Driver bean，
+  │     仅当只有内置 DefaultDriver 时成立；应用自己的 Driver 必须命名并显式指定，
+  │     否则启动报歧义错；指定的 bean 不存在则启动失败）
+  │     → d.CreateClient(ctx, name, c, center)：构造器把注入的
   │       *governance.Runtime（变量 center）交给 driver；它所需的
   │       *resilience.Manager / *clientfault.Manager 从治理中心读取
   │       （经 center.ResilienceClient() / center.FaultClient()）→
@@ -180,11 +181,13 @@ TDengine 进入 "serving"（版本下限：driver-go v3.8.2 在 WebSocket 路径
 server ≥ 3.3.6.0；见 README 的设计说明）。
 
 **装配扩展点**：client 装配由 `Driver`（接口，见 `driver.go`）负责。内置 `DefaultDriver`
-注册为**默认 bean**（`gs.Provide(func() Driver {...}).Condition(OnMissingBean[Driver]())`）；
-公司/伞包 starter 提供自己的 `Driver` bean（`gs.Provide(func() StarterTDengine.Driver{...})`，
-因为是 bean，可在装配期注入从配置文件绑定的配置），该 bean 优先。`spring.tdengine` 下每个
-条目都经它构建，或经该条目 `${driver}` 指定的 bean。构造器要求必须有 Driver——装配内没有
-nil 兜底。
+**无条件**注册（`gs.Provide(func() Driver {...})`）；没有任何东西覆盖或取代它。公司/伞包
+starter 把自己的 `Driver` 作为**具名** bean 提供（`gs.Provide(func() StarterTDengine.Driver{...}).Name("corp")`，
+因为是 bean，可在装配期注入从配置文件绑定的配置），与内置那个并存。`spring.tdengine` 下每个
+条目都经其 `${driver}` 键指向的 bean 构建；留空表示容器中唯一的 `Driver` bean，仅当只有内置
+`DefaultDriver` 时成立——应用自己注册了之后留空即启动报错，因此要给 bean 命名，并在每个要经它
+构建的实例上写 `driver`。构造器要求必须有 Driver——装配内没有 nil 兜底。
+模块注册实现，配置决定用哪一个。
 
 ### 2.2 语句 seam —— 精确顺序与理由
 
@@ -201,7 +204,7 @@ taosWS connector 包进 `guardedConnector`，池内每条连接都是 `guardedCo
   └─ guardedConn.QueryContext [driver.go]
         ├─ 声明：chain.WithOperation(ctx, operation("query", sql))——语句身份
         │    在 executor 运行**之前**放到 ctx 上，因为 executor 在 Execute 入口读它：
-        │    在它内部（每次尝试）声明则无人读取 [observe.go]。
+        │    在它内部（每次尝试）声明则无人读取 [driver.go]。
         ├─ run：resilience.Run(ctx, exec, chain.Call{}, call)
         │    （外层：限流/熔断/故障注入在语句执行**之前**裁决；被拒绝的语句
         │     根本到不了连接——有单测 [tdengine_test.go:62-76]。
@@ -216,7 +219,7 @@ taosWS connector 包进 `guardedConnector`，池内每条连接都是 `guardedCo
 
 与 starter-redigo 对比：那边的声明挂在熔断器上方的拦截器里；这里声明在调用缝上、
 executor 在最外层，因此发射器看得见整次调用。driver-go 自身不带埋点，所以本 starter
-只声明语句身份（见 observe.go），由 resilience 层作为三信号（span + 指标 + 日志）的
+只声明语句身份（见 driver.go），由 resilience 层作为三信号（span + 指标 + 日志）的
 唯一发射点。
 
 预处理语句路径同样受守卫：`PrepareContext` 本身是独立一轮（声明为 `prepare`——驱动会
@@ -261,7 +264,7 @@ client（上面的 `a` 与 `b`）即使 DSN 不同也共享一个桶；多端点
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
-| `driver` | string | 空 | 指定本实例的 Driver bean。空 → 按类型注入唯一 Driver bean（公司的，否则内置 `DefaultDriver`——它注册为默认 bean）；名字匹配不到 bean 则启动失败。 | 拼错 → 启动失败。 |
+| `driver` | string | 空 | 指定装配 client 的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 拼错 → 启动失败。 |
 | `dsn` | string | — | **必填**（expr `$ != ''` [config.go:41]）。驱动统一 DSN `[user[:password]@]ws(host:port)/[dbname][?params]`。也是 resilience service label（§2.3）与启动错误信息的来源。TLS 在这里表达（`wss(...)`、证书参数）——没有 `tls.*` 块。 | 空 → 绑定启动报错。地址/凭据错 → 首次使用时（`ping=true` 时为 fail-fast ping）报 "failed to reach tdengine at <addr>"。 |
 | `pool.max-active` | int | 10 | 内嵌池的 `db.SetMaxOpenConns`（0 = 不限）。即共享的 `connpool.Settings` 块，翻译到 database/sql 上。 | 过小 → 语句排队等连接。 |
 | `pool.max-idle` | int | 5 | `db.SetMaxIdleConns`。⚠ 应 ≤ max-active（database/sql 会静默封顶，但超出即是配置坏味道）。 | 大于 open conns → 被钳制，idle 抖动。 |
@@ -270,8 +273,8 @@ client（上面的 `a` 与 `b`）即使 DSN 不同也共享一个桶；多端点
 | `ping-timeout` | duration | `1500ms` | `ping` 启动探测的预算：一次拨号 + TLS 握手 + 鉴权 + 一个最简请求。只在握手确实慢时调大；服务端没起来应该关 `ping`，而不是拉长等待。 | 太小 → 握手慢的后端启动失败；太大 → 后端宕机时启动缓慢。 |
 | `health` | bool | `true` | 本实例是否贡献 `health.Indicator`（名 `tdengine:<name>`）供 actuator 就绪/启动探测。置 false 可把该实例排除在聚合健康报告之外。 | `health=false` → `/readyz` 无 `tdengine:<name>` 组件。 |
 
-client 装配由 `Driver` bean（见 §2.1）负责：公司的，否则内置 `DefaultDriver`，条目可用
-`driver` 按名选择。没有观测类 key——插桩与池指标恒开启（§4.2）。池指标沿用家族的
+client 装配由 `Driver` bean（见 §2.1）负责：无条件注册的内置 `DefaultDriver`，或应用自己
+提供的 bean——每个条目用 `driver` 按名选择。没有观测类 key——插桩与池指标恒开启（§4.2）。池指标沿用家族的
 `connpool.*` 词汇，`pool` 属性取 service label；`database/sql` 没有 reuse 计数器，所以本
 starter 不会上报 `connpool.acquire.total` 的 `hit` 结果（reuse 看 idle/active 水位），
 `dialed` 与 `failed` 在 connector 处计数。
@@ -290,11 +293,11 @@ docker start <tdengine>
 ```
 
 探针会真实拉起一条 websocket 连接并走一遍 taosAdapter 的 action 链
-[health/health.go:33-37]。
+[`HealthCheck`] in `starter.go`。
 
 ### 4.2 starter 声明什么，resilience 层发射什么
 
-starter 逐调用不发射任何东西：它只在 ctx 上声明每条语句的身份（`observe.go`）——
+starter 逐调用不发射任何东西：它只在 ctx 上声明每条语句的身份（`driver.go`）——
 语句种类（`exec`/`query`）、`db.system`/`db.operation` 标签，以及作为 `db.statement`
 detail 的 SQL（截断至 512 字节）。resilience 层是 executor 链条上唯一看得见整次调用
 的点，它据此发射全部信号。

@@ -1,0 +1,17 @@
+# Consul only. The example runs on the host and registers its LAN address, so
+# Consul's TCP health check must reach the host: publishing the HTTP API on
+# 127.0.0.1:8500 keeps the API local while the agent stays reachable from the
+# docker network. The registered address is the host's non-loopback IPv4,
+# which the health check probes.
+services:
+  consul:
+    image: hashicorp/consul:1.21.5
+    container_name: starter-kitex-naming-consul
+    ports:
+      - "127.0.0.1:8500:8500"
+    command: agent -dev -client=0.0.0.0
+    healthcheck:
+      test: ["CMD", "consul", "members"]
+      interval: 2s
+      timeout: 2s
+      retries: 30

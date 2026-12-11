@@ -19,10 +19,10 @@ import _ "go-spring.org/starter-nats/consumer"
   └─ gs.Module(OnProperty("spring.messaging.consumer")) fires
         └─ conf.BindByBackend("${spring.messaging.consumer}", "nats")
               └─ Provide(newConsumer, IndexArg name/config/driver/middleware)
-                   .Name(name).Export(As[gs.Server]())
+                   .Name(name).As[gs.Server]()
 
 newConsumer
-  1. optional Driver bean — none → bundled DefaultDriver
+  1. bundled DefaultDriver bean, registered unconditionally — the entry's `driver` key selects it or a company bean by name
   2. d.CreateConsumerConn: reconnect/timeout handlers, auth, TLS, nats.Connect
   3. common.CheckStartupConnectivity when ping=true; failure drains the
      connection and fails boot
@@ -62,7 +62,7 @@ All keys live under `spring.messaging.consumer.<name>.`.
 | Key | Type | Default | Behavior |
 |---|---|---|---|
 | `backend` | string | — | **Required**, must be `nats`. |
-| `driver` | string | "" | Optional Driver bean name for this entry; empty = the single Driver bean by type (company bean or `DefaultDriver`). |
+| `driver` | string | "" | Driver bean name for this entry. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. |
 | `url` | string | — | **Required**; server URL, comma-separated for multiple servers. |
 | `name` | string | "" | Connection name reported to the server. |
 | `username` / `password` / `token` | string | "" | Auth alternatives. |

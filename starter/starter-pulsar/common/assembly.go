@@ -67,15 +67,12 @@ func Options(c ConnConfig) pulsar.ClientOptions {
 //	}
 func Dial(ctx context.Context, name string, c ConnConfig) (pulsar.Client, error) {
 	cctx := log.WithFields(ctx, log.String("url", c.URL), log.String("name", name))
-	log.Debug(cctx, log.TagAppDef, "creating pulsar client", func() []log.Field {
-		return []log.Field{log.Bool("ping", c.Ping)}
-	})
+	log.Debug(cctx, log.TagAppDef, "creating pulsar client", nil)
 	cl, err := pulsar.NewClient(Options(c))
 	if err != nil {
 		log.Error(cctx, log.TagAppDef, err, "pulsar: create client failed")
 		return nil, errutil.Explain(err, "failed to create pulsar client: %s", c.URL)
 	}
-	log.Info(cctx, log.TagAppDef, "create pulsar client success")
 	return cl, nil
 }
 

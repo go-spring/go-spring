@@ -38,17 +38,18 @@ func TestStoreLiftsToSessionStore(t *testing.T) {
 }
 
 // TestEntryRegistersStore pins the wiring: an entry becomes a
-// session.SessionStore bean named "<impl>.<name>", reusing the named
+// session.SessionStore bean named by its instance, reusing the named
 // *gredis.Client bean.
 func TestEntryRegistersStore(t *testing.T) {
 	gs.Web(false).Configure(func(app gs.App) {
 		app.Provide(func() *gredis.Client { return &gredis.Client{} }).Name("cache")
-		app.Property("spring.session.redis.web.client", "cache")
+		app.Property("spring.session.web.backend", "redis")
+		app.Property("spring.session.web.client", "cache")
 	}).RunTest(t, func(ts *struct {
-		Store session.SessionStore `autowire:"redis.web"`
+		Store session.SessionStore `autowire:"web"`
 	}) {
 		if ts.Store == nil {
-			t.Fatal(`expected a session.SessionStore bean named "redis.web"`)
+			t.Fatal(`expected a session.SessionStore bean named "web"`)
 		}
 	})
 }

@@ -149,7 +149,7 @@ fixed-rate/cron 任务到了触发点而上一次还在跑：
   单实现加接口。
 - job bean 的启动条件是 `gs.OnBean[*Job]()`（指针类型）。写 `Job` 值类型条件
   永不满足（已踩过）；`AsJob` / `Runnable` 已删（方法值天然是 func），也无需
-  `Export`。
+  `.As[T]()`。
 - `WithLock(l lock.Locker, key string, ttl time.Duration)` 走与 `WithTimeout` /
   `WithConcurrencyPolicy` 同一个选项入口（`Job` 没有链式 setter）。它直接收
   `cloud/lock.Locker`——不引入中间 Locker 类型、无适配器；锁 bean 注入 job 构造

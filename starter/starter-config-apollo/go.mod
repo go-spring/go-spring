@@ -1,6 +1,6 @@
 module go-spring.org/starter-config-apollo
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/apolloconfig/agollo/v4 v4.4.0

@@ -76,7 +76,7 @@ func main() {
 
 	// Here `s` is not referenced by any other object,
 	// so we need to register it as a root object.
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	// Define a handler to GET a value from the hot cache.
 	http.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {

@@ -14,14 +14,17 @@
  * limitations under the License.
  */
 
-// Command example is gin's example: the application exports the server
-// itself and mounts its routes through the RouterRegister it passes to
-// StarterGin.NewServer. The starter ships no middleware, so the X-App
-// header below is the application's own. The app self-asserts the routes and
-// exits non-zero on failure.
+// Command example is starter-gin's example: two configured instances, each
+// assembled through the Driver bean its ${driver} key names — with the bundled
+// default and the example's own drivers all registered, an instance with no
+// ${driver} key would be ambiguous, so both entries name theirs. The starter
+// mounts no routes, so each driver below mounts the example's routes on the engine
+// the standard assembly returned. The app self-asserts the routes and exits
+// non-zero on failure.
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -37,20 +40,23 @@ import (
 )
 
 func init() {
-	// The starter registers nothing; the application exports the server bean
-	// and gates it on the address, like every other gs.Server.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.gin.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.gin.server.addr"))
+	// Each instance names the Driver bean that assembles it, so a process may
+	// mix as many drivers as it has kinds of server.
+	gs.Provide(func() StarterGin.Driver { return apiDriver{} }).Name("apiDriver").Caller(1)
+	gs.Provide(func() StarterGin.Driver { return adminDriver{} }).Name("adminDriver").Caller(1)
 }
 
-// NewServer builds the server from ${spring.gin.server} and mounts the
-// example's routes on the engine.
-func NewServer(cfg StarterGin.Config) (*StarterGin.Server, error) {
-	return StarterGin.NewServer(cfg, routes)
+// apiDriver adds the example's routes to the standard assembly.
+type apiDriver struct {
+	StarterGin.DefaultDriver
 }
 
-// routes owns the whole engine: application middleware first, then routes.
-func routes(e *gin.Engine) {
+func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterGin.Config) (*StarterGin.Server, error) {
+	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	e := svr.Engine()
 	e.Use(func(ctx *gin.Context) {
 		ctx.Header("X-App", "go-spring")
 		ctx.Next()
@@ -61,6 +67,23 @@ func routes(e *gin.Engine) {
 	e.GET("/greet", func(ctx *gin.Context) {
 		ctx.JSON(http.StatusOK, gin.H{"message": "Hi, " + ctx.Query("name")})
 	})
+	return svr, nil
+}
+
+// adminDriver replaces the assembly with its own engine and http.Server.
+type adminDriver struct{}
+
+func (adminDriver) CreateServer(_ context.Context, _ string, c StarterGin.Config) (*StarterGin.Server, error) {
+	e := gin.New()
+	e.GET("/health", func(ctx *gin.Context) { ctx.String(http.StatusOK, "ok") })
+	return StarterGin.NewServer(e, &http.Server{
+		Addr:              c.Addr,
+		Handler:           e,
+		ReadTimeout:       c.ReadTimeout,
+		ReadHeaderTimeout: c.ReadTimeout,
+		WriteTimeout:      c.WriteTimeout,
+		IdleTimeout:       c.IdleTimeout,
+	}, nil), nil
 }
 
 func main() {
@@ -78,10 +101,14 @@ func runTest() {
 	assertBody(body, `{"message":"Hello, gin"}`)
 	_, body = get(appBase + "/greet?name=world")
 	assertBody(body, `{"message":"Hi, world"}`)
+
+	// The instance the named driver assembled: its own route, on its own port,
+	// without the api driver's middleware.
+	_, body = get("http://127.0.0.1:8002/health")
+	assertBody(body, "ok")
 }
 
-// get performs the request and fails unless the response is 200 and carries
-// the application's X-App header.
+// get performs the request and fails unless the response is 200.
 func get(url string) (*http.Response, []byte) {
 	resp, err := http.Get(url)
 	if err != nil {
@@ -92,8 +119,11 @@ func get(url string) (*http.Response, []byte) {
 	if resp.StatusCode != http.StatusOK {
 		fail("unexpected status for %s: got %d", url, resp.StatusCode)
 	}
-	if got := resp.Header.Get("X-App"); got != "go-spring" {
-		fail("missing X-App header on %s: got %q", url, got)
+	// Only the api instance runs the application's middleware.
+	if strings.Contains(url, appBase) {
+		if got := resp.Header.Get("X-App"); got != "go-spring" {
+			fail("missing X-App header on %s: got %q", url, got)
+		}
 	}
 	return resp, body
 }

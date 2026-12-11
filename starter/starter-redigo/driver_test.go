@@ -136,7 +136,7 @@ func (e errDial) Error() string { return string(e) }
 // the configured Addr, never suspended — and the pool dials exactly that.
 func TestNewPoolWithoutDiscoveryPicksConfiguredAddr(t *testing.T) {
 	ctr := newCenter(t, discovery.NewManager(nil))
-	_, err := DefaultDriver{}.CreateClient(context.Background(),
+	_, err := DefaultDriver{}.CreateClient(context.Background(), "test",
 		Config{Addr: "127.0.0.1:6379"}, ctr)
 	assert.Error(t, err).Nil()
 	picker, perr2 := loadbalance.NewStaticPool("redigo:127.0.0.1:6379", "127.0.0.1:6379")
@@ -238,7 +238,7 @@ func mustLbManager(t *testing.T) *loadbalance.Manager {
 func TestMeshModeRequiresAddr(t *testing.T) {
 	t.Setenv(mesh.ModeEnv, "on")
 
-	_, err := DefaultDriver{}.CreateClient(context.Background(),
+	_, err := DefaultDriver{}.CreateClient(context.Background(), "test",
 		Config{Addressing: discovery.Addressing{ServiceName: "cache-svc"}},
 		newCenter(t, nil))
 	assert.Error(t, err).Matches("addr")

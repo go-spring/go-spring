@@ -58,6 +58,6 @@ func init() {
 		return NewCenter(cp.Context, client, server, src)
 	}).
 		Name("faultCenter").
-		Export(gs.As[gs.Rooter](), gs.As[source.Reporter]()).
+		As[gs.Rooter]().As[source.Reporter]().
 		Caller(1)
 }

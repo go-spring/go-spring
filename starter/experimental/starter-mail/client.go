@@ -17,7 +17,13 @@
 // client.go is the "resource entity" concept of this starter: the Mailer
 // wrapper mail beans are injected as, hollowed into an InnerMailer chain — the
 // governance layer builds each send's identity and runs it under the resilience
-// executor, the adapter layer builds and delivers the messages.
+// executor, the adapter layer builds and delivers the messages. A send's
+// identity is [operation], also here — a declaration only; the signals are
+// emitted by the resilience layer. Its vocabulary is its own: email is not
+// messaging (there is no broker, no destination, no consumer side), so the
+// labels are email.* rather than messaging.*. The result axis (status) is the
+// ecosystem-wide one, so a mail failure still joins the same query shape as
+// every other client.
 
 package StarterMail
 
@@ -32,7 +38,9 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
+	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 // Attachment is a file attached to a Message. Filename is the name shown to the
@@ -263,7 +271,7 @@ func (g *GuardMailer) Release(releaseRaw bool) error {
 	return err
 }
 
-// Send builds the batch's semantic identity (see observe.go) and runs the batch
+// Send builds the batch's semantic identity ([operation]) and runs the batch
 // under the executor with that one operation — passed explicitly, so the
 // executor reads the whole description from its signature. Retry is never
 // declared here: a send is a second side effect when repeated, so the governance
@@ -331,4 +339,71 @@ func (o *ObsMailer) Release(releaseRaw bool) error { return o.next.Release(relea
 // Send hands the batch down.
 func (o *ObsMailer) Send(ctx context.Context, msgs ...*Message) error {
 	return o.next.Send(ctx, msgs...)
+}
+
+// emailSystem is the value the email.system label carries — the capability's
+// name, not a per-instance choice.
+const emailSystem = "smtp"
+
+// accessTag is the static log tag for the mail access log. It is registered
+// here, at package init, because a tag must exist before the framework's first
+// property refresh — see [log.RegisterTag].
+var accessTag = log.RegisterAppTag("mail", "access")
+
+// operation is the semantic identity of one send batch.
+//
+// The batch's size rides in Detail rather than Attrs: it varies per call, so as
+// a metric label it would multiply the series. Detail reaches the span and the
+// log and never a label, which also levels a send's success log at Debug (a
+// send carries a count, so it almost always carries detail).
+//
+// Retry is governance-only: this call declares none, and a resend is a second
+// email, so the governance document must not configure a schedule for the label.
+func operation(ctx context.Context, prop traffic.Propagator, msgs []*Message) chain.Operation {
+	o := chain.NewOperation(ctx, prop)
+	o.Request.System = emailSystem
+	o.Request.Action = "mail.send"
+	o.Observe = chain.Observe{
+		Metric: chain.Metric{
+			Name: "email.client",
+			Attrs: []attribute.KeyValue{
+				attribute.String("email.system", emailSystem),
+				attribute.String("email.operation", "send"),
+			},
+		},
+		Span: chain.Span{Attrs: []attribute.KeyValue{
+			attribute.String("email.system", emailSystem),
+			attribute.String("email.operation", "send"),
+		}},
+		Log: chain.Log{
+			Tag: accessTag,
+			Fields: []log.Field{
+				log.String("email.system", emailSystem),
+				log.String("email.operation", "send"),
+			},
+		},
+	}
+	if n := recipientCount(msgs); n > 0 {
+		o.Observe.Span.Attrs = append(o.Observe.Span.Attrs, attribute.Int("email.recipients.count", n))
+		o.Observe.Log.Fields = append(o.Observe.Log.Fields, log.Int("email.recipients.count", n))
+		o.Observe.Log.QuietSuccess = true
+	}
+	return o
+}
+
+// sendDetail renders the per-call detail the span and the log carry. It is
+// deliberately not what the mail says or whom it is addressed to: recipients
+// and subject are personal data, and on a failure the access log is written at
+// Warn unconditionally — so the addresses would be recorded precisely when the
+// send is already going wrong. The batch's size is what a span or a log line
+// needs to be useful, and it is bounded, so it stays a detail rather than a
+// label. The addresses stay in the caller's own records, where the data's owner
+// put them. Bcc is not counted separately — the confidential list is not this
+// layer's to see.
+func recipientCount(msgs []*Message) int {
+	recipients := 0
+	for _, m := range msgs {
+		recipients += len(m.To) + len(m.Cc)
+	}
+	return recipients
 }

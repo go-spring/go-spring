@@ -107,7 +107,7 @@ import (
 
 func init() {
     gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
-        Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.echo.server.addr"))
+        As[gs.Server]().Condition(gs.OnProperty("spring.echo.server.addr"))
 }
 
 // NewServer builds the echo server from ${spring.echo.server} and mounts routes.
@@ -196,7 +196,7 @@ gs.Run()
   │     └─ setupMetrics: MeterProvider → otel.SetMeterProvider
   │        ├─ runtime metrics (once per process)                     [starter.go:204-212]
   │        ├─ prometheus: RegisterStopper("otel-metrics-scrape-server", ...)
-  │        └─ Provide(metric.NewEndpoint).Export(As[endpoint.Endpoint])
+  │        └─ Provide(metric.NewEndpoint).As[endpoint.Endpoint]()
   ├─ bean construction (gorm client, echo engine, http transports, ...)
   │     — every component reading otel.GetTracerProvider()/GetMeterProvider()
   │       sees the live globals

@@ -16,7 +16,6 @@
 package StarterGoZeroREST
 
 import (
-	"github.com/zeromicro/go-zero/rest"
 	"go-spring.org/spring/conf"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
@@ -32,6 +31,7 @@ func TestConfigDefaults(t *testing.T) {
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
+	assert.String(t, c.Driver).Equal("")
 	assert.String(t, c.Addr).Equal("127.0.0.1:8888")
 	assert.String(t, c.Name).Equal("go-zero")
 }
@@ -39,11 +39,13 @@ func TestConfigDefaults(t *testing.T) {
 // TestConfigOverrides binds every key to a non-default value.
 func TestConfigOverrides(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
-		"addr": ":9000",
-		"name": "greet",
+		"driver": "myDriver",
+		"addr":   ":9000",
+		"name":   "greet",
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
+	assert.String(t, c.Driver).Equal("myDriver")
 	assert.String(t, c.Addr).Equal(":9000")
 	assert.String(t, c.Name).Equal("greet")
 }
@@ -58,10 +60,10 @@ func TestConfigAddrRequired(t *testing.T) {
 
 // TestNewServerBadAddr: an Addr that is not host:port fails at construction.
 func TestNewServerBadAddr(t *testing.T) {
-	_, err := NewServer(Config{Addr: "127.0.0.1"}, func(*rest.Server) {})
+	_, err := Config{Addr: "127.0.0.1"}.RestConf()
 	assert.Error(t, err).Matches("go-zero rest: parse addr")
 
-	_, err = NewServer(Config{Addr: "127.0.0.1:http"}, func(*rest.Server) {})
+	_, err = Config{Addr: "127.0.0.1:http"}.RestConf()
 	assert.Error(t, err).Matches("go-zero rest: invalid port")
 }
 

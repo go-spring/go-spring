@@ -58,7 +58,7 @@ type Demo struct {
 }
 
 func main() {
-    demoBean := gs.Provide(&Demo{}).Export(gs.As[gs.Rooter]())
+    demoBean := gs.Provide(&Demo{}).As[gs.Rooter]()
     fmt.Println("demo.message =", demoBean.Interface().(*Demo).Message.Value())
     gs.Run()
 }

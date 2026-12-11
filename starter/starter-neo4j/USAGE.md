@@ -176,7 +176,7 @@ import starter-neo4j
               │    .Destroy((*Client).Destroy).Caller(1)
               └─ Provide health.Indicator named "neo4j:<name>", exported
                  (injects the wrapper by name; probes the raw driver it holds)
-                 [NewClientHealth]
+                 [health.go]
 
 gs.Run()
   ├─ ctor [newClient]: log instance creation
@@ -186,12 +186,14 @@ gs.Run()
   │   │  spliced into the URI host [driver.go]; the same resolver also feeds the driver's
   │   │  AddressResolver fallback, so a routing client can re-find the cluster after the seed
   │   │  host dies. No loadbalance authority is involved: the seed is not a per-call pick
-  │   ├─ required Driver bean — the bundled DefaultDriver registered under
-  │   │  OnMissingBean, displaced by a company Driver bean; several coexist →
-  │   │  the entry selects one by name: spring.neo4j.<name>.driver = <bean-name>;
-  │   │  the default (empty) injects the single Driver bean by type; naming a
+  │   ├─ required Driver bean — the bundled DefaultDriver registered
+  │   │  unconditionally; the entry selects one by name:
+  │   │  spring.neo4j.<name>.driver = <bean-name>; empty means the single
+  │   │  Driver bean in the container (fine only while the bundled
+  │   │  DefaultDriver is the only one; an application Driver must be named
+  │   │  and selected explicitly, else boot fails as ambiguous); naming a
   │   │  missing bean fails startup
-  │   ├─ d.CreateClient(ctx, c, center) (auth + pool knobs + TLS) returns the *Client
+  │   ├─ d.CreateClient(ctx, name, c, center) (auth + pool knobs + TLS) returns the *Client
   │   │  COMPLETE — identity (session + service label) and governance both applied
   │   │  [DefaultDriver.CreateClient]; center is the injected *governance.Runtime,
   │   │  handing out the resilience/fault authorities (the resilience manager is required)
@@ -212,17 +214,19 @@ inside the constructor (`NewClient`), not patched on afterwards. A probe failure
 already-governed client (`Destroy`) rather than leaking the executor.
 
 **Assembly extension point**: client assembly is owned by a `Driver` (interface,
-`driver.go`). A company/umbrella starter may provide its own `Driver` as an **overridable
-container bean** (a `gs.Provide(func() StarterNeo4j.Driver{...})`, so it can inject config bound
-from the properties file at wiring time); every instance under `spring.neo4j` is then built
-through it. `CreateClient(ctx, c, center)` receives the injected `*governance.Runtime`; the driver
-resolves the discovery backend itself from `center.Directory.Get(c.Discovery)` — the entry's
-own `${discovery}` label rides on the config (there is no family-wide fallback), so no
-pre-resolved backend is passed. The starter registers the bundled `DefaultDriver`
-as the default bean (`gs.OnMissingBean`), so the constructor's Driver is never nil: with no
-company bean it is the bundled one. An entry selects a specific Driver
-bean with `spring.neo4j.<name>.driver = <bean-name>`; the default (empty) means the single
-Driver bean by type.
+`driver.go`). A company/umbrella starter may provide its own `Driver` as a **named
+container bean** (a `gs.Provide(func() StarterNeo4j.Driver{...}).Name("corp")`, so it can inject
+config bound from the properties file at wiring time); every instance whose `driver` key names
+it is then built through it. `CreateClient(ctx, name, c, center)` receives the injected
+`*governance.Runtime`; the driver resolves the discovery backend itself from
+`center.Directory.Get(c.Discovery)` — the entry's own `${discovery}` label rides on the config
+(there is no family-wide fallback), so no pre-resolved backend is passed. The starter registers
+the bundled `DefaultDriver` unconditionally — nothing overrides or displaces it. Each instance
+selects its Driver with `spring.neo4j.<name>.driver = <bean-name>`; empty means the single
+`Driver` bean in the container, which holds only while the bundled `DefaultDriver` is the only
+one. Once the application registers its own `Driver`, an empty key is a startup error (two
+candidates): name the bean and set `driver` on every instance that should be built through it.
+The module registers its implementation; the config selects which one is used.
 
 An unreachable server, or bad TLS material fails the boot — the process never reaches "serving"
 with a dead Neo4j.
@@ -273,7 +277,7 @@ including `neo4j.ExecuteQuery(ctx, c.Raw(), ...)`, which opens a raw session.
 | health indicator `neo4j:<name>` | `HealthCheck` (a `VerifyConnectivity` on the **raw** driver, so readiness reflects the backend rather than the rate limiter) per actuator probe, unless the instance sets `health=false` |
 | observe layer applied by the runtime's executor (`observe.WrapClientExecutor`) | the single emitter: span + `db.client.*` metrics + access log, read off the declared operation |
 
-The starter only declares the operation ([observe.go]) and the resilience layer emits it —
+The starter only declares the operation ([run.go]) and the resilience layer emits it —
 `NewClient` builds the client's executor from the governance runtime (`Runtime.ExecutorFor`,
 which wraps with `observe.WrapClientExecutor`), so the emitter is the one point on the
 chain that sees a whole call, retries included. The signals are no-ops on the OTel globals
@@ -355,7 +359,7 @@ not the absolute-property Pool rule.
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `driver` | string | — | Names the `Driver` bean that assembles the client; empty injects the container's default Driver bean (the bundled `DefaultDriver` unless the application provides its own). | Naming a missing bean → startup error. |
+| `driver` | string | — | Names the `Driver` bean that assembles the client. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Naming a missing bean → startup error. |
 | `uri` | string | — | **required** (`expr:"$ != ''"`). Scheme selects routing+encryption: `bolt`/`neo4j` plain, `neo4j+s`/`bolt+s` TLS, `+ssc` self-signed. ⚠ Host is replaced by the discovery seed when `service-name` is set (example uses dummy `neo4j://0.0.0.0:0` on purpose). A routing scheme (`neo4j*`) is required with `service-name`. | Missing → bind error naming the instance; bad scheme → driver error at ctor; `bolt*` + `service-name` → bind-time Validate error. |
 | `service-name` | string | — | Resolve the routing seed through a discovery backend, and keep the resolver behind the driver's `AddressResolver` fallback (§2.4). ⚠ Requires a routing scheme and a matching named backend bean. | Unregistered backend → boot error "neo4j: resolve service …"; direct scheme → Validate error. |
 | `scheme` | string | — | Narrows discovery to endpoints of one transport scheme; only consulted with `service-name`. | — |
@@ -387,7 +391,7 @@ not the absolute-property Pool rule.
 ### 3.4 Instrumentation
 
 There are **no instrumentation config keys** (no level, no skip list, no argument cap): the
-helpers' declaration is unconditional ([observe.go]) and the signals are emitted by the
+helpers' declaration is unconditional ([run.go]) and the signals are emitted by the
 resilience layer; trace/metric ride the OTel globals starter-otel installs
 (`spring.observability.*`).
 

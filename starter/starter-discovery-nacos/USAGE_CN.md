@@ -11,20 +11,22 @@
 
 **范围**：本 starter 同时提供 Nacos 服务发现的两个半区，且都由每个已配置中心的同一个
 bean 承载 ——
-- **Provider 半区**（`spring.discovery.nacos.<name>.*` + `spring.discovery.*`）：应用就绪后把
+- **Provider 半区**（带 `backend=nacos` 的 `spring.discovery.<name>.*` + `spring.registration.*`
+  实例表）：应用就绪后把
   本进程注册进每一个已配置的 Nacos 中心。面向 VM / 裸机 / 混合部署；纯 Kubernetes 下平台
   已替你注册 Pod。
 - **Consumer 半区**（自身零配置）：同一个 bean 就是一个 `cloud/discovery` 后端，client
   starter（gateway 的 `lb://` 路由、`spring.http-client.instances.<n>.discovery` 等）通过引用
-  bean 名 `nacos.<name>` 来解析。
+  bean 名 `<name>` 来解析。
 
-**激活方式**：每个 `spring.discovery.nacos.<name>` 块即一个注册中心 —— 一个共享 naming
-client、一套生命周期（仅 `ping=true` 时才有一次启动探活;`starter.go`）。名为 `nacos.<name>` 的 bean 同时导出
-`registration.Registry`（设置了 `spring.discovery.service-name` 时由 cloud/governance/controlplane/registration 核心收集
+**激活方式**：每个 `backend=nacos` 的 `spring.discovery.<name>` 条目即一个注册中心 —— 一个共享 naming
+client、一套生命周期（仅 `ping=true` 时才有一次启动探活;`starter.go`）。名为 `<name>` 的 bean 同时导出
+`registration.Registry`（设置了 `spring.registration.service-name` 时由 cloud/governance/controlplane/registration 核心收集
 —— 纯消费方应用不注册任何实例）与 `discovery.Discovery`（按 bean 名引用，纯提供方不为读
 侧付出任何成本）。
 
-没有任何 `enabled` 开关。没有默认块 / 匿名块：块名必填，且成为 bean 名的一部分。
+没有默认条目 / 匿名条目：条目名必填，且就是 bean 名，因此名字跨后端永不冲突（一个名字 =
+一个条目）。每个条目都必须有 `backend`：缺失时启动失败并在报错中点名该条目（"backend is required"）。
 
 ---
 
@@ -69,7 +71,7 @@ import (
 
 func init() {
     gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.echo.server}"))).
-        Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.echo.server.addr"))
+        As[gs.Server]().Condition(gs.OnProperty("spring.echo.server.addr"))
 }
 
 // NewServer 从 ${spring.echo.server} 构造 echo server 并挂载路由。
@@ -83,22 +85,24 @@ func main() { gs.Run() }
 **provider/conf/app.properties** —— 完整注释配置面：
 
 ```properties
-# --- nacos naming 连接：每个服务端一个命名块（设置 server 即激活该块；
-#     bean 名 = "nacos." + 块名）---------------------------------------------
-spring.discovery.nacos.main.server=127.0.0.1:8848
-spring.discovery.nacos.main.namespace=            # 空 = "public"
-spring.discovery.nacos.main.group=DEFAULT_GROUP   # 注册与发现共享
-spring.discovery.nacos.main.cluster=DEFAULT       # 注册与发现共享
-# spring.discovery.nacos.main.username= / password=   # nacos 开启鉴权时
-# 第二个中心就是第二个块：注册同时写进两处（双写）
-# spring.discovery.nacos.dr.server=10.0.2.1:8848
+# --- nacos naming 连接：每个服务端一个命名条目（backend 选 nacos 实现；
+#     bean 名 = 裸条目名）------------------------------------------------------
+spring.discovery.main.backend=nacos
+spring.discovery.main.server=127.0.0.1:8848
+spring.discovery.main.namespace=            # 空 = "public"
+spring.discovery.main.group=DEFAULT_GROUP   # 注册与发现共享
+spring.discovery.main.cluster=DEFAULT       # 注册与发现共享
+# spring.discovery.main.username= / password=   # nacos 开启鉴权时
+# 第二个中心就是第二个条目：注册同时写进两处（双写）
+# spring.discovery.dr.backend=nacos
+# spring.discovery.dr.server=10.0.2.1:8848
 
 # --- 要发布的实例（backend 无关 key，所有中心共享）---------------------------
-spring.discovery.service-name=orders
-spring.discovery.addr=127.0.0.1:8080         # 注册时必填；不会替你猜
-spring.discovery.weight=100
-spring.discovery.metadata.zone=cn-north
-spring.discovery.metadata.version=v1
+spring.registration.service-name=orders
+spring.registration.addr=127.0.0.1:8080         # 注册时必填；不会替你猜
+spring.registration.weight=100
+spring.registration.metadata.zone=cn-north
+spring.registration.metadata.version=v1
 
 # --- 服务面 -------------------------------------------------------------------
 spring.http.server.enabled=false
@@ -119,15 +123,16 @@ import (
 func main() { gs.Run() }
 ```
 
-**gateway/conf/app.properties** —— 只需连接块；发现引用后端 bean 名，自身零配置：
+**gateway/conf/app.properties** —— 只需连接条目；发现引用后端 bean 名，自身零配置：
 
 ```properties
-# 中心：与纯提供方相同的连接块（无 service-name → 不注册任何实例）。
-spring.discovery.nacos.main.server=127.0.0.1:8848
-spring.discovery.nacos.main.group=DEFAULT_GROUP
+# 中心：与纯提供方相同的连接条目（无 service-name → 不注册任何实例）。
+spring.discovery.main.backend=nacos
+spring.discovery.main.server=127.0.0.1:8848
+spring.discovery.main.group=DEFAULT_GROUP
 
 spring.gateway.server.addr=:9440
-spring.gateway.discovery=nacos.main                 # 后端 bean 名
+spring.gateway.discovery=main                 # 后端 bean 名
 
 spring.gateway.routes.orders.path=/api/**
 spring.gateway.routes.orders.upstream.target=lb://orders
@@ -157,19 +162,20 @@ example 的一次性自验（`go run ./example -manual` 可保持运行）在就
 ### 2.1 注册生命周期（provider 半区）
 
 注册由本 starter 传递导入的 **cloud/governance/controlplane/registration 核心**（`../starter-discovery`）持有；nacos
-starter 只按块贡献 registry bean：
+starter 只按条目贡献 registry bean：
 
 ```
 import starter-discovery-nacos
-  ├─ 每个块 ${spring.discovery.nacos.<name>}：Provide(newNacosBackend)
-  │    Name("nacos."+name).Export(As[discovery.Discovery], As[registration.Registry])
-  │    条件：gs.OnProperty("spring.discovery.nacos")                   [starter.go]
+  ├─ 每个 backend=nacos 的条目 ${spring.discovery.<name>}：Provide(newNacosBackend)
+  │    Name(name).As[discovery.Discovery]().As[registration.Registry]()
+  │    条件：gs.OnProperty("spring.discovery")                   [starter.go]
   └─ import starter-discovery（核心，每进程恰一次）
-       └─ gs.Provide(NewServer).Name("discoveryServer").Export(gs.As[gs.Server]())
-            条件：gs.OnProperty("spring.discovery.service-name")
+       └─ gs.Provide(NewServer).Name("discoveryServer").As[gs.Server]()
+            条件：gs.OnProperty("spring.registration.service-name")
 gs.Run()
-  ├─ conf.BindEach 遍历 spring.discovery.nacos.* → 每块一份 NacosConfig
-  ├─ 每块 newNacosBackend：建 nacos naming client；ping=true 时 FAIL-FAST 探活
+  ├─ conf.BindByBackend[NacosConfig]("${spring.discovery}", "nacos") → 每个条目一份 NacosConfig
+  │    （条目缺 backend 即终止启动："backend is required"）
+  ├─ 每个条目 newNacosBackend：建 nacos naming client；ping=true 时 FAIL-FAST 探活
   │    （GetAllServicesInfo 取 1 行 —— server 不可达/凭证错误直接终止启动）[starter.go]
   ├─ discoveryServer 经 []registration.Registry 切片注入收集所有后端的 registry
   │    （跨所有后端 —— nacos、zookeeper……）
@@ -193,7 +199,7 @@ gs.Run()
 新鲜度全在后端内部，没有客户端侧 watch 循环（`discovery.go`）：
 
 1. 对某服务的**第一次** `Resolve` 支付一次种子查询（`SelectInstances`，`HealthyOnly=true`，
-   限定在该块的 group/cluster 内），随后打开 Nacos 订阅
+   限定在该条目的 group/cluster 内），随后打开 Nacos 订阅
    （`client.Subscribe(ServiceName, GroupName, cb)`）。Subscribe 失败则该次 Resolve 报错。
 2. Nacos 的每次推送（注册/反注册/权重/健康变化）触发回调：把实例映射为 endpoint
    （`Enable` 取反为 `Disabled`、携带 `Metadata["scheme"]`、按 addr 排序），在 entry 的
@@ -221,39 +227,40 @@ gs.Run()
 
 ## 3. 逐 key 行为参考
 
-### 3.1 `spring.discovery.nacos.<name>.*`（nacos 连接 —— 每块 7 个 key，`config.go`）
+### 3.1 `spring.discovery.<name>.*`（nacos 连接 —— 每条目 8 个 key，`config.go`）
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|----------|
-| `server` | string | — | **块激活 key**。`host:port`，构造期解析。 | 块内缺失 → 该块绑定失败。格式错 → 启动报 "must be host:port"。 |
-| `namespace` | string | ""（public） | 注册与发现共享的 namespace id（块持有）。 | 与被消费的 provider 不一致 → 对方在另一个 namespace。 |
+| `backend` | string | — | **必填的区分值**。本 starter 只认领 `backend=nacos` 的条目；`conf.BindByBackend` 只绑定这些条目。 | 缺失 → 启动失败并点名该条目："backend is required"。写成别的值 → 该条目归别的 starter，不会按本表校验。 |
+| `server` | string | — | **必填**。`host:port`，构造期解析。 | 条目内缺失 → 该条目绑定失败。格式错 → 启动报 "must be host:port"。 |
+| `namespace` | string | ""（public） | 注册与发现共享的 namespace id（条目持有）。 | 与被消费的 provider 不一致 → 对方在另一个 namespace。 |
 | `group` | string | DEFAULT_GROUP | 注册与发现共享的分组 —— 一个值服务两半。 | 与别处注册的 provider 不匹配 → 解析静默返回空。 |
-| `cluster` | string | DEFAULT | 两半共享的 Nacos 集群名。 | provider 在集群 X、本块钉在别处 → 看不到。 |
+| `cluster` | string | DEFAULT | 两半共享的 Nacos 集群名。 | provider 在集群 X、本条目钉在别处 → 看不到。 |
 | `username` / `password` | string | "" | Nacos 鉴权；`ping=true` 时由启动探活验证。 | 凭证错误 →（`ping=true` 时）启动在探活处失败，而非首次 Register。 |
 | `timeout` | duration | `5s` | 界定每次 nacos API 调用（含 `ping=true` 的探活）。 | 过小 → 慢链路上探活/注册抖动。 |
 | `ping` | bool | false | 构造期对服务端探活一次（一次单服务列举），不可达即启动失败。默认关，故尚未就绪的服务端不会阻塞启动，连通性问题在首次使用时暴露。 | — |
-| `health` | bool | true | 贡献名为 `discovery-nacos:<name>` 的 `health.Indicator` bean,探针在块的 namespace/group 内做一次单服务列举(与启动探活同一检查)。仅当有采集方(如 starter-actuator)注入时才实例化。 | `false` → 服务端健康对 readiness 探针不可见 |
+| `health` | bool | true | 贡献名为 `discovery-nacos:<name>` 的 `health.Indicator` bean,探针在条目的 namespace/group 内做一次单服务列举(与启动探活同一检查)。仅当有采集方(如 starter-actuator)注入时才实例化。 | `false` → 服务端健康对 readiness 探针不可见 |
 
-同一 `<name>` 的两个块会在容器里因 bean 重名而响亮报错；不同后端之间的块名永不冲突
-（bean 名带后端类型，如 `nacos.main` 与 `zookeeper.main`）。
+bean 名就是裸 `<name>`，各后端共用：一个名字即一个条目，因此名字跨后端不可能冲突；
+同名的第二个条目只会覆盖配置表里的同一行。
 
-### 3.2 `spring.discovery.*`（实例 —— 5 个 key，`../starter-discovery/config.go`）
+### 3.2 `spring.registration.*`（实例 —— 5 个 key，`cloud/governance/controlplane/registration/server.go`）
 
 | Key | 类型 | 默认值 | 行为 | 配错后果 |
 |-----|------|--------|------|----------|
-| `service-name` | string | "" | 客户端解析的逻辑名。**注册意图信号**：设置即本进程向每个已配置中心发布自己；不设即纯消费方。 | 配了连接块但不设 → 什么都不注册（合法的纯消费方应用）。 |
+| `service-name` | string | "" | 客户端解析的逻辑名。**注册意图信号**：设置即本进程向每个已配置中心发布自己（它也是 `discoveryServer` bean 的激活条件）；不设即纯消费方。 | 配了连接条目但不设 → 什么都不注册（合法的纯消费方应用）。 |
 | `addr` | string | "" | 对外通告的 `host:port`。注册时必填；从不猜测。 | 设了 service-name 而为空 → 启动报错并列出两个必填 key。 |
-| `id` | string | "" | 由核心绑定；nacos 后端忽略它（Nacos 按 ip:port 识别实例）。 | — |
+| `id` | string | "" | 由注册核心绑定；nacos 后端忽略它（Nacos 按 ip:port 识别实例）。 | — |
 | `weight` | int | 100 | 写侧归一：只有**负权重**存为 1。0 即摘流信号，两条写路径均原样透传。 | 负权重静默变 1，不报错。 |
 | `metadata` | map | 空 | 随实例存储；`scheme` key 是传输约定（`tls`/`https`/...），其余自由（zone、version）。 | 消费方启用 scheme 过滤而无 `scheme` key 时，实例按裸 TCP 对待。 |
 
 ### 3.3 发现（零 key —— 引用 bean 名）
 
-不存在按后端命名的 discovery 配置路径。每个块的 bean **就是**发现后端，名为
-`nacos.<name>`（`starter.go`），共享该块的 naming client、namespace、group 与 cluster ——
+除连接条目外，发现自身没有配置。每个条目的 bean **就是**发现后端，名为
+`<name>`（`starter.go`），共享该条目的 naming client、namespace、group 与 cluster ——
 读写用的是同一组值，天然不会漂移。client 按 bean 名引用：gateway 的
-`spring.gateway.discovery=nacos.main` / 路由级 `upstream.discovery=nacos.main`、
-`spring.http-client.instances.<n>.discovery=nacos.main` 等。读侧在首次引用前零成本：纯提供方
+`spring.gateway.discovery=main` / 路由级 `upstream.discovery=main`、
+`spring.http-client.instances.<n>.discovery=main` 等。读侧在首次引用前零成本：纯提供方
 不为它付出任何成本。要从多个中心解析，在需要处分别引用各中心的 bean 名即可。
 
 ---
@@ -274,9 +281,9 @@ kill -TERM <provider-pid>     # PreStop 反注册：同一查询现在 hosts: []
 example 会自跑这个闭环（`example/check.sh` 断言输出含 `registered addr=`，随后的
 SIGTERM 走反注册路径）。
 
-### 4.2 双写（两个块）与摘流
+### 4.2 双写（两个条目）与摘流
 
-给 provider 加第二个块（`spring.discovery.nacos.dr.server=...`），对**两台** server 重复 §4.1
+给 provider 加第二个条目（`spring.discovery.dr.backend=nacos` + `spring.discovery.dr.server=...`），对**两台** server 重复 §4.1
 的查询：实例出现在每一处（一次发布扇出），日志行为 `in 2 discovery center(s)`。然后摘流
 —— 暴露 `discoveryServer` bean（按名注入），在信号处理器或管理接口里调
 `UpdateWeight(ctx, 0)`；或直接用 nacos 控制台/open-api：
@@ -309,8 +316,9 @@ Disabled 才 ErrNoEndpoints）。
 ### 4.5 启动期 fail-fast
 
 ```properties
-spring.discovery.nacos.main.server=127.0.0.1:9999   # 该端口无服务
-spring.discovery.nacos.main.ping=true               # 启动即探活
+spring.discovery.main.backend=nacos
+spring.discovery.main.server=127.0.0.1:9999   # 该端口无服务
+spring.discovery.main.ping=true               # 启动即探活
 ```
 
 ```bash
@@ -323,12 +331,14 @@ go run ./provider   # 启动中止："discovery-nacos: startup probe failed for 
 
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
-| 没有注册、也没有任何日志 | 没有任何 `spring.discovery.nacos.*` 块（或块内缺 `server`） | 配置一个命名块 —— `spring.discovery.nacos.<name>.*` 下任意 key 都会激活后端。 |
+| 没有注册、也没有任何日志 | 没有任何 `spring.discovery.<name>` 条目（或缺 `server`） | 配置一个命名条目：`spring.discovery.<name>.backend=nacos` 加上它的 `server`。 |
+| 启动中止 `... entry "<name>": backend is required` | 某个 `spring.discovery.<name>` 条目没写 `backend` | 补上 `spring.discovery.<name>.backend=nacos`（报错里点名了该条目）。 |
+| 条目被本 starter 静默忽略 | `backend` 写成了别的 starter 的实现 | 属预期：本 starter 只绑定 `backend=nacos` 的条目；本意是 Nacos 就改回来。 |
 | 启动中止 "startup probe failed"（仅 `ping=true` 时） | Nacos 不可达，或 namespace/凭证错误 | 修正 server/namespace/username/password；探活就是取 1 行服务列表。 |
-| 启动中止 "service-name and addr are required" | `spring.discovery.*` 不完整 | 两个都设上；校验发生在就绪前。 |
-| 启动中止 "…… but no discovery center is configured" | 设了 `service-name` 却没有任何连接块 | 至少加一个 `spring.discovery.<backend>.<name>` 块。 |
-| 已注册但 consumer 解析为空 | provider 注册在了与被引用块不同的 group/namespace 下 | 两侧必须使用相同的块级 `group`/`namespace`（本 starter 读写共享一个值）。 |
-| consumer 看得到服务、看不到实例 | 块的 `cluster`（默认 DEFAULT）钉在 provider 不在的集群 | 把该块的 `cluster` 对齐到 provider 的集群。 |
+| 启动中止 "service-name and addr are required" | `spring.registration.*` 不完整 | 两个都设上；校验发生在就绪前。 |
+| 启动中止 "…… but no discovery center is configured" | 设了 `service-name` 却没有任何连接条目 | 至少加一个 `spring.discovery.<name>` 条目，写上 `backend=nacos` 与 `server`。 |
+| 已注册但 consumer 解析为空 | provider 注册在了与被引用条目不同的 group/namespace 下 | 两侧必须使用相同的条目级 `group`/`namespace`（本 starter 读写共享一个值）。 |
+| consumer 看得到服务、看不到实例 | 条目的 `cluster`（默认 DEFAULT）钉在 provider 不在的集群 | 把该条目的 `cluster` 对齐到 provider 的集群。 |
 | consumer 长期持有过期地址 | nacos 挂了 / 推送报错 —— 后端有意保留上一份快照 | 恢复 nacos；查 Warn `push ... failed` 日志。 |
 | `UpdateWeight` 报 "instance not registered yet" | Run 注册之前就调了 | 只在就绪后调用（看 `registered ...` 日志行）。 |
 | 负 `weight` 静默按 1 注册 | 写侧归一仅钳 `<0` | 属配错防护；应设 `0`（或正值）。 |
@@ -341,13 +351,15 @@ go run ./provider   # 启动中止："discovery-nacos: startup probe failed for 
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key 总数 | 12（每块连接 7 + 实例 5） |
-| 其中必填 | 每块 1 个（`server`）+ 注册时 2 个（`service-name`、`addr`）；纯消费方只需一个块的 `server` |
+| 配置 key 总数 | 13（每条目连接 8 含 `backend` + 实例 5） |
+| 其中必填 | 每条目 2 个（`backend`、`server`）+ 注册时 2 个（`service-name`、`addr`）；纯消费方只需一个条目的 `backend` + `server` |
 | quickstart 前置外部依赖数 | 1（nacos server；example 中 docker 门控） |
 | "注意/坑"条数 | 6 |
 
 2026-08 配置卫生改造已解决：死 key `id` 已删除（Nacos 按 ip:port 识别实例；核心仍在
-`${spring.discovery}` 下为其他后端绑定 `id`，nacos 侧忽略）。2026-09 多中心命名块改造
-已解决：单块形态替换为 `spring.discovery.nacos.<name>.*` —— 每块一个名为 `nacos.<name>`
+`${spring.registration}` 下为其他后端绑定 `id`，nacos 侧忽略）。2026-09 多中心命名条目改造
+已解决：单条目形态替换为 `spring.discovery.<name>.*` —— 每条目一个名为 `<name>`
 的后端 bean 同时承载 registry 与发现后端，注册收进共享的 cloud/governance/controlplane/registration 核心（一次发布
-扇出到每个中心），发现改为引用 bean 名而非固定标签。可观测性：注册与发现经 OTel 全局产出指标——未引入 `starter-otel` 时全部 no-op。`register`、`deregister`、`update_weight` 各有一个 client span 与一条 `discovery.operation.duration`（标签 `system`/`operation`/`service`/`status`）；`discovery.registration.attempts_total` 按 `reason` 与 `status` 计数；`discovery.instance.registered` gauge 在发布中为 1、否则为 0——自愈失败会落在这里，而不只是出现在日志里。发现半边把每次后台缓存同步上报到 `discovery.sync_total`，并维持 `discovery.cache.age_seconds`（距上次确认新鲜的秒数），watch 死掉时表现为持续爬升，而不是静默返回陈旧地址。 nacos 无自愈重注册（存活由 SDK 的 ephemeral 心跳维持），`reason` 恒为 `initial`。
+扇出到每个中心），发现改为引用 bean 名而非固定标签。2026-12 能力表改造已解决：实现前缀改为
+`backend=nacos` 值（`conf.BindByBackend`），实例身份搬到独立的 `spring.registration` 表，bean 名改为
+裸条目名。可观测性：注册与发现经 OTel 全局产出指标——未引入 `starter-otel` 时全部 no-op。`register`、`deregister`、`update_weight` 各有一个 client span 与一条 `discovery.operation.duration`（标签 `system`/`operation`/`service`/`status`）；`discovery.registration.attempts_total` 按 `reason` 与 `status` 计数；`discovery.instance.registered` gauge 在发布中为 1、否则为 0——自愈失败会落在这里，而不只是出现在日志里。发现半边把每次后台缓存同步上报到 `discovery.sync_total`，并维持 `discovery.cache.age_seconds`（距上次确认新鲜的秒数），watch 死掉时表现为持续爬升，而不是静默返回陈旧地址。 nacos 无自愈重注册（存活由 SDK 的 ephemeral 心跳维持），`reason` 恒为 `initial`。

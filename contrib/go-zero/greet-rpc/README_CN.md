@@ -18,9 +18,10 @@ consumer 不知道 provider 的 host:port,而是从同一 etcd 解析出可用�
 
 这是一个**可运行示例**,并非可复用的 starter 模块。`zrpc.RpcServer` →
 `gs.Server` 适配器不再内联在此,而是放在可复用的
-[`starter-go-zero/zrpc`](../../../starter/starter-go-zero) 组件里 —— 它是一个不注册任何
-bean 的普通库。本应用自己导出 `gs.Server`(`provider/handler.go`),经传给 `NewServer`
-的 `configure` 回调发布到 etcd,并通过 `ServiceRegister` 绑定服务。
+[`starter-go-zero/zrpc`](../../../starter/starter-go-zero) starter 里 —— 它为每个配置的
+实例注册一个 `gs.Server` bean。本应用提供 `Driver` bean(`provider/handler.go`):
+zrpc 没有注册句柄,所以 Driver 用 `zrpc.MustNewServer(c.RpcServerConf(), register)`
+自行构建 server,设置 `conf.Etcd` 发布到 etcd,并在 `register` 里绑定服务。
 
 ## 拓扑
 
@@ -49,7 +50,7 @@ contrib/go-zero/greet-rpc/
 ├── provider/handler.go     # 把 zrpc server 导出为 gs.Server,发布到 etcd,绑定 GreetProvider
 ├── provider/main.go        # gs.Run(),长驻并注册到 etcd
 ├── consumer/main.go        # 通过 etcd 发现 provider,调用并断言后退出
-├── conf/app.properties     # provider 配置(${spring.go-zero.zrpc.server})
+├── conf/app.properties     # provider 配置(${spring.go-zero-zrpc})
 ├── docker-compose.yml      # etcd + 可观测后端(prometheus/jaeger/loki/promtail)
 ├── docker/                 # prometheus.yml + promtail-config.yml
 └── scripts/smoke-test.sh   # 冒烟脚本:起 etcd+provider,跑 consumer,断言后清理
@@ -77,11 +78,11 @@ goctl rpc protoc idl/greet.proto --go_out=./idl --go-grpc_out=./idl --zrpc_out=<
 
 | 关注点   | 原生 go-zero zRPC 脚手架                    | Go-Spring 版本(zRPC + etcd)                                                       |
 | -------- | ------------------------------------------ | ----------------------------------------------------------------------------------- |
-| 启动     | `main()` 中 `server.Start()` 阻塞          | starter 的 `ZrpcServer` 实现 `gs.Server`,由 `gs.Run()` 驱动 Run/Stop               |
-| handler  | `server.RegisterGreetServer(srv, logic)`   | 应用的 `ServiceRegister`,传给组件的 `NewServer`                              |
-| 是否启用 | 总是开启                                       | 通过 `gs.OnProperty` 以 `addr` 为开关                                       |
-| 监听地址 | 写死在 YAML                                | 取自 `conf/app.properties` 的 `${spring.go-zero.zrpc.server.addr}`                 |
-| 服务注册 | main 中直接构造 zrpc.RpcServerConf         | 配了 `gozero.provider.registry` 时由应用在 `configure` 回调里设置 `conf.Etcd` |
+| 启动     | `main()` 中 `server.Start()` 阻塞          | starter 为每个实例注册一个 `gs.Server` bean,由 `gs.Run()` 驱动 Run/Stop            |
+| handler  | `server.RegisterGreetServer(srv, logic)`   | 应用自己的 `Driver` bean(`driver` 键),在 `CreateServer` 里注册服务                      |
+| 是否启用 | 总是开启                                       | 每个 `spring.go-zero-zrpc.<name>` 条目一个 `gs.Server` bean(`driver`、`addr`)      |
+| 监听地址 | 写死在 YAML                                | 取自 `conf/app.properties` 的 `${spring.go-zero-zrpc.<name>.addr}`                 |
+| 服务注册 | main 中直接构造 zrpc.RpcServerConf         | 应用的 `Driver` 注入 `gozero.provider.registry`,配了就设置 `conf.Etcd` |
 | 关停     | 进程自持                                   | 由 Go-Spring 协调优雅关停(SIGTERM → `Stop()`,注销 etcd 注册)                     |
 
 `starter-go-zero/zrpc` 里的适配器是关键:`zrpc.RpcServer.Start()` 会绑定监听
@@ -95,12 +96,12 @@ channel 上,由 `Stop()` 关闭它,`Run` 返回后由 Go-Spring 完成关停。
 # 关闭内置 HTTP server,provider 只暴露 zRPC 端点。
 spring.http.server.enabled=false
 
-# zRPC 监听地址,由 starter-go-zero/zrpc 经 ${spring.go-zero.zrpc.server} 前缀读取。
+# zRPC 监听地址,由 starter-go-zero/zrpc 经 ${spring.go-zero-zrpc} 前缀读取。
 # addr 必填:server bean 以它为开关。
-spring.go-zero.zrpc.server.name=greet-rpc
-spring.go-zero.zrpc.server.addr=0.0.0.0:8081
+spring.go-zero-zrpc.api.name=greet-rpc
+spring.go-zero-zrpc.api.addr=0.0.0.0:8081
 
-# etcd 注册中心地址与 key,由 provider 自行读取并经 configure 回调填进 zrpc 原生的
+# etcd 注册中心地址与 key,注入到 provider 的 Driver,在其 CreateServer 里填进 zrpc 原生的
 # EtcdConf。与 docker-compose.yml 一致。地址留空则为纯直连 server。
 gozero.provider.registry=127.0.0.1:2379
 gozero.provider.key=greet.rpc
@@ -109,10 +110,10 @@ gozero.provider.key=greet.rpc
 ## 可观测
 
 `starter-go-zero/zrpc` 不带可观测,也不桥接 logx:它构建的是裸 `zrpc.RpcServer`,
-本示例也不再配置三支柱(原有的 `spring.go-zero.zrpc.server.{tracing,metrics,log}.*`
+本示例也不再配置三支柱(原有的 `spring.go-zero-zrpc.{tracing,metrics,log}.*`
 配置键已删除)。go-zero 仍会在 `zrpc.MustNewServer` 内部经
-`service.ServiceConf.SetUp()` 原生接线 —— 需要它们的应用通过传给 `NewServer` 的
-`configure` 回调填充 `zrpc.RpcServerConf`(`Telemetry`、`DevServer`、`Log`);本示例不填。
+`service.ServiceConf.SetUp()` 原生接线 —— 需要它们的应用在自己的 `Driver` 里
+填充 `zrpc.RpcServerConf`(`Telemetry`、`DevServer`、`Log`);本示例不填。
 
 唯一保留的落地点是 go-spring 的 root `FileLogger`:应用自身的 go-spring 日志
 以 JSON 写入 `logs/provider.log`(需先创建 `logs/` 目录,`scripts/smoke-test.sh`

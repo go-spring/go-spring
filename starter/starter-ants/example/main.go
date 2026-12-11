@@ -23,14 +23,13 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/panjf2000/ants/v2"
+	"go-spring.org/cloud/gopool"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	StarterAnts "go-spring.org/starter-ants"
+	_ "go-spring.org/starter-ants"
 	"go-spring.org/stdlib/goutil"
 )
 
@@ -40,7 +39,7 @@ var panics atomic.Int64
 
 func init() {
 	// Observe the shared panic chain: pool-task panics are bridged into
-	// goutil.ReportPanic by the bundled DefaultDriver, so every recover site
+	// goutil.ReportPanic by the pool's task wrapper, so every recover site
 	// (goroutines, handlers, pool tasks) lands in one stream.
 	prev := goutil.OnPanic
 	goutil.OnPanic = func(ctx context.Context, info goutil.PanicInfo) {
@@ -50,36 +49,15 @@ func init() {
 	}
 }
 
-// countingObserver is a custom PoolObserver bean demonstrating container
-// collection: every pool automatically wraps submitted tasks through it.
-type countingObserver struct {
-	cpuTasks atomic.Int64
-}
-
-func (o *countingObserver) OnSubmit(name string, task func()) func() {
-	if name != "cpu" {
-		return task
-	}
-	return func() {
-		o.cpuTasks.Add(1)
-		task()
-	}
-}
-
 type Service struct {
-	IO       StarterAnts.Pool  `autowire:"io"`
-	CPU      StarterAnts.Pool  `autowire:"cpu"`
-	Observer *countingObserver `autowire:""`
+	IO  *gopool.Pool `autowire:"io"`
+	CPU *gopool.Pool `autowire:"cpu"`
 }
 
 func main() {
-	// Register a custom PoolObserver bean so the starter collects it into every
-	// pool's observer chain.
-	gs.Provide(&countingObserver{}).Export(gs.As[StarterAnts.PoolObserver]())
-
 	// Here `s` is not referenced by any other object,
 	// so we need to register it as a root object.
-	svrBean := gs.Provide(&Service{}).Export(gs.As[gs.Rooter]())
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	gs.RunSmoke(func() {
 		time.Sleep(time.Millisecond * 500)
@@ -90,90 +68,102 @@ func main() {
 func runTest(s *Service) {
 	ctx := context.Background()
 
-	// Feature 1: Submit runs tasks concurrently on the pool. Submit 100 tasks
-	// to the (blocking) cpu pool that each increment a counter and confirm all
-	// of them ran.
+	// Feature 1: Submit mirrors goutil.Go — the task receives ctx and the
+	// returned handle's Wait replaces a caller-side WaitGroup. Submit 100 tasks
+	// to the (blocking) cpu pool that each increment a counter, wait on each
+	// handle, and confirm all of them ran.
 	var counter atomic.Int64
-	var wg sync.WaitGroup
+	var handles []*goutil.Status
 	for range 100 {
-		wg.Add(1)
-		err := s.CPU.Submit(func() {
-			defer wg.Done()
+		h, err := s.CPU.Submit(ctx, func(context.Context) {
 			counter.Add(1)
-		})
+		}, goutil.DetachCancel)
 		if err != nil {
 			log.Error(ctx, log.TagAppDef, err, "CPU submit failed")
 			os.Exit(1)
 		}
+		handles = append(handles, h)
 	}
-	wg.Wait()
+	for _, h := range handles {
+		h.Wait()
+	}
 	if got := counter.Load(); got != 100 {
 		log.Error(ctx, log.TagAppDef, fmt.Errorf("expected 100 tasks to run, got %d", got), "expected 100 tasks to run", log.Int("counter", got))
 		os.Exit(1)
 	}
 
+	// A task that returns a value uses SubmitValue, mirroring goutil.GoValue.
+	sum, err := s.CPU.SubmitValue(ctx, func(context.Context) (int64, error) {
+		return counter.Load(), nil
+	}, goutil.DetachCancel)
+	if err != nil {
+		log.Error(ctx, log.TagAppDef, err, "SubmitValue failed")
+		os.Exit(1)
+	}
+	if got, err := sum.Wait(); got != 100 || err != nil {
+		log.Error(ctx, log.TagAppDef, fmt.Errorf("expected SubmitValue to return 100, got %d, %v", got, err), "unexpected SubmitValue result")
+		os.Exit(1)
+	}
+
 	// Feature 2: instance isolation — the two named pools are fully independent,
 	// which is proven by their distinct capacities coming from configuration.
-	if s.IO.Cap() != 2 || s.CPU.Cap() != 8 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("unexpected caps: io=%d cpu=%d", s.IO.Cap(), s.CPU.Cap()), "unexpected caps", log.Int("io_cap", s.IO.Cap()), log.Int("cpu_cap", s.CPU.Cap()))
+	io, cpu := s.IO.Stats(), s.CPU.Stats()
+	if io.Cap != 2 || cpu.Cap != 8 {
+		log.Error(ctx, log.TagAppDef, fmt.Errorf("unexpected caps: io=%d cpu=%d", io.Cap, cpu.Cap), "unexpected caps", log.Int("io_cap", io.Cap), log.Int("cpu_cap", cpu.Cap))
 		os.Exit(1)
 	}
 
 	// Feature 3: nonblocking overload — the `io` pool has capacity 2 and is
 	// configured nonblocking, so occupying both workers with a blocking task
-	// makes the next Submit return ants.ErrPoolOverload instead of blocking.
+	// makes the next Submit return gopool.ErrPoolOverload instead of blocking.
 	block := make(chan struct{})
 	started := make(chan struct{}, 2)
+	var blockers []*goutil.Status
 	for range 2 {
-		if err := s.IO.Submit(func() {
+		h, err := s.IO.Submit(ctx, func(context.Context) {
 			started <- struct{}{}
 			<-block
-		}); err != nil {
+		}, goutil.DetachCancel)
+		if err != nil {
 			log.Error(ctx, log.TagAppDef, err, "IO submit to fill pool failed")
 			os.Exit(1)
 		}
+		blockers = append(blockers, h)
 	}
 	<-started
 	<-started
-	if err := s.IO.Submit(func() {}); !errors.Is(err, ants.ErrPoolOverload) {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("expected ErrPoolOverload on full nonblocking pool, got %v", err), "unexpected submit result")
+	if h, err := s.IO.Submit(ctx, func(context.Context) {}, goutil.DetachCancel); !errors.Is(err, gopool.ErrPoolOverload) || h != nil {
+		log.Error(ctx, log.TagAppDef, fmt.Errorf("expected nil handle and ErrPoolOverload on full nonblocking pool, got %v, %v", h, err), "unexpected submit result")
 		os.Exit(1)
 	}
 	fmt.Println("Nonblocking pool correctly rejected submit")
 	close(block)
+	for _, h := range blockers {
+		h.Wait()
+	}
 
-	// Feature 4: pool metrics via Pool interface. Running/Free/Cap/Waiting are
-	// read straight off the pool (and also exported as OTel gauges).
-	fmt.Println("CPU pool:", "running:", s.CPU.Running(),
-		"free:", s.CPU.Free(), "cap:", s.CPU.Cap(), "waiting:", s.CPU.Waiting())
+	// Feature 4: pool stats. Running/Free/Cap/Waiting are
+	// read as one Stats() snapshot (and also exported as OTel gauges).
+	fmt.Println("CPU pool:", "running:", cpu.Running,
+		"free:", cpu.Free, "cap:", cpu.Cap, "waiting:", cpu.Waiting)
 
-	// Feature 5: panic handling. A task that panics is caught by the pool and
-	// reported through the shared goutil chain instead of crashing the worker.
-	var pwg sync.WaitGroup
-	pwg.Add(1)
-	if err := s.CPU.Submit(func() {
-		defer pwg.Done()
+	// Feature 5: panic handling. A task that panics is recovered by the same
+	// goutil.Task machinery goutil.Go uses and reported through the shared
+	// goutil chain instead of crashing the worker. The report happens before
+	// the handle completes, so Wait returning means the panic was seen.
+	h, err := s.CPU.Submit(ctx, func(context.Context) {
 		panic("boom")
-	}); err != nil {
+	}, goutil.DetachCancel)
+	if err != nil {
 		log.Error(ctx, log.TagAppDef, err, "submit panicking task failed")
 		os.Exit(1)
 	}
-	pwg.Wait()
-	// Give the deferred panic handler a moment to run after Done returns.
-	time.Sleep(time.Millisecond * 50)
+	h.Wait()
 	if panics.Load() == 0 {
 		log.Error(ctx, log.TagAppDef, fmt.Errorf("expected panic handler to fire, got 0"), "expected panic handler to fire, got 0")
 		os.Exit(1)
 	}
 	fmt.Println("Panic handler fired:", panics.Load(), "times")
-
-	// Feature 6: PoolObserver — the custom observer bean was collected into the
-	// CPU pool's chain and wrapped every submitted task (100 counting + 1 panic).
-	if got := s.Observer.cpuTasks.Load(); got != 101 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("expected observer to see 101 cpu tasks, got %d", got), "unexpected observer count")
-		os.Exit(1)
-	}
-	fmt.Println("PoolObserver observed CPU tasks:", s.Observer.cpuTasks.Load())
 }
 
 // ----------------------------------------------------------------------------

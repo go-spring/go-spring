@@ -132,7 +132,7 @@ type OrderService struct {
 }
 
 func init() {
-    gs.Provide(newOrderService).Export(gs.As[gs.Rooter]())
+    gs.Provide(newOrderService).As[gs.Rooter]()
 }
 
 func newOrderService() *OrderService {

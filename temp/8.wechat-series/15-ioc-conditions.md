@@ -102,7 +102,7 @@ func init() {
 ```go
 func init() {
 	gs.Provide(NewHTTPPriceClient, gs.TagArg("${bookman.price}")).
-		Export(gs.As[domain.PriceClient]())
+		As[domain.PriceClient]()
 
 	gs.Provide(NewPriceReporter).
 		Condition(gs.OnBean[domain.PriceClient]())

@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package trpc.helloworld.rest;
+
+import "trpc/api/annotations.proto";
+
+option go_package = "go-spring.org/starter-trpc/example-restful/idl;greetpb";
+
+// Greeter is served over three protocols at once, from this one definition:
+// the tRPC protocol, the generic HTTP RPC protocol, and RESTful.
+service Greeter {
+  // Hello is bound three ways. The first rule takes the whole request from
+  // the JSON body; the additional binding takes the name from the URL path.
+  rpc Hello(HelloRequest) returns (HelloReply) {
+    option (trpc.api.http) = {
+      post: "/v1/hello"
+      body: "*"
+      additional_bindings: { get: "/v1/hello/{name}" }
+    };
+  }
+
+  // GreetFor shows the three sources of a field: user from the path, text
+  // from the body, and style — bound by neither — from the query string.
+  rpc GreetFor(GreetForRequest) returns (HelloReply) {
+    option (trpc.api.http) = {
+      post: "/v1/users/{user}/greetings"
+      body: "text"
+    };
+  }
+
+  // Fail answers with a business error code, whichever protocol carried it.
+  rpc Fail(HelloRequest) returns (HelloReply) {
+    option (trpc.api.http) = {
+      get: "/v1/fail/{name}"
+    };
+  }
+}
+
+message HelloRequest {
+  string name = 1;
+}
+
+message HelloReply {
+  string greeting = 1;
+}
+
+message GreetForRequest {
+  string user = 1;  // from the URL path
+  string text = 2;  // from the body
+  string style = 3; // from the query string
+}

@@ -17,10 +17,10 @@ import _ "go-spring.org/starter-pulsar/consumer"
   └─ gs.Module(OnProperty("spring.messaging.consumer")) 触发
         └─ conf.BindByBackend("${spring.messaging.consumer}", "pulsar")
               └─ Provide(newConsumer, IndexArg name/config/driver/middleware)
-                   .Name(name).Export(As[gs.Server]())
+                   .Name(name).As[gs.Server]()
 
 newConsumer
-  1. 可选 Driver bean——不存在则用内置 DefaultDriver
+  1. 内置 DefaultDriver bean，无条件注册——条目的 `driver` key 按名选它或公司 bean
   2. d.CreateConsumerClient：ClientOptions（超时、认证、TLS）+ pulsar.NewClient
   3. ping=true 时执行 common.Probe；失败会关闭刚建好的 client 并让启动失败
   4. 构建 inbound handle（observe → admission → handler）；用 recover 与可选
@@ -54,7 +54,7 @@ Stop —— 取消循环、等待结束、关闭所有 consumer 与 client。
 | Key | 类型 | 默认 | 行为 |
 |---|---|---|---|
 | `backend` | string | — | **必填**，必须是 `pulsar`。 |
-| `driver` | string | "" | 可选的 Driver bean 名；空 = 按类型注入唯一 Driver bean。 |
+| `driver` | string | "" | 本条目使用的 Driver bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 |
 | `url` | string | — | **必填**；Pulsar 服务 URL，如 `pulsar://127.0.0.1:6650`。 |
 | `operation-timeout` | duration | `30s` | 订阅、查询 topic 的超时。 |
 | `connection-timeout` | duration | `5s` | TCP 连接预算。 |

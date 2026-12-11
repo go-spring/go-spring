@@ -186,7 +186,7 @@ gs.Run()
   │        (starter.go:39-41) — "no key source"/"multiple key sources" fail before
   │        any bean exists, with the instance name in the error
   ├─ r.Provide(newValidator, gs.ValueArg(c)).Name(name)
-  │        .Export(gs.As[security.TokenValidator]())                    [starter.go:43-46]
+  │        .As[security.TokenValidator]()                    [starter.go:43-46]
   ├─ newValidator (validator.go:59-106), per source:
   │     HMAC : keyfunc returns the secret                          — no I/O
   │     PEM  : parsePEMPublicKey (RSA then ECDSA; file beats inline)  — fails fast

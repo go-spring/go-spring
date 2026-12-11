@@ -152,8 +152,8 @@ Sent 21 greetings (1 canonical + 20 batch)
 ## 应用为何零改动
 
 provider/consumer 用 dubbo-go 原生的 `dubbo.WithMetrics` / `dubbo.WithTracing`
-instance option 打开可观测(在 `NewServer` / `NewConsumer` 里,provider `:9090`、
-consumer `:9091`);只有日志文件来自 `conf/app.properties`:
+instance option 打开可观测(provider 在自己 Driver 的 `CreateServer` 里追加,consumer 在
+`NewConsumer` 里;provider `:9090`、consumer `:9091`);只有日志文件来自 `conf/app.properties`:
 
 ```go
 dubbo.WithMetrics(metrics.WithEnabled(), metrics.WithPrometheus(), metrics.WithPrometheusExporterEnabled(),

@@ -143,18 +143,27 @@ gs.Provide(func(store session.SessionStore) *gs.HttpServeMux {
 })
 ```
 
-`starter-session-redis` 按 `spring.session.redis.<name>(backend=redis)` 贡献这个
-`session.SessionStore`。进程内 store 的贡献方式相同:[example/](example/) 在
-[starter.go](example/starter.go) 里定义了一个本地 starter,按
-`spring.session.memory.instances.<name>` 贡献同一个接口——两个后端之间只差一
-个空白导入和一个配置 key,handler 代码不变。
+两个后端都是 starter,从共享的 `spring.session` 表里各自认领 `backend` 指向自己的条目,
+贡献 `session.SessionStore` bean:
+
+```properties
+spring.session.main.backend=redis     # starter-session-redis
+spring.session.main.client=cache      # *redis.Client bean(starter-redigo)
+
+spring.session.main.backend=memory    # starter-session-memory
+spring.session.main.clean-interval=1m # 可选的后台清扫
+```
+
+bean 名就是实例名(`main`),所以应用在进程内 store 与 Redis 之间切换,只差一个
+空白导入、`backend` 的值和该后端自己的 key,handler 代码不变。
+[example/](example/) 跑在 `starter-session-memory` 上。
 
 ### 长驻进程里的过期回收
 
 `Memory` 在会话被再次读取时把它当作不存在并顺手删除。因此一个过期后再也没
 被读取的会话会在 map 里留到进程结束——分布式后端靠 key TTL 天然没有这个问
 题。`Memory.StartCleanup(interval)` 用后台清理覆盖这种情况,并配 `Stop`。示
-例里的本地 starter 把间隔暴露成 `clean-interval`,在 bean 的 destroy 钩子里
+例用的 `starter-session-memory` 把间隔暴露成 `clean-interval`,在 bean 的 destroy 钩子里
 停掉清理协程;非正的间隔(默认值)只保留惰性路径。
 
 ## 行为契约

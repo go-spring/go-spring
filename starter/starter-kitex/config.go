@@ -16,13 +16,49 @@
 
 package StarterKitex
 
-// Config is the Kitex server's listen and transport settings, bound from
-// ${spring.kitex.server}. Addr must be explicitly configured; the server
-// does not start without it.
+import (
+	"net"
+
+	"github.com/cloudwego/kitex/pkg/rpcinfo"
+	"github.com/cloudwego/kitex/server"
+	"go-spring.org/stdlib/errutil"
+)
+
+// Config is one Kitex server instance's listen settings, bound from
+// ${spring.kitex.<name>}. Addr must be explicitly configured; the instance
+// does not exist without it.
 type Config struct {
+	// Driver names the [Driver] bean that assembles this instance, selected by bean
+	// name. Empty means the single Driver bean in the container — fine while the
+	// bundled [DefaultDriver] is the only one, an error once the application
+	// contributes its own (then name the one to use). Naming a bean that does not
+	// exist fails construction.
+	Driver string `value:"${driver:=}"`
+
 	Addr string `value:"${addr}" expr:"$ != ''"`
 	Name string `value:"${name:=kitex}"`
 	// CompatibleUnaryMiddleware turns on server.WithCompatibleMiddlewareForUnary,
 	// which thrift-generated services need for the generated middleware chain.
 	CompatibleUnaryMiddleware bool `value:"${compatible-unary-middleware:=false}"`
+}
+
+// ServerOptions maps the bound Config onto kitex server.Option values: the
+// listen address and the service name, plus the compatible-unary-middleware
+// switch when it is on. It is how a Driver that REPLACES the standard
+// assembly still honors the entry's config.
+func (c Config) ServerOptions() ([]server.Option, error) {
+	addr, err := net.ResolveTCPAddr("tcp", c.Addr)
+	if err != nil {
+		return nil, errutil.Explain(err, "kitex: resolve addr %s", c.Addr)
+	}
+	opts := []server.Option{
+		server.WithServiceAddr(addr),
+		server.WithServerBasicInfo(&rpcinfo.EndpointBasicInfo{
+			ServiceName: c.Name,
+		}),
+	}
+	if c.CompatibleUnaryMiddleware {
+		opts = append(opts, server.WithCompatibleMiddlewareForUnary())
+	}
+	return opts, nil
 }

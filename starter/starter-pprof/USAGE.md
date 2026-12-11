@@ -89,7 +89,7 @@ import starter-pprof
   └─ init(): gs.Provide(NewSimplePProfServer,
             gs.IndexArg(1, gs.TagArg("${spring.pprof}")))
               .Condition(OnProperty("spring.pprof.enabled").MatchIfMissing())
-              .Export(gs.As[gs.Server]())                      [starter.go:28-37]
+              .As[gs.Server]()                      [starter.go:28-37]
 
 gs.Run()
   ├─ config bind: ${spring.pprof} → Config (value tags on pprof.go:35-48)

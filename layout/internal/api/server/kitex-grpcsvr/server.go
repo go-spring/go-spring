@@ -17,8 +17,8 @@ func init() {
 	// prefix; the server only materializes when a svc.GS_PROJECT_NAMEService
 	// bean exists, mirroring the dubbo/grpc starters that gate on their
 	// generated service interface.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.kitex.grpc.server}"))).
-		Export(gs.As[gs.Server]()).
+	gs.Provide(NewKitexGRPCServer, gs.IndexArg(0, gs.TagArg("${spring.kitex.grpc.server}"))).
+		As[gs.Server]().
 		Condition(gs.OnBean[svc.GS_PROJECT_NAMEService]())
 }
 
@@ -40,10 +40,10 @@ type Server struct {
 	done    chan struct{}
 }
 
-// NewServer creates a Kitex gRPC/protobuf Server from
+// NewKitexGRPCServer creates a Kitex gRPC/protobuf Server from
 // ${spring.kitex.grpc.server} config and the registered
 // svc.GS_PROJECT_NAMEService bean.
-func NewServer(cfg Config, handler svc.GS_PROJECT_NAMEService) *Server {
+func NewKitexGRPCServer(cfg Config, handler svc.GS_PROJECT_NAMEService) *Server {
 	return &Server{cfg: cfg, handler: handler, done: make(chan struct{})}
 }
 
@@ -57,7 +57,7 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	// with the endpoint middleware chain, backed by s.handler as the service
 	// implementation, e.g.:
 	//   addr, _ := net.ResolveTCPAddr("tcp", s.cfg.Addr)
-	//   svr := gs_project_nameservice.NewServer(s.handler,
+	//   svr := gs_project_nameservice.NewKitexGRPCServer(s.handler,
 	//       server.WithServiceAddr(addr),
 	//       server.WithPayloadCodec(protobuf.NewProtobufCodec()),
 	//       server.WithMiddleware(middleware.Chain(

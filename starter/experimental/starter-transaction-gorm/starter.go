@@ -59,7 +59,7 @@ func init() {
 	// container.
 	gs.Provide(newGormStore, gs.TagArg("${spring.transaction.gorm}"), gs.TagArg("")).
 		Condition(enabled).
-		Export(gs.As[transaction.Store]())
+		As[transaction.Store]()
 }
 
 // enabled matches when either the Saga or the TCC starter selected the gorm
@@ -71,12 +71,12 @@ var enabled = gs.Or(
 )
 
 // newGormStore builds the durable store from the bound config and an autowired
-// *gorm.DB, creating the transaction_logs table if absent (fail-fast on error).
-func newGormStore(_ gormConfig, db *gorm.DB) (transaction.Store, error) {
+// *gorm.DB and returns it as the concrete [GormStore], creating the transaction_logs table if absent (fail-fast on error).
+func newGormStore(_ gormConfig, db *gorm.DB) (*GormStore, error) {
 	if err := db.AutoMigrate(&transactionLogRow{}); err != nil {
 		log.Error(context.Background(), log.TagAppDef, err, "auto-migrate transaction_logs failed")
 		return nil, err
 	}
 	log.Info(context.Background(), log.TagAppDef, "create gorm transaction store success")
-	return &gormStore{db: db}, nil
+	return &GormStore{DB: db}, nil
 }

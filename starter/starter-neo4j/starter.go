@@ -36,10 +36,12 @@ func init() {
 		starter.Claims("${spring.neo4j}", ""),
 		starter.Config[Config](),
 	)
-	// The bundled driver is a DEFAULT bean, not a nil fallback: a company
-	// Driver bean takes precedence (OnMissingBean), so the constructor below
-	// can require one — under gs the Driver is never nil.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Condition(gs.OnMissingBean[Driver]()).Caller(1)
+	// The bundled driver is a DEFAULT bean, not a nil fallback: it is registered
+	// unconditionally, so the ctor below can require one — under gs the Driver is
+	// never nil. Which Driver an instance uses is the config's call: an application
+	// that contributes its own names it in the entry's ${driver} key; nothing is
+	// displaced implicitly.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
 
 	// Register one Neo4j client per entry under "${spring.neo4j}". The prefix
 	// names the implementation, so every entry is an instance and no `backend`
@@ -49,19 +51,20 @@ func init() {
 	// file:line of this registration to the bean for diagnostics.
 	gs.Module(gs.OnProperty("spring.neo4j"), func(r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.neo4j}", func(name string, c Config) error {
-			// newClient reads the authorities off the injected runtime
-			// and hands the center straight to the driver, which passes it to
-			// [NewClient] — so the client is assembled complete in one step. The
-			// wrapper bean owns the resulting resilience executor and Destroy
-			// tears it down. The entry's ${discovery} label is bound directly on
-			// the config (there is no family-wide fallback); the driver resolves
-			// it against the center's discovery directory. The Driver param
-			// is selected by the entry's ${driver} key: unset → the single
-			// Driver bean (the company's, or the default registered above); set
-			// → that bean name, and naming a bean that does not exist fails loud.
+			// newClient reads the authorities off the injected runtime and hands the
+			// center straight to the driver, which passes it to [NewClient] — so the
+			// client is assembled complete in one step. The wrapper bean owns the
+			// resulting resilience executor and Destroy tears it down. The entry's
+			// ${discovery} label is bound directly on the config (there is no family-wide
+			// fallback); the driver resolves it against the center's discovery directory.
+			// The Driver param (index 3) is selected by the entry's ${driver} key: unset
+			// → the single Driver bean (an error when more than one is registered — then
+			// name the one to use); set → that bean name, and naming a bean that does not
+			// exist fails loud.
 			r.Provide(newClient,
-				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.TagArg(c.Driver)),
+				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(2, gs.ValueArg(c)),
+				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
 			).Name(name).Destroy((*Client).Destroy).Caller(1)
@@ -70,7 +73,9 @@ func init() {
 			// HealthCheck (see health.go). Skipped when c.Health is false.
 			if c.Health {
 				r.Provide(func(w *Client) *health.Indicator {
-					return NewClientHealth(name, w)
+					return &health.Indicator{Name: "neo4j:" + name, Probe: func(ctx context.Context) error {
+						return HealthCheck(ctx, w)
+					}}
 				}, gs.TagArg(name)).Name("neo4j:" + name).Caller(1)
 			}
 			return nil
@@ -78,14 +83,13 @@ func init() {
 	})
 }
 
-// newClient is the gs entry: it dispatches to the injected Driver — the
-// required assembly Driver bean, which the container always supplies (the
-// bundled DefaultDriver registers under OnMissingBean) — and the driver owns
-// the full assembly. When c.Ping is set, connectivity is verified after the
-// driver is built so
-// that misconfiguration or an unreachable server fails fast at startup rather
-// than on first query; the probe is off by default, so a server that is not up
-// yet does not block startup.
+// newClient is the gs entry: it dispatches to the injected Driver — the required
+// assembly Driver bean, which the container always supplies (the bundled
+// DefaultDriver is registered unconditionally) — and the driver owns the full
+// assembly. When c.Ping is set, connectivity is verified after the driver is
+// built so that misconfiguration or an unreachable server fails fast at startup
+// rather than on first query; the probe is off by default, so a server that is
+// not up yet does not block startup.
 //
 // Observability note: the neo4j-go-driver speaks the binary Bolt protocol and
 // ships no official OpenTelemetry instrumentation, nor a command-monitor hook
@@ -118,7 +122,7 @@ func init() {
 // the client is assembled complete in one step, with the resilience manager
 // required: the container supplies it via the runtime, so a center
 // without one fails at construction.
-func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
 	// The client's identity rides on a context derived here: every line below
 	// carries it without repeating it. The provider's own context is left
 	// alone — that one is the shared application context, not this
@@ -129,9 +133,9 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.
 
 	log.Debug(cctx, log.TagAppDef, "creating neo4j client", nil)
 
-	// d owns the assembly and returns the client complete. Under gs the Driver
-	// is never nil: the bundled DefaultDriver registers under OnMissingBean.
-	client, err := d.CreateClient(ctx.Context, c, runtime)
+	// d owns the assembly and returns the client complete. Under gs the Driver is
+	// never nil: the bundled DefaultDriver is registered unconditionally.
+	client, err := d.CreateClient(ctx.Context, name, c, runtime)
 	if err != nil {
 		log.Error(cctx, log.TagAppDef, err, "neo4j: create client failed")
 		return nil, errutil.Explain(err, "failed to create neo4j client")

@@ -34,7 +34,7 @@ demo/
 ```
 module demo
 
-go 1.26
+go 1.27
 
 require (
     go-spring.org/spring                 v1.3.4
@@ -59,7 +59,7 @@ import (
 )
 
 func main() {
-    gs.Provide(dao.NewService).Export(gs.As[gs.Rooter]())
+    gs.Provide(dao.NewService).As[gs.Rooter]()
     gs.Run()
 }
 ```

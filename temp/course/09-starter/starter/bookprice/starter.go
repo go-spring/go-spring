@@ -12,7 +12,7 @@ import (
 func init() {
 	gs.Provide(NewClient, gs.TagArg("${bookman.price}")).
 		Condition(gs.OnProperty("bookman.price.base-url")).
-		Export(gs.As[domain.PriceClient]()).
+		As[domain.PriceClient]().
 		Destroy(CloseClient)
 }
 

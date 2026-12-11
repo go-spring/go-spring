@@ -32,15 +32,19 @@ import (
 )
 
 func init() {
-	// The component registers nothing; the application exports a gs.Server and
-	// gates it on the address. The etcd address is an application property: an
-	// empty value means no registration.
+	// gtcp has no gsvc integration, so this example registers with etcd by
+	// hand around the listener lifetime and exports its own gs.Server wrapper
+	// rather than configuring a spring.goframe-tcp instance. The server inside
+	// is still the starter's standard assembly: there is no
+	// spring.goframe-tcp entry, so the starter registers nothing here. The
+	// etcd address is an application property: an empty value means no
+	// registration.
 	gs.Provide(NewServer,
-		gs.IndexArg(0, gs.TagArg("${spring.goframe.tcp.server}")),
-		gs.IndexArg(1, gs.TagArg("${spring.goframe.tcp.server.registry.etcd:=}")),
-		gs.IndexArg(2, gs.TagArg("${spring.goframe.tcp.server.advertise.host:=}")),
-		gs.IndexArg(3, gs.TagArg("${spring.goframe.tcp.server.advertise.port:=0}")),
-	).Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.goframe.tcp.server.addr"))
+		gs.IndexArg(0, gs.TagArg("${goframe.tcp}")),
+		gs.IndexArg(1, gs.TagArg("${goframe.provider.registry.etcd:=}")),
+		gs.IndexArg(2, gs.TagArg("${goframe.provider.advertise.host:=}")),
+		gs.IndexArg(3, gs.TagArg("${goframe.provider.advertise.port:=0}")),
+	).As[gs.Server]().Condition(gs.OnProperty("goframe.tcp.addr"))
 }
 
 // tcpServer is the component's gtcp server plus the etcd registration gtcp
@@ -65,27 +69,25 @@ type tcpServer struct {
 	registered gsvc.Service
 }
 
-// NewServer builds the gtcp server from ${spring.goframe.tcp.server}, attaches
-// the example's handler and, when an etcd address is set, prepares the manual
-// registration. gtcp never asks the OS for a public IP, so a registered server
-// must state the address clients connect on.
+// NewServer builds the gtcp server from the application's ${goframe.tcp}
+// settings through the starter's standard assembly, attaches the example's
+// handler and, when an etcd address is set, prepares the manual registration.
+// gtcp never asks the OS for a public IP, so a registered server must state
+// the address clients connect on.
 func NewServer(cfg StarterGoFrameTCP.Config, etcdAddr string, advertiseHost string, advertisePort int) (*tcpServer, error) {
-	if etcdAddr == "" {
-		s, err := StarterGoFrameTCP.NewServer(cfg, register)
-		if err != nil {
-			return nil, err
-		}
-		return &tcpServer{Server: s}, nil
-	}
-	if advertiseHost == "" || advertisePort <= 0 {
+	if etcdAddr != "" && (advertiseHost == "" || advertisePort <= 0) {
 		return nil, errutil.Explain(nil, "goframe tcp: advertise.host and advertise.port are required when registry.etcd is set")
 	}
-	s, err := StarterGoFrameTCP.NewServer(cfg, register)
+	base, err := (StarterGoFrameTCP.DefaultDriver{}).CreateServer(context.Background(), "tcp", cfg)
 	if err != nil {
 		return nil, err
 	}
+	register(base.TCP())
+	if etcdAddr == "" {
+		return &tcpServer{Server: base}, nil
+	}
 	return &tcpServer{
-		Server:    s,
+		Server:    base,
 		name:      cfg.Name,
 		bindAddr:  cfg.Addr,
 		registry:  etcdreg.New(etcdAddr),

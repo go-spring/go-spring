@@ -1,15 +1,12 @@
-// Package kratos_grpcsvr wires the kratos gRPC server into the Go-Spring
-// lifecycle. It exports the gs.Server built by starter-kratos/grpc (a plain
-// library that registers nothing) and registers the composed controller on it
-// as the generated service. The starter owns the kratos transport server and
-// the App around it (address under ${spring.kratos.grpc.server}, see
-// conf/app.properties) and drives startup and graceful shutdown. Add kratos
-// middleware or a registrar through the options passed to
-// StarterKratosGRPC.NewServer as the service grows.
+// Package kratos-grpcsvr wires a kratos gRPC server into the Go-Spring lifecycle. It
+// provides the Driver bean that assembles the "api" instance and registers the
+// composed controller on it; the framework starter owns the native server and
+// drives startup and graceful shutdown.
+
 package kratos_grpcsvr
 
 import (
-	"github.com/go-kratos/kratos/v2/transport/grpc"
+	"context"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 
@@ -17,19 +14,26 @@ import (
 )
 
 func init() {
-	// The starter is a plain library: it registers nothing. This package
-	// exports the gs.Server itself, gated on the address, and hands the
-	// starter a register function that binds this service's controller to the
-	// server it creates.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.kratos.grpc.server}"))).
-		Export(gs.As[gs.Server]()).Condition(gs.OnProperty("spring.kratos.grpc.server.addr"))
+	// The starter registers one server bean per instance under its family
+	// prefix and no service: this package provides the Driver that assembles
+	// the "api" instance. The Driver is a bean, so it injects this service's
+	// controller itself.
+	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterKratosGRPC.Driver {
+		return kratosGrpcDriver{ctrl: ctrl}
+	}).Name("kratosGrpcDriver").Caller(1)
 }
 
-// NewServer builds the kratos gRPC server from ${spring.kratos.grpc.server}
-// and registers services on it.
-func NewServer(cfg StarterKratosGRPC.Config, ctrl *GS_PROJECT_NAMEController) (*StarterKratosGRPC.Server, error) {
-	return StarterKratosGRPC.NewServer(cfg, func(svr *grpc.Server) error {
-		pb.RegisterGS_PROJECT_NAMEServer(svr, ctrl)
-		return nil
-	})
+// kratosGrpcDriver adds this service to the standard assembly.
+type kratosGrpcDriver struct {
+	StarterKratosGRPC.DefaultDriver
+	ctrl *GS_PROJECT_NAMEController
+}
+
+func (d kratosGrpcDriver) CreateServer(ctx context.Context, name string, c StarterKratosGRPC.Config) (*StarterKratosGRPC.Server, error) {
+	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	pb.RegisterGS_PROJECT_NAMEServer(svr.GRPC(), d.ctrl)
+	return svr, nil
 }

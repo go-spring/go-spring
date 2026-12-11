@@ -111,7 +111,7 @@ func (p *printer) Run(ctx context.Context) error {
 }
 
 func init() {
-    gs.Provide(&printer{}).Export(gs.As[gs.Runner]())
+    gs.Provide(&printer{}).As[gs.Runner]()
 }
 
 func main() {
@@ -134,7 +134,7 @@ func init() {
 	}).
 		Name("example.governance.source").
 		Destroy((*source.FileSource[governance.Config]).Close).
-		Export(gs.As[source.Source[governance.Config]](), gs.As[gs.Runner]()).
+		As[source.Source[governance.Config]]().As[gs.Runner]().
 		Caller(1)
 
 	gs.Provide(func() (*source.FileSource[faultplane.Document], error) {
@@ -142,7 +142,7 @@ func init() {
 	}).
 		Name("example.fault.source").
 		Destroy((*source.FileSource[faultplane.Document]).Close).
-		Export(gs.As[source.Source[faultplane.Document]](), gs.As[gs.Runner]()).
+		As[source.Source[faultplane.Document]]().As[gs.Runner]().
 		Caller(1)
 }
 ```
@@ -259,7 +259,7 @@ link cloud/governance                                  (any client/server starte
   │      cloud/governance/dataplane/{outbound,inbound}/fault → two independent fault managers
   ├─ the deployment's source starter registers one Source[T] per root it drives
   │      (the example provides the Source beans directly; no key involved)
-  └─ both Centers Export(gs.As[gs.Rooter]()): constructed and armed even if nothing injects them
+  └─ both Centers .As[gs.Rooter](): constructed and armed even if nothing injects them
 
 gs.Run()
   ├─ source construction: the source starter's own wiring (the example needs no key)
@@ -285,7 +285,7 @@ Two design points worth knowing (both from source comments, verified):
 
 - **The Rooter export is load-bearing.** Neither center is injected by anything (the runtime
   deliberately holds neither), and gs does not instantiate beans that are neither exported nor
-  injected — without `Export(gs.As[gs.Rooter]())` neither root would arm in production. Similarly,
+  injected — without `.As[gs.Rooter]()` neither root would arm in production. Similarly,
   a custom Source bean of yours is invisible to interface injection unless you export it as
   `gs.As[source.Source[T]]()` for its exact document type — a missing Export leaves that root with
   no source, so it arms an empty document.
@@ -540,7 +540,7 @@ is a restart.
 | Rules file edited, policy never changes | Wrong path; or the file is a symlink target the dir-watch misses (rare) | Check the startup-armed path; check the log tag `governance` for `reload ... failed`. |
 | `reload ... failed (keeping last good config)` in logs | Truncated/emptied document (no `spring.governance.*` key) or syntax error | Fix the document; "off" is a document that configures nothing yet still carries a `spring.governance.*` key, not an empty file. |
 | Startup error `governance source: ... contains no spring.governance.* keys` | First load of an empty document | Same as above, at construction time — deliberate. |
-| Custom Source bean silently ignored | Missing `Export(gs.As[source.Source[governance.Config]]())` | Add the Export — without it the bean is invisible to interface injection. |
+| Custom Source bean silently ignored | Missing `.As[source.Source[governance.Config]]()` | Add the Export — without it the bean is invisible to interface injection. |
 | A specific rule killed a broader rule's retries | The most specific matching rule fully REPLACES the less specific one (no merge) | Restate every knob you want kept in the rule. |
 | Fault `max-duration` raised but fire stays out | Lengthening does not un-trip an expired fire | The window is measured from the rule's first affected call and survives config pushes; re-arm by changing the rule identity (e.g. its position) or restarting. |
 | RunTest asserts on governance, sees disabled center | RunTest clones beans; the center you build or configure lives outside the clone | Inject the authority bean your code takes, or build a center with `governance.NewCenter` in the test. |
@@ -564,7 +564,7 @@ Design suspects (audit ledger; carried over from the previous edition, none newl
    own wiring, not at a framework-owned key. One place to look, but no framework-side validation.
 2. Replace-vs-merge asymmetry between resilience rules (full replace, empty service matches
    nothing) and fault rules (catch-all + global fallback) — must be memorized.
-3. A custom Source bean without `Export(gs.As[...])` is invisible to injection, so the center
+3. A custom Source bean without `.As[...]()` is invisible to injection, so the center
    quietly arms an empty document and the process runs ungoverned.
 5. The example's self-kill smoke script is still not checked in as a CI-runnable `check.sh`.
 6. Concepts the doc must define (Center / Source / Snapshot vs Subscribe / authorities) — the

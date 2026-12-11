@@ -29,12 +29,13 @@ import (
 	"go-spring.org/starter-pulsar/common"
 )
 
-// Driver defines how to create the Pulsar client a publisher runs over. It is
-// an OPTIONAL CONTAINER BEAN: a company or umbrella starter may provide its own
-// Driver bean (its constructor returns StarterPulsarProducer.Driver); when none
-// is present, the starter registers the bundled [DefaultDriver] as the default
-// Driver bean (OnMissingBean), so the injected parameter is never nil. A custom
-// driver is a bean, so it may inject the configuration/beans it needs.
+// Driver defines how to create the Pulsar client a publisher runs over. It is a
+// CONTAINER BEAN: the starter registers the bundled [DefaultDriver]
+// unconditionally, so the injected parameter is never nil, and a company or
+// umbrella starter may provide its own Driver bean (its constructor returns
+// StarterPulsarProducer.) — the instance's ${driver} key decides which one is
+// used. A custom driver is a bean, so it may inject the configuration/beans it
+// needs.
 //
 // CreateProducerClient returns the client COMPLETE: constructed and logged. A
 // Driver does NOT probe — the optional startup probe (config Ping) belongs to

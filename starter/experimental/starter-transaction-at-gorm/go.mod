@@ -1,6 +1,6 @@
 module go-spring.org/starter-transaction-at-gorm
 
-go 1.26.1
+go 1.27
 
 require (
 	go-spring.org/spring v1.3.4

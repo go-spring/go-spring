@@ -29,7 +29,7 @@ import (
 // that half.
 func init() {
 	// Collect every discovery.Discovery bean in the container into one Manager,
-	// keyed by bean name — the name a client cites (e.g. "etcd.main"). The map
+	// keyed by bean name — the name a client cites (e.g. "main"). The map
 	// is nullable ("?"): an app that declares no backend bean gets a nil map,
 	// which is a valid empty directory where every lookup misses. The runtime
 	// composition root holds this Manager and hands it out as one of its

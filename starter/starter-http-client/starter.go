@@ -47,6 +47,13 @@ func init() {
 		starter.Claims("${spring.http-client}", ""),
 		starter.Config[Config](),
 	)
+	// The bundled driver is a DEFAULT bean, not a nil fallback: it is registered
+	// unconditionally, so the ctor below can require one — under gs the Driver
+	// is never nil. Which Driver an instance uses is the config's call: an
+	// application that contributes its own names it in the entry's ${driver}
+	// key; nothing is displaced implicitly.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
+
 	// Three beans, one module:
 	//   1. route — one per entry under ${spring.http-client}. The prefix names
 	//      the implementation, so no `backend` discriminator is needed. Each
@@ -64,10 +71,9 @@ func init() {
 	gs.Module(gs.OnProperty("spring.http-client"), func(r gs.BeanProvider, p flatten.Storage) error {
 		// Entries are provided one bean at a time so each selects its own Driver.
 		// The Driver param (index 3) is selected by the entry's ${driver} key:
-		// unset → "?" (nullable by-type — injects the single Driver bean when a
-		// company provides one, nil otherwise, and assembleTransport falls back to
-		// DefaultDriver); set → that bean name, and naming a bean that does not
-		// exist fails loud.
+		// unset → the single Driver bean (an error when more than one is
+		// registered — then name the one to use); set → that bean name, and
+		// naming a bean that does not exist fails loud.
 		n := 0
 		err := conf.BindEach(p, "${spring.http-client}", func(name string, c Config) error {
 			n++
@@ -98,7 +104,7 @@ func init() {
 
 		r.Provide(newDoRequestHook,
 			gs.IndexArg(0, gs.TagArg("")),
-		).Export(gs.As[gs.Rooter]()).Caller(1)
+		).As[gs.Rooter]().Caller(1)
 		return nil
 	})
 }
@@ -152,19 +158,14 @@ func newDispatchTransport(routes []*route) (*dispatchTransport, error) {
 	return dt, nil
 }
 
-// assembleTransport assembles one entry's RoundTripper through the process-wide
-// Driver bean (the bundled DefaultDriver when none is provided). backend is the
+// assembleTransport assembles one entry's RoundTripper through the Driver bean
+// the entry selected. backend is the
 // entry's already-resolved discovery backend (nil when it cites none). closeFn
 // (when non-nil) releases the discovery watch and resilience executor behind it.
 // center is the runtime, forwarded to the driver unchanged.
 func assembleTransport(ctx *gs.ContextProvider, name string, c Config, backend discovery.Discovery, d Driver, runtime *governance.Runtime, prop traffic.Propagator) (rt http.RoundTripper, closeFn func() error, err error) {
 	if err = c.validate(); err != nil {
 		return nil, nil, err
-	}
-	// No company Driver bean → fall back to the bundled default assembly. Resolved
-	// here (per entry) so this is the single place a nil driver is handled.
-	if d == nil {
-		d = DefaultDriver{}
 	}
 	// assembleTransport is also exercised directly by tests with a nil provider;
 	// fall back to a bare context so the driver sees a non-nil one regardless.

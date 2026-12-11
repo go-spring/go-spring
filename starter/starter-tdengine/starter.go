@@ -38,10 +38,12 @@ func init() {
 		starter.Claims("${spring.tdengine}", ""),
 		starter.Config[Config](),
 	)
-	// The bundled driver is a DEFAULT bean, not a nil fallback: a company
-	// Driver bean takes precedence (OnMissingBean), so the constructor below
-	// can require one — under gs the Driver is never nil.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Condition(gs.OnMissingBean[Driver]()).Caller(1)
+	// The bundled driver is a DEFAULT bean, not a nil fallback: it is registered
+	// unconditionally, so the ctor below can require one — under gs the Driver is
+	// never nil. Which Driver an instance uses is the config's call: an application
+	// that contributes its own names it in the entry's ${driver} key; nothing is
+	// displaced implicitly.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
 
 	// Register one TDengine client per entry under "${spring.tdengine}". The
 	// prefix names the implementation, so no `backend` discriminator is needed:
@@ -51,15 +53,16 @@ func init() {
 	// registration to the bean for diagnostics.
 	gs.Module(gs.OnProperty("spring.tdengine"), func(r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.tdengine}", func(name string, c Config) error {
-			// The wrapper bean owns the resilience executor, so the ctor
-			// applies it while building the client (with the injected governance
-			// beans) and Destroy tears it down. The Driver param (index 2) is
-			// selected by the entry's ${driver} key: unset → the single Driver
-			// bean (the company's, or the default registered above); set →
-			// that bean name, and naming a bean that does not exist fails loud.
+			// The wrapper bean owns the resilience executor, so the ctor applies it while
+			// building the client (with the injected governance beans) and Destroy tears
+			// it down. The Driver param (index 3) is selected by the entry's ${driver}
+			// key: unset → the single Driver bean (an error when more than one is
+			// registered — then name the one to use); set → that bean name, and naming a
+			// bean that does not exist fails loud.
 			r.Provide(newClient,
-				gs.IndexArg(1, gs.ValueArg(c)),
-				gs.IndexArg(2, gs.TagArg(c.Driver)),
+				gs.IndexArg(1, gs.ValueArg(name)),
+				gs.IndexArg(2, gs.ValueArg(c)),
+				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
 			).Name(name).Destroy((*Client).Destroy).Caller(1)
@@ -68,7 +71,9 @@ func init() {
 			// false.
 			if c.Health {
 				r.Provide(func(w *Client) *health.Indicator {
-					return NewClientHealth(name, w)
+					return &health.Indicator{Name: "tdengine:" + name, Probe: func(ctx context.Context) error {
+						return HealthCheck(ctx, w)
+					}}
 				}, gs.TagArg(name)).Name("tdengine:" + name).Caller(1)
 			}
 			return nil
@@ -87,7 +92,7 @@ func init() {
 // injection point; the ctor hands it to the driver, which passes it to
 // [NewClient]. The resilience manager is required — the container supplies it
 // via the runtime — so a center without one fails at construction.
-func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
 	// The client's identity rides on a context derived here: every line below
 	// carries it without repeating it. The provider's own context is left
 	// alone — that one is the shared application context, not this
@@ -102,7 +107,7 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.
 	// d owns client assembly (the injected Driver — the company's, or the
 	// bundled default — never nil under gs) and returns the Client complete:
 	// identity, governance and pool metrics are all applied while it is built.
-	cl, err := d.CreateClient(ctx.Context, c, runtime)
+	cl, err := d.CreateClient(ctx.Context, name, c, runtime)
 	if err != nil {
 		log.Error(cctx, log.TagAppDef, err, "tdengine create client failed")
 		return nil, errutil.Explain(err, "failed to create tdengine client")

@@ -28,61 +28,30 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// RouterRegister mounts routes and middleware onto the engine the server is
-// about to serve. It receives a bare *echo.Echo (echo.New, no middleware, banner
-// hidden), so the application owns the whole chain, recovery included.
-type RouterRegister func(e *echo.Echo)
-
-// Server adapts an Echo instance to the Go-Spring server lifecycle. It owns a
-// standard http.Server so it can serve either plaintext HTTP or, when TLS is
-// configured, HTTPS.
+// Server adapts an Echo engine to the Go-Spring server lifecycle. It owns a
+// standard http.Server so it can serve either plaintext HTTP or, when a TLS
+// config is set, HTTPS.
 type Server struct {
+	e       *echo.Echo
 	svr     *http.Server
-	tls     bool
 	tlsConf *tls.Config
 }
 
-// NewServer builds a *echo.Echo, applies reg, and wraps it in an HTTP server
-// configured from cfg. It returns an error when the TLS block is misconfigured,
-// so the server fails at construction instead of on the first request.
-func NewServer(cfg Config, reg RouterRegister) (*Server, error) {
-	e := echo.New()
-	e.HideBanner = true
-	reg(e)
-	var tlsConf *tls.Config
-	if cfg.TLS.Enabled {
-		var err error
-		tlsConf, err = cfg.TLS.BuildServer()
-		if err != nil {
-			return nil, errutil.Explain(err, "echo: build TLS")
-		}
-	}
-	log.Debug(context.Background(), log.TagAppDef, "create echo server success", func() []log.Field {
-		return []log.Field{
-			log.String("addr", cfg.Addr), log.Bool("tls", cfg.TLS.Enabled),
-			log.String("read_timeout", cfg.ReadTimeout.String()), log.String("write_timeout", cfg.WriteTimeout.String()),
-			log.String("idle_timeout", cfg.IdleTimeout.String()),
-		}
-	})
-	return &Server{
-		svr: &http.Server{
-			Addr: cfg.Addr,
-			// Handler is the engine after reg has mounted the application's
-			// routes and middleware.
-			Handler:           e,
-			ReadTimeout:       cfg.ReadTimeout,
-			ReadHeaderTimeout: cfg.ReadTimeout,
-			WriteTimeout:      cfg.WriteTimeout,
-			IdleTimeout:       cfg.IdleTimeout,
-		},
-		tls:     cfg.TLS.Enabled,
-		tlsConf: tlsConf,
-	}, nil
+// NewServer wraps an assembled engine and http.Server in a [Server]. It is
+// how a Driver that REPLACES the standard assembly returns what it built; a
+// non-nil tlsConf makes the server serve HTTPS (a CA makes it require client
+// certificates).
+func NewServer(e *echo.Echo, svr *http.Server, tlsConf *tls.Config) *Server {
+	return &Server{e: e, svr: svr, tlsConf: tlsConf}
 }
 
+// Echo returns the native engine, for a Driver that mounts routes and
+// middleware on the standard assembly.
+func (s *Server) Echo() *echo.Echo { return s.e }
+
 // Run binds the listener immediately and starts serving after Go-Spring signals
-// readiness. When TLS is enabled it serves HTTPS via tls.NewListener with the
-// prebuilt server config (ca-file makes it require client certificates).
+// readiness. When TLS is configured it serves HTTPS via tls.NewListener with
+// the prebuilt server config.
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	ln, err := net.Listen("tcp", s.svr.Addr)
 	if err != nil {
@@ -92,8 +61,8 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	// The listening address rides on the context: every line this server logs
 	// about its own lifecycle carries it without repeating it.
 	ctx = log.WithFields(ctx, log.String("addr", s.svr.Addr))
-	log.Info(ctx, log.TagAppDef, "echo server starting", log.Bool("tls", s.tls))
-	if s.tls {
+	log.Info(ctx, log.TagAppDef, "echo server starting", log.String("addr", s.svr.Addr))
+	if s.tlsConf != nil {
 		err = s.svr.Serve(tls.NewListener(ln, s.tlsConf))
 	} else {
 		err = s.svr.Serve(ln)

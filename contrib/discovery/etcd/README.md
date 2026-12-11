@@ -23,7 +23,7 @@ etcd/
 ├── idl/greet.pb.go          # protoc-generated messages (DO NOT EDIT)
 ├── idl/greet.triple.go      # Triple-generated stubs (DO NOT EDIT)
 ├── idl/gen-code.sh          # regenerates idl/*.go from the IDL
-├── provider/handler.go      # GreetProvider + NewServer (starter-dubbo server + native registry option)
+├── provider/handler.go      # GreetProvider + the Driver bean (starter-dubbo server + native registry instance option)
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
 ├── provider/conf/app.properties  # provider config (listen address + application name; registry is a code option)
 ├── consumer/main.go         # builds its own dubbo-go client, discovers via etcd, calls, asserts, exits
@@ -35,7 +35,7 @@ etcd/
 ## The discovery configuration
 
 The registry is a dubbo-go native option, the same one on both sides: the
-provider passes it to `StarterDubbo.NewServer`, the consumer to its own
+provider appends it in its `Driver`'s `CreateServer` (via `Config.InstanceOptions()`), the consumer to its own
 `dubbo.NewInstance`. Switching to another discovery center is just this call.
 
 ```go
@@ -43,7 +43,7 @@ registry.WithEtcdV3(), registry.WithAddress("127.0.0.1:2379")
 ```
 
 `conf/app.properties` only carries what Go-Spring needs: the listen address and
-the dubbo application name (`spring.dubbo.server.addr` / `spring.dubbo.server.name`,
+the dubbo application name (`spring.dubbo.api.addr` / `spring.dubbo.api.name`,
 the same name the consumer passes to `dubbo.WithName`). The consumer resolves
 `greet.GreetService` — the interface name baked into the Triple stub — from the
 same discovery center.

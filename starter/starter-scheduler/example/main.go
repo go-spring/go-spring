@@ -136,7 +136,7 @@ func main() {
 	// An in-process lock.Locker named "memory" so the "locked" job's WithLock
 	// reference resolves. In production this bean would be contributed by
 	// starter-lock-{redis,etcd,consul} for cross-replica dedup.
-	gs.Provide(lock.NewMemoryLocker()).Name("memory").Export(gs.As[lock.Locker]()).
+	gs.Provide(lock.NewMemoryLocker()).Name("memory").As[lock.Locker]().
 		Destroy(func(l *lock.MemoryLocker) { _ = l.Close() })
 
 	gs.RunSmoke(func() {

@@ -210,8 +210,8 @@ gs.Run()
   ├─ config bind: ${spring.transaction.at} → Config      (3 value tags)
   ├─ lock bean: in-memory MemoryGlobalLock; a durable-lock bean from the
   │  container makes it step aside (OnMissingBean)         (starter.go:77-79)
-  ├─ coordinator bean: at.NewCoordinator(WithGlobalLock(lock)
-  │  [, WithStore(store)] [standard otel spans when starter-otel is present])
+  ├─ coordinator bean: at.NewCoordinator() → *at.AtCoordinator, then
+  │  coord.Lock = lock [, coord.Store = store] (exported as at.Coordinator)
   ├─ your bean constructor runs: Migrate(db) + db.Use(NewPlugin(resource, coord, lock))
   │  per database — enrollment is CODE wiring, invisible in configuration; the
   │  plugin registers the handle for the recovery scan (plugin.go Initialize)

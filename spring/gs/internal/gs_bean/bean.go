@@ -268,21 +268,18 @@ func (d *BeanDefinition) DependsOn(selectors ...gs.BeanID) *BeanDefinition {
 	return d
 }
 
-// Export registers interfaces exported by the bean.
-func (d *BeanDefinition) Export(exports ...reflect.Type) *BeanDefinition {
-	for _, t := range exports {
-		if t == nil {
-			panic("export type cannot be nil")
-		}
-		if t.Kind() != reflect.Interface {
-			panic(fmt.Sprintf("export failed: %v is not an interface type", t))
-		}
-		if !d.GetType().Implements(t) {
-			panic(fmt.Sprintf("export failed: %v does not implement interface %v", d.t, t))
-		}
-		if t == d.GetType() || slices.Contains(d.exports, t) {
-			continue
-		}
+// As exports the bean as the interface type T, so that it can be injected
+// by that interface. Exporting the same interface again is a no-op; chain
+// calls to export several interfaces.
+func (d *BeanDefinition) As[T any]() *BeanDefinition {
+	t := reflect.TypeFor[T]()
+	if t.Kind() != reflect.Interface {
+		panic(fmt.Sprintf("export failed: %v is not an interface type", t))
+	}
+	if !d.GetType().Implements(t) {
+		panic(fmt.Sprintf("export failed: %v does not implement interface %v", d.t, t))
+	}
+	if t != d.GetType() && !slices.Contains(d.exports, t) {
 		d.exports = append(d.exports, t)
 	}
 	return d

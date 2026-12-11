@@ -1,6 +1,6 @@
 module go-spring.org/starter-echo/example
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/labstack/echo/v4 v4.13.4

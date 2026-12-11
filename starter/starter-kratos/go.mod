@@ -1,6 +1,6 @@
 module go-spring.org/starter-kratos
 
-go 1.26.1
+go 1.27
 
 require (
 	github.com/go-kratos/kratos/v2 v2.9.2
