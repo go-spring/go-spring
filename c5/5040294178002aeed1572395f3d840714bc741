@@ -1,0 +1,59 @@
+go.work.sum
+  s_de61371f180e7a::t_1e522c630ce2b5 187,329,505
+starter/starter-trpc/config.go
+  s_de61371f180e7a::t_f036b365d81f9e 21,23-24,27-28,30-34,43-46,49-70,72,74-76,78-83,85-102
+starter/starter-trpc/driver_test.go
+  s_de61371f180e7a::t_23106c2cc4831a 24-26,29-80,82,84-90,93-94,98,102,106,108,111-115
+starter/starter-trpc/example/conf/app.properties
+  s_de61371f180e7a::t_d38c0693bec97e 2,5-6,9-11
+starter/starter-trpc/example/go.mod
+  s_de61371f180e7a::t_a19822439d11f0 34,53-60
+starter/starter-trpc/example/go.sum
+  s_de61371f180e7a::t_4571e6dc6013fa 24,46,70,92-93,136-137
+starter/starter-trpc/example/main.go
+  s_de61371f180e7a::t_07d0be0fb5c23f 17-24,29,31-32,36-37,43-44,46-47,51-53,56-63,67,75-85,90-92,94-96,98-110,119-125,127-128,130-156,158-173,175-190,193-215
+starter/starter-trpc/go.mod
+  s_de61371f180e7a::t_abd39d4bdeacde 10
+starter/starter-trpc/schema.json
+  s_de61371f180e7a::t_038073bff275a0 4-6
+starter/starter-trpc/server_test.go
+  s_de61371f180e7a::t_9c6ed3d0c1e88a 21,52-54,56,58-64,67,73,85,92,94-106
+starter/starter-trpc/starter.go
+  s_de61371f180e7a::t_72cdadc7c8d193 48
+starter/starter-trpc/README.md
+  s_de61371f180e7a::t_e2ea0d6626d964 5-14,17-22,26,34,40,44-66,69-70,74,76,78-85,90,94-98,100-107,109
+starter/starter-trpc/README_CN.md
+  s_de61371f180e7a::t_b0ee872e904eb1 6-11,14-19,23,31,37,41-62,70,72,74-79,84,88-91,93-97,99
+starter/starter-trpc/config_test.go
+  s_de61371f180e7a::t_4dc2bce2f6c9c3 20-21,29-30,32,36,39-40,43-44,49,52-80,83-92
+starter/starter-trpc/doc.go
+  s_de61371f180e7a::t_b3ccafb6f3702e 17,21-30,46,51-53
+starter/starter-trpc/driver.go
+  s_de61371f180e7a::t_421658f58c7d0a 43-44,49-50,52-53,62,64,70,73
+starter/starter-trpc/example/README.md
+  s_de61371f180e7a::t_980ff64d949984 3-4,8-22,32-45,55-56
+starter/starter-trpc/example/README_CN.md
+  s_de61371f180e7a::t_cb5985a79e998b 3,7-17,27-39,49
+starter/starter-trpc/example/greeting.go
+  s_de61371f180e7a::t_c3a63eb1b070a6 1-65
+starter/starter-trpc/example/trpc_go.yaml
+  s_de61371f180e7a::t_a5d9363b785a46 1-41
+starter/starter-trpc/server.go
+  s_de61371f180e7a::t_7b4923d0740c73 61,76,86-88,91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "c55040294178002aeed1572395f3d840714bc741",
+  "prompts": {},
+  "sessions": {
+    "s_de61371f180e7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9aacea1c-1d16-4177-b71b-ac881c011081",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
