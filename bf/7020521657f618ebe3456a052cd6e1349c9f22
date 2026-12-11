@@ -1,0 +1,45 @@
+go.work
+  s_de61371f180e7a::t_5b3faefbf11750 235
+starter/starter-trpc/example-naming-consul/README.md
+  s_de61371f180e7a::t_fd0a153defd5f9 1-74
+starter/starter-trpc/example-observability/README.md
+  s_de61371f180e7a::t_b7d67a153d6e29 1-85
+starter/starter-trpc/example-observability/README_CN.md
+  s_de61371f180e7a::t_462b283a2d8bcc 1-76
+starter/starter-trpc/example-observability/go.mod
+  s_de61371f180e7a::t_ef6c662f31c40d 1-76
+starter/starter-trpc/example-observability/go.sum
+  s_de61371f180e7a::t_133a47adab05ca 1-590
+starter/starter-trpc/example-observability/idl/gen-code.sh
+  s_de61371f180e7a::t_efa206b6ad4c11 1-17
+starter/starter-trpc/example-observability/idl/greet.proto
+  s_de61371f180e7a::t_3234c7be1af908 1-21
+starter/starter-trpc/example-observability/trpc_go.yaml
+  s_de61371f180e7a::t_0fbbffc0684aa1 1-51
+starter/starter-trpc/example-observability/main.go
+  s_de61371f180e7a::t_4ed7a10883bbb6 1-148
+starter/starter-trpc/example-observability/check.sh
+  s_de61371f180e7a::t_c6dd016c81236d 1-11
+starter/starter-trpc/example-observability/conf/app.properties
+  s_de61371f180e7a::t_a64ced38669e7f 1-4
+starter/starter-trpc/example-observability/idl/greet.pb.go
+  s_de61371f180e7a::t_fa528625e8a56b 1-229
+starter/starter-trpc/example-observability/idl/greet.trpc.go
+  s_de61371f180e7a::t_fc83e3b7e67a41 1-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "bf7020521657f618ebe3456a052cd6e1349c9f22",
+  "prompts": {},
+  "sessions": {
+    "s_de61371f180e7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9aacea1c-1d16-4177-b71b-ac881c011081",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
