@@ -1,0 +1,47 @@
+starter/starter-trpc/example-stream/README.md
+  s_de61371f180e7a::t_c59054b35cc754 1-57
+starter/starter-trpc/example-stream/go.mod
+  s_de61371f180e7a::t_27a685faf0f38c 1-66
+starter/starter-trpc/example-stream/go.sum
+  s_de61371f180e7a::t_a725aa143b2d2d 1-139
+starter/starter-trpc/example-stream/idl/gen-code.sh
+  s_de61371f180e7a::t_7fcdc780cf9b9e 1-17
+starter/starter-trpc/example-stream/idl/stream.pb.go
+  s_de61371f180e7a::t_0792ce87e66ad9 1-408
+starter/starter-trpc/example-stream/idl/stream.proto
+  s_de61371f180e7a::t_bc44a583f73845 1-38
+starter/starter-trpc/example-stream/idl/stream.trpc.go
+  s_de61371f180e7a::t_c4e321d0adb1ec 1-347
+starter/starter-trpc/example-stream/main.go
+  s_de61371f180e7a::t_e1ab81ae4a10fc 1-241
+starter/starter-trpc/example-stream/streamfilter.go
+  s_de61371f180e7a::t_42e7b5d6cf1638 1-91
+starter/starter-trpc/example-stream/wiring_test.go
+  s_de61371f180e7a::t_964b4c858c1ecf 1-32
+go.work
+  s_de61371f180e7a::t_bc81aa84adcdf2 232
+starter/starter-trpc/example-stream/README_CN.md
+  s_de61371f180e7a::t_9cc4a2ffb3ed8a 1-53
+starter/starter-trpc/example-stream/check.sh
+  s_de61371f180e7a::t_73d7398304683e 1-11
+starter/starter-trpc/example-stream/conf/app.properties
+  s_de61371f180e7a::t_8e2bb5b3eee6aa 1-8
+starter/starter-trpc/example-stream/trpc_go.yaml
+  s_de61371f180e7a::t_f39cfbebbdf7d6 1-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "845006821c1df36e56b5d475c6b7eebc9321fa3e",
+  "prompts": {},
+  "sessions": {
+    "s_de61371f180e7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9aacea1c-1d16-4177-b71b-ac881c011081",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
