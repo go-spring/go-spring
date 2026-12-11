@@ -1,0 +1,31 @@
+starter/starter-trpc/README.md
+  s_de61371f180e7a::t_b4ccba04e4b674 68,70-72,85
+starter/starter-trpc/README_CN.md
+  s_de61371f180e7a::t_5c4025857309bf 62,64,75
+starter/starter-trpc/doc.go
+  s_de61371f180e7a::t_6c9b2bb18d2912 27
+starter/starter-trpc/server.go
+  s_de61371f180e7a::t_41270c22ee2518 25-27,72-130
+starter/starter-trpc/server_test.go
+  s_de61371f180e7a::t_ce10f55a598f6b 60,94-95,98,109
+starter/starter-trpc/starter.go
+  s_de61371f180e7a::t_84e390d3abeab7 33-40,42
+starter/starter-trpc/config_test.go
+  s_de61371f180e7a::t_13e39ca4f983ca 78,88,93,96,101,103,111,116,118,123,127-130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "3386b076e72550cd684fcc64f7c88bf9e81ab407",
+  "prompts": {},
+  "sessions": {
+    "s_de61371f180e7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9aacea1c-1d16-4177-b71b-ac881c011081",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
