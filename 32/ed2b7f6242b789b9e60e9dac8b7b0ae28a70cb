@@ -1,0 +1,31 @@
+go.work.sum
+  s_a475491b1f1b52::t_912dfdf2bcb024 341-342
+starter/starter-trpc/example-naming-polaris/go.mod
+  s_a475491b1f1b52::t_6262460732d2d5 89-90
+starter/starter-trpc/README.md
+  s_a475491b1f1b52::t_d3f3a76abad9d2 97
+starter/starter-trpc/README_CN.md
+  s_a475491b1f1b52::t_bc1307ffdc6ed1 87
+starter/starter-trpc/example-naming-polaris/README.md
+  s_a475491b1f1b52::t_bb065b4e7f8afd 4-5,39-46,49,52,54-58,60-61,63-67,69,77-79
+starter/starter-trpc/example-naming-polaris/README_CN.md
+  s_a475491b1f1b52::t_fac40ab0e9f74a 4,33-35,37-38,40,42,44-46,48-49,51-53,55,63-64
+starter/starter-trpc/example-naming-polaris/consumer/trpc_go.yaml
+  s_a475491b1f1b52::t_d274a197f460dc 17-18,29-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "32ed2b7f6242b789b9e60e9dac8b7b0ae28a70cb",
+  "prompts": {},
+  "sessions": {
+    "s_a475491b1f1b52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec208150-69fb-4dbe-ac84-508b51f52ff1",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
