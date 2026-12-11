@@ -1,0 +1,85 @@
+starter/experimental/starter-casbin/starter.go
+  s_de61371f180e7a::t_09a958f7f3ece9 111
+starter/starter-dubbo/driver.go
+  s_de61371f180e7a::t_84808e47cc2b14 89
+starter/starter-dubbo/server.go
+  s_de61371f180e7a::t_7cbc4c76357c37 56
+starter/starter-echo/driver.go
+  s_de61371f180e7a::t_669d26eeee3fde 91
+starter/starter-echo/server.go
+  s_de61371f180e7a::t_80fa4f1c47c66e 64
+starter/starter-gin/driver.go
+  s_de61371f180e7a::t_d5954773d40fbe 90
+starter/starter-gin/server.go
+  s_de61371f180e7a::t_97196bc1b494cb 64
+starter/starter-go-zero/rest/driver.go
+  s_de61371f180e7a::t_58a3c4c30ee028 55
+starter/starter-go-zero/rest/server.go
+  s_de61371f180e7a::t_22b902668fc49f 40
+starter/starter-go-zero/zrpc/driver.go
+  s_de61371f180e7a::t_02b9673cdcb0b4 53
+starter/starter-go-zero/zrpc/server.go
+  s_de61371f180e7a::t_c235387c4e985f 40
+starter/starter-goframe/grpc/driver.go
+  s_de61371f180e7a::t_1023a71d4dc9ae 51
+starter/starter-goframe/http/driver.go
+  s_de61371f180e7a::t_49cffb11fbc520 52
+starter/starter-goframe/tcp/driver.go
+  s_de61371f180e7a::t_f0320d311369de 51
+starter/starter-goframe/ws/driver.go
+  s_de61371f180e7a::t_1230f984c85ca7 52
+starter/starter-gorm-clickhouse/starter.go
+  s_de61371f180e7a::t_b35d85dcae4a3f 108
+starter/starter-gorm-mysql/starter.go
+  s_de61371f180e7a::t_06014f28d456ee 112
+starter/starter-gorm-postgres/starter.go
+  s_de61371f180e7a::t_5c324176e4d371 118
+starter/starter-gorm-sqlserver/starter.go
+  s_de61371f180e7a::t_01f33f9f2f9445 110
+starter/starter-grpc-server/driver.go
+  s_de61371f180e7a::t_db8411c250649c 70
+starter/starter-grpc-server/server.go
+  s_de61371f180e7a::t_e6f6fa7033afdf 58,70
+starter/starter-hertz/driver.go
+  s_de61371f180e7a::t_fce5ba68e40f2d 82
+starter/starter-kitex/driver.go
+  s_de61371f180e7a::t_47d83f9a36ee99 71
+starter/starter-kitex/server.go
+  s_de61371f180e7a::t_81004382114117 57
+starter/starter-kratos/grpc/driver.go
+  s_de61371f180e7a::t_75f1de95ed8244 53
+starter/starter-kratos/grpc/server.go
+  s_de61371f180e7a::t_fcd7428443f908 39
+starter/starter-kratos/http/driver.go
+  s_de61371f180e7a::t_62e15ffce39d43 53
+starter/starter-kratos/http/server.go
+  s_de61371f180e7a::t_c40deecb121a30 39
+starter/starter-kratos/ws/driver.go
+  s_de61371f180e7a::t_4f59ea70305922 53
+starter/starter-kratos/ws/server.go
+  s_de61371f180e7a::t_9af1142a824fb6 39
+starter/starter-rabbitmq/common/assembly.go
+  s_de61371f180e7a::t_1c2cca4766b822 58-59
+starter/starter-thrift/driver.go
+  s_de61371f180e7a::t_65ced95ac21041 72
+starter/starter-thrift/server.go
+  s_de61371f180e7a::t_1da43ec7c97609 124,136
+starter/starter-trpc/server.go
+  s_de61371f180e7a::t_f29b26252d6823 119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "882c9d27b1439dd85269e10fe019cb7c6bd9b79f",
+  "prompts": {},
+  "sessions": {
+    "s_de61371f180e7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9aacea1c-1d16-4177-b71b-ac881c011081",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
