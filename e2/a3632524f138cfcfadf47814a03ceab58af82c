@@ -1,0 +1,47 @@
+go.work
+  s_de61371f180e7a::t_e8fa4c20014457 236
+starter/starter-trpc/example-naming-polaris/check.sh
+  s_de61371f180e7a::t_80f5ba9eeeda4a 1-72
+starter/starter-trpc/example-naming-polaris/consumer/conf/app.properties
+  s_de61371f180e7a::t_5d53d422962be0 1-4
+starter/starter-trpc/example-naming-polaris/consumer/main.go
+  s_de61371f180e7a::t_f1d779ab8a54b1 1-157
+starter/starter-trpc/example-naming-polaris/consumer/trpc_go.yaml
+  s_de61371f180e7a::t_a09db5b20e6a78 1-54
+starter/starter-trpc/example-naming-polaris/docker-compose.yml
+  s_de61371f180e7a::t_3a88aadfdc5be1 1-36
+starter/starter-trpc/example-naming-polaris/go.mod
+  s_de61371f180e7a::t_c313a3898637fa 1-88
+starter/starter-trpc/example-naming-polaris/go.sum
+  s_de61371f180e7a::t_6121628f3f6402 1-201
+starter/starter-trpc/example-naming-polaris/idl/greet.pb.go
+  s_de61371f180e7a::t_3f10902a2768a8 1-245
+starter/starter-trpc/example-naming-polaris/idl/greet.proto
+  s_de61371f180e7a::t_beee2d2f8f1072 1-22
+starter/starter-trpc/example-naming-polaris/idl/greet.trpc.go
+  s_de61371f180e7a::t_7eea032dae9b62 1-117
+starter/starter-trpc/example-naming-polaris/provider/conf/app.properties
+  s_de61371f180e7a::t_350f363013d512 1-3
+starter/starter-trpc/example-naming-polaris/provider/main.go
+  s_de61371f180e7a::t_de2d4d4b61778d 1-69
+starter/starter-trpc/example-naming-polaris/provider/trpc_go.yaml
+  s_de61371f180e7a::t_c4cabf171949a2 1-40
+go.work.sum
+  s_de61371f180e7a::t_cc6941881e24bc 257,266-267,280,364,403,405,499,504-505,509,685,710
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "e2a3632524f138cfcfadf47814a03ceab58af82c",
+  "prompts": {},
+  "sessions": {
+    "s_de61371f180e7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9aacea1c-1d16-4177-b71b-ac881c011081",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
