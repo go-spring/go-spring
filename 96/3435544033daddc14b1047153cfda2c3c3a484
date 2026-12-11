@@ -1,0 +1,57 @@
+go.work
+  s_de61371f180e7a::t_f7846654047da5 234
+starter/starter-trpc/README.md
+  s_de61371f180e7a::t_976807bb3e0c97 93-110
+starter/starter-trpc/README_CN.md
+  s_de61371f180e7a::t_1864a9e0de9bac 82-98
+starter/starter-trpc/example-naming-consul/README_CN.md
+  s_de61371f180e7a::t_b37f1257dfbc0b 1-73
+starter/starter-trpc/example-naming-consul/check.sh
+  s_de61371f180e7a::t_126f8a5afbd5bc 1-58
+starter/starter-trpc/example-naming-consul/consumer/conf/app.properties
+  s_de61371f180e7a::t_9e8f7b57986950 1-5
+starter/starter-trpc/example-naming-consul/consumer/main.go
+  s_de61371f180e7a::t_66502a347f672b 1-152
+starter/starter-trpc/example-naming-consul/consumer/trpc_go.yaml
+  s_de61371f180e7a::t_3da46316093f61 1-21
+starter/starter-trpc/example-naming-consul/docker-compose.yml
+  s_de61371f180e7a::t_4cc155d6264961 1-38
+starter/starter-trpc/example-naming-consul/go.mod
+  s_de61371f180e7a::t_a1a3fe057a4e9a 1-80
+starter/starter-trpc/example-naming-consul/go.sum
+  s_de61371f180e7a::t_241a537ae8559c 1-235
+starter/starter-trpc/example-naming-consul/idl/greet.pb.go
+  s_de61371f180e7a::t_9f925c47a7183d 1-245
+starter/starter-trpc/example-naming-consul/idl/greet.proto
+  s_de61371f180e7a::t_7afd4f6224ac30 1-22
+starter/starter-trpc/example-naming-consul/idl/greet.trpc.go
+  s_de61371f180e7a::t_07dd9a6bba7e6d 1-117
+starter/starter-trpc/example-naming-consul/provider/conf/app.properties
+  s_de61371f180e7a::t_77466c67441f69 1-3
+starter/starter-trpc/example-naming-consul/provider/main.go
+  s_de61371f180e7a::t_7aec4527cab59c 1-71
+starter/starter-trpc/example-naming-consul/provider/trpc_go.yaml
+  s_de61371f180e7a::t_13fc841f458aa8 1-32
+starter/starter-trpc/server.go
+  s_de61371f180e7a::t_cd21297e43d029 87-147,150,156,160,176,178
+starter/starter-trpc/server_test.go
+  s_de61371f180e7a::t_f154bc65d97fd3 121-141
+starter/starter-trpc/starter.go
+  s_de61371f180e7a::t_800ef318824994 43-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "963435544033daddc14b1047153cfda2c3c3a484",
+  "prompts": {},
+  "sessions": {
+    "s_de61371f180e7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9aacea1c-1d16-4177-b71b-ac881c011081",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
