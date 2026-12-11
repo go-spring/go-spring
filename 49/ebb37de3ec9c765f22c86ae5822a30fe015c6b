@@ -1,0 +1,51 @@
+go.work
+  s_de61371f180e7a::t_49c9dcc185eb74 237
+starter/starter-trpc/example-observability/README.md
+  s_de61371f180e7a::t_4c27a4aad11592 47-51
+starter/starter-trpc/example-observability/README_CN.md
+  s_de61371f180e7a::t_7611e26f150078 41-43
+starter/starter-trpc/example-tracing/README.md
+  s_de61371f180e7a::t_d6335ac5e3fc91 1-80
+starter/starter-trpc/example-tracing/README_CN.md
+  s_de61371f180e7a::t_bb65552204a914 1-73
+starter/starter-trpc/example-tracing/check.sh
+  s_de61371f180e7a::t_6486e31d13e046 1-43
+starter/starter-trpc/example-tracing/conf/app.properties
+  s_de61371f180e7a::t_492f1917802a21 1-4
+starter/starter-trpc/example-tracing/docker-compose.yml
+  s_de61371f180e7a::t_ea10fa51888160 1-11
+starter/starter-trpc/example-tracing/go.mod
+  s_de61371f180e7a::t_cdd4ef85046d40 1-113
+starter/starter-trpc/example-tracing/go.sum
+  s_de61371f180e7a::t_9f088237a33b30 1-753
+starter/starter-trpc/example-tracing/idl/gen-code.sh
+  s_de61371f180e7a::t_5cd877dee20467 1-17
+starter/starter-trpc/example-tracing/idl/greet.pb.go
+  s_de61371f180e7a::t_01bf0bde6120e2 1-228
+starter/starter-trpc/example-tracing/idl/greet.proto
+  s_de61371f180e7a::t_004d841a2f8d2b 1-21
+starter/starter-trpc/example-tracing/idl/greet.trpc.go
+  s_de61371f180e7a::t_96410afe8f1efe 1-117
+starter/starter-trpc/example-tracing/main.go
+  s_de61371f180e7a::t_ff408fda8a69d5 1-184
+starter/starter-trpc/example-tracing/trpc_go.yaml
+  s_de61371f180e7a::t_7eecd0a9830387 1-51
+go.work.sum
+  s_de61371f180e7a::t_523901a10cfaf2 17,76,133,136,138,428-429
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "49ebb37de3ec9c765f22c86ae5822a30fe015c6b",
+  "prompts": {},
+  "sessions": {
+    "s_de61371f180e7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9aacea1c-1d16-4177-b71b-ac881c011081",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
