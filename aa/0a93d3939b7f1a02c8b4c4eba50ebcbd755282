@@ -1,0 +1,21 @@
+spring/gs/app.go
+  s_de61371f180e7a::t_26ff8379db5c76 189-192,195-200,202-208,212
+spring/gs/app_test.go
+  s_de61371f180e7a::t_d07bbb6e49bc63 146-150,160-169,177-191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "aa0a93d3939b7f1a02c8b4c4eba50ebcbd755282",
+  "prompts": {},
+  "sessions": {
+    "s_de61371f180e7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9aacea1c-1d16-4177-b71b-ac881c011081",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
