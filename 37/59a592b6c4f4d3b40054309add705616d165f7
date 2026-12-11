@@ -1,0 +1,29 @@
+starter/experimental/starter-transaction-at-gorm/starter.go
+  s_de61371f180e7a::t_17565788799456 135
+starter/starter-discovery-k8s/starter.go
+  s_de61371f180e7a::t_a9e101e7875379 96
+starter/starter-pulsar/common/assembly.go
+  s_de61371f180e7a::t_3798ffdbed995b 70
+starter/starter-trpc/example/main.go
+  s_de61371f180e7a::t_7f675375e8f557 63
+starter/starter-trpc/server.go
+  s_de61371f180e7a::t_f38c7f21bedd09 17-20,117
+starter/starter-trpc/server_test.go
+  s_de61371f180e7a::t_424225ac9bed5d 24-25,31-33,133-246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "3759a592b6c4f4d3b40054309add705616d165f7",
+  "prompts": {},
+  "sessions": {
+    "s_de61371f180e7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9aacea1c-1d16-4177-b71b-ac881c011081",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
