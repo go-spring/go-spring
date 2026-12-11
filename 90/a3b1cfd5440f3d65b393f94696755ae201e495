@@ -1,0 +1,43 @@
+go.work
+  s_de61371f180e7a::t_cb442f93666f66 233
+starter/starter-trpc/example-restful/README.md
+  s_de61371f180e7a::t_91248f57e6491f 1-98
+starter/starter-trpc/example-restful/README_CN.md
+  s_de61371f180e7a::t_c793f749ab7c4d 1-91
+starter/starter-trpc/example-restful/check.sh
+  s_de61371f180e7a::t_065cf262decab5 1-11
+starter/starter-trpc/example-restful/conf/app.properties
+  s_de61371f180e7a::t_912f726eec9202 1-7
+starter/starter-trpc/example-restful/go.mod
+  s_de61371f180e7a::t_ba3374bff3b2ab 1-67
+starter/starter-trpc/example-restful/idl/gen-code.sh
+  s_de61371f180e7a::t_d9a679076b1e3c 1-17
+starter/starter-trpc/example-restful/idl/greet.pb.go
+  s_de61371f180e7a::t_633ed557e828c8 1-351
+starter/starter-trpc/example-restful/idl/greet.proto
+  s_de61371f180e7a::t_e53b5ffd0b206e 1-51
+starter/starter-trpc/example-restful/idl/greet.trpc.go
+  s_de61371f180e7a::t_c059fd21e5a2b4 1-291
+starter/starter-trpc/example-restful/main.go
+  s_de61371f180e7a::t_3cfa42d29667df 1-239
+starter/starter-trpc/example-restful/trpc_go.yaml
+  s_de61371f180e7a::t_fc5684ea2ab26e 1-42
+starter/starter-trpc/example-restful/wiring_test.go
+  s_de61371f180e7a::t_e7c2f0a1976e9d 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "90a3b1cfd5440f3d65b393f94696755ae201e495",
+  "prompts": {},
+  "sessions": {
+    "s_de61371f180e7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9aacea1c-1d16-4177-b71b-ac881c011081",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
