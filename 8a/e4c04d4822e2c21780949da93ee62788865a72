@@ -1,0 +1,27 @@
+starter/starter-trpc/README.md
+  s_de61371f180e7a::t_d76f499aed7d63 83
+starter/starter-trpc/README_CN.md
+  s_de61371f180e7a::t_203843a0f5e389 75
+starter/starter-trpc/server.go
+  s_de61371f180e7a::t_803dc708733c6b 57-58,79,92
+starter/starter-trpc/server_test.go
+  s_de61371f180e7a::t_9cce8920b81c6b 61
+starter/starter-trpc/starter.go
+  s_de61371f180e7a::t_014afdbe38642c 55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "8ae4c04d4822e2c21780949da93ee62788865a72",
+  "prompts": {},
+  "sessions": {
+    "s_de61371f180e7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9aacea1c-1d16-4177-b71b-ac881c011081",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
