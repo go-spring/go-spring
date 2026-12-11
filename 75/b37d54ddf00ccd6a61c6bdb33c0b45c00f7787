@@ -1,0 +1,85 @@
+starter/starter-trpc/README.md
+  s_de61371f180e7a::t_764c4f10a5b345 87-100
+starter/starter-trpc/README_CN.md
+  s_de61371f180e7a::t_33dc21411a1533 77-90
+starter/starter-trpc/example-naming-consul/docker-compose.yml
+  s_a475491b1f1b52::t_811b6724c0f89d 9,16,31
+starter/starter-trpc/example-naming-consul/go.mod
+  s_a475491b1f1b52::t_f7cd91831c4ea5 29,63,70,72-73
+starter/starter-trpc/example-naming-consul/go.sum
+  s_a475491b1f1b52::t_9cc2e9e0e70a7f 80-81,216,219-220,233-234,239-240,245-246
+starter/starter-trpc/example-naming-consul/wiring_test.go
+  s_de61371f180e7a::t_b6886de9c98261 1-32
+starter/starter-trpc/example-naming-polaris/README.md
+  s_de61371f180e7a::t_28732340138e41 1-76
+starter/starter-trpc/example-naming-polaris/README_CN.md
+  s_de61371f180e7a::t_7a94ba88491967 1-63
+starter/starter-trpc/example-naming-polaris/docker-compose.yml
+  s_a475491b1f1b52::t_a9faa2e46a3748 8-10,17,32
+starter/starter-trpc/example-naming-polaris/go.mod
+  s_a475491b1f1b52::t_f218daed1f36b9 70,77,80
+starter/starter-trpc/example-naming-polaris/go.sum
+  s_a475491b1f1b52::t_79d6b1105b65ad 176,179-180,195-196,207-208
+starter/starter-trpc/example-observability/go.mod
+  s_a475491b1f1b52::t_9315e82d4f3ac3 23,59-60,66,68
+starter/starter-trpc/example-observability/go.sum
+  s_a475491b1f1b52::t_ba2c67ff8e6ceb 175-176,553,556-557,586-587,592-593,600-601
+starter/starter-trpc/example-observability/wiring_test.go
+  s_de61371f180e7a::t_d5be1de77aced2 1-32
+starter/starter-trpc/example-restful/go.mod
+  s_a475491b1f1b52::t_22aeddcd986d3d 20,51,57,59-60
+starter/starter-trpc/example-restful/go.sum
+  s_a475491b1f1b52::t_b681281650de5e 1-98
+starter/starter-trpc/example-stream/go.mod
+  s_a475491b1f1b52::t_348809c8be64e5 8-9,27,58-59
+starter/starter-trpc/example-stream/go.sum
+  s_a475491b1f1b52::t_5622b40cba0662 45-46,127,130-131,141-142,145-146,149-150
+starter/starter-trpc/example-tracing/README.md
+  s_de61371f180e7a::t_5045b997b6e61d 46-48
+starter/starter-trpc/example-tracing/README_CN.md
+  s_de61371f180e7a::t_21656124aa3b80 41-43
+starter/starter-trpc/example-tracing/go.mod
+  s_a475491b1f1b52::t_4d6fdddfedb5aa 33,93,95,102-103
+starter/starter-trpc/example-tracing/go.sum
+  s_a475491b1f1b52::t_7d26f33508eebc 230-231,252,715,718-719,754-755,758-759,764-765
+starter/starter-trpc/example-tracing/wiring_test.go
+  s_de61371f180e7a::t_5bf0fe3f431319 1-32
+starter/starter-trpc/example/go.mod
+  s_a475491b1f1b52::t_ed68465ae1aa77 20,51,57,59-60
+starter/starter-trpc/example/go.sum
+  s_a475491b1f1b52::t_24518c77753ef9 45-46,127,130-131,141-142,147-148,151-152
+starter/starter-trpc/go.mod
+  s_a475491b1f1b52::t_a983aea4c0d3c3 10,30,57,60-61
+starter/starter-trpc/go.sum
+  s_a475491b1f1b52::t_51a2326beeed17 23,44-45,48,72,99,125,128,142,155,162,165-166,176-177,180-181,184-185
+starter/starter-trpc/server.go
+  s_de61371f180e7a::t_6c627a5263257b 181-184,191,201,204,216
+starter/starter-trpc/example-restful/main.go
+  s_a475491b1f1b52::t_079040bae3a3de 28,34,155-156,158-161
+starter/starter-trpc/example-tracing/docker-compose.yml
+  s_de61371f180e7a::t_919ff0fab69d41 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "75b37d54ddf00ccd6a61c6bdb33c0b45c00f7787",
+  "prompts": {},
+  "sessions": {
+    "s_a475491b1f1b52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ec208150-69fb-4dbe-ac84-508b51f52ff1",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_de61371f180e7a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9aacea1c-1d16-4177-b71b-ac881c011081",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
