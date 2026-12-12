@@ -1,0 +1,35 @@
+.github/workflows/control-plane-smoke.yml
+  s_9e6552f7d257e1::t_1e07e02c595e55 1-63
+scripts/check-control-plane.sh
+  s_f27a9ffe7e38ab::t_dba38c7ab61a6f 1-75
+starter/starter-config-nacos/example/docker-compose.yml
+  s_9e6552f7d257e1::t_39f74a7203e9e4 3,7-11
+starter/starter-discovery-nacos/example/docker-compose.yml
+  s_9e6552f7d257e1::t_f97f89a715a882 3,10-14
+starter/starter-governance-nacos/example/docker-compose.yml
+  s_9e6552f7d257e1::t_d4975d8e8558db 3,7-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "033e641598a5ced8fd6b023826f0403a2081b938",
+  "prompts": {},
+  "sessions": {
+    "s_9e6552f7d257e1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4fd092e7-bb4a-4f77-91e0-d56488390abc",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_f27a9ffe7e38ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b76b66e-f22e-4b31-aad7-4ea33c9a5f82",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
