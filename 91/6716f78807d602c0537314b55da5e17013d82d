@@ -1,0 +1,25 @@
+README.md
+  s_f27a9ffe7e38ab::t_37324b394a443d 71-82
+README_CN.md
+  s_f27a9ffe7e38ab::t_b40eeea5dd3241 71-82
+starter/DESIGN.md
+  s_f27a9ffe7e38ab::t_08aaf100a98594 712-739
+starter/DESIGN_CN.md
+  s_f27a9ffe7e38ab::t_f595754e8d1bc4 484-501
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "916716f78807d602c0537314b55da5e17013d82d",
+  "prompts": {},
+  "sessions": {
+    "s_f27a9ffe7e38ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b76b66e-f22e-4b31-aad7-4ea33c9a5f82",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
