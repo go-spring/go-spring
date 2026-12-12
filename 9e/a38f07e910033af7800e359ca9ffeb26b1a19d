@@ -1,0 +1,75 @@
+starter/starter-governance-consul/go.mod
+  s_f27a9ffe7e38ab::t_e4c0a65f928a02 1-60
+starter/starter-governance-consul/go.sum
+  s_f27a9ffe7e38ab::t_fc36a7f96d0af7 1-282
+starter/starter-governance-consul/governance_test.go
+  s_f27a9ffe7e38ab::t_9a6e82fe080385 1-174
+starter/starter-governance-consul/schema.json
+  s_f27a9ffe7e38ab::t_dcc32baa5733bc 1-139
+starter/starter-governance-k8s/example/go.mod
+  s_f27a9ffe7e38ab::t_d88327f4803ae1 1-10
+starter/starter-governance-k8s/go.mod
+  s_f27a9ffe7e38ab::t_1a07652685a290 1-88
+starter/starter-governance-k8s/go.sum
+  s_f27a9ffe7e38ab::t_d86c4f508b2663 1-209
+starter/starter-governance-k8s/schema.json
+  s_f27a9ffe7e38ab::t_71f5ea3d38b196 1-66
+go.work
+  s_f27a9ffe7e38ab::t_d055da5b65a48c 187-188,190-191
+scripts/check-control-plane.sh
+  s_f27a9ffe7e38ab::t_4d2abc833c3ad3 52
+starter/starter-governance-consul/README.md
+  s_f27a9ffe7e38ab::t_4df97a1888bec9 1-20
+starter/starter-governance-consul/README_CN.md
+  s_f27a9ffe7e38ab::t_35a9a37688be86 1-18
+starter/starter-governance-consul/config.go
+  s_f27a9ffe7e38ab::t_780cbdcab3b735 1-94
+starter/starter-governance-consul/config_test.go
+  s_f27a9ffe7e38ab::t_e5b60d6ac9ea6f 1-57
+starter/starter-governance-consul/example/check.sh
+  s_f27a9ffe7e38ab::t_c92885a52aa4d1 1-22
+starter/starter-governance-consul/example/conf/app.properties
+  s_f27a9ffe7e38ab::t_8609c028b2b12c 1-18
+starter/starter-governance-consul/example/docker-compose.yml
+  s_f27a9ffe7e38ab::t_6183e8b894e24c 1-7
+starter/starter-governance-consul/example/go.mod
+  s_f27a9ffe7e38ab::t_6a10ea1700ab4e 1-5
+starter/starter-governance-consul/example/main.go
+  s_f27a9ffe7e38ab::t_daf0d8181a8fc0 1-199
+starter/starter-governance-consul/starter.go
+  s_f27a9ffe7e38ab::t_398ff6ba3d09d6 1-303
+starter/starter-governance-k8s/README.md
+  s_f27a9ffe7e38ab::t_e5013899e3fbdb 1-26
+starter/starter-governance-k8s/README_CN.md
+  s_f27a9ffe7e38ab::t_0223623616d0f9 1-26
+starter/starter-governance-k8s/config.go
+  s_f27a9ffe7e38ab::t_b7ce6918fa4963 1-86
+starter/starter-governance-k8s/config_test.go
+  s_f27a9ffe7e38ab::t_b183f41afd3bc4 1-66
+starter/starter-governance-k8s/example/check.sh
+  s_f27a9ffe7e38ab::t_d5e6f0a8004f11 1-31
+starter/starter-governance-k8s/example/conf/app.properties
+  s_f27a9ffe7e38ab::t_efd8f3d14e6c08 1-15
+starter/starter-governance-k8s/example/main.go
+  s_f27a9ffe7e38ab::t_bad977f54c2a85 1-218
+starter/starter-governance-k8s/governance_test.go
+  s_f27a9ffe7e38ab::t_af13ba02c86e19 1-120
+starter/starter-governance-k8s/starter.go
+  s_f27a9ffe7e38ab::t_57a5ff5dac1f41 1-296
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "9ea38f07e910033af7800e359ca9ffeb26b1a19d",
+  "prompts": {},
+  "sessions": {
+    "s_f27a9ffe7e38ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b76b66e-f22e-4b31-aad7-4ea33c9a5f82",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
