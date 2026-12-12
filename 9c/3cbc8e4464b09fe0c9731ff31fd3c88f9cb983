@@ -1,0 +1,107 @@
+starter/starter-config-apollo/README.md
+  s_1a8070c7cf1cbd::t_051719d8afff64 5-7
+starter/starter-config-apollo/README_CN.md
+  s_1a8070c7cf1cbd::t_205564fd4c0a6c 5-7
+starter/starter-config-consul/README.md
+  s_1a8070c7cf1cbd::t_b2ac3a4ddb102d 5-7
+starter/starter-config-consul/README_CN.md
+  s_1a8070c7cf1cbd::t_4db5a5bf6d3e24 5-7
+starter/starter-config-etcd/README.md
+  s_1a8070c7cf1cbd::t_b2ca940f8a7309 5-7
+starter/starter-config-etcd/README_CN.md
+  s_1a8070c7cf1cbd::t_5cad80b2b6f189 5-7
+starter/starter-config-file/README.md
+  s_1a8070c7cf1cbd::t_bfef8376e88307 5-7
+starter/starter-config-file/README_CN.md
+  s_1a8070c7cf1cbd::t_d645d1f1da84c4 5-7
+starter/starter-config-k8s/README.md
+  s_1a8070c7cf1cbd::t_377c6ea0d72068 5-7
+starter/starter-config-k8s/README_CN.md
+  s_1a8070c7cf1cbd::t_51fb0de40c57af 5-7
+starter/starter-config-nacos/README.md
+  s_1a8070c7cf1cbd::t_30caee877ad70f 5-7
+starter/starter-config-nacos/README_CN.md
+  s_1a8070c7cf1cbd::t_fe7c91e5534ffe 5-7
+starter/starter-config-vault/README.md
+  s_1a8070c7cf1cbd::t_f8cd0d9a7e7756 5-7
+starter/starter-config-vault/README_CN.md
+  s_1a8070c7cf1cbd::t_b983ff36a44a81 5-7
+starter/starter-discovery-consul/README.md
+  s_1a8070c7cf1cbd::t_39493073b2f2eb 5-7
+starter/starter-discovery-consul/README_CN.md
+  s_1a8070c7cf1cbd::t_f2bffd8ca694e1 5-7
+starter/starter-discovery-etcd/README.md
+  s_1a8070c7cf1cbd::t_6dd57e886e4e7b 5-7
+starter/starter-discovery-etcd/README_CN.md
+  s_1a8070c7cf1cbd::t_6085eb93f950aa 5-7
+starter/starter-discovery-k8s/README.md
+  s_1a8070c7cf1cbd::t_4774c956818785 5-7
+starter/starter-discovery-k8s/README_CN.md
+  s_1a8070c7cf1cbd::t_427defc1cc228c 5-7
+starter/starter-discovery-nacos/README.md
+  s_1a8070c7cf1cbd::t_e0de56cc10cab0 5-7
+starter/starter-discovery-nacos/README_CN.md
+  s_1a8070c7cf1cbd::t_d1593ed723acb4 5-7
+starter/starter-discovery-zookeeper/README.md
+  s_1a8070c7cf1cbd::t_31c7c2e39800f4 5-7
+starter/starter-discovery-zookeeper/README_CN.md
+  s_1a8070c7cf1cbd::t_6b978375bfbded 5-7
+starter/starter-governance-consul/README.md
+  s_1a8070c7cf1cbd::t_c74be1926df933 5-7
+starter/starter-governance-consul/README_CN.md
+  s_1a8070c7cf1cbd::t_1fb6fcdc38ad79 5-7
+starter/starter-governance-etcd/README.md
+  s_1a8070c7cf1cbd::t_caf66281f0a6a1 5-7
+starter/starter-governance-etcd/README_CN.md
+  s_1a8070c7cf1cbd::t_cf8b4d07549101 5-7
+starter/starter-governance-k8s/README.md
+  s_1a8070c7cf1cbd::t_229da8b014b786 5-7
+starter/starter-governance-k8s/README_CN.md
+  s_1a8070c7cf1cbd::t_009babec38e252 5-7
+starter/starter-governance-nacos/README.md
+  s_1a8070c7cf1cbd::t_3f2c28f46f68e9 5-7
+starter/starter-governance-nacos/README_CN.md
+  s_1a8070c7cf1cbd::t_9d9d39174f7621 5-7
+spring/gs/internal/gs_conf/conf_test.go
+  s_1a8070c7cf1cbd::t_f11ac5de9cb955 173-213
+starter/starter-config-nacos/conformance/check.sh
+  s_1a8070c7cf1cbd::t_c169021f8fe9d5 13-14,21-24,26,180-232
+starter/starter-config-nacos/conformance/publish/main.go
+  s_1a8070c7cf1cbd::t_66ae94bcd39763 32-41,45,64,66,74,76,78,86
+.github/workflows/control-plane-smoke.yml
+  s_1a8070c7cf1cbd::t_659abd9cf6a98c 58-60
+contrib/conformance/README.md
+  s_1a8070c7cf1cbd::t_a3baefe0a294f9 18
+contrib/conformance/README_CN.md
+  s_1a8070c7cf1cbd::t_dc50efb521df94 18
+contrib/conformance/discovery/namespace/check.sh
+  s_1a8070c7cf1cbd::t_98e2d96a94e227 1-129
+contrib/conformance/discovery/namespace/docker-compose.yml
+  s_1a8070c7cf1cbd::t_e753bac27ad82d 1-15
+scripts/check-control-plane.sh
+  s_1a8070c7cf1cbd::t_602f1ffae1df51 9,65-68,88-90,98,101
+starter/README.md
+  s_1a8070c7cf1cbd::t_d81ba00bf374e5 12-13
+starter/README_CN.md
+  s_1a8070c7cf1cbd::t_f19e1f98cdb1fa 10-11
+starter/SUPPORT.md
+  s_1a8070c7cf1cbd::t_eaee48ed5cbbdc 1-59
+starter/SUPPORT_CN.md
+  s_1a8070c7cf1cbd::t_bfa913e9e11759 1-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "9c3cbc8e4464b09fe0c9731ff31fd3c88f9cb983",
+  "prompts": {},
+  "sessions": {
+    "s_1a8070c7cf1cbd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bea17c33-3574-4736-aeff-fb3463454313",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
