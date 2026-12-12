@@ -1,0 +1,45 @@
+contrib/discovery/README.md
+  s_8dd9f5a94cdb0c::t_a2edd04068bc56 24
+contrib/discovery/README_CN.md
+  s_8dd9f5a94cdb0c::t_3ad2e8c712c9dc 22
+go.work
+  s_8dd9f5a94cdb0c::t_97984885ae90ee 129,132
+starter/starter-dubbo/README.md
+  s_8dd9f5a94cdb0c::t_0059e770d55a7f 145,150
+starter/starter-dubbo/README_CN.md
+  s_8dd9f5a94cdb0c::t_661bde2817ff6d 129,134
+starter/starter-dubbo/example-discovery-zookeeper/go.mod
+  s_8dd9f5a94cdb0c::t_0bbe51979fb614 1
+starter/starter-dubbo/example-discovery-zookeeper/main.go
+  s_8dd9f5a94cdb0c::t_b30f8b545d1545 17,46
+starter/starter-dubbo/example-multi-server-dispatch/README.md
+  s_8dd9f5a94cdb0c::t_5a2ec9c4ebe8db 34,69
+starter/starter-dubbo/example-multi-server-dispatch/README_CN.md
+  s_8dd9f5a94cdb0c::t_60b56feafe8216 30,64
+starter/starter-dubbo/example-multi-server-dispatch/main.go
+  s_8dd9f5a94cdb0c::t_0c48f11817e015 47
+starter/starter-dubbo/example-multi-server-per-server/README.md
+  s_8dd9f5a94cdb0c::t_7dbba0ea149ac5 84
+starter/starter-dubbo/example-multi-server-per-server/README_CN.md
+  s_8dd9f5a94cdb0c::t_f6c20374d9e2e0 78
+starter/starter-dubbo/example-multi-server-per-server/go.mod
+  s_8dd9f5a94cdb0c::t_8470be454b0fd7 1
+starter/starter-dubbo/example-multi-server-per-server/main.go
+  s_8dd9f5a94cdb0c::t_b62086f5f483e6 17,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "0a2a68472545ed03173484772e161725a0333f64",
+  "prompts": {},
+  "sessions": {
+    "s_8dd9f5a94cdb0c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e363842e-7307-41d6-9a97-270aeb96f17a",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
