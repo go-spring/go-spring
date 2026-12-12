@@ -1,22 +1,27 @@
 # starter-kitex TLS 示例
 
-标准 thrift Kitex 服务通过 TLS 提供服务。TLS 完全归 `Driver`：服务端用自己的 listener 套
-`tls.NewListener` 并切到 gonet 传输层，客户端用同样的传输层，并提供做 TLS 握手的 `remote.Dialer`。
-没有新的 starter 配置键、不用注册中心、不需要 docker。证书在启动时生成，不提交任何私钥。
+标准 thrift Kitex 服务通过 TLS 提供服务。TLS 完全归 `OptionsFunc`：它创建 listener、套
+`tls.NewListener` 并切到 gonet 传输层，再把 option 交给 starter；客户端用同样的传输层，并提供
+做 TLS 握手的 `remote.Dialer`。没有新的 starter 配置键、不用注册中心、不需要 docker。
+证书在启动时生成，不提交任何私钥。
 
 [English](README.md) | [中文](README_CN.md)
 
 ## 它讲了什么
 
-**1. TLS 归 Driver，不是 starter 配置。** Driver 拥有 listener，所以 TLS 也归它：
+**1. TLS 归 OptionsFunc，不是 starter 配置。** 这个函数拥有 listener，所以 TLS 也归它：
 
 ```go
-ln, _ := net.Listen("tcp", c.Addr)
-opts = append(opts,
-    server.WithTransServerFactory(gonet.NewTransServerFactory()),
-    server.WithTransHandlerFactory(gonet.NewSvrTransHandlerFactory()),
-    server.WithListener(tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{cert}})),
-)
+gs.Provide(func() StarterKitex.OptionsFunc {
+    return func(c StarterKitex.Config) ([]server.Option, error) {
+        ln, _ := net.Listen("tcp", c.Addr)
+        return []server.Option{
+            server.WithTransServerFactory(gonet.NewTransServerFactory()),
+            server.WithTransHandlerFactory(gonet.NewSvrTransHandlerFactory()),
+            server.WithListener(tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{cert}})),
+        }, nil
+    }
+})
 ```
 
 **2. 传输层必须切到 gonet。** Kitex 默认的 netpoll 服务端会用 `netpoll.ConvertListener` 转换拿到的
@@ -56,8 +61,8 @@ gonet 传输扩展要求连接实现它自己的缓冲读写接口。gonet 自�
 - `idl/echo.thrift`：服务定义
 - `kitex_gen/`：生成的桩代码
 - `certs.go`：证书权威与服务端证书对
-- `main.go`：Driver、handler 与自测
-- `conf/app.properties`：实例的 addr、name 与 driver
+- `main.go`：扩展函数、handler 与自测
+- `conf/app.properties`：server 的 addr 与 name
 
 ## 手动测试
 

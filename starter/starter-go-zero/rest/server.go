@@ -23,7 +23,29 @@ import (
 	"github.com/zeromicro/go-zero/rest"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/errutil"
 )
+
+// RegisterFunc registers the application's routes and middleware on the native
+// server, before it serves. It is the server bean's switch: without a
+// RegisterFunc bean the starter creates no server at all.
+//
+//	gs.Provide(func(ctrl *Controller) StarterGoZeroREST.RegisterFunc {
+//		return func(s *rest.Server) error {
+//			s.AddRoutes(routes(ctrl))
+//			return nil
+//		}
+//	})
+//
+// A plain function value works too, with nothing injected. There is one per
+// process, like the server.
+type RegisterFunc func(s *rest.Server) error
+
+// OptionsFunc contributes native rest.RestConf fields before the server is
+// built: TLS, timeouts, CORS, middlewares and the go-zero tracing/metrics
+// agents. The starter registers a no-op default; an application bean of this
+// type replaces it.
+type OptionsFunc func(c Config, conf *rest.RestConf) error
 
 // Server adapts a go-zero rest.Server to the Go-Spring server lifecycle. The
 // stock go-zero pattern is a blocking svr.Start() in main(); here the server
@@ -35,15 +57,28 @@ type Server struct {
 	done chan struct{}
 }
 
-// NewServer wraps an assembled *rest.Server in a [Server]. It is how a
-// Driver returns what it built.
-func NewServer(cfg Config, svr *rest.Server) *Server {
-	return &Server{cfg: cfg, svr: svr, done: make(chan struct{})}
+// NewServer builds the native server from c: the bound config is mapped onto a
+// rest.RestConf, the application's [OptionsFunc] tunes it, and the native
+// server is handed to the application's [RegisterFunc]. A bad address, an
+// error from either extension point, or a registration failure is a
+// construction error.
+func NewServer(c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
+	conf, err := c.RestConf()
+	if err != nil {
+		return nil, err
+	}
+	if err := opt(c, &conf); err != nil {
+		return nil, errutil.Explain(err, "go-zero rest: apply options")
+	}
+	svr := rest.MustNewServer(conf)
+	if err := r(svr); err != nil {
+		return nil, errutil.Explain(err, "failed to register routes on the go-zero rest server")
+	}
+	log.Debug(context.Background(), log.TagAppDef, "create go-zero REST server success", func() []log.Field {
+		return []log.Field{log.String("name", c.Name), log.String("addr", c.Addr)}
+	})
+	return &Server{cfg: c, svr: svr, done: make(chan struct{})}, nil
 }
-
-// REST returns the native server, for a Driver that mounts routes and
-// middleware on the standard assembly.
-func (s *Server) REST() *rest.Server { return s.svr }
 
 // Run serves once Go-Spring signals readiness. rest.Server.Start blocks
 // until the listener is closed, so it runs in a goroutine while Run parks on

@@ -30,10 +30,10 @@ Two consequences follow, both intentional:
 This is a runnable example, **not** a reusable starter module. The
 `rest.Server` → `gs.Server` adapter is not inlined here; it lives in the
 reusable [`starter-go-zero/rest`](../../../starter/starter-go-zero) starter
-(the very same one `greet-api` uses), which registers one `gs.Server` bean
-per configured instance. This application provides the `Driver` bean for it
-(`provider/handler.go`): it embeds `DefaultDriver` and attaches the
-WebSocket route on `Server.REST()` inside `CreateServer`.
+(the very same one `greet-api` uses), which registers the `gs.Server` bean.
+This application provides the `RegisterFunc` bean for it
+(`provider/handler.go`): it attaches the WebSocket route on the native
+`*rest.Server`.
 
 ## Layout
 
@@ -41,7 +41,7 @@ WebSocket route on `Server.REST()` inside `CreateServer`.
 contrib/go-zero/greet-ws/
 ├── idl/gen-code.sh                     # documented no-op (WS has no IDL in go-zero)
 ├── idl/greet.go                        # hand-written; WS frame payloads (JSON), the "IDL"
-├── provider/handler.go                 # hand-written; the Driver bean for the starter's gs.Server, WS upgrade loop, GreetLogic bean
+├── provider/handler.go                 # hand-written; the RegisterFunc bean for the starter's gs.Server, WS upgrade loop, GreetLogic bean
 ├── provider/main.go                    # gs.Run(); long-lived process
 ├── consumer/main.go                    # WS dialer, asserts on echo, exits
 ├── conf/app.properties                 # provider configuration (${spring.go-zero-rest})
@@ -60,12 +60,12 @@ contrib/go-zero/greet-ws/
 | Handler shape   | parse → call logic → render JSON               | proto-generated method                      | upgrade → for-loop over `conn.ReadMessage`, dispatch each frame            |
 | Discovery       | none (rest.Server has no registry)             | etcd via zRPC's `EtcdConf`                  | none (WS inherits rest.Server's lack of registry)                          |
 | Consumer        | `http.Post` + JSON decode                      | zRPC client, resolver `etcd://…`            | `websocket.Dialer.Dial` + one frame exchange                               |
-| Startup         | the starter registers one `gs.Server` bean per instance; `gs.Run()` drives Run/Stop | the starter registers one `gs.Server` bean per instance; `gs.Run()` drives Run/Stop | identical to greet-api — same starter, same `Driver` shape |
+| Startup         | the starter registers the `gs.Server` bean; `gs.Run()` drives Run/Stop | the starter registers the `gs.Server` bean; `gs.Run()` drives Run/Stop | identical to greet-api — same starter, same `RegisterFunc` shape |
 
 The adapter code lives in `starter-go-zero/rest` and is therefore shared
 verbatim with `greet-api`: WebSocket is *served* by the same `rest.Server`
 binary; the only thing that changes is what the route mounted by the example's
-`Driver` does inside the request — call `httpx.OkJsonCtx` (HTTP) or upgrade to WS.
+`RegisterFunc` does inside the request — call `httpx.OkJsonCtx` (HTTP) or upgrade to WS.
 
 ## Configuration
 
@@ -78,8 +78,8 @@ spring.http.server.enabled=false
 # ${spring.go-zero-rest} prefix. Addr is required: the server bean is
 # gated on it. Port 8890 (rather than greet-api's 8888) so the two examples
 # can run side by side without colliding.
-spring.go-zero-rest.api.name=greet-ws
-spring.go-zero-rest.api.addr=0.0.0.0:8890
+spring.go-zero-rest.name=greet-ws
+spring.go-zero-rest.addr=0.0.0.0:8890
 ```
 
 ## Observability
@@ -89,7 +89,7 @@ bare `rest.Server`, and this example no longer configures the three pillars
 (the former `spring.go-zero-rest.{tracing,metrics,log}.*` keys are
 gone). go-zero still wires them natively inside `rest.MustNewServer` via
 `service.ServiceConf.SetUp()` — an application that means them fills the
-`rest.RestConf` (`Telemetry`, `DevServer`, `Log`) in its own `Driver`; nothing
+`rest.RestConf` (`Telemetry`, `DevServer`, `Log`) in its own `OptionsFunc`; nothing
 is written here.
 
 The only sink kept is go-spring's root `FileLogger`: the application's own

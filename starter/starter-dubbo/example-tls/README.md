@@ -7,19 +7,19 @@ example commits no private key and never expires.
 
 ## What it teaches
 
-**1. TLS is an instance option, not a starter key.** The starter's `Config` only names the address
-and protocol, so the Driver supplies `dubbo.WithTLS` when it builds the instance — the REPLACE
-driver shape:
+**1. TLS is native configuration.** `spring.dubbo.global.config-file` hands
+`conf/dubbogo.yaml` to the process-level instance, so TLS uses dubbo-go's own `tls_config` keys
+and applies to every server the instance creates:
 
-```go
-opts, _ := c.InstanceOptions()
-opts = append(opts, dubbo.WithTLS(
-    tls.WithCACertFile("certs/ca.crt"),   // enables mTLS on the server
-    tls.WithCertFile("certs/server.crt"),
-    tls.WithKeyFile("certs/server.key"),
-    tls.WithServerName("localhost"),
-))
-ins, _ := dubbo.NewInstance(opts...)
+```yaml
+dubbo:
+  application:
+    name: greeter-tls
+  tls_config:
+    ca-cert-file: certs/ca.crt       # enables mTLS on the server
+    tls-cert-file: certs/server.crt
+    tls-key-file: certs/server.key
+    tls-server-name: localhost
 ```
 
 **2. `WithCACertFile` means different things on the two sides.**
@@ -53,8 +53,9 @@ The two clients are separate, so the second never reuses the first one's verifie
 
 - `idl/proto`: the generated Triple service
 - `certs.go`: the certificate authority and the two leaf pairs
-- `main.go`: the TLS driver, the handler and the self-test
-- `conf/app.properties`: the instance entry
+- `main.go`: the handler and the self-test
+- `conf/app.properties`: the one server entry plus the native-file pointer
+- `conf/dubbogo.yaml`: the native TLS configuration
 
 ## Configuration
 
@@ -63,9 +64,21 @@ The two clients are separate, so the second never reuses the first one's verifie
 ```properties
 spring.http.server.enabled=false
 
-spring.dubbo.tls.driver=dubboTLSDriver
-spring.dubbo.tls.addr=127.0.0.1:20002
-spring.dubbo.tls.name=greeter-tls
+spring.dubbo.global.config-file=conf/dubbogo.yaml
+spring.dubbo.server.tls.addr=127.0.0.1:20002
+```
+
+`conf/dubbogo.yaml`:
+
+```yaml
+dubbo:
+  application:
+    name: greeter-tls
+  tls_config:
+    ca-cert-file: certs/ca.crt
+    tls-cert-file: certs/server.crt
+    tls-key-file: certs/server.key
+    tls-server-name: localhost
 ```
 
 ## Manual Testing

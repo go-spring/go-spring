@@ -16,8 +16,8 @@
 
 // Command example is starter-dubbo's streaming example: one Triple RPC in each
 // streaming mode — server streaming, client streaming and bidirectional
-// streaming. The starter registers no service, so the Driver registers the
-// generated handler; the streaming methods are ordinary server.MethodInfo
+// streaming. The starter registers no service, so the RegisterFunc registers
+// the generated handler; the streaming methods are ordinary server.MethodInfo
 // entries produced by protoc-gen-go-triple.
 //
 // The app self-asserts all three modes against the running server and exits
@@ -36,31 +36,20 @@ import (
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
+	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	streampb "go-spring.org/starter-dubbo/example-stream/idl/proto"
 )
 
 func init() {
-	// The bundled DefaultDriver coexists with this bean, so the configured
-	// instance names the driver it uses in its ${driver} key.
-	gs.Provide(func() StarterDubbo.Driver { return streamDriver{} }).Name("dubboStreamDriver")
-}
-
-// streamDriver is the ADD shape: the standard assembly, plus the service.
-type streamDriver struct {
-	StarterDubbo.DefaultDriver
-}
-
-func (d streamDriver) CreateServer(ctx context.Context, name string, c StarterDubbo.Config) (*StarterDubbo.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	if err := streampb.RegisterNumbersHandler(svr.Dubbo(), &NumbersProvider{}); err != nil {
-		return nil, err
-	}
-	return svr, nil
+	// The starter registers no service: this RegisterFunc registers the
+	// generated streaming handler.
+	gs.Provide(func() StarterDubbo.RegisterFunc {
+		return func(_ string, s *server.Server) error {
+			return streampb.RegisterNumbersHandler(s, &NumbersProvider{})
+		}
+	}).Caller(1)
 }
 
 // NumbersProvider implements the Numbers service defined in stream.proto.

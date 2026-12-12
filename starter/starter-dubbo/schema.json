@@ -1,30 +1,46 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
   "properties": {
-    "addr": {
-      "description": "Listen address host:port. It is required: the instance does not exist without it.",
-      "minLength": 1,
-      "type": "string"
+    "global": {
+      "description": "spring.dubbo.global",
+      "properties": {
+        "config-file": {
+          "default": "",
+          "description": "ConfigFile names a native dubbogo.yaml. Its dubbo: block is unmarshaled straight into dubbo-go's InstanceOptions — no field-by-field translation — so registries, config center, metadata report, metrics, otel, TLS, shutdown, logger, provider/consumer defaults and protocol tuning are configured exactly as dubbo-go documents them. It is layered over Name, so a name in the file wins. Protocols in the file tune the server whose ${spring.dubbo.server.\u003cname\u003e} entry names the same kind; the entry supplies the endpoint (addr) and the protocol id.",
+          "type": "string"
+        },
+        "name": {
+          "default": "go-spring",
+          "description": "Name is the dubbo application name. It is the identity dubbo-go registers and the name its internal services carry.",
+          "type": "string"
+        }
+      },
+      "type": "object"
     },
-    "driver": {
-      "default": "",
-      "description": "Driver names the [Driver] bean that assembles this instance, selected by bean name. Empty means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own (then name the one to use). Naming a bean that does not exist fails construction.",
-      "type": "string"
-    },
-    "name": {
-      "default": "go-spring",
-      "description": "dubbo application name used when the instance is built.",
-      "type": "string"
-    },
-    "protocol": {
-      "default": "tri",
-      "description": "dubbo protocol: tri, dubbo, jsonrpc or rest.",
-      "type": "string"
+    "server": {
+      "description": "spring.dubbo.server",
+      "properties": {
+        "addr": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "protocol": {
+          "default": "tri",
+          "type": "string"
+        },
+        "register-func": {
+          "default": "",
+          "description": "RegisterFunc names the [RegisterFunc] bean that registers this server's services. Empty means the single RegisterFunc bean in the container — fine while it is the only one, an error once the application contributes several (then name the one to use). Naming a bean that does not exist fails construction. One bean may serve several servers when its function dispatches on the name it is handed.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "addr"
+      ],
+      "type": "object"
     }
   },
-  "required": [
-    "addr"
-  ],
   "title": "spring.dubbo",
   "type": "object"
 }

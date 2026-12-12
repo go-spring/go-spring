@@ -1,18 +1,19 @@
 # starter-dubbo Observability Example
 
-One Triple call observed two ways, both through dubbo-go's native instance options in a REPLACE
-driver: RPC counters served in the Prometheus format, and spans written by the stdout OpenTelemetry
-exporter. The app self-asserts the counters on the metrics endpoint; the smoke script asserts the
+One Triple call observed two ways, both configured entirely in dubbo-go's native
+`conf/dubbogo.yaml`: RPC counters served in the Prometheus format, and spans written by the stdout
+OpenTelemetry exporter. The app self-asserts the counters on the metrics endpoint; the smoke script asserts the
 flushed span output after the process exits.
 
 [English](README.md) | [中文](README_CN.md)
 
 ## What it teaches
 
-**1. Observability belongs to the Driver.** The starter installs no filter and no exporter. A
-REPLACE driver appends `dubbo.WithMetrics` and `dubbo.WithTracing` to `Config.InstanceOptions()`,
-then builds the instance and registers the service on it. This is the same extension point the
-starter's README describes for registries, TLS and shutdown options.
+**1. Observability is native configuration.** The starter installs no filter and no exporter.
+`spring.dubbo.global.config-file` hands `conf/dubbogo.yaml` to the process-level instance, so the
+`metrics:` and `otel.tracing:` blocks are dubbo-go's own keys, and dubbo-go clones the resulting
+capabilities into every server it creates. There is no code-level option hook: the file is the one
+path.
 
 **2. Enabling metrics adds the filter on both sides.** The metrics filter is appended automatically
 to the provider and consumer filter chains when metrics are enabled:
@@ -83,24 +84,43 @@ exporter.
   running backend.
 - **The metrics exporter has no host option.** v3.3.1 binds `":<port>"`; in a real deployment put
   it behind your network policy or serve it on a private interface.
-- **One served server per process.** dubbo-go keys exported services globally, so this example
-  serves one `${spring.dubbo.*}` entry; see the starter README for the full limit.
+- **One served server per protocol kind.** dubbo-go keys internal services by protocol kind, so
+  this example serves one `tri` server; see the starter README for the full limit.
 
 ## Layout
 
 - `idl/greet.proto`: the service
-- `main.go`: the REPLACE driver with the metrics and tracing options, the handler, and the
-  self-test
-- `conf/app.properties`: the one instance, named `observe`
+- `main.go`: the handler and the self-test
+- `conf/app.properties`: the one server entry plus the native-file pointer
+- `conf/dubbogo.yaml`: the metrics and otel tracing blocks
 
 ## Configuration
 
 ```properties
 spring.http.server.enabled=false
 
-spring.dubbo.observe.driver=dubboObserveDriver
-spring.dubbo.observe.addr=127.0.0.1:20010
-spring.dubbo.observe.name=greeter-observability
+spring.dubbo.global.config-file=conf/dubbogo.yaml
+spring.dubbo.server.observe.addr=127.0.0.1:20010
+```
+
+```yaml
+dubbo:
+  application:
+    name: greeter-observability
+  metrics:
+    enable: true
+    protocol: prometheus
+    port: 9091
+    path: /metrics
+    prometheus:
+      exporter:
+        enabled: true
+  otel:
+    tracing:
+      enable: true
+      exporter: stdout
+      propagator: w3c
+      sample-mode: always
 ```
 
 ## Manual Testing

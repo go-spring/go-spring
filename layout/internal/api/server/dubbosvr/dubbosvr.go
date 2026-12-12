@@ -1,14 +1,13 @@
 // Package dubbosvr wires a Dubbo (triple) server into the Go-Spring lifecycle.
-// It provides the Driver bean that assembles the "api" instance under
-// ${spring.dubbo.api} (see conf/app.properties) and registers the composed
-// controller on it as the generated service; starter-dubbo owns the dubbo-go
-// instance and drives startup and graceful shutdown. A registry is a
-// dubbo-go InstanceOption the driver appends (Config.InstanceOptions).
+// It provides the RegisterFunc bean that registers the composed controller on
+// the server configured under spring.dubbo.server.<name> (see
+// conf/app.properties); starter-dubbo owns the process-level dubbo-go instance
+// and drives startup and graceful shutdown. Registries and other native
+// capabilities come from the native dubbogo.yaml the global block points at.
 package dubbosvr
 
 import (
-	"context"
-
+	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 
@@ -16,25 +15,12 @@ import (
 )
 
 func init() {
-	// The starter registers one server bean per ${spring.dubbo.<name>} entry
-	// and no service: this package provides the Driver that assembles the
-	// "api" instance. The Driver is a bean, so it injects this service's
+	// The starter registers no service: this RegisterFunc registers the
+	// composed controller. It is a bean, so it injects this service's
 	// controller itself.
-	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterDubbo.Driver {
-		return dubboDriver{ctrl: ctrl}
-	}).Name("dubboDriver").Caller(1)
-}
-
-// dubboDriver adds this service to the standard assembly.
-type dubboDriver struct {
-	StarterDubbo.DefaultDriver
-	ctrl *GS_PROJECT_NAMEController
-}
-
-func (d dubboDriver) CreateServer(ctx context.Context, name string, c StarterDubbo.Config) (*StarterDubbo.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	return svr, triple.RegisterGS_PROJECT_NAMEServiceHandler(svr.Dubbo(), d.ctrl)
+	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterDubbo.RegisterFunc {
+		return func(_ string, s *server.Server) error {
+			return triple.RegisterGS_PROJECT_NAMEServiceHandler(s, ctrl)
+		}
+	}).Caller(1)
 }

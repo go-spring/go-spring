@@ -14,10 +14,11 @@
  * limitations under the License.
  */
 
-// Command example is starter-dubbo's observability example. A REPLACE driver
-// appends dubbo-go's native metrics and tracing options to Config, and the
+// Command example is starter-dubbo's observability example. Metrics and
+// tracing are configured entirely in the native conf/dubbogo.yaml, which
+// spring.dubbo.global.config-file hands to the process-level instance; the
 // example reads both observations back: RPC counters through the Prometheus
-// endpoint the metrics exporter serves, spans through the stdout trace
+// endpoint the metrics exporter serves, spans through the stdout OTel trace
 // exporter. The app self-asserts the metrics inside the process; check.sh
 // asserts the flushed span output after exit, because a span is only complete
 // once the batch exporter shuts down.
@@ -38,64 +39,26 @@ import (
 	"strings"
 	"time"
 
-	dubbo "dubbo.apache.org/dubbo-go/v3"
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/common/extension"
 	"dubbo.apache.org/dubbo-go/v3/metrics"
 	"dubbo.apache.org/dubbo-go/v3/otel/trace"
 	"dubbo.apache.org/dubbo-go/v3/protocol/triple/triple_protocol"
+	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/example-observability/idl/proto"
 )
 
 func init() {
-	// The observability driver replaces the bundled DefaultDriver, so the
-	// configured entry names it.
-	gs.Provide(func() StarterDubbo.Driver { return observeDriver{} }).Name("dubboObserveDriver").Caller(1)
-}
-
-// observeDriver is the REPLACE shape: it builds the instance from Config and
-// appends the native options the Config does not cover — here metrics and
-// tracing — then registers the service on the server it produced.
-type observeDriver struct{}
-
-func (observeDriver) CreateServer(_ context.Context, name string, c StarterDubbo.Config) (*StarterDubbo.Server, error) {
-	opts, err := c.InstanceOptions()
-	if err != nil {
-		return nil, err
-	}
-	opts = append(opts,
-		// The metrics filter is added automatically on both sides when metrics
-		// are enabled; the Prometheus exporter serves /metrics on its own port.
-		dubbo.WithMetrics(
-			metrics.WithEnabled(),
-			metrics.WithPrometheus(),
-			metrics.WithPrometheusExporterEnabled(),
-			metrics.WithPort(metricsPort),
-		),
-		// The trace filters are added automatically on both sides when tracing
-		// is enabled. stdout writes one span per completed exported span, and
-		// always mode keeps every call regardless of sampling.
-		dubbo.WithTracing(
-			trace.WithEnabled(),
-			trace.WithStdoutExporter(),
-			trace.WithAlwaysMode(),
-			trace.WithW3cPropagator(),
-		),
-	)
-	ins, err := dubbo.NewInstance(opts...)
-	if err != nil {
-		return nil, err
-	}
-	svr, err := ins.NewServer()
-	if err != nil {
-		return nil, err
-	}
-	if err := greet.RegisterGreetServiceHandler(svr, &GreetProvider{}); err != nil {
-		return nil, err
-	}
-	return StarterDubbo.NewServer(c, svr), nil
+	// The starter registers no service: this RegisterFunc registers the
+	// example's. Metrics and tracing come from conf/dubbogo.yaml, so this file
+	// contains no instance option at all.
+	gs.Provide(func() StarterDubbo.RegisterFunc {
+		return func(_ string, s *server.Server) error {
+			return greet.RegisterGreetServiceHandler(s, &GreetProvider{})
+		}
+	}).Caller(1)
 }
 
 // GreetProvider implements the GreetServiceHandler generated from greet.proto.
@@ -112,9 +75,9 @@ func (p *GreetProvider) Greet(_ context.Context, req *greet.GreetRequest) (*gree
 }
 
 const (
-	serverAddr  = "127.0.0.1:20010"
-	metricsPort = 9091
-	metricsURL  = "http://127.0.0.1:9091/metrics"
+	serverAddr = "127.0.0.1:20010"
+	// metricsURL matches metrics.port in conf/dubbogo.yaml.
+	metricsURL = "http://127.0.0.1:9091/metrics"
 )
 
 func main() {

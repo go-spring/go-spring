@@ -15,10 +15,10 @@
  */
 
 // Command example-tls is the go-zero/zrpc TLS example. zrpc.RpcServerConf has
-// no TLS field, so the Driver adds the native grpc.Creds ServerOption through
-// RpcServer.AddOptions. The client uses zrpc.WithTransportCredentials, the
-// zrpc spelling of grpc.WithTransportCredentials. The app self-asserts a TLS
-// call and a rejected plaintext call, then exits non-zero on failure.
+// no TLS field, so the OptionsFunc returns the native grpc.Creds
+// ServerOption. The client uses zrpc.WithTransportCredentials, the zrpc
+// spelling of grpc.WithTransportCredentials. The app self-asserts a TLS call
+// and a rejected plaintext call, then exits non-zero on failure.
 package main
 
 import (
@@ -40,34 +40,27 @@ import (
 )
 
 func init() {
-	// The Driver is a bean so the entry's ${driver} key can select it. It
-	// reads the generated certificate paths when CreateServer runs, after
-	// main has written them and before the server starts.
-	gs.Provide(func() StarterGoZeroZRPC.Driver {
-		return tlsDriver{}
-	}).Name("tlsDriver").Caller(1)
-}
-
-// tlsDriver is the REPLACE shape: it builds the server with its register
-// callback and adds the native gRPC transport credentials before the starter
-// starts it.
-type tlsDriver struct{}
-
-func (tlsDriver) CreateServer(_ context.Context, _ string, c StarterGoZeroZRPC.Config) (*StarterGoZeroZRPC.Server, error) {
-	cert, err := tls.LoadX509KeyPair(tlsCertFiles.serverCert, tlsCertFiles.serverKey)
-	if err != nil {
-		return nil, err
-	}
-
-	svr := zrpc.MustNewServer(c.RpcServerConf(), func(s *grpc.Server) {
-		s.RegisterService(&greeterServiceDesc, &greetingService{})
-	})
-	// The native way to serve TLS: a grpc.ServerOption. RpcServerConf has no
-	// field for it, so it is added after construction, before Start.
-	svr.AddOptions(grpc.Creds(credentials.NewTLS(&tls.Config{
-		Certificates: []tls.Certificate{cert},
-	})))
-	return StarterGoZeroZRPC.NewServer(c, svr), nil
+	// The OptionsFunc reads the generated certificate paths when the server is
+	// constructed, after main has written them and before it starts, and hands
+	// the native transport credentials to the starter.
+	gs.Provide(func() StarterGoZeroZRPC.OptionsFunc {
+		return func(_ StarterGoZeroZRPC.Config, _ *zrpc.RpcServerConf) ([]grpc.ServerOption, error) {
+			cert, err := tls.LoadX509KeyPair(tlsCertFiles.serverCert, tlsCertFiles.serverKey)
+			if err != nil {
+				return nil, err
+			}
+			return []grpc.ServerOption{grpc.Creds(credentials.NewTLS(&tls.Config{
+				Certificates: []tls.Certificate{cert},
+			}))}, nil
+		}
+	}).Caller(1)
+	// The RegisterFunc registers the service.
+	gs.Provide(func() StarterGoZeroZRPC.RegisterFunc {
+		return func(s *grpc.Server) error {
+			s.RegisterService(&greeterServiceDesc, &greetingService{})
+			return nil
+		}
+	}).Caller(1)
 }
 
 // greetingService answers with a fixed prefix; the example is about the

@@ -9,22 +9,24 @@ file batcher 写成 JSON-lines 文件。应用会发真实 gRPC 调用、自己 
 
 ## 它讲了什么
 
-**1. 两个 agent 都是原生 `ServiceConf` 字段，由替换式 Driver 设置。** starter 只绑定 `addr`、
-`name` 和 `driver`，观测相关的一切归 Driver：
+**1. 两个 agent 都是原生 `ServiceConf` 字段，由 `OptionsFunc` 设置。** starter 只绑定 `addr`
+和 `name`，观测相关的一切归 OptionsFunc：
 
 ```go
-conf := c.RpcServerConf()
-conf.Middlewares.Trace = true        // 结构体零值是 false，不是 go-zero 的 json 默认值
-conf.Middlewares.Prometheus = true
+gs.Provide(func() StarterGoZeroZRPC.OptionsFunc {
+	return func(c StarterGoZeroZRPC.Config, conf *zrpc.RpcServerConf) ([]grpc.ServerOption, error) {
+		conf.Middlewares.Trace = true        // 结构体零值是 false，不是 go-zero 的 json 默认值
+		conf.Middlewares.Prometheus = true
 
-conf.Prometheus = prometheus.Config{ // agent 自己的 HTTP 监听
-	Host: "127.0.0.1", Port: 9103, Path: "/metrics",
-}
-conf.Telemetry = trace.Config{       // "file" 把 span 写到 Endpoint
-	Name: c.Name, Endpoint: "traces/traces.json", Batcher: "file", Sampler: 1.0,
-}
-
-svr := zrpc.MustNewServer(conf, func(s *grpc.Server) { ... })
+		conf.Prometheus = prometheus.Config{ // agent 自己的 HTTP 监听
+			Host: "127.0.0.1", Port: 9103, Path: "/metrics",
+		}
+		conf.Telemetry = trace.Config{       // "file" 把 span 写到 Endpoint
+			Name: c.Name, Endpoint: "traces/traces.json", Batcher: "file", Sampler: 1.0,
+		}
+		return nil, nil
+	}
+})
 ```
 
 `zrpc.NewServer` 会调用 `RpcServerConf.SetUp`，在 server 接收调用之前启动 Prometheus agent 和
@@ -49,14 +51,12 @@ OpenTelemetry stdout 导出器把每个 span 写成一行 JSON。SDK 会批量�
 所以自测会轮询文件。生产应使用 `otlpgrpc`/`otlphttp` + collector；file batcher 用于演示与测试
 （它不做轮转）。
 
-**5. starter 仍是三个键。** `addr`、`name`、`driver` 来自
-`spring.go-zero-zrpc.<name>`；端口、trace 文件和中间件开关归 Driver，因为它们是进程级选择，
-不是每实例配置：
+**5. starter 仍是两个键。** `addr`、`name` 来自 `spring.go-zero-zrpc`；端口、trace 文件和
+中间件开关归 `OptionsFunc`，因为它们是进程级选择：
 
 ```properties
-spring.go-zero-zrpc.api.driver=observabilityDriver
-spring.go-zero-zrpc.api.addr=127.0.0.1:8081
-spring.go-zero-zrpc.api.name=greet-observability-rpc
+spring.go-zero-zrpc.addr=127.0.0.1:8081
+spring.go-zero-zrpc.name=greet-observability-rpc
 ```
 
 **6. 没有 protoc 步骤。** 示例用手写的 `grpc.ServiceDesc` 声明服务——和生成代码同一形状——消息

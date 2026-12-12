@@ -46,7 +46,7 @@ is not merely "a 400 came back" but "the business code did not run".
 **4. The application owns the response shape.** The handler wraps parse and validation errors in a
 local `requestError` and passes them to `httpx.ErrorCtx`; a process-wide
 `httpx.SetErrorHandler` renders that as `{"code":400,"message":...}` and anything unexpected as a
-500. The starter binds only `driver`, `addr` and `name`, so none of this touches it.
+500. The starter binds only `addr` and `name`, so none of this touches it.
 
 **5. Bounds are inclusive.** `0` and `150` are accepted, `151` is rejected.
 
@@ -72,8 +72,8 @@ local `requestError` and passes them to `httpx.ErrorCtx`; a process-wide
 
 ## Layout
 
-- `main.go`: the `Driver`, the request struct, `Validate`, the routes and the self-test
-- `conf/app.properties`: one go-zero REST entry naming the validation `Driver`
+- `main.go`: the `RegisterFunc`, the request struct, `Validate`, the routes and the self-test
+- `conf/app.properties`: the one `spring.go-zero-rest` block
 
 ## Manual testing
 

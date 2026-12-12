@@ -16,7 +16,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 # Remove previously generated stubs but keep the hand-maintained greet.proto,
-# which lives alongside them under idl/ (mirroring dubbo-go/triple).
+# which lives alongside them under idl/ (mirroring starter/starter-dubbo/example-observability-stack).
 rm -f greet.pb.go greet_grpc.pb.go
 
 tmp_zrpc="$(mktemp -d)"

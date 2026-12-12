@@ -8,14 +8,6 @@ use (
 	./cloud/observability/example-otel
 	./cloud/security/example
 	./contrib/discovery/consul
-	./contrib/discovery/etcd
-	./contrib/discovery/nacos
-	./contrib/discovery/polaris
-	./contrib/discovery/zookeeper
-	./contrib/dubbo-go/dubbo
-	./contrib/dubbo-go/jsonrpc
-	./contrib/dubbo-go/rest
-	./contrib/dubbo-go/triple
 	./contrib/go-kratos/grpc
 	./contrib/go-kratos/http
 	./contrib/go-kratos/ws
@@ -130,8 +122,17 @@ use (
 	./starter/starter-discovery-zookeeper/example
 	./starter/starter-dubbo
 	./starter/starter-dubbo/example-basic
-	./starter/starter-dubbo/example-naming-zookeeper
+	./starter/starter-dubbo/example-classic-dubbo
+	./starter/starter-dubbo/example-discovery-etcd
+	./starter/starter-dubbo/example-discovery-nacos
+	./starter/starter-dubbo/example-discovery-polaris
+	./starter/starter-dubbo/example-discovery-zookeeper
+	./starter/starter-dubbo/example-jsonrpc
+	./starter/starter-dubbo/example-multi-server-dispatch
+	./starter/starter-dubbo/example-multi-server-per-server
 	./starter/starter-dubbo/example-observability
+	./starter/starter-dubbo/example-observability-stack
+	./starter/starter-dubbo/example-rest
 	./starter/starter-dubbo/example-retry
 	./starter/starter-dubbo/example-stream
 	./starter/starter-dubbo/example-tls

@@ -11,22 +11,24 @@ needed.
 
 ## What it shows
 
-**1. The agents are native `ServiceConf` fields, set by the REPLACE Driver.** The starter binds only
-`addr`, `name` and `driver`. Everything observable is the Driver's call:
+**1. The agents are native `ServiceConf` fields, set by the `OptionsFunc`.** The starter binds only
+`addr` and `name`. Everything observable is the OptionsFunc's call:
 
 ```go
-conf := c.RpcServerConf()
-conf.Middlewares.Trace = true        // zero-valued booleans, not go-zero's json defaults
-conf.Middlewares.Prometheus = true
+gs.Provide(func() StarterGoZeroZRPC.OptionsFunc {
+	return func(c StarterGoZeroZRPC.Config, conf *zrpc.RpcServerConf) ([]grpc.ServerOption, error) {
+		conf.Middlewares.Trace = true        // zero-valued booleans, not go-zero's json defaults
+		conf.Middlewares.Prometheus = true
 
-conf.Prometheus = prometheus.Config{ // the agent's own HTTP listener
-	Host: "127.0.0.1", Port: 9103, Path: "/metrics",
-}
-conf.Telemetry = trace.Config{       // "file" writes spans to Endpoint
-	Name: c.Name, Endpoint: "traces/traces.json", Batcher: "file", Sampler: 1.0,
-}
-
-svr := zrpc.MustNewServer(conf, func(s *grpc.Server) { ... })
+		conf.Prometheus = prometheus.Config{ // the agent's own HTTP listener
+			Host: "127.0.0.1", Port: 9103, Path: "/metrics",
+		}
+		conf.Telemetry = trace.Config{       // "file" writes spans to Endpoint
+			Name: c.Name, Endpoint: "traces/traces.json", Batcher: "file", Sampler: 1.0,
+		}
+		return nil, nil
+	}
+})
 ```
 
 `zrpc.NewServer` calls `RpcServerConf.SetUp`, which starts the Prometheus agent and the tracing
@@ -54,14 +56,13 @@ and flushes every 5 seconds by default, so the self-test polls the file. Product
 `otlpgrpc`/`otlphttp` and a collector; the file batcher is for demos and tests (it does no
 rotation).
 
-**5. The starter stays three keys.** `addr`, `name` and `driver` come from
-`spring.go-zero-zrpc.<name>`; the ports, the trace file and the middleware switches belong to the
-Driver because they are process-level choices, not per-instance settings:
+**5. The starter stays two keys.** `addr` and `name` come from
+`spring.go-zero-zrpc`; the ports, the trace file and the middleware switches belong to the
+`OptionsFunc` because they are process-level choices:
 
 ```properties
-spring.go-zero-zrpc.api.driver=observabilityDriver
-spring.go-zero-zrpc.api.addr=127.0.0.1:8081
-spring.go-zero-zrpc.api.name=greet-observability-rpc
+spring.go-zero-zrpc.addr=127.0.0.1:8081
+spring.go-zero-zrpc.name=greet-observability-rpc
 ```
 
 **6. No protoc step.** The example declares its service by hand with `grpc.ServiceDesc`, the same

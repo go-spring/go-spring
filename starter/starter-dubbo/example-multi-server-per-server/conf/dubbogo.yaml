@@ -1,0 +1,11 @@
+# Native dubbo-go configuration. The protocols: block tunes servers by protocol
+# kind: the tri server (spring.dubbo.server.tri) uses this entry, and the
+# endpoint still comes from that entry's addr.
+dubbo:
+  application:
+    name: multi-server
+  protocols:
+    tri:
+      name: tri
+      triple:
+        max-server-recv-msg-size: 4KiB

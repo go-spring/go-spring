@@ -1,0 +1,9 @@
+# Native dubbo-go configuration. spring.dubbo.global.config-file hands this
+# dubbo: block straight to the process-level instance.
+dubbo:
+  application:
+    name: greet-etcd
+  registries:
+    etcdv3:
+      protocol: etcdv3
+      address: 127.0.0.1:2379

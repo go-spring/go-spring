@@ -1,6 +1,6 @@
 # starter-kitex Observability Example
 
-One Kitex call observed two ways, both installed by the `Driver` as native options: Prometheus
+One Kitex call observed two ways, both installed by the `OptionsFunc` as native options: Prometheus
 metrics from `kitex-contrib/monitor-prometheus`, and OpenTelemetry tracing from
 `kitex-contrib/obs-opentelemetry` exported over OTLP to Jaeger. The starter and the service code
 know nothing about either backend.
@@ -9,15 +9,19 @@ know nothing about either backend.
 
 ## What it teaches
 
-**1. Observability is a `server.Option` in the Driver.** The starter builds a bare server; the
-Driver starts from `Config.ServerOptions` and appends the two contrib suites:
+**1. Observability is a `server.Option` in the `OptionsFunc`.** The starter builds a bare server;
+the function returns the two contrib suites, which the starter appends after the configured options:
 
 ```go
-opts = append(opts,
-    server.WithTracer(prometheus.NewServerTracer("127.0.0.1:9090", "/metrics",
-        prometheus.WithEnableGoCollector(true))),
-)
-opts = append(opts, tracing.NewServerSuite().Options()...)
+gs.Provide(func() StarterKitex.OptionsFunc {
+    return func(StarterKitex.Config) ([]server.Option, error) {
+        opts := []server.Option{
+            server.WithTracer(prometheus.NewServerTracer("127.0.0.1:9090", "/metrics",
+                prometheus.WithEnableGoCollector(true))),
+        }
+        return append(opts, tracing.NewServerSuite().Options()...), nil
+    }
+})
 ```
 
 **2. The Prometheus tracer serves its own HTTP endpoint.** `NewServerTracer(addr, path, opts...)`
@@ -54,24 +58,23 @@ p := provider.NewOpenTelemetryProvider(
 `rpc.system=kitex`, `rpc.service` and `rpc.method`. Jaeger indexes it under the configured
 `service.name`.
 
-**5. The suites need a compatible unary middleware chain.** The Driver builds the native server
-itself instead of calling the generated `NewServer`, so the entry enables
+**5. The suites need a compatible unary middleware chain.** The starter builds the native server
+itself instead of calling the generated `NewServer`, so the config enables
 `compatible-unary-middleware`.
 
 ## Layout
 
 - `idl/echo.thrift`: the service
 - `kitex_gen/`: the generated stubs
-- `main.go`: the Driver (options), the handler and the self-test
+- `main.go`: the extension functions, the handler and the self-test
 - `docker-compose.yml`: Jaeger 1.76 with its OTLP gRPC collector on 4317
 
 ## Configuration
 
 ```properties
-spring.kitex.observe.driver=kitexObservabilityDriver
-spring.kitex.observe.addr=127.0.0.1:8893
-spring.kitex.observe.name=echo-observability
-spring.kitex.observe.compatible-unary-middleware=true
+spring.kitex.addr=127.0.0.1:8893
+spring.kitex.name=echo-observability
+spring.kitex.compatible-unary-middleware=true
 ```
 
 The example runs on the host; `JAEGER_OTLP_ADDR` (default `127.0.0.1:4317`) points it at the

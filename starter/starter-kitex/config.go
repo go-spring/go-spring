@@ -24,17 +24,10 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// Config is one Kitex server instance's listen settings, bound from
-// ${spring.kitex.<name>}. Addr must be explicitly configured; the instance
-// does not exist without it.
+// Config is the Kitex server's settings, bound from ${spring.kitex}. Addr must
+// be explicitly configured; there is one server per process, so there is no
+// instance name in the key family.
 type Config struct {
-	// Driver names the [Driver] bean that assembles this instance, selected by bean
-	// name. Empty means the single Driver bean in the container — fine while the
-	// bundled [DefaultDriver] is the only one, an error once the application
-	// contributes its own (then name the one to use). Naming a bean that does not
-	// exist fails construction.
-	Driver string `value:"${driver:=}"`
-
 	Addr string `value:"${addr}" expr:"$ != ''"`
 	Name string `value:"${name:=kitex}"`
 	// CompatibleUnaryMiddleware turns on server.WithCompatibleMiddlewareForUnary,
@@ -44,8 +37,8 @@ type Config struct {
 
 // ServerOptions maps the bound Config onto kitex server.Option values: the
 // listen address and the service name, plus the compatible-unary-middleware
-// switch when it is on. It is how a Driver that REPLACES the standard
-// assembly still honors the entry's config.
+// switch when it is on. [NewServer] applies them before the application's
+// [OptionsFunc], which appends its own options.
 func (c Config) ServerOptions() ([]server.Option, error) {
 	addr, err := net.ResolveTCPAddr("tcp", c.Addr)
 	if err != nil {

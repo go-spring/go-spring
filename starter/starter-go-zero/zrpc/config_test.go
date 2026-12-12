@@ -32,7 +32,6 @@ func TestConfigDefaults(t *testing.T) {
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.Driver).Equal("")
 	assert.String(t, c.Addr).Equal("127.0.0.1:8081")
 	assert.String(t, c.Name).Equal("go-zero")
 }
@@ -40,13 +39,11 @@ func TestConfigDefaults(t *testing.T) {
 // TestConfigOverrides binds every key to a non-default value.
 func TestConfigOverrides(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
-		"driver": "myDriver",
-		"addr":   "0.0.0.0:9000",
-		"name":   "greet-rpc",
+		"addr": "0.0.0.0:9000",
+		"name": "greet-rpc",
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.Driver).Equal("myDriver")
 	assert.String(t, c.Addr).Equal("0.0.0.0:9000")
 	assert.String(t, c.Name).Equal("greet-rpc")
 }
@@ -57,4 +54,13 @@ func TestConfigAddrRequired(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{}))
 	var c Config
 	assert.Error(t, conf.Bind(p, &c)).Matches("addr")
+}
+
+// TestRpcServerConf: only the name and listen address are mapped; every other
+// native field keeps its Go zero value.
+func TestRpcServerConf(t *testing.T) {
+	conf := Config{Addr: ":8081", Name: "greet"}.RpcServerConf()
+	assert.String(t, conf.Name).Equal("greet")
+	assert.String(t, conf.ListenOn).Equal(":8081")
+	assert.That(t, conf.Health).False()
 }

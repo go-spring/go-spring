@@ -14,37 +14,34 @@
  * limitations under the License.
  */
 
-// Package StarterGoZeroZRPC registers go-zero zrpc servers as Go-Spring starter beans. Each
-// "${spring.go-zero-zrpc.<name>}" entry becomes one [Server] bean exported as a
-// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
+// Package StarterGoZeroZRPC runs one go-zero zrpc server as a Go-Spring starter
+// bean. The application configures the address in ${spring.go-zero-zrpc},
+// contributes a [RegisterFunc] to register its services and, when it needs
+// native options, an [OptionsFunc] to shape the zrpc.RpcServerConf and the
+// grpc.ServerOptions.
 //
-// The starter mounts no route and registers no service: assembly is the
-// Driver's job. The bundled [DefaultDriver] is the standard assembly — a bare *zrpc.RpcServer built from [Config.RpcServerConf], with no register callback —
-// and an application customizes it by providing its own Driver bean:
-//
-//	type apiDriver struct {
-//		StarterGoZeroZRPC.DefaultDriver
-//	}
-//
-//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterGoZeroZRPC.Config) (*StarterGoZeroZRPC.Server, error) {
-//		// REPLACE: zrpc has no registration handle, so a serving server is
-//		// built here, with the register callback in hand.
-//		conf := c.RpcServerConf()
-//		svr := zrpc.MustNewServer(conf, func(s *grpc.Server) {
-//			pb.RegisterYourServiceServer(s, &YourServiceImpl{})
-//		})
-//		return StarterGoZeroZRPC.NewServer(c, svr), nil
-//	}
+// The starter registers no service: assembly is the application's job. It
+// binds only addr and name. Everything else the native RpcServerConf carries —
+// the etcd registry (Etcd), timeouts, auth, middlewares and the go-zero
+// tracing/metrics agents — is set by the [OptionsFunc], while TLS and other
+// gRPC options come back as grpc.ServerOption values:
 //
 //	func init() {
-//		gs.Provide(func() StarterGoZeroZRPC.Driver { return apiDriver{} }).Name("apiDriver")
+//		gs.Provide(func(provider *GreetProvider) StarterGoZeroZRPC.RegisterFunc {
+//			return func(s *grpc.Server) error {
+//				greet.RegisterGreetServer(s, provider)
+//				return nil
+//			}
+//		})
+//		gs.Provide(func() StarterGoZeroZRPC.OptionsFunc {
+//			return func(c StarterGoZeroZRPC.Config, conf *zrpc.RpcServerConf) ([]grpc.ServerOption, error) {
+//				conf.Etcd = discov.EtcdConf{Hosts: []string{"127.0.0.1:2379"}, Key: "greet.rpc"}
+//				return []grpc.ServerOption{grpc.Creds(creds)}, nil
+//			}
+//		})
 //	}
 //
-// with spring.go-zero-zrpc.<name>.driver=<bean-name> selecting it for that instance.
-//
-// The starter binds only driver, addr and name. Everything else the native
-// RpcServerConf carries — the etcd registry (Etcd), timeouts, auth,
-// middlewares and the go-zero tracing/metrics agents — is set in the Driver.
+// Without a [RegisterFunc] bean the starter creates no server.
 //
 // Do not add middleware or policy here: recovery, tracing, metrics, access
 // logs, health and governance belong to the application that means them.

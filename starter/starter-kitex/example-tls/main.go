@@ -15,7 +15,7 @@
  */
 
 // Command example-tls serves a standard thrift Kitex service over TLS. The
-// TLS side lives entirely in the Driver: the server wraps its listener with
+// TLS side lives entirely in the OptionsFunc: it wraps a listener with
 // tls.NewListener and switches to the gonet transport, and the client supplies
 // a TLS-dialing remote.Dialer with the same transport. No starter key and no
 // new dependency is involved; the certificates are generated at startup.
@@ -51,7 +51,30 @@ import (
 const addr = "127.0.0.1:8891"
 
 func init() {
-	gs.Provide(func() StarterKitex.Driver { return tlsDriver{} }).Name("kitexTLSDriver").Caller(1)
+	gs.Provide(func() StarterKitex.OptionsFunc {
+		return func(c StarterKitex.Config) ([]server.Option, error) {
+			cert, err := tls.LoadX509KeyPair(filepath.Join(certDir, "server.crt"), filepath.Join(certDir, "server.key"))
+			if err != nil {
+				return nil, fmt.Errorf("load server certificate: %w", err)
+			}
+			ln, err := net.Listen("tcp", c.Addr)
+			if err != nil {
+				return nil, fmt.Errorf("listen on %s: %w", c.Addr, err)
+			}
+			return []server.Option{
+				server.WithTransServerFactory(gonet.NewTransServerFactory()),
+				server.WithTransHandlerFactory(gonet.NewSvrTransHandlerFactory()),
+				server.WithListener(tls.NewListener(ln, &tls.Config{
+					Certificates: []tls.Certificate{cert},
+				})),
+			}, nil
+		}
+	}).Caller(1)
+	gs.Provide(func() StarterKitex.RegisterFunc {
+		return func(s server.Server) error {
+			return echoservice.RegisterService(s, &EchoServiceImpl{})
+		}
+	}).Caller(1)
 }
 
 // EchoServiceImpl implements the thrift-generated EchoService.
@@ -84,42 +107,6 @@ func (c *tlsConn) Reader() *bufiox.DefaultReader { return c.r }
 
 // Writer implements the writer side gonet's transport extension asserts for.
 func (c *tlsConn) Writer() *bufiox.DefaultWriter { return c.w }
-
-// tlsDriver is the REPLACE shape. TLS needs a listener the driver owns, so the
-// driver creates it, wraps it in tls.NewListener and tells Kitex to use the
-// gonet transport: the default netpoll transport converts the listener with
-// netpoll.ConvertListener, which does not carry a TLS listener's handshake.
-type tlsDriver struct{}
-
-// CreateServer builds the "tls" instance.
-func (tlsDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
-	cert, err := tls.LoadX509KeyPair(filepath.Join(certDir, "server.crt"), filepath.Join(certDir, "server.key"))
-	if err != nil {
-		return nil, fmt.Errorf("load server certificate: %w", err)
-	}
-	ln, err := net.Listen("tcp", c.Addr)
-	if err != nil {
-		return nil, fmt.Errorf("listen on %s: %w", c.Addr, err)
-	}
-	opts, err := c.ServerOptions()
-	if err != nil {
-		_ = ln.Close()
-		return nil, err
-	}
-	opts = append(opts,
-		server.WithTransServerFactory(gonet.NewTransServerFactory()),
-		server.WithTransHandlerFactory(gonet.NewSvrTransHandlerFactory()),
-		server.WithListener(tls.NewListener(ln, &tls.Config{
-			Certificates: []tls.Certificate{cert},
-		})),
-	)
-	svr := server.NewServer(opts...)
-	if err := echoservice.RegisterService(svr, &EchoServiceImpl{}); err != nil {
-		_ = ln.Close()
-		return nil, err
-	}
-	return StarterKitex.NewServer(c, svr), nil
-}
 
 func main() {
 	if err := writeCerts(); err != nil {

@@ -5,11 +5,6 @@
       "minLength": 1,
       "type": "string"
     },
-    "driver": {
-      "default": "",
-      "description": "Driver names the [Driver] bean that assembles this instance, selected by bean name. Empty means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own (then name the one to use). Naming a bean that does not exist fails construction.",
-      "type": "string"
-    },
     "name": {
       "default": "go-zero",
       "type": "string"

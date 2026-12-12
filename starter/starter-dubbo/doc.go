@@ -14,39 +14,63 @@
  * limitations under the License.
  */
 
-// Package StarterDubbo registers dubbo servers as Go-Spring starter beans. Each
-// "${spring.dubbo.<name>}" entry becomes one [Server] bean exported as a
-// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
+// Package StarterDubbo registers dubbo-go servers as Go-Spring starter beans,
+// following dubbo-go's own model: ONE process-level instance and MANY servers,
+// with exactly one configuration path.
 //
-// The starter registers no service and installs no interceptor or middleware:
-// assembly is the Driver's job. The bundled [DefaultDriver] is the standard
-// assembly — a dubbo-go instance named by [Config.Name] with one protocol bound to Addr, and its server — and an application customizes it by providing its own
-// Driver bean:
+// # Configuration
 //
-//	type apiDriver struct {
-//		StarterDubbo.DefaultDriver
-//	}
+// "${spring.dubbo.global}" names the application and optionally points at a
+// native dubbogo.yaml:
 //
-//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterDubbo.Config) (*StarterDubbo.Server, error) {
-//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-//		if err != nil {
-//			return nil, err
+//	spring.dubbo.global.name=greeter
+//	spring.dubbo.global.config-file=conf/dubbogo.yaml
+//
+// The file's dubbo: block is unmarshaled straight into dubbo-go's
+// InstanceOptions — no field-by-field translation and no Go-Spring mirror — so
+// registries, config center, metadata report, metrics, otel tracing, TLS,
+// graceful shutdown, logger, provider/consumer defaults and protocol tuning are
+// configured exactly as dubbo-go documents them. There is no second, code-level
+// hook for these: the file is the one path.
+//
+// Each "${spring.dubbo.server.<name>}" entry becomes one [Server] bean, named
+// dubbo.<name>, built on the shared instance:
+//
+//	spring.dubbo.server.tri.addr=127.0.0.1:20000
+//	spring.dubbo.server.tri.protocol=tri     # default
+//	spring.dubbo.server.tri.register-func=triRegister
+//
+// The entry supplies the endpoint (addr) and the protocol id (the entry name);
+// the file's protocols:<kind> entry supplies the protocol configuration, so
+// triple keep-alive and message-size limits are configuration too.
+//
+// The starter registers no service and installs no interceptor or middleware.
+// The application provides a [RegisterFunc] bean, called once per server with
+// that server's name; the entry's ${register-func} key selects it by explicit
+// config (empty = the single RegisterFunc bean in the container). One bean can
+// serve every server when its function dispatches on the name:
+//
+//	gs.Provide(func(repo *Repo) StarterDubbo.RegisterFunc {
+//		return func(name string, s *server.Server) error {
+//			return greet.RegisterGreetServiceHandler(s, &GreetServiceImpl{repo: repo})
 //		}
-//		return svr, greet.RegisterGreetServiceHandler(svr.Dubbo(), &GreetProvider{})
-//	}
+//	})
 //
-//	func init() {
-//		gs.Provide(func() StarterDubbo.Driver { return apiDriver{} }).Name("dubboApiDriver")
-//	}
+// Consumers are not managed by the starter: an application bean that needs a
+// client injects the process-level *dubbo.Instance and calls NewClient on it,
+// which reuses the file's registries and consumer: defaults.
 //
-// with spring.dubbo.<name>.driver=<bean-name> selecting it for that instance.
+// # Limits worth knowing
 //
-// Do not add interceptors or policy here: recovery, tracing, metrics, access
-// logs, health and governance belong to the application that means them.
-//
-// Only one server can serve per process: dubbo-go keys service definitions in
-// process-global maps and exports its internal health and reflection services
-// without a per-instance discriminator, so a second served entry fails with
-// "service already defined". The starter still creates one bean per entry; the
-// process should configure one served entry.
+//   - At most one served server per protocol kind. dubbo-go exports its
+//     internal health and reflection services into process-global maps keyed by
+//     the protocol kind ("tri", "dubbo"), so a second served server on the same
+//     kind fails at startup with "service already defined". Servers on
+//     different kinds (tri + dubbo) serve side by side.
+//   - Provider/consumer config applies to the whole instance. Per-server
+//     differentiation is the protocol kind and the registered services; there
+//     is deliberately no per-server native option hook.
+//   - Graceful shutdown is dubbo-go's. NewServer installs dubbo-go's signal
+//     handler, which runs its own drain steps before exiting; configure it
+//     through the file's shutdown: block.
 package StarterDubbo

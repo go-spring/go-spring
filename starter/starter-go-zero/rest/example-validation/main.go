@@ -23,7 +23,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -61,10 +60,13 @@ func init() {
 		}
 	})
 
-	// The only Driver bean, so the entry may select it by name.
-	gs.Provide(func() StarterGoZeroREST.Driver {
-		return validationDriver{}
-	}).Name("validationDriver").Caller(1)
+	// The RegisterFunc mounts the example's routes.
+	gs.Provide(func() StarterGoZeroREST.RegisterFunc {
+		return func(s *rest.Server) error {
+			routes(s)
+			return nil
+		}
+	}).Caller(1)
 }
 
 // handlerCalls counts business-handler invocations. The self-test uses it to
@@ -97,20 +99,6 @@ func (r greetReq) Validate() error {
 		return fmt.Errorf("age must be between 0 and 150, got %d", r.Age)
 	}
 	return nil
-}
-
-// validationDriver adds the example's routes to the standard assembly.
-type validationDriver struct {
-	StarterGoZeroREST.DefaultDriver
-}
-
-func (d validationDriver) CreateServer(ctx context.Context, name string, c StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	routes(svr.REST())
-	return svr, nil
 }
 
 // routes owns the route table. /health is checked by the readiness loop and

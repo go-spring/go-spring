@@ -43,7 +43,7 @@ go-zero 没有结构体 tag 级别的校验 DSL（区别于 goframe 或 validato
 
 **4. 响应形状归应用。** handler 把解析和校验错误包进本地 `requestError`，交给
 `httpx.ErrorCtx`；进程级的 `httpx.SetErrorHandler` 把它渲染成 `{"code":400,"message":...}`，
-意外错误渲染成 500。starter 只绑定 `driver`、`addr`、`name`，这些都与它无关。
+意外错误渲染成 500。starter 只绑定 `addr`、`name`，这些都与它无关。
 
 **5. 边界值是闭区间。** `0` 和 `150` 被接受，`151` 被拒绝。
 
@@ -68,8 +68,8 @@ go-zero 没有结构体 tag 级别的校验 DSL（区别于 goframe 或 validato
 
 ## 布局
 
-- `main.go`：`Driver`、请求结构体、`Validate`、路由与自断言
-- `conf/app.properties`：一个 go-zero REST 条目，点名校验 `Driver`
+- `main.go`：`RegisterFunc`、请求结构体、`Validate`、路由与自断言
+- `conf/app.properties`：一个 `spring.go-zero-rest` 配置块
 
 ## 手动测试
 

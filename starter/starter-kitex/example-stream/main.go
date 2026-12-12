@@ -78,9 +78,18 @@ func countingClientStreamMW(next cep.StreamEndpoint) cep.StreamEndpoint {
 
 func init() {
 	gs.Provide(func() *NumbersServiceImpl { return &NumbersServiceImpl{} }).Name("numbersService")
-	gs.Provide(func(svc *NumbersServiceImpl) StarterKitex.Driver {
-		return streamDriver{svc: svc}
-	}).Name("kitexStreamDriver").Caller(1)
+	gs.Provide(func(svc *NumbersServiceImpl) StarterKitex.RegisterFunc {
+		return func(s server.Server) error {
+			return numbers.RegisterService(s, svc)
+		}
+	}).Caller(1)
+	gs.Provide(func() StarterKitex.OptionsFunc {
+		return func(StarterKitex.Config) ([]server.Option, error) {
+			return []server.Option{
+				server.WithStreamOptions(server.WithStreamMiddleware(countingServerStreamMW)),
+			}, nil
+		}
+	}).Caller(1)
 }
 
 // NumbersServiceImpl implements the Numbers service defined in stream.thrift.
@@ -136,29 +145,6 @@ func (s *NumbersServiceImpl) Talk(ctx context.Context, st nums.Numbers_TalkServe
 			return err
 		}
 	}
-}
-
-// streamDriver is the REPLACE shape: it starts from the configured options,
-// adds the stream middleware through server.WithStreamOptions, builds the
-// native server and registers the service on it.
-type streamDriver struct {
-	svc *NumbersServiceImpl
-}
-
-// CreateServer builds the streaming instance.
-func (d streamDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
-	opts, err := c.ServerOptions()
-	if err != nil {
-		return nil, err
-	}
-	opts = append(opts,
-		server.WithStreamOptions(server.WithStreamMiddleware(countingServerStreamMW)),
-	)
-	svr := server.NewServer(opts...)
-	if err := numbers.RegisterService(svr, d.svc); err != nil {
-		return nil, err
-	}
-	return StarterKitex.NewServer(c, svr), nil
 }
 
 func main() {

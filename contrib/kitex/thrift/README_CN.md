@@ -5,7 +5,8 @@
 一个 [Kitex](https://www.cloudwego.io/docs/kitex/) `EchoService` 示例:先用
 `kitex` 脚手架生成,再改造成 Go-Spring 的启动与配置方式 —— 由 `gs.Run()`
 驱动生命周期,starter 把 Kitex server 注册为 `gs.Server` bean,由应用的
-`Driver` 绑定 handler,监听地址取自 `conf/app.properties`,而不是写死在 `main()` 里。
+`RegisterFunc` 绑定 handler(`OptionsFunc` 接入 etcd 注册中心),监听地址取自
+`conf/app.properties`,而不是写死在 `main()` 里。
 
 采用 Kitex 默认的 TTHeader/Thrift 传输,并通过
 `github.com/kitex-contrib/registry-etcd` 接入 **etcd 注册中心**做真实的
@@ -14,10 +15,10 @@
 这才是真正的 Kitex 微服务形态,而非早期的无注册中心直连。
 
 这是一个**可运行示例**,并非可复用的 starter 模块。server 生命周期放在可复用的
-这是一个**可运行示例**,并非可复用的 starter 模块。server 生命周期放在可复用的
-[`starter-kitex`](../../../starter/starter-kitex) starter 里:它为每个配置的实例
-注册一个 `gs.Server` bean,本应用提供 `Driver` bean(`provider/handler.go`),
-在其 `CreateServer` 里绑定服务,并用 `server.WithRegistry` 原生接入 etcd 注册中心。
+[`starter-kitex`](../../../starter/starter-kitex) starter 里:它从 `${spring.kitex}`
+注册一个 `gs.Server` bean,本应用提供 `RegisterFunc` 绑定服务
+(`provider/handler.go`),并用 `OptionsFunc` 通过 `server.WithRegistry`
+原生接入 etcd 注册中心。
 
 ## 拓扑
 
@@ -43,10 +44,10 @@ contrib/kitex/thrift/
 ├── idl/echo/...          # Kitex 生成代码(请勿手改)
 ├── idl/kitex_info.yaml      # 重新生成用的元数据
 ├── idl/gen-code.sh          # 从 IDL 重新生成 idl/echo/
-├── provider/handler.go      # EchoServiceImpl;starter-kitex gs.Server 的 Driver bean,设置 etcd registry
+├── provider/handler.go      # EchoServiceImpl;starter-kitex gs.Server 的 RegisterFunc/OptionsFunc,设置 etcd registry
 ├── provider/main.go         # gs.Run(),长驻并注册到 etcd
 ├── consumer/main.go         # 通过 etcd 发现 provider,调用并断言后退出
-├── conf/app.properties      # provider 配置(${spring.kitex.api})
+├── conf/app.properties      # provider 配置(${spring.kitex})
 ├── docker-compose.yml       # 本地 etcd
 └── scripts/smoke-test.sh    # 冒烟脚本:起 etcd+provider,跑 consumer,自动清理
 ```
@@ -73,11 +74,11 @@ kitex -module go-spring.org/kitex/thrift -service echo idl/echo.thrift
 
 | 关注点   | Kitex 脚手架                            | Go-Spring 版本                                                                        |
 | -------- | --------------------------------------- | ------------------------------------------------------------------------------------- |
-| 启动     | `main()` 中 `svr.Run()` 阻塞            | starter 为每个实例注册一个 `gs.Server` bean,由 `gs.Run()` 驱动 Run/Stop               |
-| handler  | 手动 `new(EchoServiceImpl)`             | 应用自己的 `Driver` bean(`driver` 键),在 `CreateServer` 里注册服务                      |
-| 是否启用 | 总是开启                                | 每个 `spring.kitex.<name>` 条目一个 `gs.Server` bean(`driver`、`addr`)                |
-| 地址     | 写死的默认值                            | 取自 `conf/app.properties` 的 `${spring.kitex.api.addr}`                           |
-| 服务注册 | 无(直连)                              | 配了 `spring.kitex.provider.registry.etcd` 时由应用传入 `server.WithRegistry(etcd.NewEtcdRegistry(...))` |
+| 启动     | `main()` 中 `svr.Run()` 阻塞            | starter 注册一个 `gs.Server` bean,由 `gs.Run()` 驱动 Run/Stop                          |
+| handler  | 手动 `new(EchoServiceImpl)`             | 应用自己的 `RegisterFunc` bean,把服务注册到原生 server                                 |
+| 是否启用 | 总是开启                                | `spring.kitex` 一个 `gs.Server` bean,由 `RegisterFunc` 开关                            |
+| 地址     | 写死的默认值                            | 取自 `conf/app.properties` 的 `${spring.kitex.addr}`                                 |
+| 服务注册 | 无(直连)                              | 配了 `spring.kitex.provider.registry.etcd` 时由应用的 `OptionsFunc` 传入 `server.WithRegistry(etcd.NewEtcdRegistry(...))` |
 | 服务发现 | consumer `client.WithHostPorts(":8888")`| consumer `client.WithResolver(etcd.NewEtcdResolver(...))`,按服务名从 etcd 解析地址   |
 | 关停     | 进程自持                                | 由 Go-Spring 协调优雅关停(SIGTERM → `Stop()`,注销 etcd 注册)                       |
 
@@ -107,16 +108,16 @@ consumer 侧只提供 etcd 地址,不提供 provider 地址:它把 provider 注�
 # 关闭内置 HTTP server,provider 只暴露 Kitex 端点。
 spring.http.server.enabled=false
 
-# Kitex 监听地址,经 ${spring.kitex.api} 前缀读取。必填:server bean 以它为开关。
-spring.kitex.api.addr=:8888
+# Kitex 监听地址,从 ${spring.kitex} 前缀读取。必填:server bean 以它为开关。
+spring.kitex.addr=:8888
 
 # 注册到 etcd 的服务名,consumer 按同一名字解析。
-spring.kitex.api.name=echo
+spring.kitex.name=echo
 
 # 追加 server.WithCompatibleMiddlewareForUnary,thrift 代码生成的新建 server 里会带它。
-spring.kitex.api.compatible-unary-middleware=true
+spring.kitex.compatible-unary-middleware=true
 
-# etcd 注册中心地址,由 provider 自行读取并传给 Kitex 的 server.WithRegistry。
+# etcd 注册中心地址,由 provider 的 OptionsFunc 读取并传给 Kitex 的 server.WithRegistry。
 # 与 docker-compose.yml 一致。留空则为纯直连 server。
 spring.kitex.provider.registry.etcd=127.0.0.1:2379
 ```
@@ -125,7 +126,7 @@ spring.kitex.provider.registry.etcd=127.0.0.1:2379
 
 `starter-kitex` 不带 tracing、metrics,也不桥接 klog:它构建的是裸 server,
 本示例也不再配置三支柱(原有的 `spring.kitex.api.tracing.*` /
-`spring.kitex.api.metrics.*` 配置键已删除)。需要它们的应用在自己的 `Driver` 里,
+`spring.kitex.api.metrics.*` 配置键已删除)。需要它们的应用在自己的 `OptionsFunc` 里,
 在 `Config.ServerOptions()` 之上追加 kitex-contrib suite 的 `server.Option`,
 例如 `obs-opentelemetry` 的 `server.WithSuite(tracing.NewServerSuite(...))`。
 

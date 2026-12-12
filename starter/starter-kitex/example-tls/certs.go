@@ -31,7 +31,7 @@ import (
 	"time"
 )
 
-// certDir is where the certificates the driver and the client name are
+// certDir is where the certificates the server and the client name are
 // written. It is generated rather than committed, so the example never ships
 // a private key and never expires.
 const certDir = "certs"

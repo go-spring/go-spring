@@ -16,9 +16,10 @@
 
 // Command example is the go-zero/zrpc streaming example: one hand-written
 // grpc.ServiceDesc carrying a server-streaming method and a client-streaming
-// method, registered through a REPLACE Driver. The client uses
-// grpc.ClientConn.NewStream directly — no generated stubs — and the app
-// self-asserts the ordered replies and the clean end of both streams.
+// method, registered through the application's RegisterFunc; its OptionsFunc
+// tunes the native server. The client uses grpc.ClientConn.NewStream directly
+// — no generated stubs — and the app self-asserts the ordered replies and the
+// clean end of both streams.
 package main
 
 import (
@@ -39,25 +40,22 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterGoZeroZRPC.Driver { return streamDriver{} }).Name("streamDriver").Caller(1)
-}
-
-// streamDriver is the REPLACE shape: zrpc has no service-registration handle,
-// so a serving server is built here with the register callback in hand.
-type streamDriver struct{}
-
-func (streamDriver) CreateServer(_ context.Context, _ string, c StarterGoZeroZRPC.Config) (*StarterGoZeroZRPC.Server, error) {
-	conf := c.RpcServerConf()
-	// The starter binds only addr, name and driver. Health and Timeout are
-	// native settings the example adds; streaming itself needs no special
-	// field.
-	conf.Health = true
-	conf.Timeout = 2000
-
-	svr := zrpc.MustNewServer(conf, func(s *grpc.Server) {
-		s.RegisterService(&numbersServiceDesc, &numbersService{})
-	})
-	return StarterGoZeroZRPC.NewServer(c, svr), nil
+	// The starter binds only addr and name. Health and Timeout are native
+	// settings the OptionsFunc adds; streaming itself needs no special field.
+	gs.Provide(func() StarterGoZeroZRPC.OptionsFunc {
+		return func(_ StarterGoZeroZRPC.Config, conf *zrpc.RpcServerConf) ([]grpc.ServerOption, error) {
+			conf.Health = true
+			conf.Timeout = 2000
+			return nil, nil
+		}
+	}).Caller(1)
+	// The RegisterFunc registers the hand-written streaming service.
+	gs.Provide(func() StarterGoZeroZRPC.RegisterFunc {
+		return func(s *grpc.Server) error {
+			s.RegisterService(&numbersServiceDesc, &numbersService{})
+			return nil
+		}
+	}).Caller(1)
 }
 
 func main() {

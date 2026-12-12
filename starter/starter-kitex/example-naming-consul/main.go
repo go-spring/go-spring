@@ -14,17 +14,19 @@
  * limitations under the License.
  */
 
-// Command example-naming-consul serves one Kitex service from two instances
-// and calls it by name through Consul: the Driver registers each instance with
+// Command example-naming-consul serves one Kitex service and calls it by name
+// through Consul: the OptionsFunc registers the server with
 // server.WithRegistry, and the client resolves the service name with
-// client.WithResolver. No address is hard-coded on the caller side; the
-// resolver returns both instances and Kitex's load balancer spreads the calls
-// between them.
+// client.WithResolver. No address is hard-coded on the caller side.
 //
-// The app self-asserts, in order: both instances are registered and answer;
-// stopping one deregisters it through Kitex's Stop; the resolver then returns
-// one instance and only the surviving one answers. It exits non-zero on the
-// first failed assertion.
+// One process holds one Kitex server, so this example proves registration,
+// resolution by name and deregistration — not load balancing. Multi-instance
+// load balancing needs several processes; see the README's Limits.
+//
+// The app self-asserts, in order: the service is registered and answers by
+// name; stopping the native server deregisters it through Kitex's Stop, so the
+// resolver lists no instance and calls stop succeeding. It exits non-zero on
+// the first failed assertion.
 //
 // CONSUL_ADDR (default 127.0.0.1:8500) points at the Consul HTTP API. The
 // smoke test starts Consul and sets it.
@@ -36,8 +38,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
-	"sync"
 	"time"
 
 	"github.com/cloudwego/kitex/client"
@@ -50,13 +50,30 @@ import (
 	"go-spring.org/starter-kitex/example-naming-consul/kitex_gen/echo/echoservice"
 )
 
-// serviceName is the one name both instances register under and the client
-// resolves. It is deliberately unrelated to the config entry names "a"/"b":
-// those name the processes' instances, this names the service.
+// serviceName is the name the server registers under and the client resolves.
 const serviceName = "echo-service"
 
+// native is the server the RegisterFunc was handed. The self-test stops it
+// directly to observe deregistration; the container still owns the starter's
+// lifecycle and will call its one-shot Stop at shutdown.
+var native server.Server
+
 func init() {
-	gs.Provide(func() StarterKitex.Driver { return registryDriver{} }).Name("kitexRegistryDriver").Caller(1)
+	gs.Provide(func() StarterKitex.OptionsFunc {
+		return func(StarterKitex.Config) ([]server.Option, error) {
+			r, err := consul.NewConsulRegister(consulAddr())
+			if err != nil {
+				return nil, err
+			}
+			return []server.Option{server.WithRegistry(r)}, nil
+		}
+	}).Caller(1)
+	gs.Provide(func() StarterKitex.RegisterFunc {
+		return func(s server.Server) error {
+			native = s
+			return echoservice.RegisterService(s, &EchoServiceImpl{})
+		}
+	}).Caller(1)
 }
 
 // consulAddr returns the Consul HTTP API address. The default matches the
@@ -68,77 +85,20 @@ func consulAddr() string {
 	return "127.0.0.1:8500"
 }
 
-// EchoServiceImpl implements the thrift-generated EchoService. Every instance
-// carries its config entry name, so the caller can tell which one answered.
-type EchoServiceImpl struct {
-	instance string
-}
+// EchoServiceImpl implements the thrift-generated EchoService.
+type EchoServiceImpl struct{}
 
-// Echo returns "Hello, <message> from <instance>".
+// Echo returns a greeting for the request message.
 func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*echo.EchoResponse, error) {
-	return &echo.EchoResponse{Message: fmt.Sprintf("Hello, %s from %s", req.Message, s.instance)}, nil
-}
-
-// registeredServer is one assembled instance: the config entry name the
-// self-test uses to pick it, and the server it hands to the container.
-type registeredServer struct {
-	instance string
-	srv      *StarterKitex.Server
-}
-
-// registeredServers records every server the Driver assembled, so the
-// self-test can stop one instance to observe deregistration. The container
-// still owns the lifecycle; this is read-only wiring metadata.
-var (
-	serversMu sync.Mutex
-	servers   []registeredServer
-)
-
-func recordServer(instance string, s *StarterKitex.Server) {
-	serversMu.Lock()
-	servers = append(servers, registeredServer{instance: instance, srv: s})
-	serversMu.Unlock()
-}
-
-func snapshotServers() []registeredServer {
-	serversMu.Lock()
-	defer serversMu.Unlock()
-	return append([]registeredServer(nil), servers...)
-}
-
-// registryDriver is the REPLACE shape: it starts from Config.ServerOptions,
-// adds a Consul registry and the service, and returns the assembled server.
-// The registry registers when Kitex's Run starts serving and deregisters when
-// Stop runs, both driven by the starter's lifecycle.
-type registryDriver struct{}
-
-// CreateServer builds one instance and registers it under serviceName. name is
-// the config entry name ("a" or "b"), which travels in every response.
-func (registryDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
-	r, err := consul.NewConsulRegister(consulAddr())
-	if err != nil {
-		return nil, err
-	}
-	opts, err := c.ServerOptions()
-	if err != nil {
-		return nil, err
-	}
-	opts = append(opts, server.WithRegistry(r))
-	svr := server.NewServer(opts...)
-	if err := echoservice.RegisterService(svr, &EchoServiceImpl{instance: name}); err != nil {
-		return nil, err
-	}
-	s := StarterKitex.NewServer(c, svr)
-	recordServer(name, s)
-	return s, nil
+	return &echo.EchoResponse{Message: "Hello, " + req.Message}, nil
 }
 
 func main() {
-	gs.RunSmoke(runTest, "Two instances listen on :8891 and :8892; follow the README commands in another terminal.")
+	gs.RunSmoke(runTest, "The server listens on :8891 and registers as "+serviceName+"; follow the README commands in another terminal.")
 }
 
-// runTest asserts registration, load balancing and deregistration against the
-// real Consul started by check.sh.
+// runTest asserts registration, resolution by name and deregistration against
+// the real Consul started by check.sh.
 func runTest() {
 	ctx := context.Background()
 	resolver, err := consul.NewConsulResolver(consulAddr())
@@ -146,78 +106,68 @@ func runTest() {
 		fail("create consul resolver: %v", err)
 	}
 
-	// Both registrations happen ~1s after the servers start serving; poll the
+	// Registration happens ~1s after the server starts serving; poll the
 	// resolver directly (it queries Consul, unlike the client's cached view).
-	addrs := waitInstances(ctx, resolver, 2)
-	fmt.Println("registered instances:", strings.Join(addrs, ", "))
+	waitInstances(ctx, resolver, 1)
+	fmt.Println("registered service:", serviceName)
 
 	cli, err := echoservice.NewClient(serviceName, client.WithResolver(resolver))
 	if err != nil {
 		fail("create client: %v", err)
 	}
 
-	// ---- both instances answer: the resolver returns two, the balancer spreads ----
-	seen := map[string]int{}
+	// ---- the service answers by name ----
 	deadline := time.Now().Add(30 * time.Second)
-	for len(seen) < 2 {
-		inst, err := call(ctx, cli)
-		if err != nil {
-			if time.Now().After(deadline) {
-				fail("call by name: %v (answered: %v)", err, seen)
+	for {
+		rsp, err := call(ctx, cli)
+		if err == nil {
+			if want := "Hello, Go-Spring"; rsp != want {
+				fail("call by name: got %q want %q", rsp, want)
 			}
-			time.Sleep(100 * time.Millisecond)
-			continue
+			fmt.Println("call by name succeeded:", rsp)
+			break
 		}
-		seen[inst]++
-		// Give the balancer a few rounds to visit both instances even when it
-		// happens to pick the same one first.
 		if time.Now().After(deadline) {
-			fail("load balancing: want both instances to answer, got %v", seen)
+			fail("call by name: %v", err)
 		}
+		time.Sleep(100 * time.Millisecond)
 	}
-	fmt.Printf("both instances answered: a=%d b=%d\n", seen["a"], seen["b"])
 
-	// ---- stop instance b: Kitex's Stop deregisters it ----
-	stopInstance("b")
+	// ---- stop the native server: Kitex's Stop deregisters it ----
+	if err := native.Stop(); err != nil {
+		fail("stop server: %v", err)
+	}
 
 	// The resolver reads Consul directly, so it shows the deregistration as
 	// soon as Stop returned (the client's own cache refreshes within ~5s).
-	addrs = waitInstances(ctx, resolver, 1)
-	fmt.Println("instances after stopping b:", strings.Join(addrs, ", "))
+	waitInstances(ctx, resolver, 0)
+	fmt.Println("deregistered service:", serviceName)
 
-	// ---- only the surviving instance answers ----
+	// ---- calls stop succeeding ----
 	deadline = time.Now().Add(20 * time.Second)
-	ok := 0
-	for ok < 5 {
-		inst, err := call(ctx, cli)
-		if err == nil {
-			if inst != "a" {
-				fail("after stopping b, instance %q answered", inst)
-			}
-			ok++
-			continue
+	for {
+		if _, err := call(ctx, cli); err != nil {
+			fmt.Println("after deregistration: calls no longer succeed")
+			return
 		}
 		if time.Now().After(deadline) {
-			fail("after stopping b, no call succeeded: %v", err)
+			fail("after deregistration, calls still succeed")
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	fmt.Println("after stopping b: only a answered, 5/5 calls")
 }
 
 // waitInstances polls the resolver until it lists want instances. The resolver
 // reads Consul on every call, so this observes registration and deregistration
 // without the client's cache in the way.
-func waitInstances(ctx context.Context, resolver discovery.Resolver, want int) []string {
+func waitInstances(ctx context.Context, resolver discovery.Resolver, want int) {
 	deadline := time.Now().Add(30 * time.Second)
 	for {
 		result, err := resolver.Resolve(ctx, serviceName)
-		if err == nil && len(result.Instances) == want {
-			addrs := make([]string, 0, len(result.Instances))
-			for _, inst := range result.Instances {
-				addrs = append(addrs, inst.Address().String())
-			}
-			return addrs
+		// An empty service is reported as an error ("no service found"), so
+		// judge the instance count, not err, when want is zero.
+		if len(result.Instances) == want {
+			return
 		}
 		if time.Now().After(deadline) {
 			fail("resolver: want %d instance(s), got %d (last error: %v)", want, len(result.Instances), err)
@@ -226,33 +176,12 @@ func waitInstances(ctx context.Context, resolver discovery.Resolver, want int) [
 	}
 }
 
-// stopInstance stops the named instance through Kitex's own Stop. It calls the
-// native server, not StarterKitex.Server.Stop: the container owns that one and
-// will call it on shutdown, and the starter's Stop is one-shot.
-func stopInstance(name string) {
-	for _, r := range snapshotServers() {
-		if r.instance != name {
-			continue
-		}
-		if err := r.srv.Kitex().Stop(); err != nil {
-			fail("stop instance %s: %v", name, err)
-		}
-		return
-	}
-	fail("instance %s not found", name)
-}
-
 func call(ctx context.Context, cli echoservice.Client) (string, error) {
 	resp, err := cli.Echo(ctx, &echo.EchoRequest{Message: "Go-Spring"})
 	if err != nil {
 		return "", err
 	}
-	// "Hello, Go-Spring from a"
-	_, inst, ok := strings.Cut(resp.Message, " from ")
-	if !ok {
-		return "", fmt.Errorf("unexpected response %q", resp.Message)
-	}
-	return inst, nil
+	return resp.Message, nil
 }
 
 func fail(format string, args ...any) {

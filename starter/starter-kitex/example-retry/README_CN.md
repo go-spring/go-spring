@@ -51,8 +51,8 @@ Kitex 无法替你判断。
 
 - `idl/echo.thrift`：服务定义
 - `kitex_gen/`：生成的桩代码
-- `main.go`：handler、重试策略与自测
-- `conf/app.properties`：实例的 addr、name 与 driver
+- `main.go`：handler、重试策略、扩展函数与自测
+- `conf/app.properties`：server 的 addr 与 name
 
 ## 手动测试
 

@@ -1,16 +1,15 @@
 # starter-dubbo Example
 
-一个配置好的 dubbo server，由 `driver` 键指定的 `Driver` bean 装配。starter 不注册服务，所以由 driver
-注册示例的服务。示例不依赖注册中心：冒烟客户端直接直连 `127.0.0.1:20000`。
+一个进程级 dubbo instance 和一个 server。instance 的原生配置（应用名与 module）来自
+`conf/dubbogo.yaml`；starter 不注册服务，所以由 `RegisterFunc` 注册示例的服务。示例不依赖注册中心：
+冒烟客户端直接直连 `127.0.0.1:20000`。
 
 ## 功能
 
-- **ADD 形状的 Driver**：`alphaDriver` 嵌入 `StarterDubbo.DefaultDriver`，在 `Server.Dubbo()` 上注册生成的
-  `greet.GreetServiceHandler`，由 `spring.dubbo.alpha.driver=dubboAlphaDriver` 选中
-- **Driver 注入 bean**：`alphaDriver` 构造时注入 `GreetingWord` bean，处理器用这个 bean 的词打招呼——响应
-  本身证明了装配期注入生效
-- **REPLACE 形状的 Driver**：`betaDriver` 调用 `Config.InstanceOptions`，追加原生 `dubbo.WithModule(...)`
-  option，构建 instance 及其 server 后注册。示例会装配它但不启动服务（见下方边界）
+- **RegisterFunc**：`StarterDubbo.RegisterFunc` bean 在被交给它的 server 上注册生成的
+  `greet.GreetServiceHandler`；`name` 是 server 条目名
+- **RegisterFunc 注入 bean**：该 bean 构造时注入 `GreetingWord`，处理器用这个 bean 的词打招呼——响应本身
+  证明了装配期注入生效
 - **Triple 服务**：客户端通过 `tri` 协议调用 `Greet` 并校验响应
 - **业务错误**：处理器返回普通 error，调用方收到 Triple 业务错误（`triple_protocol.CodeBizError`，码 17），
   且保留处理器的错误消息
@@ -20,12 +19,11 @@
   `FromIncomingContext` 读出并在响应里回显
 - **协议 group**：服务端用 `server.WithGroup` 以 group `alpha` 注册，客户端用 `client.WithGroup` 选择
 
-## 边界：一个进程只能有一个真正服务的 server
+## 边界：同一协议种类只能有一个真正服务的 server
 
-dubbo-go 把导出的服务定义放在进程级全局 map 里，内部 health 与 reflection 服务又由每个 server 无条件导出、
-没有按实例区分的 key。同一进程里第二个提供服务的 `${spring.dubbo.*}` 条目会在启动时报
-`service already defined`，所以本示例只服务一个实例。REPLACE driver 在 `runTest` 里被构建以展示其装配
-路径，但不启动第二个 server。starter 本身仍按条目创建 bean。
+dubbo-go 把导出的服务定义放在按协议种类索引的进程级全局 map 里，内部 health 与 reflection 服务又由每个
+server 无条件导出、没有按 server 区分的 key。同一进程里第二个同种类 server 会在启动时报
+`service already defined`；不同种类（`tri` + `dubbo`）可以并存。本示例只服务一个 `tri` server。
 
 ## 配置
 
@@ -34,9 +32,17 @@ dubbo-go 把导出的服务定义放在进程级全局 map 里，内部 health �
 ```properties
 spring.http.server.enabled=false
 
-spring.dubbo.alpha.driver=dubboAlphaDriver
-spring.dubbo.alpha.addr=127.0.0.1:20000
-spring.dubbo.alpha.name=greeter-alpha
+spring.dubbo.global.config-file=conf/dubbogo.yaml
+spring.dubbo.server.alpha.addr=127.0.0.1:20000
+```
+
+`conf/dubbogo.yaml`：
+
+```yaml
+dubbo:
+  application:
+    name: greeter-alpha
+    module: example-basic
 ```
 
 ## 手动测试

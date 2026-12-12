@@ -1,0 +1,14 @@
+# Native dubbo-go configuration. spring.dubbo.global.config-file hands this
+# dubbo: block straight to the process-level instance, so TLS is configured
+# with dubbo-go's own tls_config keys.
+#
+# The server's ca-cert-file is the CA that signed client certificates: setting
+# it turns on mutual TLS.
+dubbo:
+  application:
+    name: greeter-tls
+  tls_config:
+    ca-cert-file: certs/ca.crt
+    tls-cert-file: certs/server.crt
+    tls-key-file: certs/server.key
+    tls-server-name: localhost

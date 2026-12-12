@@ -16,11 +16,14 @@ that brings up just the discovery center. Run any one in isolation.
 
 | Backend | Example | Framework | Discovery driver | Default addr | Notes |
 | --- | --- | --- | --- | --- | --- |
-| **etcd** | [`etcd/`](etcd) | dubbo-go (Triple) | `etcdv3` | `127.0.0.1:2379` | Raft-backed KV; the de-facto default for cloud-native Go services. |
-| **Nacos** | [`nacos/`](nacos) | dubbo-go (Triple) | `nacos` | `127.0.0.1:8848` | Registry + config center; built-in console at `:8848/nacos`. |
-| **ZooKeeper** | [`zookeeper/`](zookeeper) | dubbo-go (Triple) | `zookeeper` | `127.0.0.1:2181` | The classic Dubbo registry; battle-tested, ZAB-consistent. |
-| **Polaris** | [`polaris/`](polaris) | dubbo-go (Triple) | `polaris` | `127.0.0.1:8091` | Tencent's service-governance platform (discovery + routing + circuit-breaking). |
 | **Consul** | [`consul/`](consul) | Kitex (protobuf) | `registry-consul` | `127.0.0.1:8500` | HashiCorp; DNS/HTTP discovery with active TCP health checks. |
+
+The dubbo-go discovery examples (etcd, Nacos, ZooKeeper, Polaris) now live with
+the starter they demonstrate:
+[`starter/starter-dubbo/example-discovery-*`](../../starter/starter-dubbo/) and
+[`example-discovery-zookeeper`](../../starter/starter-dubbo/example-discovery-zookeeper).
+Consul stays here because dubbo-go has no Consul registry extension and it is
+demonstrated through Kitex.
 
 ## How discovery centers pair with frameworks
 
@@ -29,8 +32,8 @@ framework plugs into it.
 
 - **dubbo-go** ships first-class registry extensions for etcd, Nacos, ZooKeeper
   and Polaris (and more). Swapping discovery centers is **config-only**: change
-  `spring.dubbo.registries.<id>.protocol` and `.address` — the application code
-  is byte-for-byte identical across the four dubbo-go examples here. That is why
+  the `registries:` block of the native `dubbogo.yaml` — the application code is
+  byte-for-byte identical across the four `starter-dubbo` discovery examples, so
   they make the best side-by-side comparison of discovery centers.
 - **Kitex** discovers through pluggable `kitex-contrib` resolvers/registrars.
   dubbo-go has no Consul extension, so Consul is demonstrated with Kitex via

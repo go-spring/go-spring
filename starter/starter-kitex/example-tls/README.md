@@ -1,23 +1,29 @@
 # starter-kitex TLS Example
 
-A standard thrift Kitex service served over TLS. The TLS side lives entirely in the `Driver`: the
-server wraps its listener with `tls.NewListener` and switches to the gonet transport, and the client
-supplies a TLS-dialing `remote.Dialer` with the same transport. No starter key changes, no registry,
-no docker. The certificates are generated at startup, so nothing secret is committed.
+A standard thrift Kitex service served over TLS. The TLS side lives entirely in the `OptionsFunc`:
+it wraps a listener with `tls.NewListener`, switches to the gonet transport and hands the options to
+the starter; the client supplies a TLS-dialing `remote.Dialer` with the same transport. No starter
+key changes, no registry, no docker. The certificates are generated at startup, so nothing secret is
+committed.
 
 [English](README.md) | [中文](README_CN.md)
 
 ## What it teaches
 
-**1. TLS is a Driver concern, not a starter key.** The driver owns the listener, so it owns TLS:
+**1. TLS is an `OptionsFunc` concern, not a starter key.** The function owns the listener, so it
+owns TLS:
 
 ```go
-ln, _ := net.Listen("tcp", c.Addr)
-opts = append(opts,
-    server.WithTransServerFactory(gonet.NewTransServerFactory()),
-    server.WithTransHandlerFactory(gonet.NewSvrTransHandlerFactory()),
-    server.WithListener(tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{cert}})),
-)
+gs.Provide(func() StarterKitex.OptionsFunc {
+    return func(c StarterKitex.Config) ([]server.Option, error) {
+        ln, _ := net.Listen("tcp", c.Addr)
+        return []server.Option{
+            server.WithTransServerFactory(gonet.NewTransServerFactory()),
+            server.WithTransHandlerFactory(gonet.NewSvrTransHandlerFactory()),
+            server.WithListener(tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{cert}})),
+        }, nil
+    }
+})
 ```
 
 **2. The transport has to be gonet.** Kitex's default netpoll server converts the listener it is
@@ -60,8 +66,8 @@ bytes as a ClientHello, so it closes the connection; the client call fails inste
 - `idl/echo.thrift`: the service
 - `kitex_gen/`: the generated stubs
 - `certs.go`: the certificate authority and the server pair
-- `main.go`: the driver, the handler and the self-test
-- `conf/app.properties`: the instance's addr, name and driver
+- `main.go`: the extension functions, the handler and the self-test
+- `conf/app.properties`: the server's addr and name
 
 ## Manual Testing
 

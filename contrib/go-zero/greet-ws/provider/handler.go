@@ -31,32 +31,20 @@ import (
 
 func init() {
 	gs.Provide(&GreetLogic{})
-	// starter-go-zero/rest registers one server bean per ${spring.go-zero-rest.<name>}
-	// entry and no route: this package provides the Driver that assembles the
-	// "api" instance. The Driver is a bean, so it injects the logic itself.
-	gs.Provide(func(l *GreetLogic) StarterGoZeroREST.Driver { return providerDriver{l: l} }).Name("providerDriver").Caller(1)
-}
-
-// providerDriver adds the example's routes to the standard assembly.
-type providerDriver struct {
-	StarterGoZeroREST.DefaultDriver
-	l *GreetLogic
-}
-
-func (d providerDriver) CreateServer(ctx context.Context, name string, c StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	server := svr.REST()
-	server.AddRoutes([]rest.Route{
-		{
-			Method:  http.MethodGet,
-			Path:    "/greet",
-			Handler: greetWSHandler(d.l),
-		},
-	})
-	return svr, nil
+	// starter-go-zero/rest registers no route: this package provides the
+	// RegisterFunc that mounts them. It is a bean, so it injects the logic.
+	gs.Provide(func(l *GreetLogic) StarterGoZeroREST.RegisterFunc {
+		return func(s *rest.Server) error {
+			s.AddRoutes([]rest.Route{
+				{
+					Method:  http.MethodGet,
+					Path:    "/greet",
+					Handler: greetWSHandler(l),
+				},
+			})
+			return nil
+		}
+	}).Caller(1)
 }
 
 // GreetLogic implements the Greet operation. It is stateless in this example

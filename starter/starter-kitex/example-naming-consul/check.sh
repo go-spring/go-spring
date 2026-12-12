@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
 # Smoke test for starter-kitex example-naming-consul. Starts Consul, then runs
-# the example, which registers two instances, calls the service by name and
-# asserts both answer, then stops one and asserts it is deregistered and no
-# longer answers. Needs docker; skipped gracefully without it.
+# the example, which registers one instance, calls the service by name, and
+# then stops the native server and asserts it is deregistered and calls no
+# longer succeed. Needs docker; skipped gracefully without it.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"

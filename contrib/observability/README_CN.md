@@ -3,7 +3,7 @@
 [English](README.md) | [中文](README_CN.md)
 
 **一个应用,多种可观测后端。** 本示例用**同一个、零改动**的 dubbo-go **Triple**
-服务(与 [`../dubbo-go/triple`](../dubbo-go/triple) 是同一个 `GreetService`),
+服务(与 [`../../starter/starter-dubbo/example-observability-stack`](../../starter/starter-dubbo/example-observability-stack) 是同一个 `GreetService`),
 接到多套可互换的 **MTL**(Metrics / Traces / Logs)后端上,让你并排对比主流的
 可观测组合方案。
 
@@ -77,7 +77,7 @@ traces 这条轴的成熟选项比四套栈展示的更多。若要自建、开�
 ```
 contrib/observability/
 ├── idl/                       # 共享 Triple IDL + 生成的桩(*.go 请勿手改)
-├── provider/                  # GreetService provider(形状同 dubbo-go/triple):metrics :9090,OTLP → :4317
+├── provider/                  # GreetService provider(形状同 starter/starter-dubbo/example-observability-stack):metrics :9090,OTLP → :4317
 │   └── conf/app.properties    # 监听地址 + JSON 日志 → ../logs(metrics/tracing 是代码里的 option)
 ├── consumer/                  # 自建 dubbo-go client(metrics :9091,OTLP → :4317),经 etcd 发现、调用、断言、退出
 │   └── conf/app.properties    # 关闭 HTTP server + JSON 日志 → ../logs(metrics/tracing 是代码里的 option)
@@ -152,7 +152,7 @@ Sent 21 greetings (1 canonical + 20 batch)
 ## 应用为何零改动
 
 provider/consumer 用 dubbo-go 原生的 `dubbo.WithMetrics` / `dubbo.WithTracing`
-instance option 打开可观测(provider 在自己 Driver 的 `CreateServer` 里追加,consumer 在
+instance option 打开可观测(provider 在自己的 `dubbogo.yaml` 里配置,consumer 在
 `NewConsumer` 里;provider `:9090`、consumer `:9091`);只有日志文件来自 `conf/app.properties`:
 
 ```go

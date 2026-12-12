@@ -17,6 +17,7 @@ package StarterKitex
 
 import (
 	"context"
+	"errors"
 	"net"
 	"testing"
 	"time"
@@ -41,6 +42,12 @@ func (firedSignal) TriggerAndWait() <-chan struct{} {
 
 var _ gs.ReadySignal = firedSignal{}
 
+// noopOptions is an OptionsFunc that adds nothing.
+func noopOptions(Config) ([]server.Option, error) { return nil, nil }
+
+// noopRegister is a RegisterFunc that registers nothing.
+func noopRegister(server.Server) error { return nil }
+
 // freeAddr grabs an ephemeral port the server can bind.
 func freeAddr(t *testing.T) string {
 	t.Helper()
@@ -53,8 +60,56 @@ func freeAddr(t *testing.T) string {
 
 // TestNewServerBadAddr: an unresolvable Addr fails at construction.
 func TestNewServerBadAddr(t *testing.T) {
-	_, err := DefaultDriver{}.CreateServer(context.Background(), "api", Config{Addr: "bad addr"})
+	_, err := NewServer(Config{Addr: "bad addr"}, noopOptions, noopRegister)
 	assert.Error(t, err).Matches("kitex: resolve addr")
+}
+
+// TestNewServerOptionsError: an error from the OptionsFunc fails construction.
+func TestNewServerOptionsError(t *testing.T) {
+	_, err := NewServer(
+		Config{Addr: "127.0.0.1:0"},
+		func(Config) ([]server.Option, error) { return nil, errors.New("boom") },
+		noopRegister,
+	)
+	assert.Error(t, err).Matches("kitex: build server options")
+}
+
+// TestNewServerRegisterError: an error from the RegisterFunc fails construction.
+func TestNewServerRegisterError(t *testing.T) {
+	_, err := NewServer(
+		Config{Addr: "127.0.0.1:0"},
+		noopOptions,
+		func(server.Server) error { return errors.New("boom") },
+	)
+	assert.Error(t, err).Matches("failed to register services on the kitex server")
+}
+
+// TestServerBeanRequiresRegisterFunc: without a RegisterFunc the starter
+// contributes no server bean, so an unconfigured addr is not an error.
+func TestServerBeanRequiresRegisterFunc(t *testing.T) {
+	err := gs.Configure(func(gs.App) {}).Validate()
+	assert.That(t, err).Nil()
+}
+
+// TestServerBeanWithRegisterFunc: a RegisterFunc switches the server bean on,
+// which means the required addr is bound and its absence fails validation.
+func TestServerBeanWithRegisterFunc(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Provide(func() RegisterFunc { return noopRegister })
+	}).Validate()
+	assert.Error(t, err).Matches("addr")
+}
+
+// TestCustomOptionsReplaceDefault: the application's OptionsFunc steps the
+// default aside (OnMissingBean). If both existed, the server's OptionsFunc
+// parameter would be ambiguous and validation would fail.
+func TestCustomOptionsReplaceDefault(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.kitex.addr", "127.0.0.1:0")
+		app.Provide(func() RegisterFunc { return noopRegister })
+		app.Provide(func() OptionsFunc { return noopOptions })
+	}).Validate()
+	assert.That(t, err).Nil()
 }
 
 // echoService is a generic (IDL-driven) handler: the request arrives as a
@@ -67,8 +122,9 @@ func (echoService) GenericCall(ctx context.Context, method string, request any) 
 
 // TestServerRunStop drives the lifecycle on a real ephemeral port with a real
 // kitex client. Both sides are generic over testdata/echo.thrift, so the test
-// needs no generated code: the Driver mounts the generic service, the
-// client round-trips an Echo call, and Stop makes Run return nil.
+// needs no generated code. The OptionsFunc mounts the generic service and the
+// RegisterFunc registers the handler, which exercises both extension points
+// before the client round-trips an Echo call and Stop makes Run return nil.
 func TestServerRunStop(t *testing.T) {
 	p, err := generic.NewThriftFileProvider("echo.thrift", "testdata")
 	assert.That(t, err).Nil()
@@ -76,13 +132,16 @@ func TestServerRunStop(t *testing.T) {
 	assert.That(t, err).Nil()
 
 	addr := freeAddr(t)
-	// The REPLACE shape: the configured options plus the generic one, then the
-	// service registered on the server the driver built.
-	opts, err := Config{Addr: addr, Name: "echo"}.ServerOptions()
+	svr, err := NewServer(
+		Config{Addr: addr, Name: "echo"},
+		func(Config) ([]server.Option, error) {
+			return []server.Option{server.WithGeneric(g)}, nil
+		},
+		func(s server.Server) error {
+			return s.RegisterService(generic.ServiceInfoWithGeneric(g), &echoService{})
+		},
+	)
 	assert.That(t, err).Nil()
-	s := server.NewServer(append(opts, server.WithGeneric(g))...)
-	assert.That(t, s.RegisterService(generic.ServiceInfoWithGeneric(g), &echoService{})).Nil()
-	svr := NewServer(Config{Addr: addr, Name: "echo"}, s)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

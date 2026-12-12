@@ -4,7 +4,7 @@
 
 **One app, many observability back-ends.** This example takes a single,
 unchanged dubbo-go **Triple** service (the same `GreetService` as
-[`../dubbo-go/triple`](../dubbo-go/triple)) and points it at several
+[`../../starter/starter-dubbo/example-observability-stack`](../../starter/starter-dubbo/example-observability-stack)) and points it at several
 interchangeable **MTL** (Metrics / Traces / Logs) stacks, so you can compare the
 popular observability combinations side by side.
 
@@ -88,7 +88,7 @@ self-hosted, open-source trace store the practical Go choices today are:
 ```
 contrib/observability/
 ├── idl/                       # shared Triple IDL + generated stubs (DO NOT EDIT the *.go)
-├── provider/                  # the GreetService provider (same shape as dubbo-go/triple): metrics :9090, OTLP → :4317
+├── provider/                  # the GreetService provider (same shape as starter/starter-dubbo/example-observability-stack): metrics :9090, OTLP → :4317
 │   └── conf/app.properties    # listen address + JSON logs → ../logs (metrics/tracing are code options)
 ├── consumer/                  # builds its own dubbo-go client (metrics :9091, OTLP → :4317), discovers via etcd, calls, asserts, exits
 │   └── conf/app.properties    # HTTP server off + JSON logs → ../logs (metrics/tracing are code options)
@@ -166,7 +166,7 @@ signals land in Elasticsearch (`logs-obs-demo`, `traces-obs-demo`,
 
 The provider/consumer turn on dubbo-go's observability with native
 `dubbo.WithMetrics` / `dubbo.WithTracing` instance options (the provider appends them in its
-`Driver`'s `CreateServer`, the consumer in `NewConsumer`; provider on `:9090`, consumer on `:9091`); only the log file comes
+`dubbogo.yaml`, the consumer in `NewConsumer`; provider on `:9090`, consumer on `:9091`); only the log file comes
 from `conf/app.properties`:
 
 ```go

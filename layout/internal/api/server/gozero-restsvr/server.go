@@ -1,12 +1,11 @@
 // Package gozero-restsvr wires a go-zero REST server into the Go-Spring lifecycle. It
-// provides the Driver bean that assembles the "api" instance and registers the
-// composed controller on it; the framework starter owns the native server and
-// drives startup and graceful shutdown.
+// provides the RegisterFunc bean that mounts the composed controller; the
+// framework starter owns the native server and drives startup and graceful
+// shutdown.
 
 package gozero_restsvr
 
 import (
-	"context"
 	"net/http"
 
 	"github.com/zeromicro/go-zero/rest"
@@ -17,28 +16,14 @@ import (
 )
 
 func init() {
-	// The starter registers one server bean per instance under its family
-	// prefix and no service: this package provides the Driver that assembles
-	// the "api" instance. The Driver is a bean, so it injects this service's
-	// controller itself.
-	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterGoZeroREST.Driver {
-		return gozeroRestDriver{ctrl: ctrl}
-	}).Name("gozeroRestDriver").Caller(1)
-}
-
-// gozeroRestDriver adds this service to the standard assembly.
-type gozeroRestDriver struct {
-	StarterGoZeroREST.DefaultDriver
-	ctrl *GS_PROJECT_NAMEController
-}
-
-func (d gozeroRestDriver) CreateServer(ctx context.Context, name string, c StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	routes(svr.REST(), d.ctrl)
-	return svr, nil
+	// The starter registers no route: this package provides the RegisterFunc
+	// that mounts them. It is a bean, so it injects this service's controller.
+	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterGoZeroREST.RegisterFunc {
+		return func(s *rest.Server) error {
+			routes(s, ctrl)
+			return nil
+		}
+	}).Caller(1)
 }
 
 // routes owns the whole router: middleware first, then routes. The generated

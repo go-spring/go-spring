@@ -15,20 +15,21 @@ RPC 框架、也不是协议,而是 **注册中心本身**:provider 启动时把
 
 | 注册中心 | 示例 | 框架 | 发现驱动 | 默认地址 | 说明 |
 | --- | --- | --- | --- | --- | --- |
-| **etcd** | [`etcd/`](etcd) | dubbo-go(Triple) | `etcdv3` | `127.0.0.1:2379` | Raft KV;云原生 Go 服务事实上的默认选择。 |
-| **Nacos** | [`nacos/`](nacos) | dubbo-go(Triple) | `nacos` | `127.0.0.1:8848` | 注册中心 + 配置中心;自带控制台 `:8848/nacos`。 |
-| **ZooKeeper** | [`zookeeper/`](zookeeper) | dubbo-go(Triple) | `zookeeper` | `127.0.0.1:2181` | 经典的 Dubbo 注册中心;久经考验,ZAB 强一致。 |
-| **Polaris** | [`polaris/`](polaris) | dubbo-go(Triple) | `polaris` | `127.0.0.1:8091` | 腾讯北极星服务治理平台(发现 + 路由 + 熔断)。 |
 | **Consul** | [`consul/`](consul) | Kitex(protobuf) | `registry-consul` | `127.0.0.1:8500` | HashiCorp;DNS/HTTP 发现,带主动 TCP 健康检查。 |
+
+dubbo-go 的注册中心示例(etcd、Nacos、ZooKeeper、Polaris)已随其 starter 一起迁移到
+[`starter/starter-dubbo/example-discovery-*`](../../starter/starter-dubbo/) 与
+[`example-discovery-zookeeper`](../../starter/starter-dubbo/example-discovery-zookeeper)。
+Consul 留在本目录,因为 dubbo-go 没有 Consul 注册扩展,它通过 Kitex 演示。
 
 ## 注册中心与框架如何配合
 
 注册中心是与框架无关的基础设施,区别只在于每个 RPC 框架如何接入它。
 
 - **dubbo-go** 原生提供 etcd、Nacos、ZooKeeper、Polaris(以及更多)的注册中心
-  扩展。切换注册中心是 **纯配置** 的事:改一下
-  `spring.dubbo.registries.<id>.protocol` 和 `.address` 即可 —— 这四个 dubbo-go
-  示例的应用代码逐字节完全一致。正因如此,它们最适合拿来横向对比注册中心。
+  扩展。切换注册中心是 **纯配置** 的事:改原生 `dubbogo.yaml` 的 `registries:` 块即可
+  —— 四个 `starter-dubbo` 发现示例的应用代码逐字节完全一致。正因如此,它们最适合
+  拿来横向对比注册中心。
 - **Kitex** 通过可插拔的 `kitex-contrib` resolver/registrar 做发现。dubbo-go 没
   有 Consul 扩展,所以 Consul 用 Kitex 演示,借助
   `github.com/kitex-contrib/registry-consul`,在 `provider/server.go` 里显式接线

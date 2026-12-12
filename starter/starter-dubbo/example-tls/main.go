@@ -14,13 +14,13 @@
  * limitations under the License.
  */
 
-// Command example-tls serves one Triple instance over mutual TLS. The
+// Command example-tls serves one Triple server over mutual TLS. The
 // certificates are generated at startup (certs.go), so nothing secret is
 // committed and nothing expires.
 //
-// TLS is not a starter key: the starter's Config only names the address and
-// the protocol, so the Driver supplies dubbo.WithTLS when it builds the
-// instance — the REPLACE shape. The client supplies the matching
+// TLS is not a starter key: conf/dubbogo.yaml carries dubbo-go's native
+// tls_config block, which spring.dubbo.global.config-file hands to the
+// process-level instance. The client supplies the matching
 // client.WithClientTLSOption.
 //
 // The app self-asserts against the running server and exits non-zero on
@@ -36,8 +36,8 @@ import (
 	"runtime"
 	"time"
 
-	dubbo "dubbo.apache.org/dubbo-go/v3"
 	"dubbo.apache.org/dubbo-go/v3/client"
+	"dubbo.apache.org/dubbo-go/v3/server"
 	"dubbo.apache.org/dubbo-go/v3/tls"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
@@ -53,52 +53,24 @@ const (
 	clientKey  = "certs/client.key"
 )
 
-// addr is the configured entry's address; the smoke client dials it directly,
-// so no registry is needed.
+// addr is the configured server entry's address; the smoke client dials it
+// directly, so no registry is needed.
 const addr = "127.0.0.1:20002"
 
 func init() {
-	// A custom Driver bean coexists with the bundled DefaultDriver, so the
-	// configured instance names the one it uses in its ${driver} key.
-	gs.Provide(func() StarterDubbo.Driver {
-		return tlsDriver{}
-	}).Name("dubboTLSDriver").Caller(1)
-}
-
-// tlsDriver is the REPLACE shape: it builds the instance from
-// Config.InstanceOptions plus the native dubbo.WithTLS option, then registers
-// the service on the server it produced. The server's CA turns on mutual TLS:
-// a client certificate signed by that CA is required.
-type tlsDriver struct{}
-
-func (tlsDriver) CreateServer(_ context.Context, name string, c StarterDubbo.Config) (*StarterDubbo.Server, error) {
-	opts, err := c.InstanceOptions()
-	if err != nil {
-		return nil, err
-	}
-	opts = append(opts, dubbo.WithTLS(
-		tls.WithCACertFile(caFile),
-		tls.WithCertFile(serverCert),
-		tls.WithKeyFile(serverKey),
-		tls.WithServerName("localhost"),
-	))
-	ins, err := dubbo.NewInstance(opts...)
-	if err != nil {
-		return nil, err
-	}
-	svr, err := ins.NewServer()
-	if err != nil {
-		return nil, err
-	}
-	if err := greet.RegisterGreetServiceHandler(svr, &GreetProvider{instance: name}); err != nil {
-		return nil, err
-	}
-	return StarterDubbo.NewServer(c, svr), nil
+	// The starter registers no service: this RegisterFunc registers the
+	// example's, dispatching on the server entry's name. Mutual TLS comes from
+	// conf/dubbogo.yaml, so this file contains no instance option at all.
+	gs.Provide(func() StarterDubbo.RegisterFunc {
+		return func(name string, s *server.Server) error {
+			return greet.RegisterGreetServiceHandler(s, &GreetProvider{instance: name})
+		}
+	}).Caller(1)
 }
 
 // GreetProvider implements the GreetServiceHandler generated from greet.proto.
 type GreetProvider struct {
-	// instance is the spring.dubbo entry name, so a reply names its server.
+	// instance is the spring.dubbo.server entry name, so a reply names its server.
 	instance string
 }
 

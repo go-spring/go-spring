@@ -1,0 +1,12 @@
+# Native dubbo-go configuration. spring.dubbo.global.config-file hands this
+# dubbo: block straight to the process-level instance.
+dubbo:
+  application:
+    name: greet-polaris
+  registries:
+    polaris:
+      protocol: polaris
+      address: 127.0.0.1:8091
+      # Polaris has no metadata-report backend for the service-discovery mode's
+      # service-name mapping, so use the interface registry protocol.
+      registry-type: interface

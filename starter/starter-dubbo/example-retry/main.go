@@ -40,6 +40,7 @@ import (
 
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/protocol/triple/triple_protocol"
+	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/example-retry/idl/proto"
@@ -50,32 +51,18 @@ import (
 // re-issued requests.
 var service = &GreetProvider{}
 
-// addr is the configured entry's address; the smoke client dials it directly,
-// so no registry is needed.
+// addr is the configured server entry's address; the smoke client dials it
+// directly, so no registry is needed.
 const addr = "127.0.0.1:20003"
 
 func init() {
-	// The custom Driver bean coexists with the bundled DefaultDriver, so the
-	// configured instance names the one it uses in its ${driver} key.
-	gs.Provide(func() StarterDubbo.Driver {
-		return retryDriver{}
-	}).Name("dubboRetryDriver").Caller(1)
-}
-
-// retryDriver registers the service on the standard assembly (ADD shape).
-type retryDriver struct {
-	StarterDubbo.DefaultDriver
-}
-
-func (d retryDriver) CreateServer(ctx context.Context, name string, c StarterDubbo.Config) (*StarterDubbo.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	if err := greet.RegisterGreetServiceHandler(svr.Dubbo(), service); err != nil {
-		return nil, err
-	}
-	return svr, nil
+	// The starter registers no service: this RegisterFunc registers the
+	// example's. One process has one RegisterFunc; name is the server entry.
+	gs.Provide(func() StarterDubbo.RegisterFunc {
+		return func(_ string, s *server.Server) error {
+			return greet.RegisterGreetServiceHandler(s, service)
+		}
+	}).Caller(1)
 }
 
 // GreetProvider implements the GreetServiceHandler generated from greet.proto.

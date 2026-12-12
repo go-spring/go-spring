@@ -6,18 +6,18 @@
 
 ## 它教什么
 
-**1. TLS 是 instance option，不是 starter 的配置键。** starter 的 `Config` 只命名地址和协议，
-所以由 Driver 在构建 instance 时提供 `dubbo.WithTLS`——即 REPLACE 形状的 driver：
+**1. TLS 就是原生配置。** `spring.dubbo.global.config-file` 把 `conf/dubbogo.yaml` 交给进程级
+instance，因此 TLS 使用 dubbo-go 自己的 `tls_config` 键，并对该 instance 创建的每个 server 生效：
 
-```go
-opts, _ := c.InstanceOptions()
-opts = append(opts, dubbo.WithTLS(
-    tls.WithCACertFile("certs/ca.crt"),   // 服务端设置后开启 mTLS
-    tls.WithCertFile("certs/server.crt"),
-    tls.WithKeyFile("certs/server.key"),
-    tls.WithServerName("localhost"),
-))
-ins, _ := dubbo.NewInstance(opts...)
+```yaml
+dubbo:
+  application:
+    name: greeter-tls
+  tls_config:
+    ca-cert-file: certs/ca.crt       # 服务端设置后开启 mTLS
+    tls-cert-file: certs/server.crt
+    tls-key-file: certs/server.key
+    tls-server-name: localhost
 ```
 
 **2. `WithCACertFile` 在两端含义不同。**
@@ -47,8 +47,9 @@ ins, _ := dubbo.NewInstance(opts...)
 
 - `idl/proto`：生成的 Triple 服务
 - `certs.go`：CA 与两对叶子证书
-- `main.go`：TLS driver、处理器与自测
-- `conf/app.properties`：实例条目
+- `main.go`：处理器与自测
+- `conf/app.properties`：一个 server 条目与原生文件指针
+- `conf/dubbogo.yaml`：原生 TLS 配置
 
 ## 配置
 
@@ -57,9 +58,21 @@ ins, _ := dubbo.NewInstance(opts...)
 ```properties
 spring.http.server.enabled=false
 
-spring.dubbo.tls.driver=dubboTLSDriver
-spring.dubbo.tls.addr=127.0.0.1:20002
-spring.dubbo.tls.name=greeter-tls
+spring.dubbo.global.config-file=conf/dubbogo.yaml
+spring.dubbo.server.tls.addr=127.0.0.1:20002
+```
+
+`conf/dubbogo.yaml`：
+
+```yaml
+dubbo:
+  application:
+    name: greeter-tls
+  tls_config:
+    ca-cert-file: certs/ca.crt
+    tls-cert-file: certs/server.crt
+    tls-key-file: certs/server.key
+    tls-server-name: localhost
 ```
 
 ## 手动测试

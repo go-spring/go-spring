@@ -1,0 +1,27 @@
+# Native dubbo-go configuration. spring.dubbo.global.config-file hands this
+# dubbo: block straight to the process-level instance; every key below is
+# dubbo-go's own, not a Go-Spring mirror.
+dubbo:
+  application:
+    name: greeter-observability
+
+  # Metrics: enabling them installs the metrics filter on both sides; the
+  # Prometheus exporter serves /metrics on its own port.
+  metrics:
+    enable: true
+    protocol: prometheus
+    port: 9091
+    path: /metrics
+    prometheus:
+      exporter:
+        enabled: true
+
+  # Tracing: otel.tracing is how the Instance API configures the OTel trace
+  # exporter (there is no native tracing: block on InstanceOptions). stdout
+  # prints one span per completed export; always mode keeps every call.
+  otel:
+    tracing:
+      enable: true
+      exporter: stdout
+      propagator: w3c
+      sample-mode: always

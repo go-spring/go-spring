@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
-# Smoke test for starter-dubbo. Runs the example, which dials its two dubbo
-# servers directly (no registry) and exits non-zero on failure. After the
-# graceful exit it verifies that both ports were released, so no server
-# outlives the process. No external service is needed.
+# Smoke test for starter-dubbo. Runs the example, which dials its dubbo server
+# directly (no registry) and exits non-zero on failure. After the graceful exit
+# it verifies that the port was released, so no server outlives the process. No
+# external service is needed.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"

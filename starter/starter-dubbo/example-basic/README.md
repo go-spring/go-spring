@@ -1,19 +1,17 @@
 # starter-dubbo Example
 
-One configured dubbo server, assembled through the `Driver` bean its `driver` key names. The
-starter registers no service, so the driver registers the example's. It runs without a registry:
-the smoke client dials `127.0.0.1:20000` directly.
+One process-level dubbo instance and one server. The instance's native config (application name and
+module) comes from `conf/dubbogo.yaml`; the starter registers no service, so the `RegisterFunc`
+registers the example's. It runs without a registry: the smoke client dials `127.0.0.1:20000`
+directly.
 
 ## Features
 
-- **Add-shape Driver**: `alphaDriver` embeds `StarterDubbo.DefaultDriver`, registers the generated
-  `greet.GreetServiceHandler` on `Server.Dubbo()`, and is selected by
-  `spring.dubbo.alpha.driver=dubboAlphaDriver`
-- **Bean injection into the Driver**: `alphaDriver` is built with the `GreetingWord` bean injected,
-  and the handler greets with that bean's word — the reply proves the injection at wiring time
-- **Replace-shape Driver**: `betaDriver` calls `Config.InstanceOptions`, appends a native
-  `dubbo.WithModule(...)` option, builds the instance and its server, and registers on it. It is
-  assembled by the example but not served (see the limit below)
+- **RegisterFunc**: a `StarterDubbo.RegisterFunc` bean registers the generated
+  `greet.GreetServiceHandler` on the server it is handed; `name` is the server entry's name
+- **Bean injection into the RegisterFunc**: the bean is built with the `GreetingWord` bean
+  injected, and the handler greets with that bean's word — the reply proves the injection at
+  wiring time
 - **Triple service**: the client calls `Greet` over the `tri` protocol and checks the reply
 - **Business error**: a plain error from the handler reaches the caller as a Triple business error
   (`triple_protocol.CodeBizError`, code 17) and keeps the handler's message
@@ -24,13 +22,12 @@ the smoke client dials `127.0.0.1:20000` directly.
 - **Protocol group**: the server registers under group `alpha` (`server.WithGroup`) and the client
   selects it with `client.WithGroup`
 
-## Limit: one served server per process
+## Limit: one served server per protocol kind
 
-dubbo-go keeps exported service definitions in process-global maps, and its internal health and
-reflection services are exported by every server without a per-instance key. A second served
-`${spring.dubbo.*}` entry in the same process fails at startup with `service already defined`, so
-this example serves one instance. The REPLACE driver is built in `runTest` to show its assembly
-path without starting a second server. The starter itself still creates one bean per entry.
+dubbo-go keeps exported service definitions in process-global maps keyed by protocol kind, and its
+internal health and reflection services are exported by every server without a per-server key. A
+second served server on the same protocol kind fails at startup with `service already defined`;
+servers on different kinds (`tri` + `dubbo`) can coexist. This example serves one `tri` server.
 
 ## Configuration
 
@@ -39,9 +36,17 @@ path without starting a second server. The starter itself still creates one bean
 ```properties
 spring.http.server.enabled=false
 
-spring.dubbo.alpha.driver=dubboAlphaDriver
-spring.dubbo.alpha.addr=127.0.0.1:20000
-spring.dubbo.alpha.name=greeter-alpha
+spring.dubbo.global.config-file=conf/dubbogo.yaml
+spring.dubbo.server.alpha.addr=127.0.0.1:20000
+```
+
+`conf/dubbogo.yaml`:
+
+```yaml
+dubbo:
+  application:
+    name: greeter-alpha
+    module: example-basic
 ```
 
 ## Manual Testing

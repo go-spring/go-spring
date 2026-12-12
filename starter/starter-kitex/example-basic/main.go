@@ -14,15 +14,14 @@
  * limitations under the License.
  */
 
-// Command example is starter-kitex's example: two configured instances, each
-// assembled through the Driver bean its ${driver} key names. The starter
-// registers no service, so each driver registers the example's. The app
-// self-asserts real Kitex calls and exits non-zero on failure.
+// Command example is starter-kitex's basic example: one server configured
+// under ${spring.kitex}, serving one generated Echo service. The starter
+// registers no service and installs no middleware, so the application
+// contributes a RegisterFunc (the service) and an OptionsFunc (a native server
+// middleware and the TTHeader meta handler). Both are bean constructors, so
+// the Greeter bean they are handed is injected by Go-Spring.
 //
-// The two entries also demonstrate the two customization shapes documented on
-// StarterKitex.Driver: "api" REPLACES the assembly (Config.ServerOptions plus
-// a native middleware), "backup" ADDS to DefaultDriver. Both drivers are bean
-// constructors, so the Greeter bean they are handed is injected by Go-Spring.
+// The app self-asserts real Kitex calls and exits non-zero on failure.
 package main
 
 import (
@@ -52,20 +51,30 @@ import (
 const bizCode int32 = 12001
 
 func init() {
-	// The Greeter is a bean, injected into both Driver constructors and into
-	// the handler the drivers register. This is the point of a Driver being a
-	// container bean rather than a global function.
+	// The Greeter is a bean, injected into the RegisterFunc constructor and
+	// into the handler that function registers. This is the point of the
+	// extension points being bean constructors rather than global functions.
 	gs.Provide(func() *Greeter { return &Greeter{Word: "Hello"} }).Name("greeter")
-	gs.Provide(func(g *Greeter) StarterKitex.Driver {
-		return replaceDriver{greeter: g}
-	}).Name("kitexReplaceDriver").Caller(1)
-	gs.Provide(func(g *Greeter) StarterKitex.Driver {
-		return backupDriver{greeter: g}
-	}).Name("kitexBackupDriver").Caller(1)
+	gs.Provide(func(g *Greeter) StarterKitex.RegisterFunc {
+		return func(s server.Server) error {
+			return echoservice.RegisterService(s, &EchoServiceImpl{greeter: g})
+		}
+	}).Caller(1)
+	// The native options the starter appends after Config.ServerOptions.
+	gs.Provide(func() StarterKitex.OptionsFunc {
+		return func(StarterKitex.Config) ([]server.Option, error) {
+			// The TTHeader handler is what carries a business error code on the
+			// wire; Kitex does not install it by default.
+			return []server.Option{
+				server.WithMiddleware(countingServerMW),
+				server.WithMetaHandler(transmeta.ServerTTHeaderHandler),
+			}, nil
+		}
+	}).Caller(1)
 }
 
 // Greeter is the injected dependency: the word it carries proves the bean
-// reached both the driver and the handler.
+// reached both the RegisterFunc constructor and the handler.
 type Greeter struct {
 	Word string
 }
@@ -114,48 +123,6 @@ func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*ech
 	return &echo.EchoResponse{Message: s.greeter.Greet(req.Message)}, nil
 }
 
-// replaceDriver is the REPLACE shape: it starts from the configured options,
-// appends a native server middleware, builds the server and registers the
-// service on it.
-type replaceDriver struct {
-	greeter *Greeter
-}
-
-// CreateServer builds the "api" instance.
-func (d replaceDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
-	opts, err := c.ServerOptions()
-	if err != nil {
-		return nil, err
-	}
-	// The TTHeader handler is what carries a business error code on the wire;
-	// Kitex does not install it by default.
-	opts = append(opts,
-		server.WithMiddleware(countingServerMW),
-		server.WithMetaHandler(transmeta.ServerTTHeaderHandler),
-	)
-	svr := server.NewServer(opts...)
-	if err := echoservice.RegisterService(svr, &EchoServiceImpl{greeter: d.greeter}); err != nil {
-		return nil, err
-	}
-	return StarterKitex.NewServer(c, svr), nil
-}
-
-// backupDriver is the ADD shape: it embeds DefaultDriver, then registers the
-// service on the server the standard assembly built.
-type backupDriver struct {
-	StarterKitex.DefaultDriver
-	greeter *Greeter
-}
-
-// CreateServer builds the "backup" instance.
-func (d backupDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	return svr, echoservice.RegisterService(svr.Kitex(), &EchoServiceImpl{greeter: d.greeter})
-}
-
 // readyNow is a gs.ReadySignal that fires immediately, for the standalone
 // lifecycle probe below.
 type readyNow struct{}
@@ -168,16 +135,16 @@ func (readyNow) TriggerAndWait() <-chan struct{} {
 }
 
 func main() {
-	gs.RunSmoke(runTest, "Both instances listen on :8888 and :8889; follow the README commands in another terminal.")
+	gs.RunSmoke(runTest, "The server listens on :8888; follow the README commands in another terminal.")
 }
 
-// runTest self-asserts both instances, the two middlewares, the business error
-// and the graceful stop, then exits non-zero on the first failed assertion.
+// runTest self-asserts the server, both middlewares, the business error and
+// the graceful stop, then exits non-zero on the first failed assertion.
 func runTest() {
 	ctx := context.Background()
 	greeter := &Greeter{Word: "Hello"}
 
-	api, err := echoservice.NewClient("echo-api",
+	cli, err := echoservice.NewClient("echo-api",
 		client.WithHostPorts("127.0.0.1:8888"),
 		client.WithMiddleware(countingClientMW),
 		// TTHeader on both sides is what lets the client read a business
@@ -186,22 +153,18 @@ func runTest() {
 		client.WithMetaHandler(transmeta.ClientTTHeaderHandler),
 	)
 	if err != nil {
-		fail("create api client: %v", err)
-	}
-	backup, err := echoservice.NewClient("echo-backup", client.WithHostPorts("127.0.0.1:8889"))
-	if err != nil {
-		fail("create backup client: %v", err)
+		fail("create client: %v", err)
 	}
 
-	// ---- instance "api": REPLACE driver with a server middleware ----
-	resp, err := call(ctx, api, "Go-Spring")
+	// ---- the server: one service, one server middleware ----
+	resp, err := call(ctx, cli, "Go-Spring")
 	if err != nil {
-		fail("call api Echo: %v", err)
+		fail("call Echo: %v", err)
 	}
-	if want := "Hello, Go-Spring"; resp.Message != want {
-		fail("api echo: got %q want %q", resp.Message, want)
+	if want := greeter.Greet("Go-Spring"); resp.Message != want {
+		fail("echo: got %q want %q", resp.Message, want)
 	}
-	fmt.Println("api instance echoed:", resp.Message)
+	fmt.Println("server echoed:", resp.Message)
 
 	if got := clientMW.Load(); got == 0 {
 		fail("client middleware did not run")
@@ -211,18 +174,8 @@ func runTest() {
 	}
 	fmt.Printf("middlewares ran: client=%d server=%d\n", clientMW.Load(), serverMW.Load())
 
-	// ---- instance "backup": ADD driver, a distinct addr and name ----
-	resp, err = call(ctx, backup, "backup")
-	if err != nil {
-		fail("call backup Echo: %v", err)
-	}
-	if want := greeter.Greet("backup"); resp.Message != want {
-		fail("backup echo: got %q want %q", resp.Message, want)
-	}
-	fmt.Println("backup instance echoed:", resp.Message)
-
 	// ---- business error path ----
-	_, err = api.Echo(ctx, &echo.EchoRequest{Message: "fail"})
+	_, err = cli.Echo(ctx, &echo.EchoRequest{Message: "fail"})
 	bizErr, ok := kerrors.FromBizStatusError(err)
 	if !ok {
 		fail("business error: got %v, want a BizStatusError", err)
@@ -252,7 +205,7 @@ func call(ctx context.Context, cli echoservice.Client, msg string) (*echo.EchoRe
 // checkGracefulStop runs a standalone server on an ephemeral port, proves it
 // serves, stops it through StarterKitex.Server.Stop, and proves the port stops
 // accepting connections. It exercises the same lifecycle the container uses
-// without disturbing the Go-Spring-managed instances above.
+// without disturbing the Go-Spring-managed server above.
 func checkGracefulStop(greeter *Greeter) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -266,15 +219,15 @@ func checkGracefulStop(greeter *Greeter) {
 		Name:                      "echo-probe",
 		CompatibleUnaryMiddleware: true,
 	}
-	opts, err := cfg.ServerOptions()
+	svr, err := StarterKitex.NewServer(cfg,
+		func(StarterKitex.Config) ([]server.Option, error) { return nil, nil },
+		func(s server.Server) error {
+			return echoservice.RegisterService(s, &EchoServiceImpl{greeter: greeter})
+		},
+	)
 	if err != nil {
-		fail("probe options: %v", err)
+		fail("probe server: %v", err)
 	}
-	s := server.NewServer(opts...)
-	if err := echoservice.RegisterService(s, &EchoServiceImpl{greeter: greeter}); err != nil {
-		fail("probe register: %v", err)
-	}
-	svr := StarterKitex.NewServer(cfg, s)
 
 	done := make(chan error, 1)
 	go func() { done <- svr.Run(context.Background(), readyNow{}) }()

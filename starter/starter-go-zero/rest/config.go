@@ -25,17 +25,13 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// Config is one go-zero rest.Server's listen settings, bound from
-// ${spring.go-zero-rest.<name>}. Addr must be explicitly configured; the
-// server does not start without it.
+// Config is the go-zero rest.Server's listen and identity settings, bound from
+// ${spring.go-zero-rest}. There is one server per process, so the key has no
+// instance name. Addr must be explicitly configured; the server does not exist
+// without it. Everything else the native RestConf can tune (TLS, timeouts,
+// CORS, middlewares, the go-zero tracing/metrics agents) is set by the
+// application's [OptionsFunc].
 type Config struct {
-	// Driver names the [Driver] bean that assembles this instance, selected by bean
-	// name. Empty means the single Driver bean in the container — fine while the
-	// bundled [DefaultDriver] is the only one, an error once the application
-	// contributes its own (then name the one to use). Naming a bean that does not
-	// exist fails construction.
-	Driver string `value:"${driver:=}"`
-
 	Addr string `value:"${addr}" expr:"$ != ''"`
 	Name string `value:"${name:=go-zero}"`
 }
@@ -58,13 +54,13 @@ func (c Config) hostPort() (string, int, error) {
 }
 
 // RestConf maps the bound Config onto the rest.RestConf the server is built
-// from. It is how a Driver that REPLACES the standard assembly still honors
-// the entry's config: tune timeouts, CORS, middleware and TLS on it.
+// from. [NewServer] calls it before the application's [OptionsFunc], which
+// tunes timeouts, CORS, middleware and TLS on the returned value.
 //
 // Only ServiceConf.Name, Host and Port are filled. Every other field keeps its
 // Go zero value — not the `json:"default=..."` default go-zero applies when it
 // loads a config file. In particular the native middlewares and timeout are
-// off unless a Driver sets them, which is deliberate: the starter adds no
+// off unless an OptionsFunc sets them, which is deliberate: the starter adds no
 // policy of its own.
 func (c Config) RestConf() (rest.RestConf, error) {
 	host, port, err := c.hostPort()

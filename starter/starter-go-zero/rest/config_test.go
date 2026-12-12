@@ -16,10 +16,11 @@
 package StarterGoZeroREST
 
 import (
+	"testing"
+
 	"go-spring.org/spring/conf"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/testing/assert"
-	"testing"
 )
 
 // TestConfigDefaults pins the "only addr is required" contract: a minimal
@@ -31,7 +32,6 @@ func TestConfigDefaults(t *testing.T) {
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.Driver).Equal("")
 	assert.String(t, c.Addr).Equal("127.0.0.1:8888")
 	assert.String(t, c.Name).Equal("go-zero")
 }
@@ -39,13 +39,11 @@ func TestConfigDefaults(t *testing.T) {
 // TestConfigOverrides binds every key to a non-default value.
 func TestConfigOverrides(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
-		"driver": "myDriver",
-		"addr":   ":9000",
-		"name":   "greet",
+		"addr": ":9000",
+		"name": "greet",
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.Driver).Equal("myDriver")
 	assert.String(t, c.Addr).Equal(":9000")
 	assert.String(t, c.Name).Equal("greet")
 }
@@ -58,8 +56,8 @@ func TestConfigAddrRequired(t *testing.T) {
 	assert.Error(t, conf.Bind(p, &c)).Matches("addr")
 }
 
-// TestNewServerBadAddr: an Addr that is not host:port fails at construction.
-func TestNewServerBadAddr(t *testing.T) {
+// TestRestConfBadAddr: an Addr that is not host:port fails at construction.
+func TestRestConfBadAddr(t *testing.T) {
 	_, err := Config{Addr: "127.0.0.1"}.RestConf()
 	assert.Error(t, err).Matches("go-zero rest: parse addr")
 
@@ -67,9 +65,9 @@ func TestNewServerBadAddr(t *testing.T) {
 	assert.Error(t, err).Matches("go-zero rest: invalid port")
 }
 
-// TestNewServerHostPort: an empty host means all interfaces (0.0.0.0), which
-// go-zero's RestConf needs spelled out.
-func TestNewServerHostPort(t *testing.T) {
+// TestHostPort: an empty host means all interfaces (0.0.0.0), which go-zero's
+// RestConf needs spelled out.
+func TestHostPort(t *testing.T) {
 	c := Config{Addr: ":8888"}
 	host, port, err := c.hostPort()
 	assert.That(t, err).Nil()

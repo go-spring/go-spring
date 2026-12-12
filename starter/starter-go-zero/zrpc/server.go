@@ -23,7 +23,31 @@ import (
 	"github.com/zeromicro/go-zero/zrpc"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/errutil"
+	"google.golang.org/grpc"
 )
+
+// RegisterFunc registers the application's services on the native gRPC server,
+// before it serves. It is the server bean's switch: without a RegisterFunc bean
+// the starter creates no server at all.
+//
+//	gs.Provide(func(provider *GreetProvider) StarterGoZeroZRPC.RegisterFunc {
+//		return func(s *grpc.Server) error {
+//			greet.RegisterGreetServer(s, provider)
+//			return nil
+//		}
+//	})
+//
+// A plain function value works too, with nothing injected. There is one per
+// process, like the server.
+type RegisterFunc func(s *grpc.Server) error
+
+// OptionsFunc contributes native zrpc.RpcServerConf fields before the server is
+// built and, when needed, native grpc.ServerOption values: TLS, the etcd
+// registry, timeouts, auth, middlewares and the go-zero tracing/metrics
+// agents. The starter registers a no-op default; an application bean of this
+// type replaces it.
+type OptionsFunc func(c Config, conf *zrpc.RpcServerConf) ([]grpc.ServerOption, error)
 
 // Server adapts a go-zero zrpc.RpcServer to the Go-Spring server lifecycle.
 // The stock go-zero pattern is a blocking svr.Start() in main(); here the
@@ -33,17 +57,43 @@ type Server struct {
 	cfg  Config
 	svr  *zrpc.RpcServer
 	done chan struct{}
+
+	// regErr is written by zrpc's register callback, which runs inside Start,
+	// and read by Run after regDone is closed.
+	regErr  error
+	regDone chan struct{}
 }
 
-// NewServer wraps an assembled *zrpc.RpcServer in a [Server]. It is how a
-// Driver returns what it built.
-func NewServer(cfg Config, svr *zrpc.RpcServer) *Server {
-	return &Server{cfg: cfg, svr: svr, done: make(chan struct{})}
-}
+// NewServer builds the native server from c: the bound config is mapped onto a
+// zrpc.RpcServerConf, the application's [OptionsFunc] tunes it, zrpc constructs
+// the server and the application's [RegisterFunc] registers services from
+// inside zrpc's register callback. A bad address or an error from the
+// OptionsFunc is a construction error.
+//
+// zrpc runs its register callback when the server starts, not when it is
+// constructed (the *grpc.Server does not exist before then). A RegisterFunc
+// error therefore cannot fail NewServer: the callback stops the native server
+// and Run returns the error. See the package README.
+func NewServer(c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
+	conf := c.RpcServerConf()
+	opts, err := opt(c, &conf)
+	if err != nil {
+		return nil, errutil.Explain(err, "go-zero zrpc: apply options")
+	}
 
-// ZRPC returns the native server, for a Driver that adds interceptors to
-// the standard assembly.
-func (s *Server) ZRPC() *zrpc.RpcServer { return s.svr }
+	s := &Server{cfg: c, done: make(chan struct{}), regDone: make(chan struct{})}
+	s.svr = zrpc.MustNewServer(conf, func(gs *grpc.Server) {
+		defer close(s.regDone)
+		s.regErr = r(gs)
+	})
+	if len(opts) > 0 {
+		s.svr.AddOptions(opts...)
+	}
+	log.Debug(context.Background(), log.TagAppDef, "create go-zero zrpc server success", func() []log.Field {
+		return []log.Field{log.String("name", c.Name), log.String("addr", c.Addr)}
+	})
+	return s, nil
+}
 
 // Run serves once Go-Spring signals readiness. zrpc's Start blocks until the
 // grpc server is stopped, so it runs in a goroutine while Run parks on the
@@ -60,12 +110,22 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 		s.svr.Start()
 		close(errCh)
 	}()
-	select {
-	case <-errCh:
-		log.Debug(ctx, log.TagAppDef, "go-zero zrpc server stopped", nil)
-		return nil
-	case <-s.done:
-		return nil
+	regDone := s.regDone
+	for {
+		select {
+		case <-regDone:
+			// Registration runs inside Start, before Serve. Disable this case
+			// and report the error, if any, as a start failure.
+			regDone = nil
+			if s.regErr != nil {
+				return errutil.Explain(s.regErr, "failed to register services on the go-zero zrpc server")
+			}
+		case <-errCh:
+			log.Debug(ctx, log.TagAppDef, "go-zero zrpc server stopped", nil)
+			return nil
+		case <-s.done:
+			return nil
+		}
 	}
 }
 

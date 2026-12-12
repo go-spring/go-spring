@@ -31,9 +31,9 @@ This is the HTTP half of the go-zero examples; the zRPC/gRPC half — same
 This is a runnable example, **not** a reusable starter module. The
 `rest.Server` → `gs.Server` adapter is not inlined here; it lives in the
 reusable [`starter-go-zero/rest`](../../../starter/starter-go-zero) starter,
-which registers one `gs.Server` bean per configured instance. This application
-provides the `Driver` bean for it (`provider/handler.go`): it embeds
-`DefaultDriver` and mounts its routes on `Server.REST()` inside `CreateServer`.
+which registers the `gs.Server` bean. This application provides the
+`RegisterFunc` bean for it (`provider/handler.go`): it mounts its routes on the
+native `*rest.Server`.
 
 ## Layout
 
@@ -46,7 +46,7 @@ contrib/go-zero/greet-api/
 ├── provider/greethandler.go            # hand-written; parses request, calls Logic bean
 ├── provider/servicecontext.go          # hand-written; injected Logic bean surface
 ├── provider/logic.go                   # hand-written; GreetLogic IoC bean
-├── provider/handler.go                 # the Driver bean for the starter's gs.Server, mounting routes + Logic
+├── provider/handler.go                 # the RegisterFunc bean for the starter's gs.Server, mounting routes + Logic
 ├── provider/main.go                    # gs.Run(); long-lived HTTP server
 ├── consumer/main.go                    # HTTP POST, asserts on response, exits
 ├── conf/app.properties                # provider configuration (${spring.go-zero-rest})
@@ -79,10 +79,10 @@ Go-Spring bean rather than a per-request `NewGreetLogic()`.
 
 | Concern         | Stock go-zero REST scaffold                    | Go-Spring version                                                          |
 | --------------- | ---------------------------------------------- | -------------------------------------------------------------------------- |
-| Startup         | `server.Start()` blocks in `main()`            | starter registers one `gs.Server` bean per instance; `gs.Run()` drives Run/Stop |
-| Handler wiring  | `handler.RegisterHandlers(server, svcCtx)`     | the app's `Driver` (embedding `DefaultDriver`) mounts `RegisterHandlers` on `Server.REST()` |
+| Startup         | `server.Start()` blocks in `main()`            | starter registers the `gs.Server` bean; `gs.Run()` drives Run/Stop |
+| Handler wiring  | `handler.RegisterHandlers(server, svcCtx)`     | the app's `RegisterFunc` mounts `RegisterHandlers` on the native `*rest.Server` |
 | Business logic  | `logic.NewGreetLogic(ctx, svcCtx).Greet(req)`  | `GreetLogic` is a singleton IoC bean; ServiceContext just carries it in    |
-| Server enable   | always on                                      | one `gs.Server` bean per `spring.go-zero-rest.<name>` entry (`driver`, `addr`) |
+| Server enable   | always on                                      | one `gs.Server` bean under `spring.go-zero-rest` (`addr`), created only when a `RegisterFunc` exists |
 | Config source   | hard-coded `etc/greet.yaml`                    | `${spring.go-zero-rest}` from `conf/app.properties`                 |
 | Registration    | none (REST has no discovery)                   | none — see the sibling `greet-rpc` for the etcd story                      |
 | Shutdown        | process-owned                                  | graceful shutdown by Go-Spring (SIGTERM → `Stop()`)                        |
@@ -97,8 +97,8 @@ spring.http.server.enabled=false
 # go-zero rest.Server settings; read by starter-go-zero/rest via the
 # ${spring.go-zero-rest} prefix. Addr is required: the server bean is
 # gated on it.
-spring.go-zero-rest.api.name=greet
-spring.go-zero-rest.api.addr=0.0.0.0:8888
+spring.go-zero-rest.name=greet
+spring.go-zero-rest.addr=0.0.0.0:8888
 ```
 
 ## Observability
@@ -108,7 +108,7 @@ bare `rest.Server`, and this example no longer configures the three pillars
 (the former `spring.go-zero-rest.{tracing,metrics,log}.*` keys are
 gone). go-zero still wires them natively inside `rest.MustNewServer` via
 `service.ServiceConf.SetUp()` — an application that means them fills the
-`rest.RestConf` (`Telemetry`, `DevServer`, `Log`) in its own `Driver`; nothing
+`rest.RestConf` (`Telemetry`, `DevServer`, `Log`) in its own `OptionsFunc`; nothing
 is written here.
 
 The only sink kept is go-spring's root `FileLogger`: the application's own

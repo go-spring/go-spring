@@ -18,11 +18,14 @@ package StarterDubbo
 
 import (
 	"context"
+	"errors"
 	"net"
 	"sync"
 	"testing"
 	"time"
 
+	dubbo "dubbo.apache.org/dubbo-go/v3"
+	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -34,6 +37,16 @@ func (firedSignal) TriggerAndWait() <-chan struct{} {
 	ch := make(chan struct{})
 	close(ch)
 	return ch
+}
+
+// testInstance builds the process-level instance a server needs. A test binary
+// serves at most once: dubbo-go exports its internal services into
+// process-global maps, so a second Serve on the same protocol fails.
+func testInstance(t *testing.T) *dubbo.Instance {
+	t.Helper()
+	ins, err := dubbo.NewInstance(dubbo.WithName("test"))
+	assert.That(t, err).Nil()
+	return ins
 }
 
 // freeAddr asks the kernel for a port that is free right now.
@@ -49,19 +62,35 @@ func freeAddr(t *testing.T) string {
 // TestNewServerAddrRejected: every malformed address fails at construction,
 // naming the addr key.
 func TestNewServerAddrRejected(t *testing.T) {
+	ins := testInstance(t)
+	noop := func(string, *server.Server) error { return nil }
 	for _, addr := range []string{"", "127.0.0.1", "127.0.0.1:0", "127.0.0.1:70000", "127.0.0.1:http"} {
-		_, err := DefaultDriver{}.CreateServer(context.Background(), "api", Config{Addr: addr})
+		_, err := NewServer(ins, "api", ServerConfig{Addr: addr}, GlobalConfig{}, noop)
 		assert.Error(t, err).Matches("addr")
 	}
 }
 
+// TestNewServerRegisterError: a failing RegisterFunc is a construction error,
+// not a startup surprise.
+func TestNewServerRegisterError(t *testing.T) {
+	ins := testInstance(t)
+	boom := errors.New("register boom")
+	_, err := NewServer(ins, "api", ServerConfig{Addr: freeAddr(t)}, GlobalConfig{}, func(name string, _ *server.Server) error {
+		assert.String(t, name).Equal("api")
+		return boom
+	})
+	assert.Error(t, err).Matches("register boom")
+}
+
 // TestServerRunStop verifies the lifecycle skeleton: Serve listens on the
 // configured address, Run keeps running after the listener is up, and Stop
-// makes Run return nil. The end-to-end RPC call lives in example/main.go,
-// which owns a generated stub.
+// makes Run return nil. The end-to-end RPC call lives in the examples, which
+// own generated stubs.
 func TestServerRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
+	svr, err := NewServer(testInstance(t), "test", ServerConfig{Addr: addr}, GlobalConfig{}, func(string, *server.Server) error {
+		return nil
+	})
 	assert.That(t, err).Nil()
 
 	ctx, cancel := context.WithCancel(context.Background())

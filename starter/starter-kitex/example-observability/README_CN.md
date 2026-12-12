@@ -1,22 +1,27 @@
 # starter-kitex 可观测性示例
 
-一次 Kitex 调用，用两种方式观测，全部由 `Driver` 以原生 option 安装：`kitex-contrib/monitor-prometheus`
-提供的 Prometheus 指标，以及 `kitex-contrib/obs-opentelemetry` 提供的 OpenTelemetry 链路追踪
-（OTLP 导出到 Jaeger）。starter 与服务代码都不关心后端是什么。
+一次 Kitex 调用，用两种方式观测，全部由 `OptionsFunc` 以原生 option 安装：
+`kitex-contrib/monitor-prometheus` 提供的 Prometheus 指标，以及
+`kitex-contrib/obs-opentelemetry` 提供的 OpenTelemetry 链路追踪（OTLP 导出到 Jaeger）。
+starter 与服务代码都不关心后端是什么。
 
 [English](README.md) | [中文](README_CN.md)
 
 ## 学到什么
 
-**1. 可观测就是 Driver 里的一个 `server.Option`。** starter 构建裸 server；Driver 从
-`Config.ServerOptions` 出发，追加两个 contrib suite：
+**1. 可观测就是 `OptionsFunc` 里的一个 `server.Option`。** starter 构建裸 server；这个函数
+返回两个 contrib suite，starter 把它们追加在配置生成的 option 之后：
 
 ```go
-opts = append(opts,
-    server.WithTracer(prometheus.NewServerTracer("127.0.0.1:9090", "/metrics",
-        prometheus.WithEnableGoCollector(true))),
-)
-opts = append(opts, tracing.NewServerSuite().Options()...)
+gs.Provide(func() StarterKitex.OptionsFunc {
+    return func(StarterKitex.Config) ([]server.Option, error) {
+        opts := []server.Option{
+            server.WithTracer(prometheus.NewServerTracer("127.0.0.1:9090", "/metrics",
+                prometheus.WithEnableGoCollector(true))),
+        }
+        return append(opts, tracing.NewServerSuite().Options()...), nil
+    }
+})
 ```
 
 **2. Prometheus tracer 自己起 HTTP 端点。** `NewServerTracer(addr, path, opts...)` 返回一个
@@ -50,23 +55,22 @@ p := provider.NewOpenTelemetryProvider(
 `<thrift namespace>.<service>/<method>`——这里是 `echo.EchoService/Echo`——并带有
 `rpc.system=kitex`、`rpc.service`、`rpc.method`。Jaeger 按配置的 `service.name` 建索引。
 
-**5. suite 需要兼容的 unary 中间件链。** Driver 自行构建原生 server，没有走生成的 `NewServer`，
-所以条目要打开 `compatible-unary-middleware`。
+**5. suite 需要兼容的 unary 中间件链。** starter 自行构建原生 server，没有走生成的 `NewServer`，
+所以配置要打开 `compatible-unary-middleware`。
 
 ## 代码结构
 
 - `idl/echo.thrift`：服务定义
 - `kitex_gen/`：生成的桩代码
-- `main.go`：Driver（options）、handler 与自断言
+- `main.go`：扩展函数、handler 与自断言
 - `docker-compose.yml`：Jaeger 1.76，OTLP gRPC collector 监听 4317
 
 ## 配置
 
 ```properties
-spring.kitex.observe.driver=kitexObservabilityDriver
-spring.kitex.observe.addr=127.0.0.1:8893
-spring.kitex.observe.name=echo-observability
-spring.kitex.observe.compatible-unary-middleware=true
+spring.kitex.addr=127.0.0.1:8893
+spring.kitex.name=echo-observability
+spring.kitex.compatible-unary-middleware=true
 ```
 
 示例跑在宿主机；`JAEGER_OTLP_ADDR`（默认 `127.0.0.1:4317`）指向 collector。

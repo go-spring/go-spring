@@ -15,8 +15,8 @@
  */
 
 // Command example-observability shows a Kitex call observed two ways. The
-// Driver passes the native options; the starter and the service code know
-// nothing about either backend:
+// OptionsFunc passes the native options; the starter and the service code
+// know nothing about either backend:
 //
 //   - metrics: kitex-contrib/monitor-prometheus registers a stats.Tracer on
 //     the server through server.WithTracer and serves the Prometheus text
@@ -72,7 +72,25 @@ const (
 )
 
 func init() {
-	gs.Provide(func() StarterKitex.Driver { return observabilityDriver{} }).Name("kitexObservabilityDriver").Caller(1)
+	gs.Provide(func() StarterKitex.OptionsFunc {
+		return func(StarterKitex.Config) ([]server.Option, error) {
+			opts := []server.Option{
+				// The tracer counts server calls and serves /metrics from its own
+				// HTTP server. It MUST be created once per process: it registers
+				// its path on http.DefaultServeMux.
+				server.WithTracer(prometheus.NewServerTracer(metricsAddr, metricsPath, prometheus.WithEnableGoCollector(true))),
+			}
+			// The server suite adds the OpenTelemetry middleware and the TTHeader /
+			// HTTP2 meta handlers that carry the span context; without them a
+			// client span and a server span cannot be joined into one trace.
+			return append(opts, tracing.NewServerSuite().Options()...), nil
+		}
+	}).Caller(1)
+	gs.Provide(func() StarterKitex.RegisterFunc {
+		return func(s server.Server) error {
+			return echoservice.RegisterService(s, &EchoServiceImpl{})
+		}
+	}).Caller(1)
 }
 
 // EchoServiceImpl implements the thrift-generated EchoService.
@@ -82,34 +100,6 @@ type EchoServiceImpl struct{}
 // handler, not inside it.
 func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*echo.EchoResponse, error) {
 	return &echo.EchoResponse{Message: "Hello, " + req.Message}, nil
-}
-
-// observabilityDriver is the REPLACE shape: it starts from the entry's
-// config, adds the Prometheus server tracer and the OpenTelemetry suites, then
-// builds the server and registers the service on it.
-type observabilityDriver struct{}
-
-// CreateServer builds the "observe" instance.
-func (observabilityDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
-	opts, err := c.ServerOptions()
-	if err != nil {
-		return nil, err
-	}
-	opts = append(opts,
-		// The tracer counts server calls and serves /metrics from its own
-		// HTTP server. It MUST be created once per process: it registers its
-		// path on http.DefaultServeMux.
-		server.WithTracer(prometheus.NewServerTracer(metricsAddr, metricsPath, prometheus.WithEnableGoCollector(true))),
-	)
-	// The server suite adds the OpenTelemetry middleware and the TTHeader /
-	// HTTP2 meta handlers that carry the span context; without them a client
-	// span and a server span cannot be joined into one trace.
-	opts = append(opts, tracing.NewServerSuite().Options()...)
-	svr := server.NewServer(opts...)
-	if err := echoservice.RegisterService(svr, &EchoServiceImpl{}); err != nil {
-		return nil, err
-	}
-	return StarterKitex.NewServer(c, svr), nil
 }
 
 func main() {

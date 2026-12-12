@@ -17,57 +17,120 @@
 package StarterDubbo
 
 import (
-	"net"
-	"strconv"
+	"os"
 
 	dubbo "dubbo.apache.org/dubbo-go/v3"
-	"dubbo.apache.org/dubbo-go/v3/protocol"
+	"dubbo.apache.org/dubbo-go/v3/global"
+	"github.com/knadh/koanf"
+	"github.com/knadh/koanf/parsers/yaml"
+	"github.com/knadh/koanf/providers/rawbytes"
 	"go-spring.org/stdlib/errutil"
 )
 
-// Config is one dubbo server instance's listen and identity settings, bound
-// from ${spring.dubbo.<name>}. Addr must be explicitly configured; the
-// instance does not exist without it. Everything else dubbo-go can tune
-// (registries, metrics, tracing, shutdown, filters) is a dubbo.InstanceOption
-// the application's [Driver] appends when it assembles the instance.
-type Config struct {
-	// Driver names the [Driver] bean that assembles this instance, selected by bean
-	// name. Empty means the single Driver bean in the container — fine while the
-	// bundled [DefaultDriver] is the only one, an error once the application
-	// contributes its own (then name the one to use). Naming a bean that does not
-	// exist fails construction.
-	Driver string `value:"${driver:=}"`
+// GlobalConfig is the process-level dubbo instance, bound from
+// ${spring.dubbo.global}. One instance serves every server in the process: it
+// carries the dubbo application identity and the global capabilities
+// (registries, metrics, tracing, TLS, shutdown) that dubbo-go clones into each
+// server it creates.
+//
+// Every field must have a default: the whole block is optional, so a process
+// that only configures servers still binds a zero GlobalConfig.
+type GlobalConfig struct {
+	// Name is the dubbo application name. It is the identity dubbo-go
+	// registers and the name its internal services carry.
+	Name string `value:"${name:=go-spring}"`
 
-	Addr     string `value:"${addr}" expr:"$ != ''"`
-	Name     string `value:"${name:=go-spring}"`
-	Protocol string `value:"${protocol:=tri}"`
+	// ConfigFile names a native dubbogo.yaml. Its dubbo: block is unmarshaled
+	// straight into dubbo-go's InstanceOptions — no field-by-field translation —
+	// so registries, config center, metadata report, metrics, otel, TLS,
+	// shutdown, logger, provider/consumer defaults and protocol tuning are
+	// configured exactly as dubbo-go documents them. It is layered over Name,
+	// so a name in the file wins.
+	//
+	// Protocols in the file tune the server whose ${spring.dubbo.server.<name>}
+	// entry names the same kind; the entry supplies the endpoint (addr) and the
+	// protocol id.
+	ConfigFile string `value:"${config-file:=}"`
 }
 
-// InstanceOptions maps the bound Config onto the dubbo-go InstanceOption
-// values that name the instance and bind its one protocol to Addr. It is how
-// a Driver that REPLACES the standard assembly still honors the entry's
-// config: append the application's registry, metrics, tracing and shutdown
-// options after these. A zero Protocol means the documented default, so a
-// Config literal without the tag machinery behaves like a bound one.
-func (c Config) InstanceOptions() ([]dubbo.InstanceOption, error) {
-	host, portStr, err := net.SplitHostPort(c.Addr)
+// InstanceOptions maps the bound GlobalConfig onto the dubbo-go InstanceOption
+// values the starter applies. A zero Name means the documented default, so a
+// GlobalConfig literal behaves like a bound one.
+func (c GlobalConfig) InstanceOptions() ([]dubbo.InstanceOption, error) {
+	if c.Name == "" {
+		c.Name = "go-spring"
+	}
+	opts := []dubbo.InstanceOption{dubbo.WithName(c.Name)}
+	if c.ConfigFile != "" {
+		opt, err := nativeConfigOption(c.ConfigFile)
+		if err != nil {
+			return nil, err
+		}
+		opts = append(opts, opt)
+	}
+	return opts, nil
+}
+
+// loadNative parses the native dubbogo.yaml at path into a fresh
+// InstanceOptions. It is the single parse path: the instance uses the option
+// built from the same koanf tree, and each server reads its protocol config
+// from the parsed Protocols.
+func loadNative(path string) (*koanf.Koanf, error) {
+	b, err := os.ReadFile(path)
 	if err != nil {
-		return nil, errutil.Explain(err, "dubbo: addr %q", c.Addr)
+		return nil, errutil.Explain(err, "dubbo: read global config %s", path)
 	}
-	port, err := strconv.Atoi(portStr)
-	if err != nil || port < 1 || port > 65535 {
-		return nil, errutil.Explain(nil, "dubbo: addr %q: port must be 1..65535", c.Addr)
+	k := koanf.New(".")
+	if err := k.Load(rawbytes.Provider(b), yaml.Parser()); err != nil {
+		return nil, errutil.Explain(err, "dubbo: parse global config %s", path)
 	}
-	if c.Protocol == "" {
-		c.Protocol = "tri"
+	return k, nil
+}
+
+// nativeConfigOption layers the file over the defaults already in dubbo-go's
+// InstanceOptions. It is validated at construction, because the InstanceOption
+// closure cannot return an error.
+func nativeConfigOption(path string) (dubbo.InstanceOption, error) {
+	k, err := loadNative(path)
+	if err != nil {
+		return nil, err
 	}
-	return []dubbo.InstanceOption{
-		dubbo.WithName(c.Name),
-		dubbo.WithProtocol(
-			protocol.WithID(c.Protocol),
-			protocol.WithProtocol(c.Protocol),
-			protocol.WithIp(host),
-			protocol.WithPort(port),
-		),
+	var probe dubbo.InstanceOptions
+	if err := k.UnmarshalWithConf("dubbo", &probe, koanf.UnmarshalConf{Tag: "yaml"}); err != nil {
+		return nil, errutil.Explain(err, "dubbo: parse global config %s", path)
+	}
+	return func(o *dubbo.InstanceOptions) {
+		_ = k.UnmarshalWithConf("dubbo", o, koanf.UnmarshalConf{Tag: "yaml"})
 	}, nil
+}
+
+// nativeProtocols returns the file's protocols: block. Each server picks the
+// entry matching its kind; the starter has already validated the file through
+// nativeConfigOption, so a parse failure here is impossible.
+func nativeProtocols(path string) (map[string]*global.ProtocolConfig, error) {
+	k, err := loadNative(path)
+	if err != nil {
+		return nil, err
+	}
+	var opts dubbo.InstanceOptions
+	if err := k.UnmarshalWithConf("dubbo", &opts, koanf.UnmarshalConf{Tag: "yaml"}); err != nil {
+		return nil, errutil.Explain(err, "dubbo: parse global config %s", path)
+	}
+	return opts.Protocols, nil
+}
+
+// ServerConfig is one dubbo server's listen settings, bound from
+// ${spring.dubbo.server.<name>}. Addr must be explicitly configured; the
+// server does not exist without it.
+type ServerConfig struct {
+	Addr     string `value:"${addr}" expr:"$ != ''"`
+	Protocol string `value:"${protocol:=tri}"`
+
+	// RegisterFunc names the [RegisterFunc] bean that registers this server's
+	// services. Empty means the single RegisterFunc bean in the container —
+	// fine while it is the only one, an error once the application
+	// contributes several (then name the one to use). Naming a bean that does
+	// not exist fails construction. One bean may serve several servers when
+	// its function dispatches on the name it is handed.
+	RegisterFunc string `value:"${register-func:=}"`
 }

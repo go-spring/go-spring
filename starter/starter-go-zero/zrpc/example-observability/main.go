@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-// Command example-observability is the go-zero/zrpc observability example. A
-// REPLACE Driver switches on the two agents that ship with go-zero: the
+// Command example-observability is the go-zero/zrpc observability example. Its
+// OptionsFunc switches on the two agents that ship with go-zero: the
 // Prometheus middleware counts calls on both sides and the prometheus agent
 // serves them, while the tracing middleware opens a client and a server span
 // per call and the file batcher writes them to a JSON-lines file. The app
@@ -59,58 +59,56 @@ const (
 )
 
 func init() {
-	// The Driver is a bean so the entry's ${driver} key can select it. It
-	// needs no injected handlers: the example's service is stateless.
-	gs.Provide(func() StarterGoZeroZRPC.Driver {
-		return observabilityDriver{}
-	}).Name("observabilityDriver").Caller(1)
-}
+	// The OptionsFunc fills the native ServiceConf fields the starter does not
+	// bind: the Prometheus agent and the tracing agent. zrpc starts both in
+	// RpcServerConf.SetUp when the server is built.
+	gs.Provide(func() StarterGoZeroZRPC.OptionsFunc {
+		return func(c StarterGoZeroZRPC.Config, conf *zrpc.RpcServerConf) ([]grpc.ServerOption, error) {
+			// The middlewares are off at the struct's zero value; go-zero's
+			// json:default only applies when it loads a config file. Switch on
+			// the two this example demonstrates, on both sides of the call.
+			conf.Middlewares.Trace = true
+			conf.Middlewares.Prometheus = true
 
-// observabilityDriver is the REPLACE shape. Besides registering the service,
-// it fills the native ServiceConf fields the starter's three keys do not bind:
-// the Prometheus agent and the tracing agent. zrpc starts both in
-// RpcServerConf.SetUp when the server is built.
-type observabilityDriver struct{}
+			// The Prometheus agent: a process-wide HTTP listener with its own
+			// port.
+			conf.Prometheus = prometheus.Config{
+				Host: "127.0.0.1",
+				Port: 9103,
+				Path: metricsPath,
+			}
 
-func (observabilityDriver) CreateServer(_ context.Context, _ string, c StarterGoZeroZRPC.Config) (*StarterGoZeroZRPC.Server, error) {
-	conf := c.RpcServerConf()
+			// The tracing agent: "file" makes core/trace open Endpoint and
+			// write each span as JSON through the stdout exporter, so no
+			// collector is involved.
+			conf.Telemetry = trace.Config{
+				Name:     c.Name,
+				Endpoint: traceFile,
+				Batcher:  "file",
+				Sampler:  1.0,
+			}
 
-	// The middlewares are off at the struct's zero value; go-zero's
-	// json:default only applies when it loads a config file. Switch on the two
-	// this example demonstrates, on both sides of the call.
-	conf.Middlewares.Trace = true
-	conf.Middlewares.Prometheus = true
+			// The exporter creates the file but not its directory, and the
+			// directory is gitignored, so make it first. The batcher appends,
+			// so drop the previous run's file to keep the assertion about this
+			// run only.
+			if err := os.MkdirAll(filepath.Dir(traceFile), 0o755); err != nil {
+				return nil, err
+			}
+			if err := os.Remove(traceFile); err != nil && !os.IsNotExist(err) {
+				return nil, err
+			}
+			return nil, nil
+		}
+	}).Caller(1)
 
-	// The Prometheus agent: a process-wide HTTP listener with its own port.
-	conf.Prometheus = prometheus.Config{
-		Host: "127.0.0.1",
-		Port: 9103,
-		Path: metricsPath,
-	}
-
-	// The tracing agent: "file" makes core/trace open Endpoint and write each
-	// span as JSON through the stdout exporter, so no collector is involved.
-	conf.Telemetry = trace.Config{
-		Name:     c.Name,
-		Endpoint: traceFile,
-		Batcher:  "file",
-		Sampler:  1.0,
-	}
-
-	// The exporter creates the file but not its directory, and the directory
-	// is gitignored, so make it first. The batcher appends, so drop the
-	// previous run's file to keep the assertion about this run only.
-	if err := os.MkdirAll(filepath.Dir(traceFile), 0o755); err != nil {
-		return nil, err
-	}
-	if err := os.Remove(traceFile); err != nil && !os.IsNotExist(err) {
-		return nil, err
-	}
-
-	svr := zrpc.MustNewServer(conf, func(s *grpc.Server) {
-		s.RegisterService(&greeterServiceDesc, &greetingService{})
-	})
-	return StarterGoZeroZRPC.NewServer(c, svr), nil
+	// The RegisterFunc registers the stateless service.
+	gs.Provide(func() StarterGoZeroZRPC.RegisterFunc {
+		return func(s *grpc.Server) error {
+			s.RegisterService(&greeterServiceDesc, &greetingService{})
+			return nil
+		}
+	}).Caller(1)
 }
 
 // The example declares its service by hand instead of generating it with

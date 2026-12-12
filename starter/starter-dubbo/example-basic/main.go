@@ -14,16 +14,9 @@
  * limitations under the License.
  */
 
-// Command example is starter-dubbo's example: one configured instance,
-// assembled through the Driver bean its ${driver} key names. The starter
-// registers no service, so the driver registers the example's.
-//
-// The served instance uses the ADD shape (embed DefaultDriver, register on
-// Server.Dubbo()); runTest also builds the REPLACE shape (build the instance
-// from Config.InstanceOptions, append a native option, register on it) to show
-// both extension paths. The REPLACE server is not served: dubbo-go's service
-// registry is process-global, so a second server in the same process collides
-// (see temp/trpc-alignment/blockers-dubbo.md).
+// Command example is starter-dubbo's example: one process-level instance and
+// one server. The instance's native config comes from conf/dubbogo.yaml; the
+// starter registers no service, so the RegisterFunc registers the example's.
 //
 // No registry is involved: the smoke client dials the address directly. The
 // app self-asserts real calls (injected bean, business error, client
@@ -40,7 +33,6 @@ import (
 	"strings"
 	"time"
 
-	dubbo "dubbo.apache.org/dubbo-go/v3"
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/protocol/triple/triple_protocol"
 	"dubbo.apache.org/dubbo-go/v3/server"
@@ -50,75 +42,32 @@ import (
 )
 
 func init() {
-	// A bean the drivers inject at wiring time: the greeting word.
+	// A bean the RegisterFunc injects at wiring time: the greeting word.
 	gs.Provide(func() *GreetingWord { return &GreetingWord{Word: "Hello"} }).Name("greetingWord")
 
-	// The custom Driver bean coexists with the bundled DefaultDriver, so the
-	// configured instance names the one it uses in its ${driver} key.
-	gs.Provide(func(w *GreetingWord) StarterDubbo.Driver {
-		return &alphaDriver{word: w.Word}
-	}).Name("dubboAlphaDriver").Caller(1)
+	// The service registration extension point. One process has one
+	// RegisterFunc; name is the server entry's name, so several servers can
+	// dispatch on it.
+	gs.Provide(func(w *GreetingWord) StarterDubbo.RegisterFunc {
+		return func(name string, s *server.Server) error {
+			// dubbo-go keys an exported service by interface+group+version in
+			// one process, so the group names the serving entry.
+			return greet.RegisterGreetServiceHandler(s,
+				&GreetProvider{word: w.Word, instance: name}, server.WithGroup(name))
+		}
+	}).Caller(1)
 }
 
-// GreetingWord is the bean injected into the drivers.
+// GreetingWord is the bean injected into the RegisterFunc.
 type GreetingWord struct {
 	Word string
 }
 
-// alphaDriver is the ADD shape: the standard assembly, plus the service.
-type alphaDriver struct {
-	StarterDubbo.DefaultDriver
-	word string
-}
-
-func (d alphaDriver) CreateServer(ctx context.Context, name string, c StarterDubbo.Config) (*StarterDubbo.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	// dubbo-go keys an exported service by interface+group+version in one
-	// process, so the two instances register the same interface in different
-	// groups; the clients select the group the same way.
-	if err := greet.RegisterGreetServiceHandler(svr.Dubbo(),
-		&GreetProvider{word: d.word, instance: name}, server.WithGroup(name)); err != nil {
-		return nil, err
-	}
-	return svr, nil
-}
-
-// betaDriver is the REPLACE shape: it builds the dubbo-go instance itself, so
-// it can append native options the Config does not cover — here WithModule,
-// whose value shows up as module=<value> in the exported triple URL.
-type betaDriver struct {
-	word string
-}
-
-func (d betaDriver) CreateServer(_ context.Context, name string, c StarterDubbo.Config) (*StarterDubbo.Server, error) {
-	opts, err := c.InstanceOptions()
-	if err != nil {
-		return nil, err
-	}
-	opts = append(opts, dubbo.WithModule("beta-replace"))
-	ins, err := dubbo.NewInstance(opts...)
-	if err != nil {
-		return nil, err
-	}
-	svr, err := ins.NewServer()
-	if err != nil {
-		return nil, err
-	}
-	if err := greet.RegisterGreetServiceHandler(svr,
-		&GreetProvider{word: d.word, instance: name}, server.WithGroup(name)); err != nil {
-		return nil, err
-	}
-	return StarterDubbo.NewServer(c, svr), nil
-}
-
 // GreetProvider implements the GreetServiceHandler generated from greet.proto.
 type GreetProvider struct {
-	// word is injected through the Driver bean.
+	// word is injected through the RegisterFunc bean.
 	word string
-	// instance is the spring.dubbo entry name, so a reply names its server.
+	// instance is the spring.dubbo.server entry name, so a reply names its server.
 	instance string
 }
 
@@ -149,12 +98,8 @@ func (p *GreetProvider) Greet(ctx context.Context, req *greet.GreetRequest) (*gr
 	return &greet.GreetResponse{Greeting: greeting}, nil
 }
 
-// alphaAddr is the configured entry; betaAddr is the address of the REPLACE
-// server built below, which is assembled but never served.
-const (
-	alphaAddr = "127.0.0.1:20000"
-	betaAddr  = "127.0.0.1:20001"
-)
+// alphaAddr is the configured server entry.
+const alphaAddr = "127.0.0.1:20000"
 
 func main() {
 	gs.RunSmoke(func() {
@@ -162,41 +107,24 @@ func main() {
 	}, "Follow the README commands in another terminal.")
 }
 
-// runTest dials the served instance directly (no registry) and asserts the
-// injected-bean, business-error, timeout and metadata paths. It also builds
-// the REPLACE-shape driver to prove that path assembles a server; fail exits
+// runTest dials the served server directly (no registry) and asserts the
+// injected-bean, business-error, timeout and metadata paths; fail exits
 // non-zero.
 func runTest() {
 	ctx := context.Background()
 	alpha := dial(alphaAddr, "alpha")
 
-	// The ADD shape was assembled by the container: the Driver bean had the
-	// GreetingWord bean injected, and the reply names the spring entry.
+	// The RegisterFunc bean had the GreetingWord bean injected, and the reply
+	// names the spring.dubbo.server entry.
 	ar := call(alpha, ctx, &greet.GreetRequest{Name: "Go-Spring"})
 	if want := "Hello from alpha, Go-Spring!"; ar.Greeting != want {
 		fail("alpha greeting: got %q want %q", ar.Greeting, want)
 	}
 	fmt.Println("alpha:", ar.Greeting)
 
-	// The REPLACE shape: build the instance from Config.InstanceOptions plus a
-	// native option, then register on the server it produced. It is not served
-	// here — dubbo-go keeps one process-global service registry, so a second
-	// server in the same process is not supported.
-	beta, err := betaDriver{word: "Hello"}.CreateServer(ctx, "beta", StarterDubbo.Config{
-		Addr: betaAddr,
-		Name: "greeter-beta",
-	})
-	if err != nil {
-		fail("REPLACE driver: %v", err)
-	}
-	if beta == nil || beta.Dubbo() == nil {
-		fail("REPLACE driver: assembled no server")
-	}
-	fmt.Println("REPLACE driver assembled a server (not served)")
-
 	// Business error: a plain error from the handler reaches the caller as a
 	// triple business error (code 17).
-	_, err = alpha.Greet(ctx, &greet.GreetRequest{Name: "refuse"})
+	_, err := alpha.Greet(ctx, &greet.GreetRequest{Name: "refuse"})
 	if err == nil {
 		fail("refuse: got nil error, want a business error")
 	}

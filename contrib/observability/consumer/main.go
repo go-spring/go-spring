@@ -105,7 +105,7 @@ func main() {
 	gs.Provide(NewConsumer).As[gs.Runner]()
 
 	// The consumer runs server-less: no HTTP server (disabled in
-	// consumer/conf/app.properties) and no Dubbo server (no spring.dubbo.api.addr),
+	// consumer/conf/app.properties) and no Dubbo server (no spring.dubbo.server.* entry),
 	// so gs.Run() simply blocks until runTest sends SIGTERM.
 	gs.Run()
 }

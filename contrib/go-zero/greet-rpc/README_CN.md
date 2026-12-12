@@ -18,10 +18,9 @@ consumer 不知道 provider 的 host:port,而是从同一 etcd 解析出可用�
 
 这是一个**可运行示例**,并非可复用的 starter 模块。`zrpc.RpcServer` →
 `gs.Server` 适配器不再内联在此,而是放在可复用的
-[`starter-go-zero/zrpc`](../../../starter/starter-go-zero) starter 里 —— 它为每个配置的
-实例注册一个 `gs.Server` bean。本应用提供 `Driver` bean(`provider/handler.go`):
-zrpc 没有注册句柄,所以 Driver 用 `zrpc.MustNewServer(c.RpcServerConf(), register)`
-自行构建 server,设置 `conf.Etcd` 发布到 etcd,并在 `register` 里绑定服务。
+[`starter-go-zero/zrpc`](../../../starter/starter-go-zero) starter 里 —— 它注册
+`gs.Server` bean。本应用提供扩展点 bean(`provider/handler.go`):`OptionsFunc`
+设置 `conf.Etcd` 发布到 etcd,`RegisterFunc` 绑定服务。
 
 ## 拓扑
 
@@ -78,11 +77,11 @@ goctl rpc protoc idl/greet.proto --go_out=./idl --go-grpc_out=./idl --zrpc_out=<
 
 | 关注点   | 原生 go-zero zRPC 脚手架                    | Go-Spring 版本(zRPC + etcd)                                                       |
 | -------- | ------------------------------------------ | ----------------------------------------------------------------------------------- |
-| 启动     | `main()` 中 `server.Start()` 阻塞          | starter 为每个实例注册一个 `gs.Server` bean,由 `gs.Run()` 驱动 Run/Stop            |
-| handler  | `server.RegisterGreetServer(srv, logic)`   | 应用自己的 `Driver` bean(`driver` 键),在 `CreateServer` 里注册服务                      |
-| 是否启用 | 总是开启                                       | 每个 `spring.go-zero-zrpc.<name>` 条目一个 `gs.Server` bean(`driver`、`addr`)      |
-| 监听地址 | 写死在 YAML                                | 取自 `conf/app.properties` 的 `${spring.go-zero-zrpc.<name>.addr}`                 |
-| 服务注册 | main 中直接构造 zrpc.RpcServerConf         | 应用的 `Driver` 注入 `gozero.provider.registry`,配了就设置 `conf.Etcd` |
+| 启动     | `main()` 中 `server.Start()` 阻塞          | starter 注册 `gs.Server` bean,由 `gs.Run()` 驱动 Run/Stop            |
+| handler  | `server.RegisterGreetServer(srv, logic)`   | 应用自己的 `RegisterFunc` bean,在原生 `*grpc.Server` 上注册服务                      |
+| 是否启用 | 总是开启                                       | `spring.go-zero-zrpc` 下一个 `gs.Server` bean,有 `RegisterFunc` 才创建      |
+| 监听地址 | 写死在 YAML                                | 取自 `conf/app.properties` 的 `spring.go-zero-zrpc.addr`                 |
+| 服务注册 | main 中直接构造 zrpc.RpcServerConf         | 应用的 `OptionsFunc` 注入 `gozero.provider.registry`,配了就设置 `conf.Etcd` |
 | 关停     | 进程自持                                   | 由 Go-Spring 协调优雅关停(SIGTERM → `Stop()`,注销 etcd 注册)                     |
 
 `starter-go-zero/zrpc` 里的适配器是关键:`zrpc.RpcServer.Start()` 会绑定监听
@@ -98,10 +97,10 @@ spring.http.server.enabled=false
 
 # zRPC 监听地址,由 starter-go-zero/zrpc 经 ${spring.go-zero-zrpc} 前缀读取。
 # addr 必填:server bean 以它为开关。
-spring.go-zero-zrpc.api.name=greet-rpc
-spring.go-zero-zrpc.api.addr=0.0.0.0:8081
+spring.go-zero-zrpc.name=greet-rpc
+spring.go-zero-zrpc.addr=0.0.0.0:8081
 
-# etcd 注册中心地址与 key,注入到 provider 的 Driver,在其 CreateServer 里填进 zrpc 原生的
+# etcd 注册中心地址与 key,注入到 provider 的 OptionsFunc,填进 zrpc 原生的
 # EtcdConf。与 docker-compose.yml 一致。地址留空则为纯直连 server。
 gozero.provider.registry=127.0.0.1:2379
 gozero.provider.key=greet.rpc
@@ -112,7 +111,7 @@ gozero.provider.key=greet.rpc
 `starter-go-zero/zrpc` 不带可观测,也不桥接 logx:它构建的是裸 `zrpc.RpcServer`,
 本示例也不再配置三支柱(原有的 `spring.go-zero-zrpc.{tracing,metrics,log}.*`
 配置键已删除)。go-zero 仍会在 `zrpc.MustNewServer` 内部经
-`service.ServiceConf.SetUp()` 原生接线 —— 需要它们的应用在自己的 `Driver` 里
+`service.ServiceConf.SetUp()` 原生接线 —— 需要它们的应用在自己的 `OptionsFunc` 里
 填充 `zrpc.RpcServerConf`(`Telemetry`、`DevServer`、`Log`);本示例不填。
 
 唯一保留的落地点是 go-spring 的 root `FileLogger`:应用自身的 go-spring 日志

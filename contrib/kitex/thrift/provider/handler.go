@@ -29,47 +29,36 @@ import (
 )
 
 func init() {
-	// starter-kitex registers one server bean per ${spring.kitex.<name>} entry
-	// and no service: this package provides the Driver that assembles the
-	// "api" instance. The Driver is a bean, so it injects the etcd registry
-	// address itself (an empty address means no registration).
-	gs.Provide(newProviderDriver,
+	// starter-kitex builds one server from ${spring.kitex} and registers no
+	// service. This package contributes both extension points: an OptionsFunc
+	// that installs the etcd registry and a RegisterFunc that binds the echo
+	// service. The registry address is injected into the OptionsFunc's
+	// constructor (an empty address means no registration).
+	gs.Provide(newProviderOptions,
 		gs.IndexArg(0, gs.TagArg("${spring.kitex.provider.registry.etcd:=127.0.0.1:2379}")),
-	).Name("providerDriver").Caller(1)
+	).Caller(1)
+	gs.Provide(func() StarterKitex.RegisterFunc {
+		return func(s server.Server) error {
+			return echoservice.RegisterService(s, &EchoServiceImpl{})
+		}
+	}).Caller(1)
 }
 
-// newProviderDriver builds the Driver with the registry address it registers
-// the provider into, so the consumer can resolve it by service name.
-func newProviderDriver(registryAddr string) (StarterKitex.Driver, error) {
+// newProviderOptions builds the OptionsFunc that publishes the provider into
+// etcd, so the consumer can resolve it by service name. An empty registry
+// address means no registration: the server serves clients that dial it
+// directly.
+func newProviderOptions(registryAddr string) (StarterKitex.OptionsFunc, error) {
 	if registryAddr == "" {
-		return providerDriver{}, nil
+		return func(StarterKitex.Config) ([]server.Option, error) { return nil, nil }, nil
 	}
 	r, err := etcd.NewEtcdRegistry([]string{registryAddr})
 	if err != nil {
 		return nil, err
 	}
-	return providerDriver{opts: []server.Option{server.WithRegistry(r)}}, nil
-}
-
-// providerDriver builds the server from the entry's config plus its own
-// options, and binds the echo service.
-type providerDriver struct {
-	opts []server.Option
-}
-
-func (d providerDriver) CreateServer(_ context.Context, _ string, c StarterKitex.Config) (*StarterKitex.Server, error) {
-	opts, err := c.ServerOptions()
-	if err != nil {
-		return nil, err
-	}
-	svr := server.NewServer(append(opts, d.opts...)...)
-	return StarterKitex.NewServer(c, svr), register(svr)
-}
-
-// register binds EchoServiceImpl to the native Kitex server via the generated
-// echoservice.RegisterService.
-func register(svr server.Server) error {
-	return echoservice.RegisterService(svr, &EchoServiceImpl{})
+	return func(StarterKitex.Config) ([]server.Option, error) {
+		return []server.Option{server.WithRegistry(r)}, nil
+	}, nil
 }
 
 // EchoServiceImpl implements the EchoService interface defined in echo.thrift.

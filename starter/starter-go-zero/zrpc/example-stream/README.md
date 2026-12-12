@@ -3,9 +3,9 @@
 [English](README.md) | [中文](README_CN.md)
 
 One hand-written `grpc.ServiceDesc` carrying a server-streaming method and a client-streaming
-method, registered through a REPLACE `Driver`. The client calls `grpc.ClientConn.NewStream`
-directly — no generated stubs — and the app asserts the ordered replies and the clean end of both
-streams.
+method, registered through the application's `RegisterFunc`. The client calls
+`grpc.ClientConn.NewStream` directly — no generated stubs — and the app asserts the ordered replies
+and the clean end of both streams.
 
 ## What it shows
 
@@ -49,19 +49,24 @@ for {
 }
 ```
 
-**4. The Driver is the REPLACE shape.** zrpc has no service-registration handle, so the Driver
-builds the server with the register callback in hand. `Config.RpcServerConf()` fills only the
-address and name; every other native field is the Driver's call:
+**4. Two extension-point beans do the assembly.** `Config.RpcServerConf()` fills only the address
+and name; every other native field is the `OptionsFunc`'s call, and the service is registered by
+the `RegisterFunc`:
 
 ```go
-conf := c.RpcServerConf()
-conf.Health = true   // the starter binds only addr, name and driver
-conf.Timeout = 2000
-
-svr := zrpc.MustNewServer(conf, func(s *grpc.Server) {
-	s.RegisterService(&numbersServiceDesc, &numbersService{})
+gs.Provide(func() StarterGoZeroZRPC.OptionsFunc {
+	return func(_ StarterGoZeroZRPC.Config, conf *zrpc.RpcServerConf) ([]grpc.ServerOption, error) {
+		conf.Health = true   // the starter binds only addr and name
+		conf.Timeout = 2000
+		return nil, nil
+	}
 })
-return StarterGoZeroZRPC.NewServer(c, svr), nil
+gs.Provide(func() StarterGoZeroZRPC.RegisterFunc {
+	return func(s *grpc.Server) error {
+		s.RegisterService(&numbersServiceDesc, &numbersService{})
+		return nil
+	}
+})
 ```
 
 Streaming itself needs no `RpcServerConf` field: the middleware and timeout settings above only
@@ -74,8 +79,9 @@ this for the code `goctl` generates.
 ## Layout
 
 - `service.go`: the hand-written `grpc.ServiceDesc`, the two stream handlers and the service
-- `main.go`: the REPLACE Driver, the raw-client self-test and the retry that waits for the server
-- `conf/app.properties`: the one entry the starter binds
+- `main.go`: the `OptionsFunc`/`RegisterFunc`, the raw-client self-test and the retry that waits
+  for the server
+- `conf/app.properties`: the one `spring.go-zero-zrpc` block
 
 ## Manual testing
 

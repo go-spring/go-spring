@@ -54,9 +54,8 @@ attachment，因此 `client.WithCallRequestTimeout` 不能可靠地缩短单次�
 ```properties
 spring.http.server.enabled=false
 
-spring.dubbo.retry.driver=dubboRetryDriver
-spring.dubbo.retry.addr=127.0.0.1:20003
-spring.dubbo.retry.name=greeter-retry
+spring.dubbo.server.retry.addr=127.0.0.1:20003
+spring.dubbo.global.name=greeter-retry
 ```
 
 ## 手动测试

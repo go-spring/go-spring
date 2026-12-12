@@ -28,34 +28,31 @@ import (
 )
 
 func init() {
-	// starter-go-zero/zrpc registers one server bean per ${spring.go-zero-zrpc.<name>}
-	// entry and no service: this package provides the Driver that assembles the
-	// "api" instance. zrpc has no registration handle, so the Driver builds the
-	// server itself; it is a bean, so it injects the etcd publishing settings.
-	gs.Provide(newProviderDriver,
+	// starter-go-zero/zrpc registers no service: this package provides the
+	// RegisterFunc. The OptionsFunc fills the etcd publishing settings the
+	// starter does not bind; both are beans, so the settings are injected.
+	gs.Provide(newProviderOptions,
 		gs.IndexArg(0, gs.TagArg("${gozero.provider.registry:=127.0.0.1:2379}")),
 		gs.IndexArg(1, gs.TagArg("${gozero.provider.key:=greet.rpc}")),
-	).Name("providerDriver").Caller(1)
+	).Name("providerOptions").Caller(1)
+
+	gs.Provide(func() StarterGoZeroZRPC.RegisterFunc {
+		return func(s *grpc.Server) error {
+			register(s)
+			return nil
+		}
+	}).Caller(1)
 }
 
-// newProviderDriver builds the Driver with the etcd settings the provider
+// newProviderOptions builds the OptionsFunc with the etcd settings the provider
 // publishes under; an empty address means no registration.
-func newProviderDriver(registryAddr, key string) (StarterGoZeroZRPC.Driver, error) {
-	return providerDriver{registryAddr: registryAddr, key: key}, nil
-}
-
-// providerDriver builds the zrpc server from the entry's config plus the etcd
-// publishing, and registers the service while building.
-type providerDriver struct {
-	registryAddr, key string
-}
-
-func (d providerDriver) CreateServer(_ context.Context, _ string, c StarterGoZeroZRPC.Config) (*StarterGoZeroZRPC.Server, error) {
-	rc := c.RpcServerConf()
-	if d.registryAddr != "" {
-		rc.Etcd = discov.EtcdConf{Hosts: []string{d.registryAddr}, Key: d.key}
+func newProviderOptions(registryAddr, key string) StarterGoZeroZRPC.OptionsFunc {
+	return func(_ StarterGoZeroZRPC.Config, conf *zrpc.RpcServerConf) ([]grpc.ServerOption, error) {
+		if registryAddr != "" {
+			conf.Etcd = discov.EtcdConf{Hosts: []string{registryAddr}, Key: key}
+		}
+		return nil, nil
 	}
-	return StarterGoZeroZRPC.NewServer(c, zrpc.MustNewServer(rc, register)), nil
 }
 
 // register binds the GreetProvider to the underlying grpc.Server; the server

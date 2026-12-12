@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Smoke test for starter-go-zero/rest. The example self-asserts two instances
+# Smoke test for starter-go-zero/rest. The example self-asserts one server
 # with a real HTTP client and exits non-zero on failure. It then runs the
 # binary once more in manual mode and proves SIGTERM is a graceful stop: the
 # process exits 0 and the listener stops accepting. No external service is

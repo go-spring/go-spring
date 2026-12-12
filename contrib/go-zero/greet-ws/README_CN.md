@@ -26,8 +26,7 @@
 `gs.Server` 适配器不再内联在此，而是放在可复用的
 [`starter-go-zero/rest`](../../../starter/starter-go-zero) 组件里（与 `greet-api`
 用的是同一个）—— 它为每个配置的实例注册一个 `gs.Server` bean。本应用提供
-`Driver` bean（`provider/handler.go`）：嵌入 `DefaultDriver`，并在 `CreateServer` 里
-把会升级为 WebSocket 的路由挂到 `Server.REST()` 上。
+`RegisterFunc` bean（`provider/handler.go`）：在原生 `*rest.Server` 上把会升级为 WebSocket 的路由挂到 `Server.REST()` 上。
 
 ## 目录结构
 
@@ -54,10 +53,10 @@ contrib/go-zero/greet-ws/
 | Handler 形态| 解析 → 调 logic → JSON 渲染                    | proto 生成的方法                            | upgrade → `conn.ReadMessage` for 循环 → 每帧分发                           |
 | 服务发现    | 无（rest.Server 没有注册中心）                 | 通过 zRPC 的 `EtcdConf` 走 etcd             | 无（WS 继承了 rest.Server 的限制）                                         |
 | Consumer    | `http.Post` + JSON 解码                        | zRPC 客户端，resolver `etcd://…`            | `websocket.Dialer.Dial` + 一次帧交换                                       |
-| 启动        | starter 为每个实例注册一个 `gs.Server` bean；`gs.Run()` 驱动 | starter 为每个实例注册一个 `gs.Server` bean；`gs.Run()` 驱动 | 与 greet-api 完全一致 —— 共用同一 starter 与 `Driver` 形态              |
+| 启动        | starter 注册 `gs.Server` bean；`gs.Run()` 驱动 | starter 注册 `gs.Server` bean；`gs.Run()` 驱动 | 与 greet-api 完全一致 —— 共用同一 starter 与 `RegisterFunc` 形态              |
 
 适配器代码位于 `starter-go-zero/rest`，因此与 `greet-api` 逐字共用:
-WebSocket 由**同一个** `rest.Server` 承载；变化的只是应用的 `Driver`
+WebSocket 由**同一个** `rest.Server` 承载；变化的只是应用的 `RegisterFunc`
 挂上去的那条路由的内部行为 —— 调 `httpx.OkJsonCtx`（HTTP）还是升级为 WS。
 
 ## 配置
@@ -69,8 +68,8 @@ spring.http.server.enabled=false
 # go-zero rest.Server 设置，由 starter-go-zero/rest 经 ${spring.go-zero-rest} 前缀读取。
 # addr 必填：server bean 以它为开关。端口 8890（而非 greet-api 的 8888），以便两个示例可
 # 并存运行不冲突。
-spring.go-zero-rest.api.name=greet-ws
-spring.go-zero-rest.api.addr=0.0.0.0:8890
+spring.go-zero-rest.name=greet-ws
+spring.go-zero-rest.addr=0.0.0.0:8890
 ```
 
 ## 可观测
@@ -78,7 +77,7 @@ spring.go-zero-rest.api.addr=0.0.0.0:8890
 `starter-go-zero/rest` 不带可观测，也不桥接 logx：它构建的是裸 `rest.Server`，
 本示例也不再配置三支柱（原有的 `spring.go-zero-rest.{tracing,metrics,log}.*`
 配置键已删除）。go-zero 仍会在 `rest.MustNewServer` 内部经
-`service.ServiceConf.SetUp()` 原生接线 —— 需要它们的应用在自己的 `Driver` 里
+`service.ServiceConf.SetUp()` 原生接线 —— 需要它们的应用在自己的 `OptionsFunc` 里
 填充 `rest.RestConf`（`Telemetry`、`DevServer`、`Log`）；本示例不填。
 
 唯一保留的落地点是 go-spring 的 root `FileLogger`：应用自身的 go-spring 日志

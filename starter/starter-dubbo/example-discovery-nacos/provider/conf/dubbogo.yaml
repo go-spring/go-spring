@@ -1,0 +1,9 @@
+# Native dubbo-go configuration. spring.dubbo.global.config-file hands this
+# dubbo: block straight to the process-level instance.
+dubbo:
+  application:
+    name: greet-nacos
+  registries:
+    nacos:
+      protocol: nacos
+      address: 127.0.0.1:8848

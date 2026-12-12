@@ -1,6 +1,6 @@
 # starter-dubbo 流式示例
 
-Triple 的三种流式模式各一个 RPC：服务端流、客户端流、双向流。starter 不注册服务；`Driver` 注册生成的
+Triple 的三种流式模式各一个 RPC：服务端流、客户端流、双向流。starter 不注册服务；`RegisterFunc` 注册生成的
 handler，流式方法就是 `protoc-gen-go-triple` 生成的普通 `server.MethodInfo` 条目。
 
 [English](README.md) | [中文](README_CN.md)
@@ -30,16 +30,15 @@ handler，流式方法就是 `protoc-gen-go-triple` 生成的普通 `server.Meth
 - `idl/proto/stream.pb.go`：消息，由 `protoc-gen-go` 生成
 - `idl/proto/stream.triple.go`：客户端/handler 桩与 `MethodInfo`，由 `protoc-gen-go-triple` 生成
 - `main.go`：三个方法实现与自断言
-- `conf/app.properties`：唯一的 `${spring.dubbo.stream}` 实例
+- `conf/app.properties`：`spring.dubbo.server.stream` 条目
 
 ## 配置
 
 ```properties
 spring.http.server.enabled=false
 
-spring.dubbo.stream.driver=dubboStreamDriver
-spring.dubbo.stream.addr=127.0.0.1:20000
-spring.dubbo.stream.name=numbers-stream
+spring.dubbo.server.stream.addr=127.0.0.1:20000
+spring.dubbo.global.name=numbers-stream
 ```
 
 冒烟客户端直接直连 `127.0.0.1:20000`，不依赖注册中心。
@@ -85,5 +84,5 @@ GOWORK=off ./check.sh
 ## 需要知道的边界
 
 - **一个进程只能有一个真正服务的 server。** 与其他示例相同的 dubbo-go 限制：服务注册是进程级的，
-  本示例只服务一个 `${spring.dubbo.*}` 条目。
+  本示例只服务一个 server 条目。
 - **流式不改变生命周期。** dubbo-go 的 `Serve` 仍然阻塞，排水归它的信号处理器；关闭契约见 starter README。

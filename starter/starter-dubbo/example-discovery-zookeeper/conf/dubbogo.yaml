@@ -1,0 +1,19 @@
+# Native dubbo-go configuration, referenced by spring.dubbo.global.config-file.
+# Its dubbo: block is unmarshaled straight into dubbo-go's InstanceOptions, so
+# every field here is dubbo-go's own — no Go-Spring key mirrors them.
+#
+# Note: no protocols: block. Server endpoints belong to
+# spring.dubbo.server.<name> in app.properties; protocols from this file would
+# be cloned into every server and collide on the same port.
+dubbo:
+  application:
+    name: greeter-naming
+  registries:
+    zk:
+      protocol: zookeeper
+      address: 127.0.0.1:2181
+  # The same native block also configures consumers: the client below is built
+  # on this instance, so its defaults apply to the discovered calls.
+  consumer:
+    request-timeout: 2s
+    retries: 1

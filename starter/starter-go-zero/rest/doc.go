@@ -14,36 +14,33 @@
  * limitations under the License.
  */
 
-// Package StarterGoZeroREST registers go-zero REST servers as Go-Spring starter beans. Each
-// "${spring.go-zero-rest.<name>}" entry becomes one [Server] bean exported as a
-// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
+// Package StarterGoZeroREST runs one go-zero REST server as a Go-Spring starter
+// bean. The application configures the address in ${spring.go-zero-rest},
+// contributes a [RegisterFunc] to mount its routes and, when it needs native
+// options, an [OptionsFunc] to shape the rest.RestConf.
 //
-// The starter mounts no route and registers no service: assembly is the
-// Driver's job. The bundled [DefaultDriver] is the standard assembly — a bare *rest.Server built from [Config.RestConf] —
-// and an application customizes it by providing its own Driver bean:
-//
-//	type apiDriver struct {
-//		StarterGoZeroREST.DefaultDriver
-//	}
-//
-//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
-//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-//		if err != nil {
-//			return nil, err
-//		}
-//		svr.REST().AddRoutes(routes)
-//		return svr, nil
-//	}
+// The starter mounts no route and registers no middleware: assembly is the
+// application's job. It binds only addr and name. Everything else the native
+// RestConf carries — TLS, timeouts, CORS, middlewares and the go-zero
+// tracing/metrics agents — is set by the [OptionsFunc]:
 //
 //	func init() {
-//		gs.Provide(func() StarterGoZeroREST.Driver { return apiDriver{} }).Name("apiDriver")
+//		gs.Provide(func(ctrl *Controller) StarterGoZeroREST.RegisterFunc {
+//			return func(s *rest.Server) error {
+//				s.AddRoutes(routes(ctrl))
+//				return nil
+//			}
+//		})
+//		gs.Provide(func() StarterGoZeroREST.OptionsFunc {
+//			return func(c StarterGoZeroREST.Config, conf *rest.RestConf) error {
+//				conf.CertFile = "server.crt"
+//				conf.KeyFile = "server.key"
+//				return nil
+//			}
+//		})
 //	}
 //
-// with spring.go-zero-rest.<name>.driver=<bean-name> selecting it for that instance.
-//
-// The starter binds only driver, addr and name. Everything else the native
-// RestConf carries — TLS, timeouts, CORS, middlewares, the go-zero
-// tracing/metrics agents — is set in the Driver.
+// Without a [RegisterFunc] bean the starter creates no server.
 //
 // Do not add middleware or policy here: recovery, tracing, metrics, access
 // logs, health and governance belong to the application that means them.

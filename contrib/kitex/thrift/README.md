@@ -5,9 +5,10 @@
 A [Kitex](https://www.cloudwego.io/docs/kitex/) `EchoService` example that
 starts from the scaffold `kitex` generates and is then refactored to boot and
 be configured the Go-Spring way: `gs.Run()` drives the lifecycle, the
-starter registers the Kitex server as a `gs.Server` bean and the application's
-`Driver` binds its handler, and the bind address comes from `conf/app.properties` instead of
-hard-coded `main()` wiring.
+starter registers the Kitex server as a `gs.Server` bean, the application's
+`RegisterFunc` binds its handler (`OptionsFunc` installs the etcd registry),
+and the bind address comes from `conf/app.properties` instead of hard-coded
+`main()` wiring.
 
 It uses Kitex's default TTHeader/Thrift transport and wires in an **etcd
 registry** (via `github.com/kitex-contrib/registry-etcd`) for real **service
@@ -19,9 +20,9 @@ microservice looks like — not the earlier registry-less direct connection.
 This is a runnable example, **not** a reusable starter module. The server
 lifecycle lives in the reusable
 [`starter-kitex`](../../../starter/starter-kitex) starter: it registers one
-`gs.Server` bean per configured instance, and this application provides the
-`Driver` bean for it (`provider/handler.go`), whose `CreateServer` binds its
-service and installs the etcd registry natively through `server.WithRegistry`.
+`gs.Server` bean from `${spring.kitex}`, and this application provides the
+`RegisterFunc` that binds its service plus the `OptionsFunc` that installs the
+etcd registry natively through `server.WithRegistry` (`provider/handler.go`).
 
 ## Topology
 
@@ -47,10 +48,10 @@ contrib/kitex/thrift/
 ├── idl/echo/...          # Kitex-generated code (DO NOT EDIT)
 ├── idl/kitex_info.yaml      # metadata for re-generation
 ├── idl/gen-code.sh          # regenerates idl/echo/ from the IDL
-├── provider/handler.go      # EchoServiceImpl; the Driver bean for the starter-kitex gs.Server, sets the etcd registry
+├── provider/handler.go      # EchoServiceImpl; the RegisterFunc/OptionsFunc for the starter-kitex gs.Server, sets the etcd registry
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
 ├── consumer/main.go         # discovers the provider via etcd, calls it and asserts, then exits
-├── conf/app.properties      # provider configuration (${spring.kitex.api})
+├── conf/app.properties      # provider configuration (${spring.kitex})
 ├── docker-compose.yml       # local etcd
 └── scripts/smoke-test.sh    # smoke test: bring up etcd+provider, run consumer, tear down
 ```
@@ -78,11 +79,11 @@ the refactored provider/consumer code.
 
 | Concern         | Kitex scaffold                          | Go-Spring version                                                                    |
 | --------------- | --------------------------------------- | ------------------------------------------------------------------------------------ |
-| Startup         | `svr.Run()` blocks in `main()`          | starter registers one `gs.Server` bean per instance; `gs.Run()` drives Run/Stop       |
-| Handler wiring  | `new(EchoServiceImpl)` passed manually  | the app's `Driver` bean (`driver` key), which registers the service in `CreateServer`  |
-| Server enable   | always on                               | one `gs.Server` bean per `spring.kitex.<name>` entry (`driver`, `addr`)              |
-| Address         | hard-coded default                      | `${spring.kitex.api.addr}` from `conf/app.properties`                             |
-| Registration    | none (direct)                           | the app's `Driver` injects `spring.kitex.provider.registry.etcd` and adds `server.WithRegistry(etcd.NewEtcdRegistry(...))` |
+| Startup         | `svr.Run()` blocks in `main()`          | starter registers one `gs.Server` bean; `gs.Run()` drives Run/Stop                    |
+| Handler wiring  | `new(EchoServiceImpl)` passed manually  | the app's `RegisterFunc` bean, which registers the service on the native server       |
+| Server enable   | always on                               | one `gs.Server` bean for `spring.kitex`, gated by `RegisterFunc`                      |
+| Address         | hard-coded default                      | `${spring.kitex.addr}` from `conf/app.properties`                                     |
+| Registration    | none (direct)                           | the app's `OptionsFunc` injects `spring.kitex.provider.registry.etcd` and adds `server.WithRegistry(etcd.NewEtcdRegistry(...))` |
 | Discovery       | consumer `client.WithHostPorts(":8888")`| consumer `client.WithResolver(etcd.NewEtcdResolver(...))`, resolves by service name  |
 | Shutdown        | process-owned                           | graceful shutdown by Go-Spring (SIGTERM → `Stop()`, deregisters from etcd)           |
 
@@ -113,20 +114,20 @@ services directly in its built-in `:8848/nacos` console.
 # Disable the built-in HTTP server; the provider exposes only Kitex.
 spring.http.server.enabled=false
 
-# Kitex bind address; read via the ${spring.kitex.api} prefix. Required:
+# Kitex bind address; read from the ${spring.kitex} prefix. Required:
 # the server bean is gated on it.
-spring.kitex.api.addr=:8888
+spring.kitex.addr=:8888
 
 # Service name registered into etcd; consumer resolves by the same name.
-spring.kitex.api.name=echo
+spring.kitex.name=echo
 
 # Append server.WithCompatibleMiddlewareForUnary, which thrift codegen adds in
 # its generated NewServer.
-spring.kitex.api.compatible-unary-middleware=true
+spring.kitex.compatible-unary-middleware=true
 
-# etcd registry address; read by the provider itself and passed to Kitex's
-# server.WithRegistry. Matches docker-compose.yml. Leave empty for a plain
-# server clients dial directly.
+# etcd registry address; read by the provider's OptionsFunc and passed to
+# Kitex's server.WithRegistry. Matches docker-compose.yml. Leave empty for a
+# plain server clients dial directly.
 spring.kitex.provider.registry.etcd=127.0.0.1:2379
 ```
 
@@ -136,7 +137,7 @@ spring.kitex.provider.registry.etcd=127.0.0.1:2379
 is bare, and this example no longer configures the three pillars (the former
 `spring.kitex.api.tracing.*` / `spring.kitex.api.metrics.*` keys are
 gone). An application that means them appends the kitex-contrib suites to the
-`server.Option` values its `Driver` adds on top of `Config.ServerOptions()`, for
+`server.Option` values its `OptionsFunc` adds on top of `Config.ServerOptions()`, for
 example `server.WithSuite(tracing.NewServerSuite(...))` from `obs-opentelemetry`.
 
 The only sink kept is go-spring's root `FileLogger`: the application's own

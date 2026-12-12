@@ -39,9 +39,9 @@ directly.
 - **Streaming handlers must return for the stream to end.** The example counts handlers still
   running after every client has seen `io.EOF`; the count must be zero, which is the leak check.
 
-- **The Driver is the assembly point.** `streamDriver` is the REPLACE shape: it calls
-  `Config.ServerOptions`, appends the native stream option, builds `server.NewServer` and registers
-  the generated service. Nothing streaming-specific lives in the starter or in `app.properties`.
+- **The extension functions are the assembly point.** The `OptionsFunc` returns the native stream
+  option; the `RegisterFunc` registers the generated service. Nothing streaming-specific lives in
+  the starter or in `app.properties`.
 
 - **Readiness needs the port, not the bean graph.** Kitex binds its listener inside `Run`, so the
   self-test waits until `127.0.0.1:8891` accepts a connection before opening a stream. Opening a
@@ -52,8 +52,8 @@ directly.
 - `idl/stream.thrift`: the `Numbers` service with one method per streaming mode
 - `scripts/gen-code.sh`: regenerates `kitex_gen/` with `kitex -streamx`
 - `kitex_gen/`: the generated stubs (part of this example, not of the starter)
-- `main.go`: the three handlers, the stream middleware, the REPLACE Driver and the self-test
-- `conf/app.properties`: the single `spring.kitex.numbers` entry
+- `main.go`: the three handlers, the stream middleware, the extension functions and the self-test
+- `conf/app.properties`: the `spring.kitex` block
 - `wiring_test.go`, `check.sh`: bean-graph validation and the smoke entry
 
 ## Manual Testing

@@ -17,52 +17,34 @@
 package StarterGoZeroZRPC
 
 import (
-	"go-spring.org/spring/conf"
+	"github.com/zeromicro/go-zero/zrpc"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
-	"go-spring.org/stdlib/flatten"
+	"google.golang.org/grpc"
 )
 
 func init() {
-	// Component declares what this starter contributes: one server instance per
-	// entry under the go-zero-zrpc family prefix.
+	// Component declares what this starter contributes: one server under the
+	// go-zero-zrpc family prefix. zrpc holds one server per process, so the key
+	// has no instance name.
 	starter.Component("go-zero-zrpc",
 		starter.Kind("go-zero-zrpc"),
 		starter.Claims("${spring.go-zero-zrpc}", ""),
 		starter.Config[Config](),
 	)
-	// The bundled driver is a DEFAULT bean, not a nil fallback: it is registered
-	// unconditionally, so the ctor below can require one — under gs the Driver is
-	// never nil. Which Driver an instance uses is the config's call: an application
-	// that contributes its own names it in the entry's ${driver} key; nothing is
-	// displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
 
-	// One gs.Server bean per entry under "${spring.go-zero-zrpc}", named
-	// "<family>.<name>" (a process runs many server families, and the bare
-	// instance name would collide across them), exported so the
-	// application never wires the server lifecycle itself.
-	gs.Module(gs.OnProperty("spring.go-zero-zrpc"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.go-zero-zrpc}", func(name string, c Config) error {
-			// This ctor is the gs entry: it dispatches to the injected Driver, which owns
-			// the whole assembly, routes included. The Driver param (index 3) is selected
-			// by the entry's ${driver} key: unset → the single Driver bean (an error when
-			// more than one is registered — then name the one to use); set → that bean
-			// name, and naming a bean that does not exist fails loud.
-			r.Provide(newServer,
-				gs.IndexArg(1, gs.ValueArg(name)),
-				gs.IndexArg(2, gs.ValueArg(c)),
-				gs.IndexArg(3, gs.TagArg(c.Driver)),
-			).Name("go-zero-zrpc." + name).As[gs.Server]().Caller(1)
-			return nil
-		})
-	})
-}
+	// The optional extension point: a no-op default that an application bean of
+	// the same type replaces.
+	gs.Provide(func() OptionsFunc {
+		return func(Config, *zrpc.RpcServerConf) ([]grpc.ServerOption, error) { return nil, nil }
+	}).Condition(gs.OnMissingBean[OptionsFunc]()).Caller(1)
 
-// newServer is the gs entry: it hands the instance's name and bound Config to
-// the injected Driver and returns the Server that driver assembled, complete.
-// See the Driver interface doc for the assembly contract and the two
-// customization shapes.
-func newServer(ctx *gs.ContextProvider, name string, c Config, d Driver) (*Server, error) {
-	return d.CreateServer(ctx.Context, name, c)
+	// One gs.Server bean under "${spring.go-zero-zrpc}", exported so the
+	// application never wires the server lifecycle itself, and only when the
+	// application contributes a [RegisterFunc]: without one there is nothing to
+	// serve.
+	gs.Provide(NewServer, gs.TagArg("${spring.go-zero-zrpc}")).
+		Condition(gs.OnBean[RegisterFunc]()).
+		Name("go-zero-zrpc").
+		As[gs.Server]()
 }

@@ -35,9 +35,8 @@ Kitex 为 Thrift 支持的三种流式模式各一个方法：服务端流、客
 - **handler 必须返回，流才会结束。** 客户端看到 `io.EOF` 后，示例统计仍在运行的 handler 数；
   该数必须为 0，这是泄漏检查。
 
-- **装配点在 Driver。** `streamDriver` 是 REPLACE 形态：调用 `Config.ServerOptions`，追加原生流式
-  option，构建 `server.NewServer` 并注册生成的服务。starter 与 `app.properties` 里没有任何流式专用
-  配置。
+- **装配点在扩展函数。** `OptionsFunc` 返回原生流式 option；`RegisterFunc` 注册生成的服务。
+  starter 与 `app.properties` 里没有任何流式专用配置。
 
 - **就绪要看端口，不是 bean 图。** Kitex 在 `Run` 内部绑定监听器，因此自断言先等到
   `127.0.0.1:8891` 可以建立连接再打开流。对尚未监听的 server 打开流可能让客户端卡住。
@@ -47,8 +46,8 @@ Kitex 为 Thrift 支持的三种流式模式各一个方法：服务端流、客
 - `idl/stream.thrift`：`Numbers` 服务，每种流式模式一个方法
 - `scripts/gen-code.sh`：用 `kitex -streamx` 重新生成 `kitex_gen/`
 - `kitex_gen/`：生成的桩代码（属于示例，不属于 starter）
-- `main.go`：三个 handler、流式中间件、REPLACE Driver 与自断言
-- `conf/app.properties`：唯一的 `spring.kitex.numbers` 条目
+- `main.go`：三个 handler、流式中间件、扩展函数与自断言
+- `conf/app.properties`：`spring.kitex` 配置块
 - `wiring_test.go`、`check.sh`：bean 图校验与冒烟入口
 
 ## 手动验证

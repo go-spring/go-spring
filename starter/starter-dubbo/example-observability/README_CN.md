@@ -1,6 +1,6 @@
 # starter-dubbo 可观测性示例
 
-一次 Triple 调用，用两种方式观测，全部通过 REPLACE driver 里的 dubbo-go 原生 instance option 完成：
+一次 Triple 调用，用两种方式观测，全部通过 dubbo-go 原生的 `conf/dubbogo.yaml` 配置完成：
 Prometheus 格式的 RPC 指标，以及 stdout OpenTelemetry exporter 写出的 span。示例在进程内自断言指标端点；
 冒烟脚本在进程退出后断言已刷出的 span 输出。
 
@@ -8,9 +8,9 @@ Prometheus 格式的 RPC 指标，以及 stdout OpenTelemetry exporter 写出的
 
 ## 学到什么
 
-**1. 可观测归 Driver。** starter 不装 filter、不装 exporter。REPLACE driver 在
-`Config.InstanceOptions()` 之后追加 `dubbo.WithMetrics` 与 `dubbo.WithTracing`，再构建 instance 并在其上
-注册服务。这与 starter README 里注册中心、TLS、优雅关闭走的是同一个扩展点。
+**1. 可观测就是原生配置。** starter 不装 filter、不装 exporter。`spring.dubbo.global.config-file`
+把 `conf/dubbogo.yaml` 交给进程级 instance，`metrics:` 与 `otel.tracing:` 都是 dubbo-go 自己的键，
+dubbo-go 再把能力克隆进它创建的每个 server。没有代码级的 option 钩子：文件是唯一路径。
 
 **2. 打开指标会自动给两侧加 filter。** 指标启用后，metrics filter 会被自动追加到 provider 与 consumer 的
 filter 链：
@@ -77,7 +77,7 @@ consumer filter。exporter 仍然是 instance 初始化的那一个，所以 cli
 ## 代码结构
 
 - `idl/greet.proto`：服务定义
-- `main.go`：带指标与追踪 option 的 REPLACE driver、处理器，以及自断言
+- `main.go`：处理器，以及自断言
 - `conf/app.properties`：唯一的实例，名为 `observe`
 
 ## 配置
@@ -85,9 +85,28 @@ consumer filter。exporter 仍然是 instance 初始化的那一个，所以 cli
 ```properties
 spring.http.server.enabled=false
 
-spring.dubbo.observe.driver=dubboObserveDriver
-spring.dubbo.observe.addr=127.0.0.1:20010
-spring.dubbo.observe.name=greeter-observability
+spring.dubbo.global.config-file=conf/dubbogo.yaml
+spring.dubbo.server.observe.addr=127.0.0.1:20010
+```
+
+```yaml
+dubbo:
+  application:
+    name: greeter-observability
+  metrics:
+    enable: true
+    protocol: prometheus
+    port: 9091
+    path: /metrics
+    prometheus:
+      exporter:
+        enabled: true
+  otel:
+    tracing:
+      enable: true
+      exporter: stdout
+      propagator: w3c
+      sample-mode: always
 ```
 
 ## 手动验证

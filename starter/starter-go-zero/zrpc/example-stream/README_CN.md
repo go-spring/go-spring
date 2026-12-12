@@ -2,8 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-一个手写的 `grpc.ServiceDesc`，里面装一个服务端流方法和一个客户端流方法，通过替换式 `Driver`
-注册。客户端直接用 `grpc.ClientConn.NewStream`——没有生成桩——应用断言两个流的有序回包和正常结束。
+一个手写的 `grpc.ServiceDesc`，里面装一个服务端流方法和一个客户端流方法，通过应用的
+`RegisterFunc` 注册。客户端直接用 `grpc.ClientConn.NewStream`——没有生成桩——应用断言两个流的
+有序回包和正常结束。
 
 ## 它讲了什么
 
@@ -47,18 +48,23 @@ for {
 }
 ```
 
-**4. Driver 是替换式。** zrpc 没有注册服务的句柄，所以 Driver 拿着 register 回调把 server 建出来。
-`Config.RpcServerConf()` 只填地址和名字，其余原生字段由 Driver 决定：
+**4. 两个扩展点 bean 负责装配。** `Config.RpcServerConf()` 只填地址和名字，其余原生字段由
+`OptionsFunc` 决定，服务由 `RegisterFunc` 注册：
 
 ```go
-conf := c.RpcServerConf()
-conf.Health = true   // starter 只绑定 addr、name 和 driver
-conf.Timeout = 2000
-
-svr := zrpc.MustNewServer(conf, func(s *grpc.Server) {
-	s.RegisterService(&numbersServiceDesc, &numbersService{})
+gs.Provide(func() StarterGoZeroZRPC.OptionsFunc {
+	return func(_ StarterGoZeroZRPC.Config, conf *zrpc.RpcServerConf) ([]grpc.ServerOption, error) {
+		conf.Health = true   // starter 只绑定 addr 和 name
+		conf.Timeout = 2000
+		return nil, nil
+	}
 })
-return StarterGoZeroZRPC.NewServer(c, svr), nil
+gs.Provide(func() StarterGoZeroZRPC.RegisterFunc {
+	return func(s *grpc.Server) error {
+		s.RegisterService(&numbersServiceDesc, &numbersService{})
+		return nil
+	}
+})
 ```
 
 流式本身不需要任何 `RpcServerConf` 字段：上面的中间件和超时设置只作用于一元调用。
@@ -69,8 +75,8 @@ return StarterGoZeroZRPC.NewServer(c, svr), nil
 ## 代码结构
 
 - `service.go`：手写的 `grpc.ServiceDesc`、两个流 handler 和服务实现
-- `main.go`：替换式 Driver、裸客户端自断言，以及等待 server 起来的重试
-- `conf/app.properties`：starter 绑定的那一个条目
+- `main.go`：`OptionsFunc`/`RegisterFunc`、裸客户端自断言，以及等待 server 起来的重试
+- `conf/app.properties`：一个 `spring.go-zero-zrpc` 配置块
 
 ## 手动测试
 

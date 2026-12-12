@@ -14,32 +14,36 @@
  * limitations under the License.
  */
 
-// Package StarterKitex registers Kitex servers as Go-Spring starter beans. Each
-// "${spring.kitex.<name>}" entry becomes one [Server] bean exported as a
-// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
+// Package StarterKitex runs one Kitex server as a Go-Spring starter bean. The
+// server is configured by ${spring.kitex} and exported as a gs.Server so the
+// application never wires its lifecycle.
 //
 // The starter registers no service and installs no interceptor or middleware:
-// assembly is the Driver's job. The bundled [DefaultDriver] is the standard
-// assembly — a bare server.Server built from [Config.ServerOptions] — and an application customizes it by providing its own
-// Driver bean:
+// two beans own those. A [RegisterFunc] registers the application's services
+// on the native server and is REQUIRED — without it there is no server bean at
+// all. An [OptionsFunc] returns native server.Option values and is OPTIONAL:
+// the starter supplies a no-op default through gs.OnMissingBean, and an
+// application that needs TLS, a registry, tracing, a suite or middleware
+// contributes its own.
 //
-//	type apiDriver struct {
-//		StarterKitex.DefaultDriver
-//	}
+//	type echoServer struct{}
 //
-//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
-//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-//		if err != nil {
-//			return nil, err
-//		}
-//		return svr, echoservice.RegisterService(svr.Kitex(), &EchoServiceImpl{})
+//	func (echoServer) Register(s server.Server) error {
+//		return echoservice.RegisterService(s, &EchoServiceImpl{})
 //	}
 //
 //	func init() {
-//		gs.Provide(func() StarterKitex.Driver { return apiDriver{} }).Name("kitexApiDriver")
+//		gs.Provide(func() StarterKitex.RegisterFunc {
+//			return echoServer{}.Register
+//		}).Caller(1)
+//		gs.Provide(func() StarterKitex.OptionsFunc {
+//			return func(StarterKitex.Config) ([]server.Option, error) {
+//				return []server.Option{server.WithMiddleware(myMiddleware)}, nil
+//			}
+//		}).Caller(1)
 //	}
 //
-// with spring.kitex.<name>.driver=<bean-name> selecting it for that instance.
+// with spring.kitex.addr=:8888 in the application's configuration.
 //
 // Do not add interceptors or policy here: recovery, tracing, metrics, access
 // logs, health and governance belong to the application that means them.

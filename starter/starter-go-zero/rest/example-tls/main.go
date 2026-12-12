@@ -15,15 +15,13 @@
  */
 
 // Command example-tls is the go-zero/rest TLS example. The starter binds only
-// addr, name and driver, so the Driver REPLACE-builds the native server from
-// Config.RestConf and sets RestConf.CertFile/KeyFile before construction.
-// go-zero's engine switches to HTTPS when either file is set. The app
-// self-asserts an HTTPS call and a rejected plaintext call, then exits
-// non-zero on failure.
+// addr and name, so the OptionsFunc sets RestConf.CertFile/KeyFile before the
+// native server is constructed. go-zero's engine switches to HTTPS when either
+// file is set. The app self-asserts an HTTPS call and a rejected plaintext
+// call, then exits non-zero on failure.
 package main
 
 import (
-	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -43,38 +41,30 @@ import (
 )
 
 func init() {
-	// The Driver is a bean so the entry's ${driver} key can select it. It
-	// reads the generated certificate paths when CreateServer runs, after
-	// main has written them and before the server starts.
-	gs.Provide(func() StarterGoZeroREST.Driver {
-		return tlsDriver{}
-	}).Name("tlsDriver").Caller(1)
-}
-
-// tlsDriver is the REPLACE shape: it tunes RestConf and builds the native
-// server itself, which is the only way to set fields the starter does not
-// bind. CertFile and KeyFile are exactly such fields.
-type tlsDriver struct{}
-
-func (tlsDriver) CreateServer(_ context.Context, _ string, c StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
-	rc, err := c.RestConf()
-	if err != nil {
-		return nil, err
-	}
-	rc.CertFile = tlsCertFiles.serverCert
-	rc.KeyFile = tlsCertFiles.serverKey
-
-	svr := rest.MustNewServer(rc)
-	svr.AddRoute(rest.Route{
-		Method: http.MethodGet,
-		Path:   "/greet",
-		Handler: func(w http.ResponseWriter, r *http.Request) {
-			httpx.OkJson(w, map[string]string{
-				"message": "Hi, " + r.URL.Query().Get("name"),
+	// The OptionsFunc reads the generated certificate paths when the server is
+	// constructed, after main has written them and before it starts.
+	gs.Provide(func() StarterGoZeroREST.OptionsFunc {
+		return func(_ StarterGoZeroREST.Config, conf *rest.RestConf) error {
+			conf.CertFile = tlsCertFiles.serverCert
+			conf.KeyFile = tlsCertFiles.serverKey
+			return nil
+		}
+	}).Caller(1)
+	// The RegisterFunc mounts the example's one route.
+	gs.Provide(func() StarterGoZeroREST.RegisterFunc {
+		return func(s *rest.Server) error {
+			s.AddRoute(rest.Route{
+				Method: http.MethodGet,
+				Path:   "/greet",
+				Handler: func(w http.ResponseWriter, r *http.Request) {
+					httpx.OkJson(w, map[string]string{
+						"message": "Hi, " + r.URL.Query().Get("name"),
+					})
+				},
 			})
-		},
-	})
-	return StarterGoZeroREST.NewServer(c, svr), nil
+			return nil
+		}
+	}).Caller(1)
 }
 
 func main() {

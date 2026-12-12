@@ -21,11 +21,9 @@ next door in [`../greet-api`](../greet-api).
 This is a runnable example, **not** a reusable starter module. The
 `zrpc.RpcServer` → `gs.Server` adapter is not inlined here; it lives in the
 reusable [`starter-go-zero/zrpc`](../../../starter/starter-go-zero) starter,
-which registers one `gs.Server` bean per configured instance. This application
-provides the `Driver` bean for it (`provider/handler.go`): zrpc has no
-registration handle, so the Driver builds the server itself with
-`zrpc.MustNewServer(c.RpcServerConf(), register)`, sets `conf.Etcd` to
-publish into etcd and binds its service in `register`.
+which registers the `gs.Server` bean. This application provides the
+extension-point beans for it (`provider/handler.go`): the `OptionsFunc` sets
+`conf.Etcd` to publish into etcd and the `RegisterFunc` binds its service.
 
 ## Topology
 
@@ -51,7 +49,7 @@ contrib/go-zero/greet-rpc/
 ├── idl/gen-code.sh         # regenerates idl/ stubs from idl/greet.proto via goctl
 ├── idl/greet.pb.go         # protoc-generated messages (DO NOT EDIT)
 ├── idl/greet_grpc.pb.go    # protoc-generated gRPC stubs (DO NOT EDIT)
-├── provider/handler.go     # the Driver bean for the starter's gs.Server, publishes into etcd, binds GreetProvider
+├── provider/handler.go     # the OptionsFunc/RegisterFunc beans for the starter's gs.Server, publishes into etcd, binds GreetProvider
 ├── provider/main.go        # gs.Run(); long-lived, registers into etcd
 ├── consumer/main.go        # discovers the provider via etcd, calls it and asserts, then exits
 ├── conf/app.properties     # provider configuration (${spring.go-zero-zrpc})
@@ -84,11 +82,11 @@ provider/consumer.
 
 | Concern         | Stock go-zero zRPC scaffold                | Go-Spring version (zRPC + etcd)                                                     |
 | --------------- | ------------------------------------------ | ----------------------------------------------------------------------------------- |
-| Startup         | `server.Start()` blocks in `main()`        | starter registers one `gs.Server` bean per instance; `gs.Run()` drives Run/Stop    |
-| Handler wiring  | `server.RegisterGreetServer(srv, logic)`   | the app's `Driver` bean (`driver` key), which registers the service in `CreateServer`|
-| Server enable   | always on                                  | one `gs.Server` bean per `spring.go-zero-zrpc.<name>` entry (`driver`, `addr`)    |
-| Listen addr     | hard-coded YAML                            | `${spring.go-zero-zrpc.<name>.addr}` from `conf/app.properties`                   |
-| Registration    | zrpc.RpcServerConf inline in main          | the app's `Driver` injects `gozero.provider.registry` and sets `conf.Etcd` when it is set |
+| Startup         | `server.Start()` blocks in `main()`        | starter registers the `gs.Server` bean; `gs.Run()` drives Run/Stop    |
+| Handler wiring  | `server.RegisterGreetServer(srv, logic)`   | the app's `RegisterFunc` bean, which registers the service on the native `*grpc.Server` |
+| Server enable   | always on                                  | one `gs.Server` bean under `spring.go-zero-zrpc`, created only when a `RegisterFunc` exists |
+| Listen addr     | hard-coded YAML                            | `spring.go-zero-zrpc.addr` from `conf/app.properties`                   |
+| Registration    | zrpc.RpcServerConf inline in main          | the app's `OptionsFunc` injects `gozero.provider.registry` and sets `conf.Etcd` when it is set |
 | Shutdown        | process-owned                              | graceful shutdown by Go-Spring (SIGTERM → `Stop()`, deregisters from etcd)          |
 
 The adapter in `starter-go-zero/zrpc` is the crux: `zrpc.RpcServer.Start()`
@@ -106,11 +104,11 @@ spring.http.server.enabled=false
 # zRPC bind address; read by starter-go-zero/zrpc via the
 # ${spring.go-zero-zrpc} prefix. Addr is required: the server bean is
 # gated on it.
-spring.go-zero-zrpc.api.name=greet-rpc
-spring.go-zero-zrpc.api.addr=0.0.0.0:8081
+spring.go-zero-zrpc.name=greet-rpc
+spring.go-zero-zrpc.addr=0.0.0.0:8081
 
-# etcd registry address + key; injected into the provider's Driver and set as
-# zrpc's native EtcdConf in its CreateServer. Matches
+# etcd registry address + key; injected into the provider's OptionsFunc and set as
+# zrpc's native EtcdConf. Matches
 # docker-compose.yml. Leave the address empty for a plain direct-connect server.
 gozero.provider.registry=127.0.0.1:2379
 gozero.provider.key=greet.rpc
@@ -123,7 +121,7 @@ bare `zrpc.RpcServer`, and this example no longer configures the three pillars
 (the former `spring.go-zero-zrpc.{tracing,metrics,log}.*` keys are
 gone). go-zero still wires them natively inside `zrpc.MustNewServer` via
 `service.ServiceConf.SetUp()` — an application that means them fills the
-`zrpc.RpcServerConf` (`Telemetry`, `DevServer`, `Log`) in its own `Driver`; nothing
+`zrpc.RpcServerConf` (`Telemetry`, `DevServer`, `Log`) in its own `OptionsFunc`; nothing
 is written here.
 
 The only sink kept is go-spring's root `FileLogger`: the application's own

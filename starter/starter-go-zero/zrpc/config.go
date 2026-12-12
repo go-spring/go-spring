@@ -21,30 +21,26 @@ import (
 	"github.com/zeromicro/go-zero/zrpc"
 )
 
-// Config is one go-zero zrpc.RpcServer's listen settings, bound from
-// ${spring.go-zero-zrpc.<name>}. Addr must be explicitly configured; the
-// server does not start without it.
+// Config is the go-zero zrpc.RpcServer's listen and identity settings, bound
+// from ${spring.go-zero-zrpc}. There is one server per process, so the key has
+// no instance name. Addr must be explicitly configured; the server does not
+// exist without it. Everything else the native RpcServerConf can tune (the etcd
+// registry, timeouts, auth, middlewares and the go-zero tracing/metrics
+// agents) is set by the application's [OptionsFunc].
 type Config struct {
-	// Driver names the [Driver] bean that assembles this instance, selected by bean
-	// name. Empty means the single Driver bean in the container — fine while the
-	// bundled [DefaultDriver] is the only one, an error once the application
-	// contributes its own (then name the one to use). Naming a bean that does not
-	// exist fails construction.
-	Driver string `value:"${driver:=}"`
-
 	Addr string `value:"${addr}" expr:"$ != ''"`
 	Name string `value:"${name:=go-zero}"`
 }
 
 // RpcServerConf maps the bound Config onto the zrpc.RpcServerConf the server
-// is built from. It is how a Driver that REPLACES the standard assembly still
-// honors the entry's config: set the registry (Etcd), timeouts, auth,
-// middlewares and TLS on the returned value before building the server.
+// is built from. [NewServer] calls it before the application's [OptionsFunc],
+// which sets the registry (Etcd), timeouts, auth, middlewares and the
+// tracing/metrics agents on the returned value.
 //
 // Only ServiceConf.Name and ListenOn are filled. Every other field keeps its
 // Go zero value — not the `json:"default=..."` default go-zero applies when it
 // loads a config file. In particular Health, the middlewares and Timeout are
-// off unless a Driver sets them, which is deliberate: the starter adds no
+// off unless an OptionsFunc sets them, which is deliberate: the starter adds no
 // policy of its own.
 func (c Config) RpcServerConf() zrpc.RpcServerConf {
 	return zrpc.RpcServerConf{

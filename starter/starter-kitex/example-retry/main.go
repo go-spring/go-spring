@@ -58,7 +58,18 @@ import (
 var service = &EchoServiceImpl{}
 
 func init() {
-	gs.Provide(func() StarterKitex.Driver { return retryDriver{} }).Name("kitexRetryDriver").Caller(1)
+	gs.Provide(func() StarterKitex.OptionsFunc {
+		return func(StarterKitex.Config) ([]server.Option, error) {
+			// TTHeader carries the server's error to the client, where the
+			// retry predicate can inspect it.
+			return []server.Option{server.WithMetaHandler(transmeta.ServerTTHeaderHandler)}, nil
+		}
+	}).Caller(1)
+	gs.Provide(func() StarterKitex.RegisterFunc {
+		return func(s server.Server) error {
+			return echoservice.RegisterService(s, service)
+		}
+	}).Caller(1)
 }
 
 // EchoServiceImpl implements the thrift-generated EchoService.
@@ -74,25 +85,6 @@ func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*ech
 		return nil, kerrors.ErrInternalException.WithCause(errors.New("flaky failure"))
 	}
 	return &echo.EchoResponse{Message: "Hello, " + req.Message}, nil
-}
-
-// retryDriver is the REPLACE shape: it builds the server from the entry's
-// config, adds the TTHeader handler the client side needs for the same wire
-// format, then registers the service. Retry itself is entirely client-side.
-type retryDriver struct{}
-
-// CreateServer builds the "retry" instance.
-func (retryDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
-	opts, err := c.ServerOptions()
-	if err != nil {
-		return nil, err
-	}
-	opts = append(opts, server.WithMetaHandler(transmeta.ServerTTHeaderHandler))
-	svr := server.NewServer(opts...)
-	if err := echoservice.RegisterService(svr, service); err != nil {
-		return nil, err
-	}
-	return StarterKitex.NewServer(c, svr), nil
 }
 
 // retryPolicy builds the failure retry policy: at most two retries after the
