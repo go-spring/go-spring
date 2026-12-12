@@ -1,0 +1,37 @@
+.github/workflows/control-plane-smoke.yml
+  s_f27a9ffe7e38ab::t_098bc71da70c88 55-57
+contrib/conformance/README.md
+  s_f27a9ffe7e38ab::t_4c775486938a83 17,30-32
+contrib/conformance/README_CN.md
+  s_f27a9ffe7e38ab::t_0cd9258c1a4164 17,29-31
+contrib/conformance/e2e-http/check.sh
+  s_f27a9ffe7e38ab::t_e0e3c355ce244b 1-70
+contrib/conformance/e2e-http/consumer/conf/app.properties
+  s_f27a9ffe7e38ab::t_c5c5f2f24fcb2e 1-8
+contrib/conformance/e2e-http/consumer/main.go
+  s_f27a9ffe7e38ab::t_f0245aced8dfac 1-105
+contrib/conformance/e2e-http/docker-compose.yml
+  s_f27a9ffe7e38ab::t_e0d43cd93355c9 1-15
+contrib/conformance/e2e-http/provider/conf/app.properties
+  s_f27a9ffe7e38ab::t_476cb8247a6298 1-15
+contrib/conformance/e2e-http/provider/main.go
+  s_f27a9ffe7e38ab::t_88210299eed058 1-54
+scripts/check-control-plane.sh
+  s_f27a9ffe7e38ab::t_709a3f131c0c88 9,60-63,80-82,89,92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "045ab03dddd8d288559a982c098573cc6351eb4a",
+  "prompts": {},
+  "sessions": {
+    "s_f27a9ffe7e38ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b76b66e-f22e-4b31-aad7-4ea33c9a5f82",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
