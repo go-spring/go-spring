@@ -1,0 +1,155 @@
+go.work
+  s_9e6552f7d257e1::t_027ca68cbd35c7 147,161,165,167,169,211-213
+starter/starter-gin/example-per-server/check.sh
+  s_9e6552f7d257e1::t_7ed00de5f2304c 1-10
+starter/starter-gin/example-per-server/go.mod
+  s_9e6552f7d257e1::t_cb8709800fe19f 1-67
+starter/starter-gin/example-per-server/go.sum
+  s_9e6552f7d257e1::t_492db3296d22ea 1-127
+starter/starter-gin/example-per-server/wiring_test.go
+  s_9e6552f7d257e1::t_f692bcfc6d6f7d 1-32
+starter/starter-goframe/grpc/example-per-server/check.sh
+  s_9e6552f7d257e1::t_0bbf8e94f0928f 1-10
+starter/starter-goframe/grpc/example-per-server/go.mod
+  s_9e6552f7d257e1::t_221f05675b88d8 1-68
+starter/starter-goframe/grpc/example-per-server/go.sum
+  s_9e6552f7d257e1::t_2739fa4d7c093e 1-122
+starter/starter-goframe/grpc/example-per-server/wiring_test.go
+  s_9e6552f7d257e1::t_ad38300baea276 1-32
+starter/starter-goframe/http/example-per-server/check.sh
+  s_9e6552f7d257e1::t_6d84b72896acf9 1-10
+starter/starter-goframe/http/example-per-server/go.mod
+  s_9e6552f7d257e1::t_85d19e89e2fe83 1-63
+starter/starter-goframe/http/example-per-server/go.sum
+  s_9e6552f7d257e1::t_ebcb36d5cda8c1 1-108
+starter/starter-goframe/http/example-per-server/wiring_test.go
+  s_9e6552f7d257e1::t_10de2ed67b1aa7 1-32
+starter/starter-goframe/tcp/example-per-server/check.sh
+  s_9e6552f7d257e1::t_119ea57ce43556 1-10
+starter/starter-goframe/tcp/example-per-server/go.mod
+  s_9e6552f7d257e1::t_39410c3b3f1f4e 1-47
+starter/starter-goframe/tcp/example-per-server/go.sum
+  s_9e6552f7d257e1::t_2b22057b29123f 1-103
+starter/starter-goframe/tcp/example-per-server/wiring_test.go
+  s_9e6552f7d257e1::t_a4503128bd9cce 1-32
+starter/starter-goframe/ws/example-per-server/check.sh
+  s_9e6552f7d257e1::t_9b829b56ac0a1a 1-10
+starter/starter-goframe/ws/example-per-server/go.mod
+  s_9e6552f7d257e1::t_5d12ee37d712e9 1-63
+starter/starter-goframe/ws/example-per-server/go.sum
+  s_9e6552f7d257e1::t_13ab3b9227b4d8 1-108
+starter/starter-goframe/ws/example-per-server/wiring_test.go
+  s_9e6552f7d257e1::t_a1e2d96e060537 1-32
+starter/starter-kratos/grpc/example-per-server/check.sh
+  s_9e6552f7d257e1::t_4f277da7aa1e75 1-10
+starter/starter-kratos/grpc/example-per-server/go.mod
+  s_9e6552f7d257e1::t_9c76143ab023da 1-18
+starter/starter-kratos/grpc/example-per-server/go.sum
+  s_9e6552f7d257e1::t_12f55237c4e3ce 1-142
+starter/starter-kratos/grpc/example-per-server/wiring_test.go
+  s_9e6552f7d257e1::t_c28a2877150e1e 1-32
+starter/starter-kratos/http/example-per-server/check.sh
+  s_9e6552f7d257e1::t_7c14adc0d647e0 1-10
+starter/starter-kratos/http/example-per-server/conf/app.properties
+  s_f27a9ffe7e38ab::t_34c21f2479a25b 1-12
+starter/starter-kratos/http/example-per-server/go.mod
+  s_9e6552f7d257e1::t_96954a844d793d 1-18
+starter/starter-kratos/http/example-per-server/go.sum
+  s_9e6552f7d257e1::t_95e7e894a9a773 1-142
+starter/starter-kratos/http/example-per-server/main.go
+  s_f27a9ffe7e38ab::t_2c8f847f8b4179 1-109
+starter/starter-kratos/http/example-per-server/wiring_test.go
+  s_9e6552f7d257e1::t_71e2c5dbd4c5d0 1-32
+starter/starter-kratos/ws/example-per-server/check.sh
+  s_9e6552f7d257e1::t_28539997b20590 1-10
+starter/starter-kratos/ws/example-per-server/conf/app.properties
+  s_f27a9ffe7e38ab::t_d31f6ba1f82d2f 1-14
+starter/starter-kratos/ws/example-per-server/go.mod
+  s_9e6552f7d257e1::t_614d9a8a4b824c 1-18
+starter/starter-kratos/ws/example-per-server/go.sum
+  s_9e6552f7d257e1::t_16d752094c5432 1-142
+starter/starter-kratos/ws/example-per-server/main.go
+  s_f27a9ffe7e38ab::t_8a6e1a32c3b41f 1-142
+starter/starter-kratos/ws/example-per-server/wiring_test.go
+  s_9e6552f7d257e1::t_fa004e3a842de4 1-32
+starter/starter-gin/example-per-server/README.md
+  s_f27a9ffe7e38ab::t_f8f6334fec67d5 1-71
+starter/starter-gin/example-per-server/conf/app.properties
+  s_9e6552f7d257e1::t_221df17684fd15 1-11
+starter/starter-gin/example-per-server/main.go
+  s_9e6552f7d257e1::t_29beff75974d3b 1-115
+starter/starter-goframe/grpc/example-per-server/README.md
+  s_f27a9ffe7e38ab::t_0ba95d2e25d5f8 1-76
+starter/starter-goframe/grpc/example-per-server/conf/app.properties
+  s_9e6552f7d257e1::t_3aacb48053238a 1-12
+starter/starter-goframe/grpc/example-per-server/main.go
+  s_9e6552f7d257e1::t_b95f9bdceb4911 1-127
+starter/starter-goframe/http/example-per-server/README.md
+  s_f27a9ffe7e38ab::t_964634b741277d 1-73
+starter/starter-goframe/http/example-per-server/conf/app.properties
+  s_9e6552f7d257e1::t_e775b639f11813 1-12
+starter/starter-goframe/http/example-per-server/main.go
+  s_9e6552f7d257e1::t_461eed02e6aa79 1-111
+starter/starter-goframe/tcp/example-per-server/conf/app.properties
+  s_9e6552f7d257e1::t_2eed0f4ceb2fb3 1-12
+starter/starter-goframe/tcp/example-per-server/main.go
+  s_9e6552f7d257e1::t_0d0443a3b8802d 1-114
+starter/starter-goframe/ws/example-per-server/conf/app.properties
+  s_9e6552f7d257e1::t_eb2e570a6d7c89 1-12
+starter/starter-goframe/ws/example-per-server/main.go
+  s_9e6552f7d257e1::t_c75ce50e3828cb 1-116
+starter/starter-kratos/grpc/example-per-server/conf/app.properties
+  s_9e6552f7d257e1::t_7c3523c588671a 1-12
+starter/starter-kratos/grpc/example-per-server/main.go
+  s_9e6552f7d257e1::t_6a1aa20b699672 1-142
+starter/starter-gin/example-per-server/README_CN.md
+  s_9e6552f7d257e1::t_050d972ecdb9a5 1-68
+starter/starter-goframe/grpc/example-per-server/README_CN.md
+  s_9e6552f7d257e1::t_d021818e4ae2fc 1-72
+starter/starter-goframe/http/example-per-server/README_CN.md
+  s_9e6552f7d257e1::t_528a9bb8f1daeb 1-69
+starter/starter-goframe/tcp/example-per-server/README.md
+  s_9e6552f7d257e1::t_e7c495decabd4a 1-74
+starter/starter-goframe/tcp/example-per-server/README_CN.md
+  s_9e6552f7d257e1::t_5b399d000b5d2b 1-70
+starter/starter-goframe/ws/example-per-server/README.md
+  s_9e6552f7d257e1::t_5840f15a06c321 1-74
+starter/starter-goframe/ws/example-per-server/README_CN.md
+  s_9e6552f7d257e1::t_cfd30619644926 1-71
+starter/starter-kratos/grpc/example-per-server/README.md
+  s_9e6552f7d257e1::t_7a1ec166da445a 1-74
+starter/starter-kratos/grpc/example-per-server/README_CN.md
+  s_9e6552f7d257e1::t_f70197c509bd5f 1-72
+starter/starter-kratos/http/example-per-server/README.md
+  s_9e6552f7d257e1::t_a66fb8cbd063d5 1-77
+starter/starter-kratos/http/example-per-server/README_CN.md
+  s_9e6552f7d257e1::t_b75cd9a3cb5803 1-73
+starter/starter-kratos/ws/example-per-server/README.md
+  s_9e6552f7d257e1::t_158a6ff9d06c50 1-77
+starter/starter-kratos/ws/example-per-server/README_CN.md
+  s_9e6552f7d257e1::t_e51cc1ebaa917f 1-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "6e067a3f09a0ae05fed1a97ac98e3121988b5753",
+  "prompts": {},
+  "sessions": {
+    "s_9e6552f7d257e1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4fd092e7-bb4a-4f77-91e0-d56488390abc",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_f27a9ffe7e38ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b76b66e-f22e-4b31-aad7-4ea33c9a5f82",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
