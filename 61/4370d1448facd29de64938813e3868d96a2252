@@ -1,0 +1,211 @@
+contrib/discovery/etcd/README.md
+  s_8dd9f5a94cdb0c::t_687ffc38888b2e 26,38,46
+contrib/discovery/etcd/README_CN.md
+  s_8dd9f5a94cdb0c::t_7f3fce6c323d4b 24,36,44
+contrib/discovery/etcd/consumer/main.go
+  s_8dd9f5a94cdb0c::t_ceb73cfdd94464 99
+contrib/discovery/etcd/provider/conf/app.properties
+  s_8dd9f5a94cdb0c::t_029384cdd306a2 9-14
+contrib/discovery/etcd/provider/handler.go
+  s_8dd9f5a94cdb0c::t_1b606dc451cb86 31-40,42-48
+contrib/discovery/nacos/README.md
+  s_8dd9f5a94cdb0c::t_43629340462d83 30,42,50
+contrib/discovery/nacos/README_CN.md
+  s_8dd9f5a94cdb0c::t_8d61eb71f2d816 27,39,47
+contrib/discovery/nacos/consumer/main.go
+  s_8dd9f5a94cdb0c::t_7389c09f697aca 99
+contrib/discovery/nacos/provider/conf/app.properties
+  s_8dd9f5a94cdb0c::t_4a1e946ea9cd64 9-14
+contrib/discovery/nacos/provider/handler.go
+  s_8dd9f5a94cdb0c::t_df5ed5be172b26 31-40,42-48
+contrib/discovery/polaris/README.md
+  s_8dd9f5a94cdb0c::t_835dcdeaddb752 31,43,51
+contrib/discovery/polaris/README_CN.md
+  s_8dd9f5a94cdb0c::t_1868ca3b29d1ba 28,40,48
+contrib/discovery/polaris/consumer/main.go
+  s_8dd9f5a94cdb0c::t_3b29a58f32d9af 99
+contrib/discovery/polaris/provider/conf/app.properties
+  s_8dd9f5a94cdb0c::t_f38617cbfb9ce0 9-14
+contrib/discovery/polaris/provider/handler.go
+  s_8dd9f5a94cdb0c::t_0000a324a00f0a 31-40,42-48
+contrib/discovery/zookeeper/README.md
+  s_8dd9f5a94cdb0c::t_4a9e5c7f7a5789 29,41,49
+contrib/discovery/zookeeper/README_CN.md
+  s_8dd9f5a94cdb0c::t_70874f7b41f571 27,39,47
+contrib/discovery/zookeeper/consumer/main.go
+  s_8dd9f5a94cdb0c::t_c20fa228986211 99
+contrib/discovery/zookeeper/provider/conf/app.properties
+  s_8dd9f5a94cdb0c::t_6f1702bc18ed36 9-14
+contrib/discovery/zookeeper/provider/handler.go
+  s_8dd9f5a94cdb0c::t_131562eb7b5b1e 31-40,42-48
+contrib/dubbo-go/dubbo/README.md
+  s_8dd9f5a94cdb0c::t_1ccabcebe2b02a 9,51,101-103,227
+contrib/dubbo-go/dubbo/README_CN.md
+  s_8dd9f5a94cdb0c::t_cf38b5714f5c1c 9,46,86-88,203
+contrib/dubbo-go/dubbo/consumer/main.go
+  s_8dd9f5a94cdb0c::t_87ef60e06c779a 144
+contrib/dubbo-go/dubbo/provider/conf/app.properties
+  s_8dd9f5a94cdb0c::t_3ec20a830154fc 23-30
+contrib/dubbo-go/dubbo/provider/handler.go
+  s_8dd9f5a94cdb0c::t_af43421a9dc757 33-46,48-54
+contrib/dubbo-go/jsonrpc/README.md
+  s_8dd9f5a94cdb0c::t_adf33296f09d06 9,51,99-101,217
+contrib/dubbo-go/jsonrpc/README_CN.md
+  s_8dd9f5a94cdb0c::t_47a1f8d021baff 9,46,84-86,193
+contrib/dubbo-go/jsonrpc/consumer/main.go
+  s_8dd9f5a94cdb0c::t_c8f69d59d0ad16 144
+contrib/dubbo-go/jsonrpc/provider/conf/app.properties
+  s_8dd9f5a94cdb0c::t_965b7ae4f2057a 23-30
+contrib/dubbo-go/jsonrpc/provider/handler.go
+  s_8dd9f5a94cdb0c::t_b270a07eb46e81 32-45,47-53
+contrib/dubbo-go/rest/README.md
+  s_8dd9f5a94cdb0c::t_b3dcac26f5eb3d 10,54,93-95,191,209
+contrib/dubbo-go/rest/README_CN.md
+  s_8dd9f5a94cdb0c::t_b2694a75bc3c1e 9,47,84-86,190
+contrib/dubbo-go/rest/consumer/main.go
+  s_8dd9f5a94cdb0c::t_61def0f702ecd5 167
+contrib/dubbo-go/rest/provider/conf/app.properties
+  s_8dd9f5a94cdb0c::t_e66f397ceb40db 23-30
+contrib/dubbo-go/triple/README.md
+  s_8dd9f5a94cdb0c::t_0de72e2b05ee9d 9,51,89-92,134-136,252
+contrib/dubbo-go/triple/README_CN.md
+  s_8dd9f5a94cdb0c::t_47da39025ea8eb 9,47,84-87,123-125,232
+contrib/dubbo-go/triple/consumer/main.go
+  s_8dd9f5a94cdb0c::t_5c663e030dbab7 110
+contrib/dubbo-go/triple/provider/conf/app.properties
+  s_8dd9f5a94cdb0c::t_dfc871f149de31 23-30
+contrib/dubbo-go/triple/provider/handler.go
+  s_8dd9f5a94cdb0c::t_d7ca472c63542f 33-46,48-54
+contrib/observability/README.md
+  s_8dd9f5a94cdb0c::t_f27604421e457b 169
+contrib/observability/README_CN.md
+  s_8dd9f5a94cdb0c::t_ee5d1f0188a907 155
+contrib/observability/consumer/main.go
+  s_8dd9f5a94cdb0c::t_3f3c15f6425b43 108
+contrib/observability/provider/conf/app.properties
+  s_8dd9f5a94cdb0c::t_b80716a3c89c59 17-23
+contrib/observability/provider/handler.go
+  s_8dd9f5a94cdb0c::t_a1e86968acb282 33-46,48-54
+starter/starter-dubbo/README.md
+  s_8dd9f5a94cdb0c::t_c33762467a9b89 5-9,11-12,14-19,22-31,36-39,44-45,48-49,51,53-76,79-101,106-109,111-112,116-121,125-146
+starter/starter-dubbo/README_CN.md
+  s_8dd9f5a94cdb0c::t_f1aa9ab46f4bf0 5-8,10,12-17,20-28,33-36,41,45-46,48,50-53,55-70,73-91,96-99,101-102,106-109,113-116,119,124-128
+starter/starter-dubbo/example-basic/README_CN.md
+  s_8dd9f5a94cdb0c::t_89af892bc5aada 3-4,8-12,22,24-26,35-36
+starter/starter-dubbo/example-multi-server/go.mod
+  s_8dd9f5a94cdb0c::t_02a43c3e1ca360 1-194
+starter/starter-dubbo/example-multi-server/go.sum
+  s_8dd9f5a94cdb0c::t_ca2922f6c4f66e 1-1617
+starter/starter-dubbo/example-multi-server/idl/greet.proto
+  s_8dd9f5a94cdb0c::t_f5981335451b62 1-17
+starter/starter-dubbo/example-multi-server/idl/proto/greet.pb.go
+  s_8dd9f5a94cdb0c::t_b25711fbf556f4 1-225
+starter/starter-dubbo/example-multi-server/idl/proto/greet.triple.go
+  s_8dd9f5a94cdb0c::t_8a3b51d7752cd9 1-120
+starter/starter-dubbo/example-multi-server/wiring_test.go
+  s_8dd9f5a94cdb0c::t_01b07380432786 17,22,25-30
+starter/starter-dubbo/example-naming-zookeeper/README.md
+  s_8dd9f5a94cdb0c::t_346db08187b02e 10-25,28-31,75-76,80-82,93-94
+starter/starter-dubbo/example-naming-zookeeper/README_CN.md
+  s_8dd9f5a94cdb0c::t_0170820da1857a 10-23,26-29,65-66,70-72,83-84
+starter/starter-dubbo/example-observability/README.md
+  s_8dd9f5a94cdb0c::t_5dd250f1f38b25 3-5,12-16,87-88,93-95,102-123
+starter/starter-dubbo/example-observability/README_CN.md
+  s_8dd9f5a94cdb0c::t_6242e4afa4ecf4 3,11-13,80,88-109
+starter/starter-dubbo/example-retry/README.md
+  s_8dd9f5a94cdb0c::t_457da67dab88a0 51,60-61
+starter/starter-dubbo/example-retry/README_CN.md
+  s_8dd9f5a94cdb0c::t_1512354163a61f 57-58
+starter/starter-dubbo/example-stream/README_CN.md
+  s_8dd9f5a94cdb0c::t_86d5250e5827d2 3,33,40-41,87
+starter/starter-dubbo/example-tls/README.md
+  s_8dd9f5a94cdb0c::t_306be1d1787e8a 10-22,56-58,67-81
+starter/starter-dubbo/example-tls/README_CN.md
+  s_8dd9f5a94cdb0c::t_6de17caf30b6c7 9-20,50-52,61-75
+starter/starter-dubbo/example-tls/main.go
+  s_8dd9f5a94cdb0c::t_b55d762edc3706 17,21-23,40,56-57,61-68,73
+starter/starter-dubbo/schema.json
+  s_8dd9f5a94cdb0c::t_e6cc7100fff818 3,5-19,21-36
+contrib/dubbo-go/rest/provider/handler.go
+  s_8dd9f5a94cdb0c::t_2dadfe56603544 88-101,103-109
+layout/conf/app.properties
+  s_8dd9f5a94cdb0c::t_2f877440f90745 20-23,28,31
+layout/internal/api/server/dubbosvr/dubbosvr.go
+  s_8dd9f5a94cdb0c::t_155059028e9633 2-6,10,18-19,21-25
+starter/starter-dubbo/config.go
+  s_8dd9f5a94cdb0c::t_c47f4aaa41d29a 21,26-29,33-44,46-107,112-119,131-133
+starter/starter-dubbo/config_test.go
+  s_8dd9f5a94cdb0c::t_e7106277d4c86a 20-21,24-25,31-100,102,104,106,109-110,112,114,116-117,120-122,124,127-135
+starter/starter-dubbo/doc.go
+  s_8dd9f5a94cdb0c::t_0957e7d6e9d214 17-29,32-37,39,41,43-49,54-65
+starter/starter-dubbo/example-basic/README.md
+  s_8dd9f5a94cdb0c::t_42d058850194a0 3-5,9-15,26,28-31,40-41
+starter/starter-dubbo/example-basic/check.sh
+  s_8dd9f5a94cdb0c::t_e5605eecae61fe 3-6
+starter/starter-dubbo/example-basic/conf/app.properties
+  s_8dd9f5a94cdb0c::t_afc22e4d024f86 4-10
+starter/starter-dubbo/example-basic/main.go
+  s_8dd9f5a94cdb0c::t_b7acd4285f864c 17-19,46,49-68,71,78,80,111-112,120-121,127-128,137
+starter/starter-dubbo/example-naming-zookeeper/conf/app.properties
+  s_8dd9f5a94cdb0c::t_f3f66947f970d8 4-10
+starter/starter-dubbo/example-naming-zookeeper/conf/dubbogo.yaml
+  s_8dd9f5a94cdb0c::t_bbc36c1484c5e7 1-14
+starter/starter-dubbo/example-naming-zookeeper/main.go
+  s_8dd9f5a94cdb0c::t_b0fbc253a360cd 17,19-22,24-26,56-57,65-73,78
+starter/starter-dubbo/example-observability/conf/app.properties
+  s_8dd9f5a94cdb0c::t_8f56b064746671 5-10
+starter/starter-dubbo/example-observability/conf/dubbogo.yaml
+  s_8dd9f5a94cdb0c::t_6de1136a9e37c1 1-27
+starter/starter-dubbo/example-observability/main.go
+  s_8dd9f5a94cdb0c::t_34586fea6ff669 17-19,21,47,54-61,78-80
+starter/starter-dubbo/example-retry/conf/app.properties
+  s_8dd9f5a94cdb0c::t_c6a7520d45985c 4-8
+starter/starter-dubbo/example-retry/main.go
+  s_8dd9f5a94cdb0c::t_31e05f16f33b62 43,54-55,59-65
+starter/starter-dubbo/example-stream/README.md
+  s_8dd9f5a94cdb0c::t_20600ab08ab3fc 4-5,39,46-47,95
+starter/starter-dubbo/example-stream/conf/app.properties
+  s_8dd9f5a94cdb0c::t_30e3619ed67bd0 4-8
+starter/starter-dubbo/example-stream/main.go
+  s_8dd9f5a94cdb0c::t_881c09b94f4239 19-20,39,46-52
+starter/starter-dubbo/example-tls/conf/app.properties
+  s_8dd9f5a94cdb0c::t_5111b29e1a092c 4-9
+starter/starter-dubbo/example-tls/conf/dubbogo.yaml
+  s_8dd9f5a94cdb0c::t_7740a1a14a4221 1-14
+starter/starter-dubbo/go.mod
+  s_8dd9f5a94cdb0c::t_cdc876b3aeb0ee 7
+starter/starter-dubbo/server.go
+  s_8dd9f5a94cdb0c::t_cc9f4961363437 22,26-27,29,35-64,66,72,74-99,107-108,116,130-131
+starter/starter-dubbo/server_test.go
+  s_8dd9f5a94cdb0c::t_d286931b2badb8 21,27-28,42-51,65-66,68,73-84,87-88,91-93
+starter/starter-dubbo/starter.go
+  s_8dd9f5a94cdb0c::t_a900634dceb6bb 20,24,29-32,35-38,41-62,65,71-86
+go.work
+  s_8dd9f5a94cdb0c::t_66ebf814ad10e0 133
+starter/starter-dubbo/example-multi-server/README.md
+  s_8dd9f5a94cdb0c::t_0dc791516a1037 1-99
+starter/starter-dubbo/example-multi-server/README_CN.md
+  s_8dd9f5a94cdb0c::t_a04d494de81068 1-96
+starter/starter-dubbo/example-multi-server/check.sh
+  s_8dd9f5a94cdb0c::t_c5db6e08910ba4 1-32
+starter/starter-dubbo/example-multi-server/conf/app.properties
+  s_8dd9f5a94cdb0c::t_459790faf64e2a 1-13
+starter/starter-dubbo/example-multi-server/main.go
+  s_8dd9f5a94cdb0c::t_dfbd9098a99a84 17-32,36-40,42-46,49-89,92-94,96-112,114-128,130-136,138,140,142-169,171-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "614370d1448facd29de64938813e3868d96a2252",
+  "prompts": {},
+  "sessions": {
+    "s_8dd9f5a94cdb0c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e363842e-7307-41d6-9a97-270aeb96f17a",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
