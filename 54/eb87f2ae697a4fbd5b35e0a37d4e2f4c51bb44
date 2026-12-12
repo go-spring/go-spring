@@ -1,0 +1,55 @@
+starter/starter-discovery-consul/registry.go
+  s_f27a9ffe7e38ab::t_cab16fab1101e2 72
+starter/starter-config-nacos/USAGE.md
+  s_f27a9ffe7e38ab::t_af292a5cf89197 11-14
+starter/starter-config-nacos/USAGE_CN.md
+  s_f27a9ffe7e38ab::t_b50b658baccbea 11-13
+starter/starter-config-nacos/example/README.md
+  s_f27a9ffe7e38ab::t_039442c9735efd 8,12-15
+starter/starter-config-nacos/example/README_CN.md
+  s_f27a9ffe7e38ab::t_78d39a67ce9b5d 8,12-15
+starter/starter-config-nacos/example/check.sh
+  s_f27a9ffe7e38ab::t_df1d6a8ed49c96 13-14,16-17,23-25
+starter/starter-config-nacos/example/main.go
+  s_f27a9ffe7e38ab::t_c6369f1b344742 36,40,60-71,84,88,91,93,114-121,125-126
+starter/starter-discovery-nacos/USAGE.md
+  s_f27a9ffe7e38ab::t_e3adddf3769648 13-16
+starter/starter-discovery-nacos/USAGE_CN.md
+  s_f27a9ffe7e38ab::t_d18ef320a1b17b 12-14
+starter/starter-discovery-nacos/example/README.md
+  s_f27a9ffe7e38ab::t_255ed885f2f63b 12-15
+starter/starter-discovery-nacos/example/README_CN.md
+  s_f27a9ffe7e38ab::t_ec772782a2396b 12-14
+starter/starter-discovery-nacos/example/check.sh
+  s_f27a9ffe7e38ab::t_dc6a42d7374cfb 26-27,33-35
+starter/starter-governance-nacos/USAGE.md
+  s_f27a9ffe7e38ab::t_77396fb6244d24 11-14
+starter/starter-governance-nacos/USAGE_CN.md
+  s_f27a9ffe7e38ab::t_44e27bdc549ca0 10-12
+starter/starter-governance-nacos/example/README.md
+  s_f27a9ffe7e38ab::t_3235b1ed806f4a 12-15
+starter/starter-governance-nacos/example/README_CN.md
+  s_f27a9ffe7e38ab::t_d6f0de77d96908 12-15
+starter/starter-governance-nacos/example/check.sh
+  s_f27a9ffe7e38ab::t_c3159849eef039 23-25
+starter/starter-governance-nacos/example/main.go
+  s_f27a9ffe7e38ab::t_380251193deb99 34,42,75-86,93,102,140,159,182-189,193-194
+starter/starter-nacos/client.go
+  s_f27a9ffe7e38ab::t_cb41744e3c11b6 143-148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "54eb87f2ae697a4fbd5b35e0a37d4e2f4c51bb44",
+  "prompts": {},
+  "sessions": {
+    "s_f27a9ffe7e38ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b76b66e-f22e-4b31-aad7-4ea33c9a5f82",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
