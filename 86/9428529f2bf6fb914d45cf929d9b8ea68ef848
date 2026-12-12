@@ -1,0 +1,41 @@
+contrib/conformance/README.md
+  s_f27a9ffe7e38ab::t_f4fe0cf85bf642 44
+contrib/conformance/README_CN.md
+  s_f27a9ffe7e38ab::t_e989147a0d58a9 41
+go.work
+  s_f27a9ffe7e38ab::t_2e72594f375472 110
+starter/starter-config-nacos/conformance/README.md
+  s_f27a9ffe7e38ab::t_4e2ae45e7a34d9 13,22,25-28
+starter/starter-config-nacos/conformance/check.sh
+  s_f27a9ffe7e38ab::t_a7df2b0042edc1 1-173
+starter/starter-config-nacos/conformance/go.mod
+  s_f27a9ffe7e38ab::t_94e2ad7977da12 1-3
+starter/starter-config-nacos/conformance/publish/main.go
+  s_f27a9ffe7e38ab::t_c3ac6c869ac444 32-33,37-38,55-80
+starter/starter-config-nacos/example/README.md
+  s_f27a9ffe7e38ab::t_7c1687e682eae1 61-64
+starter/starter-config-nacos/example/README_CN.md
+  s_f27a9ffe7e38ab::t_c2be903e04908e 58-60
+starter/starter-config-nacos/example/check.sh
+  s_f27a9ffe7e38ab::t_3f4459c594d4ab 34-37
+starter/starter-discovery-nacos/example/check.sh
+  s_f27a9ffe7e38ab::t_337803110d99c6 60-66
+starter/starter-nacos/client.go
+  s_f27a9ffe7e38ab::t_67a18f259475e9 149-153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "869428529f2bf6fb914d45cf929d9b8ea68ef848",
+  "prompts": {},
+  "sessions": {
+    "s_f27a9ffe7e38ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b76b66e-f22e-4b31-aad7-4ea33c9a5f82",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
