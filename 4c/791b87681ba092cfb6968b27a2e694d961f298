@@ -1,0 +1,41 @@
+starter/starter-dubbo/README.md
+  s_8dd9f5a94cdb0c::t_d10acfe1cc9f5f 57,98-102,107-140,145-146
+starter/starter-dubbo/README_CN.md
+  s_8dd9f5a94cdb0c::t_71bfc72f5b6e11 54,89-91,95-125,130-131
+starter/starter-dubbo/config_test.go
+  s_8dd9f5a94cdb0c::t_4e27a94f1cb0d1 118-130
+starter/starter-dubbo/example-multi-server/README.md
+  s_8dd9f5a94cdb0c::t_685a76c6f2a2c1 13-20,23-24,27-30,42,53,56
+starter/starter-dubbo/example-multi-server/README_CN.md
+  s_8dd9f5a94cdb0c::t_93c8351110c675 12-18,21-22,25-27,38,49,52
+starter/starter-dubbo/schema.json
+  s_8dd9f5a94cdb0c::t_9eb233c372900d 31-35
+starter/starter-dubbo/config.go
+  s_8dd9f5a94cdb0c::t_12cc9c836f3ee5 110-117
+starter/starter-dubbo/doc.go
+  s_8dd9f5a94cdb0c::t_dca03643b55792 33-36
+starter/starter-dubbo/example-multi-server/conf/app.properties
+  s_8dd9f5a94cdb0c::t_a89e9a443a2649 11-14,16,19
+starter/starter-dubbo/example-multi-server/main.go
+  s_8dd9f5a94cdb0c::t_4976485dcad45e 59-62,64-65,67-73
+starter/starter-dubbo/server.go
+  s_8dd9f5a94cdb0c::t_4360acf63cf48e 47-54
+starter/starter-dubbo/starter.go
+  s_8dd9f5a94cdb0c::t_09a4dc69728b79 60-64,68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "4c791b87681ba092cfb6968b27a2e694d961f298",
+  "prompts": {},
+  "sessions": {
+    "s_8dd9f5a94cdb0c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e363842e-7307-41d6-9a97-270aeb96f17a",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
