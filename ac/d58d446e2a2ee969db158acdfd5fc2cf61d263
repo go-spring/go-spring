@@ -1,0 +1,47 @@
+starter/starter-dubbo/example-router/check.sh
+  s_18b428e303d964::t_8308bd222b7538 1-48
+starter/starter-dubbo/example-router/conf/router.json
+  s_18b428e303d964::t_195b50786020a3 1
+starter/starter-dubbo/example-router/conf/rule.json
+  s_18b428e303d964::t_826c408a4e7d17 1
+starter/starter-dubbo/example-router/go.mod
+  s_18b428e303d964::t_ec9cc77b9897c8 1-194
+starter/starter-dubbo/example-router/go.sum
+  s_18b428e303d964::t_41f4db2d7e35e1 1-1617
+go.work
+  s_18b428e303d964::t_027d0879ce26ec 141
+starter/starter-dubbo/README.md
+  s_18b428e303d964::t_994907b61efe57 116-134,259
+starter/starter-dubbo/README_CN.md
+  s_18b428e303d964::t_b9e07d8e8a9d6f 100-113,212
+starter/starter-dubbo/example-router/README.md
+  s_18b428e303d964::t_261700eb7d0f2c 1-93
+starter/starter-dubbo/example-router/README_CN.md
+  s_18b428e303d964::t_abc7d2e26dfbd7 1-81
+starter/starter-dubbo/example-router/conf/app.properties
+  s_18b428e303d964::t_c4611383ead3ec 1-10
+starter/starter-dubbo/example-router/conf/dubbogo.yaml
+  s_18b428e303d964::t_8abf73e90adecb 1-31
+starter/starter-dubbo/example-router/docker-compose.yml
+  s_18b428e303d964::t_5352c0809a13d4 1-17
+starter/starter-dubbo/example-router/main.go
+  s_18b428e303d964::t_019eb8f2d9b945 1-187
+starter/starter-dubbo/example-router/wiring_test.go
+  s_18b428e303d964::t_2303d8588c65dd 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "acd58d446e2a2ee969db158acdfd5fc2cf61d263",
+  "prompts": {},
+  "sessions": {
+    "s_18b428e303d964": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e1ab8ca-fc50-434b-9bdc-2e63cc80ab6c",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
