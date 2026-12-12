@@ -1,0 +1,27 @@
+KNOWN_ISSUES.md
+  s_1a8070c7cf1cbd::t_a8d59926c82dca 3,147-188
+AGENTS.md
+  s_1a8070c7cf1cbd::t_9325d0896965bd 93-98
+ARCHITECTURE.md
+  s_1a8070c7cf1cbd::t_ac17a140c52e61 663-675
+CODING_STYLE.md
+  s_1a8070c7cf1cbd::t_17e1037a424edf 39,73-74,85,97,127,129,165,208,228
+starter/DESIGN.md
+  s_1a8070c7cf1cbd::t_79aeea9a417b72 506-511,704-710
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "99a48ab7be2f66408923db9fcd3fd89a036e1d28",
+  "prompts": {},
+  "sessions": {
+    "s_1a8070c7cf1cbd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bea17c33-3574-4736-aeff-fb3463454313",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
