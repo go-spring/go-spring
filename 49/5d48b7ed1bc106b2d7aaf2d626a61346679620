@@ -1,0 +1,27 @@
+starter/starter-dubbo/README.md
+  s_18b428e303d964::t_e824a394a642cc 276
+starter/starter-dubbo/README_CN.md
+  s_18b428e303d964::t_9a21e4af0e4ad7 225
+starter/starter-dubbo/doc.go
+  s_18b428e303d964::t_76e31b7a310532 73-75
+starter/starter-dubbo/server.go
+  s_18b428e303d964::t_0c92888ecc27c9 77,92-94
+starter/starter-dubbo/server_test.go
+  s_18b428e303d964::t_a54d9455219aae 68,78,91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "495d48b7ed1bc106b2d7aaf2d626a61346679620",
+  "prompts": {},
+  "sessions": {
+    "s_18b428e303d964": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e1ab8ca-fc50-434b-9bdc-2e63cc80ab6c",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
