@@ -1,0 +1,45 @@
+go.work
+  s_8dd9f5a94cdb0c::t_3268e10a0856d8 134
+starter/starter-dubbo/README.md
+  s_8dd9f5a94cdb0c::t_aa29f309286d1d 147
+starter/starter-dubbo/README_CN.md
+  s_8dd9f5a94cdb0c::t_026edcf09b462c 132
+starter/starter-dubbo/example-multi-server-dispatch/README.md
+  s_8dd9f5a94cdb0c::t_967321d3aad2b0 1-105
+starter/starter-dubbo/example-multi-server-dispatch/README_CN.md
+  s_8dd9f5a94cdb0c::t_e462337224509a 1-99
+starter/starter-dubbo/example-multi-server-dispatch/check.sh
+  s_8dd9f5a94cdb0c::t_8fedb63dbc5138 1-32
+starter/starter-dubbo/example-multi-server-dispatch/conf/app.properties
+  s_8dd9f5a94cdb0c::t_72ebbcf076ddaf 1-16
+starter/starter-dubbo/example-multi-server-dispatch/go.mod
+  s_8dd9f5a94cdb0c::t_7d8500b1ab6bb3 1-194
+starter/starter-dubbo/example-multi-server-dispatch/go.sum
+  s_8dd9f5a94cdb0c::t_9a3bd8a63ad056 1-1617
+starter/starter-dubbo/example-multi-server-dispatch/idl/greet.proto
+  s_8dd9f5a94cdb0c::t_a1761741541f50 1-17
+starter/starter-dubbo/example-multi-server-dispatch/idl/proto/greet.pb.go
+  s_8dd9f5a94cdb0c::t_9af75db1077c02 1-225
+starter/starter-dubbo/example-multi-server-dispatch/idl/proto/greet.triple.go
+  s_8dd9f5a94cdb0c::t_69b04948dae815 1-120
+starter/starter-dubbo/example-multi-server-dispatch/main.go
+  s_8dd9f5a94cdb0c::t_6569b32b51aca1 1-176
+starter/starter-dubbo/example-multi-server-dispatch/wiring_test.go
+  s_8dd9f5a94cdb0c::t_c8511b3101926c 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "61e5e44ab805a9d7628af29014ea36b957a60f91",
+  "prompts": {},
+  "sessions": {
+    "s_8dd9f5a94cdb0c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e363842e-7307-41d6-9a97-270aeb96f17a",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
