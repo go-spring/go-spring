@@ -1,0 +1,173 @@
+contrib/discovery/README.md
+  s_8dd9f5a94cdb0c::t_7eb71b11c1c2f1 21-27,35-36
+contrib/discovery/README_CN.md
+  s_8dd9f5a94cdb0c::t_4c66a60f9be613 20-24,30-32
+contrib/go-zero/greet-rpc/idl/gen-code.sh
+  s_8dd9f5a94cdb0c::t_5b4a27d311dae6 19
+contrib/observability/README.md
+  s_8dd9f5a94cdb0c::t_dc857557e76e96 7,91
+contrib/observability/README_CN.md
+  s_8dd9f5a94cdb0c::t_b2ae9d297e8adc 6,80
+go.work
+  s_8dd9f5a94cdb0c::t_c9cfcda30466ce 125-129,134-135
+starter/starter-dubbo/README.md
+  s_8dd9f5a94cdb0c::t_3c8485b9a1f85a 138-144
+starter/starter-dubbo/README_CN.md
+  s_8dd9f5a94cdb0c::t_381c46349876a1 122-128
+starter/starter-dubbo/example-classic-dubbo/README.md
+  s_8dd9f5a94cdb0c::t_43e962adcbbb2d 13,48,77,397-401
+starter/starter-dubbo/example-classic-dubbo/README_CN.md
+  s_8dd9f5a94cdb0c::t_cbcb77a9f8c4d1 12,43,70,365-369
+starter/starter-dubbo/example-classic-dubbo/consumer/main.go
+  s_8dd9f5a94cdb0c::t_a75ab8b907e75e 36
+starter/starter-dubbo/example-classic-dubbo/docker-compose.yml
+  s_8dd9f5a94cdb0c::t_5495e9d7a54552 4,23,39,50,59
+starter/starter-dubbo/example-classic-dubbo/go.mod
+  s_8dd9f5a94cdb0c::t_90614cf6d02fcf 1,46,76,96,177,192-198
+starter/starter-dubbo/example-classic-dubbo/go.sum
+  s_8dd9f5a94cdb0c::t_81fb687223f4aa 177,185-186,333,365,384-385,433,454,488,562,592,783,794,817,897,927,980,982,984,988,990,992,994,996,998,1000,1003,1006,1036,1062,1105,1158,1173,1202-1203,1282,1296,1298,1303,1330,1405,1501,1503
+starter/starter-dubbo/example-classic-dubbo/idl/gen-code.sh
+  s_8dd9f5a94cdb0c::t_de0034225bee38 10-11
+starter/starter-dubbo/example-classic-dubbo/idl/greet.go
+  s_8dd9f5a94cdb0c::t_12f2775c8f6b89 19
+starter/starter-dubbo/example-classic-dubbo/provider/handler.go
+  s_8dd9f5a94cdb0c::t_e352980c6647b6 25
+starter/starter-dubbo/example-classic-dubbo/scripts/smoke-test.sh
+  s_8dd9f5a94cdb0c::t_987cb84b1ae394 28
+starter/starter-dubbo/example-discovery-etcd/README.md
+  s_8dd9f5a94cdb0c::t_8e61c7eccbb9ca 1,12-15,20
+starter/starter-dubbo/example-discovery-etcd/README_CN.md
+  s_8dd9f5a94cdb0c::t_c9d3da394cf6aa 1,11-14,19
+starter/starter-dubbo/example-discovery-etcd/consumer/main.go
+  s_8dd9f5a94cdb0c::t_207303cb6d17ad 34
+starter/starter-dubbo/example-discovery-etcd/docker-compose.yml
+  s_8dd9f5a94cdb0c::t_13b018a6b72077 4
+starter/starter-dubbo/example-discovery-etcd/go.mod
+  s_8dd9f5a94cdb0c::t_e251f6ecbaa8a6 1,47,77,97,178,192-198
+starter/starter-dubbo/example-discovery-etcd/go.sum
+  s_8dd9f5a94cdb0c::t_f51dca401f8d3d 1-1627
+starter/starter-dubbo/example-discovery-etcd/idl/greet.proto
+  s_8dd9f5a94cdb0c::t_27958a2cc6d2be 5
+starter/starter-dubbo/example-discovery-etcd/provider/handler.go
+  s_8dd9f5a94cdb0c::t_42e153c81d90d7 25
+starter/starter-dubbo/example-discovery-nacos/README.md
+  s_8dd9f5a94cdb0c::t_cc6b6983b2b8a0 1,16-19,24
+starter/starter-dubbo/example-discovery-nacos/README_CN.md
+  s_8dd9f5a94cdb0c::t_b0ff09d33c309a 1,14-17,22
+starter/starter-dubbo/example-discovery-nacos/consumer/main.go
+  s_8dd9f5a94cdb0c::t_9ced4c25061ec3 34
+starter/starter-dubbo/example-discovery-nacos/docker-compose.yml
+  s_8dd9f5a94cdb0c::t_7fe840fe0d2bca 4
+starter/starter-dubbo/example-discovery-nacos/go.mod
+  s_8dd9f5a94cdb0c::t_9a9b216d54e9ee 1,47,77,97,178,192-198
+starter/starter-dubbo/example-discovery-nacos/go.sum
+  s_8dd9f5a94cdb0c::t_397222ed32da40 1-1627
+starter/starter-dubbo/example-discovery-nacos/idl/greet.proto
+  s_8dd9f5a94cdb0c::t_0a3e8dba3eb5ab 5
+starter/starter-dubbo/example-discovery-nacos/provider/handler.go
+  s_8dd9f5a94cdb0c::t_f85aa3da34c7a8 25
+starter/starter-dubbo/example-discovery-nacos/scripts/smoke-test.sh
+  s_8dd9f5a94cdb0c::t_7e2bfc0581a9c6 3-5
+starter/starter-dubbo/example-discovery-polaris/README.md
+  s_4f006bf33f50d5::t_517b321f39e4d5 1,17-29,34
+starter/starter-dubbo/example-discovery-polaris/README_CN.md
+  s_8dd9f5a94cdb0c::t_0f9e7cc6ee26ab 1,15-18,23,37-44
+starter/starter-dubbo/example-discovery-polaris/consumer/main.go
+  s_8dd9f5a94cdb0c::t_13bedb6d4b5b87 34,54-58
+starter/starter-dubbo/example-discovery-polaris/docker-compose.yml
+  s_8dd9f5a94cdb0c::t_309652e0123617 4
+starter/starter-dubbo/example-discovery-polaris/go.mod
+  s_8dd9f5a94cdb0c::t_d1dfafc116533e 1,47,77,97,178,192-198
+starter/starter-dubbo/example-discovery-polaris/go.sum
+  s_8dd9f5a94cdb0c::t_6f29438b867cfb 1-1627
+starter/starter-dubbo/example-discovery-polaris/idl/greet.proto
+  s_8dd9f5a94cdb0c::t_23bdb4b51e3a06 5
+starter/starter-dubbo/example-discovery-polaris/provider/conf/dubbogo.yaml
+  s_8dd9f5a94cdb0c::t_14047e7e7dff29 10-12
+starter/starter-dubbo/example-discovery-polaris/provider/handler.go
+  s_8dd9f5a94cdb0c::t_6ef309f76b82aa 25
+starter/starter-dubbo/example-discovery-polaris/scripts/smoke-test.sh
+  s_8dd9f5a94cdb0c::t_9a608e5851c6cc 3-5
+starter/starter-dubbo/example-jsonrpc/README.md
+  s_8dd9f5a94cdb0c::t_51906233d2ad74 13,48,75,387-391
+starter/starter-dubbo/example-jsonrpc/README_CN.md
+  s_8dd9f5a94cdb0c::t_b664e5ebde5d46 12,43,68,355-359
+starter/starter-dubbo/example-jsonrpc/consumer/main.go
+  s_8dd9f5a94cdb0c::t_e7fdd73ae8ac0d 36
+starter/starter-dubbo/example-jsonrpc/docker-compose.yml
+  s_8dd9f5a94cdb0c::t_55eba70d45023a 4,23,37,47,56
+starter/starter-dubbo/example-jsonrpc/go.mod
+  s_8dd9f5a94cdb0c::t_acae4fde982eaf 1,46,76,96,177,192-198
+starter/starter-dubbo/example-jsonrpc/go.sum
+  s_8dd9f5a94cdb0c::t_efb00cf86d6ec9 177,185-186,333,365,384-385,433,454,488,562,592,783,794,817,897,927,980,982,984,988,990,992,994,996,998,1000,1003,1006,1036,1062,1105,1158,1173,1202-1203,1282,1296,1298,1303,1330,1405,1501,1503
+starter/starter-dubbo/example-jsonrpc/idl/gen-code.sh
+  s_8dd9f5a94cdb0c::t_3d7f16c8ceaee3 9-10
+starter/starter-dubbo/example-jsonrpc/idl/greet.go
+  s_8dd9f5a94cdb0c::t_99621616c6ccc6 19
+starter/starter-dubbo/example-jsonrpc/provider/handler.go
+  s_8dd9f5a94cdb0c::t_d8b0f4dd5ed018 24
+starter/starter-dubbo/example-jsonrpc/scripts/smoke-test.sh
+  s_8dd9f5a94cdb0c::t_69d1cee78e0b86 37
+starter/starter-dubbo/example-observability-stack/README.md
+  s_8dd9f5a94cdb0c::t_5055d45a9e7bdf 22,46,112,116,422-426
+starter/starter-dubbo/example-observability-stack/README_CN.md
+  s_8dd9f5a94cdb0c::t_efc0d87fa80d7c 18,42,103,107,394-398
+starter/starter-dubbo/example-observability-stack/consumer/main.go
+  s_8dd9f5a94cdb0c::t_16ce301ee8d7f2 36
+starter/starter-dubbo/example-observability-stack/docker-compose.yml
+  s_8dd9f5a94cdb0c::t_5c5e0bbe4a1b88 4,23,37,47,56
+starter/starter-dubbo/example-observability-stack/go.mod
+  s_8dd9f5a94cdb0c::t_60a9c94f568b1c 1,47,77,97,178,192-198
+starter/starter-dubbo/example-observability-stack/go.sum
+  s_8dd9f5a94cdb0c::t_393e46a790d95a 177,185-186,333,365,384-385,434,455,491,565,596,788,799,823,905,935,991,993,995,999,1001,1003,1005,1007,1009,1011,1014,1017,1047,1073,1116,1169,1184,1213-1214,1293,1307,1309,1314,1341,1416,1513,1515
+starter/starter-dubbo/example-observability-stack/idl/greet.proto
+  s_8dd9f5a94cdb0c::t_56fd25d32e8edb 5
+starter/starter-dubbo/example-observability-stack/provider/handler.go
+  s_8dd9f5a94cdb0c::t_12a2c6e6191d94 25
+starter/starter-dubbo/example-observability-stack/scripts/smoke-test.sh
+  s_8dd9f5a94cdb0c::t_8b5749828cf450 28
+starter/starter-dubbo/example-rest/README.md
+  s_8dd9f5a94cdb0c::t_2b131e75bdbd1d 14,16,51,76,330-334
+starter/starter-dubbo/example-rest/README_CN.md
+  s_8dd9f5a94cdb0c::t_3219733bfcd627 12-13,44,67,309-313
+starter/starter-dubbo/example-rest/consumer/main.go
+  s_8dd9f5a94cdb0c::t_116d9ed21e611b 30,37,137
+starter/starter-dubbo/example-rest/docker-compose.yml
+  s_8dd9f5a94cdb0c::t_4242e3ad691914 4,26,40,50,59
+starter/starter-dubbo/example-rest/go.mod
+  s_8dd9f5a94cdb0c::t_7e2a644d5436d4 1,45,75,95,177,192-198
+starter/starter-dubbo/example-rest/go.sum
+  s_8dd9f5a94cdb0c::t_05e8c143a6f40d 177,185-186,333,365,384-385,433,454,488,562,592,783,794,817,897,927,980,982,984,988,990,992,994,996,998,1000,1003,1006,1036,1062,1105,1158,1173,1202-1203,1282,1296,1298,1303,1330,1405,1501,1503
+starter/starter-dubbo/example-rest/idl/gen-code.sh
+  s_8dd9f5a94cdb0c::t_85e1cb3fd10d98 10-11
+starter/starter-dubbo/example-rest/idl/greet.go
+  s_8dd9f5a94cdb0c::t_a49d8b57975b45 19
+starter/starter-dubbo/example-rest/provider/handler.go
+  s_8dd9f5a94cdb0c::t_f1925281f94d58 26
+starter/starter-dubbo/example-rest/scripts/smoke-test.sh
+  s_8dd9f5a94cdb0c::t_9685d63955c170 34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "4254748e7eea617c22459ed1665574b5d08949ca",
+  "prompts": {},
+  "sessions": {
+    "s_4f006bf33f50d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f7fee6d8-350e-44fd-b59f-15f97733b61a",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_8dd9f5a94cdb0c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e363842e-7307-41d6-9a97-270aeb96f17a",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
