@@ -1,0 +1,57 @@
+contrib/conformance/discovery/both/main.go
+  s_f27a9ffe7e38ab::t_d4b83faca97c3a 1-66
+contrib/conformance/discovery/consumer/main.go
+  s_f27a9ffe7e38ab::t_f17b7ed09c8255 1-66
+contrib/conformance/discovery/multi/main.go
+  s_f27a9ffe7e38ab::t_3d11e65e6f36e1 1-70
+contrib/conformance/discovery/provider/conf/app.properties
+  s_f27a9ffe7e38ab::t_8e50e078c73940 1-12
+contrib/conformance/discovery/provider/main.go
+  s_f27a9ffe7e38ab::t_5ffb96b28947cc 1-44
+contrib/conformance/go.mod
+  s_f27a9ffe7e38ab::t_4b19c271aaac74 1-3
+go.work
+  s_f27a9ffe7e38ab::t_dc16aa492d846c 10
+starter/starter-config-nacos/example/conformance/main.go
+  s_f27a9ffe7e38ab::t_5b3de0396f19a5 1-51
+contrib/conformance/discovery/both/conf/app.properties
+  s_f27a9ffe7e38ab::t_81d51a70687bf9 1-8
+contrib/conformance/discovery/consumer/conf/app.properties
+  s_f27a9ffe7e38ab::t_4c97fe602ab8d0 1-11
+contrib/conformance/discovery/multi/conf/app.properties
+  s_f27a9ffe7e38ab::t_325da0e06c4cf4 1-11
+starter/starter-config-nacos/example/conformance/README.md
+  s_9e6552f7d257e1::t_ebd51f59b494da 1-32
+starter/starter-config-nacos/example/conformance/conf/app.properties
+  s_f27a9ffe7e38ab::t_8a20545e91a298 1-5
+starter/starter-config-nacos/example/conformance/publish/main.go
+  s_9e6552f7d257e1::t_7633a7c806fbd2 1-64
+contrib/conformance/README.md
+  s_f27a9ffe7e38ab::t_a40251ee6f7bb2 1-38
+contrib/conformance/README_CN.md
+  s_f27a9ffe7e38ab::t_9c727e85380f78 1-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "ae1681a25466b3d5c6e31983b0c70e5d305f495c",
+  "prompts": {},
+  "sessions": {
+    "s_9e6552f7d257e1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4fd092e7-bb4a-4f77-91e0-d56488390abc",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_f27a9ffe7e38ab": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8b76b66e-f22e-4b31-aad7-4ea33c9a5f82",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
