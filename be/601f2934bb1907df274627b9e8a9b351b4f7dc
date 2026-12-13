@@ -1,0 +1,27 @@
+gs/gs-schema/main_test.go
+  s_9b05e105cd049b::t_707a97d4f936f1 312-326
+starter/starter-dubbo/schema.json
+  s_9b05e105cd049b::t_79e6fcd73125dc 9,32
+gs/gs-schema/main.go
+  s_9b05e105cd049b::t_c435109f935c57 270-273
+starter/README.md
+  s_9b05e105cd049b::t_fc4fd7db984d2d 89
+starter/README_CN.md
+  s_9b05e105cd049b::t_3ec71aa15ebb60 80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "be601f2934bb1907df274627b9e8a9b351b4f7dc",
+  "prompts": {},
+  "sessions": {
+    "s_9b05e105cd049b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc10f90b-7f95-46ad-8469-ab83a63b41f5",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
