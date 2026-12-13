@@ -14,13 +14,11 @@
  * limitations under the License.
  */
 
-// Command example is the goframe/ws example: one configured instance,
-// assembled through the Driver bean its ${driver} key names. The starter
-// registers nothing, so the driver mounts what the example serves.
+// Command example is the goframe/ws example: one configured instance whose
+// WebSocket routes are mounted by a RegisterFunc bean.
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -34,21 +32,12 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterGoFrameWS.Driver { return apiDriver{} }).Name("apiDriver").Caller(1)
-}
-
-// apiDriver adds what the example serves to the standard assembly.
-type apiDriver struct {
-	StarterGoFrameWS.DefaultDriver
-}
-
-func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameWS.Config) (*StarterGoFrameWS.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	register(svr.WS())
-	return svr, nil
+	gs.Provide(func() StarterGoFrameWS.RegisterFunc {
+		return func(_ string, s *StarterGoFrameWS.Server) error {
+			register(s.WS())
+			return nil
+		}
+	}).Caller(1)
 }
 
 // register binds /echo onto the raw *ghttp.Server. The handler upgrades the

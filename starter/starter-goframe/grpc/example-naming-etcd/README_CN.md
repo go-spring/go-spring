@@ -39,11 +39,12 @@ spring.goframe-grpc.instance-b.name=goframe-grpc-naming
 **3. 客户端按名解析。** `grpcx.Client.NewGrpcClientConn(serviceName)` 把服务名变成 `gsvc://` target，
 通过已安装的注册表解析。默认负载均衡是轮询，因此反复调用会命中两个实例。
 
-Driver 把 gs 条目名（`instance-a` / `instance-b`）写进每个响应，调用方据此证明是哪个实例应答的。
+单个 `RegisterFunc` 拿到 gs 条目名（`instance-a` / `instance-b`）并写进每个响应，调用方据此
+证明是哪个实例应答的。
 
 ## 目录
 
-- `main.go`：注册表设置、`namingDriver`（追加式形态）、回声服务与断言
+- `main.go`：注册表设置、按实例名派发的单个 `RegisterFunc`、回声服务与断言
 - `conf/app.properties`：两个条目，`name` 相同、`addr` 不同
 - `docker-compose.yml`：只有 etcd；示例跑在宿主机
 - `check.sh`：启动 etcd，运行自断言示例，最后清理 etcd

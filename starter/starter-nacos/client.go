@@ -140,6 +140,17 @@ func (c *ConfigClient) GetConfig(_ context.Context, param vo.ConfigParam) (strin
 	return c.raw.GetConfig(param)
 }
 
+// PublishConfig writes one dataId's content. It is the SDK's gRPC publish path,
+// so it works on both Nacos 2.x and 3.x (3.2+ removed the v1 HTTP API).
+func (c *ConfigClient) PublishConfig(_ context.Context, param vo.ConfigParam) (bool, error) {
+	return c.raw.PublishConfig(param)
+}
+
+// DeleteConfig removes one dataId.
+func (c *ConfigClient) DeleteConfig(_ context.Context, param vo.ConfigParam) (bool, error) {
+	return c.raw.DeleteConfig(param)
+}
+
 // ListenConfig installs the change listener carried by param.OnChange.
 func (c *ConfigClient) ListenConfig(_ context.Context, param vo.ConfigParam) error {
 	return c.raw.ListenConfig(param)

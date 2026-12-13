@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-kratos/kratos/v2"
 	"github.com/gorilla/websocket"
 	kws "github.com/tx7do/kratos-transport/transport/websocket"
 	"go-spring.org/spring/gs"
@@ -58,9 +59,8 @@ const echoMessageType kws.NetMessageType = 1
 // gorilla client gets one binary frame echoed back.
 func TestServerEcho(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
-	assert.That(t, err).Nil()
-	func(ws *kws.Server) error {
+	svr, err := NewServer("test", Config{Addr: addr}, noopOptions, func(_ string, s *Server) error {
+		ws := s.WS()
 		// WebSocket is message-typed, not RPC-typed: the handler replies
 		// asynchronously over the same session via ws.SendMessage.
 		kws.RegisterServerMessageHandler(ws, echoMessageType,
@@ -68,7 +68,7 @@ func TestServerEcho(t *testing.T) {
 				return ws.SendMessage(sessionID, echoMessageType, req)
 			})
 		return nil
-	}(svr.WS())
+	})
 	assert.That(t, err).Nil()
 	assert.That(t, svr.app).NotNil()
 
@@ -114,3 +114,6 @@ func TestServerEcho(t *testing.T) {
 	assert.That(t, json.Unmarshal(data[4:], &reply)).Nil()
 	assert.String(t, reply["message"]).Equal("ping")
 }
+
+// noopOptions adds nothing to the kratos.App.
+func noopOptions(Config) ([]kratos.Option, error) { return nil, nil }

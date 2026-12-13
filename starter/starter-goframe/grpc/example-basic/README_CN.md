@@ -1,18 +1,16 @@
 # starter-goframe/grpc 示例
 
-一个进程里跑两个 goframe gRPC 实例。每个实例由它的 `spring.goframe-grpc.<name>.driver`
-键所指定的 `Driver` bean 装配，starter 本身不注册任何服务。
+一个进程里跑两个 goframe gRPC 实例，由一个 `RegisterFunc` bean 服务。这个 bean 拿到实例名，
+在 `Server.GRPC()` 上注册服务；starter 构建 `grpcx` server 并拥有监听。因为同一个 bean 服务
+两个条目，两个条目都不需要 `register-func` 键。
 
 ## 功能
 
-- **两个实例**：`api` 在 `:8001`，`admin` 在 `:8011`，各自覆盖 `addr`、`name`、`driver` 三个配置键
-- **两种 Driver 形态**：`apiDriver` 替换标准装配——从条目的 `Config.GrpcServerConfig` 出发，
-  追加一个原生 unary 拦截器，用 `grpcx.Server.New` 构建 server 并注册服务；`adminDriver`
-  在 `DefaultDriver` 之上追加，用 `Server.GRPC()` 注册服务
-- **Driver bean 注入**：每个 Driver 构造时注入一个配置 bean，api 实例因此设置标记响应头，
-  admin 实例给回声加前缀
-- **原生拦截器**：一个 `grpc.UnaryServerInterceptor` 写入 `x-server-tag` 响应头，客户端用
-  `grpc.Header` 读取
+- **两个实例**：`api` 在 `:8001`，`admin` 在 `:8011`，各自有自己的 `addr` 与 `name`
+- **一个 `RegisterFunc`、按名派发**：bean 给 `admin` 实例的回声加 `admin:` 前缀，`api`
+  实例不加前缀
+- **服务注册**：`echo.RegisterEchoServiceServer` 挂在 `Server.GRPC()` 上——与原生 gRPC server
+  暴露的是同一个 registrar
 - **业务错误**：回声 `fail` 返回 `codes.InvalidArgument` / `echo refused`，调用方读到同样的状态
 - **优雅停机**：`gs.RunSmoke` 返回后，示例会拨号两个端口，端口未关闭则失败
 
@@ -26,7 +24,7 @@ go run . -manual
 
 终端 2：
 ```bash
-# api：回声，带拦截器写入的响应头
+# api：回声
 grpcurl -plaintext -d '{"message":"hello"}' localhost:8001 echo.EchoService/Echo
 # -> {"message":"hello"}
 
@@ -34,7 +32,7 @@ grpcurl -plaintext -d '{"message":"hello"}' localhost:8001 echo.EchoService/Echo
 grpcurl -plaintext -d '{"message":"fail"}' localhost:8001 echo.EchoService/Echo
 # -> ERROR: Code: InvalidArgument ... echo refused
 
-# admin：不同的 driver 与前缀
+# admin：不同地址，按名派发的前缀
 grpcurl -plaintext -d '{"message":"hello"}' localhost:8011 echo.EchoService/Echo
 # -> {"message":"admin:hello"}
 ```

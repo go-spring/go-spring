@@ -42,25 +42,14 @@ import (
 )
 
 func init() {
-	// The streaming service is registered by an ADD-shape Driver: it starts
-	// from DefaultDriver's standard assembly and adds the service on
-	// Server.GRPC(), the same registrar a unary service uses. The entry's
-	// ${driver} key names this bean.
-	gs.Provide(func() StarterGoFrameGRPC.Driver { return streamDriver{} }).Name("streamDriver")
-}
-
-// streamDriver is an ADD-shape Driver: the standard assembly plus one service.
-type streamDriver struct {
-	StarterGoFrameGRPC.DefaultDriver
-}
-
-func (d streamDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameGRPC.Config) (*StarterGoFrameGRPC.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	stream.RegisterNumbersServer(svr.GRPC(), &numbersService{})
-	return svr, nil
+	// The streaming service is registered by the RegisterFunc bean on
+	// Server.GRPC(), the same registrar a unary service uses.
+	gs.Provide(func() StarterGoFrameGRPC.RegisterFunc {
+		return func(_ string, s *StarterGoFrameGRPC.Server) error {
+			stream.RegisterNumbersServer(s.GRPC(), &numbersService{})
+			return nil
+		}
+	}).Caller(1)
 }
 
 // numbersService implements the Numbers service defined in idl/stream.proto.

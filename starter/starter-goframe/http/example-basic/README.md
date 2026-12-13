@@ -1,17 +1,16 @@
 # starter-goframe/http Example
 
-Two goframe HTTP instances in one process. Each is assembled by the `Driver` bean its
-`spring.goframe-http.<name>.driver` key names; the starter itself mounts nothing.
+Two goframe HTTP instances in one process, served by one `RegisterFunc` bean. The starter builds
+the `*ghttp.Server` and owns the listener; the bean receives the instance name and mounts that
+instance's routes and middleware on `Server.HTTP()`. Because one bean serves both entries,
+neither entry needs a `register-func` key.
 
 ## Features
 
-- **Two instances**: `api` on `:8000` and `admin` on `:8010`, each with its own `addr`, `name` and
-  `driver` — the three config keys are all overridden from their defaults
-- **Two Driver shapes**: `apiDriver` embeds `DefaultDriver` and ADDs routes and middleware;
-  `adminDriver` REPLACEs the assembly by building `*ghttp.Server` itself and returning it through
-  `NewServer`
-- **Injected Driver beans**: each Driver is constructed with a `greeter` bean, so the two instances
-  answer with different words and tags — proof that the `driver` key selected the intended bean
+- **Two instances**: `api` on `:8000` and `admin` on `:8010`, each with its own `addr` and
+  `name`
+- **One `RegisterFunc`, name dispatch**: the bean switches on the name it is handed and mounts a
+  different route set for each instance
 - **Application middleware**: `ghttp.MiddlewareHandlerResponse` wraps typed handlers into a
   `{code,message,data}` envelope; a second middleware reports `X-Server-Name` and `X-Server-Tag`
 - **Typed handler**: `GET /greet?name=Go-Spring` returns the envelope

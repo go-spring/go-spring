@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **Support level: Tier 2** — Verified by hand against Vault 1.16 (KV v2, polling); no CI job. See the [control-plane support matrix](../SUPPORT.md).
+
+
 `starter-config-vault` integrates [HashiCorp Vault](https://www.vaultproject.io/)
 as a **remote configuration center** and **secrets store** for Go-Spring, built
 on github.com/hashicorp/vault/api. Blank-importing it registers a `vault` config

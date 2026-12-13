@@ -28,49 +28,29 @@ import (
 )
 
 func init() {
-	// starter-goframe registers one server bean per ${spring.goframe-http.api.<name>}
-	// entry and no service: this package provides the Driver that assembles the
-	// "api" instance. The Driver is a bean, so it injects the etcd address
-	// itself; an empty value means no registration.
-	gs.Provide(newProviderDriver,
+	// This package provides the RegisterFunc that mounts this service on the
+	// "api" instance. Its constructor injects the etcd address and installs the
+	// goframe registry BEFORE the server is built: ghttp snapshots gsvc's
+	// registry at construction, so it must be in place by then.
+	gs.Provide(newProviderRegister,
 		gs.IndexArg(0, gs.TagArg("${goframe.provider.registry.etcd:=}")),
-	).Name("providerDriver").Caller(1)
+	).Name("providerRegister").Caller(1)
 }
 
-// newProviderDriver installs the goframe registry the server publishes into
-// before any server is built: ghttp and grpcx snapshot gsvc's registry at
-// construction, so it must be in place by then.
-func newProviderDriver(etcdAddr string) (StarterGoFrameHTTP.Driver, error) {
+// newProviderRegister installs the goframe registry the server publishes into,
+// then returns the RegisterFunc that mounts the response-wrapping router group.
+func newProviderRegister(etcdAddr string) (StarterGoFrameHTTP.RegisterFunc, error) {
 	if etcdAddr != "" {
 		gsvc.SetRegistry(etcdreg.New(etcdAddr))
 	}
-	return providerDriver{}, nil
-}
-
-// providerDriver adds this application's services to the standard assembly.
-type providerDriver struct {
-	StarterGoFrameHTTP.DefaultDriver
-}
-
-func (d providerDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameHTTP.Config) (*StarterGoFrameHTTP.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	// The goframe response envelope is the application's own middleware.
-	svr.HTTP().Group("/", func(group *ghttp.RouterGroup) {
-		group.Middleware(ghttp.MiddlewareHandlerResponse)
-		register(group)
-	})
-	return svr, nil
-}
-
-// register binds HelloController onto the response-wrapping router group the
-// component already carries.
-func register(group *ghttp.RouterGroup) {
-	group.Bind(
-		&HelloController{},
-	)
+	return func(_ string, s *StarterGoFrameHTTP.Server) error {
+		// The goframe response envelope is the application's own middleware.
+		s.HTTP().Group("/", func(group *ghttp.RouterGroup) {
+			group.Middleware(ghttp.MiddlewareHandlerResponse)
+			group.Bind(&HelloController{})
+		})
+		return nil
+	}, nil
 }
 
 // HelloReq / HelloRes are the request and response types for the hello route.

@@ -55,11 +55,13 @@ func freeAddr(t *testing.T) string {
 // the engine so Run returns nil.
 func TestServerRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := DefaultDriver{}.CreateServer(context.Background(), "ping", Config{Addr: addr})
-	assert.That(t, err).Nil()
-	svr.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
-		c.String(http.StatusOK, "pong")
+	svr, err := NewServer("ping", Config{Addr: addr}, func(_ string, s *Server) error {
+		s.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
+			c.String(http.StatusOK, "pong")
+		})
+		return nil
 	})
+	assert.That(t, err).Nil()
 
 	done := make(chan error, 1)
 	go func() { done <- svr.Run(context.Background(), firedSignal{}) }()

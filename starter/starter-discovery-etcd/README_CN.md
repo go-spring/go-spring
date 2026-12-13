@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **支持级别：Tier 1** —— 已在 etcd 3.5 上由真实后端冒烟验证。见[控制面支持矩阵](../SUPPORT_CN.md)。
+
+
 `starter-discovery-etcd` 把**当前实例**注册进 etcd 集群 —— 它是 Go-Spring 客户端服务
 发现(`cloud/discovery`)的注册侧对应物 —— **并**提供消费侧的 etcd discovery 后端,
 一个 starter 覆盖命名体系的两半,相当于 Spring Cloud `ServiceRegistry` +

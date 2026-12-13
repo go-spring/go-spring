@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **Support level: Tier 1** — Verified against Nacos 2.4.3, 3.2.2 and Polaris (Nacos-compatible) by the real-backend smoke suite, including namespace isolation. See the [control-plane support matrix](../SUPPORT.md).
+
+
 `starter-discovery-nacos` adapts Nacos as a service registry: each configured
 Nacos server becomes ONE backend bean that serves both halves of the naming
 idiom — the write side (registering the **current instance** into Nacos) and

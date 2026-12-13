@@ -31,38 +31,24 @@ func init() {
 		starter.Claims("${spring.echo}", ""),
 		starter.Config[Config](),
 	)
-	// The bundled driver is a DEFAULT bean, not a nil fallback: it is registered
-	// unconditionally, so the ctor below can require one — under gs the Driver is
-	// never nil. Which Driver an instance uses is the config's call: an application
-	// that contributes its own names it in the entry's ${driver} key; nothing is
-	// displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
-
 	// One gs.Server bean per entry under "${spring.echo}", named
 	// "<family>.<name>" (a process runs many server families, and the bare
 	// instance name would collide across them), exported so the
-	// application never wires the server lifecycle itself.
+	// application never wires the server lifecycle itself. A server bean exists
+	// only when the application contributes a [RegisterFunc]: without one there
+	// is nothing to serve.
 	gs.Module(gs.OnProperty("spring.echo"), func(r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.echo}", func(name string, c Config) error {
-			// This ctor is the gs entry: it dispatches to the injected Driver, which owns
-			// the whole assembly, routes included. The Driver param (index 3) is selected
-			// by the entry's ${driver} key: unset → the single Driver bean (an error when
-			// more than one is registered — then name the one to use); set → that bean
-			// name, and naming a bean that does not exist fails loud.
-			r.Provide(newServer,
-				gs.IndexArg(1, gs.ValueArg(name)),
-				gs.IndexArg(2, gs.ValueArg(c)),
-				gs.IndexArg(3, gs.TagArg(c.Driver)),
-			).Name("echo." + name).As[gs.Server]().Caller(1)
+			// The RegisterFunc (index 2) is selected by this entry's
+			// ${register-func} key: unset → the single RegisterFunc bean (an error
+			// when more than one is registered — then name the one to use); set →
+			// that bean name, and naming a bean that does not exist fails loud.
+			r.Provide(NewServer,
+				gs.IndexArg(0, gs.ValueArg(name)),
+				gs.IndexArg(1, gs.ValueArg(c)),
+				gs.IndexArg(2, gs.TagArg(c.RegisterFunc)),
+			).Condition(gs.OnBean[RegisterFunc]()).Name("echo." + name).As[gs.Server]().Caller(1)
 			return nil
 		})
 	})
-}
-
-// newServer is the gs entry: it hands the instance's name and bound Config to
-// the injected Driver and returns the Server that driver assembled, complete.
-// See the Driver interface doc for the assembly contract and the two
-// customization shapes.
-func newServer(ctx *gs.ContextProvider, name string, c Config, d Driver) (*Server, error) {
-	return d.CreateServer(ctx.Context, name, c)
 }

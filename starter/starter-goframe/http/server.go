@@ -19,11 +19,34 @@ package StarterGoFrameHTTP
 import (
 	"context"
 
+	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
+
+// RegisterFunc registers the application's routes and middleware on this
+// server, after the starter has built the *ghttp.Server from Config and before
+// it serves. It is the switch that creates the server beans: without one there
+// is nothing to serve, so the starter registers no gs.Server at all.
+//
+// It is called once per ${spring.goframe-http.<name>} entry, and name is that
+// entry's name. Which bean an entry uses is explicit config, never a naming
+// convention: the entry's ${register-func} key names it, and an empty key means
+// the single RegisterFunc bean in the container (an error once several are
+// registered). A single bean therefore serves every instance when its function
+// dispatches on the name it is handed:
+//
+//	gs.Provide(func() StarterGoFrameHTTP.RegisterFunc {
+//		return func(name string, s *StarterGoFrameHTTP.Server) error {
+//			s.HTTP().BindHandler("/", handler)
+//			return nil
+//		}
+//	})
+//
+// The server is built from [Config] (address, name).
+type RegisterFunc func(name string, s *Server) error
 
 // Server adapts a goframe HTTP server to the Go-Spring server lifecycle.
 type Server struct {
@@ -31,14 +54,26 @@ type Server struct {
 	done chan struct{}
 }
 
-// NewServer wraps an assembled *ghttp.Server in a [Server]. It is how a
-// Driver returns what it built.
-func NewServer(svr *ghttp.Server) *Server {
-	return &Server{svr: svr, done: make(chan struct{})}
+// NewServer builds the *ghttp.Server from c, hands it to the application's
+// [RegisterFunc], and returns the result ready to serve.
+//
+// An error from [RegisterFunc] is a construction error, so a failing
+// registration stops startup instead of surfacing on the first request.
+func NewServer(name string, c Config, r RegisterFunc) (*Server, error) {
+	svr := g.Server(c.Name)
+	svr.SetAddr(c.Addr)
+	s := &Server{svr: svr, done: make(chan struct{})}
+	if err := r(name, s); err != nil {
+		return nil, errutil.Explain(err, "goframe http: register on server %q", name)
+	}
+	log.Debug(context.Background(), log.TagAppDef, "create goframe HTTP server success", func() []log.Field {
+		return []log.Field{log.String("name", name), log.String("addr", c.Addr)}
+	})
+	return s, nil
 }
 
-// HTTP returns the native server, for a Driver that mounts route groups and
-// middleware on the standard assembly.
+// HTTP returns the native server, for mounting routes and middleware inside a
+// [RegisterFunc].
 func (s *Server) HTTP() *ghttp.Server { return s.svr }
 
 // Run starts serving once Go-Spring signals readiness. goframe's Start() is

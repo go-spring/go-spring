@@ -25,7 +25,6 @@
 package main
 
 import (
-	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -39,51 +38,27 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/spring/gs"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
 
 func init() {
-	// The only Driver bean, so the entry may select it by name. Its certificate
-	// paths are relative to this directory; the init below chdirs there.
-	gs.Provide(func() StarterGoFrameHTTP.Driver {
-		return tlsDriver{certFile: "certs/server.crt", keyFile: "certs/server.key"}
-	}).Name("tlsDriver")
-}
-
-// tlsDriver REPLACEs the standard assembly: the entry's addr becomes the HTTPS
-// listening address, and there is no plaintext listener at all.
-type tlsDriver struct {
-	certFile string
-	keyFile  string
-}
-
-func (d tlsDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameHTTP.Config) (*StarterGoFrameHTTP.Server, error) {
-	svr := g.Server(c.Name)
-
-	// These three calls are the whole TLS configuration:
-	//
-	//   - SetHTTPSAddr names the HTTPS listener.
-	//   - SetAddr("") removes the default plaintext listener (ghttp starts on
-	//     ":0" unless told otherwise), so the port serves TLS only.
-	//   - EnableHTTPS loads the pair. It returns nothing and exits the process
-	//     when a file is missing, which is why main writes the certificates
-	//     before the container starts.
-	//   - SetTLSConfig customizes the handshake; the certificate pair set by
-	//     EnableHTTPS is kept.
-	svr.SetHTTPSAddr(c.Addr)
-	svr.SetAddr("")
-	svr.EnableHTTPS(d.certFile, d.keyFile)
-	svr.SetTLSConfig(&tls.Config{MinVersion: tls.VersionTLS12})
-
-	svr.Group("/", func(group *ghttp.RouterGroup) {
-		group.GET("/hello", func(r *ghttp.Request) {
-			r.Response.Writeln("Hello over TLS!")
-		})
-	})
-	return StarterGoFrameHTTP.NewServer(svr), nil
+	// The single RegisterFunc. Its certificate paths are relative to this
+	// directory; the init below chdirs there. The starter has already set the
+	// entry's addr; enabling HTTPS makes ghttp move it to the HTTPS listener
+	// and drop the plaintext one at Start, so the port serves TLS only.
+	gs.Provide(func() StarterGoFrameHTTP.RegisterFunc {
+		return func(_ string, s *StarterGoFrameHTTP.Server) error {
+			s.HTTP().EnableHTTPS("certs/server.crt", "certs/server.key", &tls.Config{MinVersion: tls.VersionTLS12})
+			s.HTTP().Group("/", func(group *ghttp.RouterGroup) {
+				group.GET("/hello", func(r *ghttp.Request) {
+					r.Response.Writeln("Hello over TLS!")
+				})
+			})
+			return nil
+		}
+	}).Caller(1)
 }
 
 const (

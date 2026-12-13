@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **支持级别：Tier 1** —— 已在 Consul 1.21.5 上由真实后端冒烟验证。见[控制面支持矩阵](../SUPPORT_CN.md)。
+
+
 `starter-discovery-consul` 把**当前实例**注册进 Consul 服务注册中心 —— 它是
 Go-Spring 客户端服务发现(`cloud/discovery`)的注册侧对应物 —— **并且**提供消费侧的
 Consul discovery 后端,一个 starter 同时覆盖命名两半。相当于 Spring Cloud 的

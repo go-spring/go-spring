@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **支持级别：Tier 1** —— 由真实后端冒烟套件覆盖（`check-control-plane.sh file`）。见[控制面支持矩阵](../SUPPORT_CN.md)。
+
+
 `starter-config-file` 基于 github.com/fsnotify/fsnotify，将**本地文件系统配置**接入为
 Go-Spring 的**可热更新配置源**。空导入一次即注册**两个** Provider，覆盖 Kubernetes
 ConfigMap/Secret 挂载的两种形态：

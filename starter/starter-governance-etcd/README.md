@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **Support level: Tier 1** — Verified against etcd 3.5 by the real-backend smoke suite. See the [control-plane support matrix](../SUPPORT.md).
+
+
 `starter-governance-etcd` is the etcd member of the governance rule-source
 family. A deployment has ONE transport — one etcd client, one `backend` — but
 each control-plane root addresses its own document. Every configured root gets

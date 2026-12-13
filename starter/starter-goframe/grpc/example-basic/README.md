@@ -1,20 +1,18 @@
 # starter-goframe/grpc Example
 
-Two goframe gRPC instances in one process. Each is assembled by the `Driver` bean its
-`spring.goframe-grpc.<name>.driver` key names; the starter itself registers nothing.
+Two goframe gRPC instances in one process, served by one `RegisterFunc` bean. The bean receives
+the instance name and registers the service on `Server.GRPC()`; the starter builds the
+`grpcx` server and owns the listener. Because one bean serves both entries, neither entry needs
+a `register-func` key.
 
 ## Features
 
-- **Two instances**: `api` on `:8001` and `admin` on `:8011`, each with its own `addr`, `name` and
-  `driver` — the three config keys are all overridden from their defaults
-- **Two Driver shapes**: `apiDriver` REPLACEs the assembly — it starts from the entry's
-  `Config.GrpcServerConfig`, appends a native unary interceptor, builds the server with
-  `grpcx.Server.New` and registers the service; `adminDriver` ADDs to `DefaultDriver` and registers
-  the service on `Server.GRPC()`
-- **Injected Driver beans**: each Driver is constructed with a settings bean, so the api instance
-  sets a tag header and the admin instance prefixes its echo
-- **Native interceptor**: a `grpc.UnaryServerInterceptor` sets the `x-server-tag` response header;
-  the client reads it with `grpc.Header`
+- **Two instances**: `api` on `:8001` and `admin` on `:8011`, each with its own `addr` and
+  `name`
+- **One `RegisterFunc`, name dispatch**: the bean prefixes the echo with `admin:` for the
+  `admin` instance and leaves `api` unprefixed
+- **Service registration**: `echo.RegisterEchoServiceServer` goes on `Server.GRPC()`, the same
+  registrar a native gRPC server exposes
 - **Business error**: echoing `fail` answers `codes.InvalidArgument` / `echo refused`, and the caller
   reads the same status back
 - **Graceful shutdown**: after `gs.RunSmoke` returns, the example dials both ports and fails unless
@@ -30,7 +28,7 @@ go run . -manual
 
 Terminal 2:
 ```bash
-# api: echo, with the interceptor's header
+# api: echo
 grpcurl -plaintext -d '{"message":"hello"}' localhost:8001 echo.EchoService/Echo
 # -> {"message":"hello"}
 
@@ -38,7 +36,7 @@ grpcurl -plaintext -d '{"message":"hello"}' localhost:8001 echo.EchoService/Echo
 grpcurl -plaintext -d '{"message":"fail"}' localhost:8001 echo.EchoService/Echo
 # -> ERROR: Code: InvalidArgument ... echo refused
 
-# admin: different driver and prefix
+# admin: different address and name-dispatched prefix
 grpcurl -plaintext -d '{"message":"hello"}' localhost:8011 echo.EchoService/Echo
 # -> {"message":"admin:hello"}
 ```

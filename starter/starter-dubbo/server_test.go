@@ -24,7 +24,6 @@ import (
 	"testing"
 	"time"
 
-	dubbo "dubbo.apache.org/dubbo-go/v3"
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -39,16 +38,6 @@ func (firedSignal) TriggerAndWait() <-chan struct{} {
 	return ch
 }
 
-// testInstance builds the process-level instance a server needs. A test binary
-// serves at most once: dubbo-go exports its internal services into
-// process-global maps, so a second Serve on the same protocol fails.
-func testInstance(t *testing.T) *dubbo.Instance {
-	t.Helper()
-	ins, err := dubbo.NewInstance(dubbo.WithName("test"))
-	assert.That(t, err).Nil()
-	return ins
-}
-
 // freeAddr asks the kernel for a port that is free right now.
 func freeAddr(t *testing.T) string {
 	t.Helper()
@@ -59,15 +48,14 @@ func freeAddr(t *testing.T) string {
 	return addr
 }
 
-// TestNewServerAddrRejected: every malformed address fails at construction,
-// naming the addr key.
+// TestNewServerAddrRejected: a malformed address fails at construction, naming
+// the addr key. The full input matrix lives in TestServerProtocolAddrRejected;
+// this checks that newServer surfaces it.
 func TestNewServerAddrRejected(t *testing.T) {
 	ins := testInstance(t)
 	noop := func(string, *server.Server) error { return nil }
-	for _, addr := range []string{"", "127.0.0.1", "127.0.0.1:0", "127.0.0.1:70000", "127.0.0.1:http"} {
-		_, err := NewServer(ins, "api", ServerConfig{Addr: addr}, GlobalConfig{}, noop)
-		assert.Error(t, err).Matches("addr")
-	}
+	_, err := newServer(&instanceBundle{ins: ins}, "api", ServerConfig{Addr: "127.0.0.1", Protocol: "tri"}, noop)
+	assert.Error(t, err).Matches("addr")
 }
 
 // TestNewServerRegisterError: a failing RegisterFunc is a construction error,
@@ -75,7 +63,7 @@ func TestNewServerAddrRejected(t *testing.T) {
 func TestNewServerRegisterError(t *testing.T) {
 	ins := testInstance(t)
 	boom := errors.New("register boom")
-	_, err := NewServer(ins, "api", ServerConfig{Addr: freeAddr(t)}, GlobalConfig{}, func(name string, _ *server.Server) error {
+	_, err := newServer(&instanceBundle{ins: ins}, "api", ServerConfig{Addr: freeAddr(t), Protocol: "tri"}, func(name string, _ *server.Server) error {
 		assert.String(t, name).Equal("api")
 		return boom
 	})
@@ -88,7 +76,7 @@ func TestNewServerRegisterError(t *testing.T) {
 // own generated stubs.
 func TestServerRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer(testInstance(t), "test", ServerConfig{Addr: addr}, GlobalConfig{}, func(string, *server.Server) error {
+	svr, err := newServer(&instanceBundle{ins: testInstance(t)}, "test", ServerConfig{Addr: addr, Protocol: "tri"}, func(string, *server.Server) error {
 		return nil
 	})
 	assert.That(t, err).Nil()

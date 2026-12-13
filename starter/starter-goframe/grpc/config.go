@@ -22,20 +22,20 @@ import "github.com/gogf/gf/contrib/rpc/grpcx/v2"
 // ${spring.goframe-grpc.<name>}. Addr must be explicitly configured; the
 // server does not start without it.
 type Config struct {
-	// Driver names the [Driver] bean that assembles this instance, selected by bean
-	// name. Empty means the single Driver bean in the container — fine while the
-	// bundled [DefaultDriver] is the only one, an error once the application
-	// contributes its own (then name the one to use). Naming a bean that does not
-	// exist fails construction.
-	Driver string `value:"${driver:=}"`
+	// RegisterFunc names the [RegisterFunc] bean that registers this instance's
+	// services. Empty means the single RegisterFunc bean in the container — fine
+	// while it is the only one, an error once the application contributes several
+	// (then name the one to use). Naming a bean that does not exist fails
+	// construction. One bean may serve several instances when its function
+	// dispatches on the name it is handed.
+	RegisterFunc string `value:"${register-func:=}"`
 
 	Addr string `value:"${addr}" expr:"$ != ''"`
 	Name string `value:"${name:=goframe}"`
 }
 
 // GrpcServerConfig maps the bound Config onto the *grpcx.GrpcServerConfig the
-// server is built from. It is how a Driver that REPLACES the standard
-// assembly still honors the entry's config.
+// server is built from. NewServer appends the application's OptionsFunc on top.
 func (c Config) GrpcServerConfig() *grpcx.GrpcServerConfig {
 	cfg := grpcx.Server.NewConfig()
 	cfg.Name = c.Name

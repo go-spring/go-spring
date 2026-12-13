@@ -5,10 +5,19 @@ Nacos config management with starter-config-nacos.
 ## Features
 
 - **Config loading**: Read config from Nacos data-id
-- **Config hot reload**: Publish new config via Nacos API; the app picks up changes in real time
+- **Config hot reload**: Publish new config through the Nacos SDK (gRPC); the app picks up changes in real time
 - **Dync dynamic binding**: Bind config via `Dync[T]`; refreshes automatically
 
 > Requires a running Nacos service. `check.sh` starts Nacos via docker compose.
+>
+> **Nacos 3.2+**: the v1 HTTP API (`/nacos/v1/...`) was removed. The example
+> itself publishes through the SDK (gRPC) and works on 2.x and 3.x; the manual
+> `curl` command below is for Nacos 2.x. On 3.x use the Nacos console or the SDK.
+>
+> **Polaris** (Nacos protocol compatible): the same provider/config works
+> unchanged. Run the smoke against Polaris with
+> `NACOS_IMAGE=polarismesh/polaris-server:v1.19.0-alpha.0-main bash check.sh`;
+> Polaris must expose 8848 + 9848 (its OpenAPI on 8090 is used for readiness).
 
 ## Manual Testing
 
@@ -49,4 +58,7 @@ go run .
 ./check.sh
 ```
 
-`check.sh` starts Nacos via docker compose, runs the example and verifies config refresh, exit code 0 means pass.
+`check.sh` starts Nacos via docker compose, runs the example and verifies config
+refresh, then runs `../conformance/check.sh` for last-good, delete fallback,
+restart reconnect, CLI/env precedence, and required-missing startup failure.
+Exit code 0 means pass.

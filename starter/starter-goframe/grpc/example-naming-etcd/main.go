@@ -74,25 +74,15 @@ func etcdAddr() string {
 }
 
 func init() {
-	// namingDriver is the only application Driver. The bundled DefaultDriver is
-	// always registered too, so each entry names this bean explicitly.
-	gs.Provide(func() StarterGoFrameGRPC.Driver { return namingDriver{} }).Name("namingDriver").Caller(1)
-}
-
-// namingDriver adds service registration on top of the standard assembly. The
-// instance name (the gs entry name) goes into every response, so the caller can
-// tell which registered instance answered.
-type namingDriver struct {
-	StarterGoFrameGRPC.DefaultDriver
-}
-
-func (d namingDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameGRPC.Config) (*StarterGoFrameGRPC.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	echo.RegisterEchoServiceServer(svr.GRPC(), &echoService{instance: name})
-	return svr, nil
+	// One RegisterFunc serves both instances. The instance name (the gs entry
+	// name) goes into every response, so the caller can tell which registered
+	// instance answered.
+	gs.Provide(func() StarterGoFrameGRPC.RegisterFunc {
+		return func(name string, s *StarterGoFrameGRPC.Server) error {
+			echo.RegisterEchoServiceServer(s.GRPC(), &echoService{instance: name})
+			return nil
+		}
+	}).Caller(1)
 }
 
 type echoService struct {

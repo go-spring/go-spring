@@ -21,7 +21,6 @@ import (
 
 	"github.com/go-kratos/kratos/contrib/registry/etcd/v2"
 	"github.com/go-kratos/kratos/v2"
-	kgrpc "github.com/go-kratos/kratos/v2/transport/grpc"
 	v1 "go-spring.org/go-kratos-grpc/idl/helloworld/v1"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
@@ -30,18 +29,25 @@ import (
 )
 
 func init() {
-	// starter-spring.kratos.grpc registers one server bean per ${spring.kratos-grpc.<name>} entry and no
-	// service: this package provides the Driver that assembles the "api"
-	// instance and owns the etcd registrar through native kratos.Option values.
-	gs.Provide(newProviderDriver,
+	// The construction seam: install the etcd registrar through native
+	// kratos.Option values so the consumer can discover this provider.
+	gs.Provide(newProviderOptions,
 		gs.IndexArg(0, gs.TagArg("${kratos.provider.registry.etcd:=127.0.0.1:2379}")),
-	).Name("providerDriver").Caller(1)
+	).Name("providerOptions").Caller(1)
+
+	// The registration seam: bind GreeterService on the "api" instance.
+	gs.Provide(func() StarterKratosGRPC.RegisterFunc {
+		return func(_ string, s *StarterKratosGRPC.Server) error {
+			v1.RegisterGreeterServer(s.GRPC(), &GreeterService{})
+			return nil
+		}
+	}).Name("providerRegister").Caller(1)
 }
 
-// newProviderDriver builds the Driver with the etcd registrar the provider
+// newProviderOptions builds the OptionsFunc with the etcd registrar the provider
 // publishes into, so the consumer can discover it; an empty address means no
 // registration.
-func newProviderDriver(registryAddr string) (StarterKratosGRPC.Driver, error) {
+func newProviderOptions(registryAddr string) (StarterKratosGRPC.OptionsFunc, error) {
 	var opts []kratos.Option
 	if registryAddr != "" {
 		cli, err := clientv3.New(clientv3.Config{Endpoints: []string{registryAddr}})
@@ -50,28 +56,7 @@ func newProviderDriver(registryAddr string) (StarterKratosGRPC.Driver, error) {
 		}
 		opts = append(opts, kratos.Registrar(etcd.New(cli)))
 	}
-	return providerDriver{opts: opts}, nil
-}
-
-// providerDriver builds the transport server from the entry's config, adds
-// the registrar options and serves it through a kratos.App.
-type providerDriver struct {
-	opts []kratos.Option
-}
-
-func (d providerDriver) CreateServer(_ context.Context, _ string, c StarterKratosGRPC.Config) (*StarterKratosGRPC.Server, error) {
-	srv := kgrpc.NewServer(c.ServerOptions()...)
-	if err := register(srv); err != nil {
-		return nil, err
-	}
-	return StarterKratosGRPC.NewServer(c, srv, kratos.New(append([]kratos.Option{kratos.Name(c.Name), kratos.Server(srv)}, d.opts...)...)), nil
-}
-
-// register binds GreeterService onto the kratos grpc transport server; the
-// server never learns about v1.GreeterServer.
-func register(s *kgrpc.Server) error {
-	v1.RegisterGreeterServer(s, &GreeterService{})
-	return nil
+	return func(StarterKratosGRPC.Config) ([]kratos.Option, error) { return opts, nil }, nil
 }
 
 // GreeterService implements the GreeterServer interface generated from

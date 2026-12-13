@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **支持级别：Tier 1** —— 已在 Nacos 2.4.3 / 3.2.2 及 Polaris（Nacos 协议兼容）上由真实后端冒烟验证。见[控制面支持矩阵](../SUPPORT_CN.md)。
+
+
 `starter-config-nacos` 基于 github.com/nacos-group/nacos-sdk-go/v2，将
 [Nacos](https://nacos.io/) 接入为 Go-Spring 的**远程配置中心**。空导入该包即注册一个
 `nacos` 配置 Provider：启动时直接从 Nacos 配置中心拉取应用配置，并在运行时热更新——

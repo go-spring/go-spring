@@ -14,33 +14,23 @@
  * limitations under the License.
  */
 
-// Package StarterGoFrameHTTP registers goframe HTTP servers as Go-Spring starter beans. Each
-// "${spring.goframe-http.<name>}" entry becomes one [Server] bean exported as a
-// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
+// Package StarterGoFrameHTTP registers goframe HTTP servers as Go-Spring
+// starter beans. Each "${spring.goframe-http.<name>}" entry becomes one [Server]
+// bean exported as a gs.Server. The starter builds the *ghttp.Server from
+// [Config]; the application supplies a [RegisterFunc] bean that mounts its
+// routes:
 //
-// The starter mounts no route and registers no service: assembly is the
-// Driver's job. The bundled [DefaultDriver] is the standard assembly — a bare *ghttp.Server named by [Config.Name] on Addr, with no route group and no middleware —
-// and an application customizes it by providing its own Driver bean:
-//
-//	type apiDriver struct {
-//		StarterGoFrameHTTP.DefaultDriver
-//	}
-//
-//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameHTTP.Config) (*StarterGoFrameHTTP.Server, error) {
-//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-//		if err != nil {
-//			return nil, err
+//	gs.Provide(func() StarterGoFrameHTTP.RegisterFunc {
+//		return func(name string, s *StarterGoFrameHTTP.Server) error {
+//			s.HTTP().BindHandler("/", handler)
+//			return nil
 //		}
-//		svr.HTTP().Group("/api", register)
-//		return svr, nil
-//	}
+//	})
 //
-//	func init() {
-//		gs.Provide(func() StarterGoFrameHTTP.Driver { return apiDriver{} }).Name("apiDriver")
-//	}
+// Without a RegisterFunc bean the starter creates no server. When several
+// RegisterFunc beans coexist, each entry names the one it uses via its
+// ${register-func} key; an empty key is fine only while a single bean exists.
 //
-// with spring.goframe-http.<name>.driver=<bean-name> selecting it for that instance.
-//
-// Do not add middleware or policy here: recovery, tracing, metrics, access
-// logs, health and governance belong to the application that means them.
+// Do not add policy here: recovery, tracing, metrics, access logs, health and
+// governance belong to the application's RegisterFunc, which means them.
 package StarterGoFrameHTTP

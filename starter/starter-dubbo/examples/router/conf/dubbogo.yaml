@@ -1,0 +1,34 @@
+# Native dubbo-go configuration. spring.dubbo.global.config-file hands this
+# dubbo: block straight to the process-level instance; every key below is
+# dubbo-go's own, not a Go-Spring mirror.
+dubbo:
+  application:
+    name: greeter-router
+    module: examples/router
+
+  # The registry provides the invokers; without invokers a router has nothing
+  # to choose from.
+  registries:
+    zk:
+      protocol: zookeeper
+      address: 127.0.0.1:2181
+
+  # The condition router reads its rule from the config center's dynamic
+  # configuration, not from this file. check.sh seeds two nodes under
+  # /dubbo/config/dubbo: router.json (the startup key, empty on purpose) and
+  # <interface>::.condition-router (the rule).
+  config-center:
+    protocol: zookeeper
+    address: 127.0.0.1:2181
+    data-id: router.json
+    file-extension: json
+    group: dubbo
+    namespace: dubbo
+
+  # Fail fast so the blocked call returns its routing error immediately. The
+  # provider registers only once the in-process server is serving, so skip the
+  # wiring-time provider check and let the runner retry the call.
+  consumer:
+    request-timeout: 3s
+    retries: 0
+    check: false

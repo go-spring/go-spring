@@ -22,8 +22,38 @@ import (
 	"github.com/gogf/gf/contrib/rpc/grpcx/v2"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/errutil"
 	"google.golang.org/grpc"
 )
+
+// RegisterFunc registers the application's services on this server, after the
+// starter has built the *grpcx.GrpcServer from Config and before it serves. It
+// is the switch that creates the server beans: without one there is nothing to
+// serve, so the starter registers no gs.Server at all.
+//
+// It is called once per ${spring.goframe-grpc.<name>} entry, and name is that
+// entry's name. Which bean an entry uses is explicit config, never a naming
+// convention: the entry's ${register-func} key names it, and an empty key means
+// the single RegisterFunc bean in the container (an error once several are
+// registered). A single bean therefore serves every instance when its function
+// dispatches on the name it is handed:
+//
+//	gs.Provide(func() StarterGoFrameGRPC.RegisterFunc {
+//		return func(name string, s *StarterGoFrameGRPC.Server) error {
+//			healthpb.RegisterHealthServer(s.GRPC(), health.NewServer())
+//			return nil
+//		}
+//	})
+//
+// The server is built from [Config] (address, name).
+type RegisterFunc func(name string, s *Server) error
+
+// OptionsFunc contributes native grpc.ServerOption values appended to the
+// grpcx server config — the construction seam for interceptors and other
+// options that must be set when the server is built. The starter registers a
+// no-op default; an application bean of the same type replaces it
+// (OnMissingBean). An error stops construction.
+type OptionsFunc func(c Config) ([]grpc.ServerOption, error)
 
 // Server adapts a goframe gRPC server to the Go-Spring server lifecycle.
 type Server struct {
@@ -31,14 +61,30 @@ type Server struct {
 	done chan struct{}
 }
 
-// NewServer wraps an assembled *grpcx.GrpcServer in a [Server]. It is how a
-// Driver returns what it built.
-func NewServer(svr *grpcx.GrpcServer) *Server {
-	return &Server{svr: svr, done: make(chan struct{})}
+// NewServer builds the *grpcx.GrpcServer from c, hands it to the application's
+// [RegisterFunc], and returns the result ready to serve.
+//
+// An error from [RegisterFunc] is a construction error, so a failing
+// registration stops startup instead of surfacing on the first request.
+func NewServer(name string, c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
+	extra, err := opt(c)
+	if err != nil {
+		return nil, errutil.Explain(err, "goframe grpc: build server options")
+	}
+	cfg := c.GrpcServerConfig()
+	cfg.Options = append(cfg.Options, extra...)
+	s := &Server{svr: grpcx.Server.New(cfg), done: make(chan struct{})}
+	if err := r(name, s); err != nil {
+		return nil, errutil.Explain(err, "goframe grpc: register services on server %q", name)
+	}
+	log.Debug(context.Background(), log.TagAppDef, "create goframe gRPC server success", func() []log.Field {
+		return []log.Field{log.String("name", name), log.String("addr", c.Addr)}
+	})
+	return s, nil
 }
 
-// GRPC returns the native registrar, for a Driver that registers its services
-// on the standard assembly.
+// GRPC returns the native registrar, for registering services inside a
+// [RegisterFunc].
 func (s *Server) GRPC() grpc.ServiceRegistrar { return s.svr.Server }
 
 // Run starts serving once Go-Spring signals readiness. grpcx.Server.Start is

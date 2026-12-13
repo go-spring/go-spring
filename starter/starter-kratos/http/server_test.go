@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	khttp "github.com/go-kratos/kratos/v2/transport/http"
+	"github.com/go-kratos/kratos/v2"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -55,14 +55,12 @@ func freeAddr(t *testing.T) string {
 // call reaches it.
 func TestServerHello(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
-	assert.That(t, err).Nil()
-	func(s *khttp.Server) error {
-		s.HandlePrefix("/hello", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svr, err := NewServer("test", Config{Addr: addr}, noopOptions, func(_ string, s *Server) error {
+		s.HTTP().HandlePrefix("/hello", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte("Hello World!"))
 		}))
 		return nil
-	}(svr.HTTP())
+	})
 	assert.That(t, err).Nil()
 	assert.That(t, svr.app).NotNil()
 
@@ -94,3 +92,6 @@ func TestServerHello(t *testing.T) {
 	assert.That(t, resp.StatusCode).Equal(http.StatusOK)
 	assert.String(t, string(body)).Equal("Hello World!")
 }
+
+// noopOptions adds nothing to the kratos.App.
+func noopOptions(Config) ([]kratos.Option, error) { return nil, nil }

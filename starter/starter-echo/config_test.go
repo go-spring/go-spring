@@ -17,7 +17,6 @@
 package StarterEcho
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -36,7 +35,7 @@ func TestConfigDefaults(t *testing.T) {
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.Driver).Equal("")
+	assert.String(t, c.RegisterFunc).Equal("")
 	assert.String(t, c.Addr).Equal("127.0.0.1:8000")
 	assert.Number(t, c.ReadTimeout).Equal(time.Second * 5)
 	assert.Number(t, c.WriteTimeout).Equal(time.Second * 5)
@@ -47,7 +46,7 @@ func TestConfigDefaults(t *testing.T) {
 // TestConfigOverrides binds every key to a non-default value.
 func TestConfigOverrides(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
-		"driver":        "myDriver",
+		"register-func": "myRegister",
 		"addr":          ":9000",
 		"read-timeout":  "3s",
 		"write-timeout": "4s",
@@ -59,7 +58,7 @@ func TestConfigOverrides(t *testing.T) {
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.Driver).Equal("myDriver")
+	assert.String(t, c.RegisterFunc).Equal("myRegister")
 	assert.String(t, c.Addr).Equal(":9000")
 	assert.Number(t, c.ReadTimeout).Equal(time.Second * 3)
 	assert.Number(t, c.WriteTimeout).Equal(time.Second * 4)
@@ -81,6 +80,7 @@ func TestConfigAddrRequired(t *testing.T) {
 // TestNewServerTLSMisconfigured: TLS enabled without a readable pair fails at
 // construction, not on the first request.
 func TestNewServerTLSMisconfigured(t *testing.T) {
-	_, err := DefaultDriver{}.CreateServer(context.Background(), "", Config{Addr: "127.0.0.1:0", TLS: security.TLSConfig{Enabled: true}})
+	_, err := NewServer("", Config{Addr: "127.0.0.1:0", TLS: security.TLSConfig{Enabled: true}},
+		func(string, *Server) error { return nil })
 	assert.Error(t, err).Matches("echo: build TLS")
 }

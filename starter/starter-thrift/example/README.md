@@ -1,11 +1,16 @@
 # starter-thrift Example
 
-One configured instance, assembled through the `Driver` bean its `driver` key names. The starter
-binds no processor, so the driver does: the logging processor decorator below is the application's own.
+One configured instance whose processor is bound by a single `RegisterFunc` bean. The bean
+receives the instance name and calls `Server.SetProcessor` with the application's own
+processor — here, the generated `EchoServiceProcessor` wrapped in a logging decorator. A
+single `RegisterFunc` bean serves the only instance, so the entry needs no `register-func`
+key.
 
 ## Features
 
 - **Thrift call**: `Echo` round-trip, request message returned as-is
+- **`RegisterFunc`**: the bean binds the processor on `Server.SetProcessor`; no bean means no
+  server
 - **Processor decorator**: the application's own `loggingProcessor` counts one hit per RPC
 - **Wire settings**: compact protocol + framed transport, matched by the client
 
@@ -13,7 +18,7 @@ binds no processor, so the driver does: the logging processor decorator below is
 
 Terminal 1, start the service and keep it running:
 ```bash
-cd starter/example
+cd starter/starter-thrift/example
 go run . -manual
 ```
 

@@ -1,0 +1,94 @@
+/*
+ * Copyright 2025 The Go-Spring Authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package StarterGovernanceConsul
+
+import (
+	"strings"
+
+	StarterConsul "go-spring.org/starter-consul"
+)
+
+// locators is the fixed root→KV-key table. It is a struct, not a map, so the
+// allowed root names are statically readable by gs-schema; an empty value means
+// that root's document is not configured and its default source stays armed.
+type locators struct {
+	// Loadbalance is the key holding the selection document (loadbalance.Settings).
+	Loadbalance string `value:"${loadbalance:=}"`
+
+	// TimeoutRetry is the key holding the timeout/retry document
+	// (resilience.TimeoutRetrySettings).
+	TimeoutRetry string `value:"${timeoutretry:=}"`
+
+	// RateLimit is the key holding the rate-limit document
+	// (resilience.RateLimitSettings).
+	RateLimit string `value:"${ratelimit:=}"`
+
+	// CircuitBreaker is the key holding the circuit-breaker document
+	// (resilience.BreakerSettings).
+	CircuitBreaker string `value:"${circuitbreaker:=}"`
+
+	// Admission is the key holding the inbound admission document
+	// (admission.Settings).
+	Admission string `value:"${admission:=}"`
+
+	// Fault is the key holding the fault-injection document (fault.Document).
+	Fault string `value:"${fault:=}"`
+}
+
+// transportConfig binds ${spring.governance.source}: which backend serves the
+// governance documents, Consul's connection block, and one document address per
+// root.
+type transportConfig struct {
+	// Backend is the arbiter: more than one source starter may be imported, and
+	// only the named one binds (and therefore validates) the rest of the block.
+	Backend string `value:"${backend}" expr:"$ != ''"`
+
+	// AppName derives a root's KV key when that root has no explicit entry:
+	// <app-name>/governance/<root>.yaml.
+	AppName string `value:"${app-name:=}"`
+
+	// Settings carries address / scheme / token / datacenter / namespace /
+	// tls.* plus the ping / ping-timeout startup probe, bound flat.
+	StarterConsul.Settings
+
+	// Format overrides document-format detection for every root; by default it
+	// is inferred from each key's extension, else properties.
+	Format string `value:"${format:=}"`
+
+	// Key addresses each root's document. The table name states what the
+	// values are, so a different backend contributes its own table.
+	Key locators `value:"${key:=}"`
+}
+
+// defaultKey derives a root's document key from the application identity.
+func defaultKey(app, root string) string {
+	return strings.TrimPrefix(app+"/governance/"+root+".yaml", "/")
+}
+
+// sourceFormat resolves one rule document's format: an explicit format wins,
+// else the key's extension, else properties.
+func sourceFormat(explicit, key string) string {
+	if explicit != "" {
+		return explicit
+	}
+	if i := strings.LastIndexByte(key, '.'); i >= 0 {
+		if ext := key[i+1:]; ext != "" {
+			return ext
+		}
+	}
+	return "properties"
+}

@@ -14,13 +14,9 @@
  * limitations under the License.
  */
 
-// Command example is the goframe/grpc example: two configured instances, each
-// assembled through the Driver bean its ${driver} key names. The starter
-// registers nothing, so the driver registers what the example serves.
-//
-// apiDriver REPLACEs the standard assembly to add a native unary interceptor;
-// adminDriver ADDs to DefaultDriver. Both are beans, so the prefix and tag
-// they serve are injected.
+// Command example is the goframe/grpc example: two configured instances served
+// by one RegisterFunc bean that dispatches on the instance name it is handed —
+// the admin instance prefixes its echo, the api instance does not.
 package main
 
 import (
@@ -32,73 +28,27 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/gogf/gf/contrib/rpc/grpcx/v2"
 	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"go-spring.org/starter-goframe/grpc/example-basic/idl/echo"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 )
 
 func init() {
-	// Each Driver is built with one injected settings bean, so the two
-	// instances answer differently and the test can prove the ${driver} key
-	// selected the right bean for each entry.
-	gs.Provide(func() *driverConfig { return &driverConfig{tag: "api", prefix: ""} }).Name("apiConfig").Caller(1)
-	gs.Provide(func() *driverConfig { return &driverConfig{tag: "admin", prefix: "admin:"} }).Name("adminConfig").Caller(1)
-	gs.Provide(func(c *driverConfig) StarterGoFrameGRPC.Driver { return apiDriver{cfg: c} },
-		gs.IndexArg(0, gs.TagArg("apiConfig"))).Name("apiDriver").Caller(1)
-	gs.Provide(func(c *driverConfig) StarterGoFrameGRPC.Driver { return adminDriver{cfg: c} },
-		gs.IndexArg(0, gs.TagArg("adminConfig"))).Name("adminDriver").Caller(1)
-}
-
-// driverConfig is the injected bean: the tag the api interceptor reports and
-// the prefix the service prepends to every echo.
-type driverConfig struct {
-	tag    string
-	prefix string
-}
-
-// apiDriver REPLACEs the standard assembly: it starts from the entry's
-// GrpcServerConfig, adds a native unary interceptor, builds the server itself
-// and registers the service.
-type apiDriver struct {
-	cfg *driverConfig
-}
-
-func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameGRPC.Config) (*StarterGoFrameGRPC.Server, error) {
-	cfg := c.GrpcServerConfig()
-	cfg.Options = append(cfg.Options, grpc.ChainUnaryInterceptor(tagInterceptor(d.cfg.tag)))
-	svr := grpcx.Server.New(cfg)
-	echo.RegisterEchoServiceServer(svr.Server, &echoService{prefix: d.cfg.prefix})
-	return StarterGoFrameGRPC.NewServer(svr), nil
-}
-
-// adminDriver ADDs to the standard assembly: it takes DefaultDriver's server
-// and registers the service on it.
-type adminDriver struct {
-	StarterGoFrameGRPC.DefaultDriver
-	cfg *driverConfig
-}
-
-func (d adminDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameGRPC.Config) (*StarterGoFrameGRPC.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	echo.RegisterEchoServiceServer(svr.GRPC(), &echoService{prefix: d.cfg.prefix})
-	return svr, nil
-}
-
-// tagInterceptor sets a response header, so the client can prove it ran.
-func tagInterceptor(tag string) grpc.UnaryServerInterceptor {
-	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-		_ = grpc.SetHeader(ctx, metadata.Pairs("x-server-tag", tag))
-		return handler(ctx, req)
-	}
+	// One RegisterFunc serves both instances: the prefix follows the name.
+	gs.Provide(func() StarterGoFrameGRPC.RegisterFunc {
+		return func(name string, s *StarterGoFrameGRPC.Server) error {
+			prefix := ""
+			if name == "admin" {
+				prefix = "admin:"
+			}
+			echo.RegisterEchoServiceServer(s.GRPC(), &echoService{prefix: prefix})
+			return nil
+		}
+	}).Caller(1)
 }
 
 // echoService implements the EchoService gRPC interface defined in
@@ -136,19 +86,16 @@ func main() {
 
 // runTest calls both instances; fail exits non-zero.
 func runTest() {
-	// api: REPLACE shape, native interceptor, injected settings.
+	// api: no prefix.
 	api := newClient(apiAddr)
 	defer api.Close()
-	header := metadata.MD{}
-	resp, err := echo.NewEchoServiceClient(api).Echo(context.Background(),
-		&echo.EchoRequest{Message: "hello"}, grpc.Header(&header))
+	resp, err := echo.NewEchoServiceClient(api).Echo(context.Background(), &echo.EchoRequest{Message: "hello"})
 	if err != nil {
 		fail("api echo: %v", err)
 	}
 	if resp.Message != "hello" {
 		fail("api echo: got %q want %q", resp.Message, "hello")
 	}
-	assertHeader(header, "x-server-tag", "api")
 
 	// business error: the handler's status reaches the caller unchanged.
 	_, err = echo.NewEchoServiceClient(api).Echo(context.Background(), &echo.EchoRequest{Message: "fail"})
@@ -158,7 +105,7 @@ func runTest() {
 	}
 	fmt.Println("business error:", st.Code(), st.Message())
 
-	// admin: ADD shape, different driver/addr/name, injected prefix.
+	// admin: different addr, name-dispatched prefix.
 	admin := newClient(adminAddr)
 	defer admin.Close()
 	resp, err = echo.NewEchoServiceClient(admin).Echo(context.Background(), &echo.EchoRequest{Message: "hello"})
@@ -189,12 +136,6 @@ func newClient(addr string) *grpc.ClientConn {
 			return conn
 		}
 		time.Sleep(50 * time.Millisecond)
-	}
-}
-
-func assertHeader(md metadata.MD, key, want string) {
-	if got := md.Get(key); len(got) == 0 || got[0] != want {
-		fail("header %s: got %v want %q", key, got, want)
 	}
 }
 

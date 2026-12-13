@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **支持级别：Tier 1** —— 已在 Consul 1.21.5 上由真实后端冒烟验证。见[控制面支持矩阵](../SUPPORT_CN.md)。
+
+
 `starter-config-consul` 基于 github.com/hashicorp/consul/api，将
 [Consul KV](https://developer.hashicorp.com/consul/docs/dynamic-app-config/kv)
 接入为 Go-Spring 的**远程配置中心**。空导入该包即注册一个 `consul` 配置 Provider：

@@ -14,11 +14,9 @@
  * limitations under the License.
  */
 
-// Command example is starter-hertz's example: one configured instance,
-// assembled through the Driver bean its ${driver} key names. The starter
-// mounts no routes, so the driver mounts the example's routes on the engine
-// the standard assembly returned. The app self-asserts the routes and exits
-// non-zero on failure.
+// Command example is starter-hertz's example: one configured instance whose
+// routes and middleware are mounted by a RegisterFunc bean. The app
+// self-asserts the routes and exits non-zero on failure.
 package main
 
 import (
@@ -38,31 +36,22 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterHertz.Driver { return apiDriver{} }).Name("apiDriver").Caller(1)
-}
-
-// apiDriver adds the example's routes to the standard assembly.
-type apiDriver struct {
-	StarterHertz.DefaultDriver
-}
-
-func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterHertz.Config) (*StarterHertz.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	e := svr.Hertz()
-	e.Use(func(ctx context.Context, c *app.RequestContext) {
-		c.Header("X-App", "go-spring")
-		c.Next(ctx)
-	})
-	e.GET("/echo/:name", func(_ context.Context, c *app.RequestContext) {
-		c.JSON(http.StatusOK, map[string]string{"message": "Hello, " + c.Param("name")})
-	})
-	e.GET("/greet", func(_ context.Context, c *app.RequestContext) {
-		c.JSON(http.StatusOK, map[string]string{"message": "Hi, " + c.Query("name")})
-	})
-	return svr, nil
+	gs.Provide(func() StarterHertz.RegisterFunc {
+		return func(name string, s *StarterHertz.Server) error {
+			e := s.Hertz()
+			e.Use(func(ctx context.Context, c *app.RequestContext) {
+				c.Header("X-App", "go-spring")
+				c.Next(ctx)
+			})
+			e.GET("/echo/:name", func(_ context.Context, c *app.RequestContext) {
+				c.JSON(http.StatusOK, map[string]string{"message": "Hello, " + c.Param("name")})
+			})
+			e.GET("/greet", func(_ context.Context, c *app.RequestContext) {
+				c.JSON(http.StatusOK, map[string]string{"message": "Hi, " + c.Query("name")})
+			})
+			return nil
+		}
+	}).Caller(1)
 }
 
 func main() {

@@ -37,40 +37,35 @@ import (
 
 	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/errors/gerror"
-	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/spring/gs"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
 
 func init() {
-	// The only Driver bean, so the entry may select it by name.
-	gs.Provide(func() StarterGoFrameHTTP.Driver { return validationDriver{} }).Name("validationDriver")
+	// The single RegisterFunc mounts the example's routes and response
+	// middleware.
+	gs.Provide(func() StarterGoFrameHTTP.RegisterFunc {
+		return func(_ string, s *StarterGoFrameHTTP.Server) error {
+			s.HTTP().Group("/", func(group *ghttp.RouterGroup) {
+				// The starter does not wrap responses. This middleware maps
+				// goframe's validation error to HTTP 400; using
+				// ghttp.MiddlewareHandlerResponse instead would return the same
+				// code inside a 200 envelope.
+				group.Middleware(respond)
+				group.GET("/health", func(r *ghttp.Request) {
+					r.Response.Write("ok")
+				})
+				group.POST("/greet", greet)
+			})
+			return nil
+		}
+	}).Caller(1)
 }
 
 // handlerCalls counts handler invocations so the self-test can prove that a
 // request failing validation never gets past the framework's parse step.
 var handlerCalls atomic.Int64
-
-// validationDriver is the standard assembly plus the example's own routes and
-// response middleware.
-type validationDriver struct{}
-
-func (validationDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameHTTP.Config) (*StarterGoFrameHTTP.Server, error) {
-	svr := g.Server(c.Name)
-	svr.SetAddr(c.Addr)
-	svr.Group("/", func(group *ghttp.RouterGroup) {
-		// The starter does not wrap responses. This middleware maps goframe's
-		// validation error to HTTP 400; using ghttp.MiddlewareHandlerResponse
-		// instead would return the same code inside a 200 envelope.
-		group.Middleware(respond)
-		group.GET("/health", func(r *ghttp.Request) {
-			r.Response.Write("ok")
-		})
-		group.POST("/greet", greet)
-	})
-	return StarterGoFrameHTTP.NewServer(svr), nil
-}
 
 // greetReq is the typed handler's request. ghttp validates it against the `v`
 // tags before calling greet. Age is kept as a string so the `integer` rule

@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **支持级别：Tier 1** —— 已在 Nacos 2.4.3 / 3.2.2 及 Polaris（Nacos 协议兼容）上由真实后端冒烟验证，并覆盖 namespace 隔离。见[控制面支持矩阵](../SUPPORT_CN.md)。
+
+
 `starter-discovery-nacos` 把 Nacos 适配为服务注册中心：每一个配置的 Nacos 服务端都成为
 一个后端 bean，同时服务命名习语的两半 —— 写侧（把**当前实例**注册进 Nacos）与读侧
 （供解析其他实例的 `cloud/discovery` 后端）。它相当于 Spring Cloud Alibaba

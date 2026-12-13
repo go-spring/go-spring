@@ -78,11 +78,13 @@ func NewServer(cfg StarterGoFrameTCP.Config, etcdAddr string, advertiseHost stri
 	if etcdAddr != "" && (advertiseHost == "" || advertisePort <= 0) {
 		return nil, errutil.Explain(nil, "goframe tcp: advertise.host and advertise.port are required when registry.etcd is set")
 	}
-	base, err := (StarterGoFrameTCP.DefaultDriver{}).CreateServer(context.Background(), "tcp", cfg)
+	base, err := StarterGoFrameTCP.NewServer("tcp", cfg, func(_ string, s *StarterGoFrameTCP.Server) error {
+		register(s.TCP())
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	register(base.TCP())
 	if etcdAddr == "" {
 		return &tcpServer{Server: base}, nil
 	}

@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **Support level: Tier 1** — Verified against Consul 1.21.5 by the real-backend smoke suite. See the [control-plane support matrix](../SUPPORT.md).
+
+
 `starter-config-consul` integrates
 [Consul KV](https://developer.hashicorp.com/consul/docs/dynamic-app-config/kv) as
 a **remote configuration center** for Go-Spring, built on

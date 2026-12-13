@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "app-name": {
+      "default": "",
+      "description": "AppName derives a root's locator when no explicit key is set: \u003capp-name\u003e-governance/\u003croot\u003e.yaml.",
+      "type": "string"
+    },
+    "backend": {
+      "const": "k8s",
+      "description": "Backend is the arbiter; only \"k8s\" binds this block.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "format": {
+      "default": "",
+      "description": "Format overrides document-format detection for every root.",
+      "type": "string"
+    },
+    "key": {
+      "description": "Key addresses each root's document as \u003cconfigmap\u003e/\u003cdataKey\u003e.",
+      "properties": {
+        "admission": {
+          "default": "",
+          "type": "string"
+        },
+        "circuitbreaker": {
+          "default": "",
+          "type": "string"
+        },
+        "fault": {
+          "default": "",
+          "type": "string"
+        },
+        "loadbalance": {
+          "default": "",
+          "type": "string"
+        },
+        "ratelimit": {
+          "default": "",
+          "type": "string"
+        },
+        "timeoutretry": {
+          "default": "",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "kubeconfig": {
+      "default": "",
+      "description": "Kubeconfig is the path to a kubeconfig file for runs outside a cluster (local development, tests). Empty selects the in-cluster ServiceAccount config; outside a cluster, that path fails at construction.",
+      "type": "string"
+    },
+    "namespace": {
+      "default": "default",
+      "description": "Namespace is where every governance ConfigMap lives.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "backend"
+  ],
+  "title": "spring.governance.source",
+  "type": "object"
+}

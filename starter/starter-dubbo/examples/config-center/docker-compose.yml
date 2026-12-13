@@ -1,0 +1,16 @@
+# Only ZooKeeper runs in docker; the example runs on the host and its consumer
+# dials the provider directly, so no container-to-host reachability is needed.
+services:
+  zookeeper:
+    image: zookeeper:3.9
+    container_name: starter-dubbo-config-center-zk
+    ports:
+      - "127.0.0.1:2181:2181"
+    environment:
+      ZOO_4LW_COMMANDS_WHITELIST: "srvr,ruok"
+    healthcheck:
+      test: ["CMD-SHELL", "echo ruok | nc -w 2 localhost 2181 | grep -q imok"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s

@@ -9,6 +9,15 @@ Nacos-backed governance rule source with starter-governance-nacos.
 - **Governance isolation**: The rule document is governance's own; enabling it never turns on app-property refresh
 
 > Requires a Nacos on `127.0.0.1:8848` — `docker-compose.yml` brings one up (the smoke test does this for you).
+>
+> **Nacos 3.2+**: the v1 HTTP API (`/nacos/v1/...`) was removed. The example
+> itself publishes through the SDK (gRPC) and works on 2.x and 3.x; the manual
+> `curl` command below is for Nacos 2.x. On 3.x use the Nacos console or the SDK.
+>
+> **Polaris** (Nacos protocol compatible): the same rule source/config works
+> unchanged. Run the smoke against Polaris with
+> `NACOS_IMAGE=polarismesh/polaris-server:v1.19.0-alpha.0-main bash check.sh`;
+> Polaris must expose 8848 + 9848.
 
 ## Manual Testing
 

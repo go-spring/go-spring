@@ -7,6 +7,9 @@
 [`cloud/governance/capability/source`](../../cloud/governance/capability/source)
 以及可运行的[示例](example)验证。
 
+**Nacos 3.2+**：v1 HTTP API 已移除；本 starter 的读取/监听走 SDK 的 gRPC 路径，2.x/3.x 均可。
+本文中的 `curl` 命令只适用于 Nacos 2.x；3.x 请用控制台或 SDK。
+
 **激活**：任意 `spring.governance.source` 属性都会武装条件模块（`gs.OnProperty` 是**前缀**匹配）。
 随后 `backend` 仲裁由哪个已导入的 source starter 接管该块；当它为 `nacos` 时，为
 `spring.governance.source.data-id` 表里出现的每个根注册一个 `source.Source[T]` bean。

@@ -8,6 +8,10 @@ claim below is verified against the starter source (`starter.go`,
 [`cloud/governance/capability/source`](../../cloud/governance/capability/source),
 and the runnable, self-asserting [example](example).
 
+**Nacos 3.2+** — the v1 HTTP API is gone; this starter reads/listens through
+the SDK's gRPC path and works on 2.x/3.x. The `curl` commands in this document
+target Nacos 2.x; use the console or the SDK on 3.x.
+
 **Activation**: any `spring.governance.source` property arms the conditional
 module (`gs.OnProperty` is a **prefix** check). The `backend` entry then
 arbitrates which imported source starter owns the block; when it is `nacos`,

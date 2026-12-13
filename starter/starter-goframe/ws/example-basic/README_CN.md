@@ -1,13 +1,15 @@
 # starter-goframe/ws 示例
 
-一个 goframe WebSocket 实例。它由 `spring.goframe-ws.api.driver` 键所指定的 `Driver` bean
-装配，starter 本身不绑定任何路由。
+一个 goframe WebSocket 实例，由单个 `RegisterFunc` bean 服务。这个 bean 拿到实例名，在
+`Server.WS()`（即原生 `*ghttp.Server`）上绑定示例路由；starter 拥有监听与生命周期。单个
+`RegisterFunc` bean 服务唯一的实例，因此条目不需要 `register-func` 键。
 
 ## 功能
 
-- **自定义 Driver**：`apiDriver` 内嵌 `DefaultDriver`，在 `Server.WS()` 上绑定 `/echo`
+- **`RegisterFunc`**：bean 在 `Server.WS()` 上绑定 `/echo`
 - **消息往返**：同一连接上连续发送两个文本帧，按顺序原样返回
 - **优雅停机**：goframe server 通过 Go-Spring 生命周期关停
+- **没有 bean 就没有 server**：没有 `RegisterFunc` bean 时 starter 不会创建 server
 
 ## 手动验证
 

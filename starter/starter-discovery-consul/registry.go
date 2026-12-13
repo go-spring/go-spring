@@ -69,6 +69,7 @@ func newConsulRegistry(c ConsulConfig, client *StarterConsul.Client, obs registr
 		deregisterCriticalAfter: c.DeregisterCriticalAfter,
 		heartbeats:              map[string]chan struct{}{},
 		regs:                    map[string]discovery.Instance{},
+		obs:                     obs,
 	}, nil
 }
 

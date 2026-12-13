@@ -1,0 +1,30 @@
+# Native dubbo-go configuration. spring.dubbo.global.config-file hands this
+# dubbo: block straight to the process-level instance, and the starter builds
+# its *client.Client from that same instance.
+dubbo:
+  application:
+    name: dubbo-demo
+  registries:
+    etcdv3:
+      protocol: etcdv3
+      address: 127.0.0.1:2379
+  metrics:
+    enable: true
+    protocol: prometheus
+    port: "9091"
+    path: /metrics
+    prometheus:
+      exporter:
+        enabled: true
+  otel:
+    tracing:
+      enable: true
+      exporter: otlp-http
+      endpoint: "127.0.0.1:4318"
+      insecure: true
+      propagator: w3c
+      sample-mode: always
+  consumer:
+    # The classic Dubbo/Hessian2 protocol for every reference on this client.
+    protocol: dubbo
+    request-timeout: 3s

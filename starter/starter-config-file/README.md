@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **Support level: Tier 1** — Covered by the real-backend smoke suite (`check-control-plane.sh file`). See the [control-plane support matrix](../SUPPORT.md).
+
+
 `starter-config-file` integrates **local filesystem configuration** as
 **hot-reloadable configuration sources** for Go-Spring, built on
 github.com/fsnotify/fsnotify. One blank-import registers **two** providers that

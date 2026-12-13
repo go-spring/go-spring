@@ -10,6 +10,10 @@ instances, heartbeat) are
 [Nacos's documentation](https://nacos.io/en-us/docs/what-is-nacos.html)** — everything below is
 go-spring's increment: registration lifecycle, discovery adapters, and weight/drain wiring.
 
+**Nacos 3.2+** — the v1 HTTP API is gone; this starter uses the SDK's gRPC
+naming path and works on 2.x/3.x. The `curl` commands in this document target
+Nacos 2.x; use the console or the SDK on 3.x.
+
 **Scope**: this starter ships BOTH halves of Nacos service discovery, both carried by ONE bean
 per configured center —
 - **Provider half** (`spring.discovery.<name>.*` with `backend=nacos`, plus the

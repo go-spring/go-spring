@@ -90,6 +90,12 @@ decision guide, and per-layer non-goals all live in
 
 - Every source file must carry the Apache License header; see [LICENSE_HEADER](LICENSE_HEADER) for the template. -->
 
+## 工作方式
+
+- 用户要的是主动决策：先给结论与取舍，再执行；不要把同一个决定拆成多次确认。
+- 交付前自扫“第二 owner”（同一事实是否还有别处持有）；每次改动后主动提出下一步简化；判断错了直接认。
+- `TODO-*` / `temp/` 等工作文档只留工作区，不提交；`git add` 只加已跟踪文件或逐文件确认。
+
 ## Testing
 
 - 纯逻辑 / 配置绑定 / 装配 / 命令与参数编码：用 `go test` + 替身（`httptest`、seam fake）。禁用 miniredis。

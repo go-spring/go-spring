@@ -14,34 +14,23 @@
  * limitations under the License.
  */
 
-// Package StarterThrift registers Thrift servers as Go-Spring starter beans. Each
-// "${spring.thrift.<name>}" entry becomes one [Server] bean exported as a
-// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
+// Package StarterThrift registers Thrift servers as Go-Spring starter beans.
+// Each "${spring.thrift.<name>}" entry becomes one [Server] bean exported as a
+// gs.Server. The starter owns the listener and wire settings ([Config]); the
+// application supplies a [RegisterFunc] bean that binds its processor:
 //
-// The starter registers no service and installs no interceptor or middleware:
-// assembly is the Driver's job. The bundled [DefaultDriver] is the standard
-// assembly — the configured address and wire settings, with no processor bound — and an application customizes it by providing its own
-// Driver bean:
-//
-//	type apiDriver struct {
-//		StarterThrift.DefaultDriver
-//	}
-//
-//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterThrift.Config) (*StarterThrift.Server, error) {
-//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-//		if err != nil {
-//			return nil, err
+//	gs.Provide(func() StarterThrift.RegisterFunc {
+//		return func(name string, s *StarterThrift.Server) error {
+//			s.SetProcessor(proto.NewEchoServiceProcessor(&EchoService{}))
+//			return nil
 //		}
-//		svr.SetProcessor(proto.NewEchoServiceProcessor(&EchoService{}))
-//		return svr, nil
-//	}
+//	})
 //
-//	func init() {
-//		gs.Provide(func() StarterThrift.Driver { return apiDriver{} }).Name("thriftApiDriver")
-//	}
-//
-// with spring.thrift.<name>.driver=<bean-name> selecting it for that instance.
+// Without a RegisterFunc bean the starter creates no server. When several
+// RegisterFunc beans coexist, each entry names the one it uses via its
+// ${register-func} key; an empty key is fine only while a single bean exists.
 //
 // Do not add interceptors or policy here: recovery, tracing, metrics, access
-// logs, health and governance belong to the application that means them.
+// logs, health and governance belong to the application's RegisterFunc, which
+// means them.
 package StarterThrift

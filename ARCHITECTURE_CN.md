@@ -135,7 +135,7 @@ IoC 容器只做装配,不做裁决。评估一个扩展点时问:它解决的�
 - **不支持 `@Primary` / 优先级标记。** 多候选用「注入按名优先」+ 条件(`OnMissingBean` / `OnSingleBean` / `OnProperty`)表达,它决定「bean 存不存在」而非「已有的几个谁赢」。别提议容器级 `@Primary`、或「按类型注入多 bean 自动选一个」——答:注入点名,或加条件。
 - **同一立场直接否决:拒绝运行时扫描、编译期 DI、隐式接口索引。** 它们都是「容器只做装配、不做裁决」的实例。
 - **不使用 `autoconfig.exclude`。** starter 一律配置键条件注册、默认不启用(不配置 = 不装配)。没有 exclude / 黑名单 / 禁用清单机制;新 starter 注册必须挂配置键条件,禁止 `init()` 无条件 `Provide`,要默认启用的组件需用户明确认可 + 显式 `enabled` 开关(pprof 先例)。starter 唯一可以无条件注册的,是由配置键选用的默认实现(见下一条 Driver 规则):在条目的键选中它之前它不产生任何东西。
-- **默认 bean 要么挂条件,要么由配置键选用。** 配置里没有键选用该实现时(观测器、存储),默认 bean 挂 `OnMissingBean` 让步 + `OnProperty` 门控;已有键指名该实现时,模块无条件注册自己的默认实现,由键决定——即 Driver 规则(2026-12-10 起):每个 starter 都注册内置 `DefaultDriver`,`${driver}` 键留空表示容器中唯一的 Driver bean,应用自己注册了 Driver 之后留空即歧义报错并列出候选。没有任何东西被隐式顶替,用哪个由应用写明。
+- **默认 bean 要么挂条件,要么由配置键选用。** 配置里没有键选用该实现时(观测器、存储),默认 bean 挂 `OnMissingBean` 让步 + `OnProperty` 门控;已有键指名该实现时,模块无条件注册自己的默认实现,由键决定——即 Driver 规则(2026-12-10 起,出向 client):每个 client starter 都注册内置 `DefaultDriver`,`${driver}` 键留空表示容器中唯一的 Driver bean,应用自己注册了 Driver 之后留空即歧义报错并列出候选。入向 server 改用注册函数接缝。没有任何东西被隐式顶替,用哪个由应用写明。
 
 ### 6.2 洋葱模型的应用
 
@@ -175,7 +175,7 @@ go-spring 是完整、开箱即用的生态(不接任何公司扩展也能独立
 - 「go-spring 自研 X」需论证该领域没有可用的成熟件;成熟组件久经验证的边界(方言 / 并发 / 锁)自研要重付学费。
 - 云原生取舍:注册中心只做注册、不解析是可接受的(不必为 etcd / consul / nacos / zk 补 Discovery 后端);gRPC / thrift 协议建设不追求完善,倾向依赖成熟框架(dubbo-go、kitex 等自带完整 RPC 生态)(2026-08-11)。
 - **框架自带治理生态的组件不接 go-spring 治理**(2026-09-12)。判据 = 该组件是否自带一套治理 / 观测生态(接入会重复或打架);看对应 starter 是否暴露框架自己的 observer / registry / middleware / filter 配置块。
-  - **所有 web / RPC 框架的 server 自 2026-12-09 起都是多实例 Driver starter**(gin、echo、hertz、dubbo、kitex、go-zero、trpc、goframe、kratos、grpc、thrift):每个 `spring.<框架>.<name>` 条目(多协议的为 `spring.<框架>-<协议>.<name>`)是一个 `gs.Server` bean,由其 `driver` 键指定的 `Driver` bean 装配。内置的 `DefaultDriver` 用 addr 加该框架的传输层参数构造原生 server,仅此而已——没有中间件、没有 tracing/metrics/access-log 桥接、没有日志桥、没有 health 路由、没有治理、没有注册中心接线、没有 `enabled` 开关。应用自己的 Driver 拥有原生句柄(服务、中间件),并用框架自己的 option 配置注册中心/可观测。只有 `http-server` 仍带中间件套件。
+  - **所有 web / RPC 框架的 server 自 2026-12-12 起使用注册函数接缝**(gin、echo、hertz、dubbo、kitex、go-zero、trpc、goframe、kratos、grpc、thrift):每个 `spring.<框架>.<name>` 条目(多协议的为 `spring.<框架>-<协议>.<name>`)是一个 `gs.Server` bean。starter 从 `Config`(addr 加该框架的传输层参数)构造原生 server 并拥有生命周期;应用提供一个 `RegisterFunc` bean(`func(name string, s *Server) error`)把路由/服务挂到原生对象上。条目的 `${register-func}` 键指名该 bean;没有 RegisterFunc bean 就没有 server。当框架需要在构造期设定选项(gRPC/kitex/go-zero 的 interceptor、kratos 的 registrar 等 app option)时,由第二道缝 `OptionsFunc` 贡献(no-op 默认,应用 bean 替换)。任何 starter 都不长中间件、tracing/metrics/access-log 桥接、日志桥、health 路由、治理、注册中心接线或 `enabled` 开关。`Driver` 接口专留给出向 client。只有 `http-server` 仍带中间件套件。
   - 别再提议往这些库里加治理、注册 seam 或中间件。dubbo 原有的出站 timeout/retries 桥接、`fault` 过滤器与 consumer 封装已于 2026-12-08 随 client 侧一起删除,勿恢复。
   - WebSocket 不设 go-spring 能力层(2026-12-08):`cloud/websocket` 与 gorilla/coder 两个 starter 已删除。中立的 `Conn` 是漏的(没有 ping/pong、close code、读上限),上面也没有长出任何东西(无治理、无 server);从配置建一个 upgrader 用几行 `gs.Provide` 即可。应用直接用库本身。框架自带的传输(`starter-goframe/ws`、`starter-kratos/ws`)保留。
 

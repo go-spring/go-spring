@@ -2,70 +2,64 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-thrift` turns each `${spring.thrift.<name>}` entry into one Thrift server bean exported as a
-`gs.Server`. The starter registers no service and installs no interceptor or middleware: a
-`Driver` owns the whole assembly. The bundled `DefaultDriver` is the standard assembly (the configured address and wire settings, with no processor bound);
-the application provides its own `Driver` bean when it wants to register services or add
-native options.
+`starter-thrift` turns each `${spring.thrift.<name>}` entry into one Thrift server bean exported as
+a `gs.Server`. The starter owns the server lifecycle (listener, wire settings, TLS) and builds the
+standard assembly; the application supplies a `RegisterFunc` bean that binds its processor.
 
 ```go
-import StarterThrift "starter-thrift"
-
-type apiDriver struct {
-	StarterThrift.DefaultDriver
-}
-
-func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterThrift.Config) (*StarterThrift.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	svr.SetProcessor(proto.NewEchoServiceProcessor(&EchoService{}))
-	return svr, nil
-}
+import StarterThrift "go-spring.org/starter-thrift"
 
 func init() {
-	gs.Provide(func() StarterThrift.Driver { return apiDriver{} }).Name("thriftApiDriver")
+	gs.Provide(func() StarterThrift.RegisterFunc {
+		return func(name string, s *StarterThrift.Server) error {
+			s.SetProcessor(proto.NewEchoServiceProcessor(&EchoService{}))
+			return nil
+		}
+	})
 }
 ```
 
 ```properties
 spring.thrift.api.addr=:9292
-spring.thrift.api.driver=thriftApiDriver
 ```
+
+A single `RegisterFunc` bean serves every instance; dispatch on the `name` it is handed when
+they differ. Without a `RegisterFunc` bean the starter creates no server.
 
 ## Configuration
 
+Per instance, under `spring.thrift.<name>`:
+
 | Key | Default | Description |
 | --- | --- | --- |
-| `spring.thrift.<name>.driver` | — | Name of the `Driver` bean assembling this instance. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use |
-| `spring.thrift.<name>.driver` | — | Name of the `Driver` bean assembling this instance. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use |
-| `spring.thrift.<name>.addr` | — (required) | Listen address; the instance does not exist without it |
-| `spring.thrift.<name>.client-timeout` | `0` | Per-connection client socket timeout (`0` = none) |
-| `spring.thrift.<name>.protocol` | `binary` | Wire protocol: `binary` / `compact` / `json` / `header` |
-| `spring.thrift.<name>.transport` | `none` | Transport wrapper: `none` (raw socket) / `buffered` / `framed` |
-| `spring.thrift.<name>.buffer-size` | `4096` | Buffer size for `buffered`, max frame size for `framed` |
-| `spring.thrift.<name>.tls.enabled` | `false` | Serve TLS |
-| `spring.thrift.<name>.tls.cert-file` | | Server certificate |
-| `spring.thrift.<name>.tls.key-file` | | Server private key |
-| `spring.thrift.<name>.tls.ca-file` | | Trusted client CAs; when set, client certificates are required (mTLS) |
+| `register-func` | — | Name of the `RegisterFunc` bean that binds this instance's processor. Empty means the single `RegisterFunc` bean in the container — fine while it is the only one; once several exist, an empty key is an ambiguity error, so name the bean to use |
+| `addr` | — (required) | Listen address; the instance does not exist without it |
+| `client-timeout` | `0` | Per-connection client socket timeout (`0` = none) |
+| `protocol` | `binary` | Wire protocol: `binary` / `compact` / `json` / `header` |
+| `transport` | `none` | Transport wrapper: `none` (raw socket) / `buffered` / `framed` |
+| `buffer-size` | `4096` | Buffer size for `buffered`, max frame size for `framed` |
+| `tls.enabled` | `false` | Serve TLS |
+| `tls.cert-file` | | Server certificate |
+| `tls.key-file` | | Server private key |
+| `tls.ca-file` | | Trusted client CAs; when set, client certificates are required (mTLS) |
 
 Protocol and transport must match the client; a mismatch corrupts the wire.
 
-## Customizing the Driver
+## Registering the processor
 
-- **Add**: embed `DefaultDriver` (or call `DefaultDriver.CreateServer`), then bind the processor through `Server.SetProcessor`.
-- **Replace**: return `StarterThrift.NewServer(cfg, processor)` with the processor you built (optionally decorated).
-
-## Customizing the Driver
-
-- **Add**: embed `DefaultDriver` (or call `DefaultDriver.CreateServer`), then bind the processor through `Server.SetProcessor`.
-- **Replace**: return `StarterThrift.NewServer(cfg, processor)` with the processor you built (optionally decorated).
+`RegisterFunc` receives the live `*Server` and binds the processor it will serve through
+`Server.SetProcessor`. The address, protocol, transport and TLS stay in `Config`, owned by the
+starter. A `RegisterFunc` that binds no processor fails at `Run`; interceptors and policy around
+the processor are the application's concern, and `Server.Processor()` exposes an already-bound
+processor for wrapping.
 
 ## Lifecycle
 
-An unknown protocol or transport fails at construction. `Run` binds the listener before the readiness signal (a port conflict or a bad TLS block fails there) and serves after it; `Stop` interrupts the accept loop and waits for in-flight connections with `TSimpleServer.Stop`. A Driver that binds no processor fails at Run.
+An unknown protocol or transport fails at construction. `Run` binds the listener before the
+readiness signal (a port conflict or a bad TLS block fails there) and serves after it; `Stop`
+interrupts the accept loop and waits for in-flight connections with `TSimpleServer.Stop`.
 
 ## What lives in the application
 
-Processor middleware (logging, recovery, tracing, metrics), the processor itself and governance are not built in. Add them in your Driver.
+Processor middleware (logging, recovery, tracing, metrics), the processor itself and governance
+are not built in. Add them in your `RegisterFunc`.

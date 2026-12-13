@@ -32,8 +32,9 @@ endpoint, then hand its host:port to `gtcp.NewNetConn`.
 
 The server lifecycle is **not** hand-rolled here anymore: the server inside is
 the standard assembly of the reusable
-[`starter-goframe/tcp`](../../../starter/starter-goframe) starter (`DefaultDriver`),
-with the connection handler bound on `Server.TCP()`. Because gtcp has no gsvc
+[`starter-goframe/tcp`](../../../starter/starter-goframe) starter (built by
+`StarterGoFrameTCP.NewServer` from a `RegisterFunc` that binds the connection
+handler on `Server.TCP()`). Because gtcp has no gsvc
 integration, the manual gsvc register/deregister is **application code**
 (`provider/handler.go`): the application exports its own `gs.Server` wrapper
 around the starter's `Server` and registers with etcd by hand around the

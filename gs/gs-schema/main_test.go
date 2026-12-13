@@ -309,3 +309,18 @@ func TestStructNodeMinItemsRequired(t *testing.T) {
 	}
 	t.Fatalf("endpoints is missing from required %v", n.Required)
 }
+
+// TestStripPrefixDefault pins that a tag's default — "${spring.kafka:=}" makes
+// an absent table legal — is not part of the claim prefix.
+func TestStripPrefixDefault(t *testing.T) {
+	for in, want := range map[string]string{
+		"${spring.dubbo.server:=}": "spring.dubbo.server",
+		"${spring.kafka}":          "spring.kafka",
+		"spring.lock":              "spring.lock",
+		"${spring.servers:=x}":     "spring.servers",
+	} {
+		if got := stripPrefix(in); got != want {
+			t.Fatalf("stripPrefix(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

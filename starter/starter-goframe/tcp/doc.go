@@ -14,33 +14,22 @@
  * limitations under the License.
  */
 
-// Package StarterGoFrameTCP registers goframe TCP servers as Go-Spring starter beans. Each
-// "${spring.goframe-tcp.<name>}" entry becomes one [Server] bean exported as a
-// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
+// Package StarterGoFrameTCP registers goframe raw-TCP servers as Go-Spring
+// starter beans. Each "${spring.goframe-tcp.<name>}" entry becomes one [Server]
+// bean exported as a gs.Server. The starter builds the *gtcp.Server from
+// [Config]; the application supplies a [RegisterFunc] bean that binds its
+// handler:
 //
-// The starter mounts no route and registers no service: assembly is the
-// Driver's job. The bundled [DefaultDriver] is the standard assembly — a bare *gtcp.Server on Addr, with no handler —
-// and an application customizes it by providing its own Driver bean:
-//
-//	type apiDriver struct {
-//		StarterGoFrameTCP.DefaultDriver
-//	}
-//
-//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameTCP.Config) (*StarterGoFrameTCP.Server, error) {
-//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-//		if err != nil {
-//			return nil, err
+//	gs.Provide(func() StarterGoFrameTCP.RegisterFunc {
+//		return func(name string, s *StarterGoFrameTCP.Server) error {
+//			s.TCP().SetHandler(func(conn *gtcp.Conn) { ... })
+//			return nil
 //		}
-//		svr.TCP().SetHandler(echo)
-//		return svr, nil
-//	}
+//	})
 //
-//	func init() {
-//		gs.Provide(func() StarterGoFrameTCP.Driver { return apiDriver{} }).Name("apiDriver")
-//	}
+// Without a RegisterFunc bean the starter creates no server. When several
+// RegisterFunc beans coexist, each entry names the one it uses via its
+// ${register-func} key; an empty key is fine only while a single bean exists.
 //
-// with spring.goframe-tcp.<name>.driver=<bean-name> selecting it for that instance.
-//
-// Do not add middleware or policy here: recovery, tracing, metrics, access
-// logs, health and governance belong to the application that means them.
+// Do not add policy here: the application's RegisterFunc owns it.
 package StarterGoFrameTCP

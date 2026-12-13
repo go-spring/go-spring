@@ -1,6 +1,6 @@
 # 未结案缺陷与待办
 
-本文件是**维护者面向**的清单,只收**未解决的问题**:未定位的缺陷、仍开放/明确不修的框架项、以及受阻的待办。纯事实(机制说明、版本参数、既有设计决策)不入此文件——它们是规约或常识,归各自的模块文档。
+本文件是**维护者面向**的清单,只收**未解决的问题**:未定位的缺陷、仍开放/明确不修的框架项、以及受阻的待办。纯事实(机制说明、版本参数、既有设计决策)不入此文件——它们是规约或常识,归各自的模块文档。**唯一例外是第五节「明确不做与已删除组件」**:它记录已关闭的提案,目的是避免同一件事被反复提出。
 
 落档日期:2026-10-06。**里面的判断都带日期,取用前先对着当前代码核一遍**——同期已发现多批记忆内容与代码脱节。
 
@@ -144,3 +144,45 @@
 ### 待补跑
 
 - `starter-milvus` 的 docker 冒烟**未跑通**:`milvusdb/milvus:v2.4.2` 在当前网络不可得(Docker Hub 超时、daocloud 403、1ms.run not found、xuanyuan 429)。代码 / 构建 / 单测全绿,`check.sh` 已就绪——网络恢复后补跑。
+
+---
+
+## 四、待决的产品 / 适配项
+
+以下几项不是缺陷,是**尚未拍板或环境受阻**的产品决定;原先只记在会话记忆里,迁到这里长期留档。
+
+- **Seata AT 适配：两个挂起项**（2026-12-01，commit `f615ea691`）。① TC 冒烟被 docker 代理卡住,未跑通;② XID 跨进程/跨框架的接缝三方案未拍板,倾向 `propagate.Marker` 组合。AT 数据源打开即同步注册 TC,TC 不在线则 bean 构造失败。
+- **对象存储只保留 `starter-s3`**（2026-12-01 调研结论,待用户拍板）。TOS/OSS/COS 均可走 S3 兼容协议,Azure Blob 单独适配不值得;建议不接其它厂商,新增走 S3 兼容 provider。
+- **Redis 压测隔离目标未实现**（范围待拍板）：按命令词维护一张 spec 表,由 `traffic.Kind` 触发声明式改写,给测试 key 加前缀;写命令 TTL 只对 SET 家族原生生效,其余靠 sweeper 封顶 4h。
+- **experimental 三组已排期毕业**：gRPC / OAuth2·JWT / 事务。已排期,不要催促或重复提名。
+
+
+---
+
+## 五、明确不做与已删除组件（防重提案）
+
+本节记录**已经关闭的提案**。列在这里意味着:不为它加代码、不恢复已删组件、不再当成缺口感;若未来环境或需求真的变了,先更新本节再动工。
+
+### 明确不做（产品/能力）
+- 进程内事件总线：不做；Bean 顺序靠 `DependsOn`。
+- 分布式 ID：不做；业务自选 snowflake/leaf。
+- WebSocket 能力层：不设；用各框架自带能力。
+- 参数校验能力层（`cloud/validation`/validator）：不做；归 http-gen 生成期。
+- 延迟消息 / 事务消息统一抽象：不做；指向各 MQ starter 原生能力。
+- 限流不按 metadata 选规则；metadata 只能是桶 key 维度。
+- 入向 server `Config` 不加 `shutdown-timeout`；排空靠请求级超时 + 部署侧 grace period。
+- 出站放火并发上限、探针全量探测：见 F-6 / F-8（已暂缓，别再当缺口）。
+- gs-schema `-docs` 校验、Redis 脚本 EVALSHA 去重、gorm 未认领 backend 校验：暂缓。
+- 服务治理不接 `gs_dync`/`RefreshProperties`，动态化只走 capability/source。
+
+### 已删除组件（勿复活）
+- `starter-go-redis` 及所有 go-redis 依赖：已删，只保留 redigo。
+- Kafka sarama 版：已删，只保留 franz-go，并拆成 producer/consumer 两个 starter。
+- `starter-memcached`：已删；复活需先有 Dapr 式 state-store 抽象。
+- `cloud/websocket` 与 gorilla/coder starter：已删。
+- 出站 `PoolObserver`、connpool 事件缝、`resilience` server 侧 Driver：已删，不复活。
+
+### 家族边界（别再提议合并/恢复）
+- RPC server：kitex/go-zero 单实例，dubbo 一 Instance 多 Server，goframe/grpc/thrift 多实例，trpc 进程级特例；没有 server 纯库，`ServiceRegister` 已删。
+- discovery/lock/gorm/session 用能力表 `spring.<capability>.<name>.backend=...`；其余 `BindEach` 家族不跟进。
+- lock 无 `instances`/`default` 层；gorm 的 `backend` 不进 Config。

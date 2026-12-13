@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The file-watch and configtree providers have no bound prefix and no query parameters. file-watch reads one configuration document: spring.config.import=optional:file-watch:\u003cfile-path\u003e. configtree reads a directory of scalar key files: spring.config.import=optional:configtree:\u003cdir-path\u003e.",
   "title": "spring.config.import (file-watch, configtree)",
-  "type": "object",
-  "description": "The file-watch and configtree providers have no bound prefix and no query parameters. file-watch reads one configuration document: spring.config.import=optional:file-watch:<file-path>. configtree reads a directory of scalar key files: spring.config.import=optional:configtree:<dir-path>."
+  "type": "object"
 }

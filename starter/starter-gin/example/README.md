@@ -1,22 +1,25 @@
 # starter-gin Example
 
-Two configured instances, each assembled through the `Driver` bean its `driver` key names.
-The starter mounts no routes, so the drivers do: `apiDriver` adds routes to the standard
-assembly, `adminDriver` replaces the assembly with its own engine and `http.Server`.
+Two configured instances served by one `RegisterFunc` bean. The bean receives the instance
+name and mounts that instance's routes and middleware on `Server.Engine()`; the starter still
+owns the listener, timeouts and TLS. Because one bean serves both entries, neither entry needs
+a `register-func` key.
 
 ## Features
 
 - **Multi-instance**: `spring.gin.api` on :8001 and `spring.gin.admin` on :8002
-- **Driver (add)**: `apiDriver` embeds `DefaultDriver` and mounts routes on `Server.Engine()`
-- **Driver (replace)**: `adminDriver` builds the engine itself and returns `StarterGin.NewServer(...)`
+- **One `RegisterFunc`, name dispatch**: the bean switches on the name it is handed — `api`
+  mounts routes and middleware, `admin` mounts only a health route
 - **Routing**: `/echo/:name` path parameter + JSON response, `/greet` query parameter + JSON response
-- **Middleware**: the application's own `X-App` response header on the api instance
+- **Middleware**: the application's own `X-App` response header on the api instance only
+- **Single `RegisterFunc` bean**: empty `register-func` is fine because it is the only one; without
+  any `RegisterFunc` bean the starter creates no server
 
 ## Manual Testing
 
 Terminal 1, start the service and keep it running:
 ```bash
-cd starter/example
+cd starter/starter-gin/example
 go run . -manual
 ```
 

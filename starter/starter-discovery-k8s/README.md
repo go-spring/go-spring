@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **Support level: Tier 2** — Unit-tested with a fake clientset; the example skips without a cluster. See the [control-plane support matrix](../SUPPORT.md).
+
+
 `starter-discovery-k8s` provides **Kubernetes-native client-side service
 discovery** for Go-Spring. The platform registers every Pod behind a Service
 in-cluster, so an application discovers peers through that capability instead of

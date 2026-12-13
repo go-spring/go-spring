@@ -38,7 +38,7 @@ func TestConfigDefaults(t *testing.T) {
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.Driver).Equal("")
+	assert.String(t, c.RegisterFunc).Equal("")
 	assert.String(t, c.Addr).Equal("127.0.0.1:8000")
 	assert.Number(t, c.ClientTimeout).Equal(time.Duration(0))
 	assert.String(t, c.Protocol).Equal("binary")
@@ -50,7 +50,7 @@ func TestConfigDefaults(t *testing.T) {
 // TestConfigOverrides binds every key to a non-default value.
 func TestConfigOverrides(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
-		"driver":         "myDriver",
+		"register-func":  "myRegister",
 		"addr":           ":9000",
 		"client-timeout": "30s",
 		"protocol":       "compact",
@@ -63,7 +63,7 @@ func TestConfigOverrides(t *testing.T) {
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.Driver).Equal("myDriver")
+	assert.String(t, c.RegisterFunc).Equal("myRegister")
 	assert.String(t, c.Addr).Equal(":9000")
 	assert.Number(t, c.ClientTimeout).Equal(time.Second * 30)
 	assert.String(t, c.Protocol).Equal("compact")
@@ -86,9 +86,9 @@ func TestConfigAddrRequired(t *testing.T) {
 // TestNewServerRejectsUnknownWireSettings: an unknown protocol or transport
 // name fails at construction, not at startup.
 func TestNewServerRejectsUnknownWireSettings(t *testing.T) {
-	_, err := DefaultDriver{}.CreateServer(context.Background(), "", Config{Addr: "127.0.0.1:0", Protocol: "xml"})
+	_, err := NewServer("", Config{Addr: "127.0.0.1:0", Protocol: "xml"}, noopRegister)
 	assert.Error(t, err).Matches("unknown thrift protocol")
-	_, err = DefaultDriver{}.CreateServer(context.Background(), "", Config{Addr: "127.0.0.1:0", Transport: "udp"})
+	_, err = NewServer("", Config{Addr: "127.0.0.1:0", Transport: "udp"}, noopRegister)
 	assert.Error(t, err).Matches("unknown thrift transport")
 }
 
@@ -96,8 +96,8 @@ func TestNewServerRejectsUnknownWireSettings(t *testing.T) {
 // Serve binds the listener. Thrift loads the pair lazily on Listen, so the
 // error surfaces from Run on the first start instead of at construction.
 func TestServerTLSMisconfigured(t *testing.T) {
-	s, err := DefaultDriver{}.CreateServer(context.Background(), "", Config{Addr: "127.0.0.1:0", TLS: security.TLSConfig{Enabled: true}})
-	s.SetProcessor(echoProcessor{})
+	s, err := NewServer("", Config{Addr: "127.0.0.1:0", TLS: security.TLSConfig{Enabled: true}},
+		func(_ string, s *Server) error { s.SetProcessor(echoProcessor{}); return nil })
 	assert.That(t, err).Nil()
 	err = s.Run(context.Background(), firedSignal{})
 	assert.Error(t, err).Matches("failed to serve on")

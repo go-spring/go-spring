@@ -1,0 +1,12 @@
+# Native dubbo-go configuration. spring.dubbo.global.config-file hands this
+# dubbo: block straight to the process-level instance; every key below is
+# dubbo-go's own, not a Go-Spring mirror.
+dubbo:
+  application:
+    name: greeter-filter
+    module: examples/provider-filter
+  provider:
+    # Selects the filter that the application registers in code. The name is
+    # the only link between this line and extension.SetFilter; the starter adds
+    # no wrapper on top of dubbo-go's extension mechanism.
+    filter: gate

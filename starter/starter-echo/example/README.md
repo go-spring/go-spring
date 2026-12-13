@@ -1,21 +1,24 @@
 # starter-echo Example
 
-One configured instance, assembled through the `Driver` bean its `driver` key names. The
-starter mounts no routes, so the driver does: `apiDriver` adds routes to the standard
-assembly and mounts them on `Server.Echo()`.
+One configured instance whose routes and middleware are mounted by a single `RegisterFunc`
+bean. The bean receives the instance name and mounts everything on `Server.Echo()`; the
+starter owns the listener, timeouts and TLS. A single `RegisterFunc` bean serves the only
+instance, so the entry needs no `register-func` key.
 
 ## Features
 
 - **Instance**: `spring.echo.api` on :8002
-- **Driver (add)**: `apiDriver` embeds `DefaultDriver` and mounts routes on `Server.Echo()`
+- **`RegisterFunc`**: the bean mounts routes and the application's own middleware on
+  `Server.Echo()`
 - **Routing**: `/echo/:name` path parameter + JSON response, `/greet` query parameter + JSON response
 - **Middleware**: the application's own `X-App` response header
+- **No bean, no server**: without a `RegisterFunc` bean the starter creates no server
 
 ## Manual Testing
 
 Terminal 1, start the service and keep it running:
 ```bash
-cd starter/example
+cd starter/starter-echo/example
 go run . -manual
 ```
 

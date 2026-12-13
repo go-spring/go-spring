@@ -9,6 +9,9 @@
 [Nacos 官方文档](https://nacos.io/en-us/docs/what-is-nacos.html)** —— 本文只写 go-spring 的
 增量：注册生命周期、discovery 适配器、权重/摘流接线。
 
+**Nacos 3.2+**：v1 HTTP API 已移除；本 starter 走 SDK 的 gRPC naming 路径，2.x/3.x 均可。
+本文中的 `curl` 命令只适用于 Nacos 2.x；3.x 请用控制台或 SDK。
+
 **范围**：本 starter 同时提供 Nacos 服务发现的两个半区，且都由每个已配置中心的同一个
 bean 承载 ——
 - **Provider 半区**（带 `backend=nacos` 的 `spring.discovery.<name>.*` + `spring.registration.*`

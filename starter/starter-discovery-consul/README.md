@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **Support level: Tier 1** — Verified against Consul 1.21.5 by the real-backend smoke suite. See the [control-plane support matrix](../SUPPORT.md).
+
+
 `starter-discovery-consul` registers the **current instance** into a Consul
 service registry — the provider-side counterpart to Go-Spring's client-side
 discovery (`cloud/discovery`) — **and** provides the consumer-side Consul

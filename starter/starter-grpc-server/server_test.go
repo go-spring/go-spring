@@ -18,6 +18,7 @@ package StarterGRPCServer
 
 import (
 	"context"
+	"errors"
 	"net"
 	"testing"
 	"time"
@@ -58,11 +59,13 @@ func freeAddr(t *testing.T) string {
 // the starter registers none, so the test registers it like a Driver would.
 func TestServerLifecycle(t *testing.T) {
 	addr := freeAddr(t)
-	s, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
+	s, err := NewServer("test", Config{Addr: addr}, noopOptions, func(_ string, s *Server) error {
+		hs := health.NewServer()
+		healthpb.RegisterHealthServer(s.GRPC(), hs)
+		hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
+		return nil
+	})
 	assert.That(t, err).Nil()
-	hs := health.NewServer()
-	healthpb.RegisterHealthServer(s.GRPC(), hs)
-	hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
 
 	done := make(chan error, 1)
 	go func() { done <- s.Run(context.Background(), firedSignal{}) }()
@@ -97,48 +100,13 @@ func TestServerLifecycle(t *testing.T) {
 	}
 }
 
-// TestDriverReplace is the REPLACE shape: a driver adds its own options on
-// top of the configured transport ones and returns the server through
-// NewServer; a unary interceptor it installed wraps the service registered
-// afterwards.
-func TestDriverReplace(t *testing.T) {
-	addr := freeAddr(t)
-	called := make(chan struct{}, 1)
-	interceptor := func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-		called <- struct{}{}
-		return handler(ctx, req)
-	}
-	reg := func(svr *grpc.Server) {
-		hs := health.NewServer()
-		healthpb.RegisterHealthServer(svr, hs)
-		hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
-	}
-	opts, err := Config{Addr: addr}.ServerOptions()
-	assert.That(t, err).Nil()
-	svr := grpc.NewServer(append(opts, grpc.ChainUnaryInterceptor(interceptor))...)
-	reg(svr)
-	s := NewServer(addr, svr)
-
-	done := make(chan error, 1)
-	go func() { done <- s.Run(context.Background(), firedSignal{}) }()
-	defer func() {
-		_ = s.Stop(context.Background())
-		<-done
-	}()
-
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	assert.That(t, err).Nil()
-	defer conn.Close()
-	client := healthpb.NewHealthClient(conn)
-	for {
-		if _, err = client.Check(context.Background(), &healthpb.HealthCheckRequest{}); err == nil {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	select {
-	case <-called:
-	case <-time.After(5 * time.Second):
-		t.Fatal("caller interceptor was not applied")
-	}
+// TestRegisterFuncError: a failing RegisterFunc is a construction error.
+func TestRegisterFuncError(t *testing.T) {
+	_, err := NewServer("api", Config{Addr: "127.0.0.1:0"}, noopOptions, func(string, *Server) error {
+		return errors.New("boom")
+	})
+	assert.Error(t, err).Matches("register services")
 }
+
+// noopOptions adds no server options.
+func noopOptions(Config) ([]grpc.ServerOption, error) { return nil, nil }

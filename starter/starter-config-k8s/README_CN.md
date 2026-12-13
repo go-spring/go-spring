@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **支持级别：Tier 2** —— 使用 fake clientset 单测；无集群时示例显式 skip。见[控制面支持矩阵](../SUPPORT_CN.md)。
+
+
 `starter-config-k8s` **直接通过 API Server 读取 Kubernetes ConfigMap 或 Secret**，作为
 可热更新的配置源。它与 [starter-config-file](../starter-config-file) 互补：file starter 监听
 挂载卷，受 kubelet 投影延迟影响（Secret 轮转约 1 分钟）；本 starter 用 client-go informer 直接

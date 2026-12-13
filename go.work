@@ -7,6 +7,7 @@ use (
 	./cloud/lock/example
 	./cloud/observability/example-otel
 	./cloud/security/example
+	./contrib/conformance
 	./contrib/discovery/consul
 	./contrib/go-kratos/grpc
 	./contrib/go-kratos/http
@@ -106,6 +107,7 @@ use (
 	./starter/starter-config-k8s
 	./starter/starter-config-k8s/example
 	./starter/starter-config-nacos
+	./starter/starter-config-nacos/conformance
 	./starter/starter-config-nacos/example
 	./starter/starter-config-vault
 	./starter/starter-config-vault/example
@@ -121,21 +123,25 @@ use (
 	./starter/starter-discovery-zookeeper
 	./starter/starter-discovery-zookeeper/example
 	./starter/starter-dubbo
-	./starter/starter-dubbo/example-basic
-	./starter/starter-dubbo/example-classic-dubbo
-	./starter/starter-dubbo/example-discovery-etcd
-	./starter/starter-dubbo/example-discovery-nacos
-	./starter/starter-dubbo/example-discovery-polaris
-	./starter/starter-dubbo/example-discovery-zookeeper
-	./starter/starter-dubbo/example-jsonrpc
-	./starter/starter-dubbo/example-multi-server-dispatch
-	./starter/starter-dubbo/example-multi-server-per-server
-	./starter/starter-dubbo/example-observability
-	./starter/starter-dubbo/example-observability-stack
-	./starter/starter-dubbo/example-rest
-	./starter/starter-dubbo/example-retry
-	./starter/starter-dubbo/example-stream
-	./starter/starter-dubbo/example-tls
+	./starter/starter-dubbo/examples/basic
+	./starter/starter-dubbo/examples/classic-dubbo
+	./starter/starter-dubbo/examples/client-filter
+	./starter/starter-dubbo/examples/config-center
+	./starter/starter-dubbo/examples/discovery-etcd
+	./starter/starter-dubbo/examples/discovery-nacos
+	./starter/starter-dubbo/examples/discovery-polaris
+	./starter/starter-dubbo/examples/discovery-zookeeper
+	./starter/starter-dubbo/examples/jsonrpc
+	./starter/starter-dubbo/examples/multi-server-dispatch
+	./starter/starter-dubbo/examples/multi-server-named-register
+	./starter/starter-dubbo/examples/observability-config
+	./starter/starter-dubbo/examples/observability-stack
+	./starter/starter-dubbo/examples/provider-filter
+	./starter/starter-dubbo/examples/rest
+	./starter/starter-dubbo/examples/retry
+	./starter/starter-dubbo/examples/router
+	./starter/starter-dubbo/examples/stream
+	./starter/starter-dubbo/examples/tls
 	./starter/starter-echo
 	./starter/starter-echo/example
 	./starter/starter-elasticsearch
@@ -144,6 +150,7 @@ use (
 	./starter/starter-etcd
 	./starter/starter-gin
 	./starter/starter-gin/example
+	./starter/starter-gin/example-per-server
 	./starter/starter-go-zero
 	./starter/starter-go-zero/rest/example-basic
 	./starter/starter-go-zero/rest/example-tls
@@ -157,11 +164,15 @@ use (
 	./starter/starter-goframe/grpc/example-basic
 	./starter/starter-goframe/grpc/example-naming-etcd
 	./starter/starter-goframe/grpc/example-stream
+	./starter/starter-goframe/grpc/example-per-server
 	./starter/starter-goframe/http/example-basic
 	./starter/starter-goframe/http/example-tls
 	./starter/starter-goframe/http/example-validation
+	./starter/starter-goframe/http/example-per-server
 	./starter/starter-goframe/tcp/example-basic
+	./starter/starter-goframe/tcp/example-per-server
 	./starter/starter-goframe/ws/example-basic
+	./starter/starter-goframe/ws/example-per-server
 	./starter/starter-gorm
 	./starter/starter-gorm-clickhouse
 	./starter/starter-gorm-clickhouse/example
@@ -177,7 +188,11 @@ use (
 	./starter/starter-gorm-sqlserver
 	./starter/starter-gorm-sqlserver/example
 	./starter/starter-gorm-sqlserver/example-load
+	./starter/starter-governance-consul
+	./starter/starter-governance-consul/example
 	./starter/starter-governance-etcd
+	./starter/starter-governance-k8s
+	./starter/starter-governance-k8s/example
 	./starter/starter-governance-etcd/example
 	./starter/starter-governance-nacos
 	./starter/starter-governance-nacos/example
@@ -203,6 +218,9 @@ use (
 	./starter/starter-kitex/example-stream
 	./starter/starter-kitex/example-tls
 	./starter/starter-kratos
+	./starter/starter-kratos/grpc/example-per-server
+	./starter/starter-kratos/http/example-per-server
+	./starter/starter-kratos/ws/example-per-server
 	./starter/starter-lock-consul
 	./starter/starter-lock-consul/example
 	./starter/starter-lock-etcd

@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **Support level: Tier 1** — Verified against etcd 3.5 by the real-backend smoke suite. See the [control-plane support matrix](../SUPPORT.md).
+
+
 `starter-discovery-etcd` registers the **current instance** into an etcd cluster —
 the provider-side counterpart to Go-Spring's client-side discovery
 (`cloud/discovery`) — **and** provides the consumer-side etcd discovery

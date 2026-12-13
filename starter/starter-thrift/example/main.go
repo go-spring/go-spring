@@ -14,9 +14,8 @@
  * limitations under the License.
  */
 
-// Command example is starter-thrift's example: one configured instance,
-// assembled through the Driver bean its ${driver} key names. The starter
-// binds no processor, so the driver does: the logging processor decorator
+// Command example is starter-thrift's example: one configured instance whose
+// processor is bound by a RegisterFunc bean — the logging processor decorator
 // below is the application's own. The app self-asserts real Thrift calls and
 // exits non-zero on failure.
 package main
@@ -37,22 +36,13 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterThrift.Driver { return apiDriver{} }).Name("thriftApiDriver").Caller(1)
-}
-
-// apiDriver adds the example's processor to the standard assembly: the
-// application's logging decorator around the generated one.
-type apiDriver struct {
-	StarterThrift.DefaultDriver
-}
-
-func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterThrift.Config) (*StarterThrift.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	svr.SetProcessor(newLoggingProcessor(proto.NewEchoServiceProcessor(&Controller{})))
-	return svr, nil
+	gs.Provide(func() StarterThrift.RegisterFunc {
+		return func(name string, s *StarterThrift.Server) error {
+			// The application's logging decorator around the generated processor.
+			s.SetProcessor(newLoggingProcessor(proto.NewEchoServiceProcessor(&Controller{})))
+			return nil
+		}
+	}).Caller(1)
 }
 
 // Controller is the EchoService handler. Echo returns the request message

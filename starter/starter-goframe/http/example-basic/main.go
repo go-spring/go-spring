@@ -14,13 +14,10 @@
  * limitations under the License.
  */
 
-// Command example is the goframe/http example: two configured instances, each
-// assembled through the Driver bean its ${driver} key names. The starter
-// registers nothing, so the driver mounts what the example serves.
-//
-// The two instances show the two customization shapes: apiDriver ADDs to
-// DefaultDriver, adminDriver REPLACEs it with a *ghttp.Server it builds itself.
-// Both are beans, so the greeting they serve is injected.
+// Command example is the goframe/http example: two configured instances served
+// by one RegisterFunc bean that dispatches on the instance name it is handed.
+// The starter builds the *ghttp.Server; the register function mounts the
+// routes and middleware.
 package main
 
 import (
@@ -35,82 +32,47 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/spring/gs"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
 
 func init() {
-	// The greeting is a bean so each Driver gets one injected, and the two
-	// instances answer differently: that is how the test proves the ${driver}
-	// key selected the right Driver bean for each entry.
-	gs.Provide(func() *greeter { return &greeter{word: "Hello", tag: "api"} }).Name("apiGreeter").Caller(1)
-	gs.Provide(func() *greeter { return &greeter{word: "Admin", tag: "admin"} }).Name("adminGreeter").Caller(1)
-	gs.Provide(func(g *greeter) StarterGoFrameHTTP.Driver { return apiDriver{greeter: g} },
-		gs.IndexArg(0, gs.TagArg("apiGreeter"))).Name("apiDriver").Caller(1)
-	gs.Provide(func(g *greeter) StarterGoFrameHTTP.Driver { return adminDriver{greeter: g} },
-		gs.IndexArg(0, gs.TagArg("adminGreeter"))).Name("adminDriver").Caller(1)
-}
-
-// greeter is the injected bean: each instance's word and the tag its
-// middleware reports.
-type greeter struct {
-	word string
-	tag  string
-}
-
-// apiDriver ADDs what the example serves to the standard assembly: it embeds
-// DefaultDriver, then mounts one route group with the application's own
-// middleware.
-type apiDriver struct {
-	StarterGoFrameHTTP.DefaultDriver
-	greeter *greeter
-}
-
-func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameHTTP.Config) (*StarterGoFrameHTTP.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	// The response envelope and the instance tag are the example's own
-	// middleware, applied to this group only.
-	svr.HTTP().Group("/", func(group *ghttp.RouterGroup) {
-		group.Middleware(ghttp.MiddlewareHandlerResponse, tagMiddleware(c.Name, d.greeter.tag))
-		group.GET("/hello", func(r *ghttp.Request) {
-			r.Response.Writeln("Hello World!")
-		})
-		// A typed handler: what it returns is wrapped by
-		// MiddlewareHandlerResponse into {code,message,data}.
-		group.GET("/greet", func(ctx context.Context, req *greetReq) (*greetRes, error) {
-			return &greetRes{Message: d.greeter.word + ", " + req.Name + "!"}, nil
-		})
-	})
-	return svr, nil
-}
-
-// adminDriver REPLACEs the standard assembly: it builds the *ghttp.Server
-// itself and returns it through NewServer. The entry's addr and name still
-// drive it, because the driver honors the bound Config.
-type adminDriver struct {
-	greeter *greeter
-}
-
-func (d adminDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameHTTP.Config) (*StarterGoFrameHTTP.Server, error) {
-	svr := g.Server(c.Name)
-	svr.SetAddr(c.Addr)
-	svr.Group("/", func(group *ghttp.RouterGroup) {
-		group.Middleware(ghttp.MiddlewareHandlerResponse, tagMiddleware(c.Name, d.greeter.tag))
-		group.GET("/hello", func(r *ghttp.Request) {
-			r.Response.Writeln(d.greeter.word + " says hello!")
-		})
-		// The error path: a handler writes a status and its own body, and
-		// MiddlewareHandlerResponse leaves an existing buffer untouched.
-		group.GET("/error", func(r *ghttp.Request) {
-			r.Response.WriteStatus(http.StatusTeapot, `{"code":1001,"message":"teapot"}`)
-		})
-	})
-	return StarterGoFrameHTTP.NewServer(svr), nil
+	// One RegisterFunc serves both instances, dispatching on the name it is
+	// handed. The response envelope and the instance tag are the example's own
+	// middleware, applied to each group only.
+	gs.Provide(func() StarterGoFrameHTTP.RegisterFunc {
+		return func(name string, s *StarterGoFrameHTTP.Server) error {
+			switch name {
+			case "api":
+				s.HTTP().Group("/", func(group *ghttp.RouterGroup) {
+					group.Middleware(ghttp.MiddlewareHandlerResponse, tagMiddleware("goframe-http-api", "api"))
+					group.GET("/hello", func(r *ghttp.Request) {
+						r.Response.Writeln("Hello World!")
+					})
+					// A typed handler: what it returns is wrapped by
+					// MiddlewareHandlerResponse into {code,message,data}.
+					group.GET("/greet", func(ctx context.Context, req *greetReq) (*greetRes, error) {
+						return &greetRes{Message: "Hello, " + req.Name + "!"}, nil
+					})
+				})
+			case "admin":
+				s.HTTP().Group("/", func(group *ghttp.RouterGroup) {
+					group.Middleware(ghttp.MiddlewareHandlerResponse, tagMiddleware("goframe-http-admin", "admin"))
+					group.GET("/hello", func(r *ghttp.Request) {
+						r.Response.Writeln("Admin says hello!")
+					})
+					// The error path: a handler writes a status and its own
+					// body, and MiddlewareHandlerResponse leaves an existing
+					// buffer untouched.
+					group.GET("/error", func(r *ghttp.Request) {
+						r.Response.WriteStatus(http.StatusTeapot, `{"code":1001,"message":"teapot"}`)
+					})
+				})
+			}
+			return nil
+		}
+	}).Caller(1)
 }
 
 // greetReq and greetRes are the typed handler's request and response.
@@ -122,8 +84,8 @@ type greetRes struct {
 	Message string `json:"message"`
 }
 
-// tagMiddleware reports which instance and Driver bean answered, so the test
-// can tell the two instances apart.
+// tagMiddleware reports which instance answered, so the test can tell the two
+// instances apart.
 func tagMiddleware(serverName, tag string) ghttp.HandlerFunc {
 	return func(r *ghttp.Request) {
 		r.Response.Header().Set("X-Server-Name", serverName)

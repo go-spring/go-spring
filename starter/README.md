@@ -9,6 +9,8 @@ overview to help you find the right one.
 
 For the shared design constraints every starter follows (archetypes, ports,
 driver mode, multi-instance, fail-fast, ...), see [DESIGN.md](DESIGN.md).
+For how far each config/discovery/governance integration is verified on a real
+backend, see the [control-plane support matrix](SUPPORT.md).
 
 ## Company baseline (aggregator / profile)
 
@@ -84,7 +86,7 @@ handle. No middleware, registry wiring or governance — use the framework's own
 | `starter-kitex` | [cloudwego/kitex](https://github.com/cloudwego/kitex) | Multi-instance (`spring.kitex.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names; registration, options and registry are the Driver's |
 | `starter-thrift` | [Apache Thrift](https://thrift.apache.org/) | Multi-instance (`spring.thrift.<name>`): one `gs.Server` bean per entry around `TSimpleServer`, assembled by the `Driver` its `driver` key names; the processor is the Driver's |
 | `starter-trpc` | [trpc-group/trpc-go](https://github.com/trpc-group/trpc-go) | Multi-instance (`spring.trpc.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names; no `trpc_go.yaml` |
-| `starter-dubbo` | [dubbo-go/v3](https://pkg.go.dev/dubbo.apache.org/dubbo-go/v3) | Multi-instance (`spring.dubbo.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names; server only, no client wrapper |
+| `starter-dubbo` | [dubbo-go/v3](https://pkg.go.dev/dubbo.apache.org/dubbo-go/v3) | One process-level instance (`spring.dubbo.global` + a native `dubbogo.yaml`) plus one `gs.Server` bean per `spring.dubbo.server.<name>` entry; also provides the process-level `*client.Client` |
 | `starter-go-zero/zrpc` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | Multi-instance (`spring.go-zero-zrpc.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names; zrpc exposes no registration handle, so the Driver builds the server |
 | `starter-goframe/grpc` | [gogf/gf](https://github.com/gogf/gf) | Multi-instance (`spring.goframe-grpc.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names |
 | `starter-kratos/grpc` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | Multi-instance (`spring.kratos-grpc.<name>`): one `gs.Server` bean per entry, assembled by the `Driver` its `driver` key names |

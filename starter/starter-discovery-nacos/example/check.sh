@@ -23,10 +23,18 @@ echo "== unit tests =="
 smoke_require_docker
 compose up -d
 
-# Wait for Nacos to report readiness (up to 120s; first boot is slow).
+# Wait for Nacos to report readiness (up to 120s; first boot is slow). Nacos
+# 3.2+ removed the v1 endpoint, so fall back to the v3 admin state API.
 echo "== waiting for the service to be ready =="
 for _ in $(seq 1 120); do
     if curl -fsS "http://127.0.0.1:8848/nacos/v1/console/health/readiness" >/dev/null 2>&1; then
+        break
+    fi
+    if curl -fsS "http://127.0.0.1:8848/nacos/v3/admin/core/state" >/dev/null 2>&1; then
+        break
+    fi
+    # Polaris (Nacos protocol compatible) exposes its OpenAPI on 8090.
+    if curl -fsS "http://127.0.0.1:8090/" >/dev/null 2>&1; then
         break
     fi
     sleep 1
@@ -46,6 +54,13 @@ wait "${watchdog}" 2>/dev/null || true
 cat "${out}"
 if ! grep -q "registered addr=" "${out}"; then
     echo "FAIL: example did not observe its own registration in Nacos"
+    rm -f "${out}"
+    exit 1
+fi
+ready_line="$(grep -n -m1 "ready to serve requests" "${out}" | cut -d: -f1)"
+reg_line="$(grep -n -m1 "register instance success" "${out}" | cut -d: -f1)"
+if [ -z "${ready_line}" ] || [ -z "${reg_line}" ] || [ "${ready_line}" -ge "${reg_line}" ]; then
+    echo "FAIL: instance registered before the app was ready (ready=${ready_line}, register=${reg_line})"
     rm -f "${out}"
     exit 1
 fi

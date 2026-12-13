@@ -352,10 +352,11 @@ collection point answers a real need — legitimate.
   When nothing in the config selects the implementation (an observer, a store),
   the default steps aside via `OnMissingBean` and is gated by `OnProperty`.
   When a key already names the implementation, the module registers its default
-  unconditionally and the key decides — the Driver rule (since 2026-12-10):
-  every starter registers its bundled `DefaultDriver`, an empty `${driver}` key
-  means the single Driver bean in the container, and once the application
-  contributes its own an empty key is an ambiguity error naming the candidates.
+  unconditionally and the key decides — the Driver rule (since 2026-12-10,
+  outbound clients): every client starter registers its bundled `DefaultDriver`,
+  an empty `${driver}` key means the single Driver bean in the container, and
+  once the application contributes its own an empty key is an ambiguity error
+  naming the candidates. Inbound servers use the register-function seam instead.
   Nothing is displaced implicitly; the application names the bean to use.
 
 ### 6.2 The onion, applied
@@ -445,17 +446,21 @@ abstraction layer only where a domain has multiple interchangeable components
   own governance / observability ecosystem (connecting would duplicate or fight
   it)? Check whether its starter exposes the framework's own
   observer / registry / middleware / filter config blocks.
-  - **Every web / RPC framework server is a multi-instance Driver starter
-    since 2026-12-09** (gin, echo, hertz, dubbo, kitex, go-zero, trpc, goframe,
+  - **Every web / RPC framework server uses the register-function seam since
+    2026-12-12** (gin, echo, hertz, dubbo, kitex, go-zero, trpc, goframe,
     kratos, grpc, thrift): each `spring.<framework>.<name>` entry (or
     `spring.<framework>-<protocol>.<name>` for the multi-protocol ones) is one
-    `gs.Server` bean assembled by the `Driver` bean its `driver` key names. The
-    bundled `DefaultDriver` builds the native server from `addr` plus the
-    framework's transport knobs and nothing else — no middleware, no
-    tracing/metrics/access-log bridging, no log bridge, no health route, no
-    governance, no registry wiring, no `enabled` toggle. The application's
-    Driver owns the native handle (services, middleware) and configures
-    registry/observability with the framework's own options. Only `http-server`
+    `gs.Server` bean. The starter builds the native server from `Config` (addr
+    plus the framework's transport knobs) and owns the lifecycle; the
+    application supplies a `RegisterFunc` bean (`func(name string, s *Server)
+    error`) that mounts its routes/services on the native object. The entry's
+    `${register-func}` key names the bean; no RegisterFunc bean means no server.
+    Where the framework needs options set at construction (gRPC/kitex/go-zero
+    interceptors, kratos app options such as a registrar), an `OptionsFunc`
+    second seam contributes them (no-op default, app bean replaces it). No
+    starter grows middleware, tracing/metrics/access-log bridging, a log bridge,
+    a health route, governance, registry wiring or an `enabled` toggle. The
+    `Driver` interface is reserved for outbound clients. Only `http-server`
     still carries the middleware kit.
   - Do not propose adding governance, registration seams or middleware back to
     these libraries. dubbo's former outbound timeout/retries bridge, `fault`
@@ -655,6 +660,19 @@ not a tutorial; the "why" is the precedent that makes it cheap to keep.
 - **Layer by what a component knows: direction, document source, or neither.**
   Knows the direction → dataplane; knows where the document comes from → controlplane;
   knows neither → capability. Never layer by object role.
+- **Each governance stage documents its own precedence.** A stage may order
+  interface-level and service-level rules differently from its siblings, but the
+  order must be stated in that stage's comment. The current rule is
+  most-specific-wins with a service-level fallback; changing matching starts by
+  reading that stage's comment, not by assuming another stage's rule.
+- **Retry belongs to governance alone.** An adapter never writes its own
+  transient-error predicate; it may only widen the default set (`RetryOn`). A
+  caller may only narrow it (for example `resilience.NoRetry(ctx)`); nobody adds
+  a fallback "just in case".
+- **Health probes bypass the governance chain.** A probe picks one servable
+  endpoint, dials it, and completes the round — no breaker, retry or fault. It is
+  a shallow readiness read with a ctx-owned timeout, and it settles as ordinary
+  evidence against the peer.
 
 ## 7. Related Documents
 

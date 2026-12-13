@@ -1,15 +1,13 @@
 # starter-goframe/http 示例
 
-一个进程里跑两个 goframe HTTP 实例。每个实例由它的 `spring.goframe-http.<name>.driver`
-键所指定的 `Driver` bean 装配，starter 本身不挂任何路由。
+一个进程里跑两个 goframe HTTP 实例，由一个 `RegisterFunc` bean 服务。starter 构建
+`*ghttp.Server` 并拥有监听；这个 bean 拿到实例名，在 `Server.HTTP()` 上挂该实例的路由与中间件。
+因为同一个 bean 服务两个条目，两个条目都不需要 `register-func` 键。
 
 ## 功能
 
-- **两个实例**：`api` 在 `:8000`，`admin` 在 `:8010`，各自覆盖 `addr`、`name`、`driver` 三个配置键
-- **两种 Driver 形态**：`apiDriver` 内嵌 `DefaultDriver`，在其上追加路由与中间件；
-  `adminDriver` 替换标准装配，自己构建 `*ghttp.Server` 并经 `NewServer` 返回
-- **Driver bean 注入**：每个 Driver 构造时注入一个 `greeter` bean，两个实例因此返回不同的词和
-  标记——证明 `driver` 键选中了预期的 bean
+- **两个实例**：`api` 在 `:8000`，`admin` 在 `:8010`，各自有自己的 `addr` 与 `name`
+- **一个 `RegisterFunc`、按名派发**：bean 按传入的名字分支，给每个实例挂不同的路由集
 - **应用中间件**：`ghttp.MiddlewareHandlerResponse` 把类型化 handler 包装成
   `{code,message,data}` 信封；另一个中间件写入 `X-Server-Name` 和 `X-Server-Tag`
 - **类型化 handler**：`GET /greet?name=Go-Spring` 返回信封

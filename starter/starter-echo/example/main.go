@@ -14,15 +14,12 @@
  * limitations under the License.
  */
 
-// Command example is starter-echo's example: one configured instance,
-// assembled through the Driver bean its ${driver} key names. The starter
-// mounts no routes, so the driver mounts the example's routes on the engine
-// the standard assembly returned. The app self-asserts the routes and exits
-// non-zero on failure.
+// Command example is starter-echo's example: one configured instance whose
+// routes and middleware are mounted by a RegisterFunc bean. The app
+// self-asserts the routes and exits non-zero on failure.
 package main
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -38,33 +35,24 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterEcho.Driver { return apiDriver{} }).Name("apiDriver").Caller(1)
-}
-
-// apiDriver adds the example's routes to the standard assembly.
-type apiDriver struct {
-	StarterEcho.DefaultDriver
-}
-
-func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterEcho.Config) (*StarterEcho.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	e := svr.Echo()
-	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c echo.Context) error {
-			c.Response().Header().Set("X-App", "go-spring")
-			return next(c)
+	gs.Provide(func() StarterEcho.RegisterFunc {
+		return func(name string, s *StarterEcho.Server) error {
+			e := s.Echo()
+			e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+				return func(c echo.Context) error {
+					c.Response().Header().Set("X-App", "go-spring")
+					return next(c)
+				}
+			})
+			e.GET("/echo/:name", func(c echo.Context) error {
+				return c.JSON(http.StatusOK, map[string]string{"message": "Hello, " + c.Param("name")})
+			})
+			e.GET("/greet", func(c echo.Context) error {
+				return c.JSON(http.StatusOK, map[string]string{"message": "Hi, " + c.QueryParam("name")})
+			})
+			return nil
 		}
-	})
-	e.GET("/echo/:name", func(c echo.Context) error {
-		return c.JSON(http.StatusOK, map[string]string{"message": "Hello, " + c.Param("name")})
-	})
-	e.GET("/greet", func(c echo.Context) error {
-		return c.JSON(http.StatusOK, map[string]string{"message": "Hi, " + c.QueryParam("name")})
-	})
-	return svr, nil
+	}).Caller(1)
 }
 
 func main() {

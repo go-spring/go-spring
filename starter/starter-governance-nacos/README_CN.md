@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **支持级别：Tier 1** —— 已在 Nacos 2.4.3 / 3.2.2 及 Polaris（Nacos 协议兼容）上由真实后端冒烟验证。见[控制面支持矩阵](../SUPPORT_CN.md)。
+
+
 `starter-governance-nacos` 是治理规则源家族中的 Nacos 成员。一个部署只有一套传输 ——
 一个 Nacos config client、一个 `backend` —— 但每个控制面根各自寻址自己的文档。每个配置了的根
 都会得到一个 `source.Source` 实例，监听自己的 dataId，变更通过

@@ -42,12 +42,13 @@ type KeepaliveConfig struct {
 // cert-file/key-file is the server pair and ca-file requires and verifies
 // client certificates.
 type Config struct {
-	// Driver names the [Driver] bean that assembles this instance, selected by bean
-	// name. Empty means the single Driver bean in the container — fine while the
-	// bundled [DefaultDriver] is the only one, an error once the application
-	// contributes its own (then name the one to use). Naming a bean that does not
-	// exist fails construction.
-	Driver string `value:"${driver:=}"`
+	// RegisterFunc names the [RegisterFunc] bean that registers this instance's
+	// services. Empty means the single RegisterFunc bean in the container — fine
+	// while it is the only one, an error once the application contributes several
+	// (then name the one to use). Naming a bean that does not exist fails
+	// construction. One bean may serve several instances when its function
+	// dispatches on the name it is handed.
+	RegisterFunc string `value:"${register-func:=}"`
 
 	Addr                 string             `value:"${addr}" expr:"$ != ''"`
 	ConnectionTimeout    time.Duration      `value:"${connection-timeout:=0}"`
@@ -59,8 +60,9 @@ type Config struct {
 }
 
 // ServerOptions maps the bound Config onto grpc.ServerOption values: the
-// size, timeout and keepalive knobs that are set, then TLS. It is how a
-// Driver that REPLACES the standard assembly still honors the entry's config.
+// size, timeout and keepalive knobs that are set, then TLS. NewServer applies
+// them before the application's OptionsFunc and before any service is
+// registered.
 func (c Config) ServerOptions() ([]grpc.ServerOption, error) {
 	var opts []grpc.ServerOption
 	if c.ConnectionTimeout > 0 {

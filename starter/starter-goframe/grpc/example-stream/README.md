@@ -20,9 +20,9 @@ grpcx's default stream tracing chain wraps each stream.
 
 - **End of stream is `err == io.EOF`.** The client breaks its receive loop on that value; any other
   error is a real failure. A returning server method is what closes a server stream normally.
-- **A Driver still owns registration.** `streamDriver` uses the ADD shape: it calls
-  `DefaultDriver.CreateServer` and registers the service on `Server.GRPC()`. The entry's
-  `spring.goframe-grpc.numbers.driver` key names that bean.
+- **The `RegisterFunc` owns registration.** The single bean registers the streaming service on
+  `Server.GRPC()`, exactly as a unary service is registered. A single bean serves the only
+  instance, so the entry needs no `register-func` key.
 - **The listener is gone after shutdown.** Once `gs.RunSmoke` returns, the example dials the port and
   fails unless the connection is refused.
 
@@ -30,7 +30,7 @@ grpcx's default stream tracing chain wraps each stream.
 
 - `idl/stream.proto`: the service. Run `./idl/gen-code.sh` after editing it
 - `idl/stream/`: the generated message and gRPC stubs
-- `main.go`: the ADD-shape Driver, the two method implementations, and the self-test
+- `main.go`: the single `RegisterFunc`, the two method implementations, and the self-test
 - `conf/app.properties`: one `spring.goframe-grpc.numbers` entry
 
 ## Manual Testing

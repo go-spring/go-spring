@@ -2,13 +2,14 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-dubbo` follows dubbo-go's own model: one process-level `dubbo.Instance`
-plus one server per configured entry. It has **one configuration path**, not a
-set of parallel hooks:
+Runs dubbo-go inside a Go-Spring application: one process-level
+`dubbo.Instance` and one server per configured entry. Everything dubbo-go itself
+understands — registries, config center, provider/consumer defaults, protocol
+tuning — comes from one native `dubbogo.yaml`; Go-Spring only decides which
+servers exist and where they listen. Design notes live in the package docs
+(`go doc go-spring.org/starter-dubbo`).
 
-- native capabilities → a dubbo-go `dubbogo.yaml`
-- endpoints → `spring.dubbo.server.<name>`
-- service registration → one `RegisterFunc` bean
+## Quick start
 
 ```go
 func init() {
@@ -24,6 +25,7 @@ func init() {
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 
 spring.dubbo.server.api.addr=127.0.0.1:20000
+spring.dubbo.server.api.protocol=tri
 ```
 
 ```yaml
@@ -43,27 +45,23 @@ dubbo:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `spring.dubbo.global.name` | `go-spring` | dubbo application name; the identity dubbo-go registers and stamps on its internal services |
-| `spring.dubbo.global.config-file` | — | path to a native `dubbogo.yaml`; see below |
+| `spring.dubbo.global.config-file` | — (required) | path to a native `dubbogo.yaml`. The file owns the application identity: `application.name` is required |
 
 ### `spring.dubbo.server.<name>` — one server
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `spring.dubbo.server.<name>.addr` | — (required) | listen address `host:port`; the server does not exist without it |
-| `spring.dubbo.server.<name>.protocol` | `tri` | dubbo protocol: `tri`, `dubbo`, `jsonrpc` or `rest` |
-| `spring.dubbo.server.<name>.register-func` | — | name of the `RegisterFunc` bean that registers this server's services. Empty means the single `RegisterFunc` bean in the container — fine while it is the only one, an error once several are registered (then name the one to use) |
+| `spring.dubbo.server.<name>.addr` | — (required) | listen address `host:port` |
+| `spring.dubbo.server.<name>.protocol` | — (required) | dubbo protocol: `tri`, `dubbo`, `jsonrpc` or `rest` |
+| `spring.dubbo.server.<name>.register-func` | — | name of the `RegisterFunc` bean that registers this server's services. Empty means the single `RegisterFunc` bean in the container — an error once several are registered |
 
-The bean is `dubbo.<name>`; `<name>` is also the protocol config ID accepted by
-dubbo-go.
+The server bean is named `<name>`; the same name is the protocol config ID
+accepted by dubbo-go.
 
 ## Native `dubbogo.yaml`
 
 The file's `dubbo:` block is unmarshaled straight into dubbo-go's
-`InstanceOptions` — no field-by-field translation and no Go-Spring mirror — so
-registries, config center, metadata report, metrics, otel tracing, TLS,
-graceful shutdown, logger, router, provider/consumer defaults and protocol
-tuning are configured exactly as dubbo-go documents them.
+`InstanceOptions` — no field-by-field translation and no Go-Spring mirror.
 
 Protocols in the file tune servers by kind: a server whose entry names
 `protocol=tri` uses the file's `protocols` entry for `tri`; the entry still
@@ -82,38 +80,67 @@ dubbo:
 
 Rules worth knowing:
 
-- Read once at construction; a missing or malformed file stops startup with an
-  error. dubbo-go's active-profile, `${...}` placeholder and hot-reload
-  behaviors are runtime loader features and are not applied.
-- The file is layered over `spring.dubbo.global.name`: a name in the file wins.
-- Two `protocols` entries naming the same kind cannot both apply, so
-  construction fails instead of picking one at random.
+- Read once at construction; a missing or malformed file stops startup.
+  dubbo-go's active-profile, `${...}` placeholder and hot-reload behaviors are
+  not applied.
+- `application.name` is required; the starter has no property mirror for the
+  application identity.
+- An entry keyed by the kind wins over one that merely names it. Two entries
+  that only *name* the same kind fail at construction instead of picking one at
+  random.
+- `provider.services:` supplies per-service defaults, matched by the handler's
+  reference name or by its `interface` field; options passed through
+  `server.With...` take precedence. It does not bind an implementation to an
+  interface — that binding stays in code.
 
 ## Registering services
 
-`RegisterFunc func(name string, s *server.Server) error` is the only code seam.
-It is the switch that creates the server beans (without one there is nothing to
-serve and no `gs.Server` is registered) and receives the native `*server.Server`,
-so every service-level option — group/version, cluster, load balance, retries,
+`RegisterFunc func(name string, s *server.Server) error` is the only code seam,
+and it is required: a configured server without one fails at startup. It is
+called once per entry with the entry's name and the native `*server.Server`, so
+every service-level option — group/version, cluster, load balance, retries,
 serialization, accesslog, tps/execute limit, token, auth, filters — is passed at
-registration time.
+registration time:
 
-Which bean an entry uses is explicit config, never a bean-naming convention:
-`register-func` names it, and an empty key means the single `RegisterFunc` bean.
-Two usages, pick one per process:
+```go
+gs.Provide(func(repo *Repo) StarterDubbo.RegisterFunc {
+	return func(name string, s *server.Server) error {
+		return greet.RegisterGreetServiceHandler(s, &GreetServiceImpl{repo: repo})
+	}
+})
+```
 
-**One dispatcher.** A single `RegisterFunc` bean; every entry omits
-`register-func` and the function switches on `name`. Modularity stays in
-ordinary Go: each package exports its own register function and the switch calls
-it.
+The entry's `register-func` key selects the bean; an empty key means the single
+`RegisterFunc` bean in the container. Two shapes:
 
-**One bean per server.** N named `RegisterFunc` beans; each entry sets
-`register-func` to the bean it uses. Best when server modules own their wiring
-and no central switch should exist.
+- **One dispatcher.** One bean; every entry omits `register-func` and the
+  function switches on `name`.
+- **One bean per server.** N named beans; each entry names its own.
 
-The two cannot be mixed through the empty key: once more than one `RegisterFunc`
-bean exists, an entry that omits `register-func` is an ambiguity error. That is
-deliberate — the selection is always visible in configuration.
+With several servers the second shape is recommended, so no single `switch`
+grows into an invisible registry. The shapes cannot be mixed through the empty
+key: once more than one `RegisterFunc` bean exists, an entry that omits
+`register-func` is an ambiguity error.
+
+## Clients
+
+The starter provides one process-level `*client.Client`, built from the same
+file, so `consumer:`, registries and TLS apply to every reference. Turn it into
+typed stubs yourself; one bean per reference dials once:
+
+```go
+gs.Provide(greet.NewGreetService)   // *client.Client is autowired
+```
+
+A reference that needs its own options wraps the constructor:
+
+```go
+gs.Provide(func(cli *client.Client) (greet.GreetService, error) {
+	return greet.NewGreetService(cli, client.WithProtocol("dubbo"), client.WithRetries(0))
+})
+```
+
+Reference options are code, not configuration.
 
 ## Capability coverage
 
@@ -124,40 +151,94 @@ deliberate — the selection is always visible in configuration.
 | endpoints and protocol id | `spring.dubbo.server.<name>.addr/protocol` |
 | service registration and service-level config (group, version, cluster, load balance, retries, serialization, accesslog, tps/execute limit, token, auth, filter) | `RegisterFunc` → `s.Register(..., server.With...)` |
 | choosing registration beans | `spring.dubbo.server.<name>.register-func` |
-| consumers / clients | inject the process-level `*dubbo.Instance` and call `NewClient`; the file's registries and `consumer:` defaults apply |
+| consumers / clients | inject the starter's `*client.Client`, then `gs.Provide(greet.NewGreetService)` — one typed reference bean per service, dialed once |
+| reference options (protocol, group, version, retries) | `client.With...` in the application's wrapper constructor; code, not configuration |
 | several servers in one process | one `spring.dubbo.server.<name>` entry per server; different protocol kinds |
 
-There is deliberately no code-level instance/server options hook: if a
-capability has a native config form, the file is the path.
+## Config center
+
+`config-center:` is dubbo-go's: the center is read during `dubbo.NewInstance`
+and wins over the local file for every field it carries.
+
+- `spring.dubbo.*` decides which servers exist and where they listen.
+- The file, and through it the center, decides the instance and RPC-level
+  provider/consumer defaults.
+- Do not configure the same setting in both: a center override of
+  `spring.dubbo.*` is not possible.
+
+Servers read the live `InstanceOptions`, so center-applied provider and protocol
+overrides reach them. See [`examples/config-center`](examples/config-center/).
+
+## Plugins
+
+dubbo-go's extension model is **code registers the capability, config selects it
+by name**: call `common/extension.SetXxx(name, factory)` and name that `name` in
+`dubbogo.yaml` (`provider.filter`, `cluster`, `loadbalance`, a protocol or
+registry id, ...). The built-in implementations are already installed by the
+`imports` package the starter imports.
+
+What differs by plugin kind is *when* the name is resolved, which decides
+whether the factory can capture Go-Spring beans:
+
+| Plugin kind | Resolved when | Register from |
+| --- | --- | --- |
+| provider filter, cluster, load balance, router | per call / during Export (inside `Serve`) | `RegisterFunc` or any bean constructor; can capture injected beans |
+| consumer filter | during `Dial`/Refer, when the reference filter chain is built | a bean the typed reference depends on; can capture injected beans |
+| registry, config center, metadata report, otel exporter, logger | while `dubbo.NewInstance` builds the instance | package `init()`; no injected dependencies |
+
+`provider.filter` and `consumer.filter` **replace** the respective default filter
+lists rather than appending to them; list the built-ins you still need in the
+same value. See [`examples/provider-filter`](examples/provider-filter/) and
+[`examples/client-filter`](examples/client-filter/).
+
+## Logging
+
+The starter logs lifecycle events only — starting, failed and shutting down at
+info, construction at debug. All RPC-side logging is dubbo-go's, configured by the
+file's `logger:` block and independent of Go-Spring's log settings; metrics and
+tracing work the same way (`metrics:`, `otel:`). To correlate, read the trace
+context from the handler's `ctx` in application code.
+
+```yaml
+dubbo:
+  logger:
+    level: warn
+    format: json
+    appender: console
+```
 
 ## Examples
 
 | Directory | What it shows |
 | --- | --- |
-| [`example-basic`](example-basic/) | one server without a registry: the centralized shape (a single `RegisterFunc` that dispatches on `name`) with an injected bean, application/module from the native file; business error, consumer timeout and Triple metadata |
-| [`example-classic-dubbo`](example-classic-dubbo/) | the classic Dubbo/Hessian2 protocol and the Java-interop path: a Java-style dotted interface name, etcd discovery, a Go consumer |
-| [`example-discovery-etcd`](example-discovery-etcd/) | Triple + etcd discovery: provider and consumer are separate processes |
-| [`example-discovery-nacos`](example-discovery-nacos/) | Triple + Nacos discovery: provider and consumer are separate processes; the consumer resolves by interface and group |
-| [`example-discovery-polaris`](example-discovery-polaris/) | Triple + Polaris discovery: provider and consumer are separate processes |
-| [`example-jsonrpc`](example-jsonrpc/) | the JSON-RPC protocol: plain structs marshalled as JSON, callable by any HTTP/JSON client; etcd discovery and a Go consumer |
-| [`example-observability-stack`](example-observability-stack/) | the full observability backend: Triple + etcd with Prometheus, Jaeger and Loki/Promtail in docker; the one example that keeps the real stack |
-| [`example-rest`](example-rest/) | the REST protocol: a `RestServiceConfig` map pins methods to HTTP routes on both sides; etcd discovery and a consumer that never names the address |
-| [`example-multi-server-per-server`](example-multi-server-per-server/) | ONE instance serving TWO servers on different protocols, each selecting its own named `RegisterFunc` via `register-func`, with the tri protocol tuned in the native file; shows why different protocol kinds can coexist |
-| [`example-multi-server-dispatch`](example-multi-server-dispatch/) | the centralized shape: ONE instance, TWO servers on different protocols, and a single `RegisterFunc` dispatching on the entry name; same two services as above, no `register-func` keys |
-| [`example-stream`](example-stream/) | Triple streaming in all three modes: server streaming `Count`, client streaming `Sum` and bidirectional `Talk`; the generated `MethodInfo` table dispatches each stream |
-| [`example-tls`](example-tls/) | Triple over mutual TLS configured in a native `dubbogo.yaml` (`tls_config`); certificates are generated at startup, and a client without a certificate is rejected |
-| [`example-retry`](example-retry/) | the default failover cluster and `client.WithClientRetries`: the same handler succeeds on the third attempt with retries=2 and fails on the first with retries=0 |
-| [`example-discovery-zookeeper`](example-discovery-zookeeper/) | service discovery through ZooKeeper configured in a native `conf/dubbogo.yaml`; the consumer is built on the same injected instance (`consumer:` defaults apply) and resolves the interface and group with no address configured |
-| [`example-observability`](example-observability/) | RPC metrics and spans configured in a native `dubbogo.yaml` (`metrics` + `otel.tracing`); `check.sh` asserts the Prometheus counters and the flushed stdout span |
+| [`examples/basic`](examples/basic/) | one server without a registry: the centralized shape (a single `RegisterFunc` that dispatches on `name`) with an injected bean, application/module from the native file; business error, consumer timeout and Triple metadata |
+| [`examples/classic-dubbo`](examples/classic-dubbo/) | the classic Dubbo/Hessian2 protocol and the Java-interop path: a Java-style dotted interface name, etcd discovery, a Go consumer |
+| [`examples/client-filter`](examples/client-filter/) | a custom consumer filter registered by `extension.SetFilter` in a bean the reference depends on, built from an injected bean, and selected by `consumer.filter`; uses the starter's `*client.Client`, and shows why a direct-URL reference must be dialed after the peer listens |
+| [`examples/config-center`](examples/config-center/) | a provider default supplied only by dubbo-go's config center (ZooKeeper): the service group is seeded into the center, reaches the server through the live instance options, and is visible in the exported URL; shows the boundary between `spring.dubbo.*` and dubbo-go config |
+| [`examples/discovery-etcd`](examples/discovery-etcd/) | Triple + etcd discovery: provider and consumer are separate processes |
+| [`examples/discovery-nacos`](examples/discovery-nacos/) | Triple + Nacos discovery: provider and consumer are separate processes; the consumer resolves by interface and group |
+| [`examples/discovery-polaris`](examples/discovery-polaris/) | Triple + Polaris discovery: provider and consumer are separate processes |
+| [`examples/jsonrpc`](examples/jsonrpc/) | the JSON-RPC protocol: plain structs marshalled as JSON, callable by any HTTP/JSON client; etcd discovery and a Go consumer |
+| [`examples/observability-stack`](examples/observability-stack/) | the full observability backend: Triple + etcd with Prometheus, Jaeger and Loki/Promtail in docker; the one example that keeps the real stack |
+| [`examples/rest`](examples/rest/) | the REST protocol: a `RestServiceConfig` map pins methods to HTTP routes on both sides; etcd discovery and a consumer that never names the address |
+| [`examples/multi-server-named-register`](examples/multi-server-named-register/) | ONE instance serving TWO servers on different protocols, each selecting its own named `RegisterFunc` via `register-func`, with the tri protocol tuned in the native file; shows why different protocol kinds can coexist |
+| [`examples/multi-server-dispatch`](examples/multi-server-dispatch/) | the centralized shape: ONE instance, TWO servers on different protocols, and a single `RegisterFunc` dispatching on the entry name; same two services as above, no `register-func` keys |
+| [`examples/router`](examples/router/) | a condition router rule read from the config center: one method keeps working while another is routed to an empty set and fails; shows routing needs a registry, and why `consumer.retries: 0` matters |
+| [`examples/stream`](examples/stream/) | Triple streaming in all three modes: server streaming `Count`, client streaming `Sum` and bidirectional `Talk`; the generated `MethodInfo` table dispatches each stream |
+| [`examples/tls`](examples/tls/) | Triple over mutual TLS configured in a native `dubbogo.yaml` (`tls_config`); certificates are generated at startup, and a client without a certificate is rejected |
+| [`examples/retry`](examples/retry/) | the default failover cluster and `client.WithClientRetries`: the same handler succeeds on the third attempt with retries=2 and fails on the first with retries=0 |
+| [`examples/discovery-zookeeper`](examples/discovery-zookeeper/) | service discovery through ZooKeeper configured in a native `conf/dubbogo.yaml`; the consumer is built on the same injected instance (`consumer:` defaults apply) and resolves the interface and group with no address configured |
+| [`examples/provider-filter`](examples/provider-filter/) | a custom provider filter registered by `extension.SetFilter` inside the `RegisterFunc`, built from an injected bean, and selected by `provider.filter` in the native file; shows which plugin kinds can take dependencies and which must register from `init()` |
+| [`examples/observability-config`](examples/observability-config/) | RPC metrics and spans configured in a native `dubbogo.yaml` (`metrics` + `otel.tracing`); `check.sh` asserts the Prometheus counters and the flushed stdout span |
 
 ## Lifecycle
 
-A bad address or an unparsable config file fails at construction. `Run` serves
-after the readiness signal. dubbo-go's `*server.Server` has no `Stop`: `Serve`
-blocks on an unbounded select and dubbo-go's graceful shutdown is driven by its
-own OS signal handler (installed by `NewServer`). `Stop` therefore only makes
-`Run` return and lets Go-Spring finish; the listener is released when the
-process exits.
+A bad address, an unparsable config file or a configured server without a
+`RegisterFunc` fails at construction. `Run` serves after the readiness signal.
+dubbo-go's `*server.Server` has no `Stop`: `Serve` blocks on an unbounded
+select, and graceful shutdown is driven by dubbo-go's own OS signal handler.
+`Stop` therefore only makes `Run` return and lets Go-Spring finish; the listener
+is released when the process exits.
 
 ## Limits worth knowing
 
@@ -165,18 +246,31 @@ process exits.
   health and reflection services into process-global maps keyed by the protocol
   kind, so a second served server on the same kind fails at startup with
   `service already defined`. Servers on different kinds (`tri` + `dubbo`) serve
-  side by side; verify against your dubbo-go version before relying on more.
+  side by side.
+- **Which file blocks actually take effect.** `protocols` and `provider` are
+  forwarded to each server (`provider` explicitly, because dubbo-go's
+  `Instance.NewServer` does not forward it); `consumer` is forwarded to each
+  client. `application`, `registries`, `config-center`, `metadata-report`,
+  `metrics`, `otel`, `tls_config`, `shutdown`, `logger`, `router` and `custom`
+  are applied once when the instance is built. `profiles`,
+  `event-dispatcher-type` and `cache_file` have no consumer in dubbo-go's
+  code-first `Instance` API: they are accepted in the file but do nothing.
 - **Provider/consumer config applies to the whole instance.** Per-server
-  differentiation is the protocol kind and the registered services; there is no
-  per-server native option hook.
-- **Graceful shutdown is dubbo-go's.** `NewServer` installs dubbo-go's signal
-  handler, which calls `os.Exit` after its own drain steps; configure it through
-  the file's `shutdown:` block.
+  differentiation is the protocol kind and the registered services.
+- **Routing needs a registry.** Condition routers read rules from the config
+  center and filter registry invokers; a direct-dial URL has no directory.
+  Consumer retries can hide a routing failure, so set `consumer.retries: 0`
+  when observing routing.
 - **Per-call timeout is overwritten.** `client.WithCallRequestTimeout` sets an
   invocation attachment, which Triple's `parseAttachments` replaces with the URL
   timeout; configure the timeout at the consumer level
   (`client.WithClientRequestTimeout`) instead.
-- **Two names.** `spring.dubbo.global.name` (or `application.name` in the native
-  file) is the dubbo application name; the `${name}` in
-  `spring.dubbo.server.<name>` is the Go-Spring server name (bean
-  `dubbo.<name>` and the protocol config ID).
+- **The initial config-center fetch is not retried.** dubbo-go reads the center
+  once while `dubbo.NewInstance` builds the instance; on failure it logs a
+  warning, continues with the local file only and never re-reads the center. A
+  Nacos 2.x client hits this when its gRPC channel is not ready — expose 9848
+  (and 9849) and gate startup on a real config read, not on HTTP readiness.
+  ZooKeeper does not have this race.
+- **Two `name`s.** `application.name` in the native file is the dubbo
+  application name; the `${name}` in `spring.dubbo.server.<name>` is the
+  Go-Spring server name (server bean `<name>` and the protocol config ID).

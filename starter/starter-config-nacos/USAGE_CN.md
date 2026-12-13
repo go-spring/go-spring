@@ -8,6 +8,9 @@
 使用）见 [Nacos 官方文档](https://nacos.io/en/docs/v2/guide/user/config-history/)** —— 本文只写
 go-spring 的增量。
 
+**Nacos 3.2+**：v1 HTTP API 已移除；本 starter 的读取/监听走 SDK 的 gRPC 路径，2.x/3.x 均可。
+本文中的 `curl` 命令只适用于 Nacos 2.x；3.x 请用控制台或 SDK。
+
 **激活方式**——只有单一角色：只要 `spring.config.import` 出现 `nacos:` 条目即生效（blank
 import 在 `init()` 里注册 provider：`starter.go:49`）。没有 `enabled` 开关。
 

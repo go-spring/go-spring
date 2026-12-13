@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **Support level: Tier 3** — Not verified against a real Apollo server yet; only the wiring and unit tests are covered. See the [control-plane support matrix](../SUPPORT.md).
+
+
 `starter-config-apollo` integrates [Apollo](https://github.com/apolloconfig/apollo)
 as a **remote configuration center** for Go-Spring, built on
 github.com/apolloconfig/agollo/v4. Blank-importing it registers an `apollo`

@@ -20,8 +20,8 @@ that brings up just the discovery center. Run any one in isolation.
 
 The dubbo-go discovery examples (etcd, Nacos, ZooKeeper, Polaris) now live with
 the starter they demonstrate:
-[`starter/starter-dubbo/example-discovery-*`](../../starter/starter-dubbo/) and
-[`example-discovery-zookeeper`](../../starter/starter-dubbo/example-discovery-zookeeper).
+[`starter/starter-dubbo/examples/discovery-*`](../../starter/starter-dubbo/) and
+[`examples/discovery-zookeeper`](../../starter/starter-dubbo/examples/discovery-zookeeper).
 Consul stays here because dubbo-go has no Consul registry extension and it is
 demonstrated through Kitex.
 

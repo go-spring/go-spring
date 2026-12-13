@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **支持级别：Tier 1** —— 已在 etcd 3.5 上由真实后端冒烟验证。见[控制面支持矩阵](../SUPPORT_CN.md)。
+
+
 `starter-governance-etcd` 是治理规则源家族中的 etcd 成员。一个部署只有一套传输 ——
 一个 etcd client、一个 `backend` —— 但每个控制面根各自寻址自己的文档。每个配置了的根
 都会得到一个 `source.Source` 实例，watch 自己的 etcd key，变更通过

@@ -7,7 +7,8 @@
 方便你快速定位所需的 starter。
 
 所有 starter 共同遵循的设计约束(形态、端口、driver 模式、多实例、fail-fast……）
-见 [DESIGN_CN.md](DESIGN_CN.md)。
+见 [DESIGN_CN.md](DESIGN_CN.md)。各配置/发现/治理集成在真实后端上的验证程度见
+[控制面支持矩阵](SUPPORT_CN.md)。
 
 ## 公司基线(聚合 / profile 类)
 
@@ -76,7 +77,7 @@ starter 只贡献各自的 `Registry`。
 | `starter-kitex` | [cloudwego/kitex](https://github.com/cloudwego/kitex) | 多实例（`spring.kitex.<name>`）：每个条目一个 `gs.Server` bean，由 `driver` 键指定的 `Driver` 装配；注册、option 和注册中心归 Driver |
 | `starter-thrift` | [Apache Thrift](https://thrift.apache.org/) | 多实例（`spring.thrift.<name>`）：每个条目一个基于 `TSimpleServer` 的 `gs.Server` bean，由 `driver` 键指定的 `Driver` 装配；processor 归 Driver |
 | `starter-trpc` | [trpc-group/trpc-go](https://github.com/trpc-group/trpc-go) | 多实例（`spring.trpc.<name>`）：每个条目一个 `gs.Server` bean，由 `driver` 键指定的 `Driver` 装配；不使用 `trpc_go.yaml` |
-| `starter-dubbo` | [dubbo-go/v3](https://pkg.go.dev/dubbo.apache.org/dubbo-go/v3) | 多实例（`spring.dubbo.<name>`）：每个条目一个 `gs.Server` bean，由 `driver` 键指定的 `Driver` 装配；只有 server，不封装 client |
+| `starter-dubbo` | [dubbo-go/v3](https://pkg.go.dev/dubbo.apache.org/dubbo-go/v3) | 单实例（`spring.dubbo.global` + 原生 `dubbogo.yaml`），每个 `spring.dubbo.server.<name>` 条目一个 `gs.Server` bean；同时提供进程级 `*client.Client` |
 | `starter-go-zero/zrpc` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | 多实例（`spring.go-zero-zrpc.<name>`）：每个条目一个 `gs.Server` bean，由 `driver` 键指定的 `Driver` 装配；zrpc 没有注册句柄，由 Driver 自己构建 server |
 | `starter-goframe/grpc` | [gogf/gf](https://github.com/gogf/gf) | 多实例（`spring.goframe-grpc.<name>`）：每个条目一个 `gs.Server` bean，由 `driver` 键指定的 `Driver` 装配 |
 | `starter-kratos/grpc` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | 多实例（`spring.kratos-grpc.<name>`）：每个条目一个 `gs.Server` bean，由 `driver` 键指定的 `Driver` 装配 |

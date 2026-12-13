@@ -8,6 +8,10 @@ and the refresh chain (`spring/gs/internal/gs_app/app.go`), and the docker-gated
 console usage) are the [Nacos docs](https://nacos.io/en/docs/v2/guide/user/config-history/)** —
 everything below is go-spring's increment.
 
+**Nacos 3.2+** — the v1 HTTP API is gone; go-spring's reads/listens use the
+SDK's gRPC path and work on 2.x/3.x. The `curl` commands in this document target
+Nacos 2.x; use the console or the SDK on 3.x.
+
 **Activation** — a single role: active whenever a `nacos:` entry appears in
 `spring.config.import` (the blank import registers the provider: `starter.go:49`). No `enabled`
 key.

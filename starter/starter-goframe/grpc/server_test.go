@@ -58,11 +58,10 @@ func freeAddr(t *testing.T) string {
 // lands on it.
 func TestServerEcho(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
-	assert.That(t, err).Nil()
-	func(s grpc.ServiceRegistrar) {
-		healthpb.RegisterHealthServer(s, health.NewServer())
-	}(svr.GRPC())
+	svr, err := NewServer("test", Config{Addr: addr}, noopOptions, func(_ string, s *Server) error {
+		healthpb.RegisterHealthServer(s.GRPC(), health.NewServer())
+		return nil
+	})
 	assert.That(t, err).Nil()
 	var _ *grpcx.GrpcServer = svr.svr
 
@@ -95,3 +94,6 @@ func TestServerEcho(t *testing.T) {
 	assert.That(t, err).Nil()
 	assert.That(t, resp.GetStatus()).Equal(healthpb.HealthCheckResponse_SERVING)
 }
+
+// noopOptions adds no server options.
+func noopOptions(Config) ([]grpc.ServerOption, error) { return nil, nil }

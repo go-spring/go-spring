@@ -267,8 +267,10 @@ func unquote(e ast.Expr) (string, bool) {
 }
 
 func stripPrefix(p string) string {
-	p = strings.TrimPrefix(p, "${")
-	return strings.TrimSuffix(p, "}")
+	// A tag may carry a default — "${spring.kafka:=}" makes an absent table
+	// legal — and the claim is still the bare prefix, so drop the default.
+	key, _, _ := parseTag(p)
+	return key
 }
 
 func main() {

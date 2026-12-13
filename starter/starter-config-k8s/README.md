@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **Support level: Tier 2** — Unit-tested with a fake clientset; the example skips without a cluster. See the [control-plane support matrix](../SUPPORT.md).
+
+
 `starter-config-k8s` reads a **Kubernetes ConfigMap or Secret directly through
 the API server** as a hot-reloadable configuration source. It complements
 [starter-config-file](../starter-config-file): the file starter watches a volume

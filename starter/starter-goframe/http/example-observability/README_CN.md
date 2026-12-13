@@ -46,8 +46,8 @@ otel.SetTracerProvider(tp)
 `WithSyncer` 在 span 结束时立即导出，不依赖批量间隔。输出包含 `"Name": "/hello"` 和
 `"SpanKind": 2`（server），`check.sh` 还会从进程 stdout 里再 grep 一次。
 
-**4. starter 在这里没有加任何东西。** 两个缝都是 ghttp/gmetric/OTel 原生的；Driver 只挂了
-`/hello` 和 `/metrics`，没有 starter hook，也没有包装。
+**4. starter 在这里没有加任何东西。** 两个缝都是 ghttp/gmetric/OTel 原生的；单个
+`RegisterFunc` 只挂了 `/hello` 和 `/metrics`，没有 starter hook，也没有包装。
 
 ## 手动验证
 

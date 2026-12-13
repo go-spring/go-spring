@@ -28,18 +28,16 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
-	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 
+	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-config-nacos"
+	StarterNacos "go-spring.org/starter-nacos"
 	"go-spring.org/stdlib/errutil"
 	// Blank-import registers the "nacos" config provider, consumable via
 	// spring.config.import with live hot-reload.
@@ -59,6 +57,18 @@ type Demo struct {
 }
 
 func main() {
+	// Publish through the SDK's gRPC path so the example works on Nacos 2.x
+	// and 3.x alike; 3.2+ removed the v1 HTTP config API.
+	cli, err := StarterNacos.NewConfigClient(StarterNacos.Settings{
+		Servers: []string{nacosAddr},
+		Timeout: 5 * time.Second,
+	})
+	if err != nil {
+		log.Error(context.Background(), log.TagAppDef, err, "create nacos config client failed")
+		os.Exit(1)
+	}
+	defer func() { _ = cli.Close() }()
+
 	demoBean := gs.Provide(&Demo{}).As[gs.Rooter]()
 	demo := demoBean.Interface().(*Demo)
 	// Print on every change so a manual run (-manual) can watch the hot-reload
@@ -71,16 +81,16 @@ func main() {
 
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)
-		runTest(demo)
+		runTest(demo, cli)
 	}, "Follow the README commands in another terminal.")
 }
 
-func runTest(d *Demo) {
+func runTest(d *Demo, cli *StarterNacos.ConfigClient) {
 	ctx := context.Background()
 
-	// Publish a new value for the imported data id via the Nacos HTTP open API.
+	// Publish a new value for the imported data id through the SDK (gRPC).
 	want := "hello-" + time.Now().Format("150405")
-	if err := publish(want); err != nil {
+	if err := publish(cli, want); err != nil {
 		log.Error(ctx, log.TagAppDef, err, "publish config failed")
 		os.Exit(1)
 	}
@@ -101,23 +111,19 @@ func runTest(d *Demo) {
 	os.Exit(1)
 }
 
-// publish writes demo.message=<value> to the Nacos data id via the HTTP open
-// API (POST /nacos/v1/cs/configs).
-func publish(value string) error {
-	form := url.Values{
-		"dataId":  {dataID},
-		"group":   {group},
-		"content": {"demo.message=" + value},
-	}
-	endpoint := "http://" + nacosAddr + "/nacos/v1/cs/configs"
-	resp, err := http.PostForm(endpoint, form)
+// publish writes demo.message=<value> to the Nacos data id through the SDK's
+// gRPC publish path (POST /nacos/v1/cs/configs is gone in Nacos 3.2+).
+func publish(cli *StarterNacos.ConfigClient, value string) error {
+	ok, err := cli.PublishConfig(context.Background(), vo.ConfigParam{
+		DataId:  dataID,
+		Group:   group,
+		Content: "demo.message=" + value,
+	})
 	if err != nil {
 		return err
 	}
-	defer func() { _ = resp.Body.Close() }()
-	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(body)) != "true" {
-		return errutil.Explain(nil, "unexpected response: status=%d body=%q", resp.StatusCode, string(body))
+	if !ok {
+		return errutil.Explain(nil, "nacos publish returned false")
 	}
 	return nil
 }

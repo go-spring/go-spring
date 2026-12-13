@@ -1,13 +1,16 @@
 # starter-goframe/ws Example
 
-One goframe WebSocket instance. It is assembled by the `Driver` bean its
-`spring.goframe-ws.api.driver` key names; the starter itself binds no route.
+One goframe WebSocket instance served by a single `RegisterFunc` bean. The bean receives the
+instance name and binds the example's route on `Server.WS()`, the raw `*ghttp.Server`; the
+starter owns the listener and lifecycle. A single `RegisterFunc` bean serves the only instance,
+so the entry needs no `register-func` key.
 
 ## Features
 
-- **Custom Driver**: `apiDriver` embeds `DefaultDriver` and binds `/echo` on `Server.WS()`
+- **`RegisterFunc`**: the bean binds `/echo` on `Server.WS()`
 - **Message round-trip**: two text frames sent in a row on one connection are echoed back in order
 - **Graceful shutdown**: the goframe server is shut down through the Go-Spring lifecycle
+- **No bean, no server**: without a `RegisterFunc` bean the starter creates no server
 
 ## Manual Testing
 

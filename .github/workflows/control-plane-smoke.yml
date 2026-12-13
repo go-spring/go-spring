@@ -1,0 +1,72 @@
+name: control-plane-smoke
+
+# Tier 1 real-backend smoke for the config/registry adapters. This is
+# deliberately separate from checks.yml: that gate is read-only and must stay
+# cheap. Here each job starts a real backend through the starter's own
+# docker-compose file and runs its self-asserting example.
+#
+# Start with manual + nightly only. Once the jobs are stable (no Docker Hub
+# flakiness, no boot-time timeouts), add a pull_request trigger with a `paths`
+# filter for the relevant starters.
+#
+# Docker Hub rate limits: the images are pulled unauthenticated. If the runner
+# starts hitting 429s, add docker/login-action with DOCKERHUB_USERNAME /
+# DOCKERHUB_TOKEN secrets, or switch to a registry mirror.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Nightly, off the :00 mark to avoid the fleet-wide rush.
+    - cron: '17 3 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: control-plane-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: file
+            arg: file
+            nacos_image: ""
+          - name: nacos-2.4
+            arg: nacos
+            nacos_image: nacos/nacos-server:v2.4.3
+          - name: nacos-3.2
+            arg: nacos
+            nacos_image: nacos/nacos-server:v3.2.2
+          - name: polaris
+            arg: polaris
+            nacos_image: ""
+          - name: consul
+            arg: consul
+            nacos_image: ""
+          - name: etcd
+            arg: etcd
+            nacos_image: ""
+          - name: e2e-http
+            arg: e2e-http
+            nacos_image: ""
+          - name: discovery-namespace
+            arg: namespace
+            nacos_image: nacos/nacos-server:v2.4.3
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: starter/starter-http-client/go.mod
+          cache: false
+
+      - name: Smoke (${{ matrix.name }})
+        env:
+          NACOS_IMAGE: ${{ matrix.nacos_image }}
+        run: bash scripts/check-control-plane.sh "${{ matrix.arg }}"

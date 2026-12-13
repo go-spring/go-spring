@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **Support level: Tier 2** — Verified by hand against ZooKeeper 3.9; no CI job. See the [control-plane support matrix](../SUPPORT.md).
+
+
 `starter-discovery-zookeeper` adapts ZooKeeper as a service registry: each configured
 ensemble becomes ONE backend bean that serves both halves of the naming idiom — the write
 side (registering the **current instance** as an ephemeral znode) and the read side (a

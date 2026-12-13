@@ -20,6 +20,13 @@ for _ in $(seq 1 90); do
     if curl -fsS "http://127.0.0.1:8848/nacos/v1/console/health/readiness" >/dev/null 2>&1; then
         break
     fi
+    if curl -fsS "http://127.0.0.1:8848/nacos/v3/admin/core/state" >/dev/null 2>&1; then
+        break
+    fi
+    # Polaris (Nacos protocol compatible) exposes its OpenAPI on 8090.
+    if curl -fsS "http://127.0.0.1:8090/" >/dev/null 2>&1; then
+        break
+    fi
     sleep 2
 done
 

@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **支持级别：Tier 2** —— 已在 Vault 1.16 上手工验证（KV v2，轮询）；暂无 CI。见[控制面支持矩阵](../SUPPORT_CN.md)。
+
+
 `starter-config-vault` 将 [HashiCorp Vault](https://www.vaultproject.io/) 集成为
 Go-Spring 的**远程配置中心**与**密钥存储**，基于
 github.com/hashicorp/vault/api 实现。空导入该包即注册一个 `vault` 配置 Provider：

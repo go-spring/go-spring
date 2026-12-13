@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **支持级别：Tier 1** —— 已在 etcd 3.5 上由真实后端冒烟验证。见[控制面支持矩阵](../SUPPORT_CN.md)。
+
+
 `starter-config-etcd` 基于 go.etcd.io/etcd/client/v3，将 [etcd](https://etcd.io/)
 接入为 Go-Spring 的**远程配置中心**。空导入该包即注册一个 `etcd` 配置 Provider：
 启动时从 etcd 集群拉取应用配置，并在运行时热更新——无需重启。

@@ -26,8 +26,8 @@ Consumer 端也是对称的：goframe 没有一个理解 `gsvc://<name>` 的原�
 endpoint，然后把 host:port 交给 `gtcp.NewNetConn`。
 
 server 生命周期已不再在这里手写:里面的 server 就是可复用的
-[`starter-goframe/tcp`](../../../starter/starter-goframe) starter 的标准装配(`DefaultDriver`),
-连接处理器绑在 `Server.TCP()` 上。因为 gtcp 没有 gsvc 集成,手写的 gsvc 注册/注销仍是
+[`starter-goframe/tcp`](../../../starter/starter-goframe) starter 的标准装配
+(`StarterGoFrameTCP.NewServer` 由 `RegisterFunc` 构造,连接处理器绑在 `Server.TCP()` 上)。因为 gtcp 没有 gsvc 集成,手写的 gsvc 注册/注销仍是
 **应用代码**(`provider/handler.go`):应用导出自己的 `gs.Server` 包装,包住 starter 的
 `Server`,并围绕 listener 的生命周期手工向 etcd 注册/注销。本示例没有
 `spring.goframe-tcp` 配置项,所以 starter 不会为它注册任何 server bean。

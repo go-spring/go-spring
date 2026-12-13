@@ -1,9 +1,16 @@
 services:
   nacos:
-    image: nacos/nacos-server:v2.4.3
+    image: ${NACOS_IMAGE:-nacos/nacos-server:v2.4.3}
     container_name: starter-nacos-config
     environment:
       MODE: "standalone"
+      # Nacos 3.x requires these; 2.x ignores them. Dev-only values.
+      NACOS_AUTH_ENABLE: ${NACOS_AUTH_ENABLE:-false}
+      NACOS_AUTH_TOKEN: ${NACOS_AUTH_TOKEN:-Z3Mtc21va2UtbmFjb3MzMi1kZXYtdG9rZW4tMDEyMzQ1Njc4OQ==}
+      NACOS_AUTH_IDENTITY_KEY: ${NACOS_AUTH_IDENTITY_KEY:-serverIdentity}
+      NACOS_AUTH_IDENTITY_VALUE: ${NACOS_AUTH_IDENTITY_VALUE:-security}
     ports:
       - "127.0.0.1:8848:8848"
       - "127.0.0.1:9848:9848"
+      # Polaris exposes its OpenAPI here; unused by Nacos.
+      - "127.0.0.1:8090:8090"

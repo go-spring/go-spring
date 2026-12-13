@@ -20,7 +20,6 @@ import (
 	"os"
 
 	dubbo "dubbo.apache.org/dubbo-go/v3"
-	"dubbo.apache.org/dubbo-go/v3/global"
 	"github.com/knadh/koanf"
 	"github.com/knadh/koanf/parsers/yaml"
 	"github.com/knadh/koanf/providers/rawbytes"
@@ -28,109 +27,89 @@ import (
 )
 
 // GlobalConfig is the process-level dubbo instance, bound from
-// ${spring.dubbo.global}. One instance serves every server in the process: it
-// carries the dubbo application identity and the global capabilities
-// (registries, metrics, tracing, TLS, shutdown) that dubbo-go clones into each
-// server it creates.
-//
-// Every field must have a default: the whole block is optional, so a process
-// that only configures servers still binds a zero GlobalConfig.
+// ${spring.dubbo.global}. One instance serves every server in the process and
+// carries the global capabilities dubbo-go clones into each of them.
 type GlobalConfig struct {
-	// Name is the dubbo application name. It is the identity dubbo-go
-	// registers and the name its internal services carry.
-	Name string `value:"${name:=go-spring}"`
-
 	// ConfigFile names a native dubbogo.yaml. Its dubbo: block is unmarshaled
 	// straight into dubbo-go's InstanceOptions — no field-by-field translation —
-	// so registries, config center, metadata report, metrics, otel, TLS,
-	// shutdown, logger, provider/consumer defaults and protocol tuning are
-	// configured exactly as dubbo-go documents them. It is layered over Name,
-	// so a name in the file wins.
+	// so the application identity, registries, config center, metadata report,
+	// metrics, otel, TLS, shutdown, logger, provider/consumer defaults and
+	// protocol tuning are configured exactly as dubbo-go documents them.
+	//
+	// The file is the single owner of the identity: the starter mirrors no
+	// application name of its own, and application.name must be declared.
+	// dubbo-go would otherwise default it to "dubbo.io", an identity the
+	// application never declared.
 	//
 	// Protocols in the file tune the server whose ${spring.dubbo.server.<name>}
 	// entry names the same kind; the entry supplies the endpoint (addr) and the
 	// protocol id.
-	ConfigFile string `value:"${config-file:=}"`
+	ConfigFile string `value:"${config-file}" expr:"$ != ''"`
 }
 
-// InstanceOptions maps the bound GlobalConfig onto the dubbo-go InstanceOption
-// values the starter applies. A zero Name means the documented default, so a
-// GlobalConfig literal behaves like a bound one.
-func (c GlobalConfig) InstanceOptions() ([]dubbo.InstanceOption, error) {
-	if c.Name == "" {
-		c.Name = "go-spring"
-	}
-	opts := []dubbo.InstanceOption{dubbo.WithName(c.Name)}
-	if c.ConfigFile != "" {
-		opt, err := nativeConfigOption(c.ConfigFile)
-		if err != nil {
-			return nil, err
-		}
-		opts = append(opts, opt)
-	}
-	return opts, nil
+// ServerConfig is one dubbo server's listen settings, bound from
+// ${spring.dubbo.server.<name>}. Addr and Protocol are both required: the
+// starter assumes neither an endpoint nor a wire protocol on the
+// application's behalf.
+type ServerConfig struct {
+	Addr     string `value:"${addr}" expr:"$ != ''"`
+	Protocol string `value:"${protocol}" expr:"$ != ''"`
+
+	// RegisterFunc names the [RegisterFunc] bean that registers this server's
+	// services. Empty means the single RegisterFunc bean in the container — an
+	// error once the application contributes several, then name the one to
+	// use. Naming a bean that does not exist fails construction. One bean may
+	// serve several servers when its function dispatches on the name it is
+	// handed.
+	RegisterFunc string `value:"${register-func:=}"`
 }
 
-// loadNative parses the native dubbogo.yaml at path into a fresh
-// InstanceOptions. It is the single parse path: the instance uses the option
-// built from the same koanf tree, and each server reads its protocol config
-// from the parsed Protocols.
-func loadNative(path string) (*koanf.Koanf, error) {
+// configFile is the parsed native dubbogo.yaml: the koanf tree of the whole
+// file, from which the instance takes its dubbo: block and each server takes
+// its protocol and provider config. The path is kept so every error names the
+// file it came from.
+type configFile struct {
+	path string
+	tree *koanf.Koanf
+}
+
+// loadConfigFile reads and parses the native dubbogo.yaml at path. It is the
+// single parse path: the instance's option and each server's protocol/provider
+// config all come from the same tree.
+func loadConfigFile(path string) (*configFile, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return nil, errutil.Explain(err, "dubbo: read global config %s", path)
 	}
-	k := koanf.New(".")
-	if err := k.Load(rawbytes.Provider(b), yaml.Parser()); err != nil {
+	tree := koanf.New(".")
+	if err := tree.Load(rawbytes.Provider(b), yaml.Parser()); err != nil {
 		return nil, errutil.Explain(err, "dubbo: parse global config %s", path)
 	}
-	return k, nil
+	return &configFile{path: path, tree: tree}, nil
 }
 
-// nativeConfigOption layers the file over the defaults already in dubbo-go's
-// InstanceOptions. It is validated at construction, because the InstanceOption
-// closure cannot return an error.
-func nativeConfigOption(path string) (dubbo.InstanceOption, error) {
-	k, err := loadNative(path)
-	if err != nil {
-		return nil, err
-	}
+// validate enforces the file contract. It must run before dubbo.NewInstance:
+// dubbo-go's init overwrites an omitted application.name with "dubbo.io", after
+// which "not declared" is no longer visible. The decode into a throwaway value
+// is also the only place a malformed file can surface an error — the
+// InstanceOption applied inside NewInstance cannot return one.
+func (f *configFile) validate() error {
 	var probe dubbo.InstanceOptions
-	if err := k.UnmarshalWithConf("dubbo", &probe, koanf.UnmarshalConf{Tag: "yaml"}); err != nil {
-		return nil, errutil.Explain(err, "dubbo: parse global config %s", path)
+	if err := f.decode(&probe); err != nil {
+		return err
 	}
-	return func(o *dubbo.InstanceOptions) {
-		_ = k.UnmarshalWithConf("dubbo", o, koanf.UnmarshalConf{Tag: "yaml"})
-	}, nil
+	if probe.Application == nil || probe.Application.Name == "" {
+		return errutil.Explain(nil, "dubbo: config file %s must declare application.name", f.path)
+	}
+	return nil
 }
 
-// nativeProtocols returns the file's protocols: block. Each server picks the
-// entry matching its kind; the starter has already validated the file through
-// nativeConfigOption, so a parse failure here is impossible.
-func nativeProtocols(path string) (map[string]*global.ProtocolConfig, error) {
-	k, err := loadNative(path)
-	if err != nil {
-		return nil, err
+// decode unmarshals the file's dubbo: block into o. Whatever is already in o is
+// left alone, which is the point: dubbo-go seeds the options with its defaults
+// before applying them, and the file must only override what it declares.
+func (f *configFile) decode(o *dubbo.InstanceOptions) error {
+	if err := f.tree.UnmarshalWithConf("dubbo", o, koanf.UnmarshalConf{Tag: "yaml"}); err != nil {
+		return errutil.Explain(err, "dubbo: parse global config %s", f.path)
 	}
-	var opts dubbo.InstanceOptions
-	if err := k.UnmarshalWithConf("dubbo", &opts, koanf.UnmarshalConf{Tag: "yaml"}); err != nil {
-		return nil, errutil.Explain(err, "dubbo: parse global config %s", path)
-	}
-	return opts.Protocols, nil
-}
-
-// ServerConfig is one dubbo server's listen settings, bound from
-// ${spring.dubbo.server.<name>}. Addr must be explicitly configured; the
-// server does not exist without it.
-type ServerConfig struct {
-	Addr     string `value:"${addr}" expr:"$ != ''"`
-	Protocol string `value:"${protocol:=tri}"`
-
-	// RegisterFunc names the [RegisterFunc] bean that registers this server's
-	// services. Empty means the single RegisterFunc bean in the container —
-	// fine while it is the only one, an error once the application
-	// contributes several (then name the one to use). Naming a bean that does
-	// not exist fails construction. One bean may serve several servers when
-	// its function dispatches on the name it is handed.
-	RegisterFunc string `value:"${register-func:=}"`
+	return nil
 }

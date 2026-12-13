@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	kgrpc "github.com/go-kratos/kratos/v2/transport/grpc"
+	"github.com/go-kratos/kratos/v2"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 	"google.golang.org/grpc"
@@ -75,12 +75,10 @@ var echoService = grpc.ServiceDesc{
 // lands on it.
 func TestServerEcho(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
-	assert.That(t, err).Nil()
-	func(s *kgrpc.Server) error {
-		s.RegisterService(&echoService, echoSvc{})
+	svr, err := NewServer("test", Config{Addr: addr}, noopOptions, func(_ string, s *Server) error {
+		s.GRPC().RegisterService(&echoService, echoSvc{})
 		return nil
-	}(svr.GRPC())
+	})
 	assert.That(t, err).Nil()
 	assert.That(t, svr.app).NotNil()
 
@@ -112,3 +110,6 @@ func TestServerEcho(t *testing.T) {
 	}
 	assert.That(t, err).Nil()
 }
+
+// noopOptions adds nothing to the kratos.App.
+func noopOptions(Config) ([]kratos.Option, error) { return nil, nil }

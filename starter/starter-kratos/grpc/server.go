@@ -2,12 +2,42 @@ package StarterKratosGRPC
 
 import (
 	"context"
+
 	"github.com/go-kratos/kratos/v2"
 	kgrpc "github.com/go-kratos/kratos/v2/transport/grpc"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
+
+// RegisterFunc registers the application's services on this server, after the
+// starter has built the transport server and the kratos.App that serves it, and
+// before it serves. It is the switch that creates the server beans: without one
+// there is nothing to serve, so the starter registers no gs.Server at all.
+//
+// It is called once per ${spring.kratos-grpc.<name>} entry, and name is that
+// entry's name. Which bean an entry uses is explicit config, never a naming
+// convention: the entry's ${register-func} key names it, and an empty key means
+// the single RegisterFunc bean in the container (an error once several are
+// registered). A single bean therefore serves every instance when its function
+// dispatches on the name it is handed:
+//
+//	gs.Provide(func() StarterKratosGRPC.RegisterFunc {
+//		return func(name string, s *StarterKratosGRPC.Server) error {
+//			pb.RegisterGreeterServer(s.GRPC(), &Greeter{})
+//			return nil
+//		}
+//	})
+//
+// The transport server is built from [Config] (address, network, timeout).
+type RegisterFunc func(name string, s *Server) error
+
+// OptionsFunc contributes native kratos.Option values to the kratos.App that
+// serves this instance — the construction seam for things that must be set when
+// the app is built: registries (kratos.Registrar), global middleware, and the
+// like. The starter registers a no-op default; an application bean of the same
+// type replaces it (OnMissingBean). An error stops construction.
+type OptionsFunc func(c Config) ([]kratos.Option, error)
 
 // Server adapts a kratos gRPC server to the Go-Spring server lifecycle: it
 // runs the kratos.App that owns the transport server.
@@ -18,14 +48,32 @@ type Server struct {
 	done chan struct{}
 }
 
-// NewServer wraps an assembled transport server and the kratos.App that
-// serves it in a [Server]. It is how a Driver returns what it built.
-func NewServer(cfg Config, srv *kgrpc.Server, app *kratos.App) *Server {
-	return &Server{addr: cfg.Addr, srv: srv, app: app, done: make(chan struct{})}
+// NewServer builds the transport server and the kratos.App from c — the app
+// carrying only the service name — hands them to the application's
+// [RegisterFunc], and returns the result ready to serve.
+//
+// An error from [RegisterFunc] is a construction error, so a failing
+// registration stops startup instead of surfacing on the first request.
+func NewServer(name string, c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
+	extra, err := opt(c)
+	if err != nil {
+		return nil, errutil.Explain(err, "kratos grpc: build app options")
+	}
+	srv := kgrpc.NewServer(c.ServerOptions()...)
+	appOpts := append([]kratos.Option{kratos.Name(c.Name), kratos.Server(srv)}, extra...)
+	app := kratos.New(appOpts...)
+	s := &Server{addr: c.Addr, srv: srv, app: app, done: make(chan struct{})}
+	if err := r(name, s); err != nil {
+		return nil, errutil.Explain(err, "kratos grpc: register services on server %q", name)
+	}
+	log.Debug(context.Background(), log.TagAppDef, "create kratos gRPC server success", func() []log.Field {
+		return []log.Field{log.String("name", name), log.String("addr", c.Addr)}
+	})
+	return s, nil
 }
 
-// GRPC returns the native transport server, for a Driver that registers its
-// services on the standard assembly.
+// GRPC returns the native transport server, for registering services inside a
+// [RegisterFunc].
 func (s *Server) GRPC() *kgrpc.Server { return s.srv }
 
 // Run starts the kratos.App once Go-Spring signals readiness. app.Run blocks

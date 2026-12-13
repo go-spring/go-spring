@@ -2,71 +2,79 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-grpc-server` 把每个 `${spring.grpc.<name>}` 条目变成一个 gRPC server bean，并导出为 `gs.Server`。
-starter 不注册任何服务、不装任何拦截器或中间件：整个装配归 `Driver`。内置的 `DefaultDriver` 是标准装配
-（按条目配置构建的裸 `grpc.Server`）；应用需要注册服务或加原生 option 时，提供自己的 `Driver` bean。
+`starter-grpc-server` 把每个 `${spring.grpc.<name>}` 条目变成一个导出的 `gs.Server` 的 gRPC server
+bean。starter 拥有 server 生命周期(监听、大小、keepalive、TLS)并构建 `*grpc.Server`;应用提供一个
+`RegisterFunc` bean 注册服务,以及一个可选的 `OptionsFunc` bean 提供只能在构造期存在的选项
+(拦截器等)。
 
 ```go
-import StarterGRPCServer "starter-grpc-server"
-
-type apiDriver struct{}
-
-func (apiDriver) CreateServer(_ context.Context, _ string, c StarterGRPCServer.Config) (*StarterGRPCServer.Server, error) {
-	opts, err := c.ServerOptions()
-	if err != nil {
-		return nil, err
-	}
-	svr := grpc.NewServer(append(opts, grpc.ChainUnaryInterceptor(loggingInterceptor))...)
-	proto.RegisterEchoServiceServer(svr, &EchoService{})
-	return StarterGRPCServer.NewServer(c.Addr, svr), nil
-}
+import StarterGRPCServer "go-spring.org/starter-grpc-server"
 
 func init() {
-	gs.Provide(func() StarterGRPCServer.Driver { return apiDriver{} }).Name("grpcApiDriver")
+	gs.Provide(func(svc *EchoService) StarterGRPCServer.RegisterFunc {
+		return func(name string, s *StarterGRPCServer.Server) error {
+			proto.RegisterEchoServiceServer(s.GRPC(), svc)
+			return nil
+		}
+	})
 }
 ```
 
 ```properties
 spring.grpc.api.addr=:9494
-spring.grpc.api.driver=grpcApiDriver
 ```
+
+一个 `RegisterFunc` bean 可服务所有实例;各实例行为不同时按传入的 `name` 派发。没有 `RegisterFunc`
+bean 就不会创建 server。
 
 ## 配置
 
-按实例，前缀 `spring.grpc.<name>`：
+每个实例,位于 `spring.grpc.<name>` 下:
 
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
-| `spring.grpc.<name>.driver` | — | 装配该实例的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean |
-| `spring.grpc.<name>.driver` | — | 装配该实例的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean |
-| `spring.grpc.<name>.addr` | —（必填） | 监听地址；不配置则 server 不启动 |
-| `spring.grpc.<name>.connection-timeout` | `0` | 连接超时（`0` 保持 gRPC 默认） |
-| `spring.grpc.<name>.max-recv-msg-size` | `0` | 入站消息大小上限（字节，`0` 保持 gRPC 默认） |
-| `spring.grpc.<name>.max-send-msg-size` | `0` | 出站消息大小上限（字节，`0` 保持 gRPC 默认） |
-| `spring.grpc.<name>.max-concurrent-streams` | `0` | 每连接最大并发流（`0` 保持 gRPC 默认） |
-| `spring.grpc.<name>.keepalive.time` | `0` | keepalive ping 间隔 |
-| `spring.grpc.<name>.keepalive.timeout` | `0` | keepalive ping 超时 |
-| `spring.grpc.<name>.keepalive.max-connection-idle` | `0` | 连接空闲多久后关闭 |
-| `spring.grpc.<name>.keepalive.max-connection-age` | `0` | 连接最大存活时间 |
-| `spring.grpc.<name>.tls.enabled` | `false` | 是否以 TLS 提供服务 |
-| `spring.grpc.<name>.tls.cert-file` | | 服务端证书 |
-| `spring.grpc.<name>.tls.key-file` | | 服务端私钥 |
-| `spring.grpc.<name>.tls.ca-file` | | 信任的客户端 CA；设置后要求客户端证书（mTLS） |
+| `register-func` | — | 给本实例注册服务的 `RegisterFunc` bean 名。空表示容器里唯一的那个 `RegisterFunc` bean——只在它唯一时成立;出现多个时空键是歧义错误,需指名 |
+| `addr` | — (必填) | 监听地址;不配置就没有实例 |
+| `connection-timeout` | `0` | 连接超时(`0` 保持 gRPC 默认) |
+| `max-recv-msg-size` | `0` | 入站消息大小上限(字节,`0` 保持 gRPC 默认) |
+| `max-send-msg-size` | `0` | 出站消息大小上限(字节,`0` 保持 gRPC 默认) |
+| `max-concurrent-streams` | `0` | 每连接最大并发流(`0` 保持 gRPC 默认) |
+| `keepalive.time` | `0` | keepalive ping 间隔 |
+| `keepalive.timeout` | `0` | keepalive ping 超时 |
+| `keepalive.max-connection-idle` | `0` | 连接空闲多久后关闭 |
+| `keepalive.max-connection-age` | `0` | 连接最大存活时间 |
+| `tls.enabled` | `false` | 是否以 TLS 提供服务 |
+| `tls.cert-file` | | 服务端证书 |
+| `tls.key-file` | | 服务端私钥 |
+| `tls.ca-file` | | 信任的客户端 CA;设置后要求客户端证书(mTLS) |
 
-## 定制 Driver
+## 注册服务
 
-- **追加**：嵌入 `DefaultDriver`（或调用 `DefaultDriver.CreateServer`），再在 `Server.GRPC()` 上注册服务、安装拦截器。
-- **替换**：调用 `Config.ServerOptions` 取传输层 option，追加自己的，构建 `grpc.Server` 后通过 `StarterGRPCServer.NewServer(addr, server)` 返回。
+`RegisterFunc` 拿到活的 `*Server`,在 `Server.GRPC()` 上注册服务。`Config` 派生的传输层选项
+(大小、keepalive、TLS)已应用到那个 `*grpc.Server` 上,由 starter 拥有。
 
-## 定制 Driver
+### 构造期选项
 
-- **追加**：嵌入 `DefaultDriver`（或调用 `DefaultDriver.CreateServer`），再在 `Server.GRPC()` 上注册服务、安装拦截器。
-- **替换**：调用 `Config.ServerOptions` 取传输层 option，追加自己的，构建 `grpc.Server` 后通过 `StarterGRPCServer.NewServer(addr, server)` 返回。
+拦截器以及其他必须在 server 构建时生效的 `grpc.ServerOption` 归 `OptionsFunc`,不属于
+`RegisterFunc`。starter 注册一个空操作的默认实现;同类型的应用 bean 会替换它(`OnMissingBean`)。
+返回的选项追加在 `Config` 派生的选项之后:
+
+```go
+gs.Provide(func() StarterGRPCServer.OptionsFunc {
+	return func(c StarterGRPCServer.Config) ([]grpc.ServerOption, error) {
+		return []grpc.ServerOption{grpc.ChainUnaryInterceptor(loggingInterceptor)}, nil
+	}
+})
+```
+
+`OptionsFunc` 返回错误会中断构造。
 
 ## 生命周期
 
-TLS 配置错误在构造期失败。`Run` 立即绑定监听器（端口冲突在启动期就失败），收到就绪信号后开始服务；`Stop` 用 `grpc.Server.GracefulStop` 排空在途 RPC。
+TLS 配置错误在构造期失败。`Run` 立即绑定监听器(端口冲突在启动期失败),在就绪信号之后才 serve;
+`Stop` 用 `grpc.Server.GracefulStop` 排空在途 RPC。
 
-## 哪些东西归应用
+## 归应用负责的部分
 
-恢复、链路追踪、指标、访问日志、`grpc_health_v1` 服务、参数校验、治理（限流、放火）和压测标识都不内置。需要的话在自己的 Driver 里加。
+恢复、链路追踪、指标、访问日志、`grpc_health_v1` 服务、参数校验、治理(限流、放火)和压测标识
+都不内建。服务在 `RegisterFunc` 里注册;拦截器等构造期选项在 `OptionsFunc` 里安装。

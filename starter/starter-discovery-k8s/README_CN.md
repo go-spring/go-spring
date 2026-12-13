@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **支持级别：Tier 2** —— 使用 fake clientset 单测；无集群时示例显式 skip。见[控制面支持矩阵](../SUPPORT_CN.md)。
+
+
 `starter-discovery-k8s` 为 Go-Spring 提供 **Kubernetes 原生的客户端服务发现**。在
 集群内，平台已经把每个 Pod 注册在 Service 之后，因此应用应当直接借助这套平台能力发
 现对端，而不必再额外架一套外部注册中心（Nacos/Consul）造成能力重复。

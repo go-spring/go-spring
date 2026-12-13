@@ -9,6 +9,10 @@ cd "$ROOT" || { echo "无法进入 $ROOT"; exit 1; }
 USE_FILE="temp/_use_paths.txt"
 FAIL_LOG="temp/_build_fail.txt"
 OK_LOG="temp/_build_ok.txt"
+# Build into a scratch dir: `go build ./...` at a module root otherwise drops a
+# binary next to main.go, which would then need per-file .gitignore entries.
+BIN_DIR="temp/_build_bin"
+mkdir -p "$BIN_DIR"
 
 # 1) 从 go.work 提取有效 use 路径（磁盘上真实存在的目录）
 python3 -c "
@@ -32,7 +36,7 @@ echo "------------------------------------------------"
 
 while IFS= read -r d; do
   i=$((i+1))
-  err=$(cd "$d" && go build ./... 2>&1)
+  err=$(cd "$d" && go build -o "$ROOT/$BIN_DIR/" ./... 2>&1)
   if [ -z "$err" ] || [ $? -eq 0 ]; then
     ok=$((ok+1))
     echo "$d" >> "$OK_LOG"

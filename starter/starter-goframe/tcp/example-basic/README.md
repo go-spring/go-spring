@@ -1,15 +1,18 @@
 # starter-goframe/tcp Example
 
-One goframe raw-TCP instance. It is assembled by the `Driver` bean its
-`spring.goframe-tcp.api.driver` key names; the starter itself binds no handler.
+One goframe raw-TCP instance served by a single `RegisterFunc` bean. The bean receives the
+instance name and binds the example's line handler on `Server.TCP()`, the raw `*gtcp.Server`;
+the starter owns the listener and lifecycle. A single `RegisterFunc` bean serves the only
+instance, so the entry needs no `register-func` key.
 
 ## Features
 
-- **Custom Driver**: `apiDriver` embeds `DefaultDriver` and binds a line handler on `Server.TCP()`
+- **`RegisterFunc`**: the bean binds a line handler on `Server.TCP()` via `SetHandler`
 - **Bidirectional echo**: two lines written in one call come back in order on the same connection
 - **Business error path**: the reserved line `fail` answers `ERROR: refused`
 - **Graceful shutdown**: after `gs.RunSmoke` returns, the example dials the port and fails unless it
   is closed
+- **No bean, no server**: without a `RegisterFunc` bean the starter creates no server
 
 ## Manual Testing
 

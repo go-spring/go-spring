@@ -50,8 +50,8 @@ otel.SetTracerProvider(tp)
 `"Name": "/hello"` and `"SpanKind": 2` (server), which `check.sh` also greps from the process
 stdout.
 
-**4. The starter adds nothing here.** Both seams are native ghttp/gmetric/OTel. The Driver only
-mounts `/hello` and `/metrics`; no starter hook, no wrapper.
+**4. The starter adds nothing here.** Both seams are native ghttp/gmetric/OTel. The single
+`RegisterFunc` only mounts `/hello` and `/metrics`; no starter hook, no wrapper.
 
 ## Manual Testing
 

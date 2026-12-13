@@ -14,33 +14,24 @@
  * limitations under the License.
  */
 
-// Package StarterKratosHTTP registers kratos HTTP servers as Go-Spring starter beans. Each
-// "${spring.kratos-http.<name>}" entry becomes one [Server] bean exported as a
-// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
+// Package StarterKratosHTTP registers kratos HTTP servers as Go-Spring starter
+// beans. Each "${spring.kratos-http.<name>}" entry becomes one [Server] bean
+// exported as a gs.Server. The starter builds the transport server and the
+// kratos.App that serves it from [Config]; the application supplies a
+// [RegisterFunc] bean that mounts its routes:
 //
-// The starter mounts no route and registers no service: assembly is the
-// Driver's job. The bundled [DefaultDriver] is the standard assembly — a bare transport server built from [Config.ServerOptions], served by a kratos.App carrying only the service name —
-// and an application customizes it by providing its own Driver bean:
-//
-//	type apiDriver struct {
-//		StarterKratosHTTP.DefaultDriver
-//	}
-//
-//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterKratosHTTP.Config) (*StarterKratosHTTP.Server, error) {
-//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-//		if err != nil {
-//			return nil, err
+//	gs.Provide(func() StarterKratosHTTP.RegisterFunc {
+//		return func(name string, s *StarterKratosHTTP.Server) error {
+//			s.HTTP().Handle("/ping", http.MethodGet, ping)
+//			return nil
 //		}
-//		pb.RegisterGreeterHTTPServer(svr.HTTP(), &Greeter{})
-//		return svr, nil
-//	}
+//	})
 //
-//	func init() {
-//		gs.Provide(func() StarterKratosHTTP.Driver { return apiDriver{} }).Name("apiDriver")
-//	}
+// Without a RegisterFunc bean the starter creates no server. When several
+// RegisterFunc beans coexist, each entry names the one it uses via its
+// ${register-func} key; an empty key is fine only while a single bean exists.
 //
-// with spring.kratos-http.<name>.driver=<bean-name> selecting it for that instance.
-//
-// Do not add middleware or policy here: recovery, tracing, metrics, access
-// logs, health and governance belong to the application that means them.
+// kratos app options beyond the service name have no code seam yet. Do not add
+// middleware or policy here: recovery, tracing, metrics, access logs, health and
+// governance belong to the application's RegisterFunc, which means them.
 package StarterKratosHTTP

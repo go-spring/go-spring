@@ -1,0 +1,1 @@
+{"configVersion":"v3.1","scope":"service","key":"com.example.EchoService","force":true,"enabled":true,"runtime":true,"conditions":[{"from":{"match":"method=Blocked"},"to":[{"match":"host!=127.0.0.1","weight":100}]}]}

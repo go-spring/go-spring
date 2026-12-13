@@ -28,32 +28,57 @@ import (
 	"go-spring.org/stdlib/testing/assert"
 )
 
-// applyOptions seeds the options the way dubbo.NewInstance does and applies
-// opts, so tests can inspect the result without creating an Instance.
-func applyOptions(t *testing.T, opts ...dubbo.InstanceOption) *dubbo.InstanceOptions {
+// applyOption seeds the options the way dubbo.NewInstance does and applies opt,
+// so tests can inspect the result without creating an Instance.
+func applyOption(t *testing.T, opt dubbo.InstanceOption) *dubbo.InstanceOptions {
 	t.Helper()
 	o := &dubbo.InstanceOptions{
 		Application: global.DefaultApplicationConfig(),
 		Protocols:   make(map[string]*global.ProtocolConfig),
 	}
-	for _, opt := range opts {
-		opt(o)
-	}
+	opt(o)
 	return o
 }
 
-// TestGlobalConfigDefaults: the whole global block is optional, so an empty
-// storage must still bind a usable config. This is the contract that lets a
-// process configure servers only.
-func TestGlobalConfigDefaults(t *testing.T) {
+// nativeOptions parses the file into dubbo-go's InstanceOptions without
+// validating it, the way a server sees it: protocols, to pick the entry
+// matching its kind, and provider, because Instance.NewServer does not pass
+// the instance's provider config to the server it builds.
+func nativeOptions(t *testing.T, path string) *dubbo.InstanceOptions {
+	t.Helper()
+	n, err := loadConfigFile(path)
+	assert.That(t, err).Nil()
+	var opts dubbo.InstanceOptions
+	assert.That(t, n.decode(&opts)).Nil()
+	return &opts
+}
+
+// TestGlobalConfigRequired: there is no default config file, so an empty block
+// is a wiring error.
+func TestGlobalConfigRequired(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{}))
 	var c GlobalConfig
+	assert.Error(t, conf.Bind(p, &c)).Matches("config-file")
+}
+
+// TestGlobalConfigEmptyFile: an empty value is not a config file either; the
+// binding rejects it, so construction never sees "".
+func TestGlobalConfigEmptyFile(t *testing.T) {
+	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		"config-file": "",
+	}))
+	var c GlobalConfig
+	assert.Error(t, conf.Bind(p, &c)).Matches("ConfigFile")
+}
+
+// TestGlobalConfigBound binds the required key.
+func TestGlobalConfigBound(t *testing.T) {
+	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		"config-file": "conf/dubbogo.yaml",
+	}))
+	var c GlobalConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.Name).Equal("go-spring")
-	assert.String(t, c.ConfigFile).Equal("")
-	opts, err := c.InstanceOptions()
-	assert.That(t, err).Nil()
-	assert.Number(t, len(opts)).Equal(1)
+	assert.String(t, c.ConfigFile).Equal("conf/dubbogo.yaml")
 }
 
 // TestGlobalConfigNativeFile: the native dubbogo.yaml is layered over the
@@ -75,48 +100,63 @@ func TestGlobalConfigNativeFile(t *testing.T) {
 `
 	assert.That(t, os.WriteFile(path, []byte(body), 0o600)).Nil()
 
-	c := GlobalConfig{Name: "from-spring", ConfigFile: path}
-	opts, err := c.InstanceOptions()
+	file, err := loadConfigFile(path)
 	assert.That(t, err).Nil()
-	o := applyOptions(t, opts...)
+	o := applyOption(t, func(o *dubbo.InstanceOptions) { _ = file.decode(o) })
 	assert.String(t, o.Application.Name).Equal("from-file")
 	assert.Number(t, len(o.Protocols)).Equal(1)
 	assert.That(t, o.Metrics != nil && o.Metrics.Enable != nil && *o.Metrics.Enable).Equal(true)
 }
 
+// TestGlobalConfigNativeFileNoName: dubbo-go would default the application name
+// to "dubbo.io"; the starter rejects the file instead of accepting an identity
+// the application never declared.
+func TestGlobalConfigNativeFileNoName(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dubbogo.yaml")
+	body := `dubbo:
+  protocols:
+    tri:
+      name: tri
+`
+	assert.That(t, os.WriteFile(path, []byte(body), 0o600)).Nil()
+	_, err := newInstanceBundle(GlobalConfig{ConfigFile: path})
+	assert.Error(t, err).Matches("application.name")
+}
+
 // TestGlobalConfigNativeFileMissing: a missing or malformed file fails at
 // construction, naming the path.
 func TestGlobalConfigNativeFileMissing(t *testing.T) {
-	c := GlobalConfig{ConfigFile: filepath.Join(t.TempDir(), "nope.yaml")}
-	_, err := c.InstanceOptions()
+	_, err := newInstanceBundle(GlobalConfig{ConfigFile: filepath.Join(t.TempDir(), "nope.yaml")})
 	assert.Error(t, err).Matches("nope.yaml")
 
 	bad := filepath.Join(t.TempDir(), "bad.yaml")
 	assert.That(t, os.WriteFile(bad, []byte("dubbo: [unclosed"), 0o600)).Nil()
-	_, err = GlobalConfig{ConfigFile: bad}.InstanceOptions()
+	_, err = newInstanceBundle(GlobalConfig{ConfigFile: bad})
 	assert.Error(t, err).Matches("bad.yaml")
 }
 
-// TestGlobalConfigOverride binds the documented key.
-func TestGlobalConfigOverride(t *testing.T) {
+// TestServerConfigBound: addr and protocol are both required and bind as given;
+// register-func stays optional.
+func TestServerConfigBound(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
-		"name": "greeter",
-	}))
-	var c GlobalConfig
-	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.Name).Equal("greeter")
-}
-
-// TestServerConfigDefaults pins the "only addr is required" contract.
-func TestServerConfigDefaults(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
-		"addr": "127.0.0.1:20000",
+		"addr":     "127.0.0.1:20000",
+		"protocol": "dubbo",
 	}))
 	var c ServerConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
 	assert.String(t, c.Addr).Equal("127.0.0.1:20000")
-	assert.String(t, c.Protocol).Equal("tri")
+	assert.String(t, c.Protocol).Equal("dubbo")
 	assert.String(t, c.RegisterFunc).Equal("")
+}
+
+// TestServerConfigProtocolRequired: no default protocol — the entry states the
+// wire protocol explicitly.
+func TestServerConfigProtocolRequired(t *testing.T) {
+	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		"addr": "127.0.0.1:20000",
+	}))
+	var c ServerConfig
+	assert.Error(t, conf.Bind(p, &c)).Matches("protocol")
 }
 
 // TestServerConfigRegisterFuncOverride binds the per-server register-func
@@ -124,6 +164,7 @@ func TestServerConfigDefaults(t *testing.T) {
 func TestServerConfigRegisterFuncOverride(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
 		"addr":          "127.0.0.1:20000",
+		"protocol":      "tri",
 		"register-func": "apiRegister",
 	}))
 	var c ServerConfig
@@ -143,9 +184,53 @@ func TestServerConfigAddrRequired(t *testing.T) {
 // protocol config is built, so a bad address stops construction.
 func TestServerProtocolAddrRejected(t *testing.T) {
 	for _, addr := range []string{"", "127.0.0.1", "127.0.0.1:0", "127.0.0.1:70000", "127.0.0.1:http"} {
-		_, err := serverProtocol("api", ServerConfig{Addr: addr}, GlobalConfig{})
+		_, err := serverProtocol(ServerConfig{Addr: addr}, nil)
 		assert.Error(t, err).Matches("addr")
 	}
+}
+
+// TestServerProtocolDefaults: without an entry of this kind — no protocols
+// table at all, or one declaring another kind — the server starts from
+// dubbo-go's defaults, with the entry still supplying endpoint and id.
+func TestServerProtocolDefaults(t *testing.T) {
+	for name, opts := range map[string]*dubbo.InstanceOptions{
+		"nil options": nil,
+		"other kind": {Protocols: map[string]*global.ProtocolConfig{
+			"dubbo": {Name: "dubbo", Port: "20880"},
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			proto, err := serverProtocol(ServerConfig{Addr: "127.0.0.1:20000", Protocol: "tri"}, opts)
+			assert.That(t, err).Nil()
+			assert.String(t, proto.Name).Equal("tri")
+			assert.String(t, proto.Ip).Equal("127.0.0.1")
+			assert.String(t, proto.Port).Equal("20000")
+			assert.That(t, proto.TripleConfig != nil).Equal(true)
+		})
+	}
+}
+
+// TestServerProtocolKeyWins: when the protocols map has the entry whose key is
+// the kind, it wins over another entry that merely names the same kind, so a
+// precise key match is never reported as ambiguous.
+func TestServerProtocolKeyWins(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dubbogo.yaml")
+	body := `dubbo:
+  protocols:
+    tri:
+      name: tri
+      triple:
+        max-server-recv-msg-size: 1KiB
+    alias:
+      name: tri
+      triple:
+        max-server-recv-msg-size: 2KiB
+`
+	assert.That(t, os.WriteFile(path, []byte(body), 0o600)).Nil()
+	opts := nativeOptions(t, path)
+	proto, err := serverProtocol(ServerConfig{Addr: "127.0.0.1:20000", Protocol: "tri"}, opts)
+	assert.That(t, err).Nil()
+	assert.That(t, proto.TripleConfig != nil && proto.TripleConfig.MaxServerRecvMsgSize == "1KiB").Equal(true)
 }
 
 // TestServerProtocolFromNativeFile: the file's protocols entry tunes the
@@ -160,7 +245,8 @@ func TestServerProtocolFromNativeFile(t *testing.T) {
         max-server-recv-msg-size: 4KiB
 `
 	assert.That(t, os.WriteFile(path, []byte(body), 0o600)).Nil()
-	proto, err := serverProtocol("api", ServerConfig{Addr: "127.0.0.1:20000", Protocol: "tri"}, GlobalConfig{ConfigFile: path})
+	opts := nativeOptions(t, path)
+	proto, err := serverProtocol(ServerConfig{Addr: "127.0.0.1:20000", Protocol: "tri"}, opts)
 	assert.That(t, err).Nil()
 	assert.String(t, proto.Name).Equal("tri")
 	assert.String(t, proto.Ip).Equal("127.0.0.1")
@@ -180,6 +266,7 @@ func TestServerProtocolAmbiguousKind(t *testing.T) {
       name: tri
 `
 	assert.That(t, os.WriteFile(path, []byte(body), 0o600)).Nil()
-	_, err := serverProtocol("api", ServerConfig{Addr: "127.0.0.1:20000"}, GlobalConfig{ConfigFile: path})
+	opts := nativeOptions(t, path)
+	_, err := serverProtocol(ServerConfig{Addr: "127.0.0.1:20000", Protocol: "tri"}, opts)
 	assert.Error(t, err).Matches("more than one")
 }

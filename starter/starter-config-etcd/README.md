@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **Support level: Tier 1** — Verified against etcd 3.5 by the real-backend smoke suite. See the [control-plane support matrix](../SUPPORT.md).
+
+
 `starter-config-etcd` integrates [etcd](https://etcd.io/) as a **remote
 configuration center** for Go-Spring, built on go.etcd.io/etcd/client/v3.
 Blank-importing it registers an `etcd` config provider that pulls application

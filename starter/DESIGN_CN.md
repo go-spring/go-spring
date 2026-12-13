@@ -57,29 +57,30 @@ starter 是**集成模块**:只负责把某一个第三方服务或框架接入 
 RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络监听器,通过导出
 `gs.Server` bean 接入 Go-Spring 服务生命周期。
 
-所有 web / RPC 框架的 server 都是例外(2026-12-08):`gin`、`echo`、`hertz`、`dubbo`、`kitex`、
-`go-zero/{rest,zrpc}`、`trpc`、`goframe/{grpc,http,tcp,ws}`、`kratos/{grpc,http,ws}`、
-`grpc-server`、`thrift` 都是 component 形态(§1)的 server **库**——没有 `init()`、没有 bean、
-没有中间件、没有注册中心接线。`NewServer(cfg, register, 原生 option...)` 用 `addr` 加该框架的
-传输层参数(超时、TLS、协议)构造一个 `gs.Server`;应用自己导出它
-(`gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.<x>.server}"))).
-.As[gs.Server]().Condition(gs.OnProperty("spring.<x>.server.addr"))`),
-并在 register 里拥有整个引擎——恢复、追踪、请求 ID、CORS、健康路由、治理都归应用。
-下面关于引擎配置、`Health`、`Enabled` 的条目对它们不适用。注册中心、tracing、metrics、recovery 都归应用,用各框架自己的 option 加。别再往这些库里长中间件或策略。
+所有 web / RPC 框架 server 使用注册函数接缝(2026-12-12):`gin`、`echo`、`hertz`、`thrift`、
+`grpc-server`、`dubbo`、`kitex`、`go-zero/{rest,zrpc}`、`trpc`、`goframe/{grpc,http,tcp,ws}`、
+`kratos/{grpc,http,ws}` 都是多实例 starter——每个 `spring.<框架>.<name>` 条目一个 `gs.Server` bean,
+唯一下面注明的单实例 RPC 族除外。starter 攥着 server 生命周期(监听、就绪信号、优雅关闭),
+从 `Config` 构造原生 server。应用提供一个 `RegisterFunc` bean(`func(name string, s *Server) error`),
+在 starter 递来的原生对象上挂自己的路由/服务;条目的 `${register-func}` 键指名该实例用哪个 bean,
+空键表示容器里唯一的那个 RegisterFunc bean。没有 RegisterFunc bean 就不建 server:
+`gs.Module(gs.OnProperty("spring.<框架>"), ...)` + `conf.BindEach` + `.Condition(gs.OnBean[RegisterFunc]())`。
+`dubbo` 是例外(2026-12-13):配置了 server 却没有 RegisterFunc bean 时启动失败而不是跳过,
+因此它的 server bean 不带 `Condition`。
 
-`gin`、`echo`、`hertz` 已于 2026-12-09 改走多实例 Driver 模型(§2.2):每个
-`spring.<框架>.<name>` 条目是一个 `gs.Server` bean,由其 `driver` 键指定的 `Driver` bean 装配
-(`spring.<框架>.<name>.driver`)。starter 仍不挂路由和中间件——归 Driver——三者之间也没有共享抽象:
-一个 starter、一个键族、一个 Driver。
+当框架有必须在**建 server 时**设定的选项(gRPC/kitex/go-zero 的 interceptor、kratos 的 registrar 等 app option)时,
+第二道缝 `OptionsFunc` 负责贡献它们;starter 注册一个 no-op 默认,应用 bean 替换它(`OnMissingBean`)。
+两道缝分工清晰:`RegisterFunc` 挂能活在对象上的东西,`OptionsFunc` 贡献只在构造期存在的东西。
 
-单协议的 RPC server 同日跟进:`grpc-server`、`thrift`、`trpc`、`kitex`、`dubbo` 也是多实例 Driver starter
-(`spring.<框架>.<name>`),原来的 `ServiceRegister` 由 Driver 取代。多协议的(`go-zero/{rest,zrpc}`、`goframe/*`、
-`kratos/*`)也已于同日跟进,每个协议一个扁平键族:`spring.go-zero-rest.<name>`、`spring.go-zero-zrpc.<name>`、
-`spring.goframe-{grpc,http,tcp,ws}.<name>`、`spring.kratos-{grpc,http,ws}.<name>`。子包只共用一个模块,
-其余各自独立:每个子包声明自己的组件(如 `kratos-ws`,同时也是它的 Kind)和自己的 Driver,与 `gin` 同形。
-至此没有框架 server 纯库了:全部是多实例 Driver starter。
+`Driver` 接口专门留给**出向** client(§2.2):可插拔、可替换的后端实现,由容器持有并按名字选。
+入向保留函数缝,出向保留 Driver。
 
-- **端口必须由用户显式配置，不设默认值。** addr 字段 tag 写作 `value:"${addr}"` 不带 `:=` 默认值。端口配置本身即为 server bean 的启动条件：仅在 `OnProperty` 检测到地址已配置时才创建 bean（`Condition(gs.OnProperty("spring.<x>.server.addr"))`）。pprof server 除外，使用统一默认端口 `:6060`。
+多协议框架的子包只共用一个模块,其余各自独立:每个协议一个扁平键族(`spring.go-zero-rest.<name>`、
+`spring.go-zero-zrpc.<name>`、`spring.goframe-{grpc,http,tcp,ws}.<name>`、`spring.kratos-{grpc,http,ws}.<name>`),
+各自声明组件、Config、RegisterFunc。单实例 RPC 族(`kitex`、`trpc`、`go-zero/{rest,zrpc}`)
+按「RPC 单实例契约」保留各自的扁平单实例前缀。
+
+- **端口必须由用户显式配置，不设默认值。** addr 字段 tag 写作 `value:"${addr}"` 并使用 `expr:"$ != ''"`，条目不写 addr 就在配置绑定期报错。module 按族存在性激活（`gs.OnProperty("spring.<框架>")`），每个 server bean 再由 `.Condition(gs.OnBean[RegisterFunc]())` 收口。pprof server 除外，使用统一默认端口 `:6060`。
   同一进程内的两个 server starter 不得共用端口，由应用分配互不冲突的地址。Contributor 类（§2.3）刻意**不**开端口 —— 它们挂载到应用已运行的 server 上。
 - **提前监听,就绪信号后再 serve。** `Run(ctx, sig)` 先立即绑定监听器,让端口冲突在
   启动期就暴露,再阻塞在 `<-sig.TriggerAndWait()` 之后才 `Serve`。这样保证端口在
@@ -88,7 +89,10 @@ RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络�
 - **应用持有路由,starter 持有 server。** 应用提供一个注册函数 bean
   (`RouterRegister`、`ServiceRegister`、`HandlerRegister`……);starter 负责创建并
   配置引擎与传输层。注册函数就是接缝。
-- **不再使用 `gs.Module` 包装。** server bean 注册直接写在 `init()` 中用 `gs.Provide(...)` 调用。端口配置本身即为启动条件，不再需要 `enabled` 开关或 `OnBean[ServiceRegister]` 条件。
+- **RegisterFunc bean 就是开关。** server bean 注册在 `gs.Module(gs.OnProperty("spring.<框架>"))` +
+  `conf.BindEach` 下运行,并由 `.Condition(gs.OnBean[RegisterFunc]())` 收口:没有 RegisterFunc bean 就没有 server。
+  `dubbo` 是例外(2026-12-13):配置了 server 却没有 RegisterFunc bean 时启动失败。
+  端口配置不再需要单独的开关;条目的 addr 仍用 `expr:"$ != ''"` 在绑定期报错。
 - **非监听型的长驻单元仍然是 `gs.Server`。** 消息消费者、回调 server、轮询器只要与进程同寿，就注册为
   `gs.Server`，让它的 `Stop` 在关闭时执行——绝不用 `gs.Runner`（其 `Run` 必须快速返回）。当被封装的
   库自身的 `Run` 会安装信号处理器时，改用它的 `Start` 并在 ctx 上等待，这样它就不会和 Go-Spring
@@ -385,6 +389,7 @@ RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络�
   (如 `"mongo:" + name`)。通用规则:凡 `.As[共享接口]()` 的 bean,其 Name 必须跨 starter 唯一,
   最轻做法是模块前缀。
 - **dubbo 不再有配置模型(2026-12-08)。** `starter-dubbo` 是纯 server 库:`Config{addr, name, protocol}`;注册中心、consumer 引用等全部是应用传给 `NewServer` 或自己 client 的 dubbo-go 原生 option。原先的 `*Instance` 配置树、`RegisterService` / `RegisterReference` helper 与 consumer 封装均已删除。
+- **dubbo 恢复配置模型(2026-12-13),取代上一条。** `starter-dubbo` 重新持有一个进程级 instance:`spring.dubbo.global.config-file` 指向原生 `dubbogo.yaml`,其 `dubbo:` 块直接反序列化进 dubbo-go 的 `InstanceOptions`——文件是应用身份与 RPC 级配置的唯一持有者;每个 `spring.dubbo.server.<name>` 条目(`addr`、`protocol` 必填)贡献一个以条目命名的 `gs.Server` bean。`RegisterFunc` bean 由 `register-func` 选择,配置了 server 就必需,负责在原生 server 上注册服务;starter 同时提供进程级 `*client.Client` 供 typed reference 使用。没有 `driver` 键,也没有 per-server 原生 option 钩子。
 - **不开监听器。** WebSocket starter 贡献一个 `*websocket.Upgrader` /
   `*websocket.AcceptOptions`;应用在已有的 HTTP server 上升级连接。这正是 WebSocket
   独立于 server 形态的原因。
@@ -480,6 +485,24 @@ RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络�
   `spring.messaging.<name>.backend=kafka|nats|rabbitmq|rocketmq|pulsar|mqtt`。
   starter 用 `conf.BindByBackend` 只认领自己的条目，因此多个实现同时导入也是安全的，
   配置 key 本身就是技术选型的显式声明。
+- **能力各自选型，不存在平台 profile。** 一个平台（Nacos、Polaris、Consul、etcd、
+  Kubernetes……）不是一个配置单位。配置 provider、注册/发现后端、治理规则源是三张
+  独立的能力表，同一个应用可以分别指向不同平台（`spring.config.import=nacos:...`、
+  `spring.discovery.<name>.backend=consul`、
+  `spring.governance.source.backend=etcd`）。不要新增 `platform=<name>` 开关
+  （或等价的 profile）把选择变成原子的：各平台能力并不对称（Apollo 只有配置、
+  Kubernetes 没有注册写侧、Istio 没有配置中心），这种 profile 要么在说谎，要么
+  不断堆积平台特例。公司基线聚合 starter（§2.6）可以跨能力提供默认，但每个能力
+  仍走自己的表/前缀、且可被逐能力覆盖——不能退化成原子平台选择。
+- **平台只是 config / registry / 规则文档存储，不是 L7 治理翻译器。** 平台只做它
+  拥有的部分：配置、服务注册/发现、以及存放框架自己的治理规则文档。不要把平台的
+  L7 策略模型（Polaris 的路由/限流/熔断规则、Sentinel 流控规则、Istio/mesh 路由
+  策略）翻译成 Go-Spring 规则：前者治理的是平台或代理层的服务间流量，后者治理的是
+  进程内客户端发出的调用（Redis、MySQL、HTTP/gRPC client、消息）。互相翻译会产生
+  双重治理，并丢掉无法映射的语义。有 sidecar/mesh 时，下文的 mesh 规则已把发现/
+  负载均衡交给它——L7 也留在那里。框架原生的集成（RPC 框架里的 Polaris SDK、
+  Sentinel 自己的 starter）留在该框架或应用侧，不在 `cloud/governance` 里变成
+  翻译层。
 - **框架读的键一律在 `spring.` 下 —— 只有一个登记豁免。** 由 starter、`cloud/` 包或
   gs 核心绑定的键都带 `spring.` 根（`spring.messaging.*`、
   `spring.actuator.podinfo.labels-path`、`spring.profiles.active`）。**应用自己加的

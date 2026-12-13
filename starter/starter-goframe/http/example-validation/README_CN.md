@@ -48,8 +48,8 @@ handler 直接使用校验过的字符串。边界是闭区间：`150` 会被接
 
 ## 目录结构
 
-- `main.go`：`Driver`、请求/响应类型、响应中间件与自测
-- `conf/app.properties`：一个命名校验 `Driver` 的 goframe HTTP 条目
+- `main.go`：挂载路由的单个 `RegisterFunc`、请求/响应类型、响应中间件与自测
+- `conf/app.properties`：一个 goframe HTTP 条目；由单个 `RegisterFunc` 服务
 
 ## 手动验证
 

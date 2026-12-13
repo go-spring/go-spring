@@ -54,8 +54,9 @@ The handler uses the validated string directly. Bounds are inclusive: `150` is a
 
 ## Layout
 
-- `main.go`: the `Driver`, the request/response types, the response middleware and the self-test
-- `conf/app.properties`: one goframe HTTP entry naming the validation `Driver`
+- `main.go`: the single `RegisterFunc` that mounts the routes, the request/response types, the
+  response middleware and the self-test
+- `conf/app.properties`: one goframe HTTP entry; the single `RegisterFunc` serves it
 
 ## Manual Testing
 

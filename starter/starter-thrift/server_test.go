@@ -133,9 +133,10 @@ var ctx = context.Background()
 // configured framed transport, Stop makes Run return nil.
 func TestServerLifecycle(t *testing.T) {
 	addr := freeAddr(t)
-	s, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr, Transport: "framed"})
-	assert.That(t, err).Nil()
-	s.SetProcessor(echoProcessor{})
+	s, err := NewServer("test", Config{Addr: addr, Transport: "framed"}, func(_ string, s *Server) error {
+		s.SetProcessor(echoProcessor{})
+		return nil
+	})
 	assert.That(t, err).Nil()
 
 	done := make(chan error, 1)
@@ -181,4 +182,28 @@ func TestServerLifecycle(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("server did not stop")
 	}
+}
+
+// noopRegister binds nothing.
+func noopRegister(string, *Server) error { return nil }
+
+// TestRegisterFuncBindsProcessor: the register function runs at construction on
+// the server the standard assembly built, with the instance name it was handed.
+func TestRegisterFuncBindsProcessor(t *testing.T) {
+	svr, err := NewServer("api", Config{Addr: "127.0.0.1:0"}, func(name string, s *Server) error {
+		assert.String(t, name).Equal("api")
+		s.SetProcessor(echoProcessor{})
+		return nil
+	})
+	assert.That(t, err).Nil()
+	assert.That(t, svr.Processor()).NotNil()
+}
+
+// TestRunWithoutProcessor: a RegisterFunc that binds nothing fails at Run,
+// naming the instance, instead of serving an empty server.
+func TestRunWithoutProcessor(t *testing.T) {
+	svr, err := NewServer("api", Config{Addr: "127.0.0.1:0"}, noopRegister)
+	assert.That(t, err).Nil()
+	err = svr.Run(context.Background(), firedSignal{})
+	assert.Error(t, err).Matches("no processor")
 }

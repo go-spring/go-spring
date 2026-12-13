@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **支持级别：Tier 3** —— 尚未在真实 Apollo 服务端验证；只覆盖接线与单测。见[控制面支持矩阵](../SUPPORT_CN.md)。
+
+
 `starter-config-apollo` 接入 [Apollo](https://github.com/apolloconfig/apollo)
 作为远程配置中心，构建于 github.com/apolloconfig/agollo/v4。空白导入即注册
 `apollo` 配置 Provider，经 `spring.config.import` 消费；远端配置变更通过 agollo

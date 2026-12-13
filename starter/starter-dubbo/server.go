@@ -19,7 +19,6 @@ package StarterDubbo
 import (
 	"context"
 	"net"
-	"sort"
 	"strconv"
 
 	dubbo "dubbo.apache.org/dubbo-go/v3"
@@ -35,9 +34,18 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// RegisterFunc registers the application's services on one server. It is the
-// switch that creates the server beans: without one there is nothing to serve,
-// so the starter registers no gs.Server at all.
+// serverTag tags this starter's own lifecycle logs, so they can be routed and
+// filtered apart from the application's events — and apart from dubbo-go's own
+// logger, which owns the RPC-side stream. The two are not bridged: dubbo-go
+// initializes its logger before the container is ready and writes at call time,
+// so a bridge would have to map levels, formats and sinks between two models
+// with no upstream contract — a second source of truth.
+var serverTag = log.RegisterAppTag("dubbo", "server")
+
+// RegisterFunc registers the application's services on one server. It is
+// required for any configured server: a server bean is built around it, and a
+// configuration that declares servers without one fails at startup rather than
+// being silently skipped.
 //
 // It is called once per ${spring.dubbo.server.<name>} entry, and name is that
 // entry's name. Which bean an entry uses is explicit config, never a naming
@@ -69,33 +77,57 @@ type Server struct {
 
 var _ gs.Server = (*Server)(nil)
 
-// NewServer builds one server on the process-level instance and hands it to
-// the application's [RegisterFunc]. Its protocol config comes from the native
-// file's protocols: block matching this entry's protocol kind — so protocol
-// tuning (triple keep-alive and message-size limits, params) is configuration,
-// not code — with the endpoint (host:port and the protocol id) taken from the
-// entry. The services r registers are exported when the server serves.
+// newServer builds one server on the process-level instance and hands it to
+// the application's [RegisterFunc]. [serverProtocol] builds this entry's
+// protocol config, so protocol tuning (triple keep-alive, message-size limits,
+// params) stays configuration, not code. The services r registers are exported
+// when the server serves.
 //
 // An unresolvable Addr, an ambiguous protocol match, an error from the
 // instance's server construction or an error from [RegisterFunc] is a
 // construction error, so a bad configuration stops startup instead of
 // surfacing on the first call.
-func NewServer(ins *dubbo.Instance, name string, c ServerConfig, g GlobalConfig, r RegisterFunc) (*Server, error) {
-	proto, err := serverProtocol(name, c, g)
+//
+// The bundle carries the live InstanceOptions the instance was built from, so
+// both the protocol tuning and the provider defaults are the effective ones
+// (config-center overrides included), not a re-parse of the file.
+func newServer(b *instanceBundle, name string, c ServerConfig, r RegisterFunc) (*Server, error) {
+	proto, err := serverProtocol(c, b.opts)
 	if err != nil {
 		return nil, err
 	}
-	svr, err := ins.NewServer(server.ServerOption(func(o *server.ServerOptions) {
-		// One protocol per server: the file may declare several protocol
-		// configs, but each server serves only the kind its entry names.
-		o.Protocols = map[string]*global.ProtocolConfig{name: proto}
-	}))
+	// One protocol per server: the file may declare several protocol configs,
+	// but each server serves only the kind its entry names.
+	srvOpts := []server.ServerOption{
+		server.SetServerProtocols(map[string]*global.ProtocolConfig{name: proto}),
+	}
+	// Instance.NewServer forwards application, registries, protocols and the
+	// observability blocks, but not provider. Without this the file's
+	// provider: defaults — including provider.filter, provider.services and
+	// the retry/cluster defaults — would be silently dropped.
+	if b.opts != nil && b.opts.Provider != nil {
+		srvOpts = append(srvOpts, server.SetServerProvider(b.opts.Provider.Clone()))
+	}
+	svr, err := b.ins.NewServer(srvOpts...)
 	if err != nil {
 		return nil, errutil.Explain(err, "dubbo: create server %q", name)
 	}
 	if err := r(name, svr); err != nil {
 		return nil, errutil.Explain(err, "dubbo: register services on server %q", name)
 	}
+
+	// Diagnostic only: Run logs the serving start at info, but a startup that
+	// fails while wiring a later server never gets there, and this line then
+	// shows what was already built.
+	log.Debug(context.Background(), serverTag, "dubbo server constructed", func() []log.Field {
+		return []log.Field{
+			log.String("name", name),
+			log.String("protocol", proto.Name),
+			log.String("addr", c.Addr),
+			log.String("register-func", c.RegisterFunc),
+		}
+	})
+
 	return &Server{
 		name: name,
 		addr: c.Addr,
@@ -108,34 +140,29 @@ func NewServer(ins *dubbo.Instance, name string, c ServerConfig, g GlobalConfig,
 // protocols entry for the entry's kind (when a file is configured), with the
 // endpoint and the protocol id overridden by the entry. Without a matching
 // entry (or without a file) it starts from dubbo-go's defaults.
-func serverProtocol(name string, c ServerConfig, g GlobalConfig) (*global.ProtocolConfig, error) {
+func serverProtocol(c ServerConfig, opts *dubbo.InstanceOptions) (*global.ProtocolConfig, error) {
 	host, portStr, err := net.SplitHostPort(c.Addr)
 	if err != nil {
-		return nil, errutil.Explain(err, "dubbo: addr %q", c.Addr)
+		return nil, errutil.Explain(err, "dubbo: addr %q: want host:port", c.Addr)
 	}
 	port, err := strconv.Atoi(portStr)
 	if err != nil || port < 1 || port > 65535 {
 		return nil, errutil.Explain(nil, "dubbo: addr %q: port must be 1..65535", c.Addr)
 	}
-	kind := c.Protocol
-	if kind == "" {
-		kind = "tri"
-	}
+
 	var base *global.ProtocolConfig
-	if g.ConfigFile != "" {
-		protocols, err := nativeProtocols(g.ConfigFile)
+	if opts != nil {
+		base, err = pickProtocol(opts.Protocols, c.Protocol)
 		if err != nil {
-			return nil, err
-		}
-		if base, err = pickProtocol(protocols, kind); err != nil {
 			return nil, err
 		}
 	}
 	if base == nil {
 		base = global.DefaultProtocolConfig()
 	}
+
 	proto := base.Clone()
-	proto.Name = kind
+	proto.Name = c.Protocol
 	proto.Ip = host
 	proto.Port = strconv.Itoa(port)
 	return proto, nil
@@ -145,17 +172,11 @@ func serverProtocol(name string, c ServerConfig, g GlobalConfig) (*global.Protoc
 // wins; otherwise the entry whose name is kind is used. More than one such
 // entry is an error: which one to apply would be a coin flip.
 func pickProtocol(protocols map[string]*global.ProtocolConfig, kind string) (*global.ProtocolConfig, error) {
-	if p, ok := protocols[kind]; ok {
+	if p := protocols[kind]; p != nil {
 		return p, nil
 	}
-	keys := make([]string, 0, len(protocols))
-	for key := range protocols {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
 	var found *global.ProtocolConfig
-	for _, key := range keys {
-		p := protocols[key]
+	for _, p := range protocols {
 		if p == nil || p.Name != kind {
 			continue
 		}
@@ -172,19 +193,22 @@ func pickProtocol(protocols map[string]*global.ProtocolConfig, kind string) (*gl
 // means the export or the listener failed.
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
-	ctx = log.WithFields(ctx, log.String("addr", s.addr))
-	log.Info(ctx, log.TagAppDef, "dubbo server starting",
+
+	log.Info(ctx, serverTag, "dubbo server starting",
 		log.String("name", s.name), log.String("addr", s.addr))
+
 	errCh := make(chan error, 1)
 	go func() {
 		errCh <- s.svr.Serve()
 	}()
+
 	select {
 	case err := <-errCh:
-		log.Error(ctx, log.TagAppDef, err, "dubbo server failed")
-		return errutil.Explain(err, "failed to serve dubbo server %q", s.name)
+		log.Error(ctx, serverTag, err, "dubbo server failed")
+		return errutil.Explain(err, "dubbo: serve server %q", s.name)
 	case <-s.done:
-		log.Debug(ctx, log.TagAppDef, "dubbo server stopped", nil)
+		// Stop already logged the shutdown at info; the Serve goroutine keeps
+		// serving until the process exits, so there is no "stopped" to log.
 		return nil
 	}
 }
@@ -196,7 +220,7 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 // process exits, and in-flight requests are bounded by that handler's
 // configuration. ctx is only used for logging.
 func (s *Server) Stop(ctx context.Context) error {
-	log.Info(ctx, log.TagAppDef, "dubbo server shutting down",
+	log.Info(ctx, serverTag, "dubbo server shutting down",
 		log.String("name", s.name), log.String("addr", s.addr))
 	close(s.done)
 	return nil

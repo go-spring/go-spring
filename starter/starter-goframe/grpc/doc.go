@@ -14,33 +14,24 @@
  * limitations under the License.
  */
 
-// Package StarterGoFrameGRPC registers goframe gRPC servers as Go-Spring starter beans. Each
-// "${spring.goframe-grpc.<name>}" entry becomes one [Server] bean exported as a
-// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
+// Package StarterGoFrameGRPC registers goframe gRPC servers as Go-Spring
+// starter beans. Each "${spring.goframe-grpc.<name>}" entry becomes one [Server]
+// bean exported as a gs.Server. The starter builds the *grpcx.GrpcServer from
+// [Config]; the application supplies a [RegisterFunc] bean that registers its
+// services:
 //
-// The starter mounts no route and registers no service: assembly is the
-// Driver's job. The bundled [DefaultDriver] is the standard assembly — a bare *grpcx.GrpcServer built from [Config.GrpcServerConfig] —
-// and an application customizes it by providing its own Driver bean:
-//
-//	type apiDriver struct {
-//		StarterGoFrameGRPC.DefaultDriver
-//	}
-//
-//	func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameGRPC.Config) (*StarterGoFrameGRPC.Server, error) {
-//		svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-//		if err != nil {
-//			return nil, err
+//	gs.Provide(func() StarterGoFrameGRPC.RegisterFunc {
+//		return func(name string, s *StarterGoFrameGRPC.Server) error {
+//			healthpb.RegisterHealthServer(s.GRPC(), health.NewServer())
+//			return nil
 //		}
-//		proto.RegisterEchoServer(svr.GRPC(), &EchoService{})
-//		return svr, nil
-//	}
+//	})
 //
-//	func init() {
-//		gs.Provide(func() StarterGoFrameGRPC.Driver { return apiDriver{} }).Name("apiDriver")
-//	}
+// Without a RegisterFunc bean the starter creates no server. When several
+// RegisterFunc beans coexist, each entry names the one it uses via its
+// ${register-func} key; an empty key is fine only while a single bean exists.
 //
-// with spring.goframe-grpc.<name>.driver=<bean-name> selecting it for that instance.
-//
-// Do not add middleware or policy here: recovery, tracing, metrics, access
-// logs, health and governance belong to the application that means them.
+// grpcx options beyond address and name have no code seam yet. Do not add policy
+// here: recovery, tracing, metrics, access logs, health and governance belong to
+// the application's RegisterFunc, which means them.
 package StarterGoFrameGRPC

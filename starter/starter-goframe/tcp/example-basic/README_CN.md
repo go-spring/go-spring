@@ -1,14 +1,16 @@
 # starter-goframe/tcp 示例
 
-一个 goframe 原生 TCP 实例。它由 `spring.goframe-tcp.api.driver` 键所指定的 `Driver` bean
-装配，starter 本身不绑定任何 handler。
+一个 goframe 原生 TCP 实例，由单个 `RegisterFunc` bean 服务。这个 bean 拿到实例名，在
+`Server.TCP()`（即原生 `*gtcp.Server`）上绑定示例的行处理函数；starter 拥有监听与生命周期。
+单个 `RegisterFunc` bean 服务唯一的实例，因此条目不需要 `register-func` 键。
 
 ## 功能
 
-- **自定义 Driver**：`apiDriver` 内嵌 `DefaultDriver`，在 `Server.TCP()` 上绑定行处理函数
+- **`RegisterFunc`**：bean 通过 `SetHandler` 在 `Server.TCP()` 上绑定行处理函数
 - **双向回声**：一次写入两行，同一连接上按顺序返回两行
 - **业务错误路径**：保留行 `fail` 返回 `ERROR: refused`
 - **优雅停机**：`gs.RunSmoke` 返回后，示例会拨号该端口，端口未关闭则失败
+- **没有 bean 就没有 server**：没有 `RegisterFunc` bean 时 starter 不会创建 server
 
 ## 手动验证
 

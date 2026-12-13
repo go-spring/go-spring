@@ -200,7 +200,7 @@ has_all() {
 # 从而掩盖真实的缺失 —— 只能造成假绿,不能造成假红。
 component_src() {
   find "$1" -maxdepth 3 -name '*.go' ! -name '*_test.go' \
-    ! -path '*/example/*' ! -path '*/example-*/*' -exec cat {} + > "$2" 2>/dev/null
+    ! -path '*/example/*' ! -path '*/example-*/*' ! -path '*/examples/*' -exec cat {} + > "$2" 2>/dev/null
 }
 
 # comp_of 把组件目录路径收敛成登记用的组件名(去掉 starter/ 与 experimental/ 前缀)。
@@ -420,9 +420,9 @@ declare_members() {
   local prefix="$1" d name src
   for d in starter/*/ starter/experimental/*/; do
     [ -d "$d" ] || continue
-    case "$d" in starter/experimental/|*/example/|*/example-*/) continue;; esac
+    case "$d" in starter/experimental/|*/example/|*/example-*/|*/examples/) continue;; esac
     src=$(find "$d" -maxdepth 3 -name '*.go' ! -name '*_test.go' \
-      ! -path '*/example/*' ! -path '*/example-*/*' -exec cat {} + 2>/dev/null)
+      ! -path '*/example/*' ! -path '*/example-*/*' ! -path '*/examples/*' -exec cat {} + 2>/dev/null)
     # here-string, not `printf | grep -q`: $src is the whole module's source, and
     # under `set -o pipefail` a `grep -q` that matches early closes the pipe,
     # SIGPIPEs the printf, and the non-zero pipeline makes the member look
@@ -736,7 +736,7 @@ check_instrument_hygiene() {
   descscan > "$TMPDIR_PREP/descscan.pl"
   : > "$TMPDIR_PREP/metrics.tsv"
   for f in $(find cloud starter -name '*.go' ! -name '*_test.go' \
-             ! -path '*/example/*' ! -path '*/example-*/*' 2>/dev/null | sort); do
+             ! -path '*/example/*' ! -path '*/example-*/*' ! -path '*/examples/*' 2>/dev/null | sort); do
     code="$TMPDIR_PREP/hyg_$(printf '%s' "$f" | tr '/' '_')"
     code_only "$f" > "$code" 2>/dev/null || cp "$f" "$code"
 
@@ -1152,7 +1152,7 @@ for name in $EXPECT_INSTRUMENTED; do
   dir=$(find starter -maxdepth 2 -type d -name "$name" 2>/dev/null | head -1)
   [ -n "$dir" ] || { report "[正向] $name: 目录不存在(清单漂移)"; continue; }
   grep -rqE "$INSTRUMENTED_SIGNAL" --include='*.go' --exclude='*_test.go' \
-       --exclude-dir=example --exclude-dir=example-otel "$dir" 2>/dev/null \
+       --exclude-dir=example --exclude-dir=example-otel --exclude-dir=examples "$dir" 2>/dev/null \
     || report "[正向] $name: 登记为必须插桩,却一处插桩迹象都没有"
 done
 

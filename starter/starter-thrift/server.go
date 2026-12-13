@@ -25,6 +25,30 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
+// RegisterFunc registers the application's Thrift processor on this server,
+// after the starter has validated the wire settings and before it serves. It is
+// the switch that creates the server beans: without one there is nothing to
+// serve, so the starter registers no gs.Server at all.
+//
+// It is called once per ${spring.thrift.<name>} entry, and name is that entry's
+// name. Which bean an entry uses is explicit config, never a naming
+// convention: the entry's ${register-func} key names it, and an empty key means
+// the single RegisterFunc bean in the container (an error once several are
+// registered). A single bean therefore serves every instance when its function
+// dispatches on the name it is handed:
+//
+//	gs.Provide(func() StarterThrift.RegisterFunc {
+//		return func(name string, s *StarterThrift.Server) error {
+//			s.SetProcessor(proto.NewEchoServiceProcessor(&EchoService{}))
+//			return nil
+//		}
+//	})
+//
+// The processor must be bound (here or via [Server.SetProcessor]) or the server
+// refuses to serve. Interceptors and policy around the processor are the
+// application's concern.
+type RegisterFunc func(name string, s *Server) error
+
 // Server adapts a thrift.TSimpleServer to the Go-Spring server lifecycle.
 type Server struct {
 	cfg  Config
@@ -32,19 +56,36 @@ type Server struct {
 	svr  *thrift.TSimpleServer
 }
 
-// NewServer wraps the application's processor and the configured address in a
-// [Server]. It is how a Driver returns what it assembled: Run builds the
-// TSimpleServer from them.
-func NewServer(cfg Config, proc thrift.TProcessor) *Server {
-	return &Server{cfg: cfg, proc: proc}
+// NewServer validates the configured wire settings, builds the standard
+// assembly — the configured address and transport, no processor bound — hands it
+// to the application's [RegisterFunc], and returns it ready to serve.
+//
+// An unknown protocol or transport, or an error from [RegisterFunc], is a
+// construction error, so a bad configuration or a failing registration stops
+// startup instead of surfacing on the first request.
+func NewServer(name string, c Config, r RegisterFunc) (*Server, error) {
+	s := &Server{cfg: c}
+	if _, err := s.protocolFactory(); err != nil {
+		return nil, err
+	}
+	if _, err := s.transportFactory(); err != nil {
+		return nil, err
+	}
+	if err := r(name, s); err != nil {
+		return nil, errutil.Explain(err, "thrift: register on server %q", name)
+	}
+	log.Debug(context.Background(), log.TagAppDef, "create thrift server success", func() []log.Field {
+		return []log.Field{log.String("name", name), log.String("addr", c.Addr)}
+	})
+	return s, nil
 }
 
-// Processor returns the processor the server will serve, for a Driver that
-// wraps the one already bound.
+// Processor returns the processor the server will serve, for a
+// [RegisterFunc] that wraps the one already bound.
 func (s *Server) Processor() thrift.TProcessor { return s.proc }
 
-// SetProcessor binds the processor the server serves, for a Driver that
-// takes the standard assembly and supplies its own (optionally decorated).
+// SetProcessor binds the processor the server serves, for a [RegisterFunc] that
+// supplies its own (optionally decorated).
 func (s *Server) SetProcessor(proc thrift.TProcessor) { s.proc = proc }
 
 // newTransport builds a server transport honoring the client timeout and,
@@ -117,7 +158,7 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 		return err
 	}
 	if s.proc == nil {
-		return errutil.Explain(nil, "thrift: instance on %s has no processor; the Driver must bind one", s.cfg.Addr)
+		return errutil.Explain(nil, "thrift: instance on %s has no processor; the RegisterFunc must bind one", s.cfg.Addr)
 	}
 	s.svr = thrift.NewTSimpleServer4(s.proc, transport, transFactory, protoFactory)
 	<-sig.TriggerAndWait()

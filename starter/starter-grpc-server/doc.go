@@ -14,33 +14,25 @@
  * limitations under the License.
  */
 
-// Package StarterGRPCServer registers gRPC servers as Go-Spring starter beans. Each
-// "${spring.grpc.<name>}" entry becomes one [Server] bean exported as a
-// gs.Server, assembled by the [Driver] the entry's ${driver} key names.
+// Package StarterGRPCServer registers gRPC servers as Go-Spring starter beans.
+// Each "${spring.grpc.<name>}" entry becomes one [Server] bean exported as a
+// gs.Server. The starter owns the listener and the *grpc.Server built from
+// [Config] (sizes, keepalive, TLS); the application supplies a [RegisterFunc]
+// bean that registers its services:
 //
-// The starter registers no service and installs no interceptor or middleware:
-// assembly is the Driver's job. The bundled [DefaultDriver] is the standard
-// assembly — a bare *grpc.Server built from [Config.ServerOptions] — and an application customizes it by providing its own
-// Driver bean:
-//
-//	type apiDriver struct{}
-//
-//	func (apiDriver) CreateServer(_ context.Context, _ string, c StarterGRPCServer.Config) (*StarterGRPCServer.Server, error) {
-//		opts, err := c.ServerOptions()
-//		if err != nil {
-//			return nil, err
+//	gs.Provide(func(svc *EchoService) StarterGRPCServer.RegisterFunc {
+//		return func(name string, s *StarterGRPCServer.Server) error {
+//			proto.RegisterEchoServiceServer(s.GRPC(), svc)
+//			return nil
 //		}
-//		svr := grpc.NewServer(append(opts, grpc.ChainUnaryInterceptor(auth))...)
-//		proto.RegisterEchoServiceServer(svr, &EchoService{})
-//		return StarterGRPCServer.NewServer(c.Addr, svr), nil
-//	}
+//	})
 //
-//	func init() {
-//		gs.Provide(func() StarterGRPCServer.Driver { return apiDriver{} }).Name("grpcApiDriver")
-//	}
+// Without a RegisterFunc bean the starter creates no server. When several
+// RegisterFunc beans coexist, each entry names the one it uses via its
+// ${register-func} key; an empty key is fine only while a single bean exists.
 //
-// with spring.grpc.<name>.driver=<bean-name> selecting it for that instance.
-//
-// Do not add interceptors or policy here: recovery, tracing, metrics, access
-// logs, health and governance belong to the application that means them.
+// Interceptors and other construction-time server options have no code seam yet:
+// the *grpc.Server is built from [Config], which covers sizes, keepalive and
+// TLS. Do not add policy here — recovery, tracing, metrics, access logs, health
+// and governance belong to the application's RegisterFunc, which means them.
 package StarterGRPCServer

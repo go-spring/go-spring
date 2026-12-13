@@ -1,21 +1,24 @@
 # starter-grpc-server Example
 
-One configured instance, assembled through the `Driver` bean its `driver` key names.
-The starter registers no service, so the driver installs the application's interceptor and
-registers its services.
+One configured instance whose services are registered by a single `RegisterFunc` bean. The
+bean receives the instance name and registers services on `Server.GRPC()`, the same
+`grpc.ServiceRegistrar` a native gRPC server exposes. A single `RegisterFunc` bean serves the
+only instance, so the entry needs no `register-func` key.
 
 ## Features
 
 - **gRPC call**: `Echo` round-trip, request message returned as-is
-- **Interceptor**: the application's own unary interceptor requires `x-app` metadata
-- **Metadata**: client sends `x-app`, server returns `x-handler`
-- **Health check**: the application mounts the standard `grpc_health_v1` service
+- **`RegisterFunc`**: the bean registers the business service and the standard
+  `grpc_health_v1` service on `Server.GRPC()`
+- **Metadata**: the handler requires incoming `x-app` metadata and returns `x-handler`
+- **Health check**: the application mounts `grpc_health_v1` and reports `SERVING`
+- **No bean, no server**: without a `RegisterFunc` bean the starter creates no server
 
 ## Manual Testing
 
 Terminal 1, start the service and keep it running:
 ```bash
-cd starter/example
+cd starter/starter-grpc-server/example
 go run . -manual
 ```
 

@@ -9,6 +9,14 @@
 - **治理隔离**：规则文档归治理中心自有，启用治理不会开启应用配置热更新
 
 > 需要 `127.0.0.1:8848` 上的 Nacos——`docker-compose.yml` 可一键拉起（冒烟脚本会自动做）。
+>
+> **Nacos 3.2+**：v1 HTTP API（`/nacos/v1/...`）已移除。示例自身通过 SDK（gRPC）
+> 发布规则文档，2.x/3.x 都可运行；下文手动 `curl` 命令只适用于 Nacos 2.x，3.x 请用
+> Nacos 控制台或 SDK。
+>
+> **Polaris**（Nacos 协议兼容）：同一规则源/配置可直接使用。用
+> `NACOS_IMAGE=polarismesh/polaris-server:v1.19.0-alpha.0-main bash check.sh`
+> 对 Polaris 跑冒烟；Polaris 需暴露 8848 + 9848。
 
 ## 手动验证
 

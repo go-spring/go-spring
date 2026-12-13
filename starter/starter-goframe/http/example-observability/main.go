@@ -47,7 +47,6 @@ import (
 	"time"
 
 	otelmetric "github.com/gogf/gf/contrib/metric/otelmetric/v2"
-	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/os/gmetric"
 	"go-spring.org/spring/gs"
@@ -60,8 +59,18 @@ import (
 )
 
 func init() {
-	// The only Driver bean, so the entry may select it by name.
-	gs.Provide(func() StarterGoFrameHTTP.Driver { return observabilityDriver{} }).Name("observabilityDriver")
+	// The single RegisterFunc mounts /hello and the otelmetric handler.
+	gs.Provide(func() StarterGoFrameHTTP.RegisterFunc {
+		return func(_ string, s *StarterGoFrameHTTP.Server) error {
+			s.HTTP().Group("/", func(group *ghttp.RouterGroup) {
+				group.GET("/hello", func(r *ghttp.Request) {
+					r.Response.Write("Hello, observable!")
+				})
+				group.GET("/metrics", otelmetric.PrometheusHandler)
+			})
+			return nil
+		}
+	}).Caller(1)
 }
 
 // telemetry holds the providers installed for the process lifetime so the
@@ -141,23 +150,6 @@ func (t *telemetry) shutdown() {
 	if t.metrics != nil {
 		_ = t.metrics.Shutdown(ctx)
 	}
-}
-
-// observabilityDriver is the standard assembly plus the routes the example
-// observes. /metrics is served by the handler otelmetric provides, on the
-// same instance, so it also proves that the metric route is instrumented.
-type observabilityDriver struct{}
-
-func (observabilityDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameHTTP.Config) (*StarterGoFrameHTTP.Server, error) {
-	svr := g.Server(c.Name)
-	svr.SetAddr(c.Addr)
-	svr.Group("/", func(group *ghttp.RouterGroup) {
-		group.GET("/hello", func(r *ghttp.Request) {
-			r.Response.Write("Hello, observable!")
-		})
-		group.GET("/metrics", otelmetric.PrometheusHandler)
-	})
-	return StarterGoFrameHTTP.NewServer(svr), nil
 }
 
 const (

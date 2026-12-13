@@ -1,15 +1,11 @@
 // Package grpcsvr wires a gRPC server into the Go-Spring lifecycle. It
-// provides the Driver bean that assembles the "api" instance under
-// ${spring.grpc.api} (see conf/app.properties) and registers the composed
-// controller on it as the generated service; starter-grpc-server owns the
-// *grpc.Server and drives startup and graceful shutdown. Add interceptors by
-// giving the driver options of its own (Config.ServerOptions) as the service
-// grows.
+// provides the RegisterFunc bean that registers the composed controller on the
+// "api" instance under ${spring.grpc.api} (see conf/app.properties);
+// starter-grpc-server owns the *grpc.Server and drives startup and graceful
+// shutdown.
 package grpcsvr
 
 import (
-	"context"
-
 	"go-spring.org/spring/gs"
 	StarterGRPCServer "go-spring.org/starter-grpc-server"
 
@@ -17,26 +13,14 @@ import (
 )
 
 func init() {
-	// The starter registers one server bean per ${spring.grpc.<name>} entry
-	// and no service: this package provides the Driver that assembles the
-	// "api" instance. The Driver is a bean, so it injects this service's
+	// The starter registers one server bean per ${spring.grpc.<name>} entry and
+	// no service: this package provides the RegisterFunc that registers this
+	// service on the "api" instance. It is a bean, so it injects this service's
 	// controller itself.
-	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterGRPCServer.Driver {
-		return grpcDriver{ctrl: ctrl}
-	}).Name("grpcDriver").Caller(1)
-}
-
-// grpcDriver adds this service to the standard assembly.
-type grpcDriver struct {
-	StarterGRPCServer.DefaultDriver
-	ctrl *GS_PROJECT_NAMEController
-}
-
-func (d grpcDriver) CreateServer(ctx context.Context, name string, c StarterGRPCServer.Config) (*StarterGRPCServer.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	pb.RegisterGS_PROJECT_NAMEServer(svr.GRPC(), d.ctrl)
-	return svr, nil
+	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterGRPCServer.RegisterFunc {
+		return func(_ string, s *StarterGRPCServer.Server) error {
+			pb.RegisterGS_PROJECT_NAMEServer(s.GRPC(), ctrl)
+			return nil
+		}
+	}).Caller(1)
 }

@@ -3,34 +3,29 @@
 [English](README.md) | [中文](README_CN.md)
 
 `starter-echo` turns each `${spring.echo.<name>}` entry into one Echo server bean exported as a
-`gs.Server`. The starter mounts no routes and no middleware: a `Driver` owns the whole
-assembly, routes included. The bundled `DefaultDriver` is the standard assembly (a bare
-engine in an `http.Server`); the application provides its own `Driver` bean when it wants
-routes, middleware or engine tuning.
+`gs.Server`. The starter owns the server lifecycle (listener, timeouts, TLS) and builds the
+standard assembly; the application supplies a `RegisterFunc` bean that mounts its routes and
+middleware on the engine.
 
 ```go
 import StarterEcho "go-spring.org/starter-echo"
 
-type apiDriver struct{ StarterEcho.DefaultDriver }
-
-func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterEcho.Config) (*StarterEcho.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	svr.Echo().GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, "pong") })
-	return svr, nil
-}
-
 func init() {
-	gs.Provide(func() StarterEcho.Driver { return apiDriver{} }).Name("apiDriver")
+	gs.Provide(func() StarterEcho.RegisterFunc {
+		return func(name string, s *StarterEcho.Server) error {
+			s.Echo().GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, "pong") })
+			return nil
+		}
+	})
 }
 ```
 
 ```properties
 spring.echo.api.addr=:8000
-spring.echo.api.driver=apiDriver
 ```
+
+A single `RegisterFunc` bean serves every instance; dispatch on the `name` it is handed when
+they differ. Without a `RegisterFunc` bean the starter creates no server.
 
 ## Configuration
 
@@ -38,7 +33,7 @@ Per instance, under `spring.echo.<name>`:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `driver` | — | Name of the `Driver` bean assembling this instance. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use |
+| `register-func` | — | Name of the `RegisterFunc` bean that mounts this instance's routes. Empty means the single `RegisterFunc` bean in the container — fine while it is the only one; once several exist, an empty key is an ambiguity error, so name the bean to use |
 | `addr` | — (required) | Listen address; the instance does not exist without it |
 | `read-timeout` | `5s` | HTTP read timeout (also bounds header reads) |
 | `write-timeout` | `5s` | HTTP write timeout |
@@ -48,12 +43,11 @@ Per instance, under `spring.echo.<name>`:
 | `tls.key-file` | | Server private key |
 | `tls.ca-file` | | Trusted client CA; when set, client certificates are required (mTLS) |
 
-## Customizing the Driver
+## Registering routes
 
-- **Add**: embed `DefaultDriver` (or call `DefaultDriver.CreateServer`), then mount routes
-  and middleware on `Server.Echo()`.
-- **Replace**: build the engine and the `http.Server` your own way and return them through
-  `StarterEcho.NewServer(engine, httpServer, tlsConfig)`.
+`RegisterFunc` receives the live `*Server`; mount everything the engine can take — routes,
+middleware and per-engine tuning — through `Server.Echo()`. The listener, timeouts and TLS
+stay in `Config`, owned by the starter.
 
 ## Lifecycle
 
@@ -63,4 +57,4 @@ the readiness signal; `Stop` drains in-flight requests through `http.Server.Shut
 ## What stays with the application
 
 Recovery, tracing, metrics, request IDs, CORS, compression, security headers, health
-routes and governance are not built in. Add them in your Driver.
+routes and governance are not built in. Add them in your `RegisterFunc`.

@@ -1,35 +1,32 @@
 # starter-goframe/http TLS Example
 
 One goframe HTTP instance that speaks TLS only. The certificate pair is generated at startup, so
-the example commits no private key and never expires. Go-Spring provides the lifecycle; TLS is
-native ghttp configuration inside the `Driver`.
+the example commits no private key and never expires. Go-Spring provides the lifecycle and the
+configured address; TLS is native ghttp configuration enabled inside the `RegisterFunc`.
 
 [English](README.md) | [中文](README_CN.md)
 
 ## What it teaches
 
-**1. TLS has no starter key.** The entry still has only `driver`, `addr` and `name`; the `Driver`
+**1. TLS has no starter key.** The entry still has only `addr` and `name`; the `RegisterFunc`
 decides what the address means. A TLS listener is ordinary `ghttp.Server` configuration.
 
-**2. Three calls, and what each one does.**
+**2. One call enables HTTPS, and ghttp moves the address.**
 
 ```go
-svr.SetHTTPSAddr(c.Addr)                              // the HTTPS listener
-svr.SetAddr("")                                       // no plaintext listener
-svr.EnableHTTPS("certs/server.crt", "certs/server.key") // load the pair
-svr.SetTLSConfig(&tls.Config{MinVersion: tls.VersionTLS12}) // handshake policy
+s.HTTP().EnableHTTPS("certs/server.crt", "certs/server.key",
+	&tls.Config{MinVersion: tls.VersionTLS12})
 ```
 
-- `EnableHTTPS` returns nothing. When a file is missing it calls `Fatalf`, which exits the process —
-  so `main` writes the certificates before the container starts.
-- `SetTLSConfig` customizes the handshake and keeps the pair loaded by `EnableHTTPS`.
-- ghttp starts a plaintext listener on `:0` by default. `SetAddr("")` removes it, so the configured
-  address serves TLS only.
+- `EnableHTTPS` returns nothing. When a file is missing it calls `Fatalf`, which exits the
+  process — so `main` writes the certificates before the container starts.
+- The starter has already set the entry's `addr`. Enabling HTTPS makes ghttp move that address to
+  the HTTPS listener and drop the plaintext one at `Start`, so the configured port serves TLS
+  only. No separate `SetHTTPSAddr` / `SetAddr("")` is needed.
+- The third argument is the handshake policy; it keeps the pair loaded by `EnableHTTPS`.
 
 **3. ghttp can also serve both.** With `Address` and `HTTPSAddr` both set, ghttp listens on both:
-plaintext on `addr`, TLS on `https-addr`. The opposite shorthand also exists: if only
-`SetTLSConfig` is called (no `HTTPSAddr`), ghttp promotes `Address` to the HTTPS address and clears
-the plaintext one. The example is explicit instead of relying on that promotion.
+plaintext on `addr`, TLS on `https-addr`. This example is deliberately TLS-only.
 
 **4. Certificates are generated, not committed.** `certs.go` builds a CA, a server pair covering
 `127.0.0.1` and `localhost`, and a second CA that signs nothing the server presents. `certs/` is
@@ -48,8 +45,8 @@ gitignored.
 ## Layout
 
 - `certs.go`: the CA, the server pair and the rogue CA
-- `main.go`: the TLS `Driver`, the handler and the self-test
-- `conf/app.properties`: one goframe HTTP entry naming the TLS `Driver`
+- `main.go`: the `RegisterFunc` that enables HTTPS, the handler and the self-test
+- `conf/app.properties`: one goframe HTTP entry; the `RegisterFunc` turns it into a TLS listener
 
 ## Manual Testing
 

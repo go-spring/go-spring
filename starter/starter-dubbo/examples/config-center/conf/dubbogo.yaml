@@ -1,0 +1,20 @@
+# Native dubbo-go configuration. spring.dubbo.global.config-file hands this
+# dubbo: block straight to the process-level instance; every key below is
+# dubbo-go's own, not a Go-Spring mirror.
+dubbo:
+  application:
+    name: greeter-config-center
+    module: examples/config-center
+
+  # dubbo-go pulls the key from the center during dubbo.NewInstance and
+  # unmarshals it over this configuration. The center's value wins; Go-Spring is
+  # not involved and does not see it. conf/center.json is what check.sh seeds.
+  #
+  # The payload is one-line JSON, which is valid YAML, so it can be written with
+  # zkCli without escaping multi-line input.
+  config-center:
+    protocol: zookeeper
+    address: 127.0.0.1:2181
+    data-id: dubbo.json
+    file-extension: json
+    group: dubbo

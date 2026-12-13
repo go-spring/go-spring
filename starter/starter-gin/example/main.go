@@ -14,17 +14,14 @@
  * limitations under the License.
  */
 
-// Command example is starter-gin's example: two configured instances, each
-// assembled through the Driver bean its ${driver} key names — with the bundled
-// default and the example's own drivers all registered, an instance with no
-// ${driver} key would be ambiguous, so both entries name theirs. The starter
-// mounts no routes, so each driver below mounts the example's routes on the engine
-// the standard assembly returned. The app self-asserts the routes and exits
-// non-zero on failure.
+// Command example is starter-gin's example: two configured instances served by
+// one RegisterFunc bean that dispatches on the instance name it is handed — the
+// api instance carries the example's routes and middleware, the admin instance
+// only a health route. The app self-asserts the routes and exits non-zero on
+// failure.
 package main
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -40,50 +37,29 @@ import (
 )
 
 func init() {
-	// Each instance names the Driver bean that assembles it, so a process may
-	// mix as many drivers as it has kinds of server.
-	gs.Provide(func() StarterGin.Driver { return apiDriver{} }).Name("apiDriver").Caller(1)
-	gs.Provide(func() StarterGin.Driver { return adminDriver{} }).Name("adminDriver").Caller(1)
-}
-
-// apiDriver adds the example's routes to the standard assembly.
-type apiDriver struct {
-	StarterGin.DefaultDriver
-}
-
-func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterGin.Config) (*StarterGin.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	e := svr.Engine()
-	e.Use(func(ctx *gin.Context) {
-		ctx.Header("X-App", "go-spring")
-		ctx.Next()
-	})
-	e.GET("/echo/:name", func(ctx *gin.Context) {
-		ctx.JSON(http.StatusOK, gin.H{"message": "Hello, " + ctx.Param("name")})
-	})
-	e.GET("/greet", func(ctx *gin.Context) {
-		ctx.JSON(http.StatusOK, gin.H{"message": "Hi, " + ctx.Query("name")})
-	})
-	return svr, nil
-}
-
-// adminDriver replaces the assembly with its own engine and http.Server.
-type adminDriver struct{}
-
-func (adminDriver) CreateServer(_ context.Context, _ string, c StarterGin.Config) (*StarterGin.Server, error) {
-	e := gin.New()
-	e.GET("/health", func(ctx *gin.Context) { ctx.String(http.StatusOK, "ok") })
-	return StarterGin.NewServer(e, &http.Server{
-		Addr:              c.Addr,
-		Handler:           e,
-		ReadTimeout:       c.ReadTimeout,
-		ReadHeaderTimeout: c.ReadTimeout,
-		WriteTimeout:      c.WriteTimeout,
-		IdleTimeout:       c.IdleTimeout,
-	}, nil), nil
+	// One RegisterFunc serves both instances: it names each by the name it is
+	// handed, so the entries need no per-instance ${register-func} key.
+	gs.Provide(func() StarterGin.RegisterFunc {
+		return func(name string, s *StarterGin.Server) error {
+			e := s.Engine()
+			switch name {
+			case "api":
+				e.Use(func(ctx *gin.Context) {
+					ctx.Header("X-App", "go-spring")
+					ctx.Next()
+				})
+				e.GET("/echo/:name", func(ctx *gin.Context) {
+					ctx.JSON(http.StatusOK, gin.H{"message": "Hello, " + ctx.Param("name")})
+				})
+				e.GET("/greet", func(ctx *gin.Context) {
+					ctx.JSON(http.StatusOK, gin.H{"message": "Hi, " + ctx.Query("name")})
+				})
+			case "admin":
+				e.GET("/health", func(ctx *gin.Context) { ctx.String(http.StatusOK, "ok") })
+			}
+			return nil
+		}
+	}).Caller(1)
 }
 
 func main() {

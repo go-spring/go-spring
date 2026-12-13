@@ -14,11 +14,10 @@
  * limitations under the License.
  */
 
-// Command example is starter-grpc-server's example: one configured instance,
-// assembled through the Driver bean its ${driver} key names. The starter
-// registers no service and installs no interceptor, so the driver does: the
-// unary interceptor and the grpc_health_v1 service below are the application's
-// own. The app self-asserts a real gRPC call and exits non-zero on failure.
+// Command example is starter-grpc-server's example: one configured instance
+// whose services are registered by a RegisterFunc bean — the grpc_health_v1
+// service and the business service below are the application's own. The app
+// self-asserts a real gRPC call and exits non-zero on failure.
 package main
 
 import (
@@ -40,54 +39,27 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterGRPCServer.Driver { return apiDriver{} }).Name("grpcApiDriver").Caller(1)
+	gs.Provide(func() StarterGRPCServer.RegisterFunc {
+		return func(_ string, s *StarterGRPCServer.Server) error {
+			svr := s.GRPC()
+			hs := health.NewServer()
+			healthpb.RegisterHealthServer(svr, hs)
+			hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
+			proto.RegisterEchoServiceServer(svr, &Controller{})
+			return nil
+		}
+	}).Caller(1)
 }
 
-// apiDriver builds the server: the configured transport options, the
-// application's interceptor, then its services.
-type apiDriver struct{}
-
-func (apiDriver) CreateServer(_ context.Context, _ string, c StarterGRPCServer.Config) (*StarterGRPCServer.Server, error) {
-	opts, err := c.ServerOptions()
-	if err != nil {
-		return nil, err
-	}
-	svr := grpc.NewServer(append(opts, grpc.ChainUnaryInterceptor(loggingInterceptor))...)
-	registerServices(svr)
-	return StarterGRPCServer.NewServer(c.Addr, svr), nil
-}
-
-// registerServices owns the server: the health service probes query, then
-// the business service.
-func registerServices(svr *grpc.Server) {
-	hs := health.NewServer()
-	healthpb.RegisterHealthServer(svr, hs)
-	hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
-	proto.RegisterEchoServiceServer(svr, &Controller{})
-}
-
-// Controller implements the EchoService. Echo returns the request message
-// unchanged and attaches a response header (`x-handler=echo`) so the client
-// can read handler-side metadata.
+// Controller implements the EchoService. Echo requires the `x-app` metadata
+// (rejecting the call otherwise) and attaches a response header
+// (`x-handler=echo`) so the client can read handler-side metadata.
 type Controller struct {
 	proto.UnimplementedEchoServiceServer
 }
 
 // Echo returns the request message unchanged.
 func (c *Controller) Echo(ctx context.Context, req *proto.EchoRequest) (*proto.EchoResponse, error) {
-	if err := grpc.SetHeader(ctx, metadata.Pairs("x-handler", "echo")); err != nil {
-		return nil, err
-	}
-	return &proto.EchoResponse{Message: req.Message}, nil
-}
-
-// loggingInterceptor is the application's own grpc.UnaryServerInterceptor: on
-// the Echo service it requires the `x-app` metadata and rejects the call
-// otherwise; other services (the health check) pass through.
-func loggingInterceptor(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-	if info.FullMethod != "/EchoService/Echo" {
-		return handler(ctx, req)
-	}
 	app := ""
 	if md, ok := metadata.FromIncomingContext(ctx); ok {
 		if v := md.Get("x-app"); len(v) > 0 {
@@ -95,10 +67,12 @@ func loggingInterceptor(ctx context.Context, req any, info *grpc.UnaryServerInfo
 		}
 	}
 	if app == "" {
-		return nil, fmt.Errorf("missing x-app metadata on %s", info.FullMethod)
+		return nil, fmt.Errorf("missing x-app metadata")
 	}
-	fmt.Printf("gRPC call %s from %s\n", info.FullMethod, app)
-	return handler(ctx, req)
+	if err := grpc.SetHeader(ctx, metadata.Pairs("x-handler", "echo")); err != nil {
+		return nil, err
+	}
+	return &proto.EchoResponse{Message: req.Message}, nil
 }
 
 func main() {

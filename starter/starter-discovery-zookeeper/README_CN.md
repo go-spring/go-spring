@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **支持级别：Tier 2** —— 已在 ZooKeeper 3.9 上手工验证；暂无 CI。见[控制面支持矩阵](../SUPPORT_CN.md)。
+
+
 `starter-discovery-zookeeper` 把 ZooKeeper 适配为服务注册中心：每一个配置的集群都成为
 一个后端 bean，同时服务命名习语的两半 —— 写侧（把**当前实例**注册为临时 znode）与读侧
 （供解析其他实例的 `cloud/discovery` 后端）。它相当于 Spring Cloud 的 `ServiceRegistry` +

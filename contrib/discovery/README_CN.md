@@ -18,8 +18,8 @@ RPC 框架、也不是协议,而是 **注册中心本身**:provider 启动时把
 | **Consul** | [`consul/`](consul) | Kitex(protobuf) | `registry-consul` | `127.0.0.1:8500` | HashiCorp;DNS/HTTP 发现,带主动 TCP 健康检查。 |
 
 dubbo-go 的注册中心示例(etcd、Nacos、ZooKeeper、Polaris)已随其 starter 一起迁移到
-[`starter/starter-dubbo/example-discovery-*`](../../starter/starter-dubbo/) 与
-[`example-discovery-zookeeper`](../../starter/starter-dubbo/example-discovery-zookeeper)。
+[`starter/starter-dubbo/examples/discovery-*`](../../starter/starter-dubbo/) 与
+[`examples/discovery-zookeeper`](../../starter/starter-dubbo/examples/discovery-zookeeper)。
 Consul 留在本目录,因为 dubbo-go 没有 Consul 注册扩展,它通过 Kitex 演示。
 
 ## 注册中心与框架如何配合

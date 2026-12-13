@@ -14,14 +14,12 @@
  * limitations under the License.
  */
 
-// Command example is the goframe/tcp example: one configured instance,
-// assembled through the Driver bean its ${driver} key names. The starter
-// registers nothing, so the driver mounts what the example serves.
+// Command example is the goframe/tcp example: one configured instance whose
+// line-echo handler is bound by a RegisterFunc bean.
 package main
 
 import (
 	"bufio"
-	"context"
 	"fmt"
 	"net"
 	"os"
@@ -36,21 +34,12 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterGoFrameTCP.Driver { return apiDriver{} }).Name("apiDriver").Caller(1)
-}
-
-// apiDriver adds what the example serves to the standard assembly.
-type apiDriver struct {
-	StarterGoFrameTCP.DefaultDriver
-}
-
-func (d apiDriver) CreateServer(ctx context.Context, name string, c StarterGoFrameTCP.Config) (*StarterGoFrameTCP.Server, error) {
-	svr, err := d.DefaultDriver.CreateServer(ctx, name, c)
-	if err != nil {
-		return nil, err
-	}
-	register(svr.TCP())
-	return svr, nil
+	gs.Provide(func() StarterGoFrameTCP.RegisterFunc {
+		return func(_ string, s *StarterGoFrameTCP.Server) error {
+			register(s.TCP())
+			return nil
+		}
+	}).Caller(1)
 }
 
 // register attaches a line-echo handler onto the raw *gtcp.Server via

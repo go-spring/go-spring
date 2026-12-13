@@ -68,6 +68,18 @@ Go-Spring owns **no protocol and no transport**. It is the **assembly and runtim
 
 In short: **they answer "how do services call each other"; Go-Spring answers "how an application is assembled, configured, governed, and kept maintainable"**. A production service typically needs both — which is why Go-Spring integrates them rather than competing with them. (For the DI-framework axis — Wire/fx/dig — see the comparison in [spring/README.md](spring/README.md#11--comparison-with-other-frameworks).)
 
+### The Moat: One Rule Model, Not the Platform Count
+
+Connecting to many control planes is table stakes. The durable advantage is that **the same governance rule documents govern the calls made by in-process clients** — Redis, MySQL, messaging, HTTP clients, gRPC clients — while staying portable across control planes and exercised by real-backend conformance checks.
+
+| Direction | Who governs it |
+|---|---|
+| **Outbound / data-plane clients** — Redis, MySQL (GORM), Kafka/Pulsar/RabbitMQ/MQTT/NATS, HTTP client, gRPC client (experimental) | **Go-Spring**: one rule model, one `cloud/governance` runtime |
+| **Inbound servers** — HTTP handlers, gRPC/RPC framework servers | the framework's native middleware/interceptor, or the application's `RegisterFunc`; Go-Spring adds admission only where the starter owns the server |
+| **L7 service-to-service policy** — routing, rate limit, circuit breaking at the service/proxy layer | the platform's native SDK or the service mesh |
+
+This is why the platform count is not the moat: platforms stop at service traffic, and the remaining inconsistency lives inside each process, across storage and messaging clients. A rule model that covers those clients — and can move between Nacos, Polaris, Consul, etcd and Kubernetes without a rewrite — is the part the platform SDKs do not cover.
+
 ### Out-of-the-Box, Zero Intrusion
 
 Every capability ships as a **Starter**. No inheritance, no adapters, no sprawling initialization boilerplate in `main.go` — `import` a starter and it automatically wires your components into the application lifecycle. The framework doesn't hijack `main()`, doesn't impose routing groups, doesn't mandate a directory layout. You write business logic your way; the framework handles assembly and lifecycle.

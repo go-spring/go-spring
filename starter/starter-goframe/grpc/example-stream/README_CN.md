@@ -19,16 +19,15 @@
 
 - **流结束的标志是 `err == io.EOF`。** 客户端收到它就退出接收循环，其他错误都是真实失败。
   服务端方法返回，就是服务端流正常关闭。
-- **服务注册仍归 Driver。** `streamDriver` 用追加式形态：调用
-  `DefaultDriver.CreateServer`，再在 `Server.GRPC()` 上注册服务。条目的
-  `spring.goframe-grpc.numbers.driver` 键点名这个 bean。
+- **服务注册归 `RegisterFunc`。** 单个 bean 在 `Server.GRPC()` 上注册流式服务，方式与一元服务
+  完全相同。单个 bean 服务唯一的实例，因此条目不需要 `register-func` 键。
 - **停机后监听器随之消失。** `gs.RunSmoke` 返回后，示例会拨号该端口，连接未被拒绝则失败。
 
 ## 代码结构
 
 - `idl/stream.proto`：服务定义。改完后运行 `./idl/gen-code.sh` 重新生成桩代码
 - `idl/stream/`：生成的消息与 gRPC 桩代码
-- `main.go`：追加式 Driver、两个方法实现和自断言
+- `main.go`：单个 `RegisterFunc`、两个方法实现和自断言
 - `conf/app.properties`：一个 `spring.goframe-grpc.numbers` 条目
 
 ## 手动验证

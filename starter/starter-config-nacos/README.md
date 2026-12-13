@@ -2,6 +2,9 @@
 
 [English](README.md) | [中文](README_CN.md)
 
+> **Support level: Tier 1** — Verified against Nacos 2.4.3 and 3.2.2, and Polaris via the Nacos-compatible protocol, by the real-backend smoke suite. See the [control-plane support matrix](../SUPPORT.md).
+
+
 `starter-config-nacos` integrates [Nacos](https://nacos.io/) as a **remote
 configuration center** for Go-Spring, built on
 github.com/nacos-group/nacos-sdk-go/v2. Blank-importing it registers a `nacos`

@@ -68,6 +68,18 @@ Go-Spring **不拥有任何协议、任何传输**。它是**它们之下、它�
 
 一句话：**它们回答"服务之间怎么调用"，Go-Spring 回答"应用怎么被装配、配置、治理并保持可维护"**。一个生产服务通常两者都需要——所以 Go-Spring 选择集成它们，而不是与它们竞争。（DI 框架这一轴——Wire/fx/dig——的对比见 [spring/README_CN.md](spring/README_CN.md#11--与其他框架的对比)。）
 
+### 护城河：一份规则模型，而不是平台数量
+
+能对接多少控制面只是入场券。真正持久的优势是：**同一套治理规则文档约束进程内客户端发出的调用**——Redis、MySQL、消息队列、HTTP client、gRPC client——同时这套规则能在不同控制面之间迁移，并由真实后端的一致性冒烟持续验证。
+
+| 方向 | 由谁治理 |
+|---|---|
+| **出站 / 数据面客户端** — Redis、MySQL（GORM）、Kafka/Pulsar/RabbitMQ/MQTT/NATS、HTTP client、gRPC client（experimental） | **Go-Spring**：同一套规则模型、同一个 `cloud/governance` 运行时 |
+| **入站服务端** — HTTP handler、gRPC/RPC 框架 server | 框架原生 middleware/interceptor，或应用的 `RegisterFunc`；只有 starter 自己持有 server 时才由 Go-Spring 提供 admission |
+| **L7 服务间策略** — 路由、限流、熔断在服务/代理层 | 平台原生 SDK 或服务网格 |
+
+所以"接了多少个平台"不是护城河：平台的能力止步于服务间流量，而剩下的不一致发生在每个进程内部，横跨存储与消息客户端。一套覆盖这些客户端、并且能在 Nacos、Polaris、Consul、etcd、Kubernetes 之间迁移而不用重写的规则模型，才是平台 SDK 覆盖不到的那块。
+
 ### 开箱即用，零侵入
 
 所有能力以 **Starter** 形式交付。不需要继承、不需要适配器、不需要在 `main.go` 里写一长串初始化代码——`import` 一个 starter，它就自动把你的组件接入生命周期。框架不抢占 `main()`，不强加路由分组，不要求特定目录结构。你按自己的方式写业务代码，框架负责装配与生命周期。

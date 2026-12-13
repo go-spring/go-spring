@@ -170,6 +170,47 @@ func TestAppConfig(t *testing.T) {
 		assert.That(t, config.LogLevel).Equal("debug")
 	})
 
+	t.Run("placeholder resolves local references", func(t *testing.T) {
+		t.Cleanup(clean)
+		tmpDir := t.TempDir()
+		appProps := tmpDir + "/app.properties"
+		err := os.WriteFile(appProps, []byte("demo.host=127.0.0.1\ndemo.port=8080\ndemo.url=http://${demo.host}:${demo.port}"), 0644)
+		assert.That(t, err).Nil()
+
+		_ = os.Setenv("GS_SPRING_APP_CONFIG_DIR", tmpDir)
+		p, err := NewAppConfig().Refresh(context.Background())
+		assert.That(t, err).Nil()
+
+		var config struct {
+			Url string `value:"${demo.url}"`
+		}
+		err = conf.Bind(p, &config)
+		assert.That(t, err).Nil()
+		assert.That(t, config.Url).Equal("http://127.0.0.1:8080")
+	})
+
+	t.Run("placeholder sees env override", func(t *testing.T) {
+		t.Cleanup(clean)
+		tmpDir := t.TempDir()
+		appProps := tmpDir + "/app.properties"
+		err := os.WriteFile(appProps, []byte("demo.host=127.0.0.1\ndemo.port=8080\ndemo.url=http://${demo.host}:${demo.port}"), 0644)
+		assert.That(t, err).Nil()
+
+		_ = os.Setenv("GS_SPRING_APP_CONFIG_DIR", tmpDir)
+		_ = os.Setenv("GS_DEMO_PORT", "9090")
+		p, err := NewAppConfig().Refresh(context.Background())
+		assert.That(t, err).Nil()
+
+		var config struct {
+			Url string `value:"${demo.url}"`
+		}
+		err = conf.Bind(p, &config)
+		assert.That(t, err).Nil()
+		// References are expanded against the merged storage, not the file that
+		// declared them: the env provider's port wins over the file's 8080.
+		assert.That(t, config.Url).Equal("http://127.0.0.1:9090")
+	})
+
 	t.Run("import config file", func(t *testing.T) {
 		t.Cleanup(clean)
 		tmpDir := t.TempDir()

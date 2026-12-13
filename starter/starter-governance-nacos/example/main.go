@@ -25,16 +25,13 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"io"
-	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"syscall"
 	"time"
 
+	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance"
 	govlb "go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
@@ -42,6 +39,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-governance-nacos"
+	StarterNacos "go-spring.org/starter-nacos"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -74,13 +72,25 @@ func main() {
 	_ = os.Unsetenv("TERM")
 	_ = os.Unsetenv("TERM_SESSION_ID")
 
+	// Publish through the SDK's gRPC path so the example works on Nacos 2.x
+	// and 3.x alike; 3.2+ removed the v1 HTTP config API.
+	cli, err := StarterNacos.NewConfigClient(StarterNacos.Settings{
+		Servers: []string{nacosAddr},
+		Timeout: 5 * time.Second,
+	})
+	if err != nil {
+		log.Error(log.RootFields(log.String("data_id", dataID)), log.TagAppDef, err, "create nacos config client failed")
+		os.Exit(1)
+	}
+	defer func() { _ = cli.Close() }()
+
 	demoBean := gs.Provide(&demo{}).As[gs.Rooter]()
 	demo := demoBean.Interface().(*demo)
 
 	// Seed the dataId BEFORE the container starts: the source's construction
 	// does an initial GetConfig, so a missing document would fail startup by
 	// design.
-	if err := publish(rulesV1); err != nil {
+	if err := publish(cli, rulesV1); err != nil {
 		log.Error(log.RootFields(log.String("data_id", dataID)), log.TagAppDef, err, "seed rules failed")
 		os.Exit(1)
 	}
@@ -89,7 +99,7 @@ func main() {
 		go func() {
 			// Give the source a second to finish seeding its snapshot.
 			time.Sleep(time.Second)
-			runTest(demo)
+			runTest(demo, cli)
 		}()
 	} else {
 		fmt.Println("=== Manual verification mode ===")
@@ -127,7 +137,7 @@ func selectionChain(center *governance.Runtime) (*govlb.Chain, error) {
 
 // runTest self-asserts the push chain: the cold-loaded round-robin selection,
 // then least-conn after publishing v2.
-func runTest(d *demo) {
+func runTest(d *demo, cli *StarterNacos.ConfigClient) {
 	ctx := log.RootFields(log.String("data_id", dataID))
 
 	chain, err := selectionChain(d.Center)
@@ -146,7 +156,7 @@ func runTest(d *demo) {
 	fmt.Println("cold-load OK: balancer is", got)
 
 	// Hot push: publish v2, then poll until the center applies it.
-	if err := publish(rulesV2); err != nil {
+	if err := publish(cli, rulesV2); err != nil {
 		log.Error(ctx, log.TagAppDef, err, "publish rules failed")
 		os.Exit(1)
 	}
@@ -169,22 +179,19 @@ func runTest(d *demo) {
 	}
 }
 
-// publish writes the rules document to the watched dataId via the Nacos HTTP
-// open API (POST /nacos/v1/cs/configs).
-func publish(doc string) error {
-	form := url.Values{
-		"dataId":  {dataID},
-		"group":   {group},
-		"content": {doc},
-	}
-	resp, err := http.PostForm("http://"+nacosAddr+"/nacos/v1/cs/configs", form)
+// publish writes the rules document to the watched dataId through the SDK's
+// gRPC publish path (POST /nacos/v1/cs/configs is gone in Nacos 3.2+).
+func publish(cli *StarterNacos.ConfigClient, doc string) error {
+	ok, err := cli.PublishConfig(context.Background(), vo.ConfigParam{
+		DataId:  dataID,
+		Group:   group,
+		Content: doc,
+	})
 	if err != nil {
 		return err
 	}
-	defer func() { _ = resp.Body.Close() }()
-	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(body)) != "true" {
-		return errutil.Explain(nil, "unexpected response: status=%d body=%q", resp.StatusCode, string(body))
+	if !ok {
+		return errutil.Explain(nil, "nacos publish returned false")
 	}
 	return nil
 }

@@ -42,12 +42,13 @@ Each registered endpoint gets its own etcd key, so two instances under one name 
 a `gsvc://` target and resolves it through the installed registry. The default balancer is
 round-robin, so repeated calls reach both instances.
 
-The Driver puts the gs entry name (`instance-a` / `instance-b`) into every response, which is how the
-caller proves which instance answered.
+The single `RegisterFunc` receives the gs entry name (`instance-a` / `instance-b`) and puts it into
+every response, which is how the caller proves which instance answered.
 
 ## Layout
 
-- `main.go`: registry setup, `namingDriver` (ADD shape), the echo service, and the assertions
+- `main.go`: registry setup, the single `RegisterFunc` that dispatches on the instance name, the
+  echo service, and the assertions
 - `conf/app.properties`: two entries, same `name`, different `addr`
 - `docker-compose.yml`: etcd only; the example runs on the host
 - `check.sh`: starts etcd, runs the self-asserting example, tears etcd down
