@@ -1,0 +1,29 @@
+starter/starter-dubbo/README.md
+  s_9b05e105cd049b::t_0628d6e6e960d0 56-57,138-142,321
+starter/starter-dubbo/README_CN.md
+  s_9b05e105cd049b::t_357a11b2ffa7c0 55,256
+starter/starter-dubbo/config_test.go
+  s_9b05e105cd049b::t_66f95442bc960a 69,116,118,135,142,147,217-218,238-239
+starter/starter-dubbo/server.go
+  s_9b05e105cd049b::t_d728ca6e6cce92 38-41,97-98,110-111,145,156-157
+starter/starter-dubbo/config.go
+  s_9b05e105cd049b::t_5e2a80c4f7bff4 57
+starter/starter-dubbo/starter.go
+  s_9b05e105cd049b::t_2d27fe8f864746 44-47,54,57,63,68,83,106,110-111,115,123,125-126,131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "a5e073d9363b25bfffa38f5da7e85fd7b887e77f",
+  "prompts": {},
+  "sessions": {
+    "s_9b05e105cd049b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc10f90b-7f95-46ad-8469-ab83a63b41f5",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
