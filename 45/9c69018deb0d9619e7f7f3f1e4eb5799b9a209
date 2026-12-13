@@ -1,0 +1,113 @@
+go.work
+  s_9b05e105cd049b::t_89c66e749b21fe 136-137,139
+starter/starter-dubbo/README.md
+  s_9b05e105cd049b::t_73d92bc953c47b 191,224,231-232
+starter/starter-dubbo/README_CN.md
+  s_9b05e105cd049b::t_6797ddd56cb361 171,202,209-210
+starter/starter-dubbo/examples/basic/README.md
+  s_9b05e105cd049b::t_046484cc554643 8-16
+starter/starter-dubbo/examples/basic/README_CN.md
+  s_9b05e105cd049b::t_4bab821a5a03cc 7-12
+starter/starter-dubbo/examples/classic-dubbo/README.md
+  s_9b05e105cd049b::t_971c3e97be1236 7-10,28-35
+starter/starter-dubbo/examples/classic-dubbo/README_CN.md
+  s_9b05e105cd049b::t_0b278edd46e805 8-10,24-29
+starter/starter-dubbo/examples/client-filter/README.md
+  s_9b05e105cd049b::t_e42e95f8a340f1 3,15-21,35
+starter/starter-dubbo/examples/client-filter/README_CN.md
+  s_9b05e105cd049b::t_55ea2cd9cb39dc 3,12-16,26
+starter/starter-dubbo/examples/client-filter/main.go
+  s_9b05e105cd049b::t_121455007ce350 18
+starter/starter-dubbo/examples/config-center/README.md
+  s_9b05e105cd049b::t_8f22cd59fc55a5 17-23
+starter/starter-dubbo/examples/config-center/README_CN.md
+  s_9b05e105cd049b::t_7e95fd7590cb44 13-17
+starter/starter-dubbo/examples/discovery-etcd/README.md
+  s_9b05e105cd049b::t_67aee9a1410802 17-22
+starter/starter-dubbo/examples/discovery-etcd/README_CN.md
+  s_9b05e105cd049b::t_d5b37d1bb2a179 16-20
+starter/starter-dubbo/examples/discovery-nacos/README.md
+  s_9b05e105cd049b::t_17124429b7febc 21-26,90
+starter/starter-dubbo/examples/discovery-nacos/README_CN.md
+  s_9b05e105cd049b::t_8e660ea29981a5 19-23,86
+starter/starter-dubbo/examples/discovery-polaris/README.md
+  s_9b05e105cd049b::t_4a361b6464c2fd 22-27
+starter/starter-dubbo/examples/discovery-polaris/README_CN.md
+  s_9b05e105cd049b::t_ffc0df040870c9 20-24
+starter/starter-dubbo/examples/discovery-zookeeper/README.md
+  s_9b05e105cd049b::t_ea734bb96fd2d1 8-14
+starter/starter-dubbo/examples/discovery-zookeeper/README_CN.md
+  s_9b05e105cd049b::t_c3be7d01d106c3 8-12
+starter/starter-dubbo/examples/jsonrpc/README.md
+  s_9b05e105cd049b::t_d5abc125986d13 7-10,28-34
+starter/starter-dubbo/examples/jsonrpc/README_CN.md
+  s_9b05e105cd049b::t_726d79bad810ec 8-10,24-29
+starter/starter-dubbo/examples/multi-server-dispatch/README.md
+  s_9b05e105cd049b::t_26a97234f3fb7c 11-18,42,78
+starter/starter-dubbo/examples/multi-server-dispatch/README_CN.md
+  s_9b05e105cd049b::t_ba0c66d57be235 9-14,36,71
+starter/starter-dubbo/examples/multi-server-dispatch/main.go
+  s_9b05e105cd049b::t_1164fefb164864 47
+starter/starter-dubbo/examples/multi-server-named-register/README.md
+  s_9b05e105cd049b::t_44128adb9a3eed 10-15,91
+starter/starter-dubbo/examples/multi-server-named-register/README_CN.md
+  s_9b05e105cd049b::t_8d8e486dcf4882 9-13,84
+starter/starter-dubbo/examples/multi-server-named-register/go.mod
+  s_9b05e105cd049b::t_0c81244cc970d6 1
+starter/starter-dubbo/examples/multi-server-named-register/main.go
+  s_9b05e105cd049b::t_35743a000830bf 17,48
+starter/starter-dubbo/examples/observability-config/README.md
+  s_9b05e105cd049b::t_d9ddce7f05f599 10-16,138
+starter/starter-dubbo/examples/observability-config/README_CN.md
+  s_9b05e105cd049b::t_0a1b0602eca1b2 9-14,124
+starter/starter-dubbo/examples/observability-config/go.mod
+  s_9b05e105cd049b::t_41ef05474c54d4 1
+starter/starter-dubbo/examples/observability-config/main.go
+  s_9b05e105cd049b::t_f0ea8f8532ad4a 48
+starter/starter-dubbo/examples/observability-stack/README.md
+  s_9b05e105cd049b::t_dec4f6271ef9b7 7-13,29-35
+starter/starter-dubbo/examples/observability-stack/README_CN.md
+  s_9b05e105cd049b::t_6e607340c1cab4 8-12,25-30
+starter/starter-dubbo/examples/provider-filter/README.md
+  s_9b05e105cd049b::t_71dbef07888632 13-19,69
+starter/starter-dubbo/examples/provider-filter/README_CN.md
+  s_9b05e105cd049b::t_32c97c5eabae4b 11-16,61
+starter/starter-dubbo/examples/provider-filter/conf/dubbogo.yaml
+  s_9b05e105cd049b::t_0461edf667e063 7
+starter/starter-dubbo/examples/provider-filter/go.mod
+  s_9b05e105cd049b::t_bcb95e54828cb8 1
+starter/starter-dubbo/examples/provider-filter/main.go
+  s_9b05e105cd049b::t_e45fa91af6311d 17
+starter/starter-dubbo/examples/rest/README.md
+  s_9b05e105cd049b::t_4a8d6dc072d9db 8-11,31-36
+starter/starter-dubbo/examples/rest/README_CN.md
+  s_9b05e105cd049b::t_a2cb8b027bdc67 8-10,25-29
+starter/starter-dubbo/examples/router/README.md
+  s_9b05e105cd049b::t_eeaf89a6d60b93 25-31
+starter/starter-dubbo/examples/router/README_CN.md
+  s_9b05e105cd049b::t_584dadb5c4b21f 20-25
+starter/starter-dubbo/examples/stream/README.md
+  s_9b05e105cd049b::t_81e478070a2ca9 10-15
+starter/starter-dubbo/examples/stream/README_CN.md
+  s_9b05e105cd049b::t_bebb9956ef28f3 8-12
+starter/DESIGN.md
+  s_9b05e105cd049b::t_4c89527659792b 95-97,133-135,581
+starter/DESIGN_CN.md
+  s_9b05e105cd049b::t_c4840b5b9e19b5 68-69,94,392
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "459c69018deb0d9619e7f7f3f1e4eb5799b9a209",
+  "prompts": {},
+  "sessions": {
+    "s_9b05e105cd049b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc10f90b-7f95-46ad-8469-ab83a63b41f5",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
