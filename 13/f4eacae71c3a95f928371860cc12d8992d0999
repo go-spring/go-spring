@@ -1,0 +1,37 @@
+starter/starter-luohua/example/go.sum
+  s_6bf42bba4818ba::t_2ea7ab34dae1ce 5-6
+starter/starter-luohua/example/go.mod
+  s_499e8c351bc7d8::t_d104567c55600e 10,19,82
+starter/starter-luohua/example/main.go
+  s_499e8c351bc7d8::t_a49d5e999dcaae 44,74-81,91
+starter/starter-luohua/redigo.go
+  s_499e8c351bc7d8::t_05363014195074 28-40,49-52
+starter/starter-luohua/redigo_test.go
+  s_499e8c351bc7d8::t_6313542b0f714e 27-30,39,50-52,55,57-59
+starter/starter-luohua/starter.go
+  s_499e8c351bc7d8::t_564057e38ec5e5 211-216,222
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "13f4eacae71c3a95f928371860cc12d8992d0999",
+  "prompts": {},
+  "sessions": {
+    "s_499e8c351bc7d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9017f7ff-e48f-4676-b3fa-8ab1151b3916",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_6bf42bba4818ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b8b84afc-3aab-4212-8454-ecd653aaf7fd",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
