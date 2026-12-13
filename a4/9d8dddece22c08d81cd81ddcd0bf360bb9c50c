@@ -1,0 +1,29 @@
+starter/starter-dubbo/schema.json
+  s_a5b59a087cf611::t_3a35b285a21698 9
+starter/starter-dubbo/README.md
+  s_a5b59a087cf611::t_b9f41209c09a72 46,87-88,319-321
+starter/starter-dubbo/README_CN.md
+  s_a5b59a087cf611::t_b6563de6d74ace 45,81,255
+starter/starter-dubbo/config.go
+  s_a5b59a087cf611::t_3c5315573d9817 35-37,41-46,55-56,58-60,62,93-97
+starter/starter-dubbo/config_test.go
+  s_a5b59a087cf611::t_80a5a5bad4c15b 52-53,58,68-69,73,76,105,114-128
+starter/starter-dubbo/doc.go
+  s_a5b59a087cf611::t_f04d112dbfde45 23-24,30-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "a49d8dddece22c08d81cd81ddcd0bf360bb9c50c",
+  "prompts": {},
+  "sessions": {
+    "s_a5b59a087cf611": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8744fab9-3738-4120-8059-77ffa633d02b",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
