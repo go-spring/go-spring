@@ -1,0 +1,97 @@
+temp/course/01-hello-http/go.mod
+  s_6bf42bba4818ba::t_be013b4367862f 9
+temp/course/01-hello-http/go.sum
+  s_6bf42bba4818ba::t_d7b143e50e3ca4 3-4
+temp/course/02-configuration/go.mod
+  s_6bf42bba4818ba::t_871dbe4b7ccf27 9
+temp/course/02-configuration/go.sum
+  s_6bf42bba4818ba::t_adb845e8fb8ab2 3-4
+temp/course/03-ioc/go.mod
+  s_6bf42bba4818ba::t_cdc6a393758e40 9
+temp/course/03-ioc/go.sum
+  s_6bf42bba4818ba::t_fcb54e2893cdf3 3-4
+temp/course/04-lifecycle/go.mod
+  s_6bf42bba4818ba::t_6a9a646407c4f8 9
+temp/course/04-lifecycle/go.sum
+  s_6bf42bba4818ba::t_c3fa6e76ca45f2 3-4
+temp/course/05-http-routing/go.mod
+  s_6bf42bba4818ba::t_01226867b2d0ac 9
+temp/course/05-http-routing/go.sum
+  s_6bf42bba4818ba::t_599300806c322b 3-4
+temp/course/06-layered-bookman/go.mod
+  s_6bf42bba4818ba::t_88e18242fb7d78 13
+temp/course/06-layered-bookman/go.sum
+  s_6bf42bba4818ba::t_29fc6b62a76410 3-4
+temp/course/07-logging/go.mod
+  s_6bf42bba4818ba::t_eef4ac431d98c9 13
+temp/course/07-logging/go.sum
+  s_6bf42bba4818ba::t_77b6d6a20a04af 3-4
+temp/course/08-testing/go.mod
+  s_6bf42bba4818ba::t_1ae6121f777466 13
+temp/course/08-testing/go.sum
+  s_6bf42bba4818ba::t_f440a19808ece0 3-4
+temp/course/09-starter/go.mod
+  s_6bf42bba4818ba::t_3dd36860063b48 9
+temp/course/09-starter/go.sum
+  s_6bf42bba4818ba::t_c81b45a67db150 3-4
+temp/course/10-integrations/go.mod
+  s_6bf42bba4818ba::t_9b5ace1e6da050 9
+temp/course/10-integrations/go.sum
+  s_6bf42bba4818ba::t_7276cf8de556b2 3-4
+temp/course/11-custom-server/go.mod
+  s_6bf42bba4818ba::t_0d369bf8d91a9e 9
+temp/course/11-custom-server/go.sum
+  s_6bf42bba4818ba::t_d66e53b52015e3 3-4
+temp/course/12-final/go.mod
+  s_6bf42bba4818ba::t_bcb57fe3efe9a7 13
+temp/course/12-final/go.sum
+  s_6bf42bba4818ba::t_f4a1c24ff60446 3-4
+temp/examples-bookman/go.mod
+  s_6bf42bba4818ba::t_01dc56ae961837 13
+temp/examples-bookman/go.sum
+  s_6bf42bba4818ba::t_555f4901204ad6 3-4
+temp/examples-chatAI/go.mod
+  s_6bf42bba4818ba::t_4e81fa8e43c1dc 9
+temp/examples-chatAI/go.sum
+  s_6bf42bba4818ba::t_5e1ed766f4ae78 3-4
+temp/examples-cloudnative/go.mod
+  s_6bf42bba4818ba::t_db755bdabf29fc 17
+temp/examples-cloudnative/go.sum
+  s_6bf42bba4818ba::t_4d3edc6b94e619 5-6
+temp/examples-fullstack/go.mod
+  s_6bf42bba4818ba::t_0ede365389c10c 42
+temp/examples-fullstack/go.sum
+  s_6bf42bba4818ba::t_de6d5473709b5b 86-87
+temp/examples-miniapi/go.mod
+  s_6bf42bba4818ba::t_3414ae4241f464 9
+temp/examples-miniapi/go.sum
+  s_6bf42bba4818ba::t_a18fae6c66c1a4 3-4
+temp/examples-startup/go.mod
+  s_6bf42bba4818ba::t_cdc5e462cfa87f 9
+temp/examples-startup/go.sum
+  s_6bf42bba4818ba::t_f0eef27e6e74e9 3-4
+temp/starter-outbox-gorm/example/go.mod
+  s_6bf42bba4818ba::t_e80fe830adca35 19
+temp/starter-outbox-gorm/example/go.sum
+  s_6bf42bba4818ba::t_80b7d04cd87d65 2
+temp/starter-outbox-gorm/go.mod
+  s_6bf42bba4818ba::t_0953a2d8d392a4 17
+temp/starter-outbox-gorm/go.sum
+  s_6bf42bba4818ba::t_9a0a64aba843cd 3-4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "e1556f6f025343a010ca2fb176b2428219ed65fa",
+  "prompts": {},
+  "sessions": {
+    "s_6bf42bba4818ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b8b84afc-3aab-4212-8454-ecd653aaf7fd",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
