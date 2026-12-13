@@ -1,0 +1,267 @@
+contrib/discovery/README.md
+  s_a5b59a087cf611::t_f59ba543194d18 23-24
+contrib/discovery/README_CN.md
+  s_a5b59a087cf611::t_2b126366c8ce92 21-22
+go.work
+  s_a5b59a087cf611::t_595571ed8ac6e9 126-144
+scripts/check-observability.sh
+  s_a5b59a087cf611::t_b1aea4a871f9e3 203,423,425,739,1155
+starter/starter-dubbo/README.md
+  s_a5b59a087cf611::t_b3b7d24168581b 113,132,211-212,246,252-270,318
+starter/starter-dubbo/README_CN.md
+  s_a5b59a087cf611::t_3ec4abf804cd21 98,112,172-173,199,205-223,255
+starter/starter-dubbo/examples/basic/README.md
+  s_a5b59a087cf611::t_a24d58dcae687b 49,56
+starter/starter-dubbo/examples/basic/README_CN.md
+  s_a5b59a087cf611::t_5e39562ed971fc 45,52
+starter/starter-dubbo/examples/basic/conf/dubbogo.yaml
+  s_a5b59a087cf611::t_2e4087c21e90b3 7
+starter/starter-dubbo/examples/basic/go.mod
+  s_a5b59a087cf611::t_d99a1c42fca264 1,190-193
+starter/starter-dubbo/examples/basic/idl/greet.proto
+  s_a5b59a087cf611::t_335432dfd5c1cd 5
+starter/starter-dubbo/examples/basic/main.go
+  s_a5b59a087cf611::t_77c5f861938917 42
+starter/starter-dubbo/examples/classic-dubbo/README.md
+  s_a5b59a087cf611::t_348e5d8fffecfc 13,48,78
+starter/starter-dubbo/examples/classic-dubbo/README_CN.md
+  s_a5b59a087cf611::t_927523a8fe74f0 12,43,71
+starter/starter-dubbo/examples/classic-dubbo/consumer/main.go
+  s_a5b59a087cf611::t_8aa8ada7889e45 34
+starter/starter-dubbo/examples/classic-dubbo/go.mod
+  s_a5b59a087cf611::t_df9a162fdd8513 1,194-197
+starter/starter-dubbo/examples/classic-dubbo/idl/gen-code.sh
+  s_a5b59a087cf611::t_d2c3afb164cb8e 11
+starter/starter-dubbo/examples/classic-dubbo/idl/greet.go
+  s_a5b59a087cf611::t_df6f6ac8ab81df 19
+starter/starter-dubbo/examples/classic-dubbo/provider/handler.go
+  s_a5b59a087cf611::t_9dc64f71fc5ae0 25
+starter/starter-dubbo/examples/client-filter/README.md
+  s_a5b59a087cf611::t_4485380152bb77 1-76
+starter/starter-dubbo/examples/client-filter/README_CN.md
+  s_a5b59a087cf611::t_50fc221c957190 1-64
+starter/starter-dubbo/examples/client-filter/conf/dubbogo.yaml
+  s_a5b59a087cf611::t_03dd2421810d01 1-18
+starter/starter-dubbo/examples/client-filter/go.mod
+  s_a5b59a087cf611::t_611e6d5a8cae92 1,190-193
+starter/starter-dubbo/examples/client-filter/main.go
+  s_a5b59a087cf611::t_0f43a494451b1f 1-279
+starter/starter-dubbo/examples/config-center/README.md
+  s_a5b59a087cf611::t_f851b0e0647765 66
+starter/starter-dubbo/examples/config-center/README_CN.md
+  s_a5b59a087cf611::t_b75b89b418442e 56
+starter/starter-dubbo/examples/config-center/conf/dubbogo.yaml
+  s_a5b59a087cf611::t_05b45366f7ef00 7
+starter/starter-dubbo/examples/config-center/go.mod
+  s_a5b59a087cf611::t_b845a8d9342727 1-194
+starter/starter-dubbo/examples/config-center/main.go
+  s_a5b59a087cf611::t_5bb7d44196f811 17
+starter/starter-dubbo/examples/discovery-etcd/README.md
+  s_a5b59a087cf611::t_5e7c944d5e6f5a 12,20
+starter/starter-dubbo/examples/discovery-etcd/README_CN.md
+  s_a5b59a087cf611::t_e0da65ad7bb6b6 11,19
+starter/starter-dubbo/examples/discovery-etcd/consumer/main.go
+  s_a5b59a087cf611::t_e673c6f0537e48 33
+starter/starter-dubbo/examples/discovery-etcd/go.mod
+  s_a5b59a087cf611::t_2dce7e028a4aa6 1,194-197
+starter/starter-dubbo/examples/discovery-etcd/idl/greet.proto
+  s_a5b59a087cf611::t_b989eecbee9c50 5
+starter/starter-dubbo/examples/discovery-etcd/provider/handler.go
+  s_a5b59a087cf611::t_7e861dc54506f0 25
+starter/starter-dubbo/examples/discovery-nacos/README.md
+  s_a5b59a087cf611::t_ddcccd737d2b54 16,24,83-102
+starter/starter-dubbo/examples/discovery-nacos/README_CN.md
+  s_a5b59a087cf611::t_2e836dfd1490a9 14,22,80-93
+starter/starter-dubbo/examples/discovery-nacos/consumer/main.go
+  s_a5b59a087cf611::t_2b0aeff563895a 33,94-109
+starter/starter-dubbo/examples/discovery-nacos/go.mod
+  s_a5b59a087cf611::t_314c7ec3a3a773 1-194
+starter/starter-dubbo/examples/discovery-nacos/idl/greet.proto
+  s_a5b59a087cf611::t_be6ef01c077392 5
+starter/starter-dubbo/examples/discovery-nacos/provider/handler.go
+  s_a5b59a087cf611::t_80685511951d96 25
+starter/starter-dubbo/examples/discovery-polaris/README.md
+  s_a5b59a087cf611::t_e25e4554e156e1 17,34
+starter/starter-dubbo/examples/discovery-polaris/README_CN.md
+  s_a5b59a087cf611::t_15667cb7999ba2 15,23
+starter/starter-dubbo/examples/discovery-polaris/consumer/main.go
+  s_a5b59a087cf611::t_d981ca39f56d9d 34
+starter/starter-dubbo/examples/discovery-polaris/go.mod
+  s_a5b59a087cf611::t_cb5586fec96f0a 1,194-197
+starter/starter-dubbo/examples/discovery-polaris/idl/greet.proto
+  s_a5b59a087cf611::t_0c8d9e786320c9 5
+starter/starter-dubbo/examples/discovery-polaris/provider/handler.go
+  s_a5b59a087cf611::t_b212e98369f60b 25
+starter/starter-dubbo/examples/discovery-zookeeper/go.mod
+  s_a5b59a087cf611::t_62f901a7dca93f 1,190-193
+starter/starter-dubbo/examples/discovery-zookeeper/main.go
+  s_a5b59a087cf611::t_c1f9f8bd2a1f6a 17,45
+starter/starter-dubbo/examples/filter/README.md
+  s_a5b59a087cf611::t_8588851733630a 62
+starter/starter-dubbo/examples/filter/README_CN.md
+  s_a5b59a087cf611::t_8eabab2c86ce9b 55
+starter/starter-dubbo/examples/filter/check.sh
+  s_18b428e303d964::t_a565a1dd447957 1-31
+starter/starter-dubbo/examples/filter/conf/dubbogo.yaml
+  s_a5b59a087cf611::t_197498fbf8ddef 7
+starter/starter-dubbo/examples/filter/go.mod
+  s_a5b59a087cf611::t_8f46bda406cf33 1,190-193
+starter/starter-dubbo/examples/filter/main.go
+  s_a5b59a087cf611::t_4e5c00812840fd 17
+starter/starter-dubbo/examples/jsonrpc/README.md
+  s_a5b59a087cf611::t_2df0d163594e43 13,48,76
+starter/starter-dubbo/examples/jsonrpc/README_CN.md
+  s_a5b59a087cf611::t_3eed770247396f 12,43,69
+starter/starter-dubbo/examples/jsonrpc/consumer/main.go
+  s_a5b59a087cf611::t_48f83ccc66964d 34
+starter/starter-dubbo/examples/jsonrpc/go.mod
+  s_a5b59a087cf611::t_d3b29c31d81fa8 1,194-197
+starter/starter-dubbo/examples/jsonrpc/idl/gen-code.sh
+  s_a5b59a087cf611::t_0f03163669166c 10
+starter/starter-dubbo/examples/jsonrpc/idl/greet.go
+  s_a5b59a087cf611::t_38509e6b26e8fb 19
+starter/starter-dubbo/examples/jsonrpc/provider/handler.go
+  s_a5b59a087cf611::t_2a8d32bf6c2e20 24
+starter/starter-dubbo/examples/multi-server-dispatch/README.md
+  s_a5b59a087cf611::t_b418d8cfbcf02f 34,69
+starter/starter-dubbo/examples/multi-server-dispatch/README_CN.md
+  s_a5b59a087cf611::t_6f711c8a465d3a 30,64
+starter/starter-dubbo/examples/multi-server-dispatch/go.mod
+  s_a5b59a087cf611::t_e115c491fd29e4 1,190-193
+starter/starter-dubbo/examples/multi-server-dispatch/idl/greet.proto
+  s_a5b59a087cf611::t_e7a2c0c91a8515 5
+starter/starter-dubbo/examples/multi-server-dispatch/main.go
+  s_a5b59a087cf611::t_3dab041596f983 17,47
+starter/starter-dubbo/examples/multi-server-per-server/README.md
+  s_a5b59a087cf611::t_a3a0b7b3fe33d1 84
+starter/starter-dubbo/examples/multi-server-per-server/README_CN.md
+  s_a5b59a087cf611::t_29e9df09b16170 78
+starter/starter-dubbo/examples/multi-server-per-server/go.mod
+  s_a5b59a087cf611::t_90b5a0529eccf4 1,190-193
+starter/starter-dubbo/examples/multi-server-per-server/idl/greet.proto
+  s_a5b59a087cf611::t_7213036f14be13 5
+starter/starter-dubbo/examples/multi-server-per-server/main.go
+  s_a5b59a087cf611::t_5d9c1424ea5267 17,48
+starter/starter-dubbo/examples/observability-stack/README.md
+  s_a5b59a087cf611::t_41aac15bcffdbe 22,46,117
+starter/starter-dubbo/examples/observability-stack/README_CN.md
+  s_a5b59a087cf611::t_2a49d8e9933901 18,42,108
+starter/starter-dubbo/examples/observability-stack/consumer/main.go
+  s_a5b59a087cf611::t_517a73b79bfbbc 34
+starter/starter-dubbo/examples/observability-stack/go.mod
+  s_a5b59a087cf611::t_7aa93c7b23b3ed 1,194-197
+starter/starter-dubbo/examples/observability-stack/idl/greet.proto
+  s_a5b59a087cf611::t_abcf18461eeed0 1-17
+starter/starter-dubbo/examples/observability-stack/provider/handler.go
+  s_a5b59a087cf611::t_3715d1ca5e65d1 25
+starter/starter-dubbo/examples/observability/README.md
+  s_a5b59a087cf611::t_514671ebe6263f 130
+starter/starter-dubbo/examples/observability/README_CN.md
+  s_a5b59a087cf611::t_ef933f75cabbbe 117
+starter/starter-dubbo/examples/observability/go.mod
+  s_a5b59a087cf611::t_6bcbf5bad8fad9 1,190-193
+starter/starter-dubbo/examples/observability/idl/greet.proto
+  s_a5b59a087cf611::t_318e19a2863610 1-17
+starter/starter-dubbo/examples/observability/main.go
+  s_a5b59a087cf611::t_cdba15685551ab 48
+starter/starter-dubbo/examples/rest/README.md
+  s_a5b59a087cf611::t_3e59e2623e552e 14,16,51,78
+starter/starter-dubbo/examples/rest/README_CN.md
+  s_a5b59a087cf611::t_8edb866e86cc36 12-13,44,69
+starter/starter-dubbo/examples/rest/consumer/main.go
+  s_a5b59a087cf611::t_cdbb4774a591a0 34
+starter/starter-dubbo/examples/rest/go.mod
+  s_a5b59a087cf611::t_ec56dcd7940e8e 1,194-197
+starter/starter-dubbo/examples/rest/idl/gen-code.sh
+  s_a5b59a087cf611::t_6ea30ff30a41d5 11
+starter/starter-dubbo/examples/rest/idl/greet.go
+  s_a5b59a087cf611::t_5775979c53a5d4 19
+starter/starter-dubbo/examples/rest/provider/handler.go
+  s_a5b59a087cf611::t_d00bda56b2d5bf 26
+starter/starter-dubbo/examples/retry/README.md
+  s_a5b59a087cf611::t_1bb689bac48ab3 68
+starter/starter-dubbo/examples/retry/README_CN.md
+  s_a5b59a087cf611::t_0fd402399d2b33 65
+starter/starter-dubbo/examples/retry/go.mod
+  s_a5b59a087cf611::t_2503702129665a 1,194-197
+starter/starter-dubbo/examples/retry/idl/greet.proto
+  s_a5b59a087cf611::t_6f9157803464ab 5
+starter/starter-dubbo/examples/retry/main.go
+  s_a5b59a087cf611::t_8c470c91b5f305 17,46
+starter/starter-dubbo/examples/router/README.md
+  s_a5b59a087cf611::t_8ef33fb2f0b077 64
+starter/starter-dubbo/examples/router/README_CN.md
+  s_a5b59a087cf611::t_ac689ec77ab69f 55
+starter/starter-dubbo/examples/router/conf/dubbogo.yaml
+  s_a5b59a087cf611::t_4f4e748f63c7a8 7
+starter/starter-dubbo/examples/router/go.mod
+  s_a5b59a087cf611::t_d8625f91800ca7 1,190-193
+starter/starter-dubbo/examples/router/go.sum
+  s_18b428e303d964::t_7556944e419383 476,1004
+starter/starter-dubbo/examples/router/main.go
+  s_a5b59a087cf611::t_b9398e66786d44 17
+starter/starter-dubbo/examples/stream/README.md
+  s_a5b59a087cf611::t_fb69a203e53998 57
+starter/starter-dubbo/examples/stream/README_CN.md
+  s_a5b59a087cf611::t_43a0431ef887e6 51
+starter/starter-dubbo/examples/stream/go.mod
+  s_a5b59a087cf611::t_1ffb6892f3041a 1,190-193
+starter/starter-dubbo/examples/stream/idl/gen-code.sh
+  s_a5b59a087cf611::t_75a579aaae7484 11,25
+starter/starter-dubbo/examples/stream/idl/stream.proto
+  s_a5b59a087cf611::t_7f4c8aed4037a8 5
+starter/starter-dubbo/examples/stream/main.go
+  s_a5b59a087cf611::t_523622374653b0 42
+starter/starter-dubbo/examples/tls/README.md
+  s_a5b59a087cf611::t_70d7b51cfee858 88
+starter/starter-dubbo/examples/tls/README_CN.md
+  s_a5b59a087cf611::t_497b994ed79bd7 82
+starter/starter-dubbo/examples/tls/go.mod
+  s_a5b59a087cf611::t_f3f721b774b8f8 1,194-197
+starter/starter-dubbo/examples/tls/idl/greet.proto
+  s_a5b59a087cf611::t_e795ef170b59df 1-17
+starter/starter-dubbo/examples/tls/main.go
+  s_a5b59a087cf611::t_7dcf97081e6ce3 17,45
+starter/starter-dubbo/examples/client-filter/conf/app.properties
+  s_18b428e303d964::t_b2615cdf2d69a4 1-11
+starter/starter-dubbo/examples/discovery-nacos/scripts/smoke-test.sh
+  s_18b428e303d964::t_28758ea8e42bd7 24-33
+starter/starter-dubbo/examples/discovery-nacos/scripts/wait-nacos/main.go
+  s_18b428e303d964::t_3da4a2c8394d84 1-104
+starter/starter-dubbo/examples/tls/go.sum
+  s_866268b5d0b647::t_352af748273702 1-1617
+starter/starter-dubbo/examples/tls/wiring_test.go
+  s_866268b5d0b647::t_92f37dea9a0540 1-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "0df13068b244d52aa746af40f995776f3d3fcd3e",
+  "prompts": {},
+  "sessions": {
+    "s_18b428e303d964": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7e1ab8ca-fc50-434b-9bdc-2e63cc80ab6c",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_866268b5d0b647": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "11d2fdad-3b19-4e54-a5d9-c58808a11287",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_a5b59a087cf611": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8744fab9-3738-4120-8059-77ffa633d02b",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
