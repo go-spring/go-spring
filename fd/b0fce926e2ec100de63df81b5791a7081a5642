@@ -1,0 +1,23 @@
+starter/starter-dubbo/config.go
+  s_9b05e105cd049b::t_5ca926515a854b 54-57,66,69-72,75-80,82-89,91
+starter/starter-dubbo/config_test.go
+  s_9b05e105cd049b::t_737e756bfb7794 31-33,39,43-55,116,118,135,142,147,217,238-239
+starter/starter-dubbo/starter.go
+  s_9b05e105cd049b::t_72f087eedf756d 104,108-121,123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "fdb0fce926e2ec100de63df81b5791a7081a5642",
+  "prompts": {},
+  "sessions": {
+    "s_9b05e105cd049b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc10f90b-7f95-46ad-8469-ab83a63b41f5",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
