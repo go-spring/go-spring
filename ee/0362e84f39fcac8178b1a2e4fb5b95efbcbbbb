@@ -1,0 +1,43 @@
+contrib/conformance/README.md
+  s_ba76883942162b::t_7a22350aa52683 19
+contrib/conformance/README_CN.md
+  s_ba76883942162b::t_a9838b13b140b4 19
+contrib/conformance/starters/helpers_test.go
+  s_ba76883942162b::t_443ee29286155c 1-109
+contrib/conformance/starters/kitex_test.go
+  s_ba76883942162b::t_3835c2cd9a42db 1-148
+contrib/conformance/starters/rest_test.go
+  s_ba76883942162b::t_3423df8d00e068 1-119
+contrib/conformance/starters/testdata/echo.thrift
+  s_ba76883942162b::t_310a8eaeee71e0 1-13
+contrib/conformance/starters/zrpc_test.go
+  s_ba76883942162b::t_b60ec5f1f628ce 1-185
+starter/starter-go-zero/rest/starter.go
+  s_ba76883942162b::t_91ef1167539add 21,50-60
+starter/starter-go-zero/zrpc/starter.go
+  s_ba76883942162b::t_f3f9c31b9522e6 20,50-60
+starter/starter-kitex/starter.go
+  s_ba76883942162b::t_f9a89a72c4b7b4 21,52-62
+contrib/conformance/starters/contract_test.go
+  s_ba76883942162b::t_c99ec5fe2df470 1-57
+contrib/conformance/starters/README.md
+  s_ba76883942162b::t_e2d647ff07fa3d 1-41
+contrib/conformance/starters/README_CN.md
+  s_ba76883942162b::t_e031c432137647 1-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "ee0362e84f39fcac8178b1a2e4fb5b95efbcbbbb",
+  "prompts": {},
+  "sessions": {
+    "s_ba76883942162b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "50b5d75b-c82a-43f9-9324-9638b2151ddf",
+        "model": "deepseek-flash"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
