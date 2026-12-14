@@ -1,0 +1,57 @@
+starter/starter-go-zero/examples/rest-zrpc/check.sh
+  s_5320226b41322d::t_f9c90aabb08498 1-45
+starter/starter-go-zero/examples/rest-zrpc/go.mod
+  s_5320226b41322d::t_d1bca5f880f252 1-124
+starter/starter-go-zero/examples/rest-zrpc/go.sum
+  s_5320226b41322d::t_d1150421091b03 1-315
+starter/starter-go-zero/rest/server_test.go
+  s_5320226b41322d::t_935b61b51d5c86 82,131,139
+starter/starter-go-zero/zrpc/server_test.go
+  s_5320226b41322d::t_9266d6ee416f5f 105,141,151
+starter/starter-go-zero/examples/rest-zrpc/README.md
+  s_5320226b41322d::t_f744c3a60007ff 1-33
+starter/starter-go-zero/examples/rest-zrpc/README_CN.md
+  s_5320226b41322d::t_32bc21cb73acc9 1-32
+starter/starter-go-zero/examples/rest-zrpc/main.go
+  s_5320226b41322d::t_1649597d383ebb 1-221
+starter/starter-go-zero/examples/rest-zrpc/wiring_test.go
+  s_5320226b41322d::t_bdfa54b9f2c716 1-29
+starter/starter-go-zero/config.go
+  s_5320226b41322d::t_850165ddcf4777 1-56
+starter/starter-go-zero/config_test.go
+  s_5320226b41322d::t_c67b415381aa47 1-51
+starter/starter-go-zero/examples/rest-zrpc/conf/api.yaml
+  s_5320226b41322d::t_053557294159a1 1-4
+starter/starter-go-zero/examples/rest-zrpc/conf/app.properties
+  s_5320226b41322d::t_d530dd878fb4cf 1-12
+starter/starter-go-zero/examples/rest-zrpc/conf/rpc.yaml
+  s_5320226b41322d::t_18c8d0b3827ac1 1-4
+starter/starter-go-zero/examples/rest-zrpc/conf/service.yaml
+  s_5320226b41322d::t_bd914145b75735 1-5
+starter/starter-go-zero/rest/server.go
+  s_5320226b41322d::t_38f1f8154871cd 23,27,76,81
+starter/starter-go-zero/rest/starter.go
+  s_5320226b41322d::t_1d640d3ecf7cb6 42
+starter/starter-go-zero/starter.go
+  s_5320226b41322d::t_ae93fbeaf9e11d 1-35
+starter/starter-go-zero/zrpc/server.go
+  s_5320226b41322d::t_da0a5f96dfa783 23,27,87,92
+starter/starter-go-zero/zrpc/starter.go
+  s_5320226b41322d::t_6b2fd46faef2fd 42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "34541ceea218cd865a6322e120c594558141861d",
+  "prompts": {},
+  "sessions": {
+    "s_5320226b41322d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "12ae9c0e-6a04-4d49-81c7-12bc748a64b9",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
