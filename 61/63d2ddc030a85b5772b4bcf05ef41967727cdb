@@ -1,0 +1,21 @@
+scripts/bomtool/go.mod
+  s_499e8c351bc7d8::t_25a2164d6ecd8e 7
+scripts/bomtool/go.sum
+  s_499e8c351bc7d8::t_87481882d10de1 21-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "6163d2ddc030a85b5772b4bcf05ef41967727cdb",
+  "prompts": {},
+  "sessions": {
+    "s_499e8c351bc7d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9017f7ff-e48f-4676-b3fa-8ab1151b3916",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
