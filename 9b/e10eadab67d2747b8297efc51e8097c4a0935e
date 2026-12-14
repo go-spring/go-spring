@@ -1,0 +1,49 @@
+starter/starter-goframe/examples/http-grpc/check.sh
+  s_5320226b41322d::t_b80e61ab0b993e 1-25
+starter/starter-goframe/examples/http-grpc/go.mod
+  s_5320226b41322d::t_ca518f3122a591 1-68
+starter/starter-goframe/examples/http-grpc/go.sum
+  s_5320226b41322d::t_91caf9a367eb6c 1-122
+starter/starter-kratos/examples/http-grpc/check.sh
+  s_5320226b41322d::t_4ea7b7fef8877f 1-25
+starter/starter-kratos/examples/http-grpc/go.mod
+  s_5320226b41322d::t_d5d35ec4b114e4 1-49
+starter/starter-kratos/examples/http-grpc/go.sum
+  s_5320226b41322d::t_e73f3c6fabfd5c 1-110
+starter/starter-goframe/examples/http-grpc/README.md
+  s_5320226b41322d::t_4b273d8dadeba7 1-13
+starter/starter-goframe/examples/http-grpc/README_CN.md
+  s_5320226b41322d::t_9af28c00922d98 1-13
+starter/starter-goframe/examples/http-grpc/conf/app.properties
+  s_5320226b41322d::t_8c19236bddab10 1-8
+starter/starter-goframe/examples/http-grpc/main.go
+  s_5320226b41322d::t_cb52e5e27cc00b 1-213
+starter/starter-goframe/examples/http-grpc/wiring_test.go
+  s_5320226b41322d::t_1aaa3aabc8086a 1-29
+starter/starter-kratos/examples/http-grpc/README.md
+  s_5320226b41322d::t_db72ae9cb162aa 1-13
+starter/starter-kratos/examples/http-grpc/README_CN.md
+  s_5320226b41322d::t_fbe72138b85814 1-13
+starter/starter-kratos/examples/http-grpc/conf/app.properties
+  s_5320226b41322d::t_c482b0818aa330 1-8
+starter/starter-kratos/examples/http-grpc/main.go
+  s_5320226b41322d::t_72e9b076ee9350 1-212
+starter/starter-kratos/examples/http-grpc/wiring_test.go
+  s_5320226b41322d::t_20f218ab43e7d5 1-29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "9be10eadab67d2747b8297efc51e8097c4a0935e",
+  "prompts": {},
+  "sessions": {
+    "s_5320226b41322d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "12ae9c0e-6a04-4d49-81c7-12bc748a64b9",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
