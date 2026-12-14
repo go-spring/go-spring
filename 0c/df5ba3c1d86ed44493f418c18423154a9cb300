@@ -1,0 +1,35 @@
+starter/starter-go-zero/rest/server.go
+  s_5320226b41322d::t_fa743141cd5d3a 21,64-67,132-136
+starter/starter-go-zero/zrpc/server.go
+  s_5320226b41322d::t_77e1d8b6b516a9 21,63-68,167-172
+starter/starter-goframe/grpc/server.go
+  s_5320226b41322d::t_a541f9b66b943a 21,60-62,115-119
+starter/starter-goframe/http/server.go
+  s_5320226b41322d::t_b22cf3dc511230 21,54-57,99-104
+starter/starter-goframe/tcp/server.go
+  s_5320226b41322d::t_cfaba52a038344 21,58-59,111-117
+starter/starter-goframe/ws/server.go
+  s_5320226b41322d::t_c083c7b296f559 21,54-57,98-103
+starter/starter-kratos/grpc/server.go
+  s_5320226b41322d::t_9f15d656131ca1 6,51-55,119-122
+starter/starter-kratos/http/server.go
+  s_5320226b41322d::t_cf6e6be2018e8b 5,50-54,118-121
+starter/starter-kratos/ws/server.go
+  s_5320226b41322d::t_8398ab53aae401 5,49-53,117-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "0cdf5ba3c1d86ed44493f418c18423154a9cb300",
+  "prompts": {},
+  "sessions": {
+    "s_5320226b41322d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "12ae9c0e-6a04-4d49-81c7-12bc748a64b9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
