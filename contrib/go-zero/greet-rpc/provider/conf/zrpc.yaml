@@ -1,0 +1,12 @@
+# Native zrpc configuration, loaded by starter-go-zero/zrpc with go-zero's own
+# conf.Load. Etcd publishing is a native RpcServerConf field, so it lives here
+# rather than in a starter key or a code hook.
+Name: greet-rpc
+Mode: dev
+ListenOn: 0.0.0.0:8081
+Timeout: 2000
+Health: true
+Etcd:
+  Hosts:
+    - 127.0.0.1:2379
+  Key: greet.rpc

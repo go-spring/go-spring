@@ -34,19 +34,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/cloud/security"
-	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
-
-// firedSignal is a gs.ReadySignal that fires immediately so Run does not block
-// waiting for the container's readiness barrier.
-type firedSignal struct{}
-
-func (firedSignal) TriggerAndWait() <-chan struct{} {
-	ch := make(chan struct{})
-	close(ch)
-	return ch
-}
 
 // TestGinServer_MTLS verifies the server-side TLS wiring: ca-file enables
 // mTLS (RequireAndVerifyClientCert), so a plain TLS client is rejected while a
@@ -66,7 +55,7 @@ func TestGinServer_MTLS(t *testing.T) {
 			CAFile:   certPath, // the self-signed cert doubles as its own CA
 		},
 	}
-	svr, err := NewServer("mtls", cfg, func(_ string, s *Server) error {
+	svr, err := newServer("mtls", cfg, func(_ string, s *Server) error {
 		s.Engine().GET("/ping", func(c *gin.Context) { c.String(http.StatusOK, "pong") })
 		return nil
 	})
@@ -131,18 +120,6 @@ func TestGinServer_MTLS(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("server did not stop")
 	}
-}
-
-var _ gs.ReadySignal = firedSignal{}
-
-// freeAddr grabs an ephemeral port the server can bind.
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	assert.That(t, err).Nil()
-	addr := ln.Addr().String()
-	_ = ln.Close()
-	return addr
 }
 
 // writeTLSPair writes a self-signed RSA cert/key pair for TLS tests.

@@ -7,6 +7,7 @@ require (
 	github.com/labstack/echo/v4 v4.13.4
 	go-spring.org/cloud v0.0.0
 	go-spring.org/spring v1.3.4
+	go-spring.org/starter-gin v0.0.0
 	go-spring.org/starter-http-server v0.0.0
 	go-spring.org/starter-luohua v0.0.0
 	go-spring.org/stdlib v0.1.7
@@ -15,7 +16,7 @@ require (
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/bytedance/gopkg v0.1.4 // indirect
-	github.com/bytedance/mockey v1.4.6 // indirect
+	github.com/bytedance/mockey v1.4.8 // indirect
 	github.com/bytedance/sonic v1.15.1 // indirect
 	github.com/bytedance/sonic/loader v0.5.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
@@ -78,6 +79,7 @@ replace (
 	go-spring.org/gs-mock => ../../../gs/gs-mock
 	go-spring.org/log => ../../../log
 	go-spring.org/spring => ../../../spring
+	go-spring.org/starter-gin => ../../starter-gin
 	go-spring.org/starter-http-server => ../../starter-http-server
 	go-spring.org/starter-luohua => ..
 	go-spring.org/starter-otel => ../../starter-otel

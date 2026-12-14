@@ -18,12 +18,16 @@ package StarterHertz
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
+	"github.com/cloudwego/hertz/pkg/common/ut"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -32,60 +36,127 @@ import (
 // waiting for the container's readiness barrier.
 type firedSignal struct{}
 
+var _ gs.ReadySignal = firedSignal{}
+
 func (firedSignal) TriggerAndWait() <-chan struct{} {
 	ch := make(chan struct{})
 	close(ch)
 	return ch
 }
 
-var _ gs.ReadySignal = firedSignal{}
-
-// freeAddr grabs an ephemeral port the server can bind.
+// freeAddr asks the kernel for a port that is free right now.
 func freeAddr(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	assert.That(t, err).Nil()
 	addr := ln.Addr().String()
-	_ = ln.Close()
+	assert.That(t, ln.Close()).Nil()
 	return addr
 }
 
-// TestServerRunStop drives the lifecycle on a real port: Run serves only after
-// the readiness signal, the route mounted through Server.Hertz answers, and Stop drains
-// the engine so Run returns nil.
-func TestServerRunStop(t *testing.T) {
-	addr := freeAddr(t)
-	svr, err := NewServer("ping", Config{Addr: addr}, func(_ string, s *Server) error {
+// pingRoute mounts the one route the lifecycle tests call.
+func pingRoute(_ string, s *Server) error {
+	s.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
+		c.String(http.StatusOK, "pong")
+	})
+	return nil
+}
+
+// TestNewServerMountsRoutes: the register function runs at construction on the
+// engine the standard assembly built, with the instance name it was handed.
+func TestNewServerMountsRoutes(t *testing.T) {
+	svr, err := newServer("api", Config{Addr: "127.0.0.1:0"}, func(name string, s *Server) error {
 		s.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
-			c.String(http.StatusOK, "pong")
+			c.String(http.StatusOK, "pong/"+name)
 		})
 		return nil
 	})
 	assert.That(t, err).Nil()
+	w := ut.PerformRequest(svr.Hertz().Engine, http.MethodGet, "/ping", nil)
+	assert.String(t, w.Body.String()).Equal("pong/api")
+}
 
+// TestNewServerRegisterError: a failing RegisterFunc is a construction error,
+// so a broken registration stops startup instead of surfacing on the first
+// request.
+func TestNewServerRegisterError(t *testing.T) {
+	_, err := newServer("api", Config{Addr: "127.0.0.1:0"}, func(string, *Server) error {
+		return errors.New("boom")
+	})
+	assert.Error(t, err).Matches("register routes")
+}
+
+// TestServerRunAddrRejected: the engine binds its port inside Run, not at
+// construction, and reports an address it cannot listen on by panicking rather
+// than by returning an error — a port another listener already holds is the
+// case an application actually hits. Go-Spring's runtime recovers a server
+// panic and shuts the application down, so the effect is a failed startup; the
+// test pins the mechanism so a hertz upgrade that turns it into an error is
+// noticed.
+func TestServerRunAddrRejected(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	assert.That(t, err).Nil()
+	addr := ln.Addr().String()
+	defer ln.Close()
+
+	svr, err := newServer("busy", Config{Addr: addr}, pingRoute)
+	assert.That(t, err).Nil()
+
+	panicked := make(chan any, 1)
+	go func() {
+		defer func() { panicked <- recover() }()
+		_ = svr.Run(context.Background(), firedSignal{})
+	}()
+	select {
+	case r := <-panicked:
+		assert.That(t, r).NotNil()
+		assert.Error(t, errors.New(fmt.Sprint(r))).Matches("address already in use")
+	case <-time.After(10 * time.Second):
+		t.Fatal("Run neither panicked nor returned on a busy port")
+	}
+}
+
+// TestServerRunStop verifies the lifecycle skeleton: Run binds the configured
+// address and serves, keeps running while serving, and Stop makes Run return
+// nil. The routes an application mounts are covered by TestNewServerMountsRoutes.
+func TestServerRunStop(t *testing.T) {
+	addr := freeAddr(t)
+	svr, err := newServer("test", Config{Addr: addr}, pingRoute)
+	assert.That(t, err).Nil()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- svr.Run(context.Background(), firedSignal{}) }()
+	go func() { done <- svr.Run(ctx, firedSignal{}) }()
+	var stopOnce sync.Once
+	stop := func() { stopOnce.Do(func() { _ = svr.Stop(context.Background()) }) }
+	defer stop()
 
-	client := &http.Client{Timeout: 2 * time.Second}
-	var resp *http.Response
-	for range 100 {
-		resp, err = client.Get("http://" + addr + "/ping")
+	// The engine binds the listener in its own goroutine; wait for it.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)
 		if err == nil {
+			_ = conn.Close()
 			break
 		}
-		time.Sleep(20 * time.Millisecond)
+		if time.Now().After(deadline) {
+			t.Fatalf("hertz server never listened on %s", addr)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
-	assert.That(t, err).Nil()
-	_ = resp.Body.Close()
-	assert.Number(t, resp.StatusCode).Equal(http.StatusOK)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	assert.That(t, svr.Stop(ctx)).Nil()
+	select {
+	case err := <-done:
+		t.Fatalf("Run returned before Stop: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	stop()
 	select {
 	case err := <-done:
 		assert.That(t, err).Nil()
 	case <-time.After(5 * time.Second):
-		t.Fatal("server did not stop")
+		t.Fatal("Run did not return after Stop")
 	}
 }

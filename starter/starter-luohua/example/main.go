@@ -41,7 +41,7 @@ type Controller struct {
 	Messages  i18n.MessageSource       `autowire:""`
 }
 
-func (c *Controller) Router() StarterGin.RouterRegister {
+func (c *Controller) Router() func(e *gin.Engine) {
 	return func(e *gin.Engine) {
 		// Open endpoint: mint a luohua token for the demo.
 		e.GET("/token", func(ctx *gin.Context) {
@@ -71,15 +71,14 @@ func (c *Controller) Router() StarterGin.RouterRegister {
 
 func init() {
 	gs.Provide(&Controller{})
-	// starter-gin is a plain library: the app exports the gs.Server itself,
-	// gated on the address, and passes the controller's router to NewServer.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.gin.server}"))).
-		As[gs.Server]().Condition(gs.OnProperty("spring.gin.server.addr"))
-}
-
-// NewServer builds the gin server from ${spring.gin.server} and mounts routes.
-func NewServer(cfg StarterGin.Config, c *Controller) (*StarterGin.Server, error) {
-	return StarterGin.NewServer(cfg, c.Router())
+	// starter-gin builds the server from ${spring.gin.api}; the app supplies the
+	// RegisterFunc that mounts the controller's routes on the engine.
+	gs.Provide(func(c *Controller) StarterGin.RegisterFunc {
+		return func(_ string, s *StarterGin.Server) error {
+			c.Router()(s.Engine())
+			return nil
+		}
+	}).Caller(1)
 }
 
 func main() {
@@ -89,7 +88,7 @@ func main() {
 	_ = os.Unsetenv("TERM")
 	_ = os.Unsetenv("TERM_SESSION_ID")
 	gs.Web(true).Configure(func(app gs.App) {
-		app.Property("spring.gin.server.addr", "127.0.0.1:18080")
+		app.Property("spring.gin.api.addr", "127.0.0.1:18080")
 		app.Property("spring.luohua.identity.secret", "example-secret")
 		app.Property("spring.luohua.identity.issuer", "luohua")
 		app.Property("spring.luohua.i18n.default-locale", "zh")

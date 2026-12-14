@@ -38,7 +38,7 @@ func init() {
 		gs.IndexArg(0, gs.TagArg("${spring.kitex.provider.registry.etcd:=127.0.0.1:2379}")),
 	).Caller(1)
 	gs.Provide(func() StarterKitex.RegisterFunc {
-		return func(s server.Server) error {
+		return func(_ string, s server.Server) error {
 			return echoservice.RegisterService(s, &EchoServiceImpl{})
 		}
 	}).Caller(1)

@@ -26,20 +26,20 @@ import (
 )
 
 // RegisterFunc registers the application's services on the server. It is the
-// switch that creates the server bean: without one there is nothing to serve,
-// so the starter registers no gs.Server at all. Its signature is fixed — the
-// native server alone. What the services need arrives through the constructor
-// that produces the function, whose parameters are injected:
+// only code seam and it is required: a configured server without one fails at
+// startup instead of silently serving nothing. What the services need arrives
+// through the constructor that produces the function, whose parameters are
+// injected:
 //
 //	gs.Provide(func(repo *Repo) StarterKitex.RegisterFunc {
-//		return func(s server.Server) error {
+//		return func(name string, s server.Server) error {
 //			return echoservice.RegisterService(s, &EchoServiceImpl{repo: repo})
 //		}
 //	})
 //
-// There is one per process, like the server: a process that serves several
-// Kitex services registers them all from it.
-type RegisterFunc func(s server.Server) error
+// name is the configured service name. There is one server per process, and a
+// process that serves several Kitex services registers them all from it.
+type RegisterFunc func(name string, s server.Server) error
 
 // OptionsFunc returns the native server options the starter appends after
 // [Config.ServerOptions]. It is the second extension point: TLS listeners,
@@ -59,14 +59,14 @@ type Server struct {
 	done chan struct{}
 }
 
-// NewServer builds the Kitex server and hands it to the application's
+// newServer builds the Kitex server and hands it to the application's
 // [RegisterFunc]. It applies the configured options first, then the
 // application's [OptionsFunc], then serves the services r registers.
 //
 // An unresolvable Addr, an error from the [OptionsFunc] or an error from
 // [RegisterFunc] is a construction error, so a bad address or a failing
 // registration stops startup instead of surfacing on the first call.
-func NewServer(c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
+func newServer(c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
 	opts, err := c.ServerOptions()
 	if err != nil {
 		return nil, err
@@ -76,7 +76,7 @@ func NewServer(c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
 		return nil, errutil.Explain(err, "kitex: build server options")
 	}
 	svr := server.NewServer(append(opts, extra...)...)
-	if err := r(svr); err != nil {
+	if err := r(c.Name, svr); err != nil {
 		return nil, errutil.Explain(err, "failed to register services on the kitex server")
 	}
 	return &Server{addr: c.Addr, name: c.Name, svr: svr, done: make(chan struct{})}, nil

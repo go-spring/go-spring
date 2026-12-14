@@ -2,21 +2,33 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-goframe` 把每个 `${spring.goframe-<proto>.<name>}` 条目变成一个导出的 `gs.Server` 的
-goframe server bean。每个子包是独立的 starter,有自己的键族与 Config:starter 拥有 server 生命周期,
-并构建原生 server;应用提供一个 `RegisterFunc` bean,在原生对象上挂自己的路由/服务/handler。
-只有 `grpc` 子包还提供 `OptionsFunc`,返回 `[]grpc.ServerOption`,在构造时追加到 grpcx server 配置。
-没有 `RegisterFunc` bean 就不会创建 server。
+在 Go-Spring 应用中运行 GoFrame 的四类服务端。每个子包都是独立的 starter，拥有
+自己的配置键族。与 go-zero 不同，GoFrame 支持同进程内多个独立服务端，因此每类都接受
+多个命名条目：
 
-| 子包 | 键族 | 原生 server | `RegisterFunc` 访问器 | `OptionsFunc` |
+| 子包 | 配置键族 | 原生服务端 | 配置 | 代码接缝 |
 | --- | --- | --- | --- | --- |
-| `grpc` | `spring.goframe-grpc.<name>` | `grpcx.GrpcServer` | `s.GRPC()` | `[]grpc.ServerOption` |
-| `http` | `spring.goframe-http.<name>` | `ghttp.Server` | `s.HTTP()` | — |
-| `tcp` | `spring.goframe-tcp.<name>` | `gtcp.Server` | `s.TCP()` | — |
-| `ws` | `spring.goframe-ws.<name>` | `ghttp.Server`(WebSocket) | `s.WS()` | — |
+| `http` | `spring.goframe-http.<name>` | `ghttp.Server` | `addr`、`name`、`register-func` | `RegisterFunc`（原生 `*ghttp.Server`） |
+| `grpc` | `spring.goframe-grpc.<name>` | `grpcx.GrpcServer` | `addr`、`name`、`register-func` | `RegisterFunc`（原生 `grpc.ServiceRegistrar`），另加 `OptionsFunc` 返回原生 `grpc.ServerOption` |
+| `tcp` | `spring.goframe-tcp.<name>` | `gtcp.Server` | `addr`、`name`、`register-func` | `RegisterFunc`（原生 `*gtcp.Server`） |
+| `ws` | `spring.goframe-ws.<name>` | `ghttp.Server`（WebSocket） | `addr`、`name`、`register-func` | `RegisterFunc`（原生 `*ghttp.Server`） |
 
-同一子包类型的一个 `RegisterFunc` bean 服务该族所有实例;各实例行为不同时按传入的 `name` 派发。
-实例的 `register-func` 键指定用哪个 bean;留空表示唯一的那个。
+这样拆分的理由：
+
+- **starter 只绑定 endpoint 与身份。** `addr` 必填；`name` 是原生服务端/服务名。
+  超时、TLS、拦截器链等原生字段没有并行的 Go-Spring 键。
+- **原生代码留在原位。** `http`/`ws` 的 TLS 是 `RegisterFunc` 拿到的服务端上的
+  `EnableHTTPS`；gRPC 的凭据与拦截器是 `OptionsFunc` 返回的 `grpc.ServerOption`；
+  裸 TCP 处理器用 `SetHandler` 绑定。
+- **唯一的注册接缝是必填的。** 每个已配置条目都必须有 `RegisterFunc` bean；
+  缺失时启动失败，而不是静默不提供任何服务。
+- **条目不会被拍平。** GoFrame 支持同进程多个服务端，所以
+  `spring.goframe-http.api` 与 `spring.goframe-http.admin` 是两个服务端，而非一个。
+  不同键族之间互不共享命名空间。
+
+## 快速开始
+
+http：
 
 ```go
 import (
@@ -26,12 +38,10 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterGoFrameHTTP.RegisterFunc {
+	gs.Provide(func(repo *Repo) StarterGoFrameHTTP.RegisterFunc {
 		return func(name string, s *StarterGoFrameHTTP.Server) error {
-			// 响应包装是应用自己的中间件。
 			s.HTTP().Group("/", func(group *ghttp.RouterGroup) {
-				group.Middleware(ghttp.MiddlewareHandlerResponse)
-				group.ALL("/hello", hello)
+				group.GET("/greet", func(r *ghttp.Request) { r.Response.Write(repo.Greet()) })
 			})
 			return nil
 		}
@@ -40,106 +50,92 @@ func init() {
 ```
 
 ```properties
-spring.goframe-http.api.addr=:8000
+spring.goframe-http.api.addr=127.0.0.1:8000
+```
+
+grpc：
+
+```go
+import (
+	"go-spring.org/spring/gs"
+	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
+)
+
+func init() {
+	gs.Provide(func(provider *GreetProvider) StarterGoFrameGRPC.RegisterFunc {
+		return func(name string, s *StarterGoFrameGRPC.Server) error {
+			greet.RegisterGreetServer(s.GRPC(), provider)
+			return nil
+		}
+	})
+}
+```
+
+```properties
+spring.goframe-grpc.api.addr=127.0.0.1:8001
 ```
 
 ## 配置
 
-只有 `addr` 必填;配了它且存在 `RegisterFunc` bean,server bean 才存在。没有 `enabled` 开关。
-`http` 和 `ws` 的 `name` 每个实例必须不同:goframe 按 name 索引 `*ghttp.Server`,同名即同一个
-server。
+四类服务端在各自前缀下绑定同样的三个键。
 
-### `spring.goframe-http.<name>`
-
-| Key | 默认值 | 说明 |
+| 键 | 默认值 | 说明 |
 | --- | --- | --- |
-| `register-func` | — | 给本实例挂路由的 `RegisterFunc` bean 名。空表示容器里唯一的那个 `RegisterFunc` bean——只在它唯一时成立;出现多个时空键是歧义错误,需指名 |
-| `addr` | — (必填) | 监听地址 |
-| `name` | `goframe` | server 名 |
+| `spring.goframe-<proto>.<name>.addr` | —（必填） | 监听地址 `host:port`。 |
+| `spring.goframe-<proto>.<name>.name` | `goframe` | 原生服务端/服务名。`http` 与 `ws` 要求它在进程内唯一。 |
+| `spring.goframe-<proto>.<name>.register-func` | — | `RegisterFunc` bean 名。留空表示容器内唯一的那一个；出现多个时留空即歧义错误。 |
 
-### `spring.goframe-grpc.<name>`
-
-| Key | 默认值 | 说明 |
-| --- | --- | --- |
-| `register-func` | — | 给本实例注册服务的 `RegisterFunc` bean 名。空表示容器里唯一的那个 `RegisterFunc` bean——只在它唯一时成立;出现多个时空键是歧义错误,需指名 |
-| `addr` | — (必填) | 监听地址 |
-| `name` | `goframe` | 服务名 |
-
-### `spring.goframe-tcp.<name>`
-
-| Key | 默认值 | 说明 |
-| --- | --- | --- |
-| `register-func` | — | 给本实例绑定 handler 的 `RegisterFunc` bean 名。空表示容器里唯一的那个 `RegisterFunc` bean——只在它唯一时成立;出现多个时空键是歧义错误,需指名 |
-| `addr` | — (必填) | 监听地址 |
-| `name` | `goframe` | server 名 |
-
-### `spring.goframe-ws.<name>`
-
-| Key | 默认值 | 说明 |
-| --- | --- | --- |
-| `register-func` | — | 给本实例注册 handler 的 `RegisterFunc` bean 名。空表示容器里唯一的那个 `RegisterFunc` bean——只在它唯一时成立;出现多个时空键是歧义错误,需指名 |
-| `addr` | — (必填) | 监听地址 |
-| `name` | `goframe` | server 名 |
-
-## 注册路由与服务
-
-`RegisterFunc` 拿到活的 `*Server`,在原生对象上挂载:路由组和中间件挂 `s.HTTP()`,服务挂
-`s.GRPC()`,handler 挂 `s.TCP()`,升级路由挂 `s.WS()`。`Config` 的地址与 name 已应用,仍由
-starter 拥有。
-
-对 `grpc`,拦截器以及其他必须在 server 构建时存在的选项归 `OptionsFunc`,不属于
-`RegisterFunc`。starter 注册一个空操作的默认实现;同类型的应用 bean 会替换它
-(`OnMissingBean`),返回错误会中断构造:
-
-```go
-gs.Provide(func() StarterGoFrameGRPC.OptionsFunc {
-	return func(c StarterGoFrameGRPC.Config) ([]grpc.ServerOption, error) {
-		return []grpc.ServerOption{grpc.ChainUnaryInterceptor(loggingInterceptor)}, nil
-	}
-})
-```
-
-## 生命周期
-
-`http`/`ws`/`grpc` 在就绪信号后调用 goframe 非阻塞的 `Start()`,`Stop` 时 `Shutdown()`/`Stop()`;
-`tcp` 把 goframe 阻塞的 `Run()` 放在 goroutine 里,`Stop` 时关闭监听器。
+`<proto>` 为 `http`、`grpc`、`tcp` 或 `ws`。条目的服务端 bean 名为
+`<family>.<name>`，例如 `goframe-http.api`。加家族前缀是刻意的：同进程可能有
+`http.api` 与 `tcp.api`，裸实例名会冲突。
 
 ## 示例
 
-| 目录 | 演示什么 |
+每个示例都是独立模块，用真实客户端自断言并打印 `SMOKE OK`。除
+`grpc/examples/naming-etcd` 外都不依赖外部服务。
+
+| 目录 | 展示内容 |
 | --- | --- |
-| [`http/example-basic`](http/example-basic/) | 两个 HTTP 实例由一个按 name 派发的 `RegisterFunc` 服务;响应信封中间件、类型化 handler、错误状态码,以及停机后端口关闭 |
-| [`http/example-tls`](http/example-tls/) | 一个只提供 TLS 的 `RegisterFunc`(`EnableHTTPS` / `SetHTTPSAddr` / `SetTLSConfig`);启动时生成证书;断言可信客户端成功、明文请求被拒绝、信任错误 CA 的客户端握手失败 |
-| [`http/example-validation`](http/example-validation/) | 类型化 handler 的 `v` 标签校验:缺少必填字段与非整数值都在进入 handler 前返回 400,合法请求返回 200,handler 调用计数证明先后顺序 |
-| [`http/example-observability`](http/example-observability/) | ghttp 内置的请求指标与链路追踪;otelmetric provider 配 Prometheus exporter 提供 `/metrics`,自测抓取并断言路由的 `http_server_request_total`,stdout exporter 打印 `/hello` 服务端 span |
-| [`grpc/example-basic`](grpc/example-basic/) | 两个 gRPC 实例由一个按 name 派发的 `RegisterFunc` 服务;业务错误状态码,以及停机后端口关闭 |
-| [`grpc/example-naming-etcd`](grpc/example-naming-etcd/) | 两个 gRPC 实例以同一服务名注册进 etcd;一个 `RegisterFunc` 按 name 派发,调用方能分辨是哪个实例应答,停机时反注册(需要 docker:etcd) |
-| [`grpc/example-stream`](grpc/example-stream/) | 一个 gRPC 服务,含服务端流与双向流 RPC;`RegisterFunc` 在 `Server.GRPC()` 上注册,客户端按序收到 `Count(5)`、经 `Talk` 回显文本,停机后监听器关闭 |
-| [`tcp/example-basic`](tcp/example-basic/) | 原生 TCP 的 `RegisterFunc` 行处理函数:同一连接两行回声,以及业务错误回复 |
-| [`ws/example-basic`](ws/example-basic/) | WebSocket 的 `RegisterFunc`:同一连接两个文本帧往返 |
+| [`http/examples/basic`](http/examples/basic/) | 单服务端、注入式 `RegisterFunc`、原生响应包裹中间件与类型化处理器 |
+| [`http/examples/middleware`](http/examples/middleware/) | 应用自建的 request-id 与 CORS 中间件，以及 ghttp 原生 recover 把 panic 变成 500 而服务端继续存活 |
+| [`http/examples/tls`](http/examples/tls/) | 在 `RegisterFunc` 中用原生 `EnableHTTPS` 开启 HTTPS；明文请求被拒，错误 CA 客户端握手失败 |
+| [`http/examples/validation`](http/examples/validation/) | 类型化处理器中的 `v` 标签校验；非法请求在业务代码之前被拒 |
+| [`http/examples/observability`](http/examples/observability/) | ghttp 原生请求指标经 `otelmetric`/Prometheus 导出，原生 tracing 输出到 stdout |
+| [`grpc/examples/basic`](grpc/examples/basic/) | 一个 `RegisterFunc` 分发两个条目，含业务错误状态 |
+| [`grpc/examples/tls`](grpc/examples/tls/) | TLS 凭据作为 `OptionsFunc` 返回的原生 `grpc.ServerOption`；明文调用被拒 |
+| [`grpc/examples/stream`](grpc/examples/stream/) | 在 `Server.GRPC()` 上注册服务端流与双向流 RPC |
+| [`grpc/examples/observability`](grpc/examples/observability/) | grpcx 原生 tracing 拦截器把服务端 span 输出到 stdout，完全离线 |
+| [`grpc/examples/naming-etcd`](grpc/examples/naming-etcd/) | 两个实例以同一服务名注册进 etcd；停机时注销（需要 docker：etcd） |
+| [`tcp/examples/basic`](tcp/examples/basic/) | 用 `SetHandler` 绑定行回显处理器，含业务错误回复 |
+| [`ws/examples/basic`](ws/examples/basic/) | 在 `Server.WS()` 上绑定 WebSocket 回显处理器 |
 
-每个都是独立模块,带 `check.sh`(走 `scripts/smoke/lib.sh`)、`conf/app.properties` 和一对
-README。全部在 `gs.RunSmoke` 内自断言;只有 etcd 命名示例需要 docker。
+## 注册接缝
 
-## 需要知道的边界
+`RegisterFunc` 每个条目调用一次，参数是该条目的名字与实时服务端。两种形态：
 
-- **`http` 与 `ws` 的 `name` 是进程级键。** goframe 把所有 `*ghttp.Server` 放在同一个按名索引的
-  注册表里,因此两个 `http`/`ws` 条目同名就是同一个 server,跨两个子包也一样。每个实例都要给
-  不同的 `name`。
-- **响应信封归应用。** starter 不做任何包装:handler 返回裸 body、类型化 handler 结果,还是错误
-  信封,取决于 `RegisterFunc` 挂载的中间件(示例里是 `ghttp.MiddlewareHandlerResponse`)。
-- **`register-func` 键留空只在只有一个 `RegisterFunc` bean 时无歧义。** 应用一旦贡献了多个
-  bean,每个条目都必须写明用哪个;留空会因歧义报错。
-- **不内置服务注册。** `grpcx`/`ghttp` 在构造 server 时快照 `gsvc` 的注册表;要注册就须在构造前
-  调用 `gsvc.SetRegistry`。没有注册表时,`grpcx` 会为客户端装上 goframe 的 file resolver,但不
-  注册任何服务。
-- **原生 TCP 停机只关闭监听器。** `gtcp.Server.Close` 停止 accept;已建立的连接保持打开,直到
-  handler 返回并关闭它持有的 `*gtcp.Conn`。
+- **单分发器。** 一个 bean；所有条目都不写 `register-func`，函数按 `name` 分支。
+- **每条目一个 bean。** N 个命名 bean；每个条目用 `register-func` 指名自己的。
 
-## 哪些东西归应用
+两种形态不能通过空键混用：一旦容器内存在多个 `RegisterFunc` bean，省略
+`register-func` 的条目就是歧义错误。starter 本身不注册任何路由、服务、处理器或
+中间件。
 
-恢复、CORS、鉴权、健康路由、治理、glog 桥接以及 gsvc/etcd 注册都不内置。ghttp 自带的链路追踪
-与请求指标中间件总是安装,但在装好全局 OTel/gmetric provider 之前不导出任何东西(见
-`http/example-observability`)。其他中间件在 `RegisterFunc` 里自己加;grpc 的构造期选项经
-`OptionsFunc` 传入(仅 `goframe/grpc`);需要服务发现时在 server 构造之前原生调用
-`gsvc.SetRegistry`(ghttp/grpcx 在构造时快照它)。
+## 生命周期
+
+地址错误、`OptionsFunc` 错误或 `RegisterFunc` 错误都在构造期失败。`Run` 在就绪信号
+之后启动所有服务端。`http`、`ws`、`grpc` 使用 goframe 的非阻塞启动，并在 `Stop`
+时走原生关闭；`tcp` 在 goroutine 中运行阻塞的 accept 循环，`Stop` 时关闭监听器。
+
+## 需要注意的边界
+
+- **对 `http` 与 `ws` 而言 `name` 是进程级键。** 两者都构建 `*ghttp.Server`，
+  goframe 用一张命名注册表保存它们。两个条目同名——哪怕一个 `http` 一个 `ws`——
+  就是同一个服务端。
+- **响应包裹是应用的。** starter 不包任何东西；`ghttp.MiddlewareHandlerResponse`
+  是 `RegisterFunc` 自己的选择。
+- **没有内建服务注册。** `grpcx`/`ghttp` 在构造服务端时快照 `gsvc` 的注册中心；
+  需要注册时在构造前调用 `gsvc.SetRegistry`。
+- **裸 TCP 停机只关闭监听器。** 已建立的连接会保持到处理器返回并自行关闭
+  `*gtcp.Conn`。
+- **gRPC 有两条停机路径。** grpcx 会安装自己的 gproc 停机处理器；何时开始停机仍由
+  Go-Spring 决定，且 `GracefulStop` 重复调用是安全的。

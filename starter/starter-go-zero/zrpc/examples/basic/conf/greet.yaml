@@ -1,0 +1,7 @@
+# Native go-zero configuration. spring.go-zero-zrpc.config-file hands this file
+# to go-zero's own conf.Load; Addr still owns ListenOn.
+Name: greet-rpc
+Mode: dev
+ListenOn: 127.0.0.1:8081
+Timeout: 2000
+Health: true

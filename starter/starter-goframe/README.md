@@ -2,24 +2,37 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-goframe` turns each `${spring.goframe-<proto>.<name>}` entry into one goframe server bean
-exported as a `gs.Server`. Every sub-package is its own starter with its own key family and
-Config: the starter owns the server lifecycle and builds the native server, while the
-application supplies a `RegisterFunc` bean that mounts its routes/services/handlers on the
-native object. Only the `grpc` sub-package also exposes an `OptionsFunc`, returning
-`[]grpc.ServerOption` that are appended to the grpcx server config at construction. Without a
-`RegisterFunc` bean the starter creates no server.
+Runs GoFrame's four server families inside a Go-Spring application. Each
+sub-package is its own starter with its own key family. Unlike go-zero, GoFrame
+supports independent servers in one process, so every family accepts multiple
+named entries:
 
-| Sub-package | Key family | Native server | `RegisterFunc` accessor | `OptionsFunc` |
+| Sub-package | Key family | Native server | Configuration | Code seam |
 | --- | --- | --- | --- | --- |
-| `grpc` | `spring.goframe-grpc.<name>` | `grpcx.GrpcServer` | `s.GRPC()` | `[]grpc.ServerOption` |
-| `http` | `spring.goframe-http.<name>` | `ghttp.Server` | `s.HTTP()` | — |
-| `tcp` | `spring.goframe-tcp.<name>` | `gtcp.Server` | `s.TCP()` | — |
-| `ws` | `spring.goframe-ws.<name>` | `ghttp.Server` (WebSocket) | `s.WS()` | — |
+| `http` | `spring.goframe-http.<name>` | `ghttp.Server` | `addr`, `name`, `register-func` | `RegisterFunc` (native `*ghttp.Server`) |
+| `grpc` | `spring.goframe-grpc.<name>` | `grpcx.GrpcServer` | `addr`, `name`, `register-func` | `RegisterFunc` (native `grpc.ServiceRegistrar`), plus native `grpc.ServerOption`s via `OptionsFunc` |
+| `tcp` | `spring.goframe-tcp.<name>` | `gtcp.Server` | `addr`, `name`, `register-func` | `RegisterFunc` (native `*gtcp.Server`) |
+| `ws` | `spring.goframe-ws.<name>` | `ghttp.Server` (WebSocket) | `addr`, `name`, `register-func` | `RegisterFunc` (native `*ghttp.Server`) |
 
-A single `RegisterFunc` bean of a sub-package's type serves every instance of that family;
-dispatch on the `name` it is handed. The entry's `register-func` key names the bean an instance
-uses; empty means the single bean.
+The split is the point:
+
+- **The starter binds the endpoint and identity only.** `addr` is required;
+  `name` is the native server/service name. There are no parallel Go-Spring
+  keys for timeouts, TLS, interceptor chains or any other native field.
+- **Native code stays native.** TLS for `http`/`ws` is `EnableHTTPS`, set on the
+  server the `RegisterFunc` receives. gRPC credentials and interceptors are
+  `grpc.ServerOption`s returned by `OptionsFunc`. A raw TCP handler is bound
+  with `SetHandler`.
+- **One required code seam registers the application.** Every configured entry
+  needs a `RegisterFunc` bean. Without one, startup fails instead of serving
+  nothing.
+- **Entries are not flattened.** GoFrame supports independent servers per
+  process, so `spring.goframe-http.api` and `spring.goframe-http.admin` are two
+  servers, not one. Entries of different families share no namespace.
+
+## Quick start
+
+http:
 
 ```go
 import (
@@ -29,12 +42,10 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterGoFrameHTTP.RegisterFunc {
+	gs.Provide(func(repo *Repo) StarterGoFrameHTTP.RegisterFunc {
 		return func(name string, s *StarterGoFrameHTTP.Server) error {
-			// The response envelope is the application's own middleware.
 			s.HTTP().Group("/", func(group *ghttp.RouterGroup) {
-				group.Middleware(ghttp.MiddlewareHandlerResponse)
-				group.ALL("/hello", hello)
+				group.GET("/greet", func(r *ghttp.Request) { r.Response.Write(repo.Greet()) })
 			})
 			return nil
 		}
@@ -43,111 +54,100 @@ func init() {
 ```
 
 ```properties
-spring.goframe-http.api.addr=:8000
+spring.goframe-http.api.addr=127.0.0.1:8000
+```
+
+grpc:
+
+```go
+import (
+	"go-spring.org/spring/gs"
+	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
+)
+
+func init() {
+	gs.Provide(func(provider *GreetProvider) StarterGoFrameGRPC.RegisterFunc {
+		return func(name string, s *StarterGoFrameGRPC.Server) error {
+			greet.RegisterGreetServer(s.GRPC(), provider)
+			return nil
+		}
+	})
+}
+```
+
+```properties
+spring.goframe-grpc.api.addr=127.0.0.1:8001
 ```
 
 ## Configuration
 
-Only `addr` is required; the server bean exists only when it is set and a `RegisterFunc` bean is
-present. There is no `enabled` key. For `http` and `ws`, `name` must differ per instance: goframe
-keys its `*ghttp.Server` by name, so two instances sharing a name are the same server.
-
-### `spring.goframe-http.<name>`
+All four families bind the same three keys under their own prefix.
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `register-func` | — | Name of the `RegisterFunc` bean that mounts this instance's routes. Empty means the single `RegisterFunc` bean in the container — fine while it is the only one; once several exist, an empty key is an ambiguity error, so name the bean to use |
-| `addr` | — (required) | Listen address |
-| `name` | `goframe` | Server name |
+| `spring.goframe-<proto>.<name>.addr` | — (required) | Listen `host:port`. |
+| `spring.goframe-<proto>.<name>.name` | `goframe` | Native server/service name. For `http` and `ws` it must be unique among the process's goframe HTTP servers. |
+| `spring.goframe-<proto>.<name>.register-func` | — | Name of the `RegisterFunc` bean. Empty means the single such bean in the container — an error once several exist. |
 
-### `spring.goframe-grpc.<name>`
-
-| Key | Default | Description |
-| --- | --- | --- |
-| `register-func` | — | Name of the `RegisterFunc` bean that registers this instance's services. Empty means the single `RegisterFunc` bean in the container — fine while it is the only one; once several exist, an empty key is an ambiguity error, so name the bean to use |
-| `addr` | — (required) | Listen address |
-| `name` | `goframe` | Service name |
-
-### `spring.goframe-tcp.<name>`
-
-| Key | Default | Description |
-| --- | --- | --- |
-| `register-func` | — | Name of the `RegisterFunc` bean that binds this instance's handler. Empty means the single `RegisterFunc` bean in the container — fine while it is the only one; once several exist, an empty key is an ambiguity error, so name the bean to use |
-| `addr` | — (required) | Listen address |
-| `name` | `goframe` | Server name |
-
-### `spring.goframe-ws.<name>`
-
-| Key | Default | Description |
-| --- | --- | --- |
-| `register-func` | — | Name of the `RegisterFunc` bean that registers this instance's handlers. Empty means the single `RegisterFunc` bean in the container — fine while it is the only one; once several exist, an empty key is an ambiguity error, so name the bean to use |
-| `addr` | — (required) | Listen address |
-| `name` | `goframe` | Server name |
-
-## Registering routes and services
-
-`RegisterFunc` receives the live `*Server` and mounts on the native object: route groups and
-middleware on `s.HTTP()`, services on `s.GRPC()`, the handler on `s.TCP()`, upgrade routes on
-`s.WS()`. The address and name from `Config` are already applied and stay owned by the starter.
-
-For `grpc`, interceptors and other options that must exist when the server is built belong to
-`OptionsFunc`, not `RegisterFunc`. The starter registers a no-op default; an application bean of
-the same type replaces it (`OnMissingBean`), and an error stops construction:
-
-```go
-gs.Provide(func() StarterGoFrameGRPC.OptionsFunc {
-	return func(c StarterGoFrameGRPC.Config) ([]grpc.ServerOption, error) {
-		return []grpc.ServerOption{grpc.ChainUnaryInterceptor(loggingInterceptor)}, nil
-	}
-})
-```
-
-## Lifecycle
-
-`http`/`ws`/`grpc` call goframe's non-blocking `Start()` after the readiness signal and `Shutdown()`
-/ `Stop()` on `Stop`; `tcp` runs goframe's blocking `Run()` in a goroutine and closes the listener on
-`Stop`.
+`<proto>` is `http`, `grpc`, `tcp` or `ws`. The entry's server bean is named
+`<family>.<name>`, for example `goframe-http.api`. The family prefix is
+deliberate: a process may run `http.api` and `tcp.api`, and bare instance names
+would collide.
 
 ## Examples
 
+Every example is its own module, self-asserts with a real client and prints
+`SMOKE OK`. All but `grpc/examples/naming-etcd` need no external service.
+
 | Directory | What it shows |
 | --- | --- |
-| [`http/example-basic`](http/example-basic/) | two HTTP instances served by one `RegisterFunc` that dispatches on the name; response-envelope middleware, a typed handler, an error status, and closed listeners after shutdown |
-| [`http/example-tls`](http/example-tls/) | a `RegisterFunc` serving TLS only (`EnableHTTPS` / `SetHTTPSAddr` / `SetTLSConfig`); starts with generated certificates; asserts a trusted client succeeds, a plaintext request is refused, and a wrong-CA client fails the handshake |
-| [`http/example-validation`](http/example-validation/) | `v`-tag validation in a typed handler: a missing required field and a non-integer value both return 400 before the handler, a valid request returns 200, and a handler-call counter proves the ordering |
-| [`http/example-observability`](http/example-observability/) | ghttp's built-in request metrics and tracing; an otelmetric provider with a Prometheus exporter serves `/metrics`, the self-test scrapes it and asserts `http_server_request_total` for the route, and the stdout exporter prints the `/hello` server span |
-| [`grpc/example-basic`](grpc/example-basic/) | two gRPC instances served by one `RegisterFunc` that dispatches on the name; a business error status, and closed listeners after shutdown |
-| [`grpc/example-naming-etcd`](grpc/example-naming-etcd/) | two gRPC instances under one service name registered into etcd; one `RegisterFunc` dispatches by name so the caller can tell which instance answered, and shutdown deregisters them (needs docker: etcd) |
-| [`grpc/example-stream`](grpc/example-stream/) | a gRPC service with server-streaming and bidirectional-streaming RPCs; the `RegisterFunc` registers it on `Server.GRPC()`, the client receives `Count(5)` in order and echoes lines over `Talk`, and the listener is closed after shutdown |
-| [`tcp/example-basic`](tcp/example-basic/) | a raw-TCP `RegisterFunc` with a line handler: two-line echo on one connection and a business error reply |
-| [`ws/example-basic`](ws/example-basic/) | a WebSocket `RegisterFunc`: two text frames round-tripped on one connection |
+| [`http/examples/basic`](http/examples/basic/) | one server, an injected `RegisterFunc`, the native response-envelope middleware and a typed handler |
+| [`http/examples/middleware`](http/examples/middleware/) | application middleware for request IDs and CORS, plus ghttp's native recovery turning a panic into a 500 without stopping the server |
+| [`http/examples/tls`](http/examples/tls/) | HTTPS enabled by native `EnableHTTPS` in the `RegisterFunc`; a plaintext request is refused and a wrong-CA client fails the handshake |
+| [`http/examples/validation`](http/examples/validation/) | `v`-tag validation in a typed handler; invalid requests are rejected before the business code |
+| [`http/examples/observability`](http/examples/observability/) | ghttp's native request metrics exported through `otelmetric`/Prometheus, and its native tracing exported to stdout |
+| [`grpc/examples/basic`](grpc/examples/basic/) | two entries served by one `RegisterFunc` dispatcher, including a business error status |
+| [`grpc/examples/tls`](grpc/examples/tls/) | TLS credentials as a native `grpc.ServerOption` from `OptionsFunc`; a plaintext call is rejected |
+| [`grpc/examples/stream`](grpc/examples/stream/) | server-streaming and bidirectional-streaming RPCs registered on `Server.GRPC()` |
+| [`grpc/examples/observability`](grpc/examples/observability/) | grpcx's native tracing interceptors exporting the server span to stdout, fully offline |
+| [`grpc/examples/naming-etcd`](grpc/examples/naming-etcd/) | two instances registered under one service name in etcd; shutdown deregisters them (needs docker: etcd) |
+| [`tcp/examples/basic`](tcp/examples/basic/) | a line-echo handler bound with `SetHandler`, including a business error reply |
+| [`ws/examples/basic`](ws/examples/basic/) | a WebSocket echo handler bound on `Server.WS()` |
 
-Each is its own module with `check.sh` (through `scripts/smoke/lib.sh`), `conf/app.properties` and
-README pair. All self-assert inside `gs.RunSmoke`; only the etcd naming example needs docker.
+## Registration seam
+
+`RegisterFunc` is called once per entry, with that entry's name and the live
+server. Two shapes:
+
+- **One dispatcher.** One bean; every entry omits `register-func` and the
+  function switches on `name`.
+- **One bean per entry.** N named beans; each entry names its own with
+  `register-func`.
+
+The shapes cannot be mixed through the empty key: once more than one
+`RegisterFunc` bean exists, an entry that omits `register-func` is an ambiguity
+error. The starter itself registers no route, service, handler or middleware.
+
+## Lifecycle
+
+A bad address, an `OptionsFunc` error or a `RegisterFunc` error fails at
+construction. `Run` starts every server after the readiness signal. `http`,
+`ws` and `grpc` use goframe's non-blocking start and drain through the native
+shutdown on `Stop`; `tcp` runs the blocking accept loop in a goroutine and
+closes its listener on `Stop`.
 
 ## Limits worth knowing
 
-- **`name` is a process-wide key for `http` and `ws`.** goframe keeps every `*ghttp.Server` in one
-  named registry, so two `http`/`ws` entries sharing `name` are the same server, even across the two
-  sub-packages. Give each instance a distinct `name`.
-- **The response envelope is the application's.** The starter wraps nothing: whether a handler
-  returns a bare body, a typed handler result, or an error envelope is decided by the middleware the
-  `RegisterFunc` mounts (`ghttp.MiddlewareHandlerResponse` in the examples).
-- **An empty `register-func` key is only unambiguous while one `RegisterFunc` bean exists.** Once
-  the application contributes several, every entry must name the bean it wants; leaving the key
-  empty is an ambiguity error.
-- **No service registration is built in.** `grpcx`/`ghttp` snapshot `gsvc`'s registry when the server
-  is constructed; to register, call `gsvc.SetRegistry` before construction. Without one, `grpcx`
-  installs goframe's file resolver for clients, but registers no service.
-- **raw TCP shutdown closes the listener only.** `gtcp.Server.Close` stops accepting; established
-  connections stay open until the handler returns and closes its `*gtcp.Conn`, which the handler
-  owns.
-
-## What lives in the application
-
-Recovery, CORS, auth, health routes, governance, the glog bridge and gsvc/etcd registration are not
-built in. ghttp's own tracing and request-metric middleware are always installed but export nothing
-until you install a global OTel/gmetric provider (see `http/example-observability`). Add other
-middleware inside the `RegisterFunc`, pass grpc build-time options through `OptionsFunc`
-(`goframe/grpc` only), and set `gsvc.SetRegistry` natively before the server is built when you want
-discovery (ghttp/grpcx snapshot it at construction).
+- **`name` is a process-wide key for `http` and `ws`.** Both build
+  `*ghttp.Server`, which goframe keeps in one named registry. Two entries
+  sharing a name — even one `http` and one `ws` — are the same server.
+- **The response envelope is the application's.** The starter wraps nothing.
+  `ghttp.MiddlewareHandlerResponse` is a choice the `RegisterFunc` makes.
+- **No service registration is built in.** `grpcx`/`ghttp` snapshot `gsvc`'s
+  registry when the server is constructed; call `gsvc.SetRegistry` before
+  construction to register.
+- **Raw TCP shutdown closes the listener only.** Established connections stay
+  open until the handler returns and closes its `*gtcp.Conn`.
+- **gRPC keeps dual shutdown paths.** grpcx installs its own gproc shutdown
+  handler; Go-Spring still decides when shutdown begins, and `GracefulStop` is
+  safe to call twice.

@@ -20,8 +20,6 @@ import (
 	"context"
 	greet "greetrpc/idl"
 
-	"github.com/zeromicro/go-zero/core/discov"
-	"github.com/zeromicro/go-zero/zrpc"
 	"go-spring.org/spring/gs"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"google.golang.org/grpc"
@@ -29,30 +27,15 @@ import (
 
 func init() {
 	// starter-go-zero/zrpc registers no service: this package provides the
-	// RegisterFunc. The OptionsFunc fills the etcd publishing settings the
-	// starter does not bind; both are beans, so the settings are injected.
-	gs.Provide(newProviderOptions,
-		gs.IndexArg(0, gs.TagArg("${gozero.provider.registry:=127.0.0.1:2379}")),
-		gs.IndexArg(1, gs.TagArg("${gozero.provider.key:=greet.rpc}")),
-	).Name("providerOptions").Caller(1)
-
+	// RegisterFunc. The etcd publishing settings are native RpcServerConf
+	// fields, so they live in conf/zrpc.yaml; starter-go-zero/zrpc loads that
+	// file with go-zero's own conf.Load.
 	gs.Provide(func() StarterGoZeroZRPC.RegisterFunc {
-		return func(s *grpc.Server) error {
+		return func(name string, s *grpc.Server) error {
 			register(s)
 			return nil
 		}
 	}).Caller(1)
-}
-
-// newProviderOptions builds the OptionsFunc with the etcd settings the provider
-// publishes under; an empty address means no registration.
-func newProviderOptions(registryAddr, key string) StarterGoZeroZRPC.OptionsFunc {
-	return func(_ StarterGoZeroZRPC.Config, conf *zrpc.RpcServerConf) ([]grpc.ServerOption, error) {
-		if registryAddr != "" {
-			conf.Etcd = discov.EtcdConf{Hosts: []string{registryAddr}, Key: key}
-		}
-		return nil, nil
-	}
 }
 
 // register binds the GreetProvider to the underlying grpc.Server; the server

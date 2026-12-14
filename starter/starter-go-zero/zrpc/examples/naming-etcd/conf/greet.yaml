@@ -1,0 +1,12 @@
+# Native go-zero configuration. Etcd registration is a native RpcServerConf
+# field, so it lives here: zrpc publishes this server under <key>/<lease> while
+# it serves and revokes it on shutdown.
+Name: greet-rpc
+Mode: dev
+ListenOn: 127.0.0.1:8081
+Timeout: 2000
+Health: true
+Etcd:
+  Hosts:
+    - 127.0.0.1:2379
+  Key: greet-rpc

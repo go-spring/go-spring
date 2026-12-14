@@ -24,8 +24,10 @@ import (
 )
 
 // TestRedisDriverArmsOnConfig proves luohua supplies its redigo pool-assembly
-// Driver bean (overriding starter-redigo's bundled default) once
-// ${spring.luohua.redis} is armed.
+// Driver bean, under its documented name, once ${spring.luohua.redis} is
+// armed. It is selected by name because starter-redigo's bundled
+// DefaultDriver is registered unconditionally: with both present an injection
+// by type alone is ambiguous, which is exactly why a pool names its driver.
 func TestRedisDriverArmsOnConfig(t *testing.T) {
 	gs.Web(false).Configure(func(app gs.App) {
 		app.Property("spring.luohua.redis.tag", "corp")
@@ -34,11 +36,8 @@ func TestRedisDriverArmsOnConfig(t *testing.T) {
 		// under test changes the wiring.
 		app.Property("spring.luohua.identity.secret", "s3cret")
 	}).RunTest(t, func(ts *struct {
-		Driver StarterRedigo.Driver `autowire:"?"`
+		Driver StarterRedigo.Driver `autowire:"luohua:redis"`
 	}) {
-		if ts.Driver == nil {
-			t.Fatal("expected a redigo Driver bean when spring.luohua.redis is set")
-		}
 		switch ts.Driver.(type) {
 		case RedisDriver, *RedisDriver:
 			// value vs pointer is a gs detail; both are the luohua driver.
@@ -48,14 +47,16 @@ func TestRedisDriverArmsOnConfig(t *testing.T) {
 	})
 }
 
-// TestNoRedisDriverWhenOff confirms luohua provides no redigo Driver bean unless
-// ${spring.luohua.redis} is set (and starter-redigo is not armed on its own).
+// TestNoRedisDriverWhenOff confirms luohua contributes no redigo Driver unless
+// ${spring.luohua.redis} is set: the only Driver bean is then starter-redigo's
+// bundled default, never luohua's.
 func TestNoRedisDriverWhenOff(t *testing.T) {
 	gs.Web(false).RunTest(t, func(ts *struct {
-		Driver StarterRedigo.Driver `autowire:"?"`
+		Driver StarterRedigo.Driver `autowire:""`
 	}) {
-		if ts.Driver != nil {
-			t.Fatal("no redigo Driver bean expected without spring.luohua.redis")
+		switch ts.Driver.(type) {
+		case RedisDriver, *RedisDriver:
+			t.Fatalf("no luohua Driver expected without spring.luohua.redis, got %T", ts.Driver)
 		}
 	})
 }

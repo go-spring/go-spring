@@ -28,16 +28,21 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
+// serverTag tags this starter's own lifecycle logs, so they can be routed and
+// filtered apart from the application's events.
+var serverTag = log.RegisterAppTag("echo", "server")
+
 // RegisterFunc registers the application's routes and middleware on this
 // server's engine, after the starter has built the standard assembly and
-// before it serves. It is the switch that creates the server beans: without
-// one there is nothing to serve, so the starter registers no gs.Server at all.
+// before it serves. It is required for any configured server: a server bean is
+// built around it, and a configuration that declares servers without one fails
+// at startup rather than being silently skipped.
 //
 // It is called once per ${spring.echo.<name>} entry, and name is that entry's
 // name. Which bean an entry uses is explicit config, never a naming
 // convention: the entry's ${register-func} key names it, and an empty key means
 // the single RegisterFunc bean in the container (an error once several are
-// registered). A single bean therefore serves every instance when its function
+// registered). A single bean therefore serves every server when its function
 // dispatches on the name it is handed:
 //
 //	gs.Provide(func(repo *Repo) StarterEcho.RegisterFunc {
@@ -56,12 +61,16 @@ type RegisterFunc func(name string, s *Server) error
 // standard http.Server so it can serve either plaintext HTTP or, when a TLS
 // config is set, HTTPS.
 type Server struct {
+	name    string
+	addr    string
 	e       *echo.Echo
 	svr     *http.Server
 	tlsConf *tls.Config
 }
 
-// NewServer builds the standard assembly from c — a bare engine, an http.Server
+var _ gs.Server = (*Server)(nil)
+
+// newServer builds the standard assembly from c — a bare engine, an http.Server
 // configured key by key from Config, and a server-side TLS config when
 // requested — hands it to the application's [RegisterFunc], and returns it
 // ready to serve.
@@ -69,7 +78,7 @@ type Server struct {
 // A misconfigured TLS block or an error from [RegisterFunc] is a construction
 // error, so a bad configuration or a failing registration stops startup instead
 // of surfacing on the first request.
-func NewServer(name string, c Config, r RegisterFunc) (*Server, error) {
+func newServer(name string, c Config, r RegisterFunc) (*Server, error) {
 	e := echo.New()
 	e.HideBanner = true
 	var tlsConf *tls.Config
@@ -97,9 +106,19 @@ func NewServer(name string, c Config, r RegisterFunc) (*Server, error) {
 	if err := r(name, svr); err != nil {
 		return nil, errutil.Explain(err, "echo: register routes on server %q", name)
 	}
-	log.Debug(context.Background(), log.TagAppDef, "create echo server success", func() []log.Field {
-		return []log.Field{log.String("name", name), log.String("addr", c.Addr)}
+
+	// Diagnostic only: Run logs the serving start at info, but a startup that
+	// fails while wiring a later server never gets there, and this line then
+	// shows what was already built.
+	log.Debug(context.Background(), serverTag, "echo server constructed", func() []log.Field {
+		return []log.Field{
+			log.String("name", name),
+			log.String("addr", c.Addr),
+			log.String("register-func", c.RegisterFunc),
+		}
 	})
+
+	svr.name, svr.addr = name, c.Addr
 	return svr, nil
 }
 
@@ -111,33 +130,33 @@ func (s *Server) Echo() *echo.Echo { return s.e }
 // readiness. When TLS is configured it serves HTTPS via tls.NewListener with
 // the prebuilt server config.
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
-	ln, err := net.Listen("tcp", s.svr.Addr)
+	ln, err := net.Listen("tcp", s.addr)
 	if err != nil {
-		return errutil.Explain(err, "failed to listen on %s", s.svr.Addr)
+		return errutil.Explain(err, "echo: listen on %s", s.addr)
 	}
 	<-sig.TriggerAndWait()
-	// The listening address rides on the context: every line this server logs
-	// about its own lifecycle carries it without repeating it.
-	ctx = log.WithFields(ctx, log.String("addr", s.svr.Addr))
-	log.Info(ctx, log.TagAppDef, "echo server starting", log.String("addr", s.svr.Addr))
+
+	log.Info(ctx, serverTag, "echo server starting",
+		log.String("name", s.name), log.String("addr", s.addr))
 	if s.tlsConf != nil {
 		err = s.svr.Serve(tls.NewListener(ln, s.tlsConf))
 	} else {
 		err = s.svr.Serve(ln)
 	}
 	if errutil.IsServerClosed(err) {
-		log.Debug(ctx, log.TagAppDef, "echo server stopped", nil)
+		log.Debug(ctx, serverTag, "echo server stopped", nil)
 		return nil
 	}
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "echo server failed")
+		log.Error(ctx, serverTag, err, "echo server failed")
 	}
-	return errutil.Explain(err, "failed to serve on %s", s.svr.Addr)
+	return errutil.Explain(err, "echo: serve server %q", s.name)
 }
 
 // Stop gracefully shuts the HTTP server down with the given context, allowing
 // in-flight requests to complete.
 func (s *Server) Stop(ctx context.Context) error {
-	log.Info(ctx, log.TagAppDef, "echo server shutting down", log.String("addr", s.svr.Addr))
+	log.Info(ctx, serverTag, "echo server shutting down",
+		log.String("name", s.name), log.String("addr", s.addr))
 	return s.svr.Shutdown(ctx)
 }

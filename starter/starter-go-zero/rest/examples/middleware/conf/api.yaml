@@ -1,0 +1,8 @@
+# Native go-zero configuration. The built-in middleware switches are native
+# RestConf fields; the example leaves them at go-zero's defaults, so recovery,
+# logging, the timeout and the stat handlers are all on.
+Name: middleware
+Mode: dev
+Host: 127.0.0.1
+Port: 8888
+Timeout: 2000

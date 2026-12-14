@@ -28,8 +28,8 @@ import (
 
 // RegisterFunc binds the application's handler on this server, after the
 // starter has built the *gtcp.Server from Config and before it serves. It is
-// the switch that creates the server beans: without one there is nothing to
-// serve, so the starter registers no gs.Server at all.
+// required: a configured entry without one fails at startup instead of
+// silently serving nothing.
 //
 // It is called once per ${spring.goframe-tcp.<name>} entry, and name is that
 // entry's name. Which bean an entry uses is explicit config, never a naming
@@ -56,12 +56,12 @@ type Server struct {
 	stopping atomic.Bool
 }
 
-// NewServer builds the *gtcp.Server from c, hands it to the application's
+// newServer builds the *gtcp.Server from c, hands it to the application's
 // [RegisterFunc], and returns the result ready to serve.
 //
 // An error from [RegisterFunc] is a construction error, so a failing
 // registration stops startup instead of surfacing on the first connection.
-func NewServer(name string, c Config, r RegisterFunc) (*Server, error) {
+func newServer(name string, c Config, r RegisterFunc) (*Server, error) {
 	s := &Server{
 		svr:    gtcp.NewServer(c.Addr, nil, c.Name),
 		done:   make(chan struct{}),

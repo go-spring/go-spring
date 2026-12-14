@@ -28,8 +28,8 @@ import (
 
 // RegisterFunc registers the application's WebSocket handlers on this server,
 // after the starter has built the *ghttp.Server from Config and before it
-// serves. It is the switch that creates the server beans: without one there is
-// nothing to serve, so the starter registers no gs.Server at all.
+// serves. It is required: a configured entry without one fails at startup
+// instead of silently serving nothing.
 //
 // It is called once per ${spring.goframe-ws.<name>} entry, and name is that
 // entry's name. Which bean an entry uses is explicit config, never a naming
@@ -54,12 +54,12 @@ type Server struct {
 	done chan struct{}
 }
 
-// NewServer builds the *ghttp.Server from c, hands it to the application's
+// newServer builds the *ghttp.Server from c, hands it to the application's
 // [RegisterFunc], and returns the result ready to serve.
 //
 // An error from [RegisterFunc] is a construction error, so a failing
 // registration stops startup instead of surfacing on the first connection.
-func NewServer(name string, c Config, r RegisterFunc) (*Server, error) {
+func newServer(name string, c Config, r RegisterFunc) (*Server, error) {
 	svr := g.Server(c.Name)
 	svr.SetAddr(c.Addr)
 	s := &Server{svr: svr, done: make(chan struct{})}

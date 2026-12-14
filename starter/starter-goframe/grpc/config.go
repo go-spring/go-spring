@@ -23,11 +23,12 @@ import "github.com/gogf/gf/contrib/rpc/grpcx/v2"
 // server does not start without it.
 type Config struct {
 	// RegisterFunc names the [RegisterFunc] bean that registers this instance's
-	// services. Empty means the single RegisterFunc bean in the container — fine
-	// while it is the only one, an error once the application contributes several
-	// (then name the one to use). Naming a bean that does not exist fails
-	// construction. One bean may serve several instances when its function
-	// dispatches on the name it is handed.
+	// services. It is required: a configured entry without one fails at
+	// startup. Empty means the single RegisterFunc bean in the container — fine
+	// while it is the only one, an error once the application contributes
+	// several (then name the one to use). Naming a bean that does not exist
+	// fails construction. One bean may serve several instances when its
+	// function dispatches on the name it is handed.
 	RegisterFunc string `value:"${register-func:=}"`
 
 	Addr string `value:"${addr}" expr:"$ != ''"`
@@ -35,7 +36,7 @@ type Config struct {
 }
 
 // GrpcServerConfig maps the bound Config onto the *grpcx.GrpcServerConfig the
-// server is built from. NewServer appends the application's OptionsFunc on top.
+// server is built from. newServer appends the application's OptionsFunc on top.
 func (c Config) GrpcServerConfig() *grpcx.GrpcServerConfig {
 	cfg := grpcx.Server.NewConfig()
 	cfg.Name = c.Name

@@ -58,7 +58,7 @@ func freeAddr(t *testing.T) string {
 // lands on it.
 func TestServerEcho(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer("test", Config{Addr: addr}, noopOptions, func(_ string, s *Server) error {
+	svr, err := newServer("test", Config{Addr: addr}, noopOptions, func(_ string, s *Server) error {
 		healthpb.RegisterHealthServer(s.GRPC(), health.NewServer())
 		return nil
 	})

@@ -3,17 +3,9 @@ module go-spring.org/starter-http-client/example
 go 1.27
 
 require (
-	go-spring.org/log v0.1.4
-	go-spring.org/spring v1.3.4
-	go-spring.org/stdlib v0.1.7
-	go.opentelemetry.io/otel v1.45.0
-	go.opentelemetry.io/otel/sdk v1.45.0
-)
-
-require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
-	github.com/bytedance/mockey v1.4.6 // indirect
+	github.com/bytedance/mockey v1.4.8 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/expr-lang/expr v1.17.8 // indirect
@@ -65,14 +57,18 @@ require (
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
 
-require go-spring.org/cloud v0.0.0
-
 replace go-spring.org/cloud => ../../../cloud
 
 require (
+	go-spring.org/cloud v0.0.0
+	go-spring.org/log v0.1.4
+	go-spring.org/spring v1.3.4
 	go-spring.org/starter-actuator v0.0.0
 	go-spring.org/starter-http-client v0.0.0-00010101000000-000000000000
 	go-spring.org/starter-otel v0.0.0
+	go-spring.org/stdlib v0.1.7
+	go.opentelemetry.io/otel v1.45.0
+	go.opentelemetry.io/otel/sdk v1.45.0
 )
 
 replace (

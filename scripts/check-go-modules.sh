@@ -44,19 +44,21 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # ---------------------------------------------------------------------------
 # Starter example smoke tests
 #
-# Every starter/*/example is smoke-tested. A starter with a unique setup (e.g.
-# one that needs a backing service) ships its own executable check.sh, which
-# owns its whole procedure and is trusted by its exit code. Starters without a
-# check.sh use the default runner below, which builds the example and runs it
-# under a watchdog; each example self-asserts and exits non-zero on failure.
+# Every starter/*/example is smoke-tested, and so is every topic directory under
+# starter/*/examples/<topic>. A starter with a unique setup (e.g. one that needs
+# a backing service) ships its own executable check.sh, which owns its whole
+# procedure and is trusted by its exit code; a multi-process example without a
+# root check.sh runs its scripts/smoke-test.sh instead. Examples with neither
+# use the default runner below, which builds the example and runs it under a
+# watchdog; each example self-asserts and exits non-zero on failure.
 # ---------------------------------------------------------------------------
 SMOKE_TIMEOUT=30
 
-# run_smoke_test <starter-name>
+# run_smoke_test <example-dir> <label>
 # Builds the example, runs it under a watchdog, and asserts a clean exit.
 run_smoke_test() {
-    local dir="$1"
-    local example_dir="${REPO_ROOT}/${dir}/example"
+    local example_dir="$1"
+    local dir="$2"
 
     local bin log rc=0
     bin="$(mktemp)"
@@ -93,14 +95,17 @@ run_smoke_tests() {
     print_separator
     local example_dir rel dir
     # Production starters live under starter/*/example and experimental starters
-    # under starter/experimental/*/example; both are smoke-tested here. Examples
-    # that need a backing service ship a docker-gated check.sh, which skips
-    # gracefully when docker is unavailable.
-    for example_dir in "${REPO_ROOT}"/starter/*/example "${REPO_ROOT}"/starter/experimental/*/example \
+    # under starter/experimental/*/example; both are smoke-tested here. A starter
+    # with several examples keeps them as starter/*/examples/<topic>, one module
+    # per topic, and each is smoke-tested on its own. Examples that need a
+    # backing service ship a docker-gated check.sh (or scripts/smoke-test.sh),
+    # which skips gracefully when docker is unavailable.
+    for example_dir in "${REPO_ROOT}"/starter/*/example "${REPO_ROOT}"/starter/*/examples/* \
+        "${REPO_ROOT}"/starter/experimental/*/example \
         "${REPO_ROOT}"/starter/starter-go-zero/*/example "${REPO_ROOT}"/starter/starter-goframe/*/example; do
         [ -d "${example_dir}" ] || continue
-        rel="${example_dir#"${REPO_ROOT}"/}"   # starter/<name>/example
-        dir="${rel%/example}"                  # starter/<name>
+        rel="${example_dir#"${REPO_ROOT}"/}"   # starter/<name>/example | starter/<name>/examples/<topic>
+        dir="${rel%/example}"                  # starter/<name> | starter/<name>/examples/<topic>
         if [ -x "${example_dir}/check.sh" ]; then
             echo "Running ${dir} (custom check.sh)..."
             if "${example_dir}/check.sh"; then
@@ -109,8 +114,16 @@ run_smoke_tests() {
                 echo "FAIL ${dir}: check.sh exited non-zero"
                 has_findings=1
             fi
+        elif [ -x "${example_dir}/scripts/smoke-test.sh" ]; then
+            echo "Running ${dir} (scripts/smoke-test.sh)..."
+            if "${example_dir}/scripts/smoke-test.sh"; then
+                echo "OK ${dir}"
+            else
+                echo "FAIL ${dir}: scripts/smoke-test.sh exited non-zero"
+                has_findings=1
+            fi
         else
-            run_smoke_test "${dir}"
+            run_smoke_test "${example_dir}" "${dir}"
         fi
     done
 }

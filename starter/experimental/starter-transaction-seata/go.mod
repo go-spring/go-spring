@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	github.com/seata/seata-go v1.2.0
+	go-spring.org/cloud v0.0.0-00010101000000-000000000000
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
 	go-spring.org/stdlib v0.1.7
@@ -24,7 +25,7 @@ require (
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bits-and-blooms/bitset v1.4.0 // indirect
 	github.com/bluele/gcache v0.0.2 // indirect
-	github.com/bytedance/mockey v1.4.6 // indirect
+	github.com/bytedance/mockey v1.4.8 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/clbanning/mxj/v2 v2.7.0 // indirect
 	github.com/creasty/defaults v1.5.2 // indirect

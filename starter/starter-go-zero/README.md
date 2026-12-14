@@ -2,37 +2,34 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-go-zero` turns go-zero's two server families into Go-Spring server
-beans. Each sub-package is its own starter with its own key family and Config.
-There is one server per process, so neither key has an instance name:
+Runs go-zero's two server families inside a Go-Spring application. Each
+sub-package is its own starter with its own key family. There is one server per
+process, so neither key has an instance name:
 
-| Sub-package | Key | Native server | Extension points |
-| --- | --- | --- | --- |
-| `rest` | `spring.go-zero-rest` | `rest.Server` (HTTP, WebSocket) | `RegisterFunc func(*rest.Server) error`, `OptionsFunc func(Config, *rest.RestConf) error` |
-| `zrpc` | `spring.go-zero-zrpc` | `zrpc.RpcServer` (gRPC) | `RegisterFunc func(*grpc.Server) error`, `OptionsFunc func(Config, *zrpc.RpcServerConf) ([]grpc.ServerOption, error)` |
+| Sub-package | Key | Native server | Configuration | Code seam |
+| --- | --- | --- | --- | --- |
+| `rest` | `spring.go-zero-rest` | `rest.Server` (HTTP, WebSocket) | native `rest.RestConf` file | `RegisterFunc`, plus native `rest.RunOption`s |
+| `zrpc` | `spring.go-zero-zrpc` | `zrpc.RpcServer` (gRPC) | native `zrpc.RpcServerConf` file | `RegisterFunc`, plus native `grpc.ServerOption`s |
 
-The starter mounts no route and registers no service. The application
-contributes a `RegisterFunc` bean — without one there is no server bean at all
-— and, when it needs native settings, an `OptionsFunc` bean that replaces the
-starter's no-op default.
+The split is the point:
 
-## Configuration
+- **Native configuration stays native.** `rest.RestConf` and
+  `zrpc.RpcServerConf` are loaded by go-zero's own `conf.Load` from a
+  `config-file`. TLS, timeouts, max bodies/connections, health, etcd
+  registration, the built-in middleware switches and the tracing/metrics agents
+  are configured with go-zero's keys, not with parallel Go-Spring keys.
+- **The starter binds the endpoint only.** `addr` is required and always wins
+  over the file's `Host`/`Port` (rest) or `ListenOn` (zrpc); `name` optionally
+  overrides the file's service name.
+- **One code seam registers the application.** A required `RegisterFunc` bean
+  mounts routes (rest) or services (zrpc). Without it, startup fails instead of
+  serving nothing.
+- **Native code options have one hook.** `OptionsFunc` carries only what go-zero
+  expresses as code rather than configuration: `rest.RunOption` (custom 404,
+  CORS, file routes) and `grpc.ServerOption` (TLS credentials, interceptors,
+  message limits).
 
-### rest (`spring.go-zero-rest`)
-
-| Key | Default | Description |
-| --- | --- | --- |
-| `spring.go-zero-rest.addr` | — (required) | Listen `host:port`; an empty host listens on all interfaces; the server does not exist without it |
-| `spring.go-zero-rest.name` | `go-zero` | Service name |
-
-### zrpc (`spring.go-zero-zrpc`)
-
-| Key | Default | Description |
-| --- | --- | --- |
-| `spring.go-zero-zrpc.addr` | — (required) | Listen `host:port`; the server does not exist without it |
-| `spring.go-zero-zrpc.name` | `go-zero` | Service name |
-
-## Usage
+## Quick start
 
 rest:
 
@@ -45,30 +42,23 @@ import (
 
 func init() {
 	gs.Provide(func(ctrl *Controller) StarterGoZeroREST.RegisterFunc {
-		return func(s *rest.Server) error {
+		return func(name string, s *rest.Server) error {
 			s.AddRoutes(routes(ctrl))
-			return nil
-		}
-	})
-
-	// Optional: tune the native RestConf before construction (TLS, timeouts,
-	// CORS, middlewares, the go-zero tracing/metrics agents).
-	gs.Provide(func() StarterGoZeroREST.OptionsFunc {
-		return func(c StarterGoZeroREST.Config, conf *rest.RestConf) error {
-			conf.CertFile = "server.crt"
-			conf.KeyFile = "server.key"
 			return nil
 		}
 	})
 }
 ```
 
+```properties
+spring.go-zero-rest.addr=127.0.0.1:8888
+spring.go-zero-rest.config-file=etc/api.yaml
+```
+
 zrpc:
 
 ```go
 import (
-	"github.com/zeromicro/go-zero/core/discov"
-	"github.com/zeromicro/go-zero/zrpc"
 	"go-spring.org/spring/gs"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"google.golang.org/grpc"
@@ -76,77 +66,81 @@ import (
 
 func init() {
 	gs.Provide(func(provider *GreetProvider) StarterGoZeroZRPC.RegisterFunc {
-		return func(s *grpc.Server) error {
+		return func(name string, s *grpc.Server) error {
 			greet.RegisterGreetServer(s, provider)
 			return nil
-		}
-	})
-
-	gs.Provide(func() StarterGoZeroZRPC.OptionsFunc {
-		return func(c StarterGoZeroZRPC.Config, conf *zrpc.RpcServerConf) ([]grpc.ServerOption, error) {
-			conf.Etcd = discov.EtcdConf{Hosts: []string{"127.0.0.1:2379"}, Key: "greet.rpc"}
-			return []grpc.ServerOption{grpc.MaxRecvMsgSize(4 << 20)}, nil
 		}
 	})
 }
 ```
 
+```properties
+spring.go-zero-zrpc.addr=127.0.0.1:8081
+spring.go-zero-zrpc.config-file=etc/greet.yaml
+```
+
+`conf.Load` applies go-zero's `json:"default=..."` values, so a native file
+behaves exactly as it does in a plain go-zero service. The file must therefore
+be a complete native config: rest needs `Name`, `Host` and `Port`, zrpc needs
+`Name` and `ListenOn`. The starter's `addr` then replaces the endpoint.
+
+## Configuration
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `spring.go-zero-rest.addr` | — (required) | Listen `host:port`; an empty host means `0.0.0.0` |
+| `spring.go-zero-rest.name` | file's, then `go-zero` | Native service name |
+| `spring.go-zero-rest.config-file` | — | Native go-zero config (`.yaml`, `.yml`, `.json`, `.json5`, `.toml`) loaded with `conf.Load` |
+| `spring.go-zero-rest.register-func` | — | Name of the `RegisterFunc` bean; empty means the single one in the container |
+| `spring.go-zero-zrpc.addr` | — (required) | gRPC listen address |
+| `spring.go-zero-zrpc.name` | file's, then `go-zero` | Native service name |
+| `spring.go-zero-zrpc.config-file` | — | Native go-zero config loaded with `conf.Load` |
+| `spring.go-zero-zrpc.register-func` | — | Name of the `RegisterFunc` bean; empty means the single one in the container |
+
 ## Examples
+
+Every example is its own module and self-asserts with a real client. All but the
+naming example need no external service.
 
 | Directory | What it shows |
 | --- | --- |
-| [`rest/example-basic`](rest/example-basic/) | one REST server mounted by a `RegisterFunc` that injects a handler bean; `httpx.OkJson` / `httpx.Error` with a process-wide error renderer; graceful `SIGTERM` stop |
-| [`zrpc/example-basic`](zrpc/example-basic/) | one zrpc server; `OptionsFunc` sets `RpcServerConf` (`Health`, `Timeout`) and returns a unary interceptor plus a `grpc.ServerOption`; `RegisterFunc` registers the service; gRPC status business errors; graceful `SIGTERM` stop |
-| [`rest/example-tls`](rest/example-tls/) | HTTPS from `RestConf.CertFile` / `KeyFile` set by the `OptionsFunc`, certificates generated into a temporary directory; asserts an HTTPS call and a rejected plaintext call |
-| [`rest/example-validation`](rest/example-validation/) | request validation through `httpx.Parse` + a `Validate` method: a missing required field and a wrong type fail during parsing, an out-of-range value fails in `Validate`, and a handler counter proves none of them reached the business code; the app's own error renderer answers 400 |
-| [`zrpc/example-tls`](zrpc/example-tls/) | TLS from the `grpc.Creds` option returned by `OptionsFunc` (the conf has no TLS field); a client uses `zrpc.WithTransportCredentials`; asserts a TLS call and a rejected plaintext call |
-| [`zrpc/example-stream`](zrpc/example-stream/) | a hand-written `grpc.ServiceDesc` with server- and client-streaming methods registered by `RegisterFunc`; the client drives raw `grpc.ClientConn.NewStream` and asserts ordered replies plus the clean `io.EOF`; fully offline |
-| [`zrpc/example-naming-etcd`](zrpc/example-naming-etcd/) | one zrpc server publishes under an etcd key via `RpcServerConf.Etcd` (set by `OptionsFunc`); a `RpcClientConf.Etcd` client resolves the key; `check.sh` also asserts the key is revoked after shutdown; needs etcd (`docker-compose.yml` + `check.sh`) |
-| [`zrpc/example-observability`](zrpc/example-observability/) | the go-zero Prometheus agent (`ServiceConf.Prometheus` + the middleware) served on its own port, and tracing with `ServiceConf.Telemetry{Batcher: "file"}` writing spans to a JSON-lines file; `OptionsFunc` sets both, and the app scrapes its metrics and reads its spans back; fully offline |
-
-Each example is its own module and self-asserts with a real client. All but the
-naming example need no external service; that one starts etcd with its own
-`check.sh`.
+| [`rest/examples/basic`](rest/examples/basic/) | one REST server: native `conf/api.yaml` (name, timeout, middleware switches), a `RegisterFunc` with an injected bean, a business-error renderer, and the native timeout middleware cutting `/slow` |
+| [`rest/examples/config`](rest/examples/config/) | the division between the two native paths: `MaxBytes` and middleware switches from the config file, a custom 404 from `OptionsFunc` |
+| [`rest/examples/middleware`](rest/examples/middleware/) | built-in middleware from the config file, application middleware through `s.Use`, and go-zero's native recovery turning a panic into a 500 without taking the server down |
+| [`rest/examples/tls`](rest/examples/tls/) | HTTPS with `CertFile`/`KeyFile` in the native file, certificates generated into `certs/` before wiring; a plaintext client is rejected |
+| [`rest/examples/validation`](rest/examples/validation/) | `httpx.Parse` + `Validate`: missing fields and wrong types fail during parsing, an out-of-range value fails in `Validate`, and a handler counter proves none reached the business code |
+| [`rest/examples/observability`](rest/examples/observability/) | the native Prometheus agent and tracing with `Telemetry{Batcher: "file"}` configured in the file; the app scrapes its metrics and reads its span back, fully offline |
+| [`rest/examples/stream`](rest/examples/stream/) | server-sent events through `http.Flusher`; go-zero's native timeout handler bypasses `Accept: text/event-stream`, and the self-test proves the events were flushed one by one |
+| [`zrpc/examples/basic`](zrpc/examples/basic/) | one zrpc server: native `conf/greet.yaml` (timeout, health), a `RegisterFunc`, and `OptionsFunc` carrying a unary interceptor and a message-size limit |
+| [`zrpc/examples/tls`](zrpc/examples/tls/) | TLS credentials as a native `grpc.ServerOption` from `OptionsFunc`; the config file owns the rest of the server |
+| [`zrpc/examples/stream`](zrpc/examples/stream/) | a hand-written `grpc.ServiceDesc` with server- and client-streaming methods; the client drives raw `grpc.ClientConn.NewStream` |
+| [`zrpc/examples/naming-etcd`](zrpc/examples/naming-etcd/) | etcd registration is a native `RpcServerConf.Etcd` field in the config file; `check.sh` also asserts the key is revoked after shutdown (needs etcd) |
+| [`zrpc/examples/observability`](zrpc/examples/observability/) | the native Prometheus and tracing agents from the config file, read back from the metrics endpoint and the span file, fully offline |
 
 ## Lifecycle
 
-A bad address or an `OptionsFunc` error fails at construction. `Run` serves
-after the readiness signal; go-zero binds its listener inside `Start` and panics
-on a bind failure, which is its native behaviour. go-zero exposes no
-per-server stop, so `Stop` runs go-zero's process-wide shutdown phase
-(`proc.Shutdown`), the same listeners its own signal handler runs: every go-zero
-server in the process closes its listener and drains, and `Run` returns.
-
-zrpc runs its register callback when the server starts, because the
-`*grpc.Server` only exists inside `Start`. A `RegisterFunc` error therefore
-cannot fail `NewServer`; it is reported by `Run` as a start failure.
+A bad config file, a bad address, an `OptionsFunc` error or a registration
+failure fails at construction — except zrpc, whose register callback only runs
+inside `Start` because the `*grpc.Server` does not exist before then; the
+starter reports that error from `Run`. `Run` serves after the readiness signal.
+go-zero binds its listener inside `Start` and panics on a bind failure, which is
+its native behaviour. go-zero exposes no per-server stop, so `Stop` runs its
+process-wide shutdown phase (`proc.Shutdown`), the same listeners its own signal
+handler runs.
 
 ## Limits worth knowing
 
-- **The starter binds two keys, not the native config.** `Config.RestConf` and
-  `Config.RpcServerConf` fill only the address and name; every other field keeps
-  its Go zero value, not the `json:"default=..."` default go-zero applies to a
-  config file. So the native middlewares, timeouts and zrpc's `Health` are off,
-  and the go-zero tracing/metrics agents are disabled, until the `OptionsFunc`
-  sets them. This is deliberate: the starter adds no policy of its own.
-- **One server per process per family.** go-zero's `proc.Shutdown` is shared by
-  every go-zero server in the process, and its tracing/metrics agents are
-  process-wide; running several instances in one process is not the model.
-  Scale out with processes behind a registry.
-- **zrpc registry is `RpcServerConf.Etcd` only.** There is no starter key for
-  it: the `OptionsFunc` sets `conf.Etcd` (`discov.EtcdConf{Hosts, Key}`) before
-  `zrpc.MustNewServer`, and zrpc publishes the server while it serves and
-  revokes the lease on shutdown. `rest` has no registry at all; publish with
-  `discov.NewPublisher` when needed.
-- **Tracing and metrics are process-global go-zero agents.** An `OptionsFunc`
-  that fills `ServiceConf.Telemetry` / `ServiceConf.Prometheus` turns them on
-  for the whole process, and go-zero's `once` semantics mean the first server to
-  construct wins.
+- **One server per process per family.** go-zero's `proc.Shutdown`, `logx` and
+  its agents are process-wide. Scale out with processes, not with config
+  entries.
+- **A port conflict is found late, and as a panic.** The address is not probed
+  at construction; go-zero reports an address it cannot listen on by panicking
+  out of `Start`, which Go-Spring's runtime turns into a failed startup.
+- **The native file must be complete.** Because `conf.Load` applies go-zero's
+  required-field checks, `Host`/`Port` (rest) and `ListenOn` (zrpc) must be in
+  the file even though `addr` replaces them.
 - **Two log systems.** go-zero's `logx` and Go-Spring's logger are separate;
   both write to the console.
-
-## What lives in the application
-
-Tracing, metrics, logx writers, access logs, recovery, circuit breakers, rate
-limiting, etcd registration and governance are not built in. Set them on the
-native conf in your `OptionsFunc`, or register them in your `RegisterFunc`.
+- **There is no instance level.** A process that needs both a REST and a gRPC
+  server configures `spring.go-zero-rest` and `spring.go-zero-zrpc`; they are
+  two starters sharing go-zero's process-wide shutdown.

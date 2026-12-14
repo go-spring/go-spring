@@ -23,12 +23,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/zeromicro/go-zero/zrpc"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
@@ -54,7 +52,7 @@ func freeAddr(t *testing.T) string {
 	return addr
 }
 
-func noOptions(Config, *zrpc.RpcServerConf) ([]grpc.ServerOption, error) { return nil, nil }
+func noOptions(Config) ([]grpc.ServerOption, error) { return nil, nil }
 
 // waitTCP polls until addr accepts TCP connections.
 func waitTCP(t *testing.T, addr string) {
@@ -96,13 +94,16 @@ func waitServing(t *testing.T, addr string) {
 	}
 }
 
-// TestServerRunStop drives the lifecycle on a real ephemeral port: the
-// RegisterFunc mounts grpc_health_v1, a real grpc client checks it, then Stop
-// makes Run return nil.
+// TestServerRunStop drives the lifecycle on a real ephemeral port: a real grpc
+// client checks the native health service, then Stop makes Run return nil. The
+// RegisterFunc is handed the effective native service name.
 func TestServerRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer(Config{Addr: addr, Name: "test"}, noOptions, func(s *grpc.Server) error {
-		healthpb.RegisterHealthServer(s, health.NewServer())
+	var gotName atomic.Value
+	// zrpc's native default (Health: true) registers grpc_health_v1 itself, so
+	// the RegisterFunc only needs to report the name it was handed.
+	svr, err := newServer(Config{Addr: addr, Name: "test"}, noOptions, func(name string, _ *grpc.Server) error {
+		gotName.Store(name)
 		return nil
 	})
 	assert.That(t, err).Nil()
@@ -122,6 +123,8 @@ func TestServerRunStop(t *testing.T) {
 	resp, err := healthpb.NewHealthClient(conn).Check(callCtx, &healthpb.HealthCheckRequest{})
 	assert.That(t, err).Nil()
 	assert.Number(t, resp.Status).Equal(healthpb.HealthCheckResponse_SERVING)
+	// zrpc runs the register callback inside Start, so the name arrives then.
+	assert.String(t, gotName.Load().(string)).Equal("test")
 
 	cancel()
 	assert.That(t, svr.Stop(context.Background())).Nil()
@@ -135,17 +138,17 @@ func TestServerRunStop(t *testing.T) {
 
 // TestOptionsFuncError: an error from the OptionsFunc fails the construction.
 func TestOptionsFuncError(t *testing.T) {
-	_, err := NewServer(Config{Addr: freeAddr(t)}, func(Config, *zrpc.RpcServerConf) ([]grpc.ServerOption, error) {
+	_, err := newServer(Config{Addr: freeAddr(t)}, func(Config) ([]grpc.ServerOption, error) {
 		return nil, errors.New("boom")
-	}, func(*grpc.Server) error { return nil })
-	assert.Error(t, err).Matches("go-zero zrpc: apply options")
+	}, func(string, *grpc.Server) error { return nil })
+	assert.Error(t, err).Matches("go-zero zrpc: build server options")
 }
 
 // TestRegisterFuncError: zrpc runs its register callback inside Start, when the
-// *grpc.Server exists, so a RegisterFunc error cannot fail NewServer; Run
+// *grpc.Server exists, so a RegisterFunc error cannot fail newServer; Run
 // reports it as a start failure instead.
 func TestRegisterFuncError(t *testing.T) {
-	svr, err := NewServer(Config{Addr: freeAddr(t)}, noOptions, func(*grpc.Server) error {
+	svr, err := newServer(Config{Addr: freeAddr(t)}, noOptions, func(string, *grpc.Server) error {
 		return errors.New("boom")
 	})
 	assert.That(t, err).Nil()
@@ -163,44 +166,38 @@ func TestRegisterFuncError(t *testing.T) {
 	// Start continues to Serve even when the RegisterFunc failed; wait for the
 	// listener so Stop, and its process-wide shutdown, cannot race the server's
 	// own shutdown-listener registration.
-	waitTCP(t, svr.cfg.Addr)
+	waitTCP(t, svr.addr)
 }
 
-// TestNoRegisterFuncNoServer: without the application's RegisterFunc the
-// starter creates no server bean at all.
-func TestNoRegisterFuncNoServer(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+// TestNoRegisterFuncFails: a configured server without a RegisterFunc fails at
+// dependency resolution instead of silently serving nothing.
+func TestNoRegisterFuncFails(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.go-zero-zrpc.addr", "127.0.0.1:0")
-	}).RunTest(t, func(s *struct {
-		Servers []gs.Server `autowire:"?"`
-	}) {
-		for _, sv := range s.Servers {
-			if _, ok := sv.(*Server); ok {
-				t.Fatal("go-zero zrpc server must not exist without a RegisterFunc")
-			}
-		}
-	})
+	}).Validate()
+	assert.Error(t, err).Matches("RegisterFunc")
 }
 
 // TestServerAssembledFromBeans: with a RegisterFunc the server bean exists, the
-// RegisterFunc receives the native gRPC server and the application's
-// OptionsFunc replaces the starter's no-op default.
+// RegisterFunc is handed the effective name and the application's OptionsFunc
+// replaces the starter's no-op default.
 func TestServerAssembledFromBeans(t *testing.T) {
 	addr := freeAddr(t)
 	var registered, configured atomic.Bool
+	var gotName atomic.Value
 	gs.Web(false).Configure(func(app gs.App) {
 		app.Property("spring.go-zero-zrpc.addr", addr)
 		app.Property("spring.go-zero-zrpc.name", "test")
 		app.Provide(func() OptionsFunc {
-			return func(c Config, conf *zrpc.RpcServerConf) ([]grpc.ServerOption, error) {
+			return func(Config) ([]grpc.ServerOption, error) {
 				configured.Store(true)
 				return []grpc.ServerOption{grpc.MaxRecvMsgSize(1 << 20)}, nil
 			}
 		})
 		app.Provide(func() RegisterFunc {
-			return func(s *grpc.Server) error {
+			return func(name string, _ *grpc.Server) error {
+				gotName.Store(name)
 				registered.Store(true)
-				healthpb.RegisterHealthServer(s, health.NewServer())
 				return nil
 			}
 		})
@@ -219,6 +216,7 @@ func TestServerAssembledFromBeans(t *testing.T) {
 		waitServing(t, addr)
 		assert.That(t, registered.Load()).True()
 		assert.That(t, configured.Load()).True()
+		assert.String(t, gotName.Load().(string)).Equal("test")
 	})
 }
 
@@ -230,9 +228,8 @@ func TestDefaultOptionsFunc(t *testing.T) {
 	gs.Web(false).Configure(func(app gs.App) {
 		app.Property("spring.go-zero-zrpc.addr", addr)
 		app.Provide(func() RegisterFunc {
-			return func(s *grpc.Server) error {
+			return func(_ string, _ *grpc.Server) error {
 				registered.Store(true)
-				healthpb.RegisterHealthServer(s, health.NewServer())
 				return nil
 			}
 		})

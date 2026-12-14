@@ -28,26 +28,30 @@ import (
 )
 
 // RegisterFunc registers the application's services on the native gRPC server,
-// before it serves. It is the server bean's switch: without a RegisterFunc bean
-// the starter creates no server at all.
+// before it serves. It is the only code seam and it is required: a configured
+// server without one fails at startup instead of silently serving nothing.
 //
 //	gs.Provide(func(provider *GreetProvider) StarterGoZeroZRPC.RegisterFunc {
-//		return func(s *grpc.Server) error {
+//		return func(name string, s *grpc.Server) error {
 //			greet.RegisterGreetServer(s, provider)
 //			return nil
 //		}
 //	})
 //
-// A plain function value works too, with nothing injected. There is one per
-// process, like the server.
-type RegisterFunc func(s *grpc.Server) error
+// name is the effective native service name (the config file's Name, the
+// entry's name key, or "go-zero"). A plain function value works too, with
+// nothing injected.
+type RegisterFunc func(name string, s *grpc.Server) error
 
-// OptionsFunc contributes native zrpc.RpcServerConf fields before the server is
-// built and, when needed, native grpc.ServerOption values: TLS, the etcd
-// registry, timeouts, auth, middlewares and the go-zero tracing/metrics
-// agents. The starter registers a no-op default; an application bean of this
-// type replaces it.
-type OptionsFunc func(c Config, conf *zrpc.RpcServerConf) ([]grpc.ServerOption, error)
+// OptionsFunc contributes native grpc.ServerOption values to the server's
+// construction: TLS credentials, interceptors and message-size limits. The
+// starter registers a no-op default; an application bean of this type replaces
+// it.
+//
+// RpcServerConf fields are not set here. They belong to the native config file
+// ([Config.ConfigFile]); this hook exists only for what zrpc expresses as a
+// gRPC server option rather than as configuration.
+type OptionsFunc func(c Config) ([]grpc.ServerOption, error)
 
 // Server adapts a go-zero zrpc.RpcServer to the Go-Spring server lifecycle.
 // The stock go-zero pattern is a blocking svr.Start() in main(); here the
@@ -55,6 +59,8 @@ type OptionsFunc func(c Config, conf *zrpc.RpcServerConf) ([]grpc.ServerOption, 
 // alongside every other managed server.
 type Server struct {
 	cfg  Config
+	name string
+	addr string
 	svr  *zrpc.RpcServer
 	done chan struct{}
 
@@ -64,47 +70,62 @@ type Server struct {
 	regDone chan struct{}
 }
 
-// NewServer builds the native server from c: the bound config is mapped onto a
-// zrpc.RpcServerConf, the application's [OptionsFunc] tunes it, zrpc constructs
-// the server and the application's [RegisterFunc] registers services from
-// inside zrpc's register callback. A bad address or an error from the
+var _ gs.Server = (*Server)(nil)
+
+// newServer builds the native server from c: the native RpcServerConf comes
+// from the config file (or go-zero's defaults), the application's
+// [OptionsFunc] supplies native gRPC server options, zrpc constructs the server
+// and the application's [RegisterFunc] registers services from inside zrpc's
+// register callback. A bad config file, a bad address or an error from the
 // OptionsFunc is a construction error.
 //
 // zrpc runs its register callback when the server starts, not when it is
 // constructed (the *grpc.Server does not exist before then). A RegisterFunc
-// error therefore cannot fail NewServer: the callback stops the native server
-// and Run returns the error. See the package README.
-func NewServer(c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
-	conf := c.RpcServerConf()
-	opts, err := opt(c, &conf)
+// error therefore cannot fail newServer: the callback records it and Run
+// returns it as a start failure. See the package README.
+func newServer(c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
+	conf, err := c.RpcServerConf()
 	if err != nil {
-		return nil, errutil.Explain(err, "go-zero zrpc: apply options")
+		return nil, err
+	}
+	opts, err := opt(c)
+	if err != nil {
+		return nil, errutil.Explain(err, "go-zero zrpc: build server options")
 	}
 
-	s := &Server{cfg: c, done: make(chan struct{}), regDone: make(chan struct{})}
-	s.svr = zrpc.MustNewServer(conf, func(gs *grpc.Server) {
+	name := conf.Name
+	s := &Server{
+		cfg:     c,
+		name:    name,
+		addr:    conf.ListenOn,
+		done:    make(chan struct{}),
+		regDone: make(chan struct{}),
+	}
+	s.svr, err = zrpc.NewServer(conf, func(grpcSvr *grpc.Server) {
 		defer close(s.regDone)
-		s.regErr = r(gs)
+		s.regErr = r(name, grpcSvr)
 	})
+	if err != nil {
+		return nil, errutil.Explain(err, "go-zero zrpc: create server")
+	}
 	if len(opts) > 0 {
 		s.svr.AddOptions(opts...)
 	}
 	log.Debug(context.Background(), log.TagAppDef, "create go-zero zrpc server success", func() []log.Field {
-		return []log.Field{log.String("name", c.Name), log.String("addr", c.Addr)}
+		return []log.Field{log.String("name", name), log.String("addr", conf.ListenOn)}
 	})
 	return s, nil
 }
 
 // Run serves once Go-Spring signals readiness. zrpc's Start blocks until the
-// grpc server is stopped, so it runs in a goroutine while Run parks on the
-// done channel. go-zero binds the listener inside Start and panics on a bind
+// grpc server is stopped, so it runs in a goroutine while Run parks on the done
+// channel. go-zero binds the listener inside Start and panics on a bind
 // failure; that is the native behaviour and it is left as is.
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
-	// The listening address rides on the context: every line this server logs
-	// about its own lifecycle carries it without repeating it.
-	ctx = log.WithFields(ctx, log.String("addr", s.cfg.Addr))
-	log.Info(ctx, log.TagAppDef, "go-zero zrpc server starting", log.String("addr", s.cfg.Addr))
+	log.Info(ctx, log.TagAppDef, "go-zero zrpc server starting",
+		log.String("name", s.name), log.String("addr", s.addr))
+
 	errCh := make(chan struct{})
 	go func() {
 		s.svr.Start()
@@ -136,7 +157,8 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 // not called. ctx only tags the shutdown log, because that phase takes no
 // context.
 func (s *Server) Stop(ctx context.Context) error {
-	log.Info(ctx, log.TagAppDef, "go-zero zrpc server shutting down", log.String("addr", s.cfg.Addr))
+	log.Info(ctx, log.TagAppDef, "go-zero zrpc server shutting down",
+		log.String("name", s.name), log.String("addr", s.addr))
 	proc.Shutdown()
 	close(s.done)
 	return nil

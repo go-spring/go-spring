@@ -1,19 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
   "properties": {
     "addr": {
-      "description": "Listen address. Required: the server bean exists only when it is set.",
+      "description": "Listen address host:port. Required.",
       "minLength": 1,
       "type": "string"
     },
     "name": {
       "default": "goframe",
-      "description": "Server name, unique among the goframe HTTP servers in the process: goframe keeps its *ghttp.Server instances in a named registry, so two instances sharing a name are the same server.",
+      "description": "goframe server name, unique among the goframe HTTP servers in the process: ghttp keeps its *ghttp.Server instances in a named registry, so two entries sharing a name are the same server.",
       "type": "string"
     },
     "register-func": {
       "default": "",
-      "description": "RegisterFunc names the [RegisterFunc] bean that registers this instance's routes. Empty means the single RegisterFunc bean in the container — fine while it is the only one, an error once the application contributes several (then name the one to use). Naming a bean that does not exist fails construction. One bean may serve several instances when its function dispatches on the name it is handed.",
+      "description": "Name of the RegisterFunc bean that mounts this entry's routes. Required: a configured entry without a RegisterFunc bean fails at startup. Empty means the single RegisterFunc bean in the container; naming a missing bean fails construction.",
       "type": "string"
     }
   },

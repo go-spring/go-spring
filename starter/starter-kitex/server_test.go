@@ -46,7 +46,7 @@ var _ gs.ReadySignal = firedSignal{}
 func noopOptions(Config) ([]server.Option, error) { return nil, nil }
 
 // noopRegister is a RegisterFunc that registers nothing.
-func noopRegister(server.Server) error { return nil }
+func noopRegister(string, server.Server) error { return nil }
 
 // freeAddr grabs an ephemeral port the server can bind.
 func freeAddr(t *testing.T) string {
@@ -60,13 +60,13 @@ func freeAddr(t *testing.T) string {
 
 // TestNewServerBadAddr: an unresolvable Addr fails at construction.
 func TestNewServerBadAddr(t *testing.T) {
-	_, err := NewServer(Config{Addr: "bad addr"}, noopOptions, noopRegister)
+	_, err := newServer(Config{Addr: "bad addr"}, noopOptions, noopRegister)
 	assert.Error(t, err).Matches("kitex: resolve addr")
 }
 
 // TestNewServerOptionsError: an error from the OptionsFunc fails construction.
 func TestNewServerOptionsError(t *testing.T) {
-	_, err := NewServer(
+	_, err := newServer(
 		Config{Addr: "127.0.0.1:0"},
 		func(Config) ([]server.Option, error) { return nil, errors.New("boom") },
 		noopRegister,
@@ -76,10 +76,10 @@ func TestNewServerOptionsError(t *testing.T) {
 
 // TestNewServerRegisterError: an error from the RegisterFunc fails construction.
 func TestNewServerRegisterError(t *testing.T) {
-	_, err := NewServer(
+	_, err := newServer(
 		Config{Addr: "127.0.0.1:0"},
 		noopOptions,
-		func(server.Server) error { return errors.New("boom") },
+		func(string, server.Server) error { return errors.New("boom") },
 	)
 	assert.Error(t, err).Matches("failed to register services on the kitex server")
 }
@@ -95,6 +95,9 @@ func TestServerBeanRequiresRegisterFunc(t *testing.T) {
 // which means the required addr is bound and its absence fails validation.
 func TestServerBeanWithRegisterFunc(t *testing.T) {
 	err := gs.Configure(func(app gs.App) {
+		// The module activates on the family prefix; name alone is enough to
+		// activate it and leave addr missing.
+		app.Property("spring.kitex.name", "echo")
 		app.Provide(func() RegisterFunc { return noopRegister })
 	}).Validate()
 	assert.Error(t, err).Matches("addr")
@@ -132,12 +135,12 @@ func TestServerRunStop(t *testing.T) {
 	assert.That(t, err).Nil()
 
 	addr := freeAddr(t)
-	svr, err := NewServer(
+	svr, err := newServer(
 		Config{Addr: addr, Name: "echo"},
 		func(Config) ([]server.Option, error) {
 			return []server.Option{server.WithGeneric(g)}, nil
 		},
-		func(s server.Server) error {
+		func(_ string, s server.Server) error {
 			return s.RegisterService(generic.ServiceInfoWithGeneric(g), &echoService{})
 		},
 	)

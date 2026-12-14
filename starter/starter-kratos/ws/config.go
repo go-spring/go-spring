@@ -25,11 +25,10 @@ import (
 // default; Path is the upgrade route.
 type Config struct {
 	// RegisterFunc names the [RegisterFunc] bean that registers this instance's
-	// handlers. Empty means the single RegisterFunc bean in the container — fine
-	// while it is the only one, an error once the application contributes several
-	// (then name the one to use). Naming a bean that does not exist fails
-	// construction. One bean may serve several instances when its function
-	// dispatches on the name it is handed.
+	// handlers. Empty means the single RegisterFunc bean in the container — an
+	// error once the application contributes several (then name the one to use).
+	// Naming a bean that does not exist fails construction. One bean may serve
+	// several instances when its function dispatches on the name it is handed.
 	RegisterFunc string `value:"${register-func:=}"`
 
 	Addr    string `value:"${addr}" expr:"$ != ''"`
@@ -39,7 +38,7 @@ type Config struct {
 }
 
 // ServerOptions maps the bound Config onto kws.ServerOption values for the
-// transport server NewServer builds.
+// transport server newServer builds.
 func (c Config) ServerOptions() []kws.ServerOption {
 	opts := []kws.ServerOption{
 		kws.WithPath(c.Path),

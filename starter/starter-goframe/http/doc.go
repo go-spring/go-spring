@@ -15,10 +15,33 @@
  */
 
 // Package StarterGoFrameHTTP registers goframe HTTP servers as Go-Spring
-// starter beans. Each "${spring.goframe-http.<name>}" entry becomes one [Server]
-// bean exported as a gs.Server. The starter builds the *ghttp.Server from
-// [Config]; the application supplies a [RegisterFunc] bean that mounts its
-// routes:
+// starter beans. Each ${spring.goframe-http.<name>} entry becomes one [Server]
+// bean exported as a gs.Server.
+//
+// # Configuration
+//
+// Each entry binds only the endpoint and identity:
+//
+//	spring.goframe-http.api.addr=127.0.0.1:8000
+//	spring.goframe-http.api.name=goframe-http-api
+//
+// addr is required. name is the goframe server name and must be unique among
+// the goframe HTTP servers in the process: ghttp keeps its *ghttp.Server
+// instances in a named registry, so two entries sharing a name are the same
+// server. TLS and every other transport detail are native goframe code and
+// belong to the application's [RegisterFunc] (for example EnableHTTPS); the
+// starter adds no parallel keys for them.
+//
+// The server bean is named "goframe-http.<name>". The family prefix is
+// deliberate: one process may run http, grpc, tcp and ws entries that share an
+// instance name, and the prefix keeps their beans distinct.
+//
+// # Registering routes
+//
+// The starter mounts no route and installs no middleware. The application must
+// provide a [RegisterFunc] bean, called once per entry with that entry's name;
+// a configured entry without one fails at startup instead of silently serving
+// nothing:
 //
 //	gs.Provide(func() StarterGoFrameHTTP.RegisterFunc {
 //		return func(name string, s *StarterGoFrameHTTP.Server) error {
@@ -27,10 +50,25 @@
 //		}
 //	})
 //
-// Without a RegisterFunc bean the starter creates no server. When several
-// RegisterFunc beans coexist, each entry names the one it uses via its
-// ${register-func} key; an empty key is fine only while a single bean exists.
+// The entry's ${register-func} key selects the bean by explicit config (empty
+// = the single RegisterFunc bean in the container). One bean can serve every
+// entry when its function dispatches on the name it is handed.
 //
-// Do not add policy here: recovery, tracing, metrics, access logs, health and
-// governance belong to the application's RegisterFunc, which means them.
+// # Lifecycle
+//
+// An error from [RegisterFunc] is a construction error. Run starts the server
+// after the readiness signal; ghttp binds its listener there, not at
+// construction. Stop calls the native Shutdown, draining in-flight requests,
+// and Run then returns nil.
+//
+// # Limits worth knowing
+//
+//   - name is a process-wide key. goframe keeps every *ghttp.Server in one
+//     named registry, so two entries (or an http and a ws entry) sharing name
+//     are the same server. Give each entry a distinct name.
+//   - No policy is built in. Recovery, CORS, auth, health, tracing
+//     configuration and the response envelope belong to the application's
+//     RegisterFunc, which means them.
+//   - The response envelope is the application's. The starter wraps nothing;
+//     ghttp.MiddlewareHandlerResponse is a choice the RegisterFunc makes.
 package StarterGoFrameHTTP

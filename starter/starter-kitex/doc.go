@@ -14,37 +14,55 @@
  * limitations under the License.
  */
 
-// Package StarterKitex runs one Kitex server as a Go-Spring starter bean. The
-// server is configured by ${spring.kitex} and exported as a gs.Server so the
-// application never wires its lifecycle.
+// Package StarterKitex runs one Kitex server as a Go-Spring starter bean,
+// following Kitex's own model: one server per process, configured by native
+// server options rather than by a framework config file.
 //
-// The starter registers no service and installs no interceptor or middleware:
-// two beans own those. A [RegisterFunc] registers the application's services
-// on the native server and is REQUIRED — without it there is no server bean at
-// all. An [OptionsFunc] returns native server.Option values and is OPTIONAL:
-// the starter supplies a no-op default through gs.OnMissingBean, and an
-// application that needs TLS, a registry, tracing, a suite or middleware
-// contributes its own.
+// # Configuration
 //
-//	type echoServer struct{}
+// The starter binds the listener and service name:
 //
-//	func (echoServer) Register(s server.Server) error {
-//		return echoservice.RegisterService(s, &EchoServiceImpl{})
-//	}
+//	spring.kitex.addr=127.0.0.1:8888
+//	spring.kitex.name=echo-service
+//	spring.kitex.compatible-unary-middleware=true
 //
-//	func init() {
-//		gs.Provide(func() StarterKitex.RegisterFunc {
-//			return echoServer{}.Register
-//		}).Caller(1)
-//		gs.Provide(func() StarterKitex.OptionsFunc {
-//			return func(StarterKitex.Config) ([]server.Option, error) {
-//				return []server.Option{server.WithMiddleware(myMiddleware)}, nil
-//			}
-//		}).Caller(1)
-//	}
+// compatible-unary-middleware is the one native switch bound as a key; it is
+// on by default for thrift-generated services, which expect Kitex's generated
+// NewServer to add server.WithCompatibleMiddlewareForUnary. The starter builds
+// the server itself, so the application sets it here.
 //
-// with spring.kitex.addr=:8888 in the application's configuration.
+// Kitex has no runtime config-file format: its native configuration is
+// server.Option values. Those belong in an [OptionsFunc] bean — TLS, registries,
+// tracers, suites, middleware and message limits. The starter mirrors none of
+// them as Go-Spring keys.
 //
-// Do not add interceptors or policy here: recovery, tracing, metrics, access
-// logs, health and governance belong to the application that means them.
+// # Registering services
+//
+// The starter registers no service. The application must provide a
+// [RegisterFunc] bean, called once with the configured service name; a
+// configured server without one fails at startup instead of silently serving
+// nothing:
+//
+//	gs.Provide(func(repo *Repo) StarterKitex.RegisterFunc {
+//		return func(name string, s server.Server) error {
+//			return echoservice.RegisterService(s, &EchoServiceImpl{repo: repo})
+//		}
+//	})
+//
+// There is one server per process: a process that serves several Kitex services
+// registers them all from the one RegisterFunc.
+//
+// # Lifecycle
+//
+// An unresolvable Addr or an error from [OptionsFunc] or [RegisterFunc] fails
+// at construction. Run starts the server after the readiness signal; Kitex
+// binds the listener inside Run, so a port conflict surfaces there. Stop makes
+// Run return.
+//
+// # Limits worth knowing
+//
+//   - One server per process. The key family has no instance level.
+//   - A port conflict is found at Run time, not at construction.
+//   - Middleware policy is the application's. The starter installs nothing,
+//     not even recovery.
 package StarterKitex

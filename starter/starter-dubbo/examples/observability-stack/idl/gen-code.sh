@@ -17,7 +17,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
-protoc --proto_path=. \
+GOWORK=off protoc --proto_path=. \
   --go_out=paths=source_relative:. \
   --go-triple_out=paths=source_relative:. \
   greet.proto

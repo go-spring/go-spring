@@ -33,22 +33,23 @@ func init() {
 	)
 
 	// One gs.Server bean per entry under "${spring.goframe-http}", named
-	// "<family>.<name>" (a process runs many server families, and the bare
-	// instance name would collide across them), exported so the
-	// application never wires the server lifecycle itself. A server bean exists
-	// only when the application contributes a [RegisterFunc]: without one there
-	// is nothing to serve.
+	// "<family>.<name>": a process runs many server families (http, grpc, tcp,
+	// ws), and a bare instance name would collide across them. It is exported
+	// so the application never wires the server lifecycle itself. Every
+	// configured server requires a [RegisterFunc]: without one startup fails at
+	// dependency resolution instead of silently serving nothing. A process with
+	// no goframe-http configuration registers no beans.
 	gs.Module(gs.OnProperty("spring.goframe-http"), func(r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.goframe-http}", func(name string, c Config) error {
 			// The RegisterFunc (index 2) is selected by this entry's
 			// ${register-func} key: unset → the single RegisterFunc bean (an error
 			// when more than one is registered — then name the one to use); set →
 			// that bean name, and naming a bean that does not exist fails loud.
-			r.Provide(NewServer,
+			r.Provide(newServer,
 				gs.IndexArg(0, gs.ValueArg(name)),
 				gs.IndexArg(1, gs.ValueArg(c)),
 				gs.IndexArg(2, gs.TagArg(c.RegisterFunc)),
-			).Condition(gs.OnBean[RegisterFunc]()).Name("goframe-http." + name).As[gs.Server]().Caller(1)
+			).Name("goframe-http." + name).As[gs.Server]().Caller(1)
 			return nil
 		})
 	})

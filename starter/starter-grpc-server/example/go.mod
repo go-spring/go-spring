@@ -3,13 +3,8 @@ module go-spring.org/starter-grpc-server/example
 go 1.27
 
 require (
-	google.golang.org/grpc v1.80.0
-	google.golang.org/protobuf v1.36.11
-)
-
-require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
-	github.com/bytedance/mockey v1.4.6 // indirect
+	github.com/bytedance/mockey v1.4.8 // indirect
 	github.com/expr-lang/expr v1.17.8 // indirect
 	github.com/gopherjs/gopherjs v1.20.2 // indirect
 	github.com/jtolds/gls v4.20.0+incompatible // indirect
@@ -34,6 +29,8 @@ require (
 require (
 	go-spring.org/spring v1.3.4
 	go-spring.org/starter-grpc-server v0.0.0-00010101000000-000000000000
+	google.golang.org/grpc v1.80.0
+	google.golang.org/protobuf v1.36.11
 )
 
 replace (

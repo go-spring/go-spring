@@ -16,6 +16,7 @@ Go-Spring 配置/注册适配器的跨平台一致性探针。
 | `discovery/multi` | 同一进程内两个 named discovery backend 共存；一个后端故障不影响另一个 |
 | `e2e-http` | 真实注册中心 → 发现 → `loadbalance.Pick` → 真实 HTTP 调用（E2E-02） |
 | `discovery/namespace` | namespace A 的 provider 对 namespace B 的 consumer 不可见（仅 Nacos；无 v1 console namespace API 时跳过） |
+| `starters` | go-zero/kitex/kratos/goframe server starter 共享的运行时契约：`RegisterFunc` 必填、`register-func` 选择、原生配置与 endpoint 归属（`go test ./starters/...`，无需 docker） |
 
 ## 运行
 

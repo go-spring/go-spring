@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	go-spring.org/log v0.1.4
+	go-spring.org/stdlib v0.1.7 // test dependency
 	go.uber.org/zap v1.27.0
 )
 
@@ -15,5 +16,3 @@ require (
 	go.uber.org/multierr v1.11.0 // indirect
 	golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f // indirect
 )
-
-require go-spring.org/stdlib v0.1.7 // test dependency

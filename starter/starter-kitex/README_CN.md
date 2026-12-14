@@ -2,26 +2,27 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-kitex` 在 `${spring.kitex}` 下运行一个 Kitex server，并导出为 `gs.Server`。
-Kitex 每个进程只有一个 server，因此没有实例层级：一个进程的多个服务都注册在这一个 server 上。
+在 `${spring.kitex}` 下把一个 Kitex server 作为 Go-Spring starter bean 运行。
+Kitex 的原生模型是每进程一个 server、在其上注册多个服务；starter 遵循这个
+模型，不额外引入实例层。
 
-starter 不注册任何服务、不装任何拦截器或中间件。这些归两个 bean：
+Kitex 没有运行时配置文件格式——它的原生配置就是 `server.Option`——因此这个
+starter 只有一个代码 seam 和一个原生选项入口：
 
-- `RegisterFunc`（必需）把应用的服务注册到原生 server 上。它也是创建 server bean 的开关：
-  没有它就没有可服务的对象，starter 不会注册 `gs.Server`。
-- `OptionsFunc`（可选）返回原生 `server.Option`，追加在配置生成的 option 之后。TLS、注册中心、
-  tracer、suite 与中间件都放这里。starter 通过 `gs.OnMissingBean` 提供一个 no-op 默认 bean：
-  不需要的应用什么都不用写，需要应用自己的 bean 会替换默认实现。
+- `RegisterFunc`（必填）在原生 server 上注册应用的服务，并接收配置的服务名。
+  配置了 server 却没有它时，启动失败，而不是静默地什么都不服务。
+- `OptionsFunc`（可选）返回原生 `server.Option`：TLS、注册中心、tracer、suite、
+  中间件和消息大小限制。starter 通过 `gs.OnMissingBean` 提供空默认值，不需要
+  的应用什么都不用写。
 
 ```go
-import StarterKitex "go-spring.org/starter-kitex"
-
 func init() {
 	gs.Provide(func() StarterKitex.RegisterFunc {
-		return func(s server.Server) error {
+		return func(name string, s server.Server) error {
 			return echoservice.RegisterService(s, &EchoServiceImpl{})
 		}
 	}).Caller(1)
+
 	gs.Provide(func() StarterKitex.OptionsFunc {
 		return func(StarterKitex.Config) ([]server.Option, error) {
 			return []server.Option{server.WithMiddleware(myMiddleware)}, nil
@@ -31,57 +32,51 @@ func init() {
 ```
 
 ```properties
-spring.kitex.addr=:8888
+spring.kitex.addr=127.0.0.1:8888
+spring.kitex.name=echo-service
 ```
 
 ## 配置
 
+starter 只绑定监听地址和身份，其余全部是原生选项。
+
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
-| `spring.kitex.addr` | —（必填） | 监听地址 |
-| `spring.kitex.name` | `kitex` | 写进 server basic info 的服务名 |
-| `spring.kitex.compatible-unary-middleware` | `false` | 打开 `server.WithCompatibleMiddlewareForUnary`，thrift 生成的服务需要 |
-
-## 扩展点
-
-`NewServer(c Config, opt OptionsFunc, r RegisterFunc)` 先应用配置生成的 option，再追加
-`OptionsFunc` 返回的 option，构建原生 server，最后对原生 server 调用 `RegisterFunc`。
-地址无法解析、`OptionsFunc` 返回错误或 `RegisterFunc` 返回错误都算构造期失败，因此启动即失败，
-不会拖到第一次调用。
-
-- **RegisterFunc**：只接收原生 `server.Server`。服务需要的依赖通过产生该函数的构造函数注入。
-- **OptionsFunc**：接收绑定好的 `Config`，返回原生 option。
+| `spring.kitex.addr` | —（必填） | 监听地址 `host:port` |
+| `spring.kitex.name` | `kitex` | 原生 basic info 中的服务名，并传给 `RegisterFunc` |
+| `spring.kitex.compatible-unary-middleware` | `false` | 打开 `server.WithCompatibleMiddlewareForUnary`，thrift 生成代码需要它 |
+| `spring.kitex.register-func` | — | `RegisterFunc` bean 名；为空表示容器中唯一的那个 |
 
 ## 示例
 
+每个示例都是独立模块，并用真实 Kitex 客户端自断言。
+
 | 目录 | 展示内容 |
 | --- | --- |
-| [`example-basic`](example-basic/) | 基础：一个 server；`RegisterFunc` 注册服务并注入 `Greeter`；`OptionsFunc` 提供 server middleware 与 client middleware；业务错误码；优雅停机后端口拒绝连接 |
-| [`example-retry`](example-retry/) | 客户端失败重试（kitex core）：按调用的 `callopt.WithRetryPolicy`；一次失败的读调用共三次尝试，不带策略时恰好一次 |
-| [`example-tls`](example-tls/) | TLS 归 `OptionsFunc`：服务端 `tls.NewListener` + gonet 传输层，客户端 TLS dialer + gonet 传输层，证书启动时生成，明文客户端握手被拒 |
-| [`example-stream`](example-stream/) | Thrift 流式（`kitex -streamx` 生成）：服务端流、客户端流、双向流走 TTHeaderStreaming，流式中间件经 `server.WithStreamOptions` / `client.WithStreamOptions` 安装；自断言以 `io.EOF` 结束每个流且不残留 handler |
-| [`example-naming-consul`](example-naming-consul/) | Consul 服务发现（单 server）：`OptionsFunc` 里的 `server.WithRegistry` 完成注册，`client.WithResolver` 客户端按名寻址，停掉原生 server 即注销（需要 docker） |
-| [`example-observability`](example-observability/) | 可观测作为 `OptionsFunc` 的 option：`monitor-prometheus` 统计调用并在自己的 HTTP 端点暴露 `kitex_server_throughput` / `kitex_server_latency_us`；`obs-opentelemetry` 的 server/client suite 经 OTLP 把 span 导出到 Jaeger，自断言从 Jaeger 读回 `echo.EchoService/Echo`（需要 docker） |
+| [`examples/basic`](examples/basic/) | 一个 server、一个生成的 Echo 服务、注入的 `Greeter`，以及客户端能读回的业务错误码 |
+| [`examples/middleware`](examples/middleware/) | 调用两侧的原生中间件：`OptionsFunc` 提供 server 中间件和 TTHeader meta handler，客户端选项提供 client 中间件 |
+| [`examples/retry`](examples/retry/) | 客户端失败重试：每次调用传 `callopt.WithRetryPolicy`，失败调用重试三次，无策略时只尝试一次 |
+| [`examples/stream`](examples/stream/) | 基于 TTHeaderStreaming 的 server/client/双向 Thrift 流，两侧都带 stream 中间件 |
+| [`examples/tls`](examples/tls/) | TLS 作为原生选项：server 端 `tls.NewListener` + gonet transport，客户端 TLS dialer + gonet；明文客户端被拒绝 |
+| [`examples/naming-consul`](examples/naming-consul/) | Consul 服务发现：`server.WithRegistry` 注册实例，`client.WithResolver` 按名解析，停止原生 server 后注销（需要 docker） |
+| [`examples/observability`](examples/observability/) | `monitor-prometheus` 统计调用并在独立端点暴露；`obs-opentelemetry` suite 把 span 导出到 Jaeger，自测会回读（需要 docker） |
 
 ## 生命周期
 
-无法解析的地址在构造期失败。`Run` 收到就绪信号后开始服务（Kitex 在 `Run` 内部绑定监听器，
-端口冲突在这里暴露）；`Stop` 调用原生 `Stop` 并让 `Run` 返回。
+`addr` 无法解析、`OptionsFunc` 报错或 `RegisterFunc` 报错都在构造期失败。`Run`
+在 readiness 信号后开始服务；Kitex 在 `Run` 内绑定 listener，端口冲突在这里
+暴露。`Stop` 调用原生 `Stop` 并让 `Run` 返回。
 
-## 哪些东西归应用
+## 需要知道的边界
 
-中间件、服务注册（`server.WithRegistry`）、链路追踪、指标、访问日志、治理都不内置。
-需要的话由 `OptionsFunc` 返回原生 `server.Option`。
-
-## 值得知道的边界
-
-- **不内置注册中心与可观测。** starter 构建的是裸原生 server。注册（`server.WithRegistry` /
-  `client.WithResolver`）、追踪与指标（`server.WithTracer` / `client.WithTracer`，或
-  `kitex-contrib` 模块）、访问日志与治理，都是应用的 `OptionsFunc` 返回的 option。
-- **服务注册归应用。** starter 从不注册服务；没有 `RegisterFunc` 时它连 server bean 都不创建。
-- **Thrift 生成物归应用。** `kitex_gen/` 与 `kitex`/`thriftgo` 生成器属于应用的构建链；
-  starter 既不生成也不携带桩代码。
-- **一个进程一个 server。** Kitex 的官方模型是单 server 多 service；多实例负载均衡需要多进程，
-  不是多个配置条目。
-- **`Stop` 只能调用一次且须先 `Run`。** Kitex 的 `Stop` 只对已经由 `Run` 绑定监听器的 server
-  生效，这正好符合 Go-Spring 的生命周期顺序（先运行、后停止）。
+- **没有内置注册中心或可观测性。** starter 只构建裸的原生 server；注册、
+  tracing、metrics、访问日志和治理都是应用从 `OptionsFunc` 返回的原生
+  `server.Option`。
+- **服务注册归应用。** 没有 `RegisterFunc` 时 starter 不创建 server bean；
+  配置了 server 却没有它会校验失败。
+- **Thrift 生成代码归应用。** `kitex_gen/` 以及 `kitex`/`thriftgo` 工具链属于
+  应用。
+- **每进程一个 server。** Kitex 官方模型是一个 server 挂多个服务；多实例负载
+  均衡需要多个进程。
+- **`Stop` 一次性且必须在 `Run` 之后。** Kitex 的 `Stop` 只对已经绑定 listener
+  的 server 生效，这正是 Go-Spring 的生命周期顺序。

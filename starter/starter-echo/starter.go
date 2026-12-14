@@ -31,23 +31,23 @@ func init() {
 		starter.Claims("${spring.echo}", ""),
 		starter.Config[Config](),
 	)
-	// One gs.Server bean per entry under "${spring.echo}", named
-	// "<family>.<name>" (a process runs many server families, and the bare
-	// instance name would collide across them), exported so the
-	// application never wires the server lifecycle itself. A server bean exists
-	// only when the application contributes a [RegisterFunc]: without one there
-	// is nothing to serve.
+
+	// One gs.Server bean per entry under "${spring.echo}", named after that
+	// entry and exported so the application never wires the server lifecycle
+	// itself. Every configured server requires a [RegisterFunc]: without one
+	// startup fails at dependency resolution instead of silently serving nothing.
+	// A process with no echo configuration at all registers no beans.
 	gs.Module(gs.OnProperty("spring.echo"), func(r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.echo}", func(name string, c Config) error {
 			// The RegisterFunc (index 2) is selected by this entry's
 			// ${register-func} key: unset → the single RegisterFunc bean (an error
 			// when more than one is registered — then name the one to use); set →
 			// that bean name, and naming a bean that does not exist fails loud.
-			r.Provide(NewServer,
+			r.Provide(newServer,
 				gs.IndexArg(0, gs.ValueArg(name)),
 				gs.IndexArg(1, gs.ValueArg(c)),
 				gs.IndexArg(2, gs.TagArg(c.RegisterFunc)),
-			).Condition(gs.OnBean[RegisterFunc]()).Name("echo." + name).As[gs.Server]().Caller(1)
+			).Name(name).As[gs.Server]()
 			return nil
 		})
 	})

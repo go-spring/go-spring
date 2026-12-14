@@ -1,0 +1,21 @@
+# Native go-zero configuration. spring.go-zero-rest.config-file hands this
+# file to go-zero's own conf.Load, so every key is go-zero's, with go-zero's
+# defaults filled in.
+#
+# The endpoint is still owned by spring.go-zero-rest.addr: Host and Port are
+# replaced by that key. Everything else here is native configuration.
+Name: greet
+Mode: dev
+Host: 127.0.0.1
+Port: 8888
+
+# Timeout is in milliseconds. The example's /slow route sleeps longer than
+# this, so the native timeout middleware cuts it and answers 500.
+Timeout: 200
+
+# The built-in middleware switches keep go-zero's defaults (all on). Turning
+# one off is just `false` here; the starter does not mirror these keys.
+Middlewares:
+  Log: true
+  Trace: true
+  Prometheus: true

@@ -26,7 +26,7 @@ func init() {
 	// starter-go-zero/rest registers no route: this package provides the
 	// RegisterFunc that mounts them. It is a bean, so it injects the logic.
 	gs.Provide(func(l *GreetLogic) StarterGoZeroREST.RegisterFunc {
-		return func(s *rest.Server) error {
+		return func(_ string, s *rest.Server) error {
 			RegisterHandlers(s, &ServiceContext{Logic: l})
 			return nil
 		}

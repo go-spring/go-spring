@@ -1,0 +1,16 @@
+# Native go-zero configuration. Every RestConf field lives here; the starter
+# adds no parallel keys for them. Addr (in app.properties) replaces Host/Port.
+Name: configure
+Mode: dev
+Host: 127.0.0.1
+Port: 8888
+Timeout: 2000
+
+# A 64-byte body cap, enforced by go-zero's native MaxBytes middleware. The
+# self-test posts 100 bytes and expects 413.
+MaxBytes: 64
+
+Middlewares:
+  # Native middleware switches are configuration too. Log is turned off here;
+  # the other switches keep go-zero's defaults.
+  Log: false

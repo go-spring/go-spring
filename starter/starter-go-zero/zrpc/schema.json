@@ -1,12 +1,22 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
   "properties": {
     "addr": {
+      "description": "gRPC listen address. Required.",
       "minLength": 1,
       "type": "string"
     },
     "name": {
-      "default": "go-zero",
+      "description": "Overrides the native RpcServerConf.Name. Empty uses the config file's name; when neither is set the starter uses \"go-zero\".",
+      "type": "string"
+    },
+    "config-file": {
+      "description": "Native go-zero configuration file (.yaml, .yml, .json, .json5 or .toml) loaded with go-zero's own conf.Load. It owns every RpcServerConf field (etcd, health, timeouts, auth, middlewares, telemetry); addr replaces the file's ListenOn.",
+      "type": "string"
+    },
+    "register-func": {
+      "description": "Name of the RegisterFunc bean that registers this server's services. Empty means the single RegisterFunc bean in the container; naming a missing bean fails construction.",
       "type": "string"
     }
   },

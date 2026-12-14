@@ -17,34 +17,69 @@
 package StarterGoZeroZRPC
 
 import (
-	"github.com/zeromicro/go-zero/core/service"
+	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/zrpc"
+	"go-spring.org/stdlib/errutil"
 )
 
-// Config is the go-zero zrpc.RpcServer's listen and identity settings, bound
-// from ${spring.go-zero-zrpc}. There is one server per process, so the key has
-// no instance name. Addr must be explicitly configured; the server does not
-// exist without it. Everything else the native RpcServerConf can tune (the etcd
-// registry, timeouts, auth, middlewares and the go-zero tracing/metrics
-// agents) is set by the application's [OptionsFunc].
+// Config is the go-zero zrpc server's endpoint and configuration, bound from
+// ${spring.go-zero-zrpc}. There is one zrpc server per process, so the key has
+// no instance name.
+//
+// Addr is the one key the starter requires: the server does not exist without
+// an endpoint. Everything the native zrpc.RpcServerConf carries — the service
+// name, etcd registration, timeouts, health, auth, middlewares and the
+// tracing/metrics agents — comes from the native config file, not from
+// parallel Go-Spring keys.
 type Config struct {
+	// Addr is the listen address passed to RpcServerConf.ListenOn.
 	Addr string `value:"${addr}" expr:"$ != ''"`
-	Name string `value:"${name:=go-zero}"`
+
+	// Name overrides the native RpcServerConf.Name. Empty leaves the file's
+	// name in place; when neither is set the starter uses "go-zero".
+	Name string `value:"${name:=}"`
+
+	// ConfigFile names a native go-zero configuration file (.yaml, .yml,
+	// .json, .json5 or .toml). It is loaded with go-zero's own conf.Load, so
+	// the file gets go-zero's documented defaults and the same key names the
+	// framework documents. Addr still owns the endpoint: the file's ListenOn
+	// is replaced by Addr.
+	//
+	// The file is the one path for RpcServerConf. There is no second,
+	// code-level mirror of its fields; TLS and other grpc.ServerOptions are
+	// native code and come from [OptionsFunc].
+	ConfigFile string `value:"${config-file:=}"`
+
+	// RegisterFunc names the [RegisterFunc] bean that registers this server's
+	// services. Empty means the single RegisterFunc bean in the container — an
+	// error once several exist, then name the one to use. Naming a bean that
+	// does not exist fails construction.
+	RegisterFunc string `value:"${register-func:=}"`
 }
 
-// RpcServerConf maps the bound Config onto the zrpc.RpcServerConf the server
-// is built from. [NewServer] calls it before the application's [OptionsFunc],
-// which sets the registry (Etcd), timeouts, auth, middlewares and the
-// tracing/metrics agents on the returned value.
+// RpcServerConf builds the native zrpc.RpcServerConf from the config file (or
+// go-zero's defaults when no file is configured) and this entry's endpoint.
 //
-// Only ServiceConf.Name and ListenOn are filled. Every other field keeps its
-// Go zero value — not the `json:"default=..."` default go-zero applies when it
-// loads a config file. In particular Health, the middlewares and Timeout are
-// off unless an OptionsFunc sets them, which is deliberate: the starter adds no
-// policy of its own.
-func (c Config) RpcServerConf() zrpc.RpcServerConf {
-	return zrpc.RpcServerConf{
-		ServiceConf: service.ServiceConf{Name: c.Name},
-		ListenOn:    c.Addr,
+// Loading through conf.Load is deliberate: it is the same loader go-zero's own
+// main uses, so json tags, embedded ServiceConf fields and `json:"default=..."`
+// values all behave exactly as documented. A file that does not parse stops
+// construction with its path in the error.
+func (c Config) RpcServerConf() (zrpc.RpcServerConf, error) {
+	var rc zrpc.RpcServerConf
+	if c.ConfigFile != "" {
+		if err := conf.Load(c.ConfigFile, &rc); err != nil {
+			return zrpc.RpcServerConf{}, errutil.Explain(err, "go-zero zrpc: load config %s", c.ConfigFile)
+		}
+	} else if err := conf.FillDefault(&rc); err != nil {
+		return zrpc.RpcServerConf{}, errutil.Explain(err, "go-zero zrpc: apply defaults")
 	}
+
+	rc.ListenOn = c.Addr
+	if c.Name != "" {
+		rc.Name = c.Name
+	}
+	if rc.Name == "" {
+		rc.Name = "go-zero"
+	}
+	return rc, nil
 }

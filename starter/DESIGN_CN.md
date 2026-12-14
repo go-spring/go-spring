@@ -25,7 +25,8 @@ starter 是**集成模块**:只负责把某一个第三方服务或框架接入 
   探活开关——留在能力 starter 内,客户端也仍由各能力 starter 持有并关闭。
 - **固定文件骨架。** 一个 starter 目录包含 `starter.go`(bean 注册 + 生命周期)、
   `config.go`(绑定用的 `Config` 结构体及 driver 注册表)、`README.md` /
-  `README_CN.md`,以及仅用于冒烟和集成的 `example/` module —— 不放
+  `README_CN.md`,以及仅用于冒烟和集成的 `example/` module(一个 starter 有多个示例时为
+  `examples/<主题>/`)—— 不放
   `build.sh` / `bootstrap.sh` 等部署脚手架,只留 `check.sh` / `gen.sh` 与源码。
   配置 Provider 类(§2.5)在此之上有变体:用 `provider.go` 取代 `config.go`
   (没有绑定 `Config` —— 连接参数从导入 source 串解析),冒烟 module 为
@@ -65,8 +66,8 @@ RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络�
 在 starter 递来的原生对象上挂自己的路由/服务;条目的 `${register-func}` 键指名该实例用哪个 bean,
 空键表示容器里唯一的那个 RegisterFunc bean。没有 RegisterFunc bean 就不建 server:
 `gs.Module(gs.OnProperty("spring.<框架>"), ...)` + `conf.BindEach` + `.Condition(gs.OnBean[RegisterFunc]())`。
-`dubbo` 是例外(2026-12-13):配置了 server 却没有 RegisterFunc bean 时启动失败而不是跳过,
-因此它的 server bean 不带 `Condition`。
+`dubbo`、`echo`、`gin`、`hertz` 是例外(2026-12-13):配置了 server 却没有 RegisterFunc bean 时启动失败而不是跳过,
+因此它们的 server bean 不带 `Condition`,且只以条目名(`<name>`)命名。
 
 当框架有必须在**建 server 时**设定的选项(gRPC/kitex/go-zero 的 interceptor、kratos 的 registrar 等 app option)时,
 第二道缝 `OptionsFunc` 负责贡献它们;starter 注册一个 no-op 默认,应用 bean 替换它(`OnMissingBean`)。
@@ -91,7 +92,7 @@ RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络�
   配置引擎与传输层。注册函数就是接缝。
 - **RegisterFunc bean 就是开关。** server bean 注册在 `gs.Module(gs.OnProperty("spring.<框架>"))` +
   `conf.BindEach` 下运行,并由 `.Condition(gs.OnBean[RegisterFunc]())` 收口:没有 RegisterFunc bean 就没有 server。
-  `dubbo` 是例外(2026-12-13):配置了 server 却没有 RegisterFunc bean 时启动失败。
+  `dubbo`、`echo`、`gin`、`hertz` 是例外(2026-12-13):配置了 server 却没有 RegisterFunc bean 时启动失败。
   端口配置不再需要单独的开关;条目的 addr 仍用 `expr:"$ != ''"` 在绑定期报错。
 - **非监听型的长驻单元仍然是 `gs.Server`。** 消息消费者、回调 server、轮询器只要与进程同寿，就注册为
   `gs.Server`，让它的 `Stop` 在关闭时执行——绝不用 `gs.Runner`（其 `Run` 必须快速返回）。当被封装的

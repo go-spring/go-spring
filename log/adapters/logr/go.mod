@@ -5,11 +5,10 @@ go 1.27
 require (
 	github.com/go-logr/logr v1.4.4
 	go-spring.org/log v0.1.4
+	go-spring.org/stdlib v0.1.7 // test dependency
 )
 
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f // indirect
 )
-
-require go-spring.org/stdlib v0.1.7 // test dependency

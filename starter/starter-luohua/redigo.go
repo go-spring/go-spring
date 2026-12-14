@@ -25,19 +25,19 @@ import (
 	StarterRedigo "go-spring.org/starter-redigo"
 )
 
-// init provides luohua's redis pool-assembly driver as a single Driver bean,
-// gated on ${spring.luohua.redis} (OnProperty is a prefix check). It is one
-// bean, so no gs.Module / conf.Bind is needed: the constructor binds
-// [RedisConfig] straight from ${spring.luohua.redis} at wiring time.
-// Starter-redigo injects this Driver into every pool under ${spring.redis};
-// when no Driver bean is present redigo falls back to its bundled DefaultDriver
-// internally, so this capability is what opts a luohua service into the
-// company's redis assembly. A team that wants its own redis driver keeps
-// spring.luohua.redis off and provides its own Driver bean instead.
-// RedisDriver is the luohua pool-assembly driver: it builds each pool through
-// the standard assembly ([StarterRedigo.DefaultDriver].CreateClient) and then layers a
-// luohua command interceptor outermost, so a luohua-flavored behavior runs on
-// every redis command of every pool in the process.
+// RedisDriver is the luohua pool-assembly driver. Starter-redigo always
+// registers its bundled DefaultDriver and displaces nothing implicitly, so a
+// pool under ${spring.redis} uses this driver only when its entry names the
+// bean (spring.redis.<name>.driver=luohua:redis); see [redigoDriverName]. It
+// is registered when ${spring.luohua.redis} is armed (OnProperty is a prefix
+// check) — one bean bound straight from ${spring.luohua.redis}, so there is no
+// gs.Module / conf.Bind. A team that wants its own redis driver keeps
+// spring.luohua.redis off and provides its own named Driver bean instead.
+//
+// It builds each pool through the standard assembly
+// ([StarterRedigo.DefaultDriver].CreateClient) and then layers a luohua
+// command interceptor outermost, so a luohua-flavored behavior runs on every
+// redis command of every pool that selects it.
 type RedisDriver struct {
 	// tag is luohua's marker from ${spring.luohua.redis.tag}, injected at wiring.
 	tag string
@@ -46,9 +46,10 @@ type RedisDriver struct {
 // CreateClient builds one redis pool per the luohua assembly contract. center
 // is the container's runtime (carrying the resilience/fault/
 // loadbalance authorities and the discovery directory), handed down by
-// starter-redigo; it is forwarded verbatim to the standard assembly.
-func (d RedisDriver) CreateClient(ctx context.Context, c StarterRedigo.Config, runtime *governance.Runtime) (*gredis.Client, error) {
-	p, err := StarterRedigo.DefaultDriver{}.CreateClient(ctx, c, runtime)
+// starter-redigo; it is forwarded verbatim to the standard assembly, as is
+// name — the pool's instance name.
+func (d RedisDriver) CreateClient(ctx context.Context, name string, c StarterRedigo.Config, runtime *governance.Runtime) (*gredis.Client, error) {
+	p, err := StarterRedigo.DefaultDriver{}.CreateClient(ctx, name, c, runtime)
 	if err != nil {
 		return nil, err
 	}

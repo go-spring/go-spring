@@ -1,0 +1,23 @@
+# Native go-zero configuration. The Prometheus and tracing agents and the
+# middlewares that feed them are native fields, so they live here — no starter
+# key and no code hook.
+Name: greet-observability-rpc
+Mode: dev
+ListenOn: 127.0.0.1:8081
+Timeout: 2000
+Health: true
+
+Middlewares:
+  Trace: true
+  Prometheus: true
+
+Prometheus:
+  Host: 127.0.0.1
+  Port: 9103
+  Path: /metrics
+
+Telemetry:
+  Name: greet-observability-rpc
+  Endpoint: traces/traces.json
+  Batcher: file
+  Sampler: 1.0

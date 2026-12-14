@@ -80,7 +80,7 @@ func TestConfigAddrRequired(t *testing.T) {
 // TestNewServerTLSMisconfigured: TLS enabled without a readable pair fails at
 // construction, not on the first request.
 func TestNewServerTLSMisconfigured(t *testing.T) {
-	_, err := NewServer("", Config{Addr: "127.0.0.1:0", TLS: security.TLSConfig{Enabled: true}},
+	_, err := newServer("", Config{Addr: "127.0.0.1:0", TLS: security.TLSConfig{Enabled: true}},
 		func(string, *Server) error { return nil })
 	assert.Error(t, err).Matches("gin: build TLS")
 }

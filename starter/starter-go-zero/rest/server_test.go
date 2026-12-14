@@ -52,7 +52,7 @@ func freeAddr(t *testing.T) string {
 	return addr
 }
 
-func noOptions(Config, *rest.RestConf) error { return nil }
+func noOptions(Config) ([]rest.RunOption, error) { return nil, nil }
 
 // waitListen polls until addr accepts a connection, so a test never stops the
 // server before its Run goroutine has bound the listener.
@@ -74,10 +74,13 @@ func waitListen(t *testing.T, addr string) {
 
 // TestServerRunStop drives the lifecycle on a real ephemeral port: a real HTTP
 // client hits the route mounted by the RegisterFunc, then Stop makes Run
-// return nil and the port is released.
+// return nil and the port is released. The RegisterFunc is handed the effective
+// native service name.
 func TestServerRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer(Config{Addr: addr, Name: "test"}, noOptions, func(s *rest.Server) error {
+	var gotName atomic.Value
+	svr, err := newServer(Config{Addr: addr, Name: "test"}, noOptions, func(name string, s *rest.Server) error {
+		gotName.Store(name)
 		s.AddRoute(rest.Route{
 			Method: http.MethodGet,
 			Path:   "/greet",
@@ -88,6 +91,7 @@ func TestServerRunStop(t *testing.T) {
 		return nil
 	})
 	assert.That(t, err).Nil()
+	assert.String(t, gotName.Load().(string)).Equal("test")
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -124,53 +128,52 @@ func TestServerRunStop(t *testing.T) {
 
 // TestOptionsFuncError: an error from the OptionsFunc fails the construction.
 func TestOptionsFuncError(t *testing.T) {
-	_, err := NewServer(Config{Addr: freeAddr(t)}, func(Config, *rest.RestConf) error {
-		return errors.New("boom")
-	}, func(*rest.Server) error { return nil })
-	assert.Error(t, err).Matches("go-zero rest: apply options")
+	_, err := newServer(Config{Addr: freeAddr(t)}, func(Config) ([]rest.RunOption, error) {
+		return nil, errors.New("boom")
+	}, func(string, *rest.Server) error { return nil })
+	assert.Error(t, err).Matches("go-zero rest: build server options")
 }
 
 // TestRegisterFuncError: an error from the RegisterFunc fails the construction.
 func TestRegisterFuncError(t *testing.T) {
-	_, err := NewServer(Config{Addr: freeAddr(t)}, noOptions, func(*rest.Server) error {
+	_, err := newServer(Config{Addr: freeAddr(t)}, noOptions, func(string, *rest.Server) error {
 		return errors.New("boom")
 	})
 	assert.Error(t, err).Matches("failed to register routes on the go-zero rest server")
 }
 
-// TestNoRegisterFuncNoServer: without the application's RegisterFunc the
-// starter creates no server bean at all.
-func TestNoRegisterFuncNoServer(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+// TestNoRegisterFuncFails: a configured server without a RegisterFunc fails at
+// dependency resolution instead of silently serving nothing.
+func TestNoRegisterFuncFails(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.go-zero-rest.addr", "127.0.0.1:0")
-	}).RunTest(t, func(s *struct {
-		Servers []gs.Server `autowire:"?"`
-	}) {
-		for _, sv := range s.Servers {
-			if _, ok := sv.(*Server); ok {
-				t.Fatal("go-zero rest server must not exist without a RegisterFunc")
-			}
-		}
-	})
+	}).Validate()
+	assert.Error(t, err).Matches("RegisterFunc")
 }
 
 // TestServerAssembledFromBeans: with a RegisterFunc the server bean exists, the
-// RegisterFunc receives the native server and the application's OptionsFunc
+// RegisterFunc is handed the effective name and the application's OptionsFunc
 // replaces the starter's no-op default.
 func TestServerAssembledFromBeans(t *testing.T) {
 	addr := freeAddr(t)
 	var registered, configured atomic.Bool
+	var gotName atomic.Value
 	gs.Web(false).Configure(func(app gs.App) {
 		app.Property("spring.go-zero-rest.addr", addr)
 		app.Property("spring.go-zero-rest.name", "test")
 		app.Provide(func() OptionsFunc {
-			return func(c Config, conf *rest.RestConf) error {
+			return func(Config) ([]rest.RunOption, error) {
 				configured.Store(true)
-				return nil
+				return []rest.RunOption{
+					rest.WithNotFoundHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+						http.Error(w, "not found", http.StatusNotFound)
+					})),
+				}, nil
 			}
 		})
 		app.Provide(func() RegisterFunc {
-			return func(s *rest.Server) error {
+			return func(name string, _ *rest.Server) error {
+				gotName.Store(name)
 				registered.Store(true)
 				return nil
 			}
@@ -190,6 +193,7 @@ func TestServerAssembledFromBeans(t *testing.T) {
 		waitListen(t, addr)
 		assert.That(t, registered.Load()).True()
 		assert.That(t, configured.Load()).True()
+		assert.String(t, gotName.Load().(string)).Equal("test")
 	})
 }
 
@@ -201,7 +205,7 @@ func TestDefaultOptionsFunc(t *testing.T) {
 	gs.Web(false).Configure(func(app gs.App) {
 		app.Property("spring.go-zero-rest.addr", addr)
 		app.Provide(func() RegisterFunc {
-			return func(*rest.Server) error {
+			return func(string, *rest.Server) error {
 				registered.Store(true)
 				return nil
 			}

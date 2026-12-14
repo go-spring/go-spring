@@ -1,0 +1,44 @@
+module go-spring.org/starter-kratos/http/examples/validation
+
+go 1.27
+
+require (
+	github.com/go-kratos/kratos/v2 v2.9.2
+	go-spring.org/spring v1.3.4
+	go-spring.org/starter-kratos v0.0.0
+)
+
+require (
+	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
+	github.com/bytedance/mockey v1.4.8 // indirect
+	github.com/expr-lang/expr v1.17.8 // indirect
+	github.com/go-kratos/aegis v0.2.0 // indirect
+	github.com/go-playground/form/v4 v4.3.0 // indirect
+	github.com/google/uuid v1.6.0 // indirect
+	github.com/gorilla/mux v1.8.1 // indirect
+	github.com/jtolds/gls v4.20.0+incompatible // indirect
+	github.com/magiconair/properties v1.8.10 // indirect
+	github.com/pelletier/go-toml v1.9.5 // indirect
+	github.com/smarty/assertions v1.16.0 // indirect
+	github.com/smartystreets/goconvey v1.8.1 // indirect
+	github.com/spf13/cast v1.10.0 // indirect
+	go-spring.org/gs-mock v0.0.9 // indirect
+	go-spring.org/log v0.1.4 // indirect
+	go-spring.org/stdlib v0.1.7 // indirect
+	golang.org/x/arch v0.26.0 // indirect
+	golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f // indirect
+	golang.org/x/net v0.58.0 // indirect
+	golang.org/x/sync v0.24.0 // indirect
+	golang.org/x/sys v0.47.0 // indirect
+	golang.org/x/text v0.41.0 // indirect
+	gopkg.in/yaml.v2 v2.4.0 // indirect
+	gopkg.in/yaml.v3 v3.0.1 // indirect
+)
+
+replace (
+	go-spring.org/cloud => ../../../../../cloud
+	go-spring.org/log => ../../../../../log
+	go-spring.org/spring => ../../../../../spring
+	go-spring.org/starter-kratos => ../../..
+	go-spring.org/stdlib => ../../../../../stdlib
+)

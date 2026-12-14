@@ -12,9 +12,9 @@ import (
 
 // RegisterFunc registers the application's routes/services on this server,
 // after the starter has built the transport server and the kratos.App that
-// serves it, and before it serves. It is the switch that creates the server
-// beans: without one there is nothing to serve, so the starter registers no
-// gs.Server at all.
+// serves it, and before it serves. It is required: a configured entry without
+// a RegisterFunc bean fails at dependency resolution instead of being silently
+// skipped.
 //
 // It is called once per ${spring.kratos-http.<name>} entry, and name is that
 // entry's name. Which bean an entry uses is explicit config, never a naming
@@ -35,9 +35,12 @@ type RegisterFunc func(name string, s *Server) error
 
 // OptionsFunc contributes native kratos.Option values to the kratos.App that
 // serves this instance — the construction seam for registries
-// (kratos.Registrar), global middleware and the like. The starter registers a
-// no-op default; an application bean of the same type replaces it
+// (kratos.Registrar), metadata, start/stop hooks and the like. The starter
+// registers a no-op default; an application bean of the same type replaces it
 // (OnMissingBean). An error stops construction.
+//
+// Middleware is not an app option in kratos: install it on the native transport
+// server inside [RegisterFunc] with s.HTTP().Use.
 type OptionsFunc func(c Config) ([]kratos.Option, error)
 
 // Server adapts a kratos HTTP server to the Go-Spring server lifecycle: it
@@ -49,13 +52,15 @@ type Server struct {
 	done chan struct{}
 }
 
-// NewServer builds the transport server and the kratos.App from c — the app
+var _ gs.Server = (*Server)(nil)
+
+// newServer builds the transport server and the kratos.App from c — the app
 // carrying only the service name — hands them to the application's
 // [RegisterFunc], and returns the result ready to serve.
 //
 // An error from [RegisterFunc] is a construction error, so a failing
 // registration stops startup instead of surfacing on the first request.
-func NewServer(name string, c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
+func newServer(name string, c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
 	extra, err := opt(c)
 	if err != nil {
 		return nil, errutil.Explain(err, "kratos http: build app options")
@@ -91,9 +96,12 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 
 	select {
 	case err := <-errCh:
-		if err != nil {
-			log.Error(ctx, log.TagAppDef, err, "kratos http app exited with error")
+		// A server that exited because it was shut down is a normal end, not a
+		// failure; kratos may surface that as http.ErrServerClosed.
+		if err == nil || errutil.IsServerClosed(err) {
+			return nil
 		}
+		log.Error(ctx, log.TagAppDef, err, "kratos http app exited with error")
 		return errutil.Explain(err, "kratos http app exited with error")
 	case <-s.done:
 		return s.app.Stop()

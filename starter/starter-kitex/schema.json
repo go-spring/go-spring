@@ -1,7 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
   "properties": {
     "addr": {
+      "description": "Listen address host:port. Required.",
       "minLength": 1,
       "type": "string"
     },
@@ -12,6 +14,11 @@
     },
     "name": {
       "default": "kitex",
+      "description": "Kitex service name.",
+      "type": "string"
+    },
+    "register-func": {
+      "description": "Name of the RegisterFunc bean that registers this server's services. Empty means the single RegisterFunc bean in the container; naming a missing bean fails construction.",
       "type": "string"
     }
   },

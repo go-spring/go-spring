@@ -2,7 +2,7 @@ syntax = "proto3";
 
 package greet;
 
-option go_package = "go-spring.org/starter-dubbo/examples/observability/idl/proto;greet";
+option go_package = "go-spring.org/starter-dubbo/examples/observability-config/idl/proto;greet";
 
 message GreetRequest {
   string name = 1;

@@ -34,21 +34,8 @@ import (
 
 	"github.com/labstack/echo/v4"
 	"go-spring.org/cloud/security"
-	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
-
-// firedSignal is a gs.ReadySignal that fires immediately so Run does not block
-// waiting for the container's readiness barrier.
-type firedSignal struct{}
-
-func (firedSignal) TriggerAndWait() <-chan struct{} {
-	ch := make(chan struct{})
-	close(ch)
-	return ch
-}
-
-var _ gs.ReadySignal = firedSignal{}
 
 // TestEchoServer_MTLS verifies the server-side TLS wiring: ca-file enables
 // mTLS (RequireAndVerifyClientCert), so a plain TLS client is rejected while a
@@ -57,11 +44,7 @@ var _ gs.ReadySignal = firedSignal{}
 func TestEchoServer_MTLS(t *testing.T) {
 	dir := t.TempDir()
 	certPath, keyPath := writeTLSPair(t, dir)
-
-	ln0, err := net.Listen("tcp", "127.0.0.1:0")
-	assert.That(t, err).Nil()
-	addr := ln0.Addr().String()
-	_ = ln0.Close()
+	addr := freeAddr(t)
 
 	cfg := Config{
 		Addr: addr,
@@ -72,7 +55,7 @@ func TestEchoServer_MTLS(t *testing.T) {
 			CAFile:   certPath, // the self-signed cert doubles as its own CA
 		},
 	}
-	svr, err := NewServer("mtls", cfg, func(_ string, s *Server) error {
+	svr, err := newServer("mtls", cfg, func(_ string, s *Server) error {
 		s.Echo().GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, "pong") })
 		return nil
 	})

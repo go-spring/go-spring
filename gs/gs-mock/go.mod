@@ -3,7 +3,7 @@ module go-spring.org/gs-mock
 go 1.27
 
 require (
-	github.com/bytedance/mockey v1.4.6
+	github.com/bytedance/mockey v1.4.8
 	go-spring.org/stdlib v0.1.7
 )
 

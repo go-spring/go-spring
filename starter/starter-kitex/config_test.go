@@ -35,6 +35,7 @@ func TestConfigDefaults(t *testing.T) {
 	assert.String(t, c.Addr).Equal("127.0.0.1:8888")
 	assert.String(t, c.Name).Equal("kitex")
 	assert.That(t, c.CompatibleUnaryMiddleware).False()
+	assert.String(t, c.RegisterFunc).Equal("")
 }
 
 // TestConfigOverrides binds every key to a non-default value.
@@ -43,12 +44,14 @@ func TestConfigOverrides(t *testing.T) {
 		"addr":                        ":9000",
 		"name":                        "echo",
 		"compatible-unary-middleware": "true",
+		"register-func":               "echoRegister",
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
 	assert.String(t, c.Addr).Equal(":9000")
 	assert.String(t, c.Name).Equal("echo")
 	assert.That(t, c.CompatibleUnaryMiddleware).True()
+	assert.String(t, c.RegisterFunc).Equal("echoRegister")
 }
 
 // TestConfigAddrRequired: an empty block fails at bind, so a server can never

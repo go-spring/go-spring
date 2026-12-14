@@ -67,8 +67,8 @@ use (
 	./starter/experimental/starter-oauth2-server/example
 	./starter/experimental/starter-security-jwt
 	./starter/experimental/starter-security-jwt/example
-	./starter/experimental/starter-session-redis
 	./starter/experimental/starter-session-memory
+	./starter/experimental/starter-session-redis
 	./starter/experimental/starter-session-redis/example
 	./starter/experimental/starter-swagger
 	./starter/experimental/starter-swagger/example
@@ -143,36 +143,55 @@ use (
 	./starter/starter-dubbo/examples/stream
 	./starter/starter-dubbo/examples/tls
 	./starter/starter-echo
-	./starter/starter-echo/example
+	./starter/starter-echo/examples/basic
+	./starter/starter-echo/examples/idl
+	./starter/starter-echo/examples/middleware
+	./starter/starter-echo/examples/multi-server-dispatch
+	./starter/starter-echo/examples/multi-server-named-register
+	./starter/starter-echo/examples/observability
+	./starter/starter-echo/examples/stream
+	./starter/starter-echo/examples/tls
+	./starter/starter-echo/examples/validation
 	./starter/starter-elasticsearch
 	./starter/starter-elasticsearch/example
 	./starter/starter-elasticsearch/example-load
 	./starter/starter-etcd
 	./starter/starter-gin
-	./starter/starter-gin/example
-	./starter/starter-gin/example-per-server
+	./starter/starter-gin/examples/basic
+	./starter/starter-gin/examples/idl
+	./starter/starter-gin/examples/middleware
+	./starter/starter-gin/examples/multi-server-dispatch
+	./starter/starter-gin/examples/multi-server-named-register
+	./starter/starter-gin/examples/observability
+	./starter/starter-gin/examples/stream
+	./starter/starter-gin/examples/tls
+	./starter/starter-gin/examples/validation
 	./starter/starter-go-zero
-	./starter/starter-go-zero/rest/example-basic
-	./starter/starter-go-zero/rest/example-tls
-	./starter/starter-go-zero/rest/example-validation
-	./starter/starter-go-zero/zrpc/example-basic
-	./starter/starter-go-zero/zrpc/example-naming-etcd
-	./starter/starter-go-zero/zrpc/example-observability
-	./starter/starter-go-zero/zrpc/example-stream
-	./starter/starter-go-zero/zrpc/example-tls
+	./starter/starter-go-zero/rest/examples/basic
+	./starter/starter-go-zero/rest/examples/config
+	./starter/starter-go-zero/rest/examples/middleware
+	./starter/starter-go-zero/rest/examples/observability
+	./starter/starter-go-zero/rest/examples/stream
+	./starter/starter-go-zero/rest/examples/tls
+	./starter/starter-go-zero/rest/examples/validation
+	./starter/starter-go-zero/zrpc/examples/basic
+	./starter/starter-go-zero/zrpc/examples/naming-etcd
+	./starter/starter-go-zero/zrpc/examples/observability
+	./starter/starter-go-zero/zrpc/examples/stream
+	./starter/starter-go-zero/zrpc/examples/tls
 	./starter/starter-goframe
-	./starter/starter-goframe/grpc/example-basic
-	./starter/starter-goframe/grpc/example-naming-etcd
-	./starter/starter-goframe/grpc/example-stream
-	./starter/starter-goframe/grpc/example-per-server
-	./starter/starter-goframe/http/example-basic
-	./starter/starter-goframe/http/example-tls
-	./starter/starter-goframe/http/example-validation
-	./starter/starter-goframe/http/example-per-server
-	./starter/starter-goframe/tcp/example-basic
-	./starter/starter-goframe/tcp/example-per-server
-	./starter/starter-goframe/ws/example-basic
-	./starter/starter-goframe/ws/example-per-server
+	./starter/starter-goframe/grpc/examples/basic
+	./starter/starter-goframe/grpc/examples/naming-etcd
+	./starter/starter-goframe/grpc/examples/observability
+	./starter/starter-goframe/grpc/examples/stream
+	./starter/starter-goframe/grpc/examples/tls
+	./starter/starter-goframe/http/examples/basic
+	./starter/starter-goframe/http/examples/middleware
+	./starter/starter-goframe/http/examples/observability
+	./starter/starter-goframe/http/examples/tls
+	./starter/starter-goframe/http/examples/validation
+	./starter/starter-goframe/tcp/examples/basic
+	./starter/starter-goframe/ws/examples/basic
 	./starter/starter-gorm
 	./starter/starter-gorm-clickhouse
 	./starter/starter-gorm-clickhouse/example
@@ -191,9 +210,9 @@ use (
 	./starter/starter-governance-consul
 	./starter/starter-governance-consul/example
 	./starter/starter-governance-etcd
+	./starter/starter-governance-etcd/example
 	./starter/starter-governance-k8s
 	./starter/starter-governance-k8s/example
-	./starter/starter-governance-etcd/example
 	./starter/starter-governance-nacos
 	./starter/starter-governance-nacos/example
 	./starter/starter-governance-sentinel
@@ -201,7 +220,15 @@ use (
 	./starter/starter-grpc-server
 	./starter/starter-grpc-server/example
 	./starter/starter-hertz
-	./starter/starter-hertz/example
+	./starter/starter-hertz/examples/basic
+	./starter/starter-hertz/examples/idl
+	./starter/starter-hertz/examples/middleware
+	./starter/starter-hertz/examples/multi-server-dispatch
+	./starter/starter-hertz/examples/multi-server-named-register
+	./starter/starter-hertz/examples/observability
+	./starter/starter-hertz/examples/stream
+	./starter/starter-hertz/examples/tls
+	./starter/starter-hertz/examples/validation
 	./starter/starter-http-client
 	./starter/starter-http-client/example
 	./starter/starter-http-client/example-load
@@ -211,16 +238,24 @@ use (
 	./starter/starter-kafka
 	./starter/starter-kafka/example
 	./starter/starter-kitex
-	./starter/starter-kitex/example-basic
-	./starter/starter-kitex/example-naming-consul
-	./starter/starter-kitex/example-observability
-	./starter/starter-kitex/example-retry
-	./starter/starter-kitex/example-stream
-	./starter/starter-kitex/example-tls
+	./starter/starter-kitex/examples/basic
+	./starter/starter-kitex/examples/middleware
+	./starter/starter-kitex/examples/naming-consul
+	./starter/starter-kitex/examples/observability
+	./starter/starter-kitex/examples/retry
+	./starter/starter-kitex/examples/stream
+	./starter/starter-kitex/examples/tls
 	./starter/starter-kratos
-	./starter/starter-kratos/grpc/example-per-server
-	./starter/starter-kratos/http/example-per-server
-	./starter/starter-kratos/ws/example-per-server
+	./starter/starter-kratos/grpc/examples/basic
+	./starter/starter-kratos/grpc/examples/middleware
+	./starter/starter-kratos/grpc/examples/naming-etcd
+	./starter/starter-kratos/grpc/examples/observability
+	./starter/starter-kratos/grpc/examples/stream
+	./starter/starter-kratos/http/examples/basic
+	./starter/starter-kratos/http/examples/middleware
+	./starter/starter-kratos/http/examples/observability
+	./starter/starter-kratos/http/examples/validation
+	./starter/starter-kratos/ws/examples/basic
 	./starter/starter-lock-consul
 	./starter/starter-lock-consul/example
 	./starter/starter-lock-etcd
@@ -268,13 +303,13 @@ use (
 	./starter/starter-thrift/example
 	./starter/starter-trpc
 	./starter/starter-trpc/example-basic
-	./starter/starter-trpc/example-tls
-	./starter/starter-trpc/example-validation
-	./starter/starter-trpc/example-retry
-	./starter/starter-trpc/example-stream
-	./starter/starter-trpc/example-restful
 	./starter/starter-trpc/example-naming-consul
 	./starter/starter-trpc/example-observability
+	./starter/starter-trpc/example-restful
+	./starter/starter-trpc/example-retry
+	./starter/starter-trpc/example-stream
+	./starter/starter-trpc/example-tls
 	./starter/starter-trpc/example-tracing
+	./starter/starter-trpc/example-validation
 	./stdlib
 )

@@ -2,29 +2,38 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-kratos` 把每个 `${spring.kratos-<proto>.<name>}` 条目变成一个导出的 `gs.Server` 的 kratos
-server bean。每个子包是独立的 starter,有自己的键族与 Config:starter 拥有 server 生命周期,并构建
-原生 transport 与 `kratos.App`;应用提供一个 `RegisterFunc` bean,在原生对象上注册自己的路由/服务。
-三个子包还都提供 `OptionsFunc`,返回 `[]kratos.Option`,在构造时追加到 `kratos.App`。没有
-`RegisterFunc` bean 就不会创建 server。
+在 Go-Spring 应用中运行 kratos 的 transport server。每个子包都是独立 starter，
+拥有自己的配置前缀。Kratos 没有运行时配置文件格式：它的原生配置就是 transport
+选项加上 `kratos.Option`，因此 starter 只绑定 endpoint 与身份，其余交给原生代码
+seam。
 
-| 子包 | 键族 | 原生 server | `RegisterFunc` 访问器 | `OptionsFunc` |
+| 子包 | 配置前缀 | 原生 server | `RegisterFunc` 访问器 | `OptionsFunc` |
 | --- | --- | --- | --- | --- |
 | `grpc` | `spring.kratos-grpc.<name>` | `transport/grpc.Server` | `s.GRPC()` | `[]kratos.Option` |
 | `http` | `spring.kratos-http.<name>` | `transport/http.Server` | `s.HTTP()` | `[]kratos.Option` |
 | `ws` | `spring.kratos-ws.<name>` | kratos-transport `websocket.Server` | `s.WS()` | `[]kratos.Option` |
 
-kratos 的几种传输实际上是彼此独立的 server(各有监听和端口);按需选子包。同一子包类型的一个
-`RegisterFunc` bean 服务该族所有实例;各实例行为不同时按传入的 `name` 派发。实例的
-`register-func` 键指定用哪个 bean;留空表示唯一的那个。
+分工是这个 starter 的核心：
+
+- **保留 kratos 的多 server 模型。** 每个 `${spring.kratos-<proto>.<name>}`
+  条目都是独立原生 server，有自己的监听、端口和 `kratos.App`。kratos 每进程可跑
+  多种 transport，starter 也一样；条目不会被压成一个 server。
+- **starter 只绑定 endpoint 与身份。** `addr` 是唯一必填 key；其余只有 `name`、
+  `network`、以及 gRPC/HTTP 的 `timeout`。kratos 用代码表达的东西——registry、
+  TLS、拦截器、middleware、tracing、metrics——都留在原生代码里。
+- **注册是必填的。** `RegisterFunc` bean 在原生 transport 上挂路由或注册服务。
+  配好的条目缺它会依赖解析失败，而不是静默地什么都不服务。
+- **原生 `kratos.Option` 只有一个入口。** `OptionsFunc` 提供 registry
+  （`kratos.Registrar`）、metadata 和启停 hook——必须在构建 `kratos.App` 时
+  就存在的部分。
+
+## 快速开始
 
 ```go
-import StarterKratosHTTP "go-spring.org/starter-kratos/http"
-
 func init() {
 	gs.Provide(func() StarterKratosHTTP.RegisterFunc {
 		return func(name string, s *StarterKratosHTTP.Server) error {
-			s.HTTP().HandlePrefix("/hello", hello)
+			s.HTTP().Route("/").GET("/hello", hello)
 			return nil
 		}
 	})
@@ -32,56 +41,10 @@ func init() {
 ```
 
 ```properties
-spring.kratos-http.api.addr=:8000
+spring.kratos-http.api.addr=127.0.0.1:8000
 ```
 
-## 配置
-
-只有 `addr` 必填;配了它且存在 `RegisterFunc` bean,server bean 才存在。没有 `enabled` 开关。
-
-### `spring.kratos-http.<name>`
-
-| Key | 默认值 | 说明 |
-| --- | --- | --- |
-| `register-func` | — | 给本实例注册路由/服务的 `RegisterFunc` bean 名。空表示容器里唯一的那个 `RegisterFunc` bean——只在它唯一时成立;出现多个时空键是歧义错误,需指名 |
-| `addr` | — (必填) | 监听地址 |
-| `name` | `kratos-http` | kratos app 名 |
-| `network` | | 监听网络;留空用 kratos 默认 |
-| `timeout` | `1s` | transport 单请求超时 |
-
-### `spring.kratos-grpc.<name>`
-
-| Key | 默认值 | 说明 |
-| --- | --- | --- |
-| `register-func` | — | 给本实例注册服务的 `RegisterFunc` bean 名。空表示容器里唯一的那个 `RegisterFunc` bean——只在它唯一时成立;出现多个时空键是歧义错误,需指名 |
-| `addr` | — (必填) | 监听地址 |
-| `name` | `kratos-grpc` | kratos app 名 |
-| `network` | | 监听网络;留空用 kratos 默认 |
-| `timeout` | `1s` | transport 单请求超时 |
-
-### `spring.kratos-ws.<name>`
-
-| Key | 默认值 | 说明 |
-| --- | --- | --- |
-| `register-func` | — | 给本实例注册 handler 的 `RegisterFunc` bean 名。空表示容器里唯一的那个 `RegisterFunc` bean——只在它唯一时成立;出现多个时空键是歧义错误,需指名 |
-| `addr` | — (必填) | 监听地址 |
-| `name` | `kratos-ws` | kratos app 名 |
-| `network` | | 监听网络;留空用传输层默认 |
-| `path` | `/` | WebSocket 升级路径 |
-
-WebSocket 帧在两个方向上都是对称的二进制格式:
-`<4 字节小端 uint32 消息类型><JSON payload>`;为什么用二进制模式、为什么 kratos-transport 锁定
-`v1.3.1`,见 `ws/server.go`。
-
-## 注册路由与服务
-
-`RegisterFunc` 拿到活的 `*Server`,通过访问器在原生 transport 上注册:服务挂 `s.GRPC()`,
-路由/服务挂 `s.HTTP()`,消息 handler 挂 `s.WS()`。`Config` 派生的 transport 选项(地址、网络、
-超时、路径)已应用,仍由 starter 拥有。
-
-必须在 `kratos.App` 构建时存在的选项——`kratos.Registrar`、全局中间件等——归 `OptionsFunc`,
-不属于 `RegisterFunc`。starter 注册一个空操作的默认实现;同类型的应用 bean 会替换它
-(`OnMissingBean`):
+一个原生 `kratos.Option`，例如 etcd registrar：
 
 ```go
 gs.Provide(func() StarterKratosGRPC.OptionsFunc {
@@ -91,15 +54,105 @@ gs.Provide(func() StarterKratosGRPC.OptionsFunc {
 })
 ```
 
-`OptionsFunc` 返回错误会中断构造。
+## 配置
+
+只有 `addr` 必填。没有 `enabled` 开关：没有任何条目时进程不注册 server；配了条目
+就必须有 `RegisterFunc`。
+
+### `spring.kratos-grpc.<name>`
+
+| Key | 默认值 | 说明 |
+| --- | --- | --- |
+| `register-func` | — | `RegisterFunc` bean 名；为空表示容器中唯一的那个 |
+| `addr` | —（必填） | gRPC 监听地址 |
+| `name` | `kratos-grpc` | kratos app 名 |
+| `network` | | 监听网络；留空用 kratos 默认（`tcp`） |
+| `timeout` | `1s` | transport 单请求超时 |
+
+### `spring.kratos-http.<name>`
+
+| Key | 默认值 | 说明 |
+| --- | --- | --- |
+| `register-func` | — | `RegisterFunc` bean 名；为空表示容器中唯一的那个 |
+| `addr` | —（必填） | HTTP 监听地址 |
+| `name` | `kratos-http` | kratos app 名 |
+| `network` | | 监听网络；留空用 kratos 默认（`tcp`） |
+| `timeout` | `1s` | transport 单请求超时 |
+
+### `spring.kratos-ws.<name>`
+
+| Key | 默认值 | 说明 |
+| --- | --- | --- |
+| `register-func` | — | `RegisterFunc` bean 名；为空表示容器中唯一的那个 |
+| `addr` | —（必填） | WebSocket 监听地址 |
+| `name` | `kratos-ws` | kratos app 名 |
+| `network` | | 监听网络；留空用传输层默认 |
+| `path` | `/` | WebSocket 升级路径 |
+
+WebSocket 帧为对称二进制：`<4 字节小端 uint32 消息类型><JSON payload>`。
+
+## 示例
+
+每个示例都是独立模块，并用真实客户端自断言。除 `naming-etcd` 外都不需要外部服务。
+
+| 目录 | 展示内容 |
+| --- | --- |
+| [`grpc/examples/basic`](grpc/examples/basic/) | 一个 server、必填 `RegisterFunc`、注入的 handler bean，业务失败用 gRPC status code |
+| [`grpc/examples/middleware`](grpc/examples/middleware/) | 两个具名 `RegisterFunc` 由 `register-func` 选择，`s.GRPC().Use` 装原生 middleware，`OptionsFunc` 提供 `kratos.Registrar` |
+| [`grpc/examples/stream`](grpc/examples/stream/) | 手写 `grpc.ServiceDesc` 上的 server/client/双向 streaming |
+| [`grpc/examples/observability`](grpc/examples/observability/) | 原生 kratos tracing/metrics middleware，从内存 exporter 与 manual metric reader 离线回读 |
+| [`grpc/examples/naming-etcd`](grpc/examples/naming-etcd/) | etcd 注册作为 `OptionsFunc` 提供的原生 `kratos.Registrar`；自测按名字发现 server（需要 etcd） |
+| [`http/examples/basic`](http/examples/basic/) | 一个 server、必填 `RegisterFunc`、注入的 handler bean、原生 kratos 400 |
+| [`http/examples/middleware`](http/examples/middleware/) | 两个具名 `RegisterFunc`、`s.HTTP().Use` + `ctx.Middleware` 的原生 middleware、`OptionsFunc` 的 registrar |
+| [`http/examples/validation`](http/examples/validation/) | 业务代码前的 JSON 校验；非法请求不增加业务计数器 |
+| [`http/examples/observability`](http/examples/observability/) | 原生 kratos tracing/metrics middleware，离线回读 |
+| [`ws/examples/basic`](ws/examples/basic/) | 一个 WebSocket server、必填 `RegisterFunc`、framed 消息 handler |
+
+更宽的 starter 矩阵里有两项有意缺席。**TLS** 需要原生 transport-option seam
+（`kgrpc.TLSConfig`/`khttp.TLSConfig`），当前契约没有暴露：`OptionsFunc` 只是
+app 级 `kratos.Option`。**Retry** 在 kratos v2.9.2 没有原生 middleware，手写
+重试循环教不到框架 seam。两者都是扩展，不是 Go-Spring key。
+
+## 注册 seam
+
+`RegisterFunc` 必填，每个条目调用一次，拿到活的 `*Server`。它通过访问器在原生
+transport 上注册：
+
+```go
+gs.Provide(func(repo *Repo) StarterKratosGRPC.RegisterFunc {
+	return func(name string, s *StarterKratosGRPC.Server) error {
+		pb.RegisterGreeterServer(s.GRPC(), &Greeter{repo: repo})
+		return nil
+	}
+})
+```
+
+条目的 `register-func` key 显式选择 bean；为空表示容器中唯一的 `RegisterFunc`
+bean。一个 bean 可以服务所有条目，只要按传入的 `name` 派发。bean 名是
+`kratos-grpc.<name>`、`kratos-http.<name>`、`kratos-ws.<name>`：http、grpc、
+ws 条目可能共用同一个实例名，裸名会在不同 family 间冲突。
+
+middleware 不是 kratos 的 app option。在 `RegisterFunc` 里装到原生 transport：
+`s.GRPC().Use("/*", mw...)`、`s.HTTP().Use("/*", mw...)`（并在 `ctx.Middleware`
+里执行），或在 `s.WS()` 上绑 handler。
 
 ## 生命周期
 
-`NewServer` 构建原生 transport 与 `kratos.App`(含 `OptionsFunc` 的选项)。`Run` 在就绪信号后
-启动 `app.Run()`;`Stop` 通知 `Run`,`Run` 再用 `app.Stop()` 拆除 App。
+`newServer` 构建原生 transport、`kratos.App` 与 `OptionsFunc` 选项，然后把活的
+server 交给 `RegisterFunc`。`OptionsFunc` 报错或注册失败都在构造期失败。`Run`
+在 readiness 信号后启动 `app.Run()`；kratos 在这里绑定 listener，所以端口冲突在
+`Run` 暴露。`Stop` 通知 `Run`，`Run` 用 `app.Stop()` 拆除 App。
 
-## 归应用负责的部分
+## 需要知道的边界
 
-恢复、链路追踪、指标、访问日志、请求 ID、kratos 日志桥、服务注册(etcd 或任何
-`registry.Registrar`)和治理都不内置。app 级选项在 `OptionsFunc` 里以 `kratos.Option` 传入;
-路由/服务以及 transport 上的设置在 `RegisterFunc` 里挂。
+- **transport 是裸的。** recovery、tracing、metrics、访问日志、请求 ID、kratos
+  日志桥和治理都不内置；应用自己添加，也就自己承担策略。
+- **没有 TLS key。** kratos 把 TLS 表达为原生 transport 选项，而 `OptionsFunc`
+  是 app 级 `kratos.Option` seam、`Config` 只含 endpoint 与身份。因此目前没有
+  配 TLS 的 transport-option seam；加一个属于下一步扩展，而不是加 Go-Spring key。
+- **WebSocket 条目需要不同 path。** kratos-transport 把升级 handler 注册在
+  进程级默认 `http.ServeMux` 上，所以同进程的两个 WebSocket 条目必须用不同
+  `path`；同 path 即使地址不同也会在构造期 panic。
+- **端口冲突在 Run 才发现，不在构造期。** `kratos.App` 启动前不探测地址。
+- **每个条目一个 `kratos.App`。** 同一个 `OptionsFunc` bean 的选项被该子包所有
+  条目共享；需要按条目不同的选项目前无法表达。

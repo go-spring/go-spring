@@ -19,7 +19,7 @@ func init() {
 	// The starter registers no route: this package provides the RegisterFunc
 	// that mounts them. It is a bean, so it injects this service's controller.
 	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterGoZeroREST.RegisterFunc {
-		return func(s *rest.Server) error {
+		return func(_ string, s *rest.Server) error {
 			routes(s, ctrl)
 			return nil
 		}

@@ -32,7 +32,8 @@ not belong here.
 - **Fixed file skeleton.** A starter directory contains `starter.go` (bean
   registration + lifecycle, including the `starter.Component(...)` declaration),
   `config.go` (the bound `Config` struct and any driver registry),
-  `README.md` / `README_CN.md`, and an `example/` module that
+  `README.md` / `README_CN.md`, and an `example/` module (or, when one starter
+  has several examples, `examples/<topic>/` modules) that
   exists for smoke tests and integration only — no `build.sh` / `bootstrap.sh` /
   deployment scaffolding, only `check.sh` / `gen.sh` / source. Config-provider
   starters (§2.5) vary this: they carry `provider.go` instead of `config.go`
@@ -63,8 +64,10 @@ not belong here.
   [../LICENSE_HEADER](../LICENSE_HEADER)).
 - **`example/` owns its own `go.mod`.** Every starter example is a standalone Go
   module (added to `go.work`), not a package within the starter module. Its module
-  path follows the directory structure: `go-spring.org/<starter-name>/example`.
-  Internal deps resolve through `go.work`, never `require`.
+  path follows the directory structure: `go-spring.org/<starter-name>/example`,
+  or `go-spring.org/<starter-name>/examples/<topic>` for a starter with several
+  examples (each topic is its own module with its own `check.sh` or
+  `scripts/smoke-test.sh`). Internal deps resolve through `go.work`, never `require`.
 - **Repo-wide module rules apply** (no root `go.mod`; one module per subproject;
   internal deps resolve through `go.work`, never `require`). These are owned by
   [../ARCHITECTURE.md §1](../ARCHITECTURE.md); adding a `require` on an in-workspace
@@ -92,9 +95,10 @@ routes/services on the native object the starter hands it; the entry's
 `${register-func}` key names which bean an instance uses, and an empty key means
 the single RegisterFunc bean in the container. Without a RegisterFunc bean the
 starter creates no server: `gs.Module(gs.OnProperty("spring.<family>"), ...)` +
-`conf.BindEach` + `.Condition(gs.OnBean[RegisterFunc]())`. `dubbo` is the
-exception (2026-12-13): a configured server without a RegisterFunc bean fails at
-startup instead of being skipped, so its server beans carry no `Condition`.
+`conf.BindEach` + `.Condition(gs.OnBean[RegisterFunc]())`. `dubbo`, `echo` and
+`gin` are the exception (2026-12-13): a configured server without a RegisterFunc
+bean fails at startup instead of being skipped, so their server beans carry no
+`Condition` and are named after the entry alone (`<name>`).
 
 Where the framework has options that must be set when the server is *built*
 (gRPC/kitex/go-zero interceptors, kratos app options such as a registrar), a
@@ -130,8 +134,9 @@ single-instance contract.
 - **The RegisterFunc bean is the on/off switch.** Server bean registration runs
   under `gs.Module(gs.OnProperty("spring.<family>"))` + `conf.BindEach` and is
   gated by `.Condition(gs.OnBean[RegisterFunc]())`: no RegisterFunc bean means no
-  server. `dubbo` is the exception (2026-12-13): a configured server without one
-  fails at startup. The port configuration no longer needs a separate gate; the
+  server. `dubbo`, `echo`, `gin` and `hertz` are the exception (2026-12-13): a configured
+  server without one fails at startup. The port configuration no longer needs a
+  separate gate; the
   addr's `expr:"$ != ''"` still fails at bind when an entry omits it.
 - **A non-listener long-running unit is still a `gs.Server`.** A message consumer, a
   callback server, or a poller that runs for the life of the process registers as a

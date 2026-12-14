@@ -48,6 +48,20 @@ scripts/git-history-audit/reports/
 /example
 /example-otel
 
+# Compiled example binaries under starter/<name>/examples/<topic>: an in-place
+# `go build` drops a same-name binary there. Listed explicitly, like the ones
+# above, since gitignore has no "same name as parent dir" pattern. The `idl`
+# examples need no rule: their source directory `idl/` already occupies the
+# name an in-place binary would take, so `go build` cannot create one there.
+/starter/*/examples/basic/basic
+/starter/*/examples/middleware/middleware
+/starter/*/examples/multi-server-dispatch/multi-server-dispatch
+/starter/*/examples/multi-server-named-register/multi-server-named-register
+/starter/*/examples/observability/observability
+/starter/*/examples/stream/stream
+/starter/*/examples/tls/tls
+/starter/*/examples/validation/validation
+
 # Logs
 *.log
 

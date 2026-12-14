@@ -33,6 +33,12 @@ type Config struct {
 	// CompatibleUnaryMiddleware turns on server.WithCompatibleMiddlewareForUnary,
 	// which thrift-generated services need for the generated middleware chain.
 	CompatibleUnaryMiddleware bool `value:"${compatible-unary-middleware:=false}"`
+
+	// RegisterFunc names the [RegisterFunc] bean that registers this server's
+	// services. Empty means the single RegisterFunc bean in the container — an
+	// error once several exist, then name the one to use. Naming a bean that
+	// does not exist fails construction.
+	RegisterFunc string `value:"${register-func:=}"`
 }
 
 // ServerOptions maps the bound Config onto kitex server.Option values: the

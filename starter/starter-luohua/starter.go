@@ -208,11 +208,18 @@ func init() {
 	trace.RegisterPropagator(propagatorName, luohuaPropagator{})
 }
 
+// redigoDriverName is the bean name of luohua's redigo Driver. starter-redigo
+// registers its bundled DefaultDriver unconditionally and displaces nothing:
+// a pool opts into luohua's assembly by naming this bean in its entry's
+// ${driver} key (spring.redis.<name>.driver=luohua:redis).
+const redigoDriverName = "luohua:redis"
+
 // redigo registers the luohua pool-assembly driver for the redis starter.
 func init() {
 	gs.Provide(func(c RedisConfig) StarterRedigo.Driver {
 		return RedisDriver{tag: c.Tag}
 	}, gs.TagArg("${spring.luohua.redis}")).
+		Name(redigoDriverName).
 		Condition(gs.OnProperty("spring.luohua.redis"), gs.Not(gs.OnProperty("spring.luohua.enabled").HavingValue("false"))).
 		Caller(1)
 }

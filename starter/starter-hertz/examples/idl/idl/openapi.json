@@ -1,0 +1,196 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Greet",
+    "description": "IDL definitions for the gin and echo idl examples: a path/query-bound greet, a validated JSON order, and an SSE tick stream",
+    "version": "v1.0.0"
+  },
+  "paths": {
+    "/greet/{name}": {
+      "get": {
+        "operationId": "Greet",
+        "summary": "Greet by name",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "verbose",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GreetResp"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/orders": {
+      "post": {
+        "operationId": "CreateOrder",
+        "summary": "Create an order",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "count": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "item": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "count",
+                  "item"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderResp"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ticks": {
+      "get": {
+        "operationId": "Ticks",
+        "summary": "Stream ticks (SSE)",
+        "parameters": [
+          {
+            "name": "count",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/TickEvent"
+                }
+              }
+            }
+          }
+        },
+        "x-sse": true
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CreateOrderReq": {
+        "type": "object",
+        "description": "Place an order; both fields are validated before the handler runs.",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "item": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "count",
+          "item"
+        ]
+      },
+      "GreetReq": {
+        "type": "object",
+        "description": "Greet someone by name; verbose adds the request's own name to the reply.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "verbose": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "GreetResp": {
+        "type": "object",
+        "properties": {
+          "greeting": {
+            "type": "string"
+          }
+        }
+      },
+      "OrderResp": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "item": {
+            "type": "string"
+          },
+          "order_id": {
+            "type": "string"
+          }
+        }
+      },
+      "TickEvent": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "tick": {
+            "type": "string"
+          }
+        }
+      },
+      "TicksReq": {
+        "type": "object",
+        "description": "Stream a few ticks as server-sent events.",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      }
+    }
+  }
+}

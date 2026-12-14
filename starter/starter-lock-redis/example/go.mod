@@ -3,16 +3,9 @@ module go-spring.org/starter-lock-redis/example
 go 1.27
 
 require (
-	go-spring.org/cloud v0.0.0
-	go-spring.org/log v0.1.4
-	go-spring.org/spring v1.3.4
-	go-spring.org/starter-redigo v1.3.4
-)
-
-require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
-	github.com/bytedance/mockey v1.4.6 // indirect
+	github.com/bytedance/mockey v1.4.8 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/expr-lang/expr v1.17.8 // indirect
@@ -72,9 +65,13 @@ replace go-spring.org/cloud => ../../../cloud
 replace go-spring.org/starter-redigo => ../../starter-redigo
 
 require (
+	go-spring.org/cloud v0.0.0
+	go-spring.org/log v0.1.4
+	go-spring.org/spring v1.3.4
 	go-spring.org/starter-actuator v0.0.0
 	go-spring.org/starter-lock-redis v0.0.0-00010101000000-000000000000
 	go-spring.org/starter-otel v0.0.0
+	go-spring.org/starter-redigo v1.3.4
 )
 
 replace (

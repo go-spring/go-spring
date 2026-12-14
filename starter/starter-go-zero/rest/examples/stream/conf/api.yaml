@@ -1,0 +1,8 @@
+# Native go-zero configuration. The timeout middleware is on, but go-zero's
+# native timeout handler deliberately bypasses requests that carry
+# Accept: text/event-stream, so SSE responses are not cut.
+Name: stream
+Mode: dev
+Host: 127.0.0.1
+Port: 8888
+Timeout: 2000

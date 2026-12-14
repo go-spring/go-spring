@@ -20,20 +20,45 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/zeromicro/go-zero/core/service"
+	"github.com/zeromicro/go-zero/core/conf"
 	"github.com/zeromicro/go-zero/rest"
 	"go-spring.org/stdlib/errutil"
 )
 
-// Config is the go-zero rest.Server's listen and identity settings, bound from
-// ${spring.go-zero-rest}. There is one server per process, so the key has no
-// instance name. Addr must be explicitly configured; the server does not exist
-// without it. Everything else the native RestConf can tune (TLS, timeouts,
-// CORS, middlewares, the go-zero tracing/metrics agents) is set by the
-// application's [OptionsFunc].
+// Config is the go-zero rest server's endpoint and configuration, bound from
+// ${spring.go-zero-rest}. There is one rest server per process, so the key has
+// no instance name.
+//
+// Addr is the one key the starter requires: the server does not exist without
+// an endpoint. Everything the native rest.RestConf carries — the service name,
+// timeouts, TLS, max connections/bytes, the built-in middleware switches and
+// the tracing/metrics agents — comes from the native config file, not from
+// parallel Go-Spring keys.
 type Config struct {
+	// Addr is the listen address, host:port. An empty host means all
+	// interfaces (0.0.0.0).
 	Addr string `value:"${addr}" expr:"$ != ''"`
-	Name string `value:"${name:=go-zero}"`
+
+	// Name overrides the native RestConf.Name. Empty leaves the file's name in
+	// place; when neither is set the starter uses "go-zero".
+	Name string `value:"${name:=}"`
+
+	// ConfigFile names a native go-zero configuration file (.yaml, .yml,
+	// .json, .json5 or .toml). It is loaded with go-zero's own conf.Load, so
+	// the file gets go-zero's documented defaults and the same key names the
+	// framework documents. Addr still owns the endpoint: the file's Host and
+	// Port are replaced by Addr.
+	//
+	// The file is the one path for RestConf. There is no second, code-level
+	// mirror of its fields; a value that needs to be computed at runtime
+	// belongs in a rest.RunOption via [OptionsFunc], not in a starter key.
+	ConfigFile string `value:"${config-file:=}"`
+
+	// RegisterFunc names the [RegisterFunc] bean that mounts this server's
+	// routes. Empty means the single RegisterFunc bean in the container — an
+	// error once several exist, then name the one to use. Naming a bean that
+	// does not exist fails construction.
+	RegisterFunc string `value:"${register-func:=}"`
 }
 
 // hostPort splits Addr into the host and port go-zero's RestConf expects. An
@@ -53,23 +78,33 @@ func (c Config) hostPort() (string, int, error) {
 	return host, n, nil
 }
 
-// RestConf maps the bound Config onto the rest.RestConf the server is built
-// from. [NewServer] calls it before the application's [OptionsFunc], which
-// tunes timeouts, CORS, middleware and TLS on the returned value.
+// RestConf builds the native rest.RestConf from the config file (or go-zero's
+// defaults when no file is configured) and this entry's endpoint.
 //
-// Only ServiceConf.Name, Host and Port are filled. Every other field keeps its
-// Go zero value — not the `json:"default=..."` default go-zero applies when it
-// loads a config file. In particular the native middlewares and timeout are
-// off unless an OptionsFunc sets them, which is deliberate: the starter adds no
-// policy of its own.
+// Loading through conf.Load is deliberate: it is the same loader go-zero's own
+// main uses, so json tags, embedded ServiceConf fields and `json:"default=..."`
+// values all behave exactly as documented. A file that does not parse stops
+// construction with its path in the error.
 func (c Config) RestConf() (rest.RestConf, error) {
+	var rc rest.RestConf
+	if c.ConfigFile != "" {
+		if err := conf.Load(c.ConfigFile, &rc); err != nil {
+			return rest.RestConf{}, errutil.Explain(err, "go-zero rest: load config %s", c.ConfigFile)
+		}
+	} else if err := conf.FillDefault(&rc); err != nil {
+		return rest.RestConf{}, errutil.Explain(err, "go-zero rest: apply defaults")
+	}
+
 	host, port, err := c.hostPort()
 	if err != nil {
 		return rest.RestConf{}, err
 	}
-	return rest.RestConf{
-		ServiceConf: service.ServiceConf{Name: c.Name},
-		Host:        host,
-		Port:        port,
-	}, nil
+	rc.Host, rc.Port = host, port
+	if c.Name != "" {
+		rc.Name = c.Name
+	}
+	if rc.Name == "" {
+		rc.Name = "go-zero"
+	}
+	return rc, nil
 }

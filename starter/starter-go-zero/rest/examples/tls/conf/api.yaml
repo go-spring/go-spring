@@ -1,0 +1,9 @@
+# Native go-zero configuration. TLS is a native RestConf field, so it lives
+# here rather than in a starter key or a code hook. The certificates are
+# written into certs/ before wiring starts and are not committed.
+Name: greet-tls
+Mode: dev
+Host: 127.0.0.1
+Port: 8888
+CertFile: certs/server.crt
+KeyFile: certs/server.key

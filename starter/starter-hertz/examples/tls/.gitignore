@@ -1,0 +1,3 @@
+# Certificates the example generates at startup (certs.go). Never committed:
+# they are a private key, and they are regenerated on every run.
+certs/

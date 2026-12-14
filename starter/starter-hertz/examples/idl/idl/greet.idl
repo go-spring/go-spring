@@ -1,0 +1,79 @@
+// Greet Service - the IDL contract shared by the gin and echo idl examples.
+// One path/query-bound endpoint, one validated JSON body, one SSE stream.
+
+// Item and name length limits are written as literals in their validate
+// rules: a `const int` here is generated as an int64, which does not compare
+// with len()'s int result.
+const int ORDER_COUNT_MAX = 100
+const int TICK_COUNT_DEFAULT = 3
+
+// Greet someone by name; verbose adds the request's own name to the reply.
+type GreetReq {
+    required string name (
+        path="name"
+        validate="len($) > 0 && len($) <= 32"
+    )
+    optional bool verbose (query="verbose")
+}
+
+type GreetResp {
+    string greeting
+}
+
+rpc Greet(GreetReq) GreetResp {
+    method="GET"
+    path="/greet/{name}"
+    summary="Greet by name"
+    contentType="form"
+    connTimeout=100
+    readTimeout=100
+    writeTimeout=100
+}
+
+// Place an order; both fields are validated before the handler runs.
+type CreateOrderReq {
+    required string item (
+        json="item"
+        validate="len($) > 0 && len($) <= 32"
+    )
+    required int count (
+        json="count"
+        validate="$ > 0 && $ <= ORDER_COUNT_MAX"
+    )
+}
+
+type OrderResp {
+    string orderId (json="order_id")
+    string item
+    int count
+}
+
+rpc CreateOrder(CreateOrderReq) OrderResp {
+    method="POST"
+    path="/orders"
+    summary="Create an order"
+    contentType="json"
+    connTimeout=100
+    readTimeout=100
+    writeTimeout=100
+}
+
+// Stream a few ticks as server-sent events.
+type TicksReq {
+    optional int count (query="count")
+}
+
+type TickEvent {
+    int seq
+    string tick
+}
+
+sse Ticks(TicksReq) TickEvent {
+    method="GET"
+    path="/ticks"
+    summary="Stream ticks (SSE)"
+    contentType="json"
+    connTimeout=100
+    readTimeout=100
+    writeTimeout=100
+}

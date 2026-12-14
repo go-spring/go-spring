@@ -14,27 +14,60 @@
  * limitations under the License.
  */
 
-// Package StarterGin registers Gin servers as Go-Spring starter beans. Each
-// "${spring.gin.<name>}" entry becomes one [Server] bean exported as a
-// gs.Server. The starter builds the standard assembly — a bare engine in an
-// http.Server configured from [Config] — and the application supplies a
-// [RegisterFunc] bean that mounts its routes and middleware on the engine:
+// Package StarterGin registers Gin servers as Go-Spring starter beans: one
+// gs.Server per configured entry, each a bare engine in an http.Server the
+// starter owns and the application fills through a [RegisterFunc].
+//
+// # Configuration
+//
+// Each "${spring.gin.<name>}" entry becomes one [Server] bean, named after the
+// entry and built from [Config]:
+//
+//	spring.gin.api.addr=127.0.0.1:8000
+//	spring.gin.api.register-func=apiRegister
+//
+// The entry supplies the endpoint (addr, required) and may tune the HTTP
+// timeouts and TLS. The starter assumes no endpoint on the application's
+// behalf: an entry that omits addr fails at config bind. The server bean is
+// named "<name>".
+//
+// # Registering routes
+//
+// The starter registers no route and installs no middleware. The application
+// must provide a [RegisterFunc] bean, called once per server with that
+// server's name; a configured server without one fails at startup instead of
+// silently serving nothing. The entry's ${register-func} key selects the bean
+// by explicit config (empty = the single RegisterFunc bean in the container).
+// One bean can serve every server when its function dispatches on the name:
 //
 //	gs.Provide(func(repo *Repo) StarterGin.RegisterFunc {
 //		return func(name string, s *StarterGin.Server) error {
-//			e := s.Engine()
-//			e.Use(recovery)
-//			e.GET("/greet", func(c *gin.Context) { c.JSON(200, repo.Greet()) })
+//			s.Engine().GET("/greet", func(c *gin.Context) { c.JSON(200, repo.Greet()) })
 //			return nil
 //		}
 //	})
 //
-// The starter owns the listener, timeouts and TLS ([Config]); the register
-// function owns routes, middleware and per-engine tuning on [Server.Engine].
-// Without a RegisterFunc bean the starter creates no server. When several
-// RegisterFunc beans coexist, each entry names the one it uses via its
-// ${register-func} key; an empty key is fine only while a single bean exists.
+// With several servers, one named bean per entry is the recommended shape, so
+// no single switch grows into an invisible registry. The shapes cannot be
+// mixed through the empty key: once more than one RegisterFunc bean exists, an
+// entry that omits register-func is an ambiguity error.
 //
-// Do not add policy here: recovery, tracing, request IDs, CORS and the like
-// belong to the application's RegisterFunc, which means them.
+// # Lifecycle
+//
+// A misconfigured TLS block, a failing [RegisterFunc] or a port already taken
+// fails at construction or when Run binds — never on the first request. Run
+// binds the listener immediately and serves after the readiness signal; Stop
+// drains in-flight requests through http.Server.Shutdown.
+//
+// # Limits worth knowing
+//
+//   - The starter adds no policy: recovery, tracing, request IDs, CORS,
+//     compression, security headers, health routes and governance belong to
+//     the application's RegisterFunc, which means them. gin.New() is the bare
+//     engine, so nothing is logged or recovered unless the application mounts
+//     it.
+//   - Two server starters in one process must not share a port; the
+//     application assigns non-conflicting addresses.
+//   - ca-file means mTLS: when set, the server requires and verifies client
+//     certificates.
 package StarterGin

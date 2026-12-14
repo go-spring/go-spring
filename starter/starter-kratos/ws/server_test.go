@@ -59,7 +59,7 @@ const echoMessageType kws.NetMessageType = 1
 // gorilla client gets one binary frame echoed back.
 func TestServerEcho(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer("test", Config{Addr: addr}, noopOptions, func(_ string, s *Server) error {
+	svr, err := newServer("test", Config{Addr: addr}, noopOptions, func(_ string, s *Server) error {
 		ws := s.WS()
 		// WebSocket is message-typed, not RPC-typed: the handler replies
 		// asynchronously over the same session via ws.SendMessage.
