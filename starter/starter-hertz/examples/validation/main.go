@@ -115,7 +115,7 @@ func init() {
 			})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // invalidRequest answers a decode error: the body or the query could not be

@@ -153,15 +153,6 @@ func (d *consulDiscovery) Resolve(ctx context.Context, name string) ([]discovery
 // stale addresses are safer than none. It runs until the backend's lifetime
 // context ends.
 func (d *consulDiscovery) watchLoop(name string, e *serviceEntry) {
-	// The watched service's identity rides on the context for the life of this
-	// watcher: every line below carries it without repeating it. The goroutine
-	// outlives any request, so the context is minted here.
-	ctx := log.WithFields(context.Background(),
-		log.String("system", d.obs.System()),
-		log.String("center", d.obs.Center()),
-		log.String("service", name),
-		log.String("operation", "sync"),
-	)
 	var idx uint64
 	for d.bgCtx.Err() == nil {
 		q := &api.QueryOptions{WaitTime: 5 * time.Minute, WaitIndex: idx}
@@ -171,7 +162,11 @@ func (d *consulDiscovery) watchLoop(name string, e *serviceEntry) {
 				return
 			}
 			d.obs.Synced(name, err)
-			log.Warn(ctx, starterTag, "discovery-consul: watch failed (keeping stale snapshot; retrying)",
+			log.Warn(context.Background(), starterTag, "discovery-consul: watch failed (keeping stale snapshot; retrying)",
+				log.String("system", d.obs.System()),
+				log.String("center", d.obs.Center()),
+				log.String("service", name),
+				log.String("operation", "sync"),
 				log.String("status", discovery.StatusOf(err)),
 				log.Err(err))
 			if !timeutil.Sleep(d.bgCtx, 5*time.Second) {
@@ -185,7 +180,11 @@ func (d *consulDiscovery) watchLoop(name string, e *serviceEntry) {
 			// The agent restarted and its index counter reset; dropping ours makes
 			// the next query answer immediately instead of blocking. Worth a line:
 			// the snapshot about to be served is only as fresh as the restart.
-			log.Info(ctx, starterTag, "discovery-consul: watch saw the index go backwards; treating it as an agent restart",
+			log.Info(context.Background(), starterTag, "discovery-consul: watch saw the index go backwards; treating it as an agent restart",
+				log.String("system", d.obs.System()),
+				log.String("center", d.obs.Center()),
+				log.String("service", name),
+				log.String("operation", "sync"),
 				log.Int("prev_index", int64(idx)),
 				log.Int("index", int64(meta.LastIndex)))
 			idx = 0

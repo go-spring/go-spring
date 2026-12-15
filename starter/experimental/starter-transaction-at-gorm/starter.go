@@ -90,6 +90,7 @@ func init() {
 	// own at.GlobalLock. Exported under the interface so both the coordinator and
 	// application plugin installation depend on the abstraction.
 	gs.Provide(func() at.GlobalLock { return &at.MemoryGlobalLock{} }).
+		Name("transaction-at-gorm.memory-global-lock").
 		Condition(enabled, gs.OnMissingBean[at.GlobalLock]()).
 		As[at.GlobalLock]()
 
@@ -106,6 +107,7 @@ func init() {
 		gs.IndexArg(1, gs.TagArg("")),
 		gs.IndexArg(2, gs.TagArg("?")),
 	).
+		Name("transaction-at-gorm.coordinator").
 		Condition(enabled).
 		As[at.Coordinator]()
 
@@ -114,6 +116,7 @@ func init() {
 	// time, which is why the plugin must be installed during wiring) and replays
 	// the undo logs a previous run's crash left between phase one and phase two.
 	gs.Provide(newRecoveryRunner).
+		Name("transaction-at-gorm.recovery-runner").
 		Condition(enabled, recoverOnStart).
 		As[gs.Runner]()
 }

@@ -55,7 +55,7 @@ func freeAddr(t *testing.T) string {
 // bound through the group and checks a real HTTP call reaches it.
 func TestServerHello(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := newServer("test", Config{Addr: addr}, func(_ string, s *Server) error {
+	svr, err := NewServer("test", Config{Addr: addr}, func(_ string, s *Server) error {
 		s.HTTP().Group("/", func(group *ghttp.RouterGroup) {
 			// Writing to the response buffer directly leaves the body untouched
 			// (an existing buffer is not re-wrapped in the JSON envelope).

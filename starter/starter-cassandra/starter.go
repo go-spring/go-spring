@@ -48,7 +48,7 @@ func init() {
 	// is never nil. Which Driver an instance uses is the config's call: an
 	// application that contributes its own names it in the entry's ${driver}
 	// key; nothing is displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("cassandra.driver")
 
 	// Register one Cassandra client per entry under "${spring.cassandra}". The
 	// prefix names the implementation, so no `backend` discriminator is needed:
@@ -71,7 +71,7 @@ func init() {
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*Client).Close).Caller(1)
+			).Name(name).Destroy((*Client).Close)
 			// Contribute a health indicator for this instance, injecting the
 			// client just registered above by name. The probe delegates to
 			// HealthCheck, which goes straight to the raw session. Skipped when
@@ -81,7 +81,7 @@ func init() {
 					return &health.Indicator{Name: "cassandra:" + name, Probe: func(ctx context.Context) error {
 						return HealthCheck(ctx, w)
 					}}
-				}, gs.TagArg(name)).Name("cassandra:" + name).Caller(1)
+				}, gs.TagArg(name)).Name("cassandra:" + name)
 			}
 			return nil
 		})

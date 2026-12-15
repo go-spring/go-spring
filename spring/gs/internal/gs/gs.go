@@ -24,8 +24,17 @@ import (
 	"reflect"
 	"strings"
 
+	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 )
+
+// BeanWireTag carries the container's bean decision trace, at Info level so a
+// wiring problem can be read backwards from the log without reproducing it:
+// the resolving phase logs which beans were dropped by conditions, the
+// injecting phase logs, per injection point, who asked, the candidates, and
+// which bean was selected. A dedicated tag keeps it tunable (or routed to its
+// own file) independently of log.TagAppDef.
+var BeanWireTag = log.RegisterAppTag("bean_wire", "")
 
 // anyType is the [reflect.Type] of the [any] type.
 var anyType = reflect.TypeFor[any]()

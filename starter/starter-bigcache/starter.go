@@ -36,7 +36,7 @@ func init() {
 	// is never nil. Which Driver an instance uses is the config's call: an
 	// application that contributes its own names it in the entry's ${driver}
 	// key; nothing is displaced implicitly.
-	gs.Provide(func(obs Observer) Driver { return DefaultDriver{Observe: obs} }).Caller(1)
+	gs.Provide(func(obs Observer) Driver { return DefaultDriver{Observe: obs} }).Name("bigcache.driver")
 
 	// Register multiple BigCache instances as a group, one per entry under
 	// "${spring.bigcache}". A gs.Module (rather than gs.Group) is used so each
@@ -61,7 +61,7 @@ func init() {
 				// No governance beans are injected: bigcache is in-process, so there
 				// is no policy a rule could apply and no emitter to declare to. See
 				// [NewCache].
-			).Name(name).Destroy((*Cache).Close).Caller(1)
+			).Name(name).Destroy((*Cache).Close)
 
 			// Expose this instance as a cache.Cache (the adapter lives in
 			// this package's bytecache.go). Named "bigcache:<name>" — cache.Cache
@@ -69,7 +69,7 @@ func init() {
 			// (name, type) key unique. Un-injected, the bean never instantiates.
 			r.Provide(func(c *Cache, obs cache.Observer) (*cache.Cache, error) {
 				return cache.New(NewByteCache(c), cache.WithObserver(obs))
-			}, gs.TagArg(name)).Name("bigcache:" + name).Caller(1)
+			}, gs.TagArg(name)).Name("bigcache:" + name)
 			return nil
 		})
 	})

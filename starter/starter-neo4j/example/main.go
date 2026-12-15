@@ -46,7 +46,7 @@ func init() {
 	// key. It sits beside the bundled DefaultDriver rather than replacing it.
 	gs.Provide(func() StarterNeo4j.Driver {
 		return AnotherNeo4jDriver{}
-	}).Name("another").Caller(1)
+	}).Name("another")
 }
 
 type AnotherNeo4jDriver struct {

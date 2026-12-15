@@ -106,6 +106,7 @@ _, resp, err := client.Greet(ctx, &proto.GreetReq{Name: "Grace"})
 | `spring.http-client.<name>.service-name` | — | 经由发现解析的逻辑名;只要设置即同时是治理 service label。 |
 | `spring.http-client.<name>.discovery` | — | 已注册的发现后端名,设置 `service-name` 时必填。没有家族级回退。 |
 | `spring.http-client.<name>.driver` | — | 按名指定装配该实例的 Driver bean。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver`（始终注册）时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。嵌 `DefaultDriver` 在装配产物外加 auth/metric，或整体替换为自己的 `httpx.NewTransport` 调用。 |
+| `spring.http-client.<name>.oauth2` | — | 按名引用一个 `oauth2.TokenSource` bean(即 `spring.security.oauth2.client.registration.<id>` 的注册 id,`starter-oauth2-client` 以该名导出),该实例的每次调用都带上它的 Bearer token;token 层在最外层,下面 transport 的每次重试都是完整且已认证的请求。留空 = 不带凭据。 |
 | `spring.http-client.<name>.tls.enabled` | `false` | 打开该 entry 的 TLS 配置面(完整 `tls.*`:cert-file/key-file/ca-file/server-name/insecure-skip-verify)。 |
 
 韧性、故障注入与端点选择在这里**没有配置 key**:它们是按服务的策略,写在治理规则文档里(见

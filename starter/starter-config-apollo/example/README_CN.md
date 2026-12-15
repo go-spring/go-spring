@@ -7,9 +7,14 @@
 - **配置加载**：从 Apollo namespace 读取配置
 - **配置热更新**：向 mock 发布新值，应用实时感知变化
 - **Dync 动态绑定**：通过 `Dync[T]` 绑定配置，自动刷新
+- **连接池**：整个 `pool.*` 绑定为一个 `gs.Dync[PoolConfig]`；连接按年龄过期，配置快照失效的连接被退役（见 `pool.go`）
 
 > 自包含：示例内置一个 mock Apollo 服务（agollo 驱动的 meta、configfiles、
 > configs 与 notifications/v2 端点），无需 docker，也无需真实 Apollo 栈。
+
+## 连接池如何跟随动态配置
+
+连接池自身没有任何刷新逻辑：每条连接记住创建时的 `PoolConfig`，`Get`/`Put` 时年龄超过 `pool.max-conn-age`、或快照与当前 `gs.Dync` 值不同的连接会被关闭。完整讲解见 [starter-config-file 示例](../../starter-config-file/example/README_CN.md)；本目录的 `pool.go` 与 `poolflow.go` 是它的逐字节副本。
 
 ## 手动验证
 
@@ -24,12 +29,11 @@ mock Apollo 服务（监听 `127.0.0.1:18080`）随进程启动，应用保持�
 另开一个终端发布新值，即可看到变化打印：
 
 ```bash
-curl -fsS -X POST 'http://127.0.0.1:18080/publish?value=manual-1'
-# 打印：demo.message: "..." -> "manual-1"
+curl -fsS -X POST 'http://127.0.0.1:18080/publish?max-conn-age=1h'
+# 打印：pool config: {MaxIdle:4 MaxConnAge:2s} -> {MaxIdle:4 MaxConnAge:1h0m0s}
 ```
 
-不带 `-manual` 时，示例断言冷加载值，自己发布一个新值、等待热更新，打印
-`hot-reload observed: hello-<hhmmss>` 后退出。
+不带 `-manual` 时，示例发布一份配置，让一条连接超过 `pool.max-conn-age` 并断言它被关闭换新；再发布新配置，断言用旧配置创建的连接被退役、新连接携带新配置；打印 `pool self-test passed` 后退出。
 
 ## 冒烟测试
 

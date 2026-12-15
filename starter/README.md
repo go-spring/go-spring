@@ -155,7 +155,9 @@ already runs.
 | Starter | Underlying library | Notes |
 | --- | --- | --- |
 | `starter-casbin` | [Casbin](https://casbin.org) | Access control (RBAC/ABAC/ACL); enforcer registered as a bean |
-| `starter-oauth2-client` | [golang.org/x/oauth2](https://pkg.go.dev/golang.org/x/oauth2) | OAuth2 client-credentials `*http.Client` with auto token refresh |
+| `starter-oauth2-client` | [golang.org/x/oauth2](https://pkg.go.dev/golang.org/x/oauth2) | OAuth2 client: provider/registration model, client-credentials, authorization-code (PKCE), refresh and device grants, governed calls |
+| `starter-oauth2-resourceserver` | [golang-jwt/jwt/v5](https://pkg.go.dev/github.com/golang-jwt/jwt/v5) | OAuth2 resource server; JWT bearer-token verification as a `security.TokenValidator` |
+| `starter-oauth2-authorization-server` | [golang-jwt/jwt/v5](https://pkg.go.dev/github.com/golang-jwt/jwt/v5) | OAuth2 authorization server (Contributor); PKCE, client_credentials, refresh, introspect, revoke and RFC 8414 metadata |
 
 ## HTTP Middleware
 

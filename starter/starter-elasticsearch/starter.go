@@ -46,7 +46,7 @@ func init() {
 	// is never nil. Which Driver an instance uses is the config's call: an
 	// application that contributes its own names it in the entry's ${driver}
 	// key; nothing is displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("elasticsearch.driver")
 
 	// Register one Elasticsearch client per entry under
 	// "${spring.elasticsearch}". The prefix names the implementation, so every
@@ -71,7 +71,7 @@ func init() {
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*Client).Destroy).Caller(1)
+			).Name(name).Destroy((*Client).Destroy)
 			// Contribute a health indicator for this instance, injecting the
 			// client just registered above by name. Skipped when c.Health is
 			// false.
@@ -80,7 +80,7 @@ func init() {
 					return &health.Indicator{Name: "elasticsearch:" + name, Probe: func(ctx context.Context) error {
 						return HealthCheck(ctx, w)
 					}}
-				}, gs.TagArg(name)).Name("elasticsearch:" + name).Caller(1)
+				}, gs.TagArg(name)).Name("elasticsearch:" + name)
 			}
 			return nil
 		})

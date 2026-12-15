@@ -81,12 +81,12 @@ func init() {
 			// provider.services entry that check.sh seeds into ZooKeeper.
 			return s.Register(&EchoProvider{}, nil, server.WithInterface(echoInterface))
 		}
-	}).Caller(1)
+	})
 
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli
 		return &clientRef{}
-	}).As[gs.Rooter]().Caller(1)
+	}).As[gs.Rooter]()
 }
 
 // EchoProvider implements the classic-Dubbo EchoService. There is no code

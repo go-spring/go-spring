@@ -255,7 +255,7 @@ Bean-backed tokens (resolved from the injected `Wrappers` map, NOT the registry)
 
 | Token | Behavior |
 |-------|----------|
-| `jwt-auth(beanName)` | Calls `beanName.Wrap` on a bean exported as `gateway.FilterWrapper` (e.g. starter-security-jwt's Authenticator). Exactly one non-empty arg. Unknown bean name → compile error telling you to export the bean (compile.go:283). |
+| `jwt-auth(beanName)` | A `FilterWrapper` bean exported under `beanName` wins (`beanName.Wrap`); otherwise the `security.TokenValidator` bean named `beanName` is looked up and the gateway builds required bearer authentication around it (missing → 401 bare challenge; rejected → 401 `invalid_token`; verified identity attached to the gateway-side context). Exactly one non-empty arg. Unknown name → compile error naming both accepted shapes. |
 | `lua(beanName)` | Same seam, for starter-lua-filter's Filter. |
 
 Extension seams:
@@ -371,7 +371,7 @@ Stop the upstream → each request gets `502 Bad Gateway` (proxy.go:180) with a 
 | Always 404 | No route's predicates match (path typo, methods/host/headers predicate rejecting) | Remember first-match in priority-then-id order; a more specific route with a later id never wins over an overlapping earlier id — set `priority` to override. |
 | `unknown resilience policy` | `resilience.policy` names no key under `spring.gateway.resilience` | Add the name as a (value-less) key; policy VALUES come from the governance rules document (`spring.governance.*`) under `gateway:<name>`. |
 | Legacy `resilience.<name>.max-retries` etc. have no effect | By design — value is an empty struct; driver ignores sub-keys (route.go:121-128) | Move policy to the governance center, service label `gateway:<name>`. |
-| `no FilterWrapper bean named …` | `jwt-auth(x)`/`lua(x)` references a bean not exported as `gateway.FilterWrapper` | Export the bean with `.As[gateway.FilterWrapper]()` before startup (wrappers inject pre-warmup). |
+| `no FilterWrapper bean named …` (`lua`) / `no bean named … for jwt-auth` | The referenced bean name is neither exported as `gateway.FilterWrapper` nor a `security.TokenValidator` bean | For `lua`, export it with `.As[gateway.FilterWrapper]()`; for `jwt-auth`, name a validator bean (its entry name under the validator's prefix) (wrappers inject pre-warmup). |
 | `lb:// upstream requires in-process discovery … mesh mode` | lb route while the process runs in mesh mode | Use an `http(s)://host:port` upstream pointing at the service's stable address; the sidecar owns discovery+LB (proxy.go:101). |
 | 429s you didn't ask for / limiter not shared across replicas | `rateLimit` key defaults to route id, and the in-memory counter store counts per replica | Use `key=ip` for per-client budgets; run a starter that contributes a shared counter store (`starter-ratelimit-redis`) for cross-replica budgets. |
 | Upstream sees wrong path/Host | stripPrefix count off; Host rewritten by default | Tune `stripPrefix(n)`; add `preserveHostHeader()` or `rewriteHost(h)`. |

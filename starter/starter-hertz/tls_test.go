@@ -55,7 +55,7 @@ func TestHertzServer_MTLS(t *testing.T) {
 			CAFile:   certPath, // the self-signed cert doubles as its own CA
 		},
 	}
-	svr, err := newServer("mtls", cfg, func(_ string, s *Server) error {
+	svr, err := NewServer("mtls", cfg, func(_ string, s *Server) error {
 		s.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
 			c.String(http.StatusOK, "pong")
 		})

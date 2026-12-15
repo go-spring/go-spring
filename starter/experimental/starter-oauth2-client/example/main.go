@@ -13,69 +13,129 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	_ "go-spring.org/starter-http-client"
 	StarterOAuth2Client "go-spring.org/starter-oauth2-client"
+	"go-spring.org/stdlib/httpclt"
+	// Blank-importing the HTTP client starter installs the DoRequest hook that
+	// routes calls by Target and attaches the cited registration's token.
 	"golang.org/x/oauth2"
 )
 
-// issuedToken is the access token the fake authorization server hands out and
-// the resource server expects to see on protected requests.
+// issuedToken is the access token the stand-in authorization server hands out
+// for client_credentials and the resource server expects to see on protected
+// requests.
 const issuedToken = "demo-access-token"
 
 // expectedAudience is the extra token-endpoint parameter configured via
-// endpoint-params; the fake token server asserts it arrives.
+// token-params; the stand-in token endpoint asserts it arrives.
 const expectedAudience = "https://api.example.com"
 
-// Service consumes the OAuth2-backed HTTP client. The client is registered by
-// the starter under the group key "downstream" (see conf/app.properties), so it
-// is injected by that name. The starter also registers an oauth2.TokenSource
-// under the same name, and an *oauth2.Config for the "login" authcode entry.
+// Service consumes both registrations defined under conf/app.properties:
+//   - "downstream" (confidential) injected both as *Client and via the
+//     standard oauth2.TokenSource interface,
+//   - "login" (public, no secret) for the authorization_code + PKCE flow.
 type Service struct {
-	Client   *http.Client                     `autowire:"downstream"`
-	TokenSrc *StarterOAuth2Client.TokenSource `autowire:"downstream"`
-	OAuth    *oauth2.Config                   `autowire:"login"`
+	Downstream *StarterOAuth2Client.Client `autowire:"downstream"`
+	Tokens     oauth2.TokenSource          `autowire:"downstream"`
+	Login      *StarterOAuth2Client.Client `autowire:"login"`
 }
 
-// startAuthServer runs a minimal client-credentials token endpoint on :9401.
-// It ignores the (already validated) client credentials and returns a fixed
-// bearer token, which is enough to exercise the starter end to end.
-func startAuthServer() {
+// startAuthServer runs a minimal OIDC-discoverable authorization server on
+// :9401. It binds the listener synchronously before returning so discovery
+// during bean construction never races against startup.
+func startAuthServer() error {
+	var (
+		mu    sync.Mutex
+		codes = map[string]string{}
+	)
 	mux := http.NewServeMux()
-	mux.HandleFunc("/oauth/token", func(w http.ResponseWriter, r *http.Request) {
-		// The client-credentials client sends endpoint-params (here "audience")
-		// in the request body; assert it flows through end to end.
-		_ = r.ParseForm()
-		if aud := r.Form.Get("audience"); aud != "" && aud != expectedAudience {
-			w.WriteHeader(http.StatusBadRequest)
-			_, _ = fmt.Fprintf(w, "unexpected audience: %q", aud)
-			return
-		}
+	mux.HandleFunc("/.well-known/openid-configuration", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w, `{"access_token":%q,"token_type":"Bearer","expires_in":3600}`, issuedToken)
+		_, _ = w.Write([]byte(`{"issuer":"http://127.0.0.1:9401","authorization_endpoint":"http://127.0.0.1:9401/oauth/authorize","token_endpoint":"http://127.0.0.1:9401/oauth/token"}`))
 	})
-	_ = http.ListenAndServe("127.0.0.1:9401", mux)
+	mux.HandleFunc("/oauth/authorize", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		mu.Lock()
+		codes["demo-code"] = q.Get("code_challenge")
+		mu.Unlock()
+		http.Redirect(w, r, q.Get("redirect_uri")+"?code=demo-code&state="+q.Get("state"), http.StatusFound)
+	})
+	mux.HandleFunc("/oauth/token", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		w.Header().Set("Content-Type", "application/json")
+		switch r.PostForm.Get("grant_type") {
+		case "client_credentials":
+			if aud := r.PostForm.Get("audience"); aud != expectedAudience {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = fmt.Fprintf(w, `{"error":"invalid_target","error_description":"unexpected audience %q"}`, aud)
+				return
+			}
+			_, _ = fmt.Fprintf(w, `{"access_token":%q,"token_type":"Bearer","expires_in":3600}`, issuedToken)
+		case "authorization_code":
+			mu.Lock()
+			challenge := codes[r.PostForm.Get("code")]
+			delete(codes, r.PostForm.Get("code"))
+			mu.Unlock()
+			sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
+			if challenge == "" || challenge != base64.RawURLEncoding.EncodeToString(sum[:]) {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"access_token":"user-access-token","refresh_token":"user-refresh-1","token_type":"Bearer","expires_in":3600}`))
+		case "refresh_token":
+			if r.PostForm.Get("refresh_token") != "user-refresh-1" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"access_token":"user-access-token-2","refresh_token":"user-refresh-2","token_type":"Bearer","expires_in":3600}`))
+		default:
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "unsupported_grant_type"})
+		}
+	})
+	ln, err := net.Listen("tcp", "127.0.0.1:9401")
+	if err != nil {
+		return err
+	}
+	go func() { _ = http.Serve(ln, mux) }()
+	return nil
 }
 
 // startResourceServer runs a protected downstream API on :9402 that requires
 // the bearer token minted above.
-func startResourceServer() {
+func startResourceServer() error {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/api/json", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+issuedToken {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write([]byte(`{"greeting":"hello from a declarative route"}`))
+	})
 	mux.HandleFunc("/api/hello", func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+issuedToken {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -93,7 +153,12 @@ func startResourceServer() {
 		}
 		_, _ = w.Write([]byte("recovered after retries"))
 	})
-	_ = http.ListenAndServe("127.0.0.1:9402", mux)
+	ln, err := net.Listen("tcp", "127.0.0.1:9402")
+	if err != nil {
+		return err
+	}
+	go func() { _ = http.Serve(ln, mux) }()
+	return nil
 }
 
 // flakyHits counts how many times /api/flaky has been hit, so the resilient
@@ -101,8 +166,12 @@ func startResourceServer() {
 var flakyHits int32
 
 func main() {
-	go startAuthServer()
-	go startResourceServer()
+	if err := startAuthServer(); err != nil {
+		fail("start auth server: %v", err)
+	}
+	if err := startResourceServer(); err != nil {
+		fail("start resource server: %v", err)
+	}
 
 	// Register the service as a root object so the container instantiates it
 	// even though nothing else depends on it.
@@ -117,104 +186,117 @@ func main() {
 func runTest(s *Service) {
 	ctx := context.Background()
 
-	// The injected client fetches a token from the auth server on the first
-	// call, then attaches it as a bearer token to the downstream request.
-	resp, err := s.Client.Get("http://127.0.0.1:9402/api/hello")
+	// Feature 1: confidential client_credentials via HTTPClient().
+	resp, err := s.Downstream.HTTPClient().Get("http://127.0.0.1:9402/api/hello")
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "request failed")
-		os.Exit(1)
+		fail("request failed: %v", err)
 	}
 	body, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("unexpected status %d: %s", resp.StatusCode, string(body)), "unexpected status", log.Int("status_code", resp.StatusCode), log.String("body", string(body)))
-		os.Exit(1)
-	}
-	if string(body) != "hello from protected resource" {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("unexpected body: %q", string(body)), "unexpected body", log.String("body", string(body)))
-		os.Exit(1)
+	if resp.StatusCode != http.StatusOK || string(body) != "hello from protected resource" {
+		fail("unexpected hello response: status=%d body=%q", resp.StatusCode, string(body))
 	}
 
-	// Feature 2: the TokenSource exposes the raw bearer token directly.
-	tok, err := s.TokenSrc.Token()
+	// Feature 2: oauth2.TokenSource seam and cached observation handles.
+	tok, err := s.Tokens.Token()
+	if err != nil || tok.AccessToken != issuedToken {
+		fail("token source failed: tok=%v err=%v", tok, err)
+	}
+	if !s.Downstream.TokenSource().Valid() {
+		fail("expected cached token to be valid")
+	}
+	if peek := s.Downstream.TokenSource().Peek(); peek == nil || peek.AccessToken != issuedToken {
+		fail("unexpected peeked token: %+v", peek)
+	}
+
+	// Feature 2b: a starter-http-client route cites the registration by name and
+	// calls through the standard httpclt seam with the bearer token attached.
+	_, viaRoute, err := httpclt.JSONResponse[map[string]string](ctx, httpclt.Metadata{
+		Target: "127.0.0.1:9402", Schema: "http", Method: http.MethodGet, RawPath: "/api/json",
+	})
+	if err != nil || viaRoute["greeting"] != "hello from a declarative route" {
+		fail("declarative route with oauth2: out=%v err=%v", viaRoute, err)
+	}
+
+	// Feature 3: composable Transport(next) wraps any custom transport.
+	custom := &http.Client{Transport: s.Downstream.Transport(http.DefaultTransport)}
+	cResp, err := custom.Get("http://127.0.0.1:9402/api/hello")
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "token source failed")
-		os.Exit(1)
+		fail("composable transport failed: %v", err)
 	}
-	if tok.AccessToken != issuedToken {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("unexpected token: %q", tok.AccessToken), "unexpected token", log.Any("access_token", tok.AccessToken))
-		os.Exit(1)
-	}
-
-	// Feature 2b: after a fetch, the cached token is observable without forcing
-	// another round-trip to the auth server.
-	if !s.TokenSrc.Valid() {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("expected cached token to be valid"), "expected cached token to be valid")
-		os.Exit(1)
-	}
-	if peek := s.TokenSrc.Peek(); peek == nil || peek.AccessToken != issuedToken {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("unexpected peeked token: %+v", peek), "unexpected peeked token", log.Any("peek", peek))
-		os.Exit(1)
+	_, _ = io.Copy(io.Discard, cResp.Body)
+	_ = cResp.Body.Close()
+	if cResp.StatusCode != http.StatusOK {
+		fail("composable transport status: %d", cResp.StatusCode)
 	}
 
-	// Feature 3: the authorization_code config builds a redirect URL.
-	authURL := s.OAuth.AuthCodeURL("xyz-state")
-	if !strings.Contains(authURL, "client_id=web-client") ||
-		!strings.Contains(authURL, "state=xyz-state") ||
-		!strings.HasPrefix(authURL, "http://127.0.0.1:9401/oauth/authorize") {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("unexpected auth code URL: %s", authURL), "unexpected auth code URL", log.String("auth_u_r_l", authURL))
-		os.Exit(1)
+	// Feature 4: public client authorization_code with PKCE + refresh_token.
+	if !s.Login.Public() || s.Login.HTTPClient() != nil {
+		fail("expected login to be a public client with no HTTPClient")
 	}
-
-	// Feature 4: resilience. The same injected client calls a flaky endpoint
-	// that returns 503 twice before succeeding; the resilience transport retries
-	// transparently, so the caller sees a single successful response.
-	flakyResp, err := s.Client.Get("http://127.0.0.1:9402/api/flaky")
+	auth, err := s.Login.BeginAuthorization()
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "flaky request failed")
-		os.Exit(1)
+		fail("begin authorization: %v", err)
+	}
+	if !strings.HasPrefix(auth.URL, "http://127.0.0.1:9401/oauth/authorize") || !strings.Contains(auth.URL, "code_challenge_method=S256") {
+		fail("unexpected authorization URL: %s", auth.URL)
+	}
+	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	redir, err := noFollow.Get(auth.URL)
+	if err != nil {
+		fail("authorize redirect: %v", err)
+	}
+	_ = redir.Body.Close()
+	cb, _ := url.Parse(redir.Header.Get("Location"))
+	if !auth.MatchesState(cb.Query().Get("state")) {
+		fail("callback state mismatch")
+	}
+	userTok, err := s.Login.Exchange(ctx, auth, cb.Query().Get("code"))
+	if err != nil || userTok.AccessToken != "user-access-token" || userTok.RefreshToken != "user-refresh-1" {
+		fail("exchange failed: tok=%+v err=%v", userTok, err)
+	}
+	refreshed, err := s.Login.Refresh(ctx, userTok.RefreshToken)
+	if err != nil || refreshed.AccessToken != "user-access-token-2" || refreshed.RefreshToken != "user-refresh-2" {
+		fail("refresh failed: tok=%+v err=%v", refreshed, err)
+	}
+
+	// Feature 5: resilience. The downstream client calls a flaky endpoint
+	// that returns 503 twice before succeeding; governance retries recover it.
+	flakyResp, err := s.Downstream.HTTPClient().Get("http://127.0.0.1:9402/api/flaky")
+	if err != nil {
+		fail("flaky request failed: %v", err)
 	}
 	flakyBody, _ := io.ReadAll(flakyResp.Body)
 	_ = flakyResp.Body.Close()
 	if flakyResp.StatusCode != http.StatusOK || string(flakyBody) != "recovered after retries" {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("resilience retry did not recover: status=%d body=%q", flakyResp.StatusCode, string(flakyBody)), "resilience retry did not recover: status", log.Int("status_code", flakyResp.StatusCode), log.String("flaky_body", string(flakyBody)))
-		os.Exit(1)
+		fail("resilience retry did not recover: status=%d body=%q", flakyResp.StatusCode, string(flakyBody))
 	}
 	if got := atomic.LoadInt32(&flakyHits); got != 3 {
-		log.Error(ctx, log.TagAppDef, fmt.Errorf("expected 3 attempts (2 failures + 1 success), got %d", got), "expected 3 attempts (2 failures + 1 success)", log.Int("got", got))
-		os.Exit(1)
+		fail("expected 3 attempts (2 failures + 1 success), got %d", got)
 	}
 
 	fmt.Println("Response from protected resource:", string(body))
 	fmt.Println("Token from TokenSource:", tok.AccessToken)
-	fmt.Println("Token expiry (observed):", s.TokenSrc.Expiry())
-	fmt.Println("Authorization Code URL:", authURL)
+	fmt.Println("Token expiry (observed):", s.Downstream.TokenSource().Expiry())
+	fmt.Println("Authorization Code + PKCE + Refresh:", refreshed.AccessToken)
 	fmt.Printf("Resilience: recovered after %d attempts: %s\n", atomic.LoadInt32(&flakyHits), string(flakyBody))
 	verifyObservability()
+}
+
+func fail(format string, args ...any) {
+	log.Record(context.Background(), log.ErrorLevel, log.TagAppDef, 2, log.Msgf(format, args...))
+	os.Exit(1)
 }
 
 // ----------------------------------------------------------------------------
 // Change working directory
 // ----------------------------------------------------------------------------
 
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
 func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
+	// Ensure relative paths like conf/app.properties resolve when launched from
+	// outside this directory.
+	_, file, _, ok := runtime.Caller(0)
 	if ok {
-		execDir = filepath.Dir(filename)
+		_ = os.Chdir(filepath.Dir(file))
 	}
-	err := os.Chdir(execDir)
-	if err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

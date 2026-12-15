@@ -45,7 +45,7 @@ import (
 type Predicate func(*http.Request) bool
 
 // Filter wraps a handler, exactly matching the seam used by starter-lua-filter
-// (Filter.Wrap) and starter-security-jwt (Authenticator.Wrap), so those can be
+// (Filter.Wrap) or an Authenticate middleware wrapped around starter-oauth2-resourceserver, so those can be
 // mixed in as filters with no adaptation. Filters are applied outermost-first
 // in declaration order; the innermost handler is the reverse proxy.
 type Filter func(next http.Handler) http.Handler

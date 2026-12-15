@@ -18,7 +18,6 @@ package StarterLuohua
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"go-spring.org/starter-otel/trace"
@@ -69,11 +68,7 @@ func TestPropagationRidesOtelGlobal(t *testing.T) {
 	}
 
 	// Extraction is where the values entered the process, so the rest of the
-	// call tree was given them there: the log line ...
-	if line := logLine(ctx); !strings.Contains(line, "X-Tenant=acme") {
-		t.Fatalf("log line %q does not carry X-Tenant=acme", line)
-	}
-	// ... and the span attributes, which the hook it replaced never covered.
+	// call tree was given them as span attributes.
 	if v, ok := carriedAttr(ctx, "X-Tenant"); !ok || v != "acme" {
 		t.Fatalf("span attribute X-Tenant = %q (present=%v), want acme", v, ok)
 	}

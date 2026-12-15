@@ -90,12 +90,12 @@ func init() {
 			beanName := "seata." + name
 			r.Provide(func(ctx *gs.ContextProvider, runtime *governance.Runtime, client *seataclient.Client) (*gormcore.DB, error) {
 				return newDB(ctx.Context, c, runtime, client)
-			}).Name(beanName).Destroy((*gormcore.DB).Destroy).Caller(1)
+			}).Name(beanName).Destroy((*gormcore.DB).Destroy)
 
 			if c.Health {
 				r.Provide(func(w *gormcore.DB) *health.Indicator {
 					return gormcore.NewClientHealth("gorm:seata:", name, w)
-				}, gs.TagArg(beanName)).Name("gorm:seata:" + name).Caller(1)
+				}, gs.TagArg(beanName)).Name("gorm:seata:" + name)
 			}
 			return nil
 		})

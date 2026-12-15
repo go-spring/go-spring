@@ -56,8 +56,7 @@ func init() {
 			r.Provide(newStore, gs.ValueArg(c)).
 				Name(name).
 				As[session.SessionStore]().
-				Destroy((*storeBean).Close).
-				Caller(1)
+				Destroy((*storeBean).Close)
 		}
 		return nil
 	})

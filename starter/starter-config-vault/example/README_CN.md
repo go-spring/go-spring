@@ -10,6 +10,10 @@
 
 > 需要 Vault 服务运行。`check.sh` 通过 docker compose 启动 Vault。
 
+## 连接池如何跟随动态配置
+
+连接池自身没有任何刷新逻辑：每条连接记住创建时的 `PoolConfig`，`Get`/`Put` 时年龄超过 `pool.max-conn-age`、或快照与当前 `gs.Dync` 值不同的连接会被关闭。完整讲解见 [starter-config-file 示例](../../starter-config-file/example/README_CN.md)；本目录的 `pool.go` 与 `poolflow.go` 是它的逐字节副本。
+
 ## 手动验证
 
 ```bash
@@ -29,18 +33,18 @@ export GS_CONFIG_DECRYPT_AES_KEY=MTIzNDU2Nzg5MDEyMzQ1Ng==
 go run . -manual
 ```
 
-服务保持运行，`Ctrl+C` 退出服务。另开一个终端发布新文档，即可看到两个字段的
+服务保持运行，`Ctrl+C` 退出服务。另开一个终端发布新文档，即可看到连接池配置的
 变化打印：
 
 ```bash
 curl -fsS -X POST -H "X-Vault-Token: $VAULT_TOKEN" \
-  -d '{"data":{"application.properties":"demo.message=manual-1\n"}}' \
+  -d '{"data":{"application.properties":"pool.max-idle=2\npool.max-conn-age=1h\n"}}' \
   http://127.0.0.1:8200/v1/secret/data/gs-config-demo
-# 打印：demo.message: "..." -> "manual-1"
+# 打印：pool config: {MaxIdle:4 MaxConnAge:2s} -> {MaxIdle:4 MaxConnAge:1h0m0s}
 ```
 
-不带 `-manual` 时，示例会写入一份新的（部分加密的）文档到 Vault、等待两个
-绑定字段热更新，打印 `hot-reload observed: hello-<hhmmss>` 与
+不带 `-manual` 时，示例对连接池跑完整场景，每次发布的文档都额外带一个加密属性，
+因此每次刷新都会重新验证解密；打印 `pool self-test passed` 与
 `decrypted password: topsecret` 后退出：
 
 ```bash

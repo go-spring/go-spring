@@ -883,10 +883,43 @@ func (a *App) handleRequest(w http.ResponseWriter, r *http.Request) {
 为了保证这个特性，框架会在刷新之前**预校验所有配置**，如果校验失败，整个刷新会被取消，
 不会影响当前正在使用的配置。
 
-需要特别说明的是，对于连接池这类需要动态刷新的资源，我们不需要特别的机制就能满足它们的要求。
+`Dync[T]` 的类型参数也可以是一个**结构体**，这样一组相关配置就能作为一个整体绑定和刷新，
+而不必逐个字段声明。内层字段使用相对于前缀的 key：
+
+```go
+type PoolConfig struct {
+	MaxIdle     int           `value:"${max-idle:=8}"`
+	MaxConnAge  time.Duration `value:"${max-conn-age:=30s}"`
+}
+
+type Pool struct {
+	Cfg gs.Dync[PoolConfig] `value:"${pool}"` // 绑定 pool.* 整棵子树
+}
+```
+
+一次 `Value()` 返回的是一次原子提交的完整快照，不会出现两个字段分别来自新旧两版配置的情况。
+
+### 示例：跟随动态配置的连接池
+
+对于连接池这类需要动态刷新的资源，我们不需要特别的机制就能满足它们的要求。
 因为资源一般都是有有效期的，不会瞬间就切换到新的资源上，
 而是需要你在业务层面控制平滑过渡（比如逐步回收旧连接）。
 因此框架只需要提供**动态刷新值**的核心语义即可，当创建新连接的时候自然会应用最新的配置。
 
-另外，我们推荐在业务层面使用**版本号机制**来避免不必要的刷新。
-这样只有当版本发生变化时才会触发真正的资源重载。
+推荐做法是**给每条连接记住它创建时的配置快照**，取用和归还时做两道检查：
+
+```go
+// 连接过期：年龄超过上限
+// 配置过期：连接上的快照 != 当前配置
+func (p *Pool) stale(c *Conn, cfg PoolConfig) bool {
+	return time.Since(c.Born) >= cfg.MaxConnAge || c.Cfg != cfg
+}
+```
+
+不需要 `OnChanged` 监听，也不需要后台 goroutine：配置刷新只是让下一次 `Get`/`Put` 的判断结果改变。
+借出去的连接继续用出生时的配置工作，归还时被关闭，旧连接最迟在一个 `MaxConnAge` 内自然淘汰。
+这里 `PoolConfig` 保持可比较（不含 slice/map），`!=` 本身就是前面所说的"版本号"，
+不需要再单独维护一个版本字段。
+
+完整的可运行示例见 [starter-config-file example](https://github.com/go-spring/spring-boot/tree/main/starter/starter-config-file/example)，
+各个配置中心的 starter（Nacos、Consul、Etcd、Apollo、Vault、K8s）也都带有同样的示例。

@@ -67,13 +67,13 @@ func init() {
 			}
 			return []server.Option{server.WithRegistry(r)}, nil
 		}
-	}).Caller(1)
+	})
 	gs.Provide(func() StarterKitex.RegisterFunc {
 		return func(_ string, s server.Server) error {
 			native = s
 			return echoservice.RegisterService(s, &EchoServiceImpl{})
 		}
-	}).Caller(1)
+	})
 }
 
 // consulAddr returns the Consul HTTP API address. The default matches the

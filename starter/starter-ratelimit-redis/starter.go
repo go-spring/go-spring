@@ -91,8 +91,7 @@ func init() {
 		r.Provide(func(client gs.Lazy[*gredis.Client]) (*gredis.RateLimitProvider, error) {
 			return gredis.NewRateLimitProvider(client)
 		}, gs.TagArg(c.Client)).Name("redis").
-			As[ratelimit.Provider]().
-			Caller(1)
+			As[ratelimit.Provider]()
 		return nil
 	})
 }

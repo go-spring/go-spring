@@ -18,6 +18,7 @@ package StarterGoFrameGRPC
 
 import (
 	"context"
+	"sync"
 
 	"github.com/gogf/gf/contrib/rpc/grpcx/v2"
 	"go-spring.org/log"
@@ -48,28 +49,32 @@ import (
 // The server is built from [Config] (address, name).
 type RegisterFunc func(name string, s *Server) error
 
-// OptionsFunc contributes native grpc.ServerOption values appended to the
-// grpcx server config — the construction seam for interceptors and other
-// options that must be set when the server is built. The starter registers a
-// no-op default; an application bean of the same type replaces it
-// (OnMissingBean). An error stops construction.
+// OptionsFunc optionally contributes native grpc.ServerOption values appended
+// to the grpcx server config — the construction seam for interceptors and other
+// options that must be set when the server is built. When no OptionsFunc bean
+// is registered, no extra options are passed. An error stops construction.
 type OptionsFunc func(c Config) ([]grpc.ServerOption, error)
 
 // Server adapts a goframe gRPC server to the Go-Spring server lifecycle.
 type Server struct {
-	svr  *grpcx.GrpcServer
-	done chan struct{}
+	svr      *grpcx.GrpcServer
+	done     chan struct{}
+	stopOnce sync.Once
 }
 
-// newServer builds the *grpcx.GrpcServer from c, hands it to the application's
+// NewServer builds the *grpcx.GrpcServer from c, hands it to the application's
 // [RegisterFunc], and returns the result ready to serve.
 //
 // An error from [RegisterFunc] is a construction error, so a failing
 // registration stops startup instead of surfacing on the first request.
-func newServer(name string, c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
-	extra, err := opt(c)
-	if err != nil {
-		return nil, errutil.Explain(err, "goframe grpc: build server options")
+func NewServer(name string, c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
+	var extra []grpc.ServerOption
+	if opt != nil {
+		var err error
+		extra, err = opt(c)
+		if err != nil {
+			return nil, errutil.Explain(err, "goframe grpc: build server options")
+		}
 	}
 	cfg := c.GrpcServerConfig()
 	cfg.Options = append(cfg.Options, extra...)
@@ -107,8 +112,10 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 // and unblocks Run. grpcx Stop takes no context, so ctx only tags the
 // shutdown log.
 func (s *Server) Stop(ctx context.Context) error {
-	log.Info(ctx, log.TagAppDef, "goframe grpc server shutting down")
-	s.svr.Stop()
-	close(s.done)
+	s.stopOnce.Do(func() {
+		log.Info(ctx, log.TagAppDef, "goframe grpc server shutting down")
+		s.svr.Stop()
+		close(s.done)
+	})
 	return nil
 }

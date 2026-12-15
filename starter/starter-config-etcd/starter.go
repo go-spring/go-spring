@@ -180,7 +180,6 @@ func clientKey(cs configSource) string {
 }
 
 // clientFor returns a cached client for the source, creating one if necessary.
-// Its log line takes the source fields from ctx, which Load has already stamped.
 func (c *etcdCtrl) clientFor(ctx context.Context, cs configSource) (etcdClient, error) {
 	key := clientKey(cs)
 
@@ -200,7 +199,10 @@ func (c *etcdCtrl) clientFor(ctx context.Context, cs configSource) (etcdClient, 
 	if err != nil {
 		return nil, errutil.Explain(err, "create etcd client for %s failed", cs.endpoint)
 	}
-	log.Info(ctx, starterTag, "create etcd client success")
+	log.Info(ctx, starterTag, "create etcd client success",
+		log.String("endpoint", cs.endpoint),
+		log.String("format", cs.format),
+		log.String("key", cs.key))
 	c.clients[key] = cli
 	return cli, nil
 }
@@ -216,19 +218,20 @@ func (c *etcdCtrl) Load(ctx context.Context, optional bool, source string) (map[
 		return nil, err
 	}
 
-	// The source's identity rides on the context from here on: every event this
-	// load and its helpers print carries it without repeating it at each call
-	// site.
-	ctx = log.WithFields(ctx,
-		log.String("endpoint", cs.endpoint),
-		log.String("format", cs.format),
-		log.String("key", cs.key))
-
-	log.Debug(ctx, starterTag, "loading etcd config", nil)
+	log.Debug(ctx, starterTag, "loading etcd config", func() []log.Field {
+		return []log.Field{
+			log.String("endpoint", cs.endpoint),
+			log.String("format", cs.format),
+			log.String("key", cs.key),
+		}
+	})
 
 	cli, err := c.clientFor(ctx, cs)
 	if err != nil {
-		log.Error(ctx, starterTag, err, "create etcd client failed")
+		log.Error(ctx, starterTag, err, "create etcd client failed",
+			log.String("endpoint", cs.endpoint),
+			log.String("format", cs.format),
+			log.String("key", cs.key))
 		return nil, err
 	}
 
@@ -259,29 +262,47 @@ func loadFromClient(ctx context.Context, cli etcdClient, cs configSource, option
 	if err != nil {
 		if optional {
 			log.Warn(ctx, starterTag, "skip optional config get key failed",
+				log.String("endpoint", cs.endpoint),
+				log.String("format", cs.format),
+				log.String("key", cs.key),
 				log.Err(err))
 			return nil, since, nil
 		}
-		log.Error(ctx, starterTag, err, "get etcd key failed")
+		log.Error(ctx, starterTag, err, "get etcd key failed",
+			log.String("endpoint", cs.endpoint),
+			log.String("format", cs.format),
+			log.String("key", cs.key))
 		return nil, since, errutil.Explain(err, "get etcd key %s failed", cs.key)
 	}
 	if len(resp.Kvs) == 0 {
 		if optional {
-			log.Warn(ctx, starterTag, "skip optional config key is empty")
+			log.Warn(ctx, starterTag, "skip optional config key is empty",
+				log.String("endpoint", cs.endpoint),
+				log.String("format", cs.format),
+				log.String("key", cs.key))
 			return nil, since, nil
 		}
 		err := errutil.Explain(nil, "etcd key %s is empty", cs.key)
-		log.Error(ctx, starterTag, err, "etcd key is empty")
+		log.Error(ctx, starterTag, err, "etcd key is empty",
+			log.String("endpoint", cs.endpoint),
+			log.String("format", cs.format),
+			log.String("key", cs.key))
 		return nil, since, err
 	}
 
 	content := resp.Kvs[0].Value
 	m, err := reader.Read(cs.format, content)
 	if err != nil {
-		log.Error(ctx, starterTag, err, "parse etcd key failed", log.String("format", cs.format))
+		log.Error(ctx, starterTag, err, "parse etcd key failed",
+			log.String("endpoint", cs.endpoint),
+			log.String("format", cs.format),
+			log.String("key", cs.key))
 		return nil, since, errutil.Explain(err, "parse etcd key %s as %s failed", cs.key, cs.format)
 	}
 
-	log.Info(ctx, starterTag, "load etcd config success")
+	log.Info(ctx, starterTag, "load etcd config success",
+		log.String("endpoint", cs.endpoint),
+		log.String("format", cs.format),
+		log.String("key", cs.key))
 	return flatten.Flatten(m), since, nil
 }

@@ -17,6 +17,11 @@
       "description": "Driver names the [Driver] bean that assembles this entry's transport, selected by bean name. Empty means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own (then name the one to use). Naming a bean that does not exist fails construction.",
       "type": "string"
     },
+    "oauth2": {
+      "default": "",
+      "description": "OAuth2 names an oauth2.TokenSource bean whose token this entry attaches as a bearer credential on every call — the registration id of a spring.security.oauth2.client.registration.\u003cid\u003e entry, which starter-oauth2-client exports under exactly that name. Empty sends unauthenticated requests. The token layer is the outermost one, so each retry beneath it re-sends a complete, authenticated request. Naming a bean that does not exist fails construction.",
+      "type": "string"
+    },
     "service-name": {
       "default": "",
       "description": "ServiceName routes through service discovery and load balancing instead of a fixed address. It may also be set ALONGSIDE Addr: Addr then pins the direct address while ServiceName remains the (stable) governance service label — so switching an entry between direct and discovery addressing does not silently change the key client.resilience.services match on.",

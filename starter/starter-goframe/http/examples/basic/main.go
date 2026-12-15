@@ -39,7 +39,7 @@ import (
 )
 
 func init() {
-	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hello"} }).Caller(1)
+	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hello"} })
 
 	// The RegisterFunc is a bean whose constructor takes the handler bean, so
 	// the routes it mounts use the injected Greeter.
@@ -64,7 +64,7 @@ func init() {
 			})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // Greeter is the bean the RegisterFunc injects.

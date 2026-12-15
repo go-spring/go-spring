@@ -17,6 +17,7 @@
 package main
 
 import (
+	"os"
 	"testing"
 
 	"go-spring.org/spring/gs"
@@ -28,5 +29,35 @@ import (
 func TestWiring(t *testing.T) {
 	if err := gs.Validate(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestPoolMatchesFileExample keeps the pool shared by the config-center
+// examples a single owner: pool.go must stay byte-identical to the file
+// example's copy, and poolflow.go (where present) to the apollo example's.
+// Edit the canonical copy and re-sync rather than drifting locally.
+func TestPoolMatchesFileExample(t *testing.T) {
+	for _, f := range []string{"pool.go", "poolflow.go"} {
+		if _, err := os.Stat(f); err != nil {
+			continue
+		}
+		canonical := map[string]string{
+			"pool.go":     "../../starter-config-file/example/pool.go",
+			"poolflow.go": "../../starter-config-apollo/example/poolflow.go",
+		}[f]
+		if f == canonical {
+			continue
+		}
+		want, err := os.ReadFile(canonical)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != string(want) {
+			t.Errorf("%s differs from %s; copy the canonical file over", f, canonical)
+		}
 	}
 }

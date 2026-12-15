@@ -120,12 +120,7 @@ func (w *watchCore) registerWatch(cli vaultClient, cs configSource, read readFun
 	ctx := w.ctx
 	w.mu.Unlock()
 
-	// The goroutine outlives this load, so it runs on the watch generation's
-	// context, not on the load's. It carries the same fields, which is what
-	// lets the loop's own lines name the secret without interpolating it.
-	ctx = log.WithFields(ctx, sourceFields(cs)...)
-
-	log.Info(ctx, starterTag, "watching vault secret for changes")
+	log.Info(ctx, starterTag, "watching vault secret for changes", sourceFields(cs)...)
 
 	goutil.Go(ctx, func(ctx context.Context) {
 		defer wg.Done()
@@ -190,13 +185,13 @@ func watchLoop(ctx context.Context, cli vaultClient, cs configSource,
 		if err != nil {
 			if failures%failLogEvery == 0 {
 				log.Warn(ctx, starterTag, "vault poll failing, changes are missed until it recovers",
-					log.Err(err))
+					append(sourceFields(cs), log.Err(err))...)
 			}
 			failures++
 			continue
 		}
 		if failures > 0 {
-			log.Info(ctx, starterTag, "vault poll recovered")
+			log.Info(ctx, starterTag, "vault poll recovered", sourceFields(cs)...)
 			failures = 0
 		}
 		fp := baseline()

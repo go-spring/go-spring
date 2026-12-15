@@ -79,12 +79,12 @@ func init() {
 			return greet.RegisterGreetServiceHandler(s,
 				&GreetProvider{instance: name}, server.WithGroup(group))
 		}
-	}).Caller(1)
+	})
 
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli
 		return &clientRef{}
-	}).As[gs.Rooter]().Caller(1)
+	}).As[gs.Rooter]()
 }
 
 // GreetProvider implements the GreetServiceHandler generated from greet.proto.

@@ -135,7 +135,9 @@ starter 只贡献各自的 `Registry`。
 | Starter | 底层库 | 说明 |
 | --- | --- | --- |
 | `starter-casbin` | [Casbin](https://casbin.org) | 访问控制（RBAC/ABAC/ACL），enforcer 以 bean 形式注册 |
-| `starter-oauth2-client` | [golang.org/x/oauth2](https://pkg.go.dev/golang.org/x/oauth2) | OAuth2 client-credentials `*http.Client`，自动刷新令牌 |
+| `starter-oauth2-client` | [golang.org/x/oauth2](https://pkg.go.dev/golang.org/x/oauth2) | OAuth2 客户端：provider/registration 模型，client-credentials、authorization-code(PKCE)、refresh、device 四种 grant，请求受治理 |
+| `starter-oauth2-resourceserver` | [golang-jwt/jwt/v5](https://pkg.go.dev/github.com/golang-jwt/jwt/v5) | OAuth2 资源服务器，JWT Bearer Token 校验为 `security.TokenValidator` |
+| `starter-oauth2-authorization-server` | [golang-jwt/jwt/v5](https://pkg.go.dev/github.com/golang-jwt/jwt/v5) | OAuth2 授权服务器（Contributor），支持 PKCE/client_credentials/refresh/introspect/revoke 与 RFC 8414 元数据 |
 
 ## HTTP 中间件
 

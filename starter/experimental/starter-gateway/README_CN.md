@@ -83,7 +83,8 @@ spring.gateway.routes.api.upstream.target=http://127.0.0.1:19000
 | `preserveHostHeader` | 保留入站 Host 而非替换为上游 Host |
 | `requestId([header])` | 确保存在 `X-Request-Id`（或指定头） |
 | `rateLimit(rate=..,burst=..,...)` | 经 resilience executor 限流 |
-| `jwt-auth(<bean>)` / `lua(<bean>)` | 委派给 bean 形态的 `FilterWrapper`（见下） |
+| `jwt-auth(<bean>)` | 用名为 `<bean>` 的 `security.TokenValidator` bean 做 Bearer 认证（401 带 RFC 6750 challenge）；同名 `FilterWrapper` 优先 |
+| `lua(<bean>)` | 委派给 bean 形态的 `FilterWrapper`（见下） |
 
 用 `StarterGateway.RegisterFilter(name, factory)` 注册自定义过滤器。
 
@@ -129,9 +130,12 @@ spring.gateway.routes.api.upstream.target=http://127.0.0.1:19000
   再加 `ca-file` 即开启双向 TLS（客户端必须出示证书）。
 * **优雅停机** —— 网关是 `gs.Server`，因此提前监听（端口冲突在启动即失败）、就绪后才对外
   服务、停机时排空在途请求。
-* **bean 形态过滤器** —— `jwt-auth(<bean>)` 与 `lua(<bean>)` 解析一个导出为
-  `gateway.FilterWrapper` 的 bean（单方法 `Wrap(next) handler` 缝隙），让
-  `starter-security-jwt` 与 `starter-lua-filter` 无耦合地作为过滤器接入。
+* **bean 形态过滤器** —— `jwt-auth(<bean>)` 按名解析进程里的 `security.TokenValidator`
+  bean（`starter-oauth2-resourceserver`、`starter-luohua` 贡献的那种），网关自己用共享的
+  security 原语（`ParseBearerToken` / `WithAuthentication` / `BearerChallenge`）把 Bearer
+  认证包在它外面，无需任何 starter 导出 `gateway.FilterWrapper`；同名 `FilterWrapper` 存在时
+  优先使用。`lua(<bean>)` 解析导出为 `gateway.FilterWrapper` 的 bean（单方法 `Wrap(next)`
+  缝隙）。两者都与被接入的模块零耦合。
 
 ## 设计说明
 

@@ -49,12 +49,6 @@ type Config struct {
 	// code-level mirror of its fields; TLS and other grpc.ServerOptions are
 	// native code and come from [OptionsFunc].
 	ConfigFile string `value:"${config-file:=}"`
-
-	// RegisterFunc names the [RegisterFunc] bean that registers this server's
-	// services. Empty means the single RegisterFunc bean in the container — an
-	// error once several exist, then name the one to use. Naming a bean that
-	// does not exist fails construction.
-	RegisterFunc string `value:"${register-func:=}"`
 }
 
 // RpcServerConf builds the native zrpc.RpcServerConf from the config file (or

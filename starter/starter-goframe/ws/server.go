@@ -18,6 +18,7 @@ package StarterGoFrameWS
 
 import (
 	"context"
+	"sync"
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
@@ -50,16 +51,18 @@ type RegisterFunc func(name string, s *Server) error
 
 // Server adapts a goframe WebSocket server to the Go-Spring server lifecycle.
 type Server struct {
-	svr  *ghttp.Server
-	done chan struct{}
+	svr      *ghttp.Server
+	done     chan struct{}
+	stopOnce sync.Once
+	stopErr  error
 }
 
-// newServer builds the *ghttp.Server from c, hands it to the application's
+// NewServer builds the *ghttp.Server from c, hands it to the application's
 // [RegisterFunc], and returns the result ready to serve.
 //
 // An error from [RegisterFunc] is a construction error, so a failing
 // registration stops startup instead of surfacing on the first connection.
-func newServer(name string, c Config, r RegisterFunc) (*Server, error) {
+func NewServer(name string, c Config, r RegisterFunc) (*Server, error) {
 	svr := g.Server(c.Name)
 	svr.SetAddr(c.Addr)
 	s := &Server{svr: svr, done: make(chan struct{})}
@@ -92,8 +95,10 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 // Stop gracefully shuts down the goframe server and unblocks Run. ghttp
 // Shutdown takes no context, so ctx only tags the shutdown log.
 func (s *Server) Stop(ctx context.Context) error {
-	log.Info(ctx, log.TagAppDef, "goframe ws server shutting down")
-	err := s.svr.Shutdown()
-	close(s.done)
-	return err
+	s.stopOnce.Do(func() {
+		log.Info(ctx, log.TagAppDef, "goframe ws server shutting down")
+		s.stopErr = s.svr.Shutdown()
+		close(s.done)
+	})
+	return s.stopErr
 }

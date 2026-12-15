@@ -13,23 +13,26 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package StarterOAuth2Client
 
 import (
+	"net/http"
 	"sync/atomic"
 	"time"
 
-	"go-spring.org/log"
-	"go-spring.org/spring/gs"
+	"go-spring.org/stdlib/errutil"
 	"golang.org/x/oauth2"
-	"golang.org/x/oauth2/clientcredentials"
 )
 
-// TokenSource wraps an oauth2.TokenSource (client-credentials grant) and records
-// the most recently minted token so callers can observe the current bearer
-// token, its validity, and its expiry without forcing a fetch. It satisfies
-// oauth2.TokenSource, so it drops into anything expecting one.
+// errPublicClient is what every app-identity operation returns for a public
+// client: a registration without a secret has no credentials to spend on the
+// client_credentials grant.
+var errPublicClient = errutil.Explain(nil, "oauth2-client: a public client (no client-secret) has no client-credentials token source")
+
+// TokenSource wraps an oauth2.TokenSource and records the most recently minted
+// token so callers can observe the current bearer token, its validity, and its
+// expiry without forcing a fetch. It satisfies oauth2.TokenSource, so it drops
+// into anything expecting one.
 type TokenSource struct {
 	src  oauth2.TokenSource
 	last atomic.Pointer[oauth2.Token]
@@ -67,31 +70,10 @@ func (t *TokenSource) Expiry() time.Time {
 	return time.Time{}
 }
 
-// newTokenSource builds a *TokenSource over an oauth2.TokenSource that mints and
-// refreshes bearer tokens via the client-credentials grant. The underlying
-// source caches the current token and refreshes it automatically once expired.
-func newTokenSource(ctx *gs.ContextProvider, name string, c Config) (*TokenSource, error) {
+// publicRoundTripper is the transport a public client hands out: it refuses
+// every request rather than send it without the credentials it does not have.
+type publicRoundTripper struct{}
 
-	cfg := &clientcredentials.Config{
-		ClientID:       c.ClientID,
-		ClientSecret:   c.ClientSecret,
-		TokenURL:       c.TokenURL,
-		Scopes:         c.Scopes,
-		AuthStyle:      c.authStyle(),
-		EndpointParams: c.endpointParams(),
-	}
-
-	log.Debug(ctx.Context, log.TagAppDef, "creating oauth2 token source", func() []log.Field {
-		return []log.Field{
-			log.String("client_id", c.ClientID),
-			log.String("token_url", c.TokenURL),
-		}
-	})
-
-	// The token source needs a context carrying the instrumented HTTP client,
-	// but it must stay local: ctx is the shared *gs.ContextProvider, so
-	// assigning to its Context field would hand this background-based context
-	// to every other bean in the process — and drop the application context
-	// they were reading.
-	return &TokenSource{src: cfg.TokenSource(otelContext())}, nil
+func (publicRoundTripper) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errPublicClient
 }

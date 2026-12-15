@@ -48,7 +48,7 @@ func init() {
 			s.GRPC().RegisterService(&echoServiceDesc, echoService{})
 			return nil
 		}
-	}).Name("apiRegister").Caller(1)
+	}).Name("apiRegister")
 }
 
 // streamService is the handler interface grpc.RegisterService requires for the

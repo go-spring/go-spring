@@ -18,11 +18,14 @@ package StarterGoZeroZRPC
 
 import (
 	"context"
+	"sync"
 
 	"github.com/zeromicro/go-zero/core/proc"
+	"github.com/zeromicro/go-zero/core/service"
 	"github.com/zeromicro/go-zero/zrpc"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	StarterGoZero "go-spring.org/starter-go-zero"
 	"go-spring.org/stdlib/errutil"
 	"google.golang.org/grpc"
 )
@@ -43,10 +46,9 @@ import (
 // nothing injected.
 type RegisterFunc func(name string, s *grpc.Server) error
 
-// OptionsFunc contributes native grpc.ServerOption values to the server's
-// construction: TLS credentials, interceptors and message-size limits. The
-// starter registers a no-op default; an application bean of this type replaces
-// it.
+// OptionsFunc optionally contributes native grpc.ServerOption values to the
+// server's construction: TLS credentials, interceptors and message-size limits.
+// When no OptionsFunc bean is registered, no extra options are passed.
 //
 // RpcServerConf fields are not set here. They belong to the native config file
 // ([Config.ConfigFile]); this hook exists only for what zrpc expresses as a
@@ -58,11 +60,12 @@ type OptionsFunc func(c Config) ([]grpc.ServerOption, error)
 // server implements gs.Server so Go-Spring drives startup and shutdown
 // alongside every other managed server.
 type Server struct {
-	cfg  Config
-	name string
-	addr string
-	svr  *zrpc.RpcServer
-	done chan struct{}
+	cfg      Config
+	name     string
+	addr     string
+	svr      *zrpc.RpcServer
+	done     chan struct{}
+	stopOnce sync.Once
 
 	// regErr is written by zrpc's register callback, which runs inside Start,
 	// and read by Run after regDone is closed.
@@ -72,7 +75,7 @@ type Server struct {
 
 var _ gs.Server = (*Server)(nil)
 
-// newServer builds the native server from c: the native RpcServerConf comes
+// NewServer builds the native server from c: the native RpcServerConf comes
 // from the config file (or go-zero's defaults), the application's
 // [OptionsFunc] supplies native gRPC server options, zrpc constructs the server
 // and the application's [RegisterFunc] registers services from inside zrpc's
@@ -81,16 +84,20 @@ var _ gs.Server = (*Server)(nil)
 //
 // zrpc runs its register callback when the server starts, not when it is
 // constructed (the *grpc.Server does not exist before then). A RegisterFunc
-// error therefore cannot fail newServer: the callback records it and Run
+// error therefore cannot fail NewServer: the callback records it and Run
 // returns it as a start failure. See the package README.
-func newServer(c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
+func NewServer(c Config, shared *service.ServiceConf, opt OptionsFunc, r RegisterFunc) (*Server, error) {
 	conf, err := c.RpcServerConf()
 	if err != nil {
 		return nil, err
 	}
-	opts, err := opt(c)
-	if err != nil {
-		return nil, errutil.Explain(err, "go-zero zrpc: build server options")
+	StarterGoZero.ApplyServiceConf(&conf.ServiceConf, shared)
+	var opts []grpc.ServerOption
+	if opt != nil {
+		opts, err = opt(c)
+		if err != nil {
+			return nil, errutil.Explain(err, "go-zero zrpc: build server options")
+		}
 	}
 
 	name := conf.Name
@@ -157,9 +164,11 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 // not called. ctx only tags the shutdown log, because that phase takes no
 // context.
 func (s *Server) Stop(ctx context.Context) error {
-	log.Info(ctx, log.TagAppDef, "go-zero zrpc server shutting down",
-		log.String("name", s.name), log.String("addr", s.addr))
-	proc.Shutdown()
-	close(s.done)
+	s.stopOnce.Do(func() {
+		log.Info(ctx, log.TagAppDef, "go-zero zrpc server shutting down",
+			log.String("name", s.name), log.String("addr", s.addr))
+		proc.Shutdown()
+		close(s.done)
+	})
 	return nil
 }

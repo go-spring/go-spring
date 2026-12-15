@@ -17,11 +17,14 @@
 package StarterHTTPClient
 
 import (
+	"sort"
+
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/capability/label"
 	"go-spring.org/cloud/security"
 	"go-spring.org/starter-http-client/httpx"
 	"go-spring.org/stdlib/errutil"
+	"golang.org/x/oauth2"
 )
 
 // Config binds one declarative-HTTP-client entry under
@@ -65,6 +68,15 @@ type Config struct {
 	// when enabled it is wired into the transport's TLS config, so
 	// scheme "https" gets verifiable TLS instead of system defaults.
 	TLS security.TLSConfig `value:"${tls:=}"`
+
+	// OAuth2 names an oauth2.TokenSource bean whose token this entry attaches
+	// as a bearer credential on every call — the registration id of a
+	// spring.security.oauth2.client.registration.<id> entry, which
+	// starter-oauth2-client exports under exactly that name. Empty sends
+	// unauthenticated requests. The token layer is the outermost one, so each
+	// retry beneath it re-sends a complete, authenticated request. Naming a
+	// bean that does not exist fails construction.
+	OAuth2 string `value:"${oauth2:=}"`
 }
 
 // Resilience, fault and endpoint-selection policy are NOT bound here: they live
@@ -90,6 +102,17 @@ func (c Config) validate() error {
 		return errutil.Explain(nil, "http-client: discovery is required when service-name is set without addr")
 	}
 	return nil
+}
+
+// tokenSourceNames lists the registered token-source bean names, for the
+// error message a bad ${oauth2} reference produces.
+func tokenSourceNames(tokens map[string]oauth2.TokenSource) []string {
+	names := make([]string, 0, len(tokens))
+	for n := range tokens {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
 }
 
 // toTransportConfig maps the bound Config onto the starter-http-client/httpx assembler input.

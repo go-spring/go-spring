@@ -160,7 +160,7 @@ import starter-asynq
              ├─ Config 的 expr 校验（addr != ''——绑定期即失败）
              ├─ Provide(newClient).Name(<name>).Destroy            [恒有]
              ├─ if c.Server.Enabled:
-             │    Provide(newServer).Name(<name> ":server").
+             │    Provide(NewServer).Name(<name> ":server").
              │      .As[gs.Server]().Destroy             [worker 选配]
              └─ health=false 除外 → Provide(health.Indicator).Name("asynq:"+<name>).
                 As[health.Indicator]()
@@ -170,7 +170,7 @@ gs.Run()
   │    （label.ServiceLabel("asynq", addr)）并挂上 observer；ctor 注入必填的
   │    *governance.Runtime（center），但 asynq client 没有 resilience 缝，
   │    故它不作用于本路径——无 Init 钩子
-  ├─ ctor newServer（starter.go）：asynq.NewServer(connOpt, Config{...})
+  ├─ ctor NewServer（starter.go）：asynq.NewServer(connOpt, Config{...})
   │    ——无 Init 钩子
   ├─ Rooter Init 阶段：应用 Service.Init 注册 handler（mux 惰性创建，
   │  client.go——之后注册也可以，但 worker 开始消费后 handler 集合固定）

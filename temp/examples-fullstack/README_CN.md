@@ -28,7 +28,7 @@
 ```
 client --POST /api/orders (Bearer token)--> gateway :9440
    gateway  stripPrefix(1),经 Consul 解析 lb://order -----> order :8081
-      order  JWT 校验 (starter-security-jwt)
+      order  JWT 校验 (starter-oauth2-resourceserver)
       order  Saga 步骤 1 "reserve"  --HTTP--> inventory :8082  /reserve
       order  Saga 步骤 2 "charge"   (Nacos 标志置位时失败)
              |__ 失败时:补偿 --HTTP--> inventory /release
@@ -36,9 +36,10 @@ client --POST /api/orders (Bearer token)--> gateway :9440
    <-- 409 compensated (charge-fail=true;B 上的预留被释放)
 ```
 
-- **服务发现**:网关的 `lb://order` 和订单的 `order→inventory` 调用都经由一个
-  Consul 支撑的 `discovery.Discovery`(`internal/consuldisc`)解析,以名字 `consul`
-  注册一次。实例通过 `starter-discovery-consul` 自行注册。
+- **服务发现**:每个进程一个 `spring.discovery.consul` 条目(`backend=consul`)兼做两半——
+  注册本实例(`spring.registration.*`),同时是名为 `consul` 的 `discovery.Discovery`
+  bean,网关的 `lb://order` 与订单的 `order→inventory` 都经它解析。全部来自
+  `starter-discovery-consul`;测试台原先手写的桥接(`internal/consuldisc`)已删除。
 - **配置中心**:`fullstack.order.charge-fail` 从 Nacos 导入到一个 `gs.Dync[bool]`。
   在线发布它会让下一笔订单进入补偿路径——无需重启。
 - **分布式事务**:`starter-transaction-saga`。步骤 1 预留库存(补偿即释放);
@@ -46,7 +47,7 @@ client --POST /api/orders (Bearer token)--> gateway :9440
 - **可观测性**:`starter-otel` + `starter-actuator`。每个服务在一个管理端口上暴露
   探针和 `/metrics`;日志带 `trace_id`;trace 从 order 传播到 inventory(W3C 头)。
   网关缺口见踩坑记录。
-- **安全**:`starter-security-jwt`。订单服务是资源服务器;网关原样转发调用方的
+- **安全**:`starter-oauth2-resourceserver`。订单服务是资源服务器;网关原样转发调用方的
   `Authorization` 头。
 - **优雅停机**:收到 SIGTERM 后 readiness 翻为 `OUT_OF_SERVICE`,随后各 server 各自
   完成自身的排空(PreStop / StopContext)再停止。
@@ -86,7 +87,6 @@ cmd/gateway     边缘;注册 Consul discovery,空导入 starter-gateway
 cmd/order       JWT 资源服务器 + Saga 协调者 + Nacos 驱动的标志位
 cmd/inventory   gin 服务;reserve/release;注册进 Consul
 cmd/mint        打印一个 HS256 bearer token(共享密钥,无外部 IdP)
-internal/consuldisc   Consul 支撑的客户端侧 discovery.Discovery
 internal/authsecret   共享的 HMAC 密钥
 ```
 

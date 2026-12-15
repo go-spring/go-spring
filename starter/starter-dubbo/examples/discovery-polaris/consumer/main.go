@@ -73,7 +73,7 @@ func (c *Consumer) Run(ctx context.Context) error {
 func main() {
 	// The generated constructor takes *client.Client, so gs autowires the
 	// starter's client; the reference is dialed once here and shared.
-	gs.Provide(greet.NewGreetService).Caller(1)
+	gs.Provide(greet.NewGreetService)
 
 	// Exporting Consumer as a gs.Runner makes its Run the one-shot check's
 	// entry point: gs calls it after every bean is wired, so the client

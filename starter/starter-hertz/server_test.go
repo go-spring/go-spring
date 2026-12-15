@@ -65,7 +65,7 @@ func pingRoute(_ string, s *Server) error {
 // TestNewServerMountsRoutes: the register function runs at construction on the
 // engine the standard assembly built, with the instance name it was handed.
 func TestNewServerMountsRoutes(t *testing.T) {
-	svr, err := newServer("api", Config{Addr: "127.0.0.1:0"}, func(name string, s *Server) error {
+	svr, err := NewServer("api", Config{Addr: "127.0.0.1:0"}, func(name string, s *Server) error {
 		s.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
 			c.String(http.StatusOK, "pong/"+name)
 		})
@@ -80,7 +80,7 @@ func TestNewServerMountsRoutes(t *testing.T) {
 // so a broken registration stops startup instead of surfacing on the first
 // request.
 func TestNewServerRegisterError(t *testing.T) {
-	_, err := newServer("api", Config{Addr: "127.0.0.1:0"}, func(string, *Server) error {
+	_, err := NewServer("api", Config{Addr: "127.0.0.1:0"}, func(string, *Server) error {
 		return errors.New("boom")
 	})
 	assert.Error(t, err).Matches("register routes")
@@ -99,7 +99,7 @@ func TestServerRunAddrRejected(t *testing.T) {
 	addr := ln.Addr().String()
 	defer ln.Close()
 
-	svr, err := newServer("busy", Config{Addr: addr}, pingRoute)
+	svr, err := NewServer("busy", Config{Addr: addr}, pingRoute)
 	assert.That(t, err).Nil()
 
 	panicked := make(chan any, 1)
@@ -121,7 +121,7 @@ func TestServerRunAddrRejected(t *testing.T) {
 // nil. The routes an application mounts are covered by TestNewServerMountsRoutes.
 func TestServerRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := newServer("test", Config{Addr: addr}, pingRoute)
+	svr, err := NewServer("test", Config{Addr: addr}, pingRoute)
 	assert.That(t, err).Nil()
 
 	ctx, cancel := context.WithCancel(context.Background())

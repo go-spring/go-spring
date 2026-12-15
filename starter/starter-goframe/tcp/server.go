@@ -18,6 +18,7 @@ package StarterGoFrameTCP
 
 import (
 	"context"
+	"sync"
 	"sync/atomic"
 
 	"github.com/gogf/gf/v2/net/gtcp"
@@ -54,14 +55,16 @@ type Server struct {
 	done     chan struct{}
 	runErr   chan error
 	stopping atomic.Bool
+	stopOnce sync.Once
+	stopErr  error
 }
 
-// newServer builds the *gtcp.Server from c, hands it to the application's
+// NewServer builds the *gtcp.Server from c, hands it to the application's
 // [RegisterFunc], and returns the result ready to serve.
 //
 // An error from [RegisterFunc] is a construction error, so a failing
 // registration stops startup instead of surfacing on the first connection.
-func newServer(name string, c Config, r RegisterFunc) (*Server, error) {
+func NewServer(name string, c Config, r RegisterFunc) (*Server, error) {
 	s := &Server{
 		svr:    gtcp.NewServer(c.Addr, nil, c.Name),
 		done:   make(chan struct{}),
@@ -105,9 +108,11 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 // Stop closes the gtcp listener and unblocks Run. gtcp Close takes no
 // context, so ctx only tags the shutdown log.
 func (s *Server) Stop(ctx context.Context) error {
-	log.Info(ctx, log.TagAppDef, "goframe tcp server shutting down")
-	s.stopping.Store(true)
-	err := s.svr.Close()
-	close(s.done)
-	return err
+	s.stopOnce.Do(func() {
+		log.Info(ctx, log.TagAppDef, "goframe tcp server shutting down")
+		s.stopping.Store(true)
+		s.stopErr = s.svr.Close()
+		close(s.done)
+	})
+	return s.stopErr
 }

@@ -12,8 +12,7 @@ starter 只有一个代码 seam 和一个原生选项入口：
 - `RegisterFunc`（必填）在原生 server 上注册应用的服务，并接收配置的服务名。
   配置了 server 却没有它时，启动失败，而不是静默地什么都不服务。
 - `OptionsFunc`（可选）返回原生 `server.Option`：TLS、注册中心、tracer、suite、
-  中间件和消息大小限制。starter 通过 `gs.OnMissingBean` 提供空默认值，不需要
-  的应用什么都不用写。
+  中间件和消息大小限制。它按可选注入（`TagArg("?")`），不需要的应用什么都不用写。
 
 ```go
 func init() {
@@ -45,7 +44,6 @@ starter 只绑定监听地址和身份，其余全部是原生选项。
 | `spring.kitex.addr` | —（必填） | 监听地址 `host:port` |
 | `spring.kitex.name` | `kitex` | 原生 basic info 中的服务名，并传给 `RegisterFunc` |
 | `spring.kitex.compatible-unary-middleware` | `false` | 打开 `server.WithCompatibleMiddlewareForUnary`，thrift 生成代码需要它 |
-| `spring.kitex.register-func` | — | `RegisterFunc` bean 名；为空表示容器中唯一的那个 |
 
 ## 示例
 

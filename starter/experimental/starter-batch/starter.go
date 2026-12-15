@@ -144,18 +144,15 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 		s.wg.Add(1)
 		go func() {
 			defer s.wg.Done()
-			// The job's identity rides on a context derived here for the life of
-			// this launch: every line below carries it without repeating it. The
-			// goroutine outlives any request, so the context is minted here.
-			jobCtx := log.WithFields(runCtx, log.String("job", jobName))
-
-			log.Info(jobCtx, starterTag, "batch: launching job on startup")
+			log.Info(runCtx, starterTag, "batch: launching job on startup", log.String("job", jobName))
 			je, err := s.Launcher.Launch(runCtx, jobName, params)
 			if err != nil {
-				log.Error(jobCtx, starterTag, err, "batch: job failed")
+				log.Error(runCtx, starterTag, err, "batch: job failed", log.String("job", jobName))
 				return
 			}
-			log.Info(jobCtx, starterTag, "batch: job finished", log.String("status", je.Status.String()))
+			log.Info(runCtx, starterTag, "batch: job finished",
+				log.String("job", jobName),
+				log.String("status", je.Status.String()))
 		}()
 	}
 	log.Info(ctx, starterTag, "start batch runner success",

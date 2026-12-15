@@ -43,7 +43,7 @@ func init() {
 	// never nil. Which Driver an instance uses is the config's call: an application
 	// that contributes its own names it in the entry's ${driver} key; nothing is
 	// displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("tdengine.driver")
 
 	// Register one TDengine client per entry under "${spring.tdengine}". The
 	// prefix names the implementation, so no `backend` discriminator is needed:
@@ -65,7 +65,7 @@ func init() {
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*Client).Destroy).Caller(1)
+			).Name(name).Destroy((*Client).Destroy)
 			// Contribute a health indicator for this instance, injecting the
 			// client just registered above by name. Skipped when c.Health is
 			// false.
@@ -74,7 +74,7 @@ func init() {
 					return &health.Indicator{Name: "tdengine:" + name, Probe: func(ctx context.Context) error {
 						return HealthCheck(ctx, w)
 					}}
-				}, gs.TagArg(name)).Name("tdengine:" + name).Caller(1)
+				}, gs.TagArg(name)).Name("tdengine:" + name)
 			}
 			return nil
 		})
@@ -93,15 +93,10 @@ func init() {
 // [NewClient]. The resilience manager is required — the container supplies it
 // via the runtime — so a center without one fails at construction.
 func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
-	// The client's identity rides on a context derived here: every line below
-	// carries it without repeating it. The provider's own context is left
-	// alone — that one is the shared application context, not this
-	// constructor's.
-	cctx := log.WithFields(ctx.Context, log.String("dsn_addr", dsnAddr(c.DSN)))
+	addr := dsnAddr(c.DSN)
 
-	// The identity is already on the context; there is nothing to add.
-	log.Debug(cctx, log.TagAppDef, "creating tdengine client", func() []log.Field {
-		return nil
+	log.Debug(ctx.Context, log.TagAppDef, "creating tdengine client", func() []log.Field {
+		return []log.Field{log.String("dsn_addr", addr)}
 	})
 
 	// d owns client assembly (the injected Driver — the company's, or the
@@ -109,7 +104,7 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 	// identity, governance and pool metrics are all applied while it is built.
 	cl, err := d.CreateClient(ctx.Context, name, c, runtime)
 	if err != nil {
-		log.Error(cctx, log.TagAppDef, err, "tdengine create client failed")
+		log.Error(ctx.Context, log.TagAppDef, err, "tdengine create client failed", log.String("dsn_addr", addr))
 		return nil, errutil.Explain(err, "failed to create tdengine client")
 	}
 	if cl == nil {
@@ -125,12 +120,12 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 		pctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
 		defer cancel()
 		if err = HealthCheck(pctx, cl); err != nil {
-			log.Error(cctx, log.TagAppDef, err, "tdengine: startup ping failed")
+			log.Error(ctx.Context, log.TagAppDef, err, "tdengine: startup ping failed", log.String("dsn_addr", addr))
 			_ = cl.Destroy()
-			return nil, errutil.Explain(err, "failed to reach tdengine at %s", dsnAddr(c.DSN))
+			return nil, errutil.Explain(err, "failed to reach tdengine at %s", addr)
 		}
 	}
-	log.Info(cctx, log.TagAppDef, "create tdengine client success")
+	log.Info(ctx.Context, log.TagAppDef, "create tdengine client success", log.String("dsn_addr", addr))
 	return cl, nil
 }
 

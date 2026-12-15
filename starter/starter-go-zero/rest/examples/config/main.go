@@ -58,7 +58,7 @@ func init() {
 				})),
 			}, nil
 		}
-	}).Caller(1)
+	})
 
 	gs.Provide(func() StarterGoZeroREST.RegisterFunc {
 		return func(_ string, s *rest.Server) error {
@@ -66,7 +66,7 @@ func init() {
 			s.AddRoute(rest.Route{Method: http.MethodPost, Path: "/echo", Handler: echo})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 func ok(w http.ResponseWriter, _ *http.Request) {

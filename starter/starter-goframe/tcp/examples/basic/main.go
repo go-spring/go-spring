@@ -39,7 +39,7 @@ func init() {
 			register(s.TCP())
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // register attaches a line-echo handler onto the raw *gtcp.Server via

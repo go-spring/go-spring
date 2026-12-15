@@ -435,16 +435,23 @@ type (
 // Limitations:
 //   - MUST be called during init phase (before application startup)
 //   - Will panic if called after initialization is complete
-//   - Bean must be a reference type (pointer), not a value type
+//   - An instance passed directly must be a reference type (pointer), not a value type
 //   - Constructor functions must have signature: func(...)bean or func(...)(bean, error)
+//
+// A constructor may return a struct value (e.g. func() MyService); the framework
+// copies it into a pointer and registers the bean as *MyService, so it is still
+// a single instance that can be injected by pointer.
 //
 // Example:
 //
-//	// Register an instance
+//	// Register an instance (must be a pointer)
 //	gs.Provide(&MyService{})
 //
 //	// Register a constructor with arguments
 //	gs.Provide(NewMyService, gs.TagArg("${config.key}"))
+//
+//	// Constructor returning a value type; bean is registered as *MyService
+//	gs.Provide(func() MyService { return MyService{} })
 //
 //	// Chain configuration
 //	gs.Provide(&Logger{}).Name("default").InitMethod("Start")

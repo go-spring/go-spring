@@ -17,14 +17,20 @@
 package injecting
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
+	"os"
 	"reflect"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"go-spring.org/log"
 	"go-spring.org/spring/gs/internal/gs"
 	"go-spring.org/spring/gs/internal/gs_arg"
 	"go-spring.org/spring/gs/internal/gs_bean"
@@ -1248,5 +1254,136 @@ func TestLazyTypeEdges(t *testing.T) {
 		assert.Error(t, newInjector().Refresh(extractBeans(beans))).Nil()
 		got := holder.GetValue().Interface().(*lazyCtorHolder)
 		assert.That(t, got.Target.Get()).Equal((*lazyTarget)(nil))
+	})
+}
+
+// TestMain keeps the wiring decision trace (Info, on by default) out of the
+// test output; tests that assert on it swap log.Stdout back in.
+func TestMain(m *testing.M) {
+	log.Stdout = io.Discard
+	os.Exit(m.Run())
+}
+
+// captureWireLog routes the default console appender into a buffer for the
+// duration of the test, so the bean wiring decision trace can be asserted.
+func captureWireLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	old := log.Stdout
+	log.Stdout = &buf
+	t.Cleanup(func() { log.Stdout = old })
+	return &buf
+}
+
+// findLine returns the first captured line containing every key.
+func findLine(t *testing.T, out string, keys ...string) string {
+	t.Helper()
+	for line := range strings.SplitSeq(out, "\n") {
+		if slices.ContainsFunc(keys, func(k string) bool { return !strings.Contains(line, k) }) {
+			continue
+		}
+		return line
+	}
+	t.Fatalf("no log line contains %v in:\n%s", keys, out)
+	return ""
+}
+
+type wireLogHolder struct {
+	Filter  Filter   `autowire:"my_filter"`
+	Filters []Filter `autowire:""`
+	Missing Logger   `autowire:"none?"`
+}
+
+func TestWiringDecisionLog(t *testing.T) {
+
+	t.Run("success trace", func(t *testing.T) {
+		buf := captureWireLog(t)
+		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		holder := objectBean(&wireLogHolder{})
+		beans := []*gs_bean.BeanDefinition{
+			holder,
+			objectBean(&FilterImpl{}).Name("my_filter").As[Filter](),
+			objectBean(&ReqFilter{}).Name("my_filter"),
+		}
+		assert.Error(t, r.Refresh(extractBeans(beans))).Nil()
+		out := buf.String()
+
+		assert.String(t, out).Contains("wiring beans")
+		assert.String(t, out).Contains("wiring beans complete")
+
+		// Every decision line carries the tag and the owner, so the trace can
+		// be read backwards from any selected bean to who asked for it.
+		for _, msg := range []string{"bean matched", "beans collected", "bean not found (nullable)"} {
+			findLine(t, out, msg, "_app_bean_wire", "owner="+holder.String())
+		}
+
+		matched := findLine(t, out, "bean matched", "type=injecting.Filter", "tag=my_filter")
+		assert.String(t, matched).Contains("candidates=[\"my_filter(")
+		assert.String(t, matched).Contains("bean=my_filter(")
+
+		collected := findLine(t, out, "beans collected", "type=[]injecting.Filter")
+		assert.String(t, collected).Contains("beans=[\"my_filter(")
+
+		wired := findLine(t, out, "wire bean", "bean="+holder.String(), "depth=1")
+		assert.String(t, wired).Contains("path=[\"" + holder.String())
+
+		// The name filter dropped ReqFilter: it must appear in no selection.
+		assert.That(t, strings.Contains(findLine(t, out, "bean matched"), "ReqFilter")).False()
+	})
+
+	t.Run("failure trace", func(t *testing.T) {
+		buf := captureWireLog(t)
+		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		inner := objectBean(&InnerService{})
+		outer := objectBean(new(struct {
+			Inner *InnerService `autowire:""`
+		})).Name("outer")
+		beans := []*gs_bean.BeanDefinition{
+			outer, inner,
+			objectBean(&FilterImpl{}).Name("my_filter").As[Filter](),
+			objectBean(&FilterImpl{}).Name("my_filter").As[Filter](),
+		}
+		assert.Error(t, r.Refresh(extractBeans(beans))).Matches("found 2 beans")
+		out := buf.String()
+
+		ambiguity := findLine(t, out, "bean ambiguity", "owner="+inner.String(), "type=injecting.Filter")
+		assert.That(t, strings.Count(ambiguity, "my_filter(")).Equal(2)
+
+		// The error line shows the wiring path at the failure point.
+		failed := findLine(t, out, "wire beans failed", "path=[")
+		// outer -> inner, the path that pulled the failing injection point in.
+		assert.String(t, failed).Contains(`path=["outer()","InnerService()"]`)
+	})
+}
+
+func TestWiringDecisionLogLazyAndDependsOn(t *testing.T) {
+
+	t.Run("lazy slot keeps its owner", func(t *testing.T) {
+		buf := captureWireLog(t)
+		holder := objectBean(&lazyByTypeHolder{})
+		beans := []*gs_bean.BeanDefinition{
+			holder,
+			objectBean(&lazyTarget{}).Name("lazy_target"),
+		}
+		assert.Error(t, New(flatten.NewPropertiesStorage(flatten.NewProperties(nil))).Refresh(extractBeans(beans))).Nil()
+
+		// The slot is resolved after the holder finished wiring, so the
+		// stack is empty by then; the owner must still point at the holder.
+		line := findLine(t, buf.String(), "bean matched", "owner="+holder.String(), "type=*injecting.lazyTarget")
+		assert.String(t, line).Contains("bean=lazy_target(")
+	})
+
+	t.Run("unmet depends on is logged", func(t *testing.T) {
+		buf := captureWireLog(t)
+		holder := objectBean(&wireLogHolder{}).Name("holder").
+			DependsOn(gs.BeanID{Name: "no_such_bean", Type: reflect.TypeFor[*Filter]()})
+		beans := []*gs_bean.BeanDefinition{
+			holder,
+			objectBean(&FilterImpl{}).Name("my_filter").As[Filter](),
+		}
+		assert.Error(t, New(flatten.NewPropertiesStorage(flatten.NewProperties(nil))).Refresh(extractBeans(beans))).Nil()
+
+		line := findLine(t, buf.String(), "depends on resolved", "owner=holder()", "bean_id=no_such_bean")
+		assert.String(t, line).Contains("beans=[]")
 	})
 }

@@ -10,6 +10,10 @@ Vault encrypted config management with starter-config-vault.
 
 > Requires a running Vault service. `check.sh` starts Vault via docker compose.
 
+## How the pool follows dynamic config
+
+The pool has no refresh logic of its own: every connection is stamped with the `PoolConfig` it was dialed with, and `Get`/`Put` close a connection that is older than `pool.max-conn-age` or whose stamp differs from the current `gs.Dync` value. See the [starter-config-file example](../../starter-config-file/example/README.md) for the full walkthrough; `pool.go` and `poolflow.go` here are byte-identical copies of it.
+
 ## Manual Testing
 
 ```bash
@@ -32,19 +36,18 @@ go run . -manual
 
 The service keeps running. Press `Ctrl+C` to stop.
 
-In another terminal, publish a new document and watch both fields print:
+In another terminal, publish a new document and watch the pool config print:
 
 ```bash
 curl -fsS -X POST -H "X-Vault-Token: $VAULT_TOKEN" \
-  -d '{"data":{"application.properties":"demo.message=manual-1\n"}}' \
+  -d '{"data":{"application.properties":"pool.max-idle=2\npool.max-conn-age=1h\n"}}' \
   http://127.0.0.1:8200/v1/secret/data/gs-config-demo
-# prints: demo.message: "..." -> "manual-1"
+# prints: pool config: {MaxIdle:4 MaxConnAge:2s} -> {MaxIdle:4 MaxConnAge:1h0m0s}
 ```
 
-Without `-manual` the example writes a new (partly encrypted) document to
-Vault, waits for both bound fields to hot-reload, prints
-`hot-reload observed: hello-<hhmmss>` and `decrypted password: topsecret`, and
-exits:
+Without `-manual` the example runs the pool scenario against documents that each
+also carry an encrypted property, so every refresh re-exercises decryption, prints
+`pool self-test passed` and `decrypted password: topsecret`, and exits:
 
 ```bash
 go run .

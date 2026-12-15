@@ -41,7 +41,7 @@ type Config struct {
 }
 
 // ServerOptions maps the bound Config onto khttp.ServerOption values for the
-// transport server newServer builds.
+// transport server NewServer builds.
 func (c Config) ServerOptions() []khttp.ServerOption {
 	opts := []khttp.ServerOption{khttp.Address(c.Addr)}
 	if c.Network != "" {

@@ -48,7 +48,7 @@ func init() {
 			proto.RegisterEchoServiceServer(svr, &Controller{})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // Controller implements the EchoService. Echo requires the `x-app` metadata

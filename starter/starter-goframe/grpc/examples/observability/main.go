@@ -53,7 +53,7 @@ func init() {
 			s.GRPC().RegisterService(&greeterServiceDesc, &greetingService{})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // greetingService answers with a fixed prefix; an empty name is a business

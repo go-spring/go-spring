@@ -40,7 +40,7 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(c)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*Client).Destroy).Caller(1)
+			).Name(name).Destroy((*Client).Destroy)
 
 			// Contribute a health indicator for this instance, injecting the
 			// client just registered above by name. Skipped when c.Health is
@@ -50,7 +50,7 @@ func init() {
 					return &health.Indicator{Name: "milvus:" + name, Probe: func(ctx context.Context) error {
 						return HealthCheck(ctx, w)
 					}}
-				}, gs.TagArg(name)).Name("milvus:" + name).Caller(1)
+				}, gs.TagArg(name)).Name("milvus:" + name)
 			}
 			return nil
 		})

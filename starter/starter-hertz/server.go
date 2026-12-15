@@ -71,14 +71,14 @@ type Server struct {
 
 var _ gs.Server = (*Server)(nil)
 
-// newServer builds the standard assembly from c — a bare engine configured
+// NewServer builds the standard assembly from c — a bare engine configured
 // with the address, timeouts and (when requested) a server-side TLS config —
 // hands it to the application's [RegisterFunc], and returns it ready to serve.
 //
 // A misconfigured TLS block or an error from [RegisterFunc] is a construction
 // error, so a bad configuration or a failing registration stops startup instead
 // of surfacing on the first request.
-func newServer(name string, c Config, r RegisterFunc) (*Server, error) {
+func NewServer(name string, c Config, r RegisterFunc) (*Server, error) {
 	opts := []config.Option{
 		server.WithHostPorts(c.Addr),
 		server.WithReadTimeout(c.ReadTimeout),

@@ -15,18 +15,16 @@
  */
 
 // This example demonstrates the etcd remote configuration provider and the
-// value -> bean hot-reload link:
+// key -> bean hot-reload link, using a connection pool as the consumer:
 //
-//  1. app.properties imports config from etcd via
-//     spring.config.import=optional:etcd:.../gs-config-demo?...
-//  2. A bean binds demo.message to a gs.Dync[string] field.
-//  3. The example publishes a new value to etcd; the provider's change
-//     watcher triggers a property refresh, and the bound field updates
-//     without a restart.
-//
-// The publisher client below is built directly from the SDK rather than
-// injected, keeping the demonstration focused on the provider and refresh
-// link.
+//  1. app.properties imports config from an etcd key via
+//     spring.config.import=optional:etcd:127.0.0.1:2379/gs-config-demo?format=properties
+//  2. A connection pool binds the whole pool.* subtree to a single
+//     gs.Dync[PoolConfig] field (see pool.go).
+//  3. The example publishes a new config to the key; the provider's
+//     change watcher triggers a property refresh, and the pool's bound field
+//     updates without a restart. Connections that exceed pool.max-conn-age or
+//     were dialed under an older config are retired.
 package main
 
 import (
@@ -37,10 +35,8 @@ import (
 	"runtime"
 	"time"
 
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-config-etcd"
-	"go-spring.org/stdlib/errutil"
 	clientv3 "go.etcd.io/etcd/client/v3"
 	// Blank-import registers the "etcd" config provider, consumable via
 	// spring.config.import with live hot-reload.
@@ -51,56 +47,25 @@ const (
 	etcdAddr = "127.0.0.1:2379"
 )
 
-// Demo binds a dynamic configuration field sourced from the imported etcd
-// key. It is registered as a root object so the container creates it eagerly.
-type Demo struct {
-	Message gs.Dync[string] `value:"${demo.message:=none}"`
-}
-
+// Pool is the bean under test. It is registered as a root object so the
+// container creates it eagerly and binds its gs.Dync[PoolConfig] field.
 func main() {
-	demoBean := gs.Provide(&Demo{}).As[gs.Rooter]()
-	demo := demoBean.Interface().(*Demo)
+	poolBean := gs.Provide(&Pool{}).As[gs.Rooter]()
+	pool := poolBean.Interface().(*Pool)
 	// Print on every change so a manual run (-manual) can watch the hot-reload
 	// happen; the self-test reads the field directly.
-	demo.Message.OnChanged(func(newVal, oldVal string) {
-		if newVal != oldVal {
-			fmt.Printf("demo.message: %q -> %q\n", oldVal, newVal)
-		}
+	pool.Cfg.OnChanged(func(newVal, oldVal PoolConfig) {
+		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
 
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)
-		runTest(demo)
+		runPoolTest(pool, publish)
 	}, "Follow the README commands in another terminal.")
 }
 
-func runTest(d *Demo) {
-	ctx := context.Background()
-
-	// Publish a new value for the imported key via a direct etcd client.
-	want := "hello-" + time.Now().Format("150405")
-	if err := publish(want); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "publish config failed")
-		os.Exit(1)
-	}
-
-	// The provider's change watcher triggers a property refresh, which
-	// re-fetches the config and updates the bound gs.Dync field. Poll until
-	// the new value is visible or time out.
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		if got := d.Message.Value(); got == want {
-			fmt.Println("hot-reload observed:", got)
-			return
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	log.Error(ctx, log.TagAppDef, errutil.Explain(nil, "message=%q want=%q", d.Message.Value(), want), "hot-reload timeout")
-	os.Exit(1)
-}
-
-// publish writes demo.message=<value> to the etcd key using a direct client.
-func publish(value string) error {
+// publish writes the pool.* properties to the etcd key using a direct client.
+func publish(cfg PoolConfig) error {
 	cli, err := clientv3.New(clientv3.Config{
 		Endpoints:   []string{etcdAddr},
 		DialTimeout: 5 * time.Second,
@@ -111,7 +76,7 @@ func publish(value string) error {
 	defer func() { _ = cli.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	_, err = cli.Put(ctx, etcdKey, "demo.message="+value)
+	_, err = cli.Put(ctx, etcdKey, poolProperties(cfg))
 	return err
 }
 

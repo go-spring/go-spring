@@ -90,12 +90,12 @@ func init() {
 			}
 			return fmt.Errorf("unknown server entry %q", name)
 		}
-	}).Caller(1)
+	})
 
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli
 		return &clientRef{}
-	}).As[gs.Rooter]().Caller(1)
+	}).As[gs.Rooter]()
 }
 
 // GreetProvider implements the Triple GreetServiceHandler generated from

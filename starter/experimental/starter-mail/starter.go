@@ -53,7 +53,7 @@ func init() {
 				gs.IndexArg(2, gs.ValueArg(c)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*Mailer).Close).Caller(1)
+			).Name(name).Destroy((*Mailer).Close)
 			return nil
 		})
 	})

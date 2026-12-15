@@ -12,5 +12,3 @@ services:
     ports:
       - "127.0.0.1:8848:8848"
       - "127.0.0.1:9848:9848"
-      # Polaris exposes its OpenAPI here; unused by Nacos.
-      - "127.0.0.1:8090:8090"

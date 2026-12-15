@@ -56,25 +56,24 @@ func (r *recoveryRunner) Run(ctx context.Context) error {
 		if transaction.Status(snap.Status) != transaction.StatusRunning {
 			continue
 		}
-		// Every line about this saga names it from here on: the ID rides on a
-		// context minted per entry, so it never leaks into the next saga's lines.
-		sagaCtx := log.WithFields(ctx, log.String("saga", snap.ID))
-
 		steps, ok := r.Registry.Lookup(snap.Method)
 		if !ok {
 			// Recovery depends on the steps being registered at wiring time under
 			// the same method name GlobalTransactional recorded; without them the
 			// saga cannot be rebuilt.
-			log.Warn(sagaCtx, log.TagAppDef, "saga recovery: skip method with no registered steps",
+			log.Warn(ctx, log.TagAppDef, "saga recovery: skip method with no registered steps",
+				log.String("saga", snap.ID),
 				log.String("method", snap.Method))
 			continue
 		}
-		res, err := r.Coord.Recover(sagaCtx, transaction.Saga{ID: snap.ID, Method: snap.Method, Steps: steps})
+		res, err := r.Coord.Recover(ctx, transaction.Saga{ID: snap.ID, Method: snap.Method, Steps: steps})
 		if err != nil {
-			log.Error(sagaCtx, log.TagAppDef, err, "saga recovery: recovering saga failed")
+			log.Error(ctx, log.TagAppDef, err, "saga recovery: recovering saga failed",
+				log.String("saga", snap.ID))
 			continue
 		}
-		log.Info(sagaCtx, log.TagAppDef, "saga recovery: saga recovered",
+		log.Info(ctx, log.TagAppDef, "saga recovery: saga recovered",
+			log.String("saga", snap.ID),
 			log.String("status", res.Status.String()))
 	}
 	return nil

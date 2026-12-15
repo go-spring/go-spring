@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Smoke test for starter-oauth2-resource-server. Verification uses a shared HMAC secret, so
+# Smoke test for starter-http-server. Verification uses a shared HMAC secret, so
 # there is no external identity provider — the example mints its own tokens and
 # self-asserts (missing/invalid tokens are rejected, a valid token authenticates,
 # and a method-level authority check gates /admin), exiting non-zero on failure.

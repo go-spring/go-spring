@@ -71,7 +71,7 @@ func init() {
 			})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // tickCount reads ?count=, defaulting to tickDefault. Out-of-range values are

@@ -130,7 +130,7 @@ func init() {
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli
 		return &clientRef{}
-	}).As[gs.Rooter]().Caller(1)
+	}).As[gs.Rooter]()
 
 	gs.Provide(func(g *gate) StarterDubbo.RegisterFunc {
 		return func(_ string, s *server.Server) error {
@@ -144,7 +144,7 @@ func init() {
 			// by an option here.
 			return s.Register(&EchoProvider{}, nil, server.WithInterface(echoInterface))
 		}
-	}).Caller(1)
+	})
 }
 
 // EchoProvider implements the classic-Dubbo EchoService. There is no code

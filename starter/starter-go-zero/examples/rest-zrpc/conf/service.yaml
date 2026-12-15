@@ -1,0 +1,5 @@
+# Process-wide go-zero ServiceConf shared by both REST and zRPC servers.
+Name: greet
+Mode: dev
+Log:
+  Encoding: plain

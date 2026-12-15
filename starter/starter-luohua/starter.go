@@ -104,7 +104,7 @@ func apply(r gs.BeanProvider, c Config) error {
 		return err
 	}
 	if p != nil {
-		r.Provide(func() traffic.Propagator { return p }).Caller(1)
+		r.Provide(func() traffic.Propagator { return p }).Name("luohua.propagate").Caller(1)
 	}
 	if err := applyPropagate(c.Propagate); err != nil {
 		return err
@@ -139,6 +139,7 @@ func init() {
 		// i18n default performs. Without it two TokenValidator beans make the
 		// container's single-value autowire ambiguous and startup fails.
 		r.Provide(func() *LuohuaSSO { return sso }).
+			Name("luohua.identity").
 			Condition(gs.OnMissingBean[security.TokenValidator]()).
 			As[security.TokenValidator]().Caller(1)
 		return nil
@@ -161,6 +162,7 @@ func init() {
 			return err
 		}
 		r.Provide(func() *i18n.MapSource { return luohuaCatalog(c.DefaultLocale) }).
+			Name("luohua.i18n").
 			Condition(gs.OnMissingBean[i18n.MessageSource]()).
 			As[i18n.MessageSource]().Caller(1)
 		return nil
@@ -190,6 +192,7 @@ func init() {
 			return nil // whole baseline off; do not assemble the keyed bean capability
 		}
 		r.Provide(lockDefault).
+			Name("luohua.lock").
 			Condition(gs.OnMissingBean[lock.Locker]()).
 			As[lock.Locker]().Caller(1)
 		return nil

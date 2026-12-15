@@ -90,7 +90,8 @@ Filters wrap the proxy handler outermost-first in declaration order, listed unde
 | `preserveHostHeader` | keep the incoming Host instead of the upstream's |
 | `requestId([header])` | ensure an `X-Request-Id` (or a named header) is present |
 | `rateLimit(rate=..,burst=..,...)` | throttle through the resilience executor |
-| `jwt-auth(<bean>)` / `lua(<bean>)` | delegate to a bean-backed `FilterWrapper` (see below) |
+| `jwt-auth(<bean>)` | bearer authentication through the `security.TokenValidator` bean named `<bean>` (401 with an RFC 6750 challenge); a `FilterWrapper` of the same name wins |
+| `lua(<bean>)` | delegate to a bean-backed `FilterWrapper` (see below) |
 
 Register your own filter with `StarterGateway.RegisterFilter(name, factory)`.
 
@@ -146,10 +147,15 @@ The [main.go](example/main.go) program demonstrates and asserts:
 * **Graceful drain** — the gateway is a `gs.Server`, so it listens early (a port
   clash fails startup), serves only after readiness, and drains in-flight requests
   on shutdown.
-* **Bean-backed filters** — `jwt-auth(<bean>)` and `lua(<bean>)` resolve a bean
-  exported as `gateway.FilterWrapper` (a one-method `Wrap(next) handler` seam),
-  letting `starter-security-jwt` and `starter-lua-filter` plug in as filters with
-  no coupling to those modules.
+* **Bean-backed filters** — `jwt-auth(<bean>)` resolves the process's
+  `security.TokenValidator` bean by name (what `starter-oauth2-resourceserver`
+  or `starter-luohua` contribute) and the gateway wraps the bearer
+  authentication around it with the shared security primitives
+  (`ParseBearerToken` / `WithAuthentication` / `BearerChallenge`) — no starter
+  has to export a `gateway.FilterWrapper`; a `FilterWrapper` of the same name
+  wins when present. `lua(<bean>)` resolves a bean exported as
+  `gateway.FilterWrapper` (a one-method `Wrap(next) handler` seam). Both stay
+  decoupled from the modules they admit.
 
 ## Design Notes
 

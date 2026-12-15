@@ -41,14 +41,12 @@ import (
 // process that serves several Kitex services registers them all from it.
 type RegisterFunc func(name string, s server.Server) error
 
-// OptionsFunc returns the native server options the starter appends after
-// [Config.ServerOptions]. It is the second extension point: TLS listeners,
-// registries, tracers, suites and middleware are native server.Option values,
-// so they live here rather than in a starter key.
+// OptionsFunc optionally returns native server options the starter appends
+// after [Config.ServerOptions]. It is the second extension point: TLS
+// listeners, registries, tracers, suites and middleware are native
+// server.Option values, so they live here rather than in a starter key.
 //
-// The starter registers a no-op default through gs.OnMissingBean, so an
-// application that needs none contributes nothing; one that needs any provides
-// its own bean, which replaces the default.
+// When no OptionsFunc bean is registered, no extra options are passed.
 type OptionsFunc func(c Config) ([]server.Option, error)
 
 // Server adapts a Kitex server.Server to the Go-Spring server lifecycle.
@@ -59,21 +57,24 @@ type Server struct {
 	done chan struct{}
 }
 
-// newServer builds the Kitex server and hands it to the application's
+// NewServer builds the Kitex server and hands it to the application's
 // [RegisterFunc]. It applies the configured options first, then the
 // application's [OptionsFunc], then serves the services r registers.
 //
 // An unresolvable Addr, an error from the [OptionsFunc] or an error from
 // [RegisterFunc] is a construction error, so a bad address or a failing
 // registration stops startup instead of surfacing on the first call.
-func newServer(c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
+func NewServer(c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
 	opts, err := c.ServerOptions()
 	if err != nil {
 		return nil, err
 	}
-	extra, err := opt(c)
-	if err != nil {
-		return nil, errutil.Explain(err, "kitex: build server options")
+	var extra []server.Option
+	if opt != nil {
+		extra, err = opt(c)
+		if err != nil {
+			return nil, errutil.Explain(err, "kitex: build server options")
+		}
 	}
 	svr := server.NewServer(append(opts, extra...)...)
 	if err := r(c.Name, svr); err != nil {
@@ -89,16 +90,13 @@ var _ gs.Server = (*Server)(nil)
 // conflict surfaces here rather than at construction.
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
-	// The listening address rides on the context: every line this server logs
-	// about its own lifecycle carries it without repeating it.
-	ctx = log.WithFields(ctx, log.String("addr", s.addr))
 	log.Info(ctx, log.TagAppDef, "kitex server starting", log.String("addr", s.addr))
 	errCh := make(chan error, 1)
 	go func() { errCh <- s.svr.Run() }()
 	select {
 	case err := <-errCh:
 		if err != nil {
-			log.Error(ctx, log.TagAppDef, err, "kitex server failed")
+			log.Error(ctx, log.TagAppDef, err, "kitex server failed", log.String("addr", s.addr))
 			return errutil.Explain(err, "failed to serve on %s", s.addr)
 		}
 		log.Debug(ctx, log.TagAppDef, "kitex server stopped", nil)

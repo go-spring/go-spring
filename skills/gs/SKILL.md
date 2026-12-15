@@ -65,7 +65,7 @@ Plan ──确认──▶ Execute ──全绿──▶ Settle
 
 - 编码风格与架构取向(错误包装 `errutil`、IoC 启动期注入、Bean 冲突显式化、Starter 优先、子进程 IO 等):[`coding-style.zh.md`](../../layout/docs/coding-style/coding-style.zh.md)
 - 分层边界与目录划分(`job`/`mqsvr`、`api/controller` vs `api/server/<proto>/handler` 等):[`domain-rules.zh.md`](../../layout/docs/agent-rules/domain-rules.zh.md)
-- 多 module 结构(仓库根无 `go.mod`;`go build`/`test`/`gofmt` 下钻到子 module):见项目 `CLAUDE.md`
+- 多 module 结构(仓库根无 `go.mod`;`go build`/`test`/`gofmt` 下钻到子 module):见根目录 `AGENTS.md`
 
 **以下是 skill 自身的执行约定:**
 

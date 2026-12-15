@@ -82,14 +82,14 @@ func init() {
 		return func(_ string, s server.Server) error {
 			return numbers.RegisterService(s, svc)
 		}
-	}).Caller(1)
+	})
 	gs.Provide(func() StarterKitex.OptionsFunc {
 		return func(StarterKitex.Config) ([]server.Option, error) {
 			return []server.Option{
 				server.WithStreamOptions(server.WithStreamMiddleware(countingServerStreamMW)),
 			}, nil
 		}
-	}).Caller(1)
+	})
 }
 
 // NumbersServiceImpl implements the Numbers service defined in stream.thrift.

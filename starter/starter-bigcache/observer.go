@@ -144,5 +144,5 @@ func (o *otelObserver) ObserveStats(instance string, read func() Stats) (func(),
 // The package's default [Observer] bean: an application that contributes its
 // own observer takes precedence.
 func init() {
-	gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]()).Caller(1)
+	gs.Provide(NewOTelObserver).Name("bigcache.observer").Condition(gs.OnMissingBean[Observer]())
 }

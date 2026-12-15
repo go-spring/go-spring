@@ -71,6 +71,16 @@
 - **文档 sweep 与代码迁移必须同 PR 强制配对**。
 - **停机约定：连续一轮无幸存提案即视为收敛。**
 
+### 1.6 函数入参与抽象
+
+「函数入参多 = 抽象不合理」是否成立，看**入参的性质**和**函数所在的层级**，不看入参个数；没有「超过 N 个就坏」的阈值。
+
+- **判据：这个入参是不是调用方每次调用都必须替被调用方做的决定**。入参越多，说明被调用方把越多内部决策推给了外面——这才是抽象泄漏。最可靠的信号是布尔开关成对出现（`a, b bool` 四种组合往往只有三种合法），以及函数起不出名副其实的名字（只剩 `Do / Handle / Process` 可叫）。结构体字段多不属于本条：那是「描述一件事」，不是「控制一件事」。
+- **看层级下结论**：导出函数 / 导出构造函数 / 公共 API 上出现调用方需要理解内部才能正确组合的入参，是抽象问题，必须收口；私有 helper（调用点一两处、不对外）入参多是可接受的权宜，不为参数个数单独重构。
+- **四类多入参不算抽象问题**：(1) 生成代码；(2) 外部接口回调（如 antlr `ErrorListener.SyntaxError`），签名由上游定；(3) 原生 API 透传（如 `redis BLMove`、`rabbitmq Publish`），签名跟上游走，上游遗留的 flag 组合也不在此重排；(4) 装配构造函数（如各消息 starter 的 `newConsumer(ctx, name, c, d, handler, runtime, mw)`），其入参是从容器解析的协作者，不是调用方的决策。
+- **收口走三个固定动作**：配置项收口成一个结构体；一组相关协作者压成一个有名字的概念（私有 deps / opts 类型，或单一 bean）；可选依赖用 `TagArg("?")` 可空注入，而不是加参数。函数式选项 / builder 只是把多参数藏进语法，不算收口。
+- **同一签名在多个 starter 重复不是本条的目标**：各 starter 自治、不抽公共装配层是有意取舍，靠 `wiring_test` 防漂移；不要为了消重去抽公共 deps 结构体，那会让 starter 之间产生隐式耦合（2026-12-15）。
+
 ## 2. 命名约定
 
 - **包名**：全小写，简短且具描述性（`errutil`, `assert`, `gs`），不用下划线或驼峰，不与包内内容重复
@@ -83,7 +93,7 @@
 - **布尔方法名**：优先去掉 `Is` 前缀——状态形容词直接用（`Enabled()`、`Healthy()`）；
   只有去掉后剩下的词无法独立表达"是/否"、会产生歧义时才保留 `Is`（`IsLeader()`——
   `Leader()` 读起来像返回 leader 是谁；`IsZero()`）。判据：删掉 `Is`，名字还成不成立
-- **文件名**：文件名 = 职能名 + 目录已表达的实例限定符 → 去掉限定符。判据：去掉后剩不下有意义的名字（`gorm.go` 在 `starter-gorm/`、`pprof.go` 在 `starter-pprof/`、`server.go` 在 `starter-oauth2-server/`）则保留，那是「包的主文件」惯例。Go 只对 `_test`/`_GOOS`/`_GOARCH` 赋予特殊含义。**不动**：`example-*/example.go`（`example` 是「可运行样例」的种类标记，非实例限定符）、生成代码（`pb/service.pb.go`、kitex `k-echo.go`、`service.triple.go`）、`cloud/<x>/<x>.go` 这类文件匹配包名的 Go 惯例。改名要顺带更新 USAGE/DESIGN/README 里的引用
+- **文件名**：文件名 = 职能名 + 目录已表达的实例限定符 → 去掉限定符。判据：去掉后剩不下有意义的名字（`gorm.go` 在 `starter-gorm/`、`pprof.go` 在 `starter-pprof/`、`server.go` 在 `starter-oauth2-authorization-server/`）则保留，那是「包的主文件」惯例。Go 只对 `_test`/`_GOOS`/`_GOARCH` 赋予特殊含义。**不动**：`example-*/example.go`（`example` 是「可运行样例」的种类标记，非实例限定符）、生成代码（`pb/service.pb.go`、kitex `k-echo.go`、`service.triple.go`）、`cloud/<x>/<x>.go` 这类文件匹配包名的 Go 惯例。改名要顺带更新 USAGE/DESIGN/README 里的引用
 - **配置键**：`kebab-case`——小写单词以 `-` 连接（`dial-timeout`、`allowed-origins`、`ping-timeout`），键的每一级都适用；不用驼峰，不用下划线。Go 字段名 = 键的词按 PascalCase 拼起来（`PingTimeout` ↔ `ping-timeout`），只有 `value:"${...}"` 里的键带连字符。缩写折成一个小写词（`asset-base-url`）。`time.Duration` 类型的键不带单位后缀（叫 `timeout` 不叫 `timeout-ms`；单位后缀只留给数值类型的遗留键）。布尔键是状态或权限（`enabled`、`auto-save`、`allow-all-origins`、`skip-paths`），不加 `is-…`/`has-…`——与上面布尔方法名的判据相同。本规则只覆盖 `value:"${...}"` 这一个键空间。**出现在 URL 上的东西一律 `lowerCamelCase`**：source 串的 query 参数（`nacos://…?retryMs=2000`）、DSN 的参数（`?parseTime=true`）、HTTP API 的参数，不管是我们定义的还是驱动的（URL 参数是无类型字符串，那一侧带单位后缀没问题：`timeoutMs`、`retryMs`）。由外部协议或规范定死的名字（OAuth2 的 `client_id`、驱动自己的参数）保持原拼写，我们从不改拼。改键名要一并更新 README / USAGE / schema.json / example 配置（2026-12-01）。
 
 ## 3. 代码格式与组织
@@ -112,6 +122,8 @@
 - **命名能补充信息**（表达式本身看不出业务含义）
 
 单层、只用一次、函数名已自明的调用可内联，强行提取反增噪音（呼应第 0 节「读者友好」）。例如 `fmt.Sprintf(..., strings.ReplaceAll(name, "/", "_"))` 留内联；`path.Dir(filepath.ToSlash(strings.TrimPrefix(file, "./")))` 该拆。
+
+本节只管调用侧的实参写法；声明侧一个函数该声明几个入参，见 §1.6。
 
 ### 3.2 文件内代码组织
 

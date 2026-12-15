@@ -54,7 +54,7 @@ func init() {
 			})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // requestID adds a stable request identifier. A real application would

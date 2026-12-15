@@ -54,7 +54,7 @@ func freeAddr(t *testing.T) string {
 // line-echo handler and checks a real gtcp client round-trips one line.
 func TestServerEchoLine(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := newServer("test", Config{Addr: addr}, func(_ string, s *Server) error {
+	svr, err := NewServer("test", Config{Addr: addr}, func(_ string, s *Server) error {
 		s.TCP().SetHandler(func(conn *gtcp.Conn) {
 			defer conn.Close()
 			reader := bufio.NewReader(conn)

@@ -62,7 +62,7 @@ func (r Request) validate() error {
 type Service struct{ handled atomic.Int64 }
 
 func init() {
-	gs.Provide(func() *Service { return &Service{} }).Caller(1)
+	gs.Provide(func() *Service { return &Service{} })
 
 	gs.Provide(func(biz *Service) StarterKratosHTTP.RegisterFunc {
 		return func(_ string, s *StarterKratosHTTP.Server) error {
@@ -84,7 +84,7 @@ func init() {
 			})
 			return nil
 		}
-	}).Name("apiRegister").Caller(1)
+	}).Name("apiRegister")
 }
 
 func main() {

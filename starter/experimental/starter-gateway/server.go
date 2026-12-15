@@ -77,10 +77,6 @@ func (s *GatewayServer) tlsConfig() (*tls.Config, error) {
 // Run listens immediately, then serves after readiness is signaled, aligning the
 // gateway with the framework's graceful-drain orchestration.
 func (s *GatewayServer) Run(ctx context.Context, sig gs.ReadySignal) error {
-	// The listening address rides on the context: every line this server logs
-	// about its own lifecycle carries it without repeating it.
-	ctx = log.WithFields(ctx, log.String("addr", s.Cfg.Addr))
-
 	// Compile the route table now that FilterWrapper beans have been injected, so
 	// a bad initial config (unknown filter, missing wrapper bean) fails startup.
 	if err := s.tbl.warmup(); err != nil {
@@ -102,9 +98,9 @@ func (s *GatewayServer) Run(ctx context.Context, sig gs.ReadySignal) error {
 	}
 
 	<-sig.TriggerAndWait()
-	log.Info(ctx, log.TagAppDef, "gateway: serving")
+	log.Info(ctx, log.TagAppDef, "gateway: serving", log.String("addr", s.Cfg.Addr))
 	if err = s.svr.Serve(listener); err != nil && !errutil.IsServerClosed(err) {
-		log.Error(ctx, log.TagAppDef, err, "gateway: serve failed")
+		log.Error(ctx, log.TagAppDef, err, "gateway: serve failed", log.String("addr", s.Cfg.Addr))
 		return errutil.Explain(err, "gateway: failed to serve on %s", s.Cfg.Addr)
 	}
 	return nil

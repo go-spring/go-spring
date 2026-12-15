@@ -18,11 +18,14 @@ package StarterGoZeroREST
 
 import (
 	"context"
+	"sync"
 
 	"github.com/zeromicro/go-zero/core/proc"
+	"github.com/zeromicro/go-zero/core/service"
 	"github.com/zeromicro/go-zero/rest"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	StarterGoZero "go-spring.org/starter-go-zero"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -43,10 +46,10 @@ import (
 // nothing injected.
 type RegisterFunc func(name string, s *rest.Server) error
 
-// OptionsFunc contributes native rest.RunOption values to the server's
-// construction: custom 404/405 handlers, CORS, file or metrics routes and the
-// like. The starter registers a no-op default; an application bean of this type
-// replaces it.
+// OptionsFunc optionally contributes native rest.RunOption values to the
+// server's construction: custom 404/405 handlers, CORS, file or metrics routes
+// and the like. When no OptionsFunc bean is registered, no extra options are
+// passed.
 //
 // RestConf fields are not set here. They belong to the native config file
 // ([Config.ConfigFile]); this hook exists only for what go-zero expresses as a
@@ -58,27 +61,32 @@ type OptionsFunc func(c Config) ([]rest.RunOption, error)
 // implements gs.Server so Go-Spring drives startup and shutdown alongside every
 // other managed server.
 type Server struct {
-	cfg  Config
-	svr  *rest.Server
-	done chan struct{}
+	cfg      Config
+	svr      *rest.Server
+	done     chan struct{}
+	stopOnce sync.Once
 }
 
 var _ gs.Server = (*Server)(nil)
 
-// newServer builds the native server from c: the native RestConf comes from the
+// NewServer builds the native server from c: the native RestConf comes from the
 // config file (or go-zero's defaults), the application's [OptionsFunc] supplies
 // native run options, and the application's [RegisterFunc] mounts the routes.
 // A bad address, a bad config file, an error from either extension point or a
 // registration failure is a construction error, so a bad configuration stops
 // startup instead of surfacing on the first request.
-func newServer(c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
+func NewServer(c Config, shared *service.ServiceConf, opt OptionsFunc, r RegisterFunc) (*Server, error) {
 	rc, err := c.RestConf()
 	if err != nil {
 		return nil, err
 	}
-	opts, err := opt(c)
-	if err != nil {
-		return nil, errutil.Explain(err, "go-zero rest: build server options")
+	StarterGoZero.ApplyServiceConf(&rc.ServiceConf, shared)
+	var opts []rest.RunOption
+	if opt != nil {
+		opts, err = opt(c)
+		if err != nil {
+			return nil, errutil.Explain(err, "go-zero rest: build server options")
+		}
 	}
 	svr, err := rest.NewServer(rc, opts...)
 	if err != nil {
@@ -121,8 +129,10 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 // logx writer and is deliberately not called. ctx only tags the shutdown log,
 // because that phase takes no context.
 func (s *Server) Stop(ctx context.Context) error {
-	log.Info(ctx, log.TagAppDef, "go-zero rest server shutting down", log.String("addr", s.cfg.Addr))
-	proc.Shutdown()
-	close(s.done)
+	s.stopOnce.Do(func() {
+		log.Info(ctx, log.TagAppDef, "go-zero rest server shutting down", log.String("addr", s.cfg.Addr))
+		proc.Shutdown()
+		close(s.done)
+	})
 	return nil
 }

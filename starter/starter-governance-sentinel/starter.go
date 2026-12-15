@@ -48,6 +48,6 @@ func init() {
 	// PROVIDER, not its algorithm: one provider may export several algorithms,
 	// and the factory indexes them by [Provider.Algorithms], not by bean name.
 	gs.Provide(func() ratelimit.Provider { return Provider{} }).
-		Name("sentinel").Caller(1)
+		Name("sentinel")
 	log.Info(context.Background(), log.TagAppDef, "sentinel rate-limit provider available")
 }

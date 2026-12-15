@@ -21,7 +21,6 @@ import (
 	"sync"
 
 	obsattrs "go-spring.org/cloud/observability/attrs"
-	"go-spring.org/log"
 	"go.opentelemetry.io/otel/attribute"
 )
 
@@ -38,24 +37,18 @@ func setObservabilityFields(names []string) {
 	observabilityFields.Unlock()
 }
 
-// annotate attaches the configured luohua business context to ctx, as log
-// fields and as span attributes, so both signals carry it from the point the
-// headers were extracted onward.
+// annotate attaches the configured luohua business context to ctx as span
+// attributes, so spans carry it from the point the headers were extracted
+// onward. Log fields are not injected here: log lines name their fields at the
+// call site, and luohua's own handlers read the values with [carryHeader].
 //
 // It runs where the values enter the process -- at the end of the propagator's
 // Extract, which already has the carrier and has just stored each value in the
-// context. That is the one place that needs to know: everything below it, the
-// framework's own log lines and spans included, picks the context up for free.
+// context. That is the one place that needs to know: every span below it, the
+// framework's own included, picks the context up for free.
 //
-// This replaced a log.FieldsFromContext hook. The hook was a pull that ran on
-// every log line and read the same values back out of the context, which meant
-// (a) it only ever covered logs, (b) it occupied the single global hook slot,
-// so a second contributor had to compose with it by capturing and re-wrapping
-// it -- order-dependent, as the hook's own comment admitted. Pushing at the
-// boundary has neither problem, and covers spans as well.
-//
-// The field name is used verbatim as both the log key and the span attribute
-// key, so what is configured is what appears in both.
+// The field name is used verbatim as the span attribute key, so what is
+// configured is what appears on the span.
 func annotate(ctx context.Context) context.Context {
 	observabilityFields.RLock()
 	names := observabilityFields.names
@@ -64,24 +57,22 @@ func annotate(ctx context.Context) context.Context {
 		return ctx
 	}
 
-	fields := make([]log.Field, 0, len(names))
 	attrs := make([]attribute.KeyValue, 0, len(names))
 	for _, name := range names {
 		v := carryHeader(ctx, name)
 		if v == "" {
 			continue
 		}
-		fields = append(fields, log.String(name, v))
 		attrs = append(attrs, attribute.String(name, v))
 	}
-	if len(fields) == 0 {
+	if len(attrs) == 0 {
 		return ctx
 	}
-	return obsattrs.WithSpanAttributes(log.WithFields(ctx, fields...), attrs...)
+	return obsattrs.WithSpanAttributes(ctx, attrs...)
 }
 
 // applyObservability records which business context fields luohua surfaces on
-// logs and spans. An empty list leaves both to whatever else is configured.
+// spans. An empty list leaves them to whatever else is configured.
 func applyObservability(c ObservabilityConfig) error {
 	setObservabilityFields(c.Fields)
 	return nil

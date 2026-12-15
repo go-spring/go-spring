@@ -58,13 +58,17 @@ for _ in $(seq 1 90); do
     sleep 1
 done
 
-# Start each service from its own directory (each chdir's to its source dir, but
-# `go run` needs a clean cwd anyway).
+# Start each service as a built binary (each chdir's to its source dir).
 start() {
     local name=$1 dir=$2
-    ( go run "${dir}" >"${logdir}/${name}.log" 2>&1 ) &
-    pids+=($!)
-    echo "started ${name} (pid ${pids[-1]}), log ${logdir}/${name}.log"
+    # Build, then run the binary: its pid is the service's, so cleanup kills
+    # the service itself (killing a `go run` leaves its child alive, holding
+    # the management ports and failing the next run).
+    go build -o "${logdir}/${name}.bin" "${dir}" || { echo "FAIL: build ${name}"; exit 1; }
+    ( "${logdir}/${name}.bin" >"${logdir}/${name}.log" 2>&1 ) &
+    local pid=$!
+    pids+=("${pid}")
+    echo "started ${name} (pid ${pid}), log ${logdir}/${name}.log"
 }
 
 echo "== services =="
@@ -135,7 +139,7 @@ if [[ "${ok}" != "1" ]]; then
 fi
 echo "OK: order compensated (409) after charge-fail=true"
 
-if ! grep -q "released token=" "${logdir}/inventory.log"; then
+if ! grep -q "msg=released" "${logdir}/inventory.log"; then
     echo "FAIL: inventory shows no /release — compensation did not reach service B"
     cat "${logdir}/inventory.log"; exit 1
 fi

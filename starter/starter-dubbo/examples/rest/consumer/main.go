@@ -135,7 +135,7 @@ func main() {
 	// file, and the REST routing table from init above.
 	gs.Provide(func(cli *client.Client) (*GreetService, error) {
 		return NewGreetService(cli, client.WithRequestTimeout(3*time.Second))
-	}).Caller(1)
+	})
 
 	// Exporting Consumer as a gs.Runner makes its Run the one-shot check's
 	// entry point: gs calls it after every bean is wired, so the client

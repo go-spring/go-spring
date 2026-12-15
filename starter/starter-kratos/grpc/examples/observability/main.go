@@ -62,7 +62,7 @@ var (
 )
 
 func init() {
-	gs.Provide(func() *Observer { return &Observer{} }).Caller(1)
+	gs.Provide(func() *Observer { return &Observer{} })
 
 	// Middleware is installed on the native transport server inside
 	// RegisterFunc; kratos applies it to every method matching "/*".
@@ -75,7 +75,7 @@ func init() {
 			s.GRPC().RegisterService(&echoDesc, echoImpl{observer: o})
 			return nil
 		}
-	}).Name("apiRegister").Caller(1)
+	}).Name("apiRegister")
 }
 
 // Observer counts handler calls, proving the middleware chain reached the

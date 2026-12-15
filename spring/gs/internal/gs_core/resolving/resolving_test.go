@@ -17,11 +17,17 @@
 package resolving
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
+	"os"
+	"slices"
+	"strings"
 	"testing"
 
+	"go-spring.org/log"
 	"go-spring.org/spring/gs/internal/gs"
 	"go-spring.org/spring/gs/internal/gs_arg"
 	"go-spring.org/spring/gs/internal/gs_bean"
@@ -199,6 +205,25 @@ func TestResolving(t *testing.T) {
 		assert.That(t, len(r.Beans())).Equal(0)
 	})
 
+	t.Run("condition not match is logged on the bean wire tag", func(t *testing.T) {
+		var buf bytes.Buffer
+		old := log.Stdout
+		log.Stdout = &buf
+		t.Cleanup(func() { log.Stdout = old })
+
+		r := New()
+		r.Provide(&TestBean{Value: 1}).Condition(
+			gs_cond.OnProperty("test.property").HavingValue("true"),
+		)
+		err := r.Refresh(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		assert.That(t, err).Nil()
+
+		// A bean dropped by a condition never shows up as a candidate in the
+		// injecting phase; this line is the only trace of why it is missing.
+		line := findWireLine(t, buf.String(), "bean deleted", "type=*resolving.TestBean", "condition=OnProperty")
+		assert.That(t, strings.Contains(line, "_app_bean_wire")).True()
+	})
+
 	t.Run("duplicate bean", func(t *testing.T) {
 		r := New()
 		r.Provide(&TestBean{Value: 1})
@@ -329,4 +354,23 @@ func TestResolving(t *testing.T) {
 			"TestBean-2_NewChildV2",
 		})
 	})
+}
+
+// findWireLine returns the first captured log line containing every key.
+func findWireLine(t *testing.T, out string, keys ...string) string {
+	t.Helper()
+	for line := range strings.SplitSeq(out, "\n") {
+		if !slices.ContainsFunc(keys, func(k string) bool { return !strings.Contains(line, k) }) {
+			return line
+		}
+	}
+	t.Fatalf("no log line contains %v in:\n%s", keys, out)
+	return ""
+}
+
+// TestMain keeps the wiring decision trace (Info, on by default) out of the
+// test output; tests that assert on it swap log.Stdout back in.
+func TestMain(m *testing.M) {
+	log.Stdout = io.Discard
+	os.Exit(m.Run())
 }

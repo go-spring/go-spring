@@ -98,12 +98,7 @@ func (w *watchCore) registerWatch(cli consulClient, cs configSource, optional bo
 	ctx := w.ctx
 	w.mu.Unlock()
 
-	// The goroutine outlives this load, so it runs on the watch generation's
-	// context, not on the load's. It carries the same fields, which is what
-	// lets the loop's own lines name the KV path without interpolating it.
-	ctx = log.WithFields(ctx, sourceFields(cs)...)
-
-	log.Info(ctx, starterTag, "watching consul kv for changes")
+	log.Info(ctx, starterTag, "watching consul kv for changes", sourceFields(cs)...)
 
 	goutil.Go(ctx, func(ctx context.Context) {
 		defer wg.Done()
@@ -185,8 +180,9 @@ func watchLoop(ctx context.Context, cli consulClient, cs configSource, optional 
 			}
 			if failures%failLogEvery == 0 {
 				log.Warn(ctx, starterTag, "consul watch failing, changes are missed until it recovers",
-					log.Err(err),
-					log.Int("retry_ms", cs.retryMs))
+					append(sourceFields(cs),
+						log.Err(err),
+						log.Int("retry_ms", cs.retryMs))...)
 			}
 			failures++
 			if !timeutil.Sleep(ctx, time.Duration(cs.retryMs)*time.Millisecond) {
@@ -195,7 +191,7 @@ func watchLoop(ctx context.Context, cli consulClient, cs configSource, optional 
 			continue
 		}
 		if failures > 0 {
-			log.Info(ctx, starterTag, "consul watch recovered")
+			log.Info(ctx, starterTag, "consul watch recovered", sourceFields(cs)...)
 			failures = 0
 		}
 		if meta.LastIndex < lastIndex {
@@ -210,7 +206,7 @@ func watchLoop(ctx context.Context, cli consulClient, cs configSource, optional 
 		if meta.LastIndex > lastIndex {
 			lastIndex = meta.LastIndex
 			if pair == nil && !optional {
-				log.Warn(ctx, starterTag, "consul kv deleted; stale snapshot retained until the key is restored")
+				log.Warn(ctx, starterTag, "consul kv deleted; stale snapshot retained until the key is restored", sourceFields(cs)...)
 			}
 			// Stamp the trigger with the change's identity (which KV entry, which
 			// consul revision) so the refresh records logged and metered by

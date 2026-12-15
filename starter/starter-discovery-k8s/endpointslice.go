@@ -165,16 +165,6 @@ func (d *endpointSliceDiscovery) listSlices(ctx context.Context, name string) ([
 // backend. A failed refresh keeps the stale snapshot — stale addresses are
 // safer than none.
 func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
-	// The watched service's identity rides on the context for the life of this
-	// watcher: every line below carries it without repeating it. The goroutine
-	// outlives any request, so the context is minted here.
-	ctx := log.WithFields(context.Background(),
-		log.String("system", d.obs.System()),
-		log.String("center", d.obs.Center()),
-		log.String("service", name),
-		log.String("operation", "sync"),
-	)
-
 	factory := informers.NewSharedInformerFactoryWithOptions(
 		d.client,
 		d.cfg.ResyncPeriod,
@@ -201,7 +191,11 @@ func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
 	}
 	if _, err := informer.AddEventHandler(handler); err != nil {
 		d.obs.Synced(name, err)
-		log.Warn(ctx, starterTag, "discovery-k8s: informer handler registration failed; serving seed/stale snapshots",
+		log.Warn(context.Background(), starterTag, "discovery-k8s: informer handler registration failed; serving seed/stale snapshots",
+			log.String("system", d.obs.System()),
+			log.String("center", d.obs.Center()),
+			log.String("service", name),
+			log.String("operation", "sync"),
 			log.String("status", discovery.StatusOf(err)),
 			log.Err(err))
 		return
@@ -213,7 +207,11 @@ func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
 		h.stop()
 		err := errutil.Explain(nil, "discovery-k8s: cache sync for %q failed", name)
 		d.obs.Synced(name, err)
-		log.Warn(ctx, starterTag, "discovery-k8s: cache sync failed; serving seed snapshots",
+		log.Warn(context.Background(), starterTag, "discovery-k8s: cache sync failed; serving seed snapshots",
+			log.String("system", d.obs.System()),
+			log.String("center", d.obs.Center()),
+			log.String("service", name),
+			log.String("operation", "sync"),
 			log.String("status", discovery.StatusOf(err)),
 			log.Err(err))
 		return
@@ -233,7 +231,11 @@ func (d *endpointSliceDiscovery) watchInformer(name string, e *esEntry) {
 			slices, err := lister.List(labels.Everything())
 			if err != nil {
 				d.obs.Synced(name, err)
-				log.Warn(ctx, starterTag, "discovery-k8s: refresh from the informer cache failed (keeping stale snapshot)",
+				log.Warn(context.Background(), starterTag, "discovery-k8s: refresh from the informer cache failed (keeping stale snapshot)",
+					log.String("system", d.obs.System()),
+					log.String("center", d.obs.Center()),
+					log.String("service", name),
+					log.String("operation", "sync"),
 					log.String("status", discovery.StatusOf(err)),
 					log.Err(err))
 				continue

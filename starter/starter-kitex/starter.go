@@ -17,11 +17,8 @@
 package StarterKitex
 
 import (
-	"github.com/cloudwego/kitex/server"
-	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
-	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
@@ -35,32 +32,15 @@ func init() {
 		starter.Config[Config](),
 	)
 
-	// The optional native options extension point. The default adds nothing;
-	// an application that provides its own OptionsFunc bean replaces it
-	// (OnMissingBean), which is how TLS, registry, tracing and middleware ride
-	// on the native server.
-	gs.Provide(func() OptionsFunc {
-		return func(Config) ([]server.Option, error) { return nil, nil }
-	}).Condition(gs.OnMissingBean[OptionsFunc]()).Caller(1)
-
 	// One gs.Server bean under "${spring.kitex}", exported so the application
 	// never wires the server lifecycle itself. The RegisterFunc is required: a
 	// configured server without one fails at dependency resolution instead of
 	// silently serving nothing. A process with no kitex configuration registers
 	// no beans.
-	gs.Module(gs.OnProperty("spring.kitex"), func(r gs.BeanProvider, p flatten.Storage) error {
-		// The entry is bound here so its ${register-func} key can select the
-		// bean by name. The constructor binds the same prefix again for its
-		// Config argument; an empty key falls back to the single bean by type.
-		var c Config
-		if err := conf.Bind(p, &c, "${spring.kitex}"); err != nil {
-			return err
-		}
-		r.Provide(newServer,
-			gs.IndexArg(0, gs.TagArg("${spring.kitex}")),
-			gs.IndexArg(2, gs.TagArg(c.RegisterFunc)),
-		).Name("kitex").
-			As[gs.Server]()
-		return nil
-	})
+	gs.Provide(NewServer,
+		gs.IndexArg(0, gs.TagArg("${spring.kitex}")),
+		gs.IndexArg(1, gs.TagArg("?")),
+	).Condition(gs.OnProperty("spring.kitex")).
+		Name("kitex").
+		As[gs.Server]()
 }

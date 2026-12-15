@@ -55,7 +55,7 @@ func TestEchoServer_MTLS(t *testing.T) {
 			CAFile:   certPath, // the self-signed cert doubles as its own CA
 		},
 	}
-	svr, err := newServer("mtls", cfg, func(_ string, s *Server) error {
+	svr, err := NewServer("mtls", cfg, func(_ string, s *Server) error {
 		s.Echo().GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, "pong") })
 		return nil
 	})

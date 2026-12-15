@@ -881,10 +881,43 @@ Dynamic refresh guarantees **atomic commit**: either all configuration updates s
 To guarantee this property, the framework **pre-validates all configuration** before refreshing. If validation fails, the entire refresh is canceled
 and the configuration currently in use is not affected.
 
+The type argument of `Dync[T]` can also be a **struct**, so a group of related settings is
+bound and refreshed as a whole instead of field by field. Inner fields use keys relative to the prefix:
+
+```go
+type PoolConfig struct {
+	MaxIdle     int           `value:"${max-idle:=8}"`
+	MaxConnAge  time.Duration `value:"${max-conn-age:=30s}"`
+}
+
+type Pool struct {
+	Cfg gs.Dync[PoolConfig] `value:"${pool}"` // binds the whole pool.* subtree
+}
+```
+
+A single `Value()` call returns one atomically committed snapshot, so two fields can never
+come from different versions of the configuration.
+
+### Example: A connection pool that follows dynamic configuration
+
 It is worth noting that for resources such as connection pools that need dynamic refresh, we do not need a special mechanism to satisfy their requirements.
 Resources generally have a lifetime and do not instantly switch to new resources;
 instead, you need to control a smooth transition at the business layer (for example, gradually reclaiming old connections).
 Therefore, the framework only needs to provide the core semantics of **dynamically refreshed values**. When new connections are created, the latest configuration is naturally applied.
 
-In addition, we recommend using a **version number mechanism** at the business layer to avoid unnecessary refreshes.
-This way, real resource reloading is triggered only when the version changes.
+The recommended way is to **stamp every connection with the config snapshot it was dialed with**, then run two checks on get and put:
+
+```go
+// Expired: the connection is older than the maximum age.
+// Stale:   the snapshot on the connection differs from the current config.
+func (p *Pool) stale(c *Conn, cfg PoolConfig) bool {
+	return time.Since(c.Born) >= cfg.MaxConnAge || c.Cfg != cfg
+}
+```
+
+No `OnChanged` listener and no background goroutine are needed: a config refresh merely changes what the next `Get`/`Put` decides.
+Checked-out connections keep serving with the config they were born with and are closed on return, so old connections drain within one `MaxConnAge`.
+Keep `PoolConfig` comparable (no slices or maps) and `!=` is the "version number" all by itself; there is no separate version field to maintain.
+
+See the [starter-config-file example](https://github.com/go-spring/spring-boot/tree/main/starter/starter-config-file/example) for a runnable version;
+the config-center starters (Nacos, Consul, Etcd, Apollo, Vault, K8s) carry the same example.

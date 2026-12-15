@@ -15,14 +15,16 @@
  */
 
 // This example demonstrates the Nacos remote configuration provider and the
-// version -> bean hot-reload link:
+// data id -> bean hot-reload link, using a connection pool as the consumer:
 //
 //  1. app.properties imports config from Nacos via
-//     spring.config.import=optional:nacos:.../gs-config-demo?...
-//  2. A bean binds demo.message to a gs.Dync[string] field.
-//  3. The example publishes a new value to Nacos; the provider's change
-//     listener triggers a property refresh, and the bound field updates
-//     without a restart.
+//     spring.config.import=optional:nacos:127.0.0.1:8848/gs-config-demo?group=DEFAULT_GROUP&format=properties
+//  2. A connection pool binds the whole pool.* subtree to a single
+//     gs.Dync[PoolConfig] field (see pool.go).
+//  3. The example publishes a new config to the data id; the provider's
+//     change listener triggers a property refresh, and the pool's bound field
+//     updates without a restart. Connections that exceed pool.max-conn-age or
+//     were dialed under an older config are retired.
 package main
 
 import (
@@ -49,13 +51,8 @@ const (
 	nacosAddr = "127.0.0.1:8848"
 )
 
-// Demo binds a dynamic configuration field sourced from the imported Nacos
-// data id. It is registered as a root object so the container creates it
-// eagerly.
-type Demo struct {
-	Message gs.Dync[string] `value:"${demo.message:=none}"`
-}
-
+// Pool is the bean under test. It is registered as a root object so the
+// container creates it eagerly and binds its gs.Dync[PoolConfig] field.
 func main() {
 	// Publish through the SDK's gRPC path so the example works on Nacos 2.x
 	// and 3.x alike; 3.2+ removed the v1 HTTP config API.
@@ -69,55 +66,27 @@ func main() {
 	}
 	defer func() { _ = cli.Close() }()
 
-	demoBean := gs.Provide(&Demo{}).As[gs.Rooter]()
-	demo := demoBean.Interface().(*Demo)
+	poolBean := gs.Provide(&Pool{}).As[gs.Rooter]()
+	pool := poolBean.Interface().(*Pool)
 	// Print on every change so a manual run (-manual) can watch the hot-reload
 	// happen; the self-test reads the field directly.
-	demo.Message.OnChanged(func(newVal, oldVal string) {
-		if newVal != oldVal {
-			fmt.Printf("demo.message: %q -> %q\n", oldVal, newVal)
-		}
+	pool.Cfg.OnChanged(func(newVal, oldVal PoolConfig) {
+		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
 
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)
-		runTest(demo, cli)
+		runPoolTest(pool, func(cfg PoolConfig) error { return publish(cli, cfg) })
 	}, "Follow the README commands in another terminal.")
 }
 
-func runTest(d *Demo, cli *StarterNacos.ConfigClient) {
-	ctx := context.Background()
-
-	// Publish a new value for the imported data id through the SDK (gRPC).
-	want := "hello-" + time.Now().Format("150405")
-	if err := publish(cli, want); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "publish config failed")
-		os.Exit(1)
-	}
-
-	// The provider's change listener triggers a property refresh, which
-	// re-fetches the config and updates the bound gs.Dync field. Poll until
-	// the new value is visible or time out.
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		if got := d.Message.Value(); got == want {
-			fmt.Println("hot-reload observed:", got)
-			return
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	err := errutil.Explain(nil, "message=%q want=%q", d.Message.Value(), want)
-	log.Error(ctx, log.TagAppDef, err, "hot-reload timeout")
-	os.Exit(1)
-}
-
-// publish writes demo.message=<value> to the Nacos data id through the SDK's
+// publish writes the pool.* properties to the Nacos data id through the SDK's
 // gRPC publish path (POST /nacos/v1/cs/configs is gone in Nacos 3.2+).
-func publish(cli *StarterNacos.ConfigClient, value string) error {
+func publish(cli *StarterNacos.ConfigClient, cfg PoolConfig) error {
 	ok, err := cli.PublishConfig(context.Background(), vo.ConfigParam{
 		DataId:  dataID,
 		Group:   group,
-		Content: "demo.message=" + value,
+		Content: poolProperties(cfg),
 	})
 	if err != nil {
 		return err

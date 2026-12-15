@@ -52,20 +52,18 @@ func init() {
 	// registers no beans.
 	gs.Module(gs.OnProperty("spring.dubbo"), func(r gs.BeanProvider, p flatten.Storage) error {
 
-		// Unnamed on purpose: it is injected by type only, and a name would
-		// add an identifier nothing in the process references.
-		r.Provide(newInstanceBundle, gs.TagArg("${spring.dubbo.global}"))
+		r.Provide(newInstanceBundle, gs.TagArg("${spring.dubbo.global}")).Name("dubbo.bundle")
 
 		// The native instance is the public bean consumers inject. Client-side
 		// code derives clients from it with ins.NewClient, which clones the
 		// live InstanceOptions internally, so the client side never needs the
 		// bundle and never sees opts.
-		r.Provide(func(b *instanceBundle) *dubbo.Instance { return b.ins })
+		r.Provide(func(b *instanceBundle) *dubbo.Instance { return b.ins }).Name("dubbo.instance")
 
 		// One client built on the same instance, so the file's registries and
 		// consumer defaults apply. Construction does not connect: a process
 		// that never dials a typed stub never builds this bean either.
-		r.Provide(newClient)
+		r.Provide(newClient).Name("dubbo.client")
 
 		// The `:=` default makes an absent table legal: a consumer-only process
 		// has no server entries and registers no server beans, instead of

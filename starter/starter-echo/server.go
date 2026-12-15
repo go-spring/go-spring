@@ -70,7 +70,7 @@ type Server struct {
 
 var _ gs.Server = (*Server)(nil)
 
-// newServer builds the standard assembly from c — a bare engine, an http.Server
+// NewServer builds the standard assembly from c — a bare engine, an http.Server
 // configured key by key from Config, and a server-side TLS config when
 // requested — hands it to the application's [RegisterFunc], and returns it
 // ready to serve.
@@ -78,7 +78,7 @@ var _ gs.Server = (*Server)(nil)
 // A misconfigured TLS block or an error from [RegisterFunc] is a construction
 // error, so a bad configuration or a failing registration stops startup instead
 // of surfacing on the first request.
-func newServer(name string, c Config, r RegisterFunc) (*Server, error) {
+func NewServer(name string, c Config, r RegisterFunc) (*Server, error) {
 	e := echo.New()
 	e.HideBanner = true
 	var tlsConf *tls.Config

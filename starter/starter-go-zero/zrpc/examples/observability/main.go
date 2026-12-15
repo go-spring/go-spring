@@ -72,7 +72,7 @@ func init() {
 			}
 			return nil, nil
 		}
-	}).Caller(1)
+	})
 
 	// The RegisterFunc registers the stateless service.
 	gs.Provide(func() StarterGoZeroZRPC.RegisterFunc {
@@ -80,7 +80,7 @@ func init() {
 			s.RegisterService(&greeterServiceDesc, &greetingService{})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // The example declares its service by hand instead of generating it with

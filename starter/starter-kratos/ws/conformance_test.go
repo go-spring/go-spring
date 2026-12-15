@@ -99,9 +99,9 @@ func TestMultipleEntriesServe(t *testing.T) {
 	// kratos-transport registers its upgrade handler on the process-global
 	// default mux, so two WebSocket servers in one process must use distinct
 	// paths even when they listen on different addresses.
-	api, err := newServer("api", Config{Addr: apiAddr, Path: "/api"}, noopOptions, tagRegister("api"))
+	api, err := NewServer("api", Config{Addr: apiAddr, Path: "/api"}, noopOptions, tagRegister("api"))
 	assert.That(t, err).Nil()
-	admin, err := newServer("admin", Config{Addr: adminAddr, Path: "/admin"}, noopOptions, tagRegister("admin"))
+	admin, err := NewServer("admin", Config{Addr: adminAddr, Path: "/admin"}, noopOptions, tagRegister("admin"))
 	assert.That(t, err).Nil()
 
 	stop := startAll(t, api, admin)

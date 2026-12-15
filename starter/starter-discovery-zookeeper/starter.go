@@ -88,7 +88,7 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(name)),
 			).Name(name).
 				As[discovery.Discovery]().As[discovery.Registry]().
-				Destroy((*zkBackend).Close).Caller(1)
+				Destroy((*zkBackend).Close)
 
 			// Contribute a health indicator for this ensemble unless the user
 			// disabled it (health=false), injecting the backend registered

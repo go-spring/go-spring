@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "jwt": {
+      "description": "spring.security.oauth2.resourceserver.jwt",
+      "properties": {
+        "algorithm": {
+          "default": "",
+          "description": "Algorithm, when set, pins the single accepted signing algorithm (e.g. \"RS256\", \"HS256\", \"ES256\"). Empty accepts any algorithm compatible with the configured key source (never HMAC for an asymmetric source), which prevents algorithm-confusion downgrades.",
+          "type": "string"
+        },
+        "audiences": {
+          "description": "Audiences, when non-empty, is the set of acceptable \"aud\" values; a token is accepted if it carries at least one of them. Empty disables audience checking.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "issuer": {
+          "default": "",
+          "description": "Issuer, when set, overrides the expected \"iss\" claim (defaulting to IssuerURI for the issuer-uri source). Empty disables issuer checking for the other key sources.",
+          "type": "string"
+        },
+        "issuer-uri": {
+          "default": "",
+          "description": "IssuerURI is the OAuth2/OpenID Connect issuer identifier (e.g. \"https://auth.example.com\"). At startup the starter fetches its discovery document (/.well-known/openid-configuration, falling back to the RFC 8414 /.well-known/oauth-authorization-server) and reads jwks_uri, so no manual JWKS URL is needed. When set, it is also the expected \"iss\" claim unless Issuer overrides it.",
+          "type": "string"
+        },
+        "jwk-set-uri": {
+          "default": "",
+          "description": "JWKSetURI is a remote JWKS (JSON Web Key Set) endpoint, for issuers that publish their keys without a discovery document. Each token's \"kid\" header selects the key.",
+          "type": "string"
+        },
+        "jwks-refresh": {
+          "default": "15m",
+          "description": "JWKSRefresh bounds how long a fetched JWKS is cached before it is fetched again; a token whose \"kid\" unknown to the cache also triggers a reload (at most once per second), which absorbs key rotation without a restart.",
+          "type": "string"
+        },
+        "jwks-timeout": {
+          "default": "10s",
+          "description": "JWKSTimeout bounds each discovery/JWKS HTTP fetch.",
+          "type": "string"
+        },
+        "leeway": {
+          "default": "0",
+          "description": "Leeway is the clock-skew tolerance applied to exp/nbf/iat validation.",
+          "type": "string"
+        },
+        "public-key": {
+          "default": "",
+          "description": "PublicKey is an inline PEM-encoded RSA or ECDSA public key for RS*/ES*/PS* verification; the static-provisioning alternative to a remote key set.",
+          "type": "string"
+        },
+        "public-key-file": {
+          "default": "",
+          "description": "PublicKeyFile is the path to a PEM-encoded public key file.",
+          "type": "string"
+        },
+        "roles-claim": {
+          "default": "roles",
+          "description": "RolesClaim is the claim carrying granted roles; its value may be a space-delimited string or a JSON array. Default \"roles\".",
+          "type": "string"
+        },
+        "scope-claim": {
+          "default": "scope",
+          "description": "ScopeClaim is the claim carrying granted scopes; its value may be a space-delimited string (OAuth2) or a JSON array. Default \"scope\".",
+          "type": "string"
+        },
+        "secret": {
+          "default": "",
+          "description": "Secret is the shared HMAC secret for HS256/HS384/HS512 verification.",
+          "type": "string"
+        },
+        "tls": {
+          "description": "TLS configures the certificate surface for the discovery/JWKS fetches: a CA bundle (tls.ca-file) for a private issuer, the expected peer name (tls.server-name) and an insecure escape hatch. Off by default.",
+          "properties": {
+            "ca-file": {
+              "default": "",
+              "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+              "type": "string"
+            },
+            "cert-file": {
+              "default": "",
+              "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
+              "type": "string"
+            },
+            "enabled": {
+              "default": false,
+              "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+              "type": "boolean"
+            },
+            "insecure-skip-verify": {
+              "default": false,
+              "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
+              "type": "boolean"
+            },
+            "key-file": {
+              "default": "",
+              "type": "string"
+            },
+            "server-name": {
+              "default": "",
+              "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "opaque-token": {
+      "description": "spring.security.oauth2.resourceserver.opaque-token",
+      "properties": {
+        "audiences": {
+          "description": "Audiences, when non-empty, is the set of acceptable \"aud\" values in the introspection response; a token is accepted if it carries at least one of them. Empty disables audience checking.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "cache-ttl": {
+          "default": "0",
+          "description": "CacheTTL bounds how long a positive introspection is reused for the same token before the endpoint is asked again. 0 (the default) asks on every request — the safe choice: a revoked token is refused as soon as the authorization server says so. Set it (well under the access-token TTL) to trade that freshness for fewer round trips. Negative answers are never cached.",
+          "type": "string"
+        },
+        "client-auth-method": {
+          "default": "basic",
+          "description": "ClientAuthMethod selects how the client authenticates there: \"basic\" (HTTP Basic, the default when a secret is set), \"post\" (credentials in the request body), or \"none\" (client_id only). Without a secret it is always \"none\".",
+          "type": "string"
+        },
+        "client-id": {
+          "description": "ClientID identifies this resource server to the introspection endpoint.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "client-secret": {
+          "default": "",
+          "description": "ClientSecret authenticates this resource server at the introspection endpoint. Empty sends the client_id in the request body only.",
+          "type": "string"
+        },
+        "introspection-uri": {
+          "description": "IntrospectionURI is the authorization server's RFC 7662 introspection endpoint.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "roles-claim": {
+          "default": "roles",
+          "description": "RolesClaim is the member carrying granted roles; its value may be a space-delimited string or a JSON array. Default \"roles\".",
+          "type": "string"
+        },
+        "scope-claim": {
+          "default": "scope",
+          "description": "ScopeClaim is the member carrying granted scopes; its value may be a space-delimited string or a JSON array. Default \"scope\".",
+          "type": "string"
+        },
+        "subject-claim": {
+          "default": "sub",
+          "description": "SubjectClaim is the introspection member carrying the subject. Default \"sub\".",
+          "type": "string"
+        },
+        "timeout": {
+          "default": "3s",
+          "description": "Timeout bounds each introspection round trip. It is on the request path, so keep it small.",
+          "type": "string"
+        },
+        "tls": {
+          "description": "TLS configures the certificate surface for calls to the introspection endpoint: a CA bundle (tls.ca-file) for a private issuer, the expected peer name (tls.server-name) and an insecure escape hatch. Off by default.",
+          "properties": {
+            "ca-file": {
+              "default": "",
+              "description": "CAFile is a PEM bundle of root CAs used to verify the peer certificate. When empty the host's default root set is used.",
+              "type": "string"
+            },
+            "cert-file": {
+              "default": "",
+              "description": "CertFile and KeyFile are the PEM key pair this side presents. Leave both empty when no client/peer certificate is required.",
+              "type": "string"
+            },
+            "enabled": {
+              "default": false,
+              "description": "Enabled turns TLS on. It defaults to false so a starter never negotiates TLS unless the operator asks for it.",
+              "type": "boolean"
+            },
+            "insecure-skip-verify": {
+              "default": false,
+              "description": "InsecureSkipVerify disables peer certificate verification. Intended for local testing only - never enable it in production.",
+              "type": "boolean"
+            },
+            "key-file": {
+              "default": "",
+              "type": "string"
+            },
+            "server-name": {
+              "default": "",
+              "description": "ServerName overrides the name checked against the peer certificate, useful when dialing by IP or through a service-discovery label.",
+              "type": "string"
+            }
+          },
+          "type": "object"
+        }
+      },
+      "required": [
+        "introspection-uri",
+        "client-id"
+      ],
+      "type": "object"
+    }
+  },
+  "title": "spring.security.oauth2.resourceserver",
+  "type": "object"
+}

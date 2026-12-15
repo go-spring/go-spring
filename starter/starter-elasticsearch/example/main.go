@@ -49,7 +49,7 @@ func init() {
 	// key. It sits beside the bundled DefaultDriver rather than replacing it.
 	gs.Provide(func() StarterElasticsearch.Driver {
 		return AnotherESDriver{}
-	}).Name("another").Caller(1)
+	}).Name("another")
 }
 
 type AnotherESDriver struct {

@@ -128,7 +128,7 @@ func init() {
 			mountRouters(s.Engine(), greet.Routers(&greetService{}, newRequestContext))
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 func main() {

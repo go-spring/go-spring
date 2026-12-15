@@ -57,30 +57,23 @@ func (c *fileWatchCtrl) Load(ctx context.Context, optional bool, source string) 
 		return nil, errutil.Explain(nil, "file-watch: missing path")
 	}
 
-	// The source's identity rides on the context from here on: every event this
-	// load and its helpers print carries it without repeating it at each call
-	// site.
-	ctx = log.WithFields(ctx,
-		log.String("dir", path),
-	)
-
 	log.Debug(ctx, starterTag, "loading file-watch config", func() []log.Field {
-		return []log.Field{}
+		return []log.Field{log.String("dir", path)}
 	})
 
 	info, err := os.Stat(path)
 	if err != nil {
 		if os.IsNotExist(err) && optional {
-			log.Warn(ctx, starterTag, "skip optional config path not found")
+			log.Warn(ctx, starterTag, "skip optional config path not found", log.String("dir", path))
 			return nil, nil
 		}
-		log.Error(ctx, starterTag, err, "stat failed")
+		log.Error(ctx, starterTag, err, "stat failed", log.String("dir", path))
 		return nil, errutil.Explain(err, "file-watch: stat %s failed", path)
 	}
 
 	if info.IsDir() {
 		err := errutil.Explain(nil, "file-watch expects a single file, got directory %s (a directory of scalar key files belongs to the configtree provider)", path)
-		log.Error(ctx, starterTag, err, "file-watch expects a single file, got a directory")
+		log.Error(ctx, starterTag, err, "file-watch expects a single file, got a directory", log.String("dir", path))
 		return nil, err
 	}
 
@@ -105,6 +98,6 @@ func loadFromFile(ctx context.Context, path string) (map[string]string, error) {
 		return nil, errutil.Explain(err, "file-watch: read %s failed", path)
 	}
 	m := flatten.Flatten(parsed)
-	log.Info(ctx, starterTag, "load file-watch config success")
+	log.Info(ctx, starterTag, "load file-watch config success", log.String("dir", path))
 	return m, nil
 }

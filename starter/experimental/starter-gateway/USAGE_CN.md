@@ -250,7 +250,7 @@ bean 型 token(从注入的 `Wrappers` map 解析,不走注册表):
 
 | Token | 行为 |
 |-------|------|
-| `jwt-auth(beanName)` | 调用以 `gateway.FilterWrapper` 导出的 `beanName.Wrap`(如 starter-security-jwt 的 Authenticator)。恰好一个非空参数。未知 bean 名 → 编译错误并提示导出 bean(compile.go:283)。 |
+| `jwt-auth(beanName)` | 同名 `FilterWrapper` bean 优先(调其 `Wrap`);否则按名查 `security.TokenValidator` bean,由网关包上必选的 Bearer 认证(缺失 → 401 裸 challenge;被拒 → 401 `invalid_token`;已验证身份挂到网关侧 context)。恰好一个非空参数。未知名字 → 编译错误并列出两种可接受形态。 |
 | `lua(beanName)` | 同一接缝,接 starter-lua-filter 的 Filter。 |
 
 扩展点:
@@ -360,7 +360,7 @@ for i in $(seq 1 100); do curl -s -o /dev/null -w '%{http_code}\n' -X POST :9440
 | 永远 404 | 没有路由断言能匹配(path 拼写错、methods/host/headers 断言拒绝) | 记住按 priority→id 顺序取首个匹配;id 靠后的更具体路由赢不了靠前的重叠路由——配 `priority` 可覆盖。 |
 | `unknown resilience policy` | `resilience.policy` 指向的名字不在 `spring.gateway.resilience` 下 | 把名字加为(无值的)key;策略值来自治理规则文档(`spring.governance.*`)、服务标签 `gateway:<name>`。 |
 | 遗留 `resilience.<name>.max-retries` 等不生效 | 设计如此——value 是空结构体;绑定器忽略子 key(route.go:121-128) | 把策略迁到治理中心,服务标签 `gateway:<name>`。 |
-| `no FilterWrapper bean named …` | `jwt-auth(x)`/`lua(x)` 引用的 bean 未以 `gateway.FilterWrapper` 导出 | 用 `.As[gateway.FilterWrapper]()` 导出(bean 注入发生在 warmup 之前)。 |
+| `no FilterWrapper bean named …`(`lua`)/ `no bean named … for jwt-auth` | 引用的名字既不是导出为 `gateway.FilterWrapper` 的 bean,也不是 `security.TokenValidator` bean | `lua`:用 `.As[gateway.FilterWrapper]()` 导出;`jwt-auth`:写某个 validator 的条目名(bean 注入发生在 warmup 之前)。 |
 | `lb:// upstream requires in-process discovery … mesh mode` | 进程处于 mesh 模式时的 lb 路由 | 改用 `http(s)://host:port` upstream 指向服务的稳定地址；发现+LB 归 sidecar (proxy.go:101)。 |
 | 莫名 429 / 限流不跨实例 | `rateLimit` key 默认按路由 id,内存计数器存储按副本计数 | 按客户端用 `key=ip`;跨实例预算需起一个贡献共享计数器存储的 starter(`starter-ratelimit-redis`)。 |
 | 上游收到错误 path/Host | stripPrefix 段数不对;Host 默认被改写 | 调 `stripPrefix(n)`;加 `preserveHostHeader()` 或 `rewriteHost(h)`。 |

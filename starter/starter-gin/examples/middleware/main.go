@@ -67,7 +67,7 @@ func init() {
 			api.OPTIONS("/*path", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // recovery turns a panic in a later handler into a 500 JSON response instead

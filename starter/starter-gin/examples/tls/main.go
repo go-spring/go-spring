@@ -55,7 +55,7 @@ func init() {
 			s.Engine().GET("/ping", func(c *gin.Context) { c.String(http.StatusOK, "pong") })
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 func main() {

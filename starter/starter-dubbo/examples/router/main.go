@@ -79,12 +79,12 @@ func init() {
 		return func(_ string, s *server.Server) error {
 			return s.Register(&EchoProvider{}, nil, server.WithInterface(interfaceName))
 		}
-	}).Caller(1)
+	})
 
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli
 		return &clientRef{}
-	}).As[gs.Rooter]().Caller(1)
+	}).As[gs.Rooter]()
 }
 
 // EchoProvider implements the classic-Dubbo interface. There is no code

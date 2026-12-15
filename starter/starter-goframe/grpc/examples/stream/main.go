@@ -49,7 +49,7 @@ func init() {
 			stream.RegisterNumbersServer(s.GRPC(), &numbersService{})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // numbersService implements the Numbers service defined in idl/stream.proto.

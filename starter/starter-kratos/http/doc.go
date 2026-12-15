@@ -57,17 +57,17 @@
 //
 // # Native app options
 //
-// [OptionsFunc] contributes native kratos.Option values to the kratos.App:
-// registries (kratos.Registrar), metadata, start/stop hooks and the like. The
-// starter registers a no-op default; an application bean of the same type
-// replaces it (OnMissingBean). An error stops construction.
+// [OptionsFunc] optionally contributes native kratos.Option values to the
+// kratos.App: registries (kratos.Registrar), metadata, start/stop hooks and
+// the like. When no OptionsFunc bean is registered, no extra options are
+// passed. An error stops construction.
 //
 // Middleware is not an app option in kratos; it belongs on the transport
 // server inside [RegisterFunc].
 //
 // # Lifecycle
 //
-// newServer builds the native transport, the kratos.App and the options, then
+// NewServer builds the native transport, the kratos.App and the options, then
 // hands the live server to [RegisterFunc]. An OptionsFunc error or a
 // registration error fails construction. Run starts app.Run after the readiness
 // signal; kratos binds the listener there, so a port conflict surfaces at Run.

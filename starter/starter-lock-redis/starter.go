@@ -77,8 +77,7 @@ func init() {
 			).
 				Name(name).
 				As[lock.Locker]().
-				Destroy((*lock.ObservedLocker).Close).
-				Caller(1)
+				Destroy((*lock.ObservedLocker).Close)
 		}
 		return nil
 	})

@@ -91,5 +91,5 @@ func init() {
 	// names nothing else — with both present, an empty key is an ambiguity error.
 	gs.Provide(func() StarterBigCache.Driver {
 		return HookingBigCacheDriver{}
-	}).Name("hook").Caller(1)
+	}).Name("hook")
 }

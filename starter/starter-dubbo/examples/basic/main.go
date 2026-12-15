@@ -82,7 +82,7 @@ func init() {
 	gs.Provide(func(cli *client.Client, ins *dubbo.Instance) *clientRef {
 		smokeClient, smokeInstance = cli, ins
 		return &clientRef{}
-	}).As[gs.Rooter]().Caller(1)
+	}).As[gs.Rooter]()
 
 	// The service registration extension point. One process has one
 	// RegisterFunc; name is the server entry's name, so several servers can
@@ -94,7 +94,7 @@ func init() {
 			return greet.RegisterGreetServiceHandler(s,
 				&GreetProvider{word: w.Word, instance: name}, server.WithGroup(name))
 		}
-	}).Caller(1)
+	})
 }
 
 // GreetingWord is the bean injected into the RegisterFunc.

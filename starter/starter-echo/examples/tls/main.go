@@ -61,7 +61,7 @@ func init() {
 			s.Echo().GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, "pong") })
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 func main() {

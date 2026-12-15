@@ -65,7 +65,7 @@ func init() {
 			s.Hertz().GET(greetRoute, instrument(greetRoute, greet))
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // instrument wraps a hertz handler with a server span and a request duration

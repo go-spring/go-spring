@@ -37,7 +37,7 @@ func init() {
 	// starter.Component declaration is listed with no per-component wiring.
 	gs.Provide(func() *endpoint.Endpoint {
 		return &endpoint.Endpoint{Pattern: "GET /components", Handler: components.NewHandler()}
-	}).Condition(gs.And(
+	}).Name("actuator.components").Condition(gs.And(
 		gs.OnProperty("spring.actuator.enabled").HavingValue("true").MatchIfMissing(),
 		gs.OnProperty("spring.actuator.addr"),
 	))
@@ -47,7 +47,7 @@ func init() {
 	// answers an empty list.
 	gs.Provide(func(reporters []source.Reporter) *endpoint.Endpoint {
 		return &endpoint.Endpoint{Pattern: "GET /governance", Handler: governance.NewHandler(reporters)}
-	}, gs.TagArg("?")).Condition(gs.And(
+	}, gs.TagArg("?")).Name("actuator.governance").Condition(gs.And(
 		gs.OnProperty("spring.actuator.enabled").HavingValue("true").MatchIfMissing(),
 		gs.OnProperty("spring.actuator.addr"),
 	))
@@ -62,6 +62,7 @@ func init() {
 		gs.IndexArg(1, gs.TagArg("?")),
 		gs.IndexArg(2, gs.TagArg("?")),
 	).
+		Name("actuator").
 		Condition(gs.And(
 			gs.OnProperty("spring.actuator.enabled").HavingValue("true").MatchIfMissing(),
 			gs.OnProperty("spring.actuator.addr"),

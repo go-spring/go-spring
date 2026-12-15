@@ -83,7 +83,7 @@ func init() {
 			})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // jsonErrorHandler is the application's recovery surface: a panic recovered by

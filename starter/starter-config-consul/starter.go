@@ -174,7 +174,12 @@ func (c *consulCtrl) clientFor(ctx context.Context, cs configSource) (consulClie
 	if err != nil {
 		return nil, errutil.Explain(err, "create consul client for %s failed", cs.address)
 	}
-	log.Info(ctx, starterTag, "create consul client success")
+	log.Info(ctx, starterTag, "create consul client success",
+		log.String("address", cs.address),
+		log.String("kv_path", cs.kvPath),
+		log.String("format", cs.format),
+		log.String("datacenter", cs.datacenter),
+	)
 	c.clients[key] = raw
 	return raw, nil
 }
@@ -191,21 +196,23 @@ func (c *consulCtrl) Load(ctx context.Context, optional bool, source string) (ma
 		return nil, err
 	}
 
-	// The source's identity rides on the context from here on: every event this
-	// load and its helpers print carries it without repeating it at each call
-	// site.
-	ctx = log.WithFields(ctx,
-		log.String("address", cs.address),
-		log.String("kv_path", cs.kvPath),
-		log.String("format", cs.format),
-		log.String("datacenter", cs.datacenter),
-	)
-
-	log.Debug(ctx, starterTag, "loading consul config", nil)
+	log.Debug(ctx, starterTag, "loading consul config", func() []log.Field {
+		return []log.Field{
+			log.String("address", cs.address),
+			log.String("kv_path", cs.kvPath),
+			log.String("format", cs.format),
+			log.String("datacenter", cs.datacenter),
+		}
+	})
 
 	cli, err := c.clientFor(ctx, cs)
 	if err != nil {
-		log.Error(ctx, starterTag, err, "create consul client failed")
+		log.Error(ctx, starterTag, err, "create consul client failed",
+			log.String("address", cs.address),
+			log.String("kv_path", cs.kvPath),
+			log.String("format", cs.format),
+			log.String("datacenter", cs.datacenter),
+		)
 		return nil, err
 	}
 
@@ -235,37 +242,69 @@ func loadFromClient(ctx context.Context, cli consulClient, cs configSource, opti
 	if err != nil {
 		if optional {
 			log.Warn(ctx, starterTag, "skip optional config get kv failed",
+				log.String("address", cs.address),
+				log.String("kv_path", cs.kvPath),
+				log.String("format", cs.format),
+				log.String("datacenter", cs.datacenter),
 				log.Err(err))
 			return nil, since, nil
 		}
-		log.Error(ctx, starterTag, err, "get consul kv failed")
+		log.Error(ctx, starterTag, err, "get consul kv failed",
+			log.String("address", cs.address),
+			log.String("kv_path", cs.kvPath),
+			log.String("format", cs.format),
+			log.String("datacenter", cs.datacenter))
 		return nil, since, errutil.Explain(err, "get consul kv %s failed", cs.kvPath)
 	}
 	if pair == nil {
 		if optional {
-			log.Warn(ctx, starterTag, "skip optional config kv not found")
+			log.Warn(ctx, starterTag, "skip optional config kv not found",
+				log.String("address", cs.address),
+				log.String("kv_path", cs.kvPath),
+				log.String("format", cs.format),
+				log.String("datacenter", cs.datacenter))
 			return nil, since, nil
 		}
 		err := errutil.Explain(nil, "consul kv %s not found", cs.kvPath)
-		log.Error(ctx, starterTag, err, "consul kv not found")
+		log.Error(ctx, starterTag, err, "consul kv not found",
+			log.String("address", cs.address),
+			log.String("kv_path", cs.kvPath),
+			log.String("format", cs.format),
+			log.String("datacenter", cs.datacenter))
 		return nil, since, err
 	}
 	if len(pair.Value) == 0 {
 		if optional {
-			log.Warn(ctx, starterTag, "skip optional config kv is empty")
+			log.Warn(ctx, starterTag, "skip optional config kv is empty",
+				log.String("address", cs.address),
+				log.String("kv_path", cs.kvPath),
+				log.String("format", cs.format),
+				log.String("datacenter", cs.datacenter))
 			return nil, since, nil
 		}
 		err := errutil.Explain(nil, "consul kv %s is empty", cs.kvPath)
-		log.Error(ctx, starterTag, err, "consul kv is empty")
+		log.Error(ctx, starterTag, err, "consul kv is empty",
+			log.String("address", cs.address),
+			log.String("kv_path", cs.kvPath),
+			log.String("format", cs.format),
+			log.String("datacenter", cs.datacenter))
 		return nil, since, err
 	}
 
 	m, err := reader.Read(cs.format, pair.Value)
 	if err != nil {
-		log.Error(ctx, starterTag, err, "parse consul kv failed")
+		log.Error(ctx, starterTag, err, "parse consul kv failed",
+			log.String("address", cs.address),
+			log.String("kv_path", cs.kvPath),
+			log.String("format", cs.format),
+			log.String("datacenter", cs.datacenter))
 		return nil, since, errutil.Explain(err, "parse consul kv %s as %s failed", cs.kvPath, cs.format)
 	}
 
-	log.Info(ctx, starterTag, "load consul config success")
+	log.Info(ctx, starterTag, "load consul config success",
+		log.String("address", cs.address),
+		log.String("kv_path", cs.kvPath),
+		log.String("format", cs.format),
+		log.String("datacenter", cs.datacenter))
 	return flatten.Flatten(m), since, nil
 }

@@ -15,18 +15,19 @@
  */
 
 // This example demonstrates the Consul remote configuration provider and the
-// KV -> bean hot-reload link:
+// KV -> bean hot-reload link, using a connection pool as the consumer:
 //
-//  1. app.properties imports config from Consul via
-//     spring.config.import=optional:consul:.../gs-config-demo?...
-//  2. A bean binds demo.message to a gs.Dync[string] field.
-//  3. The example publishes a new value to Consul; the provider's blocking
-//     query wakes up on the index bump, triggers a property refresh, and the
-//     bound field updates without a restart.
+//  1. app.properties imports config from a Consul KV path via
+//     spring.config.import=optional:consul:127.0.0.1:8500/gs-config-demo?format=properties
+//  2. A connection pool binds the whole pool.* subtree to a single
+//     gs.Dync[PoolConfig] field (see pool.go).
+//  3. The example publishes a new config to the KV path; the provider's
+//     watcher observes the KV index bump and triggers a property refresh, and the pool's bound field
+//     updates without a restart. Connections that exceed pool.max-conn-age or
+//     were dialed under an older config are retired.
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -34,10 +35,8 @@ import (
 	"time"
 
 	"github.com/hashicorp/consul/api"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-config-consul"
-	"go-spring.org/stdlib/errutil"
 	// Blank-import registers the "consul" config provider, consumable via
 	// spring.config.import with live hot-reload.
 )
@@ -47,64 +46,32 @@ const (
 	consulAddr = "127.0.0.1:8500"
 )
 
-// Demo binds a dynamic configuration field sourced from the imported Consul KV
-// path. It is registered as a root object so the container creates it eagerly.
-type Demo struct {
-	Message gs.Dync[string] `value:"${demo.message:=none}"`
-}
-
+// Pool is the bean under test. It is registered as a root object so the
+// container creates it eagerly and binds its gs.Dync[PoolConfig] field.
 func main() {
-	demoBean := gs.Provide(&Demo{}).As[gs.Rooter]()
-	demo := demoBean.Interface().(*Demo)
+	poolBean := gs.Provide(&Pool{}).As[gs.Rooter]()
+	pool := poolBean.Interface().(*Pool)
 	// Print on every change so a manual run (-manual) can watch the hot-reload
 	// happen; the self-test reads the field directly.
-	demo.Message.OnChanged(func(newVal, oldVal string) {
-		if newVal != oldVal {
-			fmt.Printf("demo.message: %q -> %q\n", oldVal, newVal)
-		}
+	pool.Cfg.OnChanged(func(newVal, oldVal PoolConfig) {
+		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
 
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)
-		runTest(demo)
+		runPoolTest(pool, publish)
 	}, "Follow the README commands in another terminal.")
 }
 
-func runTest(d *Demo) {
-	ctx := context.Background()
-
-	// Publish a new value for the imported KV path via the Consul HTTP API.
-	want := "hello-" + time.Now().Format("150405")
-	if err := publish(want); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "publish config failed")
-		os.Exit(1)
-	}
-
-	// The provider's watcher observes the KV index bump and triggers a
-	// property refresh, which re-fetches the config and updates the bound
-	// gs.Dync field. Poll until the new value is visible or time out.
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		if got := d.Message.Value(); got == want {
-			fmt.Println("hot-reload observed:", got)
-			return
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	err := errutil.Explain(nil, "message=%q want=%q", d.Message.Value(), want)
-	log.Error(ctx, log.TagAppDef, err, "hot-reload timeout")
-	os.Exit(1)
-}
-
-// publish writes demo.message=<value> to the Consul KV path.
-func publish(value string) error {
+// publish writes the pool.* properties to the Consul KV path.
+func publish(cfg PoolConfig) error {
 	cli, err := api.NewClient(&api.Config{Address: consulAddr, Scheme: "http"})
 	if err != nil {
 		return err
 	}
 	_, err = cli.KV().Put(&api.KVPair{
 		Key:   kvKey,
-		Value: []byte("demo.message=" + value),
+		Value: []byte(poolProperties(cfg)),
 	}, nil)
 	return err
 }

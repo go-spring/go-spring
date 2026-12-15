@@ -53,12 +53,12 @@ func init() {
 	gs.Provide(func() *recorder {
 		recorderBean = &recorder{}
 		return recorderBean
-	}).Caller(1)
+	})
 	gs.Provide(func(rec *recorder) StarterKratosGRPC.OptionsFunc {
 		return func(StarterKratosGRPC.Config) ([]kratos.Option, error) {
 			return []kratos.Option{kratos.Registrar(rec)}, nil
 		}
-	}).Caller(1)
+	})
 
 	gs.Provide(func() StarterKratosGRPC.RegisterFunc {
 		return func(_ string, s *StarterKratosGRPC.Server) error {
@@ -66,7 +66,7 @@ func init() {
 			s.GRPC().RegisterService(&tagServiceDesc, tagImpl{tag: "api"})
 			return nil
 		}
-	}).Name("apiRegister").Caller(1)
+	}).Name("apiRegister")
 
 	gs.Provide(func() StarterKratosGRPC.RegisterFunc {
 		return func(_ string, s *StarterKratosGRPC.Server) error {
@@ -74,7 +74,7 @@ func init() {
 			s.GRPC().RegisterService(&tagServiceDesc, tagImpl{tag: "admin"})
 			return nil
 		}
-	}).Name("adminRegister").Caller(1)
+	}).Name("adminRegister")
 }
 
 // stamp is a native kratos middleware: it writes the instance tag onto the

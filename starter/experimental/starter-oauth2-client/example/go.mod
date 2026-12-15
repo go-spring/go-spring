@@ -65,6 +65,7 @@ require (
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
 	go-spring.org/starter-actuator v0.0.0
+	go-spring.org/starter-http-client v0.0.0
 	go-spring.org/starter-oauth2-client v0.0.0-00010101000000-000000000000
 	go-spring.org/starter-otel v0.0.0
 	golang.org/x/oauth2 v0.36.0
@@ -75,6 +76,7 @@ replace (
 	go-spring.org/log => ../../../../log
 	go-spring.org/spring => ../../../../spring
 	go-spring.org/starter-actuator => ../../../starter-actuator
+	go-spring.org/starter-http-client => ../../../starter-http-client
 	go-spring.org/starter-oauth2-client => ..
 	go-spring.org/starter-otel => ../../../starter-otel
 	go-spring.org/stdlib => ../../../../stdlib

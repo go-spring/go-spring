@@ -62,7 +62,7 @@ func init() {
 			s.Echo().GET("/ticks", ticks)
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // ticks streams count events, each written and flushed as it is produced, and

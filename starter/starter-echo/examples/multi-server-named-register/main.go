@@ -47,14 +47,14 @@ func init() {
 			s.Echo().GET("/whoami", func(c echo.Context) error { return c.String(http.StatusOK, "api") })
 			return nil
 		}
-	}).Name("apiRegister").Caller(1)
+	}).Name("apiRegister")
 
 	gs.Provide(func() StarterEcho.RegisterFunc {
 		return func(_ string, s *StarterEcho.Server) error {
 			s.Echo().GET("/whoami", func(c echo.Context) error { return c.String(http.StatusOK, "admin") })
 			return nil
 		}
-	}).Name("adminRegister").Caller(1)
+	}).Name("adminRegister")
 }
 
 const (

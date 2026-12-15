@@ -58,8 +58,8 @@ transport options from `Config` (sizes, keepalive, TLS) are already applied to t
 ### Construction options
 
 Interceptors and any other `grpc.ServerOption` must exist when the server is built, so they
-belong to `OptionsFunc`, not `RegisterFunc`. The starter registers a no-op default; an
-application bean of the same type replaces it (`OnMissingBean`). The returned options are
+belong to `OptionsFunc`, not `RegisterFunc`. `OptionsFunc` is injected optionally (`TagArg("?")`),
+so when none is registered no extra options are passed. The returned options are
 appended after the ones derived from `Config`:
 
 ```go

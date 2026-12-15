@@ -86,7 +86,7 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(name)),
 			).Name(name).
 				As[discovery.Discovery]().As[discovery.Registry]().
-				Destroy((*etcdBackend).Close).Caller(1)
+				Destroy((*etcdBackend).Close)
 
 			// Contribute a health indicator for this cluster unless the user
 			// disabled it (health=false), injecting the backend registered

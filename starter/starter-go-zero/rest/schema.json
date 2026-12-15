@@ -14,10 +14,6 @@
     "config-file": {
       "description": "Native go-zero configuration file (.yaml, .yml, .json, .json5 or .toml) loaded with go-zero's own conf.Load. It owns every RestConf field; addr replaces the file's Host and Port.",
       "type": "string"
-    },
-    "register-func": {
-      "description": "Name of the RegisterFunc bean that mounts this server's routes. Empty means the single RegisterFunc bean in the container; naming a missing bean fails construction.",
-      "type": "string"
     }
   },
   "required": [

@@ -58,8 +58,7 @@ func init() {
 			r.Provide(newLocker, gs.IndexArg(1, gs.ValueArg(c))).
 				Name(name).
 				As[lock.Locker]().
-				Destroy((*lockerBean).Close).
-				Caller(1)
+				Destroy((*lockerBean).Close)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false). It injects the bean registered above by
@@ -72,7 +71,7 @@ func init() {
 						Name:  indicatorName,
 						Probe: b.consul.client.Probe,
 					}
-				}, gs.TagArg(name)).Name(indicatorName).Caller(1)
+				}, gs.TagArg(name)).Name(indicatorName)
 			}
 		}
 		return nil

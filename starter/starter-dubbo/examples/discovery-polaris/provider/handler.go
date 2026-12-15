@@ -32,7 +32,7 @@ func init() {
 		return func(_ string, s *server.Server) error {
 			return register(s)
 		}
-	}).Caller(1)
+	})
 }
 
 // register owns the application services.

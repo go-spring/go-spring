@@ -18,6 +18,7 @@ package resolving
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"regexp"
 	"slices"
@@ -136,9 +137,8 @@ func (c *Resolving) applyModules(p flatten.Storage) error {
 			if ok, err := m.Condition.Matches(ctx); err != nil {
 				return errutil.Explain(err, "failed to apply module at %s", m.FileLine)
 			} else if !ok {
-				log.Debug(context.Background(), log.TagAppDef, "module skipped (condition not met)", func() []log.Field {
-					return []log.Field{log.String("module", m.FileLine)}
-				})
+				log.Info(context.Background(), gs.BeanWireTag, "module skipped",
+					log.String("module", m.FileLine), log.String("condition", fmt.Sprintf("%s", m.Condition)))
 				continue
 			}
 		}
@@ -296,9 +296,10 @@ func (c *ConditionContext) resolveBean(b *gs_bean.BeanDefinition) error {
 		})
 		if !ok {
 			b.SetStatus(gs_bean.StatusDeleted)
-			log.Debug(context.Background(), log.TagAppDef, "bean resolved (deleted, condition failed)", func() []log.Field {
-				return []log.Field{log.String("bean", b.String()), log.Any("condition", cond)}
-			})
+			// The bean drops out of every candidate set below; without this
+			// line a missing candidate cannot be explained from the log.
+			log.Info(context.Background(), gs.BeanWireTag, "bean deleted",
+				log.String("bean", b.String()), log.String("type", b.GetType().String()), log.String("condition", fmt.Sprintf("%s", cond)))
 			return nil
 		}
 	}

@@ -122,8 +122,6 @@ func (w *watchCore) registerWatch(cli nacosClient, cs configSource) {
 	ctx := w.ctx
 	w.mu.Unlock()
 
-	ctx = log.WithFields(ctx, sourceFields(cs)...)
-
 	if err := listen(ctx, cli, cs); err == nil {
 		return
 	}
@@ -174,10 +172,10 @@ func retryListen(ctx context.Context, cli nacosClient, cs configSource) {
 	failures := 0
 	for {
 		if err := listen(ctx, cli, cs); err == nil {
-			log.Info(ctx, starterTag, "nacos listen recovered")
+			log.Info(ctx, starterTag, "nacos listen recovered", sourceFields(cs)...)
 			return
 		} else if failures%failLogEvery == 0 {
-			log.Error(ctx, starterTag, err, "nacos listen config failed; it will not hot-reload until the listen succeeds")
+			log.Error(ctx, starterTag, err, "nacos listen config failed; it will not hot-reload until the listen succeeds", sourceFields(cs)...)
 		}
 		failures++
 		if !timeutil.Sleep(ctx, time.Duration(cs.retryMs)*time.Millisecond) {

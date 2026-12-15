@@ -85,7 +85,7 @@ const (
 // governanceRoots maps a source-document root to the bean wiring that turns its
 // locator into a Source[T]. The root name is FIXED vocabulary — an entry per
 // root is the whole table, and an unknown name is a typo to reject.
-var governanceRoots = map[string]func(gs.BeanProvider, string, bool){
+var governanceRoots = map[string]func(gs.BeanProvider, string, string, bool){
 	"loadbalance":    provideNacosSource[govloadbalance.Settings],
 	"timeoutretry":   provideNacosSource[resilience.TimeoutRetrySettings],
 	"ratelimit":      provideNacosSource[resilience.RateLimitSettings],
@@ -152,7 +152,7 @@ func init() {
 				dataID, defaulted = defaultDataID(c.AppName, e.root), true
 			}
 			configured++
-			governanceRoots[e.root](r, dataID, defaulted)
+			governanceRoots[e.root](r, e.root, dataID, defaulted)
 		}
 		if configured == 0 {
 			return errutil.Explain(nil,
@@ -162,7 +162,7 @@ func init() {
 		// One client per process, shared by every root's source; the sources
 		// only own their listener. gs destroys the sources before the hub, so
 		// no listener outlives the client.
-		r.Provide(newNacosHub, gs.IndexArg(0, gs.ValueArg(c))).Destroy((*nacosHub).Close)
+		r.Provide(newNacosHub, gs.IndexArg(0, gs.ValueArg(c))).Name("governance-nacos.hub").Destroy((*nacosHub).Close)
 		return nil
 	})
 }
@@ -171,10 +171,11 @@ func init() {
 // the already-bound dataId and whether it was derived from the app name (an
 // absent document at a derived dataId means "not configured", not a startup
 // error); the shared hub is injected.
-func provideNacosSource[T any](r gs.BeanProvider, dataID string, optional bool) {
+func provideNacosSource[T any](r gs.BeanProvider, root, dataID string, optional bool) {
 	r.Provide(func(cp *gs.ContextProvider, hub *nacosHub) (*NacosSource[T], error) {
 		return newNacosSource[T](cp.Context, hub, dataID, optional)
 	}).
+		Name("governance-nacos." + root).
 		Init((*NacosSource[T]).Init).
 		Destroy((*NacosSource[T]).Close).
 		As[source.Source[T]]().
@@ -311,10 +312,10 @@ func (s *NacosSource[T]) Close() error {
 // continues into the center that applies it, so the trace_id is the one both
 // lines carry.
 func (s *NacosSource[T]) apply(ctx context.Context, data string) {
-	ctx = log.WithFields(ctx, log.String("trace_id", randutil.Hex(16)))
 	cfg, err := source.Parse[T](s.dataID, []byte(data), s.format)
 	if err != nil {
-		log.Error(ctx, starterTag, err, "governance nacos source published an invalid document (keeping last good config)")
+		log.Error(ctx, starterTag, err, "governance nacos source published an invalid document (keeping last good config)",
+			log.String("trace_id", randutil.Hex(16)))
 		return
 	}
 	s.doc = data

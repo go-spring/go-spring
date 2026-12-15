@@ -21,7 +21,6 @@ import (
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
 	"go-spring.org/stdlib/flatten"
-	"google.golang.org/grpc"
 )
 
 func init() {
@@ -32,11 +31,6 @@ func init() {
 		starter.Claims("${spring.goframe-grpc}", ""),
 		starter.Config[Config](),
 	)
-	// The optional construction seam: a no-op default that an application bean
-	// of the same type replaces (interceptors, other options).
-	gs.Provide(func() OptionsFunc {
-		return func(Config) ([]grpc.ServerOption, error) { return nil, nil }
-	}).Condition(gs.OnMissingBean[OptionsFunc]()).Caller(1)
 
 	// One gs.Server bean per entry under "${spring.goframe-grpc}", named
 	// "<family>.<name>": a process runs many server families (http, grpc, tcp,
@@ -51,11 +45,12 @@ func init() {
 			// ${register-func} key: unset → the single RegisterFunc bean (an error
 			// when more than one is registered — then name the one to use); set →
 			// that bean name, and naming a bean that does not exist fails loud.
-			r.Provide(newServer,
+			r.Provide(NewServer,
 				gs.IndexArg(0, gs.ValueArg(name)),
 				gs.IndexArg(1, gs.ValueArg(c)),
+				gs.IndexArg(2, gs.TagArg("?")),
 				gs.IndexArg(3, gs.TagArg(c.RegisterFunc)),
-			).Name("goframe-grpc." + name).As[gs.Server]().Caller(1)
+			).Name("goframe-grpc." + name).As[gs.Server]()
 			return nil
 		})
 	})

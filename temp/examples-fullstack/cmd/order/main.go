@@ -18,7 +18,8 @@
 // ties the ecosystem together in one request path:
 //
 //   - It is a JWT resource server: its HTTP mux is wrapped by the "api"
-//     authenticator from starter-security-jwt, so POST /orders requires a valid
+//     validator from starter-oauth2-resourceserver behind the http-server
+//     starter's Authenticate middleware, so POST /orders requires a valid
 //     bearer token (the gateway forwards the caller's Authorization header).
 //   - POST /orders runs a Saga (starter-transaction-saga): step 1 reserves stock
 //     on the inventory service (B), discovered through Consul; step 2 "charges".
@@ -36,7 +37,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"fullstack/internal/consuldisc"
 	"fullstack/internal/serverspan"
 	"io"
 	"net"
@@ -57,7 +57,8 @@ import (
 	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-config-nacos"
 	_ "go-spring.org/starter-discovery-consul"
-	StarterSecurityJWT "go-spring.org/starter-security-jwt"
+	StarterHTTPServer "go-spring.org/starter-http-server"
+	_ "go-spring.org/starter-oauth2-resourceserver"
 	_ "go-spring.org/starter-transaction-saga"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
@@ -86,28 +87,23 @@ type Flags struct {
 }
 
 func init() {
-	// Publish the Consul-backed discovery backend before anything resolves through
-	// it (the gateway and this service both use discovery.GetDiscovery(discoveryName)).
-	if err := consuldisc.Register(discoveryName, consulAddr); err != nil {
-		panic(err)
-	}
-
 	gs.Provide(&Flags{})
 
-	// The order mux is the JWT resource server. Arg 1 (the authenticator) is
-	// selected by name "api" — the sub-key of spring.security.jwt.instances.api in
-	// app.properties. The handler chain is: trace span (outermost) -> JWT auth ->
-	// business mux, so authentication happens inside the request's span.
+	// The order mux is the JWT resource server. Arg 1 (the validator) is the
+	// security.TokenValidator bean named "api" — the entry under
+	// spring.security.oauth2.resourceserver.jwt.api in app.properties. The
+	// handler chain is: trace span (outermost) -> bearer auth -> business mux,
+	// so authentication happens inside the request's span.
 	gs.Provide(newOrderMux, gs.IndexArg(1, gs.TagArg("api")), gs.IndexArg(3, gs.TagArg(discoveryName)))
 }
 
 // newOrderMux assembles the order service's HTTP handler as a *gs.HttpServeMux so
 // the built-in Go-Spring HTTP server (${spring.http.server}) serves it.
-func newOrderMux(coord transaction.Coordinator, auth *StarterSecurityJWT.Authenticator, flags *Flags, disc discovery.Discovery) *gs.HttpServeMux {
+func newOrderMux(coord transaction.Coordinator, auth security.TokenValidator, flags *Flags, disc discovery.Discovery) *gs.HttpServeMux {
 	app := &orderApp{coord: coord, flags: flags, inv: &inventoryClient{disc: disc}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/orders", app.placeOrder)
-	return &gs.HttpServeMux{Handler: traceServer(auth.Wrap(mux))}
+	return &gs.HttpServeMux{Handler: traceServer(StarterHTTPServer.Authenticate(auth, true)(mux))}
 }
 
 // orderApp holds the collaborators the /orders handler needs.
@@ -176,7 +172,8 @@ func writeJSON(w http.ResponseWriter, code int, body string) {
 }
 
 // inventoryClient talks to service B through Consul discovery. The backend is
-// injected by name (the bean consuldisc.Register provides); it builds one
+// injected by name (the discovery.Discovery bean of the spring.discovery.consul
+// entry, which starter-discovery-consul registers); it builds one
 // Resolver lazily (on first use, by which time B has registered) and reuses it;
 // requests target the logical host "inventory" and the dialer connects to a live
 // instance, ignoring that host.

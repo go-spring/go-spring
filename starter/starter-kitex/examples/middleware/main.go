@@ -58,7 +58,7 @@ func init() {
 		return func(_ string, s server.Server) error {
 			return echoservice.RegisterService(s, &EchoServiceImpl{greeter: g})
 		}
-	}).Caller(1)
+	})
 	// The native options the starter appends after Config.ServerOptions.
 	gs.Provide(func() StarterKitex.OptionsFunc {
 		return func(StarterKitex.Config) ([]server.Option, error) {
@@ -69,7 +69,7 @@ func init() {
 				server.WithMetaHandler(transmeta.ServerTTHeaderHandler),
 			}, nil
 		}
-	}).Caller(1)
+	})
 }
 
 // Greeter is the injected dependency: the word it carries proves the bean

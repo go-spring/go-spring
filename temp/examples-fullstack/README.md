@@ -31,7 +31,7 @@ Dependencies (Docker): **Consul** (`:8500`) for discovery/registration,
 ```
 client --POST /api/orders (Bearer token)--> gateway :9440
    gateway  stripPrefix(1), lb://order via Consul -----> order :8081
-      order  JWT verify (starter-security-jwt)
+      order  JWT verify (starter-oauth2-resourceserver)
       order  Saga step 1 "reserve"  --HTTP--> inventory :8082  /reserve
       order  Saga step 2 "charge"   (fails iff Nacos flag set)
              |__ on failure: compensate --HTTP--> inventory /release
@@ -39,10 +39,12 @@ client --POST /api/orders (Bearer token)--> gateway :9440
    <-- 409 compensated (charge-fail=true; reservation released on B)
 ```
 
-- **Discovery**: the gateway's `lb://order` and order's `order→inventory` call
-  both resolve through a Consul-backed `discovery.Discovery`
-  (`internal/consuldisc`), registered once under the name `consul`. Instances
-  register themselves via `starter-discovery-consul`.
+- **Discovery**: one `spring.discovery.consul` entry (`backend=consul`) per
+  process is both halves — it registers the instance (`spring.registration.*`)
+  and is the `discovery.Discovery` bean named `consul` through which the
+  gateway's `lb://order` and order's `order→inventory` call resolve. All of it
+  comes from `starter-discovery-consul`; the hand-rolled bridge this bench
+  used to carry (`internal/consuldisc`) is gone.
 - **Config center**: `fullstack.order.charge-fail` is imported from Nacos into a
   `gs.Dync[bool]`. Publishing it live flips the next order into the compensation
   path — no restart.
@@ -52,7 +54,7 @@ client --POST /api/orders (Bearer token)--> gateway :9440
 - **Observability**: `starter-otel` + `starter-actuator`. Each service exposes
   probes and `/metrics` on one management port; logs carry `trace_id`; the trace
   propagates order→inventory (W3C headers). See the notes for the gateway gap.
-- **Security**: `starter-security-jwt`. The order service is the resource server;
+- **Security**: `starter-oauth2-resourceserver`. The order service is the resource server;
   the gateway forwards the caller's `Authorization` header untouched.
 - **Graceful shutdown**: on SIGTERM readiness flips to `OUT_OF_SERVICE`, then each
   server finishes its own drain (PreStop / StopContext) before stopping.
@@ -92,7 +94,6 @@ cmd/gateway     edge; registers Consul discovery, blank-imports starter-gateway
 cmd/order       JWT resource server + Saga coordinator + Nacos-driven flag
 cmd/inventory   gin service; reserve/release; registers into Consul
 cmd/mint        prints an HS256 bearer token (shared secret, no external IdP)
-internal/consuldisc   Consul-backed client-side discovery.Discovery
 internal/authsecret   the shared HMAC secret
 ```
 

@@ -48,7 +48,7 @@ func init() {
 			echo.RegisterEchoServiceServer(s.GRPC(), &echoService{prefix: prefix})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // echoService implements the EchoService gRPC interface defined in

@@ -39,7 +39,7 @@ import (
 const addr = "127.0.0.1:18201"
 
 func init() {
-	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hello"} }).Caller(1)
+	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hello"} })
 
 	// The RegisterFunc is required: without it the configured entry fails at
 	// dependency resolution. It receives the live starter Server and mounts
@@ -55,7 +55,7 @@ func init() {
 			})
 			return nil
 		}
-	}).Name("apiRegister").Caller(1)
+	}).Name("apiRegister")
 }
 
 // Greeter is the bean the RegisterFunc injects.

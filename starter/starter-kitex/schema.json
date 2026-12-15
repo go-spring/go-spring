@@ -16,10 +16,6 @@
       "default": "kitex",
       "description": "Kitex service name.",
       "type": "string"
-    },
-    "register-func": {
-      "description": "Name of the RegisterFunc bean that registers this server's services. Empty means the single RegisterFunc bean in the container; naming a missing bean fails construction.",
-      "type": "string"
     }
   },
   "required": [

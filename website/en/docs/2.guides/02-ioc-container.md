@@ -1698,6 +1698,42 @@ At this time, the container destroys all Beans in reverse dependency order to en
 During destruction, each Bean's `Destroy` callback method is called in turn to release resources.
 The container exits completely only after all callbacks finish.
 
+#### Wiring Decision Log
+
+Bean wiring happens once, at startup. Turning on Debug logging after a problem shows up means
+reproducing it, and the moment is gone. So the container records **every decision** — which Beans
+conditions dropped at registration, and which candidate each injection point picked at wiring — at
+`INFO` level under the dedicated tag `_app_bean_wire`, on by default with no configuration.
+After the fact, the log alone shows how each Bean was selected:
+
+| Message | Meaning | Key fields |
+|---------|---------|------------|
+| `bean deleted` | a Bean's registration condition failed, so it is out of every candidate set | `bean`, `type`, `condition` |
+| `module skipped` | a module condition failed, so none of its Beans register | `module`, `condition` |
+| `wiring beans` / `wiring beans complete` | wiring phase start / end | `root_beans`, `total_beans`, `beans_wired` |
+| `wire bean` | construction of a Bean starts | `bean`, `depth`, `path` (dependency chain from the root), `depends_on` |
+| `depends on resolved` | which Beans an explicit `DependsOn` resolved to (may be empty) | `owner`, `bean_id`, `beans` |
+| `bean matched` | a single-value injection point selected a Bean (`gs.Lazy` slots resolve at the end; `owner` is still the Bean holding the slot) | `owner` (who is injecting), `type`, `tag`, `candidates` (every Bean registered for the type), `bean` (the one selected) |
+| `beans collected` | a collection injection point gathered a set of Beans | `owner`, `type`, `tag`, `candidates`, `beans` (in final order) |
+| `bean not found` | no Bean for an injection point | `owner`, `type`, `tag`, `candidates` (empty means nothing registered for the type, non-empty means the name filter dropped them all) |
+| `bean ambiguity` | several candidates, none preferred | `owner`, `type`, `tag`, `candidates` |
+| `wire beans failed` | wiring failed | `error`, `path` (dependency chain at the point of failure) |
+
+To trace backwards: take the misbehaving Bean's name from `wire beans failed` or from a runtime
+symptom, filter its lines by `owner=<that Bean>`, and compare `candidates` with `bean` on each
+`bean matched` / `beans collected` line. That tells you whether no candidate was registered, the
+name filter removed the wrong one, or two mutually exclusive candidates both exist.
+
+To keep the trace in a separate file, route the tag to its own logger (see [Logging](./04-logging.md)):
+
+```properties
+logger.wire.type = FileLogger
+logger.wire.tag = _app_bean_wire
+logger.wire.level = INFO
+logger.wire.dir = ./logs
+logger.wire.file = bean-wire.log
+```
+
 ### Core Design
 
 During implementation, Go-Spring makes a series of key design decisions. These decisions fundamentally shape the overall runtime mechanism of the container.

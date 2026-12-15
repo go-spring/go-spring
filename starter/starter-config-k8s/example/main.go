@@ -15,15 +15,17 @@
  */
 
 // This example demonstrates the Kubernetes ConfigMap configuration provider and
-// the ConfigMap -> bean hot-reload link:
+// the ConfigMap -> bean hot-reload link, using a connection pool as the consumer:
 //
 //  1. app.properties imports a ConfigMap through the "k8s" provider via
 //     spring.config.import=optional:k8s:configmap/app-config?...
-//  2. A bean binds demo.message to a gs.Dync[string] field.
+//  2. A connection pool binds the whole pool.* subtree to a single
+//     gs.Dync[PoolConfig] field (see pool.go).
 //  3. In a cluster the ConfigMap is read at startup and watched by an informer,
-//     so an edit triggers a property refresh and the bound field updates
-//     without a restart. Outside a cluster the import is "optional:", so the
-//     read is skipped, the field shows its default, and the example
+//     so an edit triggers a property refresh and the pool's bound field updates
+//     without a restart; connections dialed under an older config are retired
+//     on their next use. Outside a cluster the import is "optional:", so the
+//     read is skipped, the pool runs on the field defaults, and the example
 //     self-terminates cleanly.
 package main
 
@@ -38,41 +40,51 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-config-k8s"
+	"go-spring.org/stdlib/errutil"
 	// Blank-import registers the "k8s" config provider, consumable via
 	// spring.config.import with live hot-reload.
 )
 
-// Demo binds a dynamic configuration field sourced from the imported ConfigMap.
-// It is registered as a root object so the container creates it eagerly.
-type Demo struct {
-	Message gs.Dync[string] `value:"${demo.message:=none}"`
-}
-
+// Pool is the bean under test. It is registered as a root object so the
+// container creates it eagerly and binds its gs.Dync[PoolConfig] field.
 func main() {
-	demoBean := gs.Provide(&Demo{}).As[gs.Rooter]()
-	demo := demoBean.Interface().(*Demo)
+	poolBean := gs.Provide(&Pool{}).As[gs.Rooter]()
+	pool := poolBean.Interface().(*Pool)
 	// Print on every change so a manual run (-manual) can watch the hot-reload
 	// happen; the self-test reads the field directly.
-	demo.Message.OnChanged(func(newVal, oldVal string) {
-		if newVal != oldVal {
-			fmt.Printf("demo.message: %q -> %q\n", oldVal, newVal)
-		}
+	pool.Cfg.OnChanged(func(newVal, oldVal PoolConfig) {
+		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
 
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)
-		runTest(demo)
+		runTest(pool)
 	}, "Follow the README commands in another terminal.")
 }
 
-// runTest reads the bound value and self-terminates. Outside a cluster the value
-// is the default ("none"); in a cluster it is whatever the ConfigMap holds, and
-// a subsequent `kubectl edit configmap app-config` would hot-reload it.
-func runTest(d *Demo) {
+// runTest dials a connection under whatever config is bound and self-terminates.
+// Outside a cluster that is the field defaults; in a cluster it is whatever the
+// ConfigMap holds, and a subsequent `kubectl edit configmap app-config` would
+// hot-reload it (the next Get then retires connections dialed under the old
+// config, see pool.go).
+func runTest(p *Pool) {
 	ctx := context.Background()
-	fmt.Println("demo.message =", d.Message.Value())
+	cfg := p.Cfg.Value()
+	fmt.Printf("pool config: %+v\n", cfg)
 	log.Info(ctx, log.TagAppDef, "config-k8s example wired",
-		log.String("demo.message", d.Message.Value()))
+		log.String("pool.config", fmt.Sprintf("%+v", cfg)))
+
+	// A connection is stamped with the config it was dialed under and is
+	// reused while neither too old nor stale.
+	c := p.Get()
+	p.Put(c)
+	if again := p.Get(); again != c {
+		log.Error(ctx, log.TagAppDef, errutil.Explain(nil, "conn #%d should be reused, got #%d", c.ID, again.ID), "self-test failed")
+		os.Exit(1)
+	}
+	fmt.Printf("conn #%d dialed with %+v and reused\n", c.ID, c.Cfg)
+	p.Put(c)
+	fmt.Println("pool self-test passed")
 }
 
 // init sets the working directory of the application to the directory

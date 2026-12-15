@@ -188,28 +188,34 @@ func (c *k8sCtrl) Load(ctx context.Context, optional bool, source string) (map[s
 		return nil, err
 	}
 
-	// The source's identity rides on the context from here on: every event this
-	// load and its helpers print carries it without repeating it at each call
-	// site.
-	ctx = log.WithFields(ctx,
-		log.String("kind", cs.kind),
-		log.String("namespace", cs.namespace),
-		log.String("key", cs.dataKey),
-		log.String("format", cs.format),
-		log.String("name", cs.objectName))
-
 	log.Debug(ctx, starterTag, "loading k8s config", func() []log.Field {
-		return []log.Field{}
+		return []log.Field{
+			log.String("kind", cs.kind),
+			log.String("namespace", cs.namespace),
+			log.String("key", cs.dataKey),
+			log.String("format", cs.format),
+			log.String("name", cs.objectName),
+		}
 	})
 
 	client, err := c.clientFor(ctx, cs.kubeconfig)
 	if err != nil {
 		if optional {
 			log.Warn(ctx, starterTag, "skip optional config build client failed",
+				log.String("kind", cs.kind),
+				log.String("namespace", cs.namespace),
+				log.String("key", cs.dataKey),
+				log.String("format", cs.format),
+				log.String("name", cs.objectName),
 				log.Err(err))
 			return nil, nil
 		}
-		log.Error(ctx, starterTag, err, "build k8s client failed")
+		log.Error(ctx, starterTag, err, "build k8s client failed",
+			log.String("kind", cs.kind),
+			log.String("namespace", cs.namespace),
+			log.String("key", cs.dataKey),
+			log.String("format", cs.format),
+			log.String("name", cs.objectName))
 		return nil, err
 	}
 	return c.loadFromClient(ctx, client, cs, optional)
@@ -222,10 +228,20 @@ func (c *k8sCtrl) loadFromClient(ctx context.Context, client k8sClient, cs confi
 	data, err := fetch(ctx, client, cs)
 	if err != nil {
 		if apierrors.IsNotFound(err) && optional {
-			log.Warn(ctx, starterTag, "skip optional config not found")
+			log.Warn(ctx, starterTag, "skip optional config not found",
+				log.String("kind", cs.kind),
+				log.String("namespace", cs.namespace),
+				log.String("key", cs.dataKey),
+				log.String("format", cs.format),
+				log.String("name", cs.objectName))
 			return nil, nil
 		}
-		log.Error(ctx, starterTag, err, "fetch k8s object failed")
+		log.Error(ctx, starterTag, err, "fetch k8s object failed",
+			log.String("kind", cs.kind),
+			log.String("namespace", cs.namespace),
+			log.String("key", cs.dataKey),
+			log.String("format", cs.format),
+			log.String("name", cs.objectName))
 		return nil, err
 	}
 
@@ -239,7 +255,12 @@ func (c *k8sCtrl) loadFromClient(ctx context.Context, client k8sClient, cs confi
 		return nil, err
 	}
 
-	log.Info(ctx, starterTag, "load k8s config success")
+	log.Info(ctx, starterTag, "load k8s config success",
+		log.String("kind", cs.kind),
+		log.String("namespace", cs.namespace),
+		log.String("key", cs.dataKey),
+		log.String("format", cs.format),
+		log.String("name", cs.objectName))
 	return m, nil
 }
 

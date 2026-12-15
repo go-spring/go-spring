@@ -2,6 +2,7 @@ package StarterKratosHTTP
 
 import (
 	"context"
+	"sync"
 
 	"github.com/go-kratos/kratos/v2"
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
@@ -33,11 +34,11 @@ import (
 // The transport server is built from [Config] (address, network, timeout).
 type RegisterFunc func(name string, s *Server) error
 
-// OptionsFunc contributes native kratos.Option values to the kratos.App that
-// serves this instance — the construction seam for registries
-// (kratos.Registrar), metadata, start/stop hooks and the like. The starter
-// registers a no-op default; an application bean of the same type replaces it
-// (OnMissingBean). An error stops construction.
+// OptionsFunc optionally contributes native kratos.Option values to the
+// kratos.App that serves this instance — the construction seam for registries
+// (kratos.Registrar), metadata, start/stop hooks and the like. When no
+// OptionsFunc bean is registered, no extra options are passed. An error stops
+// construction.
 //
 // Middleware is not an app option in kratos: install it on the native transport
 // server inside [RegisterFunc] with s.HTTP().Use.
@@ -46,24 +47,29 @@ type OptionsFunc func(c Config) ([]kratos.Option, error)
 // Server adapts a kratos HTTP server to the Go-Spring server lifecycle: it
 // runs the kratos.App that owns the transport server.
 type Server struct {
-	addr string
-	srv  *khttp.Server
-	app  *kratos.App
-	done chan struct{}
+	addr     string
+	srv      *khttp.Server
+	app      *kratos.App
+	done     chan struct{}
+	stopOnce sync.Once
 }
 
 var _ gs.Server = (*Server)(nil)
 
-// newServer builds the transport server and the kratos.App from c — the app
+// NewServer builds the transport server and the kratos.App from c — the app
 // carrying only the service name — hands them to the application's
 // [RegisterFunc], and returns the result ready to serve.
 //
 // An error from [RegisterFunc] is a construction error, so a failing
 // registration stops startup instead of surfacing on the first request.
-func newServer(name string, c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
-	extra, err := opt(c)
-	if err != nil {
-		return nil, errutil.Explain(err, "kratos http: build app options")
+func NewServer(name string, c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
+	var extra []kratos.Option
+	if opt != nil {
+		var err error
+		extra, err = opt(c)
+		if err != nil {
+			return nil, errutil.Explain(err, "kratos http: build app options")
+		}
 	}
 	srv := khttp.NewServer(c.ServerOptions()...)
 	appOpts := append([]kratos.Option{kratos.Name(c.Name), kratos.Server(srv)}, extra...)
@@ -87,9 +93,6 @@ func (s *Server) HTTP() *khttp.Server { return s.srv }
 // when Stop closes done, Run tears the App down with app.Stop().
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
-	// The listening address rides on the context: every line this server logs
-	// about its own lifecycle carries it without repeating it.
-	ctx = log.WithFields(ctx, log.String("addr", s.addr))
 	log.Info(ctx, log.TagAppDef, "kratos http server starting", log.String("addr", s.addr))
 	errCh := make(chan error, 1)
 	go func() { errCh <- s.app.Run() }()
@@ -101,7 +104,7 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 		if err == nil || errutil.IsServerClosed(err) {
 			return nil
 		}
-		log.Error(ctx, log.TagAppDef, err, "kratos http app exited with error")
+		log.Error(ctx, log.TagAppDef, err, "kratos http app exited with error", log.String("addr", s.addr))
 		return errutil.Explain(err, "kratos http app exited with error")
 	case <-s.done:
 		return s.app.Stop()
@@ -112,7 +115,9 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 // by Run via app.Stop() (which takes no context), so ctx only tags the
 // shutdown log.
 func (s *Server) Stop(ctx context.Context) error {
-	log.Info(ctx, log.TagAppDef, "kratos http server shutting down", log.String("addr", s.addr))
-	close(s.done)
+	s.stopOnce.Do(func() {
+		log.Info(ctx, log.TagAppDef, "kratos http server shutting down", log.String("addr", s.addr))
+		close(s.done)
+	})
 	return nil
 }

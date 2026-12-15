@@ -42,7 +42,7 @@ func init() {
 			s.SetProcessor(newLoggingProcessor(proto.NewEchoServiceProcessor(&Controller{})))
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // Controller is the EchoService handler. Echo returns the request message

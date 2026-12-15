@@ -41,7 +41,7 @@ func init() {
 	// is never nil. Which Driver an instance uses is the config's call: an
 	// application that contributes its own names it in the entry's ${driver}
 	// key; nothing is displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("asynq.driver")
 
 	// Register one Asynq instance per entry under "${spring.asynq}". The prefix
 	// names the implementation, so there is no `backend` discriminator: every
@@ -62,14 +62,14 @@ func init() {
 				gs.IndexArg(2, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*Client).Destroy).Caller(1)
+			).Name(name).Destroy((*Client).Destroy)
 
 			if c.Server.Enabled {
-				r.Provide(newServer,
+				r.Provide(NewServer,
 					gs.IndexArg(1, gs.ValueArg(c)),
 					gs.IndexArg(2, gs.TagArg(c.Driver)),
 				).Name(name + ":server").Destroy((*Server).Destroy).
-					As[gs.Server]().Caller(1)
+					As[gs.Server]()
 			}
 
 			// Health indicator probes Redis via a fresh inspector round trip,
@@ -81,7 +81,7 @@ func init() {
 						return nil, err
 					}
 					return NewClientHealth(name, connOpt), nil
-				}, gs.IndexArg(0, gs.TagArg(c.Driver))).Name("asynq:" + name).Caller(1)
+				}, gs.IndexArg(0, gs.TagArg(c.Driver))).Name("asynq:" + name)
 			}
 			return nil
 		})
@@ -107,11 +107,11 @@ func newClient(ctx *gs.ContextProvider, c Config, d Driver, runtime *governance.
 	return NewClient(connOpt, c.Addr, runtime.Traffic, obsFactory), nil
 }
 
-// newServer builds the worker Server bean. The asynq server is constructed here
+// NewServer builds the worker Server bean. The asynq server is constructed here
 // from the Driver-resolved RedisConnOpt, so there is no Init hook: the bean is
 // complete when this ctor returns, and the app's handlers register against the
 // lazily-created mux before Run.
-func newServer(ctx *gs.ContextProvider, c Config, d Driver) (*Server, error) {
+func NewServer(ctx *gs.ContextProvider, c Config, d Driver) (*Server, error) {
 	connOpt, err := d.RedisConnOpt(ctx.Context, c)
 	if err != nil {
 		return nil, err

@@ -29,6 +29,7 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/ratelimit"
+	"go-spring.org/cloud/security"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
@@ -37,12 +38,16 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// FilterWrapper is the seam a bean-backed filter (jwt-auth, lua) satisfies:
-// exactly the Wrap method already exposed by starter-security-jwt's
-// Authenticator and starter-lua-filter's Filter. An application exports such a
-// bean as gateway.FilterWrapper with a name and references it by that name in a
-// route's filter list (e.g. filters=jwt-auth(myAuth)). The gateway stays fully
-// decoupled from those modules — it only depends on this one-method interface.
+// FilterWrapper is the seam a bean-backed filter (lua, and jwt-auth's escape
+// hatch) satisfies: any Wrap(next) middleware — e.g. starter-lua-filter's
+// Filter. An application exports such a bean as gateway.FilterWrapper with a
+// name and references it by that name in a route's filter list (e.g.
+// filters=lua(myFilter)). The gateway stays fully decoupled from those
+// modules — it only depends on this one-method interface.
+//
+// jwt-auth(<name>) additionally accepts a security.TokenValidator bean under
+// that name (what starter-oauth2-resourceserver or starter-luohua contribute),
+// in which case the gateway builds the bearer authentication itself around it.
 type FilterWrapper interface {
 	Wrap(next http.Handler) http.Handler
 }
@@ -83,6 +88,12 @@ type RouteTable struct {
 	// populated by field injection after the constructor returns, so route
 	// compilation must be deferred until warmup() runs (see GatewayServer.Run).
 	Wrappers map[string]FilterWrapper `autowire:"?"`
+
+	// Validators holds the process's security.TokenValidator beans by name
+	// (contributed by starter-oauth2-resourceserver, starter-luohua, ...), so
+	// jwt-auth(<name>) can protect a route with one without the starter that
+	// built it knowing about the gateway. Injected alongside Wrappers.
+	Validators map[string]security.TokenValidator `autowire:"?"`
 
 	compiled atomic.Pointer[[]*Route]
 
@@ -388,10 +399,30 @@ func (t *RouteTable) compileRoute(id string, raw RouteRaw, execs map[string]chai
 	return &Route{ID: id, Priority: raw.Priority, Predicates: preds, Filters: filters, Upstream: up, handler: handler}, nil
 }
 
+// jwtAuthFilter resolves jwt-auth(<name>): a FilterWrapper bean under that
+// name wins (an application's hand-built middleware), otherwise the name is
+// looked up among the security.TokenValidator beans and the gateway wraps the
+// bearer authentication around it.
+func (t *RouteTable) jwtAuthFilter(args []string) (Filter, error) {
+	if len(args) != 1 || strings.TrimSpace(args[0]) == "" {
+		return nil, &parseError{what: "jwt-auth requires a bean name", token: strings.Join(args, ",")}
+	}
+	name := strings.TrimSpace(args[0])
+	if w, ok := t.Wrappers[name]; ok {
+		return w.Wrap, nil
+	}
+	if v, ok := t.Validators[name]; ok {
+		return bearerAuthFilter(v), nil
+	}
+	return nil, errutil.Explain(nil, "gateway: no bean named %q for jwt-auth (want a security.TokenValidator or a FilterWrapper exported under that name)", name)
+}
+
 // buildFilters parses a route's filter list into an ordered slice of Filters.
-// Self-contained filters come from the registry; bean-backed ones (jwt-auth,
-// lua) are resolved by name from the injected wrapper map, and rateLimit
-// runs the request through a resilience executor built from its args.
+// Self-contained filters come from the registry; bean-backed ones are
+// resolved by name from the injected maps — lua from the wrapper map,
+// jwt-auth from the wrapper map or, failing that, from the validator map —
+// and rateLimit runs the request through a resilience executor built from
+// its args.
 func (t *RouteTable) buildFilters(spec string) ([]Filter, error) {
 	tokens, err := splitFilters(spec)
 	if err != nil {
@@ -407,7 +438,13 @@ func (t *RouteTable) buildFilters(spec string) ([]Filter, error) {
 				return nil, err
 			}
 			out = append(out, f)
-		case "jwt-auth", "lua":
+		case "jwt-auth":
+			f, err := t.jwtAuthFilter(args)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, f)
+		case "lua":
 			if len(args) != 1 || strings.TrimSpace(args[0]) == "" {
 				return nil, &parseError{what: name + " requires a wrapper bean name", token: strings.Join(args, ",")}
 			}

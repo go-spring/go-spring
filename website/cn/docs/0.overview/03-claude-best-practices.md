@@ -7,7 +7,7 @@
 
 ## 硬约定
 
-已经固化的规则统一维护在根目录 `CLAUDE.md`：[go-spring/go-spring · CLAUDE.md](https://github.com/go-spring/go-spring/blob/master/CLAUDE.md)。
+已经固化的规则统一维护在根目录 `AGENTS.md`（[中文版](https://github.com/go-spring/go-spring/blob/master/AGENTS.zh.md)），代码风格与分层规则分别在 `CODING_STYLE.zh.md` 与各模块的 `DESIGN` / `USAGE` 文档里。
 
 一条经验若“无需上下文、无需权衡，照做即可”，就沉淀到那里，并从软约定中移除。
 

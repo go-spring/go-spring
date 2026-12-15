@@ -17,14 +17,11 @@
 
 ## 2. Consul 没有客户端侧发现 starter —— *缺口反哺*
 
-`starter-discovery-consul` 只做注册侧(它宣告一个实例)。网关的 `lb://order` 和
-order→inventory 需要一个*客户端侧*的 `discovery.Discovery`,而只有
-`starter-discovery-k8s` 提供这种能力。
-
-**在示例中桥接**,通过 `internal/consuldisc`——一个由 Consul catalog 支撑的
-`discovery.Discovery`,用 `discovery.Register("consul", …)` 注册。它证明了
-`cloud/discovery` 抽象足以填补这个缺口,但一个一等公民 `starter-discovery-consul`
-可以省掉这段每应用重写的代码。**反哺**:候选新 starter。
+**2026-12-15 已关闭。** `starter-discovery-consul` 过去只做注册侧,网关的 `lb://order` 和
+order→inventory 需要的客户端侧 `discovery.Discovery` 只能由 `starter-discovery-k8s` 提供,
+于是测试台用手写的 `internal/consuldisc` 桥接——它证明了 `cloud/discovery` 抽象够用。
+此后 starter 自己长出了这一半(一个 `spring.discovery.<name>.backend=consul` 条目按条目名
+导出 `discovery.Discovery`),测试台里的桥接已随之删除。
 
 ## 3. `lb://` 经全局注册表而非 bean 解析 —— *顺序注意点*
 
@@ -86,7 +83,7 @@ span 中间件(`traceMiddleware` / `traceServer`)才能把 `trace_id` 打进日�
 并行开发计划列出的五个待收敛冲突面,逐条对照上文代码给出结论:
 
 1. **配置前缀冲突 —— 非问题。** 每种能力独占一个顶层前缀(`spring.gateway`、
-   `spring.observability`、`spring.actuator`、`spring.security.jwt`),同能力多实现
+   `spring.observability`、`spring.actuator`、`spring.security.oauth2`),同能力多实现
    族则有意共用一个(`spring.discovery`、`spring.config`、`spring.transaction`、
    `spring.redis`),换实现只改 import。没有两个不相关 starter 读同一个 key。唯一真正
    的同机冲突——端口——已由上文第 1 条解决。

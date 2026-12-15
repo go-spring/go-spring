@@ -26,6 +26,11 @@
 
 ## 快速开始
 
+两个 server 同进程运行时，它们共用的进程级 `service.ServiceConf`（`Mode`、`Log`、
+`Telemetry`、`DevServer`、`Shutdown`、`Profiling`）只从 `spring.go-zero.config-file`
+加载一次，再分别覆盖到两个 server 上；各协议文件只保留自己的字段和 `Name`。
+参见 [`examples/rest-zrpc`](examples/rest-zrpc/)。
+
 rest：
 
 ```go
@@ -71,14 +76,13 @@ spring.go-zero-zrpc.config-file=etc/greet.yaml
 
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
+| `spring.go-zero.config-file` | — | 进程内所有 go-zero server 共用的原生 `ServiceConf` 文件，由 `conf.Load` 加载 |
 | `spring.go-zero-rest.addr` | —（必填） | 监听 `host:port`；host 为空表示 `0.0.0.0` |
 | `spring.go-zero-rest.name` | 文件值，否则 `go-zero` | 原生服务名 |
 | `spring.go-zero-rest.config-file` | — | 原生 go-zero 配置（`.yaml`、`.yml`、`.json`、`.json5`、`.toml`），由 `conf.Load` 加载 |
-| `spring.go-zero-rest.register-func` | — | `RegisterFunc` bean 名；为空表示容器中唯一的那个 |
 | `spring.go-zero-zrpc.addr` | —（必填） | gRPC 监听地址 |
 | `spring.go-zero-zrpc.name` | 文件值，否则 `go-zero` | 原生服务名 |
 | `spring.go-zero-zrpc.config-file` | — | 原生 go-zero 配置，由 `conf.Load` 加载 |
-| `spring.go-zero-zrpc.register-func` | — | `RegisterFunc` bean 名；为空表示容器中唯一的那个 |
 
 ## 示例
 
@@ -98,6 +102,7 @@ spring.go-zero-zrpc.config-file=etc/greet.yaml
 | [`zrpc/examples/stream`](zrpc/examples/stream/) | 手写 `grpc.ServiceDesc` 的 server/client streaming；客户端直接用 `grpc.ClientConn.NewStream` |
 | [`zrpc/examples/naming-etcd`](zrpc/examples/naming-etcd/) | etcd 注册是配置文件里的原生 `RpcServerConf.Etcd` 字段；`check.sh` 还断言关闭后 key 被撤销（需要 etcd） |
 | [`zrpc/examples/observability`](zrpc/examples/observability/) | 配置文件里的原生 Prometheus 与 tracing agent，从 metrics endpoint 和 span 文件回读，完全离线 |
+| [`examples/rest-zrpc`](examples/rest-zrpc/) | rest 与 zrpc 同进程：一个共享 `Greeter` bean 挂在两个协议后面，进程级 `ServiceConf` 收口到共享的 `conf/service.yaml`，`SIGTERM` 同时关闭两个端口 |
 
 ## 生命周期
 
@@ -119,4 +124,6 @@ server 的 stop，因此 `Stop` 执行进程级 shutdown（`proc.Shutdown`），
 - **两套日志。** go-zero 的 `logx` 与 Go-Spring logger 各自输出到控制台。
 - **没有实例层。** 同时需要 REST 和 gRPC 时，分别配置
   `spring.go-zero-rest` 和 `spring.go-zero-zrpc`；它们是共享 go-zero 进程级
-  shutdown 的两个 starter。
+  shutdown 的两个 starter。每个原生 server 都会各自调用 `ServiceConf.SetUp`，
+  所以进程级字段请统一配在共享的 `spring.go-zero.config-file` 里，而不是在
+  两个协议文件里各写一份。

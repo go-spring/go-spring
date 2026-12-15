@@ -52,7 +52,7 @@ func init() {
 	// never nil. Which Driver an instance uses is the config's call: an application
 	// that contributes its own names it in the entry's ${driver} key; nothing is
 	// displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("redigo.driver")
 
 	// Register one Redis client per entry under "${spring.redis}" whose `backend`
 	// is redigo. The prefix is the CAPABILITY: callers inject the neutral
@@ -82,7 +82,7 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
-			).Name(name).Destroy((*gredis.Client).Close).Caller(1)
+			).Name(name).Destroy((*gredis.Client).Close)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the pool just
@@ -90,7 +90,7 @@ func init() {
 			if c.Health {
 				r.Provide(func(w *gredis.Client) *health.Indicator {
 					return gredis.NewHealth(name, w)
-				}, gs.TagArg(name)).Name("redigo:" + name).Caller(1)
+				}, gs.TagArg(name)).Name("redigo:" + name)
 			}
 			// Expose this instance as a cache.Cache (the adapter lives in
 			// this package's bytecache.go). Named "redigo:<name>" — cache.Cache is
@@ -98,7 +98,7 @@ func init() {
 			// (name, type) key unique. Un-injected, the bean never instantiates.
 			r.Provide(func(w *gredis.Client, obs cache.Observer) (*cache.Cache, error) {
 				return cache.New(gredis.NewByteCache(w), cache.WithObserver(obs))
-			}, gs.TagArg(name)).Name("redigo:" + name).Caller(1)
+			}, gs.TagArg(name)).Name("redigo:" + name)
 		}
 		return nil
 	})
@@ -121,14 +121,9 @@ func init() {
 func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
 	runtime *governance.Runtime) (*gredis.Client, error) {
 
-	// The pool's identity rides on a context derived here: every line below
-	// carries it without repeating it. The provider's own context is left
-	// alone — that one is the shared application context, not this
-	// constructor's.
-	cctx := log.WithFields(ctx.Context, log.String("addr", c.Addr))
-
-	log.Debug(cctx, log.TagAppDef, "creating redigo client", func() []log.Field {
+	log.Debug(ctx.Context, log.TagAppDef, "creating redigo client", func() []log.Field {
 		return []log.Field{
+			log.String("addr", c.Addr),
 			log.String("service_name", c.ServiceName),
 		}
 	})
@@ -149,7 +144,8 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
 	// sidecar owns discovery, so it is the service-name that is ignored; that
 	// is the documented, shared-config case and stays quiet.)
 	if runtime.UsesDiscovery(c.ServiceName) && c.Addr != "" {
-		log.Warn(cctx, log.TagAppDef, "redigo: addr is ignored for an instance with a service-name: the address is resolved via service discovery",
+		log.Warn(ctx.Context, log.TagAppDef, "redigo: addr is ignored for an instance with a service-name: the address is resolved via service discovery",
+			log.String("addr", c.Addr),
 			log.String("service_name", c.ServiceName))
 	}
 
@@ -177,12 +173,12 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
 	// tight startup budget cannot unbalance it.
 	if c.Ping {
 		if err := w.Probe(ctx.Context); err != nil {
-			log.Error(cctx, log.TagAppDef, err, "redigo: startup ping failed")
+			log.Error(ctx.Context, log.TagAppDef, err, "redigo: startup ping failed", log.String("addr", c.Addr))
 			_ = w.Close() // stop resolver watch + close pool
 			return nil, errutil.Explain(err, "redis: startup ping failed")
 		}
 	}
 
-	log.Info(cctx, log.TagAppDef, "create redigo client success")
+	log.Info(ctx.Context, log.TagAppDef, "create redigo client success", log.String("addr", c.Addr))
 	return w, nil
 }

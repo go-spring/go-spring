@@ -1,151 +1,135 @@
-# starter-oauth2-client
+# starter-oauth2-client（OAuth2 客户端）
 
-[English](README.md) | [中文](README_CN.md)
+把 Go-Spring 应用变成 OAuth2 客户端。模型与 Spring Security OAuth2 一致,分两张表:
 
-`starter-oauth2-client` 基于 [golang.org/x/oauth2](https://pkg.go.dev/golang.org/x/oauth2)
-提供 OAuth2 *client-credentials*(客户端凭证)模式的 HTTP 客户端,让 Go-Spring
-应用能方便地调用受保护的下游服务。生成的 `*http.Client` 会自动获取并刷新
-bearer token,调用方像使用普通 HTTP 客户端一样使用它即可。
+- **provider**(`spring.security.oauth2.client.provider.<id>`)——一个授权服务器是什么、端点在哪。
+  给一个 `issuer-uri` 就走 OIDC 发现,端点只解析一次。
+- **registration**(`spring.security.oauth2.client.registration.<id>`)——本应用在某个 provider
+  处的身份。一个 registration 一个 `*Client` bean,**grant 是 `Client` 上的方法,不是
+  client 的种类**。
 
-## 安装
+配置即开关,只导入包而不配置不会装配任何东西。
 
-```bash
-go get go-spring.org/starter-oauth2-client
-```
+## 功能特性
+
+- **应用自身身份**(client_credentials):`Token()` / `HTTPClient()` / `Transport(next)`。进程内
+  单份缓存 token,惰性获取、到期自动刷新;`HTTPClient()` 给每个请求附 Bearer 头。
+- **用户委托身份**(每个用户各自一份;client 自身不存,可选的登录流把它放在会话里):
+  - `BeginAuthorization()` 发起 authorization_code,PKCE(S256)与 state 由构造保证,
+    不能手拼出一个没有 verifier 的授权 URL;`Exchange()` 兑换,`Refresh()` 续期。
+  - `DeviceAuth()` / `DeviceAccessToken()` 走设备授权 grant(RFC 8628)。
+- **登录流("用 X 登录")**:注册表设 `login-path` 即启用——`*LoginHandler` 提供登录路径与回调,
+  用户身份经 provider 的 UserInfo 端点读取并存入会话(`cloud/experimental/session`);`Middleware(true)`
+  保护页面,未登录重定向到登录路径并在登录后回到原页;token 到期自动用 refresh 续;`Logout` 登出。
+- **公共客户端**:`client-secret` 留空即公共客户端(SPA、原生应用、CLI):没有应用 token 源,
+  authorization_code 强制走 PKCE。
+- **端点统一受治理**:provider 的 token / device 端点调用走 resilience executor(熔断、超时、
+  访问日志),label 为 `oauth2-provider:<provider-id>`;业务请求的 label 为
+  `oauth2:<registration-id>`,支持 `timeout` / `retry.*` 静态基线。
+- **认证层可组合**:`Transport(next)` 只负责"加 token",可以套在调用方自己装配的 transport 上
+  (服务发现路由、自定义 TLS);`*http.Client` 只是便利封装。`starter-http-client` 的路由用
+  `spring.http-client.<name>.oauth2=<registration-id>` 引用一个 registration,即得到带服务发现 +
+  负载均衡 + OAuth2 认证的调用。
+- **标准接缝**:`*Client` 同时导出为 `oauth2.TokenSource`,可直接喂给 gRPC 的 oauth2
+  credentials 等任何吃这个标准接口的组件。
+- **全链路 trace**:出站 HTTP 经 `otelhttp`(无 starter-otel 时为空操作)。
 
 ## 快速开始
 
-### 1. 导入 `starter-oauth2-client` 包
-
-参考 [main.go](example/main.go) 文件。
-
-```go
-import _ "go-spring.org/starter-oauth2-client"
-```
-
-### 2. 配置 OAuth2 客户端
-
-在项目的[配置文件](example/conf/app.properties)中添加配置,例如:
-
 ```properties
-spring.oauth2.client.downstream.client-id=demo-client
-spring.oauth2.client.downstream.client-secret=demo-secret
-spring.oauth2.client.downstream.token-url=https://auth.example.com/oauth/token
-spring.oauth2.client.downstream.scopes=read,write
-spring.oauth2.client.downstream.auth-style=header
-spring.oauth2.client.downstream.timeout=5s
+# 一个 provider,两个 registration
+spring.security.oauth2.client.provider.corp.issuer-uri=https://auth.example.com
+spring.security.oauth2.client.provider.corp.tls.ca-file=/etc/corp/ca.pem
+
+spring.security.oauth2.client.registration.downstream.provider=corp
+spring.security.oauth2.client.registration.downstream.client-id=demo-client
+spring.security.oauth2.client.registration.downstream.client-secret=demo-secret
+spring.security.oauth2.client.registration.downstream.scopes=read,write
+spring.security.oauth2.client.registration.downstream.timeout=5s
+
+spring.security.oauth2.client.registration.login.provider=corp
+spring.security.oauth2.client.registration.login.client-id=web-client
+spring.security.oauth2.client.registration.login.redirect-uri=https://app.example.com/callback
 ```
 
-### 3. 注入 HTTP 客户端
-
-starter 会为每个配置键注册一个 `*http.Client`,按该名称注入。参考
-[main.go](example/main.go) 文件。
-
 ```go
+import (
+    StarterOAuth2Client "go-spring.org/starter-oauth2-client"
+    "golang.org/x/oauth2"
+)
+
+// 两种注入方式:具体类型,或标准接口
 type Service struct {
-    Client *http.Client `autowire:"downstream"`
-}
-```
-
-### 4. 使用 HTTP 客户端
-
-参考 [main.go](example/main.go) 文件。首次请求时自动获取 token,并以
-`Authorization: Bearer <token>` 形式附加到请求上。
-
-```go
-resp, err := s.Client.Get("https://api.example.com/resource")
-```
-
-## 核心特性
-
-[main.go](example/main.go) 会在进程内启动一个 OAuth2 token 端点和一个
-受保护资源服务,随后演示并断言:
-
-* **自动获取 token** — 注入的客户端在首次请求时通过 client-credentials 授权拿到 token。
-* **透明注入 bearer** — token 被附加到下游请求,受保护端点返回 `200 OK`。
-
-## 高级特性
-
-* **支持多个 OAuth2 客户端**:可在配置文件中定义多个客户端(各自独立凭证),按名称引用。
-* **可配置认证方式**:`auth-style` 决定凭证如何发送到 token 端点 —— `auto`(默认)、
-  `header`(HTTP Basic)、`params`(请求体参数)。
-* **`*TokenSource` bean**:除 `*http.Client` 之外,starter 还会为每个
-  `spring.oauth2.client.<name>` 配置项以**相同名称**注册一个
-  `*StarterOAuth2Client.TokenSource`。它实现了 `oauth2.TokenSource`,可直接用于任何
-  需要该接口的场景。当你需要直接拿到 bearer token 时(例如注入到 gRPC metadata),
-  按名称注入即可:
-
-  ```go
-  import StarterOAuth2Client "go-spring.org/starter-oauth2-client"
-
-  type Service struct {
-      TokenSrc *StarterOAuth2Client.TokenSource `autowire:"downstream"`
-  }
-
-  // tok, err := s.TokenSrc.Token()
-  // 使用 tok.AccessToken
-  ```
-
-  除 `Token()` 外,它还暴露了缓存 token 的状态,便于观测且不会触发请求:
-
-  | 方法 | 说明 |
-  | --- | --- |
-  | `Token()` | 返回有效 token,按需获取/刷新并缓存。 |
-  | `Peek()` | 返回最近一次观测到的 token,尚未获取时返回 `nil`。 |
-  | `Valid()` | 报告是否已获取到 token 且未过期。 |
-  | `Expiry()` | 返回最近观测 token 的过期时间,没有则返回零值时间。 |
-
-* **附加 token 端点参数(`endpoint-params`)**:部分提供方需要在 token 端点携带额外参数,
-  例如 Auth0 的 `audience` 或 Azure AD 的 `resource`。以 map 形式声明,map 的 key
-  即为参数名:
-
-  ```properties
-  spring.oauth2.client.downstream.endpoint-params.audience=https://api.example.com
-  ```
-
-## 可观测性
-
-token 端点交换与下游业务请求均已接入分布式链路追踪。starter 使用
-[`otelhttp`](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp)
-包裹底层 `*http.Client` 的 transport,因此每一次出站请求都会通过
-[`starter-otel`](../../starter-otel) 安装的 OpenTelemetry 全局对象产生一个 client span。
-
-这是一项零配置、可选启用的能力:引入
-`starter-otel` 即自动产生 span;不引入时 OTel 全局对象为 no-op,既不产生 span 也不
-改动任何请求字节。埋点只发生在一个位置——token 获取与返回 client 共享的 transport
-——所以每次 token 获取、每次下游调用都只产生一个 span(不会重复计数)。
-
-### 授权码模式(Authorization Code)
-
-对于需要用户登录/重定向的交互式流程,使用单独的配置前缀
-`spring.oauth2.authcode.instances.<name>`。starter 会为每个配置项注册一个
-`*oauth2.Config`,按名称注入即可。
-
-```properties
-spring.oauth2.authcode.instances.login.client-id=web-client
-spring.oauth2.authcode.instances.login.client-secret=web-secret
-spring.oauth2.authcode.instances.login.auth-url=https://auth.example.com/oauth/authorize
-spring.oauth2.authcode.instances.login.token-url=https://auth.example.com/oauth/token
-spring.oauth2.authcode.instances.login.redirect-url=https://app.example.com/callback
-spring.oauth2.authcode.instances.login.scopes=openid,profile
-```
-
-注入并使用:
-
-```go
-import "golang.org/x/oauth2"
-
-type LoginService struct {
-    OAuth *oauth2.Config `autowire:"login"`
+    Downstream *StarterOAuth2Client.Client `autowire:"downstream"`
+    Tokens     oauth2.TokenSource          `autowire:"downstream"`
+    Login      *StarterOAuth2Client.Client `autowire:"login"`
 }
 
-// url := s.OAuth.AuthCodeURL("state")       // 将用户重定向到该地址
-// tok, err := s.OAuth.Exchange(ctx, code)   // 用回调 code 换 token
+// 服务间调用
+resp, _ := s.Downstream.HTTPClient().Get("https://api.example.com/orders")
+
+// 用户登录流
+auth, _ := s.Login.BeginAuthorization()      // 带 PKCE + state 的跳转 URL
+// ... 把 auth.State / auth.Verifier 存进 session,302 到 auth.URL
+// ... 回调里 auth.MatchesState(r.URL.Query().Get("state"))
+tok, _ := s.Login.Exchange(ctx, auth, code)  // token 归调用方按用户保存
 ```
+
+## 配置项
+
+### provider:`spring.security.oauth2.client.provider.<id>.*`
+
+| 属性 | 默认值 | 说明 |
+| --- | --- | --- |
+| `issuer-uri` | — | 签发方标识;经发现文档(OIDC,其次 RFC 8414)解析端点,并校验文档 `issuer` |
+| `authorization-uri` | — | 授权端点;显式配置优先于发现结果 |
+| `token-uri` | — | token 端点;与 `issuer-uri` 至少配一个 |
+| `device-auth-uri` | — | 设备授权端点 |
+| `discovery-timeout` | `10s` | 启动期发现文档拉取超时 |
+| `tls.*` | 关 | 访问端点时的证书设置(`ca-file`、`server-name`、`insecure-skip-verify`) |
+
+### registration:`spring.security.oauth2.client.registration.<id>.*`
+
+| 属性 | 默认值 | 说明 |
+| --- | --- | --- |
+| `provider` | — | 引用的 provider id(必填) |
+| `client-id` | — | 客户端标识(必填) |
+| `client-secret` | — | 空 = 公共客户端 |
+| `client-auth-method` | `auto` | `auto` / `basic` / `post` / `none` |
+| `scopes` | — | 每个 grant 默认申请的 scope |
+| `redirect-uri` | — | authorization_code 的回调地址 |
+| `login-path` | — | 非空即启用登录流:此路径发起登录,`redirect-uri` 的路径作回调 |
+| `default-target-url` | `/` | 登录后没有回跳地址时的落点 |
+| `token-params.<k>` | — | 每次 token 请求附带的额外参数(Auth0 `audience`、Azure `resource`) |
+| `timeout` / `connect-timeout` / `retry.*` | — | 业务请求的静态超时/重试基线,推送的治理规则优先 |
+
+### 登录:`spring.security.oauth2.client.login.*`(默认会话管理器,`OnMissingBean` 可被应用自己的 `*session.Manager` 取代)
+
+| 属性 | 默认值 | 说明 |
+| --- | --- | --- |
+| `cookie-name` | `SESSION` | 会话 cookie 名 |
+| `idle-timeout` | `30m` | 会话空闲过期(滑动续期) |
+| `secure` | `false` | 仅 HTTPS 发送 cookie;生产应开 |
+| `same-site` | `lax` | `lax` / `strict` / `none`(`none` 需 `secure`) |
+
+## 使用方式
+
+```bash
+cd example
+./check.sh
+```
+
+## 许可证
+
+Apache License 2.0
 
 ## 设计说明
 
-* **只做客户端。** 本 starter 负责获取并刷新 token；校验进入的 token 属于资源服务器（`starter-security-jwt`），因此这层配置表面不会长出校验开关。
-* **两种 grant 不共用 bean。** `client_credentials` 在 `spring.oauth2.client` 下发布 `*http.Client` + `*TokenSource`，而 `authorization_code` 在 `spring.oauth2.authcode` 下发布 `*oauth2.Config`；分前缀让两个配置表面互不污染。
-* **韧性是最外层的 transport 包装。** bearer token 先附加，请求再流过构造函数从注入的 `*governance.Runtime`（`center`）读取的执行器——`center.ResilienceClient().ExecutorFor("oauth2", "oauth2:<client-id>")`（重试可重挑上游，熔断按逻辑服务名聚合），因此每次受保护的尝试都是一次完整、已认证的请求。center 是必填的注入 bean——"治理关闭"指的是一份什么都没配的 center，其执行器为透明直通——绝非 bean 缺失。
-* **token 交换不受这层包装覆盖。** 执行器包裹的是返回 client 的 transport，而库用自己的路径获取 token——IdP 抖动不会被本 client 的策略重试。
+* **provider 与 registration 分离。** N 个 client_id 打同一个 IdP 是常态,端点信息只写一次;
+  发现只做一次。多一个 `provider=` 间接键,换来"换 IdP 改一行"。
+* **以 registration 为 bean,grant 是方法。** 不再按 grant 切前缀、切 bean 形状;一个身份,
+  四种用法。
+* **"谁的 token"由调用方持有。** 应用自身的 token 进程内缓存;用户的 token 属于 session /
+  每用户存储,client 只负责发起与兑换——授权服务器那边的用户库同理不由框架持有。
+* **token 端点也受治理。** 库从 context 里拿到的就是受治理的 client,token 换取不再绕过
+  熔断与访问日志。

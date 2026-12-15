@@ -99,12 +99,7 @@ func (w *watchCore) registerWatch(cli etcdClient, cs configSource, optional bool
 	ctx := w.ctx
 	w.mu.Unlock()
 
-	// The goroutine outlives this load, so it runs on the watch generation's
-	// context, not on the load's. It carries the same fields, which is what
-	// lets the loop's own lines name the key without interpolating it.
-	ctx = log.WithFields(ctx, sourceFields(cs)...)
-
-	log.Info(ctx, starterTag, "watching etcd key for changes")
+	log.Info(ctx, starterTag, "watching etcd key for changes", sourceFields(cs)...)
 
 	goutil.Go(ctx, func(ctx context.Context) {
 		defer wg.Done()
@@ -198,11 +193,11 @@ func watchLoop(wctx context.Context, cli etcdClient, cs configSource, optional b
 			if err := wr.Err(); err != nil {
 				if failures%failLogEvery == 0 {
 					log.Warn(wctx, starterTag, "etcd watch returned an error",
-						log.Err(err))
+						append(sourceFields(cs), log.Err(err))...)
 				}
 				failures++
 			} else if failures > 0 {
-				log.Info(wctx, starterTag, "etcd watch recovered")
+				log.Info(wctx, starterTag, "etcd watch recovered", sourceFields(cs)...)
 				failures = 0
 			}
 			deleted := false
@@ -212,7 +207,7 @@ func watchLoop(wctx context.Context, cli etcdClient, cs configSource, optional b
 				}
 			}
 			if deleted && !optional {
-				log.Warn(wctx, starterTag, "etcd key deleted; stale snapshot retained until the key is restored")
+				log.Warn(wctx, starterTag, "etcd key deleted; stale snapshot retained until the key is restored", sourceFields(cs)...)
 			}
 			if len(wr.Events) > 0 {
 				rev := resume
@@ -236,8 +231,9 @@ func watchLoop(wctx context.Context, cli etcdClient, cs configSource, optional b
 		if failures%failLogEvery == 0 {
 			err := errutil.Explain(nil, "etcd watch channel closed")
 			log.Warn(wctx, starterTag, "etcd watch channel closed, resubscribing",
-				log.Err(err),
-				log.Int("retry_ms", cs.retryMs))
+				append(sourceFields(cs),
+					log.Err(err),
+					log.Int("retry_ms", cs.retryMs))...)
 		}
 		failures++
 		if !timeutil.Sleep(wctx, time.Duration(cs.retryMs)*time.Millisecond) {

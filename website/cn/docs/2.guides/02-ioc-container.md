@@ -1701,6 +1701,40 @@ Go-Spring 在运行阶段不参与业务逻辑处理，也不支持在运行时�
 销毁过程中会依次调用各 Bean 的 `Destroy` 回调方法用于释放资源，
 全部完成后容器才会彻底退出。
 
+#### 装配决策日志
+
+Bean 的装配只发生在启动那一瞬间，问题出现后再打开 Debug 日志重现，现场已经没了。
+因此容器把**每一次决策**——注册阶段哪些 Bean 被条件剔除、装配阶段每个注入点在哪些候选里选了谁——
+都以 `INFO` 级别记录在专用标签 `_app_bean_wire` 下，
+默认输出、无需任何配置，事后从日志里就能反推出每个 Bean 是怎么被选中的：
+
+| 消息 | 含义 | 关键字段 |
+|------|------|---------|
+| `bean deleted` | Bean 的注册条件不满足，被剔除出所有候选集 | `bean`、`type`、`condition` |
+| `module skipped` | 模块条件不满足，模块内所有 Bean 都不会注册 | `module`、`condition` |
+| `wiring beans` / `wiring beans complete` | 装配阶段开始 / 结束 | `root_beans`、`total_beans`、`beans_wired` |
+| `wire bean` | 开始构造某个 Bean | `bean`、`depth`、`path`（从根到它的依赖链）、`depends_on` |
+| `depends on resolved` | `DependsOn` 显式依赖查到了哪些 Bean（允许为空） | `owner`、`bean_id`、`beans` |
+| `bean matched` | 单值注入点选中了某个 Bean（`gs.Lazy` 槽位在装配末尾解析，`owner` 仍是持有它的 Bean） | `owner`（谁在注入）、`type`、`tag`、`candidates`（该类型全部候选）、`bean`（最终选中） |
+| `beans collected` | 集合注入点收集到一组 Bean | `owner`、`type`、`tag`、`candidates`、`beans`（按最终顺序） |
+| `bean not found` | 注入点找不到 Bean | `owner`、`type`、`tag`、`candidates`（为空表示该类型没注册，非空表示被名字过滤掉了） |
+| `bean ambiguity` | 多个候选无法抉择 | `owner`、`type`、`tag`、`candidates` |
+| `wire beans failed` | 装配失败 | `error`、`path`（失败点所在的依赖链） |
+
+反向排查的方法：先在 `wire beans failed` 或业务异常处拿到出问题的 Bean 名，
+再用 `owner=<该 Bean>` 过滤出它所有的 `bean matched` / `beans collected`，
+对比 `candidates` 与 `bean`，就能看出是候选缺失、名字过滤错误，还是本该二选一的候选同时存在。
+
+需要单独留存时，在日志配置里把这个标签路由到独立文件即可（参见[日志](./04-logging.md)）：
+
+```properties
+logger.wire.type = FileLogger
+logger.wire.tag = _app_bean_wire
+logger.wire.level = INFO
+logger.wire.dir = ./logs
+logger.wire.file = bean-wire.log
+```
+
 ### 核心设计
 
 Go-Spring 在实现过程中做出了一系列关键设计决策，这些决策从根本上塑造了容器的整体运行机制。

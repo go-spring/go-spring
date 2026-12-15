@@ -58,6 +58,7 @@ func init() {
 	// capability starters. The *gorm.DB (second arg) is autowired from the
 	// container.
 	gs.Provide(newGormStore, gs.TagArg("${spring.transaction.gorm}"), gs.TagArg("")).
+		Name("transaction-gorm.store").
 		Condition(enabled).
 		As[transaction.Store]()
 }

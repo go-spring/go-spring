@@ -70,7 +70,7 @@ func init() {
 			})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // telemetry holds the providers installed for the process lifetime so the

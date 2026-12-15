@@ -70,7 +70,8 @@ RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络�
 因此它们的 server bean 不带 `Condition`,且只以条目名(`<name>`)命名。
 
 当框架有必须在**建 server 时**设定的选项(gRPC/kitex/go-zero 的 interceptor、kratos 的 registrar 等 app option)时,
-第二道缝 `OptionsFunc` 负责贡献它们;starter 注册一个 no-op 默认,应用 bean 替换它(`OnMissingBean`)。
+第二道缝 `OptionsFunc` 负责贡献它们。它按可选注入(`gs.TagArg("?")`):没有 `OptionsFunc` bean 时不传额外 option,
+因此 starter 不注册默认 bean,这里也不需要 `OnMissingBean`。
 两道缝分工清晰:`RegisterFunc` 挂能活在对象上的东西,`OptionsFunc` 贡献只在构造期存在的东西。
 
 `Driver` 接口专门留给**出向** client(§2.2):可插拔、可替换的后端实现,由容器持有并按名字选。
@@ -78,8 +79,21 @@ RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络�
 
 多协议框架的子包只共用一个模块,其余各自独立:每个协议一个扁平键族(`spring.go-zero-rest.<name>`、
 `spring.go-zero-zrpc.<name>`、`spring.goframe-{grpc,http,tcp,ws}.<name>`、`spring.kratos-{grpc,http,ws}.<name>`),
-各自声明组件、Config、RegisterFunc。单实例 RPC 族(`kitex`、`trpc`、`go-zero/{rest,zrpc}`)
-按「RPC 单实例契约」保留各自的扁平单实例前缀。
+各自声明组件、Config、RegisterFunc。单实例 RPC 族(`kitex`、`trpc`、`go-zero/{rest,zrpc}`)按「RPC 单实例契约」保留各自的扁平单实例前缀,
+直接用 `gs.Provide(NewServer, ...).Condition(gs.OnProperty(...))` 注册——不再套 `gs.Module`,
+也不需要 `${register-func}` 选 bean 键(进程里只有一个 server,直接按类型注入唯一的 `RegisterFunc`)。
+
+**职责分工与后端共用边界(2026-12-14)。** Go-Spring 负责进程生命周期(启动/就绪/优雅停机)、
+DI 装配与业务配置树(`${spring.*}`);各封装的 RPC 框架用自己的原生配置文件(`dubbogo.yaml`、
+`trpc_go.yaml`、go-zero `etc/*.yaml`)驱动原生内核。两边可共用同一套存储后端
+(Nacos / Apollo / Consul / Etcd / ZooKeeper / K8s),数据按各自 namespace / group / key 前缀隔离、
+进程内各自解析——starter 里不做大规模配置字段映射,也不造跨框架的注册表翻译层。配置平台按文件粒度
+下发即可(`${spring.*}` 可消费各 starter 的 `schema.json` 做校验)。跨体系 HTTP 互调
+(如 GS HTTP client 调其他框架 HTTP server)若遇 Etcd / ZK 格式不兼容,由平台层(网关、K8s Service
+或注册中心同步)解决,业务进程无感知。服务治理同理:`starter-governance-*` 在同一存储后端的独立
+key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 RPC 框架默认走各自原生治理,
+绝不在 starter 里把 Go-Spring 治理规则翻译成各框架原生规则(跨体系统一管控优先交平台层适配,
+或在应用/公司基线侧挂薄拦截器接入 `governance.Runtime`,对 GS 侵入最低)。
 
 - **端口必须由用户显式配置，不设默认值。** addr 字段 tag 写作 `value:"${addr}"` 并使用 `expr:"$ != ''"`，条目不写 addr 就在配置绑定期报错。module 按族存在性激活（`gs.OnProperty("spring.<框架>")`），每个 server bean 再由 `.Condition(gs.OnBean[RegisterFunc]())` 收口。pprof server 除外，使用统一默认端口 `:6060`。
   同一进程内的两个 server starter 不得共用端口，由应用分配互不冲突的地址。Contributor 类（§2.3）刻意**不**开端口 —— 它们挂载到应用已运行的 server 上。
@@ -107,7 +121,7 @@ RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络�
   `gs.And(gs.OnProperty("spring.xxx.enabled").HavingValue("true").MatchIfMissing(),
   gs.OnProperty("spring.xxx.addr"))`。
   - **不适用**(勿强加):`websocket` / `websocket-coder`(基础设施工件,不拥有 server)、`xxljob`
-    (命名实例族,`instances` 键即 opt-in)、`oauth2-server`(enabled 默认关的另一种激活模型)。
+    (命名实例族,`instances` 键即 opt-in)、`oauth2-authorization-server`(enabled 默认关的另一种激活模型)。
   - **已落地范围——别当全仓已统一。** `Enabled` 首字段 + `gs.And` 组合目前只在 actuator /
     thrift / trpc / admin-ui;grpc / gateway / go-zero / goframe **仍是 addr/port-only**
     (首字段是 `Address`/`Addr`/`Name`,条件只有 `OnProperty(<prefix>.addr)`)。上面那条「端口配置
@@ -694,10 +708,12 @@ RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络�
     command monitor 上,保护则留在 dial 层。它保持发射点的词汇 —— 有界的 `db.system` /
     `db.operation` label、只进 span 与日志的语句 detail、同样的指标名、自己的 access tag ——
     保护也保持在 dial 层。这是驱动的约束,是有意接受的。
-    `starter-oauth2-client` 的业务调用经 resilience 层打每调用日志（与
-    `starter-http-client` 同源:它走注入的 `resilience.Manager` 而非自己
-    组装包装层）;但 oauth2
-    库内部的 token 端点换取不经过那个 RoundTripper,故它只有 span、没有日志。
+    `starter-oauth2-client` 的每次调用经 resilience 层打每调用日志（与
+    `starter-http-client` 同源:走注入的 `*governance.Runtime`,用
+    `resilience.NewRoundTripper` 装两处——provider 的端点 client,以及每个 registration
+    的业务 transport）。oauth2 库从 context（`oauth2.HTTPClient`）里拿到的是 provider
+    的端点 client,所以 token 换取与其他调用一样受治理、有日志——2026-12-14 起;此前它
+    绕过 RoundTripper、只有 span。
     kitex 与 kratos 的时长指标没有 `status` 维度,因为指标由库发出;
     `cloud/experimental/transaction` 只有 span
     （它的 `Observer` 是整条替换型缝,§1.5 已裁决保持现状,故框架不为它规定另外两种信号）;
@@ -782,6 +798,17 @@ RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络�
   = 拼实例前缀)对同名 key 语义不同——判据是**绑定路径**,不是 key 名。
 - **`gs.OnProperty("spring.X")` 是前缀/分支检查**:任一 `spring.X.*` 存在即匹配。注册了 `gs.Group("${spring.X}")`
   时别留孤儿顶层 `spring.X.<leaf>` 键,否则 leaf 被当 bean 名。
+- **no-op 可选扩展点用可空注入(`gs.TagArg("?")`)**,不要注册 no-op 默认 bean + `gs.OnMissingBean`。
+  `gs.OnMissingBean` 只留给**有真实默认实现**且允许替换的能力(`NewOTelObserver`、`MemoryStore`、默认 `Locker`/`MessageSource`)。
+- **禁止冗余 `.Caller(1)`**:在 `init()`、`main()` 或 `gs.Module` 回调里直接调 `gs.Provide` / `r.Provide`
+  时不加 `.Caller(1)`;`.Caller(1)` 仅用于对 `Provide` 做了一层封装的注册 helper 内部。
+- **框架 / starter 层 bean 统一显式 `.Name(...)`**:用稳定的语义名(`<component>` 或 `<component>.<role>`)
+  做好预期管理,避免默认落成内部未导出函数名或 `init.func1`;应用业务层的普通单例可省略名称。
+- **签名全为导出类型的构造函数应导出**:参数和返回值都是导出类型的构造函数(如 `NewServer`)统一大写导出;
+  仅当签名含私有类型(如 `starter-dubbo` 的 `*instanceBundle`)时保持私有。
+- **`starter.Kind(...)` 保持必填,不做缺省**:多后端能力族填族名(`discovery`、`lock`、`messaging`、`gorm`),
+  独立组件填 `Kind == Name`,防止新增多后端组件时静默脱离能力族。
+- **禁止往 `ctx` 注入日志字段**:starter 中一律不使用 `log.WithFields(ctx, ...)`,所有日志字段在调用点显式传入。
 
 ## 4. 新增 starter —— 检查清单
 

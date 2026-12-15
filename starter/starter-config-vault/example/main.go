@@ -14,14 +14,17 @@
  * limitations under the License.
  */
 
-// This example demonstrates two capabilities together:
+// This example demonstrates three capabilities together:
 //
 //  1. The Vault remote configuration provider and its secret -> bean
 //     hot-reload link. app.properties imports a config document from a Vault
 //     KV secret via spring.config.import=optional:vault:.../secret/gs-config-demo.
-//     A bean binds demo.message to a gs.Dync[string] field; when the example
-//     writes a new value to Vault, the provider's polling watcher triggers a
-//     property refresh and the bound field updates without a restart.
+//     A connection pool binds the whole pool.* subtree to a single
+//     gs.Dync[PoolConfig] field (see pool.go); when the example writes new
+//     values to Vault, the provider's polling watcher triggers a property
+//     refresh and the pool's bound field updates without a restart.
+//     Connections that exceed pool.max-conn-age or were dialed under an older
+//     config are retired.
 //
 //  2. Property-level decryption (Jasypt ENC(...) equivalent). The imported
 //     document also carries demo.password=ENC(aes:<ciphertext>), which the conf
@@ -59,69 +62,60 @@ const (
 	docField   = "application.properties"
 )
 
-// Demo binds a dynamic configuration field sourced from the Vault secret and a
-// decrypted secret field. It is registered as a root object so the container
-// creates it eagerly.
+// Demo binds the decrypted secret field. It is registered as a root object so
+// the container creates it eagerly.
 type Demo struct {
-	Message  gs.Dync[string] `value:"${demo.message:=none}"`
 	Password gs.Dync[string] `value:"${demo.password:=none}"`
 }
 
 func main() {
 	demoBean := gs.Provide(&Demo{}).As[gs.Rooter]()
 	demo := demoBean.Interface().(*Demo)
+	poolBean := gs.Provide(&Pool{}).As[gs.Rooter]()
+	pool := poolBean.Interface().(*Pool)
 	// Print on every change so a manual run (-manual) can watch the hot-reload
 	// happen; the self-test reads the fields directly.
-	demo.Message.OnChanged(func(newVal, oldVal string) {
-		if newVal != oldVal {
-			fmt.Printf("demo.message: %q -> %q\n", oldVal, newVal)
-		}
-	})
 	demo.Password.OnChanged(func(newVal, oldVal string) {
 		if newVal != oldVal {
 			fmt.Printf("demo.password: %q -> %q\n", oldVal, newVal)
 		}
 	})
+	pool.Cfg.OnChanged(func(newVal, oldVal PoolConfig) {
+		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
+	})
 
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)
-		runTest(demo)
+		runTest(demo, pool)
 	}, "Follow the README commands in another terminal.")
 }
 
-func runTest(d *Demo) {
+func runTest(d *Demo, p *Pool) {
 	ctx := context.Background()
 
-	// Encrypt a password under the configured AES key, then publish a config
-	// document to Vault containing both a plain and an encrypted property.
+	// Every document published in the pool scenario also carries the
+	// encrypted password, so each refresh re-exercises decryption.
 	const wantPassword = "topsecret"
 	enc, err := aes.Encrypt(wantPassword)
 	if err != nil {
 		log.Error(ctx, log.TagAppDef, err, "encrypt failed")
 		os.Exit(1)
 	}
-	wantMessage := "hello-" + time.Now().Format("150405")
-	doc := fmt.Sprintf("demo.message=%s\ndemo.password=ENC(aes:%s)\n", wantMessage, enc)
+	publishWithPassword := func(cfg PoolConfig) error {
+		return publish(ctx, poolProperties(cfg)+fmt.Sprintf("demo.password=ENC(aes:%s)\n", enc))
+	}
 
-	if err := publish(ctx, doc); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "publish config failed")
+	// The provider's polling watcher triggers a property refresh on each
+	// publish, which re-fetches the secret, decrypts the ENC value, and
+	// updates the bound gs.Dync fields atomically. Once the pool has seen
+	// the config of a refresh, the password from the same refresh is
+	// committed too.
+	runPoolTest(p, publishWithPassword)
+	if got := d.Password.Value(); got != wantPassword {
+		log.Error(ctx, log.TagAppDef, errutil.Explain(nil, "password=%q want=%q", got, wantPassword), "decrypted password mismatch")
 		os.Exit(1)
 	}
-
-	// The provider's polling watcher triggers a property refresh, which
-	// re-fetches the secret, decrypts the ENC value, and updates the bound
-	// gs.Dync fields. Poll until both are visible or time out.
-	deadline := time.Now().Add(20 * time.Second)
-	for time.Now().Before(deadline) {
-		if d.Message.Value() == wantMessage && d.Password.Value() == wantPassword {
-			fmt.Println("hot-reload observed:", d.Message.Value())
-			fmt.Println("decrypted password:", d.Password.Value())
-			return
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	log.Error(ctx, log.TagAppDef, errutil.Explain(nil, "message=%q (want %q) password=%q (want %q)", d.Message.Value(), wantMessage, d.Password.Value(), wantPassword), "timeout")
-	os.Exit(1)
+	fmt.Println("decrypted password:", d.Password.Value())
 }
 
 // publish writes the config document to the Vault KV v2 secret.

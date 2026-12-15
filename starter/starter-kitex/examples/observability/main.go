@@ -85,12 +85,12 @@ func init() {
 			// client span and a server span cannot be joined into one trace.
 			return append(opts, tracing.NewServerSuite().Options()...), nil
 		}
-	}).Caller(1)
+	})
 	gs.Provide(func() StarterKitex.RegisterFunc {
 		return func(_ string, s server.Server) error {
 			return echoservice.RegisterService(s, &EchoServiceImpl{})
 		}
-	}).Caller(1)
+	})
 }
 
 // EchoServiceImpl implements the thrift-generated EchoService.

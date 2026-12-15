@@ -67,7 +67,7 @@ const (
 	watchSync    = 30 * time.Second
 )
 
-var governanceRoots = map[string]func(gs.BeanProvider, string, string, bool){
+var governanceRoots = map[string]func(gs.BeanProvider, string, string, string, bool){
 	"loadbalance":    provideK8sSource[govloadbalance.Settings],
 	"timeoutretry":   provideK8sSource[resilience.TimeoutRetrySettings],
 	"ratelimit":      provideK8sSource[resilience.RateLimitSettings],
@@ -128,22 +128,23 @@ func init() {
 				return errutil.Explain(err, "governance k8s source: root %q", e.root)
 			}
 			configured++
-			governanceRoots[e.root](r, name, dataKey, defaulted)
+			governanceRoots[e.root](r, e.root, name, dataKey, defaulted)
 		}
 		if configured == 0 {
 			return errutil.Explain(nil,
 				"governance k8s source: backend is k8s but neither %q nor %q has entries",
 				keyPrefix, sourcePrefix+".app-name")
 		}
-		r.Provide(newK8sHub, gs.IndexArg(0, gs.ValueArg(c)))
+		r.Provide(newK8sHub, gs.IndexArg(0, gs.ValueArg(c))).Name("governance-k8s.hub")
 		return nil
 	})
 }
 
-func provideK8sSource[T any](r gs.BeanProvider, name, dataKey string, optional bool) {
+func provideK8sSource[T any](r gs.BeanProvider, root, name, dataKey string, optional bool) {
 	r.Provide(func(cp *gs.ContextProvider, hub *k8sHub) (*K8sSource[T], error) {
 		return newK8sSource[T](cp.Context, hub, name, dataKey, optional)
 	}).
+		Name("governance-k8s." + root).
 		Init((*K8sSource[T]).Init).
 		Destroy((*K8sSource[T]).Close).
 		As[source.Source[T]]().

@@ -1,174 +1,149 @@
 # starter-oauth2-client
 
-[English](README.md) | [中文](README_CN.md)
+Turns a Go-Spring application into an OAuth2 client. The model follows
+Spring Security OAuth2 and has two tables:
 
-`starter-oauth2-client` provides an OAuth2 *client-credentials* HTTP client
-based on [golang.org/x/oauth2](https://pkg.go.dev/golang.org/x/oauth2), so a
-Go-Spring application can call a protected downstream service. The resulting
-`*http.Client` fetches and refreshes the bearer token automatically — callers
-use it like any other HTTP client.
+- **provider** (`spring.security.oauth2.client.provider.<id>`) — what an
+  authorization server is and where its endpoints live. Give it an
+  `issuer-uri` and discovery resolves the endpoints once.
+- **registration** (`spring.security.oauth2.client.registration.<id>`) — this
+  application's identity at one provider. One registration yields one
+  `*Client` bean; **the grant is a method on the client, not a kind of
+  client**.
 
-## Installation
+Configuration is the enable switch, so importing the starter without
+configuration is inert.
 
-```bash
-go get go-spring.org/starter-oauth2-client
-```
+## Features
+
+- **The application's own identity** (client_credentials): `Token()` /
+  `HTTPClient()` / `Transport(next)`. One cached token per process, fetched
+  lazily and refreshed on expiry; `HTTPClient()` attaches the bearer token to
+  every request.
+- **A user's delegated identity** (one per user — the client itself stores
+  nothing; the optional login flow keeps it in the session):
+  - `BeginAuthorization()` starts the authorization_code flow with PKCE (S256)
+    and a fresh state built into the construction — a URL without its
+    verifier cannot be assembled by hand; `Exchange()` redeems, `Refresh()`
+    renews.
+  - `DeviceAuth()` / `DeviceAccessToken()` run the device authorization grant
+    (RFC 8628).
+- **The login flow ("Sign in with X")**: setting `login-path` enables it — a `*LoginHandler`
+  serves the login path and the callback, reads the user's identity from the provider's
+  UserInfo endpoint and keeps it in the session (`cloud/experimental/session`);
+  `Middleware(true)` protects pages, redirecting a signed-out request to the login path
+  and back to where it was afterwards; an expired token is refreshed; `Logout` signs out.
+- **Public clients**: an empty `client-secret` makes the registration a public
+  client (a SPA, a native app, a CLI): no application token source, and the
+  authorization_code flow always carries PKCE.
+- **Governed endpoints**: calls to the provider's token / device endpoints run
+  under a resilience executor (breaker, timeout, access log) labelled
+  `oauth2-provider:<provider-id>`; business calls are labelled
+  `oauth2:<registration-id>` and take a static `timeout` / `retry.*` baseline.
+- **A composable authentication layer**: `Transport(next)` only adds the
+  token, so it wraps a transport the caller assembles elsewhere (a
+  service-discovered route, a custom TLS stack); the `*http.Client` is a
+  convenience on top. A `starter-http-client` route cites a registration with
+  `spring.http-client.<name>.oauth2=<registration-id>` and gets discovery +
+  load balancing + OAuth2 authentication in one entry.
+- **The standard seam**: the `*Client` is also exported as an
+  `oauth2.TokenSource`, so it drops into anything consuming that interface
+  (grpc's oauth2 credentials, an `oauth2.Transport` of the caller's own).
+- **Traced end to end**: outbound HTTP goes through `otelhttp` (a no-op
+  without starter-otel).
 
 ## Quick Start
 
-### 1. Import the `starter-oauth2-client` Package
-
-Refer to the [main.go](example/main.go) file.
-
-```go
-import _ "go-spring.org/starter-oauth2-client"
-```
-
-### 2. Configure the OAuth2 Client
-
-Add configuration in your project's [configuration file](example/conf/app.properties), for example:
-
 ```properties
-spring.oauth2.client.downstream.client-id=demo-client
-spring.oauth2.client.downstream.client-secret=demo-secret
-spring.oauth2.client.downstream.token-url=https://auth.example.com/oauth/token
-spring.oauth2.client.downstream.scopes=read,write
-spring.oauth2.client.downstream.auth-style=header
-spring.oauth2.client.downstream.timeout=5s
+# One provider, two registrations
+spring.security.oauth2.client.provider.corp.issuer-uri=https://auth.example.com
+spring.security.oauth2.client.provider.corp.tls.ca-file=/etc/corp/ca.pem
+
+spring.security.oauth2.client.registration.downstream.provider=corp
+spring.security.oauth2.client.registration.downstream.client-id=demo-client
+spring.security.oauth2.client.registration.downstream.client-secret=demo-secret
+spring.security.oauth2.client.registration.downstream.scopes=read,write
+spring.security.oauth2.client.registration.downstream.timeout=5s
+
+spring.security.oauth2.client.registration.login.provider=corp
+spring.security.oauth2.client.registration.login.client-id=web-client
+spring.security.oauth2.client.registration.login.redirect-uri=https://app.example.com/callback
 ```
 
-### 3. Inject the HTTP Client
-
-The starter registers one `*http.Client` per configuration key, so inject it by
-that name. Refer to the [main.go](example/main.go) file.
-
 ```go
+import (
+    StarterOAuth2Client "go-spring.org/starter-oauth2-client"
+    "golang.org/x/oauth2"
+)
+
+// Two ways to inject: the concrete type, or the standard interface
 type Service struct {
-    Client *http.Client `autowire:"downstream"`
-}
-```
-
-### 4. Use the HTTP Client
-
-Refer to the [main.go](example/main.go) file. The client obtains the token on
-the first request and attaches it as `Authorization: Bearer <token>` automatically.
-
-```go
-resp, err := s.Client.Get("https://api.example.com/resource")
-```
-
-## Core Features
-
-The [main.go](example/main.go) program starts an in-process OAuth2 token
-endpoint and a protected resource server, then demonstrates and asserts:
-
-* **Automatic token fetch** — the injected client mints a token via the
-  client-credentials grant on the first request.
-* **Transparent bearer injection** — the client attaches the token to the downstream
-  request, which returns `200 OK` from the protected endpoint.
-
-## Advanced Features
-
-* **Supports multiple OAuth2 clients**: define several clients in the
-  configuration file (each with its own credentials) and reference them by name.
-* **Configurable auth style**: `auth-style` selects how credentials are sent to
-  the token endpoint — `auto` (default), `header` (HTTP Basic), or `params`
-  (request body).
-* **`*TokenSource` bean**: alongside the `*http.Client`, the starter also
-  registers a `*StarterOAuth2Client.TokenSource` for every
-  `spring.oauth2.client.<name>` entry under the SAME name. It satisfies
-  `oauth2.TokenSource`, so it drops into anything expecting one. Inject it when you
-  need the raw bearer token (for example, to attach it to gRPC metadata):
-
-  ```go
-  import StarterOAuth2Client "go-spring.org/starter-oauth2-client"
-
-  type Service struct {
-      TokenSrc *StarterOAuth2Client.TokenSource `autowire:"downstream"`
-  }
-
-  // tok, err := s.TokenSrc.Token()
-  // use tok.AccessToken
-  ```
-
-  Beyond `Token()`, it exposes the cached token's status for observability without
-  forcing a fetch:
-
-  | Method | Description |
-  | --- | --- |
-  | `Token()` | Returns a valid token, fetching/refreshing as needed, and caches it. |
-  | `Peek()` | Returns the most recently observed token, or `nil` if none fetched yet. |
-  | `Valid()` | Reports whether a token has been fetched and is not expired. |
-  | `Expiry()` | Returns the expiry of the last observed token, or the zero time. |
-
-* **Extra token-endpoint parameters (`endpoint-params`)**: some providers
-  require additional parameters at the token endpoint, such as Auth0's
-  `audience` or Azure AD's `resource`. Declare them as a map — the map key
-  becomes the parameter name:
-
-  ```properties
-  spring.oauth2.client.downstream.endpoint-params.audience=https://api.example.com
-  ```
-
-## Observability
-
-Both the token-endpoint exchange and the downstream business requests are
-instrumented for distributed tracing. The starter wraps the underlying
-`*http.Client` transport with
-[`otelhttp`](https://pkg.go.dev/go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp),
-so every outbound request emits a client span through the OpenTelemetry globals
-that [`starter-otel`](../../starter-otel) installs.
-
-This is a zero-config opt-in: import
-`starter-otel` and spans flow automatically; without it the OTel globals are
-no-ops, so the starter produces no spans and changes no request bytes. Instrumentation
-happens at a single point — the transport shared by the token fetch and the
-returned client — so each token fetch and each downstream call yields exactly
-one span (no double counting).
-
-### Authorization Code Grant
-
-For interactive user-login / redirect flows, use the separate configuration
-prefix `spring.oauth2.authcode.instances.<name>`. The starter registers one
-`*oauth2.Config` per entry, injectable by name.
-
-```properties
-spring.oauth2.authcode.instances.login.client-id=web-client
-spring.oauth2.authcode.instances.login.client-secret=web-secret
-spring.oauth2.authcode.instances.login.auth-url=https://auth.example.com/oauth/authorize
-spring.oauth2.authcode.instances.login.token-url=https://auth.example.com/oauth/token
-spring.oauth2.authcode.instances.login.redirect-url=https://app.example.com/callback
-spring.oauth2.authcode.instances.login.scopes=openid,profile
-```
-
-Inject and use:
-
-```go
-import "golang.org/x/oauth2"
-
-type LoginService struct {
-    OAuth *oauth2.Config `autowire:"login"`
+    Downstream *StarterOAuth2Client.Client `autowire:"downstream"`
+    Tokens     oauth2.TokenSource          `autowire:"downstream"`
+    Login      *StarterOAuth2Client.Client `autowire:"login"`
 }
 
-// url := s.OAuth.AuthCodeURL("state")       // redirect the user here
-// tok, err := s.OAuth.Exchange(ctx, code)   // swap the callback code for a token
+// service-to-service
+resp, _ := s.Downstream.HTTPClient().Get("https://api.example.com/orders")
+
+// user login flow
+auth, _ := s.Login.BeginAuthorization()      // redirect URL with PKCE + state
+// ... keep auth.State / auth.Verifier in the session, 302 to auth.URL
+// ... in the callback: auth.MatchesState(r.URL.Query().Get("state"))
+tok, _ := s.Login.Exchange(ctx, auth, code)  // the caller stores it per user
 ```
 
-## Design Notes
+## Configuration
 
-* **Client side only.** The starter obtains and refreshes tokens; verifying an incoming token
-  belongs to the resource server (`starter-security-jwt`), so this config surface never grows
-  validation knobs.
-* **The two grants never share a bean.** `client_credentials` publishes `*http.Client` +
-  `*TokenSource` under `spring.oauth2.client`, while `authorization_code` publishes
-  `*oauth2.Config` under `spring.oauth2.authcode`; the separate prefixes keep the two config
-  surfaces from bleeding into each other.
-* **Resilience is the outermost transport wrap.** The bearer token is attached first, then the
-  request runs through the executor the constructor reads from the injected `*governance.Runtime`
-  (`center`) via `center.ResilienceClient().ExecutorFor("oauth2", "oauth2:<client-id>")` (retry
-  re-picks the upstream, the breaker keys by logical service name), so every protected attempt is
-  a complete, authenticated request. The center is a required injected bean — "governance off" is
-  a center armed with no rules, whose executor is a transparent pass-through — never an absent bean.
-* **The token exchange sits outside that wrap.** The executor wraps the returned client's
-  transport, while the library fetches the token on its own path — a flaky IdP is not retried by
-  this client's policy.
+### provider: `spring.security.oauth2.client.provider.<id>.*`
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `issuer-uri` | — | Issuer identifier; resolves the endpoints through discovery (OIDC, then RFC 8414) and checks the document's `issuer` |
+| `authorization-uri` | — | Authorization endpoint; an explicit value wins over discovery |
+| `token-uri` | — | Token endpoint; at least one of it and `issuer-uri` is required |
+| `device-auth-uri` | — | Device authorization endpoint |
+| `discovery-timeout` | `10s` | Startup discovery fetch timeout |
+| `tls.*` | off | Certificate settings for calls to the endpoints (`ca-file`, `server-name`, `insecure-skip-verify`) |
+
+### registration: `spring.security.oauth2.client.registration.<id>.*`
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `provider` | — | The provider id this registration is at (required) |
+| `client-id` | — | Client identifier (required) |
+| `client-secret` | — | Empty = public client |
+| `client-auth-method` | `auto` | `auto` / `basic` / `post` / `none` |
+| `scopes` | — | Default scopes requested by every grant |
+| `redirect-uri` | — | The authorization_code callback URL |
+| `login-path` | — | Non-empty enables the login flow: this path starts it, the path of `redirect-uri` is the callback |
+| `default-target-url` | `/` | Where to land after sign-in when no return URL was given |
+| `token-params.<k>` | — | Extra parameters on every token request (Auth0 `audience`, Azure `resource`) |
+| `timeout` / `connect-timeout` / `retry.*` | — | Static timeout/retry baseline for business calls; pushed governance rules win |
+
+### Login: `spring.security.oauth2.client.login.*` (the default session manager; an application's own `*session.Manager` displaces it under `OnMissingBean`)
+
+| Property | Default | Meaning |
+| --- | --- | --- |
+| `cookie-name` | `SESSION` | The session cookie's name |
+| `idle-timeout` | `30m` | Idle session expiry (sliding) |
+| `secure` | `false` | Send the cookie over HTTPS only; on in production |
+| `same-site` | `lax` | `lax` / `strict` / `none` (`none` requires `secure`) |
+
+## Usage
+
+```bash
+cd example
+./check.sh
+```
+
+## License
+
+Apache License 2.0
+
+## Design notes
+
+* **Providers apart from registrations.** Several client_ids against one IdP is the norm; its endpoints are written once and discovered once. One indirection key (`provider=`) buys "switch IdP, change one line".
+* **The registration is the bean; grants are methods.** No per-grant prefixes or bean shapes: one identity, four uses.
+* **Whose token it is belongs to the caller.** The application's own token is cached in process; a user's token belongs to a session / per-user store, and the client only starts and redeems the flow — the same way the user database on the authorization-server side is not the framework's to hold.
+* **The token endpoint is governed too.** The client the library reads from the context is the governed one, so token exchanges no longer bypass the breaker and the access log.

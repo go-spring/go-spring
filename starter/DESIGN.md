@@ -102,10 +102,12 @@ bean fails at startup instead of being skipped, so their server beans carry no
 
 Where the framework has options that must be set when the server is *built*
 (gRPC/kitex/go-zero interceptors, kratos app options such as a registrar), a
-second seam, `OptionsFunc`, contributes them; the starter registers a no-op
-default and an application bean replaces it (`OnMissingBean`). The two seams
-split cleanly: `RegisterFunc` mounts what can be configured on the live object,
-`OptionsFunc` contributes what only exists at construction.
+second seam, `OptionsFunc`, contributes them. It is injected as optional
+(`gs.TagArg("?")`): with no `OptionsFunc` bean the server is built without
+extra options, so the starter registers no default and `OnMissingBean` is not
+needed here. The two seams split cleanly: `RegisterFunc` mounts what can be
+configured on the live object, `OptionsFunc` contributes what only exists at
+construction.
 
 The `Driver` interface is reserved for **outbound** clients (§2.2): a
 pluggable, replaceable backend implementation the container holds and selects by
@@ -115,9 +117,30 @@ The sub-packages of a multi-protocol framework share a module but nothing else:
 one flat key family per protocol (`spring.go-zero-rest.<name>`,
 `spring.go-zero-zrpc.<name>`, `spring.goframe-{grpc,http,tcp,ws}.<name>`,
 `spring.kratos-{grpc,http,ws}.<name>`), each declaring its own component,
-Config and RegisterFunc. The single-instance RPC families (`kitex`, `trpc`,
-`go-zero/{rest,zrpc}`) keep their flat single-instance prefix from the RPC
-single-instance contract.
+Config and RegisterFunc. The single-instance RPC families (`kitex`, `trpc`, `go-zero/{rest,zrpc}`) keep
+their flat single-instance prefix from the RPC single-instance contract and
+register directly with `gs.Provide(NewServer, ...).Condition(gs.OnProperty(...))`
+— no `gs.Module` wrapper and no `${register-func}` selector key (there is only
+one server in the process, so the single `RegisterFunc` bean injects by type).
+
+**Division of labor & shared storage backends (2026-12-14).** Go-Spring owns
+process lifecycle (startup, readiness, graceful shutdown), DI wiring, and the
+application config tree (`${spring.*}`); each wrapped RPC framework drives its
+own kernel from its native config file (`dubbogo.yaml`, `trpc_go.yaml`, go-zero
+`etc/*.yaml`). Both sides may share the same backing cluster (Nacos, Apollo,
+Consul, Etcd, ZooKeeper, K8s) while isolating their own data by namespace /
+group / key prefix — no field-level config mirror and no cross-framework
+registry translation layer inside starters. Config platforms simply distribute
+files (and may consume each starter's `schema.json` for `${spring.*}`
+validation). Where cross-ecosystem HTTP discovery needs format translation
+(e.g. a Go-Spring HTTP client calling an RPC framework's HTTP server over Etcd
+or ZooKeeper), handle it at the platform layer (gateway, K8s Service, or
+registry sync) so application processes stay agnostic. The same applies to
+governance: `starter-governance-*` governs Go-Spring's own outbound clients and
+business code from its own key/group on the shared backend, while wrapped RPC
+frameworks keep their native governance; never translate Go-Spring governance
+rules into framework-native rule formats (cross-ecosystem unification belongs to
+the platform layer, or a thin interceptor wired in app/baseline code).
 
 - **Each server binds its own port, and the port must be explicitly configured.** A server starter reads a distinct address from its own `Config` (e.g. `${spring.<family>.<name>}` → `addr`). No default value is set — the `addr` tag is written as `value:"${addr}"` with `expr:"$ != ''"`, so an entry that omits it fails at config bind. The module activates on family presence (`gs.OnProperty("spring.<family>")`) and each server bean is gated by `.Condition(gs.OnBean[RegisterFunc]())`. Two server starters in one process must not share a port; the application assigns non-conflicting addresses. Contributor starters (§2.3) deliberately do *not* open a port — they mount onto a server the app already runs. The pprof server is the exception and uses a unified default port `:9981`.
 - **Listen early, serve on the ready signal.** `Run(ctx, sig)` binds the
@@ -156,7 +179,7 @@ single-instance contract.
   gs.OnProperty("spring.xxx.addr"))`.
   - **Not applied** (do not force it): `websocket` / `websocket-coder` (infrastructure
     with no server of its own), `xxljob` (a named-instance family where the
-    `instances` key is itself the opt-in), and `oauth2-server` (the other activation
+    `instances` key is itself the opt-in), and `oauth2-authorization-server` (the other activation
     model, `enabled` defaulting off).
   - **Landed range — do not treat this as repo-wide.** The `Enabled` first field +
     `gs.And` combination currently exists only in actuator / thrift / trpc /
@@ -1052,11 +1075,13 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
     statement as span-and-log-only detail, the same metric names, its own access
     tag — and its protection stays dial-level. This is a driver constraint,
     deliberately accepted.
-    `starter-oauth2-client` logs every business call through the
-    same resilience layer as `starter-http-client` (it reaches that layer via the injected
-    `resilience.Manager` instead of composing the wrapper itself), but the
-    token-endpoint exchange inside the oauth2 library bypasses that round tripper,
-    so it is traced and not logged;
+    `starter-oauth2-client` logs every call through the same resilience layer as
+    `starter-http-client` (it reaches that layer via the injected `*governance.Runtime`
+    and installs it with `resilience.NewRoundTripper` twice: once on the provider's
+    endpoint client, once on each registration's business transport). The oauth2
+    library reaches the token endpoint through the provider client it reads from the
+    context (`oauth2.HTTPClient`), so token exchanges are governed and logged like any
+    other call — since 2026-12-14; before that they bypassed the round tripper;
     kitex's and kratos's duration metrics carry no `status` dimension because the
     libraries emit them; `cloud/experimental/transaction` emits spans only (its
     `Observer` is the whole-path-replacement seam that §1.5 keeps as-is, so the
@@ -1186,6 +1211,29 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
 - **`gs.OnProperty("spring.X")` is a prefix/branch check**: any `spring.X.*` present
   matches. When `gs.Group("${spring.X}")` is registered, do not leave an orphan
   top-level `spring.X.<leaf>` key — the leaf would be read as a bean name.
+- **No-op optional extension points use nullable injection (`gs.TagArg("?")`)**,
+  not a no-op default bean with `gs.OnMissingBean`. Reserve `gs.OnMissingBean`
+  for replaceable capabilities that have a real default implementation
+  (`NewOTelObserver`, `MemoryStore`, default `Locker` / `MessageSource`).
+- **No redundant `.Caller(1)`.** Never chain `.Caller(1)` on `gs.Provide` /
+  `r.Provide` called directly inside `init()`, `main()`, or a `gs.Module`
+  callback; `.Caller(1)` is only for registration helpers that wrap `Provide`.
+- **Framework and starter beans carry an explicit `.Name(...)`.** Give every
+  bean registered by `spring/` or `starter/` a stable semantic name
+  (`<component>` or `<component>.<role>`) instead of falling back to an
+  unexported constructor name or `init.func1`. Application-level singletons may
+  omit names.
+- **Export constructors whose signature is all exported types.** A constructor
+  such as `NewServer(c Config, opt OptionsFunc, r RegisterFunc) (*Server, error)`
+  should be exported; keep it unexported only when its signature mentions a
+  private type (e.g. `starter-dubbo`'s `*instanceBundle`).
+- **`starter.Kind(...)` is required — no default.** Multi-backend capability
+  families declare the family name (`discovery`, `lock`, `messaging`, `gorm`);
+  standalone components declare `Kind == Name`. Requiring it prevents a new
+  backend from silently drifting out of its family.
+- **Never inject log fields into `context.Context`.** Do not use
+  `log.WithFields(ctx, ...)` in starters; pass log fields explicitly at each
+  log call site.
 
 ## 4. Adding a New Starter — Checklist
 

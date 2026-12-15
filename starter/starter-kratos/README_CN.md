@@ -107,6 +107,7 @@ WebSocket 帧为对称二进制：`<4 字节小端 uint32 消息类型><JSON pay
 | [`http/examples/validation`](http/examples/validation/) | 业务代码前的 JSON 校验；非法请求不增加业务计数器 |
 | [`http/examples/observability`](http/examples/observability/) | 原生 kratos tracing/metrics middleware，离线回读 |
 | [`ws/examples/basic`](ws/examples/basic/) | 一个 WebSocket server、必填 `RegisterFunc`、framed 消息 handler |
+| [`examples/http-grpc`](examples/http-grpc/) | HTTP 与 gRPC 同进程：一个共享 `Greeter` bean 挂在两个协议后面，真实客户端自断言 |
 
 更宽的 starter 矩阵里有两项有意缺席。**TLS** 需要原生 transport-option seam
 （`kgrpc.TLSConfig`/`khttp.TLSConfig`），当前契约没有暴露：`OptionsFunc` 只是

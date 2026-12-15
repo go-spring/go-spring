@@ -55,7 +55,7 @@ func TestGinServer_MTLS(t *testing.T) {
 			CAFile:   certPath, // the self-signed cert doubles as its own CA
 		},
 	}
-	svr, err := newServer("mtls", cfg, func(_ string, s *Server) error {
+	svr, err := NewServer("mtls", cfg, func(_ string, s *Server) error {
 		s.Engine().GET("/ping", func(c *gin.Context) { c.String(http.StatusOK, "pong") })
 		return nil
 	})

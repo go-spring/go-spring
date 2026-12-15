@@ -58,9 +58,8 @@ var ErrNotConnected = errors.New("mqtt: client is not connected")
 func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Observer,
 	onPublish []func(paho.PublishReceived) (bool, error),
 	onUp func(cm *autopaho.ConnectionManager)) (*autopaho.ConnectionManager, error) {
-	cctx := log.WithFields(ctx, log.String("broker", c.Broker), log.String("name", name))
-	log.Debug(cctx, log.TagAppDef, "creating mqtt client", func() []log.Field {
-		return []log.Field{log.String("name", c.ClientID)}
+	log.Debug(ctx, log.TagAppDef, "creating mqtt client", func() []log.Field {
+		return []log.Field{log.String("broker", c.Broker), log.String("name", c.ClientID)}
 	})
 	u, err := url.Parse(c.Broker)
 	if err != nil {
@@ -102,7 +101,7 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 
 	tlsCfg, err := c.TLS.BuildClient()
 	if err != nil {
-		log.Error(cctx, log.TagAppDef, err, "mqtt: build TLS failed")
+		log.Error(ctx, log.TagAppDef, err, "mqtt: build TLS failed", log.String("broker", c.Broker), log.String("name", name))
 		return nil, errutil.Explain(err, "mqtt: build TLS")
 	}
 	if tlsCfg != nil {
@@ -118,14 +117,14 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 		return nil, errutil.Explain(err, "mqtt: create connection")
 	}
 	if c.Ping {
-		if err := awaitConnected(cctx, cm, c.PingTimeout); err != nil {
+		if err := awaitConnected(ctx, cm, c.PingTimeout); err != nil {
 			dctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			_ = cm.Disconnect(dctx)
 			cancel()
 			return nil, errutil.Explain(err, "mqtt client connect failed: %s", c.Broker)
 		}
 	}
-	log.Info(cctx, log.TagAppDef, "create mqtt client success")
+	log.Info(ctx, log.TagAppDef, "create mqtt client success", log.String("broker", c.Broker), log.String("name", name))
 	return cm, nil
 }
 

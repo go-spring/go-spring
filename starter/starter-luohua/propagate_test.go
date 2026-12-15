@@ -17,32 +17,14 @@
 package StarterLuohua
 
 import (
-	"bytes"
 	"context"
-	"strings"
 	"testing"
 
 	"go-spring.org/cloud/observability/attrs"
 	"go-spring.org/cloud/propagate"
 	"go-spring.org/cloud/traffic"
-	"go-spring.org/log"
 	"go.opentelemetry.io/otel/propagation"
 )
-
-// luohuaTestTag is registered at package level: log.RegisterTag panics once the
-// log system has been refreshed, so it has to happen before any test runs.
-var luohuaTestTag = log.RegisterTag("_luohua_test")
-
-// logLine renders one log event with ctx and returns the line, so a test can
-// assert on the fields that reached the log through the context.
-func logLine(ctx context.Context) string {
-	prev := log.Stdout
-	buf := bytes.NewBuffer(nil)
-	log.Stdout = buf
-	defer func() { log.Stdout = prev }()
-	log.Info(ctx, luohuaTestTag, "probe")
-	return buf.String()
-}
 
 // carriedAttr reads one span attribute off ctx, as the SpanProcessor in
 // starter-otel would see it.
@@ -115,9 +97,7 @@ func TestLoadTestPropagatorRebasesTheMarker(t *testing.T) {
 }
 
 // TestApplyObservabilitySurfacesCarriedFields verifies luohua's configured
-// business fields reach BOTH signals: the log line and the span attributes. It
-// is what replaced the log.FieldsFromContext hook -- one push covers both,
-// instead of a hook that covered logs only and occupied the single global slot.
+// business fields reach span attributes.
 func TestApplyObservabilitySurfacesCarriedFields(t *testing.T) {
 	defer setObservabilityFields(nil)
 	if err := applyObservability(ObservabilityConfig{Fields: []string{"X-Tenant"}}); err != nil {
@@ -126,9 +106,6 @@ func TestApplyObservabilitySurfacesCarriedFields(t *testing.T) {
 
 	ctx := annotate(putCarriedHeader(context.Background(), "X-Tenant", "acme"))
 
-	if line := logLine(ctx); !strings.Contains(line, "X-Tenant=acme") {
-		t.Fatalf("log line %q does not carry X-Tenant=acme", line)
-	}
 	if v, ok := carriedAttr(ctx, "X-Tenant"); !ok || v != "acme" {
 		t.Fatalf("span attribute X-Tenant = %q (present=%v), want acme", v, ok)
 	}

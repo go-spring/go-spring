@@ -1021,9 +1021,9 @@ DELEGATES="
 # Manager 内完成);oauth2-client 则用 resilience.NewRoundTripper 把执行器装到自己的
 # http.Client 上。两者都在装配处把执行器接上,拆掉这条接线,日志与指标会一起消失。
 #
-# 残留边界(登记,未关闭):oauth2 token 端点的换取走 oauth2 库内部的 base transport,
-# **不经过**这个 RoundTripper,故它只有 span、没有访问日志。库没给逐次换取的钩子,
-# 要补得自己复刻库的 token 状态机,不划算。
+# oauth2 的 token 端点换取(2026-12-14 起)也经过这个 RoundTripper:starter 把
+# provider 的端点 client 经 resilience.NewRoundTripper 装好,再经 context
+# (oauth2.HTTPClient)交给 oauth2 库,所以换取与业务调用一样有访问日志。
 
 check_delegates() {
   local e comp dir ev evs src n=0

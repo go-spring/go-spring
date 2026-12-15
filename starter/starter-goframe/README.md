@@ -113,6 +113,7 @@ Every example is its own module, self-asserts with a real client and prints
 | [`grpc/examples/naming-etcd`](grpc/examples/naming-etcd/) | two instances registered under one service name in etcd; shutdown deregisters them (needs docker: etcd) |
 | [`tcp/examples/basic`](tcp/examples/basic/) | a line-echo handler bound with `SetHandler`, including a business error reply |
 | [`ws/examples/basic`](ws/examples/basic/) | a WebSocket echo handler bound on `Server.WS()` |
+| [`examples/http-grpc`](examples/http-grpc/) | HTTP and gRPC in one process: one shared `Greeter` bean behind both protocols, verified with real HTTP and gRPC clients |
 
 ## Registration seam
 

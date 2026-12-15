@@ -83,7 +83,7 @@
 - **布尔方法名**：优先去掉 `Is` 前缀——状态形容词直接用（`Enabled()`、`Healthy()`）；
   只有去掉后剩下的词无法独立表达"是/否"、会产生歧义时才保留 `Is`（`IsLeader()`——
   `Leader()` 读起来像返回 leader 是谁；`IsZero()`）。判据：删掉 `Is`，名字还成不成立
-- **文件名**：文件名 = 职能名 + 目录已表达的实例限定符 → 去掉限定符。判据：去掉后剩不下有意义的名字（`gorm.go` 在 `starter-gorm/`、`pprof.go` 在 `starter-pprof/`、`server.go` 在 `starter-oauth2-server/`）则保留，那是「包的主文件」惯例。Go 只对 `_test`/`_GOOS`/`_GOARCH` 赋予特殊含义。**不动**：`example-*/example.go`（`example` 是「可运行样例」的种类标记，非实例限定符）、生成代码（`pb/service.pb.go`、kitex `k-echo.go`、`service.triple.go`）、`cloud/<x>/<x>.go` 这类文件匹配包名的 Go 惯例。改名要顺带更新 USAGE/DESIGN/README 里的引用
+- **文件名**：文件名 = 职能名 + 目录已表达的实例限定符 → 去掉限定符。判据：去掉后剩不下有意义的名字（`gorm.go` 在 `starter-gorm/`、`pprof.go` 在 `starter-pprof/`、`server.go` 在 `starter-oauth2-authorization-server/`）则保留，那是「包的主文件」惯例。Go 只对 `_test`/`_GOOS`/`_GOARCH` 赋予特殊含义。**不动**：`example-*/example.go`（`example` 是「可运行样例」的种类标记，非实例限定符）、生成代码（`pb/service.pb.go`、kitex `k-echo.go`、`service.triple.go`）、`cloud/<x>/<x>.go` 这类文件匹配包名的 Go 惯例。改名要顺带更新 USAGE/DESIGN/README 里的引用
 - **配置键**：`kebab-case`——小写单词以 `-` 连接（`dial-timeout`、`allowed-origins`、`ping-timeout`），键的每一级都适用；不用驼峰，不用下划线。Go 字段名 = 键的词按 PascalCase 拼起来（`PingTimeout` ↔ `ping-timeout`），只有 `value:"${...}"` 里的键带连字符。缩写折成一个小写词（`asset-base-url`）。`time.Duration` 类型的键不带单位后缀（叫 `timeout` 不叫 `timeout-ms`；单位后缀只留给数值类型的遗留键）。布尔键是状态或权限（`enabled`、`auto-save`、`allow-all-origins`、`skip-paths`），不加 `is-…`/`has-…`——与上面布尔方法名的判据相同。本规则只覆盖 `value:"${...}"` 这一个键空间。**出现在 URL 上的东西一律 `lowerCamelCase`**：source 串的 query 参数（`nacos://…?retryMs=2000`）、DSN 的参数（`?parseTime=true`）、HTTP API 的参数，不管是我们定义的还是驱动的（URL 参数是无类型字符串，那一侧带单位后缀没问题：`timeoutMs`、`retryMs`）。由外部协议或规范定死的名字（OAuth2 的 `client_id`、驱动自己的参数）保持原拼写，我们从不改拼。改键名要一并更新 README / USAGE / schema.json / example 配置（2026-12-01）。
 
 ## 3. 代码格式与组织

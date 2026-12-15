@@ -41,7 +41,7 @@ func init() {
 	// never nil. Which Driver an instance uses is the config's call: an application
 	// that contributes its own names it in the entry's ${driver} key; nothing is
 	// displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("neo4j.driver")
 
 	// Register one Neo4j client per entry under "${spring.neo4j}". The prefix
 	// names the implementation, so every entry is an instance and no `backend`
@@ -67,7 +67,7 @@ func init() {
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*Client).Destroy).Caller(1)
+			).Name(name).Destroy((*Client).Destroy)
 			// Contribute a health indicator for this instance, injecting the
 			// wrapper just registered above by name. Its probe only calls
 			// HealthCheck (see health.go). Skipped when c.Health is false.
@@ -76,7 +76,7 @@ func init() {
 					return &health.Indicator{Name: "neo4j:" + name, Probe: func(ctx context.Context) error {
 						return HealthCheck(ctx, w)
 					}}
-				}, gs.TagArg(name)).Name("neo4j:" + name).Caller(1)
+				}, gs.TagArg(name)).Name("neo4j:" + name)
 			}
 			return nil
 		})
@@ -123,21 +123,20 @@ func init() {
 // required: the container supplies it via the runtime, so a center
 // without one fails at construction.
 func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
-	// The client's identity rides on a context derived here: every line below
-	// carries it without repeating it. The provider's own context is left
-	// alone — that one is the shared application context, not this
-	// constructor's.
-	cctx := log.WithFields(ctx.Context,
-		log.String("uri", c.URI),
-		log.String("service_name", c.ServiceName))
-
-	log.Debug(cctx, log.TagAppDef, "creating neo4j client", nil)
+	log.Debug(ctx.Context, log.TagAppDef, "creating neo4j client", func() []log.Field {
+		return []log.Field{
+			log.String("uri", c.URI),
+			log.String("service_name", c.ServiceName),
+		}
+	})
 
 	// d owns the assembly and returns the client complete. Under gs the Driver is
 	// never nil: the bundled DefaultDriver is registered unconditionally.
 	client, err := d.CreateClient(ctx.Context, name, c, runtime)
 	if err != nil {
-		log.Error(cctx, log.TagAppDef, err, "neo4j: create client failed")
+		log.Error(ctx.Context, log.TagAppDef, err, "neo4j: create client failed",
+			log.String("uri", c.URI),
+			log.String("service_name", c.ServiceName))
 		return nil, errutil.Explain(err, "failed to create neo4j client")
 	}
 	// The Driver returned the client complete — identity and governance both
@@ -153,11 +152,15 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 		vctx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
 		defer cancel()
 		if err := HealthCheck(vctx, client); err != nil {
-			log.Error(cctx, log.TagAppDef, err, "neo4j: verify connectivity failed")
+			log.Error(ctx.Context, log.TagAppDef, err, "neo4j: verify connectivity failed",
+				log.String("uri", c.URI),
+				log.String("service_name", c.ServiceName))
 			_ = client.Destroy()
 			return nil, errutil.Explain(err, "failed to verify neo4j connectivity: %s", c.URI)
 		}
 	}
-	log.Info(cctx, log.TagAppDef, "create neo4j client success")
+	log.Info(ctx.Context, log.TagAppDef, "create neo4j client success",
+		log.String("uri", c.URI),
+		log.String("service_name", c.ServiceName))
 	return client, nil
 }

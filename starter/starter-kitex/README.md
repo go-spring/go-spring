@@ -14,9 +14,9 @@ hook:
   server and is handed the configured service name. A configured server without
   one fails at startup instead of silently serving nothing.
 - `OptionsFunc` (optional) returns native `server.Option` values: TLS,
-  registries, tracers, suites, middleware and message limits. The starter
-  supplies a no-op default through `gs.OnMissingBean`, so an application that
-  needs none contributes nothing.
+  registries, tracers, suites, middleware and message limits. It is injected
+  optionally (`TagArg("?")`), so an application that needs none contributes
+  nothing.
 
 ```go
 import StarterKitex "go-spring.org/starter-kitex"
@@ -51,7 +51,6 @@ native option.
 | `spring.kitex.addr` | — (required) | Listen address `host:port` |
 | `spring.kitex.name` | `kitex` | Service name in the native basic info; passed to `RegisterFunc` |
 | `spring.kitex.compatible-unary-middleware` | `false` | Enable `server.WithCompatibleMiddlewareForUnary`, which thrift-generated services expect |
-| `spring.kitex.register-func` | — | Name of the `RegisterFunc` bean; empty means the single one in the container |
 
 ## Examples
 

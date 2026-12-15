@@ -15,89 +15,52 @@
  */
 
 // This example demonstrates the Apollo remote configuration provider and the
-// namespace -> bean hot-reload link:
+// namespace -> bean hot-reload link, using a connection pool as the consumer:
 //
 //  1. app.properties imports config from a mock Apollo service started by this
 //     example via spring.config.import=optional:apollo:.../application?appId=demo
 //     (no docker, no real Apollo stack).
-//  2. A bean binds demo.message to a gs.Dync[string] field.
-//  3. The example publishes a new value to the mock; agollo's long poll returns
+//  2. A connection pool binds the whole pool.* subtree to a single
+//     gs.Dync[PoolConfig] field (see pool.go).
+//  3. The example publishes new values to the mock; agollo's long poll returns
 //     on the notification id bump, the starter triggers a property refresh, and
-//     the bound field updates without a restart.
+//     the pool's bound field updates without a restart. Connections that exceed
+//     pool.max-conn-age or were dialed under an older config are retired.
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"time"
 
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-config-apollo"
-	"go-spring.org/stdlib/errutil"
 	// Blank-import registers the "apollo" config provider, consumable via
 	// spring.config.import with live hot-reload.
 )
 
-// Demo binds a dynamic configuration field sourced from the imported Apollo
-// namespace. It is registered as a root object so the container creates it
-// eagerly.
-type Demo struct {
-	Message gs.Dync[string] `value:"${demo.message:=none}"`
-}
-
+// Pool is the bean under test. It is registered as a root object so the
+// container creates it eagerly and binds its gs.Dync[PoolConfig] field.
 func main() {
 	mockConfigService()
 
-	demoBean := gs.Provide(&Demo{}).As[gs.Rooter]()
-	demo := demoBean.Interface().(*Demo)
+	poolBean := gs.Provide(&Pool{}).As[gs.Rooter]()
+	pool := poolBean.Interface().(*Pool)
 	// Print on every change so a manual run (-manual) can watch the hot-reload
 	// happen; the self-test reads the field directly.
-	demo.Message.OnChanged(func(newVal, oldVal string) {
-		if newVal != oldVal {
-			fmt.Printf("demo.message: %q -> %q\n", oldVal, newVal)
-		}
+	pool.Cfg.OnChanged(func(newVal, oldVal PoolConfig) {
+		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
 
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)
-		runTest(demo)
+		runPoolTest(pool, func(cfg PoolConfig) error {
+			store.set(cfg)
+			return nil
+		})
 	}, "Follow the README commands in another terminal.")
-}
-
-func runTest(d *Demo) {
-	ctx := context.Background()
-
-	// Cold load: the imported namespace was read at startup.
-	got := d.Message.Value()
-	if got != "hello-from-apollo" {
-		err := errutil.Explain(nil, "got %q, want %q", got, "hello-from-apollo")
-		log.Error(ctx, log.TagAppDef, err, "config mismatch")
-		os.Exit(1)
-	}
-	fmt.Println("Apollo cold-load OK:", got)
-
-	// Publish a new value: the mock bumps its notification id, agollo's long
-	// poll returns and it re-fetches the namespace, and the starter triggers a
-	// property refresh that updates the bound gs.Dync field. Poll until the new
-	// value is visible or time out.
-	want := "hello-" + time.Now().Format("150405")
-	store.set(want)
-
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		if d.Message.Value() == want {
-			fmt.Println("hot-reload observed:", want)
-			return
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-	err := errutil.Explain(nil, "got %q, want %q", d.Message.Value(), want)
-	log.Error(ctx, log.TagAppDef, err, "hot-reload timeout")
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory

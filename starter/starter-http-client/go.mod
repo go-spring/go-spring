@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	go-spring.org/spring v1.3.4
+	golang.org/x/oauth2 v0.36.0
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.62.0
 )
 

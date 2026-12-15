@@ -30,6 +30,5 @@ func init() {
 	}).
 		Name("example.ratelimit.source").
 		Destroy((*source.FileSource[resilience.RateLimitSettings]).Close).
-		As[source.Source[resilience.RateLimitSettings]]().As[gs.Runner]().
-		Caller(1)
+		As[source.Source[resilience.RateLimitSettings]]().As[gs.Runner]()
 }

@@ -118,6 +118,7 @@ Every example is its own module and self-asserts with a real client. All but
 | [`http/examples/validation`](http/examples/validation/) | JSON validation before business code; invalid requests never increment the business counter |
 | [`http/examples/observability`](http/examples/observability/) | native kratos tracing and metrics middleware read back offline |
 | [`ws/examples/basic`](ws/examples/basic/) | one WebSocket server, a required `RegisterFunc`, and a framed message handler |
+| [`examples/http-grpc`](examples/http-grpc/) | HTTP and gRPC in one process: one shared `Greeter` bean behind both protocols, verified with real HTTP and gRPC clients |
 
 Two topics from the wider starter matrix are intentionally absent. **TLS** needs
 a native transport-option seam (`kgrpc.TLSConfig`/`khttp.TLSConfig`), which the

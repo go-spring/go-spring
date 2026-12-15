@@ -55,7 +55,7 @@ func freeAddr(t *testing.T) string {
 // frame.
 func TestServerEcho(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := newServer("test", Config{Addr: addr}, func(_ string, s *Server) error {
+	svr, err := NewServer("test", Config{Addr: addr}, func(_ string, s *Server) error {
 		s.WS().BindHandler("/echo", func(r *ghttp.Request) {
 			ws, err := r.WebSocket()
 			if err != nil {

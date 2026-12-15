@@ -18,8 +18,8 @@
 // real system the resource server would verify against an identity provider's
 // public key or a JWKS endpoint; here every process (the token minter and the
 // order resource server) reads the same constant so the sample is self-contained
-// with no external IdP. It matches spring.security.jwt.instances.api.secret in
-// cmd/order/conf/app.properties.
+// with no external IdP. It matches spring.security.oauth2.resourceserver.jwt.api.secret
+// in cmd/order/conf/app.properties.
 package authsecret
 
 // Secret is the HS256 signing/verification key. Keep it in one place so the

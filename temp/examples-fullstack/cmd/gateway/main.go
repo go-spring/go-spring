@@ -28,13 +28,13 @@ package main
 
 import (
 	"fmt"
-	"fullstack/internal/consuldisc"
 	"os"
 	"path/filepath"
 	"runtime"
 
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-actuator"
+	_ "go-spring.org/starter-discovery-consul"
 	_ "go-spring.org/starter-gateway"
 	_ "go-spring.org/starter-otel"
 	// The gateway server + route table, plus observability.
@@ -46,16 +46,6 @@ const discoveryName = "consul"
 
 // consulAddr is the Consul agent the gateway resolves lb:// upstreams against.
 const consulAddr = "127.0.0.1:8500"
-
-func init() {
-	// Publish the Consul resolver before the gateway compiles its lb://order
-	// upstream (route compilation is deferred to warmup/first use, so registering
-	// here is in time). discovery.GetDiscovery(discoveryName) inside the gateway then
-	// finds it.
-	if err := consuldisc.Register(discoveryName, consulAddr); err != nil {
-		panic(err)
-	}
-}
 
 func main() {
 	// Unset env vars that leak from the developer shell so runs are reproducible

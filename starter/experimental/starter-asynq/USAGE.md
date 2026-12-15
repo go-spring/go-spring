@@ -164,7 +164,7 @@ import starter-asynq
              ├─ expr validation on Config (addr != '' — fail at BIND time)
              ├─ Provide(newClient).Name(<name>).Destroy            [always]
              ├─ if c.Server.Enabled:
-             │    Provide(newServer).Name(<name> ":server").
+             │    Provide(NewServer).Name(<name> ":server").
              │      .As[gs.Server]().Destroy             [worker opt-in]
              └─ unless health=false → Provide(health.Indicator).Name("asynq:"+<name>).
                 As[health.Indicator]()
@@ -175,7 +175,7 @@ gs.Run()
   │    the observer; the ctor injects the required *governance.Runtime (center),
   │    but the asynq client has no resilience seam, so nothing from it applies
   │    — no Init hook
-  ├─ ctor newServer (starter.go): builds asynq.NewServer(connOpt, Config{...})
+  ├─ ctor NewServer (starter.go): builds asynq.NewServer(connOpt, Config{...})
   │    — no Init hook
   ├─ Rooter Init phase: app Service.Init registers handlers (mux created lazily,
   │  client.go — registration may also happen later, but handlers are

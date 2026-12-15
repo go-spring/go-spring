@@ -45,7 +45,7 @@ const (
 )
 
 func init() {
-	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hi"} }).Caller(1)
+	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hi"} })
 
 	// The RegisterFunc registers the service; its constructor injects the
 	// handler bean.
@@ -54,7 +54,7 @@ func init() {
 			s.RegisterService(&greeterServiceDesc, &greetingService{greeter: g})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // Greeter is the bean the RegisterFunc injects.

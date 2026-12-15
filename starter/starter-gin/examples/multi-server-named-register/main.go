@@ -48,14 +48,14 @@ func init() {
 			s.Engine().GET("/whoami", func(c *gin.Context) { c.String(http.StatusOK, "api") })
 			return nil
 		}
-	}).Name("apiRegister").Caller(1)
+	}).Name("apiRegister")
 
 	gs.Provide(func() StarterGin.RegisterFunc {
 		return func(_ string, s *StarterGin.Server) error {
 			s.Engine().GET("/whoami", func(c *gin.Context) { c.String(http.StatusOK, "admin") })
 			return nil
 		}
-	}).Name("adminRegister").Caller(1)
+	}).Name("adminRegister")
 }
 
 const (

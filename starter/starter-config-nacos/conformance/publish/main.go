@@ -22,6 +22,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/clients"
 	"github.com/nacos-group/nacos-sdk-go/v2/common/constant"
@@ -62,9 +63,11 @@ func main() {
 	var ok bool
 	switch {
 	case len(args) == 2 && args[0] == "delete":
-		ok, err = cli.DeleteConfig(vo.ConfigParam{
-			DataId: args[1],
-			Group:  "DEFAULT_GROUP",
+		ok, err = untilConnected(func() (bool, error) {
+			return cli.DeleteConfig(vo.ConfigParam{
+				DataId: args[1],
+				Group:  "DEFAULT_GROUP",
+			})
 		})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "delete:", err)
@@ -72,10 +75,12 @@ func main() {
 		}
 		fmt.Println("deleted:", ok)
 	case len(args) == 2:
-		ok, err = cli.PublishConfig(vo.ConfigParam{
-			DataId:  args[0],
-			Group:   "DEFAULT_GROUP",
-			Content: args[1],
+		ok, err = untilConnected(func() (bool, error) {
+			return cli.PublishConfig(vo.ConfigParam{
+				DataId:  args[0],
+				Group:   "DEFAULT_GROUP",
+				Content: args[1],
+			})
 		})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "publish:", err)
@@ -85,5 +90,20 @@ func main() {
 	default:
 		fmt.Fprintln(os.Stderr, "usage: publish [--namespace <id>] <dataId> <content> | delete [--namespace <id>] <dataId>")
 		os.Exit(2)
+	}
+}
+
+// untilConnected calls op, retrying while it fails, for up to 20s. The SDK's
+// gRPC client is created asynchronously: right after NewConfigClient returns,
+// a call fails with "client not connected, current status:STARTING", which
+// conformance/check.sh hits when it publishes as soon as Nacos accepts HTTP.
+func untilConnected(op func() (bool, error)) (bool, error) {
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		ok, err := op()
+		if err == nil || !time.Now().Before(deadline) {
+			return ok, err
+		}
+		time.Sleep(200 * time.Millisecond)
 	}
 }

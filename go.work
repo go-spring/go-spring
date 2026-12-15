@@ -61,12 +61,10 @@ use (
 	./starter/experimental/starter-milvus/example
 	./starter/experimental/starter-oauth2-client
 	./starter/experimental/starter-oauth2-client/example
-	./starter/experimental/starter-oauth2-resource-server
-	./starter/experimental/starter-oauth2-resource-server/example
-	./starter/experimental/starter-oauth2-server
-	./starter/experimental/starter-oauth2-server/example
-	./starter/experimental/starter-security-jwt
-	./starter/experimental/starter-security-jwt/example
+	./starter/experimental/starter-oauth2-resourceserver
+	./starter/experimental/starter-oauth2-resourceserver/example
+	./starter/experimental/starter-oauth2-authorization-server
+	./starter/experimental/starter-oauth2-authorization-server/example
 	./starter/experimental/starter-session-memory
 	./starter/experimental/starter-session-redis
 	./starter/experimental/starter-session-redis/example

@@ -39,7 +39,7 @@ func init() {
 	// The package's default Driver bean, registered unconditionally so a driver
 	// parameter is never nil. An application or company Driver bean does not
 	// displace it: the instance's ${driver} key names the one to use.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("kafka-consumer.driver")
 
 	// Inbound: one gs.Server per consumer entry. The handler param (index 4) is
 	// injected by type: exactly one messaging.Handler bean is expected.
@@ -55,7 +55,7 @@ func init() {
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// Optional application middleware bean, applied around the handler.
 				gs.IndexArg(6, gs.TagArg("?")),
-			).Name("messaging.consumer." + name).As[gs.Server]().Caller(1)
+			).Name("messaging.consumer." + name).As[gs.Server]()
 
 			// Contribute a readiness/startup indicator for this instance unless
 			// the user disabled it (health=false), injecting the bean above by
@@ -63,7 +63,7 @@ func init() {
 			if c.Health {
 				r.Provide(func(cons *Consumer) *health.Indicator {
 					return newHealth(name, cons)
-				}, gs.TagArg(name)).Name("kafka-consumer:" + name).Caller(1)
+				}, gs.TagArg(name)).Name("kafka-consumer:" + name)
 			}
 		}
 		return nil

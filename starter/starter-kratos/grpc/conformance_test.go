@@ -117,12 +117,12 @@ func TestMultipleEntriesServe(t *testing.T) {
 	apiAddr := freeAddr(t)
 	adminAddr := freeAddr(t)
 
-	api, err := newServer("api", Config{Addr: apiAddr}, noopOptions, func(_ string, s *Server) error {
+	api, err := NewServer("api", Config{Addr: apiAddr}, noopOptions, func(_ string, s *Server) error {
 		s.GRPC().RegisterService(&tagServiceDesc, tagImpl{tag: "api"})
 		return nil
 	})
 	assert.That(t, err).Nil()
-	admin, err := newServer("admin", Config{Addr: adminAddr}, noopOptions, func(_ string, s *Server) error {
+	admin, err := NewServer("admin", Config{Addr: adminAddr}, noopOptions, func(_ string, s *Server) error {
 		s.GRPC().RegisterService(&tagServiceDesc, tagImpl{tag: "admin"})
 		return nil
 	})

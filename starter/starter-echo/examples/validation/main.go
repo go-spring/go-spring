@@ -77,7 +77,7 @@ func init() {
 			e.GET("/greet", greet)
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // goPlaygroundValidator adapts go-playground/validator to echo's Validator.

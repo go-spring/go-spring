@@ -33,29 +33,40 @@ import (
 
 const mockAddr = "127.0.0.1:18080"
 
-// apolloStore is the mock service's mutable state: the namespace's message and
-// the notification id agollo long-polls on. Publishing bumps the id so a
-// waiter's poll returns, mirroring Apollo's notifications/v2 contract.
+// apolloStore is the mock service's mutable state: the namespace's pool
+// configuration and the notification id agollo long-polls on. Publishing bumps
+// the id so a waiter's poll returns, mirroring Apollo's notifications/v2
+// contract.
 type apolloStore struct {
 	mu       sync.Mutex
-	message  string
+	cfg      PoolConfig
 	notifyID int64
 }
 
-func (s *apolloStore) set(message string) {
+func (s *apolloStore) set(cfg PoolConfig) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.message = message
+	s.cfg = cfg
 	s.notifyID++
 }
 
-func (s *apolloStore) get() (string, int64) {
+func (s *apolloStore) get() (PoolConfig, int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.message, s.notifyID
+	return s.cfg, s.notifyID
 }
 
-var store = &apolloStore{message: "hello-from-apollo"}
+// configurations renders the stored pool config the way Apollo returns a
+// namespace: a flat map of string keys to string values.
+func (s *apolloStore) configurations() map[string]string {
+	cfg, _ := s.get()
+	return map[string]string{
+		"pool.max-idle":     fmt.Sprintf("%d", cfg.MaxIdle),
+		"pool.max-conn-age": cfg.MaxConnAge.String(),
+	}
+}
+
+var store = &apolloStore{cfg: PoolConfig{MaxIdle: 4, MaxConnAge: 2 * time.Second}}
 
 // mockConfigService serves the endpoints agollo drives:
 //
@@ -64,8 +75,9 @@ var store = &apolloStore{message: "hello-from-apollo"}
 //	/configs/{appId}/{cluster}/{ns} (the re-fetch after a notification),
 //	/notifications/v2 (the long poll).
 //
-// POST /publish?value=... is a knob for manual runs. It returns only after the
-// listener is bound, so the caller can start the app knowing the mock accepts.
+// POST /publish?max-idle=4&max-conn-age=2s is a knob for manual runs. It returns
+// only after the listener is bound, so the caller can start the app knowing the
+// mock accepts.
 func mockConfigService() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -77,14 +89,13 @@ func mockConfigService() {
 			// The /configfiles/json/... endpoint returns the raw JSON object
 			// (unmarshalled straight into the configurations map), not the
 			// ApolloConfig envelope.
-			msg, _ := store.get()
-			fmt.Fprintf(w, `{"demo.message":%q}`, msg)
+			writeJSON(w, store.configurations())
 		case "/configs/demo/default/application":
 			// The re-fetch that follows a notification returns the ApolloConfig
 			// envelope, whose "configurations" map is what agollo caches.
-			msg, id := store.get()
+			_, id := store.get()
 			fmt.Fprintf(w, `{"appId":"demo","cluster":"default","namespaceName":"application",`+
-				`"configurations":{"demo.message":%q},"releaseKey":"%d"}`, msg, id)
+				`"configurations":%s,"releaseKey":"%d"}`, mustJSON(store.configurations()), id)
 		case "/notifications/v2":
 			notifyLongPoll(w, r)
 		case "/publish":
@@ -92,7 +103,13 @@ func mockConfigService() {
 				w.WriteHeader(http.StatusMethodNotAllowed)
 				return
 			}
-			store.set(r.URL.Query().Get("value"))
+			q := r.URL.Query()
+			age, err := time.ParseDuration(q.Get("max-conn-age"))
+			if err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			store.set(PoolConfig{MaxIdle: 4, MaxConnAge: age})
 			w.WriteHeader(http.StatusOK)
 		default:
 			w.WriteHeader(http.StatusNotFound)
@@ -141,4 +158,18 @@ func notifyLongPoll(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(http.StatusNotModified)
+}
+
+// writeJSON and mustJSON serialize v, the second one for embedding in a larger
+// document; both exist so the handlers can stay one-liners.
+func writeJSON(w http.ResponseWriter, v any) {
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func mustJSON(v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
 }

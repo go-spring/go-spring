@@ -56,7 +56,7 @@ bean 就不会创建 server。
 ### 构造期选项
 
 拦截器以及其他必须在 server 构建时生效的 `grpc.ServerOption` 归 `OptionsFunc`,不属于
-`RegisterFunc`。starter 注册一个空操作的默认实现;同类型的应用 bean 会替换它(`OnMissingBean`)。
+`RegisterFunc`。`OptionsFunc` 按可选注入(`TagArg("?")`),未注册时不传额外选项。
 返回的选项追加在 `Config` 派生的选项之后:
 
 ```go

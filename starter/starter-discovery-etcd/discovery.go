@@ -151,15 +151,6 @@ func (d *etcdDiscovery) Resolve(ctx context.Context, name string) ([]discovery.E
 // is reported to the freshness metric so the stale window stays visible instead
 // of only ever appearing as a warn line.
 func (d *etcdDiscovery) watchLoop(name string, e *serviceEntry) {
-	// The watched service's identity rides on the context for the life of this
-	// watcher: every line below carries it without repeating it. The goroutine
-	// outlives any request, so the context is minted here.
-	ctx := log.WithFields(context.Background(),
-		log.String("system", d.obs.System()),
-		log.String("center", d.obs.Center()),
-		log.String("service", name),
-		log.String("operation", "sync"),
-	)
 	prefix := d.servicePrefix(name)
 	backoff := watchReArmBase
 	for d.bgCtx.Err() == nil {
@@ -171,7 +162,11 @@ func (d *etcdDiscovery) watchLoop(name string, e *serviceEntry) {
 			return
 		}
 		d.obs.Synced(name, err)
-		log.Error(ctx, starterTag, err, "discovery-etcd: watch ended; re-arming",
+		log.Error(context.Background(), starterTag, err, "discovery-etcd: watch ended; re-arming",
+			log.String("system", d.obs.System()),
+			log.String("center", d.obs.Center()),
+			log.String("service", name),
+			log.String("operation", "sync"),
 			log.String("status", discovery.StatusOf(err)),
 			log.String("prefix", prefix),
 			log.String("backoff", backoff.String()))
@@ -189,15 +184,6 @@ func (d *etcdDiscovery) watchLoop(name string, e *serviceEntry) {
 // and returns why the stream ended: etcd's own reason when it cancelled the
 // watch, or errWatchEnded when the channel simply closed.
 func (d *etcdDiscovery) drainWatch(name string, e *serviceEntry, prefix string, wch clientv3.WatchChan) error {
-	// The watched service's identity rides on the context for the life of this
-	// drain: every line below carries it without repeating it. The watcher
-	// outlives any request, so the context is minted here.
-	ctx := log.WithFields(context.Background(),
-		log.String("system", d.obs.System()),
-		log.String("center", d.obs.Center()),
-		log.String("service", name),
-		log.String("operation", "sync"),
-	)
 	for resp := range wch {
 		if err := resp.Err(); err != nil {
 			return errutil.Explain(err, "discovery-etcd: watch %q cancelled", prefix)
@@ -207,7 +193,11 @@ func (d *etcdDiscovery) drainWatch(name string, e *serviceEntry, prefix string, 
 		cancel()
 		if err != nil {
 			d.obs.Synced(name, err)
-			log.Warn(ctx, starterTag, "discovery-etcd: refresh failed (keeping stale snapshot)",
+			log.Warn(context.Background(), starterTag, "discovery-etcd: refresh failed (keeping stale snapshot)",
+				log.String("system", d.obs.System()),
+				log.String("center", d.obs.Center()),
+				log.String("service", name),
+				log.String("operation", "sync"),
 				log.String("status", discovery.StatusOf(err)),
 				log.String("prefix", prefix),
 				log.Err(err))

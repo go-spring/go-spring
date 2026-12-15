@@ -48,11 +48,11 @@ import (
 // The *grpc.Server is built from [Config] (sizes, keepalive, TLS).
 type RegisterFunc func(name string, s *Server) error
 
-// OptionsFunc contributes native grpc.ServerOption values appended after the
-// configured ones — the construction seam for unary and stream interceptors and
-// other options that must be set when the *grpc.Server is built. The starter
-// registers a no-op default; an application bean of the same type replaces it
-// (OnMissingBean). An error stops construction.
+// OptionsFunc optionally contributes native grpc.ServerOption values appended
+// after the configured ones — the construction seam for unary and stream
+// interceptors and other options that must be set when the *grpc.Server is
+// built. When no OptionsFunc bean is registered, no extra options are passed.
+// An error stops construction.
 type OptionsFunc func(c Config) ([]grpc.ServerOption, error)
 
 // Server adapts a grpc.Server to the Go-Spring server lifecycle.
@@ -72,9 +72,12 @@ func NewServer(name string, c Config, opt OptionsFunc, r RegisterFunc) (*Server,
 	if err != nil {
 		return nil, err
 	}
-	extra, err := opt(c)
-	if err != nil {
-		return nil, errutil.Explain(err, "grpc: build server options")
+	var extra []grpc.ServerOption
+	if opt != nil {
+		extra, err = opt(c)
+		if err != nil {
+			return nil, errutil.Explain(err, "grpc: build server options")
+		}
 	}
 	svr := &Server{addr: c.Addr, svr: grpc.NewServer(append(opts, extra...)...)}
 	if err := r(name, svr); err != nil {
@@ -93,19 +96,15 @@ func (s *Server) GRPC() *grpc.Server { return s.svr }
 // Run binds the listener immediately (a port conflict fails startup) and
 // serves after Go-Spring signals readiness.
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
-	// The listening address rides on the context: every line this server logs
-	// about its own lifecycle carries it without repeating it.
-	ctx = log.WithFields(ctx, log.String("addr", s.addr))
-
 	listener, err := net.Listen("tcp", s.addr)
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "grpc server failed to listen")
+		log.Error(ctx, log.TagAppDef, err, "grpc server failed to listen", log.String("addr", s.addr))
 		return errutil.Explain(err, "failed to listen on %s", s.addr)
 	}
 	<-sig.TriggerAndWait()
 	log.Info(ctx, log.TagAppDef, "grpc server starting", log.String("addr", s.addr))
 	if err = s.svr.Serve(listener); err != nil && !errutil.IsServerClosed(err) {
-		log.Error(ctx, log.TagAppDef, err, "grpc server failed")
+		log.Error(ctx, log.TagAppDef, err, "grpc server failed", log.String("addr", s.addr))
 		return errutil.Explain(err, "failed to serve on %s", s.addr)
 	}
 	log.Debug(ctx, log.TagAppDef, "grpc server stopped", nil)

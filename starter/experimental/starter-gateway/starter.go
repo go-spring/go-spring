@@ -23,7 +23,9 @@ import (
 func init() {
 	// Shared instrument set for the route table. Its metrics ride the OTel
 	// pipeline; there is no private endpoint to keep in sync with it.
-	gs.Provide(NewOTelObserver).Condition(gs.OnMissingBean[Observer]()).Caller(1)
+	gs.Provide(NewOTelObserver).
+		Name("gateway.observer").
+		Condition(gs.OnMissingBean[Observer]())
 
 	// The compiled, hot-reloadable route table. Its ${spring.gateway} config
 	// and optional FilterWrapper beans (jwt-auth, lua) are populated by field
@@ -37,7 +39,7 @@ func init() {
 		// The runtime is the family's sole injection point: it hands
 		// out the resilience/loadbalance authorities and the discovery directory.
 		gs.IndexArg(3, gs.TagArg("")), // required limiter factory
-	).Caller(1)
+	).Name("gateway.route-table")
 
 	// The listen-port server, wired into graceful drain as a gs.Server. Named
 	// so it coexists with the application's main HTTP server (which also
@@ -57,6 +59,7 @@ func init() {
 	// idiom for a default-on top-level bean) rather than a Config field: reading
 	// one bool should not force a second bind of the whole route table.
 	gs.Provide(newGatewayHealth).
+		Name("gateway.health").
 		Condition(gs.OnProperty("spring.gateway.health").HavingValue("true").MatchIfMissing())
 }
 

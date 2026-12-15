@@ -88,7 +88,8 @@ func init() {
 	// container's bean before serving. Exported as a gs.Rooter so gs
 	// instantiates it even though nothing autowires it.
 	gs.Provide(newLoadTestHook, gs.IndexArg(0, gs.TagArg("?"))).
-		As[gs.Rooter]().Caller(1)
+		Name("otel.load-test-hook").
+		As[gs.Rooter]()
 }
 
 var (
@@ -226,7 +227,7 @@ func setupMetrics(r gs.BeanProvider, cfg metric.MetricsConfig, res *resource.Res
 			gs.RegisterStopper("otel-metrics-scrape-server", ps.Server.Shutdown)
 		}
 		if ps.Handler != nil {
-			r.Provide(&endpoint.Endpoint{Pattern: cfg.Path, Handler: ps.Handler})
+			r.Provide(&endpoint.Endpoint{Pattern: cfg.Path, Handler: ps.Handler}).Name("otel.metrics-endpoint")
 		}
 	}
 

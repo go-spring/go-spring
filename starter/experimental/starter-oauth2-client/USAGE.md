@@ -1,300 +1,208 @@
 # starter-oauth2-client Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
-against the starter source (`starter.go`, `config.go`, `tokensource.go`, `authcode.go`,
-`trace.go`) and the runnable [example/](example/). **OAuth2 protocol semantics are
-[x/oauth2's own documentation](https://pkg.go.dev/golang.org/x/oauth2) and the
-[RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749) grant definitions** — everything
-below is go-spring's increment: binding, beans, tracing, resilience wiring.
+against the starter source (`starter.go`, `config.go`, `provider.go`, `client.go`, `authcode.go`,
+`tokensource.go`) and the runnable [example/](example/) (smoke: `example/check.sh`). **Protocol
+semantics are [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749) and the
+[x/oauth2 docs](https://pkg.go.dev/golang.org/x/oauth2)** — everything below is go-spring's
+increment: binding, beans, discovery, the governance wiring.
 
-**Activation**: two independent prefix groups. Under `spring.oauth2.client`, the prefix
-names the implementation, so every entry is an instance (multi-instance: one `<name>`
-= one `*http.Client` + one `*TokenSource`); there is no `backend` discriminator. Any
-`spring.oauth2.authcode.instances.<name>.*`
-key registers one `*oauth2.Config` per entry. No `enabled` key for either.
+**Activation**: two sibling tables. `spring.security.oauth2.client.provider.<id>` yields one
+`*Provider` bean per entry; `spring.security.oauth2.client.registration.<id>` yields one
+`*Client` bean per entry (exported as `oauth2.TokenSource`). The prefixes name the
+implementation and there is no `backend` discriminator; empty tables register nothing.
 
 ---
 
 ## 1. Complete worked project
 
-A service that calls a protected downstream API with a client-credentials bearer token,
-with retry/breaker resilience and OTel tracing on every hop. The example repo ships exactly
-this; the tree below is the canonical layout.
+The example is this layout: a discoverable stand-in authorization server (:9401) and a protected
+resource (:9402) inside its own process, so it needs nothing external:
 
 ```
-demo/
+example/
 ├── go.mod
-├── main.go            (add service.go to split the wiring out)
+├── main.go            # the app: two registrations + the self-check
+├── source.go          # governance rule file sources (retry/breaker, live-reloaded)
+├── observability.go   # actuator / otel checks
 └── conf/
-    └── app.properties
+    ├── app.properties
+    ├── timeoutretry.properties
+    └── breaker.properties
 ```
 
-**go.mod** (module deps that matter):
-
-```
-require (
-    golang.org/x/oauth2          v0.36.0
-    go-spring.org/spring         v1.3.x
-    go-spring.org/starter-oauth2-client latest
-    go-spring.org/starter-otel          latest  // optional: real trace export
-)
-```
-
-**main.go** — the application's entire surface (mirrors example/main.go):
-
-```go
-package main
-
-import (
-    "io"
-    "net/http"
-
-    "go-spring.org/spring/gs"
-    "golang.org/x/oauth2"
-
-    "go-spring.org/starter-oauth2-client"
-)
-
-// Service consumes the OAuth2-backed HTTP client. Both beans are registered by
-// the starter under the group name "downstream" (see conf/app.properties), so
-// they are injected by that name.
-type Service struct {
-    // Ready-to-use client: fetches and refreshes the bearer token, attaches it
-    // to every request, retries/breaks via the executor read from the injected
-    // *governance.Runtime (center).
-    Client *http.Client `autowire:"downstream"`
-    // Raw token source for non-HTTP call sites (gRPC metadata, WebSocket).
-    // NOTE: not resilience-wrapped — see §2.3.
-    TokenSrc *StarterOAuth2Client.TokenSource `autowire:"downstream"`
-    // Authorization-code config for the interactive login flow, if any.
-    OAuth *oauth2.Config `autowire:"login"`
-}
-
-func main() {
-    svr := gs.Provide(&Service{}).As[gs.Rooter]() // root-reachable
-    _ = svr
-    // ... use s.Client.Get("https://api.example.com/service") from a handler
-    gs.Run()
-}
-```
-
-**conf/app.properties** — the complete, commented surface:
+**conf/app.properties**:
 
 ```properties
-# --- client-credentials instance "downstream" (activates the group) -----------
-spring.oauth2.client.downstream.client-id=demo-client
-spring.oauth2.client.downstream.client-secret=demo-secret
-spring.oauth2.client.downstream.token-url=https://auth.example.com/oauth/token
-spring.oauth2.client.downstream.scopes=read,write
-spring.oauth2.client.downstream.auth-style=header
-spring.oauth2.client.downstream.timeout=5s
-spring.oauth2.client.downstream.endpoint-params.audience=https://api.example.com
+spring.security.oauth2.client.provider.corp.issuer-uri=http://127.0.0.1:9401
 
-# --- authorization_code instance "login" (activates the authcode group) -------
-spring.oauth2.authcode.instances.login.client-id=web-client
-spring.oauth2.authcode.instances.login.client-secret=web-secret
-spring.oauth2.authcode.instances.login.auth-url=https://auth.example.com/oauth/authorize
-spring.oauth2.authcode.instances.login.token-url=https://auth.example.com/oauth/token
-spring.oauth2.authcode.instances.login.redirect-url=https://app.example.com/callback
-spring.oauth2.authcode.instances.login.scopes=openid,profile
+spring.security.oauth2.client.registration.downstream.provider=corp
+spring.security.oauth2.client.registration.downstream.client-id=demo-client
+spring.security.oauth2.client.registration.downstream.client-secret=demo-secret
+spring.security.oauth2.client.registration.downstream.client-auth-method=basic
+spring.security.oauth2.client.registration.downstream.scopes=read,write
+spring.security.oauth2.client.registration.downstream.timeout=5s
+spring.security.oauth2.client.registration.downstream.token-params.audience=https://api.example.com
 
-# --- governance (resilience for the *http.Client transport) ------------------
-# Same service label as the client: oauth2:<client-id>.
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
-spring.resilience.driver=default
-spring.governance.client.resilience.max-retries=3
-spring.governance.client.resilience.error-threshold=10
-spring.governance.client.resilience.timeout=2s
-
-# --- observability (starter-otel, optional) ----------------------------------
-spring.observability.service-name=demo
-spring.observability.trace.exporter=otlp-grpc
-spring.observability.trace.endpoint=127.0.0.1:4317
+spring.security.oauth2.client.registration.login.provider=corp
+spring.security.oauth2.client.registration.login.client-id=web-client
+spring.security.oauth2.client.registration.login.redirect-uri=http://127.0.0.1:9402/callback
+spring.security.oauth2.client.registration.login.scopes=openid,profile
 ```
 
-**Verify** (isomorphic to `example/check.sh`, which runs the same assertions in-process —
-the example spins up its own fake token endpoint on :9401 and a protected resource on :9402,
-so no external IdP is needed):
+**main.go** (what the example does):
 
-```bash
-bash example/check.sh
-# Expected output includes:
-#   Response from protected resource: hello from protected resource
-#   Token from TokenSource: demo-access-token
-#   Resilience: recovered after 3 attempts: recovered after retries
+```go
+type Service struct {
+    Downstream *StarterOAuth2Client.Client `autowire:"downstream"`
+    Tokens     oauth2.TokenSource          `autowire:"downstream"` // the standard interface, same bean
+    Login      *StarterOAuth2Client.Client `autowire:"login"`
+}
+
+svr := gs.Provide(&Service{}).As[gs.Rooter]()
+gs.RunSmoke(func() { runTest(svr.Interface().(*Service)) }, "...")
 ```
 
-Manual mode keeps the process up for your own curl experiments:
-
-```bash
-cd example && go run . -manual
-curl -s http://127.0.0.1:9401/oauth/token -d 'grant_type=client_credentials' \
-  -d client_id=demo-client -d client_secret=demo-secret   # the fake token endpoint
-```
+**Verify**: `bash example/check.sh` (needs docker: the otel profile starts Jaeger for a second run).
 
 ---
 
-## 2. Assembly & timing
+## 2. Assembly and sequence
 
 ### 2.1 Bean lifecycle
 
 ```
 import starter-oauth2-client
-  ├─ gs.Module(OnProperty("spring.oauth2.client"))           
-  │     └─ per <name>: Provide(newClient).Name(<name>).Destroy(destroyClient)
-  │                      Provide(newTokenSource) via gs.Group
-  └─ gs.Group("${spring.oauth2.authcode}", newAuthCodeConfig)
-        │
+  ├─ gs.Module(OnProperty("...client.provider"))     Validate at binding; discovery at construction
+  │     └─ per <id>: Provide(newProvider).Name(<id>).Destroy        bean: *Provider
+  └─ gs.Module(OnProperty("...client.registration"))
+        └─ per <id>: Provide(newClient).Name(<id>).Destroy.As[oauth2.TokenSource]()
+                    └─ the provider argument is injected BY NAME from the entry's provider key (missing = startup failure)
 gs.Run()
-  ├─ config bind (per instance): value tags + expr validation
-  │     client group: client-id/client-secret/token-url must be non-empty
-  │     authcode group: NO expr validation — empty values bind silently ⚠
-  ├─ bean wiring: *http.Client, *TokenSource, *oauth2.Config registered under
-  │     (type, name); your struct's `autowire:"<name>"` picks them up
-  ├─ construction: newClient wraps the transport (otel → resilience); nothing
-  │     dials yet — the first token fetch is lazy, on the first request
-  ├─ Run/serve: your code runs; tokens fetch/refresh on demand
-  └─ shutdown: Destroy(destroyClient) closes the resilience roundtripper
-        (plain clients fail the io.Closer assertion and release nothing)
+  ├─ config binding: a provider needs issuer-uri or token-uri; a registration needs provider and client-id
+  ├─ bean construction: the Provider resolves its endpoints (issuer-uri → discovery); the Client assembles its transports
+  │     (no token yet — lazy; the first request is what hits the token endpoint)
+  ├─ request time: the first Token() fetches, afterwards it is cached; refreshed on expiry
+  └─ shutdown: Destroy releases the two resilience executors
 ```
 
-`OnProperty("spring.oauth2.client")` is a prefix check: any key under that family fires the
-module. `conf.BindEach` then binds EVERY entry under the prefix — the prefix names the
-implementation, so there is no `backend` discriminator and nothing to skip. That is why there
-is no `enabled` key.
+### 2.2 The two labels
 
-### 2.2 What is wired where — the two beans, precisely
+| Call | Executor label | Shared by |
+|------|---------------|-----------|
+| To the provider's token / device endpoints | `oauth2-provider:<provider-id>` | every registration at that provider |
+| The registration's business calls (the client `HTTPClient()` returns) | `oauth2:<registration-id>` | nothing; the entry's `timeout` / `retry.*` is its static baseline |
 
-For one `spring.oauth2.client.<name>` entry the starter builds **two beans sharing the
-name** (bean identity is type + name):
+Governance documents key on these two labels. A pushed rule always beats the static baseline.
 
-| Bean | Token machinery | Tracing | Resilience | Destroy |
-|------|-----------------|---------|------------|---------|
-| `*http.Client` | `clientcredentials.Config.Client(...)` — lazy fetch, auto-refresh, bearer header on every request | yes: transport base is `otelhttp`, one span per token fetch and per downstream request | yes: transport wrapped in `resilience.NewRoundTripper` keyed `oauth2:<client-id>` | yes (closes transport) |
-| `*TokenSource` | `clientcredentials.Config.TokenSource(...)` — same lazy fetch/refresh, returns raw tokens | partially: the context passed to the source carries the otel client (token-endpoint requests are traced) | **no** — no executor wrap, no retry/breaker/limiter | no (nothing closable) |
+### 2.3 One client_credentials request, layer by layer
 
-Design rationale (from source comments): the client wraps the transport so the bearer token
-is attached *before* the resilience layer runs and "each protected attempt is a complete
-request" in the source comments — retry re-executes a fully authorized request. The TokenSource
-serves call sites that inject the token themselves (gRPC metadata, WebSocket handshake) and
-doubles as an observability handle (`Peek`/`Valid`/`Expiry` read the cached token without a
-round-trip). The asymmetry is a known design suspect (§6).
+`s.Downstream.HTTPClient().Get(url)`:
 
-`*oauth2.Config` (authcode group) is plain configuration — no transport, no tracing, no
-resilience. You call `AuthCodeURL(state)` and `Exchange(ctx, code)` yourself; those use
-`http.DefaultClient` unless you pass a context carrying `oauth2.HTTPClient`.
+1. `oauth2.Transport`: a valid cached token is used as is; otherwise it POSTs the token endpoint
+   through the provider's governed client (`client-auth-method` decides Basic header vs body;
+   `token-params` joins the body) and caches the result.
+2. The request carries `Authorization: Bearer <token>`.
+3. `resilience.NewRoundTripper` executes it under the `oauth2:<registration>` policy: timeout,
+   breaker, retry, one access-log line + span + metrics per call.
+4. `otelhttp` emits the client span (a no-op without starter-otel).
 
-### 2.3 One request, layer by layer
+### 2.4 One authorization_code flow
 
-`s.Client.Get("https://api.example.com/service")` with governance on:
-
-1. `client.Timeout` bounds the whole request (`timeout` key, if > 0).
-2. `oauth2.Transport` (from `clientcredentials`) checks its cached token; on miss it POSTs
-   `grant_type=client_credentials` to `token-url` — credentials placed per `auth-style`
-   (auto-probe / Basic header / body params), `endpoint-params` merged into the body.
-3. That token POST itself goes through the otel-wrapped base client — exactly one span,
-   and it is retried/broken **only** insofar as the base client is governed (it is not:
-   the executor wraps the outer transport, not the token exchange — see §4.4 drill).
-4. The access token is cached; the `Authorization: Bearer <token>` header is set on the
-   outbound request *before* the base transport runs.
-5. `resilience.NewRoundTripper` executes the request through the executor the constructor
-   reads from the injected `*governance.Runtime` (`center`) via
-   `center.ResilienceClient().ExecutorFor("oauth2", "oauth2:<client-id>")` — retry / circuit
-   breaker / rate limit policy from the governance document. The center is the governance
-   family's sole injection point (a required bean in a gs app); an unarmed center — or a nil one
-   on a standalone call — reads a nil resilience manager whose executor is a transparent
-   pass-through, so "governance off" is a document that configures nothing, never an absent bean.
-   The executor already carries the observe layer, so trips/rejects/
-   retries emit span + counter + histogram + access log.
-6. `otelhttp` emits the client span (method/url); without starter-otel these are no-ops.
-7. Response unwinds; on 401 the oauth2 layer does not retry (client_credentials has no
-   refresh token) — the next call re-fetches.
+1. `auth := c.BeginAuthorization()` — generates state and verifier; the URL carries the S256
+   `code_challenge`. Scopes default to the registration's.
+2. Keep `auth` on the user's side (the session); 302 to `auth.URL`.
+3. In the callback: `auth.MatchesState(state)` (constant time) or drop it.
+4. `tok := c.Exchange(ctx, auth, code)` — with the `code_verifier`; the code is single-use.
+5. The caller stores `tok` per user; on expiry `c.Refresh(ctx, tok.RefreshToken)` returns a new pair.
 
 ---
 
-## 3. Per-key behavior reference
+## 3. Per-key behavior
 
-### 3.1 `spring.oauth2.client.<name>.*` — 7 keys
+### 3.1 provider (6 key groups)
 
-| Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
-|-----|------|---------|-------------------------|------------------------------|
-| `client-id` | string | — | Client identifier sent to the token endpoint (per `auth-style`). | Empty → **boot fails** (expr `$ != ''`). |
-| `client-secret` | string | — | Client credential; in Basic header or body per `auth-style`. | Empty → boot fails (expr). |
-| `token-url` | string | — | Token endpoint for the client-credentials grant. | Empty → boot fails (expr). Wrong URL → first request fails with the token-endpoint error. |
-| `scopes` | []string | — | Comma list requested with the token. | Scope rejected by the IdP → token fetch error at first request, not at boot. |
-| `endpoint-params.<k>` | map[string]string | — | Extra body params on the token request (Auth0 `audience`, Azure `service`). One sub-key per param. | Wrong param → token-endpoint error at request time. |
-| `auth-style` | string | `auto` | `auto` \| `header` \| `params` — how credentials are sent . `auto` lets x/oauth2 probe once and cache. | IdP requiring Basic with `params` set → 401 on every token fetch. |
-| `timeout` | duration | 0 | Applied twice: to the otel base client (bounds the token fetch) *and* to the returned `*http.Client` (bounds each downstream request). 0 = no timeout. ⚠ The client-level `timeout` applies per downstream request, while the governance `timeout` bounds the whole governed call — whichever is smaller bites first. | 0 → a hung token endpoint or downstream hangs forever. |
+| Key | Type | Default | Behavior | When wrong |
+|-----|------|---------|----------|-----------|
+| `issuer-uri` | string | — | Reads the discovery document at startup (OIDC → RFC 8414), fills the missing endpoints, checks the document's `issuer` | Unreachable / mismatched → **startup failure** |
+| `authorization-uri` | string | — | Explicit authorization endpoint, wins over discovery | — |
+| `token-uri` | string | — | Explicit token endpoint; at least one of it and issuer-uri; still empty after discovery → startup failure | A wrong URL surfaces on the first request |
+| `device-auth-uri` | string | — | Device authorization endpoint | `DeviceAuth` errors without it |
+| `discovery-timeout` | duration | `10s` | Discovery fetch timeout | — |
+| `tls.*` | — | off | TLS for calls to the endpoints (`ca-file`, `server-name`, `insecure-skip-verify`) | Private CA without it → discovery fails |
 
-### 3.2 `spring.oauth2.authcode.instances.<name>.*` — 6 keys
+### 3.2 registration
 
-| Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
-|-----|------|---------|-------------------------|------------------------------|
-| `client-id` | string | — | Client identifier embedded in `AuthCodeURL` output. | No expr validation — empty binds silently; the redirect to /authorize fails with the IdP's `invalid_client`-family error. |
-| `client-secret` | string | — | Used by `Exchange` to authenticate the token request. | Same silent-bind hazard; token exchange 401. |
-| `auth-url` | string | — | Authorization endpoint in the built `*oauth2.Config`. | Empty → `AuthCodeURL` returns a malformed URL; runtime failure only. |
-| `token-url` | string | — | Token endpoint used by `Exchange`. | Empty → `Exchange` fails at runtime. |
-| `redirect-url` | string | — | Callback URL; must match what the IdP has registered for the client. | Mismatch → IdP rejects at /authorize (exact-match). |
-| `scopes` | []string | — | Comma list requested during authorization. | Rejected scope → authorization error redirect. |
+| Key | Type | Default | Behavior | When wrong |
+|-----|------|---------|----------|-----------|
+| `provider` | string | — | The provider bean name | **Binding-time error**; a missing bean → startup failure |
+| `client-id` | string | — | Client identifier | **Binding-time error** |
+| `client-secret` | string | — | Empty = public client | Set on a public client → the IdP refuses |
+| `client-auth-method` | string | `auto` | `auto` (probe and cache) / `basic` / `post` / `none`; always none without a secret | Mismatch with the IdP → 401 on token fetch |
+| `scopes` | []string | — | Every grant's default scopes | Refused by the IdP → the first request errors |
+| `redirect-uri` | string | — | The authorization_code callback | Unset → `BeginAuthorization` errors |
+| `token-params.<k>` | map | — | Extra parameters on every token request; `Refresh` does not carry them | Wrong parameter → token endpoint error |
+| `timeout` | duration | 0 | Wall-clock bound of the whole business call (one deadline at the executor entry) | 0 = only the caller's ctx bounds it |
+| `connect-timeout` / `retry.max-retries` / `retry.backoff` … | — | conservative floor | Static baseline; pushed rules win | — |
 
-Both groups bind only these keys; there is no `enabled`, no `name` key, no TLS block —
-bring your own transport by injecting `*TokenSource` instead of the `*http.Client`.
+### 3.3 client-auth-method vs public client
+
+| Has a secret? | Configured | What is sent |
+|---|---|---|
+| yes | `auto` | Probe once: Basic header first, body on a 4xx; cached |
+| yes | `basic` | Basic header |
+| yes | `post` | Body parameters |
+| yes | `none` | client_id only (voluntarily downgraded to public) |
+| no | anything | client_id only; no application token source |
+
+### The login flow
+
+Enable it with `login-path=/login` on the registration (and make sure the provider has a userinfo endpoint, the scopes include `openid`, and `redirect-uri` carries a path).
+
+```go
+gs.Provide(func(login *StarterOAuth2Client.LoginHandler) *gs.HttpServeMux {
+    mux := http.NewServeMux()
+    mux.Handle("/login", login.Handler())      // /login and the redirect-uri's path (the callback)
+    mux.Handle("/callback", login.Handler())
+    mux.Handle("/app/", http.StripPrefix("/app", login.Middleware(true)(appMux))) // signed out → 302 /login?rd=…
+    mux.HandleFunc("/logout", login.Logout)      // needs the session; login.Handler() supplies one itself
+    return &gs.HttpServeMux{Handler: mux}
+}, gs.TagArg("login"))
+```
+
+| Step | Behavior |
+|------|----------|
+| `GET /login?rd=/app/x` | Records the attempt in the session (state + PKCE verifier + return URL) and 302s to the provider's authorization endpoint; `rd` accepts only relative paths starting with a single `/`, else `default-target-url` (no open redirect). A signed-in user goes straight to the target |
+| Provider callback `redirect-uri?code&state` | Constant-time state check; `Exchange` (with the verifier) → UserInfo for the identity → token and identity stored in the session → `RenewID` (session-fixation defence) → 302 to the return URL |
+| `Middleware(true)` | A usable token in the session → the `security.Authentication` (sub / roles→authorities / raw UserInfo claims) goes on the context; none → 302 `/login?rd=<the GET's URL>`; `Middleware(false)` lets anonymous requests through |
+| Token expiry | Renewed through the provider when a refresh token exists and written back; otherwise treated as signed out |
+| `Logout` | Removes this registration's session attributes; destroys the session outright when nothing else is in it |
+
+Errors: callback without an attempt → 400; state mismatch → 400; provider `error` → 401; token exchange / UserInfo failure → 502.
+
+The default `*session.Manager` (`oauth2-client.session-manager`, `OnMissingBean`): injects a session backend starter's `SessionStore` bean (0..1); with none the session lives in-process, which states "single-instance deployment" the way starter-session-memory does. An application's own `*session.Manager` displaces it.
 
 ---
 
-## 4. Verification & fault drills
-
-### 4.1 Happy path (smoke)
+## 4. Verification and drills
 
 ```bash
-bash example/check.sh    # asserts: 200 from protected resource, token value,
-                         # Peek/Valid on the cache, AuthCodeURL shape, retry count
+bash example/check.sh     # asserts: client_credentials, TokenSource cache, composable Transport,
+                           # public-client PKCE + Exchange + Refresh, retry recovery, actuator/metrics
+cd example && go test ./  # the wiring check
 ```
 
-### 4.2 Token fetch & refresh observation
+Drills:
 
-After a successful call, the TokenSource caches the token:
-
-```go
-tok, _ := s.TokenSrc.Token()   // fetch-or-refresh, caches on success
-s.TokenSrc.Peek()              // no round-trip; nil before first Token()
-s.TokenSrc.Valid()             // false once expired
-s.TokenSrc.Expiry()            // zero time before first fetch
-```
-
-Drill: set the example's fake endpoint's `expires_in` to `1` and issue two calls spaced
-2s apart — the second triggers a refresh (one extra POST to `token-url` in the otel spans
-or access log).
-
-### 4.3 Wrong credentials / wrong token URL
-
-Point `token-url` at a real IdP with a wrong `client-secret`: every downstream request
-fails immediately with x/oauth2's token-fetch error. The failure is per-request (lazy
-fetch), never at boot — the starter deliberately binds fast and fetches lazily.
-
-### 4.4 Resilience-wrapped vs raw client (the asymmetry)
-
-The example's `/api/flaky` (503 twice, then 200) recovers transparently through the
-`*http.Client` (check.sh asserts exactly 3 attempts). Drill the negative side:
-
-```go
-// Raw token source has NO retry: mint the token, then call the flaky
-// endpoint with a plain client using tok.AccessToken manually — you get 503.
-tok, _ := s.TokenSrc.Token()
-req, _ := http.NewRequest("GET", "http://127.0.0.1:9402/api/flaky", nil)
-req.Header.Set("Authorization", "Bearer "+tok.AccessToken)
-// http.DefaultClient.Do(req) → 503 on the first two calls, no retry.
-```
-
-Also observable: with starter-otel + governance, breaker trips on the wrapped client emit
-`oauth2`-labeled spans/metrics (`mgr.ExecutorFor("oauth2", service)`); nothing equivalent
-exists for `TokenSource`.
-
-### 4.5 Governance hot-toggle
-
-With the file source wired in source.go, flip `max-retries=0` in the file while the example runs —
-the same flaky call now fails fast to the caller (executor policy is resolved at call
-time. No restart.
+- **Switch IdP**: change only the provider's `issuer-uri`; both registrations stay as they are.
+- **A public client has no token source**: `s.Login.Token()` returns the "public client" error;
+  `Transport(next)` returns a transport that refuses every request — nothing unauthenticated is
+  ever sent by accident.
+- **Breaker**: `breaker.properties` with `services[0].service=oauth2:downstream` fast-fails business
+  calls once the error rate crosses the threshold; the token endpoint has its own breaker
+  (`oauth2-provider:corp`).
+- **Live governance**: edit `max-retries` in `timeoutretry.properties` while running; the next call
+  follows it.
 
 ---
 
@@ -302,35 +210,42 @@ time. No restart.
 
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
-| Boot fails "expr … != ''" | empty `client-id`/`client-secret`/`token-url` on a client entry | Fill them or remove the entry. |
-| Starter totally inert | no `spring.oauth2.client.*` key at all (prefix activation) | Add at least one instance block. |
-| Injected client nil / "no bean" | autowire name mismatch (bean name = instance `<name>`) | Match `autowire:"<name>"` to the config key. |
-| 401 from downstream, token fine | downstream expects different scheme or audience | Check `endpoint-params` (audience) and `scopes`. |
-| Token fetch 401 | `auth-style` disagrees with the IdP | Try `header` (Basic) — most common requirement. |
-| Token never refreshed though the IdP uses a short TTL | IdP returns no `expires_in` → x/oauth2 treats the token as non-expiring and caches it forever | IdP-side fix (always send `expires_in`). |
-| No retry though governance on | using `*TokenSource` + own client (raw path, no executor) | Use the injected `*http.Client`, or wrap your transport yourself. |
-| No spans | starter-otel absent | Import it; otelhttp is a silent no-op otherwise. |
-| First request hangs indefinitely | `timeout=0` and token endpoint unresponsive | Set `timeout`. |
+| Startup: `provider ...: one of issuer-uri or token-uri is required` | The provider has neither | Add one |
+| Startup: `issuer ... publishes no discovery document` | Issuer down / wrong URL / TLS | Fix `issuer-uri`; private CA → `tls.ca-file` |
+| Startup: `discovery document ... advertises issuer` | issuer-uri and the document disagree | Follow the document's `issuer` |
+| Startup: no provider bean found | The registration's `provider` is misspelled | Align it with the provider table's key |
+| `BeginAuthorization`: `needs the registration's redirect-uri` | A public client without a callback | Set `redirect-uri` |
+| `Token()`: `public client` | The registration has no secret | By design: a public client has no application token source |
+| Token fetch 401 | `client-auth-method` disagrees with the IdP | Try `basic`; check the secret |
+| The token never refreshes | The IdP returns no `expires_in` | Fix it on the IdP side (always send it) |
+| Business calls do not retry | A hand-assembled transport is in use | Use `HTTPClient()` or `Transport(next)` |
+| No spans | starter-otel is not imported | Import it |
 
-## 6. Design Health
+---
+
+## 6. Design scorecard
 
 | Metric | Value |
 |--------|-------|
-| Config keys | 7 (client) + 6 (authcode) |
-| Required | 3 (client group, expr-validated) |
-| Quickstart external deps | 0 (example runs an in-process token endpoint) |
-| "Watch out" entries | 4 |
+| Config keys | provider 5 + `tls.*`; registration 6 + `timeout`/`retry.*` |
+| Required | provider: issuer-uri or token-uri; registration: provider, client-id |
+| External dependencies for the quickstart | 0 (the otel profile needs docker) |
+| Gotchas | 4 |
 
-Design suspects (carried over from earlier review, plus new ones):
+Decisions (settled):
 
-- `*TokenSource` skips the resilience wrapper while `*http.Client` has it — the same config
-  entry yields two beans with different governance behavior (existing).
-- The token-endpoint exchange itself is not governed: the executor wraps the outer
-  transport only, so a flaky IdP fails the call with no retry (new — arguably correct,
-  retrying auth is risky, but undocumented intent).
-- Authcode group has no expr validation while the client group does — silent empty binds
-  (new).
-- `timeout` is applied to two different layers (token fetch + downstream request) with one
-  key; the token fetch also consumes downstream budget (new).
-- `*oauth2.Config` beans carry no tracing/resilience — `Exchange` uses DefaultClient unless
-  the caller passes a context with `oauth2.HTTPClient` (new).
+- **Providers apart from registrations; grants are methods** (2026-12-14): replaces the old
+  per-grant prefixes (`spring.oauth2.client` / `spring.oauth2.authcode.instances`), which were a
+  source of rework.
+- **The token endpoint is governed too** (2026-12-14): the old implementation left token exchanges
+  outside governance; closed.
+- **The client does not hold user tokens**: a login-flow handler and a per-user TokenStore are
+  follow-up work that depends on this round settling first.
+
+Registered gaps (open):
+
+- `Refresh` / `DeviceAuth` do not carry `token-params` (x/oauth2's refresh path takes no options);
+  POST yourself if needed.
+- The OIDC `id_token` is not surfaced separately (x/oauth2's `Exchange` does not return it); to be
+  added together with the login flow.
+- The example's second run (otel profile) needs docker for Jaeger.

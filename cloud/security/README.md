@@ -45,7 +45,7 @@ func (v *jwtValidator) Validate(ctx context.Context, token string) (*security.Au
 ```
 
 A starter contributes a concrete validator as a container bean (for example
-`starter-security-jwt`); which validator a resource server uses is a wiring
+`starter-oauth2-resourceserver`); which validator a resource server uses is a wiring
 decision, not a name-keyed lookup here.
 
 ### 2. Attaching the identity to a request
@@ -189,7 +189,7 @@ rather than copying the logic. The hertz shell is not written yet.
 - Not the crypto library. `TokenValidator` is the seam; JWT / opaque-token /
   session-cookie implementations live in starters or the calling app.
 - Not a session library (see `cloud/experimental/session`), not an OAuth2 authorization
-  server (see `starter-oauth2-server`).
+  server (see `starter-oauth2-authorization-server`).
 - The single home of the security primitives — `Authentication` /
   `TokenValidator` / CSRF / `TLSConfig` / `Guard`. Do not split them into new
   `xxconf`-style concatenated packages; a new shared capability folds into an
@@ -241,6 +241,6 @@ rather than copying the logic. The hertz shell is not written yet.
 - **No annotation scanning.** `@PreAuthorize` is replaced by the explicit
   `security.Require(ctx, ...)` upfront check.
 
-A JWT resource-server starter (`starter-security-jwt`) contributes a concrete
-`TokenValidator`; an authorization server starter (`starter-oauth2-server`)
+A JWT resource-server starter (`starter-oauth2-resourceserver`) contributes a
+concrete `TokenValidator`; an authorization server starter (`starter-oauth2-authorization-server`)
 issues the tokens the middleware verifies.

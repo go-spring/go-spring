@@ -37,23 +37,20 @@ func TestConfigDefaults(t *testing.T) {
 	assert.String(t, c.Addr).Equal("127.0.0.1:8888")
 	assert.String(t, c.Name).Equal("")
 	assert.String(t, c.ConfigFile).Equal("")
-	assert.String(t, c.RegisterFunc).Equal("")
 }
 
 // TestConfigOverrides binds every key to a non-default value.
 func TestConfigOverrides(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
-		"addr":          ":9000",
-		"name":          "greet",
-		"config-file":   "etc/api.yaml",
-		"register-func": "apiRegister",
+		"addr":        ":9000",
+		"name":        "greet",
+		"config-file": "etc/api.yaml",
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
 	assert.String(t, c.Addr).Equal(":9000")
 	assert.String(t, c.Name).Equal("greet")
 	assert.String(t, c.ConfigFile).Equal("etc/api.yaml")
-	assert.String(t, c.RegisterFunc).Equal("apiRegister")
 }
 
 // TestConfigAddrRequired: an empty block fails at bind, so a server can never

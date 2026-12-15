@@ -50,14 +50,14 @@ func init() {
 			s.Hertz().GET("/whoami", func(_ context.Context, c *app.RequestContext) { c.String(http.StatusOK, "api") })
 			return nil
 		}
-	}).Name("apiRegister").Caller(1)
+	}).Name("apiRegister")
 
 	gs.Provide(func() StarterHertz.RegisterFunc {
 		return func(_ string, s *StarterHertz.Server) error {
 			s.Hertz().GET("/whoami", func(_ context.Context, c *app.RequestContext) { c.String(http.StatusOK, "admin") })
 			return nil
 		}
-	}).Name("adminRegister").Caller(1)
+	}).Name("adminRegister")
 }
 
 const (

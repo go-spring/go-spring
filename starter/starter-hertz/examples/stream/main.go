@@ -71,7 +71,7 @@ func init() {
 			})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // writeTicks emits count events, tickEvery apart, then ends the stream.

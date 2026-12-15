@@ -25,11 +25,17 @@
 //
 //	 1. app.properties imports config from the mount via
 //	    spring.config.import=file-watch:./mount/application.properties
-//	 2. A bean binds demo.message to a gs.Dync[string] field.
+//	 2. A connection pool binds the whole pool.* subtree to a single
+//	    gs.Dync[PoolConfig] field (see pool.go).
 //	 3. The test rewrites the ConfigMap the way the kubelet does — write a new
-//	    timestamped dir, then atomically rename ..data onto it. The provider's
-//	    directory watcher sees the rename and triggers a property refresh, and
-//	    the bound field updates without a restart.
+//	    timestamped data dir, then atomically rename ..data onto it. The provider's
+//	    directory watcher sees the rename and triggers a property refresh, and the
+//	    pool's bound field updates without a restart.
+//
+// The pool is the point of the example: it has no refresh logic of its own.
+// Connections remember the config they were dialed with and are closed once
+// they exceed pool.max-conn-age or their snapshot no longer matches the
+// current config, so a hot-reload drains old connections gracefully.
 package main
 
 import (
@@ -50,12 +56,8 @@ import (
 
 const mountDir = "./mount"
 
-// Demo binds a dynamic configuration field sourced from the watched mount. It
-// is registered as a root object so the container creates it eagerly.
-type Demo struct {
-	Message gs.Dync[string] `value:"${demo.message:=none}"`
-}
-
+// Pool is the bean under test. It is registered as a root object so the
+// container creates it eagerly and binds its gs.Dync[PoolConfig] field.
 func main() {
 	// Clean up leftover mount from a prior run so the symlink swap
 	// always starts from a known-good state.
@@ -63,58 +65,95 @@ func main() {
 
 	// Lay down the initial ConfigMap-style mount before the app starts so the
 	// import resolves at startup.
-	if err := writeConfigMap("demo.message=initial\n"); err != nil {
+	if err := writeConfigMap(initialConfig); err != nil {
 		fmt.Fprintln(os.Stderr, "setup mount failed:", err)
 		os.Exit(1)
 	}
 
-	demoBean := gs.Provide(&Demo{}).As[gs.Rooter]()
-	demo := demoBean.Interface().(*Demo)
+	poolBean := gs.Provide(&Pool{}).As[gs.Rooter]()
+	pool := poolBean.Interface().(*Pool)
 	// Print on every change so a manual run (-manual) can watch the hot-reload
 	// happen; the self-test reads the field directly.
-	demo.Message.OnChanged(func(newVal, oldVal string) {
-		if newVal != oldVal {
-			fmt.Printf("demo.message: %q -> %q\n", oldVal, newVal)
-		}
+	pool.Cfg.OnChanged(func(newVal, oldVal PoolConfig) {
+		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
 
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)
-		runTest(demo)
+		runTest(pool)
 	}, "Follow the README commands in another terminal.")
 }
 
-func runTest(d *Demo) {
-	ctx := context.Background()
+// initialConfig keeps pool.max-conn-age short so the self-test can observe a
+// connection expiring without a long sleep.
+const initialConfig = "pool.max-idle=4\npool.max-conn-age=2s\n"
 
-	// The initial mounted value is visible at startup.
-	if got := d.Message.Value(); got != "initial" {
-		log.Error(ctx, log.TagAppDef, errutil.Explain(nil, "got %q", got), "unexpected initial value")
+func runTest(p *Pool) {
+	ctx := context.Background()
+	fail := func(format string, args ...any) {
+		log.Error(ctx, log.TagAppDef, errutil.Explain(nil, format, args...), "self-test failed")
 		os.Exit(1)
 	}
-	fmt.Println("initial value:", d.Message.Value())
 
-	// Update the ConfigMap the way Kubernetes does (atomic ..data symlink swap).
-	want := "updated-" + time.Now().Format("150405")
-	if err := writeConfigMap("demo.message=" + want + "\n"); err != nil {
+	// 1. The initial mounted config is visible at startup and stamped onto the
+	// connection at dial time.
+	c1 := p.Get()
+	if want := (PoolConfig{MaxIdle: 4, MaxConnAge: 2 * time.Second}); c1.Cfg != want {
+		fail("initial config: got %+v want %+v", c1.Cfg, want)
+	}
+	fmt.Printf("dialed conn #%d with %+v\n", c1.ID, c1.Cfg)
+	p.Put(c1)
+
+	// 2. Connection expiry: an idle connection older than pool.max-conn-age is
+	// closed on the next Get instead of being handed out.
+	time.Sleep(2500 * time.Millisecond)
+	c2 := p.Get()
+	if c2 == c1 || !c1.closed {
+		fail("expired conn #%d should be closed and replaced, got #%d (old closed=%v)", c1.ID, c2.ID, c1.closed)
+	}
+	fmt.Printf("conn #%d expired after %s, dialed conn #%d\n", c1.ID, 2500*time.Millisecond, c2.ID)
+	p.Put(c2)
+
+	// 3. Config hot-reload: rewrite the mount the way Kubernetes does (atomic
+	// ..data symlink swap) and wait for the bound gs.Dync field to refresh.
+	want := PoolConfig{MaxIdle: 2, MaxConnAge: time.Hour}
+	if err := writeConfigMap("pool.max-idle=2\npool.max-conn-age=1h\n"); err != nil {
 		log.Error(ctx, log.TagAppDef, err, "update mount failed")
 		os.Exit(1)
 	}
-
-	// The directory watcher observes the swap and triggers a refresh, which
-	// re-reads the mount and updates the bound gs.Dync field. Poll until the new
-	// value is visible or time out.
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		if got := d.Message.Value(); got == want {
-			fmt.Println("hot-reload observed:", got)
-			return
+		if p.Cfg.Value() == want {
+			break
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	err := errutil.Explain(nil, "message=%q want=%q", d.Message.Value(), want)
-	log.Error(ctx, log.TagAppDef, err, "hot-reload timeout")
-	os.Exit(1)
+	if got := p.Cfg.Value(); got != want {
+		fail("hot-reload timeout: config=%+v want %+v", got, want)
+	}
+	fmt.Printf("hot-reload observed: %+v\n", want)
+
+	// 4. The refreshed config applies without any pool-side refresh logic: the
+	// connection dialed under the old config is stale by snapshot, so Get
+	// closes it and dials a new one that carries the new config.
+	c3 := p.Get()
+	if c3 == c2 || !c2.closed {
+		fail("stale conn #%d should be closed and replaced, got #%d (old closed=%v)", c2.ID, c3.ID, c2.closed)
+	}
+	if c3.Cfg != want {
+		fail("conn #%d should carry new config, got %+v", c3.ID, c3.Cfg)
+	}
+	fmt.Printf("conn #%d stale by config, dialed conn #%d with %+v\n", c2.ID, c3.ID, c3.Cfg)
+
+	// 5. A fresh connection under the current config is reused, not re-dialed.
+	p.Put(c3)
+	c4 := p.Get()
+	if c4 != c3 {
+		fail("conn #%d should be reused, got #%d", c3.ID, c4.ID)
+	}
+	fmt.Printf("conn #%d reused\n", c3.ID)
+	p.Put(c4)
+	fmt.Println("pool self-test passed")
 }
 
 // writeConfigMap writes application.properties into the mount using the same

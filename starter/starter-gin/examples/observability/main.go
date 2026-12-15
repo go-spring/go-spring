@@ -64,7 +64,7 @@ func init() {
 				otelhttp.WithRouteTag(greetRoute, http.HandlerFunc(greet)), "GET "+greetRoute)))
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // greet answers the request and returns the server span's context on the

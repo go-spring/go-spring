@@ -141,10 +141,6 @@ func (s *Server) transportFactory() (thrift.TTransportFactory, error) {
 // Run assembles the TSimpleServer and serves after Go-Spring signals
 // readiness. Serve blocks until Stop interrupts it.
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
-	// The listening address rides on the context: every line this server logs
-	// about its own lifecycle carries it without repeating it.
-	ctx = log.WithFields(ctx, log.String("addr", s.cfg.Addr))
-
 	transport, err := s.newTransport()
 	if err != nil {
 		return errutil.Explain(err, "failed to listen on %s", s.cfg.Addr)
@@ -164,7 +160,7 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
 	log.Info(ctx, log.TagAppDef, "thrift server starting", log.String("addr", s.cfg.Addr))
 	if err = s.svr.Serve(); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "thrift server failed")
+		log.Error(ctx, log.TagAppDef, err, "thrift server failed", log.String("addr", s.cfg.Addr))
 		return errutil.Explain(err, "failed to serve on %s", s.cfg.Addr)
 	}
 	return nil

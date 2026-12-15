@@ -62,7 +62,7 @@ const (
 	keyPrefix    = "spring.governance.source.key"
 )
 
-var governanceRoots = map[string]func(gs.BeanProvider, string, bool){
+var governanceRoots = map[string]func(gs.BeanProvider, string, string, bool){
 	"loadbalance":    provideConsulSource[govloadbalance.Settings],
 	"timeoutretry":   provideConsulSource[resilience.TimeoutRetrySettings],
 	"ratelimit":      provideConsulSource[resilience.RateLimitSettings],
@@ -119,22 +119,23 @@ func init() {
 				key, defaulted = defaultKey(c.AppName, e.root), true
 			}
 			configured++
-			governanceRoots[e.root](r, key, defaulted)
+			governanceRoots[e.root](r, e.root, key, defaulted)
 		}
 		if configured == 0 {
 			return errutil.Explain(nil,
 				"governance consul source: backend is consul but neither %q nor %q has entries",
 				keyPrefix, sourcePrefix+".app-name")
 		}
-		r.Provide(newConsulHub, gs.IndexArg(0, gs.ValueArg(c)))
+		r.Provide(newConsulHub, gs.IndexArg(0, gs.ValueArg(c))).Name("governance-consul.hub")
 		return nil
 	})
 }
 
-func provideConsulSource[T any](r gs.BeanProvider, key string, optional bool) {
+func provideConsulSource[T any](r gs.BeanProvider, root, key string, optional bool) {
 	r.Provide(func(cp *gs.ContextProvider, hub *consulHub) (*ConsulSource[T], error) {
 		return newConsulSource[T](cp.Context, hub, key, optional)
 	}).
+		Name("governance-consul." + root).
 		Init((*ConsulSource[T]).Init).
 		Destroy((*ConsulSource[T]).Close).
 		As[source.Source[T]]().
@@ -289,10 +290,10 @@ func (s *ConsulSource[T]) watch(ctx context.Context) {
 }
 
 func (s *ConsulSource[T]) apply(ctx context.Context, data, version string) {
-	ctx = log.WithFields(ctx, log.String("trace_id", randutil.Hex(16)))
 	cfg, err := source.Parse[T](s.key, []byte(data), s.format)
 	if err != nil {
-		log.Error(ctx, starterTag, err, "governance consul source got an invalid value (keeping last good config)")
+		log.Error(ctx, starterTag, err, "governance consul source got an invalid value (keeping last good config)",
+			log.String("trace_id", randutil.Hex(16)))
 		return
 	}
 	s.doc = data

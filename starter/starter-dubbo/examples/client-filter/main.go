@@ -247,10 +247,10 @@ func init() {
 			return &gateFilter{gate: g}
 		})
 		return &filterSetup{}
-	}).Caller(1)
+	})
 
-	gs.Provide(NewEchoService).Caller(1)
-	gs.Provide(NewConsumer).As[gs.Runner]().Caller(1)
+	gs.Provide(NewEchoService)
+	gs.Provide(NewConsumer).As[gs.Runner]()
 
 	// The served side. The starter's server module consumes this bean, so a
 	// RegisterFunc is what makes the process serve at all.
@@ -258,7 +258,7 @@ func init() {
 		return func(_ string, s *server.Server) error {
 			return s.Register(&EchoProvider{}, nil, server.WithInterface(echoInterface))
 		}
-	}).Caller(1)
+	})
 }
 
 func main() {

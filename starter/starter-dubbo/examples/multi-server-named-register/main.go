@@ -85,18 +85,18 @@ func init() {
 		return func(_ string, s *server.Server) error {
 			return greet.RegisterGreetServiceHandler(s, &GreetProvider{})
 		}
-	}).Name("triRegister").Caller(1)
+	}).Name("triRegister")
 
 	gs.Provide(func() StarterDubbo.RegisterFunc {
 		return func(_ string, s *server.Server) error {
 			return s.Register(&EchoProvider{}, nil, server.WithInterface(echoInterface))
 		}
-	}).Name("dubboRegister").Caller(1)
+	}).Name("dubboRegister")
 
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli
 		return &clientRef{}
-	}).As[gs.Rooter]().Caller(1)
+	}).As[gs.Rooter]()
 }
 
 // GreetProvider implements the Triple GreetServiceHandler generated from

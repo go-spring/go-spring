@@ -51,14 +51,14 @@ func init() {
 	// configured etcd address and returns it as an OptionsFunc.
 	gs.Provide(newOptions,
 		gs.TagArg("${kratos.naming.etcd:=127.0.0.1:2379}"),
-	).Caller(1)
+	)
 
 	gs.Provide(func() StarterKratosGRPC.RegisterFunc {
 		return func(_ string, s *StarterKratosGRPC.Server) error {
 			s.GRPC().RegisterService(&greetDesc, greetImpl{})
 			return nil
 		}
-	}).Name("apiRegister").Caller(1)
+	}).Name("apiRegister")
 }
 
 // newOptions builds the etcd registrar the app publishes into. It is invoked

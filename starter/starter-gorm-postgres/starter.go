@@ -75,7 +75,7 @@ func init() {
 					return nil, err
 				}
 				return gormcore.NewDB(ctx.Context, "postgresql", spec, runtime, c.Ping)
-			}).Name(name).Destroy((*gormcore.DB).Destroy).Caller(1)
+			}).Name(name).Destroy((*gormcore.DB).Destroy)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false), injecting the bean just registered above
@@ -83,7 +83,7 @@ func init() {
 			if c.Health {
 				r.Provide(func(w *gormcore.DB) *health.Indicator {
 					return gormcore.NewClientHealth("gorm:postgres:", name, w)
-				}, gs.TagArg(name)).Name("gorm:postgres:" + name).Caller(1)
+				}, gs.TagArg(name)).Name("gorm:postgres:" + name)
 			}
 		}
 		return nil

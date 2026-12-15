@@ -1,132 +1,67 @@
 # starter-oauth2-client 使用说明 — 参考手册
 
 详细使用参考。概览见 [README.md](README.md)。所有行为声明均经 starter 源码核对
-(`starter.go`、`config.go`、`tokensource.go`、`authcode.go`、`trace.go`)并锚定可运行的
-[example/](example/)。**OAuth2 协议语义见
-[x/oauth2 官方文档](https://pkg.go.dev/golang.org/x/oauth2)与
-[RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749) 的 grant 定义**——以下全部是
-go-spring 增量:绑定、bean、tracing、resilience 接线。
+(`starter.go`、`config.go`、`provider.go`、`client.go`、`authcode.go`、`tokensource.go`)并锚定
+可运行的 [example/](example/)。**协议语义见 [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749)
+与 [x/oauth2 文档](https://pkg.go.dev/golang.org/x/oauth2)**——以下全部是 go-spring 增量:
+绑定、bean、发现、治理接线。
 
-**激活条件**:两个互相独立的前缀组。在 `spring.oauth2.client` 下,前缀即实现名,每个
-条目都是实例(多实例:一个 `<name>` = 一个
-`*http.Client` + 一个 `*TokenSource`);没有 `backend` 判别器。任一
-`spring.oauth2.authcode.instances.<name>.*` key 注册一个 `*oauth2.Config`。
-两者都没有 `enabled` key。
+**激活条件**:两张并列的表。`spring.security.oauth2.client.provider.<id>` 每条目一个 `*Provider`
+bean;`spring.security.oauth2.client.registration.<id>` 每条目一个 `*Client` bean(导出为
+`oauth2.TokenSource`)。前缀即实现名,没有 `backend` 判别器;表为空什么都不注册。
 
 ---
 
 ## 1. 完整工程示例
 
-一个用 client-credentials bearer token 调用受保护下游 API 的服务,带 retry/breaker
-韧性与全程 OTel tracing。example 仓库就是这个布局:
+example 就是这个布局:进程内自带一个可发现的假授权服务器(:9401)和一个受保护资源
+(:9402),零外部依赖:
 
 ```
-demo/
+example/
 ├── go.mod
-├── main.go            (可加 service.go 拆分装配)
+├── main.go            # 应用:两个 registration + 自检
+├── source.go          # 治理规则文件源(retry/breaker 热更新)
+├── observability.go   # actuator / otel 自检
 └── conf/
-    └── app.properties
+    ├── app.properties
+    ├── timeoutretry.properties
+    └── breaker.properties
 ```
 
-**go.mod**(关键依赖):
-
-```
-require (
-    golang.org/x/oauth2          v0.36.0
-    go-spring.org/spring         v1.3.x
-    go-spring.org/starter-oauth2-client latest
-    go-spring.org/starter-otel          latest  // 可选:真实 trace 导出
-)
-```
-
-**main.go**——应用的全部面(与 example/main.go 同构):
-
-```go
-package main
-
-import (
-    "io"
-    "net/http"
-
-    "go-spring.org/spring/gs"
-    "golang.org/x/oauth2"
-
-    "go-spring.org/starter-oauth2-client"
-)
-
-// Service 消费 OAuth2 背书的 HTTP client。两个 bean 都由 starter 按组名
-// "downstream" 注册(见 conf/app.properties),按名注入。
-type Service struct {
-    // 开箱即用的 client:取 token、刷新 token、给每个请求附 bearer 头,
-    // 经从注入的 *governance.Runtime(center)读取的 executor 做 retry/breaker。
-    Client *http.Client `autowire:"downstream"`
-    // 面向非 HTTP 调用点(gRPC metadata、WebSocket)的裸 token 源。
-    // 注意:没有 resilience 包裹——见 §2.3。
-    TokenSrc *StarterOAuth2Client.TokenSource `autowire:"downstream"`
-    // 交互式登录流的 authorization-code 配置(如有)。
-    OAuth *oauth2.Config `autowire:"login"`
-}
-
-func main() {
-    svr := gs.Provide(&Service{}).As[gs.Rooter]() // 根可达
-    _ = svr
-    // ... 在 handler 里 s.Client.Get("https://api.example.com/service")
-    gs.Run()
-}
-```
-
-**conf/app.properties**——完整注释配置面:
+**conf/app.properties**:
 
 ```properties
-# --- client-credentials 实例 "downstream"(激活该组)--------------------------
-spring.oauth2.client.downstream.client-id=demo-client
-spring.oauth2.client.downstream.client-secret=demo-secret
-spring.oauth2.client.downstream.token-url=https://auth.example.com/oauth/token
-spring.oauth2.client.downstream.scopes=read,write
-spring.oauth2.client.downstream.auth-style=header
-spring.oauth2.client.downstream.timeout=5s
-spring.oauth2.client.downstream.endpoint-params.audience=https://api.example.com
+spring.security.oauth2.client.provider.corp.issuer-uri=http://127.0.0.1:9401
 
-# --- authorization_code 实例 "login"(激活 authcode 组)----------------------
-spring.oauth2.authcode.instances.login.client-id=web-client
-spring.oauth2.authcode.instances.login.client-secret=web-secret
-spring.oauth2.authcode.instances.login.auth-url=https://auth.example.com/oauth/authorize
-spring.oauth2.authcode.instances.login.token-url=https://auth.example.com/oauth/token
-spring.oauth2.authcode.instances.login.redirect-url=https://app.example.com/callback
-spring.oauth2.authcode.instances.login.scopes=openid,profile
+spring.security.oauth2.client.registration.downstream.provider=corp
+spring.security.oauth2.client.registration.downstream.client-id=demo-client
+spring.security.oauth2.client.registration.downstream.client-secret=demo-secret
+spring.security.oauth2.client.registration.downstream.client-auth-method=basic
+spring.security.oauth2.client.registration.downstream.scopes=read,write
+spring.security.oauth2.client.registration.downstream.timeout=5s
+spring.security.oauth2.client.registration.downstream.token-params.audience=https://api.example.com
 
-# --- governance(*http.Client transport 的韧性)-------------------------------
-# 与 client 同一服务标签:oauth2:<client-id>。
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE_CN.md).
-spring.resilience.driver=default
-spring.governance.client.resilience.max-retries=3
-spring.governance.client.resilience.error-threshold=10
-spring.governance.client.resilience.timeout=2s
-
-# --- observability(starter-otel,可选)--------------------------------------
-spring.observability.service-name=demo
-spring.observability.trace.exporter=otlp-grpc
-spring.observability.trace.endpoint=127.0.0.1:4317
+spring.security.oauth2.client.registration.login.provider=corp
+spring.security.oauth2.client.registration.login.client-id=web-client
+spring.security.oauth2.client.registration.login.redirect-uri=http://127.0.0.1:9402/callback
+spring.security.oauth2.client.registration.login.scopes=openid,profile
 ```
 
-**验证**(与 `example/check.sh` 同构——example 自带假 token 端点 :9401 和受保护资源
-:9402,不需要外部 IdP):
+**main.go**(与 example 同构):
 
-```bash
-bash example/check.sh
-# 预期输出包含:
-#   Response from protected resource: hello from protected resource
-#   Token from TokenSource: demo-access-token
-#   Resilience: recovered after 3 attempts: recovered after retries
+```go
+type Service struct {
+    Downstream *StarterOAuth2Client.Client `autowire:"downstream"`
+    Tokens     oauth2.TokenSource          `autowire:"downstream"` // 标准接口,同一个 bean
+    Login      *StarterOAuth2Client.Client `autowire:"login"`
+}
+
+svr := gs.Provide(&Service{}).As[gs.Rooter]()
+gs.RunSmoke(func() { runTest(svr.Interface().(*Service)) }, "...")
 ```
 
-手动模式保持进程存活,便于自己 curl 实验:
-
-```bash
-cd example && go run . -manual
-curl -s http://127.0.0.1:9401/oauth/token -d 'grant_type=client_credentials' \
-  -d client_id=demo-client -d client_secret=demo-secret   # 假 token 端点
-```
+**验证**:`bash example/check.sh`(需要 docker:otel profile 起 Jaeger 跑第二遍)。
 
 ---
 
@@ -136,150 +71,106 @@ curl -s http://127.0.0.1:9401/oauth/token -d 'grant_type=client_credentials' \
 
 ```
 import starter-oauth2-client
-  ├─ gs.Module(OnProperty("spring.oauth2.client"))
-  │     └─ 每个 <name>:Provide(newClient).Name(<name>).Destroy(destroyClient)
-  │                    Provide(newTokenSource) 走 gs.Group
-  └─ gs.Group("${spring.oauth2.authcode}", newAuthCodeConfig)
-        │
+  ├─ gs.Module(OnProperty("...client.provider"))     绑定期 Validate;构造期 discovery
+  │     └─ 每个 <id>:Provide(newProvider).Name(<id>).Destroy   bean: *Provider
+  └─ gs.Module(OnProperty("...client.registration"))
+        └─ 每个 <id>:Provide(newClient).Name(<id>).Destroy.As[oauth2.TokenSource]()
+                    └─ provider 参数按条目的 provider 键按名注入(找不到即启动失败)
 gs.Run()
-  ├─ 配置绑定(逐实例):value tag + expr 校验
-  │     client 组:client-id/client-secret/token-url 必须非空
-  │     authcode 组:没有 expr 校验——空值静默绑定 ⚠
-  ├─ bean 装配:*http.Client、*TokenSource、*oauth2.Config 以 (type, name) 注册,
-  │     结构体的 `autowire:"<name>"` 按名取用
-  ├─ 构造:newClient 包 transport(otel → resilience);此时不拨号——
-  │     首次取 token 是惰性的,发生在第一个请求
-  ├─ Run/服务:业务代码运行;token 按需取/刷新
-  └─ 停机:Destroy(destroyClient) 关闭 resilience roundtripper
-        (裸 client 过不了 io.Closer 断言,什么都不释放)
+  ├─ 配置绑定:provider 至少有 issuer-uri 或 token-uri;registration 的 provider/client-id 必填
+  ├─ bean 构造:Provider 解析端点(issuer-uri → discovery);Client 装配 transport
+  │     (此时不取 token——惰性,首个请求才打 token 端点)
+  ├─ 请求期:Token() 首次取、之后缓存;到期自动刷新
+  └─ 停机:Destroy 释放两处 resilience executor
 ```
 
-`OnProperty("spring.oauth2.client")` 是前缀检查:该族下任一 key 都会触发 module。
-随后 `conf.BindEach` 绑定该前缀下的每一个条目——前缀即实现名,没有 `backend` 判别器,
-也没有需要跳过的条目。这就是为什么没有 `enabled` key。
+### 2.2 两个 label
 
-### 2.2 哪里接了什么——两个 bean,精确对照
+| 调用 | executor label | 来源 |
+|------|---------------|------|
+| 打 provider 的 token / device 端点 | `oauth2-provider:<provider-id>` | 所有指向该 provider 的 registration 共用 |
+| registration 的业务请求(`HTTPClient()` 产出的 client) | `oauth2:<registration-id>` | 条目的 `timeout` / `retry.*` 作静态基线 |
 
-一个 `spring.oauth2.client.<name>` 条目会构建**两个同名 bean**(bean 身份 = type + name):
+治理规则文档按这两个 label 配。推送规则永远压过静态基线。
 
-| Bean | token 机制 | Tracing | Resilience | Destroy |
-|------|-----------|---------|------------|---------|
-| `*http.Client` | `clientcredentials.Config.Client(...)`——惰性取 token、自动刷新、每个请求带 bearer 头 | 有:transport base 是 `otelhttp`,每次取 token 和每个下游请求各一个 span | 有:transport 包了 `resilience.NewRoundTripper`,服务标签 `oauth2:<client-id>` | 有(关 transport) |
-| `*TokenSource` | `clientcredentials.Config.TokenSource(...)`——同样的惰性取/刷新,返回裸 token | 部分:传给 source 的 context 带 otel client(token 端点请求有 trace) | **没有**——不包 executor,无 retry/breaker/limiter | 无(无可关闭资源) |
+### 2.3 一次 client_credentials 请求,逐层走读
 
-设计理由(源自源码注释):client 包 transport 是让 bearer token 在 resilience 层
-*之前*附好,"每次受保护的重试都是完整请求"(重试重新执行一个带完整授权的请求)。
-TokenSource 服务于自己注入 token 的调用点(gRPC metadata、WebSocket 握手),同时是
-可观测句柄(`Peek`/`Valid`/`Expiry` 免往返读缓存 token)。这一不对称是已知设计嫌疑(§6)。
+`s.Downstream.HTTPClient().Get(url)`:
 
-`*oauth2.Config`(authcode 组)是纯配置——无 transport、无 tracing、无 resilience。
-你自己调 `AuthCodeURL(state)` 和 `Exchange(ctx, code)`;除非 context 里带
-`oauth2.HTTPClient`,否则它们用 `http.DefaultClient`。
+1. `oauth2.Transport`:缓存 token 有效则直接用;否则经 provider 的受治理 client POST
+   token 端点(`client-auth-method` 决定凭据放 Basic 头还是 body;`token-params` 并入 body),
+   缓存结果。
+2. 请求带上 `Authorization: Bearer <token>`。
+3. `resilience.NewRoundTripper` 按 `oauth2:<registration>` 的策略执行:超时、熔断、重试,
+   每次调用一行访问日志 + span + 指标。
+4. `otelhttp` 发 client span(无 starter-otel 为空操作)。
 
-### 2.3 一次请求,逐层走读
+### 2.4 一次 authorization_code 流程
 
-governance 开启时的 `s.Client.Get("https://api.example.com/service")`:
-
-1. `client.Timeout` 约束整个请求(`timeout` key,>0 时)。
-2. `oauth2.Transport`(来自 `clientcredentials`)检查缓存 token;缺失则向 `token-url`
-   POST `grant_type=client_credentials`——凭据按 `auth-style` 放置(auto 探测 / Basic
-   header / body 参数),`endpoint-params` 并入 body。
-3. 该 token POST 本身走 otel 包裹的 base client——恰好一个 span;但它**不受**治理
-   (executor 包的是外层 transport,不含 token 交换——见 §4.4 演练)。
-4. access token 入缓存;出站请求在 base transport 运行*之前*带上
-   `Authorization: Bearer <token>` 头。
-5. `resilience.NewRoundTripper` 经构造函数从注入的 `*governance.Runtime`（`center`）上读取的
-   executor 执行请求——`center.ResilienceClient().ExecutorFor("oauth2", "oauth2:<client-id>")`——
-   retry/熔断/限流策略来自治理文档。center 是治理家族唯一的注入点（gs 应用里必填）；未武装的
-   center（或独立调用时的 nil center）读到的是 nil resilience manager，其 executor 为透明直通，
-   故"治理关闭"是"配置了一份什么都没设的文档"，绝非 bean 缺失。该 executor 已自带 observe 层,
-   trip/reject/retry 会发 span + 计数 + 直方图 + 访问日志。
-6. `otelhttp` 发 client span(method/url);无 starter-otel 时为空操作。
-7. 响应解栈;401 时 oauth2 层不重试(client_credentials 无 refresh token)——下一次调用
-   重新取 token。
+1. `auth := c.BeginAuthorization()`——生成 state 与 verifier,URL 带 `code_challenge`(S256)。
+   scopes 不传则用 registration 默认。
+2. 把 `auth` 存在用户侧(session),302 到 `auth.URL`。
+3. 回调:`auth.MatchesState(state)`(常量时间比较)不过就丢弃。
+4. `tok := c.Exchange(ctx, auth, code)`——带 `code_verifier`,code 单次有效。
+5. `tok` 归调用方按用户保存;过期后 `c.Refresh(ctx, tok.RefreshToken)` 换新的一对。
 
 ---
 
 ## 3. 逐 key 行为参考
 
-### 3.1 `spring.oauth2.client.<name>.*`——7 个 key
+### 3.1 provider(6 组 key)
 
 | Key | 类型 | 默认 | 行为/联动 | 配错的后果 |
 |-----|------|------|----------|-----------|
-| `client-id` | string | — | 发往 token 端点的客户端标识(按 `auth-style` 放置)。 | 空 → **启动失败**(expr `$ != ''`)。 |
-| `client-secret` | string | — | 客户端凭据;按 `auth-style` 进 Basic 头或 body。 | 空 → 启动失败(expr)。 |
-| `token-url` | string | — | client-credentials grant 的 token 端点。 | 空 → 启动失败(expr);URL 错 → 首个请求报 token 端点错误。 |
-| `scopes` | []string | — | 随 token 申请的逗号列表。 | 被 IdP 拒绝的 scope → 首次请求时报错,不在启动期。 |
-| `endpoint-params.<k>` | map[string]string | — | token 请求的额外 body 参数(Auth0 `audience`、Azure `service`);一个子 key 一个参数。 | 参数错 → 请求期 token 端点报错。 |
-| `auth-style` | string | `auto` | `auto` \| `header` \| `params`——凭据的发送方式;`auto` 由 x/oauth2 探测一次并缓存。 | IdP 要求 Basic 而配了 `params` → 每次取 token 401。 |
-| `timeout` | duration | 0 | 应用两处:otel base client(约束取 token)*和*返回的 `*http.Client`(约束每个下游请求)。0 = 无超时。⚠ 客户端级 `timeout` 按每个下游请求生效,治理侧 `timeout` 罩住整通受治理调用——两者谁小谁先到。 | 0 → token 端点或下游挂死则永久挂起。 |
+| `issuer-uri` | string | — | 启动期读发现文档(OIDC → RFC 8414),填空缺端点;校验文档 `issuer` | 拉不到/不符 → **启动失败** |
+| `authorization-uri` | string | — | 显式授权端点,优先于发现 | — |
+| `token-uri` | string | — | 显式 token 端点;与 issuer-uri 至少一个;发现后仍为空 → 启动失败 | 首个请求才暴露 URL 错 |
+| `device-auth-uri` | string | — | 设备授权端点 | 缺失时 `DeviceAuth` 报错 |
+| `discovery-timeout` | duration | `10s` | 发现文档拉取超时 | — |
+| `tls.*` | — | 关 | 访问端点的 TLS(`ca-file`、`server-name`、`insecure-skip-verify`) | 私有 CA 不配 → 发现失败 |
 
-### 3.2 `spring.oauth2.authcode.instances.<name>.*`——6 个 key
+### 3.2 registration
 
 | Key | 类型 | 默认 | 行为/联动 | 配错的后果 |
 |-----|------|------|----------|-----------|
-| `client-id` | string | — | 嵌进 `AuthCodeURL` 输出的客户端标识。 | 无 expr 校验——空值静默绑定;跳转 /authorize 时被 IdP 以 `invalid_client` 类错误拒绝。 |
-| `client-secret` | string | — | `Exchange` 用它认证 token 请求。 | 同样静默绑定;换 token 401。 |
-| `auth-url` | string | — | 构建的 `*oauth2.Config` 中的授权端点。 | 空 → `AuthCodeURL` 产出畸形 URL;只在运行期失败。 |
-| `token-url` | string | — | `Exchange` 用的 token 端点。 | 空 → `Exchange` 运行期失败。 |
-| `redirect-url` | string | — | 回调 URL;必须与 IdP 侧登记的完全一致。 | 不一致 → /authorize 处被拒(精确匹配)。 |
-| `scopes` | []string | — | 授权期间申请的逗号列表。 | 被拒的 scope → 授权错误重定向。 |
+| `provider` | string | — | 引用的 provider bean 名 | **绑定期报错**;bean 不存在 → 启动失败 |
+| `client-id` | string | — | 客户端标识 | **绑定期报错** |
+| `client-secret` | string | — | 空 = 公共客户端 | 误填到公共客户端 → IdP 拒绝 |
+| `client-auth-method` | string | `auto` | `auto`(探测并缓存)/`basic`/`post`/`none`;无 secret 时恒为 none | IdP 要求与配置不符 → 取 token 401 |
+| `scopes` | []string | — | 每个 grant 的默认 scope | 被 IdP 拒绝 → 首次请求报错 |
+| `redirect-uri` | string | — | authorization_code 回调 | 未配 → `BeginAuthorization` 报错 |
+| `token-params.<k>` | map | — | 每次 token 请求的额外参数;`Refresh` 不带 | 参数错 → token 端点报错 |
+| `timeout` | duration | 0 | 业务请求整通调用的 wall-clock 上限(executor 入口处一个 deadline) | 0 = 只受调用方 ctx 约束 |
+| `connect-timeout` / `retry.max-retries` / `retry.backoff` 等 | — | 保守底线 | 静态基线,推送规则优先 | — |
 
-两组只绑定这些 key;没有 `enabled`、没有 `name` key、没有 TLS 块——要自带 transport
-就注入 `*TokenSource` 而不是 `*http.Client`。
+### 3.3 client-auth-method 与公共客户端
+
+| 有 secret? | 配置 | 实际发送 |
+|---|---|---|
+| 有 | `auto` | 首次探测:先 Basic 头,4xx 再换 body,结果缓存 |
+| 有 | `basic` | Basic 头 |
+| 有 | `post` | body 参数 |
+| 有 | `none` | 只发 client_id(等于自降为公共客户端) |
+| 无 | 任意 | 只发 client_id;无应用 token 源 |
 
 ---
 
 ## 4. 验证与故障演练
 
-### 4.1 正常路径(冒烟)
-
 ```bash
-bash example/check.sh    # 断言:受保护资源 200、token 值、缓存 Peek/Valid、
-                         # AuthCodeURL 形状、重试次数
+bash example/check.sh    # 断言:client_credentials、TokenSource 缓存、可组合 Transport、
+                          # 公共客户端 PKCE+Exchange+Refresh、retry 恢复、actuator/metrics
+cd example && go test ./  # 装配校验
 ```
 
-### 4.2 取 token 与刷新的观测
+演练:
 
-成功调用后 TokenSource 缓存 token:
-
-```go
-tok, _ := s.TokenSrc.Token()   // 取或刷新,成功则缓存
-s.TokenSrc.Peek()              // 零往返;首次 Token() 前为 nil
-s.TokenSrc.Valid()             // 过期即 false
-s.TokenSrc.Expiry()            // 首次取之前为零时刻
-```
-
-演练:把 example 假端点的 `expires_in` 改成 `1`,隔 2 秒发两次调用——第二次触发刷新
-(otel span 或访问日志里多一次对 `token-url` 的 POST)。
-
-### 4.3 错误凭据 / 错误 token URL
-
-把 `token-url` 指向真实 IdP 并配错 `client-secret`:每个下游请求立刻以 x/oauth2 的
-取 token 错误失败。失败是逐请求的(惰性获取),从不在启动期——starter 刻意快速绑定、
-惰性取 token。
-
-### 4.4 带 resilience 的 client vs 裸 client(不对称)
-
-example 的 `/api/flaky`(先 503 两次再 200)经 `*http.Client` 透明恢复(check.sh 断言
-恰好 3 次尝试)。反向演练:
-
-```go
-// 裸 token source 没有重试:取到 token 后用普通 client 手动带
-// tok.AccessToken 调 flaky 端点——前两次拿到 503。
-tok, _ := s.TokenSrc.Token()
-req, _ := http.NewRequest("GET", "http://127.0.0.1:9402/api/flaky", nil)
-req.Header.Set("Authorization", "Bearer "+tok.AccessToken)
-// http.DefaultClient.Do(req) → 前两次 503,无重试。
-```
-
-同样可观测:starter-otel + governance 下,被包 client 的熔断动作发出 `oauth2` 标签的
-span/指标(`mgr.ExecutorFor("oauth2", service)`);`TokenSource` 没有对等物。
-
-### 4.5 governance 热切换
-
-示例在 source.go 里接好文件源后,example 运行中把文件里 `max-retries` 改成 `0`——
-同一个 flaky 调用立刻快速失败给调用方(executor 策略在调用期解析)。无需重启。
+- **换 IdP**:只改 provider 的 `issuer-uri`,两个 registration 不动。
+- **公共客户端无 token 源**:`s.Login.Token()` 返回 "public client" 错误;`Transport(next)`
+  返回一个拒绝一切请求的 transport——不会静默发未认证请求。
+- **熔断**:`breaker.properties` 里 `services[0].service=oauth2:downstream`,错误率超阈值后
+  业务请求快速失败;token 端点有自己的 breaker(`oauth2-provider:corp`)。
+- **治理热切换**:运行中改 `timeoutretry.properties` 的 `max-retries`,下一次调用即生效。
 
 ---
 
@@ -287,32 +178,38 @@ span/指标(`mgr.ExecutorFor("oauth2", service)`);`TokenSource` 没有对等物�
 
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
-| 启动失败 "expr … != ''" | client 条目的 `client-id`/`client-secret`/`token-url` 为空 | 补齐或删掉该条目。 |
-| starter 完全不生效 | 没有任何 `spring.oauth2.client.*` key(前缀激活) | 至少加一个实例块。 |
-| 注入的 client 为 nil / "no bean" | autowire 名不匹配(bean 名 = 实例 `<name>`) | 让 `autowire:"<name>"` 与配置 key 一致。 |
-| 下游 401 但 token 正常 | 下游要别的 scheme 或 audience | 检查 `endpoint-params`(audience)与 `scopes`。 |
-| 取 token 401 | `auth-style` 与 IdP 不符 | 试 `header`(Basic)——最常见要求。 |
-| IdP 明明是短 TTL 但 token 永不刷新 | IdP 不返回 `expires_in` → x/oauth2 视 token 为永不过期、永久缓存 | IdP 侧修(始终下发 `expires_in`)。 |
-| governance 开了却不重试 | 用的是 `*TokenSource` + 自己的 client(裸路径,无 executor) | 用注入的 `*http.Client`,或自己包 transport。 |
-| 无 span | 未引入 starter-otel | 加上;otelhttp 否则是静默空操作。 |
-| 首个请求永久挂起 | `timeout=0` 且 token 端点无响应 | 设置 `timeout`。 |
+| 启动报 `provider ...: one of issuer-uri or token-uri is required` | provider 两者都没配 | 补一个 |
+| 启动报 `issuer ... publishes no discovery document` | issuer 挂了 / URL 错 / TLS | 修 `issuer-uri`;私有 CA 配 `tls.ca-file` |
+| 启动报 `discovery document ... advertises issuer` | issuer-uri 与文档不一致 | 以文档的 `issuer` 为准 |
+| 启动报找不到 provider bean | registration 的 `provider` 拼错 | 对齐 provider 表的 key |
+| `BeginAuthorization` 报 `needs the registration's redirect-uri` | 公共客户端没配回调 | 配 `redirect-uri` |
+| `Token()` 报 `public client` | registration 没有 secret | 这是设计:公共客户端没有应用 token 源 |
+| 取 token 401 | `client-auth-method` 与 IdP 不符 | 试 `basic`;检查 secret |
+| token 永不刷新 | IdP 不返回 `expires_in` | IdP 侧修(始终下发) |
+| 业务调用不重试 | 用的是自己拼的 transport | 用 `HTTPClient()` 或 `Transport(next)` |
+| 无 span | 未引入 starter-otel | 加上 |
+
+---
 
 ## 6. 设计体检表
 
 | 指标 | 数值 |
 |------|------|
-| 配置 key | 7(client)+ 6(authcode) |
-| 必填 | 3(client 组,expr 校验) |
-| quickstart 前置外部依赖 | 0(example 内置进程内 token 端点) |
+| 配置 key | provider 5 + `tls.*`;registration 6 + `timeout`/`retry.*` |
+| 必填 | provider:issuer-uri 或 token-uri;registration:provider、client-id |
+| quickstart 前置外部依赖 | 0(otel profile 另需 docker) |
 | "注意/坑"条数 | 4 |
 
-设计嫌疑(待设计裁决;沿用此前评审已有条目,新增写作中发现的):
+设计裁决(已定):
 
-- `*TokenSource` 不带 resilience 包裹而 `*http.Client` 带——同一配置条目产出治理行为
-  不同的两个 bean(既有)。
-- token 端点交换本身不受治理:executor 只包外层 transport,IdP 抖动时调用直接失败、
-  无重试(新——重试鉴权也许是对的,但意图未文档化)。
-- authcode 组没有 expr 校验而 client 组有——空值静默绑定(新)。
-- `timeout` 一个 key 应用在两层(取 token + 下游请求);取 token 还会吃掉下游预算(新)。
-- `*oauth2.Config` bean 不带 tracing/resilience——除非调用方传入带 `oauth2.HTTPClient`
-  的 context,否则 `Exchange` 用 DefaultClient(新)。
+- **provider/registration 分离、grant 是方法**(2026-12-14):取代按 grant 切前缀的旧形状
+  (`spring.oauth2.client` / `spring.oauth2.authcode.instances`),那是返工来源。
+- **token 端点也走 resilience**(2026-12-14):旧实现里换取绕过治理,现已关闭。
+- **用户 token 不由 client 持有**:登录流 handler 与每用户 TokenStore 是后续工作,依赖本轮定型。
+
+登记的缺口(未关闭):
+
+- `Refresh` / `DeviceAuth` 不带 `token-params`(x/oauth2 的刷新路径不收 option);需要时
+  自行 POST。
+- OIDC `id_token` 未单独暴露(x/oauth2 的 `Exchange` 不返回它);登录流落地时一起补。
+- example 第二遍(otel profile)需要 docker 起 Jaeger。

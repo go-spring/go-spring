@@ -78,7 +78,7 @@ func init() {
 			c.Router()(s.Engine())
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 func main() {

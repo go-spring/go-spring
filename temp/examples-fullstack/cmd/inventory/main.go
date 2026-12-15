@@ -54,21 +54,22 @@ var bizTag = log.RegisterBizTag("inventory", "")
 func init() {
 	gs.Provide(&store{})
 
-	// The starter is a plain library: export the gs.Server, gated on the
-	// address (${spring.gin.server}), and mount routes through the register
-	// passed to NewServer.
-	gs.Provide(NewServer, gs.IndexArg(0, gs.TagArg("${spring.gin.server}"))).
-		As[gs.Server]().Condition(gs.OnProperty("spring.gin.server.addr"))
+	// The starter owns the server for every spring.gin.<name> entry and mounts
+	// routes through the RegisterFunc bean the entry's register-func key
+	// names; this is that bean.
+	gs.Provide(newRoutes).Name("inventory-routes")
 }
 
-// NewServer builds the gin server and mounts the routes plus the
-// trace-continuation middleware.
-func NewServer(cfg StarterGin.Config, s *store) (*StarterGin.Server, error) {
-	return StarterGin.NewServer(cfg, func(e *gin.Engine) {
+// newRoutes is the RegisterFunc bean: it mounts the inventory routes plus the
+// trace-continuation middleware on the gin server the starter built.
+func newRoutes(s *store) StarterGin.RegisterFunc {
+	return func(_ string, srv *StarterGin.Server) error {
+		e := srv.Engine()
 		e.Use(traceMiddleware)
 		e.POST("/reserve", s.reserve)
 		e.POST("/release", s.release)
-	})
+		return nil
+	}
 }
 
 // store is the in-memory stock ledger. It is intentionally trivial: the point of

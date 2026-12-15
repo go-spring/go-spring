@@ -195,6 +195,11 @@ func (r *consulRegistry) reRegister(ctx context.Context, id string) error {
 		err := r.upsert(actx, reg)
 		if err != nil {
 			log.Error(actx, starterTag, err, "consul re-register failed; the heartbeat retries it",
+				log.String("system", r.obs.System()),
+				log.String("center", r.obs.Center()),
+				log.String("service", reg.ServiceName),
+				log.String("operation", "register"),
+				log.String("reason", registration.ReasonSelfHeal),
 				log.String("id", id),
 				log.String("status", registration.StatusOf(err)))
 		}
@@ -275,16 +280,7 @@ func (r *consulRegistry) UpdateWeight(ctx context.Context, reg discovery.Instanc
 // are the per-instance signal an operator alerts on, and the service name is
 // what joins them to the registration metrics for the same instance.
 func (r *consulRegistry) heartbeat(id, service string, stop <-chan struct{}) {
-	// This instance's identity rides on the context for the life of the
-	// heartbeat: every line below carries it without repeating it. The goroutine
-	// outlives any request, so the context is minted here.
-	ctx := log.WithFields(context.Background(),
-		log.String("system", r.obs.System()),
-		log.String("center", r.obs.Center()),
-		log.String("service", service),
-		log.String("operation", "register"),
-		log.String("reason", registration.ReasonSelfHeal),
-	)
+	ctx := context.Background()
 	checkID := "service:" + id
 	interval := r.ttl / 2
 	if interval <= 0 {
@@ -307,6 +303,11 @@ func (r *consulRegistry) heartbeat(id, service string, stop <-chan struct{}) {
 			failures++
 			if failures >= persistAfter {
 				log.Error(ctx, starterTag, err, "consul TTL heartbeat failed repeatedly; re-registering the service to recover",
+					log.String("system", r.obs.System()),
+					log.String("center", r.obs.Center()),
+					log.String("service", service),
+					log.String("operation", "register"),
+					log.String("reason", registration.ReasonSelfHeal),
 					log.String("check_id", checkID),
 					log.Int("failures", failures))
 				// Re-register (upsert) instead of only logging: recreates the
@@ -315,6 +316,11 @@ func (r *consulRegistry) heartbeat(id, service string, stop <-chan struct{}) {
 				_ = r.reRegister(ctx, id)
 			} else {
 				log.Warn(ctx, starterTag, "consul TTL heartbeat failed",
+					log.String("system", r.obs.System()),
+					log.String("center", r.obs.Center()),
+					log.String("service", service),
+					log.String("operation", "register"),
+					log.String("reason", registration.ReasonSelfHeal),
 					log.String("status", registration.StatusOf(err)),
 					log.String("check_id", checkID),
 					log.Int("failures", failures),

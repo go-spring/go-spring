@@ -13,131 +13,125 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
 package StarterOAuth2Client
 
 import (
-	"io"
-	"net/http"
+	"context"
 
-	"go-spring.org/cloud/governance"
-	"go-spring.org/cloud/governance/capability/label"
-	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	"go-spring.org/cloud/experimental/session"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
+	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
-	"golang.org/x/oauth2/clientcredentials"
+	"golang.org/x/oauth2"
 )
 
 func init() {
 	// Component declares what this starter contributes.
 	starter.Component("oauth2-client",
-		starter.Kind("oauth2"),
-		starter.Claims("${spring.oauth2.client}", ""),
-		starter.Config[Config](),
+		starter.Kind("security"),
+		starter.Claims("${spring.security.oauth2.client.provider}", ""),
+		starter.Claims("${spring.security.oauth2.client.registration}", ""),
+		starter.Claims("${spring.security.oauth2.client.login}", ""),
+		starter.Config[ProviderConfig](),
+		starter.Config[RegistrationConfig](),
+		starter.Config[LoginConfig](),
 	)
-	// Register multiple OAuth2 client-credentials HTTP clients as a group.
-	// Each instance is created from the configuration under "${spring.oauth2.client}",
-	// allowing several downstream services (each with its own credentials) to be
-	// defined dynamically. The resulting *http.Client caches and refreshes tokens
-	// internally; its transport always owns an executor (a transparent no-op when
-	// governance is off), so a destroy hook releases it uniformly.
-	//
-	// A gs.Module (rather than gs.Group) is used so each instance's bean can be
-	// paired with a Name + Destroy hook carrying the call-site file:line for
-	// diagnostics.
-	//
-	// The prefix names the implementation, so no `backend` discriminator is
-	// needed: every entry under "${spring.oauth2.client}" is an instance.
-	gs.Module(gs.OnProperty("spring.oauth2.client"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.oauth2.client}", func(name string, c Config) error {
-			r.Provide(newClient,
-				gs.IndexArg(1, gs.ValueArg(name)),
-				gs.IndexArg(2, gs.ValueArg(c)),
-				// The runtime is the family's sole injection point.
-			).Name(name).Destroy(destroyClient).Caller(1)
 
-			// Register the token source alongside the HTTP client over the same
-			// entry. Beans are keyed by type plus name, so a *TokenSource
-			// coexists with the *http.Client of the same name. It exposes the
-			// raw bearer token for callers that need to inject it themselves
-			// (e.g., gRPC metadata) rather than send it via an *http.Client, and
-			// additionally surfaces the cached token's status for
-			// observability. Token sources hold no closable resource, so no
-			// destroy callback is needed.
-			r.Provide(newTokenSource,
-				gs.IndexArg(1, gs.ValueArg(name)),
+	// The session the login flow (RegistrationConfig.LoginPath) keeps the
+	// signed-in user in. A real default under OnMissingBean: an application
+	// that builds its own *session.Manager (another cookie, a shared store's
+	// tuning) displaces it, and the login keys are then ignored. The store is
+	// a nullable 0..1 injection of a session backend's SessionStore bean:
+	// one registered store is used, none means the session lives in this
+	// process (a single-instance deployment, as starter-session-memory
+	// states it), and several are an ambiguity the application resolves by
+	// providing the Manager itself.
+	gs.Provide(newSessionManager,
+		gs.IndexArg(0, gs.TagArg("${spring.security.oauth2.client.login}")),
+		gs.IndexArg(1, gs.TagArg("?")),
+	).Name("oauth2-client.session-manager").Condition(gs.OnMissingBean[*session.Manager]())
+	// Providers: one *Provider bean per entry under
+	// spring.security.oauth2.client.provider.<id>, named after the entry.
+	// Config validation runs at binding time and discovery runs at bean
+	// construction, so a wrong issuer fails startup.
+	// A gs.Module (rather than gs.Group) is used so each bean carries a Name
+	// and a Destroy hook for the executor behind its endpoint client.
+	//
+	// Both prefixes name the implementation, so no `backend` discriminator is
+	// needed: every entry is an instance.
+	gs.Module(gs.OnProperty("spring.security.oauth2.client.provider"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.security.oauth2.client.provider}", func(id string, c ProviderConfig) error {
+			if err := c.Validate(); err != nil {
+				return errutil.Explain(err, "oauth2-client: provider %q", id)
+			}
+			log.Debug(context.Background(), log.TagAppDef, "creating oauth2 provider", func() []log.Field {
+				return []log.Field{log.String("provider", id), log.String("issuer_uri", c.IssuerURI)}
+			})
+			// Calls to the provider's endpoints are governed under its own label,
+			// shared by every registration at this provider.
+			r.Provide(newProvider,
+				gs.IndexArg(0, gs.ValueArg(id)),
+				gs.IndexArg(1, gs.ValueArg(c)),
+				// The runtime is the family's sole injection point.
+				gs.IndexArg(2, gs.TagArg("")),
+			).Name(id).Destroy(destroyProvider)
+			return nil
+		})
+	})
+	// Registrations: one *Client bean per entry under
+	// spring.security.oauth2.client.registration.<id>, named after the entry and
+	// exported as oauth2.TokenSource (the application's own identity), so a
+	// consumer of that standard interface gets the client without naming this
+	// package's concrete type. The provider parameter is selected by the
+	// entry's provider key — naming a provider that does not exist fails loud.
+	gs.Module(gs.OnProperty("spring.security.oauth2.client.registration"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.security.oauth2.client.registration}", func(id string, c RegistrationConfig) error {
+			r.Provide(newClient,
+				gs.IndexArg(1, gs.ValueArg(id)),
 				gs.IndexArg(2, gs.ValueArg(c)),
-			).Name(name).Caller(1)
+				gs.IndexArg(3, gs.TagArg(c.Provider)),
+				// The runtime is the family's sole injection point.
+				gs.IndexArg(4, gs.TagArg("")),
+			).Name(id).Destroy(destroyClient).As[oauth2.TokenSource]()
+
+			// A registration with login-path is also a login provider: a
+			// *LoginHandler bean under the registration id, serving the login
+			// path and the redirect-uri's path, keeping the user in the
+			// session Manager (the default above, or the application's own).
+			if c.LoginPath != "" {
+				r.Provide(newLoginHandler,
+					gs.IndexArg(0, gs.ValueArg(c)),
+					gs.IndexArg(1, gs.TagArg(id)),
+					gs.IndexArg(2, gs.TagArg("")),
+				).Name(id)
+			}
 			return nil
 		})
 	})
 }
 
-// The authorization_code configurations (see authcode.go).
-func init() {
-	// Register multiple OAuth2 authorization_code configurations as a group.
-	// Each instance is created from the configuration under "${spring.oauth2.authcode}".
-	// The resulting *oauth2.Config holds no closable resource, so no destroy callback is needed.
-	gs.Group("${spring.oauth2.authcode.instances}", newAuthCodeConfig, nil)
-}
+// destroyProvider releases the executor behind the provider's endpoint client.
+func destroyProvider(p *Provider) error { return p.close() }
 
-// newClient builds an *http.Client whose transport injects an OAuth2 bearer
-// token obtained via the client-credentials grant. Tokens are fetched lazily on
-// the first request and refreshed automatically once expired. Both the token
-// exchange and downstream requests are traced via otelContext (no-op without
-// starter-otel). The transport is additionally wrapped so downstream requests
-// flow through the resilience executor (rate limiter, circuit breaker, retry)
-// built from the injected [resilience.Manager] — a transparent no-op when
-// governance is off — so the bearer token is already attached before the
-// resilience layer runs and each protected attempt is a complete request.
-//
-// center is the runtime bean gs injects (nil in a standalone call);
-// a nil center reads a nil resilience manager, whose executor is a transparent
-// pass-through, so governance off and standalone callers behave identically.
-func newClient(ctx *gs.ContextProvider, name string, c Config, runtime *governance.Runtime) (*http.Client, error) {
-
-	cfg := &clientcredentials.Config{
-		ClientID:       c.ClientID,
-		ClientSecret:   c.ClientSecret,
-		TokenURL:       c.TokenURL,
-		Scopes:         c.Scopes,
-		AuthStyle:      c.authStyle(),
-		EndpointParams: c.endpointParams(),
-	}
-
-	log.Debug(ctx.Context, log.TagAppDef, "creating oauth2 client", func() []log.Field {
-		return []log.Field{
-			log.String("client_id", c.ClientID),
-			log.String("token_url", c.TokenURL),
-		}
-	})
-
-	// The call's budget is the governance plane's now: the executor wraps
-	// each request with the timeout the pushed rules / Defaults pick, so no
-	// http.Client.Timeout is set here.
-	client := cfg.Client(otelContext())
-
-	// Build the resilience executor from the injected manager, so this client gets
-	// its rate-limit/breaker/retry policy from the governance document without
-	// naming *governance.Runtime. An unarmed manager yields a transparent
-	// pass-through executor, so this call is always safe. The executor handle
-	// resolves its backing implementation per call, so the order of this setup
-	// relative to the container's wiring is irrelevant.
-	service := label.ServiceLabel("oauth2", c.ClientID)
-	exec := runtime.ExecutorFor("oauth2", service, nil, c.TimeoutRetry)
-	client.Transport = resilience.NewRoundTripper(client.Transport, exec, service, nil)
-	return client, nil
-}
-
-// destroyClient releases the resilience executor behind the client's transport,
-// if any. Plain (non-resilience) clients hold no closable resource, so the
-// type-assertion simply fails and the hook does nothing.
-func destroyClient(client *http.Client) error {
-	if c, ok := client.Transport.(io.Closer); ok {
-		return c.Close()
+// destroyClient releases the resilience executor behind the client's business
+// transport. A public client holds none, so the hook does nothing.
+func destroyClient(c *Client) error {
+	if c.closer != nil {
+		return c.closer.Close()
 	}
 	return nil
+}
+
+// newSessionManager builds the default session Manager for the login flow
+// over the injected store — or, with none, an in-process store, which makes
+// the statement "this deployment runs a single instance" the same way
+// starter-session-memory does.
+func newSessionManager(c LoginConfig, store session.SessionStore) (*session.Manager, error) {
+	if store == nil {
+		store = session.NewMemory()
+	}
+	return session.NewManager(store, c.options(), nil)
 }

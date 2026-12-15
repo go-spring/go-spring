@@ -103,20 +103,19 @@ func (d DefaultDriver) ProducerOptions(c common.ConnConfig) []producer.Option {
 //		return d.DefaultDriver.DialProducer(ctx, name, c, append([]producer.Option{producer.WithCredentials(...)}, opts...)...)
 //	}
 func (d DefaultDriver) DialProducer(ctx context.Context, name string, c common.ConnConfig, opts ...producer.Option) (rocketmq.Producer, error) {
-	cctx, err := common.Prepare(ctx, name, c)
-	if err != nil {
+	if err := common.Prepare(ctx, name, c); err != nil {
 		return nil, err
 	}
 	p, err := rocketmq.NewProducer(append(d.ProducerOptions(c), opts...)...)
 	if err != nil {
-		log.Error(cctx, log.TagAppDef, err, "rocketmq: create producer failed")
+		log.Error(ctx, log.TagAppDef, err, "rocketmq: create producer failed")
 		return nil, errutil.Explain(err, "rocketmq: create producer")
 	}
 	if err := p.Start(); err != nil {
-		log.Error(cctx, log.TagAppDef, err, "rocketmq: start producer failed")
+		log.Error(ctx, log.TagAppDef, err, "rocketmq: start producer failed")
 		return nil, errutil.Explain(err, "rocketmq: start producer")
 	}
-	log.Info(cctx, log.TagAppDef, "create rocketmq producer success", log.String("name", name))
+	log.Info(ctx, log.TagAppDef, "create rocketmq producer success", log.String("name", name))
 	return p, nil
 }
 

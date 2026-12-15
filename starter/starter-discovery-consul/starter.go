@@ -82,7 +82,7 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(name)),
 			).Name(name).
 				As[discovery.Discovery]().As[discovery.Registry]().
-				Destroy((*consulBackend).Close).Caller(1)
+				Destroy((*consulBackend).Close)
 
 			// Contribute a health indicator for this agent unless the user
 			// disabled it (health=false), injecting the backend registered

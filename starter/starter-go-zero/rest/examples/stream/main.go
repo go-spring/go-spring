@@ -48,7 +48,7 @@ func init() {
 			s.AddRoute(rest.Route{Method: http.MethodGet, Path: "/events", Handler: events})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // events writes three SSE events, flushing after each.

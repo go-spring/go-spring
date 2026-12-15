@@ -41,7 +41,7 @@ import (
 )
 
 func init() {
-	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hi"} }).Caller(1)
+	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hi"} })
 
 	// The native config file owns RpcServerConf (name, timeout, health);
 	// OptionsFunc contributes the native gRPC options: a unary interceptor and
@@ -53,7 +53,7 @@ func init() {
 				grpc.MaxRecvMsgSize(4 << 20),
 			}, nil
 		}
-	}).Caller(1)
+	})
 
 	// The RegisterFunc registers the service; its constructor injects the
 	// handler bean.
@@ -62,7 +62,7 @@ func init() {
 			s.RegisterService(&greeterServiceDesc, &greetingService{greeter: g})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // Greeter is the bean the RegisterFunc injects.

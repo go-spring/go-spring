@@ -81,7 +81,7 @@ go install go-spring.org/gs-mock@latest
 ### Installation via the gs Toolchain
 
 ```
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/go-spring/gs/HEAD/install.sh)"
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/go-spring/go-spring/HEAD/gs/gs/install.sh)"
 ```
 
 ## Quick Start

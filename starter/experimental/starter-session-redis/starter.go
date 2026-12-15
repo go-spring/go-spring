@@ -90,8 +90,7 @@ func init() {
 			// that ties the store to a specific redis instance.
 			r.Provide(newStore, gs.ValueArg(c), gs.TagArg(c.Client)).
 				Name(name).
-				As[session.SessionStore]().
-				Caller(1)
+				As[session.SessionStore]()
 		}
 		return nil
 	})

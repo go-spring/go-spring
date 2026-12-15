@@ -58,8 +58,7 @@ func init() {
 			r.Provide(newLocker, gs.IndexArg(1, gs.ValueArg(one))).
 				Name(name).
 				As[lock.Locker]().
-				Destroy((*lock.ObservedLocker).Close).
-				Caller(1)
+				Destroy((*lock.ObservedLocker).Close)
 		}
 		return nil
 	})

@@ -115,7 +115,7 @@ func main() {
 		return NewGreetService(cli,
 			client.WithRequestTimeout(3*time.Second),
 			client.WithRetries(2))
-	}).Caller(1)
+	})
 
 	// Exporting Consumer as a gs.Runner makes its Run the one-shot check's
 	// entry point: gs calls it after every bean is wired, so the client

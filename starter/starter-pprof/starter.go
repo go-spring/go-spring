@@ -41,5 +41,5 @@ func init() {
 	gs.Provide(
 		NewSimplePProfServer,
 		gs.IndexArg(1, gs.TagArg("${spring.pprof}")),
-	).Condition(enablePProfServer).As[gs.Server]()
+	).Name("pprof").Condition(enablePProfServer).As[gs.Server]()
 }

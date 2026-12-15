@@ -38,7 +38,7 @@ const base = "http://127.0.0.1:9090"
 
 // staticValidator accepts exactly one bearer token holding the "admin"
 // authority. A real app injects the TokenValidator bean contributed by
-// starter-oauth2-resource-server or starter-security-jwt instead.
+// starter-oauth2-resourceserver instead.
 type staticValidator struct{}
 
 func (staticValidator) Validate(_ context.Context, token string) (*security.Authentication, error) {

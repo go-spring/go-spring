@@ -22,7 +22,7 @@
 // It self-asserts every step and exits non-zero on mismatch, so it doubles as
 // the package's smoke test. No external services are required: a fixed token
 // table stands in for the crypto a real validator would do. The production
-// HTTP shell (starter-http-server) and a JWT validator (starter-security-jwt)
+// HTTP shell (starter-http-server) and a JWT validator (starter-oauth2-resourceserver)
 // are shown in their own examples.
 package main
 

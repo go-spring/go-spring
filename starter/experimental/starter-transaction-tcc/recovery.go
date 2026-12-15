@@ -59,26 +59,24 @@ func (r *recoveryRunner) Run(ctx context.Context) error {
 		if tcc.Status(snap.Status).IsTerminal() {
 			continue
 		}
-		// Every line about this transaction names it from here on: the ID rides
-		// on a context minted per entry, so it never leaks into the next
-		// transaction's lines.
-		tccCtx := log.WithFields(ctx, log.String("transaction", snap.ID))
-
 		parts, ok := r.Registry.Lookup(snap.Method)
 		if !ok {
 			// Recovery depends on the participants being registered at wiring time
 			// under the same method name GlobalTCC recorded; without them the
 			// transaction cannot be rebuilt.
-			log.Warn(tccCtx, log.TagAppDef, "tcc recovery: skip method with no registered participants",
+			log.Warn(ctx, log.TagAppDef, "tcc recovery: skip method with no registered participants",
+				log.String("transaction", snap.ID),
 				log.String("method", snap.Method))
 			continue
 		}
-		res, err := r.Coord.Recover(tccCtx, tcc.Transaction{ID: snap.ID, Method: snap.Method, Participants: parts})
+		res, err := r.Coord.Recover(ctx, tcc.Transaction{ID: snap.ID, Method: snap.Method, Participants: parts})
 		if err != nil {
-			log.Error(tccCtx, log.TagAppDef, err, "tcc recovery: recovering transaction failed")
+			log.Error(ctx, log.TagAppDef, err, "tcc recovery: recovering transaction failed",
+				log.String("transaction", snap.ID))
 			continue
 		}
-		log.Info(tccCtx, log.TagAppDef, "tcc recovery: transaction recovered",
+		log.Info(ctx, log.TagAppDef, "tcc recovery: transaction recovered",
+			log.String("transaction", snap.ID),
 			log.String("status", res.Status.String()))
 	}
 	return nil

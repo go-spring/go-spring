@@ -108,6 +108,7 @@ spring.goframe-grpc.api.addr=127.0.0.1:8001
 | [`grpc/examples/naming-etcd`](grpc/examples/naming-etcd/) | 两个实例以同一服务名注册进 etcd；停机时注销（需要 docker：etcd） |
 | [`tcp/examples/basic`](tcp/examples/basic/) | 用 `SetHandler` 绑定行回显处理器，含业务错误回复 |
 | [`ws/examples/basic`](ws/examples/basic/) | 在 `Server.WS()` 上绑定 WebSocket 回显处理器 |
+| [`examples/http-grpc`](examples/http-grpc/) | HTTP 与 gRPC 同进程：一个共享 `Greeter` bean 挂在两个协议后面，真实客户端自断言 |
 
 ## 注册接缝
 

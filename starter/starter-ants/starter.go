@@ -38,14 +38,14 @@ func init() {
 
 	// Default OTel Observer bean; an application that contributes its own
 	// Observer takes precedence.
-	gs.Provide(gopool.NewOTelObserver).Condition(gs.OnMissingBean[gopool.Observer]()).Caller(1)
+	gs.Provide(gopool.NewOTelObserver).Name("ants.observer").Condition(gs.OnMissingBean[gopool.Observer]())
 
 	// The bundled driver is a DEFAULT bean, not a nil fallback: it is registered
 	// unconditionally, so the ctor below can require one — under gs the Driver
 	// is never nil. Which Driver an instance uses is the config's call: an
 	// application that contributes its own names it in the entry's ${driver}
 	// key; nothing is displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("ants.driver")
 
 	// Register one pool per entry under ${spring.ants}. The prefix names the
 	// implementation, so every entry is an instance and no `backend`
@@ -71,7 +71,7 @@ func init() {
 				// pool's stats observer; queued tasks are dropped.
 				pool.Release()
 				return nil
-			}).Caller(1)
+			})
 			return nil
 		})
 	})
@@ -82,17 +82,22 @@ func init() {
 // DefaultDriver is registered unconditionally) — which assembles the family's
 // *gopool.Pool around its backend. The starter does not wrap the result.
 func createPool(ctx context.Context, instanceName string, c Config, d Driver, obs gopool.Observer) (*gopool.Pool, error) {
-	cctx := log.WithFields(ctx,
-		log.String("instance", instanceName),
-		log.Int("size", c.Size))
-
-	log.Debug(cctx, log.TagAppDef, "creating ants pool", nil)
+	log.Debug(ctx, log.TagAppDef, "creating ants pool", func() []log.Field {
+		return []log.Field{
+			log.String("instance", instanceName),
+			log.Int("size", c.Size),
+		}
+	})
 
 	pool, err := d.CreatePool(ctx, instanceName, c, obs)
 	if err != nil {
-		log.Error(cctx, log.TagAppDef, err, "ants: create pool failed")
+		log.Error(ctx, log.TagAppDef, err, "ants: create pool failed",
+			log.String("instance", instanceName),
+			log.Int("size", c.Size))
 		return nil, errutil.Explain(err, "ants: create pool %q", instanceName)
 	}
-	log.Info(cctx, log.TagAppDef, "init ants pool success")
+	log.Info(ctx, log.TagAppDef, "init ants pool success",
+		log.String("instance", instanceName),
+		log.Int("size", c.Size))
 	return pool, nil
 }

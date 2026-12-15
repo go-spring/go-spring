@@ -1,10 +1,10 @@
 # The ConfigMap the example imports. Each data key is a config document parsed
 # by its extension (application.yaml -> YAML); the provider flattens it into
-# properties (server.port, demo.message, ...). Edit this object and the running
+# properties (server.port, pool.*, ...). Edit this object and the running
 # example hot-reloads the bound field within seconds:
 #
 #   kubectl apply -f configmap.yaml
-#   kubectl edit configmap app-config   # change demo.message, watch the logs
+#   kubectl edit configmap app-config   # change pool.*, watch the logs
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -12,7 +12,8 @@ metadata:
   namespace: default
 data:
   application.yaml: |
-    demo:
-      message: hello-from-configmap
+    pool:
+      max-idle: 2
+      max-conn-age: 1h
     server:
       port: 8080

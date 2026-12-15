@@ -59,7 +59,7 @@ func init() {
 				gs.IndexArg(1, gs.ValueArg(c)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*Client).Destroy).Caller(1)
+			).Name(name).Destroy((*Client).Destroy)
 
 			// Contribute a health indicator for this instance, injecting the
 			// client just registered above by name. The probe goes straight to
@@ -69,7 +69,7 @@ func init() {
 					return &health.Indicator{Name: "mongo:" + name, Probe: func(ctx context.Context) error {
 						return HealthCheck(ctx, w)
 					}}
-				}, gs.TagArg(name)).Name("mongo:" + name).Caller(1)
+				}, gs.TagArg(name)).Name("mongo:" + name)
 			}
 			return nil
 		})
@@ -97,15 +97,12 @@ func init() {
 // point. The resilience executor is read from it; its loadbalance authority
 // additionally binds the dial-time pick chain this constructor builds.
 func newClient(ctx *gs.ContextProvider, c Config, runtime *governance.Runtime) (*Client, error) {
-	// The client's identity rides on a context derived here: every line below
-	// carries it without repeating it. The provider's own context is left
-	// alone — that one is the shared application context, not this
-	// constructor's.
-	cctx := log.WithFields(ctx.Context,
-		log.String("uri", c.URI),
-		log.String("service_name", c.ServiceName))
-
-	log.Debug(cctx, log.TagAppDef, "creating mongodb client", nil)
+	log.Debug(ctx.Context, log.TagAppDef, "creating mongodb client", func() []log.Field {
+		return []log.Field{
+			log.String("uri", c.URI),
+			log.String("service_name", c.ServiceName),
+		}
+	})
 
 	// Resolve the entry's ${discovery} label against the center's directory. The
 	// label is the entry's own (there is no family-wide fallback); a label that
@@ -137,7 +134,9 @@ func newClient(ctx *gs.ContextProvider, c Config, runtime *governance.Runtime) (
 	}
 	tlsCfg, err := c.TLS.BuildClient()
 	if err != nil {
-		log.Error(cctx, log.TagAppDef, err, "mongodb: build TLS failed")
+		log.Error(ctx.Context, log.TagAppDef, err, "mongodb: build TLS failed",
+			log.String("uri", c.URI),
+			log.String("service_name", c.ServiceName))
 		return nil, errutil.Explain(err, "mongodb: build TLS")
 	}
 	if tlsCfg != nil {
@@ -151,7 +150,9 @@ func newClient(ctx *gs.ContextProvider, c Config, runtime *governance.Runtime) (
 	if runtime.UsesDiscovery(c.ServiceName) {
 		chain, err = newPickChain(ctx.Context, c, backend, runtime.LoadBalance)
 		if err != nil {
-			log.Error(cctx, log.TagAppDef, err, "mongodb: build discovery resolver failed")
+			log.Error(ctx.Context, log.TagAppDef, err, "mongodb: build discovery resolver failed",
+				log.String("uri", c.URI),
+				log.String("service_name", c.ServiceName))
 			return nil, err
 		}
 	}
@@ -180,7 +181,9 @@ func newClient(ctx *gs.ContextProvider, c Config, runtime *governance.Runtime) (
 
 	raw, err := mongo.Connect(opts)
 	if err != nil {
-		log.Error(cctx, log.TagAppDef, err, "mongodb: connect failed")
+		log.Error(ctx.Context, log.TagAppDef, err, "mongodb: connect failed",
+			log.String("uri", c.URI),
+			log.String("service_name", c.ServiceName))
 		return nil, errutil.Explain(err, "mongodb: create client")
 	}
 	w := NewClient(raw, c, runtime)
@@ -199,12 +202,16 @@ func newClient(ctx *gs.ContextProvider, c Config, runtime *governance.Runtime) (
 		pingCtx, cancel := context.WithTimeout(ctx.Context, c.PingTimeout)
 		defer cancel()
 		if err := HealthCheck(pingCtx, w); err != nil {
-			log.Error(cctx, log.TagAppDef, err, "mongodb: ping failed")
+			log.Error(ctx.Context, log.TagAppDef, err, "mongodb: ping failed",
+				log.String("uri", c.URI),
+				log.String("service_name", c.ServiceName))
 			_ = w.Destroy()
 			return nil, errutil.Explain(err, "mongodb: ping %s", c.URI)
 		}
 	}
-	log.Info(cctx, log.TagAppDef, "init mongodb client success")
+	log.Info(ctx.Context, log.TagAppDef, "init mongodb client success",
+		log.String("uri", c.URI),
+		log.String("service_name", c.ServiceName))
 	return w, nil
 }
 

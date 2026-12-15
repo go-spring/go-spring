@@ -66,7 +66,7 @@ func init() {
 			routes(s)
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // handlerCalls counts business-handler invocations. The self-test uses it to

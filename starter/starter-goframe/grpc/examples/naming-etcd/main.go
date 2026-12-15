@@ -82,7 +82,7 @@ func init() {
 			echo.RegisterEchoServiceServer(s.GRPC(), &echoService{instance: name})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 type echoService struct {

@@ -39,8 +39,10 @@ func init() {
 	// Gated on spring.swagger.enabled (default on) so it can be disabled in
 	// production without removing the import.
 	gs.Provide(NewUI, gs.TagArg("${spring.swagger}")).
+		Name("swagger.ui").
 		Condition(gs.OnProperty("spring.swagger.enabled").HavingValue("true").MatchIfMissing())
 	gs.Provide(newEndpoint).
+		Name("swagger.endpoint").
 		Condition(gs.OnProperty("spring.swagger.enabled").HavingValue("true").MatchIfMissing())
 }
 

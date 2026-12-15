@@ -88,17 +88,18 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 	// NotifyBlocked fires whenever the broker throttles the publisher. Both
 	// channels are closed by amqp091 on connection shutdown, so the goroutines
 	// exit naturally without leaking.
-	cctx := log.WithFields(ctx, log.String("url", c.URL))
 	connState := connstate.NewCounter(System, observe)
 	closeCh := conn.NotifyClose(make(chan *amqp.Error, 1))
 	blockCh := conn.NotifyBlocked(make(chan amqp.Blocking, 1))
 	go func() {
 		for e := range closeCh {
 			if e == nil {
-				log.Info(cctx, log.TagAppDef, "rabbitmq connection closed", connState.Record(ctx, connClosed)...)
+				log.Info(ctx, log.TagAppDef, "rabbitmq connection closed", append(connState.Record(ctx, connClosed),
+					log.String("url", c.URL))...)
 				continue
 			}
-			log.Warn(cctx, log.TagAppDef, "rabbitmq connection closed", append(connState.Record(ctx, connClosed),
+			log.Warn(ctx, log.TagAppDef, "rabbitmq connection closed", append(connState.Record(ctx, connClosed),
+				log.String("url", c.URL),
 				log.Int("code", e.Code),
 				log.String("reason", e.Reason),
 				log.Bool("server", e.Server),
@@ -108,10 +109,12 @@ func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Obse
 	go func() {
 		for b := range blockCh {
 			if b.Active {
-				log.Warn(cctx, log.TagAppDef, "rabbitmq connection blocked", append(connState.Record(ctx, connBlocked),
+				log.Warn(ctx, log.TagAppDef, "rabbitmq connection blocked", append(connState.Record(ctx, connBlocked),
+					log.String("url", c.URL),
 					log.String("reason", b.Reason))...)
 			} else {
-				log.Info(cctx, log.TagAppDef, "rabbitmq connection unblocked", connState.Record(ctx, connUnblocked)...)
+				log.Info(ctx, log.TagAppDef, "rabbitmq connection unblocked", append(connState.Record(ctx, connUnblocked),
+					log.String("url", c.URL))...)
 			}
 		}
 	}()
@@ -130,15 +133,14 @@ func Probe(ctx context.Context, c ConnConfig, conn *amqp.Connection) error {
 	if !c.Ping {
 		return nil
 	}
-	cctx := log.WithFields(ctx, log.String("url", c.URL))
 	ch, err := conn.Channel()
 	if err != nil {
-		log.Error(cctx, log.TagAppDef, err, "rabbitmq: open probe channel failed")
+		log.Error(ctx, log.TagAppDef, err, "rabbitmq: open probe channel failed", log.String("url", c.URL))
 		_ = conn.Close()
 		return errutil.Explain(err, "failed to open probe channel: %s", c.URL)
 	}
 	if err := ch.Close(); err != nil {
-		log.Warn(cctx, log.TagAppDef, "rabbitmq: close probe channel failed", log.Err(err))
+		log.Warn(ctx, log.TagAppDef, "rabbitmq: close probe channel failed", log.String("url", c.URL), log.Err(err))
 	}
 	return nil
 }

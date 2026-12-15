@@ -38,7 +38,7 @@ func init() {
 			register(s.WS())
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // register binds /echo onto the raw *ghttp.Server. The handler upgrades the

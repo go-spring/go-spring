@@ -57,7 +57,7 @@ func init() {
 				})
 			return nil
 		}
-	}).Name("apiRegister").Caller(1)
+	}).Name("apiRegister")
 }
 
 func main() {

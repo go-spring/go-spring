@@ -60,7 +60,7 @@ func init() {
 			})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // handlerCalls counts handler invocations so the self-test can prove that a

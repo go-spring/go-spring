@@ -79,7 +79,7 @@ func waitListen(t *testing.T, addr string) {
 func TestServerRunStop(t *testing.T) {
 	addr := freeAddr(t)
 	var gotName atomic.Value
-	svr, err := newServer(Config{Addr: addr, Name: "test"}, noOptions, func(name string, s *rest.Server) error {
+	svr, err := NewServer(Config{Addr: addr, Name: "test"}, nil, noOptions, func(name string, s *rest.Server) error {
 		gotName.Store(name)
 		s.AddRoute(rest.Route{
 			Method: http.MethodGet,
@@ -128,7 +128,7 @@ func TestServerRunStop(t *testing.T) {
 
 // TestOptionsFuncError: an error from the OptionsFunc fails the construction.
 func TestOptionsFuncError(t *testing.T) {
-	_, err := newServer(Config{Addr: freeAddr(t)}, func(Config) ([]rest.RunOption, error) {
+	_, err := NewServer(Config{Addr: freeAddr(t)}, nil, func(Config) ([]rest.RunOption, error) {
 		return nil, errors.New("boom")
 	}, func(string, *rest.Server) error { return nil })
 	assert.Error(t, err).Matches("go-zero rest: build server options")
@@ -136,7 +136,7 @@ func TestOptionsFuncError(t *testing.T) {
 
 // TestRegisterFuncError: an error from the RegisterFunc fails the construction.
 func TestRegisterFuncError(t *testing.T) {
-	_, err := newServer(Config{Addr: freeAddr(t)}, noOptions, func(string, *rest.Server) error {
+	_, err := NewServer(Config{Addr: freeAddr(t)}, nil, noOptions, func(string, *rest.Server) error {
 		return errors.New("boom")
 	})
 	assert.Error(t, err).Matches("failed to register routes on the go-zero rest server")

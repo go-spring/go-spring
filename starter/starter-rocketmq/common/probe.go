@@ -41,11 +41,10 @@ func Probe(ctx context.Context, c ConnConfig) error {
 	if !c.Ping {
 		return nil
 	}
-	cctx := log.WithFields(ctx, log.Strings("name_servers", c.NameServers))
-	pctx, cancel := context.WithTimeout(cctx, c.PingTimeout)
+	pctx, cancel := context.WithTimeout(ctx, c.PingTimeout)
 	defer cancel()
 	if err := dialNameServers(pctx, c.NameServers); err != nil {
-		log.Error(cctx, log.TagAppDef, err, "rocketmq: ping failed")
+		log.Error(ctx, log.TagAppDef, err, "rocketmq: ping failed", log.Strings("name_servers", c.NameServers))
 		return errutil.Explain(err, "rocketmq name server probe failed on %v", c.NameServers)
 	}
 	return nil

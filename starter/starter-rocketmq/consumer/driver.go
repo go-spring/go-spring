@@ -90,16 +90,15 @@ func (d DefaultDriver) ConsumerOptions(c common.ConnConfig) []consumer.Option {
 // caller subscribes and starts it and shuts it down. A custom driver composes
 // it the same way as DialProducer.
 func (d DefaultDriver) DialPushConsumer(ctx context.Context, name string, c common.ConnConfig, opts ...consumer.Option) (rocketmq.PushConsumer, error) {
-	cctx, err := common.Prepare(ctx, name, c)
-	if err != nil {
+	if err := common.Prepare(ctx, name, c); err != nil {
 		return nil, err
 	}
 	pc, err := rocketmq.NewPushConsumer(append(d.ConsumerOptions(c), opts...)...)
 	if err != nil {
-		log.Error(cctx, log.TagAppDef, err, "rocketmq: create push consumer failed")
+		log.Error(ctx, log.TagAppDef, err, "rocketmq: create push consumer failed")
 		return nil, errutil.Explain(err, "rocketmq: create push consumer")
 	}
-	log.Info(cctx, log.TagAppDef, "create rocketmq push consumer success", log.String("name", name))
+	log.Info(ctx, log.TagAppDef, "create rocketmq push consumer success", log.String("name", name))
 	return pc, nil
 }
 

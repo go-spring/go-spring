@@ -114,21 +114,20 @@ func Options(ctx context.Context, c ConnConfig, observe connstate.Observer) ([]n
 //		return common.Dial(ctx, name, c.ConnConfig, d.Observe, nats.UserInfo(user, pass))
 //	}
 func Dial(ctx context.Context, name string, c ConnConfig, observe connstate.Observer, extra ...nats.Option) (*nats.Conn, error) {
-	cctx := log.WithFields(ctx, log.String("url", c.URL), log.String("name", name))
-	log.Debug(cctx, log.TagAppDef, "creating nats connection", func() []log.Field {
-		return []log.Field{log.String("name", c.Name)}
+	log.Debug(ctx, log.TagAppDef, "creating nats connection", func() []log.Field {
+		return []log.Field{log.String("url", c.URL), log.String("name", c.Name)}
 	})
-	opts, err := Options(cctx, c, observe)
+	opts, err := Options(ctx, c, observe)
 	if err != nil {
-		log.Error(cctx, log.TagAppDef, err, "nats: create connection failed")
+		log.Error(ctx, log.TagAppDef, err, "nats: create connection failed", log.String("url", c.URL), log.String("name", name))
 		return nil, errutil.Explain(err, "failed to create nats connection: %s", c.URL)
 	}
 	nc, err := nats.Connect(c.URL, append(opts, extra...)...)
 	if err != nil {
-		log.Error(cctx, log.TagAppDef, err, "nats connect failed", log.String("url", c.URL))
+		log.Error(ctx, log.TagAppDef, err, "nats connect failed", log.String("url", c.URL), log.String("name", name))
 		return nil, errutil.Explain(err, "failed to connect nats: %s", c.URL)
 	}
-	log.Info(cctx, log.TagAppDef, "create nats connection success")
+	log.Info(ctx, log.TagAppDef, "create nats connection success", log.String("url", c.URL), log.String("name", name))
 	return nc, nil
 }
 
@@ -143,9 +142,8 @@ func CheckStartupConnectivity(ctx context.Context, name string, nc *nats.Conn, c
 	if !c.Ping {
 		return nil
 	}
-	cctx := log.WithFields(ctx, log.String("url", c.URL), log.String("name", name))
 	if err := nc.FlushTimeout(c.PingTimeout); err != nil {
-		log.Error(cctx, log.TagAppDef, err, "nats: check connectivity at startup failed")
+		log.Error(ctx, log.TagAppDef, err, "nats: check connectivity at startup failed", log.String("url", c.URL), log.String("name", name))
 		_ = nc.Drain()
 		return errutil.Explain(err, "nats: startup connectivity check failed: %s", c.URL)
 	}

@@ -3,16 +3,6 @@ module fullstack
 go 1.27
 
 require (
-	github.com/gin-gonic/gin v1.12.0
-	github.com/golang-jwt/jwt/v5 v5.3.1
-	github.com/hashicorp/consul/api v1.34.1
-	go-spring.org/log v0.1.4
-	go-spring.org/spring v1.3.4
-	go.opentelemetry.io/otel v1.45.0
-	go.opentelemetry.io/otel/trace v1.45.0
-)
-
-require (
 	github.com/alibabacloud-go/alibabacloud-gateway-pop v0.0.6 // indirect
 	github.com/alibabacloud-go/alibabacloud-gateway-spi v0.0.5 // indirect
 	github.com/alibabacloud-go/darabonba-array v0.1.0 // indirect
@@ -51,8 +41,6 @@ require (
 	github.com/fatih/color v1.18.0 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.13 // indirect
-	github.com/gin-contrib/cors v1.7.7 // indirect
-	github.com/gin-contrib/gzip v1.2.6 // indirect
 	github.com/gin-contrib/sse v1.1.1 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
@@ -62,7 +50,7 @@ require (
 	github.com/go-viper/mapstructure/v2 v2.4.0 // indirect
 	github.com/goccy/go-json v0.10.6 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
-	github.com/golang/mock v1.6.0 // indirect
+	github.com/golang/mock v1.7.0-rc.1 // indirect
 	github.com/golang/protobuf v1.5.4 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/gopherjs/gopherjs v1.20.2 // indirect
@@ -106,6 +94,8 @@ require (
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
 	github.com/ugorji/go/codec v1.3.1 // indirect
 	go-spring.org/gs-mock v0.0.9 // indirect
+	go-spring.org/starter-consul v0.0.0 // indirect
+	go-spring.org/starter-nacos v0.0.0 // indirect
 	go-spring.org/stdlib v0.1.7 // indirect
 	go.mongodb.org/mongo-driver/v2 v2.6.0 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
@@ -129,7 +119,7 @@ require (
 	golang.org/x/crypto v0.55.0 // indirect
 	golang.org/x/exp v0.0.0-20260410095643-746e56fc9e2f // indirect
 	golang.org/x/net v0.58.0 // indirect
-	golang.org/x/sync v0.22.0 // indirect
+	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/sys v0.47.0 // indirect
 	golang.org/x/text v0.41.0 // indirect
 	golang.org/x/time v0.14.0 // indirect
@@ -143,15 +133,23 @@ require (
 )
 
 require (
+	github.com/gin-gonic/gin v1.12.0
+	github.com/golang-jwt/jwt/v5 v5.3.1
+	github.com/hashicorp/consul/api v1.34.1
 	go-spring.org/cloud v0.0.0
+	go-spring.org/log v0.1.4
+	go-spring.org/spring v1.3.4
 	go-spring.org/starter-actuator v0.0.0-00010101000000-000000000000
 	go-spring.org/starter-config-nacos v0.0.0-00010101000000-000000000000
 	go-spring.org/starter-discovery-consul v0.0.0-00010101000000-000000000000
 	go-spring.org/starter-gateway v0.0.0-00010101000000-000000000000
 	go-spring.org/starter-gin v0.0.0-00010101000000-000000000000
+	go-spring.org/starter-http-server v0.0.0
+	go-spring.org/starter-oauth2-resourceserver v0.0.0-00010101000000-000000000000
 	go-spring.org/starter-otel v0.0.0-00010101000000-000000000000
-	go-spring.org/starter-security-jwt v0.0.0-00010101000000-000000000000
 	go-spring.org/starter-transaction-saga v0.0.0-00010101000000-000000000000
+	go.opentelemetry.io/otel v1.45.0
+	go.opentelemetry.io/otel/trace v1.45.0
 )
 
 replace (
@@ -174,9 +172,12 @@ replace go-spring.org/starter-gin => ../../starter/starter-gin
 
 replace go-spring.org/starter-otel => ../../starter/starter-otel
 
-replace go-spring.org/starter-security-jwt => ../../starter/experimental/starter-security-jwt
+replace go-spring.org/starter-http-server => ../../starter/starter-http-server
+
+replace go-spring.org/starter-oauth2-resourceserver => ../../starter/experimental/starter-oauth2-resourceserver
 
 replace go-spring.org/starter-transaction-saga => ../../starter/experimental/starter-transaction-saga
 
 replace go-spring.org/starter-nacos => ../../starter/starter-nacos
+
 replace go-spring.org/starter-consul => ../../starter/starter-consul

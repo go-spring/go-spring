@@ -50,12 +50,12 @@ func init() {
 	gs.Provide(func() *recorder {
 		recorderBean = &recorder{}
 		return recorderBean
-	}).Caller(1)
+	})
 	gs.Provide(func(rec *recorder) StarterKratosHTTP.OptionsFunc {
 		return func(StarterKratosHTTP.Config) ([]kratos.Option, error) {
 			return []kratos.Option{kratos.Registrar(rec)}, nil
 		}
-	}).Caller(1)
+	})
 
 	gs.Provide(func() StarterKratosHTTP.RegisterFunc {
 		return func(_ string, s *StarterKratosHTTP.Server) error {
@@ -63,7 +63,7 @@ func init() {
 			s.HTTP().Route("/").GET("/whoami", whoami("api"))
 			return nil
 		}
-	}).Name("apiRegister").Caller(1)
+	}).Name("apiRegister")
 
 	gs.Provide(func() StarterKratosHTTP.RegisterFunc {
 		return func(_ string, s *StarterKratosHTTP.Server) error {
@@ -71,7 +71,7 @@ func init() {
 			s.HTTP().Route("/").GET("/whoami", whoami("admin"))
 			return nil
 		}
-	}).Name("adminRegister").Caller(1)
+	}).Name("adminRegister")
 }
 
 // stamp is a native kratos middleware writing the instance tag onto the reply

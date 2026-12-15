@@ -45,7 +45,7 @@ func init() {
 			s.RegisterService(&numbersServiceDesc, &numbersService{})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 func main() {

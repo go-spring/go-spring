@@ -43,7 +43,7 @@ func init() {
 			r.Provide(newExecutor,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
-			).Name(name).As[gs.Server]().Destroy((*Executor).Destroy).Caller(1)
+			).Name(name).As[gs.Server]().Destroy((*Executor).Destroy)
 
 			// Contribute a health indicator for this instance unless the user
 			// disabled it (health=false). The probe reports whether the executor's
@@ -51,7 +51,7 @@ func init() {
 			if c.Health {
 				r.Provide(func(e *Executor) *health.Indicator {
 					return e.Health()
-				}, gs.TagArg(name)).Name("xxljob:" + name).Caller(1)
+				}, gs.TagArg(name)).Name("xxljob:" + name)
 			}
 			return nil
 		})

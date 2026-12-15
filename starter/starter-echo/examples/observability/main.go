@@ -85,7 +85,7 @@ func init() {
 			e.GET(route, echo.WrapHandler(otelhttp.WithRouteTag(route, http.HandlerFunc(greet))))
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 func greet(w http.ResponseWriter, _ *http.Request) {

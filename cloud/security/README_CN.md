@@ -41,7 +41,7 @@ func (v *jwtValidator) Validate(ctx context.Context, token string) (*security.Au
 ```
 
 starter 会把具体 validator 作为容器 bean 贡献出来（例如
-`starter-security-jwt`）；资源服务器用哪个 validator 是装配决策，不是本包按名
+`starter-oauth2-resourceserver`）；资源服务器用哪个 validator 是装配决策，不是本包按名
 的全局查表。
 
 ### 2. 把身份挂到请求上
@@ -168,7 +168,7 @@ token 解析与 CSRF 比较必须调用共享纯函数（`ParseBearerToken`、
 - 不是密码学库。`TokenValidator` 是缝隙；JWT / opaque-token /
   session-cookie 的具体实现在 starter 或调用方应用中。
 - 不是 session 库（见 `cloud/experimental/session`），不是 OAuth2 授权服务器（见
-  `starter-oauth2-server`）。
+  `starter-oauth2-authorization-server`）。
 - 安全件的唯一家——`Authentication` / `TokenValidator` / CSRF / `TLSConfig` /
   `Guard`。别把它们拆进新的 `xxconf` 类拼接包名；新共享能力并入已有的单词包。
 - HTTP 中间件、路由级 `Authorize` 与 CORS 随各 server 家族走；只有这些壳共用
@@ -210,5 +210,5 @@ token 解析与 CSRF 比较必须调用共享纯函数（`ParseBearerToken`、
 - **无注解扫描。** `@PreAuthorize` 由显式的 `security.Require(ctx, ...)` 前置检
   查取代。
 
-JWT 资源服务器 starter（`starter-security-jwt`）提供具体 `TokenValidator`；授
-权服务器 starter（`starter-oauth2-server`）签发中间件校验的令牌。
+JWT 资源服务器 starter（`starter-oauth2-resourceserver`）提供具体 `TokenValidator`；授
+权服务器 starter（`starter-oauth2-authorization-server`）签发中间件校验的令牌。

@@ -60,13 +60,13 @@ func freeAddr(t *testing.T) string {
 
 // TestNewServerBadAddr: an unresolvable Addr fails at construction.
 func TestNewServerBadAddr(t *testing.T) {
-	_, err := newServer(Config{Addr: "bad addr"}, noopOptions, noopRegister)
+	_, err := NewServer(Config{Addr: "bad addr"}, noopOptions, noopRegister)
 	assert.Error(t, err).Matches("kitex: resolve addr")
 }
 
 // TestNewServerOptionsError: an error from the OptionsFunc fails construction.
 func TestNewServerOptionsError(t *testing.T) {
-	_, err := newServer(
+	_, err := NewServer(
 		Config{Addr: "127.0.0.1:0"},
 		func(Config) ([]server.Option, error) { return nil, errors.New("boom") },
 		noopRegister,
@@ -76,7 +76,7 @@ func TestNewServerOptionsError(t *testing.T) {
 
 // TestNewServerRegisterError: an error from the RegisterFunc fails construction.
 func TestNewServerRegisterError(t *testing.T) {
-	_, err := newServer(
+	_, err := NewServer(
 		Config{Addr: "127.0.0.1:0"},
 		noopOptions,
 		func(string, server.Server) error { return errors.New("boom") },
@@ -103,9 +103,9 @@ func TestServerBeanWithRegisterFunc(t *testing.T) {
 	assert.Error(t, err).Matches("addr")
 }
 
-// TestCustomOptionsReplaceDefault: the application's OptionsFunc steps the
-// default aside (OnMissingBean). If both existed, the server's OptionsFunc
-// parameter would be ambiguous and validation would fail.
+// TestCustomOptionsAreInjected: the application's OptionsFunc is an optional
+// injection (TagArg("?")), so a process that contributes one simply has it
+// injected — there is no default bean to step aside.
 func TestCustomOptionsReplaceDefault(t *testing.T) {
 	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.kitex.addr", "127.0.0.1:0")
@@ -135,7 +135,7 @@ func TestServerRunStop(t *testing.T) {
 	assert.That(t, err).Nil()
 
 	addr := freeAddr(t)
-	svr, err := newServer(
+	svr, err := NewServer(
 		Config{Addr: addr, Name: "echo"},
 		func(Config) ([]server.Option, error) {
 			return []server.Option{server.WithGeneric(g)}, nil

@@ -38,6 +38,7 @@ func init() {
 	// Config per process, and the several services of a process are entries in
 	// that one trpc_go.yaml.
 	gs.Provide(NewServer, gs.TagArg("${spring.trpc}")).
+		Name("trpc").
 		Condition(gs.OnBean[RegisterFunc]()).
 		As[gs.Server]()
 

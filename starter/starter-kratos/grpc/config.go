@@ -40,7 +40,7 @@ type Config struct {
 }
 
 // ServerOptions maps the bound Config onto kgrpc.ServerOption values for the
-// transport server newServer builds.
+// transport server NewServer builds.
 func (c Config) ServerOptions() []kgrpc.ServerOption {
 	opts := []kgrpc.ServerOption{kgrpc.Address(c.Addr)}
 	if c.Network != "" {

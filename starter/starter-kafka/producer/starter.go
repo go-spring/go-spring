@@ -40,7 +40,7 @@ func init() {
 	// The package's default Driver bean, registered unconditionally so a driver
 	// parameter is never nil. An application or company Driver bean does not
 	// displace it: the instance's ${driver} key names the one to use.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("kafka-producer.driver")
 
 	// Outbound: one messaging.Publisher per publisher entry.
 	gs.Module(gs.OnProperty("spring.messaging.publisher"), func(r gs.BeanProvider, p flatten.Storage) error {
@@ -54,7 +54,7 @@ func init() {
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
 			).Name(name).Destroy((*Publisher).Close).
-				As[messaging.Publisher]().Caller(1)
+				As[messaging.Publisher]()
 
 			// Contribute a readiness/startup indicator for this instance unless
 			// the user disabled it (health=false), injecting the bean above by
@@ -62,7 +62,7 @@ func init() {
 			if c.Health {
 				r.Provide(func(pub *Publisher) *health.Indicator {
 					return newHealth(name, pub)
-				}, gs.TagArg(name)).Name("kafka-producer:" + name).Caller(1)
+				}, gs.TagArg(name)).Name("kafka-producer:" + name)
 			}
 		}
 		return nil

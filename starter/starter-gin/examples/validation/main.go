@@ -81,7 +81,7 @@ func init() {
 			})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // bind turns a binding failure into a 400 response and reports false. A rule

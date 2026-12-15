@@ -38,7 +38,7 @@ type Config struct {
 }
 
 // ServerOptions maps the bound Config onto kws.ServerOption values for the
-// transport server newServer builds.
+// transport server NewServer builds.
 func (c Config) ServerOptions() []kws.ServerOption {
 	opts := []kws.ServerOption{
 		kws.WithPath(c.Path),

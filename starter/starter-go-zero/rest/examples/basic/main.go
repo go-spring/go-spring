@@ -49,7 +49,7 @@ func init() {
 		return http.StatusInternalServerError, map[string]string{"message": err.Error()}
 	})
 
-	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hi"} }).Caller(1)
+	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hi"} })
 	// The RegisterFunc is a bean whose constructor takes the handler bean, so
 	// the routes it mounts use the injected Greeter instead of a package
 	// global.
@@ -58,7 +58,7 @@ func init() {
 			routes(s, g)
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // Greeter is the bean the RegisterFunc injects.

@@ -64,7 +64,7 @@ func init() {
 			s.AddRoute(rest.Route{Method: http.MethodGet, Path: "/panic", Handler: boom})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // counting is the application's middleware: it counts and passes through.

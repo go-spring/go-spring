@@ -44,11 +44,11 @@ func init() {
 			// ${register-func} key: unset → the single RegisterFunc bean (an error
 			// when more than one is registered — then name the one to use); set →
 			// that bean name, and naming a bean that does not exist fails loud.
-			r.Provide(newServer,
+			r.Provide(NewServer,
 				gs.IndexArg(0, gs.ValueArg(name)),
 				gs.IndexArg(1, gs.ValueArg(c)),
 				gs.IndexArg(2, gs.TagArg(c.RegisterFunc)),
-			).Name("goframe-tcp." + name).As[gs.Server]().Caller(1)
+			).Name("goframe-tcp." + name).As[gs.Server]()
 			return nil
 		})
 	})

@@ -54,7 +54,7 @@ func init() {
 				MinVersion:   tls.VersionTLS12,
 			}))}, nil
 		}
-	}).Caller(1)
+	})
 
 	// The RegisterFunc registers the service on the native registrar. The
 	// service is declared by hand so the example needs no protoc step.
@@ -63,7 +63,7 @@ func init() {
 			s.GRPC().RegisterService(&greeterServiceDesc, &greetingService{})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // greetingService answers with a fixed prefix; the example is about transport,

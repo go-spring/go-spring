@@ -38,6 +38,7 @@ import (
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 	"go-spring.org/stdlib/httpclt"
+	"golang.org/x/oauth2"
 )
 
 func init() {
@@ -52,7 +53,7 @@ func init() {
 	// is never nil. Which Driver an instance uses is the config's call: an
 	// application that contributes its own names it in the entry's ${driver}
 	// key; nothing is displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("http-client.driver")
 
 	// Three beans, one module:
 	//   1. route — one per entry under ${spring.http-client}. The prefix names
@@ -85,7 +86,11 @@ func init() {
 				// out the resilience/fault/loadbalance authorities and the discovery
 				// directory the entry's ${discovery} label resolves against.
 				gs.IndexArg(5, gs.TagArg("?")), // nullable traffic.Propagator bean
-			).Name(name).Destroy((*route).Close).Caller(1)
+				// Every oauth2.TokenSource bean by name (what an
+				// oauth2 client starter exports per registration), so the
+				// entry's ${oauth2} key can cite one.
+				gs.IndexArg(6, gs.TagArg("?")),
+			).Name(name).Destroy((*route).Close)
 			return nil
 		})
 		if err != nil {
@@ -100,11 +105,11 @@ func init() {
 
 		r.Provide(newDispatchTransport,
 			gs.IndexArg(0, gs.TagArg("?")),
-		).Caller(1)
+		).Name("http-client.dispatch-transport")
 
 		r.Provide(newDoRequestHook,
 			gs.IndexArg(0, gs.TagArg("")),
-		).As[gs.Rooter]().Caller(1)
+		).Name("http-client.do-request-hook").As[gs.Rooter]()
 		return nil
 	})
 }
@@ -118,7 +123,7 @@ func init() {
 // authorities (all nil-safe). It is threaded to the driver, which hands it to the
 // transport assembler. Neither the entry's own config nor its service label
 // carries the authorities: they are beans, not bound values.
-func newRoute(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime, prop traffic.Propagator) (*route, error) {
+func newRoute(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime, prop traffic.Propagator, tokens map[string]oauth2.TokenSource) (*route, error) {
 	var backend discovery.Discovery
 	if c.Discovery != "" {
 		b, ok := runtime.Directory.Get(c.Discovery)
@@ -130,6 +135,20 @@ func newRoute(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime 
 	rt, closeFn, err := assembleTransport(ctx, name, c, backend, d, runtime, prop)
 	if err != nil {
 		return nil, err
+	}
+	// Bearer authentication is the outermost layer: the credential is on the
+	// request before the transport beneath it runs, so every retry it performs
+	// is a complete, authenticated request, and a token is fetched (or
+	// refreshed) exactly once per call, not once per attempt.
+	if c.OAuth2 != "" {
+		ts, ok := tokens[c.OAuth2]
+		if !ok {
+			if closeFn != nil {
+				_ = closeFn()
+			}
+			return nil, errutil.Explain(nil, "http-client: entry %q cites oauth2 token source %q but no such bean exists (registered: %v)", name, c.OAuth2, tokenSourceNames(tokens))
+		}
+		rt = &oauth2.Transport{Source: ts, Base: rt}
 	}
 	return &route{target: routeKey(c), rt: rt, closeFn: closeFn}, nil
 }

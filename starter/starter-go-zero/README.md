@@ -31,6 +31,12 @@ The split is the point:
 
 ## Quick start
 
+When both servers run in one process, the process-wide `service.ServiceConf`
+they share (`Mode`, `Log`, `Telemetry`, `DevServer`, `Shutdown`, `Profiling`) is
+loaded once from `spring.go-zero.config-file` and overlaid onto both servers;
+each protocol file keeps only its own fields and its own `Name`. See
+[`examples/rest-zrpc`](examples/rest-zrpc/).
+
 rest:
 
 ```go
@@ -88,14 +94,13 @@ be a complete native config: rest needs `Name`, `Host` and `Port`, zrpc needs
 
 | Key | Default | Description |
 | --- | --- | --- |
+| `spring.go-zero.config-file` | — | Native go-zero `ServiceConf` file shared by every go-zero server in the process; loaded with `conf.Load` |
 | `spring.go-zero-rest.addr` | — (required) | Listen `host:port`; an empty host means `0.0.0.0` |
 | `spring.go-zero-rest.name` | file's, then `go-zero` | Native service name |
 | `spring.go-zero-rest.config-file` | — | Native go-zero config (`.yaml`, `.yml`, `.json`, `.json5`, `.toml`) loaded with `conf.Load` |
-| `spring.go-zero-rest.register-func` | — | Name of the `RegisterFunc` bean; empty means the single one in the container |
 | `spring.go-zero-zrpc.addr` | — (required) | gRPC listen address |
 | `spring.go-zero-zrpc.name` | file's, then `go-zero` | Native service name |
 | `spring.go-zero-zrpc.config-file` | — | Native go-zero config loaded with `conf.Load` |
-| `spring.go-zero-zrpc.register-func` | — | Name of the `RegisterFunc` bean; empty means the single one in the container |
 
 ## Examples
 
@@ -116,6 +121,7 @@ naming example need no external service.
 | [`zrpc/examples/stream`](zrpc/examples/stream/) | a hand-written `grpc.ServiceDesc` with server- and client-streaming methods; the client drives raw `grpc.ClientConn.NewStream` |
 | [`zrpc/examples/naming-etcd`](zrpc/examples/naming-etcd/) | etcd registration is a native `RpcServerConf.Etcd` field in the config file; `check.sh` also asserts the key is revoked after shutdown (needs etcd) |
 | [`zrpc/examples/observability`](zrpc/examples/observability/) | the native Prometheus and tracing agents from the config file, read back from the metrics endpoint and the span file, fully offline |
+| [`examples/rest-zrpc`](examples/rest-zrpc/) | rest and zrpc in one process: one shared `Greeter` bean behind both protocols, a shared `conf/service.yaml` for the process-wide `ServiceConf`, and a `SIGTERM` that closes both ports |
 
 ## Lifecycle
 
@@ -143,4 +149,7 @@ handler runs.
   both write to the console.
 - **There is no instance level.** A process that needs both a REST and a gRPC
   server configures `spring.go-zero-rest` and `spring.go-zero-zrpc`; they are
-  two starters sharing go-zero's process-wide shutdown.
+  two starters sharing go-zero's process-wide shutdown. Each native server
+  calls `ServiceConf.SetUp` on its own, so configure the process-wide fields
+  in one shared `spring.go-zero.config-file` instead of duplicating them in
+  both protocol files.

@@ -17,17 +17,17 @@ means three processes competing for the same `:9370` (and the built-in HTTP
 auto-offset; the ecosystem assumes one service per pod, so a multi-service host
 must allocate explicitly. Documented in each `conf/app.properties`.
 
-## 2. Consul has no client-side discovery starter — *gap feeds back*
+## 2. Consul has no client-side discovery starter — *closed 2026-12-15*
 
-`starter-discovery-consul` is register-side only (it advertises an instance). The
-gateway's `lb://order` and order→inventory need a *client-side*
-`discovery.Discovery`, and only `starter-discovery-k8s` ships one.
+`starter-discovery-consul` used to be register-side only. The gateway's
+`lb://order` and order→inventory needed a *client-side* `discovery.Discovery`,
+and only `starter-discovery-k8s` shipped one.
 
-**Bridged in the sample** via `internal/consuldisc`, a Consul-catalog-backed
-`discovery.Discovery` registered with `discovery.Register("consul", …)`. It
-proves the `cloud/discovery` abstraction is sufficient to close the gap, but a
-first-class `starter-discovery-consul` would remove this per-app code. **Feeds
-back**: candidate new starter.
+**Bridged in the sample** at the time via `internal/consuldisc`, a
+Consul-catalog-backed `discovery.Discovery` — which proved the `cloud/discovery`
+abstraction was sufficient. The starter has since grown that half itself (one
+`spring.discovery.<name>.backend=consul` entry exports `discovery.Discovery` by
+entry name), so the bridge was removed from the bench on 2026-12-15.
 
 ## 3. `lb://` resolves through a global discovery lookup, not a bean — *ordering note*
 
@@ -100,7 +100,7 @@ each driven to a verdict against the code above:
 
 1. **Config-prefix collisions — non-issue.** Every capability owns a distinct
    top-level prefix (`spring.gateway`, `spring.observability`, `spring.actuator`,
-   `spring.security.jwt`), and same-capability families deliberately share one
+   `spring.security.oauth2`), and same-capability families deliberately share one
    (`spring.discovery`, `spring.config`, `spring.transaction`, `spring.redis`) so
    swapping implementation is import-only. No unrelated starters read the same
    key. The only real per-host clash — ports — is solved by item 1 above.

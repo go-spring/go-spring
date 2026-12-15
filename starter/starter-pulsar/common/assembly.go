@@ -66,11 +66,12 @@ func Options(c ConnConfig) pulsar.ClientOptions {
 //		return common.Dial(ctx, name, c.ConnConfig)
 //	}
 func Dial(ctx context.Context, name string, c ConnConfig) (pulsar.Client, error) {
-	cctx := log.WithFields(ctx, log.String("url", c.URL), log.String("name", name))
-	log.Debug(cctx, log.TagAppDef, "creating pulsar client", nil)
+	log.Debug(ctx, log.TagAppDef, "creating pulsar client", func() []log.Field {
+		return []log.Field{log.String("url", c.URL), log.String("name", name)}
+	})
 	cl, err := pulsar.NewClient(Options(c))
 	if err != nil {
-		log.Error(cctx, log.TagAppDef, err, "pulsar: create client failed")
+		log.Error(ctx, log.TagAppDef, err, "pulsar: create client failed", log.String("url", c.URL), log.String("name", name))
 		return nil, errutil.Explain(err, "failed to create pulsar client: %s", c.URL)
 	}
 	return cl, nil
@@ -89,9 +90,8 @@ func Probe(ctx context.Context, name string, cl pulsar.Client, c ConnConfig) err
 	if !c.Ping {
 		return nil
 	}
-	cctx := log.WithFields(ctx, log.String("url", c.URL), log.String("name", name))
 	if _, err := cl.TopicPartitions(c.HealthCheckTopic); err != nil {
-		log.Error(cctx, log.TagAppDef, err, "pulsar: ping failed", log.String("topic", c.HealthCheckTopic))
+		log.Error(ctx, log.TagAppDef, err, "pulsar: ping failed", log.String("url", c.URL), log.String("name", name), log.String("topic", c.HealthCheckTopic))
 		cl.Close()
 		return errutil.Explain(err, "pulsar broker probe failed on %s (topic=%s)", c.URL, c.HealthCheckTopic)
 	}

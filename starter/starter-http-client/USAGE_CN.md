@@ -273,6 +273,7 @@ func init() {
 | `driver` | string | "" | 按名指定装配该实例的 Driver bean。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | bean 名未知 → 启动报错。存在多个 `Driver` bean 而留空 → 启动歧义报错（`found 2 beans for tag "" and type ...`）。 |
 | `addr` | string | "" | 直连模式:`fixedHostTransport` 把每个请求钉到该 host:port。可与 `service-name` 同配,此时 service-name 只是纯治理 label(不触发发现)。 | 都不配 → 快速失败 "one of addr or service-name is required"。 |
 | `service-name` | string | "" | 发现模式:经指定后端解析的逻辑名;只要设置了就同时是治理 service label(发现与直连模式皆是)。配了 `addr` 时它不是发现目标。 | 都不配 → 快速失败;只配 service-name 不配 `addr`/`discovery` → 快速失败。 |
+| `oauth2` | string | "" | 按名引用 `oauth2.TokenSource` bean(`starter-oauth2-client` 每个 registration 导出一个,名为注册 id)。该实例的调用在最外层附上 Bearer token:每次调用取一次 token(到期由 token source 刷新),下面 transport 的每次重试都是完整的已认证请求。 | 名字未知 → 装配期报错并列出已注册的 token source(starter.go newRoute)。 |
 | `discovery` | string | "" | 发现后端 bean 名(bean 名=标签，由 discovery starter 注册)。条目直接指名后端，没有家族级回退。`service-name` 未配 `addr` 时必填(config.go validate)。 | 缺失 → 快速失败。名字未知 → 装配期报错并列出已注册 bean(starter.go newRoute)。 |
 | `observability.level` | string | brief | executor 包裹层的访问日志开关:off / brief / detailed(observe/config.go:50)。 | brief 默认**开**——预期每次受保护调用一条日志。 |
 | `observability.maxArgBytes` | int | 512 | 日志中参数截断长度。 | 大 body 被静默截断。 |

@@ -48,7 +48,7 @@ func init() {
 				gs.IndexArg(0, gs.ValueArg(name)),
 				gs.IndexArg(1, gs.ValueArg(c)),
 				gs.IndexArg(2, gs.TagArg(c.RegisterFunc)),
-			).Condition(gs.OnBean[RegisterFunc]()).Name("thrift." + name).As[gs.Server]().Caller(1)
+			).Condition(gs.OnBean[RegisterFunc]()).Name("thrift." + name).As[gs.Server]()
 			return nil
 		})
 	})

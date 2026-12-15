@@ -61,7 +61,7 @@ var (
 )
 
 func init() {
-	gs.Provide(func() *Observer { return &Observer{} }).Caller(1)
+	gs.Provide(func() *Observer { return &Observer{} })
 
 	gs.Provide(func(o *Observer) StarterKratosHTTP.RegisterFunc {
 		return func(_ string, s *StarterKratosHTTP.Server) error {
@@ -79,7 +79,7 @@ func init() {
 			})
 			return nil
 		}
-	}).Name("apiRegister").Caller(1)
+	}).Name("apiRegister")
 }
 
 // Observer counts handler calls, proving the middleware chain reached the

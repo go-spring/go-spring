@@ -64,12 +64,12 @@ func init() {
 			// retry predicate can inspect it.
 			return []server.Option{server.WithMetaHandler(transmeta.ServerTTHeaderHandler)}, nil
 		}
-	}).Caller(1)
+	})
 	gs.Provide(func() StarterKitex.RegisterFunc {
 		return func(_ string, s server.Server) error {
 			return echoservice.RegisterService(s, service)
 		}
-	}).Caller(1)
+	})
 }
 
 // EchoServiceImpl implements the thrift-generated EchoService.

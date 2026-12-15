@@ -64,14 +64,14 @@ func init() {
 			}
 			return nil, nil
 		}
-	}).Caller(1)
+	})
 
 	gs.Provide(func() StarterGoZeroREST.RegisterFunc {
 		return func(_ string, s *rest.Server) error {
 			s.AddRoute(rest.Route{Method: http.MethodGet, Path: "/greet", Handler: greet})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 func greet(w http.ResponseWriter, r *http.Request) {

@@ -55,7 +55,7 @@ func init() {
 				gs.IndexArg(2, gs.ValueArg(name)),
 			).Name(name).
 				As[discovery.Discovery]().
-				Destroy((*Backend).Close).Caller(1)
+				Destroy((*Backend).Close)
 		}
 		return nil
 	})

@@ -178,8 +178,7 @@ func clientKey(cs configSource) string {
 	return cs.server + "|" + cs.appID + "|" + cs.cluster + "|" + cs.secret + "|" + cs.namespace
 }
 
-// clientFor returns a cached agollo Client, creating one if necessary. The
-// namespace identity fields come from ctx, which Load has already stamped.
+// clientFor returns a cached agollo Client, creating one if necessary.
 func (c *apolloCtrl) clientFor(ctx context.Context, cs configSource) (apolloClient, error) {
 	key := clientKey(cs)
 
@@ -204,7 +203,13 @@ func (c *apolloCtrl) clientFor(ctx context.Context, cs configSource) (apolloClie
 	if err != nil {
 		return nil, errutil.Explain(err, "create apollo client for %s failed", cs.server)
 	}
-	log.Info(ctx, starterTag, "create apollo client success")
+	log.Info(ctx, starterTag, "create apollo client success",
+		log.String("namespace", cs.namespace),
+		log.String("server", cs.server),
+		log.String("app_id", cs.appID),
+		log.String("cluster", cs.cluster),
+		log.String("format", cs.format),
+	)
 	c.clients[key] = agolloClientAdapter{Client: cli}
 	return c.clients[key], nil
 }
@@ -219,16 +224,6 @@ func (c *apolloCtrl) Load(ctx context.Context, optional bool, source string) (ma
 		return nil, err
 	}
 
-	// Carry the namespace's identity on the context so every event below logs
-	// it without repeating these fields at each call site.
-	ctx = log.WithFields(ctx,
-		log.String("namespace", cs.namespace),
-		log.String("server", cs.server),
-		log.String("app_id", cs.appID),
-		log.String("cluster", cs.cluster),
-		log.String("format", cs.format),
-	)
-
 	cli, err := c.clientFor(ctx, cs)
 	if err != nil {
 		// The first sync failed (server unreachable or namespace missing).
@@ -236,14 +231,35 @@ func (c *apolloCtrl) Load(ctx context.Context, optional bool, source string) (ma
 		// but the error is still logged — an unreachable config server is
 		// never silently ignored.
 		if optional {
-			log.Warn(ctx, starterTag, "skip optional apollo import when create apollo client failed", log.Err(err))
+			log.Warn(ctx, starterTag, "skip optional apollo import when create apollo client failed",
+				log.String("namespace", cs.namespace),
+				log.String("server", cs.server),
+				log.String("app_id", cs.appID),
+				log.String("cluster", cs.cluster),
+				log.String("format", cs.format),
+				log.Err(err),
+			)
 			return nil, nil
 		}
-		log.Error(ctx, starterTag, err, "create apollo client failed")
+		log.Error(ctx, starterTag, err, "create apollo client failed",
+			log.String("namespace", cs.namespace),
+			log.String("server", cs.server),
+			log.String("app_id", cs.appID),
+			log.String("cluster", cs.cluster),
+			log.String("format", cs.format),
+		)
 		return nil, err
 	}
 
-	log.Debug(ctx, starterTag, "loading apollo namespace", nil)
+	log.Debug(ctx, starterTag, "loading apollo namespace", func() []log.Field {
+		return []log.Field{
+			log.String("namespace", cs.namespace),
+			log.String("server", cs.server),
+			log.String("app_id", cs.appID),
+			log.String("cluster", cs.cluster),
+			log.String("format", cs.format),
+		}
+	})
 
 	// Install the listener BEFORE the fetch so a later change is never missed.
 	c.registerListener(ctx, cli, cs)
@@ -257,7 +273,13 @@ func loadFromClient(ctx context.Context, cli apolloClient, cs configSource, opti
 	content := cli.GetConfigContent(cs.namespace)
 	if content == "" {
 		if optional {
-			log.Warn(ctx, starterTag, "skip empty optional apollo namespace")
+			log.Warn(ctx, starterTag, "skip empty optional apollo namespace",
+				log.String("namespace", cs.namespace),
+				log.String("server", cs.server),
+				log.String("app_id", cs.appID),
+				log.String("cluster", cs.cluster),
+				log.String("format", cs.format),
+			)
 			return nil, nil
 		}
 		return nil, errutil.Explain(nil, "apollo namespace %s is empty", cs.namespace)
@@ -265,10 +287,22 @@ func loadFromClient(ctx context.Context, cli apolloClient, cs configSource, opti
 
 	m, err := reader.Read(cs.format, []byte(content))
 	if err != nil {
-		log.Error(ctx, starterTag, err, "parse apollo namespace failed")
+		log.Error(ctx, starterTag, err, "parse apollo namespace failed",
+			log.String("namespace", cs.namespace),
+			log.String("server", cs.server),
+			log.String("app_id", cs.appID),
+			log.String("cluster", cs.cluster),
+			log.String("format", cs.format),
+		)
 		return nil, errutil.Explain(err, "parse apollo namespace %s as %s failed", cs.namespace, cs.format)
 	}
-	log.Info(ctx, starterTag, "load apollo namespace success")
+	log.Info(ctx, starterTag, "load apollo namespace success",
+		log.String("namespace", cs.namespace),
+		log.String("server", cs.server),
+		log.String("app_id", cs.appID),
+		log.String("cluster", cs.cluster),
+		log.String("format", cs.format),
+	)
 	return flatten.Flatten(m), nil
 }
 
@@ -285,7 +319,13 @@ func (c *apolloCtrl) registerListener(ctx context.Context, cli apolloClient, cs 
 	c.listened[lk] = struct{}{}
 	c.mu.Unlock()
 
-	log.Info(ctx, starterTag, "watching apollo namespace for changes")
+	log.Info(ctx, starterTag, "watching apollo namespace for changes",
+		log.String("namespace", cs.namespace),
+		log.String("server", cs.server),
+		log.String("app_id", cs.appID),
+		log.String("cluster", cs.cluster),
+		log.String("format", cs.format),
+	)
 	cli.AddChangeListener(&apolloListener{})
 }
 

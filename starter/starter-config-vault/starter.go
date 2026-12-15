@@ -242,7 +242,13 @@ func (c *vaultCtrl) clientFor(ctx context.Context, cs configSource) (vaultClient
 	if cs.namespace != "" {
 		cli.SetNamespace(cs.namespace)
 	}
-	log.Info(ctx, starterTag, "create vault client success")
+	log.Info(ctx, starterTag, "create vault client success",
+		log.String("address", cs.address),
+		log.String("mount", cs.mount),
+		log.String("format", cs.format),
+		log.Int("kv_version", cs.kvVersion),
+		log.String("key", cs.key),
+		log.String("path", cs.path))
 	v := realVault{cli}
 	c.clients[key] = v
 	return v, nil
@@ -259,22 +265,26 @@ func (c *vaultCtrl) Load(ctx context.Context, optional bool, source string) (map
 		return nil, err
 	}
 
-	// The source's identity rides on the context from here on: every event this
-	// load and its helpers print carries it without repeating it at each call
-	// site.
-	ctx = log.WithFields(ctx,
-		log.String("address", cs.address),
-		log.String("mount", cs.mount),
-		log.String("format", cs.format),
-		log.Int("kv_version", cs.kvVersion),
-		log.String("key", cs.key),
-		log.String("path", cs.path))
-
-	log.Debug(ctx, starterTag, "loading vault config", nil)
+	log.Debug(ctx, starterTag, "loading vault config", func() []log.Field {
+		return []log.Field{
+			log.String("address", cs.address),
+			log.String("mount", cs.mount),
+			log.String("format", cs.format),
+			log.Int("kv_version", cs.kvVersion),
+			log.String("key", cs.key),
+			log.String("path", cs.path),
+		}
+	})
 
 	cli, err := c.clientFor(ctx, cs)
 	if err != nil {
-		log.Error(ctx, starterTag, err, "create vault client failed")
+		log.Error(ctx, starterTag, err, "create vault client failed",
+			log.String("address", cs.address),
+			log.String("mount", cs.mount),
+			log.String("format", cs.format),
+			log.Int("kv_version", cs.kvVersion),
+			log.String("key", cs.key),
+			log.String("path", cs.path))
 		return nil, err
 	}
 
@@ -290,6 +300,12 @@ func (c *vaultCtrl) loadFromClient(ctx context.Context, cli vaultClient, cs conf
 	if err != nil {
 		if optional {
 			log.Warn(ctx, starterTag, "skip optional config read secret failed",
+				log.String("address", cs.address),
+				log.String("mount", cs.mount),
+				log.String("format", cs.format),
+				log.Int("kv_version", cs.kvVersion),
+				log.String("key", cs.key),
+				log.String("path", cs.path),
 				log.Err(err))
 			return nil, nil
 		}
@@ -300,11 +316,23 @@ func (c *vaultCtrl) loadFromClient(ctx context.Context, cli vaultClient, cs conf
 
 	if data == nil {
 		if optional {
-			log.Warn(ctx, starterTag, "skip optional config secret not found")
+			log.Warn(ctx, starterTag, "skip optional config secret not found",
+				log.String("address", cs.address),
+				log.String("mount", cs.mount),
+				log.String("format", cs.format),
+				log.Int("kv_version", cs.kvVersion),
+				log.String("key", cs.key),
+				log.String("path", cs.path))
 			return nil, nil
 		}
 		err := errutil.Explain(nil, "vault secret %s/%s not found", cs.mount, cs.path)
-		log.Error(ctx, starterTag, err, "vault secret not found")
+		log.Error(ctx, starterTag, err, "vault secret not found",
+			log.String("address", cs.address),
+			log.String("mount", cs.mount),
+			log.String("format", cs.format),
+			log.Int("kv_version", cs.kvVersion),
+			log.String("key", cs.key),
+			log.String("path", cs.path))
 		return nil, err
 	}
 
@@ -312,7 +340,13 @@ func (c *vaultCtrl) loadFromClient(ctx context.Context, cli vaultClient, cs conf
 	if err != nil {
 		return nil, err
 	}
-	log.Info(ctx, starterTag, "load vault config success")
+	log.Info(ctx, starterTag, "load vault config success",
+		log.String("address", cs.address),
+		log.String("mount", cs.mount),
+		log.String("format", cs.format),
+		log.Int("kv_version", cs.kvVersion),
+		log.String("key", cs.key),
+		log.String("path", cs.path))
 	return props, nil
 }
 

@@ -386,6 +386,10 @@ func (d *BeanDefinition) String() string {
 // Returns:
 //   - *BeanDefinition: the created bean definition with metadata and lifecycle information
 //
+// A constructor may return a struct value (e.g. func() MyService); the returned
+// value is copied into a pointer and the bean is registered as *MyService, so it
+// remains a single instance injectable by pointer.
+//
 // Panics:
 //   - if objOrCtor is not a reference type
 //   - if objOrCtor is nil
@@ -399,6 +403,9 @@ func (d *BeanDefinition) String() string {
 //
 //	// Create bean from constructor function
 //	bean := NewBean(NewMyService)
+//
+//	// Create bean from constructor returning a value type, registered as *MyService
+//	bean := NewBean(func() MyService { return MyService{} })
 //
 //	// Create bean from method with owner dependency
 //	parent := NewBean(&Parent{})

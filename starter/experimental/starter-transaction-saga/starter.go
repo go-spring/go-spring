@@ -79,6 +79,7 @@ func init() {
 	// The registry where application code declares each method's Saga steps. It is
 	// a shared, concurrency-safe map, so a single instance serves the whole app.
 	gs.Provide(transaction.NewStepRegistry).
+		Name("transaction-saga.step-registry").
 		Condition(enabled)
 
 	// The default saga-log Store: in-memory, so the framework stays standalone.
@@ -86,6 +87,7 @@ func init() {
 	// its own transaction.Store, which is how crash recovery is switched on without
 	// changing this module.
 	gs.Provide(func() transaction.Store { return &transaction.MemoryStore{} }).
+		Name("transaction-saga.memory-store").
 		Condition(enabled, gs.OnMissingBean[transaction.Store]())
 
 	// The in-process coordinator, built from the bound configuration and the
@@ -93,6 +95,7 @@ func init() {
 	// transaction.Coordinator interface so business code depends on the
 	// abstraction, not this construction.
 	gs.Provide(newCoordinator, gs.IndexArg(0, gs.TagArg("${spring.transaction.saga}")), gs.IndexArg(1, gs.TagArg(""))).
+		Name("transaction-saga.coordinator").
 		Condition(enabled).
 		As[transaction.Coordinator]()
 
@@ -100,6 +103,7 @@ func init() {
 	// (Pending is always empty after a restart) and does real work only with a
 	// durable Store.
 	gs.Provide(newRecoveryRunner).
+		Name("transaction-saga.recovery-runner").
 		Condition(enabled, recoverOnStart).
 		As[gs.Runner]()
 }

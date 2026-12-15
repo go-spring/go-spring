@@ -58,5 +58,5 @@ func (d AnotherRedisDriver) CreateClient(ctx context.Context, name string, c Sta
 func init() {
 	gs.Provide(func(c AppConfig) StarterRedigo.Driver {
 		return AnotherRedisDriver{external: c.RedisExtra}
-	}, gs.TagArg("${spring.example}")).Name("another").Caller(1)
+	}, gs.TagArg("${spring.example}")).Name("another")
 }

@@ -68,12 +68,12 @@ func init() {
 		return func(_ string, s *server.Server) error {
 			return streampb.RegisterNumbersHandler(s, &NumbersProvider{})
 		}
-	}).Caller(1)
+	})
 
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli
 		return &clientRef{}
-	}).As[gs.Rooter]().Caller(1)
+	}).As[gs.Rooter]()
 }
 
 // NumbersProvider implements the Numbers service defined in stream.proto.

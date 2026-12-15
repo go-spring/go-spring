@@ -30,5 +30,5 @@ import "go-spring.org/spring/gs"
 func init() {
 	// The dialer an application injects. It is not exported to a collected type:
 	// a bean the application autowires is reachable by definition.
-	gs.Provide(NewClient)
+	gs.Provide(NewClient).Name("grpc-client")
 }

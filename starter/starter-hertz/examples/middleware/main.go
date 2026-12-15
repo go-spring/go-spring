@@ -70,7 +70,7 @@ func init() {
 			})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // recovery turns a panic in a later handler into a 500 JSON response with a

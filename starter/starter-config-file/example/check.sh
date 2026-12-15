@@ -2,9 +2,10 @@
 #
 # Smoke test for starter-config-file. Runs the example, which lays down a
 # Kubernetes-style ConfigMap mount (with the ..data symlink swap), binds a
-# gs.Dync field to a value from it, rewrites the mount atomically, and asserts
-# the bound field hot-reloads. It exits non-zero on failure. No external
-# services are required.
+# connection pool's gs.Dync[PoolConfig] to the pool.* keys from it, rewrites
+# the mount atomically, and asserts a connection expires by age and that the
+# refreshed config applies to the next dialed connection. It exits non-zero on
+# failure. No external services are required.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"

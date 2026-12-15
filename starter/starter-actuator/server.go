@@ -112,17 +112,13 @@ func NewServer(cfg Config, indicators []*health.Indicator, endpoints []*endpoint
 // other gs.Server, then serves. See the README's working-model section for why
 // the startup window intentionally answers nobody.
 func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
-	// The management address rides on the context: every line this server logs
-	// about its own lifecycle carries it without repeating it.
-	ctx = log.WithFields(ctx, log.String("addr", s.cfg.Address))
-
 	ln, err := net.Listen("tcp", s.cfg.Address)
 	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "listen actuator failed")
+		log.Error(ctx, log.TagAppDef, err, "listen actuator failed", log.String("addr", s.cfg.Address))
 		return errutil.Explain(err, "actuator: failed to listen on %s", s.cfg.Address)
 	}
 
-	log.Info(ctx, log.TagAppDef, "actuator listening")
+	log.Info(ctx, log.TagAppDef, "actuator listening", log.String("addr", s.cfg.Address))
 
 	s.svr = &http.Server{
 		Handler:           s.buildHandler(ctx),
@@ -139,10 +135,10 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 
 	err = s.svr.Serve(ln)
 	if errutil.IsServerClosed(err) {
-		log.Info(ctx, log.TagAppDef, "actuator server closed gracefully")
+		log.Info(ctx, log.TagAppDef, "actuator server closed gracefully", log.String("addr", s.cfg.Address))
 		return nil
 	}
-	log.Error(ctx, log.TagAppDef, err, "serve actuator failed")
+	log.Error(ctx, log.TagAppDef, err, "serve actuator failed", log.String("addr", s.cfg.Address))
 	return errutil.Explain(err, "actuator: failed to serve on %s", s.cfg.Address)
 }
 
@@ -179,7 +175,10 @@ func (s *Server) buildHandler(ctx context.Context) http.Handler {
 	for _, e := range endpoints {
 		mux.Handle(e.Pattern, e.Handler)
 		log.Debug(ctx, log.TagAppDef, "registered endpoint", func() []log.Field {
-			return []log.Field{log.String("endpoint", e.Pattern)}
+			return []log.Field{
+				log.String("addr", s.cfg.Address),
+				log.String("endpoint", e.Pattern),
+			}
 		})
 	}
 

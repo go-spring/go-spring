@@ -68,12 +68,14 @@ func init() {
 	// bean that must merely ORDER itself after the init injects it and never
 	// calls it (the TCC Runner below does exactly that).
 	gs.Provide(newClient, gs.TagArg("${spring.transaction.seata}")).
+		Name("transaction-seata.client").
 		Condition(enabled)
 
 	// The TCC registration Runner: collects every rm.TwoPhaseInterface bean and
 	// registers each with the TC, once wiring is complete (so the list is full)
 	// and after the client exists (it injects it).
 	gs.Provide(newTCCRunner).
+		Name("transaction-seata.tcc-runner").
 		Condition(enabled).
 		As[gs.Runner]()
 }

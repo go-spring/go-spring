@@ -102,7 +102,7 @@ func TestServerRunStop(t *testing.T) {
 	var gotName atomic.Value
 	// zrpc's native default (Health: true) registers grpc_health_v1 itself, so
 	// the RegisterFunc only needs to report the name it was handed.
-	svr, err := newServer(Config{Addr: addr, Name: "test"}, noOptions, func(name string, _ *grpc.Server) error {
+	svr, err := NewServer(Config{Addr: addr, Name: "test"}, nil, noOptions, func(name string, _ *grpc.Server) error {
 		gotName.Store(name)
 		return nil
 	})
@@ -138,17 +138,17 @@ func TestServerRunStop(t *testing.T) {
 
 // TestOptionsFuncError: an error from the OptionsFunc fails the construction.
 func TestOptionsFuncError(t *testing.T) {
-	_, err := newServer(Config{Addr: freeAddr(t)}, func(Config) ([]grpc.ServerOption, error) {
+	_, err := NewServer(Config{Addr: freeAddr(t)}, nil, func(Config) ([]grpc.ServerOption, error) {
 		return nil, errors.New("boom")
 	}, func(string, *grpc.Server) error { return nil })
 	assert.Error(t, err).Matches("go-zero zrpc: build server options")
 }
 
 // TestRegisterFuncError: zrpc runs its register callback inside Start, when the
-// *grpc.Server exists, so a RegisterFunc error cannot fail newServer; Run
+// *grpc.Server exists, so a RegisterFunc error cannot fail NewServer; Run
 // reports it as a start failure instead.
 func TestRegisterFuncError(t *testing.T) {
-	svr, err := newServer(Config{Addr: freeAddr(t)}, noOptions, func(string, *grpc.Server) error {
+	svr, err := NewServer(Config{Addr: freeAddr(t)}, nil, noOptions, func(string, *grpc.Server) error {
 		return errors.New("boom")
 	})
 	assert.That(t, err).Nil()

@@ -53,14 +53,14 @@ func init() {
 				Certificates: []tls.Certificate{cert},
 			}))}, nil
 		}
-	}).Caller(1)
+	})
 	// The RegisterFunc registers the service.
 	gs.Provide(func() StarterGoZeroZRPC.RegisterFunc {
 		return func(_ string, s *grpc.Server) error {
 			s.RegisterService(&greeterServiceDesc, &greetingService{})
 			return nil
 		}
-	}).Caller(1)
+	})
 }
 
 // greetingService answers with a fixed prefix; the example is about the

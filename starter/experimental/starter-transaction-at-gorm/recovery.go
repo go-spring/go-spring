@@ -97,18 +97,17 @@ func recoverBranch(ctx context.Context, b at.Branch) error {
 	}
 	resource, db := gb.resource, gb.db
 
-	// The branch's resource names every line below: it rides on the context so
-	// the recovery trail stays greppable per resource without repeating it.
-	ctx = log.WithFields(ctx, log.String("resource", resource))
-
 	var xids []string
 	if err := db.Model(&undoRow{}).Distinct().Order("xid").
 		Pluck("xid", &xids).Error; err != nil {
-		log.Error(ctx, log.TagAppDef, err, "at recovery: scanning undo logs failed (orphaned entries, if any, are left for manual recovery)")
+		log.Error(ctx, log.TagAppDef, err, "at recovery: scanning undo logs failed (orphaned entries, if any, are left for manual recovery)",
+			log.String("resource", resource))
 		return err
 	}
 	if len(xids) == 0 {
-		log.Debug(ctx, log.TagAppDef, "at recovery: no orphaned undo logs", nil)
+		log.Debug(ctx, log.TagAppDef, "at recovery: no orphaned undo logs", func() []log.Field {
+			return []log.Field{log.String("resource", resource)}
+		})
 		return nil
 	}
 
@@ -123,6 +122,7 @@ func recoverBranch(ctx context.Context, b at.Branch) error {
 	}
 	err := errutil.Explain(nil, "found %d orphaned undo-log entries from a previous run", count)
 	log.Error(ctx, log.TagAppDef, err, "at recovery: found orphaned undo-log entries from a previous run; rolling back",
+		log.String("resource", resource),
 		log.Int("entries", count),
 		log.String("oldest", oldest.Format(time.RFC3339)),
 		log.Int("transactions", len(xids)))
@@ -130,10 +130,12 @@ func recoverBranch(ctx context.Context, b at.Branch) error {
 	for _, xid := range xids {
 		if err := gb.Rollback(ctx, xid); err != nil {
 			log.Error(ctx, log.TagAppDef, err, "at recovery: rolling back global transaction failed (undo logs kept for manual recovery)",
+				log.String("resource", resource),
 				log.String("xid", xid))
 			continue
 		}
 		log.Info(ctx, log.TagAppDef, "at recovery: global transaction rolled back",
+			log.String("resource", resource),
 			log.String("xid", xid))
 	}
 	return nil

@@ -41,7 +41,7 @@ func init() {
 	// never nil. Which Driver an instance uses is the config's call: an application
 	// that contributes its own names it in the entry's ${driver} key; nothing is
 	// displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Caller(1)
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("s3.driver")
 
 	// Register one S3 client per entry under "${spring.s3}". The prefix names
 	// the implementation, so every entry is an instance and no `backend`
@@ -62,14 +62,14 @@ func init() {
 				gs.IndexArg(3, gs.TagArg(c.Driver)),
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities.
-			).Name(name).Destroy((*Client).Destroy).Caller(1)
+			).Name(name).Destroy((*Client).Destroy)
 			// Contribute a health indicator for this instance, injecting the
 			// client just registered above by name. Skipped when c.Health is
 			// false.
 			if c.Health {
 				r.Provide(func(w *Client) *health.Indicator {
 					return &health.Indicator{Name: "s3:" + name, Probe: w.Probe}
-				}, gs.TagArg(name)).Name("s3:" + name).Caller(1)
+				}, gs.TagArg(name)).Name("s3:" + name)
 			}
 			return nil
 		})

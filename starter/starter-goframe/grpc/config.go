@@ -36,7 +36,7 @@ type Config struct {
 }
 
 // GrpcServerConfig maps the bound Config onto the *grpcx.GrpcServerConfig the
-// server is built from. newServer appends the application's OptionsFunc on top.
+// server is built from. NewServer appends the application's OptionsFunc on top.
 func (c Config) GrpcServerConfig() *grpcx.GrpcServerConfig {
 	cfg := grpcx.Server.NewConfig()
 	cfg.Name = c.Name

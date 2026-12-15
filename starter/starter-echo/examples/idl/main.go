@@ -53,7 +53,7 @@ func init() {
 			// adapter below does.
 			return mount(s.Echo(), greet.Routers(&greetService{}, newRequestContext))
 		}
-	}).Caller(1)
+	})
 
 	// httpsvr reports a request that failed to bind or validate through
 	// ErrorHandler, whose default answers 500 in plain text. A request the IDL

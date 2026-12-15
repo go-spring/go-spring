@@ -120,6 +120,7 @@ and asserts all four outcomes end to end:
 | `spring.http-client.<name>.service-name` | — | Logical name resolved through discovery; whenever set it is also the governance service label. |
 | `spring.http-client.<name>.discovery` | — | Registered discovery backend name. Required when `service-name` is set. There is no family-wide fallback. |
 | `spring.http-client.<name>.driver` | — | Names the Driver bean to assemble this entry through. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` (always registered) is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. Embed `DefaultDriver` to add auth/metrics around the assembled transport, or replace it entirely with your own `httpx.NewTransport` call. |
+| `spring.http-client.<name>.oauth2` | — | Names an `oauth2.TokenSource` bean (the registration id of a `spring.security.oauth2.client.registration.<id>` entry, exported under that name by `starter-oauth2-client`) whose token every call through this entry carries as a bearer credential; the token layer is the outermost one, so each retry of the transport beneath is a complete, authenticated request. Empty = no credential. |
 | `spring.http-client.<name>.tls.enabled` | `false` | Turns the entry's TLS surface on (see the `tls.*` block: cert-file/key-file/ca-file/server-name/insecure-skip-verify). |
 
 Resilience, fault injection and endpoint selection have **no keys here**: they

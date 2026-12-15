@@ -85,7 +85,7 @@ const (
 // governanceRoots maps a source-document root to the bean wiring that turns its
 // locator into a Source[T]. The root name is FIXED vocabulary — an entry per
 // root is the whole table, and an unknown name is a typo to reject.
-var governanceRoots = map[string]func(gs.BeanProvider, string, bool){
+var governanceRoots = map[string]func(gs.BeanProvider, string, string, bool){
 	"loadbalance":    provideEtcdSource[govloadbalance.Settings],
 	"timeoutretry":   provideEtcdSource[resilience.TimeoutRetrySettings],
 	"ratelimit":      provideEtcdSource[resilience.RateLimitSettings],
@@ -152,7 +152,7 @@ func init() {
 				key, defaulted = defaultKey(c.AppName, e.root), true
 			}
 			configured++
-			governanceRoots[e.root](r, key, defaulted)
+			governanceRoots[e.root](r, e.root, key, defaulted)
 		}
 		if configured == 0 {
 			return errutil.Explain(nil,
@@ -162,7 +162,7 @@ func init() {
 		// One client per process, shared by every root's source; the sources
 		// only own their watch. gs destroys the sources before the hub, so no
 		// watch outlives the client.
-		r.Provide(newEtcdHub, gs.IndexArg(0, gs.ValueArg(c))).Destroy((*etcdHub).Close)
+		r.Provide(newEtcdHub, gs.IndexArg(0, gs.ValueArg(c))).Name("governance-etcd.hub").Destroy((*etcdHub).Close)
 		return nil
 	})
 }
@@ -171,10 +171,11 @@ func init() {
 // already-bound key and whether it was derived from the app name (a missing
 // document at a derived key means "not configured", not a startup error); the
 // shared hub is injected.
-func provideEtcdSource[T any](r gs.BeanProvider, key string, optional bool) {
+func provideEtcdSource[T any](r gs.BeanProvider, root, key string, optional bool) {
 	r.Provide(func(cp *gs.ContextProvider, hub *etcdHub) (*EtcdSource[T], error) {
 		return newEtcdSource[T](cp.Context, hub, key, optional)
 	}).
+		Name("governance-etcd." + root).
 		Init((*EtcdSource[T]).Init).
 		Destroy((*EtcdSource[T]).Close).
 		As[source.Source[T]]().
@@ -314,10 +315,10 @@ func (s *EtcdSource[T]) Close() error {
 // mints its trace_id on top — one delivery is one path, and it continues into
 // the center that applies it, so the trace_id is the one both lines carry.
 func (s *EtcdSource[T]) apply(ctx context.Context, data, version string) {
-	ctx = log.WithFields(ctx, log.String("trace_id", randutil.Hex(16)))
 	cfg, err := source.Parse[T](s.key, []byte(data), s.format)
 	if err != nil {
-		log.Error(ctx, starterTag, err, "governance etcd source got an invalid value (keeping last good config)")
+		log.Error(ctx, starterTag, err, "governance etcd source got an invalid value (keeping last good config)",
+			log.String("trace_id", randutil.Hex(16)))
 		return
 	}
 	s.doc = data

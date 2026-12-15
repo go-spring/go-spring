@@ -53,12 +53,6 @@ type Config struct {
 	// mirror of its fields; a value that needs to be computed at runtime
 	// belongs in a rest.RunOption via [OptionsFunc], not in a starter key.
 	ConfigFile string `value:"${config-file:=}"`
-
-	// RegisterFunc names the [RegisterFunc] bean that mounts this server's
-	// routes. Empty means the single RegisterFunc bean in the container — an
-	// error once several exist, then name the one to use. Naming a bean that
-	// does not exist fails construction.
-	RegisterFunc string `value:"${register-func:=}"`
 }
 
 // hostPort splits Addr into the host and port go-zero's RestConf expects. An

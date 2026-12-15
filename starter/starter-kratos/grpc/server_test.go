@@ -75,7 +75,7 @@ var echoService = grpc.ServiceDesc{
 // lands on it.
 func TestServerEcho(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := newServer("test", Config{Addr: addr}, noopOptions, func(_ string, s *Server) error {
+	svr, err := NewServer("test", Config{Addr: addr}, noopOptions, func(_ string, s *Server) error {
 		s.GRPC().RegisterService(&echoService, echoSvc{})
 		return nil
 	})

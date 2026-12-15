@@ -308,16 +308,6 @@ func reconcileSession(degraded bool, st zk.State) (stillDegraded, heal bool) {
 // attempt (the session is not usable yet) is retried with exponential backoff
 // (1s doubling, capped at 1min) until all nodes are back or Close is called.
 func (r *zkRegistry) healAll() {
-	// What identifies this self-heal pass rides on the context: every line
-	// below carries it without repeating it. The goroutine outlives any
-	// request, so the context is minted here.
-	ctx := log.WithFields(context.Background(),
-		log.String("system", r.obs.System()),
-		log.String("center", r.obs.Center()),
-		log.String("operation", "register"),
-		log.String("reason", registration.ReasonSelfHeal),
-	)
-
 	backoff := r.backoffBase
 	for {
 		select {
@@ -326,10 +316,18 @@ func (r *zkRegistry) healAll() {
 		default:
 		}
 		if service, err := r.reRegisterAll(); err == nil {
-			log.Info(ctx, starterTag, "re-created registered zookeeper node(s) after session recovery")
+			log.Info(context.Background(), starterTag, "re-created registered zookeeper node(s) after session recovery",
+				log.String("system", r.obs.System()),
+				log.String("center", r.obs.Center()),
+				log.String("operation", "register"),
+				log.String("reason", registration.ReasonSelfHeal))
 			return
 		} else {
-			log.Error(ctx, starterTag, err, "re-create zookeeper node(s) failed; retrying",
+			log.Error(context.Background(), starterTag, err, "re-create zookeeper node(s) failed; retrying",
+				log.String("system", r.obs.System()),
+				log.String("center", r.obs.Center()),
+				log.String("operation", "register"),
+				log.String("reason", registration.ReasonSelfHeal),
 				log.String("service", service),
 				log.String("status", registration.StatusOf(err)),
 				log.String("backoff", backoff.String()))
