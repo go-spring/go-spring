@@ -1,0 +1,21 @@
+spring/gs/gs.go
+  s_36a83bba3f1d6e::t_eb1a474a489df5 438,441-444,447,453-455
+spring/gs/internal/gs_bean/bean.go
+  s_36a83bba3f1d6e::t_20ff139fcbc834 389-392,407-409
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "eb5b8c24bdd104d8c87c1401c83f1bf3999a1e8c",
+  "prompts": {},
+  "sessions": {
+    "s_36a83bba3f1d6e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b88e7e60-e23b-45f6-861f-84aff58cfb57",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
