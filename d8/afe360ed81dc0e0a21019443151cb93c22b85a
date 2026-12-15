@@ -1,0 +1,31 @@
+gs/gs-mock/README.md
+  s_afdd7c8141050a::t_829b4e749c2338 84
+gs/gs-mock/README_CN.md
+  s_afdd7c8141050a::t_d4b2b86e8eda7a 84
+skills/gs/SKILL.md
+  s_afdd7c8141050a::t_746e882f2a0ee3 68
+website/cn/docs/0.overview/03-claude-best-practices.md
+  s_afdd7c8141050a::t_5b0b8344219499 10
+website/en/docs/0.overview/03-claude-best-practices.md
+  s_afdd7c8141050a::t_c87d3aaee7dd2d 10
+README.md
+  s_afdd7c8141050a::t_d5f997c5993292 9,11,13,15,17,19-43,45,47-77,79-84,86,88,90,92,94,96,98,100,102,104,106,108,110-119,121-129,131,133,135,137,139,141,143,145-155,157,159-163,165,167,169,171,173-196,198-221,223-227,229,231-234,236,238,240,242,247-248,250,270-272,276,278,280-284
+README_CN.md
+  s_afdd7c8141050a::t_3d3bdccccaf215 9,11,13,15,17,19-43,45,47-77,79-84,86,88,90,92,94,96,98,100,102,104,106,108,110-119,121-129,131,133,135,137,139,141,143,145-155,157,159-163,165,167,169,171,173-196,198-221,223-227,229,231-234,236,238,240,242,247-248,250,270-272,276,278,280-284
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "d8afe360ed81dc0e0a21019443151cb93c22b85a",
+  "prompts": {},
+  "sessions": {
+    "s_afdd7c8141050a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35549028-8052-49bf-8ef1-7fa1fcd2aa08",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
