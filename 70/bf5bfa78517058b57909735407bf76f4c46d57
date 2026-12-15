@@ -1,0 +1,93 @@
+starter/experimental/starter-gateway/README.md
+  s_f7ca05f18b3a7f::t_e2437ea257683d 93-94,150-158
+starter/experimental/starter-gateway/README_CN.md
+  s_f7ca05f18b3a7f::t_68ebc0d3d0401d 86-87,133-138
+starter/experimental/starter-gateway/USAGE.md
+  s_f7ca05f18b3a7f::t_d9b964d3bd2aa8 258,374
+starter/experimental/starter-gateway/USAGE_CN.md
+  s_f7ca05f18b3a7f::t_d0d69b0666f065 253,363
+starter/experimental/starter-gateway/auth.go
+  s_f7ca05f18b3a7f::t_d1e2f1ffb88df4 1-57
+starter/experimental/starter-gateway/auth_test.go
+  s_f7ca05f18b3a7f::t_588230801ef5f5 1-141
+starter/experimental/starter-gateway/compile.go
+  s_f7ca05f18b3a7f::t_0048327e767d96 32,41-45,47-50,92-97,402-419,421-425,441-447
+starter/experimental/starter-oauth2-client/README.md
+  s_f7ca05f18b3a7f::t_93fdf1f265fabd 40-42
+starter/experimental/starter-oauth2-client/README_CN.md
+  s_f7ca05f18b3a7f::t_6cb2c25677f0d8 27-29
+starter/experimental/starter-oauth2-client/example/README.md
+  s_f7ca05f18b3a7f::t_d7da0e0340ab60 13
+starter/experimental/starter-oauth2-client/example/README_CN.md
+  s_f7ca05f18b3a7f::t_3ec8ab9c06cdad 11
+starter/experimental/starter-oauth2-client/example/conf/app.properties
+  s_f7ca05f18b3a7f::t_3c1f86783fb70e 20-26
+starter/experimental/starter-oauth2-client/example/go.mod
+  s_f7ca05f18b3a7f::t_09e6e7790133d7 68,79
+starter/experimental/starter-oauth2-client/example/main.go
+  s_f7ca05f18b3a7f::t_b86b0fefdd16b9 38,40-42,132-138,212-220
+starter/experimental/starter-oauth2-resourceserver/README.md
+  s_f7ca05f18b3a7f::t_37880684ec018b 8-19,50-55,107-120
+starter/experimental/starter-oauth2-resourceserver/README_CN.md
+  s_f7ca05f18b3a7f::t_f41063d103beda 7-15,41-43,94-107
+starter/experimental/starter-oauth2-resourceserver/USAGE.md
+  s_f7ca05f18b3a7f::t_5e19b63b4af964 144-164
+starter/experimental/starter-oauth2-resourceserver/USAGE_CN.md
+  s_f7ca05f18b3a7f::t_ff0c8810dce865 138-158
+starter/experimental/starter-oauth2-resourceserver/example/README.md
+  s_f7ca05f18b3a7f::t_9e1c99a31b3e36 11
+starter/experimental/starter-oauth2-resourceserver/example/README_CN.md
+  s_f7ca05f18b3a7f::t_6d31f2fd54ffa6 9
+starter/experimental/starter-oauth2-resourceserver/example/conf/app.properties
+  s_f7ca05f18b3a7f::t_4b55c83285d4ed 15-21
+starter/experimental/starter-oauth2-resourceserver/example/idp.go
+  s_f7ca05f18b3a7f::t_a231b2475de3f9 40-41,62-78
+starter/experimental/starter-oauth2-resourceserver/example/main.go
+  s_f7ca05f18b3a7f::t_537c8f84625996 54,56,67,123-133
+starter/experimental/starter-oauth2-resourceserver/opaque.go
+  s_f7ca05f18b3a7f::t_edcc93304b1bae 1-317
+starter/experimental/starter-oauth2-resourceserver/opaque_test.go
+  s_f7ca05f18b3a7f::t_bba377d94ca9cb 1-223
+starter/experimental/starter-oauth2-resourceserver/schema.json
+  s_f7ca05f18b3a7f::t_3ee32c2f833366 3,5-6,8-50,52,55,57,60-63,65-68,70,72,75-138,140-150,152-201,204-207,211
+starter/experimental/starter-oauth2-resourceserver/starter.go
+  s_f7ca05f18b3a7f::t_a1bba5c7784174 36,38,74-98
+starter/starter-http-client/README.md
+  s_f7ca05f18b3a7f::t_5077dcd860642c 123
+starter/starter-http-client/README_CN.md
+  s_f7ca05f18b3a7f::t_589bee8b25942f 109
+starter/starter-http-client/USAGE.md
+  s_f7ca05f18b3a7f::t_f89d839df5eb8f 294
+starter/starter-http-client/USAGE_CN.md
+  s_f7ca05f18b3a7f::t_2634eddea8ac86 276
+starter/starter-http-client/config.go
+  s_f7ca05f18b3a7f::t_700ba2cd28ea7e 20-21,27,71-79,107-117
+starter/starter-http-client/go.mod
+  s_f7ca05f18b3a7f::t_1918116bc14612 7
+starter/starter-http-client/go.sum
+  s_f7ca05f18b3a7f::t_c2d3ee20d08e30 86-87
+starter/starter-http-client/oauth2_test.go
+  s_f7ca05f18b3a7f::t_5e9c547b9ae661 1-131
+starter/starter-http-client/schema.json
+  s_f7ca05f18b3a7f::t_d9f811f6c4a6ff 20-24
+starter/starter-http-client/starter.go
+  s_f7ca05f18b3a7f::t_a3ce73939b249c 41,89-92,126,139-152
+starter/starter-http-client/starter_test.go
+  s_f7ca05f18b3a7f::t_42c2e3d6a0c50c 79,83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "70bf5bfa78517058b57909735407bf76f4c46d57",
+  "prompts": {},
+  "sessions": {
+    "s_f7ca05f18b3a7f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7fa3aa99-daaa-4245-8a4b-3c065e2f957b",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
