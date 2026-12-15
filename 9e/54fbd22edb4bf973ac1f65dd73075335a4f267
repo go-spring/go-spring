@@ -1,0 +1,19 @@
+starter/starter-config-nacos/conformance/publish/main.go
+  s_2dee3f58e87aac::t_9501fde196fba9 25,66-70,78-83,95-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "9e54fbd22edb4bf973ac1f65dd73075335a4f267",
+  "prompts": {},
+  "sessions": {
+    "s_2dee3f58e87aac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "89a51685-be01-4c60-9657-38ad4c69d1d4",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
