@@ -1,0 +1,77 @@
+starter/experimental/starter-oauth2-client/README.md
+  s_f7ca05f18b3a7f::t_f30561135a7622 23-24,31-35,119-120,124-132
+starter/experimental/starter-oauth2-client/README_CN.md
+  s_f7ca05f18b3a7f::t_c53a8d1c251aae 17,21-23,101-102,106-114
+starter/experimental/starter-oauth2-client/USAGE.md
+  s_f7ca05f18b3a7f::t_05f0e409b385d5 158-184
+starter/experimental/starter-oauth2-client/authcode.go
+  s_f7ca05f18b3a7f::t_3b31aec58333e0 121-123
+starter/experimental/starter-oauth2-client/client_test.go
+  s_f7ca05f18b3a7f::t_d88b83cda154bf 28,56-57,63,77,116,137-146
+starter/experimental/starter-oauth2-client/config.go
+  s_f7ca05f18b3a7f::t_0024732eba1d7c 20-21,24,59-63,139-151,180-220
+starter/experimental/starter-oauth2-client/login.go
+  s_f7ca05f18b3a7f::t_9acc879ffd37c4 1-375
+starter/experimental/starter-oauth2-client/login_test.go
+  s_f7ca05f18b3a7f::t_9adcb785cb5192 16,19-29,32-58,60-77,80-86,89-94,97-119,122-155,158-164,166,169,172-183,186-221,223-228,231-241,244-265,267-268
+starter/experimental/starter-oauth2-client/schema.json
+  s_f7ca05f18b3a7f::t_cd6874c7cf0de8 4,6-31,94-98,127-136
+starter/experimental/starter-oauth2-client/starter.go
+  s_f7ca05f18b3a7f::t_d8a023269a8801 21,37,40,42-55,99-110,127-137
+starter/experimental/starter-oauth2-client/starter_test.go
+  s_f7ca05f18b3a7f::t_ddde39395f2868 19-20,23-24,100-165
+temp/examples-fullstack/INTEGRATION_NOTES.md
+  s_f7ca05f18b3a7f::t_23864e9d9943b4 20,22-24,26-30,103
+temp/examples-fullstack/INTEGRATION_NOTES_CN.md
+  s_f7ca05f18b3a7f::t_f1f4b6a6aa385e 20-24,86
+temp/examples-fullstack/README.md
+  s_f7ca05f18b3a7f::t_23b44cab2724fc 34,42-47,57
+temp/examples-fullstack/README_CN.md
+  s_f7ca05f18b3a7f::t_72096ceb9b241e 31,39-42,50
+temp/examples-fullstack/check.sh
+  s_f7ca05f18b3a7f::t_79e99872331405 61,64-71,142
+temp/examples-fullstack/cmd/gateway/conf/app.properties
+  s_f7ca05f18b3a7f::t_f5da78cea38620 17-21
+temp/examples-fullstack/cmd/gateway/main.go
+  s_f7ca05f18b3a7f::t_c65ec8034e9965 37
+temp/examples-fullstack/cmd/inventory/conf/app.properties
+  s_f7ca05f18b3a7f::t_9f071e052f3b05 8,15,19-21
+temp/examples-fullstack/cmd/inventory/main.go
+  s_f7ca05f18b3a7f::t_2ff8cdac2a950b 57-60,63-67,71-72
+temp/examples-fullstack/cmd/order/conf/app.properties
+  s_f7ca05f18b3a7f::t_bd3ee22b170da3 10-16,24-28,32-34
+temp/examples-fullstack/cmd/order/main.go
+  s_f7ca05f18b3a7f::t_e99a9e8049810d 21-22,60-61,92-96,102,106,175-176
+temp/examples-fullstack/go.mod
+  s_f7ca05f18b3a7f::t_35cc855d4aa3dd 53,97-98,122,136-138,140-141,147-148,151-152,175-177,182
+temp/examples-fullstack/go.sum
+  s_f7ca05f18b3a7f::t_835f32d5de5a7c 163-164,230-231,255-256,400,473,490,512-513,534,538,584
+temp/examples-fullstack/internal/authsecret/authsecret.go
+  s_f7ca05f18b3a7f::t_991b33f53c2b97 21-22
+starter/experimental/starter-oauth2-client/provider.go
+  s_2dee3f58e87aac::t_eb246c42c74cbc 44-46,74,132-134,143,164,174,218-248
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "b5f447dd9217f28ad6dfabc5924558c88591ca15",
+  "prompts": {},
+  "sessions": {
+    "s_2dee3f58e87aac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "89a51685-be01-4c60-9657-38ad4c69d1d4",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_f7ca05f18b3a7f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7fa3aa99-daaa-4245-8a4b-3c065e2f957b",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
