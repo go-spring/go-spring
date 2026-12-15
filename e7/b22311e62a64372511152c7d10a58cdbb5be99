@@ -1,0 +1,37 @@
+CODING_STYLE.md
+  s_36a83bba3f1d6e::t_8813d1257651a9 77-86,128-129
+CODING_STYLE.zh.md
+  s_36a83bba3f1d6e::t_870862edeee03c 74-83,126-127
+cloud/scheduling/fuzz_test.go
+  s_2d3d1003256f81::t_52e2b610f6403a 1-56
+starter/experimental/starter-gateway/predicate_fuzz_test.go
+  s_2d3d1003256f81::t_a785dff078f9c1 1-63
+spring/conf/fuzz_test.go
+  s_36a83bba3f1d6e::t_8a930437ab1866 1-62
+stdlib/flatten/fuzz_test.go
+  s_36a83bba3f1d6e::t_921dbcf6cf9ee9 1-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "e7b22311e62a64372511152c7d10a58cdbb5be99",
+  "prompts": {},
+  "sessions": {
+    "s_2d3d1003256f81": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22c0126b-9b4b-498b-9802-41ac9fe79203",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_36a83bba3f1d6e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b88e7e60-e23b-45f6-861f-84aff58cfb57",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
