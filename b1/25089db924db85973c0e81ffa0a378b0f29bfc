@@ -1,0 +1,33 @@
+spring/gs/internal/gs_core/core_test.go
+  s_afdd7c8141050a::t_0526d347dd7a27 20,22,27,37-43
+spring/gs/internal/gs_core/injecting/injecting_test.go
+  s_afdd7c8141050a::t_a01e0b9093ab56 20,23,25,28-29,33,1259-1389
+spring/gs/internal/gs_core/resolving/resolving_test.go
+  s_afdd7c8141050a::t_36b022ada5c247 20,23,25-27,30,208-226,358-376
+website/cn/docs/2.guides/02-ioc-container.md
+  s_afdd7c8141050a::t_11e85c62210e7e 1704-1737
+website/en/docs/2.guides/02-ioc-container.md
+  s_afdd7c8141050a::t_4d8279b204ccbb 1701-1736
+spring/gs/internal/gs/gs.go
+  s_afdd7c8141050a::t_602572eb9b2f5d 27,31-38
+spring/gs/internal/gs_core/injecting/injecting.go
+  s_afdd7c8141050a::t_c548b2f3ee3a40 102-103,121,127-130,132,171,196-199,250,256-272,322,334-337,346-348,351-353,365-368,375-377,402-403,441-443,507-509,512-514,534-536,568,638,661,682-688,700-707,713-719,784,794,966,982-984,990,1001-1018
+spring/gs/internal/gs_core/resolving/resolving.go
+  s_afdd7c8141050a::t_f70e9fb766351f 21,140-141,299-302
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "b125089db924db85973c0e81ffa0a378b0f29bfc",
+  "prompts": {},
+  "sessions": {
+    "s_afdd7c8141050a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35549028-8052-49bf-8ef1-7fa1fcd2aa08",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
