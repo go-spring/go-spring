@@ -1,0 +1,153 @@
+CODING_STYLE.md
+  s_be721c394ac6e7::t_2daa38cdc98740 24
+starter/DESIGN.md
+  s_be721c394ac6e7::t_114f0b6dfa97c9 287-301
+starter/DESIGN_CN.md
+  s_be721c394ac6e7::t_03051c78bc6538 199,202-207
+starter/starter-kafka/consumer/USAGE.md
+  s_be721c394ac6e7::t_032b4247381ba2 72-73
+starter/starter-kafka/consumer/USAGE_CN.md
+  s_be721c394ac6e7::t_2e128f0cd44bc9 65-66
+starter/starter-kafka/consumer/config.go
+  s_be721c394ac6e7::t_943e3170a767e8 30-39
+starter/starter-kafka/consumer/driver_default_test.go
+  s_be721c394ac6e7::t_cddad8a10ebffa 1-40
+starter/starter-kafka/producer/USAGE.md
+  s_be721c394ac6e7::t_3109d7e3210857 72-73
+starter/starter-kafka/producer/USAGE_CN.md
+  s_be721c394ac6e7::t_7c77d2120a759c 64-65
+starter/starter-kafka/producer/config.go
+  s_be721c394ac6e7::t_bb1cc32fd626a7 36-45
+starter/starter-kafka/producer/driver_default_test.go
+  s_be721c394ac6e7::t_50523601fd4278 1-36
+starter/starter-mqtt/consumer/USAGE.md
+  s_be721c394ac6e7::t_114aed7bf95e06 78-79
+starter/starter-mqtt/consumer/USAGE_CN.md
+  s_be721c394ac6e7::t_dc6c38b78a5f5f 67-68
+starter/starter-mqtt/consumer/config.go
+  s_be721c394ac6e7::t_511514990544d3 28-37
+starter/starter-mqtt/consumer/driver_default_test.go
+  s_be721c394ac6e7::t_8a032b7c69858b 1-37
+starter/starter-mqtt/producer/USAGE.md
+  s_be721c394ac6e7::t_7e6cd266f91e34 70-71
+starter/starter-mqtt/producer/USAGE_CN.md
+  s_be721c394ac6e7::t_7c2312c902b14e 62-63
+starter/starter-mqtt/producer/config.go
+  s_be721c394ac6e7::t_8e7594bfede0f9 32-41
+starter/starter-mqtt/producer/driver_default_test.go
+  s_be721c394ac6e7::t_91a1a39eb8defa 1-35
+starter/starter-nats/consumer/USAGE.md
+  s_be721c394ac6e7::t_a82e5e4ef911de 65-66
+starter/starter-nats/consumer/USAGE_CN.md
+  s_be721c394ac6e7::t_0c755da7d5ac5a 57-58
+starter/starter-nats/consumer/config.go
+  s_be721c394ac6e7::t_eda52b8624b480 28-37
+starter/starter-nats/consumer/driver_default_test.go
+  s_be721c394ac6e7::t_846254a972f217 1-39
+starter/starter-nats/producer/USAGE.md
+  s_be721c394ac6e7::t_90697c5a64816b 62-63
+starter/starter-nats/producer/USAGE_CN.md
+  s_be721c394ac6e7::t_c70015a76bbf00 54-55
+starter/starter-nats/producer/config.go
+  s_be721c394ac6e7::t_e14ac4dd297457 36-45
+starter/starter-nats/producer/driver_default_test.go
+  s_be721c394ac6e7::t_12d71f7292c9b7 1-35
+starter/starter-pulsar/consumer/USAGE.md
+  s_be721c394ac6e7::t_29296e4ebccf95 66-67
+starter/starter-pulsar/consumer/USAGE_CN.md
+  s_be721c394ac6e7::t_08f0a4c8d40dee 57-58
+starter/starter-pulsar/consumer/config.go
+  s_be721c394ac6e7::t_a4bce5b3198d3a 27-36
+starter/starter-pulsar/consumer/driver_default_test.go
+  s_be721c394ac6e7::t_a02d8033f72f79 1-39
+starter/starter-pulsar/producer/USAGE.md
+  s_be721c394ac6e7::t_6939556343c01b 63-64
+starter/starter-pulsar/producer/USAGE_CN.md
+  s_be721c394ac6e7::t_b1764dad931c06 57-58
+starter/starter-pulsar/producer/config.go
+  s_be721c394ac6e7::t_e977bd8fd57ab7 35-44
+starter/starter-pulsar/producer/driver_default_test.go
+  s_be721c394ac6e7::t_e0772db73742dd 1-35
+starter/starter-rabbitmq/consumer/USAGE.md
+  s_be721c394ac6e7::t_3cb1f7cb0febac 67-68
+starter/starter-rabbitmq/consumer/USAGE_CN.md
+  s_be721c394ac6e7::t_41f0d38d8a76b1 58-59
+starter/starter-rabbitmq/consumer/config.go
+  s_be721c394ac6e7::t_0ff3cdebdd2b71 27-36
+starter/starter-rabbitmq/consumer/driver_default_test.go
+  s_be721c394ac6e7::t_eaaa679d19e955 1-37
+starter/starter-rabbitmq/producer/USAGE.md
+  s_be721c394ac6e7::t_f08532499ec24b 68-69
+starter/starter-rabbitmq/producer/USAGE_CN.md
+  s_be721c394ac6e7::t_2ebd66090029bf 58-59
+starter/starter-rabbitmq/producer/config.go
+  s_be721c394ac6e7::t_7b2e13fa173ba8 34-43
+starter/starter-rabbitmq/producer/driver_default_test.go
+  s_be721c394ac6e7::t_3cc9ae353101ed 1-35
+starter/starter-redigo/USAGE.md
+  s_be721c394ac6e7::t_dbeff47051007e 263-264,293-298
+starter/starter-redigo/USAGE_CN.md
+  s_be721c394ac6e7::t_c761cf7c241c30 250-251,277-280
+starter/starter-redigo/config.go
+  s_be721c394ac6e7::t_45a01b3d0636e5 35-42
+starter/starter-redigo/driver_default_test.go
+  s_be721c394ac6e7::t_5400e68f20d09c 1-35
+starter/starter-rocketmq/consumer/USAGE.md
+  s_be721c394ac6e7::t_665bfdaa74f39b 66-67
+starter/starter-rocketmq/consumer/USAGE_CN.md
+  s_be721c394ac6e7::t_b4a1a9676e9c24 60-61
+starter/starter-rocketmq/consumer/config.go
+  s_be721c394ac6e7::t_a13b3aac255b17 27-36
+starter/starter-rocketmq/consumer/driver_default_test.go
+  s_be721c394ac6e7::t_2efd65ae1671ba 1-39
+starter/starter-rocketmq/producer/USAGE.md
+  s_be721c394ac6e7::t_5099cd98bab609 62-63
+starter/starter-rocketmq/producer/USAGE_CN.md
+  s_be721c394ac6e7::t_9e6510c2c8aef4 56-57
+starter/starter-rocketmq/producer/config.go
+  s_be721c394ac6e7::t_0b0b3c633883ac 36-45
+starter/starter-rocketmq/producer/driver_default_test.go
+  s_be721c394ac6e7::t_e701e3cd3eabc6 1-35
+starter/starter-kafka/consumer/schema.json
+  s_be721c394ac6e7::t_b6d84de963a837 16-17
+starter/starter-kafka/producer/schema.json
+  s_be721c394ac6e7::t_15bfb29d861aae 22-23
+starter/starter-mqtt/consumer/schema.json
+  s_be721c394ac6e7::t_5833fb3e19bb77 31-32
+starter/starter-mqtt/producer/schema.json
+  s_be721c394ac6e7::t_2b1e3c3c76734b 31-32
+starter/starter-nats/consumer/schema.json
+  s_be721c394ac6e7::t_af6df8af656fe7 21-22
+starter/starter-nats/producer/schema.json
+  s_be721c394ac6e7::t_01b904a15fa1ff 21-22
+starter/starter-pulsar/consumer/schema.json
+  s_be721c394ac6e7::t_95c67b68deee9a 16-17
+starter/starter-pulsar/producer/schema.json
+  s_be721c394ac6e7::t_df29ab4e7cd708 22-23
+starter/starter-rabbitmq/consumer/schema.json
+  s_be721c394ac6e7::t_5a31657fd3c4cc 11-12
+starter/starter-rabbitmq/producer/schema.json
+  s_be721c394ac6e7::t_26b717c7f7a8ca 17-18
+starter/starter-redigo/schema.json
+  s_be721c394ac6e7::t_b76135d35b034d 32-33
+starter/starter-rocketmq/consumer/schema.json
+  s_be721c394ac6e7::t_f8c14c336d551b 16-17
+starter/starter-rocketmq/producer/schema.json
+  s_be721c394ac6e7::t_920e8ca1cc6f12 22-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612152207.149",
+  "base_commit_sha": "49eb7f49d0042abcd2090ea1086be262c7d9568b",
+  "prompts": {},
+  "sessions": {
+    "s_be721c394ac6e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7fd2db01-9a18-4c98-8d5e-94816a1e2c4b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
