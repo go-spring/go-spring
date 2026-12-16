@@ -1,0 +1,69 @@
+starter/DESIGN.md
+  s_be721c394ac6e7::t_b51557a9afdf51 357-371
+starter/starter-ants/driver.go
+  s_be721c394ac6e7::t_8ce21ff5dc8d52 93-97
+starter/starter-bigcache/driver.go
+  s_be721c394ac6e7::t_98e981989ed7f0 67-70
+starter/starter-cassandra/driver.go
+  s_be721c394ac6e7::t_9d80f082c6eb50 69-72
+starter/starter-elasticsearch/driver.go
+  s_be721c394ac6e7::t_21eac2a2fe8606 69-72
+starter/starter-http-client/driver.go
+  s_be721c394ac6e7::t_de55a0c3aa91c3 36-40
+starter/starter-kafka/consumer/driver.go
+  s_be721c394ac6e7::t_55ff26502335aa 44-45
+starter/starter-kafka/producer/driver.go
+  s_be721c394ac6e7::t_60d6a602a4c4a7 44
+starter/starter-mqtt/consumer/driver.go
+  s_be721c394ac6e7::t_1ad41fb9afb99c 49-51
+starter/starter-mqtt/producer/driver.go
+  s_be721c394ac6e7::t_ae0c35f3317418 45-48
+starter/starter-nats/consumer/driver.go
+  s_be721c394ac6e7::t_386217cf448323 48
+starter/starter-nats/producer/driver.go
+  s_be721c394ac6e7::t_066d1366467739 49
+starter/starter-neo4j/driver.go
+  s_be721c394ac6e7::t_5676aad20d732b 74-77
+starter/starter-pulsar/consumer/driver.go
+  s_be721c394ac6e7::t_fb97023aa1a529 45-47
+starter/starter-pulsar/producer/driver.go
+  s_be721c394ac6e7::t_61de8f950b9576 45-47
+starter/starter-rabbitmq/consumer/driver.go
+  s_be721c394ac6e7::t_cceca4f4688f08 44-45
+starter/starter-rabbitmq/producer/driver.go
+  s_be721c394ac6e7::t_11311ce993caa9 44-45
+starter/starter-redigo/driver.go
+  s_be721c394ac6e7::t_038cdbe3cbf1dc 78-81
+starter/starter-rocketmq/consumer/driver.go
+  s_be721c394ac6e7::t_9a03ca952a4cb6 55
+starter/starter-rocketmq/producer/driver.go
+  s_be721c394ac6e7::t_0ba1b8c30de0cc 63
+starter/starter-s3/driver.go
+  s_be721c394ac6e7::t_ce3823784fc588 67-70
+starter/starter-tdengine/driver.go
+  s_be721c394ac6e7::t_81cb79a72e4996 68-71
+CODING_STYLE.md
+  s_be721c394ac6e7::t_29fad1a9744c87 44
+scripts/check-all.sh
+  s_be721c394ac6e7::t_264704a06e603e 38
+scripts/check-driver-name.sh
+  s_be721c394ac6e7::t_d9d741c96725b1 1-84
+starter/DESIGN_CN.md
+  s_be721c394ac6e7::t_ada33256cfca5b 244-252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612142132.135",
+  "base_commit_sha": "5c858e0c6d6bbd4c2ddf0a443cfd79d9a086c721",
+  "prompts": {},
+  "sessions": {
+    "s_be721c394ac6e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7fd2db01-9a18-4c98-8d5e-94816a1e2c4b",
+        "model": "glm-5.4"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
