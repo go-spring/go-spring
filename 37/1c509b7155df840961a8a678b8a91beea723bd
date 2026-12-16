@@ -1,0 +1,21 @@
+stdlib/flatten/store.go
+  s_be721c394ac6e7::t_7f0517c88e5103 478-515
+stdlib/flatten/store_test.go
+  s_be721c394ac6e7::t_d8a00e6ee5cf69 783-853
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612152207.149",
+  "base_commit_sha": "371c509b7155df840961a8a678b8a91beea723bd",
+  "prompts": {},
+  "sessions": {
+    "s_be721c394ac6e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7fd2db01-9a18-4c98-8d5e-94816a1e2c4b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
