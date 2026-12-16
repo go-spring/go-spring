@@ -1,0 +1,119 @@
+CODING_STYLE.md
+  s_be721c394ac6e7::t_f9e11ef204056e 24
+starter/DESIGN.md
+  s_be721c394ac6e7::t_a14d323772e25e 287-288
+starter/DESIGN_CN.md
+  s_be721c394ac6e7::t_d57ffb9b6b02c2 199
+starter/experimental/starter-asynq/USAGE.md
+  s_be721c394ac6e7::t_4256f567a4fdfb 246-247
+starter/experimental/starter-asynq/USAGE_CN.md
+  s_be721c394ac6e7::t_78c487f61f42d1 237-238
+starter/experimental/starter-asynq/config.go
+  s_be721c394ac6e7::t_740e948c2a174d 30-37
+starter/experimental/starter-asynq/driver_default_test.go
+  s_be721c394ac6e7::t_a8b8d02beca861 1-36
+starter/experimental/starter-asynq/schema.json
+  s_be721c394ac6e7::t_3bdf769ade1016 21-22
+starter/experimental/starter-asynq/starter.go
+  s_be721c394ac6e7::t_67ee44f50f046a 53-58
+starter/starter-ants/USAGE.md
+  s_be721c394ac6e7::t_62ce81c735f648 265-266
+starter/starter-ants/USAGE_CN.md
+  s_be721c394ac6e7::t_9652193d493d6b 251-252
+starter/starter-ants/config.go
+  s_be721c394ac6e7::t_ebc6f7c9bdccdc 32-39
+starter/starter-ants/driver_default_test.go
+  s_be721c394ac6e7::t_13173a942cf1cc 1-35
+starter/starter-ants/starter.go
+  s_be721c394ac6e7::t_22a209fb0fd6c3 57-62
+starter/starter-bigcache/USAGE.md
+  s_be721c394ac6e7::t_84f5a2770ddd9d 74-76,296-297,309-314
+starter/starter-bigcache/USAGE_CN.md
+  s_be721c394ac6e7::t_312877133a0585 281,285-289
+starter/starter-bigcache/config.go
+  s_be721c394ac6e7::t_26500ba9e0e587 33-40
+starter/starter-bigcache/driver_default_test.go
+  s_be721c394ac6e7::t_f67e5ae0fec04c 1-35
+starter/starter-bigcache/starter.go
+  s_be721c394ac6e7::t_e6ac9d97ea34d0 49-54
+starter/starter-elasticsearch/USAGE.md
+  s_be721c394ac6e7::t_7e795f632d38af 301-302
+starter/starter-elasticsearch/USAGE_CN.md
+  s_be721c394ac6e7::t_654a4798022a0d 289-290
+starter/starter-elasticsearch/config.go
+  s_be721c394ac6e7::t_b2bebe3fe1cfa5 33-40
+starter/starter-elasticsearch/driver_default_test.go
+  s_be721c394ac6e7::t_f62cd7597d56f5 1-36
+starter/starter-elasticsearch/starter.go
+  s_be721c394ac6e7::t_080e3f5d3401f8 58-63
+starter/starter-http-client/USAGE.md
+  s_be721c394ac6e7::t_869bd8bc8e5961 291-292
+starter/starter-http-client/USAGE_CN.md
+  s_be721c394ac6e7::t_bee4ac44b795b7 273-274
+starter/starter-http-client/config.go
+  s_be721c394ac6e7::t_b91c02ef8db2aa 40-47
+starter/starter-http-client/driver_default_test.go
+  s_be721c394ac6e7::t_59785116447d42 1-35
+starter/starter-http-client/starter.go
+  s_be721c394ac6e7::t_43edd16d4d1663 73-77,84
+starter/starter-neo4j/USAGE.md
+  s_be721c394ac6e7::t_fad0990ff4ce64 362-363
+starter/starter-neo4j/USAGE_CN.md
+  s_be721c394ac6e7::t_9812262fcd25b3 218,336
+starter/starter-neo4j/config.go
+  s_be721c394ac6e7::t_92f744f26cb410 35-42
+starter/starter-neo4j/starter.go
+  s_be721c394ac6e7::t_3d8e3c74de82e0 53-58
+starter/starter-s3/USAGE.md
+  s_be721c394ac6e7::t_a4ce937d7ffb5a 249-250
+starter/starter-s3/USAGE_CN.md
+  s_be721c394ac6e7::t_3adb1f80bdb5a2 230-231
+starter/starter-s3/config.go
+  s_be721c394ac6e7::t_23ad79da1bc680 34-41
+starter/starter-s3/driver_default_test.go
+  s_be721c394ac6e7::t_24f780adf5b21c 1-40
+starter/starter-s3/schema.json
+  s_be721c394ac6e7::t_69bd37e17629d7 22-23
+starter/starter-s3/starter.go
+  s_be721c394ac6e7::t_4b98e34339a42d 53-58
+starter/starter-tdengine/USAGE.md
+  s_be721c394ac6e7::t_656923ce9ddcbf 293-294
+starter/starter-tdengine/USAGE_CN.md
+  s_be721c394ac6e7::t_b65b7438759453 187,268
+starter/starter-tdengine/config.go
+  s_be721c394ac6e7::t_310aeeefec553a 32-39
+starter/starter-tdengine/driver_default_test.go
+  s_be721c394ac6e7::t_adc1f553086636 1-36
+starter/starter-tdengine/starter.go
+  s_be721c394ac6e7::t_be2b26f722bc9e 55-60
+starter/starter-ants/schema.json
+  s_be721c394ac6e7::t_2a809de9582c3b 11-12
+starter/starter-bigcache/schema.json
+  s_be721c394ac6e7::t_619938058af1c4 11-12
+starter/starter-elasticsearch/schema.json
+  s_be721c394ac6e7::t_d283371be75251 49-50
+starter/starter-http-client/schema.json
+  s_be721c394ac6e7::t_2c9b5d68d22832 16-17
+starter/starter-neo4j/driver_default_test.go
+  s_be721c394ac6e7::t_57c1255de4cb69 1-36
+starter/starter-neo4j/schema.json
+  s_be721c394ac6e7::t_fc2d74b987ceac 17-18
+starter/starter-tdengine/schema.json
+  s_be721c394ac6e7::t_6e5fa083fb098d 12-13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612152207.149",
+  "base_commit_sha": "5e670b24858f1aed4bb78bca0fa4a58468b751ed",
+  "prompts": {},
+  "sessions": {
+    "s_be721c394ac6e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7fd2db01-9a18-4c98-8d5e-94816a1e2c4b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
