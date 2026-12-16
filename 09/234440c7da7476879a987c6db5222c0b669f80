@@ -1,0 +1,37 @@
+starter/DESIGN.md
+  s_be721c394ac6e7::t_49aa125b766107 629-632
+starter/DESIGN_CN.md
+  s_be721c394ac6e7::t_785595822a1963 418-420
+starter/experimental/starter-asynq/USAGE.md
+  s_be721c394ac6e7::t_e7080a53810477 310
+starter/experimental/starter-asynq/USAGE_CN.md
+  s_be721c394ac6e7::t_46f69f8b7813ae 300
+starter/starter-http-client/USAGE.md
+  s_be721c394ac6e7::t_76f7e42b4dd50d 272
+starter/starter-http-client/USAGE_CN.md
+  s_be721c394ac6e7::t_0769db46c4339f 255
+starter/starter-neo4j/USAGE.md
+  s_be721c394ac6e7::t_6c1f5977ce2509 228-229
+starter/starter-neo4j/USAGE_CN.md
+  s_be721c394ac6e7::t_967a5a7cacf78a 219-220
+starter/starter-tdengine/USAGE.md
+  s_be721c394ac6e7::t_e00d731aedc68e 203-205
+starter/starter-tdengine/USAGE_CN.md
+  s_be721c394ac6e7::t_45e290dd98b27a 188-189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612152207.149",
+  "base_commit_sha": "09234440c7da7476879a987c6db5222c0b669f80",
+  "prompts": {},
+  "sessions": {
+    "s_be721c394ac6e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7fd2db01-9a18-4c98-8d5e-94816a1e2c4b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
