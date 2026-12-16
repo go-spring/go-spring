@@ -1,0 +1,35 @@
+CODING_STYLE.md
+  s_be721c394ac6e7::t_62aedd734a223b 23-24
+starter/DESIGN.md
+  s_be721c394ac6e7::t_297ab9d9e631d9 286-301,308-316,757-760
+starter/DESIGN_CN.md
+  s_be721c394ac6e7::t_9415a233a62091 199-207,211-215,509
+starter/starter-cassandra/USAGE.md
+  s_be721c394ac6e7::t_defdd1447b5659 148-153,261-270,284-285
+starter/starter-cassandra/USAGE_CN.md
+  s_be721c394ac6e7::t_f0b7b286ae5f2a 144-147,239-246,260-261
+starter/starter-cassandra/config.go
+  s_be721c394ac6e7::t_686b1acc60cd94 33-40
+starter/starter-cassandra/starter.go
+  s_be721c394ac6e7::t_c11aabbb9b1a51 48-49,54-57,61-64,68-69,121,161
+starter/starter-cassandra/starter_test.go
+  s_be721c394ac6e7::t_0d8dd8239d92cd 28-29,31-32,34,59-79
+starter/starter-cassandra/schema.json
+  s_be721c394ac6e7::t_2a92fb5d62b390 27-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612152207.149",
+  "base_commit_sha": "1ab8ce328118fcf60311066f897417df9d3099ba",
+  "prompts": {},
+  "sessions": {
+    "s_be721c394ac6e7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7fd2db01-9a18-4c98-8d5e-94816a1e2c4b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
