@@ -1,0 +1,101 @@
+cloud/actuator/refresh/handler.go
+  s_7d2cfc0e635947::t_88b0a71e36e575 1-89
+cloud/actuator/refresh/handler_test.go
+  s_7d2cfc0e635947::t_0ed41ff85a5542 1-147
+cloud/actuator/refresh/refresh.go
+  s_7d2cfc0e635947::t_ad8ff9ffad4e34 1-253
+cloud/actuator/refresh/refresh_test.go
+  s_7d2cfc0e635947::t_f6c10c4934bfe8 1-189
+cloud/governance/controlplane/admission/starter.go
+  s_7d2cfc0e635947::t_0702027e84da0e 20,42-54
+cloud/governance/controlplane/circuitbreaker/starter.go
+  s_7d2cfc0e635947::t_515dfa64dc43e3 20,43-55
+cloud/governance/controlplane/fault/starter.go
+  s_7d2cfc0e635947::t_c165fb7a31597b 20,64-76
+cloud/governance/controlplane/loadbalance/starter.go
+  s_7d2cfc0e635947::t_621697d811e9d8 20,43-55
+cloud/governance/controlplane/ratelimit/starter.go
+  s_7d2cfc0e635947::t_a224d9ce43d460 20,43-55
+cloud/governance/controlplane/timeoutretry/starter.go
+  s_7d2cfc0e635947::t_0163c1390d8fd4 20,50-62
+starter/starter-actuator/README.md
+  s_7d2cfc0e635947::t_9d091a21597794 111
+starter/starter-actuator/README_CN.md
+  s_7d2cfc0e635947::t_8ac76a68ca2cd5 100
+starter/starter-actuator/USAGE.md
+  s_7d2cfc0e635947::t_253b0c9c804ec3 193
+starter/starter-actuator/USAGE_CN.md
+  s_7d2cfc0e635947::t_eb119ee18b96bd 187
+starter/starter-actuator/example/main.go
+  s_7d2cfc0e635947::t_93809776db7999 34,65-78,160-164
+starter/starter-actuator/starter.go
+  s_7d2cfc0e635947::t_f7cc30941138d0 23,56-67
+starter/starter-config-apollo/starter.go
+  s_7d2cfc0e635947::t_95b980e09a96d1 34,48-50,84,91,95-98,230,233-234,245,256,278-281,326,344,348-351,360,363
+starter/starter-config-apollo/starter_test.go
+  s_7d2cfc0e635947::t_bbbc5f5b5c6bb8 30,249,253-286
+starter/starter-config-consul/starter.go
+  s_7d2cfc0e635947::t_80d6a1ca077dab 33,37,46-48,74-77,92-94,203,206,208,211,224,240
+starter/starter-config-consul/starter_test.go
+  s_7d2cfc0e635947::t_a40714669bbcf0 21,27,206,254-257,301-322
+starter/starter-config-consul/watch.go
+  s_7d2cfc0e635947::t_2ac43fcddc56e0 25,40-42,58,109,133,232,235
+starter/starter-config-etcd/starter.go
+  s_7d2cfc0e635947::t_f9b182c307c23e 33,37,47-49,81-84,115-117,225,228,230,233,245,258
+starter/starter-config-etcd/starter_test.go
+  s_7d2cfc0e635947::t_75a7b95cedadee 25,341-372
+starter/starter-config-etcd/watch.go
+  s_7d2cfc0e635947::t_c93a7fd3ba8a21 24,40-42,58,110,134,172,175
+starter/starter-config-file/configtree.go
+  s_597c71ed571995::t_b24a114f9cf218 26,42-45,54-56,66,70-71,73,77,82,84,87
+starter/starter-config-file/file.go
+  s_7d2cfc0e635947::t_975b769c494f0d 33,51-54,62-64,74,78-79,81,86,97-100
+starter/starter-config-file/file_test.go
+  s_7d2cfc0e635947::t_e704dad8c7ff36 24-25,131-187
+starter/starter-config-file/starter.go
+  s_7d2cfc0e635947::t_47f86ca260548a 20,22,42-47
+starter/starter-config-file/watch.go
+  s_7d2cfc0e635947::t_4f9956ffca941e 41,62-66,70-74,101,103-106,136-137,141-159,165,180,183-185
+starter/starter-config-k8s/starter.go
+  s_7d2cfc0e635947::t_66cfddd5d95759 40,44,56-58,77,85,89-92,150,198,202,217,227,236-238
+starter/starter-config-k8s/starter_test.go
+  s_7d2cfc0e635947::t_ca108035c6b28d 26,300-333
+starter/starter-config-k8s/watch.go
+  s_7d2cfc0e635947::t_8624dbd8877a20 82,93,96,146,149,152
+starter/starter-config-nacos/starter.go
+  s_7d2cfc0e635947::t_40da586e452bbe 35,39,48-50,82-85,112-114,245,248,250,253,266,276-278
+starter/starter-config-nacos/starter_test.go
+  s_7d2cfc0e635947::t_542521bb2e7690 21,27,314-334
+starter/starter-config-nacos/watch.go
+  s_7d2cfc0e635947::t_b5aac239b735eb 26,42-44,61,129,139,147,160,163,172,179
+starter/starter-config-vault/starter.go
+  s_7d2cfc0e635947::t_2ee486a9a19ea5 35,39,47-49,90-93,115-117,272,275,277,280,295,307-309
+starter/starter-config-vault/starter_test.go
+  s_7d2cfc0e635947::t_460c9e511c2595 34,428-451
+starter/starter-config-vault/watch.go
+  s_7d2cfc0e635947::t_fe86994927d884 27,42-44,65,135,169,219,222
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "6410419599226ac3fc7dd03b8edd8eca96f68ff1",
+  "prompts": {},
+  "sessions": {
+    "s_597c71ed571995": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab4bc436-57f3-4254-976b-1280dc20d920",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_7d2cfc0e635947": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "31359bb2-3701-49f4-bf6e-b173942de059",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
