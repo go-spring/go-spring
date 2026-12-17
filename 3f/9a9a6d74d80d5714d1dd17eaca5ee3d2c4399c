@@ -1,0 +1,27 @@
+starter/DESIGN.md
+  s_98bc9752e5422d::t_c0c433ffb66652 86-142
+starter/DESIGN_CN.md
+  s_98bc9752e5422d::t_099241eba2ab5d 58-99
+starter/starter-goframe/http/server.go
+  s_98bc9752e5422d::t_fffae1a0768afc 42
+starter/starter-goframe/tcp/server.go
+  s_98bc9752e5422d::t_8b460aec830099 43
+starter/starter-goframe/ws/server.go
+  s_98bc9752e5422d::t_2821aed3101cff 42
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "3f9a9a6d74d80d5714d1dd17eaca5ee3d2c4399c",
+  "prompts": {},
+  "sessions": {
+    "s_98bc9752e5422d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c1ec15c7-3974-4933-a2b7-a44f3fb921ad",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
