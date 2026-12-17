@@ -39,12 +39,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-actuator"
 	StarterGin "go-spring.org/starter-gin"
 	_ "go-spring.org/starter-otel"
-	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 )
@@ -52,19 +50,7 @@ import (
 const greetRoute = "/api/greet"
 
 func init() {
-	gs.Provide(func() StarterGin.RegisterFunc {
-		return func(_ string, s *StarterGin.Server) error {
-			// otelhttp.NewMiddleware fits gin's middleware signature, but the
-			// response writer it wraps never reaches c.Writer, so the status
-			// and size it records would not be the real ones. Wrapping the
-			// route handler instead hands otelhttp the writer gin actually
-			// writes through. WithRouteTag names the route on every span and
-			// metric: this otelhttp version does not read gin's route itself.
-			s.Engine().GET(greetRoute, gin.WrapH(otelhttp.NewHandler(
-				otelhttp.WithRouteTag(greetRoute, http.HandlerFunc(greet)), "GET "+greetRoute)))
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGin.Driver { return apiDriver{} }).Name("api")
 }
 
 // greet answers the request and returns the server span's context on the

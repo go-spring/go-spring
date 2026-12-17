@@ -63,6 +63,7 @@ only the fixed message prefixes `httpsvr` wraps them with — so that is what it
 spring.http.server.enabled=false
 
 spring.gin.api.addr=127.0.0.1:8035
+spring.gin.api.driver=api
 ```
 
 ## Manual Testing

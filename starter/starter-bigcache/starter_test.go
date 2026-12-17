@@ -40,7 +40,7 @@ func (d *recordingDriver) CreateClient(ctx context.Context, name string, c Confi
 // `bigcache:<name>` — both of them usable, and the bundled [DefaultDriver] as
 // the single Driver bean when the application provides none.
 func TestInstanceWiring(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.bigcache.hot.shards", "16")
 	}).RunTest(t, func(ts *struct {
 		Hot    *Cache       `autowire:"hot"`
@@ -75,7 +75,7 @@ func TestInstanceWiring(t *testing.T) {
 // ${driver} empty is ambiguous and fails — naming the candidates — until the
 // entry says which one to use.
 func TestOwnDriverMustBeNamed(t *testing.T) {
-	err := gs.Web(false).Configure(func(app gs.App) {
+	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.bigcache.hot.shards", "16")
 		app.Provide(func() Driver { return &recordingDriver{} }).Name("corp")
 	}).Validate()
@@ -92,7 +92,7 @@ func TestOwnDriverMustBeNamed(t *testing.T) {
 // is assembled through exactly that one.
 func TestNamedDriverSelection(t *testing.T) {
 	var plain, corp recordingDriver
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.bigcache.hot.shards", "16")
 		app.Property("spring.bigcache.hot.driver", "corp")
 		app.Provide(func() Driver { return &plain }).Name("plain")

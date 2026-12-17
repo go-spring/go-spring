@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-一个已配置的 goframe HTTP 服务端。starter 拥有 endpoint，应用的 `RegisterFunc`
+一个已配置的 goframe HTTP 服务端。starter 拥有 endpoint，应用的 `Driver`
 拥有路由与响应中间件。
 
 ## 展示内容
@@ -10,11 +10,13 @@
 **1. 一个条目对应一个服务端 bean。** `spring.goframe-http.api` 生成名为
 `goframe-http.api` 的 bean，并导出为 `gs.Server`。
 
-**2. RegisterFunc 是注入式 bean。** 构造函数接收处理器 bean，因此路由渲染注入的
+**2. Driver 是注入式 bean。** 构造函数接收处理器 bean，因此路由渲染注入的
 `Greeter`，而不是包级全局变量。
 
-**3. 响应包裹由应用决定。** `ghttp.MiddlewareHandlerResponse` 把类型化处理器的
-结果包成 `{code,message,data}`；显式 `WriteStatus` 则保留自己的状态码与响应体。
+**3. 响应包裹由应用决定。** `ghttp.MiddlewareHandlerResponse` 把规范控制器的
+结果包成 `{code,message,data}`。控制器用 `group.Bind` 绑定：goframe 按请求类型上的
+`g.Meta` 标签为每个 `(ctx, *Req) (*Res, error)` 方法路由——正是 `gf gen ctrl` 生成的形态。
+显式 `WriteStatus` 则保留自己的状态码与响应体。
 
 **4. 停机时排空请求并释放端口。** `check.sh` 还验证 SIGTERM 停机退出码为 0 且
 监听器已关闭。
@@ -24,6 +26,7 @@
 ```properties
 spring.http.server.enabled=false
 spring.goframe-http.api.addr=127.0.0.1:18080
+spring.goframe-http.api.driver=api
 spring.goframe-http.api.name=goframe-http-basic
 ```
 

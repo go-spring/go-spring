@@ -64,7 +64,10 @@ import (
 //
 // name is passed as an argument rather than carried on Config: Config stays a
 // pure projection of the entry's properties, and the instance name is the map
-// key, not a value in it.
+// key, not a value in it. name is OPAQUE to the driver: use it for logs, errors and labels, and
+// pass it down to what it builds — but never branch on it. Per-instance
+// differences belong in Config; picking another implementation belongs to
+// the entry's ${driver} key.
 //
 // Every instance under ${spring.bigcache} is built through the Driver bean its
 // ${driver} key selects, and per-instance differences are expressed through

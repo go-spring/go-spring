@@ -4,7 +4,7 @@
 
 一个 zrpc server 在服务期间把自己注册到 etcd key 下。etcd 注册是原生
 `RpcServerConf` 字段，因此写在 `conf/greet.yaml`，既不是 starter key，也不是
-`OptionsFunc`：
+`Driver`：
 
 ```yaml
 Etcd:

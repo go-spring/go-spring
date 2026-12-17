@@ -79,7 +79,7 @@ func objVersion(obj any) string {
 // The refresh itself runs on the application's own context; its outcome
 // (status, duration, error) is logged and metered centrally by
 // conf.Refresh.
-func (c *k8sCtrl) trigger(id string, obj any, event string) {
+func (c *k8sCtrl) trigger(id, source string, obj any, event string) {
 	ctx := log.RootFields(
 		log.String("trace_id", randutil.Hex(16)),
 		log.String("object", id),
@@ -90,9 +90,10 @@ func (c *k8sCtrl) trigger(id string, obj any, event string) {
 		c.onTrigger()
 		return
 	}
-	_ = conf.Refresh(ctx, func(ctx context.Context) error {
+	err := conf.Refresh(ctx, func(ctx context.Context) error {
 		return gs.RefreshProperties(ctx)
 	})
+	c.tracker.Triggered(source, err)
 }
 
 // watchSyncTimeout bounds how long Load waits for a new informer's initial
@@ -142,13 +143,13 @@ func (c *k8sCtrl) ensureWatch(ctx context.Context, client k8sClient, cs configSo
 		// every write to the object, so two refreshes from the same object are
 		// distinguishable. UpdateFunc stamps the new object's version.
 		AddFunc: func(obj any) {
-			c.trigger(id, obj, "added")
+			c.trigger(id, cs.display, obj, "added")
 		},
 		UpdateFunc: func(_, newObj any) {
-			c.trigger(id, newObj, "updated")
+			c.trigger(id, cs.display, newObj, "updated")
 		},
 		DeleteFunc: func(obj any) {
-			c.trigger(id, obj, "deleted")
+			c.trigger(id, cs.display, obj, "deleted")
 		},
 	}
 	if _, err := informer.AddEventHandler(handler); err != nil {

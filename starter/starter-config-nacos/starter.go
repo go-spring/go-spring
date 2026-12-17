@@ -32,9 +32,11 @@ import (
 
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
+	"go-spring.org/spring/gs"
 	StarterNacos "go-spring.org/starter-nacos"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
@@ -43,7 +45,9 @@ import (
 var starterTag = log.RegisterAppTag("config", "nacos")
 
 func init() {
-	conf.RegisterProvider("nacos", newNacosCtrl())
+	ctrl := newNacosCtrl()
+	conf.RegisterProvider("nacos", ctrl)
+	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configNacosRefreshReporter")
 }
 
 // nacosClient is the slice of the Nacos config client this starter consumes,
@@ -75,6 +79,10 @@ func newNacosCtrl() *nacosCtrl {
 	}
 }
 
+// Reports implements refresh.Reporter: the source rows recorded by Load and
+// updated by the change listener.
+func (c *nacosCtrl) Reports() []refresh.Report { return c.watch.tracker.Reports() }
+
 // Close closes every client — which stops its listeners and polling.
 func (c *nacosCtrl) Close() {
 	c.watch.Close()
@@ -101,6 +109,9 @@ type configSource struct {
 	timeoutMs uint64
 	retryMs   int
 	format    string
+	// display is the redacted source string identifying the row in the
+	// refresh report; set by Load.
+	display string
 }
 
 // redactSource masks the password query parameter of a source string so
@@ -231,12 +242,15 @@ func (c *nacosCtrl) clientFor(ctx context.Context, cs configSource) (nacosClient
 // from Nacos, parses it according to the declared format, and installs a
 // change listener that triggers an application property refresh.
 func (c *nacosCtrl) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
+	display := redactSource(source)
 	cs, err := parseSource(source)
 	if err != nil {
+		c.watch.tracker.Record(display, "", err)
 		log.Error(ctx, starterTag, err, "parse nacos source failed",
-			log.String("source", redactSource(source)))
+			log.String("source", display))
 		return nil, err
 	}
+	cs.display = display
 
 	log.Debug(ctx, starterTag, "loading nacos config", func() []log.Field {
 		return []log.Field{
@@ -249,6 +263,7 @@ func (c *nacosCtrl) Load(ctx context.Context, optional bool, source string) (map
 
 	cli, err := c.clientFor(ctx, cs)
 	if err != nil {
+		c.watch.tracker.Record(display, "", err)
 		log.Error(ctx, starterTag, err, "create nacos client failed",
 			log.String("servers", strings.Join(cs.servers, ",")),
 			log.String("data_id", cs.dataID),
@@ -258,7 +273,9 @@ func (c *nacosCtrl) Load(ctx context.Context, optional bool, source string) (map
 	}
 
 	c.watch.registerWatch(cli, cs)
-	return loadFromClient(ctx, cli, cs, optional)
+	m, err := loadFromClient(ctx, cli, cs, optional)
+	c.watch.tracker.Record(display, refresh.MapVersion(m), err)
+	return m, err
 }
 
 // loadFromClient reads the data id once, applies the optional/empty rules, and

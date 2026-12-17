@@ -184,6 +184,7 @@ curl -i :9370/healthz           # 200 {"status": "UP"}
 curl -i :9370/readyz            # 200 UP（带 components，见 §2.3）
 curl -i :9370/startupz          # 启动完成后 200
 curl -i :9370/info              # 构建/版本元数据
+curl -i :9370/refresh           # 动态刷新项的生效版本
 curl -i :9370/metrics           # starter-otel 贡献，同一端口
 ```
 

@@ -54,6 +54,7 @@ The histogram is created with the name and unit `otelhttp` uses (`http.server.re
 spring.http.server.enabled=false
 
 spring.hertz.api.addr=127.0.0.1:8055
+spring.hertz.api.driver=api
 
 spring.observability.enable=true
 spring.observability.service-name=hertz-observability-example

@@ -58,6 +58,7 @@ Retry must only be used on idempotent calls — the example's `Greet` is a read.
 spring.http.server.enabled=false
 
 spring.dubbo.server.retry.addr=127.0.0.1:20003
+spring.dubbo.server.retry.driver=api
 spring.dubbo.server.retry.protocol=tri
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 ```

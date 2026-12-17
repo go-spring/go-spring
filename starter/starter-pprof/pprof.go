@@ -17,6 +17,8 @@
 package StarterPProf
 
 import (
+	"context"
+	"net"
 	"net/http"
 	"net/http/pprof"
 
@@ -59,10 +61,32 @@ func (c Config) Validate() error {
 	return nil
 }
 
-// SimplePProfServer is a simple HTTP server that exposes pprof endpoints.
+// SimplePProfServer is a plain net/http server that exposes the pprof
+// endpoints. It owns its listener the way every server bean does: bound before
+// the readiness signal, served after it, drained by Stop.
 type SimplePProfServer struct {
-	*gs.SimpleHttpServer
+	svr *http.Server
 }
+
+var _ gs.Server = (*SimplePProfServer)(nil)
+
+// Run binds the listener immediately and starts serving after Go-Spring
+// signals readiness.
+func (s *SimplePProfServer) Run(ctx context.Context, sig gs.ReadySignal) error {
+	ln, err := net.Listen("tcp", s.svr.Addr)
+	if err != nil {
+		return errutil.Explain(err, "pprof: listen on %s", s.svr.Addr)
+	}
+	<-sig.TriggerAndWait()
+	log.Info(ctx, log.TagAppDef, "pprof server listening", log.String("addr", s.svr.Addr))
+	if err := s.svr.Serve(ln); err != nil && !errutil.IsServerClosed(err) {
+		return errutil.Explain(err, "pprof: serve on %s", s.svr.Addr)
+	}
+	return nil
+}
+
+// Stop gracefully shuts the server down; the context bounds the drain.
+func (s *SimplePProfServer) Stop(ctx context.Context) error { return s.svr.Shutdown(ctx) }
 
 // NewSimplePProfServer creates a new SimplePProfServer from the config. It
 // registers the standard pprof handlers, wraps them with the configured
@@ -84,8 +108,5 @@ func NewSimplePProfServer(ctx *gs.ContextProvider, c Config) *SimplePProfServer 
 			log.String("addr", c.Address))
 	}
 
-	cfg := gs.SimpleHttpServerConfig{Address: c.Address}
-	return &SimplePProfServer{
-		SimpleHttpServer: gs.NewSimpleHttpServer(&gs.HttpServeMux{Handler: guard.Wrap(mux)}, cfg),
-	}
+	return &SimplePProfServer{svr: &http.Server{Addr: c.Address, Handler: guard.Wrap(mux)}}
 }

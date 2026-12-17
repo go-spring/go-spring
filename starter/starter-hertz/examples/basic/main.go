@@ -15,12 +15,11 @@
  */
 
 // Command example is starter-hertz's simplest example: one configured
-// instance, one RegisterFunc bean, two routes. The app self-asserts the
+// instance, one Driver bean, two routes. The app self-asserts the
 // routes and exits non-zero on failure.
 package main
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -30,26 +29,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cloudwego/hertz/pkg/app"
 	"go-spring.org/spring/gs"
 	StarterHertz "go-spring.org/starter-hertz"
 )
 
 func init() {
-	// One RegisterFunc bean mounts the example's two routes on the engine the
+	// One Driver bean mounts the example's two routes on the engine the
 	// starter built. The starter mounts nothing itself.
-	gs.Provide(func() StarterHertz.RegisterFunc {
-		return func(_ string, s *StarterHertz.Server) error {
-			h := s.Hertz()
-			h.GET("/ping", func(_ context.Context, c *app.RequestContext) {
-				c.String(http.StatusOK, "pong")
-			})
-			h.GET("/echo/:name", func(_ context.Context, c *app.RequestContext) {
-				c.JSON(http.StatusOK, map[string]string{"message": "Hello, " + c.Param("name")})
-			})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterHertz.Driver { return apiDriver{} }).Name("api")
 }
 
 func main() {

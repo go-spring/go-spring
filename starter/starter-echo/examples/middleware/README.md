@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-One instance whose `RegisterFunc` mounts a middleware chain the application wrote itself:
+One instance whose `Driver` mounts a middleware chain the application wrote itself:
 recovery, request ID, access log and CORS. The starter ships no middleware — recovery
 included — so every cross-cutting behavior is the application's job, and this example is
 what that job looks like on Echo.
@@ -10,7 +10,7 @@ what that job looks like on Echo.
 ## Verification
 
 `check.sh` runs the example in-process: one server built from `spring.echo.api`, a
-`RegisterFunc` bean that mounts the chain and two routes, and a client that walks them. The
+`Driver` bean that mounts the chain and two routes, and a client that walks them. The
 assertions cover a generated and an echoed request ID, a 500 JSON answer to a panicking
 handler with the process still serving afterwards, a CORS preflight answered by the policy,
 and the access log; the script then confirms the listener was released.
@@ -38,9 +38,10 @@ and the access log; the script then confirms the listener was released.
 spring.http.server.enabled=false
 
 spring.echo.api.addr=127.0.0.1:8022
+spring.echo.api.driver=api
 ```
 
-There is no middleware key: the chain is code, mounted by the `RegisterFunc` bean.
+There is no middleware key: the chain is code, mounted by the `Driver` bean.
 
 ## Manual Testing
 

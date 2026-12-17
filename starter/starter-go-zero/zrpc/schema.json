@@ -1,18 +1,24 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "additionalProperties": false,
   "properties": {
     "addr": {
-      "description": "gRPC listen address. Required.",
+      "description": "Addr is the listen address passed to RpcServerConf.ListenOn.",
       "minLength": 1,
       "type": "string"
     },
-    "name": {
-      "description": "Overrides the native RpcServerConf.Name. Empty uses the config file's name; when neither is set the starter uses \"go-zero\".",
+    "config-file": {
+      "default": "",
+      "description": "ConfigFile names a native go-zero configuration file (.yaml, .yml, .json, .json5 or .toml). It is loaded with go-zero's own conf.Load, so the file gets go-zero's documented defaults and the same key names the framework documents. Addr still owns the endpoint: the file's ListenOn is replaced by Addr. The file is the one path for RpcServerConf. There is no second, code-level mirror of its fields; TLS and other grpc.ServerOptions are native code the [Driver] hands to [NewServer].",
       "type": "string"
     },
-    "config-file": {
-      "description": "Native go-zero configuration file (.yaml, .yml, .json, .json5 or .toml) loaded with go-zero's own conf.Load. It owns every RpcServerConf field (etcd, health, timeouts, auth, middlewares, telemetry); addr replaces the file's ListenOn.",
+    "driver": {
+      "default": "",
+      "description": "Driver names the [Driver] bean that assembles the server, selected by bean name. There is one server per process, so the key is family-level; empty means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own. Naming a bean that does not exist fails construction.",
+      "type": "string"
+    },
+    "name": {
+      "default": "",
+      "description": "Name overrides the native RpcServerConf.Name. Empty leaves the file's name in place; when neither is set the starter uses \"go-zero\".",
       "type": "string"
     }
   },

@@ -15,7 +15,7 @@
  */
 
 // Command examples/stream serves three server-sent events through the standard
-// http.Flusher. Streaming needs no starter feature: the RegisterFunc owns the
+// http.Flusher. Streaming needs no starter feature: the Driver owns the
 // route, and go-zero's native timeout handler already bypasses requests with
 // Accept: text/event-stream, so the configured Timeout does not cut the stream.
 //
@@ -35,7 +35,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zeromicro/go-zero/rest"
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
@@ -43,12 +42,7 @@ import (
 const addr = "127.0.0.1:8888"
 
 func init() {
-	gs.Provide(func() StarterGoZeroREST.RegisterFunc {
-		return func(_ string, s *rest.Server) error {
-			s.AddRoute(rest.Route{Method: http.MethodGet, Path: "/events", Handler: events})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGoZeroREST.Driver { return apiDriver{} }).Name("api")
 }
 
 // events writes three SSE events, flushing after each.

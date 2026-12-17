@@ -20,7 +20,7 @@
 //   - conf/api.yaml is go-zero's own RestConf: timeouts, MaxBytes, middleware
 //     switches and the rest of the native fields. The starter mirrors none of
 //     them as Go-Spring keys.
-//   - OptionsFunc is not a second config path; it contributes rest.RunOption
+//   - Driver is not a second config path; it contributes rest.RunOption
 //     values that go-zero expresses in code, such as a custom 404 handler.
 //
 // The app self-asserts both paths and exits non-zero on failure.
@@ -37,7 +37,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zeromicro/go-zero/rest"
 	"github.com/zeromicro/go-zero/rest/httpx"
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
@@ -48,25 +47,8 @@ const addr = "127.0.0.1:8888"
 func init() {
 	// The native config file owns RestConf. RunOptions have no config-file
 	// form, so the application contributes them here.
-	gs.Provide(func() StarterGoZeroREST.OptionsFunc {
-		return func(StarterGoZeroREST.Config) ([]rest.RunOption, error) {
-			return []rest.RunOption{
-				rest.WithNotFoundHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-					w.Header().Set("Content-Type", "text/plain")
-					w.WriteHeader(http.StatusNotFound)
-					_, _ = io.WriteString(w, "custom not found")
-				})),
-			}, nil
-		}
-	})
+	gs.Provide(func() StarterGoZeroREST.Driver { return apiDriver{} }).Name("api")
 
-	gs.Provide(func() StarterGoZeroREST.RegisterFunc {
-		return func(_ string, s *rest.Server) error {
-			s.AddRoute(rest.Route{Method: http.MethodGet, Path: "/ok", Handler: ok})
-			s.AddRoute(rest.Route{Method: http.MethodPost, Path: "/echo", Handler: echo})
-			return nil
-		}
-	})
 }
 
 func ok(w http.ResponseWriter, _ *http.Request) {
@@ -92,10 +74,10 @@ func main() {
 }
 
 func runTest() {
-	// The route mounted by the RegisterFunc.
+	// The route mounted by the Driver.
 	get("GET", "/ok", "", http.StatusOK)
 
-	// The custom 404 comes from OptionsFunc, not from a starter key.
+	// The custom 404 comes from Driver, not from a starter key.
 	body := get("GET", "/missing", "", http.StatusNotFound)
 	if !strings.Contains(body, "custom not found") {
 		fail("custom 404: got %q", body)

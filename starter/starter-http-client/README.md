@@ -116,9 +116,9 @@ and asserts all four outcomes end to end:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `spring.http-client.<name>.addr` | — | Direct `host:port`. May be combined with `service-name`, which then stays a pure governance label. |
-| `spring.http-client.<name>.service-name` | — | Logical name resolved through discovery; whenever set it is also the governance service label. |
-| `spring.http-client.<name>.discovery` | — | Registered discovery backend name. Required when `service-name` is set. There is no family-wide fallback. |
+| `spring.http-client.<name>.addr` | — | Direct `host:port`, dialed when `service-name` is empty. An entry that also sets `service-name` routes through discovery and ignores `addr` (the starter warns); mesh mode reverses it. |
+| `spring.http-client.<name>.service-name` | — | Logical name resolved through discovery — an addressing choice: whenever set (outside mesh mode) it routes the entry, and it is also the governance service label. |
+| `spring.http-client.<name>.discovery` | — | Registered discovery backend name. Required when `service-name` routes (i.e. outside mesh mode). There is no family-wide fallback. |
 | `spring.http-client.<name>.driver` | — | Names the Driver bean to assemble this entry through. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` (always registered) is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. Embed `DefaultDriver` to add auth/metrics around the assembled transport, or replace it entirely with your own `httpx.NewTransport` call. |
 | `spring.http-client.<name>.oauth2` | — | Names an `oauth2.TokenSource` bean (the registration id of a `spring.security.oauth2.client.registration.<id>` entry, exported under that name by `starter-oauth2-client`) whose token every call through this entry carries as a bearer credential; the token layer is the outermost one, so each retry of the transport beneath is a complete, authenticated request. Empty = no credential. |
 | `spring.http-client.<name>.tls.enabled` | `false` | Turns the entry's TLS surface on (see the `tls.*` block: cert-file/key-file/ca-file/server-name/insecure-skip-verify). |
@@ -126,15 +126,16 @@ and asserts all four outcomes end to end:
 Resilience, fault injection and endpoint selection have **no keys here**: they
 are per-service policy and live in the governance rules document (see
 cloud/governance/controlplane/source's USAGE). The governance service label is `http:<service-name>`
-whenever `service-name` is set (either addressing mode), `http:<addr>` only when
-no service-name exists. Per-request timeout comes from
+whenever `service-name` is set — the label follows the routing identity — and
+`http:<addr>` for an addr-only entry. Per-request timeout comes from
 `spring.governance.client.resilience.timeout`; the load-balancing strategy and outlier
 suspension come from `balancer` / `request-failures` / `suspend-for` on
 the rule matching that label.
 
 The starter fails fast at wiring time: at least one of `addr` / `service-name`
-must be set, and `discovery` is mandatory when routing by service name alone
-(no `addr`) — both applied by `starter-http-client/httpx`.
+must be set (`config.go`), and `discovery` is mandatory when `service-name`
+routes — applied by `starter-http-client/httpx`, which is where mesh mode is
+consulted.
 
 ## Observability
 
@@ -170,10 +171,11 @@ tags, no case folding.
 * **No default singleton.** Unlike a one-off `http.Client`, every client this
   starter builds is a named instance under `spring.http-client.<name>`;
   adding another is a pure-config change.
-* **In direct-connect mode `Target` is a label, not a route.** When addressing is
-  pinned to `Addr`, the generated client's `Target` still becomes the governance
-  service label and shows up in logs, but it never affects routing — `httpx` owns
-  addressing by rewriting the host.
+* **`Target` is a dispatch key, not a route.** A call's `Target` names the entry —
+  its `service-name` when set, else its `addr` (the routing identity) — and the
+  dispatch transport looks the assembled transport up by it; `httpx` owns where
+  the request physically goes (a discovered endpoint or the fixed addr), so the
+  `Target` never affects addressing beyond selecting the entry.
 * **A refresh reclaims resources.** The transport is an `io.Closer`; the
   starter's destroy releases the discovery watch and the resilience executor
   behind it, so an instance removed at refresh time leaves no goroutine behind.

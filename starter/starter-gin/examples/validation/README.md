@@ -2,7 +2,7 @@
 
 One instance whose handlers bind and validate requests with gin's own machinery. **The starter
 validates nothing**: binding (`c.ShouldBindJSON`, `c.ShouldBindQuery`) and the struct tags
-(`json`/`form`, `binding`) are the framework's, and they live in the `RegisterFunc`. A failed
+(`json`/`form`, `binding`) are the framework's, and they live in the `Driver`. A failed
 validation is answered with a 400 JSON body naming the offending field.
 
 ## Verification
@@ -48,6 +48,7 @@ wrote (`item`), read from the struct tag.
 spring.http.server.enabled=false
 
 spring.gin.api.addr=127.0.0.1:8032
+spring.gin.api.driver=api
 ```
 
 ## Manual Testing

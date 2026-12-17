@@ -23,20 +23,23 @@ package discovery
 // resolve under whatever block prefix the entry binds to (the same embedding
 // security.TLSConfig uses across the starter families).
 //
-// The tags are deliberately plain — the family-wide default fallback
-// (${<family>.default.discovery}) cannot live here: its key carries the family
-// prefix, and tags are static strings. Each starter's wiring binds the resolved
-// name as a value argument instead, with the fallback in the tag:
+// The tags are deliberately plain: the key carries no family prefix, so the
+// block binds under whatever prefix the entry uses. Each starter resolves the
+// bound name against the discovery directory the runtime carries
+// (discovery.Manager.Get).
 //
-//	${<family>.instances.<name>.discovery:=${<family>.default.discovery:=none}}
-//
-// The starter then resolves that name against the discovery directory the
-// runtime carries (discovery.Manager.Get), so "none" — the sentinel that names
-// nothing — reads a nil backend.
-//
-// Resolution order: the entry's own ${discovery} wins; unset falls back to the
-// family default; both unset while service-name is set fails loud at assembly.
-// Naming a backend that does not exist also fails loud.
+// Precedence — ONE rule for every client family (Redis, MySQL, MongoDB,
+// http-client, ...): an entry carrying both a fixed address and a service name
+// routes by the service name. service-name is an addressing choice, not a
+// label — whenever it is set the entry resolves through in-process discovery
+// and must cite a backend that exists (both fail loud at assembly) — and the
+// configured fixed address is ignored, with a warning so a leftover is visible.
+// Mesh mode reverses it: the sidecar owns discovery and load balancing, so the
+// service name is ignored and the fixed address is dialed (see
+// [go-spring.org/cloud/governance.Runtime.UsesDiscovery], the one place a
+// starter asks). The governance label follows the routing identity —
+// <system>:<service-name> when set, else <system>:<addr> (capability/label.
+// ServiceLabel) — so a rule keeps matching the entry whichever arm serves it.
 //
 // A ${scheme} key is deliberately NOT here: http-client has no such key and
 // elasticsearch gives it a different meaning, so each family keeps its own.

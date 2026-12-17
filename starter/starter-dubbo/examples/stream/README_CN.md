@@ -1,6 +1,6 @@
 # starter-dubbo 流式示例
 
-Triple 的三种流式模式各一个 RPC：服务端流、客户端流、双向流。starter 不注册服务；`RegisterFunc` 注册生成的
+Triple 的三种流式模式各一个 RPC：服务端流、客户端流、双向流。starter 不注册服务；`Driver` 注册生成的
 handler，流式方法就是 `protoc-gen-go-triple` 生成的普通 `server.MethodInfo` 条目。
 
 [English](README.md) | [中文](README_CN.md)
@@ -43,6 +43,7 @@ handler，流式方法就是 `protoc-gen-go-triple` 生成的普通 `server.Meth
 spring.http.server.enabled=false
 
 spring.dubbo.server.stream.addr=127.0.0.1:20000
+spring.dubbo.server.stream.driver=api
 spring.dubbo.server.stream.protocol=tri
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 ```

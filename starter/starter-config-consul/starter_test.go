@@ -18,11 +18,13 @@ package StarterConfigConsul
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/hashicorp/consul/api"
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -201,7 +203,7 @@ func TestWatchLoopAdvancesIndex(t *testing.T) {
 		result(&api.KVPair{Value: []byte("a=1\n")}, 5, nil).
 		result(&api.KVPair{Value: []byte("a=2\n")}, 9, nil)
 
-	go watchLoop(context.Background(), fake, configSource{kvPath: "app.properties"}, false, 0)
+	go watchLoop(context.Background(), fake, configSource{kvPath: "app.properties"}, false, 0, refresh.NewTracker("config"))
 
 	deadline := time.Now().Add(5 * time.Second)
 	for fake.done() < 3 && time.Now().Before(deadline) {
@@ -249,7 +251,10 @@ func TestWatchLoopExitsOnCancelAndRetriesThroughFailures(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { watchLoop(ctx, fake, configSource{kvPath: "app.properties"}, false, 0); close(done) }()
+	go func() {
+		watchLoop(ctx, fake, configSource{kvPath: "app.properties"}, false, 0, refresh.NewTracker("config"))
+		close(done)
+	}()
 
 	deadline := time.Now().Add(5 * time.Second)
 	for fake.done() < 4 && time.Now().Before(deadline) {
@@ -292,4 +297,26 @@ func (c *consulCtrl) currentCtx() context.Context {
 	c.watch.mu.Lock()
 	defer c.watch.mu.Unlock()
 	return c.watch.ctx
+}
+
+// TestLoadRecordsRefreshReport pins the refresh-report wiring: Load records the
+// source (token redacted), the delivered version and a ready state.
+func TestLoadRecordsRefreshReport(t *testing.T) {
+	src := "127.0.0.1:8500/app.properties?token=tk"
+	fake := newFakeKV().result(&api.KVPair{Value: []byte("a=1\n")}, 1, nil)
+	c, err := newCtrlWithFake(src, fake)
+	assert.That(t, err).Nil()
+	defer c.Close()
+
+	m, err := c.Load(context.Background(), false, src)
+	assert.That(t, err).Nil()
+
+	reps := c.Reports()
+	assert.That(t, len(reps)).Equal(1)
+	r := reps[0]
+	assert.That(t, r.Item).Equal("config")
+	assert.That(t, r.Source).Equal(redactSource(src))
+	assert.That(t, strings.Contains(r.Source, "tk")).False()
+	assert.That(t, r.Version).Equal(refresh.MapVersion(m))
+	assert.That(t, r.State).Equal(refresh.StateReady)
 }

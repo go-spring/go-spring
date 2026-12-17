@@ -16,7 +16,7 @@
 
 // Command example mounts the application's own middleware chain on one gin
 // server. The starter ships no middleware — recovery included, because it
-// builds the engine with gin.New — so the RegisterFunc adds them: recovery,
+// builds the engine with gin.New — so the Driver adds them: recovery,
 // request ID and the access log on the engine, CORS on the /api group only.
 // The app self-asserts each middleware and exits non-zero on failure.
 package main
@@ -39,41 +39,13 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterGin.RegisterFunc {
-		return func(_ string, s *StarterGin.Server) error {
-			e := s.Engine()
-
-			// Engine-level middleware runs for every route, in this order.
-			// The access log is outermost ON PURPOSE. A panic unwinds the call
-			// stack, skipping every middleware's code after its Next() call,
-			// so a logger placed inside recovery never writes its line for a
-			// request that panicked. With recovery inside the logger, the
-			// panic is turned into a 500 response and the chain returns
-			// normally, and the log records that 500.
-			e.Use(accessLog(os.Stdout), recovery())
-
-			// Group-level middleware runs only for the group's routes: the
-			// CORS policy is scoped to /api, so a route mounted elsewhere
-			// would carry no CORS headers at all.
-			api := e.Group("/api", requestID(), cors())
-			api.GET("/greet", func(c *gin.Context) {
-				c.JSON(http.StatusOK, gin.H{"message": "Hi, " + c.Query("name")})
-			})
-			api.GET("/panic", func(c *gin.Context) {
-				panic("a handler failed")
-			})
-			// cors() answers the preflight itself; the route only exists so
-			// the OPTIONS request reaches the group's middleware chain.
-			api.OPTIONS("/*path", func(c *gin.Context) { c.Status(http.StatusNoContent) })
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGin.Driver { return apiDriver{} }).Name("api")
 }
 
 // recovery turns a panic in a later handler into a 500 JSON response instead
 // of letting it take the process down. It is the gin idiom: Next runs the
 // rest of the chain, and a recovered panic aborts it with the response. Place
-// it inside the access log (see the RegisterFunc) — the reverse order logs
+// it inside the access log (see the Driver) — the reverse order logs
 // nothing for a request that panicked.
 func recovery() gin.HandlerFunc {
 	return func(c *gin.Context) {

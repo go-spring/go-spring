@@ -120,15 +120,7 @@ func init() {
 		_, _ = fmt.Fprintf(w, `{"error":%q}`, err.Error())
 	}
 
-	gs.Provide(func() StarterGin.RegisterFunc {
-		return func(_ string, s *StarterGin.Server) error {
-			// Routers is the generator's output: one entry per IDL rpc, bound
-			// to the service above. newRequestContext is the only argument
-			// that knows about gin.
-			mountRouters(s.Engine(), greet.Routers(&greetService{}, newRequestContext))
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGin.Driver { return apiDriver{} }).Name("api")
 }
 
 func main() {

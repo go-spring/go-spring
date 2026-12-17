@@ -52,7 +52,12 @@ func init() {
 	// registered under the same name — and to attach the file:line of this
 	// registration to the bean for diagnostics.
 	gs.Module(gs.OnProperty("spring.tdengine"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.tdengine}", func(name string, c Config) error {
+		// `default-driver` is the one family-level key beside the entries: hidden
+		// from the binder through this Storage view, it reaches the entries as
+		// the `driver` tag's default. `${spring.tdengine:=}`: a baseline that sets it
+		// for every app must not fail the apps that have no entry at all.
+		p = flatten.WithoutMapKeys(p, "spring.tdengine", []string{"default-driver"})
+		return conf.BindEach(p, "${spring.tdengine:=}", func(name string, c Config) error {
 			// The wrapper bean owns the resilience executor, so the ctor applies it while
 			// building the client (with the injected governance beans) and Destroy tears
 			// it down. The Driver param (index 3) is selected by the entry's ${driver}

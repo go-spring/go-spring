@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
+//
 // Package StarterGoFrameHTTP registers goframe HTTP servers as Go-Spring
 // starter beans. Each ${spring.goframe-http.<name>} entry becomes one [Server]
 // bean exported as a gs.Server.
@@ -29,34 +29,41 @@
 // the goframe HTTP servers in the process: ghttp keeps its *ghttp.Server
 // instances in a named registry, so two entries sharing a name are the same
 // server. TLS and every other transport detail are native goframe code and
-// belong to the application's [RegisterFunc] (for example EnableHTTPS); the
+// belong to the application's [Driver] (for example EnableHTTPS); the
 // starter adds no parallel keys for them.
 //
 // The server bean is named "goframe-http.<name>". The family prefix is
 // deliberate: one process may run http, grpc, tcp and ws entries that share an
 // instance name, and the prefix keeps their beans distinct.
 //
-// # Registering routes
+// # Building the server
 //
-// The starter mounts no route and installs no middleware. The application must
-// provide a [RegisterFunc] bean, called once per entry with that entry's name;
-// a configured entry without one fails at startup instead of silently serving
-// nothing:
+// The starter mounts nothing. It registers the bundled [DefaultDriver] —
+// [NewServer] on [Config] — unconditionally, and the application provides a
+// [Driver] bean that builds on it and mounts its routes and middleware. The entry's
+// ${driver} key names the bean (empty = the single Driver bean in the
+// container; a family-level spring.goframe-http.default-driver sets it for every
+// entry):
 //
-//	gs.Provide(func() StarterGoFrameHTTP.RegisterFunc {
-//		return func(name string, s *StarterGoFrameHTTP.Server) error {
-//			s.HTTP().BindHandler("/", handler)
-//			return nil
+//	type apiDriver struct{ svc *Greeter }
+//
+//	func (d *apiDriver) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+//		s, err := DefaultDriver{}.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
 //		}
-//	})
+//		s.HTTP().BindHandler("/", handler)
+//		return s, nil
+//	}
 //
-// The entry's ${register-func} key selects the bean by explicit config (empty
-// = the single RegisterFunc bean in the container). One bean can serve every
-// entry when its function dispatches on the name it is handed.
+//	gs.Provide(func(svc *Greeter) Driver { return &apiDriver{svc} }).Name("api")
+//
+// A server with different routes is another Driver bean, never a branch on the
+// name a driver is handed — `scripts/check-driver-name.sh` rejects it.
 //
 // # Lifecycle
 //
-// An error from [RegisterFunc] is a construction error. Run starts the server
+// An error from the [Driver] is a construction error. Run starts the server
 // after the readiness signal; ghttp binds its listener there, not at
 // construction. Stop calls the native Shutdown, draining in-flight requests,
 // and Run then returns nil.
@@ -68,7 +75,7 @@
 //     are the same server. Give each entry a distinct name.
 //   - No policy is built in. Recovery, CORS, auth, health, tracing
 //     configuration and the response envelope belong to the application's
-//     RegisterFunc, which means them.
+//     Driver, which means them.
 //   - The response envelope is the application's. The starter wraps nothing;
-//     ghttp.MiddlewareHandlerResponse is a choice the RegisterFunc makes.
+//     ghttp.MiddlewareHandlerResponse is a choice the Driver makes.
 package StarterGoFrameHTTP

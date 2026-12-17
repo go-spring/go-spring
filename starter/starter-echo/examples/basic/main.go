@@ -15,7 +15,7 @@
  */
 
 // Command example is starter-echo's example: one configured instance whose
-// routes and middleware are mounted by a RegisterFunc bean. The app
+// routes and middleware are mounted by an application Driver bean. The app
 // self-asserts the routes and exits non-zero on failure.
 package main
 
@@ -29,30 +29,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/labstack/echo/v4"
 	"go-spring.org/spring/gs"
 	StarterEcho "go-spring.org/starter-echo"
 )
 
 func init() {
-	gs.Provide(func() StarterEcho.RegisterFunc {
-		return func(name string, s *StarterEcho.Server) error {
-			e := s.Echo()
-			e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
-				return func(c echo.Context) error {
-					c.Response().Header().Set("X-App", "go-spring")
-					return next(c)
-				}
-			})
-			e.GET("/echo/:name", func(c echo.Context) error {
-				return c.JSON(http.StatusOK, map[string]string{"message": "Hello, " + c.Param("name")})
-			})
-			e.GET("/greet", func(c echo.Context) error {
-				return c.JSON(http.StatusOK, map[string]string{"message": "Hi, " + c.QueryParam("name")})
-			})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterEcho.Driver { return apiDriver{} }).Name("api")
 }
 
 func main() {

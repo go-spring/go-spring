@@ -4,7 +4,7 @@
 
 ## 展示内容
 
-一个配置好的 kratos HTTP server。必填的 `RegisterFunc` 拿到活的 `Server`，通过 `s.HTTP()` 在原生 kratos Router 上挂路由。handler bean 由容器注入；缺少 query 参数时返回原生 kratos `errors.BadRequest`，由默认 error encoder 渲染。
+一个配置好的 kratos HTTP server。必填的 `Driver` 拿到活的 `Server`，通过 `s.HTTP()` 在原生 kratos Router 上挂路由。handler bean 由容器注入；缺少 query 参数时返回原生 kratos `errors.BadRequest`，由默认 error encoder 渲染。
 
 ## 配置
 
@@ -14,7 +14,7 @@ spring.http.server.enabled=false
 
 spring.kratos-http.api.addr=127.0.0.1:18201
 spring.kratos-http.api.name=kratos-http-basic
-spring.kratos-http.api.register-func=apiRegister
+spring.kratos-http.api.driver=api
 ```
 
 ## 手动验证

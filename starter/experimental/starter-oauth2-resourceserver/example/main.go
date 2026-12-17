@@ -25,7 +25,6 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"go-spring.org/cloud/security"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterHTTPServer "go-spring.org/starter-http-server"
@@ -51,20 +50,9 @@ func main() {
 	// Each entry is exported as the framework-neutral security.TokenValidator
 	// bean named after its config sub-key, so the application depends only on
 	// the seam and composes it with the security middleware kit.
-	gs.Provide(func(hmac, remote, oidc, opaque security.TokenValidator) *gs.HttpServeMux {
-		mux := http.NewServeMux()
-		for name, v := range map[string]security.TokenValidator{"hmac": hmac, "remote": remote, "oidc": oidc, "opaque": opaque} {
-			sub := http.NewServeMux()
-			// /<entry>/me echoes the authenticated subject — reaching it means
-			// the bearer token already verified in the Authenticate middleware.
-			sub.HandleFunc("/me", func(w http.ResponseWriter, r *http.Request) {
-				a, _ := security.FromContext(r.Context())
-				_, _ = fmt.Fprintf(w, "hello %s", a.Principal.Subject)
-			})
-			mux.Handle("/"+name+"/", http.StripPrefix("/"+name, StarterHTTPServer.Authenticate(v, true)(sub)))
-		}
-		return &gs.HttpServeMux{Handler: mux}
-	}, gs.IndexArg(0, gs.TagArg("hmac")), gs.IndexArg(1, gs.TagArg("remote")), gs.IndexArg(2, gs.TagArg("oidc")), gs.IndexArg(3, gs.TagArg("opaque")))
+	gs.Provide(newDriver,
+		gs.IndexArg(0, gs.TagArg("hmac")), gs.IndexArg(1, gs.TagArg("remote")), gs.IndexArg(2, gs.TagArg("oidc")), gs.IndexArg(3, gs.TagArg("opaque")),
+	).Name("api").As[StarterHTTPServer.Driver]()
 
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)

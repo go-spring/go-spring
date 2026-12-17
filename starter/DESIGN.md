@@ -83,45 +83,63 @@ lifecycle, its port behavior, and how the application consumes it.
 RPC (`grpc`, `kitex`, `thrift`, `dubbo`, ...) starters own a network listener
 and plug into the Go-Spring server lifecycle by exporting a `gs.Server` bean.
 
-Every web / RPC framework server uses the register-function seam (2026-12-12):
-`gin`, `echo`, `hertz`, `thrift`, `grpc-server`, `dubbo`, `kitex`,
-`go-zero/{rest,zrpc}`, `trpc`, `goframe/{grpc,http,tcp,ws}`,
-`kratos/{grpc,http,ws}` are multi-instance starters — one `gs.Server` bean per
-`spring.<family>.<name>` entry, except the single-instance RPC families noted
-below. The starter owns the server lifecycle (listen, ready-signal, graceful
-shutdown) and builds the native server from `Config`. The application supplies a
-`RegisterFunc` bean (`func(name string, s *Server) error`) that mounts its
-routes/services on the native object the starter hands it; the entry's
-`${register-func}` key names which bean an instance uses, and an empty key means
-the single RegisterFunc bean in the container. Without a RegisterFunc bean the
-starter creates no server: `gs.Module(gs.OnProperty("spring.<family>"), ...)` +
-`conf.BindEach` + `.Condition(gs.OnBean[RegisterFunc]())`. `dubbo`, `echo` and
-`gin` are the exception (2026-12-13): a configured server without a RegisterFunc
-bean fails at startup instead of being skipped, so their server beans carry no
-`Condition` and are named after the entry alone (`<name>`).
+Every server starter uses the Driver seam (2026-12-16, 17 framework families;
+2026-12-17 the stdlib `net/http` server joined them). The rules are the same
+for all of them, the table below is the only thing that differs per family:
 
-Where the framework has options that must be set when the server is *built*
-(gRPC/kitex/go-zero interceptors, kratos app options such as a registrar), a
-second seam, `OptionsFunc`, contributes them. It is injected as optional
-(`gs.TagArg("?")`): with no `OptionsFunc` bean the server is built without
-extra options, so the starter registers no default and `OnMissingBean` is not
-needed here. The two seams split cleanly: `RegisterFunc` mounts what can be
-configured on the live object, `OptionsFunc` contributes what only exists at
-construction.
+- **One seam.** The starter exports a `DefaultDriver` and registers it
+  unconditionally as `<family>.driver`, exactly as a client family does. The
+  application supplies a `Driver` bean — `CreateServer(ctx, name string, c
+  Config) (*Server, error)` — that owns the FULL assembly and returns the
+  server ready to serve. The entry's `${driver}` key names the bean (the
+  family-level `default-driver` selects it once), an empty key means the
+  single Driver bean in the container, and the server bean carries no
+  `Condition`. There is no second seam: the former `OptionsFunc` is work
+  inside the driver, and `RegisterFunc` is gone everywhere.
+- **Two shapes.** ADD: take the standard assembly (the family's ADD building
+  block in the table), then mount routes, middleware and engine tuning on the
+  live object. REPLACE: build the `Server` through the family's REPLACE
+  building block with your own native options, and own what the standard
+  assembly would have done, including the lifecycle contract (Run binds before
+  the ready signal, Stop drains).
+- **`name` is OPAQUE** to a server driver as it is to a client driver (§2.2):
+  a server with different routes is another Driver bean selected by
+  `${driver}`, never a branch on the name — `scripts/check-driver-name.sh`
+  covers `driver.go` in server starters and their examples too.
+- **One accepted asymmetry with clients.** A server's DefaultDriver has
+  nothing of the application in it, so an entry that resolves to it comes up
+  with no route — every path answers 404. Visible, not silent; it replaced the
+  2026-12-13 rule that a configured server without a RegisterFunc fails at
+  startup.
+- **No built-in default server.** `spring/gs` registers none (the former
+  `SimpleHttpServer` / `HttpServeMux` / `gs.Web(false)` are gone): a process
+  with no server entry opens no port. The sub-packages of a multi-protocol
+  framework share a module but nothing else — one flat key family per
+  protocol, each with its own component, Config and Driver.
 
-The `Driver` interface is reserved for **outbound** clients (§2.2): a
-pluggable, replaceable backend implementation the container holds and selects by
-name. Inbound keeps the function seam; outbound keeps the Driver.
+| Family | Keys | Instances | Server bean | Standard assembly (ADD) | REPLACE building block |
+| --- | --- | --- | --- | --- | --- |
+| `echo`, `gin` | `spring.<family>.<name>` | per entry | `<name>` | `DefaultDriver.CreateServer` → `Server.Echo()` / `.Engine()` | `NewServer(name, engine, *http.Server, tlsConf)` |
+| `hertz` | `spring.hertz.<name>` | per entry | `<name>` | `DefaultDriver.CreateServer` → `Server.Hertz()` | `NewServer(name, addr, *server.Hertz)` |
+| `http-server` | `spring.http.<name>` | per entry | `<name>` | `DefaultDriver.CreateServer` → `Server.ServeMux()`, middleware via `Server.SetHandler` | `NewServer(name, mux, *http.Server, tlsConf)` |
+| `thrift` | `spring.thrift.<name>` | per entry | `thrift.<name>` | `DefaultDriver.CreateServer` → `Server.SetProcessor` | none: the `TSimpleServer` is built in Run from Config |
+| `grpc-server` | `spring.grpc.<name>` | per entry | `grpc.<name>` | `DefaultDriver.CreateServer` → `Server.GRPC()` | `NewServer(name, addr, *grpc.Server)`; options from `Config.ServerOptions()` |
+| `dubbo` | `spring.dubbo.server.<name>` (instance: `spring.dubbo.global`) | per entry, one process-level instance | `<name>` | inject the `*Assembly` bean → `Assembly.NewServer(name, c)` → `Server.Native()` | the same `Assembly.NewServer(name, c, opts...)` — the one-method type over the private instance bundle; never `DefaultDriver{}` (its Assembly is nil) |
+| `goframe-{http,tcp,ws}` | `spring.goframe-<proto>.<name>` | per entry | `<family>.<name>` | `DefaultDriver.CreateServer` → `Server.HTTP()` / `.TCP()` / `.WS()` | none: the native object is configured from `Config` alone |
+| `goframe-grpc` | `spring.goframe-grpc.<name>` | per entry | `goframe-grpc.<name>` | `DefaultDriver.CreateServer` → `Server.GRPC()` | `NewServer(name, c, grpc.ServerOption...)`; base options from `Config.GrpcServerConfig()` |
+| `kratos-{http,grpc,ws}` | `spring.kratos-<proto>.<name>` | per entry | `kratos-<proto>.<name>` | `DefaultDriver.CreateServer` → `Server.HTTP()` / `.GRPC()` / `.WS()` | `NewServer(name, c, kratos.Option...)` — registrar, metadata, start/stop hooks |
+| `kitex` | `spring.kitex` | one per process | `kitex` | `DefaultDriver.CreateServer` → `Server.Server()` | `NewServer(c, server.Option...)`; base options from `Config.ServerOptions()` |
+| `go-zero/rest` | `spring.go-zero-rest` | one per process | `go-zero-rest` | `DefaultDriver{Shared}.CreateServer` → `Server.REST()`, `Server.Name()` | `NewServer(c, shared *service.ServiceConf, rest.RunOption...)` |
+| `go-zero/zrpc` | `spring.go-zero-zrpc` | one per process | `go-zero-zrpc` | `DefaultDriver{Shared}.CreateServer` — nothing registered | `NewServer(c, shared, register ServiceRegistrar, grpc.ServerOption...)`: the `*grpc.Server` exists only at Start, so services are registered through the callback |
+| `trpc` | `spring.trpc` | one per process | `trpc` | `DefaultDriver.CreateServer` → embedded `*server.Server` | `NewServer(c, server.Option...)` on the native `trpc_go.yaml` |
 
-The sub-packages of a multi-protocol framework share a module but nothing else:
-one flat key family per protocol (`spring.go-zero-rest.<name>`,
-`spring.go-zero-zrpc.<name>`, `spring.goframe-{grpc,http,tcp,ws}.<name>`,
-`spring.kratos-{grpc,http,ws}.<name>`), each declaring its own component,
-Config and RegisterFunc. The single-instance RPC families (`kitex`, `trpc`, `go-zero/{rest,zrpc}`) keep
-their flat single-instance prefix from the RPC single-instance contract and
-register directly with `gs.Provide(NewServer, ...).Condition(gs.OnProperty(...))`
-— no `gs.Module` wrapper and no `${register-func}` selector key (there is only
-one server in the process, so the single `RegisterFunc` bean injects by type).
+The single-instance families (`kitex`, `trpc`, `go-zero/{rest,zrpc}`) keep
+their flat prefix: a `gs.Module(gs.OnProperty("spring.<family>"))` binds the
+flat `Config` and provides the server with `gs.TagArg(c.Driver)`, so the
+`${driver}` key is family-level. `trpc` additionally gates the server on
+`spring.trpc.driver` — naming a driver is what makes the process a server, and
+a process that only calls contributes a `SetupFunc` instead (the two never
+both apply).
 
 **Division of labor & shared storage backends (2026-12-14).** Go-Spring owns
 process lifecycle (startup, readiness, graceful shutdown), DI wiring, and the
@@ -142,7 +160,7 @@ frameworks keep their native governance; never translate Go-Spring governance
 rules into framework-native rule formats (cross-ecosystem unification belongs to
 the platform layer, or a thin interceptor wired in app/baseline code).
 
-- **Each server binds its own port, and the port must be explicitly configured.** A server starter reads a distinct address from its own `Config` (e.g. `${spring.<family>.<name>}` → `addr`). No default value is set — the `addr` tag is written as `value:"${addr}"` with `expr:"$ != ''"`, so an entry that omits it fails at config bind. The module activates on family presence (`gs.OnProperty("spring.<family>")`) and each server bean is gated by `.Condition(gs.OnBean[RegisterFunc]())`. Two server starters in one process must not share a port; the application assigns non-conflicting addresses. Contributor starters (§2.3) deliberately do *not* open a port — they mount onto a server the app already runs. The pprof server is the exception and uses a unified default port `:9981`.
+- **Each server binds its own port, and the port must be explicitly configured.** A server starter reads a distinct address from its own `Config` (e.g. `${spring.<family>.<name>}` → `addr`). No default value is set — the `addr` tag is written as `value:"${addr}"` with `expr:"$ != ''"`, so an entry that omits it fails at config bind. The module activates on family presence (`gs.OnProperty("spring.<family>")`); the server bean's only gate is that the entry exists. Two server starters in one process must not share a port; the application assigns non-conflicting addresses. Contributor starters (§2.3) deliberately do *not* open a port — they mount onto a server the app already runs. The pprof server is the exception and uses a unified default port `:9981`.
 - **Listen early, serve on the ready signal.** `Run(ctx, sig)` binds the
   listener immediately so a port conflict fails startup, then blocks on
   `<-sig.TriggerAndWait()` before `Serve`. This guarantees the socket is bound
@@ -150,17 +168,17 @@ the platform layer, or a thin interceptor wired in app/baseline code).
   are wired.
 - **Graceful shutdown in `Stop()`.** HTTP servers call `Shutdown`; RPC servers
   call `GracefulStop`.
-- **The app owns routes, the starter owns the server.** The application supplies
-  a register function bean (`RouterRegister`, `ServiceRegister`,
-  `HandlerRegister`, ...); the starter creates and configures the engine and its
-  transport. Registration is the seam.
-- **The RegisterFunc bean is the on/off switch.** Server bean registration runs
-  under `gs.Module(gs.OnProperty("spring.<family>"))` + `conf.BindEach` and is
-  gated by `.Condition(gs.OnBean[RegisterFunc]())`: no RegisterFunc bean means no
-  server. `dubbo`, `echo`, `gin` and `hertz` are the exception (2026-12-13): a configured
-  server without one fails at startup. The port configuration no longer needs a
-  separate gate; the
-  addr's `expr:"$ != ''"` still fails at bind when an entry omits it.
+- **The app owns routes, the starter owns the standard assembly.** The
+  application supplies a `Driver` bean that builds on the starter's
+  `DefaultDriver` and mounts its routes and middleware; the starter contributes
+  the listener, timeouts, TLS and the lifecycle. The Driver is the seam, and
+  the only one — construction-time options are work inside it.
+- **A configured entry is a server.** There is no bean-presence gate: the
+  module activates on family presence (`gs.OnProperty("spring.<family>")`) and
+  every bound entry produces a `gs.Server` bean. An entry that names no driver
+  resolves to the bundled `DefaultDriver` and serves no route (visible, see
+  above); the addr's `expr:"$ != ''"` still fails at bind when an entry omits
+  it.
 - **A non-listener long-running unit is still a `gs.Server`.** A message consumer, a
   callback server, or a poller that runs for the life of the process registers as a
   `gs.Server` so its `Stop` runs on shutdown — never a `gs.Runner`, whose `Run` must
@@ -195,11 +213,13 @@ the platform layer, or a thin interceptor wired in app/baseline code).
   (`value:"${ping:=false}"` — a construction-time connectivity probe, off by
   default so an unready backend cannot block boot) and field `Health`
   (`value:"${health:=true}"` — the `health.Indicator` readiness probe, on by
-  default). Both are breaking key renames (no relaxed binding; an old key silently
-  stops working). Exclusions: `starter-mqtt` adds neither switch — its constructor awaits the
-  first connection (`connect-timeout` bounds it), so there is no optional probe to
-  toggle and no health indicator registered;
-  `asynq` / `outbox-gorm` add only health; `spring.<x>.server.health.enabled` is the
+  default). Off-by-default `ping` is where the strong/weak dependency rule
+  lands: strong dependencies explicitly set `ping=true` per instance so a
+  misconfiguration surfaces at boot; weak dependencies keep the default off so an
+  unready backend never blocks boot, and runtime health is answered by the
+  default-on `Health` probe. Both are breaking key renames (no relaxed binding; an old key silently
+  stops working). Exclusions: `asynq` / `xxljob` add only health, with no startup `ping`;
+  `spring.<x>.server.health.enabled` is the
   server's own liveness route and is untouched. Shape exceptions: `starter-gorm`
   puts `Ping` / `Health` in `PoolSettings` with each dialect's `Config` anonymously
   embedding it; `starter-gateway` uses a property condition.
@@ -283,16 +303,44 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
     instances is a configuration-center concern (import the same document
     everywhere), not a binding rule. This also removes the reserved-word
     problem for a different reason than the old two-bucket model: the family
-    level holds only user-chosen instance names, so any name stays legal.
+    level holds only user-chosen instance names, so any name stays legal. One
+    narrow exception, introduced on `starter-cassandra` and now on every client
+    family that has a Driver (2026-12-16): a family may declare **family-level
+    selection keys** beside the entries — currently just `default-driver`. The
+    starter hands `BindEach` a `flatten.WithoutMapKeys(p, prefix, keys)` view
+    so the key is never listed, and it reaches the entries as the `driver`
+    tag's default reference — the starter carries no code for it; bind
+    `${spring.<family>:=}` so a baseline that sets the key for every app does
+    not fail the apps with no entry. A capability-prefixed family shared by
+    several backends (`spring.messaging.publisher`, `spring.redis`) does NOT put
+    the key in the shared table — one backend's starter cannot know another
+    backend's keys to hide them — but on the implementation's own root,
+    isolated: `${spring.kafka.producer.default-driver}`,
+    `${spring.kafka.consumer.default-driver}`, `${spring.redigo.default-driver}`.
+    Nothing is reserved there and no view is needed: the tag reference alone
+    does it. A selection key is not a shared
+    *value* (that stays a config-center concern); it answers "which
+    implementation do the entries with no `driver` use", which a shared
+    document cannot answer because it does not know an app's entries. The cost
+    is one reserved name per key; it is accepted in exchange for an
+    organization being able to say "all our clients use our driver" in one
+    line (its baseline config) rather than on every entry. Do not grow this into
+    a bucket: a second family-level key needs the same justification.
   - **A `driver` key is a bean name, not an implementation selector.** It
     selects a `Driver` bean by name and is bound as an ordinary Config field
     (`${driver:=}` — required, default empty; there is no `?` form). The
     starter registers its bundled `DefaultDriver` bean unconditionally. Empty
     means the single `Driver` bean in the container, which holds only while
     the bundled default is the only one; with several, an empty key is an
-    ambiguity error naming the candidates — the starter never picks one. So an
-    application that contributes a `Driver` names that bean and sets `driver`
-    to it. It does not decide which starter claims the entry.
+    ambiguity error naming the candidates — the starter never picks one. Before
+    the empty rule, an empty key falls back to the family's `default-driver`
+    (previous bullet), so precedence is entry `driver` > `default-driver` >
+    single-bean rule, expressed as the entry tag's own default
+    (`${driver:=${spring.<family>.default-driver:=}}` — the inner `:=` keeps the
+    family key optional) so the binder resolves it and the starter carries no
+    selection code. So an application that contributes a `Driver` names that
+    bean and sets `driver` on the entries (or `default-driver` once). It does
+    not decide which starter claims the entry.
   - **Bean name carries an implementation qualifier when the returned type is a
     replaceable seam.** The criterion is "**will this type have more than one
     implementation**", not "how many does it have now".
@@ -354,6 +402,21 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   seam through which service discovery is injected (the driver builds the
   dialer). Optional capabilities go on *separate* interfaces (e.g. a cluster-capable
   driver's `ClusterDriver`) so existing custom drivers keep compiling.
+- **The name a Driver receives is opaque.** Every `Driver` constructor takes
+  `name string` — the config entry's map key (`spring.redis.<name>`) — as an
+  argument, never as a `Config.Name` field (Config stays a pure projection of
+  the entry's properties). A driver may use it for logs, errors and labels, and
+  pass it down unchanged to what it builds (`gopool.NewPool(name, …)`,
+  `NewCacheWithObserver(client, name, …)`); it must NOT branch on it — no
+  `name == …`, no `switch name`, no indexing another config tree by it. There
+  are exactly two outlets for a difference between instances: per-instance
+  differences go through `Config`, picking another implementation goes through
+  the entry's `${driver}` key. A `name` branch would be a third outlet that
+  hard-codes configuration into the driver and silently stops matching the
+  moment the entry is renamed; reading `spring.x.<name>.*` by name would make
+  the driver a second owner of what `conf.BindEach` already bound. The
+  contract is stated on every `Driver` interface and guarded by
+  `scripts/check-driver-name.sh` (2026-12-16).
 - **A Driver returns a concrete type, never an interface.** The signature is
   fixed, so a custom driver returns the same concrete type — it builds on
   `DefaultDriver`, changes what it needs on the result and returns it. Whatever
@@ -421,9 +484,11 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   to the one-emitter rule below; `scripts/check-observability.sh` carries it as a
   section of its own, so it neither fails every family's check nor drifts back
   onto the chain unnoticed.
-- **Startup connection check.** Where the client library allows it, the
-  constructor performs a bounded probe (e.g. Redis `PING` with `DialTimeout`) so
-  a misconfiguration surfaces at boot, not on first request.
+- **Startup connection check is opt-in (`ping`).** Where the client library
+  allows it, a single probe is bounded by a timeout (e.g. Redis `PING` with
+  `DialTimeout`); whether it runs at construction is enabled explicitly per
+  instance with `ping=true`, off by default so an unready backend cannot block
+  boot.
 - **Every instance has a `Destroy`.** Each bean registers a destructor that
   `Close()`s the connection and stops any background goroutine or discovery
   watch behind it. Missing destroy hooks were a known gap and are now required.
@@ -583,8 +648,10 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   bundled default is the only one. Once the application contributes another
   `Driver` bean, an empty key is an ambiguity error naming the candidates: the
   container never picks on the user's behalf, so that application names its bean
-  (`gs.Provide(...).Name("corp")`) and sets `driver=corp` on every instance built
-  through it. A configured bean name that resolves to nothing fails startup.
+  (`gs.Provide(...).Name("corp")`) and selects it with config —
+  `spring.<component>.default-driver=corp` once (§2.2), or `driver=corp` on the
+  instances built through it. A configured bean name that resolves to nothing
+  fails startup.
   The model in one line: the module registers its implementation; the config
   selects which one is used.
 - **A client that needs governance injects the required `*governance.Runtime`.**
@@ -606,7 +673,7 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   name`). General rule: every bean that `.As[SharedInterface]()` must
   have a globally unique Name, and the lightest way is the module prefix.
 - **dubbo has no config model any more (2026-12-08).** `starter-dubbo` is a plain server library: `Config{addr, name, protocol}`; registries, consumer references and everything else are dubbo-go native options the application passes to `NewServer` or its own client. The former `*Instance` tree, `RegisterService` / `RegisterReference` helpers and the consumer wrapper are gone.
-- **dubbo regains a config model (2026-12-13), superseding the entry above.** `starter-dubbo` owns one process-level instance again: `spring.dubbo.global.config-file` names a native `dubbogo.yaml` whose `dubbo:` block is unmarshaled into dubbo-go's `InstanceOptions` — the file is the single owner of the application identity and RPC-level config — and each `spring.dubbo.server.<name>` entry (`addr` and `protocol` required) contributes one `gs.Server` bean named after the entry. A `RegisterFunc` bean, selected by `register-func` and required for any configured server, registers services on the native server; the starter also provides the process-level `*client.Client` for typed references. There is no `driver` key and no per-server native option hook.
+- **dubbo regains a config model (2026-12-13), superseding the entry above.** `starter-dubbo` owns one process-level instance again: `spring.dubbo.global.config-file` names a native `dubbogo.yaml` whose `dubbo:` block is unmarshaled into dubbo-go's `InstanceOptions` — the file is the single owner of the application identity and RPC-level config — and each `spring.dubbo.server.<name>` entry (`addr` and `protocol` required) contributes one `gs.Server` bean named after the entry. A `Driver` bean (2026-12-16, see §2.1), selected by the entry's `driver` key or the family's `spring.dubbo.server.default-driver`, builds the server through the exported `*Assembly` (the private instance bundle behind a one-method type) and registers services on `Server.Native()`; the starter also provides the process-level `*client.Client` for typed references. Native `server.Option`s beyond the standard ones go through `Assembly.NewServer`.
 - **They open no listener.** A WebSocket starter contributes a
   `*websocket.Upgrader` / `*websocket.AcceptOptions`; the app upgrades
   connections on its existing HTTP server. This is why WebSocket lives apart from
@@ -718,8 +785,10 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
 - **Defaults step aside.** A company default is provided with `gs.Provide` +
   `gs.OnMissingBean` / config gating so an application that brings its own
   identity / catalog / driver wins; the aggregator never adjudicates (a Driver
-  is the config-selected kind: the company bean is named, and the entry's
-  `driver` key decides).
+  is the config-selected kind: the company bean is named, and config decides —
+  `spring.<family>.default-driver=corp` in the organization's baseline applies
+  it to every entry at once, an entry's own `driver` overrides; families without
+  `default-driver` take it on each entry).
 - **Own config prefix, armed by config.** Bind under its own
   `${spring.<name>}` prefix (e.g. `spring.luohua`); arming is `gs.OnProperty`
   on the prefix, per-capability toggles inside. Importing it is inert until
@@ -848,6 +917,16 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   client dials the address directly, unchanged. For examples of framework-native
   provider registration into consul/etcd/nacos/zookeeper/polaris, see
   `contrib/discovery/`.
+- **An entry carrying both a fixed address and a `service-name` routes by the
+  service name — one rule for every client family.** `service-name` is an
+  addressing choice, not a label: set (outside mesh mode) it routes the entry
+  through in-process discovery, the fixed address is ignored, and the starter
+  warns so a leftover is visible; mesh mode reverses it (next bullet). The
+  governance label follows the routing identity (`<system>:<service-name>` when
+  set, else `<system>:<addr>`), so a rule keeps matching whichever arm serves
+  the entry. The rule is stated once on `discovery.Addressing`. Until 2026-12-17
+  http-client alone let `addr` pin a direct connection with `service-name` kept
+  as a pure label; it was aligned to the family-wide rule for one answer.
 - **Service-mesh mode is an ADDRESSING decision, resolved once by the
   composition root.** When a sidecar (Istio/Envoy, Linkerd) is injected it
   already does discovery and load balancing, so running the app's own on top
@@ -1224,7 +1303,7 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   unexported constructor name or `init.func1`. Application-level singletons may
   omit names.
 - **Export constructors whose signature is all exported types.** A constructor
-  such as `NewServer(c Config, opt OptionsFunc, r RegisterFunc) (*Server, error)`
+  such as `NewServer(c Config) (*Server, error)`
   should be exported; keep it unexported only when its signature mentions a
   private type (e.g. `starter-dubbo`'s `*instanceBundle`).
 - **`starter.Kind(...)` is required — no default.** Multi-backend capability

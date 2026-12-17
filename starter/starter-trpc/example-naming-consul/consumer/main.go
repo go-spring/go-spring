@@ -34,7 +34,7 @@
 // up in Consul, and the round-robin load balancer spreads the calls over the
 // instances registered there.
 //
-// It serves nothing, so it contributes a SetupFunc rather than a RegisterFunc:
+// It serves nothing, so it contributes a SetupFunc rather than naming a driver:
 // the starter loads the framework file — the naming plugin, the client
 // backend — and calls it. The SetupFunc only signals that the framework is
 // ready; the self-test, which must not run before that, waits for it.

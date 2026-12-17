@@ -15,8 +15,10 @@ that name to both instances without knowing either address.
 `spring.goframe-grpc.<name>.name`; that is what they register and what the client
 asks for.
 
-**3. Instance identity comes from the entry name.** The `RegisterFunc` receives
-`instance-a` / `instance-b` and echoes it, proving both endpoints answered.
+**3. Instance identity comes from the entry name.** The one `Driver`, selected by
+`spring.goframe-grpc.default-driver`, receives `instance-a` / `instance-b` and echoes
+the name as a label (the only thing a driver may do with it), proving both endpoints
+answered.
 
 **4. Shutdown deregisters.** The example asserts both keys are gone and both
 listeners are closed after the container stops.
@@ -25,6 +27,8 @@ listeners are closed after the container stops.
 
 ```properties
 spring.http.server.enabled=false
+spring.goframe-grpc.default-driver=app
+
 spring.goframe-grpc.instance-a.addr=127.0.0.1:18101
 spring.goframe-grpc.instance-a.name=goframe-grpc-naming
 spring.goframe-grpc.instance-b.addr=127.0.0.1:18102

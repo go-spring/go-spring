@@ -25,6 +25,16 @@ import "go-spring.org/starter-mqtt/common"
 type ConsumerConfig struct {
 	common.ConnConfig
 
+	// Driver names this direction's [Driver] bean that assembles the instance,
+	// selected by bean name. An entry that does not set it inherits the
+	// implementation's family-level key `spring.mqtt.consumer.default-driver` (set
+	// once for every entry — the form an organization's baseline uses for "all
+	// our mqtt instances share a driver"); an empty value means the single Driver
+	// bean in the container — fine while the bundled [DefaultDriver] is the only
+	// one, an error once a company contributes its own. Naming a bean that does
+	// not exist fails construction.
+	Driver string `value:"${driver:=${spring.mqtt.consumer.default-driver:=}}"`
+
 	// Group is the shared-subscription group. Empty is a plain subscription.
 	// It must not contain '/' (the shared-subscription separator).
 	Group string `value:"${group:=}"`

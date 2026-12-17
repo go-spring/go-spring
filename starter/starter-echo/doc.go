@@ -23,45 +23,61 @@
 // Each entry supplies the listen address; every other key has a default:
 //
 //	spring.echo.api.addr=127.0.0.1:8000
-//	spring.echo.api.register-func=apiRegister
+//	spring.echo.api.driver=api
 //
 // [Config] carries the listener settings — read, write and idle timeouts and
-// the server-side TLS block. There is no second, code-level hook for these.
+// the server-side TLS block. The entry's ${driver} key names the [Driver] bean
+// that assembles the server; an entry without it inherits
+// spring.echo.default-driver, and an empty value means the single Driver bean
+// in the container.
 //
-// The starter registers no route and installs no middleware. The application
-// must provide a [RegisterFunc] bean, called once per server with that
-// server's name; a configured server without one fails at startup instead of
-// silently serving nothing. The entry's ${register-func} key selects the bean
-// by explicit config (empty = the single RegisterFunc bean in the container).
-// One bean can serve every server when its function dispatches on the name:
+// The starter registers the bundled [DefaultDriver] unconditionally. It is the
+// standard assembly — a bare engine, an http.Server configured from Config and
+// TLS — and mounts no route: the application contributes a Driver bean that
+// builds on it and mounts its routes and middleware:
 //
-//	gs.Provide(func(repo *Repo) StarterEcho.RegisterFunc {
-//		return func(name string, s *StarterEcho.Server) error {
-//			s.Echo().GET("/greet", func(c echo.Context) error { return c.String(200, repo.Greet()) })
-//			return nil
+//	type apiDriver struct{ repo *Repo }
+//
+//	func (d *apiDriver) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+//		s, err := DefaultDriver{}.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
 //		}
-//	})
+//		s.Echo().GET("/greet", func(c echo.Context) error { return c.String(200, repo.Greet()) })
+//		return s, nil
+//	}
 //
-// # Registering routes
+//	gs.Provide(func(repo *Repo) Driver { return &apiDriver{repo} }).Name("api")
 //
-// [RegisterFunc] receives the live [Server]; routes, middleware and per-engine
-// tuning all live there, on the mutable engine [Server.Echo] returns. Do not
+// # Building the server
+//
+// [Driver] is the one code seam, and it owns the full assembly. Routes,
+// middleware and per-engine tuning live on the mutable engine [Server.Echo]
+// returns; a driver that wants a different engine, a different http.Server or
+// a wrapped listener builds them itself, wraps them with [NewServer], and owns
+// the lifecycle contract
+// ([Server.Run] binds before the ready signal, [Server.Stop] drains). Do not
 // add policy in the starter: recovery, tracing, request IDs, CORS and the like
-// belong to the application's RegisterFunc, which means them.
+// belong to the application's Driver, which means them. Never branch on the
+// name a driver is handed — a server with different routes is another Driver
+// bean, selected by the entry's ${driver} key.
 //
 // # Lifecycle
 //
-// A misconfigured TLS block, an error from [RegisterFunc] or a configured
-// server without a RegisterFunc fails at construction. Run binds the listener
-// immediately — a port conflict fails at startup — and serves after the
-// readiness signal. Stop drains in-flight requests through
-// http.Server.Shutdown.
+// A misconfigured TLS block or an error from the [Driver] fails at
+// construction. Run binds the listener immediately — a port conflict fails at
+// startup — and serves after the readiness signal. Stop drains in-flight
+// requests through http.Server.Shutdown.
 //
 // # Limits worth knowing
 //
 //   - The engine is bare. Echo's recovery, request logging, CORS, compression
 //     and the like are not installed; the application adds them in its
-//     RegisterFunc.
+//     Driver.
+//   - An entry that resolves to [DefaultDriver] serves with no route (every
+//     path answers 404). Unlike a client family's default, a server's default
+//     assembly has nothing of the application in it; the condition is visible
+//     rather than silent, and the entry's ${driver} key is how it is avoided.
 //   - Timeouts have no per-route override. They are server-wide, because they
-//     are properties of the listener the starter owns.
+//     are properties of the listener the standard assembly owns.
 package StarterEcho

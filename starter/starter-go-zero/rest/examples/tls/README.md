@@ -35,6 +35,7 @@ route is never reached. A 200 would be the failure.
 
 ```properties
 spring.go-zero-rest.addr=127.0.0.1:8888
+spring.go-zero-rest.driver=api
 spring.go-zero-rest.config-file=conf/api.yaml
 ```
 

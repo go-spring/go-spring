@@ -55,13 +55,11 @@ func TestHertzServer_MTLS(t *testing.T) {
 			CAFile:   certPath, // the self-signed cert doubles as its own CA
 		},
 	}
-	svr, err := NewServer("mtls", cfg, func(_ string, s *Server) error {
-		s.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
-			c.String(http.StatusOK, "pong")
-		})
-		return nil
-	})
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "mtls", cfg)
 	assert.That(t, err).Nil()
+	svr.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
+		c.String(http.StatusOK, "pong")
+	})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

@@ -3,24 +3,37 @@
 [English](README.md) | [中文](README_CN.md)
 
 Shows Kitex's native middleware on both sides of a call. The starter installs
-nothing: the application contributes the server middleware through `OptionsFunc`
+nothing: the application contributes the server middleware through `Driver`
 and the client middleware through the client's own options.
 
 ## What it teaches
 
-**1. Server middleware is a native `server.Option`.** `OptionsFunc` returns
-`server.WithMiddleware(countingServerMW)` plus the TTHeader meta handler; the
-starter appends them after the configured options:
+**1. Server middleware is a native `server.Option`.** The Driver's `options`
+returns `server.WithMiddleware(countingServerMW)` plus the TTHeader meta handler;
+the starter appends them after the configured options:
 
 ```go
-gs.Provide(func() StarterKitex.OptionsFunc {
-	return func(StarterKitex.Config) ([]server.Option, error) {
-		return []server.Option{
-			server.WithMiddleware(countingServerMW),
-			server.WithMetaHandler(transmeta.ServerTTHeaderHandler),
-		}, nil
+gs.Provide(func(g *Greeter) StarterKitex.Driver { return &apiDriver{g: g} }).Name("api")
+
+// options is the native option list the server is built with.
+func (d *apiDriver) options(c StarterKitex.Config) ([]server.Option, error) {
+	return []server.Option{
+		server.WithMiddleware(countingServerMW),
+		server.WithMetaHandler(transmeta.ServerTTHeaderHandler),
+	}, nil
+}
+
+func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
+	opts, _ := d.options(c)
+	srv, err := StarterKitex.NewServer(c, opts...) // the configured options, then these
+	if err != nil {
+		return nil, err
 	}
-})
+	if err := echoservice.RegisterService(srv.Server(), &EchoServiceImpl{greeter: d.g}); err != nil {
+		return nil, err
+	}
+	return srv, nil
+}
 ```
 
 **2. Client middleware is a native `client.Option`.** The example constructs its
@@ -38,6 +51,7 @@ non-zero, so the middlewares really ran around the call.
 
 ```properties
 spring.kitex.addr=127.0.0.1:8889
+spring.kitex.driver=api
 spring.kitex.name=echo-middleware
 spring.kitex.compatible-unary-middleware=true
 ```

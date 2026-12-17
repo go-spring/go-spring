@@ -14,7 +14,7 @@
 ## 定位——什么时候用这个
 
 在 K8s 部署里,聚合监控的标准做法是 **Prometheus + Grafana**(见本仓库
-`contrib/observability/`)。那套栈有时序历史、告警、丰富仪表盘,是推荐默认。
+`starter/starter-dubbo/examples/observability-stack/`,其 `stacks/` 含 Grafana 栈)。那套栈有时序历史、告警、丰富仪表盘,是推荐默认。
 本 starter 刻意收窄范围,适用场景:
 
 - 没有 Prometheus/Grafana,或者对当前部署过重。

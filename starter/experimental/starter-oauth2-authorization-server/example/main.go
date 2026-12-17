@@ -52,6 +52,24 @@ type tokenResponse struct {
 	Scope        string `json:"scope"`
 }
 
+func init() {
+	// The http entry's Driver builds the application's single handler on the
+	// server starter-http-server assembles from ${spring.http.api}: it mounts
+	// the authorization server's endpoints under /oauth2 and protects the
+	// business API with the security middleware chain (CORS + authentication +
+	// authorization), where authentication is the resourceserver starter's
+	// validator — the same one an external resource server would build from the
+	// issuer's metadata.
+	gs.Provide(func(
+		as *StarterOAuth2AuthorizationServer.AuthServer,
+		validator security.TokenValidator,
+	) StarterHTTPServer.Driver {
+		return &apiDriver{as: as, validator: validator}
+	},
+		gs.IndexArg(0, gs.TagArg("")), gs.IndexArg(1, gs.TagArg("api"))).Name("api")
+
+}
+
 func main() {
 	// The seam for the resource-owner login, contributed as a bean: this
 	// example simulates an already-authenticated user "alice" holding the
@@ -72,53 +90,55 @@ func main() {
 		})
 	}).Name("example.customizer")
 
-	// Build the application's single HTTP handler. It mounts the authorization
-	// server's endpoints under /oauth2 and protects the business API with the
-	// security middleware chain (CORS + authentication + authorization), where
-	// authentication is the resourceserver starter's validator — the same one
-	// an external resource server would build from the issuer's metadata.
-	gs.Provide(func(
-		as *StarterOAuth2AuthorizationServer.AuthServer,
-		validator security.TokenValidator,
-	) *gs.HttpServeMux {
-		cors := StarterHTTPServer.CORS(StarterHTTPServer.CORSConfig{
-			AllowedOrigins: []string{"https://app.example.com"},
-			AllowedHeaders: []string{"Authorization", "Content-Type"},
-			MaxAge:         600,
-		})
-
-		mux := http.NewServeMux()
-
-		// Authorization server: /oauth2/authorize, /oauth2/token, /oauth2/jwks,
-		// /oauth2/introspect, /oauth2/revoke and the RFC 8414 metadata document.
-		mux.Handle("/oauth2/", http.StripPrefix("/oauth2", as.Handler()))
-
-		// Resource server: /api/me requires a valid token; /api/admin additionally
-		// requires the "admin" authority — the ordered chain authenticates before
-		// it authorizes.
-		mux.Handle("/api/me", StarterHTTPServer.Chain(cors, StarterHTTPServer.Authenticate(validator, true))(
-			http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				a, _ := security.FromContext(r.Context())
-				_, _ = fmt.Fprintf(w, "hello %s", a.Principal.Subject)
-			})))
-		mux.Handle("/api/admin", StarterHTTPServer.Chain(cors, StarterHTTPServer.Authenticate(validator, true), StarterHTTPServer.Authorize("admin"))(
-			http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = w.Write([]byte("admin ok"))
-			})))
-
-		// A browser-style, cookie-based route guarded by CSRF double-submit.
-		mux.Handle("/session", StarterHTTPServer.CSRF(StarterHTTPServer.CSRFConfig{})(
-			http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = w.Write([]byte("session ok"))
-			})))
-
-		return &gs.HttpServeMux{Handler: mux}
-	}, gs.IndexArg(0, gs.TagArg("")), gs.IndexArg(1, gs.TagArg("api")))
-
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
 	}, "Follow the README commands in another terminal.")
+}
+
+// apiDriver is the application's Driver for the http entry.
+type apiDriver struct {
+	as        *StarterOAuth2AuthorizationServer.AuthServer
+	validator security.TokenValidator
+}
+
+func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	cors := StarterHTTPServer.CORS(StarterHTTPServer.CORSConfig{
+		AllowedOrigins: []string{"https://app.example.com"},
+		AllowedHeaders: []string{"Authorization", "Content-Type"},
+		MaxAge:         600,
+	})
+
+	mux := s.ServeMux()
+
+	// Authorization server: /oauth2/authorize, /oauth2/token, /oauth2/jwks,
+	// /oauth2/introspect, /oauth2/revoke and the RFC 8414 metadata document.
+	mux.Handle("/oauth2/", http.StripPrefix("/oauth2", d.as.Handler()))
+
+	// Resource server: /api/me requires a valid token; /api/admin additionally
+	// requires the "admin" authority — the ordered chain authenticates before
+	// it authorizes.
+	mux.Handle("/api/me", StarterHTTPServer.Chain(cors, StarterHTTPServer.Authenticate(d.validator, true))(
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			a, _ := security.FromContext(r.Context())
+			_, _ = fmt.Fprintf(w, "hello %s", a.Principal.Subject)
+		})))
+	mux.Handle("/api/admin", StarterHTTPServer.Chain(cors, StarterHTTPServer.Authenticate(d.validator, true), StarterHTTPServer.Authorize("admin"))(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("admin ok"))
+		})))
+
+	// A browser-style, cookie-based route guarded by CSRF double-submit.
+	mux.Handle("/session", StarterHTTPServer.CSRF(StarterHTTPServer.CSRFConfig{})(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("session ok"))
+		})))
+
+	return s, nil
 }
 
 func runTest() {

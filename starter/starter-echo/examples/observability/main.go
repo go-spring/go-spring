@@ -16,7 +16,7 @@
 
 // Command example is starter-echo's observability example: tracing and
 // metrics configured once in spring.observability, with the HTTP server
-// instrumented by one middleware the RegisterFunc mounts. Traces go to the
+// instrumented by one middleware the Driver mounts. Traces go to the
 // stdout exporter and metrics are scraped from the actuator's management
 // port, so no collector or docker is needed. The app self-asserts trace
 // propagation and the per-route request metric, check.sh asserts the exported
@@ -41,7 +41,6 @@ import (
 	_ "go-spring.org/starter-actuator"
 	StarterEcho "go-spring.org/starter-echo"
 	_ "go-spring.org/starter-otel"
-	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
 )
@@ -63,29 +62,7 @@ const (
 )
 
 func init() {
-	gs.Provide(func() StarterEcho.RegisterFunc {
-		return func(name string, s *StarterEcho.Server) error {
-			e := s.Echo()
-
-			// otelhttp starts a server span per request, extracts the incoming
-			// trace context, records the request metric and reads the OTel
-			// globals starter-otel installed. Its constructor returns
-			// func(http.Handler) http.Handler, a standard net/http middleware,
-			// which echo.WrapMiddleware turns into an echo one.
-			//
-			// traceparentResponse runs inside that span, so it can stamp the
-			// response with the span's own context. This is the example's
-			// line, not otelhttp's, and it is what lets a caller correlate the
-			// answer with the trace.
-			e.Use(echo.WrapMiddleware(otelhttp.NewMiddleware(operation,
-				otelhttp.WithSpanNameFormatter(spanName))), traceparentResponse)
-
-			// WithRouteTag marks the span and the metric with the route
-			// pattern, so /metrics is aggregated per route and not per URL.
-			e.GET(route, echo.WrapHandler(otelhttp.WithRouteTag(route, http.HandlerFunc(greet))))
-			return nil
-		}
-	})
+	gs.Provide(func() StarterEcho.Driver { return apiDriver{} }).Name("api")
 }
 
 func greet(w http.ResponseWriter, _ *http.Request) {

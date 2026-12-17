@@ -79,6 +79,8 @@ import (
 
 	// 引入 Go-Spring 核心包
 	"go-spring.org/spring/gs"
+	"context"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
 // UserService 业务服务，整个应用只需要创建一个实例
@@ -115,19 +117,27 @@ func init() {
 	// 注册 UserController，容器自动解析构造函数参数并注入依赖
 	gs.Provide(NewUserController)
 
-	// 注册 HTTP 路由配置，支持函数式 Bean 定义
-	// 返回的 HttpServeMux 会被容器识别并自动启动 HTTP 服务
-	gs.Provide(func(c *UserController) *gs.HttpServeMux {
-		mux := http.NewServeMux()
-		mux.HandleFunc("/hello", c.Hello)
-		return &gs.HttpServeMux{Handler: mux}
-	})
+	// 注册 net/http server 的 Driver。支持函数式 Bean 定义。
+	// 条目 spring.http.api 指名它，server 以 gs.Server 的身份启动。
+	gs.Provide(func(c *UserController) StarterHTTPServer.Driver { return &apiDriver{c} }).Name("api")
 }
 
 func main() {
 	// 启动 Go-Spring 应用
 	// 自动完成所有 Bean 的创建和依赖注入，启动 HTTP 服务
 	gs.Run()
+}
+
+// apiDriver 把控制器的路由挂在 server 的 mux 上。
+type apiDriver struct{ c *UserController }
+
+func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	s.ServeMux().HandleFunc("/hello", d.c.Hello)
+	return s, nil
 }
 ```
 

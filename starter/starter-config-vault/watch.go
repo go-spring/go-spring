@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/cloud/observability/conf"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
@@ -38,7 +39,9 @@ import (
 // client cache and the load path; the shared mutex also guards that client
 // cache.
 type watchCore struct {
-	mu       sync.Mutex
+	mu      sync.Mutex
+	tracker *refresh.Tracker
+	// listened is the dedup set of registered watches.
 	listened map[string]struct{}
 
 	// loadedFP holds the fingerprint of the currently loaded data, keyed by
@@ -59,6 +62,7 @@ type watchCore struct {
 func newWatchCore() watchCore {
 	ctx, cancel := context.WithCancel(context.Background())
 	return watchCore{
+		tracker:  refresh.NewTracker("config"),
 		listened: map[string]struct{}{},
 		loadedFP: map[string]string{},
 		ctx:      ctx,
@@ -128,7 +132,7 @@ func (w *watchCore) registerWatch(cli vaultClient, cs configSource, read readFun
 			w.mu.Lock()
 			defer w.mu.Unlock()
 			return w.loadedFP[lk]
-		})
+		}, w.tracker)
 	}, goutil.InheritCancel)
 }
 
@@ -162,7 +166,7 @@ const failLogInterval = 5 * time.Minute
 // a failure logs a warning, then one warning every failLogEvery consecutive
 // failures, and recovery logs once at info.
 func watchLoop(ctx context.Context, cli vaultClient, cs configSource,
-	read readFunc, baseline func() string) {
+	read readFunc, baseline func() string, tracker *refresh.Tracker) {
 	interval := time.Duration(cs.pollMs) * time.Millisecond
 	// failLogEvery is how many consecutive failures pass between alarm logs,
 	// derived from the alarm cadence and the poll cadence so a sustained
@@ -212,9 +216,10 @@ func watchLoop(ctx context.Context, cli vaultClient, cs configSource,
 				log.String("trace_id", randutil.Hex(16)),
 				log.String("fingerprint", fpNew[:8]))...)
 			log.Info(rctx, starterTag, "vault secret changed, triggering refresh")
-			_ = conf.Refresh(rctx, func(ctx context.Context) error {
+			err := conf.Refresh(rctx, func(ctx context.Context) error {
 				return gs.RefreshProperties(ctx)
 			})
+			tracker.Triggered(cs.display, err)
 		}
 	}
 }

@@ -32,6 +32,14 @@ import (
 // tracing/metrics agents — comes from the native config file, not from
 // parallel Go-Spring keys.
 type Config struct {
+	// Driver names the [Driver] bean that assembles the server, selected by
+	// bean name. There is one server per process, so the key is family-level;
+	// empty means the single Driver bean in the container — fine while the
+	// bundled [DefaultDriver] is the only one, an error once the application
+	// contributes its own. Naming a bean that does not exist fails
+	// construction.
+	Driver string `value:"${driver:=}"`
+
 	// Addr is the listen address passed to RpcServerConf.ListenOn.
 	Addr string `value:"${addr}" expr:"$ != ''"`
 
@@ -47,7 +55,7 @@ type Config struct {
 	//
 	// The file is the one path for RpcServerConf. There is no second,
 	// code-level mirror of its fields; TLS and other grpc.ServerOptions are
-	// native code and come from [OptionsFunc].
+	// native code the [Driver] hands to [NewServer].
 	ConfigFile string `value:"${config-file:=}"`
 }
 

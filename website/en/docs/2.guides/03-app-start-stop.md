@@ -29,7 +29,7 @@ func main() {
     //   1. Loads configuration files such as ./conf/app.* and ./conf/app-{profile}.*
     //   2. Initializes the logging system
     //   3. Starts the IoC container and completes Bean creation and dependency injection
-    //   4. Starts the built-in HTTP Server (default port 9090)
+    //   4. Starts every gs.Server the configured starters contributed (none without configuration)
     //   5. Listens for Ctrl+C and SIGTERM to trigger graceful shutdown
     gs.Run()
 }
@@ -90,25 +90,14 @@ Call `stop()` before the program exits to ensure Server and container resources 
 ## Startup Configuration
 
 Go-Spring provides several startup customization capabilities,
-such as disabling the built-in HTTP Server, setting default configuration, registering Root Beans, or customizing the Banner.
+such as setting default configuration, registering Root Beans, or customizing the Banner.
 These settings need to be completed before the application starts.
 
-### Disable the Built-in HTTP Server
+### No Built-in HTTP Server
 
-`gs.Web()` is used to control whether the built-in HTTP Server starts.
-
-```go
-// Disable the built-in HTTP Server
-gs.Web(false).Run()
-```
-
-In fact, `gs.Web(false)` is equivalent to setting the following configuration item:
-
-```go
-app.Property("spring.http.server.enabled", "false")
-```
-
-Using `gs.Web(false)` avoids writing the concrete configuration key directly.
+Every server comes from a starter and exists only when configured: a process
+with no `${spring.http.*}` entry (and no other server entry) starts no listener,
+so the former `gs.Web(false)` switch is gone.
 
 ### Set Default Configuration
 
@@ -116,7 +105,7 @@ We can set the application's default configuration through the `app.Property()` 
 
 ```go
 gs.Configure(func(app gs.App) {
-    app.Property("spring.http.server.addr", ":8080")
+    app.Property("spring.http.api.addr", ":8080")
     app.Property("env", "production")
 })
 ```
@@ -147,7 +136,7 @@ gs.Configure(func(app gs.App) {
 ```
 
 Go-Spring's IoC container recursively creates the dependency graph starting from Root Beans.
-When integrating with legacy projects, if the built-in HTTP Server is disabled and no other `gs.Runner` or `gs.Server` is provided,
+When integrating with legacy projects, if no server starter is configured and no other `gs.Runner` or `gs.Server` is provided,
 then no Bean may be proactively created.
 At this point, we can specify an entry Bean through the `app.Root()` method to ensure related dependencies are initialized.
 
@@ -228,7 +217,7 @@ We can override configuration items at startup through `-Dkey=value`.
 When no value is explicitly assigned, the configuration item is treated as `true`.
 
 ```bash
-go run main.go -Dspring.http.server.addr=:8080
+go run main.go -Dspring.http.api.addr=:8080
 go run main.go -Denv=production -Dlogging.level=error
 go run main.go -Ddebug
 ```
@@ -239,14 +228,14 @@ We can also override configuration items through environment variables. This met
 Environment variables use the `GS_KEY=value` format.
 
 ```bash
-export GS_SPRING_HTTP_SERVER_ADDR=:8080
+export GS_SPRING_HTTP_API_ADDR=:8080
 export GS_ENV=production
 
 docker run -e GS_ENV=production my-app
 ```
 
 Environment variables with the `GS_` prefix first have the prefix removed, then underscores `_` are converted to dots `.`, and the result is converted to lowercase.
-Therefore, `GS_SPRING_HTTP_SERVER_ADDR` corresponds to the configuration key `spring.http.server.addr`.
+Therefore, `GS_SPRING_HTTP_API_ADDR` corresponds to the configuration key `spring.http.api.addr`.
 
 Environment variables without the `GS_` prefix keep their original key names and are generally not recommended for Go-Spring application configuration.
 
@@ -263,8 +252,9 @@ environment variables, or `gs.Configure()`.
 # ./conf/app.yaml
 spring:
   http:
-    server:
+    api:
       addr: :9090
+      driver: api
 env: development
 logging:
   level: info
@@ -305,7 +295,7 @@ We can also set configuration items through the `app.Property()` method provided
 
 ```go
 gs.Configure(func(app gs.App) {
-    app.Property("spring.http.server.addr", ":9090")
+    app.Property("spring.http.api.addr", ":9090")
     app.Property("env", "development")
 })
 ```

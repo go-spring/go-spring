@@ -24,12 +24,13 @@ import (
 // server does not start without it. Network empty means the transport's
 // default; Path is the upgrade route.
 type Config struct {
-	// RegisterFunc names the [RegisterFunc] bean that registers this instance's
-	// handlers. Empty means the single RegisterFunc bean in the container — an
-	// error once the application contributes several (then name the one to use).
-	// Naming a bean that does not exist fails construction. One bean may serve
-	// several instances when its function dispatches on the name it is handed.
-	RegisterFunc string `value:"${register-func:=}"`
+	// Driver names the [Driver] bean that assembles this instance, selected by
+	// bean name. An entry that does not set it inherits the family-level key
+	// `spring.kratos-ws.default-driver` (set once for every entry); an empty value
+	// means the single Driver bean in the container — fine while the bundled
+	// [DefaultDriver] is the only one, an error once the application contributes
+	// its own. Naming a bean that does not exist fails construction.
+	Driver string `value:"${driver:=${spring.kratos-ws.default-driver:=}}"`
 
 	Addr    string `value:"${addr}" expr:"$ != ''"`
 	Name    string `value:"${name:=kratos-ws}"`

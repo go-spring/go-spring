@@ -21,6 +21,7 @@ goframe 不包装流：流式服务与一元服务一样注册到 `Server.GRPC()
 ```properties
 spring.http.server.enabled=false
 spring.goframe-grpc.numbers.addr=127.0.0.1:18121
+spring.goframe-grpc.numbers.driver=api
 spring.goframe-grpc.numbers.name=goframe-grpc-stream
 ```
 

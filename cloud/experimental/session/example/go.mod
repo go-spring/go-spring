@@ -6,6 +6,7 @@ require (
 	go-spring.org/cloud v0.0.0
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
+	go-spring.org/starter-http-server v0.0.0
 	go-spring.org/starter-session-memory v0.0.0
 	go-spring.org/stdlib v0.1.7
 )
@@ -37,4 +38,5 @@ require (
 
 replace go-spring.org/cloud => ../../..
 
+replace go-spring.org/starter-http-server => ../../../../starter/starter-http-server
 replace go-spring.org/starter-session-memory => ../../../../starter/experimental/starter-session-memory

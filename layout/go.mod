@@ -20,6 +20,7 @@ require (
 	go-spring.org/starter-goframe v1.3.4
 	go-spring.org/starter-gorm-mysql v1.3.4
 	go-spring.org/starter-grpc-server v1.3.4
+	go-spring.org/starter-http-server v1.3.4
 	go-spring.org/starter-kratos v1.3.4
 	go-spring.org/starter-redigo v1.3.4
 	go-spring.org/starter-trpc v1.3.4

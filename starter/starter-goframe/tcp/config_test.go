@@ -32,7 +32,7 @@ func TestConfigDefaults(t *testing.T) {
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.RegisterFunc).Equal("")
+	assert.String(t, c.Driver).Equal("")
 	assert.String(t, c.Addr).Equal(":8003")
 	assert.String(t, c.Name).Equal("goframe")
 }
@@ -40,13 +40,13 @@ func TestConfigDefaults(t *testing.T) {
 // TestConfigOverrides binds every key to a non-default value.
 func TestConfigOverrides(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
-		"register-func": "myRegister",
-		"addr":          ":9003",
-		"name":          "demo-tcp",
+		"driver": "myDriver",
+		"addr":   ":9003",
+		"name":   "demo-tcp",
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.RegisterFunc).Equal("myRegister")
+	assert.String(t, c.Driver).Equal("myDriver")
 	assert.String(t, c.Addr).Equal(":9003")
 	assert.String(t, c.Name).Equal("demo-tcp")
 }

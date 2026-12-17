@@ -59,13 +59,11 @@ func freeAddr(t *testing.T) string {
 // the starter registers none, so the test registers it like a Driver would.
 func TestServerLifecycle(t *testing.T) {
 	addr := freeAddr(t)
-	s, err := NewServer("test", Config{Addr: addr}, noopOptions, func(_ string, s *Server) error {
-		hs := health.NewServer()
-		healthpb.RegisterHealthServer(s.GRPC(), hs)
-		hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
-		return nil
-	})
+	s, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
 	assert.That(t, err).Nil()
+	hs := health.NewServer()
+	healthpb.RegisterHealthServer(s.GRPC(), hs)
+	hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
 
 	done := make(chan error, 1)
 	go func() { done <- s.Run(context.Background(), firedSignal{}) }()
@@ -100,13 +98,46 @@ func TestServerLifecycle(t *testing.T) {
 	}
 }
 
-// TestRegisterFuncError: a failing RegisterFunc is a construction error.
-func TestRegisterFuncError(t *testing.T) {
-	_, err := NewServer("api", Config{Addr: "127.0.0.1:0"}, noopOptions, func(string, *Server) error {
-		return errors.New("boom")
-	})
-	assert.Error(t, err).Matches("register services")
+// TestDefaultDriverCreateServer: the standard assembly returns a server whose
+// *grpc.Server carries exactly [Config.ServerOptions] — nothing more — and
+// whose name/addr are the ones it was handed.
+func TestDefaultDriverCreateServer(t *testing.T) {
+	s, err := DefaultDriver{}.CreateServer(context.Background(), "api", Config{Addr: ":8000"})
+	assert.That(t, err).Nil()
+	assert.That(t, s.name).Equal("api")
+	assert.String(t, s.addr).Equal(":8000")
+	assert.That(t, s.GRPC()).NotNil()
 }
 
-// noopOptions adds no server options.
-func noopOptions(Config) ([]grpc.ServerOption, error) { return nil, nil }
+// TestNewServerDispatch: the gs entry hands the injected Driver the entry's
+// name and Config and returns the Driver's server; a nil return and a Driver
+// error are construction errors.
+func TestNewServerDispatch(t *testing.T) {
+	var gotName, gotAddr string
+	d := driverFunc(func(_ context.Context, name string, c Config) (*Server, error) {
+		gotName, gotAddr = name, c.Addr
+		return &Server{}, nil
+	})
+	s, err := newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, d)
+	assert.That(t, err).Nil()
+	assert.That(t, s).NotNil()
+	assert.String(t, gotName).Equal("api")
+	assert.String(t, gotAddr).Equal(":8000")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, driverFunc(func(context.Context, string, Config) (*Server, error) {
+		return nil, nil
+	}))
+	assert.Error(t, err).Matches("nil server")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, driverFunc(func(context.Context, string, Config) (*Server, error) {
+		return nil, errors.New("boom")
+	}))
+	assert.Error(t, err).Matches("boom")
+}
+
+// driverFunc adapts a function to the Driver interface for tests.
+type driverFunc func(ctx context.Context, name string, c Config) (*Server, error)
+
+func (f driverFunc) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+	return f(ctx, name, c)
+}

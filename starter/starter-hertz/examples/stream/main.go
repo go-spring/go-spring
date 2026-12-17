@@ -23,7 +23,6 @@ package main
 
 import (
 	"bufio"
-	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -48,30 +47,7 @@ const (
 )
 
 func init() {
-	gs.Provide(func() StarterHertz.RegisterFunc {
-		return func(_ string, s *StarterHertz.Server) error {
-			s.Hertz().GET("/ticks", func(_ context.Context, c *app.RequestContext) {
-				count, ok := tickCount(c)
-				if !ok {
-					return
-				}
-				// The response body is a pipe: the handler returns at once
-				// with the read end set as the body stream (size -1: read to
-				// EOF), and hertz forwards what it reads as it reads it. The
-				// write end is fed from a goroutine, one event per write, so
-				// the client sees each event as it is produced.
-				pr, pw := io.Pipe()
-				c.Response.Header.SetContentType("text/event-stream; charset=utf-8")
-				c.Response.Header.Set("Cache-Control", "no-cache")
-				// When the client goes away hertz closes the body stream; the
-				// wrapper closes the write end with it, so the goroutine's
-				// next write fails instead of blocking forever.
-				c.SetBodyStream(&bodyStream{Reader: pr, writer: pw}, -1)
-				go writeTicks(pw, count)
-			})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterHertz.Driver { return apiDriver{} }).Name("api")
 }
 
 // writeTicks emits count events, tickEvery apart, then ends the stream.

@@ -28,16 +28,16 @@ func init() {
 		starter.Claims("${spring.pprof}", ""),
 		starter.Config[Config](),
 	)
-	// enablePProfServer mirrors the built-in HTTP server's enablement
-	// (see spring.http.server.enabled in spring/gs/http.go): the pprof server
-	// is on by default and opted out of explicitly with
-	// spring.pprof.enabled=false.
+	// The pprof server is on by default and opted out of explicitly with
+	// spring.pprof.enabled=false — unlike the server starters, which exist
+	// only when configured, because an operator endpoint is wanted on every
+	// process by default.
 	enablePProfServer := gs.OnProperty("spring.pprof.enabled").
 		HavingValue("true").MatchIfMissing()
 
 	// Registers a SimplePProfServer bean in the IoC container. It exports
-	// gs.Server so the application collects it alongside the main HTTP server
-	// (both gathered into the []Server collection by type).
+	// gs.Server so the application collects it alongside every other server
+	// (all gathered into the []Server collection by type).
 	gs.Provide(
 		NewSimplePProfServer,
 		gs.IndexArg(1, gs.TagArg("${spring.pprof}")),

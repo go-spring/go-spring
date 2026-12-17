@@ -3,7 +3,7 @@
 [English](README.md) | [中文](README_CN.md)
 
 Serves three server-sent events through the standard `http.Flusher`. Streaming
-needs no starter feature: the `RegisterFunc` owns the route, and go-zero's native
+needs no starter feature: the `Driver` owns the route, and go-zero's native
 timeout handler already bypasses requests carrying
 `Accept: text/event-stream`, so the configured `Timeout` does not cut the stream.
 

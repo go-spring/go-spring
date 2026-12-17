@@ -47,7 +47,6 @@ import (
 	"time"
 
 	otelmetric "github.com/gogf/gf/contrib/metric/otelmetric/v2"
-	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/os/gmetric"
 	"go-spring.org/spring/gs"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
@@ -59,18 +58,8 @@ import (
 )
 
 func init() {
-	// The single RegisterFunc mounts /hello and the otelmetric handler.
-	gs.Provide(func() StarterGoFrameHTTP.RegisterFunc {
-		return func(_ string, s *StarterGoFrameHTTP.Server) error {
-			s.HTTP().Group("/", func(group *ghttp.RouterGroup) {
-				group.GET("/hello", func(r *ghttp.Request) {
-					r.Response.Write("Hello, observable!")
-				})
-				group.GET("/metrics", otelmetric.PrometheusHandler)
-			})
-			return nil
-		}
-	})
+	// The single Driver mounts /hello and the otelmetric handler.
+	gs.Provide(func() StarterGoFrameHTTP.Driver { return apiDriver{} }).Name("api")
 }
 
 // telemetry holds the providers installed for the process lifetime so the

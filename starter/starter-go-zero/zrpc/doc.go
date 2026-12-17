@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-// Package StarterGoZeroZRPC runs one go-zero zrpc server as a Go-Spring starter
-// bean, following go-zero's own model: a native RpcServerConf and one server
-// per process.
+// Package StarterGoZeroZRPC runs one go-zero zRPC server as a Go-Spring
+// starter bean, following go-zero's own model: a native RpcServerConf and one
+// server per process.
 //
 // # Configuration
 //
@@ -24,50 +24,49 @@
 //
 //	spring.go-zero-zrpc.addr=127.0.0.1:8081
 //	spring.go-zero-zrpc.config-file=etc/greet.yaml
+//	spring.go-zero-zrpc.driver=api
 //
-// The file is loaded with go-zero's own conf.Load, so its key names, embedded
-// ServiceConf fields and `json:"default=..."` values behave exactly as go-zero
-// documents them. It is the one path for every RpcServerConf field: etcd
-// registration, health, timeouts, auth, the built-in middleware switches, the
-// tracing and metrics agents. There is no second, code-level mirror of those
-// fields.
+// The file is loaded with go-zero's own conf.Load and is the one path for
+// every RpcServerConf field: the service name, etcd registration, timeouts,
+// health, auth, middlewares and the tracing/metrics agents. Addr still owns
+// the endpoint: the file's ListenOn is replaced by Addr.
 //
-// Addr always owns the endpoint: the file's ListenOn is replaced. Name
-// overrides the file's Name; when neither is set the service is called
-// "go-zero". Without a file, go-zero's defaults still apply.
+// # Building the server
 //
-// # Registering services
+// The starter registers no service. It registers the bundled [DefaultDriver]
+// — [NewServer] on the native RpcServerConf, nothing registered — and the
+// application provides a [Driver] bean. zrpc builds the *grpc.Server when the
+// server starts, not when it is constructed, so services are registered
+// through a [ServiceRegistrar] the driver hands to [NewServer], and native
+// grpc.ServerOptions (TLS credentials, interceptors, message limits) are
+// handed the same way:
 //
-// The starter registers no service. The application must provide a
-// [RegisterFunc] bean, called once with the effective service name; a
-// configured server without one fails at startup instead of silently serving
-// nothing:
+//	type apiDriver struct{ provider *GreetProvider }
 //
-//	gs.Provide(func(provider *GreetProvider) StarterGoZeroZRPC.RegisterFunc {
-//		return func(name string, s *grpc.Server) error {
-//			greet.RegisterGreetServer(s, provider)
-//			return nil
-//		}
-//	})
+//	func (d *apiDriver) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+//		return NewServer(c, nil, func(_ string, s *grpc.Server) error {
+//			return greet.RegisterGreetServer(s, d.provider)
+//		}, grpc.MaxRecvMsgSize(4<<20))
+//	}
 //
-// [OptionsFunc] is the native gRPC options hook: TLS credentials, interceptors
-// and message-size limits. It is not a second config path; RpcServerConf fields
-// belong to the file.
+//	gs.Provide(func(provider *GreetProvider) Driver { return &apiDriver{provider} }).Name("api")
 //
-// # Register-callback timing
+// A ServiceRegistrar error therefore cannot fail construction: it is recorded and
+// Run returns it as a start failure.
 //
-// zrpc runs its register callback inside Start, when the *grpc.Server exists,
-// not when the server is constructed. A RegisterFunc error therefore cannot
-// fail construction: Run reports it as a start failure and the application
-// shuts down.
+// # Lifecycle
+//
+// A bad config file, a bad address or an error from [Driver] fails at
+// construction. Run starts the server after the readiness signal, and go-zero
+// binds the listener there, not at construction. Stop runs go-zero's
+// process-wide shutdown phase.
 //
 // # Limits worth knowing
 //
-//   - One zrpc server per process. go-zero's shutdown phase, logx and the
+//   - One zRPC server per process. go-zero's shutdown phase, logx and the
 //     metrics agent are process-wide, so the starter exposes one entry and no
 //     instance level.
-//   - A port conflict is found late, and as a panic. go-zero reports an address
-//     it cannot listen on by panicking out of Start.
-//   - Shutdown is process-wide. zrpc has no per-server stop; the starter runs
-//     proc.Shutdown, the same phase go-zero's signal handler runs.
+//   - A port conflict is found late, and as a panic, the same way as rest.
+//   - Shutdown is process-wide, the same way as rest.
+//   - A server left on the bundled DefaultDriver registers no service.
 package StarterGoZeroZRPC

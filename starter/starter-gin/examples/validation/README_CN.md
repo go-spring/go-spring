@@ -2,7 +2,7 @@
 
 单实例，handler 用 gin 自己的机制绑定并校验请求。**starter 不做任何校验**：绑定
 （`c.ShouldBindJSON`、`c.ShouldBindQuery`）和结构体 tag（`json`/`form`、`binding`）都是框架的，
-写在 `RegisterFunc` 里。校验失败时返回 400 JSON，并指名出错的字段。
+写在 `Driver` 里。校验失败时返回 400 JSON，并指名出错的字段。
 
 ## 验证
 
@@ -44,6 +44,7 @@ for _, fe := range verrs {
 spring.http.server.enabled=false
 
 spring.gin.api.addr=127.0.0.1:8032
+spring.gin.api.driver=api
 ```
 
 ## 手动测试

@@ -15,7 +15,7 @@
  */
 
 // Command middleware is the goframe/http middleware example. The starter
-// installs nothing: the RegisterFunc owns the chain. It shows request-id and
+// installs nothing: the Driver owns the chain. It shows request-id and
 // CORS middleware that add response headers, and goframe's native recovery
 // turning a route panic into a 500 without taking the server down.
 package main
@@ -37,24 +37,11 @@ import (
 )
 
 func init() {
-	// The single RegisterFunc mounts the example's own middleware chain and
+	// The single Driver mounts the example's own middleware chain and
 	// routes. ghttp recovers a panic at the route level itself, so the example
 	// does not install a redundant recovery middleware; it only proves the
 	// native recovery keeps the server alive.
-	gs.Provide(func() StarterGoFrameHTTP.RegisterFunc {
-		return func(_ string, s *StarterGoFrameHTTP.Server) error {
-			s.HTTP().Group("/", func(group *ghttp.RouterGroup) {
-				group.Middleware(requestID, cors)
-				group.GET("/hello", func(r *ghttp.Request) {
-					r.Response.Write("Hello, middleware!")
-				})
-				group.GET("/panic", func(r *ghttp.Request) {
-					panic("boom")
-				})
-			})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGoFrameHTTP.Driver { return apiDriver{} }).Name("api")
 }
 
 // requestID adds a stable request identifier. A real application would

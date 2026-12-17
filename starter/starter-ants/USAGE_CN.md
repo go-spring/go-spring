@@ -248,7 +248,8 @@ Destroy 回调调用 `pool.Release()`：注销该池的指标回调、停止后�
 
 | key | 类型 | 默认值 | 校验规则 | 行为/联动 | 配错后果 |
 |-----|------|--------|----------|-----------|----------|
-| `driver` | string | `""` | — | 指定装配 pool 的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 指定不存在的 bean → 启动报错。 |
+| `driver` | string | `""` | — | 指定装配 pool 的 `Driver` bean 名。留空则取 `spring.ants.default-driver`；它也留空则取容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 指定不存在的 bean → 启动报错。 |
+| `spring.ants.default-driver` | string | `""` | — | 族级键，与条目并列（实例不能叫 `default-driver`）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 | 拼错 → 第一个继承它的条目启动失败。该键下写成 map → 启动报错。 |
 | `size` | int | `256` | `pre-alloc=true` 时需 `> 0` | 最大并发 worker 数；`<= 0` = 无界（此时 `Stats().Cap` / `Stats().Free` 返回 `-1`）。 | 太小且 `nonblocking=false` → 提交方阻塞；太大 → 失去背压。 |
 | `expiry-duration` | duration | `1s` | `>= 0` | 空闲 worker 回收周期（`0` 使用 ants 默认 1s）。 ⚠ `disable-purge=true` 时被忽略。 | 负数 → 绑定报错。过小 → worker 抖动；过大 → 空闲 goroutine 滞留。 |
 | `pre-alloc` | bool | `false` | 需 `size > 0` | 预分配 worker-queue 内存。 | `pre-alloc=true` 且 `size <= 0` → 绑定报错（`Config.Validate`）。 |

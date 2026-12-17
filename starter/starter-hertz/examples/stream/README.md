@@ -47,6 +47,7 @@ mid-response. A streaming instance raises the key for itself:
 
 ```properties
 spring.hertz.api.addr=127.0.0.1:8056
+spring.hertz.api.driver=api
 spring.hertz.api.write-timeout=60s
 ```
 
@@ -61,6 +62,7 @@ meant to serve.
 spring.http.server.enabled=false
 
 spring.hertz.api.addr=127.0.0.1:8056
+spring.hertz.api.driver=api
 spring.hertz.api.write-timeout=60s
 ```
 

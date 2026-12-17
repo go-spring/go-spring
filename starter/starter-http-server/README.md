@@ -1,11 +1,23 @@
 # starter-http-server
 [English](README.md) | [中文](README_CN.md)
 
-Security middleware kit for the framework's built-in stdlib HTTP server
-(`gs.SimpleHttpServer`, configured by `spring.http.server.*`). It contributes
-no server and no beans of its own — it supplies the `net/http` decorator
-family for authentication, authorization, CORS and CSRF, on top of the shared
-identity model in [`cloud/security`](../../cloud/security).
+A net/http server as a Go-Spring starter bean — one `gs.Server` per
+`${spring.http.<name>}` entry, built by the application's `Driver` bean — plus
+the `net/http` security middleware family for it (authentication,
+authorization, CORS and CSRF, on top of the shared identity model in
+[`cloud/security`](../../cloud/security)). This is the stdlib member of the
+server-starter family: same `Driver` seam, same `${driver}` selection, same
+lifecycle as `starter-gin` or `starter-echo`; there is no built-in default
+HTTP server in `spring/gs` any more, so a process that configures no entry
+opens no port.
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `spring.http.default-driver` | — | `Driver` bean every entry with no `driver` key of its own uses |
+| `spring.http.<name>.addr` | — (required) | listen address; the server does not exist without it |
+| `spring.http.<name>.driver` | `spring.http.default-driver` | `Driver` bean that assembles the server; empty means the single one in the container — an ambiguity error once several exist |
+| `spring.http.<name>.read-timeout` / `write-timeout` / `idle-timeout` | `5s` / `5s` / `60s` | HTTP timeouts (read also bounds header reads) |
+| `spring.http.<name>.tls.*` | | server-side TLS; `ca-file` requires client certificates (mTLS) |
 
 | Middleware | What it does |
 | --- | --- |
@@ -20,23 +32,38 @@ identity model in [`cloud/security`](../../cloud/security).
 
 ```go
 import (
+    "context"
     "net/http"
 
     "go-spring.org/cloud/security"
     "go-spring.org/spring/gs"
-    "go-spring.org/starter-http-server"
+    StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
-gs.Provide(func(v security.TokenValidator) *gs.HttpServeMux {
-    mux := http.NewServeMux()
+type apiDriver struct{ v security.TokenValidator }
+
+func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
+    s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+    if err != nil {
+        return nil, err
+    }
+    mux := s.ServeMux()
     mux.Handle("/api/me", StarterHTTPServer.Chain(
-        StarterHTTPServer.Authenticate(v, true),
+        StarterHTTPServer.Authenticate(d.v, true),
         StarterHTTPServer.Authorize("orders:read"),
     )(http.HandlerFunc(meHandler)))
-    return &gs.HttpServeMux{Handler: mux}
-})
+    return s, nil
+}
+
+func init() {
+    gs.Provide(func(v security.TokenValidator) StarterHTTPServer.Driver { return &apiDriver{v} }).Name("api")
+}
 ```
 
+```properties
+spring.http.api.addr=127.0.0.1:9090
+spring.http.api.driver=api
+```
 For method-level checks inside a service, use `security.Require` from the
 core package. `starter-gin` and `starter-echo` ship no middleware; wrap the
 shared `security` primitives in the framework's own handler type where you

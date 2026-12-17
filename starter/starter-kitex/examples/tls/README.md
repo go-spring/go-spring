@@ -1,6 +1,6 @@
 # starter-kitex TLS Example
 
-A standard thrift Kitex service served over TLS. The TLS side lives entirely in the `OptionsFunc`:
+A standard thrift Kitex service served over TLS. The TLS side lives entirely in the `Driver`:
 it wraps a listener with `tls.NewListener`, switches to the gonet transport and hands the options to
 the starter; the client supplies a TLS-dialing `remote.Dialer` with the same transport. No starter
 key changes, no registry, no docker. The certificates are generated at startup, so nothing secret is
@@ -10,11 +10,11 @@ committed.
 
 ## What it teaches
 
-**1. TLS is an `OptionsFunc` concern, not a starter key.** The function owns the listener, so it
+**1. TLS is a `Driver` concern, not a starter key.** The Driver owns the listener, so it
 owns TLS:
 
 ```go
-gs.Provide(func() StarterKitex.OptionsFunc {
+gs.Provide(func() StarterKitex.Driver {
     return func(c StarterKitex.Config) ([]server.Option, error) {
         ln, _ := net.Listen("tcp", c.Addr)
         return []server.Option{

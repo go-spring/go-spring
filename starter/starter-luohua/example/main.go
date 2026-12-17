@@ -71,14 +71,9 @@ func (c *Controller) Router() func(e *gin.Engine) {
 
 func init() {
 	gs.Provide(&Controller{})
-	// starter-gin builds the server from ${spring.gin.api}; the app supplies the
-	// RegisterFunc that mounts the controller's routes on the engine.
-	gs.Provide(func(c *Controller) StarterGin.RegisterFunc {
-		return func(_ string, s *StarterGin.Server) error {
-			c.Router()(s.Engine())
-			return nil
-		}
-	})
+	// starter-gin builds the server from ${spring.gin.api} through the Driver
+	// bean the entry names (driver.go), which mounts the controller's routes.
+	gs.Provide(func(c *Controller) StarterGin.Driver { return &apiDriver{c} }).Name("api")
 }
 
 func main() {
@@ -87,8 +82,9 @@ func main() {
 	_ = os.Unsetenv("_")
 	_ = os.Unsetenv("TERM")
 	_ = os.Unsetenv("TERM_SESSION_ID")
-	gs.Web(true).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.gin.api.addr", "127.0.0.1:18080")
+		app.Property("spring.gin.api.driver", "api")
 		app.Property("spring.luohua.identity.secret", "example-secret")
 		app.Property("spring.luohua.identity.issuer", "luohua")
 		app.Property("spring.luohua.i18n.default-locale", "zh")

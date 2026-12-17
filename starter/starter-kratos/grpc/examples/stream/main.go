@@ -43,12 +43,7 @@ const (
 )
 
 func init() {
-	gs.Provide(func() StarterKratosGRPC.RegisterFunc {
-		return func(_ string, s *StarterKratosGRPC.Server) error {
-			s.GRPC().RegisterService(&echoServiceDesc, echoService{})
-			return nil
-		}
-	}).Name("apiRegister")
+	gs.Provide(func() StarterKratosGRPC.Driver { return apiDriver{} }).Name("api")
 }
 
 // streamService is the handler interface grpc.RegisterService requires for the

@@ -60,13 +60,8 @@ func init() {
 		}
 	})
 
-	// The RegisterFunc mounts the example's routes.
-	gs.Provide(func() StarterGoZeroREST.RegisterFunc {
-		return func(_ string, s *rest.Server) error {
-			routes(s)
-			return nil
-		}
-	})
+	// The Driver mounts the example's routes.
+	gs.Provide(func() StarterGoZeroREST.Driver { return apiDriver{} }).Name("api")
 }
 
 // handlerCalls counts business-handler invocations. The self-test uses it to

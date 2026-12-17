@@ -38,27 +38,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/spring/gs"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
 
 func init() {
-	// The single RegisterFunc. Its certificate paths are relative to this
+	// The single Driver. Its certificate paths are relative to this
 	// directory; the init below chdirs there. The starter has already set the
 	// entry's addr; enabling HTTPS makes ghttp move it to the HTTPS listener
 	// and drop the plaintext one at Start, so the port serves TLS only.
-	gs.Provide(func() StarterGoFrameHTTP.RegisterFunc {
-		return func(_ string, s *StarterGoFrameHTTP.Server) error {
-			s.HTTP().EnableHTTPS("certs/server.crt", "certs/server.key", &tls.Config{MinVersion: tls.VersionTLS12})
-			s.HTTP().Group("/", func(group *ghttp.RouterGroup) {
-				group.GET("/hello", func(r *ghttp.Request) {
-					r.Response.Writeln("Hello over TLS!")
-				})
-			})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGoFrameHTTP.Driver { return apiDriver{} }).Name("api")
 }
 
 const (

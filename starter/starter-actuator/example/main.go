@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/actuator/health"
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
 	_ "go-spring.org/starter-actuator"
@@ -60,6 +61,20 @@ func init() {
 	// every bean exported as health.Indicator, this is the whole integration —
 	// no import of the actuator package and no per-component registration API.
 	gs.Provide(dep)
+
+	// Contribute one dynamically refreshed item so /refresh has an entry to
+	// report. A real starter registers its own refresh.Reporter the same way.
+	gs.Provide(func() refresh.Reporter {
+		return refresh.ReporterFunc(func() []refresh.Report {
+			return []refresh.Report{{
+				Item:    "demo",
+				Source:  "demo:item",
+				Version: "v1",
+				State:   refresh.StateReady,
+				At:      time.Now(),
+			}}
+		})
+	})
 
 	// Declare a component so /components has an entry to report. A real
 	// starter declares its own; here the demo dependency stands in.
@@ -141,6 +156,11 @@ func runTest() {
 	mustStatus(base+"/governance", http.StatusOK)
 	mustBodyContains(base+"/governance", `"roots"`)
 	fmt.Println("governance OK")
+
+	// The refresh report lists every contributed refresh.Reporter item.
+	mustStatus(base+"/refresh", http.StatusOK)
+	mustBodyContains(base+"/refresh", `"item":"demo"`)
+	fmt.Println("refresh OK")
 
 	// The z-suffixed canonical probe paths behave like their legacy aliases.
 	mustStatus(base+"/healthz", http.StatusOK)

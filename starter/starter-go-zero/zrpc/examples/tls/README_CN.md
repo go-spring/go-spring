@@ -3,21 +3,20 @@
 [English](README.md) | [中文](README_CN.md)
 
 在 zrpc 里 TLS 不是 `RpcServerConf` 字段，而是 `grpc.Creds` server option，
-因此由 starter 的原生选项入口 `OptionsFunc` 提供；配置文件的其余部分仍归
+因此由 starter 的原生选项入口 `Driver` 提供；配置文件的其余部分仍归
 原生文件：
 
 ```go
-gs.Provide(func() StarterGoZeroZRPC.OptionsFunc {
-	return func(StarterGoZeroZRPC.Config) ([]grpc.ServerOption, error) {
-		cert, err := tls.LoadX509KeyPair(serverCert, serverKey)
-		if err != nil {
-			return nil, err
-		}
-		return []grpc.ServerOption{grpc.Creds(credentials.NewTLS(&tls.Config{
-			Certificates: []tls.Certificate{cert},
-		}))}, nil
+// options is the native option list the server is built with.
+func (apiDriver) options(c StarterGoZeroZRPC.Config) ([]grpc.ServerOption, error) {
+	cert, err := tls.LoadX509KeyPair(serverCert, serverKey)
+	if err != nil {
+		return nil, err
 	}
-})
+	return []grpc.ServerOption{grpc.Creds(credentials.NewTLS(&tls.Config{
+		Certificates: []tls.Certificate{cert},
+	}))}, nil
+}
 ```
 
 证书在 wiring 前生成，不提交任何密钥。客户端用

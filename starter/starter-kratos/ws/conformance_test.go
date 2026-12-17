@@ -24,73 +24,13 @@ import (
 
 	"github.com/gorilla/websocket"
 	kws "github.com/tx7do/kratos-transport/transport/websocket"
-	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
-
-// TestServerBeanRequiresRegisterFunc: a configured entry with no RegisterFunc
-// bean is a wiring error. The starter no longer skips such a server silently.
-func TestServerBeanRequiresRegisterFunc(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.kratos-ws.api.addr", "127.0.0.1:0")
-	}).Validate()
-	assert.Error(t, err).Matches("RegisterFunc")
-}
-
-// TestServerBeanWired: with a RegisterFunc bean the entry produces one server
-// bean, so a process that configures servers and registers handlers wires.
-func TestServerBeanWired(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.kratos-ws.api.addr", "127.0.0.1:0")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		})
-	}).Validate()
-	assert.That(t, err).Nil()
-}
-
-// TestServerBeanNamedRegisterFunc: an entry's ${register-func} key names the
-// bean it uses, so two named beans coexist without ambiguity. Naming a bean
-// that does not exist fails loud, and leaving the key empty while two beans
-// exist is an ambiguity error.
-func TestServerBeanNamedRegisterFunc(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.kratos-ws.api.addr", "127.0.0.1:0")
-		app.Property("spring.kratos-ws.api.register-func", "apiRegister")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("apiRegister")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("adminRegister")
-	}).Validate()
-	assert.That(t, err).Nil()
-
-	err = gs.Configure(func(app gs.App) {
-		app.Property("spring.kratos-ws.api.addr", "127.0.0.1:0")
-		app.Property("spring.kratos-ws.api.register-func", "missing")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		})
-	}).Validate()
-	assert.Error(t, err).Matches("missing")
-
-	err = gs.Configure(func(app gs.App) {
-		app.Property("spring.kratos-ws.api.addr", "127.0.0.1:0")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("apiRegister")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("adminRegister")
-	}).Validate()
-	assert.Error(t, err)
-}
 
 const conformanceMessageType kws.NetMessageType = 1
 
 // TestMultipleEntriesServe starts two configured instances on real ephemeral
-// ports, each selecting its own named RegisterFunc bean, and proves each
+// ports, each built the way a named Driver bean builds (the standard assembly, then its own routes), and proves each
 // replies with its own tag.
 func TestMultipleEntriesServe(t *testing.T) {
 	apiAddr := freeAddr(t)
@@ -99,9 +39,9 @@ func TestMultipleEntriesServe(t *testing.T) {
 	// kratos-transport registers its upgrade handler on the process-global
 	// default mux, so two WebSocket servers in one process must use distinct
 	// paths even when they listen on different addresses.
-	api, err := NewServer("api", Config{Addr: apiAddr, Path: "/api"}, noopOptions, tagRegister("api"))
+	api, err := buildServer("api", Config{Addr: apiAddr, Path: "/api"}, tagRegister("api"))
 	assert.That(t, err).Nil()
-	admin, err := NewServer("admin", Config{Addr: adminAddr, Path: "/admin"}, noopOptions, tagRegister("admin"))
+	admin, err := buildServer("admin", Config{Addr: adminAddr, Path: "/admin"}, tagRegister("admin"))
 	assert.That(t, err).Nil()
 
 	stop := startAll(t, api, admin)
@@ -112,7 +52,7 @@ func TestMultipleEntriesServe(t *testing.T) {
 }
 
 // tagRegister binds the tag frame type to a handler replying with tag.
-func tagRegister(tag string) RegisterFunc {
+func tagRegister(tag string) func(string, *Server) error {
 	return func(_ string, s *Server) error {
 		ws := s.WS()
 		kws.RegisterServerMessageHandler(ws, conformanceMessageType,
@@ -173,4 +113,17 @@ func assertTagAt(t *testing.T, addr, path, want string) {
 	var reply map[string]string
 	assert.That(t, json.Unmarshal(data[4:], &reply)).Nil()
 	assert.String(t, reply["message"]).Equal(want)
+}
+
+// buildServer is what a Driver does, for the tests: the standard assembly from
+// DefaultDriver, then a register closure mounting on it.
+func buildServer(name string, c Config, r func(string, *Server) error) (*Server, error) {
+	s, err := DefaultDriver{}.CreateServer(context.Background(), name, c)
+	if err != nil {
+		return nil, err
+	}
+	if err := r(name, s); err != nil {
+		return nil, err
+	}
+	return s, nil
 }

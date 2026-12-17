@@ -7,6 +7,7 @@ require (
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
 	go-spring.org/starter-ratelimit-redis v0.0.0-00010101000000-000000000000
+	go-spring.org/starter-http-server v0.0.0
 	go-spring.org/starter-redigo v1.3.4
 )
 

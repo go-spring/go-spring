@@ -286,7 +286,8 @@ observability key——观测无条件开启（见 §3.4 插桩）。
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
-| `driver` | string | — | 按名指定装配 client 的 `Driver` bean。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 指定不存在的 bean → 启动报错。存在多个 `Driver` bean 而留空 → 启动歧义报错（`found 2 beans for tag "" and type ...`）。 |
+| `driver` | string | — | 按名指定装配 client 的 `Driver` bean。留空则取 `spring.elasticsearch.default-driver`；它也留空则取容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 指定不存在的 bean → 启动报错。存在多个 `Driver` bean 而留空 → 启动歧义报错（`found 2 beans for tag "" and type ...`）。 |
+| `spring.elasticsearch.default-driver` | string | — | 族级键，与条目并列（实例不能叫 `default-driver`）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 | 拼错 → 第一个继承它的条目启动失败。该键下写成 map → 启动报错。 |
 | `addresses` | list | — | 节点 URL，如 `http://127.0.0.1:9200`（逗号分隔），由静态池选择、每轮带失败排除。`addresses`/`cloud-id`/`service-name` 三者至少配一个。设置 `service-name` 时其解析快照会替换此列表；设置 `cloud-id` 时此列表被忽略（客户端侧优先级）。 | 三者全空 → 启动报 "one of addresses, cloud-id or service-name is required"；首探不可达 → 启动报 "failed to reach elasticsearch cluster"。 |
 | `service-name` | string | — | 经已注册 discovery 后端路由：启动期解析一次做播种与 fail-fast，之后每个重试轮从受治理的 loadbalance chain 里 Pick 一个活的端点；覆盖 `addresses`。mesh 模式忽略。⚠ 与 `scheme`/`discovery`/`discovery-scheme` 成组。 | 启动期服务无端点 → 启动报 `discovery %q returned no endpoints`；运行期读注册中心失败 → 保留上一份可用端点集。 |
 | `scheme` | string | — | 将 discovery 收敛到单一传输 scheme 的端点。仅在设置 `service-name` 时生效。 | — |

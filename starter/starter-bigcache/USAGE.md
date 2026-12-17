@@ -71,7 +71,9 @@ spring.bigcache.evict.hard-max-cache-size=1
 
 Every entry is complete and carries every value it wants. There is no family-wide
 default bucket — a value shared by several instances is written on
-each (or imported through a config-center document).
+each (or imported through a config-center document). The one exception is the
+family-level selection key `spring.bigcache.default-driver` (§1.2), which is not a
+shared value but the answer to "which Driver do entries without one use".
 
 ### 1.3 Code
 
@@ -291,7 +293,8 @@ All keys live under `spring.bigcache.<name>.` ([config.go:26](config.go#L26)).
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `driver` | string | — | Driver bean name. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Named bean missing → boot error; empty key with two `Driver` beans → boot ambiguity error. |
+| `driver` | string | — | Driver bean name. Empty inherits `spring.bigcache.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Named bean missing → boot error; empty key with two `Driver` beans → boot ambiguity error. |
+| `spring.bigcache.default-driver` | string | — | Family-level key beside the entries (an instance cannot be named `default-driver`): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. | Typo → the first entry that inherits it fails at boot. A map under this key → boot error. |
 | `shards` | int | 1024 | Shard count; bigcache requires a power of two. | Non-power-of-two → `bigcache.New` fails at startup, naming the instance. |
 | `life-window` | duration | 10m | How long an entry may live before it is **stale**. One value for the whole instance — not per entry. Truncated to whole seconds internally, and staleness is a strict `>`: an entry goes stale after more than `life-window` whole seconds. **A stale entry is still served** — see the ⚠ below. | Short → churn; long → stale reads. |
 | `clean-window` | duration | 1m | How often the background cleaner removes stale entries. This — not `life-window` — decides when a value stops being readable. 0 disables the cleaner goroutine. | 0 → stale entries are served until capacity eviction removes them. |
@@ -303,10 +306,12 @@ All keys live under `spring.bigcache.<name>.` ([config.go:26](config.go#L26)).
 **Driver selection** — `spring.bigcache.<name>.driver`
 ([starter.go:51](starter.go#L51)): the starter registers its bundled `DefaultDriver` bean
 unconditionally — the module registers the implementation, the config selects which one is
-used. Empty = the single `Driver` bean in the container, which holds only while
-`DefaultDriver` is the only one; set = that bean name, and naming a missing bean fails startup.
-There is no family-wide fallback: an application that contributes its own `Driver` names the
-bean (`gs.Provide(...).Name("hook")`) and sets `driver` on every instance built through it.
+used. Empty = inherited from `spring.bigcache.default-driver` (the family-level key, set once in
+an organization's baseline for "all our caches share a driver"); when that is empty too, the
+single `Driver` bean in the container, which holds only while `DefaultDriver` is the only one;
+set = that bean name, and naming a missing bean fails startup. An application that contributes
+its own `Driver` names the bean (`gs.Provide(...).Name("hook")`) and sets `default-driver` once
+— or `driver` on the individual instances built through it.
 
 **⚠ `life-window` is not a read-side TTL.** It marks an entry stale; it does not hide it. `Get`
 returns an entry whatever its age, and removal is the cleaner's job — every `clean-window`. With

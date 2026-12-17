@@ -17,7 +17,7 @@
 // Command example binds and validates requests with gin's own machinery. The
 // starter validates nothing: binding (c.ShouldBindJSON, c.ShouldBindQuery) and
 // the struct tags (form, binding) are the framework's, and they live in the
-// RegisterFunc. A failed validation is answered as a 400 JSON body naming the
+// Driver. A failed validation is answered as a 400 JSON body naming the
 // offending field. The app self-asserts each case and exits non-zero on
 // failure.
 package main
@@ -60,28 +60,7 @@ type fieldError struct {
 }
 
 func init() {
-	gs.Provide(func() StarterGin.RegisterFunc {
-		return func(_ string, s *StarterGin.Server) error {
-			e := s.Engine()
-			e.POST("/orders", func(c *gin.Context) {
-				var req orderRequest
-				// ShouldBindJSON decodes the body and then runs the binding
-				// tags; one call covers malformed JSON and rule failures.
-				if !bind(c, &req, c.ShouldBindJSON(&req)) {
-					return
-				}
-				c.JSON(http.StatusOK, gin.H{"order_id": "ord-" + req.Item, "item": req.Item, "count": req.Count})
-			})
-			e.GET("/greet", func(c *gin.Context) {
-				var req greetRequest
-				if !bind(c, &req, c.ShouldBindQuery(&req)) {
-					return
-				}
-				c.JSON(http.StatusOK, gin.H{"message": "Hi, " + req.Name})
-			})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGin.Driver { return apiDriver{} }).Name("api")
 }
 
 // bind turns a binding failure into a 400 response and reports false. A rule

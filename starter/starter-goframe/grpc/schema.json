@@ -1,20 +1,19 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "additionalProperties": false,
   "properties": {
     "addr": {
       "description": "gRPC listen address host:port. Required.",
       "minLength": 1,
       "type": "string"
     },
+    "driver": {
+      "default": "${spring.goframe-grpc.default-driver:=}",
+      "description": "Driver names the [Driver] bean that assembles this instance, selected by bean name. An entry that does not set it inherits the family-level key `spring.goframe-grpc.default-driver` (set once for every entry); an empty value means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own. Naming a bean that does not exist fails construction.",
+      "type": "string"
+    },
     "name": {
       "default": "goframe",
       "description": "Service name reported to goframe and, when one is installed, to the registry.",
-      "type": "string"
-    },
-    "register-func": {
-      "default": "",
-      "description": "Name of the RegisterFunc bean that registers this entry's services. Required: a configured entry without a RegisterFunc bean fails at startup. Empty means the single RegisterFunc bean in the container; naming a missing bean fails construction.",
       "type": "string"
     }
   },

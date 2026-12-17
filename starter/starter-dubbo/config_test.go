@@ -136,7 +136,7 @@ func TestGlobalConfigNativeFileMissing(t *testing.T) {
 }
 
 // TestServerConfigBound: addr and protocol are both required and bind as given;
-// register-func stays optional.
+// driver stays optional (empty = the single Driver bean).
 func TestServerConfigBound(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
 		"addr":     "127.0.0.1:20000",
@@ -146,7 +146,7 @@ func TestServerConfigBound(t *testing.T) {
 	assert.That(t, conf.Bind(p, &c)).Nil()
 	assert.String(t, c.Addr).Equal("127.0.0.1:20000")
 	assert.String(t, c.Protocol).Equal("dubbo")
-	assert.String(t, c.RegisterFunc).Equal("")
+	assert.String(t, c.Driver).Equal("")
 }
 
 // TestServerConfigProtocolRequired: no default protocol — the entry states the
@@ -159,17 +159,26 @@ func TestServerConfigProtocolRequired(t *testing.T) {
 	assert.Error(t, conf.Bind(p, &c)).Matches("protocol")
 }
 
-// TestServerConfigRegisterFuncOverride binds the per-server register-func
-// selection: the entry names the RegisterFunc bean it uses.
-func TestServerConfigRegisterFuncOverride(t *testing.T) {
+// TestServerConfigDriverOverride binds the per-server driver selection — the
+// entry names the Driver bean it uses — and the family-level default-driver an
+// entry with no key of its own inherits.
+func TestServerConfigDriver(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
-		"addr":          "127.0.0.1:20000",
-		"protocol":      "tri",
-		"register-func": "apiRegister",
+		"addr":     "127.0.0.1:20000",
+		"protocol": "tri",
+		"driver":   "api",
 	}))
 	var c ServerConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.RegisterFunc).Equal("apiRegister")
+	assert.String(t, c.Driver).Equal("api")
+
+	p = flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		"spring.dubbo.server.default-driver": "corp",
+		"addr":                               "127.0.0.1:20000",
+		"protocol":                           "tri",
+	}))
+	assert.That(t, conf.Bind(p, &c)).Nil()
+	assert.String(t, c.Driver).Equal("corp")
 }
 
 // TestServerConfigAddrRequired: a server can never come up on an address

@@ -780,3 +780,74 @@ func mustValue(t *testing.T, s *LayeredStorage, key string) string {
 	assert.That(t, ok).True()
 	return v
 }
+
+// TestWithoutMapKeys pins the Storage view: the hidden keys are left out when
+// prefix is enumerated and only then; the data stays visible to Exists/Value;
+// the found flag is the underlying one.
+func TestWithoutMapKeys(t *testing.T) {
+	p := NewPropertiesStorage(MapProperties(map[string]any{
+		"spring": map[string]any{
+			"cassandra": map[string]any{
+				"default-driver": "corp",
+				"main":           map[string]any{"hosts": []any{"a"}, "driver": "x"},
+			},
+			"other": map[string]any{"default-driver": "no"},
+		},
+	}))
+	v := WithoutMapKeys(p, "spring.cassandra", []string{"default-driver"})
+
+	// prefix level: the hidden key is left out, found stays true
+	got := map[string]struct{}{}
+	assert.That(t, v.MapKeys("spring.cassandra", got)).Equal(true)
+	assert.That(t, got).Equal(map[string]struct{}{"main": struct{}{}})
+
+	// every other level is untouched — the parent still lists the prefix,
+	// a sibling with the same key name is untouched, an entry's children too
+	got = map[string]struct{}{}
+	assert.That(t, v.MapKeys("spring", got)).Equal(true)
+	assert.That(t, got).Equal(map[string]struct{}{"cassandra": struct{}{}, "other": struct{}{}})
+	got = map[string]struct{}{}
+	assert.That(t, v.MapKeys("spring.cassandra.main", got)).Equal(true)
+	assert.That(t, got).Equal(map[string]struct{}{"hosts": struct{}{}, "driver": struct{}{}})
+
+	// the data is all there
+	assert.That(t, v.Exists("spring.cassandra.default-driver")).Equal(true)
+	s, ok := v.Value("spring.cassandra.default-driver")
+	assert.That(t, ok).Equal(true)
+	assert.That(t, s).Equal("corp")
+	s, _ = v.Value("spring.other.default-driver")
+	assert.That(t, s).Equal("no")
+
+	// an absent node is still absent
+	assert.That(t, v.MapKeys("spring.nope", map[string]struct{}{})).Equal(false)
+}
+
+// TestWithoutMapKeysMapShaped pins the family-key-written-as-a-map case: the
+// key is hidden whole, so nothing beneath it leaks out as an instance.
+func TestWithoutMapKeysMapShaped(t *testing.T) {
+	p := NewPropertiesStorage(MapProperties(map[string]any{
+		"spring": map[string]any{
+			"cassandra": map[string]any{
+				"default-driver": map[string]any{"port": 1},
+				"main":           map[string]any{"hosts": []any{"a"}},
+			},
+		},
+	}))
+	v := WithoutMapKeys(p, "spring.cassandra", []string{"default-driver"})
+	got := map[string]struct{}{}
+	assert.That(t, v.MapKeys("spring.cassandra", got)).Equal(true)
+	assert.That(t, got).Equal(map[string]struct{}{"main": struct{}{}})
+}
+
+// TestWithoutMapKeysOnlyHidden pins a prefix that holds nothing but hidden
+// keys: it exists (found is true) and simply has no visible children, so a
+// binder invoked with a defaulted tag sees an empty table rather than an error.
+func TestWithoutMapKeysOnlyHidden(t *testing.T) {
+	p := NewPropertiesStorage(MapProperties(map[string]any{
+		"spring.cassandra.default-driver": "corp",
+	}))
+	v := WithoutMapKeys(p, "spring.cassandra", []string{"default-driver"})
+	got := map[string]struct{}{}
+	assert.That(t, v.MapKeys("spring.cassandra", got)).Equal(true)
+	assert.That(t, got).Equal(map[string]struct{}{})
+}

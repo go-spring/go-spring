@@ -31,12 +31,6 @@ type ConnConfig struct {
 	// are claimed by this starter.
 	Backend string `value:"${backend}" expr:"$ == 'kafka'"`
 
-	// Driver names the direction's Driver bean that assembles this instance,
-	// selected by bean name. Empty means the single Driver bean in the container —
-	// fine while the direction's bundled [DefaultDriver] is the only one, an error
-	// once a company contributes its own (then name the one to use).
-	Driver string `value:"${driver:=}"`
-
 	// Brokers is a comma-separated list of seed broker addresses,
 	// e.g., "127.0.0.1:9092" or "host1:9092,host2:9092".
 	Brokers string `value:"${brokers}" expr:"$ != ''"`

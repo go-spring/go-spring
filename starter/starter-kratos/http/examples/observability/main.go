@@ -16,7 +16,7 @@
 
 // Command example instruments a kratos HTTP server with OpenTelemetry through
 // kratos' native tracing and metrics middleware. The middleware is installed on
-// the transport server inside RegisterFunc and runs through ctx.Middleware; the
+// the transport server inside Driver and runs through ctx.Middleware; the
 // tracer provider and a manual metric reader are installed as OTel globals
 // before the app starts, so the example runs offline. The app reads the span
 // and the counter back and exits non-zero on failure.
@@ -32,9 +32,6 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/go-kratos/kratos/v2/middleware/metrics"
-	"github.com/go-kratos/kratos/v2/middleware/tracing"
-	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"go-spring.org/spring/gs"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 	"go.opentelemetry.io/otel"
@@ -63,23 +60,7 @@ var (
 func init() {
 	gs.Provide(func() *Observer { return &Observer{} })
 
-	gs.Provide(func(o *Observer) StarterKratosHTTP.RegisterFunc {
-		return func(_ string, s *StarterKratosHTTP.Server) error {
-			s.HTTP().Use("/*",
-				tracing.Server(),
-				metrics.Server(metrics.WithRequests(requests), metrics.WithSeconds(seconds)),
-			)
-			s.HTTP().Route("/").GET(greetPath, func(c khttp.Context) error {
-				// kratos HTTP middleware runs through the handler.
-				_, err := c.Middleware(func(context.Context, any) (any, error) {
-					o.calls++
-					return nil, c.String(http.StatusOK, "pong")
-				})(c, nil)
-				return err
-			})
-			return nil
-		}
-	}).Name("apiRegister")
+	gs.Provide(func(o *Observer) StarterKratosHTTP.Driver { return &apiDriver{o: o} }).Name("api")
 }
 
 // Observer counts handler calls, proving the middleware chain reached the

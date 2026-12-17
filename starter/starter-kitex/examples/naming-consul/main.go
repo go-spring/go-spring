@@ -15,7 +15,7 @@
  */
 
 // Command examples/naming-consul serves one Kitex service and calls it by name
-// through Consul: the OptionsFunc registers the server with
+// through Consul: the Driver registers the server with
 // server.WithRegistry, and the client resolves the service name with
 // client.WithResolver. No address is hard-coded on the caller side.
 //
@@ -53,27 +53,13 @@ import (
 // serviceName is the name the server registers under and the client resolves.
 const serviceName = "echo-service"
 
-// native is the server the RegisterFunc was handed. The self-test stops it
+// native is the server the Driver was handed. The self-test stops it
 // directly to observe deregistration; the container still owns the starter's
 // lifecycle and will call its one-shot Stop at shutdown.
 var native server.Server
 
 func init() {
-	gs.Provide(func() StarterKitex.OptionsFunc {
-		return func(StarterKitex.Config) ([]server.Option, error) {
-			r, err := consul.NewConsulRegister(consulAddr())
-			if err != nil {
-				return nil, err
-			}
-			return []server.Option{server.WithRegistry(r)}, nil
-		}
-	})
-	gs.Provide(func() StarterKitex.RegisterFunc {
-		return func(_ string, s server.Server) error {
-			native = s
-			return echoservice.RegisterService(s, &EchoServiceImpl{})
-		}
-	})
+	gs.Provide(func() StarterKitex.Driver { return apiDriver{} }).Name("api")
 }
 
 // consulAddr returns the Consul HTTP API address. The default matches the

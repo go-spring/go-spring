@@ -24,7 +24,7 @@ message EchoResponse {
   string text = 1;
 }
 
-// EchoService is the process's second service: one RegisterFunc registers
+// EchoService is the process's second service: one Driver registers
 // both, each with its own entry in trpc_go.yaml.
 service EchoService {
   rpc Echo(EchoRequest) returns (EchoResponse);

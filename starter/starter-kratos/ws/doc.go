@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
+//
 // Package StarterKratosWS runs kratos-transport WebSocket servers as Go-Spring
 // starter beans, following kratos' own model: one native transport server and
 // one kratos.App per configured entry, and native kratos.Option values for the
@@ -25,7 +25,7 @@
 //
 //	spring.kratos-ws.api.addr=127.0.0.1:8001
 //	spring.kratos-ws.api.path=/ws
-//	spring.kratos-ws.api.register-func=apiRegister
+//	spring.kratos-ws.api.driver=api
 //
 // [Config] carries only the endpoint and identity: the listen address (the one
 // required key), an optional app name, network and the upgrade path. Kratos has
@@ -42,42 +42,48 @@
 // kratos-transport to v1.3.1 because that is the version whose binary framing
 // both sides agree on.
 //
-// # Registering handlers
+// # Building the server
 //
-// The starter registers no handler. The application must provide a
-// [RegisterFunc] bean, called once per entry with that entry's name; a
-// configured entry without one fails at dependency resolution instead of
-// silently serving nothing. The entry's ${register-func} key selects the bean
-// by explicit config (empty = the single RegisterFunc bean in the container):
+// The starter mounts nothing. It registers the bundled [DefaultDriver] —
+// [NewServer] on [Config]: the native transport and the kratos.App carrying
+// the service name — unconditionally, and the application provides a [Driver]
+// bean that builds on it and mounts its handlers. The entry's ${driver} key
+// names the bean (empty = the single Driver bean in the container; a
+// family-level spring.kratos-ws.default-driver sets it for every entry):
 //
-//	gs.Provide(func() StarterKratosWS.RegisterFunc {
-//		return func(name string, s *StarterKratosWS.Server) error {
-//			kws.RegisterServerMessageHandler(s.WS(), msgType, handler)
-//			return nil
+//	type apiDriver struct{ repo *Repo }
+//
+//	func (d *apiDriver) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+//		s, err := DefaultDriver{}.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
 //		}
-//	})
+//		kws.RegisterServerMessageHandler(s.WS(), msgType, d.onMessage)
+//		return s, nil
+//	}
 //
-// One bean may serve every entry when its function dispatches on name.
+//	gs.Provide(func(repo *Repo) Driver { return &apiDriver{repo} }).Name("api")
 //
-// # Native app options
-//
-// [OptionsFunc] optionally contributes native kratos.Option values to the
-// kratos.App: registries (kratos.Registrar), metadata, start/stop hooks and
-// the like. When no OptionsFunc bean is registered, no extra options are
-// passed. An error stops construction.
+// The WebSocket transport has no middleware chain: the native server exposes
+// message handlers (RegisterServerMessageHandler) and no Use, so a
+// cross-cutting concern goes inside the handler or around the transport, not
+// between them. Native kratos.Option values for the kratos.App — registries
+// (kratos.Registrar), metadata, start/stop hooks — are work inside the driver
+// too: it calls [NewServer] with them, then mounts on the result.
+// A server with different handlers is another Driver bean, never a branch on
+// the name a driver is handed — `scripts/check-driver-name.sh` rejects it.
 //
 // # Lifecycle
 //
-// NewServer builds the native transport, the kratos.App and the options, then
-// hands the live server to [RegisterFunc]. An OptionsFunc error or a
-// registration error fails construction. Run starts app.Run after the readiness
+// [NewServer] builds the native transport, the kratos.App and the options; an
+// error from the [Driver] fails construction. Run starts app.Run after the readiness
 // signal; the transport binds the listener there, so a port conflict surfaces
 // at Run. Stop signals Run, which tears the App down with app.Stop.
 //
 // # Limits worth knowing
 //
 //   - The transport is bare. Policy (recovery, logging, authorization) is the
-//     application's, registered inside [RegisterFunc].
+//     application's, registered inside [Driver].
 //   - No TLS key. Kratos-transport expresses TLS as a native option; the
 //     starter's config is endpoint and identity only, so TLS is not mirrored as
 //     a Go-Spring key.

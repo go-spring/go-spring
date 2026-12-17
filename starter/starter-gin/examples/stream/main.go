@@ -45,33 +45,7 @@ const (
 )
 
 func init() {
-	gs.Provide(func() StarterGin.RegisterFunc {
-		return func(_ string, s *StarterGin.Server) error {
-			s.Engine().GET("/ticks", func(c *gin.Context) {
-				count, ok := tickCount(c)
-				if !ok {
-					return
-				}
-				// c.Stream writes the SSE headers, then calls the function
-				// until it returns false. Each event is flushed, so the
-				// client sees it as it is produced rather than with the rest
-				// of the response.
-				c.Stream(func(w io.Writer) bool {
-					for i := 0; i < count; i++ {
-						c.SSEvent("tick", gin.H{"seq": i, "tick": fmt.Sprintf("tick-%d", i)})
-						// A blank line terminates the event in the wire format.
-						_, _ = w.Write([]byte("\n"))
-						c.Writer.Flush()
-						if i < count-1 {
-							time.Sleep(tickEvery)
-						}
-					}
-					return false
-				})
-			})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGin.Driver { return apiDriver{} }).Name("api")
 }
 
 // tickCount reads ?count=, defaulting to tickDefault. Out-of-range values are

@@ -15,7 +15,7 @@
  */
 
 // Command examples/tls serves a standard thrift Kitex service over TLS. The
-// TLS side lives entirely in the OptionsFunc: it wraps a listener with
+// TLS side lives entirely in the Driver: it wraps a listener with
 // tls.NewListener and switches to the gonet transport, and the client supplies
 // a TLS-dialing remote.Dialer with the same transport. No starter key and no
 // new dependency is involved; the certificates are generated at startup.
@@ -39,7 +39,6 @@ import (
 	"github.com/cloudwego/kitex/client"
 	"github.com/cloudwego/kitex/pkg/remote"
 	"github.com/cloudwego/kitex/pkg/remote/trans/gonet"
-	"github.com/cloudwego/kitex/server"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/tls/kitex_gen/echo"
@@ -51,30 +50,7 @@ import (
 const addr = "127.0.0.1:8891"
 
 func init() {
-	gs.Provide(func() StarterKitex.OptionsFunc {
-		return func(c StarterKitex.Config) ([]server.Option, error) {
-			cert, err := tls.LoadX509KeyPair(filepath.Join(certDir, "server.crt"), filepath.Join(certDir, "server.key"))
-			if err != nil {
-				return nil, fmt.Errorf("load server certificate: %w", err)
-			}
-			ln, err := net.Listen("tcp", c.Addr)
-			if err != nil {
-				return nil, fmt.Errorf("listen on %s: %w", c.Addr, err)
-			}
-			return []server.Option{
-				server.WithTransServerFactory(gonet.NewTransServerFactory()),
-				server.WithTransHandlerFactory(gonet.NewSvrTransHandlerFactory()),
-				server.WithListener(tls.NewListener(ln, &tls.Config{
-					Certificates: []tls.Certificate{cert},
-				})),
-			}, nil
-		}
-	})
-	gs.Provide(func() StarterKitex.RegisterFunc {
-		return func(_ string, s server.Server) error {
-			return echoservice.RegisterService(s, &EchoServiceImpl{})
-		}
-	})
+	gs.Provide(func() StarterKitex.Driver { return apiDriver{} }).Name("api")
 }
 
 // EchoServiceImpl implements the thrift-generated EchoService.

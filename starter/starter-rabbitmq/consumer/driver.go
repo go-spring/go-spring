@@ -41,7 +41,8 @@ const componentName = "go-spring.org/starter-rabbitmq/consumer"
 // configuration/beans it needs.
 //
 // CreateConn returns the connection COMPLETE: dialed, logged. name is the
-// instance name, used by the construction logs. A Driver must not probe: the
+// instance name, used by the construction logs; it is OPAQUE to the driver — never branch on it: per-instance differences belong in ConsumerConfig, and picking another implementation belongs to the entry's ${driver} key.
+// A Driver must not probe: the
 // opt-in startup probe (config Ping) runs in the consumer constructor, after
 // CreateConn returns. [DefaultDriver] is the base: a company driver embeds it
 // and calls [common.Dial].

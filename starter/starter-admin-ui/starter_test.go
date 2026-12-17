@@ -497,7 +497,7 @@ func TestComponentRegistered(t *testing.T) {
 // spring.admin-ui.addr property the starter registers no gs.Server bean at
 // all (default-off, matching starter-actuator).
 func TestActivationNoAddr(t *testing.T) {
-	gs.Web(false).RunTest(t, func(s *struct {
+	gs.RunTest(t, func(s *struct {
 		Servers []gs.Server `autowire:"?"`
 	}) {
 		for _, sv := range s.Servers {
@@ -511,7 +511,7 @@ func TestActivationNoAddr(t *testing.T) {
 // TestActivationDisabled tests that spring.admin-ui.enabled=false turns the
 // server off even when spring.admin-ui.addr is configured.
 func TestActivationDisabled(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.admin-ui.enabled", "false")
 		app.Property("spring.admin-ui.addr", "127.0.0.1:19386")
 	}).RunTest(t, func(s *struct {
@@ -528,7 +528,7 @@ func TestActivationDisabled(t *testing.T) {
 // TestActivationAddrSet tests that configuring spring.admin-ui.addr assembles
 // and runs the server bean.
 func TestActivationAddrSet(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.admin-ui.addr", "127.0.0.1:19385")
 	}).RunTest(t, func(s *struct {
 		Servers []gs.Server `autowire:""`

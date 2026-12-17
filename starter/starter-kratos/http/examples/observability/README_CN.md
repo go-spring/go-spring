@@ -4,7 +4,7 @@
 
 ## 展示内容
 
-通过 kratos 原生 `tracing` 与 `metrics` middleware 接入 OpenTelemetry，在 `RegisterFunc` 里用 `s.HTTP().Use` 装到 transport，并由 `ctx.Middleware` 执行。span 写入内存 exporter，counter 交给 manual reader，完全离线。
+通过 kratos 原生 `tracing` 与 `metrics` middleware 接入 OpenTelemetry，在 `Driver` 里用 `s.HTTP().Use` 装到 transport，并由 `ctx.Middleware` 执行。span 写入内存 exporter，counter 交给 manual reader，完全离线。
 
 ## 配置
 
@@ -13,8 +13,8 @@
 spring.http.server.enabled=false
 
 spring.kratos-http.api.addr=127.0.0.1:18231
+spring.kratos-http.api.driver=api
 spring.kratos-http.api.name=kratos-http-observability
-spring.kratos-http.api.register-func=apiRegister
 ```
 
 ## 手动验证

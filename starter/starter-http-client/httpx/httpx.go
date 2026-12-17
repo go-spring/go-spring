@@ -85,7 +85,10 @@ type Config struct {
 	// one. Only consulted when ServiceName is set.
 	Scheme string
 
-	// Addr is the direct "host:port" used when ServiceName is empty. The transport
+	// Addr is the direct "host:port" used when ServiceName does not route —
+	// empty, or ignored in mesh mode. An Addr set alongside a routing
+	// ServiceName is unused (the starter already warned; see
+	// discovery.Addressing for the family-wide precedence). The transport
 	// rewrites every request to it, so the injected client fully owns addressing
 	// and the generated client's Target field need not be set.
 	Addr string
@@ -387,8 +390,8 @@ func (t *routedTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 // service derives the governance service label: explicit Service wins;
-// otherwise service-name (whenever set) before the direct address, so the
-// label a governance rule matches on stays stable across addressing-mode switches.
+// otherwise the routing identity — service-name whenever it is set (it is
+// what routes the entry), else the direct address.
 func (c Config) service() string {
 	if c.Service != "" {
 		return c.Service

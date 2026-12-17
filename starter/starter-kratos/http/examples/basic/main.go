@@ -15,7 +15,7 @@
  */
 
 // Command example is the basic kratos HTTP example: one configured server and
-// one RegisterFunc that mounts a route through the native kratos Router. The
+// one Driver that mounts a route through the native kratos Router. The
 // handler bean is injected, so the bean graph reaches the native server through
 // the starter. The app self-asserts with a real HTTP client.
 package main
@@ -30,8 +30,6 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/go-kratos/kratos/v2/errors"
-	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"go-spring.org/spring/gs"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 )
@@ -41,24 +39,13 @@ const addr = "127.0.0.1:18201"
 func init() {
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hello"} })
 
-	// The RegisterFunc is required: without it the configured entry fails at
-	// dependency resolution. It receives the live starter Server and mounts
-	// routes on the native kratos HTTP server through s.HTTP().
-	gs.Provide(func(g *Greeter) StarterKratosHTTP.RegisterFunc {
-		return func(_ string, s *StarterKratosHTTP.Server) error {
-			s.HTTP().Route("/").GET("/greet", func(ctx khttp.Context) error {
-				name := ctx.Query().Get("name")
-				if name == "" {
-					return errors.BadRequest("INVALID_ARGUMENT", "name is required")
-				}
-				return ctx.String(http.StatusOK, g.greet(name))
-			})
-			return nil
-		}
-	}).Name("apiRegister")
+	// The entry names this Driver bean through spring.kratos-http.api.driver.
+	// It receives the live starter Server and mounts routes on the native
+	// kratos HTTP server through s.HTTP().
+	gs.Provide(func(g *Greeter) StarterKratosHTTP.Driver { return &apiDriver{g} }).Name("api")
 }
 
-// Greeter is the bean the RegisterFunc injects.
+// Greeter is the bean the Driver injects.
 type Greeter struct{ prefix string }
 
 func (g *Greeter) greet(name string) string { return g.prefix + ", " + name }

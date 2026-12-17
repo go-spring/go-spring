@@ -1,16 +1,16 @@
 # starter-thrift Example
 
-One configured instance whose processor is bound by a single `RegisterFunc` bean. The bean
-receives the instance name and calls `Server.SetProcessor` with the application's own
-processor — here, the generated `EchoServiceProcessor` wrapped in a logging decorator. A
-single `RegisterFunc` bean serves the only instance, so the entry needs no `register-func`
-key.
+One configured instance built by an application `Driver` bean: it calls the bundled
+`DefaultDriver` for the standard assembly, then calls `Server.SetProcessor` with the
+application's own processor — here, the generated `EchoServiceProcessor` wrapped in a
+logging decorator. The entry names the bean through `driver=api`; a server left on the
+bundled default binds no processor and refuses to serve.
 
 ## Features
 
 - **Thrift call**: `Echo` round-trip, request message returned as-is
-- **`RegisterFunc`**: the bean binds the processor on `Server.SetProcessor`; no bean means no
-  server
+- **`Driver`**: the bean builds on `DefaultDriver` and binds the processor on
+  `Server.SetProcessor`; the starter itself binds nothing
 - **Processor decorator**: the application's own `loggingProcessor` counts one hit per RPC
 - **Wire settings**: compact protocol + framed transport, matched by the client
 

@@ -7,7 +7,7 @@ the chain: request IDs, CORS, and goframe's native panic recovery.
 
 ## What it teaches
 
-**1. Middleware is the RegisterFunc's.** `group.Middleware(requestID, cors)`
+**1. Middleware is the Driver's.** `group.Middleware(requestID, cors)`
 runs for every route in the group; each middleware calls `r.Middleware.Next()`.
 
 **2. Response headers come from the chain.** `X-Request-Id` and
@@ -23,6 +23,7 @@ not see the panic, so the example deliberately does not add one.
 ```properties
 spring.http.server.enabled=false
 spring.goframe-http.api.addr=127.0.0.1:18082
+spring.goframe-http.api.driver=api
 spring.goframe-http.api.name=goframe-http-middleware
 ```
 

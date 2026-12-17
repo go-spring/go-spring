@@ -39,7 +39,6 @@ import (
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
-	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/discovery-zookeeper/idl/proto"
@@ -72,14 +71,9 @@ func dialClient() *client.Client {
 }
 
 func init() {
-	// The starter registers no service: this RegisterFunc registers the
+	// The starter registers no service: the Driver (driver.go) registers the
 	// example's, dispatching on the server entry's name.
-	gs.Provide(func() StarterDubbo.RegisterFunc {
-		return func(name string, s *server.Server) error {
-			return greet.RegisterGreetServiceHandler(s,
-				&GreetProvider{instance: name}, server.WithGroup(group))
-		}
-	})
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Driver { return &apiDriver{asm: asm} }).Name("api")
 
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli

@@ -114,6 +114,16 @@ func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore
 			"gorm postgres: tls.enabled=true conflicts with sslmode=disable; set sslmode to require (or a verifying mode) or turn tls off")
 	}
 
+	// When in-process discovery owns the address, a configured host can never
+	// take effect — say so instead of dropping it silently. (In mesh mode the
+	// sidecar owns discovery, so it is the service-name that is ignored; that
+	// is the documented, shared-config case and stays quiet.)
+	if runtime.UsesDiscovery(c.ServiceName) && c.Host != "" {
+		log.Warn(ctx, log.TagAppDef, "gorm postgres: host is ignored for an instance with a service-name: the address is resolved via service discovery",
+			log.String("host", c.Host),
+			log.String("service_name", c.ServiceName))
+	}
+
 	log.Debug(ctx, log.TagAppDef, "creating gorm postgres client", func() []log.Field {
 		return []log.Field{log.String("host", c.Host), log.String("db", c.DB)}
 	})

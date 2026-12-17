@@ -17,7 +17,7 @@
 // Command example serves one Echo server over mutual TLS. The certificates
 // are generated at startup (certs.go), so nothing secret is committed and
 // nothing expires. TLS is plain starter configuration — the instance's
-// spring.echo.tls.tls block — and the RegisterFunc holds no TLS code at all.
+// spring.echo.tls.tls block — and the Driver holds no TLS code at all.
 //
 // The app self-asserts against the running server and exits non-zero on
 // failure.
@@ -35,7 +35,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/labstack/echo/v4"
 	"go-spring.org/spring/gs"
 	StarterEcho "go-spring.org/starter-echo"
 )
@@ -55,13 +54,8 @@ const (
 const addr = "127.0.0.1:18444"
 
 func init() {
-	// The starter owns TLS: this RegisterFunc mounts routes only.
-	gs.Provide(func() StarterEcho.RegisterFunc {
-		return func(_ string, s *StarterEcho.Server) error {
-			s.Echo().GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, "pong") })
-			return nil
-		}
-	})
+	// The starter owns TLS: this Driver mounts routes only.
+	gs.Provide(func() StarterEcho.Driver { return apiDriver{} }).Name("api")
 }
 
 func main() {

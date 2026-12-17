@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
+//
 // Package StarterGoFrameGRPC registers goframe gRPC servers as Go-Spring
 // starter beans. Each ${spring.goframe-grpc.<name>} entry becomes one [Server]
 // bean exported as a gs.Server.
@@ -31,34 +31,38 @@
 // http, grpc, tcp and ws entries that share an instance name, and the prefix
 // keeps their beans distinct.
 //
-// # Registering services
+// # Building the server
 //
-// The starter registers no service. The application must provide a
-// [RegisterFunc] bean, called once per entry with that entry's name; a
-// configured entry without one fails at startup instead of silently serving
-// nothing:
+// The starter mounts nothing. It registers the bundled [DefaultDriver] —
+// [NewServer] on [Config] — unconditionally, and the application provides a
+// [Driver] bean that builds on it and mounts its services. The entry's
+// ${driver} key names the bean (empty = the single Driver bean in the
+// container; a family-level spring.goframe-grpc.default-driver sets it for every
+// entry):
 //
-//	gs.Provide(func() StarterGoFrameGRPC.RegisterFunc {
-//		return func(name string, s *StarterGoFrameGRPC.Server) error {
-//			healthpb.RegisterHealthServer(s.GRPC(), health.NewServer())
-//			return nil
+//	type apiDriver struct{ svc *Greeter }
+//
+//	func (d *apiDriver) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+//		s, err := DefaultDriver{}.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
 //		}
-//	})
+//		pb.RegisterGreeterServer(s.GRPC(), d.svc)
+//		return s, nil
+//	}
 //
-// The entry's ${register-func} key selects the bean by explicit config (empty
-// = the single RegisterFunc bean in the container). One bean can serve every
-// entry when its function dispatches on the name it is handed.
+//	gs.Provide(func(svc *Greeter) Driver { return &apiDriver{svc} }).Name("api")
 //
-// [OptionsFunc] is the native grpc.ServerOption hook: TLS credentials,
-// interceptors and message-size limits that must exist when the server is
-// built. The starter registers a no-op default; an application bean of the
-// same type replaces it. It is not a second config path — anything goframe
-// reads as configuration stays out of it.
-//
+// A server with different routes is another Driver bean, never a branch on the
+// name a driver is handed — `scripts/check-driver-name.sh` rejects it. Native
+// grpc.ServerOptions (TLS credentials, interceptors, message limits) are work
+// inside the driver too: it calls [NewServer] with them, appended after the
+// ones [Config.GrpcServerConfig] derives, then registers its services on
+// [Server.GRPC].
+
 // # Lifecycle
 //
-// A bad address, an [OptionsFunc] error or a [RegisterFunc] error fails at
-// construction. Run calls grpcx's non-blocking Start after the readiness
+// A bad address or an error from the [Driver] fails at construction. Run calls grpcx's non-blocking Start after the readiness
 // signal, and Stop calls the native grpcx Stop (a GracefulStop). grpcx also
 // installs its own gproc shutdown handler; Go-Spring still decides when
 // shutdown begins.
@@ -74,6 +78,5 @@
 //     installed. The starter adds no switches.
 //   - No policy is built in. Recovery, access logs, health and business
 //     interceptors belong to the application. Interceptors that must exist at
-//     construction go through OptionsFunc; per-service registration through
-//     RegisterFunc.
+//     construction and the service registration go through the Driver.
 package StarterGoFrameGRPC

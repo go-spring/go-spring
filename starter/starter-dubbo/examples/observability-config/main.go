@@ -42,7 +42,6 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/common/extension"
 	"dubbo.apache.org/dubbo-go/v3/protocol/triple/triple_protocol"
-	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/observability-config/idl/proto"
@@ -68,14 +67,10 @@ func dialClient() *client.Client {
 }
 
 func init() {
-	// The starter registers no service: this RegisterFunc registers the
+	// The starter registers no service: this Driver registers the
 	// example's. Metrics and tracing come from conf/dubbogo.yaml, so this file
 	// contains no instance option at all.
-	gs.Provide(func() StarterDubbo.RegisterFunc {
-		return func(_ string, s *server.Server) error {
-			return greet.RegisterGreetServiceHandler(s, &GreetProvider{})
-		}
-	})
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Driver { return &apiDriver{asm: asm} }).Name("api")
 
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli

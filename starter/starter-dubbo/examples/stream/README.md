@@ -1,7 +1,7 @@
 # starter-dubbo Streaming Example
 
 One Triple RPC in each of the three streaming modes: server streaming, client streaming and
-bidirectional streaming. The starter registers no service; the `RegisterFunc` registers the
+bidirectional streaming. The starter registers no service; the `Driver` registers the
 generated handler, and the streaming methods are ordinary `server.MethodInfo` entries produced by
 `protoc-gen-go-triple`.
 
@@ -50,6 +50,7 @@ generated `MethodInfo` table is what routes each method to its stream shape.
 spring.http.server.enabled=false
 
 spring.dubbo.server.stream.addr=127.0.0.1:20000
+spring.dubbo.server.stream.driver=api
 spring.dubbo.server.stream.protocol=tri
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 ```

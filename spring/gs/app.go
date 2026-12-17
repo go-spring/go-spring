@@ -64,18 +64,6 @@ func newApp() *AppStarter {
 	return &AppStarter{app: gs_app.NewApp()}
 }
 
-// Web creates a new application and controls its built-in HTTP server.
-// The server is enabled by default; Web(false) disables it by setting the
-// "spring.http.server.enabled" property to "false" (useful for pure CLI
-// or worker processes with no HTTP endpoints). Web(true) keeps the default.
-func Web(enable bool) *AppStarter {
-	return Configure(func(app App) {
-		if !enable {
-			app.Property("spring.http.server.enabled", "false")
-		}
-	})
-}
-
 // Configure creates a new application and registers a configuration
 // function that will be applied before the application starts.
 //

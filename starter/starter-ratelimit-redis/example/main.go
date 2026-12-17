@@ -32,6 +32,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 	_ "go-spring.org/starter-ratelimit-redis"
 	_ "go-spring.org/starter-redigo"
 	// Blank-import both starters: starter-redigo publishes the *gredis.Client
@@ -56,16 +57,8 @@ const (
 const service = "ratelimit-redis:api"
 
 func init() {
-	gs.Provide(func(runtime *governance.Runtime) *gs.HttpServeMux {
-		// Handlers A and B model two replicas of a service: they share NO
-		// in-process state. Each gets its own executor handle for the same
-		// service label, and both draw on the one Redis-backed counter store
-		// this process contributed, so the budget is global.
-		mux := http.NewServeMux()
-		mux.Handle("/a/", serve(executor(runtime)))
-		mux.Handle("/b/", serve(executor(runtime)))
-		return &gs.HttpServeMux{Handler: mux}
-	})
+	// The net/http server's Driver (driver.go) mounts the two replicas' routes.
+	gs.Provide(func(runtime *governance.Runtime) StarterHTTPServer.Driver { return &apiDriver{runtime} }).Name("api")
 }
 
 // executor returns the handle for the shared service label. The center composes

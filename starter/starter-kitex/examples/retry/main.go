@@ -44,7 +44,6 @@ import (
 	"github.com/cloudwego/kitex/pkg/retry"
 	"github.com/cloudwego/kitex/pkg/rpcinfo"
 	"github.com/cloudwego/kitex/pkg/transmeta"
-	"github.com/cloudwego/kitex/server"
 	"github.com/cloudwego/kitex/transport"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
@@ -58,18 +57,7 @@ import (
 var service = &EchoServiceImpl{}
 
 func init() {
-	gs.Provide(func() StarterKitex.OptionsFunc {
-		return func(StarterKitex.Config) ([]server.Option, error) {
-			// TTHeader carries the server's error to the client, where the
-			// retry predicate can inspect it.
-			return []server.Option{server.WithMetaHandler(transmeta.ServerTTHeaderHandler)}, nil
-		}
-	})
-	gs.Provide(func() StarterKitex.RegisterFunc {
-		return func(_ string, s server.Server) error {
-			return echoservice.RegisterService(s, service)
-		}
-	})
+	gs.Provide(func() StarterKitex.Driver { return apiDriver{} }).Name("api")
 }
 
 // EchoServiceImpl implements the thrift-generated EchoService.

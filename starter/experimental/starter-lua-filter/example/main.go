@@ -28,25 +28,17 @@ import (
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 	StarterLuaFilter "go-spring.org/starter-lua-filter"
 )
 
 func main() {
-	// Provide a *gs.HttpServeMux whose handler is the business mux wrapped by
-	// the "guard" Lua filter. Because gs registers the default HttpServeMux only
-	// when none is present, this custom one wins and every request passes
-	// through the Lua script first — regardless of the web framework behind it.
-	gs.Provide(func(guard *StarterLuaFilter.Filter) *gs.HttpServeMux {
-		guardFilter = guard
-		mux := http.NewServeMux()
-		mux.HandleFunc("/hello", func(w http.ResponseWriter, r *http.Request) {
-			_, _ = w.Write([]byte("hello"))
-		})
-		mux.HandleFunc("/admin", func(w http.ResponseWriter, r *http.Request) {
-			_, _ = w.Write([]byte("admin ok"))
-		})
-		return &gs.HttpServeMux{Handler: guard.Wrap(mux)}
-	}, gs.TagArg("guard"))
+	// The net/http server's Driver (driver.go) wraps the business mux with the
+	// "guard" Lua filter, so every request passes through the Lua script first
+	// — regardless of the web framework behind it.
+	gs.Provide(func(guard *StarterLuaFilter.Filter) StarterHTTPServer.Driver {
+		return &apiDriver{guard}
+	}, gs.TagArg("guard")).Name("api")
 
 	gs.RunSmoke(func() {
 		time.Sleep(time.Millisecond * 500)

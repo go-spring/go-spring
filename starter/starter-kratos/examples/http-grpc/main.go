@@ -31,7 +31,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
@@ -49,30 +48,9 @@ func init() {
 	// One shared business bean injected into both HTTP and gRPC servers.
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hello"} })
 
-	gs.Provide(func(g *Greeter) StarterKratosHTTP.RegisterFunc {
-		return func(_ string, s *StarterKratosHTTP.Server) error {
-			r := s.HTTP().Route("/")
-			r.GET("/greet", func(ctx khttp.Context) error {
-				return ctx.JSON(http.StatusOK, map[string]any{
-					"message": g.Greet(ctx.Query().Get("name")),
-					"count":   g.Count(),
-				})
-			})
-			r.GET("/stats", func(ctx khttp.Context) error {
-				return ctx.JSON(http.StatusOK, map[string]any{
-					"count": g.Count(),
-				})
-			})
-			return nil
-		}
-	})
+	gs.Provide(func(g *Greeter) StarterKratosHTTP.Driver { return &httpDriver{g} }).Name("http")
 
-	gs.Provide(func(g *Greeter) StarterKratosGRPC.RegisterFunc {
-		return func(_ string, s *StarterKratosGRPC.Server) error {
-			s.GRPC().RegisterService(&greeterServiceDesc, &greetingService{greeter: g})
-			return nil
-		}
-	})
+	gs.Provide(func(g *Greeter) StarterKratosGRPC.Driver { return &grpcDriver{g} }).Name("grpc")
 }
 
 // Greeter is the shared singleton bean served by both HTTP and gRPC.

@@ -46,7 +46,6 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/filter"
 	"dubbo.apache.org/dubbo-go/v3/protocol/base"
 	"dubbo.apache.org/dubbo-go/v3/protocol/result"
-	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
@@ -253,12 +252,8 @@ func init() {
 	gs.Provide(NewConsumer).As[gs.Runner]()
 
 	// The served side. The starter's server module consumes this bean, so a
-	// RegisterFunc is what makes the process serve at all.
-	gs.Provide(func() StarterDubbo.RegisterFunc {
-		return func(_ string, s *server.Server) error {
-			return s.Register(&EchoProvider{}, nil, server.WithInterface(echoInterface))
-		}
-	})
+	// Driver is what makes the process serve at all.
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Driver { return &apiDriver{asm: asm} }).Name("api")
 }
 
 func main() {

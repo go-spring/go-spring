@@ -13,8 +13,8 @@
 spring.http.server.enabled=false
 
 spring.kratos-grpc.api.addr=127.0.0.1:18121
+spring.kratos-grpc.api.driver=api
 spring.kratos-grpc.api.name=kratos-stream
-spring.kratos-grpc.api.register-func=apiRegister
 ```
 
 ## 手动验证

@@ -38,6 +38,7 @@ import (
 	"sync"
 
 	"github.com/fsnotify/fsnotify"
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/cloud/observability/conf"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
@@ -58,10 +59,19 @@ var starterTag = log.RegisterAppTag("config", "file")
 type watchCore struct {
 	mu       sync.Mutex
 	watchers map[string]*fsnotify.Watcher // directory -> its watcher
+	tracker  *refresh.Tracker
+	// sources maps a watched directory to the sources whose imports rely on it,
+	// so a change event can be attributed to the source(s) that fired the
+	// refresh it triggers.
+	sources map[string]map[string]struct{}
 }
 
 func newWatchCore() watchCore {
-	return watchCore{watchers: map[string]*fsnotify.Watcher{}}
+	return watchCore{
+		watchers: map[string]*fsnotify.Watcher{},
+		tracker:  refresh.NewTracker("config"),
+		sources:  map[string]map[string]struct{}{},
+	}
 }
 
 // Close stops every watcher. A Load that follows re-arms watchCore: ensureWatch
@@ -88,8 +98,12 @@ func (c *watchCore) Close() {
 // repeated Load calls (startup + every refresh) do not stack watchers on the
 // same directory. Watching is best-effort: if a watcher cannot be created,
 // startup still succeeds with a static snapshot, only losing hot-reload.
-func (c *watchCore) ensureWatch(ctx context.Context, dir string) {
+func (c *watchCore) ensureWatch(ctx context.Context, dir, source string) {
 	c.mu.Lock()
+	if c.sources[dir] == nil {
+		c.sources[dir] = map[string]struct{}{}
+	}
+	c.sources[dir][source] = struct{}{}
 	if _, ok := c.watchers[dir]; ok {
 		c.mu.Unlock()
 		return
@@ -119,7 +133,28 @@ func (c *watchCore) ensureWatch(ctx context.Context, dir string) {
 		c.mu.Lock()
 		defer c.mu.Unlock()
 		return c.watchers[dir] == w
+	}, c.tracker, func(eventPath string) []string {
+		return c.eventSources(dir, eventPath)
 	})
+}
+
+// eventSources names the sources a change event in dir belongs to: the source
+// whose own path the event names, when there is one (a file save), otherwise
+// every source watching that directory (an atomic rename or the "..data"
+// symlink swap).
+func (c *watchCore) eventSources(dir, eventPath string) []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	sources := c.sources[dir]
+	if _, ok := sources[eventPath]; ok {
+		return []string{eventPath}
+	}
+	out := make([]string, 0, len(sources))
+	for s := range sources {
+		out = append(out, s)
+	}
+	return out
 }
 
 // watchLoop drains a watcher's events and triggers a full application property
@@ -127,7 +162,7 @@ func (c *watchCore) ensureWatch(ctx context.Context, dir string) {
 // filtering by file name: a Kubernetes ConfigMap/Secret update surfaces as a
 // CREATE/RENAME on the "..data" symlink (not on the individual key files), so
 // coalescing every event into one refresh is both correct and simplest.
-func watchLoop(w *fsnotify.Watcher, isCurrent func() bool) {
+func watchLoop(w *fsnotify.Watcher, isCurrent func() bool, tracker *refresh.Tracker, sourcesOf func(eventPath string) []string) {
 	for {
 		select {
 		case e, ok := <-w.Events:
@@ -142,9 +177,12 @@ func watchLoop(w *fsnotify.Watcher, isCurrent func() bool) {
 					log.String("path", e.Name),
 					log.String("op", e.Op.String()))
 				log.Info(ctx, starterTag, "watched file changed, triggering refresh")
-				_ = conf.Refresh(ctx, func(ctx context.Context) error {
+				err := conf.Refresh(ctx, func(ctx context.Context) error {
 					return gs.RefreshProperties(ctx)
 				})
+				for _, s := range sourcesOf(e.Name) {
+					tracker.Triggered(s, err)
+				}
 				continue
 			}
 		case err, ok := <-w.Errors:

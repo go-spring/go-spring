@@ -4,3 +4,7 @@ app.log
 .gocache/
 .DS_Store
 node_modules/
+
+# Generated from starter/*/README*.md by scripts/sync-starter-docs.mjs
+cn/docs/4.integrations/
+en/docs/4.integrations/

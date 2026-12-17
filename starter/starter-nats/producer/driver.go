@@ -46,7 +46,7 @@ const componentName = "go-spring.org/starter-nats/producer"
 // assembles its chain over it. A driver only constructs: it does not probe. The
 // optional startup probe (config Ping) runs in the starter's bean construction
 // path, after the driver returns. name is the instance name, used by the
-// construction logs.
+// construction logs; it is OPAQUE to the driver — never branch on it: per-instance differences belong in PublisherConfig, and picking another implementation belongs to the entry's ${driver} key.
 //
 // runtime supplies the container's facilities (see [governance.Runtime]); it is
 // one object rather than a parameter per capability so this interface stays

@@ -1,7 +1,7 @@
 # starter-hertz Example
 
 单实例，加上应用自己的中间件链。**starter 不自带任何中间件，包括 recovery**，因为它用 hertz 的 `server.New` 构造引擎，后者不装任何
-中间件：中间件由 `RegisterFunc` 来加。这里手写了四个，示例因此没有任何额外依赖：recovery、request ID、访问日志挂在
+中间件：中间件由 `Driver` 来加。这里手写了四个，示例因此没有任何额外依赖：recovery、request ID、访问日志挂在
 引擎上，CORS 只挂在 `/api` 分组上。
 
 ## 验证
@@ -50,6 +50,7 @@ hertz-contrib 组织有现成的 `cors` 和 `requestid` 中间件。这里没有
 spring.http.server.enabled=false
 
 spring.hertz.api.addr=127.0.0.1:8051
+spring.hertz.api.driver=api
 ```
 
 ## 手动测试

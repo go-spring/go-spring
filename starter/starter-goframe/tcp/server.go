@@ -24,32 +24,10 @@ import (
 	"github.com/gogf/gf/v2/net/gtcp"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/stdlib/errutil"
 )
 
-// RegisterFunc binds the application's handler on this server, after the
-// starter has built the *gtcp.Server from Config and before it serves. It is
-// required: a configured entry without one fails at startup instead of
-// silently serving nothing.
-//
-// It is called once per ${spring.goframe-tcp.<name>} entry, and name is that
-// entry's name. Which bean an entry uses is explicit config, never a naming
-// convention: the entry's ${register-func} key names it, and an empty key means
-// the single RegisterFunc bean in the container (an error once several are
-// registered). A single bean therefore serves every instance when its function
-// dispatches on the name it is handed:
-//
-//	gs.Provide(func() StarterGoFrameTCP.RegisterFunc {
-//		return func(name string, s *StarterGoFrameTCP.Server) error {
-//			s.TCP().SetHandler(func(conn *gtcp.Conn) { ... })
-//			return nil
-//		}
-//	})
-//
-// The server is built from [Config] (address, name).
-type RegisterFunc func(name string, s *Server) error
-
-// Server adapts a goframe TCP server to the Go-Spring server lifecycle.
+// Server adapts a goframe TCP server to the Go-Spring server lifecycle. A [Driver] builds it and returns
+// it ready to serve; the standard assembly is [DefaultDriver.CreateServer].
 type Server struct {
 	svr      *gtcp.Server
 	done     chan struct{}
@@ -59,28 +37,23 @@ type Server struct {
 	stopErr  error
 }
 
-// NewServer builds the *gtcp.Server from c, hands it to the application's
-// [RegisterFunc], and returns the result ready to serve.
-//
-// An error from [RegisterFunc] is a construction error, so a failing
-// registration stops startup instead of surfacing on the first connection.
-func NewServer(name string, c Config, r RegisterFunc) (*Server, error) {
-	s := &Server{
-		svr:    gtcp.NewServer(c.Addr, nil, c.Name),
-		done:   make(chan struct{}),
-		runErr: make(chan error, 1),
-	}
-	if err := r(name, s); err != nil {
-		return nil, errutil.Explain(err, "goframe tcp: register on server %q", name)
-	}
+// NewServer builds the *gtcp.Server from c and returns it wrapped for the
+// Go-Spring lifecycle, no handler bound — the building block of [Driver], and
+// what [DefaultDriver.CreateServer] returns. A driver binds its handler on
+// [Server.TCP].
+func NewServer(name string, c Config) (*Server, error) {
 	log.Debug(context.Background(), log.TagAppDef, "create goframe TCP server success", func() []log.Field {
 		return []log.Field{log.String("name", name), log.String("addr", c.Addr)}
 	})
-	return s, nil
+	return &Server{
+		svr:    gtcp.NewServer(c.Addr, nil, c.Name),
+		done:   make(chan struct{}),
+		runErr: make(chan error, 1),
+	}, nil
 }
 
 // TCP returns the native server, for binding a handler inside a
-// [RegisterFunc].
+// [Driver].
 func (s *Server) TCP() *gtcp.Server { return s.svr }
 
 // Run starts serving once Go-Spring signals readiness and parks until Stop

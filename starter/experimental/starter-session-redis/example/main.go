@@ -30,6 +30,7 @@ import (
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 	_ "go-spring.org/starter-redigo"
 	_ "go-spring.org/starter-session-redis"
 	// Blank-import both starters: starter-redigo publishes the *redis.Client
@@ -65,45 +66,9 @@ func main() {
 	)
 	// mgrA and mgrB share ONE Redis-backed store. They model two replicas: no
 	// in-process state is shared between them, only Redis. What A writes, B reads.
-	gs.Provide(func(store session.SessionStore, alt session.SessionStore, client *gredis.Client) (*gs.HttpServeMux, error) {
-		webStore, altStore, redisClient = store, alt, client
-		opt := session.Options{IdleTimeout: idleTimeout}
-		mgrA, err := session.NewManager(store, opt, nil)
-		if err != nil {
-			return nil, err
-		}
-		mgrB, err := session.NewManager(store, opt, nil)
-		if err != nil {
-			return nil, err
-		}
-
-		mux := http.NewServeMux()
-
-		// Replica A: writes an attribute.
-		mux.Handle("/a/set", mgrA.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			s, _ := session.FromContext(r.Context())
-			session.Set(s, "user", r.URL.Query().Get("user"))
-			_, _ = w.Write([]byte("ok"))
-		})))
-
-		// Replica A: rotates the session id (session-fixation defense on login)
-		// while keeping the attributes.
-		mux.Handle("/a/login", mgrA.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			s, _ := session.FromContext(r.Context())
-			s.RenewID()
-			_, _ = w.Write([]byte("ok"))
-		})))
-
-		// Replica B: reads the attribute A wrote — only possible via the shared store.
-		mux.Handle("/b/get", mgrB.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			s, _ := session.FromContext(r.Context())
-			if v, ok, _ := session.Get[string](s, "user"); ok {
-				_, _ = w.Write([]byte(v))
-			}
-		})))
-
-		return &gs.HttpServeMux{Handler: mux}, nil
-	}, gs.IndexArg(0, gs.TagArg("web")), gs.IndexArg(1, gs.TagArg("alt")), gs.IndexArg(2, gs.TagArg("cache")))
+	gs.Provide(newDriver,
+		gs.IndexArg(0, gs.TagArg("web")), gs.IndexArg(1, gs.TagArg("alt")), gs.IndexArg(2, gs.TagArg("cache")),
+	).Name("api").As[StarterHTTPServer.Driver]()
 
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)

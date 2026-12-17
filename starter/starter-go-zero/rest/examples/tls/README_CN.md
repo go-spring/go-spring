@@ -32,6 +32,7 @@ gitignore，每次运行重新生成。
 
 ```properties
 spring.go-zero-rest.addr=127.0.0.1:8888
+spring.go-zero-rest.driver=api
 spring.go-zero-rest.config-file=conf/api.yaml
 ```
 

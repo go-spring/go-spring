@@ -69,7 +69,8 @@ All keys live under `spring.messaging.publisher.<name>.`.
 | Key | Type | Default | Behavior |
 |---|---|---|---|
 | `backend` | string | — | **Required**, must be `kafka`. |
-| `driver` | string | "" | Driver bean name for this entry. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. |
+| `driver` | string | "" | Driver bean name for this entry. Empty inherits `spring.kafka.producer.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. |
+| `spring.kafka.producer.default-driver` | string | "" | Family-level key on this implementation's own root, isolated from the shared `spring.messaging.publisher` table (no reserved instance name): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. Typo → the first entry that inherits it fails at boot. |
 | `brokers` | string | — | **Required**; CSV of seed brokers, e.g. `host1:9092,host2:9092`. The client learns the full cluster itself. |
 | `ping` | bool | false | Startup probe: one `Ping` under `ping-timeout` after the driver returns the client. Unreachable brokers fail boot instead of the first produce. |
 | `ping-timeout` | duration | `1500ms` | Budget of the one startup probe (dial, TLS handshake, auth, trivial request). |

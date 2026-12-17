@@ -75,35 +75,48 @@ var pingDesc = grpc.ServiceDesc{
 	Metadata: "ping.proto",
 }
 
+// zrpcDriver is an application Driver for the go-zero/zrpc side: it builds the
+// server through StarterGoZeroZRPC.NewServer, handing NewServer the register
+// function that binds the ping service once zrpc builds the *grpc.Server, and
+// recording that it ran.
+type zrpcDriver struct {
+	reply string
+	ran   atomic.Bool
+}
+
+func (d *zrpcDriver) CreateServer(_ context.Context, name string, c StarterGoZeroZRPC.Config) (*StarterGoZeroZRPC.Server, error) {
+	d.ran.Store(true)
+	register := func(_ string, s *grpc.Server) error {
+		s.RegisterService(&pingDesc, pingImpl{reply: d.reply})
+		return nil
+	}
+	return StarterGoZeroZRPC.NewServer(c, nil, register)
+}
+
 // TestGoZeroZRPCNativeConfigOwnsEndpoint pins the zrpc side of the contract:
 // ListenOn/Health come from the native file (Health: false really disables the
 // health service), and the entry's addr owns the listener.
 func TestGoZeroZRPCNativeConfigOwnsEndpoint(t *testing.T) {
 	fileAddr := freeAddr(t)
 	entryAddr := freeAddr(t)
-
 	cfg := filepath.Join(t.TempDir(), "server.yaml")
 	body := fmt.Sprintf("Name: conformance\nMode: dev\nListenOn: %s\nTimeout: 2000\nHealth: false\n", fileAddr)
 	if err := os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
+	d := &zrpcDriver{reply: "served"}
 
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.go-zero-zrpc.addr", entryAddr)
 		app.Property("spring.go-zero-zrpc.config-file", cfg)
-		app.Provide(func() StarterGoZeroZRPC.RegisterFunc {
-			return func(_ string, s *grpc.Server) error {
-				s.RegisterService(&pingDesc, pingImpl{reply: "served"})
-				return nil
-			}
-		})
+		app.Property("spring.go-zero-zrpc.driver", "api")
+		app.Provide(func() StarterGoZeroZRPC.Driver { return d }).Name("api")
 	}).RunTest(t, func(*serverSet) {
 		conn := dialGRPC(t, entryAddr)
 		defer func() { _ = conn.Close() }()
 		if got := callPing(t, conn); got != "served" {
 			t.Fatalf("Ping = %q, want served", got)
 		}
-
 		// Health: false is a native field from the file; disabling it removes
 		// the health service zrpc would otherwise register.
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -112,44 +125,34 @@ func TestGoZeroZRPCNativeConfigOwnsEndpoint(t *testing.T) {
 		if status.Code(err) != codes.Unimplemented {
 			t.Fatalf("health check = %v, want codes.Unimplemented from Health: false", err)
 		}
-
 		assertNotListening(t, fileAddr)
 	})
 }
 
-// TestGoZeroZRPCRegisterFuncSelection pins the explicit register-func key on
-// the gRPC side: only the named RegisterFunc runs.
-func TestGoZeroZRPCRegisterFuncSelection(t *testing.T) {
+// TestGoZeroZRPCDriverSelection pins the explicit driver key on the gRPC side:
+// with two Driver beans, only the one named by spring.go-zero-zrpc.driver is
+// built through.
+func TestGoZeroZRPCDriverSelection(t *testing.T) {
 	addr := freeAddr(t)
-	var one, two atomic.Bool
+	one := &zrpcDriver{reply: "one"}
+	two := &zrpcDriver{reply: "two"}
 
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.go-zero-zrpc.addr", addr)
-		app.Property("spring.go-zero-zrpc.register-func", "one")
-		app.Provide(func() StarterGoZeroZRPC.RegisterFunc {
-			return func(_ string, s *grpc.Server) error {
-				one.Store(true)
-				s.RegisterService(&pingDesc, pingImpl{reply: "one"})
-				return nil
-			}
-		}).Name("one")
-		app.Provide(func() StarterGoZeroZRPC.RegisterFunc {
-			return func(_ string, _ *grpc.Server) error {
-				two.Store(true)
-				return nil
-			}
-		}).Name("two")
+		app.Property("spring.go-zero-zrpc.driver", "one")
+		app.Provide(func() StarterGoZeroZRPC.Driver { return one }).Name("one")
+		app.Provide(func() StarterGoZeroZRPC.Driver { return two }).Name("two")
 	}).RunTest(t, func(*serverSet) {
 		conn := dialGRPC(t, addr)
 		defer func() { _ = conn.Close() }()
 		if got := callPing(t, conn); got != "one" {
 			t.Fatalf("Ping = %q, want one", got)
 		}
-		if !one.Load() {
-			t.Fatal("the selected RegisterFunc (one) did not run")
+		if !one.ran.Load() {
+			t.Fatal("the selected Driver (one) did not run")
 		}
-		if two.Load() {
-			t.Fatal("the unselected RegisterFunc (two) ran")
+		if two.ran.Load() {
+			t.Fatal("the unselected Driver (two) ran")
 		}
 	})
 }

@@ -33,7 +33,7 @@ import (
 // Export seams, and injects them by interface. It is the integration-level
 // counterpart to the per-capability unit tests.
 func TestAssemblesDefaultBeans(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.luohua.identity.secret", "s3cret")
 		app.Property("spring.luohua.identity.issuer", "luohua")
 		app.Property("spring.luohua.i18n.default-locale", "zh")
@@ -69,7 +69,7 @@ func TestAssemblesDefaultBeans(t *testing.T) {
 // bean capabilities too — not just the apply() re-basing — even when their
 // sub-keys (spring.luohua.identity/.i18n) are present.
 func TestEnabledFalseSilencesKeyedCapabilities(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.luohua.enabled", "false")
 		app.Property("spring.luohua.identity.secret", "s3cret")
 		app.Property("spring.luohua.identity.issuer", "luohua")
@@ -92,7 +92,7 @@ func TestEnabledFalseSilencesKeyedCapabilities(t *testing.T) {
 // lock.Locker baseline. This is the F-9 regression — the master Config no longer
 // forces identity.secret when only a non-identity capability is armed.
 func TestLockBaselineStandalone(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.luohua.lock", "true")
 	}).RunTest(t, func(ts *struct {
 		Locker lock.Locker `autowire:"?"`
@@ -109,7 +109,7 @@ func TestLockBaselineStandalone(t *testing.T) {
 // ambiguity error — the shape a real company baseline puts on a fleet. This is
 // the "真跑公司装配" composite check, run in the container via RunTest.
 func TestAssemblesCombinedBaseline(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.luohua.identity.secret", "s3cret")
 		app.Property("spring.luohua.identity.issuer", "luohua")
 		app.Property("spring.luohua.i18n.default-locale", "zh")
@@ -131,7 +131,7 @@ func TestAssemblesCombinedBaseline(t *testing.T) {
 // TestNoBeansWhenDisabled confirms luohua is inert unless configured: without
 // spring.luohua.* the container wires nothing of ours.
 func TestNoBeansWhenDisabled(t *testing.T) {
-	gs.Web(false).RunTest(t, func(ts *struct {
+	gs.RunTest(t, func(ts *struct {
 		Validator security.TokenValidator `autowire:"?"`
 		Messages  i18n.MessageSource      `autowire:"?"`
 	}) {

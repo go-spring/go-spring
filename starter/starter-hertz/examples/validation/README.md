@@ -3,7 +3,7 @@
 One instance whose handlers bind and validate requests with hertz's own machinery. **The starter
 validates nothing**: binding (hertz's binder and the `json`/`query` tags) and the rules (the
 go-tagexpr expressions in the `vd` tags) are the framework's, and they live in the
-`RegisterFunc`. A failed validation is answered with a 400 JSON body naming the offending field.
+`Driver`. A failed validation is answered with a 400 JSON body naming the offending field.
 
 ## Verification
 
@@ -58,6 +58,7 @@ wrote (`item`), read from the struct tag. `rule` is the message the `vd` tag dec
 spring.http.server.enabled=false
 
 spring.hertz.api.addr=127.0.0.1:8054
+spring.hertz.api.driver=api
 ```
 
 ## Manual Testing

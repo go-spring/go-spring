@@ -139,7 +139,7 @@ func TestNewClientThroughDrivers(t *testing.T) {
 // entry says which one to use. The worker Server is enabled so the entry has a
 // root bean for the graph-only Validate pass to reach it through.
 func TestOwnDriverMustBeNamed(t *testing.T) {
-	err := gs.Web(false).Configure(func(app gs.App) {
+	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.asynq.cache.addr", "127.0.0.1:6379")
 		app.Property("spring.asynq.cache.server.enabled", "true")
 		app.Provide(func() Driver { return &fakeDriver{} }).Name("corp")
@@ -157,7 +157,7 @@ func TestOwnDriverMustBeNamed(t *testing.T) {
 // one and the client bean is assembled through exactly that one.
 func TestDriverBeanNamedSelection(t *testing.T) {
 	var first, second fakeDriver
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.asynq.cache.addr", "127.0.0.1:6379")
 		app.Property("spring.asynq.cache.driver", "corp")
 		app.Provide(func() Driver { return &first }).Name("plain")

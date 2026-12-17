@@ -28,6 +28,14 @@ import (
 // be explicitly configured; there is one server per process, so there is no
 // instance name in the key family.
 type Config struct {
+	// Driver names the [Driver] bean that assembles the server, selected by
+	// bean name. There is one server per process, so the key is family-level;
+	// empty means the single Driver bean in the container — fine while the
+	// bundled [DefaultDriver] is the only one, an error once the application
+	// contributes its own. Naming a bean that does not exist fails
+	// construction.
+	Driver string `value:"${driver:=}"`
+
 	Addr string `value:"${addr}" expr:"$ != ''"`
 	Name string `value:"${name:=kitex}"`
 	// CompatibleUnaryMiddleware turns on server.WithCompatibleMiddlewareForUnary,
@@ -37,8 +45,9 @@ type Config struct {
 
 // ServerOptions maps the bound Config onto kitex server.Option values: the
 // listen address and the service name, plus the compatible-unary-middleware
-// switch when it is on. [NewServer] applies them before the application's
-// [OptionsFunc], which appends its own options.
+// switch when it is on. [NewServer] applies them first, then any options a
+// [Driver] hands it — the place TLS listeners, registries, tracers, suites and
+// middleware go, as the native server.Option values they are.
 func (c Config) ServerOptions() ([]server.Option, error) {
 	addr, err := net.ResolveTCPAddr("tcp", c.Addr)
 	if err != nil {

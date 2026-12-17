@@ -31,7 +31,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
@@ -49,31 +48,9 @@ func init() {
 	// One shared business bean injected into both HTTP and gRPC servers.
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hello"} })
 
-	gs.Provide(func(g *Greeter) StarterGoFrameHTTP.RegisterFunc {
-		return func(_ string, s *StarterGoFrameHTTP.Server) error {
-			s.HTTP().Group("/", func(group *ghttp.RouterGroup) {
-				group.GET("/greet", func(r *ghttp.Request) {
-					r.Response.WriteJson(map[string]any{
-						"message": g.Greet(r.Get("name").String()),
-						"count":   g.Count(),
-					})
-				})
-				group.GET("/stats", func(r *ghttp.Request) {
-					r.Response.WriteJson(map[string]any{
-						"count": g.Count(),
-					})
-				})
-			})
-			return nil
-		}
-	})
+	gs.Provide(func(g *Greeter) StarterGoFrameHTTP.Driver { return &httpDriver{g} }).Name("http")
 
-	gs.Provide(func(g *Greeter) StarterGoFrameGRPC.RegisterFunc {
-		return func(_ string, s *StarterGoFrameGRPC.Server) error {
-			s.GRPC().RegisterService(&greeterServiceDesc, &greetingService{greeter: g})
-			return nil
-		}
-	})
+	gs.Provide(func(g *Greeter) StarterGoFrameGRPC.Driver { return &grpcDriver{g} }).Name("grpc")
 }
 
 // Greeter is the shared singleton bean served by both HTTP and gRPC.

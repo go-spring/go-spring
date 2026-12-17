@@ -141,7 +141,7 @@ func TestBuild(t *testing.T) {
 // TestClickhouseNotTriggered proves the conditional wiring: with no
 // spring.gorm entries the starter registers nothing and the app starts.
 func TestClickhouseNotTriggered(t *testing.T) {
-	gs.Web(false).RunTest(t, func(s *struct {
+	gs.RunTest(t, func(s *struct {
 		DBs  []*gormcore.DB      `autowire:""`
 		Inds []*health.Indicator `autowire:""`
 	}) {

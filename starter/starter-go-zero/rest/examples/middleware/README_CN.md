@@ -6,7 +6,7 @@
 
 - go-zero 的内置中间件（recovery、log、timeout、stats、MaxBytes 等）由
   `conf/api.yaml` 的原生 `RestConf` 切换，属于配置，不是 starter 代码。
-- 应用自己的中间件在 `RegisterFunc` 里通过 `s.Use` 安装到活的 server 上。
+- 应用自己的中间件在 `Driver` 里通过 `s.Use` 安装到活的 server 上。
 
 ## 讲了什么
 

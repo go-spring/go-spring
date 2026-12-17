@@ -15,8 +15,8 @@
  */
 
 // Command example is starter-grpc-server's example: one configured instance
-// whose services are registered by a RegisterFunc bean — the grpc_health_v1
-// service and the business service below are the application's own. The app
+// built by an application Driver bean — the grpc_health_v1 service and the
+// business service below are the application's own. The app
 // self-asserts a real gRPC call and exits non-zero on failure.
 package main
 
@@ -33,22 +33,12 @@ import (
 	"go-spring.org/starter-grpc-server/example/idl/proto"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/metadata"
 )
 
 func init() {
-	gs.Provide(func() StarterGRPCServer.RegisterFunc {
-		return func(_ string, s *StarterGRPCServer.Server) error {
-			svr := s.GRPC()
-			hs := health.NewServer()
-			healthpb.RegisterHealthServer(svr, hs)
-			hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
-			proto.RegisterEchoServiceServer(svr, &Controller{})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGRPCServer.Driver { return apiDriver{} }).Name("api")
 }
 
 // Controller implements the EchoService. Echo requires the `x-app` metadata

@@ -4,7 +4,7 @@
 
 One Echo server over mutual TLS. The certificates are generated at startup (`certs.go`), so
 nothing secret is committed and nothing expires. TLS is plain starter configuration — the
-instance's `spring.echo.tls.tls` block — and the `RegisterFunc` holds no TLS code at all.
+instance's `spring.echo.tls.tls` block — and the `Driver` holds no TLS code at all.
 
 ## Verification
 
@@ -17,7 +17,7 @@ listener was released.
 ## Features
 
 - **TLS is configuration**: `tls.enabled`, `tls.cert-file` and `tls.key-file` turn the
-  instance into an HTTPS server; the `RegisterFunc` mounts routes only
+  instance into an HTTPS server; the `Driver` mounts routes only
 - **Mutual TLS**: `tls.ca-file` makes the server require and verify client certificates
 - **Without a client certificate**: the handshake is rejected (`certificate required`) before
   any response exists
@@ -34,6 +34,7 @@ listener was released.
 spring.http.server.enabled=false
 
 spring.echo.tls.addr=127.0.0.1:18444
+spring.echo.tls.driver=api
 spring.echo.tls.tls.enabled=true
 spring.echo.tls.tls.cert-file=certs/server.crt
 spring.echo.tls.tls.key-file=certs/server.key

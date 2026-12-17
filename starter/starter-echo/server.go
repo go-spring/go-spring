@@ -32,34 +32,10 @@ import (
 // filtered apart from the application's events.
 var serverTag = log.RegisterAppTag("echo", "server")
 
-// RegisterFunc registers the application's routes and middleware on this
-// server's engine, after the starter has built the standard assembly and
-// before it serves. It is required for any configured server: a server bean is
-// built around it, and a configuration that declares servers without one fails
-// at startup rather than being silently skipped.
-//
-// It is called once per ${spring.echo.<name>} entry, and name is that entry's
-// name. Which bean an entry uses is explicit config, never a naming
-// convention: the entry's ${register-func} key names it, and an empty key means
-// the single RegisterFunc bean in the container (an error once several are
-// registered). A single bean therefore serves every server when its function
-// dispatches on the name it is handed:
-//
-//	gs.Provide(func(repo *Repo) StarterEcho.RegisterFunc {
-//		return func(name string, s *StarterEcho.Server) error {
-//			s.Echo().GET("/greet", func(c echo.Context) error { return c.String(200, repo.Greet()) })
-//			return nil
-//		}
-//	})
-//
-// The engine is mutable, so routes, middleware and engine tuning all live in
-// the register function; the starter owns the listener, timeouts and TLS, which
-// come from [Config].
-type RegisterFunc func(name string, s *Server) error
-
 // Server adapts an Echo engine to the Go-Spring server lifecycle. It owns a
 // standard http.Server so it can serve either plaintext HTTP or, when a TLS
-// config is set, HTTPS.
+// config is set, HTTPS. A [Driver] builds it and returns it ready to serve;
+// the standard assembly is [DefaultDriver.CreateServer].
 type Server struct {
 	name    string
 	addr    string
@@ -68,62 +44,18 @@ type Server struct {
 	tlsConf *tls.Config
 }
 
-var _ gs.Server = (*Server)(nil)
-
-// NewServer builds the standard assembly from c — a bare engine, an http.Server
-// configured key by key from Config, and a server-side TLS config when
-// requested — hands it to the application's [RegisterFunc], and returns it
-// ready to serve.
-//
-// A misconfigured TLS block or an error from [RegisterFunc] is a construction
-// error, so a bad configuration or a failing registration stops startup instead
-// of surfacing on the first request.
-func NewServer(name string, c Config, r RegisterFunc) (*Server, error) {
-	e := echo.New()
-	e.HideBanner = true
-	var tlsConf *tls.Config
-	if c.TLS.Enabled {
-		var err error
-		tlsConf, err = c.TLS.BuildServer()
-		if err != nil {
-			return nil, errutil.Explain(err, "echo: build TLS")
-		}
-	}
-	// No separate header-timeout config: read-header time reuses ReadTimeout
-	// (also bounds slowloris-style slow-header attacks).
-	svr := &Server{
-		e: e,
-		svr: &http.Server{
-			Addr:              c.Addr,
-			Handler:           e,
-			ReadTimeout:       c.ReadTimeout,
-			ReadHeaderTimeout: c.ReadTimeout,
-			WriteTimeout:      c.WriteTimeout,
-			IdleTimeout:       c.IdleTimeout,
-		},
-		tlsConf: tlsConf,
-	}
-	if err := r(name, svr); err != nil {
-		return nil, errutil.Explain(err, "echo: register routes on server %q", name)
-	}
-
-	// Diagnostic only: Run logs the serving start at info, but a startup that
-	// fails while wiring a later server never gets there, and this line then
-	// shows what was already built.
-	log.Debug(context.Background(), serverTag, "echo server constructed", func() []log.Field {
-		return []log.Field{
-			log.String("name", name),
-			log.String("addr", c.Addr),
-			log.String("register-func", c.RegisterFunc),
-		}
-	})
-
-	svr.name, svr.addr = name, c.Addr
-	return svr, nil
+// NewServer wraps an engine and the *http.Server that serves it in the
+// Go-Spring server lifecycle — the building block of the REPLACE shape of
+// [Driver], and what [DefaultDriver.CreateServer] uses once the standard
+// assembly is built. A driver that builds its own engine, its own *http.Server
+// or a wrapped listener calls it with what it built; Run binds svr.Addr and
+// serves svr, Stop shuts it down. A nil tlsConf means plaintext HTTP.
+func NewServer(name string, e *echo.Echo, svr *http.Server, tlsConf *tls.Config) *Server {
+	return &Server{name: name, addr: svr.Addr, e: e, svr: svr, tlsConf: tlsConf}
 }
 
 // Echo returns the native engine, for mounting routes, middleware and
-// per-engine tuning inside a [RegisterFunc].
+// per-engine tuning inside a [Driver].
 func (s *Server) Echo() *echo.Echo { return s.e }
 
 // Run binds the listener immediately and starts serving after Go-Spring signals

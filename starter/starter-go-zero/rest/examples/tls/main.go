@@ -34,28 +34,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zeromicro/go-zero/rest"
-	"github.com/zeromicro/go-zero/rest/httpx"
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
 func init() {
-	// The RegisterFunc mounts the example's one route.
-	gs.Provide(func() StarterGoZeroREST.RegisterFunc {
-		return func(_ string, s *rest.Server) error {
-			s.AddRoute(rest.Route{
-				Method: http.MethodGet,
-				Path:   "/greet",
-				Handler: func(w http.ResponseWriter, r *http.Request) {
-					httpx.OkJson(w, map[string]string{
-						"message": "Hi, " + r.URL.Query().Get("name"),
-					})
-				},
-			})
-			return nil
-		}
-	})
+	// The Driver mounts the example's one route.
+	gs.Provide(func() StarterGoZeroREST.Driver { return apiDriver{} }).Name("api")
 }
 
 func main() {

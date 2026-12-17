@@ -15,7 +15,7 @@
  */
 
 // Command example is the goframe/ws example: one configured instance whose
-// WebSocket routes are mounted by a RegisterFunc bean.
+// WebSocket routes are mounted by a Driver bean.
 package main
 
 import (
@@ -33,12 +33,7 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterGoFrameWS.RegisterFunc {
-		return func(_ string, s *StarterGoFrameWS.Server) error {
-			register(s.WS())
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGoFrameWS.Driver { return apiDriver{} }).Name("api")
 }
 
 // register binds /echo onto the raw *ghttp.Server. The handler upgrades the

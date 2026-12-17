@@ -5,17 +5,17 @@
       "minLength": 1,
       "type": "string"
     },
+    "driver": {
+      "default": "${spring.kratos-grpc.default-driver:=}",
+      "description": "Driver names the [Driver] bean that assembles this instance, selected by bean name. An entry that does not set it inherits the family-level key `spring.kratos-grpc.default-driver` (set once for every entry); an empty value means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own. Naming a bean that does not exist fails construction.",
+      "type": "string"
+    },
     "name": {
       "default": "kratos-grpc",
       "type": "string"
     },
     "network": {
       "default": "",
-      "type": "string"
-    },
-    "register-func": {
-      "default": "",
-      "description": "RegisterFunc names the [RegisterFunc] bean that registers this instance's services. A configured entry requires one: without it, startup fails at dependency resolution. Empty means the single RegisterFunc bean in the container — an error once the application contributes several (then name the one to use). Naming a bean that does not exist fails construction. One bean may serve several instances when its function dispatches on the name it is handed.",
       "type": "string"
     },
     "timeout": {

@@ -215,9 +215,10 @@ app (starter-otel) ──OTLP──▶ Collector ──┬─▶ Jaeger / Tempo 
 在 actuator 管理端口上暴露 otel 的 Prometheus
 `/metrics`——无需任何外部服务（tracing 用 stdout exporter，metrics 进程内抓取）。
 
-参见 [contrib/observability-gorm](../../contrib/observability-gorm) 的端到端示例，
-它额外引入一个已埋点组件（`starter-gorm-mysql`）：无需任何逐组件埋点代码，即可在
-Collector 侧拿到 GORM 查询 span 和连接池指标。
+参见 [starter-gorm-mysql/example](../starter-gorm-mysql/example) 的 `otel` profile
+做端到端验证：它额外引入一个已埋点组件，只需导入 `starter-otel` 与 `starter-gorm-mysql`，
+无需任何逐组件埋点代码，Jaeger 里就有带 `db.system=mysql` 标签的 GORM 查询 span，
+`/metrics` 上也有 `db_client_operation_duration` 序列。
 
 ## 优雅关闭
 

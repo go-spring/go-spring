@@ -64,7 +64,8 @@ Stop —— 取消订阅每个 topic 并断开连接。
 | 键 | 类型 | 默认值 | 行为 |
 |---|---|---|---|
 | `backend` | string | — | **必填**，必须为 `mqtt`。 |
-| `driver` | string | "" | 本条目使用的 Driver bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 |
+| `driver` | string | "" | 本条目使用的 Driver bean 名。留空则取 `spring.mqtt.consumer.default-driver`；它也留空则取容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 |
+| `spring.mqtt.consumer.default-driver` | string | "" | 族级键，放在本实现自己的前缀下，与共享的 `spring.messaging.consumer` 表隔离（不占任何实例名）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 拼错 → 第一个继承它的条目启动失败。 |
 | `broker` | string | — | **必填**；如 `tcp://host:1883`，MQTTS 用 `ssl://`。 |
 | `client-id` | string | "" | 呈现给 broker 的 client id；空则库自动生成。**每条活跃连接必须唯一。** |
 | `username` / `password` | string | "" | broker 认证。 |

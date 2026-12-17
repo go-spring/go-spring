@@ -32,7 +32,7 @@ import (
 // the very same bean.
 func TestEntryRegistersValidator(t *testing.T) {
 	const secret = "topsecret"
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.security.oauth2.resourceserver.jwt.api.secret", secret)
 		app.Property("spring.security.oauth2.resourceserver.jwt.api.issuer", "iss-a")
 		app.Property("spring.security.oauth2.resourceserver.jwt.api.audiences", "orders-api")
@@ -60,7 +60,7 @@ func TestEntryRegistersValidator(t *testing.T) {
 // TestInertWithoutConfig locks the enable switch: importing the starter with no
 // "${spring.security.oauth2.resourceserver.jwt}" entry registers no validator.
 func TestInertWithoutConfig(t *testing.T) {
-	gs.Web(false).RunTest(t, func(ts *struct {
+	gs.RunTest(t, func(ts *struct {
 		Validator security.TokenValidator `autowire:"?"`
 	}) {
 		if ts.Validator != nil {
@@ -72,7 +72,7 @@ func TestInertWithoutConfig(t *testing.T) {
 // TestAmbiguousKeySourceFailsStartup proves the key-source rule is enforced at
 // binding time: an entry with two sources must not reach a running app.
 func TestAmbiguousKeySourceFailsStartup(t *testing.T) {
-	err := gs.Web(false).Configure(func(app gs.App) {
+	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.security.oauth2.resourceserver.jwt.api.secret", "s")
 		app.Property("spring.security.oauth2.resourceserver.jwt.api.issuer-uri", "https://auth.example.com")
 	}).Validate()

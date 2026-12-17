@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-// Command example wires the native kratos etcd registry through OptionsFunc:
+// Command example wires the native kratos etcd registry through Driver:
 // kratos.Registrar(etcd.New(cli)) is a native kratos.Option, so the app
 // publishes its own name and endpoints on start and revokes them on stop. The
 // self-test resolves the name back through the same registry and calls the
@@ -31,7 +31,6 @@ import (
 	"time"
 
 	etcdreg "github.com/go-kratos/kratos/contrib/registry/etcd/v2"
-	"github.com/go-kratos/kratos/v2"
 	"github.com/go-kratos/kratos/v2/registry"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
@@ -47,31 +46,23 @@ const (
 )
 
 func init() {
-	// The constructor is the bean seam: it builds the native registrar from the
-	// configured etcd address and returns it as an OptionsFunc.
-	gs.Provide(newOptions,
+	// The Driver constructor is the bean seam: it builds the native registrar
+	// from the configured etcd address, and the Driver hands it to NewServer as
+	// a kratos.Option.
+	gs.Provide(newDriver,
 		gs.TagArg("${kratos.naming.etcd:=127.0.0.1:2379}"),
-	)
-
-	gs.Provide(func() StarterKratosGRPC.RegisterFunc {
-		return func(_ string, s *StarterKratosGRPC.Server) error {
-			s.GRPC().RegisterService(&greetDesc, greetImpl{})
-			return nil
-		}
-	}).Name("apiRegister")
+	).Name("api")
 }
 
-// newOptions builds the etcd registrar the app publishes into. It is invoked
-// while the bean graph is constructed, so a connection failure surfaces then.
-func newOptions(addr string) (StarterKratosGRPC.OptionsFunc, error) {
+// newDriver builds the etcd registrar the app publishes into and returns the
+// Driver that hands it to the server. It is invoked while the bean graph is
+// constructed, so a connection failure surfaces then.
+func newDriver(addr string) (StarterKratosGRPC.Driver, error) {
 	cli, err := clientv3.New(clientv3.Config{Endpoints: []string{addr}})
 	if err != nil {
 		return nil, err
 	}
-	reg := etcdreg.New(cli)
-	return func(StarterKratosGRPC.Config) ([]kratos.Option, error) {
-		return []kratos.Option{kratos.Registrar(reg)}, nil
-	}, nil
+	return &apiDriver{reg: etcdreg.New(cli)}, nil
 }
 
 type greetImpl struct{}

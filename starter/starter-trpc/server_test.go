@@ -62,7 +62,7 @@ func freePort(t *testing.T) string {
 func TestServerLifecycle(t *testing.T) {
 	demo.setups, demo.closes = 0, 0
 	port := freePort(t)
-	svr, err := NewServer(writeYaml(t, fmt.Sprintf(greetPluginYaml, port)), noopRegister)
+	svr, err := NewServer(writeYaml(t, fmt.Sprintf(greetPluginYaml, port)))
 	assert.That(t, err).Nil()
 	assert.Number(t, demo.setups).Equal(1)
 	assert.String(t, demo.word).Equal("hi")
@@ -96,26 +96,45 @@ func TestServerLifecycle(t *testing.T) {
 	assert.Number(t, demo.closes).Equal(1)
 }
 
-// TestNewServerCallsRegisterFunc: the server built from the file is handed to
-// the application's RegisterFunc, and is the one returned.
-func TestNewServerCallsRegisterFunc(t *testing.T) {
-	var registered *Server
-	s, err := NewServer(writeYaml(t, greetYaml), func(s *Server) error {
-		registered = s
-		return nil
-	})
+// TestDefaultDriverCreateServer: the standard assembly returns the server the
+// file describes, as NewServer builds it; a driver registers its service
+// implementations on the embedded *server.Server afterwards.
+func TestDefaultDriverCreateServer(t *testing.T) {
+	s, err := DefaultDriver{}.CreateServer(context.Background(), "trpc", writeYaml(t, greetYaml))
 	assert.That(t, err).Nil()
-	assert.That(t, registered == s).True()
 	assert.That(t, s.Service("trpc.test.Greet") != nil).True()
 }
 
-// TestNewServerRegisterFuncError: an error from the RegisterFunc fails the
-// construction.
-func TestNewServerRegisterFuncError(t *testing.T) {
-	_, err := NewServer(writeYaml(t, greetYaml), func(s *Server) error {
-		return errors.New("boom")
+// TestNewServerDispatch: the gs entry hands the injected Driver the Config and
+// returns the Driver's server; a nil return and a Driver error are
+// construction errors.
+func TestNewServerDispatch(t *testing.T) {
+	var gotConf string
+	d := driverFunc(func(_ context.Context, name string, c Config) (*Server, error) {
+		gotConf = c.Conf
+		return &Server{}, nil
 	})
-	assert.Error(t, err).Matches("failed to register services on the trpc server")
+	s, err := newServer(&gs.ContextProvider{Context: context.Background()}, Config{Conf: "a.yaml"}, d)
+	assert.That(t, err).Nil()
+	assert.That(t, s).NotNil()
+	assert.String(t, gotConf).Equal("a.yaml")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, Config{}, driverFunc(func(context.Context, string, Config) (*Server, error) {
+		return nil, nil
+	}))
+	assert.Error(t, err).Matches("nil server")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, Config{}, driverFunc(func(context.Context, string, Config) (*Server, error) {
+		return nil, errors.New("boom")
+	}))
+	assert.Error(t, err).Matches("boom")
+}
+
+// driverFunc adapts a function to the Driver interface for tests.
+type driverFunc func(ctx context.Context, name string, c Config) (*Server, error)
+
+func (f driverFunc) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+	return f(ctx, name, c)
 }
 
 // TestNewFrameworkCallsSetupFunc: a process that serves nothing gets the
@@ -179,7 +198,7 @@ client:
 // TestNewServerRegistersClientBackend: the file's client section is registered, so
 // a proxy created with no option finds its target and timeout by callee name.
 func TestNewServerRegistersClientBackend(t *testing.T) {
-	_, err := NewServer(writeYaml(t, greetYaml), noopRegister)
+	_, err := NewServer(writeYaml(t, greetYaml))
 	assert.That(t, err).Nil()
 	backend := client.DefaultClientConfig()["trpc.test.Greet"]
 	assert.That(t, backend != nil).True()
@@ -189,7 +208,7 @@ func TestNewServerRegistersClientBackend(t *testing.T) {
 // TestNewServerOptionOverridesFile: a server option handed to NewServer is accepted and
 // wins over the file, as it does with trpc.NewServer.
 func TestNewServerOptionOverridesFile(t *testing.T) {
-	svr, err := NewServer(writeYaml(t, greetYaml), noopRegister, server.WithMaxRoutines(8))
+	svr, err := NewServer(writeYaml(t, greetYaml), server.WithMaxRoutines(8))
 	assert.That(t, err).Nil()
 	assert.That(t, svr != nil).True()
 }
@@ -197,7 +216,7 @@ func TestNewServerOptionOverridesFile(t *testing.T) {
 // TestNewServerMissingFile: a file that does not exist fails NewServer with an error,
 // where trpc.NewServer would panic.
 func TestNewServerMissingFile(t *testing.T) {
-	_, err := NewServer(Config{Conf: filepath.Join(t.TempDir(), "absent.yaml")}, noopRegister)
+	_, err := NewServer(Config{Conf: filepath.Join(t.TempDir(), "absent.yaml")})
 	assert.Error(t, err).Matches("failed to load")
 }
 
@@ -212,7 +231,7 @@ server:
       port: 0
       filter:
         - never-imported
-`), noopRegister)
+`))
 	assert.Error(t, err).Matches("filter never-imported no registered")
 }
 
@@ -224,13 +243,9 @@ plugins:
   demo:
     never-imported:
       word: hi
-`), noopRegister)
+`))
 	assert.Error(t, err).Matches("never-imported no registered")
 }
-
-// noopRegister is a RegisterFunc that registers nothing, for the tests that
-// exercise what the file alone does.
-func noopRegister(*Server) error { return nil }
 
 // demoFactory is the shape of a tRPC-Go plugin the way the ecosystem ships
 // them: a Factory registered under a type and a name, configured by the

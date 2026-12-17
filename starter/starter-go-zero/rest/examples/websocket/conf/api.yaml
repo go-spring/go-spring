@@ -1,0 +1,15 @@
+# Native go-zero configuration, loaded by go-zero's own conf.Load through
+# spring.go-zero-rest.config-file. Host and Port are replaced by
+# spring.go-zero-rest.addr; the file must still be loadable on its own.
+Name: greet-ws
+Mode: dev
+Host: 127.0.0.1
+Port: 8888
+
+# Per-request timeout does not apply to an upgraded connection: the handler
+# holds it for its whole lifetime, so the value is irrelevant here and keeps
+# go-zero's default.
+Middlewares:
+  Log: true
+  Trace: true
+  Prometheus: true

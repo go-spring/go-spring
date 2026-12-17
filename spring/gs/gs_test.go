@@ -110,7 +110,7 @@ func init() {
 // entry (the map key becoming the bean name and reaching the constructor's
 // name argument) and that the destructor runs for each bean on shutdown.
 func TestGroup(t *testing.T) {
-	Web(false).Configure(func(app App) {
+	Configure(func(app App) {
 		app.Property("group.items.a.url", "http://a.example.com")
 		app.Property("group.items.b.url", "http://b.example.com")
 	}).RunTest(t, func(s *struct {

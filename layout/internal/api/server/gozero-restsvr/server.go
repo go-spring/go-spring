@@ -1,11 +1,12 @@
 // Package gozero-restsvr wires a go-zero REST server into the Go-Spring lifecycle. It
-// provides the RegisterFunc bean that mounts the composed controller; the
+// provides the Driver bean that mounts the composed controller; the
 // framework starter owns the native server and drives startup and graceful
 // shutdown.
 
 package gozero_restsvr
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/zeromicro/go-zero/rest"
@@ -16,14 +17,28 @@ import (
 )
 
 func init() {
-	// The starter registers no route: this package provides the RegisterFunc
-	// that mounts them. It is a bean, so it injects this service's controller.
-	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterGoZeroREST.RegisterFunc {
-		return func(_ string, s *rest.Server) error {
-			routes(s, ctrl)
-			return nil
-		}
-	}).Caller(1)
+	// The starter registers no route: this package provides the Driver that
+	// mounts them. It is a bean, so it injects this service's controller.
+	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterGoZeroREST.Driver {
+		return &apiDriver{ctrl: ctrl}
+	}).Name("api")
+}
+
+// apiDriver is this service's Driver: the standard assembly the starter's
+// bundled DefaultDriver builds (the native RestConf with the shared
+// ServiceConf applied), then this service's routes on it. A rest.RunOption the
+// service needs is handed to StarterGoZeroREST.NewServer here instead.
+type apiDriver struct {
+	ctrl *GS_PROJECT_NAMEController
+}
+
+func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
+	s, err := StarterGoZeroREST.DefaultDriver{}.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	routes(s.REST(), d.ctrl)
+	return s, nil
 }
 
 // routes owns the whole router: middleware first, then routes. The generated

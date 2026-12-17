@@ -35,6 +35,14 @@ import (
 // the tracing/metrics agents — comes from the native config file, not from
 // parallel Go-Spring keys.
 type Config struct {
+	// Driver names the [Driver] bean that assembles the server, selected by
+	// bean name. There is one server per process, so the key is family-level;
+	// empty means the single Driver bean in the container — fine while the
+	// bundled [DefaultDriver] is the only one, an error once the application
+	// contributes its own. Naming a bean that does not exist fails
+	// construction.
+	Driver string `value:"${driver:=}"`
+
 	// Addr is the listen address, host:port. An empty host means all
 	// interfaces (0.0.0.0).
 	Addr string `value:"${addr}" expr:"$ != ''"`
@@ -51,7 +59,8 @@ type Config struct {
 	//
 	// The file is the one path for RestConf. There is no second, code-level
 	// mirror of its fields; a value that needs to be computed at runtime
-	// belongs in a rest.RunOption via [OptionsFunc], not in a starter key.
+	// belongs in a rest.RunOption handed to [NewServer] by the [Driver], not
+	// in a starter key.
 	ConfigFile string `value:"${config-file:=}"`
 }
 

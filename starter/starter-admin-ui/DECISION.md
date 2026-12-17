@@ -12,8 +12,8 @@ backlog (it appeared as Task 13.11 in `temp/task-13-p3-devexp.md`).
 Two things pull against a feature-for-feature port:
 
 1. **K8s + Prometheus + Grafana already covers most of it.** For any
-   production Go-Spring deployment on Kubernetes, `contrib/observability/`
-   already gives you a fuller solution than SBA: time-series history,
+   production Go-Spring deployment on Kubernetes,
+   `starter/starter-dubbo/examples/observability-stack/` already gives you a fuller solution than SBA: time-series history,
    alerting, per-pod dashboards, log/trace correlation. The Grafana
    dashboards are the equivalent effect — with more depth — of the SBA
    overview screens. This is the officially recommended path.
@@ -46,7 +46,7 @@ an SBA clone.
 
 | Situation | Recommended path |
 | --- | --- |
-| Kubernetes + Prometheus available | `contrib/observability/` (Grafana). |
+| Kubernetes + Prometheus available | `starter/starter-dubbo/examples/observability-stack/` (Grafana). |
 | Kubernetes without a metrics stack, quick bring-up | `starter-admin-ui`. |
 | On-prem / air-gapped, no Prometheus | `starter-admin-ui`. |
 | Rich alerting, history, deep drilldown | Prometheus + Grafana + Loki/Tempo. |

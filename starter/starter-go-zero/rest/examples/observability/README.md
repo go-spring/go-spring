@@ -33,7 +33,7 @@ Telemetry:
   Sampler: 1.0
 ```
 
-`OptionsFunc` only prepares the span file's directory and removes the previous
+`Driver` only prepares the span file's directory and removes the previous
 run's file; the agents themselves come from the native configuration.
 
 ## What the self-test asserts

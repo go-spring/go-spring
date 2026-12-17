@@ -5,7 +5,7 @@
 One instance whose handlers bind and validate requests with echo's own machinery. **The starter
 validates nothing**: binding (`c.Bind` with `json` / `query` tags) is the framework's, and so is
 the validator — echo ships none, so the application installs one on the engine, inside the
-`RegisterFunc`, next to the routes. A failed validation is answered with a 400 JSON body naming
+`Driver`, next to the routes. A failed validation is answered with a 400 JSON body naming
 the offending field.
 
 ## Verification
@@ -54,9 +54,10 @@ for _, fe := range verrs {
 spring.http.server.enabled=false
 
 spring.echo.api.addr=127.0.0.1:8041
+spring.echo.api.driver=api
 ```
 
-There is no validation key: the tags are code, and the validator is wired by the `RegisterFunc`
+There is no validation key: the tags are code, and the validator is wired by the `Driver`
 bean.
 
 ## Manual Testing

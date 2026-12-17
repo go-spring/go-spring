@@ -225,7 +225,8 @@ the bundled `DefaultDriver` unconditionally — nothing overrides or displaces i
 selects its Driver with `spring.neo4j.<name>.driver = <bean-name>`; empty means the single
 `Driver` bean in the container, which holds only while the bundled `DefaultDriver` is the only
 one. Once the application registers its own `Driver`, an empty key is a startup error (two
-candidates): name the bean and set `driver` on every instance that should be built through it.
+candidates): name the bean and set `spring.neo4j.default-driver` once, or `driver` on the
+instances that should be built through it.
 The module registers its implementation; the config selects which one is used.
 
 An unreachable server, or bad TLS material fails the boot — the process never reaches "serving"
@@ -359,7 +360,8 @@ not the absolute-property Pool rule.
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `driver` | string | — | Names the `Driver` bean that assembles the client. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Naming a missing bean → startup error. |
+| `driver` | string | — | Names the `Driver` bean that assembles the client. Empty inherits `spring.neo4j.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Naming a missing bean → startup error. |
+| `spring.neo4j.default-driver` | string | `""` | | Family-level key beside the entries (an instance cannot be named `default-driver`): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. | Typo → the first entry that inherits it fails at boot. A map under this key → boot error. |
 | `uri` | string | — | **required** (`expr:"$ != ''"`). Scheme selects routing+encryption: `bolt`/`neo4j` plain, `neo4j+s`/`bolt+s` TLS, `+ssc` self-signed. ⚠ Host is replaced by the discovery seed when `service-name` is set (example uses dummy `neo4j://0.0.0.0:0` on purpose). A routing scheme (`neo4j*`) is required with `service-name`. | Missing → bind error naming the instance; bad scheme → driver error at ctor; `bolt*` + `service-name` → bind-time Validate error. |
 | `service-name` | string | — | Resolve the routing seed through a discovery backend, and keep the resolver behind the driver's `AddressResolver` fallback (§2.4). ⚠ Requires a routing scheme and a matching named backend bean. | Unregistered backend → boot error "neo4j: resolve service …"; direct scheme → Validate error. |
 | `scheme` | string | — | Narrows discovery to endpoints of one transport scheme; only consulted with `service-name`. | — |

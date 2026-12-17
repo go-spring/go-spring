@@ -29,11 +29,14 @@ import (
 // driver-go/v3 taosWS driver — pure Go, no client library install, no CGO.
 type Config struct {
 	// Driver names the [Driver] bean that assembles this instance's client,
-	// selected by bean name. Empty means the single Driver bean in the container —
-	// fine while the bundled [DefaultDriver] is the only one, an error once the
-	// application contributes its own (then name the one to use). Naming a bean
-	// that does not exist fails construction.
-	Driver string `value:"${driver:=}"`
+	// selected by bean name. An entry that does not set it inherits the family-level
+	// `spring.tdengine.default-driver` (set once for every entry — the form an
+	// organization's baseline uses for "all our instances share a driver"); an
+	// empty value means the single Driver bean in the container — fine while
+	// the bundled [DefaultDriver] is the only one, an error once the
+	// application contributes its own. Naming a bean that does not exist fails
+	// construction.
+	Driver string `value:"${driver:=${spring.tdengine.default-driver:=}}"`
 
 	// DSN is the TDengine websocket DSN in the driver's unified format:
 	// [user[:password]@]ws(host:port)/[dbname][?params],

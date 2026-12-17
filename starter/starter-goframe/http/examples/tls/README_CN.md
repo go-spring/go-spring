@@ -2,12 +2,12 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-TLS 是 goframe 原生代码，因此在 `RegisterFunc` 拿到的服务端上开启。starter 只绑定
+TLS 是 goframe 原生代码，因此在 `Driver` 拿到的服务端上开启。starter 只绑定
 地址。
 
 ## 展示内容
 
-**1. EnableHTTPS 就是接缝。** `RegisterFunc` 调用
+**1. EnableHTTPS 就是接缝。** `Driver` 调用
 `s.HTTP().EnableHTTPS(cert, key, tlsConfig)`；ghttp 在 Start 时把配置的地址移到
 HTTPS 监听器，并去掉明文监听器。
 
@@ -23,6 +23,7 @@ CA。不提交私钥，也不会过期。
 ```properties
 spring.http.server.enabled=false
 spring.goframe-http.api.addr=127.0.0.1:18443
+spring.goframe-http.api.driver=api
 spring.goframe-http.api.name=goframe-http-tls
 ```
 

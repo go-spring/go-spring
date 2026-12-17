@@ -39,12 +39,7 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterTRPC.RegisterFunc {
-		return func(s *StarterTRPC.Server) error {
-			streampb.RegisterNumbersService(s, &NumbersServiceImpl{})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterTRPC.Driver { return apiDriver{} }).Name("api")
 }
 
 // NumbersServiceImpl implements the Numbers service defined in stream.proto.

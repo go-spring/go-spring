@@ -1,6 +1,6 @@
 # starter-kitex 可观测性示例
 
-一次 Kitex 调用，用两种方式观测，全部由 `OptionsFunc` 以原生 option 安装：
+一次 Kitex 调用，用两种方式观测，全部由 `Driver` 以原生 option 安装：
 `kitex-contrib/monitor-prometheus` 提供的 Prometheus 指标，以及
 `kitex-contrib/obs-opentelemetry` 提供的 OpenTelemetry 链路追踪（OTLP 导出到 Jaeger）。
 starter 与服务代码都不关心后端是什么。
@@ -9,19 +9,32 @@ starter 与服务代码都不关心后端是什么。
 
 ## 学到什么
 
-**1. 可观测就是 `OptionsFunc` 里的一个 `server.Option`。** starter 构建裸 server；这个函数
-返回两个 contrib suite，starter 把它们追加在配置生成的 option 之后：
+**1. 可观测就是 `Driver` 里的一个 `server.Option`。** starter 构建裸 server；这个函数
+Driver 的 `options` 返回两个 contrib suite，starter 把它们追加在配置生成的 option 之后：
 
 ```go
-gs.Provide(func() StarterKitex.OptionsFunc {
-    return func(StarterKitex.Config) ([]server.Option, error) {
-        opts := []server.Option{
-            server.WithTracer(prometheus.NewServerTracer("127.0.0.1:9090", "/metrics",
-                prometheus.WithEnableGoCollector(true))),
-        }
-        return append(opts, tracing.NewServerSuite().Options()...), nil
-    }
-})
+gs.Provide(func() StarterKitex.Driver { return apiDriver{} }).Name("api")
+
+// options is the native option list the server is built with.
+func (apiDriver) options(c StarterKitex.Config) ([]server.Option, error) {
+	opts := []server.Option{
+		server.WithTracer(prometheus.NewServerTracer("127.0.0.1:9090", "/metrics",
+			prometheus.WithEnableGoCollector(true))),
+	}
+	return append(opts, tracing.NewServerSuite().Options()...), nil
+}
+
+func (apiDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
+	opts, _ := apiDriver{}.options(c)
+	srv, err := StarterKitex.NewServer(c, opts...) // the configured options, then these
+	if err != nil {
+		return nil, err
+	}
+	if err := echoservice.RegisterService(srv.Server(), &EchoServiceImpl{}); err != nil {
+		return nil, err
+	}
+	return srv, nil
+}
 ```
 
 **2. Prometheus tracer 自己起 HTTP 端点。** `NewServerTracer(addr, path, opts...)` 返回一个
@@ -69,6 +82,7 @@ p := provider.NewOpenTelemetryProvider(
 
 ```properties
 spring.kitex.addr=127.0.0.1:8893
+spring.kitex.driver=api
 spring.kitex.name=echo-observability
 spring.kitex.compatible-unary-middleware=true
 ```

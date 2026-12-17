@@ -17,8 +17,12 @@
 package StarterKitex
 
 import (
+	"go-spring.org/log"
+	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
+	"go-spring.org/stdlib/errutil"
+	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
@@ -32,15 +36,51 @@ func init() {
 		starter.Config[Config](),
 	)
 
+	// The bundled driver is a DEFAULT bean, not a nil fallback: it is registered
+	// unconditionally, so the ctor below can require one — under gs the Driver is
+	// never nil. Which Driver the server uses is the config's call: an
+	// application that contributes its own names it in spring.kitex.driver;
+	// nothing is displaced implicitly.
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("kitex.driver")
+
 	// One gs.Server bean under "${spring.kitex}", exported so the application
-	// never wires the server lifecycle itself. The RegisterFunc is required: a
-	// configured server without one fails at dependency resolution instead of
-	// silently serving nothing. A process with no kitex configuration registers
-	// no beans.
-	gs.Provide(NewServer,
-		gs.IndexArg(0, gs.TagArg("${spring.kitex}")),
-		gs.IndexArg(1, gs.TagArg("?")),
-	).Condition(gs.OnProperty("spring.kitex")).
-		Name("kitex").
-		As[gs.Server]()
+	// never wires the server lifecycle itself. A process with no kitex
+	// configuration registers no beans. A gs.Module binds the flat Config so
+	// the Driver can be selected by the key's value.
+	gs.Module(gs.OnProperty("spring.kitex"), func(r gs.BeanProvider, p flatten.Storage) error {
+		var c Config
+		if err := conf.Bind(p, &c, "${spring.kitex}"); err != nil {
+			return err
+		}
+		r.Provide(newServer, gs.IndexArg(1, gs.ValueArg(c)), gs.IndexArg(2, gs.TagArg(c.Driver))).
+			Name("kitex").
+			As[gs.Server]()
+		return nil
+	})
+}
+
+// newServer is the gs entry: it dispatches to the injected Driver — the
+// required assembly Driver bean, which the container always supplies (the
+// bundled DefaultDriver is registered unconditionally) — and the driver owns
+// the full assembly, services and native options included. See the Driver
+// interface doc.
+func newServer(ctx *gs.ContextProvider, c Config, d Driver) (*Server, error) {
+	log.Debug(ctx.Context, log.TagAppDef, "creating kitex server", func() []log.Field {
+		return []log.Field{
+			log.String("addr", c.Addr),
+			log.String("name", c.Name),
+			log.String("driver", c.Driver),
+		}
+	})
+
+	s, err := d.CreateServer(ctx.Context, "kitex", c)
+	if err != nil {
+		log.Error(ctx.Context, log.TagAppDef, err, "kitex create server failed")
+		return nil, errutil.Explain(err, "failed to create kitex server")
+	}
+	if s == nil {
+		return nil, errutil.Explain(nil, "kitex driver returned a nil server")
+	}
+	log.Info(ctx.Context, log.TagAppDef, "create kitex server success", log.String("addr", c.Addr))
+	return s, nil
 }

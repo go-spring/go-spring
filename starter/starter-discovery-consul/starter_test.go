@@ -158,7 +158,7 @@ func TestRegisterMultiInstance(t *testing.T) {
 	srvB := httptest.NewServer(&fakeConsul{})
 	defer srvB.Close()
 
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.discovery.one.backend", "consul")
 		app.Property("spring.discovery.one.address", srvA.URL)
 		app.Property("spring.discovery.two.backend", "consul")
@@ -188,7 +188,7 @@ func TestRegisterMultiInstance(t *testing.T) {
 // ${spring.discovery.*} entries configured, no backend or indicator
 // beans register.
 func TestRegisterNotTriggered(t *testing.T) {
-	gs.Web(false).RunTest(t, func(s *struct {
+	gs.RunTest(t, func(s *struct {
 		Regs []discovery.Registry `autowire:""`
 		Inds []*health.Indicator  `autowire:""`
 	}) {

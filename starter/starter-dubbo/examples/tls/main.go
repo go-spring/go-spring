@@ -38,7 +38,6 @@ import (
 
 	dubbo "dubbo.apache.org/dubbo-go/v3"
 	"dubbo.apache.org/dubbo-go/v3/client"
-	"dubbo.apache.org/dubbo-go/v3/server"
 	"dubbo.apache.org/dubbo-go/v3/tls"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
@@ -78,14 +77,10 @@ func waitInstance() *dubbo.Instance {
 }
 
 func init() {
-	// The starter registers no service: this RegisterFunc registers the
+	// The starter registers no service: the Driver (driver.go) registers the
 	// example's, dispatching on the server entry's name. Mutual TLS comes from
 	// conf/dubbogo.yaml, so this file contains no instance option at all.
-	gs.Provide(func() StarterDubbo.RegisterFunc {
-		return func(name string, s *server.Server) error {
-			return greet.RegisterGreetServiceHandler(s, &GreetProvider{instance: name})
-		}
-	})
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Driver { return &apiDriver{asm: asm} }).Name("api")
 
 	gs.Provide(func(ins *dubbo.Instance) *clientRef {
 		smokeInstance = ins

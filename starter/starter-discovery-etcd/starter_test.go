@@ -180,7 +180,7 @@ func TestRegisterMultiInstanceLive(t *testing.T) {
 		t.Skip("no live etcd at 127.0.0.1:2379 (or ETCD_TEST_ENDPOINTS); skipping live assembly test")
 	}
 
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.discovery.one.backend", "etcd")
 		app.Property("spring.discovery.one.endpoints", addr)
 		app.Property("spring.discovery.two.backend", "etcd")
@@ -210,7 +210,7 @@ func TestRegisterMultiInstanceLive(t *testing.T) {
 // ${spring.discovery.*} entries configured, no backend or indicator beans
 // register.
 func TestRegisterNotTriggered(t *testing.T) {
-	gs.Web(false).RunTest(t, func(s *struct {
+	gs.RunTest(t, func(s *struct {
 		Regs []discovery.Registry `autowire:""`
 		Inds []*health.Indicator  `autowire:""`
 	}) {
@@ -228,7 +228,7 @@ func TestRegisterNotTriggered(t *testing.T) {
 // EtcdConfig, so its keys may have that backend's shape and no etcd bean
 // appears. The table exists, so the module runs; it just claims nothing.
 func TestOtherBackendEntryNotBound(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.discovery.other.backend", "consul")
 		app.Property("spring.discovery.other.address", "127.0.0.1:8500") // not an etcd key
 	}).RunTest(t, func(s *struct {

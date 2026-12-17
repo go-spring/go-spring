@@ -75,7 +75,10 @@ import (
 // properties, and the instance name is the map key, not a value in it. Every
 // Driver constructor in this project takes it whether or not a given
 // implementation uses it, so a custom driver always has the instance's
-// identity at hand — for its own logs, errors or labels.
+// identity at hand. name is OPAQUE to the driver: use it for logs, errors and
+// labels, and pass it down to what it builds — but never branch on it.
+// Per-instance differences belong in [Config]; picking another implementation
+// belongs to the entry's ${driver} key.
 type Driver interface {
 	CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*gredis.Client, error)
 }

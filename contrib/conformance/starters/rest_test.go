@@ -17,6 +17,7 @@
 package starters
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -31,6 +32,31 @@ import (
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
+
+// restRoute is what the test Drivers mount: a method, a path and a handler.
+type restRoute struct {
+	method  string
+	path    string
+	handler http.HandlerFunc
+}
+
+// restDriver is an application Driver for the go-zero/rest side: it builds
+// the server through StarterGoZeroREST.NewServer and mounts one route on the
+// native rest.Server, recording that it ran.
+type restDriver struct {
+	route restRoute
+	ran   atomic.Bool
+}
+
+func (d *restDriver) CreateServer(_ context.Context, name string, c StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
+	d.ran.Store(true)
+	srv, err := StarterGoZeroREST.NewServer(c, nil)
+	if err != nil {
+		return nil, err
+	}
+	srv.REST().AddRoute(rest.Route{Method: d.route.method, Path: d.route.path, Handler: d.route.handler})
+	return srv, nil
+}
 
 // TestGoZeroRestNativeConfigOwnsEndpoint pins the rest starter's two contract
 // points in one run: the native config file is loaded by go-zero's own loader
@@ -50,18 +76,16 @@ func TestGoZeroRestNativeConfigOwnsEndpoint(t *testing.T) {
 		t.Fatalf("write config: %v", err)
 	}
 
-	gs.Web(false).Configure(func(app gs.App) {
+	d := &restDriver{route: restRoute{method: http.MethodPost, path: "/echo", handler: func(w http.ResponseWriter, r *http.Request) {
+		n, _ := io.Copy(io.Discard, r.Body)
+		_, _ = fmt.Fprintf(w, "%d", n)
+	}}}
+
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.go-zero-rest.addr", entryAddr)
 		app.Property("spring.go-zero-rest.config-file", cfg)
-		app.Provide(func() StarterGoZeroREST.RegisterFunc {
-			return func(_ string, s *rest.Server) error {
-				s.AddRoute(rest.Route{Method: http.MethodPost, Path: "/echo", Handler: func(w http.ResponseWriter, r *http.Request) {
-					n, _ := io.Copy(io.Discard, r.Body)
-					_, _ = fmt.Fprintf(w, "%d", n)
-				}})
-				return nil
-			}
-		})
+		app.Property("spring.go-zero-rest.driver", "api")
+		app.Provide(func() StarterGoZeroREST.Driver { return d }).Name("api")
 	}).RunTest(t, func(*serverSet) {
 		waitHTTP(t, http.MethodPost, "http://"+entryAddr+"/echo")
 
@@ -83,37 +107,27 @@ func TestGoZeroRestNativeConfigOwnsEndpoint(t *testing.T) {
 	})
 }
 
-// TestGoZeroRestRegisterFuncSelection pins the explicit register-func key: with
-// two RegisterFunc beans, only the named one runs.
-func TestGoZeroRestRegisterFuncSelection(t *testing.T) {
+// TestGoZeroRestDriverSelection pins the explicit driver key: with two Driver
+// beans, only the one named by spring.go-zero-rest.driver is built through.
+func TestGoZeroRestDriverSelection(t *testing.T) {
 	addr := freeAddr(t)
-	var one, two atomic.Bool
+	one := &restDriver{route: restRoute{method: http.MethodGet, path: "/which", handler: func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "one")
+	}}}
+	two := &restDriver{}
 
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.go-zero-rest.addr", addr)
-		app.Property("spring.go-zero-rest.register-func", "one")
-		app.Provide(func() StarterGoZeroREST.RegisterFunc {
-			return func(_ string, s *rest.Server) error {
-				one.Store(true)
-				s.AddRoute(rest.Route{Method: http.MethodGet, Path: "/which", Handler: func(w http.ResponseWriter, _ *http.Request) {
-					_, _ = io.WriteString(w, "one")
-				}})
-				return nil
-			}
-		}).Name("one")
-		app.Provide(func() StarterGoZeroREST.RegisterFunc {
-			return func(_ string, _ *rest.Server) error {
-				two.Store(true)
-				return nil
-			}
-		}).Name("two")
+		app.Property("spring.go-zero-rest.driver", "one")
+		app.Provide(func() StarterGoZeroREST.Driver { return one }).Name("one")
+		app.Provide(func() StarterGoZeroREST.Driver { return two }).Name("two")
 	}).RunTest(t, func(*serverSet) {
 		waitHTTP(t, http.MethodGet, "http://"+addr+"/which")
-		if !one.Load() {
-			t.Fatal("the selected RegisterFunc (one) did not run")
+		if !one.ran.Load() {
+			t.Fatal("the selected Driver (one) did not run")
 		}
-		if two.Load() {
-			t.Fatal("the unselected RegisterFunc (two) ran")
+		if two.ran.Load() {
+			t.Fatal("the unselected Driver (two) ran")
 		}
 	})
 }

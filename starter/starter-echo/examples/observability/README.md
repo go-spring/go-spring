@@ -57,6 +57,7 @@ span — does it with the global propagator.
 ```properties
 spring.http.server.enabled=false
 spring.echo.api.addr=127.0.0.1:8042
+spring.echo.api.driver=api
 
 spring.observability.enable=true
 spring.observability.service-name=echo-observability-example

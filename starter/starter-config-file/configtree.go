@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/log"
 	"go-spring.org/stdlib/errutil"
 )
@@ -38,6 +39,10 @@ func newConfigTreeCtrl() *configTreeCtrl {
 	return &configTreeCtrl{watchCore: newWatchCore()}
 }
 
+// Reports implements refresh.Reporter: the source rows recorded by Load and
+// updated by the change watcher.
+func (c *configTreeCtrl) Reports() []refresh.Report { return c.tracker.Reports() }
+
 // Load implements conf/provider.Provider for the "configtree" source.
 // It walks a directory tree, turning each non-dot leaf file into a property
 // keyed by its dotted relative path and valued by its trimmed raw content, and
@@ -46,7 +51,9 @@ func newConfigTreeCtrl() *configTreeCtrl {
 func (c *configTreeCtrl) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
 	path := source
 	if path == "" {
-		return nil, errutil.Explain(nil, "configtree: missing path")
+		err := errutil.Explain(nil, "configtree: missing path")
+		c.tracker.Record(path, "", err)
+		return nil, err
 	}
 
 	log.Debug(ctx, starterTag, "loading configtree", func() []log.Field {
@@ -56,22 +63,28 @@ func (c *configTreeCtrl) Load(ctx context.Context, optional bool, source string)
 	info, err := os.Stat(path)
 	if err != nil {
 		if os.IsNotExist(err) && optional {
+			c.tracker.Record(path, "", nil)
 			log.Warn(ctx, starterTag, "skip optional configtree path not found", log.String("dir", path))
 			return nil, nil
 		}
+		err = errutil.Explain(err, "configtree: stat %s failed", path)
+		c.tracker.Record(path, "", err)
 		log.Error(ctx, starterTag, err, "stat failed", log.String("dir", path))
-		return nil, errutil.Explain(err, "configtree: stat %s failed", path)
+		return nil, err
 	}
 	if !info.IsDir() {
 		err := errutil.Explain(nil, "configtree expects a directory, got file %s (a single config document belongs to the file-watch provider)", path)
+		c.tracker.Record(path, "", err)
 		log.Error(ctx, starterTag, err, "configtree expects a directory, got a file", log.String("dir", path))
 		return nil, err
 	}
 
-	m, err := walkConfigTree(path, func(dir string) { c.ensureWatch(ctx, dir) })
+	m, err := walkConfigTree(path, func(dir string) { c.ensureWatch(ctx, dir, path) })
 	if err != nil {
+		c.tracker.Record(path, "", err)
 		return nil, err
 	}
+	c.tracker.Record(path, refresh.MapVersion(m), nil)
 	log.Info(ctx, starterTag, "load configtree success", log.String("dir", path))
 	return m, nil
 }

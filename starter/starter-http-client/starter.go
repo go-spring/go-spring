@@ -70,13 +70,18 @@ func init() {
 	// Gated on the family prefix, and a process with no entry must not take over
 	// httpclt.DoRequest with an empty route table.
 	gs.Module(gs.OnProperty("spring.http-client"), func(r gs.BeanProvider, p flatten.Storage) error {
+		// `default-driver` is the one family-level key beside the entries: hidden
+		// from the binder through this Storage view, it reaches the entries as
+		// the `driver` tag's default. `${spring.http-client:=}`: a baseline that sets it
+		// for every app must not fail the apps that have no entry at all.
+		p = flatten.WithoutMapKeys(p, "spring.http-client", []string{"default-driver"})
 		// Entries are provided one bean at a time so each selects its own Driver.
 		// The Driver param (index 3) is selected by the entry's ${driver} key:
 		// unset → the single Driver bean (an error when more than one is
 		// registered — then name the one to use); set → that bean name, and
 		// naming a bean that does not exist fails loud.
 		n := 0
-		err := conf.BindEach(p, "${spring.http-client}", func(name string, c Config) error {
+		err := conf.BindEach(p, "${spring.http-client:=}", func(name string, c Config) error {
 			n++
 			r.Provide(newRoute,
 				gs.IndexArg(1, gs.ValueArg(name)),
@@ -192,6 +197,15 @@ func assembleTransport(ctx *gs.ContextProvider, name string, c Config, backend d
 	if ctx != nil {
 		gctx = ctx.Context
 	}
+	// When in-process discovery owns the address, a configured addr can never
+	// take effect — say so instead of dropping it silently. (In mesh mode the
+	// sidecar owns discovery, so it is the service-name that is ignored; that
+	// is the documented, shared-config case and stays quiet.)
+	if runtime.UsesDiscovery(c.ServiceName) && c.Addr != "" {
+		log.Warn(gctx, log.TagAppDef, "http-client: addr is ignored for an entry with a service-name: the address is resolved via service discovery",
+			log.String("addr", c.Addr),
+			log.String("service_name", c.ServiceName))
+	}
 	log.Debug(gctx, log.TagAppDef, "assembling http transport", func() []log.Field {
 		return []log.Field{log.String("addr", c.Addr), log.String("service_name", c.ServiceName)}
 	})
@@ -203,21 +217,22 @@ func assembleTransport(ctx *gs.ContextProvider, name string, c Config, backend d
 	return rt, closeFn, nil
 }
 
-// routeKey returns the dispatch key for an entry: its direct address, or its
-// service name when routing through discovery. This is the Target a call
+// routeKey returns the dispatch key for an entry: its service name when set,
+// else its direct address — the entry's routing identity, the same precedence
+// the transport applies (see discovery.Addressing). This is the Target a call
 // declares, and the value dispatchTransport matches against.
 func routeKey(c Config) string {
-	if c.Addr != "" {
-		return c.Addr
+	if c.ServiceName != "" {
+		return c.ServiceName
 	}
-	return c.ServiceName
+	return c.Addr
 }
 
 // route is one configured entry: the target calls address it by, and the
 // transport assembled for it.
 type route struct {
-	// target is the entry's route key — its addr, or its service name when
-	// routing through discovery. It is what a call declares as its Target.
+	// target is the entry's route key — its service name when set, else its
+	// addr. It is what a call declares as its Target.
 	target string
 
 	rt      http.RoundTripper

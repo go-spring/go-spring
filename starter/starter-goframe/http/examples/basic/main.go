@@ -15,8 +15,8 @@
  */
 
 // Command basic is the goframe/http example: one configured server whose routes
-// and response middleware are mounted by the application's RegisterFunc. The
-// RegisterFunc is an injected bean, so the handler renders the injected
+// and response middleware are mounted by the application's Driver. The
+// Driver is an injected bean, so the handler renders the injected
 // Greeter rather than a package global. The app self-asserts with a real HTTP
 // client and exits non-zero on failure.
 package main
@@ -33,7 +33,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gogf/gf/v2/net/ghttp"
+	"github.com/gogf/gf/v2/frame/g"
 	"go-spring.org/spring/gs"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
@@ -41,33 +41,12 @@ import (
 func init() {
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hello"} })
 
-	// The RegisterFunc is a bean whose constructor takes the handler bean, so
+	// The Driver is a bean whose constructor takes the handler bean, so
 	// the routes it mounts use the injected Greeter.
-	gs.Provide(func(g *Greeter) StarterGoFrameHTTP.RegisterFunc {
-		return func(_ string, s *StarterGoFrameHTTP.Server) error {
-			s.HTTP().Group("/", func(group *ghttp.RouterGroup) {
-				// The response envelope is the application's own middleware.
-				group.Middleware(ghttp.MiddlewareHandlerResponse)
-				group.GET("/hello", func(r *ghttp.Request) {
-					r.Response.Writeln("Hello World!")
-				})
-				// A typed handler: its result is wrapped by
-				// MiddlewareHandlerResponse into {code,message,data}.
-				group.GET("/greet", func(_ context.Context, req *greetReq) (*greetRes, error) {
-					return &greetRes{Message: g.greet(req.Name)}, nil
-				})
-				// The error path keeps its own status and body: an existing
-				// response buffer is not re-wrapped.
-				group.GET("/fail", func(r *ghttp.Request) {
-					r.Response.WriteStatus(http.StatusTeapot, `{"code":1001,"message":"teapot"}`)
-				})
-			})
-			return nil
-		}
-	})
+	gs.Provide(func(g *Greeter) StarterGoFrameHTTP.Driver { return &apiDriver{g: g} }).Name("api")
 }
 
-// Greeter is the bean the RegisterFunc injects.
+// Greeter is the bean the Driver injects.
 type Greeter struct {
 	prefix string
 }
@@ -76,13 +55,27 @@ func (g *Greeter) greet(name string) string {
 	return g.prefix + ", " + name + "!"
 }
 
-// greetReq and greetRes are the typed handler's request and response.
+// greetReq and greetRes are the typed handler's request and response. The
+// g.Meta tag is goframe's route declaration: binding the controller reflects
+// over its (ctx, *Req) (*Res, error) methods and wires each to the path on its
+// request type — the shape `gf gen ctrl` produces.
 type greetReq struct {
-	Name string `v:"required"`
+	g.Meta `path:"/greet" method:"get"`
+	Name   string `v:"required"`
 }
 
 type greetRes struct {
 	Message string `json:"message"`
+}
+
+// greetController is bound with group.Bind in the Driver; its one method
+// serves GET /greet and renders the injected Greeter.
+type greetController struct {
+	g *Greeter
+}
+
+func (c *greetController) Greet(_ context.Context, req *greetReq) (*greetRes, error) {
+	return &greetRes{Message: c.g.greet(req.Name)}, nil
 }
 
 const (

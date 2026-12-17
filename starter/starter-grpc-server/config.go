@@ -17,11 +17,12 @@
 package StarterGRPCServer
 
 import (
+	"time"
+
 	"go-spring.org/stdlib/errutil"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
-	"time"
 
 	"go-spring.org/cloud/security"
 )
@@ -42,13 +43,13 @@ type KeepaliveConfig struct {
 // cert-file/key-file is the server pair and ca-file requires and verifies
 // client certificates.
 type Config struct {
-	// RegisterFunc names the [RegisterFunc] bean that registers this instance's
-	// services. Empty means the single RegisterFunc bean in the container — fine
-	// while it is the only one, an error once the application contributes several
-	// (then name the one to use). Naming a bean that does not exist fails
-	// construction. One bean may serve several instances when its function
-	// dispatches on the name it is handed.
-	RegisterFunc string `value:"${register-func:=}"`
+	// Driver names the [Driver] bean that assembles this instance, selected by
+	// bean name. An entry that does not set it inherits the family-level key
+	// `spring.grpc.default-driver` (set once for every entry); an empty value
+	// means the single Driver bean in the container — fine while the bundled
+	// [DefaultDriver] is the only one, an error once the application contributes
+	// its own. Naming a bean that does not exist fails construction.
+	Driver string `value:"${driver:=${spring.grpc.default-driver:=}}"`
 
 	Addr                 string             `value:"${addr}" expr:"$ != ''"`
 	ConnectionTimeout    time.Duration      `value:"${connection-timeout:=0}"`
@@ -60,9 +61,9 @@ type Config struct {
 }
 
 // ServerOptions maps the bound Config onto grpc.ServerOption values: the
-// size, timeout and keepalive knobs that are set, then TLS. NewServer applies
-// them before the application's OptionsFunc and before any service is
-// registered.
+// size, timeout and keepalive knobs that are set, then TLS. [DefaultDriver]
+// builds the *grpc.Server from exactly these; a driver that adds its own
+// (interceptors, say) appends to what this returns.
 func (c Config) ServerOptions() ([]grpc.ServerOption, error) {
 	var opts []grpc.ServerOption
 	if c.ConnectionTimeout > 0 {

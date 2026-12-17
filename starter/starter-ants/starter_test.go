@@ -65,7 +65,7 @@ func (d *recordingDriver) CreatePool(ctx context.Context, name string, c Config,
 }
 
 func TestInstanceWiringAndIsolation(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.ants.io.size", "2")
 		app.Property("spring.ants.io.nonblocking", "true")
 		app.Property("spring.ants.cpu.size", "8")
@@ -94,7 +94,7 @@ func TestInstanceWiringAndIsolation(t *testing.T) {
 // ${driver} empty is ambiguous and fails — naming the candidates — until the
 // entry says which one to use.
 func TestOwnDriverMustBeNamed(t *testing.T) {
-	err := gs.Web(false).Configure(func(app gs.App) {
+	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.ants.main.size", "4")
 		app.Provide(func() Driver { return &recordingDriver{} }).Name("corp")
 	}).Validate()
@@ -116,7 +116,7 @@ func (sizingDriver) CreatePool(ctx context.Context, name string, c Config, obs g
 }
 
 func TestCustomDriverShapesPool(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.ants.main.size", "4")
 		app.Property("spring.ants.main.driver", "sizing")
 		app.Provide(func() Driver { return sizingDriver{} }).Name("sizing")
@@ -132,7 +132,7 @@ func TestCustomDriverShapesPool(t *testing.T) {
 
 func TestNamedDriverSelection(t *testing.T) {
 	var plain, corp recordingDriver
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.ants.main.size", "4")
 		app.Property("spring.ants.main.driver", "corp")
 		app.Provide(func() Driver { return &plain }).Name("plain")
@@ -150,7 +150,7 @@ func TestNamedDriverSelection(t *testing.T) {
 }
 
 func TestNoPropertiesRegistersNoPool(t *testing.T) {
-	gs.Web(false).RunTest(t, func(ts *struct {
+	gs.RunTest(t, func(ts *struct {
 		Pools map[string]*gopool.Pool `autowire:"?"`
 	}) {
 		if len(ts.Pools) != 0 {
@@ -161,7 +161,7 @@ func TestNoPropertiesRegistersNoPool(t *testing.T) {
 
 func TestCustomObserverOverridesDefaultOTel(t *testing.T) {
 	obs := &recordingObserver{}
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.ants.main.size", "2")
 		app.Provide(func() gopool.Observer { return obs })
 	}).RunTest(t, func(ts *struct {

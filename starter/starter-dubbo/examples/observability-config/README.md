@@ -107,6 +107,7 @@ spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.observe.addr=127.0.0.1:20010
+spring.dubbo.server.observe.driver=api
 spring.dubbo.server.observe.protocol=tri
 ```
 

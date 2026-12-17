@@ -14,9 +14,10 @@
  * limitations under the License.
  */
 
-// Command example is the goframe/grpc example: two configured instances served
-// by one RegisterFunc bean that dispatches on the instance name it is handed —
-// the admin instance prefixes its echo, the api instance does not.
+// Command example is the goframe/grpc example: two configured instances with
+// different behavior, each built by its own named Driver bean — the admin
+// instance prefixes its echo, the api instance does not. A driver never
+// branches on the instance name, so the difference is two beans.
 package main
 
 import (
@@ -38,17 +39,10 @@ import (
 )
 
 func init() {
-	// One RegisterFunc serves both instances: the prefix follows the name.
-	gs.Provide(func() StarterGoFrameGRPC.RegisterFunc {
-		return func(name string, s *StarterGoFrameGRPC.Server) error {
-			prefix := ""
-			if name == "admin" {
-				prefix = "admin:"
-			}
-			echo.RegisterEchoServiceServer(s.GRPC(), &echoService{prefix: prefix})
-			return nil
-		}
-	})
+	// Two named Driver beans (driver.go), each owning one instance; each entry
+	// names its bean via spring.goframe-grpc.<name>.driver.
+	gs.Provide(func() StarterGoFrameGRPC.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterGoFrameGRPC.Driver { return adminDriver{} }).Name("admin")
 }
 
 // echoService implements the EchoService gRPC interface defined in
@@ -106,7 +100,7 @@ func runTest() {
 	}
 	fmt.Println("business error:", st.Code(), st.Message())
 
-	// admin: different addr, name-dispatched prefix.
+	// admin: different addr, its own driver.
 	admin := newClient(adminAddr)
 	defer admin.Close()
 	resp, err = echo.NewEchoServiceClient(admin).Echo(context.Background(), &echo.EchoRequest{Message: "hello"})

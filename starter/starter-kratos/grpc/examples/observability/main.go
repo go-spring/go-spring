@@ -16,7 +16,7 @@
 
 // Command example instruments a kratos gRPC server with OpenTelemetry through
 // kratos' native tracing and metrics middleware. The middleware is installed on
-// the transport server inside RegisterFunc, the native code seam; a tracer
+// the transport server inside Driver, the native code seam; a tracer
 // provider and a manual metric reader are installed as OTel globals before the
 // app starts, so the whole example runs offline. The app reads the span and the
 // counter back and exits non-zero on failure.
@@ -30,8 +30,6 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/go-kratos/kratos/v2/middleware/metrics"
-	"github.com/go-kratos/kratos/v2/middleware/tracing"
 	"go-spring.org/spring/gs"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"go.opentelemetry.io/otel"
@@ -65,17 +63,8 @@ func init() {
 	gs.Provide(func() *Observer { return &Observer{} })
 
 	// Middleware is installed on the native transport server inside
-	// RegisterFunc; kratos applies it to every method matching "/*".
-	gs.Provide(func(o *Observer) StarterKratosGRPC.RegisterFunc {
-		return func(_ string, s *StarterKratosGRPC.Server) error {
-			s.GRPC().Use("/*",
-				tracing.Server(),
-				metrics.Server(metrics.WithRequests(requests), metrics.WithSeconds(seconds)),
-			)
-			s.GRPC().RegisterService(&echoDesc, echoImpl{observer: o})
-			return nil
-		}
-	}).Name("apiRegister")
+	// Driver; kratos applies it to every method matching "/*".
+	gs.Provide(func(o *Observer) StarterKratosGRPC.Driver { return &apiDriver{o: o} }).Name("api")
 }
 
 // Observer counts handler calls, proving the middleware chain reached the

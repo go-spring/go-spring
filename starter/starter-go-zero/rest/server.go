@@ -29,39 +29,14 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// RegisterFunc registers the application's routes and middleware on the native
-// server, before it serves. It is the only code seam and it is required: a
-// configured server without one fails at startup instead of silently serving
-// nothing.
-//
-//	gs.Provide(func(ctrl *Controller) StarterGoZeroREST.RegisterFunc {
-//		return func(name string, s *rest.Server) error {
-//			s.AddRoutes(routes(ctrl))
-//			return nil
-//		}
-//	})
-//
-// name is the effective native service name (the config file's Name, the
-// entry's name key, or "go-zero"). A plain function value works too, with
-// nothing injected.
-type RegisterFunc func(name string, s *rest.Server) error
-
-// OptionsFunc optionally contributes native rest.RunOption values to the
-// server's construction: custom 404/405 handlers, CORS, file or metrics routes
-// and the like. When no OptionsFunc bean is registered, no extra options are
-// passed.
-//
-// RestConf fields are not set here. They belong to the native config file
-// ([Config.ConfigFile]); this hook exists only for what go-zero expresses as a
-// construction option rather than as configuration.
-type OptionsFunc func(c Config) ([]rest.RunOption, error)
-
 // Server adapts a go-zero rest.Server to the Go-Spring server lifecycle. The
 // stock go-zero pattern is a blocking svr.Start() in main(); here the server
 // implements gs.Server so Go-Spring drives startup and shutdown alongside every
-// other managed server.
+// other managed server. A [Driver] builds it and returns it ready to serve;
+// the standard assembly is [DefaultDriver.CreateServer].
 type Server struct {
 	cfg      Config
+	name     string
 	svr      *rest.Server
 	done     chan struct{}
 	stopOnce sync.Once
@@ -69,37 +44,39 @@ type Server struct {
 
 var _ gs.Server = (*Server)(nil)
 
-// NewServer builds the native server from c: the native RestConf comes from the
-// config file (or go-zero's defaults), the application's [OptionsFunc] supplies
-// native run options, and the application's [RegisterFunc] mounts the routes.
-// A bad address, a bad config file, an error from either extension point or a
-// registration failure is a construction error, so a bad configuration stops
-// startup instead of surfacing on the first request.
-func NewServer(c Config, shared *service.ServiceConf, opt OptionsFunc, r RegisterFunc) (*Server, error) {
+// NewServer builds the native server from c: the native RestConf comes from
+// the config file (or go-zero's defaults) with shared applied on top, and any
+// opts are the native run options. It returns the server with no route
+// mounted — the building block of [Driver], and what
+// [DefaultDriver.CreateServer] returns. A driver that needs rest.RunOptions
+// (custom 404/405 handlers, CORS, file or metrics routes) calls this with
+// them and mounts its routes on [Server.REST].
+//
+// A bad address, a bad config file or a bad option is a construction error, so
+// a bad configuration stops startup instead of surfacing on the first request.
+func NewServer(c Config, shared *service.ServiceConf, opts ...rest.RunOption) (*Server, error) {
 	rc, err := c.RestConf()
 	if err != nil {
 		return nil, err
 	}
 	StarterGoZero.ApplyServiceConf(&rc.ServiceConf, shared)
-	var opts []rest.RunOption
-	if opt != nil {
-		opts, err = opt(c)
-		if err != nil {
-			return nil, errutil.Explain(err, "go-zero rest: build server options")
-		}
-	}
 	svr, err := rest.NewServer(rc, opts...)
 	if err != nil {
 		return nil, errutil.Explain(err, "go-zero rest: create server")
 	}
-	if err := r(rc.Name, svr); err != nil {
-		return nil, errutil.Explain(err, "failed to register routes on the go-zero rest server")
-	}
 	log.Debug(context.Background(), log.TagAppDef, "create go-zero REST server success", func() []log.Field {
 		return []log.Field{log.String("name", rc.Name), log.String("addr", c.Addr)}
 	})
-	return &Server{cfg: c, svr: svr, done: make(chan struct{})}, nil
+	return &Server{cfg: c, name: rc.Name, svr: svr, done: make(chan struct{})}, nil
 }
+
+// REST returns the native server, for mounting routes and middleware inside a
+// [Driver].
+func (s *Server) REST() *rest.Server { return s.svr }
+
+// Name returns the effective native service name — the config file's Name,
+// the entry's name key, or "go-zero".
+func (s *Server) Name() string { return s.name }
 
 // Run serves once Go-Spring signals readiness. rest.Server.Start blocks until
 // the listener is closed, so it runs in a goroutine while Run parks on the done

@@ -215,9 +215,9 @@ gs.Run()
 `center.Directory.Get(c.Discovery)` 解析——该条目 `${discovery}` label 挂在 config 上
 （没有家族级回退），因此不传入预解析的后端。starter 无条件注册内置
 `DefaultDriver`——没有任何东西覆盖或取代它。每个实例用 `spring.neo4j.<name>.driver = <bean 名>`
-选择自己的 Driver；留空表示容器中唯一的 `Driver` bean，仅当只有内置 `DefaultDriver` 时成立。
-应用自己注册了 `Driver` 之后，留空即启动报错（两个候选）：给 bean 命名，并在每个要经它
-构建的实例上写 `driver`。模块注册自己的实现，配置决定用哪一个。
+选择自己的 Driver；留空则取 `spring.neo4j.default-driver`；它也留空则取容器中唯一的 `Driver` bean，仅当只有内置 `DefaultDriver` 时成立。
+应用自己注册了 `Driver` 之后，留空即启动报错（两个候选）：给 bean 命名，写一次
+`spring.neo4j.default-driver`，或只在要经它构建的实例上写 `driver`。模块注册自己的实现，配置决定用哪一个。
 
 服务器不可达、TLS 材料坏——启动即失败，进程不会带着一个死 Neo4j 进入
 "服务中"状态。
@@ -333,6 +333,7 @@ globals 上为空操作，访问日志则恒按 log 包原生级别输出。
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|---------|-------------------------|------------------------------|
 | `driver` | string | — | 指定装配 client 的 `Driver` bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 指定不存在的 bean → 启动报错。 |
+| `spring.neo4j.default-driver` | string | `""` | | 族级键，与条目并列（实例不能叫 `default-driver`）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 | 拼错 → 第一个继承它的条目启动失败。该键下写成 map → 启动报错。 |
 | `uri` | string | — | **必填**（`expr:"$ != ''"`）。scheme 决定路由+加密：`bolt`/`neo4j` 明文，`neo4j+s`/`bolt+s` TLS，`+ssc` 自签。⚠ 设置 `service-name` 时 host 被发现种子替换（example 故意用哑地址 `neo4j://0.0.0.0:0`）。`service-name` 要求 routing scheme（`neo4j*`）。 | 缺失 → 绑定报错并点名实例；scheme 非法 → 构造期 driver 报错；`bolt*` + `service-name` → 绑定期 Validate 报错。 |
 | `service-name` | string | — | 经发现后端解析**路由种子**，并把同一 resolver 保留为 driver `AddressResolver` 的兜底（§2.4）。⚠ 需 routing scheme 且需匹配的命名后端 bean。 | 后端未注册 → 启动报错 "neo4j: resolve service …"；直连 scheme → Validate 报错。 |
 | `scheme` | string | — | 把发现收窄到单一传输 scheme 的端点；仅 `service-name` 生效时被读取。 | — |

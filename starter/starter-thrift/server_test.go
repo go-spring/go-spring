@@ -2,6 +2,7 @@ package StarterThrift
 
 import (
 	"context"
+	"errors"
 	"net"
 	"testing"
 	"time"
@@ -133,11 +134,9 @@ var ctx = context.Background()
 // configured framed transport, Stop makes Run return nil.
 func TestServerLifecycle(t *testing.T) {
 	addr := freeAddr(t)
-	s, err := NewServer("test", Config{Addr: addr, Transport: "framed"}, func(_ string, s *Server) error {
-		s.SetProcessor(echoProcessor{})
-		return nil
-	})
+	s, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr, Transport: "framed"})
 	assert.That(t, err).Nil()
+	s.SetProcessor(echoProcessor{})
 
 	done := make(chan error, 1)
 	go func() { done <- s.Run(context.Background(), firedSignal{}) }()
@@ -184,25 +183,53 @@ func TestServerLifecycle(t *testing.T) {
 	}
 }
 
-// noopRegister binds nothing.
-func noopRegister(string, *Server) error { return nil }
-
-// TestRegisterFuncBindsProcessor: the register function runs at construction on
-// the server the standard assembly built, with the instance name it was handed.
-func TestRegisterFuncBindsProcessor(t *testing.T) {
-	svr, err := NewServer("api", Config{Addr: "127.0.0.1:0"}, func(name string, s *Server) error {
-		assert.String(t, name).Equal("api")
-		s.SetProcessor(echoProcessor{})
-		return nil
-	})
+// TestDefaultDriverCreateServer: the standard assembly returns a server with
+// no processor bound; a driver binds one after CreateServer returns.
+func TestDefaultDriverCreateServer(t *testing.T) {
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "api", Config{Addr: "127.0.0.1:0"})
 	assert.That(t, err).Nil()
+	assert.That(t, svr.Processor()).Nil()
+	svr.SetProcessor(echoProcessor{})
 	assert.That(t, svr.Processor()).NotNil()
 }
 
-// TestRunWithoutProcessor: a RegisterFunc that binds nothing fails at Run,
-// naming the instance, instead of serving an empty server.
+// TestNewServerDispatch: the gs entry hands the injected Driver the entry's
+// name and Config and returns the Driver's server; a nil return and a Driver
+// error are construction errors.
+func TestNewServerDispatch(t *testing.T) {
+	var gotName, gotAddr string
+	d := driverFunc(func(_ context.Context, name string, c Config) (*Server, error) {
+		gotName, gotAddr = name, c.Addr
+		return &Server{}, nil
+	})
+	s, err := newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, d)
+	assert.That(t, err).Nil()
+	assert.That(t, s).NotNil()
+	assert.String(t, gotName).Equal("api")
+	assert.String(t, gotAddr).Equal(":8000")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, driverFunc(func(context.Context, string, Config) (*Server, error) {
+		return nil, nil
+	}))
+	assert.Error(t, err).Matches("nil server")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, driverFunc(func(context.Context, string, Config) (*Server, error) {
+		return nil, errors.New("boom")
+	}))
+	assert.Error(t, err).Matches("boom")
+}
+
+// driverFunc adapts a function to the Driver interface for tests.
+type driverFunc func(ctx context.Context, name string, c Config) (*Server, error)
+
+func (f driverFunc) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+	return f(ctx, name, c)
+}
+
+// TestRunWithoutProcessor: a driver that binds nothing fails at Run, naming
+// the instance, instead of serving an empty server.
 func TestRunWithoutProcessor(t *testing.T) {
-	svr, err := NewServer("api", Config{Addr: "127.0.0.1:0"}, noopRegister)
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "api", Config{Addr: "127.0.0.1:0"})
 	assert.That(t, err).Nil()
 	err = svr.Run(context.Background(), firedSignal{})
 	assert.Error(t, err).Matches("no processor")

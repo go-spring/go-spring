@@ -18,7 +18,7 @@
 // native way, in trpc_go.yaml — listening, filters, the client backend, the
 // admin server, a plugin — and starter-trpc starts that file as trpc.NewServer
 // does. The starter registers no service: the application hands it a
-// StarterTRPC.RegisterFunc, which registers the service on the server the same
+// StarterTRPC.Driver, which registers the service on the server the same
 // way it would on what trpc.NewServer returns.
 //
 // The app self-asserts against the running server and exits non-zero on
@@ -27,7 +27,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -50,31 +49,7 @@ import (
 
 func init() {
 	gs.Provide(func() *Counter { return &Counter{} }).Name("greetCounter")
-	gs.Provide(func(hits *Counter) StarterTRPC.RegisterFunc {
-		return func(s *StarterTRPC.Server) error {
-			svc := &GreetServiceImpl{hits: hits}
-			// One process, two services: each has its own entry in the file
-			// and both are registered from this one function.
-			greet.RegisterGreetServiceService(s, svc)
-			greet.RegisterEchoServiceService(s, &EchoServiceImpl{})
-
-			// A custom admin command, as trpc-go documents it, on the admin server
-			// the file opened.
-			a, err := trpc.GetAdminService(s.Server)
-			if err != nil {
-				return err
-			}
-
-			a.HandleFunc("/cmds/greet/hits", func(w http.ResponseWriter, r *http.Request) {
-				_ = json.NewEncoder(w).Encode(map[string]int64{"hits": hits.Load()})
-			})
-			// What the asynchronous work has finished, readable the same way.
-			a.HandleFunc("/cmds/greet/async", func(w http.ResponseWriter, r *http.Request) {
-				_ = json.NewEncoder(w).Encode(map[string]int64{"done": svc.asyncDone.Load()})
-			})
-			return nil
-		}
-	})
+	gs.Provide(func(hits *Counter) StarterTRPC.Driver { return &apiDriver{hits: hits} }).Name("api")
 }
 
 // Counter counts the greetings served. It is a bean so the handler and the

@@ -132,13 +132,11 @@ spring.gorm.primary.slow-threshold=200ms
 # spring.gorm.primary.tls.insecure-skip-verify=true
 # spring.gorm.primary.tls.ca-file=/path/server-cert.pem
 
-# discovery 实例：host/port 故意设为哑值 —— 因 service-name 生效而被忽略，
-# 地址来自 discovery backend。
+# discovery 实例：不配 host/port —— 由 service-name 路由，地址来自 discovery backend
+# （这里配了 host 也会被忽略并告警）。
 spring.gorm.discovery.backend=sqlserver
 spring.gorm.discovery.user=sa
 spring.gorm.discovery.password=Str0ng!Passw0rd
-spring.gorm.discovery.host=0.0.0.0
-spring.gorm.discovery.port=0
 spring.gorm.discovery.db=master
 spring.gorm.discovery.service-name=sqlserver-cluster
 ```
@@ -205,8 +203,9 @@ gs.Run()
 `gorm.ConnPool` 在该 peer 自己的 `*sql.DB` 上执行 —— 重试重新选点、端点重发布被跟随、
 离开端点的池被回收。Connector 的 `Dialer` 不再选点，只承载本轮 connect 预算。
 
-推论：设置 `service-name` 后配置的 `host`/`port` 永远不会被拨号 —— 但 seed DSN 仍必须
-能通过 `msdsn.Parse` 解析。example 特意设哑值 `0.0.0.0`/`0`，证明寻址来自 discovery。
+推论：设置 `service-name` 后配置的 `host`/`port` 永远不会被拨号 —— 发现臂先用种子端点
+填好 host/port 再交给 `msdsn.Parse`，所以 example 的 discovery 实例不配 host/port；
+配了也会被忽略并告警。
 mesh 模式下直接使用配置的 Host —— sidecar 负责 discovery+LB。
 
 ### 2.3 一次查询的逐层走读
@@ -259,8 +258,8 @@ mTLS 仍无法经 DSN 表达 —— 需要时用自定义 connector。
 
 ### 3.3 Discovery keys（来自 Common）
 
-`service-name`（激活 resolver 拨号器）、`scheme`、`discovery`（backend bean 名）—— 见 gormcore。⚠ 设了 `service-name` 时，`host`/`port` 保持可解析的哑值；
-它们被忽略但仍嵌在 `msdsn.Parse` 要校验的 DSN 里。
+`service-name`（激活 resolver 拨号器）、`scheme`、`discovery`（backend bean 名）—— 见 gormcore。⚠ 设了 `service-name` 时，`host`/`port` 不参与 ——
+发现臂用种子端点填充后再解析 DSN；仍配了 `host` 会被忽略并告警。
 
 ---
 
@@ -288,7 +287,7 @@ spring.gorm.primary.tls.insecure-skip-verify=true   # 仅开发环境
 
 ### 4.2 验证 discovery 寻址
 
-example 的 `discovery` 实例用哑值 `0.0.0.0:0`；`Response from discovered server:` 打印
+example 的 `discovery` 实例不配 `host`/`port`（种子端点填充）；`Response from discovered server:` 打印
 即证明实际拨号地址来自 backend。接入真实 backend 后扩容服务，后续治理轮会落在
 新端点（每轮 Pick 一次，并在该端点自己的池上执行）。
 
@@ -338,5 +337,6 @@ logger（经 go-spring.org/log 转发，TagAppDef，消息体为纯文本）。
 | 死绑定 key | 0（无法绑定的 security key 已于 2026-08 移除；server-name 于 2026-09 重新绑定） |
 | "注意/坑" 条数 | 5 |
 
-设计嫌疑：discovery 接管寻址时仍要求可解析的哑 host/port 供 DSN 解析；没有通往基于
-`*tls.Config` 的 connector 的路径（mTLS）。（共享块不匹配与亚秒截断已于 2026-08 修复。）
+设计嫌疑：没有通往基于 `*tls.Config` 的 connector 的路径（mTLS）。（共享块不匹配与亚秒截断
+已于 2026-08 修复；"discovery 接管寻址时仍要求可解析的哑 host/port"已于 2026-12-17 关闭——
+发现臂在解析 DSN 前已用种子端点填好 host/port，example 因此不配。）

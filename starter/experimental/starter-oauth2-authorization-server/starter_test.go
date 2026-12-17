@@ -29,7 +29,7 @@ import (
 // without spring.security.oauth2.authorizationserver.enabled=true registers
 // nothing.
 func TestInertWithoutEnabled(t *testing.T) {
-	gs.Web(false).RunTest(t, func(ts *struct {
+	gs.RunTest(t, func(ts *struct {
 		Server  *AuthServer        `autowire:"?"`
 		Clients ClientRegistry     `autowire:"?"`
 		Store   AuthorizationStore `autowire:"?"`
@@ -44,7 +44,7 @@ func TestInertWithoutEnabled(t *testing.T) {
 // *AuthServer backed by the built-in ConfigClientRegistry and MemoryStore,
 // with optional extensions absent.
 func TestDefaultWiring(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.security.oauth2.authorizationserver.enabled", "true")
 		app.Property("spring.security.oauth2.authorizationserver.secret", "s3cret")
 		app.Property("spring.security.oauth2.authorizationserver.clients.svc.secret", "svc-secret")
@@ -69,7 +69,7 @@ func TestDefaultWiring(t *testing.T) {
 // OnMissingBean defaults, and optional ResourceOwnerAuthenticator and
 // TokenCustomizer wire into *AuthServer.
 func TestCustomBeansDisplaceDefaults(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.security.oauth2.authorizationserver.enabled", "true")
 		app.Property("spring.security.oauth2.authorizationserver.secret", "s3cret")
 		// Constructors rather than pre-built values: gs.Provide takes a

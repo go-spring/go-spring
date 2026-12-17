@@ -90,6 +90,11 @@ func (antsLogger) Printf(format string, args ...any) {
 // contributes its own, leaving it empty is an ambiguity error that names the
 // candidates — and naming a missing bean fails startup. Per-instance differences
 // are otherwise expressed through [Config].
+//
+// The name handed to CreatePool is OPAQUE to the driver: use it for logs,
+// errors and labels, and pass it down to what it builds — but never branch on
+// it. Per-instance differences belong in [Config]; picking another
+// implementation belongs to the entry's ${driver} key.
 type Driver interface {
 	CreatePool(ctx context.Context, name string, c Config, obs gopool.Observer) (*gopool.Pool, error)
 }

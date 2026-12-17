@@ -15,9 +15,9 @@
  */
 
 // Command example shows the two kratos HTTP extension points together. Two
-// entries select their own named RegisterFunc beans, each installing a native
+// entries select their own named Driver beans, each installing a native
 // kratos middleware on its transport server with Use; the handler runs it via
-// ctx.Middleware. An OptionsFunc contributes a native kratos.Option (a
+// ctx.Middleware. The Driver contributes the native kratos.Option (a
 // kratos.Registrar), the process-wide seam. The app self-asserts both.
 package main
 
@@ -32,7 +32,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-kratos/kratos/v2"
 	"github.com/go-kratos/kratos/v2/middleware"
 	"github.com/go-kratos/kratos/v2/registry"
 	ktransport "github.com/go-kratos/kratos/v2/transport"
@@ -51,27 +50,8 @@ func init() {
 		recorderBean = &recorder{}
 		return recorderBean
 	})
-	gs.Provide(func(rec *recorder) StarterKratosHTTP.OptionsFunc {
-		return func(StarterKratosHTTP.Config) ([]kratos.Option, error) {
-			return []kratos.Option{kratos.Registrar(rec)}, nil
-		}
-	})
-
-	gs.Provide(func() StarterKratosHTTP.RegisterFunc {
-		return func(_ string, s *StarterKratosHTTP.Server) error {
-			s.HTTP().Use("/*", stamp("api"))
-			s.HTTP().Route("/").GET("/whoami", whoami("api"))
-			return nil
-		}
-	}).Name("apiRegister")
-
-	gs.Provide(func() StarterKratosHTTP.RegisterFunc {
-		return func(_ string, s *StarterKratosHTTP.Server) error {
-			s.HTTP().Use("/*", stamp("admin"))
-			s.HTTP().Route("/").GET("/whoami", whoami("admin"))
-			return nil
-		}
-	}).Name("adminRegister")
+	gs.Provide(func(rec *recorder) StarterKratosHTTP.Driver { return &apiDriver{rec} }).Name("api")
+	gs.Provide(func(rec *recorder) StarterKratosHTTP.Driver { return &adminDriver{rec} }).Name("admin")
 }
 
 // stamp is a native kratos middleware writing the instance tag onto the reply
@@ -99,7 +79,7 @@ func whoami(tag string) khttp.HandlerFunc {
 }
 
 // recorder is an in-memory registry.Registrar that records registrations so the
-// self-test can observe that the OptionsFunc was wired into both apps.
+// self-test can observe that the registrar option was wired into both apps.
 var recorderBean *recorder
 
 type recorder struct {
@@ -168,7 +148,7 @@ func assertWhoami(addr, want string) {
 		fail("%s/whoami: got status %d want 200", addr, status)
 	}
 	if body != want {
-		fail("%s/whoami: got body %q want %q (wrong RegisterFunc bean selected)", addr, body, want)
+		fail("%s/whoami: got body %q want %q (wrong Driver bean selected)", addr, body, want)
 	}
 	if instance != want {
 		fail("%s/whoami: X-Instance %q want %q (native middleware did not run)", addr, instance, want)

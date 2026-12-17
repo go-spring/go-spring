@@ -39,3 +39,22 @@ go run . -manual
 ```
 
 `check.sh` 通过 docker compose 启动 MySQL，运行示例并验证连接，退出码 0 表示通过。
+
+## 可观测（`otel` profile）
+
+`conf/app-otel.properties` 把 tracing 切到 `127.0.0.1:4317` 的 OTLP/gRPC；metrics 仍在
+actuator 的 `/metrics` 上。导入 `starter-otel` 与 `starter-gorm-mysql` 就是全部接线——
+示例里没有任何针对组件的埋点代码——所以上面的 CRUD 会同时出现在两根支柱上，`check.sh`
+两样都断言：
+
+- **Traces**：`otel` 跑完后，`check.sh` 启动的 Jaeger 里有服务 `gorm-mysql-example` 的
+  GORM 查询 span，带 `db.system=mysql`、`db.operation`、`db.statement` 标签——
+  observe 插件的 semconv 属性。
+- **Metrics**：`/metrics` 上有带 `db_system="mysql"` / `db_operation="create"` 标签的
+  `db_client_operation_duration_seconds` 序列（由 `otel` 运行在进程内断言）。连接池
+  计数属于 actuator，不是 OTel 指标。
+
+```bash
+docker compose --profile otel up -d          # mysql + jaeger
+GS_SPRING_PROFILES_ACTIVE=otel go run .      # 冒烟：自断言后退出
+```

@@ -37,10 +37,12 @@
 // interface and hands it to a session.Manager to serve shared, cross-replica
 // HTTP sessions:
 //
-//	gs.Provide(func(store session.SessionStore) *gs.HttpServeMux {
-//	    mgr := session.NewManager(store, session.Options{})
-//	    return &gs.HttpServeMux{Handler: mgr.Middleware(mux)}
-//	}, gs.TagArg("web"))
+// Inside starter-http-server's Driver:
+//
+//	mgr := session.NewManager(store, session.Options{})
+//	s.SetHandler(mgr.Middleware(s.ServeMux()))   // s: the Driver's *Server
+//
+// with the store injected into the Driver's constructor by gs.TagArg("web").
 package StarterSessionRedis
 
 import (

@@ -1,10 +1,19 @@
 # starter-http-server
 [English](README.md) | [中文](README_CN.md)
 
-框架内置 stdlib HTTP 服务器(`gs.SimpleHttpServer`,由 `spring.http.server.*`
-配置)的安全中间件套件。它不提供 server、也不注册 bean——只提供构建在
-[`cloud/security`](../../cloud/security) 共享身份模型之上的 `net/http` 装饰器
-家族。
+把 net/http server 作为 Go-Spring starter bean 运行——每个 `${spring.http.<name>}` 条目一个
+`gs.Server`,由应用的 `Driver` bean 装配——外加它的 `net/http` 安全中间件家族(构建在
+[`cloud/security`](../../cloud/security) 共享身份模型之上)。它是 server starter 家族里的 stdlib
+成员:与 `starter-gin`/`starter-echo` 同一套 `Driver` 接缝、同一套 `${driver}` 选择、同一套生命周期;
+`spring/gs` 里不再有内置的默认 HTTP server,没配置条目的进程不开端口。
+
+| Key | 默认值 | 说明 |
+| --- | --- | --- |
+| `spring.http.default-driver` | — | 没写自己 `driver` 的条目都用的 `Driver` bean |
+| `spring.http.<name>.addr` | — (必填) | 监听地址;不配置就没有这个 server |
+| `spring.http.<name>.driver` | `spring.http.default-driver` | 装配 server 的 `Driver` bean;空表示容器里唯一的那个——出现多个时是歧义错误 |
+| `spring.http.<name>.read-timeout` / `write-timeout` / `idle-timeout` | `5s` / `5s` / `60s` | HTTP 超时(read 同时约束读 header) |
+| `spring.http.<name>.tls.*` | | 服务端 TLS;`ca-file` 要求客户端证书(mTLS) |
 
 | 中间件 | 作用 |
 | --- | --- |
@@ -19,23 +28,38 @@
 
 ```go
 import (
+    "context"
     "net/http"
 
     "go-spring.org/cloud/security"
     "go-spring.org/spring/gs"
-    "go-spring.org/starter-http-server"
+    StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
-gs.Provide(func(v security.TokenValidator) *gs.HttpServeMux {
-    mux := http.NewServeMux()
+type apiDriver struct{ v security.TokenValidator }
+
+func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
+    s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+    if err != nil {
+        return nil, err
+    }
+    mux := s.ServeMux()
     mux.Handle("/api/me", StarterHTTPServer.Chain(
-        StarterHTTPServer.Authenticate(v, true),
+        StarterHTTPServer.Authenticate(d.v, true),
         StarterHTTPServer.Authorize("orders:read"),
     )(http.HandlerFunc(meHandler)))
-    return &gs.HttpServeMux{Handler: mux}
-})
+    return s, nil
+}
+
+func init() {
+    gs.Provide(func(v security.TokenValidator) StarterHTTPServer.Driver { return &apiDriver{v} }).Name("api")
+}
 ```
 
+```properties
+spring.http.api.addr=127.0.0.1:9090
+spring.http.api.driver=api
+```
 服务方法级校验用核心包的 `security.Require`。`starter-gin`、`starter-echo` 不带中间件，
 需要时用各框架自己的 handler 类型包一层共享的 `security` 原语
 （gin 适配示例见 `starter-luohua/example/security_gin.go`）。可运行、自校验的示例在

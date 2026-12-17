@@ -190,6 +190,7 @@ curl -i :9370/startupz          # 200 after startup completes
 curl -i :9370/info              # build/version metadata
 curl -i :9370/components        # declared component catalog (starter.Component)
 curl -i :9370/governance        # governance roots' applied/seen versions
+curl -i :9370/refresh           # dynamically refreshed items' effective versions
 curl -i :9370/metrics           # contributed by starter-otel, same port
 ```
 

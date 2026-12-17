@@ -16,7 +16,7 @@
 
 // Command example is starter-dubbo's streaming example: one Triple RPC in each
 // streaming mode — server streaming, client streaming and bidirectional
-// streaming. The starter registers no service, so the RegisterFunc registers
+// streaming. The starter registers no service, so the Driver registers
 // the generated handler; the streaming methods are ordinary server.MethodInfo
 // entries produced by protoc-gen-go-triple.
 //
@@ -36,7 +36,6 @@ import (
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
-	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	streampb "go-spring.org/starter-dubbo/examples/stream/idl/proto"
@@ -62,13 +61,9 @@ func dialClient() *client.Client {
 }
 
 func init() {
-	// The starter registers no service: this RegisterFunc registers the
+	// The starter registers no service: this Driver registers the
 	// generated streaming handler.
-	gs.Provide(func() StarterDubbo.RegisterFunc {
-		return func(_ string, s *server.Server) error {
-			return streampb.RegisterNumbersHandler(s, &NumbersProvider{})
-		}
-	})
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Driver { return &apiDriver{asm: asm} }).Name("api")
 
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli

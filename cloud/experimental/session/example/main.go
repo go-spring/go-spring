@@ -42,6 +42,7 @@ import (
 	"go-spring.org/cloud/experimental/session"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 	_ "go-spring.org/starter-session-memory"
 )
 
@@ -56,50 +57,59 @@ type user struct {
 // deadline forward.
 const idleTimeout = 2 * time.Second
 
-func main() {
+func init() {
 	// One Manager, one store: the middleware is the single seam where session
-	// transport lives; handlers only ever see the request context.
-	gs.Provide(func(store session.SessionStore) (*gs.HttpServeMux, error) {
-		mgr, err := session.NewManager(store, session.Options{IdleTimeout: idleTimeout}, nil)
-		if err != nil {
-			return nil, err
+	// transport lives; handlers only ever see the request context. The http
+	// entry's Driver mounts all four routes on the server starter-http-server
+	// builds from ${spring.http.api}.
+	gs.Provide(func(store session.SessionStore) StarterHTTPServer.Driver { return &apiDriver{store: store} }).Name("api")
+}
+
+// apiDriver is the application's Driver for the http entry.
+type apiDriver struct {
+	store session.SessionStore
+}
+
+func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	mgr, err := session.NewManager(d.store, session.Options{IdleTimeout: idleTimeout}, nil)
+	if err != nil {
+		return nil, err
+	}
+	mux := s.ServeMux()
+	mux.Handle("/public", mgr.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// This handler never touches the session: no store entry, no cookie.
+		_, _ = w.Write([]byte("public"))
+	})))
+	mux.Handle("/login", mgr.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s, _ := session.FromContext(r.Context())
+		// Rotate the id the client presented pre-authentication (session-fixation
+		// defense), then record who logged in.
+		s.RenewID()
+		session.Set(s, "user", user{ID: 7, Name: r.URL.Query().Get("name")})
+		_, _ = w.Write([]byte("ok"))
+	})))
+	mux.Handle("/profile", mgr.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s, _ := session.FromContext(r.Context())
+		u, ok, err := session.Get[user](s, "user")
+		if err != nil || !ok {
+			_, _ = w.Write([]byte("anonymous"))
+			return
 		}
+		_, _ = fmt.Fprintf(w, "%s", u.Name)
+	})))
+	mux.Handle("/logout", mgr.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s, _ := session.FromContext(r.Context())
+		s.Invalidate()
+		_, _ = w.Write([]byte("bye"))
+	})))
+	return s, nil
+}
 
-		mux := http.NewServeMux()
-
-		mux.Handle("/public", mgr.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// This handler never touches the session: no store entry, no cookie.
-			_, _ = w.Write([]byte("public"))
-		})))
-
-		mux.Handle("/login", mgr.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			s, _ := session.FromContext(r.Context())
-			// Rotate the id the client presented pre-authentication (session-fixation
-			// defense), then record who logged in.
-			s.RenewID()
-			session.Set(s, "user", user{ID: 7, Name: r.URL.Query().Get("name")})
-			_, _ = w.Write([]byte("ok"))
-		})))
-
-		mux.Handle("/profile", mgr.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			s, _ := session.FromContext(r.Context())
-			u, ok, err := session.Get[user](s, "user")
-			if err != nil || !ok {
-				_, _ = w.Write([]byte("anonymous"))
-				return
-			}
-			_, _ = fmt.Fprintf(w, "%s", u.Name)
-		})))
-
-		mux.Handle("/logout", mgr.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			s, _ := session.FromContext(r.Context())
-			s.Invalidate()
-			_, _ = w.Write([]byte("bye"))
-		})))
-
-		return &gs.HttpServeMux{Handler: mux}, nil
-	})
-
+func main() {
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()

@@ -36,12 +36,7 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterTRPC.RegisterFunc {
-		return func(s *StarterTRPC.Server) error {
-			greetpb.RegisterGreeterService(s, &greeter{instance: os.Getenv("PROVIDER_INSTANCE")})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterTRPC.Driver { return apiDriver{} }).Name("api")
 }
 
 // greeter answers with its own instance name, so a caller can tell which
@@ -55,7 +50,7 @@ func (g *greeter) SayHi(ctx context.Context, req *greetpb.SayHiRequest) (*greetp
 }
 
 func main() {
-	gs.Web(false).Run()
+	gs.Run()
 }
 
 // init sets the working directory of the application to the directory

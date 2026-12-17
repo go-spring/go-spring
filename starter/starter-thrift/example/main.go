@@ -15,8 +15,8 @@
  */
 
 // Command example is starter-thrift's example: one configured instance whose
-// processor is bound by a RegisterFunc bean — the logging processor decorator
-// below is the application's own. The app self-asserts real Thrift calls and
+// processor is bound by an application Driver bean — the logging processor
+// decorator below is the application's own. The app self-asserts real Thrift calls and
 // exits non-zero on failure.
 package main
 
@@ -36,13 +36,7 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterThrift.RegisterFunc {
-		return func(name string, s *StarterThrift.Server) error {
-			// The application's logging decorator around the generated processor.
-			s.SetProcessor(newLoggingProcessor(proto.NewEchoServiceProcessor(&Controller{})))
-			return nil
-		}
-	})
+	gs.Provide(func() StarterThrift.Driver { return apiDriver{} }).Name("api")
 }
 
 // Controller is the EchoService handler. Echo returns the request message

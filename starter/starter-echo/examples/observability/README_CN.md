@@ -50,6 +50,7 @@ span 上下文放到响应上，所以由运行在 span 内部的 `traceparentRe
 ```properties
 spring.http.server.enabled=false
 spring.echo.api.addr=127.0.0.1:8042
+spring.echo.api.driver=api
 
 spring.observability.enable=true
 spring.observability.service-name=echo-observability-example

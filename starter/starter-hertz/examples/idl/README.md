@@ -77,6 +77,7 @@ only the fixed message prefixes `httpsvr` wraps them with — so that is what it
 spring.http.server.enabled=false
 
 spring.hertz.api.addr=127.0.0.1:8057
+spring.hertz.api.driver=api
 ```
 
 ## Manual Testing

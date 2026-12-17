@@ -49,6 +49,7 @@ duration.Record(ctx, time.Since(start).Seconds(), ...) // 4. http.server.request
 spring.http.server.enabled=false
 
 spring.hertz.api.addr=127.0.0.1:8055
+spring.hertz.api.driver=api
 
 spring.observability.enable=true
 spring.observability.service-name=hertz-observability-example

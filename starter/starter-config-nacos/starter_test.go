@@ -18,11 +18,13 @@ package StarterConfigNacos
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -308,4 +310,25 @@ func TestRearmOnNextLoadAfterClose(t *testing.T) {
 	live := c.watch.ctx.Err() == nil
 	c.watch.mu.Unlock()
 	assert.That(t, live).Equal(true)
+}
+
+// TestLoadRecordsRefreshReport pins the refresh-report wiring: Load records the
+// source (password redacted), the delivered version and a ready state.
+func TestLoadRecordsRefreshReport(t *testing.T) {
+	src := "127.0.0.1:8848/app.properties?password=pw"
+	c, err := newCtrlWithFake(src, &fakeConfigClient{data: "a=1\n"})
+	assert.That(t, err).Nil()
+	defer c.Close()
+
+	m, err := c.Load(context.Background(), false, src)
+	assert.That(t, err).Nil()
+
+	reps := c.Reports()
+	assert.That(t, len(reps)).Equal(1)
+	r := reps[0]
+	assert.That(t, r.Item).Equal("config")
+	assert.That(t, r.Source).Equal(redactSource(src))
+	assert.That(t, strings.Contains(r.Source, "pw")).False()
+	assert.That(t, r.Version).Equal(refresh.MapVersion(m))
+	assert.That(t, r.State).Equal(refresh.StateReady)
 }

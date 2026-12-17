@@ -135,13 +135,11 @@ spring.gorm.primary.slow-threshold=200ms
 # spring.gorm.primary.tls.insecure-skip-verify=true
 # spring.gorm.primary.tls.ca-file=/path/server-cert.pem
 
-# Discovery instance: host/port are dummies on purpose — ignored because
-# service-name is set; the address comes from the discovery backend.
+# Discovery instance: no host/port — service-name routes, the address comes
+# from the discovery backend (a host set here would be ignored, with a warning).
 spring.gorm.discovery.backend=sqlserver
 spring.gorm.discovery.user=sa
 spring.gorm.discovery.password=Str0ng!Passw0rd
-spring.gorm.discovery.host=0.0.0.0
-spring.gorm.discovery.port=0
 spring.gorm.discovery.db=master
 spring.gorm.discovery.service-name=sqlserver-cluster
 ```
@@ -298,7 +296,7 @@ spring.gorm.primary.tls.insecure-skip-verify=true   # dev only
 
 ### 4.2 Verify discovery addressing
 
-The example's `discovery` instance uses dummy `0.0.0.0:0`; a successful
+The example's `discovery` instance sets no `host`/`port` — the seed endpoint fills them; a successful
 `Response from discovered server:` line proves the dialed address came from the backend.
 With a live backend, scale the service and watch new pool connections land on the new
 endpoint — every governed round picks a peer and runs on that endpoint's pool.
@@ -350,6 +348,7 @@ logger (routed through go-spring.org/log, TagAppDef, plain-text body).
 | Dead bound keys | 0 (unbound security keys removed 2026-08; server-name re-bound 2026-09) |
 | "Watch out" entries | 5 |
 
-Design suspects: dummy host/port still required for DSN parsing when
-discovery owns addressing; no path to a `*tls.Config`-based connector for mTLS (the
-shared-block-vs-dialect mismatch and the sub-second truncation were fixed 2026-08).
+Design suspects: no path to a `*tls.Config`-based connector for mTLS (the
+shared-block-vs-dialect mismatch and the sub-second truncation were fixed 2026-08); the
+"dummy host/port still required for DSN parsing" suspect was closed 2026-12-17 — the discovery
+arm fills host/port from the seed endpoint before parsing, so the example sets none.

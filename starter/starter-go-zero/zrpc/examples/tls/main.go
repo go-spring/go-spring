@@ -15,7 +15,7 @@
  */
 
 // Command examples/tls is the go-zero/zrpc TLS example. zrpc.RpcServerConf has
-// no TLS field, so the OptionsFunc returns the native grpc.Creds
+// no TLS field, so the Driver returns the native grpc.Creds
 // ServerOption. The client uses zrpc.WithTransportCredentials, the zrpc
 // spelling of grpc.WithTransportCredentials. The app self-asserts a TLS call
 // and a rejected plaintext call, then exits non-zero on failure.
@@ -40,27 +40,11 @@ import (
 )
 
 func init() {
-	// The OptionsFunc reads the generated certificate paths when the server is
+	// The Driver reads the generated certificate paths when the server is
 	// constructed, after main has written them and before it starts, and hands
 	// the native transport credentials to the starter.
-	gs.Provide(func() StarterGoZeroZRPC.OptionsFunc {
-		return func(StarterGoZeroZRPC.Config) ([]grpc.ServerOption, error) {
-			cert, err := tls.LoadX509KeyPair(tlsCertFiles.serverCert, tlsCertFiles.serverKey)
-			if err != nil {
-				return nil, err
-			}
-			return []grpc.ServerOption{grpc.Creds(credentials.NewTLS(&tls.Config{
-				Certificates: []tls.Certificate{cert},
-			}))}, nil
-		}
-	})
-	// The RegisterFunc registers the service.
-	gs.Provide(func() StarterGoZeroZRPC.RegisterFunc {
-		return func(_ string, s *grpc.Server) error {
-			s.RegisterService(&greeterServiceDesc, &greetingService{})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGoZeroZRPC.Driver { return apiDriver{} }).Name("api")
+	// The Driver registers the service.
 }
 
 // greetingService answers with a fixed prefix; the example is about the

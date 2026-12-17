@@ -53,37 +53,58 @@ func freeAddr(t *testing.T) string {
 	return addr
 }
 
-// TestNewServerMountsRoutes: the register function runs at construction on the
-// engine the standard assembly built, with the instance name it was handed.
-func TestNewServerMountsRoutes(t *testing.T) {
-	svr, err := NewServer("api", Config{Addr: "127.0.0.1:0"}, func(name string, s *Server) error {
-		s.Echo().GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, "pong/"+name) })
-		return nil
-	})
+// TestDefaultDriverCreateServer: the standard assembly returns a server whose
+// engine is live — a driver mounts on it after CreateServer returns — and
+// whose name/addr are the ones it was handed.
+func TestDefaultDriverCreateServer(t *testing.T) {
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "api", Config{Addr: "127.0.0.1:0"})
 	assert.That(t, err).Nil()
+	assert.That(t, svr.tlsConf).Nil()
+	svr.Echo().GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, "pong") })
 	w := httptest.NewRecorder()
 	svr.Echo().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/ping", nil))
-	assert.String(t, w.Body.String()).Equal("pong/api")
+	assert.String(t, w.Body.String()).Equal("pong")
 }
 
-// TestNewServerRegisterError: a failing RegisterFunc is a construction error,
-// so a broken registration stops startup instead of surfacing on the first
-// request.
-func TestNewServerRegisterError(t *testing.T) {
-	_, err := NewServer("api", Config{Addr: "127.0.0.1:0"}, func(string, *Server) error {
-		return errors.New("boom")
+// TestNewServerDispatch: the gs entry hands the injected Driver the entry's
+// name and Config and returns the Driver's server; a nil return and a Driver
+// error are construction errors.
+func TestNewServerDispatch(t *testing.T) {
+	var gotName, gotAddr string
+	d := driverFunc(func(_ context.Context, name string, c Config) (*Server, error) {
+		gotName, gotAddr = name, c.Addr
+		return &Server{}, nil
 	})
-	assert.Error(t, err).Matches("register routes")
+	s, err := newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, d)
+	assert.That(t, err).Nil()
+	assert.That(t, s).NotNil()
+	assert.String(t, gotName).Equal("api")
+	assert.String(t, gotAddr).Equal(":8000")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, driverFunc(func(context.Context, string, Config) (*Server, error) {
+		return nil, nil
+	}))
+	assert.Error(t, err).Matches("nil server")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, driverFunc(func(context.Context, string, Config) (*Server, error) {
+		return nil, errors.New("boom")
+	}))
+	assert.Error(t, err).Matches("boom")
+}
+
+// driverFunc adapts a function to the Driver interface for tests.
+type driverFunc func(ctx context.Context, name string, c Config) (*Server, error)
+
+func (f driverFunc) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+	return f(ctx, name, c)
 }
 
 // TestServerRunStop verifies the lifecycle skeleton: Run binds the configured
 // address and serves, keeps running while serving, and Stop makes Run return
-// nil. The routes an application mounts are covered by TestNewServerMountsRoutes.
+// nil. The routes an application mounts are covered by TestDefaultDriverCreateServer.
 func TestServerRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer("test", Config{Addr: addr}, func(string, *Server) error {
-		return nil
-	})
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
 	assert.That(t, err).Nil()
 
 	ctx, cancel := context.WithCancel(context.Background())

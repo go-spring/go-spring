@@ -113,8 +113,6 @@ func main() {
 		if kubeconfig != "" {
 			app.Property("spring.lock."+lockName+".kubeconfig", kubeconfig)
 		}
-		// The main server is unused; keep the smoke test focused on the lock.
-		app.Property("spring.http.server.enabled", "false")
 		app.Provide(demo).As[gs.Rooter]()
 	}).Run()
 }

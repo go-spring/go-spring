@@ -35,7 +35,7 @@ type wired struct {
 // with properties set on top of `spring.lock.demo.backend=memory`.
 func runMemory(t *testing.T, properties map[string]string, f func(d *wired)) {
 	t.Helper()
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.lock.demo.backend", "memory")
 		for k, v := range properties {
 			app.Property(k, v)

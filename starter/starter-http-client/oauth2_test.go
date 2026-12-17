@@ -119,7 +119,7 @@ func TestRouteOAuth2UnknownSource(t *testing.T) {
 // TestOAuth2TokenSourceCollectedByMap pins the collection shape: the route
 // constructor takes every oauth2.TokenSource bean keyed by bean name.
 func TestOAuth2TokenSourceCollectedByMap(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.http-client.orders.addr", "http://127.0.0.1:1")
 		app.Property("spring.http-client.orders.oauth2", "downstream")
 		app.Provide(func() oauth2.TokenSource { return &countingTokenSource{} }).Name("downstream")

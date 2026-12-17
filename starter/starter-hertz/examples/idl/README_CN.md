@@ -65,6 +65,7 @@ SSE rpc 能流式输出靠的就是这根 pipe：handler 这一侧每写一次�
 spring.http.server.enabled=false
 
 spring.hertz.api.addr=127.0.0.1:8057
+spring.hertz.api.driver=api
 ```
 
 ## 手动测试

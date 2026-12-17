@@ -40,7 +40,7 @@
 //
 //	spring.dubbo.server.tri.addr=127.0.0.1:20000
 //	spring.dubbo.server.tri.protocol=tri
-//	spring.dubbo.server.tri.register-func=triRegister
+//	spring.dubbo.server.tri.driver=tri
 //
 // The entry supplies the endpoint (addr) and the protocol id (the entry name);
 // both addr and protocol are required. The file's protocols:<kind> entry
@@ -48,18 +48,35 @@
 // limits are configuration too.
 //
 // The starter registers no service and installs no interceptor or middleware.
-// The application must provide a [RegisterFunc] bean, called once per server
-// with that server's name; a configured server without one fails at startup
-// instead of silently serving nothing. The entry's ${register-func} key
-// selects the bean by explicit config (empty = the single RegisterFunc bean in
-// the container). One bean can serve every server when its function dispatches
-// on the name:
+// It registers the bundled [DefaultDriver] — [Assembly.NewServer] on the
+// shared instance, nothing registered — and the application provides a
+// [Driver] bean that builds on it and registers its services. The entry's
+// ${driver} key names the bean (empty = the single Driver bean in the
+// container; a family-level spring.dubbo.server.default-driver sets it for
+// every server):
 //
-//	gs.Provide(func(repo *Repo) StarterDubbo.RegisterFunc {
-//		return func(name string, s *server.Server) error {
-//			return greet.RegisterGreetServiceHandler(s, &GreetServiceImpl{repo: repo})
+//	type apiDriver struct{ repo *Repo }
+//
+//	func (d *apiDriver) CreateServer(ctx context.Context, name string, c ServerConfig) (*Server, error) {
+//	type apiDriver struct {
+//		asm  *Assembly
+//		repo *Repo
+//	}
+//
+//	func (d *apiDriver) CreateServer(ctx context.Context, name string, c ServerConfig) (*Server, error) {
+//		s, err := d.asm.NewServer(name, c)
+//		if err != nil {
+//			return nil, err
 //		}
-//	})
+//		return s, greet.RegisterGreetServiceHandler(s.Native(), &GreetServiceImpl{repo: d.repo})
+//	}
+//
+//	gs.Provide(func(asm *Assembly, repo *Repo) Driver { return &apiDriver{asm, repo} }).Name("tri")
+//
+// A server with different services is another Driver bean, never a branch on
+// the name a driver is handed — `scripts/check-driver-name.sh` rejects it. A
+// driver that needs native server.Options beyond the standard ones hands them
+// to the same [Assembly.NewServer].
 //
 // # Clients
 //

@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-// example demonstrates the security middleware kit of starter-http-server on
-// top of the framework's built-in stdlib HTTP server: a bearer-authenticated
+// example demonstrates starter-http-server: a net/http server assembled by an
+// application Driver, with the security middleware kit mounted on it — a bearer-authenticated
 // API route, an authority-gated admin route, and a browser-style CSRF-guarded
 // route. It self-asserts every gate before exiting 0.
 package main
@@ -54,34 +54,9 @@ func (staticValidator) Validate(_ context.Context, token string) (*security.Auth
 }
 
 func main() {
-	gs.Provide(func() *gs.HttpServeMux {
-		v := staticValidator{}
-		mux := http.NewServeMux()
-
-		// /api/me requires a valid token; /api/admin additionally requires the
-		// "admin" authority — the ordered chain authenticates before it
-		// authorizes.
-		mux.Handle("/api/me", StarterHTTPServer.Chain(
-			StarterHTTPServer.Authenticate(v, true),
-		)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			a, _ := security.FromContext(r.Context())
-			_, _ = fmt.Fprintf(w, "hello %s", a.Principal.Subject)
-		})))
-		mux.Handle("/api/admin", StarterHTTPServer.Chain(
-			StarterHTTPServer.Authenticate(v, true),
-			StarterHTTPServer.Authorize("admin"),
-		)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = w.Write([]byte("admin ok"))
-		})))
-
-		// A browser-style, cookie-based route guarded by CSRF double-submit.
-		mux.Handle("/session", StarterHTTPServer.CSRF(StarterHTTPServer.CSRFConfig{})(
-			http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				_, _ = w.Write([]byte("session ok"))
-			})))
-
-		return &gs.HttpServeMux{Handler: mux}
-	})
+	// The entry names this Driver bean; it mounts the routes under the
+	// middleware kit (driver.go).
+	gs.Provide(func() StarterHTTPServer.Driver { return apiDriver{} }).Name("api")
 
 	gs.RunSmoke(func() {
 		time.Sleep(500 * time.Millisecond)

@@ -1,13 +1,13 @@
 # starter-thrift 示例
 
-一个配置实例，processor 由单个 `RegisterFunc` bean 绑定。这个 bean 拿到实例名，调用
+一个配置实例，由应用的 `Driver` bean 装配：它调内建的 `DefaultDriver` 拿到标准装配，再调用
 `Server.SetProcessor` 绑定应用自己的 processor——这里是生成的 `EchoServiceProcessor` 外面
-套一层日志装饰器。单个 `RegisterFunc` bean 服务唯一的实例，因此条目不需要 `register-func` 键。
+套一层日志装饰器。条目用 `driver=api` 指名这个 bean；落在内建默认上的 server 不绑 processor、拒绝服务。
 
 ## 功能
 
 - **Thrift 调用**：`Echo` 往返，请求消息原样返回
-- **`RegisterFunc`**：bean 通过 `Server.SetProcessor` 绑定 processor；没有 bean 就没有 server
+- **`Driver`**：bean 在 `DefaultDriver` 之上构建，通过 `Server.SetProcessor` 绑定 processor；starter 自己什么都不绑
 - **Processor 装饰器**：应用自己的 `loggingProcessor` 每次 RPC 计数一次
 - **线上设置**：compact 协议 + framed 传输，客户端保持一致
 

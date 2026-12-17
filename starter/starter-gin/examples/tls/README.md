@@ -1,7 +1,7 @@
 # starter-gin Example
 
 One server over mutual TLS. TLS is pure configuration — the `tls` block of the server's entry — so
-the `RegisterFunc` mounts a plain route and contains no TLS code at all: `cert-file`/`key-file` is
+the `Driver` mounts a plain route and contains no TLS code at all: `cert-file`/`key-file` is
 the server pair, and `ca-file` makes the server require and verify client certificates.
 
 The certificates are generated at startup (`certs.go`), so the example commits no private key and
@@ -32,6 +32,7 @@ released.
 spring.http.server.enabled=false
 
 spring.gin.tls.addr=127.0.0.1:18443
+spring.gin.tls.driver=api
 spring.gin.tls.tls.enabled=true
 spring.gin.tls.tls.cert-file=certs/server.crt
 spring.gin.tls.tls.key-file=certs/server.key

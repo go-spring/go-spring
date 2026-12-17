@@ -15,8 +15,8 @@
  */
 
 // Command example shows the two kratos extension points together. Two entries
-// select their own named RegisterFunc beans, each installing a native kratos
-// middleware on its transport server with Use. An OptionsFunc contributes a
+// select their own named Driver beans, each installing a native kratos
+// middleware on its transport server with Use. The Driver contributes the
 // native kratos.Option (a kratos.Registrar), which is the process-wide seam.
 // The app self-asserts both the per-instance middleware and the registration.
 package main
@@ -30,7 +30,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-kratos/kratos/v2"
 	"github.com/go-kratos/kratos/v2/middleware"
 	"github.com/go-kratos/kratos/v2/registry"
 	ktransport "github.com/go-kratos/kratos/v2/transport"
@@ -48,33 +47,14 @@ const (
 )
 
 func init() {
-	// A shared recorder stands in for a real registry: OptionsFunc returns it as
+	// A shared recorder stands in for a real registry: each Driver hands it to NewServer as
 	// a native kratos.Option, so both kratos.Apps register into it on start.
 	gs.Provide(func() *recorder {
 		recorderBean = &recorder{}
 		return recorderBean
 	})
-	gs.Provide(func(rec *recorder) StarterKratosGRPC.OptionsFunc {
-		return func(StarterKratosGRPC.Config) ([]kratos.Option, error) {
-			return []kratos.Option{kratos.Registrar(rec)}, nil
-		}
-	})
-
-	gs.Provide(func() StarterKratosGRPC.RegisterFunc {
-		return func(_ string, s *StarterKratosGRPC.Server) error {
-			s.GRPC().Use("/*", stamp("api"))
-			s.GRPC().RegisterService(&tagServiceDesc, tagImpl{tag: "api"})
-			return nil
-		}
-	}).Name("apiRegister")
-
-	gs.Provide(func() StarterKratosGRPC.RegisterFunc {
-		return func(_ string, s *StarterKratosGRPC.Server) error {
-			s.GRPC().Use("/*", stamp("admin"))
-			s.GRPC().RegisterService(&tagServiceDesc, tagImpl{tag: "admin"})
-			return nil
-		}
-	}).Name("adminRegister")
+	gs.Provide(func(rec *recorder) StarterKratosGRPC.Driver { return &apiDriver{rec} }).Name("api")
+	gs.Provide(func(rec *recorder) StarterKratosGRPC.Driver { return &adminDriver{rec} }).Name("admin")
 }
 
 // stamp is a native kratos middleware: it writes the instance tag onto the
@@ -95,7 +75,7 @@ func stamp(tag string) middleware.Middleware {
 var recorderBean *recorder
 
 // recorder is an in-memory registry.Registrar that records registrations so the
-// self-test can observe that the OptionsFunc was wired into both apps.
+// self-test can observe that the registrar option was wired into both apps.
 type recorder struct {
 	mu       sync.Mutex
 	names    []string
@@ -161,7 +141,7 @@ func runTest() {
 	assertTag(apiAddr, "api")
 	assertTag(adminAddr, "admin")
 
-	// The OptionsFunc was applied by both kratos.Apps: the recorder saw both
+	// The registrar option was applied by both kratos.Apps: the recorder saw both
 	// configured names. Registration happens after each server starts, so give
 	// it a bounded wait.
 	var names []string
@@ -203,7 +183,7 @@ func assertTag(addr, want string) {
 		fail("call %s: %v", addr, err)
 	}
 	if got := resp.GetValue(); got != want {
-		fail("%s answered %q, want %q (wrong RegisterFunc bean selected)", addr, got, want)
+		fail("%s answered %q, want %q (wrong Driver bean selected)", addr, got, want)
 	}
 	if got := md.Get("x-instance"); len(got) != 1 || got[0] != want {
 		fail("%s x-instance = %v, want %s (native middleware did not run)", addr, got, want)

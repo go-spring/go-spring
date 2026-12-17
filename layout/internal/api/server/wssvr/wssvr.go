@@ -1,6 +1,6 @@
 // Package wssvr bootstraps a dedicated WebSocket server and binds it to the
 // Go-Spring server lifecycle. It owns its own http.Server on an independent
-// port (${spring.websocket.server}) instead of sharing the core gs.HttpServeMux,
+// port (${spring.websocket.server}) rather than mounting on the net/http server,
 // so the WebSocket endpoints listen separately from the plain HTTP server. The
 // gorilla upgrader is owned by this package; this package only
 // mounts the upgrade routes and drives startup/graceful shutdown.

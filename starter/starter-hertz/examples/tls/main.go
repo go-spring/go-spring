@@ -16,7 +16,7 @@
 
 // Command example serves one hertz server over mutual TLS. TLS is pure
 // configuration — the spring.hertz.tls.tls block of the server's entry — so the
-// RegisterFunc mounts plain routes and knows nothing about it: cert-file and
+// Driver mounts plain routes and knows nothing about it: cert-file and
 // key-file are the server pair, and ca-file makes the server require and
 // verify client certificates.
 //
@@ -26,7 +26,6 @@
 package main
 
 import (
-	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
@@ -38,7 +37,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cloudwego/hertz/pkg/app"
 	"go-spring.org/spring/gs"
 	StarterHertz "go-spring.org/starter-hertz"
 )
@@ -48,17 +46,10 @@ import (
 const addr = "127.0.0.1:18445"
 
 func init() {
-	// The starter mounts nothing: this RegisterFunc mounts the example's one
+	// The starter mounts nothing: this Driver mounts the example's one
 	// route. There is no TLS code here — the listener, and the TLS config it
 	// serves with, belong to the starter.
-	gs.Provide(func() StarterHertz.RegisterFunc {
-		return func(_ string, s *StarterHertz.Server) error {
-			s.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
-				c.String(http.StatusOK, "pong")
-			})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterHertz.Driver { return apiDriver{} }).Name("api")
 }
 
 func main() {

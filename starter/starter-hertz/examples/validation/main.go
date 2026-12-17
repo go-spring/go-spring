@@ -17,13 +17,12 @@
 // Command example binds and validates requests with hertz's own machinery. The
 // starter validates nothing: binding (the vd-tagged struct and hertz's binder)
 // and the rules (go-tagexpr expressions in the `vd` tags) are the framework's,
-// and they live in the RegisterFunc. A failed validation is answered as a 400
+// and they live in the Driver. A failed validation is answered as a 400
 // JSON body naming the offending field. The app self-asserts each case and
 // exits non-zero on failure.
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -83,39 +82,7 @@ var binder = binding.NewDefaultBinder(&binding.BindConfig{
 })
 
 func init() {
-	gs.Provide(func() StarterHertz.RegisterFunc {
-		return func(_ string, s *StarterHertz.Server) error {
-			h := s.Hertz()
-			h.POST("/orders", func(_ context.Context, c *app.RequestContext) {
-				var req orderRequest
-				// Bind decodes the body into req; Validate then runs the vd
-				// tags. Two calls, because the error of each means a
-				// different thing to the caller.
-				if err := binder.Bind(&c.Request, &req, c.Params); err != nil {
-					invalidRequest(c, err)
-					return
-				}
-				if err := binder.Validate(&c.Request, &req); err != nil {
-					validationFailed(c, &req, err)
-					return
-				}
-				c.JSON(http.StatusOK, utils.H{"order_id": "ord-" + req.Item, "item": req.Item, "count": req.Count})
-			})
-			h.GET("/greet", func(_ context.Context, c *app.RequestContext) {
-				var req greetRequest
-				if err := binder.Bind(&c.Request, &req, c.Params); err != nil {
-					invalidRequest(c, err)
-					return
-				}
-				if err := binder.Validate(&c.Request, &req); err != nil {
-					validationFailed(c, &req, err)
-					return
-				}
-				c.JSON(http.StatusOK, utils.H{"message": "Hi, " + req.Name})
-			})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterHertz.Driver { return apiDriver{} }).Name("api")
 }
 
 // invalidRequest answers a decode error: the body or the query could not be

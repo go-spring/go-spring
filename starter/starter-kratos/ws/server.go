@@ -11,40 +11,10 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// RegisterFunc registers the application's handlers on this server, after the
-// starter has built the transport server and the kratos.App that serves it, and
-// before it serves. It is required: a configured entry without a RegisterFunc
-// bean fails at dependency resolution instead of being silently skipped.
-//
-// It is called once per ${spring.kratos-ws.<name>} entry, and name is that
-// entry's name. Which bean an entry uses is explicit config, never a naming
-// convention: the entry's ${register-func} key names it, and an empty key means
-// the single RegisterFunc bean in the container (an error once several are
-// registered). A single bean therefore serves every instance when its function
-// dispatches on the name it is handed:
-//
-//	gs.Provide(func() StarterKratosWS.RegisterFunc {
-//		return func(name string, s *StarterKratosWS.Server) error {
-//			kws.RegisterServerMessageHandler(s.WS(), msgType, handler)
-//			return nil
-//		}
-//	})
-//
-// The transport server is built from [Config] (address, network, path).
-type RegisterFunc func(name string, s *Server) error
-
-// OptionsFunc optionally contributes native kratos.Option values to the
-// kratos.App that serves this instance — the construction seam for registries
-// (kratos.Registrar), metadata, start/stop hooks and the like. When no
-// OptionsFunc bean is registered, no extra options are passed. An error stops
-// construction.
-//
-// WebSocket handlers are registered on the native transport inside
-// [RegisterFunc] with s.WS().
-type OptionsFunc func(c Config) ([]kratos.Option, error)
-
 // Server adapts a kratos WebSocket server to the Go-Spring server lifecycle:
 // it runs the kratos.App that owns the transport server.
+// A [Driver] builds it and returns it ready to serve; the standard assembly
+// is [DefaultDriver.CreateServer].
 type Server struct {
 	addr     string
 	srv      *kws.Server
@@ -53,38 +23,25 @@ type Server struct {
 	stopOnce sync.Once
 }
 
-var _ gs.Server = (*Server)(nil)
-
 // NewServer builds the transport server and the kratos.App from c — the app
-// carrying only the service name — hands them to the application's
-// [RegisterFunc], and returns the result ready to serve.
-//
-// An error from [RegisterFunc] is a construction error, so a failing
-// registration stops startup instead of surfacing on the first message.
-func NewServer(name string, c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
-	var extra []kratos.Option
-	if opt != nil {
-		var err error
-		extra, err = opt(c)
-		if err != nil {
-			return nil, errutil.Explain(err, "kratos ws: build app options")
-		}
-	}
+// carrying the service name and the transport server, plus any opts — and
+// returns it ready to serve, nothing registered. It is the building block of
+// [Driver], and what [DefaultDriver.CreateServer] returns. A driver registers
+// routes/services on [Server.WS] and installs middleware there; one that
+// needs native kratos.Options — a registry (kratos.Registrar), metadata,
+// start/stop hooks — calls this with them.
+func NewServer(name string, c Config, opts ...kratos.Option) (*Server, error) {
 	srv := kws.NewServer(c.ServerOptions()...)
-	appOpts := append([]kratos.Option{kratos.Name(c.Name), kratos.Server(srv)}, extra...)
+	appOpts := append([]kratos.Option{kratos.Name(c.Name), kratos.Server(srv)}, opts...)
 	app := kratos.New(appOpts...)
-	s := &Server{addr: c.Addr, srv: srv, app: app, done: make(chan struct{})}
-	if err := r(name, s); err != nil {
-		return nil, errutil.Explain(err, "kratos ws: register on server %q", name)
-	}
-	log.Debug(context.Background(), log.TagAppDef, "create kratos WebSocket server success", func() []log.Field {
+	log.Debug(context.Background(), log.TagAppDef, "create kratos WS server success", func() []log.Field {
 		return []log.Field{log.String("name", name), log.String("addr", c.Addr)}
 	})
-	return s, nil
+	return &Server{addr: c.Addr, srv: srv, app: app, done: make(chan struct{})}, nil
 }
 
 // WS returns the native transport server, for registering handlers inside a
-// [RegisterFunc].
+// [Driver].
 func (s *Server) WS() *kws.Server { return s.srv }
 
 // Run starts the kratos.App once Go-Spring signals readiness. app.Run blocks

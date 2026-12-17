@@ -15,8 +15,8 @@
  */
 
 // Command example is the go-zero/zrpc example: one configured server. The
-// OptionsFunc tunes the native RpcServerConf and contributes a gRPC unary
-// interceptor plus a native server option; the RegisterFunc registers the
+// Driver tunes the native RpcServerConf and contributes a gRPC unary
+// interceptor plus a native server option; the Driver registers the
 // service. The app self-asserts over real gRPC calls and exits non-zero on
 // failure.
 package main
@@ -44,28 +44,15 @@ func init() {
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hi"} })
 
 	// The native config file owns RpcServerConf (name, timeout, health);
-	// OptionsFunc contributes the native gRPC options: a unary interceptor and
+	// Driver contributes the native gRPC options: a unary interceptor and
 	// a message-size limit.
-	gs.Provide(func() StarterGoZeroZRPC.OptionsFunc {
-		return func(StarterGoZeroZRPC.Config) ([]grpc.ServerOption, error) {
-			return []grpc.ServerOption{
-				grpc.ChainUnaryInterceptor(instanceInterceptor("api")),
-				grpc.MaxRecvMsgSize(4 << 20),
-			}, nil
-		}
-	})
+	gs.Provide(func(g *Greeter) StarterGoZeroZRPC.Driver { return &apiDriver{g: g} }).Name("api")
 
-	// The RegisterFunc registers the service; its constructor injects the
+	// The Driver registers the service; its constructor injects the
 	// handler bean.
-	gs.Provide(func(g *Greeter) StarterGoZeroZRPC.RegisterFunc {
-		return func(_ string, s *grpc.Server) error {
-			s.RegisterService(&greeterServiceDesc, &greetingService{greeter: g})
-			return nil
-		}
-	})
 }
 
-// Greeter is the bean the RegisterFunc injects.
+// Greeter is the bean the Driver injects.
 type Greeter struct {
 	prefix string
 }
@@ -150,7 +137,7 @@ func runTest() {
 	conn := dial("127.0.0.1:8081")
 	defer func() { _ = conn.Close() }()
 
-	// The OptionsFunc installed the unary interceptor, which stamps x-instance
+	// The Driver installed the unary interceptor, which stamps x-instance
 	// on every reply.
 	got, md := callGreet(conn, "world")
 	fmt.Printf("Response: %s (x-instance=%s)\n", got.GetValue(), md.Get("x-instance"))
@@ -161,7 +148,7 @@ func runTest() {
 		fail("got x-instance %v, want api", v)
 	}
 
-	// The native health service is on because the OptionsFunc set conf.Health.
+	// The native health service is on because the Driver set conf.Health.
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	healthResp, err := grpc_health_v1.NewHealthClient(conn).Check(ctx, &grpc_health_v1.HealthCheckRequest{})

@@ -32,9 +32,11 @@ import (
 	"time"
 
 	"github.com/hashicorp/vault/api"
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
+	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 )
@@ -42,7 +44,9 @@ import (
 var starterTag = log.RegisterAppTag("config", "vault")
 
 func init() {
-	conf.RegisterProvider("vault", newVaultCtrl())
+	ctrl := newVaultCtrl()
+	conf.RegisterProvider("vault", ctrl)
+	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configVaultRefreshReporter")
 }
 
 // vaultKV is one KV read on a mount, and vaultClient is the slice of the Vault
@@ -83,6 +87,10 @@ func newVaultCtrl() *vaultCtrl {
 	}
 }
 
+// Reports implements refresh.Reporter: the source rows recorded by Load and
+// updated by the change poller.
+func (c *vaultCtrl) Reports() []refresh.Report { return c.watch.tracker.Reports() }
+
 // Close stops every poll goroutine. It implements provider.Provider.
 func (c *vaultCtrl) Close() {
 	c.watch.Close()
@@ -104,6 +112,9 @@ type configSource struct {
 	prefix    string
 	pollMs    int
 	timeoutMs int
+	// display is the redacted source string identifying the row in the
+	// refresh report; set by Load.
+	display string
 }
 
 // redactSource masks the token query parameter of a source string so
@@ -258,12 +269,15 @@ func (c *vaultCtrl) clientFor(ctx context.Context, cs configSource) (vaultClient
 // a flattened property map, and installs a polling watcher that triggers an
 // application property refresh when the secret changes.
 func (c *vaultCtrl) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
+	display := redactSource(source)
 	cs, err := parseSource(source)
 	if err != nil {
+		c.watch.tracker.Record(display, "", err)
 		log.Error(ctx, starterTag, err, "parse vault source failed",
-			log.String("source", redactSource(source)))
+			log.String("source", display))
 		return nil, err
 	}
+	cs.display = display
 
 	log.Debug(ctx, starterTag, "loading vault config", func() []log.Field {
 		return []log.Field{
@@ -278,6 +292,7 @@ func (c *vaultCtrl) Load(ctx context.Context, optional bool, source string) (map
 
 	cli, err := c.clientFor(ctx, cs)
 	if err != nil {
+		c.watch.tracker.Record(display, "", err)
 		log.Error(ctx, starterTag, err, "create vault client failed",
 			log.String("address", cs.address),
 			log.String("mount", cs.mount),
@@ -289,7 +304,9 @@ func (c *vaultCtrl) Load(ctx context.Context, optional bool, source string) (map
 	}
 
 	c.watch.registerWatch(cli, cs, c.readSecret)
-	return c.loadFromClient(ctx, cli, cs, optional)
+	m, err := c.loadFromClient(ctx, cli, cs, optional)
+	c.watch.tracker.Record(display, refresh.MapVersion(m), err)
+	return m, err
 }
 
 // loadFromClient reads the secret once, applies the optional/not-found rules,

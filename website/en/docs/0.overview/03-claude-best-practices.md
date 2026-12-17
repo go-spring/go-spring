@@ -7,7 +7,7 @@ Experience accumulated from working with Claude (and other AI coding assistants)
 
 ## Hard conventions
 
-Established rules are maintained in the repository root `AGENTS.md`: [go-spring/go-spring · AGENTS.md](https://github.com/go-spring/go-spring/blob/master/AGENTS.md). Coding style and layering rules live in `CODING_STYLE.md` and in each module's `DESIGN` / `USAGE` docs.
+Established rules are maintained in the repository root `AGENTS.md`: [go-spring/go-spring · AGENTS.md](https://github.com/go-spring/go-spring/blob/master/AGENTS.md). Coding style and layering rules live in `CODING_GUIDELINES.md` and in each module's `DESIGN` / `USAGE` docs.
 
 Once a piece of experience becomes "no context needed, no trade-off needed, just do it", promote it there and remove it from the soft conventions.
 

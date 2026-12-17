@@ -44,6 +44,7 @@ s.Engine().GET(greetRoute, gin.WrapH(otelhttp.NewHandler(
 spring.http.server.enabled=false
 
 spring.gin.api.addr=127.0.0.1:8033
+spring.gin.api.driver=api
 
 spring.observability.enable=true
 spring.observability.service-name=gin-observability-example

@@ -25,11 +25,11 @@ starter,并通过它们的公开缝提供一整家组织的默认 —— 身份�
 | --- | --- | --- |
 | `starter-gin` | [gin-gonic/gin](https://github.com/gin-gonic/gin) | 多实例（`spring.gin.<name>`）：每个条目一个 `gs.Server` bean，由 `driver` 键指定的 `Driver` bean 装配；路由和中间件归 Driver |
 | `starter-echo` | [labstack/echo](https://github.com/labstack/echo) | 多实例（`spring.echo.<name>`）：每个条目一个 `gs.Server` bean，由 `driver` 键指定的 `Driver` bean 装配；路由和中间件归 Driver |
-| `starter-http-server` | Go `net/http` | 框架内置 stdlib HTTP 服务器的安全中间件套件(`Authenticate` / `Authorize` / `CORS` / `CSRF`) |
+| `starter-http-server` | Go `net/http` | 多实例（`spring.http.<name>`）：每个条目一个 `gs.Server` bean，由 `driver` 键指定的 `Driver` 装配；外加安全中间件套件（`Authenticate` / `Authorize` / `CORS` / `CSRF`）。取代原内置的 `spring.http.server` |
 | `starter-hertz` | [CloudWeGo Hertz](https://github.com/cloudwego/hertz) | 多实例（`spring.hertz.<name>`）：每个条目一个 `gs.Server` bean，由 `driver` 键指定的 `Driver` bean 装配；路由和中间件归 Driver |
-| `starter-go-zero/rest` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | 每进程一个 server（`spring.go-zero-rest`）：必填的 `RegisterFunc` 挂载路由；原生 `RestConf` 来自 go-zero 配置文件，原生 run option 来自可选的 `OptionsFunc` |
-| `starter-goframe/http` | [gogf/gf](https://github.com/gogf/gf) | 多实例（`spring.goframe-http.<name>`，另有 `/tcp`、`/ws`、`/grpc`）：每个条目一个 `gs.Server` bean；必填的 `RegisterFunc` 挂载路由/服务；原生代码选项（gRPC）来自可选的 `OptionsFunc` |
-| `starter-kratos/http` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | 多实例（`spring.kratos-http.<name>`）：每个条目一个 `gs.Server` bean；必填的 `RegisterFunc` 注册路由/服务；原生 `kratos.Option` 来自可选的 `OptionsFunc` |
+| `starter-go-zero/rest` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | 每进程一个 server（`spring.go-zero-rest`）：由 `driver` 键指定的 `Driver` bean 装配；原生 `RestConf` 来自 go-zero 配置文件，原生 run option 由 Driver 交给 `NewServer` |
+| `starter-goframe/http` | [gogf/gf](https://github.com/gogf/gf) | 多实例（`spring.goframe-http.<name>`，另有 `/tcp`、`/ws`、`/grpc`）：每个条目一个 `gs.Server` bean；由 `driver` 键指定的 `Driver` bean 装配；原生代码选项由 Driver 交给 `NewServer` |
+| `starter-kratos/http` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | 多实例（`spring.kratos-http.<name>`）：每个条目一个 `gs.Server` bean；由 `driver` 键指定的 `Driver` bean 装配；原生 `kratos.Option` 由 Driver 交给 `NewServer` |
 
 ## HTTP 客户端
 
@@ -74,12 +74,12 @@ starter 只贡献各自的 `Registry`。
 | Starter | 底层库 | 说明 |
 | --- | --- | --- |
 | `starter-grpc-server` | [google.golang.org/grpc](https://pkg.go.dev/google.golang.org/grpc) | 多实例（`spring.grpc.<name>`）：每个条目一个 `gs.Server` bean，由 `driver` 键指定的 `Driver` 装配；注册服务和 option 归 Driver |
-| `starter-kitex` | [cloudwego/kitex](https://github.com/cloudwego/kitex) | 每进程一个 server（`spring.kitex`）：必填的 `RegisterFunc` 注册服务；注册中心、TLS、tracer 和中间件都是可选的 `OptionsFunc` 返回的原生 `server.Option` |
+| `starter-kitex` | [cloudwego/kitex](https://github.com/cloudwego/kitex) | 每进程一个 server（`spring.kitex`）：由 `driver` 键指定的 `Driver` bean 装配；注册中心、TLS、tracer 和中间件都是 Driver 交给 `NewServer` 的原生 `server.Option` |
 | `starter-thrift` | [Apache Thrift](https://thrift.apache.org/) | 多实例（`spring.thrift.<name>`）：每个条目一个基于 `TSimpleServer` 的 `gs.Server` bean，由 `driver` 键指定的 `Driver` 装配；processor 归 Driver |
-| `starter-trpc` | [trpc-group/trpc-go](https://github.com/trpc-group/trpc-go) | 多实例（`spring.trpc.<name>`）：每个条目一个 `gs.Server` bean，由 `driver` 键指定的 `Driver` 装配；不使用 `trpc_go.yaml` |
+| `starter-trpc` | [trpc-group/trpc-go](https://github.com/trpc-group/trpc-go) | 每进程一个 server（`spring.trpc`），配置全在原生 `trpc_go.yaml` 里；设置 `driver` 指名装配 server 的 `Driver` bean 就是在"服务"，只调不服务的进程交付 `SetupFunc` |
 | `starter-dubbo` | [dubbo-go/v3](https://pkg.go.dev/dubbo.apache.org/dubbo-go/v3) | 单实例（`spring.dubbo.global` + 原生 `dubbogo.yaml`），每个 `spring.dubbo.server.<name>` 条目一个 `gs.Server` bean；同时提供进程级 `*client.Client` |
-| `starter-go-zero/zrpc` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | 每进程一个 server（`spring.go-zero-zrpc`）：必填的 `RegisterFunc` 注册服务；原生 `RpcServerConf` 来自 go-zero 配置文件，原生 gRPC option 来自可选的 `OptionsFunc` |
-| `starter-goframe/grpc` | [gogf/gf](https://github.com/gogf/gf) | 多实例（`spring.goframe-grpc.<name>`）：每个条目一个 `gs.Server` bean；必填的 `RegisterFunc` 注册服务；原生 `grpc.ServerOption` 来自可选的 `OptionsFunc` |
+| `starter-go-zero/zrpc` | [zeromicro/go-zero](https://github.com/zeromicro/go-zero) | 每进程一个 server（`spring.go-zero-zrpc`）：由 `driver` 键指定的 `Driver` bean 装配；原生 `RpcServerConf` 来自 go-zero 配置文件，原生 gRPC option 由 Driver 交给 `NewServer` |
+| `starter-goframe/grpc` | [gogf/gf](https://github.com/gogf/gf) | 多实例（`spring.goframe-grpc.<name>`）：每个条目一个 `gs.Server` bean；由 `driver` 键指定的 `Driver` bean 装配；原生 `grpc.ServerOption` 由 Driver 交给 `NewServer` |
 | `starter-kratos/grpc` | [go-kratos/kratos](https://github.com/go-kratos/kratos) | 多实例（`spring.kratos-grpc.<name>`）：每个条目一个 `gs.Server` bean；必填的 `RegisterFunc` 注册服务；原生 `kratos.Option` 来自可选的 `OptionsFunc` |
 
 ## WebSocket
@@ -89,8 +89,8 @@ starter 只贡献各自的 `Registry`。
 
 | Starter | 底层库 | 说明 |
 | --- | --- | --- |
-| `starter-goframe/ws` | [gogf/gf](https://github.com/gogf/gf) | 多实例（`spring.goframe-ws.<name>`）：每个条目一个 `gs.Server` bean；必填的 `RegisterFunc` 挂载 handler |
-| `starter-kratos/ws` | [tx7do/kratos-transport](https://github.com/tx7do/kratos-transport) | 多实例（`spring.kratos-ws.<name>`）：每个条目一个 `gs.Server` bean；必填的 `RegisterFunc` 挂载 handler；原生 `kratos.Option` 来自可选的 `OptionsFunc` |
+| `starter-goframe/ws` | [gogf/gf](https://github.com/gogf/gf) | 多实例（`spring.goframe-ws.<name>`）：每个条目一个 `gs.Server` bean；由 `driver` 键指定的 `Driver` bean 装配 |
+| `starter-kratos/ws` | [tx7do/kratos-transport](https://github.com/tx7do/kratos-transport) | 多实例（`spring.kratos-ws.<name>`）：每个条目一个 `gs.Server` bean；由 `driver` 键指定的 `Driver` bean 装配；原生 `kratos.Option` 来自可选的 `OptionsFunc` |
 
 ## 数据库
 

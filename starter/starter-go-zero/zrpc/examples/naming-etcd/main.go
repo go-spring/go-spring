@@ -47,17 +47,12 @@ const (
 func init() {
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hi"} })
 
-	// The RegisterFunc registers the service; its constructor injects the
+	// The Driver registers the service; its constructor injects the
 	// handler bean.
-	gs.Provide(func(g *Greeter) StarterGoZeroZRPC.RegisterFunc {
-		return func(_ string, s *grpc.Server) error {
-			s.RegisterService(&greeterServiceDesc, &greetingService{greeter: g})
-			return nil
-		}
-	})
+	gs.Provide(func(g *Greeter) StarterGoZeroZRPC.Driver { return &apiDriver{g: g} }).Name("api")
 }
 
-// Greeter is the bean the RegisterFunc injects.
+// Greeter is the bean the Driver injects.
 type Greeter struct {
 	prefix string
 }

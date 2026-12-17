@@ -74,15 +74,10 @@ func etcdAddr() string {
 }
 
 func init() {
-	// One RegisterFunc serves both instances. The instance name (the gs entry
-	// name) goes into every response, so the caller can tell which registered
-	// instance answered.
-	gs.Provide(func() StarterGoFrameGRPC.RegisterFunc {
-		return func(name string, s *StarterGoFrameGRPC.Server) error {
-			echo.RegisterEchoServiceServer(s.GRPC(), &echoService{instance: name})
-			return nil
-		}
-	})
+	// One Driver for both instances, selected once by
+	// spring.goframe-grpc.default-driver (conf/app.properties). The instance
+	// name it is handed is opaque — used here only as a label in the response.
+	gs.Provide(func() StarterGoFrameGRPC.Driver { return appDriver{} }).Name("app")
 }
 
 type echoService struct {

@@ -94,7 +94,7 @@ client 只是声明一下这次操作是什么，指标和日志不是它自己�
 
 ### 约定写在代码旁边
 
-每一个 starter 都有一份 USAGE 和一份 DESIGN，USAGE 里面是完整的配置表和一个能跑的 example，DESIGN 讲的是为什么这样设计，都是中英双语的。94 份 schema.json 是由 gs-schema 从 Go 代码推导出来的，CI 会比对，所以改了代码没有重新生成的话构建就红。`/gs` 这个 Skill 会让 agent 动手之前先读 AGENTS.md 和 CODING_STYLE。
+每一个 starter 都有一份 USAGE 和一份 DESIGN，USAGE 里面是完整的配置表和一个能跑的 example，DESIGN 讲的是为什么这样设计，都是中英双语的。94 份 schema.json 是由 gs-schema 从 Go 代码推导出来的，CI 会比对，所以改了代码没有重新生成的话构建就红。`/gs` 这个 Skill 会让 agent 动手之前先读 AGENTS.md 和 CODING_GUIDELINES。
 
 这些做法背后的取舍，可以看 [PRINCIPLES_CN.md](PRINCIPLES_CN.md)。
 

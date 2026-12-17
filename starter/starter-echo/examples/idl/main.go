@@ -46,14 +46,7 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterEcho.RegisterFunc {
-		return func(name string, s *StarterEcho.Server) error {
-			// The generated Routers are framework-agnostic: a method, a path
-			// pattern and a plain http.HandlerFunc. Mounting them is all the
-			// adapter below does.
-			return mount(s.Echo(), greet.Routers(&greetService{}, newRequestContext))
-		}
-	})
+	gs.Provide(func() StarterEcho.Driver { return apiDriver{} }).Name("api")
 
 	// httpsvr reports a request that failed to bind or validate through
 	// ErrorHandler, whose default answers 500 in plain text. A request the IDL

@@ -16,10 +16,10 @@
 
 // Command examples/middleware shows Kitex's native middleware on both sides of
 // a call. The starter registers no service and installs no middleware: the
-// application contributes a RegisterFunc (the service) and an OptionsFunc (the
-// server middleware and the TTHeader meta handler), while the client supplies
-// its own middleware. Both extension points are bean constructors, so the
-// Greeter bean they are handed is injected by Go-Spring.
+// application contributes one Driver bean that registers the service and
+// installs the server middleware and the TTHeader meta handler, while the
+// client supplies its own middleware. The Driver is a bean constructor, so
+// the Greeter bean it is handed is injected by Go-Spring.
 //
 // The app self-asserts real Kitex calls and exits non-zero on failure.
 package main
@@ -37,7 +37,6 @@ import (
 	"github.com/cloudwego/kitex/pkg/endpoint"
 	"github.com/cloudwego/kitex/pkg/kerrors"
 	"github.com/cloudwego/kitex/pkg/transmeta"
-	"github.com/cloudwego/kitex/server"
 	"github.com/cloudwego/kitex/transport"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
@@ -50,30 +49,18 @@ import (
 const bizCode int32 = 12001
 
 func init() {
-	// The Greeter is a bean, injected into the RegisterFunc constructor and
+	// The Greeter is a bean, injected into the Driver constructor and
 	// into the handler that function registers. This is the point of the
 	// extension points being bean constructors rather than global functions.
+	gs.Provide(func(g *Greeter) StarterKitex.Driver { return &apiDriver{g: g} }).Name("api")
 	gs.Provide(func() *Greeter { return &Greeter{Word: "Hello"} }).Name("greeter")
-	gs.Provide(func(g *Greeter) StarterKitex.RegisterFunc {
-		return func(_ string, s server.Server) error {
-			return echoservice.RegisterService(s, &EchoServiceImpl{greeter: g})
-		}
-	})
+
 	// The native options the starter appends after Config.ServerOptions.
-	gs.Provide(func() StarterKitex.OptionsFunc {
-		return func(StarterKitex.Config) ([]server.Option, error) {
-			// The TTHeader handler is what carries a business error code on the
-			// wire; Kitex does not install it by default.
-			return []server.Option{
-				server.WithMiddleware(countingServerMW),
-				server.WithMetaHandler(transmeta.ServerTTHeaderHandler),
-			}, nil
-		}
-	})
+
 }
 
 // Greeter is the injected dependency: the word it carries proves the bean
-// reached both the RegisterFunc constructor and the handler.
+// reached both the Driver constructor and the handler.
 type Greeter struct {
 	Word string
 }

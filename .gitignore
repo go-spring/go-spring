@@ -55,8 +55,8 @@ scripts/git-history-audit/reports/
 # name an in-place binary would take, so `go build` cannot create one there.
 /starter/*/examples/basic/basic
 /starter/*/examples/middleware/middleware
-/starter/*/examples/multi-server-dispatch/multi-server-dispatch
-/starter/*/examples/multi-server-named-register/multi-server-named-register
+/starter/*/examples/multi-server-default-driver/multi-server-default-driver
+/starter/*/examples/multi-server-named-driver/multi-server-named-driver
 /starter/*/examples/observability/observability
 /starter/*/examples/stream/stream
 /starter/*/examples/tls/tls

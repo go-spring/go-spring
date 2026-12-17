@@ -1,19 +1,19 @@
 # starter-kitex Example
 
 One Kitex server configured under `spring.kitex`. The starter registers no
-service and installs no middleware: the application contributes a
-`RegisterFunc` (the service) and an `OptionsFunc` (a native server middleware
-and the TTHeader meta handler). There is no registry and no docker; the client
+service and installs no middleware: the application contributes one
+`Driver` bean that registers the service and installs a native server
+middleware and the TTHeader meta handler. There is no registry and no docker; the client
 connects to `host:port` directly.
 
 ## Features
 
 - **One server**: listens on `:8888` with service name `echo-api`
-- **Injected `RegisterFunc`**: `Greeter` is a Go-Spring bean injected into the
-  `RegisterFunc` constructor and into the handler it registers, so the
+- **Injected `Driver`**: `Greeter` is a Go-Spring bean injected into the
+  `Driver` constructor and into the handler it registers, so the
   configured word reaches the response
-- **`OptionsFunc`**: returns `server.WithMiddleware(countingServerMW)` and the
-  TTHeader meta handler; the starter appends them after the configured options
+- **Native options**: the Driver's `options` returns `server.WithMiddleware(countingServerMW)`
+  and the TTHeader meta handler; the starter appends them after the configured options
 - **Server middleware**: `countingServerMW` is installed with the native
   `server.WithMiddleware` and runs around every handler call
 - **Client middleware**: `countingClientMW` is installed with the native
@@ -34,6 +34,7 @@ connects to `host:port` directly.
 
 ```properties
 spring.kitex.addr=:8888
+spring.kitex.driver=api
 spring.kitex.name=echo-api
 spring.kitex.compatible-unary-middleware=true
 ```

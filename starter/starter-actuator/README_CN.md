@@ -97,6 +97,7 @@ OUT_OF_SERVICE（liveness 也判 draining）；非排空期 liveness/startup 无
 | `/readyz`（别名 `/readiness`） | 关键依赖都通过则 `200`；关键依赖挂了或优雅排空期间 `503`。只是非关键依赖挂了：`200`、状态 `DEGRADED`——还在服务，问题写在响应体里。 |
 | `/startupz`（别名 `/startup`） | startup 组 indicator 的聚合。应用就绪前端口无人应答（connection refused 烧 startupProbe 预算——见上面的工作模型）；开始服务后由它报告启动健康度。 |
 | `/info` | 编译进二进制的版本信息（模块路径/版本、Go 版本、从代码库构建时的 git 版本/时间）。 |
+| `/refresh` | 每个动态刷新项的生效版本（各配置源、各治理 root）：来源、版本、状态、最后变更时间，以及由该源触发的那一轮刷新结果；另有跨项推导出的最近一轮刷新。`?item=<name>` 过滤。无上报项时为空。 |
 | `/metrics` | 不是本 starter 提供的。引入 `starter-otel` 并配 Prometheus exporter 后，它的抓取 handler 会挂到这里——同一个端口，监控只看一处。 |
 
 健康指示器就是一个 bean：把任何东西（redis 客户端、db 连接池）导出为

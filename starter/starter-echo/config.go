@@ -27,13 +27,14 @@ import (
 // does not exist without it. TLS carries server semantics: cert-file/key-file is
 // the server pair and ca-file requires and verifies client certificates.
 type Config struct {
-	// RegisterFunc names the [RegisterFunc] bean that registers this instance's
-	// routes. Empty means the single RegisterFunc bean in the container — fine
-	// while it is the only one, an error once the application contributes several
-	// (then name the one to use). Naming a bean that does not exist fails
-	// construction. One bean may serve several instances when its function
-	// dispatches on the name it is handed.
-	RegisterFunc string `value:"${register-func:=}"`
+	// Driver names the [Driver] bean that assembles this instance, selected by
+	// bean name. An entry that does not set it inherits the family-level key
+	// `spring.echo.default-driver` (set once for every entry — the form an
+	// organization's baseline uses for "all our echo servers share a driver");
+	// an empty value means the single Driver bean in the container — fine while
+	// the bundled [DefaultDriver] is the only one, an error once the application
+	// contributes its own. Naming a bean that does not exist fails construction.
+	Driver string `value:"${driver:=${spring.echo.default-driver:=}}"`
 
 	Addr         string             `value:"${addr}" expr:"$ != ''"`
 	ReadTimeout  time.Duration      `value:"${read-timeout:=5s}"`

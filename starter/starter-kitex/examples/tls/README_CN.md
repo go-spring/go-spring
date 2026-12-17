@@ -1,6 +1,6 @@
 # starter-kitex TLS 示例
 
-标准 thrift Kitex 服务通过 TLS 提供服务。TLS 完全归 `OptionsFunc`：它创建 listener、套
+标准 thrift Kitex 服务通过 TLS 提供服务。TLS 完全归 `Driver`：它创建 listener、套
 `tls.NewListener` 并切到 gonet 传输层，再把 option 交给 starter；客户端用同样的传输层，并提供
 做 TLS 握手的 `remote.Dialer`。没有新的 starter 配置键、不用注册中心、不需要 docker。
 证书在启动时生成，不提交任何私钥。
@@ -9,10 +9,10 @@
 
 ## 它讲了什么
 
-**1. TLS 归 OptionsFunc，不是 starter 配置。** 这个函数拥有 listener，所以 TLS 也归它：
+**1. TLS 归 Driver，不是 starter 配置。** Driver 拥有 listener，所以 TLS 也归它：
 
 ```go
-gs.Provide(func() StarterKitex.OptionsFunc {
+gs.Provide(func() StarterKitex.Driver {
     return func(c StarterKitex.Config) ([]server.Option, error) {
         ln, _ := net.Listen("tcp", c.Addr)
         return []server.Option{

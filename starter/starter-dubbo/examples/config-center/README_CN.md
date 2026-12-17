@@ -49,6 +49,7 @@ spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.api.addr=127.0.0.1:20005
+spring.dubbo.server.api.driver=api
 spring.dubbo.server.api.protocol=dubbo
 ```
 

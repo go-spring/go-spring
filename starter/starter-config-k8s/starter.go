@@ -37,9 +37,11 @@ import (
 	"strings"
 	"sync"
 
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
+	"go-spring.org/spring/gs"
 	StarterK8s "go-spring.org/starter-k8s"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
@@ -51,7 +53,9 @@ import (
 var starterTag = log.RegisterAppTag("config", "k8s")
 
 func init() {
-	conf.RegisterProvider("k8s", newK8sCtrl())
+	ctrl := newK8sCtrl()
+	conf.RegisterProvider("k8s", ctrl)
+	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configK8sRefreshReporter")
 }
 
 type k8sClient = kubernetes.Interface
@@ -70,6 +74,7 @@ type k8sCtrl struct {
 	clientMu sync.Mutex
 	clients  map[string]k8sClient
 
+	tracker   *refresh.Tracker
 	onTrigger func() // test hook; nil in production
 }
 
@@ -77,8 +82,13 @@ func newK8sCtrl() *k8sCtrl {
 	return &k8sCtrl{
 		manager: &watchManager{watched: map[string]struct{}{}},
 		clients: map[string]k8sClient{},
+		tracker: refresh.NewTracker("config"),
 	}
 }
+
+// Reports implements refresh.Reporter: the source rows recorded by Load and
+// updated by the informer's change handler.
+func (c *k8sCtrl) Reports() []refresh.Report { return c.tracker.Reports() }
 
 // Close tears down every informer. It is the provider lifecycle hook, invoked
 // once by the runtime on shutdown. A Load that follows re-arms: the watch
@@ -137,6 +147,7 @@ type configSource struct {
 	dataKey    string // when set, only this data entry is read
 	format     string // format override applied to every read entry
 	kubeconfig string // kubeconfig path; empty means in-cluster
+	display    string // source string identifying the refresh report row; set by Load
 }
 
 // parseSource parses a provider source of the form
@@ -184,9 +195,11 @@ func parseSource(source string) (configSource, error) {
 func (c *k8sCtrl) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
 	cs, err := parseSource(source)
 	if err != nil {
+		c.tracker.Record(source, "", err)
 		log.Error(ctx, starterTag, err, "parse k8s source failed", log.String("source", source))
 		return nil, err
 	}
+	cs.display = source
 
 	log.Debug(ctx, starterTag, "loading k8s config", func() []log.Field {
 		return []log.Field{
@@ -201,6 +214,7 @@ func (c *k8sCtrl) Load(ctx context.Context, optional bool, source string) (map[s
 	client, err := c.clientFor(ctx, cs.kubeconfig)
 	if err != nil {
 		if optional {
+			c.tracker.Record(source, "", nil)
 			log.Warn(ctx, starterTag, "skip optional config build client failed",
 				log.String("kind", cs.kind),
 				log.String("namespace", cs.namespace),
@@ -210,6 +224,7 @@ func (c *k8sCtrl) Load(ctx context.Context, optional bool, source string) (map[s
 				log.Err(err))
 			return nil, nil
 		}
+		c.tracker.Record(source, "", err)
 		log.Error(ctx, starterTag, err, "build k8s client failed",
 			log.String("kind", cs.kind),
 			log.String("namespace", cs.namespace),
@@ -218,7 +233,9 @@ func (c *k8sCtrl) Load(ctx context.Context, optional bool, source string) (map[s
 			log.String("name", cs.objectName))
 		return nil, err
 	}
-	return c.loadFromClient(ctx, client, cs, optional)
+	m, err := c.loadFromClient(ctx, client, cs, optional)
+	c.tracker.Record(source, refresh.MapVersion(m), err)
+	return m, err
 }
 
 // loadFromClient reads and parses the object through client and installs the

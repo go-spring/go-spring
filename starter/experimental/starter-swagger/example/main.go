@@ -29,20 +29,16 @@ import (
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 	StarterSwagger "go-spring.org/starter-swagger"
 )
 
 func init() {
 	// The swagger starter contributes the Swagger UI as an endpoint.Endpoint
 	// (auto-mounted by the actuator) and as a concrete *StarterSwagger.UI. This
-	// example does not run the actuator, so we mount the UI on the built-in gs
-	// http server ourselves by providing a *gs.HttpServeMux that delegates the
-	// UI's subtree to it.
-	gs.Provide(func(ui *StarterSwagger.UI) *gs.HttpServeMux {
-		mux := http.NewServeMux()
-		mux.Handle(ui.Path(), ui)
-		return &gs.HttpServeMux{Handler: mux}
-	})
+	// example does not run the actuator, so the net/http server's Driver
+	// (driver.go) mounts the UI's subtree on the mux itself.
+	gs.Provide(func(ui *StarterSwagger.UI) StarterHTTPServer.Driver { return &apiDriver{ui} }).Name("api")
 }
 
 func main() {

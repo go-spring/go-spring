@@ -22,84 +22,24 @@ import (
 	"testing"
 	"time"
 
-	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
 
-// TestServerBeanRequiresRegisterFunc: a configured entry with no RegisterFunc
-// bean is a wiring error. The starter no longer skips such a server silently.
-func TestServerBeanRequiresRegisterFunc(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.kratos-http.api.addr", "127.0.0.1:0")
-	}).Validate()
-	assert.Error(t, err).Matches("RegisterFunc")
-}
-
-// TestServerBeanWired: with a RegisterFunc bean the entry produces one server
-// bean, so a process that configures servers and mounts routes wires.
-func TestServerBeanWired(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.kratos-http.api.addr", "127.0.0.1:0")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		})
-	}).Validate()
-	assert.That(t, err).Nil()
-}
-
-// TestServerBeanNamedRegisterFunc: an entry's ${register-func} key names the
-// bean it uses, so two named beans coexist without ambiguity. Naming a bean
-// that does not exist fails loud, and leaving the key empty while two beans
-// exist is an ambiguity error.
-func TestServerBeanNamedRegisterFunc(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.kratos-http.api.addr", "127.0.0.1:0")
-		app.Property("spring.kratos-http.api.register-func", "apiRegister")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("apiRegister")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("adminRegister")
-	}).Validate()
-	assert.That(t, err).Nil()
-
-	err = gs.Configure(func(app gs.App) {
-		app.Property("spring.kratos-http.api.addr", "127.0.0.1:0")
-		app.Property("spring.kratos-http.api.register-func", "missing")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		})
-	}).Validate()
-	assert.Error(t, err).Matches("missing")
-
-	err = gs.Configure(func(app gs.App) {
-		app.Property("spring.kratos-http.api.addr", "127.0.0.1:0")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("apiRegister")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("adminRegister")
-	}).Validate()
-	assert.Error(t, err)
-}
-
 // TestMultipleEntriesServe starts two configured instances on real ephemeral
-// ports, each selecting its own named RegisterFunc bean, and proves each
+// ports, each built the way a named Driver bean builds (the standard assembly, then its own routes), and proves each
 // instance serves the routes its own bean mounted.
 func TestMultipleEntriesServe(t *testing.T) {
 	apiAddr := freeAddr(t)
 	adminAddr := freeAddr(t)
 
-	api, err := NewServer("api", Config{Addr: apiAddr}, noopOptions, func(_ string, s *Server) error {
+	api, err := buildServer("api", Config{Addr: apiAddr}, func(_ string, s *Server) error {
 		s.HTTP().HandleFunc("/whoami", func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte("api"))
 		})
 		return nil
 	})
 	assert.That(t, err).Nil()
-	admin, err := NewServer("admin", Config{Addr: adminAddr}, noopOptions, func(_ string, s *Server) error {
+	admin, err := buildServer("admin", Config{Addr: adminAddr}, func(_ string, s *Server) error {
 		s.HTTP().HandleFunc("/whoami", func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte("admin"))
 		})
@@ -154,4 +94,17 @@ func assertBodyAt(t *testing.T, url, want string) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	assert.String(t, string(body)).Equal(want)
+}
+
+// buildServer is what a Driver does, for the tests: the standard assembly from
+// DefaultDriver, then a register closure mounting on it.
+func buildServer(name string, c Config, r func(string, *Server) error) (*Server, error) {
+	s, err := DefaultDriver{}.CreateServer(context.Background(), name, c)
+	if err != nil {
+		return nil, err
+	}
+	if err := r(name, s); err != nil {
+		return nil, err
+	}
+	return s, nil
 }

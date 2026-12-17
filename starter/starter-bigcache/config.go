@@ -30,11 +30,14 @@ import (
 // only sizing and eviction knobs.
 type Config struct {
 	// Driver names the [Driver] bean that builds this instance, selected by bean
-	// name. Empty means the single Driver bean in the container — fine while the
-	// bundled [DefaultDriver] is the only one, an error once the application
-	// contributes its own (then name the one to use). Naming a bean that does not
-	// exist fails construction.
-	Driver string `value:"${driver:=}"`
+	// name. An entry that does not set it inherits the family-level
+	// `spring.bigcache.default-driver` (set once for every entry — the form an
+	// organization's baseline uses for "all our instances share a driver"); an
+	// empty value means the single Driver bean in the container — fine while
+	// the bundled [DefaultDriver] is the only one, an error once the
+	// application contributes its own. Naming a bean that does not exist fails
+	// construction.
+	Driver string `value:"${driver:=${spring.bigcache.default-driver:=}}"`
 
 	// Shards is the number of cache shards, must be a power of two.
 	Shards int `value:"${shards:=1024}"`

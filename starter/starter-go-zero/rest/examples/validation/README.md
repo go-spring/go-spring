@@ -72,7 +72,7 @@ local `requestError` and passes them to `httpx.ErrorCtx`; a process-wide
 
 ## Layout
 
-- `main.go`: the `RegisterFunc`, the request struct, `Validate`, the routes and the self-test
+- `main.go`: the `Driver`, the request struct, `Validate`, the routes and the self-test
 - `conf/app.properties`: the one `spring.go-zero-rest` block
 
 ## Manual testing

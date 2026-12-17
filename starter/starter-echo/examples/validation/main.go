@@ -17,7 +17,7 @@
 // Command example is starter-echo's validation example: one instance whose
 // handlers bind the request through echo's binder and validate it through a
 // validator the application installs on the engine. Neither is the starter's:
-// binding and validation live in the RegisterFunc, with the routes. The app
+// binding and validation live in the Driver, with the routes. The app
 // self-asserts each behavior and exits non-zero on failure.
 package main
 
@@ -59,25 +59,7 @@ type greetReq struct {
 }
 
 func init() {
-	gs.Provide(func() StarterEcho.RegisterFunc {
-		return func(name string, s *StarterEcho.Server) error {
-			e := s.Echo()
-
-			// Echo ships no validator: c.Validate answers
-			// ErrValidatorNotRegistered until the application installs one on
-			// the engine. go-playground/validator is the usual choice, and it
-			// is the application's dependency, not the starter's.
-			e.Validator = &goPlaygroundValidator{v: validator.New()}
-
-			// A failed bind or validation is returned as an echo.HTTPError so
-			// the one error handler below owns the shape of every 400.
-			e.HTTPErrorHandler = jsonErrorHandler
-
-			e.POST("/orders", createOrder)
-			e.GET("/greet", greet)
-			return nil
-		}
-	})
+	gs.Provide(func() StarterEcho.Driver { return apiDriver{} }).Name("api")
 }
 
 // goPlaygroundValidator adapts go-playground/validator to echo's Validator.

@@ -20,71 +20,11 @@ import (
 	"testing"
 	"time"
 
-	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
-
-// TestServerBeanRequiresRegisterFunc: a configured entry with no RegisterFunc
-// bean is a wiring error. The starter no longer skips such a server silently.
-func TestServerBeanRequiresRegisterFunc(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.kratos-grpc.api.addr", "127.0.0.1:0")
-	}).Validate()
-	assert.Error(t, err).Matches("RegisterFunc")
-}
-
-// TestServerBeanWired: with a RegisterFunc bean the entry produces one server
-// bean, so a process that configures servers and registers services wires.
-func TestServerBeanWired(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.kratos-grpc.api.addr", "127.0.0.1:0")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		})
-	}).Validate()
-	assert.That(t, err).Nil()
-}
-
-// TestServerBeanNamedRegisterFunc: an entry's ${register-func} key names the
-// bean it uses, so two named beans coexist without ambiguity. Naming a bean
-// that does not exist fails loud, and leaving the key empty while two beans
-// exist is an ambiguity error.
-func TestServerBeanNamedRegisterFunc(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.kratos-grpc.api.addr", "127.0.0.1:0")
-		app.Property("spring.kratos-grpc.api.register-func", "apiRegister")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("apiRegister")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("adminRegister")
-	}).Validate()
-	assert.That(t, err).Nil()
-
-	err = gs.Configure(func(app gs.App) {
-		app.Property("spring.kratos-grpc.api.addr", "127.0.0.1:0")
-		app.Property("spring.kratos-grpc.api.register-func", "missing")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		})
-	}).Validate()
-	assert.Error(t, err).Matches("missing")
-
-	err = gs.Configure(func(app gs.App) {
-		app.Property("spring.kratos-grpc.api.addr", "127.0.0.1:0")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("apiRegister")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("adminRegister")
-	}).Validate()
-	assert.Error(t, err)
-}
 
 // tagServiceDesc is a hand-written unary service so the runtime case needs no
 // generated code. Each instance registers it with its own tag.
@@ -111,18 +51,18 @@ var tagServiceDesc = grpc.ServiceDesc{
 }
 
 // TestMultipleEntriesServe starts two configured instances on real ephemeral
-// ports, each selecting its own named RegisterFunc bean, and proves both
+// ports, each built the way a named Driver bean builds (the standard assembly, then its own routes), and proves both
 // answers come from the bean that instance selected.
 func TestMultipleEntriesServe(t *testing.T) {
 	apiAddr := freeAddr(t)
 	adminAddr := freeAddr(t)
 
-	api, err := NewServer("api", Config{Addr: apiAddr}, noopOptions, func(_ string, s *Server) error {
+	api, err := buildServer("api", Config{Addr: apiAddr}, func(_ string, s *Server) error {
 		s.GRPC().RegisterService(&tagServiceDesc, tagImpl{tag: "api"})
 		return nil
 	})
 	assert.That(t, err).Nil()
-	admin, err := NewServer("admin", Config{Addr: adminAddr}, noopOptions, func(_ string, s *Server) error {
+	admin, err := buildServer("admin", Config{Addr: adminAddr}, func(_ string, s *Server) error {
 		s.GRPC().RegisterService(&tagServiceDesc, tagImpl{tag: "admin"})
 		return nil
 	})
@@ -175,4 +115,17 @@ func assertTagAt(t *testing.T, addr, want string) {
 	}
 	assert.That(t, err).Nil()
 	assert.String(t, resp.GetValue()).Equal(want)
+}
+
+// buildServer is what a Driver does, for the tests: the standard assembly from
+// DefaultDriver, then a register closure mounting on it.
+func buildServer(name string, c Config, r func(string, *Server) error) (*Server, error) {
+	s, err := DefaultDriver{}.CreateServer(context.Background(), name, c)
+	if err != nil {
+		return nil, err
+	}
+	if err := r(name, s); err != nil {
+		return nil, err
+	}
+	return s, nil
 }

@@ -25,31 +25,9 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// RegisterFunc registers the application's services on the server. It is the
-// only code seam and it is required: a configured server without one fails at
-// startup instead of silently serving nothing. What the services need arrives
-// through the constructor that produces the function, whose parameters are
-// injected:
-//
-//	gs.Provide(func(repo *Repo) StarterKitex.RegisterFunc {
-//		return func(name string, s server.Server) error {
-//			return echoservice.RegisterService(s, &EchoServiceImpl{repo: repo})
-//		}
-//	})
-//
-// name is the configured service name. There is one server per process, and a
-// process that serves several Kitex services registers them all from it.
-type RegisterFunc func(name string, s server.Server) error
-
-// OptionsFunc optionally returns native server options the starter appends
-// after [Config.ServerOptions]. It is the second extension point: TLS
-// listeners, registries, tracers, suites and middleware are native
-// server.Option values, so they live here rather than in a starter key.
-//
-// When no OptionsFunc bean is registered, no extra options are passed.
-type OptionsFunc func(c Config) ([]server.Option, error)
-
-// Server adapts a Kitex server.Server to the Go-Spring server lifecycle.
+// Server adapts a Kitex server.Server to the Go-Spring server lifecycle. A
+// [Driver] builds it and returns it ready to serve; the standard assembly is
+// [DefaultDriver.CreateServer].
 type Server struct {
 	addr string
 	name string
@@ -57,31 +35,29 @@ type Server struct {
 	done chan struct{}
 }
 
-// NewServer builds the Kitex server and hands it to the application's
-// [RegisterFunc]. It applies the configured options first, then the
-// application's [OptionsFunc], then serves the services r registers.
+// NewServer builds the Kitex server from c — [Config.ServerOptions] first,
+// then any opts handed in — and returns it wrapped for the Go-Spring
+// lifecycle, no service registered. It is what [DefaultDriver.CreateServer]
+// returns, and the building block of the REPLACE shape of [Driver]: a driver
+// that needs native server.Options (a TLS listener, a registry, a tracer, a
+// suite, middleware) calls this with them and registers its services on
+// [Server.Server].
 //
-// An unresolvable Addr, an error from the [OptionsFunc] or an error from
-// [RegisterFunc] is a construction error, so a bad address or a failing
-// registration stops startup instead of surfacing on the first call.
-func NewServer(c Config, opt OptionsFunc, r RegisterFunc) (*Server, error) {
-	opts, err := c.ServerOptions()
+// An unresolvable Addr is a construction error, so a bad address stops
+// startup instead of surfacing on the first call.
+func NewServer(c Config, opts ...server.Option) (*Server, error) {
+	configured, err := c.ServerOptions()
 	if err != nil {
 		return nil, err
 	}
-	var extra []server.Option
-	if opt != nil {
-		extra, err = opt(c)
-		if err != nil {
-			return nil, errutil.Explain(err, "kitex: build server options")
-		}
-	}
-	svr := server.NewServer(append(opts, extra...)...)
-	if err := r(c.Name, svr); err != nil {
-		return nil, errutil.Explain(err, "failed to register services on the kitex server")
-	}
+	svr := server.NewServer(append(configured, opts...)...)
 	return &Server{addr: c.Addr, name: c.Name, svr: svr, done: make(chan struct{})}, nil
 }
+
+// Server returns the native server, for registering services inside a
+// [Driver] — the same server.Server value kitex's generated RegisterService
+// functions take.
+func (s *Server) Server() server.Server { return s.svr }
 
 var _ gs.Server = (*Server)(nil)
 

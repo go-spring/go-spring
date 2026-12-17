@@ -9,17 +9,6 @@ use (
 	./cloud/security/example
 	./contrib/conformance
 	./contrib/discovery/consul
-	./contrib/go-kratos/grpc
-	./contrib/go-kratos/http
-	./contrib/go-kratos/ws
-	./contrib/go-zero/greet-api
-	./contrib/go-zero/greet-rpc
-	./contrib/go-zero/greet-ws
-	./contrib/kitex/generic
-	./contrib/kitex/protobuf
-	./contrib/kitex/thrift
-	./contrib/observability
-	./contrib/observability-gorm
 	./gs/experimental/gs-gui
 	./gs/experimental/gs-k8s
 	./gs/experimental/gs-serve
@@ -130,8 +119,7 @@ use (
 	./starter/starter-dubbo/examples/discovery-polaris
 	./starter/starter-dubbo/examples/discovery-zookeeper
 	./starter/starter-dubbo/examples/jsonrpc
-	./starter/starter-dubbo/examples/multi-server-dispatch
-	./starter/starter-dubbo/examples/multi-server-named-register
+	./starter/starter-dubbo/examples/multi-server-named-driver
 	./starter/starter-dubbo/examples/observability-config
 	./starter/starter-dubbo/examples/observability-stack
 	./starter/starter-dubbo/examples/provider-filter
@@ -144,8 +132,8 @@ use (
 	./starter/starter-echo/examples/basic
 	./starter/starter-echo/examples/idl
 	./starter/starter-echo/examples/middleware
-	./starter/starter-echo/examples/multi-server-dispatch
-	./starter/starter-echo/examples/multi-server-named-register
+	./starter/starter-echo/examples/multi-server-default-driver
+	./starter/starter-echo/examples/multi-server-named-driver
 	./starter/starter-echo/examples/observability
 	./starter/starter-echo/examples/stream
 	./starter/starter-echo/examples/tls
@@ -158,8 +146,8 @@ use (
 	./starter/starter-gin/examples/basic
 	./starter/starter-gin/examples/idl
 	./starter/starter-gin/examples/middleware
-	./starter/starter-gin/examples/multi-server-dispatch
-	./starter/starter-gin/examples/multi-server-named-register
+	./starter/starter-gin/examples/multi-server-default-driver
+	./starter/starter-gin/examples/multi-server-named-driver
 	./starter/starter-gin/examples/observability
 	./starter/starter-gin/examples/stream
 	./starter/starter-gin/examples/tls
@@ -172,6 +160,7 @@ use (
 	./starter/starter-go-zero/rest/examples/stream
 	./starter/starter-go-zero/rest/examples/tls
 	./starter/starter-go-zero/rest/examples/validation
+	./starter/starter-go-zero/rest/examples/websocket
 	./starter/starter-go-zero/zrpc/examples/basic
 	./starter/starter-go-zero/zrpc/examples/naming-etcd
 	./starter/starter-go-zero/zrpc/examples/observability
@@ -185,6 +174,7 @@ use (
 	./starter/starter-goframe/grpc/examples/tls
 	./starter/starter-goframe/http/examples/basic
 	./starter/starter-goframe/http/examples/middleware
+	./starter/starter-goframe/http/examples/naming-etcd
 	./starter/starter-goframe/http/examples/observability
 	./starter/starter-goframe/http/examples/tls
 	./starter/starter-goframe/http/examples/validation
@@ -221,8 +211,8 @@ use (
 	./starter/starter-hertz/examples/basic
 	./starter/starter-hertz/examples/idl
 	./starter/starter-hertz/examples/middleware
-	./starter/starter-hertz/examples/multi-server-dispatch
-	./starter/starter-hertz/examples/multi-server-named-register
+	./starter/starter-hertz/examples/multi-server-default-driver
+	./starter/starter-hertz/examples/multi-server-named-driver
 	./starter/starter-hertz/examples/observability
 	./starter/starter-hertz/examples/stream
 	./starter/starter-hertz/examples/tls
@@ -237,9 +227,11 @@ use (
 	./starter/starter-kafka/example
 	./starter/starter-kitex
 	./starter/starter-kitex/examples/basic
+	./starter/starter-kitex/examples/generic
 	./starter/starter-kitex/examples/middleware
 	./starter/starter-kitex/examples/naming-consul
 	./starter/starter-kitex/examples/observability
+	./starter/starter-kitex/examples/protobuf
 	./starter/starter-kitex/examples/retry
 	./starter/starter-kitex/examples/stream
 	./starter/starter-kitex/examples/tls

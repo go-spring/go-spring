@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-kratos/kratos/v2"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 	"google.golang.org/grpc"
@@ -75,7 +74,7 @@ var echoService = grpc.ServiceDesc{
 // lands on it.
 func TestServerEcho(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer("test", Config{Addr: addr}, noopOptions, func(_ string, s *Server) error {
+	svr, err := buildServer("test", Config{Addr: addr}, func(_ string, s *Server) error {
 		s.GRPC().RegisterService(&echoService, echoSvc{})
 		return nil
 	})
@@ -110,6 +109,3 @@ func TestServerEcho(t *testing.T) {
 	}
 	assert.That(t, err).Nil()
 }
-
-// noopOptions adds nothing to the kratos.App.
-func noopOptions(Config) ([]kratos.Option, error) { return nil, nil }

@@ -125,6 +125,27 @@ func TestNewTransport_AddrPinsHost(t *testing.T) {
 	assert.That(t, rec.hosts).Equal([]string{"10.9.8.7:80"})
 }
 
+// Family-wide precedence (discovery.Addressing): with Addr AND ServiceName both
+// set, service-name routes and Addr is unused — outside mesh mode the request
+// lands on a discovered endpoint, never on the configured Addr. (Own label: the
+// suite's shared LB manager takes one chain per service.)
+func TestNewTransport_ServiceNameWinsOverAddr(t *testing.T) {
+	rec := &recordRT{}
+	rt, closeFn, err := NewTransport(Config{
+		ServiceName: "both-set",
+		Addr:        "10.9.8.7:80",
+		Discovery:   stubDiscovery{eps: []discovery.Endpoint{{Addr: "10.0.0.1:9000", Healthy: true}}},
+		Base:        rec,
+	}, testCenter(testMgr, testInj, testLbMgr), testProp())
+	assert.That(t, err).Nil()
+	defer func() { _ = closeFn() }()
+
+	req, _ := http.NewRequest(http.MethodGet, "http://both-set/ping", nil)
+	_, err = rt.RoundTrip(req)
+	assert.That(t, err).Nil()
+	assert.That(t, rec.hosts).Equal([]string{"10.0.0.1:9000"})
+}
+
 func TestNewTransport_DiscoveryRewritesHost(t *testing.T) {
 	backend := stubDiscovery{eps: []discovery.Endpoint{
 		{Addr: "10.0.0.1:9000", Healthy: true},
@@ -399,8 +420,8 @@ func TestNewTransport_ResilienceFollowsManager(t *testing.T) {
 	assert.That(t, len(rec.hosts)).Equal(before + 2)
 }
 
-// Service derivation: explicit Service wins; otherwise service-name before
-// the direct address, so the label stays stable across addressing-mode switches.
+// Service derivation: explicit Service wins; otherwise the routing identity —
+// service-name whenever set, else the direct address.
 func TestConfigServiceDerivation(t *testing.T) {
 	assert.That(t, Config{ServiceName: "user-svc"}.service()).Equal("http:user-svc")
 	assert.That(t, Config{Addr: "10.0.0.1:8080", ServiceName: "user-svc"}.service()).Equal("http:user-svc")

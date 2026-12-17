@@ -57,12 +57,7 @@ type tick struct {
 }
 
 func init() {
-	gs.Provide(func() StarterEcho.RegisterFunc {
-		return func(name string, s *StarterEcho.Server) error {
-			s.Echo().GET("/ticks", ticks)
-			return nil
-		}
-	})
+	gs.Provide(func() StarterEcho.Driver { return apiDriver{} }).Name("api")
 }
 
 // ticks streams count events, each written and flushed as it is produced, and

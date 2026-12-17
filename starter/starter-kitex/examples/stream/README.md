@@ -39,8 +39,8 @@ directly.
 - **Streaming handlers must return for the stream to end.** The example counts handlers still
   running after every client has seen `io.EOF`; the count must be zero, which is the leak check.
 
-- **The extension functions are the assembly point.** The `OptionsFunc` returns the native stream
-  option; the `RegisterFunc` registers the generated service. Nothing streaming-specific lives in
+- **The extension functions are the assembly point.** The `Driver` returns the native stream
+  option; the `Driver` registers the generated service. Nothing streaming-specific lives in
   the starter or in `app.properties`.
 
 - **Readiness needs the port, not the bean graph.** Kitex binds its listener inside `Run`, so the

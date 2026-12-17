@@ -1,16 +1,16 @@
 # starter-grpc-server 示例
 
-一个配置实例，服务由单个 `RegisterFunc` bean 注册。这个 bean 拿到实例名，在
-`Server.GRPC()` 上注册服务——与原生 gRPC server 暴露的是同一个 `grpc.ServiceRegistrar`。
-单个 `RegisterFunc` bean 服务唯一的实例，因此条目不需要 `register-func` 键。
+一个配置实例，由应用的 `Driver` bean 装配：它调内建的 `DefaultDriver` 拿到标准装配，再在
+`Server.GRPC()` 上注册自己的服务——与原生 gRPC server 暴露的是同一个 `grpc.ServiceRegistrar`。
+条目用 `driver=api` 指名这个 bean：内建默认与它并存，空键会是歧义。
 
 ## 功能
 
 - **gRPC 调用**：`Echo` 往返，请求消息原样返回
-- **`RegisterFunc`**：bean 在 `Server.GRPC()` 上注册业务服务与标准 `grpc_health_v1` 服务
+- **`Driver`**：bean 在 `DefaultDriver` 之上构建，在 `Server.GRPC()` 上注册业务服务与标准 `grpc_health_v1` 服务
 - **元数据**：handler 要求入站 `x-app` 元数据，并返回 `x-handler`
 - **健康检查**：应用自己挂载 `grpc_health_v1` 并报告 `SERVING`
-- **没有 bean 就没有 server**：没有 `RegisterFunc` bean 时 starter 不会创建 server
+- **starter 不注册任何服务**：落在内建 `DefaultDriver` 上的条目什么服务都不提供；这里提供的一切都是应用的
 
 ## 手动验证
 

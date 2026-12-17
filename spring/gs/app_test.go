@@ -67,7 +67,7 @@ func TestRunTestClosesConfigProviders(t *testing.T) {
 	p := &closeRecorderProvider{}
 	conf.RegisterProvider("close-recorder", p)
 
-	Web(false).RunTest(t, func(s *struct {
+	RunTest(t, func(s *struct {
 		Name string `value:"${name:=app}"`
 	}) {
 		// Nothing to assert inside the app: the interesting moment is shutdown.
@@ -83,7 +83,7 @@ type App1Service struct {
 }
 
 func TestApp1(t *testing.T) {
-	Web(false).RunTest(t, func(s *App1Service) {
+	RunTest(t, func(s *App1Service) {
 		assert.That(t, s.Name).Equal("app1")
 		assert.That(t, s.Svr).NotNil()
 		assert.That(t, s.Svr.Name).Equal("global")
@@ -91,7 +91,7 @@ func TestApp1(t *testing.T) {
 }
 
 func TestApp2(t *testing.T) {
-	Web(false).Configure(func(g App) {
+	Configure(func(g App) {
 		g.Property("name", "myapp2")
 	}).RunTest(t, func(s *struct {
 		Name string         `value:"${name:=app2}"`
@@ -102,30 +102,6 @@ func TestApp2(t *testing.T) {
 		assert.That(t, s.Svr).NotNil()
 		assert.That(t, s.Svr.Name).Equal("myapp2")
 		assert.That(t, s.App1).Nil() // no App1Service bean in this app
-	})
-}
-
-// TestWeb proves Web(false) keeps the built-in HTTP server module from
-// registering its beans, and that the server is provided by default
-// (on an ephemeral port) when not disabled.
-func TestWeb(t *testing.T) {
-
-	t.Run("server disabled", func(t *testing.T) {
-		Web(false).RunTest(t, func(s *struct {
-			Svr *SimpleHttpServer `autowire:"?"`
-		}) {
-			assert.That(t, s.Svr).Nil()
-		})
-	})
-
-	t.Run("server enabled", func(t *testing.T) {
-		Configure(func(app App) {
-			app.Property("spring.http.server.addr", ":0")
-		}).RunTest(t, func(s *struct {
-			Svr *SimpleHttpServer `autowire:""`
-		}) {
-			assert.That(t, s.Svr).NotNil()
-		})
 	})
 }
 

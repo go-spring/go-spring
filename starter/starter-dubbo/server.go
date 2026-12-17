@@ -42,32 +42,9 @@ import (
 // with no upstream contract — a second source of truth.
 var serverTag = log.RegisterAppTag("dubbo", "server")
 
-// RegisterFunc registers the application's services on one server. It is
-// required for any configured server: a server bean is built around it, and a
-// configuration that declares servers without one fails at startup rather than
-// being silently skipped.
-//
-// It is called once per ${spring.dubbo.server.<name>} entry, and name is that
-// entry's name. Which bean an entry uses is explicit config, never a naming
-// convention: the entry's ${register-func} key names it, and an empty key means
-// the single RegisterFunc bean in the container (an error once several are
-// registered). A single bean therefore serves every server when its function
-// dispatches on the name it is handed:
-//
-//	gs.Provide(func(repo *Repo) StarterDubbo.RegisterFunc {
-//		return func(name string, s *server.Server) error {
-//			switch name {
-//			case "tri":
-//				return greet.RegisterGreetServiceHandler(s, &GreetServiceImpl{repo: repo})
-//			case "dubbo":
-//				return s.Register(&GreetProvider{}, nil, server.WithInterface(greet.Interface))
-//			}
-//			return nil
-//		}
-//	})
-type RegisterFunc func(name string, s *server.Server) error
-
-// Server adapts one dubbo-go server to the Go-Spring server lifecycle.
+// Server adapts one dubbo-go server to the Go-Spring server lifecycle. A
+// [Driver] builds it and returns it ready to serve; the standard assembly is
+// [DefaultDriver.CreateServer].
 type Server struct {
 	name string
 	addr string
@@ -75,66 +52,34 @@ type Server struct {
 	done chan struct{}
 }
 
-var _ gs.Server = (*Server)(nil)
-
-// newServer builds one server on the process-level instance and hands it to
-// the application's [RegisterFunc]. [serverProtocol] builds this entry's
-// protocol config, so protocol tuning (triple keep-alive, message-size limits,
-// params) stays configuration, not code. The services r registers are exported
-// when the server serves.
-//
-// An unresolvable Addr, an ambiguous protocol match, an error from the
-// instance's server construction or an error from [RegisterFunc] is a
-// construction error, so a bad configuration stops startup instead of
-// surfacing on the first call.
-//
-// The bundle carries the live InstanceOptions the instance was built from, so
-// both the protocol tuning and the provider defaults are the effective ones
-// (config-center overrides included), not a re-parse of the file.
-func newServer(b *instanceBundle, name string, c ServerConfig, r RegisterFunc) (*Server, error) {
-	proto, err := serverProtocol(c, b.opts)
-	if err != nil {
-		return nil, err
-	}
-	// One protocol per server: the file may declare several protocol configs,
-	// but each server serves only the kind its entry names.
-	srvOpts := []server.ServerOption{
-		server.SetServerProtocols(map[string]*global.ProtocolConfig{name: proto}),
-	}
-	// Instance.NewServer forwards application, registries, protocols and the
-	// observability blocks, but not provider. Without this the file's
-	// provider: defaults — including provider.filter, provider.services and
-	// the retry/cluster defaults — would be silently dropped.
-	if b.opts != nil && b.opts.Provider != nil {
-		srvOpts = append(srvOpts, server.SetServerProvider(b.opts.Provider.Clone()))
-	}
-	svr, err := b.ins.NewServer(srvOpts...)
-	if err != nil {
-		return nil, errutil.Explain(err, "dubbo: create server %q", name)
-	}
-	if err := r(name, svr); err != nil {
-		return nil, errutil.Explain(err, "dubbo: register services on server %q", name)
-	}
-
-	// Diagnostic only: Run logs the serving start at info, but a startup that
-	// fails while wiring a later server never gets there, and this line then
-	// shows what was already built.
-	log.Debug(context.Background(), serverTag, "dubbo server constructed", func() []log.Field {
+// newServer is the gs entry: it dispatches to the injected Driver — the
+// required assembly Driver bean, which the container always supplies (the
+// bundled DefaultDriver is registered unconditionally) — and the driver owns
+// the full assembly, services included. See the Driver interface doc.
+func newServer(ctx *gs.ContextProvider, name string, c ServerConfig, d Driver) (*Server, error) {
+	log.Debug(ctx.Context, serverTag, "creating dubbo server", func() []log.Field {
 		return []log.Field{
 			log.String("name", name),
-			log.String("protocol", proto.Name),
 			log.String("addr", c.Addr),
-			log.String("register-func", c.RegisterFunc),
+			log.String("protocol", c.Protocol),
+			log.String("driver", c.Driver),
 		}
 	})
 
-	return &Server{
-		name: name,
-		addr: c.Addr,
-		svr:  svr,
-		done: make(chan struct{}),
-	}, nil
+	s, err := d.CreateServer(ctx.Context, name, c)
+	if err != nil {
+		log.Error(ctx.Context, serverTag, err, "dubbo create server failed")
+		return nil, errutil.Explain(err, "failed to create dubbo server")
+	}
+	if s == nil {
+		return nil, errutil.Explain(nil, "dubbo driver returned a nil server")
+	}
+	return s, nil
 }
+
+// Native returns the native dubbo-go server, for registering services inside a
+// [Driver].
+func (s *Server) Native() *server.Server { return s.svr }
 
 // serverProtocol assembles this server's protocol config: the native file's
 // protocols entry for the entry's kind (when a file is configured), with the

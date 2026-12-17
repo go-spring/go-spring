@@ -144,12 +144,11 @@ spring.gorm.primary.slow-threshold=200ms
 # spring.gorm.primary.tls.cert-file=/path/client-cert.pem   # mTLS supported
 # spring.gorm.primary.tls.key-file=/path/client-key.pem
 
-# Discovery instance: addr is a dummy on purpose — ignored because service-name
-# is set; the address comes from the discovery backend.
+# Discovery instance: no addr — service-name routes, the address comes from the
+# discovery backend (an addr set here would be ignored, with a warning).
 spring.gorm.discovery.backend=clickhouse
 spring.gorm.discovery.user=default
 spring.gorm.discovery.password=
-spring.gorm.discovery.addr=0.0.0.0:0
 spring.gorm.discovery.db=default
 spring.gorm.discovery.service-name=clickhouse-cluster
 ```
@@ -221,10 +220,11 @@ round and the routing `gorm.ConnPool` executes the statement on that peer's own 
 reclaimed. `ch.Options.DialContext` no longer selects anything; it only carries the
 round's connect budget onto the dial.
 
-With `service-name` set, the configured `addr` is never dialed — `build` still requires a
-non-empty `addr` **or** `service-name`, and the example keeps a dummy `0.0.0.0:0` to prove
-discovery owns addressing. In mesh mode the configured Addr is used as-is (sidecar owns
-discovery+LB), though TLS may still force the native path.
+With `service-name` set, the configured `addr` is never dialed — `build` requires a
+non-empty `addr` **or** `service-name`, and an `addr` left alongside a routing
+`service-name` is ignored with a warning (the family-wide rule, `discovery.Addressing`), so
+the example's discovery instance sets none. In mesh mode the configured Addr is used as-is
+(sidecar owns discovery+LB), though TLS may still force the native path.
 
 ### 2.3 One query, layer by layer
 
@@ -276,8 +276,8 @@ emitted**. All six keys are live here:
 
 ### 3.3 Discovery keys (from Common)
 
-`service-name` (activates the resolver dialer), `scheme`, `discovery` (backend bean name; required for discovery routing). ⚠ With `service-name` set, `addr` becomes a dummy — still required
-parseable for `opts.Addr`.
+`service-name` (activates the resolver dialer), `scheme`, `discovery` (backend bean name; required for discovery routing). ⚠ With `service-name` set, `addr` is unused — the
+seed endpoint resolves `opts.Addr`; an `addr` set anyway is ignored with a warning.
 
 ### 3.4 Dialect gotchas (ClickHouse is OLAP)
 
@@ -311,8 +311,8 @@ spring.gorm.primary.tls.enabled=true
 
 ### 4.2 Verify discovery addressing
 
-The example's `discovery` instance uses dummy `0.0.0.0:0`; `Response from discovered
-server:` proves the address came from the backend. Scale the backend endpoint and watch new
+The example's `discovery` instance sets no `addr` — the seed endpoint fills `opts.Addr`;
+`Response from discovered server:` proves the address came from the backend. Scale the backend endpoint and watch new
 subsequent governed rounds land on it — every round picks a peer and runs on that endpoint's pool.
 
 ### 4.3 Resilience / fault drill (example-load)
@@ -362,6 +362,7 @@ by `observability` level.
 | "Watch out" entries | 5 |
 
 Design suspects: dual construction paths (DSN vs native) mean TLS/discovery behavior
-diverges from the DSN-only dialects — invisible in config; dummy `addr` still populates
-`opts.Addr` on the discovery path; `read-timeout` semantics differ per path (DSN string vs
-`ch.Options`) though both come from the same key.
+diverges from the DSN-only dialects — invisible in config; `read-timeout` semantics differ per
+path (DSN string vs `ch.Options`) though both come from the same key. (Closed 2026-12-17:
+"dummy `addr` still populates `opts.Addr` on the discovery path" — the seed endpoint does,
+so the example's discovery instance sets no `addr`.)

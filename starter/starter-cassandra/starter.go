@@ -45,24 +45,28 @@ func init() {
 	)
 	// The bundled driver is a DEFAULT bean, not a nil fallback: it is registered
 	// unconditionally, so the ctor below can require one — under gs the Driver
-	// is never nil. Which Driver an instance uses is the config's call: an
-	// application that contributes its own names it in the entry's ${driver}
-	// key; nothing is displaced implicitly.
+	// is never nil. Which Driver an instance uses is the config's call — see
+	// [Config.Driver]; nothing is displaced implicitly.
 	gs.Provide(func() Driver { return DefaultDriver{} }).Name("cassandra.driver")
 
 	// Register one Cassandra client per entry under "${spring.cassandra}". The
 	// prefix names the implementation, so no `backend` discriminator is needed:
-	// every entry is an instance. A gs.Module (rather than gs.Group) is used so
-	// each instance's *Client bean can be paired with a health.Indicator
+	// every key is an instance except the family-level `default-driver`, which
+	// is hidden from the binder through a Storage view and reaches the entries
+	// as the `driver` tag's default. A gs.Module (rather than gs.Group) is used
+	// so each instance's *Client bean can be paired with a health.Indicator
 	// registered under the same name — and to attach the file:line of this
 	// registration to the bean for diagnostics.
 	gs.Module(gs.OnProperty("spring.cassandra"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.cassandra}", func(name string, c Config) error {
+		// `${spring.cassandra:=}`: a baseline that sets default-driver for every
+		// app must not fail the apps that have no cassandra entry at all.
+		p = flatten.WithoutMapKeys(p, "spring.cassandra", []string{"default-driver"})
+		return conf.BindEach(p, "${spring.cassandra:=}", func(name string, c Config) error {
 			// The ctor reads the authorities off the injected runtime and
 			// hands them to the Driver, which passes them to NewClient — so the client is assembled
 			// complete in one step, and Destroy tears the executor down.
-			// The Driver param (index 3) is selected by the entry's ${driver} key:
-			// unset → the single Driver bean (an error when more than one is
+			// The Driver param (index 3) is selected by the entry's ${driver}:
+			// "" → the single Driver bean (an error when more than one is
 			// registered — then name the one to use); set → that bean name, and
 			// naming a bean that does not exist fails loud.
 			r.Provide(newClient,
@@ -114,7 +118,7 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 		if c.ServiceName != "" {
 			fields = append(fields, log.String("service_name", c.ServiceName))
 		}
-		return append(fields, log.String("keyspace", c.Keyspace))
+		return append(fields, log.String("keyspace", c.Keyspace), log.String("driver", c.Driver))
 	})
 
 	if (c.Username == "") != (c.Password == "") {
@@ -154,7 +158,7 @@ func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime
 			return nil, errutil.Explain(err, "failed to reach cassandra %s", contactTarget(c))
 		}
 	}
-	logOpts := []log.Field{log.Strings("hosts", c.Hosts)}
+	logOpts := []log.Field{log.Strings("hosts", c.Hosts), log.String("driver", c.Driver)}
 	if c.ServiceName != "" {
 		logOpts = append(logOpts, log.String("service_name", c.ServiceName))
 	}

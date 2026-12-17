@@ -17,7 +17,8 @@ readiness breakdown, collapsible declared component catalog, and build metadata.
 ## Positioning — when to use this
 
 In a Kubernetes deployment, the standard aggregate-monitoring story is
-**Prometheus + Grafana** (see `contrib/observability/` in this repo). That
+**Prometheus + Grafana** (see `starter/starter-dubbo/examples/observability-stack/`
+in this repo, whose `stacks/` include a Grafana stack). That
 stack gives you time-series history, alerting, and rich dashboards, and it is
 the recommended default. This starter is deliberately narrow in scope; it is
 useful when:

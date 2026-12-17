@@ -1,7 +1,7 @@
 # starter-gin Example
 
 One instance with the application's own middleware chain. **The starter ships no middleware —
-recovery included**, because it builds the engine with `gin.New`: the `RegisterFunc` adds them.
+recovery included**, because it builds the engine with `gin.New`: the `Driver` adds them.
 Four are hand-written here so the example has no extra dependency: recovery, a request ID and the
 access log on the engine, CORS on the `/api` group only.
 
@@ -51,6 +51,7 @@ a response; `c.Use` on the engine and `e.Group(path, ...)` attach at the two sco
 spring.http.server.enabled=false
 
 spring.gin.api.addr=127.0.0.1:8031
+spring.gin.api.driver=api
 ```
 
 ## Manual Testing

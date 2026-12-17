@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
+//
 // Package StarterGoFrameWS registers goframe WebSocket servers as Go-Spring
 // starter beans. Each ${spring.goframe-ws.<name>} entry becomes one [Server]
 // bean exported as a gs.Server. The underlying server is the same *ghttp.Server
@@ -33,26 +33,34 @@
 // "goframe-ws.<name>"; the family prefix keeps it distinct from an http bean
 // with the same instance name.
 //
-// # Registering handlers
+// # Building the server
 //
-// The starter mounts no route. The application must provide a [RegisterFunc]
-// bean, called once per entry with that entry's name; a configured entry
-// without one fails at startup instead of silently serving nothing:
+// The starter mounts nothing. It registers the bundled [DefaultDriver] —
+// [NewServer] on [Config] — unconditionally, and the application provides a
+// [Driver] bean that builds on it and mounts its WebSocket routes. The entry's
+// ${driver} key names the bean (empty = the single Driver bean in the
+// container; a family-level spring.goframe-ws.default-driver sets it for every
+// entry):
 //
-//	gs.Provide(func() StarterGoFrameWS.RegisterFunc {
-//		return func(name string, s *StarterGoFrameWS.Server) error {
-//			s.WS().BindHandler("/ws", wsHandler)
-//			return nil
+//	type apiDriver struct{ svc *Handler }
+//
+//	func (d *apiDriver) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+//		s, err := DefaultDriver{}.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
 //		}
-//	})
+//		s.WS().BindHandler("/ws", handler)
+//		return s, nil
+//	}
 //
-// The entry's ${register-func} key selects the bean by explicit config (empty
-// = the single RegisterFunc bean in the container). One bean can serve every
-// entry when its function dispatches on the name it is handed.
+//	gs.Provide(func(svc *Handler) Driver { return &apiDriver{svc} }).Name("api")
+//
+// A server with different routes is another Driver bean, never a branch on the
+// name a driver is handed — `scripts/check-driver-name.sh` rejects it.
 //
 // # Lifecycle
 //
-// An error from [RegisterFunc] is a construction error. Run starts the server
+// An error from the [Driver] is a construction error. Run starts the server
 // after the readiness signal; ghttp binds its listener there, not at
 // construction. Stop calls the native Shutdown, draining in-flight requests,
 // and Run then returns nil.
@@ -61,6 +69,11 @@
 //
 //   - name is shared with the http sub-package. Both build *ghttp.Server, so a
 //     ws entry and an http entry with the same name are the same server.
+//   - Service registration rides on ghttp. The ws server is a *ghttp.Server,
+//     so gsvc.SetRegistry before construction registers it like any HTTP
+//     server (see http/examples/naming-etcd); a client resolves the name with
+//     the registry's Search and dials the endpoint itself — gclient's
+//     discovery middleware is HTTP-only.
 //   - No policy is built in. Upgrade rules, origin checks, heartbeats and
-//     framing belong to the application's RegisterFunc.
+//     framing belong to the application's Driver.
 package StarterGoFrameWS

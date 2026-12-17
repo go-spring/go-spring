@@ -475,3 +475,41 @@ func (s *LayeredStorage) Sources() []Source {
 	}
 	return out
 }
+
+// WithoutMapKeys returns a Storage view in which the given keys, directly
+// under prefix, are not reported by MapKeys: when prefix is enumerated, they
+// are not among its children. Exists, Value and SliceEntries are forwarded
+// untouched — the data is all there, only the listing of prefix leaves them
+// out. No other level is affected: a same-named key elsewhere (under another
+// prefix, or inside an entry) is listed as usual.
+//
+// The typical use is a family prefix that holds instance entries plus a few
+// keys that are not entries — a family-level key such as
+// `spring.cassandra.default-driver`. The caller reads those keys from s
+// itself and hands the view to the binder, which enumerates the prefix and so
+// sees only the entries; no iteration or binding code needs to know which
+// keys to skip. prefix is a key in the view's own key space, i.e. exactly what
+// will be passed to MapKeys.
+func WithoutMapKeys(s Storage, prefix string, keys []string) Storage {
+	return &withoutMapKeys{Storage: s, prefix: prefix, keys: keys}
+}
+
+type withoutMapKeys struct {
+	Storage
+	prefix string
+	keys   []string
+}
+
+// MapKeys forwards to the underlying storage and, when key is the prefix,
+// leaves the hidden keys out of result. The found flag is the underlying
+// one: a prefix that holds nothing but hidden keys still exists, it just has
+// no visible children.
+func (w *withoutMapKeys) MapKeys(key string, result map[string]struct{}) bool {
+	found := w.Storage.MapKeys(key, result)
+	if key == w.prefix {
+		for _, k := range w.keys {
+			delete(result, k)
+		}
+	}
+	return found
+}

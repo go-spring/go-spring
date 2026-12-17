@@ -17,9 +17,9 @@ tRPC 侧全部配置在 `trpc_go.yaml` 里，和 tRPC-Go 文档写法一致；Go
   注册 server filter 把问候词交给 handler
 - **链路透传**：client 带 `x-from` 调用，handler 用 `trpc.SetMetaData` 回写 `x-echo`
 - **admin**：文件打开 11014 端口，示例断言 `/is_healthy/`、`/cmds` 和自定义命令 `/cmds/greet/hits`
-- **注册**：应用交付一个 `StarterTRPC.RegisterFunc` 函数，构造时注入 `Counter` bean；它像对 `trpc.NewServer()`
+- **注册**：应用交付一个 `StarterTRPC.Driver` 函数，构造时注入 `Counter` bean；它像对 `trpc.NewServer()`
   的返回值那样把服务注册到 server 上，并加上 admin 命令
-- **同进程第二个服务**：`EchoService` 在 `trpc_go.yaml` 里有独立条目和端口，同一个 `RegisterFunc` 注册两个服务
+- **同进程第二个服务**：`EchoService` 在 `trpc_go.yaml` 里有独立条目和端口，同一个 `Driver` 注册两个服务
 - **客户端一元 filter**：`clientfilter.go` 按名字注册 filter，Greet 后端在 `client.filter` 里引用；filter 添加的
   请求 metadata 会被 handler 回显
 - **压缩**：Echo 后端配置 `compression: 1`（gzip），4KB 报文可以完整往返

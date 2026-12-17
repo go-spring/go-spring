@@ -27,6 +27,7 @@ server-sent events 响应是一条保持打开的 HTTP/1.1 chunked 响应，直�
 
 ```properties
 spring.echo.api.addr=127.0.0.1:8043
+spring.echo.api.driver=api
 spring.echo.api.write-timeout=60s
 ```
 
@@ -56,6 +57,7 @@ for i := 0; i < count; i++ {
 spring.http.server.enabled=false
 
 spring.echo.api.addr=127.0.0.1:8043
+spring.echo.api.driver=api
 spring.echo.api.write-timeout=60s
 ```
 

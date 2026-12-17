@@ -54,7 +54,8 @@ Stop —— 取消循环、等待结束、关闭所有 consumer 与 client。
 | Key | 类型 | 默认 | 行为 |
 |---|---|---|---|
 | `backend` | string | — | **必填**，必须是 `pulsar`。 |
-| `driver` | string | "" | 本条目使用的 Driver bean 名。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 |
+| `driver` | string | "" | 本条目使用的 Driver bean 名。留空则取 `spring.pulsar.consumer.default-driver`；它也留空则取容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 |
+| `spring.pulsar.consumer.default-driver` | string | "" | 族级键，放在本实现自己的前缀下，与共享的 `spring.messaging.consumer` 表隔离（不占任何实例名）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 拼错 → 第一个继承它的条目启动失败。 |
 | `url` | string | — | **必填**；Pulsar 服务 URL，如 `pulsar://127.0.0.1:6650`。 |
 | `operation-timeout` | duration | `30s` | 订阅、查询 topic 的超时。 |
 | `connection-timeout` | duration | `5s` | TCP 连接预算。 |

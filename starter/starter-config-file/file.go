@@ -30,6 +30,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf/reader"
 	"go-spring.org/stdlib/errutil"
@@ -47,6 +48,10 @@ func newFileWatchCtrl() *fileWatchCtrl {
 	return &fileWatchCtrl{watchCore: newWatchCore()}
 }
 
+// Reports implements refresh.Reporter: the source rows recorded by Load and
+// updated by the change watcher.
+func (c *fileWatchCtrl) Reports() []refresh.Report { return c.tracker.Reports() }
+
 // Load implements conf/provider.Provider. It reads a single configuration file
 // (format detected by extension via the shared conf reader registry) and
 // installs a watcher on its parent directory that triggers an application
@@ -54,7 +59,9 @@ func newFileWatchCtrl() *fileWatchCtrl {
 func (c *fileWatchCtrl) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
 	path := source
 	if path == "" {
-		return nil, errutil.Explain(nil, "file-watch: missing path")
+		err := errutil.Explain(nil, "file-watch: missing path")
+		c.tracker.Record(path, "", err)
+		return nil, err
 	}
 
 	log.Debug(ctx, starterTag, "loading file-watch config", func() []log.Field {
@@ -64,15 +71,19 @@ func (c *fileWatchCtrl) Load(ctx context.Context, optional bool, source string) 
 	info, err := os.Stat(path)
 	if err != nil {
 		if os.IsNotExist(err) && optional {
+			c.tracker.Record(path, "", nil)
 			log.Warn(ctx, starterTag, "skip optional config path not found", log.String("dir", path))
 			return nil, nil
 		}
+		err = errutil.Explain(err, "file-watch: stat %s failed", path)
+		c.tracker.Record(path, "", err)
 		log.Error(ctx, starterTag, err, "stat failed", log.String("dir", path))
-		return nil, errutil.Explain(err, "file-watch: stat %s failed", path)
+		return nil, err
 	}
 
 	if info.IsDir() {
 		err := errutil.Explain(nil, "file-watch expects a single file, got directory %s (a directory of scalar key files belongs to the configtree provider)", path)
+		c.tracker.Record(path, "", err)
 		log.Error(ctx, starterTag, err, "file-watch expects a single file, got a directory", log.String("dir", path))
 		return nil, err
 	}
@@ -83,8 +94,10 @@ func (c *fileWatchCtrl) Load(ctx context.Context, optional bool, source string) 
 	// atomic rename too. In both cases the file's inode changes, so a per-file
 	// inotify watch would be left on a stale inode after the first update.
 	// Watching the directory keeps hot-reload working across the swap.
-	c.ensureWatch(ctx, filepath.Dir(path))
-	return loadFromFile(ctx, path)
+	c.ensureWatch(ctx, filepath.Dir(path), path)
+	m, err := loadFromFile(ctx, path)
+	c.tracker.Record(path, refresh.MapVersion(m), err)
+	return m, err
 }
 
 // loadFromFile reads the file once and parses it into flattened properties.

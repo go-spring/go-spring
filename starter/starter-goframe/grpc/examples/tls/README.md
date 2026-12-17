@@ -3,11 +3,11 @@
 [English](README.md) | [中文](README_CN.md)
 
 gRPC credentials are native `grpc.ServerOption`s, so they belong to
-`OptionsFunc`, not to a starter config key.
+`Driver`, not to a starter config key.
 
 ## What it teaches
 
-**1. OptionsFunc is the construction seam.** The hook loads the generated
+**1. Driver is the construction seam.** The hook loads the generated
 server certificate and returns `grpc.Creds(credentials.NewTLS(...))`. It runs
 when the server is constructed, after `main` wrote the certificates.
 
@@ -23,6 +23,7 @@ proves the rejected attempt did not break the server.
 ```properties
 spring.http.server.enabled=false
 spring.goframe-grpc.api.addr=127.0.0.1:18444
+spring.goframe-grpc.api.driver=api
 spring.goframe-grpc.api.name=goframe-grpc-tls
 ```
 

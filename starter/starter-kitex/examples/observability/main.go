@@ -15,7 +15,7 @@
  */
 
 // Command examples/observability shows a Kitex call observed two ways. The
-// OptionsFunc passes the native options; the starter and the service code
+// Driver passes the native options; the starter and the service code
 // know nothing about either backend:
 //
 //   - metrics: kitex-contrib/monitor-prometheus registers a stats.Tracer on
@@ -44,8 +44,6 @@ import (
 	"time"
 
 	"github.com/cloudwego/kitex/client"
-	"github.com/cloudwego/kitex/server"
-	prometheus "github.com/kitex-contrib/monitor-prometheus"
 	"github.com/kitex-contrib/obs-opentelemetry/provider"
 	"github.com/kitex-contrib/obs-opentelemetry/tracing"
 	"go-spring.org/spring/gs"
@@ -72,25 +70,7 @@ const (
 )
 
 func init() {
-	gs.Provide(func() StarterKitex.OptionsFunc {
-		return func(StarterKitex.Config) ([]server.Option, error) {
-			opts := []server.Option{
-				// The tracer counts server calls and serves /metrics from its own
-				// HTTP server. It MUST be created once per process: it registers
-				// its path on http.DefaultServeMux.
-				server.WithTracer(prometheus.NewServerTracer(metricsAddr, metricsPath, prometheus.WithEnableGoCollector(true))),
-			}
-			// The server suite adds the OpenTelemetry middleware and the TTHeader /
-			// HTTP2 meta handlers that carry the span context; without them a
-			// client span and a server span cannot be joined into one trace.
-			return append(opts, tracing.NewServerSuite().Options()...), nil
-		}
-	})
-	gs.Provide(func() StarterKitex.RegisterFunc {
-		return func(_ string, s server.Server) error {
-			return echoservice.RegisterService(s, &EchoServiceImpl{})
-		}
-	})
+	gs.Provide(func() StarterKitex.Driver { return apiDriver{} }).Name("api")
 }
 
 // EchoServiceImpl implements the thrift-generated EchoService.

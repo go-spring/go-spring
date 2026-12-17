@@ -106,6 +106,16 @@ func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore
 		return gormcore.Spec{}, errutil.Explain(nil, "gorm sqlserver: one of host or service-name must be set")
 	}
 
+	// When in-process discovery owns the address, a configured host can never
+	// take effect — say so instead of dropping it silently. (In mesh mode the
+	// sidecar owns discovery, so it is the service-name that is ignored; that
+	// is the documented, shared-config case and stays quiet.)
+	if runtime.UsesDiscovery(c.ServiceName) && c.Host != "" {
+		log.Warn(ctx, log.TagAppDef, "gorm sqlserver: host is ignored for an instance with a service-name: the address is resolved via service discovery",
+			log.String("host", c.Host),
+			log.String("service_name", c.ServiceName))
+	}
+
 	log.Debug(ctx, log.TagAppDef, "creating gorm sqlserver client", func() []log.Field {
 		return []log.Field{log.String("host", c.Host), log.String("db", c.DB)}
 	})

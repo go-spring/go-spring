@@ -104,6 +104,16 @@ func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore
 		return gormcore.Spec{}, errutil.Explain(nil, "gorm clickhouse: one of addr or service-name must be set")
 	}
 
+	// When in-process discovery owns the address, a configured addr can never
+	// take effect — say so instead of dropping it silently. (In mesh mode the
+	// sidecar owns discovery, so it is the service-name that is ignored; that
+	// is the documented, shared-config case and stays quiet.)
+	if runtime.UsesDiscovery(c.ServiceName) && c.Addr != "" {
+		log.Warn(ctx, log.TagAppDef, "gorm clickhouse: addr is ignored for an instance with a service-name: the address is resolved via service discovery",
+			log.String("addr", c.Addr),
+			log.String("service_name", c.ServiceName))
+	}
+
 	log.Debug(ctx, log.TagAppDef, "creating gorm clickhouse client", func() []log.Field {
 		return []log.Field{log.String("addr", c.Addr), log.String("db", c.DB)}
 	})

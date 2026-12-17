@@ -31,8 +31,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/zeromicro/go-zero/rest"
-	"github.com/zeromicro/go-zero/rest/httpx"
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
@@ -46,37 +44,9 @@ func init() {
 	// One shared business bean injected into both REST and zRPC servers.
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hi"} })
 
-	gs.Provide(func(g *Greeter) StarterGoZeroREST.RegisterFunc {
-		return func(_ string, s *rest.Server) error {
-			s.AddRoute(rest.Route{
-				Method: http.MethodGet,
-				Path:   "/greet",
-				Handler: func(w http.ResponseWriter, r *http.Request) {
-					httpx.OkJson(w, map[string]any{
-						"message": g.Greet(r.URL.Query().Get("name")),
-						"count":   g.Count(),
-					})
-				},
-			})
-			s.AddRoute(rest.Route{
-				Method: http.MethodGet,
-				Path:   "/stats",
-				Handler: func(w http.ResponseWriter, _ *http.Request) {
-					httpx.OkJson(w, map[string]any{
-						"count": g.Count(),
-					})
-				},
-			})
-			return nil
-		}
-	})
+	gs.Provide(func(g *Greeter) StarterGoZeroREST.Driver { return &restDriver{g} }).Name("rest")
 
-	gs.Provide(func(g *Greeter) StarterGoZeroZRPC.RegisterFunc {
-		return func(_ string, s *grpc.Server) error {
-			s.RegisterService(&greeterServiceDesc, &greetingService{greeter: g})
-			return nil
-		}
-	})
+	gs.Provide(func(g *Greeter) StarterGoZeroZRPC.Driver { return &zrpcDriver{g} }).Name("zrpc")
 }
 
 // Greeter is the shared singleton bean served by both REST and zRPC.

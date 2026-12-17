@@ -20,7 +20,7 @@
 //     rest) are switched by the native RestConf in conf/api.yaml, so they are
 //     configuration, not code.
 //   - the application's own middleware is installed on the live server with
-//     s.Use inside the RegisterFunc.
+//     s.Use inside the Driver.
 //
 // A panic in the handler is recovered by go-zero's built-in recovery; the
 // process stays up and the next call succeeds. The app self-asserts this and
@@ -38,7 +38,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/zeromicro/go-zero/rest"
 	"github.com/zeromicro/go-zero/rest/httpx"
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
@@ -52,19 +51,7 @@ const addr = "127.0.0.1:8888"
 var calls atomic.Int64
 
 func init() {
-	gs.Provide(func() StarterGoZeroREST.RegisterFunc {
-		return func(_ string, s *rest.Server) error {
-			// Use appends to go-zero's own chain. The built-in recovery wraps
-			// the application's middleware, so a panic below is recovered
-			// natively.
-			s.Use(counting)
-			s.Use(requestID)
-
-			s.AddRoute(rest.Route{Method: http.MethodGet, Path: "/greet", Handler: greet})
-			s.AddRoute(rest.Route{Method: http.MethodGet, Path: "/panic", Handler: boom})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGoZeroREST.Driver { return apiDriver{} }).Name("api")
 }
 
 // counting is the application's middleware: it counts and passes through.

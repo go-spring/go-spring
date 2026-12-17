@@ -55,10 +55,9 @@ func TestGinServer_MTLS(t *testing.T) {
 			CAFile:   certPath, // the self-signed cert doubles as its own CA
 		},
 	}
-	svr, err := NewServer("mtls", cfg, func(_ string, s *Server) error {
-		s.Engine().GET("/ping", func(c *gin.Context) { c.String(http.StatusOK, "pong") })
-		return nil
-	})
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "mtls", cfg)
+	assert.That(t, err).Nil()
+	svr.Engine().GET("/ping", func(c *gin.Context) { c.String(http.StatusOK, "pong") })
 	assert.That(t, err).Nil()
 
 	ctx, cancel := context.WithCancel(context.Background())

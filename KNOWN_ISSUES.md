@@ -135,11 +135,15 @@
 
 ## 三、其它已知失败与受阻项
 
+### 可观测门禁 `scripts/check-observability.sh` 历史漂移(2026-12-17 登记)
+
+门禁与代码漂开,`check-all.sh` 的 observability 项长期红。已修:声明族识别补上 `chain.{DB,Messaging,HTTP}Op()` 构造器与内联 `chain.Observe{}` 两种形态(DB 族曾报"未扫到任何成员——整族静默熄灭",email 同)、正向清单的"插桩迹象"补上 `chain.*Op(`/`observability.ServerObserve{`(http-server、milvus 曾被误报)、删除已闭合的 mongodb 登记缺口段。**未修(约 40 条,8 段,每条都要分辨"门禁过期"还是"代码真退化")**:发射点路径仍指 `observe/client.go`(现为 `emitter.go`);discovery 四后端的 `RegisterAttempt` Reason 规则扫错位置;config 七后端的 `observability.RefreshConf`/`config_<backend>` 规则(API 已不存在);连接状态指标扫 starter 而代码在 `cloud/messaging/connstate`;委托段 ants/http-client/transaction-* 的接线模式已换形(transaction-at-gorm 需确认可观测是否真的丢了);cloud 三处"身份类日志键无同名属性"。
+
 ### 结构性坑与端口
 
-- ~~gs 内置 `SimpleHttpServer` 默认 `:9090` 与 starter-otel prometheus exporter 默认端口相撞~~ —— 已解决(2026-12-04):保留 `SimpleHttpServer` 的 `:9090`,`spring.observability.metrics.port` 默认改为 `9464`(OTel Prometheus exporter 惯例),两者可共存。`metrics.port=0` 仍可把 `/metrics` 交给 starter-actuator 托管。
+- ~~gs 内置 `SimpleHttpServer` 默认 `:9090` 与 starter-otel prometheus exporter 默认端口相撞~~ —— 已解决(2026-12-04;2026-12-17 起内置 server 整体移除,net/http server 改由 `starter-http-server` 按条目配置,无默认端口):保留 `SimpleHttpServer` 的 `:9090`,`spring.observability.metrics.port` 默认改为 `9464`(OTel Prometheus exporter 惯例),两者可共存。`metrics.port=0` 仍可把 `/metrics` 交给 starter-actuator 托管。
 - 治理 `ExecutorFor` 首次调用若早于 GoLive(provider 注册)会落 noop(懒解析),测试要等就绪。`spring.resilience.driver` 现为静态 gs 属性(启动期经 `gs.TagArg` 按 bean 名注入 Driver),`app.Property` 与 conf 文件均可设置。
-- ~~`starter-goframe` 及 contrib/goframe 系 4 个模块编译失败是上游 `otelmetric v2.10.2` × `contrib/instrumentation/runtime` 的版本冲突~~ —— 已解决(2026-12-08):`starter-goframe` 改成纯 server 库,不再依赖 otelmetric 与 prometheus exporter,冲突随之消失;goframe 四个 example 与 contrib/goframe 系模块已回到 go.work `use`。
+- ~~`starter-goframe` 及 contrib/goframe 系 4 个模块编译失败是上游 `otelmetric v2.10.2` × `contrib/instrumentation/runtime` 的版本冲突~~ —— 已解决(2026-12-08):`starter-goframe` 改成纯 server 库,不再依赖 otelmetric 与 prometheus exporter,冲突随之消失;goframe 四个 example 已回到 go.work `use`。(2026-12-17:contrib/goframe 系 4 个双进程示例已删除——能力全部由 `starter-goframe` 的 examples 覆盖,http 侧补了 `naming-etcd`。)
 
 ### 待补跑
 

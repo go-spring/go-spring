@@ -15,7 +15,7 @@
  */
 
 // Command tls is the goframe/gRPC TLS example. TLS is native gRPC code, so it
-// belongs to the OptionsFunc: the hook returns grpc.Creds with the server key
+// belongs to the Driver: it hands grpc.Creds with the server key to NewServer
 // pair generated at startup. The client trusts the example CA; a plaintext
 // client is rejected. The app self-asserts and exits non-zero on failure.
 package main
@@ -40,30 +40,12 @@ import (
 )
 
 func init() {
-	// The OptionsFunc reads the generated certificate paths when the server is
-	// constructed, after main has written them and before it starts, and hands
-	// the native transport credentials to the starter.
-	gs.Provide(func() StarterGoFrameGRPC.OptionsFunc {
-		return func(StarterGoFrameGRPC.Config) ([]grpc.ServerOption, error) {
-			cert, err := tls.LoadX509KeyPair("certs/server.crt", "certs/server.key")
-			if err != nil {
-				return nil, err
-			}
-			return []grpc.ServerOption{grpc.Creds(credentials.NewTLS(&tls.Config{
-				Certificates: []tls.Certificate{cert},
-				MinVersion:   tls.VersionTLS12,
-			}))}, nil
-		}
-	})
-
-	// The RegisterFunc registers the service on the native registrar. The
-	// service is declared by hand so the example needs no protoc step.
-	gs.Provide(func() StarterGoFrameGRPC.RegisterFunc {
-		return func(_ string, s *StarterGoFrameGRPC.Server) error {
-			s.GRPC().RegisterService(&greeterServiceDesc, &greetingService{})
-			return nil
-		}
-	})
+	// The Driver reads the generated certificate paths when the server is
+	// constructed, after main has written them and before it starts, hands
+	// the native transport credentials to NewServer, and registers the
+	// service on the native registrar. The service is declared by hand so
+	// the example needs no protoc step.
+	gs.Provide(func() StarterGoFrameGRPC.Driver { return apiDriver{} }).Name("api")
 }
 
 // greetingService answers with a fixed prefix; the example is about transport,

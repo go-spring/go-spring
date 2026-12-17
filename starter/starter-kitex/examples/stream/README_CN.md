@@ -35,7 +35,7 @@ Kitex 为 Thrift 支持的三种流式模式各一个方法：服务端流、客
 - **handler 必须返回，流才会结束。** 客户端看到 `io.EOF` 后，示例统计仍在运行的 handler 数；
   该数必须为 0，这是泄漏检查。
 
-- **装配点在扩展函数。** `OptionsFunc` 返回原生流式 option；`RegisterFunc` 注册生成的服务。
+- **装配点在扩展函数。** `Driver` 返回原生流式 option；`Driver` 注册生成的服务。
   starter 与 `app.properties` 里没有任何流式专用配置。
 
 - **就绪要看端口，不是 bean 图。** Kitex 在 `Run` 内部绑定监听器，因此自断言先等到

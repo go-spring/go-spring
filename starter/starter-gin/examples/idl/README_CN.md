@@ -55,6 +55,7 @@ handler 注册在一个闭包后面，由闭包把 `*gin.Context` 存到请求�
 spring.http.server.enabled=false
 
 spring.gin.api.addr=127.0.0.1:8035
+spring.gin.api.driver=api
 ```
 
 ## 手动测试

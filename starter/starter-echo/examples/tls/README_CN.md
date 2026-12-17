@@ -3,7 +3,7 @@
 [English](README.md) | [中文](README_CN.md)
 
 一个跑在双向 TLS 上的 Echo server。证书在启动时生成（`certs.go`），所以不提交任何密钥，也不会过期。
-TLS 就是普通的 starter 配置——实例的 `spring.echo.tls.tls` 块——`RegisterFunc` 里一行 TLS 代码都没有。
+TLS 就是普通的 starter 配置——实例的 `spring.echo.tls.tls` 块——`Driver` 里一行 TLS 代码都没有。
 
 ## 验证
 
@@ -13,7 +13,7 @@ TLS 就是普通的 starter 配置——实例的 `spring.echo.tls.tls` 块—�
 
 ## 功能
 
-- **TLS 即配置**：`tls.enabled`、`tls.cert-file`、`tls.key-file` 把实例变成 HTTPS server；`RegisterFunc`
+- **TLS 即配置**：`tls.enabled`、`tls.cert-file`、`tls.key-file` 把实例变成 HTTPS server；`Driver`
   只挂路由
 - **双向 TLS**：`tls.ca-file` 让 server 要求并校验客户端证书
 - **不带客户端证书**：握手被拒（`certificate required`），不会有任何响应
@@ -30,6 +30,7 @@ TLS 就是普通的 starter 配置——实例的 `spring.echo.tls.tls` 块—�
 spring.http.server.enabled=false
 
 spring.echo.tls.addr=127.0.0.1:18444
+spring.echo.tls.driver=api
 spring.echo.tls.tls.enabled=true
 spring.echo.tls.tls.cert-file=certs/server.crt
 spring.echo.tls.tls.key-file=certs/server.key

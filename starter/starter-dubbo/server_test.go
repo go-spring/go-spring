@@ -24,7 +24,7 @@ import (
 	"testing"
 	"time"
 
-	"dubbo.apache.org/dubbo-go/v3/server"
+	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -52,22 +52,40 @@ func freeAddr(t *testing.T) string {
 // the addr key. The full input matrix lives in TestServerProtocolAddrRejected;
 // this checks that newServer surfaces it.
 func TestNewServerAddrRejected(t *testing.T) {
-	ins := testInstance(t)
-	noop := func(string, *server.Server) error { return nil }
-	_, err := newServer(&instanceBundle{ins: ins}, "api", ServerConfig{Addr: "127.0.0.1", Protocol: "tri"}, noop)
+	_, err := (&Assembly{b: &instanceBundle{ins: testInstance(t)}}).NewServer("api", ServerConfig{Addr: "127.0.0.1", Protocol: "tri"})
 	assert.Error(t, err).Matches("addr")
 }
 
-// TestNewServerRegisterError: a failing RegisterFunc is a construction error,
-// not a startup surprise.
-func TestNewServerRegisterError(t *testing.T) {
-	ins := testInstance(t)
-	boom := errors.New("register boom")
-	_, err := newServer(&instanceBundle{ins: ins}, "api", ServerConfig{Addr: freeAddr(t), Protocol: "tri"}, func(name string, _ *server.Server) error {
-		assert.String(t, name).Equal("api")
-		return boom
+// TestNewServerDispatch: the gs entry hands the injected Driver the entry's
+// name and config and returns the Driver's server; a nil return and a Driver
+// error are construction errors.
+func TestNewServerDispatch(t *testing.T) {
+	var gotName string
+	d := driverFunc(func(_ context.Context, name string, c ServerConfig) (*Server, error) {
+		gotName = name
+		return &Server{}, nil
 	})
-	assert.Error(t, err).Matches("register boom")
+	s, err := newServer(&gs.ContextProvider{Context: context.Background()}, "api", ServerConfig{Addr: "127.0.0.1:20000", Protocol: "tri"}, d)
+	assert.That(t, err).Nil()
+	assert.That(t, s).NotNil()
+	assert.String(t, gotName).Equal("api")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", ServerConfig{}, driverFunc(func(context.Context, string, ServerConfig) (*Server, error) {
+		return nil, nil
+	}))
+	assert.Error(t, err).Matches("nil server")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", ServerConfig{}, driverFunc(func(context.Context, string, ServerConfig) (*Server, error) {
+		return nil, errors.New("boom")
+	}))
+	assert.Error(t, err).Matches("boom")
+}
+
+// driverFunc adapts a function to the Driver interface for tests.
+type driverFunc func(ctx context.Context, name string, c ServerConfig) (*Server, error)
+
+func (f driverFunc) CreateServer(ctx context.Context, name string, c ServerConfig) (*Server, error) {
+	return f(ctx, name, c)
 }
 
 // TestServerRunStop verifies the lifecycle skeleton: Serve listens on the
@@ -76,9 +94,7 @@ func TestNewServerRegisterError(t *testing.T) {
 // own generated stubs.
 func TestServerRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := newServer(&instanceBundle{ins: testInstance(t)}, "test", ServerConfig{Addr: addr, Protocol: "tri"}, func(string, *server.Server) error {
-		return nil
-	})
+	svr, err := (&Assembly{b: &instanceBundle{ins: testInstance(t)}}).NewServer("test", ServerConfig{Addr: addr, Protocol: "tri"})
 	assert.That(t, err).Nil()
 
 	ctx, cancel := context.WithCancel(context.Background())

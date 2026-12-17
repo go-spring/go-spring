@@ -15,8 +15,8 @@
  */
 
 // Command example is the go-zero/rest example: one configured server, mounted
-// through the application's RegisterFunc. The starter registers nothing, so
-// the RegisterFunc owns the routes. The app self-asserts with a real HTTP
+// through the application's Driver. The starter registers nothing, so
+// the Driver owns the routes. The app self-asserts with a real HTTP
 // client and exits non-zero on failure.
 package main
 
@@ -50,18 +50,13 @@ func init() {
 	})
 
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hi"} })
-	// The RegisterFunc is a bean whose constructor takes the handler bean, so
+	// The Driver is a bean whose constructor takes the handler bean, so
 	// the routes it mounts use the injected Greeter instead of a package
 	// global.
-	gs.Provide(func(g *Greeter) StarterGoZeroREST.RegisterFunc {
-		return func(_ string, s *rest.Server) error {
-			routes(s, g)
-			return nil
-		}
-	})
+	gs.Provide(func(g *Greeter) StarterGoZeroREST.Driver { return &apiDriver{g: g} }).Name("api")
 }
 
-// Greeter is the bean the RegisterFunc injects.
+// Greeter is the bean the Driver injects.
 type Greeter struct {
 	prefix string
 }

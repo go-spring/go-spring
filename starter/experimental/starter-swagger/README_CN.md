@@ -75,4 +75,4 @@ gs.Provide(func(ui *StarterSwagger.UI) *gs.HttpServeMux {
   服务器上（actuator 管理端口或应用自身的 HTTP 服务器）。
 * **无需改代码即可开关**：设置 `spring.swagger.enabled=false` 可在生产环境禁用文档，
   同时保留 import。
-* **仅支持 OpenAPI 3.0**：UI 消费的是 `--openapi` 生成的 OpenAPI 3.0 文档；更老的 Swagger 2.0 `--swagger` 输出有意不支持（`gs-http-gen` 仍可生成，本 UI 不读取）。
+* **仅支持 OpenAPI 3.0**：UI 消费的是 `--openapi` 生成的 OpenAPI 3.0 文档，不支持 Swagger 2.0。

@@ -142,12 +142,11 @@ spring.gorm.primary.slow-threshold=200ms
 # spring.gorm.primary.tls.cert-file=/path/client-cert.pem   # 支持 mTLS
 # spring.gorm.primary.tls.key-file=/path/client-key.pem
 
-# discovery 实例：addr 故意设哑值 —— 因 service-name 生效而被忽略，
-# 地址来自 discovery backend。
+# discovery 实例：不配 addr —— 由 service-name 路由，地址来自 discovery backend
+# （这里配了 addr 也会被忽略并告警）。
 spring.gorm.discovery.backend=clickhouse
 spring.gorm.discovery.user=default
 spring.gorm.discovery.password=
-spring.gorm.discovery.addr=0.0.0.0:0
 spring.gorm.discovery.db=default
 spring.gorm.discovery.service-name=clickhouse-cluster
 ```
@@ -218,7 +217,8 @@ gormcore：把 `Addr = [addr]` 的 `Options` 拷贝喂给 `ch.OpenDB`。治理 e
 connect 预算带到拨号上。
 
 设置 `service-name` 后配置的 `addr` 永远不会被拨号 —— 但 `build` 仍要求 `addr` **或**
-`service-name` 非空；example 保留哑值 `0.0.0.0:0` 证明寻址归 discovery 管。mesh 模式下
+`service-name` 非空；与路由中的 `service-name` 同配的 `addr` 会被忽略并告警（家族统一规则,
+`discovery.Addressing`），所以 example 的 discovery 实例不配 addr。mesh 模式下
 直接使用配置的 Addr（sidecar 负责 discovery+LB），但 TLS 仍可能强制走 native 路径。
 
 ### 2.3 一次查询的逐层走读
@@ -271,7 +271,7 @@ key 位于 `spring.gorm.<name>.*`。Common keys（10 个）与 wrapper 级
 
 ### 3.3 Discovery keys（来自 Common）
 
-`service-name`（激活 resolver 拨号器）、`scheme`、`discovery`（backend bean 名）。⚠ 设了 `service-name` 后 `addr` 变哑值 —— 仍需可解析以填充 `opts.Addr`。
+`service-name`（激活 resolver 拨号器）、`scheme`、`discovery`（backend bean 名）。⚠ 设了 `service-name` 后 `addr` 不参与 —— `opts.Addr` 由种子端点填充；仍配了 `addr` 会被忽略并告警。
 
 ### 3.4 方言陷阱（ClickHouse 是 OLAP）
 
@@ -304,7 +304,7 @@ spring.gorm.primary.tls.enabled=true
 
 ### 4.2 验证 discovery 寻址
 
-example 的 `discovery` 实例用哑值 `0.0.0.0:0`；`Response from discovered server:`
+example 的 `discovery` 实例不配 `addr`；`Response from discovered server:`
 打印即证明地址来自 backend。扩容 backend 端点后，后续治理轮会落在新端点
 （每轮 Pick 一次，并在该端点自己的池上执行）。
 

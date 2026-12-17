@@ -83,7 +83,7 @@ func profile(h http.Handler, c *http.Cookie) string {
 // under its bare name and round-trips a session through the Manager, with
 // Delete (logout) making the id dead.
 func TestWired_Store(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.session.demo.backend", "memory")
 	}).RunTest(t, func(w *wired) {
 		assert.That(t, w.Store != nil).True()
@@ -102,7 +102,7 @@ func TestWired_Store(t *testing.T) {
 // that the destroy hook may run more than once (the container's fallback stop
 // repeats PreStop).
 func TestWired_CleanInterval(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.session.demo.backend", "memory")
 		app.Property("spring.session.demo.clean-interval", "10ms")
 	}).RunTest(t, func(w *wired) {

@@ -49,6 +49,7 @@ This version of `otelhttp` does not read gin's route on its own, hence the expli
 spring.http.server.enabled=false
 
 spring.gin.api.addr=127.0.0.1:8033
+spring.gin.api.driver=api
 
 spring.observability.enable=true
 spring.observability.service-name=gin-observability-example

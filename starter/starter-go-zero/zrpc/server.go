@@ -30,35 +30,11 @@ import (
 	"google.golang.org/grpc"
 )
 
-// RegisterFunc registers the application's services on the native gRPC server,
-// before it serves. It is the only code seam and it is required: a configured
-// server without one fails at startup instead of silently serving nothing.
-//
-//	gs.Provide(func(provider *GreetProvider) StarterGoZeroZRPC.RegisterFunc {
-//		return func(name string, s *grpc.Server) error {
-//			greet.RegisterGreetServer(s, provider)
-//			return nil
-//		}
-//	})
-//
-// name is the effective native service name (the config file's Name, the
-// entry's name key, or "go-zero"). A plain function value works too, with
-// nothing injected.
-type RegisterFunc func(name string, s *grpc.Server) error
-
-// OptionsFunc optionally contributes native grpc.ServerOption values to the
-// server's construction: TLS credentials, interceptors and message-size limits.
-// When no OptionsFunc bean is registered, no extra options are passed.
-//
-// RpcServerConf fields are not set here. They belong to the native config file
-// ([Config.ConfigFile]); this hook exists only for what zrpc expresses as a
-// gRPC server option rather than as configuration.
-type OptionsFunc func(c Config) ([]grpc.ServerOption, error)
-
 // Server adapts a go-zero zrpc.RpcServer to the Go-Spring server lifecycle.
 // The stock go-zero pattern is a blocking svr.Start() in main(); here the
 // server implements gs.Server so Go-Spring drives startup and shutdown
-// alongside every other managed server.
+// alongside every other managed server. A [Driver] builds it and returns it
+// ready to serve; the standard assembly is [DefaultDriver.CreateServer].
 type Server struct {
 	cfg      Config
 	name     string
@@ -73,32 +49,29 @@ type Server struct {
 	regDone chan struct{}
 }
 
-var _ gs.Server = (*Server)(nil)
+// ServiceRegistrar registers the application's services on the native *grpc.Server.
+// It is what a [Driver] hands [NewServer], not a container seam: zrpc runs it
+// from inside its own register callback when the server starts, because the
+// *grpc.Server does not exist before then. name is the effective native
+// service name.
+type ServiceRegistrar func(name string, s *grpc.Server) error
 
 // NewServer builds the native server from c: the native RpcServerConf comes
-// from the config file (or go-zero's defaults), the application's
-// [OptionsFunc] supplies native gRPC server options, zrpc constructs the server
-// and the application's [RegisterFunc] registers services from inside zrpc's
-// register callback. A bad config file, a bad address or an error from the
-// OptionsFunc is a construction error.
+// from the config file (or go-zero's defaults) with shared applied on top,
+// any opts are the native gRPC server options, and register is run by zrpc
+// when the server starts. It is the building block of [Driver], and what
+// [DefaultDriver.CreateServer] returns (with no register and no option).
 //
+// A bad config file, a bad address or a bad option is a construction error.
 // zrpc runs its register callback when the server starts, not when it is
-// constructed (the *grpc.Server does not exist before then). A RegisterFunc
-// error therefore cannot fail NewServer: the callback records it and Run
-// returns it as a start failure. See the package README.
-func NewServer(c Config, shared *service.ServiceConf, opt OptionsFunc, r RegisterFunc) (*Server, error) {
+// constructed, so a ServiceRegistrar error cannot fail NewServer: it is recorded
+// and Run returns it as a start failure.
+func NewServer(c Config, shared *service.ServiceConf, register ServiceRegistrar, opts ...grpc.ServerOption) (*Server, error) {
 	conf, err := c.RpcServerConf()
 	if err != nil {
 		return nil, err
 	}
 	StarterGoZero.ApplyServiceConf(&conf.ServiceConf, shared)
-	var opts []grpc.ServerOption
-	if opt != nil {
-		opts, err = opt(c)
-		if err != nil {
-			return nil, errutil.Explain(err, "go-zero zrpc: build server options")
-		}
-	}
 
 	name := conf.Name
 	s := &Server{
@@ -110,7 +83,9 @@ func NewServer(c Config, shared *service.ServiceConf, opt OptionsFunc, r Registe
 	}
 	s.svr, err = zrpc.NewServer(conf, func(grpcSvr *grpc.Server) {
 		defer close(s.regDone)
-		s.regErr = r(name, grpcSvr)
+		if register != nil {
+			s.regErr = register(name, grpcSvr)
+		}
 	})
 	if err != nil {
 		return nil, errutil.Explain(err, "go-zero zrpc: create server")
@@ -123,6 +98,10 @@ func NewServer(c Config, shared *service.ServiceConf, opt OptionsFunc, r Registe
 	})
 	return s, nil
 }
+
+// Name returns the effective native service name — the config file's Name,
+// the entry's name key, or "go-zero".
+func (s *Server) Name() string { return s.name }
 
 // Run serves once Go-Spring signals readiness. zrpc's Start blocks until the
 // grpc server is stopped, so it runs in a goroutine while Run parks on the done

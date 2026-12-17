@@ -29,6 +29,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -258,6 +259,21 @@ func observability() {
 	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "gorm-mysql-example"); err != nil {
 		fail("%v", err)
 	}
+	// The GORM observe plugin reports every query as an operation metric
+	// labelled db.system / db.operation. No per-component instrumentation
+	// code exists anywhere in this example: importing starter-otel and
+	// starter-gorm-mysql is the whole wiring, and the CRUD above is what
+	// produced these series.
+	resp, err := http.Get("http://127.0.0.1:9370/metrics") //nolint:gosec // the example scrapes its own actuator
+	if err != nil {
+		fail("scrape metrics: %v", err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if !strings.Contains(string(body), `db_client_operation_duration_seconds_count{db_operation="create",db_system="mysql"`) {
+		fail("metrics carry no db_client_operation_duration series for db_system=mysql / db_operation=create")
+	}
+	fmt.Println("observability: db operation metrics exported with db.system=mysql")
 }
 
 func mustStatus(url string, want int) {

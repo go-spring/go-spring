@@ -33,7 +33,11 @@ import (
 // (its constructor returns StarterHTTPClient.Driver) — the entry's ${driver} key
 // decides which one assembles it. Because a custom driver is a bean, it may
 // inject the configuration it needs at wiring time. Per-entry differences still
-// reach the driver via the `name` and `c Config` it is called with.
+// reach the driver via the `name` and `c Config` it is called with. The
+// name is OPAQUE to the driver: use it for logs, errors and labels, and
+// pass it down to what it builds — but never branch on it. Per-instance
+// differences belong in Config; picking another implementation belongs to
+// the entry's ${driver} key.
 //
 // The driver owns the FULL assembly and returns the assembled RoundTripper
 // together with the close function that releases its discovery watch and

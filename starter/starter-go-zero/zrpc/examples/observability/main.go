@@ -15,7 +15,7 @@
  */
 
 // Command examples/observability is the go-zero/zrpc observability example. Its
-// OptionsFunc switches on the two agents that ship with go-zero: the
+// Driver switches on the two agents that ship with go-zero: the
 // Prometheus middleware counts calls on both sides and the prometheus agent
 // serves them, while the tracing middleware opens a client and a server span
 // per call and the file batcher writes them to a JSON-lines file. The app
@@ -59,28 +59,12 @@ const (
 func init() {
 	// The native config file owns the Prometheus/Telemetry blocks and the
 	// middleware switches; zrpc starts both agents in RpcServerConf.SetUp.
-	// OptionsFunc only prepares the file the tracing agent writes to, because
+	// Driver only prepares the file the tracing agent writes to, because
 	// the exporter creates the file but not its directory, and a rerun must
 	// not see the previous run's spans.
-	gs.Provide(func() StarterGoZeroZRPC.OptionsFunc {
-		return func(StarterGoZeroZRPC.Config) ([]grpc.ServerOption, error) {
-			if err := os.MkdirAll(filepath.Dir(traceFile), 0o755); err != nil {
-				return nil, err
-			}
-			if err := os.Remove(traceFile); err != nil && !os.IsNotExist(err) {
-				return nil, err
-			}
-			return nil, nil
-		}
-	})
+	gs.Provide(func() StarterGoZeroZRPC.Driver { return apiDriver{} }).Name("api")
 
-	// The RegisterFunc registers the stateless service.
-	gs.Provide(func() StarterGoZeroZRPC.RegisterFunc {
-		return func(_ string, s *grpc.Server) error {
-			s.RegisterService(&greeterServiceDesc, &greetingService{})
-			return nil
-		}
-	})
+	// The Driver registers the stateless service.
 }
 
 // The example declares its service by hand instead of generating it with

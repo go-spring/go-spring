@@ -40,7 +40,6 @@ import (
 	"github.com/cloudwego/kitex/pkg/endpoint/cep"
 	"github.com/cloudwego/kitex/pkg/endpoint/sep"
 	"github.com/cloudwego/kitex/pkg/streaming"
-	"github.com/cloudwego/kitex/server"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 	nums "go-spring.org/starter-kitex/examples/stream/kitex_gen/nums"
@@ -77,19 +76,9 @@ func countingClientStreamMW(next cep.StreamEndpoint) cep.StreamEndpoint {
 }
 
 func init() {
+	gs.Provide(func(svc *NumbersServiceImpl) StarterKitex.Driver { return &apiDriver{svc: svc} }).Name("api")
 	gs.Provide(func() *NumbersServiceImpl { return &NumbersServiceImpl{} }).Name("numbersService")
-	gs.Provide(func(svc *NumbersServiceImpl) StarterKitex.RegisterFunc {
-		return func(_ string, s server.Server) error {
-			return numbers.RegisterService(s, svc)
-		}
-	})
-	gs.Provide(func() StarterKitex.OptionsFunc {
-		return func(StarterKitex.Config) ([]server.Option, error) {
-			return []server.Option{
-				server.WithStreamOptions(server.WithStreamMiddleware(countingServerStreamMW)),
-			}, nil
-		}
-	})
+
 }
 
 // NumbersServiceImpl implements the Numbers service defined in stream.thrift.

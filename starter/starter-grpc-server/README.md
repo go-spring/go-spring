@@ -3,38 +3,47 @@
 [English](README.md) | [中文](README_CN.md)
 
 `starter-grpc-server` turns each `${spring.grpc.<name>}` entry into one gRPC server bean exported
-as a `gs.Server`. The starter owns the server lifecycle (listener, sizes, keepalive, TLS) and
-builds the `*grpc.Server`; the application supplies a `RegisterFunc` bean that registers its
-services, and an optional `OptionsFunc` bean for options that only exist at construction
-(interceptors and the like).
+as a `gs.Server`. The starter owns the server lifecycle (listener, graceful stop) and exports
+the standard assembly of the `*grpc.Server` (sizes, keepalive, TLS); the application's `Driver`
+bean builds each server and registers its services.
 
 ```go
 import StarterGRPCServer "go-spring.org/starter-grpc-server"
 
+type apiDriver struct{ svc *EchoService }
+
+func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterGRPCServer.Config) (*StarterGRPCServer.Server, error) {
+	s, err := StarterGRPCServer.DefaultDriver{}.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	proto.RegisterEchoServiceServer(s.GRPC(), d.svc)
+	return s, nil
+}
+
 func init() {
-	gs.Provide(func(svc *EchoService) StarterGRPCServer.RegisterFunc {
-		return func(name string, s *StarterGRPCServer.Server) error {
-			proto.RegisterEchoServiceServer(s.GRPC(), svc)
-			return nil
-		}
-	})
+	gs.Provide(func(svc *EchoService) StarterGRPCServer.Driver { return &apiDriver{svc} }).Name("api")
 }
 ```
 
 ```properties
 spring.grpc.api.addr=:9494
+spring.grpc.api.driver=api
 ```
 
-A single `RegisterFunc` bean serves every instance; dispatch on the `name` it is handed when
-they differ. Without a `RegisterFunc` bean the starter creates no server.
-
 ## Configuration
+
+Family level, under `spring.grpc`:
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `default-driver` | — | `Driver` bean every entry with no `driver` key of its own uses. Set it once in a baseline instead of on every entry |
 
 Per instance, under `spring.grpc.<name>`:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `register-func` | — | Name of the `RegisterFunc` bean that registers this instance's services. Empty means the single `RegisterFunc` bean in the container — fine while it is the only one; once several exist, an empty key is an ambiguity error, so name the bean to use |
+| `driver` | `spring.grpc.default-driver` | Name of the `Driver` bean that assembles this instance. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once several exist, an empty key is an ambiguity error, so name the bean to use |
 | `addr` | — (required) | Listen address; the instance does not exist without it |
 | `connection-timeout` | `0` | Connection timeout (`0` keeps the gRPC default) |
 | `max-recv-msg-size` | `0` | Maximum inbound message size in bytes (`0` keeps the gRPC default) |
@@ -49,28 +58,47 @@ Per instance, under `spring.grpc.<name>`:
 | `tls.key-file` | | Server private key |
 | `tls.ca-file` | | Trusted client CAs; when set, client certificates are required (mTLS) |
 
-## Registering services
+## Building the server
 
-`RegisterFunc` receives the live `*Server` and registers services on `Server.GRPC()`. The
-transport options from `Config` (sizes, keepalive, TLS) are already applied to that
-`*grpc.Server`, owned by the starter.
-
-### Construction options
-
-Interceptors and any other `grpc.ServerOption` must exist when the server is built, so they
-belong to `OptionsFunc`, not `RegisterFunc`. `OptionsFunc` is injected optionally (`TagArg("?")`),
-so when none is registered no extra options are passed. The returned options are
-appended after the ones derived from `Config`:
+`Driver` is the only code seam:
 
 ```go
-gs.Provide(func() StarterGRPCServer.OptionsFunc {
-	return func(c StarterGRPCServer.Config) ([]grpc.ServerOption, error) {
-		return []grpc.ServerOption{grpc.ChainUnaryInterceptor(loggingInterceptor)}, nil
-	}
-})
+type Driver interface {
+	CreateServer(ctx context.Context, name string, c Config) (*Server, error)
+}
 ```
 
-An error from `OptionsFunc` stops construction.
+It is called once per entry with the entry's name and `Config`, and returns the server ready
+to serve. The starter registers the bundled `DefaultDriver` — a bare `*grpc.Server` with
+[Config.ServerOptions] applied — unconditionally, and it registers no service. An application
+contributes its own `Driver` bean and the entry's `driver` key selects it. Because the driver is
+a bean, it injects whatever the services need.
+
+Two customization shapes:
+
+- **ADD to the default.** Call `DefaultDriver{}.CreateServer`, then register services on
+  `Server.GRPC()`. Services can be registered until Serve starts, so this covers them.
+- **REPLACE.** Options exist only when the `*grpc.Server` is built, so a driver that adds
+  interceptors or other `grpc.ServerOption`s calls `Config.ServerOptions`, appends its own,
+  builds the `*grpc.Server` and wraps it with `NewServer`:
+
+```go
+func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterGRPCServer.Config) (*StarterGRPCServer.Server, error) {
+	opts, err := c.ServerOptions()
+	if err != nil {
+		return nil, err
+	}
+	opts = append(opts, grpc.ChainUnaryInterceptor(loggingInterceptor))
+	s := StarterGRPCServer.NewServer(name, c.Addr, grpc.NewServer(opts...))
+	proto.RegisterEchoServiceServer(s.GRPC(), d.svc)
+	return s, nil
+}
+```
+
+Per-server differences live in `Config`; a server with different services is a different
+`Driver` bean. Never branch on `name` inside a driver — `scripts/check-driver-name.sh` rejects
+it. An entry that resolves to `DefaultDriver` comes up with no service registered: visible
+rather than silent, and what an entry with an empty `driver` and no driver of its own gets.
 
 ## Lifecycle
 
@@ -82,5 +110,5 @@ fails startup) and serves after the readiness signal; `Stop` drains in-flight RP
 
 Recovery, tracing, metrics, access logs, the `grpc_health_v1` service, validation, governance
 (rate limiting, fault injection) and load-test identification are not built in. Register
-services in your `RegisterFunc`; install interceptors and other build-time options in your
-`OptionsFunc`.
+services in your `Driver`; install interceptors and other build-time options there too, through
+the REPLACE shape.

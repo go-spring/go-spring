@@ -15,7 +15,7 @@
  */
 
 // Command example is the basic kratos gRPC example: one configured server and
-// one RegisterFunc that registers a hand-written unary service. The handler
+// one Driver that registers a hand-written unary service. The handler
 // bean is injected, so the example shows the bean graph reaching the native
 // server through the starter. The app self-asserts over a real gRPC call and
 // exits non-zero on failure.
@@ -43,18 +43,13 @@ const addr = "127.0.0.1:18101"
 func init() {
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hello"} })
 
-	// The RegisterFunc is required: without it the configured entry fails at
+	// The Driver is required: without it the configured entry fails at
 	// dependency resolution. It receives the live starter Server and registers
 	// on the native kratos gRPC server through s.GRPC().
-	gs.Provide(func(g *Greeter) StarterKratosGRPC.RegisterFunc {
-		return func(_ string, s *StarterKratosGRPC.Server) error {
-			s.GRPC().RegisterService(&greeterServiceDesc, &greetingService{greeter: g})
-			return nil
-		}
-	}).Name("apiRegister")
+	gs.Provide(func(g *Greeter) StarterKratosGRPC.Driver { return &apiDriver{g: g} }).Name("api")
 }
 
-// Greeter is the bean the RegisterFunc injects.
+// Greeter is the bean the Driver injects.
 type Greeter struct{ prefix string }
 
 func (g *Greeter) greet(name string) string { return g.prefix + ", " + name }

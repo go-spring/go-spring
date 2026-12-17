@@ -16,21 +16,31 @@
 
 // Package StarterThrift registers Thrift servers as Go-Spring starter beans.
 // Each "${spring.thrift.<name>}" entry becomes one [Server] bean exported as a
-// gs.Server. The starter owns the listener and wire settings ([Config]); the
-// application supplies a [RegisterFunc] bean that binds its processor:
+// gs.Server. The starter owns the listener and wire settings ([Config]) and
+// registers the bundled [DefaultDriver] — the standard assembly with no
+// processor bound; the application supplies a [Driver] bean that binds its
+// processor:
 //
-//	gs.Provide(func() StarterThrift.RegisterFunc {
-//		return func(name string, s *StarterThrift.Server) error {
-//			s.SetProcessor(proto.NewEchoServiceProcessor(&EchoService{}))
-//			return nil
+//	type apiDriver struct{ svc *EchoService }
+//
+//	func (d *apiDriver) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+//		s, err := DefaultDriver{}.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
 //		}
-//	})
+//		s.SetProcessor(proto.NewEchoServiceProcessor(d.svc))
+//		return s, nil
+//	}
 //
-// Without a RegisterFunc bean the starter creates no server. When several
-// RegisterFunc beans coexist, each entry names the one it uses via its
-// ${register-func} key; an empty key is fine only while a single bean exists.
+//	gs.Provide(func(svc *EchoService) Driver { return &apiDriver{svc} }).Name("api")
 //
-// Do not add interceptors or policy here: recovery, tracing, metrics, access
-// logs, health and governance belong to the application's RegisterFunc, which
-// means them.
+// [Driver] is the one code seam. The native TSimpleServer is built in Run from
+// Config, so there is nothing to replace beyond the processor: a driver binds
+// its own, optionally decorating one through [Server.Processor] /
+// [Server.SetProcessor]. Do not add interceptors or policy here: recovery,
+// tracing, metrics, access logs, health and governance belong to the
+// application's Driver, which means them. Never branch on the name a driver is
+// handed — a server serving a different processor is another Driver bean,
+// selected by the entry's ${driver} key. A server left on [DefaultDriver] has
+// no processor and refuses to serve.
 package StarterThrift

@@ -4,35 +4,46 @@
 
 `starter-thrift` turns each `${spring.thrift.<name>}` entry into one Thrift server bean exported as
 a `gs.Server`. The starter owns the server lifecycle (listener, wire settings, TLS) and builds the
-standard assembly; the application supplies a `RegisterFunc` bean that binds its processor.
+standard assembly; the application supplies a `Driver` bean that builds each server and binds
+its processor.
 
 ```go
 import StarterThrift "go-spring.org/starter-thrift"
 
+type apiDriver struct{ svc *EchoService }
+
+func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterThrift.Config) (*StarterThrift.Server, error) {
+	s, err := StarterThrift.DefaultDriver{}.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	s.SetProcessor(proto.NewEchoServiceProcessor(d.svc))
+	return s, nil
+}
+
 func init() {
-	gs.Provide(func() StarterThrift.RegisterFunc {
-		return func(name string, s *StarterThrift.Server) error {
-			s.SetProcessor(proto.NewEchoServiceProcessor(&EchoService{}))
-			return nil
-		}
-	})
+	gs.Provide(func(svc *EchoService) StarterThrift.Driver { return &apiDriver{svc} }).Name("api")
 }
 ```
 
 ```properties
 spring.thrift.api.addr=:9292
+spring.thrift.api.driver=api
 ```
 
-A single `RegisterFunc` bean serves every instance; dispatch on the `name` it is handed when
-they differ. Without a `RegisterFunc` bean the starter creates no server.
-
 ## Configuration
+
+Family level, under `spring.thrift`:
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `default-driver` | — | `Driver` bean every entry with no `driver` key of its own uses. Set it once in a baseline instead of on every entry |
 
 Per instance, under `spring.thrift.<name>`:
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `register-func` | — | Name of the `RegisterFunc` bean that binds this instance's processor. Empty means the single `RegisterFunc` bean in the container — fine while it is the only one; once several exist, an empty key is an ambiguity error, so name the bean to use |
+| `driver` | `spring.thrift.default-driver` | Name of the `Driver` bean that assembles this instance. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once several exist, an empty key is an ambiguity error, so name the bean to use |
 | `addr` | — (required) | Listen address; the instance does not exist without it |
 | `client-timeout` | `0` | Per-connection client socket timeout (`0` = none) |
 | `protocol` | `binary` | Wire protocol: `binary` / `compact` / `json` / `header` |
@@ -45,13 +56,28 @@ Per instance, under `spring.thrift.<name>`:
 
 Protocol and transport must match the client; a mismatch corrupts the wire.
 
-## Registering the processor
+## Building the server
 
-`RegisterFunc` receives the live `*Server` and binds the processor it will serve through
-`Server.SetProcessor`. The address, protocol, transport and TLS stay in `Config`, owned by the
-starter. A `RegisterFunc` that binds no processor fails at `Run`; interceptors and policy around
-the processor are the application's concern, and `Server.Processor()` exposes an already-bound
-processor for wrapping.
+`Driver` is the only code seam:
+
+```go
+type Driver interface {
+	CreateServer(ctx context.Context, name string, c Config) (*Server, error)
+}
+```
+
+It is called once per entry with the entry's name and `Config`, and returns the server ready
+to serve. The starter registers the bundled `DefaultDriver` — the validated wire settings,
+no processor bound — unconditionally. An application contributes its own `Driver` bean and
+the entry's `driver` key selects it; because the driver is a bean, it injects whatever the
+processor needs.
+
+The native `TSimpleServer` is built in `Run` from `Config`, so there is nothing to replace
+beyond the processor: a driver binds its own through `Server.SetProcessor`, optionally
+decorating one through `Server.Processor`. A server left on `DefaultDriver` has no processor
+and fails at `Run` — visible, not silent. Never branch on `name` inside a driver —
+`scripts/check-driver-name.sh` rejects it; a server serving a different processor is another
+`Driver` bean.
 
 ## Lifecycle
 
@@ -62,4 +88,4 @@ interrupts the accept loop and waits for in-flight connections with `TSimpleServ
 ## What lives in the application
 
 Processor middleware (logging, recovery, tracing, metrics), the processor itself and governance
-are not built in. Add them in your `RegisterFunc`.
+are not built in. Add them in your `Driver`.

@@ -79,7 +79,7 @@ func testCfg(timeoutMs int) resilience.TimeoutRetrySettings {
 func TestStarter_SourceBeanReachesTheRuntime(t *testing.T) {
 	var resClient *resilience.Manager
 
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		// Declared with the interface return type, which is what makes the bean
 		// visible to the runtime's Source parameter.
 		app.Provide(func() source.Source[resilience.TimeoutRetrySettings] {
@@ -107,7 +107,7 @@ func TestStarter_SourceBeanReachesTheRuntime(t *testing.T) {
 func TestRuntime_IsTheInjectedBean(t *testing.T) {
 	var rt *Runtime
 
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Provide(func() source.Source[resilience.TimeoutRetrySettings] {
 			return pushSource(testCfg(120))
 		})

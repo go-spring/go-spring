@@ -50,7 +50,12 @@ func init() {
 	// (default off — a long-running worker is an opt-in, per the starter
 	// conventions).
 	gs.Module(gs.OnProperty("spring.asynq"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.asynq}", func(name string, c Config) error {
+		// `default-driver` is the one family-level key beside the entries: hidden
+		// from the binder through this Storage view, it reaches the entries as
+		// the `driver` tag's default. `${spring.asynq:=}`: a baseline that sets it
+		// for every app must not fail the apps that have no entry at all.
+		p = flatten.WithoutMapKeys(p, "spring.asynq", []string{"default-driver"})
+		return conf.BindEach(p, "${spring.asynq:=}", func(name string, c Config) error {
 			// The Driver param (index 2) is selected by the entry's ${driver} key:
 			// unset → the single Driver bean (an error when more than one is
 			// registered — then name the one to use); set → that bean name, and

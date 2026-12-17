@@ -141,11 +141,10 @@ import starter-cassandra
 
 gs.Run()
   ├─ 构造 newClient [starter.go:74]：
-  │     username/password 成对校验 → 条目 ${driver} 选中的 Driver bean
-  │     （内置 DefaultDriver 始终注册；留空 = 容器中唯一的 Driver bean，
-  │     仅当它只有一个时成立——应用自己注册后留空 → "found 2 beans" 启动报错；
-  │     `spring.cassandra.<name>.driver = <bean 名>` 按名选定，指定的 bean 不存在
-  │     则启动失败）→
+  │     username/password 成对校验 → 条目解析出的 Driver bean：先看条目 ${driver}，
+  │     再看 spring.cassandra.default-driver，都没有则取容器中唯一的 Driver bean
+  │     （内置 DefaultDriver 始终注册；"唯一"仅当它只有一个时成立——应用自己注册后
+  │     两处都没写 → "found 2 beans" 启动报错；写了不存在的 bean 名则启动失败）→
   │     driver.CreateClient(ctx, name, c, center) 返回 *Client
   │     （session + 身份 + 治理）：NewClient 设 exec = center.ExecutorFor("cassandra", service)，
   │     即 center.FaultClient().WrapClientExecutor(center.ResilienceClient().ExecutorFor("cassandra", service))，
@@ -237,10 +236,14 @@ resilience 执行器（限流/熔断/重试核心）→ gocql。fault 注入器
 **容器 bean**：starter 无条件注册内置的 `DefaultDriver`（`driver.go:56`）——没有可选 bean，
 也不存在回退到它一说。公司/伞包 starter 也可以提供自己的 `Driver` bean
 （`gs.Provide(func() StarterCassandra.Driver{...})`，因为是 bean，可在装配期注入从配置
-文件绑定的配置）；须给它起名（`.Name("scylla")`），并让 `spring.cassandra` 下每个要经它
-构建的条目写 `${driver}=scylla`。`${driver}` 留空表示容器中唯一的 `Driver` bean，因此
-应用的 bean 与内置 bean 并存后留空即歧义报错——容器不会替用户挑一个。模块注册实现，
-配置选用哪个。
+文件绑定的配置）；须给它起名（`.Name("scylla")`），再用配置说明哪些条目经它构建，有
+两个位置：`spring.cassandra.default-driver=scylla` 作用于所有自身 `driver` 留空的条目——
+"我们的 Cassandra client 全走我们的 driver"一行写完，通常放在公司基线配置里——而
+`spring.cassandra.<name>.driver` 只覆盖单个条目（`driver=cassandra.driver` 退回内置实现）。
+两处都留空时取容器中唯一的 `Driver` bean，因此应用的 bean 与内置 bean 并存后留空即歧义
+报错——容器不会替用户挑一个。继承就是 `driver` tag 自己的默认值
+（`${driver:=${spring.cassandra.default-driver:=}}`），由绑定器解析，starter 里没有任何代码做这件事；
+启动日志为每个实例如实打出绑定后的 `driver`。
 
 ---
 
@@ -254,7 +257,8 @@ resilience 执行器（限流/熔断/重试核心）→ gocql。fault 注入器
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|----------|
-| `driver` | string | `""` | 按名指定装配该实例的 Driver bean。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | 拼错 → 启动失败。存在多个 `Driver` bean 而留空 → 启动歧义报错（`found 2 beans for tag "" and type ...`）。 |
+| `driver` | string | `""` | 按名指定装配该实例的 Driver bean。留空则取 `spring.cassandra.default-driver`；它也留空则取容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后两处皆空即歧义报错，须写明用哪个 bean。 | 拼错 → 启动失败。存在多个 `Driver` bean 而两处皆空 → 启动歧义报错（`found 2 beans for tag "" and type ...`）。 |
+| `spring.cassandra.default-driver` | string | `""` | 族级键，与条目并列（实例不能叫 `default-driver`）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写。 | 拼错 → 第一个继承它的条目启动失败。该键下写成 map → 启动报错（`not a simple value`）。 |
 | `service-name` | string | `""` | 走进程内服务发现：构造期解析得到 session 的接触点（跳过 disabled 端点），之后拓扑由 gocql 从 gossip 维护。这是种子解析，不是负载均衡：直连模式的接触点构造期固定，节点更替归 ring；入口地址要变就用 proxy 模式，那里入口在每次拓扑刷新时重新解析。mesh 模式下被忽略（sidecar 拥有发现）。 | 配了 `service-name` 却没配 `discovery`、后端不存在、或解析不到可用端点 → 启动失败。 |
 | `discovery` | string | `""` | 解析 `service-name` 的发现后端 bean 名（由 discovery starter 注册，如 `static`）。`service-name` 存在时必填，无家族级兜底。 | 缺 → 启动失败。 |
 | `scheme` | string | `""` | 按传输 scheme（如 `tls`）收窄发现结果。仅在 `service-name` 设置时生效。 | 无匹配端点 → 解析为空 → 启动失败。 |

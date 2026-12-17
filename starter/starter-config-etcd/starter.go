@@ -30,9 +30,11 @@ import (
 	"sync"
 	"time"
 
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/conf/reader"
+	"go-spring.org/spring/gs"
 	StarterEtcd "go-spring.org/starter-etcd"
 	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
@@ -42,7 +44,9 @@ import (
 var starterTag = log.RegisterAppTag("config", "etcd")
 
 func init() {
-	conf.RegisterProvider("etcd", newEtcdCtrl())
+	ctrl := newEtcdCtrl()
+	conf.RegisterProvider("etcd", ctrl)
+	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configEtcdRefreshReporter")
 }
 
 // etcdClient is the slice of the etcd client this starter consumes. It exists so
@@ -74,6 +78,10 @@ func newEtcdCtrl() *etcdCtrl {
 	}
 }
 
+// Reports implements refresh.Reporter: the source rows recorded by Load and
+// updated by the change watcher.
+func (c *etcdCtrl) Reports() []refresh.Report { return c.watch.tracker.Reports() }
+
 // Close stops every watch goroutine and closes every client.
 func (c *etcdCtrl) Close() {
 	c.watch.Close()
@@ -104,6 +112,9 @@ type configSource struct {
 	dialTimeout time.Duration
 	format      string
 	retryMs     int
+	// display is the redacted source string identifying the row in the
+	// refresh report; set by Load.
+	display string
 }
 
 // redactSource masks the password query parameter of a source string so
@@ -211,12 +222,15 @@ func (c *etcdCtrl) clientFor(ctx context.Context, cs configSource) (etcdClient, 
 // from etcd, parses it according to the declared format, and installs a
 // change watcher that triggers an application property refresh.
 func (c *etcdCtrl) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
+	display := redactSource(source)
 	cs, err := parseSource(source)
 	if err != nil {
+		c.watch.tracker.Record(display, "", err)
 		log.Error(ctx, starterTag, err, "parse etcd source failed",
-			log.String("source", redactSource(source)))
+			log.String("source", display))
 		return nil, err
 	}
+	cs.display = display
 
 	log.Debug(ctx, starterTag, "loading etcd config", func() []log.Field {
 		return []log.Field{
@@ -228,6 +242,7 @@ func (c *etcdCtrl) Load(ctx context.Context, optional bool, source string) (map[
 
 	cli, err := c.clientFor(ctx, cs)
 	if err != nil {
+		c.watch.tracker.Record(display, "", err)
 		log.Error(ctx, starterTag, err, "create etcd client failed",
 			log.String("endpoint", cs.endpoint),
 			log.String("format", cs.format),
@@ -240,6 +255,7 @@ func (c *etcdCtrl) Load(ctx context.Context, optional bool, source string) (map[
 	// skipping it. Registering regardless of the read's outcome keeps the
 	// "missing optional key is still watched" behaviour.
 	m, since, err := loadFromClient(ctx, cli, cs, optional)
+	c.watch.tracker.Record(display, refresh.MapVersion(m), err)
 	c.watch.registerWatch(cli, cs, optional, since)
 	if err != nil {
 		return nil, err

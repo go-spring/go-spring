@@ -26,13 +26,9 @@ import (
 )
 
 func init() {
-	// The starter registers no service: this RegisterFunc registers the
-	// application's, dispatching on the server entry's name.
-	gs.Provide(func() StarterDubbo.RegisterFunc {
-		return func(_ string, s *server.Server) error {
-			return register(s)
-		}
-	})
+	// The starter registers no service: the Driver (driver.go) registers the
+	// application's.
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Driver { return &apiDriver{asm: asm} }).Name("api")
 }
 
 // register owns the application services. server.WithInterface is what makes

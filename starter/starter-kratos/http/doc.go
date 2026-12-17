@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-
+//
 // Package StarterKratosHTTP runs kratos HTTP servers as Go-Spring starter
 // beans, following kratos' own model: one native transport server and one
 // kratos.App per configured entry, and native kratos.Option values for the
@@ -24,7 +24,7 @@
 // Each "${spring.kratos-http.<name>}" entry is one server:
 //
 //	spring.kratos-http.api.addr=127.0.0.1:8000
-//	spring.kratos-http.api.register-func=apiRegister
+//	spring.kratos-http.api.driver=api
 //
 // [Config] carries only the endpoint and identity: the listen address (the one
 // required key), an optional app name, network and per-request timeout. Kratos
@@ -36,40 +36,39 @@
 // families, and an http, grpc or ws entry may share the same instance name, so
 // a bare name would collide across families.
 //
-// # Registering routes
+// # Building the server
 //
-// The starter mounts nothing. The application must provide a [RegisterFunc]
-// bean, called once per entry with that entry's name; a configured entry
-// without one fails at dependency resolution instead of silently serving
-// nothing. The entry's ${register-func} key selects the bean by explicit config
-// (empty = the single RegisterFunc bean in the container):
+// The starter mounts nothing. It registers the bundled [DefaultDriver] —
+// [NewServer] on [Config]: the native transport and the kratos.App carrying
+// the service name — unconditionally, and the application provides a [Driver]
+// bean that builds on it and mounts its routes. The entry's ${driver} key
+// names the bean (empty = the single Driver bean in the container; a
+// family-level spring.kratos-http.default-driver sets it for every entry):
 //
-//	gs.Provide(func(repo *Repo) StarterKratosHTTP.RegisterFunc {
-//		return func(name string, s *StarterKratosHTTP.Server) error {
-//			s.HTTP().HandleFunc("/greet", greet(repo))
-//			return nil
+//	type apiDriver struct{ repo *Repo }
+//
+//	func (d *apiDriver) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+//		s, err := DefaultDriver{}.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
 //		}
-//	})
+//		s.HTTP().Use("/*", recovery.Recovery())
+//		return s, nil
+//	}
 //
-// One bean may serve every entry when its function dispatches on name.
-// Middleware is installed on the native server inside RegisterFunc, e.g.
-// s.HTTP().Use("/*", recovery.Recovery()).
+//	gs.Provide(func(repo *Repo) Driver { return &apiDriver{repo} }).Name("api")
 //
-// # Native app options
-//
-// [OptionsFunc] optionally contributes native kratos.Option values to the
-// kratos.App: registries (kratos.Registrar), metadata, start/stop hooks and
-// the like. When no OptionsFunc bean is registered, no extra options are
-// passed. An error stops construction.
-//
-// Middleware is not an app option in kratos; it belongs on the transport
-// server inside [RegisterFunc].
+// Middleware is installed on the native transport server (HTTP().Use), not
+// as an app option. Native kratos.Option values for the kratos.App —
+// registries (kratos.Registrar), metadata, start/stop hooks — are work inside
+// the driver too: it calls [NewServer] with them, then mounts on the result.
+// A server with different routes is another Driver bean, never a branch on
+// the name a driver is handed — `scripts/check-driver-name.sh` rejects it.
 //
 // # Lifecycle
 //
-// NewServer builds the native transport, the kratos.App and the options, then
-// hands the live server to [RegisterFunc]. An OptionsFunc error or a
-// registration error fails construction. Run starts app.Run after the readiness
+// [NewServer] builds the native transport, the kratos.App and the options; an
+// error from the [Driver] fails construction. Run starts app.Run after the readiness
 // signal; kratos binds the listener there, so a port conflict surfaces at Run.
 // Stop signals Run, which tears the App down with app.Stop.
 //
@@ -79,9 +78,10 @@
 //     kratos log bridge and governance are not installed; the application adds
 //     them, which means owning their policy.
 //   - No TLS key. Kratos expresses TLS as a native transport option; the
-//     starter's config is endpoint and identity only, and OptionsFunc is an
-//     app-level kratos.Option seam, so TLS must be configured by a future
-//     transport-option seam rather than mirrored as a Go-Spring key.
+//     starter's config is endpoint and identity only, so a driver that needs
+//     TLS builds the transport with the native package itself and hands it to
+//     the kratos.App through NewServer's option list, rather than the starter
+//     mirroring it as a Go-Spring key.
 //   - A port conflict is found at Run, not at construction. The address is not
 //     probed before the kratos.App starts.
 package StarterKratosHTTP

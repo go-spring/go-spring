@@ -30,6 +30,7 @@ mid-response. A streaming instance raises the key for itself:
 
 ```properties
 spring.gin.api.addr=127.0.0.1:8034
+spring.gin.api.driver=api
 spring.gin.api.write-timeout=60s
 ```
 
@@ -44,6 +45,7 @@ meant to serve.
 spring.http.server.enabled=false
 
 spring.gin.api.addr=127.0.0.1:8034
+spring.gin.api.driver=api
 spring.gin.api.write-timeout=60s
 ```
 

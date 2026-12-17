@@ -50,7 +50,12 @@ func init() {
 	// registered under the same name — and to attach the file:line of this
 	// registration to the bean for diagnostics.
 	gs.Module(gs.OnProperty("spring.s3"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.s3}", func(name string, c Config) error {
+		// `default-driver` is the one family-level key beside the entries: hidden
+		// from the binder through this Storage view, it reaches the entries as
+		// the `driver` tag's default. `${spring.s3:=}`: a baseline that sets it
+		// for every app must not fail the apps that have no entry at all.
+		p = flatten.WithoutMapKeys(p, "spring.s3", []string{"default-driver"})
+		return conf.BindEach(p, "${spring.s3:=}", func(name string, c Config) error {
 			// The wrapper bean owns the resilience executor, so the ctor builds it from
 			// the injected runtime and Destroy tears it down. The Driver param (index 3)
 			// is selected by the entry's ${driver} key: unset → the single Driver bean

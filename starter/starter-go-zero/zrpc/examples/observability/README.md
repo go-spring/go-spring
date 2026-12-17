@@ -10,7 +10,7 @@ native `conf/greet.yaml`:
 - the trace middleware opens client and server spans, and the file batcher
   writes them as JSON, so no collector is needed.
 
-`OptionsFunc` only prepares the span file's directory and removes the previous
+`Driver` only prepares the span file's directory and removes the previous
 run's file. The agents and the middleware switches are native configuration:
 
 ```yaml

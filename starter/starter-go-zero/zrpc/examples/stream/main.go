@@ -16,7 +16,7 @@
 
 // Command example is the go-zero/zrpc streaming example: one hand-written
 // grpc.ServiceDesc carrying a server-streaming method and a client-streaming
-// method, registered through the application's RegisterFunc; its OptionsFunc
+// method, registered through the application's Driver; its Driver
 // tunes the native server. The client uses grpc.ClientConn.NewStream directly
 // — no generated stubs — and the app self-asserts the ordered replies and the
 // clean end of both streams.
@@ -39,13 +39,8 @@ import (
 )
 
 func init() {
-	// The RegisterFunc registers the hand-written streaming service.
-	gs.Provide(func() StarterGoZeroZRPC.RegisterFunc {
-		return func(_ string, s *grpc.Server) error {
-			s.RegisterService(&numbersServiceDesc, &numbersService{})
-			return nil
-		}
-	})
+	// The Driver registers the hand-written streaming service.
+	gs.Provide(func() StarterGoZeroZRPC.Driver { return apiDriver{} }).Name("api")
 }
 
 func main() {

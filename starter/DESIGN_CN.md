@@ -55,33 +55,48 @@ starter 是**集成模块**:只负责把某一个第三方服务或框架接入 
 
 ### 2.1 Server 类(自持监听端口)
 
-RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络监听器,通过导出
-`gs.Server` bean 接入 Go-Spring 服务生命周期。
+RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络监听器,
+通过导出 `gs.Server` bean 接入 Go-Spring 服务生命周期。
 
-所有 web / RPC 框架 server 使用注册函数接缝(2026-12-12):`gin`、`echo`、`hertz`、`thrift`、
-`grpc-server`、`dubbo`、`kitex`、`go-zero/{rest,zrpc}`、`trpc`、`goframe/{grpc,http,tcp,ws}`、
-`kratos/{grpc,http,ws}` 都是多实例 starter——每个 `spring.<框架>.<name>` 条目一个 `gs.Server` bean,
-唯一下面注明的单实例 RPC 族除外。starter 攥着 server 生命周期(监听、就绪信号、优雅关闭),
-从 `Config` 构造原生 server。应用提供一个 `RegisterFunc` bean(`func(name string, s *Server) error`),
-在 starter 递来的原生对象上挂自己的路由/服务;条目的 `${register-func}` 键指名该实例用哪个 bean,
-空键表示容器里唯一的那个 RegisterFunc bean。没有 RegisterFunc bean 就不建 server:
-`gs.Module(gs.OnProperty("spring.<框架>"), ...)` + `conf.BindEach` + `.Condition(gs.OnBean[RegisterFunc]())`。
-`dubbo`、`echo`、`gin`、`hertz` 是例外(2026-12-13):配置了 server 却没有 RegisterFunc bean 时启动失败而不是跳过,
-因此它们的 server bean 不带 `Condition`,且只以条目名(`<name>`)命名。
+所有 server starter 都走 Driver 接缝(2026-12-16 落地 17 个框架 family;2026-12-17 标准库
+`net/http` server 加入)。规则对所有 family 都一样,下表是唯一的逐族差异:
 
-当框架有必须在**建 server 时**设定的选项(gRPC/kitex/go-zero 的 interceptor、kratos 的 registrar 等 app option)时,
-第二道缝 `OptionsFunc` 负责贡献它们。它按可选注入(`gs.TagArg("?")`):没有 `OptionsFunc` bean 时不传额外 option,
-因此 starter 不注册默认 bean,这里也不需要 `OnMissingBean`。
-两道缝分工清晰:`RegisterFunc` 挂能活在对象上的东西,`OptionsFunc` 贡献只在构造期存在的东西。
+- **唯一接缝。** starter 导出 `DefaultDriver` 并无条件注册为 `<family>.driver`,与 client 族一字不差。
+  应用提供 `Driver` bean——`CreateServer(ctx, name string, c Config) (*Server, error)`——拥有**完整**装配,
+  返回可直接服务的 server。条目的 `${driver}` 键指名 bean(族级 `default-driver` 写一次选中全部),空键表示
+  容器中唯一的 Driver bean,server bean 不带 `Condition`。没有第二道缝:原 `OptionsFunc` 是 driver 里的工作,
+  `RegisterFunc` 已全部删除。
+- **两种形态。** ADD:拿标准装配(表里该族的 ADD 积木),再在活对象上挂路由、中间件、引擎级调优。
+  REPLACE:通过该族的 REPLACE 积木带上自己的原生选项构建 `Server`,并接管标准装配会做的一切,包括生命周期契约
+  (Run 在就绪信号前绑定,Stop 排空)。
+- **`name` 不透明**,对 server driver 与对 client driver 一样(§2.2):路由不同的 server 是另一个由 `${driver}`
+  选中的 Driver bean,绝不是按 name 分支——`scripts/check-driver-name.sh` 同样覆盖 server starter 及其 example。
+- **与 client 族的一处不对称是有意接受的。** server 的 DefaultDriver 里没有应用的东西,解析到它的条目起得来但没有路由
+  ——所有路径都 404。可见,而非静默;它取代 2026-12-13「配置了 server 却没有 RegisterFunc 则启动失败」的规则。
+- **没有内置默认 server。** `spring/gs` 不注册任何 server(原 `SimpleHttpServer` / `HttpServeMux` / `gs.Web(false)`
+  已删):没有 server 条目的进程不开端口。多协议框架的子包只共用一个模块,其余各自独立——每个协议一个扁平键族,
+  各自声明组件、Config、Driver。
 
-`Driver` 接口专门留给**出向** client(§2.2):可插拔、可替换的后端实现,由容器持有并按名字选。
-入向保留函数缝,出向保留 Driver。
+| Family | 键 | 实例 | server bean | 标准装配(ADD) | REPLACE 积木 |
+| --- | --- | --- | --- | --- | --- |
+| `echo`、`gin` | `spring.<family>.<name>` | 逐条目 | `<name>` | `DefaultDriver.CreateServer` → `Server.Echo()` / `.Engine()` | `NewServer(name, engine, *http.Server, tlsConf)` |
+| `hertz` | `spring.hertz.<name>` | 逐条目 | `<name>` | `DefaultDriver.CreateServer` → `Server.Hertz()` | `NewServer(name, addr, *server.Hertz)` |
+| `http-server` | `spring.http.<name>` | 逐条目 | `<name>` | `DefaultDriver.CreateServer` → `Server.ServeMux()`,中间件走 `Server.SetHandler` | `NewServer(name, mux, *http.Server, tlsConf)` |
+| `thrift` | `spring.thrift.<name>` | 逐条目 | `thrift.<name>` | `DefaultDriver.CreateServer` → `Server.SetProcessor` | 无:`TSimpleServer` 在 Run 里按 Config 构建 |
+| `grpc-server` | `spring.grpc.<name>` | 逐条目 | `grpc.<name>` | `DefaultDriver.CreateServer` → `Server.GRPC()` | `NewServer(name, addr, *grpc.Server)`;选项来自 `Config.ServerOptions()` |
+| `dubbo` | `spring.dubbo.server.<name>`(instance:`spring.dubbo.global`) | 逐条目,一个进程级 instance | `<name>` | 注入 `*Assembly` bean → `Assembly.NewServer(name, c)` → `Server.Native()` | 同一个 `Assembly.NewServer(name, c, opts...)`——私有 instance bundle 之上的单方法类型;绝不写 `DefaultDriver{}`(它的 Assembly 为 nil) |
+| `goframe-{http,tcp,ws}` | `spring.goframe-<proto>.<name>` | 逐条目 | `<family>.<name>` | `DefaultDriver.CreateServer` → `Server.HTTP()` / `.TCP()` / `.WS()` | 无:原生对象只由 `Config` 配置 |
+| `goframe-grpc` | `spring.goframe-grpc.<name>` | 逐条目 | `goframe-grpc.<name>` | `DefaultDriver.CreateServer` → `Server.GRPC()` | `NewServer(name, c, grpc.ServerOption...)`;基础选项来自 `Config.GrpcServerConfig()` |
+| `kratos-{http,grpc,ws}` | `spring.kratos-<proto>.<name>` | 逐条目 | `kratos-<proto>.<name>` | `DefaultDriver.CreateServer` → `Server.HTTP()` / `.GRPC()` / `.WS()` | `NewServer(name, c, kratos.Option...)`——registrar、metadata、启停 hook |
+| `kitex` | `spring.kitex` | 每进程一个 | `kitex` | `DefaultDriver.CreateServer` → `Server.Server()` | `NewServer(c, server.Option...)`;基础选项来自 `Config.ServerOptions()` |
+| `go-zero/rest` | `spring.go-zero-rest` | 每进程一个 | `go-zero-rest` | `DefaultDriver{Shared}.CreateServer` → `Server.REST()`、`Server.Name()` | `NewServer(c, shared *service.ServiceConf, rest.RunOption...)` |
+| `go-zero/zrpc` | `spring.go-zero-zrpc` | 每进程一个 | `go-zero-zrpc` | `DefaultDriver{Shared}.CreateServer`——什么都不注册 | `NewServer(c, shared, register RegisterFunc, grpc.ServerOption...)`:`*grpc.Server` 在 Start 才存在,服务经回调注册 |
+| `trpc` | `spring.trpc` | 每进程一个 | `trpc` | `DefaultDriver.CreateServer` → 内嵌的 `*server.Server` | `NewServer(c, server.Option...)`,基于原生 `trpc_go.yaml` |
 
-多协议框架的子包只共用一个模块,其余各自独立:每个协议一个扁平键族(`spring.go-zero-rest.<name>`、
-`spring.go-zero-zrpc.<name>`、`spring.goframe-{grpc,http,tcp,ws}.<name>`、`spring.kratos-{grpc,http,ws}.<name>`),
-各自声明组件、Config、RegisterFunc。单实例 RPC 族(`kitex`、`trpc`、`go-zero/{rest,zrpc}`)按「RPC 单实例契约」保留各自的扁平单实例前缀,
-直接用 `gs.Provide(NewServer, ...).Condition(gs.OnProperty(...))` 注册——不再套 `gs.Module`,
-也不需要 `${register-func}` 选 bean 键(进程里只有一个 server,直接按类型注入唯一的 `RegisterFunc`)。
+单实例族(`kitex`、`trpc`、`go-zero/{rest,zrpc}`)保留扁平前缀:`gs.Module(gs.OnProperty("spring.<框架>"))`
+绑定扁平 `Config`,再以 `gs.TagArg(c.Driver)` 提供 server,所以 `${driver}` 键是族级的。`trpc` 额外以
+`spring.trpc.driver` 作 server 的门槛——指名 driver 就是"这个进程要服务",只调不服务的进程改为交付 `SetupFunc`
+(两者绝不同时生效)。
 
 **职责分工与后端共用边界(2026-12-14)。** Go-Spring 负责进程生命周期(启动/就绪/优雅停机)、
 DI 装配与业务配置树(`${spring.*}`);各封装的 RPC 框架用自己的原生配置文件(`dubbogo.yaml`、
@@ -95,19 +110,18 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
 绝不在 starter 里把 Go-Spring 治理规则翻译成各框架原生规则(跨体系统一管控优先交平台层适配,
 或在应用/公司基线侧挂薄拦截器接入 `governance.Runtime`,对 GS 侵入最低)。
 
-- **端口必须由用户显式配置，不设默认值。** addr 字段 tag 写作 `value:"${addr}"` 并使用 `expr:"$ != ''"`，条目不写 addr 就在配置绑定期报错。module 按族存在性激活（`gs.OnProperty("spring.<框架>")`），每个 server bean 再由 `.Condition(gs.OnBean[RegisterFunc]())` 收口。pprof server 除外，使用统一默认端口 `:6060`。
+- **端口必须由用户显式配置，不设默认值。** addr 字段 tag 写作 `value:"${addr}"` 并使用 `expr:"$ != ''"`，条目不写 addr 就在配置绑定期报错。module 按族存在性激活（`gs.OnProperty("spring.<框架>")`），server bean 唯一的门槛就是条目存在。pprof server 除外，使用统一默认端口 `:6060`。
   同一进程内的两个 server starter 不得共用端口，由应用分配互不冲突的地址。Contributor 类（§2.3）刻意**不**开端口 —— 它们挂载到应用已运行的 server 上。
 - **提前监听,就绪信号后再 serve。** `Run(ctx, sig)` 先立即绑定监听器,让端口冲突在
   启动期就暴露,再阻塞在 `<-sig.TriggerAndWait()` 之后才 `Serve`。这样保证端口在
   Go-Spring 报告就绪前已绑定,但所有 bean 装配完成前不对外提供流量。
 - **`Stop()` 优雅关闭。** HTTP server 调 `Shutdown`;RPC server 调 `GracefulStop`。
-- **应用持有路由,starter 持有 server。** 应用提供一个注册函数 bean
-  (`RouterRegister`、`ServiceRegister`、`HandlerRegister`……);starter 负责创建并
-  配置引擎与传输层。注册函数就是接缝。
-- **RegisterFunc bean 就是开关。** server bean 注册在 `gs.Module(gs.OnProperty("spring.<框架>"))` +
-  `conf.BindEach` 下运行,并由 `.Condition(gs.OnBean[RegisterFunc]())` 收口:没有 RegisterFunc bean 就没有 server。
-  `dubbo`、`echo`、`gin`、`hertz` 是例外(2026-12-13):配置了 server 却没有 RegisterFunc bean 时启动失败。
-  端口配置不再需要单独的开关;条目的 addr 仍用 `expr:"$ != ''"` 在绑定期报错。
+- **应用持有路由,starter 持有标准装配。** 应用提供一个 `Driver` bean,在 starter 的
+  `DefaultDriver` 之上构建并挂自己的路由与中间件;starter 贡献监听、超时、TLS 与生命周期。
+  Driver 就是接缝,而且是唯一的——构造期选项是 driver 里的工作。
+- **配置了条目就是 server。** 没有「bean 存在性」门槛:module 按族存在性激活
+  (`gs.OnProperty("spring.<框架>")`),每个绑定到的条目都产出一个 `gs.Server` bean。没指名 driver 的
+  条目解析到内建 `DefaultDriver`,不服务任何路由(可见,见上);条目的 addr 仍用 `expr:"$ != ''"` 在绑定期报错。
 - **非监听型的长驻单元仍然是 `gs.Server`。** 消息消费者、回调 server、轮询器只要与进程同寿，就注册为
   `gs.Server`，让它的 `Stop` 在关闭时执行——绝不用 `gs.Runner`（其 `Run` 必须快速返回）。当被封装的
   库自身的 `Run` 会安装信号处理器时，改用它的 `Start` 并在 ctx 上等待，这样它就不会和 Go-Spring
@@ -131,9 +145,10 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
     `servers`/`address` 必填仍是进入条件。
 - **两类探测、两个每实例开关。** 字段 `Ping`(`value:"${ping:=false}"`,构造期启动连通性探测,默认关,
   免得未就绪的后端拖住启动)、字段 `Health`(`value:"${health:=true}"`,`health.Indicator` 就绪探测,
-  默认开)。两者均为破坏性键改名(无 relaxed binding,旧键静默失效)。排除项:`starter-mqtt` 两个开关都不加——
-  构造器会等待首次连接(`connect-timeout` 限界),没有可选的探测开关,也不注册 health;`asynq`/`outbox-gorm` 只加 health;
-  `spring.<x>.server.health.enabled` 是 server 自服务的 liveness 路由,不动。形状例外:`starter-gorm`
+  默认开)。默认禁 `ping` 是强弱依赖规范的落点:强依赖由使用者在实例上显式开 `ping=true`,让配置错误在
+  启动期暴露;弱依赖保持默认关,不让未就绪的后端阻塞启动,运行期健康交给默认开启的 `Health` 探针。
+  两者均为破坏性键改名(无 relaxed binding,旧键静默失效)。排除项:`asynq`/`xxljob` 只加 health,
+  没有启动期 `ping`;`spring.<x>.server.health.enabled` 是 server 自服务的 liveness 路由,不动。形状例外:`starter-gorm`
   把 `Ping`/`Health` 放进 `PoolSettings`、各方言 `Config` 匿名嵌入;`starter-gateway` 用属性条件。
 
 ### 2.2 Client 类(driver 模式 + 多实例)
@@ -196,11 +211,27 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   - **两种形状都要求每个条目完整配置。** 没有家族级 `default` 桶,也没有 `instances`
     层:跨实例共享的值是配置中心的职责(同一份文档到处 import),不是绑定规则。它也以
     另一种方式消除了保留词问题:家族这一层只有用户自选的实例名,任何名字都合法。
+    唯一的窄例外,从 `starter-cassandra` 开始,现已覆盖所有带 Driver 的 client 家族(2026-12-16):家族可以在条目旁声明
+    **族级选择键** —— 目前只有 `default-driver`。starter 把 `flatten.WithoutMapKeys(p, prefix, keys)`
+    视图交给 `BindEach`,binder 枚举时看不到它;该键通过 `driver` tag 的默认值引用到达条目,
+    starter 里没有一行代码为它服务;绑 `${spring.<family>:=}`,让给所有 app 都带上该键的基线不会
+    让没有条目的 app 启动失败。多 backend 共享的能力前缀家族(`spring.messaging.publisher`、`spring.redis`)
+    **不**把键放进共享表 —— 一个 backend 的 starter 不可能知道别的 backend 的键并把它藏掉 ——
+    而是放在实现自己的前缀下、彼此隔离:`${spring.kafka.producer.default-driver}`、
+    `${spring.kafka.consumer.default-driver}`、`${spring.redigo.default-driver}`。那里不占任何名字,
+    也不需要视图:仅靠 tag 引用即成。选择键不是共享的*值*(那仍然是配置中心的事);它回答
+    的是"没写 `driver` 的条目用哪个实现",共享文档回答不了这个问题,因为它不知道某个 app
+    有哪些条目。代价是每个键占一个保留名;换来的是公司能在基线配置里一行写完"我们的
+    client 全走我们的 driver",不用逐条目写。不要把它长成一个桶:再加一个族级键需要同样
+    分量的理由。
   - **`driver` key 是 bean 名,不是实现选择器。** 它按名选中一个 `Driver` bean,作为普通
     Config 字段绑定(`${driver:=}`——必填、默认空串,已没有 `?` 形式)。starter 无条件注册内置的
     `DefaultDriver` bean。留空 = 容器中唯一的 `Driver` bean,这只在内置默认是唯一一个时成立;
-    有多个时留空是歧义报错并列出候选 —— starter 不替用户挑。所以应用自己贡献 `Driver` 时,
-    给 bean 起名并把 `driver` 指向它。它不决定哪个 starter 认领该条目。
+    有多个时留空是歧义报错并列出候选 —— starter 不替用户挑。留空规则之前,留空先回退到
+    族级 `default-driver`(上一条),优先级为条目 `driver` > `default-driver` > 唯一 bean 规则;
+    这个优先级就写在 entry tag 自己的默认值里(`${driver:=${spring.<family>.default-driver:=}}`,
+    内层 `:=` 让族级键保持可选),由绑定器解析,starter 里没有任何选择代码。所以应用自己贡献 `Driver` 时,
+    给 bean 起名,并在条目上写 `driver`(或写一次 `default-driver`)。它不决定哪个 starter 认领该条目。
   - **bean 名带实现限定词 —— 当返回类型是可替换接缝时。** 判据是「**这个类型将来会
     不会有多种实现**」，与现在有几种实现无关。
 
@@ -241,6 +272,15 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   `driver=corp` 选中,无需 fork starter。没有任何东西被覆盖:此后 `driver` 留空的条目是歧义报错,而不是内置默认。没有包级注册表:点名一个不存在的 bean
   在启动期失败。这也是注入服务发现的接缝(由 driver 构建 dialer)。可选能力放到
   **独立**接口上(如集群 driver 的 `ClusterDriver`),让已有的自定义 driver 保持可编译。
+- **Driver 收到的 name 是不透明的。** 每个 `Driver` 构造函数都以参数形式收 `name string` ——
+  配置条目的 map key(`spring.redis.<name>`)—— 绝不做成 `Config.Name` 字段(Config 只做条目
+  属性的纯投影)。driver 可以拿它写日志、拼错误、做 label,可以原样传给自己构建的组件
+  (`gopool.NewPool(name, …)`、`NewCacheWithObserver(client, name, …)`);但**不得按它分叉** ——
+  不写 `name == …`、不 `switch name`、不拿它去索引另一棵配置树。实例之间的差异只有两个出口:
+  同一实现内的差异走 `Config`,换实现走条目的 `${driver}` key。按 name 分叉是第三个出口,
+  等于把配置硬编码进 driver,条目一改名就静默失配;拿 name 回读 `spring.x.<name>.*` 则让
+  driver 成了 `conf.BindEach` 已绑定内容的第二 owner。这条契约写在每个 `Driver` 接口上,
+  由 `scripts/check-driver-name.sh` 守住(2026-12-16)。
 - **Driver 只返回具体类型,不返回接口。** 签名固定,自定义 driver 返回的也是同一个具体类型 ——
   在 `DefaultDriver` 的结果上改自己需要的再返回。用户可能改的东西一律是**公开字段**;只有公开
   字段有实际隐患(字段之间有需要联动的不变量、或存在并发读写)时才加 setter,不为"将来可能要校验"
@@ -282,8 +322,9 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   缓存调用频率高,而且它调的不是进程外的任何东西。它的 span 仍然骑着 span 属性载体,所以上层贡献
   的属性两边都不用配合就能落上去。这是下一条"唯一发射端"规则的唯一例外;
   `scripts/check-observability.sh` 为它单开一节,既不会在每一族的检查里失败,也不会悄悄飘回链上。
-- **启动期连接校验。** 客户端库允许时,构造函数做一次有超时上界的探测(如 Redis
-  `PING` 用 `DialTimeout`),让配置错误在启动期暴露而非首个请求时。
+- **启动期连接校验可选(`ping`)。** 客户端库允许时,单次探测有超时上界(如 Redis
+  `PING` 用 `DialTimeout`);是否在构造期执行由每实例 `ping=true` 显式开启,默认关,
+  未就绪的后端不阻塞启动。
 - **每个实例都有 `Destroy`。** 每个 bean 注册析构函数,`Close()` 连接并停掉其背后的
   后台 goroutine 或服务发现 watch。缺失 destroy 曾是已知缺口,现在是硬性要求。
 - **一个关注点一个文件 —— 标准的 client starter 骨架。** client starter 把横切关注点
@@ -390,8 +431,9 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   `gs.TagArg(c.Driver)`。starter 无条件注册内置的 `DefaultDriver` bean,所以空值表示容器中
   唯一的 `Driver` bean —— 仅当只有内置默认时成立。应用再贡献一个 `Driver` bean 后,留空即
   歧义报错并列出候选:容器绝不替用户挑,所以该应用要给自己的 bean 起名
-  (`gs.Provide(...).Name("corp")`),并在每个经它装配的实例上写 `driver=corp`。配了 bean 名
-  但找不到则启动失败。一句话:模块注册自己的实现,配置选用哪一个。
+  (`gs.Provide(...).Name("corp")`),再用配置选用它 —— 写一次 `spring.<组件>.default-driver=corp`
+  (§2.2),或只在经它装配的实例上写 `driver=corp`。配了 bean 名但找不到则启动失败。
+  一句话:模块注册自己的实现,配置选用哪一个。
 - **需要治理的 client 注入**必填**的 `*governance.Runtime`。** import `go-spring.org/cloud/governance`
   (或 blank-import 任一 governance 源 starter),按类型注入**必填**的 `*governance.Runtime`(不写 `"?"` /
   `IndexArg`),再由 `rt.ResilienceClient()` / `FaultClient()` / `FaultServer()` / `Loadbalance()` / `Discovery()` 展开。关治理是
@@ -404,7 +446,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   (如 `"mongo:" + name`)。通用规则:凡 `.As[共享接口]()` 的 bean,其 Name 必须跨 starter 唯一,
   最轻做法是模块前缀。
 - **dubbo 不再有配置模型(2026-12-08)。** `starter-dubbo` 是纯 server 库:`Config{addr, name, protocol}`;注册中心、consumer 引用等全部是应用传给 `NewServer` 或自己 client 的 dubbo-go 原生 option。原先的 `*Instance` 配置树、`RegisterService` / `RegisterReference` helper 与 consumer 封装均已删除。
-- **dubbo 恢复配置模型(2026-12-13),取代上一条。** `starter-dubbo` 重新持有一个进程级 instance:`spring.dubbo.global.config-file` 指向原生 `dubbogo.yaml`,其 `dubbo:` 块直接反序列化进 dubbo-go 的 `InstanceOptions`——文件是应用身份与 RPC 级配置的唯一持有者;每个 `spring.dubbo.server.<name>` 条目(`addr`、`protocol` 必填)贡献一个以条目命名的 `gs.Server` bean。`RegisterFunc` bean 由 `register-func` 选择,配置了 server 就必需,负责在原生 server 上注册服务;starter 同时提供进程级 `*client.Client` 供 typed reference 使用。没有 `driver` 键,也没有 per-server 原生 option 钩子。
+- **dubbo 恢复配置模型(2026-12-13),取代上一条。** `starter-dubbo` 重新持有一个进程级 instance:`spring.dubbo.global.config-file` 指向原生 `dubbogo.yaml`,其 `dubbo:` 块直接反序列化进 dubbo-go 的 `InstanceOptions`——文件是应用身份与 RPC 级配置的唯一持有者;每个 `spring.dubbo.server.<name>` 条目(`addr`、`protocol` 必填)贡献一个以条目命名的 `gs.Server` bean。`Driver` bean(2026-12-16,见 §2.1)由条目的 `driver` 键或族级 `spring.dubbo.server.default-driver` 选中,通过导出的 `*Assembly`(私有 instance bundle 之后的单方法类型)构建 server,并在 `Server.Native()` 上注册服务;starter 同时提供进程级 `*client.Client` 供 typed reference 使用。标准之外的原生 `server.Option` 走 `Assembly.NewServer`。
 - **不开监听器。** WebSocket starter 贡献一个 `*websocket.Upgrader` /
   `*websocket.AcceptOptions`;应用在已有的 HTTP server 上升级连接。这正是 WebSocket
   独立于 server 形态的原因。
@@ -485,7 +527,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   一个 `i18n.MessageSource` 词表、一个注册的 driver、一个 log ctx 钩子 —— 都经该能力既有的
   公开缝 (ARCHITECTURE §5:内置实现走同样的缝)。若某聚合默认必须走私有路径才生效,错的是缝,不是默认。
 - **默认一律让步。** 公司默认用 `gs.Provide` + `gs.OnMissingBean` / 配置门控提供,app 自带身份 /
-  词表 / driver 时优先;聚合 starter 不裁决(driver 属于配置选用那一类:公司 bean 要具名,由条目的 `driver` 键决定)。
+  词表 / driver 时优先;聚合 starter 不裁决(driver 属于配置选用那一类:公司 bean 要具名,由配置决定 —— 公司基线里一句 `spring.<family>.default-driver=corp` 一次性作用于全部条目,条目自己的 `driver` 可覆盖;没有 `default-driver` 的家族逐条目写)。
 - **独有前缀、按配置装配。** 绑在自己的 `${spring.<name>}` 前缀下(如 `spring.luohua`);
   用 `gs.OnProperty` 前缀武装,能力开关在内。导入即 inert,配置才生效。
 - **主体是一组 `gs.Module` + `Register*`。** 每个能力一个 `gs.Module`(绑配置 → 给默认 / 覆盖)

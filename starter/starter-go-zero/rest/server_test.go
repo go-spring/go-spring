@@ -18,6 +18,7 @@ package StarterGoZeroREST
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -72,26 +73,22 @@ func waitListen(t *testing.T, addr string) {
 	}
 }
 
-// TestServerRunStop drives the lifecycle on a real ephemeral port: a real HTTP
-// client hits the route mounted by the RegisterFunc, then Stop makes Run
-// return nil and the port is released. The RegisterFunc is handed the effective
-// native service name.
+// TestServerRunStop drives the lifecycle on a real ephemeral port: the
+// standard assembly, a route mounted the way a Driver mounts one, a real HTTP
+// client hitting it, then Stop making Run return nil and the port being
+// released. The server carries the effective native service name.
 func TestServerRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	var gotName atomic.Value
-	svr, err := NewServer(Config{Addr: addr, Name: "test"}, nil, noOptions, func(name string, s *rest.Server) error {
-		gotName.Store(name)
-		s.AddRoute(rest.Route{
-			Method: http.MethodGet,
-			Path:   "/greet",
-			Handler: func(w http.ResponseWriter, r *http.Request) {
-				_, _ = w.Write([]byte("Hi, " + r.URL.Query().Get("name")))
-			},
-		})
-		return nil
-	})
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "go-zero-rest", Config{Addr: addr, Name: "test"})
 	assert.That(t, err).Nil()
-	assert.String(t, gotName.Load().(string)).Equal("test")
+	assert.String(t, svr.Name()).Equal("test")
+	svr.REST().AddRoute(rest.Route{
+		Method: http.MethodGet,
+		Path:   "/greet",
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write([]byte("Hi, " + r.URL.Query().Get("name")))
+		},
+	})
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -126,58 +123,121 @@ func TestServerRunStop(t *testing.T) {
 	assert.That(t, err).NotNil()
 }
 
-// TestOptionsFuncError: an error from the OptionsFunc fails the construction.
-func TestOptionsFuncError(t *testing.T) {
-	_, err := NewServer(Config{Addr: freeAddr(t)}, nil, func(Config) ([]rest.RunOption, error) {
-		return nil, errors.New("boom")
-	}, func(string, *rest.Server) error { return nil })
-	assert.Error(t, err).Matches("go-zero rest: build server options")
+// TestNewServerBadAddr: a bad address fails at construction.
+func TestNewServerBadAddr(t *testing.T) {
+	_, err := NewServer(Config{Addr: "no-port"}, nil)
+	assert.Error(t, err).Matches("parse addr")
 }
 
-// TestRegisterFuncError: an error from the RegisterFunc fails the construction.
-func TestRegisterFuncError(t *testing.T) {
-	_, err := NewServer(Config{Addr: freeAddr(t)}, nil, noOptions, func(string, *rest.Server) error {
-		return errors.New("boom")
+// TestNewServerDispatch: the gs entry hands the injected Driver the Config and
+// returns the Driver's server; a nil return and a Driver error are
+// construction errors.
+func TestNewServerDispatch(t *testing.T) {
+	var gotAddr string
+	d := driverFunc(func(_ context.Context, name string, c Config) (*Server, error) {
+		gotAddr = c.Addr
+		return &Server{}, nil
 	})
-	assert.Error(t, err).Matches("failed to register routes on the go-zero rest server")
+	s, err := newServer(&gs.ContextProvider{Context: context.Background()}, Config{Addr: ":8000"}, d)
+	assert.That(t, err).Nil()
+	assert.That(t, s).NotNil()
+	assert.String(t, gotAddr).Equal(":8000")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, Config{}, driverFunc(func(context.Context, string, Config) (*Server, error) {
+		return nil, nil
+	}))
+	assert.Error(t, err).Matches("nil server")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, Config{}, driverFunc(func(context.Context, string, Config) (*Server, error) {
+		return nil, errors.New("boom")
+	}))
+	assert.Error(t, err).Matches("boom")
 }
 
-// TestNoRegisterFuncFails: a configured server without a RegisterFunc fails at
-// dependency resolution instead of silently serving nothing.
-func TestNoRegisterFuncFails(t *testing.T) {
+// driverFunc adapts a function to the Driver interface for tests.
+type driverFunc func(ctx context.Context, name string, c Config) (*Server, error)
+
+func (f driverFunc) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+	return f(ctx, name, c)
+}
+
+// TestNoConfigNoBeans: a process with no go-zero-rest configuration gets no
+// server bean, so nothing is bound and nothing fails.
+func TestNoConfigNoBeans(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {}).Validate()
+	assert.That(t, err).Nil()
+}
+
+// TestServerBeanDefaultDriver: with no Driver bean of its own the application
+// gets the bundled DefaultDriver — the entry wires, and the server that comes
+// up mounts no route.
+func TestServerBeanDefaultDriver(t *testing.T) {
 	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.go-zero-rest.addr", "127.0.0.1:0")
 	}).Validate()
-	assert.Error(t, err).Matches("RegisterFunc")
+	assert.That(t, err).Nil()
 }
 
-// TestServerAssembledFromBeans: with a RegisterFunc the server bean exists, the
-// RegisterFunc is handed the effective name and the application's OptionsFunc
-// replaces the starter's no-op default.
-func TestServerAssembledFromBeans(t *testing.T) {
+// TestServerBeanAmbiguousDriver: once the application contributes its own
+// Driver, an empty ${driver} is an ambiguity error naming the candidates.
+func TestServerBeanAmbiguousDriver(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.go-zero-rest.addr", "127.0.0.1:0")
+		app.Provide(func() Driver { return customDriver{} }).Name("api")
+	}).Validate()
+	assert.Error(t, err).Matches("go-zero-rest.driver")
+}
+
+// TestServerBeanNamedDriver: spring.go-zero-rest.driver names the bean the
+// server is built through, and naming a bean that does not exist fails loud.
+func TestServerBeanNamedDriver(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.go-zero-rest.addr", "127.0.0.1:0")
+		app.Property("spring.go-zero-rest.driver", "api")
+		app.Provide(func() Driver { return customDriver{} }).Name("api")
+	}).Validate()
+	assert.That(t, err).Nil()
+
+	err = gs.Configure(func(app gs.App) {
+		app.Property("spring.go-zero-rest.addr", "127.0.0.1:0")
+		app.Property("spring.go-zero-rest.driver", "missing")
+		app.Provide(func() Driver { return customDriver{} }).Name("api")
+	}).Validate()
+	assert.Error(t, err).Matches("missing")
+}
+
+type customDriver struct{}
+
+func (customDriver) CreateServer(ctx context.Context, _ string, c Config) (*Server, error) {
+	return DefaultDriver{}.CreateServer(ctx, "", c)
+}
+
+// TestServerAssembledFromDriverBean: the application's Driver bean — here one
+// that supplies a native run option — is what the server is built through;
+// the server carries the effective name.
+func TestServerAssembledFromDriverBean(t *testing.T) {
 	addr := freeAddr(t)
 	var registered, configured atomic.Bool
-	var gotName atomic.Value
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.go-zero-rest.addr", addr)
 		app.Property("spring.go-zero-rest.name", "test")
-		app.Provide(func() OptionsFunc {
-			return func(Config) ([]rest.RunOption, error) {
+		app.Property("spring.go-zero-rest.driver", "api")
+		app.Provide(func() Driver {
+			return driverFunc(func(_ context.Context, _ string, c Config) (*Server, error) {
 				configured.Store(true)
-				return []rest.RunOption{
-					rest.WithNotFoundHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-						http.Error(w, "not found", http.StatusNotFound)
-					})),
-				}, nil
-			}
-		})
-		app.Provide(func() RegisterFunc {
-			return func(name string, _ *rest.Server) error {
-				gotName.Store(name)
+				s, err := NewServer(c, nil, rest.WithNotFoundHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					http.Error(w, "not found", http.StatusNotFound)
+				})))
+				if err != nil {
+					return nil, err
+				}
+				if s.Name() != "test" {
+					return nil, fmt.Errorf("name %q", s.Name())
+				}
 				registered.Store(true)
-				return nil
-			}
-		})
+				return s, nil
+			})
+		}).Name("api")
 	}).RunTest(t, func(s *struct {
 		Servers []gs.Server `autowire:"?"`
 	}) {
@@ -188,41 +248,10 @@ func TestServerAssembledFromBeans(t *testing.T) {
 			}
 		}
 		if got == nil {
-			t.Fatal("go-zero rest server must exist when a RegisterFunc is provided")
+			t.Fatal("go-zero rest server must exist when a Driver is provided")
 		}
 		waitListen(t, addr)
 		assert.That(t, registered.Load()).True()
 		assert.That(t, configured.Load()).True()
-		assert.String(t, gotName.Load().(string)).Equal("test")
-	})
-}
-
-// TestDefaultOptionsFunc: with only a RegisterFunc, the starter's no-op
-// OptionsFunc bean lets the server assemble.
-func TestDefaultOptionsFunc(t *testing.T) {
-	addr := freeAddr(t)
-	var registered atomic.Bool
-	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.go-zero-rest.addr", addr)
-		app.Provide(func() RegisterFunc {
-			return func(string, *rest.Server) error {
-				registered.Store(true)
-				return nil
-			}
-		})
-	}).RunTest(t, func(s *struct {
-		Servers []gs.Server `autowire:"?"`
-	}) {
-		var got *Server
-		for _, sv := range s.Servers {
-			if v, ok := sv.(*Server); ok {
-				got = v
-			}
-		}
-		if got == nil {
-			t.Fatal("go-zero rest server must exist with the default OptionsFunc")
-		}
-		waitListen(t, addr)
-		assert.That(t, registered.Load()).True()
 	})
 }

@@ -13,8 +13,8 @@ Request validation before business code. JSON decode failures, missing fields an
 spring.http.server.enabled=false
 
 spring.kratos-http.api.addr=127.0.0.1:18221
+spring.kratos-http.api.driver=api
 spring.kratos-http.api.name=kratos-http-validation
-spring.kratos-http.api.register-func=apiRegister
 ```
 
 ## Manual testing

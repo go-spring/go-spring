@@ -60,12 +60,7 @@ const (
 )
 
 func init() {
-	gs.Provide(func() StarterHertz.RegisterFunc {
-		return func(_ string, s *StarterHertz.Server) error {
-			s.Hertz().GET(greetRoute, instrument(greetRoute, greet))
-			return nil
-		}
-	})
+	gs.Provide(func() StarterHertz.Driver { return apiDriver{} }).Name("api")
 }
 
 // instrument wraps a hertz handler with a server span and a request duration

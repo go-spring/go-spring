@@ -15,7 +15,7 @@
  */
 
 // Command example is starter-echo's middleware example: one instance whose
-// RegisterFunc mounts a middleware chain the application wrote itself —
+// Driver mounts a middleware chain the application wrote itself —
 // recovery, request ID, access log and CORS. The starter ships none of them,
 // recovery included. The app self-asserts each behavior and exits non-zero on
 // failure.
@@ -49,41 +49,7 @@ const requestIDHeader = "X-Request-ID"
 var accessCount atomic.Int64
 
 func init() {
-	gs.Provide(func() StarterEcho.RegisterFunc {
-		return func(name string, s *StarterEcho.Server) error {
-			e := s.Echo()
-
-			// Recovery: echo does not recover a panicking handler — net/http
-			// recovers it per connection and closes it — so the application
-			// supplies the recovering middleware. It turns the panic into an
-			// error and hands it straight to HTTPErrorHandler, which owns the
-			// shape of the answer: every plain error becomes one JSON body, and
-			// an echo.HTTPError keeps the status its handler chose. Answering
-			// here rather than returning the error keeps the answer inside the
-			// middleware chain, so the access log sees the real status.
-			e.HTTPErrorHandler = jsonErrorHandler
-
-			// Middleware run in the order they are added: the request ID is
-			// assigned first so the access log can name the request, and the
-			// access log wraps recovery so a request that ends in a panic is
-			// still logged, with its final status.
-			e.Use(requestID, accessLog, recovery)
-
-			api := e.Group("/api", cors())
-			api.OPTIONS("/greet", noContent)
-			api.OPTIONS("/panic", noContent)
-			api.GET("/greet", func(c echo.Context) error {
-				return c.JSON(http.StatusOK, map[string]string{
-					"message":    "Hi, " + c.QueryParam("name"),
-					"request_id": c.Request().Header.Get(requestIDHeader),
-				})
-			})
-			api.GET("/panic", func(c echo.Context) error {
-				panic("a handler that gives up")
-			})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterEcho.Driver { return apiDriver{} }).Name("api")
 }
 
 // jsonErrorHandler is the application's recovery surface: a panic recovered by

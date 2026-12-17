@@ -54,7 +54,12 @@ func init() {
 	// We use gs.Module instead of gs.Group so that the pool's bean name is
 	// available to pass to the Driver, and to attach Caller(1).
 	gs.Module(gs.OnProperty("spring.ants"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.ants}", func(name string, c Config) error {
+		// `default-driver` is the one family-level key beside the entries: hidden
+		// from the binder through this Storage view, it reaches the entries as
+		// the `driver` tag's default. `${spring.ants:=}`: a baseline that sets it
+		// for every app must not fail the apps that have no entry at all.
+		p = flatten.WithoutMapKeys(p, "spring.ants", []string{"default-driver"})
+		return conf.BindEach(p, "${spring.ants:=}", func(name string, c Config) error {
 			// Index 1 selects the Driver bean by ${driver}: unset → the single
 			// Driver bean (an error when more than one is registered — then
 			// name the one to use); set → that bean name, and naming a bean

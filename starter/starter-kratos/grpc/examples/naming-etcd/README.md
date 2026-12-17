@@ -4,7 +4,7 @@
 
 ## What it teaches
 
-Native kratos service registration. `OptionsFunc` returns `kratos.Registrar(etcd.New(cli))`, a native `kratos.Option`, so the app publishes `{name, endpoints}` to etcd on start and revokes the lease on stop. The self-test resolves the name back through the same registry and calls the discovered endpoint.
+Native kratos service registration. `Driver` returns `kratos.Registrar(etcd.New(cli))`, a native `kratos.Option`, so the app publishes `{name, endpoints}` to etcd on start and revokes the lease on stop. The self-test resolves the name back through the same registry and calls the discovered endpoint.
 
 ## Configuration
 
@@ -16,9 +16,9 @@ spring.http.server.enabled=false
 # resolves it back through the same registry.
 spring.kratos-grpc.api.addr=127.0.0.1:18141
 spring.kratos-grpc.api.name=kratos-naming
-spring.kratos-grpc.api.register-func=apiRegister
+spring.kratos-grpc.api.driver=api
 
-# The etcd endpoint the OptionsFunc builds the native registry from. Matches
+# The etcd endpoint the Driver builds the native registry from. Matches
 # docker-compose.yml.
 kratos.naming.etcd=127.0.0.1:2379
 ```

@@ -16,9 +16,11 @@ spring.http.server.enabled=false
 spring.go-zero.config-file=conf/service.yaml
 
 spring.go-zero-rest.addr=127.0.0.1:8888
+spring.go-zero-rest.driver=rest
 spring.go-zero-rest.config-file=conf/api.yaml
 
 spring.go-zero-zrpc.addr=127.0.0.1:8081
+spring.go-zero-zrpc.driver=zrpc
 spring.go-zero-zrpc.config-file=conf/rpc.yaml
 ```
 

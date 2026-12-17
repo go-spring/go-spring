@@ -27,6 +27,7 @@ import (
 	"time"
 
 	agstorage "github.com/apolloconfig/agollo/v4/storage"
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -78,7 +79,7 @@ func TestApolloAcrossAppInstances(t *testing.T) {
 
 	loadOnce := func() string {
 		var got string
-		gs.Web(false).Configure(func(app gs.App) {
+		gs.Configure(func(app gs.App) {
 			app.Property("spring.app.config.dir", dir)
 		}).RunTest(t, func(d *struct {
 			Message gs.Dync[string] `value:"${demo.message:=none}"`
@@ -245,7 +246,41 @@ func TestListenerRegisteredOncePerSource(t *testing.T) {
 // Both must be harmless no-ops before the app has started rather than a nil
 // dereference.
 func TestListenerChangeFiresRefresh(t *testing.T) {
-	l := &apolloListener{}
+	l := &apolloListener{tracker: refresh.NewTracker("config"), source: "test"}
 	l.OnChange(&agstorage.ChangeEvent{})
 	l.OnNewestChange(&agstorage.FullChangeEvent{})
+}
+
+// TestLoadRecordsRefreshReport pins the refresh-report wiring: a successful
+// Load records the source (secret redacted), the delivered version and a ready
+// state, and a failed Load records the source as failed.
+func TestLoadRecordsRefreshReport(t *testing.T) {
+	src := "127.0.0.1:8080/application?appId=demo&secret=s3cret"
+	fake := &fakeApolloClient{content: "a=1\n"}
+	c, err := newCtrlWithFake(src, fake)
+	assert.That(t, err).Nil()
+
+	m, err := c.Load(context.Background(), false, src)
+	assert.That(t, err).Nil()
+
+	reps := c.Reports()
+	assert.That(t, len(reps)).Equal(1)
+	r := reps[0]
+	assert.That(t, r.Item).Equal("config")
+	assert.That(t, r.Source).Equal(redactSource(src))
+	assert.That(t, strings.Contains(r.Source, "s3cret")).False()
+	assert.That(t, r.Version).Equal(refresh.MapVersion(m))
+	assert.That(t, r.State).Equal(refresh.StateReady)
+
+	// A source that fails to parse is recorded as failed.
+	_, err = c.Load(context.Background(), false, "127.0.0.1:8080/application")
+	assert.That(t, err).NotNil()
+	reps = c.Reports()
+	assert.That(t, len(reps)).Equal(2)
+	for _, rr := range reps {
+		if rr.Source == "127.0.0.1:8080/application" {
+			assert.That(t, rr.State).Equal(refresh.StateFailed)
+			assert.That(t, rr.Error != "").True()
+		}
+	}
 }

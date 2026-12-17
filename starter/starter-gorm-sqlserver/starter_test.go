@@ -199,7 +199,7 @@ func TestBuild(t *testing.T) {
 // TestSqlserverNotTriggered proves the conditional wiring: with no
 // spring.gorm entries the starter registers nothing and the app starts.
 func TestSqlserverNotTriggered(t *testing.T) {
-	gs.Web(false).RunTest(t, func(s *struct {
+	gs.RunTest(t, func(s *struct {
 		DBs  []*gormcore.DB      `autowire:""`
 		Inds []*health.Indicator `autowire:""`
 	}) {

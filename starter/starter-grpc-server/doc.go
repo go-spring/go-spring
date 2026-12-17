@@ -16,23 +16,32 @@
 
 // Package StarterGRPCServer registers gRPC servers as Go-Spring starter beans.
 // Each "${spring.grpc.<name>}" entry becomes one [Server] bean exported as a
-// gs.Server. The starter owns the listener and the *grpc.Server built from
-// [Config] (sizes, keepalive, TLS); the application supplies a [RegisterFunc]
-// bean that registers its services:
+// gs.Server. The starter registers the bundled [DefaultDriver] — the standard
+// assembly of a bare *grpc.Server with [Config.ServerOptions] applied (sizes,
+// keepalive, TLS) — and mounts no service; the application contributes a
+// Driver bean that registers its services:
 //
-//	gs.Provide(func(svc *EchoService) StarterGRPCServer.RegisterFunc {
-//		return func(name string, s *StarterGRPCServer.Server) error {
-//			proto.RegisterEchoServiceServer(s.GRPC(), svc)
-//			return nil
+//	type apiDriver struct{ svc *EchoService }
+//
+//	func (d *apiDriver) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+//		s, err := DefaultDriver{}.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
 //		}
-//	})
+//		proto.RegisterEchoServiceServer(s.GRPC(), d.svc)
+//		return s, nil
+//	}
 //
-// Without a RegisterFunc bean the starter creates no server. When several
-// RegisterFunc beans coexist, each entry names the one it uses via its
-// ${register-func} key; an empty key is fine only while a single bean exists.
+//	gs.Provide(func(svc *EchoService) Driver { return &apiDriver{svc} }).Name("api")
 //
-// Interceptors and other construction-time server options have no code seam yet:
-// the *grpc.Server is built from [Config], which covers sizes, keepalive and
-// TLS. Do not add policy here — recovery, tracing, metrics, access logs, health
-// and governance belong to the application's RegisterFunc, which means them.
+// [Driver] is the one code seam, and it owns the full assembly. Services can
+// be registered until Serve starts, so the ADD shape above covers them; a
+// driver that adds interceptors or other grpc.ServerOptions calls
+// [Config.ServerOptions], appends its own, builds the *grpc.Server and wraps
+// it with [NewServer] (REPLACE). Do not add policy in the starter — recovery,
+// tracing, metrics, access logs, health and governance belong to the
+// application's Driver, which means them. Never branch on the name a driver
+// is handed — a server with different services is another Driver bean,
+// selected by the entry's ${driver} key. An entry that resolves to
+// [DefaultDriver] comes up with no service registered.
 package StarterGRPCServer

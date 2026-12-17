@@ -1,6 +1,6 @@
 # starter-gin Example
 
-一个跑在双向 TLS 上的 server。TLS 是纯配置——server 条目下的 `tls` 块——所以 `RegisterFunc` 只挂一条普通路由，
+一个跑在双向 TLS 上的 server。TLS 是纯配置——server 条目下的 `tls` 块——所以 `Driver` 只挂一条普通路由，
 完全不含 TLS 代码：`cert-file`/`key-file` 是服务端证书对，`ca-file` 让 server 要求并校验客户端证书。
 
 证书在启动时生成（`certs.go`），所以示例不提交任何私钥，也不会过期。
@@ -27,6 +27,7 @@ server 拒绝握手（`certificate required`）；明文 HTTP 请求被 TLS 层�
 spring.http.server.enabled=false
 
 spring.gin.tls.addr=127.0.0.1:18443
+spring.gin.tls.driver=api
 spring.gin.tls.tls.enabled=true
 spring.gin.tls.tls.cert-file=certs/server.crt
 spring.gin.tls.tls.key-file=certs/server.key

@@ -40,7 +40,6 @@ import (
 
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/protocol/triple/triple_protocol"
-	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/retry/idl/proto"
@@ -75,13 +74,9 @@ func dialClient() *client.Client {
 }
 
 func init() {
-	// The starter registers no service: this RegisterFunc registers the
-	// example's. One process has one RegisterFunc; name is the server entry.
-	gs.Provide(func() StarterDubbo.RegisterFunc {
-		return func(_ string, s *server.Server) error {
-			return greet.RegisterGreetServiceHandler(s, service)
-		}
-	})
+	// The starter registers no service: this Driver registers the
+	// example's. One process has one Driver; name is the server entry.
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Driver { return &apiDriver{asm: asm} }).Name("api")
 
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli

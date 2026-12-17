@@ -6,26 +6,22 @@
 
 ## 1. 快速开始
 
-无外部依赖。依赖框架内置 server:
+无外部依赖。
 
 ```
 go get go-spring.org/starter-http-server
 ```
 
 ```properties
-# conf/app.properties — server 本体是 gs 内置的,不是本 starter 提供的
-spring.http.server.addr=:9090
+# conf/app.properties — 一个 net/http server 实例,由下面的 Driver 装配
+spring.http.api.addr=127.0.0.1:9090
+spring.http.api.driver=api
 ```
 
 ```go
-gs.Provide(func(v security.TokenValidator) *gs.HttpServeMux {
-    mux := http.NewServeMux()
-    mux.Handle("/api/me", httpsvr.Chain(
-        httpsvr.Authenticate(v, true),
-        httpsvr.Authorize("orders:read"),
-    )(http.HandlerFunc(me)))
-    return &gs.HttpServeMux{Handler: mux}
-})
+gs.Provide(func(v security.TokenValidator) StarterHTTPServer.Driver { return &apiDriver{v} }).Name("api")
+// apiDriver.CreateServer:DefaultDriver{}.CreateServer,再在 s.ServeMux() 上挂路由,
+// 每条用下面的 Chain 包起来。
 ```
 
 Token 来源:注入 `security.TokenValidator`(由 `starter-oauth2-resource-server`
@@ -38,6 +34,7 @@ Token 来源:注入 `security.TokenValidator`(由 `starter-oauth2-resource-serve
 
 ## 3. API
 
+- `Driver` / `DefaultDriver` / `NewServer` / `Server.ServeMux` / `Server.SetHandler` —— server 接缝,与其他 server starter 形状一致。
 - `Chain(ms ...Middleware) Middleware` — 组合,最外层优先;规范顺序
   `Chain(CORS, CSRF, Authenticate, Authorize)`。
 - `Authenticate(v security.TokenValidator, required bool)` — 缺 token 时

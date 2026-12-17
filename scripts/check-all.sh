@@ -35,6 +35,9 @@ run gofmt          "所有 Go 源码的格式"   bash scripts/gofmt-all.sh --che
 run config-namespace "配置命名空间规约"   bash scripts/check-config-namespace.sh
 run observability  "可观测规约(八节,54 个组件)" bash scripts/check-observability.sh
 run schemas        "schema.json 与 Config 一致" bash scripts/check-schemas.sh
+run driver-name    "Driver 的 name 保持不透明"   bash scripts/check-driver-name.sh
+run starter-conformance "十类 server starter 的 Driver 契约" bash -c 'cd contrib/conformance && go test -count=1 ./starters/...'
+run build-all       "go.work 里全部模块可编译"   bash scripts/check-build-all.sh
 
 echo
 if [ "${#failed[@]}" -eq 0 ]; then

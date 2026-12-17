@@ -164,7 +164,7 @@ func (stubDiscovery) Resolve(context.Context, string) ([]discovery.Endpoint, err
 func TestCustomDriverReceivesResolvedBackend(t *testing.T) {
 	nacos, consul := &stubDiscovery{}, &stubDiscovery{}
 	var drv recordingDriver
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.http-client.demo.service-name", "user-svc")
 		app.Property("spring.http-client.demo.discovery", "nacos")
 		app.Property("spring.http-client.demo.driver", "corp")
@@ -196,7 +196,7 @@ func TestCustomDriverReceivesResolvedBackend(t *testing.T) {
 // injection resolves, which is the same claim.
 func TestCustomDriverReceivesGovernanceBeans(t *testing.T) {
 	var drv recordingDriver
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.http-client.demo.addr", "10.0.0.1:8080")
 		app.Property("spring.http-client.demo.driver", "corp")
 		app.Provide(func() Driver { return &drv }).Name("corp")
@@ -227,7 +227,7 @@ func TestCustomDriverReceivesGovernanceBeans(t *testing.T) {
 // ${driver} empty is ambiguous and fails — naming the candidates — until the
 // entry says which one to use.
 func TestOwnDriverMustBeNamed(t *testing.T) {
-	err := gs.Web(false).Configure(func(app gs.App) {
+	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.http-client.demo.addr", "10.0.0.1:8080")
 		app.Provide(func() Driver { return &recordingDriver{} }).Name("corp")
 	}).Validate()
@@ -245,7 +245,7 @@ func TestOwnDriverMustBeNamed(t *testing.T) {
 // transport is assembled through exactly that one.
 func TestDriverBeanNamedSelection(t *testing.T) {
 	var first, second recordingDriver
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.http-client.demo.addr", "10.0.0.1:8080")
 		app.Property("spring.http-client.demo.driver", "corp")
 		app.Provide(func() Driver { return &first }).Name("plain")
@@ -266,7 +266,7 @@ func TestDriverBeanNamedSelection(t *testing.T) {
 // beans: driver selection is per entry, not process-wide.
 func TestDriverSelectionIsPerEntry(t *testing.T) {
 	var first, second recordingDriver
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.http-client.one.addr", "10.0.0.1:8080")
 		app.Property("spring.http-client.one.driver", "plain")
 		app.Property("spring.http-client.two.addr", "10.0.0.2:8080")
@@ -288,7 +288,7 @@ func TestDriverSelectionIsPerEntry(t *testing.T) {
 // TestDuplicateTargetsRejected proves two entries claiming the same target fail
 // wiring instead of one silently shadowing the other.
 func TestDuplicateTargetsRejected(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.http-client.one.addr", "10.0.0.1:8080")
 		app.Property("spring.http-client.two.addr", "10.0.0.1:8080")
 	}).RunTest(t, func(ts *struct {
@@ -305,7 +305,7 @@ func TestDuplicateTargetsRejected(t *testing.T) {
 // "instances", because the entry name is the key segment and the fields live
 // beneath it.
 func TestReservedLookingNamesAreLegalInstanceNames(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.http-client.driver.addr", "10.0.0.9:80")
 		app.Property("spring.http-client.default.addr", "10.0.0.7:80")
 		app.Property("spring.http-client.instances.addr", "10.0.0.6:80")

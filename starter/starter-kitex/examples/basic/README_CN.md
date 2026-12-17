@@ -1,15 +1,15 @@
 # starter-kitex 示例
 
-在 `spring.kitex` 下配置一个 Kitex server。starter 不注册服务、不装中间件：应用提供
-`RegisterFunc`（注册服务）与 `OptionsFunc`（原生 server middleware 和 TTHeader meta handler）。
+在 `spring.kitex` 下配置一个 Kitex server。starter 不注册服务、不装中间件：应用提供一个
+`Driver` bean（注册服务，并安装原生 server middleware 和 TTHeader meta handler）。
 不使用注册中心，也不需要 docker，客户端直接连 `host:port`。
 
 ## 功能
 
 - **一个 server**：监听 `:8888`，服务名 `echo-api`
-- **注入 `RegisterFunc`**：`Greeter` 是 Go-Spring bean，被注入到 `RegisterFunc` 构造函数
+- **注入 `Driver`**：`Greeter` 是 Go-Spring bean，被注入到 `Driver` 构造函数
   以及它注册的 handler 中，所以配置的问候词会出现在响应里
-- **`OptionsFunc`**：返回 `server.WithMiddleware(countingServerMW)` 与 TTHeader meta handler；
+- **原生 option**：Driver 的 `options` 返回 `server.WithMiddleware(countingServerMW)` 与 TTHeader meta handler；
   starter 把它们追加在配置生成的 option 之后
 - **server middleware**：`countingServerMW` 通过原生 `server.WithMiddleware` 安装，围绕每次
   handler 调用执行
@@ -28,6 +28,7 @@
 
 ```properties
 spring.kitex.addr=:8888
+spring.kitex.driver=api
 spring.kitex.name=echo-api
 spring.kitex.compatible-unary-middleware=true
 ```

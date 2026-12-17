@@ -40,12 +40,7 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterTRPC.RegisterFunc {
-		return func(s *StarterTRPC.Server) error {
-			greet.RegisterGreetServiceService(s, &GreetServiceImpl{})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterTRPC.Driver { return apiDriver{} }).Name("api")
 }
 
 // GreetServiceImpl implements the GreetService defined in greet.proto.

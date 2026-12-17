@@ -50,7 +50,12 @@ func init() {
 	// health.Indicator registered under the same name — and to attach the
 	// file:line of this registration to the bean for diagnostics.
 	gs.Module(gs.OnProperty("spring.neo4j"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.neo4j}", func(name string, c Config) error {
+		// `default-driver` is the one family-level key beside the entries: hidden
+		// from the binder through this Storage view, it reaches the entries as
+		// the `driver` tag's default. `${spring.neo4j:=}`: a baseline that sets it
+		// for every app must not fail the apps that have no entry at all.
+		p = flatten.WithoutMapKeys(p, "spring.neo4j", []string{"default-driver"})
+		return conf.BindEach(p, "${spring.neo4j:=}", func(name string, c Config) error {
 			// newClient reads the authorities off the injected runtime and hands the
 			// center straight to the driver, which passes it to [NewClient] — so the
 			// client is assembled complete in one step. The wrapper bean owns the

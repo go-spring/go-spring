@@ -2,12 +2,12 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-gRPC 凭据是原生的 `grpc.ServerOption`，因此属于 `OptionsFunc`，而不是 starter 的
+gRPC 凭据是原生的 `grpc.ServerOption`，因此属于 `Driver`，而不是 starter 的
 配置键。
 
 ## 展示内容
 
-**1. OptionsFunc 是构造接缝。** 该钩子加载生成的服务端证书并返回
+**1. Driver 是构造接缝。** 该钩子加载生成的服务端证书并返回
 `grpc.Creds(credentials.NewTLS(...))`。它在服务端构造时运行，此时 `main` 已写好
 证书。
 
@@ -22,6 +22,7 @@ gRPC 凭据是原生的 `grpc.ServerOption`，因此属于 `OptionsFunc`，而�
 ```properties
 spring.http.server.enabled=false
 spring.goframe-grpc.api.addr=127.0.0.1:18444
+spring.goframe-grpc.api.driver=api
 spring.goframe-grpc.api.name=goframe-grpc-tls
 ```
 

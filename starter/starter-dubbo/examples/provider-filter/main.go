@@ -20,7 +20,7 @@
 // extension.SetFilter, selects it by name in the native dubbogo.yaml, and the
 // filter is built from a bean the container injected — no starter API involved.
 //
-// The registration happens inside the RegisterFunc, after the container has
+// The registration happens inside the Driver, after the container has
 // built its beans and before the server exports its services. dubbo-go builds
 // the provider filter chain at Export time (Serve), so the name is resolvable
 // when it is needed. A plugin that is resolved while dubbo.NewInstance builds
@@ -42,11 +42,8 @@ import (
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
-	"dubbo.apache.org/dubbo-go/v3/common/extension"
-	"dubbo.apache.org/dubbo-go/v3/filter"
 	"dubbo.apache.org/dubbo-go/v3/protocol/base"
 	"dubbo.apache.org/dubbo-go/v3/protocol/result"
-	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
@@ -123,7 +120,7 @@ func dialClient() *client.Client {
 }
 
 func init() {
-	// The bean exists before the RegisterFunc bean is built; the filter factory
+	// The bean exists before the Driver bean is built; the filter factory
 	// closes over the same instance, so the smoke test can observe it.
 	gs.Provide(func() *gate { return gateBean }).Name("gate")
 
@@ -132,19 +129,7 @@ func init() {
 		return &clientRef{}
 	}).As[gs.Rooter]()
 
-	gs.Provide(func(g *gate) StarterDubbo.RegisterFunc {
-		return func(_ string, s *server.Server) error {
-			// dubbo-go's own extension point: no starter wrapper. The closure
-			// captures the injected bean, which is what a starter API would have
-			// made awkward to express.
-			extension.SetFilter(filterName, func() filter.Filter {
-				return &gateFilter{gate: g}
-			})
-			// The filter is selected by provider.filter in the native file, not
-			// by an option here.
-			return s.Register(&EchoProvider{}, nil, server.WithInterface(echoInterface))
-		}
-	})
+	gs.Provide(func(asm *StarterDubbo.Assembly, g *gate) StarterDubbo.Driver { return &apiDriver{asm: asm, g: g} }).Name("api")
 }
 
 // EchoProvider implements the classic-Dubbo EchoService. There is no code

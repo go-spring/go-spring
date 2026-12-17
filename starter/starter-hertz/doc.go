@@ -23,51 +23,60 @@
 // Each entry supplies the listen address; every other key has a default:
 //
 //	spring.hertz.api.addr=127.0.0.1:8000
-//	spring.hertz.api.register-func=apiRegister
+//	spring.hertz.api.driver=api
 //
 // [Config] carries the listener settings — read, write and idle timeouts and
-// the server-side TLS block. There is no second, code-level hook for these.
+// the server-side TLS block. The entry's ${driver} key names the [Driver] bean
+// that assembles the server; an entry without it inherits
+// spring.hertz.default-driver, and an empty value means the single Driver bean
+// in the container.
 //
-// The starter registers no route and installs no middleware. The application
-// must provide a [RegisterFunc] bean, called once per server with that
-// server's name; a configured server without one fails at startup instead of
-// silently serving nothing. The entry's ${register-func} key selects the bean
-// by explicit config (empty = the single RegisterFunc bean in the container).
-// One bean can serve every server when its function dispatches on the name:
+// The starter registers the bundled [DefaultDriver] unconditionally. It is the
+// standard assembly — a bare engine configured from Config (address, timeouts,
+// TLS) — and mounts no route: the application contributes a Driver bean that
+// builds on it and mounts its routes and middleware:
 //
-//	gs.Provide(func(repo *Repo) StarterHertz.RegisterFunc {
-//		return func(name string, s *StarterHertz.Server) error {
-//			s.Hertz().GET("/greet", func(_ context.Context, c *app.RequestContext) {
-//				c.String(200, repo.Greet())
-//			})
-//			return nil
+//	type apiDriver struct{ repo *Repo }
+//
+//	func (d *apiDriver) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+//		s, err := DefaultDriver{}.CreateServer(ctx, name, c)
+//		if err != nil {
+//			return nil, err
 //		}
-//	})
+//		s.Hertz().GET("/greet", func(_ context.Context, c *app.RequestContext) error { return c.String(200, repo.Greet()) })
+//		return s, nil
+//	}
 //
-// # Registering routes
+//	gs.Provide(func(repo *Repo) Driver { return &apiDriver{repo} }).Name("api")
 //
-// [RegisterFunc] receives the live [Server]; routes, middleware and per-engine
-// tuning all live there, on the mutable engine [Server.Hertz] returns. Do not
+// # Building the server
+//
+// [Driver] is the one code seam, and it owns the full assembly. Routes,
+// middleware and per-engine tuning live on the mutable engine [Server.Hertz]
+// returns; a driver that wants its own engine options or a wrapped transport
+// builds them itself, wraps the engine with [NewServer], and owns and owns the lifecycle contract
+// ([Server.Run] serves only after the ready signal, [Server.Stop] drains). Do not
 // add policy in the starter: recovery, tracing, request IDs, CORS and the like
-// belong to the application's RegisterFunc, which means them.
+// belong to the application's Driver, which means them. Never branch on the
+// name a driver is handed — a server with different routes is another Driver
+// bean, selected by the entry's ${driver} key.
 //
 // # Lifecycle
 //
-// A misconfigured TLS block, an error from [RegisterFunc] or a configured
-// server without a RegisterFunc fails at construction. Run starts the engine
-// only after the readiness signal, and the engine binds its port there, not at
-// construction. Stop drains in-flight requests through the engine's Shutdown.
+// A misconfigured TLS block or an error from the [Driver] fails at
+// construction. Run serves only after the readiness signal, and the engine
+// binds its port there, not at construction. Stop drains in-flight requests
+// through the engine's Shutdown.
 //
 // # Limits worth knowing
 //
 //   - The engine is bare. Hertz's recovery, request logging, CORS, compression
 //     and the like are not installed; the application adds them in its
-//     RegisterFunc.
-//   - A port conflict is found late, and as a panic. The address is not probed
-//     at construction, and the engine reports an address it cannot listen on
-//     by panicking out of Run instead of returning an error. Go-Spring's
-//     runtime recovers the panic and shuts the application down, so the effect
-//     is a failed startup — but Run itself never sees it.
+//     Driver.
+//   - An entry that resolves to [DefaultDriver] serves with no route (every
+//     path answers 404). Unlike a client family's default, a server's default
+//     assembly has nothing of the application in it; the condition is visible
+//     rather than silent, and the entry's ${driver} key is how it is avoided.
 //   - Timeouts have no per-route override. They are server-wide, because they
-//     are properties of the engine the starter builds.
+//     are properties of the listener the standard assembly owns.
 package StarterHertz

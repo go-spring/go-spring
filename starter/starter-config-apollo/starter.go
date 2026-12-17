@@ -31,6 +31,7 @@ import (
 	"github.com/apolloconfig/agollo/v4"
 	agconfig "github.com/apolloconfig/agollo/v4/env/config"
 	agstorage "github.com/apolloconfig/agollo/v4/storage"
+	"go-spring.org/cloud/actuator/refresh"
 	obsconf "go-spring.org/cloud/observability/conf"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -44,7 +45,9 @@ import (
 var starterTag = log.RegisterAppTag("config", "apollo")
 
 func init() {
-	conf.RegisterProvider("apollo", newApolloCtrl())
+	ctrl := newApolloCtrl()
+	conf.RegisterProvider("apollo", ctrl)
+	gs.Provide(func() refresh.Reporter { return ctrl }).Name("configApolloRefreshReporter")
 }
 
 // apolloClient is the subset of agollo.Client the controller uses.
@@ -78,14 +81,20 @@ type apolloCtrl struct {
 	mu       sync.Mutex
 	clients  map[string]apolloClient
 	listened map[string]struct{}
+	tracker  *refresh.Tracker
 }
 
 func newApolloCtrl() *apolloCtrl {
 	return &apolloCtrl{
 		clients:  map[string]apolloClient{},
 		listened: map[string]struct{}{},
+		tracker:  refresh.NewTracker("config"),
 	}
 }
+
+// Reports implements refresh.Reporter: the source rows recorded by Load and
+// updated by the change listener.
+func (c *apolloCtrl) Reports() []refresh.Report { return c.tracker.Reports() }
 
 // Close stops the long polling of every client and drops the caches.
 func (c *apolloCtrl) Close() {
@@ -218,9 +227,11 @@ func (c *apolloCtrl) clientFor(ctx context.Context, cs configSource) (apolloClie
 // parses it according to the declared format, and installs a change listener
 // that triggers an application property refresh.
 func (c *apolloCtrl) Load(ctx context.Context, optional bool, source string) (map[string]string, error) {
+	display := redactSource(source)
 	cs, err := parseSource(source)
 	if err != nil {
-		log.Error(ctx, starterTag, err, "parse apollo source failed", log.String("source", redactSource(source)))
+		c.tracker.Record(display, "", err)
+		log.Error(ctx, starterTag, err, "parse apollo source failed", log.String("source", display))
 		return nil, err
 	}
 
@@ -231,6 +242,7 @@ func (c *apolloCtrl) Load(ctx context.Context, optional bool, source string) (ma
 		// but the error is still logged — an unreachable config server is
 		// never silently ignored.
 		if optional {
+			c.tracker.Record(display, "", nil)
 			log.Warn(ctx, starterTag, "skip optional apollo import when create apollo client failed",
 				log.String("namespace", cs.namespace),
 				log.String("server", cs.server),
@@ -241,6 +253,7 @@ func (c *apolloCtrl) Load(ctx context.Context, optional bool, source string) (ma
 			)
 			return nil, nil
 		}
+		c.tracker.Record(display, "", err)
 		log.Error(ctx, starterTag, err, "create apollo client failed",
 			log.String("namespace", cs.namespace),
 			log.String("server", cs.server),
@@ -262,8 +275,10 @@ func (c *apolloCtrl) Load(ctx context.Context, optional bool, source string) (ma
 	})
 
 	// Install the listener BEFORE the fetch so a later change is never missed.
-	c.registerListener(ctx, cli, cs)
-	return loadFromClient(ctx, cli, cs, optional)
+	c.registerListener(ctx, cli, cs, display)
+	m, err := loadFromClient(ctx, cli, cs, optional)
+	c.tracker.Record(display, refresh.MapVersion(m), err)
+	return m, err
 }
 
 // loadFromClient reads the namespace once, applies the optional/empty rules, and
@@ -308,7 +323,7 @@ func loadFromClient(ctx context.Context, cli apolloClient, cs configSource, opti
 
 // registerListener installs an agollo change listener for the client,
 // deduplicated across repeated Load calls.
-func (c *apolloCtrl) registerListener(ctx context.Context, cli apolloClient, cs configSource) {
+func (c *apolloCtrl) registerListener(ctx context.Context, cli apolloClient, cs configSource, display string) {
 	lk := clientKey(cs)
 
 	c.mu.Lock()
@@ -326,11 +341,14 @@ func (c *apolloCtrl) registerListener(ctx context.Context, cli apolloClient, cs 
 		log.String("cluster", cs.cluster),
 		log.String("format", cs.format),
 	)
-	cli.AddChangeListener(&apolloListener{})
+	cli.AddChangeListener(&apolloListener{tracker: c.tracker, source: display})
 }
 
 // apolloListener adapts agollo's ChangeListener to the refresh trigger.
-type apolloListener struct{}
+type apolloListener struct {
+	tracker *refresh.Tracker
+	source  string
+}
 
 func (l *apolloListener) OnChange(ev *agstorage.ChangeEvent) {
 	// agollo hands the listener no change revision, so the namespace is the
@@ -339,9 +357,10 @@ func (l *apolloListener) OnChange(ev *agstorage.ChangeEvent) {
 		log.String("trace_id", randutil.Hex(16)),
 		log.String("namespace", ev.Namespace))
 	log.Info(ctx, starterTag, "apollo namespace changed, triggering refresh")
-	_ = obsconf.Refresh(ctx, func(ctx context.Context) error {
+	err := obsconf.Refresh(ctx, func(ctx context.Context) error {
 		return gs.RefreshProperties(ctx)
 	})
+	l.tracker.Triggered(l.source, err)
 }
 
 // OnNewestChange must exist to satisfy agstorage.ChangeListener but is a

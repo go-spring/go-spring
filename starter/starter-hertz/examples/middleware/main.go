@@ -16,7 +16,7 @@
 
 // Command example mounts the application's own middleware chain on one hertz
 // server. The starter ships no middleware — it builds the engine with
-// server.New, which installs none — so the RegisterFunc adds them: recovery,
+// server.New, which installs none — so the Driver adds them: recovery,
 // request ID and the access log on the engine, CORS on the /api group only.
 // The app self-asserts each middleware and exits non-zero on failure.
 package main
@@ -40,44 +40,14 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterHertz.RegisterFunc {
-		return func(_ string, s *StarterHertz.Server) error {
-			h := s.Hertz()
-
-			// Engine-level middleware runs for every route, in this order.
-			// The access log is outermost ON PURPOSE. A panic unwinds the call
-			// stack, skipping every middleware's code after its Next() call,
-			// so a logger placed inside recovery never writes its line for a
-			// request that panicked. With recovery inside the logger, the
-			// panic is turned into a 500 response and the chain returns
-			// normally, and the log records that 500.
-			h.Use(accessLog(os.Stdout), recovery())
-
-			// Group-level middleware runs only for the group's routes: the
-			// CORS policy is scoped to /api, so a route mounted elsewhere
-			// would carry no CORS headers at all.
-			api := h.Group("/api", requestID(), cors())
-			api.GET("/greet", func(_ context.Context, c *app.RequestContext) {
-				c.JSON(http.StatusOK, map[string]string{"message": "Hi, " + c.Query("name")})
-			})
-			api.GET("/panic", func(_ context.Context, c *app.RequestContext) {
-				panic("a handler failed")
-			})
-			// cors() answers the preflight itself; the route only exists so
-			// the OPTIONS request reaches the group's middleware chain.
-			api.OPTIONS("/*path", func(_ context.Context, c *app.RequestContext) {
-				c.Status(http.StatusNoContent)
-			})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterHertz.Driver { return apiDriver{} }).Name("api")
 }
 
 // recovery turns a panic in a later handler into a 500 JSON response with a
 // body the client can rely on. It is the hertz idiom: a middleware is a
 // handler that calls Next to run the rest of the chain, and a recovered panic
 // writes the response and aborts the chain. Place it inside the access log
-// (see the RegisterFunc) — the reverse order logs nothing for a request that
+// (see the Driver) — the reverse order logs nothing for a request that
 // panicked.
 //
 // The engine has a last line of defence of its own: it recovers whatever

@@ -1,12 +1,15 @@
-# Built-in HTTP Server
+# HTTP Server
 
-Go-Spring includes a built-in HTTP Server, suitable for scenarios where an application directly exposes HTTP APIs.
-It is built on the standard library `net/http`, starts with the application by default, and is managed uniformly as part of the Go-Spring lifecycle.
+`starter-http-server` runs a standard-library `net/http` server as a Go-Spring
+bean. Each `${spring.http.<name>}` entry becomes one `gs.Server`, built by an
+application `Driver` bean and managed by the application lifecycle like every
+other server starter (`starter-gin`, `starter-echo`, ...). There is no
+built-in default HTTP server: a process that configures no entry opens no port.
 
-- **Enabled by default**: Automatically registered and initialized through the Starter mechanism, with no extra configuration required.
-- **Standard compatible**: Fully compatible with `net/http`, so you can continue using standard library routing and handler patterns.
-- **Flexible extension**: Can integrate any routing framework that implements the `http.Handler` interface.
-- **Graceful shutdown**: Startup and shutdown are managed uniformly by the application lifecycle, making it suitable for production environments.
+- **Standard compatible**: fully compatible with `net/http`; routes and handlers keep the standard library style.
+- **One seam, the Driver**: the application's `Driver` bean assembles the server — the routes, the middleware, the `http.Handler` served.
+- **Flexible extension**: any router that implements `http.Handler` (gin, chi, gorilla/mux) can be set as the handler.
+- **Graceful shutdown**: startup and shutdown are managed uniformly by the application lifecycle.
 
 ## Quick Start
 
@@ -14,16 +17,30 @@ It is built on the standard library `net/http`, starts with the application by d
 package main
 
 import (
+	"context"
 	"net/http"
 
 	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
-func init() {
-	// Use the HTTP standard library routing and handler style; Go-Spring will automatically take over and make it effective.
-	http.HandleFunc("/hello", func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte("Hello, Go-Spring!"))
+type apiDriver struct{}
+
+func (apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	// Standard library routing and handler style, on the server's own mux.
+	s.ServeMux().HandleFunc("/hello", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("Hello, Go-Spring!"))
 	})
+	return s, nil
+}
+
+func init() {
+	// The entry names this bean through spring.http.api.driver.
+	gs.Provide(func() StarterHTTPServer.Driver { return apiDriver{} }).Name("api")
 }
 
 func main() {
@@ -31,68 +48,65 @@ func main() {
 }
 ```
 
+```properties
+spring.http.api.addr=127.0.0.1:9090
+spring.http.api.driver=api
+```
+
 After the application starts, visit `http://localhost:9090/hello` in a browser to see the response.
 
 ## Configuration Items
 
-The built-in HTTP Server supports the following configuration items:
+One server per `${spring.http.<name>}` entry:
 
 | Configuration item | Description | Default value |
-|--------|------|--------|
-| `spring.http.server.addr` | Listen address | `:9090` |
-| `spring.http.server.read-timeout` | Timeout for reading requests | `5s` |
-| `spring.http.server.header-timeout` | Timeout for reading request headers | `1s` |
-| `spring.http.server.write-timeout` | Timeout for writing responses | `5s` |
-| `spring.http.server.idle-timeout` | Timeout for idle connections | `60s` |
-| `spring.http.server.enabled` | Whether to enable HTTP Server | `true` |
+| --- | --- | --- |
+| `spring.http.<name>.addr` | Listen address | — (required) |
+| `spring.http.<name>.driver` | Name of the `Driver` bean that assembles the server | the single one in the container |
+| `spring.http.<name>.read-timeout` | Timeout for reading requests (headers included) | `5s` |
+| `spring.http.<name>.write-timeout` | Timeout for writing responses | `5s` |
+| `spring.http.<name>.idle-timeout` | Timeout for idle connections | `60s` |
+| `spring.http.<name>.tls.enabled` / `cert-file` / `key-file` / `ca-file` | HTTPS; `ca-file` requires client certificates | off |
 
-To change the listen port, set it in the configuration file:
-
-```properties
-spring.http.server.addr=:8080
-```
-
-To disable the built-in HTTP Server, set:
+`spring.http.default-driver` names the `Driver` bean every entry with no `driver`
+key of its own uses, so a baseline can set it once.
 
 ```properties
-spring.http.server.enabled=false
+spring.http.api.addr=:8080
+spring.http.api.driver=api
 ```
 
-You can also disable the built-in HTTP Server in code with `gs.Web(false)`:
-
-```go
-func main() {
-	gs.Web(false).Run()
-}
-```
+There is no `enabled` switch: a process without an `${spring.http.*}` entry
+registers no server, which is what `gs.Web(false)` used to be for.
 
 ## Routing Mechanism
 
-Go-Spring wraps the standard library `http.Handler` with `gs.HttpServeMux`,
-so HTTP routing can be integrated into the IoC container and application lifecycle management.
-At the same time, it can reuse the standard library handler model and preserve the composition style of HTTP middleware.
+The starter's `DefaultDriver` builds the standard assembly — a `ServeMux` in an
+`http.Server` configured from the entry — and the application's `Driver` bean
+mounts routes on it. `Server.ServeMux()` is a plain `*http.ServeMux`, so routes
+are registered with the usual `Handle`/`HandleFunc`; `Server.SetHandler`
+replaces the handler the server serves, which is where middleware goes.
 
 ```go
-type HttpServeMux struct {
-	http.Handler
+type Driver interface {
+	CreateServer(ctx context.Context, name string, c Config) (*Server, error)
 }
 ```
 
-By default, Go-Spring wraps `http.DefaultServeMux` and registers it in the container as a Bean.
-Therefore, routes can be registered directly through the global `http.HandleFunc` and `http.Handle`.
-
-If you need to replace the default router, you can provide a custom `*gs.HttpServeMux`.
-When creating `*gs.HttpServeMux`, you can also use other Beans through dependency injection.
+The `Driver` is a bean, so it can use other beans through dependency injection,
+and the entry's `driver` key names it.
 
 ```go
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
 
 	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
 type UserController struct{}
@@ -109,21 +123,26 @@ func logging(next http.Handler) http.Handler {
 	})
 }
 
+type apiDriver struct {
+	c *UserController // injected: the Driver is a bean
+}
+
+func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	mux := s.ServeMux()
+	mux.HandleFunc("/hello", d.c.Hello)
+	// Middleware wraps the mux and becomes the handler the server serves.
+	s.SetHandler(logging(mux))
+	return s, nil
+}
+
 func init() {
-	// UserController is registered as a regular Bean and can be injected into route definitions.
+	// UserController is registered as a regular Bean and can be injected into the Driver.
 	gs.Provide(new(UserController))
-
-	// Redefine the routing entry point for the HTTP Server.
-	// Go-Spring uses http.DefaultServeMux by default;
-	// but when a custom *gs.HttpServeMux exists in the container,
-	// the built-in HTTP Server will replace the default router with the *gs.HttpServeMux returned here.
-	gs.Provide(func(c *UserController) *gs.HttpServeMux {
-		mux := http.NewServeMux()
-		mux.HandleFunc("/hello", c.Hello)
-
-		// A custom router can also wrap middleware before being passed to HttpServeMux.
-		return &gs.HttpServeMux{Handler: logging(mux)}
-	})
+	gs.Provide(func(c *UserController) StarterHTTPServer.Driver { return &apiDriver{c} }).Name("api")
 }
 
 func main() {
@@ -134,10 +153,10 @@ func main() {
 ## Routing Integration
 
 Common HTTP routing frameworks such as Gin, chi, and gorilla/mux all implement the `http.Handler` interface,
-so they can all be integrated by providing a custom `*gs.HttpServeMux`.
+so they can all be integrated by setting them as the server's handler through `Server.SetHandler` inside the Driver.
 
 This integration method does not change the usage of the third-party framework itself. Routing, middleware, parameter parsing, and other capabilities are still handled by the corresponding framework.
-Go-Spring is only responsible for using the final `http.Handler` as the routing entry point of the HTTP Server.
+Go-Spring is only responsible for using the final `http.Handler` as the routing entry point of the HTTP server.
 
 ### Integrating Gin
 
@@ -145,32 +164,46 @@ Go-Spring is only responsible for using the final `http.Handler` as the routing 
 package main
 
 import (
+	"context"
 	"log"
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
-func main() {
-	gs.Provide(func() *gs.HttpServeMux {
-		// Create a Gin engine; routes can be defined with Gin's native API.
-		g := gin.Default()
-
-		// Register Gin middleware.
-		g.Use(func(c *gin.Context) {
-			log.Printf("%s %s", c.Request.Method, c.Request.URL.Path)
-			c.Next()
-		})
-
-		// Register Gin routes.
-		g.GET("/ping", func(c *gin.Context) {
-			c.JSON(200, gin.H{"message": "pong"})
-		})
-
-		// Gin Engine implements http.Handler, so it can be used as Go-Spring's routing entry point.
-		return &gs.HttpServeMux{Handler: g}
+// newRouter builds the router with its native API.
+func newRouter() http.Handler {
+	// Create a Gin engine; routes can be defined with Gin's native API.
+	g := gin.Default()
+	// Register Gin middleware.
+	g.Use(func(c *gin.Context) {
+		log.Printf("%s %s", c.Request.Method, c.Request.URL.Path)
+		c.Next()
 	})
+	// Register Gin routes.
+	g.GET("/ping", func(c *gin.Context) {
+		c.JSON(200, gin.H{"message": "pong"})
+	})
+	// Gin Engine implements http.Handler, so it can be the server's handler.
+	return g
+}
 
+// apiDriver is the net/http server's Driver: the standard assembly, with the
+// router set as the handler the server serves.
+type apiDriver struct{}
+
+func (apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	s.SetHandler(newRouter())
+	return s, nil
+}
+
+func main() {
+	gs.Provide(func() StarterHTTPServer.Driver { return apiDriver{} }).Name("api")
 	gs.Run()
 }
 ```
@@ -181,11 +214,13 @@ func main() {
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 
-	"go-spring.org/spring/gs"
 	"github.com/gorilla/mux"
+	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
 // logging is standard HTTP middleware used to record request logs.
@@ -196,23 +231,35 @@ func logging(next http.Handler) http.Handler {
 	})
 }
 
-func main() {
-	gs.Provide(func() *gs.HttpServeMux {
-		// Create a gorilla/mux router; routes can be defined with the gorilla/mux native API.
-		m := mux.NewRouter()
-
-		// Register gorilla/mux middleware.
-		m.Use(logging)
-
-		// Register gorilla/mux routes.
-		m.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) {
-			w.Write([]byte("pong"))
-		})
-
-		// gorilla/mux Router implements http.Handler, so it can be used as Go-Spring's routing entry point.
-		return &gs.HttpServeMux{Handler: m}
+// newRouter builds the router with its native API.
+func newRouter() http.Handler {
+	// Create a gorilla/mux router; routes can be defined with the gorilla/mux native API.
+	m := mux.NewRouter()
+	// Register gorilla/mux middleware.
+	m.Use(logging)
+	// Register gorilla/mux routes.
+	m.HandleFunc("/ping", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("pong"))
 	})
+	// gorilla/mux Router implements http.Handler, so it can be the server's handler.
+	return m
+}
 
+// apiDriver is the net/http server's Driver: the standard assembly, with the
+// router set as the handler the server serves.
+type apiDriver struct{}
+
+func (apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	s.SetHandler(newRouter())
+	return s, nil
+}
+
+func main() {
+	gs.Provide(func() StarterHTTPServer.Driver { return apiDriver{} }).Name("api")
 	gs.Run()
 }
 ```
@@ -223,11 +270,13 @@ func main() {
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
 	"go-spring.org/spring/gs"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
 // logging is standard HTTP middleware used to record request logs.
@@ -238,63 +287,65 @@ func logging(next http.Handler) http.Handler {
 	})
 }
 
-func main() {
-	gs.Provide(func() *gs.HttpServeMux {
-		// Create a chi router; routes and middleware can be defined with chi's native API.
-		c := chi.NewRouter()
-
-		// Register chi middleware.
-		c.Use(logging)
-
-		// Register chi routes.
-		c.Get("/ping", func(w http.ResponseWriter, r *http.Request) {
-			w.Write([]byte("pong"))
-		})
-
-		// chi Router implements http.Handler, so it can be used as Go-Spring's routing entry point.
-		return &gs.HttpServeMux{Handler: c}
+// newRouter builds the router with its native API.
+func newRouter() http.Handler {
+	// Create a chi router; routes and middleware can be defined with chi's native API.
+	c := chi.NewRouter()
+	// Register chi middleware.
+	c.Use(logging)
+	// Register chi routes.
+	c.Get("/ping", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("pong"))
 	})
+	// chi Router implements http.Handler, so it can be the server's handler.
+	return c
+}
 
+// apiDriver is the net/http server's Driver: the standard assembly, with the
+// router set as the handler the server serves.
+type apiDriver struct{}
+
+func (apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	s.SetHandler(newRouter())
+	return s, nil
+}
+
+func main() {
+	gs.Provide(func() StarterHTTPServer.Driver { return apiDriver{} }).Name("api")
 	gs.Run()
 }
 ```
 
 ## Lifecycle
 
-Go-Spring's built-in HTTP Server is implemented by `gs.SimpleHttpServer`.
-It implements the `gs.Server` interface and integrates into the application's startup and shutdown processes through `Run` and `Stop`.
+The server is a plain `gs.Server`: `Run` binds the listener immediately, waits for the readiness signal, then serves; `Stop` calls `http.Server.Shutdown` so in-flight requests complete. The starter's own `Server` implements it:
 
 ```go
-func (s *SimpleHttpServer) Run(ctx context.Context, sig ReadySignal) error {
-	// Listen on the port first to detect startup errors such as port conflicts as early as possible.
-	ln, err := net.Listen("tcp", s.svr.Addr)
+func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
+	ln, err := net.Listen("tcp", s.addr)
 	if err != nil {
-		return errutil.Explain(err, "failed to listen on %s", s.svr.Addr)
+		return errutil.Explain(err, "http: listen on %s", s.addr)
 	}
-
-	// Wait for ReadySignal to trigger to ensure other Servers are ready.
 	<-sig.TriggerAndWait()
-
-	// Start accepting HTTP requests after the application is ready.
 	err = s.svr.Serve(ln)
-	if errors.Is(err, http.ErrServerClosed) {
+	if errutil.IsServerClosed(err) {
 		return nil
 	}
-	return errutil.Explain(err, "failed to serve on %s", s.svr.Addr)
+	return errutil.Explain(err, "http: serve server %q", s.name)
 }
 ```
 
-A key point during startup is that after the port is successfully listened on, the HTTP Server waits for other Servers to finish preparation
-before it starts accepting requests. This avoids the situation where the health check endpoint is already available and traffic has entered, but another Server subsequently fails to start,
-ultimately causing request processing failures.
+Binding the port early surfaces startup errors such as port conflicts as early as possible, while serving waits for every other server to be ready: the health check endpoint is not available before the rest of the application can serve traffic.
 
 ```go
-// Stop gracefully stops the HTTP Server and allows in-flight requests to complete.
-func (s *SimpleHttpServer) Stop() error {
-	return s.svr.Shutdown(context.Background())
+// Stop gracefully shuts the HTTP server down and allows in-flight requests to complete.
+func (s *Server) Stop(ctx context.Context) error {
+	return s.svr.Shutdown(ctx)
 }
 ```
 
-When the application receives a stop signal (such as `SIGINT` or `SIGTERM`), Go-Spring automatically calls the `Stop` method
-and performs the standard graceful shutdown process for HTTP Server: stop accepting new connections, wait for in-flight requests to complete, close idle connections, and exit.
-With this mechanism, the service will not actively interrupt business requests that are being processed during shutdown, making it suitable for online service deployment, restart, and offline scenarios.
+When the application receives a stop signal (such as `SIGINT` or `SIGTERM`), Go-Spring automatically calls the `Stop` method of every `gs.Server`, including this one.

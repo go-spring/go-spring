@@ -22,7 +22,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -34,7 +33,6 @@ import (
 	"time"
 
 	"github.com/go-kratos/kratos/v2/errors"
-	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"go-spring.org/spring/gs"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 )
@@ -64,27 +62,7 @@ type Service struct{ handled atomic.Int64 }
 func init() {
 	gs.Provide(func() *Service { return &Service{} })
 
-	gs.Provide(func(biz *Service) StarterKratosHTTP.RegisterFunc {
-		return func(_ string, s *StarterKratosHTTP.Server) error {
-			r := s.HTTP().Route("/")
-			r.POST("/greet", func(ctx khttp.Context) error {
-				var req Request
-				if err := json.NewDecoder(ctx.Request().Body).Decode(&req); err != nil {
-					return errors.BadRequest("INVALID_JSON", "malformed request body").WithCause(err)
-				}
-				if err := req.validate(); err != nil {
-					return err
-				}
-				// Past validation: this is the only counter increment.
-				biz.handled.Add(1)
-				return ctx.String(http.StatusOK, fmt.Sprintf("Hello, %s (age %d)", req.Name, req.Age))
-			})
-			r.GET("/stats", func(ctx khttp.Context) error {
-				return ctx.String(http.StatusOK, fmt.Sprintf("handled=%d", biz.handled.Load()))
-			})
-			return nil
-		}
-	}).Name("apiRegister")
+	gs.Provide(func(biz *Service) StarterKratosHTTP.Driver { return &apiDriver{biz: biz} }).Name("api")
 }
 
 func main() {

@@ -200,8 +200,9 @@ from the properties file at wiring time) that coexists with the bundled one. Eve
 under `spring.tdengine` is built through the bean its `${driver}` key names; an empty key
 means the single `Driver` bean in the container, which holds only while the bundled
 `DefaultDriver` is the only one — once the application registers its own, an empty key is a
-startup error, so name the bean and set `driver` on every instance that should be built
-through it. The constructor requires a Driver — there is no nil fallback inside assembly.
+startup error, so name the bean and set `spring.tdengine.default-driver` once, or `driver`
+on the instances that should be built through it. The constructor requires a Driver — there
+is no nil fallback inside assembly.
 The module registers its implementation; the config selects which one is used.
 
 ### 2.2 The statement seam — exact order and why
@@ -290,7 +291,8 @@ starter-Pool rule). Complete list, verified against `grep -rhoE 'value:"[^"]+"'`
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
-| `driver` | string | `` | Names the `Driver` bean that assembles the client. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Typo → boot error. |
+| `driver` | string | `` | Names the `Driver` bean that assembles the client. Empty inherits `spring.tdengine.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Typo → boot error. |
+| `spring.tdengine.default-driver` | string | `` | Family-level key beside the entries (an instance cannot be named `default-driver`): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. | Typo → the first entry that inherits it fails at boot. A map under this key → boot error. |
 | `dsn` | string | — | **required** (expr `$ != ''` [config.go:41]). Driver's unified DSN `[user[:password]@]ws(host:port)/[dbname][?params]`. Also the source of the resilience service label (§2.3) and of boot error messages. TLS is expressed here (`wss(...)`, cert params) — there is no `tls.*` block. | Empty → boot error at bind. Wrong addr/credentials → error on first use (or the fail-fast ping error "failed to reach tdengine at <addr>" when `ping=true`). |
 | `pool.max-active` | int | 10 | `db.SetMaxOpenConns` on the embedded pool (0 = unlimited). The shared `connpool.Settings` block, translated onto database/sql. | Too low → statements queue waiting for a free conn. |
 | `pool.max-idle` | int | 5 | `db.SetMaxIdleConns`. ⚠ Should be ≤ max-active (database/sql silently caps it, but a value above is a config smell). | Larger than open conns → clamped, idle churn. |

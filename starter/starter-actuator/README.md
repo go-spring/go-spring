@@ -108,6 +108,7 @@ threshold and only readiness consults the indicators.
 | `/info` | Version info compiled into the binary (module path/version, Go version, git revision/time when built from a checkout). |
 | `/components` | The component catalog: every starter that declares a `starter.Component` component, with its claimed config prefixes and bound config types. Empty when no starter declares one. |
 | `/governance` | The convergence state of every linked control-plane root: its source, the version currently applied, the version last seen, and the reason when a push was rejected. Empty when no governance root is linked. |
+| `/refresh` | Every dynamically refreshed item's effective version — each config source and each governance root — with its source, version, state, last change time, and the outcome of the last refresh round it fired; plus the latest round derived across items. Filter by `?item=<name>`. Empty when no item reports. |
 | `/metrics` | Not served by this starter. If you import `starter-otel` with the Prometheus exporter, its scrape handler is mounted here — same port, one thing to monitor. |
 
 Health indicators are just beans: export anything as `health.Indicator` (a redis

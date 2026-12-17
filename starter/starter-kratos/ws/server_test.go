@@ -23,7 +23,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-kratos/kratos/v2"
 	"github.com/gorilla/websocket"
 	kws "github.com/tx7do/kratos-transport/transport/websocket"
 	"go-spring.org/spring/gs"
@@ -59,7 +58,7 @@ const echoMessageType kws.NetMessageType = 1
 // gorilla client gets one binary frame echoed back.
 func TestServerEcho(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer("test", Config{Addr: addr}, noopOptions, func(_ string, s *Server) error {
+	svr, err := buildServer("test", Config{Addr: addr}, func(_ string, s *Server) error {
 		ws := s.WS()
 		// WebSocket is message-typed, not RPC-typed: the handler replies
 		// asynchronously over the same session via ws.SendMessage.
@@ -114,6 +113,3 @@ func TestServerEcho(t *testing.T) {
 	assert.That(t, json.Unmarshal(data[4:], &reply)).Nil()
 	assert.String(t, reply["message"]).Equal("ping")
 }
-
-// noopOptions adds nothing to the kratos.App.
-func noopOptions(Config) ([]kratos.Option, error) { return nil, nil }

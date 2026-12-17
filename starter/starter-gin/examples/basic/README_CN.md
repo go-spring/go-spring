@@ -1,19 +1,19 @@
 # starter-gin Example
 
-最简单的形态：一个配置实例、一个 `RegisterFunc` bean、两条路由。监听由 starter 拥有；bean 在它拿到的引擎上挂
+最简单的形态：一个配置实例、一个 `Driver` bean、两条路由。监听由 starter 拥有；bean 在它拿到的引擎上挂
 路由。没有别的——没有第二个实例，没有中间件，没有 TLS。
 
 ## 验证
 
 `check.sh` 在进程内运行示例：一个由 `spring.gin.api` 构建的 server bean（`api`），以及把 `/ping` 和
-`/echo/:name` 挂到 `Server.Engine()` 上的 `RegisterFunc` bean。断言覆盖这两条路由；脚本随后要求 `SMOKE OK`
+`/echo/:name` 挂到 `Server.Engine()` 上的 `Driver` bean。断言覆盖这两条路由；脚本随后要求 `SMOKE OK`
 marker，并确认监听端口已释放。
 
 ## 功能
 
 - **单实例**：`spring.gin.api` 在 :8020，一个以条目命名的 `gs.Server` bean
-- **`RegisterFunc`**：bean 在 `Server.Engine()` 上挂一条纯文本路由和一条带 JSON 响应的路径参数路由
-- **不写 `register-func`**：容器里只有这一个 bean，空键就表示容器里唯一的 `RegisterFunc` bean
+- **`Driver`**：bean 在 `Server.Engine()` 上挂一条纯文本路由和一条带 JSON 响应的路径参数路由
+- **`driver=api`**：条目指名自己的 bean；starter 内建的 `DefaultDriver` 与它并存，空键会是歧义
 
 ## 配置
 
@@ -23,6 +23,7 @@ marker，并确认监听端口已释放。
 spring.http.server.enabled=false
 
 spring.gin.api.addr=127.0.0.1:8020
+spring.gin.api.driver=api
 ```
 
 ## 手动测试
@@ -57,4 +58,4 @@ curl http://127.0.0.1:8020/echo/gin
 ## 接下来看什么
 
 - [`../middleware`](../middleware/)——同样是单实例，加上应用自己的中间件链
-- [`../multi-server-dispatch`](../multi-server-dispatch/)——两个实例，一个负责分发的 `RegisterFunc`
+- [`../multi-server-default-driver`](../multi-server-default-driver/)——两个实例由同一个 `Driver` 装配，族级写一次选中

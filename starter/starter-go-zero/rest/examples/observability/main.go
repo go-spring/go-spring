@@ -37,7 +37,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/zeromicro/go-zero/rest"
 	"github.com/zeromicro/go-zero/rest/httpx"
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
@@ -51,27 +50,11 @@ const (
 )
 
 func init() {
-	// The native config file owns the agents; OptionsFunc only prepares the
+	// The native config file owns the agents; Driver only prepares the
 	// file the tracing agent writes to. The exporter creates the file but not
 	// its directory, and a rerun must not see the previous run's spans.
-	gs.Provide(func() StarterGoZeroREST.OptionsFunc {
-		return func(StarterGoZeroREST.Config) ([]rest.RunOption, error) {
-			if err := os.MkdirAll(filepath.Dir(traceFile), 0o755); err != nil {
-				return nil, err
-			}
-			if err := os.Remove(traceFile); err != nil && !os.IsNotExist(err) {
-				return nil, err
-			}
-			return nil, nil
-		}
-	})
+	gs.Provide(func() StarterGoZeroREST.Driver { return apiDriver{} }).Name("api")
 
-	gs.Provide(func() StarterGoZeroREST.RegisterFunc {
-		return func(_ string, s *rest.Server) error {
-			s.AddRoute(rest.Route{Method: http.MethodGet, Path: "/greet", Handler: greet})
-			return nil
-		}
-	})
 }
 
 func greet(w http.ResponseWriter, r *http.Request) {

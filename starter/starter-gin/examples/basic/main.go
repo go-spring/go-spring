@@ -15,7 +15,7 @@
  */
 
 // Command example is the simplest starter-gin example: one configured
-// instance, one RegisterFunc bean, two routes. The starter owns the listener;
+// instance, one Driver bean, two routes. The starter owns the listener;
 // the bean mounts the routes on the engine it is handed. The app self-asserts
 // both routes and exits non-zero on failure.
 package main
@@ -30,24 +30,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"go-spring.org/spring/gs"
 	StarterGin "go-spring.org/starter-gin"
 )
 
 func init() {
-	// One bean, one instance: the entry needs no register-func key, because an
-	// empty key means the single RegisterFunc bean in the container.
-	gs.Provide(func() StarterGin.RegisterFunc {
-		return func(_ string, s *StarterGin.Server) error {
-			e := s.Engine()
-			e.GET("/ping", func(c *gin.Context) { c.String(http.StatusOK, "pong") })
-			e.GET("/echo/:name", func(c *gin.Context) {
-				c.JSON(http.StatusOK, gin.H{"message": "Hello, " + c.Param("name")})
-			})
-			return nil
-		}
-	})
+	// One bean, one instance: the entry needs no driver key, because an
+	// empty key means the application Driver bean in the container.
+	gs.Provide(func() StarterGin.Driver { return apiDriver{} }).Name("api")
 }
 
 func main() {

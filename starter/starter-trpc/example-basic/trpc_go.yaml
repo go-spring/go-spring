@@ -21,14 +21,14 @@ server:
       port: 8000
       protocol: trpc
       timeout: 5000
-    # The process's second service, registered by the same RegisterFunc.
+    # The process's second service, registered by the same Driver.
     - name: trpc.helloworld.greet.EchoService
       ip: 127.0.0.1
       port: 8006
       protocol: trpc
       timeout: 5000
   # The admin server: /cmds, /version, /is_healthy, log level, pprof — and the
-  # command the example's RegisterFunc adds.
+  # command the example's Driver adds.
   admin:
     ip: 127.0.0.1
     port: 11014

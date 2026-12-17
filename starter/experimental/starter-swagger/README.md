@@ -79,6 +79,4 @@ The [main.go](example/main.go) program demonstrates and asserts three things:
   management port or the app's own HTTP server).
 * **Toggle without code changes**: set `spring.swagger.enabled=false` to disable
   the docs in production while keeping the import.
-* **OpenAPI 3.0 only**: the UI consumes the `--openapi` document; the older Swagger 2.0
-  `--swagger` output is intentionally unsupported (`gs-http-gen` still emits it, this UI does
-  not read it).
+* **OpenAPI 3.0 only**: the UI consumes the `--openapi` document; Swagger 2.0 is not supported.

@@ -16,7 +16,7 @@
 
 // Command example serves one gin server over mutual TLS. TLS is pure
 // configuration — the spring.gin.tls.tls block of the server's entry — so the
-// RegisterFunc mounts plain routes and knows nothing about it: cert-file and
+// Driver mounts plain routes and knows nothing about it: cert-file and
 // key-file are the server pair, and ca-file makes the server require and
 // verify client certificates.
 //
@@ -37,7 +37,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"go-spring.org/spring/gs"
 	StarterGin "go-spring.org/starter-gin"
 )
@@ -47,15 +46,10 @@ import (
 const addr = "127.0.0.1:18443"
 
 func init() {
-	// The starter mounts nothing: this RegisterFunc mounts the example's one
+	// The starter mounts nothing: this Driver mounts the example's one
 	// route. There is no TLS code here — the listener, and the TLS config it
 	// serves with, belong to the starter.
-	gs.Provide(func() StarterGin.RegisterFunc {
-		return func(_ string, s *StarterGin.Server) error {
-			s.Engine().GET("/ping", func(c *gin.Context) { c.String(http.StatusOK, "pong") })
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGin.Driver { return apiDriver{} }).Name("api")
 }
 
 func main() {

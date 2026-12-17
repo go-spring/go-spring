@@ -34,12 +34,6 @@ type ConnConfig struct {
 	// are claimed by this starter.
 	Backend string `value:"${backend}" expr:"$ == 'nats'"`
 
-	// Driver names the direction's Driver bean that builds this connection,
-	// selected by bean name. Empty means the single Driver bean in the container —
-	// fine while the direction's bundled [DefaultDriver] is the only one, an error
-	// once a company contributes its own (then name the one to use).
-	Driver string `value:"${driver:=}"`
-
 	// URL is the NATS server URL, e.g., "nats://127.0.0.1:4222".
 	// Multiple servers may be comma-separated.
 	URL string `value:"${url}" expr:"$ != ''"`

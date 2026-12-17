@@ -4,7 +4,7 @@
 
 ## 展示内容
 
-一个配置好的 kratos-transport WebSocket server。必填的 `RegisterFunc` 拿到活的 `Server`，通过 `s.WS()` 绑定消息 handler。帧为对称二进制：`<4 字节小端 uint32 消息类型><JSON payload>`。
+一个配置好的 kratos-transport WebSocket server。必填的 `Driver` 拿到活的 `Server`，通过 `s.WS()` 绑定消息 handler。帧为对称二进制：`<4 字节小端 uint32 消息类型><JSON payload>`。
 
 ## 配置
 
@@ -13,9 +13,9 @@
 spring.http.server.enabled=false
 
 spring.kratos-ws.api.addr=127.0.0.1:18301
+spring.kratos-ws.api.driver=api
 spring.kratos-ws.api.path=/ws
 spring.kratos-ws.api.name=kratos-ws-basic
-spring.kratos-ws.api.register-func=apiRegister
 ```
 
 ## 手动验证

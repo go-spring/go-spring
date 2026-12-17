@@ -7,26 +7,22 @@ exits 0).
 
 ## 1. Quick start
 
-No external dependencies. It decorates the framework's built-in server:
+No external dependencies:
 
 ```
 go get go-spring.org/starter-http-server
 ```
 
 ```properties
-# conf/app.properties — the server itself is gs's, not this starter's
-spring.http.server.addr=:9090
+# conf/app.properties — one net/http server instance, built by the Driver below
+spring.http.api.addr=127.0.0.1:9090
+spring.http.api.driver=api
 ```
 
 ```go
-gs.Provide(func(v security.TokenValidator) *gs.HttpServeMux {
-    mux := http.NewServeMux()
-    mux.Handle("/api/me", httpsvr.Chain(
-        httpsvr.Authenticate(v, true),
-        httpsvr.Authorize("orders:read"),
-    )(http.HandlerFunc(me)))
-    return &gs.HttpServeMux{Handler: mux}
-})
+gs.Provide(func(v security.TokenValidator) StarterHTTPServer.Driver { return &apiDriver{v} }).Name("api")
+// apiDriver.CreateServer: DefaultDriver{}.CreateServer, then the routes on
+// s.ServeMux(), each wrapped by the Chain below.
 ```
 
 The token comes from an injected `security.TokenValidator` (contributed by
@@ -35,12 +31,14 @@ or from your own implementation.
 
 ## 2. Configuration
 
-This starter has no configuration keys of its own. The server-side keys
-(`spring.http.server.addr` / `readTimeout` / `writeTimeout` / `idleTimeout`)
-belong to `gs`; see the spring documentation.
+The server keys are `spring.http.<name>.addr` (required), `driver`,
+`read-timeout`, `write-timeout`, `idle-timeout` and the `tls` block, plus the
+family-level `spring.http.default-driver`; see the README.
 
 ## 3. API
 
+- `Driver` / `DefaultDriver` / `NewServer` / `Server.ServeMux` / `Server.SetHandler` —
+  the server seam, identical in shape to every other server starter.
 - `Chain(ms ...Middleware) Middleware` — composes middlewares, outermost first;
   the canonical order is `Chain(CORS, CSRF, Authenticate, Authorize)`.
 - `Authenticate(v security.TokenValidator, required bool)` — with no token,

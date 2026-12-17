@@ -41,6 +41,7 @@ go writeTicks(pw, count)
 
 ```properties
 spring.hertz.api.addr=127.0.0.1:8056
+spring.hertz.api.driver=api
 spring.hertz.api.write-timeout=60s
 ```
 
@@ -54,6 +55,7 @@ spring.hertz.api.write-timeout=60s
 spring.http.server.enabled=false
 
 spring.hertz.api.addr=127.0.0.1:8056
+spring.hertz.api.driver=api
 spring.hertz.api.write-timeout=60s
 ```
 

@@ -56,6 +56,7 @@ mount(s.Echo(), greet.Routers(&greetService{}, newRequestContext))
 spring.http.server.enabled=false
 
 spring.echo.api.addr=127.0.0.1:8044
+spring.echo.api.driver=api
 ```
 
 ## 手动测试

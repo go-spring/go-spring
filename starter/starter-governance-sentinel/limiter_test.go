@@ -79,7 +79,7 @@ type factoryProbe struct{}
 func TestProviderIsRegisteredInTheContainer(t *testing.T) {
 	var f *ratelimit.Factory
 
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Provide(func(fact *ratelimit.Factory) *factoryProbe {
 			f = fact
 			return &factoryProbe{}

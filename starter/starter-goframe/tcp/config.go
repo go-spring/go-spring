@@ -20,14 +20,13 @@ package StarterGoFrameTCP
 // ${spring.goframe-tcp.<name>}. Addr must be explicitly configured; the
 // server does not start without it.
 type Config struct {
-	// RegisterFunc names the [RegisterFunc] bean that binds this instance's
-	// handler. It is required: a configured entry without one fails at startup.
-	// Empty means the single RegisterFunc bean in the container — fine while it
-	// is the only one, an error once the application contributes several (then
-	// name the one to use). Naming a bean that does not exist fails
-	// construction. One bean may serve several instances when its function
-	// dispatches on the name it is handed.
-	RegisterFunc string `value:"${register-func:=}"`
+	// Driver names the [Driver] bean that assembles this instance, selected by
+	// bean name. An entry that does not set it inherits the family-level key
+	// `spring.goframe-tcp.default-driver` (set once for every entry); an empty value
+	// means the single Driver bean in the container — fine while the bundled
+	// [DefaultDriver] is the only one, an error once the application contributes
+	// its own. Naming a bean that does not exist fails construction.
+	Driver string `value:"${driver:=${spring.goframe-tcp.default-driver:=}}"`
 
 	Addr string `value:"${addr}" expr:"$ != ''"`
 	Name string `value:"${name:=goframe}"`

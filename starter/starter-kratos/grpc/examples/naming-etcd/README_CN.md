@@ -4,7 +4,7 @@
 
 ## 展示内容
 
-原生 kratos 服务注册。`OptionsFunc` 返回 `kratos.Registrar(etcd.New(cli))` 这个原生 `kratos.Option`，应用启动时把 `{name, endpoints}` 发布到 etcd，停止时撤销 lease。自测用同一 registry 反查名字并调用发现到的 endpoint。
+原生 kratos 服务注册。`Driver` 返回 `kratos.Registrar(etcd.New(cli))` 这个原生 `kratos.Option`，应用启动时把 `{name, endpoints}` 发布到 etcd，停止时撤销 lease。自测用同一 registry 反查名字并调用发现到的 endpoint。
 
 ## 配置
 
@@ -16,9 +16,9 @@ spring.http.server.enabled=false
 # resolves it back through the same registry.
 spring.kratos-grpc.api.addr=127.0.0.1:18141
 spring.kratos-grpc.api.name=kratos-naming
-spring.kratos-grpc.api.register-func=apiRegister
+spring.kratos-grpc.api.driver=api
 
-# The etcd endpoint the OptionsFunc builds the native registry from. Matches
+# The etcd endpoint the Driver builds the native registry from. Matches
 # docker-compose.yml.
 kratos.naming.etcd=127.0.0.1:2379
 ```

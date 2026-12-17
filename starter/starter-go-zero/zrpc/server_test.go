@@ -94,19 +94,21 @@ func waitServing(t *testing.T, addr string) {
 	}
 }
 
-// TestServerRunStop drives the lifecycle on a real ephemeral port: a real grpc
-// client checks the native health service, then Stop makes Run return nil. The
-// RegisterFunc is handed the effective native service name.
+// TestServerRunStop drives the lifecycle on a real ephemeral port: the
+// standard assembly with a ServiceRegistrar the way a Driver hands one, a real
+// grpc client checking the native health service, then Stop making Run return
+// nil. The ServiceRegistrar is handed the effective native service name.
 func TestServerRunStop(t *testing.T) {
 	addr := freeAddr(t)
 	var gotName atomic.Value
 	// zrpc's native default (Health: true) registers grpc_health_v1 itself, so
-	// the RegisterFunc only needs to report the name it was handed.
-	svr, err := NewServer(Config{Addr: addr, Name: "test"}, nil, noOptions, func(name string, _ *grpc.Server) error {
+	// the ServiceRegistrar only needs to report the name it was handed.
+	svr, err := NewServer(Config{Addr: addr, Name: "test"}, nil, func(name string, _ *grpc.Server) error {
 		gotName.Store(name)
 		return nil
 	})
 	assert.That(t, err).Nil()
+	assert.String(t, svr.Name()).Equal("test")
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -136,19 +138,52 @@ func TestServerRunStop(t *testing.T) {
 	}
 }
 
-// TestOptionsFuncError: an error from the OptionsFunc fails the construction.
-func TestOptionsFuncError(t *testing.T) {
-	_, err := NewServer(Config{Addr: freeAddr(t)}, nil, func(Config) ([]grpc.ServerOption, error) {
-		return nil, errors.New("boom")
-	}, func(string, *grpc.Server) error { return nil })
-	assert.Error(t, err).Matches("go-zero zrpc: build server options")
+// TestDefaultDriverCreateServer: the standard assembly returns a server with
+// no ServiceRegistrar — nothing of the application's runs at Start.
+func TestDefaultDriverCreateServer(t *testing.T) {
+	s, err := DefaultDriver{}.CreateServer(context.Background(), "go-zero-zrpc", Config{Addr: freeAddr(t), Name: "test"})
+	assert.That(t, err).Nil()
+	assert.That(t, s.Name()).Equal("test")
+	assert.That(t, s.svr != nil).True()
 }
 
-// TestRegisterFuncError: zrpc runs its register callback inside Start, when the
-// *grpc.Server exists, so a RegisterFunc error cannot fail NewServer; Run
+// TestNewServerDispatch: the gs entry hands the injected Driver the Config and
+// returns the Driver's server; a nil return and a Driver error are
+// construction errors.
+func TestNewServerDispatch(t *testing.T) {
+	var gotAddr string
+	d := driverFunc(func(_ context.Context, name string, c Config) (*Server, error) {
+		gotAddr = c.Addr
+		return &Server{}, nil
+	})
+	s, err := newServer(&gs.ContextProvider{Context: context.Background()}, Config{Addr: ":8000"}, d)
+	assert.That(t, err).Nil()
+	assert.That(t, s).NotNil()
+	assert.String(t, gotAddr).Equal(":8000")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, Config{}, driverFunc(func(context.Context, string, Config) (*Server, error) {
+		return nil, nil
+	}))
+	assert.Error(t, err).Matches("nil server")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, Config{}, driverFunc(func(context.Context, string, Config) (*Server, error) {
+		return nil, errors.New("boom")
+	}))
+	assert.Error(t, err).Matches("boom")
+}
+
+// driverFunc adapts a function to the Driver interface for tests.
+type driverFunc func(ctx context.Context, name string, c Config) (*Server, error)
+
+func (f driverFunc) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+	return f(ctx, name, c)
+}
+
+// TestServiceRegistrarError: zrpc runs its register callback inside Start, when the
+// *grpc.Server exists, so a ServiceRegistrar error cannot fail NewServer; Run
 // reports it as a start failure instead.
-func TestRegisterFuncError(t *testing.T) {
-	svr, err := NewServer(Config{Addr: freeAddr(t)}, nil, noOptions, func(string, *grpc.Server) error {
+func TestServiceRegistrarError(t *testing.T) {
+	svr, err := NewServer(Config{Addr: freeAddr(t)}, nil, func(string, *grpc.Server) error {
 		return errors.New("boom")
 	})
 	assert.That(t, err).Nil()
@@ -163,44 +198,84 @@ func TestRegisterFuncError(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not report the registration error")
 	}
-	// Start continues to Serve even when the RegisterFunc failed; wait for the
+	// Start continues to Serve even when the ServiceRegistrar failed; wait for the
 	// listener so Stop, and its process-wide shutdown, cannot race the server's
 	// own shutdown-listener registration.
 	waitTCP(t, svr.addr)
 }
 
-// TestNoRegisterFuncFails: a configured server without a RegisterFunc fails at
-// dependency resolution instead of silently serving nothing.
-func TestNoRegisterFuncFails(t *testing.T) {
+// TestNoConfigNoBeans: a process with no go-zero-zrpc configuration gets no
+// server bean, so nothing is bound and nothing fails.
+func TestNoConfigNoBeans(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {}).Validate()
+	assert.That(t, err).Nil()
+}
+
+// TestServerBeanDefaultDriver: with no Driver bean of its own the application
+// gets the bundled DefaultDriver — the entry wires, and the server that comes
+// up registers no service.
+func TestServerBeanDefaultDriver(t *testing.T) {
 	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.go-zero-zrpc.addr", "127.0.0.1:0")
 	}).Validate()
-	assert.Error(t, err).Matches("RegisterFunc")
+	assert.That(t, err).Nil()
 }
 
-// TestServerAssembledFromBeans: with a RegisterFunc the server bean exists, the
-// RegisterFunc is handed the effective name and the application's OptionsFunc
-// replaces the starter's no-op default.
-func TestServerAssembledFromBeans(t *testing.T) {
+// TestServerBeanAmbiguousDriver: once the application contributes its own
+// Driver, an empty ${driver} is an ambiguity error naming the candidates.
+func TestServerBeanAmbiguousDriver(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.go-zero-zrpc.addr", "127.0.0.1:0")
+		app.Provide(func() Driver { return customDriver{} }).Name("api")
+	}).Validate()
+	assert.Error(t, err).Matches("go-zero-zrpc.driver")
+}
+
+// TestServerBeanNamedDriver: spring.go-zero-zrpc.driver names the bean the
+// server is built through, and naming a bean that does not exist fails loud.
+func TestServerBeanNamedDriver(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.go-zero-zrpc.addr", "127.0.0.1:0")
+		app.Property("spring.go-zero-zrpc.driver", "api")
+		app.Provide(func() Driver { return customDriver{} }).Name("api")
+	}).Validate()
+	assert.That(t, err).Nil()
+
+	err = gs.Configure(func(app gs.App) {
+		app.Property("spring.go-zero-zrpc.addr", "127.0.0.1:0")
+		app.Property("spring.go-zero-zrpc.driver", "missing")
+		app.Provide(func() Driver { return customDriver{} }).Name("api")
+	}).Validate()
+	assert.Error(t, err).Matches("missing")
+}
+
+type customDriver struct{}
+
+func (customDriver) CreateServer(ctx context.Context, _ string, c Config) (*Server, error) {
+	return DefaultDriver{}.CreateServer(ctx, "", c)
+}
+
+// TestServerAssembledFromDriverBean: the application's Driver bean — here one
+// that supplies a native option AND a ServiceRegistrar — is what the server is
+// built through; both run, the ServiceRegistrar once the server starts.
+func TestServerAssembledFromDriverBean(t *testing.T) {
 	addr := freeAddr(t)
 	var registered, configured atomic.Bool
 	var gotName atomic.Value
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Property("spring.go-zero-zrpc.addr", addr)
 		app.Property("spring.go-zero-zrpc.name", "test")
-		app.Provide(func() OptionsFunc {
-			return func(Config) ([]grpc.ServerOption, error) {
+		app.Property("spring.go-zero-zrpc.driver", "api")
+		app.Provide(func() Driver {
+			return driverFunc(func(_ context.Context, _ string, c Config) (*Server, error) {
 				configured.Store(true)
-				return []grpc.ServerOption{grpc.MaxRecvMsgSize(1 << 20)}, nil
-			}
-		})
-		app.Provide(func() RegisterFunc {
-			return func(name string, _ *grpc.Server) error {
-				gotName.Store(name)
-				registered.Store(true)
-				return nil
-			}
-		})
+				return NewServer(c, nil, func(name string, _ *grpc.Server) error {
+					gotName.Store(name)
+					registered.Store(true)
+					return nil
+				}, grpc.MaxRecvMsgSize(1<<20))
+			})
+		}).Name("api")
 	}).RunTest(t, func(s *struct {
 		Servers []gs.Server `autowire:"?"`
 	}) {
@@ -211,41 +286,11 @@ func TestServerAssembledFromBeans(t *testing.T) {
 			}
 		}
 		if got == nil {
-			t.Fatal("go-zero zrpc server must exist when a RegisterFunc is provided")
+			t.Fatal("go-zero zrpc server must exist when a Driver is provided")
 		}
 		waitServing(t, addr)
 		assert.That(t, registered.Load()).True()
 		assert.That(t, configured.Load()).True()
 		assert.String(t, gotName.Load().(string)).Equal("test")
-	})
-}
-
-// TestDefaultOptionsFunc: with only a RegisterFunc, the starter's no-op
-// OptionsFunc bean lets the server assemble.
-func TestDefaultOptionsFunc(t *testing.T) {
-	addr := freeAddr(t)
-	var registered atomic.Bool
-	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.go-zero-zrpc.addr", addr)
-		app.Provide(func() RegisterFunc {
-			return func(_ string, _ *grpc.Server) error {
-				registered.Store(true)
-				return nil
-			}
-		})
-	}).RunTest(t, func(s *struct {
-		Servers []gs.Server `autowire:"?"`
-	}) {
-		var got *Server
-		for _, sv := range s.Servers {
-			if v, ok := sv.(*Server); ok {
-				got = v
-			}
-		}
-		if got == nil {
-			t.Fatal("go-zero zrpc server must exist with the default OptionsFunc")
-		}
-		waitServing(t, addr)
-		assert.That(t, registered.Load()).True()
 	})
 }

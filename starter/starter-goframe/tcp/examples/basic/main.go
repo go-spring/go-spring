@@ -15,7 +15,7 @@
  */
 
 // Command example is the goframe/tcp example: one configured instance whose
-// line-echo handler is bound by a RegisterFunc bean.
+// line-echo handler is bound by a Driver bean.
 package main
 
 import (
@@ -34,12 +34,7 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterGoFrameTCP.RegisterFunc {
-		return func(_ string, s *StarterGoFrameTCP.Server) error {
-			register(s.TCP())
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGoFrameTCP.Driver { return apiDriver{} }).Name("api")
 }
 
 // register attaches a line-echo handler onto the raw *gtcp.Server via

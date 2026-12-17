@@ -46,7 +46,12 @@ func init() {
 	// BigCache spawns a background eviction goroutine, so Close must be called
 	// on shutdown to release it - the destroy callback handles that.
 	gs.Module(gs.OnProperty("spring.bigcache"), func(r gs.BeanProvider, p flatten.Storage) error {
-		return conf.BindEach(p, "${spring.bigcache}", func(name string, c Config) error {
+		// `default-driver` is the one family-level key beside the entries: hidden
+		// from the binder through this Storage view, it reaches the entries as
+		// the `driver` tag's default. `${spring.bigcache:=}`: a baseline that sets it
+		// for every app must not fail the apps that have no entry at all.
+		p = flatten.WithoutMapKeys(p, "spring.bigcache", []string{"default-driver"})
+		return conf.BindEach(p, "${spring.bigcache:=}", func(name string, c Config) error {
 			// IndexArg places name (index 1) and c (index 2) explicitly, leaving
 			// index 0 (*gs.ContextProvider) to be autowired - the documented
 			// pattern for a ctor whose first param is ContextProvider. The

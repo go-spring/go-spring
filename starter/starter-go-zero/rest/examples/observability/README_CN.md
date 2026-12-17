@@ -32,7 +32,7 @@ Telemetry:
   Sampler: 1.0
 ```
 
-`OptionsFunc` 只负责准备 span 文件目录并删掉上一次运行的文件；agent 本身由
+`Driver` 只负责准备 span 文件目录并删掉上一次运行的文件；agent 本身由
 原生配置启动。
 
 ## 自断言内容

@@ -42,14 +42,9 @@ import (
 )
 
 func init() {
-	// The streaming service is registered by the RegisterFunc bean on
+	// The streaming service is registered by the Driver bean on
 	// Server.GRPC(), the same registrar a unary service uses.
-	gs.Provide(func() StarterGoFrameGRPC.RegisterFunc {
-		return func(_ string, s *StarterGoFrameGRPC.Server) error {
-			stream.RegisterNumbersServer(s.GRPC(), &numbersService{})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGoFrameGRPC.Driver { return apiDriver{} }).Name("api")
 }
 
 // numbersService implements the Numbers service defined in idl/stream.proto.

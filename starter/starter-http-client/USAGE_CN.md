@@ -161,8 +161,8 @@ import starter-http-client
         │
 gs.Run()
   ├─ 配置绑定:每个 ${spring.http-client.<name>} → Config
-  │    validate() 快速失败:addr|service-name 二选一;service-name 必须配
-  │    discovery(config.go)
+  │    validate() 快速失败:addr|service-name 二选一(config.go);
+  │    设置了 service-name 即由它路由 → httpx 发现臂要求 discovery(感知 mesh)
   ├─ installDispatch:每个条目 provide 一个 route bean
   │    (assembleTransport() → route{target, rt});路由表将其收集起来,并替换
   │    httpclt.DoRequest 为一个按调用方 Metadata.Target 取 route 的 hook。
@@ -173,7 +173,7 @@ gs.Run()
 ```
 
 无论配置多少条目,进程内只有**一个** DoRequest 替换:配置多维、路由表单一,每个条目是
-一条按 `addr` 或 `service-name` 索引的路由(routeKey,starter.go)。
+一条按路由身份(设了 `service-name` 就是它,否则 `addr`)索引的路由(routeKey,starter.go)。
 
 ### 2.2 transport 链 ——精确嵌套顺序与理由
 
@@ -252,7 +252,7 @@ starter-http-client/httpx 装配)注册为容器 bean——它不是可选 bean,
 func init() {
     gs.Provide(func() StarterHTTPClient.Driver {
         return authDriver{}   // 嵌 DefaultDriver + 包 RoundTripper 以"增强",或自建 httpx.NewTransport 以"整体替换"
-    }).Name("auth")            // 再在每个经它装配的条目上写 spring.http-client.<name>.driver=auth
+    }).Name("auth")            // 再写一次 spring.http-client.default-driver=auth，或只在经它装配的条目上写 <name>.driver=auth
 }
 ```
 
@@ -270,11 +270,12 @@ func init() {
 
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
-| `driver` | string | "" | 按名指定装配该实例的 Driver bean。留空表示容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | bean 名未知 → 启动报错。存在多个 `Driver` bean 而留空 → 启动歧义报错（`found 2 beans for tag "" and type ...`）。 |
-| `addr` | string | "" | 直连模式:`fixedHostTransport` 把每个请求钉到该 host:port。可与 `service-name` 同配,此时 service-name 只是纯治理 label(不触发发现)。 | 都不配 → 快速失败 "one of addr or service-name is required"。 |
-| `service-name` | string | "" | 发现模式:经指定后端解析的逻辑名;只要设置了就同时是治理 service label(发现与直连模式皆是)。配了 `addr` 时它不是发现目标。 | 都不配 → 快速失败;只配 service-name 不配 `addr`/`discovery` → 快速失败。 |
+| `driver` | string | "" | 按名指定装配该实例的 Driver bean。留空则取 `spring.http-client.default-driver`；它也留空则取容器中唯一的 `Driver` bean——仅当只有内置 `DefaultDriver` 时成立；应用自己注册了 `Driver` 后留空即歧义报错，须写明用哪个 bean。 | bean 名未知 → 启动报错。存在多个 `Driver` bean 而留空 → 启动歧义报错（`found 2 beans for tag "" and type ...`）。 |
+| `spring.http-client.default-driver` | string | "" | 族级键，与条目并列（实例不能叫 `default-driver`）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 | 拼错 → 第一个继承它的条目启动失败。该键下写成 map → 启动报错。 |
+| `addr` | string | "" | 直连模式:`fixedHostTransport` 把每个请求钉到该 host:port。仅在 `service-name` 未路由时使用(为空,或 mesh 模式下被忽略);与路由中的 `service-name` 同配的 `addr` 会被忽略并告警——家族统一规则(discovery.Addressing)。 | 都不配 → 快速失败 "one of addr or service-name is required"。 |
+| `service-name` | string | "" | 发现模式:经指定后端解析的逻辑名——是寻址选择而非标签:只要设置(非 mesh 模式)就由它路由。只要设置了就同时是治理 service label。 | 都不配 → 快速失败;配了却解析不到 `discovery` → 在 httpx 发现臂快速失败(感知 mesh)。 |
 | `oauth2` | string | "" | 按名引用 `oauth2.TokenSource` bean(`starter-oauth2-client` 每个 registration 导出一个,名为注册 id)。该实例的调用在最外层附上 Bearer token:每次调用取一次 token(到期由 token source 刷新),下面 transport 的每次重试都是完整的已认证请求。 | 名字未知 → 装配期报错并列出已注册的 token source(starter.go newRoute)。 |
-| `discovery` | string | "" | 发现后端 bean 名(bean 名=标签，由 discovery starter 注册)。条目直接指名后端，没有家族级回退。`service-name` 未配 `addr` 时必填(config.go validate)。 | 缺失 → 快速失败。名字未知 → 装配期报错并列出已注册 bean(starter.go newRoute)。 |
+| `discovery` | string | "" | 发现后端 bean 名(bean 名=标签，由 discovery starter 注册)。条目直接指名后端，没有家族级回退。`service-name` 路由时必填——即非 mesh 模式下设置了它(httpx 发现臂)。 | 缺失 → 快速失败。名字未知 → 装配期报错并列出已注册 bean(starter.go newRoute)。 |
 | `observability.level` | string | brief | executor 包裹层的访问日志开关:off / brief / detailed(observe/config.go:50)。 | brief 默认**开**——预期每次受保护调用一条日志。 |
 | `observability.maxArgBytes` | int | 512 | 日志中参数截断长度。 | 大 body 被静默截断。 |
 | `observability.skipOps` | []string | "" | 不记访问日志的操作名。 | |
@@ -284,12 +285,12 @@ func init() {
 | `tls.server-name` | string | "" | 校验对端证书时检查的名字——按 IP 拨号或经发现 label 时有用。 | 名字错 → 每请求 TLS 校验失败。 |
 | `tls.insecure-skip-verify` | bool | false | 跳过对端校验(仅本地测试)。 | 生产打开 = 未认证 TLS。 |
 
-**label 稳定 —— `service-name` 优先**:治理 service label 是
-`label.ServiceLabel("http", ServiceName, Addr)` → 只要设置了 `service-name`(发现模式,
-或直连模式下作为纯 label 保留)就是 `http:<service-name>`,只有完全没有 service-name 的
+**label 跟随路由 —— `service-name` 优先**:治理 service label 是
+`label.ServiceLabel("http", ServiceName, Addr)` → 只要设置了 `service-name`(它就是路由
+该条目的身份)就是 `http:<service-name>`,只有完全没有 service-name 的
 entry 才回退 `http:<addr>`(httpx.go `Config.service`)。因此按 `http:<service-name>`
-配的 `spring.governance.client.resilience.services[].service` 在直连/发现两种寻址间切换时始终匹配——切换时保留
-service-name 即可;只有彻底删掉 service-name 才会换 key。
+配的 `spring.governance.client.resilience.services[].service` 不论哪条寻址臂服务该条目都始终匹配;
+而按 `http:<addr>` 配的规则不会跟随条目——一旦加上 `service-name`,条目就以另一个身份路由了。
 另:直连模式下熔断按 host:port 计——同一后端两种 `addr` 写法得到两个熔断器。
 
 **不在这里**(`spring.http-client.*` 下没有):超时、重试、熔断、限流、故障注入。所有
@@ -385,10 +386,11 @@ spring.fault.client.error=timeout    # 或 generic / reset
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
 | 请求报 `http-client: no transport for target "x"` | 没有 addr/service-name 等于客户端 `Target` 的配置项(错配在请求期而非装配期暴露——starter.go:188-195) | 补一条配置或修正 Target;必须精确匹配。 |
-| 容器启动失败:"one of addr or service-name is required" / "discovery is required" | validate() 规则(config.go) | 至少配一种寻址;只配 service-name 时必须配 `discovery`。 |
+| 容器启动失败:"one of addr or service-name is required" / "service-name … is set without a discovery backend" | 前者 validate()(config.go);后者 httpx 发现臂 | 至少配一种寻址;非 mesh 模式下配了 service-name 就必须配 `discovery`。 |
 | 一切正常但没有熔断/限流 | 没有治理规则匹配客户端的 label,或解析出的 `Default` 全零 | 配置一个治理规则源,并配上匹配该 label 的策略。 |
 | 单次失败即熔断 | `breaker-strategy=error-rate` 且 `min-requests` 未配置 | 在 governance rule 里显式配 `min-requests`(如 5)或调高 `error-rate-threshold`;未配置时熔断可能在第一次失败就跳闸。 |
-| addr ↔ service-name 切换后策略"失效" | ⚠ label 耦合:service key 变了(§3) | 把 `spring.governance.client.resilience.services[].service` 更新为新 label。 |
+| addr ↔ service-name 切换后策略"失效" | ⚠ 路由身份变了,label 随之而变:设了 service-name 就是 `http:<service-name>`,只配 addr 的条目才是 `http:<addr>`(§3) | 切换时保留 service-name(单独增删 `addr` 不换 label);按 `http:<addr>` 配的规则要改 key 为 `http:<service-name>`。 |
+| 告警 "addr is ignored for an entry with a service-name" | 同时配了 `addr` 和 `service-name` 且 mesh 模式关闭——由 service-name 路由(家族统一规则,discovery.Addressing) | 删掉残留的 `addr`;或删掉 `service-name` 改为直连 addr。 |
 | 客户端无 trace / 指标 | 未 import starter-otel;otelhttp 与 meter 依赖 OTel globals | 空导入 starter-otel 并配 `spring.observability.*`。 |
 | TLS/https 不通 | 该 entry 未设 `tls.enabled` | 打开 entry 的 `tls.*` 配置块(`ca-file`/`server-name`/...);它会在 otel base 下接入 TLS 配置过的 transport。 |
 | 加入本 starter 后进程内其他 httpclt 使用方异常 | starter 替换了进程级 `httpclt.DoRequest`——所有 httpclt 调用都经它路由 | 确保进程内每个 httpclt Target 都对应一条配置路由。 |
@@ -415,7 +417,10 @@ spring.fault.client.error=timeout    # 或 generic / reset
    Execute 只记录一次熔断结果(resilience/executor.go);限流器有意仍按尝试计费。
 5. 静默全局接管 `httpclt.DoRequest`;未知 target 在请求期而非装配期失败。
 6. ~~治理 label 随寻址模式静默变化~~ —— 已修 2026-08-28:只要设置 service-name,label 就是
-   `http:<service-name>`(允许与 addr 同配作纯 label);完全没有 service-name 才是 `http:<addr>`。
+   `http:<service-name>`;完全没有 service-name 才是 `http:<addr>`。
+   2026-12-17:撤回"service-name 与 addr 同配作纯 label"这一形式——设置了 service-name 就一定路由
+   (非 mesh 模式),同配的 addr 被忽略并告警,与其余所有客户端 family 一致(discovery.Addressing);
+   label 的推导本身不变。
 7. `min-requests` 与 error-rate 熔断 —— 2026-08-28:starter 对其服务把下限提到 5;2026-09-28:
    下限已删除。它正是 httpx 自己造 resilience executor、不走 manager 派发通道的唯一原因,导致
    熔断/限流状态按 client 分而非按 label 分,和其他 client starter 不一致。当初的报障(单次失败

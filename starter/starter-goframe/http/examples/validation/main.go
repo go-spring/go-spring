@@ -43,24 +43,9 @@ import (
 )
 
 func init() {
-	// The single RegisterFunc mounts the example's routes and response
+	// The single Driver mounts the example's routes and response
 	// middleware.
-	gs.Provide(func() StarterGoFrameHTTP.RegisterFunc {
-		return func(_ string, s *StarterGoFrameHTTP.Server) error {
-			s.HTTP().Group("/", func(group *ghttp.RouterGroup) {
-				// The starter does not wrap responses. This middleware maps
-				// goframe's validation error to HTTP 400; using
-				// ghttp.MiddlewareHandlerResponse instead would return the same
-				// code inside a 200 envelope.
-				group.Middleware(respond)
-				group.GET("/health", func(r *ghttp.Request) {
-					r.Response.Write("ok")
-				})
-				group.POST("/greet", greet)
-			})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGoFrameHTTP.Driver { return apiDriver{} }).Name("api")
 }
 
 // handlerCalls counts handler invocations so the self-test can prove that a

@@ -278,12 +278,15 @@ c.Get(ctx, "key")                                                     [client.go
 | `max-entry-size` | int | 500 | 单条目预分配提示，单位字节。 | 估低 → realloc 抖动。 |
 | `hard-max-cache-size` | int | 0 | 内存硬顶，单位 MB；0 = 不限。 | 无必要地设置 → 提前淘汰（丢最旧条目）。 |
 | `stats-enabled` | bool | **true** | 记录每 key 命中/未命中/冲突计数，可经 `Stats()`/`KeyMetadata()` 读取，并导出为五个 `bigcache.hits`… gauge。**默认开，与 bigcache 自己的 `DefaultConfig` 不同**——本 starter 的头条 gauge 读的正是它（[config.go:48-54](config.go#L48-L54)）。 | 关 → 那些 gauge 被导出为常量 **zero** 而非缺省：面板上没命中就只说明计数器没开，不代表缓存是冷的。关掉同时也省掉 bigcache 在开启期间维护的每 key 记账，这是关它唯一的理由。 |
+| `spring.bigcache.default-driver` | string | `""` | 族级键，与条目并列（实例不能叫 `default-driver`）：所有自身 `driver` 留空的条目都经它指定的 Driver bean 构建。在公司基线里写一次，不用逐条目写；条目自己的 `driver` 可覆盖。 | 拼错 → 第一个继承它的条目启动失败。该键下写成 map → 启动报错。 |
 
 **Driver 选择**——`spring.bigcache.<name>.driver`
 （[starter.go:51](starter.go#L51)）：starter 无条件注册内置 `DefaultDriver` bean——模块注册实现，
-配置决定用哪个。留空 = 容器中唯一的 `Driver` bean，仅当只有 `DefaultDriver` 时成立；
-设值 = 指定该 bean 名，指定的 bean 不存在则启动失败。没有家族级回退：应用自己提供
-`Driver` 时给 bean 命名（`gs.Provide(...).Name("hook")`），并在每个经它构建的实例上写 `driver`。
+配置决定用哪个。留空 = 继承 `spring.bigcache.default-driver`（族级键，在公司基线里写一次即
+"我们的缓存全走同一个 driver"）；它也留空则取容器中唯一的 `Driver` bean，仅当只有
+`DefaultDriver` 时成立；设值 = 指定该 bean 名，指定的 bean 不存在则启动失败。应用自己提供
+`Driver` 时给 bean 命名（`gs.Provide(...).Name("hook")`），写一次 `default-driver`，或只在
+经它构建的实例上写 `driver`。
 
 **⚠ `life-window` 不是读侧 TTL。** 它只是把条目标记为陈旧，并不会把它藏起来：`Get` 不看年龄，
 一律返回；移除是清理器的职责——每个 `clean-window` 一次。因此在 `clean-window=0` 时，一个值可以

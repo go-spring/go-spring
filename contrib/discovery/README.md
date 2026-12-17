@@ -93,5 +93,6 @@ bash scripts/smoke-test.sh
 
 Every example is a runnable demo, **not** a reusable starter module. For the
 discovery-agnostic RPC mechanics (protocols, code generation, observability) see
-the framework examples under [`../dubbo-go`](../dubbo-go) and
-[`../kitex`](../kitex).
+the framework examples under
+[`starter-dubbo/examples`](../../starter/starter-dubbo/examples) and
+[`starter-kitex/examples`](../../starter/starter-kitex/examples).

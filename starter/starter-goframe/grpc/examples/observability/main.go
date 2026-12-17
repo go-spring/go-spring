@@ -48,12 +48,7 @@ import (
 
 func init() {
 	// The service is declared by hand so the example needs no protoc step.
-	gs.Provide(func() StarterGoFrameGRPC.RegisterFunc {
-		return func(_ string, s *StarterGoFrameGRPC.Server) error {
-			s.GRPC().RegisterService(&greeterServiceDesc, &greetingService{})
-			return nil
-		}
-	})
+	gs.Provide(func() StarterGoFrameGRPC.Driver { return apiDriver{} }).Name("api")
 }
 
 // greetingService answers with a fixed prefix; an empty name is a business

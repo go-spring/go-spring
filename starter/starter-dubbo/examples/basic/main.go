@@ -16,7 +16,7 @@
 
 // Command example is starter-dubbo's example: one process-level instance and
 // one server. The instance's native config comes from conf/dubbogo.yaml; the
-// starter registers no service, so the RegisterFunc registers the example's.
+// starter registers no service, so the Driver registers the example's.
 //
 // No registry is involved: the smoke client dials the address directly. The
 // app self-asserts real calls (injected bean, business error, client
@@ -36,7 +36,6 @@ import (
 	dubbo "dubbo.apache.org/dubbo-go/v3"
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/protocol/triple/triple_protocol"
-	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/basic/idl/proto"
@@ -76,7 +75,7 @@ func wiringInstance() *dubbo.Instance {
 }
 
 func init() {
-	// A bean the RegisterFunc injects at wiring time: the greeting word.
+	// A bean the Driver injects at wiring time: the greeting word.
 	gs.Provide(func() *GreetingWord { return &GreetingWord{Word: "Hello"} }).Name("greetingWord")
 
 	gs.Provide(func(cli *client.Client, ins *dubbo.Instance) *clientRef {
@@ -84,27 +83,21 @@ func init() {
 		return &clientRef{}
 	}).As[gs.Rooter]()
 
-	// The service registration extension point. One process has one
-	// RegisterFunc; name is the server entry's name, so several servers can
-	// dispatch on it.
-	gs.Provide(func(w *GreetingWord) StarterDubbo.RegisterFunc {
-		return func(name string, s *server.Server) error {
-			// dubbo-go keys an exported service by interface+group+version in
-			// one process, so the group names the serving entry.
-			return greet.RegisterGreetServiceHandler(s,
-				&GreetProvider{word: w.Word, instance: name}, server.WithGroup(name))
-		}
-	})
+	// The service registration extension point: the Driver bean (driver.go)
+	// the entry names via spring.dubbo.server.alpha.driver.
+	gs.Provide(func(asm *StarterDubbo.Assembly, w *GreetingWord) StarterDubbo.Driver {
+		return &apiDriver{asm: asm, w: w}
+	}).Name("api")
 }
 
-// GreetingWord is the bean injected into the RegisterFunc.
+// GreetingWord is the bean injected into the Driver.
 type GreetingWord struct {
 	Word string
 }
 
 // GreetProvider implements the GreetServiceHandler generated from greet.proto.
 type GreetProvider struct {
-	// word is injected through the RegisterFunc bean.
+	// word is injected through the Driver bean.
 	word string
 	// instance is the spring.dubbo.server entry name, so a reply names its server.
 	instance string
@@ -153,7 +146,7 @@ func runTest() {
 	ctx := context.Background()
 	alpha := dial(alphaAddr, "alpha")
 
-	// The RegisterFunc bean had the GreetingWord bean injected, and the reply
+	// The Driver bean had the GreetingWord bean injected, and the reply
 	// names the spring.dubbo.server entry.
 	ar := call(alpha, ctx, &greet.GreetRequest{Name: "Go-Spring"})
 	if want := "Hello from alpha, Go-Spring!"; ar.Greeting != want {

@@ -31,6 +31,7 @@ mid-response. A streaming instance raises the key for itself:
 
 ```properties
 spring.echo.api.addr=127.0.0.1:8043
+spring.echo.api.driver=api
 spring.echo.api.write-timeout=60s
 ```
 
@@ -62,6 +63,7 @@ for i := 0; i < count; i++ {
 spring.http.server.enabled=false
 
 spring.echo.api.addr=127.0.0.1:8043
+spring.echo.api.driver=api
 spring.echo.api.write-timeout=60s
 ```
 

@@ -41,7 +41,7 @@ func TestStoreLiftsToSessionStore(t *testing.T) {
 // session.SessionStore bean named by its instance, reusing the named
 // *gredis.Client bean.
 func TestEntryRegistersStore(t *testing.T) {
-	gs.Web(false).Configure(func(app gs.App) {
+	gs.Configure(func(app gs.App) {
 		app.Provide(func() *gredis.Client { return &gredis.Client{} }).Name("cache")
 		app.Property("spring.session.web.backend", "redis")
 		app.Property("spring.session.web.client", "cache")

@@ -3,37 +3,46 @@
 [English](README.md) | [中文](README_CN.md)
 
 `starter-grpc-server` 把每个 `${spring.grpc.<name>}` 条目变成一个导出的 `gs.Server` 的 gRPC server
-bean。starter 拥有 server 生命周期(监听、大小、keepalive、TLS)并构建 `*grpc.Server`;应用提供一个
-`RegisterFunc` bean 注册服务,以及一个可选的 `OptionsFunc` bean 提供只能在构造期存在的选项
-(拦截器等)。
+bean。starter 拥有 server 生命周期(监听、优雅停机)并导出 `*grpc.Server` 的标准装配(大小、keepalive、
+TLS);应用的 `Driver` bean 负责装配每个 server 并注册自己的服务。
 
 ```go
 import StarterGRPCServer "go-spring.org/starter-grpc-server"
 
+type apiDriver struct{ svc *EchoService }
+
+func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterGRPCServer.Config) (*StarterGRPCServer.Server, error) {
+	s, err := StarterGRPCServer.DefaultDriver{}.CreateServer(ctx, name, c)
+	if err != nil {
+		return nil, err
+	}
+	proto.RegisterEchoServiceServer(s.GRPC(), d.svc)
+	return s, nil
+}
+
 func init() {
-	gs.Provide(func(svc *EchoService) StarterGRPCServer.RegisterFunc {
-		return func(name string, s *StarterGRPCServer.Server) error {
-			proto.RegisterEchoServiceServer(s.GRPC(), svc)
-			return nil
-		}
-	})
+	gs.Provide(func(svc *EchoService) StarterGRPCServer.Driver { return &apiDriver{svc} }).Name("api")
 }
 ```
 
 ```properties
 spring.grpc.api.addr=:9494
+spring.grpc.api.driver=api
 ```
-
-一个 `RegisterFunc` bean 可服务所有实例;各实例行为不同时按传入的 `name` 派发。没有 `RegisterFunc`
-bean 就不会创建 server。
 
 ## 配置
 
-每个实例,位于 `spring.grpc.<name>` 下:
+族级,`spring.grpc` 下:
 
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
-| `register-func` | — | 给本实例注册服务的 `RegisterFunc` bean 名。空表示容器里唯一的那个 `RegisterFunc` bean——只在它唯一时成立;出现多个时空键是歧义错误,需指名 |
+| `default-driver` | — | 没写自己 `driver` 的条目都用的 `Driver` bean。在基线里写一次,不用逐条目写 |
+
+逐实例,`spring.grpc.<name>` 下:
+
+| Key | 默认值 | 说明 |
+| --- | --- | --- |
+| `driver` | `spring.grpc.default-driver` | 装配本实例的 `Driver` bean 名。空表示容器里唯一的那个 `Driver` bean——在内建 `DefaultDriver` 是唯一一个时成立;出现多个时空键是歧义错误,需指名 |
 | `addr` | — (必填) | 监听地址;不配置就没有实例 |
 | `connection-timeout` | `0` | 连接超时(`0` 保持 gRPC 默认) |
 | `max-recv-msg-size` | `0` | 入站消息大小上限(字节,`0` 保持 gRPC 默认) |
@@ -48,26 +57,43 @@ bean 就不会创建 server。
 | `tls.key-file` | | 服务端私钥 |
 | `tls.ca-file` | | 信任的客户端 CA;设置后要求客户端证书(mTLS) |
 
-## 注册服务
+## 装配 server
 
-`RegisterFunc` 拿到活的 `*Server`,在 `Server.GRPC()` 上注册服务。`Config` 派生的传输层选项
-(大小、keepalive、TLS)已应用到那个 `*grpc.Server` 上,由 starter 拥有。
-
-### 构造期选项
-
-拦截器以及其他必须在 server 构建时生效的 `grpc.ServerOption` 归 `OptionsFunc`,不属于
-`RegisterFunc`。`OptionsFunc` 按可选注入(`TagArg("?")`),未注册时不传额外选项。
-返回的选项追加在 `Config` 派生的选项之后:
+`Driver` 是唯一的代码接缝:
 
 ```go
-gs.Provide(func() StarterGRPCServer.OptionsFunc {
-	return func(c StarterGRPCServer.Config) ([]grpc.ServerOption, error) {
-		return []grpc.ServerOption{grpc.ChainUnaryInterceptor(loggingInterceptor)}, nil
-	}
-})
+type Driver interface {
+	CreateServer(ctx context.Context, name string, c Config) (*Server, error)
+}
 ```
 
-`OptionsFunc` 返回错误会中断构造。
+它每个条目被调用一次,拿到条目名和 `Config`,返回可直接服务的 server。starter 无条件注册内建的
+`DefaultDriver`——应用了 [Config.ServerOptions] 的裸 `*grpc.Server`——它不注册任何服务。应用贡献自己的
+`Driver` bean,由条目的 `driver` 键选中。driver 是 bean,所以服务需要什么它就能注入什么。
+
+两种定制形态:
+
+- **在默认之上加。** 调 `DefaultDriver{}.CreateServer`,然后在 `Server.GRPC()` 上注册服务。服务可以一直
+  注册到 Serve 开始之前,所以注册服务用这个形态就够。
+- **替换。** 选项只在构建 `*grpc.Server` 时存在,所以要加拦截器或其他 `grpc.ServerOption` 的 driver 调
+  `Config.ServerOptions`,追加自己的,构建 `*grpc.Server`,再用 `NewServer` 包起来:
+
+```go
+func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterGRPCServer.Config) (*StarterGRPCServer.Server, error) {
+	opts, err := c.ServerOptions()
+	if err != nil {
+		return nil, err
+	}
+	opts = append(opts, grpc.ChainUnaryInterceptor(loggingInterceptor))
+	s := StarterGRPCServer.NewServer(name, c.Addr, grpc.NewServer(opts...))
+	proto.RegisterEchoServiceServer(s.GRPC(), d.svc)
+	return s, nil
+}
+```
+
+server 之间的差异放 `Config`;服务不同的 server 就是另一个 `Driver` bean。不要在 driver 里按 `name`
+分支——`scripts/check-driver-name.sh` 会拒绝。解析到 `DefaultDriver` 的条目起得来但没有注册任何服务:
+可见而非静默;一个 `driver` 为空又没有自己的 driver 的条目得到的就是它。
 
 ## 生命周期
 
@@ -77,4 +103,4 @@ TLS 配置错误在构造期失败。`Run` 立即绑定监听器(端口冲突在
 ## 归应用负责的部分
 
 恢复、链路追踪、指标、访问日志、`grpc_health_v1` 服务、参数校验、治理(限流、放火)和压测标识
-都不内建。服务在 `RegisterFunc` 里注册;拦截器等构造期选项在 `OptionsFunc` 里安装。
+都不内建。服务在 `Driver` 里注册;拦截器等构造期选项也在 `Driver` 里,走替换形态。

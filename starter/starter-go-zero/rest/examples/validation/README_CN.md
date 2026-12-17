@@ -68,7 +68,7 @@ go-zero 没有结构体 tag 级别的校验 DSL（区别于 goframe 或 validato
 
 ## 布局
 
-- `main.go`：`RegisterFunc`、请求结构体、`Validate`、路由与自断言
+- `main.go`：`Driver`、请求结构体、`Validate`、路由与自断言
 - `conf/app.properties`：一个 `spring.go-zero-rest` 配置块
 
 ## 手动测试

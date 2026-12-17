@@ -7,38 +7,31 @@ Kitex's own model is one server per process, with several services registered on
 it; the starter follows that and adds no instance level.
 
 Kitex has no runtime config-file format — its native configuration is
-`server.Option` values — so the starter has one code seam and one native option
-hook:
-
-- `RegisterFunc` (required) registers the application's services on the native
-  server and is handed the configured service name. A configured server without
-  one fails at startup instead of silently serving nothing.
-- `OptionsFunc` (optional) returns native `server.Option` values: TLS,
-  registries, tracers, suites, middleware and message limits. It is injected
-  optionally (`TagArg("?")`), so an application that needs none contributes
-  nothing.
+`server.Option` values — so the starter has one code seam, the `Driver` bean,
+and native options are work inside it:
 
 ```go
 import StarterKitex "go-spring.org/starter-kitex"
 
-func init() {
-	gs.Provide(func() StarterKitex.RegisterFunc {
-		return func(name string, s server.Server) error {
-			return echoservice.RegisterService(s, &EchoServiceImpl{})
-		}
-	}).Caller(1)
+type apiDriver struct{}
 
-	gs.Provide(func() StarterKitex.OptionsFunc {
-		return func(StarterKitex.Config) ([]server.Option, error) {
-			return []server.Option{server.WithMiddleware(myMiddleware)}, nil
-		}
-	}).Caller(1)
+func (apiDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
+	s, err := StarterKitex.NewServer(c, server.WithMiddleware(myMiddleware))
+	if err != nil {
+		return nil, err
+	}
+	return s, echoservice.RegisterService(s.Server(), &EchoServiceImpl{})
+}
+
+func init() {
+	gs.Provide(func() StarterKitex.Driver { return apiDriver{} }).Name("api")
 }
 ```
 
 ```properties
 spring.kitex.addr=127.0.0.1:8888
 spring.kitex.name=echo-service
+spring.kitex.driver=api
 ```
 
 ## Configuration
@@ -49,8 +42,37 @@ native option.
 | Key | Default | Description |
 | --- | --- | --- |
 | `spring.kitex.addr` | — (required) | Listen address `host:port` |
-| `spring.kitex.name` | `kitex` | Service name in the native basic info; passed to `RegisterFunc` |
+| `spring.kitex.name` | `kitex` | Service name in the native basic info |
 | `spring.kitex.compatible-unary-middleware` | `false` | Enable `server.WithCompatibleMiddlewareForUnary`, which thrift-generated services expect |
+| `spring.kitex.driver` | — | Name of the `Driver` bean that assembles the server. Empty means the single `Driver` bean in the container — an ambiguity error once the application contributes its own, so name the bean to use |
+
+## Building the server
+
+`Driver` is the only code seam:
+
+```go
+type Driver interface {
+	CreateServer(ctx context.Context, name string, c Config) (*Server, error)
+}
+```
+
+The starter registers the bundled `DefaultDriver` — `NewServer` with
+[Config.ServerOptions] only, no service registered — unconditionally, and the application
+contributes its own `Driver` bean; the `driver` key selects it. Because the driver is a
+bean, it injects whatever the services need.
+
+Two customization shapes:
+
+- **ADD to the default.** Call `DefaultDriver{}.CreateServer`, then register services on
+  `Server.Server()`. Services can be registered until Run starts.
+- **REPLACE the option list.** Options exist only when the server is built, so a driver
+  that needs native `server.Option`s — TLS, registries, tracers, suites, middleware, message
+  limits — calls `NewServer(c, opts...)` with them (they follow the configured ones), then
+  registers its services on the result.
+
+Per-process differences live in `Config`; never branch on `name` inside a driver —
+`scripts/check-driver-name.sh` rejects it. A server left on `DefaultDriver` registers no
+service: visible rather than silent.
 
 ## Examples
 
@@ -59,7 +81,9 @@ Every example is its own module and self-asserts with a real Kitex client.
 | Directory | What it shows |
 | --- | --- |
 | [`examples/basic`](examples/basic/) | one server, one generated Echo service, an injected `Greeter`, and a business error code read back by the client |
-| [`examples/middleware`](examples/middleware/) | native middleware on both sides of the call: server middleware and the TTHeader meta handler from `OptionsFunc`, client middleware from the client options |
+| [`examples/protobuf`](examples/protobuf/) | a protobuf-generated service serves both protobuf transports on one port — KitexProtobuf and gRPC — and the client picks per call with `client.WithTransportProtocol` |
+| [`examples/generic`](examples/generic/) | a generic client with no stubs: it parses the Thrift IDL at runtime and calls the plain thrift server by method name with a JSON body |
+| [`examples/middleware`](examples/middleware/) | native middleware on both sides of the call: server middleware and the TTHeader meta handler as native options in the Driver, client middleware from the client options |
 | [`examples/retry`](examples/retry/) | client-side failure retry with a per-call `callopt.WithRetryPolicy`: three attempts for a failing call and exactly one when no policy is given |
 | [`examples/stream`](examples/stream/) | server, client and bidirectional Thrift streams over TTHeaderStreaming, with stream middleware on both sides |
 | [`examples/tls`](examples/tls/) | TLS as native options: a `tls.NewListener` plus the gonet transport on the server, a TLS dialer plus gonet on the client; a plaintext client is rejected |
@@ -68,8 +92,7 @@ Every example is its own module and self-asserts with a real Kitex client.
 
 ## Lifecycle
 
-An unresolvable `addr`, an `OptionsFunc` error or a `RegisterFunc` error fails at
-construction. `Run` serves after the readiness signal; Kitex binds its listener
+An unresolvable `addr` or an error from the `Driver` fails at construction. `Run` serves after the readiness signal; Kitex binds its listener
 inside `Run`, so a port conflict surfaces there. `Stop` calls the native `Stop`
 and makes `Run` return.
 
@@ -77,10 +100,9 @@ and makes `Run` return.
 
 - **No built-in registry or observability.** The starter builds a bare native
   server. Registration, tracing, metrics, access logs and governance are
-  native `server.Option`s the application returns from `OptionsFunc`.
-- **Service registration belongs to the application.** Without a
-  `RegisterFunc`, the starter creates no server bean, and a configured server
-  without one fails validation.
+  native `server.Option`s the application hands to `NewServer` in its `Driver`.
+- **Service registration belongs to the application.** A server left on the
+  bundled `DefaultDriver` registers no service.
 - **Thrift-generated code belongs to the application.** `kitex_gen/` and the
   `kitex`/`thriftgo` generators are the application's toolchain.
 - **One server per process.** Kitex's official model is a single server with

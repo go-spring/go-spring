@@ -42,12 +42,6 @@ func (firedSignal) TriggerAndWait() <-chan struct{} {
 
 var _ gs.ReadySignal = firedSignal{}
 
-// noopOptions is an OptionsFunc that adds nothing.
-func noopOptions(Config) ([]server.Option, error) { return nil, nil }
-
-// noopRegister is a RegisterFunc that registers nothing.
-func noopRegister(string, server.Server) error { return nil }
-
 // freeAddr grabs an ephemeral port the server can bind.
 func freeAddr(t *testing.T) string {
 	t.Helper()
@@ -60,59 +54,110 @@ func freeAddr(t *testing.T) string {
 
 // TestNewServerBadAddr: an unresolvable Addr fails at construction.
 func TestNewServerBadAddr(t *testing.T) {
-	_, err := NewServer(Config{Addr: "bad addr"}, noopOptions, noopRegister)
+	_, err := NewServer(Config{Addr: "bad addr"})
 	assert.Error(t, err).Matches("kitex: resolve addr")
 }
 
-// TestNewServerOptionsError: an error from the OptionsFunc fails construction.
-func TestNewServerOptionsError(t *testing.T) {
-	_, err := NewServer(
-		Config{Addr: "127.0.0.1:0"},
-		func(Config) ([]server.Option, error) { return nil, errors.New("boom") },
-		noopRegister,
-	)
-	assert.Error(t, err).Matches("kitex: build server options")
+// TestDefaultDriverCreateServer: the standard assembly returns the server with
+// the configured options only — the generic option a driver would add is not
+// there — and a driver hands extra options to NewServer itself.
+func TestDefaultDriverCreateServer(t *testing.T) {
+	s, err := DefaultDriver{}.CreateServer(context.Background(), "kitex", Config{Addr: "127.0.0.1:0"})
+	assert.That(t, err).Nil()
+	assert.That(t, s.Server() != nil).True()
+
+	p, err := generic.NewThriftFileProvider("echo.thrift", "testdata")
+	assert.That(t, err).Nil()
+	g, err := generic.JSONThriftGeneric(p)
+	assert.That(t, err).Nil()
+	s2, err := NewServer(Config{Addr: "127.0.0.1:0"}, server.WithGeneric(g))
+	assert.That(t, err).Nil()
+	assert.That(t, s2.Server().RegisterService(generic.ServiceInfoWithGeneric(g), &echoService{})).Nil()
 }
 
-// TestNewServerRegisterError: an error from the RegisterFunc fails construction.
-func TestNewServerRegisterError(t *testing.T) {
-	_, err := NewServer(
-		Config{Addr: "127.0.0.1:0"},
-		noopOptions,
-		func(string, server.Server) error { return errors.New("boom") },
-	)
-	assert.Error(t, err).Matches("failed to register services on the kitex server")
+// TestNewServerDispatch: the gs entry hands the injected Driver the Config and
+// returns the Driver's server; a nil return and a Driver error are
+// construction errors.
+func TestNewServerDispatch(t *testing.T) {
+	var gotAddr string
+	d := driverFunc(func(_ context.Context, name string, c Config) (*Server, error) {
+		gotAddr = c.Addr
+		return &Server{}, nil
+	})
+	s, err := newServer(&gs.ContextProvider{Context: context.Background()}, Config{Addr: ":8000"}, d)
+	assert.That(t, err).Nil()
+	assert.That(t, s).NotNil()
+	assert.String(t, gotAddr).Equal(":8000")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, Config{}, driverFunc(func(context.Context, string, Config) (*Server, error) {
+		return nil, nil
+	}))
+	assert.Error(t, err).Matches("nil server")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, Config{}, driverFunc(func(context.Context, string, Config) (*Server, error) {
+		return nil, errors.New("boom")
+	}))
+	assert.Error(t, err).Matches("boom")
 }
 
-// TestServerBeanRequiresRegisterFunc: without a RegisterFunc the starter
-// contributes no server bean, so an unconfigured addr is not an error.
-func TestServerBeanRequiresRegisterFunc(t *testing.T) {
+// driverFunc adapts a function to the Driver interface for tests.
+type driverFunc func(ctx context.Context, name string, c Config) (*Server, error)
+
+func (f driverFunc) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+	return f(ctx, name, c)
+}
+
+// TestNoKitexConfigNoBeans: a process with no kitex configuration gets no
+// server bean, so nothing is bound and nothing fails.
+func TestNoKitexConfigNoBeans(t *testing.T) {
 	err := gs.Configure(func(gs.App) {}).Validate()
 	assert.That(t, err).Nil()
 }
 
-// TestServerBeanWithRegisterFunc: a RegisterFunc switches the server bean on,
-// which means the required addr is bound and its absence fails validation.
-func TestServerBeanWithRegisterFunc(t *testing.T) {
+// TestServerBeanBound: a configured family produces the server bean, which
+// means the required addr is bound and its absence fails validation.
+func TestServerBeanBound(t *testing.T) {
 	err := gs.Configure(func(app gs.App) {
 		// The module activates on the family prefix; name alone is enough to
 		// activate it and leave addr missing.
 		app.Property("spring.kitex.name", "echo")
-		app.Provide(func() RegisterFunc { return noopRegister })
 	}).Validate()
 	assert.Error(t, err).Matches("addr")
 }
 
-// TestCustomOptionsAreInjected: the application's OptionsFunc is an optional
-// injection (TagArg("?")), so a process that contributes one simply has it
-// injected — there is no default bean to step aside.
-func TestCustomOptionsReplaceDefault(t *testing.T) {
+// TestServerBeanAmbiguousDriver: once the application contributes its own
+// Driver, an empty ${driver} is an ambiguity error naming the candidates —
+// the starter never picks one.
+func TestServerBeanAmbiguousDriver(t *testing.T) {
 	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.kitex.addr", "127.0.0.1:0")
-		app.Provide(func() RegisterFunc { return noopRegister })
-		app.Provide(func() OptionsFunc { return noopOptions })
+		app.Provide(func() Driver { return customDriver{} }).Name("api")
+	}).Validate()
+	assert.Error(t, err).Matches("kitex.driver")
+}
+
+// TestServerBeanNamedDriver: spring.kitex.driver names the bean the server is
+// built through, and naming a bean that does not exist fails loud.
+func TestServerBeanNamedDriver(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.kitex.addr", "127.0.0.1:0")
+		app.Property("spring.kitex.driver", "api")
+		app.Provide(func() Driver { return customDriver{} }).Name("api")
 	}).Validate()
 	assert.That(t, err).Nil()
+
+	err = gs.Configure(func(app gs.App) {
+		app.Property("spring.kitex.addr", "127.0.0.1:0")
+		app.Property("spring.kitex.driver", "missing")
+		app.Provide(func() Driver { return customDriver{} }).Name("api")
+	}).Validate()
+	assert.Error(t, err).Matches("missing")
+}
+
+type customDriver struct{}
+
+func (customDriver) CreateServer(ctx context.Context, _ string, c Config) (*Server, error) {
+	return DefaultDriver{}.CreateServer(ctx, "", c)
 }
 
 // echoService is a generic (IDL-driven) handler: the request arrives as a
@@ -125,9 +170,10 @@ func (echoService) GenericCall(ctx context.Context, method string, request any) 
 
 // TestServerRunStop drives the lifecycle on a real ephemeral port with a real
 // kitex client. Both sides are generic over testdata/echo.thrift, so the test
-// needs no generated code. The OptionsFunc mounts the generic service and the
-// RegisterFunc registers the handler, which exercises both extension points
-// before the client round-trips an Echo call and Stop makes Run return nil.
+// needs no generated code. A driver mounts the generic service through a
+// native option and registers the handler, which is the whole extension
+// surface, before the client round-trips an Echo call and Stop makes Run
+// return nil.
 func TestServerRunStop(t *testing.T) {
 	p, err := generic.NewThriftFileProvider("echo.thrift", "testdata")
 	assert.That(t, err).Nil()
@@ -135,16 +181,9 @@ func TestServerRunStop(t *testing.T) {
 	assert.That(t, err).Nil()
 
 	addr := freeAddr(t)
-	svr, err := NewServer(
-		Config{Addr: addr, Name: "echo"},
-		func(Config) ([]server.Option, error) {
-			return []server.Option{server.WithGeneric(g)}, nil
-		},
-		func(_ string, s server.Server) error {
-			return s.RegisterService(generic.ServiceInfoWithGeneric(g), &echoService{})
-		},
-	)
+	svr, err := NewServer(Config{Addr: addr, Name: "echo"}, server.WithGeneric(g))
 	assert.That(t, err).Nil()
+	assert.That(t, svr.Server().RegisterService(generic.ServiceInfoWithGeneric(g), &echoService{})).Nil()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

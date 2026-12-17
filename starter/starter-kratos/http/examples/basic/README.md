@@ -4,7 +4,7 @@
 
 ## What it teaches
 
-One configured kratos HTTP server. A required `RegisterFunc` receives the live `Server` and mounts routes on the native kratos Router through `s.HTTP()`. The handler bean is injected; a missing query parameter becomes a native kratos `errors.BadRequest` rendered by the default error encoder.
+One configured kratos HTTP server. A required `Driver` receives the live `Server` and mounts routes on the native kratos Router through `s.HTTP()`. The handler bean is injected; a missing query parameter becomes a native kratos `errors.BadRequest` rendered by the default error encoder.
 
 ## Configuration
 
@@ -14,7 +14,7 @@ spring.http.server.enabled=false
 
 spring.kratos-http.api.addr=127.0.0.1:18201
 spring.kratos-http.api.name=kratos-http-basic
-spring.kratos-http.api.register-func=apiRegister
+spring.kratos-http.api.driver=api
 ```
 
 ## Manual testing

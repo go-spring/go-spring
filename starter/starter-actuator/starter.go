@@ -20,6 +20,7 @@ import (
 	"go-spring.org/cloud/actuator/components"
 	"go-spring.org/cloud/actuator/endpoint"
 	"go-spring.org/cloud/actuator/governance"
+	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/cloud/governance/capability/source"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
@@ -48,6 +49,18 @@ func init() {
 	gs.Provide(func(reporters []source.Reporter) *endpoint.Endpoint {
 		return &endpoint.Endpoint{Pattern: "GET /governance", Handler: governance.NewHandler(reporters)}
 	}, gs.TagArg("?")).Name("actuator.governance").Condition(gs.And(
+		gs.OnProperty("spring.actuator.enabled").HavingValue("true").MatchIfMissing(),
+		gs.OnProperty("spring.actuator.addr"),
+	))
+
+	// Serve every dynamically refreshed item's effective version — the config
+	// sources and the governance roots side by side — plus the last refresh
+	// round derived from them. Each starter that owns a refreshed item
+	// registers its own refresh.Reporter; a process with none answers an
+	// empty list.
+	gs.Provide(func(reporters []refresh.Reporter) *endpoint.Endpoint {
+		return &endpoint.Endpoint{Pattern: "GET /refresh", Handler: refresh.NewHandler(reporters)}
+	}, gs.TagArg("?")).Name("actuator.refresh").Condition(gs.And(
 		gs.OnProperty("spring.actuator.enabled").HavingValue("true").MatchIfMissing(),
 		gs.OnProperty("spring.actuator.addr"),
 	))

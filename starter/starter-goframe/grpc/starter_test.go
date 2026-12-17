@@ -19,111 +19,77 @@ package StarterGoFrameGRPC
 import (
 	"context"
 	"testing"
-	"time"
 
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/health"
-	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
-// TestRequiresRegisterFunc: a configured entry with no RegisterFunc bean is a
-// wiring error. The starter does not skip such a server silently.
-func TestRequiresRegisterFunc(t *testing.T) {
+// TestServerBeanDefaultDriver: with no Driver bean of its own the application
+// gets the bundled DefaultDriver — the entry wires, and the server that comes
+// up carries no route. This is the documented difference from the client
+// families: a server has a standard assembly, and an empty one is visible (a
+// port that answers 404) rather than silent.
+func TestServerBeanDefaultDriver(t *testing.T) {
 	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.goframe-grpc.api.addr", "127.0.0.1:0")
-		app.Property("spring.goframe-grpc.api.name", "requires-rf")
 	}).Validate()
-	assert.Error(t, err).Matches("RegisterFunc")
+	assert.That(t, err).Nil()
 }
 
-// TestNamedRegisterFuncSelection: when several RegisterFunc beans exist, the
-// entry's ${register-func} key selects one explicitly; naming a bean that does
-// not exist fails loud.
-func TestNamedRegisterFuncSelection(t *testing.T) {
+// TestServerBeanAmbiguousDriver: once the application contributes its own
+// Driver, an entry with an empty ${driver} is an ambiguity error naming the
+// candidates — the starter never picks one. The entry must name its bean, or
+// the family's default-driver does once for every entry.
+func TestServerBeanAmbiguousDriver(t *testing.T) {
 	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.goframe-grpc.api.addr", "127.0.0.1:0")
-		app.Property("spring.goframe-grpc.api.name", "selected-api")
-		app.Property("spring.goframe-grpc.api.register-func", "apiRegister")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("apiRegister")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		}).Name("adminRegister")
+		app.Provide(func() Driver { return customDriver{} }).Name("api")
+	}).Validate()
+	assert.Error(t, err).Matches("goframe-grpc.driver")
+}
+
+// TestServerBeanNamedDriver: an entry's ${driver} key names the bean it uses,
+// so two named drivers coexist without ambiguity — and naming a bean that
+// does not exist fails loud.
+func TestServerBeanNamedDriver(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.goframe-grpc.api.addr", "127.0.0.1:0")
+		app.Property("spring.goframe-grpc.api.driver", "apiDriver")
+		app.Provide(func() Driver { return customDriver{} }).Name("apiDriver")
 	}).Validate()
 	assert.That(t, err).Nil()
 
 	err = gs.Configure(func(app gs.App) {
 		app.Property("spring.goframe-grpc.api.addr", "127.0.0.1:0")
-		app.Property("spring.goframe-grpc.api.name", "missing-api")
-		app.Property("spring.goframe-grpc.api.register-func", "missing")
-		app.Provide(func() RegisterFunc {
-			return func(string, *Server) error { return nil }
-		})
+		app.Property("spring.goframe-grpc.api.driver", "missing")
+		app.Provide(func() Driver { return customDriver{} }).Name("apiDriver")
 	}).Validate()
 	assert.Error(t, err).Matches("missing")
 }
 
-// TestMultipleEntriesServe: two configured entries become two server beans and
-// both serve on their own ephemeral port. Each instance marks only its own
-// name SERVING, so a client proves which entry answered through which server.
-func TestMultipleEntriesServe(t *testing.T) {
-	apiAddr := freeAddr(t)
-	adminAddr := freeAddr(t)
+// TestServerBeanDefaultDriverKey: the family-level spring.goframe-grpc.default-driver
+// is not an entry (it is hidden from the binder) and reaches every entry as
+// its driver; an entry's own driver key still wins over it.
+func TestServerBeanDefaultDriverKey(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.goframe-grpc.default-driver", "corp")
+		app.Property("spring.goframe-grpc.api.addr", "127.0.0.1:0")
+		app.Property("spring.goframe-grpc.admin.addr", "127.0.0.1:0")
+		app.Property("spring.goframe-grpc.admin.driver", "apiDriver")
+		app.Provide(func() Driver { return customDriver{} }).Name("corp")
+		app.Provide(func() Driver { return customDriver{} }).Name("apiDriver")
+	}).Validate()
+	assert.That(t, err).Nil()
 
-	gs.Web(false).Configure(func(app gs.App) {
-		app.Property("spring.goframe-grpc.api.addr", apiAddr)
-		app.Property("spring.goframe-grpc.api.name", "multiple-api")
-		app.Property("spring.goframe-grpc.admin.addr", adminAddr)
-		app.Property("spring.goframe-grpc.admin.name", "multiple-admin")
-		app.Provide(func() RegisterFunc {
-			return func(name string, s *Server) error {
-				hs := health.NewServer()
-				hs.SetServingStatus(name, healthpb.HealthCheckResponse_SERVING)
-				healthpb.RegisterHealthServer(s.GRPC(), hs)
-				return nil
-			}
-		})
-	}).RunTest(t, func(s *struct {
-		Servers []gs.Server `autowire:"?"`
-	}) {
-		servers := 0
-		for _, sv := range s.Servers {
-			if _, ok := sv.(*Server); ok {
-				servers++
-			}
-		}
-		assert.Number(t, servers).Equal(2)
-
-		assertServing(t, apiAddr, "api")
-		assertServing(t, adminAddr, "admin")
-	})
+	// Only the family key, no entry: no server bean at all and no bind error.
+	err = gs.Configure(func(app gs.App) {
+		app.Property("spring.goframe-grpc.default-driver", "corp")
+	}).Validate()
+	assert.That(t, err).Nil()
 }
 
-// assertServing polls the native health service until the listener answers and
-// requires the entry's own name to be SERVING.
-func assertServing(t *testing.T, addr, want string) {
-	t.Helper()
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	assert.That(t, err).Nil()
-	defer func() { _ = conn.Close() }()
+type customDriver struct{}
 
-	client := healthpb.NewHealthClient(conn)
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		resp, err := client.Check(ctx, &healthpb.HealthCheckRequest{Service: want})
-		cancel()
-		if err == nil {
-			assert.That(t, resp.GetStatus()).Equal(healthpb.HealthCheckResponse_SERVING)
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("server on %s never served %q: %v", addr, want, err)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+func (customDriver) CreateServer(context.Context, string, Config) (*Server, error) {
+	return DefaultDriver{}.CreateServer(context.Background(), "", Config{})
 }

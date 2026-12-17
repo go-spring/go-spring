@@ -42,30 +42,11 @@ import (
 	_ "trpc.group/trpc-go/trpc-filter/recovery"
 	trpc "trpc.group/trpc-go/trpc-go"
 	"trpc.group/trpc-go/trpc-go/errs"
-	thttp "trpc.group/trpc-go/trpc-go/http"
 	"trpc.group/trpc-go/trpc-go/restful"
 )
 
 func init() {
-	gs.Provide(func() StarterTRPC.RegisterFunc {
-		return func(s *StarterTRPC.Server) error {
-			svc := &GreeterServiceImpl{}
-
-			// One registration serves every entry: the server hands the
-			// service description to all of its services, and each picks the
-			// part its protocol needs — the unary handlers for trpc and http,
-			// the RESTful bindings for restful.
-			greetpb.RegisterGreeterService(s, svc)
-
-			// The standard HTTP entry takes plain handlers, as net/http does.
-			thttp.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) error {
-				_, _ = io.WriteString(w, "ok")
-				return nil
-			})
-			thttp.RegisterNoProtocolService(s.Service("trpc.helloworld.rest.Static"))
-			return nil
-		}
-	})
+	gs.Provide(func() StarterTRPC.Driver { return apiDriver{} }).Name("api")
 }
 
 // GreeterServiceImpl implements the Greeter service defined in greet.proto.

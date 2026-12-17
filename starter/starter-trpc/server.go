@@ -15,9 +15,9 @@
  */
 
 // Package StarterTRPC runs a tRPC server as a Go-Spring starter bean: the
-// application configures everything in its own trpc_go.yaml, contributes a
-// [RegisterFunc] to register its services, and the starter starts the file the
-// way trpc.NewServer does.
+// application configures everything in its own trpc_go.yaml, names a [Driver]
+// that registers its services, and the starter starts the file the way
+// trpc.NewServer does.
 package StarterTRPC
 
 import (
@@ -32,30 +32,15 @@ import (
 	"trpc.group/trpc-go/trpc-go/server"
 )
 
-// RegisterFunc registers the application's services on the server, after the
-// trpc_go.yaml is loaded and before the server serves. Its signature is fixed:
-// the server alone. What the services need arrives through the constructor
-// that produces it, whose parameters are injected:
-//
-//	gs.Provide(func(repo *Repo) StarterTRPC.RegisterFunc {
-//		return func(s *StarterTRPC.Server) error {
-//			greet.RegisterGreetServiceService(s, &GreetServiceImpl{repo: repo})
-//			return nil
-//		}
-//	})
-//
-// A plain function value works too, with nothing injected. There is one per
-// process, like the server: a process that serves several tRPC services
-// registers them all from it.
-type RegisterFunc func(s *Server) error
-
 // Server adapts a tRPC server.Server to the Go-Spring server lifecycle.
 // tRPC's own Serve() blocks and owns the process; here the server implements
 // gs.Server so Go-Spring drives startup and graceful shutdown alongside every
 // other managed server.
 //
-// The native server is embedded, so a [RegisterFunc] registers its services
-// on the *Server exactly as they would go on what trpc.NewServer returns.
+// A [Driver] builds it and returns it ready to serve; the standard assembly
+// is [DefaultDriver.CreateServer]. The native server is embedded, so a driver
+// registers its services on the *Server exactly as they would go on what
+// trpc.NewServer returns.
 //
 // NOTE on signals: tRPC's Serve() installs its own OS signal handlers, which
 // coexist with Go-Spring's. Go-Spring's shutdown calls Stop() and closes the
@@ -66,24 +51,26 @@ type Server struct {
 	done chan struct{}
 }
 
-// NewServer builds the [Server] from the trpc_go.yaml that c names, hands it
-// to the application's [RegisterFunc], and returns it ready to serve.
+// NewServer builds the [Server] from the trpc_go.yaml that c names and returns
+// it ready to serve, no service registered — the building block of [Driver],
+// and what [DefaultDriver.CreateServer] returns.
 //
 // It runs the startup sequence of trpc.NewServer: load the file, publish it as
 // the global Config, set plugins up, register the client backends, size
 // GOMAXPROCS to the container, build the server — plugins, the client
-// backends and the named filters included — then call r on it. Server options
-// override the file, as they do upstream. The plugins are closed when the
+// backends and the named filters included. Server options override the file,
+// as they do upstream: a driver that needs some calls this with them and
+// registers its services on the result. The plugins are closed when the
 // server closes.
 //
 // It differs from trpc.NewServer in how it fails: where that panics, this
-// returns the error, so a bad file, a plugin or filter named but never
-// imported, or an error from r is a construction error instead of a crash.
+// returns the error, so a bad file or a plugin or filter named but never
+// imported is a construction error instead of a crash.
 //
 // tRPC-Go holds one global Config per process: a second call loads its file
-// over the first one's, so the last one owns the plugins, the client backends
-// and the global section the framework reads.
-func NewServer(c Config, r RegisterFunc, opt ...server.Option) (*Server, error) {
+// over the first one's, so the last one owns the plugins, the client
+// backends and the global section the framework reads.
+func NewServer(c Config, opt ...server.Option) (*Server, error) {
 	svr, closePlugins, err := load(c, opt...)
 	if err != nil {
 		return nil, err
@@ -93,12 +80,7 @@ func NewServer(c Config, r RegisterFunc, opt ...server.Option) (*Server, error) 
 			trpclog.Errorf("failed to close the plugins of %s, err: %s", c.Conf, err)
 		}
 	})
-
-	s := &Server{Server: svr, done: make(chan struct{})}
-	if err := r(s); err != nil {
-		return nil, errutil.Explain(err, "failed to register services on the trpc server")
-	}
-	return s, nil
+	return &Server{Server: svr, done: make(chan struct{})}, nil
 }
 
 // SetupFunc is what an application that serves nothing contributes: it runs
@@ -114,8 +96,8 @@ func NewServer(c Config, r RegisterFunc, opt ...server.Option) (*Server, error) 
 //		}
 //	})
 //
-// A process that serves uses [RegisterFunc] instead; the server loads the
-// file for it.
+// A process that serves names a [Driver] instead (spring.trpc.driver); the
+// server loads the file for it.
 type SetupFunc func() error
 
 // Framework is the loaded trpc_go.yaml of a process that serves nothing: the

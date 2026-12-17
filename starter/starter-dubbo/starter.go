@@ -42,9 +42,8 @@ func init() {
 	// One process-level instance, built once and shared by every server bean
 	// and by the client bean, plus one gs.Server bean per
 	// "${spring.dubbo.server.<name>}" entry, named after that entry and
-	// exported so the application never wires the server lifecycle itself.
-	// Every configured server requires a [RegisterFunc]: without one startup
-	// fails at dependency resolution instead of silently serving nothing.
+	// exported so the application never wires the server lifecycle itself,
+	// each built by the Driver bean its entry's ${driver} key names.
 	//
 	// The module activates on the family prefix, not on the server prefix: a
 	// process that only consumes has no server entry, and it still needs the
@@ -60,6 +59,16 @@ func init() {
 		// bundle and never sees opts.
 		r.Provide(func(b *instanceBundle) *dubbo.Instance { return b.ins }).Name("dubbo.instance")
 
+		// The assembly is the exported building block of the Driver's REPLACE
+		// shape (its own server.Options): the instance plus what the standard
+		// server assembly reads from the private bundle. The bundled driver is
+		// a DEFAULT bean, not a nil fallback: registered unconditionally, so the
+		// server ctor below can require one. Which Driver a server uses is the
+		// config's call: an application that contributes its own names it in
+		// the entry's ${driver} key; nothing is displaced implicitly.
+		r.Provide(func(b *instanceBundle) *Assembly { return &Assembly{b: b} }).Name("dubbo.assembly")
+		r.Provide(func(a *Assembly) Driver { return DefaultDriver{A: a} }).Name("dubbo.driver")
+
 		// One client built on the same instance, so the file's registries and
 		// consumer defaults apply. Construction does not connect: a process
 		// that never dials a typed stub never builds this bean either.
@@ -68,16 +77,19 @@ func init() {
 		// The `:=` default makes an absent table legal: a consumer-only process
 		// has no server entries and registers no server beans, instead of
 		// failing the bind.
-		return conf.BindEach(p, "${spring.dubbo.server:=}", func(name string, c ServerConfig) error {
-			// The bundle (index 0) is autowired by type. The RegisterFunc
-			// (index 3) is selected by this entry's ${register-func} key: unset →
-			// the single RegisterFunc bean (an error when more than one is
-			// registered — then name the one to use); set → that bean name, and
-			// naming a bean that does not exist fails loud.
+		// `default-driver` is the one family-level key beside the server
+		// entries: hidden from the binder through a Storage view, it reaches the
+		// entries as the `driver` tag's default.
+		p2 := flatten.WithoutMapKeys(p, "spring.dubbo.server", []string{"default-driver"})
+		return conf.BindEach(p2, "${spring.dubbo.server:=}", func(name string, c ServerConfig) error {
+			// The Driver param (index 3) is selected by this entry's ${driver}
+			// key: unset → the single Driver bean (an error when more than one
+			// is registered — then name the one to use); set → that bean name,
+			// and naming a bean that does not exist fails loud.
 			r.Provide(newServer,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
-				gs.IndexArg(3, gs.TagArg(c.RegisterFunc)),
+				gs.IndexArg(3, gs.TagArg(c.Driver)),
 			).Name(name).As[gs.Server]()
 			return nil
 		})

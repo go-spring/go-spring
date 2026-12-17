@@ -17,12 +17,12 @@
 package StarterDubbo
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
 
 	dubbo "dubbo.apache.org/dubbo-go/v3"
-	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -83,29 +83,58 @@ func TestNewClientUninitialized(t *testing.T) {
 	assert.Error(t, err).Matches("dubbo: create client")
 }
 
-// TestServerBeanRequiresRegisterFunc: a configured entry with no RegisterFunc
-// bean is a wiring error. The starter no longer skips such a server silently.
-func TestServerBeanRequiresRegisterFunc(t *testing.T) {
+// TestServerBeanDefaultDriver: with no Driver bean of its own the application
+// gets the bundled DefaultDriver — the entry wires, and the server that comes
+// up registers no service.
+func TestServerBeanDefaultDriver(t *testing.T) {
 	path := writeNativeConfig(t, "dubbo:\n  application:\n    name: wiring\n")
 	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.dubbo.global.config-file", path)
 		app.Property("spring.dubbo.server.api.addr", "127.0.0.1:20000")
 		app.Property("spring.dubbo.server.api.protocol", "tri")
-	}).Validate()
-	assert.Error(t, err).Matches("RegisterFunc")
-}
-
-// TestServerBeanWired: with a RegisterFunc bean the entry produces one server
-// bean, so a process that configures servers and registers services wires.
-func TestServerBeanWired(t *testing.T) {
-	path := writeNativeConfig(t, "dubbo:\n  application:\n    name: wiring\n")
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.dubbo.global.config-file", path)
-		app.Property("spring.dubbo.server.api.addr", "127.0.0.1:20000")
-		app.Property("spring.dubbo.server.api.protocol", "tri")
-		app.Provide(func() RegisterFunc {
-			return func(string, *server.Server) error { return nil }
-		})
 	}).Validate()
 	assert.That(t, err).Nil()
+}
+
+// TestServerBeanAmbiguousDriver: once the application contributes its own
+// Driver, an empty ${driver} is an ambiguity error naming the candidates.
+func TestServerBeanAmbiguousDriver(t *testing.T) {
+	path := writeNativeConfig(t, "dubbo:\n  application:\n    name: wiring\n")
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.dubbo.global.config-file", path)
+		app.Property("spring.dubbo.server.api.addr", "127.0.0.1:20000")
+		app.Property("spring.dubbo.server.api.protocol", "tri")
+		app.Provide(func() Driver { return customDriver{} }).Name("api")
+	}).Validate()
+	assert.Error(t, err).Matches("dubbo.driver")
+}
+
+// TestServerBeanNamedDriver: an entry's ${driver} key names the bean it uses;
+// the family-level default-driver reaches every entry without a key of its
+// own; naming a bean that does not exist fails loud.
+func TestServerBeanNamedDriver(t *testing.T) {
+	path := writeNativeConfig(t, "dubbo:\n  application:\n    name: wiring\n")
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.dubbo.global.config-file", path)
+		app.Property("spring.dubbo.server.default-driver", "corp")
+		app.Property("spring.dubbo.server.api.addr", "127.0.0.1:20000")
+		app.Property("spring.dubbo.server.api.protocol", "tri")
+		app.Provide(func() Driver { return customDriver{} }).Name("corp")
+	}).Validate()
+	assert.That(t, err).Nil()
+
+	err = gs.Configure(func(app gs.App) {
+		app.Property("spring.dubbo.global.config-file", path)
+		app.Property("spring.dubbo.server.api.addr", "127.0.0.1:20000")
+		app.Property("spring.dubbo.server.api.protocol", "tri")
+		app.Property("spring.dubbo.server.api.driver", "missing")
+		app.Provide(func() Driver { return customDriver{} }).Name("corp")
+	}).Validate()
+	assert.Error(t, err).Matches("missing")
+}
+
+type customDriver struct{}
+
+func (customDriver) CreateServer(_ context.Context, name string, c ServerConfig) (*Server, error) {
+	return &Server{name: name, addr: c.Addr}, nil
 }

@@ -41,7 +41,8 @@ import (
 // construction (a franz-go reality), constructed and logged. A Driver does NOT
 // probe — the optional startup probe (config Ping/PingTimeout) belongs to the
 // starter's bean construction path and runs only after the driver has returned
-// the complete client. name is the instance name, used by the construction logs.
+// the complete client. name is the instance name, used by the construction logs;
+// it is OPAQUE to the driver — never branch on it: per-instance differences belong in ConsumerConfig, and picking another implementation belongs to the entry's ${driver} key.
 //
 // [DefaultDriver] is the base: a company driver embeds it, calls
 // [common.BaseOptions], appends its own options and calls [common.Dial].

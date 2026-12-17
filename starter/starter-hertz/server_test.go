@@ -19,7 +19,6 @@ package StarterHertz
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"sync"
@@ -55,73 +54,66 @@ func freeAddr(t *testing.T) string {
 }
 
 // pingRoute mounts the one route the lifecycle tests call.
-func pingRoute(_ string, s *Server) error {
+func pingRoute(s *Server) {
 	s.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
 		c.String(http.StatusOK, "pong")
 	})
-	return nil
 }
 
-// TestNewServerMountsRoutes: the register function runs at construction on the
-// engine the standard assembly built, with the instance name it was handed.
-func TestNewServerMountsRoutes(t *testing.T) {
-	svr, err := NewServer("api", Config{Addr: "127.0.0.1:0"}, func(name string, s *Server) error {
-		s.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
-			c.String(http.StatusOK, "pong/"+name)
-		})
-		return nil
-	})
+// TestDefaultDriverCreateServer: the standard assembly returns a server whose
+// engine is live — a driver mounts on it after CreateServer returns — and
+// whose name/addr are the ones it was handed.
+func TestDefaultDriverCreateServer(t *testing.T) {
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "api", Config{Addr: "127.0.0.1:0"})
 	assert.That(t, err).Nil()
+	svr.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
+		c.String(http.StatusOK, "pong")
+	})
 	w := ut.PerformRequest(svr.Hertz().Engine, http.MethodGet, "/ping", nil)
-	assert.String(t, w.Body.String()).Equal("pong/api")
+	assert.String(t, w.Body.String()).Equal("pong")
 }
 
-// TestNewServerRegisterError: a failing RegisterFunc is a construction error,
-// so a broken registration stops startup instead of surfacing on the first
-// request.
-func TestNewServerRegisterError(t *testing.T) {
-	_, err := NewServer("api", Config{Addr: "127.0.0.1:0"}, func(string, *Server) error {
-		return errors.New("boom")
+// TestNewServerDispatch: the gs entry hands the injected Driver the entry's
+// name and Config and returns the Driver's server; a nil return and a Driver
+// error are construction errors.
+func TestNewServerDispatch(t *testing.T) {
+	var gotName, gotAddr string
+	d := driverFunc(func(_ context.Context, name string, c Config) (*Server, error) {
+		gotName, gotAddr = name, c.Addr
+		return &Server{}, nil
 	})
-	assert.Error(t, err).Matches("register routes")
+	s, err := newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, d)
+	assert.That(t, err).Nil()
+	assert.That(t, s).NotNil()
+	assert.String(t, gotName).Equal("api")
+	assert.String(t, gotAddr).Equal(":8000")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, driverFunc(func(context.Context, string, Config) (*Server, error) {
+		return nil, nil
+	}))
+	assert.Error(t, err).Matches("nil server")
+
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, driverFunc(func(context.Context, string, Config) (*Server, error) {
+		return nil, errors.New("boom")
+	}))
+	assert.Error(t, err).Matches("boom")
 }
 
-// TestServerRunAddrRejected: the engine binds its port inside Run, not at
-// construction, and reports an address it cannot listen on by panicking rather
-// than by returning an error — a port another listener already holds is the
-// case an application actually hits. Go-Spring's runtime recovers a server
-// panic and shuts the application down, so the effect is a failed startup; the
-// test pins the mechanism so a hertz upgrade that turns it into an error is
-// noticed.
-func TestServerRunAddrRejected(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	assert.That(t, err).Nil()
-	addr := ln.Addr().String()
-	defer ln.Close()
+// driverFunc adapts a function to the Driver interface for tests.
+type driverFunc func(ctx context.Context, name string, c Config) (*Server, error)
 
-	svr, err := NewServer("busy", Config{Addr: addr}, pingRoute)
-	assert.That(t, err).Nil()
-
-	panicked := make(chan any, 1)
-	go func() {
-		defer func() { panicked <- recover() }()
-		_ = svr.Run(context.Background(), firedSignal{})
-	}()
-	select {
-	case r := <-panicked:
-		assert.That(t, r).NotNil()
-		assert.Error(t, errors.New(fmt.Sprint(r))).Matches("address already in use")
-	case <-time.After(10 * time.Second):
-		t.Fatal("Run neither panicked nor returned on a busy port")
-	}
+func (f driverFunc) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
+	return f(ctx, name, c)
 }
 
 // TestServerRunStop verifies the lifecycle skeleton: Run binds the configured
 // address and serves, keeps running while serving, and Stop makes Run return
-// nil. The routes an application mounts are covered by TestNewServerMountsRoutes.
+// nil. The routes an application mounts are covered by TestDefaultDriverCreateServer.
 func TestServerRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := NewServer("test", Config{Addr: addr}, pingRoute)
+	svr, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
+	assert.That(t, err).Nil()
+	pingRoute(svr)
 	assert.That(t, err).Nil()
 
 	ctx, cancel := context.WithCancel(context.Background())

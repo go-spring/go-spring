@@ -1,21 +1,21 @@
 # starter-echo Example
 
-One configured instance whose routes and middleware are mounted by a single `RegisterFunc`
+One configured instance whose routes and middleware are mounted by a single `Driver`
 bean. The bean receives the instance name and mounts everything on `Server.Echo()`; the
-starter owns the listener, timeouts and TLS. A single `RegisterFunc` bean serves the only
-instance, so the entry needs no `register-func` key.
+starter owns the listener, timeouts and TLS. The entry names it through `driver`: the starter's bundled `DefaultDriver` is
+registered beside it, so an empty key would be ambiguous.
 
 ## Verification
 
 `check.sh` runs the example in-process: one server built from `spring.echo.api` and a
-`RegisterFunc` bean that mounts the example's routes and middleware on `Server.Echo()`. The
+`Driver` bean that mounts the example's routes and middleware on `Server.Echo()`. The
 assertions cover the path-parameter route, the query-parameter route and the application's
 middleware; the script then confirms the listener was released.
 
 ## Features
 
 - **Instance**: `spring.echo.api` on :8002
-- **`RegisterFunc`**: the bean mounts routes and the application's own middleware on
+- **`Driver`**: the bean mounts routes and the application's own middleware on
   `Server.Echo()`
 - **Routing**: `/echo/:name` path parameter + JSON response, `/greet` query parameter + JSON response
 - **Middleware**: the application's own `X-App` response header
@@ -28,8 +28,9 @@ middleware; the script then confirms the listener was released.
 # Disable Go-Spring's built-in HTTP server so the echo server owns the port.
 spring.http.server.enabled=false
 
-# One instance whose routes are mounted by the single RegisterFunc bean.
+# One instance whose routes are mounted by the application Driver bean (driver.go).
 spring.echo.api.addr=:8002
+spring.echo.api.driver=api
 ```
 
 ## Manual Testing

@@ -15,7 +15,7 @@
  */
 
 // Command example is the basic kratos-transport WebSocket example: one
-// configured server and one RegisterFunc that binds a message handler on the
+// configured server and one Driver that binds a message handler on the
 // native server through s.WS(). Frames are binary and symmetric:
 // <4-byte little-endian uint32 messageType><JSON payload>. The app
 // self-asserts with a gorilla client and exits non-zero on failure.
@@ -43,21 +43,7 @@ const (
 )
 
 func init() {
-	gs.Provide(func() StarterKratosWS.RegisterFunc {
-		return func(_ string, s *StarterKratosWS.Server) error {
-			ws := s.WS()
-			// WebSocket is message-typed, not RPC-typed: the handler replies
-			// asynchronously over the same session.
-			kws.RegisterServerMessageHandler(ws, msgType,
-				func(sessionID kws.SessionID, req *map[string]string) error {
-					return ws.SendMessage(sessionID, msgType, &map[string]string{
-						"message": serverTag,
-						"echo":    (*req)["message"],
-					})
-				})
-			return nil
-		}
-	}).Name("apiRegister")
+	gs.Provide(func() StarterKratosWS.Driver { return apiDriver{} }).Name("api")
 }
 
 func main() {

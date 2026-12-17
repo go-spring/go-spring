@@ -41,7 +41,6 @@ import (
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
-	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
@@ -75,13 +74,7 @@ func dialClient() *client.Client {
 }
 
 func init() {
-	gs.Provide(func() StarterDubbo.RegisterFunc {
-		return func(_ string, s *server.Server) error {
-			// No group here: it comes from the config center through the
-			// provider.services entry that check.sh seeds into ZooKeeper.
-			return s.Register(&EchoProvider{}, nil, server.WithInterface(echoInterface))
-		}
-	})
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Driver { return &apiDriver{asm: asm} }).Name("api")
 
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli

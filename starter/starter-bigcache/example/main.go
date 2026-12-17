@@ -34,6 +34,7 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterBigCache "go-spring.org/starter-bigcache"
+	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
 // Service injects the per-instance wrapped clients. bigcache exposes no hook/
@@ -61,6 +62,10 @@ type Service struct {
 
 var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
 
+// webMux is the ServeMux main registers the HTTP handlers on; the Driver
+// mounts it on the net/http server.
+var webMux *http.ServeMux
+
 func main() {
 	flag.Parse()
 
@@ -78,8 +83,12 @@ func main() {
 	// so we need to register it as a root object.
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
+	// The HTTP surface: a ServeMux with the two handlers, mounted by the
+	// net/http server's Driver bean (httpsvr.go) on ${spring.http.api}.
+	mux := http.NewServeMux()
+	webMux = mux
 	// Define a handler to GET a value from the hot cache.
-	http.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/get", func(w http.ResponseWriter, r *http.Request) {
 		s := svrBean.Interface().(*Service)
 		v, err := s.Hot.Get(context.Background(), "key")
 		if err != nil {
@@ -90,7 +99,7 @@ func main() {
 	})
 
 	// Define a handler to SET a value into the hot cache.
-	http.HandleFunc("/set", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("/set", func(w http.ResponseWriter, r *http.Request) {
 		s := svrBean.Interface().(*Service)
 		if err := s.Hot.Set(context.Background(), "key", []byte("value")); err != nil {
 			_, _ = w.Write([]byte(err.Error()))
@@ -98,6 +107,7 @@ func main() {
 		}
 		_, _ = w.Write([]byte("OK"))
 	})
+	gs.Provide(func() StarterHTTPServer.Driver { return httpDriver{} }).Name("api")
 
 	if !*manual {
 		go func() {
@@ -245,9 +255,9 @@ func runTest(s *Service) {
 		fmt.Println("OnRemove fired", n, "times")
 	}
 
-	// Feature 7: the HTTP surface registered in main. It is served by gs's
-	// built-in HTTP server, whose address app.properties declares
-	// (spring.http.server.addr). The server starts inside gs.Run, i.e. after this
+	// Feature 7: the HTTP surface registered in main. It is served by the
+	// net/http server (starter-http-server) whose address app.properties
+	// declares (spring.http.api.addr), started inside gs.Run, i.e. after this
 	// goroutine was launched, so wait for it instead of racing it.
 	base := "http://127.0.0.1:9090"
 	if err := waitForHTTP(base+"/get", 5*time.Second); err != nil {
