@@ -1,0 +1,101 @@
+go.work
+  s_636a48afc7b3d5::t_f1b3539f74c675 181
+starter/starter-goframe/http/examples/basic/README.md
+  s_636a48afc7b3d5::t_be74b08f92fa6d 17,21-23
+starter/starter-goframe/http/examples/basic/README_CN.md
+  s_636a48afc7b3d5::t_a067790280b0d2 16-19
+starter/starter-goframe/http/examples/basic/driver.go
+  s_636a48afc7b3d5::t_c02a765b5aef41 46-50
+starter/starter-goframe/http/examples/basic/main.go
+  s_636a48afc7b3d5::t_51075944c7b0d1 25,36,58-61,63-64,71-80
+starter/starter-goframe/http/examples/naming-etcd/docker-compose.yml
+  s_636a48afc7b3d5::t_7f214a9fb6ae19 1-2,5-6,8-10,15-20
+starter/starter-goframe/http/examples/naming-etcd/go.mod
+  s_636a48afc7b3d5::t_5ad9f78ab2d854 1,30,32,64,73-77
+starter/starter-goframe/http/examples/naming-etcd/go.sum
+  s_636a48afc7b3d5::t_ca44910986c085 51-52,156-157
+starter/starter-goframe/http/examples/naming-etcd/wiring_test.go
+  s_636a48afc7b3d5::t_3e757c0c5616b8 20-21,25-31
+starter/starter-kratos/ws/doc.go
+  s_636a48afc7b3d5::t_9d8bd49ee57dad 61,67-72
+KNOWN_ISSUES.md
+  s_636a48afc7b3d5::t_684ef675fc7c60 142
+contrib/DIRECTORY_CONVENTIONS.md
+  s_636a48afc7b3d5::t_40a4573a4178f8 8-22,29,31-34,40-41,97-98,108,110-112
+contrib/go-zero/greet-ws/README.md
+  s_636a48afc7b3d5::t_da4c337fbe300a 10-14,22,29,35,55,57,59-60,62-63,65,68,70,81-82,138-140
+contrib/go-zero/greet-ws/README_CN.md
+  s_636a48afc7b3d5::t_99462b15306876 9-12,18,24,28-30,47,49,51-52,54-55,57,59-60,70-71,120-121
+contrib/go-zero/greet-ws/consumer/conf/app.properties
+  s_636a48afc7b3d5::t_a856612b319f3e 9
+contrib/go-zero/greet-ws/consumer/main.go
+  s_636a48afc7b3d5::t_62b9dd198cda7d 34,59
+contrib/go-zero/greet-ws/docker-compose.yml
+  s_636a48afc7b3d5::t_ee6741d9133a79 9
+contrib/go-zero/greet-ws/idl/gen-code.sh
+  s_636a48afc7b3d5::t_7ab395d28d7ac4 3,12-13
+contrib/go-zero/greet-ws/idl/greet.go
+  s_636a48afc7b3d5::t_4ebabc60115060 20-21,28-29
+contrib/go-zero/greet-ws/provider/conf/app.properties
+  s_636a48afc7b3d5::t_646177256e6703 9,11
+contrib/go-zero/greet-ws/provider/handler.go
+  s_636a48afc7b3d5::t_01ef5ddbdc4a6e 78
+contrib/go-zero/greet-ws/provider/main.go
+  s_636a48afc7b3d5::t_8eadc450343dfa 18,20
+contrib/kitex/generic/README.md
+  s_636a48afc7b3d5::t_b0342143cee326 17-21,28,30,90-91,95-96,100
+contrib/kitex/generic/README_CN.md
+  s_636a48afc7b3d5::t_5e1fcee4b33427 17-19,26,28
+contrib/kitex/generic/consumer/main.go
+  s_636a48afc7b3d5::t_ba8458ba9080b8 36-38,52-53
+contrib/kitex/generic/provider/conf/app.properties
+  s_636a48afc7b3d5::t_f267d9298d3067 9,25
+contrib/kitex/protobuf/README.md
+  s_636a48afc7b3d5::t_53eb821eb194d7 20-21
+contrib/kitex/protobuf/README_CN.md
+  s_636a48afc7b3d5::t_da17937237a20a 18-19
+starter/starter-goframe/README.md
+  s_636a48afc7b3d5::t_a733d06069cf33 115,119,121,179-181
+starter/starter-goframe/README_CN.md
+  s_636a48afc7b3d5::t_9fd93cd5d65623 109-110,114,116
+starter/starter-goframe/grpc/examples/observability/README.md
+  s_636a48afc7b3d5::t_4596e79c950245 22-27
+starter/starter-goframe/grpc/examples/observability/README_CN.md
+  s_636a48afc7b3d5::t_38776c40e4f373 19-23
+starter/starter-goframe/http/examples/naming-etcd/README.md
+  s_636a48afc7b3d5::t_05b193ec35633b 1,5-6,8,10-12,14-19,21-23,25-27,29-39,42,44,46,48-50,53,56,59-65,67-69
+starter/starter-goframe/http/examples/naming-etcd/README_CN.md
+  s_636a48afc7b3d5::t_616cadcd40de5b 1,5,7,9-10,12-16,18-19,21-22,24,26,28-30,32-34,36,38,40,43-44,47,49-51,53,55-59,61-62
+starter/starter-goframe/http/examples/naming-etcd/check.sh
+  s_636a48afc7b3d5::t_20e8d3766d6e57 3-7,11,13,15,17,19-20,22-23,27-55
+starter/starter-goframe/http/examples/naming-etcd/conf/app.properties
+  s_636a48afc7b3d5::t_e1dde4066336ce 1-12
+starter/starter-goframe/http/examples/naming-etcd/driver.go
+  s_636a48afc7b3d5::t_0bd27adc5ef3be 1,6-7,10-14,16-17,21-26
+starter/starter-goframe/http/examples/naming-etcd/main.go
+  s_636a48afc7b3d5::t_4fd8d5a224b66c 1-17,23-24,31,33,36-43,46-68,72-80,83-86,88-100,102-106,108,111-116,118-128,130-136,138-139,141-152,155-170,173-174,176
+starter/starter-goframe/http/examples/observability/README.md
+  s_636a48afc7b3d5::t_265d292a215716 25-30
+starter/starter-goframe/http/examples/observability/README_CN.md
+  s_636a48afc7b3d5::t_c7680d312c78c9 21-25
+starter/starter-goframe/tcp/doc.go
+  s_636a48afc7b3d5::t_46eb177a983a01 69-77
+starter/starter-goframe/ws/doc.go
+  s_636a48afc7b3d5::t_504de052c8db4a 72-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "48738809205e49ae5d57b6a9dd111cd84c1544b6",
+  "prompts": {},
+  "sessions": {
+    "s_636a48afc7b3d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6d3dd0e-c396-4968-bd4a-01a708454238",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
