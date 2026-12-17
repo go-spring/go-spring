@@ -1,0 +1,25 @@
+website/.gitignore
+  s_597c71ed571995::t_3467b1f757281f 6-10
+website/.vitepress/config.mts
+  s_597c71ed571995::t_4373cbfaca0efb 1-3,6-8,10-58,72-73,76,131,174,198
+website/package.json
+  s_597c71ed571995::t_79f1ccd1a374d4 3-4,6
+website/scripts/sync-starter-docs.mjs
+  s_597c71ed571995::t_8fe27724274b20 1-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "b83a48a53b425f6771a47f08c099b922a4335f8b",
+  "prompts": {},
+  "sessions": {
+    "s_597c71ed571995": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ab4bc436-57f3-4254-976b-1280dc20d920",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
