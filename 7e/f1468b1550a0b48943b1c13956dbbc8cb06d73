@@ -1,0 +1,61 @@
+cloud/discovery/addressing.go
+  s_636a48afc7b3d5::t_ba6272236b278b 26-29,31-42
+starter/DESIGN.md
+  s_636a48afc7b3d5::t_fc914010c5c10e 916-925
+starter/starter-elasticsearch/starter.go
+  s_636a48afc7b3d5::t_42684e36d2b062 124-132
+starter/starter-gorm-clickhouse/USAGE.md
+  s_636a48afc7b3d5::t_ee4d5b945abad0 147-148,223-227,279-280,314-315,365-368
+starter/starter-gorm-clickhouse/USAGE_CN.md
+  s_636a48afc7b3d5::t_f28be722c7a681 145-146,220-221,274,307
+starter/starter-gorm-clickhouse/example/conf/app.properties
+  s_636a48afc7b3d5::t_bc111e15e60fe3 21-22
+starter/starter-gorm-clickhouse/starter.go
+  s_636a48afc7b3d5::t_621f9a363c66a0 107-116
+starter/starter-gorm-mysql/starter.go
+  s_636a48afc7b3d5::t_65ae9a706d4ec1 111-120
+starter/starter-gorm-postgres/starter.go
+  s_636a48afc7b3d5::t_db2e6395bb10dc 117-126
+starter/starter-gorm-sqlserver/USAGE.md
+  s_636a48afc7b3d5::t_9ee1da64d54746 138-139,299,351-354
+starter/starter-gorm-sqlserver/USAGE_CN.md
+  s_636a48afc7b3d5::t_a4190a42b89ce9 135-136,206-208,261-262,290,340-342
+starter/starter-gorm-sqlserver/example/conf/app.properties
+  s_636a48afc7b3d5::t_760a4af5b31613 25-26
+starter/starter-gorm-sqlserver/starter.go
+  s_636a48afc7b3d5::t_638a0f51f9e63f 109-118
+starter/starter-http-client/README.md
+  s_636a48afc7b3d5::t_9a61a4497e8478 119-121,129-130,136-138,174-178
+starter/starter-http-client/README_CN.md
+  s_636a48afc7b3d5::t_24c7f4ad5617e2 105-107,113-114,117-118,142-145
+starter/starter-http-client/USAGE.md
+  s_636a48afc7b3d5::t_6538a5c66ec7e8 170-171,293-294,296,306,308,310-312,414,417-418,431,448-452
+starter/starter-http-client/USAGE_CN.md
+  s_636a48afc7b3d5::t_8702c58406fc6c 164-165,176,275-276,278,288-290,292-293,389,392-393,420-423
+starter/starter-http-client/config.go
+  s_636a48afc7b3d5::t_c50bdb1296f8cd 36-37,49-53,56-61,66-70,100-107,109-112,128-135,138,142
+starter/starter-http-client/httpx/httpx.go
+  s_636a48afc7b3d5::t_33c353a9766065 88-91,393-394
+starter/starter-http-client/httpx/httpx_test.go
+  s_636a48afc7b3d5::t_312a656510e467 128-148,423-424
+starter/starter-http-client/starter.go
+  s_636a48afc7b3d5::t_a6efd38e38d0bf 200-208,220-222,225-226,228,234-235
+starter/starter-http-client/starter_test.go
+  s_636a48afc7b3d5::t_f72baa5cde5843 89-93,105-107,113-118,120,122,124-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "7ef1468b1550a0b48943b1c13956dbbc8cb06d73",
+  "prompts": {},
+  "sessions": {
+    "s_636a48afc7b3d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6d3dd0e-c396-4968-bd4a-01a708454238",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
