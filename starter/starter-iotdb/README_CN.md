@@ -46,6 +46,7 @@ spring.iotdb.tree.password=root
 
 `port` 默认是 `6667`。集群或双活部署用
 `node-urls=host1:6667,host2:6667` 代替 `host`/`port`；两种地址形式互斥。前缀即实现名：
+每个 `node-urls` 条目都要求 host 非空、端口为数字且位于 1..65535，校验在绑定阶段完成。
 每个 `spring.iotdb.<name>` 条目都是一个实例，没有 `backend` 判别字段。
 
 表模型通过 `database` 选择数据库；首次打开会话前需要先创建该数据库（example 用一个
@@ -153,8 +154,10 @@ SQL 明细，因为客户端库的公开 Tablet API 不暴露目标名。
   context。查询和树模型的 Ping 会收到由 context 截止时间换算的超时。等待空闲会话受连接池
   的等待超时约束，单机连接受连接超时约束；集群 `node-urls` 路径使用客户端库自己的连接
   行为。context 不会取消已经在途的原生调用。
-* **拒绝 `USE`。** 会话只为一次操作借用后归还，会话级 `USE` 不会作用于下一次调用，
-  还可能泄漏给其他借用者。请在实例上配置 `database`。
+* **拒绝 `USE`。** `Exec` 和 `Query` 会在任意语句边界拒绝会话级 `USE`，包括被 SQL
+  注释屏蔽后或分号后的语句；注释和引号内的 `use` 不算语句。会话只为一次操作借用后
+  归还，会话级 `USE` 不会作用于下一次调用，还可能泄漏给其他借用者。请在实例上配置
+  `database`。
 * **树模型范围。** 公共 API 覆盖 SQL、Tablet 插入、健康检查和关闭；`InsertRecord` /
   `InsertRecords`、对齐 Tablet、`DeleteData` 和时区设置等树模型专用快捷方法不在包装内，
   仍可通过 `Exec` 执行 SQL。树模型插入调用把 Tablet 交给客户端库排序
@@ -173,7 +176,9 @@ SQL 明细，因为客户端库的公开 Tablet API 不暴露目标名。
 ## 示例
 
 [example](example/) 是一个自断言冒烟应用：在本地 IoTDB 2.0.10 上创建表模型和树模型
-两个实例，分别写入一个 Tablet，回读两行并检查健康检查路径。它按独立模块构建和测试。
+实例，分别写入一个 Tablet，回读两行并检查健康检查路径。它的 `admin` 条目使用单会话、
+无 database 的连接池，并验证注释形式的 `USE` 被拒绝后不会改变被复用的会话。它按独立
+模块构建和测试。
 
 ```bash
 cd starter/starter-iotdb/example

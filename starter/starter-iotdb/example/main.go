@@ -59,6 +59,24 @@ func runTest(s *Service) {
 	if err := s.Admin.Exec(ctx, "CREATE DATABASE IF NOT EXISTS "+tableDatabase); err != nil {
 		fail("create table database", err)
 	}
+	// The admin pool is configured with one session and no default database.
+	// Refusing the two commented USE forms must not let either one reach the
+	// pooled session; otherwise the database selected here would leak into the
+	// unqualified CREATE TABLE below. That statement is valid when a database is
+	// selected, so its failure proves the session stayed untouched.
+	for _, sql := range []string{
+		"/* comment */ USE " + tableDatabase,
+		"-- comment\nUSE " + tableDatabase,
+	} {
+		err := s.Admin.Exec(ctx, sql)
+		if err == nil || !strings.Contains(err.Error(), "USE is not supported") {
+			fail("reject commented USE", fmt.Errorf("Exec(%q): %v", sql, err))
+		}
+	}
+	if err := s.Admin.Exec(ctx, "CREATE TABLE IF NOT EXISTS leak_probe (device STRING TAG, temperature DOUBLE FIELD)"); err == nil {
+		fail("empty-database pool reuse",
+			fmt.Errorf("unqualified CREATE TABLE succeeded after a rejected USE"))
+	}
 	if err := s.Table.Exec(ctx, "CREATE TABLE IF NOT EXISTS "+tableName+
 		" (device STRING TAG, temperature DOUBLE FIELD)"); err != nil {
 		fail("create table", err)

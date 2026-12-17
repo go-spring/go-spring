@@ -5,13 +5,16 @@
 This example is a self-asserting smoke application for `starter-iotdb`. It starts
 one IoTDB 2.0.10 server and three clients:
 
-- `admin` — table model, no database: creates the table database.
+- `admin` — table model, no database: creates the table database. Its pool is
+  limited to one session so the app can verify that commented `USE` statements
+  are refused and do not leak database state into the next unqualified
+  statement; an unqualified `CREATE TABLE` after them must still fail.
 - `table` — table model, database `iotdb_smoke_table`: creates a table, writes a
   relational tablet through `Client.Insert`, and reads the row back.
 - `tree` — tree model: creates a tree database and a timeseries, writes a
   time-series tablet through `Client.Insert`, and reads the row back.
 
-Both clients also run `HealthCheck`. The app prints
+The table and tree clients also run `HealthCheck`. The app prints
 `IoTDB round trip OK: table=21.5 tree=22.5` and exits non-zero on any failure.
 
 ## Prerequisites
@@ -57,6 +60,7 @@ the example's tree-model setup uses plain `CREATE DATABASE` and
 ## Configuration
 
 `conf/app.properties` defines the three entries. `admin.ping=true` exercises the
-opt-in startup probe; the table and tree instances are lazy because their
-databases/timeseries do not exist until the app creates them. The image ships
-the `root`/`root` credentials used by the example.
+opt-in startup probe and `admin.pool.max-size=1` forces session reuse in the
+commented-`USE` regression check; the table and tree instances are lazy because
+their databases/timeseries do not exist until the app creates them. The image
+ships the `root`/`root` credentials used by the example.

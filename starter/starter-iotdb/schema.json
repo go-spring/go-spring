@@ -40,13 +40,16 @@
       "type": "string"
     },
     "model": {
-      "const": "table",
       "default": "table",
       "description": "Model selects the IoTDB data model: \"table\" (the default) or \"tree\". The table model uses the relational table SQL dialect and the table session pool; the tree model uses the tree SQL dialect and the tree session pool.",
+      "enum": [
+        "table",
+        "tree"
+      ],
       "type": "string"
     },
     "node-urls": {
-      "description": "NodeUrls lists RPC endpoints (\"host:port\") for a cluster or double-live deployment. The client tries them in order; IPv6 endpoints use the bracketed form. Set NodeUrls instead of Host: the two forms are mutually exclusive.",
+      "description": "NodeUrls lists RPC endpoints (\"host:port\") for a cluster or double-live deployment. The client tries them in order; IPv6 endpoints use the bracketed form. Each port must be a number from 1 to 65535. Set NodeUrls instead of Host: the two forms are mutually exclusive.",
       "items": {
         "type": "string"
       },
@@ -197,9 +200,6 @@
       "type": "string"
     }
   },
-  "required": [
-    "model"
-  ],
   "title": "spring.iotdb",
   "type": "object"
 }

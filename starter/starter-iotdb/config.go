@@ -52,8 +52,8 @@ type Config struct {
 
 	// NodeUrls lists RPC endpoints ("host:port") for a cluster or double-live
 	// deployment. The client tries them in order; IPv6 endpoints use the
-	// bracketed form. Set NodeUrls instead of Host: the two forms are mutually
-	// exclusive.
+	// bracketed form. Each port must be a number from 1 to 65535. Set NodeUrls
+	// instead of Host: the two forms are mutually exclusive.
 	NodeUrls []string `value:"${node-urls:=}"`
 
 	// Username is the IoTDB user. Username and Password must be set together;
@@ -156,6 +156,13 @@ func (c Config) Validate() error {
 		}
 		if host == "" || port == "" {
 			return errutil.Explain(nil, "iotdb: invalid node-urls entry %q: host and port must be non-empty", raw)
+		}
+		portNumber, err := strconv.Atoi(port)
+		if err != nil {
+			return errutil.Explain(nil, "iotdb: invalid node-urls entry %q: port must be a number", raw)
+		}
+		if portNumber < 1 || portNumber > 65535 {
+			return errutil.Explain(nil, "iotdb: invalid node-urls entry %q: port must be between 1 and 65535", raw)
 		}
 	}
 	if (c.Username == "") != (c.Password == "") {

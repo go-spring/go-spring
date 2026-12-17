@@ -35,12 +35,39 @@ func TestQueryTimeout(t *testing.T) {
 }
 
 func TestRejectSessionStateSQL(t *testing.T) {
-	for _, sql := range []string{"USE db", " use db ", ";\nUSE db", "\tuse db"} {
+	for _, sql := range []string{
+		"USE db",
+		" use db ",
+		";\nUSE db",
+		"\tuse db",
+		"/* comment */ USE db",
+		"/* multi\nline */ USE db",
+		"-- comment\nUSE db",
+		"-- comment\r\nUSE db",
+		"SELECT 1; /* comment */ USE db",
+		"SELECT 1;\n-- comment\nUSE db",
+		"/* comment */\n-- comment\nUSE db",
+	} {
 		if err := rejectSessionStateSQL(sql); err == nil {
 			t.Fatalf("rejectSessionStateSQL(%q) returned nil error", sql)
 		}
 	}
-	for _, sql := range []string{"", "SELECT * FROM t", "user", "CREATE DATABASE db"} {
+	for _, sql := range []string{
+		"",
+		"SELECT * FROM t",
+		"user",
+		"CREATE DATABASE db",
+		"SELECT 'USE' FROM t",
+		"SELECT \"USE\" FROM t",
+		"SELECT `USE` FROM t",
+		"SELECT /* USE */ 1",
+		"-- USE db\nSELECT 1",
+		"SELECT 1; SELECT 2",
+		"CREATE TABLE use_table (x INT)",
+		"SELECT '; USE db' FROM t",
+		"SELECT 'it''s; USE db' FROM t",
+		"SELECT 'it\\'s; USE db' FROM t",
+	} {
 		if err := rejectSessionStateSQL(sql); err != nil {
 			t.Fatalf("rejectSessionStateSQL(%q) returned error: %v", sql, err)
 		}

@@ -20,7 +20,10 @@ implementation, so every `spring.iotdb.<name>` entry is bound directly by
 
 The example uses three instances on one IoTDB 2.0.10 server: an `admin`
 table-model instance without a database (to create the table database), a
-`table` instance pointing at that database, and a `tree` instance. File tree:
+`table` instance pointing at that database, and a `tree` instance. The admin
+entry sets `spring.iotdb.admin.pool.max-size=1` and uses its empty-database pool
+to verify that commented `USE` input is rejected without changing the reused
+session. File tree:
 
 ```
 demo/
@@ -113,12 +116,14 @@ func (s *Service) Run(ctx context.Context) error {
 
 ```properties
 # admin is a table-model client without a database: it creates the table database.
+# Its one-session pool exercises the commented-USE rejection regression.
 spring.iotdb.admin.model=table
 spring.iotdb.admin.host=127.0.0.1
 spring.iotdb.admin.port=6667
 spring.iotdb.admin.username=root
 spring.iotdb.admin.password=root
 spring.iotdb.admin.ping=true
+spring.iotdb.admin.pool.max-size=1
 
 spring.iotdb.table.model=table
 spring.iotdb.table.host=127.0.0.1
@@ -262,12 +267,15 @@ names, which are full paths; read a value with the name returned by
 The example's `resultColumn` helper accepts either the exact name or a
 measurement suffix.
 
-`Exec` refuses a statement whose first keyword is `USE`. The Client lends a
-session for one operation and immediately returns it, so a session-scoped
-`USE` would either be lost before the next call or leak into another borrower.
-Set `database` on the instance instead. The table pool restores a configured
-database when its session is returned; the tree pool does not have that reset,
-which is why tree entries normally leave `database` empty and use full paths.
+`Exec` and `Query` refuse a session-scoped `USE` at any statement boundary,
+including after SQL comments (a leading `/* ... */` or `--` line comment) or a
+semicolon; words inside comments, string literals and quoted identifiers are
+not statements. The Client lends a session for one operation and immediately
+returns it, so a session-scoped `USE` would either be lost before the next call
+or leak into another borrower. Set `database` on the instance instead. The
+table pool restores a configured database when its session is returned; the
+tree pool does not have that reset, which is why tree entries normally leave
+`database` empty and use full paths.
 
 A custom `Driver` can build its own pool and call `NewTableClient` or
 `NewTreeClient`; the Driver bean is selected by the entry's `driver` key. The
@@ -300,7 +308,7 @@ is; validation runs at bind time.
 | `model` | string | `table` | `table` or `tree`; selects the native pool, SQL dialect, session type and tablet flavour. | Any other value → bind validation error. |
 | `host` | string | `""` | RPC host for a standalone server. Set `host` and `port`, or `node-urls`, never both. A host must not include a port. | Missing both forms, both forms, or `host:port` in `host` → bind error. |
 | `port` | int | `6667` | RPC port for a standalone server, 1..65535. Ignored when `node-urls` is set. | Out of range → bind error. |
-| `node-urls` | array | `—` | Cluster/double-live RPC endpoints (`host:port`; bracketed IPv6 is accepted). | Malformed entry, missing host/port, or combined with `host` → bind error. |
+| `node-urls` | array | `—` | Cluster/double-live RPC endpoints (`host:port`; bracketed IPv6 is accepted). Each port must be numeric and in 1..65535. | Malformed entry, missing host/port, non-numeric/out-of-range port, or combined with `host` → bind error. |
 | `username` / `password` | string | `""` | Set both to authenticate; leave both empty for anonymous access. | Only one of the pair → bind error. |
 | `database` | string | `""` | Initial database. For the table model it selects the table database; the tree model normally leaves it empty. | A table database that does not exist → session acquisition fails. |
 | `fetch-size` | int | `1024` | Rows fetched per round trip. | Non-positive or larger than int32 → bind error. |
@@ -434,10 +442,11 @@ exhaustion is answered by `pool.wait-timeout`, not by the call context.
 | Boot: `address is required` | Neither `host` nor `node-urls` set | Set `host` or `node-urls`. |
 | Boot: `host/port and node-urls are mutually exclusive` | Both address forms set | Keep one form. |
 | Boot: `host ... must not include a port` | `host=127.0.0.1:6667` | Put the port in `port`. |
+| Boot: `invalid node-urls entry` | Missing host/port, or the port is not numeric and in 1..65535 | Fix the `host:port` entries; bracket IPv6 addresses. |
 | Boot: `model must be "table" or "tree"` | Typo in `model` | Use `table` or `tree`. |
 | Boot: TLS build error | Missing/unreadable CA, cert or key file; cert/key one-sided | Fix the files and set both cert and key for mTLS. |
 | Session acquisition fails after boot | Table `database` does not exist, credentials are wrong, or the server is down | Create the table database first (an admin entry without `database` is a convenient way); check credentials and address. |
-| `USE is not supported through Exec` | Application ran `USE <db>` through `Exec` | Set `database` on the instance; tree model uses full paths. |
+| `USE is not supported` | Application ran a `USE` statement through `Exec` or `Query` | Set `database` on the instance; tree model uses full paths. |
 | Query tree: `unknown column name: temperature` | Tree result names are full measurement paths and the client adds `Time` | Read a name from `ds.GetColumnNames()`, accept a path suffix, or use a positional getter. |
 | Query does not stop at the context deadline | The deadline is converted to the library's query timeout, but a slow native call or a row fetch outside the call can outlive it | Bound the server-side work and pool timeouts; see §2.2. |
 | `get session timeout` | Pool of `pool.max-size` sessions is exhausted | Raise `pool.max-size`, update `pool.wait-timeout`, and return sessions promptly; the query callback owns its session until it returns. |

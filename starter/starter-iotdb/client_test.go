@@ -169,7 +169,14 @@ func TestClientExec(t *testing.T) {
 }
 
 func TestClientExecRejectsUse(t *testing.T) {
-	for _, sql := range []string{"USE db", " use db ", ";\nUSE  db"} {
+	for _, sql := range []string{
+		"USE db",
+		" use db ",
+		";\nUSE  db",
+		"/* comment */ USE db",
+		"-- comment\nUSE db",
+		"SELECT 1; /* comment */ USE db",
+	} {
 		pool := &fakePool{session: &fakeSession{}}
 		c := newTestClient(pool)
 		if err := c.Exec(context.Background(), sql); err == nil {
@@ -177,6 +184,26 @@ func TestClientExecRejectsUse(t *testing.T) {
 		}
 		if pool.acquires != 0 {
 			t.Fatalf("Exec(%q) acquired %d sessions, want 0", sql, pool.acquires)
+		}
+	}
+}
+
+func TestClientQueryRejectsUse(t *testing.T) {
+	for _, sql := range []string{
+		"USE db",
+		"/* comment */ USE db",
+		"-- comment\nUSE db",
+	} {
+		pool := &fakePool{session: &fakeSession{}}
+		c := newTestClient(pool)
+		if err := c.Query(context.Background(), sql, func(*client.SessionDataSet) error {
+			t.Fatal("query callback ran for a rejected USE")
+			return nil
+		}); err == nil {
+			t.Fatalf("Query(%q) returned nil error", sql)
+		}
+		if pool.acquires != 0 {
+			t.Fatalf("Query(%q) acquired %d sessions, want 0", sql, pool.acquires)
 		}
 	}
 }

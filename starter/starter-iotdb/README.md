@@ -48,7 +48,9 @@ spring.iotdb.tree.password=root
 
 `port` defaults to `6667`. For a cluster or double-live deployment, use
 `node-urls=host1:6667,host2:6667` instead of `host`/`port`; the two address forms
-are mutually exclusive. The prefix names the implementation: every
+are mutually exclusive. Each `node-urls` entry needs a non-empty host and a
+numeric port in 1..65535; validation happens at bind time. The prefix names the
+implementation: every
 `spring.iotdb.<name>` entry is an instance, with no `backend` discriminator.
 
 The table model selects its database through `database`; create that database
@@ -176,9 +178,12 @@ metrics or breaker statistics.
   its connection timeout; the cluster `node-urls` path uses the library's own
   connect behaviour. The context does not cancel a native call already in
   flight.
-* **`USE` is refused.** A session is borrowed for one operation and returned to
-  the pool, so a session-scoped `USE` would not apply to the next call or could
-  leak into another borrower. Set `database` on the instance instead.
+* **`USE` is refused.** `Exec` and `Query` reject a session-scoped `USE` at any
+  statement boundary, including after SQL comments or a semicolon; words inside
+  comments and quoted text are not statements. A session is borrowed for one
+  operation and returned to the pool, so a session-scoped `USE` would not apply
+  to the next call or could leak into another borrower. Set `database` on the
+  instance instead.
 * **Tree-model scope.** The common API covers SQL, tablet inserts, health and
   close. Tree-specific shortcuts such as `InsertRecord` / `InsertRecords`,
   aligned tablets, `DeleteData` and time-zone setters are not wrapped; SQL
@@ -202,10 +207,12 @@ details and troubleshooting.
 
 ## Example
 
-The [example](example/) is a self-asserting smoke application: it creates one
-table-model and one tree-model instance against a local IoTDB 2.0.10, writes a
-tablet through each, reads both rows back and checks the health route. It is
-built and tested as its own module.
+The [example](example/) is a self-asserting smoke application: it creates
+table-model and tree-model instances against a local IoTDB 2.0.10, writes a
+tablet through each, reads both rows back and checks the health route. Its
+`admin` entry has a one-session, no-database pool and verifies that commented
+`USE` statements are rejected without changing the reused session. It is built
+and tested as its own module.
 
 ```bash
 cd starter/starter-iotdb/example

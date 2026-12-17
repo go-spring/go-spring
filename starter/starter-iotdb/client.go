@@ -122,7 +122,7 @@ func (o *Client) Insert(ctx context.Context, tablet *client.Tablet) error {
 }
 
 // Exec runs a non-query SQL statement through the model's SQL dialect. Session-
-// scoped USE is refused here; select the database through the instance config.
+// scoped USE is refused; select the database through the instance config.
 func (o *Client) Exec(ctx context.Context, sql string) error {
 	if err := rejectSessionStateSQL(sql); err != nil {
 		return err
@@ -148,9 +148,14 @@ func (o *Client) Exec(ctx context.Context, sql string) error {
 // is still checked out. fn must consume the result before returning and must
 // not retain the data set; the starter closes the data set and returns the
 // session after fn returns. Row iteration is outside the governed call.
+// Session-scoped USE is refused; select the database through the instance
+// config.
 func (o *Client) Query(ctx context.Context, sql string, fn func(*client.SessionDataSet) error) error {
 	if fn == nil {
 		return errutil.Explain(nil, "iotdb: query callback is nil")
+	}
+	if err := rejectSessionStateSQL(sql); err != nil {
+		return err
 	}
 	op := operation(ctx, o.prop, o.service, "query", sql)
 	var result queryResult

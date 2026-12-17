@@ -77,14 +77,95 @@ func queryTimeout(ctx context.Context) *int64 {
 	return &ms
 }
 
-// rejectSessionStateSQL refuses USE through Exec. The Client lends a pooled
-// session for one operation and immediately returns it, so a session-scoped
-// USE would either have no effect on the next call or leak into another
-// borrower. The instance's database is the supported way to select a database.
+// rejectSessionStateSQL refuses USE through the common SQL entry points. The
+// Client lends a pooled session for one operation and immediately returns it,
+// so a session-scoped USE would either have no effect on the next call or leak
+// into another borrower. The instance's database is the supported way to
+// select a database.
+//
+// The scan skips comments and quoted text and recognizes USE only at a
+// statement boundary. Leading comments such as "/* c */ USE db" and
+// "-- c\nUSE db" therefore cannot bypass the check; neither can a later
+// statement in a multi-statement input. The same word inside a comment, string
+// literal or quoted identifier is left alone.
 func rejectSessionStateSQL(sql string) error {
-	fields := strings.Fields(strings.TrimLeft(sql, " \t\r\n;"))
-	if len(fields) > 0 && strings.EqualFold(fields[0], "use") {
-		return errutil.Explain(nil, "iotdb: USE is not supported through Exec; set the instance's database instead")
+	atStatementStart := true
+	for i := 0; i < len(sql); {
+		switch c := sql[i]; {
+		case isSQLWhitespace(c):
+			i++
+		case c == ';':
+			atStatementStart = true
+			i++
+		case c == '-' && i+1 < len(sql) && sql[i+1] == '-':
+			i += 2
+			for i < len(sql) && sql[i] != '\n' && sql[i] != '\r' {
+				i++
+			}
+		case c == '/' && i+1 < len(sql) && sql[i+1] == '*':
+			i += 2
+			for i+1 < len(sql) && !(sql[i] == '*' && sql[i+1] == '/') {
+				i++
+			}
+			if i+1 < len(sql) {
+				i += 2
+			} else {
+				i = len(sql)
+			}
+		case c == '\'' || c == '"' || c == '`':
+			i = skipSQLQuoted(sql, i)
+			atStatementStart = false
+		case isSQLWordStart(c):
+			j := i + 1
+			for j < len(sql) && isSQLWordPart(sql[j]) {
+				j++
+			}
+			if atStatementStart && strings.EqualFold(sql[i:j], "use") {
+				return errutil.Explain(nil, "iotdb: USE is not supported; set the instance's database instead")
+			}
+			atStatementStart = false
+			i = j
+		default:
+			atStatementStart = false
+			i++
+		}
 	}
 	return nil
+}
+
+// skipSQLQuoted advances past one quoted token. A doubled quote and a
+// backslash-escaped quote both stay inside the token, matching the escaping
+// the client library already applies to SQL string literals.
+func skipSQLQuoted(sql string, start int) int {
+	quote := sql[start]
+	for i := start + 1; i < len(sql); i++ {
+		switch sql[i] {
+		case '\\':
+			i++
+		case quote:
+			if i+1 < len(sql) && sql[i+1] == quote {
+				i++
+				continue
+			}
+			return i + 1
+		}
+	}
+	return len(sql)
+}
+
+func isSQLWhitespace(c byte) bool {
+	switch c {
+	case ' ', '\t', '\n', '\r', '\f', '\v':
+		return true
+	default:
+		return false
+	}
+}
+
+func isSQLWordStart(c byte) bool {
+	return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+func isSQLWordPart(c byte) bool {
+	return isSQLWordStart(c) || (c >= '0' && c <= '9')
 }

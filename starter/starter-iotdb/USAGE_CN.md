@@ -16,7 +16,9 @@ Go 原生客户端 API 属于 Apache IoTDB 的官方文档；本文只说明 Go-
 ## 1. 完整示例工程
 
 example 在同一个 IoTDB 2.0.10 服务上使用三个实例：不配置数据库的 `admin` 表模型实例
-（用于创建表数据库）、指向该数据库的 `table` 实例，以及 `tree` 实例。文件树：
+（用于创建表数据库）、指向该数据库的 `table` 实例，以及 `tree` 实例。admin 条目设置
+`spring.iotdb.admin.pool.max-size=1`，用空 database 的连接池验证注释形式的 `USE`
+会被拒绝且不会改变被复用的会话。文件树：
 
 ```
 demo/
@@ -109,12 +111,14 @@ func (s *Service) Run(ctx context.Context) error {
 
 ```properties
 # admin 是不配置数据库的表模型客户端，负责创建表数据库。
+# 它的单会话连接池用于注释 USE 拒绝回归。
 spring.iotdb.admin.model=table
 spring.iotdb.admin.host=127.0.0.1
 spring.iotdb.admin.port=6667
 spring.iotdb.admin.username=root
 spring.iotdb.admin.password=root
 spring.iotdb.admin.ping=true
+spring.iotdb.admin.pool.max-size=1
 
 spring.iotdb.table.model=table
 spring.iotdb.table.host=127.0.0.1
@@ -236,10 +240,12 @@ context 处理有三个来自客户端库的限制：
 名字（或按下标读取的方法）读取，不要只写测点名。example 的 `resultColumn` 辅助函数
 同时接受完整列名和测名后缀。
 
-`Exec` 会拒绝首个关键字为 `USE` 的语句。Client 只为一个操作借用会话并立即归还，会话级
-`USE` 要么对下一次调用无效，要么泄漏给其他借用者。请在实例上设置 `database`。表模型
-连接池在会话归还时会恢复配置的数据库；树模型连接池没有这个重置，所以树模型条目通常
-留空 `database` 并使用完整路径。
+`Exec` 和 `Query` 会在任意语句边界拒绝会话级 `USE`，包括被 SQL 注释（行首的
+`/* ... */` 或 `--` 行注释）屏蔽后或分号后的语句；注释、字符串字面量和带引号标识符
+里的词不算语句。Client 只为一个操作借用会话并立即归还，会话级 `USE` 要么对下一次调用
+无效，要么泄漏给其他借用者。请在实例上设置 `database`。表模型连接池在会话归还时会
+恢复配置的数据库；树模型连接池没有这个重置，所以树模型条目通常留空 `database` 并
+使用完整路径。
 
 自定义 `Driver` 可以自行构建连接池并调用 `NewTableClient` 或 `NewTreeClient`，由条目的
 `driver` 键选中。内置的 `DefaultDriver` 始终注册，因此应用一旦贡献其他 `Driver` bean，
@@ -267,7 +273,7 @@ context 处理有三个来自客户端库的限制：
 | `model` | string | `table` | `table` 或 `tree`；决定原生连接池、SQL 方言、会话类型和 Tablet 类型。 | 其他值 → 绑定校验错误。 |
 | `host` | string | `""` | 单机 RPC host。与 `port` 一起设置，或改设 `node-urls`，不能同时设置；`host` 内不能带端口。 | 两种地址都没有、同时设置、或把 `host:port` 写进 `host` → 绑定错误。 |
 | `port` | int | `6667` | 单机 RPC 端口，范围 1..65535；设置 `node-urls` 时忽略。 | 超出范围 → 绑定错误。 |
-| `node-urls` | array | `—` | 集群/双活 RPC 端点（`host:port`，支持带方括号的 IPv6）。 | 条目格式错误、缺少 host/port，或与 `host` 同时设置 → 绑定错误。 |
+| `node-urls` | array | `—` | 集群/双活 RPC 端点（`host:port`，支持带方括号的 IPv6）。端口必须是 1..65535 的数字。 | 条目格式错误、缺少 host/port、端口非数字或越界，或与 `host` 同时设置 → 绑定错误。 |
 | `username` / `password` | string | `""` | 两者都设置才认证；都空表示匿名访问。 | 只设置一侧 → 绑定错误。 |
 | `database` | string | `""` | 初始数据库。表模型用它选择表数据库；树模型通常留空。 | 表数据库不存在 → 获取会话失败。 |
 | `fetch-size` | int | `1024` | 每次往返获取的行数。 | 非正数或超过 int32 → 绑定错误。 |
@@ -386,10 +392,11 @@ curl -s :9370/metrics | grep -E 'db.client.(operation.duration|attempt.duration|
 | 启动：`address is required` | `host` 和 `node-urls` 都没设置 | 设置 `host` 或 `node-urls`。 |
 | 启动：`host/port and node-urls are mutually exclusive` | 同时设置了两种地址 | 只保留一种。 |
 | 启动：`host ... must not include a port` | `host=127.0.0.1:6667` | 把端口放到 `port`。 |
+| 启动：`invalid node-urls entry` | 缺少 host/port，或端口不是 1..65535 的数字 | 修正 `host:port` 条目；IPv6 地址加方括号。 |
 | 启动：`model must be "table" or "tree"` | `model` 拼写错误 | 使用 `table` 或 `tree`。 |
 | 启动：TLS 构建错误 | CA/证书/私钥缺失或不可读；证书和私钥只设置了一侧 | 修复文件；双向 TLS 同时设置证书和私钥。 |
 | 启动后获取会话失败 | 表模型 `database` 不存在、凭据错误或服务端未启动 | 先创建表数据库（可另配一个不带 `database` 的 admin 条目）；检查凭据和地址。 |
-| `USE is not supported through Exec` | 应用通过 `Exec` 执行了 `USE <db>` | 在实例上设置 `database`；树模型用完整路径。 |
+| `USE is not supported` | 应用通过 `Exec` 或 `Query` 执行了 `USE` 语句 | 在实例上设置 `database`；树模型用完整路径。 |
 | 树模型查询：`unknown column name: temperature` | 树模型结果列名是完整测点路径，客户端还会加 `Time` 列 | 从 `ds.GetColumnNames()` 取名字、匹配路径后缀，或使用按下标读取的方法。 |
 | 查询没有在 context 截止时间停止 | 截止时间被换算为查询超时，但慢原生调用或调用外的行读取仍可能超过它 | 约束服务端工作和连接池超时；见 §2.2。 |
 | `get session timeout` | `pool.max-size` 个会话被占满 | 调大 `pool.max-size`，调整 `pool.wait-timeout`，并及时归还会话；查询回调返回前一直占用会话。 |

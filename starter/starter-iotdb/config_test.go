@@ -108,6 +108,30 @@ func TestConfigValidate(t *testing.T) {
 			wantError: true,
 		},
 		{
+			name: "node url port not numeric",
+			mutate: func(c *Config) {
+				c.Host = ""
+				c.NodeUrls = []string{"127.0.0.1:abc"}
+			},
+			wantError: true,
+		},
+		{
+			name: "node url port out of range",
+			mutate: func(c *Config) {
+				c.Host = ""
+				c.NodeUrls = []string{"127.0.0.1:70000"}
+			},
+			wantError: true,
+		},
+		{
+			name: "node url port zero",
+			mutate: func(c *Config) {
+				c.Host = ""
+				c.NodeUrls = []string{"127.0.0.1:0"}
+			},
+			wantError: true,
+		},
+		{
 			name: "username without password",
 			mutate: func(c *Config) {
 				c.Password = ""
