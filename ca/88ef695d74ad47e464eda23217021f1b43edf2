@@ -1,0 +1,19 @@
+PRINCIPLES_CN.md
+  s_43bd484b590ef2::t_a7001237f1ba5e 33-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "ca88ef695d74ad47e464eda23217021f1b43edf2",
+  "prompts": {},
+  "sessions": {
+    "s_43bd484b590ef2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8607f542-33b5-4278-80e8-eb083d13aeab",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
