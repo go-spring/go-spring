@@ -1,0 +1,75 @@
+contrib/DIRECTORY_CONVENTIONS.md
+  s_636a48afc7b3d5::t_c04abe5dc11d96 17-19,27-31,39-40,45-47
+contrib/conformance/starters/contract_test.go
+  s_636a48afc7b3d5::t_fd2afa3fba47bf 35-66
+contrib/conformance/starters/rest_test.go
+  s_636a48afc7b3d5::t_49c202890eeaab 20,36-60,79-83,87-88,110-112,114-117,121-123,126-127,129-130
+go.work.sum
+  s_636a48afc7b3d5::t_e9aaab3138e32a 557
+starter/starter-admin-ui/DECISION.md
+  s_636a48afc7b3d5::t_462d316bf872c9 15-16,49
+starter/starter-admin-ui/README.md
+  s_636a48afc7b3d5::t_a001bdcf42a44a 20-21
+starter/starter-admin-ui/README_CN.md
+  s_636a48afc7b3d5::t_d476edb93dcd14 17
+starter/starter-admin-ui/starter.go
+  s_636a48afc7b3d5::t_4e09601f9540af 24-25
+starter/starter-dubbo/README.md
+  s_636a48afc7b3d5::t_e7b69b79372e92 240
+starter/starter-dubbo/README_CN.md
+  s_636a48afc7b3d5::t_26d44ab7fe2fd2 214
+starter/starter-dubbo/examples/observability-stack/README.md
+  s_636a48afc7b3d5::t_a9be2d59ac4449 66-69,202-248
+starter/starter-dubbo/examples/observability-stack/README_CN.md
+  s_636a48afc7b3d5::t_40f88fcd8576ba 61-64,187-225
+starter/starter-dubbo/examples/observability-stack/scripts/smoke-test.sh
+  s_636a48afc7b3d5::t_20c9326c001ebc 5-20,23-26,31-43,55-56,61-71,73,122,135,141-142
+starter/starter-dubbo/examples/observability-stack/stacks/2-collector/docker-compose.yml
+  s_636a48afc7b3d5::t_e3c72cc006b70f 16,27,50,61,74,81
+starter/starter-dubbo/examples/observability-stack/stacks/2-collector/grafana/dashboards/triple-demo.json
+  s_636a48afc7b3d5::t_5da7a24d6751e6 9-11,55,74
+starter/starter-dubbo/examples/observability-stack/stacks/2-collector/grafana/provisioning/dashboards/dashboards.yml
+  s_636a48afc7b3d5::t_3c27681548961c 4
+starter/starter-dubbo/examples/observability-stack/stacks/2-collector/otel-collector-config.yml
+  s_636a48afc7b3d5::t_b2ae4b2a030b88 27,32
+starter/starter-dubbo/examples/observability-stack/stacks/3-lgtm/docker-compose.yml
+  s_636a48afc7b3d5::t_42ba627aa9c193 15,27,44,55,67,75
+starter/starter-dubbo/examples/observability-stack/stacks/3-lgtm/grafana/dashboards/triple-demo.json
+  s_636a48afc7b3d5::t_03406327e89f42 158,162,168,178-179
+starter/starter-dubbo/examples/observability-stack/stacks/3-lgtm/grafana/provisioning/dashboards/dashboards.yml
+  s_636a48afc7b3d5::t_228613cca33892 5
+starter/starter-dubbo/examples/observability-stack/stacks/3-lgtm/otel-collector-config.yml
+  s_636a48afc7b3d5::t_5d65f86b3194fc 30,35
+starter/starter-dubbo/examples/observability-stack/stacks/3-lgtm/prometheus.yml
+  s_636a48afc7b3d5::t_6d8240cb4cac8d 15
+starter/starter-dubbo/examples/observability-stack/stacks/5-elastic/docker-compose.yml
+  s_636a48afc7b3d5::t_3d174608fcffd1 10,21,37,48,52
+starter/starter-dubbo/examples/observability-stack/stacks/5-elastic/otel-collector-config.yml
+  s_636a48afc7b3d5::t_ac70347a1e0f80 18,23,27,58-60
+contrib/conformance/starters/README.md
+  s_636a48afc7b3d5::t_b90c6da2efeb7a 13-16,19,21-22,25,48-51
+contrib/conformance/starters/README_CN.md
+  s_636a48afc7b3d5::t_68b468bccd6e66 13-15,18,20-21,24,44-47
+contrib/conformance/starters/kitex_test.go
+  s_636a48afc7b3d5::t_899f1d70ba34d9 34-63,65,70-71,73,76-83,88-91,94-95,100-102,107-108,110-111,116-174,198-199,202-212,214-220,224,226
+contrib/conformance/starters/zrpc_test.go
+  s_636a48afc7b3d5::t_056d1b3e28f39f 78-95,107,112-113,132-135,137-138,142-144,151-152,154-155
+scripts/check-all.sh
+  s_636a48afc7b3d5::t_441b85295dc310 39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "d9bdbd90b9b7cb666a86bba83bc3df2b32dcd016",
+  "prompts": {},
+  "sessions": {
+    "s_636a48afc7b3d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6d3dd0e-c396-4968-bd4a-01a708454238",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
