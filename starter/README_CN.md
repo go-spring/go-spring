@@ -105,6 +105,7 @@ starter 只贡献各自的 `Registry`。
 | `starter-elasticsearch` | [go-elasticsearch](https://github.com/elastic/go-elasticsearch) | Elasticsearch 搜索引擎 |
 | `starter-tdengine` | [driver-go/v3 (taosWS)](https://github.com/taosdata/driver-go) | TDengine 时序数据库（websocket，零 CGO） |
 | `starter-cassandra` | [gocql](https://github.com/gocql/gocql) | Cassandra / ScyllaDB 宽表数据库 |
+| `starter-iotdb` | [iotdb-client-go/v2](https://github.com/apache/iotdb-client-go) | Apache IoTDB 2.x 表模型与树模型（原生会话池） |
 
 ## 缓存
 
