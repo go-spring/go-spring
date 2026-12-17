@@ -1,0 +1,89 @@
+contrib/DIRECTORY_CONVENTIONS.md
+  s_636a48afc7b3d5::t_db7479a2988309 29-31,45-46
+contrib/conformance/README.md
+  s_636a48afc7b3d5::t_f9e49652f553c3 19
+contrib/conformance/README_CN.md
+  s_636a48afc7b3d5::t_8c979ff7f188fc 19
+scripts/check-all.sh
+  s_636a48afc7b3d5::t_22715dc6166399 40
+scripts/check-observability.sh
+  s_636a48afc7b3d5::t_42a3792153f2ed 420,426-435,518-519,521,523-534,545-559,561-562,567,571,599,630,632-634,1121-1123
+starter/DESIGN.md
+  s_636a48afc7b3d5::t_da2d739ba5a78f 133
+starter/experimental/starter-gateway/compile.go
+  s_636a48afc7b3d5::t_950e323d4cb7d1 35
+starter/starter-go-zero/README.md
+  s_636a48afc7b3d5::t_d8b3b15a3ed6b0 84
+starter/starter-go-zero/README_CN.md
+  s_636a48afc7b3d5::t_bc690959261cd8 64
+starter/starter-go-zero/examples/rest-zrpc/driver.go
+  s_636a48afc7b3d5::t_7ba22f752ac48b 66
+starter/starter-go-zero/rest/examples/middleware/check.sh
+  s_636a48afc7b3d5::t_1b24e3f5e9e809 4
+starter/starter-go-zero/zrpc/doc.go
+  s_636a48afc7b3d5::t_62de2cb5e4388e 40,54
+starter/starter-go-zero/zrpc/driver.go
+  s_636a48afc7b3d5::t_f9ad8322f0908a 46
+starter/starter-go-zero/zrpc/examples/basic/driver.go
+  s_636a48afc7b3d5::t_465800beba07ea 29
+starter/starter-go-zero/zrpc/examples/naming-etcd/driver.go
+  s_636a48afc7b3d5::t_b310551332152e 29
+starter/starter-go-zero/zrpc/examples/observability/check.sh
+  s_636a48afc7b3d5::t_aa86ccfdc109b9 4
+starter/starter-go-zero/zrpc/examples/observability/driver.go
+  s_636a48afc7b3d5::t_7af92dd09556b8 31
+starter/starter-go-zero/zrpc/examples/stream/check.sh
+  s_636a48afc7b3d5::t_743a8225aaf317 4
+starter/starter-go-zero/zrpc/examples/stream/driver.go
+  s_636a48afc7b3d5::t_69791902cafbaf 29
+starter/starter-go-zero/zrpc/examples/tls/driver.go
+  s_636a48afc7b3d5::t_afa332348cfd50 31
+starter/starter-go-zero/zrpc/server.go
+  s_636a48afc7b3d5::t_e791fa9a951e3d 52,57,67,69
+starter/starter-go-zero/zrpc/server_test.go
+  s_636a48afc7b3d5::t_1f637f179b97ae 98,100,105,142,182-183,185,201,259-260
+starter/starter-gorm-mysql/example/README.md
+  s_636a48afc7b3d5::t_d208f0f6ef85bb 41-61
+starter/starter-gorm-mysql/example/README_CN.md
+  s_636a48afc7b3d5::t_a2e786220e2fce 41-60
+starter/starter-gorm-mysql/example/check.sh
+  s_636a48afc7b3d5::t_3c3e30b268d801 4-8,23-41
+starter/starter-gorm-mysql/example/conf/app.properties
+  s_636a48afc7b3d5::t_9e8439952daf7f 22-23
+starter/starter-gorm-mysql/example/main.go
+  s_636a48afc7b3d5::t_8de6b89e8d8fc6 32,262-276
+starter/starter-otel/README.md
+  s_636a48afc7b3d5::t_d850804a1434ae 239-244
+starter/starter-otel/README_CN.md
+  s_636a48afc7b3d5::t_f291e6b752f31c 218-221
+KNOWN_ISSUES.md
+  s_636a48afc7b3d5::t_14fc3546c6cdc5 138-141
+cloud/experimental/session/example/conf/app.properties
+  s_636a48afc7b3d5::t_1f1d5be7df0fe7 2-5
+cloud/experimental/session/example/go.mod
+  s_636a48afc7b3d5::t_c82f7967a1776a 9,41
+cloud/experimental/session/example/main.go
+  s_636a48afc7b3d5::t_df4f2dae1ce26d 45,60,62-66,68-71,73-110,112
+scripts/check-build-all.sh
+  s_636a48afc7b3d5::t_dd6eeb47f79673 3-8,10-15,17-18,20-38,40-51,54-75,77-82
+starter/experimental/starter-oauth2-authorization-server/example/conf/app.properties
+  s_636a48afc7b3d5::t_92d49cb27bf519 5-9
+starter/experimental/starter-oauth2-authorization-server/example/main.go
+  s_636a48afc7b3d5::t_7c8e5ca0e23d41 55-72,99-143
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "6edc01f428332eab9ede32c8cbb1f10979c3b568",
+  "prompts": {},
+  "sessions": {
+    "s_636a48afc7b3d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6d3dd0e-c396-4968-bd4a-01a708454238",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
