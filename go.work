@@ -232,6 +232,8 @@ use (
 	./starter/starter-http-client/example-load
 	./starter/starter-http-server
 	./starter/starter-http-server/example
+	./starter/starter-iotdb
+	./starter/starter-iotdb/example
 	./starter/starter-k8s
 	./starter/starter-kafka
 	./starter/starter-kafka/example

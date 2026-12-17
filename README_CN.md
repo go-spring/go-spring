@@ -69,7 +69,7 @@ spring.gorm.primary.db=app
 
 ### 一份治理规则管所有出站客户端
 
-15 个正式的 client starter 走的是同一个治理入口：
+16 个正式的 client starter 走的是同一个治理入口：
 
 ```mermaid
 flowchart LR
@@ -78,7 +78,7 @@ flowchart LR
     R --> GORM
     R --> Kafka
     R --> MQ[RocketMQ · Pulsar<br/>RabbitMQ · NATS · MQTT]
-    R --> DB[MongoDB · ES · Cassandra<br/>Neo4j · TDengine · S3]
+    R --> DB[MongoDB · ES · Cassandra · IoTDB<br/>Neo4j · TDengine · S3]
     R --> HTTP[HTTP client]
 ```
 
@@ -90,11 +90,11 @@ client 只是声明一下这次操作是什么，指标和日志不是它自己�
 
 ### 三层机器跑的证据
 
-证据有三层，每一层都是机器跑的。第一层是装配图预检，168 个 example 都带着 `gs.Validate()`，它不构造任何 bean，毫秒级就能报出缺 bean、候选有歧义、循环依赖这些问题。第二层是自断言冒烟，177 个 `check.sh` 不打印 `SMOKE OK` 就算失败。第三层是真后端探针，每天晚上 8 个 CI job 会打真的 Nacos、Polaris、Consul 和 etcd，验证的是跨平台互操作，还有 SIGTERM 和 kill -9 之后实例会不会摘除。这四个平台是 Tier 1，坏了会阻塞发布，完整的分级表可以看 [starter/SUPPORT_CN.md](starter/SUPPORT_CN.md)，探针的清单可以看 [contrib/conformance](contrib/conformance/README_CN.md)。
+证据有三层，每一层都是机器跑的。第一层是装配图预检，169 个 example 都带着 `gs.Validate()`，它不构造任何 bean，毫秒级就能报出缺 bean、候选有歧义、循环依赖这些问题。第二层是自断言冒烟，178 个 `check.sh` 不打印 `SMOKE OK` 就算失败。第三层是真后端探针，每天晚上 8 个 CI job 会打真的 Nacos、Polaris、Consul 和 etcd，验证的是跨平台互操作，还有 SIGTERM 和 kill -9 之后实例会不会摘除。这四个平台是 Tier 1，坏了会阻塞发布，完整的分级表可以看 [starter/SUPPORT_CN.md](starter/SUPPORT_CN.md)，探针的清单可以看 [contrib/conformance](contrib/conformance/README_CN.md)。
 
 ### 约定写在代码旁边
 
-每一个 starter 都有一份 USAGE 和一份 DESIGN，USAGE 里面是完整的配置表和一个能跑的 example，DESIGN 讲的是为什么这样设计，都是中英双语的。94 份 schema.json 是由 gs-schema 从 Go 代码推导出来的，CI 会比对，所以改了代码没有重新生成的话构建就红。`/gs` 这个 Skill 会让 agent 动手之前先读 AGENTS.md 和 CODING_STYLE。
+每一个 starter 都有一份 USAGE 和一份 DESIGN，USAGE 里面是完整的配置表和一个能跑的 example，DESIGN 讲的是为什么这样设计，都是中英双语的。95 份 schema.json 是由 gs-schema 从 Go 代码推导出来的，CI 会比对，所以改了代码没有重新生成的话构建就红。`/gs` 这个 Skill 会让 agent 动手之前先读 AGENTS.md 和 CODING_STYLE。
 
 这些做法背后的取舍，可以看 [PRINCIPLES_CN.md](PRINCIPLES_CN.md)。
 
@@ -102,12 +102,12 @@ client 只是声明一下这次操作是什么，指标和日志不是它自己�
 
 这个项目是从 2019 年做到现在的：
 
-> **67** 个正式 starter · **12** 个 Web/RPC 框架平权接入 · **15** 个客户端走同一份治理规则 · **3** 层机器跑的证据链 · **180** 份写在代码旁边的约定文档
+> **68** 个正式 starter · **12** 个 Web/RPC 框架平权接入 · **16** 个客户端走同一份治理规则 · **3** 层机器跑的证据链 · **182** 份写在代码旁边的约定文档
 
-67 个正式 starter 覆盖的域大致是这样，完整的导览可以看 [starter/README_CN.md](starter/README_CN.md)：
+68 个正式 starter 覆盖的域大致是这样，完整的导览可以看 [starter/README_CN.md](starter/README_CN.md)：
 
 - Web 和 RPC 框架 12 个：Gin、Echo、Hertz、go-zero、GoFrame、Kratos、gRPC、Kitex、Thrift、tRPC、Dubbo。
-- 数据库 10 个：MySQL、PostgreSQL、SQL Server、ClickHouse、SQLite、MongoDB、Neo4j、Elasticsearch、Cassandra、TDengine。
+- 数据库 11 个：MySQL、PostgreSQL、SQL Server、ClickHouse、SQLite、MongoDB、Neo4j、Elasticsearch、Cassandra、TDengine、IoTDB。
 - 消息队列 6 个：Kafka、Pulsar、RocketMQ、RabbitMQ、NATS、MQTT。
 - 配置中心 7 个，注册中心 5 个，分布式锁 5 种，外加 Redis 和 BigCache 缓存、S3 对象存储、定时调度。
 - 可观测和运维：OpenTelemetry、pprof、Actuator、Admin UI，还有一个由 gs-http-gen 生成的声明式 HTTP client。
