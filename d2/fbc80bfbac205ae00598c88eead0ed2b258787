@@ -1,0 +1,29 @@
+gs/gs-http-gen/DESIGN.md
+  s_43bd484b590ef2::t_b901b97790311d 6,17,28-29
+gs/gs-http-gen/DESIGN_CN.md
+  s_43bd484b590ef2::t_ef11297aba102b 6,15,25-26
+gs/gs-http-gen/doc/OpenAPI文档生成设计.md
+  s_43bd484b590ef2::t_c9fe3458debc01 7,11,21,169
+gs/gs-http-gen/main.go
+  s_43bd484b590ef2::t_b49bf5521a2781 65-66
+starter/experimental/starter-swagger/README.md
+  s_43bd484b590ef2::t_9e93e1a2d48835 82
+starter/experimental/starter-swagger/README_CN.md
+  s_43bd484b590ef2::t_76a2b3fb643c54 78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "d2fbc80bfbac205ae00598c88eead0ed2b258787",
+  "prompts": {},
+  "sessions": {
+    "s_43bd484b590ef2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8607f542-33b5-4278-80e8-eb083d13aeab",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
