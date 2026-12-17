@@ -1,0 +1,23 @@
+PRINCIPLES_CN.md
+  s_43bd484b590ef2::t_f974ab4588da22 5-6
+starter/DESIGN.md
+  s_43bd484b590ef2::t_c75fa7a8c07e2d 216-222,487-491
+starter/DESIGN_CN.md
+  s_43bd484b590ef2::t_339e31e8e89a84 148-151,325-327
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "10c9d577ef9e9e0d1ee9b2cec16280fb5de2c87e",
+  "prompts": {},
+  "sessions": {
+    "s_43bd484b590ef2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8607f542-33b5-4278-80e8-eb083d13aeab",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
