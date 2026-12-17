@@ -1,0 +1,41 @@
+contrib/go-zero/greet-ws/README.md
+  s_636a48afc7b3d5::t_d7566971efaf66 36,46,94
+contrib/go-zero/greet-ws/README_CN.md
+  s_636a48afc7b3d5::t_82c123ee5cd8c2 81
+contrib/go-zero/greet-ws/provider/conf/app.properties
+  s_636a48afc7b3d5::t_c9c6d6aa37106c 18-20
+contrib/go-zero/greet-ws/provider/handler.go
+  s_636a48afc7b3d5::t_67283daa8b8005 34-58
+contrib/kitex/generic/README.md
+  s_636a48afc7b3d5::t_04e4e6b041ff17 44-45,72,103,115
+contrib/kitex/generic/README_CN.md
+  s_636a48afc7b3d5::t_0aaa2142eefd8e 38-39,66,95,104
+contrib/kitex/generic/provider/conf/app.properties
+  s_636a48afc7b3d5::t_8d78e061743d32 13-16,21
+contrib/kitex/generic/provider/handler.go
+  s_636a48afc7b3d5::t_24b58a5d2dabae 33-37,39,42-61,63-67,71-78
+contrib/kitex/protobuf/README.md
+  s_636a48afc7b3d5::t_61ddf32fd4a06e 8-9,33-34,60,117,129
+contrib/kitex/protobuf/README_CN.md
+  s_636a48afc7b3d5::t_35cc55c948786b 8,27-28,54,109,118
+contrib/kitex/protobuf/provider/conf/app.properties
+  s_636a48afc7b3d5::t_e5c1f169fdce4a 13-16,21
+contrib/kitex/protobuf/provider/handler.go
+  s_636a48afc7b3d5::t_640f2516c98997 33-37,39,42-61,63-67,71-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "d00f7ffc6e3e5a7e1e38bbf4c1248cd9afc9acb6",
+  "prompts": {},
+  "sessions": {
+    "s_636a48afc7b3d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6d3dd0e-c396-4968-bd4a-01a708454238",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
