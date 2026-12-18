@@ -1,0 +1,51 @@
+spring/README.md
+  s_5cc2e744fbbd31::t_38a42482ee4770 166,180
+spring/README_CN.md
+  s_5cc2e744fbbd31::t_78e257c68817bc 125,139
+starter/DESIGN.md
+  s_5cc2e744fbbd31::t_ca24156bd0e42c 114-118
+starter/DESIGN_CN.md
+  s_5cc2e744fbbd31::t_5a4ad5897ea095 76-78
+starter/starter-actuator/README.md
+  s_5cc2e744fbbd31::t_6501059ccfceb7 94
+starter/starter-actuator/README_CN.md
+  s_5cc2e744fbbd31::t_4a733543c3c6a5 86
+starter/starter-http-server/README.md
+  s_5cc2e744fbbd31::t_dbfee350462049 10-13
+starter/starter-http-server/README_CN.md
+  s_5cc2e744fbbd31::t_6fff2b939a6378 7-9
+starter/starter-pprof/USAGE.md
+  s_5cc2e744fbbd31::t_9f8deb92c3e964 124-125
+starter/starter-pprof/USAGE_CN.md
+  s_5cc2e744fbbd31::t_5f84f104a5d778 122
+website/cn/docs/2.guides/03-app-start-stop.md
+  s_5cc2e744fbbd31::t_ac7e40e0f2b074 99-109
+website/cn/docs/2.guides/05-http-server.md
+  s_5cc2e744fbbd31::t_8faae4dc0d3de4 5-7,78
+website/en/docs/2.guides/03-app-start-stop.md
+  s_5cc2e744fbbd31::t_50218f8184be48 99-110
+website/en/docs/2.guides/05-http-server.md
+  s_5cc2e744fbbd31::t_f90d9caff82433 8-10,83
+spring/gs/app.go
+  s_5cc2e744fbbd31::t_8db88d12e511f8 23,152,163-186
+spring/gs/http.go
+  s_5cc2e744fbbd31::t_aacda0e79f19d2 1-92
+spring/gs/http_test.go
+  s_5cc2e744fbbd31::t_75cce2306adfc9 1-152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "0ade148a7ffdc7eb95b9c76e9e9e3e4315827a27",
+  "prompts": {},
+  "sessions": {
+    "s_5cc2e744fbbd31": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "35ee4bcf-6386-4300-bb49-aaa6a1cd191b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
