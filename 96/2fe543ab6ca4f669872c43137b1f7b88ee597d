@@ -1,0 +1,25 @@
+cloud/governance/README.md
+  s_6ba9069ac443a3::t_2b29c6a3fcc27d 15,21-22
+cloud/governance/README_CN.md
+  s_6ba9069ac443a3::t_a5b8660eb34039 15,21-22
+cloud/governance/dataplane/inbound/starter.go
+  s_6ba9069ac443a3::t_8a6e503a07094b 39
+cloud/governance/dataplane/outbound/starter.go
+  s_6ba9069ac443a3::t_63e6f0f43f7c2d 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "962fe543ab6ca4f669872c43137b1f7b88ee597d",
+  "prompts": {},
+  "sessions": {
+    "s_6ba9069ac443a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "14444cad-25d3-42a0-819d-8f17b9cc27d7",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
