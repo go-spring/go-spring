@@ -1,0 +1,21 @@
+AI_COLLABORATION.md
+  s_6ba9069ac443a3::t_46f48d13b4159f 48-49
+scripts/check-build-all.sh
+  s_6ba9069ac443a3::t_7b5f319d456414 42-44,49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "f468de3ec6aada072f1253cbd732112985ed421f",
+  "prompts": {},
+  "sessions": {
+    "s_6ba9069ac443a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "14444cad-25d3-42a0-819d-8f17b9cc27d7",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
