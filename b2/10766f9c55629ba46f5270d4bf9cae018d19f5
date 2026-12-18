@@ -1,0 +1,21 @@
+starter/starter-bigcache/USAGE.md
+  s_6ba9069ac443a3::t_b47519b1602f85 224-227
+starter/starter-bigcache/USAGE_CN.md
+  s_6ba9069ac443a3::t_7e64f983e9b890 211-214
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "b210766f9c55629ba46f5270d4bf9cae018d19f5",
+  "prompts": {},
+  "sessions": {
+    "s_6ba9069ac443a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "14444cad-25d3-42a0-819d-8f17b9cc27d7",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
