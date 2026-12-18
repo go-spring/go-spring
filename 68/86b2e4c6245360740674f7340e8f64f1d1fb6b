@@ -1,0 +1,221 @@
+CODING_GUIDELINES.md
+  s_6ba9069ac443a3::t_16eefb857ec118 109
+contrib/conformance/starters/kitex_test.go
+  s_6ba9069ac443a3::t_bdf765f21ef7c3 30
+contrib/conformance/starters/rest_test.go
+  s_6ba9069ac443a3::t_365610ae80c8d1 32
+layout/internal/api/server/dubbosvr/dubbosvr.go
+  s_6ba9069ac443a3::t_682e67d2b1aa41 10
+layout/internal/api/server/goframe-grpcsvr/server.go
+  s_6ba9069ac443a3::t_79618d259b89ca 9
+layout/internal/api/server/goframe-httpsvr/server.go
+  s_6ba9069ac443a3::t_d1eba685a5a047 9
+layout/internal/api/server/gozero-restsvr/server.go
+  s_6ba9069ac443a3::t_546b5c25a6f7a3 9
+layout/internal/api/server/grpcsvr/grpcsvr.go
+  s_6ba9069ac443a3::t_6822ab53d1a846 10
+layout/internal/api/server/httpsvr/httpsvr.go
+  s_6ba9069ac443a3::t_cd129955b083f1 8
+layout/internal/api/server/kratos-grpcsvr/server.go
+  s_6ba9069ac443a3::t_48cf70751ca939 9
+layout/internal/api/server/kratos-httpsvr/server.go
+  s_6ba9069ac443a3::t_3ff0347c3ac7fe 9
+layout/internal/api/server/trpcsvr/trpcsvr.go
+  s_6ba9069ac443a3::t_e2cb3d45c61186 8
+log/adapters/grpclog/grpclog.go
+  s_6ba9069ac443a3::t_b5ec75dfc9757e 33
+log/adapters/grpclog/grpclog_test.go
+  s_6ba9069ac443a3::t_7a06dbbfbb3779 29
+log/adapters/zap/fields_bench_test.go
+  s_6ba9069ac443a3::t_8db38fa3d51c75 23
+log/adapters/zap/write_bench_test.go
+  s_6ba9069ac443a3::t_f47651af0d80ef 23
+log/adapters/zap/zap.go
+  s_6ba9069ac443a3::t_7479abc43d8f3a 30
+log/adapters/zap/zap_test.go
+  s_6ba9069ac443a3::t_5d98856a1ba214 31-32
+scripts/gofmt-all.sh
+  s_6ba9069ac443a3::t_78d89b9381a582 10-14,98-105,112
+scripts/import-groups.py
+  s_6ba9069ac443a3::t_a7cc7342e077da 1-60
+starter/experimental/starter-oauth2-authorization-server/example/main.go
+  s_6ba9069ac443a3::t_1cdaf1c54349fe 32
+starter/experimental/starter-session-redis/example/driver.go
+  s_6ba9069ac443a3::t_287f90c504e56c 24
+starter/starter-dubbo/driver.go
+  s_6ba9069ac443a3::t_d3c8deda78415a 24
+starter/starter-dubbo/examples/basic/driver.go
+  s_6ba9069ac443a3::t_518a091bb45540 23
+starter/starter-dubbo/examples/client-filter/driver.go
+  s_6ba9069ac443a3::t_758966b89ece80 23
+starter/starter-dubbo/examples/config-center/driver.go
+  s_6ba9069ac443a3::t_968838f7927afb 23
+starter/starter-dubbo/examples/discovery-zookeeper/driver.go
+  s_6ba9069ac443a3::t_c2f7ff205b8667 23
+starter/starter-dubbo/examples/multi-server-named-driver/driver.go
+  s_6ba9069ac443a3::t_dbfcdc302860b9 23
+starter/starter-dubbo/examples/provider-filter/driver.go
+  s_6ba9069ac443a3::t_2ed6c5f83df690 25
+starter/starter-dubbo/examples/router/driver.go
+  s_6ba9069ac443a3::t_2007c780371811 23
+starter/starter-dubbo/server.go
+  s_6ba9069ac443a3::t_6df23f9ff69dcc 24
+starter/starter-dubbo/starter_test.go
+  s_6ba9069ac443a3::t_fd834c40ca7744 26
+starter/starter-echo/driver.go
+  s_6ba9069ac443a3::t_2c7f21a977e9cd 25
+starter/starter-echo/examples/basic/driver.go
+  s_6ba9069ac443a3::t_77092a3eac3c92 24
+starter/starter-echo/examples/idl/main.go
+  s_6ba9069ac443a3::t_55901910c708a6 44
+starter/starter-echo/examples/middleware/driver.go
+  s_6ba9069ac443a3::t_e4fe23c9f5bd53 24
+starter/starter-echo/examples/multi-server-default-driver/driver.go
+  s_6ba9069ac443a3::t_abaa58b32ed128 24
+starter/starter-echo/examples/multi-server-named-driver/driver.go
+  s_6ba9069ac443a3::t_07318dc3505af3 24
+starter/starter-echo/examples/observability/driver.go
+  s_6ba9069ac443a3::t_f73492ca2c8842 24
+starter/starter-echo/examples/tls/driver.go
+  s_6ba9069ac443a3::t_789af91379d595 24
+starter/starter-echo/examples/validation/driver.go
+  s_6ba9069ac443a3::t_041f739df77d3d 23
+starter/starter-echo/server_test.go
+  s_6ba9069ac443a3::t_b6519a124780bf 30
+starter/starter-gin/driver.go
+  s_6ba9069ac443a3::t_f6cf7975e97d49 25
+starter/starter-gin/examples/basic/driver.go
+  s_6ba9069ac443a3::t_b857d70c5a15f2 24
+starter/starter-gin/examples/idl/main.go
+  s_6ba9069ac443a3::t_754c58926ca069 41
+starter/starter-gin/examples/middleware/driver.go
+  s_6ba9069ac443a3::t_acd5f29da17632 25
+starter/starter-gin/examples/multi-server-default-driver/driver.go
+  s_6ba9069ac443a3::t_e2272a2c2f4e78 24
+starter/starter-gin/examples/multi-server-named-driver/driver.go
+  s_6ba9069ac443a3::t_73e0f051d97068 24
+starter/starter-gin/examples/observability/driver.go
+  s_6ba9069ac443a3::t_3141393ff74a57 24
+starter/starter-gin/examples/stream/driver.go
+  s_6ba9069ac443a3::t_fa7a83a669dd32 26
+starter/starter-gin/examples/tls/driver.go
+  s_6ba9069ac443a3::t_df639173979b9f 24
+starter/starter-gin/examples/validation/driver.go
+  s_6ba9069ac443a3::t_bef01b704d1cfc 24
+starter/starter-gin/server_test.go
+  s_6ba9069ac443a3::t_1dd89915afed96 30
+starter/starter-go-zero/examples/rest-zrpc/driver.go
+  s_6ba9069ac443a3::t_e1cad4a66118f8 25
+starter/starter-go-zero/rest/driver.go
+  s_6ba9069ac443a3::t_4522f04ebdba39 23
+starter/starter-go-zero/rest/examples/basic/driver.go
+  s_6ba9069ac443a3::t_977f2a4fa98d3d 23
+starter/starter-go-zero/rest/examples/config/driver.go
+  s_6ba9069ac443a3::t_b54d9a1cbb7309 25
+starter/starter-go-zero/rest/examples/middleware/driver.go
+  s_6ba9069ac443a3::t_0ff918b42993e4 24
+starter/starter-go-zero/rest/examples/observability/driver.go
+  s_6ba9069ac443a3::t_75866692e19dfd 26
+starter/starter-go-zero/rest/examples/stream/driver.go
+  s_6ba9069ac443a3::t_f5dba04b24144b 24
+starter/starter-go-zero/rest/examples/tls/driver.go
+  s_6ba9069ac443a3::t_5a6e2d40a817db 25
+starter/starter-go-zero/rest/examples/validation/driver.go
+  s_6ba9069ac443a3::t_e257c51a01b79b 23
+starter/starter-go-zero/rest/examples/websocket/main.go
+  s_6ba9069ac443a3::t_36154b9ecbf1da 23
+starter/starter-go-zero/rest/server_test.go
+  s_6ba9069ac443a3::t_448eb4363c0cb0 30
+starter/starter-go-zero/zrpc/driver.go
+  s_6ba9069ac443a3::t_99221b7844c901 23
+starter/starter-goframe/examples/http-grpc/driver.go
+  s_6ba9069ac443a3::t_d9ce2ef7f4a8c0 23
+starter/starter-goframe/http/examples/basic/driver.go
+  s_6ba9069ac443a3::t_b533d5ec294653 24
+starter/starter-goframe/http/examples/middleware/driver.go
+  s_6ba9069ac443a3::t_0bc7484783ccc0 23
+starter/starter-goframe/http/examples/naming-etcd/driver.go
+  s_6ba9069ac443a3::t_4cb94af3928201 7
+starter/starter-goframe/http/examples/observability/driver.go
+  s_6ba9069ac443a3::t_d0fdec6dfeb112 24
+starter/starter-goframe/http/examples/tls/driver.go
+  s_6ba9069ac443a3::t_bf3cdecd8a8bbd 24
+starter/starter-goframe/http/examples/validation/driver.go
+  s_6ba9069ac443a3::t_3c8ea70d488d6a 23
+starter/starter-grpc-server/config.go
+  s_6ba9069ac443a3::t_b0744ace742ea6 22
+starter/starter-hertz/driver.go
+  s_6ba9069ac443a3::t_e7ecd2d1c5b345 24
+starter/starter-hertz/examples/basic/driver.go
+  s_6ba9069ac443a3::t_de6b93f05cf4b2 24
+starter/starter-hertz/examples/idl/main.go
+  s_6ba9069ac443a3::t_eab4c654b0d37b 41
+starter/starter-hertz/examples/middleware/driver.go
+  s_6ba9069ac443a3::t_f3ec6372250be1 25
+starter/starter-hertz/examples/multi-server-default-driver/driver.go
+  s_6ba9069ac443a3::t_99307edda32277 24
+starter/starter-hertz/examples/multi-server-named-driver/driver.go
+  s_6ba9069ac443a3::t_41db5b487c6351 24
+starter/starter-hertz/examples/stream/driver.go
+  s_6ba9069ac443a3::t_2c2c442f1fa6cf 24
+starter/starter-hertz/examples/tls/driver.go
+  s_6ba9069ac443a3::t_907f0e975a064b 24
+starter/starter-hertz/examples/validation/driver.go
+  s_6ba9069ac443a3::t_b3f821c85e336a 25
+starter/starter-hertz/server_test.go
+  s_6ba9069ac443a3::t_0e57555a9130f3 30
+starter/starter-kitex/examples/basic/driver.go
+  s_6ba9069ac443a3::t_d9a506aab4b0e7 24
+starter/starter-kitex/examples/middleware/driver.go
+  s_6ba9069ac443a3::t_6b9aa608ee023c 24
+starter/starter-kitex/examples/naming-consul/driver.go
+  s_6ba9069ac443a3::t_fedb3aabde3d51 24
+starter/starter-kitex/examples/observability/driver.go
+  s_6ba9069ac443a3::t_85996579488ef5 25
+starter/starter-kitex/examples/retry/driver.go
+  s_6ba9069ac443a3::t_a4d23eb144fdf8 24
+starter/starter-kitex/examples/stream/driver.go
+  s_6ba9069ac443a3::t_ce901e0d62ed14 23
+starter/starter-kitex/examples/tls/driver.go
+  s_6ba9069ac443a3::t_f4a11c0566c39d 28
+starter/starter-kitex/server_test.go
+  s_6ba9069ac443a3::t_fbb81b576477f9 29
+starter/starter-kratos/examples/http-grpc/driver.go
+  s_6ba9069ac443a3::t_122c7261118d04 24
+starter/starter-kratos/grpc/examples/middleware/driver.go
+  s_6ba9069ac443a3::t_e8653d62960929 23
+starter/starter-kratos/grpc/examples/naming-etcd/driver.go
+  s_6ba9069ac443a3::t_762224bed87bc5 24
+starter/starter-kratos/grpc/examples/observability/driver.go
+  s_6ba9069ac443a3::t_8e050d1dd3fd8f 24
+starter/starter-kratos/http/examples/basic/driver.go
+  s_6ba9069ac443a3::t_721a79f5eb6414 25
+starter/starter-kratos/http/examples/middleware/driver.go
+  s_6ba9069ac443a3::t_e9c551b265426b 23
+starter/starter-kratos/http/examples/observability/driver.go
+  s_6ba9069ac443a3::t_ef69dbf9709a03 26
+starter/starter-kratos/http/examples/validation/driver.go
+  s_6ba9069ac443a3::t_c0c0d1d2c9dcf2 27
+starter/starter-kratos/ws/examples/basic/driver.go
+  s_6ba9069ac443a3::t_46b65e164844d3 23
+starter/starter-mongodb/example-load/main.go
+  s_6ba9069ac443a3::t_d95a28cb029546 36
+starter/starter-thrift/server_test.go
+  s_6ba9069ac443a3::t_af44644e5b0ccf 11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "6886b2e4c6245360740674f7340e8f64f1d1fb6b",
+  "prompts": {},
+  "sessions": {
+    "s_6ba9069ac443a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "14444cad-25d3-42a0-819d-8f17b9cc27d7",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
