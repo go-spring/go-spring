@@ -1,0 +1,99 @@
+CODING_GUIDELINES.md
+  s_6ba9069ac443a3::t_54407ba1d68da0 107,109
+scripts/check-all.sh
+  s_6ba9069ac443a3::t_cf113730f9303d 34
+scripts/gofmt-all.sh
+  s_6ba9069ac443a3::t_d6ed213213086b 3-14,17,38,41-42,59-60,83,85,87,93,99
+log/adapters/hclog/hclog_test.go
+  s_6ba9069ac443a3::t_2fb524fc49fae8 31
+log/adapters/logr/logr_test.go
+  s_6ba9069ac443a3::t_8cca54fe617342 29
+log/adapters/logrus/logrus_test.go
+  s_6ba9069ac443a3::t_e4626cb1584dea 32
+log/adapters/zap/zap_test.go
+  s_6ba9069ac443a3::t_819c153a029849 32
+log/adapters/zerolog/zerolog_test.go
+  s_6ba9069ac443a3::t_1e9b1bc150b452 30
+starter/experimental/starter-oauth2-client/example/main.go
+  s_6ba9069ac443a3::t_6f00205a09881e 41
+starter/starter-dubbo/examples/basic/idl/proto/greet.pb.go
+  s_6ba9069ac443a3::t_75d5d6006fa582 12-14
+starter/starter-dubbo/examples/classic-dubbo/consumer/main.go
+  s_6ba9069ac443a3::t_dfca41f0fb4480 31
+starter/starter-dubbo/examples/discovery-etcd/consumer/main.go
+  s_6ba9069ac443a3::t_f98a69bfafa134 30
+starter/starter-dubbo/examples/discovery-etcd/idl/greet.pb.go
+  s_6ba9069ac443a3::t_977abad11d7def 12-14
+starter/starter-dubbo/examples/discovery-nacos/consumer/main.go
+  s_6ba9069ac443a3::t_f671e82919067a 30
+starter/starter-dubbo/examples/discovery-nacos/idl/greet.pb.go
+  s_6ba9069ac443a3::t_a52c3b666f3539 12-14
+starter/starter-dubbo/examples/discovery-polaris/consumer/main.go
+  s_6ba9069ac443a3::t_cf2cf68a60fcd7 30
+starter/starter-dubbo/examples/discovery-polaris/idl/greet.pb.go
+  s_6ba9069ac443a3::t_3ded0a5a58b73f 12-14
+starter/starter-dubbo/examples/discovery-zookeeper/idl/proto/greet.pb.go
+  s_6ba9069ac443a3::t_72988291513e3d 12-14
+starter/starter-dubbo/examples/jsonrpc/consumer/main.go
+  s_6ba9069ac443a3::t_54fbd9b872d8fe 31
+starter/starter-dubbo/examples/multi-server-named-driver/idl/proto/greet.pb.go
+  s_6ba9069ac443a3::t_839a13b238fc3e 12-14
+starter/starter-dubbo/examples/observability-config/idl/proto/greet.pb.go
+  s_6ba9069ac443a3::t_aaa175ddd41903 12-14
+starter/starter-dubbo/examples/observability-stack/consumer/main.go
+  s_6ba9069ac443a3::t_4725b628fbad17 31
+starter/starter-dubbo/examples/observability-stack/idl/greet.pb.go
+  s_6ba9069ac443a3::t_75f0245de34791 12-14
+starter/starter-dubbo/examples/rest/consumer/main.go
+  s_6ba9069ac443a3::t_36e15e6e3bbf38 31
+starter/starter-dubbo/examples/retry/idl/proto/greet.pb.go
+  s_6ba9069ac443a3::t_05c403e417e22a 12-14
+starter/starter-dubbo/examples/stream/idl/proto/stream.pb.go
+  s_6ba9069ac443a3::t_f6f5e2f258d0d8 12-14
+starter/starter-dubbo/examples/tls/idl/proto/greet.pb.go
+  s_6ba9069ac443a3::t_b6e175feb3cc29 12-14
+starter/starter-elasticsearch/health.go
+  s_6ba9069ac443a3::t_d34761ee8cf3e0 21
+starter/starter-goframe/grpc/examples/basic/idl/echo/echo.pb.go
+  s_6ba9069ac443a3::t_603fedc300c9bd 12-14
+starter/starter-goframe/grpc/examples/basic/idl/echo/echo_grpc.pb.go
+  s_6ba9069ac443a3::t_8fc26ca9c76ca5 7
+starter/starter-goframe/grpc/examples/naming-etcd/idl/echo/echo.pb.go
+  s_6ba9069ac443a3::t_0f7ad93bacef14 12-14
+starter/starter-goframe/grpc/examples/naming-etcd/idl/echo/echo_grpc.pb.go
+  s_6ba9069ac443a3::t_2b0a66fadfd349 7
+starter/starter-goframe/grpc/examples/stream/idl/stream/stream.pb.go
+  s_6ba9069ac443a3::t_fdf4e46bdc03c8 12-14
+starter/starter-goframe/grpc/examples/stream/idl/stream/stream_grpc.pb.go
+  s_6ba9069ac443a3::t_6c71a79f91a52b 7
+starter/starter-kitex/examples/generic/kitex_gen/echo/echoservice/client.go
+  s_6ba9069ac443a3::t_08c89746cf7ae7 7
+starter/starter-kitex/examples/generic/kitex_gen/echo/echoservice/echoservice.go
+  s_6ba9069ac443a3::t_cae5224a2c6091 8
+starter/starter-kitex/examples/protobuf/kitex_gen/echo/echoservice/client.go
+  s_6ba9069ac443a3::t_dd67aaebba908d 7
+starter/starter-kitex/examples/protobuf/kitex_gen/echo/echoservice/echoservice.go
+  s_6ba9069ac443a3::t_266a4e4239bddb 8
+starter/starter-kitex/examples/stream/kitex_gen/nums/numbers/client.go
+  s_6ba9069ac443a3::t_656713c19ff966 7
+starter/starter-kitex/examples/stream/kitex_gen/nums/numbers/numbers.go
+  s_6ba9069ac443a3::t_dc8abe13282daf 8
+starter/starter-kitex/examples/stream/kitex_gen/nums/stream.go
+  s_6ba9069ac443a3::t_5369e9ea6e53ee 8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "4b88ed0d5e16e7681977749419abe36f89b96be1",
+  "prompts": {},
+  "sessions": {
+    "s_6ba9069ac443a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "14444cad-25d3-42a0-819d-8f17b9cc27d7",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
