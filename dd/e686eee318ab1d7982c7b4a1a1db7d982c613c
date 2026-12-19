@@ -1,0 +1,45 @@
+starter/starter-go-zero/examples/rest-zrpc/main.go
+  s_1059f6f0b85cd1::t_5c4eaec29b0fe6 172,183,189,198,202,207,210,217,221-222,225
+starter/starter-go-zero/rest/examples/basic/main.go
+  s_1059f6f0b85cd1::t_f6c508d086aae6 126,137,144,154,157
+starter/starter-go-zero/rest/examples/config/main.go
+  s_1059f6f0b85cd1::t_f6b83c550b131b 93,101,104-106,108,112-113,120-121,123,125
+starter/starter-go-zero/rest/examples/middleware/main.go
+  s_1059f6f0b85cd1::t_a7d046e5ba8c9b 113,121-124,127,131,133,138-141
+starter/starter-go-zero/rest/examples/observability/main.go
+  s_1059f6f0b85cd1::t_d0abc6f7f5b735 88,96,101,110,150
+starter/starter-go-zero/rest/examples/stream/main.go
+  s_1059f6f0b85cd1::t_c310970f1f925b 98,106,111,126,130,134,141,158
+starter/starter-go-zero/rest/examples/tls/main.go
+  s_1059f6f0b85cd1::t_97c41027eb6a79 75,94,97,109,123,133,138,142
+starter/starter-go-zero/rest/examples/validation/main.go
+  s_1059f6f0b85cd1::t_a729f6414760b1 153,161,165,168,176,184,192,199,203,206,212,215,223
+starter/starter-go-zero/rest/examples/websocket/main.go
+  s_1059f6f0b85cd1::t_e6b65482a4d3e3 138,145,150,154,157,179
+starter/starter-go-zero/zrpc/examples/basic/main.go
+  s_1059f6f0b85cd1::t_5694e20f860bd2 163,166,174,178,183,186,194,205
+starter/starter-go-zero/zrpc/examples/naming-etcd/main.go
+  s_1059f6f0b85cd1::t_e857b4eca0fb46 142,157,163
+starter/starter-go-zero/zrpc/examples/observability/main.go
+  s_1059f6f0b85cd1::t_0c7284f0fc8571 155,159,191,200,241,276
+starter/starter-go-zero/zrpc/examples/stream/main.go
+  s_1059f6f0b85cd1::t_87a73d9612e1e7 78,82,91,108,152,188
+starter/starter-go-zero/zrpc/examples/tls/main.go
+  s_1059f6f0b85cd1::t_94f390444a8088 121,140,143,154,160,164,182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "dde686eee318ab1d7982c7b4a1a1db7d982c613c",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
