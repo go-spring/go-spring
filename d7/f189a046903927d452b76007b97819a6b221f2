@@ -1,0 +1,21 @@
+starter/starter-gin/starter.go
+  s_70542cc9e76179::t_9c2148dac52663 36-37,50,52,54,60
+starter/starter-gin/starter_test.go
+  s_70542cc9e76179::t_51616f57fb0c77 29-30,39-40,49-51,54,58,60-63,67,69-70,73,75-76
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "d7f189a046903927d452b76007b97819a6b221f2",
+  "prompts": {},
+  "sessions": {
+    "s_70542cc9e76179": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "967c941f-eadc-4636-9c5a-dead3bc86c54",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
