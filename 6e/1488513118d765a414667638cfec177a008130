@@ -1,0 +1,113 @@
+go.work
+  s_70542cc9e76179::t_24604096b0b10c 150
+scripts/check-driver-name.sh
+  s_70542cc9e76179::t_d21684fbe78247 9,71,74
+starter/DESIGN.md
+  s_70542cc9e76179::t_2539066bdd0d13 53,128,588,892
+starter/starter-gin/README.md
+  s_70542cc9e76179::t_0e35cd56c25595 7,13,15-16,25,60,63,69,71-73,78,87,94,97-98,106,114,121
+starter/starter-gin/README_CN.md
+  s_70542cc9e76179::t_24219359055c1e 6,12,14-15,24,59,62,68-70,75,80,87,90-91,99,106,109
+starter/starter-gin/doc.go
+  s_70542cc9e76179::t_e03221a56501db 30,33,35,38,40-41,49,53,55,59-61,65,75
+starter/starter-gin/examples/basic/README.md
+  s_70542cc9e76179::t_3b9c03ffa67ef4 5,12,18,20,66
+starter/starter-gin/examples/basic/README_CN.md
+  s_70542cc9e76179::t_5fb8604184473f 5,11,17-18,60
+starter/starter-gin/examples/basic/conf/app.properties
+  s_70542cc9e76179::t_b4dd7cd241074b 1
+starter/starter-gin/examples/basic/factory.go
+  s_70542cc9e76179::t_15e9d872ea759e 28-29,31-32
+starter/starter-gin/examples/basic/main.go
+  s_70542cc9e76179::t_863a09709c0197 18,39
+starter/starter-gin/examples/idl/conf/app.properties
+  s_70542cc9e76179::t_8250293dd9ea43 1
+starter/starter-gin/examples/idl/factory.go
+  s_70542cc9e76179::t_9c9f344dcf6cd5 27-28,30-31
+starter/starter-gin/examples/idl/main.go
+  s_70542cc9e76179::t_69ca7c6f72a90e 122
+starter/starter-gin/examples/middleware/README.md
+  s_70542cc9e76179::t_29233d088dffb8 6
+starter/starter-gin/examples/middleware/README_CN.md
+  s_70542cc9e76179::t_0733b1ed4b34a1 6
+starter/starter-gin/examples/middleware/conf/app.properties
+  s_70542cc9e76179::t_e9ffdab592e44e 1
+starter/starter-gin/examples/middleware/factory.go
+  s_70542cc9e76179::t_c7f854e3de6f36 29-30,32-33
+starter/starter-gin/examples/middleware/main.go
+  s_70542cc9e76179::t_b66576863ecdc0 19,42,48
+starter/starter-gin/examples/multi-server-different-routes/README.md
+  s_70542cc9e76179::t_dd2d7bcd6ffd19 6,8,13-15,21,24,27,30-31,41,50,81-82
+starter/starter-gin/examples/multi-server-different-routes/README_CN.md
+  s_70542cc9e76179::t_97042c3599ad1f 5-6,10,18,20,22,25-26,36,45,73-74
+starter/starter-gin/examples/multi-server-different-routes/conf/app.properties
+  s_70542cc9e76179::t_52c402bcc6e8af 1-2
+starter/starter-gin/examples/multi-server-different-routes/factory.go
+  s_70542cc9e76179::t_437f14c7416d77 28-29,31,33,35-36,44,46-47
+starter/starter-gin/examples/multi-server-different-routes/go.mod
+  s_70542cc9e76179::t_12cb6e6884bbd7 1
+starter/starter-gin/examples/multi-server-different-routes/main.go
+  s_70542cc9e76179::t_feb3ccea231a05 18,21,25,43,46-47,62,84
+starter/starter-gin/examples/multi-server-shared-routes/README.md
+  s_70542cc9e76179::t_2eb71d3ef2cb26 6-7,15,23,25,41-42,75,77-78
+starter/starter-gin/examples/multi-server-shared-routes/README_CN.md
+  s_70542cc9e76179::t_8ef77746e29590 5-6,13,20,22,37-38,70,72-73
+starter/starter-gin/examples/multi-server-shared-routes/conf/app.properties
+  s_70542cc9e76179::t_ddf02dad4a14d4 1-2
+starter/starter-gin/examples/multi-server-shared-routes/factory.go
+  s_70542cc9e76179::t_7f62d4c8072233 28-31,33-34
+starter/starter-gin/examples/multi-server-shared-routes/main.go
+  s_70542cc9e76179::t_0e765c2ed6868e 19-21,25-26,44,46-47,69,82
+starter/starter-gin/examples/observability/factory.go
+  s_70542cc9e76179::t_b984b42b1f2707 31-32,34-35
+starter/starter-gin/examples/observability/main.go
+  s_70542cc9e76179::t_d91af0cb722bd7 53
+starter/starter-gin/examples/stream/factory.go
+  s_70542cc9e76179::t_5b2761371735c1 30-31,33-34
+starter/starter-gin/examples/stream/main.go
+  s_70542cc9e76179::t_5a056f53f4eaf5 48
+starter/starter-gin/examples/tls/README.md
+  s_70542cc9e76179::t_d95f5f88d9b0d8 6
+starter/starter-gin/examples/tls/README_CN.md
+  s_70542cc9e76179::t_013b1b2d3e6255 5
+starter/starter-gin/examples/tls/factory.go
+  s_70542cc9e76179::t_260821964baeb0 28-29,31-32
+starter/starter-gin/examples/tls/main.go
+  s_70542cc9e76179::t_5aefc6458d10bb 19,49,52
+starter/starter-gin/examples/validation/README.md
+  s_70542cc9e76179::t_e288568badcde0 7
+starter/starter-gin/examples/validation/README_CN.md
+  s_70542cc9e76179::t_989132e739d433 7
+starter/starter-gin/examples/validation/conf/app.properties
+  s_70542cc9e76179::t_92166458502f71 1
+starter/starter-gin/examples/validation/factory.go
+  s_70542cc9e76179::t_b539cb4f3ee2f5 28-29,31-32
+starter/starter-gin/examples/validation/main.go
+  s_70542cc9e76179::t_18499efa8d803f 20,63
+starter/starter-gin/factory.go
+  s_70542cc9e76179::t_01174851273600 30-32,35,37-38,42,44,48
+starter/starter-gin/factory_test.go
+  s_70542cc9e76179::t_2757b804fe1991 31,46
+starter/starter-gin/server_test.go
+  s_70542cc9e76179::t_e79ab95ea4ea5b 67,120
+starter/starter-gin/starter.go
+  s_70542cc9e76179::t_79ea1c824ac8d2 37,52-54,68
+starter/starter-gin/starter_test.go
+  s_70542cc9e76179::t_4c00aa17de17e2 29,31,34,39,41,44,52,56,58,62,67,73,75-76,79-80,82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "6e1488513118d765a414667638cfec177a008130",
+  "prompts": {},
+  "sessions": {
+    "s_70542cc9e76179": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "967c941f-eadc-4636-9c5a-dead3bc86c54",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
