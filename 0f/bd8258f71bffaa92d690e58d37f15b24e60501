@@ -1,0 +1,33 @@
+starter/DESIGN.md
+  s_70542cc9e76179::t_bc80ae65b874f8 128
+starter/starter-gin/README.md
+  s_70542cc9e76179::t_6173c2918676a6 81-82
+starter/starter-gin/README_CN.md
+  s_70542cc9e76179::t_52009102183957 77
+starter/starter-gin/doc.go
+  s_70542cc9e76179::t_2509afe1c593ad 56
+starter/starter-gin/factory.go
+  s_70542cc9e76179::t_2565137f454eb3 58-69
+starter/starter-gin/factory_test.go
+  s_70542cc9e76179::t_0a179de2b786e0 34-35
+starter/starter-gin/server.go
+  s_70542cc9e76179::t_63cc0eac66a9e8 34-42,44-45,48-49,51-52,57,61,71-72,74,87-88
+starter/starter-gin/starter_test.go
+  s_70542cc9e76179::t_1c3d7e3bee1a72 54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "0fbd8258f71bffaa92d690e58d37f15b24e60501",
+  "prompts": {},
+  "sessions": {
+    "s_70542cc9e76179": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "967c941f-eadc-4636-9c5a-dead3bc86c54",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
