@@ -1,0 +1,31 @@
+starter/DESIGN.md
+  s_70542cc9e76179::t_1ccc6c92d59bd7 128
+starter/starter-gin/README.md
+  s_70542cc9e76179::t_b52fd4c46b8b2b 69
+starter/starter-gin/README_CN.md
+  s_70542cc9e76179::t_b93d547df5b236 67
+starter/starter-gin/doc.go
+  s_70542cc9e76179::t_7ddcbdb9105897 18-19,51,60-61,70-72
+starter/starter-gin/server.go
+  s_70542cc9e76179::t_a7fcf240fec2ed 84-85,90-94,96,121
+starter/starter-gin/server_test.go
+  s_70542cc9e76179::t_3cd53f7393eee9 90,145
+starter/starter-gin/starter.go
+  s_70542cc9e76179::t_0118712e9e03c6 54,63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "2417a7748c63959e4f7b12bedecd3673c15a2260",
+  "prompts": {},
+  "sessions": {
+    "s_70542cc9e76179": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "967c941f-eadc-4636-9c5a-dead3bc86c54",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
