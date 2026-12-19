@@ -1,0 +1,27 @@
+starter/starter-hertz/examples/basic/README.md
+  s_1059f6f0b85cd1::t_1f56d14bf025af 5-7,11-13,48-51
+starter/starter-hertz/examples/basic/README_CN.md
+  s_1059f6f0b85cd1::t_55147aa2928272 6,10-12,47-48
+starter/starter-hertz/examples/basic/check.sh
+  s_1059f6f0b85cd1::t_2c548d0141bc1b 12-13,19-20
+starter/starter-hertz/examples/basic/main.go
+  s_1059f6f0b85cd1::t_8f43881d320f4a 18-19,50,54,57,60,65,85-86
+starter/starter-hertz/examples/basic/wiring_test.go
+  s_1059f6f0b85cd1::t_d3f2a6c7d12cbd 25-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "38094c9a970c0c4a0123c82f92f6da805d065e70",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
