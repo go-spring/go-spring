@@ -1,0 +1,25 @@
+starter/starter-hertz/examples/idl/README.md
+  s_1059f6f0b85cd1::t_f27deb173598f9 33-34,44-47
+starter/starter-hertz/examples/idl/README_CN.md
+  s_1059f6f0b85cd1::t_2c7da902956391 27-28,37-39
+starter/starter-hertz/idl/idl.go
+  s_1059f6f0b85cd1::t_3d34fc03048201 17-20,31,55-56,64,68-69,77-84
+starter/starter-hertz/idl/idl_test.go
+  s_1059f6f0b85cd1::t_5a7a784bab7728 20,23,34-37,39-44,46-59,63,68-74,79,85-90,97,100-101,104-119,123-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "ef03d1b928772d9fefcc102d5ecaa67f0ce63eaa",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
