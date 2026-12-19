@@ -1,0 +1,209 @@
+starter/starter-dubbo/examples/basic/conf/app.properties
+  s_1059f6f0b85cd1::t_fd38b801e444ac 6-7
+starter/starter-dubbo/examples/classic-dubbo/provider/conf/app.properties
+  s_1059f6f0b85cd1::t_6af8178c33d190 25
+starter/starter-dubbo/examples/client-filter/conf/app.properties
+  s_1059f6f0b85cd1::t_1df6e3ce7027dd 6-8
+starter/starter-dubbo/examples/config-center/conf/app.properties
+  s_1059f6f0b85cd1::t_c73e40794a9916 7-8
+starter/starter-dubbo/examples/discovery-etcd/provider/conf/app.properties
+  s_1059f6f0b85cd1::t_66668359b3885a 10
+starter/starter-dubbo/examples/discovery-nacos/provider/conf/app.properties
+  s_1059f6f0b85cd1::t_c8b622a5916afe 10
+starter/starter-dubbo/examples/discovery-polaris/provider/conf/app.properties
+  s_1059f6f0b85cd1::t_200a610c49856f 10
+starter/starter-dubbo/examples/discovery-zookeeper/conf/app.properties
+  s_1059f6f0b85cd1::t_127c19e9dbaf28 7-8
+starter/starter-dubbo/examples/jsonrpc/provider/conf/app.properties
+  s_1059f6f0b85cd1::t_90c6d5afde1d38 25
+starter/starter-dubbo/examples/multi-server-different-routes/conf/app.properties
+  s_1059f6f0b85cd1::t_1d6041e9ec5a60 6-9
+starter/starter-dubbo/examples/observability-config/conf/app.properties
+  s_1059f6f0b85cd1::t_8d1fb9700e45fb 8
+starter/starter-dubbo/examples/observability-stack/provider/conf/app.properties
+  s_1059f6f0b85cd1::t_d28dac023f4d1a 25
+starter/starter-dubbo/examples/provider-filter/conf/app.properties
+  s_1059f6f0b85cd1::t_4850c333a42fe6 6-7
+starter/starter-dubbo/examples/rest/provider/conf/app.properties
+  s_1059f6f0b85cd1::t_b4f606cd08083a 25
+starter/starter-dubbo/examples/retry/conf/app.properties
+  s_1059f6f0b85cd1::t_ffee2fdcababbb 5-6
+starter/starter-dubbo/examples/router/conf/app.properties
+  s_1059f6f0b85cd1::t_a25884ead33fbd 6-7
+starter/starter-dubbo/examples/stream/conf/app.properties
+  s_1059f6f0b85cd1::t_7346f8dc1805c4 5-6
+starter/starter-dubbo/examples/tls/conf/app.properties
+  s_1059f6f0b85cd1::t_66b69db677359e 6
+starter/starter-echo/examples/basic/README.md
+  s_1059f6f0b85cd1::t_11da051e9f2810 30
+starter/starter-echo/examples/basic/conf/app.properties
+  s_1059f6f0b85cd1::t_9a7f5c6bd10bd5 2
+starter/starter-echo/examples/idl/conf/app.properties
+  s_1059f6f0b85cd1::t_83d6e7ba51bc25 2-4
+starter/starter-echo/examples/middleware/conf/app.properties
+  s_1059f6f0b85cd1::t_0bda7f68bb916b 2-3
+starter/starter-echo/examples/multi-server-different-routes/conf/app.properties
+  s_1059f6f0b85cd1::t_45236225ce1644 1-2
+starter/starter-echo/examples/multi-server-shared-routes/conf/app.properties
+  s_1059f6f0b85cd1::t_3eedd6b0e9f922 1-2
+starter/starter-echo/examples/observability/conf/app.properties
+  s_1059f6f0b85cd1::t_0946717a997cb0 2-4
+starter/starter-echo/examples/stream/conf/app.properties
+  s_1059f6f0b85cd1::t_704fe8870293ea 2-5
+starter/starter-echo/examples/tls/conf/app.properties
+  s_1059f6f0b85cd1::t_1a55cc2f52cb47 2-5
+starter/starter-echo/examples/validation/conf/app.properties
+  s_1059f6f0b85cd1::t_161da7b1567932 2-4
+starter/starter-gin/examples/basic/conf/app.properties
+  s_1059f6f0b85cd1::t_85d0b04bee08a2 1
+starter/starter-gin/examples/idl/conf/app.properties
+  s_1059f6f0b85cd1::t_9e9a147888bfdf 1
+starter/starter-gin/examples/middleware/conf/app.properties
+  s_1059f6f0b85cd1::t_115a11618d0e37 1-2
+starter/starter-gin/examples/multi-server-different-routes/conf/app.properties
+  s_1059f6f0b85cd1::t_57f6eb9a03b029 1-2
+starter/starter-gin/examples/multi-server-shared-routes/conf/app.properties
+  s_1059f6f0b85cd1::t_2130267c7606bf 1-2
+starter/starter-gin/examples/observability/conf/app.properties
+  s_1059f6f0b85cd1::t_a889454316ce42 1
+starter/starter-gin/examples/stream/conf/app.properties
+  s_1059f6f0b85cd1::t_b63b3a53429b7a 1-4
+starter/starter-gin/examples/tls/conf/app.properties
+  s_1059f6f0b85cd1::t_607227751efcdd 1-4
+starter/starter-gin/examples/validation/conf/app.properties
+  s_1059f6f0b85cd1::t_c054e00093185b 1-3
+starter/starter-go-zero/examples/rest-zrpc/conf/app.properties
+  s_1059f6f0b85cd1::t_d687c7a67435f0 5-6
+starter/starter-go-zero/rest/examples/basic/conf/app.properties
+  s_1059f6f0b85cd1::t_76e898cf375983 4-5
+starter/starter-go-zero/rest/examples/config/conf/app.properties
+  s_1059f6f0b85cd1::t_d5162aa193216c 4-5
+starter/starter-go-zero/rest/examples/middleware/conf/app.properties
+  s_1059f6f0b85cd1::t_110026dda5ec99 4-5
+starter/starter-go-zero/rest/examples/observability/conf/app.properties
+  s_1059f6f0b85cd1::t_aaf816b3552ffe 4-6
+starter/starter-go-zero/rest/examples/stream/conf/app.properties
+  s_1059f6f0b85cd1::t_76f1f0fb22d7fb 4-5
+starter/starter-go-zero/rest/examples/tls/conf/app.properties
+  s_1059f6f0b85cd1::t_2a26ab238cdd89 4-5
+starter/starter-go-zero/rest/examples/validation/conf/app.properties
+  s_1059f6f0b85cd1::t_e8b04aa56694e6 4-5
+starter/starter-go-zero/rest/examples/websocket/conf/app.properties
+  s_1059f6f0b85cd1::t_857738d0d831ac 1-2
+starter/starter-go-zero/zrpc/examples/basic/conf/app.properties
+  s_1059f6f0b85cd1::t_fcee56b6440b63 4-5
+starter/starter-go-zero/zrpc/examples/naming-etcd/conf/app.properties
+  s_1059f6f0b85cd1::t_2a854dd074a455 4-6
+starter/starter-go-zero/zrpc/examples/observability/conf/app.properties
+  s_1059f6f0b85cd1::t_d65868bde54d03 4-6
+starter/starter-go-zero/zrpc/examples/stream/conf/app.properties
+  s_1059f6f0b85cd1::t_4b6258ed1e9f12 4-5
+starter/starter-go-zero/zrpc/examples/tls/conf/app.properties
+  s_1059f6f0b85cd1::t_3c2e16af4652e3 4-6
+starter/starter-goframe/examples/http-grpc/conf/app.properties
+  s_1059f6f0b85cd1::t_06e232b5773869 1-2
+starter/starter-goframe/grpc/examples/basic/conf/app.properties
+  s_1059f6f0b85cd1::t_7cfdda849c607e 2
+starter/starter-goframe/grpc/examples/naming-etcd/conf/app.properties
+  s_1059f6f0b85cd1::t_47465d0bab5a92 2-4
+starter/starter-goframe/grpc/examples/observability/conf/app.properties
+  s_1059f6f0b85cd1::t_4448bcbf62722d 2-4
+starter/starter-goframe/grpc/examples/stream/conf/app.properties
+  s_1059f6f0b85cd1::t_024fde2871f4b0 2-3
+starter/starter-goframe/grpc/examples/tls/conf/app.properties
+  s_1059f6f0b85cd1::t_dfc97d7e6e7d8f 2-3
+starter/starter-goframe/http/examples/basic/conf/app.properties
+  s_1059f6f0b85cd1::t_f415ae39135219 1-2
+starter/starter-goframe/http/examples/middleware/conf/app.properties
+  s_1059f6f0b85cd1::t_4e99bc9e9ff42d 1-2
+starter/starter-goframe/http/examples/observability/conf/app.properties
+  s_1059f6f0b85cd1::t_e020a2513a7f57 1-4
+starter/starter-goframe/http/examples/tls/conf/app.properties
+  s_1059f6f0b85cd1::t_a8cce7bcec5fe5 1-3
+starter/starter-goframe/http/examples/validation/conf/app.properties
+  s_1059f6f0b85cd1::t_0fa0f6696900d8 1-3
+starter/starter-goframe/tcp/examples/basic/conf/app.properties
+  s_1059f6f0b85cd1::t_f163c66aa6aec0 1
+starter/starter-goframe/ws/examples/basic/conf/app.properties
+  s_1059f6f0b85cd1::t_120b98939d5089 1
+starter/starter-grpc-server/example/conf/app.properties
+  s_1059f6f0b85cd1::t_a3555bb7e9c97c 4
+starter/starter-hertz/examples/basic/conf/app.properties
+  s_1059f6f0b85cd1::t_c69016ee9c8082 1
+starter/starter-hertz/examples/idl/conf/app.properties
+  s_1059f6f0b85cd1::t_25ba86f65d7807 1-3
+starter/starter-hertz/examples/middleware/conf/app.properties
+  s_1059f6f0b85cd1::t_a099c773c66e0b 1-2
+starter/starter-hertz/examples/multi-server-different-routes/conf/app.properties
+  s_1059f6f0b85cd1::t_09c5e8e7d73f6c 1-2
+starter/starter-hertz/examples/multi-server-shared-routes/conf/app.properties
+  s_1059f6f0b85cd1::t_e7548a4249595b 1-2
+starter/starter-hertz/examples/observability/conf/app.properties
+  s_1059f6f0b85cd1::t_eb0135a79d3676 1
+starter/starter-hertz/examples/stream/conf/app.properties
+  s_1059f6f0b85cd1::t_0758895c6a012b 1-4
+starter/starter-hertz/examples/tls/conf/app.properties
+  s_1059f6f0b85cd1::t_0f0fe3f7762197 1-4
+starter/starter-hertz/examples/validation/conf/app.properties
+  s_1059f6f0b85cd1::t_6c1812729b11bf 1-3
+starter/starter-http-server/example/conf/app.properties
+  s_1059f6f0b85cd1::t_e9736d68938b4e 1
+starter/starter-kitex/examples/basic/conf/app.properties
+  s_1059f6f0b85cd1::t_cdb35470d8f86d 2-3
+starter/starter-kitex/examples/generic/conf/app.properties
+  s_1059f6f0b85cd1::t_e76577d61e23be 2-5
+starter/starter-kitex/examples/middleware/conf/app.properties
+  s_1059f6f0b85cd1::t_d0d34d0169aae5 2-4
+starter/starter-kitex/examples/naming-consul/conf/app.properties
+  s_1059f6f0b85cd1::t_3f6cdc74ce11ad 2-3
+starter/starter-kitex/examples/observability/conf/app.properties
+  s_1059f6f0b85cd1::t_e9a88d11424e60 2-4
+starter/starter-kitex/examples/protobuf/conf/app.properties
+  s_1059f6f0b85cd1::t_98f1cc290d48e0 2-5
+starter/starter-kitex/examples/retry/conf/app.properties
+  s_1059f6f0b85cd1::t_c88afa5bfd7f92 2-4
+starter/starter-kitex/examples/stream/conf/app.properties
+  s_1059f6f0b85cd1::t_7b64be0726e73d 2-4
+starter/starter-kitex/examples/tls/conf/app.properties
+  s_1059f6f0b85cd1::t_9e84d14ad3c099 2-3
+starter/starter-kratos/examples/http-grpc/conf/app.properties
+  s_1059f6f0b85cd1::t_666be7412bf8d1 1-2
+starter/starter-kratos/grpc/examples/basic/conf/app.properties
+  s_1059f6f0b85cd1::t_4e83fdf7009998 1
+starter/starter-kratos/grpc/examples/middleware/conf/app.properties
+  s_1059f6f0b85cd1::t_1c3855938457ff 1
+starter/starter-kratos/grpc/examples/naming-etcd/conf/app.properties
+  s_1059f6f0b85cd1::t_e3378c01bd91e2 2-4,8
+starter/starter-kratos/grpc/examples/observability/conf/app.properties
+  s_1059f6f0b85cd1::t_ef0998e96fbf6c 1
+starter/starter-kratos/grpc/examples/stream/conf/app.properties
+  s_1059f6f0b85cd1::t_793815aea411c6 1
+starter/starter-kratos/http/examples/basic/conf/app.properties
+  s_1059f6f0b85cd1::t_c5042b65fb7343 1
+starter/starter-kratos/http/examples/middleware/conf/app.properties
+  s_1059f6f0b85cd1::t_2c564f44e0d15d 1
+starter/starter-kratos/http/examples/observability/conf/app.properties
+  s_1059f6f0b85cd1::t_7d0e0602b38bdb 1
+starter/starter-kratos/http/examples/validation/conf/app.properties
+  s_1059f6f0b85cd1::t_04551990c620f9 1
+starter/starter-kratos/ws/examples/basic/conf/app.properties
+  s_1059f6f0b85cd1::t_1403b30cc6d624 1
+starter/starter-thrift/example/conf/app.properties
+  s_1059f6f0b85cd1::t_326bcc791f6164 4-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "08e728ebe5e19fe4dcf385af8ba734b682fd8ae2",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
