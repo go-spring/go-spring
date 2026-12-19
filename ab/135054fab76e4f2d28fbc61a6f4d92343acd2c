@@ -1,0 +1,39 @@
+spring/gs/smoke/smoke.go
+  s_1059f6f0b85cd1::t_2b6203d2a4212b 1-115
+spring/gs/smoke/smoke_test.go
+  s_1059f6f0b85cd1::t_0b5069a1fb9a4c 1-125
+starter/starter-hertz/examples/basic/main.go
+  s_1059f6f0b85cd1::t_1c390e8dcf16e7 35,72,74-75
+starter/starter-hertz/examples/idl/main.go
+  s_1059f6f0b85cd1::t_f4baca9a90bca5 40,152,155,158-159,163-165,169-170,172,174,177-179,182-184,188,193,203,207,212,223,226,231
+starter/starter-hertz/examples/middleware/main.go
+  s_1059f6f0b85cd1::t_9a33d4526292bd 40,173,177-180,183-184,188-189,191,194,197,201-202,204,207,215-220,222
+starter/starter-hertz/examples/multi-server-different-routes/main.go
+  s_1059f6f0b85cd1::t_4660ae760654fe 40,97-98,100
+starter/starter-hertz/examples/multi-server-shared-routes/main.go
+  s_1059f6f0b85cd1::t_f790a41e65ed75 41,90-100
+starter/starter-hertz/examples/observability/main.go
+  s_1059f6f0b85cd1::t_d82b3b76054277 47,165-167,171,174,177,184,186-187,189-190,231
+starter/starter-hertz/examples/stream/main.go
+  s_1059f6f0b85cd1::t_ee58db7f552483 43,136-137,142,147,150,162-163,170-173,179,184,200,208
+starter/starter-hertz/examples/tls/main.go
+  s_1059f6f0b85cd1::t_bf877b80c23f02 45,76,91,107,112,124,134,149,153
+starter/starter-hertz/examples/validation/main.go
+  s_1059f6f0b85cd1::t_3c03179b29c1a3 43,181-182,185-186,189,192,195-198,201-202,209-211,214-218
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "ab135054fab76e4f2d28fbc61a6f4d92343acd2c",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
