@@ -1,0 +1,51 @@
+layout/conf/app.properties
+  s_81e3394bb043c9::t_c488cf139bdc86 21-24,46-47,54,64,71
+layout/internal/api/server/dubbosvr/dubbosvr.go
+  s_81e3394bb043c9::t_366a4e9df7bdf3 2,13,19-20,22-23,27,32,37,42
+layout/internal/api/server/echosvr/echosvr.go
+  s_81e3394bb043c9::t_3675cc9518a475 2,6,15,20-22,24-25,30,38-39
+layout/internal/api/server/ginsvr/ginsvr.go
+  s_81e3394bb043c9::t_54b8b1e100e9f5 2,6,20-22,24-25,30,38-39
+layout/internal/api/server/goframe-wssvr/server.go
+  s_81e3394bb043c9::t_a6a08e214d9995 2,11,18-19,22-23,27-29,33-34,40
+layout/internal/api/server/kratos-wssvr/server.go
+  s_81e3394bb043c9::t_1dd155c9a06725 2,11,18-19,22-23,27-29,33-34,38
+layout/internal/api/server/thriftsvr/thriftsvr.go
+  s_81e3394bb043c9::t_31d8a14874c31a 2,6,13,20-21,23-24,28-30,34-35,39
+layout/internal/api/server/trpcsvr/trpcsvr.go
+  s_81e3394bb043c9::t_84803daff1e4fe 2,11,17-22,26-27,29,33-34,38
+layout/internal/api/server/goframe-grpcsvr/server.go
+  s_81e3394bb043c9::t_6191e0371675b9 2,12,19-20,22-23,27-29,33-34,38
+layout/internal/api/server/goframe-httpsvr/server.go
+  s_81e3394bb043c9::t_6b08846fdcf726 2,13,20-21,23-24,28-30,34-35,40
+layout/internal/api/server/goframe-tcpsvr/server.go
+  s_81e3394bb043c9::t_67b1a9a9e16b06 2,12,20-21,23-24,28-30,34-35,41
+layout/internal/api/server/gozero-restsvr/server.go
+  s_81e3394bb043c9::t_059b78d1377cd7 2,14,20-23,27-28,30,34-35,39
+layout/internal/api/server/grpcsvr/grpcsvr.go
+  s_81e3394bb043c9::t_75efa85f59fa8d 2,13,20-21,23-24,28-29,33,37-38,42
+layout/internal/api/server/hertzsvr/hertzsvr.go
+  s_81e3394bb043c9::t_3218ef16541ee4 2,6,15,20-22,24-25,30,38-39
+layout/internal/api/server/httpsvr/httpsvr.go
+  s_81e3394bb043c9::t_997be6c5ee071b 10,15,25-28,31-33,36-37,39,44-45,49,58
+layout/internal/api/server/kratos-grpcsvr/server.go
+  s_81e3394bb043c9::t_ba7a6aa4d75af9 2,12,19-20,22-23,27-29,33-34,38
+layout/internal/api/server/kratos-httpsvr/server.go
+  s_81e3394bb043c9::t_de99f8608191f9 2,12,19-20,22-23,27-29,33-34,38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "bdee7f2a1d8be4fb1a1f19adac7d2822afd703ad",
+  "prompts": {},
+  "sessions": {
+    "s_81e3394bb043c9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b4e033d3-3dfa-4605-9bb0-7d5f74750f46",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
