@@ -1,0 +1,111 @@
+cloud/experimental/session/example/main.go
+  s_1059f6f0b85cd1::t_264ab579c25dac 126,132,139,145,151,154,163,176,183,188
+spring/smoke/smoke.go
+  s_1059f6f0b85cd1::t_2bd4b391a82ae7 220-237
+spring/smoke/smoke_test.go
+  s_1059f6f0b85cd1::t_08504e6f10f64d 194
+starter/experimental/starter-gateway/example/main.go
+  s_1059f6f0b85cd1::t_a8beb4ad5accf4 63,76-78,82-83,89-90,96,100-103
+starter/experimental/starter-lua-filter/example/main.go
+  s_1059f6f0b85cd1::t_a3a850be2c87d2 99-101,106-108,112-114,127,129-131,137-140,144,196
+starter/experimental/starter-mail/example/main.go
+  s_1059f6f0b85cd1::t_bdc2d974a2717b 67,74,77
+starter/experimental/starter-oauth2-authorization-server/example/main.go
+  s_1059f6f0b85cd1::t_244bf36e8892ac 169,175,178,181,191,198,209,217,222,228,248,251,254,258,263,276,280,289,293,297,306,314,316,318,336-337
+starter/experimental/starter-oauth2-client/example/main.go
+  s_1059f6f0b85cd1::t_4d51dd09468211 171,174,193,198,204,207,210,219,226,231,236,240,243,248,253,257,261,268,273,276
+starter/experimental/starter-oauth2-resourceserver/example/idp.go
+  s_1059f6f0b85cd1::t_64e4506f1d63da 32-33,129,142,152
+starter/experimental/starter-oauth2-resourceserver/example/main.go
+  s_1059f6f0b85cd1::t_04c7bc6a41261a 87,103-104,107-108,110-111,113-114,118-119,122-123,129,132-133,137-138,140-141,146-147,150-151,157-160,164
+starter/experimental/starter-session-redis/example/main.go
+  s_1059f6f0b85cd1::t_4135c2c151692f 84,91,96,105,108,112,115,118,126,129,132,135,143,151,155,159,176,192,199
+starter/starter-admin-ui/example/main.go
+  s_1059f6f0b85cd1::t_2dc9be0a181ffe 228,230-231
+starter/starter-dubbo/examples/stream/main.go
+  s_1059f6f0b85cd1::t_9913c9f277438c 152
+starter/starter-elasticsearch/example/main.go
+  s_1059f6f0b85cd1::t_c26a27c7064b80 92,100,106,111,119,124,132,149,153,181,184,189,192,198,201,209-210,216
+starter/starter-gorm-clickhouse/example/main.go
+  s_1059f6f0b85cd1::t_228a0fb8a80cbb 74,77,81,84,87,91,95,98,106,110,113,121,124,138,142,149-151,157
+starter/starter-gorm-mysql/example/main.go
+  s_1059f6f0b85cd1::t_85f0a960137c8f 81,84,88,91,94,98,102,105,112,116,119,128,131,146,150,173,176,181,184,187,202,208,211,221,253-255,261,270,275
+starter/starter-gorm-postgres/example/main.go
+  s_1059f6f0b85cd1::t_5e4f3d9d5f4ff1 72,75,79,82,85,89,93,96,103,107,110,118,121,135,139,146-148,154
+starter/starter-gorm-sqlserver/example/main.go
+  s_1059f6f0b85cd1::t_70647629cb0528 72,75,79,82,85,89,93,96,103,107,110,118,121,135,139,146-148,154
+starter/starter-governance-sentinel/example/main.go
+  s_1059f6f0b85cd1::t_c6f1d1d30c3099 32-33,63,68,80,87,111
+starter/starter-grpc-server/example/main.go
+  s_1059f6f0b85cd1::t_7ca5e197631c0a 101,111,114,117,124,130,133
+starter/starter-http-client/example/main.go
+  s_1059f6f0b85cd1::t_c35b78cf913b42 142,145,156,161,172,175,188,197
+starter/starter-http-server/example/main.go
+  s_1059f6f0b85cd1::t_662f38dd9a5dcf 107-108,110-111,113-114,116-117,125,134,140,146-149,153
+starter/starter-kafka/example/main.go
+  s_1059f6f0b85cd1::t_776bc3f553431b 88,93,97,110,114,124-125,131
+starter/starter-kitex/examples/stream/main.go
+  s_1059f6f0b85cd1::t_82fc6b046e0a8f 171
+starter/starter-lock-consul/example/main.go
+  s_1059f6f0b85cd1::t_eb98d17999856c 60,63,66,69,75,77,83,89,92,100,103,110
+starter/starter-lock-etcd/example/main.go
+  s_1059f6f0b85cd1::t_f8fab22c01c125 57,60,63,66,72,74,80,86,91,94,100,103
+starter/starter-mongodb/example/main.go
+  s_1059f6f0b85cd1::t_ace17c6732cf3c 70,73,78,87,92,101,110,113,122,136,140,147-148,154
+starter/starter-mqtt/example/main.go
+  s_1059f6f0b85cd1::t_331b90fe7e4a6f 115-116
+starter/starter-nats/example/main.go
+  s_1059f6f0b85cd1::t_445100faa85567 106,111,114,124,131,139,145-146,150
+starter/starter-neo4j/example/main.go
+  s_1059f6f0b85cd1::t_720dc37dc28083 89,95,102,106,112,118,122,128,137,141,154,158,165-166,172
+starter/starter-otel/example/main.go
+  s_1059f6f0b85cd1::t_b7bf6ea7e185cd 145
+starter/starter-pulsar/example/main.go
+  s_1059f6f0b85cd1::t_3c65ffcd128726 106-107
+starter/starter-rabbitmq/example/main.go
+  s_1059f6f0b85cd1::t_b32b612d46a4c5 192-193
+starter/starter-ratelimit-redis/example/main.go
+  s_1059f6f0b85cd1::t_3ed83da0181680 114,132,143
+starter/starter-redigo/example/main.go
+  s_1059f6f0b85cd1::t_c62d2459f68ef6 94,98,103,108,112,117,120,124,138,143,146,151,161,172,176,194,198,205,213-214,223
+starter/starter-rocketmq/example/main.go
+  s_1059f6f0b85cd1::t_26de256bdf1391 109-110
+starter/starter-thrift/example/main.go
+  s_1059f6f0b85cd1::t_ae5c8f44c2a4fe 151,162,166,170,174,179
+starter/starter-trpc/example-basic/main.go
+  s_1059f6f0b85cd1::t_bbf2226cbfc73d 184,190,197,200,208,216,219,229,232,242,245,248,256,263,266,271,278-279,281-282,284,286
+starter/starter-trpc/example-naming-consul/consumer/main.go
+  s_1059f6f0b85cd1::t_e07c8541b4f505 102
+starter/starter-trpc/example-naming-polaris/consumer/main.go
+  s_1059f6f0b85cd1::t_c3f6f72ae3b263 74,87,95,101,116,135
+starter/starter-trpc/example-observability/main.go
+  s_1059f6f0b85cd1::t_9d9cac292cb61e 99,104,116,124,137,144,146
+starter/starter-trpc/example-restful/main.go
+  s_1059f6f0b85cd1::t_1b8c2efd685a2e 133-134,137-138,140-141,145-146,154,158-160,162,166,168,170-171,173,176-182,195,201-203,205
+starter/starter-trpc/example-retry/main.go
+  s_1059f6f0b85cd1::t_623f1ae62c1b1a 106,116,119,129,135,138
+starter/starter-trpc/example-stream/main.go
+  s_1059f6f0b85cd1::t_7a5446d075e353 125,149,155,162,166,171,175,183,187,191,200,203,209,217
+starter/starter-trpc/example-tls/main.go
+  s_1059f6f0b85cd1::t_016daf10c5fcac 70,96,113,124,130
+starter/starter-trpc/example-tracing/main.go
+  s_1059f6f0b85cd1::t_dddf75d40044dc 98,103,113,164,166
+starter/starter-trpc/example-validation/main.go
+  s_1059f6f0b85cd1::t_698272194bc20b 89,99,106,112
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "5c015f727dcbc78d639cd647b7d20aa2202cdc93",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
