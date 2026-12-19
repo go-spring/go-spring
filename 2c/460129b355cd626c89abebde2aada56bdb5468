@@ -1,0 +1,39 @@
+starter/starter-dubbo/examples/basic/main.go
+  s_1059f6f0b85cd1::t_b234029f0a8bf7 62,73,177,185,188,191,204,207,216,248,253,268
+starter/starter-dubbo/examples/client-filter/main.go
+  s_1059f6f0b85cd1::t_03df778a12cd22 52,195,200,212,217,223,226
+starter/starter-dubbo/examples/config-center/main.go
+  s_1059f6f0b85cd1::t_d22189cbcdb122 72,137,141,144
+starter/starter-dubbo/examples/discovery-zookeeper/main.go
+  s_1059f6f0b85cd1::t_e607b884c283bb 69,138,151,156
+starter/starter-dubbo/examples/multi-server-different-routes/main.go
+  s_1059f6f0b85cd1::t_45d6448df70945 75,164,170,176,185,188,200,204,207
+starter/starter-dubbo/examples/observability-config/main.go
+  s_1059f6f0b85cd1::t_2b051bc1b61564 64,141,143,151,161,183,197,217
+starter/starter-dubbo/examples/provider-filter/main.go
+  s_1059f6f0b85cd1::t_914c62add5f6c1 120,196,200,203,209,212
+starter/starter-dubbo/examples/retry/main.go
+  s_1059f6f0b85cd1::t_576931e2b16a57 71,138,144,155,158,161,172,175,178,195
+starter/starter-dubbo/examples/stream/main.go
+  s_1059f6f0b85cd1::t_3f7be8694b665b 58,166,169,172,183,188,191,203,207,216,219,224,227,248,260,275
+starter/starter-dubbo/examples/tls/main.go
+  s_1059f6f0b85cd1::t_fec89df0384e10 74,125,151,156,175,179,182,184,210,214
+starter/starter-dubbo/examples/router/main.go
+  s_1059f6f0b85cd1::t_82114ed86508e6 72,142,155,160,176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "2c460129b355cd626c89abebde2aada56bdb5468",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
