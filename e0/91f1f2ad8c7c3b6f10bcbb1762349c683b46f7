@@ -1,0 +1,25 @@
+scripts/check-driver-name.sh
+  s_70542cc9e76179::t_790bbe0ec9a200 9,18-19,21,84
+starter/starter-gin/doc.go
+  s_70542cc9e76179::t_2cb95eb4be3c70 18-19,35,40-41,45-46,51-53,57-65,69-72,79
+starter/starter-gin/server.go
+  s_70542cc9e76179::t_b82025ac81660a 26,32,35-84
+starter/starter-gin/server_test.go
+  s_70542cc9e76179::t_fb86b76e6afa61 30,43-62,85-86,128,130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "e091f1f2ad8c7c3b6f10bcbb1762349c683b46f7",
+  "prompts": {},
+  "sessions": {
+    "s_70542cc9e76179": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "967c941f-eadc-4636-9c5a-dead3bc86c54",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
