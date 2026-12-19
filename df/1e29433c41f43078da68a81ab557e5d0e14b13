@@ -1,0 +1,25 @@
+starter/experimental/starter-gateway/example/main.go
+  s_1059f6f0b85cd1::t_ce2566bd921061 49
+starter/starter-goframe/grpc/examples/basic/main.go
+  s_1059f6f0b85cd1::t_3a2b409cd5bb8c 99
+starter/starter-goframe/grpc/examples/observability/main.go
+  s_1059f6f0b85cd1::t_82c529e0f0070c 156
+starter/starter-goframe/grpc/examples/tls/main.go
+  s_1059f6f0b85cd1::t_5b9af0205c259c 136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "df1e29433c41f43078da68a81ab557e5d0e14b13",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
