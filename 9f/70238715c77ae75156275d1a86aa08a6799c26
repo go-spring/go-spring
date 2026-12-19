@@ -1,0 +1,45 @@
+starter/starter-goframe/examples/http-grpc/main.go
+  s_1059f6f0b85cd1::t_f8bdcc3afc5cd4 161-162,167,173,188,192,199,203-204,206-208
+starter/starter-goframe/grpc/examples/basic/main.go
+  s_1059f6f0b85cd1::t_aaf1ed5dcadd75 105-106,118,121,128,137,140,150,158
+starter/starter-goframe/grpc/examples/naming-etcd/main.go
+  s_1059f6f0b85cd1::t_af5af86f1cb207 115-116,128,151,166,177,185
+starter/starter-goframe/grpc/examples/observability/main.go
+  s_1059f6f0b85cd1::t_1c1a475fbd37ab 143,160,170,176,181,189,192,206
+starter/starter-goframe/grpc/examples/stream/main.go
+  s_1059f6f0b85cd1::t_178e16767b2ac0 108,132,138,145,149,153,162,165,171,184,195
+starter/starter-goframe/grpc/examples/tls/main.go
+  s_1059f6f0b85cd1::t_39850663afccb7 131,140,151,154,162,169,177,181,188,203
+starter/starter-goframe/http/examples/basic/main.go
+  s_1059f6f0b85cd1::t_2fea3fd6dff017 120,126,132-134,136-138,140,142-144,146
+starter/starter-goframe/http/examples/middleware/main.go
+  s_1059f6f0b85cd1::t_ea2e77139a109b 89,93,99-108,110,113-115
+starter/starter-goframe/http/examples/naming-etcd/main.go
+  s_1059f6f0b85cd1::t_599285c27a10d8 97,118,146,157,165
+starter/starter-goframe/http/examples/observability/main.go
+  s_1059f6f0b85cd1::t_02d32a2ee76170 179,183,191,200,204-206,210,221,224,241,244,248,253
+starter/starter-goframe/http/examples/tls/main.go
+  s_1059f6f0b85cd1::t_94275e8230bb6b 82,90,115,118,130,134,141,154,158,179,211,217
+starter/starter-goframe/http/examples/validation/main.go
+  s_1059f6f0b85cd1::t_b6c882a848ba52 140,146-147,149,151-154,156,160,163,169-170,172,174,177-178,180,182,185-187,189,192,194,197-199,202-204,206,208,211
+starter/starter-goframe/tcp/examples/basic/main.go
+  s_1059f6f0b85cd1::t_399eefdf8e2434 88,100,107,112,115,122,126,129
+starter/starter-goframe/ws/examples/basic/main.go
+  s_1059f6f0b85cd1::t_3da0d3ae28f194 82,93,100,104,107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "9f70238715c77ae75156275d1a86aa08a6799c26",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
