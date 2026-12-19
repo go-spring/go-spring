@@ -26,6 +26,11 @@ import (
 	"go-spring.org/stdlib/testing/assert"
 )
 
+// newTestConfig builds a Config with only the listen address set.
+func newTestConfig(addr string) Config {
+	return Config{Addr: addr}
+}
+
 // TestConfigDefaults pins the "only addr is required" contract: a minimal
 // block binds and every omitted key stays at zero, i.e. the gRPC default.
 // Every key is spelled out so a mistyped tag is caught here rather than in
@@ -36,7 +41,6 @@ func TestConfigDefaults(t *testing.T) {
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.Driver).Equal("")
 	assert.String(t, c.Addr).Equal("127.0.0.1:8000")
 	assert.Number(t, c.ConnectionTimeout).Equal(time.Duration(0))
 	assert.Number(t, c.MaxRecvMsgSize).Equal(0)
@@ -53,7 +57,6 @@ func TestConfigDefaults(t *testing.T) {
 // nested keepalive and tls blocks.
 func TestConfigOverrides(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
-		"driver":                        "myDriver",
 		"addr":                          ":9000",
 		"connection-timeout":            "5s",
 		"max-recv-msg-size":             1024,
@@ -70,7 +73,6 @@ func TestConfigOverrides(t *testing.T) {
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.Driver).Equal("myDriver")
 	assert.String(t, c.Addr).Equal(":9000")
 	assert.Number(t, c.ConnectionTimeout).Equal(time.Second * 5)
 	assert.Number(t, c.MaxRecvMsgSize).Equal(1024)

@@ -23,11 +23,6 @@
           "minLength": 1,
           "type": "string"
         },
-        "driver": {
-          "default": "${spring.dubbo.server.default-driver:=}",
-          "description": "Driver names the [Driver] bean that assembles this server, selected by bean name. An entry that does not set it inherits the family-level key `spring.dubbo.server.default-driver` (set once for every server); an empty value means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own. Naming a bean that does not exist fails construction.",
-          "type": "string"
-        },
         "protocol": {
           "minLength": 1,
           "type": "string"

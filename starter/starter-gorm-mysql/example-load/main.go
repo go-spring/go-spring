@@ -70,12 +70,11 @@ func main() {
 
 func runLoad(s *Service) {
 	ctx := context.Background()
-	db := s.DB
 	op := func(ctx context.Context) error {
 		var x int
 		// WithContext threads the harness deadline through gorm so the
 		// resilience timeout / breaker can interrupt in-flight queries.
-		return db.WithContext(ctx).Raw("SELECT 1").Scan(&x).Error
+		return s.DB.WithContext(ctx).Raw("SELECT 1").Scan(&x).Error
 	}
 	loadtest.Run(ctx, loadtest.Config{Concurrency: *concurrency, Duration: *duration}, op).Print(os.Stdout)
 	if !*manual {

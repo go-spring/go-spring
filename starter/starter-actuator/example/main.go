@@ -277,12 +277,6 @@ func mustStatus(url string, want int) {
 	}
 }
 
-// fail prints a message to stderr and exits non-zero.
-func fail(msg string) {
-	fmt.Fprintln(os.Stderr, msg)
-	os.Exit(1)
-}
-
 // ----------------------------------------------------------------------------
 // Change working directory
 // ----------------------------------------------------------------------------

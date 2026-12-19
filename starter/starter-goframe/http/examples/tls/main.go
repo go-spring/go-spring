@@ -25,12 +25,12 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -38,16 +38,38 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gogf/gf/v2/net/ghttp"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
 
 func init() {
-	// The single Driver. Its certificate paths are relative to this
-	// directory; the init below chdirs there. The starter has already set the
-	// entry's addr; enabling HTTPS makes ghttp move it to the HTTPS listener
-	// and drop the plaintext one at Start, so the port serves TLS only.
-	gs.Provide(func() StarterGoFrameHTTP.Driver { return apiDriver{} }).Name("api")
+	// One bean, one instance: the bean carries the entry's name (spring.goframe-http.api).
+	// Its certificate paths are relative to this directory; the init below
+	// chdirs there. The starter has already set the entry's addr; enabling
+	// HTTPS makes ghttp move it to the HTTPS listener and drop the plaintext
+	// one at Start, so the port serves TLS only.
+	gs.Provide(func() StarterGoFrameHTTP.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterGoFrameHTTP.Config,
+	runtime *inbound.Runtime) (*StarterGoFrameHTTP.Instance, error) {
+	s, err := StarterGoFrameHTTP.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.HTTP.EnableHTTPS("certs/server.crt", "certs/server.key", &tls.Config{MinVersion: tls.VersionTLS12})
+	s.HTTP.Group("/", func(group *ghttp.RouterGroup) {
+		group.GET("/hello", func(r *ghttp.Request) {
+			r.Response.Writeln("Hello over TLS!")
+		})
+	})
+	return s, nil
 }
 
 const (
@@ -57,15 +79,15 @@ const (
 
 func main() {
 	if err := writeCerts(); err != nil {
-		fail("write certificates: %v", err)
+		smoke.Fail("write certificates: %v", err)
 	}
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "curl --cacert certs/ca.crt https://127.0.0.1:18443/hello")
 
-	// RunSmoke returns after the container has shut down. The listener must be
+	// smoke.Main returns after the container has shut down. The listener must be
 	// gone by then, not just the goroutine.
-	assertPortClosed(addr)
+	smoke.AssertPortClosed(addr)
 	fmt.Println("TLS listener is closed after shutdown")
 	fmt.Println("SMOKE OK")
 }
@@ -90,10 +112,10 @@ func runTest() {
 	status, body, err := plaintextGet("http://" + addr + "/hello")
 	if err == nil {
 		if status != http.StatusBadRequest {
-			fail("plaintext request: got status %d, want 400 or a handshake error", status)
+			smoke.Fail("plaintext request: got status %d, want 400 or a handshake error", status)
 		}
 		if !strings.Contains(body, "HTTPS server") {
-			fail("plaintext request: got body %q, want the HTTPS-server rejection", body)
+			smoke.Fail("plaintext request: got body %q, want the HTTPS-server rejection", body)
 		}
 		fmt.Println("plaintext HTTP request refused: status", status, strings.TrimSpace(body))
 	} else {
@@ -105,18 +127,18 @@ func runTest() {
 	rogue := newTLSClient("certs/rogue-ca.crt")
 	_, _, err = get(rogue, base+"/hello")
 	if err == nil {
-		fail("a client trusting the wrong CA completed the request")
+		smoke.Fail("a client trusting the wrong CA completed the request")
 	}
 	var unknown x509.UnknownAuthorityError
 	if !errors.As(err, &unknown) {
-		fail("wrong-CA client: got %v, want a certificate verification error", err)
+		smoke.Fail("wrong-CA client: got %v, want a certificate verification error", err)
 	}
 	fmt.Println("client trusting the wrong CA rejected:", err)
 
 	// The failures did not affect the server.
 	status, body, err = get(trusted, base+"/hello")
 	if err != nil {
-		fail("HTTPS request after rejected handshakes: %v", err)
+		smoke.Fail("HTTPS request after rejected handshakes: %v", err)
 	}
 	assertStatus(status, http.StatusOK)
 	assertBody(body, "Hello over TLS!")
@@ -129,11 +151,11 @@ func runTest() {
 func newTLSClient(caFile string) *http.Client {
 	caPEM, err := os.ReadFile(caFile)
 	if err != nil {
-		fail("read %s: %v", caFile, err)
+		smoke.Fail("read %s: %v", caFile, err)
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(caPEM) {
-		fail("no certificates in %s", caFile)
+		smoke.Fail("no certificates in %s", caFile)
 	}
 	return &http.Client{
 		Timeout: 3 * time.Second,
@@ -154,7 +176,7 @@ func waitForTLS(client *http.Client, url string) (int, string) {
 			return status, body
 		}
 		if time.Now().After(deadline) {
-			fail("request %s: %v", url, err)
+			smoke.Fail("request %s: %v", url, err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -186,28 +208,14 @@ func plaintextGet(url string) (int, string, error) {
 
 func assertStatus(got, want int) {
 	if got != want {
-		fail("unexpected status: got %d want %d", got, want)
+		smoke.Fail("unexpected status: got %d want %d", got, want)
 	}
 }
 
 func assertBody(got string, want string) {
 	if strings.TrimSpace(got) != want {
-		fail("unexpected body: got %s want %s", got, want)
+		smoke.Fail("unexpected body: got %s want %s", got, want)
 	}
-}
-
-// assertPortClosed fails unless dialing addr is refused.
-func assertPortClosed(addr string) {
-	conn, err := net.DialTimeout("tcp", addr, time.Second)
-	if err == nil {
-		_ = conn.Close()
-		fail("%s still accepts connections after shutdown", addr)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory to the directory where this source file

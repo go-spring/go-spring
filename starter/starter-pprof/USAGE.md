@@ -121,8 +121,8 @@ Note the ctor shape: two args (`ctx *gs.ContextProvider`, `c Config`) bound via
 
 **gs.Server, not Runner**: the bean is exported as `gs.Server` (starter.go:37) and collected
 into the `[]Server` slice by type — the framework runs it like any server. This matters:
-a server that blocks would deadlock registration, but `SimpleHttpServer.Serve` returns after
-`TriggerAndWait`, matching the repo's "Runner side-effects must not block readiness" rule.
+a server that blocks would deadlock registration, but `SimplePProfServer.Run` only serves after
+`TriggerAndWait`, so it never blocks the readiness barrier, matching the repo's "Runner side-effects must not block readiness" rule.
 
 ---
 

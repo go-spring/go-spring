@@ -29,6 +29,7 @@ import (
 	"github.com/seata/seata-go/pkg/tm"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	gormcore "go-spring.org/starter-gorm"
 	_ "go-spring.org/starter-transaction-seata-gorm"
 	"gorm.io/gorm"
@@ -106,7 +107,7 @@ func main() {
 	gs.Provide(coupon).As[rm.TwoPhaseInterface]()
 	svcBean := gs.Provide(&Service{Coupon: coupon}).As[gs.Rooter]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest(svcBean.Interface().(*Service))
 	}, "Follow the README commands in another terminal.")

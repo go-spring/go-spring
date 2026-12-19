@@ -15,21 +15,22 @@
  */
 
 // example demonstrates starter-http-server: a net/http server assembled by an
-// application Driver, with the security middleware kit mounted on it — a bearer-authenticated
-// API route, an authority-gated admin route, and a browser-style CSRF-guarded
-// route. It self-asserts every gate before exiting 0.
+// application Server bean, with the security middleware kit mounted on it — a
+// bearer-authenticated API route, an authority-gated admin route, and a
+// browser-style CSRF-guarded route. It self-asserts every gate before exiting 0.
 package main
 
 import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/security"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 	"go-spring.org/stdlib/errutil"
 )
@@ -54,29 +55,66 @@ func (staticValidator) Validate(_ context.Context, token string) (*security.Auth
 }
 
 func main() {
-	// The entry names this Driver bean; it mounts the routes under the
-	// middleware kit (driver.go).
-	gs.Provide(func() StarterHTTPServer.Driver { return apiDriver{} }).Name("api")
-
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
 	}, "on "+base+".")
 }
 
+func init() {
+	// One bean, one instance: the bean carries the entry's name (spring.http.api).
+	gs.Provide(func() StarterHTTPServer.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterHTTPServer.Config,
+	runtime *inbound.Runtime) (*StarterHTTPServer.Instance, error) {
+	s, err := StarterHTTPServer.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	v := staticValidator{}
+
+	// /api/me requires a valid token; /api/admin additionally requires the
+	// "admin" authority — the ordered chain authenticates before it
+	// authorizes.
+	s.ServeMux.Handle("/api/me", StarterHTTPServer.Chain(
+		StarterHTTPServer.Authenticate(v, true),
+	)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a, _ := security.FromContext(r.Context())
+		_, _ = fmt.Fprintf(w, "hello %s", a.Principal.Subject)
+	})))
+	s.ServeMux.Handle("/api/admin", StarterHTTPServer.Chain(
+		StarterHTTPServer.Authenticate(v, true),
+		StarterHTTPServer.Authorize("admin"),
+	)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("admin ok"))
+	})))
+
+	// A browser-style, cookie-based route guarded by CSRF double-submit.
+	s.ServeMux.Handle("/session", StarterHTTPServer.CSRF(StarterHTTPServer.CSRFConfig{})(
+		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("session ok"))
+		})))
+
+	return s, nil
+}
+
 // runTest asserts every gate and exits non-zero on the first failure.
 func runTest() {
-	if code, _ := do("/api/me", ""); code != http.StatusUnauthorized {
-		fail("missing token: status = %d, want 401", code)
+	if resp := do("/api/me", ""); resp.Status != http.StatusUnauthorized {
+		smoke.Fail("missing token: status = %d, want 401", resp.Status)
 	}
-	if code, _ := do("/api/me", "bad-token"); code != http.StatusUnauthorized {
-		fail("invalid token: status = %d, want 401", code)
+	if resp := do("/api/me", "bad-token"); resp.Status != http.StatusUnauthorized {
+		smoke.Fail("invalid token: status = %d, want 401", resp.Status)
 	}
-	if code, body := do("/api/me", "good-token"); code != http.StatusOK || body != "hello alice" {
-		fail("valid token: status = %d body = %q, want 200 hello alice", code, body)
+	if resp := do("/api/me", "good-token"); resp.Status != http.StatusOK || resp.Body != "hello alice" {
+		smoke.Fail("valid token: status = %d body = %q, want 200 hello alice", resp.Status, resp.Body)
 	}
-	if code, body := do("/api/admin", "good-token"); code != http.StatusOK || body != "admin ok" {
-		fail("admin: status = %d body = %q, want 200 admin ok", code, body)
+	if resp := do("/api/admin", "good-token"); resp.Status != http.StatusOK || resp.Body != "admin ok" {
+		smoke.Fail("admin: status = %d body = %q, want 200 admin ok", resp.Status, resp.Body)
 	}
 
 	// CSRF: the safe GET issues the cookie, and an unsafe POST echoing the
@@ -84,7 +122,7 @@ func runTest() {
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Get(base + "/session")
 	if err != nil {
-		fail("session GET: %v", err)
+		smoke.Fail("session GET: %v", err)
 	}
 	var token string
 	for _, c := range resp.Cookies() {
@@ -93,34 +131,26 @@ func runTest() {
 		}
 	}
 	if token == "" {
-		fail("session GET did not issue a csrf cookie")
+		smoke.Fail("session GET did not issue a csrf cookie")
 	}
 	req, _ := http.NewRequest(http.MethodPost, base+"/session", nil)
 	req.AddCookie(&http.Cookie{Name: security.DefaultCSRFCookieName, Value: token})
 	req.Header.Set(security.DefaultCSRFHeaderName, token)
 	if resp, err = client.Do(req); err != nil || resp.StatusCode != http.StatusOK {
-		fail("session POST with token: err = %v status = %v, want 200", err, respStatus(resp))
+		smoke.Fail("session POST with token: err = %v status = %v, want 200", err, respStatus(resp))
 	}
 
 	log.Info(context.Background(), log.TagAppDef, "smoke ok: all security gates verified")
 }
 
-func do(path, token string) (int, string) {
-	req, err := http.NewRequest(http.MethodGet, base+path, nil)
-	if err != nil {
-		fail("build request: %v", err)
-	}
+// do sends GET base+path, carrying token as a bearer header unless it is
+// empty.
+func do(path, token string) smoke.Resp {
+	req, _ := http.NewRequest(http.MethodGet, base+path, nil)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		fail("do request: %v", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	buf := make([]byte, 64)
-	n, _ := resp.Body.Read(buf)
-	return resp.StatusCode, string(buf[:n])
+	return smoke.Do(req)
 }
 
 func respStatus(resp *http.Response) int {
@@ -128,9 +158,4 @@ func respStatus(resp *http.Response) int {
 		return -1
 	}
 	return resp.StatusCode
-}
-
-func fail(format string, args ...any) {
-	fmt.Printf("FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }

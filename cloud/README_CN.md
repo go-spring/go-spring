@@ -19,7 +19,8 @@
 | [discovery](discovery/) | 「这个逻辑名此刻有哪些存活的 `host:port`？」——命名服务的**读侧**（resolver + 本地 endpoint 目录，数据面）；写侧见 [registration](governance/controlplane/registration/)。 |
 | [registration](governance/controlplane/registration/) | 服务发现的**写侧**（控制面）：把本进程发布到 naming center，随 `gs.Server` 生命周期注册/反注册/广播权重。 |
 | [fault](governance/capability/fault/) | 平面中立的故障注入能力：规则文档、匹配词汇、注入序列。两个壳分别在 [outbound/fault](governance/dataplane/outbound/fault/)（包装 `Executor`）与 [inbound/fault](governance/dataplane/inbound/fault/)（admission 阶段）；各自持有自己的文档。 |
-| [governance](governance/) | 服务治理运行时：各策略域（超时重试、熔断、限流、寻址选择、入站准入）与故障注入各自是一个控制面根，共用 source 传输；包内同时持有组装好的数据面与组合根。进程唯一注入点是 `governance.Runtime`。 |
+| [governance](governance/) | 服务治理运行时：各策略域（超时重试、熔断、限流、寻址选择、入站准入）与故障注入各自是一个控制面根，共用 source 传输；包内同时持有组装好的数据面与按方向各一个的组合根：client 注入 `dataplane/outbound.Runtime`，server 注入 `dataplane/inbound.Runtime`。 |
+| [httpserver](httpserver/) | 各个 HTTP server starter 共用的监听与传输配置块，包括必填地址、读写与空闲超时、服务端 TLS。 |
 | [label](governance/capability/label/) | 服务 label 拼接（`ServiceLabel`）——治理规则与 manager 匹配用的键。 |
 | [loadbalance](governance/dataplane/outbound/loadbalance/) | 「给定存活实例集合，这一发请求给谁？」——客户端负载均衡，附带失败摘除。 |
 | [lock](lock/) | 「这个副本现在可以跑这件独占的工作吗？」——分布式锁与 leader 选举，一个契约。 |

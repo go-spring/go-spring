@@ -36,6 +36,7 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-actuator" // aggregates the gorm health.Indicator on :9370
 	gormcore "go-spring.org/starter-gorm"
 	_ "go-spring.org/starter-gorm-mysql"
@@ -60,7 +61,7 @@ type Service struct {
 func main() {
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest(svrBean.Interface().(*Service))
 	}, "curl http://127.0.0.1:9370/readyz")
@@ -77,45 +78,45 @@ func runTest(s *Service) {
 func mysqlCRUD(db *gormcore.DB) {
 	var version string
 	if err := db.Raw("SELECT VERSION()").Scan(&version).Error; err != nil {
-		fail("query version: %v", err)
+		smoke.Fail("query version: %v", err)
 	}
 	if version == "" {
-		fail("empty version")
+		smoke.Fail("empty version")
 	}
 
 	if err := db.Migrator().DropTable(&KV{}); err != nil {
-		fail("drop table: %v", err)
+		smoke.Fail("drop table: %v", err)
 	}
 	if err := db.AutoMigrate(&KV{}); err != nil {
-		fail("auto migrate: %v", err)
+		smoke.Fail("auto migrate: %v", err)
 	}
 	if !db.Migrator().HasTable(&KV{}) {
-		fail("table not created")
+		smoke.Fail("table not created")
 	}
 
 	if err := db.Create(&KV{Key: "key", Value: "value"}).Error; err != nil {
-		fail("create: %v", err)
+		smoke.Fail("create: %v", err)
 	}
 	var got KV
 	if err := db.First(&got, "kkey = ?", "key").Error; err != nil {
-		fail("first: %v", err)
+		smoke.Fail("first: %v", err)
 	}
 	if got.Value != "value" {
-		fail("unexpected value after create: %q", got.Value)
+		smoke.Fail("unexpected value after create: %q", got.Value)
 	}
 
 	err := db.Transaction(func(tx *gorm.DB) error {
 		return tx.Model(&KV{}).Where("kkey = ?", "key").Update("vvalue", "value2").Error
 	})
 	if err != nil {
-		fail("transaction: %v", err)
+		smoke.Fail("transaction: %v", err)
 	}
 	var updated KV
 	if err := db.First(&updated, "kkey = ?", "key").Error; err != nil {
-		fail("first (post-tx): %v", err)
+		smoke.Fail("first (post-tx): %v", err)
 	}
 	if updated.Value != "value2" {
-		fail("unexpected value after tx: %q", updated.Value)
+		smoke.Fail("unexpected value after tx: %q", updated.Value)
 	}
 	fmt.Printf("gorm-mysql: version=%s kv=%s (AutoMigrate/CRUD/Transaction OK)\n", version, updated.Value)
 }
@@ -124,10 +125,10 @@ func discoveryAndGovernance(db *gormcore.DB) {
 	// First query proves the discovery backend resolved mysql-cluster.
 	var discVersion string
 	if err := db.Raw("SELECT VERSION()").Scan(&discVersion).Error; err != nil {
-		fail("discovery query: %v", err)
+		smoke.Fail("discovery query: %v", err)
 	}
 	if discVersion == "" {
-		fail("discovery empty version")
+		smoke.Fail("discovery empty version")
 	}
 	fmt.Printf("discovery: mysql resolved via backend -> version=%s\n", discVersion)
 
@@ -142,11 +143,11 @@ func discoveryAndGovernance(db *gormcore.DB) {
 		case errors.Is(err, chain.ErrRateLimited):
 			rejected++
 		default:
-			fail("governance SELECT 1: %v", err)
+			smoke.Fail("governance SELECT 1: %v", err)
 		}
 	}
 	if rejected == 0 {
-		fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
+		smoke.Fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
 	}
 	fmt.Printf("governance: rate limit admitted=%d rejected=%d\n", admitted+1, rejected)
 }
@@ -169,21 +170,21 @@ func discoverySwitch(db *gormcore.DB) {
 
 	var one int
 	if err := db.Raw("SELECT 1").Scan(&one).Error; err != nil {
-		fail("discovery switch baseline: %v", err)
+		smoke.Fail("discovery switch baseline: %v", err)
 	}
 	if n := proxied.Load(); n != 0 {
-		fail("proxy hit before the switch: %d", n)
+		smoke.Fail("proxy hit before the switch: %d", n)
 	}
 
 	discoveryBackend.set(discovery.Endpoint{Addr: proxyAddr, Healthy: true, Weight: 1})
 	if err := db.Raw("SELECT 42").Scan(&one).Error; err != nil {
-		fail("discovery switch to proxy endpoint: %v", err)
+		smoke.Fail("discovery switch to proxy endpoint: %v", err)
 	}
 	if one != 42 {
-		fail("switched query returned %d", one)
+		smoke.Fail("switched query returned %d", one)
 	}
 	if proxied.Load() == 0 {
-		fail("address republish not followed: statement still went to the old endpoint")
+		smoke.Fail("address republish not followed: statement still went to the old endpoint")
 	}
 
 	// A transaction on the republished endpoint: one connection, no retry.
@@ -198,16 +199,16 @@ func discoverySwitch(db *gormcore.DB) {
 		return nil
 	})
 	if err != nil {
-		fail("transaction on switched endpoint: %v", err)
+		smoke.Fail("transaction on switched endpoint: %v", err)
 	}
 
 	discoveryBackend.set(discovery.Endpoint{Addr: realEndpoint, Healthy: true, Weight: 1})
 	before := proxied.Load()
 	if err := db.Raw("SELECT 1").Scan(&one).Error; err != nil {
-		fail("discovery switch back: %v", err)
+		smoke.Fail("discovery switch back: %v", err)
 	}
 	if n := proxied.Load(); n != before {
-		fail("switch back not followed: statement still went through the proxy")
+		smoke.Fail("switch back not followed: statement still went through the proxy")
 	}
 	fmt.Printf("discovery switch: endpoint republished %s -> %s -> %s, gorm followed live\n",
 		realEndpoint, proxyAddr, realEndpoint)
@@ -217,7 +218,7 @@ func discoverySwitch(db *gormcore.DB) {
 func startProxy(target string) (addr string, conns *atomic.Int64, stop func()) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		fail("start proxy: %v", err)
+		smoke.Fail("start proxy: %v", err)
 	}
 	conns = &atomic.Int64{}
 	done := make(chan struct{})
@@ -249,15 +250,15 @@ func startProxy(target string) (addr string, conns *atomic.Int64, stop func()) {
 
 func health() {
 	const base = "http://127.0.0.1:9370"
-	mustStatus(base+"/health", http.StatusOK)
-	mustStatus(base+"/readyz", http.StatusOK)
-	mustStatus(base+"/startupz", http.StatusOK)
+	smoke.Get(base + "/health").AssertStatus(http.StatusOK)
+	smoke.Get(base + "/readyz").AssertStatus(http.StatusOK)
+	smoke.Get(base + "/startupz").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP (gorm health.Indicator aggregated)")
 }
 
 func observability() {
 	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "gorm-mysql-example"); err != nil {
-		fail("%v", err)
+		smoke.Fail("%v", err)
 	}
 	// The GORM observe plugin reports every query as an operation metric
 	// labelled db.system / db.operation. No per-component instrumentation
@@ -266,31 +267,14 @@ func observability() {
 	// produced these series.
 	resp, err := http.Get("http://127.0.0.1:9370/metrics") //nolint:gosec // the example scrapes its own actuator
 	if err != nil {
-		fail("scrape metrics: %v", err)
+		smoke.Fail("scrape metrics: %v", err)
 	}
 	body, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	if !strings.Contains(string(body), `db_client_operation_duration_seconds_count{db_operation="create",db_system="mysql"`) {
-		fail("metrics carry no db_client_operation_duration series for db_system=mysql / db_operation=create")
+		smoke.Fail("metrics carry no db_client_operation_duration series for db_system=mysql / db_operation=create")
 	}
 	fmt.Println("observability: db operation metrics exported with db.system=mysql")
-}
-
-func mustStatus(url string, want int) {
-	resp, err := http.Get(url)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != want {
-		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 func init() {

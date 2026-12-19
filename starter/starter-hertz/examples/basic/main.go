@@ -15,76 +15,75 @@
  */
 
 // Command example is starter-hertz's simplest example: one configured
-// instance, one Driver bean, two routes. The app self-asserts the
-// routes and exits non-zero on failure.
+// instance, one Server bean, two routes. It calls its own routes once
+// up and exits non-zero on a wrong answer.
 package main
 
 import (
+	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 
+	"github.com/cloudwego/hertz/pkg/app"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterHertz "go-spring.org/starter-hertz"
 )
 
+const appBase = "http://127.0.0.1:8003"
+
 func init() {
-	// One Driver bean mounts the example's two routes on the engine the
-	// starter built. The starter mounts nothing itself.
-	gs.Provide(func() StarterHertz.Driver { return apiDriver{} }).Name("api")
+	// One bean, one instance: the bean carries the entry's name (spring.hertz.api).
+	gs.Provide(func() StarterHertz.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterHertz.Config,
+	runtime *inbound.Runtime) (*StarterHertz.Instance, error) {
+	srv, err := StarterHertz.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	srv.Hertz.GET("/ping", func(_ context.Context, c *app.RequestContext) {
+		c.String(http.StatusOK, "pong")
+	})
+	srv.Hertz.GET("/echo/:name", func(_ context.Context, c *app.RequestContext) {
+		c.JSON(http.StatusOK, map[string]string{"message": "Hello, " + c.Param("name")})
+	})
+	return srv, nil
 }
 
 func main() {
-	gs.RunSmoke(func() {
-		time.Sleep(500 * time.Millisecond)
+	smoke.Main(func() {
+		smoke.WaitReady(appBase, 5*time.Second)
 		runTest()
 	}, "curl http://127.0.0.1:8003/echo/hertz")
 }
 
-const appBase = "http://127.0.0.1:8003"
-
-// runTest walks the example's routes; fail exits non-zero.
+// runTest walks the example's routes; a wrong answer exits non-zero.
 func runTest() {
-	_, body := get(appBase + "/ping")
-	assertBody(body, "pong")
-	_, body = get(appBase + "/echo/hertz")
-	assertBody(body, `{"message":"Hello, hertz"}`)
+	smoke.Get(appBase + "/ping").
+		AssertStatus(http.StatusOK).
+		AssertBody("pong")
+
+	smoke.Get(appBase + "/echo/hertz").
+		AssertStatus(http.StatusOK).
+		AssertBody(`{"message":"Hello, hertz"}`)
 
 	// The marker check.sh greps: a green exit alone would also cover a process
 	// that shut down before the assertions ran.
 	fmt.Println("SMOKE OK")
 }
 
-// get performs the request and fails unless the response is 200.
-func get(url string) (*http.Response, []byte) {
-	resp, err := http.Get(url)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		fail("unexpected status for %s: got %d", url, resp.StatusCode)
-	}
-	return resp, body
-}
-
-func assertBody(got []byte, want string) {
-	if strings.TrimSpace(string(got)) != want {
-		fail("unexpected body: got %s want %s", got, want)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
+// init changes into this file's directory, so conf/app.properties is found
+// wherever the example is started from.
 func init() {
 	var execDir string
 	_, filename, _, ok := runtime.Caller(0)

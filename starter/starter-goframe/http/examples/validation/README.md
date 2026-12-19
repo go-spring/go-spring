@@ -24,7 +24,6 @@ on the response shape.
 ```properties
 spring.http.server.enabled=false
 spring.goframe-http.api.addr=127.0.0.1:18083
-spring.goframe-http.api.driver=api
 spring.goframe-http.api.name=goframe-http-validation
 ```
 

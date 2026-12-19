@@ -23,7 +23,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -32,6 +31,7 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-actuator"
 	StarterMongoDB "go-spring.org/starter-mongodb"
 	_ "go-spring.org/starter-otel"
@@ -51,7 +51,7 @@ func (s *Service) coll() *StarterMongoDB.Collection {
 func main() {
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest(svrBean.Interface().(*Service))
 	}, "curl http://127.0.0.1:9370/readyz")
@@ -67,15 +67,15 @@ func runTest(s *Service) {
 func mongoCRUD(s *Service) {
 	ctx := context.Background()
 	if err := StarterMongoDB.HealthCheck(ctx, s.Mongo); err != nil {
-		fail("HealthCheck: %v", err)
+		smoke.Fail("HealthCheck: %v", err)
 	}
 	if err := s.coll().Drop(ctx); err != nil {
-		fail("DROP: %v", err)
+		smoke.Fail("DROP: %v", err)
 	}
 
 	insertRes, err := s.coll().InsertOne(ctx, bson.M{"key": "key", "value": "value"})
 	if err != nil || insertRes == nil || insertRes.InsertedID == nil {
-		fail("InsertOne: err=%v res=%v", err, insertRes)
+		smoke.Fail("InsertOne: err=%v res=%v", err, insertRes)
 	}
 
 	var res bson.M
@@ -84,12 +84,12 @@ func mongoCRUD(s *Service) {
 		err = sr.Decode(&res)
 	}
 	if err != nil || fmt.Sprint(res["value"]) != "value" {
-		fail("FindOne: val=%v err=%v", res["value"], err)
+		smoke.Fail("FindOne: val=%v err=%v", res["value"], err)
 	}
 
 	updateRes, err := s.coll().UpdateOne(ctx, bson.M{"key": "key"}, bson.M{"$set": bson.M{"value": "value2"}})
 	if err != nil || updateRes.ModifiedCount != 1 {
-		fail("UpdateOne: modified=%d err=%v", updateRes.ModifiedCount, err)
+		smoke.Fail("UpdateOne: modified=%d err=%v", updateRes.ModifiedCount, err)
 	}
 
 	var res2 bson.M
@@ -98,7 +98,7 @@ func mongoCRUD(s *Service) {
 		err = sr.Decode(&res2)
 	}
 	if err != nil || fmt.Sprint(res2["value"]) != "value2" {
-		fail("FindOne after update: val=%v err=%v", res2["value"], err)
+		smoke.Fail("FindOne after update: val=%v err=%v", res2["value"], err)
 	}
 	fmt.Printf("mongodb: InsertOne/FindOne/UpdateOne %v -> %v OK\n", res["value"], res2["value"])
 }
@@ -107,10 +107,10 @@ func discoveryAndGovernance(c *StarterMongoDB.Client) {
 	ctx := context.Background()
 	discColl := c.Database("test").Collection("disc")
 	if err := discColl.Drop(ctx); err != nil {
-		fail("discovery DROP: %v", err)
+		smoke.Fail("discovery DROP: %v", err)
 	}
 	if _, err := discColl.InsertOne(ctx, bson.M{"key": "key", "value": "disc-value"}); err != nil {
-		fail("discovery InsertOne: %v", err)
+		smoke.Fail("discovery InsertOne: %v", err)
 	}
 
 	var discRes bson.M
@@ -119,7 +119,7 @@ func discoveryAndGovernance(c *StarterMongoDB.Client) {
 		err = sr.Decode(&discRes)
 	}
 	if err != nil || fmt.Sprint(discRes["value"]) != "disc-value" {
-		fail("discovery FindOne: val=%v err=%v", discRes["value"], err)
+		smoke.Fail("discovery FindOne: val=%v err=%v", discRes["value"], err)
 	}
 	fmt.Printf("discovery: mongodb resolved via backend -> value=%v OK\n", discRes["value"])
 
@@ -133,43 +133,26 @@ func discoveryAndGovernance(c *StarterMongoDB.Client) {
 		case errors.Is(err, chain.ErrRateLimited):
 			rejected++
 		default:
-			fail("governance FindOne: %v", err)
+			smoke.Fail("governance FindOne: %v", err)
 		}
 	}
 	if rejected == 0 {
-		fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
+		smoke.Fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
 	}
 	fmt.Printf("governance: find rate limit admitted=%d rejected=%d\n", admitted+1, rejected)
 }
 
 func health() {
 	const base = "http://127.0.0.1:9370"
-	mustStatus(base+"/health", http.StatusOK)
-	mustStatus(base+"/readyz", http.StatusOK)
+	smoke.Get(base + "/health").AssertStatus(http.StatusOK)
+	smoke.Get(base + "/readyz").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP (mongodb health.Indicator aggregated)")
 }
 
 func observability() {
 	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "mongodb-example"); err != nil {
-		fail("%v", err)
+		smoke.Fail("%v", err)
 	}
-}
-
-func mustStatus(url string, want int) {
-	resp, err := http.Get(url)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != want {
-		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 func init() {

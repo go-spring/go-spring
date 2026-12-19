@@ -23,38 +23,43 @@ import (
 	"github.com/zeromicro/go-zero/core/proc"
 	"github.com/zeromicro/go-zero/core/service"
 	"github.com/zeromicro/go-zero/rest"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoZero "go-spring.org/starter-go-zero"
 	"go-spring.org/stdlib/errutil"
 )
 
-// Server adapts a go-zero rest.Server to the Go-Spring server lifecycle. The
-// stock go-zero pattern is a blocking svr.Start() in main(); here the server
-// implements gs.Server so Go-Spring drives startup and shutdown alongside every
-// other managed server. A [Driver] builds it and returns it ready to serve;
-// the standard assembly is [DefaultDriver.CreateServer].
-type Server struct {
-	cfg      Config
-	name     string
-	svr      *rest.Server
-	done     chan struct{}
-	stopOnce sync.Once
+// serverTag tags this starter's server logs.
+var serverTag = log.RegisterAppTag("gozero_rest", "server")
+
+// Server is the bean that assembles a go-zero REST [Instance]. The process
+// requires exactly one Server bean, named "go-zero-rest"; [NewInstance] is the
+// standard assembly an application's Server bean builds on.
+//
+// The name a Server receives is OPAQUE: it identifies the family and is good
+// for logs and labels only. Per-process differences belong in [Config] and in
+// the config file it names.
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
 }
 
-var _ gs.Server = (*Server)(nil)
+// Instance is what a go-zero REST server serves with: the native server, its
+// effective service name and its listen address.
+type Instance struct {
+	REST *rest.Server
+	Name string
+	Addr string
+}
 
-// NewServer builds the native server from c: the native RestConf comes from
+// NewInstance builds the standard [Instance]: the native RestConf comes from
 // the config file (or go-zero's defaults) with shared applied on top, and any
-// opts are the native run options. It returns the server with no route
-// mounted — the building block of [Driver], and what
-// [DefaultDriver.CreateServer] returns. A driver that needs rest.RunOptions
-// (custom 404/405 handlers, CORS, file or metrics routes) calls this with
-// them and mounts its routes on [Server.REST].
+// opts are the native run options. It mounts no route or middleware; a Server
+// bean calls it and adds what the application owns.
 //
 // A bad address, a bad config file or a bad option is a construction error, so
 // a bad configuration stops startup instead of surfacing on the first request.
-func NewServer(c Config, shared *service.ServiceConf, opts ...rest.RunOption) (*Server, error) {
+func NewInstance(c Config, shared *service.ServiceConf, opts ...rest.RunOption) (*Instance, error) {
 	rc, err := c.RestConf()
 	if err != nil {
 		return nil, err
@@ -64,35 +69,42 @@ func NewServer(c Config, shared *service.ServiceConf, opts ...rest.RunOption) (*
 	if err != nil {
 		return nil, errutil.Explain(err, "go-zero rest: create server")
 	}
-	log.Debug(context.Background(), log.TagAppDef, "create go-zero REST server success", func() []log.Field {
-		return []log.Field{log.String("name", rc.Name), log.String("addr", c.Addr)}
-	})
-	return &Server{cfg: c, name: rc.Name, svr: svr, done: make(chan struct{})}, nil
+	return &Instance{REST: svr, Name: rc.Name, Addr: c.Addr}, nil
 }
 
-// REST returns the native server, for mounting routes and middleware inside a
-// [Driver].
-func (s *Server) REST() *rest.Server { return s.svr }
+// ServerStarter adapts a go-zero REST [Instance] to the Go-Spring server
+// lifecycle. The stock go-zero pattern is a blocking svr.Start() in main();
+// here the starter implements gs.Server so Go-Spring drives startup and
+// shutdown alongside every other managed server.
+type ServerStarter struct {
+	name     string
+	instance *Instance
+	done     chan struct{}
+	stopOnce sync.Once
+}
 
-// Name returns the effective native service name — the config file's Name,
-// the entry's name key, or "go-zero".
-func (s *Server) Name() string { return s.name }
+var _ gs.Server = (*ServerStarter)(nil)
+
+// NewServerStarter wraps a go-zero REST [Instance] for the Go-Spring lifecycle.
+func NewServerStarter(name string, instance *Instance) *ServerStarter {
+	return &ServerStarter{name: name, instance: instance, done: make(chan struct{})}
+}
 
 // Run serves once Go-Spring signals readiness. rest.Server.Start blocks until
 // the listener is closed, so it runs in a goroutine while Run parks on the done
 // channel. go-zero binds the listener inside Start and panics on a bind
 // failure; that is the native behaviour and it is left as is.
-func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
+func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
-	log.Info(ctx, log.TagAppDef, "go-zero rest server starting", log.String("addr", s.cfg.Addr))
+	log.Info(ctx, serverTag, "go-zero rest server starting",
+		log.String("name", s.instance.Name), log.String("addr", s.instance.Addr))
 	errCh := make(chan struct{})
 	go func() {
-		s.svr.Start()
+		s.instance.REST.Start()
 		close(errCh)
 	}()
 	select {
 	case <-errCh:
-		log.Debug(ctx, log.TagAppDef, "go-zero rest server stopped", nil)
 		return nil
 	case <-s.done:
 		return nil
@@ -105,9 +117,10 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 // handler runs), so Stop runs it. The native rest.Server.Stop only closes the
 // logx writer and is deliberately not called. ctx only tags the shutdown log,
 // because that phase takes no context.
-func (s *Server) Stop(ctx context.Context) error {
+func (s *ServerStarter) Stop(ctx context.Context) error {
 	s.stopOnce.Do(func() {
-		log.Info(ctx, log.TagAppDef, "go-zero rest server shutting down", log.String("addr", s.cfg.Addr))
+		log.Info(ctx, serverTag, "go-zero rest server shutting down",
+			log.String("name", s.instance.Name), log.String("addr", s.instance.Addr))
 		proc.Shutdown()
 		close(s.done)
 	})

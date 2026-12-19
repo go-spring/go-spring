@@ -15,10 +15,9 @@
  */
 
 // Command example is the go-zero/zrpc example: one configured server. The
-// Driver tunes the native RpcServerConf and contributes a gRPC unary
-// interceptor plus a native server option; the Driver registers the
-// service. The app self-asserts over real gRPC calls and exits non-zero on
-// failure.
+// Server bean contributes a gRPC unary interceptor plus a native server
+// option and registers the service. The app self-asserts over real gRPC calls
+// and exits non-zero on failure.
 package main
 
 import (
@@ -29,7 +28,9 @@ import (
 	"runtime"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -43,16 +44,33 @@ import (
 func init() {
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hi"} })
 
-	// The native config file owns RpcServerConf (name, timeout, health);
-	// Driver contributes the native gRPC options: a unary interceptor and
-	// a message-size limit.
-	gs.Provide(func(g *Greeter) StarterGoZeroZRPC.Driver { return &apiDriver{g: g} }).Name("api")
-
-	// The Driver registers the service; its constructor injects the
-	// handler bean.
+	// The native config file owns RpcServerConf (name, timeout, health); the
+	// Server bean contributes the native gRPC options — a unary interceptor
+	// and a message-size limit — and registers the service. Its constructor
+	// injects the handler bean.
+	gs.Provide(func(g *Greeter) StarterGoZeroZRPC.Server { return &apiServer{g: g} }).Name("go-zero-zrpc")
 }
 
-// Greeter is the bean the Driver injects.
+// apiServer registers this example's service on a server built by NewInstance,
+// which it hands a unary interceptor and a message-size limit. zrpc builds the
+// *grpc.Server when the server starts, so the registration is a
+// ServiceRegistrar handed to NewInstance, not code that runs here.
+type apiServer struct {
+	g *Greeter
+}
+
+func (d *apiServer) Build(_ context.Context, _ string, config StarterGoZeroZRPC.Config, _ *inbound.Runtime) (*StarterGoZeroZRPC.Instance, error) {
+	register := func(_ string, s *grpc.Server) error {
+		s.RegisterService(&greeterServiceDesc, &greetingService{greeter: d.g})
+		return nil
+	}
+	return StarterGoZeroZRPC.NewInstance(config, nil, register,
+		grpc.ChainUnaryInterceptor(instanceInterceptor("api")),
+		grpc.MaxRecvMsgSize(4<<20),
+	)
+}
+
+// Greeter is the bean the Server bean injects.
 type Greeter struct {
 	prefix string
 }
@@ -125,7 +143,7 @@ func greetHandler(srv any, ctx context.Context, dec func(any) error, interceptor
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
 		fmt.Println("SMOKE OK")
@@ -137,35 +155,35 @@ func runTest() {
 	conn := dial("127.0.0.1:8081")
 	defer func() { _ = conn.Close() }()
 
-	// The Driver installed the unary interceptor, which stamps x-instance
+	// The Server bean installed the unary interceptor, which stamps x-instance
 	// on every reply.
 	got, md := callGreet(conn, "world")
 	fmt.Printf("Response: %s (x-instance=%s)\n", got.GetValue(), md.Get("x-instance"))
 	if got.GetValue() != "Hi, world" {
-		fail("unexpected greeting: got %q", got.GetValue())
+		smoke.Fail("unexpected greeting: got %q", got.GetValue())
 	}
 	if v := md.Get("x-instance"); len(v) != 1 || v[0] != "api" {
-		fail("got x-instance %v, want api", v)
+		smoke.Fail("got x-instance %v, want api", v)
 	}
 
-	// The native health service is on because the Driver set conf.Health.
+	// The native health service is on because the config file sets Health.
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	healthResp, err := grpc_health_v1.NewHealthClient(conn).Check(ctx, &grpc_health_v1.HealthCheckRequest{})
 	if err != nil {
-		fail("health check: %v", err)
+		smoke.Fail("health check: %v", err)
 	}
 	fmt.Println("Health status:", healthResp.Status)
 	if healthResp.Status != grpc_health_v1.HealthCheckResponse_SERVING {
-		fail("unexpected health status: got %v", healthResp.Status)
+		smoke.Fail("unexpected health status: got %v", healthResp.Status)
 	}
 
 	// Business errors travel as gRPC status codes.
 	if _, err := callGreetErr(conn, ""); status.Code(err) != codes.InvalidArgument {
-		fail("empty name: got %v, want codes.InvalidArgument", err)
+		smoke.Fail("empty name: got %v, want codes.InvalidArgument", err)
 	}
 	if _, err := callGreetErr(conn, "refuse"); status.Code(err) != codes.FailedPrecondition {
-		fail("refuse: got %v, want codes.FailedPrecondition", err)
+		smoke.Fail("refuse: got %v, want codes.FailedPrecondition", err)
 	}
 	fmt.Println("business errors arrived as gRPC status codes")
 }
@@ -173,7 +191,7 @@ func runTest() {
 func dial(addr string) *grpc.ClientConn {
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		fail("dial %s: %v", addr, err)
+		smoke.Fail("dial %s: %v", addr, err)
 	}
 	return conn
 }
@@ -184,7 +202,7 @@ func callGreet(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, met
 	var md metadata.MD
 	resp := new(wrapperspb.StringValue)
 	if err := conn.Invoke(ctx, greeterMethod, wrapperspb.String(name), resp, grpc.Header(&md)); err != nil {
-		fail("call %s: %v", greeterMethod, err)
+		smoke.Fail("call %s: %v", greeterMethod, err)
 	}
 	return resp, md
 }
@@ -194,11 +212,6 @@ func callGreetErr(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, 
 	defer cancel()
 	resp := new(wrapperspb.StringValue)
 	return resp, conn.Invoke(ctx, greeterMethod, wrapperspb.String(name), resp)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 func init() {

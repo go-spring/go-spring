@@ -36,7 +36,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -47,8 +46,11 @@ import (
 	"time"
 
 	otelmetric "github.com/gogf/gf/contrib/metric/otelmetric/v2"
+	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/os/gmetric"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/prometheus"
@@ -58,8 +60,26 @@ import (
 )
 
 func init() {
-	// The single Driver mounts /hello and the otelmetric handler.
-	gs.Provide(func() StarterGoFrameHTTP.Driver { return apiDriver{} }).Name("api")
+	// One bean, one instance: the bean carries the entry's name (spring.goframe-http.obs).
+	gs.Provide(func() StarterGoFrameHTTP.Server { return apiServer{} }).Name("obs")
+}
+
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterGoFrameHTTP.Config,
+	runtime *inbound.Runtime) (*StarterGoFrameHTTP.Instance, error) {
+	s, err := StarterGoFrameHTTP.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.HTTP.Group("/", func(group *ghttp.RouterGroup) {
+		group.GET("/hello", func(r *ghttp.Request) {
+			r.Response.Write("Hello, observable!")
+		})
+		group.GET("/metrics", otelmetric.PrometheusHandler)
+	})
+	return s, nil
 }
 
 // telemetry holds the providers installed for the process lifetime so the
@@ -156,19 +176,19 @@ const metricName = "http_server_request_total"
 func main() {
 	tel, err := setupTelemetry()
 	if err != nil {
-		fail("setup telemetry: %v", err)
+		smoke.Fail("setup telemetry: %v", err)
 	}
 
-	gs.RunSmoke(func() {
-		time.Sleep(500 * time.Millisecond)
+	smoke.Main(func() {
+		smoke.WaitReady(base, 5*time.Second)
 		runTest(tel)
 	}, "curl http://127.0.0.1:18084/hello && curl http://127.0.0.1:18084/metrics")
 
 	tel.shutdown()
 
-	// RunSmoke returns after the container has shut down. The listener must be
+	// smoke.Main returns after the container has shut down. The listener must be
 	// gone by then, not just the goroutine.
-	assertPortClosed(addr)
+	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
 	fmt.Println("SMOKE OK")
 }
@@ -177,18 +197,17 @@ func main() {
 // metric and the trace span produced for the same request.
 func runTest(tel *telemetry) {
 	if !gmetric.IsEnabled() {
-		fail("gmetric is disabled: ghttp would record no request metrics")
+		smoke.Fail("gmetric is disabled: ghttp would record no request metrics")
 	}
 
 	for i := 0; i < requests; i++ {
-		status, body := get(base + "/hello")
-		assertStatus(status, http.StatusOK)
-		assertBody(body, "Hello, observable!")
+		smoke.Get(base + "/hello").
+			AssertStatus(http.StatusOK).
+			AssertBody("Hello, observable!")
 	}
 	fmt.Println("sent", requests, "requests to /hello")
 
-	status, body := get(base + "/metrics")
-	assertStatus(status, http.StatusOK)
+	body := smoke.Get(base + "/metrics").AssertStatus(http.StatusOK).Body
 	assertMetric(body, metricName, `http_route="/hello"`, requests)
 	assertContains(body, "http_server_request_duration_bucket")
 	assertContains(body, `otel_scope_name="github.com/gogf/gf/v2/net/ghttp.Server"`)
@@ -199,10 +218,10 @@ func runTest(tel *telemetry) {
 	// synchronously at request end, so it is already complete here.
 	span := tel.spans.String()
 	if !strings.Contains(span, `"Name": "/hello"`) {
-		fail("no /hello span in stdout exporter output: %q", span)
+		smoke.Fail("no /hello span in stdout exporter output: %q", span)
 	}
 	if !strings.Contains(span, `"SpanKind": 2`) {
-		fail("span is not marked as a server span: %q", span)
+		smoke.Fail("span is not marked as a server span: %q", span)
 	}
 	fmt.Println("stdout exporter emitted the /hello server span")
 }
@@ -219,61 +238,20 @@ func assertMetric(body, name, route string, want float64) {
 		}
 		got, err := strconv.ParseFloat(fields[len(fields)-1], 64)
 		if err != nil {
-			fail("parse %s value in %q: %v", name, line, err)
+			smoke.Fail("parse %s value in %q: %v", name, line, err)
 		}
 		if got != want {
-			fail("%s for %s: got %v want %v (%s)", name, route, got, want, line)
+			smoke.Fail("%s for %s: got %v want %v (%s)", name, route, got, want, line)
 		}
 		return
 	}
-	fail("metric %s for %s not found in /metrics output", name, route)
+	smoke.Fail("metric %s for %s not found in /metrics output", name, route)
 }
 
 func assertContains(body, want string) {
 	if !strings.Contains(body, want) {
-		fail("/metrics output does not contain %q", want)
+		smoke.Fail("/metrics output does not contain %q", want)
 	}
-}
-
-// get performs the request and returns status and body. It fails only on a
-// transport error: non-2xx is a case under test.
-func get(url string) (int, string) {
-	resp, err := http.Get(url) //nolint:gosec // the example dials its own server
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	body, err := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if err != nil {
-		fail("read %s: %v", url, err)
-	}
-	return resp.StatusCode, string(body)
-}
-
-func assertStatus(got, want int) {
-	if got != want {
-		fail("unexpected status: got %d want %d", got, want)
-	}
-}
-
-func assertBody(got, want string) {
-	if strings.TrimSpace(got) != want {
-		fail("unexpected body: got %q want %q", got, want)
-	}
-}
-
-// assertPortClosed fails unless dialing addr is refused.
-func assertPortClosed(addr string) {
-	conn, err := net.DialTimeout("tcp", addr, time.Second)
-	if err == nil {
-		_ = conn.Close()
-		fail("%s still accepts connections after shutdown", addr)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory to the directory where this source file

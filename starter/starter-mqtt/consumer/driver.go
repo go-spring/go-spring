@@ -25,7 +25,7 @@ import (
 
 	"github.com/eclipse/paho.golang/autopaho"
 	"github.com/eclipse/paho.golang/paho"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/messaging/connstate"
 	"go-spring.org/starter-mqtt/common"
 )
@@ -50,14 +50,14 @@ const componentName = "go-spring.org/starter-mqtt/consumer"
 // per-instance differences belong in ConnConfig and picking another
 // implementation belongs to the entry's ${driver} key.
 //
-// runtime supplies the container's facilities (see [governance.Runtime]); it is
+// runtime supplies the container's facilities (see [inbound.Runtime]); it is
 // one object rather than a parameter per capability so this interface stays
 // stable as capabilities are added.
 //
 // A custom driver composes [DefaultDriver] and calls [common.Dial], inheriting
 // the connection assembly and construction logging.
 type Driver interface {
-	CreateConsumer(ctx context.Context, name string, c common.ConnConfig, runtime *governance.Runtime) (*ConsumerConn, error)
+	CreateConsumer(ctx context.Context, name string, config common.ConnConfig, runtime *inbound.Runtime) (*ConsumerConn, error)
 }
 
 // DefaultDriver is the base driver. It owns the direction's instrumentation
@@ -72,7 +72,7 @@ type DefaultDriver struct {
 // CreateConsumer dials the inbound half and installs its callbacks: deliveries
 // route into the consumer, and every reconnect asks it to restore its
 // subscriptions.
-func (d DefaultDriver) CreateConsumer(ctx context.Context, name string, c common.ConnConfig, _ *governance.Runtime) (*ConsumerConn, error) {
+func (d DefaultDriver) CreateConsumer(ctx context.Context, name string, config common.ConnConfig, _ *inbound.Runtime) (*ConsumerConn, error) {
 	observe := d.Observe
 	if observe == nil {
 		obs, err := connstate.NewOTelObserver(componentName, common.System)
@@ -82,7 +82,7 @@ func (d DefaultDriver) CreateConsumer(ctx context.Context, name string, c common
 		observe = obs
 	}
 	cc := &ConsumerConn{}
-	cm, err := common.Dial(ctx, name, c, observe,
+	cm, err := common.Dial(ctx, name, config, observe,
 		[]func(paho.PublishReceived) (bool, error){cc.onDelivery},
 		func(*autopaho.ConnectionManager) {
 			// The restore must outlive the constructor context: reconnects

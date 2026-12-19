@@ -5,7 +5,7 @@
 A [Dubbo-go](https://dubbo.apache.org/en/overview/mannual/golang-sdk/) `GreetService`
 example generated from a **protobuf** IDL via `protoc-gen-go-triple`, then
 wired the Go-Spring way via the reusable **starter-dubbo** library: the
-provider supplies a `Driver`, `spring.dubbo.global.config-file` points at
+provider supplies a `Server` bean, `spring.dubbo.global.config-file` points at
 a native `dubbogo.yaml` (application identity, etcd registry, metrics and
 tracing are all configured there), and `gs.Run()` drives the lifecycle of the
 `gs.Server` bean created for the entry. `docker-compose.yml` brings up etcd,
@@ -57,7 +57,7 @@ starter/starter-dubbo/examples/observability-stack/
 ├── idl/greet.pb.go          # protoc-generated messages (DO NOT EDIT)
 ├── idl/greet.triple.go      # Triple-generated stubs (DO NOT EDIT)
 ├── idl/gen-code.sh          # regenerates idl/*.go from the IDL
-├── provider/handler.go      # GreetProvider + Driver (service registration; registry/metrics/tracing come from conf/dubbogo.yaml)
+├── provider/handler.go      # GreetProvider + Server bean (service registration; registry/metrics/tracing come from conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
 ├── provider/conf/app.properties  # provider config (listen address + log file; registry/metrics/tracing are code options)
 ├── consumer/main.go         # gs-wired consumer: the starter's *client.Client + one reference bean; asserts and exits
@@ -97,7 +97,7 @@ regenerates only those files without touching the refactored business code.
 | Concern         | Dubbo-go scaffold                          | Go-Spring version                                                              |
 | --------------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
 | Startup         | `srv.Serve()` blocks in `main()`           | starter registers one `gs.Server` bean per instance; `gs.Run()` drives Run/Stop |
-| Handler wiring  | `RegisterGreetServiceHandler(svr, &impl)`  | the application's `Driver` bean, which registers the service |
+| Handler wiring  | `RegisterGreetServiceHandler(svr, &impl)`  | the application's `Server` bean, which registers the service |
 | Server enable   | always on                                  | one `gs.Server` bean per `spring.dubbo.server.<name>` entry (`addr`, `protocol`)   |
 | Port            | hard-coded default                         | `${spring.dubbo.server.api.addr}` from `conf/app.properties`                |
 | Registration    | none (direct)                              | `registries:` in conf/dubbogo.yaml → etcd                                               |
@@ -143,7 +143,6 @@ spring.http.server.enabled=false
 
 # The dubbo server only starts when its address is configured.
 spring.dubbo.server.api.addr=127.0.0.1:20000
-spring.dubbo.server.api.driver=api
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.api.protocol=tri
 ```

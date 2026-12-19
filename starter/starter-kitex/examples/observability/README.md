@@ -1,6 +1,6 @@
 # starter-kitex Observability Example
 
-One Kitex call observed two ways, both installed by the `Driver` as native options: Prometheus
+One Kitex call observed two ways, both installed by the `Server` bean as native options: Prometheus
 metrics from `kitex-contrib/monitor-prometheus`, and OpenTelemetry tracing from
 `kitex-contrib/obs-opentelemetry` exported over OTLP to Jaeger. The starter and the service code
 know nothing about either backend.
@@ -9,32 +9,24 @@ know nothing about either backend.
 
 ## What it teaches
 
-**1. Observability is a `server.Option` in the `Driver`.** The starter builds a bare server;
-the Driver's `options` returns the two contrib suites, which the starter appends after the
-configured options:
+**1. Observability is a `server.Option` in the `Server` bean.** The starter builds a bare
+server; the Server bean passes the two contrib suites to `NewInstance`, which appends them
+after the configured options:
 
 ```go
-gs.Provide(func() StarterKitex.Driver { return apiDriver{} }).Name("api")
+gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
 
-// options is the native option list the server is built with.
-func (apiDriver) options(c StarterKitex.Config) ([]server.Option, error) {
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, runtime *inbound.Runtime) (*StarterKitex.Instance, error) {
 	opts := []server.Option{
 		server.WithTracer(prometheus.NewServerTracer("127.0.0.1:9090", "/metrics",
 			prometheus.WithEnableGoCollector(true))),
 	}
-	return append(opts, tracing.NewServerSuite().Options()...), nil
-}
-
-func (apiDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
-	opts, _ := apiDriver{}.options(c)
-	srv, err := StarterKitex.NewServer(c, opts...) // the configured options, then these
+	opts = append(opts, tracing.NewServerSuite().Options()...)
+	instance, err := StarterKitex.NewInstance(config, opts...) // the configured options, then these
 	if err != nil {
 		return nil, err
 	}
-	if err := echoservice.RegisterService(srv.Server(), &EchoServiceImpl{}); err != nil {
-		return nil, err
-	}
-	return srv, nil
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
 }
 ```
 
@@ -80,14 +72,13 @@ itself instead of calling the generated `NewServer`, so the config enables
 
 - `idl/echo.thrift`: the service
 - `kitex_gen/`: the generated stubs
-- `main.go`: the extension functions, the handler and the self-test
+- `main.go`: the Server bean, the handler and the self-test
 - `docker-compose.yml`: Jaeger 1.76 with its OTLP gRPC collector on 4317
 
 ## Configuration
 
 ```properties
 spring.kitex.addr=127.0.0.1:8893
-spring.kitex.driver=api
 spring.kitex.name=echo-observability
 spring.kitex.compatible-unary-middleware=true
 ```

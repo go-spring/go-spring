@@ -2,8 +2,6 @@ module go-spring.org/starter-batch/example
 
 go 1.27
 
-require go-spring.org/starter-redigo v1.3.4
-
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/bytedance/mockey v1.4.8 // indirect
@@ -38,6 +36,7 @@ require (
 	go-spring.org/cloud v0.0.0
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
+	go-spring.org/starter-redigo v1.3.4
 )
 
 replace go-spring.org/cloud => ../../../../cloud

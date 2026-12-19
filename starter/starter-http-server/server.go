@@ -22,72 +22,104 @@ import (
 	"net"
 	"net/http"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
 
-// serverTag tags this starter's own lifecycle logs, so they can be routed and
-// filtered apart from the application's events.
+// serverTag tags this starter's server logs.
 var serverTag = log.RegisterAppTag("http", "server")
 
-// Server adapts a net/http server to the Go-Spring server lifecycle. It owns a
-// standard http.Server over a ServeMux, so it can serve either plaintext HTTP
-// or, when a TLS config is set, HTTPS. A [Driver] builds it and returns it
-// ready to serve; the standard assembly is [DefaultDriver.CreateServer].
-type Server struct {
-	name    string
-	addr    string
-	mux     *http.ServeMux
-	svr     *http.Server
-	tlsConf *tls.Config
+// Server is the bean that assembles a net/http [Instance]. Every entry
+// spring.http.<name> requires exactly one Server bean, named <name>;
+// [NewInstance] is the standard assembly an application's Server bean builds
+// on.
+//
+// The name a Server receives is OPAQUE: it identifies the entry and is
+// good for logs and labels only. A server with different routes is another
+// Server bean, named after its own entry.
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
 }
 
-// NewServer wraps a ServeMux and the *http.Server that serves it in the
-// Go-Spring server lifecycle — the building block of the REPLACE shape of
-// [Driver], and what [DefaultDriver.CreateServer] uses once the standard
-// assembly is built. A driver that builds its own *http.Server or a wrapped
-// listener calls it with what it built; Run binds svr.Addr and serves svr,
-// Stop shuts it down. A nil tlsConf means plaintext HTTP.
-func NewServer(name string, mux *http.ServeMux, svr *http.Server, tlsConf *tls.Config) *Server {
-	return &Server{name: name, addr: svr.Addr, mux: mux, svr: svr, tlsConf: tlsConf}
+// Instance is what a net/http server serves with: the mux, its http.Server
+// and an optional TLS configuration. A nil TLSConfig serves plaintext HTTP.
+type Instance struct {
+	ServeMux   *http.ServeMux
+	HTTPServer *http.Server
+	TLSConfig  *tls.Config
 }
 
-// ServeMux returns the native mux, for registering handlers inside a [Driver]
-// with the usual Handle/HandleFunc.
-func (s *Server) ServeMux() *http.ServeMux { return s.mux }
+// NewInstance builds the standard [Instance]: an empty ServeMux, an
+// http.Server configured from config and TLS when enabled. It registers no
+// route and installs no middleware; a Server bean calls it and adds what the
+// application owns. Invalid TLS configuration fails construction.
+func NewInstance(config Config) (*Instance, error) {
+	var tlsConfig *tls.Config
+	if config.TLS.Enabled {
+		var err error
+		tlsConfig, err = config.TLS.BuildServer()
+		if err != nil {
+			return nil, errutil.Explain(err, "http: build TLS")
+		}
+	}
 
-// Run binds the listener immediately and starts serving after Go-Spring signals
-// readiness. When TLS is configured it serves HTTPS via tls.NewListener with
-// the prebuilt server config.
-func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
-	ln, err := net.Listen("tcp", s.addr)
+	mux := http.NewServeMux()
+	instance := &Instance{
+		ServeMux: mux,
+		HTTPServer: &http.Server{
+			Addr:              config.Addr,
+			Handler:           mux,
+			ReadTimeout:       config.ReadTimeout,
+			ReadHeaderTimeout: config.ReadTimeout,
+			WriteTimeout:      config.WriteTimeout,
+			IdleTimeout:       config.IdleTimeout,
+		},
+		TLSConfig: tlsConfig,
+	}
+	return instance, nil
+}
+
+// ServerStarter adapts a net/http [Instance] to the Go-Spring server lifecycle.
+type ServerStarter struct {
+	name     string
+	instance *Instance
+}
+
+// NewServerStarter wraps a net/http [Instance] for the Go-Spring lifecycle.
+func NewServerStarter(name string, instance *Instance) *ServerStarter {
+	return &ServerStarter{name: name, instance: instance}
+}
+
+// Run binds the listener immediately and serves after Go-Spring signals readiness.
+func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
+	addr := s.instance.HTTPServer.Addr
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		return errutil.Explain(err, "http: listen on %s", s.addr)
+		return errutil.Explain(err, "http: listen on %s", addr)
 	}
 	<-sig.TriggerAndWait()
 
 	log.Info(ctx, serverTag, "http server starting",
-		log.String("name", s.name), log.String("addr", s.addr))
-	if s.tlsConf != nil {
-		err = s.svr.Serve(tls.NewListener(ln, s.tlsConf))
+		log.String("name", s.name), log.String("addr", addr))
+
+	if tlsConfig := s.instance.TLSConfig; tlsConfig != nil {
+		err = s.instance.HTTPServer.Serve(tls.NewListener(ln, tlsConfig))
 	} else {
-		err = s.svr.Serve(ln)
+		err = s.instance.HTTPServer.Serve(ln)
 	}
 	if errutil.IsServerClosed(err) {
-		log.Debug(ctx, serverTag, "http server stopped", nil)
 		return nil
 	}
-	if err != nil {
-		log.Error(ctx, serverTag, err, "http server failed")
-	}
+	log.Error(ctx, serverTag, err, "http server failed",
+		log.String("name", s.name), log.String("addr", addr))
 	return errutil.Explain(err, "http: serve server %q", s.name)
 }
 
-// Stop gracefully shuts the HTTP server down with the given context, allowing
-// in-flight requests to complete.
-func (s *Server) Stop(ctx context.Context) error {
+// Stop gracefully shuts down the HTTP server.
+func (s *ServerStarter) Stop(ctx context.Context) error {
 	log.Info(ctx, serverTag, "http server shutting down",
-		log.String("name", s.name), log.String("addr", s.addr))
-	return s.svr.Shutdown(ctx)
+		log.String("name", s.name), log.String("addr", s.instance.HTTPServer.Addr))
+	return s.instance.HTTPServer.Shutdown(ctx)
 }

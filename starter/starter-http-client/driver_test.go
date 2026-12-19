@@ -23,13 +23,10 @@ import (
 	"testing"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/capability/source"
-	admissionplane "go-spring.org/cloud/governance/controlplane/admission"
 	loadbalanceplane "go-spring.org/cloud/governance/controlplane/loadbalance"
-	"go-spring.org/cloud/governance/dataplane/inbound/admission"
-	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
@@ -45,34 +42,21 @@ func TestDefaultDriverAssembles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fact2, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
-	if err != nil {
-		t.Fatal(err)
-	}
 	res, err := resilience.NewManager(fact)
 	if err != nil {
 		t.Fatal(err)
 	}
-	adm, err := admission.NewManager(fact2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	runtime := &governance.Runtime{
+	runtime := &outbound.Runtime{
 		Resilience:  res,
 		LoadBalance: mustLbManager(t),
-		Admission:   adm,
 		ClientFault: clientfault.NewManager(),
-		ServerFault: serverfault.NewManager(),
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 		Directory:   discovery.NewManager(nil),
 	}
 	if _, err := loadbalanceplane.NewCenter(context.Background(), runtime.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := admissionplane.NewCenter(context.Background(), runtime.Admission, source.NewPushSource(admission.Settings{})); err != nil {
-		t.Fatal(err)
-	}
-	rt, _, err := assembleTransport(nil, "x", Config{Addr: "10.0.0.1:8080"}, nil, DefaultDriver{}, runtime, nil)
+	rt, _, err := assembleTransport(nil, "x", Config{Addr: "10.0.0.1:8080"}, nil, DefaultDriver{}, runtime)
 	if err != nil {
 		t.Fatalf("assembleTransport with DefaultDriver failed: %v", err)
 	}
@@ -93,14 +77,14 @@ type recordingDriver struct {
 	// center records the runtime handed to CreateTransport, so a
 	// test can prove the container's authority reaches a custom driver as an
 	// argument (the bean, not a package-level seam).
-	runtime *governance.Runtime
+	runtime *outbound.Runtime
 }
 
-func (d *recordingDriver) CreateTransport(ctx context.Context, name string, c Config, backend discovery.Discovery, runtime *governance.Runtime, prop traffic.Propagator) (http.RoundTripper, func() error, error) {
+func (d *recordingDriver) CreateTransport(ctx context.Context, name string, config Config, backend discovery.Discovery, runtime *outbound.Runtime) (http.RoundTripper, func() error, error) {
 	d.called = true
 	d.backend = backend
 	d.runtime = runtime
-	return d.DefaultDriver.CreateTransport(ctx, name, c, backend, runtime, prop)
+	return d.DefaultDriver.CreateTransport(ctx, name, config, backend, runtime)
 }
 
 // TestCustomDriverUsed proves the Driver assembleTransport is handed is the one
@@ -111,34 +95,21 @@ func TestCustomDriverUsed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fact2, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
-	if err != nil {
-		t.Fatal(err)
-	}
 	res, err := resilience.NewManager(fact)
 	if err != nil {
 		t.Fatal(err)
 	}
-	adm, err := admission.NewManager(fact2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	runtime := &governance.Runtime{
+	runtime := &outbound.Runtime{
 		Resilience:  res,
 		LoadBalance: mustLbManager(t),
-		Admission:   adm,
 		ClientFault: clientfault.NewManager(),
-		ServerFault: serverfault.NewManager(),
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 		Directory:   discovery.NewManager(nil),
 	}
 	if _, err := loadbalanceplane.NewCenter(context.Background(), runtime.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := admissionplane.NewCenter(context.Background(), runtime.Admission, source.NewPushSource(admission.Settings{})); err != nil {
-		t.Fatal(err)
-	}
-	rt, _, err := assembleTransport(nil, "x", Config{Addr: "10.0.0.1:8080"}, nil, drv, runtime, nil)
+	rt, _, err := assembleTransport(nil, "x", Config{Addr: "10.0.0.1:8080"}, nil, drv, runtime)
 	if err != nil {
 		t.Fatalf("assembleTransport failed: %v", err)
 	}

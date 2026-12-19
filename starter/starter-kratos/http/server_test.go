@@ -20,6 +20,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"sync"
 	"testing"
 	"time"
 
@@ -27,9 +28,27 @@ import (
 	"go-spring.org/stdlib/testing/assert"
 )
 
+// TestNewInstance checks the returned instance: the configured address, a
+// native transport server that accepts a route, and the kratos.App that
+// carries the configured service name. The kratos name default belongs to
+// binding, so the test sets it.
+func TestNewInstance(t *testing.T) {
+	cfg := newTestConfig("127.0.0.1:0")
+	cfg.Name = "demo"
+	instance, err := NewInstance(cfg)
+	assert.That(t, err).Nil()
+	assert.String(t, instance.Addr).Equal("127.0.0.1:0")
+	assert.That(t, instance.HTTP).NotNil()
+	assert.That(t, instance.App).NotNil()
+	assert.String(t, instance.App.Name()).Equal("demo")
+	instance.HTTP.HandlePrefix("/hello", http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+}
+
 // firedSignal is a gs.ReadySignal that fires immediately so Run does not block
 // waiting for the container's readiness barrier.
 type firedSignal struct{}
+
+var _ gs.ReadySignal = firedSignal{}
 
 func (firedSignal) TriggerAndWait() <-chan struct{} {
 	ch := make(chan struct{})
@@ -37,51 +56,41 @@ func (firedSignal) TriggerAndWait() <-chan struct{} {
 	return ch
 }
 
-var _ gs.ReadySignal = firedSignal{}
-
-// freeAddr grabs an ephemeral port the server can bind.
+// freeAddr asks the kernel for a port that is free right now.
 func freeAddr(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	assert.That(t, err).Nil()
 	addr := ln.Addr().String()
-	_ = ln.Close()
+	assert.That(t, ln.Close()).Nil()
 	return addr
 }
 
-// TestServerHello starts a real kratos HTTP transport server on an ephemeral
-// port with a plain handler bound through the hook and checks a real HTTP
-// call reaches it.
-func TestServerHello(t *testing.T) {
+// TestServerStarterRunStop checks that Run serves a mounted route to a real
+// client and that Stop returns Run to nil.
+func TestServerStarterRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := buildServer("test", Config{Addr: addr}, func(_ string, s *Server) error {
-		s.HTTP().HandlePrefix("/hello", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_, _ = w.Write([]byte("Hello World!"))
-		}))
-		return nil
-	})
+	instance, err := NewInstance(newTestConfig(addr))
 	assert.That(t, err).Nil()
-	assert.That(t, svr.app).NotNil()
+	instance.HTTP.HandlePrefix("/hello", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("Hello World!"))
+	}))
+	server := NewServerStarter("test", instance)
 
+	ctx := context.Background()
 	done := make(chan error, 1)
-	go func() { done <- svr.Run(context.Background(), firedSignal{}) }()
-	defer func() {
-		_ = svr.Stop(context.Background())
-		select {
-		case err := <-done:
-			assert.That(t, err).Nil()
-		case <-time.After(5 * time.Second):
-			t.Fatal("server did not stop")
-		}
-	}()
+	go func() { done <- server.Run(ctx, firedSignal{}) }()
+	var stopOnce sync.Once
+	stop := func() { stopOnce.Do(func() { _ = server.Stop(context.Background()) }) }
+	defer stop()
 
 	// kratos binds the listener inside app.Run; retry until it answers.
 	var resp *http.Response
 	var body []byte
 	for range 100 {
-		resp, err = http.Get("http://" + addr + "/hello")
+		resp, err = http.Get("http://" + addr + "/hello") //nolint:gosec // the test dials its own server
 		if err == nil {
-			body, _ = io.ReadAll(resp.Body)
+			body, err = io.ReadAll(resp.Body)
 			_ = resp.Body.Close()
 			break
 		}
@@ -90,4 +99,18 @@ func TestServerHello(t *testing.T) {
 	assert.That(t, err).Nil()
 	assert.That(t, resp.StatusCode).Equal(http.StatusOK)
 	assert.String(t, string(body)).Equal("Hello World!")
+
+	select {
+	case err := <-done:
+		t.Fatalf("Run returned before Stop: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	stop()
+	select {
+	case err := <-done:
+		assert.That(t, err).Nil()
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after Stop")
+	}
 }

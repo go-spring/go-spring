@@ -55,8 +55,8 @@ import (
 // Driver 负责装配 net/http server：starter 的标准装配，再在它的 mux 上挂路由。
 type apiDriver struct{}
 
-func (apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -152,8 +152,8 @@ func (h *HelloHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // apiDriver 把 handler 挂在 net/http server 的 mux 上。
 type apiDriver struct{ h *HelloHandler }
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}

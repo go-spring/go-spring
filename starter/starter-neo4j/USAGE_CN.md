@@ -190,11 +190,11 @@ gs.Run()
   │   │  必须命名并显式指定，否则启动报歧义错）；指定的 bean 不存在则启动失败
   │   ├─ d.CreateClient(ctx, name, c, center)（auth + 连接池参数 + TLS）返回 *Client
   │   │  已完整——身份（session + 服务标签）与治理均已应用
-  │   │  [DefaultDriver.CreateClient]；center 为注入的 *governance.Runtime，
+  │   │  [DefaultDriver.CreateClient]；center 为注入的 *outbound.Runtime，
   │   │  交出 resilience/fault 权威（resilience manager 必填）
   │   ├─ [NewClient]：service = label.ServiceLabel("neo4j",
   │   │  ServiceName, URI) → center.ExecutorFor("neo4j", service)——受治理的
-  │   │  executor（fault → resilience → observe，见 [governance.Runtime.ExecutorFor]）；runtime 始终
+  │   │  executor（fault → resilience → observe，见 [outbound.Runtime.ExecutorFor]）；runtime 始终
   │   │  存在（resilience manager 必填）
   │   └─ 仅 ping=true：fail-fast HealthCheck（直达裸 driver 的 VerifyConnectivity），
   │      受 ping-timeout 约束；失败时销毁 client，启动中止
@@ -211,7 +211,7 @@ gs.Run()
 **装配扩展点**：client 装配由 `Driver`（接口，`driver.go`）负责。公司/伞包 starter 可把
 自己的 `Driver` 作为**具名容器 bean** 提供（`gs.Provide(func() StarterNeo4j.Driver{...}).Name("corp")`，
 因为是 bean，可在装配期注入从配置文件绑定的配置）；`driver` 键指向它的每个实例都经它构建。
-`CreateClient(ctx, name, c, center)` 接收注入的 `*governance.Runtime`；发现后端由 driver 自行从
+`CreateClient(ctx, name, c, center)` 接收注入的 `*outbound.Runtime`；发现后端由 driver 自行从
 `center.Directory.Get(c.Discovery)` 解析——该条目 `${discovery}` label 挂在 config 上
 （没有家族级回退），因此不传入预解析的后端。starter 无条件注册内置
 `DefaultDriver`——没有任何东西覆盖或取代它。每个实例用 `spring.neo4j.<name>.driver = <bean 名>`

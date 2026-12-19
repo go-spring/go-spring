@@ -159,7 +159,7 @@ gs.Run()
   │     仅当只有内置 DefaultDriver 时成立；应用自己的 Driver 必须命名并显式指定，
   │     否则启动报歧义错；指定的 bean 不存在则启动失败）
   │     → d.CreateClient(ctx, name, c, center)：构造器把注入的
-  │       *governance.Runtime（变量 center）交给 driver；它所需的
+  │       *outbound.Runtime（变量 center）交给 driver；它所需的
   │       *resilience.Manager / *clientfault.Manager 从治理中心读取
   │       （经 center.ResilienceClient() / center.FaultClient()）→
   │       ParseDSN → taosws.NewConnector → NewClient

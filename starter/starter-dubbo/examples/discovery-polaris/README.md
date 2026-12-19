@@ -42,7 +42,7 @@ examples/discovery-polaris/
 ├── idl/greet.pb.go          # protoc-generated messages (DO NOT EDIT)
 ├── idl/greet.triple.go      # Triple-generated stubs (DO NOT EDIT)
 ├── idl/gen-code.sh          # regenerates idl/*.go from the IDL
-├── provider/handler.go      # GreetProvider + Driver (service registration; registry comes from conf/dubbogo.yaml)
+├── provider/handler.go      # GreetProvider + Server bean (service registration; registry comes from conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(); long-lived, registers into Polaris
 ├── provider/conf/app.properties  # provider config (listen address + native config file)
 ├── provider/conf/dubbogo.yaml    # application name + Polaris registry

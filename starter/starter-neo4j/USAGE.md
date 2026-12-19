@@ -195,11 +195,11 @@ gs.Run()
   │   │  missing bean fails startup
   │   ├─ d.CreateClient(ctx, name, c, center) (auth + pool knobs + TLS) returns the *Client
   │   │  COMPLETE — identity (session + service label) and governance both applied
-  │   │  [DefaultDriver.CreateClient]; center is the injected *governance.Runtime,
+  │   │  [DefaultDriver.CreateClient]; center is the injected *outbound.Runtime,
   │   │  handing out the resilience/fault authorities (the resilience manager is required)
   │   ├─ [NewClient]: service = label.ServiceLabel("neo4j",
   │   │  ServiceName, URI) → center.ExecutorFor("neo4j", service) — the governed executor
-  │   │  (fault over resilience over observe, see [governance.Runtime.ExecutorFor]); the runtime is always
+  │   │  (fault over resilience over observe, see [outbound.Runtime.ExecutorFor]); the runtime is always
   │   │  present (the resilience manager is required)
   │   └─ ping=true only: fail-fast HealthCheck (VerifyConnectivity on the raw driver),
   │      bounded by ping-timeout; on failure the client is destroyed
@@ -218,7 +218,7 @@ already-governed client (`Destroy`) rather than leaking the executor.
 container bean** (a `gs.Provide(func() StarterNeo4j.Driver{...}).Name("corp")`, so it can inject
 config bound from the properties file at wiring time); every instance whose `driver` key names
 it is then built through it. `CreateClient(ctx, name, c, center)` receives the injected
-`*governance.Runtime`; the driver resolves the discovery backend itself from
+`*outbound.Runtime`; the driver resolves the discovery backend itself from
 `center.Directory.Get(c.Discovery)` — the entry's own `${discovery}` label rides on the config
 (there is no family-wide fallback), so no pre-resolved backend is passed. The starter registers
 the bundled `DefaultDriver` unconditionally — nothing overrides or displaces it. Each instance

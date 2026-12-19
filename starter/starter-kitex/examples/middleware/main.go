@@ -16,10 +16,10 @@
 
 // Command examples/middleware shows Kitex's native middleware on both sides of
 // a call. The starter registers no service and installs no middleware: the
-// application contributes one Driver bean that registers the service and
+// application contributes one Server bean that registers the service and
 // installs the server middleware and the TTHeader meta handler, while the
-// client supplies its own middleware. The Driver is a bean constructor, so
-// the Greeter bean it is handed is injected by Go-Spring.
+// client supplies its own middleware. The Server bean is a bean constructor,
+// so the Greeter bean it is handed is injected by Go-Spring.
 //
 // The app self-asserts real Kitex calls and exits non-zero on failure.
 package main
@@ -37,8 +37,11 @@ import (
 	"github.com/cloudwego/kitex/pkg/endpoint"
 	"github.com/cloudwego/kitex/pkg/kerrors"
 	"github.com/cloudwego/kitex/pkg/transmeta"
+	"github.com/cloudwego/kitex/server"
 	"github.com/cloudwego/kitex/transport"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/middleware/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/middleware/kitex_gen/echo/echoservice"
@@ -49,18 +52,34 @@ import (
 const bizCode int32 = 12001
 
 func init() {
-	// The Greeter is a bean, injected into the Driver constructor and
-	// into the handler that function registers. This is the point of the
-	// extension points being bean constructors rather than global functions.
-	gs.Provide(func(g *Greeter) StarterKitex.Driver { return &apiDriver{g: g} }).Name("api")
+	// The Greeter is a bean, injected into the Server constructor and
+	// into the handler it registers, so the configured word reaches the
+	// response.
+	gs.Provide(func(g *Greeter) StarterKitex.Server { return &apiServer{g: g} }).Name("kitex")
 	gs.Provide(func() *Greeter { return &Greeter{Word: "Hello"} }).Name("greeter")
+}
 
-	// The native options the starter appends after Config.ServerOptions.
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct {
+	g *Greeter
+}
 
+// Build passes the native options Kitex is configured by, then registers the
+// service on the server they built. The TTHeader handler is what carries a
+// business error code on the wire; Kitex does not install it by default.
+func (s *apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
+	instance, err := StarterKitex.NewInstance(config,
+		server.WithMiddleware(countingServerMW),
+		server.WithMetaHandler(transmeta.ServerTTHeaderHandler),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{greeter: s.g})
 }
 
 // Greeter is the injected dependency: the word it carries proves the bean
-// reached both the Driver constructor and the handler.
+// reached both the Server constructor and the handler.
 type Greeter struct {
 	Word string
 }
@@ -110,7 +129,7 @@ func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*ech
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 		fmt.Println("SMOKE OK")
 	}, "The server listens on :8889; follow the README commands in another terminal.")
@@ -131,24 +150,24 @@ func runTest() {
 		client.WithMetaHandler(transmeta.ClientTTHeaderHandler),
 	)
 	if err != nil {
-		fail("create client: %v", err)
+		smoke.Fail("create client: %v", err)
 	}
 
 	// ---- the server: one service, one server middleware ----
 	resp, err := call(ctx, cli, "Go-Spring")
 	if err != nil {
-		fail("call Echo: %v", err)
+		smoke.Fail("call Echo: %v", err)
 	}
 	if want := greeter.Greet("Go-Spring"); resp.Message != want {
-		fail("echo: got %q want %q", resp.Message, want)
+		smoke.Fail("echo: got %q want %q", resp.Message, want)
 	}
 	fmt.Println("server echoed:", resp.Message)
 
 	if got := clientMW.Load(); got == 0 {
-		fail("client middleware did not run")
+		smoke.Fail("client middleware did not run")
 	}
 	if got := serverMW.Load(); got == 0 {
-		fail("server middleware did not run")
+		smoke.Fail("server middleware did not run")
 	}
 	fmt.Printf("middlewares ran: client=%d server=%d\n", clientMW.Load(), serverMW.Load())
 
@@ -156,10 +175,10 @@ func runTest() {
 	_, err = cli.Echo(ctx, &echo.EchoRequest{Message: "fail"})
 	bizErr, ok := kerrors.FromBizStatusError(err)
 	if !ok {
-		fail("business error: got %v, want a BizStatusError", err)
+		smoke.Fail("business error: got %v, want a BizStatusError", err)
 	}
 	if bizErr.BizStatusCode() != bizCode {
-		fail("business error: got code %d want %d", bizErr.BizStatusCode(), bizCode)
+		smoke.Fail("business error: got code %d want %d", bizErr.BizStatusCode(), bizCode)
 	}
 	fmt.Println("business error code:", bizErr.BizStatusCode())
 }
@@ -175,11 +194,6 @@ func call(ctx context.Context, cli echoservice.Client, msg string) (*echo.EchoRe
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory

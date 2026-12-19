@@ -3,7 +3,7 @@
 [English](README.md) | [中文](README_CN.md)
 
 One go-zero REST server following the starter's model: a native `RestConf` file
-owns every native field, the entry owns the endpoint, and a `Driver` bean
+owns every native field, the entry owns the endpoint, and a `Server` bean
 mounts the routes. The app self-asserts with a real HTTP client and exits
 non-zero on failure.
 
@@ -24,22 +24,22 @@ Timeout: 200
 The file must be loadable on its own (go-zero requires `Name`, `Host`, `Port`);
 `spring.go-zero-rest.addr` then replaces the endpoint.
 
-**2. The Driver is an injected bean.** Its constructor takes the handler
+**2. The Server bean is an injected bean.** Its constructor takes the handler
 bean, so the routes render the injected `Greeter` rather than a package global.
-Its `CreateServer` builds the native server through the starter and mounts the
-routes on it:
+Its `Build` calls `NewInstance` and mounts the routes on the native server that
+comes back:
 
 ```go
 gs.Provide(func() *Greeter { return &Greeter{prefix: "Hi"} })
-gs.Provide(func(g *Greeter) StarterGoZeroREST.Driver { return &apiDriver{g: g} }).Name("api")
+gs.Provide(func(g *Greeter) StarterGoZeroREST.Server { return &apiServer{g: g} }).Name("go-zero-rest")
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
-	srv, err := StarterGoZeroREST.NewServer(c, nil)
+func (d *apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Config, _ *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
+	instance, err := StarterGoZeroREST.NewInstance(config, nil)
 	if err != nil {
 		return nil, err
 	}
-	routes(srv.REST(), d.g)
-	return srv, nil
+	routes(instance.REST, d.g)
+	return instance, nil
 }
 ```
 
@@ -68,7 +68,6 @@ go-zero's process-wide shutdown phase.
 
 ```properties
 spring.go-zero-rest.addr=127.0.0.1:8888
-spring.go-zero-rest.driver=api
 spring.go-zero-rest.config-file=conf/api.yaml
 ```
 

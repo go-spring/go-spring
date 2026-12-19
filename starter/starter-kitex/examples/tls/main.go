@@ -15,7 +15,7 @@
  */
 
 // Command examples/tls serves a standard thrift Kitex service over TLS. The
-// TLS side lives entirely in the Driver: it wraps a listener with
+// TLS side lives entirely in the Server bean: it wraps a listener with
 // tls.NewListener and switches to the gonet transport, and the client supplies
 // a TLS-dialing remote.Dialer with the same transport. No starter key and no
 // new dependency is involved; the certificates are generated at startup.
@@ -39,7 +39,10 @@ import (
 	"github.com/cloudwego/kitex/client"
 	"github.com/cloudwego/kitex/pkg/remote"
 	"github.com/cloudwego/kitex/pkg/remote/trans/gonet"
+	"github.com/cloudwego/kitex/server"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/tls/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/tls/kitex_gen/echo/echoservice"
@@ -50,7 +53,36 @@ import (
 const addr = "127.0.0.1:8891"
 
 func init() {
-	gs.Provide(func() StarterKitex.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct{}
+
+// Build owns the TLS listener: it loads the server pair, listens on the
+// configured address, wraps the listener with tls.NewListener and switches to
+// the gonet transport, which accepts from a tls.Listener directly. Then it
+// registers the service.
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
+	cert, err := tls.LoadX509KeyPair(filepath.Join(certDir, "server.crt"), filepath.Join(certDir, "server.key"))
+	if err != nil {
+		return nil, fmt.Errorf("load server certificate: %w", err)
+	}
+	ln, err := net.Listen("tcp", config.Addr)
+	if err != nil {
+		return nil, fmt.Errorf("listen on %s: %w", config.Addr, err)
+	}
+	instance, err := StarterKitex.NewInstance(config,
+		server.WithTransServerFactory(gonet.NewTransServerFactory()),
+		server.WithTransHandlerFactory(gonet.NewSvrTransHandlerFactory()),
+		server.WithListener(tls.NewListener(ln, &tls.Config{
+			Certificates: []tls.Certificate{cert},
+		})),
+	)
+	if err != nil {
+		return nil, err
+	}
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
 }
 
 // EchoServiceImpl implements the thrift-generated EchoService.
@@ -86,9 +118,9 @@ func (c *tlsConn) Writer() *bufiox.DefaultWriter { return c.w }
 
 func main() {
 	if err := writeCerts(); err != nil {
-		fail("write certificates: %v", err)
+		smoke.Fail("write certificates: %v", err)
 	}
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 		fmt.Println("SMOKE OK")
 	}, "The TLS server listens on "+addr+"; follow the README commands in another terminal.")
@@ -102,11 +134,11 @@ func runTest() {
 	// against "localhost", which is one of its SANs.
 	caPEM, err := os.ReadFile(filepath.Join(certDir, "ca.crt"))
 	if err != nil {
-		fail("read CA: %v", err)
+		smoke.Fail("read CA: %v", err)
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(caPEM) {
-		fail("append CA: no certificate parsed")
+		smoke.Fail("append CA: no certificate parsed")
 	}
 	cli, err := echoservice.NewClient("echo-tls",
 		client.WithHostPorts(addr),
@@ -125,7 +157,7 @@ func runTest() {
 		}),
 	)
 	if err != nil {
-		fail("create TLS client: %v", err)
+		smoke.Fail("create TLS client: %v", err)
 	}
 
 	// The server serves once the container is ready.
@@ -135,12 +167,12 @@ func runTest() {
 		if rsp, err = cli.Echo(ctx, &echo.EchoRequest{Message: "Go-Spring"}); err == nil {
 			break
 		} else if time.Now().After(deadline) {
-			fail("TLS call: %v", err)
+			smoke.Fail("TLS call: %v", err)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	if want := "Hello, Go-Spring"; rsp.Message != want {
-		fail("TLS echo: got %q want %q", rsp.Message, want)
+		smoke.Fail("TLS echo: got %q want %q", rsp.Message, want)
 	}
 	fmt.Println("TLS echo succeeded:", rsp.Message)
 
@@ -153,18 +185,13 @@ func runTest() {
 		client.WithRPCTimeout(time.Second),
 	)
 	if err != nil {
-		fail("create plaintext client: %v", err)
+		smoke.Fail("create plaintext client: %v", err)
 	}
 	_, plainErr := plain.Echo(ctx, &echo.EchoRequest{Message: "plaintext"})
 	if plainErr == nil {
-		fail("plaintext client succeeded; the server is supposed to require TLS")
+		smoke.Fail("plaintext client succeeded; the server is supposed to require TLS")
 	}
 	fmt.Println("plaintext client rejected:", plainErr)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory where

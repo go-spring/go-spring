@@ -32,14 +32,28 @@ import (
 	"runtime"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterTRPC "go-spring.org/starter-trpc"
 	streampb "go-spring.org/starter-trpc/example-stream/idl"
 	trpc "trpc.group/trpc-go/trpc-go"
 )
 
 func init() {
-	gs.Provide(func() StarterTRPC.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterTRPC.Server { return apiServer{} }).Name("trpc")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
+	s, err := StarterTRPC.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	streampb.RegisterNumbersService(s, &NumbersServiceImpl{})
+	return s, nil
 }
 
 // NumbersServiceImpl implements the Numbers service defined in stream.proto.
@@ -92,7 +106,7 @@ func (s *NumbersServiceImpl) Talk(stream streampb.Numbers_TalkServer) error {
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -108,7 +122,7 @@ func openCount(ctx context.Context, proxy streampb.NumbersClientProxy, n int32) 
 			return stream
 		}
 		if time.Since(start) > 5*time.Second {
-			fail("open Count stream: %v", err)
+			smoke.Fail("open Count stream: %v", err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -132,33 +146,33 @@ func runTest() {
 			break
 		}
 		if err != nil {
-			fail("Count recv: %v", err)
+			smoke.Fail("Count recv: %v", err)
 		}
 		got = append(got, n.Value)
 	}
 	fmt.Println("server streaming, Count(5) delivered:", got)
 	if fmt.Sprint(got) != "[1 2 3 4 5]" {
-		fail("Count: got %v, want 1..5", got)
+		smoke.Fail("Count: got %v, want 1..5", got)
 	}
 
 	// Client streaming: Send as long as there is data, then CloseAndRecv for
 	// the single answer.
 	sum, err := proxy.Sum(ctx)
 	if err != nil {
-		fail("open Sum stream: %v", err)
+		smoke.Fail("open Sum stream: %v", err)
 	}
 	for i := int32(1); i <= 10; i++ {
 		if err := sum.Send(&streampb.Number{Value: i}); err != nil {
-			fail("Sum send: %v", err)
+			smoke.Fail("Sum send: %v", err)
 		}
 	}
 	rsp, err := sum.CloseAndRecv()
 	if err != nil {
-		fail("Sum CloseAndRecv: %v", err)
+		smoke.Fail("Sum CloseAndRecv: %v", err)
 	}
 	fmt.Printf("client streaming, Sum(1..10) = %d over %d messages\n", rsp.Sum, rsp.Count)
 	if rsp.Sum != 55 || rsp.Count != 10 {
-		fail("Sum: got %d over %d, want 55 over 10", rsp.Sum, rsp.Count)
+		smoke.Fail("Sum: got %d over %d, want 55 over 10", rsp.Sum, rsp.Count)
 	}
 
 	// Bidirectional streaming: one stream carries both directions. The lines
@@ -166,15 +180,15 @@ func runTest() {
 	// server echoes each as it arrives.
 	talk, err := proxy.Talk(ctx)
 	if err != nil {
-		fail("open Talk stream: %v", err)
+		smoke.Fail("open Talk stream: %v", err)
 	}
 	for _, text := range []string{"one", "two", "three"} {
 		if err := talk.Send(&streampb.Line{Text: text, Speaker: "client"}); err != nil {
-			fail("Talk send: %v", err)
+			smoke.Fail("Talk send: %v", err)
 		}
 	}
 	if err := talk.CloseSend(); err != nil {
-		fail("Talk CloseSend: %v", err)
+		smoke.Fail("Talk CloseSend: %v", err)
 	}
 	var echoed []string
 	for {
@@ -183,16 +197,16 @@ func runTest() {
 			break
 		}
 		if err != nil {
-			fail("Talk recv: %v", err)
+			smoke.Fail("Talk recv: %v", err)
 		}
 		if line.Speaker != "server" {
-			fail("Talk: line %q came back with speaker %q", line.Text, line.Speaker)
+			smoke.Fail("Talk: line %q came back with speaker %q", line.Text, line.Speaker)
 		}
 		echoed = append(echoed, line.Text)
 	}
 	fmt.Println("bidirectional streaming, Talk echoed:", echoed)
 	if fmt.Sprint(echoed) != "[one two three]" {
-		fail("Talk: got %v", echoed)
+		smoke.Fail("Talk: got %v", echoed)
 	}
 
 	// The stream filters wrapped every stream on both sides: the server
@@ -200,7 +214,7 @@ func runTest() {
 	// reverse.
 	check := func(name string, got, want int64) {
 		if got != want {
-			fail("%s counted %d messages, want %d", name, got, want)
+			smoke.Fail("%s counted %d messages, want %d", name, got, want)
 		}
 		fmt.Printf("%s counted %d messages\n", name, got)
 	}
@@ -208,11 +222,6 @@ func runTest() {
 	check("server stream filter, sent", streamStats.serverSent.Load(), 9)
 	check("client stream filter, received", streamStats.clientRecv.Load(), 9)
 	check("client stream filter, sent", streamStats.clientSent.Load(), 14)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory

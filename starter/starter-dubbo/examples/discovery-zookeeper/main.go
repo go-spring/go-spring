@@ -39,7 +39,10 @@ import (
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
+	"dubbo.apache.org/dubbo-go/v3/server"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/discovery-zookeeper/idl/proto"
 )
@@ -52,7 +55,7 @@ const (
 )
 
 // smokeClient is the starter's *client.Client, captured when the container
-// wires the bean below. RunSmoke starts the check before wiring completes, so
+// wires the bean below. smoke.Main starts the check before wiring completes, so
 // dialClient waits for it. Exporting the bean as a Rooter is what makes an
 // otherwise uninjected bean get built at all.
 var smokeClient *client.Client
@@ -63,7 +66,7 @@ func dialClient() *client.Client {
 	start := time.Now()
 	for smokeClient == nil {
 		if time.Since(start) > 30*time.Second {
-			fail("starter client bean was never constructed")
+			smoke.Fail("starter client bean was never constructed")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -71,14 +74,36 @@ func dialClient() *client.Client {
 }
 
 func init() {
-	// The starter registers no service: the Driver (driver.go) registers the
-	// example's, dispatching on the server entry's name.
-	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Driver { return &apiDriver{asm: asm} }).Name("api")
+	// The starter registers no service: the Server bean named after the entry
+	// registers the example's.
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("naming")
 
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli
 		return &clientRef{}
 	}).As[gs.Rooter]()
+}
+
+// apiServer registers this example's services on a server built by
+// Assembly.NewServer.
+type apiServer struct {
+	asm *StarterDubbo.Assembly
+}
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.ServerConfig, _ *inbound.Runtime) (*StarterDubbo.Instance, error) {
+	instance, err := s.asm.NewServer(name, config)
+	if err != nil {
+		return nil, err
+	}
+	n := instance.Native
+	// The instance name is opaque to a Server bean — it may label with it, never
+	// branch on it — and here it goes into every reply, so the caller can
+	// tell which registered server answered.
+	if err := greet.RegisterGreetServiceHandler(n,
+		&GreetProvider{instance: name}, server.WithGroup(group)); err != nil {
+		return nil, err
+	}
+	return instance, nil
 }
 
 // GreetProvider implements the GreetServiceHandler generated from greet.proto.
@@ -94,7 +119,7 @@ func (p *GreetProvider) Greet(_ context.Context, req *greet.GreetRequest) (*gree
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -105,12 +130,12 @@ func main() {
 // the provider registered under.
 func runTest() {
 	ctx := context.Background()
-	// Wiring constructs the client bean; RunSmoke starts this check just before
+	// Wiring constructs the client bean; smoke.Main starts this check just before
 	// that, so wait for it to appear. The client is built on the instance, so
 	// the file's registry and consumer defaults apply.
 	svc, err := greet.NewGreetService(dialClient(), client.WithGroup(group))
 	if err != nil {
-		fail("resolve greet.GreetService from ZooKeeper: %v", err)
+		smoke.Fail("resolve greet.GreetService from ZooKeeper: %v", err)
 	}
 
 	// The provider registers once the container is ready; retry until it
@@ -123,23 +148,18 @@ func runTest() {
 			break
 		}
 		if time.Since(start) > 30*time.Second {
-			fail("call through ZooKeeper discovery: %v", err)
+			smoke.Fail("call through ZooKeeper discovery: %v", err)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
 	if want := "Hello from naming over ZooKeeper, Go-Spring!"; rsp.Greeting != want {
-		fail("discovered greeting: got %q want %q", rsp.Greeting, want)
+		smoke.Fail("discovered greeting: got %q want %q", rsp.Greeting, want)
 	}
 	fmt.Println("discovered call:", rsp.Greeting)
 
 	// The marker check.sh greps: a green exit alone would also cover a process
 	// that shut down before the assertions ran.
 	fmt.Println("SMOKE OK")
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory where

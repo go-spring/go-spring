@@ -3,7 +3,7 @@
 [English](README.md) | [中文](README_CN.md)
 
 一个跑在双向 TLS 上的 Echo server。证书在启动时生成（`certs.go`），所以不提交任何密钥，也不会过期。
-TLS 就是普通的 starter 配置——实例的 `spring.echo.tls.tls` 块——`Driver` 里一行 TLS 代码都没有。
+TLS 就是普通的 starter 配置——实例的 `spring.echo.tls.tls` 块——`Server` 里一行 TLS 代码都没有。
 
 ## 验证
 
@@ -13,7 +13,7 @@ TLS 就是普通的 starter 配置——实例的 `spring.echo.tls.tls` 块—�
 
 ## 功能
 
-- **TLS 即配置**：`tls.enabled`、`tls.cert-file`、`tls.key-file` 把实例变成 HTTPS server；`Driver`
+- **TLS 即配置**：`tls.enabled`、`tls.cert-file`、`tls.key-file` 把实例变成 HTTPS server；`Server`
   只挂路由
 - **双向 TLS**：`tls.ca-file` 让 server 要求并校验客户端证书
 - **不带客户端证书**：握手被拒（`certificate required`），不会有任何响应
@@ -27,10 +27,7 @@ TLS 就是普通的 starter 配置——实例的 `spring.echo.tls.tls` 块—�
 `conf/app.properties`：
 
 ```properties
-spring.http.server.enabled=false
-
 spring.echo.tls.addr=127.0.0.1:18444
-spring.echo.tls.driver=api
 spring.echo.tls.tls.enabled=true
 spring.echo.tls.tls.cert-file=certs/server.crt
 spring.echo.tls.tls.key-file=certs/server.key
@@ -64,6 +61,6 @@ curl --cacert certs/ca.crt https://127.0.0.1:18444/ping
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `gs.RunSmoke` 自断言上面每个功能，
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言上面每个功能，
 最后打印 `SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 18444 端口不再接受连接。
 退出码 0 表示通过。不需要任何外部服务。

@@ -21,7 +21,7 @@ import (
 	"net"
 
 	"go-spring.org/cloud/actuator/health"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	balancer "go-spring.org/cloud/loadbalance"
 	"go-spring.org/log"
@@ -96,7 +96,7 @@ func init() {
 // runtime is the bundle the container injects — the family's sole injection
 // point. The resilience executor is read from it; its loadbalance authority
 // additionally binds the dial-time pick chain this constructor builds.
-func newClient(ctx *gs.ContextProvider, c Config, runtime *governance.Runtime) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, c Config, runtime *outbound.Runtime) (*Client, error) {
 	log.Debug(ctx.Context, log.TagAppDef, "creating mongodb client", func() []log.Field {
 		return []log.Field{
 			log.String("uri", c.URI),

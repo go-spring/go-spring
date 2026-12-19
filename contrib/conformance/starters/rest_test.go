@@ -29,33 +29,34 @@ import (
 	"testing"
 
 	"github.com/zeromicro/go-zero/rest"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
-// restRoute is what the test Drivers mount: a method, a path and a handler.
+// restRoute is what the test Server beans mount: a method, a path and a handler.
 type restRoute struct {
 	method  string
 	path    string
 	handler http.HandlerFunc
 }
 
-// restDriver is an application Driver for the go-zero/rest side: it builds
-// the server through StarterGoZeroREST.NewServer and mounts one route on the
-// native rest.Server, recording that it ran.
-type restDriver struct {
+// restServer is an application Server bean for the go-zero/rest side: it
+// builds the server through StarterGoZeroREST.NewInstance and mounts one route
+// on the native rest.Server, recording that it ran.
+type restServer struct {
 	route restRoute
 	ran   atomic.Bool
 }
 
-func (d *restDriver) CreateServer(_ context.Context, name string, c StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
+func (d *restServer) Build(_ context.Context, name string, config StarterGoZeroREST.Config, _ *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
 	d.ran.Store(true)
-	srv, err := StarterGoZeroREST.NewServer(c, nil)
+	instance, err := StarterGoZeroREST.NewInstance(config, nil)
 	if err != nil {
 		return nil, err
 	}
-	srv.REST().AddRoute(rest.Route{Method: d.route.method, Path: d.route.path, Handler: d.route.handler})
-	return srv, nil
+	instance.REST.AddRoute(rest.Route{Method: d.route.method, Path: d.route.path, Handler: d.route.handler})
+	return instance, nil
 }
 
 // TestGoZeroRestNativeConfigOwnsEndpoint pins the rest starter's two contract
@@ -76,7 +77,7 @@ func TestGoZeroRestNativeConfigOwnsEndpoint(t *testing.T) {
 		t.Fatalf("write config: %v", err)
 	}
 
-	d := &restDriver{route: restRoute{method: http.MethodPost, path: "/echo", handler: func(w http.ResponseWriter, r *http.Request) {
+	d := &restServer{route: restRoute{method: http.MethodPost, path: "/echo", handler: func(w http.ResponseWriter, r *http.Request) {
 		n, _ := io.Copy(io.Discard, r.Body)
 		_, _ = fmt.Fprintf(w, "%d", n)
 	}}}
@@ -84,8 +85,7 @@ func TestGoZeroRestNativeConfigOwnsEndpoint(t *testing.T) {
 	gs.Configure(func(app gs.App) {
 		app.Property("spring.go-zero-rest.addr", entryAddr)
 		app.Property("spring.go-zero-rest.config-file", cfg)
-		app.Property("spring.go-zero-rest.driver", "api")
-		app.Provide(func() StarterGoZeroREST.Driver { return d }).Name("api")
+		app.Provide(func() StarterGoZeroREST.Server { return d }).Name("go-zero-rest")
 	}).RunTest(t, func(*serverSet) {
 		waitHTTP(t, http.MethodPost, "http://"+entryAddr+"/echo")
 
@@ -104,30 +104,24 @@ func TestGoZeroRestNativeConfigOwnsEndpoint(t *testing.T) {
 
 		// The file's endpoint is replaced by addr, never served.
 		assertNotListening(t, fileAddr)
+		if !d.ran.Load() {
+			t.Fatal("the Server bean's Build did not run")
+		}
 	})
 }
 
-// TestGoZeroRestDriverSelection pins the explicit driver key: with two Driver
-// beans, only the one named by spring.go-zero-rest.driver is built through.
-func TestGoZeroRestDriverSelection(t *testing.T) {
-	addr := freeAddr(t)
-	one := &restDriver{route: restRoute{method: http.MethodGet, path: "/which", handler: func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, "one")
-	}}}
-	two := &restDriver{}
-
-	gs.Configure(func(app gs.App) {
-		app.Property("spring.go-zero-rest.addr", addr)
-		app.Property("spring.go-zero-rest.driver", "one")
-		app.Provide(func() StarterGoZeroREST.Driver { return one }).Name("one")
-		app.Provide(func() StarterGoZeroREST.Driver { return two }).Name("two")
-	}).RunTest(t, func(*serverSet) {
-		waitHTTP(t, http.MethodGet, "http://"+addr+"/which")
-		if !one.ran.Load() {
-			t.Fatal("the selected Driver (one) did not run")
-		}
-		if two.ran.Load() {
-			t.Fatal("the unselected Driver (two) ran")
-		}
-	})
+// TestGoZeroRestServerBeanMustCarryTheFamilyName pins the single-instance
+// naming rule: a Server bean under any other name serves nothing, and the
+// configured family fails validation naming the bean it looked for.
+func TestGoZeroRestServerBeanMustCarryTheFamilyName(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.go-zero-rest.addr", "127.0.0.1:0")
+		app.Provide(func() StarterGoZeroREST.Server { return &restServer{} }).Name("api")
+	}).Validate()
+	if err == nil {
+		t.Fatal("Validate() = nil, want an error for the missing Server bean named go-zero-rest")
+	}
+	if !strings.Contains(err.Error(), "go-zero-rest") {
+		t.Fatalf("Validate() = %v, want it to name the missing Server bean", err)
+	}
 }

@@ -32,7 +32,9 @@ import (
 	"runtime"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterTRPC "go-spring.org/starter-trpc"
 	greet "go-spring.org/starter-trpc/example-validation/idl"
 	_ "trpc.group/trpc-go/trpc-filter/validation"
@@ -41,7 +43,19 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterTRPC.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterTRPC.Server { return apiServer{} }).Name("trpc")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
+	s, err := StarterTRPC.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	greet.RegisterGreetServiceService(s, &GreetServiceImpl{})
+	return s, nil
 }
 
 // GreetServiceImpl implements the GreetService defined in greet.proto. It
@@ -55,7 +69,7 @@ func (s *GreetServiceImpl) Greet(ctx context.Context, req *greet.GreetRequest) (
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -72,7 +86,7 @@ func runTest() {
 			break
 		}
 		if time.Since(start) > 5*time.Second {
-			fail("call with a valid request: %v", err)
+			smoke.Fail("call with a valid request: %v", err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -82,27 +96,22 @@ func runTest() {
 	// errs.RetServerValidateFail before the handler is called.
 	_, err = proxy.Greet(ctx, &greet.GreetRequest{Name: "", Age: 10})
 	if errs.Code(err) != errs.RetServerValidateFail {
-		fail("empty name: got %v, want code %d from the validation filter", err, errs.RetServerValidateFail)
+		smoke.Fail("empty name: got %v, want code %d from the validation filter", err, errs.RetServerValidateFail)
 	}
 	fmt.Println("empty name rejected:", err)
 
 	// age violates lte: 150.
 	_, err = proxy.Greet(ctx, &greet.GreetRequest{Name: "too-old", Age: 200})
 	if errs.Code(err) != errs.RetServerValidateFail {
-		fail("age 200: got %v, want code %d from the validation filter", err, errs.RetServerValidateFail)
+		smoke.Fail("age 200: got %v, want code %d from the validation filter", err, errs.RetServerValidateFail)
 	}
 	fmt.Println("age 200 rejected:", err)
 
 	// Both boundaries are inclusive and still accepted.
 	if rsp, err = proxy.Greet(ctx, &greet.GreetRequest{Name: "edge", Age: 150}); err != nil {
-		fail("call at the boundary: %v", err)
+		smoke.Fail("call at the boundary: %v", err)
 	}
 	fmt.Println("boundary request accepted:", rsp.Greeting)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory where

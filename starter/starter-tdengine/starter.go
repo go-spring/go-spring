@@ -22,7 +22,7 @@ import (
 
 	taosws "github.com/taosdata/driver-go/v3/taosWS"
 	"go-spring.org/cloud/actuator/health"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -43,7 +43,7 @@ func init() {
 	// never nil. Which Driver an instance uses is the config's call: an application
 	// that contributes its own names it in the entry's ${driver} key; nothing is
 	// displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Name("tdengine.driver")
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
 
 	// Register one TDengine client per entry under "${spring.tdengine}". The
 	// prefix names the implementation, so no `backend` discriminator is needed:
@@ -97,7 +97,7 @@ func init() {
 // injection point; the ctor hands it to the driver, which passes it to
 // [NewClient]. The resilience manager is required — the container supplies it
 // via the runtime — so a center without one fails at construction.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
 	addr := dsnAddr(c.DSN)
 
 	log.Debug(ctx.Context, log.TagAppDef, "creating tdengine client", func() []log.Field {

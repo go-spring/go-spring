@@ -5,7 +5,7 @@
 一个由 **protobuf** IDL 通过 `protoc-gen-go-triple` 生成的
 [Dubbo-go](https://dubbo.apache.org/zh-cn/overview/mannual/golang-sdk/)
 `GreetService` 示例,并通过可复用的 **starter-dubbo** 库以 Go-Spring 的方式装配:
-provider 提供 `Driver`,`spring.dubbo.global.config-file` 指向原生
+provider 提供 `Server` bean,`spring.dubbo.global.config-file` 指向原生
 `dubbogo.yaml`(应用身份、etcd 注册中心、metrics 与 tracing 都在文件里配置),
 `gs.Run()` 驱动条目对应的 `gs.Server` bean 的生命周期。`docker-compose.yml`
 拉起 etcd、Prometheus、Jaeger、Loki 与 Promtail,指标和 span 落到真实后端,
@@ -52,7 +52,7 @@ starter/starter-dubbo/examples/observability-stack/
 ├── idl/greet.pb.go          # protoc 生成的消息(请勿手改)
 ├── idl/greet.triple.go      # Triple 生成的桩代码(请勿手改)
 ├── idl/gen-code.sh          # 从 IDL 重新生成 idl/*.go
-├── provider/handler.go      # GreetProvider + Driver(服务注册;registry/metrics/tracing 来自 conf/dubbogo.yaml)
+├── provider/handler.go      # GreetProvider + Server bean(服务注册;registry/metrics/tracing 来自 conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(),长驻并注册到 etcd
 ├── provider/conf/app.properties  # provider 配置(server 角色 + 注册中心 + 可观测,metrics :9090)
 ├── consumer/main.go         # gs 装配的消费方:starter 的 *client.Client + 一个 reference bean;断言后退出
@@ -91,7 +91,7 @@ provider 与 consumer 共享。重新执行 `./idl/gen-code.sh` 只会再生成�
 | 关注点   | Dubbo-go 脚手架                            | Go-Spring 版本                                                            |
 | -------- | ------------------------------------------ | ------------------------------------------------------------------------- |
 | 启动     | `main()` 中 `srv.Serve()` 阻塞             | starter 为每个实例注册一个 `gs.Server` bean,由 `gs.Run()` 驱动 Run/Stop |
-| handler  | `RegisterGreetServiceHandler(svr, &impl)`  | 应用自己的 `Driver` bean,由它注册服务 |
+| handler  | `RegisterGreetServiceHandler(svr, &impl)`  | 应用自己的 `Server` bean,由它注册服务 |
 | 是否启用 | 总是开启                                   | 每个 `spring.dubbo.server.<name>` 条目一个 `gs.Server` bean(`addr`、`protocol`) |
 | 端口     | 写死的默认值                               | 取自 `conf/app.properties` 的 `${spring.dubbo.server.api.addr}` |
 | 服务注册 | 无(直连)                                | `conf/dubbogo.yaml` 的 `registries:` → 注册进 etcd |
@@ -131,7 +131,6 @@ spring.http.server.enabled=false
 
 # 地址与协议都必须显式配置,server 才会启动。
 spring.dubbo.server.api.addr=127.0.0.1:20000
-spring.dubbo.server.api.driver=api
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.api.protocol=tri
 ```

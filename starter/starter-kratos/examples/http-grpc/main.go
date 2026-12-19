@@ -21,9 +21,7 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -31,7 +29,10 @@ import (
 	"sync/atomic"
 	"time"
 
+	khttp "github.com/go-kratos/kratos/v2/transport/http"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 	"google.golang.org/grpc"
@@ -45,12 +46,54 @@ const (
 )
 
 func init() {
-	// One shared business bean injected into both HTTP and gRPC servers.
+	// One shared business bean injected into both servers.
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hello"} })
 
-	gs.Provide(func(g *Greeter) StarterKratosHTTP.Driver { return &httpDriver{g} }).Name("http")
+	// One Server bean per family, each named after its own entry: both entries
+	// are "api" under different key families, and the bean types tell them apart.
+	gs.Provide(func(g *Greeter) StarterKratosHTTP.Server { return &httpServer{g} }).Name("api")
 
-	gs.Provide(func(g *Greeter) StarterKratosGRPC.Driver { return &grpcDriver{g} }).Name("grpc")
+	gs.Provide(func(g *Greeter) StarterKratosGRPC.Server { return &grpcServer{g} }).Name("api")
+}
+
+// httpServer mounts this example's HTTP routes on a server built by NewInstance.
+type httpServer struct {
+	g *Greeter
+}
+
+func (d *httpServer) Build(ctx context.Context, _ string, config StarterKratosHTTP.Config, _ *inbound.Runtime) (*StarterKratosHTTP.Instance, error) {
+	s, err := StarterKratosHTTP.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	r := s.HTTP.Route("/")
+	r.GET("/greet", func(ctx khttp.Context) error {
+		return ctx.JSON(http.StatusOK, map[string]any{
+			"message": d.g.Greet(ctx.Query().Get("name")),
+			"count":   d.g.Count(),
+		})
+	})
+	r.GET("/stats", func(ctx khttp.Context) error {
+		return ctx.JSON(http.StatusOK, map[string]any{
+			"count": d.g.Count(),
+		})
+	})
+	return s, nil
+}
+
+// grpcServer registers this example's gRPC service on a server built by
+// NewInstance, on the same shared Greeter.
+type grpcServer struct {
+	g *Greeter
+}
+
+func (d *grpcServer) Build(ctx context.Context, _ string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
+	s, err := StarterKratosGRPC.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.GRPC.RegisterService(&greeterServiceDesc, &greetingService{greeter: d.g})
+	return s, nil
 }
 
 // Greeter is the shared singleton bean served by both HTTP and gRPC.
@@ -105,24 +148,26 @@ var greeterServiceDesc = grpc.ServiceDesc{
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 		fmt.Println("SMOKE OK")
 	}, "curl 'http://127.0.0.1:18201/greet?name=world' && grpcurl -plaintext -d '{\"value\":\"world\"}' 127.0.0.1:18101 basic.Greeter/Greet")
 }
 
 func runTest() {
+	smoke.WaitReady("http://"+httpAddr, 8*time.Second)
+
 	// 1. Call HTTP endpoint.
 	httpBody := getJSON("/greet?name=http")
 	fmt.Println("HTTP /greet:", httpBody)
 	if httpBody["message"] != "Hello, http" {
-		fail("unexpected HTTP greeting: got %q", httpBody["message"])
+		smoke.Fail("unexpected HTTP greeting: got %q", httpBody["message"])
 	}
 
 	// 2. Call gRPC endpoint.
 	conn, err := grpc.NewClient(grpcAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		fail("dial %s: %v", grpcAddr, err)
+		smoke.Fail("dial %s: %v", grpcAddr, err)
 	}
 	defer conn.Close()
 
@@ -137,47 +182,27 @@ func runTest() {
 		time.Sleep(50 * time.Millisecond)
 	}
 	if err != nil {
-		fail("call %s: %v", method, err)
+		smoke.Fail("call %s: %v", method, err)
 	}
 	fmt.Println("gRPC Greet:", resp.GetValue())
 	if resp.GetValue() != "Hello, grpc" {
-		fail("unexpected gRPC greeting: got %q", resp.GetValue())
+		smoke.Fail("unexpected gRPC greeting: got %q", resp.GetValue())
 	}
 
 	// 3. Verify both protocols hit the same Greeter singleton (count == 2).
 	statsBody := getJSON("/stats")
 	fmt.Println("HTTP /stats:", statsBody)
 	if statsBody["count"] != float64(2) {
-		fail("expected shared count 2, got %v", statsBody["count"])
+		smoke.Fail("expected shared count 2, got %v", statsBody["count"])
 	}
 }
 
+// getJSON fetches httpAddr+path and decodes its JSON body; a wrong status or
+// a body that is not JSON ends the process.
 func getJSON(path string) map[string]any {
-	for start := time.Now(); ; {
-		req, _ := http.NewRequestWithContext(context.Background(), http.MethodGet, "http://"+httpAddr+path, nil)
-		resp, err := http.DefaultClient.Do(req)
-		if err == nil {
-			b, _ := io.ReadAll(resp.Body)
-			_ = resp.Body.Close()
-			if resp.StatusCode != http.StatusOK {
-				fail("GET %s: status %d (%s)", path, resp.StatusCode, b)
-			}
-			var v map[string]any
-			if err := json.Unmarshal(b, &v); err != nil {
-				fail("GET %s: invalid JSON %q: %v", path, b, err)
-			}
-			return v
-		}
-		if time.Since(start) > 8*time.Second {
-			fail("GET %s: %v", path, err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
+	var v map[string]any
+	smoke.Get("http://" + httpAddr + path).AssertStatus(http.StatusOK).JSON(&v)
+	return v
 }
 
 func init() {

@@ -119,7 +119,7 @@ gs.Run()
 
 **是 gs.Server,不是 Runner**:bean 导出为 `gs.Server`(starter.go:37),按类型收进
 `[]Server` 集合——框架像对待任何 server 一样跑它。这很重要:阻塞的 server 会死锁
-注册,而 `SimpleHttpServer.Serve` 在 `TriggerAndWait` 后返回,符合"Runner 副作用
+注册,而 `SimplePProfServer.Run` 在 `TriggerAndWait` 之后才开始服务,不会阻塞就绪信号,符合"Runner 副作用
 不得阻塞就绪信号"的仓库规则。
 
 ---

@@ -31,7 +31,6 @@ import (
 	"time"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
-
 	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"

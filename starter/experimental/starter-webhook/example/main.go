@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterWebhook "go-spring.org/starter-webhook"
 )
 
@@ -62,7 +63,7 @@ func main() {
 	// so we need to register it as a root object.
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest(svrBean.Interface().(*Service), received)
 	}, "Receiver listening on http://"+receiverAddr+"/hook.")

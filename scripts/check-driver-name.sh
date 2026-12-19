@@ -6,18 +6,19 @@
 #   1. Driver 构造函数的实现体里,name 只能被打印、当 label、原样透传 ——
 #      不得比较(name == / !=)、不得 switch、不得当 map 下标。实例差异走 Config,
 #      换实现走条目的 ${driver} key;按 name 分叉等于把配置硬编码进 driver。
-#   2. 声明了带 name 参数的 Driver 接口的 driver.go,接口注释必须含 OPAQUE 契约,
-#      各 starter 措辞可以不同,但这条契约不能在某个 starter 上悄悄消失。
+#   2. 声明了带 name 参数的 Driver / Server 接口的 driver.go / factory.go / server.go,
+#      接口注释必须含 OPAQUE 契约,各 starter 措辞可以不同,但这条契约不能在某个
+#      starter 上悄悄消失。
 #
 # 用法: bash scripts/check-driver-name.sh
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
-# 凡是 driver.go 都查(含 example/ 下的自定义 driver —— 那是用户照抄的模板)。
-files=$(find starter contrib -name driver.go -type f 2>/dev/null | sort)
+# 凡是 driver.go / factory.go / server.go 都查(含 example/ 下的自定义实现 —— 那是用户照抄的模板)。
+files=$(find starter contrib \( -name driver.go -o -name factory.go -o -name server.go \) -type f 2>/dev/null | sort)
 if [ -z "$files" ]; then
-	echo "check-driver-name: no driver.go found"
+	echo "check-driver-name: no driver.go, factory.go or server.go found"
 	exit 1
 fi
 
@@ -67,10 +68,10 @@ for f in $files; do
 	[ -n "$scan" ] && out+="$scan"$'\n'
 
 	# 规则 2:接口声明带 name 参数 => 注释里必须有 OPAQUE 契约。
-	if grep -qE '^type [A-Za-z]*Driver interface' "$f" && \
+	if grep -qE '^type [A-Za-z]*(Driver|Factory|Server) interface' "$f" && \
 		grep -qE '[^A-Za-z0-9_]name[ \t]+string' "$f" && \
 		! grep -q 'OPAQUE' "$f"; then
-		out+="$f: Driver interface takes name but its comment lacks the OPAQUE contract"$'\n'
+		out+="$f: Driver/Server interface takes name but its comment lacks the OPAQUE contract"$'\n'
 	fi
 
 	if [ -n "$out" ]; then
@@ -80,5 +81,5 @@ for f in $files; do
 	fi
 done
 
-echo "check-driver-name: $checked driver.go checked, $failed failed"
+echo "check-driver-name: $checked driver.go/factory.go/server.go checked, $failed failed"
 [ "$failed" -eq 0 ]

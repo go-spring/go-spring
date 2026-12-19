@@ -5,6 +5,9 @@ bean. Each `${spring.http.<name>}` entry becomes one `gs.Server`, built by an
 application `Driver` bean and managed by the application lifecycle like every
 other server starter (`starter-gin`, `starter-echo`, ...). There is no
 built-in default HTTP server: a process that configures no entry opens no port.
+For a stdlib server with no Driver and no properties, `gs.ListenAndServe(addr, h)`
+is `gs.Run` plus one `net/http` server (a nil `h` serves `http.DefaultServeMux`);
+TLS, middleware and several servers are this starter's.
 
 - **Standard compatible**: fully compatible with `net/http`; routes and handlers keep the standard library style.
 - **One seam, the Driver**: the application's `Driver` bean assembles the server — the routes, the middleware, the `http.Handler` served.
@@ -26,8 +29,8 @@ import (
 
 type apiDriver struct{}
 
-func (apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +80,7 @@ spring.http.api.driver=api
 ```
 
 There is no `enabled` switch: a process without an `${spring.http.*}` entry
-registers no server, which is what `gs.Web(false)` used to be for.
+registers no server — the opt-in is either an entry or `gs.ListenAndServe`.
 
 ## Routing Mechanism
 
@@ -89,7 +92,7 @@ replaces the handler the server serves, which is where middleware goes.
 
 ```go
 type Driver interface {
-	CreateServer(ctx context.Context, name string, c Config) (*Server, error)
+	CreateServer(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Server, error)
 }
 ```
 
@@ -127,8 +130,8 @@ type apiDriver struct {
 	c *UserController // injected: the Driver is a bean
 }
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -193,8 +196,8 @@ func newRouter() http.Handler {
 // router set as the handler the server serves.
 type apiDriver struct{}
 
-func (apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -249,8 +252,8 @@ func newRouter() http.Handler {
 // router set as the handler the server serves.
 type apiDriver struct{}
 
-func (apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -305,8 +308,8 @@ func newRouter() http.Handler {
 // router set as the handler the server serves.
 type apiDriver struct{}
 
-func (apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}

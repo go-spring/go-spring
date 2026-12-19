@@ -63,7 +63,7 @@ func init() {
 // newRoutes is the RegisterFunc bean: it mounts the inventory routes plus the
 // trace-continuation middleware on the gin server the starter built.
 func newRoutes(s *store) StarterGin.RegisterFunc {
-	return func(_ string, srv *StarterGin.Server) error {
+	return func(_ string, srv *StarterGin.Instance) error {
 		e := srv.Engine()
 		e.Use(traceMiddleware)
 		e.POST("/reserve", s.reserve)

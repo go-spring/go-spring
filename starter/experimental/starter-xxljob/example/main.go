@@ -36,6 +36,7 @@ import (
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterXXLJob "go-spring.org/starter-xxljob"
 	"go-spring.org/stdlib/errutil"
 )
@@ -89,7 +90,7 @@ func main() {
 
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]().Init((*Service).Init)
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(1 * time.Second)
 		runTest(svrBean.Interface().(*Service))
 	}, "Follow the README commands in another terminal.")

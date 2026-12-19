@@ -15,7 +15,7 @@
  */
 
 // Command examples/observability shows a Kitex call observed two ways. The
-// Driver passes the native options; the starter and the service code
+// Server bean passes the native options; the starter and the service code
 // know nothing about either backend:
 //
 //   - metrics: kitex-contrib/monitor-prometheus registers a stats.Tracer on
@@ -34,8 +34,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -44,9 +42,13 @@ import (
 	"time"
 
 	"github.com/cloudwego/kitex/client"
+	"github.com/cloudwego/kitex/server"
+	prometheus "github.com/kitex-contrib/monitor-prometheus"
 	"github.com/kitex-contrib/obs-opentelemetry/provider"
 	"github.com/kitex-contrib/obs-opentelemetry/tracing"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/observability/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/observability/kitex_gen/echo/echoservice"
@@ -70,7 +72,28 @@ const (
 )
 
 func init() {
-	gs.Provide(func() StarterKitex.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct{}
+
+// Build passes the two observability suites as native options, then registers
+// the service. The Prometheus tracer MUST be created once per process: it
+// registers its path on http.DefaultServeMux. The server suite adds the
+// OpenTelemetry middleware and the TTHeader / HTTP2 meta handlers that carry
+// the span context; without them a client span and a server span cannot be
+// joined into one trace.
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
+	opts := []server.Option{
+		server.WithTracer(prometheus.NewServerTracer(metricsAddr, metricsPath, prometheus.WithEnableGoCollector(true))),
+	}
+	opts = append(opts, tracing.NewServerSuite().Options()...)
+	instance, err := StarterKitex.NewInstance(config, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
 }
 
 // EchoServiceImpl implements the thrift-generated EchoService.
@@ -97,7 +120,7 @@ func main() {
 	)
 	defer func() { _ = otelProvider.Shutdown(context.Background()) }()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 		fmt.Println("SMOKE OK")
 	}, "The observability server listens on "+addr+"; metrics on http://"+metricsAddr+metricsPath+", traces in Jaeger at "+jaegerAddr+".")
@@ -120,7 +143,7 @@ func runTest() {
 	clientOpts = append(clientOpts, tracing.NewClientSuite().Options()...)
 	cli, err := echoservice.NewClient(serviceName, clientOpts...)
 	if err != nil {
-		fail("create client: %v", err)
+		smoke.Fail("create client: %v", err)
 	}
 
 	// Kitex binds the listener inside Run, so the first calls can race the
@@ -130,7 +153,7 @@ func runTest() {
 		if _, err := cli.Echo(ctx, &echo.EchoRequest{Message: "warmup"}); err == nil {
 			break
 		} else if time.Now().After(deadline) {
-			fail("call before the assertions: %v", err)
+			smoke.Fail("call before the assertions: %v", err)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -139,10 +162,10 @@ func runTest() {
 	for i := 0; i < 3; i++ {
 		rsp, err := cli.Echo(ctx, &echo.EchoRequest{Message: "Go-Spring"})
 		if err != nil {
-			fail("call Echo: %v", err)
+			smoke.Fail("call Echo: %v", err)
 		}
 		if want := "Hello, Go-Spring"; rsp.Message != want {
-			fail("Echo: got %q want %q", rsp.Message, want)
+			smoke.Fail("Echo: got %q want %q", rsp.Message, want)
 		}
 	}
 	fmt.Println("calls: 3 Echo calls succeeded")
@@ -159,11 +182,11 @@ func runTest() {
 		"go_goroutines",
 	} {
 		if !strings.Contains(body, want) {
-			fail("metrics: %s does not contain %q", metricsAddr+metricsPath, want)
+			smoke.Fail("metrics: %s does not contain %q", metricsAddr+metricsPath, want)
 		}
 	}
 	if got := throughput(body); got < 4 {
-		fail("metrics: kitex_server_throughput counted %d successful calls, want at least 4", got)
+		smoke.Fail("metrics: kitex_server_throughput counted %d successful calls, want at least 4", got)
 	}
 	fmt.Printf("metrics: kitex_server_throughput counted %d successful calls\n", throughput(body))
 
@@ -173,7 +196,7 @@ func runTest() {
 		if ok, why := checkTraces(traces); ok {
 			break
 		} else if time.Since(start) > 30*time.Second {
-			fail("jaeger: %s: %s", jaegerAddr, why)
+			smoke.Fail("jaeger: %s: %s", jaegerAddr, why)
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
@@ -235,23 +258,11 @@ func checkTraces(body string) (bool, string) {
 	return false, fmt.Sprintf("no server span %q; spans seen: %s", serverSpanName, strings.Join(names, ", "))
 }
 
-// getBody does GET on url and returns the response body.
+// getBody fetches url, an OTel collector's own endpoint, and returns its body;
+// the status is the caller's to judge, since a collector still starting up
+// answers differently.
 func getBody(url string) string {
-	resp, err := http.Get(url) //nolint:gosec // the example dials its own backends
-	if err != nil {
-		fail("GET %s: %v", url, err)
-	}
-	body, err := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if err != nil {
-		fail("GET %s: %v", url, err)
-	}
-	return string(body)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
+	return smoke.Get(url).Body
 }
 
 // init sets the working directory of the application to the directory where

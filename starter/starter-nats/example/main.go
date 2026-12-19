@@ -19,7 +19,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -28,8 +27,8 @@ import (
 	"time"
 
 	"go-spring.org/cloud/messaging"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-nats/consumer"
 	StarterNATSProducer "go-spring.org/starter-nats/producer"
@@ -90,15 +89,10 @@ func init() {
 
 func main() {
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest(svrBean.Interface().(*Service))
 	}, "Follow the README commands in another terminal.")
-}
-
-func fail(format string, args ...any) {
-	log.Record(context.Background(), log.ErrorLevel, log.TagAppDef, 2, log.Msgf(format, args...))
-	os.Exit(1)
 }
 
 func runTest(s *Service) {
@@ -109,15 +103,15 @@ func runTest(s *Service) {
 	// server delivers to the single handler with the topic it came from.
 	{
 		if err := s.Main.Publish(context.Background(), "demo.pubsub", &messaging.Message{Payload: []byte("hello")}); err != nil {
-			fail("publish failed: %v", err)
+			smoke.Fail("publish failed: %v", err)
 		}
 		select {
 		case body := <-pubsubCh:
 			if body != "hello" {
-				fail("pub/sub payload mismatch: %q", body)
+				smoke.Fail("pub/sub payload mismatch: %q", body)
 			}
 		case <-time.After(3 * time.Second):
-			fail("pub/sub timed out")
+			smoke.Fail("pub/sub timed out")
 		}
 	}
 
@@ -127,14 +121,14 @@ func runTest(s *Service) {
 		const n = 10
 		for i := 0; i < n; i++ {
 			if err := s.Work.Publish(context.Background(), "demo.queue", &messaging.Message{Payload: []byte("job")}); err != nil {
-				fail("queue publish failed: %v", err)
+				smoke.Fail("queue publish failed: %v", err)
 			}
 		}
 		deadline := time.After(3 * time.Second)
 		for atomic.LoadInt32(&queueCount) < n {
 			select {
 			case <-deadline:
-				fail("queue group delivered %d/%d", atomic.LoadInt32(&queueCount), n)
+				smoke.Fail("queue group delivered %d/%d", atomic.LoadInt32(&queueCount), n)
 			case <-time.After(20 * time.Millisecond):
 			}
 		}
@@ -142,30 +136,18 @@ func runTest(s *Service) {
 
 	// The middleware bean must wrap every consumer's handler.
 	if atomic.LoadInt32(&mwHits) == 0 {
-		fail("middleware not applied: no delivery passed through it")
+		smoke.Fail("middleware not applied: no delivery passed through it")
 	}
 	fmt.Printf("middleware: %d deliveries wrapped\n", atomic.LoadInt32(&mwHits))
 
 	fmt.Println("Response from server: all nats features OK")
 
-	mustStatus("http://127.0.0.1:9370/health", http.StatusOK)
-	mustStatus("http://127.0.0.1:9370/readyz", http.StatusOK)
+	smoke.Get("http://127.0.0.1:9370/health").AssertStatus(http.StatusOK)
+	smoke.Get("http://127.0.0.1:9370/readyz").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP on :9370")
 
 	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "nats-example"); err != nil {
-		fail("%v", err)
-	}
-}
-
-func mustStatus(url string, want int) {
-	resp, err := http.Get(url)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != want {
-		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
+		smoke.Fail("%v", err)
 	}
 }
 

@@ -23,7 +23,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -33,6 +32,7 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-kafka/consumer"
 	_ "go-spring.org/starter-kafka/producer"
@@ -71,7 +71,7 @@ func init() {
 
 func main() {
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest(svrBean.Interface().(*Service))
 	}, "curl http://127.0.0.1:9370/readyz")
@@ -85,16 +85,16 @@ func runTest(s *Service) {
 	time.Sleep(3 * time.Second)
 
 	if err := s.Pub.Publish(ctx, topic, &messaging.Message{Payload: []byte("value")}); err != nil {
-		fail("publish: %v", err)
+		smoke.Fail("publish: %v", err)
 	}
 	select {
 	case body := <-received:
 		if body != "value" {
-			fail("consume mismatch: body=%q", body)
+			smoke.Fail("consume mismatch: body=%q", body)
 		}
 		fmt.Printf("kafka: publish/consume %q OK\n", body)
 	case <-ctx.Done():
-		fail("consume timed out: %v", ctx.Err())
+		smoke.Fail("consume timed out: %v", ctx.Err())
 	}
 
 	// Burst trips the rate limit on kafka:127.0.0.1:9092 in conf/ratelimit.properties.
@@ -107,11 +107,11 @@ func runTest(s *Service) {
 		case errors.Is(err, chain.ErrRateLimited):
 			rejected++
 		default:
-			fail("governance publish: %v", err)
+			smoke.Fail("governance publish: %v", err)
 		}
 	}
 	if rejected == 0 {
-		fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
+		smoke.Fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
 	}
 	fmt.Printf("governance: rate limit admitted=%d rejected=%d\n", admitted+1, rejected)
 
@@ -121,32 +121,15 @@ func runTest(s *Service) {
 
 func health() {
 	const base = "http://127.0.0.1:9370"
-	mustStatus(base+"/health", http.StatusOK)
-	mustStatus(base+"/readyz", http.StatusOK)
+	smoke.Get(base + "/health").AssertStatus(http.StatusOK)
+	smoke.Get(base + "/readyz").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP (kafka health.Indicator aggregated)")
 }
 
 func observability() {
 	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "kafka-example"); err != nil {
-		fail("%v", err)
+		smoke.Fail("%v", err)
 	}
-}
-
-func mustStatus(url string, want int) {
-	resp, err := http.Get(url)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != want {
-		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 func init() {

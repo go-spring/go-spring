@@ -7,7 +7,7 @@ A [Dubbo-go](https://dubbo.apache.org/en/overview/mannual/golang-sdk/)
 transport with per-method (verb, path, param-source) routing served by
 go-restful — wired the Go-Spring way via the reusable **starter-dubbo** library: `spring.dubbo.global.config-file` points at a native `dubbogo.yaml`
 (application identity, registry, metrics and tracing are configured there), the
-provider supplies a `Driver`, and `gs.Run()` drives the lifecycle of the
+provider supplies a `Server` bean, and `gs.Run()` drives the lifecycle of the
 `gs.Server` bean created for the entry.
 
 Unlike the Triple sibling in [`../observability-stack`](../observability-stack), REST has no
@@ -56,7 +56,7 @@ asserts the REST round-trip and that `/metrics` serves dubbo metrics.
 starter/starter-dubbo/examples/rest/
 ├── idl/greet.go             # the "IDL": interface name, method name, HTTP verb+path+query constants
 ├── idl/gen-code.sh          # no-op — REST has no IDL codegen
-├── provider/handler.go      # GreetProvider (Go struct) + RestServiceConfig + Driver (service registration; registry/metrics/tracing come from conf/dubbogo.yaml)
+├── provider/handler.go      # GreetProvider (Go struct) + RestServiceConfig + Server bean (service registration; registry/metrics/tracing come from conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
 ├── consumer/main.go         # RestServiceConfig registration + gs-wired consumer: starter's client + one reference bean
 ├── provider/conf/app.properties  # provider config (listen address + log file + native config file)
@@ -98,7 +98,6 @@ spring.http.server.enabled=false
 
 # The dubbo server only starts when its address is configured.
 spring.dubbo.server.api.addr=127.0.0.1:20003
-spring.dubbo.server.api.driver=api
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.api.protocol=rest
 ```

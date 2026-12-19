@@ -21,7 +21,7 @@ import (
 	"database/sql"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
@@ -43,14 +43,14 @@ type Options struct {
 	Service string   // precomputed label.ServiceLabel for this instance
 	Closers []func() // teardown hooks run by Destroy before the pool closes
 
-	// Center is the container's runtime (see [governance.Runtime]); [Open]
+	// Center is the container's runtime (see [outbound.Runtime]); [Open]
 	// applies it while assembling, so the returned DB is complete. It is one
 	// object rather than a parameter per capability so this field — which every
 	// dialect's wiring fills — stays stable as capabilities are added. The center
 	// must carry a [resilience.Manager] — the container always supplies one — so a
 	// hand-built DB (an example, a test) must supply one too: a nil center is a
 	// construction error, never a graceful downgrade.
-	Center *governance.Runtime
+	Center *outbound.Runtime
 
 	// Picker is the addressing face of the discovery chain the dialect built,
 	// nil when the entry dials a fixed address. Injected into the governance
@@ -170,7 +170,7 @@ func Open(dialector gorm.Dialector, pool PoolConfig, opt Options) (*DB, error) {
 	opFor := plugin.Operation
 	// Governance is applied in the constructor, not by the wiring, so the DB is
 	// complete the moment Open returns. The executor comes from the one place
-	// that composition lives ([governance.Runtime.ExecutorFor]), which requires
+	// that composition lives ([outbound.Runtime.ExecutorFor]), which requires
 	// the center to carry a [resilience.Manager] — the container always supplies
 	// it — and panics on a nil center. The
 	// manager resolves the backing executor lazily, on each Execute, so this call

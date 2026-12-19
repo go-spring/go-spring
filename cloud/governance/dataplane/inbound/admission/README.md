@@ -166,7 +166,7 @@ policy into them. The circuit breaker is an outbound organ
     - `engine.go` — fixed-policy `New`, managed `Manager.GuardFor`, Admit/Done
     - `ratelimit.go` — policy → shared `cloud/governance/capability/ratelimit` budget
     - `manager.go` — push registry (no shared state)
-3. **Wiring** (done): `governance.Runtime.InboundFor` composes `observability`
+3. **Wiring** (done): `inbound.Runtime.InboundFor` composes `observability`
    (outer) around `admission` (inner) and injects the inbound fault stage.
     - gin / echo / hertz / http-server / grpc (unary + stream) / trpc / thrift
       drive admission and get fault injection from the same `Inbound`.

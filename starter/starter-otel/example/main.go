@@ -41,7 +41,7 @@ import (
 	"time"
 
 	"go-spring.org/log"
-	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-otel"
 	"go.opentelemetry.io/otel"
@@ -86,7 +86,7 @@ func main() {
 	// logging through slog now join the same pipeline and context fields.
 	slog.SetDefault(slog.New(log.SlogHandler(tagSlog)))
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(700 * time.Millisecond)
 		runTest()
 	}, "Follow the README commands in another terminal.")
@@ -142,7 +142,7 @@ func runTest() {
 	fmt.Println("actuator /metrics OK: runtime metrics exposed on :9370")
 
 	// The actuator's own endpoints still work alongside the mounted /metrics.
-	mustStatus("http://127.0.0.1:9370/health", http.StatusOK)
+	smoke.Get("http://127.0.0.1:9370/health").AssertStatus(http.StatusOK)
 	fmt.Println("actuator /health OK")
 
 }
@@ -175,22 +175,6 @@ func scrape(url string) string {
 		time.Sleep(100 * time.Millisecond)
 	}
 	return body
-}
-
-// mustStatus fetches url and exits the process non-zero unless the response
-// status matches want.
-func mustStatus(url string, want int) {
-	resp, err := http.Get(url)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "request failed:", url, err)
-		os.Exit(1)
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != want {
-		fmt.Fprintf(os.Stderr, "unexpected status for %s: got %d want %d\n", url, resp.StatusCode, want)
-		os.Exit(1)
-	}
 }
 
 // init sets the working directory of the application to the directory

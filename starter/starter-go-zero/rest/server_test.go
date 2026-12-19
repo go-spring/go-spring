@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/zeromicro/go-zero/rest"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -35,13 +36,13 @@ import (
 // waiting for the container's readiness barrier.
 type firedSignal struct{}
 
+var _ gs.ReadySignal = firedSignal{}
+
 func (firedSignal) TriggerAndWait() <-chan struct{} {
 	ch := make(chan struct{})
 	close(ch)
 	return ch
 }
-
-var _ gs.ReadySignal = firedSignal{}
 
 // freeAddr grabs an ephemeral port the server can bind.
 func freeAddr(t *testing.T) string {
@@ -53,11 +54,9 @@ func freeAddr(t *testing.T) string {
 	return addr
 }
 
-func noOptions(Config) ([]rest.RunOption, error) { return nil, nil }
-
-// waitListen polls until addr accepts a connection, so a test never stops the
-// server before its Run goroutine has bound the listener.
-func waitListen(t *testing.T, addr string) {
+// waitListening polls until addr accepts a TCP connection. go-zero binds the
+// listener inside Start, so this is how a test knows the server is up.
+func waitListening(t *testing.T, addr string) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -67,191 +66,224 @@ func waitListen(t *testing.T, addr string) {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("server never listened on %s: %v", addr, err)
+			t.Fatalf("go-zero rest server never listened on %s: %v", addr, err)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 }
 
-// TestServerRunStop drives the lifecycle on a real ephemeral port: the
-// standard assembly, a route mounted the way a Driver mounts one, a real HTTP
-// client hitting it, then Stop making Run return nil and the port being
-// released. The server carries the effective native service name.
-func TestServerRunStop(t *testing.T) {
-	addr := freeAddr(t)
-	svr, err := DefaultDriver{}.CreateServer(context.Background(), "go-zero-rest", Config{Addr: addr, Name: "test"})
+// TestNewInstance checks the returned instance: the native server, the
+// configured address and the effective name, and that a route mounted on the
+// native server is in its route table.
+func TestNewInstance(t *testing.T) {
+	instance, err := NewInstance(Config{Addr: "127.0.0.1:8888", Name: "test"}, nil)
 	assert.That(t, err).Nil()
-	assert.String(t, svr.Name()).Equal("test")
-	svr.REST().AddRoute(rest.Route{
+	assert.That(t, instance.REST).NotNil()
+	assert.String(t, instance.Name).Equal("test")
+	assert.String(t, instance.Addr).Equal("127.0.0.1:8888")
+	instance.REST.AddRoute(rest.Route{
+		Method:  http.MethodGet,
+		Path:    "/greet",
+		Handler: func(http.ResponseWriter, *http.Request) {},
+	})
+	routes := instance.REST.Routes()
+	assert.That(t, len(routes)).Equal(1)
+	assert.String(t, routes[0].Path).Equal("/greet")
+
+	// Without a name the service is called "go-zero".
+	instance, err = NewInstance(Config{Addr: ":8888"}, nil)
+	assert.That(t, err).Nil()
+	assert.String(t, instance.Name).Equal("go-zero")
+}
+
+// TestNewInstanceBadAddr checks that an address that is not host:port fails at
+// construction.
+func TestNewInstanceBadAddr(t *testing.T) {
+	_, err := NewInstance(Config{Addr: "no-port"}, nil)
+	assert.Error(t, err).Matches("go-zero rest: parse addr")
+}
+
+// TestServerStarterRunStop drives the lifecycle on a real ephemeral port: a
+// route mounted the way a Server bean mounts one, a real HTTP client hitting
+// it, then Stop making Run return nil and the port being released.
+func TestServerStarterRunStop(t *testing.T) {
+	addr := freeAddr(t)
+	instance, err := NewInstance(Config{Addr: addr, Name: "test"}, nil)
+	assert.That(t, err).Nil()
+	instance.REST.AddRoute(rest.Route{
 		Method: http.MethodGet,
 		Path:   "/greet",
 		Handler: func(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte("Hi, " + r.URL.Query().Get("name")))
 		},
 	})
+	server := NewServerStarter("go-zero-rest", instance)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := context.Background()
 	done := make(chan error, 1)
-	go func() { done <- svr.Run(ctx, firedSignal{}) }()
+	go func() { done <- server.Run(ctx, firedSignal{}) }()
 
-	// go-zero binds inside Start; wait for the listener so a "connection
-	// refused" is never mistaken for a route that is not mounted.
-	var resp *http.Response
-	for range 100 {
-		resp, err = http.Get("http://" + addr + "/greet?name=world")
-		if err == nil {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	waitListening(t, addr)
+	resp, err := http.Get("http://" + addr + "/greet?name=world")
 	assert.That(t, err).Nil()
 	body, err := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	assert.That(t, err).Nil()
 	assert.String(t, string(body)).Equal("Hi, world")
 
-	cancel()
-	assert.That(t, svr.Stop(context.Background())).Nil()
+	select {
+	case err := <-done:
+		t.Fatalf("Run returned before Stop: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	assert.That(t, server.Stop(context.Background())).Nil()
 	select {
 	case err := <-done:
 		assert.That(t, err).Nil()
 	case <-time.After(5 * time.Second):
-		t.Fatal("server did not stop")
+		t.Fatal("Run did not return after Stop")
 	}
 	_, err = http.Get("http://" + addr + "/greet?name=world")
 	assert.That(t, err).NotNil()
 }
 
-// TestNewServerBadAddr: a bad address fails at construction.
-func TestNewServerBadAddr(t *testing.T) {
-	_, err := NewServer(Config{Addr: "no-port"}, nil)
-	assert.Error(t, err).Matches("parse addr")
-}
-
-// TestNewServerDispatch: the gs entry hands the injected Driver the Config and
-// returns the Driver's server; a nil return and a Driver error are
-// construction errors.
-func TestNewServerDispatch(t *testing.T) {
-	var gotAddr string
-	d := driverFunc(func(_ context.Context, name string, c Config) (*Server, error) {
-		gotAddr = c.Addr
-		return &Server{}, nil
-	})
-	s, err := newServer(&gs.ContextProvider{Context: context.Background()}, Config{Addr: ":8000"}, d)
+// TestServerStarterOptions checks that the native run options reach the server:
+// a custom 404 handler answers an unknown path.
+func TestServerStarterOptions(t *testing.T) {
+	addr := freeAddr(t)
+	instance, err := NewInstance(Config{Addr: addr}, nil,
+		rest.WithNotFoundHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte("custom not found"))
+		})))
 	assert.That(t, err).Nil()
-	assert.That(t, s).NotNil()
-	assert.String(t, gotAddr).Equal(":8000")
+	server := NewServerStarter("go-zero-rest", instance)
 
-	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, Config{}, driverFunc(func(context.Context, string, Config) (*Server, error) {
-		return nil, nil
-	}))
-	assert.Error(t, err).Matches("nil server")
+	ctx := context.Background()
+	done := make(chan error, 1)
+	go func() { done <- server.Run(ctx, firedSignal{}) }()
+	defer func() { _ = server.Stop(context.Background()) }()
 
-	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, Config{}, driverFunc(func(context.Context, string, Config) (*Server, error) {
-		return nil, errors.New("boom")
-	}))
-	assert.Error(t, err).Matches("boom")
+	waitListening(t, addr)
+	resp, err := http.Get("http://" + addr + "/nope")
+	assert.That(t, err).Nil()
+	body, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	assert.That(t, err).Nil()
+	assert.String(t, string(body)).Equal("custom not found")
+	assert.Number(t, resp.StatusCode).Equal(http.StatusNotFound)
 }
 
-// driverFunc adapts a function to the Driver interface for tests.
-type driverFunc func(ctx context.Context, name string, c Config) (*Server, error)
-
-func (f driverFunc) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
-	return f(ctx, name, c)
+// TestServerBeanNamed checks that the server is built by the Server bean that
+// carries the family's own name.
+func TestServerBeanNamed(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.go-zero-rest.addr", "127.0.0.1:0")
+		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("go-zero-rest")
+	}).Validate()
+	assert.That(t, err).Nil()
 }
 
-// TestNoConfigNoBeans: a process with no go-zero-rest configuration gets no
-// server bean, so nothing is bound and nothing fails.
+// TestServerBeanMissing checks that a process with no Server bean of the
+// family's name fails validation; a bean named something else does not count.
+func TestServerBeanMissing(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.go-zero-rest.addr", "127.0.0.1:0")
+		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("other")
+	}).Validate()
+	assert.Error(t, err).Matches("go-zero-rest")
+}
+
+// TestNoConfigNoBeans checks that a process with no go-zero-rest configuration
+// gets no server bean, so nothing is bound and nothing fails.
 func TestNoConfigNoBeans(t *testing.T) {
 	err := gs.Configure(func(app gs.App) {}).Validate()
 	assert.That(t, err).Nil()
 }
 
-// TestServerBeanDefaultDriver: with no Driver bean of its own the application
-// gets the bundled DefaultDriver — the entry wires, and the server that comes
-// up mounts no route.
-func TestServerBeanDefaultDriver(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.go-zero-rest.addr", "127.0.0.1:0")
-	}).Validate()
+// TestNewServer checks that the Server bean receives the family's name and
+// config, that the result is a ServerStarter carrying both, and that a nil
+// instance or an error from the bean is reported.
+func TestNewServer(t *testing.T) {
+	var gotName, gotAddr string
+	bean := serverFunc(func(_ context.Context, name string, config Config, _ *inbound.Runtime) (*Instance, error) {
+		gotName, gotAddr = name, config.Addr
+		return &Instance{}, nil
+	})
+	got, err := newServer(&gs.ContextProvider{Context: context.Background()}, Config{Addr: ":8000"}, bean, nil)
 	assert.That(t, err).Nil()
+	starter, ok := got.(*ServerStarter)
+	assert.That(t, ok).True()
+	assert.String(t, starter.name).Equal("go-zero-rest")
+	assert.That(t, starter.instance).NotNil()
+	assert.String(t, gotName).Equal("go-zero-rest")
+	assert.String(t, gotAddr).Equal(":8000")
+
+	nilBean := serverFunc(func(_ context.Context, _ string, _ Config, _ *inbound.Runtime) (*Instance, error) {
+		return nil, nil
+	})
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, Config{Addr: ":8000"}, nilBean, nil)
+	assert.Error(t, err).Matches("nil instance")
+
+	failingBean := serverFunc(func(_ context.Context, _ string, _ Config, _ *inbound.Runtime) (*Instance, error) {
+		return nil, errors.New("boom")
+	})
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, Config{Addr: ":8000"}, failingBean, nil)
+	assert.Error(t, err).Matches("boom")
 }
 
-// TestServerBeanAmbiguousDriver: once the application contributes its own
-// Driver, an empty ${driver} is an ambiguity error naming the candidates.
-func TestServerBeanAmbiguousDriver(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.go-zero-rest.addr", "127.0.0.1:0")
-		app.Provide(func() Driver { return customDriver{} }).Name("api")
-	}).Validate()
-	assert.Error(t, err).Matches("go-zero-rest.driver")
+// serverFunc adapts a function to the Server interface for tests.
+type serverFunc func(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
+
+func (f serverFunc) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
+	return f(ctx, name, config, runtime)
 }
 
-// TestServerBeanNamedDriver: spring.go-zero-rest.driver names the bean the
-// server is built through, and naming a bean that does not exist fails loud.
-func TestServerBeanNamedDriver(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.go-zero-rest.addr", "127.0.0.1:0")
-		app.Property("spring.go-zero-rest.driver", "api")
-		app.Provide(func() Driver { return customDriver{} }).Name("api")
-	}).Validate()
-	assert.That(t, err).Nil()
-
-	err = gs.Configure(func(app gs.App) {
-		app.Property("spring.go-zero-rest.addr", "127.0.0.1:0")
-		app.Property("spring.go-zero-rest.driver", "missing")
-		app.Provide(func() Driver { return customDriver{} }).Name("api")
-	}).Validate()
-	assert.Error(t, err).Matches("missing")
+// newEmptyInstance is a serverFunc body that builds the standard assembly.
+func newEmptyInstance(_ context.Context, _ string, config Config, _ *inbound.Runtime) (*Instance, error) {
+	return NewInstance(config, nil)
 }
 
-type customDriver struct{}
-
-func (customDriver) CreateServer(ctx context.Context, _ string, c Config) (*Server, error) {
-	return DefaultDriver{}.CreateServer(ctx, "", c)
-}
-
-// TestServerAssembledFromDriverBean: the application's Driver bean — here one
-// that supplies a native run option — is what the server is built through;
-// the server carries the effective name.
-func TestServerAssembledFromDriverBean(t *testing.T) {
+// TestServerAssembledFromServerBean checks that the application's Server bean
+// is what the server is built through: here one that supplies a native run
+// option, with the server carrying the effective name.
+func TestServerAssembledFromServerBean(t *testing.T) {
 	addr := freeAddr(t)
-	var registered, configured atomic.Bool
+	var built, configured atomic.Bool
 	gs.Configure(func(app gs.App) {
 		app.Property("spring.go-zero-rest.addr", addr)
 		app.Property("spring.go-zero-rest.name", "test")
-		app.Property("spring.go-zero-rest.driver", "api")
-		app.Provide(func() Driver {
-			return driverFunc(func(_ context.Context, _ string, c Config) (*Server, error) {
+		app.Provide(func() Server {
+			return serverFunc(func(_ context.Context, _ string, c Config, _ *inbound.Runtime) (*Instance, error) {
 				configured.Store(true)
-				s, err := NewServer(c, nil, rest.WithNotFoundHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				instance, err := NewInstance(c, nil, rest.WithNotFoundHandler(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 					http.Error(w, "not found", http.StatusNotFound)
 				})))
 				if err != nil {
 					return nil, err
 				}
-				if s.Name() != "test" {
-					return nil, fmt.Errorf("name %q", s.Name())
+				if instance.Name != "test" {
+					return nil, fmt.Errorf("name %q", instance.Name)
 				}
-				registered.Store(true)
-				return s, nil
+				built.Store(true)
+				return instance, nil
 			})
-		}).Name("api")
+		}).Name("go-zero-rest")
 	}).RunTest(t, func(s *struct {
 		Servers []gs.Server `autowire:"?"`
 	}) {
-		var got *Server
+		var got *ServerStarter
 		for _, sv := range s.Servers {
-			if v, ok := sv.(*Server); ok {
+			if v, ok := sv.(*ServerStarter); ok {
 				got = v
 			}
 		}
 		if got == nil {
-			t.Fatal("go-zero rest server must exist when a Driver is provided")
+			t.Fatal("go-zero rest server must exist when a Server bean is provided")
 		}
-		waitListen(t, addr)
-		assert.That(t, registered.Load()).True()
+		waitListening(t, addr)
+		assert.That(t, built.Load()).True()
 		assert.That(t, configured.Load()).True()
 	})
 }

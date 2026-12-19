@@ -29,8 +29,7 @@ import (
 	"net/http"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
-	"go-spring.org/cloud/traffic"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -53,7 +52,7 @@ func init() {
 	// is never nil. Which Driver an instance uses is the config's call: an
 	// application that contributes its own names it in the entry's ${driver}
 	// key; nothing is displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Name("http-client.driver")
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
 
 	// Three beans, one module:
 	//   1. route — one per entry under ${spring.http-client}. The prefix names
@@ -90,11 +89,10 @@ func init() {
 				// The runtime is the family's sole injection point: it hands
 				// out the resilience/fault/loadbalance authorities and the discovery
 				// directory the entry's ${discovery} label resolves against.
-				gs.IndexArg(5, gs.TagArg("?")), // nullable traffic.Propagator bean
 				// Every oauth2.TokenSource bean by name (what an
 				// oauth2 client starter exports per registration), so the
 				// entry's ${oauth2} key can cite one.
-				gs.IndexArg(6, gs.TagArg("?")),
+				gs.IndexArg(5, gs.TagArg("?")),
 			).Name(name).Destroy((*route).Close)
 			return nil
 		})
@@ -128,7 +126,7 @@ func init() {
 // authorities (all nil-safe). It is threaded to the driver, which hands it to the
 // transport assembler. Neither the entry's own config nor its service label
 // carries the authorities: they are beans, not bound values.
-func newRoute(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime, prop traffic.Propagator, tokens map[string]oauth2.TokenSource) (*route, error) {
+func newRoute(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime, tokens map[string]oauth2.TokenSource) (*route, error) {
 	var backend discovery.Discovery
 	if c.Discovery != "" {
 		b, ok := runtime.Directory.Get(c.Discovery)
@@ -137,7 +135,7 @@ func newRoute(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime 
 		}
 		backend = b
 	}
-	rt, closeFn, err := assembleTransport(ctx, name, c, backend, d, runtime, prop)
+	rt, closeFn, err := assembleTransport(ctx, name, c, backend, d, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -187,7 +185,7 @@ func newDispatchTransport(routes []*route) (*dispatchTransport, error) {
 // entry's already-resolved discovery backend (nil when it cites none). closeFn
 // (when non-nil) releases the discovery watch and resilience executor behind it.
 // center is the runtime, forwarded to the driver unchanged.
-func assembleTransport(ctx *gs.ContextProvider, name string, c Config, backend discovery.Discovery, d Driver, runtime *governance.Runtime, prop traffic.Propagator) (rt http.RoundTripper, closeFn func() error, err error) {
+func assembleTransport(ctx *gs.ContextProvider, name string, c Config, backend discovery.Discovery, d Driver, runtime *outbound.Runtime) (rt http.RoundTripper, closeFn func() error, err error) {
 	if err = c.validate(); err != nil {
 		return nil, nil, err
 	}
@@ -209,7 +207,7 @@ func assembleTransport(ctx *gs.ContextProvider, name string, c Config, backend d
 	log.Debug(gctx, log.TagAppDef, "assembling http transport", func() []log.Field {
 		return []log.Field{log.String("addr", c.Addr), log.String("service_name", c.ServiceName)}
 	})
-	rt, closeFn, err = d.CreateTransport(gctx, name, c, backend, runtime, prop)
+	rt, closeFn, err = d.CreateTransport(gctx, name, c, backend, runtime)
 	if err != nil {
 		log.Error(gctx, log.TagAppDef, err, "http-client create transport failed")
 		return nil, nil, err

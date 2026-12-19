@@ -2,13 +2,6 @@ module go-spring.org/starter-mqtt
 
 go 1.27
 
-require (
-	github.com/eclipse/paho.golang v0.24.0
-	go-spring.org/log v0.1.4
-	go-spring.org/spring v1.3.4
-	go-spring.org/stdlib v0.1.7
-)
-
 // Local, not-yet-published observe kit. Removed once the module is tagged.
 
 // Local, not-yet-published observe-resilience kit. Removed once tagged.
@@ -41,7 +34,11 @@ require (
 )
 
 require (
+	github.com/eclipse/paho.golang v0.24.0
 	go-spring.org/cloud v0.0.0
+	go-spring.org/log v0.1.4
+	go-spring.org/spring v1.3.4
+	go-spring.org/stdlib v0.1.7
 	go.opentelemetry.io/otel v1.45.0
 	go.opentelemetry.io/otel/trace v1.45.0
 )

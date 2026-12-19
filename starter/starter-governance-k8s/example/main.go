@@ -33,7 +33,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	govlb "go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/loadbalance"
 	"go-spring.org/log"
@@ -63,7 +63,7 @@ const rulesV2 = `balancer: least_conn
 // demo reads the resolved policy off the field-injected runtime, so
 // a rule push is visible without any client wiring.
 type demo struct {
-	Center *governance.Runtime `autowire:""`
+	Center *outbound.Runtime `autowire:""`
 }
 
 var manual = flag.Bool("manual", false, "run in manual verification mode (server stays up)")
@@ -120,7 +120,7 @@ func main() {
 // selectionChain builds the demo service's selection chain once. The manager
 // owns one chain per service, so the chain is created at startup and polled for
 // the selection a pushed document resolves to.
-func selectionChain(center *governance.Runtime) (*govlb.Chain, error) {
+func selectionChain(center *outbound.Runtime) (*govlb.Chain, error) {
 	return center.LoadBalance.Chain(context.Background(),
 		func(context.Context) ([]discovery.Endpoint, error) {
 			return []discovery.Endpoint{{Addr: "10.0.0.1:8080", Healthy: true, Weight: 1}}, nil

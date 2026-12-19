@@ -19,6 +19,7 @@ package main
 import (
 	"context"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	StarterGin "go-spring.org/starter-gin"
 )
 
@@ -28,8 +29,8 @@ type apiDriver struct {
 	c *Controller
 }
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterGin.Config) (*StarterGin.Server, error) {
-	s, err := StarterGin.DefaultDriver{}.CreateServer(ctx, name, c)
+func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterGin.Config, runtime *inbound.Runtime) (*StarterGin.Instance, error) {
+	s, err := StarterGin.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}

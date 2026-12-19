@@ -21,6 +21,7 @@ import (
 	"net/http"
 
 	"go-spring.org/cloud/experimental/session"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	gredis "go-spring.org/cloud/redis"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 )
@@ -48,8 +49,8 @@ type apiDriver struct {
 	mgrA, mgrB *session.Manager
 }
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}

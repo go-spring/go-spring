@@ -24,14 +24,11 @@ import (
 	"testing"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/capability/source"
-	admissionplane "go-spring.org/cloud/governance/controlplane/admission"
 	loadbalanceplane "go-spring.org/cloud/governance/controlplane/loadbalance"
-	"go-spring.org/cloud/governance/dataplane/inbound/admission"
-	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
@@ -100,7 +97,7 @@ func (r *recordRT) RoundTrip(req *http.Request) (*http.Response, error) {
 
 func TestNewTransport_DirectMode(t *testing.T) {
 	rec := &recordRT{}
-	rt, closeFn, err := NewTransport(Config{Base: rec}, testCenter(testMgr, testInj, testLbMgr), testProp())
+	rt, closeFn, err := NewTransport(Config{Base: rec}, testCenter(testMgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
 	defer func() { _ = closeFn() }()
 
@@ -113,7 +110,7 @@ func TestNewTransport_DirectMode(t *testing.T) {
 
 func TestNewTransport_AddrPinsHost(t *testing.T) {
 	rec := &recordRT{}
-	rt, closeFn, err := NewTransport(Config{Addr: "10.9.8.7:80", Base: rec}, testCenter(testMgr, testInj, testLbMgr), testProp())
+	rt, closeFn, err := NewTransport(Config{Addr: "10.9.8.7:80", Base: rec}, testCenter(testMgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
 	defer func() { _ = closeFn() }()
 
@@ -136,7 +133,7 @@ func TestNewTransport_ServiceNameWinsOverAddr(t *testing.T) {
 		Addr:        "10.9.8.7:80",
 		Discovery:   stubDiscovery{eps: []discovery.Endpoint{{Addr: "10.0.0.1:9000", Healthy: true}}},
 		Base:        rec,
-	}, testCenter(testMgr, testInj, testLbMgr), testProp())
+	}, testCenter(testMgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
 	defer func() { _ = closeFn() }()
 
@@ -157,7 +154,7 @@ func TestNewTransport_DiscoveryRewritesHost(t *testing.T) {
 		ServiceName: "user-svc",
 		Discovery:   backend,
 		Base:        rec,
-	}, testCenter(testMgr, testInj, testLbMgr), testProp())
+	}, testCenter(testMgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
 	defer func() { _ = closeFn() }()
 
@@ -184,7 +181,7 @@ func TestNewTransport_DiscoveryRewritesHost(t *testing.T) {
 
 func TestNewTransport_FailFast(t *testing.T) {
 	// A discovery backend whose seed Resolve fails -> fail fast.
-	_, _, err := NewTransport(Config{ServiceName: "x", Discovery: errorDiscovery{}}, testCenter(testMgr, testInj, testLbMgr), testProp())
+	_, _, err := NewTransport(Config{ServiceName: "x", Discovery: errorDiscovery{}}, testCenter(testMgr, testInj, testLbMgr))
 	assert.Error(t, err).Matches("resolve")
 }
 
@@ -201,7 +198,7 @@ func TestGovernSelection_RebuildsThroughTheChain(t *testing.T) {
 		ServiceName: "orders",
 		Discovery:   stubDiscovery{eps: []discovery.Endpoint{{Addr: "10.0.0.1:9000", Healthy: true}}},
 		Base:        rec,
-	}, testCenter(testMgr, testInj, mgr), testProp())
+	}, testCenter(testMgr, testInj, mgr))
 	assert.That(t, err).Nil()
 	defer func() { _ = closeFn() }()
 
@@ -252,7 +249,7 @@ func TestNewTransport_ResilienceBreakerFastFails(t *testing.T) {
 	rt, closeFn, err := NewTransport(Config{
 		Executor: mgr.Wrap("svc", nil, resilience.TimeoutRetry{}),
 		Base:     rec,
-	}, testCenter(testMgr, testInj, testLbMgr), testProp())
+	}, testCenter(testMgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
 	defer func() { _ = closeFn() }()
 
@@ -286,7 +283,7 @@ func (h *headerRT) RoundTrip(req *http.Request) (*http.Response, error) {
 func TestNewTransport_InjectsLoadTestMarker(t *testing.T) {
 	prop := traffic.NewDefaultPropagator(traffic.DefaultBinding())
 	rec := &headerRT{headerKey: "X-Traffic"}
-	rt, closeFn, err := NewTransport(Config{Base: rec}, testCenter(testMgr, testInj, testLbMgr), testProp())
+	rt, closeFn, err := NewTransport(Config{Base: rec}, testCenter(testMgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
 	defer func() { _ = closeFn() }()
 
@@ -323,7 +320,7 @@ func TestNewTransport_WrapTransportIsOutermost(t *testing.T) {
 				return inner.RoundTrip(req)
 			})
 		},
-	}, testCenter(testMgr, testInj, testLbMgr), testProp())
+	}, testCenter(testMgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
 	defer func() { _ = closeFn() }()
 
@@ -360,7 +357,7 @@ func TestNewTransport_WrapExecReplacesDefault(t *testing.T) {
 			called = true
 			return e
 		},
-	}, testCenter(testMgr, testInj, testLbMgr), testProp())
+	}, testCenter(testMgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
 	defer func() { _ = closeFn() }()
 
@@ -385,7 +382,7 @@ func TestNewTransport_ResilienceFollowsManager(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := &recordRT{status: http.StatusInternalServerError}
-	rt, closeFn, err := NewTransport(Config{Addr: "svc:80", Base: rec}, testCenter(mgr, testInj, testLbMgr), testProp())
+	rt, closeFn, err := NewTransport(Config{Addr: "svc:80", Base: rec}, testCenter(mgr, testInj, testLbMgr))
 	assert.That(t, err).Nil()
 	defer func() { _ = closeFn() }()
 
@@ -431,28 +428,15 @@ func TestConfigServiceDerivation(t *testing.T) {
 
 // testCenter bundles the trio of test authorities into the one center bean
 // NewTransport takes.
-func testCenter(mgr *resilience.Manager, inj *clientfault.Manager, lb *loadbalance.Manager) *governance.Runtime {
-	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
-	if err != nil {
-		panic(err)
-	}
-	adm, err := admission.NewManager(fact)
-	if err != nil {
-		panic(err)
-	}
-	ctr := &governance.Runtime{
+func testCenter(mgr *resilience.Manager, inj *clientfault.Manager, lb *loadbalance.Manager) *outbound.Runtime {
+	ctr := &outbound.Runtime{
 		Resilience:  mgr,
 		LoadBalance: lb,
-		Admission:   adm,
 		ClientFault: inj,
-		ServerFault: serverfault.NewManager(),
 		Directory:   discovery.NewManager(nil),
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 	}
 	if _, err := loadbalanceplane.NewCenter(context.Background(), ctr.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
-		panic(err)
-	}
-	if _, err := admissionplane.NewCenter(context.Background(), ctr.Admission, source.NewPushSource(admission.Settings{})); err != nil {
 		panic(err)
 	}
 	return ctr

@@ -14,11 +14,11 @@
  * limitations under the License.
  */
 
-// Command example shows the two kratos extension points together. Two entries
-// select their own named Driver beans, each installing a native kratos
-// middleware on its transport server with Use. The Driver contributes the
-// native kratos.Option (a kratos.Registrar), which is the process-wide seam.
-// The app self-asserts both the per-instance middleware and the registration.
+// Command example shows the two kratos extension points together. Two entries,
+// each served by its own Server bean, install a native kratos middleware on
+// their transport server with Use. Each Server bean contributes the native
+// kratos.Option (a kratos.Registrar), which is the process-wide seam. The app
+// self-asserts both the per-instance middleware and the registration.
 package main
 
 import (
@@ -30,10 +30,13 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-kratos/kratos/v2"
 	"github.com/go-kratos/kratos/v2/middleware"
 	"github.com/go-kratos/kratos/v2/registry"
 	ktransport "github.com/go-kratos/kratos/v2/transport"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -47,14 +50,42 @@ const (
 )
 
 func init() {
-	// A shared recorder stands in for a real registry: each Driver hands it to NewServer as
+	// A shared recorder stands in for a real registry: each Server hands it to NewInstance as
 	// a native kratos.Option, so both kratos.Apps register into it on start.
 	gs.Provide(func() *recorder {
 		recorderBean = &recorder{}
 		return recorderBean
 	})
-	gs.Provide(func(rec *recorder) StarterKratosGRPC.Driver { return &apiDriver{rec} }).Name("api")
-	gs.Provide(func(rec *recorder) StarterKratosGRPC.Driver { return &adminDriver{rec} }).Name("admin")
+	gs.Provide(func(rec *recorder) StarterKratosGRPC.Server { return &apiServer{rec} }).Name("api")
+	gs.Provide(func(rec *recorder) StarterKratosGRPC.Server { return &adminServer{rec} }).Name("admin")
+}
+
+// Two Server beans, one per instance: each builds the server through NewInstance
+// with the native kratos.Option a registrar is, then installs its own
+// middleware and registers its own service. The instance name is opaque to a
+// Server bean, so the tag difference is two beans, named after their entries.
+type apiServer struct{ rec *recorder }
+
+func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
+	s, err := StarterKratosGRPC.NewInstance(config, kratos.Registrar(d.rec))
+	if err != nil {
+		return nil, err
+	}
+	s.GRPC.Use("/*", stamp("api"))
+	s.GRPC.RegisterService(&tagServiceDesc, tagImpl{tag: "api"})
+	return s, nil
+}
+
+type adminServer struct{ rec *recorder }
+
+func (d *adminServer) Build(ctx context.Context, _ string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
+	s, err := StarterKratosGRPC.NewInstance(config, kratos.Registrar(d.rec))
+	if err != nil {
+		return nil, err
+	}
+	s.GRPC.Use("/*", stamp("admin"))
+	s.GRPC.RegisterService(&tagServiceDesc, tagImpl{tag: "admin"})
+	return s, nil
 }
 
 // stamp is a native kratos middleware: it writes the instance tag onto the
@@ -132,7 +163,7 @@ var tagServiceDesc = grpc.ServiceDesc{
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "grpcurl -plaintext -d '{}' 127.0.0.1:18111 middleware.Tag/Get ; grpcurl -plaintext -d '{}' 127.0.0.1:18112 middleware.Tag/Get")
 }
@@ -152,7 +183,7 @@ func runTest() {
 			break
 		}
 		if time.Since(start) > 8*time.Second {
-			fail("registrar saw names %v endpoints %v, want both configured names", names, eps)
+			smoke.Fail("registrar saw names %v endpoints %v, want both configured names", names, eps)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -164,7 +195,7 @@ func runTest() {
 func assertTag(addr, want string) {
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		fail("dial %s: %v", addr, err)
+		smoke.Fail("dial %s: %v", addr, err)
 	}
 	defer conn.Close()
 
@@ -180,20 +211,15 @@ func assertTag(addr, want string) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	if err != nil {
-		fail("call %s: %v", addr, err)
+		smoke.Fail("call %s: %v", addr, err)
 	}
 	if got := resp.GetValue(); got != want {
-		fail("%s answered %q, want %q (wrong Driver bean selected)", addr, got, want)
+		smoke.Fail("%s answered %q, want %q (wrong Server bean selected)", addr, got, want)
 	}
 	if got := md.Get("x-instance"); len(got) != 1 || got[0] != want {
-		fail("%s x-instance = %v, want %s (native middleware did not run)", addr, got, want)
+		smoke.Fail("%s x-instance = %v, want %s (native middleware did not run)", addr, got, want)
 	}
 	fmt.Printf("%s -> %s (x-instance=%s)\n", addr, want, want)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 func init() {

@@ -2,8 +2,6 @@ module go-spring.org/starter-discovery-etcd
 
 go 1.27
 
-require go.etcd.io/etcd/client/v3 v3.6.2
-
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/bytedance/mockey v1.4.8 // indirect
@@ -50,6 +48,7 @@ require (
 	go-spring.org/starter-etcd v0.0.0
 	go-spring.org/stdlib v0.1.7
 	go.etcd.io/etcd/api/v3 v3.6.2
+	go.etcd.io/etcd/client/v3 v3.6.2
 	go.opentelemetry.io/otel v1.45.0
 	go.opentelemetry.io/otel/sdk v1.45.0
 	go.opentelemetry.io/otel/sdk/metric v1.45.0

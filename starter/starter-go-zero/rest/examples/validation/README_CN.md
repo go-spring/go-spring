@@ -64,11 +64,11 @@ go-zero 没有结构体 tag 级别的校验 DSL（区别于 goframe 或 validato
 - `age` 非整数返回 `400`，消息包含非法值，计数器保持 1；
 - `age=151` 返回 `400` 和范围消息，计数器保持 1；
 - 边界值 `0` 和 `150` 被接受，计数器升到 3；
-- `gs.RunSmoke` 返回后监听器已关闭。
+- `smoke.Main` 返回后监听器已关闭。
 
 ## 布局
 
-- `main.go`：`Driver`、请求结构体、`Validate`、路由与自断言
+- `main.go`：`Server` bean、请求结构体、`Validate`、路由与自断言
 - `conf/app.properties`：一个 `spring.go-zero-rest` 配置块
 
 ## 手动测试

@@ -38,6 +38,7 @@ import (
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-config-nacos"
 	StarterNacos "go-spring.org/starter-nacos"
 	"go-spring.org/stdlib/errutil"
@@ -74,7 +75,7 @@ func main() {
 		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runPoolTest(pool, func(cfg PoolConfig) error { return publish(cli, cfg) })
 	}, "Follow the README commands in another terminal.")

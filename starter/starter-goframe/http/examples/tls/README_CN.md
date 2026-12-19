@@ -2,13 +2,13 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-TLS 是 goframe 原生代码，因此在 `Driver` 拿到的服务端上开启。starter 只绑定
-地址。
+TLS 是 goframe 原生代码，因此开在 `Instance.HTTP` 上，也就是 `Server` bean 用
+`NewInstance` 装配出来的服务端。starter 只绑定地址。
 
 ## 展示内容
 
-**1. EnableHTTPS 就是接缝。** `Driver` 调用
-`s.HTTP().EnableHTTPS(cert, key, tlsConfig)`；ghttp 在 Start 时把配置的地址移到
+**1. EnableHTTPS 就是接缝。** `Server` bean 调用
+`instance.HTTP.EnableHTTPS(cert, key, tlsConfig)`；ghttp 在 Start 时把配置的地址移到
 HTTPS 监听器，并去掉明文监听器。
 
 **2. 证书在启动时生成。** `certs.go` 写出 CA、服务端证书对以及一个无关的 rogue
@@ -23,7 +23,6 @@ CA。不提交私钥，也不会过期。
 ```properties
 spring.http.server.enabled=false
 spring.goframe-http.api.addr=127.0.0.1:18443
-spring.goframe-http.api.driver=api
 spring.goframe-http.api.name=goframe-http-tls
 ```
 

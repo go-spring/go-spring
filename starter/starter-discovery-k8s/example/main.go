@@ -38,6 +38,7 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-discovery-k8s"
 	// Blank-import provides the Kubernetes discovery backend bean(s) declared
 	// under spring.discovery.
@@ -53,7 +54,7 @@ const (
 
 func main() {
 	resolveBean := gs.Provide(newResolveRunner).As[gs.Rooter]()
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		resolveBean.Interface().(*resolveRunner).resolve(context.Background())
 	}, "Follow the README commands in another terminal.")

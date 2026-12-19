@@ -25,8 +25,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -38,14 +36,38 @@ import (
 	"github.com/gogf/gf/v2/errors/gcode"
 	"github.com/gogf/gf/v2/errors/gerror"
 	"github.com/gogf/gf/v2/net/ghttp"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
 
 func init() {
-	// The single Driver mounts the example's routes and response
-	// middleware.
-	gs.Provide(func() StarterGoFrameHTTP.Driver { return apiDriver{} }).Name("api")
+	// One bean, one instance: the bean carries the entry's name (spring.goframe-http.api).
+	gs.Provide(func() StarterGoFrameHTTP.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterGoFrameHTTP.Config,
+	runtime *inbound.Runtime) (*StarterGoFrameHTTP.Instance, error) {
+	s, err := StarterGoFrameHTTP.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.HTTP.Group("/", func(group *ghttp.RouterGroup) {
+		// The starter does not wrap responses. This middleware maps
+		// goframe's validation error to HTTP 400; using
+		// ghttp.MiddlewareHandlerResponse instead would return the same
+		// code inside a 200 envelope.
+		group.Middleware(respond)
+		group.GET("/health", func(r *ghttp.Request) {
+			r.Response.Write("ok")
+		})
+		group.POST("/greet", greet)
+	})
+	return s, nil
 }
 
 // handlerCalls counts handler invocations so the self-test can prove that a
@@ -111,154 +133,83 @@ const (
 )
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "curl -s -X POST http://127.0.0.1:18083/greet -H 'Content-Type: application/json' -d '{\"name\":\"Go-Spring\",\"age\":\"10\"}'")
 
-	assertPortClosed(addr)
+	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
 	fmt.Println("SMOKE OK")
 }
 
 // runTest covers the three shapes: a valid request reaches the handler, a
-// missing required field and a non-integer value are both rejected with 400
-// before it, and the handler-call counter proves the rejection happened first.
+// request the rules reject never does, and the bound is inclusive; a wrong
+// answer exits non-zero.
 func runTest() {
-	waitForServer()
+	smoke.WaitReady("http://"+addr+"/health", 8*time.Second)
 
-	status, body := postJSON(`{"name":"Go-Spring","age":"10"}`)
-	assertStatus(status, http.StatusOK)
-	env := decode(body)
+	// A valid request reaches the handler once and answers the envelope.
+	resp := post(`{"name":"Go-Spring","age":"10"}`).AssertStatus(http.StatusOK)
+	var env envelope
+	resp.JSON(&env)
 	if env.Code != gcode.CodeOK.Code() {
-		fail("valid request: got code %d body %s", env.Code, body)
+		smoke.Fail("valid request: got code %d body %s", env.Code, resp.Body)
 	}
 	data, _ := env.Data.(map[string]any)
 	if got, _ := data["message"].(string); got != "Hello, Go-Spring (age 10)!" {
-		fail("valid request: got data %v", env.Data)
+		smoke.Fail("valid request: got data %v", env.Data)
 	}
 	if got := handlerCalls.Load(); got != 1 {
-		fail("valid request: handler calls = %d, want 1", got)
+		smoke.Fail("valid request: handler calls = %d, want 1", got)
 	}
 	fmt.Println("valid request:", data["message"])
 
 	// Missing required field: ghttp sets the validation error before calling
 	// the handler; the example middleware answers 400.
-	status, body = postJSON(`{"age":"10"}`)
-	assertStatus(status, http.StatusBadRequest)
-	env = decode(body)
-	assertValidationError(env, body, "Name")
+	invalid := post(`{"age":"10"}`).AssertStatus(http.StatusBadRequest)
+	assertValidationError(invalid, "Name")
 	if got := handlerCalls.Load(); got != 1 {
-		fail("missing name reached the handler: calls = %d, want 1", got)
+		smoke.Fail("missing name reached the handler: calls = %d, want 1", got)
 	}
-	fmt.Println("missing required field rejected:", status, env.Message)
+	fmt.Println("missing required field rejected:", invalid.Body)
 
 	// Non-integer value: the `integer` rule fails during the same parse step.
-	status, body = postJSON(`{"name":"Go-Spring","age":"abc"}`)
-	assertStatus(status, http.StatusBadRequest)
-	env = decode(body)
-	assertValidationError(env, body, "Age")
+	invalid = post(`{"name":"Go-Spring","age":"abc"}`).AssertStatus(http.StatusBadRequest)
+	assertValidationError(invalid, "Age")
 	if got := handlerCalls.Load(); got != 1 {
-		fail("bad type reached the handler: calls = %d, want 1", got)
+		smoke.Fail("bad type reached the handler: calls = %d, want 1", got)
 	}
-	fmt.Println("non-integer value rejected:", status, env.Message)
+	fmt.Println("non-integer value rejected:", invalid.Body)
 
 	// The upper bound is inclusive and still reaches the handler.
-	status, body = postJSON(`{"name":"Boundary","age":"150"}`)
-	assertStatus(status, http.StatusOK)
-	env = decode(body)
+	resp = post(`{"name":"Boundary","age":"150"}`).AssertStatus(http.StatusOK)
+	env = envelope{}
+	resp.JSON(&env)
 	if env.Code != gcode.CodeOK.Code() {
-		fail("boundary request: got code %d body %s", env.Code, body)
+		smoke.Fail("boundary request: got code %d body %s", env.Code, resp.Body)
 	}
 	if got := handlerCalls.Load(); got != 2 {
-		fail("boundary request: handler calls = %d, want 2", got)
+		smoke.Fail("boundary request: handler calls = %d, want 2", got)
 	}
-	fmt.Println("boundary request accepted:", body)
+	fmt.Println("boundary request accepted:", resp.Body)
 }
 
-// waitForServer polls /health, which does not count as a handler call, until
-// the listener is up; the self-test starts alongside the container.
-func waitForServer() {
-	client := &http.Client{
-		Timeout:   3 * time.Second,
-		Transport: &http.Transport{Proxy: nil},
-	}
-	deadline := time.Now().Add(8 * time.Second)
-	for {
-		resp, err := client.Get("http://" + addr + "/health")
-		if err == nil {
-			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return
-			}
-		}
-		if time.Now().After(deadline) {
-			fail("server did not become ready: %v", err)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+// post sends body to /greet as JSON.
+func post(body string) smoke.Resp {
+	return smoke.Post(url, "application/json", body)
 }
 
-func postJSON(body string) (int, string) {
-	status, resp, err := post(body)
-	if err != nil {
-		fail("POST %s: %v", url, err)
-	}
-	return status, resp
-}
-
-func post(body string) (int, string, error) {
-	client := &http.Client{
-		Timeout:   3 * time.Second,
-		Transport: &http.Transport{Proxy: nil},
-	}
-	resp, err := client.Post(url, "application/json", strings.NewReader(body))
-	if err != nil {
-		return 0, "", err
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return 0, "", err
-	}
-	return resp.StatusCode, string(data), nil
-}
-
-func decode(body string) envelope {
+// assertValidationError checks that the 400 body is goframe's validation
+// envelope and that its message names field.
+func assertValidationError(resp smoke.Resp, field string) {
 	var env envelope
-	if err := json.Unmarshal([]byte(body), &env); err != nil {
-		fail("decode response %q: %v", body, err)
-	}
-	// Unmarshal leaves Data as map[string]any; the assertions below use that.
-	return env
-}
-
-func assertValidationError(env envelope, body, field string) {
+	resp.JSON(&env)
 	if env.Code != gcode.CodeValidationFailed.Code() {
-		fail("got code %d body %s, want %d", env.Code, body, gcode.CodeValidationFailed.Code())
+		smoke.Fail("got code %d body %s, want %d", env.Code, resp.Body, gcode.CodeValidationFailed.Code())
 	}
 	if !strings.Contains(strings.ToLower(env.Message), strings.ToLower(field)) {
-		fail("message %q does not name %s", env.Message, field)
+		smoke.Fail("message %q does not name %s", env.Message, field)
 	}
-}
-
-func assertStatus(got, want int) {
-	if got != want {
-		fail("unexpected status: got %d want %d", got, want)
-	}
-}
-
-// assertPortClosed fails unless dialing addr is refused.
-func assertPortClosed(addr string) {
-	conn, err := net.DialTimeout("tcp", addr, time.Second)
-	if err == nil {
-		_ = conn.Close()
-		fail("%s still accepts connections after shutdown", addr)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory to the directory where this source file

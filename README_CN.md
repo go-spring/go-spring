@@ -36,7 +36,7 @@ func (s *UserService) Get(c *gin.Context) { /* 只有业务逻辑 */ }
 func init() {
 	gs.Provide(&UserService{}).As[gs.Rooter]()
 	gs.Provide(func(svc *UserService) StarterGin.RegisterFunc {
-		return func(_ string, srv *StarterGin.Server) error {
+		return func(_ string, srv *StarterGin.Instance) error {
 			srv.Engine().GET("/users/:id", svc.Get)
 			return nil
 		}

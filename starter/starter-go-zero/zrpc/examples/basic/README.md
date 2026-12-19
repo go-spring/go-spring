@@ -3,8 +3,8 @@
 [English](README.md) | [中文](README_CN.md)
 
 One go-zero zrpc server following the starter's model: a native
-`RpcServerConf` file owns every native field, the entry owns the endpoint, a
-`Driver` registers the service, and `Driver` carries only native
+`RpcServerConf` file owns every native field, the entry owns the endpoint, and
+a `Server` bean registers the service and carries only native
 `grpc.ServerOption` values.
 
 ## What it teaches
@@ -24,40 +24,33 @@ Health: true
 The file must be loadable on its own; `spring.go-zero-zrpc.addr` replaces
 `ListenOn`.
 
-**2. The Driver receives the service name.** Its constructor injects the
-handler bean:
+**2. The Server bean is an injected bean.** Its constructor takes the handler
+bean, and its `Build` calls `NewInstance` with a registrar that registers the
+service. zrpc builds the *grpc.Server when the server starts, so the
+registration is a `ServiceRegistrar` handed to `NewInstance`, not code that
+runs in `Build`:
 
 ```go
-gs.Provide(func(g *Greeter) StarterGoZeroZRPC.Driver { return &apiDriver{g: g} }).Name("api")
+gs.Provide(func(g *Greeter) StarterGoZeroZRPC.Server { return &apiServer{g: g} }).Name("go-zero-zrpc")
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterGoZeroZRPC.Config) (*StarterGoZeroZRPC.Server, error) {
-	opts, _ := d.options(c)
-	// zrpc builds the *grpc.Server when the server starts, so the registration
-	// is a function handed to NewServer, not code that runs here.
+func (d *apiServer) Build(_ context.Context, _ string, config StarterGoZeroZRPC.Config, _ *inbound.Runtime) (*StarterGoZeroZRPC.Instance, error) {
 	register := func(_ string, s *grpc.Server) error {
 		s.RegisterService(&greeterServiceDesc, &greetingService{greeter: d.g})
 		return nil
 	}
-	return StarterGoZeroZRPC.NewServer(c, nil, register, opts...)
-}
-```
-
-**3. Driver is for native gRPC options, not configuration.** Here it adds
-a unary interceptor that stamps `x-instance` on every reply and a 4 MiB receive
-limit:
-
-```go
-// options is the native option list the server is built with.
-func (d *apiDriver) options(c StarterGoZeroZRPC.Config) ([]grpc.ServerOption, error) {
-	return []grpc.ServerOption{
+	return StarterGoZeroZRPC.NewInstance(config, nil, register,
 		grpc.ChainUnaryInterceptor(instanceInterceptor("api")),
-		grpc.MaxRecvMsgSize(4 << 20),
-	}, nil
+		grpc.MaxRecvMsgSize(4<<20),
+	)
 }
 ```
+
+**3. The Server bean is for native gRPC options, not configuration.** Here it
+adds a unary interceptor that stamps `x-instance` on every reply and a 4 MiB
+receive limit, both as `grpc.ServerOption` values handed to `NewInstance`.
 
 **4. Health is native.** `Health: true` makes zrpc register
-`grpc.health.v1.Health` itself; the example's own `Driver` must not
+`grpc.health.v1.Health` itself; the example's own `Server` bean must not
 register it again.
 
 **5. Business errors are gRPC status codes.** `status.Error(codes.InvalidArgument,
@@ -75,7 +68,6 @@ register it again.
 
 ```properties
 spring.go-zero-zrpc.addr=127.0.0.1:8081
-spring.go-zero-zrpc.driver=api
 spring.go-zero-zrpc.config-file=conf/greet.yaml
 ```
 

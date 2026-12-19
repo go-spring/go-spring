@@ -30,6 +30,7 @@ import (
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-lock-redis"
 	_ "go-spring.org/starter-redigo"
 	// Blank-import both starters: starter-redigo publishes the *gredis.Client
@@ -49,7 +50,7 @@ type Service struct {
 
 func main() {
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest(svrBean.Interface().(*Service))
 	}, "Follow the README commands in another terminal.")

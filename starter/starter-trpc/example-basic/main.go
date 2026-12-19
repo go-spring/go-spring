@@ -17,9 +17,9 @@
 // Command example is starter-trpc's example. The tRPC side is configured the
 // native way, in trpc_go.yaml — listening, filters, the client backend, the
 // admin server, a plugin — and starter-trpc starts that file as trpc.NewServer
-// does. The starter registers no service: the application hands it a
-// StarterTRPC.Driver, which registers the service on the server the same
-// way it would on what trpc.NewServer returns.
+// does. The starter registers no service: the application provides a
+// StarterTRPC.Server bean, which registers the services on the server the
+// same way it would on what trpc.NewServer returns.
 //
 // The app self-asserts against the running server and exits non-zero on
 // failure.
@@ -27,8 +27,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -37,7 +37,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterTRPC "go-spring.org/starter-trpc"
 	greet "go-spring.org/starter-trpc/example-basic/idl"
 	_ "trpc.group/trpc-go/trpc-filter/recovery"
@@ -49,7 +51,40 @@ import (
 
 func init() {
 	gs.Provide(func() *Counter { return &Counter{} }).Name("greetCounter")
-	gs.Provide(func(hits *Counter) StarterTRPC.Driver { return &apiDriver{hits: hits} }).Name("api")
+	gs.Provide(func(hits *Counter) StarterTRPC.Server { return &apiServer{hits: hits} }).Name("trpc")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct {
+	hits *Counter
+}
+
+func (d *apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
+	s, err := StarterTRPC.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	svc := &GreetServiceImpl{hits: d.hits}
+	// One process, two services: each has its own entry in the file
+	// and both are registered from this one function.
+	greet.RegisterGreetServiceService(s, svc)
+	greet.RegisterEchoServiceService(s, &EchoServiceImpl{})
+
+	// A custom admin command, as trpc-go documents it, on the admin server
+	// the file opened.
+	a, err := trpc.GetAdminService(s.Server)
+	if err != nil {
+		return nil, err
+	}
+
+	a.HandleFunc("/cmds/greet/hits", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]int64{"hits": d.hits.Load()})
+	})
+	// What the asynchronous work has finished, readable the same way.
+	a.HandleFunc("/cmds/greet/async", func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]int64{"done": svc.asyncDone.Load()})
+	})
+	return s, nil
 }
 
 // Counter counts the greetings served. It is a bean so the handler and the
@@ -125,7 +160,7 @@ const (
 )
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -146,23 +181,23 @@ func runTest() {
 			break
 		}
 		if time.Since(start) > 5*time.Second {
-			fail("call Greet: %v", err)
+			smoke.Fail("call Greet: %v", err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 	fmt.Println("greeting from server:", rsp.Greeting)
 	if want := greetWord + ", Go-Spring!"; rsp.Greeting != want {
-		fail("unexpected greeting: got %q want %q (the plugin's word from trpc_go.yaml)", rsp.Greeting, want)
+		smoke.Fail("unexpected greeting: got %q want %q (the plugin's word from trpc_go.yaml)", rsp.Greeting, want)
 	}
 
 	// recovery: a panicking handler answers an error code, and the server
 	// keeps serving.
 	_, err = proxy.Greet(ctx, &greet.GreetRequest{Name: "panic"})
 	if errs.Code(err) != errs.RetServerSystemErr {
-		fail("panic: got %v, want code %d from the recovery filter", err, errs.RetServerSystemErr)
+		smoke.Fail("panic: got %v, want code %d from the recovery filter", err, errs.RetServerSystemErr)
 	}
 	if rsp, err = proxy.Greet(ctx, &greet.GreetRequest{Name: "again"}); err != nil {
-		fail("call after panic: %v", err)
+		smoke.Fail("call after panic: %v", err)
 	}
 	fmt.Println("server still serving after a recovered panic:", rsp.Greeting)
 
@@ -170,7 +205,7 @@ func runTest() {
 	start := time.Now()
 	_, err = proxy.Greet(ctx, &greet.GreetRequest{Name: "slow"})
 	if errs.Code(err) != errs.RetClientTimeout {
-		fail("slow: got %v, want code %d from the client timeout", err, errs.RetClientTimeout)
+		smoke.Fail("slow: got %v, want code %d from the client timeout", err, errs.RetClientTimeout)
 	}
 	fmt.Printf("slow call timed out by the file after %s\n", time.Since(start).Round(time.Millisecond))
 
@@ -178,10 +213,10 @@ func runTest() {
 	start = time.Now()
 	_, err = proxy.Greet(ctx, &greet.GreetRequest{Name: "slow"}, client.WithTimeout(50*time.Millisecond))
 	if errs.Code(err) != errs.RetClientTimeout {
-		fail("slow with an option: got %v, want code %d", err, errs.RetClientTimeout)
+		smoke.Fail("slow with an option: got %v, want code %d", err, errs.RetClientTimeout)
 	}
 	if elapsed := time.Since(start); elapsed > 150*time.Millisecond {
-		fail("slow with a 50ms option took %s; the file's 200ms was not overridden", elapsed)
+		smoke.Fail("slow with a 50ms option took %s; the file's 200ms was not overridden", elapsed)
 	}
 	fmt.Printf("per-call option overrode the file, timed out after %s\n", time.Since(start).Round(time.Millisecond))
 
@@ -191,10 +226,10 @@ func runTest() {
 	text := strings.Repeat("compressible ", 512)
 	er, err := echo.Echo(ctx, &greet.EchoRequest{Text: text})
 	if err != nil {
-		fail("echo over the compressed backend: %v", err)
+		smoke.Fail("echo over the compressed backend: %v", err)
 	}
 	if er.Text != text {
-		fail("echo: got %d bytes, want %d", len(er.Text), len(text))
+		smoke.Fail("echo: got %d bytes, want %d", len(er.Text), len(text))
 	}
 	fmt.Printf("second service echoed %d bytes over gzip\n", len(text))
 
@@ -204,13 +239,13 @@ func runTest() {
 	head := &trpcpb.ResponseProtocol{}
 	if _, err = proxy.Greet(ctx, &greet.GreetRequest{Name: "meta"},
 		client.WithMetaData("x-from", []byte("client")), client.WithRspHead(head)); err != nil {
-		fail("call with metadata: %v", err)
+		smoke.Fail("call with metadata: %v", err)
 	}
 	if got := string(head.TransInfo["x-echo"]); got != "client+server" {
-		fail("metadata echo: got %q want %q", got, "client+server")
+		smoke.Fail("metadata echo: got %q want %q", got, "client+server")
 	}
 	if got := string(head.TransInfo["x-echo-filter"]); got != "1" {
-		fail("client filter echo: got %q want %q", got, "1")
+		smoke.Fail("client filter echo: got %q want %q", got, "1")
 	}
 	fmt.Println("metadata echoed by the handler:", string(head.TransInfo["x-echo"]),
 		"client filter:", string(head.TransInfo["x-echo-filter"]))
@@ -218,58 +253,39 @@ func runTest() {
 	// business error code: errs.New puts the code on the error.
 	_, err = proxy.Greet(ctx, &greet.GreetRequest{Name: "refuse"})
 	if errs.Code(err) != 12001 {
-		fail("refuse: got %v, want business code 12001", err)
+		smoke.Fail("refuse: got %v, want business code 12001", err)
 	}
 	fmt.Println("business error code:", errs.Code(err))
 
 	// asynchronous work: the reply comes back at once, the work finishes later.
 	begin := time.Now()
 	if rsp, err = proxy.Greet(ctx, &greet.GreetRequest{Name: "async"}); err != nil || time.Since(begin) > 100*time.Millisecond {
-		fail("async: replied in %s with %v, want at once", time.Since(begin), err)
+		smoke.Fail("async: replied in %s with %v, want at once", time.Since(begin), err)
 	}
 	for start := time.Now(); ; {
-		_, body := get(adminAddr + "/cmds/greet/async")
+		body := smoke.Get(adminAddr + "/cmds/greet/async").Body
 		if strings.TrimSpace(body) == `{"done":1}` {
 			break
 		}
 		if time.Since(start) > 3*time.Second {
-			fail("async: the background task never finished")
+			smoke.Fail("async: the background task never finished")
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
 	fmt.Println("async work finished after the reply")
 
 	// admin server: health, the command list, and the example's own command.
-	if code, _ := get(adminAddr + "/is_healthy/"); code != http.StatusOK {
-		fail("is_healthy: status %d", code)
+	if resp := smoke.Get(adminAddr + "/is_healthy/"); resp.Status != http.StatusOK {
+		smoke.Fail("is_healthy: status %d", resp.Status)
 	}
-	if _, cmds := get(adminAddr + "/cmds"); !strings.Contains(cmds, "/cmds/greet/hits") {
-		fail("cmds: %s does not list /cmds/greet/hits", cmds)
+	if cmds := smoke.Get(adminAddr + "/cmds").Body; !strings.Contains(cmds, "/cmds/greet/hits") {
+		smoke.Fail("cmds: %s does not list /cmds/greet/hits", cmds)
 	}
-	_, hits := get(adminAddr + "/cmds/greet/hits")
+	hits := smoke.Get(adminAddr + "/cmds/greet/hits").Body
 	if strings.TrimSpace(hits) != `{"hits":3}` {
-		fail("hits: got %s, want 3 greeted calls", hits)
+		smoke.Fail("hits: got %s, want 3 greeted calls", hits)
 	}
 	fmt.Println("admin:", strings.TrimSpace(hits))
-}
-
-// get does GET on url and returns the status code and the body.
-func get(url string) (int, string) {
-	resp, err := http.Get(url) //nolint:gosec // the example dials its own admin server
-	if err != nil {
-		fail("GET %s: %v", url, err)
-	}
-	body, err := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if err != nil {
-		fail("GET %s: %v", url, err)
-	}
-	return resp.StatusCode, string(body)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory

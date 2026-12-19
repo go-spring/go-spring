@@ -28,7 +28,7 @@ if ! grep -q '"Name": "Greet"' "${SMOKE_OUT}"; then
 fi
 echo "== trace output holds the Greet span =="
 
-# RunSmoke turns the SIGTERM the example sends itself into a graceful shutdown
+# smoke.Main turns the SIGTERM the example sends itself into a graceful shutdown
 # and a zero exit; the process is gone by now, so neither the dubbo server nor
 # the metrics exporter may still accept connections.
 for port in 20010 9091; do

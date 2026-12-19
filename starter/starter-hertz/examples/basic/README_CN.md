@@ -1,29 +1,22 @@
 # starter-hertz Example
 
-最简单的形态：一个配置实例、一个 `Driver` bean、两条路由。监听由 starter 拥有；bean 在它拿到的引擎上挂
-路由。没有别的——没有第二个实例，没有中间件，没有 TLS。
+[English](README.md) | [中文](README_CN.md)
 
-## 验证
-
-`check.sh` 在进程内运行示例：一个由 `spring.hertz.api` 构建的 server bean（`api`），以及把 `/ping` 和
-`/echo/:name` 挂到 `Server.Engine()` 上的 `Driver` bean。断言覆盖这两条路由；脚本随后要求 `SMOKE OK`
-marker，并确认监听端口已释放。
+最简单的形态：一个配置实例、一个 `Server` bean、两条路由。监听由 starter 拥有；bean 在它拿到的引擎上挂
+路由。没有第二个实例，没有中间件，没有 TLS。
 
 ## 功能
 
-- **单实例**：`spring.hertz.api` 在 :8003，一个以条目命名的 `gs.Server` bean
-- **`Driver`**：bean 在 `Server.Engine()` 上挂一条纯文本路由和一条带 JSON 响应的路径参数路由
-- **`driver=api`**：条目指名自己的 bean；starter 内建的 `DefaultDriver` 与它并存，空键会是歧义
+- 一个 server 条目 `spring.hertz.api`，监听 :8003
+- 一个与条目同名、名为 `api` 的 `Server` bean；没有自己 bean 的条目构建失败
+- bean 在 `Instance.Hertz` 上挂 `/ping`（纯文本）和 `/echo/:name`（JSON）
 
 ## 配置
 
 `conf/app.properties`：
 
 ```properties
-spring.http.server.enabled=false
-
 spring.hertz.api.addr=:8003
-spring.hertz.api.driver=api
 ```
 
 ## 手动测试
@@ -51,11 +44,10 @@ curl http://127.0.0.1:8003/echo/hertz
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `gs.RunSmoke` 自断言两条路由，最后打印
-`SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 8003 端口不再接受连接。退出码 0 表示通过。
-不需要任何外部服务。
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 请求两条路由，断言全部通过后打印
+`SMOKE OK`；`check.sh` 要求这个标记，然后确认 8003 端口不再接受连接。退出码 0 表示通过。不需要任何外部服务。
 
 ## 接下来看什么
 
 - [`../middleware`](../middleware/)——同样是单实例，加上应用自己的中间件链
-- [`../multi-server-default-driver`](../multi-server-default-driver/)——两个实例由同一个 `Driver` 装配，族级写一次选中
+- [`../multi-server-shared-routes`](../multi-server-shared-routes/)——两个实例由同一个 server 类型装配，每个条目一个 bean

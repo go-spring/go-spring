@@ -69,9 +69,8 @@ func main() {
 
 func runLoad(s *Service) {
 	ctx := context.Background()
-	pool := s.Redis
 	op := func(ctx context.Context) error {
-		c := pool
+		c := s.Redis
 		defer func() { _ = c.Close() }()
 		if _, err := c.NewCommand("SET", "load", "v").Result(context.Background()); err != nil {
 			return err

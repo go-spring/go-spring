@@ -21,7 +21,6 @@ import (
 	"testing"
 
 	"go-spring.org/cloud/experimental/session"
-
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 	"golang.org/x/oauth2"

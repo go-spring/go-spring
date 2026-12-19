@@ -48,6 +48,7 @@ import (
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-config-file"
 	"go-spring.org/stdlib/errutil"
 	// Blank-import registers the "file-watch" config provider, consumable via
@@ -78,7 +79,7 @@ func main() {
 		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest(pool)
 	}, "Follow the README commands in another terminal.")

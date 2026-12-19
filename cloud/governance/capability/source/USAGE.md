@@ -290,7 +290,7 @@ Two design points worth knowing (both from source comments, verified):
   `gs.As[source.Source[T]]()` for its exact document type — a missing Export leaves that root with
   no source, so it arms an empty document.
 - **The Center IS a bean.** each policy root publishes no package-level facade and holds no
-  global; its own `starter.go` registers the `*governance.Runtime` over the same
+  global; its own `starter.go` registers the `*outbound.Runtime` over the same
   `*resilience.Manager` / `*loadbalance.Manager` / `*clientfault.Manager` beans it exports to clients,
   so the wiring drives exactly the authorities a client injects. There is no process-level
   singleton to reach behind the container.
@@ -482,7 +482,7 @@ process receives.
 
 ```go
 // mgr, lbMgr, inj and ctr are the injected beans (*resilience.Manager,
-// *loadbalance.Manager, *clientfault.Manager, *governance.Runtime); each is nullable.
+// *loadbalance.Manager, *clientfault.Manager, *outbound.Runtime); each is nullable.
 if mgr.Enabled() { ... }                           // armed? (false before live)
 p := mgr.PolicyFor("redis:cache")                  // zero Policy = pass-through
 sub := mgr.Subscribe("redis:cache", func(p resilience.Policy) { /* re-arm client */ })

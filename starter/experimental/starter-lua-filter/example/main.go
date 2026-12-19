@@ -19,28 +19,53 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"time"
 
-	"go-spring.org/log"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 	StarterLuaFilter "go-spring.org/starter-lua-filter"
 )
 
-func main() {
-	// The net/http server's Driver (driver.go) wraps the business mux with the
+// apiServer is the net/http server's Server bean: the standard assembly, the
+// business routes on its mux, and the mux wrapped by the Lua filter through
+// HTTPServer.Handler so the filter sits in front of every route.
+type apiServer struct {
+	guard *StarterLuaFilter.Filter
+}
+
+func (d *apiServer) Build(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Instance, error) {
+	s, err := StarterHTTPServer.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	guardFilter = d.guard
+	s.ServeMux.HandleFunc("/hello", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("hello"))
+	})
+	s.ServeMux.HandleFunc("/admin", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("admin ok"))
+	})
+	s.HTTPServer.Handler = d.guard.Wrap(s.ServeMux)
+	return s, nil
+}
+
+func init() {
+	// The net/http server's Server bean wraps the business mux with the
 	// "guard" Lua filter, so every request passes through the Lua script first
 	// — regardless of the web framework behind it.
-	gs.Provide(func(guard *StarterLuaFilter.Filter) StarterHTTPServer.Driver {
-		return &apiDriver{guard}
+	gs.Provide(func(guard *StarterLuaFilter.Filter) StarterHTTPServer.Server {
+		return &apiServer{guard}
 	}, gs.TagArg("guard")).Name("api")
+}
 
-	gs.RunSmoke(func() {
+func main() {
+	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest()
 	}, "Follow the README commands in another terminal.")
@@ -71,22 +96,22 @@ var scriptPath string
 func runTest() {
 	// Feature 1: a normal request passes and carries the header the Lua filter
 	// injected on every response.
-	status, hdr, body := do("GET", "/hello", "")
-	if status != 200 || body != "hello" || hdr != "guard" {
-		fail("hello: status=%d hdr=%q body=%q", status, hdr, body)
+	resp := do(http.MethodGet, "/hello", "")
+	if resp.Status != 200 || resp.Body != "hello" || resp.Header.Get("X-Lua-Filter") != "guard" {
+		smoke.Fail("hello: status=%d hdr=%q body=%q", resp.Status, resp.Header.Get("X-Lua-Filter"), resp.Body)
 	}
 
 	// Feature 2: the filter short-circuits /admin without the token — the
 	// business handler is never reached.
-	status, _, body = do("GET", "/admin", "")
-	if status != 403 {
-		fail("admin without token: expected 403, got %d body=%q", status, body)
+	resp = do(http.MethodGet, "/admin", "")
+	if resp.Status != 403 {
+		smoke.Fail("admin without token: expected 403, got %d body=%q", resp.Status, resp.Body)
 	}
 
 	// Feature 3: the same path passes once the script's condition is satisfied.
-	status, _, body = do("GET", "/admin", "sesame")
-	if status != 200 || body != "admin ok" {
-		fail("admin with token: status=%d body=%q", status, body)
+	resp = do(http.MethodGet, "/admin", "sesame")
+	if resp.Status != 200 || resp.Body != "admin ok" {
+		smoke.Fail("admin with token: status=%d body=%q", resp.Status, resp.Body)
 	}
 
 	// Feature 4: hot reload — rewrite the script to also gate /hello, then
@@ -99,38 +124,24 @@ if req.path == "/hello" then
 end
 `)
 	if err := guardFilter.Reload(); err != nil {
-		fail("reload failed: %v", err)
+		smoke.Fail("reload failed: %v", err)
 	}
-	status, _, body = do("GET", "/hello", "")
-	if status != 403 {
-		fail("hello after reload: expected 403, got %d body=%q", status, body)
+	resp = do(http.MethodGet, "/hello", "")
+	if resp.Status != 403 {
+		smoke.Fail("hello after reload: expected 403, got %d body=%q", resp.Status, resp.Body)
 	}
 
 	fmt.Println("Response from server: lua filter allowed /hello, blocked /admin, then blocked /hello after hot reload")
 }
 
-// do issues a request and returns status, the X-Lua-Filter response header, and
-// the body. token, when non-empty, is sent as X-Token.
-func do(method, path, token string) (int, string, string) {
-	req, err := http.NewRequest(method, "http://127.0.0.1:9090"+path, nil)
-	if err != nil {
-		fail("build request: %v", err)
-	}
+// do sends a body-less request to the server and returns its answer. token,
+// when non-empty, is sent as X-Token; the filter's header is on the answer.
+func do(method, path, token string) smoke.Resp {
+	req, _ := http.NewRequest(method, "http://127.0.0.1:9090"+path, nil)
 	if token != "" {
 		req.Header.Set("X-Token", token)
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		fail("do %s %s: %v", method, path, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	b, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, resp.Header.Get("X-Lua-Filter"), string(b)
-}
-
-func fail(format string, args ...any) {
-	log.Record(context.Background(), log.ErrorLevel, log.TagAppDef, 2, log.Msgf(format, args...))
-	os.Exit(1)
+	return smoke.Do(req)
 }
 
 // ----------------------------------------------------------------------------
@@ -171,9 +182,9 @@ func init() {
 	_ = f.Close()
 	scriptPath = f.Name()
 
-	// GS_SPRING_LUA_FILTER_GUARD_SCRIPT overrides
+	// GS_SPRING_LUA_FILTER_INSTANCES_GUARD_SCRIPT overrides
 	// spring.lua.filter.instances.guard.script from app.properties.
-	if err := os.Setenv("GS_SPRING_LUA_FILTER_GUARD_SCRIPT", scriptPath); err != nil {
+	if err := os.Setenv("GS_SPRING_LUA_FILTER_INSTANCES_GUARD_SCRIPT", scriptPath); err != nil {
 		panic(err)
 	}
 }
@@ -182,6 +193,6 @@ func init() {
 // version for the next Reload.
 func rewriteScript(src string) {
 	if err := os.WriteFile(scriptPath, []byte(src), 0o600); err != nil {
-		fail("rewrite script: %v", err)
+		smoke.Fail("rewrite script: %v", err)
 	}
 }

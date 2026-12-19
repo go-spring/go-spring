@@ -28,8 +28,8 @@ import (
 
 	gormsqlite "github.com/glebarez/sqlite"
 	"go-spring.org/cloud/actuator/health"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
@@ -60,7 +60,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(func(ctx *gs.ContextProvider, runtime *governance.Runtime) (*gormcore.DB, error) {
+			r.Provide(func(ctx *gs.ContextProvider, runtime *outbound.Runtime) (*gormcore.DB, error) {
 				// SQLite has no network transport, so there is no discovery backend
 				// to resolve and the dialector dials the configured file. The center
 				// is still the family's sole injection point, handed to build and
@@ -92,7 +92,7 @@ func init() {
 // center argument — shared by every dialect's build signature so the wiring can
 // hand them all the same bundle — is ignored, since there is no candidate set to
 // select from.
-func build(ctx context.Context, c Config, _ *governance.Runtime) (gormcore.Spec, error) {
+func build(ctx context.Context, c Config, _ *outbound.Runtime) (gormcore.Spec, error) {
 	return gormcore.Spec{
 		Dialector: gormsqlite.Open(c.DSN()),
 		Pool:      c.Pool(),

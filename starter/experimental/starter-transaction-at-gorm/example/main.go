@@ -28,6 +28,7 @@ import (
 	"go-spring.org/cloud/experimental/transaction/at"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterTransactionATGorm "go-spring.org/starter-transaction-at-gorm"
 	"go-spring.org/stdlib/errutil"
 	sqlite "gorm.io/driver/sqlite"
@@ -178,7 +179,7 @@ func (s *BankService) undoRows() int64 {
 func main() {
 	svcBean := gs.Provide(newBankService).As[gs.Rooter]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest(svcBean.Interface().(*BankService))
 	}, "Follow the README commands in another terminal.")

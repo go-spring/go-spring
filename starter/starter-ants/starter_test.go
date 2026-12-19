@@ -58,10 +58,10 @@ type recordingDriver struct {
 	last  Config
 }
 
-func (d *recordingDriver) CreatePool(ctx context.Context, name string, c Config, obs gopool.Observer) (*gopool.Pool, error) {
+func (d *recordingDriver) CreatePool(ctx context.Context, name string, config Config, obs gopool.Observer) (*gopool.Pool, error) {
 	d.calls++
-	d.last = c
-	return DefaultDriver{}.CreatePool(ctx, name, c, obs)
+	d.last = config
+	return DefaultDriver{}.CreatePool(ctx, name, config, obs)
 }
 
 func TestInstanceWiringAndIsolation(t *testing.T) {
@@ -110,9 +110,9 @@ func TestOwnDriverMustBeNamed(t *testing.T) {
 // with the configuration it wants.
 type sizingDriver struct{}
 
-func (sizingDriver) CreatePool(ctx context.Context, name string, c Config, obs gopool.Observer) (*gopool.Pool, error) {
-	c.Size = 1
-	return DefaultDriver{}.CreatePool(ctx, name, c, obs)
+func (sizingDriver) CreatePool(ctx context.Context, name string, config Config, obs gopool.Observer) (*gopool.Pool, error) {
+	config.Size = 1
+	return DefaultDriver{}.CreatePool(ctx, name, config, obs)
 }
 
 func TestCustomDriverShapesPool(t *testing.T) {

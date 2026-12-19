@@ -5,7 +5,7 @@
 // TTHeader, the default) and gRPC (protobuf over HTTP/2) — the server sniffs
 // each connection and dispatches accordingly, and the client picks the wire
 // protocol per call with client.WithTransportProtocol. The application
-// contributes one Driver bean that registers the service on the server the
+// contributes one Server bean that registers the service on the server the
 // starter builds.
 //
 // The app self-asserts one real call over each transport and exits non-zero on
@@ -22,7 +22,9 @@ import (
 
 	"github.com/cloudwego/kitex/client"
 	"github.com/cloudwego/kitex/transport"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/protobuf/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/protobuf/kitex_gen/echo/echoservice"
@@ -34,9 +36,20 @@ const (
 )
 
 func init() {
-	// The Driver is a bean the entry's ${driver} key names; it registers the
-	// generated service on the server the starter assembles.
-	gs.Provide(func() StarterKitex.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+// The protobuf codegen needs no extra native option — the server sniffs the
+// transport per connection.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
+	instance, err := StarterKitex.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
 }
 
 // EchoServiceImpl implements the protobuf-generated EchoService.
@@ -49,7 +62,7 @@ func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*ech
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 		fmt.Println("SMOKE OK")
 	}, "The server listens on :8894; follow the README commands in another terminal.")
@@ -71,14 +84,14 @@ func runTest() {
 		opts := append([]client.Option{client.WithHostPorts(addr)}, tc.opts...)
 		cli, err := echoservice.NewClient(name, opts...)
 		if err != nil {
-			fail("%s: create client: %v", tc.label, err)
+			smoke.Fail("%s: create client: %v", tc.label, err)
 		}
 		resp, err := call(ctx, cli, want)
 		if err != nil {
-			fail("%s: call Echo: %v", tc.label, err)
+			smoke.Fail("%s: call Echo: %v", tc.label, err)
 		}
 		if resp.Message != want {
-			fail("%s: echo: got %q want %q", tc.label, resp.Message, want)
+			smoke.Fail("%s: echo: got %q want %q", tc.label, resp.Message, want)
 		}
 		fmt.Printf("[%s] response: %s\n", tc.label, resp.Message)
 	}
@@ -95,11 +108,6 @@ func call(ctx context.Context, cli echoservice.Client, msg string) (*echo.EchoRe
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory

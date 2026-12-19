@@ -36,7 +36,7 @@ func init() {
 	// is never nil. Which Driver an instance uses is the config's call: an
 	// application that contributes its own names it in the entry's ${driver}
 	// key; nothing is displaced implicitly.
-	gs.Provide(func(obs Observer) Driver { return DefaultDriver{Observe: obs} }).Name("bigcache.driver")
+	gs.Provide(func(obs Observer) Driver { return DefaultDriver{Observe: obs} }).Name("DefaultDriver")
 
 	// Register multiple BigCache instances as a group, one per entry under
 	// "${spring.bigcache}". A gs.Module (rather than gs.Group) is used so each

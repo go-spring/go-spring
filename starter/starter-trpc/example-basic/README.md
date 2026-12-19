@@ -23,11 +23,11 @@ provides the lifecycle and the beans.
 - **Metadata**: the client sends `x-from`, the handler answers with `x-echo` through `trpc.SetMetaData`
 - **Admin**: the file opens port 11014; the example asserts `/is_healthy/`, `/cmds` and its own
   `/cmds/greet/hits`
-- **Registration**: the app hands the starter one `StarterTRPC.Driver` function, built with the `Counter` bean
+- **Registration**: the app provides one `StarterTRPC.Server` bean named `trpc`, built with the `Counter` bean
   injected; it registers the service on the server the way it would on `trpc.NewServer()`'s result, and adds the
   admin command
 - **A second service in the same process**: `EchoService` has its own entry in `trpc_go.yaml` and its own port,
-  and the same `Driver` registers both services
+  and the same `Server` bean registers both services
 - **Client-side unary filter**: `clientfilter.go` registers a filter by name, and the Greet backend names it under
   `client.filter`; the filter adds request metadata the handler echoes back
 - **Compression**: the Echo backend sets `compression: 1` (gzip); a 4KB payload round-trips through it

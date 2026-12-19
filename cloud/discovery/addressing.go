@@ -36,7 +36,7 @@ package discovery
 // configured fixed address is ignored, with a warning so a leftover is visible.
 // Mesh mode reverses it: the sidecar owns discovery and load balancing, so the
 // service name is ignored and the fixed address is dialed (see
-// [go-spring.org/cloud/governance.Runtime.UsesDiscovery], the one place a
+// [go-spring.org/cloud/governance/dataplane/outbound.Runtime.UsesDiscovery], the one place a
 // starter asks). The governance label follows the routing identity —
 // <system>:<service-name> when set, else <system>:<addr> (capability/label.
 // ServiceLabel) — so a rule keeps matching the entry whichever arm serves it.
@@ -48,7 +48,7 @@ type Addressing struct {
 	// balancing) instead of a fixed address. Empty means direct addressing;
 	// when set, the Discovery name must identify a registered backend bean or
 	// assembly fails. Mesh mode ignores it: the sidecar owns discovery+LB (see
-	// [go-spring.org/cloud/governance.Runtime.UsesDiscovery]).
+	// [go-spring.org/cloud/governance/dataplane/outbound.Runtime.UsesDiscovery]).
 	ServiceName string `value:"${service-name:=}"`
 
 	// Discovery is the name of the discovery backend that resolves ServiceName

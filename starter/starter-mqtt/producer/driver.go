@@ -24,7 +24,7 @@ import (
 	"context"
 
 	"github.com/eclipse/paho.golang/autopaho"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/messaging/connstate"
 	"go-spring.org/starter-mqtt/common"
 )
@@ -47,7 +47,7 @@ const componentName = "go-spring.org/starter-mqtt/producer"
 // branch on it, as per-instance differences belong in ConnConfig and picking
 // another implementation belongs to the entry's ${driver} key.
 //
-// runtime supplies the container's facilities (see [governance.Runtime]); it is
+// runtime supplies the container's facilities (see [outbound.Runtime]); it is
 // one object rather than a parameter per capability so this interface stays
 // stable as capabilities are added. Governance is not applied here: it belongs
 // to the publisher bean, which owns its chain.
@@ -55,7 +55,7 @@ const componentName = "go-spring.org/starter-mqtt/producer"
 // A custom driver composes [DefaultDriver] and calls [common.Dial], inheriting
 // the connection assembly and construction logging.
 type Driver interface {
-	CreatePublisher(ctx context.Context, name string, c common.ConnConfig, runtime *governance.Runtime) (*autopaho.ConnectionManager, error)
+	CreatePublisher(ctx context.Context, name string, config common.ConnConfig, runtime *outbound.Runtime) (*autopaho.ConnectionManager, error)
 }
 
 // DefaultDriver is the base driver. It owns the direction's instrumentation
@@ -68,7 +68,7 @@ type DefaultDriver struct {
 }
 
 // CreatePublisher dials the outbound half: no inbound callbacks are installed.
-func (d DefaultDriver) CreatePublisher(ctx context.Context, name string, c common.ConnConfig, _ *governance.Runtime) (*autopaho.ConnectionManager, error) {
+func (d DefaultDriver) CreatePublisher(ctx context.Context, name string, config common.ConnConfig, _ *outbound.Runtime) (*autopaho.ConnectionManager, error) {
 	observe := d.Observe
 	if observe == nil {
 		obs, err := connstate.NewOTelObserver(componentName, common.System)
@@ -77,5 +77,5 @@ func (d DefaultDriver) CreatePublisher(ctx context.Context, name string, c commo
 		}
 		observe = obs
 	}
-	return common.Dial(ctx, name, c, observe, nil, nil)
+	return common.Dial(ctx, name, config, observe, nil, nil)
 }

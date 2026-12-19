@@ -70,13 +70,13 @@ require (
 )
 
 replace (
-	// otelmetric v2.10.2 calls runtime.Version(); contrib v0.68.0 turned it
-	// into a constant, so pin the compatible release.
-	go.opentelemetry.io/contrib/instrumentation/runtime => go.opentelemetry.io/contrib/instrumentation/runtime v0.63.0
 
 	go-spring.org/cloud => ../../../../../cloud
 	go-spring.org/log => ../../../../../log
 	go-spring.org/spring => ../../../../../spring
 	go-spring.org/starter-goframe => ../../..
 	go-spring.org/stdlib => ../../../../../stdlib
+	// otelmetric v2.10.2 calls runtime.Version(); contrib v0.68.0 turned it
+	// into a constant, so pin the compatible release.
+	go.opentelemetry.io/contrib/instrumentation/runtime => go.opentelemetry.io/contrib/instrumentation/runtime v0.63.0
 )

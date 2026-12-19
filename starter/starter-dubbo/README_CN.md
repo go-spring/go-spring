@@ -4,27 +4,28 @@
 
 在 Go-Spring 应用里运行 dubbo-go：一个进程级 `dubbo.Instance`，每个配置条目一个
 server。dubbo-go 自己能理解的一切——注册中心、配置中心、provider/consumer 默认值、协议调优——
-都来自同一份原生 `dubbogo.yaml`；Go-Spring 只决定有哪些 server、监听在哪里。设计说明见包文档
+都来自同一份原生 `dubbogo.yaml`；Go-Spring 只决定有哪些 server、监听在哪里，每个 server 的服务由应用的
+`Server` bean 注册。设计说明见包文档
 （`go doc go-spring.org/starter-dubbo`）。
 
 ## 快速开始
 
 ```go
-type apiDriver struct {
-	asm  *StarterDubbo.Assembly // the bean the standard assembly lives in
+type apiServer struct {
+	asm  *StarterDubbo.Assembly // 标准装配就在这个 bean 上
 	repo *Repo
 }
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterDubbo.ServerConfig) (*StarterDubbo.Server, error) {
-	s, err := d.asm.NewServer(name, c)
+func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.ServerConfig, runtime *inbound.Runtime) (*StarterDubbo.Instance, error) {
+	instance, err := s.asm.NewServer(name, config)
 	if err != nil {
 		return nil, err
 	}
-	return s, greet.RegisterGreetServiceHandler(s.Native(), &GreetServiceImpl{repo: d.repo})
+	return instance, greet.RegisterGreetServiceHandler(instance.Native, &GreetServiceImpl{repo: s.repo})
 }
 
 func init() {
-	gs.Provide(func(asm *StarterDubbo.Assembly, repo *Repo) StarterDubbo.Driver { return &apiDriver{asm, repo} }).Name("api")
+	gs.Provide(func(asm *StarterDubbo.Assembly, repo *Repo) StarterDubbo.Server { return &apiServer{asm, repo} }).Name("api")
 }
 ```
 
@@ -33,7 +34,6 @@ spring.dubbo.global.config-file=conf/dubbogo.yaml
 
 spring.dubbo.server.api.addr=127.0.0.1:20000
 spring.dubbo.server.api.protocol=tri
-spring.dubbo.server.api.driver=api
 ```
 
 ```yaml
@@ -61,8 +61,6 @@ dubbo:
 | --- | --- | --- |
 | `spring.dubbo.server.<name>.addr` | —（必填） | 监听地址 `host:port` |
 | `spring.dubbo.server.<name>.protocol` | —（必填） | dubbo 协议：`tri`、`dubbo`、`jsonrpc` 或 `rest` |
-| `spring.dubbo.server.default-driver` | — | 没写自己 `driver` 的条目都用的 `Driver` bean。在基线里写一次，不用逐条目写 |
-| `spring.dubbo.server.<name>.driver` | `spring.dubbo.server.default-driver` | 装配这个 server 的 `Driver` bean 名。留空表示容器里唯一的那个 `Driver` bean——注册多个后留空即歧义报错 |
 
 server bean 名为 `<name>`；`<name>` 同时作为 dubbo-go 的 protocol config ID。
 
@@ -97,29 +95,30 @@ dubbo:
 
 ## 装配 server
 
-`Driver` 是唯一的代码接缝：
+`Server` 是唯一的代码接缝：
 
 ```go
-type Driver interface {
-	CreateServer(ctx context.Context, name string, c ServerConfig) (*Server, error)
+type Server interface {
+	Build(ctx context.Context, name string, config ServerConfig, runtime *inbound.Runtime) (*Instance, error)
 }
 ```
 
-它按条目调用一次，拿到条目名与 `ServerConfig`，返回可直接服务的 server。starter 无条件注册内建的
-`DefaultDriver`——在共享 instance 上调 [Assembly.NewServer]，什么都不注册——以及它所基于的 `*Assembly` bean；应用贡献
-自己的 `Driver` bean，通过同一个 `*Assembly` 构建，由条目的 `driver` 键选中，或由族级 `default-driver` 写一次选中全部。driver 是 bean，所以服务需要什么它就能
-注入什么。服务在 [Server.Native] 上注册，所以 group/version、集群、负载均衡、重试、序列化、accesslog、
-tps/execute limit、token、auth、filter 等服务级配置都在注册时传。
+它按条目调用一次，拿到条目名与 `ServerConfig`，返回可直接服务的 server；starter 再把它包成条目的
+`ServerStarter`，由它负责生命周期。每个条目 `spring.dubbo.server.<name>` 必须有且只有一个 `Server` bean，
+名字就是 `<name>`；没有就构造失败。没有选择键。starter 注册 `*Assembly` bean，它上面的 [Assembly.NewServer]
+就是标准装配——共享 instance、本条目的协议、文件里的 provider 默认值，不注册任何服务。`Server` 是 bean，
+所以它注入 `*Assembly`，服务需要什么它就能注入什么。服务在 `Instance.Native` 上注册，所以 group/version、
+集群、负载均衡、重试、序列化、accesslog、tps/execute limit、token、auth、filter 等服务级配置都在注册时传。
 
 两种定制形态：
 
-- **在默认之上加。** 注入 `*Assembly` bean，调 `asm.NewServer(name, c)`，再在 `Server.Native()` 上注册服务。
+- **在默认之上加。** 注入 `*Assembly` bean，调 `asm.NewServer(name, c)`，再在 `instance.Native` 上注册服务。
+  快速开始就是这个形态。
 - **替换 server option。** 同一个调用带上原生 `server.Option`——`asm.NewServer(name, c, opts...)`——再在结果上
-  注册服务。`DefaultDriver` 是没指名 Driver 的条目解析到的那个；应用的 driver 从不构造它。
+  注册服务。
 
-服务不同的 server 是另一个 `Driver` bean（`examples/multi-server-named-driver`），绝不是按传入的 name 分支——
-`scripts/check-driver-name.sh` 会拒绝；所有 server 共用一个 bean 是"装配相同"时用的形态。落在
-`DefaultDriver` 上的 server 不注册任何服务。
+服务不同的 server 是另一个 `Server` bean（`examples/multi-server-different-routes`），绝不是按传入的 name 分支——
+`scripts/check-driver-name.sh` 会拒绝。
 
 ## 客户端
 
@@ -148,8 +147,8 @@ reference 级参数是代码，不是配置。
 | application、registries、config-center、metadata-report、metrics、otel tracing、TLS、shutdown、logger、router、provider/consumer 默认值、custom、profiles | 原生 `dubbogo.yaml` |
 | 协议调优（triple keep-alive、消息大小、协议参数） | 文件里的 `protocols:`，按条目的协议种类匹配 |
 | 端点与 protocol id | `spring.dubbo.server.<name>.addr/protocol` |
-| 服务注册与服务级配置（group、version、集群、负载均衡、重试、序列化、accesslog、tps/execute limit、token、auth、filter） | `Driver` → `s.Native().Register(..., server.With...)` |
-| 选择 Driver bean | `spring.dubbo.server.<name>.driver` |
+| 服务注册与服务级配置（group、version、集群、负载均衡、重试、序列化、accesslog、tps/execute limit、token、auth、filter） | `Server` bean → `instance.Native.Register(..., server.With...)` |
+| 单个 server 的原生 server option | `Server` bean 里的 `asm.NewServer(name, c, opts...)` |
 | 消费方 / 客户端 | 注入 starter 的 `*client.Client`，再 `gs.Provide(greet.NewGreetService)`——每个服务一个 typed reference bean，Dial 只发生一次 |
 | reference 级参数（protocol、group、version、retries） | 应用的 wrapper 构造函数里传 `client.With...`；是代码，不是配置 |
 | 一个进程多个 server | 每个 server 一个 `spring.dubbo.server.<name>` 条目；协议种类不同 |
@@ -177,7 +176,7 @@ starter 导入的 `imports` 包注册好。
 
 | 插件类型 | 解析时机 | 从哪里注册 |
 | --- | --- | --- |
-| provider filter、cluster、load balance、router | 每次调用 / Export（`Serve` 内）时 | `Driver` 或任意 bean 构造器；可以捕获注入的 bean |
+| provider filter、cluster、load balance、router | 每次调用 / Export（`Serve` 内）时 | `Server` bean 或任意 bean 构造器；可以捕获注入的 bean |
 | consumer filter | `Dial`/Refer 期间，构建 reference filter 链时 | reference 依赖的任意 bean；可以捕获注入的 bean |
 | registry、config center、metadata report、otel exporter、logger | `dubbo.NewInstance` 构建 instance 期间 | 包 `init()`；拿不到注入依赖 |
 
@@ -187,7 +186,7 @@ starter 导入的 `imports` 包注册好。
 
 ## 日志
 
-starter 只记录生命周期事件——启动、失败、关闭中（shutting down）为 info，构造为 debug。RPC 侧的一切日志归 dubbo-go，
+starter 只记录生命周期事件——启动、失败、关闭中（shutting down）为 info。RPC 侧的一切日志归 dubbo-go，
 由文件的 `logger:` 块配置，与 Go-Spring 的日志设置完全独立；指标与追踪同理（`metrics:`、`otel:`）。
 需要关联时，在应用代码里从 handler 的 `ctx` 读取 trace 上下文。
 
@@ -203,7 +202,7 @@ dubbo:
 
 | 目录 | 演示什么 |
 | --- | --- |
-| [`examples/basic`](examples/basic/) | 不接注册中心的一个 server：注入式 `Driver` bean，应用名与 module 来自原生文件；业务错误、consumer 超时与 Triple metadata |
+| [`examples/basic`](examples/basic/) | 不接注册中心的一个 server：带注入依赖的 `Server` bean，应用名与 module 来自原生文件；业务错误、consumer 超时与 Triple metadata |
 | [`examples/classic-dubbo`](examples/classic-dubbo/) | 经典 Dubbo/Hessian2 与 Java 互操作路径：Java 风格点分接口名、etcd 发现、Go 消费方 |
 | [`examples/client-filter`](examples/client-filter/) | 在 reference 依赖的 bean 里用 `extension.SetFilter` 注册自定义 consumer filter，由注入的 bean 构造，再由 `consumer.filter` 选中；使用 starter 的 `*client.Client`，并说明直连 reference 必须在对端监听后再 Dial |
 | [`examples/config-center`](examples/config-center/) | 只由 dubbo-go 配置中心（ZooKeeper）提供的 provider 默认值：服务 group 写入中心，经 live instance options 到达 server，并出现在导出 URL 中；展示 `spring.dubbo.*` 与 dubbo-go 配置的边界 |
@@ -213,18 +212,18 @@ dubbo:
 | [`examples/jsonrpc`](examples/jsonrpc/) | JSON-RPC 协议：普通结构体直接 JSON 编解码，任何 HTTP/JSON 客户端都能调；etcd 发现 + Go 消费方 |
 | [`examples/observability-stack`](examples/observability-stack/) | 完整可观测后端：Triple + etcd 配 Prometheus、Jaeger、Loki/Promtail，另有 `stacks/` 下三套备选后端栈（OTel Collector 扇出、Grafana LGTM、Elasticsearch）由同一应用驱动；唯一保留真实栈的示例 |
 | [`examples/rest`](examples/rest/) | REST 协议：两侧都用 `RestServiceConfig` 把方法映射到 HTTP 路由；etcd 发现，消费方不写地址 |
-| [`examples/multi-server-named-driver`](examples/multi-server-named-driver/) | 一个 instance 服务两个不同协议的 server，各自由 `driver` 选中的具名 `Driver` 装配，tri 协议在原生文件里调优；说明为什么不同协议种类可以共存 |
+| [`examples/multi-server-different-routes`](examples/multi-server-different-routes/) | 一个 instance 服务两个不同协议的 server，各自由与条目同名的 `Server` bean 装配，tri 协议在原生文件里调优；说明为什么不同协议种类可以共存 |
 | [`examples/router`](examples/router/) | 从配置中心读取的条件路由规则：一个方法正常调用，另一个被路由到空集合而失败；说明路由依赖注册中心，以及为什么要注意 `consumer.retries: 0` |
 | [`examples/stream`](examples/stream/) | Triple 三种流式模式：服务端流 `Count`、客户端流 `Sum` 与双向流 `Talk`；生成的 `MethodInfo` 表负责分发 |
 | [`examples/tls`](examples/tls/) | 双向 TLS 的 Triple 服务，TLS 由原生 `dubbogo.yaml` 的 `tls_config` 配置；证书在启动时生成，不出示证书的客户端被拒绝 |
 | [`examples/retry`](examples/retry/) | 默认 failover cluster 与 `client.WithClientRetries`：同一处理器在 retries=2 时第三次成功，retries=0 时第一次即失败 |
 | [`examples/discovery-zookeeper`](examples/discovery-zookeeper/) | 经原生 `conf/dubbogo.yaml` 配置的 ZooKeeper 服务发现；消费方建在同一个注入的 instance 上（`consumer:` 默认值生效），不配地址、按 interface 与 group 解析 |
-| [`examples/provider-filter`](examples/provider-filter/) | 在 `Driver` 里用 `extension.SetFilter` 注册自定义 provider filter，由注入的 bean 构造，再由原生文件的 `provider.filter` 选中；说明哪些插件能吃依赖注入、哪些必须从 `init()` 注册 |
+| [`examples/provider-filter`](examples/provider-filter/) | 在 `Server` bean 里用 `extension.SetFilter` 注册自定义 provider filter，由注入的 bean 构造，再由原生文件的 `provider.filter` 选中；说明哪些插件能吃依赖注入、哪些必须从 `init()` 注册 |
 | [`examples/observability-config`](examples/observability-config/) | RPC 指标与 span，由原生 `dubbogo.yaml` 的 `metrics` + `otel.tracing` 配置；`check.sh` 断言 Prometheus 计数与刷出的 stdout span |
 
 ## 生命周期
 
-非法地址、无法解析的配置文件，或 `Driver` 返回错误，都在构造期失败。
+非法地址、无法解析的配置文件，或 `Server` bean 返回错误，都在构造期失败。
 `Run` 在收到就绪信号后开始服务。dubbo-go 的 `*server.Server` 没有 `Stop`：`Serve` 阻塞在一个
 无界 select 上，优雅关闭由 dubbo-go 自己的 OS 信号处理器驱动。因此 `Stop` 只让 `Run` 返回、
 让 Go-Spring 完成关闭；监听端口在进程退出时释放。
@@ -240,7 +239,8 @@ dubbo:
   `shutdown`、`logger`、`router`、`custom` 在 instance 构建时全局生效。`profiles`、
   `event-dispatcher-type`、`cache_file` 在 dubbo-go 的 code-first `Instance` API 里没有消费者：
   文件里能写，但不产生效果。
-- **provider/consumer 配置作用于整个 instance。** per-server 的差异只有协议种类和注册的服务。
+- **provider/consumer 配置作用于整个 instance。** per-server 的差异只有协议种类、注册的服务，以及 `Server` bean
+  传给 `Assembly.NewServer` 的 `server.Option`。
 - **路由依赖注册中心。** 条件路由从配置中心读规则、过滤注册中心里的 invoker；直连 URL 没有目录
   可过滤。consumer 重试会掩盖路由失败，观察路由时把 `consumer.retries` 设为 0。
 - **每次调用的超时会被覆盖。** `client.WithCallRequestTimeout` 设置的是调用附件，Triple 的
@@ -251,5 +251,5 @@ dubbo:
   会撞上：要暴露 9848（以及 9849），并让启动等待一次真实的配置读取，而不是只看 HTTP readiness。
   ZooKeeper 没有这个竞态。
 - **两个 `name`。** 原生文件里的 `application.name` 是 dubbo 应用名；
-  `spring.dubbo.server.<name>` 里的 `${name}` 是 Go-Spring 的 server 名（server bean 为 `<name>`，
+  `spring.dubbo.server.<name>` 里的 `<name>` 是 Go-Spring 的 server 名（`Server` bean 为 `<name>`，
   同时是 protocol config ID）。

@@ -208,11 +208,10 @@ gs.Run()
   │        → NewCache(client, name)                          [client.go:78]
   │             → NewRawCache(client)                        [client.go:116]
   │             → NewObsCache(tail, client, name)            [client.go:161]
-  │                  → newStatObserver(client, name)         [observe.go:229]
-  │                      → buildInstruments()                [observe.go:170]
-  │                        进程级，每进程只解析一次，走 singleton.Singleton
-  │                        ——第一个被构造的 cache 为之后所有 cache 绑定这套仪器
-  │                      把本实例的统计注册到共享 gauge 上，标签 instance=<name>
+  │                  → newStatObserverWith(client, name, obs) [observe.go:62]
+  │                      obs == nil → 本 cache 关闭观测
+  │                      通过 ObserveStats 把本实例的统计注册到 Observer，
+  │                      标签 instance=<name>
   │             链头成为 Cache 的私有链（SetCacheWrapper 安装）；Client 保留
   │             原生实例作为只读把手
   │    ctor 返回即 bean 完备：没有 Init 步骤；之后唯一允许触碰这个 cache 的
@@ -245,7 +244,7 @@ bigcache（不像 gorm）不提供插件或拦截器接缝，所以逐调用可�
 - 原生 `*bigcache.BigCache` 保持私有；重组链条 = 在链头外包一层自定义层，不是绕过链条的暗道。
 
 这些调用下面没有执行器：这里没有任何东西要走出进程，所以没有防护可施加，也没有值得写的访问日志。
-因此本 starter 不接治理 bean、也不要 `*governance.Runtime`——那会是一个背后空无一物的接缝。
+因此本 starter 不接治理 bean、也不要 `*outbound.Runtime`——那会是一个背后空无一物的接缝。
 
 ### 2.3 一次 `Get("key")` 未命中，逐层走读
 
@@ -315,7 +314,7 @@ c.Get(ctx, "key")                                                     [client.go
 
 ```go
 type Driver interface {
-	CreateClient(ctx context.Context, name string, c Config) (*Cache, error)
+	CreateClient(ctx context.Context, name string, config Config) (*Cache, error)
 }
 ```
 

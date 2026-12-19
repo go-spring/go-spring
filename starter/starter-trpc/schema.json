@@ -5,11 +5,6 @@
       "default": "trpc_go.yaml",
       "description": "Conf is the path of the framework file trpc_go.yaml, the same one trpc.NewServer reads. The default is tRPC-Go's own, relative to the working directory.",
       "type": "string"
-    },
-    "driver": {
-      "default": "",
-      "description": "Driver names the [Driver] bean that assembles the server, selected by bean name; naming one is also what makes this process a server (see the package doc). Empty means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own. Naming a bean that does not exist fails construction.",
-      "type": "string"
     }
   },
   "title": "spring.trpc",

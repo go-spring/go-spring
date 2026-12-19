@@ -3,12 +3,12 @@
 [English](README.md) | [中文](README_CN.md)
 
 goframe adds no stream abstraction: a streaming service is registered on
-`Server.GRPC()` exactly like a unary one, and grpcx's native stream tracing
+`Instance.GRPC` exactly like a unary one, and grpcx's native stream tracing
 wraps each stream.
 
 ## What it teaches
 
-**1. One registrar for every RPC shape.** `stream.RegisterNumbersServer(s.GRPC(), ...)`
+**1. One registrar for every RPC shape.** `stream.RegisterNumbersServer(s.GRPC, ...)`
 registers server-streaming `Count` and bidirectional-streaming `Talk`.
 
 **2. Server streaming ends with EOF.** `Count(5)` sends 1..5 and returns; the
@@ -22,7 +22,6 @@ arrives and ends the stream when the client closes its side.
 ```properties
 spring.http.server.enabled=false
 spring.goframe-grpc.numbers.addr=127.0.0.1:18121
-spring.goframe-grpc.numbers.driver=api
 spring.goframe-grpc.numbers.name=goframe-grpc-stream
 ```
 

@@ -3,7 +3,7 @@
 [English](README.md) | [中文](README_CN.md)
 
 一个 go-zero REST server，遵循 starter 的模型：原生 `RestConf` 文件拥有全部
-原生字段，entry 拥有 endpoint，`Driver` bean 挂载路由。应用用真实 HTTP
+原生字段，entry 拥有 endpoint，`Server` bean 挂载路由。应用用真实 HTTP
 客户端自断言，失败时以非零退出。
 
 ## 讲了什么
@@ -23,20 +23,20 @@ Timeout: 200
 文件本身必须可独立加载（go-zero 要求 `Name`、`Host`、`Port`）；
 `spring.go-zero-rest.addr` 随后覆盖 endpoint。
 
-**2. Driver 是被注入的 bean。** 它的构造函数拿到 handler bean，路由使用
-注入的 `Greeter` 而不是包级全局；它的 `CreateServer` 经 starter 构建原生 server
-并把路由挂上去：
+**2. Server bean 是被注入的 bean。** 它的构造函数拿到 handler bean，路由使用
+注入的 `Greeter` 而不是包级全局；它的 `Build` 调 `NewInstance`，再在返回的
+原生 server 上把路由挂上去：
 
 ```go
-gs.Provide(func(g *Greeter) StarterGoZeroREST.Driver { return &apiDriver{g: g} }).Name("api")
+gs.Provide(func(g *Greeter) StarterGoZeroREST.Server { return &apiServer{g: g} }).Name("go-zero-rest")
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
-	srv, err := StarterGoZeroREST.NewServer(c, nil)
+func (d *apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Config, _ *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
+	instance, err := StarterGoZeroREST.NewInstance(config, nil)
 	if err != nil {
 		return nil, err
 	}
-	routes(srv.REST(), d.g)
-	return srv, nil
+	routes(instance.REST, d.g)
+	return instance, nil
 }
 ```
 
@@ -62,7 +62,6 @@ func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterGoZe
 
 ```properties
 spring.go-zero-rest.addr=127.0.0.1:8888
-spring.go-zero-rest.driver=api
 spring.go-zero-rest.config-file=conf/api.yaml
 ```
 

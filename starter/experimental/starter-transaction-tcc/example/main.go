@@ -28,6 +28,7 @@ import (
 	"go-spring.org/cloud/experimental/transaction/tcc"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-transaction-tcc"
 	"go-spring.org/stdlib/errutil"
 )
@@ -139,7 +140,7 @@ func main() {
 	svc := newOrderService()
 	svcBean := gs.Provide(svc).As[gs.Rooter]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest(svcBean.Interface().(*OrderService))
 	}, "Follow the README commands in another terminal.")

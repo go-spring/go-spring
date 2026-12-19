@@ -23,7 +23,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -32,6 +31,7 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-actuator"
 	gormcore "go-spring.org/starter-gorm"
 	_ "go-spring.org/starter-gorm-clickhouse"
@@ -55,7 +55,7 @@ type Service struct {
 func main() {
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest(svrBean.Interface().(*Service))
 	}, "curl http://127.0.0.1:9370/readyz")
@@ -71,31 +71,31 @@ func runTest(s *Service) {
 func clickhouseCRUD(db *gormcore.DB) {
 	var version string
 	if err := db.Raw("SELECT version()").Scan(&version).Error; err != nil {
-		fail("query version: %v", err)
+		smoke.Fail("query version: %v", err)
 	}
 	if version == "" {
-		fail("empty version")
+		smoke.Fail("empty version")
 	}
 
 	if err := db.Migrator().DropTable(&KV{}); err != nil {
-		fail("drop table: %v", err)
+		smoke.Fail("drop table: %v", err)
 	}
 	if err := db.Set("gorm:table_options", "ENGINE=MergeTree ORDER BY (id)").AutoMigrate(&KV{}); err != nil {
-		fail("auto migrate: %v", err)
+		smoke.Fail("auto migrate: %v", err)
 	}
 	if !db.Migrator().HasTable(&KV{}) {
-		fail("table not created")
+		smoke.Fail("table not created")
 	}
 
 	if err := db.Create(&KV{ID: 1, Key: "key", Value: "value"}).Error; err != nil {
-		fail("create: %v", err)
+		smoke.Fail("create: %v", err)
 	}
 	var got KV
 	if err := db.First(&got, "kkey = ?", "key").Error; err != nil {
-		fail("first: %v", err)
+		smoke.Fail("first: %v", err)
 	}
 	if got.Value != "value" {
-		fail("unexpected value after create: %q", got.Value)
+		smoke.Fail("unexpected value after create: %q", got.Value)
 	}
 
 	batch := []KV{
@@ -103,14 +103,14 @@ func clickhouseCRUD(db *gormcore.DB) {
 		{ID: 3, Key: "k3", Value: "v3"},
 	}
 	if err := db.Create(&batch).Error; err != nil {
-		fail("batch create: %v", err)
+		smoke.Fail("batch create: %v", err)
 	}
 	var count int64
 	if err := db.Model(&KV{}).Count(&count).Error; err != nil {
-		fail("count: %v", err)
+		smoke.Fail("count: %v", err)
 	}
 	if count < 3 {
-		fail("unexpected row count: %d", count)
+		smoke.Fail("unexpected row count: %d", count)
 	}
 	fmt.Printf("gorm-clickhouse: version=%s count=%d (AutoMigrate/CRUD/Batch OK)\n", version, count)
 }
@@ -118,10 +118,10 @@ func clickhouseCRUD(db *gormcore.DB) {
 func discoveryAndGovernance(db *gormcore.DB) {
 	var discVersion string
 	if err := db.Raw("SELECT version()").Scan(&discVersion).Error; err != nil {
-		fail("discovery query: %v", err)
+		smoke.Fail("discovery query: %v", err)
 	}
 	if discVersion == "" {
-		fail("discovery empty version")
+		smoke.Fail("discovery empty version")
 	}
 	fmt.Printf("discovery: clickhouse resolved via backend -> version=%s\n", discVersion)
 
@@ -135,44 +135,27 @@ func discoveryAndGovernance(db *gormcore.DB) {
 		case errors.Is(err, chain.ErrRateLimited):
 			rejected++
 		default:
-			fail("governance SELECT 1: %v", err)
+			smoke.Fail("governance SELECT 1: %v", err)
 		}
 	}
 	if rejected == 0 {
-		fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
+		smoke.Fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
 	}
 	fmt.Printf("governance: rate limit admitted=%d rejected=%d\n", admitted+1, rejected)
 }
 
 func health() {
 	const base = "http://127.0.0.1:9370"
-	mustStatus(base+"/health", http.StatusOK)
-	mustStatus(base+"/readyz", http.StatusOK)
-	mustStatus(base+"/startupz", http.StatusOK)
+	smoke.Get(base + "/health").AssertStatus(http.StatusOK)
+	smoke.Get(base + "/readyz").AssertStatus(http.StatusOK)
+	smoke.Get(base + "/startupz").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP (gorm health.Indicator aggregated)")
 }
 
 func observability() {
 	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "gorm-clickhouse-example"); err != nil {
-		fail("%v", err)
+		smoke.Fail("%v", err)
 	}
-}
-
-func mustStatus(url string, want int) {
-	resp, err := http.Get(url)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != want {
-		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 func init() {

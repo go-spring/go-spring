@@ -2,9 +2,8 @@ module go-spring.org/cloud/security/example
 
 go 1.27
 
-require go-spring.org/cloud v0.0.0
-
 require (
+	go-spring.org/cloud v0.0.0
 	go-spring.org/spring v1.3.4
 	go-spring.org/stdlib v0.1.7
 )

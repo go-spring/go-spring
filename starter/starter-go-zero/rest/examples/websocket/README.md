@@ -3,7 +3,7 @@
 [English](README.md) | [中文](README_CN.md)
 
 One go-zero REST server carrying a **WebSocket** route on the native
-`rest.Server`, mounted through the application's `Driver` bean. WebSocket is
+`rest.Server`, mounted through the application's `Server` bean. WebSocket is
 the one non-request/response shape go-zero serves on top of `rest.Server`, and
 go-zero's `.api` DSL cannot describe it, so everything here is hand-written: the
 frame types live in `main.go` and the upgrade loop is the route's handler. The
@@ -16,7 +16,7 @@ the connection and owns it for the connection's whole lifetime, answering one
 frame per frame; `httpx.Parse` / `httpx.OkJsonCtx` play no part once upgraded:
 
 ```go
-srv.REST().AddRoutes([]rest.Route{
+instance.REST.AddRoutes([]rest.Route{
 	{Method: http.MethodGet, Path: "/greet", Handler: d.greetWS},
 })
 ```
@@ -39,7 +39,6 @@ per-request `Timeout` does not apply to an upgraded connection.
 
 ```properties
 spring.go-zero-rest.addr=127.0.0.1:8888
-spring.go-zero-rest.driver=api
 spring.go-zero-rest.config-file=conf/api.yaml
 ```
 

@@ -15,75 +15,70 @@
  */
 
 // Command example is the simplest starter-gin example: one configured
-// instance, one Driver bean, two routes. The starter owns the listener;
+// instance, one Server bean, two routes. The starter owns the listener;
 // the bean mounts the routes on the engine it is handed. The app self-asserts
 // both routes and exits non-zero on failure.
 package main
 
 import (
+	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGin "go-spring.org/starter-gin"
 )
 
 func init() {
-	// One bean, one instance: the entry needs no driver key, because an
-	// empty key means the application Driver bean in the container.
-	gs.Provide(func() StarterGin.Driver { return apiDriver{} }).Name("api")
+	// One bean, one instance: the bean carries the entry's name (spring.gin.api).
+	gs.Provide(func() StarterGin.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterGin.Config,
+	runtime *inbound.Runtime) (*StarterGin.Instance, error) {
+	s, err := StarterGin.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.Engine.GET("/ping", func(c *gin.Context) { c.String(http.StatusOK, "pong") })
+	s.Engine.GET("/echo/:name", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"message": "Hello, " + c.Param("name")})
+	})
+	return s, nil
 }
 
 func main() {
-	gs.RunSmoke(func() {
-		time.Sleep(500 * time.Millisecond)
+	smoke.Main(func() {
+		smoke.WaitReady(appBase, 5*time.Second)
 		runTest()
 	}, "curl http://127.0.0.1:8020/ping")
 }
 
 const appBase = "http://127.0.0.1:8020"
 
-// runTest walks the example's routes; fail exits non-zero.
+// runTest walks the example's routes; a wrong answer exits non-zero.
 func runTest() {
-	_, body := get(appBase + "/ping")
-	assertBody(body, "pong")
-	_, body = get(appBase + "/echo/gin")
-	assertBody(body, `{"message":"Hello, gin"}`)
+	smoke.Get(appBase + "/ping").
+		AssertStatus(http.StatusOK).
+		AssertBody("pong")
+
+	smoke.Get(appBase + "/echo/gin").
+		AssertStatus(http.StatusOK).
+		AssertBody(`{"message":"Hello, gin"}`)
 
 	// The marker check.sh greps: a green exit alone would also cover a process
 	// that shut down before the assertions ran.
 	fmt.Println("SMOKE OK")
-}
-
-// get performs the request and fails unless the response is 200.
-func get(url string) (*http.Response, []byte) {
-	resp, err := http.Get(url)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		fail("unexpected status for %s: got %d", url, resp.StatusCode)
-	}
-	return resp, body
-}
-
-func assertBody(got []byte, want string) {
-	if strings.TrimSpace(string(got)) != want {
-		fail("unexpected body: got %s want %s", got, want)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 func init() {

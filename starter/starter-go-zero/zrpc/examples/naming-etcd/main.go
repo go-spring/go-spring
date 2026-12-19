@@ -31,7 +31,9 @@ import (
 
 	"github.com/zeromicro/go-zero/core/discov"
 	"github.com/zeromicro/go-zero/zrpc"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/protobuf/types/known/wrapperspb"
@@ -47,12 +49,25 @@ const (
 func init() {
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hi"} })
 
-	// The Driver registers the service; its constructor injects the
-	// handler bean.
-	gs.Provide(func(g *Greeter) StarterGoZeroZRPC.Driver { return &apiDriver{g: g} }).Name("api")
+	gs.Provide(func(g *Greeter) StarterGoZeroZRPC.Server { return &apiServer{g: g} }).Name("go-zero-zrpc")
 }
 
-// Greeter is the bean the Driver injects.
+// apiServer registers this example's service on a server built by NewInstance.
+// zrpc builds the *grpc.Server when the server starts, so the registration is
+// a ServiceRegistrar handed to NewInstance, not code that runs here.
+type apiServer struct {
+	g *Greeter
+}
+
+func (d *apiServer) Build(_ context.Context, _ string, config StarterGoZeroZRPC.Config, _ *inbound.Runtime) (*StarterGoZeroZRPC.Instance, error) {
+	register := func(_ string, s *grpc.Server) error {
+		s.RegisterService(&greeterServiceDesc, &greetingService{greeter: d.g})
+		return nil
+	}
+	return StarterGoZeroZRPC.NewInstance(config, nil, register)
+}
+
+// Greeter is the bean the Server bean injects.
 type Greeter struct {
 	prefix string
 }
@@ -106,7 +121,7 @@ func greetHandler(srv any, ctx context.Context, dec func(any) error, interceptor
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
 		fmt.Println("SMOKE OK")
@@ -124,7 +139,7 @@ func runTest() {
 		BalancerName: "round_robin",
 	})
 	if err != nil {
-		fail("create etcd client: %v", err)
+		smoke.Fail("create etcd client: %v", err)
 	}
 	conn := cli.Conn()
 	defer func() { _ = conn.Close() }()
@@ -139,13 +154,13 @@ func runTest() {
 			continue
 		}
 		if got.GetValue() != "Hi, world" {
-			fail("unexpected greeting: got %q", got.GetValue())
+			smoke.Fail("unexpected greeting: got %q", got.GetValue())
 		}
 		fmt.Println("Response:", got.GetValue())
 		fmt.Println("PASS: server reached via etcd key", etcdKey)
 		return
 	}
-	fail("server not reached via etcd key %q (last error %v)", etcdKey, lastErr)
+	smoke.Fail("server not reached via etcd key %q (last error %v)", etcdKey, lastErr)
 }
 
 func callGreet(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, error) {
@@ -154,11 +169,6 @@ func callGreet(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, err
 	resp := new(wrapperspb.StringValue)
 	err := conn.Invoke(ctx, greeterMethod, wrapperspb.String(name), resp)
 	return resp, err
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 func init() {

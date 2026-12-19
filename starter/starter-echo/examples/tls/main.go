@@ -17,13 +17,14 @@
 // Command example serves one Echo server over mutual TLS. The certificates
 // are generated at startup (certs.go), so nothing secret is committed and
 // nothing expires. TLS is plain starter configuration — the instance's
-// spring.echo.tls.tls block — and the Driver holds no TLS code at all.
+// spring.echo.tls.tls block — and the Server bean holds no TLS code at all.
 //
 // The app self-asserts against the running server and exits non-zero on
 // failure.
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
@@ -35,7 +36,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/labstack/echo/v4"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterEcho "go-spring.org/starter-echo"
 )
 
@@ -54,15 +58,27 @@ const (
 const addr = "127.0.0.1:18444"
 
 func init() {
-	// The starter owns TLS: this Driver mounts routes only.
-	gs.Provide(func() StarterEcho.Driver { return apiDriver{} }).Name("api")
+	// The starter owns TLS: this bean mounts routes only.
+	gs.Provide(func() StarterEcho.Server { return tlsServer{} }).Name("tls")
+}
+
+// tlsServer mounts this example's routes on a server built by NewInstance.
+type tlsServer struct{}
+
+func (tlsServer) Build(ctx context.Context, name string, config StarterEcho.Config, runtime *inbound.Runtime) (*StarterEcho.Instance, error) {
+	s, err := StarterEcho.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.Echo.GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, "pong") })
+	return s, nil
 }
 
 func main() {
 	if err := writeCerts(); err != nil {
-		fail("write certificates: %v", err)
+		smoke.Fail("write certificates: %v", err)
 	}
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -77,14 +93,14 @@ func runTest() {
 	pool := x509.NewCertPool()
 	caPEM, err := os.ReadFile(caFile)
 	if err != nil {
-		fail("read CA: %v", err)
+		smoke.Fail("read CA: %v", err)
 	}
 	if !pool.AppendCertsFromPEM(caPEM) {
-		fail("no certificate found in %s", caFile)
+		smoke.Fail("no certificate found in %s", caFile)
 	}
 	pair, err := tls.LoadX509KeyPair(clientCert, clientKey)
 	if err != nil {
-		fail("load client pair: %v", err)
+		smoke.Fail("load client pair: %v", err)
 	}
 
 	// (a) Mutual TLS: the client verifies the server against the CA and
@@ -106,14 +122,16 @@ func runTest() {
 		// The server binds its listener before it serves; retry until it
 		// does, bounded, so a slow start is not mistaken for a TLS failure.
 		if time.Since(start) > 10*time.Second {
-			fail("mutual TLS request: %v", err)
+			smoke.Fail("mutual TLS request: %v", err)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
 	if resp.StatusCode != http.StatusOK {
-		fail("mutual TLS: got status %d, want 200", resp.StatusCode)
+		smoke.Fail("mutual TLS: got status %d, want 200", resp.StatusCode)
 	}
-	assertBody(body, "pong")
+	if got := strings.TrimSpace(string(body)); got != "pong" {
+		smoke.Fail("mutual TLS: got %q, want %q", got, "pong")
+	}
 	fmt.Println("mutual TLS:", strings.TrimSpace(string(body)))
 
 	// (b) No client certificate: the server requires one, so the handshake
@@ -123,7 +141,7 @@ func runTest() {
 		Timeout:   5 * time.Second,
 	}
 	if _, _, err = get(noCert, "https://"+addr+"/ping"); err == nil {
-		fail("without a client certificate: got a response, want the handshake rejected")
+		smoke.Fail("without a client certificate: got a response, want the handshake rejected")
 	}
 	fmt.Println("no client certificate: rejected ->", lastLine(err.Error()))
 
@@ -139,13 +157,13 @@ func runTest() {
 	}
 	resp, body, err = get(plain, "http://"+addr+"/ping")
 	if err != nil {
-		fail("plain HTTP: transport error %v, want the server's own 400", err)
+		smoke.Fail("plain HTTP: transport error %v, want the server's own 400", err)
 	}
 	if resp.StatusCode != http.StatusBadRequest {
-		fail("plain HTTP: got status %d, want 400 (request must not reach the route)", resp.StatusCode)
+		smoke.Fail("plain HTTP: got status %d, want 400 (request must not reach the route)", resp.StatusCode)
 	}
 	if strings.Contains(string(body), "pong") {
-		fail("plain HTTP: the route answered over plaintext: %q", body)
+		smoke.Fail("plain HTTP: the route answered over plaintext: %q", body)
 	}
 	fmt.Printf("plain HTTP: not served -> %d %s\n", resp.StatusCode, strings.TrimSpace(string(body)))
 
@@ -172,17 +190,6 @@ func lastLine(s string) string {
 		return strings.TrimSpace(s[i+1:])
 	}
 	return s
-}
-
-func assertBody(got []byte, want string) {
-	if strings.TrimSpace(string(got)) != want {
-		fail("unexpected body: got %s want %s", got, want)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 func init() {

@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/experimental/loadtest"
+
 	// The two control-plane roots consume the file sources wired in source.go;
 	// a root is linked in by whoever feeds it, nothing aggregates it.
 	_ "go-spring.org/cloud/governance/controlplane/circuitbreaker"

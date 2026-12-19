@@ -27,11 +27,11 @@ import (
 	"runtime"
 	"time"
 
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 	_ "go-spring.org/starter-ratelimit-redis"
 	_ "go-spring.org/starter-redigo"
@@ -58,13 +58,13 @@ const service = "ratelimit-redis:api"
 
 func init() {
 	// The net/http server's Driver (driver.go) mounts the two replicas' routes.
-	gs.Provide(func(runtime *governance.Runtime) StarterHTTPServer.Driver { return &apiDriver{runtime} }).Name("api")
+	gs.Provide(func(runtime *outbound.Runtime) StarterHTTPServer.Driver { return &apiDriver{runtime} }).Name("api")
 }
 
 // executor returns the handle for the shared service label. The center composes
 // the observe layer and resolves the backing executor lazily, on each Execute, so
 // the policy is read after the runtime has gone live.
-func executor(runtime *governance.Runtime) chain.Executor {
+func executor(runtime *outbound.Runtime) chain.Executor {
 	return runtime.ExecutorFor("ratelimit-redis", service, nil, resilience.TimeoutRetry{})
 }
 
@@ -86,7 +86,7 @@ func serve(exec chain.Executor) http.HandlerFunc {
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
 	}, "Try: curl http://127.0.0.1:9090/a/ && curl http://127.0.0.1:9090/b/")
@@ -111,7 +111,7 @@ func runTest() {
 		}
 	}
 	if pass != burst || limited != burst {
-		fail("shared budget: got pass=%d limited=%d, want %d/%d", pass, limited, burst, burst)
+		smoke.Fail("shared budget: got pass=%d limited=%d, want %d/%d", pass, limited, burst, burst)
 	}
 	fmt.Printf("Shared budget across replicas: %d passed, %d limited (burst=%d): OK\n", pass, limited, burst)
 
@@ -129,7 +129,7 @@ func runTest() {
 		}
 	}
 	if pass < 2 {
-		fail("refill: expected at least 2 allows after 2.2s at rate=%v/s, got %d", rate, pass)
+		smoke.Fail("refill: expected at least 2 allows after 2.2s at rate=%v/s, got %d", rate, pass)
 	}
 	fmt.Printf("Continuous refill at rate=%v/s: %d of %d re-allowed: OK\n", rate, pass, burst)
 
@@ -140,16 +140,11 @@ func runTest() {
 func status(path string) int {
 	resp, err := http.Get(base + path)
 	if err != nil {
-		fail("GET %s: %v", path, err)
+		smoke.Fail("GET %s: %v", path, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	_, _ = io.Copy(io.Discard, resp.Body)
 	return resp.StatusCode
-}
-
-func fail(format string, args ...any) {
-	log.Record(context.Background(), log.ErrorLevel, log.TagAppDef, 2, log.Msgf(format, args...))
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory

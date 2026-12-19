@@ -20,66 +20,56 @@ import (
 	"context"
 
 	"github.com/apache/thrift/lib/go/thrift"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
 
-// Server adapts a thrift.TSimpleServer to the Go-Spring server lifecycle. A
-// [Driver] builds it and returns it ready to serve; the standard assembly is
-// [DefaultDriver.CreateServer].
-type Server struct {
-	cfg  Config
-	proc thrift.TProcessor
-	svr  *thrift.TSimpleServer
-}
+// serverTag tags this starter's server logs.
+var serverTag = log.RegisterAppTag("thrift", "server")
 
-// NewServer validates the configured wire settings and returns the standard
-// assembly — the configured address, protocol and transport, no processor
-// bound. It is what [DefaultDriver.CreateServer] returns; there is no native
-// object to replace in thrift (the TSimpleServer is built in Run from Config),
-// so a Driver's work is binding a processor, optionally decorated through
-// [Server.Processor] and [Server.SetProcessor]. The server refuses to serve
-// without one.
+// Server is the bean that assembles a Thrift [Instance]. Every entry
+// spring.thrift.<name> requires exactly one Server bean, named <name>;
+// [NewInstance] is the standard assembly an application's Server bean builds
+// on.
 //
-// An unknown protocol or transport is a construction error, so a bad
-// configuration stops startup instead of surfacing on the first request.
-func NewServer(_ string, c Config) (*Server, error) {
-	s := &Server{cfg: c}
-	if _, err := s.protocolFactory(); err != nil {
-		return nil, err
-	}
-	if _, err := s.transportFactory(); err != nil {
-		return nil, err
-	}
-	return s, nil
+// The name a Server receives is OPAQUE: it identifies the entry and is
+// good for logs and labels only. A server with a different processor is
+// another Server bean, named after its own entry.
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
 }
 
-// Processor returns the processor the server will serve, for a [Driver] that
-// wraps the one already bound.
-func (s *Server) Processor() thrift.TProcessor { return s.proc }
+// Instance is what a Thrift server serves with: the entry's wire settings,
+// with the protocol and transport names validated, and the processor the
+// application binds. The native TSimpleServer is built from Config when the
+// server runs.
+type Instance struct {
+	Config    Config
+	Processor thrift.TProcessor
+}
 
-// SetProcessor binds the processor the server serves, for a [Driver] that
-// supplies its own (optionally decorated).
-func (s *Server) SetProcessor(proc thrift.TProcessor) { s.proc = proc }
-
-// newTransport builds a server transport honoring the client timeout and,
-// when enabled, TLS.
-func (s *Server) newTransport() (thrift.TServerTransport, error) {
-	if s.cfg.TLS.Enabled {
-		tlsCfg, err := s.cfg.TLS.BuildClient()
-		if err != nil {
-			return nil, errutil.Explain(err, "thrift: build TLS")
-		}
-		return thrift.NewTSSLServerSocketTimeout(s.cfg.Addr, tlsCfg, s.cfg.ClientTimeout)
+// NewInstance builds the standard [Instance]: Config with its protocol and
+// transport names validated. It binds no processor; a Server bean calls it
+// and sets Instance.Processor. An unknown protocol or transport is a
+// construction error, so a bad configuration stops startup instead of
+// surfacing when the server listens.
+func NewInstance(config Config) (*Instance, error) {
+	instance := &Instance{Config: config}
+	if _, err := instance.protocolFactory(); err != nil {
+		return nil, err
 	}
-	return thrift.NewTServerSocketTimeout(s.cfg.Addr, s.cfg.ClientTimeout)
+	if _, err := instance.transportFactory(); err != nil {
+		return nil, err
+	}
+	return instance, nil
 }
 
 // protocolFactory maps the configured protocol name to a thrift
 // TProtocolFactory. The server and client must agree on the protocol.
-func (s *Server) protocolFactory() (thrift.TProtocolFactory, error) {
-	switch s.cfg.Protocol {
+func (i *Instance) protocolFactory() (thrift.TProtocolFactory, error) {
+	switch i.Config.Protocol {
 	case "", "binary":
 		return thrift.NewTBinaryProtocolFactoryConf(nil), nil
 	case "compact":
@@ -92,51 +82,85 @@ func (s *Server) protocolFactory() (thrift.TProtocolFactory, error) {
 		// transport "none" (it manages framing itself).
 		return thrift.NewTHeaderProtocolFactoryConf(nil), nil
 	default:
-		return nil, errutil.Explain(nil, "unknown thrift protocol %q (want binary/compact/json/header)", s.cfg.Protocol)
+		return nil, errutil.Explain(nil, "unknown thrift protocol %q (want binary/compact/json/header)", i.Config.Protocol)
 	}
 }
 
 // transportFactory maps the configured transport name to a thrift
 // TTransportFactory. "none" keeps the raw socket (identity factory); the
 // server and client must agree.
-func (s *Server) transportFactory() (thrift.TTransportFactory, error) {
-	switch s.cfg.Transport {
+func (i *Instance) transportFactory() (thrift.TTransportFactory, error) {
+	switch i.Config.Transport {
 	case "", "none":
 		return thrift.NewTTransportFactory(), nil
 	case "buffered":
-		return thrift.NewTBufferedTransportFactory(s.cfg.BufferSize), nil
+		return thrift.NewTBufferedTransportFactory(i.Config.BufferSize), nil
 	case "framed":
-		conf := &thrift.TConfiguration{MaxFrameSize: int32(s.cfg.BufferSize)}
+		conf := &thrift.TConfiguration{MaxFrameSize: int32(i.Config.BufferSize)}
 		return thrift.NewTFramedTransportFactoryConf(thrift.NewTTransportFactory(), conf), nil
 	default:
-		return nil, errutil.Explain(nil, "unknown thrift transport %q (want none/buffered/framed)", s.cfg.Transport)
+		return nil, errutil.Explain(nil, "unknown thrift transport %q (want none/buffered/framed)", i.Config.Transport)
 	}
 }
 
-// Run assembles the TSimpleServer and serves after Go-Spring signals
+// newTransport builds a server transport honoring the client timeout and,
+// when enabled, TLS.
+func (i *Instance) newTransport() (thrift.TServerTransport, error) {
+	if i.Config.TLS.Enabled {
+		tlsCfg, err := i.Config.TLS.BuildServer()
+		if err != nil {
+			return nil, errutil.Explain(err, "thrift: build TLS")
+		}
+		return thrift.NewTSSLServerSocketTimeout(i.Config.Addr, tlsCfg, i.Config.ClientTimeout)
+	}
+	return thrift.NewTServerSocketTimeout(i.Config.Addr, i.Config.ClientTimeout)
+}
+
+// ServerStarter adapts a Thrift [Instance] to the Go-Spring server lifecycle.
+type ServerStarter struct {
+	name     string
+	instance *Instance
+	svr      *thrift.TSimpleServer
+}
+
+// NewServerStarter wraps a Thrift [Instance] for the Go-Spring lifecycle.
+func NewServerStarter(name string, instance *Instance) *ServerStarter {
+	return &ServerStarter{name: name, instance: instance}
+}
+
+// Run assembles the TSimpleServer and listens after Go-Spring signals
 // readiness. Serve blocks until Stop interrupts it.
-func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
-	transport, err := s.newTransport()
-	if err != nil {
-		return errutil.Explain(err, "failed to listen on %s", s.cfg.Addr)
+func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
+	addr := s.instance.Config.Addr
+	if s.instance.Processor == nil {
+		return errutil.Explain(nil, "thrift: instance on %s has no processor; the Server bean must bind one", addr)
 	}
-	protoFactory, err := s.protocolFactory()
-	if err != nil {
-		return err
-	}
-	transFactory, err := s.transportFactory()
+	transport, err := s.instance.newTransport()
 	if err != nil {
 		return err
 	}
-	if s.proc == nil {
-		return errutil.Explain(nil, "thrift: instance on %s has no processor; the Driver must bind one", s.cfg.Addr)
+	protoFactory, err := s.instance.protocolFactory()
+	if err != nil {
+		return err
 	}
-	s.svr = thrift.NewTSimpleServer4(s.proc, transport, transFactory, protoFactory)
+	transFactory, err := s.instance.transportFactory()
+	if err != nil {
+		return err
+	}
+	s.svr = thrift.NewTSimpleServer4(s.instance.Processor, transport, transFactory, protoFactory)
+
 	<-sig.TriggerAndWait()
-	log.Info(ctx, log.TagAppDef, "thrift server starting", log.String("addr", s.cfg.Addr))
+
+	log.Info(ctx, serverTag, "thrift server starting",
+		log.String("name", s.name), log.String("addr", addr))
+
 	if err = s.svr.Serve(); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "thrift server failed", log.String("addr", s.cfg.Addr))
-		return errutil.Explain(err, "failed to serve on %s", s.cfg.Addr)
+		if errutil.IsServerClosed(err) {
+			return nil
+		}
+		log.Error(ctx, serverTag, err, "thrift server failed",
+			log.String("name", s.name), log.String("addr", addr))
+		return errutil.Explain(err, "thrift: serve server %q", s.name)
 	}
 	return nil
 }
@@ -144,7 +168,10 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 // Stop stops the underlying Thrift server. Thrift's Stop interrupts the
 // accept loop and waits for in-flight connections; it takes no context, so
 // ctx only tags the shutdown log.
-func (s *Server) Stop(ctx context.Context) error {
-	log.Info(ctx, log.TagAppDef, "thrift server shutting down", log.String("addr", s.cfg.Addr))
+func (s *ServerStarter) Stop(ctx context.Context) error {
+	log.Info(ctx, serverTag, "thrift server shutting down",
+		log.String("name", s.name), log.String("addr", s.instance.Config.Addr))
 	return s.svr.Stop()
 }
+
+var _ gs.Server = (*ServerStarter)(nil)

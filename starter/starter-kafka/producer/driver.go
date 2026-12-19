@@ -25,7 +25,7 @@ import (
 	"context"
 
 	"github.com/twmb/franz-go/pkg/kgo"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/starter-kafka/common"
 )
 
@@ -47,11 +47,11 @@ import (
 // [common.BaseOptions], appends its own options and calls [common.Dial].
 //
 // runtime supplies the container's service-governance capabilities (see
-// [governance.Runtime]). The bundled default ignores it — governance is applied
+// [outbound.Runtime]). The bundled default ignores it — governance is applied
 // one step up, by the direction bean that owns the returned client — but it
 // stays in the interface so company drivers that need it keep a stable seam.
 type Driver interface {
-	CreatePublisherClient(ctx context.Context, name string, c PublisherConfig, runtime *governance.Runtime) (*kgo.Client, error)
+	CreatePublisherClient(ctx context.Context, name string, config PublisherConfig, runtime *outbound.Runtime) (*kgo.Client, error)
 }
 
 // DefaultDriver is the base driver. It owns producer-specific assembly and is
@@ -61,12 +61,12 @@ type DefaultDriver struct{}
 // CreatePublisherClient creates the producer client. Producer durability is a
 // property of "publish", not a knob: require all in-sync replicas and keep
 // franz-go's idempotent write (its default batch/compression settings apply).
-func (d DefaultDriver) CreatePublisherClient(ctx context.Context, name string, c PublisherConfig, runtime *governance.Runtime) (*kgo.Client, error) {
-	opts, err := common.BaseOptions(ctx, c.ConnConfig)
+func (d DefaultDriver) CreatePublisherClient(ctx context.Context, name string, config PublisherConfig, runtime *outbound.Runtime) (*kgo.Client, error) {
+	opts, err := common.BaseOptions(ctx, config.ConnConfig)
 	if err != nil {
 		return nil, err
 	}
 	opts = append(opts, kgo.RequiredAcks(kgo.AllISRAcks()))
 	_ = runtime // governance is applied by the direction bean, one step up
-	return common.Dial(ctx, name, c.Brokers, opts)
+	return common.Dial(ctx, name, config.Brokers, opts)
 }

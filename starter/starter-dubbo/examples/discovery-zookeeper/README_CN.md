@@ -28,7 +28,7 @@ dubbo:
     retries: 1
 ```
 
-starter 侧只剩 server 条目；服务由一个 `Driver` 注册：
+starter 侧只剩 server 条目；服务由与条目同名的 `Server` bean 注册：
 
 ```go
 func(name string, s *server.Server) error {
@@ -40,7 +40,7 @@ func(name string, s *server.Server) error {
 server 开始服务时，dubbo-go 把应用实例发布到 `/services/<应用名>/<ip:port>`，接口元数据由该实例的
 metadata service 提供。starter 不参与这些。
 
-**2. 消费方建在同一个注入的 instance 上。** 示例的 `Driver` bean 构造时注入进程级
+**2. 消费方建在同一个注入的 instance 上。** 示例的 `Server` bean 构造时注入进程级
 `*dubbo.Instance` 并捕获它，客户端再从该 instance 创建——文件的 `registries` 与 `consumer:`
 默认值直接生效，不需要第二个 instance，也没有硬编码注册中心：
 
@@ -72,7 +72,7 @@ provider，并把消费方放在同一进程、同一应用名（`greeter-naming
 
 ## 目录
 
-- `main.go`：注册 provider 的 `Driver`，以及自断言的消费方
+- `main.go`：注册 provider 的 `Server` bean，以及自断言的消费方
 - `conf/app.properties`：一个 server 条目
 - `conf/dubbogo.yaml`：原生 dubbo-go 配置（应用名与 ZooKeeper 注册中心）
 - `docker-compose.yml`：只有 ZooKeeper，带 `ruok` 健康检查
@@ -86,7 +86,6 @@ provider，并把消费方放在同一进程、同一应用名（`greeter-naming
 spring.http.server.enabled=false
 
 spring.dubbo.server.naming.addr=127.0.0.1:20003
-spring.dubbo.server.naming.driver=api
 spring.dubbo.server.naming.protocol=tri
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 ```

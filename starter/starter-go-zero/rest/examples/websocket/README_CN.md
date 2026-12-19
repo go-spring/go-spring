@@ -3,7 +3,7 @@
 [English](README.md) | [中文](README_CN.md)
 
 一个 go-zero REST server，在原生 `rest.Server` 上承载一条 **WebSocket** 路由，由应用的
-`Driver` bean 挂载。WebSocket 是 go-zero 在 `rest.Server` 之上提供的唯一非请求/响应形态，
+`Server` bean 挂载。WebSocket 是 go-zero 在 `rest.Server` 之上提供的唯一非请求/响应形态，
 而 go-zero 的 `.api` DSL 无法描述它，所以这里全部手写：帧类型放在 `main.go`，升级循环就是
 路由的 handler。示例用真实 WebSocket 客户端自断言，失败以非零退出。
 
@@ -13,7 +13,7 @@
 持有它，每收一帧答一帧；升级之后 `httpx.Parse` / `httpx.OkJsonCtx` 都不再参与：
 
 ```go
-srv.REST().AddRoutes([]rest.Route{
+instance.REST.AddRoutes([]rest.Route{
 	{Method: http.MethodGet, Path: "/greet", Handler: d.greetWS},
 })
 ```
@@ -33,7 +33,6 @@ srv.REST().AddRoutes([]rest.Route{
 
 ```properties
 spring.go-zero-rest.addr=127.0.0.1:8888
-spring.go-zero-rest.driver=api
 spring.go-zero-rest.config-file=conf/api.yaml
 ```
 

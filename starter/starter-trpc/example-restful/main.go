@@ -36,17 +36,45 @@ import (
 	"strings"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterTRPC "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/example-restful/idl"
 	_ "trpc.group/trpc-go/trpc-filter/recovery"
 	trpc "trpc.group/trpc-go/trpc-go"
 	"trpc.group/trpc-go/trpc-go/errs"
+	thttp "trpc.group/trpc-go/trpc-go/http"
 	"trpc.group/trpc-go/trpc-go/restful"
 )
 
 func init() {
-	gs.Provide(func() StarterTRPC.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterTRPC.Server { return apiServer{} }).Name("trpc")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
+	s, err := StarterTRPC.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	svc := &GreeterServiceImpl{}
+
+	// One registration serves every entry: the server hands the
+	// service description to all of its services, and each picks the
+	// part its protocol needs — the unary handlers for trpc and http,
+	// the RESTful bindings for restful.
+	greetpb.RegisterGreeterService(s, svc)
+
+	// The standard HTTP entry takes plain handlers, as net/http does.
+	thttp.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) error {
+		_, _ = io.WriteString(w, "ok")
+		return nil
+	})
+	thttp.RegisterNoProtocolService(s.Service("trpc.helloworld.rest.Static"))
+	return s, nil
 }
 
 // GreeterServiceImpl implements the Greeter service defined in greet.proto.
@@ -77,7 +105,7 @@ func (s *GreeterServiceImpl) Fail(ctx context.Context, req *greetpb.HelloRequest
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -102,20 +130,20 @@ func runTest() {
 
 	// Generic HTTP RPC: the same stubs over HTTP. The URL is the service and
 	// method name, and the body is the protobuf message as JSON.
-	resp, body := post("http://"+httpAddr+"/trpc.helloworld.rest.Greeter/Hello", `{"name":"HTTP RPC"}`)
-	check("HTTP RPC", resp, body, 200, `{"greeting":"Hello, HTTP RPC!"}`)
+	resp := post("http://"+httpAddr+"/trpc.helloworld.rest.Greeter/Hello", `{"name":"HTTP RPC"}`)
+	check("HTTP RPC", resp, 200, `{"greeting":"Hello, HTTP RPC!"}`)
 
 	// RESTful: the HttpRule in greet.proto maps HTTP onto the message.
-	resp, body = post("http://"+restAddr+"/v1/hello", `{"name":"REST body"}`)
-	check("RESTful, body", resp, body, 200, `{"greeting":"Hello, REST body!"}`)
+	resp = post("http://"+restAddr+"/v1/hello", `{"name":"REST body"}`)
+	check("RESTful, body", resp, 200, `{"greeting":"Hello, REST body!"}`)
 
-	resp, body = get("http://" + restAddr + "/v1/hello/REST%20path")
-	check("RESTful, path", resp, body, 200, `{"greeting":"Hello, REST path!"}`)
+	resp = smoke.Get("http://" + restAddr + "/v1/hello/REST%20path")
+	check("RESTful, path", resp, 200, `{"greeting":"Hello, REST path!"}`)
 
 	// Path, body and query string in one request; the handler's 201 comes back
 	// as the HTTP status.
-	resp, body = post("http://"+restAddr+"/v1/users/Ada/greetings?style=loud", `"hi"`)
-	check("RESTful, path+body+query", resp, body, 201, `{"greeting":"HI, Ada!"}`)
+	resp = post("http://"+restAddr+"/v1/users/Ada/greetings?style=loud", `"hi"`)
+	check("RESTful, path+body+query", resp, 201, `{"greeting":"HI, Ada!"}`)
 
 	// A business error code, as each protocol carries it. errs.New puts it in
 	// the message for the tRPC protocol, in the Trpc-Func-Ret response header
@@ -123,30 +151,35 @@ func runTest() {
 	// error body with status 500 for RESTful.
 	_, err := proxy.Fail(ctx, &greetpb.HelloRequest{Name: "trpc"})
 	if errs.Code(err) != 12001 {
-		fail("trpc protocol, Fail: got %v, want code 12001", err)
+		smoke.Fail("trpc protocol, Fail: got %v, want code 12001", err)
 	}
 	fmt.Println("trpc protocol, Fail: code", errs.Code(err))
 
-	resp, body = post("http://"+httpAddr+"/trpc.helloworld.rest.Greeter/Fail", `{"name":"http"}`)
-	if resp.StatusCode != 200 || body != "" || resp.Header.Get("Trpc-Func-Ret") != "12001" {
-		fail("HTTP RPC, Fail: got status %d, Trpc-Func-Ret %q, body %q", resp.StatusCode, resp.Header.Get("Trpc-Func-Ret"), body)
+	resp = post("http://"+httpAddr+"/trpc.helloworld.rest.Greeter/Fail", `{"name":"http"}`)
+	if resp.Status != 200 || resp.Body != "" || resp.Header.Get("Trpc-Func-Ret") != "12001" {
+		smoke.Fail("HTTP RPC, Fail: got status %d, Trpc-Func-Ret %q, body %q", resp.Status, resp.Header.Get("Trpc-Func-Ret"), resp.Body)
 	}
-	fmt.Printf("HTTP RPC, Fail: status %d, Trpc-Func-Ret %s, no body\n", resp.StatusCode, resp.Header.Get("Trpc-Func-Ret"))
+	fmt.Printf("HTTP RPC, Fail: status %d, Trpc-Func-Ret %s, no body\n", resp.Status, resp.Header.Get("Trpc-Func-Ret"))
 
 	// The body is compared as JSON: protojson, which renders it, does not
 	// keep its whitespace stable across versions of the protobuf runtime.
-	resp, body = get("http://" + restAddr + "/v1/fail/rest")
+	resp = smoke.Get("http://" + restAddr + "/v1/fail/rest")
 	var got, want any
-	_ = json.Unmarshal([]byte(body), &got)
+	_ = json.Unmarshal([]byte(resp.Body), &got)
 	_ = json.Unmarshal([]byte(`{"code":12001,"message":"greeting refused for rest"}`), &want)
-	if resp.StatusCode != 500 || !reflect.DeepEqual(got, want) {
-		fail("RESTful, Fail: got status %d, body %s", resp.StatusCode, body)
+	if resp.Status != 500 || !reflect.DeepEqual(got, want) {
+		smoke.Fail("RESTful, Fail: got status %d, body %s", resp.Status, resp.Body)
 	}
-	fmt.Printf("RESTful, Fail: status %d, body %s\n", resp.StatusCode, strings.TrimSpace(body))
+	fmt.Printf("RESTful, Fail: status %d, body %s\n", resp.Status, strings.TrimSpace(resp.Body))
 
 	// Standard HTTP: a handler written exactly as with net/http.
-	resp, body = get("http://" + stdAddr + "/healthz")
-	check("standard HTTP", resp, body, 200, "ok")
+	resp = smoke.Get("http://" + stdAddr + "/healthz")
+	check("standard HTTP", resp, 200, "ok")
+}
+
+// post sends a JSON body to url.
+func post(url, body string) smoke.Resp {
+	return smoke.Post(url, "application/json", body)
 }
 
 // hello calls Hello over the tRPC protocol, retrying until the server is up:
@@ -159,51 +192,17 @@ func hello(ctx context.Context, proxy greetpb.GreeterClientProxy) *greetpb.Hello
 			return rsp
 		}
 		if time.Since(start) > 5*time.Second {
-			fail("call Hello over trpc: %v", err)
+			smoke.Fail("call Hello over trpc: %v", err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 }
 
-// check compares one HTTP answer with what is expected.
-func check(what string, resp *http.Response, body string, wantCode int, wantBody string) {
-	if resp.StatusCode != wantCode || strings.TrimSpace(body) != wantBody {
-		fail("%s: got status %d body %s, want status %d body %s", what, resp.StatusCode, body, wantCode, wantBody)
+func check(what string, resp smoke.Resp, wantCode int, wantBody string) {
+	if resp.Status != wantCode || strings.TrimSpace(resp.Body) != wantBody {
+		smoke.Fail("%s: got status %d body %s, want status %d body %s", what, resp.Status, resp.Body, wantCode, wantBody)
 	}
-	fmt.Printf("%s: status %d, body %s\n", what, resp.StatusCode, strings.TrimSpace(body))
-}
-
-// get and post do one request and return the response and its body, as any
-// plain HTTP client would see them.
-func get(url string) (*http.Response, string) {
-	return do(http.MethodGet, url, "")
-}
-
-func post(url string, body string) (*http.Response, string) {
-	return do(http.MethodPost, url, body)
-}
-
-func do(method string, url string, body string) (*http.Response, string) {
-	req, err := http.NewRequest(method, url, strings.NewReader(body)) //nolint:gosec // the example dials its own server
-	if err != nil {
-		fail("%s %s: %v", method, url, err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req) //nolint:gosec // the example dials its own server
-	if err != nil {
-		fail("%s %s: %v", method, url, err)
-	}
-	raw, err := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if err != nil {
-		fail("%s %s: %v", method, url, err)
-	}
-	return resp, string(raw)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
+	fmt.Printf("%s: status %d, body %s\n", what, resp.Status, strings.TrimSpace(resp.Body))
 }
 
 // init sets the working directory of the application to the directory

@@ -20,11 +20,10 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-
 	"strings"
 
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/security"
 	"go-spring.org/stdlib/errutil"
@@ -59,7 +58,7 @@ type Provider struct {
 // configured — and builds the governed endpoint client. runtime is the
 // governance plane the endpoint executor is read from; nil leaves the
 // endpoints unprotected (a standalone call).
-func newProvider(id string, c ProviderConfig, runtime *governance.Runtime) (*Provider, error) {
+func newProvider(id string, c ProviderConfig, runtime *outbound.Runtime) (*Provider, error) {
 	if err := c.Validate(); err != nil {
 		return nil, errutil.Explain(err, "oauth2-client: provider %q", id)
 	}

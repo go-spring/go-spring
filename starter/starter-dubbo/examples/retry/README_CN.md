@@ -55,7 +55,6 @@ attachment，因此 `client.WithCallRequestTimeout` 不能可靠地缩短单次�
 spring.http.server.enabled=false
 
 spring.dubbo.server.retry.addr=127.0.0.1:20003
-spring.dubbo.server.retry.driver=api
 spring.dubbo.server.retry.protocol=tri
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 ```
@@ -79,6 +78,6 @@ go run . -manual
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `gs.RunSmoke` 自断言两种重试预算，最后
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言两种重试预算，最后
 打印 `SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 20003 端口不再接受连接。退出码 0
 表示通过。不需要任何外部服务。

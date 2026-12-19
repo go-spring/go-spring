@@ -28,7 +28,6 @@ import (
 	"sync"
 
 	"github.com/nats-io/nats.go"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	inboundobserve "go-spring.org/cloud/governance/dataplane/inbound/observe"
 	"go-spring.org/cloud/messaging"
@@ -70,7 +69,7 @@ type Consumer struct {
 // newConsumer dials one inbound connection via the optional Driver bean and
 // applies the opt-in startup connectivity check.
 func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Driver,
-	handler messaging.Handler, runtime *governance.Runtime, mw messaging.Middleware) (*Consumer, error) {
+	handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
 	raw, err := d.CreateConsumerConn(ctx.Context, name, c, runtime)
 	if err != nil {
 		return nil, err

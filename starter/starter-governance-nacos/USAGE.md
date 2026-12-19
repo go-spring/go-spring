@@ -53,7 +53,7 @@ services:
 
 ```go
 type demo struct {
-    Center *governance.Runtime `autowire:""`
+    Center *outbound.Runtime `autowire:""`
 }
 
 // One chain per service; the chain reads the current selection on every Pick.

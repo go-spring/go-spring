@@ -2,14 +2,14 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-TLS is native goframe code, so it is enabled on the server the `Driver`
-receives. The starter binds only the address.
+TLS is native goframe code, so it is enabled on `Instance.HTTP`, the server
+the `Server` bean builds with `NewInstance`. The starter binds only the address.
 
 ## What it teaches
 
-**1. EnableHTTPS is the seam.** The `Driver` calls
-`s.HTTP().EnableHTTPS(cert, key, tlsConfig)`; ghttp moves the configured address
-to its HTTPS listener and drops the plaintext one at Start.
+**1. EnableHTTPS is the seam.** The `Server` bean calls
+`instance.HTTP.EnableHTTPS(cert, key, tlsConfig)`; ghttp moves the configured
+address to its HTTPS listener and drops the plaintext one at Start.
 
 **2. Certificates are generated at startup.** `certs.go` writes a CA, a server
 pair and an unrelated rogue CA. Nothing is committed and nothing expires.
@@ -24,7 +24,6 @@ proves the server still works.
 ```properties
 spring.http.server.enabled=false
 spring.goframe-http.api.addr=127.0.0.1:18443
-spring.goframe-http.api.driver=api
 spring.goframe-http.api.name=goframe-http-tls
 ```
 

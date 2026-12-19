@@ -54,14 +54,6 @@ type GlobalConfig struct {
 type ServerConfig struct {
 	Addr     string `value:"${addr}" expr:"$ != ''"`
 	Protocol string `value:"${protocol}" expr:"$ != ''"`
-
-	// Driver names the [Driver] bean that assembles this server, selected by
-	// bean name. An entry that does not set it inherits the family-level key
-	// `spring.dubbo.server.default-driver` (set once for every server); an empty
-	// value means the single Driver bean in the container — fine while the
-	// bundled [DefaultDriver] is the only one, an error once the application
-	// contributes its own. Naming a bean that does not exist fails construction.
-	Driver string `value:"${driver:=${spring.dubbo.server.default-driver:=}}"`
 }
 
 // configFile is the parsed native dubbogo.yaml: the koanf tree of the whole

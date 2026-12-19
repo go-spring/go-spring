@@ -22,7 +22,7 @@ resp, _ := cli.GenericCall(ctx, "Echo", `{"message":"hi"}`) // resp 是 JSON 字
 **2. 负载是扁平请求结构体的 JSON**，响应是扁平响应结构体的 JSON——编解码器从 IDL 学到每个
 方法的形状，客户端里根本不存在 `EchoRequest` 这个类型。
 
-**3. server 侧与 thrift 示例完全相同。** 同样是 `Driver` 注册生成的服务，同样因为服务由
+**3. server 侧与 thrift 示例完全相同。** 同样是 `Server` bean 注册生成的服务，同样因为服务由
 thrift 生成而设 `compatible-unary-middleware=true`。把 REST/JSON 代理到内部 thrift 服务的
 API 网关是它的真实场景：网关永远不链接服务的桩代码。
 
@@ -32,7 +32,6 @@ API 网关是它的真实场景：网关永远不链接服务的桩代码。
 
 ```properties
 spring.kitex.addr=127.0.0.1:8895
-spring.kitex.driver=api
 spring.kitex.name=echo-generic
 spring.kitex.compatible-unary-middleware=true
 ```

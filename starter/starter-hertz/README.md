@@ -4,47 +4,39 @@
 
 Runs Hertz inside a Go-Spring application: one server per configured entry. The starter
 decides which servers exist, where they listen and how they time out; the application's
-`Driver` bean builds each server and mounts its routes and middleware. Design notes live in
+`Server` bean builds each server and mounts its routes and middleware. Design notes live in
 the package docs (`go doc go-spring.org/starter-hertz`).
 
 ## Quick start
 
 ```go
-type apiDriver struct{}
+type apiServer struct{}
 
-func (apiDriver) CreateServer(ctx context.Context, name string, c StarterHertz.Config) (*StarterHertz.Server, error) {
-	s, err := StarterHertz.DefaultDriver{}.CreateServer(ctx, name, c)
+func (apiServer) Build(ctx context.Context, name string, config StarterHertz.Config, runtime *inbound.Runtime) (*StarterHertz.Instance, error) {
+	instance, err := StarterHertz.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}
-	s.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) error { return c.String(http.StatusOK, "pong") })
-	return s, nil
+	instance.Hertz.GET("/ping", func(_ context.Context, c *app.RequestContext) error { return c.String(http.StatusOK, "pong") })
+	return instance, nil
 }
 
 func init() {
-	gs.Provide(func() StarterHertz.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterHertz.Server { return apiServer{} }).Name("api")
 }
 ```
 
 ```properties
 spring.hertz.api.addr=127.0.0.1:8000
-spring.hertz.api.driver=api
 ```
 
 ## Configuration
-
-### `spring.hertz` — the family
-
-| Key | Default | Description |
-| --- | --- | --- |
-| `spring.hertz.default-driver` | — | `Driver` bean every entry with no `driver` key of its own uses. Set it once in a baseline instead of on every entry |
 
 ### `spring.hertz.<name>` — one server
 
 | Key | Default | Description |
 | --- | --- | --- |
 | `spring.hertz.<name>.addr` | — (required) | listen address; the server does not exist without it |
-| `spring.hertz.<name>.driver` | `spring.hertz.default-driver` | name of the `Driver` bean that assembles this server. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one, an ambiguity error once the application contributes its own |
 | `spring.hertz.<name>.read-timeout` | `5s` | HTTP read timeout (also bounds header reads) |
 | `spring.hertz.<name>.write-timeout` | `5s` | HTTP write timeout |
 | `spring.hertz.<name>.idle-timeout` | `60s` | idle keep-alive timeout |
@@ -60,48 +52,45 @@ recovery. Everything the engine serves is the application's.
 
 ## Building the server
 
-`Driver` is the only code seam:
+`Server` is the only code seam:
 
 ```go
-type Driver interface {
-	CreateServer(ctx context.Context, name string, c Config) (*Server, error)
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
 }
 ```
 
 It is called once per entry with the entry's name and `Config`, and returns the server
-ready to serve. The starter registers the bundled `DefaultDriver` — the standard assembly
-of a bare engine configured from `Config` (address, timeouts, TLS) — unconditionally, and
-it mounts no route. An application contributes its own `Driver` bean and the entry's
-`driver` key selects it. Because the driver is a bean, it injects whatever the routes need.
+ready to serve; the starter wraps it as the entry's `ServerStarter`, which owns the
+lifecycle. Every entry `spring.hertz.<name>` requires exactly one `Server` bean, named
+`<name>`; an entry without one fails construction. There is no selection key. The bundled
+`NewInstance` — the standard assembly of an engine configured from `Config` (address,
+timeouts, TLS) — is not registered as a bean; an application's `Server` bean calls it
+inside `Build` and mounts routes on what comes back. Because `Server` is a bean type, it
+injects whatever the routes need.
 
 Two customization shapes:
 
-- **ADD to the default.** Call `DefaultDriver{}.CreateServer` (or embed `DefaultDriver`),
-  then mount routes, middleware and engine tuning on the live engine `Server.Hertz()`
-  returns. This is the quick-start shape.
-- **REPLACE.** Build the `Server` your own way — your own `server.Hertz` with the
-  `config.Option`s you choose, a wrapped transport — then wrap the engine with `NewServer`. You own what the standard assembly
-  would have done, including the lifecycle contract: `Run` serves only after the ready signal,
-  `Stop` drains.
+- **ADD to the default.** Call `NewInstance`, then mount routes, middleware and engine
+  tuning on `Instance.Hertz`. This is the quick-start shape.
+- **REPLACE.** Build the `Instance` your own way — your own `server.Hertz` with the
+  `config.Option`s you choose — and return it from your `Server` bean. You own what
+  the standard assembly would have done; the lifecycle stays with the starter (`Run` serves
+  only after the ready signal, `Stop` drains).
 
 Per-server differences live in `Config`; a server with different routes is a different
-`Driver` bean. Never branch on `name` inside a driver — `scripts/check-driver-name.sh`
-rejects it.
-
-One thing a server cannot do that a client can: run usefully on the bundled default. An
-entry that resolves to `DefaultDriver` comes up with no route (every path answers 404). It
-is visible, not silent, and it is what an entry with an empty `driver` and no driver of
-its own gets.
+`Server` bean. Never branch on `name` inside a `Server` bean —
+`scripts/check-driver-name.sh` rejects it.
 
 ## Examples
 
 | Directory | What it shows |
 | --- | --- |
-| [`examples/basic`](examples/basic/) | the simplest shape: one server, one `Driver` bean, two routes |
+| [`examples/basic`](examples/basic/) | the simplest shape: one server, one `Server` bean, two routes |
 | [`examples/middleware`](examples/middleware/) | the application's own middleware chain — recovery, request ID, access log and CORS, all hand-written, since the starter ships none; shows engine-level vs group-level `Use`, why the access log must sit outside recovery, and what the engine's own `PanicHandler` already covers |
 | [`examples/tls`](examples/tls/) | mutual TLS from configuration alone: the entry's `tls` block, with `ca-file` requiring client certificates; certificates are generated at startup, and a client without one is rejected |
-| [`examples/multi-server-default-driver`](examples/multi-server-default-driver/) | the family-level shape: two servers built by ONE `Driver` named once in `spring.hertz.default-driver`; same routes on both, since a driver never branches on the name — `api` and `admin` differ only in `addr`; no `driver` keys |
-| [`examples/multi-server-named-driver`](examples/multi-server-named-driver/) | the per-server shape: two servers with different routes, each built by its own named `Driver` via `driver`; shows why explicit selection keeps one instance from picking up another's routes |
+| [`examples/multi-server-shared-routes`](examples/multi-server-shared-routes/) | two servers with the same routes: one server type registered under both entry names, since the bean must carry the entry's name; `api` and `admin` differ only in `addr` |
+| [`examples/multi-server-different-routes`](examples/multi-server-different-routes/) | two servers with different routes, each built by the server bean that carries its own name; a bean only ever serves the entry it is named after |
 | [`examples/validation`](examples/validation/) | binding and validation are the framework's: `BindAndValidate` with `vd` tags, with a 400 JSON body naming the failed field; the starter validates nothing |
 | [`examples/observability`](examples/observability/) | OpenTelemetry configured once in `spring.observability`: trace propagation, spans on stdout and Prometheus `/metrics` on the actuator port; hertz is not a net/http server, so the application's line is a hand-written middleware against the OTel globals, emitting the same span and `http.server.request.duration` series `otelhttp` would |
 | [`examples/stream`](examples/stream/) | server-sent events through `SetBodyStream`: events forwarded as they are produced, then the response ends; shows why a streaming instance raises `write-timeout`, which bounds the whole response |
@@ -109,18 +98,18 @@ its own gets.
 
 ## Lifecycle
 
-A misconfigured TLS block or an error from the `Driver` fails at construction. `Run` starts the
+A misconfigured TLS block or an error from the `Server` fails at construction. `Run` starts the
 engine after the readiness signal, and the engine binds its port there, not at construction.
 `Stop` drains in-flight requests through the engine's `Shutdown`, and `Run` then returns nil.
 
 ## Limits worth knowing
 
 - **No policy is built in.** Recovery, tracing, request IDs, CORS, compression, security headers,
-  health routes and governance belong to the application's `Driver`, which means them.
+  health routes and governance belong to the application's `Server`, which means them.
 - **Two server starters in one process must not share a port.** The application assigns
   non-conflicting addresses.
 - **A port conflict is found late, and as a panic.** The address is not probed at construction;
   an address the engine cannot listen on is reported by a panic out of `Run`, which Go-Spring's
   runtime recovers into a failed startup.
 - **Timeouts are engine-wide.** They are construction options of the engine the standard
-  assembly builds; a driver that builds its own engine owns them.
+  assembly builds; a server that builds its own engine owns them.

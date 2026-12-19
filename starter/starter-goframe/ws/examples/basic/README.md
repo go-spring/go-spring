@@ -3,14 +3,14 @@
 [English](README.md) | [中文](README_CN.md)
 
 One WebSocket server whose echo route is mounted by the application's
-`Driver` on the native `*ghttp.Server`.
+`Server` bean on `Instance.WS`, the native `*ghttp.Server`.
 
 ## What it teaches
 
-**1. `Server.WS()` is the native server.** It is the same `*ghttp.Server` the
+**1. `Instance.WS` is the native server.** It is the same `*ghttp.Server` the
 http sibling uses, reached through the ws key family.
 
-**2. The Driver owns the upgrade.** `BindHandler("/echo", ...)` calls
+**2. The Server bean owns the upgrade.** `BindHandler("/echo", ...)` calls
 `r.WebSocket()` and echoes frames until the peer disconnects.
 
 **3. The connection stays open.** Two frames are round-tripped on one
@@ -24,7 +24,6 @@ after the container stops.
 ```properties
 spring.http.server.enabled=false
 spring.goframe-ws.api.addr=:18002
-spring.goframe-ws.api.driver=api
 spring.goframe-ws.api.name=goframe-ws-example
 ```
 

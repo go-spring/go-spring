@@ -21,10 +21,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"google.golang.org/grpc"
@@ -75,22 +77,22 @@ var pingDesc = grpc.ServiceDesc{
 	Metadata: "ping.proto",
 }
 
-// zrpcDriver is an application Driver for the go-zero/zrpc side: it builds the
-// server through StarterGoZeroZRPC.NewServer, handing NewServer the register
-// function that binds the ping service once zrpc builds the *grpc.Server, and
-// recording that it ran.
-type zrpcDriver struct {
+// zrpcServer is an application Server bean for the go-zero/zrpc side: it
+// builds the server through StarterGoZeroZRPC.NewInstance, handing it the
+// register function that binds the ping service once zrpc builds the
+// *grpc.Server, and recording that it ran.
+type zrpcServer struct {
 	reply string
 	ran   atomic.Bool
 }
 
-func (d *zrpcDriver) CreateServer(_ context.Context, name string, c StarterGoZeroZRPC.Config) (*StarterGoZeroZRPC.Server, error) {
+func (d *zrpcServer) Build(_ context.Context, name string, config StarterGoZeroZRPC.Config, _ *inbound.Runtime) (*StarterGoZeroZRPC.Instance, error) {
 	d.ran.Store(true)
 	register := func(_ string, s *grpc.Server) error {
 		s.RegisterService(&pingDesc, pingImpl{reply: d.reply})
 		return nil
 	}
-	return StarterGoZeroZRPC.NewServer(c, nil, register)
+	return StarterGoZeroZRPC.NewInstance(config, nil, register)
 }
 
 // TestGoZeroZRPCNativeConfigOwnsEndpoint pins the zrpc side of the contract:
@@ -104,18 +106,20 @@ func TestGoZeroZRPCNativeConfigOwnsEndpoint(t *testing.T) {
 	if err := os.WriteFile(cfg, []byte(body), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
-	d := &zrpcDriver{reply: "served"}
+	d := &zrpcServer{reply: "served"}
 
 	gs.Configure(func(app gs.App) {
 		app.Property("spring.go-zero-zrpc.addr", entryAddr)
 		app.Property("spring.go-zero-zrpc.config-file", cfg)
-		app.Property("spring.go-zero-zrpc.driver", "api")
-		app.Provide(func() StarterGoZeroZRPC.Driver { return d }).Name("api")
+		app.Provide(func() StarterGoZeroZRPC.Server { return d }).Name("go-zero-zrpc")
 	}).RunTest(t, func(*serverSet) {
 		conn := dialGRPC(t, entryAddr)
 		defer func() { _ = conn.Close() }()
 		if got := callPing(t, conn); got != "served" {
 			t.Fatalf("Ping = %q, want served", got)
+		}
+		if !d.ran.Load() {
+			t.Fatal("the Server bean's Build did not run")
 		}
 		// Health: false is a native field from the file; disabling it removes
 		// the health service zrpc would otherwise register.
@@ -129,32 +133,21 @@ func TestGoZeroZRPCNativeConfigOwnsEndpoint(t *testing.T) {
 	})
 }
 
-// TestGoZeroZRPCDriverSelection pins the explicit driver key on the gRPC side:
-// with two Driver beans, only the one named by spring.go-zero-zrpc.driver is
-// built through.
-func TestGoZeroZRPCDriverSelection(t *testing.T) {
-	addr := freeAddr(t)
-	one := &zrpcDriver{reply: "one"}
-	two := &zrpcDriver{reply: "two"}
-
-	gs.Configure(func(app gs.App) {
-		app.Property("spring.go-zero-zrpc.addr", addr)
-		app.Property("spring.go-zero-zrpc.driver", "one")
-		app.Provide(func() StarterGoZeroZRPC.Driver { return one }).Name("one")
-		app.Provide(func() StarterGoZeroZRPC.Driver { return two }).Name("two")
-	}).RunTest(t, func(*serverSet) {
-		conn := dialGRPC(t, addr)
-		defer func() { _ = conn.Close() }()
-		if got := callPing(t, conn); got != "one" {
-			t.Fatalf("Ping = %q, want one", got)
-		}
-		if !one.ran.Load() {
-			t.Fatal("the selected Driver (one) did not run")
-		}
-		if two.ran.Load() {
-			t.Fatal("the unselected Driver (two) ran")
-		}
-	})
+// TestGoZeroZRPCServerBeanMustCarryTheFamilyName pins the single-instance
+// naming rule on the gRPC side: a Server bean under any other name serves
+// nothing, and the configured family fails validation naming the bean it
+// looked for.
+func TestGoZeroZRPCServerBeanMustCarryTheFamilyName(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.go-zero-zrpc.addr", "127.0.0.1:0")
+		app.Provide(func() StarterGoZeroZRPC.Server { return &zrpcServer{} }).Name("api")
+	}).Validate()
+	if err == nil {
+		t.Fatal("Validate() = nil, want an error for the missing Server bean named go-zero-zrpc")
+	}
+	if !strings.Contains(err.Error(), "go-zero-zrpc") {
+		t.Fatalf("Validate() = %v, want it to name the missing Server bean", err)
+	}
 }
 
 func dialGRPC(t *testing.T, addr string) *grpc.ClientConn {

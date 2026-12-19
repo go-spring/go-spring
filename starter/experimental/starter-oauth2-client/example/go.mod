@@ -29,7 +29,6 @@ require (
 	github.com/smartystreets/goconvey v1.8.1 // indirect
 	github.com/spf13/cast v1.10.0 // indirect
 	go-spring.org/gs-mock v0.0.9 // indirect
-	go-spring.org/stdlib v0.1.7 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.1 // indirect
 	go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.62.0 // indirect
 	go.opentelemetry.io/contrib/instrumentation/runtime v0.68.0 // indirect
@@ -68,6 +67,7 @@ require (
 	go-spring.org/starter-http-client v0.0.0
 	go-spring.org/starter-oauth2-client v0.0.0-00010101000000-000000000000
 	go-spring.org/starter-otel v0.0.0
+	go-spring.org/stdlib v0.1.7
 	golang.org/x/oauth2 v0.36.0
 )
 

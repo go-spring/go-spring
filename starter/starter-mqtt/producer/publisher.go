@@ -26,7 +26,7 @@ import (
 
 	"github.com/eclipse/paho.golang/autopaho"
 	"github.com/eclipse/paho.golang/paho"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
@@ -63,7 +63,7 @@ func (p *Publisher) SetPublishWrapper(wrap func(InnerPublisher) InnerPublisher) 
 
 // newPublisher assembles one outbound instance and waits for its first
 // connection.
-func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver, runtime *governance.Runtime) (*Publisher, error) {
+func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
 	conn, err := d.CreatePublisher(ctx.Context, name, c.ConnConfig, runtime)
 	if err != nil {
 		return nil, err

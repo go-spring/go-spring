@@ -131,8 +131,8 @@ func main() {
 // apiDriver 把控制器的路由挂在 server 的 mux 上。
 type apiDriver struct{ c *UserController }
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}

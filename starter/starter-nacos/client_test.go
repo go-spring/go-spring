@@ -25,7 +25,6 @@ import (
 	"github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client"
 	"github.com/nacos-group/nacos-sdk-go/v2/model"
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
-
 	"go-spring.org/cloud/security"
 	"go-spring.org/stdlib/testing/assert"
 )

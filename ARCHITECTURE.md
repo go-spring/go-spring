@@ -60,8 +60,10 @@ Verified dependency facts (do not violate):
     `*clientfault.Manager` and `*serverfault.Manager`. The rule is **the package that owns the type registers its
     default**: a client that injects one has already imported that package for
     the type, so there is no separate "governance import" to forget.
-  - `cloud/governance` (the root package) registers the one `*governance.Runtime` bean
-    over those authorities and wires it into gs. The control plane is a set of
+  - The data-plane packages register the two composition roots over exactly the
+    authorities of their direction — `*outbound.Runtime` by
+    `cloud/governance/dataplane/outbound`, `*inbound.Runtime` by
+    `cloud/governance/dataplane/inbound` — and wire them into gs. The control plane is a set of
     PEER config roots — the policy domains `controlplane/timeoutretry`,
     `circuitbreaker`, `ratelimit`, `loadbalance` and `admission`, plus
     `controlplane/fault` (experiments) — sharing one generic transport in
@@ -76,7 +78,7 @@ Verified dependency facts (do not violate):
     N retry attempts, an `Operation` declaration and a `Recorder` write-back.
     Inbound requests run through `cloud/governance/dataplane/inbound/admission`: one instance-bound `Guard` with
     its own long-lived state, one judgment (`Admit`) and one completion
-    (`Done`), no retry and no `chain` types. `governance.Runtime` owns the inbound
+    (`Done`), no retry and no `chain` types. `inbound.Runtime` owns the inbound
     `admission.Manager`; the control plane pushes it the server half of the
     document, and adapters get one `Guard` per server instance from
     `governance.InboundFor`.
@@ -85,9 +87,11 @@ Verified dependency facts (do not violate):
     rate-limit vocabulary, local budget and counting algorithms. Sharing an
     organ does not merge authorities: each direction still maps its own policy
     into the shared spec.
-  - **Layout follows the planes, plus a composition root.** `cloud/governance/`
-    is the governance runtime. Its root package is the data-plane composition
-    root (`governance.Runtime`, holding no control-plane center). `controlplane/`
+  - **Layout follows the planes, plus a composition root per direction.**
+    `cloud/governance/` is the governance runtime. Its root package carries only
+    the package doc; the data-plane composition roots live with their direction
+    (`dataplane/outbound.Runtime` and `dataplane/inbound.Runtime`, neither holding
+    a control-plane center). `controlplane/`
     holds the control plane: `source` is the generic transport, `policy` and
     `fault` are peer config roots that acquire and fan out their own documents,
     and `registration` publishes this process's endpoint state. `dataplane/`
@@ -121,8 +125,9 @@ Verified dependency facts (do not violate):
     (`starter-governance-sentinel`, `starter-luohua`) contribute outbound
     behavior only; their inbound implementations were retired because the
     framework's inbound policy fields are fully covered by admission's bundled
-    engine. The composition root `governance.Runtime` is deliberately a holder of
-    both planes' objects, not a combined authority; `security.TLSConfig` (a
+    engine. The composition roots `outbound.Runtime` / `inbound.Runtime` are
+    deliberately holders of one direction's data-plane objects each, not a
+    combined authority; `security.TLSConfig` (a
     config value with two build methods) is a non-authority. Adding a new
     combined manager elsewhere is a regression.
 
@@ -356,8 +361,10 @@ collection point answers a real need — legitimate.
   outbound clients): every client starter registers its bundled `DefaultDriver`,
   an empty `${driver}` key means the single Driver bean in the container, and
   once the application contributes its own an empty key is an ambiguity error
-  naming the candidates. Inbound servers use the register-function seam instead.
-  Nothing is displaced implicitly; the application names the bean to use.
+  naming the candidates. Inbound servers register no default at all: each
+  entry is built by the `Server` bean named after it, and an entry without one
+  fails construction (`starter/DESIGN.md` §2.1). Nothing is displaced
+  implicitly; the application names the bean to use.
 
 ### 6.2 The onion, applied
 

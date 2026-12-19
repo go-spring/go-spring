@@ -26,9 +26,9 @@ import (
 )
 
 func init() {
-	// The starter registers no service: the Driver (driver.go) registers the
+	// The starter registers no service: the Server bean named after the entry registers the
 	// application's.
-	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Driver { return &apiDriver{asm: asm} }).Name("api")
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("api")
 }
 
 // register owns the application services. server.WithInterface is what makes

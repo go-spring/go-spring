@@ -19,12 +19,11 @@ package StarterGRPCServer
 import (
 	"time"
 
+	"go-spring.org/cloud/security"
 	"go-spring.org/stdlib/errutil"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/keepalive"
-
-	"go-spring.org/cloud/security"
 )
 
 // KeepaliveConfig tunes server-side keepalive enforcement. Zero values leave
@@ -43,14 +42,6 @@ type KeepaliveConfig struct {
 // cert-file/key-file is the server pair and ca-file requires and verifies
 // client certificates.
 type Config struct {
-	// Driver names the [Driver] bean that assembles this instance, selected by
-	// bean name. An entry that does not set it inherits the family-level key
-	// `spring.grpc.default-driver` (set once for every entry); an empty value
-	// means the single Driver bean in the container — fine while the bundled
-	// [DefaultDriver] is the only one, an error once the application contributes
-	// its own. Naming a bean that does not exist fails construction.
-	Driver string `value:"${driver:=${spring.grpc.default-driver:=}}"`
-
 	Addr                 string             `value:"${addr}" expr:"$ != ''"`
 	ConnectionTimeout    time.Duration      `value:"${connection-timeout:=0}"`
 	MaxRecvMsgSize       int                `value:"${max-recv-msg-size:=0}"`
@@ -61,9 +52,9 @@ type Config struct {
 }
 
 // ServerOptions maps the bound Config onto grpc.ServerOption values: the
-// size, timeout and keepalive knobs that are set, then TLS. [DefaultDriver]
-// builds the *grpc.Server from exactly these; a driver that adds its own
-// (interceptors, say) appends to what this returns.
+// size, timeout and keepalive knobs that are set, then TLS. [NewInstance]
+// builds the *grpc.Server from exactly these; a Server bean that adds its
+// own options, interceptors say, appends to what this returns.
 func (c Config) ServerOptions() ([]grpc.ServerOption, error) {
 	var opts []grpc.ServerOption
 	if c.ConnectionTimeout > 0 {

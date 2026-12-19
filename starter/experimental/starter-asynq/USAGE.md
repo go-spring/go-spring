@@ -172,7 +172,7 @@ gs.Run()
   ├─ bean wiring: app beans autowire *Client / *Server by instance name
   ├─ ctor newClient (starter.go): resolves RedisConnOpt, then NewClient fixes
   │    the service label (label.ServiceLabel("asynq", addr)) and attaches
-  │    the observer; the ctor injects the required *governance.Runtime (center),
+  │    the observer; the ctor injects the required *outbound.Runtime (center),
   │    but the asynq client has no resilience seam, so nothing from it applies
   │    — no Init hook
   ├─ ctor NewServer (starter.go): builds asynq.NewServer(connOpt, Config{...})
@@ -208,7 +208,7 @@ gs.Run()
    client.go: span name `enqueue`, the `messaging.system`/`messaging.operation` labels, the
    task type as `messaging.destination.name` detail) and puts it on the ctx. It emits nothing.
 3. The enqueue runs under the **observer**, not an executor. `newClient` injects the required
-   `*governance.Runtime` (`center`) — the governance family's sole injection point, the one object
+   `*outbound.Runtime` (`center`) — the governance family's sole injection point, the one object
    a client reads its resilience/fault authorities from (`center.ResilienceClient()`, `center.FaultClient()`) —
    but an asynq producer client exposes no seam for a resilience executor (client.go:57-59), so no
    authority from the center governs this path: nothing throttles or retries, and a rate-limit /
@@ -293,7 +293,7 @@ than the run abandons it (asynq then retries it on the next delivery — asynq s
 The enqueue path carries no resilience executor (§2.3 step 3): a governance rule on service
 `asynq:<addr>` — a rate limit, an open circuit, an injected fault — is never consulted, so
 `Client.Enqueue` always reaches Redis. `newClient` still injects the required
-`*governance.Runtime` (`center`, the governance family's sole injection point), but an asynq
+`*outbound.Runtime` (`center`, the governance family's sole injection point), but an asynq
 producer client has no seam to apply it.
 
 ---
@@ -304,7 +304,7 @@ producer client has no seam to apply it.
 |---------|--------------|-----|
 | Container fails: bean `a:server` not found | `server.enabled` not set (worker opt-in) | Set `spring.asynq.<n>.server.enabled=true` or drop the autowire. |
 | Tasks enqueued but never run | Worker not enabled; enqueue to a queue not in `queues`; producer and worker on different `db` | Align config; enqueue with `asynq.Queue("<listed>")`. |
-| No governance on the enqueue path | The asynq producer client has no seam for a resilience executor, so the injected `*governance.Runtime` cannot be applied (client.go:57-59) | By design: calls are observed only (span/metrics/access log), never throttled; use the wrapper's `Enqueue` (client.go:71) for the observed path. |
+| No governance on the enqueue path | The asynq producer client has no seam for a resilience executor, so the injected `*outbound.Runtime` cannot be applied (client.go:57-59) | By design: calls are observed only (span/metrics/access log), never throttled; use the wrapper's `Enqueue` (client.go:71) for the observed path. |
 | Health DOWN though enqueue works | `default` queue never created / ACL limits Inspector | Health checks the `default` queue specifically; ensure Redis reachable and permissions. |
 | Tasks lost on deploy | `shutdown-timeout` shorter than in-flight run | Raise it above the longest expected task. |
 | Boot error `found 2 beans for tag "" and type "...asynq.Driver"` | The application registered its own `Driver` but an entry left `driver` empty; the bundled `DefaultDriver` is always registered too, and the container never picks one on the user's behalf | Give the bean a name (`.Name("corp")`) and select it: `spring.asynq.default-driver = corp` once, or `spring.asynq.<name>.driver = corp` on the instances to build through it (empty = the single Driver bean; naming a missing bean fails startup). |
@@ -325,5 +325,5 @@ Design suspects (kept from the prior edition, plus new findings; the former
   `concurrency`/`queues`/`shutdown-timeout` are worker-only keys at top level.
 - The promoted `*asynq.Client` methods (`EnqueueContext`, etc.) bypass the observation
   seam — easy to call by accident; and the constructor injects the required
-  `*governance.Runtime` that an asynq producer client has no seam to apply, so the parameter is
+  `*outbound.Runtime` that an asynq producer client has no seam to apply, so the parameter is
   currently unused on this path.

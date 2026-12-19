@@ -18,8 +18,7 @@ package gs
 
 import (
 	"context"
-	"flag"
-	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"reflect"
@@ -148,7 +147,7 @@ func (s *AppStarter) Validate() error {
 	if s.cfg != nil {
 		s.cfg(s.app)
 	}
-	s.app.Provide(&ContextProvider{s.app.Context()})
+	s.app.Provide(&ContextProvider{Context: s.app.Context()})
 	defer conf.CloseProviders()
 	return s.app.Validate()
 }
@@ -157,6 +156,30 @@ func (s *AppStarter) Validate() error {
 // Blocks until termination signal is received (SIGINT/SIGTERM).
 func Run() {
 	newApp().Run()
+}
+
+// ListenAndServe creates and starts a new application that serves h on addr
+// through a standard net/http server, and blocks until termination signal is
+// received (SIGINT/SIGTERM) like [Run]. A nil h serves http.DefaultServeMux.
+// The server reads no property: its address is addr, its timeouts are those of
+// starter-http-server's defaults, and TLS, middleware and further servers are
+// that starter's.
+//
+// Example:
+//
+//	http.HandleFunc("/ping", ping)
+//	gs.ListenAndServe(":8080", nil)
+func ListenAndServe(addr string, h http.Handler) {
+	newApp().ListenAndServe(addr, h)
+}
+
+// ListenAndServe registers a net/http server on addr as the application's
+// Server and runs the application like [AppStarter.Run]: the configuration
+// functions apply, the server binds before readiness and serves after it, and
+// a termination signal ends the process. A nil h serves http.DefaultServeMux.
+func (s *AppStarter) ListenAndServe(addr string, h http.Handler) {
+	s.app.Provide(newHTTPServer(addr, h)).As[gs_app.Server]()
+	s.Run()
 }
 
 // teardown releases everything the application owns. Run and RunTest defer it
@@ -307,38 +330,4 @@ func validateRunTestFunc(f any) (reflect.Type, reflect.Value, error) {
 	}
 
 	return ft, fv, nil
-}
-
-// RunSmoke runs an example's self-asserting smoke function f. It parses the
-// example's flags and starts the application like Run. Run blocks, so f runs
-// in its own goroutine; when f returns the process is sent SIGTERM, which
-// Run's signal handler turns into a graceful shutdown and a zero exit code.
-// f reports failure itself by exiting non-zero.
-//
-// -manual skips f and keeps the application running for interactive
-// verification, printing manualHint after "Server is running. " so the
-// example can point at its own URLs.
-func RunSmoke(f func(), manualHint string) {
-	manual := flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-	flag.Parse()
-
-	// Unset env vars that leak from the developer shell so runs are reproducible
-	// and consistent with sibling examples.
-	_ = os.Unsetenv("_")
-	_ = os.Unsetenv("TERM")
-	_ = os.Unsetenv("TERM_SESSION_ID")
-
-	if *manual {
-		fmt.Println("=== Manual verification mode ===")
-		fmt.Println("Server is running. " + manualHint)
-		fmt.Println("Press Ctrl+C to stop.")
-	} else {
-		go func() {
-			f()
-			// Through Run's signal handler, so the application shuts down
-			// gracefully instead of being killed.
-			_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
-		}()
-	}
-	Run()
 }

@@ -3,36 +3,27 @@
 [English](README.md) | [中文](README_CN.md)
 
 Shows Kitex's native middleware on both sides of a call. The starter installs
-nothing: the application contributes the server middleware through `Driver`
-and the client middleware through the client's own options.
+nothing: the application contributes the server middleware through its
+`Server` bean and the client middleware through the client's own options.
 
 ## What it teaches
 
-**1. Server middleware is a native `server.Option`.** The Driver's `options`
-returns `server.WithMiddleware(countingServerMW)` plus the TTHeader meta handler;
-the starter appends them after the configured options:
+**1. Server middleware is a native `server.Option`.** The `Server` bean passes
+`server.WithMiddleware(countingServerMW)` plus the TTHeader meta handler to
+`NewInstance`, which appends them after the configured options:
 
 ```go
-gs.Provide(func(g *Greeter) StarterKitex.Driver { return &apiDriver{g: g} }).Name("api")
+gs.Provide(func(g *Greeter) StarterKitex.Server { return &apiServer{g: g} }).Name("kitex")
 
-// options is the native option list the server is built with.
-func (d *apiDriver) options(c StarterKitex.Config) ([]server.Option, error) {
-	return []server.Option{
+func (s *apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, runtime *inbound.Runtime) (*StarterKitex.Instance, error) {
+	instance, err := StarterKitex.NewInstance(config, // the configured options, then these
 		server.WithMiddleware(countingServerMW),
 		server.WithMetaHandler(transmeta.ServerTTHeaderHandler),
-	}, nil
-}
-
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
-	opts, _ := d.options(c)
-	srv, err := StarterKitex.NewServer(c, opts...) // the configured options, then these
+	)
 	if err != nil {
 		return nil, err
 	}
-	if err := echoservice.RegisterService(srv.Server(), &EchoServiceImpl{greeter: d.g}); err != nil {
-		return nil, err
-	}
-	return srv, nil
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{greeter: s.g})
 }
 ```
 
@@ -51,7 +42,6 @@ non-zero, so the middlewares really ran around the call.
 
 ```properties
 spring.kitex.addr=127.0.0.1:8889
-spring.kitex.driver=api
 spring.kitex.name=echo-middleware
 spring.kitex.compatible-unary-middleware=true
 ```

@@ -43,7 +43,7 @@ services:
 
 ```go
 type demo struct {
-    Center *governance.Runtime `autowire:""`
+    Center *outbound.Runtime `autowire:""`
 }
 
 // 一个 service 只有一条 chain；每次 Pick 读取当前 selection。

@@ -138,7 +138,7 @@ import starter-cassandra
               → one Config per <name> entry
               ├─ Provide(newClient, IndexArg(1, ValueArg(c)),
               │            IndexArg(2, TagArg(c.Driver)),
-              │            IndexArg(3, *governance.Runtime)).Name(<name>)
+              │            IndexArg(3, *outbound.Runtime)).Name(<name>)
               │       .Destroy((*Client).Close)
               └─ Provide health.Indicator named "cassandra:<name>",
                       injecting the client by name (TagArg) [starter.go:59-62]
@@ -154,7 +154,7 @@ gs.Run()
   │     → driver.CreateClient(ctx, name, c, center) returns the *Client
   │       (session + identity + governance): NewClient sets exec = center.ExecutorFor("cassandra", service),
   │       which builds center.FaultClient().WrapClientExecutor(center.ResilienceClient().ExecutorFor("cassandra", service))
-  │       over the authorities the injected *governance.Runtime hands out — exec chain complete at construction
+  │       over the authorities the injected *outbound.Runtime hands out — exec chain complete at construction
   ├─ ping=true only: fail-fast probe — newClient calls HealthCheck [starter.go:100], one system.local scan to the raw session
   ├─ readiness: indicator delegates to HealthCheck, which queries system.local [health.go:34]
   └─ SIGTERM → Close [client.go]: exec.Close → session.Close
@@ -249,7 +249,7 @@ rejections both flow through retry/breaker/timeout and are counted and logged.
 
 ### 2.4 Driver seam
 
-`Driver.CreateClient(ctx, name string, Config, center *governance.Runtime) (*Client, error)` owns full session
+`Driver.CreateClient(ctx, name string, Config, center *outbound.Runtime) (*Client, error)` owns full session
 assembly — hosts, PasswordAuthenticator, consistency, timeouts, CQL version, TLS [driver.go:63-95] —
 and applies the governance from `center` while building, returning the exported `*Client` wrapper complete
 (identity and governance both fixed via `NewClient` [driver.go:95]); only the startup probe stays in
@@ -262,7 +262,7 @@ can inject config bound from the properties file at wiring time); it must give t
 places: `spring.cassandra.default-driver=scylla` applies to every entry whose own `driver` is
 empty — the one-line form for "all our Cassandra clients use our driver", typically shipped in
 the organization's baseline config — and `spring.cassandra.<name>.driver` overrides it for one
-entry (`driver=cassandra.driver` opts back into the bundled implementation). With both keys
+entry (`driver=DefaultDriver` opts back into the bundled implementation). With both keys
 empty, the single `Driver` bean in the container is used, so it is an ambiguity error once the
 application's bean coexists with the bundled one — the container never picks one on the user's
 behalf. The inheritance is the `driver` tag's own default (`${driver:=${spring.cassandra.default-driver:=}}`),

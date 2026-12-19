@@ -127,7 +127,7 @@ func tokenSourceNames(tokens map[string]oauth2.TokenSource) []string {
 // backend is the discovery backend the starter wiring resolved from the
 // Discovery label (nil when the entry does not cite one). ServiceName and Addr
 // are handed through as bound: httpx takes the discovery arm when ServiceName
-// routes (governance.Runtime.UsesDiscovery — so mesh mode still ends up on
+// routes (outbound.Runtime.UsesDiscovery — so mesh mode still ends up on
 // Addr) and the fixed-address arm otherwise, the same precedence every client
 // family applies. Service is the routing identity, so a governance rule keeps
 // matching the entry whichever arm serves it. Everything — TLS surface, trace

@@ -3,13 +3,6 @@ module go-spring.org/starter-gin
 go 1.27
 
 require (
-	github.com/gin-gonic/gin v1.12.0
-	go-spring.org/log v0.1.4
-	go-spring.org/spring v1.3.4
-	go-spring.org/stdlib v0.1.7
-)
-
-require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/bytedance/gopkg v0.1.4 // indirect
 	github.com/bytedance/mockey v1.4.8 // indirect
@@ -55,8 +48,17 @@ require (
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
 
-require go-spring.org/cloud v0.0.0
+require (
+	github.com/gin-gonic/gin v1.12.0
+	go-spring.org/cloud v0.0.0
+	go-spring.org/gs-http-gen v0.0.0
+	go-spring.org/log v0.1.4
+	go-spring.org/spring v1.3.4
+	go-spring.org/stdlib v0.1.7
+)
 
 replace go-spring.org/cloud => ../../cloud
+
+replace go-spring.org/gs-http-gen => ../../gs/gs-http-gen
 
 replace go-spring.org/stdlib => ../../stdlib

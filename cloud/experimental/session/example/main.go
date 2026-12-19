@@ -40,8 +40,8 @@ import (
 	"time"
 
 	"go-spring.org/cloud/experimental/session"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 	_ "go-spring.org/starter-session-memory"
 )
@@ -70,8 +70,8 @@ type apiDriver struct {
 	store session.SessionStore
 }
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +110,7 @@ func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTP
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
 	}, "Follow the README commands in another terminal.")
@@ -123,35 +123,35 @@ func runTest() {
 	// cookie and creates no store entry.
 	body, cookie := get("/public", "")
 	if body != "public" || cookie != "" {
-		fail("anonymous request: body=%q cookie=%q, want no cookie", body, cookie)
+		smoke.Fail("anonymous request: body=%q cookie=%q, want no cookie", body, cookie)
 	}
 	fmt.Println("untouched request issued no cookie: OK")
 
 	// 2. Before login there is no session to read.
 	if body, _ = get("/profile", ""); body != "anonymous" {
-		fail("pre-login profile: got %q, want %q", body, "anonymous")
+		smoke.Fail("pre-login profile: got %q, want %q", body, "anonymous")
 	}
 
 	// 3. Login rotates the id and stores a typed attribute; the old cookie the
 	// client may have held is no longer valid.
 	body, cookie = get("/login?name=alice", "stale-pre-auth-id")
 	if body != "ok" || cookie == "" || cookie == "stale-pre-auth-id" {
-		fail("login: body=%q cookie=%q, want a rotated id", body, cookie)
+		smoke.Fail("login: body=%q cookie=%q, want a rotated id", body, cookie)
 	}
 	fmt.Println("login rotated the session id: OK")
 
 	// 4. The next request reads the attribute back through the typed getter.
 	if body, _ = get("/profile", cookie); body != "alice" {
-		fail("profile: got %q, want %q", body, "alice")
+		smoke.Fail("profile: got %q, want %q", body, "alice")
 	}
 	fmt.Println("typed attribute survived the round trip: OK")
 
 	// 5. Logout destroys the session; the cookie is expired and the id is dead.
 	if body, _ = get("/logout", cookie); body != "bye" {
-		fail("logout: got %q, want %q", body, "bye")
+		smoke.Fail("logout: got %q, want %q", body, "bye")
 	}
 	if body, _ = get("/profile", cookie); body != "anonymous" {
-		fail("post-logout profile: got %q, want %q", body, "anonymous")
+		smoke.Fail("post-logout profile: got %q, want %q", body, "anonymous")
 	}
 	fmt.Println("logout invalidated the session: OK")
 
@@ -160,7 +160,7 @@ func runTest() {
 	_, cookie = get("/login?name=bob", "")
 	time.Sleep(idleTimeout + 500*time.Millisecond)
 	if body, _ = get("/profile", cookie); body != "anonymous" {
-		fail("expired profile: got %q, want %q", body, "anonymous")
+		smoke.Fail("expired profile: got %q, want %q", body, "anonymous")
 	}
 	fmt.Println("session expired after idle timeout: OK")
 
@@ -173,19 +173,19 @@ func runTest() {
 func get(path, cookie string) (body, sessionCookie string) {
 	req, err := http.NewRequest(http.MethodGet, base+path, nil)
 	if err != nil {
-		fail("build request %s: %v", path, err)
+		smoke.Fail("build request %s: %v", path, err)
 	}
 	if cookie != "" {
 		req.AddCookie(&http.Cookie{Name: "SESSION", Value: cookie})
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		fail("GET %s: %v", path, err)
+		smoke.Fail("GET %s: %v", path, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	b, err := io.ReadAll(resp.Body)
 	if err != nil {
-		fail("read %s: %v", path, err)
+		smoke.Fail("read %s: %v", path, err)
 	}
 	for _, c := range resp.Cookies() {
 		if c.Name == "SESSION" && c.MaxAge >= 0 {
@@ -193,12 +193,6 @@ func get(path, cookie string) (body, sessionCookie string) {
 		}
 	}
 	return string(b), sessionCookie
-}
-
-func fail(format string, args ...any) {
-	err := fmt.Errorf(format, args...)
-	log.Record(context.Background(), log.ErrorLevel, log.TagAppDef, 2, log.Err(err), log.Msgf(format, args...))
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory

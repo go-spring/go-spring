@@ -30,7 +30,6 @@ import (
 	"github.com/apache/rocketmq-client-go/v2"
 	"github.com/apache/rocketmq-client-go/v2/consumer"
 	"github.com/apache/rocketmq-client-go/v2/primitive"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	inboundobserve "go-spring.org/cloud/governance/dataplane/inbound/observe"
 	"go-spring.org/cloud/messaging"
@@ -68,7 +67,7 @@ type Consumer struct {
 // until Run) via the optional Driver bean, then the inbound handle over the
 // connection's service label.
 func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Driver,
-	handler messaging.Handler, runtime *governance.Runtime, mw messaging.Middleware) (*Consumer, error) {
+	handler messaging.Handler, runtime *inbound.Runtime, mw messaging.Middleware) (*Consumer, error) {
 
 	pc, err := d.CreatePushConsumer(ctx.Context, name, c.ConnConfig, runtime,
 		consumer.WithGroupName(c.Group))

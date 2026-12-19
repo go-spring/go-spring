@@ -34,14 +34,14 @@
 // up in Consul, and the round-robin load balancer spreads the calls over the
 // instances registered there.
 //
-// It serves nothing, so it contributes a SetupFunc rather than naming a driver:
+// It serves nothing, so it contributes a SetupFunc instead of a Server bean:
 // the starter loads the framework file — the naming plugin, the client
 // backend — and calls it. The SetupFunc only signals that the framework is
 // ready; the self-test, which must not run before that, waits for it.
 //
 // EXPECT_INSTANCES lists the instances that must answer: "a,b" while all are
 // up, "a" once one has been stopped and deregistered. Failure exits non-zero;
-// success then lets gs.RunSmoke stop the process the way it expects, by signal.
+// success then lets smoke.Main stop the process the way it expects, by signal.
 package main
 
 import (
@@ -54,6 +54,7 @@ import (
 	"time"
 
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterTRPC "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/example-naming-consul/idl"
 	trpc "trpc.group/trpc-go/trpc-go"
@@ -73,7 +74,7 @@ func init() {
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		<-ready
 		runTest()
 	}, "Follow the README commands in another terminal.")
@@ -98,7 +99,7 @@ func runTest() {
 		}
 		if time.Since(start) > 30*time.Second {
 			fmt.Println("instances that answered:", counts(seen))
-			fail("want exactly %v to answer, got %v (last error: %v)", want, keys(seen), err)
+			smoke.Fail("want exactly %v to answer, got %v (last error: %v)", want, keys(seen), err)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
@@ -133,11 +134,6 @@ func counts(m map[string]int) string {
 		parts = append(parts, fmt.Sprintf("%s=%d", k, m[k]))
 	}
 	return strings.Join(parts, " ")
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory

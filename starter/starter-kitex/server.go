@@ -20,62 +20,78 @@ import (
 	"context"
 
 	"github.com/cloudwego/kitex/server"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
 
-// Server adapts a Kitex server.Server to the Go-Spring server lifecycle. A
-// [Driver] builds it and returns it ready to serve; the standard assembly is
-// [DefaultDriver.CreateServer].
-type Server struct {
-	addr string
-	name string
-	svr  server.Server
-	done chan struct{}
+// serverTag tags this starter's server logs.
+var serverTag = log.RegisterAppTag("kitex", "server")
+
+// Server is the bean that assembles a Kitex [Instance]. The process requires
+// exactly one Server bean, named "kitex"; [NewInstance] is the standard
+// assembly an application's Server bean builds on.
+//
+// The name a Server receives is OPAQUE: it identifies the family and is
+// good for logs and labels only. There is one server per process, so
+// anything that differs belongs in [Config] or in the Server bean itself.
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
 }
 
-// NewServer builds the Kitex server from c — [Config.ServerOptions] first,
-// then any opts handed in — and returns it wrapped for the Go-Spring
-// lifecycle, no service registered. It is what [DefaultDriver.CreateServer]
-// returns, and the building block of the REPLACE shape of [Driver]: a driver
-// that needs native server.Options (a TLS listener, a registry, a tracer, a
-// suite, middleware) calls this with them and registers its services on
-// [Server.Server].
+// Instance is what a Kitex server serves with: the native server.Server the
+// generated RegisterService functions take, and the address it listens on.
+type Instance struct {
+	Server server.Server
+	Addr   string
+}
+
+// NewInstance builds the standard [Instance] from c — [Config.ServerOptions]
+// first, then any opts handed in — and registers no service. A Server bean
+// calls it and registers its services on [Instance.Server].
 //
 // An unresolvable Addr is a construction error, so a bad address stops
 // startup instead of surfacing on the first call.
-func NewServer(c Config, opts ...server.Option) (*Server, error) {
+func NewInstance(c Config, opts ...server.Option) (*Instance, error) {
 	configured, err := c.ServerOptions()
 	if err != nil {
 		return nil, err
 	}
 	svr := server.NewServer(append(configured, opts...)...)
-	return &Server{addr: c.Addr, name: c.Name, svr: svr, done: make(chan struct{})}, nil
+	return &Instance{Server: svr, Addr: c.Addr}, nil
 }
 
-// Server returns the native server, for registering services inside a
-// [Driver] — the same server.Server value kitex's generated RegisterService
-// functions take.
-func (s *Server) Server() server.Server { return s.svr }
+// ServerStarter adapts a Kitex [Instance] to the Go-Spring server lifecycle.
+type ServerStarter struct {
+	name     string
+	instance *Instance
+	done     chan struct{}
+}
 
-var _ gs.Server = (*Server)(nil)
+// NewServerStarter wraps a Kitex [Instance] for the Go-Spring lifecycle.
+func NewServerStarter(name string, instance *Instance) *ServerStarter {
+	return &ServerStarter{name: name, instance: instance, done: make(chan struct{})}
+}
+
+var _ gs.Server = (*ServerStarter)(nil)
 
 // Run serves after Go-Spring signals readiness and blocks until the server
 // exits or Stop is called. Kitex binds the listener inside Run, so a port
 // conflict surfaces here rather than at construction.
-func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
+func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
-	log.Info(ctx, log.TagAppDef, "kitex server starting", log.String("addr", s.addr))
+	log.Info(ctx, serverTag, "kitex server starting",
+		log.String("name", s.name), log.String("addr", s.instance.Addr))
 	errCh := make(chan error, 1)
-	go func() { errCh <- s.svr.Run() }()
+	go func() { errCh <- s.instance.Server.Run() }()
 	select {
 	case err := <-errCh:
 		if err != nil {
-			log.Error(ctx, log.TagAppDef, err, "kitex server failed", log.String("addr", s.addr))
-			return errutil.Explain(err, "failed to serve on %s", s.addr)
+			log.Error(ctx, serverTag, err, "kitex server failed",
+				log.String("name", s.name), log.String("addr", s.instance.Addr))
+			return errutil.Explain(err, "kitex: serve server %q", s.name)
 		}
-		log.Debug(ctx, log.TagAppDef, "kitex server stopped", nil)
 		return nil
 	case <-s.done:
 		return nil
@@ -85,9 +101,10 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 // Stop stops the Kitex server. Kitex's Stop is a one-shot that only acts on a
 // server whose Run has already bound its listener, so Stop must be called
 // after Run has started serving, which is the Go-Spring lifecycle order.
-func (s *Server) Stop(ctx context.Context) error {
-	log.Info(ctx, log.TagAppDef, "kitex server shutting down", log.String("addr", s.addr))
-	err := s.svr.Stop()
+func (s *ServerStarter) Stop(ctx context.Context) error {
+	log.Info(ctx, serverTag, "kitex server shutting down",
+		log.String("name", s.name), log.String("addr", s.instance.Addr))
+	err := s.instance.Server.Stop()
 	close(s.done)
 	return err
 }

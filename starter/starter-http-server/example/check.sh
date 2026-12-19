@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 #
-# Smoke test for starter-http-server. Verification uses a shared HMAC secret, so
-# there is no external identity provider — the example mints its own tokens and
-# self-asserts (missing/invalid tokens are rejected, a valid token authenticates,
-# and a method-level authority check gates /admin), exiting non-zero on failure.
+# Smoke test for the starter-http-server example. A static token validator stands
+# in for an identity provider, so no external service is needed; the example
+# self-asserts every security gate (missing/invalid tokens are rejected, a valid
+# token authenticates, the admin authority gates /admin, CSRF guards /session)
+# and exits non-zero on failure.
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"

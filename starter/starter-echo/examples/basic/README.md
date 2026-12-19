@@ -1,22 +1,24 @@
 # starter-echo Example
 
-One configured instance whose routes and middleware are mounted by a single `Driver`
-bean. The bean receives the instance name and mounts everything on `Server.Echo()`; the
-starter owns the listener, timeouts and TLS. The entry names it through `driver`: the starter's bundled `DefaultDriver` is
-registered beside it, so an empty key would be ambiguous.
+[English](README.md) | [中文](README_CN.md)
+
+The simplest shape: one configured instance, one `Server` bean, two routes. The starter owns
+the listener; the bean mounts the routes on the engine it is handed. Nothing else is involved — no
+second instance, no middleware beyond one header, no TLS.
 
 ## Verification
 
-`check.sh` runs the example in-process: one server built from `spring.echo.api` and a
-`Driver` bean that mounts the example's routes and middleware on `Server.Echo()`. The
-assertions cover the path-parameter route, the query-parameter route and the application's
-middleware; the script then confirms the listener was released.
+`check.sh` runs the example in-process: one server bean (`api`) built from `spring.echo.api` and a
+`Server` bean that mounts `/echo/:name` and `/greet` on `Instance.Echo`. The assertions cover
+both routes; the script then requires the `SMOKE OK` marker and confirms the listener was released.
 
 ## Features
 
-- **Instance**: `spring.echo.api` on :8002
-- **`Driver`**: the bean mounts routes and the application's own middleware on
-  `Server.Echo()`
+- **Single instance**: `spring.echo.api` on :8002, one `gs.Server` bean named after the entry
+- **`Server`**: the bean mounts a path-parameter route and a query-parameter route with a JSON
+  response, plus the application's `X-App` header, on `Instance.Echo`
+- **Bean named after the entry**: `spring.echo.api` is served by the `Server` bean named
+  `api`; an entry without a bean of its own fails construction
 - **Routing**: `/echo/:name` path parameter + JSON response, `/greet` query parameter + JSON response
 - **Middleware**: the application's own `X-App` response header
 
@@ -25,12 +27,8 @@ middleware; the script then confirms the listener was released.
 `conf/app.properties`:
 
 ```properties
-# Disable Go-Spring's built-in HTTP server so the echo server owns the port.
-spring.http.server.enabled=false
-
-# One instance whose routes are mounted by the application Driver bean (driver.go).
+# Start an echo server called api on port 8002.
 spring.echo.api.addr=:8002
-spring.echo.api.driver=api
 ```
 
 ## Manual Testing
@@ -59,6 +57,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-every feature above with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh` requires that
+every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
 marker, then verifies that port 8002 no longer accepts connections after the graceful exit. Exit
 code 0 means pass. No external service is needed.

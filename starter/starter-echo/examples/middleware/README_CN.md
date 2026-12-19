@@ -2,13 +2,13 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-一个实例，`Driver` 挂上应用自己写的中间件链：恢复、请求 ID、访问日志、CORS。starter 不内建任何
+一个实例，`Server` 挂上应用自己写的中间件链：恢复、请求 ID、访问日志、CORS。starter 不内建任何
 中间件——包括恢复——所以每个横切行为都是应用的职责，这个示例展示的在 Echo 上这份职责长什么样。
 
 ## 验证
 
 `check.sh` 在进程内运行示例：一个由 `spring.echo.api` 构建的 server、一个挂中间件链和两条路由的
-`Driver` bean，以及走一遍这些路由的客户端。断言覆盖生成的请求 ID 与回显的请求 ID、panic 的
+`Server` bean，以及走一遍这些路由的客户端。断言覆盖生成的请求 ID 与回显的请求 ID、panic 的
 处理器返回 500 JSON 且进程之后仍在服务、CORS 预检由策略应答、访问日志；最后确认监听端口已释放。
 
 ## 功能
@@ -27,13 +27,10 @@
 `conf/app.properties`：
 
 ```properties
-spring.http.server.enabled=false
-
 spring.echo.api.addr=127.0.0.1:8022
-spring.echo.api.driver=api
 ```
 
-没有中间件配置键：中间件链是代码，由 `Driver` bean 挂载。
+没有中间件配置键：中间件链是代码，由 `Server` bean 挂载。
 
 ## 手动测试
 
@@ -67,6 +64,6 @@ curl -i -X OPTIONS -H 'Origin: https://example.com' \
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `gs.RunSmoke` 自断言上面每个功能，
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言上面每个功能，
 最后打印 `SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 8022 端口不再接受连接。
 退出码 0 表示通过。不需要任何外部服务。

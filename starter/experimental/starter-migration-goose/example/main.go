@@ -86,14 +86,13 @@ func main() {
 // exits non-zero on any deviation so check.sh fails.
 func runTest(app *App) {
 	ctx := context.Background()
-	db := app.DB
 
 	// Guarantee 1 — startup apply: the starter's Runner ran both migrations
 	// before this goroutine, so goose_db_version records two versions and
 	// widgets is seeded with two rows.
 	var applied, widgets int64
-	db.Table("goose_db_version").Count(&applied)
-	db.Table("widgets").Count(&widgets)
+	app.DB.Table("goose_db_version").Count(&applied)
+	app.DB.Table("widgets").Count(&widgets)
 	if applied < 2 || widgets != 2 {
 		log.Error(ctx, log.TagAppDef, fmt.Errorf("startup apply: goose_db_version=%d widgets=%d, want 2/2", applied, widgets), "startup apply: goose_db_version", log.Int("applied", applied), log.Int("widgets", widgets))
 		os.Exit(1)
@@ -102,7 +101,7 @@ func runTest(app *App) {
 
 	// Guarantee 2 — idempotency: a second goose provider over the same database
 	// and the same directory applies nothing.
-	sqlDB, _ := db.DB()
+	sqlDB, _ := app.DB.DB()
 	provider, err := goose.NewProvider("", sqlDB, os.DirFS("./sql"),
 		goose.WithStore(mustStore(goose.DialectSQLite3)))
 	if err != nil {

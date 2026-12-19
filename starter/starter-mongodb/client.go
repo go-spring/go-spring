@@ -36,8 +36,8 @@ import (
 	"fmt"
 	"reflect"
 
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -76,10 +76,10 @@ func (c *Client) SetCallWrapper(wrap func(InnerCall) InnerCall) {
 
 // NewClient wraps a connected raw client. raw must be ready for use — the
 // dialer and discovery chain are installed on its options before Connect (see
-// newClient). The runtime is required: [governance.Runtime.ExecutorFor]
+// newClient). The runtime is required: [outbound.Runtime.ExecutorFor]
 // panics without a resilience manager, so a client can never silently exist
 // unprotected. The picker is left nil on purpose (see the type note).
-func NewClient(raw *mongo.Client, cfg Config, runtime *governance.Runtime) *Client {
+func NewClient(raw *mongo.Client, cfg Config, runtime *outbound.Runtime) *Client {
 	service := serviceLabel(cfg)
 	return &Client{
 		raw: raw,

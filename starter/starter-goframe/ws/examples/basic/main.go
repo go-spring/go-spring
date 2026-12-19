@@ -15,12 +15,12 @@
  */
 
 // Command example is the goframe/ws example: one configured instance whose
-// WebSocket routes are mounted by a Driver bean.
+// WebSocket routes are mounted by a Server bean.
 package main
 
 import (
+	"context"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -28,12 +28,28 @@ import (
 
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gorilla/websocket"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGoFrameWS "go-spring.org/starter-goframe/ws"
 )
 
 func init() {
-	gs.Provide(func() StarterGoFrameWS.Driver { return apiDriver{} }).Name("api")
+	// One bean, one instance: the bean carries the entry's name (spring.goframe-ws.api).
+	gs.Provide(func() StarterGoFrameWS.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterGoFrameWS.Config,
+	runtime *inbound.Runtime) (*StarterGoFrameWS.Instance, error) {
+	s, err := StarterGoFrameWS.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	register(s.WS)
+	return s, nil
 }
 
 // register binds /echo onto the raw *ghttp.Server. The handler upgrades the
@@ -58,12 +74,12 @@ func register(s *ghttp.Server) {
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
 	}, "websocat ws://127.0.0.1:18002/echo   # type a message, get it echoed back")
 
-	assertPortClosed("127.0.0.1:18002")
+	smoke.AssertPortClosed("127.0.0.1:18002")
 	fmt.Println("listener is closed after shutdown")
 	fmt.Println("SMOKE OK")
 }
@@ -74,38 +90,24 @@ const appURL = "ws://127.0.0.1:18002/echo"
 func runTest() {
 	conn, _, err := websocket.DefaultDialer.Dial(appURL, nil)
 	if err != nil {
-		fail("dial failed: %v", err)
+		smoke.Fail("dial failed: %v", err)
 	}
 	defer conn.Close()
 
 	// Two frames in a row: the connection stays open and echoes each one.
 	for _, want := range []string{"ping", "pong"} {
 		if err := conn.WriteMessage(websocket.TextMessage, []byte(want)); err != nil {
-			fail("write %s: %v", want, err)
+			smoke.Fail("write %s: %v", want, err)
 		}
 		_, data, err := conn.ReadMessage()
 		if err != nil {
-			fail("read %s: %v", want, err)
+			smoke.Fail("read %s: %v", want, err)
 		}
 		if got := string(data); got != want {
-			fail("unexpected echo: got %q want %q", got, want)
+			smoke.Fail("unexpected echo: got %q want %q", got, want)
 		}
 	}
 	fmt.Println("echoed two frames on one connection")
-}
-
-// assertPortClosed fails unless dialing addr is refused.
-func assertPortClosed(addr string) {
-	conn, err := net.DialTimeout("tcp", addr, time.Second)
-	if err == nil {
-		_ = conn.Close()
-		fail("%s still accepts connections after shutdown", addr)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 func init() {

@@ -26,21 +26,22 @@ import (
 )
 
 // TestMultipleEntriesServe starts two configured instances on real ephemeral
-// ports, each built the way a named Driver bean builds (the standard assembly, then its own routes), and proves each
-// instance serves the routes its own bean mounted.
+// ports, each built the way a Server bean builds (the standard assembly, then
+// its own routes), and proves each instance serves the routes its own bean
+// mounted.
 func TestMultipleEntriesServe(t *testing.T) {
 	apiAddr := freeAddr(t)
 	adminAddr := freeAddr(t)
 
-	api, err := buildServer("api", Config{Addr: apiAddr}, func(_ string, s *Server) error {
-		s.HTTP().HandleFunc("/whoami", func(w http.ResponseWriter, _ *http.Request) {
+	api, err := buildServer("api", Config{Addr: apiAddr}, func(s *Instance) error {
+		s.HTTP.HandleFunc("/whoami", func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte("api"))
 		})
 		return nil
 	})
 	assert.That(t, err).Nil()
-	admin, err := buildServer("admin", Config{Addr: adminAddr}, func(_ string, s *Server) error {
-		s.HTTP().HandleFunc("/whoami", func(w http.ResponseWriter, _ *http.Request) {
+	admin, err := buildServer("admin", Config{Addr: adminAddr}, func(s *Instance) error {
+		s.HTTP.HandleFunc("/whoami", func(w http.ResponseWriter, _ *http.Request) {
 			_, _ = w.Write([]byte("admin"))
 		})
 		return nil
@@ -54,12 +55,12 @@ func TestMultipleEntriesServe(t *testing.T) {
 	assertBodyAt(t, "http://"+adminAddr+"/whoami", "admin")
 }
 
-func startAll(t *testing.T, servers ...*Server) func() {
+func startAll(t *testing.T, servers ...*ServerStarter) func() {
 	t.Helper()
 	done := make([]chan error, len(servers))
 	for i, s := range servers {
 		done[i] = make(chan error, 1)
-		go func(ch chan error, s *Server) { ch <- s.Run(context.Background(), firedSignal{}) }(done[i], s)
+		go func(ch chan error, s *ServerStarter) { ch <- s.Run(context.Background(), firedSignal{}) }(done[i], s)
 	}
 	return func() {
 		for _, s := range servers {
@@ -96,15 +97,15 @@ func assertBodyAt(t *testing.T, url, want string) {
 	assert.String(t, string(body)).Equal(want)
 }
 
-// buildServer is what a Driver does, for the tests: the standard assembly from
-// DefaultDriver, then a register closure mounting on it.
-func buildServer(name string, c Config, r func(string, *Server) error) (*Server, error) {
-	s, err := DefaultDriver{}.CreateServer(context.Background(), name, c)
+// buildServer is what a Server bean does, for the tests: the standard
+// assembly, then a mount closure on it, wrapped for the lifecycle.
+func buildServer(name string, c Config, r func(*Instance) error) (*ServerStarter, error) {
+	instance, err := NewInstance(c)
 	if err != nil {
 		return nil, err
 	}
-	if err := r(name, s); err != nil {
+	if err := r(instance); err != nil {
 		return nil, err
 	}
-	return s, nil
+	return NewServerStarter(name, instance), nil
 }

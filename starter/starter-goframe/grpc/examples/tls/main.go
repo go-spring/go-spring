@@ -15,9 +15,10 @@
  */
 
 // Command tls is the goframe/gRPC TLS example. TLS is native gRPC code, so it
-// belongs to the Driver: it hands grpc.Creds with the server key to NewServer
-// pair generated at startup. The client trusts the example CA; a plaintext
-// client is rejected. The app self-asserts and exits non-zero on failure.
+// belongs to the Server bean: it hands grpc.Creds with the server key to
+// NewInstance as a grpc.ServerOption. The client trusts the example CA; a
+// plaintext client is rejected. The app self-asserts and exits non-zero on
+// failure.
 package main
 
 import (
@@ -25,13 +26,14 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
-	"net"
 	"os"
 	"path/filepath"
 	"runtime"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
@@ -40,12 +42,43 @@ import (
 )
 
 func init() {
-	// The Driver reads the generated certificate paths when the server is
+	// One bean, one instance: the bean carries the entry's name (spring.goframe-grpc.api).
+	// The Server reads the generated certificate paths when the server is
 	// constructed, after main has written them and before it starts, hands
-	// the native transport credentials to NewServer, and registers the
+	// the native transport credentials to NewInstance, and registers the
 	// service on the native registrar. The service is declared by hand so
 	// the example needs no protoc step.
-	gs.Provide(func() StarterGoFrameGRPC.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterGoFrameGRPC.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer registers this example's service on a server built by NewInstance.
+type apiServer struct{}
+
+// tlsOptions loads the generated server pair and returns the native
+// credentials option, appended after the ones Config derives.
+func tlsOptions() ([]grpc.ServerOption, error) {
+	cert, err := tls.LoadX509KeyPair("certs/server.crt", "certs/server.key")
+	if err != nil {
+		return nil, err
+	}
+	return []grpc.ServerOption{grpc.Creds(credentials.NewTLS(&tls.Config{
+		Certificates: []tls.Certificate{cert},
+		MinVersion:   tls.VersionTLS12,
+	}))}, nil
+}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterGoFrameGRPC.Config,
+	runtime *inbound.Runtime) (*StarterGoFrameGRPC.Instance, error) {
+	opts, err := tlsOptions()
+	if err != nil {
+		return nil, err
+	}
+	s, err := StarterGoFrameGRPC.NewInstance(config, opts...)
+	if err != nil {
+		return nil, err
+	}
+	s.GRPC.RegisterService(&greeterServiceDesc, &greetingService{})
+	return s, nil
 }
 
 // greetingService answers with a fixed prefix; the example is about transport,
@@ -95,16 +128,16 @@ func greetHandler(srv any, ctx context.Context, dec func(any) error, interceptor
 
 func main() {
 	if err := writeCerts(); err != nil {
-		fail("write certificates: %v", err)
+		smoke.Fail("write certificates: %v", err)
 	}
 	fmt.Println("certificates written to certs/")
 
-	gs.RunSmoke(func() {
-		time.Sleep(500 * time.Millisecond)
+	smoke.Main(func() {
+		smoke.WaitPort(addr, 5*time.Second)
 		runTest()
 	}, "grpcurl -cacert certs/ca.crt -d '{\"value\":\"world\"}' 127.0.0.1:18444 example.v1.Greeter/Greet")
 
-	assertPortClosed(addr)
+	smoke.AssertPortClosed(addr)
 	fmt.Println("TLS listener is closed after shutdown")
 	fmt.Println("SMOKE OK")
 }
@@ -115,10 +148,10 @@ func runTest() {
 	pool := x509.NewCertPool()
 	caPEM, err := os.ReadFile("certs/ca.crt")
 	if err != nil {
-		fail("read CA: %v", err)
+		smoke.Fail("read CA: %v", err)
 	}
 	if !pool.AppendCertsFromPEM(caPEM) {
-		fail("append CA: no certificate parsed")
+		smoke.Fail("append CA: no certificate parsed")
 	}
 
 	secure, err := grpc.NewClient(addr, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
@@ -126,14 +159,14 @@ func runTest() {
 		MinVersion: tls.VersionTLS12,
 	})))
 	if err != nil {
-		fail("dial over TLS: %v", err)
+		smoke.Fail("dial over TLS: %v", err)
 	}
 	defer func() { _ = secure.Close() }()
 
 	// grpc dials lazily; retry the call until the listener is up.
 	resp := waitGreet(secure, "world")
 	if resp.GetValue() != "Hi, world" {
-		fail("unexpected TLS greeting: got %q", resp.GetValue())
+		smoke.Fail("unexpected TLS greeting: got %q", resp.GetValue())
 	}
 	fmt.Println("Response over TLS:", resp.GetValue())
 
@@ -141,18 +174,18 @@ func runTest() {
 	// the HTTP/2 preface, so the call cannot succeed.
 	plain, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		fail("dial plaintext: %v", err)
+		smoke.Fail("dial plaintext: %v", err)
 	}
 	defer func() { _ = plain.Close() }()
 	if _, err := callGreet(plain, "world", 2*time.Second); err == nil {
-		fail("plaintext call to the TLS listener succeeded")
+		smoke.Fail("plaintext call to the TLS listener succeeded")
 	} else {
 		fmt.Println("plaintext call rejected:", err)
 	}
 
 	// The rejected call did not affect the server.
 	if got := waitGreet(secure, "again").GetValue(); got != "Hi, again" {
-		fail("TLS call after rejection: got %q", got)
+		smoke.Fail("TLS call after rejection: got %q", got)
 	}
 	fmt.Println("TLS still serving after the rejected plaintext call")
 }
@@ -167,7 +200,7 @@ func waitGreet(conn *grpc.ClientConn, name string) *wrapperspb.StringValue {
 			return resp
 		}
 		if time.Now().After(deadline) {
-			fail("Greet(%q) never answered: %v", name, err)
+			smoke.Fail("Greet(%q) never answered: %v", name, err)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -179,20 +212,6 @@ func callGreet(conn *grpc.ClientConn, name string, timeout time.Duration) (*wrap
 	resp := new(wrapperspb.StringValue)
 	err := conn.Invoke(ctx, greeterMethod, wrapperspb.String(name), resp)
 	return resp, err
-}
-
-// assertPortClosed fails unless dialing addr is refused.
-func assertPortClosed(addr string) {
-	conn, err := net.DialTimeout("tcp", addr, time.Second)
-	if err == nil {
-		_ = conn.Close()
-		fail("%s still accepts connections after shutdown", addr)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory to the directory where this source file

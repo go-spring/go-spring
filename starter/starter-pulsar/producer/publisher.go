@@ -25,7 +25,7 @@ import (
 	"sync"
 
 	"github.com/apache/pulsar-client-go/pulsar"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
@@ -59,7 +59,7 @@ type Publisher struct {
 // newPublisher assembles one outbound instance: the client (via the optional
 // Driver bean) and the outbound executor, attached HERE at the direction bean
 // so the client stays direction-neutral.
-func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver, runtime *governance.Runtime) (*Publisher, error) {
+func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver, runtime *outbound.Runtime) (*Publisher, error) {
 	cl, err := d.CreateProducerClient(ctx.Context, name, c, runtime)
 	if err != nil {
 		return nil, err

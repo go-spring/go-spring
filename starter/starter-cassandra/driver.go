@@ -26,7 +26,7 @@ import (
 
 	"github.com/gocql/gocql"
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/stdlib/errutil"
 )
 
@@ -43,7 +43,7 @@ import (
 // the ecosystem sees and future wrapper capabilities are reachable from it. It
 // returns the client COMPLETE: the wrapper derives its service label from the
 // Config it is handed; center carries the container's facilities (see
-// [governance.Runtime]), which [NewClient] applies while building. Nothing
+// [outbound.Runtime]), which [NewClient] applies while building. Nothing
 // patches the client afterwards.
 //
 // A driver must NOT probe the cluster. Construction is its whole job; the
@@ -71,7 +71,7 @@ import (
 // Per-instance differences belong in [Config]; picking another implementation
 // belongs to the entry's ${driver} key.
 type Driver interface {
-	CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error)
+	CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -83,34 +83,34 @@ type DefaultDriver struct{}
 // not the startup probe, which is the
 // starter's lifecycle concern (see newClient in starter.go). center is handed
 // straight to [NewClient], so the returned client is complete.
-func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error) {
+func (DefaultDriver) CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*Client, error) {
 	// conf.Bind has already validated a bound entry; a hand-built Config
 	// reaches this exported entry without that pass, so the cross-field rules
 	// are checked once here too.
-	if err := c.Validate(); err != nil {
+	if err := config.Validate(); err != nil {
 		return nil, err
 	}
-	hosts, resolve, err := contactPoints(ctx, c, runtime)
+	hosts, resolve, err := contactPoints(ctx, config, runtime)
 	if err != nil {
 		return nil, err
 	}
-	consistency, err := parseConsistency(c.Consistency)
+	consistency, err := parseConsistency(config.Consistency)
 	if err != nil {
 		return nil, err
 	}
 	cfg := gocql.NewCluster(hosts...)
-	cfg.Port = c.Port
-	cfg.Keyspace = c.Keyspace
+	cfg.Port = config.Port
+	cfg.Keyspace = config.Keyspace
 	cfg.Consistency = consistency
 	// Query (Timeout) and ConnectTimeout are NOT set here: the gocql driver's
 	// own defaults (11s each, gocql cluster.go NewCluster) are the floors the
 	// instance runs on — a governed call's ctx deadline overrides them, so
 	// they only bound a call every policy layer stayed silent on.
-	cfg.CQLVersion = c.CQLVersion
-	if c.Username != "" {
-		cfg.Authenticator = gocql.PasswordAuthenticator{Username: c.Username, Password: c.Password}
+	cfg.CQLVersion = config.CQLVersion
+	if config.Username != "" {
+		cfg.Authenticator = gocql.PasswordAuthenticator{Username: config.Username, Password: config.Password}
 	}
-	if c.Proxy {
+	if config.Proxy {
 		// The entry fronts the cluster; every address gocql discovers through
 		// gossip is the cluster's internal one, so the session reaches the
 		// cluster only through the proxy. contactPoints guaranteed exactly one
@@ -122,29 +122,29 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, ru
 		// session rebuilt.
 		var entry proxyEntry
 		if resolve != nil {
-			entry = discoveryProxyEntry(resolve, c.Port)
+			entry = discoveryProxyEntry(resolve, config.Port)
 		} else {
-			entry, err = staticProxyEntry(hosts[0], c.Port, c.ProxyDNSTTL)
+			entry, err = staticProxyEntry(hosts[0], config.Port, config.ProxyDNSTTL)
 			if err != nil {
 				return nil, err
 			}
 		}
-		tr, err := newProxyTranslator(ctx, entry, c.ProxyResolveTimeout)
+		tr, err := newProxyTranslator(ctx, entry, config.ProxyResolveTimeout)
 		if err != nil {
 			return nil, err
 		}
 		cfg.AddressTranslator = tr
 	}
-	if c.TLS.Enabled {
+	if config.TLS.Enabled {
 		cfg.SslOpts = &gocql.SslOptions{
 			Config: &tls.Config{
-				ServerName:         c.TLS.ServerName,
-				InsecureSkipVerify: c.TLS.InsecureSkipVerify,
+				ServerName:         config.TLS.ServerName,
+				InsecureSkipVerify: config.TLS.InsecureSkipVerify,
 			},
-			CertPath:               c.TLS.CertFile,
-			KeyPath:                c.TLS.KeyFile,
-			CaPath:                 c.TLS.CAFile,
-			EnableHostVerification: !c.TLS.InsecureSkipVerify,
+			CertPath:               config.TLS.CertFile,
+			KeyPath:                config.TLS.KeyFile,
+			CaPath:                 config.TLS.CAFile,
+			EnableHostVerification: !config.TLS.InsecureSkipVerify,
 		}
 	}
 	session, err := cfg.CreateSession()
@@ -155,8 +155,8 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, ru
 	// both applied here, so the driver returns a client that is complete. The
 	// resolved contact points replace the configured Hosts so the identity a
 	// hand-built Config derives is the one the session actually runs on.
-	c.Hosts = hosts
-	return NewClient(session, c, runtime), nil
+	config.Hosts = hosts
+	return NewClient(session, config, runtime), nil
 }
 
 // contactPoints returns the addresses the session is seeded with. The address
@@ -178,7 +178,7 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, ru
 // The returned resolver is non-nil exactly when the entry routes through
 // in-process discovery; it is the live snapshot the proxy translator reads on
 // every topology refresh (see discoveryProxyEntry).
-func contactPoints(ctx context.Context, c Config, runtime *governance.Runtime) ([]string, discovery.Resolver, error) {
+func contactPoints(ctx context.Context, c Config, runtime *outbound.Runtime) ([]string, discovery.Resolver, error) {
 	hosts := c.Hosts
 	var resolve discovery.Resolver
 	if runtime.UsesDiscovery(c.ServiceName) {

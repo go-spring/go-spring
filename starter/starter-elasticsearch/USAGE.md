@@ -161,7 +161,7 @@ import starter-elasticsearch
 gs.Run()
   ├─ ctor newClient:
   │    ├─ the entry's own ${discovery} label rides on the config (no family-wide
-  │    │      fallback) and the ctor hands the injected *governance.Runtime
+  │    │      fallback) and the ctor hands the injected *outbound.Runtime
   │    │      (variable center) to the driver
   │    ├─ the Driver bean the entry's ${driver} selects (the bundled DefaultDriver
   │    │      is always registered; an empty key = the single Driver bean in the

@@ -17,6 +17,7 @@
 import (
 	"context"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
@@ -25,8 +26,8 @@ import (
 // set as the server's handler. (The cache's own Driver is driver.go.)
 type httpDriver struct{}
 
-func (httpDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (httpDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}

@@ -2,85 +2,96 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-thrift` 把每个 `${spring.thrift.<name>}` 条目变成一个导出的 `gs.Server` 的 Thrift server bean。
-starter 拥有 server 生命周期(监听、线上格式设置、TLS)并构造标准装配;应用提供一个 `Driver` bean,
-装配每个 server 并绑定自己的 processor。
+在 Go-Spring 应用里运行 Thrift：每个配置条目一个 server。starter 决定有哪些 server、监听在哪里、
+线上怎么编码；应用的 `Server` bean 负责装配每个 server，并绑定自己的 processor。设计说明见包文档
+（`go doc go-spring.org/starter-thrift`）。
+
+## 快速开始
 
 ```go
-import StarterThrift "go-spring.org/starter-thrift"
+type apiServer struct{ svc *EchoService }
 
-type apiDriver struct{ svc *EchoService }
-
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterThrift.Config) (*StarterThrift.Server, error) {
-	s, err := StarterThrift.DefaultDriver{}.CreateServer(ctx, name, c)
+func (s *apiServer) Build(ctx context.Context, name string, config StarterThrift.Config, runtime *inbound.Runtime) (*StarterThrift.Instance, error) {
+	instance, err := StarterThrift.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}
-	s.SetProcessor(proto.NewEchoServiceProcessor(d.svc))
-	return s, nil
+	instance.Processor = proto.NewEchoServiceProcessor(s.svc)
+	return instance, nil
 }
 
 func init() {
-	gs.Provide(func(svc *EchoService) StarterThrift.Driver { return &apiDriver{svc} }).Name("api")
+	gs.Provide(func(svc *EchoService) StarterThrift.Server { return &apiServer{svc} }).Name("api")
 }
 ```
 
 ```properties
 spring.thrift.api.addr=:9292
-spring.thrift.api.driver=api
 ```
 
 ## 配置
 
-族级,`spring.thrift` 下:
+### `spring.thrift.<name>` —— 一个 server
 
 | Key | 默认值 | 说明 |
 | --- | --- | --- |
-| `default-driver` | — | 没写自己 `driver` 的条目都用的 `Driver` bean。在基线里写一次,不用逐条目写 |
+| `spring.thrift.<name>.addr` | — (必填) | 监听地址；不配置就没有这个 server |
+| `spring.thrift.<name>.client-timeout` | `0` | 每连接的客户端 socket 超时（`0` 表示不超时） |
+| `spring.thrift.<name>.protocol` | `binary` | 线协议：`binary` / `compact` / `json` / `header` |
+| `spring.thrift.<name>.transport` | `none` | 传输层包装：`none`（裸 socket）/ `buffered` / `framed` |
+| `spring.thrift.<name>.buffer-size` | `4096` | `buffered` 的缓冲大小、`framed` 的最大帧大小 |
+| `spring.thrift.<name>.tls.enabled` | `false` | 是否以 TLS 提供服务 |
+| `spring.thrift.<name>.tls.cert-file` | | 服务端证书 |
+| `spring.thrift.<name>.tls.key-file` | | 服务端私钥 |
+| `spring.thrift.<name>.tls.ca-file` | | 受信客户端 CA；设置后要求客户端证书（mTLS） |
 
-逐实例,`spring.thrift.<name>` 下:
+server bean 名为 `<name>`。
 
-| Key | 默认值 | 说明 |
-| --- | --- | --- |
-| `driver` | `spring.thrift.default-driver` | 装配本实例的 `Driver` bean 名。空表示容器里唯一的那个 `Driver` bean——在内建 `DefaultDriver` 是唯一一个时成立;出现多个时空键是歧义错误,需指名 |
-| `addr` | — (必填) | 监听地址;不配置就没有实例 |
-| `client-timeout` | `0` | 每连接的客户端 socket 超时(`0` = 不超时) |
-| `protocol` | `binary` | 线协议:`binary` / `compact` / `json` / `header` |
-| `transport` | `none` | 传输层包装:`none`(裸 socket)/ `buffered` / `framed` |
-| `buffer-size` | `4096` | `buffered` 的缓冲大小、`framed` 的最大帧大小 |
-| `tls.enabled` | `false` | 是否以 TLS 提供服务 |
-| `tls.cert-file` | | 服务端证书 |
-| `tls.key-file` | | 服务端私钥 |
-| `tls.ca-file` | | 信任的客户端 CA;设置后要求客户端证书(mTLS) |
-
-协议和传输层必须与客户端一致,不一致会破坏线上数据。
+协议和传输层必须与客户端一致，不一致会破坏线上数据。
 
 ## 装配 server
 
-`Driver` 是唯一的代码接缝:
+`Server` 是唯一的代码接缝：
 
 ```go
-type Driver interface {
-	CreateServer(ctx context.Context, name string, c Config) (*Server, error)
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
 }
 ```
 
-它每个条目被调用一次,拿到条目名和 `Config`,返回可直接服务的 server。starter 无条件注册内建的
-`DefaultDriver`——校验过的线上设置,不绑 processor。应用贡献自己的 `Driver` bean,由条目的 `driver`
-键选中;driver 是 bean,所以 processor 需要什么它就能注入什么。
+它每个条目被调用一次，拿到条目名和 `Config`，返回可直接服务的 server；starter 再把它包成条目的
+`ServerStarter`，由它负责生命周期。每个条目 `spring.thrift.<name>` 必须有且只有一个 `Server` bean，
+名字就是 `<name>`；没有就构造失败。没有选择键。内建的 `NewInstance`——校验过协议名和传输名的
+`Config`——不注册成 bean，应用的 `Server` bean 在 `Build` 里调它，再在返回的实例上绑定 processor。
+`Server` 是 bean，所以 processor 需要什么它就能注入什么。
 
-原生 `TSimpleServer` 在 `Run` 里按 `Config` 构建,所以除了 processor 没什么可替换的:driver 通过
-`Server.SetProcessor` 绑定自己的,已绑定的可通过 `Server.Processor` 取出来再包一层。落在
-`DefaultDriver` 上的 server 没有 processor,在 `Run` 时失败——可见,而非静默。不要在 driver 里按
-`name` 分支——`scripts/check-driver-name.sh` 会拒绝;服务不同 processor 的 server 是另一个 `Driver` bean。
+两种定制形态：
+
+- **在默认之上加。** 调 `NewInstance`，然后把 `Instance.Processor` 设成你的 processor，或者设成套在
+  生成 processor 外面的装饰器。快速开始就是这个形态。
+- **替换。** 按自己的方式构建 `Instance`——`&Instance{Config: config, Processor: proc}`——从
+  `Server` bean 里直接返回它。TSimpleServer 所依据的 `Config` 就归你了；生命周期仍由 starter 负责
+  （`Run` 在就绪信号之后监听，`Stop` 中断）。
+
+server 之间的差异放 `Config`；processor 不同的 server 就是另一个 `Server` bean。不要在 `Server` bean
+里按 `name` 分支——`scripts/check-driver-name.sh` 会拒绝。
+
+## 示例
+
+| 目录 | 演示什么 |
+| --- | --- |
+| [`example`](example/) | 最简单的形态：一个 server、一个 `Server` bean，生成的 `EchoService` processor 外面套一层日志装饰器；compact 协议加 framed 传输，客户端保持一致 |
 
 ## 生命周期
 
-未知的 protocol 或 transport 在构造期失败。`Run` 在就绪信号前绑定监听器(端口冲突或 TLS 配置
-错误在那里失败),收到信号后开始服务;`Stop` 用 `TSimpleServer.Stop` 中断 accept 循环并等待
-在途连接。
+未知的 protocol 或 transport、`Server` 返回错误，都在构造期失败。没有 processor 的实例在 `Run` 时失败。
+`Run` 装配好 TSimpleServer，等就绪信号到了再监听——端口冲突或 TLS 配置错误在那里失败——然后一直服务到
+`Stop` 中断 accept 循环、等在途连接结束。
 
-## 归应用负责的部分
+## 需要知道的边界
 
-processor 中间件(日志、恢复、追踪、指标)、processor 本身和治理都不内建。在你的
-`Driver` 里加。
+- **不内建任何策略。** processor 中间件、追踪、指标、访问日志与治理都属于应用的 `Server`，由它来决定。
+- **线上设置是与客户端的约定。** 协议和传输层必须一致，不一致会破坏线上数据。
+- **TLS 配置是在 `Run` 构建传输层的时候读的，不在构造期。** `cert-file` 和 `key-file` 是服务端证书对；
+  `ca-file` 即 mTLS，要求并校验客户端证书。
+- **同一进程里的多个 server starter 不能共用端口。** 地址由应用分配，互不冲突。

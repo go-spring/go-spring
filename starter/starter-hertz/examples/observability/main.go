@@ -28,10 +28,7 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -43,7 +40,9 @@ import (
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/protocol/consts"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-actuator"
 	StarterHertz "go-spring.org/starter-hertz"
 	_ "go-spring.org/starter-otel"
@@ -60,7 +59,19 @@ const (
 )
 
 func init() {
-	gs.Provide(func() StarterHertz.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterHertz.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterHertz.Config, runtime *inbound.Runtime) (*StarterHertz.Instance, error) {
+	s, err := StarterHertz.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.Hertz.GET(greetRoute, instrument(greetRoute, greet))
+	return s, nil
 }
 
 // instrument wraps a hertz handler with a server span and a request duration
@@ -128,8 +139,8 @@ func greet(_ context.Context, c *app.RequestContext) {
 }
 
 func main() {
-	gs.RunSmoke(func() {
-		time.Sleep(700 * time.Millisecond)
+	smoke.Main(func() {
+		smoke.WaitReady(appBase, 5*time.Second)
 		runTest()
 	}, "curl -i http://127.0.0.1:8055/api/greet ; curl -s http://127.0.0.1:9985/metrics | grep http_server")
 }
@@ -148,42 +159,33 @@ func runTest() {
 	// Trace propagation: send a traceparent; the response carries one with
 	// the same trace id and a different span id — the server continued the
 	// caller's trace with a child span.
-	in := "00-" + hexID(16) + "-" + hexID(8) + "-01"
-	resp, body := get(appBase+greetRoute, map[string]string{"traceparent": in})
-	if resp.StatusCode != http.StatusOK {
-		fail("GET /api/greet: got status %d, want 200: %s", resp.StatusCode, body)
-	}
-	if strings.TrimSpace(body) != `{"message":"Hi, world"}` {
-		fail("GET /api/greet: got body %s", body)
-	}
+	in := "00-" + smoke.HexID(16) + "-" + smoke.HexID(8) + "-01"
+	req, _ := http.NewRequest(http.MethodGet, appBase+greetRoute, nil)
+	req.Header.Set("traceparent", in)
+	resp := smoke.Do(req).AssertStatus(http.StatusOK).AssertBody(`{"message":"Hi, world"}`)
 	inTrace := traceparentRe.FindStringSubmatch(in)
 	out := traceparentRe.FindStringSubmatch(resp.Header.Get("traceparent"))
 	if out == nil {
-		fail("response has no valid traceparent header: %q", resp.Header.Get("traceparent"))
+		smoke.Fail("response has no valid traceparent header: %q", resp.Header.Get("traceparent"))
 	}
 	if out[1] != inTrace[1] {
-		fail("trace id: response %s, want the caller's %s", out[1], inTrace[1])
+		smoke.Fail("trace id: response %s, want the caller's %s", out[1], inTrace[1])
 	}
 	if out[2] == inTrace[2] {
-		fail("span id: response repeats the caller's span %s, want a child span", out[2])
+		smoke.Fail("span id: response repeats the caller's span %s, want a child span", out[2])
 	}
 	fmt.Printf("trace: propagated, server span %s under trace %s\n", out[2], out[1])
 
 	// Metrics: every request was counted, labelled with its route.
 	const requests = 3
 	for range requests {
-		if resp, body := get(appBase+greetRoute, nil); resp.StatusCode != http.StatusOK {
-			fail("GET /api/greet: got status %d, want 200: %s", resp.StatusCode, body)
-		}
+		smoke.Get(appBase + greetRoute).AssertStatus(http.StatusOK)
 	}
-	resp, body = get(opsBase+"/metrics", nil)
-	if resp.StatusCode != http.StatusOK {
-		fail("GET /metrics: got status %d, want 200: %s", resp.StatusCode, body)
-	}
-	n := routeCount(body, greetRoute)
+	metrics := smoke.Get(opsBase + "/metrics").AssertStatus(http.StatusOK).Body
+	n := routeCount(metrics, greetRoute)
 	if n < requests+1 {
-		fail("http_server_request_duration_seconds_count for route %s: got %d, want at least %d\n%s",
-			greetRoute, n, requests+1, excerpt(body))
+		smoke.Fail("http_server_request_duration_seconds_count for route %s: got %d, want at least %d\n%s",
+			greetRoute, n, requests+1, excerpt(metrics))
 	}
 	fmt.Printf("metrics: http_server_request_duration_seconds_count{http_route=%q} = %d\n", greetRoute, n)
 
@@ -217,35 +219,6 @@ func excerpt(b string) string {
 		}
 	}
 	return strings.Join(out, "\n")
-}
-
-func get(url string, headers map[string]string) (*http.Response, string) {
-	req, _ := http.NewRequest(http.MethodGet, url, nil)
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		fail("GET %s: %v", url, err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	return resp, string(body)
-}
-
-// hexID returns n random bytes as lowercase hex, the shape of a W3C trace or
-// span id.
-func hexID(n int) string {
-	b := make([]byte, n)
-	if _, err := rand.Read(b); err != nil {
-		fail("generate id: %v", err)
-	}
-	return hex.EncodeToString(b)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory where

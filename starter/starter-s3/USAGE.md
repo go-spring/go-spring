@@ -171,7 +171,7 @@ gs.Run()
   │    │      → NewClient builds the *Client wrapper: identity, exec =
   │    │        runtime.ExecutorFor("s3", "s3:<endpoint>"), pool stats registered with
   │    │        runtime.PoolObserver (runtime is the injected
-  │    │        *governance.Runtime, holding the *resilience.Manager /
+  │    │        *outbound.Runtime, holding the *resilience.Manager /
   │    │        *clientfault.Manager beans), then installs the transport —
   │    │        declaration outermost, resilience inside
   │    ├─ ping=true only: fail-fast probe client.Probe(ctx) — one ListBuckets
@@ -191,7 +191,7 @@ setter, while the real transport (declaration + resilience) is assembled by the 
 RoundTripper indirection (RWMutex-guarded, not atomic.Value, because the active tripper is
 one of several concrete types) — and returns the `*Client` wrapper built over it:
 `NewClient` swaps the declaration+resilience stack in (its executor comes from the
-`*governance.Runtime` the ctor passes down). Until the swap happens, requests pass
+`*outbound.Runtime` the ctor passes down). Until the swap happens, requests pass
 straight through to the connection pool underneath (`Transport`, built by
 `DefaultDriver` from the entry's `pool` block — net/http's own pool, its live
 counters reported in the family's `connpool.PoolStats` and registered with the
@@ -211,7 +211,7 @@ runtime's pool observer).
    attempt (retries included); a declaration made per attempt inside the executor would be
    read by nobody.
 3. The request enters the executor built at
-   construction for service `s3:<endpoint>` from the `*governance.Runtime` the ctor passed
+   construction for service `s3:<endpoint>` from the `*outbound.Runtime` the ctor passed
    down (`*resilience.Manager` / `*clientfault.Manager` beans) — retry / rate-limit /
    circuit-breaker / bulkhead when a governance rules source applies them (hot-reloadable through
    the governance center); the resilience manager is required and always supplied by the

@@ -194,8 +194,8 @@ func main() {
 }
 
 // NewServer builds the gin server and mounts the routes.
-func NewServer(cfg StarterGin.Config, c *Config) (*StarterGin.Server, error) {
-	return StarterGin.NewServer(cfg, func(e *gin.Engine) {
+func NewServer(cfg StarterGin.Config, c *Config) (*StarterGin.Instance, error) {
+	return StarterGin.NewInstance(cfg, func(e *gin.Engine) {
 		e.GET("/", func(ctx *gin.Context) {
 			ctx.JSON(http.StatusOK, gin.H{"app": "cloudnative"})
 		})

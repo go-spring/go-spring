@@ -13,7 +13,6 @@ Request validation before business code. JSON decode failures, missing fields an
 spring.http.server.enabled=false
 
 spring.kratos-http.api.addr=127.0.0.1:18221
-spring.kratos-http.api.driver=api
 spring.kratos-http.api.name=kratos-http-validation
 ```
 
@@ -23,7 +22,7 @@ spring.kratos-http.api.name=kratos-http-validation
 curl -i -X POST -d '{"name":"world","age":30}' http://127.0.0.1:18221/greet ; curl -s http://127.0.0.1:18221/stats
 ```
 
-`RunSmoke` supports `-manual`, which keeps the app running for interactive checks:
+`smoke.Main` supports `-manual`, which keeps the app running for interactive checks:
 
 ```bash
 go run . -manual

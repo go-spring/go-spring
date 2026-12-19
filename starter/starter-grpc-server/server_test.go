@@ -18,22 +18,167 @@ package StarterGRPCServer
 
 import (
 	"context"
-	"errors"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
 	"net"
+	"os"
+	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
+	"go-spring.org/cloud/security"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 )
 
+// TestNewInstance checks the returned instance: the configured address and a
+// working native server that accepts a registered service.
+func TestNewInstance(t *testing.T) {
+	instance, err := NewInstance(newTestConfig("127.0.0.1:0"))
+	assert.That(t, err).Nil()
+	assert.String(t, instance.Addr).Equal("127.0.0.1:0")
+	assert.That(t, instance.GRPC).NotNil()
+	healthpb.RegisterHealthServer(instance.GRPC, health.NewServer())
+	_, ok := instance.GRPC.GetServiceInfo()["grpc.health.v1.Health"]
+	assert.That(t, ok).True()
+}
+
+// TestNewInstanceTLSMisconfigured checks that invalid TLS settings fail
+// construction.
+func TestNewInstanceTLSMisconfigured(t *testing.T) {
+	cfg := newTestConfig("127.0.0.1:0")
+	cfg.TLS.Enabled = true
+	_, err := NewInstance(cfg)
+	assert.Error(t, err).Matches("grpc: build TLS")
+}
+
+// TestServerStarterRunStop checks that Run serves a registered service to a
+// real client and that Stop returns Run to nil.
+func TestServerStarterRunStop(t *testing.T) {
+	addr := freeAddr(t)
+	instance, err := NewInstance(newTestConfig(addr))
+	assert.That(t, err).Nil()
+	hs := health.NewServer()
+	healthpb.RegisterHealthServer(instance.GRPC, hs)
+	hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
+	server := NewServerStarter("test", instance)
+
+	ctx := context.Background()
+	done := make(chan error, 1)
+	go func() { done <- server.Run(ctx, firedSignal{}) }()
+	var stopOnce sync.Once
+	stop := func() { stopOnce.Do(func() { _ = server.Stop(context.Background()) }) }
+	defer stop()
+
+	waitListening(t, addr)
+
+	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	assert.That(t, err).Nil()
+	defer conn.Close()
+	resp, err := healthpb.NewHealthClient(conn).Check(ctx, &healthpb.HealthCheckRequest{})
+	assert.That(t, err).Nil()
+	assert.Number(t, resp.Status).Equal(healthpb.HealthCheckResponse_SERVING)
+
+	select {
+	case err := <-done:
+		t.Fatalf("Run returned before Stop: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	stop()
+	select {
+	case err := <-done:
+		assert.That(t, err).Nil()
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after Stop")
+	}
+}
+
+// TestServerStarterMTLS checks that ca-file requires and verifies a client
+// certificate: a client without one cannot complete an RPC, and a client
+// presenting the trusted certificate gets SERVING.
+func TestServerStarterMTLS(t *testing.T) {
+	dir := t.TempDir()
+	certPath, keyPath := writeTLSPair(t, dir)
+	addr := freeAddr(t)
+
+	cfg := newTestConfig(addr)
+	cfg.TLS = security.TLSConfig{
+		Enabled:  true,
+		CertFile: certPath,
+		KeyFile:  keyPath,
+		CAFile:   certPath, // the self-signed cert doubles as its own CA
+	}
+	instance, err := NewInstance(cfg)
+	assert.That(t, err).Nil()
+	hs := health.NewServer()
+	healthpb.RegisterHealthServer(instance.GRPC, hs)
+	hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
+	server := NewServerStarter("mtls", instance)
+
+	ctx := context.Background()
+	done := make(chan error, 1)
+	go func() { done <- server.Run(ctx, firedSignal{}) }()
+	var stopOnce sync.Once
+	stop := func() { stopOnce.Do(func() { _ = server.Stop(context.Background()) }) }
+	defer stop()
+
+	caPEM, err := os.ReadFile(certPath)
+	assert.That(t, err).Nil()
+	pool := x509.NewCertPool()
+	assert.That(t, pool.AppendCertsFromPEM(caPEM)).True()
+	pair, err := tls.LoadX509KeyPair(certPath, keyPath)
+	assert.That(t, err).Nil()
+
+	waitListening(t, addr)
+
+	// Without a client certificate the TLS handshake fails.
+	noCert, err := grpc.NewClient(addr, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
+		RootCAs:    pool,
+		ServerName: "127.0.0.1",
+	})))
+	assert.That(t, err).Nil()
+	defer noCert.Close()
+	_, err = healthpb.NewHealthClient(noCert).Check(ctx, &healthpb.HealthCheckRequest{})
+	assert.That(t, err).NotNil()
+
+	// With the trusted client certificate the RPC succeeds.
+	withCert, err := grpc.NewClient(addr, grpc.WithTransportCredentials(credentials.NewTLS(&tls.Config{
+		RootCAs:      pool,
+		ServerName:   "127.0.0.1",
+		Certificates: []tls.Certificate{pair},
+	})))
+	assert.That(t, err).Nil()
+	defer withCert.Close()
+	resp, err := healthpb.NewHealthClient(withCert).Check(ctx, &healthpb.HealthCheckRequest{})
+	assert.That(t, err).Nil()
+	assert.Number(t, resp.Status).Equal(healthpb.HealthCheckResponse_SERVING)
+
+	stop()
+	select {
+	case err := <-done:
+		assert.That(t, err).Nil()
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after Stop")
+	}
+}
+
 // firedSignal is a gs.ReadySignal that fires immediately so Run does not block
 // waiting for the container's readiness barrier.
 type firedSignal struct{}
+
+var _ gs.ReadySignal = firedSignal{}
 
 func (firedSignal) TriggerAndWait() <-chan struct{} {
 	ch := make(chan struct{})
@@ -41,103 +186,58 @@ func (firedSignal) TriggerAndWait() <-chan struct{} {
 	return ch
 }
 
-var _ gs.ReadySignal = firedSignal{}
+// writeTLSPair writes a self-signed RSA cert/key pair for TLS tests.
+func writeTLSPair(t *testing.T, dir string) (certPath, keyPath string) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	assert.That(t, err).Nil()
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "127.0.0.1"},
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
+		DNSNames:              []string{"127.0.0.1", "localhost"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign | x509.KeyUsageKeyEncipherment,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	assert.That(t, err).Nil()
 
-// freeAddr grabs an ephemeral port the server can bind.
+	certPath = filepath.Join(dir, "cert.pem")
+	keyPath = filepath.Join(dir, "key.pem")
+	assert.That(t, os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600)).Nil()
+	assert.That(t, os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}), 0o600)).Nil()
+	return certPath, keyPath
+}
+
+// freeAddr asks the kernel for a port that is free right now.
 func freeAddr(t *testing.T) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	assert.That(t, err).Nil()
 	addr := ln.Addr().String()
-	_ = ln.Close()
+	assert.That(t, ln.Close()).Nil()
 	return addr
 }
 
-// TestServerLifecycle drives the real lifecycle on an ephemeral port: Run
-// serves, a real client call reaches a service registered on Server.GRPC,
-// Stop makes Run return nil. The health service is the application's here —
-// the starter registers none, so the test registers it like a Driver would.
-func TestServerLifecycle(t *testing.T) {
-	addr := freeAddr(t)
-	s, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
-	assert.That(t, err).Nil()
-	hs := health.NewServer()
-	healthpb.RegisterHealthServer(s.GRPC(), hs)
-	hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
-
-	done := make(chan error, 1)
-	go func() { done <- s.Run(context.Background(), firedSignal{}) }()
-
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	assert.That(t, err).Nil()
-	defer conn.Close()
-
-	// The listener is bound before Serve starts, so a client may connect
-	// before the transport is ready; retry the RPC briefly.
-	client := healthpb.NewHealthClient(conn)
-	var resp *healthpb.HealthCheckResponse
+// waitListening blocks until addr accepts a TCP connection; Run binds the
+// listener before it waits for the readiness signal, so this is how a test
+// knows the server is up without touching ServerStarter internals.
+func waitListening(t *testing.T, addr string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
 	for {
-		resp, err = client.Check(context.Background(), &healthpb.HealthCheckRequest{})
+		conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)
 		if err == nil {
-			break
+			_ = conn.Close()
+			return
 		}
-		select {
-		case err := <-done:
-			t.Fatalf("Run returned early: %v", err)
-		case <-time.After(20 * time.Millisecond):
+		if time.Now().After(deadline) {
+			t.Fatalf("grpc server never listened on %s", addr)
 		}
+		time.Sleep(50 * time.Millisecond)
 	}
-	assert.Number(t, resp.Status).Equal(healthpb.HealthCheckResponse_SERVING)
-
-	assert.That(t, s.Stop(context.Background())).Nil()
-	select {
-	case err := <-done:
-		assert.That(t, err).Nil()
-	case <-time.After(5 * time.Second):
-		t.Fatal("server did not stop")
-	}
-}
-
-// TestDefaultDriverCreateServer: the standard assembly returns a server whose
-// *grpc.Server carries exactly [Config.ServerOptions] — nothing more — and
-// whose name/addr are the ones it was handed.
-func TestDefaultDriverCreateServer(t *testing.T) {
-	s, err := DefaultDriver{}.CreateServer(context.Background(), "api", Config{Addr: ":8000"})
-	assert.That(t, err).Nil()
-	assert.That(t, s.name).Equal("api")
-	assert.String(t, s.addr).Equal(":8000")
-	assert.That(t, s.GRPC()).NotNil()
-}
-
-// TestNewServerDispatch: the gs entry hands the injected Driver the entry's
-// name and Config and returns the Driver's server; a nil return and a Driver
-// error are construction errors.
-func TestNewServerDispatch(t *testing.T) {
-	var gotName, gotAddr string
-	d := driverFunc(func(_ context.Context, name string, c Config) (*Server, error) {
-		gotName, gotAddr = name, c.Addr
-		return &Server{}, nil
-	})
-	s, err := newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, d)
-	assert.That(t, err).Nil()
-	assert.That(t, s).NotNil()
-	assert.String(t, gotName).Equal("api")
-	assert.String(t, gotAddr).Equal(":8000")
-
-	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, driverFunc(func(context.Context, string, Config) (*Server, error) {
-		return nil, nil
-	}))
-	assert.Error(t, err).Matches("nil server")
-
-	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, driverFunc(func(context.Context, string, Config) (*Server, error) {
-		return nil, errors.New("boom")
-	}))
-	assert.Error(t, err).Matches("boom")
-}
-
-// driverFunc adapts a function to the Driver interface for tests.
-type driverFunc func(ctx context.Context, name string, c Config) (*Server, error)
-
-func (f driverFunc) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
-	return f(ctx, name, c)
 }

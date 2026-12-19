@@ -21,7 +21,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -31,8 +30,11 @@ import (
 	etcd "github.com/gogf/gf/contrib/registry/etcd/v2"
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/gclient"
+	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/net/gsvc"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
 
@@ -62,20 +64,37 @@ func etcdAddr() string {
 }
 
 func init() {
-	// The Driver, selected once by spring.goframe-http.default-driver
-	// (conf/app.properties). The entry name it is handed is opaque — used here
-	// only as a label in the response.
-	gs.Provide(func() StarterGoFrameHTTP.Driver { return appDriver{} }).Name("app")
+	// One bean, one instance: the bean carries the entry's name (spring.goframe-http.api).
+	// The name it is handed is opaque — used here only as a label in the
+	// response.
+	gs.Provide(func() StarterGoFrameHTTP.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterGoFrameHTTP.Config,
+	runtime *inbound.Runtime) (*StarterGoFrameHTTP.Instance, error) {
+	s, err := StarterGoFrameHTTP.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.HTTP.Group("/", func(group *ghttp.RouterGroup) {
+		group.GET("/hello", func(r *ghttp.Request) {
+			r.Response.Writeln(name + ":hello")
+		})
+	})
+	return s, nil
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "etcdctl --endpoints=127.0.0.1:2379 get /gsvc --prefix --keys-only")
 
-	// RunSmoke has stopped the server, which deregisters it.
+	// smoke.Main has stopped the server, which deregisters it.
 	assertDeregistered()
-	assertPortClosed("127.0.0.1:18201")
+	smoke.AssertPortClosed("127.0.0.1:18201")
 	fmt.Println("the instance is deregistered and its listener is closed after shutdown")
 	fmt.Println("SMOKE OK")
 }
@@ -96,7 +115,7 @@ func runTest() {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	fail("service %q at %s never answered %q", serviceName, url, want)
+	smoke.Fail("service %q at %s never answered %q", serviceName, url, want)
 }
 
 // get performs one discovery-routed request and returns the trimmed body.
@@ -124,7 +143,7 @@ func waitRegistered(want int) {
 			return
 		}
 	}
-	fail("registry listed %d endpoint(s) for %s, want %d", endpointCount(), serviceName, want)
+	smoke.Fail("registry listed %d endpoint(s) for %s, want %d", endpointCount(), serviceName, want)
 }
 
 // assertDeregistered blocks briefly and fails if the service is still listed.
@@ -135,7 +154,7 @@ func assertDeregistered() {
 			return
 		}
 	}
-	fail("registry still lists %d endpoint(s) for %s after shutdown", endpointCount(), serviceName)
+	smoke.Fail("registry still lists %d endpoint(s) for %s after shutdown", endpointCount(), serviceName)
 }
 
 func endpointCount() int {
@@ -143,27 +162,13 @@ func endpointCount() int {
 	defer cancel()
 	services, err := gsvc.GetRegistry().Search(ctx, gsvc.SearchInput{Name: serviceName})
 	if err != nil {
-		fail("search %q: %v", serviceName, err)
+		smoke.Fail("search %q: %v", serviceName, err)
 	}
 	count := 0
 	for _, service := range services {
 		count += len(service.GetEndpoints())
 	}
 	return count
-}
-
-// assertPortClosed fails unless dialing addr is refused.
-func assertPortClosed(addr string) {
-	conn, err := net.DialTimeout("tcp", addr, time.Second)
-	if err == nil {
-		_ = conn.Close()
-		fail("%s still accepts connections after shutdown", addr)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory to this source file's directory so

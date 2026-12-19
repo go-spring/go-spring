@@ -23,9 +23,9 @@ import (
 	"time"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/ratelimit"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/connpool"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
@@ -41,7 +41,7 @@ import (
 // resilience authority (ExecutorFor requires it), the loadbalance authority
 // (addressing requires it), the fault and traffic facilities, and the
 // discovery directory.
-func newCenter(t *testing.T, disc *discovery.Manager) *governance.Runtime {
+func newCenter(t *testing.T, disc *discovery.Manager) *outbound.Runtime {
 	t.Helper()
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
 	if err != nil {
@@ -55,7 +55,7 @@ func newCenter(t *testing.T, disc *discovery.Manager) *governance.Runtime {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &governance.Runtime{
+	return &outbound.Runtime{
 		Resilience:   res,
 		PoolObserver: poolObs,
 		LoadBalance:  mustLbManager(t),

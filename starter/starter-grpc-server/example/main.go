@@ -14,9 +14,9 @@
  * limitations under the License.
  */
 
-// Command example is starter-grpc-server's example: one configured instance
-// built by an application Driver bean — the grpc_health_v1 service and the
-// business service below are the application's own. The app
+// Command example is the starter-grpc-server example: one configured
+// instance, one Server bean, which registers the grpc_health_v1 service and
+// the business service below on the server NewInstance builds. The app
 // self-asserts a real gRPC call and exits non-zero on failure.
 package main
 
@@ -28,17 +28,37 @@ import (
 	"runtime"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGRPCServer "go-spring.org/starter-grpc-server"
 	"go-spring.org/starter-grpc-server/example/idl/proto"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/metadata"
 )
 
 func init() {
-	gs.Provide(func() StarterGRPCServer.Driver { return apiDriver{} }).Name("api")
+	// One bean, one instance: the bean carries the entry's name (spring.grpc.api).
+	gs.Provide(func() StarterGRPCServer.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterGRPCServer.Config,
+	runtime *inbound.Runtime) (*StarterGRPCServer.Instance, error) {
+	s, err := StarterGRPCServer.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	hs := health.NewServer()
+	healthpb.RegisterHealthServer(s.GRPC, hs)
+	hs.SetServingStatus("", healthpb.HealthCheckResponse_SERVING)
+	proto.RegisterEchoServiceServer(s.GRPC, &Controller{})
+	return s, nil
 }
 
 // Controller implements the EchoService. Echo requires the `x-app` metadata
@@ -66,7 +86,7 @@ func (c *Controller) Echo(ctx context.Context, req *proto.EchoRequest) (*proto.E
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
 	}, "grpcurl -plaintext -d '{\"message\":\"hello\"}' localhost:9494 EchoService/Echo")
@@ -78,49 +98,44 @@ func runTest() {
 
 	conn, err := grpc.NewClient(appAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		fail("connect %s: %v", appAddr, err)
+		smoke.Fail("connect %s: %v", appAddr, err)
 	}
 	defer conn.Close()
 
-	// The Echo round-trip: outgoing `x-app` metadata for the interceptor,
+	// The Echo round-trip: outgoing `x-app` metadata for the handler,
 	// response headers captured via grpc.Header.
 	callCtx := metadata.AppendToOutgoingContext(ctx, "x-app", "go-spring")
 	var header metadata.MD
 	resp, err := proto.NewEchoServiceClient(conn).Echo(callCtx, &proto.EchoRequest{Message: "Hello, gRPC!"}, grpc.Header(&header))
 	if err != nil {
-		fail("call Echo: %v", err)
+		smoke.Fail("call Echo: %v", err)
 	}
 	if resp.Message != "Hello, gRPC!" {
-		fail("unexpected echo body: got %q", resp.Message)
+		smoke.Fail("unexpected echo body: got %q", resp.Message)
 	}
 	if got := header.Get("x-handler"); len(got) == 0 || got[0] != "echo" {
-		fail("missing/incorrect x-handler header: got %v", got)
+		smoke.Fail("missing/incorrect x-handler header: got %v", got)
 	}
 	fmt.Println("Response from server:", resp.Message)
 
-	// Without `x-app` the application interceptor rejects the call.
+	// Without `x-app` the handler rejects the call.
 	_, err = proto.NewEchoServiceClient(conn).Echo(ctx, &proto.EchoRequest{Message: "no metadata"})
 	if err == nil {
-		fail("Echo without x-app metadata should fail")
+		smoke.Fail("Echo without x-app metadata should fail")
 	}
 
 	// The application-mounted grpc_health_v1 service reports SERVING.
 	healthResp, err := healthpb.NewHealthClient(conn).Check(ctx, &healthpb.HealthCheckRequest{})
 	if err != nil {
-		fail("health check: %v", err)
+		smoke.Fail("health check: %v", err)
 	}
 	if healthResp.Status != healthpb.HealthCheckResponse_SERVING {
-		fail("unexpected health status: got %v", healthResp.Status)
+		smoke.Fail("unexpected health status: got %v", healthResp.Status)
 	}
 	fmt.Println("Health status:", healthResp.Status)
 }
 
 const appAddr = "127.0.0.1:9494"
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
 
 func init() {
 	var execDir string

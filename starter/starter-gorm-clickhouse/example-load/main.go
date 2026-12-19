@@ -70,7 +70,6 @@ func main() {
 
 func runLoad(s *Service) {
 	ctx := context.Background()
-	db := s.DB
 	op := func(ctx context.Context) error {
 		var x int
 		// WithContext threads the harness deadline through gorm so the
@@ -78,7 +77,7 @@ func runLoad(s *Service) {
 		// SELECT 1 is a safe round trip across all dialects; ClickHouse's
 		// column-store schema model makes per-iteration inserts/migrations
 		// brittle, so we keep the op a pure read round trip.
-		return db.WithContext(ctx).Raw("SELECT 1").Scan(&x).Error
+		return s.DB.WithContext(ctx).Raw("SELECT 1").Scan(&x).Error
 	}
 	loadtest.Run(ctx, loadtest.Config{Concurrency: *concurrency, Duration: *duration}, op).Print(os.Stdout)
 	if !*manual {

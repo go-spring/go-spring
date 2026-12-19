@@ -28,8 +28,8 @@ import (
 
 	"go-spring.org/cloud/experimental/session"
 	gredis "go-spring.org/cloud/redis"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 	_ "go-spring.org/starter-redigo"
 	_ "go-spring.org/starter-session-redis"
@@ -70,7 +70,7 @@ func main() {
 		gs.IndexArg(0, gs.TagArg("web")), gs.IndexArg(1, gs.TagArg("alt")), gs.IndexArg(2, gs.TagArg("cache")),
 	).Name("api").As[StarterHTTPServer.Driver]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
 	}, "Follow the README commands in another terminal.")
@@ -81,19 +81,19 @@ const base = "http://127.0.0.1:9090"
 func runTest() {
 	ctx := context.Background()
 	if webStore == nil || altStore == nil || redisClient == nil {
-		fail("session store/client beans were not wired")
+		smoke.Fail("session store/client beans were not wired")
 	}
 
 	// Feature 1: cross-replica sharing. A writes user=alice and hands back a
 	// cookie; B, sharing only Redis, reads it back.
 	cookie := doExpect("/a/set?user=alice", "", "ok")
 	if cookie == "" {
-		fail("no session cookie issued by /a/set")
+		smoke.Fail("no session cookie issued by /a/set")
 	}
 	fmt.Println("A wrote session, cookie=", cookie)
 
 	if body := getWith("/b/get", cookie); body != "alice" {
-		fail("cross-replica read: expected \"alice\", got %q", body)
+		smoke.Fail("cross-replica read: expected \"alice\", got %q", body)
 	}
 	fmt.Println("B read \"alice\" from the shared store: OK")
 
@@ -102,20 +102,20 @@ func runTest() {
 	// nothing, so applications can share one Redis without collisions.
 	webKey := runPrefix + "web:" + cookie
 	if n, err := redisClient.Exists(ctx, webKey).Result(); err != nil || n != 1 {
-		fail("expected prefixed key %q in redis, exists=%d err=%v", webKey, n, err)
+		smoke.Fail("expected prefixed key %q in redis, exists=%d err=%v", webKey, n, err)
 	}
 	if n, err := redisClient.Exists(ctx, cookie).Result(); err != nil || n != 0 {
-		fail("unprefixed key %q should not exist, exists=%d err=%v", cookie, n, err)
+		smoke.Fail("unprefixed key %q should not exist, exists=%d err=%v", cookie, n, err)
 	}
 	ttlMillis, err := redisClient.PTTL(ctx, webKey).Result()
 	if err != nil || ttlMillis <= 0 || ttlMillis > (idleTimeout+time.Second).Milliseconds() {
-		fail("session TTL = %dms err=%v; want (0, %v]", ttlMillis, err, idleTimeout+time.Second)
+		smoke.Fail("session TTL = %dms err=%v; want (0, %v]", ttlMillis, err, idleTimeout+time.Second)
 	}
 	if s, found, err := altStore.Load(ctx, cookie); err != nil || found || s != nil {
-		fail("a store with another key prefix must not see the session: s=%v found=%v err=%v", s, found, err)
+		smoke.Fail("a store with another key prefix must not see the session: s=%v found=%v err=%v", s, found, err)
 	}
 	if _, found, err := webStore.Load(ctx, cookie); err != nil || !found {
-		fail("primary store should load the session: found=%v err=%v", found, err)
+		smoke.Fail("primary store should load the session: found=%v err=%v", found, err)
 	}
 	fmt.Println("Key layout, Redis TTL and key-prefix isolation: OK")
 
@@ -123,16 +123,16 @@ func runTest() {
 	// differs, the attributes survive, and the OLD id is gone from the store.
 	newCookie := doExpect("/a/login", cookie, "ok")
 	if newCookie == "" || newCookie == cookie {
-		fail("login did not rotate the session id (old=%q new=%q)", cookie, newCookie)
+		smoke.Fail("login did not rotate the session id (old=%q new=%q)", cookie, newCookie)
 	}
 	if body := getWith("/b/get", newCookie); body != "alice" {
-		fail("after renew: expected \"alice\", got %q", body)
+		smoke.Fail("after renew: expected \"alice\", got %q", body)
 	}
 	if body := getWith("/b/get", cookie); body != "" {
-		fail("old session id should be dead after renew, got %q", body)
+		smoke.Fail("old session id should be dead after renew, got %q", body)
 	}
 	if n, err := redisClient.Exists(ctx, webKey).Result(); err != nil || n != 0 {
-		fail("old prefixed key should be deleted, exists=%d err=%v", n, err)
+		smoke.Fail("old prefixed key should be deleted, exists=%d err=%v", n, err)
 	}
 	fmt.Println("Session id rotated on login, old id destroyed: OK")
 
@@ -140,7 +140,7 @@ func runTest() {
 	// read finds nothing.
 	time.Sleep(idleTimeout + time.Second)
 	if body := getWith("/b/get", newCookie); body != "" {
-		fail("session should have expired after idle timeout, got %q", body)
+		smoke.Fail("session should have expired after idle timeout, got %q", body)
 	}
 	fmt.Println("Session expired after idle timeout: OK")
 
@@ -148,15 +148,15 @@ func runTest() {
 	// found=false with no error; deleting an absent key is not an error either.
 	missing := fmt.Sprintf("missing-%d", time.Now().UnixNano())
 	if s, found, err := webStore.Load(ctx, missing); err != nil || found || s != nil {
-		fail("load unknown id: s=%v found=%v err=%v", s, found, err)
+		smoke.Fail("load unknown id: s=%v found=%v err=%v", s, found, err)
 	}
 	for _, id := range []string{missing, newCookie} {
 		if err := webStore.Delete(ctx, id); err != nil {
-			fail("delete %q: %v", id, err)
+			smoke.Fail("delete %q: %v", id, err)
 		}
 	}
 	if n, err := redisClient.Exists(ctx, runPrefix+"web:"+newCookie).Result(); err != nil || n != 0 {
-		fail("expired session key should be gone, exists=%d err=%v", n, err)
+		smoke.Fail("expired session key should be gone, exists=%d err=%v", n, err)
 	}
 	fmt.Println("Store miss and idempotent delete: OK")
 
@@ -173,7 +173,7 @@ func runTest() {
 func doExpect(path, cookie, want string) string {
 	body, setCookie := get(path, cookie)
 	if body != want {
-		fail("%s: expected body %q, got %q", path, want, body)
+		smoke.Fail("%s: expected body %q, got %q", path, want, body)
 	}
 	return setCookie
 }
@@ -189,14 +189,14 @@ func getWith(path, cookie string) string {
 func get(path, cookie string) (body, sessionCookie string) {
 	req, err := http.NewRequest(http.MethodGet, base+path, nil)
 	if err != nil {
-		fail("build request %s: %v", path, err)
+		smoke.Fail("build request %s: %v", path, err)
 	}
 	if cookie != "" {
 		req.AddCookie(&http.Cookie{Name: "SESSION", Value: cookie})
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		fail("GET %s: %v", path, err)
+		smoke.Fail("GET %s: %v", path, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	b, _ := io.ReadAll(resp.Body)
@@ -206,11 +206,6 @@ func get(path, cookie string) (body, sessionCookie string) {
 		}
 	}
 	return string(b), sessionCookie
-}
-
-func fail(format string, args ...any) {
-	log.Record(context.Background(), log.ErrorLevel, log.TagAppDef, 2, log.Msgf(format, args...))
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory

@@ -29,6 +29,8 @@ import (
 	"sync"
 	"time"
 
+	"go-spring.org/spring/smoke"
+
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -124,7 +126,7 @@ func (idp *fakeIdP) issue(subject, iss, aud string, scopes ...string) string {
 	tok.Header["kid"] = kid
 	s, err := tok.SignedString(key)
 	if err != nil {
-		fail("sign token: %v", err)
+		smoke.Fail("sign token: %v", err)
 	}
 	return s
 }
@@ -137,7 +139,7 @@ func (idp *fakeIdP) publicKeyPEM() string {
 	defer idp.mu.Unlock()
 	der, err := x509.MarshalPKIXPublicKey(&idp.key.PublicKey)
 	if err != nil {
-		fail("marshal public key: %v", err)
+		smoke.Fail("marshal public key: %v", err)
 	}
 	return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der}))
 }
@@ -147,7 +149,7 @@ func mintHS(secret string, claims jwt.MapClaims) string {
 	tok := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	s, err := tok.SignedString([]byte(secret))
 	if err != nil {
-		fail("sign token: %v", err)
+		smoke.Fail("sign token: %v", err)
 	}
 	return s
 }

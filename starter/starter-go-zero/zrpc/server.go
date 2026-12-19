@@ -23,6 +23,7 @@ import (
 	"github.com/zeromicro/go-zero/core/proc"
 	"github.com/zeromicro/go-zero/core/service"
 	"github.com/zeromicro/go-zero/zrpc"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	StarterGoZero "go-spring.org/starter-go-zero"
@@ -30,43 +31,51 @@ import (
 	"google.golang.org/grpc"
 )
 
-// Server adapts a go-zero zrpc.RpcServer to the Go-Spring server lifecycle.
-// The stock go-zero pattern is a blocking svr.Start() in main(); here the
-// server implements gs.Server so Go-Spring drives startup and shutdown
-// alongside every other managed server. A [Driver] builds it and returns it
-// ready to serve; the standard assembly is [DefaultDriver.CreateServer].
-type Server struct {
-	cfg      Config
-	name     string
-	addr     string
-	svr      *zrpc.RpcServer
-	done     chan struct{}
-	stopOnce sync.Once
+// serverTag tags this starter's server logs.
+var serverTag = log.RegisterAppTag("gozero_zrpc", "server")
+
+// Server is the bean that assembles a go-zero zRPC [Instance]. The process
+// requires exactly one Server bean, named "go-zero-zrpc"; [NewInstance] is the
+// standard assembly an application's Server bean builds on.
+//
+// The name a Server receives is OPAQUE: it identifies the family and is good
+// for logs and labels only. Per-process differences belong in [Config] and in
+// the config file it names.
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
+}
+
+// Instance is what a go-zero zRPC server serves with: the native server, its
+// effective service name and its listen address.
+type Instance struct {
+	RPC  *zrpc.RpcServer
+	Name string
+	Addr string
 
 	// regErr is written by zrpc's register callback, which runs inside Start,
-	// and read by Run after regDone is closed.
+	// and read by ServerStarter.Run after regDone is closed.
 	regErr  error
 	regDone chan struct{}
 }
 
 // ServiceRegistrar registers the application's services on the native *grpc.Server.
-// It is what a [Driver] hands [NewServer], not a container seam: zrpc runs it
-// from inside its own register callback when the server starts, because the
-// *grpc.Server does not exist before then. name is the effective native
-// service name.
+// It is what a [Server] bean hands [NewInstance], not a container seam: zrpc
+// runs it from inside its own register callback when the server starts,
+// because the *grpc.Server does not exist before then. name is the effective
+// native service name.
 type ServiceRegistrar func(name string, s *grpc.Server) error
 
-// NewServer builds the native server from c: the native RpcServerConf comes
-// from the config file (or go-zero's defaults) with shared applied on top,
-// any opts are the native gRPC server options, and register is run by zrpc
-// when the server starts. It is the building block of [Driver], and what
-// [DefaultDriver.CreateServer] returns (with no register and no option).
+// NewInstance builds the standard [Instance]: the native RpcServerConf comes
+// from the config file (or go-zero's defaults) with shared applied on top, any
+// opts are the native gRPC server options, and register is run by zrpc when
+// the server starts. It registers no service of the application's; a Server
+// bean calls it and hands it the registrar.
 //
 // A bad config file, a bad address or a bad option is a construction error.
 // zrpc runs its register callback when the server starts, not when it is
-// constructed, so a ServiceRegistrar error cannot fail NewServer: it is recorded
-// and Run returns it as a start failure.
-func NewServer(c Config, shared *service.ServiceConf, register ServiceRegistrar, opts ...grpc.ServerOption) (*Server, error) {
+// constructed, so a ServiceRegistrar error cannot fail NewInstance: it is
+// recorded and Run returns it as a start failure.
+func NewInstance(c Config, shared *service.ServiceConf, register ServiceRegistrar, opts ...grpc.ServerOption) (*Instance, error) {
 	conf, err := c.RpcServerConf()
 	if err != nil {
 		return nil, err
@@ -74,14 +83,12 @@ func NewServer(c Config, shared *service.ServiceConf, register ServiceRegistrar,
 	StarterGoZero.ApplyServiceConf(&conf.ServiceConf, shared)
 
 	name := conf.Name
-	s := &Server{
-		cfg:     c,
-		name:    name,
-		addr:    conf.ListenOn,
-		done:    make(chan struct{}),
+	s := &Instance{
+		Name:    name,
+		Addr:    conf.ListenOn,
 		regDone: make(chan struct{}),
 	}
-	s.svr, err = zrpc.NewServer(conf, func(grpcSvr *grpc.Server) {
+	s.RPC, err = zrpc.NewServer(conf, func(grpcSvr *grpc.Server) {
 		defer close(s.regDone)
 		if register != nil {
 			s.regErr = register(name, grpcSvr)
@@ -91,44 +98,54 @@ func NewServer(c Config, shared *service.ServiceConf, register ServiceRegistrar,
 		return nil, errutil.Explain(err, "go-zero zrpc: create server")
 	}
 	if len(opts) > 0 {
-		s.svr.AddOptions(opts...)
+		s.RPC.AddOptions(opts...)
 	}
-	log.Debug(context.Background(), log.TagAppDef, "create go-zero zrpc server success", func() []log.Field {
-		return []log.Field{log.String("name", name), log.String("addr", conf.ListenOn)}
-	})
 	return s, nil
 }
 
-// Name returns the effective native service name — the config file's Name,
-// the entry's name key, or "go-zero".
-func (s *Server) Name() string { return s.name }
+// ServerStarter adapts a go-zero zRPC [Instance] to the Go-Spring server
+// lifecycle. The stock go-zero pattern is a blocking svr.Start() in main();
+// here the starter implements gs.Server so Go-Spring drives startup and
+// shutdown alongside every other managed server.
+type ServerStarter struct {
+	name     string
+	instance *Instance
+	done     chan struct{}
+	stopOnce sync.Once
+}
+
+var _ gs.Server = (*ServerStarter)(nil)
+
+// NewServerStarter wraps a go-zero zRPC [Instance] for the Go-Spring lifecycle.
+func NewServerStarter(name string, instance *Instance) *ServerStarter {
+	return &ServerStarter{name: name, instance: instance, done: make(chan struct{})}
+}
 
 // Run serves once Go-Spring signals readiness. zrpc's Start blocks until the
 // grpc server is stopped, so it runs in a goroutine while Run parks on the done
 // channel. go-zero binds the listener inside Start and panics on a bind
 // failure; that is the native behaviour and it is left as is.
-func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
+func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
-	log.Info(ctx, log.TagAppDef, "go-zero zrpc server starting",
-		log.String("name", s.name), log.String("addr", s.addr))
+	log.Info(ctx, serverTag, "go-zero zrpc server starting",
+		log.String("name", s.instance.Name), log.String("addr", s.instance.Addr))
 
 	errCh := make(chan struct{})
 	go func() {
-		s.svr.Start()
+		s.instance.RPC.Start()
 		close(errCh)
 	}()
-	regDone := s.regDone
+	regDone := s.instance.regDone
 	for {
 		select {
 		case <-regDone:
 			// Registration runs inside Start, before Serve. Disable this case
 			// and report the error, if any, as a start failure.
 			regDone = nil
-			if s.regErr != nil {
-				return errutil.Explain(s.regErr, "failed to register services on the go-zero zrpc server")
+			if err := s.instance.regErr; err != nil {
+				return errutil.Explain(err, "go-zero zrpc: register services on server %q", s.name)
 			}
 		case <-errCh:
-			log.Debug(ctx, log.TagAppDef, "go-zero zrpc server stopped", nil)
 			return nil
 		case <-s.done:
 			return nil
@@ -142,10 +159,10 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 // native zrpc.RpcServer.Stop only closes the logx writer and is deliberately
 // not called. ctx only tags the shutdown log, because that phase takes no
 // context.
-func (s *Server) Stop(ctx context.Context) error {
+func (s *ServerStarter) Stop(ctx context.Context) error {
 	s.stopOnce.Do(func() {
-		log.Info(ctx, log.TagAppDef, "go-zero zrpc server shutting down",
-			log.String("name", s.name), log.String("addr", s.addr))
+		log.Info(ctx, serverTag, "go-zero zrpc server shutting down",
+			log.String("name", s.instance.Name), log.String("addr", s.instance.Addr))
 		proc.Shutdown()
 		close(s.done)
 	})

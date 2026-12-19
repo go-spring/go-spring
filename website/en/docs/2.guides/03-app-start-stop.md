@@ -96,8 +96,18 @@ These settings need to be completed before the application starts.
 ### No Built-in HTTP Server
 
 Every server comes from a starter and exists only when configured: a process
-with no `${spring.http.*}` entry (and no other server entry) starts no listener,
-so the former `gs.Web(false)` switch is gone.
+with no `${spring.http.*}` entry (and no other server entry) starts no listener.
+The opt-in can also be code: `gs.ListenAndServe(addr, h)` (or
+`gs.Configure(...).ListenAndServe(addr, h)`) runs the application like `gs.Run`
+and adds one plain `net/http` server on `addr`; a nil `h` serves `http.DefaultServeMux`.
+
+```go
+http.HandleFunc("/ping", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("pong")) })
+
+func main() {
+    gs.ListenAndServe(":8080", nil)
+}
+```
 
 ### Set Default Configuration
 

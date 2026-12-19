@@ -28,8 +28,8 @@ import (
 	"context"
 
 	"github.com/gocql/gocql"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/traffic"
 )
@@ -109,18 +109,18 @@ func (o *Client) SetBatchWrapper(wrap func(InnerBatch) InnerBatch) { o.batchWrap
 // Driver's product. The wrapper derives its service label from the connection
 // config.
 //
-// runtime carries the container's facilities (see [governance.Runtime]), and is
+// runtime carries the container's facilities (see [outbound.Runtime]), and is
 // applied HERE so a Client cannot exist half-assembled: there is no Init step,
 // no later patching, and nothing the container has to remember to call. A
-// hand-built client must supply a [governance.Runtime] over a
-// [resilience.Manager]: [governance.Runtime.ResilienceClient] is required, so a
-// nil runtime is a construction error — [governance.Runtime.ExecutorFor]
+// hand-built client must supply a [outbound.Runtime] over a
+// [resilience.Manager]: [outbound.Runtime.ResilienceClient] is required, so a
+// nil runtime is a construction error — [outbound.Runtime.ExecutorFor]
 // panics — never a graceful downgrade to an unprotected client.
 //
 // The executor is composed once, here; the label's pushed policy is still read
 // by the resilience and fault layers on each Execute, so the call order relative
 // to the runtime's wiring is irrelevant.
-func NewClient(session *gocql.Session, cfg Config, runtime *governance.Runtime) *Client {
+func NewClient(session *gocql.Session, cfg Config, runtime *outbound.Runtime) *Client {
 	// The service label prefers the configured service name, then the first
 	// contact point: a discovery-routed instance must keep one governance
 	// identity across rolling endpoint changes, which the fixed name gives and

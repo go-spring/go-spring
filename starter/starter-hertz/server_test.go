@@ -18,15 +18,24 @@ package StarterHertz
 
 import (
 	"context"
-	"errors"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"math/big"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/common/ut"
+	"go-spring.org/cloud/security"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -53,90 +62,42 @@ func freeAddr(t *testing.T) string {
 	return addr
 }
 
-// pingRoute mounts the one route the lifecycle tests call.
-func pingRoute(s *Server) {
-	s.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
-		c.String(http.StatusOK, "pong")
-	})
-}
-
-// TestDefaultDriverCreateServer: the standard assembly returns a server whose
-// engine is live — a driver mounts on it after CreateServer returns — and
-// whose name/addr are the ones it was handed.
-func TestDefaultDriverCreateServer(t *testing.T) {
-	svr, err := DefaultDriver{}.CreateServer(context.Background(), "api", Config{Addr: "127.0.0.1:0"})
+// TestNewInstance checks the returned instance: the configured address, no
+// TLS unless enabled, and a working engine.
+func TestNewInstance(t *testing.T) {
+	instance, err := NewInstance(newTestConfig("127.0.0.1:0"))
 	assert.That(t, err).Nil()
-	svr.Hertz().GET("/ping", func(_ context.Context, c *app.RequestContext) {
-		c.String(http.StatusOK, "pong")
-	})
-	w := ut.PerformRequest(svr.Hertz().Engine, http.MethodGet, "/ping", nil)
+	assert.String(t, instance.Addr).Equal("127.0.0.1:0")
+	instance.Hertz.GET("/ping", func(_ context.Context, c *app.RequestContext) { c.String(http.StatusOK, "pong") })
+	w := ut.PerformRequest(instance.Hertz.Engine, http.MethodGet, "/ping", nil)
+	assert.That(t, w.Code).Equal(http.StatusOK)
 	assert.String(t, w.Body.String()).Equal("pong")
 }
 
-// TestNewServerDispatch: the gs entry hands the injected Driver the entry's
-// name and Config and returns the Driver's server; a nil return and a Driver
-// error are construction errors.
-func TestNewServerDispatch(t *testing.T) {
-	var gotName, gotAddr string
-	d := driverFunc(func(_ context.Context, name string, c Config) (*Server, error) {
-		gotName, gotAddr = name, c.Addr
-		return &Server{}, nil
-	})
-	s, err := newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, d)
-	assert.That(t, err).Nil()
-	assert.That(t, s).NotNil()
-	assert.String(t, gotName).Equal("api")
-	assert.String(t, gotAddr).Equal(":8000")
-
-	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, driverFunc(func(context.Context, string, Config) (*Server, error) {
-		return nil, nil
-	}))
-	assert.Error(t, err).Matches("nil server")
-
-	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", Config{Addr: ":8000"}, driverFunc(func(context.Context, string, Config) (*Server, error) {
-		return nil, errors.New("boom")
-	}))
-	assert.Error(t, err).Matches("boom")
+// TestNewInstanceTLSMisconfigured checks that invalid TLS settings fail
+// construction.
+func TestNewInstanceTLSMisconfigured(t *testing.T) {
+	cfg := newTestConfig("127.0.0.1:0")
+	cfg.TLS.Enabled = true
+	_, err := NewInstance(cfg)
+	assert.Error(t, err).Matches("hertz: build TLS")
 }
 
-// driverFunc adapts a function to the Driver interface for tests.
-type driverFunc func(ctx context.Context, name string, c Config) (*Server, error)
-
-func (f driverFunc) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
-	return f(ctx, name, c)
-}
-
-// TestServerRunStop verifies the lifecycle skeleton: Run binds the configured
-// address and serves, keeps running while serving, and Stop makes Run return
-// nil. The routes an application mounts are covered by TestDefaultDriverCreateServer.
-func TestServerRunStop(t *testing.T) {
+// TestServerStarterRunStop checks that Run serves until Stop returns it to nil.
+func TestServerStarterRunStop(t *testing.T) {
 	addr := freeAddr(t)
-	svr, err := DefaultDriver{}.CreateServer(context.Background(), "test", Config{Addr: addr})
+	instance, err := NewInstance(newTestConfig(addr))
 	assert.That(t, err).Nil()
-	pingRoute(svr)
-	assert.That(t, err).Nil()
+	server := NewServerStarter("test", instance)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := context.Background()
 	done := make(chan error, 1)
-	go func() { done <- svr.Run(ctx, firedSignal{}) }()
+	go func() { done <- server.Run(ctx, firedSignal{}) }()
 	var stopOnce sync.Once
-	stop := func() { stopOnce.Do(func() { _ = svr.Stop(context.Background()) }) }
+	stop := func() { stopOnce.Do(func() { _ = server.Stop(context.Background()) }) }
 	defer stop()
 
-	// The engine binds the listener in its own goroutine; wait for it.
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)
-		if err == nil {
-			_ = conn.Close()
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("hertz server never listened on %s", addr)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	waitListening(t, addr)
 
 	select {
 	case err := <-done:
@@ -151,4 +112,118 @@ func TestServerRunStop(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not return after Stop")
 	}
+}
+
+// TestServerStarterMTLS checks that ca-file requires and verifies a client
+// certificate, while a client presenting the trusted certificate gets a 200.
+func TestServerStarterMTLS(t *testing.T) {
+	dir := t.TempDir()
+	certPath, keyPath := writeTLSPair(t, dir)
+	addr := freeAddr(t)
+
+	cfg := newTestConfig(addr)
+	cfg.TLS = security.TLSConfig{
+		Enabled:  true,
+		CertFile: certPath,
+		KeyFile:  keyPath,
+		CAFile:   certPath, // the self-signed cert doubles as its own CA
+	}
+	instance, err := NewInstance(cfg)
+	assert.That(t, err).Nil()
+	instance.Hertz.GET("/ping", func(_ context.Context, c *app.RequestContext) { c.String(http.StatusOK, "pong") })
+	server := NewServerStarter("mtls", instance)
+
+	ctx := context.Background()
+	done := make(chan error, 1)
+	go func() { done <- server.Run(ctx, firedSignal{}) }()
+	var stopOnce sync.Once
+	stop := func() { stopOnce.Do(func() { _ = server.Stop(context.Background()) }) }
+	defer stop()
+
+	caPEM, err := os.ReadFile(certPath)
+	assert.That(t, err).Nil()
+	pool := x509.NewCertPool()
+	assert.That(t, pool.AppendCertsFromPEM(caPEM)).True()
+	pair, err := tls.LoadX509KeyPair(certPath, keyPath)
+	assert.That(t, err).Nil()
+
+	waitListening(t, addr)
+
+	// Without a client certificate the mTLS handshake fails.
+	noCert := &http.Client{
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, ServerName: "127.0.0.1"}},
+		Timeout:   5 * time.Second,
+	}
+	_, err = noCert.Get("https://" + addr + "/ping")
+	assert.That(t, err).NotNil()
+
+	// With the trusted client certificate the request succeeds.
+	withCert := &http.Client{
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{
+				RootCAs:      pool,
+				ServerName:   "127.0.0.1",
+				Certificates: []tls.Certificate{pair},
+			},
+		},
+		Timeout: 5 * time.Second,
+	}
+	resp, err := withCert.Get("https://" + addr + "/ping")
+	assert.That(t, err).Nil()
+	defer resp.Body.Close()
+	assert.That(t, resp.StatusCode).Equal(http.StatusOK)
+
+	stop()
+	select {
+	case err := <-done:
+		assert.That(t, err).Nil()
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not return after Stop")
+	}
+}
+
+// waitListening blocks until addr accepts a TCP connection. Hertz binds the
+// listener inside Run, after the ready signal, so this is how a test knows
+// the server is up.
+func waitListening(t *testing.T, addr string) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		conn, err := net.DialTimeout("tcp", addr, 200*time.Millisecond)
+		if err == nil {
+			_ = conn.Close()
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("hertz server never listened on %s", addr)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+// writeTLSPair writes a self-signed RSA cert/key pair for TLS tests.
+func writeTLSPair(t *testing.T, dir string) (certPath, keyPath string) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	assert.That(t, err).Nil()
+	tmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "127.0.0.1"},
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
+		DNSNames:              []string{"127.0.0.1", "localhost"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign | x509.KeyUsageKeyEncipherment,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	assert.That(t, err).Nil()
+
+	certPath = filepath.Join(dir, "cert.pem")
+	keyPath = filepath.Join(dir, "key.pem")
+	assert.That(t, os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600)).Nil()
+	assert.That(t, os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}), 0o600)).Nil()
+	return certPath, keyPath
 }

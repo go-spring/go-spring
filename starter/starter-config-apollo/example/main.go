@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-config-apollo"
 	// Blank-import registers the "apollo" config provider, consumable via
 	// spring.config.import with live hot-reload.
@@ -54,7 +55,7 @@ func main() {
 		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runPoolTest(pool, func(cfg PoolConfig) error {
 			store.set(cfg)

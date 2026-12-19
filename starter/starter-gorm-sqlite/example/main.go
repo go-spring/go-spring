@@ -29,6 +29,7 @@ import (
 
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	gormcore "go-spring.org/starter-gorm"
 	_ "go-spring.org/starter-gorm-sqlite"
 	"gorm.io/gorm"
@@ -43,7 +44,7 @@ func main() {
 	// so we need to register it as a root object.
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest(svrBean.Interface().(*Service))
 	}, "Follow the README commands in another terminal.")

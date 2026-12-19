@@ -25,8 +25,8 @@ import (
 	"time"
 
 	"go-spring.org/cloud/lock"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-lock-consul"
 )
 
@@ -43,15 +43,10 @@ func main() {
 	// root bean to keep it in the container graph.
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest(svrBean.Interface().(*Service))
 	}, "Follow the README commands in another terminal.")
-}
-
-func fail(format string, args ...any) {
-	log.Record(context.Background(), log.ErrorLevel, log.TagAppDef, 2, log.Msgf(format, args...))
-	os.Exit(1)
 }
 
 func runTest(s *Service) {
@@ -62,39 +57,39 @@ func runTest(s *Service) {
 	// then release.
 	l1, ok, err := s.Jobs.TryAcquire(ctx, "nightly-sync")
 	if err != nil {
-		fail("TryAcquire failed: %v", err)
+		smoke.Fail("TryAcquire failed: %v", err)
 	}
 	if !ok || l1 == nil {
-		fail("TryAcquire: expected ok=true, got ok=%v", ok)
+		smoke.Fail("TryAcquire: expected ok=true, got ok=%v", ok)
 	}
 	if l1.Key() == "" {
-		fail("Lock.Key returned empty string")
+		smoke.Fail("Lock.Key returned empty string")
 	}
 	if l1.Token() == "" {
-		fail("Lock.Token returned empty string")
+		smoke.Fail("Lock.Token returned empty string")
 	}
 
 	// Feature 2: contention. A second TryAcquire on the same key must return
 	// ok=false with nil error and nil handle.
 	if l2, ok2, err2 := s.Jobs.TryAcquire(ctx, "nightly-sync"); err2 != nil {
-		fail("contended TryAcquire returned err=%v", err2)
+		smoke.Fail("contended TryAcquire returned err=%v", err2)
 	} else if ok2 || l2 != nil {
-		fail("contended TryAcquire expected ok=false, got ok=%v handle=%v", ok2, l2)
+		smoke.Fail("contended TryAcquire expected ok=false, got ok=%v handle=%v", ok2, l2)
 	}
 
 	// Feature 3: Lost() is not closed while we hold the lock.
 	select {
 	case <-l1.Lost():
-		fail("Lost() fired while lock was still held")
+		smoke.Fail("Lost() fired while lock was still held")
 	default:
 	}
 
 	// Feature 4: Unlock is idempotent — the second call must return nil.
 	if err := l1.Unlock(ctx); err != nil {
-		fail("first Unlock failed: %v", err)
+		smoke.Fail("first Unlock failed: %v", err)
 	}
 	if err := l1.Unlock(ctx); err != nil {
-		fail("second Unlock (idempotent) returned: %v", err)
+		smoke.Fail("second Unlock (idempotent) returned: %v", err)
 	}
 
 	// Feature 5: after Unlock, the key is available to a fresh acquisition on
@@ -102,17 +97,17 @@ func runTest(s *Service) {
 	// the shared Consul cluster (different key though — key-prefix is per-app).
 	l3, ok3, err := s.Singleton.TryAcquire(ctx, "singleton-worker")
 	if err != nil {
-		fail("Singleton TryAcquire failed: %v", err)
+		smoke.Fail("Singleton TryAcquire failed: %v", err)
 	}
 	if !ok3 {
-		fail("Singleton TryAcquire expected ok=true")
+		smoke.Fail("Singleton TryAcquire expected ok=true")
 	}
 	_ = l3.Unlock(ctx)
 
 	// Feature 6: Acquire blocks then succeeds on a free key.
 	l4, err := s.Jobs.Acquire(ctx, "batch-run")
 	if err != nil {
-		fail("Acquire failed: %v", err)
+		smoke.Fail("Acquire failed: %v", err)
 	}
 	_ = l4.Unlock(ctx)
 

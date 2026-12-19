@@ -36,6 +36,7 @@ import (
 
 	"github.com/hashicorp/consul/api"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-config-consul"
 	// Blank-import registers the "consul" config provider, consumable via
 	// spring.config.import with live hot-reload.
@@ -57,7 +58,7 @@ func main() {
 		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runPoolTest(pool, publish)
 	}, "Follow the README commands in another terminal.")

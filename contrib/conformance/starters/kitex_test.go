@@ -27,14 +27,15 @@ import (
 	"github.com/cloudwego/kitex/client"
 	"github.com/cloudwego/kitex/client/genericclient"
 	"github.com/cloudwego/kitex/pkg/generic"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
 	StarterKitex "go-spring.org/starter-kitex"
 )
 
-// kitexDriver is an application Driver for the Kitex side: it builds the server
-// through StarterKitex.NewServer and registers the generic echo service on
-// it, recording what the starter handed it.
-type kitexDriver struct {
+// kitexServer is an application Server bean for the Kitex side: it builds the
+// server through StarterKitex.NewInstance and registers the generic echo
+// service on it, recording what the starter handed it.
+type kitexServer struct {
 	g       generic.Generic
 	reply   string
 	ran     atomic.Bool
@@ -42,122 +43,75 @@ type kitexDriver struct {
 	gotCfg  atomic.Value
 }
 
-func (d *kitexDriver) CreateServer(_ context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
+func (d *kitexServer) Build(_ context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
 	d.ran.Store(true)
 	d.gotName.Store(name)
-	d.gotCfg.Store(c.Name)
-	srv, err := StarterKitex.NewServer(c)
+	d.gotCfg.Store(config.Name)
+	instance, err := StarterKitex.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}
-	if err := srv.Server().RegisterService(generic.ServiceInfoWithGeneric(d.g), &echoHandler{reply: d.reply}); err != nil {
+	if err := instance.Server.RegisterService(generic.ServiceInfoWithGeneric(d.g), &echoHandler{reply: d.reply}); err != nil {
 		return nil, err
 	}
-	return srv, nil
+	return instance, nil
 }
 
-// TestKitexDriverOwnsTheAssembly pins the Kitex side: the server serves on the
-// configured addr through the application's Driver; the configured service
-// name reaches the Driver through Config, while the name argument is the
-// opaque family name the starter passes for labels only.
-func TestKitexDriverOwnsTheAssembly(t *testing.T) {
+// TestKitexServerOwnsTheAssembly pins the Kitex side: the server serves on the
+// configured addr through the application's Server bean; the configured service
+// name reaches the bean through Config, while the name argument is the
+// family name the starter passes for labels only.
+func TestKitexServerOwnsTheAssembly(t *testing.T) {
 	addr := freeAddr(t)
-	d := &kitexDriver{g: kitexGeneric(t), reply: "served"}
+	d := &kitexServer{g: kitexGeneric(t), reply: "served"}
 
 	gs.Configure(func(app gs.App) {
 		app.Property("spring.kitex.addr", addr)
 		app.Property("spring.kitex.name", "conformance")
-		app.Property("spring.kitex.driver", "api")
-		app.Provide(func() StarterKitex.Driver { return d }).Name("api")
+		app.Provide(func() StarterKitex.Server { return d }).Name("kitex")
 	}).RunTest(t, func(*serverSet) {
 		if got := callEcho(t, d.g, "conformance", addr); !strings.Contains(got, "served") {
 			t.Fatalf("Echo = %q, want a reply containing served", got)
 		}
 		if !d.ran.Load() {
-			t.Fatal("the Driver's CreateServer did not run")
+			t.Fatal("the Server bean's Build did not run")
 		}
 		if got := d.gotCfg.Load(); got != "conformance" {
-			t.Fatalf("Config.Name = %v, want conformance: configuration reaches the Driver through Config", got)
+			t.Fatalf("Config.Name = %v, want conformance: configuration reaches the Server bean through Config", got)
 		}
 		if got := d.gotName.Load(); got != "kitex" {
-			t.Fatalf("CreateServer name = %v, want the family name kitex (opaque to the driver)", got)
+			t.Fatalf("Build name = %v, want the family name kitex (opaque to the bean)", got)
 		}
 	})
 }
 
-// TestKitexDriverSelection pins the explicit driver key: with two Driver
-// beans, only the one named by spring.kitex.driver is built through; the other
-// is never asked to create a server.
-func TestKitexDriverSelection(t *testing.T) {
-	addr := freeAddr(t)
-	g := kitexGeneric(t)
-	one := &kitexDriver{g: g, reply: "one"}
-	two := &kitexDriver{g: g, reply: "two"}
-
-	gs.Configure(func(app gs.App) {
-		app.Property("spring.kitex.addr", addr)
-		app.Property("spring.kitex.name", "conformance")
-		app.Property("spring.kitex.driver", "one")
-		app.Provide(func() StarterKitex.Driver { return one }).Name("one")
-		app.Provide(func() StarterKitex.Driver { return two }).Name("two")
-	}).RunTest(t, func(*serverSet) {
-		if got := callEcho(t, g, "conformance", addr); !strings.Contains(got, "one") {
-			t.Fatalf("Echo = %q, want a reply containing one", got)
-		}
-		if !one.ran.Load() {
-			t.Fatal("the selected Driver (one) did not run")
-		}
-		if two.ran.Load() {
-			t.Fatal("the unselected Driver (two) ran")
-		}
-	})
-}
-
-// TestKitexAppDriverNeedsTheKey pins the other half of selection: an
-// application Driver beside the bundled DefaultDriver with no driver key is an
-// ambiguity, reported at Validate before anything starts.
-func TestKitexAppDriverNeedsTheKey(t *testing.T) {
+// TestKitexServerBeanMustCarryTheFamilyName pins the single-instance naming
+// rule: a Server bean under any other name serves nothing, and the configured
+// family fails validation naming the bean it looked for.
+func TestKitexServerBeanMustCarryTheFamilyName(t *testing.T) {
 	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.kitex.addr", "127.0.0.1:0")
-		app.Provide(func() StarterKitex.Driver { return &kitexDriver{g: kitexGeneric(t)} }).Name("api")
+		app.Provide(func() StarterKitex.Server { return &kitexServer{g: kitexGeneric(t)} }).Name("api")
 	}).Validate()
 	if err == nil {
-		t.Fatal("Validate() = nil, want an ambiguity error naming the two Driver beans")
+		t.Fatal("Validate() = nil, want an error for the missing Server bean named kitex")
 	}
-	for _, want := range []string{"found 2 beans", "kitex.driver", "api"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Fatalf("Validate() = %v, want it to name %q", err, want)
-		}
+	if !strings.Contains(err.Error(), "kitex") {
+		t.Fatalf("Validate() = %v, want it to name the missing Server bean", err)
 	}
 }
 
-// TestKitexUnknownDriverFailsFast pins that a driver key naming no bean is a
-// configuration error at Validate, never a silent fallback.
-func TestKitexUnknownDriverFailsFast(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.kitex.addr", "127.0.0.1:0")
-		app.Property("spring.kitex.driver", "nope")
-	}).Validate()
-	if err == nil {
-		t.Fatal("Validate() = nil, want an error for the unknown driver bean")
-	}
-	if !strings.Contains(err.Error(), `cannot find bean for tag "nope"`) {
-		t.Fatalf("Validate() = %v, want it to name the missing driver bean", err)
-	}
-}
-
-// TestKitexNoServiceRefusesToRun pins what "no application Driver" means at
-// runtime: the bundled DefaultDriver still assembles the server, but Kitex
-// itself refuses to run a server with no service registered ("run: no
-// service"). The starter neither hides nor softens that check — a family
-// configured without a Driver validates at wiring and fails at Run with the
-// framework's own message.
+// TestKitexNoServiceRefusesToRun pins what a Server bean that registers no
+// service means at runtime: the standard assembly builds, but Kitex itself
+// refuses to run a server with no service registered ("run: no service"). The
+// starter neither hides nor softens that check — the server fails at Run with
+// the framework's own message.
 func TestKitexNoServiceRefusesToRun(t *testing.T) {
-	srv, err := StarterKitex.NewServer(StarterKitex.Config{Addr: freeAddr(t)})
+	instance, err := StarterKitex.NewInstance(StarterKitex.Config{Addr: freeAddr(t)})
 	if err != nil {
-		t.Fatalf("NewServer: %v", err)
+		t.Fatalf("NewInstance: %v", err)
 	}
-	err = srv.Run(context.Background(), firedSignal{})
+	err = StarterKitex.NewServerStarter("kitex", instance).Run(context.Background(), firedSignal{})
 	if err == nil || !strings.Contains(err.Error(), "no service") {
 		t.Fatalf("Run() = %v, want Kitex's own \"no service\" error", err)
 	}

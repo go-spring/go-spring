@@ -49,8 +49,8 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-http-client"
 	"go-spring.org/starter-http-client/example/proto"
 	"go.opentelemetry.io/otel"
@@ -126,7 +126,7 @@ func main() {
 	go startBackend(addrBackendB, "backend-B")
 	go startFlakyBackend(addrFlaky)
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
 	}, "Follow the README commands in another terminal.")
@@ -139,10 +139,10 @@ func runTest() {
 	directClient := &proto.Client{Target: addrBackendA}
 	_, out, err := directClient.Greet(ctx, &proto.GreetReq{Name: "Ada"})
 	if err != nil {
-		fail("direct call failed: %v", err)
+		smoke.Fail("direct call failed: %v", err)
 	}
 	if out.Message != "Hello, Ada!" || out.ServedBy != "backend-A" {
-		fail("unexpected direct response: %+v", out)
+		smoke.Fail("unexpected direct response: %+v", out)
 	}
 	fmt.Printf("direct OK: message=%q servedBy=%s\n", out.Message, out.ServedBy)
 
@@ -153,12 +153,12 @@ func runTest() {
 	for range 4 {
 		_, out, err := lbClient.Greet(ctx, &proto.GreetReq{Name: "Grace"})
 		if err != nil {
-			fail("discovered call failed: %v", err)
+			smoke.Fail("discovered call failed: %v", err)
 		}
 		seen[out.ServedBy]++
 	}
 	if seen["backend-A"] == 0 || seen["backend-B"] == 0 {
-		fail("load balancing did not spread across instances: %v", seen)
+		smoke.Fail("load balancing did not spread across instances: %v", seen)
 	}
 	fmt.Printf("discovery+LB OK: round-robin hit %v\n", seen)
 
@@ -169,10 +169,10 @@ func runTest() {
 	_, traced, err := directClient.Greet(spanCtx, &proto.GreetReq{Name: "Alan"})
 	span.End()
 	if err != nil {
-		fail("traced call failed: %v", err)
+		smoke.Fail("traced call failed: %v", err)
 	}
 	if traced.TraceParent == "" || !strings.Contains(traced.TraceParent, traceID) {
-		fail("trace not propagated: traceparent=%q want trace_id=%s", traced.TraceParent, traceID)
+		smoke.Fail("trace not propagated: traceparent=%q want trace_id=%s", traced.TraceParent, traceID)
 	}
 	fmt.Printf("trace propagation OK: trace_id=%s echoed as %q\n", traceID, traced.TraceParent)
 
@@ -185,7 +185,7 @@ func runTest() {
 		start := time.Now()
 		_, _, err := guardedClient.Greet(ctx, &proto.GreetReq{Name: "Edsger"})
 		if err == nil {
-			fail("guarded call unexpectedly succeeded against a failing backend")
+			smoke.Fail("guarded call unexpectedly succeeded against a failing backend")
 		}
 		if errors.Is(err, chain.ErrCircuitOpen) {
 			breakerOpened = true
@@ -194,17 +194,11 @@ func runTest() {
 		}
 	}
 	if !breakerOpened {
-		fail("breaker never opened despite repeated failures")
+		smoke.Fail("breaker never opened despite repeated failures")
 	}
 
 	fmt.Println("all declarative HTTP client checks passed")
 	verifyObservability()
-}
-
-// fail logs a fatal message and exits non-zero, marking the smoke test failed.
-func fail(format string, args ...any) {
-	log.Record(context.Background(), log.ErrorLevel, log.TagAppDef, 2, log.Msgf(format, args...))
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory

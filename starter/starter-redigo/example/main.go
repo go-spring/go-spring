@@ -35,7 +35,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -45,8 +44,8 @@ import (
 	"github.com/gomodule/redigo/redis"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	gredis "go-spring.org/cloud/redis"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-actuator" // aggregates the redigo health.Indicator
 	_ "go-spring.org/starter-otel"     // OTel providers on the process globals
 	otelsmoke "go-spring.org/starter-otel/smoke"
@@ -63,7 +62,7 @@ type Service struct {
 
 func main() {
 	svc := gs.Provide(&Service{}).As[gs.Rooter]()
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest(svc.Interface().(*Service))
 	}, "curl http://127.0.0.1:9370/readyz; redis-cli get key")
@@ -83,7 +82,7 @@ func runTest(s *Service) {
 	discoveryRoundTrip(s.DiscoveryRedis)
 	health()
 	observability()
-	// Returning is what stops the app: RunSmoke sends the SIGTERM.
+	// Returning is what stops the app: smoke.Main sends the SIGTERM.
 }
 
 // redigo exercises the client's own features against the "cache" instance.
@@ -92,37 +91,37 @@ func redigo(c *gredis.Client) {
 
 	// Strings: SET then GET.
 	if _, err := redis.String(c.NewCommand("SET", "key", "value").Result(ctx)); err != nil {
-		fail("SET: %v", err)
+		smoke.Fail("SET: %v", err)
 	}
 	v, err := redis.String(c.NewCommand("GET", "key").Result(ctx))
 	if err != nil || v != "value" {
-		fail("GET: got=%q err=%v", v, err)
+		smoke.Fail("GET: got=%q err=%v", v, err)
 	}
 
 	// Counter: reset then increment three times.
 	if _, err := c.NewCommand("DEL", "counter").Result(ctx); err != nil {
-		fail("DEL counter: %v", err)
+		smoke.Fail("DEL counter: %v", err)
 	}
 	var n int
 	for range 3 {
 		if n, err = redis.Int(c.NewCommand("INCR", "counter").Result(ctx)); err != nil {
-			fail("INCR: %v", err)
+			smoke.Fail("INCR: %v", err)
 		}
 	}
 	if n != 3 {
-		fail("INCR final value: got %d want 3", n)
+		smoke.Fail("INCR final value: got %d want 3", n)
 	}
 
 	// Expiry: EXPIRE then TTL.
 	if _, err := redis.String(c.NewCommand("SET", "ttl-key", "ttl-value").Result(ctx)); err != nil {
-		fail("SET ttl-key: %v", err)
+		smoke.Fail("SET ttl-key: %v", err)
 	}
 	if _, err := c.NewCommand("EXPIRE", "ttl-key", 30).Result(ctx); err != nil {
-		fail("EXPIRE: %v", err)
+		smoke.Fail("EXPIRE: %v", err)
 	}
 	ttl, err := redis.Int(c.NewCommand("TTL", "ttl-key").Result(ctx))
 	if err != nil || ttl <= 0 || ttl > 30 {
-		fail("TTL out of range: ttl=%d err=%v", ttl, err)
+		smoke.Fail("TTL out of range: ttl=%d err=%v", ttl, err)
 	}
 	fmt.Printf("redigo: SET/GET=%q INCR=%d TTL=%d\n", v, n, ttl)
 
@@ -136,20 +135,20 @@ func redigo(c *gredis.Client) {
 		sets[i] = pl.Set(ctx, keys[i], fmt.Sprintf("v%d", i))
 	}
 	if err := pl.Flush(ctx); err != nil {
-		fail("pipeline flush: %v", err)
+		smoke.Fail("pipeline flush: %v", err)
 	}
 	delArgs := make([]any, len(keys))
 	for i, st := range sets {
 		if got, err := st.Result(); err != nil || got != "OK" {
-			fail("pipeline SET %d: got=%q err=%v", i, got, err)
+			smoke.Fail("pipeline SET %d: got=%q err=%v", i, got, err)
 		}
 		if got, err := redis.String(c.NewCommand("GET", keys[i]).Result(ctx)); err != nil || got != fmt.Sprintf("v%d", i) {
-			fail("pipeline GET %d out of order: got=%q err=%v", i, got, err)
+			smoke.Fail("pipeline GET %d out of order: got=%q err=%v", i, got, err)
 		}
 		delArgs[i] = keys[i]
 	}
 	if _, err := c.NewCommand("DEL", delArgs...).Result(ctx); err != nil {
-		fail("pipeline cleanup: %v", err)
+		smoke.Fail("pipeline cleanup: %v", err)
 	}
 	fmt.Printf("redigo: chunked pipeline of %d SETs executed in order\n", len(keys))
 }
@@ -159,7 +158,7 @@ func redigo(c *gredis.Client) {
 // instance it assembled.
 func customDriver(c *gredis.Client) {
 	if _, err := c.NewCommand("PING").Result(context.Background()); err != nil {
-		fail("PING: %v", err)
+		smoke.Fail("PING: %v", err)
 	}
 	stats := c.Stats()
 	fmt.Printf("custom driver: PING OK, pool active=%d idle=%d\n", stats.Active, stats.Idle)
@@ -170,11 +169,11 @@ func customDriver(c *gredis.Client) {
 func discoveryRoundTrip(dc *gredis.Client) {
 	ctx := context.Background()
 	if _, err := redis.String(dc.NewCommand("SET", "disc-key", "disc-value").Result(ctx)); err != nil {
-		fail("discovery SET: %v", err)
+		smoke.Fail("discovery SET: %v", err)
 	}
 	dv, err := redis.String(dc.NewCommand("GET", "disc-key").Result(ctx))
 	if err != nil || dv != "disc-value" {
-		fail("discovery GET: got=%q err=%v", dv, err)
+		smoke.Fail("discovery GET: got=%q err=%v", dv, err)
 	}
 	fmt.Println("discovery: instance resolved via backend -> SET/GET OK")
 }
@@ -192,18 +191,18 @@ func rateLimit(c *gredis.Client) {
 		case errors.Is(err, chain.ErrRateLimited):
 			rejected++
 		default:
-			fail("governance SET: %v", err)
+			smoke.Fail("governance SET: %v", err)
 		}
 	}
 	if admitted == 0 || rejected == 0 {
-		fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
+		smoke.Fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
 	}
 	// The bucket starts empty and refills at 5/s while idle, so the first
 	// burst is mostly rejected; after a second's idle the stockpile is back
 	// and a second burst is partly admitted. That pair is what proves the
 	// rule governs INCR (and only INCR: a GET never trips it).
 	if _, err := c.NewCommand("GET", "rl-counter").Result(context.Background()); err != nil {
-		fail("GET under a rate-limited service: %v", err)
+		smoke.Fail("GET under a rate-limited service: %v", err)
 	}
 	fmt.Printf("governance: INCR rate limit admitted=%d rejected=%d, GET ungoverned\n", admitted, rejected)
 }
@@ -211,8 +210,8 @@ func rateLimit(c *gredis.Client) {
 // health proves the pool's health.Indicator is aggregated by the actuator.
 func health() {
 	const base = "http://127.0.0.1:9370"
-	mustStatus(base+"/readyz", http.StatusOK)
-	mustStatus(base+"/health", http.StatusOK)
+	smoke.Get(base + "/readyz").AssertStatus(http.StatusOK)
+	smoke.Get(base + "/health").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP (redigo health.Indicator aggregated)")
 }
 
@@ -221,32 +220,13 @@ func health() {
 // batch processor and checks Jaeger.
 func observability() {
 	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "redigo-example"); err != nil {
-		fail("%v", err)
+		smoke.Fail("%v", err)
 	}
 }
 
 // ----------------------------------------------------------------------------
 // Helpers
 // ----------------------------------------------------------------------------
-
-// mustStatus fetches url and exits non-zero unless the status is want.
-func mustStatus(url string, want int) {
-	resp, err := http.Get(url)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != want {
-		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
-	}
-}
-
-// fail prints the reason and exits non-zero.
-func fail(format string, args ...any) {
-	log.Error(context.Background(), log.TagAppDef, fmt.Errorf(format, args...), "example failed")
-	os.Exit(1)
-}
 
 // init sets the working directory of the application to the directory
 // where this source file resides.

@@ -24,6 +24,11 @@ import (
 	"go-spring.org/stdlib/testing/assert"
 )
 
+// newTestConfig builds a Config with only the listen address set.
+func newTestConfig(addr string) Config {
+	return Config{Addr: addr}
+}
+
 // TestConfigDefaults pins the "only addr is required" contract: a minimal
 // block binds and the omitted key lands on its documented default.
 func TestConfigDefaults(t *testing.T) {
@@ -32,7 +37,6 @@ func TestConfigDefaults(t *testing.T) {
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.Driver).Equal("")
 	assert.String(t, c.Addr).Equal(":8000")
 	assert.String(t, c.Name).Equal("goframe")
 }
@@ -40,13 +44,11 @@ func TestConfigDefaults(t *testing.T) {
 // TestConfigOverrides binds every key to a non-default value.
 func TestConfigOverrides(t *testing.T) {
 	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
-		"driver": "myDriver",
-		"addr":   ":9000",
-		"name":   "demo-http",
+		"addr": ":9000",
+		"name": "demo-http",
 	}))
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
-	assert.String(t, c.Driver).Equal("myDriver")
 	assert.String(t, c.Addr).Equal(":9000")
 	assert.String(t, c.Name).Equal("demo-http")
 }

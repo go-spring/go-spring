@@ -15,68 +15,73 @@
  */
 
 // Package StarterHertz registers Hertz servers as Go-Spring starter beans. Each
-// "${spring.hertz.<name>}" entry becomes one [Server] bean, named after the
-// entry and exported as a gs.Server.
+// "${spring.hertz.<name>}" entry becomes one [ServerStarter] bean, named after
+// the entry and exported as a gs.Server.
 //
 // # Configuration
 //
 // Each entry supplies the listen address; every other key has a default:
 //
 //	spring.hertz.api.addr=127.0.0.1:8000
-//	spring.hertz.api.driver=api
 //
 // [Config] carries the listener settings — read, write and idle timeouts and
-// the server-side TLS block. The entry's ${driver} key names the [Driver] bean
-// that assembles the server; an entry without it inherits
-// spring.hertz.default-driver, and an empty value means the single Driver bean
-// in the container.
+// the server-side TLS block.
 //
-// The starter registers the bundled [DefaultDriver] unconditionally. It is the
-// standard assembly — a bare engine configured from Config (address, timeouts,
-// TLS) — and mounts no route: the application contributes a Driver bean that
-// builds on it and mounts its routes and middleware:
+// Every entry requires exactly one [Server] bean, named after the
+// entry: spring.hertz.api is served by the bean named "api", and an entry
+// without one fails construction. There is no selection key. The bundled
+// [NewInstance] is the standard assembly — an engine configured from Config
+// (address, timeouts, TLS) — and mounts no route; it is not registered as a
+// bean. The application's Server bean calls it and mounts its routes and
+// middleware on what comes back:
 //
-//	type apiDriver struct{ repo *Repo }
+//	type apiServer struct{ repo *Repo }
 //
-//	func (d *apiDriver) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
-//		s, err := DefaultDriver{}.CreateServer(ctx, name, c)
+//	func (s *apiServer) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
+//		instance, err := NewInstance(config)
 //		if err != nil {
 //			return nil, err
 //		}
-//		s.Hertz().GET("/greet", func(_ context.Context, c *app.RequestContext) error { return c.String(200, repo.Greet()) })
-//		return s, nil
+//		instance.Hertz.GET("/greet", func(_ context.Context, c *app.RequestContext) error { return c.String(200, repo.Greet()) })
+//		return instance, nil
 //	}
 //
-//	gs.Provide(func(repo *Repo) Driver { return &apiDriver{repo} }).Name("api")
+//	gs.Provide(func(repo *Repo) Server { return &apiServer{repo} }).Name("api")
+//
+// The starter wraps the returned [Instance] as the entry's [ServerStarter],
+// which owns the lifecycle.
 //
 // # Building the server
 //
-// [Driver] is the one code seam, and it owns the full assembly. Routes,
-// middleware and per-engine tuning live on the mutable engine [Server.Hertz]
-// returns; a driver that wants its own engine options or a wrapped transport
-// builds them itself, wraps the engine with [NewServer], and owns and owns the lifecycle contract
-// ([Server.Run] serves only after the ready signal, [Server.Stop] drains). Do not
-// add policy in the starter: recovery, tracing, request IDs, CORS and the like
-// belong to the application's Driver, which means them. Never branch on the
-// name a driver is handed — a server with different routes is another Driver
-// bean, selected by the entry's ${driver} key.
+// [Server] is the one code seam, and it owns the full assembly. Routes,
+// middleware and per-engine tuning live on the mutable engine
+// [Instance.Hertz]; a Server bean that wants its own engine options builds its
+// own [Instance] with the `config.Option`s it chooses. The lifecycle contract
+// is the starter's: [ServerStarter.Run] serves only after the ready signal,
+// [ServerStarter.Stop] drains. Do not add policy in the starter: recovery,
+// tracing, request IDs, CORS and the like belong to the application's Server
+// bean, which means them. Never branch on the name a Server bean is handed — a
+// server with different routes is another Server bean, named after its own
+// entry.
 //
 // # Lifecycle
 //
-// A misconfigured TLS block or an error from the [Driver] fails at
-// construction. Run serves only after the readiness signal, and the engine
-// binds its port there, not at construction. Stop drains in-flight requests
-// through the engine's Shutdown.
+// A misconfigured TLS block or an error from the [Server] bean fails at
+// construction. [ServerStarter.Run] serves only after the readiness signal, and
+// the engine binds its port there, not at construction; an address the engine
+// cannot listen on is reported by a panic out of Run. [ServerStarter.Stop]
+// drains in-flight requests through the engine's Shutdown.
 //
 // # Limits worth knowing
 //
-//   - The engine is bare. Hertz's recovery, request logging, CORS, compression
-//     and the like are not installed; the application adds them in its
-//     Driver.
-//   - An entry that resolves to [DefaultDriver] serves with no route (every
-//     path answers 404). Unlike a client family's default, a server's default
-//     assembly has nothing of the application in it; the condition is visible
-//     rather than silent, and the entry's ${driver} key is how it is avoided.
-//   - Timeouts have no per-route override. They are server-wide, because they
-//     are properties of the listener the standard assembly owns.
+//   - The engine is bare: server.New() installs no middleware, so nothing is
+//     logged or recovered unless the application mounts it. Recovery, request
+//     logging, CORS, compression and the like are the application's Server
+//     bean's.
+//   - Two server starters in one process must not share a port; the
+//     application assigns non-conflicting addresses.
+//   - ca-file means mTLS: when set, the server requires and verifies client
+//     certificates.
+//   - Timeouts have no per-route override. They are engine-wide construction
+//     options of the engine the standard assembly builds.
 package StarterHertz

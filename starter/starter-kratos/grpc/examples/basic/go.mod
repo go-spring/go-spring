@@ -3,7 +3,6 @@ module go-spring.org/starter-kratos/grpc/examples/basic
 go 1.27
 
 require (
-	github.com/go-kratos/kratos/v2 v2.9.2
 	go-spring.org/spring v1.3.4
 	go-spring.org/starter-kratos v0.0.0
 	google.golang.org/grpc v1.80.0
@@ -15,8 +14,10 @@ require (
 	github.com/bytedance/mockey v1.4.8 // indirect
 	github.com/expr-lang/expr v1.17.8 // indirect
 	github.com/go-kratos/aegis v0.2.0 // indirect
+	github.com/go-kratos/kratos/v2 v2.9.2 // indirect
 	github.com/go-playground/form/v4 v4.3.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
+	github.com/gopherjs/gopherjs v1.20.2 // indirect
 	github.com/gorilla/mux v1.8.1 // indirect
 	github.com/jtolds/gls v4.20.0+incompatible // indirect
 	github.com/magiconair/properties v1.8.10 // indirect
@@ -33,6 +34,8 @@ require (
 	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/sys v0.47.0 // indirect
 	golang.org/x/text v0.41.0 // indirect
+	google.golang.org/genproto/googleapis/api v0.0.0-20260427160629-7cedc36a6bc4 // indirect
+	google.golang.org/genproto/googleapis/rpc v0.0.0-20260427160629-7cedc36a6bc4 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )

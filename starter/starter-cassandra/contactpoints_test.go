@@ -25,7 +25,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/stdlib/testing/assert"
 )
 
@@ -40,12 +40,12 @@ func (f fakeDiscovery) Resolve(context.Context, string) ([]discovery.Endpoint, e
 
 // discoveryRuntime builds the smallest runtime contactPoints reads: the
 // directory it resolves through. UsesDiscovery needs nothing else.
-func discoveryRuntime(t *testing.T, eps ...discovery.Endpoint) *governance.Runtime {
+func discoveryRuntime(t *testing.T, eps ...discovery.Endpoint) *outbound.Runtime {
 	t.Helper()
 	mgr := discovery.NewManager(map[string]discovery.Discovery{
 		"static": fakeDiscovery{eps: eps},
 	})
-	return &governance.Runtime{Directory: mgr}
+	return &outbound.Runtime{Directory: mgr}
 }
 
 // TestContactPointsStatic pins the direct arm: without a service-name the

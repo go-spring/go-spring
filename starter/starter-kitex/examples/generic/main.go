@@ -22,9 +22,12 @@ import (
 	"github.com/cloudwego/kitex/client"
 	"github.com/cloudwego/kitex/client/genericclient"
 	"github.com/cloudwego/kitex/pkg/generic"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/generic/kitex_gen/echo"
+	"go-spring.org/starter-kitex/examples/generic/kitex_gen/echo/echoservice"
 )
 
 const (
@@ -35,9 +38,22 @@ const (
 )
 
 func init() {
-	// The Driver registers the generated thrift service — the same server
-	// shape as examples/basic.
-	gs.Provide(func() StarterKitex.Driver { return apiDriver{} }).Name("api")
+	// The Server bean registers the generated thrift service — the same
+	// server shape as examples/basic.
+	gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+// The generic client is wire-compatible with this plain server, so the server
+// side carries nothing generic-specific.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
+	instance, err := StarterKitex.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
 }
 
 // EchoServiceImpl implements the thrift-generated EchoService.
@@ -50,7 +66,7 @@ func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*ech
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 		fmt.Println("SMOKE OK")
 	}, "The server listens on :8895; follow the README commands in another terminal.")
@@ -63,32 +79,32 @@ func runTest() {
 	// struct in the file.
 	p, err := generic.NewThriftFileProvider(idlPath)
 	if err != nil {
-		fail("load thrift IDL %s: %v", idlPath, err)
+		smoke.Fail("load thrift IDL %s: %v", idlPath, err)
 	}
 	// Wrap the parsed IDL in a JSON<->Thrift codec.
 	g, err := generic.JSONThriftGeneric(p)
 	if err != nil {
-		fail("build json-thrift generic codec: %v", err)
+		smoke.Fail("build json-thrift generic codec: %v", err)
 	}
 	cli, err := genericclient.NewClient(name, g, client.WithHostPorts(addr))
 	if err != nil {
-		fail("create generic client: %v", err)
+		smoke.Fail("create generic client: %v", err)
 	}
 
 	// Invoke by method name with a JSON body — the flat request struct as JSON.
 	reqJSON := fmt.Sprintf(`{"message":%q}`, wantBody)
 	respJSON, err := call(context.Background(), cli, "Echo", reqJSON)
 	if err != nil {
-		fail("generic call Echo: %v", err)
+		smoke.Fail("generic call Echo: %v", err)
 	}
 	var parsed struct {
 		Message string `json:"message"`
 	}
 	if err := json.Unmarshal([]byte(respJSON), &parsed); err != nil {
-		fail("parse response JSON %q: %v", respJSON, err)
+		smoke.Fail("parse response JSON %q: %v", respJSON, err)
 	}
 	if parsed.Message != wantBody {
-		fail("generic echo: got %q want %q", parsed.Message, wantBody)
+		smoke.Fail("generic echo: got %q want %q", parsed.Message, wantBody)
 	}
 	fmt.Printf("generic call returned JSON: %s\n", respJSON)
 }
@@ -111,11 +127,6 @@ func call(ctx context.Context, cli genericclient.Client, method, reqJSON string)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory

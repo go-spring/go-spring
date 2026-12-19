@@ -6,7 +6,7 @@ A [Dubbo-go](https://dubbo.apache.org/en/overview/mannual/golang-sdk/)
 `GreetService` example that speaks the **JSON-RPC 2.0** protocol — HTTP/1.1
 transport with a **JSON** body — wired the Go-Spring way via the reusable **starter-dubbo** library: `spring.dubbo.global.config-file` points at a native `dubbogo.yaml`
 (application identity, registry, metrics and tracing are configured there), the
-provider supplies a `Driver`, and `gs.Run()` drives the lifecycle of the
+provider supplies a `Server` bean, and `gs.Run()` drives the lifecycle of the
 `gs.Server` bean created for the entry.
 
 Unlike the Triple sibling in [`../observability-stack`](../observability-stack), this protocol has no
@@ -54,7 +54,7 @@ and that the backends stay up (endpoint + liveness). The script runs with
 starter/starter-dubbo/examples/jsonrpc/
 ├── idl/greet.go             # the "IDL": interface name + method-name constants
 ├── idl/gen-code.sh          # no-op — JSON-RPC has no IDL codegen
-├── provider/handler.go      # GreetProvider + Driver (service registration; registry/metrics/tracing come from conf/dubbogo.yaml)
+├── provider/handler.go      # GreetProvider + Server bean (service registration; registry/metrics/tracing come from conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
 ├── provider/conf/app.properties  # provider config (listen address + log file; registry/metrics/tracing are code options)
 ├── consumer/main.go         # gs-wired consumer: the starter's *client.Client + one reference bean; asserts and exits
@@ -104,7 +104,6 @@ spring.http.server.enabled=false
 
 # The dubbo server only starts when its address is configured.
 spring.dubbo.server.api.addr=127.0.0.1:20002
-spring.dubbo.server.api.driver=api
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.api.protocol=jsonrpc
 ```

@@ -33,7 +33,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterTRPC "go-spring.org/starter-trpc"
 	greet "go-spring.org/starter-trpc/example-retry/idl"
 	_ "trpc.group/trpc-go/trpc-filter/slime"
@@ -47,7 +49,19 @@ import (
 var service = &GreetServiceImpl{}
 
 func init() {
-	gs.Provide(func() StarterTRPC.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterTRPC.Server { return apiServer{} }).Name("trpc")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
+	s, err := StarterTRPC.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	greet.RegisterGreetServiceService(s, service)
+	return s, nil
 }
 
 // GreetServiceImpl implements the GreetService defined in greet.proto.
@@ -75,7 +89,7 @@ func (s *GreetServiceImpl) Hedge(ctx context.Context, req *greet.GreetRequest) (
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -89,7 +103,7 @@ func runTest() {
 		if _, err := proxy.Greet(ctx, &greet.GreetRequest{Name: "ready"}); err == nil {
 			break
 		} else if time.Since(start) > 5*time.Second {
-			fail("call before the retry case: %v", err)
+			smoke.Fail("call before the retry case: %v", err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -99,10 +113,10 @@ func runTest() {
 	service.flaky.Store(0)
 	rsp, err := proxy.Greet(ctx, &greet.GreetRequest{Name: "flaky"})
 	if err != nil {
-		fail("retry: got %v, want a successful third attempt", err)
+		smoke.Fail("retry: got %v, want a successful third attempt", err)
 	}
 	if attempts := service.flaky.Load(); attempts != 3 {
-		fail("retry: server saw %d attempts, want 3", attempts)
+		smoke.Fail("retry: server saw %d attempts, want 3", attempts)
 	}
 	fmt.Println("retry: third attempt returned:", rsp.Greeting)
 
@@ -112,24 +126,19 @@ func runTest() {
 	start := time.Now()
 	rsp, err = proxy.Hedge(ctx, &greet.GreetRequest{Name: "Go-Spring"})
 	if err != nil {
-		fail("hedging: %v", err)
+		smoke.Fail("hedging: %v", err)
 	}
 	// Let the remaining attempts reach the server before reading the count.
 	time.Sleep(100 * time.Millisecond)
 	attempts := service.hedge.Load()
 	if attempts < 2 {
-		fail("hedging: server saw %d attempt(s), want at least 2", attempts)
+		smoke.Fail("hedging: server saw %d attempt(s), want at least 2", attempts)
 	}
 	if elapsed := time.Since(start); elapsed >= time.Second {
-		fail("hedging: the call took %s, want the first attempt's latency", elapsed)
+		smoke.Fail("hedging: the call took %s, want the first attempt's latency", elapsed)
 	}
 	fmt.Printf("hedging: %d attempts for one call, answered in %s: %s\n",
 		attempts, time.Since(start).Round(time.Millisecond), rsp.Greeting)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory where

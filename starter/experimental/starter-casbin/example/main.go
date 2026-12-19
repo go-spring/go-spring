@@ -28,6 +28,7 @@ import (
 	"github.com/casbin/casbin/v2/persist"
 	fileadapter "github.com/casbin/casbin/v2/persist/file-adapter"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterCasbin "go-spring.org/starter-casbin"
 )
 
@@ -121,7 +122,7 @@ func main() {
 		_, _ = w.Write([]byte("deny"))
 	})
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest(svrBean.Interface().(*Service))
 	}, "Follow the README commands in another terminal.")

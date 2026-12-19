@@ -1,7 +1,7 @@
 # starter-dubbo Streaming Example
 
 One Triple RPC in each of the three streaming modes: server streaming, client streaming and
-bidirectional streaming. The starter registers no service; the `Driver` registers the
+bidirectional streaming. The starter registers no service; the `Server` bean registers the
 generated handler, and the streaming methods are ordinary `server.MethodInfo` entries produced by
 `protoc-gen-go-triple`.
 
@@ -50,7 +50,6 @@ generated `MethodInfo` table is what routes each method to its stream shape.
 spring.http.server.enabled=false
 
 spring.dubbo.server.stream.addr=127.0.0.1:20000
-spring.dubbo.server.stream.driver=api
 spring.dubbo.server.stream.protocol=tri
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 ```
@@ -90,7 +89,7 @@ GOWORK=off ./check.sh
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts all
-three modes with `gs.RunSmoke` (server-stream order, client-stream sum, bidi echo, and the normal
+three modes with `smoke.Main` (server-stream order, client-stream sum, bidi echo, and the normal
 stream close) and prints `SMOKE OK`; `check.sh` requires that marker, then verifies that port 20000
 no longer accepts connections after the graceful exit. Exit code 0 means pass. No external service
 is needed.

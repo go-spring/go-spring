@@ -27,7 +27,8 @@ released.
   `spring.observability.trace.exporter=stdout`
 - **Prometheus metrics**: `http_server_request_duration_seconds_count{http_route="/api/greet",...}`
   on the actuator port; `metrics.port=0` means there is no second metrics server
-- **Route on every signal**: `otelhttp.WithRouteTag` names the route on the span and the metric
+- **Route on every signal**: the middleware sets `http.Request.Pattern` before `otelhttp` starts,
+  so `http.route` appears on spans and metrics
 
 ## Why the engine, not each route
 
@@ -38,26 +39,31 @@ bytes to it, so the recorded status code and body size are the real ones. One mi
 engine therefore instruments every route, present and future:
 
 ```go
-e.Use(echo.WrapMiddleware(otelhttp.NewMiddleware(operation,
+e.Use(echo.MiddlewareFunc(func(next echo.HandlerFunc) echo.HandlerFunc {
+	return func(c echo.Context) error {
+		if c.Request().URL.Path == route {
+			c.Request().Pattern = route
+		}
+		return next(c)
+	}
+}), echo.WrapMiddleware(otelhttp.NewMiddleware(operation,
 	otelhttp.WithSpanNameFormatter(spanName))), traceparentResponse)
 
-e.GET(route, echo.WrapHandler(otelhttp.WithRouteTag(route, http.HandlerFunc(greet))))
+e.GET(route, echo.WrapHandler(http.HandlerFunc(greet)))
 ```
 
 Two things stay explicit. The middleware runs before echo has routed the request, so the route
-pattern is not known there: `spanName` names the span `"<method> <path>"`, and
-`WithRouteTag` on the route supplies the `http.route` attribute. And this version of `otelhttp`
-does not put the span context on the response, so `traceparentResponse` — which runs inside the
-span — does it with the global propagator.
+pattern is not known there: this example sets `http.Request.Pattern` before tracing for its one
+route, and `spanName` names the span `"<method> <path>"`. This version of `otelhttp` does not
+put the span context on the response, so `traceparentResponse` — which runs inside the span —
+does it with the global propagator.
 
 ## Configuration
 
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
 spring.echo.api.addr=127.0.0.1:8042
-spring.echo.api.driver=api
 
 spring.observability.enable=true
 spring.observability.service-name=echo-observability-example
@@ -103,7 +109,7 @@ request. Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-propagation and the metric with `gs.RunSmoke` and prints `SMOKE OK`; `check.sh` requires that
+propagation and the metric with `smoke.Main` and prints `SMOKE OK`; `check.sh` requires that
 marker, then requires the exported server spans in the output — the app cannot read its own
 stdout — and verifies that ports 8042 and 9984 no longer accept connections after the graceful
 exit. Exit code 0 means pass. No external service is needed.

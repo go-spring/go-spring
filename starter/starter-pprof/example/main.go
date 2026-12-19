@@ -25,12 +25,12 @@ import (
 	"runtime"
 	"time"
 
-	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-pprof"
 )
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest()
 	}, "Follow the README commands in another terminal.")

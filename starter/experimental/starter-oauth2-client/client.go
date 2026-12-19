@@ -20,8 +20,8 @@ import (
 	"net/http"
 	"net/url"
 
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/security"
@@ -64,7 +64,7 @@ type Client struct {
 // newClient assembles the client. runtime is the governance plane the
 // transports' executors are read from; a nil runtime yields unprotected
 // transports, which is what a standalone (non-container) call gets.
-func newClient(ctx *gs.ContextProvider, id string, c RegistrationConfig, p *Provider, runtime *governance.Runtime) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, id string, c RegistrationConfig, p *Provider, runtime *outbound.Runtime) (*Client, error) {
 	log.Debug(ctx.Context, log.TagAppDef, "creating oauth2 client", func() []log.Field {
 		return []log.Field{
 			log.String("registration", id),
@@ -125,7 +125,7 @@ func newClient(ctx *gs.ContextProvider, id string, c RegistrationConfig, p *Prov
 // standalone call, or a test wiring where gs forces every injection
 // nullable) yields nil, which leaves the transport unprotected — the same
 // behavior a governance-off document produces.
-func executorFor(runtime *governance.Runtime, service string, def resilience.TimeoutRetry) chain.Executor {
+func executorFor(runtime *outbound.Runtime, service string, def resilience.TimeoutRetry) chain.Executor {
 	if runtime == nil {
 		return nil
 	}

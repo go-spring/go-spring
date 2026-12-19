@@ -15,18 +15,18 @@
  */
 
 // Command example is starter-echo's middleware example: one instance whose
-// Driver mounts a middleware chain the application wrote itself —
+// Server bean mounts a middleware chain the application wrote itself —
 // recovery, request ID, access log and CORS. The starter ships none of them,
 // recovery included. The app self-asserts each behavior and exits non-zero on
 // failure.
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -36,7 +36,9 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v4"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterEcho "go-spring.org/starter-echo"
 )
 
@@ -49,7 +51,47 @@ const requestIDHeader = "X-Request-ID"
 var accessCount atomic.Int64
 
 func init() {
-	gs.Provide(func() StarterEcho.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterEcho.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterEcho.Config, runtime *inbound.Runtime) (*StarterEcho.Instance, error) {
+	s, err := StarterEcho.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+
+	// Recovery: echo does not recover a panicking handler — net/http
+	// recovers it per connection and closes it — so the application
+	// supplies the recovering middleware. It turns the panic into an
+	// error and hands it straight to HTTPErrorHandler, which owns the
+	// shape of the answer: every plain error becomes one JSON body, and
+	// an echo.HTTPError keeps the status its handler chose. Answering
+	// here rather than returning the error keeps the answer inside the
+	// middleware chain, so the access log sees the real status.
+	s.Echo.HTTPErrorHandler = jsonErrorHandler
+
+	// Middleware run in the order they are added: the request ID is
+	// assigned first so the access log can name the request, and the
+	// access log wraps recovery so a request that ends in a panic is
+	// still logged, with its final status.
+	s.Echo.Use(requestID, accessLog, recovery)
+
+	api := s.Echo.Group("/api", cors())
+	api.OPTIONS("/greet", noContent)
+	api.OPTIONS("/panic", noContent)
+	api.GET("/greet", func(c echo.Context) error {
+		return c.JSON(http.StatusOK, map[string]string{
+			"message":    "Hi, " + c.QueryParam("name"),
+			"request_id": c.Request().Header.Get(requestIDHeader),
+		})
+	})
+	api.GET("/panic", func(c echo.Context) error {
+		panic("a handler that gives up")
+	})
+	return s, nil
 }
 
 // jsonErrorHandler is the application's recovery surface: a panic recovered by
@@ -152,69 +194,51 @@ func newRequestID() string {
 }
 
 func main() {
-	gs.RunSmoke(func() {
-		time.Sleep(500 * time.Millisecond)
+	smoke.Main(func() {
+		smoke.WaitReady(appBase, 5*time.Second)
 		runTest()
 	}, "curl -i http://127.0.0.1:8022/api/greet?name=world")
 }
 
 const appBase = "http://127.0.0.1:8022"
 
-// runTest asserts the four behaviors of the chain; fail exits non-zero.
+// runTest asserts the four behaviors of the chain; a wrong answer exits
+// non-zero.
 func runTest() {
 	// Request ID: a request without one gets a generated ID on the response.
-	resp, body := get(appBase+"/api/greet?name=world", "")
-	assertBody(body, fmt.Sprintf(`{"message":"Hi, world","request_id":"%s"}`, resp.Header.Get(requestIDHeader)))
+	resp := get("/api/greet?name=world", "").AssertStatus(http.StatusOK)
+	resp.AssertBody(fmt.Sprintf(`{"message":"Hi, world","request_id":"%s"}`, resp.Header.Get(requestIDHeader)))
 	if len(resp.Header.Get(requestIDHeader)) != 32 {
-		fail("generated request id %q is not 128-bit hex", resp.Header.Get(requestIDHeader))
+		smoke.Fail("generated request id %q is not 128-bit hex", resp.Header.Get(requestIDHeader))
 	}
 
 	// Request ID: a supplied ID is echoed back, in the header and in the body.
-	resp, body = get(appBase+"/api/greet", "req-7")
-	if got := resp.Header.Get(requestIDHeader); got != "req-7" {
-		fail("request id: response carries %q, want the supplied req-7", got)
-	}
-	assertBody(body, `{"message":"Hi, ","request_id":"req-7"}`)
+	get("/api/greet", "req-7").
+		AssertStatus(http.StatusOK).
+		AssertHeader(requestIDHeader, "req-7").
+		AssertBody(`{"message":"Hi, ","request_id":"req-7"}`)
 
 	// Recovery: a panicking handler answers 500 JSON and the process survives.
-	resp, body = get(appBase+"/api/panic", "")
-	if resp.StatusCode != http.StatusInternalServerError {
-		fail("panic: got status %d, want 500", resp.StatusCode)
-	}
-	assertBody(body, `{"error":"Internal Server Error"}`)
-	resp, _ = get(appBase+"/api/greet?name=again", "")
-	if resp.StatusCode != http.StatusOK {
-		fail("server did not survive the panic: status %d", resp.StatusCode)
-	}
+	get("/api/panic", "").AssertStatus(http.StatusInternalServerError).
+		AssertBody(`{"error":"Internal Server Error"}`)
+	get("/api/greet?name=again", "").AssertStatus(http.StatusOK)
 
 	// CORS: the preflight is answered by the policy, not by the route.
-	req, err := http.NewRequest(http.MethodOptions, appBase+"/api/greet", nil)
-	if err != nil {
-		fail("build preflight: %v", err)
-	}
+	req, _ := http.NewRequest(http.MethodOptions, appBase+"/api/greet", nil)
 	req.Header.Set("Origin", "https://example.com")
 	req.Header.Set("Access-Control-Request-Method", http.MethodGet)
 	req.Header.Set("Access-Control-Request-Headers", requestIDHeader)
-	pre, err := http.DefaultClient.Do(req)
-	if err != nil {
-		fail("preflight: %v", err)
-	}
-	_ = pre.Body.Close()
-	if pre.StatusCode != http.StatusNoContent {
-		fail("preflight: got status %d, want 204", pre.StatusCode)
-	}
-	if got := pre.Header.Get("Access-Control-Allow-Origin"); got != "*" {
-		fail("preflight: Access-Control-Allow-Origin is %q, want *", got)
-	}
+	pre := smoke.Do(req).AssertStatus(http.StatusNoContent).
+		AssertHeader("Access-Control-Allow-Origin", "*")
 	if !strings.Contains(pre.Header.Get("Access-Control-Allow-Headers"), requestIDHeader) {
-		fail("preflight: Access-Control-Allow-Headers is %q, want it to allow %s",
+		smoke.Fail("preflight: Access-Control-Allow-Headers is %q, want it to allow %s",
 			pre.Header.Get("Access-Control-Allow-Headers"), requestIDHeader)
 	}
 
 	// Access log: one line per request, so the counter is at least the number
 	// of requests made so far.
 	if n := accessCount.Load(); n < 4 {
-		fail("access log: %d lines for at least 4 requests", n)
+		smoke.Fail("access log: %d lines for at least 4 requests", n)
 	}
 
 	// The marker check.sh greps: a green exit alone would also cover a process
@@ -222,36 +246,15 @@ func runTest() {
 	fmt.Println("SMOKE OK")
 }
 
-// get performs the request and fails unless the response is 200; the request
-// ID header is sent only when id is not empty.
-func get(url, id string) (*http.Response, []byte) {
-	req, err := http.NewRequest(http.MethodGet, url, nil)
-	if err != nil {
-		fail("build request %s: %v", url, err)
-	}
+// get fetches appBase+path, sending id as the request ID header unless it is
+// empty.
+func get(path, id string) smoke.Resp {
+	req, _ := http.NewRequest(http.MethodGet, appBase+path, nil)
 	if id != "" {
 		req.Header.Set(requestIDHeader, id)
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	return resp, body
+	return smoke.Do(req)
 }
-
-func assertBody(got []byte, want string) {
-	if strings.TrimSpace(string(got)) != want {
-		fail("unexpected body: got %s want %s", got, want)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
 func init() {
 	var execDir string
 	_, filename, _, ok := runtime.Caller(0)

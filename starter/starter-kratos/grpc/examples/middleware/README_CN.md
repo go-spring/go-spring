@@ -4,7 +4,7 @@
 
 ## 展示内容
 
-kratos 的两个扩展点合用。两个条目（`api`、`admin`）各选自己的具名 `Driver` bean，并用 `s.GRPC().Use("/*", ...)` 安装原生 kratos middleware，在响应头写 `x-instance`。`Driver` 提供原生 `kratos.Option`——一个 `kratos.Registrar`——两个 `kratos.App` 启动时都注册到共享 recorder。
+kratos 的两个扩展点合用。两个条目（`api`、`admin`）各由自己的 `Server` bean 服务，用 `Instance.GRPC.Use("/*", ...)` 安装原生 kratos middleware，在响应头写 `x-instance`。每个 `Server` bean 提供原生 `kratos.Option`——一个 `kratos.Registrar`——两个 `kratos.App` 启动时都注册到共享 recorder。
 
 ## 配置
 
@@ -14,11 +14,9 @@ spring.http.server.enabled=false
 
 spring.kratos-grpc.api.addr=127.0.0.1:18111
 spring.kratos-grpc.api.name=kratos-grpc-middleware-api
-spring.kratos-grpc.api.driver=api
 
 spring.kratos-grpc.admin.addr=127.0.0.1:18112
 spring.kratos-grpc.admin.name=kratos-grpc-middleware-admin
-spring.kratos-grpc.admin.driver=admin
 ```
 
 ## 手动验证
@@ -27,7 +25,7 @@ spring.kratos-grpc.admin.driver=admin
 grpcurl -plaintext -d '{}' 127.0.0.1:18111 middleware.Tag/Get ; grpcurl -plaintext -d '{}' 127.0.0.1:18112 middleware.Tag/Get
 ```
 
-`RunSmoke` 支持 `-manual`，保持进程运行以便交互验证：
+`smoke.Main` 支持 `-manual`，保持进程运行以便交互验证：
 
 ```bash
 go run . -manual
@@ -39,4 +37,4 @@ go run . -manual
 ./check.sh
 ```
 
-在 18111/18112 跑两个实例。自测证明每个实例跑了各自的具名 `Driver` bean、原生 middleware 写入了 `x-instance`，且 `Driver` registrar 记录了两个配置名。要求 `SMOKE OK` 且端口释放。
+在 18111/18112 跑两个实例。自测证明每个实例跑了各自的 `Server` bean、原生 middleware 写入了 `x-instance`，且 `Server` 的 registrar 记录了两个配置名。要求 `SMOKE OK` 且端口释放。

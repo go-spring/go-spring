@@ -28,7 +28,6 @@ ghttp 读取的是全局 provider，不需要改代码。
 ```properties
 spring.http.server.enabled=false
 spring.goframe-http.obs.addr=127.0.0.1:18084
-spring.goframe-http.obs.driver=api
 spring.goframe-http.obs.name=goframe-http-obs
 ```
 

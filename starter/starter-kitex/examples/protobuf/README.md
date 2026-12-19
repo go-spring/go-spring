@@ -8,8 +8,8 @@ the single port serves both protobuf transports at once — **KitexProtobuf**
 (Kitex's own payload over TTHeader, the default) and **gRPC** (protobuf over
 HTTP/2): the server sniffs each connection and dispatches accordingly, and the
 client picks the wire protocol per call with `client.WithTransportProtocol`.
-The application contributes one `Driver` bean that registers the generated
-service on the server the starter builds. No registry and no docker.
+The application contributes one `Server` bean, named `kitex`, that registers
+the generated service on the server the starter builds. No registry and no docker.
 
 ## What it teaches
 
@@ -22,22 +22,19 @@ cli, _ := echoservice.NewClient("echo-protobuf", client.WithHostPorts(addr),
 	client.WithTransportProtocol(transport.GRPC))                                             // gRPC
 ```
 
-**2. The Driver registers the generated service.** The protobuf codegen adds
+**2. The Server bean registers the generated service.** The protobuf codegen adds
 no compatible-unary middleware, so `compatible-unary-middleware` stays off
 (the starter's default) — the opposite of the thrift examples:
 
 ```go
-gs.Provide(func() StarterKitex.Driver { return apiDriver{} }).Name("api")
+gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
 
-func (apiDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
-	srv, err := StarterKitex.NewServer(c)
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, runtime *inbound.Runtime) (*StarterKitex.Instance, error) {
+	instance, err := StarterKitex.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}
-	if err := echoservice.RegisterService(srv.Server(), &EchoServiceImpl{}); err != nil {
-		return nil, err
-	}
-	return srv, nil
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
 }
 ```
 
@@ -50,7 +47,6 @@ and asserts the message round-trips.
 
 ```properties
 spring.kitex.addr=127.0.0.1:8894
-spring.kitex.driver=api
 spring.kitex.name=echo-protobuf
 ```
 

@@ -21,7 +21,7 @@ import (
 	"strings"
 
 	"go-spring.org/cloud/actuator/health"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -47,7 +47,7 @@ func init() {
 	// unconditionally, so the ctor below can require one — under gs the Driver
 	// is never nil. Which Driver an instance uses is the config's call — see
 	// [Config.Driver]; nothing is displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Name("cassandra.driver")
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
 
 	// Register one Cassandra client per entry under "${spring.cassandra}". The
 	// prefix names the implementation, so no `backend` discriminator is needed:
@@ -112,7 +112,7 @@ func contactTarget(c Config) string {
 // [NewClient] — so the client is assembled complete in one step, with the
 // resilience manager required: the container supplies it via the governance
 // center, so a center without one fails at construction.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
 	log.Debug(ctx.Context, log.TagAppDef, "creating cassandra client", func() []log.Field {
 		fields := []log.Field{log.Strings("hosts", c.Hosts)}
 		if c.ServiceName != "" {

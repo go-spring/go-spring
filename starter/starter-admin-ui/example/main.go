@@ -28,7 +28,7 @@ import (
 	"strings"
 	"time"
 
-	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-admin-ui"
 	"go-spring.org/stdlib/httputil"
 )
@@ -98,7 +98,7 @@ func main() {
 	// synchronous seed poll runs; unbound targets would show as DOWN.
 	time.Sleep(200 * time.Millisecond)
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		// The verification runs alongside gs.Run() (which blocks serving the
 		// dashboard): wait for the Admin UI to bind (:9280), then let one
 		// full poll interval elapse so a second sweep runs after the seed
@@ -225,24 +225,10 @@ func mustGet(url string) string {
 // get fetches url with the configured bearer token, returning the body and
 // status code.
 func get(url string) (string, int) {
-	req, err := http.NewRequest(http.MethodGet, url, nil)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "request build failed:", url, err)
-		os.Exit(1)
-	}
+	req, _ := http.NewRequest(http.MethodGet, url, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "GET failed:", url, err)
-		os.Exit(1)
-	}
-	defer resp.Body.Close()
-	b, err := io.ReadAll(resp.Body)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "read failed:", url, err)
-		os.Exit(1)
-	}
-	return string(b), resp.StatusCode
+	resp := smoke.Do(req)
+	return resp.Body, resp.Status
 }
 
 func waitForPort(addr string, budget time.Duration) {

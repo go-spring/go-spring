@@ -2,14 +2,14 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-两个行为不同的 gRPC 条目，各自由具名的 `Driver` bean（`driver.go`）装配。driver 不会按实例名分支，所以差异就是两个 bean，逐条目选中。
+两个行为不同的 gRPC 条目，各自由与自己同名的 `Server` bean 装配。`Server` bean 不会按实例名分支，所以差异就是两个 bean，每个条目一个。
 
 ## 展示内容
 
 **1. 条目是独立服务端。** `spring.goframe-grpc.api` 与
 `spring.goframe-grpc.admin` 成为两个端口上的两个 `gs.Server` bean。
 
-**2. 一个条目一个 Driver。** `admin` Driver 给自己实例的回显加前缀，客户端能分辨是哪个条目回答的；`api` Driver 不加。
+**2. 一个条目一个 Server bean。** `adminServer` bean 给自己实例的回显加前缀，客户端能分辨是哪个条目回答的；`apiServer` bean 不加。
 
 **3. 业务状态原样透传。** 保留消息 `fail` 返回 `codes.InvalidArgument`，消息内容
 保持不变。
@@ -21,10 +21,8 @@
 ```properties
 spring.http.server.enabled=false
 spring.goframe-grpc.api.addr=127.0.0.1:18001
-spring.goframe-grpc.api.driver=api
 spring.goframe-grpc.api.name=goframe-grpc-api
 spring.goframe-grpc.admin.addr=127.0.0.1:18011
-spring.goframe-grpc.admin.driver=admin
 spring.goframe-grpc.admin.name=goframe-grpc-admin
 ```
 

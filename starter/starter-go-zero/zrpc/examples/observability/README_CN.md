@@ -10,8 +10,8 @@
 - trace 中间件打开 client 与 server span，file batcher 以 JSON 写入文件，
   无需 collector。
 
-`Driver` 只负责准备 span 文件目录并删除上次运行的文件；agent 与中间件
-开关都是原生配置：
+`Server` bean 只负责准备 span 文件目录、删除上次运行的文件并注册服务；agent
+与中间件开关都是原生配置：
 
 ```yaml
 Middlewares:

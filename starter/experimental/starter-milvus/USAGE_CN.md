@@ -162,7 +162,7 @@ gs.Run()
   │   治理应用之前为透传）
   ├─ 随后定身份并应用治理：
   │   service = ServiceLabel("milvus", addr) →
-  │   center.ExecutorFor("milvus", service)——构造期传入的注入 `*governance.Runtime`
+  │   center.ExecutorFor("milvus", service)——构造期传入的注入 `*outbound.Runtime`
   │   携带 `*resilience.Manager` / `*clientfault.Manager` →（fault 包裹 mgr.ExecutorFor）→
   │   slot.apply——此后每个 RPC 都过守卫；resilience manager 必填，center 始终存在
   ├─ 仅 ping=true：fail-fast 探针 HealthCheck（ListCollections 一次），出错 → Destroy()+启动失败
@@ -188,7 +188,7 @@ dial options，SDK 自己的 `DefaultGrpcOpts`（keepalive、连接退避、2GB 
 回、再追加守卫拦截器（unary + stream 建流）——是叠加不是替换。拦截器读每 client 一个
 slot，该 slot 由 `NewClient` 内部创建、用 `center.ExecutorFor("milvus", "milvus:<addr>")`
 应用并保持私有——它不能出现在导出的签名里（拨号时 dial options 已固定，所以构造器把
-拨号和应用两步一并收进来）——执行器由构造期传入的 `*governance.Runtime` 携带的
+拨号和应用两步一并收进来）——执行器由构造期传入的 `*outbound.Runtime` 携带的
 `*resilience.Manager` 与 `*clientfault.Manager` 构建
 （resilience manager 必填——容器始终提供；治理在客户端构造时即应用，
 所以 `newClient` 的 fail-fast 探针在 slot 应用之后才跑，治理开启时探针本身也过守卫）。

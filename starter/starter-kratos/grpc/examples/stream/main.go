@@ -30,7 +30,9 @@ import (
 	"strings"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -43,7 +45,21 @@ const (
 )
 
 func init() {
-	gs.Provide(func() StarterKratosGRPC.Driver { return apiDriver{} }).Name("api")
+	// One bean, one instance: the bean carries the entry's name (spring.kratos-grpc.api).
+	gs.Provide(func() StarterKratosGRPC.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer registers this example's streaming service on a server built by
+// NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, _ string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
+	s, err := StarterKratosGRPC.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.GRPC.RegisterService(&echoServiceDesc, echoService{})
+	return s, nil
 }
 
 // streamService is the handler interface grpc.RegisterService requires for the
@@ -140,7 +156,7 @@ func chatHandler(srv any, stream grpc.ServerStream) error {
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "grpcurl -plaintext -d '{\"value\":\"x\"}' 127.0.0.1:18121 stream.Echo/Feed")
 }
@@ -148,7 +164,7 @@ func main() {
 func runTest() {
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		fail("dial %s: %v", addr, err)
+		smoke.Fail("dial %s: %v", addr, err)
 	}
 	defer conn.Close()
 
@@ -166,7 +182,7 @@ func runTest() {
 			break
 		}
 		if time.Since(start) > 8*time.Second {
-			fail("server did not become ready: %v", serr)
+			smoke.Fail("server did not become ready: %v", serr)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -181,7 +197,7 @@ func runTest() {
 func serverStream() {
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		fail("dial: %v", err)
+		smoke.Fail("dial: %v", err)
 	}
 	defer conn.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -189,13 +205,13 @@ func serverStream() {
 
 	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{StreamName: "Feed", ServerStreams: true}, "/"+serviceName+"/Feed")
 	if err != nil {
-		fail("new Feed stream: %v", err)
+		smoke.Fail("new Feed stream: %v", err)
 	}
 	if err := stream.SendMsg(wrapperspb.String("tick")); err != nil {
-		fail("Feed send: %v", err)
+		smoke.Fail("Feed send: %v", err)
 	}
 	if err := stream.CloseSend(); err != nil {
-		fail("Feed close: %v", err)
+		smoke.Fail("Feed close: %v", err)
 	}
 	var got []string
 	for {
@@ -205,13 +221,13 @@ func serverStream() {
 			break
 		}
 		if err != nil {
-			fail("Feed recv: %v", err)
+			smoke.Fail("Feed recv: %v", err)
 		}
 		got = append(got, out.GetValue())
 	}
 	want := []string{"tick-0", "tick-1", "tick-2"}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
-		fail("Feed: got %v want %v", got, want)
+		smoke.Fail("Feed: got %v want %v", got, want)
 	}
 	fmt.Println("server stream:", got)
 }
@@ -222,22 +238,22 @@ func clientStream(conn *grpc.ClientConn) {
 
 	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{StreamName: "Collect", ClientStreams: true}, "/"+serviceName+"/Collect")
 	if err != nil {
-		fail("new Collect stream: %v", err)
+		smoke.Fail("new Collect stream: %v", err)
 	}
 	for _, name := range []string{"a", "b", "c"} {
 		if err := stream.SendMsg(wrapperspb.String(name)); err != nil {
-			fail("Collect send %s: %v", name, err)
+			smoke.Fail("Collect send %s: %v", name, err)
 		}
 	}
 	if err := stream.CloseSend(); err != nil {
-		fail("Collect close: %v", err)
+		smoke.Fail("Collect close: %v", err)
 	}
 	out := new(wrapperspb.StringValue)
 	if err := stream.RecvMsg(out); err != nil {
-		fail("Collect recv: %v", err)
+		smoke.Fail("Collect recv: %v", err)
 	}
 	if out.GetValue() != "a,b,c" {
-		fail("Collect: got %q want %q", out.GetValue(), "a,b,c")
+		smoke.Fail("Collect: got %q want %q", out.GetValue(), "a,b,c")
 	}
 	fmt.Println("client stream:", out.GetValue())
 }
@@ -248,29 +264,24 @@ func bidiStream(conn *grpc.ClientConn) {
 
 	stream, err := conn.NewStream(ctx, &grpc.StreamDesc{StreamName: "Chat", ServerStreams: true, ClientStreams: true}, "/"+serviceName+"/Chat")
 	if err != nil {
-		fail("new Chat stream: %v", err)
+		smoke.Fail("new Chat stream: %v", err)
 	}
 	for _, msg := range []string{"one", "two"} {
 		if err := stream.SendMsg(wrapperspb.String(msg)); err != nil {
-			fail("Chat send %s: %v", msg, err)
+			smoke.Fail("Chat send %s: %v", msg, err)
 		}
 		out := new(wrapperspb.StringValue)
 		if err := stream.RecvMsg(out); err != nil {
-			fail("Chat recv: %v", err)
+			smoke.Fail("Chat recv: %v", err)
 		}
 		if want := "echo:" + msg; out.GetValue() != want {
-			fail("Chat: got %q want %q", out.GetValue(), want)
+			smoke.Fail("Chat: got %q want %q", out.GetValue(), want)
 		}
 		fmt.Printf("bidi stream: %s -> %s\n", msg, out.GetValue())
 	}
 	if err := stream.CloseSend(); err != nil {
-		fail("Chat close: %v", err)
+		smoke.Fail("Chat close: %v", err)
 	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 func init() {

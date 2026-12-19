@@ -20,7 +20,7 @@ import (
 	"context"
 
 	"go-spring.org/cloud/actuator/health"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
@@ -41,7 +41,7 @@ func init() {
 	// never nil. Which Driver an instance uses is the config's call: an application
 	// that contributes its own names it in the entry's ${driver} key; nothing is
 	// displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Name("s3.driver")
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
 
 	// Register one S3 client per entry under "${spring.s3}". The prefix names
 	// the implementation, so every entry is an instance and no `backend`
@@ -98,7 +98,7 @@ func init() {
 // driver, which applies it in the constructor. The resilience manager is
 // required — the container supplies it via the runtime — so a runtime without
 // one fails at construction rather than degrading.
-func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *governance.Runtime) (*Client, error) {
+func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver, runtime *outbound.Runtime) (*Client, error) {
 	log.Debug(ctx.Context, log.TagAppDef, "creating s3 client", func() []log.Field {
 		return []log.Field{
 			log.String("endpoint", c.Endpoint),

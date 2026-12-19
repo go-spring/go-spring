@@ -3,19 +3,23 @@
 [English](README.md) | [中文](README_CN.md)
 
 One configured goframe HTTP server. The starter owns the endpoint; the
-application's `Driver` owns the routes and the response middleware.
+application's `Server` bean owns the routes and the response middleware.
 
 ## What it teaches
 
 **1. One entry becomes one server bean.** `spring.goframe-http.api` produces a
-bean named `goframe-http.api`, exported as a `gs.Server`.
+bean named `goframe-http.api`, exported as a `gs.Server`, and it is built by
+the `Server` bean named after the entry.
 
-**2. The Driver is an injected bean.** Its constructor takes the handler
+**2. The Server is an injected bean.** Its constructor takes the handler
 bean, so the routes render the injected `Greeter` instead of a package global:
 
 ```go
-gs.Provide(func(g *Greeter) StarterGoFrameHTTP.Driver { return &apiDriver{g} }).Name("api")
+gs.Provide(func(g *Greeter) StarterGoFrameHTTP.Server { return &apiServer{g} }).Name("api")
 ```
+
+Inside `Build` the bean calls `NewInstance(config)` and mounts its routes and
+middleware on `Instance.HTTP`.
 
 **3. The response envelope is the application's.** `ghttp.MiddlewareHandlerResponse`
 wraps a standard controller's result in `{code,message,data}`. The controller is
@@ -31,7 +35,6 @@ stop exits zero and closes the listener.
 ```properties
 spring.http.server.enabled=false
 spring.goframe-http.api.addr=127.0.0.1:18080
-spring.goframe-http.api.driver=api
 spring.goframe-http.api.name=goframe-http-basic
 ```
 

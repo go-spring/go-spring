@@ -17,28 +17,11 @@
 package StarterGin
 
 import (
-	"time"
-
-	"go-spring.org/cloud/security"
+	"go-spring.org/cloud/httpserver"
 )
 
-// Config is one Gin server instance's listen and transport settings, bound
-// from ${spring.gin.<name>}. Addr must be explicitly configured; the instance
-// does not exist without it. TLS carries server semantics: cert-file/key-file is
-// the server pair and ca-file requires and verifies client certificates.
+// Config is one Gin server instance's configuration under ${spring.gin.<name>}.
+// Addr is required.
 type Config struct {
-	Addr         string             `value:"${addr}" expr:"$ != ''"`
-	ReadTimeout  time.Duration      `value:"${read-timeout:=5s}"`
-	WriteTimeout time.Duration      `value:"${write-timeout:=5s}"`
-	IdleTimeout  time.Duration      `value:"${idle-timeout:=60s}"`
-	TLS          security.TLSConfig `value:"${tls}"`
-
-	// Driver names the [Driver] bean that assembles this instance, selected by
-	// bean name. An entry that does not set it inherits the family-level key
-	// `spring.gin.default-driver` (set once for every entry — the form an
-	// organization's baseline uses for "all our gin servers share a driver");
-	// an empty value means the single Driver bean in the container — fine while
-	// the bundled [DefaultDriver] is the only one, an error once the application
-	// contributes its own. Naming a bean that does not exist fails construction.
-	Driver string `value:"${driver:=${spring.gin.default-driver:=}}"`
+	httpserver.TransportConfig
 }

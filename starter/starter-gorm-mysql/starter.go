@@ -33,8 +33,8 @@ import (
 	"github.com/go-sql-driver/mysql"
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -69,7 +69,7 @@ func init() {
 			return err
 		}
 		for name, c := range claimed {
-			r.Provide(func(ctx *gs.ContextProvider, runtime *governance.Runtime) (*gormcore.DB, error) {
+			r.Provide(func(ctx *gs.ContextProvider, runtime *outbound.Runtime) (*gormcore.DB, error) {
 				spec, err := build(ctx.Context, c, runtime)
 				if err != nil {
 					return nil, err
@@ -103,7 +103,7 @@ var tlsSeq atomic.Uint64
 // endpoint set takes effect without a restart. In mesh mode a sidecar owns
 // discovery+LB, so the configured Addr is used as-is. When c.ServiceName is
 // empty this is a plain Addr dial, unchanged from before.
-func build(ctx context.Context, c Config, runtime *governance.Runtime) (gormcore.Spec, error) {
+func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.Spec, error) {
 	if c.Addr == "" && c.ServiceName == "" {
 		return gormcore.Spec{}, errutil.Explain(nil, "gorm mysql: one of addr or service-name must be set")
 	}

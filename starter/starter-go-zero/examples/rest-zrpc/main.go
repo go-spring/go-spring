@@ -21,9 +21,7 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -31,7 +29,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/zeromicro/go-zero/core/service"
+	"github.com/zeromicro/go-zero/rest"
+	"github.com/zeromicro/go-zero/rest/httpx"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"google.golang.org/grpc"
@@ -44,9 +47,67 @@ func init() {
 	// One shared business bean injected into both REST and zRPC servers.
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hi"} })
 
-	gs.Provide(func(g *Greeter) StarterGoZeroREST.Driver { return &restDriver{g} }).Name("rest")
+	// Two Server beans, one per family, each named after its own family. Both
+	// take the shared process-wide ServiceConf as an optional bean, which
+	// spring.go-zero.config-file provides.
+	gs.Provide(func(g *Greeter, shared *service.ServiceConf) StarterGoZeroREST.Server {
+		return &restServer{g: g, shared: shared}
+	},
+		gs.TagArg("?")).Name("go-zero-rest")
+	gs.Provide(func(g *Greeter, shared *service.ServiceConf) StarterGoZeroZRPC.Server {
+		return &zrpcServer{g: g, shared: shared}
+	},
+		gs.TagArg("?")).Name("go-zero-zrpc")
+}
 
-	gs.Provide(func(g *Greeter) StarterGoZeroZRPC.Driver { return &zrpcDriver{g} }).Name("zrpc")
+// restServer builds the native RestConf with the shared ServiceConf applied,
+// then mounts this example's routes on it.
+type restServer struct {
+	g      *Greeter
+	shared *service.ServiceConf
+}
+
+func (d *restServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Config, _ *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
+	instance, err := StarterGoZeroREST.NewInstance(config, d.shared)
+	if err != nil {
+		return nil, err
+	}
+	instance.REST.AddRoute(rest.Route{
+		Method: http.MethodGet,
+		Path:   "/greet",
+		Handler: func(w http.ResponseWriter, r *http.Request) {
+			httpx.OkJson(w, map[string]any{
+				"message": d.g.Greet(r.URL.Query().Get("name")),
+				"count":   d.g.Count(),
+			})
+		},
+	})
+	instance.REST.AddRoute(rest.Route{
+		Method: http.MethodGet,
+		Path:   "/stats",
+		Handler: func(w http.ResponseWriter, _ *http.Request) {
+			httpx.OkJson(w, map[string]any{
+				"count": d.g.Count(),
+			})
+		},
+	})
+	return instance, nil
+}
+
+// zrpcServer builds the native RpcServerConf with the shared ServiceConf
+// applied and registers this example's service on it. zrpc builds the
+// *grpc.Server when the server starts, so the registration is a
+// ServiceRegistrar handed to NewInstance.
+type zrpcServer struct {
+	g      *Greeter
+	shared *service.ServiceConf
+}
+
+func (d *zrpcServer) Build(_ context.Context, _ string, config StarterGoZeroZRPC.Config, _ *inbound.Runtime) (*StarterGoZeroZRPC.Instance, error) {
+	return StarterGoZeroZRPC.NewInstance(config, d.shared, func(_ string, s *grpc.Server) error {
+		s.RegisterService(&greeterServiceDesc, &greetingService{greeter: d.g})
+		return nil
+	})
 }
 
 // Greeter is the shared singleton bean served by both REST and zRPC.
@@ -107,8 +168,8 @@ func greetHandler(srv any, ctx context.Context, dec func(any) error, interceptor
 }
 
 func main() {
-	gs.RunSmoke(func() {
-		time.Sleep(500 * time.Millisecond)
+	smoke.Main(func() {
+		smoke.WaitReady("http://127.0.0.1:8888", 5*time.Second)
 		runTest()
 		fmt.Println("SMOKE OK")
 	}, "curl 'http://127.0.0.1:8888/greet?name=world' && grpcurl -plaintext localhost:8081 grpc.health.v1.Health/Check")
@@ -119,13 +180,13 @@ func runTest() {
 	restBody := getJSON("http://127.0.0.1:8888/greet?name=rest", http.StatusOK)
 	fmt.Println("REST /greet:", restBody)
 	if restBody["message"] != "Hi, rest" {
-		fail("unexpected REST greeting: got %q", restBody["message"])
+		smoke.Fail("unexpected REST greeting: got %q", restBody["message"])
 	}
 
 	// 2. Call zRPC endpoint + health check.
 	conn, err := grpc.NewClient("127.0.0.1:8081", grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		fail("dial zrpc: %v", err)
+		smoke.Fail("dial zrpc: %v", err)
 	}
 	defer func() { _ = conn.Close() }()
 
@@ -134,49 +195,35 @@ func runTest() {
 
 	resp := new(wrapperspb.StringValue)
 	if err := conn.Invoke(ctx, greeterMethod, wrapperspb.String("zrpc"), resp); err != nil {
-		fail("call %s: %v", greeterMethod, err)
+		smoke.Fail("call %s: %v", greeterMethod, err)
 	}
 	fmt.Println("zRPC Greet:", resp.GetValue())
 	if resp.GetValue() != "Hi, zrpc" {
-		fail("unexpected zRPC greeting: got %q", resp.GetValue())
+		smoke.Fail("unexpected zRPC greeting: got %q", resp.GetValue())
 	}
 
 	healthResp, err := grpc_health_v1.NewHealthClient(conn).Check(ctx, &grpc_health_v1.HealthCheckRequest{})
 	if err != nil {
-		fail("zrpc health check: %v", err)
+		smoke.Fail("zrpc health check: %v", err)
 	}
 	if healthResp.Status != grpc_health_v1.HealthCheckResponse_SERVING {
-		fail("unexpected health status: got %v", healthResp.Status)
+		smoke.Fail("unexpected health status: got %v", healthResp.Status)
 	}
 
 	// 3. Verify both protocols hit the same Greeter singleton (count == 2).
 	statsBody := getJSON("http://127.0.0.1:8888/stats", http.StatusOK)
 	fmt.Println("REST /stats:", statsBody)
 	if statsBody["count"] != float64(2) {
-		fail("expected shared count 2, got %v", statsBody["count"])
+		smoke.Fail("expected shared count 2, got %v", statsBody["count"])
 	}
 }
 
+// getJSON performs one request and asserts both the status and the JSON
+// object shape.
 func getJSON(url string, wantStatus int) map[string]any {
-	resp, err := http.Get(url)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != wantStatus {
-		fail("request %s: got status %d want %d (%s)", url, resp.StatusCode, wantStatus, body)
-	}
 	var v map[string]any
-	if err := json.Unmarshal(body, &v); err != nil {
-		fail("request %s: invalid JSON %q: %v", url, body, err)
-	}
+	smoke.Get(url).AssertStatus(wantStatus).JSON(&v)
 	return v
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 func init() {

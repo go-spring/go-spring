@@ -1,15 +1,28 @@
 # starter-thrift 示例
 
-一个配置实例，由应用的 `Driver` bean 装配：它调内建的 `DefaultDriver` 拿到标准装配，再调用
-`Server.SetProcessor` 绑定应用自己的 processor——这里是生成的 `EchoServiceProcessor` 外面
-套一层日志装饰器。条目用 `driver=api` 指名这个 bean；落在内建默认上的 server 不绑 processor、拒绝服务。
+[English](README.md) | [中文](README_CN.md)
+
+一个配置实例，由应用的 `Server` bean 装配：它调 `NewInstance` 拿到标准装配，再把
+`Instance.Processor` 设成应用自己的——这里是生成的 `EchoServiceProcessor` 外面套一层日志装饰器。
+没有与自己同名 `Server` bean 的条目会构造失败，没绑 processor 的实例则拒绝服务。
 
 ## 功能
 
 - **Thrift 调用**：`Echo` 往返，请求消息原样返回
-- **`Driver`**：bean 在 `DefaultDriver` 之上构建，通过 `Server.SetProcessor` 绑定 processor；starter 自己什么都不绑
+- **`Server`**：bean 在 `NewInstance` 之上构建，通过 `Instance.Processor` 绑定 processor；starter 自己什么都不绑
+- **Bean 与条目同名**：`spring.thrift.api` 由名为 `api` 的 `Server` bean 服务
 - **Processor 装饰器**：应用自己的 `loggingProcessor` 每次 RPC 计数一次
 - **线上设置**：compact 协议 + framed 传输，客户端保持一致
+
+## 配置
+
+`conf/app.properties`：
+
+```properties
+spring.thrift.api.addr=:9292
+spring.thrift.api.protocol=compact
+spring.thrift.api.transport=framed
+```
 
 ## 手动验证
 

@@ -14,79 +14,82 @@
  * limitations under the License.
  */
 
-// Command example is starter-echo's example: one configured instance whose
-// routes and middleware are mounted by an application Driver bean. The app
-// self-asserts the routes and exits non-zero on failure.
+// Command example is the simplest starter-echo example: one configured
+// instance, one Server bean, two routes. The starter owns the listener;
+// the bean mounts the routes on the engine it is handed. The app self-asserts
+// both routes and exits non-zero on failure.
 package main
 
 import (
+	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 
+	"github.com/labstack/echo/v4"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterEcho "go-spring.org/starter-echo"
 )
 
 func init() {
-	gs.Provide(func() StarterEcho.Driver { return apiDriver{} }).Name("api")
+	// One bean, one instance: the bean carries the entry's name (spring.echo.api).
+	gs.Provide(func() StarterEcho.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterEcho.Config,
+	runtime *inbound.Runtime) (*StarterEcho.Instance, error) {
+	s, err := StarterEcho.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.Echo.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			c.Response().Header().Set("X-App", "go-spring")
+			return next(c)
+		}
+	})
+	s.Echo.GET("/echo/:name", func(c echo.Context) error {
+		return c.JSON(http.StatusOK, map[string]string{"message": "Hello, " + c.Param("name")})
+	})
+	s.Echo.GET("/greet", func(c echo.Context) error {
+		return c.JSON(http.StatusOK, map[string]string{"message": "Hi, " + c.QueryParam("name")})
+	})
+	return s, nil
 }
 
 func main() {
-	gs.RunSmoke(func() {
-		time.Sleep(500 * time.Millisecond)
+	smoke.Main(func() {
+		smoke.WaitReady(appBase, 5*time.Second)
 		runTest()
 	}, "curl http://127.0.0.1:8002/echo/echo")
 }
 
 const appBase = "http://127.0.0.1:8002"
 
-// runTest walks the example's routes; fail exits non-zero.
+// runTest walks the example's routes; a wrong answer exits non-zero.
 func runTest() {
-	_, body := get(appBase + "/echo/echo")
-	assertBody(body, `{"message":"Hello, echo"}`)
-	_, body = get(appBase + "/greet?name=world")
-	assertBody(body, `{"message":"Hi, world"}`)
+	smoke.Get(appBase+"/echo/echo").
+		AssertStatus(http.StatusOK).
+		AssertHeader("X-App", "go-spring").
+		AssertBody(`{"message":"Hello, echo"}`)
+
+	smoke.Get(appBase+"/greet?name=world").
+		AssertStatus(http.StatusOK).
+		AssertHeader("X-App", "go-spring").
+		AssertBody(`{"message":"Hi, world"}`)
 
 	// The marker check.sh greps: a green exit alone would also cover a process
 	// that shut down before the assertions ran.
 	fmt.Println("SMOKE OK")
 }
-
-// get performs the request and fails unless the response is 200 and carries
-// the application's X-App header.
-func get(url string) (*http.Response, []byte) {
-	resp, err := http.Get(url)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		fail("unexpected status for %s: got %d", url, resp.StatusCode)
-	}
-	if got := resp.Header.Get("X-App"); got != "go-spring" {
-		fail("missing X-App header on %s: got %q", url, got)
-	}
-	return resp, body
-}
-
-func assertBody(got []byte, want string) {
-	if strings.TrimSpace(string(got)) != want {
-		fail("unexpected body: got %s want %s", got, want)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
 func init() {
 	var execDir string
 	_, filename, _, ok := runtime.Caller(0)

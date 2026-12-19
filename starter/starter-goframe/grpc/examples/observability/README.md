@@ -30,7 +30,6 @@ global, so no code changes.
 ```properties
 spring.http.server.enabled=false
 spring.goframe-grpc.api.addr=127.0.0.1:18091
-spring.goframe-grpc.api.driver=api
 spring.goframe-grpc.api.name=goframe-grpc-observability
 ```
 

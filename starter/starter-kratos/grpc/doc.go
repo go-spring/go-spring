@@ -13,76 +13,83 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-//
+
 // Package StarterKratosGRPC runs kratos gRPC servers as Go-Spring starter
 // beans, following kratos' own model: one native transport server and one
-// kratos.App per configured entry, and native kratos.Option values for the
-// process-wide pieces.
+// kratos.App per configured entry. Each "${spring.kratos-grpc.<name>}" entry
+// becomes one [ServerStarter] bean, exported as a gs.Server named
+// "kratos-grpc.<name>".
 //
 // # Configuration
 //
-// Each "${spring.kratos-grpc.<name>}" entry is one server:
+// Each entry supplies the listen address; every other key has a default:
 //
 //	spring.kratos-grpc.api.addr=127.0.0.1:9000
-//	spring.kratos-grpc.api.driver=api
 //
-// [Config] carries only the endpoint and identity: the listen address (the one
-// required key), an optional app name, network and per-request timeout. Kratos
-// has no runtime config-file format; its native configuration beyond these is
-// expressed as code, not as Go-Spring keys.
+// [Config] carries the endpoint and identity: the listen address, the kratos
+// app name, the listen network and the transport's per-request timeout. Kratos
+// has no runtime config-file format, so its native configuration beyond these
+// is expressed as code, not as Go-Spring keys.
 //
-// Several entries in one process are supported — kratos itself runs several
-// transports, each with its own listener and port. The bean each entry
-// produces is named "<family>.<name>" ("kratos-grpc.api"): a process runs many
-// server families, and an http, grpc or ws entry may share the same instance
-// name, so a bare name would collide across families.
+// Every entry requires exactly one [Server] bean, named after the entry:
+// spring.kratos-grpc.api is served by the bean named "api", and an entry
+// without one fails construction. There is no selection key. The bundled
+// [NewInstance] is the standard assembly — the native transport server and the
+// kratos.App carrying the service name — and registers no service; it is not
+// registered as a bean. The application's Server bean calls it and registers
+// its services on what comes back:
 //
-// # Building the server
+//	type apiServer struct{ svc *Greeter }
 //
-// The starter mounts nothing. It registers the bundled [DefaultDriver] —
-// [NewServer] on [Config]: the native transport and the kratos.App carrying
-// the service name — unconditionally, and the application provides a [Driver]
-// bean that builds on it and mounts its services. The entry's ${driver} key
-// names the bean (empty = the single Driver bean in the container; a
-// family-level spring.kratos-grpc.default-driver sets it for every entry):
-//
-//	type apiDriver struct{ repo *Repo }
-//
-//	func (d *apiDriver) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
-//		s, err := DefaultDriver{}.CreateServer(ctx, name, c)
+//	func (s *apiServer) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
+//		instance, err := NewInstance(config)
 //		if err != nil {
 //			return nil, err
 //		}
-//		s.GRPC().Use("/*", recovery.Recovery())
-//		return s, nil
+//		pb.RegisterGreeterServer(instance.GRPC, s.svc)
+//		return instance, nil
 //	}
 //
-//	gs.Provide(func(repo *Repo) Driver { return &apiDriver{repo} }).Name("api")
+//	gs.Provide(func(svc *Greeter) Server { return &apiServer{svc} }).Name("api")
 //
-// Middleware is installed on the native transport server (GRPC().Use), not
-// as an app option. Native kratos.Option values for the kratos.App —
-// registries (kratos.Registrar), metadata, start/stop hooks — are work inside
-// the driver too: it calls [NewServer] with them, then mounts on the result.
-// A server with different services is another Driver bean, never a branch on
-// the name a driver is handed — `scripts/check-driver-name.sh` rejects it.
+// The starter wraps the returned [Instance] as the entry's [ServerStarter],
+// which owns the lifecycle.
+//
+// # Building the server
+//
+// [Server] is the one code seam, and it owns the full assembly. Services and
+// middleware go on the native transport server [Instance.GRPC]; middleware is
+// installed with its Use, not as an app option. Native kratos.Option values
+// for the kratos.App — a registry (kratos.Registrar), metadata, start/stop
+// hooks — exist only when the app is built, so a Server bean that needs them
+// calls [NewInstance] with them, then registers on the result. A Server bean
+// that wants a different transport server builds it with the native package
+// and returns its own [Instance]. The lifecycle contract is the starter's:
+// [ServerStarter.Run] starts the app after the ready signal, [ServerStarter.Stop]
+// tears it down. Do not add policy in the starter: recovery, tracing, metrics,
+// the kratos log bridge and the like belong to the application's Server bean,
+// which means them. Never branch on the name a Server bean is handed — a
+// server with different services is another Server bean, named after its own
+// entry.
 //
 // # Lifecycle
 //
-// [NewServer] builds the native transport, the kratos.App and the options; an
-// error from the [Driver] fails construction. Run starts app.Run after the readiness
-// signal; kratos binds the listener there, so a port conflict surfaces at Run.
-// Stop signals Run, which tears the App down with app.Stop.
+// An error from the [Server] bean fails at construction. [ServerStarter.Run]
+// starts app.Run after the readiness signal; kratos binds the listener there,
+// so a port conflict surfaces at Run. [ServerStarter.Stop] signals Run, which
+// tears the App down with app.Stop.
 //
 // # Limits worth knowing
 //
 //   - The transport is bare. Recovery, tracing, metrics, request logging, the
 //     kratos log bridge and governance are not installed; the application adds
-//     them, which means owning their policy.
-//   - No TLS key. Kratos expresses TLS as a native transport option; the
-//     starter's config is endpoint and identity only, so a driver that needs
-//     TLS builds the transport with the native package itself and hands it to
-//     the kratos.App through NewServer's option list, rather than the starter
-//     mirroring it as a Go-Spring key.
+//     them, which means owning their policy. Kratos' gRPC server does register
+//     the standard grpc.health.v1.Health service itself.
+//   - No TLS key. Kratos expresses TLS as a native transport option, and
+//     [Config] carries the endpoint and identity only. A Server bean that needs
+//     TLS builds the transport with kgrpc.TLSConfig itself.
 //   - A port conflict is found at Run, not at construction. The address is not
 //     probed before the kratos.App starts.
+//   - Two server starters in one process must not share a port; the
+//     application assigns non-conflicting addresses.
 package StarterKratosGRPC

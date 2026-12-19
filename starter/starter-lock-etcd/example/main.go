@@ -25,8 +25,8 @@ import (
 	"time"
 
 	"go-spring.org/cloud/lock"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-lock-etcd"
 	// Blank-import the etcd backend. Switching to Redis/Consul is a one-line
 	// change here plus a properties swap under spring.lock.
@@ -41,15 +41,10 @@ type Service struct {
 func main() {
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest(svrBean.Interface().(*Service))
 	}, "Follow the README commands in another terminal.")
-}
-
-func fail(format string, args ...any) {
-	log.Record(context.Background(), log.ErrorLevel, log.TagAppDef, 2, log.Msgf(format, args...))
-	os.Exit(1)
 }
 
 func runTest(s *Service) {
@@ -59,53 +54,53 @@ func runTest(s *Service) {
 	// Feature 1: TryAcquire succeeds when no one holds the key.
 	first, ok, err := s.Locker.TryAcquire(ctx, key, lock.WithTTL(10*time.Second))
 	if err != nil {
-		fail("first TryAcquire error: %v", err)
+		smoke.Fail("first TryAcquire error: %v", err)
 	}
 	if !ok || first == nil {
-		fail("first TryAcquire should have succeeded")
+		smoke.Fail("first TryAcquire should have succeeded")
 	}
 	if first.Key() != key {
-		fail("first.Key() mismatch: %q", first.Key())
+		smoke.Fail("first.Key() mismatch: %q", first.Key())
 	}
 	if first.Token() == "" {
-		fail("first.Token() must be non-empty")
+		smoke.Fail("first.Token() must be non-empty")
 	}
 
 	// Feature 2: mutual exclusion — a second TryAcquire on the same key
 	// reports contention (ok=false, err=nil, lock=nil).
 	if second, ok2, err2 := s.Locker.TryAcquire(ctx, key); err2 != nil {
-		fail("second TryAcquire error: %v", err2)
+		smoke.Fail("second TryAcquire error: %v", err2)
 	} else if ok2 || second != nil {
-		fail("second TryAcquire should have been contended")
+		smoke.Fail("second TryAcquire should have been contended")
 	}
 
 	// Feature 3: Lost stays open while the lock is held.
 	select {
 	case <-first.Lost():
-		fail("Lost() fired before Unlock")
+		smoke.Fail("Lost() fired before Unlock")
 	default:
 	}
 
 	// Feature 4: idempotent Unlock — closes Lost() and returns nil on repeat.
 	if err := first.Unlock(ctx); err != nil {
-		fail("Unlock error: %v", err)
+		smoke.Fail("Unlock error: %v", err)
 	}
 	select {
 	case <-first.Lost():
 	case <-time.After(2 * time.Second):
-		fail("Lost() did not close after Unlock")
+		smoke.Fail("Lost() did not close after Unlock")
 	}
 	if err := first.Unlock(ctx); err != nil {
-		fail("second Unlock should be idempotent, got: %v", err)
+		smoke.Fail("second Unlock should be idempotent, got: %v", err)
 	}
 
 	// Feature 5: the key is now free — a fresh acquisition succeeds.
 	next, ok3, err := s.Locker.TryAcquire(ctx, key)
 	if err != nil {
-		fail("re-acquire error: %v", err)
+		smoke.Fail("re-acquire error: %v", err)
 	}
 	if !ok3 || next == nil {
-		fail("re-acquire should have succeeded after Unlock")
+		smoke.Fail("re-acquire should have succeeded after Unlock")
 	}
 	_ = next.Unlock(ctx)
 

@@ -2,17 +2,17 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-Two configured gRPC entries with different behavior, each built by its own named
-`Driver` bean (`driver.go`). A driver never branches on the instance name, so the
-difference is two beans, selected per entry.
+Two configured gRPC entries with different behavior, each built by the `Server`
+bean that carries its own name. A Server bean never branches on the instance name,
+so the difference is two beans, one per entry.
 
 ## What it teaches
 
 **1. Entries are independent servers.** `spring.goframe-grpc.api` and
 `spring.goframe-grpc.admin` become two `gs.Server` beans on two ports.
 
-**2. One Driver per entry.** The `admin` Driver prefixes its instance's echo, so
-a client can tell which entry answered; the `api` Driver does not.
+**2. One Server bean per entry.** The `adminServer` bean prefixes its instance's
+echo, so a client can tell which entry answered; the `apiServer` bean does not.
 
 **3. Business statuses pass through unchanged.** The reserved message `fail`
 returns `codes.InvalidArgument` with its message intact.
@@ -25,10 +25,8 @@ closed after the container stops.
 ```properties
 spring.http.server.enabled=false
 spring.goframe-grpc.api.addr=127.0.0.1:18001
-spring.goframe-grpc.api.driver=api
 spring.goframe-grpc.api.name=goframe-grpc-api
 spring.goframe-grpc.admin.addr=127.0.0.1:18011
-spring.goframe-grpc.admin.driver=admin
 spring.goframe-grpc.admin.name=goframe-grpc-admin
 ```
 

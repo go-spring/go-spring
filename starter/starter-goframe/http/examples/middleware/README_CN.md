@@ -7,7 +7,7 @@ goframe 原生的 panic 恢复。
 
 ## 展示内容
 
-**1. 中间件属于 Driver。** `group.Middleware(requestID, cors)` 对该组内每个
+**1. 中间件属于 Server bean。** `group.Middleware(requestID, cors)` 对该组内每个
 路由生效；每个中间件调用 `r.Middleware.Next()`。
 
 **2. 响应头来自中间件链。** `X-Request-Id` 与 `Access-Control-Allow-Origin` 在
@@ -22,7 +22,6 @@ goframe 原生的 panic 恢复。
 ```properties
 spring.http.server.enabled=false
 spring.goframe-http.api.addr=127.0.0.1:18082
-spring.goframe-http.api.driver=api
 spring.goframe-http.api.name=goframe-http-middleware
 ```
 

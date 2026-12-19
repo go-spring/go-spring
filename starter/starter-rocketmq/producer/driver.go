@@ -33,7 +33,7 @@ import (
 	"github.com/apache/rocketmq-client-go/v2"
 	"github.com/apache/rocketmq-client-go/v2/primitive"
 	"github.com/apache/rocketmq-client-go/v2/producer"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/log"
 	"go-spring.org/starter-rocketmq/common"
 	"go-spring.org/stdlib/errutil"
@@ -62,12 +62,12 @@ const (
 // construction path, after the driver returns. name is the instance name, used
 // by the construction logs; it is OPAQUE to the driver — never branch on it: per-instance differences belong in ConnConfig, and picking another implementation belongs to the entry's ${driver} key.
 //
-// runtime supplies the container's facilities (see [governance.Runtime]); it is
+// runtime supplies the container's facilities (see [outbound.Runtime]); it is
 // one object rather than a parameter per capability so this interface stays
 // stable as capabilities are added.
 type Driver interface {
-	CreateProducer(ctx context.Context, name string, c common.ConnConfig,
-		runtime *governance.Runtime, opts ...producer.Option) (rocketmq.Producer, error)
+	CreateProducer(ctx context.Context, name string, config common.ConnConfig,
+		runtime *outbound.Runtime, opts ...producer.Option) (rocketmq.Producer, error)
 }
 
 // DefaultDriver is the base driver. It owns the producer option assembly and is
@@ -99,8 +99,8 @@ func (d DefaultDriver) ProducerOptions(c common.ConnConfig) []producer.Option {
 // not probe; the direction bean runs the startup probe after this returns. A
 // custom driver composes it:
 //
-//	func (d CorpDriver) CreateProducer(ctx context.Context, name string, c common.ConnConfig, rt *governance.Runtime, opts ...producer.Option) (rocketmq.Producer, error) {
-//		return d.DefaultDriver.DialProducer(ctx, name, c, append([]producer.Option{producer.WithCredentials(...)}, opts...)...)
+//	func (d CorpDriver) CreateProducer(ctx context.Context, name string, config common.ConnConfig, rt *outbound.Runtime, opts ...producer.Option) (rocketmq.Producer, error) {
+//		return d.DefaultDriver.DialProducer(ctx, name, config, append([]producer.Option{producer.WithCredentials(...)}, opts...)...)
 //	}
 func (d DefaultDriver) DialProducer(ctx context.Context, name string, c common.ConnConfig, opts ...producer.Option) (rocketmq.Producer, error) {
 	if err := common.Prepare(ctx, name, c); err != nil {
@@ -122,6 +122,6 @@ func (d DefaultDriver) DialProducer(ctx context.Context, name string, c common.C
 // CreateProducer creates and starts a producer with the base options only.
 // Governance is not applied here: it belongs to the direction bean, which owns
 // its chain and the producer's shutdown.
-func (d DefaultDriver) CreateProducer(ctx context.Context, name string, c common.ConnConfig, _ *governance.Runtime, opts ...producer.Option) (rocketmq.Producer, error) {
-	return d.DialProducer(ctx, name, c, opts...)
+func (d DefaultDriver) CreateProducer(ctx context.Context, name string, config common.ConnConfig, _ *outbound.Runtime, opts ...producer.Option) (rocketmq.Producer, error) {
+	return d.DialProducer(ctx, name, config, opts...)
 }

@@ -1,7 +1,9 @@
 # starter-gin Example
 
+[English](README.md) | [中文](README_CN.md)
+
 单实例，加上应用自己的中间件链。**starter 不自带任何中间件，包括 recovery**，因为它用 `gin.New` 构造引擎：
-中间件由 `Driver` 来加。这里手写了四个，示例因此没有任何额外依赖：recovery、request ID、访问日志挂在
+中间件由 `Server` 来加。这里手写了四个，示例因此没有任何额外依赖：recovery、request ID、访问日志挂在
 引擎上，CORS 只挂在 `/api` 分组上。
 
 ## 验证
@@ -40,10 +42,7 @@ api := e.Group("/api", requestID(), cors())      // 分组：仅 /api
 `conf/app.properties`：
 
 ```properties
-spring.http.server.enabled=false
-
 spring.gin.api.addr=127.0.0.1:8031
-spring.gin.api.driver=api
 ```
 
 ## 手动测试
@@ -78,6 +77,6 @@ curl -i -X OPTIONS -H 'Origin: http://localhost:3000' \
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `gs.RunSmoke` 自断言上面每个功能，最后打印
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言上面每个功能，最后打印
 `SMOKE OK`；`check.sh` 要求这个 marker 和访问日志行，然后确认优雅退出后 8031 端口不再接受连接。退出码 0
 表示通过。不需要任何外部服务。

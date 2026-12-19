@@ -34,10 +34,11 @@ import (
 	"time"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-actuator"
 	StarterElasticsearch "go-spring.org/starter-elasticsearch"
 	_ "go-spring.org/starter-otel"
@@ -56,9 +57,9 @@ type AnotherESDriver struct {
 	StarterElasticsearch.DefaultDriver
 }
 
-func (d AnotherESDriver) CreateClient(ctx context.Context, name string, c StarterElasticsearch.Config, runtime *governance.Runtime) (*StarterElasticsearch.Client, error) {
+func (d AnotherESDriver) CreateClient(ctx context.Context, name string, config StarterElasticsearch.Config, runtime *outbound.Runtime) (*StarterElasticsearch.Client, error) {
 	log.Info(context.Background(), log.TagAppDef, "AnotherESDriver::CreateClient")
-	return d.DefaultDriver.CreateClient(ctx, name, c, runtime)
+	return d.DefaultDriver.CreateClient(ctx, name, config, runtime)
 }
 
 const indexName = "starter-es-example"
@@ -71,7 +72,7 @@ type Service struct {
 func main() {
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest(svrBean.Interface().(*Service))
 	}, "curl http://127.0.0.1:9370/readyz")
@@ -88,7 +89,7 @@ func runTest(s *Service) {
 func esCRUD(es *StarterElasticsearch.Client) {
 	ctx := context.Background()
 	if err := StarterElasticsearch.HealthCheck(ctx, es); err != nil {
-		fail("HealthCheck: %v", err)
+		smoke.Fail("HealthCheck: %v", err)
 	}
 
 	body := `{"title":"hello","views":1}`
@@ -96,18 +97,18 @@ func esCRUD(es *StarterElasticsearch.Client) {
 		es.Index.WithDocumentID("1"),
 		es.Index.WithRefresh("true"))
 	if err != nil || idxRes.IsError() {
-		fail("Index: err=%v res=%v", err, idxRes)
+		smoke.Fail("Index: err=%v res=%v", err, idxRes)
 	}
 	_ = idxRes.Body.Close()
 
 	getRes, err := es.Get(indexName, "1")
 	if err != nil || getRes.IsError() {
-		fail("Get: err=%v res=%v", err, getRes)
+		smoke.Fail("Get: err=%v res=%v", err, getRes)
 	}
 	getBody, _ := io.ReadAll(getRes.Body)
 	_ = getRes.Body.Close()
 	if !strings.Contains(string(getBody), `"found":true`) {
-		fail("Get did not find document: %s", getBody)
+		smoke.Fail("Get did not find document: %s", getBody)
 	}
 
 	query := `{"query":{"match":{"title":"hello"}}}`
@@ -115,12 +116,12 @@ func esCRUD(es *StarterElasticsearch.Client) {
 		es.Search.WithIndex(indexName),
 		es.Search.WithBody(strings.NewReader(query)))
 	if err != nil || searchRes.IsError() {
-		fail("Search: err=%v res=%v", err, searchRes)
+		smoke.Fail("Search: err=%v res=%v", err, searchRes)
 	}
 	searchBody, _ := io.ReadAll(searchRes.Body)
 	_ = searchRes.Body.Close()
 	if !strings.Contains(string(searchBody), `"title":"hello"`) {
-		fail("Search did not match document: %s", searchBody)
+		smoke.Fail("Search did not match document: %s", searchBody)
 	}
 	fmt.Println("elasticsearch: Index/Get/Search OK (via custom Driver)")
 }
@@ -128,7 +129,7 @@ func esCRUD(es *StarterElasticsearch.Client) {
 func discoveryAndGovernance(es *StarterElasticsearch.Client) {
 	ctx := context.Background()
 	if err := StarterElasticsearch.HealthCheck(ctx, es); err != nil {
-		fail("discovery HealthCheck: %v", err)
+		smoke.Fail("discovery HealthCheck: %v", err)
 	}
 	fmt.Println("discovery: elasticsearch resolved via backend -> cluster reachable")
 
@@ -145,11 +146,11 @@ func discoveryAndGovernance(es *StarterElasticsearch.Client) {
 		case errors.Is(err, chain.ErrRateLimited):
 			rejected++
 		default:
-			fail("governance Get: %v", err)
+			smoke.Fail("governance Get: %v", err)
 		}
 	}
 	if admitted == 0 || rejected == 0 {
-		fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
+		smoke.Fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
 	}
 	fmt.Printf("governance: rate limit admitted=%d rejected=%d\n", admitted, rejected)
 }
@@ -177,27 +178,27 @@ func discoverySwitch(es *StarterElasticsearch.Client) {
 
 	ctx := context.Background()
 	if err := StarterElasticsearch.HealthCheck(ctx, es); err != nil {
-		fail("discovery switch baseline: %v", err)
+		smoke.Fail("discovery switch baseline: %v", err)
 	}
 	if n := hits.Load(); n != 0 {
-		fail("fake endpoint hit before the switch: %d", n)
+		smoke.Fail("fake endpoint hit before the switch: %d", n)
 	}
 
 	discoveryBackend.set(discovery.Endpoint{Addr: fakeAddr, Healthy: true, Weight: 1})
 	if err := StarterElasticsearch.HealthCheck(ctx, es); err != nil {
-		fail("discovery switch to fake endpoint: %v", err)
+		smoke.Fail("discovery switch to fake endpoint: %v", err)
 	}
 	if n := hits.Load(); n == 0 {
-		fail("address republish not followed: request still went to the old endpoint")
+		smoke.Fail("address republish not followed: request still went to the old endpoint")
 	}
 
 	discoveryBackend.set(discovery.Endpoint{Addr: realEndpoint, Healthy: true, Weight: 1})
 	before := hits.Load()
 	if err := StarterElasticsearch.HealthCheck(ctx, es); err != nil {
-		fail("discovery switch back to real cluster: %v", err)
+		smoke.Fail("discovery switch back to real cluster: %v", err)
 	}
 	if n := hits.Load(); n != before {
-		fail("switch back not followed: request still went to the fake endpoint")
+		smoke.Fail("switch back not followed: request still went to the fake endpoint")
 	}
 	fmt.Printf("discovery switch: endpoint republished %s -> %s -> %s, client followed live\n",
 		realEndpoint, fakeAddr, realEndpoint)
@@ -205,32 +206,15 @@ func discoverySwitch(es *StarterElasticsearch.Client) {
 
 func health() {
 	const base = "http://127.0.0.1:9370"
-	mustStatus(base+"/health", http.StatusOK)
-	mustStatus(base+"/readyz", http.StatusOK)
+	smoke.Get(base + "/health").AssertStatus(http.StatusOK)
+	smoke.Get(base + "/readyz").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP (elasticsearch health.Indicator aggregated)")
 }
 
 func observability() {
 	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "elasticsearch-example"); err != nil {
-		fail("%v", err)
+		smoke.Fail("%v", err)
 	}
-}
-
-func mustStatus(url string, want int) {
-	resp, err := http.Get(url)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != want {
-		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 func init() {

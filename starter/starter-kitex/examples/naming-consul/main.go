@@ -15,7 +15,7 @@
  */
 
 // Command examples/naming-consul serves one Kitex service and calls it by name
-// through Consul: the Driver registers the server with
+// through Consul: the Server bean registers the server with
 // server.WithRegistry, and the client resolves the service name with
 // client.WithResolver. No address is hard-coded on the caller side.
 //
@@ -44,7 +44,9 @@ import (
 	"github.com/cloudwego/kitex/pkg/discovery"
 	"github.com/cloudwego/kitex/server"
 	consul "github.com/kitex-contrib/registry-consul"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/naming-consul/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/naming-consul/kitex_gen/echo/echoservice"
@@ -53,13 +55,31 @@ import (
 // serviceName is the name the server registers under and the client resolves.
 const serviceName = "echo-service"
 
-// native is the server the Driver was handed. The self-test stops it
+// native is the server the Server bean built. The self-test stops it
 // directly to observe deregistration; the container still owns the starter's
 // lifecycle and will call its one-shot Stop at shutdown.
 var native server.Server
 
 func init() {
-	gs.Provide(func() StarterKitex.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct{}
+
+// Build passes the Consul registry as a native option, keeps the native server
+// for the self-test, then registers the service.
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
+	r, err := consul.NewConsulRegister(consulAddr())
+	if err != nil {
+		return nil, err
+	}
+	instance, err := StarterKitex.NewInstance(config, server.WithRegistry(r))
+	if err != nil {
+		return nil, err
+	}
+	native = instance.Server
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
 }
 
 // consulAddr returns the Consul HTTP API address. The default matches the
@@ -80,7 +100,7 @@ func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*ech
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 		fmt.Println("SMOKE OK")
 	}, "The server listens on :8891 and registers as "+serviceName+"; follow the README commands in another terminal.")
@@ -92,7 +112,7 @@ func runTest() {
 	ctx := context.Background()
 	resolver, err := consul.NewConsulResolver(consulAddr())
 	if err != nil {
-		fail("create consul resolver: %v", err)
+		smoke.Fail("create consul resolver: %v", err)
 	}
 
 	// Registration happens ~1s after the server starts serving; poll the
@@ -102,7 +122,7 @@ func runTest() {
 
 	cli, err := echoservice.NewClient(serviceName, client.WithResolver(resolver))
 	if err != nil {
-		fail("create client: %v", err)
+		smoke.Fail("create client: %v", err)
 	}
 
 	// ---- the service answers by name ----
@@ -111,20 +131,20 @@ func runTest() {
 		rsp, err := call(ctx, cli)
 		if err == nil {
 			if want := "Hello, Go-Spring"; rsp != want {
-				fail("call by name: got %q want %q", rsp, want)
+				smoke.Fail("call by name: got %q want %q", rsp, want)
 			}
 			fmt.Println("call by name succeeded:", rsp)
 			break
 		}
 		if time.Now().After(deadline) {
-			fail("call by name: %v", err)
+			smoke.Fail("call by name: %v", err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 
 	// ---- stop the native server: Kitex's Stop deregisters it ----
 	if err := native.Stop(); err != nil {
-		fail("stop server: %v", err)
+		smoke.Fail("stop server: %v", err)
 	}
 
 	// The resolver reads Consul directly, so it shows the deregistration as
@@ -140,7 +160,7 @@ func runTest() {
 			return
 		}
 		if time.Now().After(deadline) {
-			fail("after deregistration, calls still succeed")
+			smoke.Fail("after deregistration, calls still succeed")
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
@@ -159,7 +179,7 @@ func waitInstances(ctx context.Context, resolver discovery.Resolver, want int) {
 			return
 		}
 		if time.Now().After(deadline) {
-			fail("resolver: want %d instance(s), got %d (last error: %v)", want, len(result.Instances), err)
+			smoke.Fail("resolver: want %d instance(s), got %d (last error: %v)", want, len(result.Instances), err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -171,11 +191,6 @@ func call(ctx context.Context, cli echoservice.Client) (string, error) {
 		return "", err
 	}
 	return resp.Message, nil
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory where

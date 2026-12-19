@@ -39,6 +39,7 @@ import (
 	"time"
 
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterTRPC "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/example-naming-polaris/idl"
 	trpc "trpc.group/trpc-go/trpc-go"
@@ -58,7 +59,7 @@ func init() {
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		<-ready
 		ctx := trpc.BackgroundContext()
 		proxy := greetpb.NewGreeterClientProxy()
@@ -70,7 +71,7 @@ func main() {
 		case "recover":
 			recover(ctx, proxy)
 		default:
-			fail("unknown SCENARIO %q", os.Getenv("SCENARIO"))
+			smoke.Fail("unknown SCENARIO %q", os.Getenv("SCENARIO"))
 		}
 	}, "Follow the README commands in another terminal.")
 }
@@ -83,7 +84,7 @@ func weights(ctx context.Context, proxy greetpb.GreeterClientProxy) {
 		if _, err := proxy.SayHi(ctx, &greetpb.SayHiRequest{Name: "warmup"}); err == nil {
 			break
 		} else if time.Since(start) > 30*time.Second {
-			fail("first call: %v (is the service registered?)", err)
+			smoke.Fail("first call: %v (is the service registered?)", err)
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
@@ -91,13 +92,13 @@ func weights(ctx context.Context, proxy greetpb.GreeterClientProxy) {
 	for i := 0; i < 100; i++ {
 		rsp, err := proxy.SayHi(ctx, &greetpb.SayHiRequest{Name: "consumer"})
 		if err != nil {
-			fail("call %d: %v", i, err)
+			smoke.Fail("call %d: %v", i, err)
 		}
 		seen[rsp.Instance]++
 	}
 	fmt.Println("100 calls by instance:", counts(seen))
 	if seen["a"] < 2 || seen["b"] < 70 {
-		fail("weights: got %s, want about 10 to a and 90 to b", counts(seen))
+		smoke.Fail("weights: got %s, want about 10 to a and 90 to b", counts(seen))
 	}
 }
 
@@ -112,7 +113,7 @@ func failover(ctx context.Context, proxy greetpb.GreeterClientProxy) {
 			ok, streak = ok+1, streak+1
 		}
 		if time.Since(start) > 60*time.Second {
-			fail("failover: %d ok and %d failed calls, the circuit breaker never settled", ok, failed)
+			smoke.Fail("failover: %d ok and %d failed calls, the circuit breaker never settled", ok, failed)
 		}
 	}
 	fmt.Printf("circuit breaker: %d calls failed before it opened for the dead instance, then 20 in a row succeeded\n", failed)
@@ -131,7 +132,7 @@ func recover(ctx context.Context, proxy greetpb.GreeterClientProxy) {
 			return
 		}
 		if time.Since(start) > 60*time.Second {
-			fail("recover: only %s answered, b never came back", counts(seen))
+			smoke.Fail("recover: only %s answered, b never came back", counts(seen))
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
@@ -139,11 +140,6 @@ func recover(ctx context.Context, proxy greetpb.GreeterClientProxy) {
 
 func counts(m map[string]int) string {
 	return fmt.Sprintf("a=%d b=%d", m["a"], m["b"])
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory

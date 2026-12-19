@@ -44,6 +44,7 @@ import (
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterBatch "go-spring.org/starter-batch"
 	_ "go-spring.org/starter-batch-redis"
 	_ "go-spring.org/starter-redigo"
@@ -154,7 +155,7 @@ func main() {
 
 	runnerBean := gs.Provide(&Runner{}).As[gs.Rooter]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest(runnerBean.Interface().(*Runner))
 	}, "Follow the README commands in another terminal.")

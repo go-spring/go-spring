@@ -19,6 +19,8 @@ package StarterDubbo
 import (
 	dubbo "dubbo.apache.org/dubbo-go/v3"
 	"dubbo.apache.org/dubbo-go/v3/client"
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/log"
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
@@ -43,7 +45,7 @@ func init() {
 	// and by the client bean, plus one gs.Server bean per
 	// "${spring.dubbo.server.<name>}" entry, named after that entry and
 	// exported so the application never wires the server lifecycle itself,
-	// each built by the Driver bean its entry's ${driver} key names.
+	// each built by the Server bean of the same name.
 	//
 	// The module activates on the family prefix, not on the server prefix: a
 	// process that only consumes has no server entry, and it still needs the
@@ -59,15 +61,10 @@ func init() {
 		// bundle and never sees opts.
 		r.Provide(func(b *instanceBundle) *dubbo.Instance { return b.ins }).Name("dubbo.instance")
 
-		// The assembly is the exported building block of the Driver's REPLACE
-		// shape (its own server.Options): the instance plus what the standard
-		// server assembly reads from the private bundle. The bundled driver is
-		// a DEFAULT bean, not a nil fallback: registered unconditionally, so the
-		// server ctor below can require one. Which Driver a server uses is the
-		// config's call: an application that contributes its own names it in
-		// the entry's ${driver} key; nothing is displaced implicitly.
+		// The assembly is the standard server assembly the application's Server
+		// beans build on: the instance plus what the assembly reads from the
+		// private bundle.
 		r.Provide(func(b *instanceBundle) *Assembly { return &Assembly{b: b} }).Name("dubbo.assembly")
-		r.Provide(func(a *Assembly) Driver { return DefaultDriver{A: a} }).Name("dubbo.driver")
 
 		// One client built on the same instance, so the file's registries and
 		// consumer defaults apply. Construction does not connect: a process
@@ -77,23 +74,30 @@ func init() {
 		// The `:=` default makes an absent table legal: a consumer-only process
 		// has no server entries and registers no server beans, instead of
 		// failing the bind.
-		// `default-driver` is the one family-level key beside the server
-		// entries: hidden from the binder through a Storage view, it reaches the
-		// entries as the `driver` tag's default.
-		p2 := flatten.WithoutMapKeys(p, "spring.dubbo.server", []string{"default-driver"})
-		return conf.BindEach(p2, "${spring.dubbo.server:=}", func(name string, c ServerConfig) error {
-			// The Driver param (index 3) is selected by this entry's ${driver}
-			// key: unset → the single Driver bean (an error when more than one
-			// is registered — then name the one to use); set → that bean name,
-			// and naming a bean that does not exist fails loud.
+		return conf.BindEach(p, "${spring.dubbo.server:=}", func(name string, c ServerConfig) error {
 			r.Provide(newServer,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
-				gs.IndexArg(3, gs.TagArg(c.Driver)),
-			).Name(name).As[gs.Server]()
+				gs.IndexArg(3, gs.TagArg(name)),
+			).Name(name)
 			return nil
 		})
 	})
+}
+
+// newServer builds the entry's gs.Server through the [Server] bean named after
+// the entry.
+func newServer(ctx *gs.ContextProvider, name string, c ServerConfig, server Server,
+	runtime *inbound.Runtime) (gs.Server, error) {
+	instance, err := server.Build(ctx.Context, name, c, runtime)
+	if err != nil {
+		log.Error(ctx.Context, log.TagAppDef, err, "dubbo create server failed")
+		return nil, errutil.Explain(err, "dubbo: create server")
+	}
+	if instance == nil {
+		return nil, errutil.Explain(nil, "dubbo: server bean returned a nil instance")
+	}
+	return NewServerStarter(name, instance), nil
 }
 
 // instanceBundle keeps the native instance together with the live

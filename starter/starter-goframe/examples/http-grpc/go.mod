@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	github.com/gogf/gf/v2 v2.10.2
+	go-spring.org/cloud v0.0.0-00010101000000-000000000000
 	go-spring.org/spring v1.3.4
 	go-spring.org/starter-goframe v0.0.0-00010101000000-000000000000
 	google.golang.org/grpc v1.80.0

@@ -21,75 +21,92 @@ import (
 	"sync/atomic"
 
 	"github.com/cloudwego/hertz/pkg/app/server"
+	hertzconfig "github.com/cloudwego/hertz/pkg/common/config"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
 
-// serverTag tags this starter's own lifecycle logs, so they can be routed and
-// filtered apart from the application's events.
+// serverTag tags this starter's server logs.
 var serverTag = log.RegisterAppTag("hertz", "server")
 
-// Server adapts a Hertz engine to the Go-Spring server lifecycle. The engine
-// owns its listener and serves either plaintext HTTP or, when built with TLS,
-// HTTPS. A [Driver] builds it and returns it ready to serve; the standard
-// assembly is [DefaultDriver.CreateServer].
-type Server struct {
-	name string
-	addr string
-	h    *server.Hertz
+// Server is the bean that assembles a Hertz [Instance]. Every entry
+// spring.hertz.<name> requires exactly one Server bean, named <name>;
+// [NewInstance] is the standard assembly an application's Server bean builds
+// on.
+//
+// The name a Server receives is OPAQUE: it identifies the entry and is
+// good for logs and labels only. A server with different routes is another
+// Server bean, named after its own entry.
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
+}
+
+// Instance is what a Hertz server serves with: the engine, which owns its
+// listener, and the address it listens on. TLS, when enabled, is already
+// inside the engine.
+type Instance struct {
+	Hertz *server.Hertz
+	Addr  string
+}
+
+// NewInstance builds the standard [Instance]: a Hertz engine configured from
+// config — address, timeouts and TLS when enabled. It mounts no route or
+// middleware; a Server bean calls it and adds what the application owns.
+// Invalid TLS configuration fails construction.
+func NewInstance(config Config) (*Instance, error) {
+	opts := []hertzconfig.Option{
+		server.WithHostPorts(config.Addr),
+		server.WithReadTimeout(config.ReadTimeout),
+		server.WithWriteTimeout(config.WriteTimeout),
+		server.WithIdleTimeout(config.IdleTimeout),
+	}
+	if config.TLS.Enabled {
+		tlsConfig, err := config.TLS.BuildServer()
+		if err != nil {
+			return nil, errutil.Explain(err, "hertz: build TLS")
+		}
+		opts = append(opts, server.WithTLS(tlsConfig))
+	}
+	return &Instance{Hertz: server.New(opts...), Addr: config.Addr}, nil
+}
+
+// ServerStarter adapts a Hertz [Instance] to the Go-Spring server lifecycle.
+type ServerStarter struct {
+	name     string
+	instance *Instance
 	// stopped is set by Stop. The engine reports its own listener being closed
 	// by Shutdown as an accept error out of Run; the flag tells Run that this
 	// is the normal end of a server rather than a failure.
 	stopped atomic.Bool
 }
 
-// NewServer wraps an engine in the Go-Spring server lifecycle — the building
-// block of the REPLACE shape of [Driver], and what [DefaultDriver.CreateServer]
-// uses once the standard assembly is built. A driver that builds its own
-// server.Hertz (its own config.Options, a wrapped transport) calls it with
-// what it built; Run serves h and Stop shuts it down. addr is what Run logs.
-func NewServer(name, addr string, h *server.Hertz) *Server {
-	return &Server{name: name, addr: addr, h: h}
+// NewServerStarter wraps a Hertz [Instance] for the Go-Spring lifecycle.
+func NewServerStarter(name string, instance *Instance) *ServerStarter {
+	return &ServerStarter{name: name, instance: instance}
 }
 
-// Hertz returns the native engine, for mounting routes, middleware and
-// per-engine tuning inside a [Driver].
-func (s *Server) Hertz() *server.Hertz { return s.h }
-
-// Run serves after Go-Spring signals readiness and blocks until the engine
-// stops. The engine binds its port here, not at construction, and an address
-// it cannot listen on is reported by a panic out of Run rather than by an
-// error; Go-Spring's runtime recovers it and shuts the application down.
-func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
+// Run serves after Go-Spring signals readiness and blocks until the engine stops.
+func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
 
 	log.Info(ctx, serverTag, "hertz server starting",
-		log.String("name", s.name), log.String("addr", s.addr))
+		log.String("name", s.name), log.String("addr", s.instance.Addr))
 
-	if err := s.h.Run(); err != nil {
-		if s.stopped.Load() {
-			log.Debug(ctx, serverTag, "hertz server stopped", func() []log.Field {
-				return []log.Field{log.String("name", s.name), log.String("addr", s.addr)}
-			})
-			return nil
-		}
-		log.Error(ctx, serverTag, err, "hertz server failed")
+	if err := s.instance.Hertz.Run(); err != nil && !s.stopped.Load() {
+		log.Error(ctx, serverTag, err, "hertz server failed",
+			log.String("name", s.name), log.String("addr", s.instance.Addr))
 		return errutil.Explain(err, "hertz: serve server %q", s.name)
 	}
-	log.Debug(ctx, serverTag, "hertz server stopped", func() []log.Field {
-		return []log.Field{log.String("name", s.name), log.String("addr", s.addr)}
-	})
+	log.Debug(ctx, serverTag, "hertz server stopped", nil)
 	return nil
 }
 
-// Stop gracefully shuts the Hertz engine down, propagating ctx into the
-// engine's context-aware Shutdown so the drain rides the shutdown context.
-// An error from Run after this point is the listener closing, not a failure:
-// Run returns nil for it.
-func (s *Server) Stop(ctx context.Context) error {
+// Stop gracefully shuts down the Hertz engine.
+func (s *ServerStarter) Stop(ctx context.Context) error {
 	log.Info(ctx, serverTag, "hertz server shutting down",
-		log.String("name", s.name), log.String("addr", s.addr))
+		log.String("name", s.name), log.String("addr", s.instance.Addr))
 	s.stopped.Store(true)
-	return s.h.Shutdown(ctx)
+	return s.instance.Hertz.Shutdown(ctx)
 }

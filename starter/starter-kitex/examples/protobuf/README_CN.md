@@ -6,8 +6,8 @@
 由于服务用 protobuf 定义，同一个端口同时服务两种 protobuf 传输——**KitexProtobuf**
 （Kitex 自有的 TTHeader 载荷，默认）与 **gRPC**（HTTP/2 上的 protobuf）：server 嗅探每条
 连接并据此分发，客户端通过 `client.WithTransportProtocol` 在每次调用时选择线上协议。
-应用提供一个 `Driver` bean，把生成的服务注册到 starter 构建的 server 上。不使用注册中心，
-也不需要 docker。
+应用提供一个名为 `kitex` 的 `Server` bean，把生成的服务注册到 starter 构建的 server 上。
+不使用注册中心，也不需要 docker。
 
 ## 展示内容
 
@@ -19,21 +19,18 @@ cli, _ := echoservice.NewClient("echo-protobuf", client.WithHostPorts(addr),
 	client.WithTransportProtocol(transport.GRPC))                                             // gRPC
 ```
 
-**2. Driver 注册生成的服务。** protobuf 代码生成不包含 compatible-unary 中间件，所以
+**2. `Server` bean 注册生成的服务。** protobuf 代码生成不包含 compatible-unary 中间件，所以
 `compatible-unary-middleware` 保持关闭（starter 默认）——与 thrift 示例相反：
 
 ```go
-gs.Provide(func() StarterKitex.Driver { return apiDriver{} }).Name("api")
+gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
 
-func (apiDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
-	srv, err := StarterKitex.NewServer(c)
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, runtime *inbound.Runtime) (*StarterKitex.Instance, error) {
+	instance, err := StarterKitex.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}
-	if err := echoservice.RegisterService(srv.Server(), &EchoServiceImpl{}); err != nil {
-		return nil, err
-	}
-	return srv, nil
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
 }
 ```
 
@@ -45,7 +42,6 @@ func (apiDriver) CreateServer(ctx context.Context, name string, c StarterKitex.C
 
 ```properties
 spring.kitex.addr=127.0.0.1:8894
-spring.kitex.driver=api
 spring.kitex.name=echo-protobuf
 ```
 

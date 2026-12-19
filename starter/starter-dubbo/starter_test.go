@@ -18,11 +18,13 @@ package StarterDubbo
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	dubbo "dubbo.apache.org/dubbo-go/v3"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
@@ -83,58 +85,75 @@ func TestNewClientUninitialized(t *testing.T) {
 	assert.Error(t, err).Matches("dubbo: create client")
 }
 
-// TestServerBeanDefaultDriver: with no Driver bean of its own the application
-// gets the bundled DefaultDriver — the entry wires, and the server that comes
-// up registers no service.
-func TestServerBeanDefaultDriver(t *testing.T) {
+// TestServerBeanNamed checks that an entry is served by the Server bean that
+// carries the entry's own name, and that the bean builds on the Assembly bean
+// it injects: the standard assembly constructs the native server.
+func TestServerBeanNamed(t *testing.T) {
 	path := writeNativeConfig(t, "dubbo:\n  application:\n    name: wiring\n")
 	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.dubbo.global.config-file", path)
 		app.Property("spring.dubbo.server.api.addr", "127.0.0.1:20000")
 		app.Property("spring.dubbo.server.api.protocol", "tri")
+		app.Provide(newAssemblyServer).Name("api")
 	}).Validate()
 	assert.That(t, err).Nil()
 }
 
-// TestServerBeanAmbiguousDriver: once the application contributes its own
-// Driver, an empty ${driver} is an ambiguity error naming the candidates.
-func TestServerBeanAmbiguousDriver(t *testing.T) {
+// TestServerBeanMissing checks that an entry with no Server bean of its own
+// fails validation; a bean named after some other entry does not count.
+func TestServerBeanMissing(t *testing.T) {
 	path := writeNativeConfig(t, "dubbo:\n  application:\n    name: wiring\n")
 	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.dubbo.global.config-file", path)
 		app.Property("spring.dubbo.server.api.addr", "127.0.0.1:20000")
 		app.Property("spring.dubbo.server.api.protocol", "tri")
-		app.Provide(func() Driver { return customDriver{} }).Name("api")
+		app.Provide(newAssemblyServer).Name("other")
 	}).Validate()
-	assert.Error(t, err).Matches("dubbo.driver")
+	assert.Error(t, err).Matches("api")
 }
 
-// TestServerBeanNamedDriver: an entry's ${driver} key names the bean it uses;
-// the family-level default-driver reaches every entry without a key of its
-// own; naming a bean that does not exist fails loud.
-func TestServerBeanNamedDriver(t *testing.T) {
-	path := writeNativeConfig(t, "dubbo:\n  application:\n    name: wiring\n")
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.dubbo.global.config-file", path)
-		app.Property("spring.dubbo.server.default-driver", "corp")
-		app.Property("spring.dubbo.server.api.addr", "127.0.0.1:20000")
-		app.Property("spring.dubbo.server.api.protocol", "tri")
-		app.Provide(func() Driver { return customDriver{} }).Name("corp")
-	}).Validate()
+// TestNewServer checks that the Server bean receives the entry's name and
+// config, that the result is a ServerStarter carrying both, and that a nil
+// instance or an error from the bean is reported.
+func TestNewServer(t *testing.T) {
+	var gotName, gotAddr string
+	bean := serverFunc(func(_ context.Context, name string, config ServerConfig, _ *inbound.Runtime) (*Instance, error) {
+		gotName, gotAddr = name, config.Addr
+		return &Instance{}, nil
+	})
+	got, err := newServer(&gs.ContextProvider{Context: context.Background()}, "api", ServerConfig{Addr: "127.0.0.1:8000", Protocol: "tri"}, bean, nil)
 	assert.That(t, err).Nil()
+	starter, ok := got.(*ServerStarter)
+	assert.That(t, ok).True()
+	assert.String(t, starter.name).Equal("api")
+	assert.That(t, starter.instance).NotNil()
+	assert.String(t, gotName).Equal("api")
+	assert.String(t, gotAddr).Equal("127.0.0.1:8000")
 
-	err = gs.Configure(func(app gs.App) {
-		app.Property("spring.dubbo.global.config-file", path)
-		app.Property("spring.dubbo.server.api.addr", "127.0.0.1:20000")
-		app.Property("spring.dubbo.server.api.protocol", "tri")
-		app.Property("spring.dubbo.server.api.driver", "missing")
-		app.Provide(func() Driver { return customDriver{} }).Name("corp")
-	}).Validate()
-	assert.Error(t, err).Matches("missing")
+	nilBean := serverFunc(func(_ context.Context, _ string, _ ServerConfig, _ *inbound.Runtime) (*Instance, error) {
+		return nil, nil
+	})
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", ServerConfig{}, nilBean, nil)
+	assert.Error(t, err).Matches("nil instance")
+
+	failingBean := serverFunc(func(_ context.Context, _ string, _ ServerConfig, _ *inbound.Runtime) (*Instance, error) {
+		return nil, errors.New("boom")
+	})
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", ServerConfig{}, failingBean, nil)
+	assert.Error(t, err).Matches("boom")
 }
 
-type customDriver struct{}
+// serverFunc adapts a function to the Server interface for tests.
+type serverFunc func(ctx context.Context, name string, config ServerConfig, runtime *inbound.Runtime) (*Instance, error)
 
-func (customDriver) CreateServer(_ context.Context, name string, c ServerConfig) (*Server, error) {
-	return &Server{name: name, addr: c.Addr}, nil
+func (f serverFunc) Build(ctx context.Context, name string, config ServerConfig, runtime *inbound.Runtime) (*Instance, error) {
+	return f(ctx, name, config, runtime)
+}
+
+// newAssemblyServer is a Server bean in the standard shape: it injects the
+// Assembly bean and runs the standard assembly, registering nothing.
+func newAssemblyServer(a *Assembly) Server {
+	return serverFunc(func(_ context.Context, name string, config ServerConfig, _ *inbound.Runtime) (*Instance, error) {
+		return a.NewServer(name, config)
+	})
 }

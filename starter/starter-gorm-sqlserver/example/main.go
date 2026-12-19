@@ -22,7 +22,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -31,6 +30,7 @@ import (
 
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-actuator"
 	gormcore "go-spring.org/starter-gorm"
 	_ "go-spring.org/starter-gorm-sqlserver"
@@ -53,7 +53,7 @@ type Service struct {
 func main() {
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest(svrBean.Interface().(*Service))
 	}, "curl http://127.0.0.1:9370/readyz")
@@ -69,45 +69,45 @@ func runTest(s *Service) {
 func sqlserverCRUD(db *gormcore.DB) {
 	var version string
 	if err := db.Raw("SELECT @@VERSION").Scan(&version).Error; err != nil {
-		fail("query version: %v", err)
+		smoke.Fail("query version: %v", err)
 	}
 	if version == "" {
-		fail("empty version")
+		smoke.Fail("empty version")
 	}
 
 	if err := db.Migrator().DropTable(&KV{}); err != nil {
-		fail("drop table: %v", err)
+		smoke.Fail("drop table: %v", err)
 	}
 	if err := db.AutoMigrate(&KV{}); err != nil {
-		fail("auto migrate: %v", err)
+		smoke.Fail("auto migrate: %v", err)
 	}
 	if !db.Migrator().HasTable(&KV{}) {
-		fail("table not created")
+		smoke.Fail("table not created")
 	}
 
 	if err := db.Create(&KV{Key: "key", Value: "value"}).Error; err != nil {
-		fail("create: %v", err)
+		smoke.Fail("create: %v", err)
 	}
 	var got KV
 	if err := db.First(&got, "kkey = ?", "key").Error; err != nil {
-		fail("first: %v", err)
+		smoke.Fail("first: %v", err)
 	}
 	if got.Value != "value" {
-		fail("unexpected value after create: %q", got.Value)
+		smoke.Fail("unexpected value after create: %q", got.Value)
 	}
 
 	err := db.Transaction(func(tx *gorm.DB) error {
 		return tx.Model(&KV{}).Where("kkey = ?", "key").Update("vvalue", "value2").Error
 	})
 	if err != nil {
-		fail("transaction: %v", err)
+		smoke.Fail("transaction: %v", err)
 	}
 	var updated KV
 	if err := db.First(&updated, "kkey = ?", "key").Error; err != nil {
-		fail("first (post-tx): %v", err)
+		smoke.Fail("first (post-tx): %v", err)
 	}
 	if updated.Value != "value2" {
-		fail("unexpected value after tx: %q", updated.Value)
+		smoke.Fail("unexpected value after tx: %q", updated.Value)
 	}
 	fmt.Printf("gorm-sqlserver: kv=%s (AutoMigrate/CRUD/Transaction OK)\n", updated.Value)
 }
@@ -115,10 +115,10 @@ func sqlserverCRUD(db *gormcore.DB) {
 func discoveryAndGovernance(db *gormcore.DB) {
 	var discVersion string
 	if err := db.Raw("SELECT @@VERSION").Scan(&discVersion).Error; err != nil {
-		fail("discovery query: %v", err)
+		smoke.Fail("discovery query: %v", err)
 	}
 	if discVersion == "" {
-		fail("discovery empty version")
+		smoke.Fail("discovery empty version")
 	}
 	fmt.Println("discovery: sqlserver resolved via backend -> version OK")
 
@@ -132,44 +132,27 @@ func discoveryAndGovernance(db *gormcore.DB) {
 		case errors.Is(err, chain.ErrRateLimited):
 			rejected++
 		default:
-			fail("governance SELECT 1: %v", err)
+			smoke.Fail("governance SELECT 1: %v", err)
 		}
 	}
 	if rejected == 0 {
-		fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
+		smoke.Fail("rate limit ineffective: admitted=%d rejected=%d", admitted, rejected)
 	}
 	fmt.Printf("governance: rate limit admitted=%d rejected=%d\n", admitted+1, rejected)
 }
 
 func health() {
 	const base = "http://127.0.0.1:9370"
-	mustStatus(base+"/health", http.StatusOK)
-	mustStatus(base+"/readyz", http.StatusOK)
-	mustStatus(base+"/startupz", http.StatusOK)
+	smoke.Get(base + "/health").AssertStatus(http.StatusOK)
+	smoke.Get(base + "/readyz").AssertStatus(http.StatusOK)
+	smoke.Get(base + "/startupz").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP (gorm health.Indicator aggregated)")
 }
 
 func observability() {
 	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "gorm-sqlserver-example"); err != nil {
-		fail("%v", err)
+		smoke.Fail("%v", err)
 	}
-}
-
-func mustStatus(url string, want int) {
-	resp, err := http.Get(url)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != want {
-		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 func init() {

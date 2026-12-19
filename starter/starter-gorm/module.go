@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/stdlib/errutil"
@@ -90,9 +90,9 @@ func WithBaseline(d resilience.TimeoutRetry) func(*Spec) {
 //
 // engine is the dialect's db.system / service label (e.g. "mysql",
 // "microsoft.sql_server"); center is the container's runtime (see
-// [governance.Runtime]); ping runs the startup connectivity probe (the entry's
+// [outbound.Runtime]); ping runs the startup connectivity probe (the entry's
 // ping key), whose window is spec.Pool.PingTimeout (0 = 1500ms).
-func NewDB(ctx context.Context, engine string, spec Spec, runtime *governance.Runtime, ping bool) (*DB, error) {
+func NewDB(ctx context.Context, engine string, spec Spec, runtime *outbound.Runtime, ping bool) (*DB, error) {
 	// Assembly: open + pool + customizers + observe plugin + governance, all of
 	// it in Open — the dialect Build never sees the governance authorities, so
 	// the wiring bundles them into the Options it hands Open. Only then probe, so

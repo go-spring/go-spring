@@ -29,6 +29,7 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
 	StarterTRPC "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/example-naming-polaris/idl"
@@ -36,7 +37,19 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterTRPC.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterTRPC.Server { return apiServer{} }).Name("trpc")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
+	s, err := StarterTRPC.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	greetpb.RegisterGreeterService(s, &greeter{instance: os.Getenv("PROVIDER_INSTANCE")})
+	return s, nil
 }
 
 // greeter answers with its own instance name, so a caller can tell which

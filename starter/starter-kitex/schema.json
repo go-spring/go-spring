@@ -11,11 +11,6 @@
       "description": "CompatibleUnaryMiddleware turns on server.WithCompatibleMiddlewareForUnary, which thrift-generated services need for the generated middleware chain.",
       "type": "boolean"
     },
-    "driver": {
-      "default": "",
-      "description": "Driver names the [Driver] bean that assembles the server, selected by bean name. There is one server per process, so the key is family-level; empty means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own. Naming a bean that does not exist fails construction.",
-      "type": "string"
-    },
     "name": {
       "default": "kitex",
       "description": "Kitex service name.",

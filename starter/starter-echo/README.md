@@ -4,47 +4,39 @@
 
 Runs Echo inside a Go-Spring application: one server per configured entry. The starter
 decides which servers exist, where they listen and how they time out; the application's
-`Driver` bean builds each server and mounts its routes and middleware. Design notes live in
+`Server` bean builds each server and mounts its routes and middleware. Design notes live in
 the package docs (`go doc go-spring.org/starter-echo`).
 
 ## Quick start
 
 ```go
-type apiDriver struct{}
+type apiServer struct{}
 
-func (apiDriver) CreateServer(ctx context.Context, name string, c StarterEcho.Config) (*StarterEcho.Server, error) {
-	s, err := StarterEcho.DefaultDriver{}.CreateServer(ctx, name, c)
+func (apiServer) Build(ctx context.Context, name string, config StarterEcho.Config, runtime *inbound.Runtime) (*StarterEcho.Instance, error) {
+	instance, err := StarterEcho.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}
-	s.Echo().GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, "pong") })
-	return s, nil
+	instance.Echo.GET("/ping", func(c echo.Context) error { return c.String(http.StatusOK, "pong") })
+	return instance, nil
 }
 
 func init() {
-	gs.Provide(func() StarterEcho.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterEcho.Server { return apiServer{} }).Name("api")
 }
 ```
 
 ```properties
 spring.echo.api.addr=127.0.0.1:8000
-spring.echo.api.driver=api
 ```
 
 ## Configuration
-
-### `spring.echo` — the family
-
-| Key | Default | Description |
-| --- | --- | --- |
-| `spring.echo.default-driver` | — | `Driver` bean every entry with no `driver` key of its own uses. Set it once in a baseline instead of on every entry |
 
 ### `spring.echo.<name>` — one server
 
 | Key | Default | Description |
 | --- | --- | --- |
 | `spring.echo.<name>.addr` | — (required) | listen address; the server does not exist without it |
-| `spring.echo.<name>.driver` | `spring.echo.default-driver` | name of the `Driver` bean that assembles this server. Empty means the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one, an ambiguity error once the application contributes its own |
 | `spring.echo.<name>.read-timeout` | `5s` | HTTP read timeout (also bounds header reads) |
 | `spring.echo.<name>.write-timeout` | `5s` | HTTP write timeout |
 | `spring.echo.<name>.idle-timeout` | `60s` | idle keep-alive timeout |
@@ -55,67 +47,70 @@ spring.echo.api.driver=api
 
 The server bean is named `<name>`.
 
+The starter builds a bare `echo.New()` engine: it registers no route and installs no middleware,
+not even recovery. Everything the engine serves is the application's.
+
 ## Building the server
 
-`Driver` is the only code seam:
+`Server` is the only code seam:
 
 ```go
-type Driver interface {
-	CreateServer(ctx context.Context, name string, c Config) (*Server, error)
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
 }
 ```
 
 It is called once per entry with the entry's name and `Config`, and returns the server
-ready to serve. The starter registers the bundled `DefaultDriver` — the standard assembly
-of a bare engine, an `http.Server` configured from `Config` and TLS — unconditionally, and
-it mounts no route. An application contributes its own `Driver` bean and the entry's
-`driver` key selects it. Because the driver is a bean, it injects whatever the routes need.
+ready to serve; the starter wraps it as the entry's `ServerStarter`, which owns the
+lifecycle. Every entry `spring.echo.<name>` requires exactly one `Server` bean, named
+`<name>`; an entry without one fails construction. There is no selection key. The bundled
+`NewInstance` — the standard assembly of a bare engine, an `http.Server` configured from
+`Config` and TLS — is not registered as a bean; an application's `Server` bean calls it
+inside `Build` and mounts routes on what comes back. Because `Server` is a bean type, it
+injects whatever the routes need.
 
 Two customization shapes:
 
-- **ADD to the default.** Call `DefaultDriver{}.CreateServer` (or embed `DefaultDriver`),
-  then mount routes, middleware and engine tuning on the live engine `Server.Echo()`
-  returns. This is the quick-start shape.
-- **REPLACE.** Build the `Server` your own way — your own `echo.Echo`, your own
-  `*http.Server`, a wrapped listener — then wrap them with `NewServer`. You own what the
-  standard assembly would have
-  done, including the lifecycle contract: `Run` binds before the ready signal, `Stop`
-  drains.
+- **ADD to the default.** Call `NewInstance`, then mount routes, middleware and engine
+  tuning on `Instance.Echo`. This is the quick-start shape.
+- **REPLACE.** Build the `Instance` your own way — your own `echo.Echo`, your own
+  `*http.Server`, a wrapped listener — and return it from your `Server` bean. You own what
+  the standard assembly would have done; the lifecycle stays with the starter (`Run` binds
+  before the ready signal, `Stop` drains).
 
 Per-server differences live in `Config`; a server with different routes is a different
-`Driver` bean. Never branch on `name` inside a driver — `scripts/check-driver-name.sh`
-rejects it.
-
-One thing a server cannot do that a client can: run usefully on the bundled default. An
-entry that resolves to `DefaultDriver` comes up with no route (every path answers 404). It
-is visible, not silent, and it is what an entry with an empty `driver` and no driver of
-its own gets.
+`Server` bean. Never branch on `name` inside a `Server` bean —
+`scripts/check-driver-name.sh` rejects it.
 
 ## Examples
 
 | Directory | What it shows |
 | --- | --- |
-| [`examples/basic`](examples/basic/) | one server: a `Driver` bean that calls the default assembly, then mounts routes and the application's own middleware on `Server.Echo()` |
-| [`examples/middleware`](examples/middleware/) | one server with a middleware chain the application wrote itself — recovery, request ID, access log and CORS; shows that the starter ships none of them, recovery included |
-| [`examples/tls`](examples/tls/) | one server over mutual TLS configured through `spring.echo.tls.tls`; certificates are generated at startup, a client without one is rejected and a plaintext request never reaches the route |
-| [`examples/multi-server-default-driver`](examples/multi-server-default-driver/) | TWO servers built by one `Driver` bean, selected once by `spring.echo.default-driver`; neither entry writes a `driver` key |
-| [`examples/multi-server-named-driver`](examples/multi-server-named-driver/) | TWO servers, each selecting its own named `Driver` via `driver`; selection is explicit config, so neither instance can pick up the other's routes |
+| [`examples/basic`](examples/basic/) | the simplest shape: one server, one `Server` bean, two routes |
+| [`examples/middleware`](examples/middleware/) | the application's own middleware chain — recovery, request ID, access log and CORS, all hand-written, since the starter ships none |
+| [`examples/tls`](examples/tls/) | mutual TLS from configuration alone: the entry's `tls` block, with `ca-file` requiring client certificates; certificates are generated at startup, and a client without one is rejected |
+| [`examples/multi-server-shared-routes`](examples/multi-server-shared-routes/) | two servers with the same routes: one server type registered under both entry names, since the bean must carry the entry's name; `api` and `admin` differ only in `addr` |
+| [`examples/multi-server-different-routes`](examples/multi-server-different-routes/) | two servers with different routes, each built by the server bean that carries its own name; a bean only ever serves the entry it is named after |
 | [`examples/validation`](examples/validation/) | binding and validation are the framework's: `c.Bind` with `json` / `query` tags and a validator the application installs on the engine, with a 400 JSON body naming the failed field; the starter validates nothing |
-| [`examples/observability`](examples/observability/) | OpenTelemetry configured once in `spring.observability`: trace propagation, spans on stdout and Prometheus `/metrics` on the actuator port; the application's line is one `otelhttp` middleware on the engine, and the README says why echo can mount it there |
+| [`examples/observability`](examples/observability/) | OpenTelemetry configured once in `spring.observability`: trace propagation, spans on stdout and Prometheus `/metrics` on the actuator port; the application's line is one `otelhttp` middleware on the engine |
 | [`examples/stream`](examples/stream/) | server-sent events written and flushed per event, then the response ends; shows why a streaming instance raises `write-timeout`, which bounds the whole response |
 | [`examples/idl`](examples/idl/) | an API defined in `idl/greet.idl` and served through `gs-http-gen`: generated binding, validation and OpenAPI document, with a ~40-line echo adapter as the only framework-specific code; `check.sh` proves the committed generated code is current |
 
 ## Lifecycle
 
-A misconfigured TLS block or an error from the `Driver` fails at construction. `Run` binds
+A misconfigured TLS block or an error from the `Server` fails at construction. `Run` binds
 the listener immediately — a port conflict fails at startup — and serves after the readiness
 signal. `Stop` drains in-flight requests through `http.Server.Shutdown`, so the listener is
 released when the server stops.
 
 ## Limits worth knowing
 
-- **The engine is bare.** Recovery, tracing, metrics, request IDs, CORS, compression,
-  security headers, health routes and governance are not built in. Add them in your
-  `Driver`.
-- **Timeouts are server-wide.** They are properties of the listener the standard assembly
-  owns, so there is no per-route override — a driver that replaces the assembly owns them.
+- **No policy is built in.** Recovery, tracing, request IDs, CORS, compression, security headers,
+  health routes and governance belong to the application's `Server`, which means them; `echo.New()`
+  is the bare engine, so nothing is logged or recovered unless the application mounts it.
+- **Two server starters in one process must not share a port.** The application assigns
+  non-conflicting addresses.
+- **`ca-file` means mTLS.** Setting it requires and verifies client certificates; leave it empty
+  for plain TLS.
+- **Timeouts are server-wide.** They are properties of the listener the standard assembly owns;
+  a server that replaces the assembly owns them.

@@ -4,7 +4,7 @@
 
 One Echo server over mutual TLS. The certificates are generated at startup (`certs.go`), so
 nothing secret is committed and nothing expires. TLS is plain starter configuration — the
-instance's `spring.echo.tls.tls` block — and the `Driver` holds no TLS code at all.
+instance's `spring.echo.tls.tls` block — and the `Server` holds no TLS code at all.
 
 ## Verification
 
@@ -17,7 +17,7 @@ listener was released.
 ## Features
 
 - **TLS is configuration**: `tls.enabled`, `tls.cert-file` and `tls.key-file` turn the
-  instance into an HTTPS server; the `Driver` mounts routes only
+  instance into an HTTPS server; the `Server` mounts routes only
 - **Mutual TLS**: `tls.ca-file` makes the server require and verify client certificates
 - **Without a client certificate**: the handshake is rejected (`certificate required`) before
   any response exists
@@ -31,10 +31,7 @@ listener was released.
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
-
 spring.echo.tls.addr=127.0.0.1:18444
-spring.echo.tls.driver=api
 spring.echo.tls.tls.enabled=true
 spring.echo.tls.tls.cert-file=certs/server.crt
 spring.echo.tls.tls.key-file=certs/server.key
@@ -69,6 +66,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-every feature above with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh` requires that
+every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
 marker, then verifies that port 18444 no longer accepts connections after the graceful exit. Exit
 code 0 means pass. No external service is needed.

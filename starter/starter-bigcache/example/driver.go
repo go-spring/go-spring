@@ -48,17 +48,17 @@ type HookingBigCacheDriver struct{}
 // the error it returns reaches the container unwrapped, so it names the stage and
 // the instance itself.
 func (HookingBigCacheDriver) CreateClient(ctx context.Context, name string,
-	c StarterBigCache.Config) (*StarterBigCache.Cache, error) {
+	config StarterBigCache.Config) (*StarterBigCache.Cache, error) {
 
 	log.Info(ctx, log.TagAppDef, "HookingBigCacheDriver::CreateClient", log.String("name", name))
 
-	conf := bigcache.DefaultConfig(c.LifeWindow)
-	conf.Shards = c.Shards
-	conf.CleanWindow = c.CleanWindow
-	conf.MaxEntriesInWindow = c.MaxEntriesInWindow
-	conf.MaxEntrySize = c.MaxEntrySize
-	conf.HardMaxCacheSize = c.HardMaxCacheSize
-	conf.StatsEnabled = c.StatsEnabled
+	conf := bigcache.DefaultConfig(config.LifeWindow)
+	conf.Shards = config.Shards
+	conf.CleanWindow = config.CleanWindow
+	conf.MaxEntriesInWindow = config.MaxEntriesInWindow
+	conf.MaxEntrySize = config.MaxEntrySize
+	conf.HardMaxCacheSize = config.HardMaxCacheSize
+	conf.StatsEnabled = config.StatsEnabled
 
 	// The field the starter does not bind - the point of this file.
 	conf.OnRemove = func(string, []byte) { removals.Add(1) }

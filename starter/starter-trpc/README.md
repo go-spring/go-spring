@@ -2,39 +2,33 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-`starter-trpc` runs one tRPC server per process as a bean exported as a `gs.Server`. The tRPC side is configured the tRPC-Go way, in a `trpc_go.yaml` file, and the
-starter translates none of it: listening, filters, client backends, plugins and the admin
-server are all that file's, exactly as [tRPC-Go documents them][framework-conf]. The starter
-starts the file the way `trpc.NewServer` does, and Go-Spring adds the lifecycle and the
-container around it.
+Runs one tRPC server per process as a bean exported as a `gs.Server`. The tRPC side is configured the
+tRPC-Go way, in a `trpc_go.yaml` file, and the starter translates none of it: listening, filters, client
+backends, plugins and the admin server are all that file's, exactly as [tRPC-Go documents them][framework-conf].
+The starter starts the file the way `trpc.NewServer` does, and Go-Spring adds the lifecycle and the container
+around it. Design notes live in the package docs (`go doc go-spring.org/starter-trpc`).
 
-The starter registers no service: the application contributes a `StarterTRPC.Driver` bean, which
-builds the server on the starter's standard assembly and registers its services on it — the same
-calls it would make on what `trpc.NewServer` returns. Naming the bean in `spring.trpc.driver` is
-what makes the process a server:
+## Quick start
 
 ```go
-import StarterTRPC "go-spring.org/starter-trpc"
+type apiServer struct{ repo *Repo }
 
-type apiDriver struct{ repo *Repo }
-
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterTRPC.Config) (*StarterTRPC.Server, error) {
-	s, err := StarterTRPC.DefaultDriver{}.CreateServer(ctx, name, c)
+func (s *apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
+	instance, err := StarterTRPC.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}
-	greet.RegisterGreetServiceService(s, &GreetServiceImpl{repo: d.repo})
-	return s, nil
+	greet.RegisterGreetServiceService(instance, &GreetServiceImpl{repo: s.repo})
+	return instance, nil
 }
 
 func init() {
-	gs.Provide(func(repo *Repo) StarterTRPC.Driver { return &apiDriver{repo} }).Name("api")
+	gs.Provide(func(repo *Repo) StarterTRPC.Server { return &apiServer{repo} }).Name("trpc")
 }
 ```
 
 ```properties
 spring.trpc.conf=trpc_go.yaml
-spring.trpc.driver=api
 ```
 
 ```yaml
@@ -65,41 +59,34 @@ name it in `filter`.
 | Key | Default | Description |
 | --- | --- | --- |
 | `spring.trpc.conf` | `trpc_go.yaml` | Path of the framework file `trpc_go.yaml`. Everything else is configured there, in tRPC-Go's own keys |
-| `spring.trpc.driver` | — | Name of the `Driver` bean that assembles the server. Setting it is what makes this process a server; empty means the single `Driver` bean in the container, an ambiguity error once the application contributes its own |
 
-The server is created only when the application sets `spring.trpc.driver`; the starter alone
-starts nothing.
-
-## What the starter does with the file
-
-`NewServer` runs the startup sequence of `trpc.NewServer`: load the file, publish it as the
-global `Config`, set plugins up (`plugins:`), register the client backends (`client:`), size
-`GOMAXPROCS` to the container, build the server with the named filters. Options override the
-file, as they do upstream. The plugins are closed when the server closes.
-
-It differs from `trpc.NewServer` in how it fails: a file that cannot be loaded, a plugin or a
-filter named but never imported — each is returned as a construction error, where upstream
-panics.
+The server bean is named `trpc`. It exists only when the application provides a `Server` bean with
+that name; the starter alone starts nothing.
 
 ## Building the server
 
-`Driver` is the only code seam — one per process, like the server:
+`Server` is the only code seam — one per process, like the server:
 
 ```go
-type Driver interface {
-	CreateServer(ctx context.Context, name string, c Config) (*Server, error)
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
 }
 ```
 
-The starter registers the bundled `DefaultDriver` — `NewServer` on the configured file, no
-service registered — unconditionally, and the application contributes its own `Driver` bean;
-because the driver is a bean, it injects whatever the services need. An error it returns fails
-the server's construction.
+It is called once with the family name and `Config`, and returns the server ready to serve; the
+starter wraps it as the `ServerStarter` bean `trpc`, which owns the lifecycle. An error it returns
+fails the server's construction. Because `Server` is a bean type, it injects whatever the services
+need.
 
-Server options that override the file (`WithMaxRoutines`, `WithTLS`, ...) have no key here: a
-driver that needs some calls `NewServer(c, opts...)` itself, then registers its services on the
-result. The native server is embedded, so registration is the same call as on what
-`trpc.NewServer` returns.
+Two customization shapes:
+
+- **ADD to the default.** Call `NewInstance`, then register services on the embedded
+  `*server.Server` of `Instance`. This is the quick-start shape.
+- **REPLACE.** Server options that override the file (`WithMaxRoutines`, `WithTLS`, ...) have no
+  configuration key: a `Server` bean that needs some calls `NewInstance(c, opts...)`, then registers
+  its services on the result.
+
+Never branch on `name` inside a `Server` bean — `scripts/check-driver-name.sh` rejects it.
 
 ## Examples
 
@@ -120,15 +107,16 @@ Each is its own module with its own `trpc_go.yaml`, `check.sh` and README writte
 
 ## Lifecycle
 
-`Run` calls `Serve` in a goroutine after the readiness signal and parks until the server exits;
-`Stop` closes the server with `server.Close(nil)`, which runs the shutdown hooks (the plugins'
-`Close`), unblocks `Serve` and makes `Run` return.
+A file that cannot be loaded, a plugin or filter named but never imported, or an error from the
+`Server` fails at construction. `Run` calls `Serve` in a goroutine after the readiness signal and
+parks until the server exits; `Stop` closes the server with `server.Close(nil)`, which runs the
+shutdown hooks (the plugins' `Close`), unblocks `Serve` and makes `Run` return.
 
 ## A process that only calls
 
 A job, a one-off tool or a test that calls tRPC services and serves none still needs the
 framework file loaded — plugins set up, client backends registered. It contributes a
-`StarterTRPC.SetupFunc` instead of naming a driver, and the starter loads the file and calls it:
+`StarterTRPC.SetupFunc` instead of a `Server` bean, and the starter loads the file and calls it:
 
 ```go
 ready := make(chan struct{})
@@ -140,7 +128,7 @@ gs.Provide(func() StarterTRPC.SetupFunc {
 })
 ```
 
-The two never both apply: a process that sets `spring.trpc.driver` gets the file loaded by its
+The two never both apply: a process with a `Server` bean gets the file loaded by its
 server, and no framework bean is created beside it.
 
 ## Limits worth knowing

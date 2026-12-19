@@ -32,7 +32,9 @@ import (
 	"runtime"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterTRPC "go-spring.org/starter-trpc"
 	greet "go-spring.org/starter-trpc/example-tls/idl"
 	trpc "trpc.group/trpc-go/trpc-go"
@@ -40,7 +42,19 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterTRPC.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterTRPC.Server { return apiServer{} }).Name("trpc")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
+	s, err := StarterTRPC.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	greet.RegisterGreetServiceService(s, &GreetServiceImpl{})
+	return s, nil
 }
 
 // GreetServiceImpl implements the GreetService defined in greet.proto.
@@ -53,9 +67,9 @@ func (s *GreetServiceImpl) Greet(ctx context.Context, req *greet.GreetRequest) (
 
 func main() {
 	if err := writeCerts(); err != nil {
-		fail("write certificates: %v", err)
+		smoke.Fail("write certificates: %v", err)
 	}
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -79,7 +93,7 @@ func runTest() {
 			break
 		}
 		if time.Since(start) > 5*time.Second {
-			fail("call over mutual TLS: %v", err)
+			smoke.Fail("call over mutual TLS: %v", err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -96,7 +110,7 @@ func runTest() {
 		client.WithTLS("", "", "certs/ca.crt", "localhost"),
 		client.WithTimeout(800*time.Millisecond))
 	if err == nil {
-		fail("call without a client certificate succeeded; the server requires one")
+		smoke.Fail("call without a client certificate succeeded; the server requires one")
 	}
 	fmt.Println("call without a client certificate rejected:", err)
 
@@ -107,20 +121,15 @@ func runTest() {
 		client.WithTLS("certs/client.crt", "certs/client.key", "certs/ca.crt", "wrong.example"),
 		client.WithTimeout(800*time.Millisecond))
 	if err == nil {
-		fail("call with the wrong server name succeeded; the certificate does not cover it")
+		smoke.Fail("call with the wrong server name succeeded; the certificate does not cover it")
 	}
 	fmt.Println("call with the wrong server name rejected:", err)
 
 	// mTLS still works after the failures: both directions verified.
 	if rsp, err = proxy.Greet(ctx, &greet.GreetRequest{Name: "again"}); err != nil {
-		fail("call after rejected handshakes: %v", err)
+		smoke.Fail("call after rejected handshakes: %v", err)
 	}
 	fmt.Println("mutual TLS still serving:", rsp.Greeting)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory where

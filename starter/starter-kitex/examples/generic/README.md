@@ -24,8 +24,8 @@ resp, _ := cli.GenericCall(ctx, "Echo", `{"message":"hi"}`) // resp is a JSON st
 flat response struct as JSON — the codec learns every method's shape from the
 IDL, so no `EchoRequest` type exists in the client.
 
-**3. The server side is unchanged from the thrift example.** Same `Driver`
-registering the generated service, same `compatible-unary-middleware=true` for
+**3. The server side is unchanged from the thrift example.** Same `Server`
+bean registering the generated service, same `compatible-unary-middleware=true` for
 a thrift-generated service. A gateway that proxies REST/JSON to an internal
 thrift service is the real-world use: it never links the service's stubs.
 
@@ -35,7 +35,6 @@ thrift service is the real-world use: it never links the service's stubs.
 
 ```properties
 spring.kitex.addr=127.0.0.1:8895
-spring.kitex.driver=api
 spring.kitex.name=echo-generic
 spring.kitex.compatible-unary-middleware=true
 ```

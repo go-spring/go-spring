@@ -19,9 +19,8 @@ package zapadapter
 import (
 	"testing"
 
-	"go.uber.org/zap"
-
 	"go-spring.org/log"
+	"go.uber.org/zap"
 )
 
 var benchTag = log.RegisterTag("_test_zap_bench")

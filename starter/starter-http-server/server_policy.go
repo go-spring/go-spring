@@ -20,7 +20,6 @@ import (
 	"errors"
 	"net/http"
 
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/governance/dataplane/inbound/admission"
 	observability "go-spring.org/cloud/governance/dataplane/inbound/observe"
@@ -58,7 +57,7 @@ import (
 //	mw, err := ServerPolicy("http-server::9090", rt)
 //	if err != nil { return err }
 //	handler := Chain(CORS(corsCfg), mw)(mux)
-func ServerPolicy(label string, rt *governance.Runtime) (Middleware, error) {
+func ServerPolicy(label string, rt *inbound.Runtime) (Middleware, error) {
 	in, err := rt.InboundFor("http-server", label)
 	if err != nil {
 		return nil, err

@@ -4,7 +4,7 @@
 
 ## What it teaches
 
-OpenTelemetry through kratos' native `tracing` and `metrics` middleware, installed on the transport server inside `Driver` (`s.HTTP().Use`) and run through `ctx.Middleware`. Spans go to an in-memory exporter and the counter to a manual reader, so the example is fully offline.
+OpenTelemetry through kratos' native `tracing` and `metrics` middleware, installed on the transport server inside the `Server` bean (`Instance.HTTP.Use`) and run through `ctx.Middleware`. Spans go to an in-memory exporter and the counter to a manual reader, so the example is fully offline.
 
 ## Configuration
 
@@ -13,7 +13,6 @@ OpenTelemetry through kratos' native `tracing` and `metrics` middleware, install
 spring.http.server.enabled=false
 
 spring.kratos-http.api.addr=127.0.0.1:18231
-spring.kratos-http.api.driver=api
 spring.kratos-http.api.name=kratos-http-observability
 ```
 
@@ -23,7 +22,7 @@ spring.kratos-http.api.name=kratos-http-observability
 curl -i http://127.0.0.1:18231/greet
 ```
 
-`RunSmoke` supports `-manual`, which keeps the app running for interactive checks:
+`smoke.Main` supports `-manual`, which keeps the app running for interactive checks:
 
 ```bash
 go run . -manual

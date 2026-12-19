@@ -28,7 +28,7 @@ package StarterRedigo
 import (
 	"go-spring.org/cloud/actuator/health"
 	"go-spring.org/cloud/cache"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -52,7 +52,7 @@ func init() {
 	// never nil. Which Driver an instance uses is the config's call: an application
 	// that contributes its own names it in the entry's ${driver} key; nothing is
 	// displaced implicitly.
-	gs.Provide(func() Driver { return DefaultDriver{} }).Name("redigo.driver")
+	gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
 
 	// Register one Redis client per entry under "${spring.redis}" whose `backend`
 	// is redigo. The prefix is the CAPABILITY: callers inject the neutral
@@ -119,7 +119,7 @@ func init() {
 // required — the container supplies it via the runtime — so a center
 // without one fails at construction rather than degrading.
 func newClient(ctx *gs.ContextProvider, name string, c Config, d Driver,
-	runtime *governance.Runtime) (*gredis.Client, error) {
+	runtime *outbound.Runtime) (*gredis.Client, error) {
 
 	log.Debug(ctx.Context, log.TagAppDef, "creating redigo client", func() []log.Field {
 		return []log.Field{

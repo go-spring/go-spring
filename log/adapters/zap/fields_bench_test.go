@@ -20,10 +20,9 @@ import (
 	"testing"
 	"time"
 
+	"go-spring.org/log"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
-
-	"go-spring.org/log"
 )
 
 // BenchmarkAppendFields measures the per-record field conversion.

@@ -15,7 +15,7 @@
  */
 
 // Command example is starter-thrift's example: one configured instance whose
-// processor is bound by an application Driver bean — the logging processor
+// processor is bound by an application Server bean — the logging processor
 // decorator below is the application's own. The app self-asserts real Thrift calls and
 // exits non-zero on failure.
 package main
@@ -30,13 +30,30 @@ import (
 	"time"
 
 	"github.com/apache/thrift/lib/go/thrift"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterThrift "go-spring.org/starter-thrift"
 	"go-spring.org/starter-thrift/example/idl/proto"
 )
 
 func init() {
-	gs.Provide(func() StarterThrift.Driver { return apiDriver{} }).Name("api")
+	// One bean, one instance: the bean carries the entry's name (spring.thrift.api).
+	gs.Provide(func() StarterThrift.Server { return apiServer{} }).Name("api")
+}
+
+// apiServer binds this example's services on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterThrift.Config,
+	runtime *inbound.Runtime) (*StarterThrift.Instance, error) {
+	s, err := StarterThrift.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	// The application's logging decorator around the generated processor.
+	s.Processor = newLoggingProcessor(proto.NewEchoServiceProcessor(&Controller{}))
+	return s, nil
 }
 
 // Controller is the EchoService handler. Echo returns the request message
@@ -111,7 +128,7 @@ func (p *loggingProcessor) AddToProcessorMap(name string, tpf thrift.TProcessorF
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
 	}, "Follow the README commands in another terminal.")
@@ -131,7 +148,7 @@ func runTest() {
 	// Framed transport must match the server's framed transport factory.
 	transport := thrift.NewTFramedTransportConf(socket, nil)
 	if err := transport.Open(); err != nil {
-		fail("open transport: %v", err)
+		smoke.Fail("open transport: %v", err)
 	}
 	defer transport.Close()
 
@@ -142,33 +159,28 @@ func runTest() {
 	// processor forwards correctly across independent calls.
 	resp1, err := client.Echo(ctx, &proto.EchoRequest{Message: "Hello, Thrift!"})
 	if err != nil {
-		fail("call Echo (1): %v", err)
+		smoke.Fail("call Echo (1): %v", err)
 	}
 	fmt.Println("Response from server:", resp1.Message)
 	if resp1.Message != "Hello, Thrift!" {
-		fail("unexpected echo body (1): got %q", resp1.Message)
+		smoke.Fail("unexpected echo body (1): got %q", resp1.Message)
 	}
 	resp2, err := client.Echo(ctx, &proto.EchoRequest{Message: "Middleware works!"})
 	if err != nil {
-		fail("call Echo (2): %v", err)
+		smoke.Fail("call Echo (2): %v", err)
 	}
 	fmt.Println("Response from server:", resp2.Message)
 	if resp2.Message != "Middleware works!" {
-		fail("unexpected echo body (2): got %q", resp2.Message)
+		smoke.Fail("unexpected echo body (2): got %q", resp2.Message)
 	}
 
 	// The application's decorator ran once per RPC, not once at startup.
 	if got := atomic.LoadInt64(&middlewareCallCount); got != 2 {
-		fail("loggingProcessor fired %d time(s), want 2", got)
+		smoke.Fail("loggingProcessor fired %d time(s), want 2", got)
 	}
 }
 
 const appAddr = ":9292"
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
 
 // ----------------------------------------------------------------------------
 // Change working directory

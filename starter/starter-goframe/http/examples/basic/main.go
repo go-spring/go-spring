@@ -15,17 +15,15 @@
  */
 
 // Command basic is the goframe/http example: one configured server whose routes
-// and response middleware are mounted by the application's Driver. The
-// Driver is an injected bean, so the handler renders the injected
-// Greeter rather than a package global. The app self-asserts with a real HTTP
-// client and exits non-zero on failure.
+// and response middleware are mounted by the application's Server bean. The
+// bean is injected, so the handler renders the injected Greeter rather than a
+// package global. The app self-asserts with a real HTTP client and exits
+// non-zero on failure.
 package main
 
 import (
 	"context"
 	"fmt"
-	"io"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -34,19 +32,53 @@ import (
 	"time"
 
 	"github.com/gogf/gf/v2/frame/g"
+	"github.com/gogf/gf/v2/net/ghttp"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
 
 func init() {
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hello"} })
 
-	// The Driver is a bean whose constructor takes the handler bean, so
-	// the routes it mounts use the injected Greeter.
-	gs.Provide(func(g *Greeter) StarterGoFrameHTTP.Driver { return &apiDriver{g: g} }).Name("api")
+	// One bean, one instance: the bean carries the entry's name (spring.goframe-http.api)
+	// and takes the handler bean, so the routes it mounts use the injected Greeter.
+	gs.Provide(func(g *Greeter) StarterGoFrameHTTP.Server { return &apiServer{g: g} }).Name("api")
 }
 
-// Greeter is the bean the Driver injects.
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct {
+	g *Greeter
+}
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterGoFrameHTTP.Config,
+	runtime *inbound.Runtime) (*StarterGoFrameHTTP.Instance, error) {
+	instance, err := StarterGoFrameHTTP.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	instance.HTTP.Group("/", func(group *ghttp.RouterGroup) {
+		// The response envelope is the application's own middleware.
+		group.Middleware(ghttp.MiddlewareHandlerResponse)
+		group.GET("/hello", func(r *ghttp.Request) {
+			r.Response.Writeln("Hello World!")
+		})
+		// A standard controller: goframe reflects over the bound struct's
+		// (ctx, *Req) (*Res, error) methods and routes each by the g.Meta tag
+		// on its request type — the shape `gf gen ctrl` produces. Its result is
+		// wrapped by MiddlewareHandlerResponse into {code,message,data}.
+		group.Bind(&greetController{g: s.g})
+		// The error path keeps its own status and body: an existing
+		// response buffer is not re-wrapped.
+		group.GET("/fail", func(r *ghttp.Request) {
+			r.Response.WriteStatus(http.StatusTeapot, `{"code":1001,"message":"teapot"}`)
+		})
+	})
+	return instance, nil
+}
+
+// Greeter is the bean the Server injects.
 type Greeter struct {
 	prefix string
 }
@@ -68,7 +100,7 @@ type greetRes struct {
 	Message string `json:"message"`
 }
 
-// greetController is bound with group.Bind in the Driver; its one method
+// greetController is bound with group.Bind in the Server bean; its one method
 // serves GET /greet and renders the injected Greeter.
 type greetController struct {
 	g *Greeter
@@ -84,76 +116,34 @@ const (
 )
 
 func main() {
-	gs.RunSmoke(func() {
-		time.Sleep(500 * time.Millisecond)
+	smoke.Main(func() {
+		smoke.WaitReady(base, 5*time.Second)
 		runTest()
 	}, "curl http://127.0.0.1:18080/hello && curl 'http://127.0.0.1:18080/greet?name=Go-Spring'")
 
-	// RunSmoke returns after the container has shut down. The listener must be
+	// smoke.Main returns after the container has shut down. The listener must be
 	// gone by then, not just the goroutine.
-	assertPortClosed(addr)
+	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
 	fmt.Println("SMOKE OK")
 }
 
-// runTest walks the three response shapes; fail exits non-zero.
 func runTest() {
-	status, body := get(base + "/hello")
-	assertStatus(status, http.StatusOK)
-	assertBody(body, "Hello World!")
+	smoke.Get(base + "/hello").
+		AssertStatus(http.StatusOK).
+		AssertBody("Hello World!")
 
-	status, body = get(base + "/greet?name=Go-Spring")
-	assertStatus(status, http.StatusOK)
-	if !strings.Contains(body, `"data":{"message":"Hello, Go-Spring!"}`) {
-		fail("greet envelope: got %s", body)
+	resp := smoke.Get(base + "/greet?name=Go-Spring").AssertStatus(http.StatusOK)
+	if !strings.Contains(resp.Body, `"data":{"message":"Hello, Go-Spring!"}`) {
+		smoke.Fail("greet envelope: got %s", resp.Body)
 	}
-	fmt.Println("typed handler envelope:", strings.TrimSpace(body))
+	fmt.Println("typed handler envelope:", strings.TrimSpace(resp.Body))
 
-	status, body = get(base + "/fail")
-	assertStatus(status, http.StatusTeapot)
-	if !strings.Contains(body, `"message":"teapot"`) {
-		fail("error body: got %s", body)
+	resp = smoke.Get(base + "/fail").AssertStatus(http.StatusTeapot)
+	if !strings.Contains(resp.Body, `"message":"teapot"`) {
+		smoke.Fail("error body: got %s", resp.Body)
 	}
-	fmt.Println("error path answered:", status, strings.TrimSpace(body))
-}
-
-func get(url string) (int, string) {
-	resp, err := http.Get(url) //nolint:gosec // the example dials its own server
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	body, err := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if err != nil {
-		fail("read %s: %v", url, err)
-	}
-	return resp.StatusCode, string(body)
-}
-
-func assertStatus(got, want int) {
-	if got != want {
-		fail("unexpected status: got %d want %d", got, want)
-	}
-}
-
-func assertBody(got, want string) {
-	if strings.TrimSpace(got) != want {
-		fail("unexpected body: got %q want %q", got, want)
-	}
-}
-
-// assertPortClosed fails unless dialing addr is refused.
-func assertPortClosed(addr string) {
-	conn, err := net.DialTimeout("tcp", addr, time.Second)
-	if err == nil {
-		_ = conn.Close()
-		fail("%s still accepts connections after shutdown", addr)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
+	fmt.Println("error path answered:", resp.Status, strings.TrimSpace(resp.Body))
 }
 
 func init() {

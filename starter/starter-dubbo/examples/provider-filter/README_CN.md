@@ -3,7 +3,7 @@
 一个进程级 dubbo instance、一个经典 Dubbo server、一个自定义 provider filter。这个示例回答一个设计
 问题：**dubbo-go 的扩展机制需不需要 Go-Spring 再包一层？** 不需要。
 
-filter 通过 dubbo-go 自己的 `extension.SetFilter` 在 `Driver` 里注册，由容器注入的 bean 构造，
+filter 通过 dubbo-go 自己的 `extension.SetFilter` 在 `Server` bean 里注册，由容器注入的 bean 构造，
 并在原生 `dubbogo.yaml` 里按名字选用。starter 不加上任何包装。
 
 示例不依赖注册中心：冒烟客户端直接直连 `127.0.0.1:20002`。
@@ -20,7 +20,7 @@ filter 通过 dubbo-go 自己的 `extension.SetFilter` 在 `Driver` 里注册，
   `provider.filter: gate` 选中它。名字就是两者之间唯一的契约。
 - **注入依赖**：filter 工厂闭包捕获容器构建的 `*gate` bean。冒烟断言读取的就是 filter 修改的同一个
   bean，因此“filter 没执行”或“执行在另一个实例上”都会失败。
-- **注册时机**：`Driver` 在容器构建完 bean 之后、`Serve` 之前运行；dubbo-go 在 Export（`Serve`）
+- **注册时机**：`Server` bean 在容器构建完 bean 之后、`Serve` 之前运行；dubbo-go 在 Export（`Serve`）
   时构建 provider filter 链，所以构建链时名字已经可解析。
 - **经典 Dubbo 协议**：不需要 IDL 或代码生成；dubbo-go 通过反射调用 provider 导出的方法。
 
@@ -28,7 +28,7 @@ filter 通过 dubbo-go 自己的 `extension.SetFilter` 在 `Driver` 里注册，
 
 | 插件类型 | 解析时机 | 从哪里注册 |
 | --- | --- | --- |
-| filter、cluster、load balance、router | 每次调用 / Export 时 | `Driver` 或任意 bean 构造器；可以捕获注入的 bean |
+| filter、cluster、load balance、router | 每次调用 / Export 时 | `Server` bean 或任意 bean 构造器；可以捕获注入的 bean |
 | registry、config center、metadata report、otel exporter、logger | `dubbo.NewInstance` 构建 instance 期间 | 包 `init()`；拿不到注入依赖 |
 
 第二组在容器完成启动之前就被解析，即便加一个 Go-Spring 专属接缝也无法更早地创建 bean。`init()` 就是
@@ -49,7 +49,6 @@ spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.api.addr=127.0.0.1:20002
-spring.dubbo.server.api.driver=api
 spring.dubbo.server.api.protocol=dubbo
 ```
 

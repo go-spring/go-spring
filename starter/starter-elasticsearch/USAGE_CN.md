@@ -168,7 +168,7 @@ import starter-elasticsearch
 gs.Run()
   ├─ 构造 newClient：
   │    ├─ 条目自己的 `${discovery}` label 直接绑在 config 上（没有家族级兜底），
-  │    │      构造器把注入的 *governance.Runtime（变量 center）交给 driver
+  │    │      构造器把注入的 *outbound.Runtime（变量 center）交给 driver
   │    ├─ 条目 `${driver}` 选中的 Driver bean（内置 DefaultDriver 始终注册；留空 =
   │    │      容器中唯一的 Driver bean，仅当它只有一个时成立——应用自己注册后留空
   │    │      即 "found 2 beans" 启动报错：`spring.elasticsearch.<name>.driver = <bean 名>`

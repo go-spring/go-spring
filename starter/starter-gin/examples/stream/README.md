@@ -1,5 +1,7 @@
 # starter-gin Example
 
+[English](README.md) | [中文](README_CN.md)
+
 One instance serving a server-sent-events stream with gin's native streaming API (`c.Stream`
 with `c.SSEvent`). `GET /ticks` emits N events, one at a time, then ends the response. The
 starter only owns the listener — and its write timeout bounds the whole response, which is why
@@ -30,7 +32,6 @@ mid-response. A streaming instance raises the key for itself:
 
 ```properties
 spring.gin.api.addr=127.0.0.1:8034
-spring.gin.api.driver=api
 spring.gin.api.write-timeout=60s
 ```
 
@@ -42,10 +43,7 @@ meant to serve.
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
-
 spring.gin.api.addr=127.0.0.1:8034
-spring.gin.api.driver=api
 spring.gin.api.write-timeout=60s
 ```
 
@@ -77,6 +75,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-every feature above with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh` requires that
+every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
 marker, then verifies that port 8034 no longer accepts connections after the graceful exit. Exit
 code 0 means pass. No external service is needed.

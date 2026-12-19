@@ -38,6 +38,7 @@ import (
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-discovery-consul"
 	// Blank-import registers the Consul registry, the register-on-ready
 	// server, and the discovery backend derived from the center config.
@@ -45,7 +46,7 @@ import (
 
 func main() {
 	verifyBean := gs.Provide(NewVerifyRunner).As[gs.Rooter]()
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		verifyBean.Interface().(*VerifyRunner).verify(context.Background())
 	}, "Follow the README commands in another terminal.")

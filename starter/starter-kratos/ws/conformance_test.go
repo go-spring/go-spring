@@ -30,8 +30,8 @@ import (
 const conformanceMessageType kws.NetMessageType = 1
 
 // TestMultipleEntriesServe starts two configured instances on real ephemeral
-// ports, each built the way a named Driver bean builds (the standard assembly, then its own routes), and proves each
-// replies with its own tag.
+// ports, each built the way a Server bean builds (the standard assembly, then
+// its own handlers), and proves each replies with its own tag.
 func TestMultipleEntriesServe(t *testing.T) {
 	apiAddr := freeAddr(t)
 	adminAddr := freeAddr(t)
@@ -52,9 +52,9 @@ func TestMultipleEntriesServe(t *testing.T) {
 }
 
 // tagRegister binds the tag frame type to a handler replying with tag.
-func tagRegister(tag string) func(string, *Server) error {
-	return func(_ string, s *Server) error {
-		ws := s.WS()
+func tagRegister(tag string) func(*Instance) error {
+	return func(s *Instance) error {
+		ws := s.WS
 		kws.RegisterServerMessageHandler(ws, conformanceMessageType,
 			func(sessionID kws.SessionID, _ *map[string]string) error {
 				return ws.SendMessage(sessionID, conformanceMessageType, &map[string]string{"message": tag})
@@ -63,12 +63,12 @@ func tagRegister(tag string) func(string, *Server) error {
 	}
 }
 
-func startAll(t *testing.T, servers ...*Server) func() {
+func startAll(t *testing.T, servers ...*ServerStarter) func() {
 	t.Helper()
 	done := make([]chan error, len(servers))
 	for i, s := range servers {
 		done[i] = make(chan error, 1)
-		go func(ch chan error, s *Server) { ch <- s.Run(context.Background(), firedSignal{}) }(done[i], s)
+		go func(ch chan error, s *ServerStarter) { ch <- s.Run(context.Background(), firedSignal{}) }(done[i], s)
 	}
 	return func() {
 		for _, s := range servers {
@@ -115,15 +115,15 @@ func assertTagAt(t *testing.T, addr, path, want string) {
 	assert.String(t, reply["message"]).Equal(want)
 }
 
-// buildServer is what a Driver does, for the tests: the standard assembly from
-// DefaultDriver, then a register closure mounting on it.
-func buildServer(name string, c Config, r func(string, *Server) error) (*Server, error) {
-	s, err := DefaultDriver{}.CreateServer(context.Background(), name, c)
+// buildServer is what a Server bean does, for the tests: the standard
+// assembly, then a register closure on it, wrapped for the lifecycle.
+func buildServer(name string, c Config, r func(*Instance) error) (*ServerStarter, error) {
+	instance, err := NewInstance(c)
 	if err != nil {
 		return nil, err
 	}
-	if err := r(name, s); err != nil {
+	if err := r(instance); err != nil {
 		return nil, err
 	}
-	return s, nil
+	return NewServerStarter(name, instance), nil
 }

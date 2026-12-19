@@ -1,7 +1,9 @@
 # starter-hertz Example
 
+[English](README.md) | [中文](README_CN.md)
+
 单实例，handler 用 hertz 自己的机制绑定并校验请求。**starter 不做任何校验**：绑定（hertz 的 binder 和
-`json`/`query` tag）与规则（`vd` tag 里的 go-tagexpr 表达式）都是框架的，写在 `Driver` 里。
+`json`/`query` tag）与规则（`vd` tag 里的 go-tagexpr 表达式）都是框架的，写在 `Server` 里。
 校验失败时返回 400 JSON，并指名出错的字段。
 
 ## 验证
@@ -50,10 +52,7 @@ if err := binder.Validate(&c.Request, &req); err != nil {
 `conf/app.properties`：
 
 ```properties
-spring.http.server.enabled=false
-
 spring.hertz.api.addr=127.0.0.1:8054
-spring.hertz.api.driver=api
 ```
 
 ## 手动测试
@@ -90,6 +89,6 @@ curl -i http://127.0.0.1:8054/greet
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `gs.RunSmoke` 自断言上面每个功能，
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言上面每个功能，
 最后打印 `SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 8054 端口不再接受连接。
 退出码 0 表示通过。不需要任何外部服务。

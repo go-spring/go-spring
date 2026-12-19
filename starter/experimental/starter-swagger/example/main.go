@@ -27,8 +27,10 @@ import (
 	"strings"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 	StarterSwagger "go-spring.org/starter-swagger"
 )
@@ -36,13 +38,28 @@ import (
 func init() {
 	// The swagger starter contributes the Swagger UI as an endpoint.Endpoint
 	// (auto-mounted by the actuator) and as a concrete *StarterSwagger.UI. This
-	// example does not run the actuator, so the net/http server's Driver
-	// (driver.go) mounts the UI's subtree on the mux itself.
-	gs.Provide(func(ui *StarterSwagger.UI) StarterHTTPServer.Driver { return &apiDriver{ui} }).Name("api")
+	// example does not run the actuator, so the net/http server's Server bean
+	// mounts the UI's subtree on the mux itself.
+	gs.Provide(func(ui *StarterSwagger.UI) StarterHTTPServer.Server { return &apiServer{ui} }).Name("api")
+}
+
+// apiServer is the net/http server's Server bean: the standard assembly, then
+// the Swagger UI's subtree mounted on the mux.
+type apiServer struct {
+	ui *StarterSwagger.UI
+}
+
+func (d *apiServer) Build(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Instance, error) {
+	s, err := StarterHTTPServer.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.ServeMux.Handle(d.ui.Path(), d.ui)
+	return s, nil
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest()
 	}, "Follow the README commands in another terminal.")

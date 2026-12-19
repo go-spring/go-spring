@@ -29,6 +29,8 @@ import (
 	"net/http"
 	"os"
 
+	"go-spring.org/spring/smoke"
+
 	"go-spring.org/cloud/governance/capability/matcher"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
@@ -58,12 +60,12 @@ func demoRateLimitAlgorithm() {
 		StarterGovernanceSentinel.Provider{},
 	})
 	if err != nil {
-		fail("ratelimit factory: %v", err)
+		smoke.Fail("ratelimit factory: %v", err)
 	}
 
 	mgr, err := resilience.NewManager(fact)
 	if err != nil {
-		fail("resilience manager: %v", err)
+		smoke.Fail("resilience manager: %v", err)
 	}
 	if err := mgr.ApplyRateLimit(resilience.RateLimitSettings{Services: []resilience.RateLimitService{{
 		Service: "sentinel:example",
@@ -75,14 +77,14 @@ func demoRateLimitAlgorithm() {
 			},
 		}},
 	}}}); err != nil {
-		fail("rate limit policy: %v", err)
+		smoke.Fail("rate limit policy: %v", err)
 	}
 	exec := mgr.Wrap("sentinel:example", nil, resilience.TimeoutRetry{})
 
 	srv := &http.Server{}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		fail("listen: %v", err)
+		smoke.Fail("listen: %v", err)
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ping", func(w http.ResponseWriter, _ *http.Request) {
@@ -106,12 +108,7 @@ func demoRateLimitAlgorithm() {
 		_ = resp.Body.Close()
 	}
 	if admitted != 2 || limited != 1 {
-		fail("sentinel flow: got %d admitted / %d limited, want 2 / 1", admitted, limited)
+		smoke.Fail("sentinel flow: got %d admitted / %d limited, want 2 / 1", admitted, limited)
 	}
 	fmt.Printf("sentinel limiter: %d admitted, %d rate-limited (budget 2/s)\n", admitted, limited)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }

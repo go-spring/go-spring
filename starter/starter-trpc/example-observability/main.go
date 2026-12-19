@@ -26,15 +26,15 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterTRPC "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/example-observability/idl"
 	_ "trpc.group/trpc-go/trpc-filter/debuglog"
@@ -46,7 +46,19 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterTRPC.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterTRPC.Server { return apiServer{} }).Name("trpc")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
+	s, err := StarterTRPC.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	greetpb.RegisterGreeterService(s, &GreeterServiceImpl{})
+	return s, nil
 }
 
 // GreeterServiceImpl implements the Greeter service defined in greet.proto.
@@ -64,7 +76,7 @@ func (s *GreeterServiceImpl) SayHi(ctx context.Context, req *greetpb.SayHiReques
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -84,12 +96,12 @@ func runTest() {
 		if _, err := proxy.SayHi(ctx, &greetpb.SayHiRequest{Name: "Go-Spring"}); err == nil {
 			break
 		} else if time.Since(start) > 5*time.Second {
-			fail("call SayHi: %v", err)
+			smoke.Fail("call SayHi: %v", err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 	if _, err := proxy.SayHi(ctx, &greetpb.SayHiRequest{Name: "fail"}); errs.Code(err) != 12001 {
-		fail("call SayHi(fail): got %v, want code 12001", err)
+		smoke.Fail("call SayHi(fail): got %v, want code 12001", err)
 	}
 
 	// Prometheus: the metrics filter counted both calls on each side, by code,
@@ -101,7 +113,7 @@ func runTest() {
 		`Code="0"`, `Code="12001"`, `Development_trpc_GreetRefused`,
 	} {
 		if !strings.Contains(metrics, want) {
-			fail("metrics: %s does not contain %s", metricsURL, want)
+			smoke.Fail("metrics: %s does not contain %s", metricsURL, want)
 		}
 	}
 	fmt.Println("prometheus: call metrics carry both codes, and the business counter is exported")
@@ -109,7 +121,7 @@ func runTest() {
 	// rpcz: the admin server keeps the most recent calls.
 	rpcz := getBody(adminAddr + "/cmds/rpcz/spans?num=20")
 	if !strings.Contains(rpcz, "/trpc.helloworld.observe.Greeter/SayHi") {
-		fail("rpcz: %s does not hold a SayHi span: %s", adminAddr, rpcz)
+		smoke.Fail("rpcz: %s does not hold a SayHi span: %s", adminAddr, rpcz)
 	}
 	fmt.Println("rpcz: the admin server holds the SayHi calls")
 
@@ -122,30 +134,16 @@ func runTest() {
 			break
 		}
 		if time.Since(start) > 3*time.Second {
-			fail("log: %s does not hold a SayHi line", logFile)
+			smoke.Fail("log: %s does not hold a SayHi line", logFile)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
 	fmt.Println("log: the debuglog filter wrote", logFile)
 }
 
-// getBody does GET on url and returns the response body.
+// getBody fetches url, a backend's own endpoint, and returns its body.
 func getBody(url string) string {
-	resp, err := http.Get(url) //nolint:gosec // the example dials its own backends
-	if err != nil {
-		fail("GET %s: %v", url, err)
-	}
-	body, err := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if err != nil {
-		fail("GET %s: %v", url, err)
-	}
-	return string(body)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
+	return smoke.Get(url).Body
 }
 
 // init sets the working directory of the application to the directory

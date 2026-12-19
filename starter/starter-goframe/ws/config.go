@@ -16,22 +16,13 @@
 
 package StarterGoFrameWS
 
-// Config is one goframe WebSocket server instance's listen settings, bound from
-// ${spring.goframe-ws.<name>}. The fields mirror the http sibling because the
-// *ghttp.Server owns the listener. Addr must be explicitly configured; the
+// Config is one goframe WebSocket server instance's listen settings, bound
+// from ${spring.goframe-ws.<name>}. Addr must be explicitly configured; the
 // server does not start without it.
 // Name must be unique among the goframe HTTP servers in the process: goframe
 // keeps its *ghttp.Server instances in a named registry, so two instances
 // sharing a name are the same server.
 type Config struct {
-	// Driver names the [Driver] bean that assembles this instance, selected by
-	// bean name. An entry that does not set it inherits the family-level key
-	// `spring.goframe-ws.default-driver` (set once for every entry); an empty value
-	// means the single Driver bean in the container — fine while the bundled
-	// [DefaultDriver] is the only one, an error once the application contributes
-	// its own. Naming a bean that does not exist fails construction.
-	Driver string `value:"${driver:=${spring.goframe-ws.default-driver:=}}"`
-
 	Addr string `value:"${addr}" expr:"$ != ''"`
 	Name string `value:"${name:=goframe}"`
 }

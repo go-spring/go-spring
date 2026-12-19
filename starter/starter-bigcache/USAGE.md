@@ -221,13 +221,10 @@ gs.Run()
   │        → NewCache(client, name)                          [client.go:78]
   │             → NewRawCache(client)                        [client.go:116]
   │             → NewObsCache(tail, client, name)            [client.go:161]
-  │                  → newStatObserver(client, name)         [observe.go:229]
-  │                      → buildInstruments()                [observe.go:170]
-  │                        process-wide, resolved ONCE per process via
-  │                        singleton.Singleton — the first cache built binds the
-  │                        instrument set for every later one
-  │                      registers THIS cache's statistics against the shared
-  │                      gauges, labelled instance=<name>
+  │                  → newStatObserverWith(client, name, obs) [observe.go:62]
+  │                      obs == nil → observation off for this cache
+  │                      registers THIS cache's statistics with the Observer
+  │                      via ObserveStats, labelled instance=<name>
   │             the chain head becomes the Cache's private chain; the raw
   │             instance stays private to the Cache
   │    The bean is complete when the ctor returns: no Init step; the only thing
@@ -266,7 +263,7 @@ private chain (`SetCacheWrapper`). That decides the shape of the public type:
 
 No executor sits under these calls: nothing here reaches out of the process, so there is no
 protection to apply and no access log worth writing. The starter consequently takes no
-governance bean and no `*governance.Runtime` — a seam with nothing behind it.
+governance bean and no `*outbound.Runtime` — a seam with nothing behind it.
 
 ### 2.3 One `Get("key")` on a miss, layer by layer
 
@@ -344,7 +341,7 @@ Cache assembly is owned by the `Driver` interface
 
 ```go
 type Driver interface {
-	CreateClient(ctx context.Context, name string, c Config) (*Cache, error)
+	CreateClient(ctx context.Context, name string, config Config) (*Cache, error)
 }
 ```
 

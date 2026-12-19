@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-// Command examples/observability is the go-zero/zrpc observability example. Its
-// Driver switches on the two agents that ship with go-zero: the
+// Command examples/observability is the go-zero/zrpc observability example.
+// The config file switches on the two agents that ship with go-zero: the
 // Prometheus middleware counts calls on both sides and the prometheus agent
 // serves them, while the tracing middleware opens a client and a server span
 // per call and the file batcher writes them to a JSON-lines file. The app
@@ -36,7 +36,9 @@ import (
 	"time"
 
 	"github.com/zeromicro/go-zero/zrpc"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -59,12 +61,29 @@ const (
 func init() {
 	// The native config file owns the Prometheus/Telemetry blocks and the
 	// middleware switches; zrpc starts both agents in RpcServerConf.SetUp.
-	// Driver only prepares the file the tracing agent writes to, because
-	// the exporter creates the file but not its directory, and a rerun must
-	// not see the previous run's spans.
-	gs.Provide(func() StarterGoZeroZRPC.Driver { return apiDriver{} }).Name("api")
+	// The Server bean only prepares the file the tracing agent writes to,
+	// because the exporter creates the file but not its directory, and a
+	// rerun must not see the previous run's spans. It registers the stateless
+	// service.
+	gs.Provide(func() StarterGoZeroZRPC.Server { return apiServer{} }).Name("go-zero-zrpc")
+}
 
-	// The Driver registers the stateless service.
+// apiServer prepares the trace file and registers the stateless service on a
+// server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroZRPC.Config, _ *inbound.Runtime) (*StarterGoZeroZRPC.Instance, error) {
+	if err := os.MkdirAll(filepath.Dir(traceFile), 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.Remove(traceFile); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	register := func(_ string, s *grpc.Server) error {
+		s.RegisterService(&greeterServiceDesc, &greetingService{})
+		return nil
+	}
+	return StarterGoZeroZRPC.NewInstance(config, nil, register)
 }
 
 // The example declares its service by hand instead of generating it with
@@ -116,7 +135,7 @@ func greetHandler(srv any, ctx context.Context, dec func(any) error, interceptor
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 		fmt.Println("SMOKE OK")
 	}, "curl 127.0.0.1:9103/metrics")
@@ -133,11 +152,11 @@ func runTest() {
 	// calls too, which is fine: the assertions are "at least".
 	for i := 0; i < 2; i++ {
 		if got := callGreet(cli, "Go-Spring"); got.GetValue() != "Hi, Go-Spring" {
-			fail("Greet: got %q, want %q", got.GetValue(), "Hi, Go-Spring")
+			smoke.Fail("Greet: got %q, want %q", got.GetValue(), "Hi, Go-Spring")
 		}
 	}
 	if _, err := callGreetErr(cli, ""); status.Code(err) != codes.InvalidArgument {
-		fail("Greet(empty): got %v, want codes.InvalidArgument", err)
+		smoke.Fail("Greet(empty): got %v, want codes.InvalidArgument", err)
 	}
 
 	checkMetrics()
@@ -169,7 +188,7 @@ func dial() zrpc.Client {
 			_ = cli.Conn().Close()
 		}
 		if time.Since(start) > 5*time.Second {
-			fail("dial %s: %v", serverAddr, err)
+			smoke.Fail("dial %s: %v", serverAddr, err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -178,7 +197,7 @@ func dial() zrpc.Client {
 func callGreet(cli zrpc.Client, name string) *wrapperspb.StringValue {
 	resp, err := callGreetErr(cli, name)
 	if err != nil {
-		fail("call %s: %v", greeterMethod, err)
+		smoke.Fail("call %s: %v", greeterMethod, err)
 	}
 	return resp
 }
@@ -219,7 +238,7 @@ func checkMetrics() {
 			err = fmt.Errorf("missing %v", missing)
 		}
 		if time.Since(start) > 10*time.Second {
-			fail("metrics: %s: %v", url, err)
+			smoke.Fail("metrics: %s: %v", url, err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -254,7 +273,7 @@ func checkTraces() {
 			}
 		}
 		if time.Since(start) > 15*time.Second {
-			fail("tracing: %s: %v", traceFile, err)
+			smoke.Fail("tracing: %s: %v", traceFile, err)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
@@ -309,11 +328,6 @@ func getBody(url string) (string, error) {
 		return "", err
 	}
 	return string(body), nil
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory to the directory where this source file

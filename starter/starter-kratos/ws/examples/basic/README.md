@@ -4,7 +4,7 @@
 
 ## What it teaches
 
-One configured kratos-transport WebSocket server. A required `Driver` receives the live `Server` and binds a message handler through `s.WS()`. Frames are binary and symmetric: `<4-byte little-endian uint32 messageType><JSON payload>`.
+One configured kratos-transport WebSocket server. A required `Server` bean calls `NewInstance` and binds a message handler through `Instance.WS`. Frames are binary and symmetric: `<4-byte little-endian uint32 messageType><JSON payload>`.
 
 ## Configuration
 
@@ -13,7 +13,6 @@ One configured kratos-transport WebSocket server. A required `Driver` receives t
 spring.http.server.enabled=false
 
 spring.kratos-ws.api.addr=127.0.0.1:18301
-spring.kratos-ws.api.driver=api
 spring.kratos-ws.api.path=/ws
 spring.kratos-ws.api.name=kratos-ws-basic
 ```
@@ -24,7 +23,7 @@ spring.kratos-ws.api.name=kratos-ws-basic
 websocat ws://127.0.0.1:18301/ws   # send a framed message
 ```
 
-`RunSmoke` supports `-manual`, which keeps the app running for interactive checks:
+`smoke.Main` supports `-manual`, which keeps the app running for interactive checks:
 
 ```bash
 go run . -manual

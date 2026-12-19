@@ -29,8 +29,8 @@ import (
 	"net/url"
 
 	"github.com/neo4j/neo4j-go-driver/v5/neo4j"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 )
 
 // Client is the wrapper bean Neo4j drivers are injected as: the governed entry
@@ -62,10 +62,10 @@ func (c *Client) SetCallWrapper(wrap func(InnerCall) InnerCall) {
 
 // NewClient wraps a connected raw driver. raw must be ready for use — it is
 // normally the Driver's product. The runtime is required:
-// [governance.Runtime.ExecutorFor] panics without a resilience manager, so a
+// [outbound.Runtime.ExecutorFor] panics without a resilience manager, so a
 // client can never silently exist unprotected. The picker is left nil on
 // purpose (see the type note).
-func NewClient(raw neo4j.DriverWithContext, cfg Config, runtime *governance.Runtime) *Client {
+func NewClient(raw neo4j.DriverWithContext, cfg Config, runtime *outbound.Runtime) *Client {
 	service := label.ServiceLabel(neo4jSystem, cfg.ServiceName, cfg.URI)
 	return &Client{
 		raw: raw,

@@ -82,7 +82,7 @@ if err == nil {
 * **逐命令治理**：mongo v2 驱动没有逐命令 hook，所以 starter 用和其他 client starter
   一样的方式接治理——由我们持有这次调用。`Client` / `Database` / `Collection` / `Cursor`
   都是 wrapper 类型，每个方法把 SDK 调用放进 chain（`run.go`），超时、重试、熔断、限流、
-  放火都在那里，对每个后端一视同仁。executor 通过 `governance.Runtime.ExecutorFor` 按实例
+  放火都在那里，对每个后端一视同仁。executor 通过 `outbound.Runtime.ExecutorFor` 按实例
   标签（`mongodb:<service-name 或 uri>`）解析，规则、熔断器和限流器状态都按它归档。
   寻址仍留在建连层：副本集的 server selection 是驱动自己的事，端点选择走 dialer（见下文
   服务发现）。

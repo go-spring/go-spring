@@ -21,13 +21,10 @@ import (
 	"testing"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/capability/source"
-	admissionplane "go-spring.org/cloud/governance/controlplane/admission"
 	loadbalanceplane "go-spring.org/cloud/governance/controlplane/loadbalance"
-	"go-spring.org/cloud/governance/dataplane/inbound/admission"
-	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
@@ -48,39 +45,26 @@ func TestNewRoute_ResolvesDiscoveryLabel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fact2, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
-	if err != nil {
-		t.Fatal(err)
-	}
 	res, err := resilience.NewManager(fact)
 	if err != nil {
 		t.Fatal(err)
 	}
-	adm, err := admission.NewManager(fact2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	center := &governance.Runtime{
+	center := &outbound.Runtime{
 		Resilience:  res,
 		LoadBalance: lb,
-		Admission:   adm,
 		ClientFault: clientfault.NewManager(),
-		ServerFault: serverfault.NewManager(),
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 		Directory:   disc,
 	}
 	if _, err := loadbalanceplane.NewCenter(context.Background(), center.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := admissionplane.NewCenter(context.Background(), center.Admission, source.NewPushSource(admission.Settings{})); err != nil {
-		t.Fatal(err)
-	}
 
-	_, err = newRoute(nil, "x", Config{ServiceName: "user-svc", Discovery: "nope"}, DefaultDriver{}, center, nil, nil)
+	_, err = newRoute(nil, "x", Config{ServiceName: "user-svc", Discovery: "nope"}, DefaultDriver{}, center, nil)
 	assert.Error(t, err).Matches("no such backend")
 	assert.String(t, err.Error()).Contains("default") // the registered labels are reported
 
-	rt, err := newRoute(nil, "x", Config{ServiceName: "user-svc", Discovery: "default"}, DefaultDriver{}, center, nil, nil)
+	rt, err := newRoute(nil, "x", Config{ServiceName: "user-svc", Discovery: "default"}, DefaultDriver{}, center, nil)
 	assert.That(t, err).Nil()
 	assert.That(t, rt).NotNil()
 	_ = rt.Close()
@@ -113,7 +97,7 @@ func TestValidateAddressingModes(t *testing.T) {
 // With addr and service-name both bound, service-name routes: it is handed to
 // httpx as the discovery target and addr rides along unused — the family-wide
 // precedence (discovery.Addressing). httpx picks the arm through
-// governance.Runtime.UsesDiscovery, so mesh mode still ends up dialing addr.
+// outbound.Runtime.UsesDiscovery, so mesh mode still ends up dialing addr.
 func TestBothSetHandsServiceNameToTransport(t *testing.T) {
 	cfg := Config{Addr: "10.0.0.1:8080", ServiceName: "svc"}.toTransportConfig(nil)
 	assert.That(t, cfg.Addr).Equal("10.0.0.1:8080")

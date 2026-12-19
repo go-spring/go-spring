@@ -24,7 +24,7 @@ KeyFile: certs/server.key
 
 **2. The certificates are generated, not committed.** `certs.go` builds a CA
 and a server certificate for `localhost` / `127.0.0.1` into `certs/` before
-`gs.RunSmoke` wires the container. The directory is gitignored and regenerated
+`smoke.Main` wires the container. The directory is gitignored and regenerated
 on every run.
 
 **3. A plaintext client is rejected.** The HTTPS listener answers a plain HTTP
@@ -35,7 +35,6 @@ route is never reached. A 200 would be the failure.
 
 ```properties
 spring.go-zero-rest.addr=127.0.0.1:8888
-spring.go-zero-rest.driver=api
 spring.go-zero-rest.config-file=conf/api.yaml
 ```
 

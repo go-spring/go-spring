@@ -2,7 +2,9 @@
 
 `starter-http-server` 把标准库 `net/http` server 作为 Go-Spring bean 运行。每个 `${spring.http.<name>}` 条目
 是一个 `gs.Server`，由应用的 `Driver` bean 装配，并像其他 server starter（`starter-gin`、`starter-echo`……）
-一样由应用生命周期统一管理。不再有内置的默认 HTTP server：没有配置条目的进程不开端口。
+一样由应用生命周期统一管理。没有内置的默认 HTTP server：没有配置条目的进程不开端口。
+不需要 Driver 也不需要配置的 stdlib server 用 `gs.ListenAndServe(addr, h)`——`gs.Run` 加一个 `net/http`
+server（`h` 为 nil 时服务 `http.DefaultServeMux`）；TLS、中间件和多个 server 归本 starter。
 
 - **标准兼容**：完全兼容 `net/http`，路由与 handler 保持标准库写法。
 - **唯一接缝是 Driver**：应用的 `Driver` bean 负责装配 server——路由、中间件、最终服务的 `http.Handler`。
@@ -24,8 +26,8 @@ import (
 
 type apiDriver struct{}
 
-func (apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -73,7 +75,7 @@ spring.http.api.addr=:8080
 spring.http.api.driver=api
 ```
 
-没有 `enabled` 开关：没有 `${spring.http.*}` 条目的进程不注册 server，这正是过去 `gs.Web(false)` 的用途。
+没有 `enabled` 开关：没有 `${spring.http.*}` 条目的进程不注册 server——要开就写条目，或者用 `gs.ListenAndServe`。
 
 ## 路由机制
 
@@ -83,7 +85,7 @@ starter 的 `DefaultDriver` 构建标准装配——一个按条目配置好的 
 
 ```go
 type Driver interface {
-	CreateServer(ctx context.Context, name string, c Config) (*Server, error)
+	CreateServer(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Server, error)
 }
 ```
 
@@ -120,8 +122,8 @@ type apiDriver struct {
 	c *UserController // 注入：Driver 是 bean
 }
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -186,8 +188,8 @@ func newRouter() http.Handler {
 // router set as the handler the server serves.
 type apiDriver struct{}
 
-func (apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -242,8 +244,8 @@ func newRouter() http.Handler {
 // router set as the handler the server serves.
 type apiDriver struct{}
 
-func (apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -298,8 +300,8 @@ func newRouter() http.Handler {
 // router set as the handler the server serves.
 type apiDriver struct{}
 
-func (apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}

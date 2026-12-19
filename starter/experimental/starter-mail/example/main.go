@@ -26,8 +26,8 @@ import (
 	"runtime"
 	"time"
 
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterMail "go-spring.org/starter-mail"
 )
 
@@ -41,15 +41,10 @@ func main() {
 	// `s` is not referenced by any other bean, so register it as a root object.
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest(svrBean.Interface().(*Service))
 	}, "Follow the README commands in another terminal.")
-}
-
-func fail(format string, args ...any) {
-	log.Record(context.Background(), log.ErrorLevel, log.TagAppDef, 2, log.Msgf(format, args...))
-	os.Exit(1)
 }
 
 func runTest(s *Service) {
@@ -69,17 +64,17 @@ func runTest(s *Service) {
 		},
 	})
 	if err != nil {
-		fail("send failed: %v", err)
+		smoke.Fail("send failed: %v", err)
 	}
 
 	// Verify delivery via MailHog's HTTP API: exactly one message should have
 	// arrived, carrying the three recipients and an attachment.
 	total, err := mailhogMessageCount()
 	if err != nil {
-		fail("querying MailHog failed: %v", err)
+		smoke.Fail("querying MailHog failed: %v", err)
 	}
 	if total < 1 {
-		fail("expected at least one delivered message, got %d", total)
+		smoke.Fail("expected at least one delivered message, got %d", total)
 	}
 
 	fmt.Println("Response from server: mail sent and delivered OK")

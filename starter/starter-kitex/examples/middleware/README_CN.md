@@ -2,36 +2,27 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-展示 Kitex 在调用两侧的原生中间件。starter 什么都不安装：应用通过
-`Driver` 提供 server 中间件，通过客户端自己的选项提供 client 中间件。
+展示 Kitex 在调用两侧的原生中间件。starter 什么都不安装：应用通过自己的
+`Server` bean 提供 server 中间件，通过客户端自己的选项提供 client 中间件。
 
 ## 讲了什么
 
-**1. Server 中间件是原生 `server.Option`。** `Driver` 返回
-`server.WithMiddleware(countingServerMW)` 与 TTHeader meta handler，starter
-把它们追加到配置选项之后：
+**1. Server 中间件是原生 `server.Option`。** `Server` bean 把
+`server.WithMiddleware(countingServerMW)` 与 TTHeader meta handler 交给 `NewInstance`，
+由它追加到配置选项之后：
 
 ```go
-gs.Provide(func(g *Greeter) StarterKitex.Driver { return &apiDriver{g: g} }).Name("api")
+gs.Provide(func(g *Greeter) StarterKitex.Server { return &apiServer{g: g} }).Name("kitex")
 
-// options is the native option list the server is built with.
-func (d *apiDriver) options(c StarterKitex.Config) ([]server.Option, error) {
-	return []server.Option{
+func (s *apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, runtime *inbound.Runtime) (*StarterKitex.Instance, error) {
+	instance, err := StarterKitex.NewInstance(config, // the configured options, then these
 		server.WithMiddleware(countingServerMW),
 		server.WithMetaHandler(transmeta.ServerTTHeaderHandler),
-	}, nil
-}
-
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
-	opts, _ := d.options(c)
-	srv, err := StarterKitex.NewServer(c, opts...) // the configured options, then these
+	)
 	if err != nil {
 		return nil, err
 	}
-	if err := echoservice.RegisterService(srv.Server(), &EchoServiceImpl{greeter: d.g}); err != nil {
-		return nil, err
-	}
-	return srv, nil
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{greeter: s.g})
 }
 ```
 
@@ -49,7 +40,6 @@ func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterKite
 
 ```properties
 spring.kitex.addr=127.0.0.1:8889
-spring.kitex.driver=api
 spring.kitex.name=echo-middleware
 spring.kitex.compatible-unary-middleware=true
 ```

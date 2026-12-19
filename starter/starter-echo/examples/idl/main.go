@@ -17,17 +17,15 @@
 // Command example is starter-echo's idl example: the routes, their parameter
 // binding and their validation all come from idl/greet.idl, compiled by
 // gs-http-gen into framework-agnostic routers. The application implements the
-// generated GreetService and mounts the routers on echo through a small
-// adapter — the only echo-specific code in the example. The app self-asserts
-// each behavior and exits non-zero on failure.
+// generated GreetService and mounts the routers with starter-echo's idl
+// package; no handler parses a parameter or checks a rule by hand. It calls
+// its own routes once up and exits non-zero on a wrong answer.
 package main
 
 import (
-	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -37,16 +35,17 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v4"
-	"go-spring.org/gs-http-gen/lib/pathidl"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterEcho "go-spring.org/starter-echo"
+	"go-spring.org/starter-echo/examples/idl/idl/greet"
+	"go-spring.org/starter-echo/router"
 	"go-spring.org/stdlib/httpsvr"
-
-	greet "go-spring.org/starter-echo/examples/idl/idl/gen"
 )
 
 func init() {
-	gs.Provide(func() StarterEcho.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterEcho.Server { return apiServer{} }).Name("api")
 
 	// httpsvr reports a request that failed to bind or validate through
 	// ErrorHandler, whose default answers 500 in plain text. A request the IDL
@@ -61,73 +60,22 @@ func init() {
 	}
 }
 
-// echoContextKey is how mount hands the echo context to newRequestContext:
-// through the request's context, which is the only thing a router handler
-// receives.
-type echoContextKey struct{}
+// apiServer mounts this example's routes on a server built by NewInstance.
+type apiServer struct{}
 
-// echoRequestContext adapts an echo request to the RequestContext the
-// generated code reads its path parameters through.
-type echoRequestContext struct {
-	c echo.Context
-}
-
-func (rc echoRequestContext) Request() *http.Request              { return rc.c.Request() }
-func (rc echoRequestContext) ResponseWriter() http.ResponseWriter { return rc.c.Response().Writer }
-
-// PathValue reads the echo path parameter the route matched.
-func (rc echoRequestContext) PathValue(name string) string { return rc.c.Param(name) }
-
-// newRequestContext is the factory the generated Routers call for every
-// request. A generated handler stores the returned value on the request's
-// context before it runs, and that is where its Bind looks for path
-// parameters — so the value must carry the echo context mount put there.
-func newRequestContext(r *http.Request, _ http.ResponseWriter) httpsvr.RequestContext {
-	c, _ := r.Context().Value(echoContextKey{}).(echo.Context)
-	return echoRequestContext{c: c}
-}
-
-// mount registers every generated router on the engine. For each request it
-// attaches the echo context to the request and hands the generated handler
-// the raw response writer, so what the generated code writes is exactly what
-// goes on the wire.
-func mount(e *echo.Echo, routers []httpsvr.Router) error {
-	for _, r := range routers {
-		pattern, err := toEchoPath(r.Pattern)
-		if err != nil {
-			return fmt.Errorf("convert pattern %q: %w", r.Pattern, err)
-		}
-		e.Add(r.Method, pattern, func(c echo.Context) error {
-			req := c.Request().WithContext(context.WithValue(c.Request().Context(), echoContextKey{}, c))
-			r.Handler(c.Response().Writer, req)
-			return nil
-		})
-	}
-	return nil
-}
-
-// toEchoPath converts a pathidl pattern into an echo route: "/greet/{name}"
-// becomes "/greet/:name" and a wildcard "{*path}" becomes "*".
-func toEchoPath(pattern string) (string, error) {
-	segs, err := pathidl.Parse(pattern)
+func (apiServer) Build(ctx context.Context, name string, config StarterEcho.Config,
+	runtime *inbound.Runtime) (*StarterEcho.Instance, error) {
+	s, err := StarterEcho.NewInstance(config)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	var sb strings.Builder
-	for _, s := range segs {
-		sb.WriteString("/")
-		switch s.Type {
-		case pathidl.Static:
-			sb.WriteString(s.Value)
-		case pathidl.Param:
-			sb.WriteString(":" + s.Value)
-		case pathidl.Wildcard:
-			sb.WriteString("*" + s.Value)
-		default:
-			return "", fmt.Errorf("unsupported segment %q in %q", s.Value, pattern)
-		}
+	// Routers is the generator's output: one entry per IDL rpc, bound to
+	// the service above. Mounting it is the only line that knows about echo.
+	routers := greet.Routers(&greetService{}, router.NewRequestContext)
+	if err := router.Mount(s.Echo, routers); err != nil {
+		return nil, err
 	}
-	return sb.String(), nil
+	return s, nil
 }
 
 // greetService implements the interface gs-http-gen generated from
@@ -161,8 +109,8 @@ func (greetService) Ticks(_ context.Context, req *greet.TicksReq, out chan<- *ht
 }
 
 func main() {
-	gs.RunSmoke(func() {
-		time.Sleep(500 * time.Millisecond)
+	smoke.Main(func() {
+		smoke.WaitReady(appBase, 5*time.Second)
 		runTest()
 	}, "curl -i http://127.0.0.1:8044/greet/Ada")
 }
@@ -170,149 +118,74 @@ func main() {
 const appBase = "http://127.0.0.1:8044"
 
 // runTest asserts the three IDL endpoints and the validation the IDL
-// declares; fail exits non-zero.
+// declares; a wrong answer exits non-zero.
 func runTest() {
 	// Path parameter bound from the route the IDL declares.
-	resp, body := do(http.MethodGet, appBase+"/greet/Ada", "")
-	assertStatus(resp, http.StatusOK)
-	assertBody(body, `{"greeting":"Hello, Ada!"}`)
+	smoke.Get(appBase + "/greet/Ada").
+		AssertStatus(http.StatusOK).
+		AssertBody(`{"greeting":"Hello, Ada!"}`)
 
 	// Query parameter bound by the IDL.
-	resp, body = do(http.MethodGet, appBase+"/greet/Ada?verbose=true", "")
-	assertStatus(resp, http.StatusOK)
-	assertBody(body, `{"greeting":"Hello, Ada, Ada!"}`)
+	smoke.Get(appBase + "/greet/Ada?verbose=true").
+		AssertStatus(http.StatusOK).
+		AssertBody(`{"greeting":"Hello, Ada, Ada!"}`)
 
 	// JSON body decoded and validated by the generated code, then answered.
-	resp, body = do(http.MethodPost, appBase+"/orders", `{"item":"book","count":2}`)
-	assertStatus(resp, http.StatusOK)
-	assertBody(body, `{"order_id":"ord-book","item":"book","count":2}`)
+	order := func(body string) smoke.Resp {
+		return smoke.Post(appBase+"/orders", echo.MIMEApplicationJSON, body)
+	}
+	order(`{"item":"book","count":2}`).
+		AssertStatus(http.StatusOK).
+		AssertBody(`{"order_id":"ord-book","item":"book","count":2}`)
 
 	// count=101 breaks the IDL's validate rule, so the request is rejected
 	// before the handler runs: no handler code validated anything. The
 	// generated message names the Go field (CreateOrderReq.Count), not the
 	// wire name.
-	resp, body = do(http.MethodPost, appBase+"/orders", `{"item":"book","count":101}`)
-	assertStatus(resp, http.StatusBadRequest)
-	if !strings.Contains(strings.ToLower(string(body)), "count") {
-		fail("count=101: body %s does not name the field", body)
+	tooMany := order(`{"item":"book","count":101}`).
+		AssertStatus(http.StatusBadRequest).Body
+	if !strings.Contains(strings.ToLower(tooMany), "count") {
+		smoke.Fail("count=101: body %s does not name the field", tooMany)
 	}
 
 	// A missing required field is rejected the same way.
-	resp, body = do(http.MethodPost, appBase+"/orders", `{"item":"book"}`)
-	assertStatus(resp, http.StatusBadRequest)
-	if !strings.Contains(strings.ToLower(string(body)), "count") {
-		fail("missing count: body %s does not name the field", body)
+	noCount := order(`{"item":"book"}`).
+		AssertStatus(http.StatusBadRequest).Body
+	if !strings.Contains(strings.ToLower(noCount), "count") {
+		smoke.Fail("missing count: body %s does not name the field", noCount)
 	}
 
 	// A path parameter the IDL bounds is validated too.
-	resp, body = do(http.MethodGet, appBase+"/greet/"+strings.Repeat("x", 33), "")
-	assertStatus(resp, http.StatusBadRequest)
-	if !strings.Contains(strings.ToLower(string(body)), "name") {
-		fail("long name: body %s does not name the field", body)
+	longName := smoke.Get(appBase + "/greet/" + strings.Repeat("x", 33)).
+		AssertStatus(http.StatusBadRequest).Body
+	if !strings.Contains(strings.ToLower(longName), "name") {
+		smoke.Fail("long name: body %s does not name the field", longName)
 	}
 
 	// The SSE endpoint declared in the IDL streams its events.
-	status, contentType, events := readEvents(appBase + "/ticks?count=3")
-	if status != http.StatusOK {
-		fail("ticks: got status %d, want 200", status)
-	}
-	if !strings.HasPrefix(contentType, "text/event-stream") {
-		fail("ticks: Content-Type is %q, want text/event-stream", contentType)
+	resp, events, _ := smoke.Stream(appBase + "/ticks?count=3")
+	if ct := resp.Header.Get(echo.HeaderContentType); !strings.HasPrefix(ct, "text/event-stream") {
+		smoke.Fail("ticks: Content-Type is %q, want text/event-stream", ct)
 	}
 	if len(events) != 3 {
-		fail("ticks: got %d events, want 3", len(events))
+		smoke.Fail("ticks: got %d events, want 3", len(events))
 	}
 	for i, ev := range events {
-		if want := fmt.Sprintf(`{"seq":%d,"tick":"tick-%d"}`, i, i); ev != (tickEvent{Seq: i, Tick: "tick-" + strconv.Itoa(i)}) || fmt.Sprintf(`{"seq":%d,"tick":"%s"}`, ev.Seq, ev.Tick) != want {
-			fail("ticks: event %d is %+v, want %s", i, ev, want)
+		if want := fmt.Sprintf(`{"seq":%d,"tick":"tick-%d"}`, i, i); ev != want {
+			smoke.Fail("ticks: event %d is %s, want %s", i, ev, want)
 		}
 	}
 
 	// An explicit count is honoured.
-	_, _, events = readEvents(appBase + "/ticks?count=5")
+	_, events, _ = smoke.Stream(appBase + "/ticks?count=5")
 	if len(events) != 5 {
-		fail("ticks: got %d events, want 5", len(events))
+		smoke.Fail("ticks: got %d events, want 5", len(events))
 	}
 
 	// The marker check.sh greps: a green exit alone would also cover a process
 	// that shut down before the assertions ran.
 	fmt.Println("SMOKE OK")
 }
-
-type tickEvent struct {
-	Seq  int    `json:"seq"`
-	Tick string `json:"tick"`
-}
-
-// do performs the request and fails on a transport error; it does not check
-// the status, because some assertions here are about 400s. The client dials
-// loopback directly, ignoring proxy environment variables.
-func do(method, url, body string) (*http.Response, []byte) {
-	var rdr io.Reader
-	if body != "" {
-		rdr = strings.NewReader(body)
-	}
-	req, err := http.NewRequest(method, url, rdr)
-	if err != nil {
-		fail("build request %s: %v", url, err)
-	}
-	if body != "" {
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	b, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	return resp, b
-}
-
-// readEvents performs one request, reads the body to EOF and parses the SSE
-// data lines. The client's timeout is what turns a stream that never ends
-// into a failure.
-func readEvents(url string) (status int, contentType string, events []tickEvent) {
-	resp, err := client.Get(url)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	defer resp.Body.Close()
-	sc := bufio.NewScanner(resp.Body)
-	for sc.Scan() {
-		line := sc.Text()
-		if !strings.HasPrefix(line, "data: ") {
-			continue
-		}
-		var ev tickEvent
-		if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &ev); err != nil {
-			fail("event %q is not a tick: %v", line, err)
-		}
-		events = append(events, ev)
-	}
-	if err := sc.Err(); err != nil {
-		fail("read %s: the stream did not end cleanly: %v", url, err)
-	}
-	return resp.StatusCode, resp.Header.Get(echo.HeaderContentType), events
-}
-
-func assertStatus(resp *http.Response, want int) {
-	if resp.StatusCode != want {
-		fail("status: got %d, want %d", resp.StatusCode, want)
-	}
-}
-
-func assertBody(got []byte, want string) {
-	if strings.TrimSpace(string(got)) != want {
-		fail("unexpected body: got %s want %s", got, want)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
-}
-
-var client = &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 10 * time.Second}
 
 func init() {
 	var execDir string

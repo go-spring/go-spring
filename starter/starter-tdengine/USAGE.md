@@ -168,7 +168,7 @@ gs.Run()
   │     selected explicitly, else boot fails as ambiguous; naming a missing bean
   │     fails startup)
   │     → d.CreateClient(ctx, name, c, center): the ctor hands the driver the injected
-  │       *governance.Runtime (variable center); the *resilience.Manager / *clientfault.Manager
+  │       *outbound.Runtime (variable center); the *resilience.Manager / *clientfault.Manager
   │       it needs are read from the center (via center.ResilienceClient() / center.FaultClient()) →
   │       ParseDSN → taosws.NewConnector → NewClient
   │     → NewClient [client.go]: builds the slot, wraps the connector

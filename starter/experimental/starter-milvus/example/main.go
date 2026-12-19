@@ -27,6 +27,7 @@ import (
 	"github.com/milvus-io/milvus-sdk-go/v2/entity"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterMilvus "go-spring.org/starter-milvus"
 )
 
@@ -39,7 +40,7 @@ type Service struct {
 func main() {
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(1 * time.Second)
 		runTest(svrBean.Interface().(*Service))
 	}, "Follow the README commands in another terminal.")

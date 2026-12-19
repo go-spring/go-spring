@@ -2,8 +2,6 @@ module go-spring.org/starter-lock-k8s/example
 
 go 1.27
 
-require k8s.io/client-go v0.34.3
-
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect
 	github.com/bytedance/mockey v1.4.8 // indirect
@@ -59,6 +57,7 @@ require (
 	go-spring.org/cloud v0.0.0
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
+	k8s.io/client-go v0.34.3
 )
 
 replace (

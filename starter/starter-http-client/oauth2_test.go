@@ -23,10 +23,8 @@ import (
 	"testing"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/ratelimit"
-	"go-spring.org/cloud/governance/dataplane/inbound/admission"
-	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
 	"go-spring.org/cloud/traffic"
@@ -45,22 +43,16 @@ func (s *countingTokenSource) Token() (*oauth2.Token, error) {
 // newRuntime yields an armed governance runtime for a direct-addressed
 // route: a resilience manager over a local rate-limit factory and the
 // outbound authorities, mirroring what the container assembles.
-func newRuntime(t *testing.T) *governance.Runtime {
+func newRuntime(t *testing.T) *outbound.Runtime {
 	t.Helper()
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
 	assert.Error(t, err).Nil()
 	res, err := resilience.NewManager(fact)
 	assert.Error(t, err).Nil()
-	fact2, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
-	assert.Error(t, err).Nil()
-	adm, err := admission.NewManager(fact2)
-	assert.Error(t, err).Nil()
-	return &governance.Runtime{
+	return &outbound.Runtime{
 		Resilience:  res,
 		LoadBalance: mustLbManager(t),
-		Admission:   adm,
 		ClientFault: clientfault.NewManager(),
-		ServerFault: serverfault.NewManager(),
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 		Directory:   discovery.NewManager(nil),
 	}
@@ -80,7 +72,7 @@ func TestRouteOAuth2(t *testing.T) {
 
 	rt := newRuntime(t)
 	ts := &countingTokenSource{}
-	r, err := newRoute(nil, "orders", Config{Addr: strings.TrimPrefix(upstream.URL, "http://"), OAuth2: "downstream"}, DefaultDriver{}, rt, rt.Traffic,
+	r, err := newRoute(nil, "orders", Config{Addr: strings.TrimPrefix(upstream.URL, "http://"), OAuth2: "downstream"}, DefaultDriver{}, rt,
 		map[string]oauth2.TokenSource{"downstream": ts})
 	assert.Error(t, err).Nil()
 	t.Cleanup(func() { _ = r.Close() })
@@ -96,7 +88,7 @@ func TestRouteOAuth2(t *testing.T) {
 	assert.That(t, int(ts.calls.Load())).Equal(1)
 
 	// A route without ${oauth2} sends nothing.
-	plain, err := newRoute(nil, "plain", Config{Addr: strings.TrimPrefix(upstream.URL, "http://")}, DefaultDriver{}, rt, rt.Traffic, map[string]oauth2.TokenSource{"downstream": ts})
+	plain, err := newRoute(nil, "plain", Config{Addr: strings.TrimPrefix(upstream.URL, "http://")}, DefaultDriver{}, rt, map[string]oauth2.TokenSource{"downstream": ts})
 	assert.Error(t, err).Nil()
 	t.Cleanup(func() { _ = plain.Close() })
 	seen = "unset"
@@ -110,7 +102,7 @@ func TestRouteOAuth2(t *testing.T) {
 // TestRouteOAuth2UnknownSource proves a bad ${oauth2} reference fails at
 // construction and names what is registered.
 func TestRouteOAuth2UnknownSource(t *testing.T) {
-	_, err := newRoute(nil, "orders", Config{Addr: "127.0.0.1:1", OAuth2: "nowhere"}, DefaultDriver{}, newRuntime(t), nil,
+	_, err := newRoute(nil, "orders", Config{Addr: "127.0.0.1:1", OAuth2: "nowhere"}, DefaultDriver{}, newRuntime(t),
 		map[string]oauth2.TokenSource{"downstream": &countingTokenSource{}})
 	assert.Error(t, err).Matches(`cites oauth2 token source "nowhere"`)
 	assert.Error(t, err).Matches(`\[downstream\]`)

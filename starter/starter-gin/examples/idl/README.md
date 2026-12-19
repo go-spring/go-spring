@@ -1,15 +1,17 @@
 # starter-gin Example
 
+[English](README.md) | [中文](README_CN.md)
+
 One instance serving an API defined in an IDL. **`idl/greet.idl` is the contract**: the routes,
 how parameters bind, the validation rules and the OpenAPI document all come from it. `idl/gen.sh`
 runs [`gs-http-gen`](../../../../gs/gs-http-gen) on it and produces framework-agnostic
-routers (`greet.Routers`); the application implements the generated `GreetService`, and the
-small gin adapter in `ginidl.go` mounts the routers. No handler parses a parameter or checks a
+routers (`greet.Routers`); the application implements the generated `GreetService`, and
+`starter-gin/router` mounts the routers on gin. No handler parses a parameter or checks a
 rule by hand.
 
 ## Verification
 
-`check.sh` first regenerates `idl/gen` and `idl/openapi.json` and fails if they differ from the
+`check.sh` first regenerates `idl/greet` and `idl/openapi.json` and fails if they differ from the
 committed files, so the code it runs is what the IDL says. It then runs the example in-process,
 and the example asserts the generated routes from the outside: the path and query parameters
 arrive bound, a name longer than the IDL allows is rejected with 400 without any handler code, a
@@ -27,19 +29,21 @@ the SSE rpc streams three events by default and five on request. `check.sh` requ
   fields are enforced before the handler runs
 - **Generated OpenAPI**: `idl/openapi.json` (3.0.3) is derived from the same IDL — the document
   `starter-swagger` serves
-- **~45 lines of framework-specific code**: `ginidl.go` is the only file that knows about gin
+- **One line of framework-specific code**: `router.Mount`, from `go-spring.org/starter-gin/router`,
+  is all the example knows about gin
 
 ## How the pieces fit
 
 ```go
-mountRouters(s.Engine(), greet.Routers(&greetService{}, newRequestContext))
+routers := greet.Routers(&greetService{}, router.NewRequestContext)
+router.Mount(s.Engine, routers)
 ```
 
 `greet.Routers` returns `[]httpsvr.Router` — method, a pathidl pattern (`/greet/{name}`) and a
-plain `http.HandlerFunc`. The adapter does two things: it translates the pattern to gin's syntax
-(`/greet/:name`) with `pathidl`, and it registers each handler behind a closure that stores the
-`*gin.Context` on the request so `newRequestContext` can recover it. The generated handler reads
-path values through that `httpsvr.RequestContext`, never through gin.
+plain `http.HandlerFunc`. `router.Mount` translates the pattern to gin's syntax (`/greet/:name`)
+and registers each handler behind a closure that stores the `*gin.Context` on the request, which
+`router.NewRequestContext` reads the path values through — so the generated handler never touches
+gin itself.
 
 ### Errors are the application's call
 
@@ -60,10 +64,7 @@ only the fixed message prefixes `httpsvr` wraps them with — so that is what it
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
-
 spring.gin.api.addr=127.0.0.1:8035
-spring.gin.api.driver=api
 ```
 
 ## Manual Testing
@@ -105,6 +106,6 @@ Press Ctrl+C to stop the service after verification.
 
 `check.sh` builds the generator from the in-repo source, checks the committed generated code is
 current, then builds and runs the example through `scripts/smoke/lib.sh`. The example
-self-asserts every feature above with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh`
+self-asserts every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh`
 requires that marker, then verifies that port 8035 no longer accepts connections after the
 graceful exit. Exit code 0 means pass. Only the Go toolchain is needed.

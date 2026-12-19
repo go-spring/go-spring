@@ -2,18 +2,21 @@
 
 One Kitex server configured under `spring.kitex`. The starter registers no
 service and installs no middleware: the application contributes one
-`Driver` bean that registers the service and installs a native server
+`Server` bean, named `kitex`, that registers the service and installs a native server
 middleware and the TTHeader meta handler. There is no registry and no docker; the client
 connects to `host:port` directly.
 
 ## Features
 
 - **One server**: listens on `:8888` with service name `echo-api`
-- **Injected `Driver`**: `Greeter` is a Go-Spring bean injected into the
-  `Driver` constructor and into the handler it registers, so the
+- **Injected `Server`**: `Greeter` is a Go-Spring bean injected into the
+  `Server` constructor and into the handler it registers, so the
   configured word reaches the response
-- **Native options**: the Driver's `options` returns `server.WithMiddleware(countingServerMW)`
-  and the TTHeader meta handler; the starter appends them after the configured options
+- **Native options**: `Build` passes `server.WithMiddleware(countingServerMW)` and the
+  TTHeader meta handler to `NewInstance`, which appends them after the configured options
+- **Bean named `kitex`**: there is one server per process, and the process must
+  have exactly one `Server` bean under that name; without it the process fails
+  validation
 - **Server middleware**: `countingServerMW` is installed with the native
   `server.WithMiddleware` and runs around every handler call
 - **Client middleware**: `countingClientMW` is installed with the native
@@ -22,7 +25,7 @@ connects to `host:port` directly.
   `kerrors.NewBizStatusError(12001, ...)`; the client reads it back with
   `kerrors.FromBizStatusError`. Kitex carries the code over TTHeader, so both
   sides install `transmeta` handlers
-- **Graceful stop**: the example exits through `gs.RunSmoke`; `check.sh`
+- **Graceful stop**: the example exits through `smoke.Main`; `check.sh`
   asserts the listener is released afterwards
 - **Thrift stubs**: `idl/echo.thrift` is compiled into `kitex_gen/` by
   `scripts/gen-code.sh`; the generated code is part of this example, not of
@@ -34,7 +37,6 @@ connects to `host:port` directly.
 
 ```properties
 spring.kitex.addr=:8888
-spring.kitex.driver=api
 spring.kitex.name=echo-api
 spring.kitex.compatible-unary-middleware=true
 ```

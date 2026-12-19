@@ -19,28 +19,29 @@ package main
 import (
 	"context"
 
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
 // apiDriver is the net/http server's Driver: the standard assembly from the
 // bundled DefaultDriver, then the two replicas' routes on its mux.
 type apiDriver struct {
-	runtime *governance.Runtime
+	runtime *outbound.Runtime
 }
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}
-	runtime := d.runtime
+	out := d.runtime
 	// Handlers A and B model two replicas of a service: they share NO
 	// in-process state. Each gets its own executor handle for the same
 	// service label, and both draw on the one Redis-backed counter store
 	// this process contributed, so the budget is global.
 	mux := s.ServeMux()
-	mux.Handle("/a/", serve(executor(runtime)))
-	mux.Handle("/b/", serve(executor(runtime)))
+	mux.Handle("/a/", serve(executor(out)))
+	mux.Handle("/b/", serve(executor(out)))
 	return s, nil
 }

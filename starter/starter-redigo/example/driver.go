@@ -19,7 +19,7 @@ package main
 import (
 	"context"
 
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
@@ -42,9 +42,9 @@ type AnotherRedisDriver struct {
 // CreateClient delegates to the standard one-shot assembly; the driver could
 // then customize the pool via its public API. The runtime carries the
 // container's facilities, applied inside NewClient.
-func (d AnotherRedisDriver) CreateClient(ctx context.Context, name string, c StarterRedigo.Config, runtime *governance.Runtime) (*gredis.Client, error) {
+func (d AnotherRedisDriver) CreateClient(ctx context.Context, name string, config StarterRedigo.Config, runtime *outbound.Runtime) (*gredis.Client, error) {
 	log.Info(context.Background(), log.TagAppDef, "AnotherRedisDriver::CreateClient", log.String("external", d.external))
-	return StarterRedigo.DefaultDriver{}.CreateClient(ctx, name, c, runtime)
+	return StarterRedigo.DefaultDriver{}.CreateClient(ctx, name, config, runtime)
 }
 
 // This file plays the part a company's adapter would: its own Driver BEAN,

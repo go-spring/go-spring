@@ -38,7 +38,7 @@ the client presents none.
 
 **4. The certificates are generated, not committed.** `certs.go` builds a CA, a server pair for
 `localhost` / `127.0.0.1` and a client pair, and writes them under `certs/` (gitignored) before
-`gs.RunSmoke` starts the application. Nothing in the example is a fixed secret.
+`smoke.Main` starts the application. Nothing in the example is a fixed secret.
 
 ## What the self-test asserts
 
@@ -66,7 +66,6 @@ spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.tls.addr=127.0.0.1:20002
-spring.dubbo.server.tls.driver=api
 spring.dubbo.server.tls.protocol=tri
 ```
 
@@ -117,6 +116,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-both directions above with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh` requires that
+both directions above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
 marker, then verifies that port 20002 no longer accepts connections after the graceful exit. Exit
 code 0 means pass. No external service is needed.

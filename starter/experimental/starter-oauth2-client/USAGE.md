@@ -60,7 +60,7 @@ type Service struct {
 }
 
 svr := gs.Provide(&Service{}).As[gs.Rooter]()
-gs.RunSmoke(func() { runTest(svr.Interface().(*Service)) }, "...")
+smoke.Main(func() { runTest(svr.Interface().(*Service)) }, "...")
 ```
 
 **Verify**: `bash example/check.sh` (needs docker: the otel profile starts Jaeger for a second run).

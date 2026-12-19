@@ -1,5 +1,7 @@
 # starter-gin Example
 
+[English](README.md) | [中文](README_CN.md)
+
 单实例，接入 OpenTelemetry。可观测性**只配置一次**，在 `spring.observability` 里：`starter-otel`
 构造 tracer 与 meter provider，并装进 OpenTelemetry 的进程全局；`starter-actuator` 在它的运维端口上
 提供 Prometheus 的 `/metrics` 抓取端点。应用自己要写的只有 HTTP 埋点这一行——路由用 `otelhttp`
@@ -21,7 +23,8 @@ span——四个，且第一个以调用方的 trace 为父——最后确认两
 - **Prometheus 指标**：运维端口上的
   `http_server_request_duration_seconds_count{http_route="/api/greet",...}`；`metrics.port=0`
   表示不再另起指标端口
-- **每种信号都带路由**：`otelhttp.WithRouteTag` 把路由名写到 span 和指标上
+- **每种信号都带路由**：包装层在 `otelhttp` 启动前设置 `http.Request.Pattern`，因此 span 和指标都带
+  `http.route`
 
 ## 为什么包路由，而不是包引擎
 
@@ -30,21 +33,22 @@ span——四个，且第一个以调用方的 trace 为父——最后确认两
 gin 实际写入的那个 writer：
 
 ```go
-s.Engine().GET(greetRoute, gin.WrapH(otelhttp.NewHandler(
-	otelhttp.WithRouteTag(greetRoute, http.HandlerFunc(greet)), "GET "+greetRoute)))
+handler := otelhttp.NewHandler(http.HandlerFunc(greet), "GET "+greetRoute)
+s.Engine.GET(greetRoute, gin.WrapH(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r.Pattern = greetRoute
+	handler.ServeHTTP(w, r)
+})))
 ```
 
-这个版本的 `otelhttp` 不会自己读取 gin 的路由，所以要在 handler 包装里显式写 `WithRouteTag`。
+这个版本的 `otelhttp` 从 `http.Request.Pattern` 读取 `http.route`，而 gin 不会设置它，所以包装层在调用
+埋点 handler 之前显式设置。
 
 ## 配置
 
 `conf/app.properties`：
 
 ```properties
-spring.http.server.enabled=false
-
 spring.gin.api.addr=127.0.0.1:8033
-spring.gin.api.driver=api
 
 spring.observability.enable=true
 spring.observability.service-name=gin-observability-example
@@ -85,6 +89,6 @@ curl -s http://127.0.0.1:9983/metrics | grep 'http_server_request_duration_secon
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `gs.RunSmoke` 自断言上面每个功能，
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言上面每个功能，
 最后打印 `SMOKE OK`；`check.sh` 要求这个 marker 和导出的 span，然后确认优雅退出后 8033、9983
 端口不再接受连接。退出码 0 表示通过。不需要 collector 或 docker。

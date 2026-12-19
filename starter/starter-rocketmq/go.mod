@@ -4,14 +4,13 @@ go 1.27
 
 require (
 	github.com/apache/rocketmq-client-go/v2 v2.1.2
+	go-spring.org/cloud v0.0.0
 	go-spring.org/log v0.1.4
 	go-spring.org/spring v1.3.4
 	go-spring.org/stdlib v0.1.7
 	go.opentelemetry.io/otel v1.45.0
 	go.opentelemetry.io/otel/trace v1.45.0
 )
-
-require go-spring.org/cloud v0.0.0
 
 require (
 	github.com/antlr4-go/antlr/v4 v4.13.1 // indirect

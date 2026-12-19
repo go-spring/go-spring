@@ -18,78 +18,73 @@ package StarterHTTPServer
 
 import (
 	"context"
+	"errors"
 	"testing"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 )
 
-// TestServerBeanDefaultDriver: with no Driver bean of its own the application
-// gets the bundled DefaultDriver — the entry wires, and the server that comes
-// up carries no route. This is the documented difference from the client
-// families: a server has a standard assembly, and an empty one is visible (a
-// port that answers 404) rather than silent.
-func TestServerBeanDefaultDriver(t *testing.T) {
+// TestServerBeanNamed checks that an entry is served by the Server bean that
+// carries the entry's own name.
+func TestServerBeanNamed(t *testing.T) {
 	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.http.api.addr", "127.0.0.1:8000")
+		app.Property("spring.http.api.addr", "127.0.0.1:0")
+		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("api")
 	}).Validate()
 	assert.That(t, err).Nil()
 }
 
-// TestServerBeanAmbiguousDriver: once the application contributes its own
-// Driver, an entry with an empty ${driver} is an ambiguity error naming the
-// candidates — the starter never picks one. The entry must name its bean, or
-// the family's default-driver does once for every entry.
-func TestServerBeanAmbiguousDriver(t *testing.T) {
+// TestServerBeanMissing checks that an entry with no Server bean of its own
+// fails validation; a bean named after some other entry does not count.
+func TestServerBeanMissing(t *testing.T) {
 	err := gs.Configure(func(app gs.App) {
 		app.Property("spring.http.api.addr", "127.0.0.1:0")
-		app.Provide(func() Driver { return customDriver{} }).Name("api")
+		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("other")
 	}).Validate()
-	assert.Error(t, err).Matches("http.driver")
+	assert.Error(t, err).Matches("api")
 }
 
-// TestServerBeanNamedDriver: an entry's ${driver} key names the bean it uses,
-// so two named drivers coexist without ambiguity — and naming a bean that
-// does not exist fails loud.
-func TestServerBeanNamedDriver(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.http.api.addr", "127.0.0.1:0")
-		app.Property("spring.http.api.driver", "apiDriver")
-		app.Provide(func() Driver { return customDriver{} }).Name("apiDriver")
-	}).Validate()
+// TestNewServer checks that the Server bean receives the entry's name and
+// config, that the result is a ServerStarter carrying both, and that a nil
+// instance or an error from the bean is reported.
+func TestNewServer(t *testing.T) {
+	var gotName, gotAddr string
+	bean := serverFunc(func(_ context.Context, name string, config Config, _ *inbound.Runtime) (*Instance, error) {
+		gotName, gotAddr = name, config.Addr
+		return &Instance{}, nil
+	})
+	got, err := newServer(&gs.ContextProvider{Context: context.Background()}, "api", newTestConfig(":8000"), bean, nil)
 	assert.That(t, err).Nil()
+	starter, ok := got.(*ServerStarter)
+	assert.That(t, ok).True()
+	assert.String(t, starter.name).Equal("api")
+	assert.That(t, starter.instance).NotNil()
+	assert.String(t, gotName).Equal("api")
+	assert.String(t, gotAddr).Equal(":8000")
 
-	err = gs.Configure(func(app gs.App) {
-		app.Property("spring.http.api.addr", "127.0.0.1:0")
-		app.Property("spring.http.api.driver", "missing")
-		app.Provide(func() Driver { return customDriver{} }).Name("apiDriver")
-	}).Validate()
-	assert.Error(t, err).Matches("missing")
+	nilBean := serverFunc(func(_ context.Context, _ string, _ Config, _ *inbound.Runtime) (*Instance, error) {
+		return nil, nil
+	})
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", newTestConfig(":8000"), nilBean, nil)
+	assert.Error(t, err).Matches("nil instance")
+
+	failingBean := serverFunc(func(_ context.Context, _ string, _ Config, _ *inbound.Runtime) (*Instance, error) {
+		return nil, errors.New("boom")
+	})
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, "api", newTestConfig(":8000"), failingBean, nil)
+	assert.Error(t, err).Matches("boom")
 }
 
-// TestServerBeanDefaultDriverKey: the family-level spring.http.default-driver
-// is not an entry (it is hidden from the binder) and reaches every entry as
-// its driver; an entry's own driver key still wins over it.
-func TestServerBeanDefaultDriverKey(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.http.default-driver", "corp")
-		app.Property("spring.http.api.addr", "127.0.0.1:0")
-		app.Property("spring.http.admin.addr", "127.0.0.1:0")
-		app.Property("spring.http.admin.driver", "apiDriver")
-		app.Provide(func() Driver { return customDriver{} }).Name("corp")
-		app.Provide(func() Driver { return customDriver{} }).Name("apiDriver")
-	}).Validate()
-	assert.That(t, err).Nil()
+// serverFunc adapts a function to the Server interface for tests.
+type serverFunc func(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
 
-	// Only the family key, no entry: no server bean at all and no bind error.
-	err = gs.Configure(func(app gs.App) {
-		app.Property("spring.http.default-driver", "corp")
-	}).Validate()
-	assert.That(t, err).Nil()
+func (f serverFunc) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
+	return f(ctx, name, config, runtime)
 }
 
-type customDriver struct{}
-
-func (customDriver) CreateServer(context.Context, string, Config) (*Server, error) {
-	return DefaultDriver{}.CreateServer(context.Background(), "", Config{})
+// newEmptyInstance is a serverFunc body that builds the standard assembly.
+func newEmptyInstance(_ context.Context, _ string, config Config, _ *inbound.Runtime) (*Instance, error) {
+	return NewInstance(config)
 }

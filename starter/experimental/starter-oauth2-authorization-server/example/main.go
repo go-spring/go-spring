@@ -19,7 +19,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -29,9 +28,10 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/security"
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 	StarterOAuth2AuthorizationServer "go-spring.org/starter-oauth2-authorization-server"
 	_ "go-spring.org/starter-oauth2-resourceserver"
@@ -90,7 +90,7 @@ func main() {
 		})
 	}).Name("example.customizer")
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
 	}, "Follow the README commands in another terminal.")
@@ -102,8 +102,8 @@ type apiDriver struct {
 	validator security.TokenValidator
 }
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, c)
+func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
+	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -166,19 +166,19 @@ func runTest() {
 		"code_verifier": {verifier},
 	})
 	if tok.AccessToken == "" || tok.RefreshToken == "" {
-		fail("authorization_code: missing tokens: %+v", tok)
+		smoke.Fail("authorization_code: missing tokens: %+v", tok)
 	}
 
 	// 3. The resource server — the resourceserver starter's validator, sharing
 	// the signing secret — accepts the issued token.
 	if status, body := apiGet("/api/me", tok.AccessToken); status != 200 || body != "hello alice" {
-		fail("/api/me: status=%d body=%q", status, body)
+		smoke.Fail("/api/me: status=%d body=%q", status, body)
 	}
 	if status, body := apiGet("/api/admin", tok.AccessToken); status != 200 || body != "admin ok" {
-		fail("/api/admin: status=%d body=%q", status, body)
+		smoke.Fail("/api/admin: status=%d body=%q", status, body)
 	}
 	if status, _ := apiGet("/api/me", ""); status != http.StatusUnauthorized {
-		fail("/api/me no-token: expected 401, got %d", status)
+		smoke.Fail("/api/me no-token: expected 401, got %d", status)
 	}
 
 	// 4. refresh_token mints a fresh access token; replaying the rotated one fails.
@@ -188,14 +188,14 @@ func runTest() {
 		"client_id":     {"spa"},
 	})
 	if refreshed.AccessToken == "" {
-		fail("refresh_token: no access token")
+		smoke.Fail("refresh_token: no access token")
 	}
 	if status, _ := postForm("/oauth2/token", url.Values{
 		"grant_type":    {"refresh_token"},
 		"refresh_token": {tok.RefreshToken},
 		"client_id":     {"spa"},
 	}, nil); status != http.StatusBadRequest {
-		fail("rotated refresh_token replay: expected 400, got %d", status)
+		smoke.Fail("rotated refresh_token replay: expected 400, got %d", status)
 	}
 
 	// 5. client_credentials for the confidential client.
@@ -206,7 +206,7 @@ func runTest() {
 		"scope":         {"read"},
 	})
 	if cc.AccessToken == "" || cc.RefreshToken != "" {
-		fail("client_credentials: got %+v", cc)
+		smoke.Fail("client_credentials: got %+v", cc)
 	}
 
 	// 6. The resource server introspects the user token, then revokes it.
@@ -214,18 +214,18 @@ func runTest() {
 	if status, body := postForm("/oauth2/introspect", url.Values{
 		"token": {refreshed.AccessToken}, "client_id": {"rs"}, "client_secret": {"rs-secret"},
 	}, &intro); status != 200 || intro["active"] != true {
-		fail("introspect live token: status=%d body=%q", status, body)
+		smoke.Fail("introspect live token: status=%d body=%q", status, body)
 	}
 	if status, _ := postForm("/oauth2/revoke", url.Values{
 		"token": {refreshed.AccessToken}, "client_id": {"spa"},
 	}, nil); status != http.StatusOK {
-		fail("revoke: expected 200, got %d", status)
+		smoke.Fail("revoke: expected 200, got %d", status)
 	}
 	intro = nil
 	if status, body := postForm("/oauth2/introspect", url.Values{
 		"token": {refreshed.AccessToken}, "client_id": {"rs"}, "client_secret": {"rs-secret"},
 	}, &intro); status != 200 || intro["active"] != false {
-		fail("introspect revoked token: status=%d body=%q", status, body)
+		smoke.Fail("introspect revoked token: status=%d body=%q", status, body)
 	}
 
 	// 7. PKCE mismatch is rejected, /jwks is served, and the metadata document
@@ -245,22 +245,22 @@ func runTest() {
 		"client_id":     {"spa"},
 		"code_verifier": {"not-the-verifier"},
 	}, nil); status != http.StatusBadRequest {
-		fail("PKCE mismatch: expected 400, got %d", status)
+		smoke.Fail("PKCE mismatch: expected 400, got %d", status)
 	}
 	if status, body := apiGetRaw(base + "/oauth2/jwks"); status != 200 || !strings.Contains(body, `"keys"`) {
-		fail("/oauth2/jwks: status=%d body=%q", status, body)
+		smoke.Fail("/oauth2/jwks: status=%d body=%q", status, body)
 	}
 	if status, body := apiGetRaw(base + "/oauth2/.well-known/oauth-authorization-server"); status != 200 {
-		fail("metadata: status=%d body=%q", status, body)
+		smoke.Fail("metadata: status=%d body=%q", status, body)
 	} else {
 		var meta map[string]any
 		if err := json.Unmarshal([]byte(body), &meta); err != nil || meta["token_endpoint"] != base+"/oauth2/token" {
-			fail("metadata token_endpoint: %q", body)
+			smoke.Fail("metadata token_endpoint: %q", body)
 		}
 	}
 	// Unsafe POST without a CSRF double-submit token is rejected with 403.
 	if status, _ := postForm("/session", url.Values{}, nil); status != http.StatusForbidden {
-		fail("POST /session without CSRF token: expected 403, got %d", status)
+		smoke.Fail("POST /session without CSRF token: expected 403, got %d", status)
 	}
 
 	fmt.Println("Response from resource server: hello alice; admin ok")
@@ -273,11 +273,11 @@ func runTest() {
 func authorizeCode(q url.Values, wantState string) string {
 	loc := authorizeRedirect(q)
 	if wantState != "" && loc.Query().Get("state") != wantState {
-		fail("state not echoed: %q", loc.Query().Get("state"))
+		smoke.Fail("state not echoed: %q", loc.Query().Get("state"))
 	}
 	code := loc.Query().Get("code")
 	if code == "" {
-		fail("no code in authorize redirect: %s", loc)
+		smoke.Fail("no code in authorize redirect: %s", loc)
 	}
 	return code
 }
@@ -286,15 +286,15 @@ func authorizeRedirect(q url.Values) *url.URL {
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Get(base + "/oauth2/authorize?" + q.Encode())
 	if err != nil {
-		fail("GET /authorize: %v", err)
+		smoke.Fail("GET /authorize: %v", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusFound {
-		fail("/authorize status = %d, want 302", resp.StatusCode)
+		smoke.Fail("/authorize status = %d, want 302", resp.StatusCode)
 	}
 	loc, err := url.Parse(resp.Header.Get("Location"))
 	if err != nil {
-		fail("parse Location: %v", err)
+		smoke.Fail("parse Location: %v", err)
 	}
 	return loc
 }
@@ -303,7 +303,7 @@ func authorizeRedirect(q url.Values) *url.URL {
 func exchange(form url.Values) tokenResponse {
 	var tok tokenResponse
 	if status, body := postForm("/oauth2/token", form, &tok); status != 200 {
-		fail("/token %s: status=%d body=%q", form.Get("grant_type"), status, body)
+		smoke.Fail("/token %s: status=%d body=%q", form.Get("grant_type"), status, body)
 	}
 	return tok
 }
@@ -311,18 +311,11 @@ func exchange(form url.Values) tokenResponse {
 // postForm posts form to path on this server, decoding v when non-nil, and
 // returns the status and raw body.
 func postForm(path string, form url.Values, v any) (int, string) {
-	resp, err := http.Post(base+path, "application/x-www-form-urlencoded", strings.NewReader(form.Encode()))
-	if err != nil {
-		fail("POST %s: %v", path, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	b, _ := io.ReadAll(resp.Body)
+	resp := smoke.Post(base+path, "application/x-www-form-urlencoded", form.Encode())
 	if v != nil {
-		if err := json.Unmarshal(b, v); err != nil {
-			fail("decode %s response %q: %v", path, b, err)
-		}
+		resp.JSON(v)
 	}
-	return resp.StatusCode, string(b)
+	return resp.Status, resp.Body
 }
 
 // apiGet calls a protected route, token being the bearer token when non-empty.
@@ -340,18 +333,8 @@ func apiGetRaw(url string) (int, string) {
 }
 
 func do(req *http.Request) (int, string) {
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		fail("GET %s: %v", req.URL, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	b, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, string(b)
-}
-
-func fail(format string, args ...any) {
-	log.Record(context.Background(), log.ErrorLevel, log.TagAppDef, 2, log.Msgf(format, args...))
-	os.Exit(1)
+	resp := smoke.Do(req)
+	return resp.Status, resp.Body
 }
 
 // ----------------------------------------------------------------------------

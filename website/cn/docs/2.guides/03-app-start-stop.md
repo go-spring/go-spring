@@ -96,7 +96,17 @@ Go-Spring 提供了若干启动定制的能力，
 ### 没有内置 HTTP Server
 
 每个 server 都来自 starter，且只在配置了条目时才存在：没有 `${spring.http.*}` 条目（也没有其他 server 条目）的
-进程不会监听任何端口，所以过去的 `gs.Web(false)` 开关已经移除。
+进程不会监听任何端口。显式开启也可以走代码：`gs.ListenAndServe(addr, h)`（或
+`gs.Configure(...).ListenAndServe(addr, h)`）像 `gs.Run` 一样运行应用，并在 `addr` 上多起一个朴素的
+`net/http` server；`h` 为 nil 时服务 `http.DefaultServeMux`。
+
+```go
+http.HandleFunc("/ping", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("pong")) })
+
+func main() {
+    gs.ListenAndServe(":8080", nil)
+}
+```
 
 ### 设置默认配置
 

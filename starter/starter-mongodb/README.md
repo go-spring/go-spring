@@ -75,7 +75,7 @@ The [main.go](example/main.go) exercises three core MongoDB operations end-to-en
   wrapper types; each method places its SDK call inside the chain (`run.go`),
   which is where timeout, retry, breaker, rate limit and fault injection live
   for every other backend. The executor is resolved through
-  `governance.Runtime.ExecutorFor` under the instance's label
+  `outbound.Runtime.ExecutorFor` under the instance's label
   (`mongodb:<service-name or uri>`); rules, breaker and limiter state key on it.
   Addressing stays at the dial layer: a replica set's server selection is the
   driver's own, so endpoint selection rides the dialer (see discovery below).

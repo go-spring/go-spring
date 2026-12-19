@@ -13,69 +13,76 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-//
+
 // Package StarterGoFrameHTTP registers goframe HTTP servers as Go-Spring
-// starter beans. Each ${spring.goframe-http.<name>} entry becomes one [Server]
-// bean exported as a gs.Server.
+// starter beans. Each "${spring.goframe-http.<name>}" entry becomes one
+// [ServerStarter] bean, named "goframe-http.<name>" and exported as a
+// gs.Server.
 //
 // # Configuration
 //
-// Each entry binds only the endpoint and identity:
+// Each entry supplies the listen address; the name has a default:
 //
 //	spring.goframe-http.api.addr=127.0.0.1:8000
-//	spring.goframe-http.api.name=goframe-http-api
 //
-// addr is required. name is the goframe server name and must be unique among
-// the goframe HTTP servers in the process: ghttp keeps its *ghttp.Server
-// instances in a named registry, so two entries sharing a name are the same
-// server. TLS and every other transport detail are native goframe code and
-// belong to the application's [Driver] (for example EnableHTTPS); the
-// starter adds no parallel keys for them.
+// [Config] carries the listen address and the goframe server name. The name
+// must be unique among the goframe HTTP servers in the process, because
+// goframe keeps its *ghttp.Server instances in one named registry and two
+// entries sharing a name are the same server. TLS and every other transport
+// setting are native goframe code, set on [Instance.HTTP] by the
+// application's Server bean; the starter adds no keys for them.
 //
-// The server bean is named "goframe-http.<name>". The family prefix is
-// deliberate: one process may run http, grpc, tcp and ws entries that share an
-// instance name, and the prefix keeps their beans distinct.
+// Every entry requires exactly one [Server] bean, named after the entry:
+// spring.goframe-http.api is served by the bean named "api", and an entry
+// without one fails construction. There is no selection key. The bundled
+// [NewInstance] is the standard assembly — a *ghttp.Server named from Config
+// on the configured address — and mounts no route; it is not registered as a
+// bean. The application's Server bean calls it and adds what it owns:
 //
-// # Building the server
+//	type apiServer struct{ svc *Greeter }
 //
-// The starter mounts nothing. It registers the bundled [DefaultDriver] —
-// [NewServer] on [Config] — unconditionally, and the application provides a
-// [Driver] bean that builds on it and mounts its routes and middleware. The entry's
-// ${driver} key names the bean (empty = the single Driver bean in the
-// container; a family-level spring.goframe-http.default-driver sets it for every
-// entry):
-//
-//	type apiDriver struct{ svc *Greeter }
-//
-//	func (d *apiDriver) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
-//		s, err := DefaultDriver{}.CreateServer(ctx, name, c)
+//	func (s *apiServer) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
+//		instance, err := NewInstance(config)
 //		if err != nil {
 //			return nil, err
 //		}
-//		s.HTTP().BindHandler("/", handler)
-//		return s, nil
+//		instance.HTTP.BindHandler("/greet", s.greet)
+//		return instance, nil
 //	}
 //
-//	gs.Provide(func(svc *Greeter) Driver { return &apiDriver{svc} }).Name("api")
+//	gs.Provide(func(svc *Greeter) Server { return &apiServer{svc} }).Name("api")
 //
-// A server with different routes is another Driver bean, never a branch on the
-// name a driver is handed — `scripts/check-driver-name.sh` rejects it.
+// The starter wraps the returned [Instance] as the entry's [ServerStarter],
+// which owns the lifecycle.
+//
+// # Building the server
+//
+// [Server] is the one code seam, and it owns the full assembly. Routes,
+// middleware and per-server tuning live on the mutable [Instance.HTTP]; a
+// Server bean that wants a differently configured native server builds its
+// own [Instance]. The lifecycle contract is the starter's:
+// [ServerStarter.Run] starts after the ready signal, [ServerStarter.Stop]
+// shuts down. Do not add policy in the starter: recovery, CORS, auth, the
+// response envelope and the like belong to the application's Server bean,
+// which means them. Never branch on the name a Server bean is handed — a
+// server with different routes is another Server bean, named after its own
+// entry.
 //
 // # Lifecycle
 //
-// An error from the [Driver] is a construction error. Run starts the server
-// after the readiness signal; ghttp binds its listener there, not at
-// construction. Stop calls the native Shutdown, draining in-flight requests,
-// and Run then returns nil.
+// An error from the [Server] bean fails at construction. [ServerStarter.Run]
+// starts the server after the readiness signal; ghttp binds its listener
+// there, not at construction, and a bind failure is a Run error.
+// [ServerStarter.Stop] calls the native Shutdown, draining in-flight
+// requests, and Run then returns nil.
 //
 // # Limits worth knowing
 //
 //   - name is a process-wide key. goframe keeps every *ghttp.Server in one
-//     named registry, so two entries (or an http and a ws entry) sharing name
-//     are the same server. Give each entry a distinct name.
-//   - No policy is built in. Recovery, CORS, auth, health, tracing
-//     configuration and the response envelope belong to the application's
-//     Driver, which means them.
+//     named registry, so two entries (or an http and a ws entry) sharing
+//     name are the same server. Give each entry a distinct name.
+//   - No policy is built in. Recovery, CORS, auth, health and tracing
+//     configuration belong to the application's Server bean, which means them.
 //   - The response envelope is the application's. The starter wraps nothing;
-//     ghttp.MiddlewareHandlerResponse is a choice the Driver makes.
+//     ghttp.MiddlewareHandlerResponse is a choice the Server bean makes.
 package StarterGoFrameHTTP

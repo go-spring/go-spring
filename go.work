@@ -119,7 +119,7 @@ use (
 	./starter/starter-dubbo/examples/discovery-polaris
 	./starter/starter-dubbo/examples/discovery-zookeeper
 	./starter/starter-dubbo/examples/jsonrpc
-	./starter/starter-dubbo/examples/multi-server-named-driver
+	./starter/starter-dubbo/examples/multi-server-different-routes
 	./starter/starter-dubbo/examples/observability-config
 	./starter/starter-dubbo/examples/observability-stack
 	./starter/starter-dubbo/examples/provider-filter
@@ -132,8 +132,8 @@ use (
 	./starter/starter-echo/examples/basic
 	./starter/starter-echo/examples/idl
 	./starter/starter-echo/examples/middleware
-	./starter/starter-echo/examples/multi-server-default-driver
-	./starter/starter-echo/examples/multi-server-named-driver
+	./starter/starter-echo/examples/multi-server-shared-routes
+	./starter/starter-echo/examples/multi-server-different-routes
 	./starter/starter-echo/examples/observability
 	./starter/starter-echo/examples/stream
 	./starter/starter-echo/examples/tls
@@ -146,8 +146,8 @@ use (
 	./starter/starter-gin/examples/basic
 	./starter/starter-gin/examples/idl
 	./starter/starter-gin/examples/middleware
-	./starter/starter-gin/examples/multi-server-default-driver
-	./starter/starter-gin/examples/multi-server-named-driver
+	./starter/starter-gin/examples/multi-server-shared-routes
+	./starter/starter-gin/examples/multi-server-different-routes
 	./starter/starter-gin/examples/observability
 	./starter/starter-gin/examples/stream
 	./starter/starter-gin/examples/tls
@@ -211,8 +211,8 @@ use (
 	./starter/starter-hertz/examples/basic
 	./starter/starter-hertz/examples/idl
 	./starter/starter-hertz/examples/middleware
-	./starter/starter-hertz/examples/multi-server-default-driver
-	./starter/starter-hertz/examples/multi-server-named-driver
+	./starter/starter-hertz/examples/multi-server-shared-routes
+	./starter/starter-hertz/examples/multi-server-different-routes
 	./starter/starter-hertz/examples/observability
 	./starter/starter-hertz/examples/stream
 	./starter/starter-hertz/examples/tls

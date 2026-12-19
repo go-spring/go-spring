@@ -21,8 +21,7 @@ import (
 	"net/http"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
-	"go-spring.org/cloud/traffic"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/starter-http-client/httpx"
 )
 
@@ -33,7 +32,7 @@ import (
 // (its constructor returns StarterHTTPClient.Driver) — the entry's ${driver} key
 // decides which one assembles it. Because a custom driver is a bean, it may
 // inject the configuration it needs at wiring time. Per-entry differences still
-// reach the driver via the `name` and `c Config` it is called with. The
+// reach the driver via the `name` and `config Config` it is called with. The
 // name is OPAQUE to the driver: use it for logs, errors and labels, and
 // pass it down to what it builds — but never branch on it. Per-instance
 // differences belong in Config; picking another implementation belongs to
@@ -65,10 +64,10 @@ import (
 // center bean exists).
 // It is handed to the driver rather than read from a package-level seam, so
 // a custom driver can wrap, replace or simply forward it; the bundled
-// DefaultDriver forwards it to [httpx.NewTransport] verbatim. prop is the application's load-test convention
-// bean (nil when none is provided), forwarded the same way.
+// DefaultDriver forwards it to [httpx.NewTransport] verbatim. The load-test
+// convention rides on it as [outbound.Runtime.Traffic].
 type Driver interface {
-	CreateTransport(ctx context.Context, name string, c Config, backend discovery.Discovery, runtime *governance.Runtime, prop traffic.Propagator) (rt http.RoundTripper, close func() error, err error)
+	CreateTransport(ctx context.Context, name string, config Config, backend discovery.Discovery, runtime *outbound.Runtime) (rt http.RoundTripper, close func() error, err error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface: the
@@ -78,8 +77,8 @@ type DefaultDriver struct{}
 // CreateTransport maps the bound Config onto the starter-http-client/httpx assembler input
 // and assembles the transport. Everything — trace, TLS surface,
 // governance-resolved resilience executor, fault + observe wrap — is owned by
-// starter-http-client/httpx; see [httpx.NewTransport]. mgr, inj and prop are
-// forwarded verbatim: httpx owns how they are used and what a nil means.
-func (DefaultDriver) CreateTransport(ctx context.Context, name string, c Config, backend discovery.Discovery, runtime *governance.Runtime, prop traffic.Propagator) (http.RoundTripper, func() error, error) {
-	return httpx.NewTransport(c.toTransportConfig(backend), runtime, prop)
+// starter-http-client/httpx; see [httpx.NewTransport]. runtime is forwarded
+// verbatim: httpx owns how its authorities are used and what a nil means.
+func (DefaultDriver) CreateTransport(ctx context.Context, name string, config Config, backend discovery.Discovery, runtime *outbound.Runtime) (http.RoundTripper, func() error, error) {
+	return httpx.NewTransport(config.toTransportConfig(backend), runtime)
 }

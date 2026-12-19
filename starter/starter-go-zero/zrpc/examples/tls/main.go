@@ -15,8 +15,8 @@
  */
 
 // Command examples/tls is the go-zero/zrpc TLS example. zrpc.RpcServerConf has
-// no TLS field, so the Driver returns the native grpc.Creds
-// ServerOption. The client uses zrpc.WithTransportCredentials, the zrpc
+// no TLS field, so the Server bean hands the native grpc.Creds ServerOption to
+// NewInstance. The client uses zrpc.WithTransportCredentials, the zrpc
 // spelling of grpc.WithTransportCredentials. The app self-asserts a TLS call
 // and a rejected plaintext call, then exits non-zero on failure.
 package main
@@ -32,7 +32,9 @@ import (
 	"time"
 
 	"github.com/zeromicro/go-zero/zrpc"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
@@ -40,11 +42,31 @@ import (
 )
 
 func init() {
-	// The Driver reads the generated certificate paths when the server is
-	// constructed, after main has written them and before it starts, and hands
-	// the native transport credentials to the starter.
-	gs.Provide(func() StarterGoZeroZRPC.Driver { return apiDriver{} }).Name("api")
-	// The Driver registers the service.
+	// The Server bean reads the generated certificate paths when the server
+	// is constructed, after main has written them and before it starts, and
+	// hands the native transport credentials to NewInstance. It registers the
+	// service.
+	gs.Provide(func() StarterGoZeroZRPC.Server { return apiServer{} }).Name("go-zero-zrpc")
+}
+
+// apiServer hands the TLS credentials to a server built by NewInstance and
+// registers this example's service. zrpc builds the *grpc.Server when the
+// server starts, so the registration is a ServiceRegistrar handed to
+// NewInstance, not code that runs here.
+type apiServer struct{}
+
+func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroZRPC.Config, _ *inbound.Runtime) (*StarterGoZeroZRPC.Instance, error) {
+	cert, err := tls.LoadX509KeyPair(tlsCertFiles.serverCert, tlsCertFiles.serverKey)
+	if err != nil {
+		return nil, err
+	}
+	register := func(_ string, s *grpc.Server) error {
+		s.RegisterService(&greeterServiceDesc, &greetingService{})
+		return nil
+	}
+	return StarterGoZeroZRPC.NewInstance(config, nil, register, grpc.Creds(credentials.NewTLS(&tls.Config{
+		Certificates: []tls.Certificate{cert},
+	})))
 }
 
 // greetingService answers with a fixed prefix; the example is about the
@@ -96,13 +118,13 @@ func greetHandler(srv any, ctx context.Context, dec func(any) error, interceptor
 func main() {
 	dir, files, err := generateTLSFiles()
 	if err != nil {
-		fail("generate certificates: %v", err)
+		smoke.Fail("generate certificates: %v", err)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	tlsCertFiles = files
 	fmt.Println("certificates written to", dir)
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
 		fmt.Println("SMOKE OK")
@@ -115,10 +137,10 @@ func runTest() {
 	pool := x509.NewCertPool()
 	caPEM, err := os.ReadFile(tlsCertFiles.caCert)
 	if err != nil {
-		fail("read CA: %v", err)
+		smoke.Fail("read CA: %v", err)
 	}
 	if !pool.AppendCertsFromPEM(caPEM) {
-		fail("append CA: no certificate parsed")
+		smoke.Fail("append CA: no certificate parsed")
 	}
 
 	secure, err := zrpc.NewClient(
@@ -129,17 +151,17 @@ func runTest() {
 		})),
 	)
 	if err != nil {
-		fail("dial over TLS: %v", err)
+		smoke.Fail("dial over TLS: %v", err)
 	}
 	defer func() { _ = secure.Conn().Close() }()
 
 	got, err := callGreet(secure.Conn(), "world")
 	if err != nil {
-		fail("TLS call: %v", err)
+		smoke.Fail("TLS call: %v", err)
 	}
 	fmt.Println("Response over TLS:", got.GetValue())
 	if got.GetValue() != "Hi, world" {
-		fail("unexpected TLS greeting: got %q", got.GetValue())
+		smoke.Fail("unexpected TLS greeting: got %q", got.GetValue())
 	}
 
 	// A plaintext zrpc client presents no TLS credentials. The TLS listener
@@ -157,7 +179,7 @@ func runTest() {
 	defer func() { _ = plain.Conn().Close() }()
 
 	if _, err := callGreet(plain.Conn(), "world"); err == nil {
-		fail("plaintext call to the TLS listener succeeded")
+		smoke.Fail("plaintext call to the TLS listener succeeded")
 	} else {
 		fmt.Println("plaintext call rejected:", err)
 	}
@@ -169,11 +191,6 @@ func callGreet(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, err
 	resp := new(wrapperspb.StringValue)
 	err := conn.Invoke(ctx, greeterMethod, wrapperspb.String(name), resp)
 	return resp, err
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory where

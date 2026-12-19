@@ -1,5 +1,7 @@
 # starter-hertz Example
 
+[English](README.md) | [中文](README_CN.md)
+
 单实例，接入 OpenTelemetry。可观测性**只配置一次**，在 `spring.observability` 里：`starter-otel`
 构造 tracer 与 meter provider，并装进 OpenTelemetry 的进程全局；`starter-actuator` 在它的运维端口上
 提供 Prometheus 的 `/metrics` 抓取端点。应用自己要写的只有 HTTP 埋点。hertz 不是 net/http 的 server，
@@ -46,10 +48,7 @@ duration.Record(ctx, time.Since(start).Seconds(), ...) // 4. http.server.request
 `conf/app.properties`：
 
 ```properties
-spring.http.server.enabled=false
-
 spring.hertz.api.addr=127.0.0.1:8055
-spring.hertz.api.driver=api
 
 spring.observability.enable=true
 spring.observability.service-name=hertz-observability-example
@@ -90,6 +89,6 @@ curl -s http://127.0.0.1:9985/metrics | grep 'http_server_request_duration_secon
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `gs.RunSmoke` 自断言上面每个功能，
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言上面每个功能，
 最后打印 `SMOKE OK`；`check.sh` 要求这个 marker 和导出的 span，然后确认优雅退出后 8055、9985
 端口不再接受连接。退出码 0 表示通过。不需要 collector 或 docker。

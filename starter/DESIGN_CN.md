@@ -58,45 +58,46 @@ starter 是**集成模块**:只负责把某一个第三方服务或框架接入 
 RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络监听器,
 通过导出 `gs.Server` bean 接入 Go-Spring 服务生命周期。
 
-所有 server starter 都走 Driver 接缝(2026-12-16 落地 17 个框架 family;2026-12-17 标准库
-`net/http` server 加入)。规则对所有 family 都一样,下表是唯一的逐族差异:
+所有 server starter 都走 `Server` bean 接缝(2026-12-19;标准库 `net/http` server 也在内)。
+规则对所有 family 都一样,下表是唯一的逐族差异:
 
-- **唯一接缝。** starter 导出 `DefaultDriver` 并无条件注册为 `<family>.driver`,与 client 族一字不差。
-  应用提供 `Driver` bean——`CreateServer(ctx, name string, c Config) (*Server, error)`——拥有**完整**装配,
-  返回可直接服务的 server。条目的 `${driver}` 键指名 bean(族级 `default-driver` 写一次选中全部),空键表示
-  容器中唯一的 Driver bean,server bean 不带 `Condition`。没有第二道缝:原 `OptionsFunc` 是 driver 里的工作,
-  `RegisterFunc` 已全部删除。
-- **两种形态。** ADD:拿标准装配(表里该族的 ADD 积木),再在活对象上挂路由、中间件、引擎级调优。
-  REPLACE:通过该族的 REPLACE 积木带上自己的原生选项构建 `Server`,并接管标准装配会做的一切,包括生命周期契约
-  (Run 在就绪信号前绑定,Stop 排空)。
-- **`name` 不透明**,对 server driver 与对 client driver 一样(§2.2):路由不同的 server 是另一个由 `${driver}`
-  选中的 Driver bean,绝不是按 name 分支——`scripts/check-driver-name.sh` 同样覆盖 server starter 及其 example。
-- **与 client 族的一处不对称是有意接受的。** server 的 DefaultDriver 里没有应用的东西,解析到它的条目起得来但没有路由
-  ——所有路径都 404。可见,而非静默;它取代 2026-12-13「配置了 server 却没有 RegisterFunc 则启动失败」的规则。
-- **没有内置默认 server。** `spring/gs` 不注册任何 server(原 `SimpleHttpServer` / `HttpServeMux` / `gs.Web(false)`
-  已删):没有 server 条目的进程不开端口。多协议框架的子包只共用一个模块,其余各自独立——每个协议一个扁平键族,
-  各自声明组件、Config、Driver。
+- **唯一接缝。** starter 导出 `Server` 接口——`Build(ctx, name string, config Config, runtime *inbound.Runtime) (*Instance, error)`——
+  应用为每个 server 提供一个 `Server` bean,名字就是它的名字:逐条目族用条目键(`spring.gin.api` → bean `api`),
+  单实例族用族名(`spring.kitex` → bean `kitex`)。没有选择键,也没有注册的默认实现:条目没有与自己同名的 `Server` bean
+  就构造失败。bean 拥有**完整**装配,返回可直接服务的 `Instance`;starter 把它包成条目的 `ServerStarter`,
+  生命周期看到的就是这个 `gs.Server` bean。runtime 是入向组合根,与 client driver 收 `*outbound.Runtime` 同一种穿法:
+  注入、必填,`Server` bean 需要准入或服务端故障注入时才用。`Server` 是 bean 类型,路由或服务需要什么它就能注入什么。
+- **两种形态。** ADD:调 `NewInstance(config)`——标准装配,不注册任何应用的东西——再在 `Instance` 字段上挂路由、服务、中间件。
+  REPLACE:表里列了原生选项的族就带选项调 `NewInstance`,或者自己构建 `Instance`;接管标准装配会做的一切,
+  生命周期契约仍归 starter(Run 在就绪信号前绑定,Stop 排空)。
+- **`name` 不透明**,对 `Server` bean 与对 client driver 一样(§2.2):路由不同的 server 是另一个以自己条目命名的
+  `Server` bean,绝不是按 name 分支——`scripts/check-driver-name.sh` 同样覆盖 server starter 及其 example 的 `server.go`。
+- **没有内置默认 server。** `spring/gs` 不注册任何 server:没有 server 条目的进程不开端口。
+  显式开启走代码而不是条目:`gs.ListenAndServe(addr, h)`(或 `gs.Configure(...).ListenAndServe`)
+  等于 `gs.Run` 加一个 stdlib `net/http` server——没有 `Server` bean、不读属性、没有 TLS 和中间件,那些归 `starter-http-server`。
+  多协议框架的子包只共用一个模块,其余各自独立——每个协议一个扁平键族,各自声明组件、Config、`Server` 接口。
 
-| Family | 键 | 实例 | server bean | 标准装配(ADD) | REPLACE 积木 |
+| Family | 键 | 实例 | gs.Server bean | 标准装配(ADD) | REPLACE |
 | --- | --- | --- | --- | --- | --- |
-| `echo`、`gin` | `spring.<family>.<name>` | 逐条目 | `<name>` | `DefaultDriver.CreateServer` → `Server.Echo()` / `.Engine()` | `NewServer(name, engine, *http.Server, tlsConf)` |
-| `hertz` | `spring.hertz.<name>` | 逐条目 | `<name>` | `DefaultDriver.CreateServer` → `Server.Hertz()` | `NewServer(name, addr, *server.Hertz)` |
-| `http-server` | `spring.http.<name>` | 逐条目 | `<name>` | `DefaultDriver.CreateServer` → `Server.ServeMux()`,中间件走 `Server.SetHandler` | `NewServer(name, mux, *http.Server, tlsConf)` |
-| `thrift` | `spring.thrift.<name>` | 逐条目 | `thrift.<name>` | `DefaultDriver.CreateServer` → `Server.SetProcessor` | 无:`TSimpleServer` 在 Run 里按 Config 构建 |
-| `grpc-server` | `spring.grpc.<name>` | 逐条目 | `grpc.<name>` | `DefaultDriver.CreateServer` → `Server.GRPC()` | `NewServer(name, addr, *grpc.Server)`;选项来自 `Config.ServerOptions()` |
-| `dubbo` | `spring.dubbo.server.<name>`(instance:`spring.dubbo.global`) | 逐条目,一个进程级 instance | `<name>` | 注入 `*Assembly` bean → `Assembly.NewServer(name, c)` → `Server.Native()` | 同一个 `Assembly.NewServer(name, c, opts...)`——私有 instance bundle 之上的单方法类型;绝不写 `DefaultDriver{}`(它的 Assembly 为 nil) |
-| `goframe-{http,tcp,ws}` | `spring.goframe-<proto>.<name>` | 逐条目 | `<family>.<name>` | `DefaultDriver.CreateServer` → `Server.HTTP()` / `.TCP()` / `.WS()` | 无:原生对象只由 `Config` 配置 |
-| `goframe-grpc` | `spring.goframe-grpc.<name>` | 逐条目 | `goframe-grpc.<name>` | `DefaultDriver.CreateServer` → `Server.GRPC()` | `NewServer(name, c, grpc.ServerOption...)`;基础选项来自 `Config.GrpcServerConfig()` |
-| `kratos-{http,grpc,ws}` | `spring.kratos-<proto>.<name>` | 逐条目 | `kratos-<proto>.<name>` | `DefaultDriver.CreateServer` → `Server.HTTP()` / `.GRPC()` / `.WS()` | `NewServer(name, c, kratos.Option...)`——registrar、metadata、启停 hook |
-| `kitex` | `spring.kitex` | 每进程一个 | `kitex` | `DefaultDriver.CreateServer` → `Server.Server()` | `NewServer(c, server.Option...)`;基础选项来自 `Config.ServerOptions()` |
-| `go-zero/rest` | `spring.go-zero-rest` | 每进程一个 | `go-zero-rest` | `DefaultDriver{Shared}.CreateServer` → `Server.REST()`、`Server.Name()` | `NewServer(c, shared *service.ServiceConf, rest.RunOption...)` |
-| `go-zero/zrpc` | `spring.go-zero-zrpc` | 每进程一个 | `go-zero-zrpc` | `DefaultDriver{Shared}.CreateServer`——什么都不注册 | `NewServer(c, shared, register RegisterFunc, grpc.ServerOption...)`:`*grpc.Server` 在 Start 才存在,服务经回调注册 |
-| `trpc` | `spring.trpc` | 每进程一个 | `trpc` | `DefaultDriver.CreateServer` → 内嵌的 `*server.Server` | `NewServer(c, server.Option...)`,基于原生 `trpc_go.yaml` |
+| `echo` | `spring.echo.<name>` | 逐条目 | `<name>` | `NewInstance(c)` → `Instance.Echo` | 自己构建 `&Instance{Echo, HTTPServer, TLSConfig}` |
+| `gin` | `spring.gin.<name>` | 逐条目 | `<name>` | `NewInstance(c)` → `Instance.Engine` | 自己构建 `&Instance{Engine, HTTPServer, TLSConfig}` |
+| `hertz` | `spring.hertz.<name>` | 逐条目 | `<name>` | `NewInstance(c)` → `Instance.Hertz` | 自己构建 `&Instance{Hertz, Addr}` |
+| `http-server` | `spring.http.<name>` | 逐条目 | `<name>` | `NewInstance(c)` → `Instance.ServeMux`;中间件走 `Instance.HTTPServer.Handler` | 自己构建 `&Instance{ServeMux, HTTPServer, TLSConfig}` |
+| `thrift` | `spring.thrift.<name>` | 逐条目 | `thrift.<name>` | `NewInstance(c)` 校验线协议设置 → 设置 `Instance.Processor` | 无:`TSimpleServer` 在 Run 里按 `Instance.Config` 构建 |
+| `grpc-server` | `spring.grpc.<name>` | 逐条目 | `grpc.<name>` | `NewInstance(c)` → `Instance.GRPC`;选项来自 `Config.ServerOptions()` | 自己构建 `&Instance{Addr, GRPC}`,即 `grpc.NewServer(opts...)` |
+| `dubbo` | `spring.dubbo.server.<name>`(instance:`spring.dubbo.global`) | 逐条目,一个进程级 instance | `<name>` | 注入 `*Assembly` bean → `Assembly.NewServer(name, c)` → `Instance.Native` | 同一个 `Assembly.NewServer(name, c, opts...)` |
+| `goframe-{http,tcp,ws}` | `spring.goframe-<proto>.<name>` | 逐条目 | `<family>.<name>` | `NewInstance(c)` → `Instance.HTTP` / `.TCP` / `.WS` | 无:原生对象只由 `Config` 配置 |
+| `goframe-grpc` | `spring.goframe-grpc.<name>` | 逐条目 | `goframe-grpc.<name>` | `NewInstance(c)` → `Instance.GRPC` | `NewInstance(c, grpc.ServerOption...)`;基础选项来自 `Config.GrpcServerConfig()` |
+| `kratos-{http,grpc,ws}` | `spring.kratos-<proto>.<name>` | 逐条目 | `kratos-<proto>.<name>` | `NewInstance(c)` → `Instance.HTTP` / `.GRPC` / `.WS` | `NewInstance(c, kratos.Option...)`——registrar、metadata、启停 hook |
+| `kitex` | `spring.kitex` | 每进程一个 | `kitex` | `NewInstance(c)` → `Instance.Server` | `NewInstance(c, server.Option...)`;基础选项来自 `Config.ServerOptions()` |
+| `go-zero/rest` | `spring.go-zero-rest` | 每进程一个 | `go-zero-rest` | `NewInstance(c, shared)` → `Instance.REST`、`Instance.Name`;bean 需要 shared 时用 `gs.TagArg("?")` 注入 `*service.ServiceConf` | `NewInstance(c, shared, rest.RunOption...)` |
+| `go-zero/zrpc` | `spring.go-zero-zrpc` | 每进程一个 | `go-zero-zrpc` | `NewInstance(c, shared, nil)`——什么都不注册 | `NewInstance(c, shared, register ServiceRegistrar, grpc.ServerOption...)`:`*grpc.Server` 在 Start 才存在,服务经回调注册 |
+| `trpc` | `spring.trpc` | 每进程一个 | `trpc` | `NewInstance(c)` → 内嵌的 `*server.Server` | `NewInstance(c, server.Option...)`,基于原生 `trpc_go.yaml` |
 
 单实例族(`kitex`、`trpc`、`go-zero/{rest,zrpc}`)保留扁平前缀:`gs.Module(gs.OnProperty("spring.<框架>"))`
-绑定扁平 `Config`,再以 `gs.TagArg(c.Driver)` 提供 server,所以 `${driver}` 键是族级的。`trpc` 额外以
-`spring.trpc.driver` 作 server 的门槛——指名 driver 就是"这个进程要服务",只调不服务的进程改为交付 `SetupFunc`
-(两者绝不同时生效)。
+绑定扁平 `Config`,再以 `gs.TagArg("<family>")` 提供 server。`trpc` 额外以 `gs.OnBean[Server]()` 作 server 的门槛——
+有 `Server` bean 就是"这个进程要服务",只调不服务的进程改为交付 `SetupFunc`(framework root bean 以
+`gs.Not(gs.OnBean[Server]())` 为门槛;两者绝不同时生效)。
 
 **职责分工与后端共用边界(2026-12-14)。** Go-Spring 负责进程生命周期(启动/就绪/优雅停机)、
 DI 装配与业务配置树(`${spring.*}`);各封装的 RPC 框架用自己的原生配置文件(`dubbogo.yaml`、
@@ -108,7 +109,7 @@ DI 装配与业务配置树(`${spring.*}`);各封装的 RPC 框架用自己的�
 或注册中心同步)解决,业务进程无感知。服务治理同理:`starter-governance-*` 在同一存储后端的独立
 key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 RPC 框架默认走各自原生治理,
 绝不在 starter 里把 Go-Spring 治理规则翻译成各框架原生规则(跨体系统一管控优先交平台层适配,
-或在应用/公司基线侧挂薄拦截器接入 `governance.Runtime`,对 GS 侵入最低)。
+或在应用/公司基线侧挂薄拦截器接入 `inbound.Runtime`,对 GS 侵入最低)。
 
 - **端口必须由用户显式配置，不设默认值。** addr 字段 tag 写作 `value:"${addr}"` 并使用 `expr:"$ != ''"`，条目不写 addr 就在配置绑定期报错。module 按族存在性激活（`gs.OnProperty("spring.<框架>")`），server bean 唯一的门槛就是条目存在。pprof server 除外，使用统一默认端口 `:6060`。
   同一进程内的两个 server starter 不得共用端口，由应用分配互不冲突的地址。Contributor 类（§2.3）刻意**不**开端口 —— 它们挂载到应用已运行的 server 上。
@@ -116,12 +117,12 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   启动期就暴露,再阻塞在 `<-sig.TriggerAndWait()` 之后才 `Serve`。这样保证端口在
   Go-Spring 报告就绪前已绑定,但所有 bean 装配完成前不对外提供流量。
 - **`Stop()` 优雅关闭。** HTTP server 调 `Shutdown`;RPC server 调 `GracefulStop`。
-- **应用持有路由,starter 持有标准装配。** 应用提供一个 `Driver` bean,在 starter 的
-  `DefaultDriver` 之上构建并挂自己的路由与中间件;starter 贡献监听、超时、TLS 与生命周期。
-  Driver 就是接缝,而且是唯一的——构造期选项是 driver 里的工作。
-- **配置了条目就是 server。** 没有「bean 存在性」门槛:module 按族存在性激活
-  (`gs.OnProperty("spring.<框架>")`),每个绑定到的条目都产出一个 `gs.Server` bean。没指名 driver 的
-  条目解析到内建 `DefaultDriver`,不服务任何路由(可见,见上);条目的 addr 仍用 `expr:"$ != ''"` 在绑定期报错。
+- **应用持有路由,starter 持有标准装配。** 应用提供一个 `Server` bean,在 starter 的
+  `NewInstance` 之上构建并挂自己的路由、服务与中间件;starter 贡献监听、超时、TLS 与生命周期。
+  `Server` bean 就是接缝,而且是唯一的——构造期选项是它里的工作。
+- **配置了条目就要有它的 `Server` bean。** module 按族存在性激活
+  (`gs.OnProperty("spring.<框架>")`),每个绑定到的条目都产出一个 `gs.Server` bean,由与条目同名的 `Server` bean 构建;
+  没有就构造失败。条目的 addr 仍用 `expr:"$ != ''"` 在绑定期报错。
 - **非监听型的长驻单元仍然是 `gs.Server`。** 消息消费者、回调 server、轮询器只要与进程同寿，就注册为
   `gs.Server`，让它的 `Stop` 在关闭时执行——绝不用 `gs.Runner`（其 `Run` 必须快速返回）。当被封装的
   库自身的 `Run` 会安装信号处理器时，改用它的 `Start` 并在 ctx 上等待，这样它就不会和 Go-Spring
@@ -297,7 +298,9 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   `cloud/governance/dataplane/outbound/loadbalance` 注册 `*loadbalance.Manager`、`cloud/governance/dataplane/{outbound,inbound}/fault` 注册
   `*clientfault.Manager` / `*serverfault.Manager`、`cloud/discovery` 注册
   `*discovery.Manager` —— 而注入其中一个的 client 必然已经为了类型 import 了那个包。
-  根包把它们组装成唯一的 `*governance.Runtime` bean(入站 `*admission.Manager` 由它自己创建)。于是 `*resilience.Manager` /
+  两个组合根各自只装本方向的职权:`cloud/governance/dataplane/outbound` 注册 `*outbound.Runtime`,
+  `cloud/governance/dataplane/inbound` 注册 `*inbound.Runtime` —— client starter 只 import 出向那个,
+  不会拖带入向职权(反之亦然)。于是 `*resilience.Manager` /
   `*loadbalance.Manager` / `*clientfault.Manager`（或 `*serverfault.Manager`）必然在容器里;注入写成**必填**
   (`gs.IndexArg(N, gs.TagArg(""))`),不写可空(`"?"`)。这些 direction authority 本就是 client
   契约的一部分(它天生可治理、可观测、可路由),而在规则文档什么都不配时它们行为如常,所以
@@ -310,14 +313,14 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   `spring.force-autowire-is-nullable` 把一切注入强制 nullable —— 那是 gs 的行为,
   不是本规则的例外。)
   构造函数在**构造期**把它们接上,那是 client **是什么**的一部分,而不是"造完要记得补的一步"
-  —— 它接住注入的 `*governance.Runtime`,并在返回前
+  —— 它接住注入的 `*outbound.Runtime`,并在返回前
   `exec = rt.ExecutorFor(system, label)`。`ExecutorFor` 读取 `rt.ResilienceClient()`,
   为空即 panic —— 容器之外不带 resilience manager 自己调构造函数是装配错误,而不是静默
   降级:容器始终提供 runtime,不存在 unmanaged/仅观测的兜底路径。
 - **没有东西可保护的组件,自己发信号。** 上一条针对的是访问外部服务的 client;依赖就在本进程内的
   组件是例外,目前只有 `starter-bigcache` 一个成员。那里限流、熔断、重试都无从作用——而且一次
   瞬时的本地失败(条目超限)把熔断打开后,反而会拒掉本来能命中的调用,因为"共享下游挂了"这个前提
-  不成立。所以它不注入任何治理 bean,`Driver.CreateClient` 不收 `*governance.Runtime`,**也不走
+  不成立。所以它不注入任何治理 bean,`Driver.CreateClient` 不收 `*outbound.Runtime`,**也不走
   执行器链**:自己开操作的 span、自己记 `bigcache.operation.total` / `.duration`,不写访问日志——
   缓存调用频率高,而且它调的不是进程外的任何东西。它的 span 仍然骑着 span 属性载体,所以上层贡献
   的属性两边都不用配合就能落上去。这是下一条"唯一发射端"规则的唯一例外;
@@ -402,17 +405,16 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
 - **每个后端把共享的 TTL 旋钮适配成自己 store 接受的形式。**
 - **无状态 client 既不注册 health indicator 也不注册 destroy 钩子。** 不持有连接的 client 没有可
   探测项，也没有可关闭的东西。
-- **driver 的契约是一个签名。** `CreateClient(ctx context.Context, c Config, center
-  *governance.Runtime) (T, error)`,`T` 是**模块导出的客户端类型**——有包装体返回包装体,没有则返回裸类型。
+- **driver 的契约是一个签名。** `CreateClient(ctx context.Context, config Config, center
+  *outbound.Runtime) (T, error)`,`T` 是**模块导出的客户端类型**——有包装体返回包装体,没有则返回裸类型。
   driver 只做构建,不做注册,返回**身份完整**的类型,绝不返回残缺体。少数老 starter 仍是较短的
-  `CreateClient(ctx, name string, c Config)`,属未收尾的滞后,不是第二种形状。
+  `CreateClient(ctx, name string, config Config)`,属未收尾的滞后,不是第二种形状。
 - **`Config` 是用户在 properties 里写的,`Center` 是容器提供的。** 一个声明、一个注入——别把容器
-  bean 塞进 `Config` 字段。`*governance.Runtime` 是容器提供的那一个对象:它展开为
-  `ResilienceClient() *resilience.Manager` / `GuardServer() *admission.Manager` /
-  `FaultClient() *clientfault.Manager` / `FaultServer() *serverfault.Manager` / `Loadbalance() *loadbalance.Manager` / `Discovery()
-  *discovery.Manager`(driver 用 `Get` 按 label 解析后端的目录),外加
-  `ExecutorFor(system, label) chain.Executor` 与 `PolicyFor(label) Policy`。**`ResilienceClient()` 必填**:
-  `ExecutorFor` 对 nil manager 直接 panic,所以手搓的 client(example、测试)也必须提供一个——
+  bean 塞进 `Config` 字段。`*outbound.Runtime` 是容器交给 client 的那一个对象:它暴露 `Resilience *resilience.Manager` /
+  `Loadbalance *loadbalance.Manager` / `ClientFault *clientfault.Manager` / `Directory *discovery.Manager`
+  (driver 用 `Get` 按 label 解析后端的目录),外加 `ExecutorFor(system, label) chain.Executor`。
+  服务端 driver 改收 `*inbound.Runtime`:`Admission`、`ServerFault`、`InboundFor(system, label)`。
+  **`Resilience` 必填**:`ExecutorFor` 对 nil manager 直接 panic,所以手搓的 client(example、测试)也必须提供一个——
   容器始终提供,不存在 unmanaged/仅观测的兜底路径。
 - **构造是一期、在构造函数里完成——没有 `Init` 钩子。** `NewClient(raw, instanceName, serviceName,
   center)` 定身份、装 observe 层(observe 属「客户端是什么」,不需要外部输入)、经 `center` 装治理,
@@ -434,9 +436,10 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   (`gs.Provide(...).Name("corp")`),再用配置选用它 —— 写一次 `spring.<组件>.default-driver=corp`
   (§2.2),或只在经它装配的实例上写 `driver=corp`。配了 bean 名但找不到则启动失败。
   一句话:模块注册自己的实现,配置选用哪一个。
-- **需要治理的 client 注入**必填**的 `*governance.Runtime`。** import `go-spring.org/cloud/governance`
-  (或 blank-import 任一 governance 源 starter),按类型注入**必填**的 `*governance.Runtime`(不写 `"?"` /
-  `IndexArg`),再由 `rt.ResilienceClient()` / `FaultClient()` / `FaultServer()` / `Loadbalance()` / `Discovery()` 展开。关治理是
+- **需要治理的 client 注入**必填**的 `*outbound.Runtime`。** import `go-spring.org/cloud/governance/dataplane/outbound`
+  (任一 client starter 的 import 已经带进来),按类型注入**必填**的 `*outbound.Runtime`(不写 `"?"` /
+  `IndexArg`),再读 `rt.Resilience` / `rt.ClientFault` / `rt.LoadBalance` / `rt.Directory`。server starter 对
+  `*inbound.Runtime` 同理。关治理是
   发布一份什么都不配的文档(仍带一个 `spring.governance.*` 键),不是 bean 不存在;写可空会把「忘 import」变成静默降级。`?` 只保留给
   两类:**0..N 集合**(`[]*health.Indicator`、`Registries`、`Jobs`、`map[string]discovery.Discovery` 等,
   `?` = 空集合合法,否则报 `no beans collected`)与 **0..1 有默认值**(`traffic.Propagator`、
@@ -446,7 +449,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   (如 `"mongo:" + name`)。通用规则:凡 `.As[共享接口]()` 的 bean,其 Name 必须跨 starter 唯一,
   最轻做法是模块前缀。
 - **dubbo 不再有配置模型(2026-12-08)。** `starter-dubbo` 是纯 server 库:`Config{addr, name, protocol}`;注册中心、consumer 引用等全部是应用传给 `NewServer` 或自己 client 的 dubbo-go 原生 option。原先的 `*Instance` 配置树、`RegisterService` / `RegisterReference` helper 与 consumer 封装均已删除。
-- **dubbo 恢复配置模型(2026-12-13),取代上一条。** `starter-dubbo` 重新持有一个进程级 instance:`spring.dubbo.global.config-file` 指向原生 `dubbogo.yaml`,其 `dubbo:` 块直接反序列化进 dubbo-go 的 `InstanceOptions`——文件是应用身份与 RPC 级配置的唯一持有者;每个 `spring.dubbo.server.<name>` 条目(`addr`、`protocol` 必填)贡献一个以条目命名的 `gs.Server` bean。`Driver` bean(2026-12-16,见 §2.1)由条目的 `driver` 键或族级 `spring.dubbo.server.default-driver` 选中,通过导出的 `*Assembly`(私有 instance bundle 之后的单方法类型)构建 server,并在 `Server.Native()` 上注册服务;starter 同时提供进程级 `*client.Client` 供 typed reference 使用。标准之外的原生 `server.Option` 走 `Assembly.NewServer`。
+- **dubbo 恢复配置模型(2026-12-13),取代上一条。** `starter-dubbo` 重新持有一个进程级 instance:`spring.dubbo.global.config-file` 指向原生 `dubbogo.yaml`,其 `dubbo:` 块直接反序列化进 dubbo-go 的 `InstanceOptions`——文件是应用身份与 RPC 级配置的唯一持有者;每个 `spring.dubbo.server.<name>` 条目(`addr`、`protocol` 必填)贡献一个以条目命名的 `gs.Server` bean。以条目命名的 `Server` bean(见 §2.1)注入导出的 `*Assembly`(私有 instance bundle 之后的单方法类型),通过 `Assembly.NewServer(name, c)` 构建 server,并在 `Instance.Native` 上注册服务;starter 同时提供进程级 `*client.Client` 供 typed reference 使用。标准之外的原生 `server.Option` 走同一个 `Assembly.NewServer(name, c, opts...)`。
 - **不开监听器。** WebSocket starter 贡献一个 `*websocket.Upgrader` /
   `*websocket.AcceptOptions`;应用在已有的 HTTP server 上升级连接。这正是 WebSocket
   独立于 server 形态的原因。
@@ -751,7 +754,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
     `db.operation` label、只进 span 与日志的语句 detail、同样的指标名、自己的 access tag ——
     保护也保持在 dial 层。这是驱动的约束,是有意接受的。
     `starter-oauth2-client` 的每次调用经 resilience 层打每调用日志（与
-    `starter-http-client` 同源:走注入的 `*governance.Runtime`,用
+    `starter-http-client` 同源:走注入的 `*outbound.Runtime`,用
     `resilience.NewRoundTripper` 装两处——provider 的端点 client,以及每个 registration
     的业务 transport）。oauth2 库从 context（`oauth2.HTTPClient`）里拿到的是 provider
     的端点 client,所以 token 换取与其他调用一样受治理、有日志——2026-12-14 起;此前它

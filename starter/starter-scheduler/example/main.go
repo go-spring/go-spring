@@ -28,6 +28,7 @@ import (
 	"go-spring.org/cloud/lock"
 	"go-spring.org/cloud/scheduling"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-scheduler"
 	// Blank-import the scheduler starter: it registers a gs.Server that
 	// collects every *scheduling.Job bean and drives it. No network port is
@@ -139,7 +140,7 @@ func main() {
 	gs.Provide(lock.NewMemoryLocker()).Name("memory").As[lock.Locker]().
 		Destroy(func(l *lock.MemoryLocker) { _ = l.Close() })
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		// Give readiness a moment to trigger and the scheduler to fire a few times.
 		// This must run alongside gs.Run() below, not before it: the container — and
 		// so the scheduler — has not started until gs.Run() is called.

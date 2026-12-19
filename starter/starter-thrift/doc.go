@@ -15,32 +15,72 @@
  */
 
 // Package StarterThrift registers Thrift servers as Go-Spring starter beans.
-// Each "${spring.thrift.<name>}" entry becomes one [Server] bean exported as a
-// gs.Server. The starter owns the listener and wire settings ([Config]) and
-// registers the bundled [DefaultDriver] — the standard assembly with no
-// processor bound; the application supplies a [Driver] bean that binds its
-// processor:
+// Each "${spring.thrift.<name>}" entry becomes one [ServerStarter] bean, named
+// after the entry and exported as a gs.Server.
 //
-//	type apiDriver struct{ svc *EchoService }
+// # Configuration
 //
-//	func (d *apiDriver) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
-//		s, err := DefaultDriver{}.CreateServer(ctx, name, c)
+// Each entry supplies the listen address; every other key has a default:
+//
+//	spring.thrift.api.addr=:9292
+//
+// [Config] carries the wire settings — the client timeout, the protocol, the
+// transport, the buffer size and the TLS block. Protocol and transport must
+// match the client.
+//
+// Every entry requires exactly one [Server] bean, named after the
+// entry: spring.thrift.api is served by the bean named "api", and an entry
+// without one fails construction. There is no selection key. The bundled
+// [NewInstance] is the standard assembly — Config with its protocol and
+// transport names validated — and binds no processor; it is not registered as
+// a bean. The application's Server bean calls it and binds its processor on
+// what comes back:
+//
+//	type apiServer struct{ svc *EchoService }
+//
+//	func (s *apiServer) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
+//		instance, err := NewInstance(config)
 //		if err != nil {
 //			return nil, err
 //		}
-//		s.SetProcessor(proto.NewEchoServiceProcessor(d.svc))
-//		return s, nil
+//		instance.Processor = proto.NewEchoServiceProcessor(s.svc)
+//		return instance, nil
 //	}
 //
-//	gs.Provide(func(svc *EchoService) Driver { return &apiDriver{svc} }).Name("api")
+//	gs.Provide(func(svc *EchoService) Server { return &apiServer{svc} }).Name("api")
 //
-// [Driver] is the one code seam. The native TSimpleServer is built in Run from
-// Config, so there is nothing to replace beyond the processor: a driver binds
-// its own, optionally decorating one through [Server.Processor] /
-// [Server.SetProcessor]. Do not add interceptors or policy here: recovery,
-// tracing, metrics, access logs, health and governance belong to the
-// application's Driver, which means them. Never branch on the name a driver is
-// handed — a server serving a different processor is another Driver bean,
-// selected by the entry's ${driver} key. A server left on [DefaultDriver] has
-// no processor and refuses to serve.
+// The starter wraps the returned [Instance] as the entry's [ServerStarter],
+// which owns the lifecycle.
+//
+// # Building the server
+//
+// [Server] is the one code seam, and it owns the full assembly. The processor
+// lives on [Instance.Processor], and a Server bean binds its own there,
+// optionally wrapping the generated one in a decorator. The lifecycle
+// contract is the starter's: [ServerStarter.Run] assembles the TSimpleServer
+// from [Instance.Config] and listens after the ready signal,
+// [ServerStarter.Stop] interrupts it. Do not add policy in the starter:
+// processor middleware, tracing, metrics, access logs and the like belong to
+// the application's Server bean, which means them. Never branch on the name a
+// Server bean is handed — a server with a different processor is another
+// Server bean, named after its own entry.
+//
+// # Lifecycle
+//
+// An unknown protocol or transport, or an error from the [Server] bean, fails
+// at construction. An instance with no processor fails at
+// [ServerStarter.Run]. Run assembles the TSimpleServer, waits for the
+// readiness signal and then listens — a port conflict or a bad TLS block
+// fails there — and serves until Stop. [ServerStarter.Stop] interrupts the
+// accept loop and waits for in-flight connections through TSimpleServer.Stop.
+//
+// # Limits worth knowing
+//
+//   - Protocol and transport must match the client; a mismatch corrupts the
+//     wire.
+//   - The TLS block is read when Run builds the transport, not at
+//     construction. cert-file and key-file are the server pair; ca-file means
+//     mTLS, requiring and verifying client certificates.
+//   - Two server starters in one process must not share a port; the
+//     application assigns non-conflicting addresses.
 package StarterThrift

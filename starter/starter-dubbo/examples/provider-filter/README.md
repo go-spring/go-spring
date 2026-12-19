@@ -5,7 +5,7 @@ provider filter. The example answers a design question: **does dubbo-go's
 extension mechanism need a Go-Spring-specific seam?** It does not.
 
 The filter is registered through dubbo-go's own `extension.SetFilter` inside the
-`Driver`, built from a bean the container injected, and selected by name
+`Server` bean, built from a bean the container injected, and selected by name
 from the native `dubbogo.yaml`. The starter adds no wrapper on top.
 
 No registry is involved: the smoke client dials `127.0.0.1:20002` directly.
@@ -25,7 +25,7 @@ proves the chain built at `Serve` time resolved the name from `provider.filter`;
 - **Injected dependency**: the filter factory closes over a `*gate` bean built
   by the container. The smoke assertion reads the same bean the filter mutated,
   so a filter that never ran (or ran on a different instance) fails the test.
-- **Registration timing**: `Driver` runs after the container built its
+- **Registration timing**: the `Server` bean runs after the container built its
   beans and before `Serve`. dubbo-go builds the provider filter chain at Export
   time (`Serve`), so the name is resolvable when the chain is built.
 - **Classic Dubbo protocol**: no IDL or code generation; dubbo-go reflects over
@@ -35,7 +35,7 @@ proves the chain built at `Serve` time resolved the name from `provider.filter`;
 
 | Plugin kind | Resolved when | Register from |
 | --- | --- | --- |
-| filter, cluster, load balance, router | per call / Export | `Driver` or any bean constructor; can capture injected beans |
+| filter, cluster, load balance, router | per call / Export | the `Server` bean or any bean constructor; can capture injected beans |
 | registry, config center, metadata report, otel exporter, logger | while `dubbo.NewInstance` builds the instance | package `init()`; no injected dependencies |
 
 The second group is resolved before the container finishes its own startup, so a
@@ -57,7 +57,6 @@ spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.api.addr=127.0.0.1:20002
-spring.dubbo.server.api.driver=api
 spring.dubbo.server.api.protocol=dubbo
 ```
 

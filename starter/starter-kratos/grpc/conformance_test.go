@@ -51,19 +51,20 @@ var tagServiceDesc = grpc.ServiceDesc{
 }
 
 // TestMultipleEntriesServe starts two configured instances on real ephemeral
-// ports, each built the way a named Driver bean builds (the standard assembly, then its own routes), and proves both
-// answers come from the bean that instance selected.
+// ports, each built the way a Server bean builds (the standard assembly, then
+// its own services), and proves both answers come from the bean that
+// instance's name selects.
 func TestMultipleEntriesServe(t *testing.T) {
 	apiAddr := freeAddr(t)
 	adminAddr := freeAddr(t)
 
-	api, err := buildServer("api", Config{Addr: apiAddr}, func(_ string, s *Server) error {
-		s.GRPC().RegisterService(&tagServiceDesc, tagImpl{tag: "api"})
+	api, err := buildServer("api", Config{Addr: apiAddr}, func(s *Instance) error {
+		s.GRPC.RegisterService(&tagServiceDesc, tagImpl{tag: "api"})
 		return nil
 	})
 	assert.That(t, err).Nil()
-	admin, err := buildServer("admin", Config{Addr: adminAddr}, func(_ string, s *Server) error {
-		s.GRPC().RegisterService(&tagServiceDesc, tagImpl{tag: "admin"})
+	admin, err := buildServer("admin", Config{Addr: adminAddr}, func(s *Instance) error {
+		s.GRPC.RegisterService(&tagServiceDesc, tagImpl{tag: "admin"})
 		return nil
 	})
 	assert.That(t, err).Nil()
@@ -75,12 +76,12 @@ func TestMultipleEntriesServe(t *testing.T) {
 	assertTagAt(t, adminAddr, "admin")
 }
 
-func startAll(t *testing.T, servers ...*Server) func() {
+func startAll(t *testing.T, servers ...*ServerStarter) func() {
 	t.Helper()
 	done := make([]chan error, len(servers))
 	for i, s := range servers {
 		done[i] = make(chan error, 1)
-		go func(ch chan error, s *Server) { ch <- s.Run(context.Background(), firedSignal{}) }(done[i], s)
+		go func(ch chan error, s *ServerStarter) { ch <- s.Run(context.Background(), firedSignal{}) }(done[i], s)
 	}
 	return func() {
 		for _, s := range servers {
@@ -117,15 +118,15 @@ func assertTagAt(t *testing.T, addr, want string) {
 	assert.String(t, resp.GetValue()).Equal(want)
 }
 
-// buildServer is what a Driver does, for the tests: the standard assembly from
-// DefaultDriver, then a register closure mounting on it.
-func buildServer(name string, c Config, r func(string, *Server) error) (*Server, error) {
-	s, err := DefaultDriver{}.CreateServer(context.Background(), name, c)
+// buildServer is what a Server bean does, for the tests: the standard
+// assembly, then a register closure on it, wrapped for the lifecycle.
+func buildServer(name string, c Config, r func(*Instance) error) (*ServerStarter, error) {
+	instance, err := NewInstance(c)
 	if err != nil {
 		return nil, err
 	}
-	if err := r(name, s); err != nil {
+	if err := r(instance); err != nil {
 		return nil, err
 	}
-	return s, nil
+	return NewServerStarter(name, instance), nil
 }

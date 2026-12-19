@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+
 package StarterGoZeroZRPC
 
 import (
@@ -23,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
 	"google.golang.org/grpc"
@@ -34,13 +36,13 @@ import (
 // waiting for the container's readiness barrier.
 type firedSignal struct{}
 
+var _ gs.ReadySignal = firedSignal{}
+
 func (firedSignal) TriggerAndWait() <-chan struct{} {
 	ch := make(chan struct{})
 	close(ch)
 	return ch
 }
-
-var _ gs.ReadySignal = firedSignal{}
 
 // freeAddr grabs an ephemeral port the server can bind.
 func freeAddr(t *testing.T) string {
@@ -51,8 +53,6 @@ func freeAddr(t *testing.T) string {
 	_ = ln.Close()
 	return addr
 }
-
-func noOptions(Config) ([]grpc.ServerOption, error) { return nil, nil }
 
 // waitTCP polls until addr accepts TCP connections.
 func waitTCP(t *testing.T, addr string) {
@@ -65,232 +65,222 @@ func waitTCP(t *testing.T, addr string) {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("server never listened on %s: %v", addr, err)
+			t.Fatalf("go-zero zrpc server never listened on %s: %v", addr, err)
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 }
 
-// waitServing polls the native health service. A SERVING answer proves Serve is
-// running, so teardown's proc.Shutdown cannot race a server that has not
-// registered its shutdown listener yet.
-func waitServing(t *testing.T, addr string) {
+// dialHealth dials addr and returns a native health client.
+func dialHealth(t *testing.T, addr string) healthpb.HealthClient {
 	t.Helper()
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	assert.That(t, err).Nil()
-	defer conn.Close()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-		_, err = healthpb.NewHealthClient(conn).Check(ctx, &healthpb.HealthCheckRequest{})
-		cancel()
-		if err == nil {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("server never served health on %s: %v", addr, err)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	t.Cleanup(func() { _ = conn.Close() })
+	return healthpb.NewHealthClient(conn)
 }
 
-// TestServerRunStop drives the lifecycle on a real ephemeral port: the
-// standard assembly with a ServiceRegistrar the way a Driver hands one, a real
-// grpc client checking the native health service, then Stop making Run return
-// nil. The ServiceRegistrar is handed the effective native service name.
-func TestServerRunStop(t *testing.T) {
+// TestNewInstance checks the returned instance: the native server, the
+// configured address and the effective name. Without a name the service is
+// called "go-zero".
+func TestNewInstance(t *testing.T) {
+	instance, err := NewInstance(Config{Addr: "127.0.0.1:8081", Name: "test"}, nil, nil)
+	assert.That(t, err).Nil()
+	assert.That(t, instance.RPC).NotNil()
+	assert.String(t, instance.Name).Equal("test")
+	assert.String(t, instance.Addr).Equal("127.0.0.1:8081")
+	assert.That(t, instance.regDone).NotNil()
+
+	instance, err = NewInstance(Config{Addr: ":8081"}, nil, nil)
+	assert.That(t, err).Nil()
+	assert.String(t, instance.Name).Equal("go-zero")
+}
+
+// TestServerStarterRunStop drives the lifecycle on a real ephemeral port: the
+// standard assembly with a ServiceRegistrar the way a Server bean hands one, a
+// real grpc client checking the native health service, then Stop making Run
+// return nil. The ServiceRegistrar is handed the effective native service name.
+func TestServerStarterRunStop(t *testing.T) {
 	addr := freeAddr(t)
 	var gotName atomic.Value
 	// zrpc's native default (Health: true) registers grpc_health_v1 itself, so
 	// the ServiceRegistrar only needs to report the name it was handed.
-	svr, err := NewServer(Config{Addr: addr, Name: "test"}, nil, func(name string, _ *grpc.Server) error {
+	instance, err := NewInstance(Config{Addr: addr, Name: "test"}, nil, func(name string, _ *grpc.Server) error {
 		gotName.Store(name)
 		return nil
 	})
 	assert.That(t, err).Nil()
-	assert.String(t, svr.Name()).Equal("test")
+	assert.String(t, instance.Name).Equal("test")
+	server := NewServerStarter("go-zero-zrpc", instance)
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := context.Background()
 	done := make(chan error, 1)
-	go func() { done <- svr.Run(ctx, firedSignal{}) }()
+	go func() { done <- server.Run(ctx, firedSignal{}) }()
 
 	// go-zero binds inside Start; grpc dials lazily and retries, so the first
 	// call simply waits for the listener to come up.
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	assert.That(t, err).Nil()
-	defer conn.Close()
-	callCtx, cancelCall := context.WithTimeout(ctx, 5*time.Second)
-	defer cancelCall()
-	resp, err := healthpb.NewHealthClient(conn).Check(callCtx, &healthpb.HealthCheckRequest{})
+	callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	resp, err := dialHealth(t, addr).Check(callCtx, &healthpb.HealthCheckRequest{})
 	assert.That(t, err).Nil()
 	assert.Number(t, resp.Status).Equal(healthpb.HealthCheckResponse_SERVING)
 	// zrpc runs the register callback inside Start, so the name arrives then.
 	assert.String(t, gotName.Load().(string)).Equal("test")
 
-	cancel()
-	assert.That(t, svr.Stop(context.Background())).Nil()
+	select {
+	case err := <-done:
+		t.Fatalf("Run returned before Stop: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	assert.That(t, server.Stop(context.Background())).Nil()
 	select {
 	case err := <-done:
 		assert.That(t, err).Nil()
 	case <-time.After(5 * time.Second):
-		t.Fatal("server did not stop")
+		t.Fatal("Run did not return after Stop")
 	}
 }
 
-// TestDefaultDriverCreateServer: the standard assembly returns a server with
-// no ServiceRegistrar — nothing of the application's runs at Start.
-func TestDefaultDriverCreateServer(t *testing.T) {
-	s, err := DefaultDriver{}.CreateServer(context.Background(), "go-zero-zrpc", Config{Addr: freeAddr(t), Name: "test"})
-	assert.That(t, err).Nil()
-	assert.That(t, s.Name()).Equal("test")
-	assert.That(t, s.svr != nil).True()
-}
-
-// TestNewServerDispatch: the gs entry hands the injected Driver the Config and
-// returns the Driver's server; a nil return and a Driver error are
-// construction errors.
-func TestNewServerDispatch(t *testing.T) {
-	var gotAddr string
-	d := driverFunc(func(_ context.Context, name string, c Config) (*Server, error) {
-		gotAddr = c.Addr
-		return &Server{}, nil
-	})
-	s, err := newServer(&gs.ContextProvider{Context: context.Background()}, Config{Addr: ":8000"}, d)
-	assert.That(t, err).Nil()
-	assert.That(t, s).NotNil()
-	assert.String(t, gotAddr).Equal(":8000")
-
-	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, Config{}, driverFunc(func(context.Context, string, Config) (*Server, error) {
-		return nil, nil
-	}))
-	assert.Error(t, err).Matches("nil server")
-
-	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, Config{}, driverFunc(func(context.Context, string, Config) (*Server, error) {
-		return nil, errors.New("boom")
-	}))
-	assert.Error(t, err).Matches("boom")
-}
-
-// driverFunc adapts a function to the Driver interface for tests.
-type driverFunc func(ctx context.Context, name string, c Config) (*Server, error)
-
-func (f driverFunc) CreateServer(ctx context.Context, name string, c Config) (*Server, error) {
-	return f(ctx, name, c)
-}
-
-// TestServiceRegistrarError: zrpc runs its register callback inside Start, when the
-// *grpc.Server exists, so a ServiceRegistrar error cannot fail NewServer; Run
-// reports it as a start failure instead.
+// TestServiceRegistrarError checks that zrpc runs its register callback inside
+// Start, when the *grpc.Server exists, so a ServiceRegistrar error cannot fail
+// NewInstance; Run reports it as a start failure instead.
 func TestServiceRegistrarError(t *testing.T) {
-	svr, err := NewServer(Config{Addr: freeAddr(t)}, nil, func(string, *grpc.Server) error {
+	instance, err := NewInstance(Config{Addr: freeAddr(t)}, nil, func(string, *grpc.Server) error {
 		return errors.New("boom")
 	})
 	assert.That(t, err).Nil()
+	server := NewServerStarter("go-zero-zrpc", instance)
 
 	done := make(chan error, 1)
-	go func() { done <- svr.Run(context.Background(), firedSignal{}) }()
-	defer func() { _ = svr.Stop(context.Background()) }()
+	go func() { done <- server.Run(context.Background(), firedSignal{}) }()
+	defer func() { _ = server.Stop(context.Background()) }()
 
 	select {
 	case err := <-done:
-		assert.Error(t, err).Matches("failed to register services on the go-zero zrpc server")
+		assert.Error(t, err).Matches("go-zero zrpc: register services on server")
 	case <-time.After(5 * time.Second):
 		t.Fatal("Run did not report the registration error")
 	}
-	// Start continues to Serve even when the ServiceRegistrar failed; wait for the
-	// listener so Stop, and its process-wide shutdown, cannot race the server's
-	// own shutdown-listener registration.
-	waitTCP(t, svr.addr)
+	// Start continues to Serve even when the ServiceRegistrar failed; wait for
+	// the listener so Stop, and its process-wide shutdown, cannot race the
+	// server's own shutdown-listener registration.
+	waitTCP(t, instance.Addr)
 }
 
-// TestNoConfigNoBeans: a process with no go-zero-zrpc configuration gets no
-// server bean, so nothing is bound and nothing fails.
+// TestServerBeanNamed checks that the server is built by the Server bean that
+// carries the family's own name.
+func TestServerBeanNamed(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.go-zero-zrpc.addr", "127.0.0.1:0")
+		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("go-zero-zrpc")
+	}).Validate()
+	assert.That(t, err).Nil()
+}
+
+// TestServerBeanMissing checks that a process with no Server bean of the
+// family's name fails validation; a bean named something else does not count.
+func TestServerBeanMissing(t *testing.T) {
+	err := gs.Configure(func(app gs.App) {
+		app.Property("spring.go-zero-zrpc.addr", "127.0.0.1:0")
+		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("other")
+	}).Validate()
+	assert.Error(t, err).Matches("go-zero-zrpc")
+}
+
+// TestNoConfigNoBeans checks that a process with no go-zero-zrpc configuration
+// gets no server bean, so nothing is bound and nothing fails.
 func TestNoConfigNoBeans(t *testing.T) {
 	err := gs.Configure(func(app gs.App) {}).Validate()
 	assert.That(t, err).Nil()
 }
 
-// TestServerBeanDefaultDriver: with no Driver bean of its own the application
-// gets the bundled DefaultDriver — the entry wires, and the server that comes
-// up registers no service.
-func TestServerBeanDefaultDriver(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.go-zero-zrpc.addr", "127.0.0.1:0")
-	}).Validate()
+// TestNewServer checks that the Server bean receives the family's name and
+// config, that the result is a ServerStarter carrying both, and that a nil
+// instance or an error from the bean is reported.
+func TestNewServer(t *testing.T) {
+	var gotName, gotAddr string
+	bean := serverFunc(func(_ context.Context, name string, config Config, _ *inbound.Runtime) (*Instance, error) {
+		gotName, gotAddr = name, config.Addr
+		return &Instance{}, nil
+	})
+	got, err := newServer(&gs.ContextProvider{Context: context.Background()}, Config{Addr: ":8081"}, bean, nil)
 	assert.That(t, err).Nil()
+	starter, ok := got.(*ServerStarter)
+	assert.That(t, ok).True()
+	assert.String(t, starter.name).Equal("go-zero-zrpc")
+	assert.That(t, starter.instance).NotNil()
+	assert.String(t, gotName).Equal("go-zero-zrpc")
+	assert.String(t, gotAddr).Equal(":8081")
+
+	nilBean := serverFunc(func(_ context.Context, _ string, _ Config, _ *inbound.Runtime) (*Instance, error) {
+		return nil, nil
+	})
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, Config{Addr: ":8081"}, nilBean, nil)
+	assert.Error(t, err).Matches("nil instance")
+
+	failingBean := serverFunc(func(_ context.Context, _ string, _ Config, _ *inbound.Runtime) (*Instance, error) {
+		return nil, errors.New("boom")
+	})
+	_, err = newServer(&gs.ContextProvider{Context: context.Background()}, Config{Addr: ":8081"}, failingBean, nil)
+	assert.Error(t, err).Matches("boom")
 }
 
-// TestServerBeanAmbiguousDriver: once the application contributes its own
-// Driver, an empty ${driver} is an ambiguity error naming the candidates.
-func TestServerBeanAmbiguousDriver(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.go-zero-zrpc.addr", "127.0.0.1:0")
-		app.Provide(func() Driver { return customDriver{} }).Name("api")
-	}).Validate()
-	assert.Error(t, err).Matches("go-zero-zrpc.driver")
+// serverFunc adapts a function to the Server interface for tests.
+type serverFunc func(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
+
+func (f serverFunc) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
+	return f(ctx, name, config, runtime)
 }
 
-// TestServerBeanNamedDriver: spring.go-zero-zrpc.driver names the bean the
-// server is built through, and naming a bean that does not exist fails loud.
-func TestServerBeanNamedDriver(t *testing.T) {
-	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.go-zero-zrpc.addr", "127.0.0.1:0")
-		app.Property("spring.go-zero-zrpc.driver", "api")
-		app.Provide(func() Driver { return customDriver{} }).Name("api")
-	}).Validate()
-	assert.That(t, err).Nil()
-
-	err = gs.Configure(func(app gs.App) {
-		app.Property("spring.go-zero-zrpc.addr", "127.0.0.1:0")
-		app.Property("spring.go-zero-zrpc.driver", "missing")
-		app.Provide(func() Driver { return customDriver{} }).Name("api")
-	}).Validate()
-	assert.Error(t, err).Matches("missing")
+// newEmptyInstance is a serverFunc body that builds the standard assembly.
+func newEmptyInstance(_ context.Context, _ string, config Config, _ *inbound.Runtime) (*Instance, error) {
+	return NewInstance(config, nil, nil)
 }
 
-type customDriver struct{}
-
-func (customDriver) CreateServer(ctx context.Context, _ string, c Config) (*Server, error) {
-	return DefaultDriver{}.CreateServer(ctx, "", c)
-}
-
-// TestServerAssembledFromDriverBean: the application's Driver bean — here one
-// that supplies a native option AND a ServiceRegistrar — is what the server is
-// built through; both run, the ServiceRegistrar once the server starts.
-func TestServerAssembledFromDriverBean(t *testing.T) {
+// TestServerAssembledFromServerBean checks that the application's Server bean
+// is what the server is built through: here one that supplies a native option
+// and a ServiceRegistrar; both run, the ServiceRegistrar once the server
+// starts.
+func TestServerAssembledFromServerBean(t *testing.T) {
 	addr := freeAddr(t)
-	var registered, configured atomic.Bool
+	var registered, built atomic.Bool
 	var gotName atomic.Value
 	gs.Configure(func(app gs.App) {
 		app.Property("spring.go-zero-zrpc.addr", addr)
 		app.Property("spring.go-zero-zrpc.name", "test")
-		app.Property("spring.go-zero-zrpc.driver", "api")
-		app.Provide(func() Driver {
-			return driverFunc(func(_ context.Context, _ string, c Config) (*Server, error) {
-				configured.Store(true)
-				return NewServer(c, nil, func(name string, _ *grpc.Server) error {
+		app.Provide(func() Server {
+			return serverFunc(func(_ context.Context, _ string, c Config, _ *inbound.Runtime) (*Instance, error) {
+				instance, err := NewInstance(c, nil, func(name string, _ *grpc.Server) error {
 					gotName.Store(name)
 					registered.Store(true)
 					return nil
 				}, grpc.MaxRecvMsgSize(1<<20))
+				if err != nil {
+					return nil, err
+				}
+				built.Store(true)
+				return instance, nil
 			})
-		}).Name("api")
+		}).Name("go-zero-zrpc")
 	}).RunTest(t, func(s *struct {
 		Servers []gs.Server `autowire:"?"`
 	}) {
-		var got *Server
+		var got *ServerStarter
 		for _, sv := range s.Servers {
-			if v, ok := sv.(*Server); ok {
+			if v, ok := sv.(*ServerStarter); ok {
 				got = v
 			}
 		}
 		if got == nil {
-			t.Fatal("go-zero zrpc server must exist when a Driver is provided")
+			t.Fatal("go-zero zrpc server must exist when a Server bean is provided")
 		}
-		waitServing(t, addr)
+		callCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_, err := dialHealth(t, addr).Check(callCtx, &healthpb.HealthCheckRequest{})
+		assert.That(t, err).Nil()
 		assert.That(t, registered.Load()).True()
-		assert.That(t, configured.Load()).True()
+		assert.That(t, built.Load()).True()
 		assert.String(t, gotName.Load().(string)).Equal("test")
 	})
 }

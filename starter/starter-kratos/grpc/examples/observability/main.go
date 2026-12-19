@@ -16,7 +16,7 @@
 
 // Command example instruments a kratos gRPC server with OpenTelemetry through
 // kratos' native tracing and metrics middleware. The middleware is installed on
-// the transport server inside Driver, the native code seam; a tracer
+// the transport server inside the Server bean, the native code seam; a tracer
 // provider and a manual metric reader are installed as OTel globals before the
 // app starts, so the whole example runs offline. The app reads the span and the
 // counter back and exits non-zero on failure.
@@ -30,7 +30,11 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/go-kratos/kratos/v2/middleware/metrics"
+	"github.com/go-kratos/kratos/v2/middleware/tracing"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
@@ -62,9 +66,28 @@ var (
 func init() {
 	gs.Provide(func() *Observer { return &Observer{} })
 
-	// Middleware is installed on the native transport server inside
-	// Driver; kratos applies it to every method matching "/*".
-	gs.Provide(func(o *Observer) StarterKratosGRPC.Driver { return &apiDriver{o: o} }).Name("api")
+	// Middleware is installed on the native transport server inside the
+	// Server bean; kratos applies it to every method matching "/*".
+	gs.Provide(func(o *Observer) StarterKratosGRPC.Server { return &apiServer{o} }).Name("api")
+}
+
+// apiServer registers this example's services and middleware on a server built
+// by NewInstance.
+type apiServer struct {
+	o *Observer
+}
+
+func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
+	s, err := StarterKratosGRPC.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.GRPC.Use("/*",
+		tracing.Server(),
+		metrics.Server(metrics.WithRequests(requests), metrics.WithSeconds(seconds)),
+	)
+	s.GRPC.RegisterService(&echoDesc, echoImpl{observer: d.o})
+	return s, nil
 }
 
 // Observer counts handler calls, proving the middleware chain reached the
@@ -107,7 +130,7 @@ var echoDesc = grpc.ServiceDesc{
 
 func main() {
 	setup()
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "grpcurl -plaintext -d '{\"value\":\"x\"}' 127.0.0.1:18131 obs.Echo/Echo")
 }
@@ -128,11 +151,11 @@ func setup() {
 	var err error
 	requests, err = meter.Int64Counter(reqCount, metric.WithUnit("{call}"))
 	if err != nil {
-		fail("create counter: %v", err)
+		smoke.Fail("create counter: %v", err)
 	}
 	seconds, err = meter.Float64Histogram("obs_server_requests_seconds", metric.WithUnit("s"))
 	if err != nil {
-		fail("create histogram: %v", err)
+		smoke.Fail("create histogram: %v", err)
 	}
 }
 
@@ -142,7 +165,7 @@ func runTest() {
 
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		fail("dial %s: %v", addr, err)
+		smoke.Fail("dial %s: %v", addr, err)
 	}
 	defer conn.Close()
 
@@ -158,17 +181,17 @@ func runTest() {
 		time.Sleep(50 * time.Millisecond)
 	}
 	if err != nil {
-		fail("call: %v", err)
+		smoke.Fail("call: %v", err)
 	}
 	if resp.GetValue() != "pong" {
-		fail("reply: got %q want pong", resp.GetValue())
+		smoke.Fail("reply: got %q want pong", resp.GetValue())
 	}
 
 	// The tracing middleware extracted the caller's trace id and created a
 	// server span under it.
 	wantTrace, err := trace.TraceIDFromHex(traceHex)
 	if err != nil {
-		fail("parse trace id: %v", err)
+		smoke.Fail("parse trace id: %v", err)
 	}
 	var found tracetest.SpanStub
 	var ok bool
@@ -185,7 +208,7 @@ func runTest() {
 		time.Sleep(20 * time.Millisecond)
 	}
 	if !ok {
-		fail("no server span named %s under trace %s; spans: %v", method, traceHex, spanNames(spanExporter.GetSpans()))
+		smoke.Fail("no server span named %s under trace %s; spans: %v", method, traceHex, spanNames(spanExporter.GetSpans()))
 	}
 	fmt.Printf("trace: server span %s under caller trace %s\n", found.SpanContext.SpanID(), wantTrace)
 
@@ -193,11 +216,11 @@ func runTest() {
 	// registered on the manual reader.
 	var rm metricdata.ResourceMetrics
 	if err := metricReader.Collect(context.Background(), &rm); err != nil {
-		fail("collect metrics: %v", err)
+		smoke.Fail("collect metrics: %v", err)
 	}
 	n := sumCounter(rm, reqCount)
 	if n < 1 {
-		fail("counter %s = %d, want at least 1", reqCount, n)
+		smoke.Fail("counter %s = %d, want at least 1", reqCount, n)
 	}
 	fmt.Printf("metrics: %s = %d\n", reqCount, n)
 
@@ -228,11 +251,6 @@ func sumCounter(rm metricdata.ResourceMetrics, name string) int64 {
 		}
 	}
 	return total
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 func init() {

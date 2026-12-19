@@ -31,17 +31,8 @@ import (
 // wrapper: "none" keeps the raw socket, while "buffered" and "framed" wrap it
 // — "framed" is required by many cross-language clients. Both settings must be
 // paired with a matching client; a mismatch corrupts the wire protocol. TLS
-// carries server semantics: cert-file/key-file is the server pair and ca-file
-// requires and verifies client certificates.
+// carries the server pair: cert-file and key-file.
 type Config struct {
-	// Driver names the [Driver] bean that assembles this instance, selected by
-	// bean name. An entry that does not set it inherits the family-level key
-	// `spring.thrift.default-driver` (set once for every entry); an empty value
-	// means the single Driver bean in the container — fine while the bundled
-	// [DefaultDriver] is the only one, an error once the application contributes
-	// its own. Naming a bean that does not exist fails construction.
-	Driver string `value:"${driver:=${spring.thrift.default-driver:=}}"`
-
 	Addr          string             `value:"${addr}" expr:"$ != ''"`
 	ClientTimeout time.Duration      `value:"${client-timeout:=0}"`
 	Protocol      string             `value:"${protocol:=binary}"`

@@ -6,11 +6,6 @@
       "minLength": 1,
       "type": "string"
     },
-    "driver": {
-      "default": "${spring.goframe-http.default-driver:=}",
-      "description": "Driver names the [Driver] bean that assembles this instance, selected by bean name. An entry that does not set it inherits the family-level key `spring.goframe-http.default-driver` (set once for every entry); an empty value means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own. Naming a bean that does not exist fails construction.",
-      "type": "string"
-    },
     "name": {
       "default": "goframe",
       "description": "goframe server name, unique among the goframe HTTP servers in the process: ghttp keeps its *ghttp.Server instances in a named registry, so two entries sharing a name are the same server.",

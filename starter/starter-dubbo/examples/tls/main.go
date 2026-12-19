@@ -39,7 +39,9 @@ import (
 	dubbo "dubbo.apache.org/dubbo-go/v3"
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/tls"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/tls/idl/proto"
 )
@@ -58,7 +60,7 @@ const (
 const addr = "127.0.0.1:20002"
 
 // The starter's process-level beans, captured when the container wires the
-// bean below. RunSmoke starts the check before wiring completes, so the
+// bean below. smoke.Main starts the check before wiring completes, so the
 // accessors wait. Exporting the bean as a Rooter is what makes an otherwise
 // uninjected bean get built at all.
 var smokeInstance *dubbo.Instance
@@ -69,7 +71,7 @@ func waitInstance() *dubbo.Instance {
 	start := time.Now()
 	for smokeInstance == nil {
 		if time.Since(start) > 30*time.Second {
-			fail("starter instance bean was never constructed")
+			smoke.Fail("starter instance bean was never constructed")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -77,15 +79,33 @@ func waitInstance() *dubbo.Instance {
 }
 
 func init() {
-	// The starter registers no service: the Driver (driver.go) registers the
-	// example's, dispatching on the server entry's name. Mutual TLS comes from
+	// The starter registers no service: the Server bean named after the entry
+	// registers the example's. Mutual TLS comes from
 	// conf/dubbogo.yaml, so this file contains no instance option at all.
-	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Driver { return &apiDriver{asm: asm} }).Name("api")
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("tls")
 
 	gs.Provide(func(ins *dubbo.Instance) *clientRef {
 		smokeInstance = ins
 		return &clientRef{}
 	}).As[gs.Rooter]()
+}
+
+// apiServer registers this example's services on a server built by
+// Assembly.NewServer.
+type apiServer struct {
+	asm *StarterDubbo.Assembly
+}
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.ServerConfig, _ *inbound.Runtime) (*StarterDubbo.Instance, error) {
+	instance, err := s.asm.NewServer(name, config)
+	if err != nil {
+		return nil, err
+	}
+	n := instance.Native
+	if err := greet.RegisterGreetServiceHandler(n, &GreetProvider{instance: name}); err != nil {
+		return nil, err
+	}
+	return instance, nil
 }
 
 // GreetProvider implements the GreetServiceHandler generated from greet.proto.
@@ -102,9 +122,9 @@ func (p *GreetProvider) Greet(_ context.Context, req *greet.GreetRequest) (*gree
 
 func main() {
 	if err := writeCerts(); err != nil {
-		fail("write certificates: %v", err)
+		smoke.Fail("write certificates: %v", err)
 	}
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -128,12 +148,12 @@ func runTest() {
 			break
 		}
 		if time.Since(start) > 5*time.Second {
-			fail("call over mutual TLS: %v", err)
+			smoke.Fail("call over mutual TLS: %v", err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 	if want := "Hello over mutual TLS from tls, Go-Spring!"; rsp.Greeting != want {
-		fail("mutual TLS greeting: got %q want %q", rsp.Greeting, want)
+		smoke.Fail("mutual TLS greeting: got %q want %q", rsp.Greeting, want)
 	}
 	fmt.Println("mutual TLS call succeeded:", rsp.Greeting)
 
@@ -152,16 +172,16 @@ func runTest() {
 		client.WithClientRetries(0),
 	)
 	if err != nil {
-		fail("create no-certificate client: %v", err)
+		smoke.Fail("create no-certificate client: %v", err)
 	}
 	noCertSvc, err := greet.NewGreetService(noCert)
 	if err != nil {
-		fail("create no-certificate greet service: %v", err)
+		smoke.Fail("create no-certificate greet service: %v", err)
 	}
 	if _, err = noCertSvc.Greet(ctx, &greet.GreetRequest{Name: "no-cert"}); err == nil {
-		fail("call without a client certificate succeeded; the server requires one")
+		smoke.Fail("call without a client certificate succeeded; the server requires one")
 	} else if errors.Is(err, context.DeadlineExceeded) {
-		fail("call without a client certificate timed out; want a handshake rejection: %v", err)
+		smoke.Fail("call without a client certificate timed out; want a handshake rejection: %v", err)
 	} else {
 		fmt.Println("call without a client certificate rejected:", err)
 	}
@@ -187,18 +207,13 @@ func dial() greet.GreetService {
 		),
 	)
 	if err != nil {
-		fail("create mutual TLS client: %v", err)
+		smoke.Fail("create mutual TLS client: %v", err)
 	}
 	svc, err := greet.NewGreetService(cli)
 	if err != nil {
-		fail("create greet service: %v", err)
+		smoke.Fail("create greet service: %v", err)
 	}
 	return svc
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory where

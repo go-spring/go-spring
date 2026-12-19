@@ -24,7 +24,7 @@ import (
 	"context"
 
 	"github.com/nats-io/nats.go"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/cloud/traffic"
@@ -64,7 +64,7 @@ func (p *Publisher) SetPublishWrapper(wrap func(InnerPublisher) InnerPublisher) 
 // newPublisher dials one outbound connection via the optional Driver bean and
 // applies the opt-in startup connectivity check.
 func newPublisher(ctx *gs.ContextProvider, name string, c PublisherConfig, d Driver,
-	runtime *governance.Runtime) (*Publisher, error) {
+	runtime *outbound.Runtime) (*Publisher, error) {
 
 	raw, err := d.CreateProducerConn(ctx.Context, name, c, runtime)
 	if err != nil {

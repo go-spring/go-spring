@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-config-etcd"
 	clientv3 "go.etcd.io/etcd/client/v3"
 	// Blank-import registers the "etcd" config provider, consumable via
@@ -58,7 +59,7 @@ func main() {
 		fmt.Printf("pool config: %+v -> %+v\n", oldVal, newVal)
 	})
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runPoolTest(pool, publish)
 	}, "Follow the README commands in another terminal.")

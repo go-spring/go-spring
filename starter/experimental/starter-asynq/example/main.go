@@ -32,6 +32,7 @@ import (
 	"github.com/hibiken/asynq"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterAsynq "go-spring.org/starter-asynq"
 )
 
@@ -54,7 +55,7 @@ func (s *Service) Init() error {
 func main() {
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]().Init((*Service).Init)
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(700 * time.Millisecond)
 		runTest(svrBean.Interface().(*Service))
 	}, "Follow the README commands in another terminal.")

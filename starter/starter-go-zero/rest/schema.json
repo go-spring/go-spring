@@ -8,12 +8,7 @@
     },
     "config-file": {
       "default": "",
-      "description": "ConfigFile names a native go-zero configuration file (.yaml, .yml, .json, .json5 or .toml). It is loaded with go-zero's own conf.Load, so the file gets go-zero's documented defaults and the same key names the framework documents. Addr still owns the endpoint: the file's Host and Port are replaced by Addr. The file is the one path for RestConf. There is no second, code-level mirror of its fields; a value that needs to be computed at runtime belongs in a rest.RunOption handed to [NewServer] by the [Driver], not in a starter key.",
-      "type": "string"
-    },
-    "driver": {
-      "default": "",
-      "description": "Driver names the [Driver] bean that assembles the server, selected by bean name. There is one server per process, so the key is family-level; empty means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own. Naming a bean that does not exist fails construction.",
+      "description": "ConfigFile names a native go-zero configuration file (.yaml, .yml, .json, .json5 or .toml). It is loaded with go-zero's own conf.Load, so the file gets go-zero's documented defaults and the same key names the framework documents. Addr still owns the endpoint: the file's Host and Port are replaced by Addr. The file is the one path for RestConf. There is no second, code-level mirror of its fields; a value that needs to be computed at runtime belongs in a rest.RunOption handed to [NewInstance] by the [Server] bean, not in a starter key.",
       "type": "string"
     },
     "name": {

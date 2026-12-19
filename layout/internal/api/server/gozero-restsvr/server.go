@@ -1,43 +1,42 @@
 // Package gozero-restsvr wires a go-zero REST server into the Go-Spring lifecycle. It
-// provides the Driver bean that mounts the composed controller; the
+// provides the Server bean that mounts the composed controller; the
 // framework starter owns the native server and drives startup and graceful
 // shutdown.
 
 package gozero_restsvr
 
 import (
+	"GS_PROJECT_MODULE/idl/gozero-rest/handler"
 	"context"
 	"net/http"
 
 	"github.com/zeromicro/go-zero/rest"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
-
-	"GS_PROJECT_MODULE/idl/gozero-rest/handler"
 )
 
 func init() {
-	// The starter registers no route: this package provides the Driver that
-	// mounts them. It is a bean, so it injects this service's controller.
-	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterGoZeroREST.Driver {
-		return &apiDriver{ctrl: ctrl}
+	// The starter registers no route: this package provides the Server bean
+	// that mounts them. It is a bean, so it injects this service's controller.
+	gs.Provide(func(ctrl *GS_PROJECT_NAMEController) StarterGoZeroREST.Server {
+		return &apiServer{ctrl: ctrl}
 	}).Name("api")
 }
 
-// apiDriver is this service's Driver: the standard assembly the starter's
-// bundled DefaultDriver builds (the native RestConf with the shared
-// ServiceConf applied), then this service's routes on it. A rest.RunOption the
+// apiServer is this service's Server bean: the standard assembly
+// NewInstance builds (the native RestConf), then this service's routes on it. A rest.RunOption the
 // service needs is handed to StarterGoZeroREST.NewServer here instead.
-type apiDriver struct {
+type apiServer struct {
 	ctrl *GS_PROJECT_NAMEController
 }
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
-	s, err := StarterGoZeroREST.DefaultDriver{}.CreateServer(ctx, name, c)
+func (d *apiServer) Build(ctx context.Context, name string, config StarterGoZeroREST.Config, runtime *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
+	s, err := StarterGoZeroREST.NewInstance(config, nil)
 	if err != nil {
 		return nil, err
 	}
-	routes(s.REST(), d.ctrl)
+	routes(s.REST, d.ctrl)
 	return s, nil
 }
 

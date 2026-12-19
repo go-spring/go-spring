@@ -3,7 +3,7 @@
 [English](README.md) | [中文](README_CN.md)
 
 一个 go-zero zrpc server，遵循 starter 的模型：原生 `RpcServerConf` 文件拥有
-全部原生字段，entry 拥有 endpoint，`Driver` 注册服务，`Driver` 只
+全部原生字段，entry 拥有 endpoint，`Server` bean 注册服务并只
 承载原生 `grpc.ServerOption`。
 
 ## 讲了什么
@@ -21,38 +21,32 @@ Health: true
 
 文件必须可独立加载；`spring.go-zero-zrpc.addr` 覆盖 `ListenOn`。
 
-**2. Driver 接收服务名。** 它的构造函数注入 handler bean：
+**2. Server bean 是被注入的 bean。** 它的构造函数拿到 handler bean，它的 `Build`
+调 `NewInstance` 并交上一个注册服务的 registrar。zrpc 在 server 启动时才构建
+*grpc.Server，所以注册是交给 `NewInstance` 的 `ServiceRegistrar`，不是在 `Build`
+里运行的代码：
 
 ```go
-gs.Provide(func(g *Greeter) StarterGoZeroZRPC.Driver { return &apiDriver{g: g} }).Name("api")
+gs.Provide(func(g *Greeter) StarterGoZeroZRPC.Server { return &apiServer{g: g} }).Name("go-zero-zrpc")
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterGoZeroZRPC.Config) (*StarterGoZeroZRPC.Server, error) {
-	opts, _ := d.options(c)
-	// zrpc builds the *grpc.Server when the server starts, so the registration
-	// is a function handed to NewServer, not code that runs here.
+func (d *apiServer) Build(_ context.Context, _ string, config StarterGoZeroZRPC.Config, _ *inbound.Runtime) (*StarterGoZeroZRPC.Instance, error) {
 	register := func(_ string, s *grpc.Server) error {
 		s.RegisterService(&greeterServiceDesc, &greetingService{greeter: d.g})
 		return nil
 	}
-	return StarterGoZeroZRPC.NewServer(c, nil, register, opts...)
-}
-```
-
-**3. Driver 用于原生 gRPC 选项，不是配置。** 这里它加了一个给每个响应
-打 `x-instance` 的 unary 拦截器和一个 4 MiB 接收上限：
-
-```go
-// options is the native option list the server is built with.
-func (d *apiDriver) options(c StarterGoZeroZRPC.Config) ([]grpc.ServerOption, error) {
-	return []grpc.ServerOption{
+	return StarterGoZeroZRPC.NewInstance(config, nil, register,
 		grpc.ChainUnaryInterceptor(instanceInterceptor("api")),
-		grpc.MaxRecvMsgSize(4 << 20),
-	}, nil
+		grpc.MaxRecvMsgSize(4<<20),
+	)
 }
 ```
+
+**3. Server bean 用于原生 gRPC 选项，不是配置。** 这里它加了一个给每个响应
+打 `x-instance` 的 unary 拦截器和一个 4 MiB 接收上限，都是交给 `NewInstance`
+的 `grpc.ServerOption`。
 
 **4. Health 是原生的。** `Health: true` 让 zrpc 自己注册
-`grpc.health.v1.Health`；示例的 `Driver` 不能再注册一次。
+`grpc.health.v1.Health`；示例的 `Server` bean 不能再注册一次。
 
 **5. 业务错误就是 gRPC status code。**
 `status.Error(codes.InvalidArgument, ...)` 与 `codes.FailedPrecondition`
@@ -69,7 +63,6 @@ func (d *apiDriver) options(c StarterGoZeroZRPC.Config) ([]grpc.ServerOption, er
 
 ```properties
 spring.go-zero-zrpc.addr=127.0.0.1:8081
-spring.go-zero-zrpc.driver=api
 spring.go-zero-zrpc.config-file=conf/greet.yaml
 ```
 

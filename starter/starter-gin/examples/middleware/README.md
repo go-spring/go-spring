@@ -1,7 +1,9 @@
 # starter-gin Example
 
+[English](README.md) | [中文](README_CN.md)
+
 One instance with the application's own middleware chain. **The starter ships no middleware —
-recovery included**, because it builds the engine with `gin.New`: the `Driver` adds them.
+recovery included**, because it builds the engine with `gin.New`: the `Server` adds them.
 Four are hand-written here so the example has no extra dependency: recovery, a request ID and the
 access log on the engine, CORS on the `/api` group only.
 
@@ -48,10 +50,7 @@ a response; `c.Use` on the engine and `e.Group(path, ...)` attach at the two sco
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
-
 spring.gin.api.addr=127.0.0.1:8031
-spring.gin.api.driver=api
 ```
 
 ## Manual Testing
@@ -87,6 +86,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-every feature above with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh` requires that
+every feature above with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
 marker and the access-log line, then verifies that port 8031 no longer accepts connections after
 the graceful exit. Exit code 0 means pass. No external service is needed.

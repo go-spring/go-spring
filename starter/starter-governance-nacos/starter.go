@@ -46,7 +46,6 @@ import (
 	"strings"
 
 	"github.com/nacos-group/nacos-sdk-go/v2/vo"
-
 	"go-spring.org/cloud/governance/capability/source"
 	_ "go-spring.org/cloud/governance/controlplane/admission"
 	_ "go-spring.org/cloud/governance/controlplane/circuitbreaker"

@@ -19,7 +19,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -29,6 +28,7 @@ import (
 	"go-spring.org/cloud/messaging"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-otel"
 	otelsmoke "go-spring.org/starter-otel/smoke"
@@ -68,7 +68,7 @@ func init() {
 
 func main() {
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest(svrBean.Interface().(*Service))
 	}, "Follow the README commands in another terminal.")
@@ -106,26 +106,12 @@ func runTest(s *Service) {
 		os.Exit(1)
 	}
 
-	mustStatus("http://127.0.0.1:9370/health", http.StatusOK)
-	mustStatus("http://127.0.0.1:9370/readyz", http.StatusOK)
+	smoke.Get("http://127.0.0.1:9370/health").AssertStatus(http.StatusOK)
+	smoke.Get("http://127.0.0.1:9370/readyz").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP on :9370")
 
 	if err := otelsmoke.Verify("http://127.0.0.1:9370/metrics", "go_goroutine_count", "rocketmq-example"); err != nil {
 		fmt.Fprintln(os.Stderr, "FAIL:", err)
-		os.Exit(1)
-	}
-}
-
-func mustStatus(url string, want int) {
-	resp, err := http.Get(url)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "FAIL: request %s: %v\n", url, err)
-		os.Exit(1)
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != want {
-		fmt.Fprintf(os.Stderr, "FAIL: unexpected status for %s: got %d want %d\n", url, resp.StatusCode, want)
 		os.Exit(1)
 	}
 }

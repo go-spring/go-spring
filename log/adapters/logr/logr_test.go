@@ -26,7 +26,7 @@ import (
 	"time"
 
 	"go-spring.org/log"
-	"go-spring.org/log/adapters/logr"
+	logradapter "go-spring.org/log/adapters/logr"
 	"go-spring.org/stdlib/testing/assert"
 )
 

@@ -22,46 +22,72 @@ import (
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/errutil"
 )
 
-// Server adapts a goframe HTTP server to the Go-Spring server lifecycle. A [Driver] builds it and returns
-// it ready to serve; the standard assembly is [DefaultDriver.CreateServer].
-type Server struct {
-	svr      *ghttp.Server
+// serverTag tags this starter's server logs.
+var serverTag = log.RegisterAppTag("goframe_http", "server")
+
+// Server is the bean that assembles a goframe HTTP [Instance]. Every entry
+// spring.goframe-http.<name> requires exactly one Server bean, named <name>;
+// [NewInstance] is the standard assembly an application's Server bean builds
+// on.
+//
+// The name a Server receives is OPAQUE: it identifies the entry and is
+// good for logs and labels only. A server with different routes is another
+// Server bean, named after its own entry.
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
+}
+
+// Instance is what a goframe HTTP server serves with: the native *ghttp.Server,
+// named from Config.Name, and the address it listens on.
+type Instance struct {
+	HTTP *ghttp.Server
+	Addr string
+}
+
+// NewInstance builds the standard [Instance]: a *ghttp.Server named from
+// config.Name on config.Addr, with no route and no middleware. A Server bean
+// calls it and adds what the application owns.
+func NewInstance(config Config) (*Instance, error) {
+	svr := g.Server(config.Name)
+	svr.SetAddr(config.Addr)
+	return &Instance{HTTP: svr, Addr: config.Addr}, nil
+}
+
+// ServerStarter adapts a goframe HTTP [Instance] to the Go-Spring server
+// lifecycle.
+type ServerStarter struct {
+	name     string
+	instance *Instance
 	done     chan struct{}
 	stopOnce sync.Once
 	stopErr  error
 }
 
-// NewServer builds the *ghttp.Server from c and returns it wrapped for the
-// Go-Spring lifecycle, nothing mounted — the building block of [Driver], and
-// what [DefaultDriver.CreateServer] returns. A driver mounts its routes and
-// middleware on [Server.HTTP]; one that wants a differently configured native.
-func NewServer(name string, c Config) (*Server, error) {
-	svr := g.Server(c.Name)
-	svr.SetAddr(c.Addr)
-	log.Debug(context.Background(), log.TagAppDef, "create goframe HTTP server success", func() []log.Field {
-		return []log.Field{log.String("name", name), log.String("addr", c.Addr)}
-	})
-	return &Server{svr: svr, done: make(chan struct{})}, nil
+// NewServerStarter wraps a goframe HTTP [Instance] for the Go-Spring lifecycle.
+func NewServerStarter(name string, instance *Instance) *ServerStarter {
+	return &ServerStarter{name: name, instance: instance, done: make(chan struct{})}
 }
 
-// HTTP returns the native server, for mounting routes and middleware inside a
-// [Driver].
-func (s *Server) HTTP() *ghttp.Server { return s.svr }
+var _ gs.Server = (*ServerStarter)(nil)
 
 // Run starts serving once Go-Spring signals readiness. goframe's Start() is
 // non-blocking (it listens in a background goroutine), so Run blocks on done
 // until Stop is called.
-func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
+func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
-	log.Info(ctx, log.TagAppDef, "goframe http server starting")
-	if err := s.svr.Start(); err != nil {
-		log.Error(ctx, log.TagAppDef, err, "goframe http server start failed")
-		return errutil.Explain(err, "failed to start goframe http server")
+	addr := s.instance.Addr
+	log.Info(ctx, serverTag, "goframe http server starting",
+		log.String("name", s.name), log.String("addr", addr))
+	if err := s.instance.HTTP.Start(); err != nil {
+		log.Error(ctx, serverTag, err, "goframe http server start failed",
+			log.String("name", s.name), log.String("addr", addr))
+		return errutil.Explain(err, "goframe-http: serve server %q", s.name)
 	}
 	<-s.done
 	return nil
@@ -69,10 +95,11 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 
 // Stop gracefully shuts down the goframe server and unblocks Run. ghttp
 // Shutdown takes no context, so ctx only tags the shutdown log.
-func (s *Server) Stop(ctx context.Context) error {
+func (s *ServerStarter) Stop(ctx context.Context) error {
 	s.stopOnce.Do(func() {
-		log.Info(ctx, log.TagAppDef, "goframe http server shutting down")
-		s.stopErr = s.svr.Shutdown()
+		log.Info(ctx, serverTag, "goframe http server shutting down",
+			log.String("name", s.name), log.String("addr", s.instance.Addr))
+		s.stopErr = s.instance.HTTP.Shutdown()
 		close(s.done)
 	})
 	return s.stopErr

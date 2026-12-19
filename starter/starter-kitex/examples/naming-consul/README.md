@@ -10,33 +10,21 @@ deregisters it, so the resolver lists nothing and calls stop succeeding.
 ## What it teaches
 
 **1. How the provider registers.** Registration is a native server option the
-`Driver` returns:
+`Server` bean passes to `NewInstance`:
 
 ```go
-gs.Provide(func() StarterKitex.Driver { return apiDriver{} }).Name("api")
+gs.Provide(func() StarterKitex.Server { return apiServer{} }).Name("kitex")
 
-// options is the native option list the server is built with.
-func (apiDriver) options(c StarterKitex.Config) ([]server.Option, error) {
+func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, runtime *inbound.Runtime) (*StarterKitex.Instance, error) {
 	r, err := consul.NewConsulRegister(consulAddr())
 	if err != nil {
 		return nil, err
 	}
-	return []server.Option{server.WithRegistry(r)}, nil
-}
-
-func (apiDriver) CreateServer(ctx context.Context, name string, c StarterKitex.Config) (*StarterKitex.Server, error) {
-	opts, err := apiDriver{}.options(c)
+	instance, err := StarterKitex.NewInstance(config, server.WithRegistry(r)) // the registry rides the native server from construction
 	if err != nil {
 		return nil, err
 	}
-	srv, err := StarterKitex.NewServer(c, opts...) // the registry rides the native server from construction
-	if err != nil {
-		return nil, err
-	}
-	if err := echoservice.RegisterService(srv.Server(), &EchoServiceImpl{}); err != nil {
-		return nil, err
-	}
-	return srv, nil
+	return instance, echoservice.RegisterService(instance.Server, &EchoServiceImpl{})
 }
 ```
 
@@ -60,7 +48,7 @@ result and refreshes it (default every 5s), so a deregistered instance leaves
 the caller's view shortly after `Stop`.
 
 **3. Deregistration is `Stop`'s job.** The example keeps the native server the
-`Driver` was handed and calls its `Stop`. It then reads the resolver
+`Server` bean built and calls its `Stop`. It then reads the resolver
 again: Consul reports no service, and calls the client makes stop succeeding.
 The client still caches endpoints for a few seconds, so the assertion polls
 until the first failure rather than expecting it immediately.
@@ -77,7 +65,6 @@ IPv4, which the Compose-managed Consul container can reach. Registering
 
 ```properties
 spring.kitex.addr=:8891
-spring.kitex.driver=api
 spring.kitex.name=echo-service
 spring.kitex.compatible-unary-middleware=true
 ```

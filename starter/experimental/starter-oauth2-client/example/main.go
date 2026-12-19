@@ -33,11 +33,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"go-spring.org/log"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-http-client"
 	StarterOAuth2Client "go-spring.org/starter-oauth2-client"
 	"go-spring.org/stdlib/httpclt"
+
 	// Blank-importing the HTTP client starter installs the DoRequest hook that
 	// routes calls by Target and attaches the cited registration's token.
 	"golang.org/x/oauth2"
@@ -167,17 +168,17 @@ var flakyHits int32
 
 func main() {
 	if err := startAuthServer(); err != nil {
-		fail("start auth server: %v", err)
+		smoke.Fail("start auth server: %v", err)
 	}
 	if err := startResourceServer(); err != nil {
-		fail("start resource server: %v", err)
+		smoke.Fail("start resource server: %v", err)
 	}
 
 	// Register the service as a root object so the container instantiates it
 	// even though nothing else depends on it.
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest(svrBean.Interface().(*Service))
 	}, "Follow the README commands in another terminal.")
@@ -189,24 +190,24 @@ func runTest(s *Service) {
 	// Feature 1: confidential client_credentials via HTTPClient().
 	resp, err := s.Downstream.HTTPClient().Get("http://127.0.0.1:9402/api/hello")
 	if err != nil {
-		fail("request failed: %v", err)
+		smoke.Fail("request failed: %v", err)
 	}
 	body, _ := io.ReadAll(resp.Body)
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK || string(body) != "hello from protected resource" {
-		fail("unexpected hello response: status=%d body=%q", resp.StatusCode, string(body))
+		smoke.Fail("unexpected hello response: status=%d body=%q", resp.StatusCode, string(body))
 	}
 
 	// Feature 2: oauth2.TokenSource seam and cached observation handles.
 	tok, err := s.Tokens.Token()
 	if err != nil || tok.AccessToken != issuedToken {
-		fail("token source failed: tok=%v err=%v", tok, err)
+		smoke.Fail("token source failed: tok=%v err=%v", tok, err)
 	}
 	if !s.Downstream.TokenSource().Valid() {
-		fail("expected cached token to be valid")
+		smoke.Fail("expected cached token to be valid")
 	}
 	if peek := s.Downstream.TokenSource().Peek(); peek == nil || peek.AccessToken != issuedToken {
-		fail("unexpected peeked token: %+v", peek)
+		smoke.Fail("unexpected peeked token: %+v", peek)
 	}
 
 	// Feature 2b: a starter-http-client route cites the registration by name and
@@ -215,64 +216,64 @@ func runTest(s *Service) {
 		Target: "127.0.0.1:9402", Schema: "http", Method: http.MethodGet, RawPath: "/api/json",
 	})
 	if err != nil || viaRoute["greeting"] != "hello from a declarative route" {
-		fail("declarative route with oauth2: out=%v err=%v", viaRoute, err)
+		smoke.Fail("declarative route with oauth2: out=%v err=%v", viaRoute, err)
 	}
 
 	// Feature 3: composable Transport(next) wraps any custom transport.
 	custom := &http.Client{Transport: s.Downstream.Transport(http.DefaultTransport)}
 	cResp, err := custom.Get("http://127.0.0.1:9402/api/hello")
 	if err != nil {
-		fail("composable transport failed: %v", err)
+		smoke.Fail("composable transport failed: %v", err)
 	}
 	_, _ = io.Copy(io.Discard, cResp.Body)
 	_ = cResp.Body.Close()
 	if cResp.StatusCode != http.StatusOK {
-		fail("composable transport status: %d", cResp.StatusCode)
+		smoke.Fail("composable transport status: %d", cResp.StatusCode)
 	}
 
 	// Feature 4: public client authorization_code with PKCE + refresh_token.
 	if !s.Login.Public() || s.Login.HTTPClient() != nil {
-		fail("expected login to be a public client with no HTTPClient")
+		smoke.Fail("expected login to be a public client with no HTTPClient")
 	}
 	auth, err := s.Login.BeginAuthorization()
 	if err != nil {
-		fail("begin authorization: %v", err)
+		smoke.Fail("begin authorization: %v", err)
 	}
 	if !strings.HasPrefix(auth.URL, "http://127.0.0.1:9401/oauth/authorize") || !strings.Contains(auth.URL, "code_challenge_method=S256") {
-		fail("unexpected authorization URL: %s", auth.URL)
+		smoke.Fail("unexpected authorization URL: %s", auth.URL)
 	}
 	noFollow := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	redir, err := noFollow.Get(auth.URL)
 	if err != nil {
-		fail("authorize redirect: %v", err)
+		smoke.Fail("authorize redirect: %v", err)
 	}
 	_ = redir.Body.Close()
 	cb, _ := url.Parse(redir.Header.Get("Location"))
 	if !auth.MatchesState(cb.Query().Get("state")) {
-		fail("callback state mismatch")
+		smoke.Fail("callback state mismatch")
 	}
 	userTok, err := s.Login.Exchange(ctx, auth, cb.Query().Get("code"))
 	if err != nil || userTok.AccessToken != "user-access-token" || userTok.RefreshToken != "user-refresh-1" {
-		fail("exchange failed: tok=%+v err=%v", userTok, err)
+		smoke.Fail("exchange failed: tok=%+v err=%v", userTok, err)
 	}
 	refreshed, err := s.Login.Refresh(ctx, userTok.RefreshToken)
 	if err != nil || refreshed.AccessToken != "user-access-token-2" || refreshed.RefreshToken != "user-refresh-2" {
-		fail("refresh failed: tok=%+v err=%v", refreshed, err)
+		smoke.Fail("refresh failed: tok=%+v err=%v", refreshed, err)
 	}
 
 	// Feature 5: resilience. The downstream client calls a flaky endpoint
 	// that returns 503 twice before succeeding; governance retries recover it.
 	flakyResp, err := s.Downstream.HTTPClient().Get("http://127.0.0.1:9402/api/flaky")
 	if err != nil {
-		fail("flaky request failed: %v", err)
+		smoke.Fail("flaky request failed: %v", err)
 	}
 	flakyBody, _ := io.ReadAll(flakyResp.Body)
 	_ = flakyResp.Body.Close()
 	if flakyResp.StatusCode != http.StatusOK || string(flakyBody) != "recovered after retries" {
-		fail("resilience retry did not recover: status=%d body=%q", flakyResp.StatusCode, string(flakyBody))
+		smoke.Fail("resilience retry did not recover: status=%d body=%q", flakyResp.StatusCode, string(flakyBody))
 	}
 	if got := atomic.LoadInt32(&flakyHits); got != 3 {
-		fail("expected 3 attempts (2 failures + 1 success), got %d", got)
+		smoke.Fail("expected 3 attempts (2 failures + 1 success), got %d", got)
 	}
 
 	fmt.Println("Response from protected resource:", string(body))
@@ -281,11 +282,6 @@ func runTest(s *Service) {
 	fmt.Println("Authorization Code + PKCE + Refresh:", refreshed.AccessToken)
 	fmt.Printf("Resilience: recovered after %d attempts: %s\n", atomic.LoadInt32(&flakyHits), string(flakyBody))
 	verifyObservability()
-}
-
-func fail(format string, args ...any) {
-	log.Record(context.Background(), log.ErrorLevel, log.TagAppDef, 2, log.Msgf(format, args...))
-	os.Exit(1)
 }
 
 // ----------------------------------------------------------------------------

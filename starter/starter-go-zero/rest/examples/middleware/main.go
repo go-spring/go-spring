@@ -20,7 +20,7 @@
 //     rest) are switched by the native RestConf in conf/api.yaml, so they are
 //     configuration, not code.
 //   - the application's own middleware is installed on the live server with
-//     s.Use inside the Driver.
+//     s.Use inside the Server bean.
 //
 // A panic in the handler is recovered by go-zero's built-in recovery; the
 // process stays up and the next call succeeds. The app self-asserts this and
@@ -30,7 +30,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -38,8 +37,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/zeromicro/go-zero/rest"
 	"github.com/zeromicro/go-zero/rest/httpx"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
@@ -51,7 +53,28 @@ const addr = "127.0.0.1:8888"
 var calls atomic.Int64
 
 func init() {
-	gs.Provide(func() StarterGoZeroREST.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterGoZeroREST.Server { return apiServer{} }).Name("go-zero-rest")
+}
+
+// apiServer mounts this example's routes and middleware on a server built by
+// NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Config, _ *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
+	instance, err := StarterGoZeroREST.NewInstance(config, nil)
+	if err != nil {
+		return nil, err
+	}
+	s := instance.REST
+	// Use appends to go-zero's own chain. The built-in recovery wraps
+	// the application's middleware, so a panic below is recovered
+	// natively.
+	s.Use(counting)
+	s.Use(requestID)
+
+	s.AddRoute(rest.Route{Method: http.MethodGet, Path: "/greet", Handler: greet})
+	s.AddRoute(rest.Route{Method: http.MethodGet, Path: "/panic", Handler: boom})
+	return instance, nil
 }
 
 // counting is the application's middleware: it counts and passes through.
@@ -86,8 +109,8 @@ func boom(http.ResponseWriter, *http.Request) {
 }
 
 func main() {
-	gs.RunSmoke(func() {
-		waitForServer()
+	smoke.Main(func() {
+		smoke.WaitReady("http://"+addr+"/greet", 8*time.Second)
 		runTest()
 		fmt.Println("SMOKE OK")
 	}, "curl -i http://127.0.0.1:8888/greet?name=world")
@@ -95,74 +118,27 @@ func main() {
 
 func runTest() {
 	// The application's middleware ran and its header reached the client.
-	resp := do("GET", "/greet?name=world")
-	if resp.status != http.StatusOK {
-		fail("greet: got status %d want 200 (%s)", resp.status, resp.body)
-	}
-	if got := resp.header.Get("x-request-id"); got != "generated" {
-		fail("greet: x-request-id = %q, want generated", got)
-	}
-	fmt.Println("application middleware ran:", resp.body)
+	resp := do(http.MethodGet, "/greet?name=world").
+		AssertStatus(http.StatusOK).
+		AssertHeader("x-request-id", "generated")
+	fmt.Println("application middleware ran:", resp.Body)
 
 	// A panic in the handler is recovered by go-zero's built-in recovery.
-	resp = do("GET", "/panic")
-	if resp.status != http.StatusInternalServerError {
-		fail("panic: got status %d want 500 (%s)", resp.status, resp.body)
-	}
+	do(http.MethodGet, "/panic").AssertStatus(http.StatusInternalServerError)
 	fmt.Println("panic recovered by the native recovery middleware")
 
 	// The process is still serving: recovery did not take the server down.
-	resp = do("GET", "/greet?name=after")
-	if resp.status != http.StatusOK {
-		fail("after panic: got status %d want 200 (%s)", resp.status, resp.body)
-	}
+	do(http.MethodGet, "/greet?name=after").AssertStatus(http.StatusOK)
 	if got := calls.Load(); got < 3 {
-		fail("application middleware calls = %d, want at least 3", got)
+		smoke.Fail("application middleware calls = %d, want at least 3", got)
 	}
 	fmt.Println("server still serving after the panic; middleware calls:", calls.Load())
 }
 
-type response struct {
-	status int
-	header http.Header
-	body   string
-}
-
-func do(method, path string) response {
-	req, err := http.NewRequestWithContext(context.Background(), method, "http://"+addr+path, nil)
-	if err != nil {
-		fail("build request %s %s: %v", method, path, err)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		fail("request %s %s: %v", method, path, err)
-	}
-	body, _ := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	return response{status: resp.StatusCode, header: resp.Header, body: string(body)}
-}
-
-// waitForServer polls /greet until the listener is up.
-func waitForServer() {
-	deadline := time.Now().Add(8 * time.Second)
-	for {
-		resp, err := http.Get("http://" + addr + "/greet")
-		if err == nil {
-			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return
-			}
-		}
-		if time.Now().After(deadline) {
-			fail("server did not become ready: %v", err)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
+// do sends a body-less request to the route at path.
+func do(method, path string) smoke.Resp {
+	req, _ := http.NewRequestWithContext(context.Background(), method, "http://"+addr+path, nil)
+	return smoke.Do(req)
 }
 
 // init sets the working directory to this source file's directory, so relative

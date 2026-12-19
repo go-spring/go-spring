@@ -26,14 +26,6 @@ import (
 // the server does not start without it. Network empty means kratos' default
 // (tcp); Timeout is the transport's per-request timeout.
 type Config struct {
-	// Driver names the [Driver] bean that assembles this instance, selected by
-	// bean name. An entry that does not set it inherits the family-level key
-	// `spring.kratos-http.default-driver` (set once for every entry); an empty value
-	// means the single Driver bean in the container — fine while the bundled
-	// [DefaultDriver] is the only one, an error once the application contributes
-	// its own. Naming a bean that does not exist fails construction.
-	Driver string `value:"${driver:=${spring.kratos-http.default-driver:=}}"`
-
 	Addr    string        `value:"${addr}" expr:"$ != ''"`
 	Name    string        `value:"${name:=kratos-http}"`
 	Network string        `value:"${network:=}"`
@@ -41,7 +33,7 @@ type Config struct {
 }
 
 // ServerOptions maps the bound Config onto khttp.ServerOption values for the
-// transport server NewServer builds.
+// transport server [NewInstance] builds.
 func (c Config) ServerOptions() []khttp.ServerOption {
 	opts := []khttp.ServerOption{khttp.Address(c.Addr)}
 	if c.Network != "" {

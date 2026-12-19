@@ -1,5 +1,5 @@
 // Command example is the go-zero/rest WebSocket example: one configured
-// server, mounted through the application's Driver, carrying a WebSocket route
+// server, mounted through the application's Server bean, carrying a WebSocket route
 // on the native rest.Server. WebSocket is the one non-request/response shape
 // go-zero serves on top of rest.Server, and go-zero's .api DSL cannot describe
 // it, so the route is hand-written: the handler upgrades the connection and
@@ -20,7 +20,9 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/zeromicro/go-zero/core/logx"
 	"github.com/zeromicro/go-zero/rest"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
@@ -28,12 +30,28 @@ const addr = "127.0.0.1:8888"
 
 func init() {
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hello"} })
-	// The Driver is a bean whose constructor takes the handler bean, so the
-	// WebSocket route answers through the injected Greeter.
-	gs.Provide(func(g *Greeter) StarterGoZeroREST.Driver { return &apiDriver{g: g} }).Name("api")
+	// The Server bean's constructor takes the handler bean, so the WebSocket
+	// route answers through the injected Greeter.
+	gs.Provide(func(g *Greeter) StarterGoZeroREST.Server { return &apiServer{g: g} }).Name("go-zero-rest")
 }
 
-// Greeter is the bean the Driver injects.
+// apiServer mounts the WebSocket route on a server built by NewInstance.
+type apiServer struct {
+	g *Greeter
+}
+
+func (d *apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Config, _ *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
+	instance, err := StarterGoZeroREST.NewInstance(config, nil)
+	if err != nil {
+		return nil, err
+	}
+	instance.REST.AddRoutes([]rest.Route{
+		{Method: http.MethodGet, Path: "/greet", Handler: d.greetWS},
+	})
+	return instance, nil
+}
+
+// Greeter is the bean the Server bean injects.
 type Greeter struct {
 	prefix string
 }
@@ -47,22 +65,6 @@ type greetReq struct {
 
 type greetResp struct {
 	Greeting string `json:"greeting"`
-}
-
-// apiDriver mounts the WebSocket route on the server the starter builds.
-type apiDriver struct {
-	g *Greeter
-}
-
-func (d *apiDriver) CreateServer(ctx context.Context, name string, c StarterGoZeroREST.Config) (*StarterGoZeroREST.Server, error) {
-	srv, err := StarterGoZeroREST.NewServer(c, nil)
-	if err != nil {
-		return nil, err
-	}
-	srv.REST().AddRoutes([]rest.Route{
-		{Method: http.MethodGet, Path: "/greet", Handler: d.greetWS},
-	})
-	return srv, nil
 }
 
 // upgrader turns an inbound HTTP request into a WebSocket connection. The
@@ -81,7 +83,7 @@ var upgrader = websocket.Upgrader{
 // REST one; httpx.Parse / httpx.OkJsonCtx play no part once upgraded. The
 // upgrade needs the response writer to support http.Hijacker, which go-zero's
 // rest.Server wrapper does.
-func (d *apiDriver) greetWS(w http.ResponseWriter, r *http.Request) {
+func (d *apiServer) greetWS(w http.ResponseWriter, r *http.Request) {
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		// Upgrade already wrote the HTTP error response; just log.
@@ -116,7 +118,7 @@ func (d *apiDriver) greetWS(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 		fmt.Println("SMOKE OK")
 	}, "Use a WebSocket client against ws://127.0.0.1:8888/greet; see the README.")
@@ -133,26 +135,26 @@ func runTest() {
 	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 	_, bad, _ := conn.ReadMessage()
 	if string(bad) != `{"error":"bad json"}` {
-		fail("bad frame: got %q", bad)
+		smoke.Fail("bad frame: got %q", bad)
 	}
 	fmt.Println("bad frame answered:", string(bad))
 
 	for _, name := range []string{"go-zero", "WebSocket"} {
 		req, _ := json.Marshal(greetReq{Name: name})
 		if err := conn.WriteMessage(websocket.TextMessage, req); err != nil {
-			fail("write frame: %v", err)
+			smoke.Fail("write frame: %v", err)
 		}
 		_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 		_, data, err := conn.ReadMessage()
 		if err != nil {
-			fail("read frame: %v", err)
+			smoke.Fail("read frame: %v", err)
 		}
 		var out greetResp
 		if err := json.Unmarshal(data, &out); err != nil {
-			fail("decode frame %q: %v", data, err)
+			smoke.Fail("decode frame %q: %v", data, err)
 		}
 		if want := (&Greeter{prefix: "Hello"}).greet(name); out.Greeting != want {
-			fail("greeting: got %q want %q", out.Greeting, want)
+			smoke.Fail("greeting: got %q want %q", out.Greeting, want)
 		}
 		fmt.Println("frame answered:", string(data))
 	}
@@ -174,15 +176,10 @@ func dial() *websocket.Conn {
 			return conn
 		}
 		if time.Now().After(deadline) {
-			fail("dial ws://%s/greet: %v", addr, err)
+			smoke.Fail("dial ws://%s/greet: %v", addr, err)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory

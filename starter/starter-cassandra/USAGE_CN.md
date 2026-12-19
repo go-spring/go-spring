@@ -134,7 +134,7 @@ import starter-cassandra
               → 每个 <name> 条目一份 Config
               ├─ Provide(newClient, IndexArg(1, ValueArg(c)),
               │            IndexArg(2, TagArg(c.Driver)),
-              │            IndexArg(3, *governance.Runtime)).Name(<name>)
+              │            IndexArg(3, *outbound.Runtime)).Name(<name>)
               │       .Destroy((*Client).Close)
               └─ Provide 名为 "cassandra:<name>" 的 health.Indicator，
                   按名注入上面的 client（TagArg）[starter.go:59-62]
@@ -148,7 +148,7 @@ gs.Run()
   │     driver.CreateClient(ctx, name, c, center) 返回 *Client
   │     （session + 身份 + 治理）：NewClient 设 exec = center.ExecutorFor("cassandra", service)，
   │     即 center.FaultClient().WrapClientExecutor(center.ResilienceClient().ExecutorFor("cassandra", service))，
-  │     center 为注入的 *governance.Runtime —— 构造期 exec 链即就绪
+  │     center 为注入的 *outbound.Runtime —— 构造期 exec 链即就绪
   ├─ 仅 ping=true：fail-fast 探活——newClient 调 HealthCheck [starter.go:100]，一条 system.local 查询直达裸 session
   ├─ readiness：indicator 委托 HealthCheck 查询 system.local [health.go:34]
   └─ SIGTERM → Close [client.go]：exec.Close → session.Close
@@ -229,7 +229,7 @@ resilience 执行器（限流/熔断/重试核心）→ gocql。fault 注入器
 
 ### 2.4 Driver 构造缝
 
-`Driver.CreateClient(ctx, name string, Config, center *governance.Runtime) (*Client, error)` 拥有完整 session
+`Driver.CreateClient(ctx, name string, Config, center *outbound.Runtime) (*Client, error)` 拥有完整 session
 装配 —— hosts、PasswordAuthenticator、一致性级别、超时、CQL 版本、TLS [driver.go:63-95] ——
 并在构建期应用 center 的治理，返回已完整的 `*Client` wrapper（身份与治理均经 `NewClient` 固定
 [driver.go:95]）；只有启动探活留在 starter 生命周期里（`newClient`）。session 装配是
@@ -239,7 +239,7 @@ resilience 执行器（限流/熔断/重试核心）→ gocql。fault 注入器
 文件绑定的配置）；须给它起名（`.Name("scylla")`），再用配置说明哪些条目经它构建，有
 两个位置：`spring.cassandra.default-driver=scylla` 作用于所有自身 `driver` 留空的条目——
 "我们的 Cassandra client 全走我们的 driver"一行写完，通常放在公司基线配置里——而
-`spring.cassandra.<name>.driver` 只覆盖单个条目（`driver=cassandra.driver` 退回内置实现）。
+`spring.cassandra.<name>.driver` 只覆盖单个条目（`driver=DefaultDriver` 退回内置实现）。
 两处都留空时取容器中唯一的 `Driver` bean，因此应用的 bean 与内置 bean 并存后留空即歧义
 报错——容器不会替用户挑一个。继承就是 `driver` tag 自己的默认值
 （`${driver:=${spring.cassandra.default-driver:=}}`），由绑定器解析，starter 里没有任何代码做这件事；

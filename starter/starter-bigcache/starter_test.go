@@ -30,9 +30,9 @@ import (
 // as usual so the test can also use the resulting cache.
 type recordingDriver struct{ calls int }
 
-func (d *recordingDriver) CreateClient(ctx context.Context, name string, c Config) (*Cache, error) {
+func (d *recordingDriver) CreateClient(ctx context.Context, name string, config Config) (*Cache, error) {
 	d.calls++
-	return DefaultDriver{}.CreateClient(ctx, name, c)
+	return DefaultDriver{}.CreateClient(ctx, name, config)
 }
 
 // TestInstanceWiring pins what one configured instance becomes: the starter's

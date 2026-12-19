@@ -2,15 +2,6 @@ module go-spring.org/starter-rabbitmq
 
 go 1.27
 
-require (
-	github.com/rabbitmq/amqp091-go v1.10.0
-	go-spring.org/log v0.1.4
-	go-spring.org/spring v1.3.4
-	go-spring.org/stdlib v0.1.7
-	go.opentelemetry.io/otel v1.45.0
-	go.opentelemetry.io/otel/trace v1.45.0
-)
-
 // Local, not-yet-published observe kit. Removed once the module is tagged.
 
 // Local, not-yet-published observe-resilience kit. Removed once tagged.
@@ -40,6 +31,14 @@ require (
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 )
 
-require go-spring.org/cloud v0.0.0
+require (
+	github.com/rabbitmq/amqp091-go v1.10.0
+	go-spring.org/cloud v0.0.0
+	go-spring.org/log v0.1.4
+	go-spring.org/spring v1.3.4
+	go-spring.org/stdlib v0.1.7
+	go.opentelemetry.io/otel v1.45.0
+	go.opentelemetry.io/otel/trace v1.45.0
+)
 
 replace go-spring.org/cloud => ../../cloud

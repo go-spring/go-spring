@@ -23,14 +23,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterTRPC "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/example-tracing/idl"
 	"go.opentelemetry.io/otel"
@@ -40,7 +40,19 @@ import (
 )
 
 func init() {
-	gs.Provide(func() StarterTRPC.Driver { return apiDriver{} }).Name("api")
+	gs.Provide(func() StarterTRPC.Server { return apiServer{} }).Name("trpc")
+}
+
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
+	s, err := StarterTRPC.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	greetpb.RegisterGreeterService(s, &GreeterServiceImpl{})
+	return s, nil
 }
 
 // GreeterServiceImpl implements the Greeter service defined in greet.proto.
@@ -61,7 +73,7 @@ func (s *GreeterServiceImpl) SayHi(ctx context.Context, req *greetpb.SayHiReques
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -83,12 +95,12 @@ func runTest() {
 		if _, err := proxy.SayHi(ctx, &greetpb.SayHiRequest{Name: "Go-Spring"}); err == nil {
 			break
 		} else if time.Since(start) > 5*time.Second {
-			fail("call SayHi: %v", err)
+			smoke.Fail("call SayHi: %v", err)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
 	if _, err := proxy.SayHi(ctx, &greetpb.SayHiRequest{Name: "fail"}); errs.Code(err) != 12001 {
-		fail("call SayHi(fail): got %v, want code 12001", err)
+		smoke.Fail("call SayHi(fail): got %v, want code 12001", err)
 	}
 
 	// Jaeger: the trace of a call holds a client span, a server span and the
@@ -98,7 +110,7 @@ func runTest() {
 		if ok, why := checkTraces(traces); ok {
 			break
 		} else if time.Since(start) > 20*time.Second {
-			fail("jaeger: %s: %s", jaegerAddr, why)
+			smoke.Fail("jaeger: %s: %s", jaegerAddr, why)
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
@@ -149,23 +161,9 @@ func checkTraces(body string) (bool, string) {
 	return false, "no trace holds a client span, a server span, the handler span and an error"
 }
 
-// getBody does GET on url and returns the response body.
+// getBody fetches url, a backend's own endpoint, and returns its body.
 func getBody(url string) string {
-	resp, err := http.Get(url) //nolint:gosec // the example dials its own backends
-	if err != nil {
-		fail("GET %s: %v", url, err)
-	}
-	body, err := io.ReadAll(resp.Body)
-	_ = resp.Body.Close()
-	if err != nil {
-		fail("GET %s: %v", url, err)
-	}
-	return string(body)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
+	return smoke.Get(url).Body
 }
 
 // init sets the working directory of the application to the directory

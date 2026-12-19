@@ -21,37 +21,63 @@ import (
 	"sync"
 
 	"github.com/gogf/gf/contrib/rpc/grpcx/v2"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
 	"google.golang.org/grpc"
 )
 
-// Server adapts a goframe gRPC server to the Go-Spring server lifecycle. A [Driver] builds it and returns
-// it ready to serve; the standard assembly is [DefaultDriver.CreateServer].
-type Server struct {
-	svr      *grpcx.GrpcServer
+// serverTag tags this starter's server logs.
+var serverTag = log.RegisterAppTag("goframe_grpc", "server")
+
+// Server is the bean that assembles a goframe gRPC [Instance]. Every entry
+// spring.goframe-grpc.<name> requires exactly one Server bean, named <name>;
+// [NewInstance] is the standard assembly an application's Server bean builds
+// on.
+//
+// The name a Server receives is OPAQUE: it identifies the entry and is
+// good for logs and labels only. A server with different services is another
+// Server bean, named after its own entry.
+type Server interface {
+	Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error)
+}
+
+// Instance is what a goframe gRPC server serves with: the native registrar
+// the application registers its services on, the address it listens on and
+// the grpcx server the lifecycle runs.
+type Instance struct {
+	GRPC grpc.ServiceRegistrar
+	Addr string
+	svr  *grpcx.GrpcServer
+}
+
+// NewInstance builds the standard [Instance]: a *grpcx.GrpcServer from
+// config, with any opts appended after the ones [Config.GrpcServerConfig]
+// derives, and no service registered. A Server bean calls it, registers its
+// services on [Instance.GRPC] and adds what else the application owns.
+func NewInstance(config Config, opts ...grpc.ServerOption) (*Instance, error) {
+	cfg := config.GrpcServerConfig()
+	cfg.Options = append(cfg.Options, opts...)
+	svr := grpcx.Server.New(cfg)
+	return &Instance{GRPC: svr.Server, Addr: config.Addr, svr: svr}, nil
+}
+
+// ServerStarter adapts a goframe gRPC [Instance] to the Go-Spring server
+// lifecycle.
+type ServerStarter struct {
+	name     string
+	instance *Instance
 	done     chan struct{}
 	stopOnce sync.Once
 }
 
-// NewServer builds the *grpcx.GrpcServer from c, with any opts appended after
-// the ones [Config.GrpcServerConfig] derives, and returns it wrapped for the
-// Go-Spring lifecycle, no service registered — the building block of [Driver],
-// and what [DefaultDriver.CreateServer] returns. A driver registers its
-// services on [Server.GRPC]; one that needs grpc.ServerOptions calls this with
-// them. The name is the entry's, for logs.
-func NewServer(name string, c Config, opts ...grpc.ServerOption) (*Server, error) {
-	cfg := c.GrpcServerConfig()
-	cfg.Options = append(cfg.Options, opts...)
-	log.Debug(context.Background(), log.TagAppDef, "create goframe gRPC server success", func() []log.Field {
-		return []log.Field{log.String("name", name), log.String("addr", c.Addr)}
-	})
-	return &Server{svr: grpcx.Server.New(cfg), done: make(chan struct{})}, nil
+// NewServerStarter wraps a goframe gRPC [Instance] for the Go-Spring
+// lifecycle.
+func NewServerStarter(name string, instance *Instance) *ServerStarter {
+	return &ServerStarter{name: name, instance: instance, done: make(chan struct{})}
 }
 
-// GRPC returns the native registrar, for registering services inside a
-// [Driver].
-func (s *Server) GRPC() grpc.ServiceRegistrar { return s.svr.Server }
+var _ gs.Server = (*ServerStarter)(nil)
 
 // Run starts serving once Go-Spring signals readiness. grpcx.Server.Start is
 // non-blocking (it binds the listener and spawns Serve in a goroutine), so Run
@@ -61,10 +87,11 @@ func (s *Server) GRPC() grpc.ServiceRegistrar { return s.svr.Server }
 // gproc shutdown handler. That handler coexists with Go-Spring's: both paths
 // call Stop, and grpc.Server.GracefulStop is safe to call more than once, so
 // Go-Spring still decides when shutdown begins.
-func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
+func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
-	log.Info(ctx, log.TagAppDef, "goframe grpc server starting")
-	s.svr.Start()
+	log.Info(ctx, serverTag, "goframe grpc server starting",
+		log.String("name", s.name), log.String("addr", s.instance.Addr))
+	s.instance.svr.Start()
 	<-s.done
 	return nil
 }
@@ -72,10 +99,11 @@ func (s *Server) Run(ctx context.Context, sig gs.ReadySignal) error {
 // Stop gracefully stops the underlying grpcx server (grpc.Server.GracefulStop)
 // and unblocks Run. grpcx Stop takes no context, so ctx only tags the
 // shutdown log.
-func (s *Server) Stop(ctx context.Context) error {
+func (s *ServerStarter) Stop(ctx context.Context) error {
 	s.stopOnce.Do(func() {
-		log.Info(ctx, log.TagAppDef, "goframe grpc server shutting down")
-		s.svr.Stop()
+		log.Info(ctx, serverTag, "goframe grpc server shutting down",
+			log.String("name", s.name), log.String("addr", s.instance.Addr))
+		s.instance.svr.Stop()
 		close(s.done)
 	})
 	return nil

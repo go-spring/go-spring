@@ -21,9 +21,7 @@
 package main
 
 import (
-	"context"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"os"
@@ -31,8 +29,7 @@ import (
 	"runtime"
 	"time"
 
-	"go-spring.org/log"
-	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-gateway"
 	_ "go-spring.org/starter-otel"
@@ -48,8 +45,8 @@ const (
 func main() {
 	startBackend()
 
-	gs.RunSmoke(func() {
-		time.Sleep(500 * time.Millisecond)
+	smoke.Main(func() {
+		smoke.WaitReady(gatewayBase, 5*time.Second)
 		runTest()
 	}, "curl -i http://127.0.0.1:9440/api/echo")
 }
@@ -63,7 +60,7 @@ func startBackend() {
 	})
 	ln, err := net.Listen("tcp", backendAddr)
 	if err != nil {
-		fail("backend listen: %v", err)
+		smoke.Fail("backend listen: %v", err)
 	}
 	go func() { _ = http.Serve(ln, mux) }()
 }
@@ -76,60 +73,34 @@ func runTest() {
 
 func gatewayRoutes() {
 	// Route under /api/** strips /api and injects X-From before forwarding.
-	status, body := do("GET", "/api/echo")
-	if status != http.StatusOK || body != "path=/echo from=gw" {
-		fail("api route: status=%d body=%q", status, body)
+	resp := do(http.MethodGet, "/api/echo")
+	if resp.Status != http.StatusOK || resp.Body != "path=/echo from=gw" {
+		smoke.Fail("api route: status=%d body=%q", resp.Status, resp.Body)
 	}
 
 	// Unmatched path gets a clean 404 from the gateway itself.
-	status, _ = do("GET", "/nope")
-	if status != http.StatusNotFound {
-		fail("unmatched route: expected 404, got %d", status)
+	if resp = do(http.MethodGet, "/nope"); resp.Status != http.StatusNotFound {
+		smoke.Fail("unmatched route: expected 404, got %d", resp.Status)
 	}
 	fmt.Println("gateway: /api/** routed (prefix stripped, X-From injected) and /nope 404 OK")
 }
 
 func health() {
-	mustStatus(actuatorBase+"/readyz", http.StatusOK)
-	mustStatus(actuatorBase+"/health", http.StatusOK)
+	smoke.Get(actuatorBase + "/readyz").AssertStatus(http.StatusOK)
+	smoke.Get(actuatorBase + "/health").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP on :9370")
 }
 
 func observability() {
 	if err := otelsmoke.Verify(actuatorBase+"/metrics", "go_goroutine_count", "gateway-example"); err != nil {
-		fail("%v", err)
+		smoke.Fail("%v", err)
 	}
 }
 
-func do(method, path string) (int, string) {
-	req, err := http.NewRequest(method, gatewayBase+path, nil)
-	if err != nil {
-		fail("build request: %v", err)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		fail("do %s %s: %v", method, path, err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	b, _ := io.ReadAll(resp.Body)
-	return resp.StatusCode, string(b)
-}
-
-func mustStatus(url string, want int) {
-	resp, err := http.Get(url)
-	if err != nil {
-		fail("request %s: %v", url, err)
-	}
-	_, _ = io.Copy(io.Discard, resp.Body)
-	_ = resp.Body.Close()
-	if resp.StatusCode != want {
-		fail("unexpected status for %s: got %d want %d", url, resp.StatusCode, want)
-	}
-}
-
-func fail(format string, args ...any) {
-	log.Record(context.Background(), log.ErrorLevel, log.TagAppDef, 2, log.Msgf(format, args...))
-	os.Exit(1)
+// do sends a body-less request to the gateway and returns its answer.
+func do(method, path string) smoke.Resp {
+	req, _ := http.NewRequest(method, gatewayBase+path, nil)
+	return smoke.Do(req)
 }
 
 func init() {

@@ -9,17 +9,23 @@
 `conf/app.properties` 配置公共进程级 `ServiceConf` 以及两个协议 starter 的监听地址与原生配置文件：
 
 ```properties
-spring.http.server.enabled=false
-
 spring.go-zero.config-file=conf/service.yaml
 
 spring.go-zero-rest.addr=127.0.0.1:8888
-spring.go-zero-rest.driver=rest
 spring.go-zero-rest.config-file=conf/api.yaml
 
 spring.go-zero-zrpc.addr=127.0.0.1:8081
-spring.go-zero-zrpc.driver=zrpc
 spring.go-zero-zrpc.config-file=conf/rpc.yaml
+```
+
+`main.go` 注册两个 `Server` bean，每个 family 一个，各以自己的 family 命名。两个都把
+共享的 `*service.ServiceConf` 作为可选 bean（`gs.TagArg("?")`）注入，再交给 `NewInstance`：
+
+```go
+gs.Provide(func(g *Greeter, shared *service.ServiceConf) StarterGoZeroREST.Server { return &restServer{g: g, shared: shared} },
+	gs.TagArg("?")).Name("go-zero-rest")
+gs.Provide(func(g *Greeter, shared *service.ServiceConf) StarterGoZeroZRPC.Server { return &zrpcServer{g: g, shared: shared} },
+	gs.TagArg("?")).Name("go-zero-zrpc")
 ```
 
 ## 运行冒烟测试

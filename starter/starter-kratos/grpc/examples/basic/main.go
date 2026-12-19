@@ -15,7 +15,7 @@
  */
 
 // Command example is the basic kratos gRPC example: one configured server and
-// one Driver that registers a hand-written unary service. The handler
+// one Server bean that registers a hand-written unary service. The handler
 // bean is injected, so the example shows the bean graph reaching the native
 // server through the starter. The app self-asserts over a real gRPC call and
 // exits non-zero on failure.
@@ -29,7 +29,9 @@ import (
 	"runtime"
 	"time"
 
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -41,15 +43,26 @@ import (
 const addr = "127.0.0.1:18101"
 
 func init() {
+	// One bean, one instance: the bean carries the entry's name (spring.kratos-grpc.api).
 	gs.Provide(func() *Greeter { return &Greeter{prefix: "Hello"} })
-
-	// The Driver is required: without it the configured entry fails at
-	// dependency resolution. It receives the live starter Server and registers
-	// on the native kratos gRPC server through s.GRPC().
-	gs.Provide(func(g *Greeter) StarterKratosGRPC.Driver { return &apiDriver{g: g} }).Name("api")
+	gs.Provide(func(g *Greeter) StarterKratosGRPC.Server { return &apiServer{g} }).Name("api")
 }
 
-// Greeter is the bean the Driver injects.
+// apiServer registers this example's services on a server built by NewInstance.
+type apiServer struct {
+	g *Greeter
+}
+
+func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosGRPC.Config, _ *inbound.Runtime) (*StarterKratosGRPC.Instance, error) {
+	s, err := StarterKratosGRPC.NewInstance(config)
+	if err != nil {
+		return nil, err
+	}
+	s.GRPC.RegisterService(&greeterServiceDesc, &greetingService{greeter: d.g})
+	return s, nil
+}
+
+// Greeter is the bean the Server injects.
 type Greeter struct{ prefix string }
 
 func (g *Greeter) greet(name string) string { return g.prefix + ", " + name }
@@ -97,7 +110,7 @@ var greeterServiceDesc = grpc.ServiceDesc{
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "grpcurl -plaintext -d '{\"value\":\"world\"}' 127.0.0.1:18101 basic.Greeter/Greet")
 }
@@ -105,7 +118,7 @@ func main() {
 func runTest() {
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		fail("dial %s: %v", addr, err)
+		smoke.Fail("dial %s: %v", addr, err)
 	}
 	defer conn.Close()
 
@@ -120,10 +133,10 @@ func runTest() {
 		time.Sleep(50 * time.Millisecond)
 	}
 	if err != nil {
-		fail("call %s: %v", method, err)
+		smoke.Fail("call %s: %v", method, err)
 	}
 	if got, want := resp.GetValue(), "Hello, world"; got != want {
-		fail("greeting: got %q want %q", got, want)
+		smoke.Fail("greeting: got %q want %q", got, want)
 	}
 	fmt.Println("greeting:", resp.GetValue())
 
@@ -132,18 +145,13 @@ func runTest() {
 	defer cancel()
 	err = conn.Invoke(ctx, method, wrapperspb.String(""), new(wrapperspb.StringValue))
 	if status.Code(err) != codes.InvalidArgument {
-		fail("empty name: got %v, want codes.InvalidArgument", err)
+		smoke.Fail("empty name: got %v, want codes.InvalidArgument", err)
 	}
 	fmt.Println("empty name arrived as codes.InvalidArgument")
 
 	// The marker check.sh greps: a green exit alone would also cover a process
 	// that shut down before the assertions ran.
 	fmt.Println("SMOKE OK")
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory to this source file's directory so relative

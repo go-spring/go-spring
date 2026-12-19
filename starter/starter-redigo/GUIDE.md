@@ -216,7 +216,7 @@ TracerProvider/MeterProvider（`spring.observability.*` 管理 exporter、采样
 
 ```go
 type Driver interface {
-    CreateClient(ctx context.Context, name string, c Config, center *governance.Runtime) (*Pool, error)
+    CreateClient(ctx context.Context, name string, config Config, center *outbound.Runtime) (*Pool, error)
 }
 ```
 
@@ -256,9 +256,9 @@ spring.redis.<name>.driver=corp
 ```go
 type MyDriver struct{}
 
-func (MyDriver) CreateClient(ctx context.Context, name string, c StarterRedigo.Config, center *governance.Runtime) (*StarterRedigo.Pool, error) {
+func (MyDriver) CreateClient(ctx context.Context, name string, config StarterRedigo.Config, center *outbound.Runtime) (*StarterRedigo.Pool, error) {
     // 复用标准装配，再按需定制（如 Use）；center 在 NewPool 内部应用。
-    return StarterRedigo.NewPool(ctx, c, center)
+    return StarterRedigo.NewPool(ctx, config, center)
 }
 ```
 

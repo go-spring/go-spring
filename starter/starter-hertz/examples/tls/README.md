@@ -1,7 +1,9 @@
 # starter-hertz Example
 
+[English](README.md) | [中文](README_CN.md)
+
 One server over mutual TLS. TLS is pure configuration — the `tls` block of the server's entry — so
-the `Driver` mounts a plain route and contains no TLS code at all: `cert-file`/`key-file` is
+the `Server` mounts a plain route and contains no TLS code at all: `cert-file`/`key-file` is
 the server pair, and `ca-file` makes the server require and verify client certificates.
 
 The certificates are generated at startup (`certs.go`), so the example commits no private key and
@@ -29,10 +31,7 @@ released.
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
-
 spring.hertz.tls.addr=127.0.0.1:18445
-spring.hertz.tls.driver=api
 spring.hertz.tls.tls.enabled=true
 spring.hertz.tls.tls.cert-file=certs/server.crt
 spring.hertz.tls.tls.key-file=certs/server.key
@@ -72,6 +71,6 @@ Press Ctrl+C to stop the service after verification.
 ```
 
 `check.sh` builds and runs the example through `scripts/smoke/lib.sh`. The example self-asserts
-the three client cases with `gs.RunSmoke` and prints `SMOKE OK` at the end; `check.sh` requires that
+the three client cases with `smoke.Main` and prints `SMOKE OK` at the end; `check.sh` requires that
 marker, then verifies that port 18445 no longer accepts connections after the graceful exit. Exit
 code 0 means pass. No external service is needed.

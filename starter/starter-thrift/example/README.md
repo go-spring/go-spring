@@ -1,18 +1,31 @@
 # starter-thrift Example
 
-One configured instance built by an application `Driver` bean: it calls the bundled
-`DefaultDriver` for the standard assembly, then calls `Server.SetProcessor` with the
-application's own processor — here, the generated `EchoServiceProcessor` wrapped in a
-logging decorator. The entry names the bean through `driver=api`; a server left on the
-bundled default binds no processor and refuses to serve.
+[English](README.md) | [中文](README_CN.md)
+
+One configured instance built by an application `Server` bean: it calls `NewInstance` for the
+standard assembly, then sets `Instance.Processor` to the application's own — here, the
+generated `EchoServiceProcessor` wrapped in a logging decorator. An entry without a `Server`
+bean of its own fails construction, and an instance left with no processor refuses to serve.
 
 ## Features
 
 - **Thrift call**: `Echo` round-trip, request message returned as-is
-- **`Driver`**: the bean builds on `DefaultDriver` and binds the processor on
-  `Server.SetProcessor`; the starter itself binds nothing
+- **`Server`**: the bean builds on `NewInstance` and binds the processor on
+  `Instance.Processor`; the starter itself binds nothing
+- **Bean named after the entry**: `spring.thrift.api` is served by the `Server` bean named
+  `api`
 - **Processor decorator**: the application's own `loggingProcessor` counts one hit per RPC
 - **Wire settings**: compact protocol + framed transport, matched by the client
+
+## Configuration
+
+`conf/app.properties`:
+
+```properties
+spring.thrift.api.addr=:9292
+spring.thrift.api.protocol=compact
+spring.thrift.api.transport=framed
+```
 
 ## Manual Testing
 

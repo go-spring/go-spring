@@ -42,7 +42,10 @@ import (
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
+	"dubbo.apache.org/dubbo-go/v3/server"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
 
@@ -54,7 +57,7 @@ const (
 
 // smokeClient is the starter's *client.Client, captured when the container
 // wires the bean below. The consumer and the provider share the instance, so
-// the registry and config-center blocks apply to both sides. RunSmoke starts
+// the registry and config-center blocks apply to both sides. smoke.Main starts
 // the check before wiring completes, so dialClient waits for the bean;
 // exporting it as a Rooter is what makes an otherwise uninjected bean get
 // built at all.
@@ -66,7 +69,7 @@ func dialClient() *client.Client {
 	start := time.Now()
 	for smokeClient == nil {
 		if time.Since(start) > 30*time.Second {
-			fail("starter client bean was never constructed")
+			smoke.Fail("starter client bean was never constructed")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -74,12 +77,30 @@ func dialClient() *client.Client {
 }
 
 func init() {
-	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Driver { return &apiDriver{asm: asm} }).Name("api")
+	gs.Provide(func(asm *StarterDubbo.Assembly) StarterDubbo.Server { return &apiServer{asm: asm} }).Name("api")
 
 	gs.Provide(func(cli *client.Client) *clientRef {
 		smokeClient = cli
 		return &clientRef{}
 	}).As[gs.Rooter]()
+}
+
+// apiServer registers this example's services on a server built by
+// Assembly.NewServer.
+type apiServer struct {
+	asm *StarterDubbo.Assembly
+}
+
+func (s *apiServer) Build(ctx context.Context, name string, config StarterDubbo.ServerConfig, _ *inbound.Runtime) (*StarterDubbo.Instance, error) {
+	instance, err := s.asm.NewServer(name, config)
+	if err != nil {
+		return nil, err
+	}
+	n := instance.Native
+	if err := n.Register(&EchoProvider{}, nil, server.WithInterface(interfaceName)); err != nil {
+		return nil, err
+	}
+	return instance, nil
 }
 
 // EchoProvider implements the classic-Dubbo interface. There is no code
@@ -102,7 +123,7 @@ func (p *EchoProvider) Blocked(_ context.Context, name string) (string, error) {
 func (p *EchoProvider) Reference() string { return interfaceName }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }
@@ -112,13 +133,13 @@ func main() {
 func runTest() {
 	ctx := context.Background()
 
-	// Wiring constructs the client bean; RunSmoke starts this check just before
+	// Wiring constructs the client bean; smoke.Main starts this check just before
 	// that, so wait for it to appear. The provider serves the classic dubbo
 	// protocol (app.properties), so the reference asks for the same protocol;
 	// the client defaults to triple.
 	conn, err := dialClient().Dial(interfaceName, client.WithProtocolDubbo())
 	if err != nil {
-		fail("dial %s through ZooKeeper: %v", interfaceName, err)
+		smoke.Fail("dial %s through ZooKeeper: %v", interfaceName, err)
 	}
 
 	// The provider registers once the container is ready; retry until it
@@ -131,12 +152,12 @@ func runTest() {
 			break
 		}
 		if time.Since(start) > 30*time.Second {
-			fail("Echo through ZooKeeper discovery: %v", err)
+			smoke.Fail("Echo through ZooKeeper discovery: %v", err)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
 	if want := "Hello, router!"; reply != want {
-		fail("Echo reply: got %q want %q", reply, want)
+		smoke.Fail("Echo reply: got %q want %q", reply, want)
 	}
 	fmt.Println("Echo allowed:", reply)
 
@@ -152,7 +173,7 @@ func runTest() {
 			break
 		}
 		if time.Now().After(deadline) {
-			fail("Blocked still succeeded (%q): the condition router did not filter the provider", reply)
+			smoke.Fail("Blocked still succeeded (%q): the condition router did not filter the provider", reply)
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
@@ -161,11 +182,6 @@ func runTest() {
 	// The marker check.sh greps: a green exit alone would also cover a process
 	// that shut down before the assertions ran.
 	fmt.Println("SMOKE OK")
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory of the application to the directory where

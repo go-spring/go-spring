@@ -25,7 +25,7 @@ if ! grep -q "access method=GET path=/api/panic status=500" "${SMOKE_OUT}"; then
 fi
 echo "== access log =="
 
-# RunSmoke turns the SIGTERM the example sends itself into a graceful shutdown
+# smoke.Main turns the SIGTERM the example sends itself into a graceful shutdown
 # and a zero exit; the process is gone by now, so the listening port may no
 # longer accept connections.
 for port in 8031; do

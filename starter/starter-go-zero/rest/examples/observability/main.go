@@ -29,7 +29,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -37,8 +36,13 @@ import (
 	"strings"
 	"time"
 
+	"context"
+
+	"github.com/zeromicro/go-zero/rest"
 	"github.com/zeromicro/go-zero/rest/httpx"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
@@ -50,11 +54,29 @@ const (
 )
 
 func init() {
-	// The native config file owns the agents; Driver only prepares the
-	// file the tracing agent writes to. The exporter creates the file but not
-	// its directory, and a rerun must not see the previous run's spans.
-	gs.Provide(func() StarterGoZeroREST.Driver { return apiDriver{} }).Name("api")
+	// The native config file owns the agents; the Server bean only prepares
+	// the file the tracing agent writes to. The exporter creates the file but
+	// not its directory, and a rerun must not see the previous run's spans.
+	gs.Provide(func() StarterGoZeroREST.Server { return apiServer{} }).Name("go-zero-rest")
+}
 
+// apiServer prepares the trace file and mounts this example's route on a
+// server built by NewInstance.
+type apiServer struct{}
+
+func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Config, _ *inbound.Runtime) (*StarterGoZeroREST.Instance, error) {
+	if err := os.MkdirAll(filepath.Dir(traceFile), 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.Remove(traceFile); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	instance, err := StarterGoZeroREST.NewInstance(config, nil)
+	if err != nil {
+		return nil, err
+	}
+	instance.REST.AddRoute(rest.Route{Method: http.MethodGet, Path: "/greet", Handler: greet})
+	return instance, nil
 }
 
 func greet(w http.ResponseWriter, r *http.Request) {
@@ -62,8 +84,8 @@ func greet(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	gs.RunSmoke(func() {
-		waitForServer()
+	smoke.Main(func() {
+		smoke.WaitReady("http://"+addr+"/greet", 8*time.Second)
 		runTest()
 		fmt.Println("SMOKE OK")
 	}, "curl 127.0.0.1:9104/metrics")
@@ -71,23 +93,12 @@ func main() {
 
 func runTest() {
 	for i := 0; i < 3; i++ {
-		resp, err := http.Get("http://" + addr + "/greet?name=world")
-		if err != nil {
-			fail("call /greet: %v", err)
-		}
-		body, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			fail("call /greet: got status %d (%s)", resp.StatusCode, body)
-		}
+		smoke.Get("http://" + addr + "/greet?name=world").AssertStatus(http.StatusOK)
 	}
 	fmt.Println("calls: 3 GET /greet succeeded")
 
 	// ---- metrics: the native Prometheus middleware counted the calls ----
-	body, err := getBody("http://" + metricsAddr + metricsPath)
-	if err != nil {
-		fail("scrape metrics: %v", err)
-	}
+	body := smoke.Get("http://" + metricsAddr + metricsPath).AssertStatus(http.StatusOK).Body
 	for _, want := range []string{
 		"http_server_requests_code_total{",
 		`method="GET"`,
@@ -96,7 +107,7 @@ func runTest() {
 		"http_server_requests_duration_ms_bucket{",
 	} {
 		if !strings.Contains(body, want) {
-			fail("metrics: %s does not contain %q", metricsAddr+metricsPath, want)
+			smoke.Fail("metrics: %s does not contain %q", metricsAddr+metricsPath, want)
 		}
 	}
 	fmt.Println("metrics: native Prometheus middleware counted GET /greet 200")
@@ -136,42 +147,10 @@ func checkTrace() {
 			err = fmt.Errorf("no /greet server span yet")
 		}
 		if time.Since(start) > 15*time.Second {
-			fail("tracing: %s: %v", traceFile, err)
+			smoke.Fail("tracing: %s: %v", traceFile, err)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-}
-
-func getBody(url string) (string, error) {
-	resp, err := http.Get(url)
-	if err != nil {
-		return "", err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(resp.Body)
-	return string(body), err
-}
-
-func waitForServer() {
-	deadline := time.Now().Add(8 * time.Second)
-	for {
-		resp, err := http.Get("http://" + addr + "/greet")
-		if err == nil {
-			_ = resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return
-			}
-		}
-		if time.Now().After(deadline) {
-			fail("server did not become ready: %v", err)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
 }
 
 // init sets the working directory to this source file's directory, so relative

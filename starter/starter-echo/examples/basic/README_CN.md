@@ -1,19 +1,18 @@
 # starter-echo Example
 
-一个配置实例，路由与中间件由单个 `Driver` bean 挂载。这个 bean 拿到实例名，在
-`Server.Echo()` 上挂载全部内容；监听、超时与 TLS 由 starter 拥有。条目用 `driver` 指名它：starter 内建的 `DefaultDriver` 与它并存，
-空键会是歧义。
+[English](README.md) | [中文](README_CN.md)
+
+最简单的形态：一个配置实例、一个 `Server` bean、两条路由。starter 拥有监听器；bean 把路由挂在拿到的引擎上。没有别的——没有第二个实例，除一个响应头外没有中间件，没有 TLS。
 
 ## 验证
 
-`check.sh` 在进程内运行示例：一个由 `spring.echo.api` 构建的 server，以及把示例的路由与中间件
-挂在 `Server.Echo()` 上的 `Driver` bean；断言覆盖路径参数路由、查询参数路由与应用自己的
-中间件，并确认优雅关闭后监听端口已释放。
+`check.sh` 在进程内运行示例：一个 server bean（`api`）由 `spring.echo.api` 构建，`Server` bean 在 `Instance.Echo` 上挂 `/echo/:name` 与 `/greet`。断言覆盖两条路由；脚本随后要求 `SMOKE OK` marker，并确认监听端口已释放。
 
 ## 功能
 
-- **实例**：`spring.echo.api` 在 :8002
-- **`Driver`**：bean 在 `Server.Echo()` 上挂路由与应用自己的中间件
+- **单实例**：`spring.echo.api` 在 :8002，一个 `gs.Server` bean 以条目名命名
+- **`Server`**：bean 在 `Instance.Echo` 上挂一条路径参数路由与一条查询参数路由（JSON 响应），以及应用自己的 `X-App` 头
+- **与条目同名的 bean**：`spring.echo.api` 由名为 `api` 的 `Server` bean 服务；没有自己 bean 的条目构造失败
 - **路由**：`/echo/:name` 路径参数 + JSON 响应，`/greet` 查询参数 + JSON 响应
 - **中间件**：应用自己的 `X-App` 响应头
 
@@ -22,12 +21,8 @@
 `conf/app.properties`：
 
 ```properties
-# 关闭 Go-Spring 内置 HTTP server，端口由 echo server 占用。
-spring.http.server.enabled=false
-
-# 唯一的实例，路由由应用 Driver bean（driver.go）挂载。
+# 唯一的实例，路由由应用 Server bean（main.go）挂载。
 spring.echo.api.addr=:8002
-spring.echo.api.driver=api
 ```
 
 ## 手动测试
@@ -55,6 +50,6 @@ curl 'http://localhost:8002/greet?name=world'
 ./check.sh
 ```
 
-`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `gs.RunSmoke` 自断言上面每个功能，
+`check.sh` 通过 `scripts/smoke/lib.sh` 构建并运行示例。示例用 `smoke.Main` 自断言上面每个功能，
 最后打印 `SMOKE OK`；`check.sh` 要求这个 marker，然后确认优雅退出后 8002 端口不再接受连接。
 退出码 0 表示通过。不需要任何外部服务。

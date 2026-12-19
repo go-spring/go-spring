@@ -15,16 +15,15 @@
  */
 
 // Command example shows the two kratos HTTP extension points together. Two
-// entries select their own named Driver beans, each installing a native
-// kratos middleware on its transport server with Use; the handler runs it via
-// ctx.Middleware. The Driver contributes the native kratos.Option (a
+// entries, each served by its own Server bean, install a native kratos
+// middleware on their transport server with Use; the handler runs it via
+// ctx.Middleware. Each Server bean contributes the native kratos.Option (a
 // kratos.Registrar), the process-wide seam. The app self-asserts both.
 package main
 
 import (
 	"context"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -32,11 +31,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/go-kratos/kratos/v2"
 	"github.com/go-kratos/kratos/v2/middleware"
 	"github.com/go-kratos/kratos/v2/registry"
 	ktransport "github.com/go-kratos/kratos/v2/transport"
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/smoke"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 )
 
@@ -46,12 +48,42 @@ const (
 )
 
 func init() {
+	// A shared recorder stands in for a real registry: each Server hands it to NewInstance as
+	// a native kratos.Option, so both kratos.Apps register into it on start.
 	gs.Provide(func() *recorder {
 		recorderBean = &recorder{}
 		return recorderBean
 	})
-	gs.Provide(func(rec *recorder) StarterKratosHTTP.Driver { return &apiDriver{rec} }).Name("api")
-	gs.Provide(func(rec *recorder) StarterKratosHTTP.Driver { return &adminDriver{rec} }).Name("admin")
+	gs.Provide(func(rec *recorder) StarterKratosHTTP.Server { return &apiServer{rec} }).Name("api")
+	gs.Provide(func(rec *recorder) StarterKratosHTTP.Server { return &adminServer{rec} }).Name("admin")
+}
+
+// Two Server beans, one per instance: each builds the server through NewInstance
+// with the native kratos.Option a registrar is, then mounts its own middleware
+// and route. The instance name is opaque to a Server bean, so the tag
+// difference is two beans, named after their entries.
+type apiServer struct{ rec *recorder }
+
+func (d *apiServer) Build(ctx context.Context, _ string, config StarterKratosHTTP.Config, _ *inbound.Runtime) (*StarterKratosHTTP.Instance, error) {
+	s, err := StarterKratosHTTP.NewInstance(config, kratos.Registrar(d.rec))
+	if err != nil {
+		return nil, err
+	}
+	s.HTTP.Use("/*", stamp("api"))
+	s.HTTP.Route("/").GET("/whoami", whoami("api"))
+	return s, nil
+}
+
+type adminServer struct{ rec *recorder }
+
+func (d *adminServer) Build(ctx context.Context, _ string, config StarterKratosHTTP.Config, _ *inbound.Runtime) (*StarterKratosHTTP.Instance, error) {
+	s, err := StarterKratosHTTP.NewInstance(config, kratos.Registrar(d.rec))
+	if err != nil {
+		return nil, err
+	}
+	s.HTTP.Use("/*", stamp("admin"))
+	s.HTTP.Route("/").GET("/whoami", whoami("admin"))
+	return s, nil
 }
 
 // stamp is a native kratos middleware writing the instance tag onto the reply
@@ -105,12 +137,14 @@ func (r *recorder) count() int {
 }
 
 func main() {
-	gs.RunSmoke(func() {
+	smoke.Main(func() {
 		runTest()
 	}, "curl -i http://127.0.0.1:18211/whoami ; curl -i http://127.0.0.1:18212/whoami")
 }
 
 func runTest() {
+	smoke.WaitReady("http://"+apiAddr, 8*time.Second)
+	smoke.WaitReady("http://"+adminAddr, 8*time.Second)
 	assertWhoami(apiAddr, "api")
 	assertWhoami(adminAddr, "admin")
 
@@ -119,7 +153,7 @@ func runTest() {
 			break
 		}
 		if time.Since(start) > 8*time.Second {
-			fail("registrar recorded %d instances, want 2", recorderBean.count())
+			smoke.Fail("registrar recorded %d instances, want 2", recorderBean.count())
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -128,37 +162,15 @@ func runTest() {
 	fmt.Println("SMOKE OK")
 }
 
+// assertWhoami fails unless the instance at addr answers want in its body and
+// in X-Instance: the body proves the right Server bean was picked, the header
+// that the native middleware ran.
 func assertWhoami(addr, want string) {
-	var body, instance string
-	var status int
-	for start := time.Now(); ; {
-		resp, err := http.Get("http://" + addr + "/whoami") //nolint:gosec // the example dials its own server
-		if err == nil {
-			b, _ := io.ReadAll(resp.Body)
-			_ = resp.Body.Close()
-			body, status, instance = string(b), resp.StatusCode, resp.Header.Get("X-Instance")
-			break
-		}
-		if time.Since(start) > 8*time.Second {
-			fail("GET %s/whoami: %v", addr, err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if status != http.StatusOK {
-		fail("%s/whoami: got status %d want 200", addr, status)
-	}
-	if body != want {
-		fail("%s/whoami: got body %q want %q (wrong Driver bean selected)", addr, body, want)
-	}
-	if instance != want {
-		fail("%s/whoami: X-Instance %q want %q (native middleware did not run)", addr, instance, want)
-	}
-	fmt.Printf("%s -> %s (X-Instance=%s)\n", addr, body, instance)
-}
-
-func fail(format string, args ...any) {
-	fmt.Fprintf(os.Stderr, "FAIL: "+format+"\n", args...)
-	os.Exit(1)
+	resp := smoke.Get("http://"+addr+"/whoami").
+		AssertStatus(http.StatusOK).
+		AssertBody(want).
+		AssertHeader("X-Instance", want)
+	fmt.Printf("%s -> %s (X-Instance=%s)\n", addr, resp.Body, resp.Header.Get("X-Instance"))
 }
 
 func init() {

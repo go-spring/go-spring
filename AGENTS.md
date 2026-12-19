@@ -12,6 +12,7 @@
 - [CODING_GUIDELINES.md](CODING_GUIDELINES.md) — how to write code: design principles and extension points, naming, code formatting and organization, error handling, logging and metrics, documentation and comments, testing, Go idioms, concurrency-safe design.
 - [layout/docs/agent-rules/common-rules.en.md](layout/docs/agent-rules/common-rules.en.md) — shared conventions for Go-Spring projects: design principles, code hygiene, scripts.
 - [ARCHITECTURE.md](ARCHITECTURE.md) — where code goes: directory boundaries, the four-layer dependency model, where new code goes, per-layer non-goals.
+- [WRITING_STYLE.md](WRITING_STYLE.md) — how to write English prose so it reads as human-written: core principle, five rule families, AI-pattern suppression table, self-check list. The Chinese guide is [WRITING_STYLE_CN.md](WRITING_STYLE_CN.md); this pair is the one place where the two languages are deliberately not kept in step, since each guide describes its own language.
 
 ## Maintaining Conventions
 

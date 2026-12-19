@@ -96,7 +96,7 @@ func (antsLogger) Printf(format string, args ...any) {
 // it. Per-instance differences belong in [Config]; picking another
 // implementation belongs to the entry's ${driver} key.
 type Driver interface {
-	CreatePool(ctx context.Context, name string, c Config, obs gopool.Observer) (*gopool.Pool, error)
+	CreatePool(ctx context.Context, name string, config Config, obs gopool.Observer) (*gopool.Pool, error)
 }
 
 // DefaultDriver is the bundled default implementation of the Driver interface.
@@ -108,13 +108,13 @@ type DefaultDriver struct{}
 // Panic recovery is not configured here: [gopool.Pool.Submit] wraps every
 // task in goutil.Task, whose deferred recover reports into the shared goutil
 // panic chain before the panic can reach ants.
-func (DefaultDriver) CreatePool(ctx context.Context, name string, c Config, obs gopool.Observer) (*gopool.Pool, error) {
-	pool, err := ants.NewPool(c.Size,
-		ants.WithExpiryDuration(c.ExpiryDuration),
-		ants.WithPreAlloc(c.PreAlloc),
-		ants.WithMaxBlockingTasks(c.MaxBlockingTasks),
-		ants.WithNonblocking(c.Nonblocking),
-		ants.WithDisablePurge(c.DisablePurge),
+func (DefaultDriver) CreatePool(ctx context.Context, name string, config Config, obs gopool.Observer) (*gopool.Pool, error) {
+	pool, err := ants.NewPool(config.Size,
+		ants.WithExpiryDuration(config.ExpiryDuration),
+		ants.WithPreAlloc(config.PreAlloc),
+		ants.WithMaxBlockingTasks(config.MaxBlockingTasks),
+		ants.WithNonblocking(config.Nonblocking),
+		ants.WithDisablePurge(config.DisablePurge),
 		ants.WithLogger(antsLogger{}),
 	)
 	if err != nil {

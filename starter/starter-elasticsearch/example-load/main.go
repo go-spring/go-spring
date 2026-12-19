@@ -73,13 +73,12 @@ func main() {
 
 func runLoad(s *Service) {
 	ctx := context.Background()
-	es := s.ES
 	doc := `{"v":"v"}`
 	op := func(ctx context.Context) error {
-		idxRes, err := es.Index(indexName, strings.NewReader(doc),
-			es.Index.WithDocumentID("1"),
-			es.Index.WithRefresh("false"),
-			es.Index.WithContext(ctx))
+		idxRes, err := s.ES.Index(indexName, strings.NewReader(doc),
+			s.ES.Index.WithDocumentID("1"),
+			s.ES.Index.WithRefresh("false"),
+			s.ES.Index.WithContext(ctx))
 		if err != nil {
 			return err
 		}
@@ -89,7 +88,7 @@ func runLoad(s *Service) {
 		if err := idxRes.Body.Close(); err != nil {
 			return err
 		}
-		getRes, err := es.Get(indexName, "1", es.Get.WithContext(ctx))
+		getRes, err := s.ES.Get(indexName, "1", s.ES.Get.WithContext(ctx))
 		if err != nil {
 			return err
 		}

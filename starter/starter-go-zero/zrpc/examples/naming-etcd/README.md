@@ -4,7 +4,7 @@
 
 One zrpc server publishes itself under an etcd key while it serves. Etcd
 registration is a native `RpcServerConf` field, so it lives in
-`conf/greet.yaml` — not in a starter key and not in `Driver`:
+`conf/greet.yaml`, not in a starter key and not in the `Server` bean:
 
 ```yaml
 Etcd:

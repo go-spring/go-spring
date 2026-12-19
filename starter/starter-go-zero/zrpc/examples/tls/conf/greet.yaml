@@ -1,5 +1,5 @@
 # Native go-zero configuration. TLS credentials are gRPC server options, not
-# RpcServerConf fields, so the example supplies them through Driver; the
+# RpcServerConf fields, so the example supplies them through the Server bean; the
 # native file still owns the rest of the server configuration.
 Name: greet-tls-rpc
 Mode: dev

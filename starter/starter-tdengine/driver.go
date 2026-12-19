@@ -31,7 +31,7 @@ import (
 
 	taoserrors "github.com/taosdata/driver-go/v3/errors"
 	taosws "github.com/taosdata/driver-go/v3/taosWS"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/traffic"
 	"go-spring.org/log"
@@ -49,7 +49,7 @@ import (
 // CreateClient returns the module's exported [Client] — the wrapper apps inject
 // — not the raw *sql.DB, so a driver takes part in the type the rest of the
 // ecosystem sees. It returns the client COMPLETE: center supplies the
-// container's facilities (see [governance.Runtime]), which [NewClient] applies
+// container's facilities (see [outbound.Runtime]), which [NewClient] applies
 // while building. Nothing patches the client afterwards.
 //
 // center is one object rather than a parameter per capability so this interface
@@ -70,7 +70,7 @@ import (
 // Per-instance differences belong in [Config]; picking another implementation
 // belongs to the entry's ${driver} key.
 type Driver interface {
-	CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error)
+	CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*Client, error)
 }
 
 // DefaultDriver is the default implementation of the Driver interface.
@@ -85,8 +85,8 @@ type DefaultDriver struct{}
 // assembled complete — identity and governance both applied — before it is
 // returned. It does not run the startup ping probe, which is the starter's
 // lifecycle concern (newClient in starter.go).
-func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*Client, error) {
-	cfg, err := taosws.ParseDSN(c.DSN)
+func (DefaultDriver) CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*Client, error) {
+	cfg, err := taosws.ParseDSN(config.DSN)
 	if err != nil {
 		return nil, errutil.Explain(err, "tdengine: invalid dsn")
 	}
@@ -97,7 +97,7 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, c Config, ru
 	// NewClient is the only way to build a Client: it fixes the identity,
 	// installs the per-statement guard and applies governance (see [NewClient]),
 	// so the client it returns is complete.
-	return NewClient(conn, c, runtime), nil
+	return NewClient(conn, config, runtime), nil
 }
 
 // clientSlot carries the resilience executor [NewClient] installs. Connections

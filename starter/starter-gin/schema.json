@@ -5,11 +5,6 @@
       "minLength": 1,
       "type": "string"
     },
-    "driver": {
-      "default": "${spring.gin.default-driver:=}",
-      "description": "Driver names the [Driver] bean that assembles this instance, selected by bean name. An entry that does not set it inherits the family-level key `spring.gin.default-driver` (set once for every entry — the form an organization's baseline uses for \"all our gin servers share a driver\"); an empty value means the single Driver bean in the container — fine while the bundled [DefaultDriver] is the only one, an error once the application contributes its own. Naming a bean that does not exist fails construction.",
-      "type": "string"
-    },
     "idle-timeout": {
       "default": "60s",
       "type": "string"

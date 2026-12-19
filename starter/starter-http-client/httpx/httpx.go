@@ -56,8 +56,8 @@ import (
 	"net/http"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/label"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	observability "go-spring.org/cloud/governance/dataplane/outbound/observe"
@@ -159,10 +159,10 @@ type Config struct {
 // center is the runtime bean the caller received from the container;
 // it must not be nil — the wiring fails fast when no center bean exists, and a
 // standalone caller assembles one from a field literal and Runtime.Init first.
-// prop is the load-test convention bean — the application's when it provides
-// one, go-spring's default otherwise — which stamps the marker onto every
-// outbound request.
-func NewTransport(cfg Config, runtime *governance.Runtime, prop traffic.Propagator) (rt http.RoundTripper, close func() error, err error) {
+// Every request is stamped with the runtime's traffic convention — the
+// application's when it provides one, go-spring's default otherwise.
+func NewTransport(cfg Config, runtime *outbound.Runtime) (rt http.RoundTripper, close func() error, err error) {
+	prop := runtime.Traffic
 
 	// Base dialer: an explicit Base wins; otherwise DefaultTransport, cloned with
 	// the configured TLS surface when enabled (nil BuildClient keeps system

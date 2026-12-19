@@ -23,13 +23,10 @@ import (
 
 	"github.com/hibiken/asynq"
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/capability/source"
-	admissionplane "go-spring.org/cloud/governance/controlplane/admission"
 	loadbalanceplane "go-spring.org/cloud/governance/controlplane/loadbalance"
-	"go-spring.org/cloud/governance/dataplane/inbound/admission"
-	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	clientfault "go-spring.org/cloud/governance/dataplane/outbound/fault"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
@@ -43,20 +40,12 @@ import (
 
 // testCenter bundles unarmed authorities into the runtime the client
 // takes, so a container-less test still exercises the real injection path.
-func testCenter() *governance.Runtime {
+func testCenter() *outbound.Runtime {
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
 	if err != nil {
 		panic(err)
 	}
-	fact2, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
-	if err != nil {
-		panic(err)
-	}
 	res, err := resilience.NewManager(fact)
-	if err != nil {
-		panic(err)
-	}
-	adm, err := admission.NewManager(fact2)
 	if err != nil {
 		panic(err)
 	}
@@ -65,19 +54,14 @@ func testCenter() *governance.Runtime {
 		panic(err)
 	}
 	lbMgr := loadbalance.NewManager(loadbalance.NewFactory([]loadbalance.Provider{loadbalance.NewBuiltinProvider()}), obs, loadbalance.ManagerConfig{})
-	ctr := &governance.Runtime{
+	ctr := &outbound.Runtime{
 		Resilience:  res,
 		LoadBalance: lbMgr,
-		Admission:   adm,
 		ClientFault: clientfault.NewManager(),
-		ServerFault: serverfault.NewManager(),
 		Directory:   discovery.NewManager(nil),
 		Traffic:     traffic.NewDefaultPropagator(traffic.DefaultBinding()),
 	}
 	if _, err := loadbalanceplane.NewCenter(context.Background(), ctr.LoadBalance, source.NewPushSource(loadbalance.Settings{})); err != nil {
-		panic(err)
-	}
-	if _, err := admissionplane.NewCenter(context.Background(), ctr.Admission, source.NewPushSource(admission.Settings{})); err != nil {
 		panic(err)
 	}
 	return ctr
@@ -108,9 +92,9 @@ func TestConfigDefaults(t *testing.T) {
 // fakeDriver is a Driver stub recording that it was used.
 type fakeDriver struct{ called bool }
 
-func (f *fakeDriver) RedisConnOpt(ctx context.Context, c Config) (asynq.RedisConnOpt, error) {
+func (f *fakeDriver) RedisConnOpt(ctx context.Context, config Config) (asynq.RedisConnOpt, error) {
 	f.called = true
-	return asynq.RedisClientOpt{Addr: "fake:" + c.Addr}, nil
+	return asynq.RedisClientOpt{Addr: "fake:" + config.Addr}, nil
 }
 
 // TestNewClientThroughDrivers pins that the ctor dispatches to whichever Driver

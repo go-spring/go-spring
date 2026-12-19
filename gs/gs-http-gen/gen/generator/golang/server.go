@@ -67,7 +67,6 @@ import (
 	{{- if .RPCs }}
 	"context"
 	"net/http"
-
 	"go-spring.org/stdlib/httpsvr"
 	{{- end}}
 )

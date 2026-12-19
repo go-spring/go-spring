@@ -272,7 +272,7 @@ gs.Run()
   （`cloud/governance/controlplane/timeoutretry/starter.go`）。同理，你自己的自定义 Source bean 若不 `.As[source.Source[governance.Config]]()`
   就对接口注入不可见——少了 Export 会让治理静默 disabled。
 - **Center 本身就是 bean。** 各策略根不暴露包级门面、也不持全局；它自己的 `starter.go`
-  把 `*governance.Runtime` 建在同它导出给客户的 `*resilience.Manager` / `*loadbalance.Manager` /
+  把 `*outbound.Runtime` 建在同它导出给客户的 `*resilience.Manager` / `*loadbalance.Manager` /
   `*clientfault.Manager` bean 之上 —— 接线驱动的正是客户注入的那几个权威。容器背后没有进程级单例可摸。
 
 ### 2.3 Rooter 与 Runner 的顺序
@@ -439,7 +439,7 @@ printf '' > conf/governance.yaml                              # 空：无 spring
 
 ```go
 // mgr、lbMgr、inj、ctr 是注入的 bean（*resilience.Manager、*loadbalance.Manager、
-// *clientfault.Manager、*governance.Runtime），各自可空。
+// *clientfault.Manager、*outbound.Runtime），各自可空。
 if mgr.Enabled() { ... }                           // 是否 arm？（live 前为 false）
 p := mgr.PolicyFor("redis:cache")                  // 零 Policy = 透传
 sub := mgr.Subscribe("redis:cache", func(p resilience.Policy) { /* 重 arm 客户端 */ })

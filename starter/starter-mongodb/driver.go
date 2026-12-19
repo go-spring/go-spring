@@ -34,7 +34,7 @@ import (
 // c.Discovery into a by-name Resolver and wraps it in a load-balancing chain, so
 // each new connection can pick a live instance from the service's current
 // endpoint snapshot. The caller constructs it only when in-process discovery
-// applies ([governance.Runtime.UsesDiscovery]); it fails loudly when the entry
+// applies ([go-spring.org/cloud/governance/dataplane/outbound.Runtime.UsesDiscovery]); it fails loudly when the entry
 // routes by service-name but cites no backend bean. Resolver freshness lives
 // inside the backend, so the chain has no resources to release.
 //

@@ -23,7 +23,7 @@ import (
 	"testing"
 
 	"go-spring.org/cloud/discovery"
-	"go-spring.org/cloud/governance"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
@@ -36,9 +36,9 @@ type recordingDriver struct {
 	called bool
 }
 
-func (d *recordingDriver) CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*gredis.Client, error) {
+func (d *recordingDriver) CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*gredis.Client, error) {
 	d.called = true
-	return DefaultDriver{}.CreateClient(ctx, name, c, runtime)
+	return DefaultDriver{}.CreateClient(ctx, name, config, runtime)
 }
 
 // TestDriverBeanDefault proves the bundled DefaultDriver is the single Driver
@@ -114,9 +114,9 @@ type captureDriver struct {
 	got discovery.Discovery
 }
 
-func (d *captureDriver) CreateClient(ctx context.Context, name string, c Config, runtime *governance.Runtime) (*gredis.Client, error) {
-	d.got, _ = runtime.Directory.Get(c.Discovery)
-	return DefaultDriver{}.CreateClient(ctx, name, c, runtime)
+func (d *captureDriver) CreateClient(ctx context.Context, name string, config Config, runtime *outbound.Runtime) (*gredis.Client, error) {
+	d.got, _ = runtime.Directory.Get(config.Discovery)
+	return DefaultDriver{}.CreateClient(ctx, name, config, runtime)
 }
 
 // TestDiscoveryFromEntry pins the per-entry citation: the instance's own
@@ -149,7 +149,7 @@ func TestDiscoveryFromEntry(t *testing.T) {
 // let it through.
 type failingDriver struct{ err error }
 
-func (d failingDriver) CreateClient(context.Context, string, Config, *governance.Runtime) (*gredis.Client, error) {
+func (d failingDriver) CreateClient(context.Context, string, Config, *outbound.Runtime) (*gredis.Client, error) {
 	return nil, d.err
 }
 
