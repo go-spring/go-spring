@@ -1,0 +1,53 @@
+starter/starter-echo/examples/idl/README.md
+  s_1059f6f0b85cd1::t_2852884b4087d3 14
+starter/starter-echo/examples/idl/README_CN.md
+  s_1059f6f0b85cd1::t_7a058119a0a40c 12
+starter/starter-echo/examples/idl/check.sh
+  s_1059f6f0b85cd1::t_5d8c6b5be74a61 11,15,17-19
+starter/starter-echo/examples/idl/conf/app.properties
+  s_1059f6f0b85cd1::t_d4c127205c2bd5 1-2
+starter/starter-echo/examples/idl/idl/gen.sh
+  s_1059f6f0b85cd1::t_e38a21b877f425 3,8,18-24,28
+starter/starter-echo/examples/idl/main.go
+  s_1059f6f0b85cd1::t_61efd46e4808a9 45
+starter/starter-gin/examples/idl/README.md
+  s_1059f6f0b85cd1::t_76cf3b04a0b966 14
+starter/starter-gin/examples/idl/README_CN.md
+  s_1059f6f0b85cd1::t_9d259f55a933e5 12
+starter/starter-gin/examples/idl/check.sh
+  s_1059f6f0b85cd1::t_a59ea5645c763f 13,17,19-21
+starter/starter-gin/examples/idl/conf/app.properties
+  s_1059f6f0b85cd1::t_56a4f70bd5a8a1 1-2
+starter/starter-gin/examples/idl/idl/gen.sh
+  s_1059f6f0b85cd1::t_66d1700af53503 3,17-19,24-27,29
+starter/starter-gin/examples/idl/main.go
+  s_1059f6f0b85cd1::t_efd1e9d2a86b1a 42
+starter/starter-hertz/examples/idl/README.md
+  s_1059f6f0b85cd1::t_2e7b25adcb3167 14
+starter/starter-hertz/examples/idl/README_CN.md
+  s_1059f6f0b85cd1::t_ef6e7f540c4014 12
+starter/starter-hertz/examples/idl/check.sh
+  s_1059f6f0b85cd1::t_b306d522345af7 13,17,19-21
+starter/starter-hertz/examples/idl/idl/gen.sh
+  s_1059f6f0b85cd1::t_9439cc5a07fd61 3,17-19,24-27,29
+starter/starter-hertz/examples/idl/main.go
+  s_1059f6f0b85cd1::t_ece81ea20bab51 42
+starter/starter-hertz/examples/idl/conf/app.properties
+  s_1059f6f0b85cd1::t_36b56cd30820a7 1-2
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "aada73e6aebdb2dc3c5268400f19b75a99570d34",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
