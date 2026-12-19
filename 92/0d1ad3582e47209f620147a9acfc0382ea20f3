@@ -1,0 +1,47 @@
+starter/starter-gin/README.md
+  s_70542cc9e76179::t_1dc49435a01a8e 15,64,73
+starter/starter-gin/README_CN.md
+  s_70542cc9e76179::t_03d4b2220bbfd4 14,63,69
+starter/starter-gin/doc.go
+  s_70542cc9e76179::t_977e30f0fa96ca 40
+starter/starter-gin/examples/basic/main.go
+  s_70542cc9e76179::t_2ff0a8ca543939 48
+starter/starter-gin/examples/idl/factory.go
+  s_70542cc9e76179::t_004a1e9da73c8f 30
+starter/starter-gin/examples/middleware/factory.go
+  s_70542cc9e76179::t_d54ba15f12b05e 32
+starter/starter-gin/examples/multi-server-different-routes/factory.go
+  s_70542cc9e76179::t_fab16b33dac9fd 35,46
+starter/starter-gin/examples/multi-server-shared-routes/factory.go
+  s_70542cc9e76179::t_6f1c7ee9c3b18f 33
+starter/starter-gin/examples/observability/factory.go
+  s_70542cc9e76179::t_1cb4b250fd1fe0 34
+starter/starter-gin/examples/stream/factory.go
+  s_70542cc9e76179::t_ac31ee9e8cee55 33
+starter/starter-gin/examples/tls/factory.go
+  s_70542cc9e76179::t_626e7b753fb335 31
+starter/starter-gin/examples/validation/factory.go
+  s_70542cc9e76179::t_cd87f9fe097e50 31
+starter/starter-gin/server.go
+  s_70542cc9e76179::t_5cbcd5fd045ece 44
+starter/starter-gin/starter.go
+  s_70542cc9e76179::t_0d7271a4a38d86 55
+starter/starter-gin/starter_test.go
+  s_70542cc9e76179::t_bcbdd8bb2da090 76,83
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "920d1ad3582e47209f620147a9acfc0382ea20f3",
+  "prompts": {},
+  "sessions": {
+    "s_70542cc9e76179": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "967c941f-eadc-4636-9c5a-dead3bc86c54",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
