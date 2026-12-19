@@ -1,0 +1,33 @@
+spring/smoke/smoke.go
+  s_1059f6f0b85cd1::t_94f6dab75d2f75 25,33,150-188
+spring/smoke/smoke_test.go
+  s_1059f6f0b85cd1::t_f4f39a32710f07 20,27,128-154
+starter/starter-echo/examples/idl/main.go
+  s_1059f6f0b85cd1::t_fdda1b576f92c0 164-166,172-173,178
+starter/starter-echo/examples/stream/main.go
+  s_1059f6f0b85cd1::t_40975f7fcb527a 123-125,131,143
+starter/starter-gin/examples/idl/main.go
+  s_1059f6f0b85cd1::t_c09a570b526dc3 189,194
+starter/starter-gin/examples/stream/main.go
+  s_1059f6f0b85cd1::t_b3dd94dce74658 114,132
+starter/starter-hertz/examples/idl/main.go
+  s_1059f6f0b85cd1::t_1b82c9ea09c594 189,194
+starter/starter-hertz/examples/stream/main.go
+  s_1059f6f0b85cd1::t_c21e31a5cafbec 139,157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "701956aca8c182e4df10a28153bb1a06046d57c4",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
