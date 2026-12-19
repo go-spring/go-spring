@@ -1,0 +1,63 @@
+starter/experimental/starter-lua-filter/example/main.go
+  s_1059f6f0b85cd1::t_faceb320d54f1b 50,53
+starter/experimental/starter-migration-goose/example/main.go
+  s_1059f6f0b85cd1::t_8b0db017a17ccb 94-95,104
+starter/experimental/starter-oauth2-resourceserver/example/main.go
+  s_1059f6f0b85cd1::t_d37903aca0c7df 70
+starter/starter-echo/examples/basic/main.go
+  s_1059f6f0b85cd1::t_69ba01aef81ed9 55,61,64
+starter/starter-echo/examples/middleware/main.go
+  s_1059f6f0b85cd1::t_9e28868de66000 75,81,83
+starter/starter-echo/examples/multi-server-shared-routes/main.go
+  s_1059f6f0b85cd1::t_8cc0c43c5cad89 64,70,73
+starter/starter-echo/examples/observability/main.go
+  s_1059f6f0b85cd1::t_b3346579ac418d 93,103
+starter/starter-echo/examples/validation/main.go
+  s_1059f6f0b85cd1::t_5f8c853de7c17c 81,85,87-88
+starter/starter-elasticsearch/example-load/main.go
+  s_1059f6f0b85cd1::t_39c0ea987f4626 78-81,91
+starter/starter-gin/examples/middleware/main.go
+  s_1059f6f0b85cd1::t_35594b53ba6601 64,69
+starter/starter-gin/examples/multi-server-shared-routes/main.go
+  s_1059f6f0b85cd1::t_1e6f1c1c3dd9fc 64,68,71
+starter/starter-gin/examples/validation/main.go
+  s_1059f6f0b85cd1::t_57e9928b282a61 77,86
+starter/starter-gorm-clickhouse/example-load/main.go
+  s_1059f6f0b85cd1::t_e31779c1b35bc9 80
+starter/starter-gorm-mysql/example-load/main.go
+  s_1059f6f0b85cd1::t_fa48970929a609 77
+starter/starter-gorm-postgres/example-load/main.go
+  s_1059f6f0b85cd1::t_4fb593df399871 77
+starter/starter-gorm-sqlserver/example-load/main.go
+  s_1059f6f0b85cd1::t_a34e6e9281165d 77
+starter/starter-hertz/examples/basic/main.go
+  s_1059f6f0b85cd1::t_614f8eef0856c1 53,56
+starter/starter-hertz/examples/middleware/main.go
+  s_1059f6f0b85cd1::t_40c046d7f9c9a7 64,69
+starter/starter-hertz/examples/multi-server-shared-routes/main.go
+  s_1059f6f0b85cd1::t_51ae95acb1448e 62,66,69
+starter/starter-hertz/examples/validation/main.go
+  s_1059f6f0b85cd1::t_2e74e64d56b231 99,114
+starter/starter-http-server/example/main.go
+  s_1059f6f0b85cd1::t_217facb974283c 84,90,98
+starter/starter-kratos/ws/examples/basic/main.go
+  s_1059f6f0b85cd1::t_b06eb4f2df763a 64,66
+starter/starter-redigo/example-load/main.go
+  s_1059f6f0b85cd1::t_f53ab8025e3941 73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "7660de9d1ca61e67325f71bb46cbd2486560208c",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
