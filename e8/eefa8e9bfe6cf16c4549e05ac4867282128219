@@ -1,0 +1,35 @@
+starter/starter-echo/examples/idl/README.md
+  s_1059f6f0b85cd1::t_8f22ca0ccb8307 38-39
+starter/starter-echo/examples/idl/README_CN.md
+  s_1059f6f0b85cd1::t_7b4297abff0515 31-32
+starter/starter-echo/examples/idl/main.go
+  s_1059f6f0b85cd1::t_4ae9cc31231887 67-68,75-76,122,125-127,130-132,135-140,146-148,152-154,158-161,167,170,173,177,184,201,203,214,219,224-225
+starter/starter-gin/examples/idl/README.md
+  s_1059f6f0b85cd1::t_56b6633a9bd310 38-39
+starter/starter-gin/examples/idl/README_CN.md
+  s_1059f6f0b85cd1::t_efc84b852dac89 31-32
+starter/starter-gin/examples/idl/main.go
+  s_1059f6f0b85cd1::t_bec38c1cb5fef0 138-139
+starter/starter-hertz/examples/idl/README.md
+  s_1059f6f0b85cd1::t_ce55a291eabc66 39-40
+starter/starter-hertz/examples/idl/README_CN.md
+  s_1059f6f0b85cd1::t_7fdc7cf81e76ef 33-34
+starter/starter-hertz/examples/idl/main.go
+  s_1059f6f0b85cd1::t_62fa7730768277 138-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "e8eefa8e9bfe6cf16c4549e05ac4867282128219",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
