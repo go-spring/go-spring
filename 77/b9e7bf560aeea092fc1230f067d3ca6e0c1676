@@ -1,0 +1,23 @@
+starter/starter-echo/idl/idl.go
+  s_1059f6f0b85cd1::t_007f644d8f552c 35-36,56,68-70
+starter/starter-gin/idl/idl.go
+  s_1059f6f0b85cd1::t_41ec58711784bc 34-35,49-50,55,65-67
+starter/starter-hertz/idl/idl.go
+  s_1059f6f0b85cd1::t_6f8e3c7ed101c2 37-38,53-56,61,78-79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "77b9e7bf560aeea092fc1230f067d3ca6e0c1676",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
