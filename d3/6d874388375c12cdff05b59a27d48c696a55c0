@@ -1,0 +1,23 @@
+starter/starter-gin/server.go
+  s_70542cc9e76179::t_afc61abf5d1603 60,92
+starter/starter-gin/server_test.go
+  s_70542cc9e76179::t_0981830127d865 144
+starter/starter-gin/examples/basic/main.go
+  s_70542cc9e76179::t_5d36f09a0d3edf 24,34-35,45-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "d36d874388375c12cdff05b59a27d48c696a55c0",
+  "prompts": {},
+  "sessions": {
+    "s_70542cc9e76179": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "967c941f-eadc-4636-9c5a-dead3bc86c54",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
