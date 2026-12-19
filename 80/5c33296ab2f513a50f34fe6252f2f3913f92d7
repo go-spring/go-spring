@@ -1,0 +1,27 @@
+starter/starter-gin/README.md
+  s_70542cc9e76179::t_189bc01e31419b 82-83
+starter/starter-gin/README_CN.md
+  s_70542cc9e76179::t_75b6aff91289ac 79
+starter/starter-gin/driver.go
+  s_70542cc9e76179::t_4b4db85579dcf8 53-64
+starter/starter-gin/driver_test.go
+  s_70542cc9e76179::t_c6e47b8c6ca62a 35-36
+starter/starter-gin/server.go
+  s_70542cc9e76179::t_85f09eba670c87 34-42,44-45,48-49,51-52,57,61-62,64,69,71-72,74,80,87-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "805c33296ab2f513a50f34fe6252f2f3913f92d7",
+  "prompts": {},
+  "sessions": {
+    "s_70542cc9e76179": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "967c941f-eadc-4636-9c5a-dead3bc86c54",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
