@@ -1,0 +1,35 @@
+starter/starter-kitex/examples/basic/main.go
+  s_1059f6f0b85cd1::t_3cb498260ed465 153,159,162,167,170,178,181
+starter/starter-kitex/examples/protobuf/main.go
+  s_1059f6f0b85cd1::t_696435884c8352 87,91,94
+starter/starter-kitex/examples/middleware/main.go
+  s_1059f6f0b85cd1::t_e4bb631fe0eaff 153,159,162,167,170,178,181
+starter/starter-kitex/examples/stream/main.go
+  s_1059f6f0b85cd1::t_fbbe2cdd9c3fbf 180,192,198,205,210,214,221,225,234,237,243,248,251,261,280,292,300,308
+starter/starter-kitex/examples/tls/main.go
+  s_1059f6f0b85cd1::t_6183d17c8a323f 121,137,141,160,170,175,188,192
+starter/starter-kitex/examples/retry/main.go
+  s_1059f6f0b85cd1::t_6417b9a7850a0c 135,145,154,157,165,168
+starter/starter-kitex/examples/naming-consul/main.go
+  s_1059f6f0b85cd1::t_5744b69fbae5b9 115,125,134,140,147,163,182
+starter/starter-kitex/examples/observability/main.go
+  s_1059f6f0b85cd1::t_0cb5caf4353abb 146,156,165,168,185,189,199,261-263,265
+starter/starter-kitex/examples/generic/main.go
+  s_1059f6f0b85cd1::t_ea92c9cdaa2732 82,87,91,98,104,107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "d7cf2d24f9a2a5a99deee79a3ac7c882c5f671b9",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
