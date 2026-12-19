@@ -1,0 +1,19 @@
+starter/starter-hertz/router/router.go
+  s_1059f6f0b85cd1::t_6b78b2889a308b 36,43-45,51,53-57,62,77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "08be03ec058a8616f3ccbe5d6a2a0828bebad810",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
