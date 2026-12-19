@@ -1,0 +1,39 @@
+starter/starter-kratos/examples/http-grpc/main.go
+  s_1059f6f0b85cd1::t_13d36bfeb05775 158-159,164,170,185,189,196,200-201,203-205
+starter/starter-kratos/grpc/examples/basic/main.go
+  s_1059f6f0b85cd1::t_39957c6b77424c 121,136,139,148
+starter/starter-kratos/grpc/examples/middleware/main.go
+  s_1059f6f0b85cd1::t_9f68264e57604d 186,198,214,217,220
+starter/starter-kratos/grpc/examples/naming-etcd/main.go
+  s_1059f6f0b85cd1::t_2cbb86d9890f43 128,144,149,154,158,173,176
+starter/starter-kratos/grpc/examples/observability/main.go
+  s_1059f6f0b85cd1::t_2273cc15cbadf4 154,158,168,184,187,194,211,219,223
+starter/starter-kratos/grpc/examples/stream/main.go
+  s_1059f6f0b85cd1::t_455afccb9da13c 167,185,200,208,211,214,224,230,241,245,249,253,256,267,271,275,278,283
+starter/starter-kratos/http/examples/basic/main.go
+  s_1059f6f0b85cd1::t_a7be7bb20792b5 80-85,89
+starter/starter-kratos/http/examples/middleware/main.go
+  s_1059f6f0b85cd1::t_8d19f78a26a589 146-147,156,165-167,169-173
+starter/starter-kratos/http/examples/observability/main.go
+  s_1059f6f0b85cd1::t_006b4e63734c09 122,126,134-137,143,160,167,171
+starter/starter-kratos/http/examples/validation/main.go
+  s_1059f6f0b85cd1::t_c6ec9d127146ee 106-107,109-112,115-116,121-122
+starter/starter-kratos/ws/examples/basic/main.go
+  s_1059f6f0b85cd1::t_13c44bc696a917 91,97,103,109,112,115,119,122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "96404d4b0bf0d3b7e57a76e836a17bc543b381b4",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
