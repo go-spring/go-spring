@@ -1,0 +1,69 @@
+spring/smoke/smoke.go
+  s_1059f6f0b85cd1::t_300010db117fc6 26-28,32,193-239
+spring/smoke/smoke_test.go
+  s_1059f6f0b85cd1::t_c1eac49b07a977 22,156-208
+starter/starter-echo/examples/basic/main.go
+  s_1059f6f0b85cd1::t_6843c9e50c6002 70
+starter/starter-echo/examples/idl/main.go
+  s_1059f6f0b85cd1::t_43ac40f1a9006d 113,145-146,152-153
+starter/starter-echo/examples/middleware/main.go
+  s_1059f6f0b85cd1::t_236f7a0333fe35 198
+starter/starter-echo/examples/multi-server-shared-routes/main.go
+  s_1059f6f0b85cd1::t_35125e10db98aa 79
+starter/starter-echo/examples/stream/main.go
+  s_1059f6f0b85cd1::t_6c7d85a68e00df 112
+starter/starter-echo/examples/validation/main.go
+  s_1059f6f0b85cd1::t_27fbe624d294cd 197
+starter/starter-gin/examples/basic/main.go
+  s_1059f6f0b85cd1::t_5ccf30fa639adf 62
+starter/starter-gin/examples/idl/main.go
+  s_1059f6f0b85cd1::t_93f7be01c5beea 145
+starter/starter-gin/examples/middleware/main.go
+  s_1059f6f0b85cd1::t_8303f082973813 152
+starter/starter-gin/examples/multi-server-shared-routes/main.go
+  s_1059f6f0b85cd1::t_491ba2d129215d 77
+starter/starter-gin/examples/stream/main.go
+  s_1059f6f0b85cd1::t_d21cde2d36996b 103
+starter/starter-gin/examples/validation/main.go
+  s_1059f6f0b85cd1::t_121fa6cceb1b84 141
+starter/starter-hertz/examples/basic/main.go
+  s_1059f6f0b85cd1::t_820e4d01a9bbf7 65
+starter/starter-hertz/examples/idl/main.go
+  s_1059f6f0b85cd1::t_6cfc4851476271 145
+starter/starter-hertz/examples/middleware/main.go
+  s_1059f6f0b85cd1::t_71a4ded292bf09 162
+starter/starter-hertz/examples/multi-server-different-routes/main.go
+  s_1059f6f0b85cd1::t_eb3b883dc6c0c0 81
+starter/starter-hertz/examples/multi-server-shared-routes/main.go
+  s_1059f6f0b85cd1::t_e84071de240ed7 77
+starter/starter-hertz/examples/observability/main.go
+  s_1059f6f0b85cd1::t_b592e45399e011 143,162
+starter/starter-hertz/examples/stream/main.go
+  s_1059f6f0b85cd1::t_a83da90cb3a6b9 128
+starter/starter-hertz/examples/validation/main.go
+  s_1059f6f0b85cd1::t_f8344ddfbfc53b 173
+starter/starter-echo/examples/multi-server-different-routes/main.go
+  s_1059f6f0b85cd1::t_119befedc04b61 81
+starter/starter-echo/examples/observability/main.go
+  s_1059f6f0b85cd1::t_0f7f92ae41dc7b 130,140
+starter/starter-gin/examples/multi-server-different-routes/main.go
+  s_1059f6f0b85cd1::t_ae9e3ccf4c071d 81
+starter/starter-gin/examples/observability/main.go
+  s_1059f6f0b85cd1::t_65e4b00b2e266a 87,106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "77a281fcdc286bbd8ebea098d15551eae1a43d5b",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
