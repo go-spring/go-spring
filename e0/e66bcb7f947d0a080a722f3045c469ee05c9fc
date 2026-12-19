@@ -1,0 +1,47 @@
+starter/starter-echo/router/router_test.go
+  s_1059f6f0b85cd1::t_bae26637908f31 17
+starter/starter-gin/router/router_test.go
+  s_1059f6f0b85cd1::t_9be842e20def7a 17
+starter/starter-hertz/router/router_test.go
+  s_1059f6f0b85cd1::t_523c3d0cf6eb56 17
+starter/starter-echo/examples/idl/README.md
+  s_1059f6f0b85cd1::t_628dcfc5fcd29e 9,32,38,42,44
+starter/starter-echo/examples/idl/README_CN.md
+  s_1059f6f0b85cd1::t_8a9b0ec113a058 7,26,31,35-36
+starter/starter-echo/examples/idl/main.go
+  s_1059f6f0b85cd1::t_a12e68a24e1b1d 45,75
+starter/starter-echo/router/router.go
+  s_1059f6f0b85cd1::t_0e49f789674771 17,23
+starter/starter-gin/examples/idl/README.md
+  s_1059f6f0b85cd1::t_5e36be3fe70cda 9,32,38,42,44
+starter/starter-gin/examples/idl/README_CN.md
+  s_1059f6f0b85cd1::t_7fdd68fa930774 8,26,31,35-36
+starter/starter-gin/examples/idl/main.go
+  s_1059f6f0b85cd1::t_c9eaec88badc7d 21,43,138
+starter/starter-gin/router/router.go
+  s_1059f6f0b85cd1::t_3550b84e20317a 17,22
+starter/starter-hertz/examples/idl/README.md
+  s_1059f6f0b85cd1::t_af86f403f40991 9,32,39,43,47
+starter/starter-hertz/examples/idl/README_CN.md
+  s_1059f6f0b85cd1::t_596829ed10ac75 8,26,33,37,39
+starter/starter-hertz/examples/idl/main.go
+  s_1059f6f0b85cd1::t_cd1f3d5cf8e9ce 21,43,138
+starter/starter-hertz/router/router.go
+  s_1059f6f0b85cd1::t_7900d4a5392240 17,22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "e0e66bcb7f947d0a080a722f3045c469ee05c9fc",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
