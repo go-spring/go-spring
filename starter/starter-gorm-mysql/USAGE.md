@@ -1,7 +1,7 @@
 # starter-gorm-mysql Usage — Reference
 
-Detailed usage reference. Overview: [README.md](README.md). Anchored to [example/](example/),
-[example-health/](example-health/), [example-load/](example-load/), [example-otel/](example-otel/) and
+Detailed usage reference. Overview: [README.md](README.md). Anchored to [examples/load/wiring_test.go/](examples/load/wiring_test.go/),
+[example-health/](example-health/), [examples/load/source.go/](examples/load/source.go/), [example-otel/](example-otel/) and
 [example-cloudnative/](example-cloudnative/). **GORM semantics are [gorm's](https://gorm.io/docs/);
 MySQL DSN parameter semantics are [go-sql-driver/mysql's](https://github.com/go-sql-driver/mysql#dsn-data-source-name)**
 — this doc covers the binding surface and the go-spring increment (wiring, discovery, TLS, observe, health).

@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-一个跑在双向 TLS 上的 Echo server。证书在启动时生成（`certs.go`），所以不提交任何密钥，也不会过期。
+一个跑在双向 TLS 上的 Echo server。证书在启动时生成（`smoke/certs`），所以不提交任何密钥，也不会过期。
 TLS 就是普通的 starter 配置——实例的 `spring.echo.tls.tls` 块——`Server` 里一行 TLS 代码都没有。
 
 ## 验证

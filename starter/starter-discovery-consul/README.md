@@ -189,8 +189,8 @@ meta key carries transport selection, mirroring the etcd/nacos adapters.
 
 ## Smoke Test
 
-[example/check.sh](example/check.sh) runs the unit tests, then — if Docker is
-available — starts a Consul dev agent, boots [example](example/main.go) (which
+[examples/basic/wiring_test.go/check.sh](examples/basic/wiring_test.go/check.sh) runs the unit tests, then — if Docker is
+available — starts a Consul dev agent, boots [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go) (which
 registers, resolves its own registration back through the derived discovery
 backend, then SIGTERMs itself so the deregister path runs), and asserts the
 instance appeared. It is skipped gracefully without Docker.

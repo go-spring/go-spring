@@ -49,7 +49,7 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
 

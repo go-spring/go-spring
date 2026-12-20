@@ -26,7 +26,7 @@ import (
 )
 
 // The acquire/renew/release paths need a live consul agent (sessions, blocking
-// queries), which unit tests here cannot provide; see example/ for a
+// queries), which unit tests here cannot provide; see examples/basic/wiring_test.go/ for a
 // docker-gated smoke run. These tests cover the pure helpers and option
 // shaping the live path depends on — including the TTL clamp that keeps consul
 // from rejecting the whole starter over an out-of-range TTL.

@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `starter_test.go`) and the runnable
-examples: [example/](example/), [example-load/](example-load/), [example-otel/](example-otel/)
+examples: [examples/load/wiring_test.go/](examples/load/wiring_test.go/), [examples/load/source.go/](examples/load/source.go/), [example-otel/](example-otel/)
 (docker-gated `check.sh`). **SQL Server connection semantics are the driver's** —
 [microsoft/go-mssqldb](https://github.com/microsoft/go-mssqldb) (via
 [gorm.io/driver/sqlserver](https://gorm.io/docs/connecting_to_the_database#SQL-Server));
@@ -20,7 +20,7 @@ nothing (`starter_test.go:TestSqlserverNotTriggered`).
 ## 1. Complete worked project
 
 A service with a direct-dial instance, plus a discovery-backed instance whose address comes
-from a registered discovery backend. File tree (mirrors [example/](example/)):
+from a registered discovery backend. File tree (mirrors [examples/load/wiring_test.go/](examples/load/wiring_test.go/)):
 
 ```
 demo/
@@ -29,8 +29,8 @@ demo/
 ├── discovery.go
 ├── conf/
 │   └── app.properties
-├── docker-compose.yml   # from example/docker-compose.yml
-└── check.sh             # from example/check.sh
+├── docker-compose.yml   # from examples/load/wiring_test.go/docker-compose.yml
+└── check.sh             # from examples/load/wiring_test.go/check.sh
 ```
 
 **go.mod** (deps that matter):
@@ -43,7 +43,7 @@ require (
 )
 ```
 
-**main.go** (trimmed from `example/main.go`):
+**main.go** (trimmed from `examples/load/wiring_test.go/main.go`):
 
 ```go
 package main
@@ -112,7 +112,7 @@ func init() {
 }
 ```
 
-**conf/app.properties** (copied from `example/conf/app.properties`):
+**conf/app.properties** (copied from `examples/load/wiring_test.go/conf/app.properties`):
 
 ```properties
 spring.gorm.primary.backend=sqlserver
@@ -211,7 +211,7 @@ republished endpoint set is followed, departed pools are reclaimed. The Connecto
 
 Consequence: with `service-name` set, the configured `host`/`port` are never dialed — but
 they are **not optional either**: the seed DSN must parse through `msdsn.Parse`. The
-example sets deliberate dummies `0.0.0.0`/`0` to prove addressing comes from discovery. In
+examples/load/wiring_test.go sets deliberate dummies `0.0.0.0`/`0` to prove addressing comes from discovery. In
 mesh mode (`Runtime.UsesDiscovery` returns false) the configured Host is used as-is — the
 sidecar owns discovery+LB.
 
@@ -296,15 +296,15 @@ spring.gorm.primary.tls.insecure-skip-verify=true   # dev only
 
 ### 4.2 Verify discovery addressing
 
-The example's `discovery` instance sets no `host`/`port` — the seed endpoint fills them; a successful
+The examples/load/wiring_test.go's `discovery` instance sets no `host`/`port` — the seed endpoint fills them; a successful
 `Response from discovered server:` line proves the dialed address came from the backend.
 With a live backend, scale the service and watch new pool connections land on the new
 endpoint — every governed round picks a peer and runs on that endpoint's pool.
 
-### 4.3 Resilience / fault drill (example-load)
+### 4.3 Resilience / fault drill (examples/load/source.go)
 
 ```bash
-cd example-load && docker compose up -d
+cd examples/load/source.go && docker compose up -d
 go run . -duration=10s                       # baseline SELECT 1 throughput
 # set fire — edit conf/governance.properties (hot-reload via the policy roots's file source):
 #   spring.fault.client.rate=0.5  spring.fault.client.error=generic
@@ -336,7 +336,7 @@ logger (routed through go-spring.org/log, TagAppDef, plain-text body).
 | Cert hostname mismatch with discovery dummies | the discovery-resolved address is not the name in the certificate | set `tls.server-name` to the certificate's name (→ `hostNameInCertificate`). |
 | Discovery instance never connects | backend label mismatch (`discovery` key) or service not registered | check the bean name vs config; resolver errors log at startup. |
 | Login timeouts under load | `connect-timeout` too low | raise, or leave 0 for the driver default. |
-| `key`/`value` column SQL errors | reserved words in SQL Server | remap via gorm tags (`column:kkey`), as the example does. |
+| `key`/`value` column SQL errors | reserved words in SQL Server | remap via gorm tags (`column:kkey`), as the examples/load/wiring_test.go does. |
 
 ## 6. Design Health
 
@@ -351,4 +351,4 @@ logger (routed through go-spring.org/log, TagAppDef, plain-text body).
 Design suspects: no path to a `*tls.Config`-based connector for mTLS (the
 shared-block-vs-dialect mismatch and the sub-second truncation were fixed 2026-08); the
 "dummy host/port still required for DSN parsing" suspect was closed 2026-12-17 — the discovery
-arm fills host/port from the seed endpoint before parsing, so the example sets none.
+arm fills host/port from the seed endpoint before parsing, so the examples/load/wiring_test.go sets none.

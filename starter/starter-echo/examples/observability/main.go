@@ -29,17 +29,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/metrics"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-actuator"
 	StarterEcho "go-spring.org/starter-echo"
 	_ "go-spring.org/starter-otel"
@@ -164,62 +161,14 @@ func runTest() {
 	// Metric: the request counter is aggregated per route and has counted at
 	// least the requestCount requests made so far.
 	scrape := getMetrics()
-	total, line, ok := routeCounterLine(scrape)
-	if !ok {
-		smoke.Fail("metrics: no %s sample carrying http_route=%q in the scrape:\n%s", countMetric, route, scrape)
+	if !metrics.Has(scrape, "http_server_request_duration_seconds_count", map[string]string{"http_route": route}) {
+		smoke.Fail("metrics: no http_server_request_duration_seconds_count sample carrying http_route=%q in the scrape:\n%s", route, scrape)
 	}
-	if total < requestCount {
-		smoke.Fail("metrics: %s counted %v requests on %s, want at least %d", countMetric, total, route, requestCount)
+	if total := metrics.Sum(scrape, "http_server_request_duration_seconds_count", map[string]string{"http_route": route}); total < requestCount {
+		smoke.Fail("metrics: http_server_request_duration_seconds_count counted %v requests on %s, want at least %d", total, route, requestCount)
 	}
-	fmt.Printf("metric OK: %s\n", line)
+	fmt.Printf("metric OK: http_server_request_duration_seconds_count{http_route=%q} = %v\n", route, metrics.Sum(scrape, "http_server_request_duration_seconds_count", map[string]string{"http_route": route}))
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
-}
-
-// countMetric is otelhttp's server request counter in the Prometheus
-// exposition (the _count series of the request duration histogram), as
-// `<name>{<attributes>} <value>`.
-const countMetric = "http_server_request_duration_seconds_count"
-
-// routeCounterLine finds the counter sample of countMetric whose attributes
-// carry the route. Prometheus text format renames the span's http.route
-// attribute to http_route and lists one line per attribute set (status code,
-// HTTP method), so the counts of the matching lines are summed.
-func routeCounterLine(scrape string) (float64, string, bool) {
-	var total float64
-	var found string
-	for _, line := range strings.Split(scrape, "\n") {
-		name, attrs, value, ok := splitSample(line)
-		if !ok || name != countMetric || !strings.Contains(attrs, `http_route="`+route+`"`) {
-			continue
-		}
-		n, err := strconv.ParseFloat(value, 64)
-		if err != nil {
-			smoke.Fail("metrics: sample %q has value %q: %v", line, value, err)
-		}
-		total += n
-		found = line
-	}
-	return total, found, found != ""
-}
-
-// splitSample splits a Prometheus exposition sample into its metric name,
-// its attribute list and its value.
-func splitSample(line string) (name, attrs, value string, ok bool) {
-	if line == "" || strings.HasPrefix(line, "#") {
-		return "", "", "", false
-	}
-	open, close := strings.Index(line, "{"), strings.Index(line, "}")
-	if open < 0 || close < open {
-		parts := strings.Fields(line)
-		if len(parts) < 2 {
-			return "", "", "", false
-		}
-		return parts[0], "", parts[1], true
-	}
-	return line[:open], line[open+1 : close], strings.TrimSpace(line[close+1:]), true
 }
 
 // get fetches url, sending traceparent as the header unless it is empty.
@@ -269,19 +218,3 @@ func validTraceparent(tp string) bool {
 
 // client scrapes /metrics directly, ignoring proxy environment variables.
 var client = &http.Client{Transport: &http.Transport{Proxy: nil}, Timeout: 10 * time.Second}
-
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
-}

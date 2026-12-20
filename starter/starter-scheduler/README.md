@@ -145,12 +145,12 @@ instrument reference.
 
 ## Example
 
-See [`example/`](example) for a runnable demo exercising `fixed-rate`,
+See [`examples/basic/wiring_test.go/`](examples/basic/wiring_test.go) for a runnable demo exercising `fixed-rate`,
 `fixed-delay`, `cron` and a lock-guarded job (backed by an in-process
 `MemoryLocker`, so no docker is required):
 
 ```bash
-cd example && ./check.sh
+cd examples/basic/wiring_test.go && ./check.sh
 ```
 
 ## Design Notes
@@ -160,7 +160,7 @@ cd example && ./check.sh
   part of what the job *is*; a retunable cadence is an ops knob, which is what a
   job platform (`starter-xxl-job`) is for.
 * **Cron is 5-field with 1-minute granularity** (`min hour dom month dow`). The
-  example's smoke window deliberately does not fire cron — it only verifies
+  examples/basic/wiring_test.go's smoke window deliberately does not fire cron — it only verifies
   wiring.
 * **Multi-replica de-duplication is strict max-concurrency = 1.** Every fire
   re-attempts the lock and the loser skips that fire; it is not "one replica owns

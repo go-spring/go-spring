@@ -46,8 +46,8 @@ go get go-spring.org/starter-http-client
 
 ### 1. 声明接口并生成客户端
 
-在 IDL 中描述远程调用(见 [example/idl/greet.idl](example/idl/greet.idl)),用
-`gs-http-gen --client` 生成 Go 客户端。生成的包([example/proto](example/proto))
+在 IDL 中描述远程调用(见 [examples/load/wiring_test.go/idl/greet.idl](examples/load/wiring_test.go/idl/greet.idl)),用
+`gs-http-gen --client` 生成 Go 客户端。生成的包([examples/load/wiring_test.go/proto](examples/load/wiring_test.go/proto))
 提供一个只含 `Target` 字段的 `Client` 结构体。
 
 ### 2. 引入 starter 并配置客户端实例
@@ -59,7 +59,7 @@ import _ "go-spring.org/starter-http-client"
 `spring.http-client` 前缀即实现名,因此其下每个条目都是实例,为进程级 transport 贡献一条
 路由;没有 `backend` 判别字段,也没有 family 级 `default` 桶。在直连地址与经由发现的服务之间
 切换,只需改配置——调用代码始终不变。见
-[example/conf/app.properties](example/conf/app.properties):
+[examples/load/wiring_test.go/conf/app.properties](examples/load/wiring_test.go/conf/app.properties):
 
 ```properties
 # 直连地址 —— 固定到某台主机,不走发现。
@@ -79,7 +79,7 @@ spring.http-client.guarded.addr=127.0.0.1:9473
 ### 3. 调用
 
 生成的客户端直接给 `Target` 即可——无需注入任何东西,已安装的 transport 按 target
-分派。见 [example/main.go](example/main.go):
+分派。见 [examples/load/wiring_test.go/main.go](examples/load/wiring_test.go/main.go):
 
 ```go
 client := &proto.Client{Target: "greet-svc"}
@@ -88,7 +88,7 @@ _, resp, err := client.Greet(ctx, &proto.GreetReq{Name: "Grace"})
 
 ## 核心特性
 
-[main.go](example/main.go) 会启动三个进程内后端,并端到端断言全部四项结果:
+[main.go](examples/load/wiring_test.go/main.go) 会启动三个进程内后端,并端到端断言全部四项结果:
 
 * **直连地址** —— `direct` 客户端固定到某个后端。
 * **服务发现 + 负载均衡** —— `discovered` 客户端按服务名路由,在多个实例间轮询

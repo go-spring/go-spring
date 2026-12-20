@@ -29,15 +29,13 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterHertz "go-spring.org/starter-hertz"
 )
 
@@ -206,9 +204,6 @@ func runTest() {
 		smoke.Fail("preflight: Access-Control-Allow-Headers %q does not allow X-Request-ID", h)
 	}
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
 }
 
 // get fetches the /api route at path, sending requestID as X-Request-ID unless
@@ -219,19 +214,4 @@ func get(path, requestID string) smoke.Resp {
 		req.Header.Set("X-Request-ID", requestID)
 	}
 	return smoke.Do(req)
-}
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

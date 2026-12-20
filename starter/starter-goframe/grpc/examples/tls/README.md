@@ -12,7 +12,7 @@ certificate, returns `grpc.Creds(credentials.NewTLS(...))` and hands it to
 `NewInstance(config, opts...)`. It runs when the server is constructed, after
 `main` wrote the certificates.
 
-**2. Certificates are generated at startup.** `certs.go` writes a CA, a server
+**2. Certificates are generated at startup.** `smoke/certs` writes a CA, a server
 pair and an unrelated rogue CA; nothing is committed and nothing expires.
 
 **3. The self-test covers both sides.** A client trusting the example CA

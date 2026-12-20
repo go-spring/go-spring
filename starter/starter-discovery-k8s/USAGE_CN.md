@@ -1,7 +1,7 @@
 # starter-discovery-k8s 使用说明 — 参考
 
 详细用法参考。总览见 [README_CN.md](README_CN.md)。文中所有行为断言都对过 starter 源码
-（`starter.go`、`config.go`、`dns.go`、`endpointslice.go`）与可运行的 [example/](example/)
+（`starter.go`、`config.go`、`dns.go`、`endpointslice.go`）与可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)
 （单测 + `check.sh` 启动冒烟；完整端到端需要真集群）。
 **Kubernetes 自身的语义（Service、EndpointSlice、DNS、就绪度）以
 [Kubernetes 文档](https://kubernetes.io/docs/concepts/services-networking/)为准**——下文
@@ -89,14 +89,14 @@ spring.redis.demo.discovery=main
 spring.redis.demo.conn-max-lifetime=30s           # 短连接跟随端点变动
 ```
 
-（example/ 应用演示的是直连形式——注入 `main` 后端 bean 后 `Resolve("demo")`——这正是每个
-客户端 starter 底下做的事；见 `example/main.go:77-92`。）
+（examples/basic/wiring_test.go/ 应用演示的是直连形式——注入 `main` 后端 bean 后 `Resolve("demo")`——这正是每个
+客户端 starter 底下做的事；见 `examples/basic/wiring_test.go/main.go:77-92`。）
 
-**Provider 清单**（照搬 `example/deploy/demo-service.yaml`）：2 副本 Deployment 带 readiness
+**Provider 清单**（照搬 `examples/basic/wiring_test.go/deploy/demo-service.yaml`）：2 副本 Deployment 带 readiness
 探针，以及一个 `clusterIP: None` 且带命名端口 `grpc` 的 Service。dns 模式**必须** headless——
 普通 Service 只会解析出 ClusterIP，而不是逐 Pod 记录。
 
-**验证**（集群内，同 `example/README.md` + `check.sh`）：
+**验证**（集群内，同 `examples/basic/wiring_test.go/README.md` + `check.sh`）：
 
 ```bash
 kubectl apply -f deploy/demo-service.yaml
@@ -107,7 +107,7 @@ kubectl logs deploy/discovery-k8s-example -f
 ```
 
 集群外开发：设 `kubeconfig=/home/me/.kube/config` 且 `mode=endpointslice`；dns 模式需要集群
-DNS，集群外解析会以 lookup 错误失败（example 把它当警告处理并干净退出——`example/main.go:83-90`）。
+DNS，集群外解析会以 lookup 错误失败（examples/basic/wiring_test.go 把它当警告处理并干净退出——`examples/basic/wiring_test.go/main.go:83-90`）。
 
 ---
 

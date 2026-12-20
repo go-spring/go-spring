@@ -23,7 +23,7 @@ import (
 	"time"
 
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 )
 
 // Probe is a plain bean whose definition is tracked by the smoke check.

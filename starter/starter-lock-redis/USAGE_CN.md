@@ -4,8 +4,8 @@
 
 详尽使用参考。概览见 [README_CN.md](README_CN.md)。下文所有行为声明均对照 starter 源码
 （`starter.go`、`config.go`、`lock.go`）、共享抽象
-[cloud/lock](../../cloud/lock) 与自校验的 [example/](example)
-（`example/check.sh`）核实。Redis 自身语义（SET NX PX、脚本、过期）见
+[cloud/lock](../../cloud/lock) 与自校验的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go)
+（`examples/basic/wiring_test.go/check.sh`）核实。Redis 自身语义（SET NX PX、脚本、过期）见
 [Redis 官方文档](https://redis.io/docs/latest/commands/set/)——本文只写 go-spring 的增量。
 
 **激活方式**：任一 `backend=redis` 的 `spring.lock.<name>` 条目都会以裸 `<name>`
@@ -109,7 +109,7 @@ spring.lock.jobs.client=cache          # 必填；为空 fail-fast
 spring.lock.jobs.ttl=10s               # 默认 lease TTL（每次调用 WithTTL 优先）
 spring.lock.jobs.renew-interval=0      # 0 -> ttl/3；负数关闭自动续约
 spring.lock.jobs.retry-interval=100ms  # 竞争时 Acquire 的轮询间隔
-spring.lock.jobs.key-prefix=starter-lock-redis:example:
+spring.lock.jobs.key-prefix=starter-lock-redis:examples/basic/wiring_test.go:
 
 # --- 可观测（starter-otel） ----------------------------------------------------
 spring.observability.service-name=demo
@@ -119,17 +119,17 @@ spring.observability.trace.endpoint=127.0.0.1:4317
 # observe-lock 适配器的访问日志粒度（以下为默认值）。
 ```
 
-**验证**（本地 Redis，可用 `example/docker-compose.yml`）：
+**验证**（本地 Redis，可用 `examples/basic/wiring_test.go/docker-compose.yml`）：
 
 ```bash
 go run .                                            # 启动并跑自校验流程
-redis-cli keys 'starter-lock-redis:example:*'       # 持锁期间可见锁 key
-redis-cli ttl 'starter-lock-redis:example:demo'     # ~TTL，被续约循环刷新
+redis-cli keys 'starter-lock-redis:examples/basic/wiring_test.go:*'       # 持锁期间可见锁 key
+redis-cli ttl 'starter-lock-redis:examples/basic/wiring_test.go:demo'     # ~TTL，被续约循环刷新
 ```
 
-可运行的 [example/](example) 是自校验的：覆盖 TryAcquire/竞争/idempotent-Unlock/重新获取/
+可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go) 是自校验的：覆盖 TryAcquire/竞争/idempotent-Unlock/重新获取/
 阻塞 Acquire、key 前缀隔离、接管后的 token fencing、超过 TTL 的自动续租、键消失时的
-`Lost()` 信号，以及并发唯一赢家竞争，并在全部通过后退出 0；`example/check.sh` 用 docker
+`Lost()` 信号，以及并发唯一赢家竞争，并在全部通过后退出 0；`examples/basic/wiring_test.go/check.sh` 用 docker
 compose 包裹执行。单测（`go test ./...`）只覆盖 observe 包装契约，不需要 Redis。
 
 ---
@@ -225,10 +225,10 @@ TTL / renew / retry 经 `lock.Resolve`（cloud/lock/resolve.go）解析，高层
 ### 4.1 竞争锁
 
 两个终端对同一 Redis；终端 1 的应用持有
-`starter-lock-redis:example:demo`：
+`starter-lock-redis:examples/basic/wiring_test.go:demo`：
 
 ```bash
-redis-cli get 'starter-lock-redis:example:demo'   # fencing token（随机 hex）
+redis-cli get 'starter-lock-redis:examples/basic/wiring_test.go:demo'   # fencing token（随机 hex）
 ```
 
 终端 2 的 `TryAcquire` 返回 `ok=false, err=nil`；其 `Acquire` 约在终端 1 Unlock 时返回
@@ -240,7 +240,7 @@ redis-cli get 'starter-lock-redis:example:demo'   # fencing token（随机 hex�
 2. 获取并持有；观察 key 无任何客户端动作即过期：
 
 ```bash
-watch -n1 redis-cli ttl 'starter-lock-redis:example:demo'   # 3..2..1 → key 消失
+watch -n1 redis-cli ttl 'starter-lock-redis:examples/basic/wiring_test.go:demo'   # 3..2..1 → key 消失
 ```
 
 3. 过期后另一副本的 `Acquire` 立即获胜。原持有者的 `select { case <-lk.Lost(): }` 只在下
@@ -251,7 +251,7 @@ watch -n1 redis-cli ttl 'starter-lock-redis:example:demo'   # 3..2..1 → key �
 默认配置（`renew-interval=0` → ttl/3）下，以 `ttl=10s` 持锁，观察 TTL 每 ~3.3 秒被刷新：
 
 ```bash
-watch -n1 redis-cli ttl 'starter-lock-redis:example:demo'   # ~10 → ~7 → 10 往复
+watch -n1 redis-cli ttl 'starter-lock-redis:examples/basic/wiring_test.go:demo'   # ~10 → ~7 → 10 往复
 ```
 
 带外改写 key 破坏续约（`redis-cli set <key> oops PX 99999`）：下一次续约返回 `0`，
@@ -271,10 +271,10 @@ watch -n1 redis-cli ttl 'starter-lock-redis:example:demo'   # ~10 → ~7 → 10 
 
 ```bash
 go test ./...               # 单测：observe 包装契约，不需要 Redis
-cd example && ./check.sh    # docker 门控：compose 起 redis，跑自校验 example
+cd examples/basic/wiring_test.go && ./check.sh    # docker 门控：compose 起 redis，跑自校验 examples/basic/wiring_test.go
 ```
 
-`go test ./...` 没有 `-tags integration` 变体。真实后端行为由 example 证明：锁竞争、
+`go test ./...` 没有 `-tags integration` 变体。真实后端行为由 examples/basic/wiring_test.go 证明：锁竞争、
 key 前缀隔离、幂等 Unlock、接管后的 token fencing、续租、丢锁信号、阻塞 Acquire，
 以及并发唯一赢家竞争。
 

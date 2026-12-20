@@ -2,11 +2,11 @@ go 1.27
 
 use (
 	./cloud
-	./cloud/experimental/loadtest/example
-	./cloud/experimental/session/example
-	./cloud/lock/example
-	./cloud/observability/example-otel
-	./cloud/security/example
+	./cloud/experimental/loadtest/examples/basic
+	./cloud/experimental/session/examples/basic
+	./cloud/lock/examples/basic
+	./cloud/observability/examples/otel
+	./cloud/security/examples/basic
 	./contrib/conformance
 	./contrib/discovery/consul
 	./gs/experimental/gs-gui
@@ -30,85 +30,85 @@ use (
 	./scripts/bomtool
 	./spring
 	./starter/experimental/starter-asynq
-	./starter/experimental/starter-asynq/example
+	./starter/experimental/starter-asynq/examples/basic
 	./starter/experimental/starter-batch
 	./starter/experimental/starter-batch-redis
-	./starter/experimental/starter-batch/example
+	./starter/experimental/starter-batch/examples/basic
 	./starter/experimental/starter-casbin
-	./starter/experimental/starter-casbin/example
+	./starter/experimental/starter-casbin/examples/basic
 	./starter/experimental/starter-gateway
-	./starter/experimental/starter-gateway/example
+	./starter/experimental/starter-gateway/examples/basic
 	./starter/experimental/starter-grpc-client
-	./starter/experimental/starter-grpc-client/example
+	./starter/experimental/starter-grpc-client/examples/basic
 	./starter/experimental/starter-lua-filter
-	./starter/experimental/starter-lua-filter/example
+	./starter/experimental/starter-lua-filter/examples/basic
 	./starter/experimental/starter-mail
-	./starter/experimental/starter-mail/example
+	./starter/experimental/starter-mail/examples/basic
 	./starter/experimental/starter-migration-goose
-	./starter/experimental/starter-migration-goose/example
+	./starter/experimental/starter-migration-goose/examples/basic
 	./starter/experimental/starter-milvus
-	./starter/experimental/starter-milvus/example
+	./starter/experimental/starter-milvus/examples/basic
 	./starter/experimental/starter-oauth2-client
-	./starter/experimental/starter-oauth2-client/example
+	./starter/experimental/starter-oauth2-client/examples/basic
 	./starter/experimental/starter-oauth2-resourceserver
-	./starter/experimental/starter-oauth2-resourceserver/example
+	./starter/experimental/starter-oauth2-resourceserver/examples/basic
 	./starter/experimental/starter-oauth2-authorization-server
-	./starter/experimental/starter-oauth2-authorization-server/example
+	./starter/experimental/starter-oauth2-authorization-server/examples/basic
 	./starter/experimental/starter-session-memory
 	./starter/experimental/starter-session-redis
-	./starter/experimental/starter-session-redis/example
+	./starter/experimental/starter-session-redis/examples/basic
 	./starter/experimental/starter-swagger
-	./starter/experimental/starter-swagger/example
+	./starter/experimental/starter-swagger/examples/basic
 	./starter/experimental/starter-transaction-at-gorm
-	./starter/experimental/starter-transaction-at-gorm/example
+	./starter/experimental/starter-transaction-at-gorm/examples/basic
 	./starter/experimental/starter-transaction-gorm
 	./starter/experimental/starter-transaction-saga
 	./starter/experimental/starter-transaction-seata
 	./starter/experimental/starter-transaction-seata-gorm
-	./starter/experimental/starter-transaction-seata-gorm/example
+	./starter/experimental/starter-transaction-seata-gorm/examples/basic
 	./starter/experimental/starter-transaction-tcc
-	./starter/experimental/starter-transaction-tcc/example
+	./starter/experimental/starter-transaction-tcc/examples/basic
 	./starter/experimental/starter-webhook
-	./starter/experimental/starter-webhook/example
+	./starter/experimental/starter-webhook/examples/basic
 	./starter/experimental/starter-xxljob
-	./starter/experimental/starter-xxljob/example
+	./starter/experimental/starter-xxljob/examples/basic
 	./starter/starter-actuator
-	./starter/starter-actuator/example
+	./starter/starter-actuator/examples/basic
 	./starter/starter-admin-ui
-	./starter/starter-admin-ui/example
+	./starter/starter-admin-ui/examples/basic
 	./starter/starter-ants
-	./starter/starter-ants/example
+	./starter/starter-ants/examples/basic
 	./starter/starter-bigcache
-	./starter/starter-bigcache/example
+	./starter/starter-bigcache/examples/basic
 	./starter/starter-cassandra
-	./starter/starter-cassandra/example
+	./starter/starter-cassandra/examples/basic
 	./starter/starter-config-apollo
-	./starter/starter-config-apollo/example
+	./starter/starter-config-apollo/examples/basic
 	./starter/starter-config-consul
-	./starter/starter-config-consul/example
+	./starter/starter-config-consul/examples/basic
 	./starter/starter-config-etcd
-	./starter/starter-config-etcd/example
+	./starter/starter-config-etcd/examples/basic
 	./starter/starter-config-file
-	./starter/starter-config-file/example
-	./starter/starter-config-file/example-configtree
+	./starter/starter-config-file/examples/basic
+	./starter/starter-config-file/examples/configtree
 	./starter/starter-config-k8s
-	./starter/starter-config-k8s/example
+	./starter/starter-config-k8s/examples/basic
 	./starter/starter-config-nacos
 	./starter/starter-config-nacos/conformance
-	./starter/starter-config-nacos/example
+	./starter/starter-config-nacos/examples/basic
 	./starter/starter-config-vault
-	./starter/starter-config-vault/example
+	./starter/starter-config-vault/examples/basic
 	./starter/starter-consul
 	./starter/starter-discovery-consul
-	./starter/starter-discovery-consul/example
+	./starter/starter-discovery-consul/examples/basic
 	./starter/starter-discovery-etcd
-	./starter/starter-discovery-etcd/example
+	./starter/starter-discovery-etcd/examples/basic
 	./starter/starter-discovery-k8s
-	./starter/starter-discovery-k8s/example
+	./starter/starter-discovery-k8s/examples/basic
 	./starter/starter-discovery-nacos
-	./starter/starter-discovery-nacos/example
+	./starter/starter-discovery-nacos/examples/basic
 	./starter/starter-discovery-zookeeper
-	./starter/starter-discovery-zookeeper/example
+	./starter/starter-discovery-zookeeper/examples/basic
 	./starter/starter-dubbo
 	./starter/starter-dubbo/examples/basic
 	./starter/starter-dubbo/examples/classic-dubbo
@@ -139,8 +139,8 @@ use (
 	./starter/starter-echo/examples/tls
 	./starter/starter-echo/examples/validation
 	./starter/starter-elasticsearch
-	./starter/starter-elasticsearch/example
-	./starter/starter-elasticsearch/example-load
+	./starter/starter-elasticsearch/examples/basic
+	./starter/starter-elasticsearch/examples/load
 	./starter/starter-etcd
 	./starter/starter-gin
 	./starter/starter-gin/examples/basic
@@ -182,31 +182,31 @@ use (
 	./starter/starter-goframe/ws/examples/basic
 	./starter/starter-gorm
 	./starter/starter-gorm-clickhouse
-	./starter/starter-gorm-clickhouse/example
-	./starter/starter-gorm-clickhouse/example-load
+	./starter/starter-gorm-clickhouse/examples/basic
+	./starter/starter-gorm-clickhouse/examples/load
 	./starter/starter-gorm-mysql
-	./starter/starter-gorm-mysql/example
-	./starter/starter-gorm-mysql/example-load
+	./starter/starter-gorm-mysql/examples/basic
+	./starter/starter-gorm-mysql/examples/load
 	./starter/starter-gorm-postgres
-	./starter/starter-gorm-postgres/example
-	./starter/starter-gorm-postgres/example-load
+	./starter/starter-gorm-postgres/examples/basic
+	./starter/starter-gorm-postgres/examples/load
 	./starter/starter-gorm-sqlite
-	./starter/starter-gorm-sqlite/example
+	./starter/starter-gorm-sqlite/examples/basic
 	./starter/starter-gorm-sqlserver
-	./starter/starter-gorm-sqlserver/example
-	./starter/starter-gorm-sqlserver/example-load
+	./starter/starter-gorm-sqlserver/examples/basic
+	./starter/starter-gorm-sqlserver/examples/load
 	./starter/starter-governance-consul
-	./starter/starter-governance-consul/example
+	./starter/starter-governance-consul/examples/basic
 	./starter/starter-governance-etcd
-	./starter/starter-governance-etcd/example
+	./starter/starter-governance-etcd/examples/basic
 	./starter/starter-governance-k8s
-	./starter/starter-governance-k8s/example
+	./starter/starter-governance-k8s/examples/basic
 	./starter/starter-governance-nacos
-	./starter/starter-governance-nacos/example
+	./starter/starter-governance-nacos/examples/basic
 	./starter/starter-governance-sentinel
-	./starter/starter-governance-sentinel/example
+	./starter/starter-governance-sentinel/examples/basic
 	./starter/starter-grpc-server
-	./starter/starter-grpc-server/example
+	./starter/starter-grpc-server/examples/basic
 	./starter/starter-hertz
 	./starter/starter-hertz/examples/basic
 	./starter/starter-hertz/examples/idl
@@ -218,13 +218,13 @@ use (
 	./starter/starter-hertz/examples/tls
 	./starter/starter-hertz/examples/validation
 	./starter/starter-http-client
-	./starter/starter-http-client/example
-	./starter/starter-http-client/example-load
+	./starter/starter-http-client/examples/basic
+	./starter/starter-http-client/examples/load
 	./starter/starter-http-server
-	./starter/starter-http-server/example
+	./starter/starter-http-server/examples/basic
 	./starter/starter-k8s
 	./starter/starter-kafka
-	./starter/starter-kafka/example
+	./starter/starter-kafka/examples/basic
 	./starter/starter-kitex
 	./starter/starter-kitex/examples/basic
 	./starter/starter-kitex/examples/generic
@@ -247,59 +247,59 @@ use (
 	./starter/starter-kratos/http/examples/validation
 	./starter/starter-kratos/ws/examples/basic
 	./starter/starter-lock-consul
-	./starter/starter-lock-consul/example
+	./starter/starter-lock-consul/examples/basic
 	./starter/starter-lock-etcd
-	./starter/starter-lock-etcd/example
+	./starter/starter-lock-etcd/examples/basic
 	./starter/starter-lock-k8s
-	./starter/starter-lock-k8s/example
+	./starter/starter-lock-k8s/examples/basic
 	./starter/starter-lock-memory
 	./starter/starter-lock-redis
-	./starter/starter-lock-redis/example
+	./starter/starter-lock-redis/examples/basic
 	./starter/starter-luohua
-	./starter/starter-luohua/example
+	./starter/starter-luohua/examples/basic
 	./starter/starter-mongodb
-	./starter/starter-mongodb/example
-	./starter/starter-mongodb/example-load
+	./starter/starter-mongodb/examples/basic
+	./starter/starter-mongodb/examples/load
 	./starter/starter-mqtt
-	./starter/starter-mqtt/example
+	./starter/starter-mqtt/examples/basic
 	./starter/starter-nacos
 	./starter/starter-nats
-	./starter/starter-nats/example
+	./starter/starter-nats/examples/basic
 	./starter/starter-neo4j
-	./starter/starter-neo4j/example
-	./starter/starter-neo4j/example-load
+	./starter/starter-neo4j/examples/basic
+	./starter/starter-neo4j/examples/load
 	./starter/starter-otel
-	./starter/starter-otel/example
+	./starter/starter-otel/examples/basic
 	./starter/starter-pprof
-	./starter/starter-pprof/example
+	./starter/starter-pprof/examples/basic
 	./starter/starter-pulsar
-	./starter/starter-pulsar/example
+	./starter/starter-pulsar/examples/basic
 	./starter/starter-rabbitmq
-	./starter/starter-rabbitmq/example
+	./starter/starter-rabbitmq/examples/basic
 	./starter/starter-ratelimit-redis
-	./starter/starter-ratelimit-redis/example
+	./starter/starter-ratelimit-redis/examples/basic
 	./starter/starter-redigo
-	./starter/starter-redigo/example
-	./starter/starter-redigo/example-load
+	./starter/starter-redigo/examples/basic
+	./starter/starter-redigo/examples/load
 	./starter/starter-rocketmq
-	./starter/starter-rocketmq/example
+	./starter/starter-rocketmq/examples/basic
 	./starter/starter-s3
-	./starter/starter-s3/example
+	./starter/starter-s3/examples/basic
 	./starter/starter-scheduler
-	./starter/starter-scheduler/example
+	./starter/starter-scheduler/examples/basic
 	./starter/starter-tdengine
-	./starter/starter-tdengine/example
+	./starter/starter-tdengine/examples/basic
 	./starter/starter-thrift
-	./starter/starter-thrift/example
+	./starter/starter-thrift/examples/basic
 	./starter/starter-trpc
-	./starter/starter-trpc/example-basic
-	./starter/starter-trpc/example-naming-consul
-	./starter/starter-trpc/example-observability
-	./starter/starter-trpc/example-restful
-	./starter/starter-trpc/example-retry
-	./starter/starter-trpc/example-stream
-	./starter/starter-trpc/example-tls
-	./starter/starter-trpc/example-tracing
-	./starter/starter-trpc/example-validation
+	./starter/starter-trpc/examples/basic
+	./starter/starter-trpc/examples/naming-consul
+	./starter/starter-trpc/examples/observability
+	./starter/starter-trpc/examples/restful
+	./starter/starter-trpc/examples/retry
+	./starter/starter-trpc/examples/stream
+	./starter/starter-trpc/examples/tls
+	./starter/starter-trpc/examples/tracing
+	./starter/starter-trpc/examples/validation
 	./stdlib
 )

@@ -49,7 +49,7 @@ Registration alone is inert — a name nobody lists never runs.
 | `issuer` | `luohua` | Expected token issuer. |
 
 `LuohuaSSO.Issue(subject, tenant, authorities, ttl)` mints a token for tests /
-the example; `Validate` plugs into the per-family `Authenticate` / `Authorize`
+the examples/basic/security_gin.go; `Validate` plugs into the per-family `Authenticate` / `Authorize`
 middleware shells unchanged. Bring your own OIDC/JWT verifier by providing your
 own `security.TokenValidator` — luohua never special-cases its own.
 
@@ -109,7 +109,7 @@ context at extraction time. Your own hook, if you install one, is untouched.
 ## Full baseline (`app.properties`)
 
 A service blank-imports `starter-luohua` **and** `starter-otel` (the otel starter
-owns the Tracer/Meter providers and the propagator the example composed into),
+owns the Tracer/Meter providers and the propagator the examples/basic/security_gin.go composed into),
 then arms the whole baseline with one config block:
 
 ```properties

@@ -28,7 +28,7 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	_ "go-spring.org/starter-discovery-nacos"
 )
 

@@ -24,16 +24,13 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
 
@@ -92,7 +89,6 @@ func main() {
 
 	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
-	fmt.Println("SMOKE OK")
 }
 
 func runTest() {
@@ -114,17 +110,4 @@ func runTest() {
 		AssertStatus(http.StatusOK).
 		AssertBody("Hello, middleware!")
 	fmt.Println("server still serving after the panic")
-}
-
-// init sets the working directory to the directory where this source file
-// resides, so conf/app.properties resolves however the binary is launched.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
 }

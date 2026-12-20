@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). Every behavior claim is verified against
 the starter source (`starter.go`, `config.go`, `ui.go`) and the runnable self-asserting
-[example/](example/) (`example/check.sh`, zero external services). Swagger UI itself is
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (`examples/basic/wiring_test.go/check.sh`, zero external services). Swagger UI itself is
 [swagger-ui's own](https://github.com/swagger-api/swagger-ui) — this document covers the binding,
 the endpoint mount, and the CDN dependency.
 
@@ -16,7 +16,7 @@ production with `spring.swagger.enabled=false` without removing the import.
 ## 1. Complete worked project
 
 A service exposing a greeter API whose docs are browsable at `/swagger/`. Two variants: with the
-actuator (zero wiring) and without (own HTTP server). The example/ runs variant B. File tree:
+actuator (zero wiring) and without (own HTTP server). The examples/basic/wiring_test.go/ runs variant B. File tree:
 
 ```
 demo/
@@ -66,7 +66,7 @@ spring.swagger.title=Greeter API Docs
 spring.swagger.asset-base-url=https://unpkg.com/swagger-ui-dist@5
 ```
 
-**Variant B — no actuator** (this is `example/main.go:43-47`): the bean is also a plain
+**Variant B — no actuator** (this is `examples/basic/wiring_test.go/main.go:43-47`): the bean is also a plain
 `*UI` (`http.Handler`), so mount it yourself:
 
 ```go

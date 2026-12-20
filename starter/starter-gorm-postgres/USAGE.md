@@ -1,7 +1,7 @@
 # starter-gorm-postgres Usage — Reference
 
-Detailed usage reference. Overview: [README.md](README.md). Anchored to [example/](example/),
-[example-health/](example-health/), [example-load/](example-load/), [example-otel/](example-otel/) and
+Detailed usage reference. Overview: [README.md](README.md). Anchored to [examples/load/wiring_test.go/](examples/load/wiring_test.go/),
+[example-health/](example-health/), [examples/load/source.go/](examples/load/source.go/), [example-otel/](example-otel/) and
 [example-cloudnative/](example-cloudnative/). **GORM semantics are [gorm's](https://gorm.io/docs/);
 PostgreSQL connection-string semantics are [pgx's](https://github.com/jackc/pgx/blob/master/connstring.go)
 (libpq-compatible, incl. `sslmode`)** — this doc covers the binding surface and the go-spring increment

@@ -2,8 +2,8 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `client.go`, `run.go`, `result.go`, `driver.go`,
-`health.go`) and the runnable examples ([example/](example/), [example-otel/](example-otel/),
-[example-cloudnative/](example-cloudnative/), [example-load/](example-load/)) — file:line
+`health.go`) and the runnable examples ([examples/load/wiring_test.go/](examples/load/wiring_test.go/), [example-otel/](example-otel/),
+[example-cloudnative/](example-cloudnative/), [examples/load/source.go/](examples/load/source.go/)) — file:line
 spot-checks in brackets below. **Cypher semantics and the neo4j-go-driver API are
 [the driver's own documentation](https://neo4j.com/docs/go-manual/current/)** — everything below
 is go-spring's increment.
@@ -142,7 +142,7 @@ spring.observability.metrics.exporter=prometheus
 # --- actuator: readiness folds in neo4j:graph and neo4j:analytics -----------
 spring.actuator.addr=:9370
 # --- governance: guard for every call on the wrapper ---------------------------
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/governance.properties, wired by the examples/load/wiring_test.go's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.resilience.driver=default
 spring.governance.client.resilience.rate-limit=100
 spring.governance.client.resilience.max-retries=1
@@ -150,7 +150,7 @@ spring.governance.client.resilience.timeout=500ms
 ```
 
 **Verify** (start Neo4j first — `docker run -d -e NEO4J_AUTH=neo4j/password -p 7687:7687 -p 7474:7474 neo4j:5`,
-or use [example/docker-compose.yml](example/docker-compose.yml)):
+or use [examples/load/wiring_test.go/docker-compose.yml](examples/load/wiring_test.go/docker-compose.yml)):
 
 ```bash
 go run .                          # boot fails fast if Neo4j is unreachable (needs ping=true; off by default)
@@ -362,7 +362,7 @@ not the absolute-property Pool rule.
 |-----|------|---------|-------------------------|------------------------------|
 | `driver` | string | — | Names the `Driver` bean that assembles the client. Empty inherits `spring.neo4j.default-driver`; when that is empty too, the single `Driver` bean in the container — fine while the bundled `DefaultDriver` is the only one; once the application registers its own `Driver`, an empty key is an ambiguity error, so name the bean to use. | Naming a missing bean → startup error. |
 | `spring.neo4j.default-driver` | string | `""` | | Family-level key beside the entries (an instance cannot be named `default-driver`): the Driver bean every entry with an empty `driver` is built through. Set it once in the organization's baseline instead of on every entry; an entry's own `driver` overrides. | Typo → the first entry that inherits it fails at boot. A map under this key → boot error. |
-| `uri` | string | — | **required** (`expr:"$ != ''"`). Scheme selects routing+encryption: `bolt`/`neo4j` plain, `neo4j+s`/`bolt+s` TLS, `+ssc` self-signed. ⚠ Host is replaced by the discovery seed when `service-name` is set (example uses dummy `neo4j://0.0.0.0:0` on purpose). A routing scheme (`neo4j*`) is required with `service-name`. | Missing → bind error naming the instance; bad scheme → driver error at ctor; `bolt*` + `service-name` → bind-time Validate error. |
+| `uri` | string | — | **required** (`expr:"$ != ''"`). Scheme selects routing+encryption: `bolt`/`neo4j` plain, `neo4j+s`/`bolt+s` TLS, `+ssc` self-signed. ⚠ Host is replaced by the discovery seed when `service-name` is set (examples/load/wiring_test.go uses dummy `neo4j://0.0.0.0:0` on purpose). A routing scheme (`neo4j*`) is required with `service-name`. | Missing → bind error naming the instance; bad scheme → driver error at ctor; `bolt*` + `service-name` → bind-time Validate error. |
 | `service-name` | string | — | Resolve the routing seed through a discovery backend, and keep the resolver behind the driver's `AddressResolver` fallback (§2.4). ⚠ Requires a routing scheme and a matching named backend bean. | Unregistered backend → boot error "neo4j: resolve service …"; direct scheme → Validate error. |
 | `scheme` | string | — | Narrows discovery to endpoints of one transport scheme; only consulted with `service-name`. | — |
 | `discovery` | string | — | Which registered backend resolves `service-name`. Cited by the entry itself; there is no family-wide fallback. | Unset or an unregistered name while service-name is set → boot error. |
@@ -429,10 +429,10 @@ curl -s :9464/metrics | grep -E 'db.client.(operation|attempt).duration|db.clien
 Counter-drill: call `neo4j.ExecuteQuery(ctx, c.Raw(), ...)` — no span, no metric, no access
 log. That silence is the `Raw()` path, not a broken pipeline (§2.2).
 
-### 4.3 Resilience drill (example-cloudnative / example-load shape)
+### 4.3 Resilience drill (example-cloudnative / examples/load/source.go shape)
 
 ```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/governance.properties, wired by the examples/load/wiring_test.go's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.resilience.driver=default
 spring.governance.client.resilience.rate-limit=5
 ```
@@ -442,16 +442,16 @@ go run ./example-cloudnative -manual   # self-asserts: burst of 15 → some admi
                                        # some rejected with resilience.ErrRateLimited
 ```
 
-Fault injection (hot-reload, example-load): add a rule in `conf/governance.properties` while the
+Fault injection (hot-reload, examples/load/source.go): add a rule in `conf/governance.properties` while the
 load binary runs — e.g. `spring.fault.client.rules[0].service=neo4j:<service-name|uri>`
 with `.rate=0.5` and `.error=timeout` — the error breakdown moves without restart.
 
 ### 4.4 Discovery drill
 
-Register a backend bean (see example/discovery.go), set
+Register a backend bean (see examples/load/wiring_test.go/discovery.go), set
 `spring.neo4j.graph.service-name=neo4j-cluster` with dummy `uri=neo4j://0.0.0.0:0`. Boot
 logs `neo4j client initialized, uri=neo4j://127.0.0.1:7687` — the spliced seed, not the dummy.
-With the static backend used by the example there is nowhere to recover to when that instance
+With the static backend used by the examples/load/wiring_test.go there is nowhere to recover to when that instance
 dies (it always reports the same address). With a real backend that republishes the cluster, the
 routing driver calls `AddressResolver` after the seeded router fails, re-reads the routing table,
 and continues without a restart (§2.4).
@@ -463,7 +463,7 @@ and continues without a restart (§2.4).
 | Symptom | Likely cause | Fix |
 |---------|--------------|-----|
 | Boot fails "failed to verify neo4j connectivity" | Server unreachable / wrong credentials / TLS mismatch | Fail-fast probe runs only when `ping=true` (default off) [newClient]; fix connectivity or auth, or drop `ping` to defer the failure to first query. |
-| Boot fails "neo4j: resolve service X" | `service-name` set but no backend registered under `discovery` | Register the backend (example/discovery.go) or drop service-name. |
+| Boot fails "neo4j: resolve service X" | `service-name` set but no backend registered under `discovery` | Register the backend (examples/load/wiring_test.go/discovery.go) or drop service-name. |
 | Queries work but no spans/metrics/access log | Code reaches the driver through `Raw()` (or a driver it built itself) | Use the wrapper: `StarterNeo4j.ExecuteQuery`, or `Client.NewSession` and the handles it returns (§2.2); import starter-otel for real export. |
 | No protection though governance is on | Same as above: the call did not go through the wrapper | Same as above. A managed transaction is also never re-run by the governance layer (§2.2). |
 | TLS settings appear to do nothing | URI scheme is plain `bolt://`/`neo4j://` | Switch scheme to `neo4j+s://`/`bolt+s://`; tls.* only customizes trust for encrypted schemes [applyTLS]. |

@@ -2,7 +2,7 @@
 
 详细使用参考。概览见 [README.md](README.md)。所有行为声明均经 starter 源码核对
 (`starter.go`、`config.go`、`jwks.go`、`validator.go`)并锚定可运行的
-[example/](example/)。**JWT 声明语义见 [RFC 7519](https://datatracker.ietf.org/doc/html/rfc7519)、
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)。**JWT 声明语义见 [RFC 7519](https://datatracker.ietf.org/doc/html/rfc7519)、
 发现机制见 [OIDC Discovery](https://openid.net/specs/openid-connect-discovery-1_0.html) 与
 [RFC 8414](https://datatracker.ietf.org/doc/html/rfc8414)**——以下全部是 go-spring 增量:
 绑定、bean、fail-fast 装配、密钥来源纪律。
@@ -16,11 +16,11 @@
 
 ## 1. 完整工程示例
 
-一个接受授权服务器签发的 Bearer Token 的 orders API。example 就是这个布局,并且
+一个接受授权服务器签发的 Bearer Token 的 orders API。examples/basic/wiring_test.go 就是这个布局,并且
 在进程内自带一个假 IdP(发现文档 + JWKS,可轮换密钥),零外部依赖:
 
 ```
-example/
+examples/basic/wiring_test.go/
 ├── go.mod
 ├── main.go            # 应用:三个条目,一个 mux
 ├── idp.go             # 仅示例:进程内假授权服务器
@@ -62,10 +62,10 @@ gs.Provide(func(hmac, remote, oidc security.TokenValidator) *gs.HttpServeMux {
 }, gs.IndexArg(0, gs.TagArg("hmac")), gs.IndexArg(1, gs.TagArg("remote")), gs.IndexArg(2, gs.TagArg("oidc")))
 ```
 
-**验证**(与 `example/check.sh` 同构):
+**验证**(与 `examples/basic/wiring_test.go/check.sh` 同构):
 
 ```bash
-bash example/check.sh
+bash examples/basic/wiring_test.go/check.sh
 # 预期输出包含:
 #   Response from resource server: rejected missing, forged, wrong-audience,
 #   alg-confused and foreign-issuer tokens; verified hmac, jwk-set-uri and
@@ -161,13 +161,13 @@ gs.Run()
 ## 4. 验证与故障演练
 
 ```bash
-bash example/check.sh    # 断言:401/200/403 路径、三种来源、算法混淆拒绝、密钥轮换
-cd example && go test ./  # 装配校验
+bash examples/basic/wiring_test.go/check.sh    # 断言:401/200/403 路径、三种来源、算法混淆拒绝、密钥轮换
+cd examples/basic/wiring_test.go && go test ./  # 装配校验
 ```
 
 演练:
 
-- **密钥轮换**:example 已覆盖——假 IdP 换 key 后,新 token 首次请求即通过,旧 key 的
+- **密钥轮换**:examples/basic/wiring_test.go 已覆盖——假 IdP 换 key 后,新 token 首次请求即通过,旧 key 的
   token 401。自己试时注意重拉节流是 1s,换 key 后等 1s 再发。
 - **IdP 宕机**:起一个只返回 500 的 JWKS 端点替换 `jwk-set-uri`;已缓存的 key 继续可用,
   日志里有 `JWKS reload failed, serving cached keys`。

@@ -26,9 +26,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -38,7 +35,7 @@ import (
 	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
 
@@ -139,7 +136,6 @@ func main() {
 
 	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
-	fmt.Println("SMOKE OK")
 }
 
 // runTest covers the three shapes: a valid request reaches the handler, a
@@ -209,19 +205,5 @@ func assertValidationError(resp smoke.Resp, field string) {
 	}
 	if !strings.Contains(strings.ToLower(env.Message), strings.ToLower(field)) {
 		smoke.Fail("message %q does not name %s", env.Message, field)
-	}
-}
-
-// init sets the working directory to the directory where this source file
-// resides, so the relative conf directory resolves however the binary is
-// launched.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
 	}
 }

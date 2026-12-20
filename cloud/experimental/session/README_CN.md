@@ -59,7 +59,7 @@ func main() {
 ```
 
 上述流程的可执行自断言版本(惰性分配、登录轮换、类型化属性、登出、空闲过
-期)在 [example/](example/),它是一个把 store 作为 bean 注入的 Go-Spring
+期)在 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/),它是一个把 store 作为 bean 注入的 Go-Spring
 应用。
 
 ## 使用方式
@@ -156,7 +156,7 @@ spring.session.main.clean-interval=1m # 可选的后台清扫
 
 bean 名就是实例名(`main`),所以应用在进程内 store 与 Redis 之间切换,只差一个
 空白导入、`backend` 的值和该后端自己的 key,handler 代码不变。
-[example/](example/) 跑在 `starter-session-memory` 上。
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) 跑在 `starter-session-memory` 上。
 
 ### 长驻进程里的过期回收
 

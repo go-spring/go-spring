@@ -92,6 +92,6 @@ if err != nil { return err }                            // bad config fails at s
 Each capability starter ships an example that runs against a real cluster
 (kubeconfig via `KUBECONFIG`, or in-cluster):
 
-- [starter-config-k8s/example](../starter-config-k8s/example)
-- [starter-discovery-k8s/example](../starter-discovery-k8s/example)
-- [starter-lock-k8s/example](../starter-lock-k8s/example)
+- [starter-config-k8s/examples/basic/conf/app.properties](../starter-config-k8s/examples/basic/conf/app.properties)
+- [starter-discovery-k8s/examples/basic/go.mod](../starter-discovery-k8s/examples/basic/go.mod)
+- [starter-lock-k8s/examples/basic/conf/app.properties](../starter-lock-k8s/examples/basic/conf/app.properties)

@@ -94,7 +94,7 @@ if c.Ping {
 
 各能力 starter 自带 example（真实 etcd 的冒烟）：
 
-- [starter-config-etcd/example](../starter-config-etcd/example)
-- [starter-discovery-etcd/example](../starter-discovery-etcd/example)
-- [starter-governance-etcd/example](../starter-governance-etcd/example)
-- [starter-lock-etcd/example](../starter-lock-etcd/example)
+- [starter-config-etcd/examples/basic/conf/app.properties](../starter-config-etcd/examples/basic/conf/app.properties)
+- [starter-discovery-etcd/examples/basic/docker-compose.yml](../starter-discovery-etcd/examples/basic/docker-compose.yml)
+- [starter-governance-etcd/examples/basic/main.go](../starter-governance-etcd/examples/basic/main.go)
+- [starter-lock-etcd/examples/basic/observability.go](../starter-lock-etcd/examples/basic/observability.go)

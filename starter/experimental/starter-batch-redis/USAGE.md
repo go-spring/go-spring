@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). Every behavior claim is verified against
 the starter source (`starter.go`, `config.go`, `redisrepo.go`) and the runnable smoke example
-[starter-batch/example](../starter-batch/example) (`example/check.sh`, docker-gated). Batch
+[starter-batch/examples/basic/conf/app.properties](../starter-batch/examples/basic/conf/app.properties) (`example/check.sh`, docker-gated). Batch
 semantics themselves (JobExecution / StepExecution, chunk model, restart-from-last-chunk) belong to
 `go-spring.org/cloud/experimental/batch` — this document covers the Redis backend and the
 go-spring wiring only.
@@ -106,7 +106,7 @@ func init() {
 ```
 
 (seqReader and writeChunk are application code — see the smoke example for a complete
-checkpoint-carrying reader: `../starter-batch/example/main.go:117-145`.)
+checkpoint-carrying reader: `../starter-batch/examples/basic/conf/app.properties/main.go:117-145`.)
 
 **conf/app.properties** — the complete surface:
 
@@ -253,7 +253,7 @@ redis-cli get demo:batch:seq               # monotonically growing
 
 ### 4.2 Crash-resume drill (the starter's core guarantee)
 
-This is exactly what `starter-batch/example/check.sh:53-86` automates:
+This is exactly what `starter-batch/examples/basic/conf/app.properties/check.sh:53-86` automates:
 
 ```bash
 PHASE=1 go run .   # example's writer os.Exit(1)s after ~half committed; expect non-zero exit
@@ -262,7 +262,7 @@ PHASE=2 go run .   # fresh process, same (name, params) → resumes; prints
                   # "Completed: read=10000 write=10000 SCARD=10000 (no item reprocessed)"
 ```
 
-Or simply `cd ../starter-batch/example && ./check.sh` (docker-gated; skips gracefully without
+Or simply `cd ../starter-batch/examples/basic/conf/app.properties && ./check.sh` (docker-gated; skips gracefully without
 docker).
 
 ### 4.3 TTL drill

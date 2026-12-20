@@ -35,9 +35,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
 
@@ -48,8 +45,8 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/protocol/result"
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
 
@@ -114,13 +111,7 @@ var smokeClient *client.Client
 type clientRef struct{}
 
 func dialClient() *client.Client {
-	start := time.Now()
-	for smokeClient == nil {
-		if time.Since(start) > 30*time.Second {
-			smoke.Fail("starter client bean was never constructed")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
 	return smokeClient
 }
 
@@ -213,20 +204,4 @@ func runTest() {
 	}
 	fmt.Println("filter:", filterName, "calls:", calls, "methods:", methods)
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
 }

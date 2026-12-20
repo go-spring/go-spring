@@ -36,7 +36,7 @@ dubbo:
 `WithCACertFile` and the server stops asking for a client certificate; drop the client's pair and
 the client presents none.
 
-**4. The certificates are generated, not committed.** `certs.go` builds a CA, a server pair for
+**4. The certificates are generated, not committed.** `smoke/certs` builds a CA, a server pair for
 `localhost` / `127.0.0.1` and a client pair, and writes them under `certs/` (gitignored) before
 `smoke.Main` starts the application. Nothing in the example is a fixed secret.
 
@@ -52,7 +52,7 @@ The two clients are separate, so the second never reuses the first one's verifie
 ## Layout
 
 - `idl/proto`: the generated Triple service
-- `certs.go`: the certificate authority and the two leaf pairs
+- `smoke/certs` (a shared package): the certificate authority and the two leaf pairs
 - `main.go`: the handler and the self-test
 - `conf/app.properties`: the one server entry plus the native-file pointer
 - `conf/dubbogo.yaml`: the native TLS configuration

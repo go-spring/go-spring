@@ -25,16 +25,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/zeromicro/go-zero/rest"
 	"github.com/zeromicro/go-zero/rest/httpx"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
@@ -125,7 +122,6 @@ func main() {
 	smoke.Main(func() {
 		smoke.WaitReady("http://127.0.0.1:8888", 5*time.Second)
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "curl 'http://127.0.0.1:8888/greet?name=world'")
 }
 
@@ -156,20 +152,4 @@ func getJSON(url string, wantStatus int) map[string]any {
 	var v map[string]any
 	smoke.Get(url).AssertStatus(wantStatus).JSON(&v)
 	return v
-}
-
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

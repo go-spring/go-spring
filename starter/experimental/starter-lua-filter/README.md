@@ -20,7 +20,7 @@ go get go-spring.org/starter-lua-filter
 
 ### 1. Import the `starter-lua-filter` Package
 
-Refer to the [main.go](example/main.go) file.
+Refer to the [main.go](examples/basic/wiring_test.go/main.go) file.
 
 ```go
 import _ "go-spring.org/starter-lua-filter"
@@ -28,7 +28,7 @@ import _ "go-spring.org/starter-lua-filter"
 
 ### 2. Configure the Lua Filter
 
-Add filter configuration in your project's [configuration file](example/conf/app.properties).
+Add filter configuration in your project's [configuration file](examples/basic/wiring_test.go/conf/app.properties).
 Each entry points at a Lua script file (resolved relative to the working directory):
 
 ```properties
@@ -39,7 +39,7 @@ spring.lua.filter.instances.guard.script=./scripts/guard.lua
 
 The filter is injected by its config sub-key (`guard`) and wraps your business
 handler. Handing the wrapped handler to a `*gs.HttpServeMux` places the filter
-in front of the server. Refer to the [main.go](example/main.go) file.
+in front of the server. Refer to the [main.go](examples/basic/wiring_test.go/main.go) file.
 
 ```go
 gs.Provide(func(guard *StarterLuaFilter.Filter) *gs.HttpServeMux {
@@ -53,7 +53,7 @@ gs.Provide(func(guard *StarterLuaFilter.Filter) *gs.HttpServeMux {
 
 ### 4. Write the Lua Script
 
-Refer to the [guard.lua](example/scripts/guard.lua) file. The script runs once
+Refer to the [guard.lua](examples/basic/wiring_test.go/scripts/guard.lua) file. The script runs once
 per request against the host API below:
 
 ```lua
@@ -80,7 +80,7 @@ The script sees these globals, re-bound per request:
 
 ## Core Features
 
-The [main.go](example/main.go) program demonstrates and asserts four
+The [main.go](examples/basic/wiring_test.go/main.go) program demonstrates and asserts four
 core filter behaviors:
 
 * **Pass-through + mutate** — a normal `/hello` request reaches the handler and

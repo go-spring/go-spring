@@ -233,10 +233,10 @@ Contracts to honor:
 
 ## Example
 
-A runnable, self-asserting demo lives in [`example/`](example/):
+A runnable, self-asserting demo lives in [`examples/basic/wiring_test.go/`](examples/basic/wiring_test.go/):
 
 ```
-cd cloud/lock/example && go run .
+cd cloud/lock/examples/basic && go run .
 ```
 
 It is wired the way a real application is: the locker arrives from

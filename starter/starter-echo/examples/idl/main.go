@@ -24,20 +24,16 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterEcho "go-spring.org/starter-echo"
 	"go-spring.org/starter-echo/examples/idl/idl/greet"
 	"go-spring.org/starter-echo/router"
@@ -47,17 +43,9 @@ import (
 func init() {
 	gs.Provide(func() StarterEcho.Server { return apiServer{} }).Name("api")
 
-	// httpsvr reports a request that failed to bind or validate through
-	// ErrorHandler, whose default answers 500 in plain text. A request the IDL
-	// rejects is the caller's mistake, so this example answers 400 JSON. It
-	// cannot tell a rejected request from a response that failed to encode —
-	// httpsvr passes no typed error — and here every response is a plain
-	// struct, so nothing else reaches the handler.
-	httpsvr.ErrorHandler = func(_ *http.Request, w http.ResponseWriter, err error) {
-		w.Header().Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
-	}
+	// A request the IDL rejects is the caller's mistake: answer it 400 with a
+	// JSON body instead of the default 500 plain text, and keep 500 for the rest.
+	httpsvr.ErrorHandler = httpsvr.JSONErrorHandler
 }
 
 // apiServer mounts this example's routes on a server built by NewInstance.
@@ -182,23 +170,4 @@ func runTest() {
 		smoke.Fail("ticks: got %d events, want 5", len(events))
 	}
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
-}
-
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

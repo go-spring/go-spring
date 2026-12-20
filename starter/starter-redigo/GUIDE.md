@@ -49,7 +49,7 @@ import _ "go-spring.org/starter-redigo"
 
 ### 2. 配置一个实例
 
-`example/conf/app.properties`：
+`examples/load/wiring_test.go/conf/app.properties`：
 
 ```properties
 spring.redis.cache.backend=redigo
@@ -85,7 +85,7 @@ n, err := redis.Int(conn.Do("INCR", "counter")) // INCR
 
 ### 4. 运行
 
-完整可运行示例见 [example/main.go](example/main.go)（覆盖 SET/GET/INCR/EXPIRE/TTL、服务发现、健康检查、连接池监控），配套 `docker-compose.yml` 起一个 Redis。
+完整可运行示例见 [examples/load/wiring_test.go/main.go](examples/load/wiring_test.go/main.go)（覆盖 SET/GET/INCR/EXPIRE/TTL、服务发现、健康检查、连接池监控），配套 `docker-compose.yml` 起一个 Redis。
 
 ---
 
@@ -262,7 +262,7 @@ func (MyDriver) CreateClient(ctx context.Context, name string, config StarterRed
 }
 ```
 
-> 完整可运行示例见 [example/main.go](example/main.go) 里的 `AnotherRedisDriver`。
+> 完整可运行示例见 [examples/load/wiring_test.go/main.go](examples/load/wiring_test.go/main.go) 里的 `AnotherRedisDriver`。
 
 ---
 
@@ -347,7 +347,7 @@ spring.redis.cache.conn-max-lifetime=30s  # 建议调短，平滑切址
 - loader 无资源、无 `Stop`——`Pool.Close` 只需关 resilience executor + 底层 redis 池，无需停任何 watch（`pool.go:150-152`）。
 - **mesh 模式**（`GS_MESH_MODE=on`）下，发现被整个跳过——sidecar 接管发现+LB，池直接拨配置的 `addr`（服务的稳定 mesh 地址）。
 
-注册 discovery bean 的示例（一个名为 `default` 的静态后端，客户端写 `discovery=default`）见 [example/discovery.go](example/discovery.go)。
+注册 discovery bean 的示例（一个名为 `default` 的静态后端，客户端写 `discovery=default`）见 [examples/load/wiring_test.go/discovery.go](examples/load/wiring_test.go/discovery.go)。
 
 ---
 
@@ -402,7 +402,7 @@ spring.redis.cache.tls.ca-file=/path/to/ca.pem
 # 双向 TLS 再加：
 spring.redis.cache.tls.cert-file=/path/to/client.pem
 spring.redis.cache.tls.key-file=/path/to/client.key
-spring.redis.cache.tls.server-name=redis.example.com
+spring.redis.cache.tls.server-name=redis.examples/load/wiring_test.go.com
 # 仅自签测试用：
 spring.redis.cache.tls.insecure-skip-verify=true
 ```

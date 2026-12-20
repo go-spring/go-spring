@@ -55,6 +55,8 @@ func main() {
 | `ReadRequest(r, obj)` | Decode body (JSON or form by Content-Type) then `Bind` then `Validate` |
 | `ReadBody` (var) | Overridable body reader, default 10 MiB cap |
 | `ErrorHandler` (var) | Overridable error reporter, default 500 + message |
+| `JSONErrorHandler` | Drop-in `ErrorHandler`: 400 JSON for a request `ReadRequest` rejected, 500 JSON otherwise |
+| `RequestError` / `IsRequestError` | The type `ReadRequest` returns, and its test |
 | `HandleJSON[Req, Resp]` | Generic JSON handler wrapper |
 | `HandleStream[Req, Resp, T]` + `Event[T]` | SSE handler wrapper; `Resp` must be `*Event[T]` |
 | `NewEvent[T]` / `Event[T]` methods | Build one SSE event: `ID` / `Event` / `Data` / `Retry` setters + `Has*` / `Get*` |

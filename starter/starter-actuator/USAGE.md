@@ -2,7 +2,7 @@
 
 The detailed reference. For a first look, read the [README](README.md) first. Everything
 here is checked against the source (`starter.go`, `actuator.go`, `probes.go`) and the self-asserting
-[example/](example/). Kubernetes probe semantics are whatever the
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/). Kubernetes probe semantics are whatever the
 [kubelet](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/)
 does; the Spring Boot Actuator names are just familiar anchors.
 
@@ -325,7 +325,7 @@ curl -s -o /dev/null -w '%{http_code}\n' :9370/healthz  # 503 OUT_OF_SERVICE —
 ```
 
 `PreStop` sets `draining` **before** the server stops, so Kubernetes pulls the pod
-from Service endpoints while in-flight requests finish. The example's `runTest`
+from Service endpoints while in-flight requests finish. The examples/basic/wiring_test.go's `runTest`
 automates this whole sequence (SIGTERM + poll loop). `/startupz` ignores draining by
 design.
 

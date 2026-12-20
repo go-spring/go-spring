@@ -2,7 +2,7 @@
 
 深度使用文档。概览见 [README.md](README.md)。所有行为声明均对照源码
 （`starter.go`、`config.go`、`payload.go`、`webhook_test.go`）与自包含的
-[example/](example/)（自带本地 HTTP receiver；`go run .` 冒烟验证，无需 docker）核实。
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)（自带本地 HTTP receiver；`go run .` 冒烟验证，无需 docker）核实。
 **本 starter 就是组件本身**——generic/DingTalk/Feishu/WeCom/Slack 的 payload 格式与签名
 在仓内实现；接收端配置见各平台机器人文档
 （[DingTalk](https://open.dingtalk.com/document/robots/custom-robot-access)、
@@ -21,7 +21,7 @@
 ## 1. 完整工程示例
 
 一个向 DingTalk 机器人与自建 receiver 投递、带治理限流与可观测的告警服务。文件树
-（对应冒烟验证过的 [example/](example/)）：
+（对应冒烟验证过的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)）：
 
 ```
 demo/
@@ -87,7 +87,7 @@ func (s *Service) Fire(ctx context.Context, title, text string) error {
 }
 ```
 
-**conf/app.properties** —— 完整注释配置（在 example 配置上扩展）：
+**conf/app.properties** —— 完整注释配置（在 examples/basic/wiring_test.go 配置上扩展）：
 
 ```properties
 # --- notifier "alert"：带 加签 secret 的 DingTalk 群机器人 ---------------------
@@ -111,15 +111,15 @@ spring.observability.trace.insecure=true
 # (the file source is wired in source.go; no property key)
 ```
 
-其他渠道（见 [example/conf/app.properties](example/conf/app.properties) 注释）：
+其他渠道（见 [examples/basic/wiring_test.go/conf/app.properties](examples/basic/wiring_test.go/conf/app.properties) 注释）：
 `feishu`（`https://open.feishu.cn/open-apis/bot/v2/hook/xxx` + 签名 `secret`）、
 `wecom`（`https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx`，secret 被忽略）、
 `slack`（`https://hooks.slack.com/services/XXX/YYY/ZZZ`，secret 被忽略）。
 
-**验证**（与 example 同构，example 自带断言收到的 payload）：
+**验证**（与 examples/basic/wiring_test.go 同构，examples/basic/wiring_test.go 自带断言收到的 payload）：
 
 ```bash
-cd example && go run .      # 打印 "Webhook delivered: map[...]" 后自退出
+cd examples/basic/wiring_test.go && go run .      # 打印 "Webhook delivered: map[...]" 后自退出
 # 对真实机器人：直接看群消息；或看下文的 span/metrics
 curl -s -X POST http://127.0.0.1:18080/hook ...
 ```
@@ -224,11 +224,11 @@ wrapper-field tag）。前缀即实现名，因此每个条目都是一个实例
 
 ## 4. 验证与故障演练
 
-### 4.1 投递演练（自包含，与 example/check.sh 同路径）
+### 4.1 投递演练（自包含，与 examples/basic/wiring_test.go/check.sh 同路径）
 
 ```bash
-cd example && go run .    # receiver 捕获 POST；example 断言
-                           # title=="deploy" && text=="example finished"
+cd examples/basic/wiring_test.go && go run .    # receiver 捕获 POST；examples/basic/wiring_test.go 断言
+                           # title=="deploy" && text=="examples/basic/wiring_test.go finished"
 ```
 
 对真实机器人：`Send(ctx, &Notification{Title:"smoke", Text:"hello"})` 后看群消息。
@@ -263,7 +263,7 @@ starter 自身没有可热切换的东西；配好治理规则源后，改规则
 
 ### 4.5 渠道矩阵演练
 
-example 的 generic receiver 也能当 slack/wecom/feishu 的 payload 检查器：切换
+examples/basic/wiring_test.go 的 generic receiver 也能当 slack/wecom/feishu 的 payload 检查器：切换
 `channel` 后 Send，对照 §2.2 的构建器断言收到的 JSON 形状（feishu/wecom 的
 `msg_type`/`content`，slack 的 `text`）。未知 channel 取值必须在启动期失败——
 那正是干跑在工作。
@@ -289,7 +289,7 @@ example 的 generic receiver 也能当 slack/wecom/feishu 的 payload 检查器�
 |------|------|
 | 配置 key 总数 | 6 |
 | 其中必填 | 1（`url`） |
-| quickstart 前置外部依赖 | 0（example 自带 receiver） |
+| quickstart 前置外部依赖 | 0（examples/basic/wiring_test.go 自带 receiver） |
 | "注意/坑" 条数 | 4 |
 
 设计嫌疑清单（第一条沿用上一版）：

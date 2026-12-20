@@ -25,9 +25,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
 
@@ -38,7 +35,7 @@ import (
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 )
 
@@ -148,18 +145,9 @@ func runTest() {
 	assertWhoami(apiAddr, "api")
 	assertWhoami(adminAddr, "admin")
 
-	for start := time.Now(); ; {
-		if recorderBean.count() >= 2 {
-			break
-		}
-		if time.Since(start) > 8*time.Second {
-			smoke.Fail("registrar recorded %d instances, want 2", recorderBean.count())
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	smoke.Until(func() bool { return recorderBean.count() >= 2 }, 8*time.Second, "registrar to record 2 instances")
 	fmt.Println("registrar recorded 2 instances")
 
-	fmt.Println("SMOKE OK")
 }
 
 // assertWhoami fails unless the instance at addr answers want in its body and
@@ -171,13 +159,4 @@ func assertWhoami(addr, want string) {
 		AssertBody(want).
 		AssertHeader("X-Instance", want)
 	fmt.Printf("%s -> %s (X-Instance=%s)\n", addr, resp.Body, resp.Header.Get("X-Instance"))
-}
-
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		if err := os.Chdir(filepath.Dir(filename)); err != nil {
-			panic(err)
-		}
-	}
 }

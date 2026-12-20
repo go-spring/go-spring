@@ -32,8 +32,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -42,9 +40,14 @@ import (
 	"github.com/cloudwego/hertz/pkg/app"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/certs"
 	StarterHertz "go-spring.org/starter-hertz"
 )
+
+// tlsFiles are the generated certificates, written by certs.Write before the
+// application starts; conf/app.properties names the same paths.
+var tlsFiles certs.Files
 
 // addr is the configured server entry's address; the smoke client dials it
 // directly.
@@ -72,7 +75,8 @@ func (tlsServer) Build(ctx context.Context, name string, config StarterHertz.Con
 func main() {
 	// Before smoke.Main starts the application, so the server bean construction
 	// finds the files conf/app.properties names.
-	if err := writeCerts(); err != nil {
+	var err error
+	if tlsFiles, err = certs.Write("certs", certs.Options{}); err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
 	smoke.Main(func() {
@@ -86,7 +90,7 @@ func runTest() {
 	// (a) Mutual TLS: the client presents the client pair and verifies the
 	// server against the CA. The server serves once the container is ready,
 	// so retry until it answers, bounded to 5s.
-	pair, err := tls.LoadX509KeyPair(clientCert, clientKey)
+	pair, err := tls.LoadX509KeyPair(tlsFiles.ClientCert, tlsFiles.ClientKey)
 	if err != nil {
 		smoke.Fail("load client pair: %v", err)
 	}
@@ -97,17 +101,11 @@ func runTest() {
 		Timeout: 5 * time.Second,
 	}
 	var body string
-	for start := time.Now(); ; {
+	smoke.Retry(func() error {
 		var err error
 		body, err = get(withCert, "https://"+addr+"/ping")
-		if err == nil {
-			break
-		}
-		if time.Since(start) > 5*time.Second {
-			smoke.Fail("call over mutual TLS: %v", err)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+		return err
+	}, 5*time.Second, "call over mutual TLS")
 	if want := "pong"; body != want {
 		smoke.Fail("mutual TLS reply: got %q want %q", body, want)
 	}
@@ -136,21 +134,18 @@ func runTest() {
 		fmt.Println("plaintext HTTP call rejected:", err)
 	}
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
 }
 
 // readPool returns the CA the generated certificates chain to; the clients
 // trust the server through it instead of the host's root set.
 func readPool() *x509.CertPool {
-	caPEM, err := os.ReadFile(caFile)
+	caPEM, err := os.ReadFile(tlsFiles.CA)
 	if err != nil {
 		smoke.Fail("read CA: %v", err)
 	}
 	pool := x509.NewCertPool()
 	if !pool.AppendCertsFromPEM(caPEM) {
-		smoke.Fail("no certificate in %s", caFile)
+		smoke.Fail("no certificate in %s", tlsFiles.CA)
 	}
 	return pool
 }
@@ -168,20 +163,4 @@ func get(client *http.Client, url string) (string, error) {
 		return "", fmt.Errorf("status %d for %s", resp.StatusCode, url)
 	}
 	return strings.TrimSpace(string(body)), nil
-}
-
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

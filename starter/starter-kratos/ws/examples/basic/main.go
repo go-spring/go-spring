@@ -26,16 +26,13 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/gorilla/websocket"
 	kws "github.com/tx7do/kratos-transport/transport/websocket"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterKratosWS "go-spring.org/starter-kratos/ws"
 )
 
@@ -79,17 +76,11 @@ func main() {
 
 func runTest() {
 	var conn *websocket.Conn
-	var err error
-	for start := time.Now(); ; {
+	smoke.Retry(func() error {
+		var err error
 		conn, _, err = websocket.DefaultDialer.Dial(url, nil)
-		if err == nil || time.Since(start) > 8*time.Second {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if err != nil {
-		smoke.Fail("dial %s: %v", url, err)
-	}
+		return err
+	}, 8*time.Second, "dial "+url)
 	defer conn.Close()
 
 	payload, err := json.Marshal(map[string]string{"message": "ping"})
@@ -123,14 +114,4 @@ func runTest() {
 	}
 	fmt.Printf("reply: %v\n", reply)
 
-	fmt.Println("SMOKE OK")
-}
-
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		if err := os.Chdir(filepath.Dir(filename)); err != nil {
-			panic(err)
-		}
-	}
 }

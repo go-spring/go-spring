@@ -33,17 +33,20 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/certs"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
+
+// tlsFiles are the generated certificates, written by certs.Write before the
+// application starts; conf/app.properties names the same paths.
+var tlsFiles certs.Files
 
 func init() {
 	// One bean, one instance: the bean carries the entry's name (spring.goframe-http.api).
@@ -78,7 +81,8 @@ const (
 )
 
 func main() {
-	if err := writeCerts(); err != nil {
+	var err error
+	if tlsFiles, err = certs.Write("certs", certs.Options{RogueCA: true}); err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
 	smoke.Main(func() {
@@ -89,7 +93,6 @@ func main() {
 	// gone by then, not just the goroutine.
 	smoke.AssertPortClosed(addr)
 	fmt.Println("TLS listener is closed after shutdown")
-	fmt.Println("SMOKE OK")
 }
 
 // runTest exercises the three cases the TLS configuration is meant to
@@ -124,7 +127,7 @@ func runTest() {
 
 	// The self-test trusts a CA that did not sign the server certificate, so
 	// verification fails in the handshake.
-	rogue := newTLSClient("certs/rogue-ca.crt")
+	rogue := newTLSClient(tlsFiles.RogueCA)
 	_, _, err = get(rogue, base+"/hello")
 	if err == nil {
 		smoke.Fail("a client trusting the wrong CA completed the request")
@@ -145,7 +148,7 @@ func runTest() {
 	fmt.Println("HTTPS still serving after rejected handshakes")
 }
 
-// newTLSClient returns a client that trusts the CA in caFile and verifies the
+// newTLSClient returns a client that trusts the CA in tlsFiles.CA and verifies the
 // server name from the URL. It disables proxy lookup so the example always
 // dials the local listener.
 func newTLSClient(caFile string) *http.Client {
@@ -169,17 +172,14 @@ func newTLSClient(caFile string) *http.Client {
 // waitForTLS retries until the server is listening; the self-test starts
 // alongside the container, before the readiness signal opens the listener.
 func waitForTLS(client *http.Client, url string) (int, string) {
-	deadline := time.Now().Add(8 * time.Second)
-	for {
-		status, body, err := get(client, url)
-		if err == nil {
-			return status, body
-		}
-		if time.Now().After(deadline) {
-			smoke.Fail("request %s: %v", url, err)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+	var status int
+	var body string
+	smoke.Retry(func() error {
+		var err error
+		status, body, err = get(client, url)
+		return err
+	}, 8*time.Second, "request "+url)
+	return status, body
 }
 
 // get performs a request and returns status and body. A transport error is
@@ -215,19 +215,5 @@ func assertStatus(got, want int) {
 func assertBody(got string, want string) {
 	if strings.TrimSpace(got) != want {
 		smoke.Fail("unexpected body: got %s want %s", got, want)
-	}
-}
-
-// init sets the working directory to the directory where this source file
-// resides, so the relative certificate paths resolve however the binary is
-// launched.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
 	}
 }

@@ -34,7 +34,7 @@ go get go-spring.org/starter-gateway
 ### 1. Import the `starter-gateway` Package
 
 Routes are pure config, so no application bean is required — a blank import is
-enough. Refer to the [main.go](example/main.go) file.
+enough. Refer to the [main.go](examples/basic/wiring_test.go/main.go) file.
 
 ```go
 import _ "go-spring.org/starter-gateway"
@@ -42,7 +42,7 @@ import _ "go-spring.org/starter-gateway"
 
 ### 2. Declare Routes in Config
 
-Add route configuration in your project's [configuration file](example/conf/app.properties).
+Add route configuration in your project's [configuration file](examples/basic/wiring_test.go/conf/app.properties).
 Each route has an id, a set of predicates, an optional filter chain, and an
 upstream target:
 
@@ -70,7 +70,7 @@ predicates is a catch-all. Declared under `spring.gateway.routes.<id>.predicates
 | --- | --- | --- |
 | `path` | ant-style path pattern (`*` one segment, `**` any) | `/api/orders/**` |
 | `methods` | comma list of HTTP methods | `GET,POST` |
-| `host` | exact host or `*.suffix` wildcard | `*.example.com` |
+| `host` | exact host or `*.suffix` wildcard | `*.examples/basic/wiring_test.go.com` |
 | `headers` | `K:V;K2:V2`, all required | `X-Env:prod` |
 | `queries` | `k=v;k2=v2`, all required | `version=2` |
 | `after` | RFC3339 time; match only after it | `2026-01-01T00:00:00Z` |
@@ -130,7 +130,7 @@ policy share pooled breaker/limiter state.
 
 ## Core Features
 
-The [main.go](example/main.go) program demonstrates and asserts:
+The [main.go](examples/basic/wiring_test.go/main.go) program demonstrates and asserts:
 
 * **Route + predicate matching** — `/api/**` is routed while an unmatched path
   gets a clean `404` without contacting any upstream.

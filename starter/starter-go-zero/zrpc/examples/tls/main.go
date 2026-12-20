@@ -27,19 +27,23 @@ import (
 	"crypto/x509"
 	"fmt"
 	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/zeromicro/go-zero/zrpc"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/certs"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
+	"go-spring.org/starter-go-zero/zrpc/helloworld"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
+
+// tlsFiles are the generated certificates, written by certs.Write before the
+// application starts.
+var tlsFiles certs.Files
 
 func init() {
 	// The Server bean reads the generated certificate paths when the server
@@ -56,12 +60,12 @@ func init() {
 type apiServer struct{}
 
 func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroZRPC.Config, _ *inbound.Runtime) (*StarterGoZeroZRPC.Instance, error) {
-	cert, err := tls.LoadX509KeyPair(tlsCertFiles.serverCert, tlsCertFiles.serverKey)
+	cert, err := tls.LoadX509KeyPair(tlsFiles.ServerCert, tlsFiles.ServerKey)
 	if err != nil {
 		return nil, err
 	}
 	register := func(_ string, s *grpc.Server) error {
-		s.RegisterService(&greeterServiceDesc, &greetingService{})
+		helloworld.Register(s, &greetingService{})
 		return nil
 	}
 	return StarterGoZeroZRPC.NewInstance(config, nil, register, grpc.Creds(credentials.NewTLS(&tls.Config{
@@ -77,57 +81,21 @@ func (s *greetingService) Greet(_ context.Context, req *wrapperspb.StringValue) 
 	return wrapperspb.String("Hi, " + req.GetValue()), nil
 }
 
-// The example declares its service by hand instead of generating it with
-// goctl, so the example needs no protoc step. The shape is the one generated
-// code uses: a grpc.ServiceDesc plus a method handler that decodes the
-// request and calls the service.
-const (
-	greeterServiceName = "example.v1.Greeter"
-	greeterMethod      = "/" + greeterServiceName + "/Greet"
-)
-
-type greeterServer interface {
-	Greet(ctx context.Context, req *wrapperspb.StringValue) (*wrapperspb.StringValue, error)
-}
-
-var greeterServiceDesc = grpc.ServiceDesc{
-	ServiceName: greeterServiceName,
-	HandlerType: (*greeterServer)(nil),
-	Methods: []grpc.MethodDesc{
-		{MethodName: "Greet", Handler: greetHandler},
-	},
-	Streams:  []grpc.StreamDesc{},
-	Metadata: "example.proto",
-}
-
-func greetHandler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
-	req := new(wrapperspb.StringValue)
-	if err := dec(req); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(greeterServer).Greet(ctx, req)
-	}
-	info := &grpc.UnaryServerInfo{Server: srv, FullMethod: greeterMethod}
-	handler := func(ctx context.Context, req any) (any, error) {
-		return srv.(greeterServer).Greet(ctx, req.(*wrapperspb.StringValue))
-	}
-	return interceptor(ctx, req, info, handler)
-}
-
 func main() {
-	dir, files, err := generateTLSFiles()
+	// A temp dir, not certs/: conf/rpc.yaml is a native file, so the paths
+	// cannot be named in it ahead of time.
+	dir, err := os.MkdirTemp("", "go-spring-go-zero-zrpc-tls-")
 	if err != nil {
-		smoke.Fail("generate certificates: %v", err)
+		smoke.Fail("create certificate directory: %v", err)
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	tlsCertFiles = files
-	fmt.Println("certificates written to", dir)
+	if tlsFiles, err = certs.Write(dir, certs.Options{DNS: []string{"localhost"}}); err != nil {
+		smoke.Fail("generate certificates: %v", err)
+	}
 
 	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "grpcurl -cacert <ca.crt> -d '{\"value\":\"world\"}' 127.0.0.1:8081 example.v1.Greeter/Greet")
 }
 
@@ -135,7 +103,7 @@ func main() {
 // transport credentials succeeds, and a plaintext zrpc client fails.
 func runTest() {
 	pool := x509.NewCertPool()
-	caPEM, err := os.ReadFile(tlsCertFiles.caCert)
+	caPEM, err := os.ReadFile(tlsFiles.CA)
 	if err != nil {
 		smoke.Fail("read CA: %v", err)
 	}
@@ -188,26 +156,5 @@ func runTest() {
 func callGreet(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	resp := new(wrapperspb.StringValue)
-	err := conn.Invoke(ctx, greeterMethod, wrapperspb.String(name), resp)
-	return resp, err
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so conf/app.properties resolves the same however
-// the binary is launched.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
+	return helloworld.Greet(ctx, conn, name, nil)
 }

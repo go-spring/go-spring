@@ -54,7 +54,7 @@ the `tls.Conn` it created, so the example provides the small `tlsConn` wrapper u
 **4. A plaintext client is rejected in the handshake.** The server's TLS reader cannot parse thrift
 bytes as a ClientHello, so it closes the connection; the client call fails instead of succeeding.
 
-**5. Certificates are generated, not committed.** `certs.go` builds a CA and a server pair for
+**5. Certificates are generated, not committed.** `smoke/certs` builds a CA and a server pair for
 `localhost` / `127.0.0.1` and writes them under `certs/` (gitignored) before the application starts.
 
 ## What the self-test asserts
@@ -66,7 +66,7 @@ bytes as a ClientHello, so it closes the connection; the client call fails inste
 
 - `idl/echo.thrift`: the service
 - `kitex_gen/`: the generated stubs
-- `certs.go`: the certificate authority and the server pair
+- `smoke/certs` (a shared package): the certificate authority and the server pair
 - `main.go`: the Server bean, the handler and the self-test
 - `conf/app.properties`: the server's addr and name
 

@@ -183,8 +183,8 @@ directly in the registry vary.
 
 ## Smoke Test
 
-[example/check.sh](example/check.sh) runs the unit tests, then — if Docker is
-available — starts a Nacos standalone server, boots [example](example/main.go)
+[examples/basic/wiring_test.go/check.sh](examples/basic/wiring_test.go/check.sh) runs the unit tests, then — if Docker is
+available — starts a Nacos standalone server, boots [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go)
 (which registers, reads the naming service back, then SIGTERMs itself so the
 deregister path runs), and asserts the instance appeared. It is skipped
 gracefully without Docker.

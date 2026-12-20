@@ -4,7 +4,7 @@
 详细使用参考。应用不直接 import 本模块——import `starter-gorm-<dialect>` 即可获得本文档的
 全部能力。所有行为声明均经本模块源码核对(`gorm.go`、`open.go`、`module.go`、
 `extension.go`、`health.go`、`observe/plugin.go`、`resilience/callbacks.go`)并锚定
-`starter-gorm-mysql/example*` 下可运行的示例。**GORM 语义(模型、关联、事务、migrator)见
+`starter-gorm-mysql/examples/basic/discovery.go*` 下可运行的示例。**GORM 语义(模型、关联、事务、migrator)见
 [gorm 官方文档](https://gorm.io/docs/)**——以下全部是 go-spring 增量:装配、配置绑定、
 可观测、服务治理、健康检查、停机。**
 
@@ -358,7 +358,7 @@ health.go:33-35),因此探针失败不会触发 resilience 熔断。
 ### 4.4 故障 / resilience 演练(免重启)
 
 用 §1 的治理配置加文件 source(见 cloud/governance/controlplane/source 的 USAGE_CN.md)或 example-load 布局
-(`starter-gorm-mysql/example-load`):
+(`starter-gorm-mysql/examples/load/go.sum`):
 
 1. 不配 `spring.fault.client.rate` 启动;基线查询全部成功。
 2. 配上 `spring.fault.client.rate`(以及 `error`)——治理 source 热加载。

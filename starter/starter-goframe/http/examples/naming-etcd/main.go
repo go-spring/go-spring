@@ -22,8 +22,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -33,9 +31,10 @@ import (
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/net/gsvc"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
+	"go-spring.org/starter-goframe/registry"
 )
 
 const (
@@ -45,15 +44,15 @@ const (
 	callDeadline = 15 * time.Second
 )
 
-// registry is the etcd registry the server publishes into and the client
+// etcdRegistry is the etcd registry the server publishes into and the client
 // resolves through; installed in init, before the server is constructed.
-var registry *etcd.Registry
+var etcdRegistry *etcd.Registry
 
 func init() {
 	// This must run before Go-Spring constructs the server: ghttp.Server
 	// captures gsvc.GetRegistry() at construction time.
-	registry = etcd.New(etcdAddr())
-	gsvc.SetRegistry(registry)
+	etcdRegistry = etcd.New(etcdAddr())
+	gsvc.SetRegistry(etcdRegistry)
 }
 
 func etcdAddr() string {
@@ -93,29 +92,24 @@ func main() {
 	}, "etcdctl --endpoints=127.0.0.1:2379 get /gsvc --prefix --keys-only")
 
 	// smoke.Main has stopped the server, which deregisters it.
-	assertDeregistered()
+	registry.AssertDeregistered(serviceName)
 	smoke.AssertPortClosed("127.0.0.1:18201")
 	fmt.Println("the instance is deregistered and its listener is closed after shutdown")
-	fmt.Println("SMOKE OK")
 }
 
 // runTest waits until the instance is registered, then calls the service by
 // name — never by address — and asserts the discovered endpoint answered.
 func runTest() {
-	waitRegistered(1)
+	registry.WaitRegistered(serviceName, 1, callDeadline)
 
-	client := g.Client().Discovery(registry)
+	client := g.Client().Discovery(etcdRegistry)
 	url := "http://" + serviceName + "/hello"
 	want := entryName + ":hello"
-	for start := time.Now(); time.Since(start) < callDeadline; {
+	smoke.Until(func() bool {
 		body, err := get(client, url)
-		if err == nil && body == want {
-			fmt.Printf("%s resolved to a live endpoint: %q\n", url, body)
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	smoke.Fail("service %q at %s never answered %q", serviceName, url, want)
+		return err == nil && body == want
+	}, callDeadline, fmt.Sprintf("service %q at %s to answer %q", serviceName, url, want))
+	fmt.Printf("%s resolved to a live endpoint: %q\n", url, want)
 }
 
 // get performs one discovery-routed request and returns the trimmed body.
@@ -132,53 +126,4 @@ func get(client *gclient.Client, url string) (string, error) {
 		return "", err
 	}
 	return strings.TrimSpace(string(body)), nil
-}
-
-// waitRegistered blocks until the registry lists want endpoints for serviceName.
-func waitRegistered(want int) {
-	for start := time.Now(); time.Since(start) < callDeadline; time.Sleep(50 * time.Millisecond) {
-		got := endpointCount()
-		if got == want {
-			fmt.Printf("registry lists %d endpoint(s) for %s\n", got, serviceName)
-			return
-		}
-	}
-	smoke.Fail("registry listed %d endpoint(s) for %s, want %d", endpointCount(), serviceName, want)
-}
-
-// assertDeregistered blocks briefly and fails if the service is still listed.
-func assertDeregistered() {
-	for start := time.Now(); time.Since(start) < 5*time.Second; time.Sleep(50 * time.Millisecond) {
-		if endpointCount() == 0 {
-			fmt.Println("registry no longer lists", serviceName)
-			return
-		}
-	}
-	smoke.Fail("registry still lists %d endpoint(s) for %s after shutdown", endpointCount(), serviceName)
-}
-
-func endpointCount() int {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	services, err := gsvc.GetRegistry().Search(ctx, gsvc.SearchInput{Name: serviceName})
-	if err != nil {
-		smoke.Fail("search %q: %v", serviceName, err)
-	}
-	count := 0
-	for _, service := range services {
-		count += len(service.GetEndpoints())
-	}
-	return count
-}
-
-// init sets the working directory to this source file's directory so
-// conf/app.properties is found when the binary is started elsewhere.
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		return
-	}
-	if err := os.Chdir(filepath.Dir(filename)); err != nil {
-		panic(err)
-	}
 }

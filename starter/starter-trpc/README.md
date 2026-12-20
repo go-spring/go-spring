@@ -92,16 +92,16 @@ Never branch on `name` inside a `Server` bean — `scripts/check-driver-name.sh`
 
 | Directory | What it shows |
 | --- | --- |
-| [`example-basic`](example-basic/) | the basics: the framework file, filters, a plugin, metadata, timeouts, the admin server, business error codes, asynchronous work |
-| [`example-tls`](example-tls/) | TLS and mutual TLS: the service and client entries carry their certificate pairs and CAs |
-| [`example-validation`](example-validation/) | request validation from `validate` annotations, enforced by the `validation` filter |
-| [`example-retry`](example-retry/) | retry and hedging from the `slime` plugin: error-code retry, and a second attempt before the first answers |
-| [`example-stream`](example-stream/) | server, client and bidirectional streaming, with stream filters on both sides |
-| [`example-restful`](example-restful/) | one protobuf service served over the tRPC protocol, generic HTTP RPC and RESTful at once, plus a standard HTTP handler |
-| [`example-tracing`](example-tracing/) | distributed tracing with the OpenTelemetry filter, exported to Jaeger over OTLP |
-| [`example-observability`](example-observability/) | call metrics in the Prometheus format, a business counter, rpcz and the debuglog filter |
-| [`example-naming-consul`](example-naming-consul/) | two instances registered in Consul, reached by name and load balanced; deregistration on stop |
-| [`example-naming-polaris`](example-naming-polaris/) | Polaris as a naming service: weighted balancing and a circuit breaker, on a fork of the Polaris Go SDK |
+| [`examples/basic/wiring_test.go`](examples/basic/wiring_test.go/) | the basics: the framework file, filters, a plugin, metadata, timeouts, the admin server, business error codes, asynchronous work |
+| [`examples/tls/wiring_test.go`](examples/tls/wiring_test.go/) | TLS and mutual TLS: the service and client entries carry their certificate pairs and CAs |
+| [`examples/validation/wiring_test.go`](examples/validation/wiring_test.go/) | request validation from `validate` annotations, enforced by the `validation` filter |
+| [`examples/retry/wiring_test.go`](examples/retry/wiring_test.go/) | retry and hedging from the `slime` plugin: error-code retry, and a second attempt before the first answers |
+| [`examples/stream/wiring_test.go`](examples/stream/wiring_test.go/) | server, client and bidirectional streaming, with stream filters on both sides |
+| [`examples/restful/wiring_test.go`](examples/restful/wiring_test.go/) | one protobuf service served over the tRPC protocol, generic HTTP RPC and RESTful at once, plus a standard HTTP handler |
+| [`examples/tracing/wiring_test.go`](examples/tracing/wiring_test.go/) | distributed tracing with the OpenTelemetry filter, exported to Jaeger over OTLP |
+| [`examples/observability/wiring_test.go`](examples/observability/wiring_test.go/) | call metrics in the Prometheus format, a business counter, rpcz and the debuglog filter |
+| [`examples/naming-consul/wiring_test.go`](examples/naming-consul/wiring_test.go/) | two instances registered in Consul, reached by name and load balanced; deregistration on stop |
+| [`examples/naming-polaris/provider/trpc_go.yaml`](examples/naming-polaris/provider/trpc_go.yaml/) | Polaris as a naming service: weighted balancing and a circuit breaker, on a fork of the Polaris Go SDK |
 
 Each is its own module with its own `trpc_go.yaml`, `check.sh` and README written as a lesson.
 

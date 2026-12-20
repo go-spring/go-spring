@@ -23,7 +23,7 @@ go get go-spring.org/starter-actuator
 
 ### 1. Import the package
 
-See [main.go](example/main.go).
+See [main.go](examples/basic/wiring_test.go/main.go).
 
 ```go
 import _ "go-spring.org/starter-actuator"
@@ -31,7 +31,7 @@ import _ "go-spring.org/starter-actuator"
 
 ### 2. Turn it on
 
-Add one key to your [config file](example/conf/app.properties):
+Add one key to your [config file](examples/basic/wiring_test.go/conf/app.properties):
 
 ```properties
 spring.actuator.addr=:9370
@@ -113,7 +113,7 @@ threshold and only readiness consults the indicators.
 
 Health indicators are just beans: export anything as `health.Indicator` (a redis
 client, a db pool) and it is automatically folded into `/readyz`. No wiring, no
-import of this starter from your component. See the [example](example/main.go).
+import of this starter from your component. See the [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go).
 
 ### Metrics mounting
 

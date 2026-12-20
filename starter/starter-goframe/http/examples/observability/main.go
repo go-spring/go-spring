@@ -38,9 +38,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
-	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -49,8 +46,9 @@ import (
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gogf/gf/v2/os/gmetric"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/metrics"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/prometheus"
@@ -190,7 +188,6 @@ func main() {
 	// gone by then, not just the goroutine.
 	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
-	fmt.Println("SMOKE OK")
 }
 
 // runTest sends traffic, scrapes /metrics, and asserts both the framework
@@ -208,7 +205,9 @@ func runTest(tel *telemetry) {
 	fmt.Println("sent", requests, "requests to /hello")
 
 	body := smoke.Get(base + "/metrics").AssertStatus(http.StatusOK).Body
-	assertMetric(body, metricName, `http_route="/hello"`, requests)
+	if got := metrics.Sum(body, metricName, map[string]string{"http_route": "/hello"}); got != requests {
+		smoke.Fail("%s for /hello: got %v want %v", metricName, got, requests)
+	}
 	assertContains(body, "http_server_request_duration_bucket")
 	assertContains(body, `otel_scope_name="github.com/gogf/gf/v2/net/ghttp.Server"`)
 	assertContains(body, "http_server_request_body_size")
@@ -226,44 +225,8 @@ func runTest(tel *telemetry) {
 	fmt.Println("stdout exporter emitted the /hello server span")
 }
 
-// assertMetric finds the counter line for route and requires its value.
-func assertMetric(body, name, route string, want float64) {
-	for _, line := range strings.Split(body, "\n") {
-		if !strings.HasPrefix(line, name+"{") || !strings.Contains(line, route) {
-			continue
-		}
-		fields := strings.Fields(line)
-		if len(fields) < 2 {
-			continue
-		}
-		got, err := strconv.ParseFloat(fields[len(fields)-1], 64)
-		if err != nil {
-			smoke.Fail("parse %s value in %q: %v", name, line, err)
-		}
-		if got != want {
-			smoke.Fail("%s for %s: got %v want %v (%s)", name, route, got, want, line)
-		}
-		return
-	}
-	smoke.Fail("metric %s for %s not found in /metrics output", name, route)
-}
-
 func assertContains(body, want string) {
 	if !strings.Contains(body, want) {
 		smoke.Fail("/metrics output does not contain %q", want)
-	}
-}
-
-// init sets the working directory to the directory where this source file
-// resides, so the relative conf directory resolves however the binary is
-// launched.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
 	}
 }

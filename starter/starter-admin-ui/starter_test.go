@@ -231,7 +231,7 @@ func TestPollOneReadsActuatorContract(t *testing.T) {
 				`"cache":{"status":"DOWN","error":"dial timeout"},` +
 				`"db":{"status":"UP"}}}`))
 		case "/info":
-			_, _ = w.Write([]byte(`{"go":"go1.26.0","module":{"path":"example.com/app","version":"v1.2.3"},` +
+			_, _ = w.Write([]byte(`{"go":"go1.26.0","module":{"path":"examples/basic/wiring_test.go.com/app","version":"v1.2.3"},` +
 				`"vcs":{"vcs.revision":"0123456789abcdef0123456789abcdef01234567","vcs.time":"2026-07-19T00:00:00Z"}}`))
 		case "/components":
 			_, _ = w.Write([]byte(`{"components":[` +
@@ -259,7 +259,7 @@ func TestPollOneReadsActuatorContract(t *testing.T) {
 	if out.Revision != "0123456789abcdef0123456789abcdef01234567" || out.BuildTime != "2026-07-19T00:00:00Z" {
 		t.Fatalf("vcs build metadata not parsed: rev=%q time=%q", out.Revision, out.BuildTime)
 	}
-	if out.Module != "example.com/app" || out.Version != "v1.2.3" || out.GoVersion != "go1.26.0" {
+	if out.Module != "examples/basic/wiring_test.go.com/app" || out.Version != "v1.2.3" || out.GoVersion != "go1.26.0" {
 		t.Fatalf("info metadata mismatch: %+v", out)
 	}
 	if len(out.Catalog) != 2 {

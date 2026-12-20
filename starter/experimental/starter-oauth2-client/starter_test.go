@@ -106,7 +106,7 @@ func TestLoginWiring(t *testing.T) {
 		app.Property("spring.security.oauth2.client.provider.corp.issuer-uri", wiringProvider.URL)
 		app.Property("spring.security.oauth2.client.registration.login.provider", "corp")
 		app.Property("spring.security.oauth2.client.registration.login.client-id", "spa")
-		app.Property("spring.security.oauth2.client.registration.login.redirect-uri", "https://app.example.com/callback")
+		app.Property("spring.security.oauth2.client.registration.login.redirect-uri", "https://app.examples/basic/wiring_test.go.com/callback")
 		app.Property("spring.security.oauth2.client.registration.login.login-path", "/login")
 		app.Property("spring.security.oauth2.client.login.cookie-name", "SID")
 		app.Property("spring.security.oauth2.client.login.idle-timeout", "5m")
@@ -131,7 +131,7 @@ func TestCustomManagerDisplacesDefault(t *testing.T) {
 		app.Property("spring.security.oauth2.client.provider.corp.issuer-uri", wiringProvider.URL)
 		app.Property("spring.security.oauth2.client.registration.login.provider", "corp")
 		app.Property("spring.security.oauth2.client.registration.login.client-id", "spa")
-		app.Property("spring.security.oauth2.client.registration.login.redirect-uri", "https://app.example.com/callback")
+		app.Property("spring.security.oauth2.client.registration.login.redirect-uri", "https://app.examples/basic/wiring_test.go.com/callback")
 		app.Property("spring.security.oauth2.client.registration.login.login-path", "/login")
 		app.Provide(func() *session.Manager {
 			m, err := session.NewManager(session.NewMemory(), session.Options{CookieName: "MINE"}, nil)

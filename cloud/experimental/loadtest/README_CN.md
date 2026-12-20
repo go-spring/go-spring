@@ -4,11 +4,11 @@
 `loadtest` 是各 client starter 的 example-load 程序共用的压测 harness。
 它在可插拔的调度 `Driver` 下、限定的时长内驱动一个 `Op`,记录时延与分类
 后的错误分布,再跑健康 `Assert` 断言,让一次压测能给出裁定 —— "保护栈扛
-住了、信号没丢" —— 而不只是产出一堆数字。它是 example 级工具,不是生产
+住了、信号没丢" —— 而不只是产出一堆数字。它是 examples/basic/wiring_test.go 级工具,不是生产
 代码:需要统计严谨性的场合请用真正的压测工具。
 
-可运行、自校验的独立演示在 [example](example/main.go)
-(`./example/check.sh` 退出码 0)。
+可运行、自校验的独立演示在 [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go)
+(`./examples/basic/wiring_test.go/check.sh` 退出码 0)。
 
 ## 快速开始
 
@@ -84,7 +84,7 @@ goroutine 泄漏"。
 
 ## 边界
 
-单锁 recorder、`time.Sleep`  pacing、阈值判定而非置信区间——example 规模
+单锁 recorder、`time.Sleep`  pacing、阈值判定而非置信区间——examples/basic/wiring_test.go 规模
 下的合理取舍,不是基准测试工具。
 
 ## 安装

@@ -50,9 +50,10 @@ the SSE rpc streams event by event. The generated handler reads path values thro
 ### Errors are the application's call
 
 `httpsvr`'s default error handler answers every failure with 500 and plain text. A request that
-does not decode, bind or validate is the caller's mistake, so the example installs an
-`httpsvr.ErrorHandler` that answers those with 400 and a JSON body. The errors carry no type —
-only the fixed message prefixes `httpsvr` wraps them with — so that is what it matches on.
+does not decode, bind or validate is the caller's mistake, so the example installs
+`httpsvr.JSONErrorHandler`, which answers those with 400 and a JSON body: `ReadRequest` returns
+them as a `*httpsvr.RequestError`, which is how the handler tells them from a failure to write
+the response.
 
 ### Two things to know about the generator
 

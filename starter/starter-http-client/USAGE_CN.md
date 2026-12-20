@@ -2,8 +2,8 @@
 
 详细使用文档,概览见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
 (`starter.go`、`config.go`、`driver.go`)、装配器 `starter-http-client/httpx/httpx.go`、
-发送 seam `stdlib/httpclt/httpclt.go` 及可运行的 [example/](example/)(自断言冒烟)、
-[example-load/](example-load/)、[example-otel/](example-otel/) 核实。**HTTP 语义归
+发送 seam `stdlib/httpclt/httpclt.go` 及可运行的 [examples/load/wiring_test.go/](examples/load/wiring_test.go/)(自断言冒烟)、
+[examples/load/main.go/](examples/load/main.go/)、[example-otel/](example-otel/) 核实。**HTTP 语义归
 [net/http](https://pkg.go.dev/net/http),trace 语义归
 [W3C Trace Context / OTel](https://opentelemetry.io/docs/specs/otel/trace/)**——本文只写
 go-spring 增量:分派、服务发现/负载均衡、韧性/治理、可观测。
@@ -20,7 +20,7 @@ USAGE_CN.md)。
 ## 1. 完整工程示例
 
 一个客户端以两种方式调用后端——直连地址 + 服务发现/负载均衡——并带熔断保护与
-trace 传播,与冒烟验证过的 [example/](example/) 同构。文件树:
+trace 传播,与冒烟验证过的 [examples/load/wiring_test.go/](examples/load/wiring_test.go/) 同构。文件树:
 
 ```
 demo/
@@ -127,7 +127,7 @@ spring.http-client.discovered.discovery=static
 # (3) 韧性守卫路由:策略在进程级 spring.governance.* 下。
 # 内置 DefaultDriver 连续失败 2 次后熔断,持续 30s。
 spring.http-client.guarded.addr=127.0.0.1:9473
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/governance.properties, wired by the examples/load/wiring_test.go's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.governance.client.resilience.error-threshold=2
 spring.governance.client.resilience.open-duration=30s
 
@@ -145,7 +145,7 @@ curl -s '127.0.0.1:9472/greet?name=Ada'   # 同上,servedBy backend-B
 kill %1
 ```
 
-仓库自带的自断言冒烟:`cd starter/experimental/starter-http-client/example && ./check.sh`
+仓库自带的自断言冒烟:`cd starter/experimental/starter-http-client/examples/load/wiring_test.go && ./check.sh`
 (额外断言轮询打散、trace 传播与熔断打开)。
 
 ---
@@ -311,7 +311,7 @@ resilience/adapter_http.go:83-94)——相应约束 `max-retries`。
 
 ## 4. 验证与故障演练
 
-均基于仓库 example(`cd starter/experimental/starter-http-client/example`)。
+均基于仓库 examples/load/wiring_test.go(`cd starter/experimental/starter-http-client/examples/load/wiring_test.go`)。
 
 ### 4.1 冒烟(四项结果自断言)
 
@@ -340,7 +340,7 @@ endpoint,看打散变化——链路是整条重建的,不用重启;用真实发
 `guarded` 路由指向 :9473 上恒返 500 的后端,配置 `spring.governance.client.resilience.error-threshold=2`、
 `open-duration=30s`:
 
-1. 跑 example:`./check.sh`。守卫客户端最初几次调用打网络失败;连续 2 次失败后熔断
+1. 跑 examples/load/wiring_test.go:`./check.sh`。守卫客户端最初几次调用打网络失败;连续 2 次失败后熔断
    打开,输出 `resilience OK: breaker open on attempt N, fast-failed in <µs>`——错误为
    `resilience.ErrCircuitOpen`,微秒级返回(无网络往返)。
 2. 用自己的 binary 做等价手工演练:杀掉后端、循环调用,观察错误从网络/500 错误变为
@@ -352,11 +352,11 @@ endpoint,看打散变化——链路是整条重建的,不用重启;用真实发
 
 ### 4.4 故障注入(免重启)
 
-fault 挂在同一治理 source 上;`spring.fault.client.*` 热加载(见 example-load 的 conf 注释)。
+fault 挂在同一治理 source 上;`spring.fault.client.*` 热加载(见 examples/load/main.go 的 conf 注释)。
 在配置文件里翻转:
 
 ```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/governance.properties, wired by the examples/load/wiring_test.go's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.fault.client.rate=0.5
 spring.fault.client.error=timeout    # 或 generic / reset
 ```

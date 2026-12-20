@@ -31,9 +31,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -41,7 +38,7 @@ import (
 	"github.com/zeromicro/go-zero/rest/httpx"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
@@ -112,7 +109,6 @@ func main() {
 	smoke.Main(func() {
 		smoke.WaitReady("http://"+addr+"/greet", 8*time.Second)
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "curl -i http://127.0.0.1:8888/greet?name=world")
 }
 
@@ -139,17 +135,4 @@ func runTest() {
 func do(method, path string) smoke.Resp {
 	req, _ := http.NewRequestWithContext(context.Background(), method, "http://"+addr+path, nil)
 	return smoke.Do(req)
-}
-
-// init sets the working directory to this source file's directory, so relative
-// config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
 }

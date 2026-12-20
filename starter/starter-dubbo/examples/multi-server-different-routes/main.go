@@ -35,9 +35,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -45,8 +42,8 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/protocol/triple/triple_protocol"
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/multi-server-different-routes/idl/proto"
 )
@@ -69,13 +66,7 @@ var smokeClient *client.Client
 type clientRef struct{}
 
 func dialClient() *client.Client {
-	start := time.Now()
-	for smokeClient == nil {
-		if time.Since(start) > 30*time.Second {
-			smoke.Fail("starter client bean was never constructed")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
 	return smokeClient
 }
 
@@ -163,20 +154,17 @@ func runTest() {
 	if err != nil {
 		smoke.Fail("create greet service: %v", err)
 	}
-	for start := time.Now(); ; {
+	smoke.Retry(func() error {
 		rsp, err := triSvc.Greet(ctx, &greet.GreetRequest{Name: "multi"})
-		if err == nil {
-			if want := "tri: Hello, multi!"; rsp.Greeting != want {
-				smoke.Fail("tri reply: got %q want %q", rsp.Greeting, want)
-			}
-			fmt.Println("tri:", rsp.Greeting)
-			break
+		if err != nil {
+			return err
 		}
-		if time.Since(start) > 5*time.Second {
-			smoke.Fail("tri call: %v", err)
+		if want := "tri: Hello, multi!"; rsp.Greeting != want {
+			smoke.Fail("tri reply: got %q want %q", rsp.Greeting, want)
 		}
-		time.Sleep(50 * time.Millisecond)
-	}
+		fmt.Println("tri:", rsp.Greeting)
+		return nil
+	}, 5*time.Second, "tri call")
 
 	// Per-server protocol config proof: conf/dubbogo.yaml caps the tri protocol at
 	// 4KiB, so a larger request is rejected; the dubbo server below still answers.
@@ -208,20 +196,4 @@ func runTest() {
 	}
 	fmt.Println("dubbo:", reply)
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
 }

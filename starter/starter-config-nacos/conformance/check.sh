@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Component-level config conformance: the semantics the happy-path example
+# Component-level config conformance: the semantics the happy-path examples/basic/wiring_test.go
 # does not assert. The parent check.sh has already started Nacos (2.x/3.x) or
 # Polaris with its Nacos-compatible API on 127.0.0.1:8848.
 set -euo pipefail

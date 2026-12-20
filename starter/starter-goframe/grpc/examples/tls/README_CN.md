@@ -11,7 +11,7 @@ gRPC 凭据是原生的 `grpc.ServerOption`，因此属于 `Server` bean，而�
 `grpc.Creds(credentials.NewTLS(...))`，再交给 `NewInstance(config, opts...)`。它在
 服务端构造时运行，此时 `main` 已写好证书。
 
-**2. 证书在启动时生成。** `certs.go` 写出 CA、服务端证书对以及无关的 rogue CA；
+**2. 证书在启动时生成。** `smoke/certs` 写出 CA、服务端证书对以及无关的 rogue CA；
 不提交私钥，也不会过期。
 
 **3. 自测覆盖两侧。** 信任示例 CA 的客户端成功；明文客户端无法调用 TLS 监听器；

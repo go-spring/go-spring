@@ -79,6 +79,6 @@ if err != nil { return err }                            // 坏配置在启动期
 每个能力 starter 都带一个针对真实集群的示例（`KUBECONFIG` 指定 kubeconfig，
 或在集群内运行）：
 
-- [starter-config-k8s/example](../starter-config-k8s/example)
-- [starter-discovery-k8s/example](../starter-discovery-k8s/example)
-- [starter-lock-k8s/example](../starter-lock-k8s/example)
+- [starter-config-k8s/examples/basic/conf/app.properties](../starter-config-k8s/examples/basic/conf/app.properties)
+- [starter-discovery-k8s/examples/basic/go.mod](../starter-discovery-k8s/examples/basic/go.mod)
+- [starter-lock-k8s/examples/basic/conf/app.properties](../starter-lock-k8s/examples/basic/conf/app.properties)

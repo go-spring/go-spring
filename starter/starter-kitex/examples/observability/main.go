@@ -35,9 +35,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
-	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
@@ -47,8 +44,9 @@ import (
 	"github.com/kitex-contrib/obs-opentelemetry/provider"
 	"github.com/kitex-contrib/obs-opentelemetry/tracing"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/metrics"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/observability/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/observability/kitex_gen/echo/echoservice"
@@ -122,7 +120,6 @@ func main() {
 
 	smoke.Main(func() {
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "The observability server listens on "+addr+"; metrics on http://"+metricsAddr+metricsPath+", traces in Jaeger at "+jaegerAddr+".")
 }
 
@@ -148,15 +145,10 @@ func runTest() {
 
 	// Kitex binds the listener inside Run, so the first calls can race the
 	// server becoming ready.
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if _, err := cli.Echo(ctx, &echo.EchoRequest{Message: "warmup"}); err == nil {
-			break
-		} else if time.Now().After(deadline) {
-			smoke.Fail("call before the assertions: %v", err)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	smoke.Retry(func() error {
+		_, err := cli.Echo(ctx, &echo.EchoRequest{Message: "warmup"})
+		return err
+	}, 5*time.Second, "call before the assertions")
 
 	// A few calls, so the counter's value is larger than the readiness call.
 	for i := 0; i < 3; i++ {
@@ -185,10 +177,11 @@ func runTest() {
 			smoke.Fail("metrics: %s does not contain %q", metricsAddr+metricsPath, want)
 		}
 	}
-	if got := throughput(body); got < 4 {
+	got := int64(metrics.Sum(body, "kitex_server_throughput", map[string]string{"status": "succeed"}))
+	if got < 4 {
 		smoke.Fail("metrics: kitex_server_throughput counted %d successful calls, want at least 4", got)
 	}
-	fmt.Printf("metrics: kitex_server_throughput counted %d successful calls\n", throughput(body))
+	fmt.Printf("metrics: kitex_server_throughput counted %d successful calls\n", got)
 
 	// ---- tracing: Jaeger indexed the server span of a call ----
 	for start := time.Now(); ; {
@@ -201,24 +194,6 @@ func runTest() {
 		time.Sleep(500 * time.Millisecond)
 	}
 	fmt.Println("jaeger: a trace holds the server span", serverSpanName)
-}
-
-// throughput returns the sum of the successful server throughput counters.
-func throughput(body string) int64 {
-	var total int64
-	for _, line := range strings.Split(body, "\n") {
-		if !strings.HasPrefix(line, "kitex_server_throughput{") || !strings.Contains(line, `status="succeed"`) {
-			continue
-		}
-		i := strings.LastIndexByte(line, ' ')
-		if i < 0 {
-			continue
-		}
-		if v, err := strconv.ParseInt(line[i+1:], 10, 64); err == nil {
-			total += v
-		}
-	}
-	return total
 }
 
 // checkTraces reports whether the Jaeger response holds the server span the
@@ -263,18 +238,4 @@ func checkTraces(body string) (bool, string) {
 // answers differently.
 func getBody(url string) string {
 	return smoke.Get(url).Body
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative paths resolve the same however the
-// binary is launched.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
 }

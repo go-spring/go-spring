@@ -12,9 +12,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -22,7 +19,7 @@ import (
 	"github.com/zeromicro/go-zero/rest"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
@@ -120,7 +117,6 @@ func (d *apiServer) greetWS(w http.ResponseWriter, r *http.Request) {
 func main() {
 	smoke.Main(func() {
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "Use a WebSocket client against ws://127.0.0.1:8888/greet; see the README.")
 }
 
@@ -169,35 +165,11 @@ func runTest() {
 func dial() *websocket.Conn {
 	dialer := *websocket.DefaultDialer
 	dialer.HandshakeTimeout = 5 * time.Second
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		conn, _, err := dialer.Dial("ws://"+addr+"/greet", nil)
-		if err == nil {
-			return conn
-		}
-		if time.Now().After(deadline) {
-			smoke.Fail("dial ws://%s/greet: %v", addr, err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-}
-
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
+	var conn *websocket.Conn
+	smoke.Retry(func() error {
+		var err error
+		conn, _, err = dialer.Dial("ws://"+addr+"/greet", nil)
+		return err
+	}, 5*time.Second, "dial ws://"+addr+"/greet")
+	return conn
 }

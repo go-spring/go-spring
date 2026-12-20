@@ -35,7 +35,7 @@ gs.Provide(func(g *Greeter) StarterGoZeroZRPC.Server { return &apiServer{g: g} }
 
 func (d *apiServer) Build(_ context.Context, _ string, config StarterGoZeroZRPC.Config, _ *inbound.Runtime) (*StarterGoZeroZRPC.Instance, error) {
 	register := func(_ string, s *grpc.Server) error {
-		s.RegisterService(&greeterServiceDesc, &greetingService{greeter: d.g})
+		helloworld.Register(s, &greetingService{greeter: d.g})
 		return nil
 	}
 	return StarterGoZeroZRPC.NewInstance(config, nil, register,

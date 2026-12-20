@@ -15,8 +15,8 @@ context 上供下游守卫读取。
 
 Import 路径：`go-spring.org/cloud/security`。
 
-本文走查的可运行版本在 [`example/`](example/) 下（`go run ./example`，或
-`./example/check.sh`）。
+本文走查的可运行版本在 [`examples/basic/wiring_test.go/`](examples/basic/wiring_test.go/) 下（`go run ./examples/basic/wiring_test.go`，或
+`./examples/basic/wiring_test.go/check.sh`）。
 
 ### 1. 校验凭证：`TokenValidator` 缝隙
 
@@ -153,7 +153,7 @@ grpc，看到的同名旋钮行为一致。
 本包刻意不提供 HTTP 中间件：各 server 家族基于共享身份模型、用自家惯用法自行
 装配——stdlib 的 `http.Handler` 装饰器在 `starter-http-server`；gin / echo
 应用自己用 `gin.HandlerFunc` / `echo.MiddlewareFunc` 包同一组原语
-（`starter-luohua/example/security_gin.go` 是现成示例）。CORS 同理（`starter-http-server` 自带一份；gin 用
+（`starter-luohua/examples/basic/wiring_test.go/security_gin.go` 是现成示例）。CORS 同理（`starter-http-server` 自带一份；gin 用
 `gin-contrib/cors`，echo 用其内建）。
 
 新的 server 家族遵循同样的规则：用自家惯用法在本身份模型之上写一层薄壳，

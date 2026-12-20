@@ -25,9 +25,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -35,7 +32,7 @@ import (
 	"github.com/gogf/gf/v2/net/ghttp"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterGoFrameHTTP "go-spring.org/starter-goframe/http"
 )
 
@@ -125,7 +122,6 @@ func main() {
 	// gone by then, not just the goroutine.
 	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
-	fmt.Println("SMOKE OK")
 }
 
 func runTest() {
@@ -144,15 +140,4 @@ func runTest() {
 		smoke.Fail("error body: got %s", resp.Body)
 	}
 	fmt.Println("error path answered:", resp.Status, strings.TrimSpace(resp.Body))
-}
-
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
 }

@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). Every behavior claim below is
 verified against this starter's source (`starter.go`, `config.go`, `client.go`, `driver.go`,
-`bytecache.go`, `observe.go`) and the self-asserting [example/](example/) — spot-checks are
+`bytecache.go`, `observe.go`) and the self-asserting [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) — spot-checks are
 given as `file:line`. **BigCache semantics — sharding, life-window eviction, the hard size
 cap, byte-only values — are [the official README](https://github.com/allegro/bigcache)**;
 everything below is go-spring's increment: the wiring, the config binding, the signal
@@ -17,7 +17,7 @@ health indicator — there is no reachability to probe.
 
 ## 1. Complete worked project
 
-The runnable project is [example/](example/); this is what it contains, in order.
+The runnable project is [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/); this is what it contains, in order.
 
 ### 1.1 Dependency
 
@@ -25,12 +25,12 @@ The runnable project is [example/](example/); this is what it contains, in order
 go get go-spring.org/starter-bigcache
 ```
 
-**Prerequisite external systems: none.** The example is self-contained; `example/check.sh`
+**Prerequisite external systems: none.** The examples/basic/wiring_test.go is self-contained; `examples/basic/wiring_test.go/check.sh`
 runs it and exits non-zero if any assertion fails.
 
 ### 1.2 Configuration
 
-Copy [example/conf/app.properties](example/conf/app.properties) — three instances, each
+Copy [examples/basic/wiring_test.go/conf/app.properties](examples/basic/wiring_test.go/conf/app.properties) — three instances, each
 showing a different shape:
 
 ```properties
@@ -175,13 +175,13 @@ func runTest(s *Service) {
 ```
 
 The full file, including the manual-verification flag, the HTTP round-trip assertion and the
-graceful shutdown, is [example/main.go](example/main.go); the custom `Driver` it registers lives
-in [example/driver.go](example/driver.go) (§3.2).
+graceful shutdown, is [examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go); the custom `Driver` it registers lives
+in [examples/basic/wiring_test.go/driver.go](examples/basic/wiring_test.go/driver.go) (§3.2).
 
 ### 1.4 Run and verify
 
 ```bash
-cd example && ./check.sh      # runs the example; exits non-zero on any failed assertion
+cd examples/basic/wiring_test.go && ./check.sh      # runs the examples/basic/wiring_test.go; exits non-zero on any failed assertion
 ```
 
 To poke it by hand, run with `-manual` and use the two handlers:
@@ -313,7 +313,7 @@ its own `Driver` names the bean (`gs.Provide(...).Name("hook")`) and sets `defau
 **⚠ `life-window` is not a read-side TTL.** It marks an entry stale; it does not hide it. `Get`
 returns an entry whatever its age, and removal is the cleaner's job — every `clean-window`. With
 `clean-window=0` a value therefore outlives its `life-window` indefinitely, until capacity
-eviction takes it. `example/` asserts both halves of this: the same 1s `life-window` under two
+eviction takes it. `examples/basic/wiring_test.go/` asserts both halves of this: the same 1s `life-window` under two
 cleaner settings, one entry gone and one still served.
 
 **⚠ One TTL for the whole instance.** BigCache expires by the single global `life-window`;
@@ -357,9 +357,9 @@ spring.bigcache.<name>.driver=hook
 ```
 
 This is the only way to reach `bigcache.Config` fields the starter does not bind, such as
-`OnRemove`. [example/driver.go](example/driver.go) registers one such Driver bean, named `hook`
+`OnRemove`. [examples/basic/wiring_test.go/driver.go](examples/basic/wiring_test.go/driver.go) registers one such Driver bean, named `hook`
 and selected by `spring.bigcache.evict.driver=hook`; it owns the whole assembly and wires
-`OnRemove`, which is what lets `example/` assert the hook actually fires.
+`OnRemove`, which is what lets `examples/basic/wiring_test.go/` assert the hook actually fires.
 
 A driver **attributes its own construction failures**: the error it returns reaches the
 container unwrapped, so it should name the stage and the instance, e.g.
@@ -373,7 +373,7 @@ container unwrapped, so it should name the stage and the instance, e.g.
 ### 4.1 Observe the per-operation signals and the statistics gauges
 
 [example-otel/](example-otel/) wires starter-otel with the in-process Prometheus exporter
-(the example also disables gs's default `:9090` HTTP server to stay focused on the cache demo):
+(the examples/basic/wiring_test.go also disables gs's default `:9090` HTTP server to stay focused on the cache demo):
 
 ```properties
 spring.http.server.enabled=false
@@ -404,11 +404,11 @@ is an event (reported once something happened). An empty `grep` right after boot
 wiring fault — drive one `Get` first. `example-otel` asserts these series too, including that a
 miss counts as `status="ok"` and that no cache key ever becomes a label.
 
-### 4.2 Eviction drill (the example's `evict` instance)
+### 4.2 Eviction drill (the examples/basic/wiring_test.go's `evict` instance)
 
 With `hard-max-cache-size=1` (1 MB) and `max-entry-size=1024`, writing past the cap evicts the
 oldest entries. Observable shape: `bigcache_entries{instance="evict"}` plateaus at capacity
-while `bigcache_misses` climbs for the evicted keys. `example/` asserts it from the cache side:
+while `bigcache_misses` climbs for the evicted keys. `examples/basic/wiring_test.go/` asserts it from the cache side:
 resident entries below what was written, and the `OnRemove` hook having fired.
 
 ### 4.3 Cache-abstraction wiring, and the ignored TTL
@@ -426,7 +426,7 @@ The façade serializes with JSON and reports a miss as `cache.ErrMiss`; the wrap
 
 To see the ignored TTL: set with `ttlSeconds=1`, sleep past a second, read again — the value is
 still there, because expiry follows the instance's `life-window` and nothing else
-([bytecache.go:58](bytecache.go#L58)). This is asserted by `example/main.go` Feature 5, and
+([bytecache.go:58](bytecache.go#L58)). This is asserted by `examples/basic/wiring_test.go/main.go` Feature 5, and
 by `bytecache_test.go` at the adapter level.
 
 ### 4.4 Startup-failure drill: a refusing meter

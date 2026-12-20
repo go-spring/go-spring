@@ -15,7 +15,7 @@
 # 与单实例家族不受此限。
 #
 # 规则二:框架/生态侧的绑定根必须是 spring.(DESIGN §2.2)。应用自己加的字段用
-# 应用自己的前缀,不属于本检查范围 —— 只扫框架侧目录且整体跳过 example/。
+# 应用自己的前缀,不属于本检查范围 —— 只扫框架侧目录且整体跳过 examples/。
 # 只查"显式写死前缀"的调用点(OnProperty / BindByBackend / BindEach / gs.Group /
 # conf.Bind 第三参):value tag 里的点号宿主是相对键,无法静态分辨,故不查。
 #
@@ -62,7 +62,7 @@ done <<< "$families"
 # 4) 旧模型必须绝迹:instances 桶 / 家族 default 桶 / WithFallback
 while IFS= read -r hit; do
   report "仍在用 flatten.WithFallback: ${hit%%:*}"
-done < <(grep -rn 'flatten\.WithFallback' --include='*.go' . | grep -v '/example' || true)
+done < <(grep -rn 'flatten\.WithFallback' --include='*.go' . | grep -v '/examples/' || true)
 
 while IFS= read -r hit; do
   report "仍在用 instances 桶绑定/门控: $hit"
@@ -96,7 +96,7 @@ while IFS= read -r hit; do
   esac
 done < <(grep -rnE 'gs\.OnProperty\("|BindByBackend\[[^]]*\]\(p, "\$\{|BindEach\(p, "\$\{|gs\.Group\("\$\{|conf\.Bind\([^,]+, *&[^,]+, *"\$\{' \
              --include='*.go' cloud/ spring/ log/ gs/ starter/ 2>/dev/null \
-         | grep -v '/example' | grep -v '_test.go' | perl -ne 'next if /:\s*\/\//; print')
+         | grep -v '/examples/' | grep -v '_test.go' | perl -ne 'next if /:\s*\/\//; print')
 
 if [ "$fail" -eq 0 ]; then
   echo "config namespace OK — claimed families: $(printf '%s ' $families)"

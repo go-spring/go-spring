@@ -24,15 +24,12 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -168,30 +165,24 @@ func runTest() {
 	}
 	defer conn.Close()
 
-	// Wait for the server to bind its listener.
-	for start := time.Now(); ; {
+	// Wait for the server to bind its listener: one round trip through the
+	// Feed stream, retried until it answers.
+	smoke.Retry(func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		stream, serr := conn.NewStream(ctx, &grpc.StreamDesc{StreamName: "Feed", ServerStreams: true}, "/"+serviceName+"/Feed")
-		if serr == nil {
-			_ = stream.SendMsg(wrapperspb.String("x"))
-			_ = stream.CloseSend()
-			serr = stream.RecvMsg(new(wrapperspb.StringValue))
+		defer cancel()
+		stream, err := conn.NewStream(ctx, &grpc.StreamDesc{StreamName: "Feed", ServerStreams: true}, "/"+serviceName+"/Feed")
+		if err != nil {
+			return err
 		}
-		cancel()
-		if serr == nil {
-			break
-		}
-		if time.Since(start) > 8*time.Second {
-			smoke.Fail("server did not become ready: %v", serr)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+		_ = stream.SendMsg(wrapperspb.String("x"))
+		_ = stream.CloseSend()
+		return stream.RecvMsg(new(wrapperspb.StringValue))
+	}, 8*time.Second, "server to become ready")
 
 	serverStream()
 	clientStream(conn)
 	bidiStream(conn)
 
-	fmt.Println("SMOKE OK")
 }
 
 func serverStream() {
@@ -281,14 +272,5 @@ func bidiStream(conn *grpc.ClientConn) {
 	}
 	if err := stream.CloseSend(); err != nil {
 		smoke.Fail("Chat close: %v", err)
-	}
-}
-
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		if err := os.Chdir(filepath.Dir(filename)); err != nil {
-			panic(err)
-		}
 	}
 }

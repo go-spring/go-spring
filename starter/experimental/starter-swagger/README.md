@@ -25,7 +25,7 @@ gs-http-gen --openapi -i api.thrift -o .
 
 ### 2. Import the `starter-swagger` Package
 
-Refer to the [main.go](example/main.go) file.
+Refer to the [main.go](examples/basic/wiring_test.go/main.go) file.
 
 ```go
 import _ "go-spring.org/starter-swagger"
@@ -33,7 +33,7 @@ import _ "go-spring.org/starter-swagger"
 
 ### 3. Configure the UI
 
-Add Swagger configuration in your project's [configuration file](example/conf/app.properties):
+Add Swagger configuration in your project's [configuration file](examples/basic/wiring_test.go/conf/app.properties):
 
 ```properties
 spring.swagger.spec-file=openapi.json
@@ -60,7 +60,7 @@ Then open `http://<host>/swagger/` in a browser.
 
 ## Core Features
 
-The [main.go](example/main.go) program demonstrates and asserts three things:
+The [main.go](examples/basic/wiring_test.go/main.go) program demonstrates and asserts three things:
 
 * **UI shell** — `GET /swagger/` returns an HTML page that boots Swagger UI.
 * **Index alias** — `GET /swagger/index.html` serves the same shell.

@@ -1,7 +1,7 @@
 # starter-config-vault Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
-against the starter source (`starter.go`) and the smoke-tested [example/](example/).
+against the starter source (`starter.go`) and the smoke-tested [examples/basic/poolflow.go/](examples/basic/poolflow.go/).
 **Vault's own semantics (KV engines, tokens, namespaces, leases, sealing) are
 [Vault's documentation](https://developer.hashicorp.com/vault/docs)** — everything below is
 go-spring's increment.
@@ -19,7 +19,7 @@ starter-config-file.
 
 ## 1. Complete worked project
 
-Isomorphic to [example/](example/) (smoke-tested by `example/check.sh` against a dev-mode
+Isomorphic to [examples/basic/poolflow.go/](examples/basic/poolflow.go/) (smoke-tested by `examples/basic/poolflow.go/check.sh` against a dev-mode
 Vault). File tree:
 
 ```
@@ -92,7 +92,7 @@ services:
     ports: ["127.0.0.1:8200:8200"]
 ```
 
-**Verify** (this is exactly what `example/check.sh` automates):
+**Verify** (this is exactly what `examples/basic/poolflow.go/check.sh` automates):
 
 ```bash
 docker compose up -d
@@ -109,10 +109,10 @@ vault kv put secret/gs-config-demo application.properties="demo.message=rotated"
 # within ~pollMs + refresh latency, Demo.Message.Value() == "rotated" — no restart
 ```
 
-The example also demonstrates property-level decryption: a document value of
+The examples/basic/poolflow.go also demonstrates property-level decryption: a document value of
 `ENC(aes:<base64>)` is decrypted by the conf binding pipeline before binding, with the AES
 key supplied out of band via `GS_CONFIG_DECRYPT_AES_KEY` (or `..._KEY_FILE`). See
-`spring/conf/decrypt/aes`. ⚠ The shipped `example/check.sh` exports `VAULT_TOKEN` but **not**
+`spring/conf/decrypt/aes`. ⚠ The shipped `examples/basic/poolflow.go/check.sh` exports `VAULT_TOKEN` but **not**
 the AES key — run the encrypted-password drill with
 `GS_CONFIG_DECRYPT_AES_KEY=<base64 key> go run .` (see §6).
 
@@ -171,7 +171,7 @@ gs.Run()
 Key timings verified from source:
 
 - **Not cold-load only.** A per-secret polling watcher runs forever (`watchLoop`,
-  starter.go:464), default every 5000 ms (example uses 1000 ms). Secret rotation is
+  starter.go:464), default every 5000 ms (examples/basic/poolflow.go uses 1000 ms). Secret rotation is
   picked up without restart — *but only into `gs.Dync[T]` fields*; plain `value` tags are
   bound once and never re-read (gs refresh is Dync-only).
 - **Refresh is guarded by start state**: before the app has started,
@@ -205,7 +205,7 @@ Key timings verified from source:
 ## 3. Per-key behavior reference
 
 There are **no property keys** in this starter — `grep -rhoE 'value:"[^"]+"'` over the
-package returns zero tags (the `demo.*` keys in the example are example data keys, not
+package returns zero tags (the `demo.*` keys in the examples/basic/poolflow.go are examples/basic/poolflow.go data keys, not
 starter surface). The entire surface is the import string:
 
 ```
@@ -266,7 +266,7 @@ go run . 2>&1 | grep 'loaded vault config'   # "loaded vault config from secret/
 ### 4.2 Rotation drill (hot)
 
 ```bash
-go run . -manual &        # example's manual mode keeps the server up
+go run . -manual &        # examples/basic/poolflow.go's manual mode keeps the server up
 vault kv put secret/gs-config-demo application.properties="demo.message=rotated"
 # within ~1s (pollMs=1000): hot-reload observed: rotated  — no restart, only gs.Dync fields
 ```
@@ -355,7 +355,7 @@ Design suspects (for the audit ledger; first three carried over from the previou
    sources — defensible fail-fast, but asymmetric with `optional:`'s stated meaning.
 5. `scheme` rides in the query string (`?scheme=https`) instead of accepting a real
    `vault://host/...` / `https://host/...` URL form — easy to miss, no inline hint.
-6. Example drift: `example/check.sh` exports `VAULT_TOKEN` but not
+6. Example drift: `examples/basic/poolflow.go/check.sh` exports `VAULT_TOKEN` but not
    `GS_CONFIG_DECRYPT_AES_KEY`, and `main.go` declares an unused `aesKey` const plus an
    init comment claiming it sets env vars it does not set — the ENC-decryption leg of the
    smoke test cannot pass as scripted; fix the script or the init.

@@ -1,0 +1,145 @@
+/*
+ * Copyright 2025 The Go-Spring Authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"time"
+
+	"go-spring.org/cloud/governance/dataplane/outbound"
+	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
+	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
+	StarterHTTPServer "go-spring.org/starter-http-server"
+	_ "go-spring.org/starter-ratelimit-redis"
+	_ "go-spring.org/starter-redigo"
+	// Blank-import both starters: starter-redigo publishes the *gredis.Client
+	// bean named by spring.redis-ratelimit.client, and starter-ratelimit-redis
+	// contributes the Redis-backed limiter provider — the one the resilience
+	// manager injects, in place of the private per-executor budgets a container
+	// with no store bean gets.
+)
+
+// The budget under test, configured as a governance rule in conf/governance.yaml:
+// burst 5, sustained 2/s. These constants mirror that rule so the assertions
+// below can name the numbers they expect; the executor reads the rule, not
+// them.
+const (
+	rate  = 2.0
+	burst = 5
+)
+
+// service is the resilience service label the two handlers share: the same
+// label means the same executor and the same scope, so both "replicas" spend
+// one budget per scope.
+const service = "ratelimit-redis:api"
+
+func init() {
+	// The net/http server's Driver (driver.go) mounts the two replicas' routes.
+	gs.Provide(func(runtime *outbound.Runtime) StarterHTTPServer.Driver { return &apiDriver{runtime} }).Name("api")
+}
+
+// executor returns the handle for the shared service label. The center composes
+// the observe layer and resolves the backing executor lazily, on each Execute, so
+// the policy is read after the runtime has gone live.
+func executor(runtime *outbound.Runtime) chain.Executor {
+	return runtime.ExecutorFor("ratelimit-redis", service, nil, resilience.TimeoutRetry{})
+}
+
+// serve runs one protected call per request. The executor's rate-limit stage
+// charges the shared store; an over-budget call comes back as ErrRateLimited.
+func serve(exec chain.Executor) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		op := chain.Operation{Request: chain.Request{Action: "serve"}}
+		err := exec.Execute(r.Context(), op, new(chain.Recorder), func(context.Context, *chain.Round) error { return nil })
+		switch {
+		case err == nil:
+			_, _ = w.Write([]byte("ok"))
+		case errors.Is(err, chain.ErrRateLimited):
+			http.Error(w, "429 Too Many Requests", http.StatusTooManyRequests)
+		default:
+			http.Error(w, "executor error: "+err.Error(), http.StatusInternalServerError)
+		}
+	}
+}
+
+func main() {
+	smoke.Main(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest()
+	}, "Try: curl http://127.0.0.1:9090/a/ && curl http://127.0.0.1:9090/b/")
+}
+
+const base = "http://127.0.0.1:9090"
+
+func runTest() {
+	// Feature 1: shared budget across "replicas". Ten alternating requests
+	// against A and B: exactly `burst` pass in total, the rest get 429 — the
+	// counter state lives in Redis, not behind either handler.
+	pass, limited := 0, 0
+	for i := 0; i < burst*2; i++ {
+		path := "/a/"
+		if i%2 == 1 {
+			path = "/b/"
+		}
+		if status(path) == http.StatusOK {
+			pass++
+		} else {
+			limited++
+		}
+	}
+	if pass != burst || limited != burst {
+		smoke.Fail("shared budget: got pass=%d limited=%d, want %d/%d", pass, limited, burst, burst)
+	}
+	fmt.Printf("Shared budget across replicas: %d passed, %d limited (burst=%d): OK\n", pass, limited, burst)
+
+	// Feature 2: continuous refill. Waiting ~2s at rate=%v/s grants ~4 more
+	// tokens (capped at burst), so a fresh burst is (partially) allowed again.
+	time.Sleep(2200 * time.Millisecond)
+	pass = 0
+	for i := 0; i < burst; i++ {
+		path := "/a/"
+		if i%2 == 1 {
+			path = "/b/"
+		}
+		if status(path) == http.StatusOK {
+			pass++
+		}
+	}
+	if pass < 2 {
+		smoke.Fail("refill: expected at least 2 allows after 2.2s at rate=%v/s, got %d", rate, pass)
+	}
+	fmt.Printf("Continuous refill at rate=%v/s: %d of %d re-allowed: OK\n", rate, pass, burst)
+
+	fmt.Println("starter-ratelimit-redis smoke test passed")
+}
+
+// status sends one GET to path and returns the HTTP status code.
+func status(path string) int {
+	resp, err := http.Get(base + path)
+	if err != nil {
+		smoke.Fail("GET %s: %v", path, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return resp.StatusCode
+}

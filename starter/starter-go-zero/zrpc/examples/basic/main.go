@@ -23,15 +23,13 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
+	"go-spring.org/starter-go-zero/zrpc/helloworld"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -61,7 +59,7 @@ type apiServer struct {
 
 func (d *apiServer) Build(_ context.Context, _ string, config StarterGoZeroZRPC.Config, _ *inbound.Runtime) (*StarterGoZeroZRPC.Instance, error) {
 	register := func(_ string, s *grpc.Server) error {
-		s.RegisterService(&greeterServiceDesc, &greetingService{greeter: d.g})
+		helloworld.Register(s, &greetingService{greeter: d.g})
 		return nil
 	}
 	return StarterGoZeroZRPC.NewInstance(config, nil, register,
@@ -87,19 +85,6 @@ func instanceInterceptor(instance string) grpc.UnaryServerInterceptor {
 	}
 }
 
-// The example declares its service by hand instead of generating it with
-// goctl, so the example needs no protoc step. The shape is the one generated
-// code uses: a grpc.ServiceDesc plus a method handler that decodes the
-// request, calls the interceptor and then the service.
-const (
-	greeterServiceName = "example.v1.Greeter"
-	greeterMethod      = "/" + greeterServiceName + "/Greet"
-)
-
-type greeterServer interface {
-	Greet(ctx context.Context, req *wrapperspb.StringValue) (*wrapperspb.StringValue, error)
-}
-
 type greetingService struct {
 	greeter *Greeter
 }
@@ -117,36 +102,10 @@ func (s *greetingService) Greet(_ context.Context, req *wrapperspb.StringValue) 
 	return wrapperspb.String(s.greeter.greet(req.GetValue())), nil
 }
 
-var greeterServiceDesc = grpc.ServiceDesc{
-	ServiceName: greeterServiceName,
-	HandlerType: (*greeterServer)(nil),
-	Methods: []grpc.MethodDesc{
-		{MethodName: "Greet", Handler: greetHandler},
-	},
-	Streams:  []grpc.StreamDesc{},
-	Metadata: "example.proto",
-}
-
-func greetHandler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
-	req := new(wrapperspb.StringValue)
-	if err := dec(req); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(greeterServer).Greet(ctx, req)
-	}
-	info := &grpc.UnaryServerInfo{Server: srv, FullMethod: greeterMethod}
-	handler := func(ctx context.Context, req any) (any, error) {
-		return srv.(greeterServer).Greet(ctx, req.(*wrapperspb.StringValue))
-	}
-	return interceptor(ctx, req, info, handler)
-}
-
 func main() {
 	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "grpcurl -plaintext localhost:8081 grpc.health.v1.Health/Check")
 }
 
@@ -201,8 +160,8 @@ func callGreet(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, met
 	defer cancel()
 	var md metadata.MD
 	resp := new(wrapperspb.StringValue)
-	if err := conn.Invoke(ctx, greeterMethod, wrapperspb.String(name), resp, grpc.Header(&md)); err != nil {
-		smoke.Fail("call %s: %v", greeterMethod, err)
+	if err := conn.Invoke(ctx, helloworld.Method, wrapperspb.String(name), resp, grpc.Header(&md)); err != nil {
+		smoke.Fail("call %s: %v", helloworld.Method, err)
 	}
 	return resp, md
 }
@@ -211,21 +170,5 @@ func callGreetErr(conn *grpc.ClientConn, name string) (*wrapperspb.StringValue, 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	resp := new(wrapperspb.StringValue)
-	return resp, conn.Invoke(ctx, greeterMethod, wrapperspb.String(name), resp)
-}
-
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
+	return resp, conn.Invoke(ctx, helloworld.Method, wrapperspb.String(name), resp)
 }

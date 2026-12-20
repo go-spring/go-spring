@@ -14,7 +14,7 @@
 
 **现象**:开 resilience 后对直连后端 100% 请求失败、熔断器秒开;关 resilience(plain transport)则 0 错误。
 
-**复现**:`starter-http-client/example-load`,conf 设 `spring.http-client.load.resilience.enabled=true`(任意 error-threshold / max-retries / timeout)+ 内嵌后端 `127.0.0.1:18080`(curl 直连正常返回 200)。
+**复现**:`starter-http-client/examples/load/go.mod`,conf 设 `spring.http-client.load.resilience.enabled=true`(任意 error-threshold / max-retries / timeout)+ 内嵌后端 `127.0.0.1:18080`(curl 直连正常返回 200)。
 
 **当时的判断**:不是 fault 接线引入的(fault off 时路径等价)。怀疑是 resilience 的 RoundTripper 与 httpx 声明式 transport(`fixedHostTransport` → `otelhttp` → `DefaultTransport`)交互的问题——疑似把成功 200 误计为失败,或重试导致后端拒连,从而熔断秒开。影响的是 http-client 的 resilience 整体可用性,不止 fault。
 
@@ -91,7 +91,7 @@
   import 任何第三方；`spring` 只 import `log`/`stdlib`；`cloud` 中 import `spring`
   的包 == {resilience, loadbalance, clientfault, serverfault, governance}；
   starter 不 import starter、`cloud`/`spring` 不 import starter；capability 包不
-  import controlplane 根；每个 `example/main.go` blank-import 的 starter 集合 ==
+  import controlplane 根；每个 `examples/basic/main.go` blank-import 的 starter 集合 ==
   其 `go.mod` require 的 `go-spring.org/starter-*` 集合（"配置没生效"整类问题）。
   - *为什么暂缓（2026-12-05 用户决策）*：当前文档 + 既有 bash 脚本 + 已落地的
     `gs.Validate()` 已覆盖大部分接线错误，新增工具面与 CI 接线的收益暂不划算。

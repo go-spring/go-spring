@@ -25,16 +25,14 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/go-kratos/kratos/v2/middleware/metrics"
 	"github.com/go-kratos/kratos/v2/middleware/tracing"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/telemetry"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/metric"
@@ -170,19 +168,13 @@ func runTest() {
 	defer conn.Close()
 
 	resp := new(wrapperspb.StringValue)
-	for start := time.Now(); ; {
+	smoke.Retry(func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		ctx = metadata.AppendToOutgoingContext(ctx, "traceparent", "00-"+traceHex+"-"+spanHex+"-01")
-		err = conn.Invoke(ctx, method, wrapperspb.String("x"), resp)
+		err := conn.Invoke(ctx, method, wrapperspb.String("x"), resp)
 		cancel()
-		if err == nil || time.Since(start) > 8*time.Second {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if err != nil {
-		smoke.Fail("call: %v", err)
-	}
+		return err
+	}, 8*time.Second, "call "+method)
 	if resp.GetValue() != "pong" {
 		smoke.Fail("reply: got %q want pong", resp.GetValue())
 	}
@@ -194,22 +186,11 @@ func runTest() {
 		smoke.Fail("parse trace id: %v", err)
 	}
 	var found tracetest.SpanStub
-	var ok bool
-	for start := time.Now(); ; {
-		for _, sp := range spanExporter.GetSpans() {
-			if sp.Name == method && sp.SpanContext.TraceID() == wantTrace {
-				found, ok = sp, true
-				break
-			}
-		}
-		if ok || time.Since(start) > 5*time.Second {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if !ok {
-		smoke.Fail("no server span named %s under trace %s; spans: %v", method, traceHex, spanNames(spanExporter.GetSpans()))
-	}
+	smoke.Until(func() bool {
+		var ok bool
+		found, ok = telemetry.FindSpan(spanExporter.GetSpans(), method, wantTrace, trace.SpanKindUnspecified)
+		return ok
+	}, 5*time.Second, fmt.Sprintf("a server span named %s under trace %s; spans so far: %v", method, traceHex, telemetry.SpanNames(spanExporter.GetSpans())))
 	fmt.Printf("trace: server span %s under caller trace %s\n", found.SpanContext.SpanID(), wantTrace)
 
 	// The metrics middleware recorded the call into the counter the example
@@ -218,46 +199,10 @@ func runTest() {
 	if err := metricReader.Collect(context.Background(), &rm); err != nil {
 		smoke.Fail("collect metrics: %v", err)
 	}
-	n := sumCounter(rm, reqCount)
+	n := telemetry.SumCounter(rm, reqCount)
 	if n < 1 {
 		smoke.Fail("counter %s = %d, want at least 1", reqCount, n)
 	}
 	fmt.Printf("metrics: %s = %d\n", reqCount, n)
 
-	fmt.Println("SMOKE OK")
-}
-
-func spanNames(spans tracetest.SpanStubs) []string {
-	names := make([]string, 0, len(spans))
-	for _, sp := range spans {
-		names = append(names, sp.Name)
-	}
-	return names
-}
-
-// sumCounter sums every int64 data point of the named counter metric.
-func sumCounter(rm metricdata.ResourceMetrics, name string) int64 {
-	var total int64
-	for _, sm := range rm.ScopeMetrics {
-		for _, m := range sm.Metrics {
-			if m.Name != name {
-				continue
-			}
-			if sum, ok := m.Data.(metricdata.Sum[int64]); ok {
-				for _, dp := range sum.DataPoints {
-					total += dp.Value
-				}
-			}
-		}
-	}
-	return total
-}
-
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		if err := os.Chdir(filepath.Dir(filename)); err != nil {
-			panic(err)
-		}
-	}
 }

@@ -1,7 +1,7 @@
 # starter-milvus 使用说明 — 参考手册
 
 详细使用参考。概述见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码（`starter.go`、`config.go`、`client.go`、`guard.go`、`health.go`）与可运行的
-[example/](example/) 核验——下文方括号为 file:line 抽查点。**Milvus 语义与 milvus-sdk-go v2 API 属于
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) 核验——下文方括号为 file:line 抽查点。**Milvus 语义与 milvus-sdk-go v2 API 属于
 [Milvus 官方文档](https://milvus.io/docs/install-go.md)
 （[SDK](https://github.com/milvus-io/milvus-sdk-go)）**——本文只写 go-spring 增量。
 
@@ -65,7 +65,7 @@ func main() { gs.Run() }
 ```
 
 **service.go** — 注入 wrapper，跑一次真实向量往返（与冒烟验证过的
-[example/main.go](example/main.go) 同构）：
+[examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go) 同构）：
 
 ```go
 package service
@@ -105,7 +105,7 @@ func init() {
             if err != nil {
                 return err
             }
-            _ = res // results[0].IDs 即 top-1（example 断言 id=1）
+            _ = res // results[0].IDs 即 top-1（examples/basic/wiring_test.go 断言 id=1）
             return nil
         }
     })
@@ -113,7 +113,7 @@ func init() {
 ```
 
 **conf/app.properties** — 完整面（复制自
-[example/conf/app.properties](example/conf/app.properties)，另加 actuator）：
+[examples/basic/wiring_test.go/conf/app.properties](examples/basic/wiring_test.go/conf/app.properties)，另加 actuator）：
 
 ```properties
 # --- milvus 实例 "a" ---------------------------------------------------------
@@ -127,7 +127,7 @@ spring.milvus.a.database=default
 spring.actuator.addr=:9370
 ```
 
-**验证**（先起 Milvus——[example 的 docker-compose.yml](example/docker-compose.yml)
+**验证**（先起 Milvus——[examples/basic/wiring_test.go 的 docker-compose.yml](examples/basic/wiring_test.go/docker-compose.yml)
 拉起 etcd + minio + milvus standalone）：
 
 ```bash
@@ -259,9 +259,9 @@ curl -s :9370/metrics | grep 'resilience\.'  # 治理关闭时为空：outcome �
 `db.client.attempt.duration` 两个直方图与 `_app_milvus_access` 访问日志照旧产出（直方图还需
 `starter-otel` 安装 provider）。真正消失的只有 `resilience.*` outcome 指标。组装 client 必须提供
 resilience manager（容器始终提供），不存在 unmanaged/仅观测的兜底。
-Milvus 服务端自身的指标在服务端的 `:9091`（example compose 已暴露），不经本 client。
+Milvus 服务端自身的指标在服务端的 `:9091`（examples/basic/wiring_test.go compose 已暴露），不经本 client。
 
-### 4.4 往返冒烟（与 example/check.sh 同构）
+### 4.4 往返冒烟（与 examples/basic/wiring_test.go/check.sh 同构）
 
 ```bash
 grep "round trip" app.log    # check.sh grep 的 marker（"Milvus round trip OK: hit id= [1]"）
@@ -276,8 +276,8 @@ grep "round trip" app.log    # check.sh grep 的 marker（"Milvus round trip OK:
 | 启动期构造函数失败，gRPC `Unavailable`/超时 | Milvus 未就绪（启动慢）或 `addr` 错 | 等 19530 端口（`(exec 3<>/dev/tcp/127.0.0.1/19530)`），修 `addr`。 |
 | 启动期报 `Unauthenticated` | 开了鉴权但 `username`/`password` 缺失或错误 | 两半都配；⚠ 只配一半会被静默忽略。 |
 | 启动期 list collections 失败但服务端可达 | `database` 不存在 | `database` 指向已存在的库（Milvus ≥2.3）。 |
-| 重启后 `NewCollection` 失败 | 上次运行已建同名集合 | 先 drop，或容忍该错误（example 的 check.sh 用固定名）。 |
-| Search 结果为空 | 查询前漏了 `Flush` + `LoadCollection`（SDK 语义） | 先 flush 再 load，同 example/main.go:80-85。 |
+| 重启后 `NewCollection` 失败 | 上次运行已建同名集合 | 先 drop，或容忍该错误（examples/basic/wiring_test.go 的 check.sh 用固定名）。 |
+| Search 结果为空 | 查询前漏了 `Flush` + `LoadCollection`（SDK 语义） | 先 flush 再 load，同 examples/basic/wiring_test.go/main.go:80-85。 |
 | 查询正常但健康 DOWN | 指示器的 `ListCollections` 需要与 client 相同的库/鉴权 | 看 /readiness 里组件的错误体。 |
 | Milvus 操作无 trace/指标/访问日志 | 流量绕开守卫（直接用原生 client）；治理关闭**不**会如此——关治理只停保护、观测仍在 | 走 client 的受 guard 覆盖的方法（Query/Search 等）；直方图另需 `starter-otel`。 |
 
@@ -292,7 +292,7 @@ grep "round trip" app.log    # check.sh grep 的 marker（"Milvus round trip OK:
 
 设计嫌疑清单（审计台账——保留并扩充）：
 
-- `schema.json` 放在 example/ 而非模块根（家族不对称：其他
+- `schema.json` 放在 examples/basic/wiring_test.go/ 而非模块根（家族不对称：其他
   starter 放根目录）。
 - 健康指示器每实例默认注册（`health=false` 可关）；启动探活为 opt-in（`ping=true`）——即
   redigo 拆成 `health.enabled`/`startup-ping` 的那两个旋钮。

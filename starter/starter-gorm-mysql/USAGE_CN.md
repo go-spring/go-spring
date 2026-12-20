@@ -1,7 +1,7 @@
 # starter-gorm-mysql 使用说明 — 参考手册
 
-深度使用参考。概览见 [README_CN.md](README_CN.md)。锚定 [example/](example/)、
-[example-health/](example-health/)、[example-load/](example-load/)、[example-otel/](example-otel/) 与
+深度使用参考。概览见 [README_CN.md](README_CN.md)。锚定 [examples/load/wiring_test.go/](examples/load/wiring_test.go/)、
+[example-health/](example-health/)、[examples/load/source.go/](examples/load/source.go/)、[example-otel/](example-otel/) 与
 [example-cloudnative/](example-cloudnative/)。**GORM 语义属于 [gorm 官方文档](https://gorm.io/docs/)；
 MySQL DSN 参数语义属于 [go-sql-driver/mysql](https://github.com/go-sql-driver/mysql#dsn-data-source-name)**
 ——本文只写绑定面与 go-spring 的增量（装配、服务发现、TLS、可观测、健康检查）。

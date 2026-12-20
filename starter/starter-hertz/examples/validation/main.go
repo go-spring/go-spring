@@ -24,12 +24,8 @@ package main
 
 import (
 	"errors"
-	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"reflect"
-	"runtime"
 	"strings"
 	"time"
 
@@ -40,7 +36,7 @@ import (
 	"github.com/cloudwego/hertz/pkg/common/utils"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterHertz "go-spring.org/starter-hertz"
 )
 
@@ -200,9 +196,6 @@ func runTest() {
 	assertNames(smoke.Get(appBase+"/greet").AssertStatus(http.StatusBadRequest), "name")
 	smoke.Get(appBase + "/greet?name=world").AssertStatus(http.StatusOK).AssertBody(`{"message":"Hi, world"}`)
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
 }
 
 // order posts body to /orders.
@@ -216,22 +209,4 @@ func assertNames(resp smoke.Resp, field string) {
 	if !strings.Contains(resp.Body, `"error":"validation failed"`) || !strings.Contains(resp.Body, `"field":"`+field+`"`) {
 		smoke.Fail("body %s does not name field %q", resp.Body, field)
 	}
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

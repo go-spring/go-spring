@@ -129,11 +129,11 @@ logger.lock_access.tag=_app_lock_access
 
 ```bash
 go test ./...              # 单测：observe 包装契约，不需要 Redis
-cd example && ./check.sh   # 对真实 Redis 运行自校验 example
+cd examples/basic/wiring_test.go && ./check.sh   # 对真实 Redis 运行自校验 examples/basic/wiring_test.go
 ```
 
 单测覆盖带观测的 locker 契约（bean 是包裹后端的 `lock.ObservedLocker`）。
-所有需要真实服务的行为都由自校验的 [example/](example) 证明：锁竞争、key 前缀隔离、
+所有需要真实服务的行为都由自校验的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go) 证明：锁竞争、key 前缀隔离、
 幂等 `Unlock`、接管后的 token fencing、超过 TTL 的自动续租、键消失时 `Lost()` 触发、
 阻塞 `Acquire`、以及并发 `TryAcquire` 的唯一赢家。不再有 `go test -tags integration` 测试集。
 

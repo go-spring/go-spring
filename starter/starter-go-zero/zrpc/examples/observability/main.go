@@ -31,15 +31,15 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/zeromicro/go-zero/zrpc"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
+	"go-spring.org/starter-go-zero/zrpc/helloworld"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -80,21 +80,10 @@ func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroZRPC.Con
 		return nil, err
 	}
 	register := func(_ string, s *grpc.Server) error {
-		s.RegisterService(&greeterServiceDesc, &greetingService{})
+		helloworld.Register(s, &greetingService{})
 		return nil
 	}
 	return StarterGoZeroZRPC.NewInstance(config, nil, register)
-}
-
-// The example declares its service by hand instead of generating it with
-// goctl, so it needs no protoc step. The shape is the one generated code uses.
-const (
-	greeterServiceName = "example.v1.Greeter"
-	greeterMethod      = "/" + greeterServiceName + "/Greet"
-)
-
-type greeterServer interface {
-	Greet(ctx context.Context, req *wrapperspb.StringValue) (*wrapperspb.StringValue, error)
 }
 
 type greetingService struct{}
@@ -109,35 +98,9 @@ func (greetingService) Greet(_ context.Context, req *wrapperspb.StringValue) (*w
 	return wrapperspb.String("Hi, " + req.GetValue()), nil
 }
 
-var greeterServiceDesc = grpc.ServiceDesc{
-	ServiceName: greeterServiceName,
-	HandlerType: (*greeterServer)(nil),
-	Methods: []grpc.MethodDesc{
-		{MethodName: "Greet", Handler: greetHandler},
-	},
-	Streams:  []grpc.StreamDesc{},
-	Metadata: "example.proto",
-}
-
-func greetHandler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
-	req := new(wrapperspb.StringValue)
-	if err := dec(req); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(greeterServer).Greet(ctx, req)
-	}
-	info := &grpc.UnaryServerInfo{Server: srv, FullMethod: greeterMethod}
-	handler := func(ctx context.Context, req any) (any, error) {
-		return srv.(greeterServer).Greet(ctx, req.(*wrapperspb.StringValue))
-	}
-	return interceptor(ctx, req, info, handler)
-}
-
 func main() {
 	smoke.Main(func() {
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "curl 127.0.0.1:9103/metrics")
 }
 
@@ -197,7 +160,7 @@ func dial() zrpc.Client {
 func callGreet(cli zrpc.Client, name string) *wrapperspb.StringValue {
 	resp, err := callGreetErr(cli, name)
 	if err != nil {
-		smoke.Fail("call %s: %v", greeterMethod, err)
+		smoke.Fail("call %s: %v", helloworld.Method, err)
 	}
 	return resp
 }
@@ -205,9 +168,7 @@ func callGreet(cli zrpc.Client, name string) *wrapperspb.StringValue {
 func callGreetErr(cli zrpc.Client, name string) (*wrapperspb.StringValue, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	resp := new(wrapperspb.StringValue)
-	err := cli.Conn().Invoke(ctx, greeterMethod, wrapperspb.String(name), resp)
-	return resp, err
+	return helloworld.Greet(ctx, cli.Conn(), name, nil)
 }
 
 // checkMetrics scrapes the prometheus agent. The zrpc prometheus middleware
@@ -223,7 +184,7 @@ func checkMetrics() {
 			for _, want := range []string{
 				`rpc_server_requests_code_total{`,
 				`rpc_client_requests_code_total{`,
-				`method="` + greeterMethod + `"`,
+				`method="` + helloworld.Method + `"`,
 				`code="0"`, // codes.OK
 				`code="3"`, // codes.InvalidArgument
 			} {
@@ -262,21 +223,17 @@ type spanRecord struct {
 // client span and a server span, and that the refused call is flagged as an
 // error. WithBatcher flushes every 5s by default, so the file can lag the call.
 func checkTraces() {
-	for start := time.Now(); ; {
+	smoke.Retry(func() error {
 		body, err := os.ReadFile(traceFile)
-		if err == nil {
-			if ok, why := checkSpans(string(body)); ok {
-				fmt.Println("tracing: one trace holds a client and a server span; the refused call is an error")
-				return
-			} else {
-				err = fmt.Errorf("%s", why)
-			}
+		if err != nil {
+			return err
 		}
-		if time.Since(start) > 15*time.Second {
-			smoke.Fail("tracing: %s: %v", traceFile, err)
+		if ok, why := checkSpans(string(body)); !ok {
+			return fmt.Errorf("%s", why)
 		}
-		time.Sleep(200 * time.Millisecond)
-	}
+		fmt.Println("tracing: one trace holds a client and a server span; the refused call is an error")
+		return nil
+	}, 15*time.Second, "tracing: "+traceFile)
 }
 
 // checkSpans reports whether the JSON lines hold what the example expects and
@@ -294,7 +251,7 @@ func checkSpans(body string) (bool, string) {
 		if err := json.Unmarshal([]byte(line), &s); err != nil {
 			return false, "cannot parse a span line: " + err.Error()
 		}
-		if s.Name != greeterServiceName+"/Greet" || s.SpanContext.TraceID == "" {
+		if s.Name != helloworld.ServiceName+"/Greet" || s.SpanContext.TraceID == "" {
 			continue
 		}
 		switch s.SpanKind {
@@ -328,14 +285,4 @@ func getBody(url string) (string, error) {
 		return "", err
 	}
 	return string(body), nil
-}
-
-// init sets the working directory to the directory where this source file
-// resides, so the configuration and the trace file are found next to it. A
-// binary built elsewhere keeps its working directory.
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		_ = os.Chdir(filepath.Dir(filename))
-	}
 }

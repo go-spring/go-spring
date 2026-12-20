@@ -15,7 +15,7 @@ set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
-# 凡是 driver.go / factory.go / server.go 都查(含 example/ 下的自定义实现 —— 那是用户照抄的模板)。
+# 凡是 driver.go / factory.go / server.go 都查(含 examples/ 下的自定义实现 —— 那是用户照抄的模板)。
 files=$(find starter contrib \( -name driver.go -o -name factory.go -o -name server.go \) -type f 2>/dev/null | sort)
 if [ -z "$files" ]; then
 	echo "check-driver-name: no driver.go, factory.go or server.go found"

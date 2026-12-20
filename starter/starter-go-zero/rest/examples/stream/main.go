@@ -29,9 +29,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -40,7 +37,7 @@ import (
 	"github.com/zeromicro/go-zero/rest"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
@@ -88,7 +85,6 @@ func main() {
 	smoke.Main(func() {
 		waitForServer()
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "curl -N -H 'Accept: text/event-stream' http://127.0.0.1:8888/events")
 }
 
@@ -145,31 +141,15 @@ func runTest() {
 }
 
 func waitForServer() {
-	deadline := time.Now().Add(8 * time.Second)
-	for {
-		conn, err := http.Get("http://" + addr + "/events")
-		if err == nil {
-			_ = conn.Body.Close()
-			if conn.StatusCode == http.StatusOK {
-				return
-			}
+	smoke.Retry(func() error {
+		resp, err := http.Get("http://" + addr + "/events") //nolint:gosec // the example dials its own server
+		if err != nil {
+			return err
 		}
-		if time.Now().After(deadline) {
-			smoke.Fail("server did not become ready: %v", err)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return fmt.Errorf("status %d", resp.StatusCode)
 		}
-		time.Sleep(20 * time.Millisecond)
-	}
-}
-
-// init sets the working directory to this source file's directory, so relative
-// config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
+		return nil
+	}, 8*time.Second, "server to become ready")
 }

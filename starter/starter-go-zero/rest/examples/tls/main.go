@@ -29,8 +29,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -40,9 +38,14 @@ import (
 	"github.com/zeromicro/go-zero/rest/httpx"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/certs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
+
+// tlsFiles are the generated certificates, written by certs.Write before the
+// application starts; conf/api.yaml names the same paths.
+var tlsFiles certs.Files
 
 func init() {
 	// The Server bean mounts the example's one route.
@@ -70,17 +73,14 @@ func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroREST.Con
 }
 
 func main() {
-	files, err := generateTLSFiles()
-	if err != nil {
+	var err error
+	if tlsFiles, err = certs.Write("certs", certs.Options{DNS: []string{"localhost"}}); err != nil {
 		smoke.Fail("generate certificates: %v", err)
 	}
-	tlsCertFiles = files
-	fmt.Println("certificates written to certs/")
 
 	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "curl --cacert <ca.crt> 'https://127.0.0.1:8888/greet?name=world'")
 }
 
@@ -89,7 +89,7 @@ func main() {
 // HTTPS listener.
 func runTest() {
 	pool := x509.NewCertPool()
-	caPEM, err := os.ReadFile(tlsCertFiles.caCert)
+	caPEM, err := os.ReadFile(tlsFiles.CA)
 	if err != nil {
 		smoke.Fail("read CA: %v", err)
 	}
@@ -142,23 +142,4 @@ func getJSON(client *http.Client, url string, wantStatus int) map[string]any {
 		smoke.Fail("request %s: invalid JSON %q: %v", url, body, err)
 	}
 	return v
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so conf/app.properties resolves the same however
-// the binary is launched.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

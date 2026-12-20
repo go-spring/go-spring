@@ -29,9 +29,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
-	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -42,7 +39,7 @@ import (
 	"github.com/cloudwego/kitex/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterKitex "go-spring.org/starter-kitex"
 	nums "go-spring.org/starter-kitex/examples/stream/kitex_gen/nums"
 	"go-spring.org/starter-kitex/examples/stream/kitex_gen/nums/numbers"
@@ -157,7 +154,6 @@ func (s *NumbersServiceImpl) Talk(ctx context.Context, st nums.Numbers_TalkServe
 func main() {
 	smoke.Main(func() {
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "Numbers listens on :8891; follow the README commands in another terminal.")
 }
 
@@ -254,13 +250,7 @@ func runTest() {
 
 	// No handler may outlive the streams it served. Recv already returned
 	// io.EOF, so every handler must have returned by now.
-	deadline := time.Now().Add(2 * time.Second)
-	for activeHandlers.Load() != 0 {
-		if time.Now().After(deadline) {
-			smoke.Fail("%d stream handlers still running after their streams closed", activeHandlers.Load())
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	smoke.Until(func() bool { return activeHandlers.Load() == 0 }, 2*time.Second, "stream handlers to return after their streams closed")
 	fmt.Println("no stream handler left running after close")
 }
 
@@ -289,24 +279,4 @@ func openTalk(ctx context.Context, cli numbers.Client) numbers.Numbers_TalkClien
 		smoke.Fail("open Talk stream: %v", err)
 	}
 	return st
-}
-
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

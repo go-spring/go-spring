@@ -3,7 +3,7 @@
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified against
 the starter source (`starter.go`, `config.go`, `driver.go`), the assembler
 `starter-http-client/httpx/httpx.go`, the runtime seam `stdlib/httpclt/httpclt.go`, and the runnable
-[example/](example/) (self-asserting smoke), [example-load/](example-load/),
+[examples/load/wiring_test.go/](examples/load/wiring_test.go/) (self-asserting smoke), [examples/load/main.go/](examples/load/main.go/),
 [example-otel/](example-otel/). **HTTP semantics are [net/http](https://pkg.go.dev/net/http)'s and
 trace semantics are [W3C Trace Context / OTel](https://opentelemetry.io/docs/specs/otel/trace/)** —
 everything below is go-spring's increment: dispatch, discovery/LB, resilience/governance,
@@ -22,7 +22,7 @@ under `spring.governance.*` (see cloud/governance/controlplane/source's USAGE).
 ## 1. Complete worked project
 
 A client calling a backend two ways — direct address and discovery + load balancing — with breaker
-protection and trace propagation. Mirrors the smoke-verified [example/](example/). File tree:
+protection and trace propagation. Mirrors the smoke-verified [examples/load/wiring_test.go/](examples/load/wiring_test.go/). File tree:
 
 ```
 demo/
@@ -133,7 +133,7 @@ spring.http-client.discovered.discovery=static
 # The bundled DefaultDriver trips the breaker after two consecutive failures and
 # keeps it open 30s.
 spring.http-client.guarded.addr=127.0.0.1:9473
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/governance.properties, wired by the examples/load/wiring_test.go's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.governance.client.resilience.error-threshold=2
 spring.governance.client.resilience.open-duration=30s
 
@@ -151,7 +151,7 @@ curl -s '127.0.0.1:9472/greet?name=Ada'   # same, servedBy backend-B
 kill %1
 ```
 
-The repo's self-asserting smoke is `cd starter/experimental/starter-http-client/example && ./check.sh`
+The repo's self-asserting smoke is `cd starter/experimental/starter-http-client/examples/load/wiring_test.go && ./check.sh`
 (it also asserts round-robin spread, trace propagation and the breaker opening).
 
 ---
@@ -332,7 +332,7 @@ resilience/adapter_http.go:83-94) — bound `max-retries` accordingly.
 
 ## 4. Verification & fault drills
 
-All drills run against the repo example (`cd starter/experimental/starter-http-client/example`).
+All drills run against the repo examples/load/wiring_test.go (`cd starter/experimental/starter-http-client/examples/load/wiring_test.go`).
 
 ### 4.1 Smoke (all four outcomes self-asserted)
 
@@ -362,7 +362,7 @@ loses it and the chain stops picking it (httpx.go:207-243).
 The `guarded` route targets the always-500 backend on :9473 with
 `spring.governance.client.resilience.error-threshold=2`, `open-duration=30s`:
 
-1. Run the example: `./check.sh`. The guarded client's first calls fail against the network; after
+1. Run the examples/load/wiring_test.go: `./check.sh`. The guarded client's first calls fail against the network; after
    2 consecutive failures the breaker opens and the run prints
    `resilience OK: breaker open on attempt N, fast-failed in <µs>` — the error is
    `resilience.ErrCircuitOpen`, and the call returns in microseconds (no network round-trip).
@@ -376,11 +376,11 @@ The `guarded` route targets the always-500 backend on :9473 with
 
 ### 4.4 Fault injection (no restart)
 
-Fault rides the same governance source; `spring.fault.client.*` hot-reloads (see example-load's
+Fault rides the same governance source; `spring.fault.client.*` hot-reloads (see examples/load/main.go's
 conf comments). Flip in the config file:
 
 ```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the example's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/governance.properties, wired by the examples/load/wiring_test.go's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.fault.client.rate=0.5
 spring.fault.client.error=timeout    # or generic / reset
 ```

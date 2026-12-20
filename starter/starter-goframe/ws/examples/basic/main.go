@@ -21,16 +21,13 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/gorilla/websocket"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterGoFrameWS "go-spring.org/starter-goframe/ws"
 )
 
@@ -81,7 +78,6 @@ func main() {
 
 	smoke.AssertPortClosed("127.0.0.1:18002")
 	fmt.Println("listener is closed after shutdown")
-	fmt.Println("SMOKE OK")
 }
 
 const appURL = "ws://127.0.0.1:18002/echo"
@@ -108,20 +104,4 @@ func runTest() {
 		}
 	}
 	fmt.Println("echoed two frames on one connection")
-}
-
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

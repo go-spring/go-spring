@@ -3,7 +3,7 @@
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `starter_test.go`), the gs core
 (`spring/conf/provider/provider.go`, `spring/gs/internal/gs_conf/conf.go`,
-`spring/gs/internal/gs_app/app.go`) and the runnable [example/](example/) with its
+`spring/gs/internal/gs_app/app.go`) and the runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) with its
 `check.sh` smoke script. **Apollo's own semantics (namespaces, clusters, meta server,
 portal workflows, access keys) are the [Apollo documentation](https://www.apolloconfig.com/#/en/design/apollo-introduction)** —
 everything below is go-spring's increment.
@@ -19,7 +19,7 @@ bean.
 
 A realistic service that cold-loads a namespace from Apollo, hot-reloads a `gs.Dync`
 field on portal publish, and exposes the value over HTTP for verification. It is
-isomorphic to the smoke-tested [example/](example/) (mock Apollo service + cold-load
+isomorphic to the smoke-tested [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (mock Apollo service + cold-load
 and hot-reload asserts), extended with a real Apollo server and an HTTP probe. File tree:
 
 ```
@@ -110,7 +110,7 @@ spring.http.server.enabled=false
 address in the import string, with app `demo`, cluster `default`, namespace
 `application` published. Quickest local stack is Apollo's official
 [Quick Start docker-compose](https://www.apolloconfig.com/#/en/deployment/quick-start-docker);
-for CI or offline work the starter's own example embeds a mock Apollo service
+for CI or offline work the starter's own examples/basic/wiring_test.go embeds a mock Apollo service
 (`main.go`) that serves the endpoints agollo drives — `/services/config`,
 `/configfiles/json/{appId}/{cluster}/{namespace}` (cold load),
 `/notifications/v2` (the long poll) and `/configs/{appId}/{cluster}/{namespace}`
@@ -133,10 +133,10 @@ the refresh fires without a restart:
 curl -s :8002/message            # new value, process untouched
 ```
 
-The example's own smoke gate (same shape as `example/check.sh`):
+The examples/basic/wiring_test.go's own smoke gate (same shape as `examples/basic/wiring_test.go/check.sh`):
 
 ```bash
-cd example && ./check.sh && echo SMOKE-OK   # asserts "Apollo cold-load OK:" and "hot-reload observed:" in output
+cd examples/basic/wiring_test.go && ./check.sh && echo SMOKE-OK   # asserts "Apollo cold-load OK:" and "hot-reload observed:" in output
 ```
 
 ---
@@ -266,12 +266,12 @@ Supported formats are those of `spring/conf/reader`; unknown values error inside
 
 The starter module itself binds **zero** property keys — there is no `apollo.*`
 prefix, no `enabled` switch, no client-pool config; the only `value:` tag in the
-module tree is the example's demonstration field:
+module tree is the examples/basic/wiring_test.go's demonstration field:
 
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `spring.config.import` | list | empty | Declared in `app.properties`/profile files; comma-separated; one level deep only; placeholder-resolvable. Drives the entire starter. | Absent → starter fully inactive. Nested import inside an Apollo namespace silently ignored. |
-| `demo.message` (example) | string | `none` | Example-only: a top-level absolute key flattened from the namespace content `demo.message`. Illustrates Dync binding. | — |
+| `demo.message` (examples/basic/wiring_test.go) | string | `none` | Example-only: a top-level absolute key flattened from the namespace content `demo.message`. Illustrates Dync binding. | — |
 
 Keys imported from a namespace are **top-level absolute keys** — a namespace entry
 `demo.message=hi` binds `${demo.message}` directly; there is no instance prefixing,
@@ -281,7 +281,7 @@ and (per the no-relaxed-binding rule) the match is exact.
 
 ## 4. Verification & fault drills
 
-All drills assume the §1 project against a real Apollo (or the example's mock for
+All drills assume the §1 project against a real Apollo (or the examples/basic/wiring_test.go's mock for
 drills 4.1/4.2).
 
 ### 4.1 Cold load
@@ -290,13 +290,13 @@ drills 4.1/4.2).
 go run . &
 curl -s :8002/message                          # published value
 grep -E 'loaded apollo namespace' <log>        # msg= with namespace=.. keys=N (N = flattened key count)
-cd example && ./check.sh                       # CI gate: cold-load + hot-reload markers
+cd examples/basic/wiring_test.go && ./check.sh                       # CI gate: cold-load + hot-reload markers
 ```
 
-The example is self-contained: it starts the mock Apollo on `127.0.0.1:18080`, imports
+The examples/basic/wiring_test.go is self-contained: it starts the mock Apollo on `127.0.0.1:18080`, imports
 `optional:apollo:127.0.0.1:18080/application?appId=demo&format=properties`, and exits
 non-zero unless `demo.message` cold-loads as `hello-from-apollo` and then hot-reloads
-to the value the example itself publishes (`main.go`). The mock's `/notifications/v2`
+to the value the examples/basic/wiring_test.go itself publishes (`main.go`). The mock's `/notifications/v2`
 holds each long poll until its notification id advances, so the
 publish → notify → re-fetch → refresh chain is the same one drill 4.2 rides on.
 
@@ -364,7 +364,7 @@ empty/missing namespace is optional (`starter.go`).
 |--------|-------|
 | Config keys (source params + properties) | 5 source params + 1 property (`spring.config.import`) |
 | Required | 3 source params (host, namespace, appId) |
-| Quickstart external deps | 1 (Apollo; the example's mock removes it) |
+| Quickstart external deps | 1 (Apollo; the examples/basic/wiring_test.go's mock removes it) |
 | "Watch out" entries | 5 (secret in file, quiet optional skip, parse-never-optional, whole-app refresh, no backup config) |
 
 Design suspects (kept from the previous edition, extended):

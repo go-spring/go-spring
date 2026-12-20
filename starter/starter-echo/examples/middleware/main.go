@@ -28,9 +28,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -38,7 +35,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterEcho "go-spring.org/starter-echo"
 )
 
@@ -241,9 +238,6 @@ func runTest() {
 		smoke.Fail("access log: %d lines for at least 4 requests", n)
 	}
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
 }
 
 // get fetches appBase+path, sending id as the request ID header unless it is
@@ -254,19 +248,4 @@ func get(path, id string) smoke.Resp {
 		req.Header.Set(requestIDHeader, id)
 	}
 	return smoke.Do(req)
-}
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

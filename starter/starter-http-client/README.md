@@ -51,9 +51,9 @@ abstractions, all behind the single `http.RoundTripper` seam:
 
 ### 1. Declare the interface and generate the client
 
-Describe the remote call in an IDL (see [example/idl/greet.idl](example/idl/greet.idl))
+Describe the remote call in an IDL (see [examples/load/wiring_test.go/idl/greet.idl](examples/load/wiring_test.go/idl/greet.idl))
 and generate the Go client with `gs-http-gen --client`. The generated package
-([example/proto](example/proto)) exposes a `Client` struct with a `Target` and
+([examples/load/wiring_test.go/proto](examples/load/wiring_test.go/proto)) exposes a `Client` struct with a `Target` and
 an `HTTPClient` field.
 
 ### 2. Import the starter and configure client instances
@@ -66,7 +66,7 @@ The `spring.http-client` prefix names the implementation, so every entry under i
 an instance and contributes a route to that process-wide transport; there is no
 `backend` discriminator and no family-wide `default` bucket. Switching a call between
 a direct address and a discovered service is a config-only change — the call site
-never changes. See [example/conf/app.properties](example/conf/app.properties):
+never changes. See [examples/load/wiring_test.go/conf/app.properties](examples/load/wiring_test.go/conf/app.properties):
 
 ```properties
 # Direct address — pinned to one host, no discovery.
@@ -81,7 +81,7 @@ spring.http-client.guarded.addr=127.0.0.1:9473
 
 # Resilience and endpoint selection are NOT configured here: policy lives under
 # spring.governance.* in the governance rules document (the policy roots;
-# conf/governance.properties is wired by the example's source starter, source.go). Breaker trips
+# conf/governance.properties is wired by the examples/load/wiring_test.go's source starter, source.go). Breaker trips
 # after 2 consecutive failures:
 #   spring.governance.client.resilience.error-threshold=2
 #   spring.governance.client.resilience.open-duration=30s
@@ -90,7 +90,7 @@ spring.http-client.guarded.addr=127.0.0.1:9473
 ### 3. Call
 
 Generated clients take the target directly — nothing to inject; the installed
-transport dispatches by target. See [example/main.go](example/main.go):
+transport dispatches by target. See [examples/load/wiring_test.go/main.go](examples/load/wiring_test.go/main.go):
 
 ```go
 client := &proto.Client{Target: "greet-svc"}
@@ -99,7 +99,7 @@ _, resp, err := client.Greet(ctx, &proto.GreetReq{Name: "Grace"})
 
 ## Core Features
 
-The [main.go](example/main.go) program starts three in-process backends
+The [main.go](examples/load/wiring_test.go/main.go) program starts three in-process backends
 and asserts all four outcomes end to end:
 
 * **Direct address** — the `direct` client is pinned to one backend.

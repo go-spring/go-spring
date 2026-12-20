@@ -32,17 +32,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"sync/atomic"
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/protocol/triple/triple_protocol"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/retry/idl/proto"
 )
@@ -65,13 +62,7 @@ var smokeClient *client.Client
 type clientRef struct{}
 
 func dialClient() *client.Client {
-	start := time.Now()
-	for smokeClient == nil {
-		if time.Since(start) > 30*time.Second {
-			smoke.Fail("starter client bean was never constructed")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
 	return smokeClient
 }
 
@@ -137,14 +128,10 @@ func runTest() {
 	if err != nil {
 		smoke.Fail("create readiness greet service: %v", err)
 	}
-	for start := time.Now(); ; {
-		if _, err := readySvc.Greet(ctx, &greet.GreetRequest{Name: "ready"}); err == nil {
-			break
-		} else if time.Since(start) > 5*time.Second {
-			smoke.Fail("call before the retry case: %v", err)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+	smoke.Retry(func() error {
+		_, err := readySvc.Greet(ctx, &greet.GreetRequest{Name: "ready"})
+		return err
+	}, 5*time.Second, "call before the retry case")
 
 	// retries=2: three attempts. The first two answer CodeUnavailable, which
 	// failover retries, so the application only sees the third result.
@@ -179,9 +166,6 @@ func runTest() {
 	}
 	fmt.Printf("retries=0: server saw %d attempt, error: %v\n", service.attempts.Load(), err)
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
 }
 
 // dial creates a direct client for addr with the given retry budget and
@@ -195,22 +179,4 @@ func dial(retries int) greet.GreetService {
 		smoke.Fail("create greet service with retries=%d: %v", retries, err)
 	}
 	return svc
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

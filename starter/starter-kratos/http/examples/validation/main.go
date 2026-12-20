@@ -25,9 +25,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -36,7 +33,7 @@ import (
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 )
 
@@ -121,14 +118,4 @@ func runTest() {
 	stats := smoke.Get("http://" + addr + "/stats").AssertStatus(http.StatusOK).AssertBody("handled=1")
 	fmt.Println("stats:", stats.Body)
 
-	fmt.Println("SMOKE OK")
-}
-
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		if err := os.Chdir(filepath.Dir(filename)); err != nil {
-			panic(err)
-		}
-	}
 }

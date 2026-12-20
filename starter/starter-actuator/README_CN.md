@@ -22,7 +22,7 @@ go get go-spring.org/starter-actuator
 
 ### 1. 引入包
 
-参考 [main.go](example/main.go)。
+参考 [main.go](examples/basic/wiring_test.go/main.go)。
 
 ```go
 import _ "go-spring.org/starter-actuator"
@@ -30,7 +30,7 @@ import _ "go-spring.org/starter-actuator"
 
 ### 2. 打开开关
 
-在[配置文件](example/conf/app.properties)里加一行：
+在[配置文件](examples/basic/wiring_test.go/conf/app.properties)里加一行：
 
 ```properties
 spring.actuator.addr=:9370
@@ -102,7 +102,7 @@ OUT_OF_SERVICE（liveness 也判 draining）；非排空期 liveness/startup 无
 
 健康指示器就是一个 bean：把任何东西（redis 客户端、db 连接池）导出为
 `health.Indicator`，它就自动进 `/readyz` 的聚合——零接线，组件也不用 import 本
-starter。写法见 [example](example/main.go)。
+starter。写法见 [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go)。
 
 ### 指标挂载
 

@@ -20,7 +20,7 @@ CertFile: certs/server.crt
 KeyFile: certs/server.key
 ```
 
-**2. 证书是生成出来的，不是提交的。** `certs.go` 在 `smoke.Main` 装配容器前，
+**2. 证书是生成出来的，不是提交的。** `smoke/certs` 在 `smoke.Main` 装配容器前，
 把 CA 和 `localhost`/`127.0.0.1` 的 server 证书生成到 `certs/`。该目录被
 gitignore，每次运行重新生成。
 

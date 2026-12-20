@@ -6,7 +6,7 @@ Detailed usage reference. Overview: [README.md](README.md). Every behavior
 claim below is verified against the starter source (`starter.go`,
 `governance_test.go`), the shared transport
 [`cloud/governance/capability/source`](../../cloud/governance/capability/source),
-and the runnable, self-asserting [example](example).
+and the runnable, self-asserting [examples/basic/wiring_test.go](examples/basic/wiring_test.go).
 
 **Nacos 3.2+** — the v1 HTTP API is gone; this starter reads/listens through
 the SDK's gRPC path and works on 2.x/3.x. The `curl` commands in this document
@@ -64,7 +64,7 @@ chain, err := d.Center.LoadBalance.Chain(ctx,
 fmt.Println(chain.Selection().Balancer) // round_robin, then least_conn after the push
 ```
 
-**Verify** (with a local Nacos, e.g. `example/docker-compose.yml`):
+**Verify** (with a local Nacos, e.g. `examples/basic/wiring_test.go/docker-compose.yml`):
 
 ```bash
 docker compose up -d
@@ -79,9 +79,9 @@ curl -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
 # no restart: the next Pick resolves least_conn
 ```
 
-The runnable [example](example) is exactly this shape: it seeds `round_robin`,
+The runnable [examples/basic/wiring_test.go](examples/basic/wiring_test.go) is exactly this shape: it seeds `round_robin`,
 publishes `least_conn` after one second, polls the chain's selection, and
-self-terminates once the flip is observed. `example/check.sh` wraps it in docker
+self-terminates once the flip is observed. `examples/basic/wiring_test.go/check.sh` wraps it in docker
 compose.
 
 ---
@@ -234,7 +234,7 @@ is pushed. `/governance` reports `state: failed`, `seen` = the bad content hash,
 ### 4.5 Smoke test
 
 ```bash
-cd example && ./check.sh    # docker-gated: compose up nacos, run the self-asserting example
+cd examples/basic/wiring_test.go && ./check.sh    # docker-gated: compose up nacos, run the self-asserting examples/basic/wiring_test.go
 ```
 
 ---

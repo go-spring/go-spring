@@ -25,9 +25,6 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	etcdreg "github.com/go-kratos/kratos/contrib/registry/etcd/v2"
@@ -35,7 +32,7 @@ import (
 	"github.com/go-kratos/kratos/v2/registry"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	clientv3 "go.etcd.io/etcd/client/v3"
 	"google.golang.org/grpc"
@@ -132,19 +129,19 @@ func runTest() {
 
 	// The app registers after its server starts; wait for the discovery entry.
 	var inst *registry.ServiceInstance
-	for start := time.Now(); ; {
+	smoke.Retry(func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		insts, err := discovery.GetService(ctx, name)
 		cancel()
-		if err == nil && len(insts) > 0 {
-			inst = insts[0]
-			break
+		if err != nil {
+			return err
 		}
-		if time.Since(start) > 10*time.Second {
-			smoke.Fail("discover %q: %v (instances=%d)", name, err, len(insts))
+		if len(insts) == 0 {
+			return fmt.Errorf("no instance registered")
 		}
-		time.Sleep(100 * time.Millisecond)
-	}
+		inst = insts[0]
+		return nil
+	}, 10*time.Second, "discover "+name)
 	if len(inst.Endpoints) == 0 {
 		smoke.Fail("instance %q has no endpoints", name)
 	}
@@ -176,14 +173,4 @@ func runTest() {
 		smoke.Fail("reply: got %q", resp.GetValue())
 	}
 	fmt.Printf("PASS: server reached via etcd key %q at %s\n", name, u.Host)
-	fmt.Println("SMOKE OK")
-}
-
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		if err := os.Chdir(filepath.Dir(filename)); err != nil {
-			panic(err)
-		}
-	}
 }

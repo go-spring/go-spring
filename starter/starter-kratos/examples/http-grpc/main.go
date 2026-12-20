@@ -23,16 +23,13 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"sync/atomic"
 	"time"
 
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 	"google.golang.org/grpc"
@@ -150,7 +147,6 @@ var greeterServiceDesc = grpc.ServiceDesc{
 func main() {
 	smoke.Main(func() {
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "curl 'http://127.0.0.1:18201/greet?name=world' && grpcurl -plaintext -d '{\"value\":\"world\"}' 127.0.0.1:18101 basic.Greeter/Greet")
 }
 
@@ -172,18 +168,12 @@ func runTest() {
 	defer conn.Close()
 
 	resp := new(wrapperspb.StringValue)
-	for start := time.Now(); ; {
+	smoke.Retry(func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		err = conn.Invoke(ctx, method, wrapperspb.String("grpc"), resp)
+		err := conn.Invoke(ctx, method, wrapperspb.String("grpc"), resp)
 		cancel()
-		if err == nil || time.Since(start) > 8*time.Second {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if err != nil {
-		smoke.Fail("call %s: %v", method, err)
-	}
+		return err
+	}, 8*time.Second, "call "+method)
 	fmt.Println("gRPC Greet:", resp.GetValue())
 	if resp.GetValue() != "Hello, grpc" {
 		smoke.Fail("unexpected gRPC greeting: got %q", resp.GetValue())
@@ -203,13 +193,4 @@ func getJSON(path string) map[string]any {
 	var v map[string]any
 	smoke.Get("http://" + httpAddr + path).AssertStatus(http.StatusOK).JSON(&v)
 	return v
-}
-
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		if err := os.Chdir(filepath.Dir(filename)); err != nil {
-			panic(err)
-		}
-	}
 }

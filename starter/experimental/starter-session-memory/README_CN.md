@@ -36,4 +36,4 @@ type Web struct {
 `key-prefix`),再空白导入 starter-session-redis。
 
 完整的、按 starter 形状写的演示见
-[cloud/experimental/session/example](../../../cloud/experimental/session/example/)。
+[cloud/experimental/session/examples/basic](../../../cloud/experimental/session/examples/basic/)。

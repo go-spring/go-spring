@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `client.go`, `driver.go`,
-`tdengine_test.go`) and the runnable [example/](example/) — file:line
+`tdengine_test.go`) and the runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) — file:line
 spot-checks in brackets below. **TDengine SQL semantics, the DSN format, and the driver-go
 WebSocket connector are [TDengine's own documentation](https://docs.taosdata.com/reference/connector/go/)
 (the WebSocket endpoint is served by
@@ -103,7 +103,7 @@ func init() {
 ```
 
 **conf/app.properties** — the complete surface actually used above (DSN values copied from
-[example/conf/app.properties](example/conf/app.properties)):
+[examples/basic/wiring_test.go/conf/app.properties](examples/basic/wiring_test.go/conf/app.properties)):
 
 ```properties
 # --- two clients, one instance ------------------------------------------------
@@ -126,7 +126,7 @@ spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.metrics.exporter=prometheus
 ```
 
-**Verify** (start TDengine first — the [example's docker-compose.yml](example/docker-compose.yml)
+**Verify** (start TDengine first — the [examples/basic/wiring_test.go's docker-compose.yml](examples/basic/wiring_test.go/docker-compose.yml)
 ships 3.3.6.0 with taosAdapter on 6041):
 
 ```bash
@@ -138,7 +138,7 @@ grep _app_tdengine_access app.log | tail -3        # one record per statement
 docker exec -it <container> taos -s "SELECT COUNT(*) FROM power.meters"   # 1
 ```
 
-The [example/](example/) itself (single client `a`, self-asserting round trip via
+The [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) itself (single client `a`, self-asserting round trip via
 `check.sh`) is the smoke-verified anchor; the otel/actuator block above is the standard
 combo from the client family.
 

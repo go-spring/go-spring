@@ -61,7 +61,7 @@ type Demo struct {
 
 When the etcd key changes, the provider's watcher triggers an application
 property refresh, and all bound `gs.Dync` fields are updated atomically. See
-[example](example/main.go) for the full publish to hot-reload
+[examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go) for the full publish to hot-reload
 flow.
 
 ## How It Works

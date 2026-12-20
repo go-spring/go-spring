@@ -4,8 +4,8 @@
 `registry.go`、`discovery.go`、`config.go`、`starter_test.go`、`registry_test.go`、
 `discovery_test.go`）、
 注册核心（`../../cloud/governance/controlplane/registration/starter.go`）、`cloud/discovery`
-接缝（`cloud/discovery/registry.go`、`cloud/governance/dataplane/outbound/loadbalance/pool.go`）与可运行的 [example/](example/)
-（`example/check.sh` 跑单测 + docker-compose ZooKeeper 端到端启动）核实。**ZooKeeper 自身语义
+接缝（`cloud/discovery/registry.go`、`cloud/governance/dataplane/outbound/loadbalance/pool.go`）与可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)
+（`examples/basic/wiring_test.go/check.sh` 跑单测 + docker-compose ZooKeeper 端到端启动）核实。**ZooKeeper 自身语义
 （会话、临时 znode、watcher、digest 认证）见
 [ZooKeeper 文档](https://zookeeper.apache.org/doc/current/zookeeperProgrammers.html)**——
 本文只讲 go-spring 的增量。
@@ -33,11 +33,11 @@ demo/
     └── app.properties
 ```
 
-**前置依赖**（唯一外部依赖）：一个 ZooKeeper 节点——照抄 `example/docker-compose.yml`
+**前置依赖**（唯一外部依赖）：一个 ZooKeeper 节点——照抄 `examples/basic/wiring_test.go/docker-compose.yml`
 （zookeeper:3.9，127.0.0.1:2181）：
 
 ```bash
-docker compose -f example/docker-compose.yml up -d
+docker compose -f examples/basic/wiring_test.go/docker-compose.yml up -d
 # 就绪探活（四字命令；即 check.sh 的轮询方式）：
 ( echo ruok; sleep 1 ) | nc 127.0.0.1 2181        # -> imok
 ```
@@ -53,7 +53,7 @@ require (
 )
 ```
 
-**main.go**（同 `example/main.go`）：
+**main.go**（同 `examples/basic/wiring_test.go/main.go`）：
 
 ```go
 package main
@@ -66,7 +66,7 @@ import (
 func main() { gs.Run() }
 ```
 
-**conf/app.properties**（逐字取自 `example/conf/app.properties`）：
+**conf/app.properties**（逐字取自 `examples/basic/wiring_test.go/conf/app.properties`）：
 
 ```properties
 spring.app.name=discovery-zookeeper-example
@@ -104,11 +104,11 @@ spring.redis.demo.service-name=orders
 spring.redis.demo.discovery=main   # 后端 bean 名
 ```
 
-**验证**（同构于 `example/main.go` 与 `example/check.sh`）：
+**验证**（同构于 `examples/basic/wiring_test.go/main.go` 与 `examples/basic/wiring_test.go/check.sh`）：
 
 ```bash
 go run .                                   # 日志：registered "orders" at 127.0.0.1:8080
-# example 自校验并打印：discovered endpoint=127.0.0.1:8080 weight=100 metadata=map[version:v1 zone:cn-north]
+# examples/basic/wiring_test.go 自校验并打印：discovered endpoint=127.0.0.1:8080 weight=100 metadata=map[version:v1 zone:cn-north]
 ```
 
 用 ZooKeeper shell 交互验证：
@@ -225,7 +225,7 @@ unregistered instance`），负权重映射为 1 但 0 原样放行，然后用 
 
 zk 侧检查均可用容器内 `zkCli.sh`（见 §1）或任意 zk 客户端完成。
 
-1. **注册 → 解析**：启动 example——它自己列举 `/services/orders` 并打印
+1. **注册 → 解析**：启动 examples/basic/wiring_test.go——它自己列举 `/services/orders` 并打印
    `discovered endpoint=... weight=... metadata=...`；`check.sh` 正是 grep 这个标记。zkCli 里
    `ls /services/orders` 见一个 child `orders-127.0.0.1:8080`；`get` 见 JSON 载荷含
    `"weight":100`，且 `ephemeralOwner != 0`（临时节点标记）。
@@ -234,9 +234,9 @@ zk 侧检查均可用容器内 `zkCli.sh`（见 §1）或任意 zk 客户端完�
    **不再有 `weight` 字段**（0 时省略）；节点仍在（ephemeralOwner 不变——是 `Set` 而非重建）。
    消费 pool 的下一个 snapshot 将其剔除。`UpdateWeight(ctx, 100)` 恢复 `"weight":100`。在
    Run 注册前调用返回 `discovery: instance not registered yet`。
-3. **优雅退出注销**：example 校验完后自行 SIGTERM——PreStop 在 server 停止前注销；退出后
+3. **优雅退出注销**：examples/basic/wiring_test.go 校验完后自行 SIGTERM——PreStop 在 server 停止前注销；退出后
    `ls /services/orders` 立即为空。`Stop` 会再注销一次：幂等，容忍 `ErrNoNode`。
-4. **崩溃 / 会话过期实例消失**：以 manual 模式启动 example（`go run . -manual`——server
+4. **崩溃 / 会话过期实例消失**：以 manual 模式启动 examples/basic/wiring_test.go（`go run . -manual`——server
    常驻），然后 `kill -9 <pid>` → 无注销执行；临时节点在会话过期时消失，约一个
    `session-timeout`（示例 10s）之后——没有 critical 标记阶段、没有 reaper 配置，不同于基于
    TTL 的注册中心。观察消失：`zkCli.sh ls -w /services/orders` 或轮询 `get` 直到 `NoNode`。

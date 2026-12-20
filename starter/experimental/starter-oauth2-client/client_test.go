@@ -146,7 +146,7 @@ func newFakeAS(t *testing.T) *fakeAS {
 	})
 	mux.HandleFunc("/device_auth", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
-			"device_code": "dc-1", "user_code": "WDJB-MJHT", "verification_uri": "https://example.com/activate",
+			"device_code": "dc-1", "user_code": "WDJB-MJHT", "verification_uri": "https://examples/basic/wiring_test.go.com/activate",
 			"expires_in": 1800, "interval": 1,
 		})
 	})
@@ -270,7 +270,7 @@ func assertBody(t *testing.T, resp *http.Response, err error) {
 func TestClient_AuthorizationCodePKCE(t *testing.T) {
 	as := newFakeAS(t)
 	c := newTestClient(t, as, RegistrationConfig{
-		ClientID: "spa", RedirectURI: "https://app.example.com/cb", Scopes: []string{"openid"},
+		ClientID: "spa", RedirectURI: "https://app.examples/basic/wiring_test.go.com/cb", Scopes: []string{"openid"},
 	})
 	assert.That(t, c.Public()).True()
 
@@ -296,7 +296,7 @@ func TestClient_AuthorizationCodePKCE(t *testing.T) {
 	assert.String(t, q.Get("code_challenge")).Equal(base64.RawURLEncoding.EncodeToString(sum[:]))
 	assert.String(t, q.Get("code_challenge_method")).Equal("S256")
 	assert.String(t, q.Get("state")).Equal(auth.State)
-	assert.String(t, q.Get("redirect_uri")).Equal("https://app.example.com/cb")
+	assert.String(t, q.Get("redirect_uri")).Equal("https://app.examples/basic/wiring_test.go.com/cb")
 	assert.String(t, q.Get("scope")).Equal("openid")
 	assert.String(t, q.Get("client_id")).Equal("spa")
 
@@ -323,7 +323,7 @@ func TestClient_AuthorizationCodePKCE(t *testing.T) {
 	form := as.tokenForms()[0]
 	assert.String(t, form.Get("code_verifier")).Equal(auth.Verifier)
 	assert.String(t, form.Get("client_secret")).Equal("")
-	assert.String(t, form.Get("redirect_uri")).Equal("https://app.example.com/cb")
+	assert.String(t, form.Get("redirect_uri")).Equal("https://app.examples/basic/wiring_test.go.com/cb")
 
 	// A code cannot be redeemed twice, nor with a foreign attempt's verifier.
 	code := redeem(t, c)
@@ -376,7 +376,7 @@ func TestClient_DeviceGrant(t *testing.T) {
 	da, err := c.DeviceAuth(context.Background(), "mail")
 	assert.Error(t, err).Nil()
 	assert.String(t, da.UserCode).Equal("WDJB-MJHT")
-	assert.String(t, da.VerificationURI).Equal("https://example.com/activate")
+	assert.String(t, da.VerificationURI).Equal("https://examples/basic/wiring_test.go.com/activate")
 
 	// Polling blocks until the user approves: while they have not, the call
 	// waits at the advertised interval; once they do, it returns their token.

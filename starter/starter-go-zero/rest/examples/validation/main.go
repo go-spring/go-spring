@@ -26,9 +26,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -39,7 +36,7 @@ import (
 	"github.com/zeromicro/go-zero/rest/httpx"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 
@@ -148,7 +145,6 @@ const (
 func main() {
 	smoke.Main(func() {
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "curl 'http://127.0.0.1:8888/greet?name=Go-Spring&age=10'")
 	smoke.AssertPortClosed(addr)
 	fmt.Println("listener is closed after shutdown")
@@ -221,19 +217,5 @@ func assertMessageContains(body map[string]any, want string) {
 	message, _ := body["message"].(string)
 	if !strings.Contains(strings.ToLower(message), strings.ToLower(want)) {
 		smoke.Fail("error message %q does not contain %q", message, want)
-	}
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so conf/app.properties resolves the same however
-// the binary is launched.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
 	}
 }

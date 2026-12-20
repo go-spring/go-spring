@@ -3,7 +3,7 @@
 详细使用参考。概览见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
 （`starter.go`）、配置核心
 （`spring/conf/provider/provider.go`、`spring/gs/internal/gs_conf/conf.go`、`spring/gs/internal/gs_app/app.go`）
-与经冒烟验证的 [example/](example/) 核对。**etcd 自身语义（KV 模型、watch、鉴权、lease、etcdctl
+与经冒烟验证的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) 核对。**etcd 自身语义（KV 模型、watch、鉴权、lease、etcdctl
 用法）见 [etcd 官方文档](https://etcd.io/docs/v3.5/)**——本文只写 go-spring 的增量。
 
 **激活——只有一条路径，任何地方都没有 `enabled` 开关：** `spring.config.import` 中出现
@@ -17,7 +17,7 @@ etcd 治理规则源现已独立为 `go-spring.org/starter-governance-etcd` 模�
 ## 1. 完整工程示例
 
 一个把 `demo.message` 放在 etcd、不重启即可热刷新的服务。文件树（与冒烟验证的
-`example/` 同构）：
+`examples/basic/wiring_test.go/` 同构）：
 
 ```
 demo/
@@ -79,7 +79,7 @@ ETCDCTL_API=3 etcdctl put gs-config-demo "demo.message=hello"
 go run .
 ```
 
-**验证**（与 example/check.sh 同构——冒烟脚本自断言同一热刷新链路）：
+**验证**（与 examples/basic/wiring_test.go/check.sh 同构——冒烟脚本自断言同一热刷新链路）：
 
 ```bash
 # 冷加载成功——日志出现（tag _app_config_etcd）：
@@ -206,7 +206,7 @@ go run . &
 etcdctl put gs-config-demo "demo.message=v2"    # 不重启；gs.Dync 字段翻为 v2
 ```
 
-这正是 example/check.sh 断言的链路（example 自发布 `hello-<ts>`，字段 15 秒内不翻即非零退出）。
+这正是 examples/basic/wiring_test.go/check.sh 断言的链路（examples/basic/wiring_test.go 自发布 `hello-<ts>`，字段 15 秒内不翻即非零退出）。
 注意刷新会重读所有 source——启动后在本地 conf 文件里改的值，也会在下一次 etcd 触发的刷新中翻新。
 
 ### 4.3 坏值处理

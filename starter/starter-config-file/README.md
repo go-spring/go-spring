@@ -73,10 +73,10 @@ type Demo struct {
 
 When a watched file changes, the provider's watcher triggers an application
 property refresh, and all bound `gs.Dync` fields are updated atomically. See
-[example](example/main.go) for the full flow — it reproduces the exact
+[examples/configtree/go.sum](examples/configtree/go.sum/main.go) for the full flow — it reproduces the exact
 Kubernetes `..data` atomic symlink swap and asserts the bound field hot-reloads.
 
-## Kubernetes example
+## Kubernetes examples/configtree/go.sum
 
 ```yaml
 volumeMounts:
@@ -120,7 +120,7 @@ allowed, so `db.user` is a valid key). `configtree` also supports genuinely
 nested trees (`db/user` → property `db.user`); entries whose name starts with `.`
 (`..data`, timestamped dirs) are skipped at every level. No `?format=` is
 accepted — values are raw strings. See
-[example-configtree](example-configtree/main.go) for the full hot-reload flow.
+[examples/configtree/main.go](examples/configtree/main.go/main.go) for the full hot-reload flow.
 
 ### file-watch vs configtree
 

@@ -28,7 +28,7 @@ Triple app against four MTL backend stacks) merged into
 `starter-dubbo/examples/observability-stack`, whose `stacks/` now holds the
 alternative backends; `observability-gorm/` (starter-otel + starter-gorm-mysql,
 asserting GORM db spans and operation metrics) folded into the `otel` profile of
-`starter-gorm-mysql/example`. `trpc-go/` had been extracted whole into
+`starter-gorm-mysql/examples/basic/discovery.go`. `trpc-go/` had been extracted whole into
 `starter/starter-trpc` earlier.
 
 ## 1. Grouping

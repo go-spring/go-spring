@@ -28,14 +28,11 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"go-spring.org/starter-goframe/grpc/examples/stream/idl/stream"
 	"google.golang.org/grpc"
@@ -107,7 +104,6 @@ func main() {
 	// be gone by then, not just the goroutines.
 	smoke.AssertPortClosed(addr)
 	fmt.Println("stream server listener is closed after shutdown")
-	fmt.Println("SMOKE OK")
 }
 
 // runTest drives both streaming modes; any mismatch exits non-zero.
@@ -175,16 +171,13 @@ func runTest() {
 // openCount opens a Count stream, retrying until the server is up: the
 // self-test starts with the process, before the container has finished wiring.
 func openCount(ctx context.Context, client stream.NumbersClient, n int32) stream.Numbers_CountClient {
-	for start := time.Now(); ; {
-		s, err := client.Count(ctx, &stream.CountRequest{N: n})
-		if err == nil {
-			return s
-		}
-		if time.Since(start) > 5*time.Second {
-			smoke.Fail("open Count stream: %v", err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	var s stream.Numbers_CountClient
+	smoke.Retry(func() error {
+		var err error
+		s, err = client.Count(ctx, &stream.CountRequest{N: n})
+		return err
+	}, 5*time.Second, "open Count stream")
+	return s
 }
 
 // dial builds a lazy client connection; the first RPC is what waits for the
@@ -195,24 +188,4 @@ func dial(target string) *grpc.ClientConn {
 		smoke.Fail("dial %s: %v", target, err)
 	}
 	return conn
-}
-
-// init sets the working directory of the application to the directory
-// where this source file resides.
-// This ensures that any relative file operations are based on the source file location,
-// not the process launch path.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

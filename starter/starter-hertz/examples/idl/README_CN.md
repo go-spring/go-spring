@@ -43,8 +43,8 @@ router.Mount(s.Hertz, routers)
 ### 错误响应由应用决定
 
 `httpsvr` 默认的错误处理器把所有失败都回成 500 纯文本。解码、绑定或校验不过的请求是调用方的错，
-所以示例装了一个 `httpsvr.ErrorHandler`，把这类错误回成 400 JSON。这些错误没有类型，只有 `httpsvr`
-包装时加上的固定消息前缀，处理器匹配的就是前缀。
+所以示例装了 `httpsvr.JSONErrorHandler`，把这类错误回成 400 JSON：`ReadRequest` 把它们包成
+`*httpsvr.RequestError` 返回，处理器靠这个类型把它们和写响应失败区分开。
 
 ### 关于生成器要知道的两点
 

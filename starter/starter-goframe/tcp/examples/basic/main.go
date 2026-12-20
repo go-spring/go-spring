@@ -22,16 +22,13 @@ import (
 	"bufio"
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/gogf/gf/v2/net/gtcp"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterGoFrameTCP "go-spring.org/starter-goframe/tcp"
 )
 
@@ -87,7 +84,6 @@ func main() {
 	// smoke.Main returns after the container has shut down.
 	smoke.AssertPortClosed(appAddr)
 	fmt.Println("listener is closed after shutdown")
-	fmt.Println("SMOKE OK")
 }
 
 const appAddr = "127.0.0.1:18003"
@@ -129,20 +125,4 @@ func runTest() {
 		smoke.Fail("unexpected error reply: got %q want %q", got, "ERROR: refused")
 	}
 	fmt.Println("business error:", string(line))
-}
-
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

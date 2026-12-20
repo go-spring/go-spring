@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `pool.go`, `conn.go`, `driver.go`,
-`health.go`, `bytecache.go`) and the runnable [example/](example/) — file:line spot-checks
+`health.go`, `bytecache.go`) and the runnable [examples/load/wiring_test.go/](examples/load/wiring_test.go/) — file:line spot-checks
 in brackets. **Redigo semantics (the Do / connection-borrow model, reply helpers) are
 [redigo's own documentation](https://github.com/gomodule/redigo)** — everything below is
 go-spring's increment. Field layout deliberately mirrors starter-redigo single mode, so
@@ -286,7 +286,7 @@ All keys live under `spring.redis.<name>.`.
   unconditionally — a user Driver bean overrides nothing, the two coexist. Provide one whose
   constructor returns `StarterRedigo.Driver` and give it a name
   (`gs.Provide(func() StarterRedigo.Driver {...}).Name("corp")`; the
-  example's `AnotherRedisDriver` shows the delegate-then-customize shape). Two customization
+  examples/load/wiring_test.go's `AnotherRedisDriver` shows the delegate-then-customize shape). Two customization
   shapes in [driver.go](driver.go): ADD (call `NewClient`, then customize the Pool via its public
   API) or REPLACE (own the whole assembly via NewClient). Because the driver is a bean, a
   company driver can inject config bound from its own file keys at wiring time. Each entry

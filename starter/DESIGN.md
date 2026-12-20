@@ -32,13 +32,14 @@ not belong here.
 - **Fixed file skeleton.** A starter directory contains `starter.go` (bean
   registration + lifecycle, including the `starter.Component(...)` declaration),
   `config.go` (the bound `Config` struct and any driver registry),
-  `README.md` / `README_CN.md`, and an `example/` module (or, when one starter
+  `README.md` / `README_CN.md`, and an `examples/` directory holding one module per
+  topic — `examples/basic` for the single one (or, when one starter
   has several examples, `examples/<topic>/` modules) that
   exists for smoke tests and integration only — no `build.sh` / `bootstrap.sh` /
   deployment scaffolding, only `check.sh` / `gen.sh` / source. Config-provider
   starters (§2.5) vary this: they carry `provider.go` instead of `config.go`
   (no bound `Config` — connection parameters are parsed from the import source
-  string), and their smoke module is `example-config/`.
+  string), and their smoke module is `examples/config/`.
 - **Every `init()` lives in `starter.go`.** Registration is the starter's entry
   point, so it must be readable in one place: no other file in the package
   declares an `init()`. A component is declared and registered there in one
@@ -62,7 +63,7 @@ not belong here.
   a hidden `init()`.
 - **Apache License header** on every source file (see
   [../LICENSE_HEADER](../LICENSE_HEADER)).
-- **`example/` owns its own `go.mod`.** Every starter example is a standalone Go
+- **Every `examples/<topic>/` owns its own `go.mod`.** Every starter example is a standalone Go
   module (added to `go.work`), not a package within the starter module. Its module
   path follows the directory structure: `go-spring.org/<starter-name>/example`,
   or `go-spring.org/<starter-name>/examples/<topic>` for a starter with several
@@ -1362,7 +1363,7 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
 6. Config-provider? → `provider.go` with `conf.RegisterProvider` (no `config.go`,
    no bean), parse params from the source string, cache the client, register the
    listener unconditionally before the fetch, call the `gs.RefreshProperties(ctx)`
-   facade from the change callback, ship `example-config/`.
+   facade from the change callback, ship `examples/config/`.
 7. Discovery starter? → define `obsSystem` and report at the seams the initial
    publish and the self-healing path share (`discovery.RegisterAttempt` with
    `ReasonInitial`/`ReasonSelfHeal`, `DeregisterAttempt`, `WeightChange`, and
@@ -1375,7 +1376,7 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
 8. Add health (`health` switch, on by default) where the component has an
    external dependency to probe, TLS, and destroy where the underlying library
    supports them.
-9. Ship a bilingual README pair and an `example/` with `check.sh` only (no
+9. Ship a bilingual README pair and an `examples/basic/` with `check.sh` only (no
    deployment scaffolding).
 10. Resolve internal deps through `go.work`, never `require`.
 
@@ -1388,7 +1389,7 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   concurrency, shared state and connection degradation can only be answered by
   the real service. Until a dedicated real-backend behavior/load harness
   exists, every starter with an external dependency proves this layer with a
-  self-asserting `example/` (docker compose or real `REDIS_ADDR`; non-zero exit
+  self-asserting `examples/basic/` (docker compose or real `REDIS_ADDR`; non-zero exit
   and a success marker). Do not add `//go:build integration` tests; convert
   existing ones — the parts that do not need the real service become ordinary
   unit tests.

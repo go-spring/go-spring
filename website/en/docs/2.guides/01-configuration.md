@@ -919,5 +919,5 @@ No `OnChanged` listener and no background goroutine are needed: a config refresh
 Checked-out connections keep serving with the config they were born with and are closed on return, so old connections drain within one `MaxConnAge`.
 Keep `PoolConfig` comparable (no slices or maps) and `!=` is the "version number" all by itself; there is no separate version field to maintain.
 
-See the [starter-config-file example](https://github.com/go-spring/spring-boot/tree/main/starter/starter-config-file/example) for a runnable version;
+See the [starter-config-file example](https://github.com/go-spring/spring-boot/tree/main/starter/starter-config-file/examples/basic) for a runnable version;
 the config-center starters (Nacos, Consul, Etcd, Apollo, Vault, K8s) carry the same example.

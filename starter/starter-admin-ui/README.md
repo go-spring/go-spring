@@ -43,7 +43,7 @@ go get go-spring.org/starter-admin-ui
 
 ### 1. Import the package
 
-Refer to the [main.go](example/main.go) file.
+Refer to the [main.go](examples/basic/wiring_test.go/main.go) file.
 
 ```go
 import _ "go-spring.org/starter-admin-ui"
@@ -51,7 +51,7 @@ import _ "go-spring.org/starter-admin-ui"
 
 ### 2. Configure the dashboard
 
-Add settings to your project's [configuration file](example/conf/app.properties):
+Add settings to your project's [configuration file](examples/basic/wiring_test.go/conf/app.properties):
 
 ```properties
 # Setting addr activates the starter (enabled defaults to true and can opt out).
@@ -113,7 +113,7 @@ Example JSON payload:
       "components": [{ "name": "mysql:orders", "status": "UP" }],
       "catalog": [{ "name": "lock-redis", "kind": "lock", "claims": ["${spring.lock} (backend=redis)"] }],
       "go": "go1.27",
-      "module": "example.com/orders",
+      "module": "examples/basic/wiring_test.go.com/orders",
       "version": "v1.2.3",
       "revision": "deadbeef1234567890abcdef",
       "build_time": "2026-07-19T00:00:00Z"

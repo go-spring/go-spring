@@ -1,6 +1,6 @@
 # config-nacos conformance probe
 
-A long-running config probe for the behavior the normal example does not
+A long-running config probe for the behavior the normal examples/basic/wiring_test.go does not
 cover: invalid content (last-good), deleted keys, server restart, and CLI/env
 precedence. It is component-specific, so it lives with the Nacos config
 starter rather than in `contrib/`.
@@ -22,7 +22,7 @@ go run ./publish gs-conf-probe 'demo.message=oops'   # refresh fails; VALUE stay
 go run ./publish delete gs-conf-probe                # optional import falls back to 0
 ```
 
-The automated sequence is `bash check.sh` (the example's `check.sh` calls
+The automated sequence is `bash check.sh` (the examples/basic/wiring_test.go's `check.sh` calls
 `../conformance/check.sh`): it asserts last-good, delete fallback, restart
 reconnect, CLI/env precedence, and required-missing startup failure.
 

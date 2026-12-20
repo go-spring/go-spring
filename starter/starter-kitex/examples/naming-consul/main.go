@@ -36,8 +36,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/cloudwego/kitex/client"
@@ -46,7 +44,7 @@ import (
 	consul "github.com/kitex-contrib/registry-consul"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/naming-consul/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/naming-consul/kitex_gen/echo/echoservice"
@@ -102,7 +100,6 @@ func (s *EchoServiceImpl) Echo(ctx context.Context, req *echo.EchoRequest) (*ech
 func main() {
 	smoke.Main(func() {
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "The server listens on :8891 and registers as "+serviceName+"; follow the README commands in another terminal.")
 }
 
@@ -126,21 +123,18 @@ func runTest() {
 	}
 
 	// ---- the service answers by name ----
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		rsp, err := call(ctx, cli)
-		if err == nil {
-			if want := "Hello, Go-Spring"; rsp != want {
-				smoke.Fail("call by name: got %q want %q", rsp, want)
-			}
-			fmt.Println("call by name succeeded:", rsp)
-			break
+	var rsp string
+	smoke.Retry(func() error {
+		var err error
+		if rsp, err = call(ctx, cli); err != nil {
+			return err
 		}
-		if time.Now().After(deadline) {
-			smoke.Fail("call by name: %v", err)
+		if want := "Hello, Go-Spring"; rsp != want {
+			smoke.Fail("call by name: got %q want %q", rsp, want)
 		}
-		time.Sleep(100 * time.Millisecond)
-	}
+		return nil
+	}, 30*time.Second, "call by name")
+	fmt.Println("call by name succeeded:", rsp)
 
 	// ---- stop the native server: Kitex's Stop deregisters it ----
 	if err := native.Stop(); err != nil {
@@ -153,17 +147,11 @@ func runTest() {
 	fmt.Println("deregistered service:", serviceName)
 
 	// ---- calls stop succeeding ----
-	deadline = time.Now().Add(20 * time.Second)
-	for {
-		if _, err := call(ctx, cli); err != nil {
-			fmt.Println("after deregistration: calls no longer succeed")
-			return
-		}
-		if time.Now().After(deadline) {
-			smoke.Fail("after deregistration, calls still succeed")
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
+	smoke.Until(func() bool {
+		_, err := call(ctx, cli)
+		return err != nil
+	}, 20*time.Second, "after deregistration, calls to stop succeeding")
+	fmt.Println("after deregistration: calls no longer succeed")
 }
 
 // waitInstances polls the resolver until it lists want instances. The resolver
@@ -191,18 +179,4 @@ func call(ctx context.Context, cli echoservice.Client) (string, error) {
 		return "", err
 	}
 	return resp.Message, nil
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative paths resolve the same however the
-// binary is launched.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
 }

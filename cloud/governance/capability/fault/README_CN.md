@@ -135,7 +135,7 @@ spring.fault.server.rules[0].content-type=application/json   # 可选，仅 HTTP
 读当前生效值用 `clientfault.Manager.Config()` / `serverfault.Manager.Config()`。
 
 注入点的取舍与边界见 [README](../../../../README.md)；可运行的负载压测（含放火切换）见
-`starter-redigo/example-load`。
+`starter-redigo/examples/load/main.go`。
 
 ---
 
@@ -144,7 +144,7 @@ spring.fault.server.rules[0].content-type=application/json   # 可选，仅 HTTP
 `fault` 是 [cloud/governance/dataplane/outbound/resilience](../../dataplane/outbound/resilience) 的进程内故障注入伴生包。resilience
 负责*保护*客户端免受下游故障，而 fault 负责*按需制造*故障，从而在压测下证明这套保护机制
 真的生效。它有两个接缝——出站用 `WrapClientExecutor`、入站用 `Server.Fire`——配套
-`starter-redigo/example-load` 负载二进制端到端驱动出站那个。
+`starter-redigo/examples/load/main.go` 负载二进制端到端驱动出站那个。
 
 ## 1. 职责与边界
 

@@ -1,7 +1,7 @@
 # starter-config-vault 使用说明 — 参考手册
 
 详细使用参考。概览见 [README_CN.md](README_CN.md)。所有行为声明均对照 starter 源码
-（`starter.go`）与经冒烟验证的 [example/](example/) 核实。**Vault 自身语义（KV 引擎、
+（`starter.go`）与经冒烟验证的 [examples/basic/poolflow.go/](examples/basic/poolflow.go/) 核实。**Vault 自身语义（KV 引擎、
 token、namespace、lease、seal）请看 [Vault 官方文档](https://developer.hashicorp.com/vault/docs)**，
 本文只写 go-spring 的增量。
 
@@ -17,7 +17,7 @@ Vault Agent / CSI 挂载的 secret *文件* 属于 starter-config-file。
 
 ## 1. 完整工程示例
 
-与 [example/](example/)（`example/check.sh` 对 dev 模式 Vault 冒烟验证）同构。文件树：
+与 [examples/basic/poolflow.go/](examples/basic/poolflow.go/)（`examples/basic/poolflow.go/check.sh` 对 dev 模式 Vault 冒烟验证）同构。文件树：
 
 ```
 demo/
@@ -88,7 +88,7 @@ services:
     ports: ["127.0.0.1:8200:8200"]
 ```
 
-**验证**（即 `example/check.sh` 自动化的流程）：
+**验证**（即 `examples/basic/poolflow.go/check.sh` 自动化的流程）：
 
 ```bash
 docker compose up -d
@@ -104,9 +104,9 @@ vault kv put secret/gs-config-demo application.properties="demo.message=rotated"
 # 在 ~pollMs + 刷新延迟内，Demo.Message.Value() == "rotated" —— 无需重启
 ```
 
-example 还演示了属性级解密：文档值为 `ENC(aes:<base64>)` 时，conf 绑定管线在绑定前
+examples/basic/poolflow.go 还演示了属性级解密：文档值为 `ENC(aes:<base64>)` 时，conf 绑定管线在绑定前
 解密，AES key 经 `GS_CONFIG_DECRYPT_AES_KEY`（或 `..._KEY_FILE`）带外注入，见
-`spring/conf/decrypt/aes`。⚠ 仓库自带的 `example/check.sh` 只 export 了 `VAULT_TOKEN`
+`spring/conf/decrypt/aes`。⚠ 仓库自带的 `examples/basic/poolflow.go/check.sh` 只 export 了 `VAULT_TOKEN`
 而**没有** AES key——跑加密口令演练时需 `GS_CONFIG_DECRYPT_AES_KEY=<base64 key> go run .`
 （见 §6）。
 
@@ -162,7 +162,7 @@ gs.Run()
 从源码核实的关键时序：
 
 - **不是 cold-load only。** 每个 secret 有一个永久轮询 watcher（`watchLoop`，
-  starter.go:464），默认 5000 ms（example 用 1000 ms）。secret 轮换无需重启即可被
+  starter.go:464），默认 5000 ms（examples/basic/poolflow.go 用 1000 ms）。secret 轮换无需重启即可被
   感知——*但只刷新 `gs.Dync[T]` 字段*；普通 `value` tag 只在启动时绑定一次（gs 的
   refresh 仅 Dync 生效）。
 - **刷新受启动状态保护**：app 启动前 `gs.RefreshProperties(ctx)` 返回错误，刷新
@@ -193,7 +193,7 @@ gs.Run()
 ## 3. 逐 key 行为参考
 
 本 starter **没有任何属性 key**——对包执行 `grep -rhoE 'value:"[^"]+"'` 返回空
-（example 里的 `demo.*` 是示例数据 key，不是 starter 面）。全部配置面即 import 字符串：
+（examples/basic/poolflow.go 里的 `demo.*` 是示例数据 key，不是 starter 面）。全部配置面即 import 字符串：
 
 ```
 [optional:]vault:<host>:<port>/<mount>/<path>?<query params>
@@ -252,7 +252,7 @@ go run . 2>&1 | grep 'loaded vault config'   # "loaded vault config from secret/
 ### 4.2 轮换演练（热）
 
 ```bash
-go run . -manual &        # example 的 manual 模式保持进程存活
+go run . -manual &        # examples/basic/poolflow.go 的 manual 模式保持进程存活
 vault kv put secret/gs-config-demo application.properties="demo.message=rotated"
 # ~1s 内（pollMs=1000）：hot-reload observed: rotated —— 无需重启，仅 gs.Dync 字段
 ```
@@ -335,7 +335,7 @@ env -u VAULT_TOKEN go run .   # ERROR "no vault token found (set VAULT_TOKEN, VA
    可辩护，但与 `optional:` 的字面语义不对称。
 5. `scheme` 藏在 query（`?scheme=https`）而非接受真正的 `vault://host/...` /
    `https://host/...` URL 形态——容易漏配，且无内联提示。
-6. example 漂移：`example/check.sh` 只 export `VAULT_TOKEN` 没有
+6. examples/basic/poolflow.go 漂移：`examples/basic/poolflow.go/check.sh` 只 export `VAULT_TOKEN` 没有
    `GS_CONFIG_DECRYPT_AES_KEY`，`main.go` 声明了未使用的 `aesKey` 常量、init 注释声称
    设置了实际没设的环境变量——按现脚本 ENC 解密一腿的冒烟无法通过；需修脚本或 init。
 7. 无健康检查、无指标；有专属 log tag `_app_config_vault`：变更与失败均记日志，但配置陈旧与否离开外部探测不可观测。

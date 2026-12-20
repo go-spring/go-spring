@@ -40,7 +40,7 @@ var (
 // composed with (e.g. StarterHTTPServer.Authenticate(v, required)).
 type Config struct {
 	// IssuerURI is the OAuth2/OpenID Connect issuer identifier (e.g.
-	// "https://auth.example.com"). At startup the starter fetches its discovery
+	// "https://auth.examples/basic/wiring_test.go.com"). At startup the starter fetches its discovery
 	// document (/.well-known/openid-configuration, falling back to the
 	// RFC 8414 /.well-known/oauth-authorization-server) and reads jwks_uri, so
 	// no manual JWKS URL is needed. When set, it is also the expected "iss"

@@ -130,6 +130,6 @@ func readLog(dir, logID string, fromLine int) (content string, toLine int, end b
 	return strings.Join(lines[fromLine:], "\n"), toLine, true, nil
 }
 
-// unused: strconv/time kept for the doc example of the protocol timestamps.
+// unused: strconv/time kept for the doc examples/basic/wiring_test.go of the protocol timestamps.
 var _ = strconv.Itoa
 var _ = time.Now

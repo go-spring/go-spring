@@ -63,7 +63,7 @@ func main() {
 
 A runnable, self-asserting version of this flow (lazy allocation, login
 rotation, typed attributes, logout, idle expiry) lives in
-[example/](example/), as a Go-Spring application that takes the store as a
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/), as a Go-Spring application that takes the store as a
 bean.
 
 ## Usage
@@ -172,7 +172,7 @@ spring.session.main.clean-interval=1m # optional background sweep
 The bean is named by the instance (`main`), so switching an application from
 the in-process store to Redis — or back — is a blank-import swap plus the
 `backend` value and that backend's keys; no handler code changes.
-[example/](example/) runs on `starter-session-memory`.
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) runs on `starter-session-memory`.
 
 ### Reclaim expired sessions in a long-running process
 

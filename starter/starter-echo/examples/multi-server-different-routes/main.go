@@ -29,15 +29,12 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/labstack/echo/v4"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterEcho "go-spring.org/starter-echo"
 )
 
@@ -89,9 +86,6 @@ func runTest() {
 	assertWhoami("http://"+apiAddr+"/whoami", "api")
 	assertWhoami("http://"+adminAddr+"/whoami", "admin")
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
 }
 
 // assertWhoami fails unless url answers want: the Server bean named after the
@@ -99,19 +93,4 @@ func runTest() {
 func assertWhoami(url, want string) {
 	smoke.Get(url).AssertStatus(http.StatusOK).AssertBody(want)
 	fmt.Printf("%s -> %s\n", url, want)
-}
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

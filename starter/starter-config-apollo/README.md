@@ -61,7 +61,7 @@ type Demo struct {
 
 When the remote namespace changes, the provider's change listener triggers an
 application property refresh and every bound `gs.Dync` field is re-bound
-atomically. See [example](example/main.go) for the full publish to hot-reload
+atomically. See [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go) for the full publish to hot-reload
 flow.
 
 ## How It Works
@@ -91,7 +91,7 @@ the starter relies on agollo's own parsing there and only parses namespace
 
 **A mock config service instead of a dockerized quick-start.** Apollo's
 quick-start stack needs MySQL plus the configservice/admin/portal trio; since
-the starter's contract is the provider seam, the example's mock — serving the
+the starter's contract is the provider seam, the examples/basic/wiring_test.go's mock — serving the
 endpoints agollo drives, including the `notifications/v2` long poll — exercises
 cold load *and* hot reload end to end without the stack (and without a docker
 dependency in CI).

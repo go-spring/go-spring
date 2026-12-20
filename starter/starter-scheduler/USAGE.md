@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `job.go`) and the runnable
-[example/](example/) (smoke: `example/check.sh`, no docker) plus
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (smoke: `examples/basic/wiring_test.go/check.sh`, no docker) plus
 [example-otel/](example-otel/) (docker-gated Jaeger). **Trigger semantics — cron parsing,
 fixed-rate/fixed-delay, concurrency policies — come from
 [go-spring.org/cloud/scheduling](../../cloud/scheduling)**;
@@ -19,7 +19,7 @@ participate in the server lifecycle.
 ## 1. Complete worked project
 
 Four jobs — fixed-rate, fixed-delay, cron, and a lock-guarded fixed-rate — exactly
-[example/main.go](example/main.go). File tree:
+[examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go). File tree:
 
 ```
 demo/
@@ -29,7 +29,7 @@ demo/
     └── app.properties
 ```
 
-**go.mod** (see `example/go.mod`):
+**go.mod** (see `examples/basic/wiring_test.go/go.mod`):
 
 ```
 module demo
@@ -37,7 +37,7 @@ module demo
 require (
     go-spring.org/spring           v1.3.x
     go-spring.org/starter-scheduler latest
-    // optional, for cross-replica locks (example uses an in-process locker):
+    // optional, for cross-replica locks (examples/basic/wiring_test.go uses an in-process locker):
     go-spring.org/starter-lock-redis latest
 )
 ```
@@ -100,7 +100,7 @@ func main() {
 ```
 
 **conf/app.properties** — the complete surface (copied from
-`example/conf/app.properties`). Schedules are not here: each job declares its own
+`examples/basic/wiring_test.go/conf/app.properties`). Schedules are not here: each job declares its own
 trigger at registration.
 
 ```properties
@@ -125,7 +125,7 @@ it, and `WithLockTTL` is the lease, auto-renewed while held.
 ```bash
 go run .                    # "fires: tick(fixed-rate)=N delay(fixed-delay)=M locked(lock)=K"
                             # then "starter-scheduler smoke test passed"
-./example/check.sh          # scripted marker assert
+./examples/basic/wiring_test.go/check.sh          # scripted marker assert
 # watch the fire log:
 grep 'scheduler: job' <log>
 ```
@@ -151,7 +151,7 @@ spring.observability.metrics.path=/metrics
 ```bash
 cd example-otel && docker compose up -d && go run .
 # then: curl -s 'http://127.0.0.1:16686/api/traces?service=scheduler-otel-example&limit=1'
-# the example itself asserts "OK: traces found in Jaeger ..." before exiting
+# the examples/basic/wiring_test.go itself asserts "OK: traces found in Jaeger ..." before exiting
 ```
 
 Scope note (verified against source): each job run opens a span on the GLOBAL otel pipeline
@@ -243,7 +243,7 @@ Validation is split by what each layer can know:
 
 1. Every `lock.Locker` bean in the container is collected into `Server.Lockers`, keyed by
    **bean name** (`autowire:"?"` map, starter.go). Contributing backends:
-   `starter-lock-redis` / `-etcd` / `-consul` (or your own bean, as in the example).
+   `starter-lock-redis` / `-etcd` / `-consul` (or your own bean, as in the examples/basic/wiring_test.go).
 2. A job opts in with the `WithLock(lk, key, ttl)` option — the lock.Locker bean is
    injected into the job constructor, so it is the bean itself, bridged
    does not exist yet when the job is registered. `build()` resolves it and **fails fast** if
@@ -304,13 +304,13 @@ config keys:
 
 ```bash
 go run .                       # fires: tick(...)≥3 delay(...)≥2 locked(...)≥1
-./example/check.sh             # asserts the marker "starter-scheduler smoke test passed"
+./examples/basic/wiring_test.go/check.sh             # asserts the marker "starter-scheduler smoke test passed"
 grep 'scheduler: job' <log>    # "job \"tick\" ran in ...", "job \"locked\" ran in ..."
 ```
 
 ### 4.2 Lock de-duplication (cross-replica drill)
 
-Run the example twice concurrently (same machine stands in for two replicas) with a
+Run the examples/basic/wiring_test.go twice concurrently (same machine stands in for two replicas) with a
 shared-backend locker — with the in-process `memory` locker each process dedups only itself,
 so for a real drill swap in starter-lock-redis:
 
@@ -414,7 +414,7 @@ Design suspects (kept from the prior edition, plus new findings):
   All of it is a no-op unless starter-otel (or any SDK provider) is present. Panics wrap
   `ErrJobPanicked` (cloud/scheduling), so they count as their own `panic` status value
   instead of matching on an error string.
-- ~~The package doc comment's cron example is 6-field~~ Fixed: the example is now 5-field
+- ~~The package doc comment's cron examples/basic/wiring_test.go is 6-field~~ Fixed: the examples/basic/wiring_test.go is now 5-field
   (`*/5 * * * *`), matching ParseCron (scheduling/cron.go:81-83).
 - No `Init`-phase validation: all job validation happens in `Run/build()`; an error surfaces
   at Runner time (still pre-readiness, but later than the bind-time validation other starters

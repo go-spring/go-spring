@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `client.go`, `driver.go`, `config.go`,
-`health/health.go`) and the runnable [example/](example/) (docker-gated smoke: `example/check.sh`).
+`health/health.go`) and the runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (docker-gated smoke: `examples/basic/wiring_test.go/check.sh`).
 **Asynq's own semantics — task types, retries, scheduling, queues, the Inspector — are
 [asynq's documentation](https://github.com/hibiken/asynq)**; everything below is go-spring's
 increment (assembly, observability, health).
@@ -19,9 +19,9 @@ a long-running worker is an opt-in). Multi-instance: each
 
 ## 1. Complete worked project
 
-One instance playing both roles: the producer enqueues a `example:greet` task, the worker
+One instance playing both roles: the producer enqueues a `examples/basic/wiring_test.go:greet` task, the worker
 (enabled in config) runs it and the process self-terminates on the asserted round trip —
-exactly the shape of [example/main.go](example/main.go). File tree:
+exactly the shape of [examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go). File tree:
 
 ```
 demo/
@@ -32,7 +32,7 @@ demo/
 └── docker-compose.yml          # redis:7
 ```
 
-**go.mod** (module deps that matter — see `example/go.mod`):
+**go.mod** (module deps that matter — see `examples/basic/wiring_test.go/go.mod`):
 
 ```
 module demo
@@ -64,7 +64,7 @@ import (
     _ "go-spring.org/starter-actuator"
 )
 
-const taskType = "example:greet"
+const taskType = "examples/basic/wiring_test.go:greet"
 
 // Service holds the producer and worker beans. The autowire tags are the
 // instance name and the derived server bean name ("<name>:server").
@@ -78,7 +78,7 @@ var completed = make(chan string, 1)
 
 // Init runs after gs field-injects both beans — the correct seam to register
 // handlers before the worker starts consuming (the gs Rooter Init phase runs
-// before Runners/servers, see example/main.go:49-55).
+// before Runners/servers, see examples/basic/wiring_test.go/main.go:49-55).
 func (s *Service) Init() error {
     s.Server.RegisterHandler(taskType, handleGreet)
     return nil
@@ -132,7 +132,7 @@ spring.asynq.a.server.enabled=true
 spring.actuator.addr=:9370
 ```
 
-**docker-compose.yml** (copied from `example/docker-compose.yml`):
+**docker-compose.yml** (copied from `examples/basic/wiring_test.go/docker-compose.yml`):
 
 ```yaml
 services:
@@ -147,7 +147,7 @@ services:
 ```bash
 docker compose up -d
 go run .                          # expect: "Asynq round trip OK: hello asynq"
-./example/check.sh                # full smoke: compose up, run, assert, tear down
+./examples/basic/wiring_test.go/check.sh                # full smoke: compose up, run, assert, tear down
 curl -s :9370/healthz | grep asynq   # "asynq:a": UP once Redis answers
 ```
 
@@ -254,7 +254,7 @@ every entry is an instance and is bound directly by `conf.BindEach`. There is no
 
 ```bash
 docker compose up -d && go run .        # "Asynq round trip OK: hello asynq"
-./example/check.sh                      # scripted: compose -p gs-asynq-example, marker assert
+./examples/basic/wiring_test.go/check.sh                      # scripted: compose -p gs-asynq-example, marker assert
 ```
 
 ### 4.2 Health

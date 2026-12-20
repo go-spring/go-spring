@@ -2,7 +2,7 @@
 
 详细使用参考。总览见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
 （`starter.go`、`config.go`、`client.go`、`driver.go`、`health.go`）与可运行的
-[example/](example/)（check.sh 自断言冒烟）核对，方括号内为 file:line 抽查点。
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)（check.sh 自断言冒烟）核对，方括号内为 file:line 抽查点。
 **CQL 语义与 gocql API 属于 [gocql 官方文档](https://pkg.go.dev/github.com/gocql/gocql)**
 （ScyllaDB 说同一套原生协议，一个 starter 通吃 [config.go:26-28]）——下文只写 go-spring
 的增量。
@@ -29,7 +29,7 @@ demo/
     └── app.properties
 ```
 
-**go.mod**（关键依赖，模块名沿用 example 的 go.mod 布局）：
+**go.mod**（关键依赖，模块名沿用 examples/basic/wiring_test.go 的 go.mod 布局）：
 
 ```
 require (
@@ -109,7 +109,7 @@ spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.metrics.exporter=prometheus
 ```
 
-**验证**（先起 Cassandra —— 用 [example 的 docker-compose.yml](example/docker-compose.yml)
+**验证**（先起 Cassandra —— 用 [examples/basic/wiring_test.go 的 docker-compose.yml](examples/basic/wiring_test.go/docker-compose.yml)
 `docker compose up -d`，Cassandra 5、端口 9042；启动很慢，check.sh 以
 `cqlsh -e "DESCRIBE CLUSTER"` 最长等 240 秒）：
 

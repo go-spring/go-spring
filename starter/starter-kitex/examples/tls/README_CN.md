@@ -49,7 +49,7 @@ gonet 传输扩展要求连接实现它自己的缓冲读写接口。gonet 自�
 **4. 明文客户端在握手阶段被拒绝。** 服务端的 TLS reader 无法把 thrift 字节解析成 ClientHello，于是关闭
 连接；客户端调用失败而不是成功。
 
-**5. 证书是生成的，不是提交的。** `certs.go` 生成 CA 和为 `localhost` / `127.0.0.1` 签发的服务端证书对，
+**5. 证书是生成的，不是提交的。** `smoke/certs` 生成 CA 和为 `localhost` / `127.0.0.1` 签发的服务端证书对，
 在应用启动前写入 `certs/`（已 gitignore）。
 
 ## 自测断言了什么
@@ -61,7 +61,7 @@ gonet 传输扩展要求连接实现它自己的缓冲读写接口。gonet 自�
 
 - `idl/echo.thrift`：服务定义
 - `kitex_gen/`：生成的桩代码
-- `certs.go`：证书权威与服务端证书对
+- `smoke/certs`（共享包）：证书权威与服务端证书对
 - `main.go`：`Server` bean、handler 与自测
 - `conf/app.properties`：server 的 addr 与 name
 

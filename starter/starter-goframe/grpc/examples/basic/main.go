@@ -24,14 +24,11 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"go-spring.org/starter-goframe/grpc/examples/basic/idl/echo"
 	"google.golang.org/grpc"
@@ -105,7 +102,6 @@ func main() {
 	smoke.AssertPortClosed(apiAddr)
 	smoke.AssertPortClosed(adminAddr)
 	fmt.Println("both listeners are closed after shutdown")
-	fmt.Println("SMOKE OK")
 }
 
 // runTest calls both instances; fail exits non-zero.
@@ -149,32 +145,11 @@ func newClient(addr string) *grpc.ClientConn {
 	if err != nil {
 		smoke.Fail("dial %s: %v", addr, err)
 	}
-	for start := time.Now(); ; {
+	smoke.Retry(func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		_, err = echo.NewEchoServiceClient(conn).Echo(ctx, &echo.EchoRequest{Message: "probe"})
+		_, err := echo.NewEchoServiceClient(conn).Echo(ctx, &echo.EchoRequest{Message: "probe"})
 		cancel()
-		if err == nil || time.Since(start) > 5*time.Second {
-			if err != nil {
-				smoke.Fail("dial %s never answered: %v", addr, err)
-			}
-			return conn
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-}
-
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
+		return err
+	}, 5*time.Second, "dial "+addr)
+	return conn
 }

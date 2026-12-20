@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-One Echo server over mutual TLS. The certificates are generated at startup (`certs.go`), so
+One Echo server over mutual TLS. The certificates are generated at startup (`smoke/certs`), so
 nothing secret is committed and nothing expires. TLS is plain starter configuration — the
 instance's `spring.echo.tls.tls` block — and the `Server` holds no TLS code at all.
 

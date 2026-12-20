@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-> **Support level: Tier 2** — Unit-tested with a fake clientset; the example skips without a cluster. See the [control-plane support matrix](../SUPPORT.md).
+> **Support level: Tier 2** — Unit-tested with a fake clientset; the examples/basic/main.go skips without a cluster. See the [control-plane support matrix](../SUPPORT.md).
 
 
 Kubernetes ConfigMap as a governance rule source. Each control-plane root owns
@@ -20,10 +20,10 @@ Each root's locator defaults to `<app-name>-governance/<root>.yaml`
 `spring.governance.source.kubeconfig` is empty for in-cluster, or a path for a
 local cluster. For a local run, export both `KUBECONFIG` and
 `GS_SPRING_GOVERNANCE_SOURCE_KUBECONFIG=$KUBECONFIG` (the `GS_*` form binds the
-starter, the plain one is used by the example's publisher).
+starter, the plain one is used by the examples/basic/main.go's publisher).
 
 The roots and document types are the fixed governance vocabulary: loadbalance,
 timeoutretry, ratelimit, circuitbreaker, admission, fault.
 
-The example needs a reachable cluster; without `kubectl`/a cluster `check.sh`
+The examples/basic/main.go needs a reachable cluster; without `kubectl`/a cluster `check.sh`
 skips explicitly. Unit tests run against a fake clientset.

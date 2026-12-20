@@ -26,14 +26,11 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterGoZeroZRPC "go-spring.org/starter-go-zero/zrpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -61,7 +58,6 @@ func (apiServer) Build(_ context.Context, _ string, config StarterGoZeroZRPC.Con
 func main() {
 	smoke.Main(func() {
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "the example.v1.Numbers streams are up; ./check.sh is the executable client.")
 }
 
@@ -99,16 +95,12 @@ func runTest() {
 // started the server.
 func countNumbers(conn *grpc.ClientConn, n int32) []int32 {
 	var got []int32
-	var err error
-	for start := time.Now(); ; {
-		if got, err = tryCount(conn, n); err == nil {
-			return got
-		}
-		if time.Since(start) > 5*time.Second {
-			smoke.Fail("Count: %v", err)
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+	smoke.Retry(func() error {
+		var err error
+		got, err = tryCount(conn, n)
+		return err
+	}, 5*time.Second, "Count")
+	return got
 }
 
 func tryCount(conn *grpc.ClientConn, n int32) ([]int32, error) {
@@ -188,20 +180,4 @@ func dial(addr string) *grpc.ClientConn {
 		smoke.Fail("dial %s: %v", addr, err)
 	}
 	return conn
-}
-
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

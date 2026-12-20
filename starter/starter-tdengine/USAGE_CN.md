@@ -2,7 +2,7 @@
 
 详细使用文档。概述见 [README_CN.md](README_CN.md)。所有行为声明均与源码核对
 （`starter.go`、`config.go`、`client.go`、`driver.go`、`tdengine_test.go`）
-并锚定可运行的 [example/](example/)——文内以方括号给出 file:line 抽查点。**TDengine SQL 语义、
+并锚定可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)——文内以方括号给出 file:line 抽查点。**TDengine SQL 语义、
 DSN 格式与 driver-go WebSocket 连接器属于 [TDengine 官方文档](https://docs.taosdata.com/reference/connector/go/)**
 （WebSocket 端点由 [taosAdapter](https://docs.taosdata.com/reference/taosadapter/) 提供）——
 本文只写 go-spring 的增量。
@@ -98,7 +98,7 @@ func init() {
 ```
 
 **conf/app.properties** —— 上述用到的完整配置面（DSN 取自
-[example/conf/app.properties](example/conf/app.properties)）：
+[examples/basic/wiring_test.go/conf/app.properties](examples/basic/wiring_test.go/conf/app.properties)）：
 
 ```properties
 # --- 两个 client，同一实例 -----------------------------------------------------
@@ -120,7 +120,7 @@ spring.observability.trace.endpoint=127.0.0.1:4317
 spring.observability.metrics.exporter=prometheus
 ```
 
-**验证**（先起 TDengine——[example 的 docker-compose.yml](example/docker-compose.yml)
+**验证**（先起 TDengine——[examples/basic/wiring_test.go 的 docker-compose.yml](examples/basic/wiring_test.go/docker-compose.yml)
 自带 3.3.6.0，taosAdapter 在 6041）：
 
 ```bash
@@ -132,7 +132,7 @@ grep _app_tdengine_access app.log | tail -3        # 每条语句一条记录
 docker exec -it <container> taos -s "SELECT COUNT(*) FROM power.meters"   # 1
 ```
 
-[example/](example/) 本身（单 client `a`，`check.sh` 自断言往返）是冒烟锚点；
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) 本身（单 client `a`，`check.sh` 自断言往返）是冒烟锚点；
 上面的 otel/actuator 块是 client 家族的标准组合配置。
 
 ---

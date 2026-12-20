@@ -2,7 +2,7 @@
 
 详细使用参考。概览见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
 （`starter.go`、`config.go`、`driver.go`）与共享契约 `cloud/gopool`与可运行的
-[example/](example/)（`example/check.sh`，自断言、无外部依赖）。**ants 自身语义
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)（`examples/basic/wiring_test.go/check.sh`，自断言、无外部依赖）。**ants 自身语义
 （worker pool、purge、过载）见 [ants 文档](https://github.com/panjf2000/ants)** ——
 下文只写 go-spring 的增量：装配、panic 策略、OTel 指标与优雅关闭。
 
@@ -117,7 +117,7 @@ func init() {
 }
 ```
 
-**conf/app.properties** —— 完整注释配置（取自 example）：
+**conf/app.properties** —— 完整注释配置（取自 examples/basic/wiring_test.go）：
 
 ```properties
 # --- io pool：小容量，满载时快速失败而非排队 ------------------------------
@@ -135,14 +135,14 @@ spring.ants.cpu.expiry-duration=10s
 # spring.ants.cpu.disable-purge=false
 ```
 
-**验证**（与 `example/check.sh` 同构）：
+**验证**（与 `examples/basic/wiring_test.go/check.sh` 同构）：
 
 ```bash
 cd demo && go run .                       # 观察日志 "init ants pool success"
 grep -c "recovered panic" <log>           # 提交 panic 任务之后
 ```
 
-example 的程序化断言：100/100 任务执行、`IO.Stats().Cap==2`、`CPU.Stats().Cap==8`、满载非阻塞
+examples/basic/wiring_test.go 的程序化断言：100/100 任务执行、`IO.Stats().Cap==2`、`CPU.Stats().Cap==8`、满载非阻塞
 pool 的第三次 Submit 返回 `gopool.ErrPoolOverload`、panic handler 触发。
 
 ---
@@ -263,12 +263,12 @@ Destroy 回调调用 `pool.Release()`：注销该池的指标回调、停止后�
 
 ## 4. 验证与故障演练
 
-### 4.1 单元测试与 example 冒烟
+### 4.1 单元测试与 examples/basic/wiring_test.go 冒烟
 
 ```bash
 go test -race -v ./starter/starter-ants/...
-go test -race -v ./starter/starter-ants/example/...
-cd starter/starter-ants/example && ./check.sh
+go test -race -v ./starter/starter-ants/examples/basic/...
+cd starter/starter-ants/examples/basic && ./check.sh
 # 期望输出："Nonblocking pool correctly rejected submit"、
 #           "Panic handler fired: 1 times"、"== OK =="、退出码 0
 ```

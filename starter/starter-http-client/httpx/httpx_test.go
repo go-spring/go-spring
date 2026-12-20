@@ -361,7 +361,7 @@ func TestNewTransport_WrapExecReplacesDefault(t *testing.T) {
 	assert.That(t, err).Nil()
 	defer func() { _ = closeFn() }()
 
-	req, _ := http.NewRequest(http.MethodGet, "http://example.com", nil)
+	req, _ := http.NewRequest(http.MethodGet, "http://examples/load/wiring_test.go.com", nil)
 	resp, err := rt.RoundTrip(req)
 	assert.That(t, err).Nil()
 	assert.That(t, resp.StatusCode).Equal(http.StatusOK)

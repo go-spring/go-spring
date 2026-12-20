@@ -83,7 +83,7 @@ type Demo struct {
 
 secret 变更时，provider 的轮询 watcher 触发一次应用属性刷新，所有绑定的
 `gs.Dync` 字段原子更新。完整的 写入 → 热更新 流程见
-[example](example/main.go)。
+[examples/basic/poolflow.go](examples/basic/poolflow.go/main.go)。
 
 ## 属性级解密
 

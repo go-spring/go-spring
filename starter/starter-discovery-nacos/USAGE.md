@@ -4,7 +4,7 @@ Detailed usage reference. Overview: [README.md](README.md). All behavior claims 
 against the starter source (`starter.go`, `config.go`, `registry.go`, `discovery.go`,
 `starter_test.go`, `registry_test.go`, `discovery_test.go`), the registration core
 (`../starter-discovery/starter.go`, `../starter-discovery/config.go`) and the runnable
-[example/](example/) (docker-compose +
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (docker-compose +
 `check.sh`). **Nacos's own semantics (services, groups, namespaces, clusters, ephemeral
 instances, heartbeat) are
 [Nacos's documentation](https://nacos.io/en-us/docs/what-is-nacos.html)** — everything below is
@@ -148,18 +148,18 @@ spring.gateway.routes.orders.upstream.target=lb://orders
 # spring.governance.client.loadbalance.services[N].balancer=weighted (see cloud/governance/README.md §3.1).
 ```
 
-**Verify** (nacos from `example/docker-compose.yml` — `docker compose up -d`, then wait for
-`curl -fsS :8848/nacos/v1/console/health/readiness`, mirroring `example/check.sh`):
+**Verify** (nacos from `examples/basic/wiring_test.go/docker-compose.yml` — `docker compose up -d`, then wait for
+`curl -fsS :8848/nacos/v1/console/health/readiness`, mirroring `examples/basic/wiring_test.go/check.sh`):
 
 ```bash
 go run ./provider &      # log: tag _app_discovery_nacos "registered \"orders\" at 127.0.0.1:8080"
 go run ./gateway &
 curl -s :9440/api/hello  # 200 via lb://orders → 127.0.0.1:8080
-# resolve directly (mirrors example/main.go verifyOnce):
+# resolve directly (mirrors examples/basic/wiring_test.go/main.go verifyOnce):
 curl -s '127.0.0.1:8848/nacos/v1/ns/instance/list?serviceName=orders' | jq '.hosts[] | {ip,port,weight,enabled,healthy}'
 ```
 
-The example's one-shot self-verification (`go run ./example -manual` to keep it up) prints
+The examples/basic/wiring_test.go's one-shot self-verification (`go run ./examples/basic/wiring_test.go -manual` to keep it up) prints
 `registered addr=... meta=...` after readiness and self-SIGTERMs to exercise deregistration.
 
 ---
@@ -286,7 +286,7 @@ resolve from several centers, cite each center's bean where you need it.
 
 ## 4. Verification & fault drills
 
-All drills assume the §1 project + `example/docker-compose.yml` nacos.
+All drills assume the §1 project + `examples/basic/wiring_test.go/docker-compose.yml` nacos.
 
 ### 4.1 Register / resolve / deregister
 
@@ -297,7 +297,7 @@ curl -s '127.0.0.1:8848/nacos/v1/ns/instance/list?serviceName=orders&groupName=D
 kill -TERM <provider-pid>     # PreStop deregisters: same query now returns hosts: []
 ```
 
-The example self-runs this loop (`example/check.sh` asserts `registered addr=` in the output,
+The examples/basic/wiring_test.go self-runs this loop (`examples/basic/wiring_test.go/check.sh` asserts `registered addr=` in the output,
 then the SIGTERM exercises deregister).
 
 ### 4.2 Dual write (two entries) and drain
@@ -375,7 +375,7 @@ tune verbosity via `logger.<name>.tag=_app_discovery_nacos`.
 |--------|-------|
 | Config keys | 13 (8 per-entry connection incl. `backend` + 5 instance) |
 | Required | 2 per entry (`backend`, `server`) + 2 when registering (`service-name`, `addr`); a pure consumer needs only one entry's `backend` + `server` |
-| Quickstart external deps | 1 (nacos server; docker-gated in example) |
+| Quickstart external deps | 1 (nacos server; docker-gated in examples/basic/wiring_test.go) |
 | "Watch out" entries | 6 |
 
 Resolved 2026-08 (config-hygiene pass): dead `id` key deleted (Nacos identifies instances by

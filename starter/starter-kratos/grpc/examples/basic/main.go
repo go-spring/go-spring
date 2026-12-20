@@ -24,14 +24,11 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -123,18 +120,12 @@ func runTest() {
 	defer conn.Close()
 
 	resp := new(wrapperspb.StringValue)
-	for start := time.Now(); ; {
+	smoke.Retry(func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		err = conn.Invoke(ctx, method, wrapperspb.String("world"), resp)
+		err := conn.Invoke(ctx, method, wrapperspb.String("world"), resp)
 		cancel()
-		if err == nil || time.Since(start) > 8*time.Second {
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if err != nil {
-		smoke.Fail("call %s: %v", method, err)
-	}
+		return err
+	}, 8*time.Second, "call "+method)
 	if got, want := resp.GetValue(), "Hello, world"; got != want {
 		smoke.Fail("greeting: got %q want %q", got, want)
 	}
@@ -149,18 +140,4 @@ func runTest() {
 	}
 	fmt.Println("empty name arrived as codes.InvalidArgument")
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
-}
-
-// init sets the working directory to this source file's directory so relative
-// config loading works from any cwd.
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		if err := os.Chdir(filepath.Dir(filename)); err != nil {
-			panic(err)
-		}
-	}
 }

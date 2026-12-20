@@ -128,7 +128,7 @@ All contributions are assumed to be licensed under the [Apache License 2.0](LICE
 
   * Printing the working directory at startup is deliberate (it needs the `fmt` import) — do not delete it as noise.
   * When an example does something else in `init()` too (reading a script, setting an env var), do not replace the whole block — align only the boilerplate prefix. `temp/` is neither swept nor committed.
-* `example/check.sh`'s four pitfalls must be copied from the existing new-starter skeleton: ① every example dir is named `example`, so `compose()` must pass an explicit `-p gs-<name>-example` (otherwise `down -v` tears down another's containers); ② `gs.Run` exits 0 on a startup failure, so after `go run . > smoke.out 2>&1` you must `grep -q "<success marker>" smoke.out`; ③ commands like `mqadmin` fail-successfully (return 0 on failure), so gate on the output text (`| grep -q success`); ④ in a foreground sandbox the `/dev/tcp` probe always fails — use an in-container probe (e.g. `docker exec <c> cqlsh -e "DESCRIBE CLUSTER"`) as the readiness gate. Skeleton = `-p` project name + marker gate + in-container readiness probe + watchdog.
+* `example/check.sh`'s four pitfalls must be copied from the existing new-starter skeleton: ① every example lives under the starter's `examples/`, one dir per topic, so `compose()` must pass an explicit `-p gs-<name>-example` (otherwise `down -v` tears down another's containers); ② `gs.Run` exits 0 on a startup failure, so after `go run . > smoke.out 2>&1` you must `grep -q "<success marker>" smoke.out`; ③ commands like `mqadmin` fail-successfully (return 0 on failure), so gate on the output text (`| grep -q success`); ④ in a foreground sandbox the `/dev/tcp` probe always fails — use an in-container probe (e.g. `docker exec <c> cqlsh -e "DESCRIBE CLUSTER"`) as the readiness gate. Skeleton = `-p` project name + marker gate + in-container readiness probe + watchdog.
 
 ## Coding Guidelines
 
@@ -341,7 +341,7 @@ Thank you for contributing to Go-Spring!
 
   * 启动时打印工作目录是有意的（含 `fmt` import），别当噪音删。
   * init 里除样板外还有别的事的（如读脚本、设环境变量），不要整段替换，只对齐样板前缀。`temp/` 不参与扫改也不提交。
-* `example/check.sh` 冒烟脚本四坑必须照抄现有新 starter 骨架：①所有 example 目录都叫 `example`，`compose()` 必须显式 `-p gs-<name>-example`（否则 `down -v` 会拆掉别家的容器）；②`gs.Run` 启动失败退出码是 0，`go run . > smoke.out 2>&1` 后必须 `grep -q "<成功标记>" smoke.out`；③mqadmin 等命令假成功（失败也退 0），gate 在输出文本上（`| grep -q success`）；④前台沙箱里 `/dev/tcp` 探测恒失败，用容器内探测（如 `docker exec <c> cqlsh -e "DESCRIBE CLUSTER"`）做就绪门槛。骨架 = `-p` 项目名 + marker 门 + 容器内就绪探测 + watchdog。
+* `example/check.sh` 冒烟脚本四坑必须照抄现有新 starter 骨架：①所有示例都放在 starter 自己的 `examples/` 下，每个特性一个目录，`compose()` 必须显式 `-p gs-<name>-example`（否则 `down -v` 会拆掉别家的容器）；②`gs.Run` 启动失败退出码是 0，`go run . > smoke.out 2>&1` 后必须 `grep -q "<成功标记>" smoke.out`；③mqadmin 等命令假成功（失败也退 0），gate 在输出文本上（`| grep -q success`）；④前台沙箱里 `/dev/tcp` 探测恒失败，用容器内探测（如 `docker exec <c> cqlsh -e "DESCRIBE CLUSTER"`）做就绪门槛。骨架 = `-p` 项目名 + marker 门 + 容器内就绪探测 + watchdog。
 
 ## 编码规范
 

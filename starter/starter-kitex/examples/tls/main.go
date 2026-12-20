@@ -31,8 +31,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/cloudwego/gopkg/bufiox"
@@ -42,11 +40,16 @@ import (
 	"github.com/cloudwego/kitex/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/certs"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/tls/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/tls/kitex_gen/echo/echoservice"
 )
+
+// tlsFiles are the generated certificates, written by certs.Write before the
+// application starts; conf/app.properties names the same paths.
+var tlsFiles certs.Files
 
 // addr is the fixed listen address; the self-test runs in the same process
 // and connects to it.
@@ -64,7 +67,7 @@ type apiServer struct{}
 // the gonet transport, which accepts from a tls.Listener directly. Then it
 // registers the service.
 func (apiServer) Build(ctx context.Context, name string, config StarterKitex.Config, _ *inbound.Runtime) (*StarterKitex.Instance, error) {
-	cert, err := tls.LoadX509KeyPair(filepath.Join(certDir, "server.crt"), filepath.Join(certDir, "server.key"))
+	cert, err := tls.LoadX509KeyPair(tlsFiles.ServerCert, tlsFiles.ServerKey)
 	if err != nil {
 		return nil, fmt.Errorf("load server certificate: %w", err)
 	}
@@ -117,12 +120,12 @@ func (c *tlsConn) Reader() *bufiox.DefaultReader { return c.r }
 func (c *tlsConn) Writer() *bufiox.DefaultWriter { return c.w }
 
 func main() {
-	if err := writeCerts(); err != nil {
+	var err error
+	if tlsFiles, err = certs.Write("certs", certs.Options{DNS: []string{"localhost"}}); err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
 	smoke.Main(func() {
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "The TLS server listens on "+addr+"; follow the README commands in another terminal.")
 }
 
@@ -132,7 +135,7 @@ func runTest() {
 
 	// The client trusts the generated CA and verifies the server certificate
 	// against "localhost", which is one of its SANs.
-	caPEM, err := os.ReadFile(filepath.Join(certDir, "ca.crt"))
+	caPEM, err := os.ReadFile(tlsFiles.CA)
 	if err != nil {
 		smoke.Fail("read CA: %v", err)
 	}
@@ -162,15 +165,11 @@ func runTest() {
 
 	// The server serves once the container is ready.
 	var rsp *echo.EchoResponse
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if rsp, err = cli.Echo(ctx, &echo.EchoRequest{Message: "Go-Spring"}); err == nil {
-			break
-		} else if time.Now().After(deadline) {
-			smoke.Fail("TLS call: %v", err)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	smoke.Retry(func() error {
+		var err error
+		rsp, err = cli.Echo(ctx, &echo.EchoRequest{Message: "Go-Spring"})
+		return err
+	}, 5*time.Second, "TLS call")
 	if want := "Hello, Go-Spring"; rsp.Message != want {
 		smoke.Fail("TLS echo: got %q want %q", rsp.Message, want)
 	}
@@ -192,18 +191,4 @@ func runTest() {
 		smoke.Fail("plaintext client succeeded; the server is supposed to require TLS")
 	}
 	fmt.Println("plaintext client rejected:", plainErr)
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so the relative certificate paths resolve the same
-// however the binary is launched.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
 }

@@ -24,9 +24,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"sync"
 	"time"
 
@@ -36,7 +33,7 @@ import (
 	ktransport "github.com/go-kratos/kratos/v2/transport"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterKratosGRPC "go-spring.org/starter-kratos/grpc"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -176,20 +173,13 @@ func runTest() {
 	// configured names. Registration happens after each server starts, so give
 	// it a bounded wait.
 	var names []string
-	for start := time.Now(); ; {
+	smoke.Until(func() bool {
 		var eps map[string][]string
 		names, eps = recorderBean.snapshot()
-		if len(names) >= 2 && len(eps["kratos-grpc-middleware-api"]) > 0 && len(eps["kratos-grpc-middleware-admin"]) > 0 {
-			break
-		}
-		if time.Since(start) > 8*time.Second {
-			smoke.Fail("registrar saw names %v endpoints %v, want both configured names", names, eps)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+		return len(names) >= 2 && len(eps["kratos-grpc-middleware-api"]) > 0 && len(eps["kratos-grpc-middleware-admin"]) > 0
+	}, 8*time.Second, "registrar to see both configured names and their endpoints")
 	fmt.Println("registrar recorded:", names)
 
-	fmt.Println("SMOKE OK")
 }
 
 func assertTag(addr, want string) {
@@ -220,13 +210,4 @@ func assertTag(addr, want string) {
 		smoke.Fail("%s x-instance = %v, want %s (native middleware did not run)", addr, got, want)
 	}
 	fmt.Printf("%s -> %s (x-instance=%s)\n", addr, want, want)
-}
-
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		if err := os.Chdir(filepath.Dir(filename)); err != nil {
-			panic(err)
-		}
-	}
 }

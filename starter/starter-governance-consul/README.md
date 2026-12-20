@@ -20,4 +20,4 @@ Each root's key defaults to `<app-name>/governance/<root>.yaml`;
 are the fixed governance vocabulary: loadbalance, timeoutretry, ratelimit,
 circuitbreaker, admission, fault.
 
-The example brings up a dev-mode Consul via docker compose and self-asserts.
+The examples/basic/main.go brings up a dev-mode Consul via docker compose and self-asserts.

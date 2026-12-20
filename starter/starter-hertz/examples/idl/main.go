@@ -27,15 +27,12 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterHertz "go-spring.org/starter-hertz"
 	"go-spring.org/starter-hertz/examples/idl/idl/greet"
 	"go-spring.org/starter-hertz/router"
@@ -85,40 +82,10 @@ func (greetService) Ticks(_ context.Context, req *greet.TicksReq, out chan<- *ht
 	}
 }
 
-// requestErrorPrefixes are the explanations httpsvr wraps a request-side
-// failure with — a body that does not decode, a parameter that does not bind,
-// a rule that does not validate. The errors carry no type, so the message is
-// the only seam.
-var requestErrorPrefixes = []string{
-	"read body error", "body too large", "json decode error", "decode json error",
-	"decode form error", "bind fields error", "validate error",
-}
-
-// isRequestError reports whether err was caused by the request rather than by
-// the service.
-func isRequestError(err error) bool {
-	msg := err.Error()
-	for _, p := range requestErrorPrefixes {
-		if strings.HasPrefix(msg, p) {
-			return true
-		}
-	}
-	return false
-}
-
 func init() {
-	// httpsvr's default ErrorHandler answers every failure with 500 and plain
-	// text. A request that does not decode, bind or validate is the caller's
-	// mistake: answer it 400 with a JSON body, and keep 500 for the rest.
-	httpsvr.ErrorHandler = func(_ *http.Request, w http.ResponseWriter, err error) {
-		status := http.StatusInternalServerError
-		if isRequestError(err) {
-			status = http.StatusBadRequest
-		}
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(status)
-		_, _ = fmt.Fprintf(w, `{"error":%q}`, err.Error())
-	}
+	// A request the IDL rejects is the caller's mistake: answer it 400 with a
+	// JSON body instead of the default 500 plain text, and keep 500 for the rest.
+	httpsvr.ErrorHandler = httpsvr.JSONErrorHandler
 
 	gs.Provide(func() StarterHertz.Server { return apiServer{} }).Name("api")
 }
@@ -194,31 +161,10 @@ func runTest() {
 	_, events, _ = smoke.Stream(appBase + "/ticks?count=5")
 	assertEqual(fmt.Sprint(len(events)), "5", "requested tick count")
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
 }
 
 func assertEqual(got, want, what string) {
 	if got != want {
 		smoke.Fail("%s: got %q want %q", what, got, want)
 	}
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

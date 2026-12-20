@@ -34,7 +34,7 @@ import (
 
 // mockApollo serves the endpoints agollo needs: meta service discovery, the
 // namespace content, and the long-poll notification endpoint. It mirrors the
-// mock in example/main.go — the starter's contract is the provider seam, so a
+// mock in examples/basic/wiring_test.go/main.go — the starter's contract is the provider seam, so a
 // mock service covers it end to end without the Apollo stack.
 func mockApollo(t *testing.T, content string) *httptest.Server {
 	t.Helper()

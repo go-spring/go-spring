@@ -1,8 +1,8 @@
 # starter-otel 使用说明 — 参考手册
 
 详细使用文档,概览见 [README.md](README.md)。全部行为声明已对照源码核实(`starter.go`、
-`config.go`、`trace/`、`metric/`),并锚定可运行的 [example/](example/)
-(`example/check.sh` 已验证通过)。**OTel 概念(span、tracer/meter provider、exporter、采样、
+`config.go`、`trace/`、`metric/`),并锚定可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)
+(`examples/basic/wiring_test.go/check.sh` 已验证通过)。**OTel 概念(span、tracer/meter provider、exporter、采样、
 [W3C trace context](https://www.w3.org/TR/trace-context/))是 OpenTelemetry 自己的**,见
 [OTel Go 文档](https://opentelemetry.io/docs/languages/go/)与
 [Collector 文档](https://opentelemetry.io/docs/collector/)。本文只写 go-spring 的增量:
@@ -146,7 +146,7 @@ spring.observability.trace.sampler-ratio=1.0
 spring.observability.trace.propagator=w3c
 
 # 指标:pull 型 Prometheus。port=0 关掉独立抓取 server,/metrics 只由
-# actuator 管理端口服务——探针与指标共用一个端口(example 验证的整合形态)。
+# actuator 管理端口服务——探针与指标共用一个端口(examples/basic/wiring_test.go 验证的整合形态)。
 spring.observability.metrics.enable=true
 spring.observability.metrics.exporter=prometheus
 spring.observability.metrics.port=0
@@ -327,7 +327,7 @@ go-spring 自己也用这套机制加了一个属性:被标记为压测流量的
 | `metrics.port` | int | **9464** | 仅 prometheus:>0 在 setup 期**同步**起一个独立第二 HTTP server(metric/prometheus/exporter.go 的 `serveMetrics`);0 = 抓取 handler 只经 actuator 挂载服务。 | ⚠ 默认 9464 + actuator → `/metrics` 两个端口都有(endpoint bean 无条件贡献)。0 + 未引 actuator → handler 导出了却没人服务,静默。端口占用 → 启动响亮失败。 |
 | `metrics.path` | string | /metrics | 仅 prometheus;独立 server 与 actuator 挂载**共用**(starter.go:220)。 | 自定义 path 同时改两处——Prometheus 抓取配置要跟着改。 |
 | `metrics.interval` | duration | 10s | otlp/stdout PeriodicReader 的推送节奏(metric/provider.go:101-107)。prometheus/none 死 key。 | 0/负数回落 reader 自身默认(不是"越快越好")。 |
-| `metrics.runtime.enable` | bool | true | 经 OTel contrib 喂 Go 运行时指标(GC、heap、goroutine、GOMAXPROCS),进程内仅启动一次(starter.go:204-212)。 | 关掉丢 `go_goroutine_count` 等——example 冒烟就断言这些。 |
+| `metrics.runtime.enable` | bool | true | 经 OTel contrib 喂 Go 运行时指标(GC、heap、goroutine、GOMAXPROCS),进程内仅启动一次(starter.go:204-212)。 | 关掉丢 `go_goroutine_count` 等——examples/basic/wiring_test.go 冒烟就断言这些。 |
 | `metrics.runtime.min-read-mem-stats-interval` | duration | 15s | 限制 `runtime.ReadMemStats`(stop-the-world)频率;0 = 仪表自身默认(metric/provider.go:57-62)。 | 过低 → 采集频繁带来可测的 STW 开销。 |
 
 ⚠ **按 exporter 的死 key**(任何阶段都无告警):`endpoint`/`insecure` 对
@@ -339,10 +339,10 @@ stdout/prometheus/none 无效;`port`/`path`/`interval` 对 otlp/stdout/none 无�
 
 ### 4.1 自包含冒烟(无外部服务)
 
-仓内 example 在进程内证明两个核心结论:
+仓内 examples/basic/wiring_test.go 在进程内证明两个核心结论:
 
 ```bash
-cd starter/starter-otel/example && ./check.sh
+cd starter/starter-otel/examples/basic && ./check.sh
 # 期望:stdout 打出 span、"log correlation OK: trace_id=... span_id=..."、
 # "actuator /metrics OK: runtime metrics exposed on :9370"、"actuator /health OK"
 ```
@@ -459,7 +459,7 @@ curl -s :8002/hello/world >/dev/null
 4. `insecure=true` 默认;`service-name` 静默回落 `go-spring-app`。
 5. propagator key 在 trace 支柱内部——`trace.enable=false` 会静默关掉跨服务上下文传播,
    而传播是横切关注点。
-6. ~~example/ 里提交了 Mach-O 二进制~~ **已修复** —— 该二进制已被 git-ignore(未跟踪的
-   本地构建产物);`git ls-files` 显示 example/ 只跟踪源码。
+6. ~~examples/basic/wiring_test.go/ 里提交了 Mach-O 二进制~~ **已修复** —— 该二进制已被 git-ignore(未跟踪的
+   本地构建产物);`git ls-files` 显示 examples/basic/wiring_test.go/ 只跟踪源码。
 7. (本次审计新增)stopper flush 无超时包装——exporter 端点打结会让进程停机无限期挂住
    (`context.WithoutCancel`,gs/stopper.go:92)。

@@ -6,7 +6,7 @@ imported by applications directly — import a `starter-gorm-<dialect>` and
 everything documented here comes along. All behavior claims are verified against
 this module's source (`gorm.go`, `open.go`, `module.go`, `extension.go`,
 `health.go`, `observe/plugin.go`, `resilience/callbacks.go`) and the runnable
-examples under `starter-gorm-mysql/example*`. **GORM semantics (models,
+examples under `starter-gorm-mysql/examples/basic/discovery.go*`. **GORM semantics (models,
 associations, transactions, migrator) are [gorm's documentation](https://gorm.io/docs/)**
 — everything below is go-spring's increment: assembly, config binding, observe,
 resilience, health, teardown.
@@ -400,7 +400,7 @@ health.go:33-35).
 ### 4.4 Fault / resilience drill (no restart)
 
 Using the governance config from §1 plus a file source (see cloud/governance/controlplane/source's USAGE)
-or the example-load layout (`starter-gorm-mysql/example-load`):
+or the example-load layout (`starter-gorm-mysql/examples/load/go.sum`):
 
 1. Start the app with no `spring.fault.client.rate`; baseline queries succeed.
 2. Set `spring.fault.client.rate` (+ `error`) — the governance source

@@ -32,9 +32,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"sync/atomic"
 	"time"
 
@@ -48,7 +45,7 @@ import (
 	"github.com/cloudwego/kitex/transport"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterKitex "go-spring.org/starter-kitex"
 	echo "go-spring.org/starter-kitex/examples/retry/kitex_gen/echo"
 	"go-spring.org/starter-kitex/examples/retry/kitex_gen/echo/echoservice"
@@ -117,7 +114,6 @@ func retryPolicy() retry.Policy {
 func main() {
 	smoke.Main(func() {
 		runTest()
-		fmt.Println("SMOKE OK")
 	}, "The retry server listens on 127.0.0.1:8890; follow the README commands in another terminal.")
 }
 
@@ -137,15 +133,10 @@ func runTest() {
 
 	// The server serves once the container is ready; "ready" never fails, so
 	// the probe does not touch the attempt counter.
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if _, err := cli.Echo(ctx, &echo.EchoRequest{Message: "ready"}); err == nil {
-			break
-		} else if time.Now().After(deadline) {
-			smoke.Fail("call before the retry case: %v", err)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	smoke.Retry(func() error {
+		_, err := cli.Echo(ctx, &echo.EchoRequest{Message: "ready"})
+		return err
+	}, 5*time.Second, "call before the retry case")
 
 	// ---- retry enabled: three attempts, the caller sees the success ----
 	service.flaky.Store(0)
@@ -168,18 +159,4 @@ func runTest() {
 		smoke.Fail("no-retry: server saw %d attempts, want 1", attempts)
 	}
 	fmt.Println("retry disabled: one attempt returned:", err)
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative paths resolve the same however the
-// binary is launched.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
 }

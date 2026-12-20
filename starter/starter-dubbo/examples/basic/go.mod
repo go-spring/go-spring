@@ -4,6 +4,7 @@ go 1.27
 
 require (
 	dubbo.apache.org/dubbo-go/v3 v3.3.1
+	go-spring.org/cloud v0.0.0
 	go-spring.org/spring v1.3.4
 	go-spring.org/starter-dubbo v0.0.0
 	google.golang.org/protobuf v1.36.11
@@ -187,6 +188,7 @@ require (
 )
 
 replace (
+	go-spring.org/cloud => ../../../../cloud
 	go-spring.org/log => ../../../../log
 	go-spring.org/spring => ../../../../spring
 	go-spring.org/starter-dubbo => ../..

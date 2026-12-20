@@ -5,7 +5,7 @@
 一个跑在双向 TLS 上的 server。TLS 是纯配置——server 条目下的 `tls` 块——所以 `Server` 只挂一条普通路由，
 完全不含 TLS 代码：`cert-file`/`key-file` 是服务端证书对，`ca-file` 让 server 要求并校验客户端证书。
 
-证书在启动时生成（`certs.go`），所以示例不提交任何私钥，也不会过期。
+证书在启动时生成（`smoke/certs`），所以示例不提交任何私钥，也不会过期。
 
 ## 验证
 

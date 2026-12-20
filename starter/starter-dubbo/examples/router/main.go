@@ -36,16 +36,13 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/server"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterDubbo "go-spring.org/starter-dubbo"
 )
 
@@ -66,13 +63,7 @@ var smokeClient *client.Client
 type clientRef struct{}
 
 func dialClient() *client.Client {
-	start := time.Now()
-	for smokeClient == nil {
-		if time.Since(start) > 30*time.Second {
-			smoke.Fail("starter client bean was never constructed")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
 	return smokeClient
 }
 
@@ -145,17 +136,9 @@ func runTest() {
 	// The provider registers once the container is ready; retry until it
 	// appears in the registry, bounded to 30s.
 	var reply string
-	start := time.Now()
-	for {
-		err = conn.CallUnary(ctx, []any{"router"}, &reply, "Echo")
-		if err == nil {
-			break
-		}
-		if time.Since(start) > 30*time.Second {
-			smoke.Fail("Echo through ZooKeeper discovery: %v", err)
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
+	smoke.Retry(func() error {
+		return conn.CallUnary(ctx, []any{"router"}, &reply, "Echo")
+	}, 30*time.Second, "Echo through ZooKeeper discovery")
 	if want := "Hello, router!"; reply != want {
 		smoke.Fail("Echo reply: got %q want %q", reply, want)
 	}
@@ -179,20 +162,4 @@ func runTest() {
 	}
 	fmt.Println("Blocked filtered:", blockedErr)
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
 }

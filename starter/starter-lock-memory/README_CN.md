@@ -35,4 +35,4 @@ type Demo struct {
 }
 ```
 
-完整 starter 形态的示例见 [cloud/lock/example](../../cloud/lock/example/)。
+完整 starter 形态的示例见 [cloud/lock/examples/basic](../../cloud/lock/examples/basic/)。

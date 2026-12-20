@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-> **Support level: Tier 2** — Unit-tested with a fake clientset; the example skips without a cluster. See the [control-plane support matrix](../SUPPORT.md).
+> **Support level: Tier 2** — Unit-tested with a fake clientset; the examples/basic/wiring_test.go skips without a cluster. See the [control-plane support matrix](../SUPPORT.md).
 
 
 `starter-config-k8s` reads a **Kubernetes ConfigMap or Secret directly through
@@ -81,7 +81,7 @@ field within seconds, no restart.
 
 The ServiceAccount needs `get/list/watch` on the target `configmaps`/`secrets`
 in its namespace (`get` for the initial read, `list/watch` for the informer).
-See [example/deploy/rbac.yaml](example/deploy/rbac.yaml).
+See [examples/basic/wiring_test.go/deploy/rbac.yaml](examples/basic/wiring_test.go/deploy/rbac.yaml).
 
 ## Verifying in a cluster
 
@@ -90,9 +90,9 @@ informer-driven refresh with the client-go fake clientset. End-to-end
 hot-reload needs a real cluster:
 
 ```bash
-kubectl apply -f example/deploy/rbac.yaml
-kubectl apply -f example/deploy/configmap.yaml
-# build/push an image for example/ and apply example/deploy/deployment.yaml, then:
+kubectl apply -f examples/basic/wiring_test.go/deploy/rbac.yaml
+kubectl apply -f examples/basic/wiring_test.go/deploy/configmap.yaml
+# build/push an image for examples/basic/wiring_test.go/ and apply examples/basic/wiring_test.go/deploy/deployment.yaml, then:
 kubectl logs deploy/config-k8s-example      # prints demo.message from the ConfigMap
 kubectl edit configmap app-config           # change demo.message; the field hot-reloads
 ```

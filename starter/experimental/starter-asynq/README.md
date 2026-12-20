@@ -44,12 +44,12 @@ type Service struct {
 
 ```go
 // Register the handler before the worker starts.
-s.Server.RegisterHandler("example:greet", func(ctx context.Context, t *asynq.Task) error {
+s.Server.RegisterHandler("examples/basic/wiring_test.go:greet", func(ctx context.Context, t *asynq.Task) error {
     return nil
 })
 
 // Enqueue from the producer.
-info, err := s.Client.Enqueue(ctx, asynq.NewTask("example:greet", payload))
+info, err := s.Client.Enqueue(ctx, asynq.NewTask("examples/basic/wiring_test.go:greet", payload))
 ```
 
 ## Core Features
@@ -103,7 +103,7 @@ unless `starter-otel` installs providers.
   asynq's `Start` + wait-on-ctx rather than `asynq.Server.Run`, whose own signal
   handler would race Go-Spring's shutdown.
 * **Register handlers any time before the worker runs.** `RegisterHandler` may be
-  called after the constructor (for example from your own `Init`): the mux is built
+  called after the constructor (for examples/basic/wiring_test.go from your own `Init`): the mux is built
   lazily on first use and shared with the running server.
 * **The payload is your own `[]byte`.** Serialization, retry/queue policy (asynq
   `Options` pass through unchanged) and cron scheduling are asynq's own concerns —

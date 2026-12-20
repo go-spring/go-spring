@@ -24,7 +24,7 @@ gs-http-gen --openapi -i api.thrift -o .
 
 ### 2. 导入 `starter-swagger` 包
 
-参考 [main.go](example/main.go) 文件。
+参考 [main.go](examples/basic/wiring_test.go/main.go) 文件。
 
 ```go
 import _ "go-spring.org/starter-swagger"
@@ -32,7 +32,7 @@ import _ "go-spring.org/starter-swagger"
 
 ### 3. 配置 UI
 
-在项目的[配置文件](example/conf/app.properties)中添加 Swagger 配置:
+在项目的[配置文件](examples/basic/wiring_test.go/conf/app.properties)中添加 Swagger 配置:
 
 ```properties
 spring.swagger.spec-file=openapi.json
@@ -58,7 +58,7 @@ gs.Provide(func(ui *StarterSwagger.UI) *gs.HttpServeMux {
 
 ## 核心功能
 
-[main.go](example/main.go) 程序演示并断言三件事:
+[main.go](examples/basic/wiring_test.go/main.go) 程序演示并断言三件事:
 
 * **UI 外壳** —— `GET /swagger/` 返回启动 Swagger UI 的 HTML 页面。
 * **index 别名** —— `GET /swagger/index.html` 返回同一外壳。

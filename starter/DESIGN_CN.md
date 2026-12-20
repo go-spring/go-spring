@@ -25,12 +25,12 @@ starter 是**集成模块**:只负责把某一个第三方服务或框架接入 
   探活开关——留在能力 starter 内,客户端也仍由各能力 starter 持有并关闭。
 - **固定文件骨架。** 一个 starter 目录包含 `starter.go`(bean 注册 + 生命周期)、
   `config.go`(绑定用的 `Config` 结构体及 driver 注册表)、`README.md` /
-  `README_CN.md`,以及仅用于冒烟和集成的 `example/` module(一个 starter 有多个示例时为
+  `README_CN.md`,以及仅用于冒烟和集成的 `examples/` 目录(每个特性一个 module,单示例的 starter 放 `examples/basic`;有多个示例时为
   `examples/<主题>/`)—— 不放
   `build.sh` / `bootstrap.sh` 等部署脚手架,只留 `check.sh` / `gen.sh` 与源码。
   配置 Provider 类(§2.5)在此之上有变体:用 `provider.go` 取代 `config.go`
   (没有绑定 `Config` —— 连接参数从导入 source 串解析),冒烟 module 为
-  `example-config/`。
+  `examples/config/`。
 - **所有 `init()` 都放在 `starter.go` 里。** 注册是 starter 的入口,必须能在一处
   读完:包内其他文件一律不声明 `init()`。各能力文件(`config.go`、`client.go`、
   `observe.go`……)只放类型、构造函数与辅助函数——即实现,永远不放注册。无可注册
@@ -884,7 +884,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
    默认开启开关。
 6. 配置 Provider? → `provider.go` 里 `conf.RegisterProvider`(无 `config.go`、
    无 bean),从 source 串解析参数、缓存 client、在拉取前无条件注册监听、变更回调
-   直接调 `gs.RefreshProperties(ctx)` 门面,配 `example-config/`。
+   直接调 `gs.RefreshProperties(ctx)` 门面,配 `examples/config/`。
 7. Discovery starter？→ 定义 `obsSystem`,并在「首次发布」与「自愈路径」共享的缝上上报
    （`discovery.RegisterAttempt` 带 `ReasonInitial`/`ReasonSelfHeal`、`DeregisterAttempt`、
    `WeightChange`,以及成功与失败两侧的 `discovery.Synced`);绝不要改成包 `Registry`
@@ -893,7 +893,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
    `scripts/check-observability.sh`(discovery 段) 强制以上各项。
 8. 组件有外部依赖可探测时补 health(`health` 开关,默认开);再在底层库支持的前提下补
    TLS、destroy。
-9. 提供双语 README,以及只含 `check.sh` 的 `example/`(不放部署脚手架)。
+9. 提供双语 README,以及只含 `check.sh` 的 `examples/basic/`(不放部署脚手架)。
 10. 内部依赖走 `go.work`,不写 `require`。
 
 ## 5. 测试
@@ -901,7 +901,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
 - **单测只负责我们的逻辑。** 配置绑定、装配、命令/参数编码、重试/恢复分支——用 `go test` +
   替身（`httptest`、家族自己的 seam）。禁用 miniredis:没有进程内 Redis 替身。
 - **真实后端行为归 example。** 原子性、过期、并发、共享状态、连接退化只有真服务能回答。
-  在该层专用的行为/压测体系建成之前,每个依赖外部服务的 starter 都用自断言的 `example/`
+  在该层专用的行为/压测体系建成之前,每个依赖外部服务的 starter 都用自断言的 `examples/basic/`
   证明这一层(docker compose 或真实 `REDIS_ADDR`;失败非零退出 + 成功 marker)。
   不新增 `//go:build integration` 测试;已有的一律迁走——不需要真服务的部分变成普通单测。
 - **两者缺一,starter 不算完成。** 单测证明我们发出去的东西,example 冒烟证明后端的行为。

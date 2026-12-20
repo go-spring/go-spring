@@ -31,27 +31,20 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/certs"
 	StarterEcho "go-spring.org/starter-echo"
 )
 
-// The generated certificate paths, relative to this example's directory, as
-// named by conf/app.properties.
-const (
-	caFile     = "certs/ca.crt"
-	serverCert = "certs/server.crt"
-	serverKey  = "certs/server.key"
-	clientCert = "certs/client.crt"
-	clientKey  = "certs/client.key"
-)
+// tlsFiles are the generated certificates, written by certs.Write before the
+// application starts; conf/app.properties names the same paths.
+var tlsFiles certs.Files
 
 // addr is the configured server entry's address; the smoke client dials it
 // directly.
@@ -75,7 +68,8 @@ func (tlsServer) Build(ctx context.Context, name string, config StarterEcho.Conf
 }
 
 func main() {
-	if err := writeCerts(); err != nil {
+	var err error
+	if tlsFiles, err = certs.Write("certs", certs.Options{}); err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
 	smoke.Main(func() {
@@ -91,14 +85,14 @@ func main() {
 // the route must not answer it.
 func runTest() {
 	pool := x509.NewCertPool()
-	caPEM, err := os.ReadFile(caFile)
+	caPEM, err := os.ReadFile(tlsFiles.CA)
 	if err != nil {
 		smoke.Fail("read CA: %v", err)
 	}
 	if !pool.AppendCertsFromPEM(caPEM) {
-		smoke.Fail("no certificate found in %s", caFile)
+		smoke.Fail("no certificate found in %s", tlsFiles.CA)
 	}
-	pair, err := tls.LoadX509KeyPair(clientCert, clientKey)
+	pair, err := tls.LoadX509KeyPair(tlsFiles.ClientCert, tlsFiles.ClientKey)
 	if err != nil {
 		smoke.Fail("load client pair: %v", err)
 	}
@@ -111,21 +105,15 @@ func runTest() {
 		},
 		Timeout: 5 * time.Second,
 	}
+	// The server binds its listener before it serves; retry until it does,
+	// bounded, so a slow start is not mistaken for a TLS failure.
 	var resp *http.Response
 	var body []byte
-	start := time.Now()
-	for {
+	smoke.Retry(func() error {
+		var err error
 		resp, body, err = get(withCert, "https://"+addr+"/ping")
-		if err == nil {
-			break
-		}
-		// The server binds its listener before it serves; retry until it
-		// does, bounded, so a slow start is not mistaken for a TLS failure.
-		if time.Since(start) > 10*time.Second {
-			smoke.Fail("mutual TLS request: %v", err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+		return err
+	}, 10*time.Second, "mutual TLS request")
 	if resp.StatusCode != http.StatusOK {
 		smoke.Fail("mutual TLS: got status %d, want 200", resp.StatusCode)
 	}
@@ -167,9 +155,6 @@ func runTest() {
 	}
 	fmt.Printf("plain HTTP: not served -> %d %s\n", resp.StatusCode, strings.TrimSpace(string(body)))
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
 }
 
 // get performs the request with client and returns the response and body; a
@@ -190,20 +175,4 @@ func lastLine(s string) string {
 		return strings.TrimSpace(s[i+1:])
 	}
 	return s
-}
-
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

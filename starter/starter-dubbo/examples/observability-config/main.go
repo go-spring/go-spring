@@ -33,9 +33,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -43,8 +40,8 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/common/extension"
 	"dubbo.apache.org/dubbo-go/v3/protocol/triple/triple_protocol"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/observability-config/idl/proto"
 )
@@ -58,13 +55,7 @@ var smokeClient *client.Client
 type clientRef struct{}
 
 func dialClient() *client.Client {
-	start := time.Now()
-	for smokeClient == nil {
-		if time.Since(start) > 30*time.Second {
-			smoke.Fail("starter client bean was never constructed")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
 	return smokeClient
 }
 
@@ -169,9 +160,6 @@ func runTest() {
 	extension.GetTraceShutdownCallback()()
 	fmt.Println("tracing: stdout exporter flushed the client and server spans")
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
 }
 
 // dial creates a direct reference for serverAddr on the starter's client. The
@@ -187,17 +175,13 @@ func dial() greet.GreetService {
 
 // call retries until the server answers, bounded to 5s.
 func call(svc greet.GreetService, ctx context.Context, req *greet.GreetRequest) *greet.GreetResponse {
-	start := time.Now()
-	for {
-		rsp, err := svc.Greet(ctx, req)
-		if err == nil {
-			return rsp
-		}
-		if time.Since(start) > 5*time.Second {
-			smoke.Fail("call %q: %v", req.Name, err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	var rsp *greet.GreetResponse
+	smoke.Retry(func() error {
+		var err error
+		rsp, err = svc.Greet(ctx, req)
+		return err
+	}, 5*time.Second, "call "+req.Name)
+	return rsp
 }
 
 // waitMetrics scrapes metricsURL until its body holds the RPC counters or the
@@ -234,15 +218,4 @@ func getBody(url string) (string, error) {
 		return "", err
 	}
 	return string(body), nil
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		if err := os.Chdir(filepath.Dir(filename)); err != nil {
-			panic(err)
-		}
-	}
 }

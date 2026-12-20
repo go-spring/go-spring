@@ -3,7 +3,7 @@
 详细使用参考。总览见 [README.md](README_CN.md)。所有行为声明均已对照 starter 源码
 （`starter.go`、`starter_test.go`）、核心 import 机制（`spring/conf/provider/provider.go`、
 `spring/gs/internal/gs_conf/conf.go`、`spring/gs/internal/gs_app/app.go`）以及冒烟验证过的
-[example/](example/) 核对。**Consul 自身语义（KV、blocking query、ACL token、数据中心）见
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) 核对。**Consul 自身语义（KV、blocking query、ACL token、数据中心）见
 [Consul 官方文档](https://developer.hashicorp.com/consul/docs/dynamic-app-config/kv)** —— 下文只写
 go-spring 的增量。
 
@@ -16,7 +16,7 @@ go-spring 的增量。
 ## 1. 完整工程示例
 
 一个 `demo.message` 存于 Consul KV、变更即热刷新的最小服务。文件树（与冒烟验证过的
-[example/](example/) 同构）：
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) 同构）：
 
 ```
 demo/
@@ -50,7 +50,7 @@ require (
 spring.config.import=optional:consul:127.0.0.1:8500/gs-config-demo?format=properties
 ```
 
-**docker-compose.yml**（与 example/ 相同）：
+**docker-compose.yml**（与 examples/basic/wiring_test.go/ 相同）：
 
 ```yaml
 services:
@@ -87,7 +87,7 @@ func main() {
 }
 ```
 
-**验证**（与 example 的 check.sh 同构）：
+**验证**（与 examples/basic/wiring_test.go 的 check.sh 同构）：
 
 ```bash
 docker compose up -d
@@ -105,7 +105,7 @@ go run .        # 日志： loaded consul config from kvPath=gs-config-demo keys
 consul kv put gs-config-demo "demo.message=hello-2"
 ```
 
-运行 `bash example/check.sh` 执行完整的 docker 门控冒烟（dev Consul + example 在 15 秒内
+运行 `bash examples/basic/wiring_test.go/check.sh` 执行完整的 docker 门控冒烟（dev Consul + examples/basic/wiring_test.go 在 15 秒内
 自断言热刷新成功、收到 SIGTERM 后以 0 退出）。
 
 ---
@@ -161,7 +161,7 @@ import 机制要点（`gs_conf/conf.go`）：被导入文件里声明的 import 
 
 ## 3. 逐 key 行为参考
 
-starter **没有属性 key** —— 模块树里仅有的 `value:` tag 属于 example 的 demo bean
+starter **没有属性 key** —— 模块树里仅有的 `value:` tag 属于 examples/basic/wiring_test.go 的 demo bean
 （`${demo.message:=none}`，是对 KV 条目*内部* key 的顶层绝对引用，不是 starter 的 key）。
 全部配置面就是 import 字符串：
 
@@ -211,8 +211,8 @@ consul kv put gs-config-demo "demo.message=hello-2"
 # 数秒内 blocking query 返回；gs.Dync[string] Message 翻转为 hello-2
 ```
 
-example 自动化的正是这一步：发布 `hello-<timestamp>`，轮询 `Dync` 字段最长 15 秒，超时非零
-退出（`example/main.go` 的 `runTest`）。本地 agent 下 blocking query 延迟亚秒级；错过通知的
+examples/basic/wiring_test.go 自动化的正是这一步：发布 `hello-<timestamp>`，轮询 `Dync` 字段最长 15 秒，超时非零
+退出（`examples/basic/wiring_test.go/main.go` 的 `runTest`）。本地 agent 下 blocking query 延迟亚秒级；错过通知的
 最坏情形是一个 `WaitTime` 周期（5 分钟）。
 
 ### 4.3 畸形值

@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `payload.go`,
-`webhook_test.go`) and the self-contained [example/](example/) (spins its own local HTTP
+`webhook_test.go`) and the self-contained [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (spins its own local HTTP
 receiver; smoke-verified with `go run .`, no docker). **This starter IS the component** —
 payload formats and signing for generic/DingTalk/Feishu/WeCom/Slack are implemented here;
 receiver-side setup is each platform's bot docs
@@ -23,7 +23,7 @@ first use" (source comment, starter.go newNotifier).
 ## 1. Complete worked project
 
 An alerting service delivering to a DingTalk robot and a generic receiver, with governance
-rate-limiting and observability. File tree (mirrors the smoke-verified [example/](example/)):
+rate-limiting and observability. File tree (mirrors the smoke-verified [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)):
 
 ```
 demo/
@@ -91,7 +91,7 @@ func (s *Service) Fire(ctx context.Context, title, text string) error {
 }
 ```
 
-**conf/app.properties** — the complete, commented surface (example config extended):
+**conf/app.properties** — the complete, commented surface (examples/basic/wiring_test.go config extended):
 
 ```properties
 # --- notifier "alert": DingTalk group robot with 加签 secret -----------------
@@ -115,15 +115,15 @@ spring.observability.trace.insecure=true
 # (the file source is wired in source.go; no property key)
 ```
 
-Other channels (from [example/conf/app.properties](example/conf/app.properties) comments):
+Other channels (from [examples/basic/wiring_test.go/conf/app.properties](examples/basic/wiring_test.go/conf/app.properties) comments):
 `feishu` (`https://open.feishu.cn/open-apis/bot/v2/hook/xxx` + signing `secret`),
 `wecom` (`https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx`, secret ignored),
 `slack` (`https://hooks.slack.com/services/XXX/YYY/ZZZ`, secret ignored).
 
-**Verify** (isomorphic to the example, which asserts the received payload):
+**Verify** (isomorphic to the examples/basic/wiring_test.go, which asserts the received payload):
 
 ```bash
-cd example && go run .      # prints "Webhook delivered: map[...]" and self-exits
+cd examples/basic/wiring_test.go && go run .      # prints "Webhook delivered: map[...]" and self-exits
 # against a real bot, simply check the group message; the receiver drill:
 curl -s -X POST http://127.0.0.1:18080/hook ...   # or watch the span/metrics below
 ```
@@ -237,11 +237,11 @@ discriminator.
 
 ## 4. Verification & fault drills
 
-### 4.1 Delivery drill (self-contained, same path as example/check.sh)
+### 4.1 Delivery drill (self-contained, same path as examples/basic/wiring_test.go/check.sh)
 
 ```bash
-cd example && go run .    # receiver captures the POST; example asserts
-                           # title=="deploy" && text=="example finished"
+cd examples/basic/wiring_test.go && go run .    # receiver captures the POST; examples/basic/wiring_test.go asserts
+                           # title=="deploy" && text=="examples/basic/wiring_test.go finished"
 ```
 
 For a real bot: `Send(ctx, &Notification{Title:"smoke", Text:"hello"})` and check the group.
@@ -278,7 +278,7 @@ and the `resilience.client.calls` counter. Verify the redaction property: the sp
 
 ### 4.5 Channel-matrix drill
 
-The example's generic receiver can also stand in for slack/wecom/feishu payloads: flip
+The examples/basic/wiring_test.go's generic receiver can also stand in for slack/wecom/feishu payloads: flip
 `channel` and Send; assert the received JSON shape against the builders in §2.2
 (`msg_type`/`content` for feishu/wecom, `text` for slack). Unknown channel value must abort
 at startup — that is the dry-run working.
@@ -304,7 +304,7 @@ at startup — that is the dry-run working.
 |--------|-------|
 | Config keys | 6 |
 | Required | 1 (`url`) |
-| Quickstart external deps | 0 (example runs its own receiver) |
+| Quickstart external deps | 0 (examples/basic/wiring_test.go runs its own receiver) |
 | "Watch out" entries | 4 |
 
 Design suspects (for the audit ledger; first one carried over from the previous edition):

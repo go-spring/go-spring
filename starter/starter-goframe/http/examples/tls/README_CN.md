@@ -11,7 +11,7 @@ TLS 是 goframe 原生代码，因此开在 `Instance.HTTP` 上，也就是 `Ser
 `instance.HTTP.EnableHTTPS(cert, key, tlsConfig)`；ghttp 在 Start 时把配置的地址移到
 HTTPS 监听器，并去掉明文监听器。
 
-**2. 证书在启动时生成。** `certs.go` 写出 CA、服务端证书对以及一个无关的 rogue
+**2. 证书在启动时生成。** `smoke/certs` 写出 CA、服务端证书对以及一个无关的 rogue
 CA。不提交私钥，也不会过期。
 
 **3. 自测覆盖三种结果。** 信任示例 CA 的客户端成功；明文请求被拒

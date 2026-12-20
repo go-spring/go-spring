@@ -87,16 +87,16 @@ bean `trpc`，由它负责生命周期。它返回错误会让 server 构造失�
 
 | 目录 | 演示什么 |
 | --- | --- |
-| [`example-basic`](example-basic/) | 基础：框架文件、filter、插件、链路透传、超时、admin、业务错误码、异步处理 |
-| [`example-tls`](example-tls/) | TLS 与双向 TLS：服务端、客户端条目各自携带证书对与 CA |
-| [`example-validation`](example-validation/) | 由 `validate` 注解声明、`validation` filter 执行的请求参数校验 |
-| [`example-retry`](example-retry/) | `slime` 插件的重试与对冲：按错误码重试，第一次响应前就发起第二次尝试 |
-| [`example-stream`](example-stream/) | 服务端流、客户端流、双向流，以及两端的流式 filter |
-| [`example-restful`](example-restful/) | 一套 protobuf 服务同时提供 tRPC 协议、泛 HTTP RPC 和 RESTful，外加标准 HTTP 处理器 |
-| [`example-tracing`](example-tracing/) | 用 OpenTelemetry filter 做链路追踪，经 OTLP 导出到 Jaeger |
-| [`example-observability`](example-observability/) | Prometheus 格式的调用指标、业务计数器、rpcz 和 debuglog filter |
-| [`example-naming-consul`](example-naming-consul/) | 两个实例注册到 Consul，按服务名调用并负载均衡；停止时反注册 |
-| [`example-naming-polaris`](example-naming-polaris/) | 北极星做名字服务：加权负载均衡与熔断，跑在一份 fork 过的 Polaris Go SDK 上 |
+| [`examples/basic/wiring_test.go`](examples/basic/wiring_test.go/) | 基础：框架文件、filter、插件、链路透传、超时、admin、业务错误码、异步处理 |
+| [`examples/tls/wiring_test.go`](examples/tls/wiring_test.go/) | TLS 与双向 TLS：服务端、客户端条目各自携带证书对与 CA |
+| [`examples/validation/wiring_test.go`](examples/validation/wiring_test.go/) | 由 `validate` 注解声明、`validation` filter 执行的请求参数校验 |
+| [`examples/retry/wiring_test.go`](examples/retry/wiring_test.go/) | `slime` 插件的重试与对冲：按错误码重试，第一次响应前就发起第二次尝试 |
+| [`examples/stream/wiring_test.go`](examples/stream/wiring_test.go/) | 服务端流、客户端流、双向流，以及两端的流式 filter |
+| [`examples/restful/wiring_test.go`](examples/restful/wiring_test.go/) | 一套 protobuf 服务同时提供 tRPC 协议、泛 HTTP RPC 和 RESTful，外加标准 HTTP 处理器 |
+| [`examples/tracing/wiring_test.go`](examples/tracing/wiring_test.go/) | 用 OpenTelemetry filter 做链路追踪，经 OTLP 导出到 Jaeger |
+| [`examples/observability/wiring_test.go`](examples/observability/wiring_test.go/) | Prometheus 格式的调用指标、业务计数器、rpcz 和 debuglog filter |
+| [`examples/naming-consul/wiring_test.go`](examples/naming-consul/wiring_test.go/) | 两个实例注册到 Consul，按服务名调用并负载均衡；停止时反注册 |
+| [`examples/naming-polaris/provider/trpc_go.yaml`](examples/naming-polaris/provider/trpc_go.yaml/) | 北极星做名字服务：加权负载均衡与熔断，跑在一份 fork 过的 Polaris Go SDK 上 |
 
 每个都是独立的模块，有自己的 `trpc_go.yaml`、`check.sh` 和按教程写的 README。
 

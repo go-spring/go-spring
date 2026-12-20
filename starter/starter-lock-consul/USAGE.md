@@ -3,7 +3,7 @@
 Detailed usage reference. Overview: [README.md](README.md). Every behavior claim below is verified
 against the starter source (`starter.go`, `config.go`, `lock.go`), the shared
 abstraction [cloud/lock](../../cloud/lock), and the self-asserting
-[example/](example) (`example/check.sh`). Consul's own semantics (sessions, KV, blocking queries)
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go) (`examples/basic/wiring_test.go/check.sh`). Consul's own semantics (sessions, KV, blocking queries)
 are [Consul docs](https://developer.hashicorp.com/consul/docs/dynamic-app-config/sessions) —
 everything below is go-spring's increment.
 
@@ -131,15 +131,15 @@ spring.observability.trace.endpoint=127.0.0.1:4317
 # Access-log verbosity of the observe-lock adapter (defaults shown).
 ```
 
-**Verify** (with a local Consul agent, e.g. `example/docker-compose.yml`):
+**Verify** (with a local Consul agent, e.g. `examples/basic/wiring_test.go/docker-compose.yml`):
 
 ```bash
 go run .                          # boots, elects a leader
 curl -s localhost:8500/v1/kv/demo/jobs/?keys   # lock keys appear while held
 ```
 
-The runnable [example/](example) exercises TryAcquire/TryAcquire-contended/idempotent-Unlock/
-re-acquire and exits 0; `example/check.sh` wraps it in docker compose.
+The runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go) exercises TryAcquire/TryAcquire-contended/idempotent-Unlock/
+re-acquire and exits 0; `examples/basic/wiring_test.go/check.sh` wraps it in docker compose.
 
 ---
 
@@ -237,7 +237,7 @@ registry/loadbalance concept and does not apply to lock backends.
 
 ```bash
 # terminal 1 — manual mode keeps the app alive
-go run ./example -manual
+go run ./examples/basic/wiring_test.go -manual
 # inside the app (or via a second replica): acquire demo/jobs/nightly-sync
 # terminal 2 — same key from a second process
 ```
@@ -277,7 +277,7 @@ Without starter-otel the wrapper is a silent near-no-op (global providers are no
 ### 4.4 Smoke test
 
 ```bash
-cd example && ./check.sh    # docker-gated: compose up consul, run self-asserting example
+cd examples/basic/wiring_test.go && ./check.sh    # docker-gated: compose up consul, run self-asserting examples/basic/wiring_test.go
 ```
 
 ---

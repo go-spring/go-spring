@@ -86,7 +86,7 @@ Per-server differences live in `Config`; a server with a different processor is 
 
 | Directory | What it shows |
 | --- | --- |
-| [`example`](example/) | the simplest shape: one server, one `Server` bean, the generated `EchoService` processor wrapped in a logging decorator; compact protocol over framed transport, matched by the client |
+| [`examples/basic/wiring_test.go`](examples/basic/wiring_test.go/) | the simplest shape: one server, one `Server` bean, the generated `EchoService` processor wrapped in a logging decorator; compact protocol over framed transport, matched by the client |
 
 ## Lifecycle
 

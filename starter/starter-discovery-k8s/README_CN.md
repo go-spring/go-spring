@@ -50,7 +50,7 @@ spring.discovery.main.cluster-domain=cluster.local
 spring.discovery.main.refresh-interval=5s
 ```
 
-EndpointSlice 模式（实时；需要 RBAC——见 [example/deploy/rbac.yaml](example/deploy/rbac.yaml)）：
+EndpointSlice 模式（实时；需要 RBAC——见 [examples/basic/wiring_test.go/deploy/rbac.yaml](examples/basic/wiring_test.go/deploy/rbac.yaml)）：
 
 ```properties
 spring.discovery.main.backend=k8s
@@ -72,7 +72,7 @@ spring.redis.cache.discovery=main             # 本后端
 ```
 
 此时 Redis 客户端会拨向 `my-redis` Service 的存活 Pod，并随 Pod 上下线刷新。直接通过
-注入后端 bean 解析 Service 的用法见 [example/main.go](example/main.go)。
+注入后端 bean 解析 Service 的用法见 [examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go)。
 
 **不要**为了让它注册本实例而设置 `spring.registration.service-name` / `.addr`：本后端不
 提供写侧注册，且在没有任何写侧后端时会由 discovery 核心启动失败，而不是静默
@@ -124,9 +124,9 @@ logger.discovery_k8s.tag=_app_discovery_k8s
 需要真实集群：
 
 ```bash
-kubectl apply -f example/deploy/demo-service.yaml   # 目标 Deployment + headless Service
-kubectl apply -f example/deploy/rbac.yaml           # 仅 endpointslice 模式需要
-# 为 example/ 构建并推送镜像，apply example/deploy/consumer.yaml，然后：
+kubectl apply -f examples/basic/wiring_test.go/deploy/demo-service.yaml   # 目标 Deployment + headless Service
+kubectl apply -f examples/basic/wiring_test.go/deploy/rbac.yaml           # 仅 endpointslice 模式需要
+# 为 examples/basic/wiring_test.go/ 构建并推送镜像，apply examples/basic/wiring_test.go/deploy/consumer.yaml，然后：
 kubectl logs deploy/discovery-k8s-example            # 打印解析出的 Pod 端点
 kubectl scale deploy/demo --replicas=4              # 候选池实时更新
 ```

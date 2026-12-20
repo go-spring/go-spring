@@ -29,15 +29,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	streampb "go-spring.org/starter-dubbo/examples/stream/idl/proto"
 )
@@ -51,13 +48,7 @@ var smokeClient *client.Client
 type clientRef struct{}
 
 func dialClient() *client.Client {
-	start := time.Now()
-	for smokeClient == nil {
-		if time.Since(start) > 30*time.Second {
-			smoke.Fail("starter client bean was never constructed")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	smoke.Until(func() bool { return smokeClient != nil }, 30*time.Second, "starter client bean to be wired")
 	return smokeClient
 }
 
@@ -229,7 +220,6 @@ func runTest() {
 
 	// The marker check.sh greps: a zero exit alone would also cover a process
 	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
 }
 
 // dial creates a direct client for addr and the Numbers service on it. No
@@ -246,33 +236,11 @@ func dial(addr string) streampb.Numbers {
 // openStream retries opening a stream until the server is up, bounded to 5s,
 // so the smoke test does not depend on a fixed startup sleep.
 func openStream[T any](open func() (T, error)) T {
-	start := time.Now()
-	for {
-		stream, err := open()
-		if err == nil {
-			return stream
-		}
-		if time.Since(start) > 5*time.Second {
-			smoke.Fail("open stream: %v", err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
+	var stream T
+	smoke.Retry(func() error {
+		var err error
+		stream, err = open()
+		return err
+	}, 5*time.Second, "open stream")
+	return stream
 }

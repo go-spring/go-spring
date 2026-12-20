@@ -6,7 +6,7 @@ One server over mutual TLS. TLS is pure configuration — the `tls` block of the
 the `Server` mounts a plain route and contains no TLS code at all: `cert-file`/`key-file` is
 the server pair, and `ca-file` makes the server require and verify client certificates.
 
-The certificates are generated at startup (`certs.go`), so the example commits no private key and
+The certificates are generated at startup (`smoke/certs`), so the example commits no private key and
 nothing expires.
 
 ## Verification

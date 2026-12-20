@@ -24,16 +24,13 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"github.com/go-kratos/kratos/v2/errors"
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 )
 
@@ -89,14 +86,4 @@ func runTest() {
 	smoke.Get("http://" + addr + "/greet").AssertStatus(http.StatusBadRequest)
 	fmt.Println("missing name arrived as 400")
 
-	fmt.Println("SMOKE OK")
-}
-
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		if err := os.Chdir(filepath.Dir(filename)); err != nil {
-			panic(err)
-		}
-	}
 }

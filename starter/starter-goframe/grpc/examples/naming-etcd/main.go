@@ -34,18 +34,17 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	etcd "github.com/gogf/gf/contrib/registry/etcd/v2"
 	"github.com/gogf/gf/contrib/rpc/grpcx/v2"
 	"github.com/gogf/gf/v2/net/gsvc"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"go-spring.org/starter-goframe/grpc/examples/naming-etcd/idl/echo"
+	"go-spring.org/starter-goframe/registry"
 )
 
 const (
@@ -111,17 +110,16 @@ func main() {
 	}, "etcdctl --endpoints=127.0.0.1:2379 get /gsvc --prefix --keys-only")
 
 	// smoke.Main has stopped both servers, which deregisters them.
-	assertDeregistered()
+	registry.AssertDeregistered(serviceName)
 	smoke.AssertPortClosed("127.0.0.1:18101")
 	smoke.AssertPortClosed("127.0.0.1:18102")
 	fmt.Println("both instances deregistered and both listeners are closed after shutdown")
-	fmt.Println("SMOKE OK")
 }
 
 // runTest waits until both instances are registered, then calls the service by
 // name until both have answered.
 func runTest() {
-	waitRegistered(2)
+	registry.WaitRegistered(serviceName, 2, callDeadline)
 
 	conn, err := grpcx.Client.NewGrpcClientConn(serviceName)
 	if err != nil {
@@ -152,53 +150,4 @@ func runTest() {
 		}
 	}
 	fmt.Println("both registered instances answered:", seen)
-}
-
-// waitRegistered blocks until the registry lists want endpoints for serviceName.
-func waitRegistered(want int) {
-	for start := time.Now(); time.Since(start) < callDeadline; time.Sleep(50 * time.Millisecond) {
-		got := endpointCount()
-		if got == want {
-			fmt.Printf("registry lists %d endpoint(s) for %s\n", got, serviceName)
-			return
-		}
-	}
-	smoke.Fail("registry listed %d endpoint(s) for %s, want %d", endpointCount(), serviceName, want)
-}
-
-// assertDeregistered blocks briefly and fails if the service is still listed.
-func assertDeregistered() {
-	for start := time.Now(); time.Since(start) < 5*time.Second; time.Sleep(50 * time.Millisecond) {
-		if endpointCount() == 0 {
-			fmt.Println("registry no longer lists", serviceName)
-			return
-		}
-	}
-	smoke.Fail("registry still lists %d endpoint(s) for %s after shutdown", endpointCount(), serviceName)
-}
-
-func endpointCount() int {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	services, err := gsvc.GetRegistry().Search(ctx, gsvc.SearchInput{Name: serviceName})
-	if err != nil {
-		smoke.Fail("search %q: %v", serviceName, err)
-	}
-	count := 0
-	for _, service := range services {
-		count += len(service.GetEndpoints())
-	}
-	return count
-}
-
-// init sets the working directory to this source file's directory so
-// conf/app.properties is found when the binary is started elsewhere.
-func init() {
-	_, filename, _, ok := runtime.Caller(0)
-	if !ok {
-		return
-	}
-	if err := os.Chdir(filepath.Dir(filename)); err != nil {
-		panic(err)
-	}
 }

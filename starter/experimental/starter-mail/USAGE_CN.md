@@ -1,7 +1,7 @@
 # starter-mail 使用说明 — 参考手册
 
 深度使用文档。概览见 [README.md](README.md)。所有行为声明均对照源码
-（`starter.go`、`config.go`、`client.go`）与可运行的 [example/](example/) /
+（`starter.go`、`config.go`、`client.go`）与可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) /
 [example-otel/](example-otel/) 核实。**SMTP 与消息语义（header、MIME、附件、认证机制）
 见 [go-mail 官方文档](https://github.com/wneessen/go-mail) 与
 [RFC 5321](https://www.rfc-editor.org/rfc/rfc5321)** —— 本文只写 go-spring 的增量：
@@ -81,7 +81,7 @@ func init() {
 // multipart/alternative 邮件并带附件。
 func (s *Service) SendReport(ctx context.Context) error {
     return s.Notify.Send(ctx, &StarterMail.Message{
-        To:      []string{"alice@example.com"},
+        To:      []string{"alice@examples/basic/wiring_test.go.com"},
         Subject: "daily report",
         Text:    "plain fallback",
         HTML:    "<h1>report</h1>",
@@ -97,12 +97,12 @@ func (s *Service) SendReport(ctx context.Context) error {
 ```properties
 # --- mailer "notify"（每个 spring.mail.<name> 子树一个实例）-------------------
 # 前缀即实现名；每个条目都是一个实例。
-spring.mail.notify.host=smtp.example.com
+spring.mail.notify.host=smtp.examples/basic/wiring_test.go.com
 spring.mail.notify.port=587
 spring.mail.notify.username=apikey
 spring.mail.notify.password=${SMTP_PASSWORD}
 spring.mail.notify.auth-type=auto
-spring.mail.notify.from=noreply@example.com
+spring.mail.notify.from=noreply@examples/basic/wiring_test.go.com
 spring.mail.notify.timeout=10s
 spring.mail.notify.tls.mode=starttls
 # spring.mail.notify.tls.insecure-skip-verify=false   # 仅测试
@@ -116,11 +116,11 @@ spring.observability.trace.insecure=true
 spring.observability.trace.sampler-ratio=1.0
 ```
 
-本地验证时把 mailer 段换成 [example/conf/app.properties](example/conf/app.properties) 的
-MailHog 行（`host=127.0.0.1 port=1025 tls.mode=none from=noreply@example.com`），并启动
-`docker compose -f example/docker-compose.yml up -d`（SMTP :1025，Web UI :8025）。
+本地验证时把 mailer 段换成 [examples/basic/wiring_test.go/conf/app.properties](examples/basic/wiring_test.go/conf/app.properties) 的
+MailHog 行（`host=127.0.0.1 port=1025 tls.mode=none from=noreply@examples/basic/wiring_test.go.com`），并启动
+`docker compose -f examples/basic/wiring_test.go/docker-compose.yml up -d`（SMTP :1025，Web UI :8025）。
 
-**验证**（与 example 自身的断言同构）：
+**验证**（与 examples/basic/wiring_test.go 自身的断言同构）：
 
 ```bash
 go run .                                          # 启动；观察 "mailer created host=..." 日志
@@ -226,15 +226,15 @@ span、指标与访问日志**全都活在** `Send` 路由经过的那个执行�
 
 ## 4. 验证与故障演练
 
-### 4.1 投递演练（MailHog，与 example/check.sh 同路径）
+### 4.1 投递演练（MailHog，与 examples/basic/wiring_test.go/check.sh 同路径）
 
 ```bash
-cd example && docker compose up -d && go run .      # 打印 "mail sent and delivered OK"
+cd examples/basic/wiring_test.go && docker compose up -d && go run .      # 打印 "mail sent and delivered OK"
 curl -s :8025/api/v2/messages | jq '.total'                          # 1
 curl -s :8025/api/v2/messages | jq '.messages[0].To'                 # alice, bob, carol
 ```
 
-example 在发送 To×2 + Cc×1、带一个附件的一封邮件后断言 `total >= 1`
+examples/basic/wiring_test.go 在发送 To×2 + Cc×1、带一个附件的一封邮件后断言 `total >= 1`
 （main.go runTest）。
 
 ### 4.2 ping 演练
@@ -254,7 +254,7 @@ starter.go:171-180）的存在让运维在需要时把坏配置拦在首次发�
 ### 4.4 Trace 演练（example-otel）
 
 ```bash
-cd example-otel && docker compose up -d && go run .   # example 自带断言 Jaeger 中有 trace
+cd example-otel && docker compose up -d && go run .   # examples/basic/wiring_test.go 自带断言 Jaeger 中有 trace
 curl -s 'http://127.0.0.1:16686/api/traces?service=mail-otel-example&limit=1' | grep '"data":\['
 ```
 

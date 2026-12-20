@@ -172,7 +172,7 @@ in the config diff.
 Read the live values with `clientfault.Manager.Config()` / `serverfault.Manager.Config()`.
 
 See the [Design](#design) section below for the injection-point rationale and boundaries, and
-`starter-redigo/example-load` for a runnable load test that toggles fault.
+`starter-redigo/examples/load/main.go` for a runnable load test that toggles fault.
 
 ---
 
@@ -183,7 +183,7 @@ See the [Design](#design) section below for the injection-point rationale and bo
 downstream failures, fault *manufactures* them on demand so the protection
 stack can be proven under load. It ships two seams — `WrapClientExecutor` for outbound
 calls, `Server.Fire` for inbound requests — plus the load-test binary
-`starter-redigo/example-load` that drives the outbound one end to end.
+`starter-redigo/examples/load/main.go` that drives the outbound one end to end.
 
 ## 1. Responsibilities & Boundaries
 

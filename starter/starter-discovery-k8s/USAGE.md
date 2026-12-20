@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified against the
 starter source (`starter.go`, `config.go`, `dns.go`, `endpointslice.go`) and the runnable
-[example/](example/) (unit tests + boot smoke in `check.sh`; full end-to-end needs a live cluster).
+[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (unit tests + boot smoke in `check.sh`; full end-to-end needs a live cluster).
 **Kubernetes' own semantics (Services, EndpointSlices, DNS, readiness) are
 [Kubernetes documentation](https://kubernetes.io/docs/concepts/services-networking/)** — everything below is
 go-spring's increment.
@@ -89,14 +89,14 @@ spring.redis.demo.discovery=main
 spring.redis.demo.conn-max-lifetime=30s           # short-lived conns follow endpoint churn
 ```
 
-(The example/ app demonstrates the direct form — the injected `main` backend bean then `Resolve("demo")` —
-which is what every client starter does under the hood; see `example/main.go:77-92`.)
+(The examples/basic/wiring_test.go/ app demonstrates the direct form — the injected `main` backend bean then `Resolve("demo")` —
+which is what every client starter does under the hood; see `examples/basic/wiring_test.go/main.go:77-92`.)
 
-**Provider manifests** (verbatim from `example/deploy/demo-service.yaml`): a 2-replica Deployment with a
+**Provider manifests** (verbatim from `examples/basic/wiring_test.go/deploy/demo-service.yaml`): a 2-replica Deployment with a
 readiness probe and a `clusterIP: None` Service with a named port `grpc`. Headless is required for dns
 mode — a normal Service resolves to the ClusterIP, not per-Pod records.
 
-**Verify** (inside a cluster, mirroring `example/README.md` + `check.sh`):
+**Verify** (inside a cluster, mirroring `examples/basic/wiring_test.go/README.md` + `check.sh`):
 
 ```bash
 kubectl apply -f deploy/demo-service.yaml
@@ -107,8 +107,8 @@ kubectl logs deploy/discovery-k8s-example -f
 ```
 
 Out-of-cluster development: set `kubeconfig=/home/me/.kube/config` and `mode=endpointslice`;
-dns mode needs cluster DNS, so outside a cluster resolve fails with a lookup error (the example
-treats this as a warning and exits cleanly — `example/main.go:83-90`).
+dns mode needs cluster DNS, so outside a cluster resolve fails with a lookup error (the examples/basic/wiring_test.go
+treats this as a warning and exits cleanly — `examples/basic/wiring_test.go/main.go:83-90`).
 
 ---
 

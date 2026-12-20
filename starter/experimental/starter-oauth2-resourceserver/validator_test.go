@@ -118,7 +118,7 @@ func TestValidMethods(t *testing.T) {
 func TestValidate_HMAC(t *testing.T) {
 	v, err := newValidator(Config{
 		Secret:     "s3cret",
-		Issuer:     "https://auth.example.com",
+		Issuer:     "https://auth.examples/basic/wiring_test.go.com",
 		Audiences:  []string{"api"},
 		ScopeClaim: "scope",
 		RolesClaim: "roles",
@@ -127,7 +127,7 @@ func TestValidate_HMAC(t *testing.T) {
 
 	now := time.Now()
 	token := mintHS(t, "s3cret", jwt.MapClaims{
-		"sub": "alice", "iss": "https://auth.example.com", "aud": "api",
+		"sub": "alice", "iss": "https://auth.examples/basic/wiring_test.go.com", "aud": "api",
 		"exp": now.Add(time.Hour).Unix(), "scope": "orders:read orders:write", "roles": []string{"admin"},
 	})
 	auth, err := v.Validate(ctx, token)
@@ -145,13 +145,13 @@ func TestValidate_HMAC(t *testing.T) {
 		{"wrong-secret", func(c jwt.MapClaims) {}}, // re-signed with another secret below
 		{"expired", func(c jwt.MapClaims) { c["exp"] = now.Add(-time.Hour).Unix() }},
 		{"not-yet-valid", func(c jwt.MapClaims) { c["nbf"] = now.Add(time.Hour).Unix() }},
-		{"issuer-mismatch", func(c jwt.MapClaims) { c["iss"] = "https://evil.example.com" }},
+		{"issuer-mismatch", func(c jwt.MapClaims) { c["iss"] = "https://evil.examples/basic/wiring_test.go.com" }},
 		{"audience-mismatch", func(c jwt.MapClaims) { c["aud"] = "other-api" }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			c := jwt.MapClaims{
-				"sub": "alice", "iss": "https://auth.example.com", "aud": "api",
+				"sub": "alice", "iss": "https://auth.examples/basic/wiring_test.go.com", "aud": "api",
 				"exp": now.Add(time.Hour).Unix(),
 			}
 			tc.mutate(c)
@@ -332,7 +332,7 @@ func TestRemoteKeys(t *testing.T) {
 			assert.That(t, idp.fetches.Load()).Equal(int32(1))
 
 			foreign := live()
-			foreign["iss"] = "https://evil.example.com"
+			foreign["iss"] = "https://evil.examples/basic/wiring_test.go.com"
 			_, err = v.Validate(ctx, idp.token("key-1", foreign))
 			if name == "issuer-uri" {
 				assert.Error(t, err).NotNil()

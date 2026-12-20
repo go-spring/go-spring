@@ -25,9 +25,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -39,7 +36,7 @@ import (
 	"github.com/cloudwego/hertz/pkg/protocol/consts"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
+	"go-spring.org/cloud/smoke"
 	StarterHertz "go-spring.org/starter-hertz"
 )
 
@@ -161,31 +158,10 @@ func runTest() {
 	smoke.Get(appBase + "/ticks?count=11").AssertStatus(http.StatusBadRequest).
 		AssertBody(`{"error":"count must be 1..10"}`)
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
 }
 
 func assertEqual(got, want, what string) {
 	if got != want {
 		smoke.Fail("%s: got %q want %q", what, got, want)
 	}
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

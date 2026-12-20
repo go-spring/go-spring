@@ -1,9 +1,9 @@
 # starter-mongodb Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
-against the starter source (`starter.go`, `config.go`, `client.go`, `run.go`, `driver.go`) and the runnable examples ([example/](example/),
+against the starter source (`starter.go`, `config.go`, `client.go`, `run.go`, `driver.go`) and the runnable examples ([examples/load/wiring_test.go/](examples/load/wiring_test.go/),
 [example-otel/](example-otel/), [example-cloudnative/](example-cloudnative/),
-[example-load/](example-load/) — file:line spot-checks in brackets below). **MongoDB semantics
+[examples/load/source.go/](examples/load/source.go/) — file:line spot-checks in brackets below). **MongoDB semantics
 and the mongo-driver v2 API are [the driver's own
 documentation](https://www.mongodb.com/docs/languages/go/go-driver/current/)** — everything
 below is go-spring's increment.
@@ -60,7 +60,7 @@ func main() { gs.Run() }
 ```
 
 **discovery.go** — a company adapter registers its naming service once; here a static backend
-keeps the demo self-contained (copied from [example/discovery.go](example/discovery.go)):
+keeps the demo self-contained (copied from [examples/load/wiring_test.go/discovery.go](examples/load/wiring_test.go/discovery.go)):
 
 ```go
 package main
@@ -309,7 +309,7 @@ discriminator). There are no observability keys — observation is unconditional
 
 Policy keys live in the governance rule documents, one file per control-plane root, read by a
 file source and hot-reloaded (see [example-cloudnative/source.go] and
-[example-load/source.go] for the wiring). **A root must be imported by the app** — nothing
+[examples/load/source.go/source.go] for the wiring). **A root must be imported by the app** — nothing
 aggregates them; Go's import graph is the component scan:
 
 ```go
@@ -408,7 +408,7 @@ The rejections come straight back from `InsertOne` as `chain.ErrRateLimited`, wi
 sent — pool state irrelevant. Flip the rule file while the app runs — the policy hot-reloads
 without a restart.
 
-### 4.4 Breaker + timeout drill (example-load)
+### 4.4 Breaker + timeout drill (examples/load/source.go)
 
 `conf/timeoutretry.properties` (500ms budget, one retry) and `conf/breaker.properties`
 (20% error threshold, 5s open) apply to every `update`/`find` of the load loop; edit either

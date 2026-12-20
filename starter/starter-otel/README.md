@@ -54,7 +54,7 @@ import (
 
 ### 2. Configure Observability
 
-Add observability configuration in your project's configuration file, for example
+Add observability configuration in your project's configuration file, for examples/basic/wiring_test.go
 exporting both traces and metrics to an OTel Collector over OTLP/gRPC:
 
 ```properties
@@ -207,7 +207,7 @@ log.Info(ctx, tag, "handling request")
 ```
 
 The hook is a no-op when the context carries no valid span, so uninstrumented
-code paths pay nothing. The [example](example) installs this hook itself.
+code paths pay nothing. The [examples/basic/wiring_test.go](examples/basic/wiring_test.go) installs this hook itself.
 
 ## Connecting Multiple Backends
 
@@ -228,16 +228,16 @@ Jaeger on `:4317`) you may point `endpoint` at it directly; for Prometheus use
 
 ## Example
 
-See [example](example) for a runnable, self-asserting smoke test: importing
+See [examples/basic/wiring_test.go](examples/basic/wiring_test.go) for a runnable, self-asserting smoke test: importing
 `starter-otel` + `starter-actuator` and configuring `${spring.observability}`
 once is enough to (1) correlate a request's logs to its trace via `trace_id`
-(the example installs the `log.FieldsFromContext` hook itself) and (2) serve
+(the examples/basic/wiring_test.go installs the `log.FieldsFromContext` hook itself) and (2) serve
 otel's Prometheus `/metrics` on the actuator management port — with no
 external services (tracing uses the stdout exporter, metrics scrape
 in-process).
 
 See the `otel` profile of
-[starter-gorm-mysql/example](../starter-gorm-mysql/example) for an end-to-end
+[starter-gorm-mysql/examples/basic/wiring_test.go](../starter-gorm-mysql/examples/basic/wiring_test.go) for an end-to-end
 run that adds an instrumented component: with `starter-otel` and
 `starter-gorm-mysql` imported and nothing else, GORM query spans reach Jaeger
 tagged `db.system=mysql`, and `/metrics` serves `db_client_operation_duration`

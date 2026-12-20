@@ -11,7 +11,7 @@ the `Server` bean builds with `NewInstance`. The starter binds only the address.
 `instance.HTTP.EnableHTTPS(cert, key, tlsConfig)`; ghttp moves the configured
 address to its HTTPS listener and drops the plaintext one at Start.
 
-**2. Certificates are generated at startup.** `certs.go` writes a CA, a server
+**2. Certificates are generated at startup.** `smoke/certs` writes a CA, a server
 pair and an unrelated rogue CA. Nothing is committed and nothing expires.
 
 **3. The self-test covers all three outcomes.** A client trusting the example CA

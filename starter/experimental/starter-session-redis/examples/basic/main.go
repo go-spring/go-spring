@@ -1,0 +1,207 @@
+/*
+ * Copyright 2025 The Go-Spring Authors.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"time"
+
+	"go-spring.org/cloud/experimental/session"
+	gredis "go-spring.org/cloud/redis"
+	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/smoke"
+	StarterHTTPServer "go-spring.org/starter-http-server"
+	_ "go-spring.org/starter-redigo"
+	_ "go-spring.org/starter-session-redis"
+	// Blank-import both starters: starter-redigo publishes the *redis.Client
+	// under spring.redis.<name>, and starter-session-redis contributes a
+	// session.SessionStore per spring.session.<name>.backend=redis entry that reuses that
+	// client by name.
+)
+
+// idleTimeout is deliberately short so the smoke test can prove expiry without a
+// long wait. Every request that carries a session slides this deadline forward.
+const idleTimeout = 2 * time.Second
+
+// runPrefix gives every run its own Redis key space, so a shared server never
+// leaks state between runs. The web and alt stores get disjoint prefixes over
+// the same client to prove that key-prefix isolation is real.
+var runPrefix = fmt.Sprintf("starter-session-redis:example:%d:", time.Now().UnixNano())
+
+// Captured when the beans are constructed so runTest can assert against the
+// same store and client the HTTP handlers use.
+var (
+	webStore    session.SessionStore
+	altStore    session.SessionStore
+	redisClient *gredis.Client
+)
+
+func main() {
+	// Command-line properties outrank the bundled app.properties, so override
+	// both prefixes with this run's timestamps. -D is go-spring's highest
+	// priority config layer.
+	os.Args = append(os.Args,
+		"-D", "spring.session.web.key-prefix="+runPrefix+"web:",
+		"-D", "spring.session.alt.key-prefix="+runPrefix+"alt:",
+	)
+	// mgrA and mgrB share ONE Redis-backed store. They model two replicas: no
+	// in-process state is shared between them, only Redis. What A writes, B reads.
+	gs.Provide(newDriver,
+		gs.IndexArg(0, gs.TagArg("web")), gs.IndexArg(1, gs.TagArg("alt")), gs.IndexArg(2, gs.TagArg("cache")),
+	).Name("api").As[StarterHTTPServer.Driver]()
+
+	smoke.Main(func() {
+		time.Sleep(500 * time.Millisecond)
+		runTest()
+	}, "Follow the README commands in another terminal.")
+}
+
+const base = "http://127.0.0.1:9090"
+
+func runTest() {
+	ctx := context.Background()
+	if webStore == nil || altStore == nil || redisClient == nil {
+		smoke.Fail("session store/client beans were not wired")
+	}
+
+	// Feature 1: cross-replica sharing. A writes user=alice and hands back a
+	// cookie; B, sharing only Redis, reads it back.
+	cookie := doExpect("/a/set?user=alice", "", "ok")
+	if cookie == "" {
+		smoke.Fail("no session cookie issued by /a/set")
+	}
+	fmt.Println("A wrote session, cookie=", cookie)
+
+	if body := getWith("/b/get", cookie); body != "alice" {
+		smoke.Fail("cross-replica read: expected \"alice\", got %q", body)
+	}
+	fmt.Println("B read \"alice\" from the shared store: OK")
+
+	// Feature 2: the stored key is <key-prefix><id> and its TTL is the idle
+	// timeout. A second store with a different prefix over the same id sees
+	// nothing, so applications can share one Redis without collisions.
+	webKey := runPrefix + "web:" + cookie
+	if n, err := redisClient.Exists(ctx, webKey).Result(); err != nil || n != 1 {
+		smoke.Fail("expected prefixed key %q in redis, exists=%d err=%v", webKey, n, err)
+	}
+	if n, err := redisClient.Exists(ctx, cookie).Result(); err != nil || n != 0 {
+		smoke.Fail("unprefixed key %q should not exist, exists=%d err=%v", cookie, n, err)
+	}
+	ttlMillis, err := redisClient.PTTL(ctx, webKey).Result()
+	if err != nil || ttlMillis <= 0 || ttlMillis > (idleTimeout+time.Second).Milliseconds() {
+		smoke.Fail("session TTL = %dms err=%v; want (0, %v]", ttlMillis, err, idleTimeout+time.Second)
+	}
+	if s, found, err := altStore.Load(ctx, cookie); err != nil || found || s != nil {
+		smoke.Fail("a store with another key prefix must not see the session: s=%v found=%v err=%v", s, found, err)
+	}
+	if _, found, err := webStore.Load(ctx, cookie); err != nil || !found {
+		smoke.Fail("primary store should load the session: found=%v err=%v", found, err)
+	}
+	fmt.Println("Key layout, Redis TTL and key-prefix isolation: OK")
+
+	// Feature 3: session-fixation defense. Login rotates the id; the new cookie
+	// differs, the attributes survive, and the OLD id is gone from the store.
+	newCookie := doExpect("/a/login", cookie, "ok")
+	if newCookie == "" || newCookie == cookie {
+		smoke.Fail("login did not rotate the session id (old=%q new=%q)", cookie, newCookie)
+	}
+	if body := getWith("/b/get", newCookie); body != "alice" {
+		smoke.Fail("after renew: expected \"alice\", got %q", body)
+	}
+	if body := getWith("/b/get", cookie); body != "" {
+		smoke.Fail("old session id should be dead after renew, got %q", body)
+	}
+	if n, err := redisClient.Exists(ctx, webKey).Result(); err != nil || n != 0 {
+		smoke.Fail("old prefixed key should be deleted, exists=%d err=%v", n, err)
+	}
+	fmt.Println("Session id rotated on login, old id destroyed: OK")
+
+	// Feature 4: idle expiry. Let the session sit idle past the timeout, then a
+	// read finds nothing.
+	time.Sleep(idleTimeout + time.Second)
+	if body := getWith("/b/get", newCookie); body != "" {
+		smoke.Fail("session should have expired after idle timeout, got %q", body)
+	}
+	fmt.Println("Session expired after idle timeout: OK")
+
+	// Feature 5: store miss and idempotent delete. Loading an unknown id reports
+	// found=false with no error; deleting an absent key is not an error either.
+	missing := fmt.Sprintf("missing-%d", time.Now().UnixNano())
+	if s, found, err := webStore.Load(ctx, missing); err != nil || found || s != nil {
+		smoke.Fail("load unknown id: s=%v found=%v err=%v", s, found, err)
+	}
+	for _, id := range []string{missing, newCookie} {
+		if err := webStore.Delete(ctx, id); err != nil {
+			smoke.Fail("delete %q: %v", id, err)
+		}
+	}
+	if n, err := redisClient.Exists(ctx, runPrefix+"web:"+newCookie).Result(); err != nil || n != 0 {
+		smoke.Fail("expired session key should be gone, exists=%d err=%v", n, err)
+	}
+	fmt.Println("Store miss and idempotent delete: OK")
+
+	// Leave the shared Redis clean even if an assertion failed mid-way.
+	if keys, err := redisClient.Keys(ctx, runPrefix+"*").Result(); err == nil && len(keys) > 0 {
+		_, _ = redisClient.Del(ctx, keys...).Result()
+	}
+
+	fmt.Println("starter-session-redis smoke test passed")
+}
+
+// doExpect sends GET path (optionally carrying cookie), asserts the body equals
+// want, and returns the session cookie value from the response (or "" if none).
+func doExpect(path, cookie, want string) string {
+	body, setCookie := get(path, cookie)
+	if body != want {
+		smoke.Fail("%s: expected body %q, got %q", path, want, body)
+	}
+	return setCookie
+}
+
+// getWith sends GET path carrying cookie and returns the body.
+func getWith(path, cookie string) string {
+	body, _ := get(path, cookie)
+	return body
+}
+
+// get performs one GET, returning the response body and the SESSION cookie value
+// set by the response (empty when none or when it was cleared).
+func get(path, cookie string) (body, sessionCookie string) {
+	req, err := http.NewRequest(http.MethodGet, base+path, nil)
+	if err != nil {
+		smoke.Fail("build request %s: %v", path, err)
+	}
+	if cookie != "" {
+		req.AddCookie(&http.Cookie{Name: "SESSION", Value: cookie})
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		smoke.Fail("GET %s: %v", path, err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, _ := io.ReadAll(resp.Body)
+	for _, c := range resp.Cookies() {
+		if c.Name == "SESSION" && c.MaxAge >= 0 {
+			sessionCookie = c.Value
+		}
+	}
+	return string(b), sessionCookie
+}

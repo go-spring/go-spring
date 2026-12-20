@@ -1,8 +1,8 @@
 # starter-lua-filter 使用说明 — 参考手册
 
 详细使用参考。概览见 [README_CN.md](README_CN.md)。所有行为声明均对照源码
-（`starter.go`、`filter.go`、`config.go`）与自断言的 [example/](example/)
-（`example/check.sh`，零外部依赖）核对。Lua 语言语义与 gopher-lua 运行时见
+（`starter.go`、`filter.go`、`config.go`）与自断言的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)
+（`examples/basic/wiring_test.go/check.sh`，零外部依赖）核对。Lua 语言语义与 gopher-lua 运行时见
 [gopher-lua 文档](https://github.com/yuin/gopher-lua)——本文只讲 go-spring 接线、host API
 与沙箱。
 
@@ -15,7 +15,7 @@
 ## 1. 完整工程示例
 
 一个 `/hello`、`/admin` 路由位于 Lua guard 之后的服务：每个响应打标、`/admin` 需要
-token、规则支持运行时热更新。文件树（即 `example/` 运行的形态）：
+token、规则支持运行时热更新。文件树（即 `examples/basic/wiring_test.go/` 运行的形态）：
 
 ```
 demo/
@@ -66,7 +66,7 @@ func main() {
 }
 ```
 
-**scripts/guard.lua**（原样取自示例，`example/scripts/guard.lua`）：
+**scripts/guard.lua**（原样取自示例，`examples/basic/wiring_test.go/scripts/guard.lua`）：
 
 ```lua
 -- observe：把每个请求经 go-spring 日志管道记下来。
@@ -233,7 +233,7 @@ logger.lua_filter.tag=_app_lua_filter
 if err := guard.Reload(); err != nil { /* 坏编辑：旧脚本仍在运行 */ }
 ```
 
-演练（正是 `example/main.go:118-131` 断言的内容）：
+演练（正是 `examples/basic/wiring_test.go/main.go:118-131` 断言的内容）：
 
 1. 编辑 `guard.lua`，让 `/hello` 也 `deny(403, "hello disabled")`。
 2. 调 `Reload()` —— 成功：后续请求在 `/hello` 得到 403，无需重启。

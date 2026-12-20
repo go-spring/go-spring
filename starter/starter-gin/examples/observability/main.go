@@ -29,18 +29,15 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
-	"path/filepath"
 	"regexp"
-	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/metrics"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	_ "go-spring.org/starter-actuator"
 	StarterGin "go-spring.org/starter-gin"
 	_ "go-spring.org/starter-otel"
@@ -125,34 +122,14 @@ func runTest() {
 	for range requests {
 		smoke.Get(appBase + greetRoute).AssertStatus(http.StatusOK)
 	}
-	metrics := smoke.Get(opsBase + "/metrics").AssertStatus(http.StatusOK).Body
-	n := routeCount(metrics, greetRoute)
+	metricsBody := smoke.Get(opsBase + "/metrics").AssertStatus(http.StatusOK).Body
+	n := int(metrics.Sum(metricsBody, "http_server_request_duration_seconds_count", map[string]string{"http_route": greetRoute}))
 	if n < requests+1 {
 		smoke.Fail("http_server_request_duration_seconds_count for route %s: got %d, want at least %d\n%s",
-			greetRoute, n, requests+1, excerpt(metrics))
+			greetRoute, n, requests+1, excerpt(metricsBody))
 	}
 	fmt.Printf("metrics: http_server_request_duration_seconds_count{http_route=%q} = %d\n", greetRoute, n)
 
-	// The marker check.sh greps: a green exit alone would also cover a process
-	// that shut down before the assertions ran.
-	fmt.Println("SMOKE OK")
-}
-
-// routeCount returns the value of the server request duration count series
-// labelled with route, summed over its other labels.
-func routeCount(metrics string, route string) int {
-	total := 0
-	for line := range strings.SplitSeq(metrics, "\n") {
-		if !strings.HasPrefix(line, "http_server_request_duration_seconds_count{") || !strings.Contains(line, `http_route="`+route+`"`) {
-			continue
-		}
-		v, err := strconv.ParseFloat(strings.TrimSpace(line[strings.LastIndexByte(line, ' ')+1:]), 64)
-		if err != nil {
-			continue
-		}
-		total += int(v)
-	}
-	return total
 }
 
 func excerpt(b string) string {
@@ -163,22 +140,4 @@ func excerpt(b string) string {
 		}
 	}
 	return strings.Join(out, "\n")
-}
-
-// init sets the working directory of the application to the directory where
-// this source file resides, so relative config loading works from any cwd.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
-	workDir, err := os.Getwd()
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(workDir)
 }

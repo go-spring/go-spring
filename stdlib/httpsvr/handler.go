@@ -130,23 +130,26 @@ func decodeBody(r *http.Request, i RequestObject) error {
 
 // ReadRequest parses the request body based on Content-Type and
 // decodes it into the given RequestObject.
+// ReadRequest decodes the body, binds and validates. Every error it returns
+// is a *RequestError, so an ErrorHandler can tell the caller's mistake from
+// its own.
 func ReadRequest(r *http.Request, i RequestObject) error {
 
 	// Only parse body for methods that typically include a body
 	if shouldParseBody(r.Method) {
 		if err := decodeBody(r, i); err != nil {
-			return err
+			return &RequestError{Err: err}
 		}
 	}
 
 	// Bind fields
 	if err := i.Bind(r); err != nil {
-		return errutil.Explain(err, "bind fields error")
+		return &RequestError{Err: errutil.Explain(err, "bind fields error")}
 	}
 
 	// Validate fields
 	if err := i.Validate(); err != nil {
-		return errutil.Explain(err, "validate error")
+		return &RequestError{Err: errutil.Explain(err, "validate error")}
 	}
 	return nil
 }

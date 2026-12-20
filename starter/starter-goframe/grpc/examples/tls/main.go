@@ -27,19 +27,23 @@ import (
 	"crypto/x509"
 	"fmt"
 	"os"
-	"path/filepath"
-	"runtime"
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
+	"go-spring.org/cloud/smoke/certs"
 	"go-spring.org/spring/gs"
-	"go-spring.org/spring/smoke"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
+	"go-spring.org/starter-goframe/grpc/helloworld"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/protobuf/types/known/wrapperspb"
 )
+
+// tlsFiles are the generated certificates, written by certs.Write before the
+// application starts; conf/app.properties names the same paths.
+var tlsFiles certs.Files
 
 func init() {
 	// One bean, one instance: the bean carries the entry's name (spring.goframe-grpc.api).
@@ -77,7 +81,7 @@ func (apiServer) Build(ctx context.Context, name string, config StarterGoFrameGR
 	if err != nil {
 		return nil, err
 	}
-	s.GRPC.RegisterService(&greeterServiceDesc, &greetingService{})
+	helloworld.Register(s.GRPC, &greetingService{})
 	return s, nil
 }
 
@@ -92,42 +96,12 @@ func (s *greetingService) Greet(_ context.Context, req *wrapperspb.StringValue) 
 // The shape generated gRPC code uses: a grpc.ServiceDesc plus a method handler
 // that decodes the request and calls the service.
 const (
-	greeterServiceName = "example.v1.Greeter"
-	greeterMethod      = "/" + greeterServiceName + "/Greet"
-	addr               = "127.0.0.1:18444"
+	addr = "127.0.0.1:18444"
 )
 
-type greeterServer interface {
-	Greet(ctx context.Context, req *wrapperspb.StringValue) (*wrapperspb.StringValue, error)
-}
-
-var greeterServiceDesc = grpc.ServiceDesc{
-	ServiceName: greeterServiceName,
-	HandlerType: (*greeterServer)(nil),
-	Methods: []grpc.MethodDesc{
-		{MethodName: "Greet", Handler: greetHandler},
-	},
-	Streams:  []grpc.StreamDesc{},
-	Metadata: "example.proto",
-}
-
-func greetHandler(srv any, ctx context.Context, dec func(any) error, interceptor grpc.UnaryServerInterceptor) (any, error) {
-	req := new(wrapperspb.StringValue)
-	if err := dec(req); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(greeterServer).Greet(ctx, req)
-	}
-	info := &grpc.UnaryServerInfo{Server: srv, FullMethod: greeterMethod}
-	handler := func(ctx context.Context, req any) (any, error) {
-		return srv.(greeterServer).Greet(ctx, req.(*wrapperspb.StringValue))
-	}
-	return interceptor(ctx, req, info, handler)
-}
-
 func main() {
-	if err := writeCerts(); err != nil {
+	var err error
+	if tlsFiles, err = certs.Write("certs", certs.Options{RogueCA: true}); err != nil {
 		smoke.Fail("write certificates: %v", err)
 	}
 	fmt.Println("certificates written to certs/")
@@ -139,7 +113,6 @@ func main() {
 
 	smoke.AssertPortClosed(addr)
 	fmt.Println("TLS listener is closed after shutdown")
-	fmt.Println("SMOKE OK")
 }
 
 // runTest asserts both sides of the TLS switch: a client trusting the example
@@ -193,36 +166,17 @@ func runTest() {
 // waitGreet retries until the call succeeds, because the listener is bound
 // asynchronously by the starter's Run.
 func waitGreet(conn *grpc.ClientConn, name string) *wrapperspb.StringValue {
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		resp, err := callGreet(conn, name, time.Second)
-		if err == nil {
-			return resp
-		}
-		if time.Now().After(deadline) {
-			smoke.Fail("Greet(%q) never answered: %v", name, err)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
+	var resp *wrapperspb.StringValue
+	smoke.Retry(func() error {
+		var err error
+		resp, err = callGreet(conn, name, time.Second)
+		return err
+	}, 5*time.Second, "Greet("+name+")")
+	return resp
 }
 
 func callGreet(conn *grpc.ClientConn, name string, timeout time.Duration) (*wrapperspb.StringValue, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	resp := new(wrapperspb.StringValue)
-	err := conn.Invoke(ctx, greeterMethod, wrapperspb.String(name), resp)
-	return resp, err
-}
-
-// init sets the working directory to the directory where this source file
-// resides, so the certificate paths resolve however the binary is launched.
-func init() {
-	var execDir string
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		execDir = filepath.Dir(filename)
-	}
-	if err := os.Chdir(execDir); err != nil {
-		panic(err)
-	}
+	return helloworld.Greet(ctx, conn, name, nil)
 }
