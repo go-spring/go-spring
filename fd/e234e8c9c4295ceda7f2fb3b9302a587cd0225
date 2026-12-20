@@ -1,0 +1,89 @@
+cloud/smoke/metrics/metrics.go
+  s_1059f6f0b85cd1::t_f761cc1208dbd4 1-92
+cloud/smoke/metrics/metrics_test.go
+  s_1059f6f0b85cd1::t_2fd64b6a953c66 1-52
+cloud/smoke/telemetry/telemetry.go
+  s_1059f6f0b85cd1::t_5892272d9b7a7d 21-27,41-43,146-192
+cloud/smoke/telemetry/telemetry_test.go
+  s_1059f6f0b85cd1::t_6547db970d2191 17,24-28,86-113
+starter/experimental/starter-gateway/example/main.go
+  s_1059f6f0b85cd1::t_bf2eb647ef0b91 30,92
+starter/experimental/starter-mail/example/observability.go
+  s_1059f6f0b85cd1::t_be5fc595791b2e 25,50
+starter/experimental/starter-oauth2-client/example/observability.go
+  s_1059f6f0b85cd1::t_7c2812f8c3caab 25,50
+starter/experimental/starter-transaction-at-gorm/example/observability.go
+  s_1059f6f0b85cd1::t_c2a0faf392d4a5 25,50
+starter/experimental/starter-transaction-tcc/example/observability.go
+  s_1059f6f0b85cd1::t_f94291123e6438 25,50
+starter/starter-bigcache/example/observability.go
+  s_1059f6f0b85cd1::t_97276e6135f716 25,50
+starter/starter-echo/examples/observability/main.go
+  s_1059f6f0b85cd1::t_77fe86d88066c3 38-39,164-165,167-168,170
+starter/starter-elasticsearch/example/main.go
+  s_1059f6f0b85cd1::t_1106f987139dfe 36-37,212
+starter/starter-gin/examples/observability/main.go
+  s_1059f6f0b85cd1::t_e56dfce189e51c 39-40,125-126,129
+starter/starter-kitex/examples/observability/main.go
+  s_1059f6f0b85cd1::t_c3cb885f718a4d 48-49,180-181,184
+starter/starter-goframe/http/examples/observability/main.go
+  s_1059f6f0b85cd1::t_8439998161b865 50-51,208-210
+starter/starter-gorm-clickhouse/example/main.go
+  s_1059f6f0b85cd1::t_0de4b4875c3b80 31-32,153
+starter/starter-gorm-mysql/example/main.go
+  s_1059f6f0b85cd1::t_1d37cd20c09cb8 36-37,257
+starter/starter-gorm-postgres/example/main.go
+  s_1059f6f0b85cd1::t_5e1f1eaf366677 30-31,150
+starter/starter-gorm-sqlserver/example/main.go
+  s_1059f6f0b85cd1::t_602394770e171b 30-31,150
+starter/starter-hertz/examples/observability/main.go
+  s_1059f6f0b85cd1::t_995527d829dc93 41-42,181-182,185
+starter/starter-http-client/example/observability.go
+  s_1059f6f0b85cd1::t_12c17603bffc61 25,50
+starter/starter-kafka/example/main.go
+  s_1059f6f0b85cd1::t_2974fce9f88ed1 32-33,127
+starter/starter-kratos/grpc/examples/observability/main.go
+  s_1059f6f0b85cd1::t_cc48f5cabfed59 34-35,189-193,202
+starter/starter-kratos/http/examples/observability/main.go
+  s_1059f6f0b85cd1::t_7b96325a643a2a 36-37,145-148,156
+starter/starter-lock-consul/example/observability.go
+  s_1059f6f0b85cd1::t_c60947552029da 25,50
+starter/starter-lock-etcd/example/observability.go
+  s_1059f6f0b85cd1::t_1c1421947d7bd4 25,50
+starter/starter-lock-redis/example/observability.go
+  s_1059f6f0b85cd1::t_5782b49ad527fc 25,50
+starter/starter-mongodb/example/main.go
+  s_1059f6f0b85cd1::t_b273bb0789537a 31-32,150
+starter/starter-mqtt/example/main.go
+  s_1059f6f0b85cd1::t_84027dc28f1766 27-28,117
+starter/starter-nats/example/main.go
+  s_1059f6f0b85cd1::t_1954db6d066279 28-29,146
+starter/starter-neo4j/example/main.go
+  s_1059f6f0b85cd1::t_1f17260a8ba74a 32-33,168
+starter/starter-pulsar/example/main.go
+  s_1059f6f0b85cd1::t_bc100af3c13cc3 27-28,108
+starter/starter-rabbitmq/example/main.go
+  s_1059f6f0b85cd1::t_aff05ef3e1f4e0 28-29,194
+starter/starter-redigo/example/main.go
+  s_1059f6f0b85cd1::t_d145dd30c6a9fa 45-46,49,219
+starter/starter-rocketmq/example/main.go
+  s_1059f6f0b85cd1::t_87218448701de7 27-28,111
+starter/starter-scheduler/example/observability.go
+  s_1059f6f0b85cd1::t_8bf15bcba8b460 25,50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "fde234e8c9c4295ceda7f2fb3b9302a587cd0225",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
