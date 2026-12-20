@@ -1,0 +1,43 @@
+starter/starter-go-zero/examples/rest-zrpc/main.go
+  s_1059f6f0b85cd1::t_76ebb36b6a2bf0 34,37,106,159-161
+starter/starter-go-zero/zrpc/examples/basic/README.md
+  s_1059f6f0b85cd1::t_74069f020b2d1e 38
+starter/starter-go-zero/zrpc/examples/basic/README_CN.md
+  s_1059f6f0b85cd1::t_ec485a1a1eed15 34
+starter/starter-go-zero/zrpc/examples/basic/main.go
+  s_1059f6f0b85cd1::t_52fdd4f655f732 30,32,62,163-164,173
+starter/starter-go-zero/zrpc/examples/naming-etcd/main.go
+  s_1059f6f0b85cd1::t_94c18d19ff70a2 33,35,62,123
+starter/starter-go-zero/zrpc/examples/observability/main.go
+  s_1059f6f0b85cd1::t_3e1203354b1375 40,42,83,163,171,187,254
+starter/starter-go-zero/zrpc/examples/tls/main.go
+  s_1059f6f0b85cd1::t_ed73e63a4de560 36,38,68,159
+starter/starter-go-zero/zrpc/helloworld/helloworld.go
+  s_1059f6f0b85cd1::t_3741f11feea6c1 1-79
+starter/starter-go-zero/zrpc/helloworld/helloworld_test.go
+  s_1059f6f0b85cd1::t_6d4e1de5176db7 1-89
+starter/starter-goframe/grpc/examples/observability/main.go
+  s_1059f6f0b85cd1::t_e2cc9278e68218 36,38,64,80,155-156,178
+starter/starter-goframe/grpc/examples/tls/main.go
+  s_1059f6f0b85cd1::t_a40521471a8ba2 35,37,84,99,181
+starter/starter-goframe/grpc/helloworld/helloworld.go
+  s_1059f6f0b85cd1::t_0c3f2eed58cbbd 1-79
+starter/starter-goframe/grpc/helloworld/helloworld_test.go
+  s_1059f6f0b85cd1::t_4ade9cbee1000d 1-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "457d44f453cb892e37c47d99ebe38e4edbfd87fa",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
