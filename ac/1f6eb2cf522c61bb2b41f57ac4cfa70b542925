@@ -1,0 +1,25 @@
+starter/starter-goframe/grpc/examples/naming-etcd/main.go
+  s_1059f6f0b85cd1::t_e957d39f4e291f 44,47,113,122
+starter/starter-goframe/http/examples/naming-etcd/main.go
+  s_1059f6f0b85cd1::t_b7c487959830b5 35,37,47,49,54-55,95,103,105
+starter/starter-goframe/registry/registry.go
+  s_1059f6f0b85cd1::t_9175c52ef8fad3 1-67
+starter/starter-goframe/registry/registry_test.go
+  s_1059f6f0b85cd1::t_8e2ab43f385225 1-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "ac1f6eb2cf522c61bb2b41f57ac4cfa70b542925",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
