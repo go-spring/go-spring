@@ -1,0 +1,35 @@
+starter/starter-dubbo/examples/basic/main.go
+  s_1059f6f0b85cd1::t_b8c54332c01b81 39,56
+starter/starter-dubbo/examples/config-center/main.go
+  s_1059f6f0b85cd1::t_4149ed4f409883 44,66
+starter/starter-dubbo/examples/discovery-zookeeper/main.go
+  s_1059f6f0b85cd1::t_26bb6d20584536 42,63
+starter/starter-dubbo/examples/multi-server-different-routes/main.go
+  s_1059f6f0b85cd1::t_dc96bff53977f8 46,69
+starter/starter-dubbo/examples/observability-config/main.go
+  s_1059f6f0b85cd1::t_d16cc14cd1b616 44,58
+starter/starter-dubbo/examples/provider-filter/main.go
+  s_1059f6f0b85cd1::t_5bd1dc3062ce3b 49,114
+starter/starter-dubbo/examples/retry/main.go
+  s_1059f6f0b85cd1::t_d106128ab25e03 42,65
+starter/starter-dubbo/examples/router/main.go
+  s_1059f6f0b85cd1::t_11ab60a68ad3df 45,66
+starter/starter-dubbo/examples/stream/main.go
+  s_1059f6f0b85cd1::t_32cecf06871875 37,51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "93628043f5f5e1ca2fd2f29ebb17ad458f743ec4",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
