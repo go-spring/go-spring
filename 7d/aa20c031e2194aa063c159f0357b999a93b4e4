@@ -1,0 +1,21 @@
+spring/smoke/smoke.go
+  s_1059f6f0b85cd1::t_a4cf5068f54e32 35-36,47-53,59,263-278
+spring/smoke/smoke_test.go
+  s_1059f6f0b85cd1::t_f38f67b264ce0b 26-27,212-226
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "7daa20c031e2194aa063c159f0357b999a93b4e4",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
