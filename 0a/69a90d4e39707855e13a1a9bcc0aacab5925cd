@@ -1,0 +1,45 @@
+starter/starter-echo/examples/idl/README.md
+  s_1059f6f0b85cd1::t_fd4bff2415f40a 51-54
+starter/starter-echo/examples/idl/README_CN.md
+  s_1059f6f0b85cd1::t_b18e6fe555341c 43-44
+starter/starter-echo/examples/idl/main.go
+  s_1059f6f0b85cd1::t_2d4b762db05ede 36,46-48
+starter/starter-gin/examples/idl/README.md
+  s_1059f6f0b85cd1::t_6ef72240c3cb91 51-54
+starter/starter-gin/examples/idl/README_CN.md
+  s_1059f6f0b85cd1::t_933973cc86485a 43-44
+starter/starter-gin/examples/idl/main.go
+  s_1059f6f0b85cd1::t_98a05095b854f2 35,86-88
+starter/starter-hertz/examples/idl/README.md
+  s_1059f6f0b85cd1::t_56684306ce88d2 53-56
+starter/starter-hertz/examples/idl/README_CN.md
+  s_1059f6f0b85cd1::t_1faab005315cf5 46-47
+starter/starter-hertz/examples/idl/main.go
+  s_1059f6f0b85cd1::t_c3ea3ca776d1e8 35,86-88
+stdlib/httpsvr/README.md
+  s_1059f6f0b85cd1::t_7102e5273c4ca8 58-59
+stdlib/httpsvr/README_CN.md
+  s_1059f6f0b85cd1::t_e86dc5e8ceb540 55-56
+stdlib/httpsvr/errors.go
+  s_1059f6f0b85cd1::t_0830aa8f30c5c8 1-56
+stdlib/httpsvr/errors_test.go
+  s_1059f6f0b85cd1::t_1821f3f5281fca 1-53
+stdlib/httpsvr/handler.go
+  s_1059f6f0b85cd1::t_4802f3b6fef7e5 133-135,141,147,152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "0a69a90d4e39707855e13a1a9bcc0aacab5925cd",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
