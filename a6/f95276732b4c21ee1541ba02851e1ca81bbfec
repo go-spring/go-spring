@@ -1,0 +1,81 @@
+spring/smoke/certs/certs.go
+  s_1059f6f0b85cd1::t_7c864ce0df9c99 17-22,36,40-49,51-60,62-78,81,83,85,88,90,92,95-98,100-122,125-132,136,143,150,157-160,173,175,179-184,186,188
+spring/smoke/certs/certs_test.go
+  s_1059f6f0b85cd1::t_3a7cea81bd1ee3 17,24-26,29-39,41-49,51-54,56-59,61-64,66-72,74-80,82-86,88-98,100-108
+spring/smoke/smoke.go
+  s_1059f6f0b85cd1::t_7566a2566facb2 263-266,268
+spring/smoke/smoke_test.go
+  s_1059f6f0b85cd1::t_88b96ca3bf1d59 213-218
+starter/starter-dubbo/examples/tls/README.md
+  s_1059f6f0b85cd1::t_bf2080d794694f 39,55
+starter/starter-dubbo/examples/tls/README_CN.md
+  s_1059f6f0b85cd1::t_7a0807cc4ebbf8 36,49
+starter/starter-dubbo/examples/tls/main.go
+  s_1059f6f0b85cd1::t_38a46f37e3f504 42,47-49,117-118,163,197-199
+starter/starter-echo/examples/tls/README.md
+  s_1059f6f0b85cd1::t_3cf63f41c19985 5
+starter/starter-echo/examples/tls/README_CN.md
+  s_1059f6f0b85cd1::t_528112810a70d9 5
+starter/starter-gin/examples/tls/README.md
+  s_1059f6f0b85cd1::t_66526198a2faf4 9
+starter/starter-gin/examples/tls/README_CN.md
+  s_1059f6f0b85cd1::t_3e5cd686635616 8
+starter/starter-gin/examples/tls/main.go
+  s_1059f6f0b85cd1::t_f3077555f7fa0b 43,47-50,77-78,92,149,155
+starter/starter-go-zero/rest/examples/tls/README.md
+  s_1059f6f0b85cd1::t_4a0deb769f0efb 25
+starter/starter-go-zero/rest/examples/tls/README_CN.md
+  s_1059f6f0b85cd1::t_5f54d3eb2853b9 23
+starter/starter-go-zero/rest/examples/tls/main.go
+  s_1059f6f0b85cd1::t_87c2759d5beafd 42,46-49,76-77,93
+starter/starter-go-zero/zrpc/examples/tls/main.go
+  s_1059f6f0b85cd1::t_5c964c15bea5f5 36,43-46,62,122-124,126,129-131,144
+starter/starter-goframe/grpc/examples/tls/README.md
+  s_1059f6f0b85cd1::t_4bb9c5755f7603 15
+starter/starter-goframe/grpc/examples/tls/README_CN.md
+  s_1059f6f0b85cd1::t_1b24c3cc7ca452 14
+starter/starter-goframe/grpc/examples/tls/main.go
+  s_1059f6f0b85cd1::t_b3884283ff8616 35,43-46,133-134
+starter/starter-goframe/http/examples/tls/README.md
+  s_1059f6f0b85cd1::t_82ebb35922b757 14
+starter/starter-goframe/http/examples/tls/README_CN.md
+  s_1059f6f0b85cd1::t_8025f43cb11dd9 14
+starter/starter-goframe/http/examples/tls/main.go
+  s_1059f6f0b85cd1::t_52eaca7fbcc35e 43,47-50,84-85,131,152
+starter/starter-hertz/examples/tls/README.md
+  s_1059f6f0b85cd1::t_af2d3e013dbdaa 9
+starter/starter-hertz/examples/tls/README_CN.md
+  s_1059f6f0b85cd1::t_dc384dfe637a65 8
+starter/starter-hertz/examples/tls/main.go
+  s_1059f6f0b85cd1::t_3caf5413a49d8f 44,48-51,78-79,93,151,157
+starter/starter-kitex/examples/tls/README.md
+  s_1059f6f0b85cd1::t_73f3bc091e53fa 57,69
+starter/starter-kitex/examples/tls/README_CN.md
+  s_1059f6f0b85cd1::t_0a6589572119c5 52,64
+starter/starter-kitex/examples/tls/main.go
+  s_1059f6f0b85cd1::t_efe7020e8f296e 44,50-53,70,123-124,139
+starter/starter-trpc/example-tls/README.md
+  s_1059f6f0b85cd1::t_4f48744ae16524 41,56
+starter/starter-trpc/example-tls/README_CN.md
+  s_1059f6f0b85cd1::t_c6bd6aac94103f 40,53
+starter/starter-trpc/example-tls/main.go
+  s_1059f6f0b85cd1::t_9bd1099e93a7bf 35,42-45,71-72
+starter/starter-echo/examples/tls/main.go
+  s_1059f6f0b85cd1::t_5c8d14f0a6bf94 41,45-47,71-72,88,93,95
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "a6f95276732b4c21ee1541ba02851e1ca81bbfec",
+  "prompts": {},
+  "sessions": {
+    "s_1059f6f0b85cd1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4cff4b94-3b68-4203-8755-7544a3ed9be9",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
