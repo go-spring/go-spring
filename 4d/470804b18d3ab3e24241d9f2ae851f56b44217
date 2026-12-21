@@ -1,0 +1,53 @@
+layout/idl/trpc/gen.sh
+  s_66601f3793916c::t_ed170e29a3d063 14
+starter/starter-kitex/examples/basic/idl/gen.sh
+  s_66601f3793916c::t_09712fbd396a5d 13-14
+starter/starter-kitex/examples/generic/idl/gen.sh
+  s_66601f3793916c::t_620e41f5b17969 13-14
+starter/starter-kitex/examples/middleware/idl/gen.sh
+  s_66601f3793916c::t_46579129a7d6c8 13-14
+starter/starter-kitex/examples/naming-consul/idl/gen.sh
+  s_66601f3793916c::t_4942938096b032 13-14
+starter/starter-kitex/examples/observability/idl/gen.sh
+  s_66601f3793916c::t_4de1dc6581ecef 13-14
+starter/starter-kitex/examples/protobuf/idl/gen.sh
+  s_66601f3793916c::t_938d0e27fe3932 14
+starter/starter-kitex/examples/retry/idl/gen.sh
+  s_66601f3793916c::t_112a91f966280d 13-14
+starter/starter-kitex/examples/stream/idl/gen.sh
+  s_66601f3793916c::t_7766a437cc5272 17-18
+starter/starter-kitex/examples/tls/idl/gen.sh
+  s_66601f3793916c::t_766f926e30f800 13-14
+starter/starter-trpc/examples/basic/idl/gen.sh
+  s_66601f3793916c::t_771043fb2624f7 9-10,15
+starter/starter-trpc/examples/observability/idl/gen.sh
+  s_66601f3793916c::t_095c80ef77460c 9-10,15
+starter/starter-trpc/examples/restful/idl/gen.sh
+  s_66601f3793916c::t_bd016eba6b0837 9-10,15
+starter/starter-trpc/examples/retry/idl/gen.sh
+  s_66601f3793916c::t_6d67d7caccfd65 9-10,15
+starter/starter-trpc/examples/stream/idl/gen.sh
+  s_66601f3793916c::t_fe7ec84d921ac5 9-10,15
+starter/starter-trpc/examples/tls/idl/gen.sh
+  s_66601f3793916c::t_7e9d438cc9ffeb 9-10,15
+starter/starter-trpc/examples/tracing/idl/gen.sh
+  s_66601f3793916c::t_493a6008ae8ae3 9-10,15
+starter/starter-trpc/examples/validation/idl/gen.sh
+  s_66601f3793916c::t_4bd996cbed0d2f 12-13,21,25-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "4d470804b18d3ab3e24241d9f2ae851f56b44217",
+  "prompts": {},
+  "sessions": {
+    "s_66601f3793916c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8dc7440f-8219-41c1-afb1-48948f79d7e5",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
