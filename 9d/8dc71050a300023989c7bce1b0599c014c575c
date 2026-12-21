@@ -1,0 +1,97 @@
+contrib/DIRECTORY_CONVENTIONS.md
+  s_66601f3793916c::t_e5d0304113acc9 58,79,87,98
+contrib/discovery/consul/README.md
+  s_66601f3793916c::t_87ea6fe68bcf82 30
+contrib/discovery/consul/README_CN.md
+  s_66601f3793916c::t_ad8b7727eb471a 27
+starter/starter-dubbo/examples/classic-dubbo/README.md
+  s_66601f3793916c::t_10b5a2834bafab 57,75
+starter/starter-dubbo/examples/classic-dubbo/README_CN.md
+  s_66601f3793916c::t_56400cdcf1e8c5 51,68
+starter/starter-dubbo/examples/classic-dubbo/idl/gen.sh
+  s_66601f3793916c::t_842916c4eca605 11
+starter/starter-dubbo/examples/discovery-etcd/README.md
+  s_66601f3793916c::t_c2fdd003560502 30
+starter/starter-dubbo/examples/discovery-etcd/README_CN.md
+  s_66601f3793916c::t_aa4a94f0c31c96 28
+starter/starter-dubbo/examples/discovery-nacos/README.md
+  s_66601f3793916c::t_b5df1a79d66f95 34
+starter/starter-dubbo/examples/discovery-nacos/README_CN.md
+  s_66601f3793916c::t_e5c6cdf34aa8e9 31
+starter/starter-dubbo/examples/discovery-polaris/README.md
+  s_66601f3793916c::t_2184a19c56227c 44
+starter/starter-dubbo/examples/discovery-polaris/README_CN.md
+  s_66601f3793916c::t_842ef589dcfa43 32
+starter/starter-dubbo/examples/jsonrpc/README.md
+  s_66601f3793916c::t_ddc25447cb5678 56,74
+starter/starter-dubbo/examples/jsonrpc/README_CN.md
+  s_66601f3793916c::t_54213108c9c3da 51,68
+starter/starter-dubbo/examples/jsonrpc/idl/gen.sh
+  s_66601f3793916c::t_f451182590ab75 10
+starter/starter-dubbo/examples/observability-stack/README.md
+  s_66601f3793916c::t_eb27cf12fdf481 59,79,87
+starter/starter-dubbo/examples/observability-stack/README_CN.md
+  s_66601f3793916c::t_f6883df9d2c45e 54,74,82
+starter/starter-dubbo/examples/rest/README.md
+  s_66601f3793916c::t_f56065721220f6 58,78
+starter/starter-dubbo/examples/rest/README_CN.md
+  s_66601f3793916c::t_f021948e71418e 51,69
+starter/starter-dubbo/examples/rest/idl/gen.sh
+  s_66601f3793916c::t_8bee31cf27da9d 11
+starter/starter-dubbo/examples/stream/README.md
+  s_66601f3793916c::t_ea9dcbfa7a0841 36,40
+starter/starter-dubbo/examples/stream/README_CN.md
+  s_66601f3793916c::t_7c5e2373f15d5e 30,34
+starter/starter-kitex/examples/basic/README.md
+  s_66601f3793916c::t_193a33e7573b74 31,79
+starter/starter-kitex/examples/basic/README_CN.md
+  s_66601f3793916c::t_59f33d24f7e9ff 24,68
+starter/starter-kitex/examples/generic/README.md
+  s_66601f3793916c::t_ea864b3e91060e 70
+starter/starter-kitex/examples/generic/README_CN.md
+  s_66601f3793916c::t_dfa364b6428989 64
+starter/starter-kitex/examples/observability/README.md
+  s_66601f3793916c::t_8edb06eb84a219 141
+starter/starter-kitex/examples/observability/README_CN.md
+  s_66601f3793916c::t_bab71f288e5e37 133
+starter/starter-kitex/examples/protobuf/README.md
+  s_66601f3793916c::t_8c7694b5afbb60 79
+starter/starter-kitex/examples/protobuf/README_CN.md
+  s_66601f3793916c::t_ac9c558f9ed105 72
+starter/starter-kitex/examples/stream/README.md
+  s_66601f3793916c::t_774fae6bd69a1a 53,92
+starter/starter-kitex/examples/stream/README_CN.md
+  s_66601f3793916c::t_75b67244c8572d 47,85
+starter/starter-trpc/examples/restful/README.md
+  s_66601f3793916c::t_a40cd228561ae6 62
+starter/starter-trpc/examples/restful/README_CN.md
+  s_66601f3793916c::t_81dcb36e1c9903 56
+starter/starter-trpc/examples/stream/README.md
+  s_66601f3793916c::t_337cc53770ae4e 34
+starter/starter-trpc/examples/stream/README_CN.md
+  s_66601f3793916c::t_627f150943afdb 31
+starter/starter-trpc/examples/tracing/README.md
+  s_66601f3793916c::t_bddc5e8c1bc16b 51
+starter/starter-trpc/examples/tracing/README_CN.md
+  s_66601f3793916c::t_82f7dd0ac69607 46
+starter/starter-trpc/examples/validation/README.md
+  s_66601f3793916c::t_2bb0f09bb88d42 56
+starter/starter-trpc/examples/validation/README_CN.md
+  s_66601f3793916c::t_6d649ea98d63af 53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "9d8dc71050a300023989c7bce1b0599c014c575c",
+  "prompts": {},
+  "sessions": {
+    "s_66601f3793916c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8dc7440f-8219-41c1-afb1-48948f79d7e5",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
