@@ -1,0 +1,29 @@
+spring/gs/internal/gs_core/core.go
+  s_66601f3793916c::t_c89f8a71b73313 122
+spring/gs/internal/gs_core/resolving/resolving.go
+  s_b92b1bfa426269::t_e88b48af238277 40-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "7eb2c3df72de3c7f45cb809a01fe1204caf346c8",
+  "prompts": {},
+  "sessions": {
+    "s_66601f3793916c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8dc7440f-8219-41c1-afb1-48948f79d7e5",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_b92b1bfa426269": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1955e356-2baf-4fef-8a51-35f98187fb03",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
