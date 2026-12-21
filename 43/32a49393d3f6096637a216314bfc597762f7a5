@@ -1,0 +1,45 @@
+go.work
+  s_b92b1bfa426269::t_ebc5a3fb192583 51-52,136,150,217
+spring/README.md
+  s_b92b1bfa426269::t_9070ec864bce39 650
+spring/README_CN.md
+  s_b92b1bfa426269::t_a71dfc47968f37 534
+spring/gs/gs.go
+  s_b92b1bfa426269::t_c6b995dc10947f 83,244,254-255,259,263-264
+spring/gs/gs_test.go
+  s_b92b1bfa426269::t_3ecd44ee76f2b9 45,167,184
+spring/gs/internal/gs_arg/arg_test.go
+  s_b92b1bfa426269::t_525f3dd7abe1ad 818,842,867,905,908,934,937
+spring/gs/internal/gs_bean/bean.go
+  s_b92b1bfa426269::t_7bd061210ca571 333
+spring/gs/internal/gs_cond/cond.go
+  s_b92b1bfa426269::t_aea9df8923e30e 46,51-54,57-62,79
+spring/gs/internal/gs_cond/cond_test.go
+  s_b92b1bfa426269::t_135fde95fa8aa5 47-48,53-54,59-60,62,66-67,130,132-136,142,150,157
+spring/gs/internal/gs_core/core_test.go
+  s_b92b1bfa426269::t_661a85032a4700 60
+spring/gs/internal/gs_core/resolving/resolving_test.go
+  s_b92b1bfa426269::t_3765f93e564ab9 175,180,189,195
+temp/8.wechat-series/15-ioc-conditions.md
+  s_b92b1bfa426269::t_cfc0690af73eba 135
+website/cn/docs/2.guides/02-ioc-container.md
+  s_b92b1bfa426269::t_db41af79e7e017 1515,1518
+website/en/docs/2.guides/02-ioc-container.md
+  s_b92b1bfa426269::t_2969fdedecc2fe 1514-1515,1517
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612181948.167",
+  "base_commit_sha": "4332a49393d3f6096637a216314bfc597762f7a5",
+  "prompts": {},
+  "sessions": {
+    "s_b92b1bfa426269": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1955e356-2baf-4fef-8a51-35f98187fb03",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
