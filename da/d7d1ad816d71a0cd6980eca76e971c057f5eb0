@@ -1,0 +1,57 @@
+starter/starter-trpc/README.md
+  s_16e401deca94cc::t_e7760a509cd65c 110-115,120-124
+starter/starter-trpc/README_CN.md
+  s_16e401deca94cc::t_6abcccb1b80940 105-108,113-114
+starter/starter-trpc/examples/basic/main.go
+  s_16e401deca94cc::t_9a90bb3d5c3a00 60
+starter/starter-trpc/examples/naming-consul/README.md
+  s_16e401deca94cc::t_d2e4bfd9af64c7 56-57
+starter/starter-trpc/examples/naming-consul/README_CN.md
+  s_16e401deca94cc::t_6e00ed10d73206 52-53
+starter/starter-trpc/examples/naming-consul/consumer/main.go
+  s_16e401deca94cc::t_2b0f998e7be01e 37-39,41,54
+starter/starter-trpc/examples/naming-consul/provider/main.go
+  s_16e401deca94cc::t_1635abd79e3391 48
+starter/starter-trpc/examples/naming-polaris/consumer/main.go
+  s_16e401deca94cc::t_a42b2e6a393cdd 22-25,42
+starter/starter-trpc/examples/naming-polaris/provider/main.go
+  s_16e401deca94cc::t_9fbc0d2a678577 47
+starter/starter-trpc/examples/observability/main.go
+  s_16e401deca94cc::t_4e412a9e30fe35 54
+starter/starter-trpc/examples/restful/main.go
+  s_16e401deca94cc::t_b24012b963c81c 56
+starter/starter-trpc/examples/retry/main.go
+  s_16e401deca94cc::t_24e92f2b793677 56
+starter/starter-trpc/examples/stream/main.go
+  s_16e401deca94cc::t_9f950e1fce0f95 48
+starter/starter-trpc/examples/tls/main.go
+  s_16e401deca94cc::t_5eade0379d5985 54
+starter/starter-trpc/examples/tracing/main.go
+  s_16e401deca94cc::t_6f6e12257ca0c9 47
+starter/starter-trpc/examples/validation/main.go
+  s_16e401deca94cc::t_d41935e9fa9fa9 50
+starter/starter-trpc/server_test.go
+  s_16e401deca94cc::t_1a2b9220531708 58-66,68,70-71,77-81,90-91,96-99,106,114-115,119-122,132-134,139,142-143,177-178
+starter/starter-trpc/starter_test.go
+  s_16e401deca94cc::t_1097a99a2933c5 22,28,75-80,82-88,91-93,96-98,100,102,145-146,149-151,153-156
+starter/starter-trpc/server.go
+  s_16e401deca94cc::t_b4bbfb315029d6 31-37,40-43,48,73-79,128-130,132-140,142-143,201-206,209,215,219,222
+starter/starter-trpc/starter.go
+  s_16e401deca94cc::t_b2147afe4aafdf 20-21,38-48,54-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "dad7d1ad816d71a0cd6980eca76e971c057f5eb0",
+  "prompts": {},
+  "sessions": {
+    "s_16e401deca94cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "749bc45d-c5db-4049-8f5e-19cb07698495",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
