@@ -1,0 +1,209 @@
+.github/workflows/checks.yml
+  s_16e401deca94cc::t_3a5233c3e890dd 32-38
+AI_COLLABORATION.md
+  s_16e401deca94cc::t_9c097ecc1a185a 49
+cloud/governance/capability/source/parse.go
+  s_16e401deca94cc::t_76f676a74079c9 61
+cloud/governance/dataplane/inbound/fault/rule_test.go
+  s_16e401deca94cc::t_66084b57fb6da6 34
+cloud/governance/dataplane/outbound/fault/rule_test.go
+  s_16e401deca94cc::t_59a55094e7abf5 36,52,109
+cloud/httpserver/transport_test.go
+  s_16e401deca94cc::t_ddc435e21aceb2 35,38,50,59,75
+cloud/observability/conf/conf.go
+  s_16e401deca94cc::t_c6e26c9ed46195 74,77-79
+cloud/observability/conf/conf_test.go
+  s_16e401deca94cc::t_eec723dc4afd87 120,124
+log/log_refresh.go
+  s_16e401deca94cc::t_886d027f728d89 79
+log/plugin.go
+  s_16e401deca94cc::t_57967ddce6a088 429
+log/plugin_test.go
+  s_16e401deca94cc::t_2a992fd2347caa 53,64,76,88,100,112,124,135,146,159,172,186,202,216,232,246,261,273,288,299,311,322,333,345,357,369,380,392,403,415,428,441,454,465,477,488,501,515
+scripts/check-all.sh
+  s_16e401deca94cc::t_56964b745d632c 12-14
+scripts/check-build-all.sh
+  s_16e401deca94cc::t_f8424321e98036 42
+scripts/check-examples.sh
+  s_16e401deca94cc::t_bd074352cd7f98 22-23,39
+spring/README.md
+  s_16e401deca94cc::t_dd97542c7b0c3c 705,812
+spring/README_CN.md
+  s_16e401deca94cc::t_252c38e3658af8 585,683
+spring/conf/README.md
+  s_16e401deca94cc::t_8f878a19efe6d4 263,276
+spring/conf/README_CN.md
+  s_16e401deca94cc::t_42e10925a89d3e 249,262
+spring/conf/bind.go
+  s_16e401deca94cc::t_8d2ad5bd4260e6 370,399
+spring/conf/bind_test.go
+  s_16e401deca94cc::t_2f6e1a25032658 61,69,71,293,304,309,315,320,325,330,338,340,345,355,357,365,367,375,377,385,387,395,399,407,418,427,435,439,447,449,457,467,475,477,486,494,501,587,591,597,619,642,658,676,694,714,718,730,736,755,766,780,786,802,806,833,835,847,849,861,863,875,879,891,893,904,907,920,925,940,943,1015,1023,1026,1033,1039,1049,1055,1062,1067,1081,1086,1095,1100,1114,1118,1128,1131,1140,1159,1162,1184,1187,1206,1208
+spring/conf/bytesize_test.go
+  s_16e401deca94cc::t_1d412eb1796f21 116,126,128,138,140
+spring/conf/conf_test.go
+  s_16e401deca94cc::t_abaf56c315b8a1 70,72,80,82,89,96,102,105,111,113,125,131,133,143,146,203,214,219,230,238,243,269,329,335,349,351,359,361,368,381
+spring/conf/doc.go
+  s_16e401deca94cc::t_423339e04eeef9 32
+spring/conf/expr_test.go
+  s_16e401deca94cc::t_cc866c848db83f 43,45,55,57,67,69,79,81,90,92,101,103,112,114,123,125,135,137
+spring/conf/fuzz_test.go
+  s_16e401deca94cc::t_0d14db9bd03748 30,39
+spring/gs/gs.go
+  s_16e401deca94cc::t_dd6e820eb9df81 476-478,497
+spring/gs/internal/gs_conf/conf.go
+  s_16e401deca94cc::t_c11ffb72b0ffaf 95-97,198,200,221,237,239
+spring/gs/internal/gs_core/core_test.go
+  s_16e401deca94cc::t_c84fb2ddb2e869 51,65,80,94,105,107,118,133
+spring/gs/internal/gs_core/injecting/injecting_test.go
+  s_16e401deca94cc::t_cb4a104a840b55 199,219,283,304,315,326,339,351,363,374,385,398,410,421,432,446,457,468,482,494,498,512,527,531,547,558,564,575,586,600,611,623,636,648,779,799,819,830,841,907,928,959,994,1021,1074,1086,1100,1113,1121,1131,1179,1301,1336,1368,1384,1423,1425,1434,1440,1446,1455,1457,1466,1476
+spring/gs/internal/gs_core/resolving/resolving_test.go
+  s_16e401deca94cc::t_6aaa1abb189145 94,108,119,130,143,162,168,179,193,203,218,231,239,248,254,256,268,327,335
+spring/gs/internal/gs_dync/dync_test.go
+  s_16e401deca94cc::t_1ce57dd127603b 53,55,59,63,67,69,82,84,94,96,110,120,130,140,152,173,186,197,211,213,224,227,229,255,259,266,270,277,281,301,310,312,328,330,334,336,342,354,356,381,384,396,400,414,417,435,440,464,468,485,487,502,505,523,528,543,545,560,563,577,580,595,597,612,615,633,647,649,657,659,671,674,682,685,692,695,703,706,714,716,723,725
+spring/gs/internal/gs_init/init.go
+  s_16e401deca94cc::t_70f6e3bae1e83a 102
+starter/experimental/starter-asynq/driver_default_test.go
+  s_16e401deca94cc::t_5024019759acf4 16
+starter/experimental/starter-gateway/resilience_binding_test.go
+  s_16e401deca94cc::t_9917911c2ad42d 32,39
+starter/experimental/starter-lua-filter/README.md
+  s_16e401deca94cc::t_57998faba5d5b2 35,97
+starter/experimental/starter-lua-filter/README_CN.md
+  s_16e401deca94cc::t_4fd8c9bb7d4777 33,89
+starter/experimental/starter-lua-filter/USAGE.md
+  s_16e401deca94cc::t_6920abf714ed7d 9-10,94-95,120,123,192,266
+starter/experimental/starter-lua-filter/USAGE_CN.md
+  s_16e401deca94cc::t_9ddbf4ccb2a636 9-10,91-92,117,120,189,262
+starter/experimental/starter-lua-filter/examples/basic/conf/app.properties
+  s_16e401deca94cc::t_e9b13270976010 4
+starter/experimental/starter-lua-filter/examples/basic/main.go
+  s_16e401deca94cc::t_4373ba572c83b7 163
+starter/experimental/starter-lua-filter/schema.json
+  s_16e401deca94cc::t_1f97a8df4a1e68 5-7,9-11
+starter/experimental/starter-lua-filter/starter.go
+  s_16e401deca94cc::t_38ac929594bceb 23,25-26,30-39,41-51
+starter/experimental/starter-transaction-seata-gorm/config_test.go
+  s_16e401deca94cc::t_e89c441239b360 42
+starter/experimental/starter-transaction-seata/config_test.go
+  s_16e401deca94cc::t_aadf87ff9d9c7e 45
+starter/starter-admin-ui/starter_test.go
+  s_16e401deca94cc::t_30e674e9de6e61 208,211
+starter/starter-ants/config_test.go
+  s_16e401deca94cc::t_1be096fa1e7f6f 28,30,60,68,125
+starter/starter-ants/driver_default_test.go
+  s_16e401deca94cc::t_9459e98a09d8f9 16
+starter/starter-bigcache/driver_default_test.go
+  s_16e401deca94cc::t_cf10f2d634ba30 16
+starter/starter-cassandra/starter_test.go
+  s_16e401deca94cc::t_a93ab76cb85c43 31
+starter/starter-consul/config_test.go
+  s_16e401deca94cc::t_af56e935a4e48d 39,48,69,71,88,92,104,108
+starter/starter-dubbo/config_test.go
+  s_16e401deca94cc::t_1d92507e5ae00b 59,67,69,76,78,140,143,153,155,163
+starter/starter-echo/config_test.go
+  s_16e401deca94cc::t_56390d19b20094 36,38,50,59,74
+starter/starter-elasticsearch/driver_default_test.go
+  s_16e401deca94cc::t_cc0dd25cb18d25 16
+starter/starter-etcd/config_test.go
+  s_16e401deca94cc::t_8144688abc5152 39,47,67,69,90,108
+starter/starter-gin/config_test.go
+  s_16e401deca94cc::t_34838f5c8dd053 36,38,50,59,74
+starter/starter-go-zero/rest/config_test.go
+  s_16e401deca94cc::t_6809f97985994b 32,34,44,48,59
+starter/starter-go-zero/zrpc/config_test.go
+  s_16e401deca94cc::t_a06439b3eb1b1c 32,34,44,48,59
+starter/starter-goframe/grpc/config_test.go
+  s_16e401deca94cc::t_242c598df6da3c 35,37,46,49,59
+starter/starter-goframe/http/config_test.go
+  s_16e401deca94cc::t_6f1124a1ba2fa9 35,37,46,49,59
+starter/starter-goframe/tcp/config_test.go
+  s_16e401deca94cc::t_797e7c90081669 35,37,46,49,59
+starter/starter-goframe/ws/config_test.go
+  s_16e401deca94cc::t_bf36c8ec7505f2 35,37,46,49,59
+starter/starter-grpc-server/config_test.go
+  s_16e401deca94cc::t_4cd928c36de072 39,41,59,73,94
+starter/starter-hertz/config_test.go
+  s_16e401deca94cc::t_670f862417e85c 36,38,50,59,74
+starter/starter-http-client/dispatch_test.go
+  s_16e401deca94cc::t_44a38c25fd3d26 100,124
+starter/starter-http-client/driver_default_test.go
+  s_16e401deca94cc::t_d9c2371fddd863 16
+starter/starter-http-client/starter.go
+  s_16e401deca94cc::t_4fa08a5c81e3b7 57,63-66,110,162-164,176-177,262-267
+starter/starter-http-server/config_test.go
+  s_16e401deca94cc::t_435fb0941760b3 36,38,50,59,74
+starter/starter-k8s/config_test.go
+  s_16e401deca94cc::t_1c67d34ba73e64 37,40,57
+starter/starter-kafka/consumer/driver_default_test.go
+  s_16e401deca94cc::t_fa2e855c51350d 16
+starter/starter-kafka/producer/driver_default_test.go
+  s_16e401deca94cc::t_bc120f64c3e046 16
+starter/starter-kitex/config_test.go
+  s_16e401deca94cc::t_a97da26e21609b 30,32,42,46,57
+starter/starter-kratos/grpc/config_test.go
+  s_16e401deca94cc::t_f0dd3e136b38e2 37,39,50,55,67
+starter/starter-kratos/http/config_test.go
+  s_16e401deca94cc::t_ed666137d144c9 37,39,50,55,67
+starter/starter-kratos/ws/config_test.go
+  s_16e401deca94cc::t_a0b38bdfa9d708 36,38,49,54,66
+starter/starter-lock-consul/starter_test.go
+  s_16e401deca94cc::t_4d2dd2b8d07abf 33,41,55,57
+starter/starter-mqtt/consumer/driver_default_test.go
+  s_16e401deca94cc::t_e127910968c134 16
+starter/starter-mqtt/producer/driver_default_test.go
+  s_16e401deca94cc::t_95d43b0ddb7218 16
+starter/starter-nacos/config_test.go
+  s_16e401deca94cc::t_a73bdf9b8bcae4 39,54,81,83,111,129
+starter/starter-nats/consumer/driver_default_test.go
+  s_16e401deca94cc::t_c5dfc35a5ca853 16
+starter/starter-nats/producer/driver_default_test.go
+  s_16e401deca94cc::t_479fc3291bc3da 16
+starter/starter-neo4j/driver_default_test.go
+  s_16e401deca94cc::t_a44542369518a2 16
+starter/starter-pulsar/consumer/driver_default_test.go
+  s_16e401deca94cc::t_fe3328c10f12a6 16
+starter/starter-pulsar/producer/driver_default_test.go
+  s_16e401deca94cc::t_3e836361348bda 16
+starter/starter-rabbitmq/consumer/driver_default_test.go
+  s_16e401deca94cc::t_442233ef8f1f4a 16
+starter/starter-rabbitmq/producer/driver_default_test.go
+  s_16e401deca94cc::t_edba21f24cbdf9 16
+starter/starter-ratelimit-redis/starter_test.go
+  s_16e401deca94cc::t_2a67795ad6c820 38,40,51
+starter/starter-redigo/driver_default_test.go
+  s_16e401deca94cc::t_dddbe7b4a43c48 16
+starter/starter-rocketmq/consumer/driver_default_test.go
+  s_16e401deca94cc::t_e2d390c97d09ef 16
+starter/starter-rocketmq/producer/driver_default_test.go
+  s_16e401deca94cc::t_2833ca61d26fe4 16
+starter/starter-s3/driver_default_test.go
+  s_16e401deca94cc::t_a8eb1b30da4871 16
+starter/starter-tdengine/driver_default_test.go
+  s_16e401deca94cc::t_0675b5210a5fe6 16
+starter/starter-thrift/config_test.go
+  s_16e401deca94cc::t_22010cfa7dc8eb 38,40,53,63,80
+stdlib/flatten/README.md
+  s_16e401deca94cc::t_3bc88303e7596a 26,38,86
+stdlib/flatten/README_CN.md
+  s_16e401deca94cc::t_ab09beaa9ab023 24,80
+stdlib/flatten/store.go
+  s_16e401deca94cc::t_9b73194491ab98 94,99-100,131-133,141,158,189,270,272,334,336-337
+stdlib/flatten/store_test.go
+  s_16e401deca94cc::t_f602397809e335 100,111,120,130,140,149,162,177,191,207,221,234,250,265,279,296,311,327,341,357,376-377,392,398,416,422,447,454,470,475,495,501,523,529,547,552,572,579,601,628,633,638,643,661,665,667-668,689,696,721,745,748-749,752,788,796,828,835,846,848
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e2ff4ac9fb485696685bc897562f1d55fe55bfce",
+  "prompts": {},
+  "sessions": {
+    "s_16e401deca94cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "749bc45d-c5db-4049-8f5e-19cb07698495",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
