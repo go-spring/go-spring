@@ -1,0 +1,59 @@
+cloud/governance/capability/fault/README.md
+  s_16e401deca94cc::t_04ba5f08836bdb 105-110
+cloud/governance/capability/fault/README_CN.md
+  s_16e401deca94cc::t_5942558a9cf701 76-80
+cloud/governance/capability/source/root.go
+  s_16e401deca94cc::t_30cf43911f783b 1-109
+cloud/governance/controlplane/admission/center.go
+  s_16e401deca94cc::t_55f7a7bfe5d0f8 33-36,38,40
+cloud/governance/controlplane/circuitbreaker/center.go
+  s_16e401deca94cc::t_aeeaa514e25780 37-40,42,44
+cloud/governance/controlplane/fault/center.go
+  s_16e401deca94cc::t_4bb4be8f2d6900 61-64,66-70,73-79,81
+cloud/governance/controlplane/fault/center_test.go
+  s_16e401deca94cc::t_4f4d6e7737610b 34,39-40,44-52
+cloud/governance/controlplane/loadbalance/center.go
+  s_16e401deca94cc::t_2d5a6a0e5d9e0b 34-37,39-40,42
+cloud/governance/controlplane/ratelimit/center.go
+  s_16e401deca94cc::t_a45dd7f198f17c 35-38,40,42
+cloud/governance/controlplane/timeoutretry/center.go
+  s_16e401deca94cc::t_a458bfea52cf34 36-39,41,43
+cloud/governance/dataplane/inbound/admission/engine.go
+  s_16e401deca94cc::t_9e09afdff0716e 42,47-54,136-137,142,146-148,168,179,198,205-212,215,219,223,226-227,234-235
+cloud/governance/dataplane/inbound/admission/guard_test.go
+  s_16e401deca94cc::t_53eea618627071 46-48,51-64,66,68,164,177,186-187,466-474
+cloud/governance/dataplane/inbound/admission/manager.go
+  s_16e401deca94cc::t_8ce476b76a813f 70,193-197,199,239-241
+cloud/governance/dataplane/inbound/admission/observe_test.go
+  s_16e401deca94cc::t_0939433a68d0a5 118,153
+cloud/governance/dataplane/inbound/chain/request.go
+  s_16e401deca94cc::t_e8b6734fbf0c73 17-22
+cloud/governance/dataplane/inbound/fault/manager.go
+  s_16e401deca94cc::t_7f13f721de9202 26-28,35-36
+cloud/governance/dataplane/inbound/inbound.go
+  s_16e401deca94cc::t_640e9c3c10bda3 40-46,50-51,53,57,97,110,115-116,183,193
+cloud/governance/dataplane/inbound/inbound_test.go
+  s_16e401deca94cc::t_aab00d53312898 91,193
+cloud/governance/dataplane/outbound/fault/fault_test.go
+  s_16e401deca94cc::t_1fadbabc1c4022 213,317,332,357,367,388,391,519
+starter/starter-http-server/server_policy_test.go
+  s_16e401deca94cc::t_2e15adac735e71 27,49
+starter/starter-rocketmq/consumer/consumer_test.go
+  s_16e401deca94cc::t_3e210d611bf4f0 28,62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fd46464e0f4edc826348d9631a7e98315fe36df9",
+  "prompts": {},
+  "sessions": {
+    "s_16e401deca94cc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "749bc45d-c5db-4049-8f5e-19cb07698495",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
