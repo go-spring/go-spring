@@ -1,0 +1,51 @@
+spring/conf/bind.go
+  s_b92b1bfa426269::t_83aa30e1144f7a 245,262,276,283,290,297,377,491,661-662
+spring/conf/bind_test.go
+  s_b92b1bfa426269::t_526ea11ce78680 408,440,450,458,762
+spring/conf/conf_test.go
+  s_b92b1bfa426269::t_07f8d92d1d598a 98,234
+spring/gs/gs.go
+  s_b92b1bfa426269::t_f5ad09b9d9f305 243,266-272
+spring/gs/internal/gs_bean/bean.go
+  s_b92b1bfa426269::t_d1d1dbb387983c 333-338,340-343,345-350,354-355
+spring/gs/internal/gs_cond/cond.go
+  s_b92b1bfa426269::t_a2245daee13995 46-48,59-68,79-84,446-447
+spring/gs/internal/gs_cond/cond_test.go
+  s_b92b1bfa426269::t_a8769d84dd0453 29-45,59-69
+spring/gs/internal/gs_conf/conf_test.go
+  s_b92b1bfa426269::t_9abd9e14ed5a6a 40,265
+spring/gs/internal/gs_core/core_test.go
+  s_b92b1bfa426269::t_7ce8fe13b201f1 81,119
+spring/gs/internal/gs_core/injecting/injecting.go
+  s_b92b1bfa426269::t_b14a53056a7cd0 1037
+spring/gs/internal/gs_core/injecting/injecting_test.go
+  s_b92b1bfa426269::t_9dcd08685868a9 490,582,593
+spring/gs/internal/gs_dync/dync.go
+  s_b92b1bfa426269::t_046a4382cfb40d 323,330
+spring/gs/internal/gs_dync/dync_test.go
+  s_b92b1bfa426269::t_a7a64d03ac1fef 64
+spring/gs/validate_test.go
+  s_b92b1bfa426269::t_79065219b4fd34 82-117
+starter/starter-consul/config_test.go
+  s_b92b1bfa426269::t_b911d51e1c5e96 84,89
+starter/starter-etcd/config_test.go
+  s_b92b1bfa426269::t_1537238457d57c 102,109
+starter/starter-nacos/config_test.go
+  s_b92b1bfa426269::t_666d3eb2d2b766 123,130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612161902.154",
+  "base_commit_sha": "19250f3d84834985934ed84937de8e4f60739e31",
+  "prompts": {},
+  "sessions": {
+    "s_b92b1bfa426269": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1955e356-2baf-4fef-8a51-35f98187fb03",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
