@@ -1,0 +1,19 @@
+ARCHITECTURE.md
+  s_06e8847e6b0717::t_610bc3d1941fbb 1,684
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e07191421bbac20f2f00de97b5bfbcec9cb0c343",
+  "prompts": {},
+  "sessions": {
+    "s_06e8847e6b0717": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e93fa398-d5a6-4f9e-a3b7-435743d0b776",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
