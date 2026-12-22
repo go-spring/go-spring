@@ -67,9 +67,9 @@ func TestProperties_Resolve(t *testing.T) {
 	})
 
 	t.Run("success", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"a.b.c": []string{"3"},
-		}))
+		})
 
 		s, err := conf.Resolve(p, "${a.b.c[0]}")
 		assert.That(t, err).Nil()
@@ -77,40 +77,40 @@ func TestProperties_Resolve(t *testing.T) {
 	})
 
 	t.Run("success with default", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"a.b.c": []string{"3"},
-		}))
+		})
 		s, err := conf.Resolve(p, "${x:=${a.b.c[0]}}")
 		assert.That(t, err).Nil()
 		assert.That(t, s).Equal("3")
 	})
 
 	t.Run("key with default", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.NewProperties(nil))
+		p := flatten.NewProperties(nil)
 		s, err := conf.Resolve(p, "${a.b.c:=123}")
 		assert.That(t, err).Nil()
 		assert.That(t, s).Equal("123")
 	})
 
 	t.Run("key not exist", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.NewProperties(nil))
+		p := flatten.NewProperties(nil)
 		_, err := conf.Resolve(p, "${a.b.c}")
-		assert.Error(t, err).Matches("property \"a.b.c\" does not exist")
+		assert.Error(t, err).Matches("property \"a.b.c\" is not set")
 	})
 
 	t.Run("circular reference", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"a": "${b}",
 			"b": "${a}",
-		}))
+		})
 		_, err := conf.Resolve(p, "${a}")
 		assert.Error(t, err).Matches("circular property reference \"a\"")
 	})
 
 	t.Run("same reference repeated", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"a": "1",
-		}))
+		})
 		s, err := conf.Resolve(p, "${a}-${a}")
 		assert.That(t, err).Nil()
 		assert.That(t, s).Equal("1-1")
@@ -122,15 +122,15 @@ func TestProperties_Resolve(t *testing.T) {
 			m[fmt.Sprintf("a%d", i)] = fmt.Sprintf("${a%d}", i+1)
 		}
 		m["a120"] = "ok"
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(m))
+		p := flatten.MapProperties(m)
 		_, err := conf.Resolve(p, "${a0}")
 		assert.Error(t, err).Matches("property reference depth exceeds 100")
 	})
 
 	t.Run("missing bracket", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"a.b.c": []string{"3"},
-		}))
+		})
 		_, err := conf.Resolve(p, "${a.b.c")
 		assert.Error(t, err).Matches("invalid syntax: unmatched braces in '\\${a.b.c'")
 	})
@@ -140,10 +140,10 @@ func TestProperties_Resolve(t *testing.T) {
 // against: hierarchical data is flattened into indexed leaf keys, prefix keys
 // report Exists, and map/slice discovery returns the child structure.
 func TestPropertiesStorage(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"a.b.c": []string{"4", "5"},
 		"a.b.d": "x",
-	}))
+	})
 
 	assert.That(t, p.Data()).Equal(map[string]string{
 		"a.b.c[0]": "4",
@@ -200,7 +200,7 @@ type bindEachConfig struct {
 func TestBindEach(t *testing.T) {
 
 	t.Run("empty map", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.NewProperties(nil))
+		p := flatten.NewProperties(nil)
 		calls := 0
 		err := conf.BindEach(p, "${servers:=}", func(name string, c bindEachConfig) error {
 			calls++
@@ -211,12 +211,12 @@ func TestBindEach(t *testing.T) {
 	})
 
 	t.Run("multiple entries", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"servers": map[string]any{
 				"a": map[string]any{"port": 1},
 				"b": map[string]any{"port": 2},
 			},
-		}))
+		})
 		got := make(map[string]int)
 		err := conf.BindEach(p, "${servers}", func(name string, c bindEachConfig) error {
 			got[name] = c.Port
@@ -227,20 +227,20 @@ func TestBindEach(t *testing.T) {
 	})
 
 	t.Run("bind error propagates", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.NewProperties(nil))
+		p := flatten.NewProperties(nil)
 		err := conf.BindEach(p, "${servers}", func(name string, c bindEachConfig) error {
 			return nil
 		})
-		assert.Error(t, err).Matches(`map property "servers" does not exist`)
+		assert.Error(t, err).Matches(`property "servers" is not set`)
 	})
 
 	t.Run("fn error aborts the loop", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"servers": map[string]any{
 				"a": map[string]any{"port": 1},
 				"b": map[string]any{"port": 2},
 			},
-		}))
+		})
 		calls := 0
 		err := conf.BindEach(p, "${servers}", func(name string, c bindEachConfig) error {
 			calls++
@@ -266,7 +266,7 @@ func BenchmarkResolve(b *testing.B) {
 		}
 	})
 
-	p := flatten.NewPropertiesStorage(flatten.NewProperties(nil))
+	p := flatten.NewProperties(nil)
 	b.Run("resolve", func(b *testing.B) {
 		for b.Loop() {
 			_, _ = conf.Resolve(p, s)
@@ -326,13 +326,13 @@ type entry struct {
 // whose backend matches are bound (and therefore validated); the other
 // backend's entry is never validated against entry's schema.
 func TestBindByBackendSelectsByField(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.NewProperties(map[string]string{
+	p := flatten.NewProperties(map[string]string{
 		"spring.x.instances.one.backend": "alpha",
 		"spring.x.instances.one.addr":    "10.0.0.1",
 		"spring.x.instances.one.level":   "3",
 		// beta's incomplete shape must never be validated against entry.
 		"spring.x.instances.two.backend": "beta",
-	}))
+	})
 
 	got, err := conf.BindByBackend[entry](p, "${spring.x.instances}", "alpha")
 	assert.That(t, err).Nil()
@@ -346,9 +346,9 @@ func TestBindByBackendSelectsByField(t *testing.T) {
 // without `backend` is a wiring error, not a silent skip (that is also what
 // catches the pre-backend key shape on upgrade).
 func TestBindByBackendRequiresTheField(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.NewProperties(map[string]string{
+	p := flatten.NewProperties(map[string]string{
 		"spring.x.instances.one.addr": "10.0.0.1",
-	}))
+	})
 	_, err := conf.BindByBackend[entry](p, "${spring.x.instances}", "alpha")
 	assert.Error(t, err).Matches("backend is required")
 }
@@ -356,16 +356,16 @@ func TestBindByBackendRequiresTheField(t *testing.T) {
 // TestBindByBackendValidatesSelectedEntries pins the other half: a selected
 // entry is bound for real, so its own required fields and expr tags apply.
 func TestBindByBackendValidatesSelectedEntries(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.NewProperties(map[string]string{
+	p := flatten.NewProperties(map[string]string{
 		"spring.x.instances.one.backend": "alpha", // missing addr
-	}))
+	})
 	_, err := conf.BindByBackend[entry](p, "${spring.x.instances}", "alpha")
 	assert.Error(t, err).Matches("addr")
 }
 
 // TestBindByBackendEmptyTable pins the empty case and the tag format check.
 func TestBindByBackendEmptyTable(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.NewProperties(nil))
+	p := flatten.NewProperties(nil)
 	got, err := conf.BindByBackend[entry](p, "${spring.x.instances}", "alpha")
 	assert.That(t, err).Nil()
 	assert.Number(t, len(got)).Equal(0)
@@ -378,7 +378,7 @@ func TestBindByBackendEmptyTable(t *testing.T) {
 // backend name would otherwise silently claim nothing (every entry skips), and
 // a nil storage must fail with an error rather than panic on Exists.
 func TestBindByBackendRejectsBadArguments(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.NewProperties(nil))
+	p := flatten.NewProperties(nil)
 	_, err := conf.BindByBackend[entry](p, "${spring.x.instances}", "")
 	assert.Error(t, err).Matches("non-empty name")
 

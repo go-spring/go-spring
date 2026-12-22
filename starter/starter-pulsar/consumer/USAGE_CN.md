@@ -26,8 +26,9 @@ newConsumer
   4. 构建 inbound handle（observe → admission → handler）；用 recover 与可选
      middleware 包装应用唯一的 handler
 
-Run —— 就绪信号后按 shared subscription 订阅每个 topic，每个 topic 一个接收循环。
-Stop —— 取消循环、等待结束、关闭所有 consumer 与 client。
+Run —— 就绪信号后按 shared subscription 订阅每个 topic，每个 topic 一个接收循环，
+       然后阻塞到 ctx 取消或 Stop 被调用。两条退出路径走同一个 once 保护的清理：
+       取消循环、等待结束、关闭所有 consumer 与 client；因此 Stop 可重入且返回 nil。
 ```
 
 ## 2. 投递语义

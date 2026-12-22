@@ -34,14 +34,16 @@ func init() {
 	)
 
 	// One server bean per configured entry, built by the [Server] bean of
-	// the same name.
+	// the same name. The gs.Server bean carries the family prefix, since a
+	// process runs many server families and the bare entry name would
+	// collide across them.
 	gs.Module(gs.OnProperty("spring.hertz"), func(provider gs.BeanProvider, storage flatten.Storage) error {
 		return conf.BindEach(storage, "${spring.hertz:=}", func(name string, config Config) error {
 			provider.Provide(newServer,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(config)),
 				gs.IndexArg(3, gs.TagArg(name)),
-			).Name(name)
+			).Name("hertz." + name)
 			return nil
 		})
 	})

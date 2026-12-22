@@ -33,9 +33,9 @@ func newTestConfig(addr string) Config {
 
 // TestConfigDefaults checks the documented defaults when only addr is set.
 func TestConfigDefaults(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"addr": "127.0.0.1:8000",
-	}))
+	})
 	var cfg Config
 	assert.That(t, conf.Bind(p, &cfg)).Nil()
 	assert.String(t, cfg.Addr).Equal("127.0.0.1:8000")
@@ -47,7 +47,7 @@ func TestConfigDefaults(t *testing.T) {
 
 // TestConfigOverrides checks every key against a non-default value.
 func TestConfigOverrides(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"addr":          ":9000",
 		"read-timeout":  "3s",
 		"write-timeout": "4s",
@@ -56,7 +56,7 @@ func TestConfigOverrides(t *testing.T) {
 		"tls.cert-file": "/cert.pem",
 		"tls.key-file":  "/key.pem",
 		"tls.ca-file":   "/ca.pem",
-	}))
+	})
 	var cfg Config
 	assert.That(t, conf.Bind(p, &cfg)).Nil()
 	assert.String(t, cfg.Addr).Equal(":9000")
@@ -71,7 +71,7 @@ func TestConfigOverrides(t *testing.T) {
 
 // TestConfigAddrRequired rejects a missing address.
 func TestConfigAddrRequired(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{}))
+	p := flatten.MapProperties(map[string]any{})
 	var cfg Config
 	assert.Error(t, conf.Bind(p, &cfg)).Matches("addr")
 }

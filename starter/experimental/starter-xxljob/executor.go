@@ -26,10 +26,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go-spring.org/cloud/actuator/health"
@@ -58,9 +62,10 @@ type Executor struct {
 	mu      sync.Mutex
 	running map[int64][]*runEntry // jobId -> running runs, for /kill & /idleBeat
 
-	srv  *http.Server
-	ip   string // this host's outbound address, for registration
-	once sync.Once
+	srv       *http.Server
+	listening atomic.Bool
+	ip        string // this host's outbound address, for registration
+	once      sync.Once
 }
 
 // RegisterHandler registers fn under handler name. It must be called before
@@ -101,6 +106,12 @@ func (e *Executor) Run(ctx context.Context, sig gs.ReadySignal) error {
 	if err := e.prepare(); err != nil {
 		return err
 	}
+	ln, err := net.Listen("tcp", e.srv.Addr)
+	if err != nil {
+		return err
+	}
+	e.listening.Store(true)
+	defer e.listening.Store(false)
 	stopRegistry := e.register(ctx)
 	defer stopRegistry()
 	if sig != nil {
@@ -110,7 +121,7 @@ func (e *Executor) Run(ctx context.Context, sig gs.ReadySignal) error {
 		<-ctx.Done()
 		_ = e.srv.Shutdown(context.Background())
 	}()
-	err := e.srv.ListenAndServe()
+	err = e.srv.Serve(ln)
 	if errutil.IsServerClosed(err) {
 		return nil
 	}
@@ -210,7 +221,9 @@ func (e *Executor) handleRun(w http.ResponseWriter, r *http.Request) {
 		// admin still gets the failure callback for a killed job.
 		cbCtx, cbCancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cbCancel()
-		e.callback(cbCtx, p.LogID, p.LogDateTime, res)
+		if err := e.callback(cbCtx, p.LogID, p.LogDateTime, res); err != nil {
+			log.Error(cbCtx, log.TagAppDef, err, "xxl-job callback failed")
+		}
 	}()
 	writeTriggerResponse(w, 200, "")
 }
@@ -278,27 +291,46 @@ func (e *Executor) handleLog(w http.ResponseWriter, r *http.Request) {
 // callback POSTs the task outcome to the admin's /api/callback. The official
 // admin expects a JSON array of HandleCallbackParam (logId/logDateTime/
 // handleCode/handleMsg), NOT the LogResult shape used by the /log endpoint.
-func (e *Executor) callback(ctx context.Context, logID, logDateTime int64, res handlerResult) {
-	body, _ := json.Marshal([]HandleCallbackParam{{
+func (e *Executor) callback(ctx context.Context, logID, logDateTime int64, res handlerResult) error {
+	return e.postAdmin(ctx, "/api/callback", []HandleCallbackParam{{
 		LogID:       logID,
 		LogDateTime: logDateTime,
 		HandleCode:  res.code,
 		HandleMsg:   res.msg,
 	}})
+}
+
+// postAdmin POSTs body as JSON to path on every admin address. A transport
+// failure or a non-2xx response is an error; every admin is still attempted,
+// and all failures are returned together.
+func (e *Executor) postAdmin(ctx context.Context, path string, body any) error {
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return errutil.Explain(err, "xxljob: encode %s request failed", path)
+	}
+	var errs []error
 	for _, base := range e.cfg.AdminAddresses {
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost,
-			base+"/api/callback", bytes.NewReader(body))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path, bytes.NewReader(payload))
 		if err != nil {
+			errs = append(errs, errutil.Explain(err, "xxljob: build %s request for %s failed", path, base))
 			continue
 		}
 		req.Header.Set("Content-Type", "application/json")
 		if e.cfg.AccessToken != "" {
 			req.Header.Set("XXL-JOB-ACCESS-TOKEN", e.cfg.AccessToken)
 		}
-		if resp, err := http.DefaultClient.Do(req); err == nil {
-			_ = resp.Body.Close()
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			errs = append(errs, errutil.Explain(err, "xxljob: POST %s%s failed", base, path))
+			continue
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			errs = append(errs, errutil.Explain(nil, "xxljob: POST %s%s returned %s", base, path, resp.Status))
 		}
 	}
+	return errors.Join(errs...)
 }
 
 // Health returns an indicator that reports whether the callback server is
@@ -306,8 +338,22 @@ func (e *Executor) callback(ctx context.Context, logID, logDateTime int64, res h
 // the bean name in starter.go (sibling-starters convention).
 func (e *Executor) Health() *health.Indicator {
 	return &health.Indicator{Name: "xxljob:" + e.instanceName, Probe: func(ctx context.Context) error {
-		if e.srv == nil {
-			return errutil.Explain(nil, "xxljob: executor not started")
+		if !e.listening.Load() {
+			return errutil.Explain(nil, "xxljob: callback server is not listening")
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+			"http://127.0.0.1:"+strconv.Itoa(e.cfg.Port)+"/beat", nil)
+		if err != nil {
+			return errutil.Explain(err, "xxljob: build callback probe failed")
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return errutil.Explain(err, "xxljob: callback server is not reachable")
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return errutil.Explain(nil, "xxljob: callback server /beat returned %s", resp.Status)
 		}
 		return nil
 	}}

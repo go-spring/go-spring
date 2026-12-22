@@ -33,12 +33,13 @@ import (
 	"time"
 
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
-	_ "go-spring.org/starter-discovery-k8s"
+
 	// Blank-import provides the Kubernetes discovery backend bean(s) declared
 	// under spring.discovery.
+	_ "go-spring.org/starter-discovery-k8s"
 )
 
 // backendName matches the block name in conf/app.properties

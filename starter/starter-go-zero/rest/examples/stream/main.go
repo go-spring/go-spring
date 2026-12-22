@@ -26,18 +26,17 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
 	"time"
 
-	"context"
-
 	"github.com/zeromicro/go-zero/rest"
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterGoZeroREST "go-spring.org/starter-go-zero/rest"
 )
 

@@ -104,19 +104,18 @@ func init() {
 		starter.Claims("${spring.governance.source}", "etcd"),
 		starter.Config[transportConfig](),
 	)
-	gs.Module(gs.OnProperty(sourcePrefix), func(r gs.BeanProvider, p flatten.Storage) error {
-		// The backend is the arbiter, and it is read BEFORE the block is bound:
-		// etcd's connection fields are required, so a config belonging to another
-		// backend must not be validated against them. It is a selector and is
-		// expected to be a literal.
-		backend, _ := p.Value(sourcePrefix + ".backend")
-		if backend == "" {
-			return errutil.Explain(nil, "governance etcd source: %q is required", sourcePrefix+".backend")
-		}
-		if backend != "etcd" {
-			return nil
-		}
-
+	// A configured source block without a backend is a configuration error,
+	// not a request to skip this starter.
+	gs.Module(gs.And(
+		gs.OnProperty(sourcePrefix),
+		gs.Or(
+			gs.Not(gs.OnProperty(sourcePrefix+".backend")),
+			gs.OnProperty(sourcePrefix+".backend").HavingValue(""),
+		),
+	), func(gs.BeanProvider, flatten.Storage) error {
+		return errutil.Explain(nil, "governance etcd source: %q is required", sourcePrefix+".backend")
+	})
+	gs.Module(gs.OnProperty(sourcePrefix+".backend").HavingValue("etcd"), func(r gs.BeanProvider, p flatten.Storage) error {
 		var c transportConfig
 		if err := conf.Bind(p, &c, "${spring.governance.source}"); err != nil {
 			return err

@@ -250,7 +250,7 @@ func TestClientCredentialsFlow(t *testing.T) {
 func TestTokenCustomizer(t *testing.T) {
 	s := newTestServer(t)
 	s.customizer = TokenCustomizerFunc(func(_ context.Context, tc *TokenContext, claims jwt.MapClaims) error {
-		claims["aud"] = "https://api.examples/basic/wiring_test.go.com"
+		claims["aud"] = "https://api.example.com"
 		claims["tenant"] = tc.Client.ID
 		return nil
 	})
@@ -263,7 +263,7 @@ func TestTokenCustomizer(t *testing.T) {
 		"client_secret": {"svc-secret"},
 	}, http.StatusOK)
 	claims := parseToken(t, tok.AccessToken)
-	assert.That(t, claims["aud"]).Equal("https://api.examples/basic/wiring_test.go.com")
+	assert.That(t, claims["aud"]).Equal("https://api.example.com")
 	assert.That(t, claims["tenant"]).Equal("svc")
 
 	// A customizer error aborts issuance.

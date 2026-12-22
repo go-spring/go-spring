@@ -25,6 +25,7 @@ import (
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/governance/dataplane/inbound/admission"
+	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
 	inboundobserve "go-spring.org/cloud/governance/dataplane/inbound/observe"
 	"go-spring.org/cloud/traffic"
 )
@@ -58,7 +59,7 @@ func TestConsumeResultOf(t *testing.T) {
 	}}}); err != nil {
 		t.Fatal(err)
 	}
-	inb, err := inbound.Over("rocketmq", "rocketmq:svc", m, nil)
+	inb, err := inbound.Over("rocketmq", "rocketmq:svc", m, nil, serverfault.NewManager())
 	if err != nil {
 		t.Fatal(err)
 	}

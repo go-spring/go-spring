@@ -815,7 +815,7 @@ func TestBindArg_GetArgValue(t *testing.T) {
 			Value("test"),
 		}
 		arg := Bind(fn, args...)
-		arg.Condition(gs_cond.OnFunc(func(ctx gs.ConditionContext) (bool, error) {
+		arg.Condition(gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
 			return false, errutil.Explain(nil, "condition error")
 		}))
 
@@ -839,7 +839,7 @@ func TestBindArg_GetArgValue(t *testing.T) {
 			Value("test"),
 		}
 		arg := Bind(fn, args...)
-		arg.Condition(gs_cond.OnFunc(func(ctx gs.ConditionContext) (bool, error) {
+		arg.Condition(gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
 			return false, nil
 		}))
 
@@ -864,7 +864,7 @@ func TestBindArg_GetArgValue(t *testing.T) {
 			Value("test"),
 		}
 		arg := Bind(fn, args...)
-		arg.Condition(gs_cond.OnFunc(func(ctx gs.ConditionContext) (bool, error) {
+		arg.Condition(gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
 			return true, nil
 		}))
 
@@ -902,10 +902,10 @@ func TestBindArg_Condition(t *testing.T) {
 		}
 		arg := Bind(fn, args...)
 
-		arg.Condition(gs_cond.OnFunc(func(ctx gs.ConditionContext) (bool, error) {
+		arg.Condition(gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
 			return true, nil
 		}))
-		arg.Condition(gs_cond.OnFunc(func(ctx gs.ConditionContext) (bool, error) {
+		arg.Condition(gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
 			return true, nil
 		}))
 
@@ -931,10 +931,10 @@ func TestBindArg_Condition(t *testing.T) {
 		}
 		arg := Bind(fn, args...)
 
-		arg.Condition(gs_cond.OnFunc(func(ctx gs.ConditionContext) (bool, error) {
+		arg.Condition(gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
 			return false, nil
 		}))
-		arg.Condition(gs_cond.OnFunc(func(ctx gs.ConditionContext) (bool, error) {
+		arg.Condition(gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
 			return true, nil
 		}))
 

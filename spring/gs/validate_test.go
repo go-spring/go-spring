@@ -41,7 +41,7 @@ func TestValidate_MissingFieldDependency(t *testing.T) {
 		app.Provide(&validateConsumer{})
 	}).Validate()
 	assert.Error(t, err).NotNil()
-	assert.Error(t, err).Matches("cannot find bean")
+	assert.Error(t, err).Matches("no bean")
 }
 
 func TestValidate_MissingConstructorDependency(t *testing.T) {
@@ -51,7 +51,7 @@ func TestValidate_MissingConstructorDependency(t *testing.T) {
 		})
 	}).Validate()
 	assert.Error(t, err).NotNil()
-	assert.Error(t, err).Matches("cannot find bean")
+	assert.Error(t, err).Matches("no bean")
 }
 
 type validateCycleA struct{}
@@ -78,4 +78,40 @@ func TestValidate_DoesNotConstruct(t *testing.T) {
 	}).Validate()
 	assert.Error(t, err).Nil()
 	assert.That(t, constructed).False()
+}
+
+type validateProfileDep struct {
+	Addr string `value:"${validate.addr}"`
+	N    int    `value:"${validate.n}"`
+}
+
+type validateProfileConsumer struct {
+	Dep *validateProfileDep `autowire:""`
+}
+
+func TestValidate_DescribeWhyBeanIsMissing(t *testing.T) {
+	// A profile-gated bean reads as its profiles, with the property it reads.
+	err := Configure(func(app App) {
+		app.Provide(&validateProfileDep{}).OnProfiles("dev")
+		app.Provide(&validateProfileConsumer{})
+	}).Validate()
+	assert.Error(t, err).Matches(`the bean validateProfileDep\(\S*\) of type \*gs.validateProfileDep is registered but disabled by condition OnProfiles\(dev\), property "spring.profiles.active" is unset; satisfy the condition`)
+}
+
+func TestValidate_DescribeConfigBindingFailure(t *testing.T) {
+	// An unset property names the field and says how to fix it.
+	err := Configure(func(app App) {
+		app.Provide(&validateProfileDep{})
+		app.Provide(&validateProfileConsumer{})
+	}).Validate()
+	assert.Error(t, err).Matches(`cannot wire bean validateProfileDep\(\S*\): field Addr: property "validate.addr" is not set; set it in the configuration, or give its tag a default like \$\{validate.addr:=\.\.\.\}`)
+
+	// A value of the wrong type shows the value and the expected type.
+	err = Configure(func(app App) {
+		app.Property("validate.addr", "a")
+		app.Property("validate.n", "abc")
+		app.Provide(&validateProfileDep{})
+		app.Provide(&validateProfileConsumer{})
+	}).Validate()
+	assert.Error(t, err).Matches(`field N: property "validate.n" is "abc", which is not a valid int`)
 }

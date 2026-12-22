@@ -75,9 +75,18 @@ func newConsulCtrl() *consulCtrl {
 // updated by the change watcher.
 func (c *consulCtrl) Reports() []refresh.Report { return c.watch.tracker.Reports() }
 
-// Close stops the watch side; it satisfies conf/provider.Provider.
+// Close stops the watch side and drops the client cache; it satisfies
+// conf/provider.Provider. The next Load rebuilds both from scratch.
 func (c *consulCtrl) Close() {
 	c.watch.Close()
+
+	c.clientMu.Lock()
+	clients := c.clients
+	c.clients = map[string]consulClient{}
+	c.clientMu.Unlock()
+	if len(clients) > 0 {
+		log.Info(context.Background(), starterTag, "consul clients dropped")
+	}
 }
 
 // configSource holds the parsed components of a consul provider source string.

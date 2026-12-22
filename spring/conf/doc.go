@@ -29,7 +29,7 @@ Load a configuration source into a flat property map, then bind it:
 		Port int    `value:"${server.port}" expr:"$ > 0 && $ < 65536"`
 	}
 
-	p, err := conf.Load("config/")
+	p, err := conf.Load(ctx, "config/")
 	if err != nil {
 		panic(err)
 	}

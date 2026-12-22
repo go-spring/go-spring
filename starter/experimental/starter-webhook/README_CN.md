@@ -28,7 +28,7 @@ import _ "go-spring.org/starter-webhook"
 
 ```properties
 # 通用接收端（自建端点）
-spring.webhook.ops.url=https://alerts.examples/basic/wiring_test.go.com/hook
+spring.webhook.ops.url=https://alerts.examples/basic/.com/hook
 spring.webhook.ops.channel=generic
 
 # 钉钉群机器人（加签密钥可选）

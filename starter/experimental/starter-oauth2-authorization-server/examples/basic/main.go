@@ -27,13 +27,14 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/security"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 	StarterOAuth2AuthorizationServer "go-spring.org/starter-oauth2-authorization-server"
-	_ "go-spring.org/starter-oauth2-resourceserver"
+
 	// Blank-importing the resourceserver starter registers the validator
 	// configured under spring.security.oauth2.resourceserver.jwt.api.
+	_ "go-spring.org/starter-oauth2-resourceserver"
 )
 
 // base is where the application listens; the authorization server is mounted
@@ -50,7 +51,7 @@ type tokenResponse struct {
 }
 
 func init() {
-	// The http entry's Driver builds the application's single handler on the
+	// The http entry's Server bean builds the application's single handler on the
 	// server starter-http-server assembles from ${spring.http.api}: it mounts
 	// the authorization server's endpoints under /oauth2 and protects the
 	// business API with the security middleware chain (CORS + authentication +
@@ -60,10 +61,10 @@ func init() {
 	gs.Provide(func(
 		as *StarterOAuth2AuthorizationServer.AuthServer,
 		validator security.TokenValidator,
-	) StarterHTTPServer.Driver {
-		return &apiDriver{as: as, validator: validator}
+	) StarterHTTPServer.Server {
+		return &apiServer{as: as, validator: validator}
 	},
-		gs.IndexArg(0, gs.TagArg("")), gs.IndexArg(1, gs.TagArg("api"))).Name("api")
+		gs.IndexArg(1, gs.TagArg("api"))).Name("api")
 
 }
 
@@ -93,14 +94,14 @@ func main() {
 	}, "Follow the README commands in another terminal.")
 }
 
-// apiDriver is the application's Driver for the http entry.
-type apiDriver struct {
+// apiServer is the application's Server bean for the http entry.
+type apiServer struct {
 	as        *StarterOAuth2AuthorizationServer.AuthServer
 	validator security.TokenValidator
 }
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
+func (d *apiServer) Build(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Instance, error) {
+	s, err := StarterHTTPServer.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}
@@ -110,7 +111,7 @@ func (d *apiDriver) CreateServer(ctx context.Context, name string, config Starte
 		MaxAge:         600,
 	})
 
-	mux := s.ServeMux()
+	mux := s.ServeMux
 
 	// Authorization server: /oauth2/authorize, /oauth2/token, /oauth2/jwks,
 	// /oauth2/introspect, /oauth2/revoke and the RFC 8414 metadata document.
@@ -333,7 +334,3 @@ func do(req *http.Request) (int, string) {
 	resp := smoke.Do(req)
 	return resp.Status, resp.Body
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

@@ -45,7 +45,6 @@ filter，需要在同一个值里把它们一起写上。
 `conf/app.properties`：
 
 ```properties
-spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.api.addr=127.0.0.1:20002

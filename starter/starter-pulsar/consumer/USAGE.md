@@ -29,9 +29,11 @@ newConsumer
   4. build the inbound handle (observe → admission → handler); wrap the single
      application handler with recover + optional middleware
 
-Run  — after the readiness signal, subscribe every topic under the shared
-       subscription, one receive loop per topic; Stop — cancel the loops, wait,
-       close every consumer and the client.
+Run  — after the readiness signal, subscribes every topic under the shared
+       subscription with one receive loop per topic, then blocks until ctx is
+       cancelled or Stop is called. Both exits run the same once-guarded
+       cleanup: cancel the loops, wait for them, close every consumer and the
+       client; Stop is therefore idempotent and returns nil.
 ```
 
 ## 2. Delivery semantics

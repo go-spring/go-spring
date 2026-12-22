@@ -36,7 +36,6 @@ filter 通过 dubbo-go 自己的 `extension.SetFilter` 注册，由容器注入�
 `conf/app.properties`：
 
 ```properties
-spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.api.addr=127.0.0.1:20007

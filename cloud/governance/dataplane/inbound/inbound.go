@@ -37,29 +37,24 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
-// Over builds the inbound pair over an explicit admission authority — the seam
-// for a caller that holds the manager rather than a runtime (a filter library
-// with no bean to inject into, a test). mgr MUST be non-nil: an invalid
-// construction is refused, never silently wrapped.
-//
-// inj is optional: when present, the inbound fault stage becomes part of the
-// admission (innermost, after the breaker gate), so ordering and breaker accounting
-// are fixed in one place. A caller with no injector gets governance without
-// fault.
-func Over(system, label string, mgr *admission.Manager, m observe.Metrics, inj ...*fault.Manager) (*Inbound, error) {
+// Over builds the inbound pair over the two inbound authorities — the seam
+// for a caller that holds them rather than a runtime (a test). Both MUST be
+// non-nil: an invalid construction is refused, never silently wrapped. The
+// fault stage becomes part of the admission (innermost, after the breaker
+// gate), so ordering and breaker accounting are fixed in one place; its rules
+// match on system, the protocol family, never on the instance label.
+func Over(system, label string, mgr *admission.Manager, m observe.Metrics, inj *fault.Manager) (*Inbound, error) {
 	if mgr == nil {
 		return nil, errutil.Explain(nil, "runtime: inbound construction requires a non-nil admission.Manager")
 	}
-	var opts []admission.Option
-	if len(inj) > 0 && inj[0] != nil {
-		opts = append(opts, admission.WithFault(fault.Stage(system, inj[0].NewServer())))
+	if inj == nil {
+		return nil, errutil.Explain(nil, "runtime: inbound construction requires a non-nil fault.Manager")
 	}
-	obs := newObserver(system, label, m)
-	g, err := mgr.GuardFor(admission.Identity{System: system, Service: label}, opts...)
+	g, err := mgr.GuardFor(admission.Identity{System: system, Service: label}, admission.WithFault(inj.Fire))
 	if err != nil {
 		return nil, err
 	}
-	return &Inbound{observe: obs, govern: g}, nil
+	return &Inbound{observe: observe.NewServerObserver(system, label, m), govern: g}, nil
 }
 
 // Refusal is a rejected request's error. It carries the admission's neutral verdict
@@ -99,7 +94,7 @@ func (r *Refusal) Fault() kfault.Result { return r.result.Fault() }
 // fix the layer order — observation outermost, admission inside — so an adapter
 // cannot get it wrong and a rejected request is still traced.
 type Inbound struct {
-	observe Observer
+	observe *observe.ServerObserver
 	govern  admission.Guard
 }
 
@@ -112,21 +107,13 @@ type Inbound struct {
 // code) uses the [Inbound.Before]/[Inbound.After] form instead, whose [Hooks]
 // exposes the observation.
 func (in *Inbound) Run(ctx context.Context, op observe.ServerOperation, fn func(context.Context) error) error {
-	return in.observe.Run(ctx, op, func(ctx context.Context, ob Observation) error {
+	return in.observe.Run(ctx, op, func(ctx context.Context, ob *observe.Observation) error {
 		return in.run(ctx, op, ob, fn)
 	})
 }
 
-// GovernedRun runs the request under governance only, with no observation. It is
-// the seam for a server that has turned its own observability off but still
-// wants admission control.
-func (in *Inbound) GovernedRun(ctx context.Context, op observe.ServerOperation, fn func(context.Context) error) error {
-	return in.run(ctx, op, nil, fn)
-}
-
-// run is the shared admission + completion path. ob is nil under
-// [Inbound.GovernedRun]; the fault tag is a no-op there.
-func (in *Inbound) run(ctx context.Context, op observe.ServerOperation, ob Observation, fn func(context.Context) error) (err error) {
+// run is the shared admission + completion path.
+func (in *Inbound) run(ctx context.Context, op observe.ServerOperation, ob *observe.Observation, fn func(context.Context) error) (err error) {
 	r, done := in.govern.Admit(ctx, chain.Request{
 		Action:   op.Action,
 		Metadata: op.Metadata,
@@ -193,7 +180,7 @@ func (in *Inbound) After(h *Hooks, err error) {
 // objects, not here.
 type Hooks struct {
 	ctx    context.Context
-	ob     Observation
+	ob     *observe.Observation
 	done   admission.Done
 	cancel context.CancelFunc
 }
@@ -203,7 +190,7 @@ type Hooks struct {
 func (h *Hooks) Context() context.Context { return h.ctx }
 
 // Observation returns the request's observation, for recording the response half.
-func (h *Hooks) Observation() Observation { return h.ob }
+func (h *Hooks) Observation() *observe.Observation { return h.ob }
 
 // withBudget applies the policy's handling budget when one is configured.
 func withBudget(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {

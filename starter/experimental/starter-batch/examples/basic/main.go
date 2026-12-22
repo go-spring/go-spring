@@ -40,16 +40,17 @@ import (
 
 	"go-spring.org/cloud/experimental/batch"
 	gredis "go-spring.org/cloud/redis"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
 	StarterBatch "go-spring.org/starter-batch"
-	_ "go-spring.org/starter-batch-redis"
-	_ "go-spring.org/starter-redigo"
+
 	// Blank-import the redis client starter (publishes *gredis.Client under
 	// spring.redis.<name>) and the redis-backed batch repository (contributes
 	// a batch.JobRepository under spring.batch-repository.<name>). Sibling
 	// modules resolve through the go.work workspace with no require directives.
+	_ "go-spring.org/starter-batch-redis"
+	_ "go-spring.org/starter-redigo"
 )
 
 const (

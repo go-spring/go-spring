@@ -59,7 +59,7 @@ type Demo struct {
 
 远端命名空间变更时，Provider 的变更监听器会触发一次应用属性刷新，所有绑定的
 `gs.Dync` 字段都会被原子重新绑定。完整的 发布 → 热更新 流程见
-[examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go)。
+[examples/basic/](examples/basic/main.go)。
 
 ## 工作原理
 
@@ -70,6 +70,8 @@ type Demo struct {
 - 纯命名空间名（`application`）是 Apollo 原生的 `properties`；带
   `.yaml`/`.yml`/`.json` 扩展名的命名空间会让 Apollo 服务端返回该格式，Provider
   据此解析。
+- 每个监听器携带当前 watch 代次：`Close` 取消该代次、关闭 client 并丢弃两份缓存，
+  因此旧 watch 的回调不会在之后一次 `Load` 已装好新 watch 后再写入刷新。
 
 ## 设计要点
 
@@ -85,7 +87,7 @@ type Demo struct {
 
 **mock config service 而非 docker 化 quick-start。** Apollo quick-start 需要
 MySQL 加 configservice/admin/portal 三件套；starter 的契约是 provider seam，
-examples/basic/wiring_test.go 的 mock 实现 agollo 驱动的端点（含 `notifications/v2` 长轮询），即可端到端
+examples/basic/ 的 mock 实现 agollo 驱动的端点（含 `notifications/v2` 长轮询），即可端到端
 覆盖冷加载与热更新，无需整栈、CI 也不依赖 docker。
 
 ### 日志 tag

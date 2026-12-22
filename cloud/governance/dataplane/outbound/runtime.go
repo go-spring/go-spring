@@ -138,8 +138,24 @@ func (r *Runtime) UsesDiscovery(serviceName string) bool {
 // builds a pool over its own configuration and no document reaches it — the
 // caller chooses the arm with [Runtime.UsesDiscovery].
 func (r *Runtime) DiscoveryChain(ctx context.Context, system, backendLabel, service, scheme string) (*loadbalance.Chain, error) {
+	resolver, err := r.DiscoveryResolver(ctx, system, backendLabel, service, scheme)
+	if err != nil {
+		return nil, err
+	}
+	return r.LoadBalance.Chain(ctx, resolver, service)
+}
+
+// DiscoveryResolver is the first half of [Runtime.DiscoveryChain] for a client
+// that only seeds an address list from the naming service and routes by its
+// own means (a driver with cluster routing): the by-name resolver, and no
+// chain registered under the service. system rides the error text only.
+func (r *Runtime) DiscoveryResolver(ctx context.Context, system, backendLabel, service, scheme string) (discovery.Resolver, error) {
 	backend, _ := r.Directory.Get(backendLabel)
 	if backend == nil {
+		if backendLabel == "" {
+			return nil, errutil.Explain(nil,
+				"%s: instance routes by service-name but sets no discovery backend (set its ${discovery} to the name of a discovery backend bean)", system)
+		}
 		return nil, errutil.Explain(nil,
 			"%s: instance routes by service-name but cites discovery backend %q, which names no bean", system, backendLabel)
 	}
@@ -147,7 +163,7 @@ func (r *Runtime) DiscoveryChain(ctx context.Context, system, backendLabel, serv
 	if err != nil {
 		return nil, errutil.Explain(err, "%s: discovery resolve %q failed", system, service)
 	}
-	return r.LoadBalance.Chain(ctx, resolver, service)
+	return resolver, nil
 }
 
 // ExecutorFor returns the executor a client of the given system, labelled

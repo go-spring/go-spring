@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `starter_test.go`) and the runnable
-examples: [examples/load/wiring_test.go/](examples/load/wiring_test.go/), [examples/load/source.go/](examples/load/source.go/), [example-otel/](example-otel/)
+examples: [examples/load/](examples/load/), [examples/load/source.go/](examples/load/source.go/), [example-otel/](example-otel/)
 (docker-gated `check.sh`). **ClickHouse connection semantics are the driver's** —
 [ClickHouse/clickhouse-go/v2](https://github.com/ClickHouse/clickhouse-go/v2) via
 [gorm.io/driver/clickhouse](https://github.com/go-gorm/clickhouse); GORM semantics are
@@ -19,7 +19,7 @@ registers nothing (`starter_test.go:TestClickhouseNotTriggered`).
 ## 1. Complete worked project
 
 A service with a direct-dial instance and a discovery-backed instance, both against a
-single-node ClickHouse. File tree (mirrors [examples/load/wiring_test.go/](examples/load/wiring_test.go/)):
+single-node ClickHouse. File tree (mirrors [examples/load/](examples/load/)):
 
 ```
 demo/
@@ -28,8 +28,8 @@ demo/
 ├── discovery.go
 ├── conf/
 │   └── app.properties
-├── docker-compose.yml   # from examples/load/wiring_test.go/docker-compose.yml (clickhouse-server:24)
-└── check.sh             # from examples/load/wiring_test.go/check.sh
+├── docker-compose.yml   # from examples/load/docker-compose.yml (clickhouse-server:24)
+└── check.sh             # from examples/load/check.sh
 ```
 
 **go.mod** (deps that matter):
@@ -42,7 +42,7 @@ require (
 )
 ```
 
-**main.go** (trimmed from `examples/load/wiring_test.go/main.go`) — note the ClickHouse-specific modeling:
+**main.go** (trimmed from `examples/load/main.go`) — note the ClickHouse-specific modeling:
 
 ```go
 package main
@@ -100,7 +100,7 @@ func runTest(s *Service) {
     _ = s.DB.Set("gorm:table_options", "ENGINE=MergeTree ORDER BY (id)").AutoMigrate(&KV{})
     _ = s.DB.Create(&KV{ID: 1, Key: "key", Value: "value"}).Error
     // No multi-statement transactions in ClickHouse — batch insert + Count
-    // instead of s.DB.Transaction(...), as the examples/load/wiring_test.go demonstrates.
+    // instead of s.DB.Transaction(...), as the examples/load/ demonstrates.
     batch := []KV{{ID: 2, Key: "k2", Value: "v2"}, {ID: 3, Key: "k3", Value: "v3"}}
     _ = s.DB.Create(&batch).Error
     var discVersion string
@@ -123,7 +123,7 @@ func init() {
 }
 ```
 
-**conf/app.properties** (copied from `examples/load/wiring_test.go/conf/app.properties`):
+**conf/app.properties** (copied from `examples/load/conf/app.properties`):
 
 ```properties
 spring.gorm.primary.backend=clickhouse
@@ -171,7 +171,7 @@ services:
 
 ```bash
 docker compose up -d && wait-healthy     # or just ./check.sh
-go run .                                  # "Response from server:" + "Response from discovered server:"
+go run .                                  # prints "gorm-clickhouse: ..." and "discovery: clickhouse resolved via backend -> ..."
 go run . -manual & curl http://127.0.0.1:9090/clickhouse_version
 ```
 
@@ -223,7 +223,7 @@ round's connect budget onto the dial.
 With `service-name` set, the configured `addr` is never dialed — `build` requires a
 non-empty `addr` **or** `service-name`, and an `addr` left alongside a routing
 `service-name` is ignored with a warning (the family-wide rule, `discovery.Addressing`), so
-the examples/load/wiring_test.go's discovery instance sets none. In mesh mode the configured Addr is used as-is
+the examples/load/'s discovery instance sets none. In mesh mode the configured Addr is used as-is
 (sidecar owns discovery+LB), though TLS may still force the native path.
 
 ### 2.3 One query, layer by layer
@@ -283,9 +283,9 @@ seed endpoint resolves `opts.Addr`; an `addr` set anyway is ignored with a warni
 
 - No multi-statement transactions — `db.Transaction(...)` is not the tool; batch writes +
   async engine semantics are ([docs](https://clickhouse.com/docs)).
-- No unique-index enforcement; `uniqueIndex` tags are decorative (examples/load/wiring_test.go omits them).
+- No unique-index enforcement; `uniqueIndex` tags are decorative (examples/load/ omits them).
 - `AutoMigrate` needs an engine: pass `gorm:table_options` (e.g. `ENGINE=MergeTree
-  ORDER BY (id)`), as the examples/load/wiring_test.go does.
+  ORDER BY (id)`), as the examples/load/ does.
 
 ---
 
@@ -311,7 +311,7 @@ spring.gorm.primary.tls.enabled=true
 
 ### 4.2 Verify discovery addressing
 
-The examples/load/wiring_test.go's `discovery` instance sets no `addr` — the seed endpoint fills `opts.Addr`;
+The examples/load/'s `discovery` instance sets no `addr` — the seed endpoint fills `opts.Addr`;
 `Response from discovered server:` proves the address came from the backend. Scale the backend endpoint and watch new
 subsequent governed rounds land on it — every round picks a peer and runs on that endpoint's pool.
 
@@ -365,4 +365,4 @@ Design suspects: dual construction paths (DSN vs native) mean TLS/discovery beha
 diverges from the DSN-only dialects — invisible in config; `read-timeout` semantics differ per
 path (DSN string vs `ch.Options`) though both come from the same key. (Closed 2026-12-17:
 "dummy `addr` still populates `opts.Addr` on the discovery path" — the seed endpoint does,
-so the examples/load/wiring_test.go's discovery instance sets no `addr`.)
+so the examples/load/'s discovery instance sets no `addr`.)

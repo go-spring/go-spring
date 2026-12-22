@@ -26,6 +26,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/nats-io/nats.go"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -39,13 +40,21 @@ import (
 	"go-spring.org/stdlib/errutil"
 )
 
+// natsConn is the slice of *nats.Conn the consumer uses: subscriptions, the
+// drain at shutdown, and the health probe.
+type natsConn interface {
+	QueueSubscribe(subj, queue string, cb nats.MsgHandler) (*nats.Subscription, error)
+	Drain() error
+	FlushTimeout(ttl time.Duration) error
+}
+
 // Consumer is the inbound server bean: it subscribes every configured topic
 // and delivers each message to the application handler through the inbound
 // observation chain.
 type Consumer struct {
 	// raw is the underlying NATS connection, held privately: it is the
 	// subscription carrier and the drain target.
-	raw *nats.Conn
+	raw natsConn
 
 	// prop is the process traffic convention, used to extract the upstream
 	// trace and the load-test marker from each delivered message.
@@ -61,7 +70,7 @@ type Consumer struct {
 
 	mu       sync.Mutex
 	subs     []*nats.Subscription
-	stopCh   chan struct{}
+	cancel   context.CancelFunc
 	stopOnce sync.Once
 	stopErr  error
 }
@@ -89,16 +98,28 @@ func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Drive
 		topics:  append([]string(nil), c.Topics...),
 		group:   c.Group,
 		handler: messaging.Recover(messaging.Wrap(handler, mw)),
-		stopCh:  make(chan struct{}),
 	}, nil
 }
 
 // Run subscribes every topic after the application signals readiness and blocks
-// until Stop. It implements [gs.Server].
+// until ctx is cancelled or Stop is called. Both exits run the same
+// once-guarded cleanup. It implements [gs.Server].
 func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
+	loopCtx, cancel := context.WithCancel(ctx)
+	c.mu.Lock()
+	c.cancel = cancel
+	c.mu.Unlock()
+	defer c.close()
+
 	<-sig.TriggerAndWait()
+	if loopCtx.Err() != nil {
+		return nil
+	}
 
 	for _, topic := range c.topics {
+		if loopCtx.Err() != nil {
+			return nil
+		}
 		observe := c.inboundMiddleware(topic)
 		sub, err := c.raw.QueueSubscribe(topic, c.group, func(nm *nats.Msg) {
 			deliver := inbound.Chain(
@@ -127,37 +148,58 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 			return errutil.Explain(err, "nats: subscribe %q", topic)
 		}
 		c.mu.Lock()
+		if loopCtx.Err() != nil {
+			c.mu.Unlock()
+			_ = sub.Unsubscribe()
+			return nil
+		}
 		c.subs = append(c.subs, sub)
 		c.mu.Unlock()
 	}
 	log.Info(ctx, log.TagAppDef, "nats consumer started", log.String("group", c.group), log.Strings("topics", c.topics))
 
-	select {
-	case <-ctx.Done():
-		return nil
-	case <-c.stopCh:
-		return nil
-	}
+	<-loopCtx.Done()
+	return nil
 }
 
 // Ping reports whether the broker is reachable, through the underlying
 // connection. It is the capability the instance's health indicator probes.
-func (c *Consumer) Ping(ctx context.Context) error { return common.Ping(ctx, c.raw) }
+func (c *Consumer) Ping(ctx context.Context) error {
+	timeout := time.Second
+	if deadline, ok := ctx.Deadline(); ok {
+		timeout = time.Until(deadline)
+		if timeout <= 0 {
+			return ctx.Err()
+		}
+	}
+	return c.raw.FlushTimeout(timeout)
+}
 
-// Stop unsubscribes every topic and drains the connection. It implements
+// Stop unsubscribes every topic and drains the connection. It is idempotent:
+// when ctx cancellation already cleaned up, Stop only returns. It implements
 // [gs.Server].
 func (c *Consumer) Stop(context.Context) error {
+	c.close()
+	return c.stopErr
+}
+
+// close runs the one cleanup shared by Run's exit and Stop: cancel the wait,
+// unsubscribe every topic and drain the connection.
+func (c *Consumer) close() {
 	c.stopOnce.Do(func() {
-		close(c.stopCh)
 		c.mu.Lock()
+		cancel := c.cancel
+		if cancel != nil {
+			cancel()
+		}
 		subs := c.subs
+		c.subs = nil
 		c.mu.Unlock()
 		for _, sub := range subs {
 			_ = sub.Unsubscribe()
 		}
 		c.stopErr = c.raw.Drain()
 	})
-	return c.stopErr
 }
 
 // --- The consume pipeline ---

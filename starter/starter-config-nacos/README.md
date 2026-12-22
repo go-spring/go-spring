@@ -68,7 +68,7 @@ type Demo struct {
 
 When the remote config changes, the provider's change listener triggers an
 application property refresh, and all bound `gs.Dync` fields are updated
-atomically. See [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go) for the full
+atomically. See [examples/basic/](examples/basic/main.go) for the full
 publish to hot-reload flow.
 
 ## How It Works

@@ -14,7 +14,7 @@
 
 终端 1，启动服务并保持运行：
 ```bash
-cd starter-pprof/examples/basic/README_CN.md
+cd starter/starter-pprof/examples/basic
 go run . -manual
 ```
 

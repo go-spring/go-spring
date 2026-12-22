@@ -13,7 +13,7 @@ Etcd-backed governance rule source with starter-governance-etcd.
 ## Manual Testing
 
 ```bash
-cd starter-governance-etcd/examples/basic/main.go
+cd starter/starter-governance-etcd/examples/basic
 docker compose up -d
 go run . -manual
 ```

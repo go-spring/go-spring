@@ -68,4 +68,4 @@ wrapper `observability` 等）见 starter-gorm README。`:memory:` 每个连接�
 
 ## 兼容性
 
-SQLite 是进程内数据库 —— 无 TLS、无服务发现可配置，examples/basic/wiring_test.go 无需 docker。
+SQLite 是进程内数据库 —— 无 TLS、无服务发现可配置，examples/basic/ 无需 docker。

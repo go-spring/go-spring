@@ -206,7 +206,7 @@ func (b *myLocker) Acquire(ctx context.Context, key string, opts ...lock.Option)
 
 ## 示例
 
-可运行、自校验的演示见 [`examples/basic/wiring_test.go/`](examples/basic/wiring_test.go/)：
+可运行、自校验的演示见 [`examples/basic/`](examples/basic/)：
 
 ```
 cd cloud/lock/examples/basic && go run .

@@ -73,13 +73,14 @@ func init() {
 
 		// The `:=` default makes an absent table legal: a consumer-only process
 		// has no server entries and registers no server beans, instead of
-		// failing the bind.
+		// failing the bind. The gs.Server bean carries the family prefix so it
+		// cannot collide with another family's entry of the same name.
 		return conf.BindEach(p, "${spring.dubbo.server:=}", func(name string, c ServerConfig) error {
 			r.Provide(newServer,
 				gs.IndexArg(1, gs.ValueArg(name)),
 				gs.IndexArg(2, gs.ValueArg(c)),
 				gs.IndexArg(3, gs.TagArg(name)),
-			).Name(name)
+			).Name("dubbo." + name)
 			return nil
 		})
 	})

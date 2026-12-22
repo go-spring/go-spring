@@ -21,7 +21,7 @@ import _ "go-spring.org/starter-neo4j"
 
 ### 2. Configure the Neo4j Instance
 
-Add Neo4j configuration in your project's [configuration file](examples/load/wiring_test.go/conf/app.properties):
+Add Neo4j configuration in your project's [configuration file](examples/load/conf/app.properties):
 
 ```properties
 spring.neo4j.graph.uri=bolt://127.0.0.1:7687
@@ -50,7 +50,7 @@ res, err := StarterNeo4j.ExecuteQuery(ctx, s.Neo4j,
 
 ## Core Features
 
-The [main.go](examples/load/wiring_test.go/main.go) file demonstrates the following core Neo4j features:
+The [main.go](examples/load/main.go) file demonstrates the following core Neo4j features:
 
 * **Create nodes**: create or update a node with properties using `MERGE ... SET`.
 * **Query nodes**: read a node back with `MATCH` and inspect its properties.
@@ -75,14 +75,14 @@ statement follows the configured policy.
   implementation, so every entry under `spring.neo4j.<name>` is an instance;
   reference them by name. There is no `backend` discriminator.
 * **Support Neo4j extensions**: implement the `Driver` interface to extend Neo4j functionality — see the
-  examples/load/wiring_test.go implementation `AnotherNeo4jDriver`.
+  examples/load/ implementation `AnotherNeo4jDriver`.
 * **Service discovery**: set `service-name` on an instance to resolve its
   **routing seed** through a registered discovery backend instead of the URI
   host. The seed is spliced into the URI host at construction; the driver then
   reads the routing table from it and owns server selection, while the same
   resolver stays behind the driver's `AddressResolver` fallback for
   router refresh. Select the backend with `discovery`; a company contributes a
-  `discovery.Discovery` bean (see `examples/load/wiring_test.go/discovery.go`).
+  `discovery.Discovery` bean (see `examples/load/discovery.go`).
 
   ```properties
   spring.neo4j.disc.uri=neo4j://0.0.0.0:0

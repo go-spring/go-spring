@@ -12,7 +12,7 @@ Run this example to test Lua script filtering with `starter-lua-filter`.
 
 Terminal 1, start the service and keep it running:
 ```bash
-cd starter-lua-filter/examples/basic/README_CN.md
+cd starter/experimental/starter-lua-filter/examples/basic
 go run . -manual
 ```
 

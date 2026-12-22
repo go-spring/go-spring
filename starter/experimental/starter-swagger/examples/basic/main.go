@@ -26,9 +26,9 @@ import (
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 	StarterSwagger "go-spring.org/starter-swagger"
 )
@@ -73,14 +73,12 @@ func runTest() {
 		log.Error(ctx, log.TagAppDef, fmt.Errorf("UI page missing expected markers: %q", page), "UI page missing expected markers", log.String("page", page))
 		os.Exit(1)
 	}
-	fmt.Println("Response from server: /swagger/ served the Swagger UI shell")
 
 	// Feature 2: index.html resolves to the same shell.
 	if idx := mustGet(ctx, "http://127.0.0.1:9696/swagger/index.html"); !strings.Contains(idx, "swagger-ui") {
 		log.Error(ctx, log.TagAppDef, fmt.Errorf("index.html missing UI markers: %q", idx), "index.html missing UI markers", log.String("idx", idx))
 		os.Exit(1)
 	}
-	fmt.Println("Response from server: /swagger/index.html served the same shell")
 
 	// Feature 3: the generated OpenAPI document is served verbatim.
 	spec := mustGet(ctx, "http://127.0.0.1:9696/swagger/openapi.json")
@@ -88,7 +86,6 @@ func runTest() {
 		log.Error(ctx, log.TagAppDef, fmt.Errorf("spec missing expected content: %q", spec), "spec missing expected content", log.String("spec", spec))
 		os.Exit(1)
 	}
-	fmt.Println("Response from server: /swagger/openapi.json served the OpenAPI document")
 
 }
 
@@ -108,7 +105,3 @@ func mustGet(ctx context.Context, url string) string {
 	}
 	return string(body)
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

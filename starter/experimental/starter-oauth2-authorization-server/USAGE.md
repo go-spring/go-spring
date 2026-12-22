@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the source (`starter.go`, `config.go`, `store.go`, `token.go`, `pkce.go`, `server.go`)
-and the runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (smoke: `examples/basic/wiring_test.go/check.sh`). **Protocol semantics are
+and the runnable [examples/basic/](examples/basic/) (smoke: `examples/basic/check.sh`). **Protocol semantics are
 [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749),
 [RFC 7636](https://datatracker.ietf.org/doc/html/rfc7636),
 [RFC 7662](https://datatracker.ietf.org/doc/html/rfc7662),
@@ -18,19 +18,19 @@ registers no beans.
 
 ## 1. Complete worked project
 
-The examples/basic/wiring_test.go runs both the authorization server (`/oauth2/*`) and a resource server (`/api/*`,
+The examples/basic/ runs both the authorization server (`/oauth2/*`) and a resource server (`/api/*`,
 verified by `starter-oauth2-resourceserver`) in one process with zero external dependencies:
 
 ```
-examples/basic/wiring_test.go/
+examples/basic/
 ├── go.mod
 ├── main.go            # provides ResourceOwnerAuthenticator / TokenCustomizer, mounts Handler()
-├── wiring_test.go     # millisecond wiring check
+├──      # millisecond wiring check
 └── conf/
     └── app.properties
 ```
 
-Run `bash examples/basic/wiring_test.go/check.sh`. It self-asserts:
+Run `bash examples/basic/check.sh`. It self-asserts:
 1. Public client `authorization_code + PKCE (S256)` minting access + refresh tokens.
 2. `TokenCustomizer` stamping `aud=orders-api`, verified by `starter-oauth2-resourceserver`.
 3. `refresh_token` rotation and rejection of replaying the rotated token.

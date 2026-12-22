@@ -102,7 +102,7 @@ return coord.Commit(context.Background(), xid)    // drops the undo logs
 
 Each database self-registers a branch the first time it writes under `ctx`; a
 database that writes several times is committed/rolled back exactly once. See
-[examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go) for a runnable two-database demo
+[examples/basic/main.go](examples/basic/main.go) for a runnable two-database demo
 covering the commit path, the rollback path and the write-write conflict.
 
 ### 4. Or declare it as `@GlobalTransactional`

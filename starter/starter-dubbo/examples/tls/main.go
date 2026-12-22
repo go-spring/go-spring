@@ -37,9 +37,9 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/client"
 	"dubbo.apache.org/dubbo-go/v3/tls"
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/certs"
+	"go-spring.org/spring/gs"
 	StarterDubbo "go-spring.org/starter-dubbo"
 	greet "go-spring.org/starter-dubbo/examples/tls/idl/proto"
 )

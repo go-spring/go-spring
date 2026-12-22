@@ -170,7 +170,7 @@ func TestBuild(t *testing.T) {
 
 	// Port 1 on loopback is closed: the open must fail fast (dial timeout
 	// bounded by PingTimeout), returning a nil client rather than hanging.
-	client, err := gormcore.Open(spec.Dialector, spec.Pool, gormcore.Options{Engine: "microsoft.sql_server", Center: testCenter(t)})
+	client, err := gormcore.Open(spec, testCenter(t))
 	if err == nil {
 		_ = client.Destroy()
 		t.Fatal("expected a connection error for a closed port")

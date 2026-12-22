@@ -426,7 +426,7 @@ func injectArrayElement(fv reflect.Value, ft reflect.StructField, prefix string,
 			}
 			m[k] = newVal
 		}
-		s = flatten.NewPropertiesStorage(flatten.NewProperties(m))
+		s = flatten.NewProperties(m)
 		for i := 0; ; i++ {
 			elemKey := prefix + "[" + strconv.Itoa(i) + "]"
 			if !s.Exists(elemKey) { // No more elements

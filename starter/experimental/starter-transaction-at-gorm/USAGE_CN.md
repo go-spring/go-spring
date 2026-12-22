@@ -141,7 +141,7 @@ func (s *BankService) purchase(ctx context.Context, cost, qty int, failStock boo
 ```
 
 （`openDB` 与 `gs.Provide(newBankService)` 的接线在
-[examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go)——直接照抄；每个 sqlite 句柄设
+[examples/basic/main.go](examples/basic/main.go)——直接照抄；每个 sqlite 句柄设
 `MaxOpenConns(1)`，避免共享内存库被每连接复制。）
 
 **conf/app.properties** —— 完整带注释的配置面（两个 key 均为默认值，写出来便于发现）：
@@ -170,10 +170,10 @@ spring.observability.trace.insecure=true
 spring.observability.trace.sampler-ratio=1.0
 ```
 
-**验证**（与冒烟验证过的 examples/basic/wiring_test.go 同构）：
+**验证**（与冒烟验证过的 examples/basic/ 同构）：
 
 ```bash
-bash examples/basic/wiring_test.go/check.sh
+bash examples/basic/check.sh
 # 期望输出：
 #   commit path OK: balance=70 stock=8 undo=0
 #   rollback path OK: balance=70 stock=8 undo=0 - stock service unavailable
@@ -268,7 +268,7 @@ gs.Run()
 
 ### 4.1 SQL 错误回滚 —— 前后对照 at_undo_log
 
-跑 examples/basic/wiring_test.go（`bash examples/basic/wiring_test.go/check.sh`，或 examples/basic/wiring_test.go/ 下 `go run . -manual`）。`runTest`
+跑 examples/basic/（`bash examples/basic/check.sh`，或 examples/basic/ 下 `go run . -manual`）。`runTest`
 里的断言就是这一演练：
 
 - 失败的 `purchase(50, 5, failStock=true)` 之后：`balance=70 stock=8 undo=0`——账户
@@ -279,9 +279,9 @@ gs.Run()
 
 ### 4.2 写-写隔离演练
 
-examples/basic/wiring_test.go 路径 3：让一个全局事务持有 account 行 1 不放，再开第二个碰同一行——第二条
+examples/basic/ 路径 3：让一个全局事务持有 account 行 1 不放，再开第二个碰同一行——第二条
 语句以 `at: global row lock conflict`（`at.ErrLockConflict`）失败，第二个事务什么都没
-暂存。在 trace 里读作 errored 的 `at.*` span，或像 examples/basic/wiring_test.go 那样断言
+暂存。在 trace 里读作 errored 的 `at.*` span，或像 examples/basic/ 那样断言
 `errors.Is(err, at.ErrLockConflict)`。
 
 ### 4.3 崩溃恢复演练 —— kill -9 后的孤儿 undo log —— **已修复：启动 Runner**
@@ -310,7 +310,7 @@ examples/basic/wiring_test.go 路径 3：让一个全局事务持有 account 行
   实例的在途事务）。这类部署须设 `recover-on-start=false` 并自行对账；跨库 branch
   顺序也不重建（各库按自身 id 逆序重放）。
 
-基于落盘数据库的手工演练：让 examples/basic/wiring_test.go 接 sqlite 文件库，在两个 branch 事务之间加
+基于落盘数据库的手工演练：让 examples/basic/ 接 sqlite 文件库，在两个 branch 事务之间加
 sleep，中途 kill -9，重启——期望先看到 `at recovery: found N orphaned undo-log
 entries ...` ERROR，随后每个 XID 一条 `at recovery: global transaction "<xid>"
 rolled back` INFO，且 `SELECT COUNT(*) FROM at_undo_log` → 0。
@@ -336,7 +336,7 @@ rolled back` INFO，且 `SELECT COUNT(*) FROM at_undo_log` → 0。
 | 回滚报 `branch %q rollback: ...` | 恢复 SQL 失败（schema 漂移、行已不存在、连接问题） | 查死 XID 的 `at_undo_log.context` JSON；手工恢复；语义见 StatusRollbackFailed（at.go:180-182）。 |
 | undo-log 行只增不清 | `recover-on-start=false`，或某次回放失败（ERROR 会点名 XID 且保留日志），或 StatusCommitFailed 的 branch | 监控 `SELECT COUNT(*) FROM at_undo_log`；查死 XID 的 `at_undo_log.context` JSON 手工恢复（安全：它们的事务不可能再定局）。 |
 | gorm 报插件重名 | 同一 handle 调了两次 `db.Use`（名字 `at:<resource>`） | 每个 handle 接入一次。 |
-| 重启后崩溃孤儿没被回滚 | plugin 在装配之后才装（Runner 里 / `gs.Run` 内），恢复扫描没看到该库 | 像 examples/basic/wiring_test.go 那样在 bean 构造期 `db.Use(NewPlugin(...))`。 |
+| 重启后崩溃孤儿没被回滚 | plugin 在装配之后才装（Runner 里 / `gs.Run` 内），恢复扫描没看到该库 | 像 examples/basic/ 那样在 bean 构造期 `db.Use(NewPlugin(...))`。 |
 
 ---
 

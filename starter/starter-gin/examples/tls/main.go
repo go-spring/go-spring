@@ -38,9 +38,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/cloud/smoke/certs"
+	"go-spring.org/spring/gs"
 	StarterGin "go-spring.org/starter-gin"
 )
 

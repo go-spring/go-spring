@@ -36,7 +36,6 @@ server 无条件导出、没有按 server 区分的 key。同一进程里第二�
 `conf/app.properties`：
 
 ```properties
-spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.alpha.addr=127.0.0.1:20000

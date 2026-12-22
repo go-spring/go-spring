@@ -531,7 +531,7 @@ Go-Spring 借鉴 Spring 的 `@Conditional` 思想，实现了灵活强大的条�
 - **`gs.OnBean[Type]("name")`**：当指定类型/名称的 Bean 存在时激活
 - **`gs.OnMissingBean[Type]("name")`**：当指定类型/名称的 Bean 不存在时激活
 - **`gs.OnSingleBean[Type]("name")`**：当指定类型/名称的 Bean 是唯一实例时激活
-- **`gs.OnFunc(func(ctx gs.ConditionContext) (bool, error))`**：使用自定义条件逻辑判断是否激活
+- **`gs.OnFunc(desc string, fn func(ctx gs.ConditionContext) (bool, error))`**：使用自定义条件逻辑判断是否激活；`desc` 说明这条规则检查什么，条件关掉 Bean 时会原样打出
 
 示例：
 
@@ -541,6 +541,21 @@ gs.Provide(NewService).
 ```
 
 只有当配置文件中存在 `service.enabled=true` 时，`NewService` 才会注册。
+
+`OnProperty` 还支持表达式判断：在期望值前加上 `expr:` 前缀，配置值在表达式中以 `$` 表示，
+通过 `gs.RegisterExpressFunc` 注册的函数也可以在表达式中调用。
+
+```go
+gs.Provide(NewService).
+	Condition(gs.OnProperty("server.port").HavingValue("expr: int($) > 8080"))
+```
+
+`gs.OnExpression` 用于对多个配置项写布尔表达式，配置项以 `${property-name}` 引用。
+引用值是字符串，数值比较需使用 `int(${property-name})`；被引用配置项缺失或不是叶子节点时条件求值失败。
+
+```go
+gs.OnExpression("int(${server.port}) > 8080 && ${app.env} == 'prod'")
+```
 
 ### 2️⃣ 🔁 支持组合条件
 
@@ -582,7 +597,7 @@ Module 是 Go-Spring 的**条件化配置模块**机制，它可以根据配置�
 Module 的核心接口非常简洁：
 
 ```go
-gs.Module(condition gs.PropertyCondition, fn func(r gs.BeanProvider, p flatten.Storage) error)
+gs.Module(condition gs.Condition, fn func(r gs.BeanProvider, p flatten.Storage) error)
 ```
 
 - `condition`：属性条件，只有满足条件时才会执行模块内的 Bean 注册（通常使用 `gs.OnProperty("key")` 创建）
@@ -680,7 +695,7 @@ http:
 - `gs.Provide(objOrCtor, args...)` 收构造函数 `func(...)bean` 或 `func(...)(bean, error)`。**interface 是合法 bean 类型**（`typeutil.IsBeanType` 对 `chan`/`func`/`interface`/pointer-to-struct 为真），尽管 `gs.Provide` doc 注释说「必须是引用类型」。
 - ctor 参数用 Arg 助手：`gs.TagArg("name")` 按名、`gs.TagArg("")` 按类型、`gs.TagArg("?")` 可空、`gs.ValueArg(v)` 固定值、`gs.IndexArg(n, arg)` 按位置（也是注入可变参数的方式）、`gs.BindArg(fn)` 动态。
 - **ctor 首参为 `*gs.ContextProvider` 时，其后每个参数必须显式 `gs.IndexArg(1, ...)`。** 裸 `TagArg`/`ValueArg` 会绑到 index 0 的 ctx 而启动炸（`cannot assign type string to type *gs_app.ContextProvider` 或 `property "spring.xxx" is not a simple value`）；单参裸 `ValueArg` 也炸（`gs_arg.NewArgList` 按位置绑、不跳过 ctx）。凡 `gs.Module`/`gs.Group` 循环里 `newClient(cp, name, c)` 都按此写。
-- `gs.Module(c PropertyCondition, fn)` 的参数类型是 `PropertyCondition`，**不能传 `gs.And(...)`**（`gs.And` 返回 `gs.Condition`）。而 `gs.Provide(...).Condition(...)` 是 variadic `gs.Condition`，可以塞 `And`/`Not`。→ `gs.Module` 的能力 gating 用「体内绑 master 判断」，`gs.Provide` 用 `.Condition` 追加。这也是「命名实例族不走 `gs.And`」的由来。
+- `gs.Module(c gs.Condition, fn)` 接受任意条件——`gs.OnProperty`、`gs.And(...)`、`gs.Not(...)`，`nil` 表示总是运行——和 `.Condition(...)` 同一个类型。条件在 module 体之前评估，module 体里不需要再手工判属性。
 - `gs.Group[T, R](tag string, fn func(cp *gs.ContextProvider, name string, c T) (R, error), d func(R) error)`：`fn` 收 **3 个参数**（ContextProvider、条目名、配置值），`tag` 必须是 `${...}` 形式否则 panic，map key 作 bean 名、第三参 `d` 作 Destroy。需要额外注入依赖时手写 `gs.Module` + `conf.BindEach`。
 - func 类型 arg 注入：`gs.TagArg("?")` → 单个可空 bean（无 bean 时 nil，零值保留，两个 bean 报歧义）；`[]SomeFuncType` → 集合（空切片 / 按名排序）；map 集合 `map[string]Iface` 的 `?` 给**空非 nil map**，判别码须同时容忍空 map 与 nil。`gs.IndexArg(n, gs.TagArg("?"))` 可单独出现，不会被「indexed 与 non-indexed 混用」拒绝。
 - ctor 返回值上带 tag 的结构体字段会被 gs autowire（不止直接 `gs.Provide(&Struct{})`）；未带 tag 的 ctor 参数按类型绑，带 tag 的字段随后填。
@@ -1021,7 +1036,7 @@ Go-Spring 深度尊重 Go 原生生态，框架本身完全兼容标准库和各
 想要快速上手？可以看看这些资源：
 
 - 📖 **完整文档**：[go-spring/go-spring](https://github.com/go-spring/go-spring)
-- 💡 **示例项目**：[go-spring/examples](https://github.com/go-spring/go-spring/tree/master/docs/4.examples)
+- 💡 **示例项目**：[go-spring/examples](https://github.com/go-spring/go-spring/blob/master/website/cn/docs/3.examples/examples.md)
 - 📦 **生态 Starter**：[Go-Spring 组织](https://github.com/go-spring) 维护了许多开箱即用的模块
 
 ## 14. 🏢 谁在使用 Go-Spring？

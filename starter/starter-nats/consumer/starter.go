@@ -58,12 +58,12 @@ func init() {
 			).Name("messaging.consumer." + name).As[gs.Server]()
 
 			// Contribute a readiness/startup indicator for this instance unless
-			// the user disabled it (health=false), injecting the bean above by
-			// name.
+			// the user disabled it (health=false), injecting the consumer bean
+			// registered above by name.
 			if c.Health {
 				r.Provide(func(cons *Consumer) *health.Indicator {
 					return newHealth(name, cons)
-				}, gs.TagArg(name)).Name("nats-consumer:" + name)
+				}, gs.TagArg("messaging.consumer."+name)).Name("nats-consumer:" + name)
 			}
 		}
 		return nil

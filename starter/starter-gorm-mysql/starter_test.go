@@ -133,7 +133,7 @@ func TestBuildPlainSpec(t *testing.T) {
 
 	// Port 1 on loopback is closed: the open must fail fast with a connection
 	// error from the shared open path, returning a nil client.
-	client, err := gormcore.Open(spec.Dialector, spec.Pool, gormcore.Options{Engine: "mysql", Service: spec.Service, Center: testCenter(t)})
+	client, err := gormcore.Open(spec, testCenter(t))
 	if err == nil {
 		_ = client.Destroy()
 		t.Fatal("expected a connection error for a closed port")

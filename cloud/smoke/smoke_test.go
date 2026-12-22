@@ -254,3 +254,12 @@ func TestUntilAndRetry(t *testing.T) {
 	assert.That(t, code).Equal(1)
 	assert.That(t, stderr).Equal("FAIL: call greet: still failing after 120ms: connection refused\n")
 }
+
+func TestWithoutProperties(t *testing.T) {
+	t.Setenv("GS_ARGS_PREFIX", "")
+	args := []string{"-manual", "-D", "spring.a=1", "-Dspring.b=2", "--", "pos"}
+	assert.That(t, withoutProperties(args)).Equal([]string{"-manual", "--", "pos"})
+
+	t.Setenv("GS_ARGS_PREFIX", "-P")
+	assert.That(t, withoutProperties([]string{"-P", "spring.a=1", "-D", "keep"})).Equal([]string{"-D", "keep"})
+}

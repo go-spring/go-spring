@@ -38,8 +38,8 @@ import (
 	"strings"
 	"time"
 
-	"go-spring.org/log"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/log"
 	_ "go-spring.org/starter-actuator"
 	_ "go-spring.org/starter-otel"
 	"go.opentelemetry.io/otel"

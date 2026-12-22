@@ -50,7 +50,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches("inject field ErrorPlugin.Value error >> no value configured and no default specified")
 	})
@@ -61,7 +61,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.value", "${nonexistent_prop}")
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches(`property reference "\${nonexistent_prop}" does not exist`)
@@ -73,7 +73,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches("inject field ErrorPlugin.Level error >> invalid log level: \"NOT-EXIST-LEVEL\"")
 	})
@@ -85,7 +85,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches(`inject field ErrorPlugin.N error >> parse "abc" to uint64 error: strconv.ParseUint: parsing "abc": invalid syntax`)
 	})
@@ -97,7 +97,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches(`inject field ErrorPlugin.N error >> parse "abc" to int64 error: strconv.ParseInt: parsing "abc": invalid syntax`)
 	})
@@ -109,7 +109,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches(`inject field ErrorPlugin.N error >> parse "abc" to float64 error: strconv.ParseFloat: parsing "abc": invalid syntax`)
 	})
@@ -121,7 +121,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches(`inject field ErrorPlugin.N error >> parse "abc" to bool error: strconv.ParseBool: parsing "abc": invalid syntax`)
 	})
@@ -132,7 +132,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches(`inject field ErrorPlugin.M error >> unsupported inject type chan error for field at test`)
 	})
@@ -143,7 +143,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[SuccessPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		v, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Nil()
 		p := v.Interface().(*SuccessPlugin)
@@ -156,7 +156,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[SuccessPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		v, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Nil()
 		p := v.Interface().(*SuccessPlugin)
@@ -169,7 +169,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[SuccessPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.value", "world")
 		v, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Nil()
@@ -183,7 +183,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[SuccessPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("prop.value", "property_value")
 		s.Set("test.value", "${prop.value}")
 		v, err := newPlugin(typ, "test", s)
@@ -199,7 +199,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[SlicePlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.values", "apple,banana,cherry")
 		v, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Nil()
@@ -213,7 +213,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[SlicePlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.numbers[0]", "10")
 		s.Set("test.numbers[1]", "20")
 		s.Set("test.numbers[2]", "30")
@@ -229,7 +229,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[SlicePlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.numbers[0]", "10")
 		s.Set("test.numbers[2]", "30")
 		v, err := newPlugin(typ, "test", s)
@@ -243,7 +243,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[SlicePlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("prop.array", "property,value,array")
 		s.Set("test.values", "${prop.array}")
 		v, err := newPlugin(typ, "test", s)
@@ -258,7 +258,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.numbers", "1,abc,3")
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches(`inject field ErrorPlugin.Numbers error >> inject Numbers\[1] error >> parse "abc" to int error: strconv.ParseInt: parsing "abc": invalid syntax`)
@@ -270,7 +270,7 @@ func TestInjectAttribute(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.channels", "test")
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches(`inject field ErrorPlugin.Channels error >> inject Channels\[0] error >> unsupported inject type chan error`)
@@ -285,7 +285,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches(`inject field ErrorPlugin.Layout error >> PluginElement tag is empty`)
 	})
@@ -296,7 +296,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.layout.type", "TextLayout")
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches(`inject field ErrorPlugin.Layout error >> unsupported inject type map\[string]log.Layout`)
@@ -308,7 +308,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches(`inject field ErrorPlugin.Layouts error >> no plugin type configured and no default specified`)
 	})
@@ -319,7 +319,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches("inject field ErrorPlugin.Layout error >> plugin NotExistElement not found")
 	})
@@ -330,7 +330,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.layout.type", "NotExistElement")
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches("inject field ErrorPlugin.Layout error >> plugin NotExistElement not found")
@@ -342,7 +342,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.appenderRef[0].ref", "file")
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Nil()
@@ -354,7 +354,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.appenderRef.ref", "file")
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Nil()
@@ -366,7 +366,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches("inject field ErrorPlugin.Layouts error >> no plugin type configured and no default specified")
 	})
@@ -377,7 +377,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.layout.dummy", "")
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches("inject field ErrorPlugin.Layouts error >> no plugin type configured and no default specified")
@@ -389,7 +389,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches("inject field ErrorPlugin.Layout error >> plugin NotExistElement not found")
 	})
@@ -400,7 +400,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.layout.type", "NotExistElement")
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches("inject field ErrorPlugin.Layout error >> plugin NotExistElement not found")
@@ -412,7 +412,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.layout.type", "FileAppender")
 		s.Set("test.layout.file", "app.log")
 		_, err := newPlugin(typ, "test", s)
@@ -425,7 +425,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.layout.type", "FileAppender")
 		s.Set("test.layout.file", "app.log")
 		_, err := newPlugin(typ, "test", s)
@@ -438,7 +438,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.layout[1].type", "TextLayout")
 		v, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches(`inject field ErrorPlugin.Layouts error >> missing plugin element test.layout\[0\]`)
@@ -451,7 +451,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches(`inject field ErrorPlugin.Appenders error >> inject field FileAppender.FileName error >> no value configured and no default specified`)
 	})
@@ -462,7 +462,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		s.Set("test.appender.type", "FileAppender")
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches(`inject field ErrorPlugin.Appenders error >> inject field FileAppender.FileName error >> no value configured and no default specified`)
@@ -474,7 +474,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[ErrorPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		_, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Matches(`inject field ErrorPlugin.Appender error >> inject field FileAppender.FileName error >> no value configured and no default specified`)
 	})
@@ -485,7 +485,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[SuccessPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		v, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Nil()
 		p := v.Interface().(*SuccessPlugin)
@@ -498,7 +498,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[SuccessPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		ps.Set("test.layout.type", "TextLayout")
 		v, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Nil()
@@ -512,7 +512,7 @@ func TestInjectElement(t *testing.T) {
 		}
 		typ := reflect.TypeFor[SuccessPlugin]()
 		ps := flatten.NewProperties(nil)
-		s := flatten.NewPropertiesStorage(ps)
+		s := ps
 		ps.Set("test.layout.type", "TextLayout")
 		v, err := newPlugin(typ, "test", s)
 		assert.Error(t, err).Nil()

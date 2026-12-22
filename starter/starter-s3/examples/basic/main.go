@@ -25,9 +25,9 @@ import (
 	"time"
 
 	"github.com/minio/minio-go/v7"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
 	StarterS3 "go-spring.org/starter-s3"
 )
 
@@ -96,7 +96,3 @@ func runTest(s *Service) {
 
 	fmt.Println("Object round trip OK:", string(got))
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

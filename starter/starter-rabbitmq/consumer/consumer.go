@@ -41,11 +41,21 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 )
 
+// amqpConnection is the slice of *amqp.Connection the consumer uses: opening
+// channels and closing the connection.
+type amqpConnection interface {
+	Channel() (*amqp.Channel, error)
+	Close() error
+}
+
 // Consumer is the inbound server bean. [Consumer.Conn] is the raw connection the
 // subscriptions and Channel calls bottom out in.
 type Consumer struct {
 	// Conn is the raw AMQP connection, held for the channels and the shutdown.
 	Conn *amqp.Connection
+	// conn is the same connection behind the narrow interface the lifecycle
+	// uses.
+	conn amqpConnection
 
 	// inb is the INBOUND governance handle every delivered message runs
 	// through: observe → admission (rate limit / bulkhead / fault) → handler.
@@ -60,7 +70,7 @@ type Consumer struct {
 	mu       sync.Mutex
 	channels []*amqp.Channel
 	wg       sync.WaitGroup
-	stopCh   chan struct{}
+	cancel   context.CancelFunc
 	stopOnce sync.Once
 	stopErr  error
 }
@@ -84,21 +94,34 @@ func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Drive
 	}
 	return &Consumer{
 		Conn:    conn,
+		conn:    conn,
 		inb:     inb,
 		topics:  append([]string(nil), c.Topics...),
 		prop:    runtime.Traffic,
 		handler: messaging.Recover(messaging.Wrap(handler, mw)),
-		stopCh:  make(chan struct{}),
 	}, nil
 }
 
 // Run declares and consumes every topic after the application signals
-// readiness, then blocks until Stop. It implements [gs.Server].
+// readiness, then blocks until ctx is cancelled or Stop is called. Both exits
+// run the same once-guarded cleanup. It implements [gs.Server].
 func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
+	loopCtx, cancel := context.WithCancel(ctx)
+	c.mu.Lock()
+	c.cancel = cancel
+	c.mu.Unlock()
+	defer c.close()
+
 	<-sig.TriggerAndWait()
+	if loopCtx.Err() != nil {
+		return nil
+	}
 
 	for _, topic := range c.topics {
-		ch, err := c.Conn.Channel()
+		if loopCtx.Err() != nil {
+			return nil
+		}
+		ch, err := c.conn.Channel()
 		if err != nil {
 			return errutil.Explain(err, "rabbitmq: open channel for %q", topic)
 		}
@@ -112,19 +135,20 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 			return errutil.Explain(err, "rabbitmq: consume %q", topic)
 		}
 		c.mu.Lock()
+		if loopCtx.Err() != nil {
+			c.mu.Unlock()
+			_ = ch.Close()
+			return nil
+		}
+		c.wg.Add(1)
 		c.channels = append(c.channels, ch)
 		c.mu.Unlock()
-		c.wg.Add(1)
 		go c.consumeLoop(topic, deliveries)
 	}
 	log.Info(ctx, log.TagAppDef, "rabbitmq consumer started", log.Strings("topics", c.topics))
 
-	select {
-	case <-ctx.Done():
-		return nil
-	case <-c.stopCh:
-		return nil
-	}
+	<-loopCtx.Done()
+	return nil
 }
 
 // consumeLoop drains one queue's deliveries: a handler error (or a governance
@@ -187,20 +211,31 @@ func (c *Consumer) inboundMiddleware(queue string) inbound.Middleware {
 func (c *Consumer) Ping(ctx context.Context) error { return common.Ping(ctx, c.Conn) }
 
 // Stop closes every channel (which ends the delivery streams), waits for the
-// loops, and closes the connection. It implements [gs.Server].
+// loops, and closes the connection. It is idempotent: when ctx cancellation
+// already cleaned up, Stop only returns. It implements [gs.Server].
 func (c *Consumer) Stop(context.Context) error {
+	c.close()
+	return c.stopErr
+}
+
+// close runs the one cleanup shared by Run's exit and Stop: cancel the wait,
+// close every channel, wait for the loops and close the connection.
+func (c *Consumer) close() {
 	c.stopOnce.Do(func() {
-		close(c.stopCh)
 		c.mu.Lock()
+		cancel := c.cancel
+		if cancel != nil {
+			cancel()
+		}
 		channels := c.channels
+		c.channels = nil
 		c.mu.Unlock()
 		for _, ch := range channels {
 			_ = ch.Close()
 		}
 		c.wg.Wait()
-		c.stopErr = c.Conn.Close()
+		c.stopErr = c.conn.Close()
 	})
-	return c.stopErr
 }
 
 // --- AMQP delivery <-> envelope ---

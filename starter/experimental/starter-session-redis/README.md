@@ -155,5 +155,5 @@ config.
   substitutes and needs no Redis.
 * Real Redis behavior — cross-replica sharing, prefixed key layout and TTL,
   id rotation, idle expiry — is proven by the self-asserting
-  [`examples/basic/wiring_test.go/`](examples/basic/wiring_test.go). Run `examples/basic/wiring_test.go/check.sh` (docker compose) or
-  `cd examples/basic/wiring_test.go && go run .` against a local Redis; a non-zero exit means failure.
+  [`examples/basic/`](examples/basic/). Run `examples/basic/check.sh` (docker compose) or
+  `cd examples/basic/ && go run .` against a local Redis; a non-zero exit means failure.

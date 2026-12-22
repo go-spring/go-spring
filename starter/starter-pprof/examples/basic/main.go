@@ -90,11 +90,5 @@ func runTest() {
 			fmt.Fprintln(os.Stderr, "unexpected status:", path, resp.StatusCode)
 			os.Exit(1)
 		}
-		fmt.Println("Response from server:", path, resp.Status)
 	}
-
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

@@ -28,17 +28,24 @@
 //
 // [Config] carries that path and nothing else.
 //
+// The file is loaded once per process, by the starter's module, as soon as
+// spring.trpc is configured: the global Config is published, the plugins are
+// set up, the client backends registered and GOMAXPROCS sized to the
+// container — the startup sequence of trpc.NewServer up to the server. A
+// process that only calls tRPC services needs nothing more; its proxies find
+// their plugins and backends the way they do in a server.
+//
 // The process serves when the application provides a [Server] bean named
 // "trpc"; there is no selection key, and without the bean no server exists.
-// The bundled [NewInstance] is the standard assembly — the server the file
-// describes, no service registered — and is not registered as a bean. The
-// application's Server bean calls it and registers its services on what comes
-// back, the same calls it would make on what trpc.NewServer returns:
+// The bundled [NewInstance] is the standard assembly — the server the loaded
+// file describes, no service registered — and is not registered as a bean.
+// The application's Server bean calls it and registers its services on what
+// comes back, the same calls it would make on what trpc.NewServer returns:
 //
 //	type apiServer struct{ repo *Repo }
 //
 //	func (s *apiServer) Build(ctx context.Context, name string, config Config, runtime *inbound.Runtime) (*Instance, error) {
-//		instance, err := NewInstance(config)
+//		instance, err := NewInstance()
 //		if err != nil {
 //			return nil, err
 //		}
@@ -63,11 +70,13 @@
 //
 // # Lifecycle
 //
-// A file that cannot be loaded, a plugin or a filter named but never imported,
-// or an error from the [Server] bean fails at construction. [ServerStarter.Run]
-// calls Serve in a goroutine after the readiness signal and parks until the
-// server exits; [ServerStarter.Stop] closes the server, which runs the
-// shutdown hooks (the plugins' Close), unblocks Serve and makes Run return.
+// A file that cannot be loaded, or a plugin named but never imported, fails
+// the module before any bean is constructed. A filter named but never
+// imported, or an error from the [Server] bean, fails at construction.
+// [ServerStarter.Run] calls Serve in a goroutine after the readiness signal
+// and parks until the server exits; [ServerStarter.Stop] closes the server,
+// unblocks Serve and makes Run return. The plugins are closed by the stopper
+// the module registered, after the servers have stopped.
 //
 // # Limits worth knowing
 //
@@ -116,32 +125,22 @@ type Instance struct {
 	*server.Server
 }
 
-// NewInstance builds the standard [Instance] from the trpc_go.yaml that
-// config names and returns it ready to serve, no service registered.
+// NewInstance builds the standard [Instance] from the global Config the
+// starter's module published and returns it ready to serve, no service
+// registered. Server options override the file, as they do upstream.
 //
-// It runs the startup sequence of trpc.NewServer: load the file, publish it as
-// the global Config, set plugins up, register the client backends, size
-// GOMAXPROCS to the container, build the server — plugins, the client
-// backends and the named filters included. Server options override the file,
-// as they do upstream. The plugins are closed when the server closes.
-//
-// It differs from trpc.NewServer in how it fails: where that panics, this
-// returns the error, so a bad file or a plugin or filter named but never
-// imported is a construction error instead of a crash.
-//
-// tRPC-Go holds one global Config per process: a second call loads its file
-// over the first one's, so the last one owns the plugins, the client
-// backends and the global section the framework reads.
-func NewInstance(c Config, opt ...server.Option) (*Instance, error) {
-	svr, closePlugins, err := load(c, opt...)
-	if err != nil {
-		return nil, err
-	}
-	svr.RegisterOnShutdown(func() {
-		if err := closePlugins(); err != nil {
-			trpclog.Errorf("failed to close the plugins of %s, err: %s", c.Conf, err)
+// It differs from trpc.NewServer in how it fails: where that panics on a
+// filter named but never imported, this returns the error, so the server
+// bean fails at construction instead of the process crashing.
+func NewInstance(opt ...server.Option) (instance *Instance, err error) {
+	// trpc.NewServerWithConfig panics on a filter named in the file but never
+	// imported: that panic is the construction error.
+	defer func() {
+		if p := recover(); p != nil {
+			instance, err = nil, errutil.Explain(nil, "%v", p)
 		}
-	})
+	}()
+	svr := trpc.NewServerWithConfig(trpc.GlobalConfig(), opt...)
 	return &Instance{Server: svr}, nil
 }
 
@@ -199,79 +198,26 @@ func (s *ServerStarter) Stop(ctx context.Context) error {
 	return nil
 }
 
-// SetupFunc is what an application that serves nothing contributes: it runs
-// once the trpc_go.yaml is loaded — plugins set up, client backends
-// registered — and is where the application calls tRPC services, the way a
-// request handler would. It is for a process that only calls: a job, a
-// one-off tool, a consumer in a test.
-//
-//	gs.Provide(func() StarterTRPC.SetupFunc {
-//		return func() error {
-//			rsp, err := greet.NewGreeterClientProxy().SayHi(ctx, req)
-//			...
-//		}
-//	})
-//
-// A process that serves provides a [Server] bean instead; the server loads
-// the file for it.
-type SetupFunc func() error
-
-// Framework is the loaded trpc_go.yaml of a process that serves nothing: the
-// global Config is published and the plugins are set up for as long as the
-// process runs.
-type Framework struct{}
-
-// NewFramework loads the trpc_go.yaml that c names and calls the
-// application's [SetupFunc]. It fails like [NewInstance] does, plus on an
-// error from s.
-func NewFramework(c Config, s SetupFunc) (*Framework, error) {
-	_, closePlugins, err := load(c)
-	if err != nil {
-		return nil, err
-	}
-	if err := s(); err != nil {
-		_ = closePlugins()
-		return nil, errutil.Explain(err, "trpc setup failed")
-	}
-	gs.RegisterStopper("trpc-plugins", func(context.Context) error { return closePlugins() })
-	return &Framework{}, nil
-}
-
-// load runs the startup sequence of trpc.NewServer up to the server: load
-// the file, publish it as the global Config, set plugins up, register the
-// client backends, size GOMAXPROCS to the container and build the server.
-// It returns the server and the function that closes the plugins, which the
-// caller arranges to run when the process is done.
-func load(c Config, opt ...server.Option) (*server.Server, func() error, error) {
+// loadFramework runs the startup sequence of trpc.NewServer up to the server:
+// load the file, publish it as the global Config, set plugins up, register
+// the client backends and size GOMAXPROCS to the container. It returns the
+// function that closes the plugins, which the caller arranges to run when the
+// process is done. It is run once per process, by the starter's module.
+func loadFramework(c Config) (func() error, error) {
 	cfg, err := trpc.LoadConfig(c.Conf)
 	if err != nil {
-		return nil, nil, errutil.Explain(err, "trpc: load %s", c.Conf)
+		return nil, errutil.Explain(err, "trpc: load %s", c.Conf)
 	}
 	trpc.SetGlobalConfig(cfg)
 
 	closePlugins, err := trpc.SetupPlugins(cfg.Plugins)
 	if err != nil {
-		return nil, nil, errutil.Explain(err, "trpc: setup the plugins of %s", c.Conf)
+		return nil, errutil.Explain(err, "trpc: setup the plugins of %s", c.Conf)
 	}
 	if err := trpc.SetupClients(&cfg.Client); err != nil {
 		_ = closePlugins()
-		return nil, nil, errutil.Explain(err, "trpc: setup the clients of %s", c.Conf)
+		return nil, errutil.Explain(err, "trpc: setup the clients of %s", c.Conf)
 	}
 	_, _ = maxprocs.Set(maxprocs.Logger(trpclog.Debugf))
-
-	// trpc.NewServerWithConfig panics on a filter named in the file but never
-	// registered: that panic is the construction error.
-	svr, err := func() (svr *server.Server, err error) {
-		defer func() {
-			if p := recover(); p != nil {
-				svr, err = nil, errutil.Explain(nil, "%v", p)
-			}
-		}()
-		return trpc.NewServerWithConfig(cfg, opt...), nil
-	}()
-	if err != nil {
-		_ = closePlugins()
-		return nil, nil, err
-	}
-	return svr, closePlugins, nil
+	return closePlugins, nil
 }

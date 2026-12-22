@@ -60,7 +60,7 @@ trpc 官方的 OpenTelemetry 插件（`trpc-opentelemetry`）最后一个版本�
 ## 手动验证
 
 ```bash
-cd starter/example-observability
+cd starter/starter-trpc/examples/observability
 go run . -manual
 ```
 

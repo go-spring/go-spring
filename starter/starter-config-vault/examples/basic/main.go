@@ -43,14 +43,15 @@ import (
 	"time"
 
 	"github.com/hashicorp/vault/api"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf/decrypt/aes"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
-	_ "go-spring.org/starter-config-vault"
-	"go-spring.org/stdlib/errutil"
+
 	// Blank-import registers the "vault" config provider, consumable via
 	// spring.config.import with live hot-reload.
+	_ "go-spring.org/starter-config-vault"
+	"go-spring.org/stdlib/errutil"
 )
 
 const (

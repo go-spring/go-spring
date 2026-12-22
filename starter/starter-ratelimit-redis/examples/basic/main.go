@@ -27,16 +27,17 @@ import (
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
 	"go-spring.org/cloud/governance/dataplane/outbound/resilience"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterHTTPServer "go-spring.org/starter-http-server"
-	_ "go-spring.org/starter-ratelimit-redis"
-	_ "go-spring.org/starter-redigo"
+
 	// Blank-import both starters: starter-redigo publishes the *gredis.Client
 	// bean named by spring.redis-ratelimit.client, and starter-ratelimit-redis
 	// contributes the Redis-backed limiter provider — the one the resilience
 	// manager injects, in place of the private per-executor budgets a container
 	// with no store bean gets.
+	_ "go-spring.org/starter-ratelimit-redis"
+	_ "go-spring.org/starter-redigo"
 )
 
 // The budget under test, configured as a governance rule in conf/governance.yaml:
@@ -54,8 +55,8 @@ const (
 const service = "ratelimit-redis:api"
 
 func init() {
-	// The net/http server's Driver (driver.go) mounts the two replicas' routes.
-	gs.Provide(func(runtime *outbound.Runtime) StarterHTTPServer.Driver { return &apiDriver{runtime} }).Name("api")
+	// The net/http entry's Server bean (driver.go) mounts the two replicas' routes.
+	gs.Provide(func(runtime *outbound.Runtime) StarterHTTPServer.Server { return &apiServer{runtime} }).Name("api")
 }
 
 // executor returns the handle for the shared service label. The center composes

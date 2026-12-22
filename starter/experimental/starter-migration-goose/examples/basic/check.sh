@@ -6,8 +6,8 @@
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
+source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 
-out="$(go run . 2>&1)"
-echo "${out}"
-grep -q "startup apply OK" <<<"${out}"
-grep -q "idempotency OK" <<<"${out}"
+smoke_run_go_example 60
+grep -q "startup apply OK" "${SMOKE_OUT}"
+grep -q "idempotency OK" "${SMOKE_OUT}"

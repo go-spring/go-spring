@@ -34,10 +34,10 @@ func TestSettingsBindFlatWhenEmbedded(t *testing.T) {
 		Namespace string `value:"${namespace:=default}"`
 	}
 
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"kubeconfig": "/tmp/kubeconfig",
 		"namespace":  "ns",
-	}))
+	})
 	var c capabilityConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
 
@@ -54,7 +54,7 @@ func TestSettingsDefaults(t *testing.T) {
 	}
 
 	var c capabilityConfig
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{}))
+	p := flatten.MapProperties(map[string]any{})
 	assert.That(t, conf.Bind(p, &c)).Nil()
 	assert.String(t, c.Kubeconfig).Equal("")
 }

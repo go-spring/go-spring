@@ -155,7 +155,7 @@ func Bind(p flatten.Storage, i any, tag ...string) error {
 		return errutil.Explain(err, "conf: bind %q error", s)
 	}
 	param.Path = typeName
-	if err := BindValue(p, v, t, param, nil); err != nil {
+	if err := BindValue(p, v, param, nil); err != nil {
 		return errutil.Explain(err, "conf: bind %q error", s)
 	}
 	return nil

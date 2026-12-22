@@ -22,8 +22,8 @@ import (
 	"runtime"
 	"time"
 
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 )
 
 // Probe is a plain bean whose definition is tracked by the smoke check.

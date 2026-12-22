@@ -20,7 +20,7 @@ The pool has no refresh logic of its own: every connection is stamped with the `
 ## Manual Testing
 
 ```bash
-cd starter-config-apollo/examples/basic/conf/app.properties
+cd starter/starter-config-apollo/examples/basic
 go run . -manual
 ```
 

@@ -3,7 +3,7 @@
 Detailed usage reference. Overview: [README.md](README.md). Every behavior claim below is verified
 against the starter source (`starter.go`, `config.go`, `store.go`), the shared abstraction
 [cloud/experimental/session](../../../cloud/experimental/session), and the self-asserting
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go) (`examples/basic/wiring_test.go/check.sh`). Session semantics (cookie handling, idle timeout,
+[examples/basic/](examples/basic/) (`examples/basic/check.sh`). Session semantics (cookie handling, idle timeout,
 `RenewID`) live in the session package; Redis semantics are [Redis docs](https://redis.io/docs/latest/commands/set/) —
 everything below is go-spring's increment.
 
@@ -110,10 +110,10 @@ spring.redis.cache.addr=127.0.0.1:6379
 # --- session store -------------------------------------------------------------
 spring.session.web.backend=redis                      # required; selects this starter
 spring.session.web.client=cache                        # required; fail-fast when empty
-spring.session.web.key-prefix=starter-session-redis:examples/basic/wiring_test.go:
+spring.session.web.key-prefix=starter-session-redis:examples/basic/:
 ```
 
-**Verify** (with a local Redis, e.g. `examples/basic/wiring_test.go/docker-compose.yml`):
+**Verify** (with a local Redis, e.g. `examples/basic/docker-compose.yml`):
 
 ```bash
 go run . &
@@ -121,8 +121,8 @@ curl -si 'localhost:9090/a/set?user=alice' | grep -i set-cookie   # SESSION=...
 curl -s --cookie 'SESSION=<id>' localhost:9090/b/get              # alice — cross-replica
 ```
 
-The runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go) asserts cross-replica read, id rotation on login (old id dead),
-and idle-timeout expiry; `examples/basic/wiring_test.go/check.sh` wraps it in docker compose.
+The runnable [examples/basic/](examples/basic/) asserts cross-replica read, id rotation on login (old id dead),
+and idle-timeout expiry; `examples/basic/check.sh` wraps it in docker compose.
 
 ---
 
@@ -167,7 +167,7 @@ gs.Run()
    untouched session writes nothing — anonymous traffic allocates no session. A non-positive idle
    timeout maps to Redis expiration 0 = no expiry.
 4. `RenewID()` (login) generates a new id, saves the data under it and deletes the old key —
-   the old session id is dead immediately (asserted by the examples/basic/wiring_test.go).
+   the old session id is dead immediately (asserted by the examples/basic/).
 5. Cookie handling: `Set-Cookie` with `Max-Age = IdleTimeout` is rewritten once, before the first
    byte reaches the client (header ordering guaranteed by the Manager's responseWriter wrapper).
 
@@ -203,19 +203,19 @@ curl -s --cookie 'SESSION=<id>' localhost:9090/b/get     # "alice" — replica B
 Under the hood:
 
 ```bash
-redis-cli --scan --pattern 'starter-session-redis:examples/basic/wiring_test.go:*'
-redis-cli ttl 'starter-session-redis:examples/basic/wiring_test.go:<id>'       # = IdleTimeout
+redis-cli --scan --pattern 'starter-session-redis:examples/basic/:*'
+redis-cli ttl 'starter-session-redis:examples/basic/:<id>'       # = IdleTimeout
 ```
 
 ### 4.2 Sliding window drill
 
-With `IdleTimeout: 2s` (as in the examples/basic/wiring_test.go):
+With `IdleTimeout: 2s` (as in the examples/basic/):
 
 ```bash
 id=<cookie>
-redis-cli ttl "starter-session-redis:examples/basic/wiring_test.go:$id"   # ~2
+redis-cli ttl "starter-session-redis:examples/basic/:$id"   # ~2
 sleep 1; curl -s --cookie "SESSION=$id" localhost:9090/b/get >/dev/null
-redis-cli ttl "starter-session-redis:examples/basic/wiring_test.go:$id"   # back to ~2 — re-armed by the request
+redis-cli ttl "starter-session-redis:examples/basic/:$id"   # back to ~2 — re-armed by the request
 sleep 3
 curl -s --cookie "SESSION=$id" localhost:9090/b/get # empty — idle expiry by Redis
 ```
@@ -232,10 +232,10 @@ curl -s --cookie "SESSION=$old" localhost:9090/b/get   # empty — old id destro
 ### 4.4 Smoke test
 
 ```bash
-cd examples/basic/wiring_test.go && ./check.sh    # docker-gated: compose up redis, run self-asserting examples/basic/wiring_test.go
+cd examples/basic/ && ./check.sh    # docker-gated: compose up redis, run self-asserting examples/basic/
 ```
 
-The examples/basic/wiring_test.go asserts cross-replica sharing, key-prefix isolation, the Redis key
+The examples/basic/ asserts cross-replica sharing, key-prefix isolation, the Redis key
 layout/TTL, id rotation and idle expiry, then exits non-zero on any mismatch.
 
 ### 4.5 Test suite
@@ -246,7 +246,7 @@ go test ./...               # wiring/contract only; no Redis required
 
 Unit tests cover config binding, bean registration and the `Store`'s
 `session.SessionStore` lift. They deliberately do not attempt real Redis
-behavior; that is what `examples/basic/wiring_test.go/check.sh` is for.
+behavior; that is what `examples/basic/check.sh` is for.
 
 ---
 

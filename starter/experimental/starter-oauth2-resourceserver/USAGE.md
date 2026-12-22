@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `jwks.go`, `validator.go`,
-`validator_test.go`) and the runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (smoke: `examples/basic/wiring_test.go/check.sh`).
+`validator_test.go`) and the runnable [examples/basic/](examples/basic/) (smoke: `examples/basic/check.sh`).
 **JWT claim semantics are [RFC 7519](https://datatracker.ietf.org/doc/html/rfc7519); discovery
 is [OIDC Discovery](https://openid.net/specs/openid-connect-discovery-1_0.html) and
 [RFC 8414](https://datatracker.ietf.org/doc/html/rfc8414)** — everything below is go-spring's
@@ -19,16 +19,16 @@ configuration binding.
 
 ## 1. Complete worked project
 
-An orders API that accepts bearer tokens minted by an authorization server. The examples/basic/wiring_test.go is this
+An orders API that accepts bearer tokens minted by an authorization server. The examples/basic/ is this
 layout, with a stand-in identity provider inside its own process (discovery document + JWKS,
 with key rotation) so it needs nothing external:
 
 ```
-examples/basic/wiring_test.go/
+examples/basic/
 ├── go.mod
 ├── main.go            # the app: three entries, one mux
-├── idp.go             # examples/basic/wiring_test.go only: the stand-in authorization server
-├── wiring_test.go     # wiring check (milliseconds)
+├── idp.go             # examples/basic/ only: the stand-in authorization server
+├──      # wiring check (milliseconds)
 └── conf/
     └── app.properties
 ```
@@ -66,10 +66,10 @@ gs.Provide(func(hmac, remote, oidc security.TokenValidator) *gs.HttpServeMux {
 }, gs.IndexArg(0, gs.TagArg("hmac")), gs.IndexArg(1, gs.TagArg("remote")), gs.IndexArg(2, gs.TagArg("oidc")))
 ```
 
-**Verify** (what `examples/basic/wiring_test.go/check.sh` does):
+**Verify** (what `examples/basic/check.sh` does):
 
 ```bash
-bash examples/basic/wiring_test.go/check.sh
+bash examples/basic/check.sh
 # Expected output contains:
 #   Response from resource server: rejected missing, forged, wrong-audience,
 #   alg-confused and foreign-issuer tokens; verified hmac, jwk-set-uri and
@@ -167,13 +167,13 @@ takes effect on the authorization server's word.
 ## 4. Verification and drills
 
 ```bash
-bash examples/basic/wiring_test.go/check.sh     # asserts: the 401/200 paths, three sources, the alg-confusion refusal, key rotation
-cd examples/basic/wiring_test.go && go test ./  # the wiring check
+bash examples/basic/check.sh     # asserts: the 401/200 paths, three sources, the alg-confusion refusal, key rotation
+cd examples/basic/ && go test ./  # the wiring check
 ```
 
 Drills:
 
-- **Key rotation**: covered by the examples/basic/wiring_test.go — once the stand-in IdP swaps its key, the new token
+- **Key rotation**: covered by the examples/basic/ — once the stand-in IdP swaps its key, the new token
   passes on its first request and the old key's token is rejected. Note the reload throttle is
   1s when you try it yourself: wait a second after the swap.
 - **IdP outage**: point `jwk-set-uri` at an endpoint that answers 500; the cached keys keep

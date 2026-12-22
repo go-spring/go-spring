@@ -241,7 +241,3 @@ func waitForPort(addr string, budget time.Duration) {
 		time.Sleep(50 * time.Millisecond)
 	}
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

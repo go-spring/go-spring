@@ -28,8 +28,8 @@ import (
 
 	"github.com/apache/thrift/lib/go/thrift"
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterThrift "go-spring.org/starter-thrift"
 	"go-spring.org/starter-thrift/examples/basic/idl/proto"
 )
@@ -158,7 +158,6 @@ func runTest() {
 	if err != nil {
 		smoke.Fail("call Echo (1): %v", err)
 	}
-	fmt.Println("Response from server:", resp1.Message)
 	if resp1.Message != "Hello, Thrift!" {
 		smoke.Fail("unexpected echo body (1): got %q", resp1.Message)
 	}
@@ -166,7 +165,6 @@ func runTest() {
 	if err != nil {
 		smoke.Fail("call Echo (2): %v", err)
 	}
-	fmt.Println("Response from server:", resp2.Message)
 	if resp2.Message != "Middleware works!" {
 		smoke.Fail("unexpected echo body (2): got %q", resp2.Message)
 	}
@@ -178,7 +176,3 @@ func runTest() {
 }
 
 const appAddr = ":9292"
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

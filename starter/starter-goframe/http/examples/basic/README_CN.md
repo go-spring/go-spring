@@ -32,7 +32,6 @@ gs.Provide(func(g *Greeter) StarterGoFrameHTTP.Server { return &apiServer{g} }).
 ## 配置
 
 ```properties
-spring.http.server.enabled=false
 spring.goframe-http.api.addr=127.0.0.1:18080
 spring.goframe-http.api.name=goframe-http-basic
 ```

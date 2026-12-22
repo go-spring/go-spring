@@ -5,27 +5,17 @@ RBAC access control for starter-casbin.
 ## Features
 
 - **Policy File Loading**: Load RBAC policies from `model.conf` and `policy.csv`
-- **Permission Enforcement**: Check whether subject/object/action is allowed via the `/enforce` endpoint
+- **Permission Enforcement**: Check whether subject/object/action is allowed via the injected enforcer
 - **Policy Hot Reload**: Watch policy file changes via Watcher
 
 ## Manual Testing
 
-Terminal 1, start the service and keep it running:
 ```bash
-cd starter-casbin/examples/basic/check.sh
+cd starter/experimental/starter-casbin/examples/basic
 go run . -manual
 ```
 
-Terminal 2, run verification commands:
-```bash
-curl 'http://127.0.0.1:9090/enforce?sub=alice&obj=/data&act=write'
-# -> allow
-
-curl 'http://127.0.0.1:9090/enforce?sub=bob&obj=/data&act=write'
-# -> deny
-```
-
-Press Ctrl+C to stop the service after verification.
+The example has no HTTP server. `-manual` skips the self-test and keeps the application running; press Ctrl+C to exit. Without `-manual`, `runTest()` runs the RBAC and hot-reload assertions automatically and exits.
 
 ## Smoke Test
 

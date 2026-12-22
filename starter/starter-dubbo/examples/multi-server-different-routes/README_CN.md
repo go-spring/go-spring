@@ -51,7 +51,6 @@ bean，而且一个 bean 只服务于与它同名的条目。
 ## 配置
 
 ```properties
-spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 

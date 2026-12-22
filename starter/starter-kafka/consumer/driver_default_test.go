@@ -13,7 +13,7 @@ import (
 // it alone (no entries) is legal — a baseline may set it for every app.
 func TestDefaultDriver(t *testing.T) {
 	bind := func(data map[string]string) map[string]ConsumerConfig {
-		p := flatten.NewPropertiesStorage(flatten.NewProperties(data))
+		p := flatten.NewProperties(data)
 		m, err := conf.BindByBackend[ConsumerConfig](p, "${spring.messaging.consumer}", "kafka")
 		assert.Error(t, err).Nil()
 		return m

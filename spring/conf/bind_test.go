@@ -58,7 +58,7 @@ func TestConverter(t *testing.T) {
 	}
 
 	t.Run("built-in types", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.NewProperties(nil))
+		p := flatten.NewProperties(nil)
 		err := conf.Bind(p, &s)
 		assert.That(t, err).Nil()
 		assert.That(t, s.Time).Equal(time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC))
@@ -66,9 +66,9 @@ func TestConverter(t *testing.T) {
 	})
 
 	t.Run("invalid time format", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"time": "2025-02-01M00:00:00",
-		}))
+		})
 		err := conf.Bind(p, &s)
 		assert.Error(t, err).Matches("unable to parse date: 2025-02-01M00:00:00")
 	})
@@ -290,7 +290,7 @@ func TestProperties_Bind(t *testing.T) {
 
 	t.Run("unnamed default", func(t *testing.T) {
 		var s UnnamedDefault
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), &s)
+		err := conf.Bind(flatten.NewProperties(nil), &s)
 		assert.That(t, err).Nil()
 		assert.That(t, s).Equal(UnnamedDefault{
 			Strs: []string{"1", "2", "3"},
@@ -301,33 +301,33 @@ func TestProperties_Bind(t *testing.T) {
 
 	t.Run("invalid tag", func(t *testing.T) {
 		var i int
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), &i, "$")
+		err := conf.Bind(flatten.NewProperties(nil), &i, "$")
 		assert.Error(t, err).Matches("invalid syntax tag '\\$'")
 	})
 
 	t.Run("non pointer target", func(t *testing.T) {
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), 5)
+		err := conf.Bind(flatten.NewProperties(nil), 5)
 		assert.Error(t, err).Matches("target should be a pointer to value type")
 	})
 
 	t.Run("nil pointer target", func(t *testing.T) {
 		var i *int
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), i)
+		err := conf.Bind(flatten.NewProperties(nil), i)
 		assert.Error(t, err).Matches("target should be a non-nil pointer to value type")
 	})
 
 	t.Run("pointer to pointer target", func(t *testing.T) {
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), new(*int))
+		err := conf.Bind(flatten.NewProperties(nil), new(*int))
 		assert.Error(t, err).Matches("target should be a value type")
 	})
 
 	t.Run("invalid reflect value target", func(t *testing.T) {
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), reflect.Value{})
+		err := conf.Bind(flatten.NewProperties(nil), reflect.Value{})
 		assert.Error(t, err).Matches("target should be a settable value")
 	})
 
 	t.Run("unsettable reflect value target", func(t *testing.T) {
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), reflect.ValueOf(0), "${:=1}")
+		err := conf.Bind(flatten.NewProperties(nil), reflect.ValueOf(0), "${:=1}")
 		assert.Error(t, err).Matches("target should be a settable value")
 	})
 
@@ -335,14 +335,14 @@ func TestProperties_Bind(t *testing.T) {
 		var s struct {
 			Value int `value:"${v}" expr:"$>9"`
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err := conf.Bind(flatten.MapProperties(map[string]any{
 			"v": "1",
-		})), &s)
+		}), &s)
 		assert.Error(t, err).Matches(".* expression evaluated to false")
 	})
 
 	t.Run("array error", func(t *testing.T) {
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), new(struct {
+		err := conf.Bind(flatten.NewProperties(nil), new(struct {
 			Arr [3]string `value:"${arr:=1,2,3}"`
 		}))
 		assert.Error(t, err).Matches("use slice instead of array")
@@ -352,9 +352,9 @@ func TestProperties_Bind(t *testing.T) {
 		var s struct {
 			Value int `value:"${v}"`
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err := conf.Bind(flatten.MapProperties(map[string]any{
 			"v": "abc",
-		})), &s)
+		}), &s)
 		assert.Error(t, err).Matches("strconv.ParseInt: parsing .*: invalid syntax")
 	})
 
@@ -362,9 +362,9 @@ func TestProperties_Bind(t *testing.T) {
 		var s struct {
 			Value uint `value:"${v}"`
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err := conf.Bind(flatten.MapProperties(map[string]any{
 			"v": "abc",
-		})), &s)
+		}), &s)
 		assert.Error(t, err).Matches("strconv.ParseUint: parsing .*: invalid syntax")
 	})
 
@@ -372,9 +372,9 @@ func TestProperties_Bind(t *testing.T) {
 		var s struct {
 			Value float32 `value:"${v}"`
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err := conf.Bind(flatten.MapProperties(map[string]any{
 			"v": "abc",
-		})), &s)
+		}), &s)
 		assert.Error(t, err).Matches("strconv.ParseFloat: parsing .*: invalid syntax")
 	})
 
@@ -382,9 +382,9 @@ func TestProperties_Bind(t *testing.T) {
 		var s struct {
 			Value bool `value:"${v}"`
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err := conf.Bind(flatten.MapProperties(map[string]any{
 			"v": "abc",
-		})), &s)
+		}), &s)
 		assert.Error(t, err).Matches("strconv.ParseBool: parsing .*: invalid syntax")
 	})
 
@@ -392,11 +392,11 @@ func TestProperties_Bind(t *testing.T) {
 		var s struct {
 			Value []int `value:"${v}"`
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err := conf.Bind(flatten.MapProperties(map[string]any{
 			"v": []any{
 				"1", "2", "a",
 			},
-		})), &s)
+		}), &s)
 		assert.Error(t, err).Matches("strconv.ParseInt: parsing .*: invalid syntax")
 	})
 
@@ -404,8 +404,8 @@ func TestProperties_Bind(t *testing.T) {
 		var s struct {
 			Value []int `value:"${v}"`
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), &s)
-		assert.Error(t, err).Matches("property \"v\" does not exist")
+		err := conf.Bind(flatten.NewProperties(nil), &s)
+		assert.Error(t, err).Matches("property \"v\" is not set")
 	})
 
 	t.Run("slice of structs without converter", func(t *testing.T) {
@@ -415,7 +415,7 @@ func TestProperties_Bind(t *testing.T) {
 		var s struct {
 			Value []image.Rectangle `value:"${v:={(1,2)(3,4)}"`
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), &s)
+		err := conf.Bind(flatten.NewProperties(nil), &s)
 		assert.That(t, err).Nil()
 		assert.That(t, s.Value).Equal([]image.Rectangle{{}, {}, {}})
 	})
@@ -424,7 +424,7 @@ func TestProperties_Bind(t *testing.T) {
 		var s struct {
 			Value map[string]int `value:"${v:=a:b,1:2}"`
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), &s)
+		err := conf.Bind(flatten.NewProperties(nil), &s)
 		assert.Error(t, err).Matches("map can't have a non-empty default value")
 	})
 
@@ -432,30 +432,30 @@ func TestProperties_Bind(t *testing.T) {
 		var s struct {
 			Value map[string]int `value:"${v}"`
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err := conf.Bind(flatten.MapProperties(map[string]any{
 			"v": []any{
 				"1", "2", "3",
 			},
-		})), &s)
-		assert.Error(t, err).Matches("map property \"v\" does not exist")
+		}), &s)
+		assert.Error(t, err).Matches("property \"v\" is not set")
 	})
 
 	t.Run("map type conflict", func(t *testing.T) {
 		var s struct {
 			Value map[string]int `value:"${v}"`
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err := conf.Bind(flatten.MapProperties(map[string]any{
 			"v": "a:b,1:2",
-		})), &s)
-		assert.Error(t, err).Matches("map property \"v\" does not exist")
+		}), &s)
+		assert.Error(t, err).Matches("property \"v\" is not set")
 	})
 
 	t.Run("missing map property", func(t *testing.T) {
 		var s struct {
 			Value map[string]int `value:"${v}"`
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), &s)
-		assert.Error(t, err).Matches("property \"v\" does not exist")
+		err := conf.Bind(flatten.NewProperties(nil), &s)
+		assert.Error(t, err).Matches("property \"v\" is not set")
 	})
 
 	t.Run("struct non empty default", func(t *testing.T) {
@@ -464,7 +464,7 @@ func TestProperties_Bind(t *testing.T) {
 				Int int
 			} `value:"${v:={123}}"`
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), &s)
+		err := conf.Bind(flatten.NewProperties(nil), &s)
 		assert.Error(t, err).Matches("struct can't have a non-empty default value")
 	})
 
@@ -472,9 +472,9 @@ func TestProperties_Bind(t *testing.T) {
 		var s struct {
 			int `value:"${v}"`
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err := conf.Bind(flatten.MapProperties(map[string]any{
 			"v": "123",
-		})), &s)
+		}), &s)
 		assert.That(t, err).Nil()
 		assert.That(t, s.int).Equal(0)
 	})
@@ -483,7 +483,7 @@ func TestProperties_Bind(t *testing.T) {
 		var s struct {
 			Value int `value:"v"`
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), &s)
+		err := conf.Bind(flatten.NewProperties(nil), &s)
 		assert.Error(t, err).Matches("invalid syntax tag 'v'")
 	})
 
@@ -491,14 +491,14 @@ func TestProperties_Bind(t *testing.T) {
 		var s struct {
 			io.Reader
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), &s)
+		err := conf.Bind(flatten.NewProperties(nil), &s)
 		assert.That(t, err).Nil()
 	})
 
 	t.Run("reflect.Value", func(t *testing.T) {
 		var i int
 		v := reflect.ValueOf(&i).Elem()
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), v, "${:=3}")
+		err := conf.Bind(flatten.NewProperties(nil), v, "${:=3}")
 		assert.That(t, err).Nil()
 		assert.That(t, i).Equal(3)
 	})
@@ -584,17 +584,17 @@ func TestProperties_Bind(t *testing.T) {
 		p.Set("prefix.extra.mapV2.b", "2")
 
 		var c DBConfig
-		err = conf.Bind(flatten.NewPropertiesStorage(p), &c)
+		err = conf.Bind(p, &c)
 		assert.That(t, err).Nil()
 		assert.That(t, c).Equal(expect)
 
-		err = conf.Bind(flatten.NewPropertiesStorage(p), &c, "${prefix}")
+		err = conf.Bind(p, &c, "${prefix}")
 		assert.That(t, err).Nil()
 		assert.That(t, c).Equal(expect)
 	})
 
 	t.Run("advanced types", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"boolSlice":   "true,false,true",
 			"intSlice":    "1,2,3",
 			"stringSlice": "a,b,c",
@@ -616,7 +616,7 @@ func TestProperties_Bind(t *testing.T) {
 				"name": "Pointer",
 				"age":  40,
 			},
-		}))
+		})
 
 		var s AdvancedTypes
 		err := conf.Bind(p, &s)
@@ -639,7 +639,7 @@ func TestProperties_Bind(t *testing.T) {
 			EmptySlice []string       `value:"${emptySlice:=}"`
 			EmptyMap   map[string]int `value:"${emptyMap:=}"`
 		}
-		err := conf.Bind(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), &s)
+		err := conf.Bind(flatten.NewProperties(nil), &s)
 		assert.That(t, err).Nil()
 		assert.That(t, s.EmptySlice).Equal([]string{})
 		assert.That(t, s.EmptyMap).Equal(map[string]int{})
@@ -655,7 +655,7 @@ func TestProperties_Bind(t *testing.T) {
 		}
 
 		v := reflect.ValueOf(&s).Elem()
-		err = conf.BindValue(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), v, v.Type(), param,
+		err = conf.BindValue(flatten.NewProperties(nil), v, param,
 			funcFilter(func(i any, param conf.BindParam) (bool, error) {
 				return false, nil
 			}))
@@ -673,7 +673,7 @@ func TestProperties_Bind(t *testing.T) {
 		}
 
 		v := reflect.ValueOf(&s).Elem()
-		err = conf.BindValue(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), v, v.Type(), param,
+		err = conf.BindValue(flatten.NewProperties(nil), v, param,
 			funcFilter(func(i any, param conf.BindParam) (bool, error) {
 				return true, nil
 			}))
@@ -691,7 +691,7 @@ func TestProperties_Bind(t *testing.T) {
 		}
 
 		v := reflect.ValueOf(&s).Elem()
-		err = conf.BindValue(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), v, v.Type(), param,
+		err = conf.BindValue(flatten.NewProperties(nil), v, param,
 			funcFilter(func(i any, param conf.BindParam) (bool, error) {
 				return false, errutil.Explain(nil, "filter error")
 			}))
@@ -706,16 +706,16 @@ func TestProperties_Bind(t *testing.T) {
 
 		var v int
 		rv := reflect.ValueOf(&v).Elem()
-		err = conf.BindValue(nil, rv, rv.Type(), param, nil)
+		err = conf.BindValue(nil, rv, param, nil)
 		assert.Error(t, err).Matches("p cannot be nil")
 	})
 
 	t.Run("property reference resolution", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"host": "localhost",
 			"port": "8080",
 			"url":  "http://${host}:${port}",
-		}))
+		})
 
 		var s struct {
 			URL string `value:"${url}"`
@@ -727,13 +727,13 @@ func TestProperties_Bind(t *testing.T) {
 	})
 
 	t.Run("nested property reference", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"protocol": "https",
 			"host":     "example.com",
 			"port":     "443",
 			"path":     "api",
 			"url":      "${protocol}://${host}:${port}/${path}",
-		}))
+		})
 
 		var s struct {
 			URL string `value:"${url}"`
@@ -752,18 +752,18 @@ func TestResolve(t *testing.T) {
 	})
 
 	t.Run("missing property", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.NewProperties(nil))
+		p := flatten.NewProperties(nil)
 
 		var s struct {
 			Value string `value:"${missing}"`
 		}
 
 		err := conf.Bind(p, &s)
-		assert.Error(t, err).Matches("property \"missing\" does not exist")
+		assert.Error(t, err).Matches("property \"missing\" is not set")
 	})
 
 	t.Run("missing property with default", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.NewProperties(nil))
+		p := flatten.NewProperties(nil)
 
 		var s struct {
 			Value string `value:"${missing:=default}"`
@@ -777,13 +777,13 @@ func TestResolve(t *testing.T) {
 
 func TestMapBinding(t *testing.T) {
 	t.Run("map success", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"config": map[string]any{
 				"a": 1,
 				"b": 2,
 				"c": 3,
 			},
-		}))
+		})
 
 		var s struct {
 			Config map[string]int `value:"${config}"`
@@ -799,11 +799,11 @@ func TestMapBinding(t *testing.T) {
 	})
 
 	t.Run("non string key returns error", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"config": map[string]any{
 				"1": "one",
 			},
-		}))
+		})
 
 		var s struct {
 			Config map[int]string `value:"${config}"`
@@ -830,9 +830,9 @@ func TestMapBinding(t *testing.T) {
 
 func TestSliceBinding(t *testing.T) {
 	t.Run("int slice from comma separated string", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"numbers": "1,2,3,4,5",
-		}))
+		})
 
 		var s struct {
 			Numbers []int `value:"${numbers}"`
@@ -844,9 +844,9 @@ func TestSliceBinding(t *testing.T) {
 	})
 
 	t.Run("string slice with whitespace", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"values": " a , b , c ",
-		}))
+		})
 
 		var s struct {
 			Values []string `value:"${values}"`
@@ -858,9 +858,9 @@ func TestSliceBinding(t *testing.T) {
 	})
 
 	t.Run("bool slice", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"flags": "true,false,true",
-		}))
+		})
 
 		var s struct {
 			Flags []bool `value:"${flags}"`
@@ -872,11 +872,11 @@ func TestSliceBinding(t *testing.T) {
 	})
 
 	t.Run("comma separated string resolves references", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"a":       "1",
 			"b":       "2",
 			"numbers": "${a},${b}",
-		}))
+		})
 
 		var s struct {
 			Numbers []int `value:"${numbers}"`
@@ -888,9 +888,9 @@ func TestSliceBinding(t *testing.T) {
 	})
 
 	t.Run("indexed slice missing zero index", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.NewProperties(map[string]string{
+		p := flatten.NewProperties(map[string]string{
 			"numbers[1]": "2",
-		}))
+		})
 
 		var s struct {
 			Numbers []int `value:"${numbers}"`
@@ -901,10 +901,10 @@ func TestSliceBinding(t *testing.T) {
 	})
 
 	t.Run("indexed slice gap", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.NewProperties(map[string]string{
+		p := flatten.NewProperties(map[string]string{
 			"numbers[0]": "1",
 			"numbers[2]": "3",
-		}))
+		})
 
 		var s struct {
 			Numbers []int `value:"${numbers}"`
@@ -917,12 +917,12 @@ func TestSliceBinding(t *testing.T) {
 
 func TestStructBinding(t *testing.T) {
 	t.Run("nested struct", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"user": map[string]any{
 				"name": "Alice",
 				"age":  25,
 			},
-		}))
+		})
 
 		var s struct {
 			User Data `value:"${user}"`
@@ -937,10 +937,10 @@ func TestStructBinding(t *testing.T) {
 	})
 
 	t.Run("embedded struct", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"name": "Bob",
 			"age":  30,
-		}))
+		})
 
 		var s struct {
 			Data
@@ -1012,7 +1012,7 @@ func TestValidator(t *testing.T) {
 
 	t.Run("struct implements Validator — called on bind", func(t *testing.T) {
 		var r RangeValidator
-		p := flatten.NewPropertiesStorage(flatten.NewProperties(nil))
+		p := flatten.NewProperties(nil)
 		err := conf.Bind(p, &r)
 		assert.That(t, err).Nil()
 		assert.That(t, r.Min).Equal(0)
@@ -1020,23 +1020,23 @@ func TestValidator(t *testing.T) {
 	})
 
 	t.Run("struct implements Validator — validation error", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"min": "200",
 			"max": "100",
-		}))
+		})
 		var r RangeValidator
 		err := conf.Bind(p, &r)
 		assert.Error(t, err).Matches("min \\(200\\) must be less than or equal to max \\(100\\)")
 	})
 
 	t.Run("nested struct implements Validator — called recursively", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"server": map[string]any{
 				"host": "localhost",
 				"port": 8080,
 			},
 			"name": "my-server",
-		}))
+		})
 		var s ParentContainsValidator
 		err := conf.Bind(p, &s)
 		assert.That(t, err).Nil()
@@ -1046,25 +1046,25 @@ func TestValidator(t *testing.T) {
 	})
 
 	t.Run("nested struct Validator — validation error propagates", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"server": map[string]any{
 				"host": "",
 				"port": 8080,
 			},
 			"name": "bad-server",
-		}))
+		})
 		var s ParentContainsValidator
 		err := conf.Bind(p, &s)
 		assert.Error(t, err).Matches("host is required when port is set")
 	})
 
 	t.Run("Validator inside a slice — each element validated", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"ranges": []any{
 				map[string]any{"min": 1, "max": 10},
 				map[string]any{"min": 5, "max": 15},
 			},
-		}))
+		})
 		var s struct {
 			Ranges []RangeValidator `value:"${ranges}"`
 		}
@@ -1078,12 +1078,12 @@ func TestValidator(t *testing.T) {
 	})
 
 	t.Run("Validator inside a slice — element error propagates", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"ranges": []any{
 				map[string]any{"min": 1, "max": 10},
 				map[string]any{"min": 50, "max": 15}, // invalid
 			},
-		}))
+		})
 		var s struct {
 			Ranges []RangeValidator `value:"${ranges}"`
 		}
@@ -1092,12 +1092,12 @@ func TestValidator(t *testing.T) {
 	})
 
 	t.Run("Validator inside a map — each value validated", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"limits": map[string]any{
 				"a": map[string]any{"min": 1, "max": 10},
 				"b": map[string]any{"min": 5, "max": 15},
 			},
-		}))
+		})
 		var s struct {
 			Limits map[string]RangeValidator `value:"${limits}"`
 		}
@@ -1111,11 +1111,11 @@ func TestValidator(t *testing.T) {
 	})
 
 	t.Run("Validator inside a map — value error propagates", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"limits": map[string]any{
 				"a": map[string]any{"min": 10, "max": 5}, // invalid
 			},
-		}))
+		})
 		var s struct {
 			Limits map[string]RangeValidator `value:"${limits}"`
 		}
@@ -1125,10 +1125,10 @@ func TestValidator(t *testing.T) {
 
 	t.Run("type does not implement Validator — no-op", func(t *testing.T) {
 		var d Data
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"name": "Alice",
 			"age":  30,
-		}))
+		})
 		err := conf.Bind(p, &d)
 		assert.That(t, err).Nil()
 		assert.That(t, d.Name).Equal("Alice")
@@ -1137,7 +1137,7 @@ func TestValidator(t *testing.T) {
 
 	t.Run("Validator with expr tag — both compose", func(t *testing.T) {
 		bind := func(m map[string]any) error {
-			p := flatten.NewPropertiesStorage(flatten.MapProperties(m))
+			p := flatten.MapProperties(m)
 			var s ExprAndValidator
 			return conf.Bind(p, &s)
 		}
@@ -1156,10 +1156,10 @@ func TestValidator(t *testing.T) {
 	})
 
 	t.Run("Validator with embedded struct", func(t *testing.T) {
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"min": "1",
 			"max": "10",
-		}))
+		})
 		var s struct {
 			RangeValidator
 		}
@@ -1181,10 +1181,10 @@ func TestBindDecryptsMarkedValue(t *testing.T) {
 	enc, err := aes.Encrypt("s3cr3t")
 	assert.Error(t, err).Nil()
 
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"db.user":     "admin",
 		"db.password": "ENC(aes:" + enc + ")",
-	}))
+	})
 
 	var cfg struct {
 		User     string `value:"${db.user}"`
@@ -1203,9 +1203,9 @@ func TestBindDecryptsMarkedValue(t *testing.T) {
 func TestBindDecryptFailsFast(t *testing.T) {
 	t.Setenv(aes.EnvKey, key128)
 
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"db.password": "ENC(aes:not!valid!base64!)",
-	}))
+	})
 	var cfg struct {
 		Password string `value:"${db.password}"`
 	}

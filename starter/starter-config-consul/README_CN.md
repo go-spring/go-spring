@@ -60,7 +60,7 @@ type Demo struct {
 
 KV 值变更时，Provider 的阻塞查询 watcher 会触发一次应用属性刷新，所有绑定的
 `gs.Dync` 字段都会被原子更新。完整的“发布 -> 热更新”流程参见
-[examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go)。
+[examples/basic/](examples/basic/main.go)。
 
 ## 工作原理
 
@@ -69,12 +69,15 @@ KV 值变更时，Provider 的阻塞查询 watcher 会触发一次应用属性�
 - KV 变更会让阻塞查询的 `LastIndex` 递增，watch goroutine 的回调直接调用框架的
   进程级门面 `gs.RefreshProperties(ctx)`：重新加载所有配置源（重跑本 Provider），
   并通过两阶段原子提交重新绑定所有 `gs.Dync` 字段。
+- Provider 的 `Close` 会取消当前 watch 代次、等待 watcher 退出并丢弃缓存的
+  client；下一次 `Load` 从头重建。
 
 ## 设计要点
 
-**先注册 watcher 再做首次读取。** `registerWatch` 先于初始 `KV().Get` 执行，因此
-带 `optional:` 且 key 尚不存在的 import 也能热更新——后续发布会触发刷新、重跑
-provider。顺序颠倒是一次静默倒退，该先后次序被视为关键约束。
+**watcher 以首次读取观察到的索引为起点注册。** `Load` 读取 KV 路径后调用
+`registerWatch`，并带上这次读取的 `LastIndex`（缺失或未知时为 0）。watch 从该
+索引续查，因此读取与 watch 启动之间的变更会被上报，而不会并入基线；无论读取结果
+如何都注册，也让缺失的 `optional:` key 仍被监听。
 
 **配置与发现放在不同 starter。** `config` 与 `discovery` 位于不同层（provider
 注册 vs. bean 装配），一个同时覆盖两者的大而全 starter 会搅浑模块依赖图。该拆分

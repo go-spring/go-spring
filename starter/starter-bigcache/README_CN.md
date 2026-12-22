@@ -15,7 +15,7 @@ go get go-spring.org/starter-bigcache
 
 ### 1. 引入 `starter-bigcache` 包
 
-参考 [main.go](examples/basic/wiring_test.go/main.go) 文件。
+参考 [main.go](examples/basic/main.go) 文件。
 
 ```go
 import _ "go-spring.org/starter-bigcache"
@@ -23,7 +23,7 @@ import _ "go-spring.org/starter-bigcache"
 
 ### 2. 配置 BigCache 实例
 
-在项目的[配置文件](examples/basic/wiring_test.go/conf/app.properties)中添加 BigCache 配置，例如：
+在项目的[配置文件](examples/basic/conf/app.properties)中添加 BigCache 配置，例如：
 
 ```properties
 spring.bigcache.main.life-window=10m
@@ -31,7 +31,7 @@ spring.bigcache.main.life-window=10m
 
 ### 3. 注入 BigCache 实例
 
-参考 [main.go](examples/basic/wiring_test.go/main.go) 文件。
+参考 [main.go](examples/basic/main.go) 文件。
 
 ```go
 import StarterBigCache "go-spring.org/starter-bigcache"
@@ -49,7 +49,7 @@ Close 等）以纯委托形式重新导出，原生 `*bigcache.BigCache` 保持�
 
 ### 4. 使用 BigCache 实例
 
-参考 [main.go](examples/basic/wiring_test.go/main.go) 文件。
+参考 [main.go](examples/basic/main.go) 文件。
 
 ```go
 err := s.Cache.Set(ctx, "key", []byte("value"))
@@ -58,7 +58,7 @@ value, err := s.Cache.Get(ctx, "key")
 
 ## 核心特性
 
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) 自断言接线与整个命令面，`examples/basic/wiring_test.go/check.sh` 一把跑完。按顺序覆盖：
+[examples/basic/](examples/basic/) 自断言接线与整个命令面，`examples/basic/check.sh` 一把跑完。按顺序覆盖：
 
 * **SET/GET** —— 用 `Set(...)` 写入，再用 `Get(...)` 读回。
 * **DELETE + 未命中** —— 用 `Delete(...)` 删除键，确认随后的 `Get(...)` 返回 `ErrEntryNotFound`。
@@ -70,7 +70,7 @@ value, err := s.Cache.Get(ctx, "key")
 * **缓存抽象** —— 同一实例经 `cloud/cache` 访问，含被忽略的逐调用 TTL。
 * **HTTP handler** —— 被实际驱动并断言，不只是写在文档里。
 
-列表见 [examples/basic/wiring_test.go/README_CN.md](examples/basic/wiring_test.go/README_CN.md)；可观测那一侧（gauge、逐操作指标与 span）见
+列表见 [examples/basic/README_CN.md](examples/basic/README_CN.md)；可观测那一侧（gauge、逐操作指标与 span）见
 [example-otel/](example-otel/)。
 
 ## 高级特性

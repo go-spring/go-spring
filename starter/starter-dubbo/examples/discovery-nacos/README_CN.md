@@ -28,7 +28,7 @@ examples/discovery-nacos/
 ├── idl/greet.proto          # protobuf IDL
 ├── idl/greet.pb.go          # protoc 生成的消息(请勿编辑)
 ├── idl/greet.triple.go      # Triple 生成的桩代码(请勿编辑)
-├── idl/gen-code.sh          # 从 IDL 重新生成 idl/*.go
+├── idl/gen.sh               # 从 IDL 重新生成 idl/*.go
 ├── provider/handler.go      # GreetProvider + Server bean(服务注册;注册中心来自 conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run();长期运行,注册进 Nacos
 ├── provider/conf/app.properties  # provider 配置(监听地址 + 原生配置文件)
@@ -83,16 +83,9 @@ Response from discovered provider: Hello, Dubbo-Go!
 bash scripts/smoke-test.sh
 ```
 
-## 验证状态(已知阻塞)
+## 验证状态
 
-截至 2026-12-13，本轮冒烟测试的改动**尚未完成端到端验证**。
-
-故障已复现并定位：Nacos 2.x 的 HTTP readiness 端点会先于 gRPC 通道（8848+1000）可用，
-而 provider 写 `interface -> application` 映射、consumer 读发现结果都要经过该通道。SDK 的启动连接只
-在几毫秒内尝试几次就放弃，dubbo-go 不会重试，于是映射缺失，consumer 报 `No provider available`。
-本轮改动新增了 `scripts/wait-nacos`（用真实的 gRPC 读写做探针）和 consumer 调用重试；两者能通过
-`go build` / `go vet`，但完整 smoke 还没有跑通。
-
-阻塞点在环境，不在示例：`nacos/nacos-server:v2.3.2` 只有 amd64 镜像，在使用者的 arm64 机器上模拟运行
-时冷启动会挂住；`docker restart` 之后约 45 秒可就绪。请在 amd64 环境（或确认容器已完全就绪）下验证后，
-再把该示例当作已验证。在此之前不要把它标记为通过。
+已用 `nacos/nacos-server:v2.4.3` 验证：`bash scripts/check-examples.sh
+starter/starter-dubbo/examples/discovery-nacos` 的完整冒烟往返通过。
+冒烟在启动 provider 前先通过 `scripts/wait-nacos` 做一次真实 gRPC 读写，等待 Nacos 的 gRPC 通道可用，
+从而避开 HTTP readiness 先于 gRPC 通道就绪的竞态。

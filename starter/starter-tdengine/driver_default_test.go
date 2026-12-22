@@ -13,7 +13,7 @@ import (
 // (no entries) is legal — a baseline may set it for every app.
 func TestDefaultDriver(t *testing.T) {
 	bind := func(data map[string]string) map[string]Config {
-		p := flatten.WithoutMapKeys(flatten.NewPropertiesStorage(flatten.NewProperties(data)), "spring.tdengine", []string{"default-driver"})
+		p := flatten.WithoutMapKeys(flatten.NewProperties(data), "spring.tdengine", []string{"default-driver"})
 		m := map[string]Config{}
 		err := conf.BindEach(p, "${spring.tdengine:=}", func(name string, c Config) error {
 			m[name] = c

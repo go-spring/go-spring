@@ -31,6 +31,7 @@ import (
 	gredis "go-spring.org/cloud/redis"
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/spring/gs"
+	_ "go-spring.org/starter-redigo" // turns spring.redis.load into a *gredis.Client
 )
 
 // Service is the root bean holding the autowired pool instance "load".

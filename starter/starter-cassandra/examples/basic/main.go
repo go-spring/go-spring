@@ -23,9 +23,9 @@ import (
 	"time"
 
 	"github.com/gocql/gocql"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
 	StarterCassandra "go-spring.org/starter-cassandra"
 )
 
@@ -111,7 +111,3 @@ func runTest(s *Service) {
 
 	fmt.Println("Cassandra round trip OK:", msg, batched, "rows:", rows)
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

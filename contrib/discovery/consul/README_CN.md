@@ -24,7 +24,7 @@ consul/
 ├── idl/echo.proto           # protobuf IDL
 ├── idl/echo/...             # Kitex 生成的代码(请勿编辑)
 ├── idl/kitex_info.yaml      # 重新生成用的元数据
-├── idl/gen-code.sh          # 从 IDL 重新生成 idl/echo/
+├── idl/gen.sh               # 从 IDL 重新生成 idl/echo/
 ├── provider/handler.go      # EchoServiceImpl(业务逻辑)
 ├── provider/server.go       # KitexServer(gs.Server)—— 接线 Consul 注册中心
 ├── provider/main.go         # gs.Run();长期运行,注册进 Consul
@@ -49,9 +49,9 @@ consumer 通过 `consul.NewConsulResolver(addr)` 传入 `client.WithResolver(...
 ## 注册中心配置
 
 ```properties
-# provider:绑定到一个具体的 host:port(不能用通配符)。Consul 会精确注册这个地
-# 址并对它做 TCP 健康检查,所以 0.0.0.0 永远过不了检查。
-spring.kitex.server.addr=127.0.0.1:8888
+# provider:通配绑定让 Kitex 通告主机的局域网地址,容器里的 Consul agent 才能
+# 对它做 TCP 健康检查。
+spring.kitex.server.addr=:8888
 spring.kitex.server.service.name=echo
 spring.kitex.server.registry.consul=127.0.0.1:8500
 

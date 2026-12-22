@@ -47,7 +47,7 @@ import (
 // The enrolled branches come from the coordinator bean: each plugin enrolled
 // itself with [at.Coordinator.Enroll] at Initialize time (during wiring), and
 // this Runner executes after wiring, so the list is complete. This is why
-// applications MUST install the plugin during bean construction (as the examples/basic/wiring_test.go
+// applications MUST install the plugin during bean construction (as the example
 // does), not from inside a later Runner.
 //
 // Sharing the database between processes is outside the single-process

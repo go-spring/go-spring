@@ -73,7 +73,7 @@ func init() {
 				if err != nil {
 					return nil, err
 				}
-				return gormcore.NewDB(ctx.Context, "clickhouse", spec, runtime, c.Ping)
+				return gormcore.NewDB(ctx.Context, spec, runtime, c.Ping)
 			}).Name(name).Destroy((*gormcore.DB).Destroy)
 
 			// Contribute a health indicator for this instance unless the user
@@ -127,16 +127,6 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	// still need native for TLS.
 	useDiscovery := runtime.UsesDiscovery(c.ServiceName)
 	var picker *loadbalance.Chain
-	var backend discovery.Discovery
-	if useDiscovery {
-		// Resolve the discovery backend the entry cites before building the
-		// dialer: the build reads one label (c.Discovery) and fails construction
-		// when it names no bean, rather than silently dialing the static address.
-		backend, _ = runtime.Directory.Get(c.Discovery)
-		if backend == nil {
-			return gormcore.Spec{}, errutil.Explain(nil, "gorm clickhouse: instance routes by service-name but cites discovery backend %q, which names no bean", c.Discovery)
-		}
-	}
 
 	var (
 		dialector    gorm.Dialector = clickhouse.Open(c.DSN())
@@ -149,7 +139,7 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	if useNative {
 		seedAddr = c.Addr
 		if useDiscovery {
-			lb, ld, derr := c.NewPickPool(ctx, backend, service, runtime.LoadBalance)
+			lb, ld, derr := c.NewPickPool(ctx, runtime, service)
 			if derr != nil {
 				log.Error(ctx, log.TagAppDef, derr, "gorm clickhouse build discovery resolver failed")
 				return gormcore.Spec{}, derr
@@ -198,6 +188,7 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	}
 
 	return gormcore.Spec{
+		Engine:       "clickhouse",
 		Dialector:    dialector,
 		Picker:       picker,
 		OpenEndpoint: openEndpoint,

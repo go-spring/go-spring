@@ -210,7 +210,7 @@ func TestRefreshReachesExistingExecutor(t *testing.T) {
 // TestRefreshReachesExistingExecutor.
 func TestRefreshReachesExistingServer(t *testing.T) {
 	in := newFixture(configs{})
-	srv := in.server.NewServer()
+	srv := in.server
 	_, err := srv.Fire(context.Background(), kfault.Target{Service: "svc"})
 	assert.Error(t, err).Nil()
 
@@ -314,7 +314,7 @@ func TestFireServer_ServerSideFault(t *testing.T) {
 		Client: []trule{{Name: "fire", Service: "svc", Rate: 0, Class: kfault.ClassTransient, Error: kfault.ErrorGeneric, Latency: 50 * time.Millisecond}},
 		Server: []trule{{Name: "fire", Service: "svc", Rate: 1, Status: 503}},
 	})
-	d, err := in.server.NewServer().Fire(context.Background(), kfault.Target{Service: "svc"})
+	d, err := in.server.Fire(context.Background(), kfault.Target{Service: "svc"})
 	assert.That(t, kfault.IsInjected(err)).True()
 	assert.Number(t, d.Status).Equal(503)
 	// The client config on the same injector does not reach inbound: an outbound
@@ -329,7 +329,7 @@ func TestFireServer_ServerSideFault(t *testing.T) {
 		Name: "loadtest-only", Service: "svc", Rate: 1, Status: 503,
 		MetadataMatch: map[string]matcher.StringMatch{"traffic": {Exact: "loadtest"}},
 	}}})
-	srv := in2.server.NewServer()
+	srv := in2.server
 	_, err = srv.Fire(context.Background(), kfault.Target{Service: "svc", Metadata: map[string]string{"traffic": "real"}})
 	assert.Error(t, err).Nil()
 
@@ -354,7 +354,7 @@ func TestManager_DirectionsAreIndependent(t *testing.T) {
 	assert.That(t, errors.Is(err, syscall.ECONNRESET)).False()
 	assert.That(t, kfault.IsInjected(err)).True()
 
-	srvRes, srvErr := in.server.NewServer().Fire(context.Background(), kfault.Target{Service: "svc"})
+	srvRes, srvErr := in.server.Fire(context.Background(), kfault.Target{Service: "svc"})
 	assert.That(t, kfault.IsInjected(srvErr)).True()
 	assert.Number(t, srvRes.Status).Equal(503)
 
@@ -364,7 +364,7 @@ func TestManager_DirectionsAreIndependent(t *testing.T) {
 		Server: []trule{{Name: "fire", Service: "svc", Rate: 1, Status: 503}},
 	})
 	assert.Error(t, exec.Execute(context.Background(), chain.Operation{Service: "svc"}, new(chain.Recorder), countFn(new(int32), nil))).Nil()
-	_, srvErr = in.server.NewServer().Fire(context.Background(), kfault.Target{Service: "svc"})
+	_, srvErr = in.server.Fire(context.Background(), kfault.Target{Service: "svc"})
 	assert.That(t, kfault.IsInjected(srvErr)).True()
 }
 
@@ -385,10 +385,10 @@ func TestManager_GuardrailsPerDirection(t *testing.T) {
 	assert.Error(t, exec.Execute(context.Background(), chain.Operation{Service: "svc"}, new(chain.Recorder), countFn(new(int32), nil))).Nil()
 
 	// The server side is still armed: its own counter never saw those calls.
-	_, srvErr := in.server.NewServer().Fire(context.Background(), kfault.Target{Service: "svc"})
+	_, srvErr := in.server.Fire(context.Background(), kfault.Target{Service: "svc"})
 	assert.That(t, kfault.IsInjected(srvErr)).True()
 	// ...and it self-heals after its own single affected call.
-	_, srvErr = in.server.NewServer().Fire(context.Background(), kfault.Target{Service: "svc"})
+	_, srvErr = in.server.Fire(context.Background(), kfault.Target{Service: "svc"})
 	assert.Error(t, srvErr).Nil()
 }
 
@@ -516,7 +516,7 @@ func TestFireServer_RuleMatchesActionAndMetadata(t *testing.T) {
 	}}})
 
 	fires := func(tgt kfault.Target) bool {
-		_, err := in.server.NewServer().Fire(context.Background(), tgt)
+		_, err := in.server.Fire(context.Background(), tgt)
 		return kfault.IsInjected(err)
 	}
 

@@ -2,7 +2,7 @@
 
 详细使用参考。概述见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
 （`starter.go`、`config.go`、`client.go`、`run.go`、`driver.go`）与
-可运行示例（[examples/load/wiring_test.go/](examples/load/wiring_test.go/)、[example-otel/](example-otel/)、
+可运行示例（[examples/load/](examples/load/)、[example-otel/](example-otel/)、
 [example-cloudnative/](example-cloudnative/)、[examples/load/source.go/](examples/load/source.go/)）核实——文中方括号
 为 file:line 抽查点。**MongoDB 语义与 mongo-driver v2 API 属于
 [驱动官方文档](https://www.mongodb.com/docs/languages/go/go-driver/current/)**——本文只写
@@ -59,7 +59,7 @@ func main() { gs.Run() }
 ```
 
 **discovery.go** —— 公司适配器只注册一次命名服务；此处用静态后端让示例自包含
-（取自 [examples/load/wiring_test.go/discovery.go](examples/load/wiring_test.go/discovery.go)）：
+（取自 [examples/load/discovery.go](examples/load/discovery.go)）：
 
 ```go
 package main

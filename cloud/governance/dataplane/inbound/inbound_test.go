@@ -88,7 +88,7 @@ func TestOver_NoInjectorIsGovernanceOnly(t *testing.T) {
 	}
 	defer gm.Close()
 
-	in, err := Over("gin", "gin:test", gm, nil)
+	in, err := Over("gin", "gin:test", gm, nil, serverfault.NewManager())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestOver_UsesInjectedMetrics(t *testing.T) {
 	defer gm.Close()
 
 	m := &fakeMetrics{}
-	in, err := Over("sys", "svc", gm, m)
+	in, err := Over("sys", "svc", gm, m, serverfault.NewManager())
 	if err != nil {
 		t.Fatal(err)
 	}

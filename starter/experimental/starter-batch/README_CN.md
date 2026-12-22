@@ -155,7 +155,7 @@ spring.scheduler.jobs.nightly-reconcile.cron=0 2 * * *
 
 ## 示例
 
-见 [`examples/basic/wiring_test.go/`](examples/basic/wiring_test.go) 中可运行的演示。
+见 [`examples/basic/`](examples/basic/) 中可运行的演示。
 ### 日志 tag
 
 本模块的运行期日志使用 tag `_app_batch`（批处理任务）。如需与主日志分开单独调整，可为该 tag 绑定独立的 logger：

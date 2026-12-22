@@ -12,7 +12,7 @@ API gateway proxying and filters with starter-gateway.
 
 Terminal 1, start the service and keep it running:
 ```bash
-cd starter-gateway/examples/basic/conf/app.properties
+cd starter/experimental/starter-gateway/examples/basic
 go run . -manual
 ```
 

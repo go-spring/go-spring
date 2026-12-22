@@ -75,7 +75,7 @@ func init() {
 				if err != nil {
 					return nil, err
 				}
-				return gormcore.NewDB(ctx.Context, "microsoft.sql_server", spec, runtime, c.Ping)
+				return gormcore.NewDB(ctx.Context, spec, runtime, c.Ping)
 			}).Name(name).Destroy((*gormcore.DB).Destroy)
 
 			// Contribute a health indicator for this instance unless the user
@@ -133,14 +133,7 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	// Mesh mode wins over a configured service-name: the sidecar owns
 	// discovery+LB, so the configured Host is used as-is and no pool is built.
 	if runtime.UsesDiscovery(c.ServiceName) {
-		// Resolve the discovery backend the entry cites before building the
-		// dialer: the build reads one label (c.Discovery) and fails construction
-		// when it names no bean, rather than silently dialing the static host.
-		backend, _ := runtime.Directory.Get(c.Discovery)
-		if backend == nil {
-			return gormcore.Spec{}, errutil.Explain(nil, "gorm sqlserver: instance routes by service-name but cites discovery backend %q, which names no bean", c.Discovery)
-		}
-		lb, ld, err := c.NewPickPool(ctx, backend, service, runtime.LoadBalance)
+		lb, ld, err := c.NewPickPool(ctx, runtime, service)
 		if err != nil {
 			log.Error(ctx, log.TagAppDef, err, "gorm sqlserver build discovery resolver failed")
 			return gormcore.Spec{}, err
@@ -185,6 +178,7 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	}
 
 	return gormcore.Spec{
+		Engine:       "microsoft.sql_server",
 		Dialector:    dialector,
 		Picker:       picker,
 		OpenEndpoint: openEndpoint,

@@ -97,7 +97,7 @@ server 之间的差异放 `Config`；服务不同的 server 就是另一个 `Ser
 
 | 目录 | 演示什么 |
 | --- | --- |
-| [`examples/basic/wiring_test.go`](examples/basic/wiring_test.go/) | 一个 server、一个 `Server` bean：应用的 `EchoService` 与标准的 `grpc_health_v1` 服务注册在 `Instance.GRPC` 上，条目里配了消息大小上限和 keepalive |
+| [`examples/basic/`](examples/basic/) | 一个 server、一个 `Server` bean：应用的 `EchoService` 与标准的 `grpc_health_v1` 服务注册在 `Instance.GRPC` 上，条目里配了消息大小上限和 keepalive |
 
 ## 生命周期
 

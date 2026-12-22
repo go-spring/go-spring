@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `executor.go`, `protocol.go`,
-`registry.go`) and the self-contained runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (smoke: `examples/basic/wiring_test.go/check.sh`,
+`registry.go`) and the self-contained runnable [examples/basic/](examples/basic/) (smoke: `examples/basic/check.sh`,
 no docker). **Job semantics — scheduling, routing/block strategies, the admin console — are
 [xxl-job's documentation](https://www.xxl-job.com)**. The executor protocol is hand-rolled here
 (no third-party Go SDK) and covers the admin callbacks `/run`, `/beat`, `/idleBeat`, `/kill`,
@@ -18,8 +18,8 @@ in config.go:30-41), so a half-configured instance fails at startup, not at firs
 
 ## 1. Complete worked project
 
-The examples/basic/wiring_test.go embeds a mock admin (just enough REST to register and trigger) so the whole
-trigger→run→callback path runs locally — exactly [examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go).
+The examples/basic/ embeds a mock admin (just enough REST to register and trigger) so the whole
+trigger→run→callback path runs locally — exactly [examples/basic/main.go](examples/basic/main.go).
 Production points `admin-addresses` at a real xxl-job-admin. File tree:
 
 ```
@@ -30,7 +30,7 @@ demo/
     └── app.properties
 ```
 
-**go.mod** (see `examples/basic/wiring_test.go/go.mod`):
+**go.mod** (see `examples/basic/go.mod`):
 
 ```
 module demo
@@ -41,7 +41,7 @@ require (
 )
 ```
 
-**main.go** (abridged from the examples/basic/wiring_test.go — mock-admin scaffolding omitted; see the file):
+**main.go** (abridged from the examples/basic/ — mock-admin scaffolding omitted; see the file):
 
 ```go
 package main
@@ -80,7 +80,7 @@ func main() {
 ```
 
 **conf/app.properties** — the complete, commented surface (copied from
-`examples/basic/wiring_test.go/conf/app.properties`):
+`examples/basic/conf/app.properties`):
 
 ```properties
 # --- xxl-job executor instance "a" -------------------------------------------
@@ -91,7 +91,7 @@ spring.xxljob.a.admin-addresses=http://127.0.0.1:18081
 # Callback server port — the admin must be able to dial back; an explicit
 # operator decision (no default port).
 spring.xxljob.a.port=9999
-# Re-register/heartbeat period (10s default; examples/basic/wiring_test.go tightens it for the smoke).
+# Re-register/heartbeat period (10s default; examples/basic/ tightens it for the smoke).
 spring.xxljob.a.registry-interval=5s
 # Per-task log dir served back via /log (files are yours to write).
 spring.xxljob.a.log-dir=./logs
@@ -99,11 +99,11 @@ spring.xxljob.a.log-dir=./logs
 # spring.xxljob.a.access-token=...
 ```
 
-**Verify** (mirror of `examples/basic/wiring_test.go/check.sh`):
+**Verify** (mirror of `examples/basic/check.sh`):
 
 ```bash
 go run .                          # expect: "xxl-job round trip OK: demoJob ran"
-./examples/basic/wiring_test.go/check.sh                # scripted marker assert
+./examples/basic/check.sh                # scripted marker assert
 # Drive the callback server directly in manual mode (go run . -manual):
 curl -s -XPOST :9999/beat                          # {"code":200,"msg":""}
 curl -s -XPOST -d '{"jobId":1,"executorHandler":"demoJob","executorParams":"a=1","logId":1}' :9999/run
@@ -134,14 +134,14 @@ gs.Run()
   │   /run /beat /idleBeat /kill /log; http.Server on :port
   │   (ReadHeaderTimeout 5s)
   ├─ Runner phase: Executor.Run (executor.go:94-112)
-  │   ├─ prepare(): outboundIP() via UDP dial 8.8.8.8 (registry.go:100-108),
+  │   ├─ prepare(): outboundIP() via UDP dial 8.8.8.8 (registry.go),
   │   │   ensureLogDir() mkdir -p
-  │   ├─ register(ctx): ticker loop — registryOnce() POSTs
-  │   │   {"registryGroup":"EXECUTOR","registryKey":app-name,
-  │   │    "registryValue":"http://<ip>:<port>/"} to every admin's
-  │   │   /api/registry; stop fn POSTs /api/registry/remove
+  │   ├─ net.Listen on the callback port; then register(ctx): ticker loop —
+  │   │   registryOnce() POSTs {"registryGroup":"EXECUTOR","registryKey":app-name,
+  │   │   "registryValue":"http://<ip>:<port>/"} to every admin's /api/registry;
+  │   │   stop fn POSTs /api/registry/remove; failed POSTs are logged
   │   ├─ sig.TriggerAndWait() → ready
-  │   └─ ListenAndServe until ctx.Done → srv.Shutdown
+  │   └─ srv.Serve until ctx.Done → srv.Shutdown
   └─ on SIGTERM: Stop → http.Server.Shutdown(ctx) (drains callbacks);
        deferred stopRegistry removes the registration on the way out
 ```
@@ -191,8 +191,8 @@ implementation, so every entry is an instance and is bound directly by
 | Key | Type | Default | Behavior / interactions | Misconfiguration consequence |
 |-----|------|---------|-------------------------|------------------------------|
 | `app-name` | string | — | Registry key the admin groups executors under. Required (`expr:"$ != ''"`). | Bind-time startup error. |
-| `admin-addresses` | []string | — | Admin base URLs; registry/heartbeat and task callbacks fan out to **every** entry. Required (`len > 0`). | Bind-time startup error; a wrong-but-present URL registers nowhere and only shows as silent no-registration. |
-| `port` | int | — | Callback server port; must be reachable from the admin. Required (`> 0`). | Bind-time startup error; port conflict surfaces at `ListenAndServe` as a Run error. |
+| `admin-addresses` | []string | — | Admin base URLs; registry/heartbeat and task callbacks fan out to **every** entry. Required (`len > 0`). | Bind-time startup error; a wrong-but-present URL fails the POST and is logged. |
+| `port` | int | — | Callback server port; must be reachable from the admin. Required (`> 0`). | Bind-time startup error; port conflict surfaces when `Run` binds the listener as a Run error. |
 | `access-token` | string | empty | Sent as `XXL-JOB-ACCESS-TOKEN` on executor→admin calls when non-empty. ⚠ must match the admin's token exactly; empty matches only a token-less admin. | Mismatch → admin silently drops registry/callback requests. |
 | `registry-interval` | duration | 10s | Re-register/heartbeat period. ⚠ must be well under the admin's registry-expiry (default 90s in stock xxl-job) or the executor flaps. | Too large → executor periodically offline from the admin's view; triggers route elsewhere. |
 | `log-dir` | string | `./logs` | Dir served by `/log` as `<LogId>.log`; the starter creates it if absent. ⚠ division of labor: the starter owns the **reading** side only — your TaskFunc owns writing `<log-dir>/<logId>.log`. | Empty logs in the admin console. |
@@ -206,7 +206,7 @@ implementation, so every entry is an instance and is bound directly by
 
 ```bash
 go run .                                        # "xxl-job round trip OK: demoJob ran"
-./examples/basic/wiring_test.go/check.sh                              # scripted marker assert
+./examples/basic/check.sh                              # scripted marker assert
 ```
 
 ### 4.2 Probing the callback endpoints (manual mode)
@@ -227,13 +227,15 @@ Register a handler that `select { case <-ctx.Done(): ... case <-time.After(30*ti
 trigger it, then POST `{"jobId":1}` to `/kill` — the task observes ctx cancellation and the
 completion callback reports the interruption. Running jobs are tracked by `jobId` (the key the
 admin uses for /kill and /idleBeat); the trigger's `logId` is only carried through to the
-`/api/callback` payload and `/log`. The examples/basic/wiring_test.go proves the split by triggering
-`jobId=2, logId=2002` and killing by jobId (`examples/basic/wiring_test.go/main.go`, "kill round trip OK").
+`/api/callback` payload and `/log`. The examples/basic/ proves the split by triggering
+`jobId=2, logId=2002` and killing by jobId (`examples/basic/main.go`, "kill round trip OK").
 
 ### 4.4 Failure reporting
 
 Make the handler return an error: the admin-side callback carries `handleMsg:<err>` with
 `handleCode:500`. Panics are recovered (goutil chain) and report as failure — the process survives.
+If a POST to an admin fails (transport error or non-2xx), the executor logs the failure instead of
+dropping it; the registry call is retried on the next interval, the callback is not retried.
 
 ### 4.5 Shutdown drain
 
@@ -253,7 +255,8 @@ starter (no stored cancel sweep on shutdown). Registration removal is POSTed on 
 | Executor registers then flaps offline | `registry-interval` too large vs admin expiry | Keep it well under the admin's registry-expiry (stock default 90s). |
 | Admin shows empty task logs | The starter serves `log-dir` but never writes it | Write `<log-dir>/<logId>.log` from your TaskFunc (you can key it by the trigger's logId). |
 | Kill/terminate job has no effect | Admin's jobId not matching the trigger's job (running table is keyed by jobId) | Verify you're POSTing `{"jobId":N}` (JSON body) with the same jobId the trigger carried. |
-| Health says UP but the admin is unreachable | The indicator only checks "server built" (executor.go:253-260) | Watch registration logs; consider an admin-probe of your own. |
+| Health says DOWN | The callback listener is not serving, or its local `/beat` probe fails | Check the callback port and executor logs; the probe runs only while `Run` is listening. |
+| Health says UP but the admin is unreachable | The probe checks the local callback listener, not registration with the admin | Watch the registry failure logs; consider an admin-probe of your own. |
 | Token mismatch, nothing registers | `access-token` differs from the admin's | Align both sides; empty only matches a token-less admin. |
 
 ## 6. Design Health
@@ -262,7 +265,7 @@ starter (no stored cancel sweep on shutdown). Registration removal is POSTed on 
 |--------|-------|
 | Config keys | 7 |
 | Required | 3 (`app-name`, `admin-addresses`, `port`) |
-| Quickstart external deps | 1 (an xxl-job admin; the examples/basic/wiring_test.go mocks it) |
+| Quickstart external deps | 1 (an xxl-job admin; the examples/basic/ mocks it) |
 | "Watch out" entries | 4 |
 
 Design suspects (kept from the prior edition, plus new findings):
@@ -271,13 +274,14 @@ Design suspects (kept from the prior edition, plus new findings):
   `LogID`, `/kill`+`/idleBeat` looked up by `jobId`, so kill could never hit a stock admin):
   the running table is now keyed by `jobId` with `logId` carried only to `/api/callback` and
   `/log`; /kill and /idleBeat decode the official JSON bodies (`KillParam`/`IdleBeatParam`).
-  Covered by `executor_test.go` (TestKillByJobIDNotLogID) and the examples/basic/wiring_test.go's kill drill.
+  Covered by `executor_test.go` (TestKillByJobIDNotLogID) and the examples/basic/'s kill drill.
 - **Fixed 2026-08-28 — /api/callback payload shape** (was: `LogResult`-shaped body, which a
   stock admin silently drops): now POSTs the official `HandleCallbackParam` JSON array
   (`logId`/`logDateTime`/`handleCode`/`handleMsg`); the callback also rides a context that
-  survives a kill cancellation. Covered by TestCallbackPayloadShape and the examples/basic/wiring_test.go.
-- Health indicator only checks "server built", not that registration with the admin
-  succeeded — an unreachable admin surfaces only via registry logs.
+  survives a kill cancellation. Covered by TestCallbackPayloadShape and the examples/basic/.
+- The health indicator probes `http://127.0.0.1:<port>/beat` while `Run` is listening;
+  before the listener is bound and after it stops the indicator is DOWN. An unreachable admin still
+  does not make it DOWN — registry failures are logged as warnings.
 - **Fixed 2026-08-28 — health indicator display name vs bean name mismatch** (was: the
   indicator was named after `app-name` while the bean name used the instance `<name>`):
   the indicator is now named `xxljob:<name>` from the instance name, matching the bean name

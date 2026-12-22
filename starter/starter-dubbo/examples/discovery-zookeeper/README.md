@@ -95,7 +95,6 @@ already defined`.
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
 
 spring.dubbo.server.naming.addr=127.0.0.1:20003
 spring.dubbo.server.naming.protocol=tri

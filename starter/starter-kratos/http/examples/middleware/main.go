@@ -34,8 +34,8 @@ import (
 	ktransport "github.com/go-kratos/kratos/v2/transport"
 	khttp "github.com/go-kratos/kratos/v2/transport/http"
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterKratosHTTP "go-spring.org/starter-kratos/http"
 )
 

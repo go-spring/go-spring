@@ -1,7 +1,7 @@
 # starter-actuator 使用与设计 — 参考手册
 
 详细参考。先读 [README_CN](README_CN.md) 有整体印象。文中一切行为都对照过源码
-（`starter.go`、`actuator.go`、`probes.go`）和自校验的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)。Kubernetes 探针语义以
+（`starter.go`、`actuator.go`、`probes.go`）和自校验的 [examples/basic/](examples/basic/)。Kubernetes 探针语义以
 [kubelet](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/)
 的行为为准；Spring Boot Actuator 的名字只是照护熟悉度。
 
@@ -144,7 +144,6 @@ func routes(e *echo.Echo) {
 
 ```properties
 # --- echo 业务 server --------------------------------------------------------
-spring.http.server.enabled=false
 spring.echo.server.addr=:8002
 
 # --- actuator（本 starter）---------------------------------------------------
@@ -201,7 +200,9 @@ import starter-actuator
         │   gs.Server）共存
 gs.Run()
   ├─ 配置绑定: addr / token / username / password
-  ├─ bean 装配: []health.Indicator、[]endpoint.Endpoint——全部可选
+  ├─ bean 装配: []health.Indicator、[]endpoint.Endpoint、[]refresh.Reporter
+  │     ——全部可选；[]source.Reporter 统一适配为 refresh 契约，
+  │     治理 root 不用再注册第二份投影 bean
   ├─ 就绪: sig.TriggerAndWait() → 阻塞到全部 server（含本 server）报告
   │     ready，s.ready 置 true
   ├─ Server.Run(): 开始服务——监听、路由、鉴权 guard（没配鉴权且非
@@ -309,7 +310,7 @@ curl -s -o /dev/null -w '%{http_code}\n' :9370/healthz  # 503——所有探针�
 ```
 
 `PreStop` 在 server 停止**之前**置 `draining`，Kubernetes 趁 in-flight 请求收尾把 pod
-摘出 Service。examples/basic/wiring_test.go 的 `runTest` 自动化了全程（SIGTERM + 轮询）。`/startupz` 按设计
+摘出 Service。examples/basic/ 的 `runTest` 自动化了全程（SIGTERM + 轮询）。`/startupz` 按设计
 无视排空。
 
 ### 3.5 端点可见性

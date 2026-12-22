@@ -37,7 +37,6 @@ import (
 // It supports registering beans, applying modules, scanning configuration beans,
 // resolving conditional beans, and checking for duplicates.
 type Resolving struct {
-	state gs.RefreshState           // current refresh state, see gs.RefreshState
 	beans []*gs_bean.BeanDefinition // all beans managed by the container
 }
 
@@ -58,14 +57,16 @@ func (c *Resolving) Beans() []*gs_bean.BeanDefinition {
 	return beans
 }
 
+// All returns every bean definition, the ones a condition dropped included;
+// the injecting phase reads those to explain a missing dependency.
+func (c *Resolving) All() []*gs_bean.BeanDefinition {
+	return c.beans
+}
+
 // Provide registers a new bean definition in the container.
-// objOrCtor may be an existing instance or a constructor function. It panics if
-// the container is already Refreshing or Refreshed. The returned BeanDefinition
-// has caller information populated.
+// objOrCtor may be an existing instance or a constructor function.
+// The returned BeanDefinition has caller information populated.
 func (c *Resolving) Provide(objOrCtor any, args ...gs.Arg) *gs_bean.BeanDefinition {
-	if c.state >= gs.Refreshing {
-		panic("container is already refreshing or refreshed")
-	}
 	b := gs_bean.NewBean(objOrCtor, args...)
 	c.beans = append(c.beans, b)
 	b = b.Caller(2)
@@ -75,16 +76,10 @@ func (c *Resolving) Provide(objOrCtor any, args ...gs.Arg) *gs_bean.BeanDefiniti
 	return b
 }
 
-// Refresh performs the full container initialization lifecycle.
+// Refresh performs the resolving phase of the container lifecycle.
 // It merges beans, applies modules, scans configurations, resolves conditions,
-// and checks for duplicates. Returns an error if the container is not in the
-// default state or if any step fails.
+// and checks for duplicates.
 func (c *Resolving) Refresh(p flatten.Storage) error {
-	if c.state != gs.RefreshDefault {
-		return errutil.Explain(nil, "container is already refreshing or refreshed")
-	}
-	c.state = gs.RefreshPrepare
-
 	globalBeans := gs_init.Beans()
 	globalModules := gs_init.Modules()
 	log.Debug(context.Background(), log.TagAppDef, "resolving phase: merging container beans, global beans and modules", func() []log.Field {
@@ -100,7 +95,6 @@ func (c *Resolving) Refresh(p flatten.Storage) error {
 		return errutil.Explain(err, "apply modules failed")
 	}
 
-	c.state = gs.Refreshing
 	log.Debug(context.Background(), log.TagAppDef, "resolving phase: beans after module application", func() []log.Field {
 		return []log.Field{log.Int("beans", len(c.beans))}
 	})
@@ -121,7 +115,6 @@ func (c *Resolving) Refresh(p flatten.Storage) error {
 	}
 
 	active := len(c.Beans())
-	c.state = gs.Refreshed
 	log.Debug(context.Background(), log.TagAppDef, "resolving phase complete", func() []log.Field {
 		return []log.Field{log.Int("active_beans", active)}
 	})
@@ -296,6 +289,7 @@ func (c *ConditionContext) resolveBean(b *gs_bean.BeanDefinition) error {
 		})
 		if !ok {
 			b.SetStatus(gs_bean.StatusDeleted)
+			b.SetRejectedBy(cond)
 			// The bean drops out of every candidate set below; without this
 			// line a missing candidate cannot be explained from the log.
 			log.Info(context.Background(), gs.BeanWireTag, "bean deleted",

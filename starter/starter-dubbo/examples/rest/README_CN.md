@@ -48,7 +48,7 @@ provider 与 consumer 用同一份 `RestServiceConfig` 固定 verb/path 映射�
 ```
 starter/starter-dubbo/examples/rest/
 ├── idl/greet.go             # 「IDL」:接口名、方法名、HTTP 动词/路径/查询键常量
-├── idl/gen-code.sh          # no-op —— REST 无 IDL codegen
+├── idl/gen.sh               # no-op —— REST 无 IDL codegen
 ├── provider/handler.go      # GreetProvider(Go 结构体)+ RestServiceConfig + Server bean(服务注册;registry/metrics/tracing 来自 conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(),长驻并注册到 etcd
 ├── consumer/main.go         # 注册 RestServiceConfig + gs 装配的消费方:starter 的 client + 一个 reference bean
@@ -66,7 +66,7 @@ starter/starter-dubbo/examples/rest/
 **什么都不用生成**。REST 在 dubbo-go v3 里没有 protobuf/thrift IDL,也没有代码
 生成器 —— 服务表面就是手写的 Go 文件(`idl/greet.go`)——固定 Java 风格接口名、
 方法名、HTTP 动词/路径/查询键常量——再加一份匹配签名的手写 provider 结构体,以及
-provider/consumer 各自手写的 `RestServiceConfig` 映射。执行 `./idl/gen-code.sh` 只会打印
+provider/consumer 各自手写的 `RestServiceConfig` 映射。执行 `./idl/gen.sh` 只会打印
 一行 "nothing to do",只是为了与 Triple 兄弟目录保持一致的入口。
 
 ## 与其他协议的对比
@@ -84,8 +84,6 @@ provider/consumer 各自手写的 `RestServiceConfig` 映射。执行 `./idl/gen
 ## 配置
 
 ```properties
-# 关闭内置 HTTP server,provider 只暴露 REST 端点。
-spring.http.server.enabled=false
 
 # 配置了地址 dubbo server 才会启动。
 spring.dubbo.server.api.addr=127.0.0.1:20003

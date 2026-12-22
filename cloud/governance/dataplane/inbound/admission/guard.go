@@ -87,9 +87,7 @@ type Result struct {
 	verdict    Verdict
 	err        error
 	retryAfter time.Duration
-	latency    time.Duration
 	timeout    time.Duration
-	rule       string
 	fault      kfault.Result
 }
 
@@ -107,16 +105,6 @@ func (r Result) Err() error { return r.err }
 // refusing stage knows (a rate limit's max wait, a bulkhead's queue duration).
 // Zero means unspecified.
 func (r Result) RetryAfter() time.Duration { return r.retryAfter }
-
-// Latency is the time the Guard itself spent before returning this result —
-// injected fault delay included. It is NOT the handler's duration.
-func (r Result) Latency() time.Duration { return r.latency }
-
-// Rule names the ADMISSION rule that produced the verdict, for audit. Empty
-// when no rule governed the request (the instance's default, or an inert
-// configuration), and empty on an injected fault — the fault's own attribution
-// is [Result.Fault], a different vocabulary that may name several experiments.
-func (r Result) Rule() string { return r.rule }
 
 // Timeout is the handling budget the policy asks for, or 0 for none. The Guard
 // does not apply it — Done has no context to cancel — so the adapter wraps the

@@ -34,7 +34,7 @@ import (
 
 // mockApollo serves the endpoints agollo needs: meta service discovery, the
 // namespace content, and the long-poll notification endpoint. It mirrors the
-// mock in examples/basic/wiring_test.go/main.go — the starter's contract is the provider seam, so a
+// mock in examples/basic/main.go — the starter's contract is the provider seam, so a
 // mock service covers it end to end without the Apollo stack.
 func mockApollo(t *testing.T, content string) *httptest.Server {
 	t.Helper()
@@ -125,10 +125,11 @@ func TestParseSourceFormatOverride(t *testing.T) {
 // fakeApolloClient is an in-memory apolloClient: it hands out a fixed
 // namespace content and counts change-listener registrations.
 type fakeApolloClient struct {
-	content string // namespace content GetConfig returns; empty means "not loaded"
-	ns      string // namespace GetConfig is called with
-	listens int
-	closed  int
+	content   string // namespace content GetConfig returns; empty means "not loaded"
+	ns        string // namespace GetConfig is called with
+	listens   int
+	closed    int
+	listeners []agstorage.ChangeListener
 }
 
 func (f *fakeApolloClient) GetConfigContent(namespace string) string {
@@ -136,8 +137,9 @@ func (f *fakeApolloClient) GetConfigContent(namespace string) string {
 	return f.content
 }
 
-func (f *fakeApolloClient) AddChangeListener(agstorage.ChangeListener) {
+func (f *fakeApolloClient) AddChangeListener(l agstorage.ChangeListener) {
 	f.listens++
+	f.listeners = append(f.listeners, l)
 }
 
 func (f *fakeApolloClient) Close() {
@@ -188,6 +190,57 @@ func TestCloseReleasesClientAndLoadRearms(t *testing.T) {
 		t.Fatalf("Load after Close: %v", err)
 	}
 	assert.Number(t, fake.listens).Equal(2)
+}
+
+// TestCloseCancelsOldWatchGeneration pins the watch-generation guard: a
+// listener from the previous generation cannot write a refresh after Close and
+// a later Load have installed a new client and listener.
+func TestCloseCancelsOldWatchGeneration(t *testing.T) {
+	const source = "127.0.0.1:8080/application?appId=demo"
+	oldClient := &fakeApolloClient{content: "a=1\n"}
+	c, err := newCtrlWithFake(source, oldClient)
+	assert.That(t, err).Nil()
+	if _, err = c.Load(context.Background(), false, source); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	assert.Number(t, len(oldClient.listeners)).Equal(1)
+	oldListener := oldClient.listeners[0].(*apolloListener)
+
+	oldCtx := oldListener.ctx
+	c.Close()
+	assert.That(t, oldCtx.Err()).NotNil()
+	c.mu.Lock()
+	assert.That(t, c.ctx.Err()).Nil() // the next generation is already live
+	c.mu.Unlock()
+
+	newClient := &fakeApolloClient{content: "a=2\n"}
+	cs, err := parseSource(source)
+	assert.That(t, err).Nil()
+	c.mu.Lock()
+	c.clients[clientKey(cs)] = newClient
+	c.mu.Unlock()
+	if _, err = c.Load(context.Background(), false, source); err != nil {
+		t.Fatalf("Load after Close: %v", err)
+	}
+	assert.Number(t, len(newClient.listeners)).Equal(1)
+
+	// The old generation's callback is ignored: the new watch's report has not
+	// been touched by any refresh yet.
+	assert.That(t, c.Reports()[0].LastRefresh == nil).True()
+	oldListener.OnChange(&agstorage.ChangeEvent{Namespace: "application"})
+	assert.That(t, c.Reports()[0].LastRefresh == nil).True()
+
+	// The live generation still triggers.
+	newClient.listeners[0].OnChange(&agstorage.ChangeEvent{Namespace: "application"})
+	assert.That(t, c.Reports()[0].LastRefresh != nil).True()
+
+	c.Close()
+	assert.Number(t, newClient.closed).Equal(1)
+	c.Close()
+	assert.Number(t, newClient.closed).Equal(1)
+	c.mu.Lock()
+	assert.That(t, c.ctx.Err()).Nil()
+	c.mu.Unlock()
 }
 
 // TestLoadProperties pins the happy path: properties content parsed and

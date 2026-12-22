@@ -98,4 +98,4 @@ client := &http.Client{Transport: resilience.NewRoundTripper(http.DefaultTranspo
   关闭时 provider 会清掉该 resource 的规则——规则离开文档、算法 kind 变更都不会留下状态。
 - **sentinel v1.0.4 固定版本。** 后续 minor 改过规则结构字段，这个 pin 保持翻译稳定。
 
-见 [`examples/basic/wiring_test.go/`](examples/basic/wiring_test.go) 的自包含冒烟(无需 docker)。
+见 [`examples/basic/`](examples/basic/) 的自包含冒烟(无需 docker)。

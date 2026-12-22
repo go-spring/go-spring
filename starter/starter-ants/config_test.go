@@ -25,9 +25,9 @@ import (
 )
 
 func TestConfigDefaults(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.NewProperties(map[string]string{
+	p := flatten.NewProperties(map[string]string{
 		"spring.ants.main.size": "256",
-	}))
+	})
 	var got Config
 	err := conf.BindEach(p, "${spring.ants}", func(name string, c Config) error {
 		if name != "main" {
@@ -57,7 +57,7 @@ func TestConfigDefaults(t *testing.T) {
 }
 
 func TestConfigExplicitBinding(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.NewProperties(map[string]string{
+	p := flatten.NewProperties(map[string]string{
 		"spring.ants.io.driver":             "corp",
 		"spring.ants.io.size":               "16",
 		"spring.ants.io.expiry-duration":    "5s",
@@ -65,7 +65,7 @@ func TestConfigExplicitBinding(t *testing.T) {
 		"spring.ants.io.max-blocking-tasks": "32",
 		"spring.ants.io.nonblocking":        "true",
 		"spring.ants.io.disable-purge":      "true",
-	}))
+	})
 	var got Config
 	if err := conf.BindEach(p, "${spring.ants}", func(_ string, c Config) error {
 		got = c
@@ -122,7 +122,7 @@ func TestConfigValidation(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			p := flatten.NewPropertiesStorage(flatten.NewProperties(tc.props))
+			p := flatten.NewProperties(tc.props)
 			err := conf.BindEach(p, "${spring.ants}", func(_ string, _ Config) error {
 				return nil
 			})

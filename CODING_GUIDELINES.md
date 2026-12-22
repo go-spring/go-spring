@@ -85,7 +85,7 @@ Whether "too many function parameters = a bad abstraction" holds depends on **wh
 - **Judge by layer**: on an exported function / exported constructor / public API, parameters the caller must understand the internals to combine correctly are an abstraction problem and must be collapsed; on a private helper (one or two call sites, not exposed) many parameters are an acceptable trade-off — do not refactor just for the count.
 - **Four kinds of many-parameter functions are not abstraction problems**: (1) generated code; (2) external interface callbacks (e.g. antlr `ErrorListener.SyntaxError`), whose signature the upstream defines; (3) native-API pass-through (e.g. `redis BLMove`, `rabbitmq Publish`), which follows the upstream signature and does not rearrange inherited flag pairs either; (4) assembly constructors (e.g. the messaging starters' `newConsumer(ctx, name, c, d, handler, runtime, mw)`), whose parameters are collaborators resolved from the container, not the caller's decisions.
 - **Collapsing follows three fixed moves**: fold configuration items into one struct; compress a group of related collaborators into one named concept (a private deps / opts type, or a single bean); inject optional dependencies as nullable via `TagArg("?")` instead of adding a parameter. Functional options / builders only hide the parameters in syntax and do not count as collapsing.
-- **The same signature repeated across starters is not this rule's target**: each starter staying autonomous with no shared assembly layer is a deliberate trade-off, guarded by `wiring_test`; do not extract a common deps struct to deduplicate — that creates implicit coupling between starters (2026-12-15).
+- **The same signature repeated across starters is not this rule's target**: each starter staying autonomous with no shared assembly layer is a deliberate trade-off, guarded by `pool_test.go` in the config-center examples; do not extract a common deps struct to deduplicate — that creates implicit coupling between starters (2026-12-15).
 
 ## 2. Naming Conventions
 
@@ -229,6 +229,7 @@ Dimension discipline: unbounded cardinality (keys, addresses, destination values
 - The behavior of real backends (atomicity, expiry, concurrency, connection degradation, etc.) can only be answered by real services and must be verified. Until the test system for that layer is in place, it is covered uniformly by **example self-asserting smoke tests** (docker compose / real `REDIS_ADDR`; failures are shown as a non-zero exit code plus a success marker).
 - Do not add `//go:build integration` test files; migrate existing ones to examples (parts that don't need a real backend become ordinary unit tests).
 - A new starter that depends on an external service must ship an example smoke test, not only unit tests.
+- All example smokes run through `scripts/check-examples.sh` (locally with a dir or glob, in CI one job per example). A smoke that could not run is not a pass: the entry point sets `SMOKE_REQUIRE_DOCKER=1`, so `smoke_require_docker` fails instead of skipping; only a machine without docker opts out with `SMOKE_REQUIRE_DOCKER=0`, and the summary then counts the skips apart from the passes.
 - Long-term goal: build a behavior/load testing system for real backends; it will take over this layer, and examples will remain runnable examples only.
 
 ## 8. Go Idioms

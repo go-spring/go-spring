@@ -57,7 +57,6 @@ service URL for `group=center-group`.
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.api.addr=127.0.0.1:20005

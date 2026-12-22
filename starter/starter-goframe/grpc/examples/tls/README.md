@@ -22,7 +22,6 @@ proves the rejected attempt did not break the server.
 ## Configuration
 
 ```properties
-spring.http.server.enabled=false
 spring.goframe-grpc.api.addr=127.0.0.1:18444
 spring.goframe-grpc.api.name=goframe-grpc-tls
 ```

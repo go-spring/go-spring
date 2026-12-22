@@ -59,8 +59,8 @@ err := tm.WithGlobalTx(ctx, &tm.GtxConfig{Name: "PlaceOrder", Timeout: time.Minu
 
 ## Smoke test
 
-`examples/basic/wiring_test.go/check.sh` brings up MySQL and a `seata-server` via docker compose and
-runs the examples/basic/wiring_test.go, which drives AT commit / rollback and TCC confirm / cancel
+`examples/basic/check.sh` brings up MySQL and a `seata-server` via docker compose and
+runs the examples/basic/, which drives AT commit / rollback and TCC confirm / cancel
 against the real TC, asserts row state, undo-log cleanup and the TC's branch
 callbacks, prints `== SEATA SMOKE OK ==`, and exits non-zero on any deviation.
 

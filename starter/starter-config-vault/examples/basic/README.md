@@ -17,7 +17,7 @@ The pool has no refresh logic of its own: every connection is stamped with the `
 ## Manual Testing
 
 ```bash
-cd starter-config-vault/examples/basic/README_CN.md
+cd starter/starter-config-vault/examples/basic
 go run . -manual
 ```
 

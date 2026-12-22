@@ -18,7 +18,6 @@ package StarterGoFrameGRPC
 
 import (
 	"context"
-	"sync"
 
 	"github.com/gogf/gf/contrib/rpc/grpcx/v2"
 	"go-spring.org/cloud/governance/dataplane/inbound"
@@ -68,7 +67,6 @@ type ServerStarter struct {
 	name     string
 	instance *Instance
 	done     chan struct{}
-	stopOnce sync.Once
 }
 
 // NewServerStarter wraps a goframe gRPC [Instance] for the Go-Spring
@@ -84,9 +82,9 @@ var _ gs.Server = (*ServerStarter)(nil)
 // blocks on done until Stop is called.
 //
 // Note: grpcx.Start serves through grpcx.Run, which also installs grpcx's own
-// gproc shutdown handler. That handler coexists with Go-Spring's: both paths
-// call Stop, and grpc.Server.GracefulStop is safe to call more than once, so
-// Go-Spring still decides when shutdown begins.
+// gproc shutdown handler. That handler stops the native server directly, beside
+// this starter's Stop; GracefulStop is safe to call more than once, so whichever
+// fires first tears it down and the other is a no-op.
 func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
 	log.Info(ctx, serverTag, "goframe grpc server starting",
@@ -100,11 +98,9 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 // and unblocks Run. grpcx Stop takes no context, so ctx only tags the
 // shutdown log.
 func (s *ServerStarter) Stop(ctx context.Context) error {
-	s.stopOnce.Do(func() {
-		log.Info(ctx, serverTag, "goframe grpc server shutting down",
-			log.String("name", s.name), log.String("addr", s.instance.Addr))
-		s.instance.svr.Stop()
-		close(s.done)
-	})
+	log.Info(ctx, serverTag, "goframe grpc server shutting down",
+		log.String("name", s.name), log.String("addr", s.instance.Addr))
+	s.instance.svr.Stop()
+	close(s.done)
 	return nil
 }

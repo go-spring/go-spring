@@ -92,9 +92,9 @@ func (c *AppConfig) Refresh(ctx context.Context) (flatten.Storage, error) {
 	// the shared field would both accumulate duplicate sources and race with
 	// concurrent refreshes. Store the finished snapshot atomically at the end.
 	l := &flatten.LayeredStorage{}
-	l.AddStorage(flatten.StorageCommandLine, flatten.NewPropertiesStorage(cmd), "cmd")
-	l.AddStorage(flatten.StorageEnvironment, flatten.NewPropertiesStorage(env), "env")
-	l.AddStorage(flatten.StorageDefault, flatten.NewPropertiesStorage(c.Properties), "")
+	l.AddStorage(flatten.StorageCommandLine, cmd, "cmd")
+	l.AddStorage(flatten.StorageEnvironment, env, "env")
+	l.AddStorage(flatten.StorageDefault, c.Properties, "")
 
 	confDir, err := conf.Resolve(l, "${spring.app.config.dir:=./conf}")
 	if err != nil {
@@ -195,9 +195,9 @@ func loadFiles(ctx context.Context, l *flatten.LayeredStorage, dir string, activ
 
 		// Add the file to the layered storage
 		if activeProfiles == nil {
-			l.AddStorage(flatten.StorageAppFile, flatten.NewPropertiesStorage(p), filename)
+			l.AddStorage(flatten.StorageAppFile, p, filename)
 		} else {
-			l.AddStorage(flatten.StorageProfileFile, flatten.NewPropertiesStorage(p), filename)
+			l.AddStorage(flatten.StorageProfileFile, p, filename)
 		}
 
 		// Load file imports; later-loaded sources override earlier ones
@@ -218,7 +218,7 @@ func loadFileImports(ctx context.Context, l *flatten.LayeredStorage, p *flatten.
 	var i struct {
 		Imports []string `value:"${spring.config.import:=}"`
 	}
-	if err := conf.Bind(flatten.NewPropertiesStorage(p), &i); err != nil {
+	if err := conf.Bind(p, &i); err != nil {
 		return errutil.Explain(err, "bind imports config failed")
 	}
 	for _, source := range dedupe(i.Imports) {
@@ -234,9 +234,9 @@ func loadFileImports(ctx context.Context, l *flatten.LayeredStorage, p *flatten.
 			return []log.Field{log.String("file", str)}
 		})
 		if activeProfiles == nil {
-			l.AddStorage(flatten.StorageAppFile, flatten.NewPropertiesStorage(c), str)
+			l.AddStorage(flatten.StorageAppFile, c, str)
 		} else {
-			l.AddStorage(flatten.StorageProfileFile, flatten.NewPropertiesStorage(c), str)
+			l.AddStorage(flatten.StorageProfileFile, c, str)
 		}
 	}
 	return nil

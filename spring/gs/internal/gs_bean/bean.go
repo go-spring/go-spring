@@ -88,6 +88,7 @@ type BeanDefinition struct {
 	exports       []reflect.Type   // Interfaces exported by this bean
 	conditions    []gs.Condition   // Conditions controlling bean creation
 	status        BeanStatus       // Current lifecycle status
+	rejectedBy    gs.Condition     // The condition that dropped the bean, if any
 	fileLine      string           // File and line where bean is defined
 	configuration *Configuration   // Configuration for sub/child beans
 }
@@ -98,6 +99,7 @@ type BeanDefinition struct {
 // This ensures the cloned BeanDefinition has a separate reflect.Value when necessary.
 func (d *BeanDefinition) Clone() *BeanDefinition {
 	r := *d
+	r.rejectedBy = nil
 	if d.f != nil { // Constructor
 		r.v = reflect.New(d.t).Elem()
 		return &r
@@ -142,6 +144,17 @@ func (d *BeanDefinition) Callable() *gs_arg.Callable {
 // GetStatus returns the bean's current lifecycle status.
 func (d *BeanDefinition) GetStatus() BeanStatus {
 	return d.status
+}
+
+// GetRejectedBy returns the condition that dropped the bean from the
+// container, or nil when the bean is active or no condition ran.
+func (d *BeanDefinition) GetRejectedBy() gs.Condition {
+	return d.rejectedBy
+}
+
+// SetRejectedBy records the condition that dropped the bean.
+func (d *BeanDefinition) SetRejectedBy(cond gs.Condition) {
+	d.rejectedBy = cond
 }
 
 // GetInit returns the bean's initialization function.
@@ -317,28 +330,29 @@ func (d *BeanDefinition) OnProfiles(profiles ...string) *BeanDefinition {
 		}
 		profiles[i] = p
 	}
-	d.Condition(gs_cond.OnFunc(func(ctx gs.ConditionContext) (bool, error) {
-		val, ok := ctx.Prop("spring.profiles.active")
-		if val = strings.TrimSpace(val); !ok || val == "" {
-			return false, nil
-		}
+	d.Condition(gs_cond.OnFuncFor("OnProfiles("+strings.Join(profiles, ", ")+")", gs_cond.OnProperty("spring.profiles.active"),
+		func(ctx gs.ConditionContext) (bool, error) {
+			val, ok := ctx.Prop("spring.profiles.active")
+			if val = strings.TrimSpace(val); !ok || val == "" {
+				return false, nil
+			}
 
-		active := make(map[string]bool)
-		for s := range strings.SplitSeq(val, ",") {
-			active[strings.TrimSpace(s)] = true
-		}
+			active := make(map[string]bool)
+			for s := range strings.SplitSeq(val, ",") {
+				active[strings.TrimSpace(s)] = true
+			}
 
-		for _, p := range profiles {
-			if strings.HasPrefix(p, "!") {
-				if !active[p[1:]] {
+			for _, p := range profiles {
+				if strings.HasPrefix(p, "!") {
+					if !active[p[1:]] {
+						return true, nil
+					}
+				} else if active[p] {
 					return true, nil
 				}
-			} else if active[p] {
-				return true, nil
 			}
-		}
-		return false, nil
-	}))
+			return false, nil
+		}))
 	return d
 }
 

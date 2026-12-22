@@ -53,8 +53,8 @@ Consul is the classic mistake: Consul would be probing itself.
 processes.
 
 **6. A process that only calls** still needs the framework file loaded, or no plugin and no client
-backend is registered. The starter's `SetupFunc` is for that: it runs once the file is loaded. The
-consumer's self-test waits for that signal before calling — it starts concurrently with the wiring.
+backend is registered. The consumer does nothing for that: the starter's module loads the file for
+every process with `spring.trpc.conf`, before any bean is built.
 
 ## Layout
 

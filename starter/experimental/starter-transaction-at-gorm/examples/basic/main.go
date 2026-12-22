@@ -24,9 +24,9 @@ import (
 	"time"
 
 	"go-spring.org/cloud/experimental/transaction/at"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
 	StarterTransactionATGorm "go-spring.org/starter-transaction-at-gorm"
 	"go-spring.org/stdlib/errutil"
 	sqlite "gorm.io/driver/sqlite"
@@ -241,7 +241,3 @@ func runTest(s *BankService) {
 	verifyObservability()
 
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

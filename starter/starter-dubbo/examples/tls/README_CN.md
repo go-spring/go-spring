@@ -56,7 +56,6 @@ dubbo:
 `conf/app.properties`：
 
 ```properties
-spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.tls.addr=127.0.0.1:20002

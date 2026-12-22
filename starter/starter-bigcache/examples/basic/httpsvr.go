@@ -21,16 +21,16 @@ import (
 	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
-// httpDriver is the net/http server's Driver: the standard assembly from the
-// bundled DefaultDriver, with the mux main registered the HTTP handlers on
-// set as the server's handler. (The cache's own Driver is driver.go.)
-type httpDriver struct{}
+// apiServer is the net/http entry's Server bean: the standard assembly from
+// NewInstance, with the mux main registered the HTTP handlers on set as the
+// server's handler. (The cache's own Driver is driver.go.)
+type apiServer struct{}
 
-func (httpDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
+func (apiServer) Build(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Instance, error) {
+	s, err := StarterHTTPServer.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}
-	s.SetHandler(webMux)
+	s.HTTPServer.Handler = webMux
 	return s, nil
 }

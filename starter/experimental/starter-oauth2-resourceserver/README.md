@@ -57,7 +57,7 @@ the two heavily overlapping modules `starter-oauth2-resource-server` and
 ## Quick Start
 
 ```properties
-spring.security.oauth2.resourceserver.jwt.api.issuer-uri=https://auth.examples/basic/wiring_test.go.com
+spring.security.oauth2.resourceserver.jwt.api.issuer-uri=https://auth.examples/basic/.com
 spring.security.oauth2.resourceserver.jwt.api.audiences=orders-api
 ```
 
@@ -124,10 +124,10 @@ pass-through belongs to the middleware the entry is composed with
 
 ## Usage
 
-Run the examples/basic/wiring_test.go:
+Run the examples/basic/:
 
 ```bash
-cd examples/basic/wiring_test.go
+cd examples/basic/
 ./check.sh
 ```
 

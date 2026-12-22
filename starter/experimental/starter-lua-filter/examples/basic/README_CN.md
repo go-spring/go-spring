@@ -12,7 +12,7 @@
 
 终端 1，启动服务并保持运行：
 ```bash
-cd starter-lua-filter/examples/basic/README_CN.md
+cd starter/experimental/starter-lua-filter/examples/basic
 go run . -manual
 ```
 

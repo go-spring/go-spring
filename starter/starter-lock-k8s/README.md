@@ -100,7 +100,7 @@ identically across every backend.
 
 The ServiceAccount needs `get/create/update` on `coordination.k8s.io/leases` in
 its namespace (no `delete` — release clears `holderIdentity`). See
-[examples/basic/wiring_test.go/deploy/rbac.yaml](examples/basic/wiring_test.go/deploy/rbac.yaml).
+[examples/basic/deploy/rbac.yaml](examples/basic/deploy/rbac.yaml).
 
 ## Verifying in a cluster
 
@@ -108,8 +108,8 @@ The unit tests cover the full acquire/contend/renew/release/election logic with
 the client-go fake clientset. End-to-end election needs a real cluster:
 
 ```bash
-kubectl apply -f examples/basic/wiring_test.go/deploy/rbac.yaml
-# build/push an image for examples/basic/wiring_test.go/ and apply examples/basic/wiring_test.go/deploy/deployment.yaml (replicas: 3), then:
+kubectl apply -f examples/basic/deploy/rbac.yaml
+# build/push an image for examples/basic/ and apply examples/basic/deploy/deployment.yaml (replicas: 3), then:
 kubectl logs deploy/lock-k8s-example --all-containers   # exactly one logs "became leader"
 kubectl get lease example-leader -o yaml                # holderIdentity is the leader
 ```

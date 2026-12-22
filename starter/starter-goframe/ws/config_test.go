@@ -32,9 +32,9 @@ func newTestConfig(addr string) Config {
 // TestConfigDefaults pins the "only addr is required" contract: a minimal
 // block binds and the omitted key lands on its documented default.
 func TestConfigDefaults(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"addr": ":8002",
-	}))
+	})
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
 	assert.String(t, c.Addr).Equal(":8002")
@@ -43,10 +43,10 @@ func TestConfigDefaults(t *testing.T) {
 
 // TestConfigOverrides binds every key to a non-default value.
 func TestConfigOverrides(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"addr": ":9002",
 		"name": "demo-ws",
-	}))
+	})
 	var c Config
 	assert.That(t, conf.Bind(p, &c)).Nil()
 	assert.String(t, c.Addr).Equal(":9002")
@@ -56,7 +56,7 @@ func TestConfigOverrides(t *testing.T) {
 // TestConfigAddrRequired: an empty block fails at bind, so a server can never
 // come up on an address nobody configured.
 func TestConfigAddrRequired(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{}))
+	p := flatten.MapProperties(map[string]any{})
 	var c Config
 	assert.Error(t, conf.Bind(p, &c)).Matches("addr")
 }

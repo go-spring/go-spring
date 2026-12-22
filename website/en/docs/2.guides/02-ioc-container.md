@@ -1437,7 +1437,7 @@ to implement more complex validation logic beyond existence checks.
 
 ```go
 // Match cases where the port is greater than 8080.
-gs.OnProperty("server.port").HavingValue("expr:$ > 8080")
+gs.OnProperty("server.port").HavingValue("expr:int($) > 8080")
 ```
 
 ##### Expression Syntax
@@ -1454,7 +1454,7 @@ Common expression examples:
 
 ```go
 // The port is greater than 1024 and less than 65535.
-gs.OnProperty("server.port").HavingValue("expr: $ > 1024 && $ < 65535")
+gs.OnProperty("server.port").HavingValue("expr: int($) > 1024 && int($) < 65535")
 
 // The environment is not production.
 gs.OnProperty("app.env").HavingValue("expr: $ != 'prod'")
@@ -1480,6 +1480,14 @@ func init() {
 		gs.OnProperty("server.port").HavingValue("expr:isValidPort($)"),
 	)
 }
+```
+
+`gs.OnExpression` evaluates an expression over multiple properties referenced as
+`${property-name}`. Values are passed as strings, so numeric comparisons use
+`int(${property-name})`; a missing referenced property fails the condition.
+
+```go
+gs.OnExpression("int(${server.port}) > 8080 && ${app.env} == 'prod'")
 ```
 
 #### Bean Existence Conditions
@@ -1511,8 +1519,10 @@ If no Bean name is passed, matching is by type only; if a Bean name is passed, m
 
 In simple cases, you can use `OnFunc` to wrap a custom function to implement condition judgment.
 
+The first argument describes the rule and is required: when the condition disables a bean, the wiring error prints that description.
+
 ```go
-gs.OnFunc(func(ctx gs.ConditionContext) (bool, error) {
+gs.OnFunc("audit.mode is not off", func(ctx gs.ConditionContext) (bool, error) {
 	// Custom arbitrary condition judgment logic.
 	return myCustomCheck(ctx)
 })
@@ -1727,9 +1737,12 @@ After the fact, the log alone shows how each Bean was selected:
 | `beans collected` | a collection injection point gathered a set of Beans | `owner`, `type`, `tag`, `candidates`, `beans` (in final order) |
 | `bean not found` | no Bean for an injection point | `owner`, `type`, `tag`, `candidates` (empty means nothing registered for the type, non-empty means the name filter dropped them all) |
 | `bean ambiguity` | several candidates, none preferred | `owner`, `type`, `tag`, `candidates` |
-| `wire beans failed` | wiring failed | `error`, `path` (dependency chain at the point of failure) |
 
-To trace backwards: take the misbehaving Bean's name from `wire beans failed` or from a runtime
+A wiring failure has no log line of its own: the returned error already names the Bean, the field
+that failed, why nothing matched (not registered, dropped by which condition, wrong name, type not
+exported) and the dependency chain at the point of failure.
+
+To trace backwards: take the misbehaving Bean's name from the wiring error or from a runtime
 symptom, filter its lines by `owner=<that Bean>`, and compare `candidates` with `bean` on each
 `bean matched` / `beans collected` line. That tells you whether no candidate was registered, the
 name filter removed the wrong one, or two mutually exclusive candidates both exist.

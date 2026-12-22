@@ -11,12 +11,7 @@ compose up -d pulsar
 
 # Wait for Pulsar to accept connections (up to 90s; standalone boot is slow).
 smoke_wait_tcp 127.0.0.1 6650 90
-for _ in $(seq 1 60); do
-    if curl -fsS http://127.0.0.1:8080/admin/v2/brokers/health 2>/dev/null | grep -qi ok; then
-        break
-    fi
-    sleep 1
-done
+smoke_wait_http http://127.0.0.1:8080/admin/v2/brokers/health 60 ok
 
 smoke_run_go_example 60
 compose up -d jaeger

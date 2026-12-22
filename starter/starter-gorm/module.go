@@ -34,6 +34,9 @@ import (
 // open failure) to release driver-scoped state such as discovery watches and
 // registered TLS configs.
 type Spec struct {
+	// Engine is the dialect's db.system ("mysql", "postgresql", ...), the
+	// observability and governance name of the client.
+	Engine    string
 	Dialector gorm.Dialector
 	Pool      PoolConfig
 	Service   string // governance service label (precomputed label.ServiceLabel)
@@ -64,20 +67,13 @@ type Spec struct {
 
 	// The embedded [resilience.TimeoutRetry] is this instance's STATIC
 	// timeout/retry baseline, seeded into the governance channel at
-	// construction (see [WithBaseline]).
+	// construction.
 	resilience.TimeoutRetry
 
 	// NoRetryWhen is the per-DB retry guard: nil for an ordinary dialect, a
 	// predicate for one whose statements register a side effect a repeat would
 	// duplicate (a Seata AT branch). See [gormresilience.NoRetryWhen].
 	NoRetryWhen func(context.Context) bool
-}
-
-// WithBaseline is the functional Option setting the instance's static
-// timeout/retry baseline on a [Spec] (see the embedded resilience.TimeoutRetry): apply it to the Spec
-// a dialect's Build returns, before the starter hands the Spec to [NewDB].
-func WithBaseline(d resilience.TimeoutRetry) func(*Spec) {
-	return func(s *Spec) { s.TimeoutRetry = d }
 }
 
 // NewDB assembles the client for one configured entry from the dialect's [Spec]:
@@ -88,30 +84,12 @@ func WithBaseline(d resilience.TimeoutRetry) func(*Spec) {
 // ${discovery} binding — lives in each dialect starter, so a reader of that
 // starter sees exactly what it registers.
 //
-// engine is the dialect's db.system / service label (e.g. "mysql",
-// "microsoft.sql_server"); center is the container's runtime (see
-// [outbound.Runtime]); ping runs the startup connectivity probe (the entry's
-// ping key), whose window is spec.Pool.PingTimeout (0 = 1500ms).
-func NewDB(ctx context.Context, engine string, spec Spec, runtime *outbound.Runtime, ping bool) (*DB, error) {
-	// Assembly: open + pool + customizers + observe plugin + governance, all of
-	// it in Open — the dialect Build never sees the governance authorities, so
-	// the wiring bundles them into the Options it hands Open. Only then probe, so
-	// the client is complete before it is checked, and a failure at any step
-	// releases what was just assembled.
-	db, err := Open(spec.Dialector, spec.Pool, Options{
-		Engine:       engine,
-		Service:      spec.Service,
-		Closers:      spec.Closers,
-		Picker:       spec.Picker,
-		OpenEndpoint: spec.OpenEndpoint,
-		SeedAddr:     spec.SeedAddr,
-		Resolver:     spec.Resolver,
-		Baseline:     spec.TimeoutRetry,
-		NoRetryWhen:  spec.NoRetryWhen,
-		Center:       runtime,
-	})
+// runtime is the container's composition root (see [outbound.Runtime]); ping
+// runs the startup connectivity probe (the entry's ping key), whose window is
+// spec.Pool.PingTimeout (0 = 1500ms).
+func NewDB(ctx context.Context, spec Spec, runtime *outbound.Runtime, ping bool) (*DB, error) {
+	db, err := Open(spec, runtime)
 	if err != nil {
-		runClosers(spec.Closers)
 		return nil, err
 	}
 	// Fail fast (opt-in, e.g. ping=true): probe the assembled DB with a ping at

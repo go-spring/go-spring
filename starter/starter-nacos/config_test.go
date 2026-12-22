@@ -36,7 +36,7 @@ func TestSettingsBindFlatWhenEmbedded(t *testing.T) {
 		Group string `value:"${group:=DEFAULT_GROUP}"`
 	}
 
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"server":       "127.0.0.1:8848, 10.0.0.2:8848",
 		"namespace":    "ns",
 		"username":     "u",
@@ -51,7 +51,7 @@ func TestSettingsBindFlatWhenEmbedded(t *testing.T) {
 		"tls.enabled":  "true",
 		"tls.ca-file":  "/ca.pem",
 		"group":        "G",
-	}))
+	})
 	var c capabilityConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
 
@@ -78,9 +78,9 @@ func TestSettingsDefaults(t *testing.T) {
 	type capabilityConfig struct {
 		Settings
 	}
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"server": "10.0.0.1:8848",
-	}))
+	})
 	var c capabilityConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
 
@@ -108,7 +108,7 @@ func TestSettingsBindServerList(t *testing.T) {
 	}
 	bind := func(value string) (capabilityConfig, error) {
 		var c capabilityConfig
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{"server": value}))
+		p := flatten.MapProperties(map[string]any{"server": value})
 		return c, conf.Bind(p, &c)
 	}
 
@@ -120,12 +120,12 @@ func TestSettingsBindServerList(t *testing.T) {
 	assert.That(t, err).Nil()
 	assert.That(t, c.Servers).Equal([]string{"10.0.0.1:8848"})
 
-	// Required without a default: a missing key fails on "does not exist", an
+	// Required without a default: a missing key fails on "is not set", an
 	// empty value fails the len expression — both at binding time.
 	_, err = bind("")
 	assert.Error(t, err).Matches("validation failed")
 
 	var missing capabilityConfig
-	err = conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{})), &missing)
-	assert.Error(t, err).Matches("does not exist")
+	err = conf.Bind(flatten.MapProperties(map[string]any{}), &missing)
+	assert.Error(t, err).Matches("is not set")
 }

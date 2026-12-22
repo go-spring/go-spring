@@ -12,13 +12,7 @@ compose up -d
 
 # Wait for the Vault health endpoint (a raw TCP probe accepts before Vault can
 # serve). Dev-mode Vault boots quickly; allow up to 30s for the image to start.
-echo "== waiting for the service to be ready =="
-for _ in $(seq 1 30); do
-    if curl -fsS "http://127.0.0.1:8200/v1/sys/health" >/dev/null 2>&1; then
-        break
-    fi
-    sleep 1
-done
+smoke_wait_http http://127.0.0.1:8200/v1/sys/health 30
 
 export VAULT_TOKEN=root
 # AES key for decrypting the demo.password=ENC(aes:...) property (see

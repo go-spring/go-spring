@@ -69,8 +69,8 @@ err := exec.Execute(ctx, chain.Operation{}, func(context.Context) error { return
 `go test ./...` 是纯单测：装配契约（配置后贡献导出 `redis:token-bucket` 算法的 provider，未配置不贡献，client 为空则启动失败），
 以及在 `cloud/redis` 里对"我们发给 Redis 的东西"的断言（针对 `ratelimit:<scope>` key 的 EVALSHA、
 策略的 rate/burst/请求数、NOSCRIPT 时回退 EVAL、空预算时完全不碰 Redis）。只有 Redis 能回答的——
-跨副本共享预算、批量原子性、TTL 到期、并发下的放行数——由 [examples/basic/wiring_test.go](examples/basic/wiring_test.go) 的 docker 冒烟脚本
-（`examples/basic/wiring_test.go/check.sh`）负责：两个"副本"打真实 Redis，自断言预算与补充恢复。
+跨副本共享预算、批量原子性、TTL 到期、并发下的放行数——由 [examples/basic/](examples/basic/) 的 docker 冒烟脚本
+（`examples/basic/check.sh`）负责：两个"副本"打真实 Redis，自断言预算与补充恢复。
 
 ## 设计说明
 

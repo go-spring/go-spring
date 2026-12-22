@@ -32,11 +32,12 @@ import (
 	"fmt"
 	"time"
 
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
-	_ "go-spring.org/starter-config-apollo"
+	"go-spring.org/spring/gs"
+
 	// Blank-import registers the "apollo" config provider, consumable via
 	// spring.config.import with live hot-reload.
+	_ "go-spring.org/starter-config-apollo"
 )
 
 // Pool is the bean under test. It is registered as a root object so the

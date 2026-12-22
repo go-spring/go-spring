@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	balancer "go-spring.org/cloud/loadbalance"
 	"go-spring.org/stdlib/testing/assert"
@@ -32,9 +33,9 @@ import (
 // the lookup is not narrowed by transport and the plain endpoint below matches.
 func pickChain(t *testing.T, mgr *loadbalance.Manager) (*loadbalance.Chain, Config) {
 	t.Helper()
-	c := Config{Addressing: discovery.Addressing{ServiceName: "orders"}}
+	c := Config{Addressing: discovery.Addressing{ServiceName: "orders", Discovery: "orders"}}
 	backend := discovery.NewStaticDiscovery(discovery.Endpoint{Addr: "127.0.0.1:27017", Healthy: true, Weight: 1})
-	chain, err := newPickChain(context.Background(), c, backend, mgr)
+	chain, err := newPickChain(context.Background(), c, mustRuntime(t, mgr, map[string]discovery.Discovery{"orders": backend}))
 	assert.Error(t, err).Nil()
 	if chain == nil {
 		t.Fatal("service-name set with a backend bean should build a discovery chain")
@@ -93,8 +94,15 @@ func TestNewPickChainUnarmedManagerIsPassThrough(t *testing.T) {
 // not a silently direct dial.
 func TestNewPickChainMissingBackendFails(t *testing.T) {
 	c := Config{Addressing: discovery.Addressing{ServiceName: "orders"}}
-	_, err := newPickChain(context.Background(), c, nil, nil)
+	_, err := newPickChain(context.Background(), c, mustRuntime(t, mustLbManager(t), nil))
 	assert.Error(t, err).NotNil()
+}
+
+// mustRuntime builds the outbound runtime the construction seam reads: the
+// load-balancing authority and a directory holding backends under their names.
+func mustRuntime(t *testing.T, mgr *loadbalance.Manager, backends map[string]discovery.Discovery) *outbound.Runtime {
+	t.Helper()
+	return &outbound.Runtime{LoadBalance: mgr, Directory: discovery.NewManager(backends)}
 }
 
 // mustLbManager builds the load-balancing authority the test's runtime needs.

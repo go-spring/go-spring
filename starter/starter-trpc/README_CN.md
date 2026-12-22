@@ -87,41 +87,31 @@ bean `trpc`，由它负责生命周期。它返回错误会让 server 构造失�
 
 | 目录 | 演示什么 |
 | --- | --- |
-| [`examples/basic/wiring_test.go`](examples/basic/wiring_test.go/) | 基础：框架文件、filter、插件、链路透传、超时、admin、业务错误码、异步处理 |
-| [`examples/tls/wiring_test.go`](examples/tls/wiring_test.go/) | TLS 与双向 TLS：服务端、客户端条目各自携带证书对与 CA |
-| [`examples/validation/wiring_test.go`](examples/validation/wiring_test.go/) | 由 `validate` 注解声明、`validation` filter 执行的请求参数校验 |
-| [`examples/retry/wiring_test.go`](examples/retry/wiring_test.go/) | `slime` 插件的重试与对冲：按错误码重试，第一次响应前就发起第二次尝试 |
-| [`examples/stream/wiring_test.go`](examples/stream/wiring_test.go/) | 服务端流、客户端流、双向流，以及两端的流式 filter |
-| [`examples/restful/wiring_test.go`](examples/restful/wiring_test.go/) | 一套 protobuf 服务同时提供 tRPC 协议、泛 HTTP RPC 和 RESTful，外加标准 HTTP 处理器 |
-| [`examples/tracing/wiring_test.go`](examples/tracing/wiring_test.go/) | 用 OpenTelemetry filter 做链路追踪，经 OTLP 导出到 Jaeger |
-| [`examples/observability/wiring_test.go`](examples/observability/wiring_test.go/) | Prometheus 格式的调用指标、业务计数器、rpcz 和 debuglog filter |
-| [`examples/naming-consul/wiring_test.go`](examples/naming-consul/wiring_test.go/) | 两个实例注册到 Consul，按服务名调用并负载均衡；停止时反注册 |
+| [`examples/basic/`](examples/basic/) | 基础：框架文件、filter、插件、链路透传、超时、admin、业务错误码、异步处理 |
+| [`examples/tls/`](examples/tls/) | TLS 与双向 TLS：服务端、客户端条目各自携带证书对与 CA |
+| [`examples/validation/`](examples/validation/) | 由 `validate` 注解声明、`validation` filter 执行的请求参数校验 |
+| [`examples/retry/`](examples/retry/) | `slime` 插件的重试与对冲：按错误码重试，第一次响应前就发起第二次尝试 |
+| [`examples/stream/`](examples/stream/) | 服务端流、客户端流、双向流，以及两端的流式 filter |
+| [`examples/restful/`](examples/restful/) | 一套 protobuf 服务同时提供 tRPC 协议、泛 HTTP RPC 和 RESTful，外加标准 HTTP 处理器 |
+| [`examples/tracing/`](examples/tracing/) | 用 OpenTelemetry filter 做链路追踪，经 OTLP 导出到 Jaeger |
+| [`examples/observability/`](examples/observability/) | Prometheus 格式的调用指标、业务计数器、rpcz 和 debuglog filter |
+| [`examples/naming-consul/`](examples/naming-consul/) | 两个实例注册到 Consul，按服务名调用并负载均衡；停止时反注册 |
 | [`examples/naming-polaris/provider/trpc_go.yaml`](examples/naming-polaris/provider/trpc_go.yaml/) | 北极星做名字服务：加权负载均衡与熔断，跑在一份 fork 过的 Polaris Go SDK 上 |
 
 每个都是独立的模块，有自己的 `trpc_go.yaml`、`check.sh` 和按教程写的 README。
 
 ## 生命周期
 
-文件加载不了、点了名却没有 import 的插件或 filter、`Server` 返回错误，都在构造期失败。`Run` 在收到
-就绪信号后于 goroutine 中调用 `Serve` 并等待 server 退出；`Stop` 用 `server.Close(nil)`
-关闭 server，这会执行关停钩子（插件的 `Close`）、解除 `Serve` 阻塞并让 `Run` 返回。
+Module 在配置了 `spring.trpc` 时就加载文件：文件加载不了、点了名却没有 import 的插件，在这一步失败，
+早于任何 bean 构造。点了名却没有 import 的 filter、`Server` 返回错误，在构造期失败。`Run` 在收到就绪信号后
+于 goroutine 中调用 `Serve` 并等待 server 退出；`Stop` 用 `server.Close(nil)` 关闭 server，解除 `Serve`
+阻塞并让 `Run` 返回。插件由 Module 注册的 stopper 在 server 停止之后关闭。
 
 ## 只调用不提供服务的进程
 
 定时任务、一次性工具或测试，只调用 tRPC 服务而不提供，同样需要框架文件被加载——插件初始化、客户端后端注册。
-它交付 `StarterTRPC.SetupFunc` 而不提供 `Server` bean，starter 加载文件后调用它：
-
-```go
-ready := make(chan struct{})
-gs.Provide(func() StarterTRPC.SetupFunc {
-	return func() error {
-		close(ready) // 名字服务插件和客户端后端此刻已就绪
-		return nil
-	}
-})
-```
-
-两者不会同时生效：有 `Server` bean 的进程，server 已经替它加载了文件，不会再创建 framework bean。
+它只需要 `spring.trpc.conf`：Module 为每个配置了它的进程加载文件，早于任何 bean 构造，所以在 `Runner`、
+handler 或冒烟回调里创建的 proxy 都能找到插件和后端。提供 `Server` bean 的进程是服务进程；不提供，就是调用方。
 
 ## 需要知道的边界
 

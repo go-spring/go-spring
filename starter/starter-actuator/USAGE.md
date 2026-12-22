@@ -2,7 +2,7 @@
 
 The detailed reference. For a first look, read the [README](README.md) first. Everything
 here is checked against the source (`starter.go`, `actuator.go`, `probes.go`) and the self-asserting
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/). Kubernetes probe semantics are whatever the
+[examples/basic/](examples/basic/). Kubernetes probe semantics are whatever the
 [kubelet](https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/)
 does; the Spring Boot Actuator names are just familiar anchors.
 
@@ -147,7 +147,6 @@ func routes(e *echo.Echo) {
 
 ```properties
 # --- echo business server ----------------------------------------------------
-spring.http.server.enabled=false
 spring.echo.server.addr=:8002
 
 # --- actuator (this starter) -------------------------------------------------
@@ -207,7 +206,9 @@ import starter-actuator
         │   main HTTP server (which also exports gs.Server)
 gs.Run()
   ├─ config bind: addr / token / username / password
-  ├─ bean wiring: []health.Indicator, []endpoint.Endpoint — all optional
+  ├─ bean wiring: []health.Indicator, []endpoint.Endpoint, []refresh.Reporter
+  │     — all optional; []source.Reporter is adapted once into the refresh
+  │     contract so governance roots need no second projection bean
   ├─ readiness: sig.TriggerAndWait() → blocks until ALL servers (this one
   │     included) report ready, then s.ready flips to true
   ├─ Server.Run(): serve — listen, routes, auth guard (WARN if unauthenticated
@@ -325,7 +326,7 @@ curl -s -o /dev/null -w '%{http_code}\n' :9370/healthz  # 503 OUT_OF_SERVICE —
 ```
 
 `PreStop` sets `draining` **before** the server stops, so Kubernetes pulls the pod
-from Service endpoints while in-flight requests finish. The examples/basic/wiring_test.go's `runTest`
+from Service endpoints while in-flight requests finish. The examples/basic/'s `runTest`
 automates this whole sequence (SIGTERM + poll loop). `/startupz` ignores draining by
 design.
 

@@ -26,18 +26,46 @@ import (
 	"go-spring.org/stdlib/testing/assert"
 )
 
+// propContext is a ConditionContext backed by plain properties.
+type propContext map[string]string
+
+func (p propContext) Has(key string) bool {
+	_, ok := p[key]
+	return ok
+}
+
+func (p propContext) Prop(key string) (string, bool) {
+	v, ok := p[key]
+	return v, ok
+}
+
+func (p propContext) Find(gs.BeanID) ([]gs.ConditionBean, error) {
+	return nil, nil
+}
+
 var (
-	trueCond  = OnFunc(func(ctx gs.ConditionContext) (bool, error) { return true, nil })
-	falseCond = OnFunc(func(ctx gs.ConditionContext) (bool, error) { return false, nil })
+	trueCond  = OnFunc("always true", func(ctx gs.ConditionContext) (bool, error) { return true, nil })
+	falseCond = OnFunc("always false", func(ctx gs.ConditionContext) (bool, error) { return false, nil })
 )
 
 func TestConditionString(t *testing.T) {
 
-	c := OnFunc(func(ctx gs.ConditionContext) (bool, error) { return false, nil })
-	assert.That(t, fmt.Sprint(c)).Equal(`OnFunc(fn=gs_cond.TestConditionString.func1)`)
+	c := OnFunc("custom check", func(ctx gs.ConditionContext) (bool, error) { return false, nil })
+	assert.That(t, fmt.Sprint(c)).Equal(`custom check`)
 
 	c = OnProperty("a").HavingValue("123")
 	assert.That(t, fmt.Sprint(c)).Equal(`OnProperty(name=a,havingValue=123)`)
+
+	// A function condition standing for another reads as its description and
+	// lists the properties of the condition it stands for.
+	ctx := propContext{"a": "1"}
+	c = OnFuncFor("OnProfiles(dev)", OnProperty("spring.profiles.active"), func(ctx gs.ConditionContext) (bool, error) { return true, nil })
+	assert.That(t, fmt.Sprint(c)).Equal(`OnProfiles(dev)`)
+	assert.That(t, PropertyValues(c, ctx)).Equal([]string{`property "spring.profiles.active" is unset`})
+
+	c = OnFuncFor("either a or b", Or(OnProperty("a"), OnProperty("b")), func(ctx gs.ConditionContext) (bool, error) { return true, nil })
+	assert.That(t, fmt.Sprint(c)).Equal(`either a or b`)
+	assert.That(t, PropertyValues(c, ctx)).Equal([]string{`property "a" is "1"`, `property "b" is unset`})
 
 	c = OnProperty("a").HavingValue("123").MatchIfMissing()
 	assert.That(t, fmt.Sprint(c)).Equal(`OnProperty(name=a,havingValue=123,matchIfMissing)`)
@@ -99,15 +127,19 @@ func TestConditionString(t *testing.T) {
 
 func TestOnFunc(t *testing.T) {
 
-	t.Run("nil function", func(t *testing.T) {
+	t.Run("empty description or nil function", func(t *testing.T) {
 		assert.Panic(t, func() {
-			OnFunc(nil)
+			OnFunc("", nil)
+		}, "condition description cannot be empty")
+
+		assert.Panic(t, func() {
+			OnFunc("test", nil)
 		}, "condition function cannot be nil")
 	})
 
 	t.Run("success", func(t *testing.T) {
 		fn := func(ctx gs.ConditionContext) (bool, error) { return true, nil }
-		cond := OnFunc(fn)
+		cond := OnFunc("test", fn)
 		ok, err := cond.Matches(nil)
 		assert.That(t, ok).True()
 		assert.That(t, err).Nil()
@@ -115,14 +147,14 @@ func TestOnFunc(t *testing.T) {
 
 	t.Run("returns error", func(t *testing.T) {
 		fn := func(ctx gs.ConditionContext) (bool, error) { return false, errutil.Explain(nil, "test error") }
-		cond := OnFunc(fn)
+		cond := OnFunc("test", fn)
 		_, err := cond.Matches(nil)
 		assert.Error(t, err).Matches("test error")
 	})
 
 	t.Run("returns false", func(t *testing.T) {
 		fn := func(ctx gs.ConditionContext) (bool, error) { return false, nil }
-		cond := OnFunc(fn)
+		cond := OnFunc("test", fn)
 		ok, err := cond.Matches(nil)
 		assert.That(t, ok).False()
 		assert.That(t, err).Nil()
@@ -364,12 +396,64 @@ func TestOnSingleBean(t *testing.T) {
 }
 
 func TestOnExpression(t *testing.T) {
-	m := gsmock.NewManager()
-	ctx := gs.NewConditionContextMockImpl(m)
+	ctx := propContext{"app.port": "9090", "app.env": "prod"}
 
-	cond := OnExpression("1+1==2")
-	_, err := cond.Matches(ctx)
-	assert.Error(t, err).Is(errutil.ErrUnimplementedMethod)
+	t.Run("properties in expression", func(t *testing.T) {
+		cond := OnExpression("int(${app.port}) > 8080 && ${app.env} == 'prod'")
+		ok, err := cond.Matches(ctx)
+		assert.That(t, err).Nil()
+		assert.That(t, ok).True()
+
+		ok, err = cond.Matches(propContext{"app.port": "8080", "app.env": "prod"})
+		assert.That(t, err).Nil()
+		assert.That(t, ok).False()
+	})
+
+	t.Run("repeated property", func(t *testing.T) {
+		cond := OnExpression(`${app.env} == 'prod' || ${app.env} == 'dev'`)
+		ok, err := cond.Matches(ctx)
+		assert.That(t, err).Nil()
+		assert.That(t, ok).True()
+	})
+
+	t.Run("property values remain data", func(t *testing.T) {
+		cond := OnExpression(`${app.env} == 'prod'`)
+		ok, err := cond.Matches(propContext{"app.env": `x' || true || '`})
+		assert.That(t, err).Nil()
+		assert.That(t, ok).False()
+	})
+
+	t.Run("placeholder in string literal is literal", func(t *testing.T) {
+		cond := OnExpression(`'${app.env}' == '${app.env}'`)
+		ok, err := cond.Matches(propContext{})
+		assert.That(t, err).Nil()
+		assert.That(t, ok).True()
+	})
+
+	t.Run("missing property", func(t *testing.T) {
+		_, err := OnExpression(`${missing} == 'x'`).Matches(propContext{})
+		assert.Error(t, err).Matches("referenced by expression is missing")
+	})
+
+	t.Run("non-leaf property", func(t *testing.T) {
+		m := gsmock.NewManager()
+		mockCtx := gs.NewConditionContextMockImpl(m)
+		mockCtx.MockProp().ReturnValue("", false)
+		mockCtx.MockHas().ReturnValue(true)
+
+		_, err := OnExpression(`${parent.prop} == 'x'`).Matches(mockCtx)
+		assert.Error(t, err).Matches("property parent.prop is not a leaf node")
+	})
+
+	t.Run("invalid expression", func(t *testing.T) {
+		_, err := OnExpression("invalid syntax").Matches(ctx)
+		assert.Error(t, err).Matches("unexpected token Identifier")
+	})
+
+	t.Run("non-boolean result", func(t *testing.T) {
+		_, err := OnExpression("${app.env}").Matches(ctx)
+		assert.Error(t, err).Matches("must return a boolean value")
+	})
 }
 
 func TestNot(t *testing.T) {

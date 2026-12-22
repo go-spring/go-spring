@@ -26,7 +26,6 @@ ghttp 的 server 名，goframe 用一个进程级注册表持有这些 server：
 ## 配置
 
 ```properties
-spring.http.server.enabled=false
 spring.goframe-http.api.addr=0.0.0.0:18201
 spring.goframe-http.api.name=goframe-http-naming
 ```

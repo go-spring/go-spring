@@ -133,8 +133,8 @@ spring.http-client.instances.users.discovery=main
 
 ## 冒烟测试
 
-[examples/basic/wiring_test.go/check.sh](examples/basic/wiring_test.go/check.sh) 先跑单测，再（在有 Docker 时）启动一个 ZooKeeper
-节点，启动 [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go)（注册、列举 znode、然后向自己发 SIGTERM 以触发
+[examples/basic/check.sh](examples/basic/check.sh) 先跑单测，再（在有 Docker 时）启动一个 ZooKeeper
+节点，启动 [examples/basic/](examples/basic/main.go)（注册、列举 znode、然后向自己发 SIGTERM 以触发
 注销路径），并断言实例已出现。无 Docker 时优雅跳过。
 
 ### 运行时权重调整

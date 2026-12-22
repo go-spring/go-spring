@@ -132,7 +132,7 @@ Go-Spring 内置的条件已经覆盖了绝大多数场景。不过，如果判�
 
 ```go
 func init() {
-	gs.Provide(NewAuditSink).Condition(gs.OnFunc(
+	gs.Provide(NewAuditSink).Condition(gs.OnFunc("audit.mode is not off",
 		func(ctx gs.ConditionContext) (bool, error) {
 			mode, ok := ctx.Prop("audit.mode")
 			return ok && mode != "off", nil

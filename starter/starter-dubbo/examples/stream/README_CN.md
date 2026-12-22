@@ -27,11 +27,11 @@ handler，流式方法就是 `protoc-gen-go-triple` 生成的普通 `server.Meth
 - **关闭是显式的**。服务端流 handler 返回即关闭服务端；客户端通过 `Recv()` 返回 false 观察到结束。
   客户端用 `CloseRequest`（双向流）或 `CloseAndRecv`（客户端流）关闭发送侧，handler 的 `Recv` 随即可见 EOF。
 - **生成器覆盖三种模式**。`protoc-gen-go-triple` 生成客户端接口、handler 接口与 `MethodInfo` 表；
-  `idl/gen-code.sh` 重新生成两个文件。
+  `idl/gen.sh` 重新生成两个文件。
 
 ## 代码结构
 
-- `idl/stream.proto`：服务定义。改完后运行 `./idl/gen-code.sh`
+- `idl/stream.proto`：服务定义。改完后运行 `./idl/gen.sh`
 - `idl/proto/stream.pb.go`：消息，由 `protoc-gen-go` 生成
 - `idl/proto/stream.triple.go`：客户端/handler 桩与 `MethodInfo`，由 `protoc-gen-go-triple` 生成
 - `main.go`：三个方法实现与自断言
@@ -40,7 +40,6 @@ handler，流式方法就是 `protoc-gen-go-triple` 生成的普通 `server.Meth
 ## 配置
 
 ```properties
-spring.http.server.enabled=false
 
 spring.dubbo.server.stream.addr=127.0.0.1:20000
 spring.dubbo.server.stream.protocol=tri

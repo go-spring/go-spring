@@ -99,8 +99,6 @@ func init() {
 spring.config.import=file-watch:./mount/application.yaml,optional:configtree:./mount
 
 # optional 前缀：即使本机没有 Secret 挂载也能启动。
-# 本示例只验证配置 provider，因此不开 HTTP server：
-spring.http.server.enabled=false
 ```
 
 首次启动前先摆放初始挂载（生产环境由 kubelet 完成）：
@@ -196,7 +194,6 @@ gs 核心解析的 import 字符串文法 `[optional:]<provider>:<path>`（provi
 | `<path>`（configtree） | 目录路径 | — | key = 点分相对路径（`db/user` 文件 → `db.user`；名为 `db.user` 的平面文件同样 → `db.user`，因为 K8s key 可含点）；值 = 文件内容 `TrimSpace` 后的原文，不做解析（configtree.go:100-109）。树内每个目录都被 watch。⚠ 看似数字/布尔的值仍是原始字符串 —— 在业务代码里自行转换。 | 期望 key 文件内是 yaml 解析 → 字面文本成为值。 |
 | 点前缀条目 | 过滤规则 | 跳过 | `..data`、`..时间戳` 目录与 dotfile 在每层被跳过；根目录本身永不跳过（configtree.go:87-92）。符号链接叶子会被跟随（`os.ReadFile`）。 | 无 —— 这正是 K8s 挂载保持干净的原因。 |
 | import 列表顺序 | 列表 | — | `spring.config.import` 逗号分隔、去重；**后声明覆盖先声明**；import 覆盖导入文件自身的 key（分层存储，gs_conf/conf.go:244-251）。⚠ 不存在任何 query 参数 —— 来源字符串就是裸路径。 | 顺序写反 → 分层覆盖静默反转。 |
-| `spring.http.server.enabled` | bool | true | gs 核心 key，非本 starter 所有；示例关闭它因为演示没有 HTTP 面。 | 保持 true → 默认 server 起在 :8080。 |
 
 ### 3.2 不存在的东西
 

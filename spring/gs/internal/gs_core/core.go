@@ -45,6 +45,17 @@ func New() *Container {
 	}
 }
 
+// Provide registers a new bean definition in the container. It panics once
+// refresh or validation has started its resolving phase; the phase itself
+// registers through its embedded Resolving so modules can still contribute
+// beans before wiring begins.
+func (c *Container) Provide(objOrCtor any, args ...gs.Arg) *gs_bean.BeanDefinition {
+	if c.State >= gs.Refreshing {
+		panic("container is already refreshing or refreshed")
+	}
+	return c.Resolving.Provide(objOrCtor, args...).Caller(2)
+}
+
 // Refresh performs the full container lifecycle startup.
 // The container processes application beans in two phases:
 //
@@ -64,30 +75,29 @@ func New() *Container {
 //   - roots: root bean definitions that act as entry points for dependency injection.
 //
 // Refresh should only be called once per container instance. If it fails,
-// State rolls back to RefreshDefault so the container does not report the
-// misleading "container already refreshed" on inspection, and Close remains
-// safe even though the injecting phase may never have started. Refresh is
-// not retryable: the resolving phase has already merged global beans.
+// State stays claimed instead of rolling back, because the resolving phase may
+// already have merged global beans and a retry would duplicate them. Close
+// remains safe even when the injecting phase never started.
 func (c *Container) Refresh(p flatten.Storage, roots []*gs_bean.BeanDefinition) error {
 	if c.State != gs.RefreshDefault {
 		return errutil.Explain(nil, "container already refreshed")
 	}
-	c.State = gs.Refreshing
+	c.State = gs.RefreshPrepare
 	log.Debug(context.Background(), log.TagAppDef, "container refresh started", func() []log.Field {
 		return []log.Field{log.Int("root_beans", len(roots))}
 	})
 
 	// Step 1: Resolve and prepare all bean definitions.
 	if err := c.Resolving.Refresh(p); err != nil {
-		c.State = gs.RefreshDefault
+		c.State = gs.Refreshing
 		return errutil.Explain(err, "container resolving error")
 	}
+	c.State = gs.Refreshing
 
 	// Step 2: Run the injecting phase and perform dependency wiring.
 	c.Injecting = injecting.New(p)
-	if err := c.Injecting.Refresh(roots, c.Beans()); err != nil {
-		c.State = gs.RefreshDefault
-		return errutil.Explain(err, "container injecting error")
+	if err := c.Injecting.Refresh(roots, c.All()); err != nil {
+		return err
 	}
 
 	// Step 3: Clear the initialization cache.
@@ -112,16 +122,16 @@ func (c *Container) Validate(p flatten.Storage, roots []*gs_bean.BeanDefinition)
 	if c.State != gs.RefreshDefault {
 		return errutil.Explain(nil, "container already refreshed")
 	}
-	c.State = gs.Refreshing
+	c.State = gs.RefreshPrepare
 
 	if err := c.Resolving.Refresh(p); err != nil {
-		c.State = gs.RefreshDefault
+		c.State = gs.Refreshing
 		return errutil.Explain(err, "container resolving error")
 	}
 
-	if err := injecting.New(p).Validate(roots, c.Beans()); err != nil {
-		c.State = gs.RefreshDefault
-		return errutil.Explain(err, "container injecting error")
+	if err := injecting.New(p).Validate(roots, c.All()); err != nil {
+		c.State = gs.Refreshing
+		return err
 	}
 
 	c.State = gs.Refreshed

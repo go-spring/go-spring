@@ -32,11 +32,12 @@ import (
 	"time"
 
 	"github.com/hashicorp/consul/api"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
-	_ "go-spring.org/starter-config-consul"
+	"go-spring.org/spring/gs"
+
 	// Blank-import registers the "consul" config provider, consumable via
 	// spring.config.import with live hot-reload.
+	_ "go-spring.org/starter-config-consul"
 )
 
 const (

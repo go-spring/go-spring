@@ -27,7 +27,7 @@ The pool has no refresh logic of its own: every connection is stamped with the `
 ## Manual Testing
 
 ```bash
-cd starter-config-nacos/examples/basic/go.sum
+cd starter/starter-config-nacos/examples/basic
 go run . -manual
 ```
 

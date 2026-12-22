@@ -71,12 +71,12 @@ const (
 // closed over. The refresh itself runs on the application's own context (see
 // gs.RefreshProperties), which re-roots these fields onto it.
 func Refresh(ctx context.Context, fn func(ctx context.Context) error) error {
-	return RefreshWith(ctx, fn, defaultObserver())
+	return refreshWith(ctx, fn, defaultObserver())
 }
 
-// RefreshWith is the injection point for a custom observability adapter. A nil
-// observer disables observation; the log line is still written.
-func RefreshWith(ctx context.Context, fn func(ctx context.Context) error, obs Observer) error {
+// refreshWith is Refresh against a given observer; a nil observer disables
+// observation and the log line is still written.
+func refreshWith(ctx context.Context, fn func(ctx context.Context) error, obs Observer) error {
 	start := time.Now()
 	err := fn(ctx)
 	elapsed := time.Since(start)

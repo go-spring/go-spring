@@ -45,13 +45,14 @@ import (
 	"path/filepath"
 	"time"
 
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
-	_ "go-spring.org/starter-config-file"
-	"go-spring.org/stdlib/errutil"
+
 	// Blank-import registers the "file-watch" config provider, consumable via
 	// spring.config.import; it reloads when the mounted files change.
+	_ "go-spring.org/starter-config-file"
+	"go-spring.org/stdlib/errutil"
 )
 
 const mountDir = "./mount"

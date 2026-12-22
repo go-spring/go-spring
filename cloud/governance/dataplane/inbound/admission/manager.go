@@ -67,14 +67,8 @@ func NewManager(factory *ratelimit.Factory, opts ...Option) (*Manager, error) {
 		guards:   make(map[*server]struct{}),
 		opts:     o,
 		obs:      o.observer,
-		settings: Settings{Default: DefaultPolicy()},
+		settings: Settings{Default: Policy{}},
 	}, nil
-}
-
-// DefaultPolicy is the policy an instance runs under when no document has been
-// applied. Every field is zero, so no stage rejects anything.
-func DefaultPolicy() Policy {
-	return Policy{}
 }
 
 // Apply adopts s as the inbound document and pushes each registered Guard its
@@ -196,8 +190,13 @@ func (m *Manager) GuardFor(id Identity, opts ...Option) (Guard, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A per-call WithObserver overrides the manager's observer for this Guard.
+	obs := o.observer
+	if obs == nil {
+		obs = m.obs
+	}
 	s := &server{
-		id: id, opts: o, mgr: m, st: st, obs: m.obs,
+		id: id, opts: o, mgr: m, st: st, obs: obs,
 		rate:     rate,
 		rateKind: st.kind,
 	}
@@ -237,9 +236,9 @@ func (m *Manager) Close() error {
 }
 
 // PolicyFor returns the policy the label currently resolves to: the first
-// matching Rule, else Default. It is the read-side counterpart of the push, for
-// a caller that needs the policy without building a Guard (an adapter mapping
-// knobs, a test).
+// matching Rule, else Default. It is the read side of the push — what a
+// document made of a label — for diagnostics and tests; a request never
+// consults it, a Guard already holds its materialized state.
 func (m *Manager) PolicyFor(label string) Policy {
 	m.mu.Lock()
 	defer m.mu.Unlock()

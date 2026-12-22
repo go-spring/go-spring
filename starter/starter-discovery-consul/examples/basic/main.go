@@ -33,12 +33,13 @@ import (
 	"time"
 
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
-	_ "go-spring.org/starter-discovery-consul"
+
 	// Blank-import registers the Consul registry, the register-on-ready
 	// server, and the discovery backend derived from the center config.
+	_ "go-spring.org/starter-discovery-consul"
 )
 
 func main() {

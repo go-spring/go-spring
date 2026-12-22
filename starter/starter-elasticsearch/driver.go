@@ -25,7 +25,6 @@ import (
 	"fmt"
 
 	"github.com/elastic/go-elasticsearch/v8"
-	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/stdlib/errutil"
 )
@@ -105,11 +104,9 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, config Confi
 	// Seed the node addresses from the discovery backend this entry cites. The
 	// label rides on the config (config.Discovery, cited by the entry itself);
 	// resolveAddresses fails loudly when it names no bean.
-	var backend discovery.Discovery
 	useDiscovery := runtime.UsesDiscovery(config.ServiceName)
 	if useDiscovery {
-		backend, _ = runtime.Directory.Get(config.Discovery)
-		addrs, err := resolveAddresses(ctx, config, backend)
+		addrs, err := resolveAddresses(ctx, config, runtime)
 		if err != nil {
 			return nil, err
 		}
@@ -155,16 +152,10 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, config Confi
 // the service has no endpoints. It must only be called when service discovery is
 // in effect (the caller has already gated on service-name being set and mesh
 // mode being off).
-func resolveAddresses(ctx context.Context, c Config, backend discovery.Discovery) ([]string, error) {
-	if backend == nil {
-		if c.Discovery == "" {
-			return nil, errutil.Explain(nil, "elasticsearch: instance routes by service-name but sets no discovery backend (set spring.elasticsearch.<name>.discovery to the name of a discovery backend bean)")
-		}
-		return nil, errutil.Explain(nil, "elasticsearch: discovery backend %q not found (no discovery.Discovery bean with this name; cited by the entry's ${discovery} label)", c.Discovery)
-	}
-	resolver, err := discovery.NewResolver(ctx, backend, c.ServiceName, c.Scheme)
+func resolveAddresses(ctx context.Context, c Config, runtime *outbound.Runtime) ([]string, error) {
+	resolver, err := runtime.DiscoveryResolver(ctx, "elasticsearch", c.Discovery, c.ServiceName, c.Scheme)
 	if err != nil {
-		return nil, errutil.Explain(err, "elasticsearch: resolve service %s", c.ServiceName)
+		return nil, err
 	}
 	eps, err := resolver(ctx)
 	if err != nil {

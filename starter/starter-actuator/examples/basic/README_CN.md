@@ -15,7 +15,7 @@
 
 终端 1，启动服务并保持运行：
 ```bash
-cd starter-actuator/examples/basic/go.mod
+cd starter/starter-actuator/examples/basic
 go run . -manual
 ```
 

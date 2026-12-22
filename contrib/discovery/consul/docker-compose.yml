@@ -1,6 +1,6 @@
 services:
   consul:
-    image: hashicorp/consul:1.19
+    image: hashicorp/consul:1.21.5
     container_name: contrib-registry-consul
     command:
       - agent

@@ -12,7 +12,7 @@
 
 终端 1，启动服务并保持运行：
 ```bash
-cd starter-swagger/examples/basic/main.go
+cd starter/experimental/starter-swagger/examples/basic
 go run . -manual
 ```
 

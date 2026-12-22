@@ -12,25 +12,17 @@
 
 ## 手动验证
 
-```bash
-cd starter-neo4j/examples/basic/docker-compose.yml
-go run . -manual
-```
-
-预期输出：
-```
-health check: OK
-query executed
-```
-
 需要先启动 Neo4j：
 ```bash
 # 启动 Neo4j
 docker compose up -d
 
 # 运行示例
+cd starter/starter-neo4j/examples/basic
 go run . -manual
 ```
+
+启动后示例会打印手动模式提示并保持运行，运行期间可用 `curl http://127.0.0.1:9370/readyz` 检查就绪状态。不带 `-manual` 时自测会自动运行，通过后打印 `SMOKE OK` 并退出。
 
 浏览器打开 `http://127.0.0.1:7474` 查看 Neo4j Browser。
 

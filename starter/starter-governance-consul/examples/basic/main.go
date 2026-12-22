@@ -61,7 +61,6 @@ type demo struct {
 
 func main() {
 	demoBean := gs.Provide(&demo{}).As[gs.Rooter]()
-	demo := demoBean.Interface().(*demo)
 
 	// Seed the key BEFORE the container starts: the source's construction does
 	// an initial Get, so a missing key would fail startup by design.
@@ -70,25 +69,28 @@ func main() {
 		os.Exit(1)
 	}
 
-	// The selection has no OnChanged hook, so polling is the observable: print
-	// it every second, which is what a -manual run watches.
-	chain, err := selectionChain(demo.Center)
-	if err != nil {
-		log.Error(log.RootFields(log.String("key", consulKey)), log.TagAppDef, err, "build selection chain failed")
-		os.Exit(1)
-	}
-	go func() {
-		tk := time.NewTicker(time.Second)
-		defer tk.Stop()
-		for range tk.C {
-			fmt.Printf("balancer: %s\n", chain.Selection().Balancer)
-		}
-	}()
-
 	smoke.Main(func() {
-		// Give the source a second to finish seeding its snapshot.
+		// Give the source a second to finish seeding its snapshot. The runtime
+		// is injected by the container, so the bean is read and the chain built
+		// only once the application has started. The selection
+		// has no OnChanged hook, so polling is the observable: print it every
+		// second, which is what a -manual run watches.
 		time.Sleep(time.Second)
-		runTest(demo)
+		demo := demoBean.Interface().(*demo)
+		chain, err := selectionChain(demo.Center)
+		if err != nil {
+			log.Error(log.RootFields(log.String("key", consulKey)), log.TagAppDef, err, "build selection chain failed")
+			os.Exit(1)
+		}
+		go func() {
+			tk := time.NewTicker(time.Second)
+			defer tk.Stop()
+			for range tk.C {
+				fmt.Printf("balancer: %s\n", chain.Selection().Balancer)
+			}
+		}()
+
+		runTest(chain)
 	}, fmt.Sprintf("the app prints the resolved selection every second; publish a new document to %s (see README) and watch it flip", consulKey))
 }
 
@@ -103,15 +105,10 @@ func selectionChain(center *outbound.Runtime) (*govlb.Chain, error) {
 }
 
 // runTest self-asserts the push chain: the cold-loaded round-robin selection,
-// then least-conn after publishing v2.
-func runTest(d *demo) {
+// then least-conn after publishing v2. It polls the one chain main built: a
+// service maps to one chain.
+func runTest(chain *govlb.Chain) {
 	ctx := log.RootFields(log.String("key", consulKey))
-
-	chain, err := selectionChain(d.Center)
-	if err != nil {
-		log.Error(ctx, log.TagAppDef, err, "build selection chain failed")
-		os.Exit(1)
-	}
 
 	// Cold load: the seeded document is already in effect.
 	got := chain.Selection().Balancer

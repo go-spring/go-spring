@@ -121,6 +121,7 @@ func newDB(ctx context.Context, c Config, runtime *outbound.Runtime, _ *seatacli
 		return nil, errutil.Explain(err, "seata datasource: open driver")
 	}
 	spec := gormcore.Spec{
+		Engine:    "mysql",
 		Dialector: gormmysql.New(gormmysql.Config{Conn: sqlDB}),
 		Pool:      c.Pool(),
 		Service:   label.ServiceLabel("gorm:mysql", "", c.Addr),
@@ -128,7 +129,7 @@ func newDB(ctx context.Context, c Config, runtime *outbound.Runtime, _ *seatacli
 			return tm.IsGlobalTx(ctx)
 		},
 	}
-	db, err := gormcore.NewDB(ctx, "mysql", spec, runtime, c.Ping)
+	db, err := gormcore.NewDB(ctx, spec, runtime, c.Ping)
 	if err != nil {
 		_ = sqlDB.Close()
 		return nil, err

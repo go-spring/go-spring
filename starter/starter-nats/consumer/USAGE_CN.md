@@ -26,8 +26,9 @@ newConsumer
   4. 构建 inbound handle（observe → admission → handler）；用 recover 与可选
      middleware 包装应用唯一的 handler
 
-Run —— 就绪信号后按 group QueueSubscribe 每个 topic，然后阻塞到 Stop。
-Stop —— 取消所有订阅并 drain。
+Run —— 就绪信号后按 group QueueSubscribe 每个 topic，然后阻塞到 ctx 取消或 Stop
+       被调用。两条退出路径走同一个 once 保护的清理：取消等待、退订所有 topic 并
+       drain 连接；因此 Stop 可重入并返回 drain 的错误。
 ```
 
 ## 2. 投递语义

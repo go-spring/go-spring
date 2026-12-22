@@ -27,7 +27,7 @@ import (
 func FuzzResolve(f *testing.F) {
 	// Storage values deliberately contain no "${" so that any "${" left in a
 	// successfully resolved output means the scanner skipped a reference.
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"host": "localhost",
 		"port": 8080,
 		"url":  "http://${host}:${port}",
@@ -36,7 +36,7 @@ func FuzzResolve(f *testing.F) {
 		"a":    "${b}",
 		"b":    "${c}",
 		"c":    "end",
-	}))
+	})
 
 	for _, seed := range []string{
 		"", "plain", "${host}", "http://${host}:${port}", "${url}",

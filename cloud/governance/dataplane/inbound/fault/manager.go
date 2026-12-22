@@ -23,17 +23,17 @@ import (
 )
 
 // Manager is the INBOUND fault authority: it owns the inbound document, its
-// [ServerRule] list and the injection kernel, exposes the [Server] entry point
-// server adapters fire through, and publishes a new kernel when the document
-// changes.
+// [ServerRule] list and the injection kernel, and publishes a new kernel when
+// the document changes. [Manager.Fire] is the entry point the admission stage
+// fires through (see [admission.WithFault]).
 //
 // It is a SEPARATE object and a SEPARATE configuration type from the outbound
 // authority: a server starter can only reach this one, an inbound fire and an
 // outbound one never see or trip each other, and the two directions cannot
 // express each other's effects.
 //
-// The call path never touches the manager: a [Server] reads its own kernel
-// pointer, and the manager is reached only on creation and on a config push.
+// The call path takes no lock: Fire reads the published kernel pointer, and
+// the manager is reached only on a config push.
 type Manager struct {
 	kernel *kfault.Kernel[ServerConfig]
 }
@@ -69,12 +69,4 @@ func (m *Manager) Config() ServerConfig {
 // failure the adapter renders.
 func (m *Manager) Fire(ctx context.Context, t kfault.Target) (kfault.Result, error) {
 	return m.kernel.Fire(ctx, t)
-}
-
-// NewServer returns the inbound entry point an adapter fires through. It holds
-// this authority and exposes only [Server.Fire], so the caller stays on the
-// inbound side and cannot reach the outbound document. Call it once at wiring
-// time and capture the result.
-func (m *Manager) NewServer() *Server {
-	return &Server{mgr: m}
 }

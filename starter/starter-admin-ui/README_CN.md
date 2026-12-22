@@ -35,7 +35,7 @@ go get go-spring.org/starter-admin-ui
 
 ### 1. 导入包
 
-参见 [main.go](examples/basic/wiring_test.go/main.go)。
+参见 [main.go](examples/basic/main.go)。
 
 ```go
 import _ "go-spring.org/starter-admin-ui"
@@ -43,7 +43,7 @@ import _ "go-spring.org/starter-admin-ui"
 
 ### 2. 配置看板
 
-在项目的[配置文件](examples/basic/wiring_test.go/conf/app.properties)里加入:
+在项目的[配置文件](examples/basic/conf/app.properties)里加入:
 
 ```properties
 # 配置 addr 即激活 starter(enabled 默认 true,可设为 false 关闭)。
@@ -102,7 +102,7 @@ JSON 载荷示例:
       "components": [{ "name": "mysql:orders", "status": "UP" }],
       "catalog": [{ "name": "lock-redis", "kind": "lock", "claims": ["${spring.lock} (backend=redis)"] }],
       "go": "go1.27",
-      "module": "examples/basic/wiring_test.go.com/orders",
+      "module": "examples/basic/.com/orders",
       "version": "v1.2.3",
       "revision": "deadbeef1234567890abcdef",
       "build_time": "2026-07-19T00:00:00Z"

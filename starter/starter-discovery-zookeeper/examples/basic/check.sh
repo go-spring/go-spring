@@ -16,7 +16,7 @@ source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 # 1. Unit tests at the module root. -gcflags is required by the assert package's
 #    mockey dependency.
 echo "== unit tests =="
-( cd .. && go test -gcflags="all=-N -l" ./... )
+go test -gcflags="all=-N -l" ./...
 
 # 2. End-to-end boot against a real ZooKeeper node.
 smoke_require_docker
@@ -31,24 +31,12 @@ for _ in $(seq 1 60); do
     sleep 1
 done
 
-echo "== example boot =="
-out="$(mktemp)"
-MOCKEY_CHECK_GCFLAGS=false go run . >"${out}" 2>&1 &
-pid=$!
-( sleep 40; kill -9 "${pid}" 2>/dev/null ) &
-watchdog=$!
 rc=0
-wait "${pid}" 2>/dev/null || rc=$?
-kill "${watchdog}" 2>/dev/null || true
-wait "${watchdog}" 2>/dev/null || true
-
-cat "${out}"
-if ! grep -q "discovered endpoint=" "${out}"; then
+MOCKEY_CHECK_GCFLAGS=false smoke_run_go_example 40 || rc=$?
+if ! grep -q "discovered endpoint=" "${SMOKE_OUT}"; then
     echo "FAIL: example did not observe its own registration in ZooKeeper"
-    rm -f "${out}"
     exit 1
 fi
-rm -f "${out}"
 if [ "${rc}" -ne 0 ]; then
     echo "== FAILED ==" >&2
     exit "${rc}"

@@ -17,7 +17,7 @@ go get go-spring.org/starter-gorm-sqlserver
 
 ### 1. 引入 `starter-gorm-sqlserver` 包
 
-参见 [main.go](examples/load/wiring_test.go/main.go) 文件。
+参见 [main.go](examples/load/main.go) 文件。
 
 ```go
 import _ "go-spring.org/starter-gorm-sqlserver"
@@ -25,7 +25,7 @@ import _ "go-spring.org/starter-gorm-sqlserver"
 
 ### 2. 配置 gorm 实例
 
-在项目的[配置文件](examples/load/wiring_test.go/conf/app.properties)中添加 gorm 配置，比如：
+在项目的[配置文件](examples/load/conf/app.properties)中添加 gorm 配置，比如：
 
 ```properties
 spring.gorm.primary.backend=sqlserver
@@ -40,7 +40,7 @@ spring.gorm.primary.db=master
 
 ### 3. 注入 gorm 实例
 
-参见 [main.go](examples/load/wiring_test.go/main.go) 文件。
+参见 [main.go](examples/load/main.go) 文件。
 
 ```go
 import "go-spring.org/starter-gorm"
@@ -52,7 +52,7 @@ type Service struct {
 
 ### 4. 使用 gorm 实例
 
-参见 [main.go](examples/load/wiring_test.go/main.go) 文件。
+参见 [main.go](examples/load/main.go) 文件。
 
 ```go
 var version string
@@ -61,7 +61,7 @@ err := s.DB.Raw("SELECT @@VERSION").Scan(&version).Error
 
 ## 核心功能
 
-[main.go](examples/load/wiring_test.go/main.go) 演示了 GORM 在 SQL Server 上的三项核心能力：
+[main.go](examples/load/main.go) 演示了 GORM 在 SQL Server 上的三项核心能力：
 
 * **AutoMigrate**：通过 `s.DB.AutoMigrate(&KV{})` 由 Go 结构体建表，并使用
   `s.DB.Migrator().HasTable(&KV{})` 校验建表结果。

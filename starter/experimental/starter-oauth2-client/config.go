@@ -39,7 +39,7 @@ import (
 // endpoint always wins over the discovered one.
 type ProviderConfig struct {
 	// IssuerURI is the OAuth2/OpenID Connect issuer identifier (e.g.
-	// "https://auth.examples/basic/wiring_test.go.com"). At startup the starter fetches its discovery
+	// "https://auth.example.com"). At startup the starter fetches its discovery
 	// document (/.well-known/openid-configuration, falling back to the
 	// RFC 8414 /.well-known/oauth-authorization-server) and takes the
 	// authorization, token and device-authorization endpoints from it.

@@ -25,12 +25,13 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/security"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterHTTPServer "go-spring.org/starter-http-server"
-	_ "go-spring.org/starter-oauth2-resourceserver"
+
 	// Blank-importing the starter registers the validators configured under
 	// spring.security.oauth2.resourceserver.jwt — one per key source.
+	_ "go-spring.org/starter-oauth2-resourceserver"
 )
 
 // secret is the shared HMAC key behind the "hmac" entry. It matches

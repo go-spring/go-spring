@@ -139,5 +139,5 @@ func TestParseFilterTokenAcceptsPlainValues(t *testing.T) {
 // edit would strand the old registration and pin a discarded chain for the life
 // of the process. The cache
 // is exercised through [RouteTable.chainFor], which needs a live discovery
-// backend, so the invariant is covered by the examples/basic/wiring_test.go and the loadbalance
+// backend, so the invariant is covered by the examples/basic/ smoke and the loadbalance
 // package rather than here.

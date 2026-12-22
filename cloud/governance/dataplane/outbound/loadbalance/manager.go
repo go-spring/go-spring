@@ -525,6 +525,17 @@ type Chain struct {
 	releaseOnce sync.Once
 }
 
+// Resolver returns the chain's base endpoint source — the same by-name
+// resolver in every generation, see [Pool] — so a client that seeds an address
+// from the naming service and then picks through the chain resolves once. Nil
+// for a chain built over a static pool.
+func (c *Chain) Resolver() discovery.Resolver {
+	if p := c.cur.Load(); p != nil {
+		return p.resolver
+	}
+	return nil
+}
+
 // Release detaches the chain from the manager that registered it, so a client
 // torn down frees its service label for a rebuilt one and the manager stops
 // carrying a dead chain. The generation in force keeps serving a caller still

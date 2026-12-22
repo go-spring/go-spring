@@ -9,8 +9,6 @@
 ## 配置
 
 ```properties
-# Disable Go-Spring's built-in HTTP server so the kratos server owns its ports.
-spring.http.server.enabled=false
 
 spring.kratos-ws.api.addr=127.0.0.1:18301
 spring.kratos-ws.api.path=/ws

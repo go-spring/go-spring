@@ -35,9 +35,9 @@ import (
 // does name the property. The test binds through the same conf.Bind call the
 // module body runs, so it pins the contract without starting a container.
 func TestWiring_MissingClientNameFailsStartup(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.NewProperties(map[string]string{
+	p := flatten.NewProperties(map[string]string{
 		"spring.redis-ratelimit.client": "",
-	}))
+	})
 	err := conf.Bind(p, &Config{}, "${spring.redis-ratelimit}")
 	if err == nil {
 		t.Fatal("an empty client name must fail wiring")
@@ -48,7 +48,7 @@ func TestWiring_MissingClientNameFailsStartup(t *testing.T) {
 
 	// No client key at all: the required value tag rejects it, and the message
 	// still names the property.
-	p = flatten.NewPropertiesStorage(flatten.NewProperties(map[string]string{}))
+	p = flatten.NewProperties(map[string]string{})
 	err = conf.Bind(p, &Config{}, "${spring.redis-ratelimit}")
 	if err == nil {
 		t.Fatal("a missing client name must fail wiring")

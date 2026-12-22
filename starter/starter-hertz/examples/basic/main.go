@@ -26,8 +26,8 @@ import (
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterHertz "go-spring.org/starter-hertz"
 )
 

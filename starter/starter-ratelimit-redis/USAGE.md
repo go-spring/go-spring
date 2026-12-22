@@ -3,8 +3,8 @@
 Detailed usage reference. Overview: [README.md](README.md). Every behavior claim below is verified
 against the starter source (`starter.go`, `config.go`), the counter implementation in
 `cloud/redis` (the family's shared token-bucket store), the [governance wiring](../../cloud/governance/starter.go)
-that makes the store reach the driver bean, and the self-asserting [examples/basic/wiring_test.go/](examples/basic/wiring_test.go)
-(`examples/basic/wiring_test.go/check.sh`). Rate-limiting semantics themselves are documented in
+that makes the store reach the driver bean, and the self-asserting [examples/basic/](examples/basic/)
+(`examples/basic/check.sh`). Rate-limiting semantics themselves are documented in
 `cloud/governance/dataplane/outbound/resilience` — everything below is this starter's increment.
 
 **Activation**: any `spring.redis-ratelimit.*` key arms the starter's module. The
@@ -22,7 +22,7 @@ across replicas, which an executor-local budget cannot do.
 ## 1. Complete worked project
 
 Two HTTP "replicas" sharing one global token budget in Redis — the drill-ground for cross-replica
-limiting. File tree (this is the checked-in examples/basic/wiring_test.go, verbatim):
+limiting. File tree (this is the checked-in examples/basic/, verbatim):
 
 ```
 demo/
@@ -134,7 +134,7 @@ spring:
 A rule fully replaces `spring.governance.client.resilience` for the matched service (no field-wise merge), so the rule
 carries every knob the service needs.
 
-**Verify** (with a local Redis, e.g. `examples/basic/wiring_test.go/docker-compose.yml`):
+**Verify** (with a local Redis, e.g. `examples/basic/docker-compose.yml`):
 
 ```bash
 go run . &
@@ -142,7 +142,7 @@ for i in $(seq 1 10); do curl -s -o/dev/null -w '%{http_code}\n' localhost:9090/
 # first 5 (burst) → 200, rest → 429; /b/ draws from the SAME budget
 ```
 
-The runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go) asserts shared budget and refill; `examples/basic/wiring_test.go/check.sh` wraps it in
+The runnable [examples/basic/](examples/basic/) asserts shared budget and refill; `examples/basic/check.sh` wraps it in
 docker compose.
 
 ---
@@ -185,7 +185,7 @@ gs.Run()
    leak).
 4. The script answers 1 or 0. Because the state lives in Redis, every replica drawing on the same
    key shares one budget — the whole point of this starter.
-5. A 0 comes back as `resilience.ErrRateLimited`; the caller answers 429 (the examples/basic/wiring_test.go/gateway do).
+5. A 0 comes back as `resilience.ErrRateLimited`; the caller answers 429 (the examples/basic/gateway do).
 6. `Burst <= 0` defaults to `max(1, int(RateLimit))` inside the store.
 7. A Redis outage makes `Allow` return an error: the executor logs it and lets the call through, so a
    broken counter backend degrades to no limiting rather than an outage.
@@ -240,7 +240,7 @@ redis-cli ttl ratelimit:ratelimit-redis:api       # ceil(burst/rate)+1
 ### 4.2 Burst + refill drill
 
 With `rate-limit: 2, burst: 5`: drain the budget (5×200), then wait ~2.2s and confirm continuous
-refill (`curl` loop → at least `rate × seconds` new 200s). The examples/basic/wiring_test.go automates exactly this.
+refill (`curl` loop → at least `rate × seconds` new 200s). The examples/basic/ automates exactly this.
 
 ### 4.3 Redis outage drill
 
@@ -260,7 +260,7 @@ spring.gateway.route.api.filters=rateLimit(rate=100)
 ### 4.5 Smoke test
 
 ```bash
-cd examples/basic/wiring_test.go && ./check.sh    # docker-gated: compose up redis, run self-asserting examples/basic/wiring_test.go
+cd examples/basic/ && ./check.sh    # docker-gated: compose up redis, run self-asserting examples/basic/
 ```
 
 ---

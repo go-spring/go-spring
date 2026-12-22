@@ -117,11 +117,11 @@ func (o *recordingObserver) Refresh(_ context.Context, status string, _ time.Dur
 
 func TestObserverSeam(t *testing.T) {
 	obs := &recordingObserver{}
-	err := RefreshWith(context.Background(), func(context.Context) error { return nil }, obs)
+	err := refreshWith(context.Background(), func(context.Context) error { return nil }, obs)
 	assert.Error(t, err).Nil()
 	assert.Slice(t, obs.events).Equal([]string{"ok"})
 
-	err = RefreshWith(context.Background(), func(context.Context) error { return errors.New("boom") }, obs)
+	err = refreshWith(context.Background(), func(context.Context) error { return errors.New("boom") }, obs)
 	assert.Error(t, err).NotNil()
 	assert.Slice(t, obs.events).Equal([]string{"ok", "error"})
 }

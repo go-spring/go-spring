@@ -19,10 +19,8 @@
 # (observability.WithOperation)并把调用路由进 executor。于是:
 #   * 声明族(DB、消息、email)—— 查"声明齐不齐",并查它**没有**退回去自建;
 #   * 发射点 —— 唯一的发射点一次性满足齐整,在那里查一次,别处不再查。
-# 服务端族(HTTP server、RPC)本轮未迁移,仍自建,规则照旧。
 #
 # 分节(每节一种机制,别把它们的判据互相套用):
-#   §族规    自建后端族(HTTP server、RPC):同族共有的部分同名同型。成员靠"建了该族仪器"识别
 #   §声明族  client 后端族(DB、消息、email):成员靠"声明了该族的 Metric 前缀"识别
 #   §发射点  唯一的发射点一次性满足齐整(span/两级时长/在途/访问日志)
 #   §仪器    三条横向规则:tracer 不得缓存、gauge 不用创建期回调、同名同描述符
@@ -44,33 +42,11 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 fail=0
 report() { printf '%s\n' "$1"; fail=1; }
 
-# 内联常量用的临时目录(每个组件一份,跑完删)
+# 扫描用的临时目录(跑完删)
 TMPDIR_PREP=$(mktemp -d)
 trap 'rm -rf "$TMPDIR_PREP"' EXIT
 
 # ── 工具 ────────────────────────────────────────────────────────────────
-
-# inline_consts 把文件里的 Go 字符串常量内联进调用点后输出。
-# 有些 starter 把属性键写成自己的常量(gin 的 attrHTTPRequestMethod = "http.request.method",
-# 刻意不 import semconv 以避免版本耦合),不内联则 grep 字面量的取键函数一个键都看不见 ——
-# 那是静默漏检,比误报危险。
-inline_consts() {
-  awk '
-    BEGIN {
-      while ((getline line < ARGV[1]) > 0) src = src "\n" line
-      close(ARGV[1])
-      rest = src; n = 0
-      while (match(rest, /[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*"[^"]*"/)) {
-        pair = substr(rest, RSTART, RLENGTH)
-        name = pair; sub(/[ \t]*=.*/, "", name)
-        val  = pair; sub(/^[^"]*"/, "", val); sub(/"$/, "", val)
-        names[++n] = name; vals[n] = val
-        rest = substr(rest, RSTART + RLENGTH)
-      }
-      for (i = 1; i <= n; i++) gsub("\\(" names[i] ",", "(\"" vals[i] "\",", src)
-      print src
-    }' "$1"
-}
 
 # metric_labels 打印一个文件里所有在 metric.WithAttributes(...) 内声明的 attribute 键,每行一个。
 # 用括号配平而非行匹配,因为属性列表经常跨行。
@@ -177,22 +153,6 @@ code_only() {
   perl -0777 -pe 's{/\*.*?\*/}{}gs; s{^\s*//.*$}{}gm' "$1"
 }
 
-# has_all 断言"文件 $1 的键清单 $2 里含全部 $3";$4 是描述,$5 是组件名。
-#
-# 要求的每一项可以是 `键`,也可以是 `键|semconv常量名` —— 键由 semconv 常量构造时
-# grep 字面量看不见(gin 就是这么写的),后者让其通过。常量写法优于字面量,所以是
-# checker 去认它,而不是要求代码把常量摊成字面量。
-has_all() {
-  local f="$1" have="$2"
-  local want key cname
-  for want in $3; do
-    key="${want%%|*}"; cname="${want##*|}"
-    if printf '%s\n' "$have" | grep -qx "$key"; then continue; fi
-    if [ "$cname" != "$key" ] && grep -q "semconv\.$cname" "$f" 2>/dev/null; then continue; fi
-    report "$5: $4 缺 $key"
-  done
-}
-
 # component_src 拼接一个组件目录下全部非测试源码(排除 example*),输出到 $2。
 # maxdepth 3,不是 2:日志桥这类内部包在 internal/<pkg>/ 下,是第 3 层
 # (kitex/kratos 的 RegisterRPCTag 就写在 internal/logger/logger.go,漏掉 = 静默误报)。
@@ -208,194 +168,9 @@ comp_of() {
   printf '%s' "$1" | sed 's|^starter/experimental/||; s|^starter/||; s|/$||'
 }
 
-# ── 检查一个自建族(HTTP server / RPC)────────────────────────────────────
-# 参数:族名 成员探测正则 metric 清单(名:仪器类型) label 集 span 属性集
-#       日志键集 span-后端登记表 额外成员(目录名,可空) 访问 tag 正则(可空,默认 RegisterAppTag)
-#
-# span-后端登记表列出「span 由后端自带的 OTel 插桩发出」的成员 —— starter 再发一个
-# 就是重复。登记需附接入点证据,脚本会 grep 它;grep 不到 = 登记失效或接线被删,
-# 那时就是真的没有 span。只豁免 span 与 span 属性两项:指标仍必须由 starter 自建。
-# 新增一个都必须先查证「库给 span 设的属性是否与本族词汇一致」。
-#
-# metric-后端登记表(全局 $METRIC_FROM_BACKEND)同理,但豁免的是**指标自建**这一整块 ——
-# 用于 metric 由第三方库发出的成员(kitex 的观测套件、kratos 的 middleware)。
-# 这类成员连 span 也一并由库提供,此时本族的名词清单在本仓源码里无从查起,故
-# 「metric + span 双登记」的成员跳过属性清单,只查访问 tag 与两处接入点证据。
-#
-# 访问 tag 正则(第 9 参,可空):默认要求 RegisterAppTag(x,"access") —— action 必须是
-# "access",生命周期 tag(x,"") 不算。族规可覆盖它(例如某族用别的注册形态)。
-check_family() {
-  local fam="$1" detect="$2" metrics="$3" labels="$4" span_attrs="$5" log_want="$6" span_backend="$7" extra="$8"
-  # 默认要求 action 是 "access"。只匹配函数名是不够的:生命周期 tag
-  # RegisterAppTag(x, "") 也会通过 —— 而那是分类,不是访问日志。守卫查的正是 "access",
-  # 两者必须同一个口径。
-  local tag_re="${9:-RegisterAppTag\\([^)]*\"access\"}"
-
-  # 跨行容错:指标名可能写在 Float64Histogram( 的下一行,故用"含名字字面量"定位候选,
-  # 再用"含构造调用"确认它确实自建了该仪器(只提及不算)。
-  local members cand
-  members=""
-  for cand in $(grep -rl "\"$detect\"" --include='*.go' starter/ 2>/dev/null | grep -v _test); do
-    grep -q 'Float64Histogram(' "$cand" && members="$members $cand"
-  done
-  members=$(printf '%s\n' $members | sort)
-  for e in $extra; do
-    members="$members $(find starter -maxdepth 2 -type d -name "${e%%:*}" 2>/dev/null | head -1)/observe.go"
-  done
-  members=$(printf '%s\n' $members | grep -v '^$' | sort -u)
-  # 空成员不是"这个族还没有成员",是**扫描坏了** —— detect 字面量一旦与代码漂开,
-  # 整族会静默熄灭且退出码 0,那正是本脚本最该避免的漏检。故置 fail 而不是 echo。
-  [ -n "$members" ] || { report "[$fam] 未扫到任何成员 —— detect 字面量 /$detect/ 可能已与代码漂开(整族静默熄灭)"; return; }
-
-  local f comp ev m name kind mb_names mb_ev rest
-  CLASSIFIED="$CLASSIFIED $(printf '%s\n' $members | sed 's|^starter/experimental/||; s|^starter/||; s|/.*$||' | tr '\n' ' ')"
-  PREP=""
-  for f in $members; do
-    comp=$(printf '%s' "$f" | sed 's|starter/experimental/||; s|starter/||; s|/observe.go$||; s|/observe/plugin.go$||; s|/.*$||')
-
-    # 检查以「组件」为单位,不以 grep 命中的那个文件为单位:echo 的指标在 metrics.go、
-    # span 在 tracing.go、日志在 middleware.go,只查一个文件必然误报。常量也可能定义在
-    # 与使用点不同的文件里,故先拼接组件全部非测试源码,再内联常量。
-    DIR=$(dirname "$f")
-    SRC="$TMPDIR_PREP/src_$(printf '%s' "$comp" | tr '/' '_').go"
-    component_src "$DIR" "$SRC"
-    PREP="$TMPDIR_PREP/prep_$(printf '%s' "$comp" | tr '/' '_').go"
-    inline_consts "$SRC" > "$PREP" 2>/dev/null || PREP="$SRC"
-    # 空白归一化的副本:指标名常写在构造调用的下一行,不归一化就匹配不到。
-    NORM="$TMPDIR_PREP/norm_$(printf '%s' "$comp" | tr '/' '_').go"
-    tr -s ' \t\n' ' ' < "$PREP" > "$NORM"
-    # 去注释副本:登记表的证据与访问 tag 只认它。
-    CODE="$TMPDIR_PREP/code_$(printf '%s' "$comp" | tr '/' '_').go"
-    code_only "$SRC" > "$CODE" 2>/dev/null || cp "$SRC" "$CODE"
-
-    # metric:自建,或已登记为「metric 由后端库发出」(登记需能 grep 到接入点)
-    mb_names=''; mb_ev=''
-    for e in $METRIC_FROM_BACKEND; do
-      [ "${e%%:*}" = "$comp" ] || continue
-      rest="${e#*:}"; mb_names="${rest%%:*}"; mb_ev="${rest#*:}"
-    done
-    if [ -n "$mb_names" ]; then
-      grep -qE "$mb_ev" "$CODE" 2>/dev/null \
-        || report "[$fam] $comp: 登记为「metric 由后端提供」,但代码里找不到接入点 /$mb_ev/"
-    else
-      # 完整性 + 同型:每个 metric 都得在,且仪器类型对得上
-      for m in $metrics; do
-        name="${m%%:*}"; kind="${m##*:}"
-        grep -q "$kind( *\"$name\"" "$NORM" || report "[$fam] $comp: 缺 $name(或类型不是 $kind)"
-      done
-    fi
-    # 用 -E:谓词写成 ERE 形式(如 RegisterAppTag\() —— 在 BRE 里 \( 是分组符,会报 "parentheses not balanced" 并让匹配全数失败。
-    grep -qE "$tag_re" "$CODE" || report "[$fam] $comp: 无访问日志 tag /$tag_re/"
-
-    # span:自建,或已登记为「后端插桩提供」(登记需能 grep 到接入点)
-    ev=''
-    for e in $span_backend; do
-      [ "${e%%:*}" = "$comp" ] && ev="${e#*:}"
-    done
-
-    # 共同性:共有的名字必须一致
-    #
-    # label 清单**能精确就精确**:键内联写在 metric.WithAttributes(...) 里的可以精确取出。
-    #
-    # 但**不能拿"字面量出现在 metric 里"去反推"它只上 metric"** —— 本仓大量组件用同一批键
-    # 同时喂两个信号(cassandra: inflight 的字面量给 metric,另一份同样的字面量攒成切片给
-    # span),减法会把这些键误判成"span 上缺"。同理,键先攒进 []attribute.KeyValue 再
-    # WithAttributes(attrs...) 的组件,括号内取键必然取空(gin 的 durAttrs 就是)。
-    #
-    # 所以精确路径的准入条件是:**该组件没有任何"变量展开式"的 WithAttributes 调用**
-    # (形如 WithAttributes(attrs...))。只要有一处,提取就可能不完整,整组件回退到
-    # 组件级并集判定。回退是**静默降级**(仍保证键名一致与键存在,只是不辨信号),不产生误报。
-    #
-    # span_attrs 只能对**并集**判定,且对"span 由后端插桩提供"的成员豁免 —— 那些成员的
-    # span 属性由库设置,仓库源码里本就没有。shell 无法把 span 属性与 metric label 真正切开,
-    # 这两条是该能力下的上界,不要试图收得更紧。
-    #
-    # metric + span **双登记**的成员(kitex/kratos)整块跳过:两个信号都由库发,
-    # 本族的名词清单在本仓源码里无从查起 —— 查了只会误报。
-    #
-    # **豁免范围到此为止,且必须照实写**:这类成员只剩下「访问 tag」与「两处接入点证据」
-    # 两项能查。它们因此天然缺本族的 metric 维度(如 RPC 族对 kitex/kratos 就缺 status ——
-    # 库的时长指标本就没有这一维),那是条款里**已登记的缺口**,不是检查器没写。
-    # 新增一条双登记 = 多接受一个这样大小的缺口,登记时必须把缺口内容写进注释。
-    if [ -z "$mb_names" ]; then
-      if ! grep -qE 'WithAttributes\( *[A-Za-z_][A-Za-z0-9_]* *(\.\.\.|[,)])' "$PREP"; then
-        has_all "$PREP" "$(metric_labels "$PREP" | sort -u)" "$labels" "metric label" "[$fam] $comp"
-      else
-        has_all "$PREP" "$(attr_keys "$PREP")" "$labels" "属性键(信号不可辨)" "[$fam] $comp"
-      fi
-    fi
-    if [ -z "$ev" ]; then
-      has_all "$PREP" "$(attr_keys "$PREP")" "$span_attrs" "span 属性" "[$fam] $comp"
-    fi
-    # 访问日志**始终查**,库委托型成员也不例外:那是它们唯一自产的东西,
-    # 若连这条也免掉,登记就只剩两处证据 grep 可查了。
-    has_all "$PREP" "$(log_keys "$PREP")" "$log_want" "访问日志字段" "[$fam] $comp"
-
-    if [ -n "$ev" ]; then
-      grep -qE "$ev" "$CODE" 2>/dev/null \
-        || report "[$fam] $comp: 登记为「span 由后端插桩提供」,但代码里找不到接入点 /$ev/"
-    else
-      grep -q 'otel\.Tracer(\|tracer\.' "$SRC" || report "[$fam] $comp: 无 span(未起 tracer)"
-    fi
-  done
-  echo "[$fam] 成员 $(printf '%s\n' $members | wc -l | tr -d ' ') 个"
-}
-
-# ── 登记表 ──────────────────────────────────────────────────────────────
-#
-# 「metric 由后端库发出」—— 形如 组件:库实际发出的 metric 名(逗号分隔):接入点证据正则。
-#
-#   * 中间那个名字字段是**给人复核的**,不是机器强制的:库里的名字本仓 grep 不到,
-#     脚本无权声称验过它。**不要把这条包装成"已校验"** —— 它的作用是让复核者知道
-#     该去库里对什么名字,库版本因此必须钉在这里。
-#   * 证据字段才是机器强制的:grep 不到即报错(防登记变免检牌)。
-#   * 登记 = 本族放弃这个信号上的 metric 名/类型/单位要求。若 span 也一并由库提供,
-#     该成员整块跳过属性清单。**豁免范围到此为止**,访问 tag 与证据照查。
-#
-# 库版本钉在这里(升级即须复核):
-#   kitex-contrib/obs-opentelemetry v0.3.0 → tracing/metrics.go: ServerDuration = "rpc.server.duration"
-#   go-kratos/kratos/v2 v2.9.2            → middleware/metrics: server_requests_code_total / server_requests_seconds
-#
-# 注:原来的 otelhttp 条(client 侧 http.client.request.duration)已撤 —— client 侧不再
-# 自建指标,http-client 的 metric 与 span 现在是 resilience 发射点/otelhttp 的事,
-# HTTP server 族的成员里没有 http-client,这条登记已无用武之地。
-# kitex / kratos 自 2026-12-08 起是纯 server 库,不再自带观测套件,本表已空。
-METRIC_FROM_BACKEND=""
-
-# ── 族规(改这里等于改规约)────────────────────────────────────────────
-
 # CLASSIFIED 累积所有已归节的组件名,末尾的反向守卫靠它兜"有插桩却没归类"。
 # (实验目录下的组件在归节时已剥掉 experimental/ 前缀 —— 守卫比对的也是剥过前缀的名字。)
 CLASSIFIED=''
-
-# HTTP 族已无自建插桩的成员(2026-12-08):gin / echo / hertz 改成纯 server 库,不再发
-#   `http.server.request.*`;gateway 不算本族(代理,自有 gateway_* 命名)。应用的 HTTP
-#   入站观测归应用自己的中间件,本脚本不再对这一族做共同内容检查。
-
-# RPC 族(server 类,本轮未迁移 —— 仍自建)
-#
-#   两档模型的样板:族内强制同名的只有**语义与取值都完全相同**的键 ——
-#   rpc.system / rpc.method / status,加上三个取能力不取实现的 metric 名。
-#   各家 transport 专属的状态码(grpc 的 rpc.grpc.status_code)取值词表彼此不同,
-#   强行同名会把两个含义挤进一个键,故**不要求、不检查**。
-#
-#   访问日志五家都有,形态与其他族一致(RegisterAppTag(x,"access") + 每调用一行)。
-#   注意 RegisterRPCTag 是**另一件事**:kitex/kratos/trpc 用它把框架自己的日志桥进
-#   go-spring log,那是 edge-bridge,不是 per-call 访问日志,两者并存不冲突。
-#
-#   metric/span 由后端插桩提供(双登记)—— 缺口内容登记如下:
-#     - starter-kitex: kitex-contrib/obs-opentelemetry 的 tracing 套件。其 tracer 设的
-#       正是 semconv 的 rpc.system / rpc.method / rpc.service,与族内同源;其 metric 是
-#       rpc.server.duration,**单位是毫秒**,与族内自建的 unit=s 不同(库事实,已登记)。
-#       其 label 只有 rpc.* 与 peer.*,**没有 status 维度** —— 本族的时长指标对 kitex
-#       告不出错,这是已登记的缺口。
-#     - starter-kratos: kratos/v2 的 tracing 与 metrics middleware。metric 名是
-#       server_requests_code_total / server_requests_seconds,label 是 kind/operation/code/reason,
-#       其中 seconds 只有 kind/operation —— duration 同样分不出成败(已登记缺口)。
-#       另:其 ws 子包零插桩,尚未裁决(见 USAGE)。
-# RPC 族已无自建插桩的成员(2026-12-08):grpc / thrift / trpc / kitex / kratos / dubbo /
-#   go-zero / goframe 的 server 全部改成纯库,不再发 `rpc.server.*`;入站观测归应用用框架原生
-#   中间件自己加,本脚本不再对这一族做共同内容检查。METRIC_FROM_BACKEND 同理留空。
 
 # ── 声明族:client 侧只声明,发射在 resilience 的上报链上 ─────────────────
 #
@@ -1153,7 +928,7 @@ if [ "$fail" -eq 0 ]; then
   echo "observability OK"
 else
   echo ""
-  echo "共同内容清单见本脚本各族规;规则见 starter/DESIGN.md §3。"
+  echo "观测规则见 starter/DESIGN.md §3。"
   echo "注:脚本只查\"共同内容齐不齐\",不查\"有没有多余的键\" —— 组件特有字段是允许的。"
   exit 1
 fi

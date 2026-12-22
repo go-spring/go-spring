@@ -7,7 +7,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_require_docker
 compose up -d
-smoke_wait_tcp 127.0.0.1 3306
+# MySQL accepts TCP during its init phase (temporary server, root password not
+# yet applied), so wait for the health check rather than the port.
+smoke_wait_healthy starter-gorm-mysql-load
 smoke_run_go_example 60
 echo "== OK =="
 exit 0

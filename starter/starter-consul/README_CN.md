@@ -97,6 +97,6 @@ if c.Ping {
 
 各能力 starter 自带 example（真实 Consul 的冒烟）：
 
-- [starter-config-consul/examples/basic/wiring_test.go](../starter-config-consul/examples/basic/wiring_test.go)
+- [starter-config-consul/examples/basic/](../starter-config-consul/examples/basic/)
 - [starter-discovery-consul/examples/basic/conf/app.properties](../starter-discovery-consul/examples/basic/conf/app.properties)
 - [starter-lock-consul/examples/basic/conf/app.properties](../starter-lock-consul/examples/basic/conf/app.properties)

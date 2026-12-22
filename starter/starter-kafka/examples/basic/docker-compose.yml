@@ -15,7 +15,7 @@ services:
       - KAFKA_CFG_AUTO_CREATE_TOPICS_ENABLE=true
 
   jaeger:
-    image: jaegertracing/all-in-one:1.60
+    image: jaegertracing/all-in-one:1.76.0
     container_name: kafka-jaeger
     profiles: ["otel"]
     environment:

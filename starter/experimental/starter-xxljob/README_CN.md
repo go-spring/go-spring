@@ -68,6 +68,8 @@ handler 注册表。前缀即实现名，因此每个条目都是一个实例并
   `/api/callback` 回传。广播／分片（`broadcastIndex`／`broadcastTotal`）只解析不
   执行，GLUE（shell／python）执行不在范围内——这类任务需要外部 handler。
 * **注册与服务器同生命周期。** 注册／心跳／注销循环跑在执行器 `Run` 生命周期里，
-  关机时注销。
+  关机时注销。发往 admin 的 POST 失败（传输错误或非 2xx）会记录日志。
+* **健康探针检查回调 listener。** 指示器请求执行器自身的 `/beat` 端点；`Run` 绑定
+  listener 前与停止后均为 DOWN。
 * **任务是带可取消 context 的 goroutine。** `/kill` 取消运行中的 handler，handler
   panic 会转成 `500` 回调，而不是让执行器崩溃。

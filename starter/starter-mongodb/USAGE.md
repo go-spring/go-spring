@@ -1,7 +1,7 @@
 # starter-mongodb Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
-against the starter source (`starter.go`, `config.go`, `client.go`, `run.go`, `driver.go`) and the runnable examples ([examples/load/wiring_test.go/](examples/load/wiring_test.go/),
+against the starter source (`starter.go`, `config.go`, `client.go`, `run.go`, `driver.go`) and the runnable examples ([examples/load/](examples/load/),
 [example-otel/](example-otel/), [example-cloudnative/](example-cloudnative/),
 [examples/load/source.go/](examples/load/source.go/) — file:line spot-checks in brackets below). **MongoDB semantics
 and the mongo-driver v2 API are [the driver's own
@@ -60,7 +60,7 @@ func main() { gs.Run() }
 ```
 
 **discovery.go** — a company adapter registers its naming service once; here a static backend
-keeps the demo self-contained (copied from [examples/load/wiring_test.go/discovery.go](examples/load/wiring_test.go/discovery.go)):
+keeps the demo self-contained (copied from [examples/load/discovery.go](examples/load/discovery.go)):
 
 ```go
 package main

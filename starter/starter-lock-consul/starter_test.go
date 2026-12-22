@@ -30,7 +30,7 @@ import (
 // validated), a foreign backend's incomplete block is skipped, and the
 // instance keeps its plain name.
 func TestBindByBackendClaimsConsulInstance(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.NewProperties(map[string]string{
+	p := flatten.NewProperties(map[string]string{
 		"spring.lock.jobs.backend": "consul",
 		"spring.lock.jobs.address": "127.0.0.1:8500",
 		"spring.lock.jobs.ttl":     "45s",
@@ -38,7 +38,7 @@ func TestBindByBackendClaimsConsulInstance(t *testing.T) {
 		// entirely rather than fail on the missing address.
 		"spring.lock.other.backend": "etcd",
 		"spring.lock.other.ttl":     "10s",
-	}))
+	})
 
 	claims, err := conf.BindByBackend[Config](p, "${spring.lock}", "consul")
 	assert.That(t, err).Nil()
@@ -52,9 +52,9 @@ func TestBindByBackendClaimsConsulInstance(t *testing.T) {
 // TestBindByBackendRequiresAddress pins the fail-fast half: a consul instance
 // without an address fails the bind.
 func TestBindByBackendRequiresAddress(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.NewProperties(map[string]string{
+	p := flatten.NewProperties(map[string]string{
 		"spring.lock.jobs.backend": "consul",
-	}))
+	})
 	_, err := conf.BindByBackend[Config](p, "${spring.lock}", "consul")
 	assert.Error(t, err).Matches("address")
 }

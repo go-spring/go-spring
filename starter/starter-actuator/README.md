@@ -23,7 +23,7 @@ go get go-spring.org/starter-actuator
 
 ### 1. Import the package
 
-See [main.go](examples/basic/wiring_test.go/main.go).
+See [main.go](examples/basic/main.go).
 
 ```go
 import _ "go-spring.org/starter-actuator"
@@ -31,7 +31,7 @@ import _ "go-spring.org/starter-actuator"
 
 ### 2. Turn it on
 
-Add one key to your [config file](examples/basic/wiring_test.go/conf/app.properties):
+Add one key to your [config file](examples/basic/conf/app.properties):
 
 ```properties
 spring.actuator.addr=:9370
@@ -111,9 +111,13 @@ threshold and only readiness consults the indicators.
 | `/refresh` | Every dynamically refreshed item's effective version — each config source and each governance root — with its source, version, state, last change time, and the outcome of the last refresh round it fired; plus the latest round derived across items. Filter by `?item=<name>`. Empty when no item reports. |
 | `/metrics` | Not served by this starter. If you import `starter-otel` with the Prometheus exporter, its scrape handler is mounted here — same port, one thing to monitor. |
 
+Governance roots report through `source.Reporter`; the actuator adapts them
+once into the `/refresh` contract, so both endpoints read the same live root
+state and a root starter registers no second projection bean.
+
 Health indicators are just beans: export anything as `health.Indicator` (a redis
 client, a db pool) and it is automatically folded into `/readyz`. No wiring, no
-import of this starter from your component. See the [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go).
+import of this starter from your component. See the [examples/basic/](examples/basic/main.go).
 
 ### Metrics mounting
 

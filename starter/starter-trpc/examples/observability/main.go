@@ -31,8 +31,8 @@ import (
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterTRPC "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/examples/observability/idl"
 	_ "trpc.group/trpc-go/trpc-filter/debuglog"
@@ -51,7 +51,7 @@ func init() {
 type apiServer struct{}
 
 func (apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
-	s, err := StarterTRPC.NewInstance(config)
+	s, err := StarterTRPC.NewInstance()
 	if err != nil {
 		return nil, err
 	}

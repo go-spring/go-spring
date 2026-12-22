@@ -15,7 +15,7 @@ Must run inside a K8s cluster.
 
 Terminal 1, start the service and keep it running:
 ```bash
-cd starter-discovery-k8s/examples/basic/go.mod
+cd starter/starter-discovery-k8s/examples/basic
 go run . -manual
 ```
 

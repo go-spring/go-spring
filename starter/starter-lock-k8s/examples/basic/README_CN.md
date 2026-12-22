@@ -15,7 +15,7 @@
 
 终端 1，启动服务并保持运行：
 ```bash
-cd starter-lock-k8s/examples/basic/conf/app.properties
+cd starter/starter-lock-k8s/examples/basic
 go run . -manual
 ```
 

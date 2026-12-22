@@ -233,7 +233,7 @@ Contracts to honor:
 
 ## Example
 
-A runnable, self-asserting demo lives in [`examples/basic/wiring_test.go/`](examples/basic/wiring_test.go/):
+A runnable, self-asserting demo lives in [`examples/basic/`](examples/basic/):
 
 ```
 cd cloud/lock/examples/basic && go run .

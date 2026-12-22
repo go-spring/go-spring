@@ -97,9 +97,7 @@ func TestHookRoutesByMetadataTarget(t *testing.T) {
 	}}
 
 	prev := httpclt.DoRequest
-	if _, err := newDoRequestHook(dt); err != nil {
-		t.Fatal(err)
-	}
+	dt.install()
 	defer func() { httpclt.DoRequest = prev }()
 
 	// Read inside the callback: DoRequest owns the body and closes it on return.
@@ -123,9 +121,7 @@ func TestHookRejectsUnknownTarget(t *testing.T) {
 	dt := &dispatchTransport{routes: map[string]http.RoundTripper{}}
 
 	prev := httpclt.DoRequest
-	if _, err := newDoRequestHook(dt); err != nil {
-		t.Fatal(err)
-	}
+	dt.install()
 	defer func() { httpclt.DoRequest = prev }()
 
 	req := mustRequest(t, "http://10.0.0.9:9999/ping")
@@ -135,14 +131,6 @@ func TestHookRejectsUnknownTarget(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "unregistered") {
 		t.Fatalf("error should name the target, got: %v", err)
-	}
-}
-
-// TestHookWithoutRouteTable proves a route table that failed to assemble is
-// reported as a construct error rather than panicking inside the hook.
-func TestHookWithoutRouteTable(t *testing.T) {
-	if _, err := newDoRequestHook(nil); err == nil {
-		t.Fatal("expected an error when the route table is missing")
 	}
 }
 

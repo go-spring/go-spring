@@ -23,17 +23,17 @@ import (
 	StarterGin "go-spring.org/starter-gin"
 )
 
-// apiDriver is the application's Driver: the standard assembly the bundled
-// DefaultDriver builds, then the controller's routes on the engine.
-type apiDriver struct {
+// apiServer is the application's Server bean: the standard assembly
+// NewInstance builds, then the controller's routes on the engine.
+type apiServer struct {
 	c *Controller
 }
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterGin.Config, runtime *inbound.Runtime) (*StarterGin.Instance, error) {
-	s, err := StarterGin.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
+func (d *apiServer) Build(ctx context.Context, name string, config StarterGin.Config, runtime *inbound.Runtime) (*StarterGin.Instance, error) {
+	s, err := StarterGin.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}
-	d.c.Router()(s.Engine())
+	d.c.Router()(s.Engine)
 	return s, nil
 }

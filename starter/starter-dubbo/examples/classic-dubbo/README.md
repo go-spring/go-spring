@@ -54,7 +54,7 @@ is queryable in Prometheus/Jaeger/Loki.
 ```
 starter/starter-dubbo/examples/classic-dubbo/
 ├── idl/greet.go             # the "IDL": interface name + method-name constants
-├── idl/gen-code.sh          # no-op — classic Dubbo has no IDL codegen
+├── idl/gen.sh               # no-op — classic Dubbo has no IDL codegen
 ├── provider/handler.go      # GreetProvider + Server bean (service registration; registry/metrics/tracing come from conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
 ├── provider/conf/app.properties  # provider config (listen address + log file; registry/metrics/tracing are code options)
@@ -72,7 +72,7 @@ Nothing was generated. Classic Dubbo/Hessian2 has no protobuf/thrift IDL and
 no code generator in dubbo-go v3 — the service surface is a hand-written Go
 file (`idl/greet.go`) that pins the Java-style interface name and method
 names, plus a hand-written provider struct with the matching method
-signature. Running `./idl/gen-code.sh` prints a one-line "nothing to do" for symmetry
+signature. Running `./idl/gen.sh` prints a one-line "nothing to do" for symmetry
 with the Triple sibling.
 
 If your service uses non-primitive types, register them with
@@ -101,9 +101,6 @@ not collide — the metrics port and log file — so no runtime env-var override
 are needed. The snippet below is drawn from the provider's file.
 
 ```properties
-# Disable the built-in HTTP server; the provider exposes only Dubbo and the
-# consumer runs server-less.
-spring.http.server.enabled=false
 
 # The dubbo server only starts when its address is configured.
 spring.dubbo.server.api.addr=127.0.0.1:20001

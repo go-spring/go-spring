@@ -82,7 +82,7 @@ func (s *OrderService) Place(ctx context.Context, txID string) (tcc.Result, erro
 
 协调器按顺序 Try 所有参与者。全部成功则全部 Confirm;任一 `Try` 失败则对已 Try 的
 参与者逆序 Cancel。可运行的库存 + 余额示例(覆盖提交与回滚两条路径)见
-[examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go)。
+[examples/basic/main.go](examples/basic/main.go)。
 
 ### 4. 或声明为 `@GlobalTransactional`
 

@@ -43,13 +43,22 @@ import (
 	"go.opentelemetry.io/otel"
 )
 
+// mqttManager is the slice of *autopaho.ConnectionManager the consumer uses:
+// subscriptions, reconnect waiting and disconnect.
+type mqttManager interface {
+	AwaitConnection(ctx context.Context) error
+	Subscribe(ctx context.Context, s *paho.Subscribe) (*paho.Suback, error)
+	Unsubscribe(ctx context.Context, u *paho.Unsubscribe) (*paho.Unsuback, error)
+	Disconnect(ctx context.Context) error
+}
+
 // ConsumerConn is the inbound half's connection: the current autopaho manager,
 // the delivery route and the reconnect restore. autopaho fixes the connection's
 // callbacks at construction, so this type carries them and the consumer installs
 // its handlers into it at construction.
 type ConsumerConn struct {
 	mu sync.Mutex
-	cm *autopaho.ConnectionManager
+	cm mqttManager
 
 	// route hands one delivered publish to the consumer; return false for a
 	// topic this connection does not handle.
@@ -59,7 +68,7 @@ type ConsumerConn struct {
 	onReconnect func(ctx context.Context)
 }
 
-func (c *ConsumerConn) setConn(cm *autopaho.ConnectionManager) {
+func (c *ConsumerConn) setConn(cm mqttManager) {
 	c.mu.Lock()
 	c.cm = cm
 	c.mu.Unlock()
@@ -67,7 +76,7 @@ func (c *ConsumerConn) setConn(cm *autopaho.ConnectionManager) {
 
 // manager returns the current connection manager, or nil before the first
 // connection.
-func (c *ConsumerConn) manager() *autopaho.ConnectionManager {
+func (c *ConsumerConn) manager() mqttManager {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.cm
@@ -140,7 +149,7 @@ type Consumer struct {
 	mu         sync.Mutex
 	subs       map[string]string
 	subscribed []string
-	stopCh     chan struct{}
+	cancel     context.CancelFunc
 	once       sync.Once
 	stopErr    error
 }
@@ -163,7 +172,6 @@ func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Drive
 		topics:       append([]string(nil), c.Topics...),
 		group:        c.Group,
 		handler:      messaging.Recover(messaging.Wrap(handler, mw)),
-		stopCh:       make(chan struct{}),
 	}
 	// The connection routes every delivery back here and asks for the
 	// subscription restore on every reconnect: this is the only consumer on it.
@@ -172,41 +180,69 @@ func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Drive
 }
 
 // Run subscribes every topic after the application signals readiness, then
-// blocks until Stop. It implements [gs.Server].
+// blocks until ctx is cancelled or Stop is called. Both exits run the same
+// once-guarded cleanup. It implements [gs.Server].
 func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
+	loopCtx, cancel := context.WithCancel(ctx)
+	c.mu.Lock()
+	c.cancel = cancel
+	c.mu.Unlock()
+	defer c.close()
+
 	<-sig.TriggerAndWait()
+	if loopCtx.Err() != nil {
+		return nil
+	}
 
 	for _, topic := range c.topics {
+		if loopCtx.Err() != nil {
+			return nil
+		}
 		sharedTopic, err := sharedTopicOf(topic, c.group)
 		if err != nil {
 			return err
 		}
-		if err := c.addSubscription(ctx, topic, sharedTopic); err != nil {
+		if err := c.addSubscription(loopCtx, topic, sharedTopic); err != nil {
 			// With ping off, construction does not wait for the broker, so the
 			// first subscription may find the asynchronous connection still
 			// down. Wait for it instead of failing the server: a broker that is
 			// not up yet must not abort startup.
 			if errors.Is(err, autopaho.ConnectionDownError) {
-				err = c.subscribeWhenConnected(ctx, topic, sharedTopic)
+				err = c.subscribeWhenConnected(loopCtx, topic, sharedTopic)
 			}
 			if err != nil {
 				return errutil.Explain(err, "mqtt: subscribe %q", topic)
 			}
 		}
+		if loopCtx.Err() != nil {
+			_ = c.removeSubscription(topic)
+			return nil
+		}
 	}
 	log.Info(ctx, log.TagAppDef, "mqtt consumer started", log.String("group", c.group), log.Strings("topics", c.topics))
 
-	select {
-	case <-ctx.Done():
-		return nil
-	case <-c.stopCh:
-		return nil
-	}
+	<-loopCtx.Done()
+	return nil
 }
 
 // Ping reports whether the broker is reachable, through the underlying
 // connection. It is the capability the instance's health indicator probes.
-func (c *Consumer) Ping(ctx context.Context) error { return common.Ping(ctx, c.manager()) }
+func (c *Consumer) Ping(ctx context.Context) error {
+	m := c.manager()
+	if m == nil {
+		return common.ErrNotConnected
+	}
+	timeout := time.Second
+	if deadline, ok := ctx.Deadline(); ok {
+		timeout = time.Until(deadline)
+		if timeout <= 0 {
+			return ctx.Err()
+		}
+	}
+	waitCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return m.AwaitConnection(waitCtx)
+}
 
 // subscribeWhenConnected waits for the connection to come up and then
 // subscribes, bounded by ctx (the application's run context). It is the
@@ -344,12 +380,23 @@ func (c *Consumer) resubscribe(ctx context.Context) {
 	}
 }
 
-// Stop unsubscribes every topic and disconnects the connection. It implements
-// [gs.Server].
+// Stop unsubscribes every topic and disconnects the connection. It is
+// idempotent: when ctx cancellation already cleaned up, Stop only returns. It
+// implements [gs.Server].
 func (c *Consumer) Stop(context.Context) error {
+	c.close()
+	return c.stopErr
+}
+
+// close runs the one cleanup shared by Run's exit and Stop: cancel the wait,
+// unsubscribe every topic and disconnect the connection.
+func (c *Consumer) close() {
 	c.once.Do(func() {
-		close(c.stopCh)
 		c.mu.Lock()
+		cancel := c.cancel
+		if cancel != nil {
+			cancel()
+		}
 		topics := c.subscribed
 		c.mu.Unlock()
 		for _, topic := range topics {
@@ -359,7 +406,6 @@ func (c *Consumer) Stop(context.Context) error {
 		}
 		c.stopErr = c.ConsumerConn.Close()
 	})
-	return c.stopErr
 }
 
 // route is the connection's delivery hook: it accepts only the topics this

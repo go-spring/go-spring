@@ -32,8 +32,10 @@ newConsumer
      application handler with recover + optional middleware
 
 Run  — after the readiness signal, SUBSCRIBE every topic (QoS 1, with the
-       shared-subscription prefix when group is set), then block until Stop.
-Stop — unsubscribe every topic and disconnect.
+       shared-subscription prefix when group is set), then block until ctx is
+       cancelled or Stop is called. Both exits run the same once-guarded
+       cleanup: cancel the wait, unsubscribe every topic and disconnect; Stop
+       is therefore idempotent and returns the disconnect error.
 ```
 
 Startup connectivity is opt-in via `ping` (default false): when set, the

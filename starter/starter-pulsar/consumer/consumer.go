@@ -58,7 +58,6 @@ type Consumer struct {
 	cancel    context.CancelFunc
 	wg        sync.WaitGroup
 	stopOnce  sync.Once
-	stopErr   error
 }
 
 // newConsumer assembles one inbound instance: the client (via the optional
@@ -92,16 +91,23 @@ func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Drive
 }
 
 // Run subscribes every topic after the application signals readiness and runs
-// one receive loop per topic until Stop. It implements [gs.Server].
+// one receive loop per topic until ctx is cancelled or Stop is called. Both
+// exits run the same once-guarded cleanup. It implements [gs.Server].
 func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
-	<-sig.TriggerAndWait()
-
-	loopCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	loopCtx, cancel := context.WithCancel(ctx)
 	c.mu.Lock()
 	c.cancel = cancel
 	c.mu.Unlock()
+	defer c.close()
 
+	<-sig.TriggerAndWait()
+	if loopCtx.Err() != nil {
+		return nil
+	}
 	for _, topic := range c.topics {
+		if loopCtx.Err() != nil {
+			return nil
+		}
 		pc, err := c.cl.Subscribe(pulsar.ConsumerOptions{
 			Topic:            topic,
 			SubscriptionName: c.group,
@@ -112,15 +118,19 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 			return errutil.Explain(err, "pulsar: subscribe %q", topic)
 		}
 		c.mu.Lock()
+		if loopCtx.Err() != nil {
+			c.mu.Unlock()
+			pc.Close()
+			return nil
+		}
+		c.wg.Add(1)
 		c.consumers = append(c.consumers, pc)
 		c.mu.Unlock()
-		c.wg.Add(1)
 		go c.receiveLoop(loopCtx, topic, pc)
 	}
 	log.Info(ctx, log.TagAppDef, "pulsar consumer started", log.String("group", c.group), log.Strings("topics", c.topics))
 
 	<-loopCtx.Done()
-	c.wg.Wait()
 	return nil
 }
 
@@ -185,20 +195,31 @@ func (c *Consumer) Ping(ctx context.Context) error {
 }
 
 // Stop cancels the receive loops, waits for them, closes every consumer and the
-// client. It implements [gs.Server].
+// client. It is idempotent: when ctx cancellation already cleaned up, Stop only
+// returns. It implements [gs.Server].
 func (c *Consumer) Stop(context.Context) error {
+	c.close()
+	return nil
+}
+
+// close runs the one cleanup shared by Run's exit and Stop: cancel the loops,
+// wait for them, then close every consumer and the client.
+func (c *Consumer) close() {
 	c.stopOnce.Do(func() {
 		c.mu.Lock()
-		cancel, consumers := c.cancel, c.consumers
-		c.mu.Unlock()
+		cancel := c.cancel
 		if cancel != nil {
 			cancel()
 		}
+		c.mu.Unlock()
 		c.wg.Wait()
+		c.mu.Lock()
+		consumers := c.consumers
+		c.consumers = nil
+		c.mu.Unlock()
 		for _, pc := range consumers {
 			pc.Close()
 		}
 		c.cl.Close()
 	})
-	return c.stopErr
 }

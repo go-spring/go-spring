@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `driver.go`, `client.go`,
-`s3_test.go`) and the runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)
+`s3_test.go`) and the runnable [examples/basic/](examples/basic/)
 (smoke-verified against MinIO via docker-compose). **Object-storage operation semantics
 (bucket/object APIs, retention, versioning) are [minio-go's documentation](https://github.com/minio/minio-go)**
 — everything below is go-spring's increment: configuration, wiring, opt-in fail-fast startup,
@@ -22,7 +22,7 @@ COS, ...) — see README compatibility notes.
 ## 1. Complete worked project
 
 A service storing objects in MinIO with health probes, per-request instrumentation and
-governance-guarded access. File tree (mirrors the smoke-verified [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)):
+governance-guarded access. File tree (mirrors the smoke-verified [examples/basic/](examples/basic/)):
 
 ```
 demo/
@@ -95,7 +95,7 @@ func (s *Service) Put(ctx context.Context, bucket, key string, b []byte) error {
 }
 ```
 
-**conf/app.properties** — the complete, commented surface (examples/basic/wiring_test.go config extended):
+**conf/app.properties** — the complete, commented surface (examples/basic/ config extended):
 
 ```properties
 # --- s3 client "a" (one instance per spring.s3.<name> entry) ----------------
@@ -126,13 +126,13 @@ spring.actuator.addr=:9370
 # (the file source is wired in source.go; no property key)
 ```
 
-Local dependency: `cd examples/basic/wiring_test.go && docker compose up -d` (MinIO :9000/:9001, plus an
+Local dependency: `cd examples/basic/ && docker compose up -d` (MinIO :9000/:9001, plus an
 `initbucket` job that creates `go-spring-example`).
 
-**Verify** (isomorphic to examples/basic/wiring_test.go/check.sh's assertions):
+**Verify** (isomorphic to examples/basic/check.sh's assertions):
 
 ```bash
-go run .                                                  # examples/basic/wiring_test.go prints "Object round trip OK:"
+go run .                                                  # examples/basic/ prints "Object round trip OK:"
 curl -i :9370/readyz ; curl -s :9370/readyz | grep -o 's3:a[^,}]*'   # indicator health
 curl -s :9370/metrics | grep -E 's3.*client|duration' | head        # per-request metrics (with otel)
 mc ls local/go-spring-example                              # via the compose network, if mc present
@@ -266,14 +266,14 @@ Prefix `spring.s3.<name>.*` for the ctor-bound `Config` keys (config.go).
 
 ## 4. Verification & fault drills
 
-### 4.1 Object round-trip drill (same path as examples/basic/wiring_test.go/check.sh)
+### 4.1 Object round-trip drill (same path as examples/basic/check.sh)
 
 ```bash
-cd examples/basic/wiring_test.go && docker compose up -d && go run .   # asserts put→read→stat→remove, prints marker
+cd examples/basic/ && docker compose up -d && go run .   # asserts put→read→stat→remove, prints marker
 curl -s :9370/readyz | grep -o '"s3:a[^"]*":[^,}]*'   # indicator UP (with actuator)
 ```
 
-The examples/basic/wiring_test.go self-asserts `bytes.Equal(got, content)` after GetObject — any transport-level
+The examples/basic/ self-asserts `bytes.Equal(got, content)` after GetObject — any transport-level
 corruption fails the run.
 
 ### 4.2 Fail-fast drill (`ping=true`)
@@ -344,7 +344,7 @@ Design suspects (for the audit ledger; first two carried over from the previous 
 - `bucket-lookup` accepts both "virtual-host" and "dns" aliases for one mode — mild config
   surface redundancy.
 - NEW: service label is `s3:<endpoint>` only — two instances on one endpoint (like the
-  examples/basic/wiring_test.go's `a`/`b`) share one resilience scope; no per-instance disambiguation.
+  examples/basic/'s `a`/`b`) share one resilience scope; no per-instance disambiguation.
 - The health probe and the fail-fast probe are the same ListBuckets call, now defined once in
   `Client.Probe`; the health indicator and the `newClient` startup probe both delegate to it,
   and the probe's exemption lives in one place, `DynamicTransport.RoundTrip`.

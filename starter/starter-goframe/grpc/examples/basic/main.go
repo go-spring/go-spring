@@ -27,8 +27,8 @@ import (
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterGoFrameGRPC "go-spring.org/starter-goframe/grpc"
 	"go-spring.org/starter-goframe/grpc/examples/basic/idl/echo"
 	"google.golang.org/grpc"

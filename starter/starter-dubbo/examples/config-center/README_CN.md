@@ -45,7 +45,6 @@ provider 之所以注册在 `center-group` 下，只因为配置中心提供了�
 `conf/app.properties`：
 
 ```properties
-spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.api.addr=127.0.0.1:20005

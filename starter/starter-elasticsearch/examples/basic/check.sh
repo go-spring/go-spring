@@ -10,13 +10,7 @@ smoke_require_docker --profile otel
 compose up -d elasticsearch
 
 # Wait for Elasticsearch to answer on its HTTP port (up to 120s; ES is slow to boot).
-echo "== waiting for elasticsearch to be ready =="
-for _ in $(seq 1 120); do
-    if curl -fsS http://127.0.0.1:9200 >/dev/null 2>&1; then
-        break
-    fi
-    sleep 1
-done
+smoke_wait_http http://127.0.0.1:9200 120
 
 smoke_run_go_example 60
 compose up -d jaeger

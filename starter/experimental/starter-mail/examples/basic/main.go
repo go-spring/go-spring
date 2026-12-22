@@ -19,12 +19,11 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"time"
 
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterMail "go-spring.org/starter-mail"
 )
 
@@ -74,7 +73,6 @@ func runTest(s *Service) {
 		smoke.Fail("expected at least one delivered message, got %d", total)
 	}
 
-	fmt.Println("Response from server: mail sent and delivered OK")
 	verifyObservability()
 }
 
@@ -98,7 +96,3 @@ func mailhogMessageCount() (int, error) {
 	}
 	return body.Total, nil
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

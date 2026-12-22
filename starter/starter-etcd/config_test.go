@@ -36,7 +36,7 @@ func TestSettingsBindFlatWhenEmbedded(t *testing.T) {
 		TTL time.Duration `value:"${ttl:=15s}"`
 	}
 
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"endpoints":    "127.0.0.1:2379, 10.0.0.2:2379",
 		"username":     "u",
 		"password":     "p",
@@ -44,7 +44,7 @@ func TestSettingsBindFlatWhenEmbedded(t *testing.T) {
 		"tls.enabled":  "true",
 		"tls.ca-file":  "/ca.pem",
 		"ttl":          "30s",
-	}))
+	})
 	var c capabilityConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
 
@@ -64,9 +64,9 @@ func TestSettingsDefaults(t *testing.T) {
 	type capabilityConfig struct {
 		Settings
 	}
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"endpoints": "10.0.0.1:2379",
-	}))
+	})
 	var c capabilityConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
 
@@ -87,7 +87,7 @@ func TestSettingsBindEndpointsList(t *testing.T) {
 	}
 	bind := func(value string) (capabilityConfig, error) {
 		var c capabilityConfig
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{"endpoints": value}))
+		p := flatten.MapProperties(map[string]any{"endpoints": value})
 		return c, conf.Bind(p, &c)
 	}
 
@@ -99,12 +99,12 @@ func TestSettingsBindEndpointsList(t *testing.T) {
 	assert.That(t, err).Nil()
 	assert.Slice(t, c.Endpoints).Equal([]string{"10.0.0.1:2379"})
 
-	// Required without a default: a missing key fails on "does not exist", an
+	// Required without a default: a missing key fails on "is not set", an
 	// empty value fails the len expression — both at binding time.
 	_, err = bind("")
 	assert.Error(t, err).Matches("validation failed")
 
 	var missing capabilityConfig
-	err = conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{})), &missing)
-	assert.Error(t, err).Matches("does not exist")
+	err = conf.Bind(flatten.MapProperties(map[string]any{}), &missing)
+	assert.Error(t, err).Matches("is not set")
 }

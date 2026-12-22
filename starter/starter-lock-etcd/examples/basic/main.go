@@ -18,15 +18,15 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"go-spring.org/cloud/lock"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
-	_ "go-spring.org/starter-lock-etcd"
+	"go-spring.org/spring/gs"
+
 	// Blank-import the etcd backend. Switching to Redis/Consul is a one-line
 	// change here plus a properties swap under spring.lock.
+	_ "go-spring.org/starter-lock-etcd"
 )
 
 // Service consumes the framework-agnostic lock.Locker interface. The concrete
@@ -101,10 +101,5 @@ func runTest(s *Service) {
 	}
 	_ = next.Unlock(ctx)
 
-	fmt.Println("Response from server: all etcd lock features OK")
 	verifyObservability()
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

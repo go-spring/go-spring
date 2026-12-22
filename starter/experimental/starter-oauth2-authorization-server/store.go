@@ -295,7 +295,7 @@ type TokenContext struct {
 }
 
 // TokenCustomizer is an optional bean seam that modifies an access token's
-// claims right before it is signed (for examples/basic/wiring_test.go, adding "aud" or a tenant
+// claims right before it is signed (for example, adding "aud" or a tenant
 // claim). Returning an error aborts token issuance with 500 server_error.
 type TokenCustomizer interface {
 	Customize(ctx context.Context, tc *TokenContext, claims jwt.MapClaims) error

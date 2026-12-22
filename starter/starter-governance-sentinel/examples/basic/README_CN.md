@@ -13,7 +13,7 @@
 ## 运行
 
 ```bash
-cd starter-governance-sentinel/examples/basic/wiring_test.go
+cd starter/starter-governance-sentinel/examples/basic
 go run .
 ```
 

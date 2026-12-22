@@ -97,7 +97,7 @@ func TestPropertiesStorage(t *testing.T) {
 			"server.host": "localhost",
 			"server.port": "8080",
 		})
-		s := NewPropertiesStorage(p)
+		s := p
 
 		assert.That(t, s.Exists("server.host")).True()
 		assert.That(t, s.Exists("server.port")).True()
@@ -108,7 +108,7 @@ func TestPropertiesStorage(t *testing.T) {
 			"server.host": "localhost",
 			"server.port": "8080",
 		})
-		s := NewPropertiesStorage(p)
+		s := p
 
 		assert.That(t, s.Exists("server")).True()
 	})
@@ -117,7 +117,7 @@ func TestPropertiesStorage(t *testing.T) {
 		p := NewProperties(map[string]string{
 			"server.host": "localhost",
 		})
-		s := NewPropertiesStorage(p)
+		s := p
 
 		assert.That(t, s.Exists("database")).False()
 		assert.That(t, s.Exists("serverx")).False()
@@ -127,7 +127,7 @@ func TestPropertiesStorage(t *testing.T) {
 		p := NewProperties(map[string]string{
 			"serverhost": "localhost",
 		})
-		s := NewPropertiesStorage(p)
+		s := p
 
 		// "server" is a prefix of "serverhost" but not followed by '.' or '['
 		assert.That(t, s.Exists("server")).False()
@@ -137,7 +137,7 @@ func TestPropertiesStorage(t *testing.T) {
 		p := NewProperties(map[string]string{
 			"server.host": "localhost",
 		})
-		s := NewPropertiesStorage(p)
+		s := p
 
 		val, ok := s.Value("server.host")
 		assert.That(t, ok).True()
@@ -146,7 +146,7 @@ func TestPropertiesStorage(t *testing.T) {
 
 	t.Run("Value with non-existing key", func(t *testing.T) {
 		p := NewProperties(map[string]string{})
-		s := NewPropertiesStorage(p)
+		s := p
 
 		val, ok := s.Value("nonexistent")
 		assert.That(t, ok).False()
@@ -159,7 +159,7 @@ func TestPropertiesStorage(t *testing.T) {
 			"server.port": "8080",
 			"server.name": "myserver",
 		})
-		s := NewPropertiesStorage(p)
+		s := p
 
 		result := make(map[string]struct{})
 		found := s.MapKeys("server", result)
@@ -174,7 +174,7 @@ func TestPropertiesStorage(t *testing.T) {
 			"server.http.port": "8080",
 			"server.grpc.port": "9090",
 		})
-		s := NewPropertiesStorage(p)
+		s := p
 
 		result := make(map[string]struct{})
 		found := s.MapKeys("server", result)
@@ -188,7 +188,7 @@ func TestPropertiesStorage(t *testing.T) {
 			"server.users[0].name": "Alice",
 			"server.users[1].name": "Bob",
 		})
-		s := NewPropertiesStorage(p)
+		s := p
 
 		result := make(map[string]struct{})
 		found := s.MapKeys("server", result)
@@ -204,7 +204,7 @@ func TestPropertiesStorage(t *testing.T) {
 			"users[0].name": "Alice",
 			"debug":         "true",
 		})
-		s := NewPropertiesStorage(p)
+		s := p
 
 		result := make(map[string]struct{})
 		found := s.MapKeys("", result)
@@ -218,7 +218,7 @@ func TestPropertiesStorage(t *testing.T) {
 		p := NewProperties(map[string]string{
 			"server.host": "localhost",
 		})
-		s := NewPropertiesStorage(p)
+		s := p
 
 		result := make(map[string]struct{})
 		found := s.MapKeys("database", result)
@@ -231,7 +231,7 @@ func TestPropertiesStorage(t *testing.T) {
 		p := NewProperties(map[string]string{
 			"server.host": "localhost",
 		})
-		s := NewPropertiesStorage(p)
+		s := p
 
 		result := make(map[string]struct{})
 		s.MapKeys("server", result)
@@ -247,7 +247,7 @@ func TestPropertiesStorage(t *testing.T) {
 			"users[1].name": "Bob",
 			"users[1].age":  "25",
 		})
-		s := NewPropertiesStorage(p)
+		s := p
 
 		result := make(map[string]string)
 		found := s.SliceEntries("users", result)
@@ -262,7 +262,7 @@ func TestPropertiesStorage(t *testing.T) {
 		p := NewProperties(map[string]string{
 			"users[0].name": "Alice",
 		})
-		s := NewPropertiesStorage(p)
+		s := p
 
 		result := make(map[string]string)
 		found := s.SliceEntries("items", result)
@@ -276,7 +276,7 @@ func TestPropertiesStorage(t *testing.T) {
 			"users[0].name":      "Alice",
 			"superusers[0].name": "Admin",
 		})
-		s := NewPropertiesStorage(p)
+		s := p
 
 		result := make(map[string]string)
 		found := s.SliceEntries("users", result)
@@ -293,7 +293,7 @@ func TestPrefixedStorage(t *testing.T) {
 			"prod.server.host": "localhost",
 			"prod.server.port": "8080",
 		})
-		s := NewPrefixedStorage(NewPropertiesStorage(base), "prod.")
+		s := NewPrefixedStorage(base, "prod.")
 
 		// Should find keys with prefix added
 		assert.That(t, s.Exists("server.host")).True()
@@ -308,7 +308,7 @@ func TestPrefixedStorage(t *testing.T) {
 		base := NewProperties(map[string]string{
 			"prod.server.host": "localhost",
 		})
-		s := NewPrefixedStorage(NewPropertiesStorage(base), "prod.")
+		s := NewPrefixedStorage(base, "prod.")
 
 		val, ok := s.Value("server.host")
 		assert.That(t, ok).True()
@@ -324,7 +324,7 @@ func TestPrefixedStorage(t *testing.T) {
 			"prod.server.host": "localhost",
 			"prod.server.port": "8080",
 		})
-		s := NewPrefixedStorage(NewPropertiesStorage(base), "prod.")
+		s := NewPrefixedStorage(base, "prod.")
 
 		result := make(map[string]struct{})
 		found := s.MapKeys("server", result)
@@ -338,7 +338,7 @@ func TestPrefixedStorage(t *testing.T) {
 			"prod.users[0].name": "Alice",
 			"prod.users[0].age":  "30",
 		})
-		s := NewPrefixedStorage(NewPropertiesStorage(base), "prod.")
+		s := NewPrefixedStorage(base, "prod.")
 
 		result := make(map[string]string)
 		found := s.SliceEntries("users", result)
@@ -354,7 +354,7 @@ func TestPrefixedStorage(t *testing.T) {
 		base := NewProperties(map[string]string{
 			"server.host": "localhost",
 		})
-		s := NewPrefixedStorage(NewPropertiesStorage(base), "")
+		s := NewPrefixedStorage(base, "")
 
 		assert.That(t, s.Exists("server.host")).True()
 		val, ok := s.Value("server.host")
@@ -373,8 +373,8 @@ func TestLayeredStorage(t *testing.T) {
 			"server.port": "8080",
 		})
 
-		s.AddStorage(StorageAppFile, NewPropertiesStorage(layer1), "app.properties")
-		s.AddStorage(StorageProfileFile, NewPropertiesStorage(layer2), "profile.properties")
+		s.AddStorage(StorageAppFile, layer1, "app.properties")
+		s.AddStorage(StorageProfileFile, layer2, "profile.properties")
 
 		// Verify sources are registered
 		assert.That(t, s.Exists("server.host")).True()
@@ -389,13 +389,13 @@ func TestLayeredStorage(t *testing.T) {
 			"server.host": "default.example.com",
 			"server.port": "8080",
 		})
-		s.AddStorage(StorageDefault, NewPropertiesStorage(defaultLayer), "default")
+		s.AddStorage(StorageDefault, defaultLayer, "default")
 
 		// Add higher priority layer
 		overrideLayer := NewProperties(map[string]string{
 			"server.port": "9090",
 		})
-		s.AddStorage(StorageCommandLine, NewPropertiesStorage(overrideLayer), "cmdline")
+		s.AddStorage(StorageCommandLine, overrideLayer, "cmdline")
 
 		// Should exist in both layers
 		assert.That(t, s.Exists("server.host")).True()
@@ -413,13 +413,13 @@ func TestLayeredStorage(t *testing.T) {
 			"server.host": "default.example.com",
 			"server.port": "8080",
 		})
-		s.AddStorage(StorageDefault, NewPropertiesStorage(defaultLayer), "default")
+		s.AddStorage(StorageDefault, defaultLayer, "default")
 
 		// Higher priority
 		cmdlineLayer := NewProperties(map[string]string{
 			"server.port": "9090",
 		})
-		s.AddStorage(StorageCommandLine, NewPropertiesStorage(cmdlineLayer), "cmdline")
+		s.AddStorage(StorageCommandLine, cmdlineLayer, "cmdline")
 
 		// Should get value from higher priority layer
 		val, ok := s.Value("server.port")
@@ -444,14 +444,14 @@ func TestLayeredStorage(t *testing.T) {
 			"server.host": "localhost",
 			"server.port": "8080",
 		})
-		s.AddStorage(StorageAppFile, NewPropertiesStorage(layer1), "app.properties")
+		s.AddStorage(StorageAppFile, layer1, "app.properties")
 
 		// Layer 2
 		layer2 := NewProperties(map[string]string{
 			"server.name": "myserver",
 			"server.ssl":  "true",
 		})
-		s.AddStorage(StorageEnvironment, NewPropertiesStorage(layer2), "env")
+		s.AddStorage(StorageEnvironment, layer2, "env")
 
 		result := make(map[string]struct{})
 		found := s.MapKeys("server", result)
@@ -467,12 +467,12 @@ func TestLayeredStorage(t *testing.T) {
 		layer1 := NewProperties(map[string]string{
 			"server.host": "localhost",
 		})
-		s.AddStorage(StorageAppFile, NewPropertiesStorage(layer1), "app.properties")
+		s.AddStorage(StorageAppFile, layer1, "app.properties")
 
 		layer2 := NewProperties(map[string]string{
 			"server.host": "example.com",
 		})
-		s.AddStorage(StorageEnvironment, NewPropertiesStorage(layer2), "env")
+		s.AddStorage(StorageEnvironment, layer2, "env")
 
 		result := make(map[string]struct{})
 		found := s.MapKeys("server", result)
@@ -492,13 +492,13 @@ func TestLayeredStorage(t *testing.T) {
 			"users[0].age":  "0",
 			"users[1].name": "Another User",
 		})
-		s.AddStorage(StorageDefault, NewPropertiesStorage(defaultLayer), "default")
+		s.AddStorage(StorageDefault, defaultLayer, "default")
 
 		// Higher priority layer
 		cmdlineLayer := NewProperties(map[string]string{
 			"users[0].name": "Cmdline User",
 		})
-		s.AddStorage(StorageCommandLine, NewPropertiesStorage(cmdlineLayer), "cmdline")
+		s.AddStorage(StorageCommandLine, cmdlineLayer, "cmdline")
 
 		result := make(map[string]string)
 		found := s.SliceEntries("users", result)
@@ -520,13 +520,13 @@ func TestLayeredStorage(t *testing.T) {
 			"users[1].name": "User1",
 			"users[2].name": "User2",
 		})
-		s.AddStorage(StorageDefault, NewPropertiesStorage(defaultLayer), "default")
+		s.AddStorage(StorageDefault, defaultLayer, "default")
 
 		// Higher priority layer with fewer entries
 		cmdlineLayer := NewProperties(map[string]string{
 			"users[0].name": "Override",
 		})
-		s.AddStorage(StorageCommandLine, NewPropertiesStorage(cmdlineLayer), "cmdline")
+		s.AddStorage(StorageCommandLine, cmdlineLayer, "cmdline")
 
 		result := make(map[string]string)
 		found := s.SliceEntries("users", result)
@@ -544,12 +544,12 @@ func TestLayeredStorage(t *testing.T) {
 			"users[0]": "Default",
 			"users[1]": "User1",
 		})
-		s.AddStorage(StorageDefault, NewPropertiesStorage(defaultLayer), "default")
+		s.AddStorage(StorageDefault, defaultLayer, "default")
 
 		cmdlineLayer := NewProperties(map[string]string{
 			"users": "Override1,Override2",
 		})
-		s.AddStorage(StorageCommandLine, NewPropertiesStorage(cmdlineLayer), "cmdline")
+		s.AddStorage(StorageCommandLine, cmdlineLayer, "cmdline")
 
 		result := make(map[string]string)
 		found := s.SliceEntries("users", result)
@@ -569,14 +569,14 @@ func TestLayeredStorage(t *testing.T) {
 			"server.host": "first.example.com",
 			"server.port": "8080",
 		})
-		s.AddStorage(StorageAppFile, NewPropertiesStorage(source1), "first.properties")
+		s.AddStorage(StorageAppFile, source1, "first.properties")
 
 		// Second source in same layer (should have higher priority for same keys)
 		source2 := NewProperties(map[string]string{
 			"server.host": "second.example.com",
 			"server.name": "myserver",
 		})
-		s.AddStorage(StorageAppFile, NewPropertiesStorage(source2), "second.properties")
+		s.AddStorage(StorageAppFile, source2, "second.properties")
 
 		// Later source wins within same layer for duplicate keys
 		val, ok := s.Value("server.host")
@@ -598,7 +598,7 @@ func TestLayeredStorage(t *testing.T) {
 		s := &LayeredStorage{}
 
 		emptyLayer := NewProperties(map[string]string{})
-		s.AddStorage(StorageDefault, NewPropertiesStorage(emptyLayer), "empty")
+		s.AddStorage(StorageDefault, emptyLayer, "empty")
 
 		assert.That(t, s.Exists("nonexistent")).False()
 		_, ok := s.Value("nonexistent")
@@ -625,22 +625,22 @@ func TestStorageConstants(t *testing.T) {
 			"app.name": "DefaultApp",
 			"app.port": "8080",
 		})
-		s.AddStorage(StorageDefault, NewPropertiesStorage(defaultLayer), "defaults")
+		s.AddStorage(StorageDefault, defaultLayer, "defaults")
 
 		appFileLayer := NewProperties(map[string]string{
 			"app.name": "MyApp",
 		})
-		s.AddStorage(StorageAppFile, NewPropertiesStorage(appFileLayer), "application.properties")
+		s.AddStorage(StorageAppFile, appFileLayer, "application.properties")
 
 		envLayer := NewProperties(map[string]string{
 			"app.port": "9090",
 		})
-		s.AddStorage(StorageEnvironment, NewPropertiesStorage(envLayer), "ENV")
+		s.AddStorage(StorageEnvironment, envLayer, "ENV")
 
 		cmdlineLayer := NewProperties(map[string]string{
 			"app.debug": "true",
 		})
-		s.AddStorage(StorageCommandLine, NewPropertiesStorage(cmdlineLayer), "cmdline")
+		s.AddStorage(StorageCommandLine, cmdlineLayer, "cmdline")
 
 		// Verify precedence
 		val, ok := s.Value("app.name")
@@ -658,14 +658,14 @@ func TestStorageConstants(t *testing.T) {
 }
 
 func TestConfigSource(t *testing.T) {
-	t.Run("ConfigSource wraps PropertiesStorage with name", func(t *testing.T) {
+	t.Run("ConfigSource wraps Properties with name", func(t *testing.T) {
 		props := NewProperties(map[string]string{
 			"server.host": "localhost",
 		})
-		storage := NewPropertiesStorage(props)
+		storage := props
 		source := ConfigSource{
-			PropertiesStorage: storage,
-			Name:              "test.properties",
+			Properties: storage,
+			Name:       "test.properties",
 		}
 
 		assert.That(t, source.Name).Equal("test.properties")
@@ -686,14 +686,14 @@ func TestStorageIntegration(t *testing.T) {
 			"server.host": "prod.example.com",
 			"server.port": "443",
 		})
-		s.AddStorage(StorageProfileFile, NewPropertiesStorage(prodData), "prod.properties")
+		s.AddStorage(StorageProfileFile, prodData, "prod.properties")
 
 		// Add dev layer
 		devData := NewProperties(map[string]string{
 			"server.host": "localhost",
 			"server.port": "8080",
 		})
-		s.AddStorage(StorageDefault, NewPropertiesStorage(devData), "dev.properties")
+		s.AddStorage(StorageDefault, devData, "dev.properties")
 
 		// Should get prod values (higher priority due to layer order)
 		val, ok := s.Value("server.host")
@@ -718,7 +718,7 @@ func TestStorageIntegration(t *testing.T) {
 		}
 
 		p := MapProperties(data)
-		s := NewPropertiesStorage(p)
+		s := p
 
 		// Test flattened access
 		assert.That(t, s.Exists("server")).True()
@@ -742,14 +742,14 @@ func TestStorageIntegration(t *testing.T) {
 
 func TestLayeredStorage_Sources(t *testing.T) {
 	var s LayeredStorage
-	s.AddStorage(StorageCommandLine, NewPropertiesStorage(NewProperties(map[string]string{
+	s.AddStorage(StorageCommandLine, NewProperties(map[string]string{
 		"app.name":  "override",
 		"app.debug": "true",
-	})), "commandLine")
-	s.AddStorage(StorageAppFile, NewPropertiesStorage(NewProperties(map[string]string{
+	}), "commandLine")
+	s.AddStorage(StorageAppFile, NewProperties(map[string]string{
 		"app.name": "original",
 		"app.port": "8080",
-	})), "appFile")
+	}), "appFile")
 
 	// Sources are reported in priority order (highest first), each keeping its
 	// own raw data — no merge across layers.
@@ -785,7 +785,7 @@ func mustValue(t *testing.T, s *LayeredStorage, key string) string {
 // prefix is enumerated and only then; the data stays visible to Exists/Value;
 // the found flag is the underlying one.
 func TestWithoutMapKeys(t *testing.T) {
-	p := NewPropertiesStorage(MapProperties(map[string]any{
+	p := MapProperties(map[string]any{
 		"spring": map[string]any{
 			"cassandra": map[string]any{
 				"default-driver": "corp",
@@ -793,7 +793,7 @@ func TestWithoutMapKeys(t *testing.T) {
 			},
 			"other": map[string]any{"default-driver": "no"},
 		},
-	}))
+	})
 	v := WithoutMapKeys(p, "spring.cassandra", []string{"default-driver"})
 
 	// prefix level: the hidden key is left out, found stays true
@@ -825,14 +825,14 @@ func TestWithoutMapKeys(t *testing.T) {
 // TestWithoutMapKeysMapShaped pins the family-key-written-as-a-map case: the
 // key is hidden whole, so nothing beneath it leaks out as an instance.
 func TestWithoutMapKeysMapShaped(t *testing.T) {
-	p := NewPropertiesStorage(MapProperties(map[string]any{
+	p := MapProperties(map[string]any{
 		"spring": map[string]any{
 			"cassandra": map[string]any{
 				"default-driver": map[string]any{"port": 1},
 				"main":           map[string]any{"hosts": []any{"a"}},
 			},
 		},
-	}))
+	})
 	v := WithoutMapKeys(p, "spring.cassandra", []string{"default-driver"})
 	got := map[string]struct{}{}
 	assert.That(t, v.MapKeys("spring.cassandra", got)).Equal(true)
@@ -843,9 +843,9 @@ func TestWithoutMapKeysMapShaped(t *testing.T) {
 // keys: it exists (found is true) and simply has no visible children, so a
 // binder invoked with a defaulted tag sees an empty table rather than an error.
 func TestWithoutMapKeysOnlyHidden(t *testing.T) {
-	p := NewPropertiesStorage(MapProperties(map[string]any{
+	p := MapProperties(map[string]any{
 		"spring.cassandra.default-driver": "corp",
-	}))
+	})
 	v := WithoutMapKeys(p, "spring.cassandra", []string{"default-driver"})
 	got := map[string]struct{}{}
 	assert.That(t, v.MapKeys("spring.cassandra", got)).Equal(true)

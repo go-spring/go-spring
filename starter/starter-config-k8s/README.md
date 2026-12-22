@@ -2,7 +2,7 @@
 
 [English](README.md) | [中文](README_CN.md)
 
-> **Support level: Tier 2** — Unit-tested with a fake clientset; the examples/basic/wiring_test.go skips without a cluster. See the [control-plane support matrix](../SUPPORT.md).
+> **Support level: Tier 2** — Unit-tested with a fake clientset; the examples/basic/ skips without a cluster. See the [control-plane support matrix](../SUPPORT.md).
 
 
 `starter-config-k8s` reads a **Kubernetes ConfigMap or Secret directly through
@@ -81,7 +81,7 @@ field within seconds, no restart.
 
 The ServiceAccount needs `get/list/watch` on the target `configmaps`/`secrets`
 in its namespace (`get` for the initial read, `list/watch` for the informer).
-See [examples/basic/wiring_test.go/deploy/rbac.yaml](examples/basic/wiring_test.go/deploy/rbac.yaml).
+See [examples/basic/deploy/rbac.yaml](examples/basic/deploy/rbac.yaml).
 
 ## Verifying in a cluster
 
@@ -90,9 +90,9 @@ informer-driven refresh with the client-go fake clientset. End-to-end
 hot-reload needs a real cluster:
 
 ```bash
-kubectl apply -f examples/basic/wiring_test.go/deploy/rbac.yaml
-kubectl apply -f examples/basic/wiring_test.go/deploy/configmap.yaml
-# build/push an image for examples/basic/wiring_test.go/ and apply examples/basic/wiring_test.go/deploy/deployment.yaml, then:
+kubectl apply -f examples/basic/deploy/rbac.yaml
+kubectl apply -f examples/basic/deploy/configmap.yaml
+# build/push an image for examples/basic/ and apply examples/basic/deploy/deployment.yaml, then:
 kubectl logs deploy/config-k8s-example      # prints demo.message from the ConfigMap
 kubectl edit configmap app-config           # change demo.message; the field hot-reloads
 ```
@@ -106,7 +106,8 @@ kubectl edit configmap app-config           # change demo.message; the field hot
   `gs.Dync` fields. The refresh reaches the framework through the
   process-level `gs.RefreshProperties(ctx)` facade — no autowired refresher.
 - The controller's `Close` — the provider lifecycle hook the runtime calls on
-  shutdown — stops every informer.
+  shutdown — stops every informer and drops the cached clientsets; the next
+  `Load` builds fresh informers and a fresh client.
 
 ## Design Notes
 

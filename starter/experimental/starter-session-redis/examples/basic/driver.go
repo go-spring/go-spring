@@ -26,10 +26,10 @@ import (
 	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
-// newDriver builds the net/http server's Driver: the two session managers the
-// routes use, modeled as two replicas over ONE Redis-backed store. No
+// newServer builds the net/http entry's Server bean: the two session managers
+// the routes use, modeled as two replicas over ONE Redis-backed store. No
 // in-process state is shared between them, only Redis: what A writes, B reads.
-func newDriver(store session.SessionStore, alt session.SessionStore, client *gredis.Client) (*apiDriver, error) {
+func newServer(store session.SessionStore, alt session.SessionStore, client *gredis.Client) (*apiServer, error) {
 	webStore, altStore, redisClient = store, alt, client
 	opt := session.Options{IdleTimeout: idleTimeout}
 	mgrA, err := session.NewManager(store, opt, nil)
@@ -40,21 +40,21 @@ func newDriver(store session.SessionStore, alt session.SessionStore, client *gre
 	if err != nil {
 		return nil, err
 	}
-	return &apiDriver{mgrA: mgrA, mgrB: mgrB}, nil
+	return &apiServer{mgrA: mgrA, mgrB: mgrB}, nil
 }
 
-// apiDriver is the net/http server's Driver: the standard assembly from the
-// bundled DefaultDriver, then the two replicas' routes on its mux.
-type apiDriver struct {
+// apiServer is the net/http entry's Server bean: the standard assembly from
+// NewInstance, then the two replicas' routes on its mux.
+type apiServer struct {
 	mgrA, mgrB *session.Manager
 }
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
+func (d *apiServer) Build(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Instance, error) {
+	s, err := StarterHTTPServer.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}
-	mux := s.ServeMux()
+	mux := s.ServeMux
 
 	// Replica A: writes an attribute.
 	mux.Handle("/a/set", d.mgrA.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

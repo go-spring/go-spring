@@ -31,8 +31,10 @@ newConsumer
      recover + optional middleware
 
 Run  — after the readiness signal, Subscribe every topic with selector TAG *
-       then Start, and block until Stop.
-Stop — push consumer Shutdown.
+       then Start, and block until ctx is cancelled or Stop is called. Both
+       exits run the same once-guarded cleanup: cancel the wait and shut the
+       push consumer down; Stop is therefore idempotent and returns the
+       Shutdown error.
 ```
 
 ## 2. Delivery semantics

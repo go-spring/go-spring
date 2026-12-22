@@ -11,15 +11,11 @@ Batch job execution and checkpoint-based resume for starter-batch.
 ## Manual Testing
 
 ```bash
-cd starter-batch/examples/basic/conf/app.properties
+cd starter/experimental/starter-batch/examples/basic
 go run . -manual
 ```
 
-Expected output (two phases execute automatically; Phase 2 resumes from checkpoint and completes):
-```
-phase 1: ...
-phase 2: ...
-```
+When it starts, the example prints the manual-mode banner and keeps running. Without `-manual`, the self-test runs automatically, prints `SMOKE OK` when it passes, and exits.
 
 The service keeps running. Press `Ctrl+C` to exit.
 

@@ -71,9 +71,7 @@ type Consumer struct {
 	mu   sync.Mutex
 	stop sync.Once
 
-	cancel  context.CancelFunc
-	done    chan struct{}
-	stopErr error
+	cancel context.CancelFunc
 }
 
 // NewConsumer assembles one inbound instance: the raw consumer client (via the
@@ -106,16 +104,20 @@ func NewConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Drive
 }
 
 // Run starts the delivery loop after the application signals readiness and
-// blocks until the loop is cancelled by Stop. It implements [gs.Server].
+// blocks until ctx is cancelled or Stop is called. Both exits run the same
+// once-guarded cleanup, closing the client exactly once. It implements
+// [gs.Server].
 func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
-	<-sig.TriggerAndWait()
-
-	loopCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	loopCtx, cancel := context.WithCancel(ctx)
 	c.mu.Lock()
 	c.cancel = cancel
-	c.done = make(chan struct{})
 	c.mu.Unlock()
-	defer close(c.done)
+	defer c.close()
+
+	<-sig.TriggerAndWait()
+	if loopCtx.Err() != nil {
+		return nil
+	}
 	log.Info(loopCtx, log.TagAppDef, "kafka consumer started",
 		log.String("group", c.group), log.Strings("topics", c.topics))
 
@@ -186,22 +188,25 @@ func (c *Consumer) deliver(loopCtx context.Context, msgCtx context.Context, rec 
 // not a delivery signal.
 func (c *Consumer) Ping(ctx context.Context) error { return c.kafka.Ping(ctx) }
 
-// Stop stops fetching, drains the record in flight, and closes the client. It
-// implements [gs.Server].
+// Stop cancels the poll loop and closes the client. It is idempotent: when ctx
+// cancellation already cleaned up, Stop only returns. It implements [gs.Server].
 func (c *Consumer) Stop(context.Context) error {
+	c.close()
+	return nil
+}
+
+// close runs the one cleanup shared by Run's exit and Stop: cancel the loop
+// context, then close the client.
+func (c *Consumer) close() {
 	c.stop.Do(func() {
 		c.mu.Lock()
-		cancel, done := c.cancel, c.done
-		c.mu.Unlock()
+		cancel := c.cancel
 		if cancel != nil {
 			cancel()
 		}
-		if done != nil {
-			<-done
-		}
+		c.mu.Unlock()
 		c.kafka.Close()
 	})
-	return c.stopErr
 }
 
 // Refusal-retry waits, mirroring the other messaging starters: the caller's

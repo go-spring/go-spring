@@ -50,7 +50,7 @@ invalid GreetRequest.Age: value must be inside range [0, 150]
 
 ## 重新生成
 
-`idl/gen-code.sh` 先用 `trpc create` 生成桩代码，再用 `protoc-gen-validate` 生成
+`idl/gen.sh` 先用 `trpc create` 生成桩代码，再用 `protoc-gen-validate` 生成
 `greet.pb.validate.go`。第二步需要 protobuf 的 well-known types 在 include 路径上；
 如果 `protoc` 不自带，设置 `PROTOBUF_INCLUDE`。
 

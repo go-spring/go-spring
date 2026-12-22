@@ -11,26 +11,17 @@ Elasticsearch client with starter-elasticsearch.
 
 ## Manual Testing
 
-```bash
-cd starter-elasticsearch/examples/basic/wiring_test.go
-go run . -manual
-```
-
-Expected output:
-```
-cluster health: green
-document indexed
-document found
-```
-
 Start Elasticsearch first:
 ```bash
 # Start ES
 docker compose up -d
 
 # Run example (manual mode, keep running)
+cd starter/starter-elasticsearch/examples/basic
 go run . -manual
 ```
+
+When it starts, the example prints the manual-mode banner and keeps running. While it runs, `curl http://127.0.0.1:9370/readyz` checks readiness. Without `-manual`, the self-test runs automatically, prints `SMOKE OK` when it passes, and exits.
 
 The service keeps running. Press `Ctrl+C` to exit.
 

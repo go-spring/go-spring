@@ -12,24 +12,17 @@
 
 ## 手动验证
 
-```bash
-cd starter-discovery-zookeeper/examples/basic/check.sh
-go run . -manual
-```
-
-预期输出：
-```
-instances found: ...
-```
-
 需要先启动 ZooKeeper：
 ```bash
 # 启动 ZooKeeper
 docker compose up -d
 
 # 运行示例
+cd starter/starter-discovery-zookeeper/examples/basic
 go run . -manual
 ```
+
+启动后示例会打印手动模式提示并保持运行。不带 `-manual` 时自测会自动运行，通过后打印 `SMOKE OK` 并退出。
 
 ## 冒烟测试
 

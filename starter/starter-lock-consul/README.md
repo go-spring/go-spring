@@ -31,7 +31,7 @@ import _ "go-spring.org/starter-lock-consul"
 ### 2. Configure a lock instance
 
 Add one entry per named instance (with `backend=consul`) in your
-[configuration file](examples/basic/wiring_test.go/conf/app.properties):
+[configuration file](examples/basic/conf/app.properties):
 
 ```properties
 spring.lock.jobs.backend=consul

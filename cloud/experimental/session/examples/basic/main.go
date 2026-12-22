@@ -37,8 +37,9 @@ import (
 	"time"
 
 	"go-spring.org/cloud/experimental/session"
-	"go-spring.org/spring/gs"
+	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 	_ "go-spring.org/starter-session-memory"
 )
@@ -57,18 +58,17 @@ const idleTimeout = 2 * time.Second
 func init() {
 	// One Manager, one store: the middleware is the single seam where session
 	// transport lives; handlers only ever see the request context. The http
-	// entry's Driver mounts all four routes on the server starter-http-server
-	// builds from ${spring.http.api}.
-	gs.Provide(func(store session.SessionStore) StarterHTTPServer.Driver { return &apiDriver{store: store} }).Name("api")
+	// entry's Server bean, named after the entry, mounts all four routes.
+	gs.Provide(func(store session.SessionStore) StarterHTTPServer.Server { return &apiServer{store: store} }).Name("api")
 }
 
-// apiDriver is the application's Driver for the http entry.
-type apiDriver struct {
+// apiServer is the application's Server bean for the http entry.
+type apiServer struct {
 	store session.SessionStore
 }
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config)
+func (d *apiServer) Build(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Instance, error) {
+	s, err := StarterHTTPServer.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +76,7 @@ func (d *apiDriver) CreateServer(ctx context.Context, name string, config Starte
 	if err != nil {
 		return nil, err
 	}
-	mux := s.ServeMux()
+	mux := s.ServeMux
 	mux.Handle("/public", mgr.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// This handler never touches the session: no store entry, no cookie.
 		_, _ = w.Write([]byte("public"))

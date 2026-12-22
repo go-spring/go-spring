@@ -17,7 +17,7 @@ go get go-spring.org/starter-elasticsearch
 
 ### 1. 引入 `starter-elasticsearch` 包
 
-参见 [main.go](examples/basic/wiring_test.go/main.go) 文件。
+参见 [main.go](examples/basic/main.go) 文件。
 
 ```go
 import _ "go-spring.org/starter-elasticsearch"
@@ -25,7 +25,7 @@ import _ "go-spring.org/starter-elasticsearch"
 
 ### 2. 配置 Elasticsearch 实例
 
-在项目的[配置文件](examples/basic/wiring_test.go/conf/app.properties)中添加 Elasticsearch 配置，比如：
+在项目的[配置文件](examples/basic/conf/app.properties)中添加 Elasticsearch 配置，比如：
 
 ```properties
 spring.elasticsearch.docs.addresses=http://127.0.0.1:9200
@@ -33,7 +33,7 @@ spring.elasticsearch.docs.addresses=http://127.0.0.1:9200
 
 ### 3. 注入 Elasticsearch 实例
 
-参见 [main.go](examples/basic/wiring_test.go/main.go) 文件。
+参见 [main.go](examples/basic/main.go) 文件。
 
 ```go
 import StarterElasticsearch "go-spring.org/starter-elasticsearch"
@@ -45,7 +45,7 @@ type Service struct {
 
 ### 4. 使用 Elasticsearch 实例
 
-参见 [main.go](examples/basic/wiring_test.go/main.go) 文件。
+参见 [main.go](examples/basic/main.go) 文件。
 
 ```go
 res, err := s.ES.Index("index", strings.NewReader(`{"title":"hello"}`), s.ES.Index.WithDocumentID("1"))
@@ -55,7 +55,7 @@ res, err := s.ES.Search(s.ES.Search.WithIndex("index"), s.ES.Search.WithBody(que
 
 ## 核心功能
 
-[main.go](examples/basic/wiring_test.go/main.go) 文件演示了以下核心 Elasticsearch 功能：
+[main.go](examples/basic/main.go) 文件演示了以下核心 Elasticsearch 功能：
 
 * **集群信息**：使用 `Info` 验证与集群的连通性。
 * **写入文档**：使用 `Index` 存储 JSON 文档，并通过 `WithRefresh` 让其立即可被检索。

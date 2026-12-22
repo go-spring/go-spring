@@ -34,7 +34,7 @@ func TestFromMessageExt(t *testing.T) {
 	ext.Body = []byte("value")
 	ext.StoreTimestamp = 1700000000000
 	ext.WithKeys([]string{"k1"})
-	ext.WithProperty("from", "examples/basic/wiring_test.go")
+	ext.WithProperty("from", "example")
 
 	prop := traffic.NewDefaultPropagator(traffic.DefaultBinding())
 	c := propagate.StringMap{}
@@ -46,7 +46,7 @@ func TestFromMessageExt(t *testing.T) {
 	msg := fromMessageExt(ext)
 	assert.That(t, msg.Key).Equal("k1")
 	assert.That(t, string(msg.Payload)).Equal("value")
-	assert.That(t, msg.Headers["from"]).Equal("examples/basic/wiring_test.go")
+	assert.That(t, msg.Headers["from"]).Equal("example")
 	roundTrip := prop.Extract(context.Background(), propagate.StringMap(msg.Headers))
 	assert.That(t, traffic.IsLoadTest(roundTrip, prop)).True()
 	assert.That(t, msg.Timestamp.UnixMilli()).Equal(int64(1700000000000))

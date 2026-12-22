@@ -39,14 +39,19 @@ import (
 type Option func(*options)
 
 type options struct {
-	fault    chain.Fault
+	fault    FaultFunc
 	factory  *ratelimit.Factory
 	observer Observer
 }
 
-// WithFault installs the inbound fault-injection stage. A nil Fault means no
-// injection.
-func WithFault(f chain.Fault) Option {
+// FaultFunc is the inbound fault authority's Fire: given the call as the
+// adapter can name it, the injected failure (nil = proceed) and the decision
+// behind it. The inbound fault.Manager is the implementation.
+type FaultFunc func(ctx context.Context, t kfault.Target) (kfault.Result, error)
+
+// WithFault installs the inbound fault-injection stage as the admission's
+// innermost stage. A nil FaultFunc means no injection.
+func WithFault(f FaultFunc) Option {
 	return func(o *options) { o.fault = f }
 }
 
@@ -93,41 +98,6 @@ type server struct {
 	observeOff  func()
 }
 
-// New builds a standalone Guard with a fixed policy. It is not connected to a
-// [Manager], so the policy never changes; use [Manager.GuardFor] when the
-// instance follows a pushed configuration.
-//
-// An error means the policy cannot be built — a negative max-concurrent, or an
-// enabled rate limit naming a kind no provider exports; a valid policy always
-// yields a Guard.
-func New(id Identity, p Policy, factory *ratelimit.Factory, opts ...Option) (Guard, error) {
-	if factory == nil {
-		return nil, errutil.Explain(nil, "admission: guard requires a non-nil ratelimit.Factory")
-	}
-	o := options{factory: factory}
-	for _, f := range opts {
-		f(&o)
-	}
-	st, err := buildState(p, "")
-	if err != nil {
-		return nil, err
-	}
-	if st.kind != "" {
-		if err := o.factory.Validate(st.kind, st.rate); err != nil {
-			return nil, errutil.Explain(err, "admission: rate-limit policy for service %q", id.Service)
-		}
-	}
-	rate, err := newRate(o.factory, st.kind, id.Service)
-	if err != nil {
-		return nil, err
-	}
-	return &server{
-		id: id, opts: o, st: st, obs: o.observer,
-		rate:     rate,
-		rateKind: st.kind,
-	}, nil
-}
-
 // newRate builds the counter for scope, or nil when the policy configures no
 // rate limit. An unknown kind fails here: building the counter IS the check.
 func newRate(m *ratelimit.Factory, kind string, scope string) (ratelimit.Limiter, error) {
@@ -163,18 +133,19 @@ func buildState(p Policy, rule string) (*state, error) {
 	}, nil
 }
 
-// Close marks the instance closed, releases its state observer and unregisters
-// it from its manager.
+// Close marks the instance closed, releases its counter and state observer,
+// and unregisters it from its manager.
 func (s *server) Close() error {
-	s.closeObserve()
 	if s.mgr != nil {
 		s.mgr.unregister(s)
 	}
+	s.closeLocal()
 	return nil
 }
 
-// closeLocal marks the instance closed without reaching back into the manager;
-// the manager's own Close uses it while holding the registry's lock.
+// closeLocal releases the instance's counter and observer without reaching
+// back into the manager; the manager's own Close uses it while holding the
+// registry's lock.
 func (s *server) closeLocal() {
 	s.closeObserve()
 	s.mu.Lock()
@@ -194,10 +165,8 @@ func (s *server) Admit(ctx context.Context, req chain.Request) (Result, Done) {
 	st, rate := s.st, s.rate
 	s.mu.Unlock()
 	if st == nil {
-		return admitted(st, 0, kfault.Result{}), func() {}
+		return admitted(st, kfault.Result{}), func() {}
 	}
-
-	start := time.Now()
 
 	// Bulkhead: one slot is held for the whole request and returned by Done. A
 	// nil stage is no stage at all; the release stays a no-op so the rest of the
@@ -207,7 +176,7 @@ func (s *server) Admit(ctx context.Context, req chain.Request) (Result, Done) {
 		var ok bool
 		release, ok = st.bulk.Acquire(ctx)
 		if !ok {
-			return refused(st, VerdictBulkheadFull, ErrBulkheadFull, st.bulk.QueueTimeout(), start),
+			return refused(st, VerdictBulkheadFull, ErrBulkheadFull, st.bulk.QueueTimeout()),
 				func() {}
 		}
 	}
@@ -226,53 +195,45 @@ func (s *server) Admit(ctx context.Context, req chain.Request) (Result, Done) {
 	}
 	if !rateAllowed {
 		release()
-		return refused(st, VerdictRateLimited, ErrRateLimited, st.policy.MaxWait, start),
+		return refused(st, VerdictRateLimited, ErrRateLimited, st.policy.MaxWait),
 			func() {}
 	}
 
 	// Fault injection is innermost: it runs only for an admitted request. An
 	// injected failure still returns the bulkhead slot the request borrowed.
 	if s.opts.fault != nil {
-		fr, err := s.opts.fault.Fire(ctx, req)
+		// The target is the family the instance belongs to (the granularity
+		// inbound fault rules match on), plus the request's action and
+		// metadata; see [kfault.Target].
+		fr, err := s.opts.fault(ctx, kfault.Target{
+			Service:  s.id.System,
+			Action:   req.Action,
+			Metadata: req.Metadata,
+		})
 		if err != nil {
 			release()
-			r := refused(st, VerdictFaultInjected, err, 0, start)
-			// The fault's attribution lives in r.fault, in the fault vocabulary:
-			// r.rule is the ADMISSION rule that shaped the verdict, and the two
-			// names must not be conflated (a fault rule can name several
-			// experiments; an admission rule is one policy entry).
+			r := refused(st, VerdictFaultInjected, err, 0)
 			r.fault = fr
 			return r, func() {}
 		}
-		r := admitted(st, time.Since(start), fr)
+		r := admitted(st, fr)
 		return r, newCompletion(ctx, release)
 	}
 
-	return admitted(st, time.Since(start), kfault.Result{}), newCompletion(ctx, release)
+	return admitted(st, kfault.Result{}), newCompletion(ctx, release)
 }
 
-func admitted(st *state, latency time.Duration, fr kfault.Result) Result {
-	r := Result{
-		verdict: VerdictAdmitted,
-		latency: latency,
-		fault:   fr,
-	}
+func admitted(st *state, fr kfault.Result) Result {
+	r := Result{verdict: VerdictAdmitted, fault: fr}
 	if st != nil {
-		r.rule = st.rule
 		r.timeout = st.policy.Timeout
 	}
 	return r
 }
 
-func refused(st *state, v Verdict, err error, retryAfter time.Duration, start time.Time) Result {
-	r := Result{
-		verdict:    v,
-		err:        err,
-		retryAfter: retryAfter,
-		latency:    time.Since(start),
-	}
+func refused(st *state, v Verdict, err error, retryAfter time.Duration) Result {
+	r := Result{verdict: v, err: err, retryAfter: retryAfter}
 	if st != nil {
-		r.rule = st.rule
 		r.timeout = st.policy.Timeout
 	}
 	return r

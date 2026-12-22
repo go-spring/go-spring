@@ -5,9 +5,9 @@
 # BIN_DIR is exported by check.sh: the directory holding the Linux binaries.
 services:
   polaris:
-    # The newest server release; it keeps its data in the embedded boltdb, so
-    # no database is needed. There is no standalone image of this version.
-    image: polarismesh/polaris-server:v1.18.1
+    # The server image used by the Polaris smoke checks; it keeps its data in
+    # the embedded boltdb, so no database is needed.
+    image: polarismesh/polaris-server:v1.19.0-alpha.0-main
     container_name: starter-trpc-naming-polaris
     ports:
       - "127.0.0.1:8090:8090"   # OpenAPI

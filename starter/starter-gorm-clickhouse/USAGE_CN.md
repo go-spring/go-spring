@@ -2,7 +2,7 @@
 
 详细使用文档。概览见 [README_CN.md](README_CN.md)。所有行为声明均已对照源码
 （`starter.go`、`config.go`、`starter_test.go`）与可运行示例
-[examples/load/wiring_test.go/](examples/load/wiring_test.go/)、[examples/load/source.go/](examples/load/source.go/)、[example-otel/](example-otel/)
+[examples/load/](examples/load/)、[examples/load/source.go/](examples/load/source.go/)、[example-otel/](example-otel/)
 （docker 门控 `check.sh`）核实。**ClickHouse 连接语义以驱动为准** ——
 [ClickHouse/clickhouse-go/v2](https://github.com/ClickHouse/clickhouse-go/v2)，经
 [gorm.io/driver/clickhouse](https://github.com/go-gorm/clickhouse)；GORM 语义见
@@ -17,7 +17,7 @@
 ## 1. 完整工程示例
 
 一个带直连实例和 discovery 实例的服务，对接单节点 ClickHouse。文件树（与
-[examples/load/wiring_test.go/](examples/load/wiring_test.go/) 同构）：
+[examples/load/](examples/load/) 同构）：
 
 ```
 demo/
@@ -26,8 +26,8 @@ demo/
 ├── discovery.go
 ├── conf/
 │   └── app.properties
-├── docker-compose.yml   # 取自 examples/load/wiring_test.go/docker-compose.yml（clickhouse-server:24）
-└── check.sh             # 取自 examples/load/wiring_test.go/check.sh
+├── docker-compose.yml   # 取自 examples/load/docker-compose.yml（clickhouse-server:24）
+└── check.sh             # 取自 examples/load/check.sh
 ```
 
 **go.mod**（关键依赖）：
@@ -40,7 +40,7 @@ require (
 )
 ```
 
-**main.go**（节选自 `examples/load/wiring_test.go/main.go`）—— 注意 ClickHouse 特有的建模：
+**main.go**（节选自 `examples/load/main.go`）—— 注意 ClickHouse 特有的建模：
 
 ```go
 package main
@@ -98,7 +98,7 @@ func runTest(s *Service) {
     _ = s.DB.Set("gorm:table_options", "ENGINE=MergeTree ORDER BY (id)").AutoMigrate(&KV{})
     _ = s.DB.Create(&KV{ID: 1, Key: "key", Value: "value"}).Error
     // ClickHouse 无多语句事务 —— 用批量插入 + Count 代替 s.DB.Transaction(...)，
-    // 与 examples/load/wiring_test.go 的演示一致。
+    // 与 examples/load/ 的演示一致。
     batch := []KV{{ID: 2, Key: "k2", Value: "v2"}, {ID: 3, Key: "k3", Value: "v3"}}
     _ = s.DB.Create(&batch).Error
     var discVersion string
@@ -121,7 +121,7 @@ func init() {
 }
 ```
 
-**conf/app.properties**（复制自 `examples/load/wiring_test.go/conf/app.properties`）：
+**conf/app.properties**（复制自 `examples/load/conf/app.properties`）：
 
 ```properties
 spring.gorm.primary.backend=clickhouse
@@ -169,7 +169,7 @@ services:
 
 ```bash
 docker compose up -d && wait-healthy     # 或直接 ./check.sh
-go run .                                  # "Response from server:" + "Response from discovered server:"
+go run .                                  # 打印 "gorm-clickhouse: ..." 与 "discovery: clickhouse resolved via backend -> ..."
 go run . -manual & curl http://127.0.0.1:9090/clickhouse_version
 ```
 
@@ -218,7 +218,7 @@ connect 预算带到拨号上。
 
 设置 `service-name` 后配置的 `addr` 永远不会被拨号 —— 但 `build` 仍要求 `addr` **或**
 `service-name` 非空；与路由中的 `service-name` 同配的 `addr` 会被忽略并告警（家族统一规则,
-`discovery.Addressing`），所以 examples/load/wiring_test.go 的 discovery 实例不配 addr。mesh 模式下
+`discovery.Addressing`），所以 examples/load/ 的 discovery 实例不配 addr。mesh 模式下
 直接使用配置的 Addr（sidecar 负责 discovery+LB），但 TLS 仍可能强制走 native 路径。
 
 ### 2.3 一次查询的逐层走读
@@ -277,9 +277,9 @@ key 位于 `spring.gorm.<name>.*`。Common keys（10 个）与 wrapper 级
 
 - 无多语句事务 —— `db.Transaction(...)` 不是正确的工具；批量写入 + 引擎自身的异步
   语义才是（见 [文档](https://clickhouse.com/docs)）。
-- 不强制唯一索引；`uniqueIndex` tag 只是装饰（examples/load/wiring_test.go 特意省略）。
+- 不强制唯一索引；`uniqueIndex` tag 只是装饰（examples/load/ 特意省略）。
 - `AutoMigrate` 需要引擎：传 `gorm:table_options`（如
-  `ENGINE=MergeTree ORDER BY (id)`），照 examples/load/wiring_test.go 做。
+  `ENGINE=MergeTree ORDER BY (id)`），照 examples/load/ 做。
 
 ---
 
@@ -304,7 +304,7 @@ spring.gorm.primary.tls.enabled=true
 
 ### 4.2 验证 discovery 寻址
 
-examples/load/wiring_test.go 的 `discovery` 实例不配 `addr`；`Response from discovered server:`
+examples/load/ 的 `discovery` 实例不配 `addr`；`Response from discovered server:`
 打印即证明地址来自 backend。扩容 backend 端点后，后续治理轮会落在新端点
 （每轮 Pick 一次，并在该端点自己的池上执行）。
 

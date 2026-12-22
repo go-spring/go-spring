@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
 #
-# Component-level config conformance: the semantics the happy-path examples/basic/wiring_test.go
+# Component-level config conformance: the semantics the happy-path example
 # does not assert. The parent check.sh has already started Nacos (2.x/3.x) or
 # Polaris with its Nacos-compatible API on 127.0.0.1:8848.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
+source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
+
+# Not a standalone smoke: without the backend the parent started there is
+# nothing to assert against, so say so instead of failing on a connection.
+if ! curl -fsS "http://127.0.0.1:8848/nacos/v1/console/health/readiness" >/dev/null 2>&1 \
+    && ! curl -fsS "http://127.0.0.1:8090/" >/dev/null 2>&1; then
+    echo "WARNING: no config backend on 127.0.0.1:8848 — skipping (run examples/basic/check.sh)"
+    exit 0
+fi
 
 BIN_DIR="$(mktemp -d)"
 LOG="$(mktemp)"
@@ -32,23 +41,6 @@ go build -o "${BIN_DIR}/probe" .
 go build -o "${BIN_DIR}/publish" ./publish
 
 pub() { "${BIN_DIR}/publish" "$@"; }
-
-wait_ready() {
-    for _ in $(seq 1 90); do
-        if curl -fsS "http://127.0.0.1:8848/nacos/v1/console/health/readiness" >/dev/null 2>&1; then
-            return 0
-        fi
-        if curl -fsS "http://127.0.0.1:8848/nacos/v3/admin/core/state" >/dev/null 2>&1; then
-            return 0
-        fi
-        if curl -fsS "http://127.0.0.1:8090/" >/dev/null 2>&1; then
-            return 0
-        fi
-        sleep 1
-    done
-    echo "ERROR: backend did not become ready" >&2
-    return 1
-}
 
 start_probe() {
     : >"${LOG}"
@@ -128,7 +120,7 @@ echo "== config conformance: restart -> reconnect =="
 pub gs-conf-probe 'demo.message=100'
 wait_value 100
 docker restart starter-nacos-config >/dev/null
-wait_ready
+smoke_wait_http "http://127.0.0.1:8848/nacos/v1/console/health/readiness http://127.0.0.1:8848/nacos/v3/admin/core/state http://127.0.0.1:8090/" 90
 pub gs-conf-probe 'demo.message=101'
 wait_value 101
 stop_probe
@@ -149,7 +141,6 @@ mkdir -p "${REQ_DIR}/conf"
 cat >"${REQ_DIR}/conf/app.properties" <<'EOF'
 spring.app.name=config-conformance-required
 spring.config.import=nacos:127.0.0.1:8848/does-not-exist?group=DEFAULT_GROUP&format=properties
-spring.http.server.addr=:9091
 EOF
 REQ_LOG="$(mktemp)"
 ( cd "${REQ_DIR}" && "${BIN_DIR}/probe" >"${REQ_LOG}" 2>&1 ) &

@@ -24,7 +24,7 @@ import _ "go-spring.org/starter-ants"
 
 ### 2. Configure the ants Pool
 
-Add ants configuration in your project's [configuration file](examples/basic/wiring_test.go/conf/app.properties):
+Add ants configuration in your project's [configuration file](examples/basic/conf/app.properties):
 
 ```properties
 spring.ants.main.size=256
@@ -61,7 +61,7 @@ v, err := f.Wait()
 
 ## Core Features
 
-The [main.go](examples/basic/wiring_test.go/main.go) program demonstrates and asserts the core operations:
+The [main.go](examples/basic/main.go) program demonstrates and asserts the core operations:
 
 * **Submit** — dispatch tasks onto pooled goroutines and join them through their handles.
 * **Instance isolation** — two named pools are fully independent, proven by their

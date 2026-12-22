@@ -71,9 +71,9 @@ func (c *Controller) Router() func(e *gin.Engine) {
 
 func init() {
 	gs.Provide(&Controller{})
-	// starter-gin builds the server from ${spring.gin.api} through the Driver
-	// bean the entry names (driver.go), which mounts the controller's routes.
-	gs.Provide(func(c *Controller) StarterGin.Driver { return &apiDriver{c} }).Name("api")
+	// starter-gin builds the server from ${spring.gin.api} through the Server
+	// bean named after the entry (driver.go), which mounts the controller's routes.
+	gs.Provide(func(c *Controller) StarterGin.Server { return &apiServer{c} }).Name("api")
 }
 
 func main() {

@@ -53,7 +53,7 @@ upper boundary.
 
 ## Regenerating
 
-`idl/gen-code.sh` runs `trpc create` for the stubs, then `protoc-gen-validate` for
+`idl/gen.sh` runs `trpc create` for the stubs, then `protoc-gen-validate` for
 `greet.pb.validate.go`. The second step needs the protobuf well-known types on the include path;
 set `PROTOBUF_INCLUDE` if `protoc` does not ship them.
 

@@ -47,36 +47,10 @@ func main() {
 	// so we need to register it as a root object.
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
-	http.HandleFunc("/publish", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		if err := s.publish(r.Context(), "value"); err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		_, _ = w.Write([]byte("OK"))
-	})
-
-	http.HandleFunc("/consume", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		body, err := s.consume()
-		if err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		_, _ = w.Write([]byte(body))
-	})
-
 	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
-
-	// Example usage:
-	//
-	// ~ curl http://127.0.0.1:9090/publish
-	// OK%
-	// ~ curl http://127.0.0.1:9090/consume
-	// value%
+	}, "curl http://127.0.0.1:9370/readyz")
 }
 
 // publish declares the queue and sends a message onto it on the RAW connection.
@@ -185,8 +159,6 @@ func runTest(s *Service) {
 		os.Exit(1)
 	}
 
-	fmt.Println("Response from server:", body, "routed:", routedBody, "acked:", ackedBody, "governed:", govBody)
-
 	smoke.Get("http://127.0.0.1:9370/health").AssertStatus(http.StatusOK)
 	smoke.Get("http://127.0.0.1:9370/readyz").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP on :9370")
@@ -275,7 +247,3 @@ func runQosManualAck(ctx context.Context, s *Service) (string, error) {
 	}
 	return string(msg.Body), nil
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

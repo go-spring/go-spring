@@ -27,7 +27,7 @@ import _ "go-spring.org/starter-lock-consul"
 
 ### 2. 配置一个锁实例
 
-在[配置文件](examples/basic/wiring_test.go/conf/app.properties)中按名字添加实例：
+在[配置文件](examples/basic/conf/app.properties)中按名字添加实例：
 
 ```properties
 spring.lock.jobs.backend=consul

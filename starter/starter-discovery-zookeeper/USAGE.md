@@ -3,7 +3,7 @@
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified against
 the starter source (`starter.go`, `registry.go`, `discovery.go`, `config.go`,
 `starter_test.go`, `registry_test.go`, `discovery_test.go`), the registration core (`../../cloud/governance/controlplane/registration/starter.go`), the `cloud/discovery` seam (`cloud/discovery/registry.go`,
-`cloud/governance/dataplane/outbound/loadbalance/pool.go`) and the runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (`examples/basic/wiring_test.go/check.sh` runs unit
+`cloud/governance/dataplane/outbound/loadbalance/pool.go`) and the runnable [examples/basic/](examples/basic/) (`examples/basic/check.sh` runs unit
 tests + a docker-compose ZooKeeper end-to-end boot). **ZooKeeper's own semantics (sessions,
 ephemeral znodes, watchers, digest auth) are
 [ZooKeeper documentation](https://zookeeper.apache.org/doc/current/zookeeperProgrammers.html)** —
@@ -36,10 +36,10 @@ demo/
 ```
 
 **Prerequisite** (single external dependency): a ZooKeeper node — verbatim from
-`examples/basic/wiring_test.go/docker-compose.yml` (zookeeper:3.9 on 127.0.0.1:2181):
+`examples/basic/docker-compose.yml` (zookeeper:3.9 on 127.0.0.1:2181):
 
 ```bash
-docker compose -f examples/basic/wiring_test.go/docker-compose.yml up -d
+docker compose -f examples/basic/docker-compose.yml up -d
 # readiness (four-letter word; what check.sh polls):
 ( echo ruok; sleep 1 ) | nc 127.0.0.1 2181        # -> imok
 ```
@@ -55,7 +55,7 @@ require (
 )
 ```
 
-**main.go** (mirrors `examples/basic/wiring_test.go/main.go`):
+**main.go** (mirrors `examples/basic/main.go`):
 
 ```go
 package main
@@ -68,7 +68,7 @@ import (
 func main() { gs.Run() }
 ```
 
-**conf/app.properties** (verbatim from `examples/basic/wiring_test.go/conf/app.properties`):
+**conf/app.properties** (verbatim from `examples/basic/conf/app.properties`):
 
 ```properties
 spring.app.name=discovery-zookeeper-example
@@ -109,11 +109,11 @@ spring.redis.demo.service-name=orders
 spring.redis.demo.discovery=main   # the backend bean's name
 ```
 
-**Verify** (mirrors `examples/basic/wiring_test.go/main.go` and `examples/basic/wiring_test.go/check.sh`):
+**Verify** (mirrors `examples/basic/main.go` and `examples/basic/check.sh`):
 
 ```bash
 go run .                                   # logs: registered "orders" at 127.0.0.1:8080
-# the examples/basic/wiring_test.go self-verifies and prints: discovered endpoint=127.0.0.1:8080 weight=100 metadata=map[version:v1 zone:cn-north]
+# the examples/basic/ self-verifies and prints: discovered endpoint=127.0.0.1:8080 weight=100 metadata=map[version:v1 zone:cn-north]
 ```
 
 Interactive verification with the ZooKeeper shell:
@@ -242,7 +242,7 @@ attribute stays `zookeeper`; the `center` label is the instance name.
 
 All zk-side checks work with `zkCli.sh` inside the container (see §1) or any zk client.
 
-1. **Register → resolve**: boot the examples/basic/wiring_test.go — it self-verifies by listing `/services/orders` and
+1. **Register → resolve**: boot the examples/basic/ — it self-verifies by listing `/services/orders` and
    printing `discovered endpoint=... weight=... metadata=...`; `check.sh` greps exactly that marker. In zkCli:
    `ls /services/orders` shows one child named `orders-127.0.0.1:8080`; `get` shows the JSON
    payload with `"weight":100` and an `ephemeralOwner != 0` (the ephemeral marker).
@@ -252,13 +252,13 @@ All zk-side checks work with `zkCli.sh` inside the container (see §1) or any zk
    (ephemeralOwner unchanged — it was `Set`, not recreated). A consumer pool's next snapshot
    excludes it. `UpdateWeight(ctx, 100)` restores `"weight":100`. Calling it before Run
    registers returns `discovery: instance not registered yet`.
-3. **Graceful shutdown deregister**: the examples/basic/wiring_test.go SIGTERMs itself after verifying — PreStop
+3. **Graceful shutdown deregister**: the examples/basic/ SIGTERMs itself after verifying — PreStop
    deregisters before servers stop; `ls /services/orders` returns empty immediately after exit.
    `Stop` runs Deregister again: idempotent, `ErrNoNode` tolerated.
-4. **Crash / session-expiry instance loss**: boot the examples/basic/wiring_test.go in manual mode
+4. **Crash / session-expiry instance loss**: boot the examples/basic/ in manual mode
    (`go run . -manual` — server stays up), then `kill -9 <pid>` → no Deregister runs; the
    ephemeral node disappears when the session expires, ~one `session-timeout` (10s in the
-   examples/basic/wiring_test.go) later — no critical-marking phase, no reaper config, unlike TTL-based registries.
+   examples/basic/) later — no critical-marking phase, no reaper config, unlike TTL-based registries.
    Watch it vanish: `zkCli.sh ls -w /services/orders` or poll `get` until `NoNode`. A consumer's
    `ChildrenW` fires on the deletion and its next snapshot drops the endpoint.
 5. **Bad ensemble fail-fast**: set `servers=127.0.0.1:9999` on the entry and `ping=true`, boot →

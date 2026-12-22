@@ -53,14 +53,14 @@ rpc GreetFor(GreetForRequest) returns (HelloReply) {
 
 ## 代码结构
 
-- `idl/greet.proto`：服务定义和 HttpRule 注解。改完后运行 `./idl/gen-code.sh` 重新生成
+- `idl/greet.proto`：服务定义和 HttpRule 注解。改完后运行 `./idl/gen.sh` 重新生成
 - `main.go`：服务实现和自断言
 - `trpc_go.yaml`：四个 service 条目
 
 ## 手动验证
 
 ```bash
-cd starter/example-restful
+cd starter/starter-trpc/examples/restful
 go run . -manual
 ```
 

@@ -182,17 +182,10 @@ func contactPoints(ctx context.Context, c Config, runtime *outbound.Runtime) ([]
 	hosts := c.Hosts
 	var resolve discovery.Resolver
 	if runtime.UsesDiscovery(c.ServiceName) {
-		backend, _ := runtime.Directory.Get(c.Discovery)
-		if backend == nil {
-			if c.Discovery == "" {
-				return nil, nil, errutil.Explain(nil, "cassandra: service-name routes the entry through discovery but no discovery backend is set (set ${discovery} to a discovery backend bean name)")
-			}
-			return nil, nil, errutil.Explain(nil, "cassandra: discovery backend %q not found", c.Discovery)
-		}
 		var err error
-		resolve, err = discovery.NewResolver(ctx, backend, c.ServiceName, c.Scheme)
+		resolve, err = runtime.DiscoveryResolver(ctx, "cassandra", c.Discovery, c.ServiceName, c.Scheme)
 		if err != nil {
-			return nil, nil, errutil.Explain(err, "cassandra: resolve service %s", c.ServiceName)
+			return nil, nil, err
 		}
 		eps, err := resolve(ctx)
 		if err != nil {

@@ -11,26 +11,17 @@
 
 ## 手动验证
 
-```bash
-cd starter-elasticsearch/examples/basic/wiring_test.go
-go run . -manual
-```
-
-预期输出：
-```
-cluster health: green
-document indexed
-document found
-```
-
 需要先启动 Elasticsearch：
 ```bash
 # 启动 ES
 docker compose up -d
 
 # 运行示例（manual 模式，保持运行）
+cd starter/starter-elasticsearch/examples/basic
 go run . -manual
 ```
+
+启动后示例会打印手动模式提示并保持运行，运行期间可用 `curl http://127.0.0.1:9370/readyz` 检查就绪状态。不带 `-manual` 时自测会自动运行，通过后打印 `SMOKE OK` 并退出。
 
 服务保持运行，可以用对应 CLI 工具验证。`Ctrl+C` 退出服务。
 

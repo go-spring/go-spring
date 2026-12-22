@@ -2,7 +2,7 @@
 
 概览见 [README_CN.md](README_CN.md)。所有行为声明均经源码核对（starter 的
 `starter.go` / `config.go` / `recovery.go` / `starter_test.go`）、可运行的
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)（`bash examples/basic/wiring_test.go/check.sh`）与 [example-otel/](example-otel/)
+[examples/basic/](examples/basic/)（`bash examples/basic/check.sh`）与 [example-otel/](example-otel/)
 （docker-compose 起 Jaeger），以及被封装的协调器
 [`go-spring.org/cloud/experimental/transaction/tcc`](../../../cloud/experimental/transaction/tcc)
 （`tcc.go` / `coordinator.go` / `global.go` / `store.go`）；tracing 部分为
@@ -22,7 +22,7 @@ server，只注册 bean。`spring.transaction` 命名空间与 starter-transacti
 
 一个单进程"订单服务"，把预留库存与冻结余额编排为一个 TCC 事务。第二个参与者的 Try
 故意失败（金额过大），第一个参与者的预留随即被 Cancel —— 正是
-[examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go) 断言的场景。文件树：
+[examples/basic/main.go](examples/basic/main.go) 断言的场景。文件树：
 
 ```
 demo/
@@ -34,7 +34,7 @@ demo/
     └── app.properties
 ```
 
-**go.mod**（关键依赖，与 [examples/basic/wiring_test.go/go.mod](examples/basic/wiring_test.go/go.mod) 同构）：
+**go.mod**（关键依赖，与 [examples/basic/go.mod](examples/basic/go.mod) 同构）：
 
 ```
 require (
@@ -61,7 +61,7 @@ import (
 func main() { gs.Run() }
 ```
 
-**order/order.go** —— 完整 TCC 面（节选自随仓 examples/basic/wiring_test.go；账本实现以它为准）：
+**order/order.go** —— 完整 TCC 面（节选自随仓 examples/basic/；账本实现以它为准）：
 
 ```go
 package order
@@ -161,12 +161,12 @@ func init() {
 }
 ```
 
-（随仓 examples/basic/wiring_test.go 里 `place` 改为每次调用内联构造参与者、闭包捕获 `txID` 参数 —— 两种写法
+（随仓 examples/basic/ 里 `place` 改为每次调用内联构造参与者、闭包捕获 `txID` 参数 —— 两种写法
 都有效。此处展示的 注册表 + `tcc.GlobalTCC(coord, reg)` 形态才是能按方法名恢复的关键；
 注意**恢复期间** Runner 的 ctx 不携带 tx id，生产环境的 Confirm/Cancel 应基于 Try result
 或自持预留表定位，而非依赖 ctx。）
 
-运行路径（自测，与 examples/basic/wiring_test.go 的 `runTest` 同构；此处金额为参数，而上面的注册块固定了
+运行路径（自测，与 examples/basic/ 的 `runTest` 同构；此处金额为参数，而上面的注册块固定了
 演练用的 2/999 —— 二选一保持两条路径一致即可）：
 
 ```go
@@ -200,7 +200,7 @@ func (s *OrderService) place(ctx context.Context, txID string, qty, cost int) (t
 ```
 
 **conf/app.properties** —— 完整注释配置面（复制自
-[examples/basic/wiring_test.go/conf/app.properties](examples/basic/wiring_test.go/conf/app.properties) 并加 tracing）：
+[examples/basic/conf/app.properties](examples/basic/conf/app.properties) 并加 tracing）：
 
 ```properties
 # --- tcc ---------------------------------------------------------------------
@@ -238,7 +238,7 @@ rollback path OK: Cancelled - tcc: participant FreezeBalance Try: insufficient
 **验证**：
 
 ```bash
-bash examples/basic/wiring_test.go/check.sh          # 随仓冒烟：跑两条路径、自断言、退出码 0
+bash examples/basic/check.sh          # 随仓冒烟：跑两条路径、自断言、退出码 0
 # trace 变体：
 docker compose -f example-otel/docker-compose.yml up -d   # Jaeger :4317/:16686
 cd example-otel && go run .    # 断言 span 到达 Jaeger 后自退出
@@ -324,14 +324,14 @@ group。
 ### 4.1 提交与取消演练（随仓）
 
 ```bash
-bash examples/basic/wiring_test.go/check.sh
+bash examples/basic/check.sh
 ```
 
-examples/basic/wiring_test.go 自断言两条路径（提交：账面下降、无冻结；回滚：Try 失败 + 逆序 Cancel、账面不
+examples/basic/ 自断言两条路径（提交：账面下降、无冻结；回滚：Try 失败 + 逆序 Cancel、账面不
 变），任何偏差都以非零退出。日志行：
 
 ```bash
-go run ./examples/basic/wiring_test.go | grep -E 'commit path OK|rollback path OK'
+go run ./examples/basic/ | grep -E 'commit path OK|rollback path OK'
 ```
 
 ### 4.2 Confirm 失败时的行为演练
@@ -390,9 +390,9 @@ go run ./examples/basic/wiring_test.go | grep -E 'commit path OK|rollback path O
 | `tcc: participant "X" must define Try, Confirm and Cancel`（任何动作前） | 存在 nil 相位 —— 协调器 `validate` 在副作用前拒绝 | 三个相位都补齐；与 Saga 步骤不同，TCC 没有可选相位。 |
 | 崩溃后 Cancel 没有执行 | 内存默认 store —— 重启丢日志 | 引入 starter-transaction-gorm 并设 `spring.transaction.tcc.store=gorm`（或自备持久化 `transaction.Store` bean）；仅设 `recover-on-start` 无用。 |
 | `tcc recovery: no participants registered for method "X"` | 参与者在 Runner 里/启动后注册，或方法名漂移 | 在 bean 构造期、以持久化的精确 `Method` 字符串注册。 |
-| 并发事务重复预留 | 预留未按 tx id 键控 → Try 重放不是 no-op（违反防悬挂） | 一切预留以事务 id 为键（`WithTransactionID`），照 examples/basic/wiring_test.go 的账本做。 |
+| 并发事务重复预留 | 预留未按 tx id 键控 → Try 重放不是 no-op（违反防悬挂） | 一切预留以事务 id 为键（`WithTransactionID`），照 examples/basic/ 的账本做。 |
 | `StatusConfirmFailed` 且 `Execute` 返回 nil 错误 | Confirm 最终失败 —— 设计上不算 try 错误 | 对 Confirm 重试/告警（`Participant.Retry` 非零）；查 `Result.Errors`；不存在 Confirm 后的 Cancel 回退。 |
-| Cancel 报 "already released" 类错误 | Cancel 不幂等 / 不耐空回滚 | 让 Cancel 容忍缺失的预留（nil tried 值）—— 见 examples/basic/wiring_test.go 的 `cancel`。 |
+| Cancel 报 "already released" 类错误 | Cancel 不幂等 / 不耐空回滚 | 让 Cancel 容忍缺失的预留（nil tried 值）—— 见 examples/basic/ 的 `cancel`。 |
 | 引了 starter-otel 却无 span | observability 关闭 | 配 `spring.observability.*`。 |
 
 ## 6. 设计体检表

@@ -80,7 +80,7 @@ server 之间的差异放 `Config`；processor 不同的 server 就是另一个 
 
 | 目录 | 演示什么 |
 | --- | --- |
-| [`examples/basic/wiring_test.go`](examples/basic/wiring_test.go/) | 最简单的形态：一个 server、一个 `Server` bean，生成的 `EchoService` processor 外面套一层日志装饰器；compact 协议加 framed 传输，客户端保持一致 |
+| [`examples/basic/`](examples/basic/) | 最简单的形态：一个 server、一个 `Server` bean，生成的 `EchoService` processor 外面套一层日志装饰器；compact 协议加 framed 传输，客户端保持一致 |
 
 ## 生命周期
 

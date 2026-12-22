@@ -76,5 +76,5 @@ After editing `idl/echo.proto` (needs the `kitex` tool plus `protoc` and
 
 ```bash
 go install github.com/cloudwego/kitex/tool/cmd/kitex@latest
-./scripts/gen-code.sh
+./idl/gen.sh
 ```

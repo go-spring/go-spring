@@ -11,7 +11,7 @@
 ## 手动验证
 
 ```bash
-cd starter-config-file/examples/configtree/main.go
+cd starter/starter-config-file/examples/configtree
 go run . -manual
 ```
 

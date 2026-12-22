@@ -30,7 +30,10 @@ newConsumer
      application handler with recover + optional middleware
 
 Run  — after the readiness signal, QueueSubscribe every topic with the group,
-       then block until Stop. Stop — unsubscribe every topic and drain.
+       then block until ctx is cancelled or Stop is called. Both exits run the
+       same once-guarded cleanup: cancel the wait, unsubscribe every topic and
+       drain the connection; Stop is therefore idempotent and returns the drain
+       error.
 ```
 
 ## 2. Delivery semantics

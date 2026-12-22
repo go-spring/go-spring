@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"container/list"
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -31,6 +32,7 @@ import (
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs/internal/gs"
 	"go-spring.org/spring/gs/internal/gs_bean"
+	"go-spring.org/spring/gs/internal/gs_cond"
 	"go-spring.org/spring/gs/internal/gs_dync"
 	"go-spring.org/spring/gs/internal/gs_lazy"
 	"go-spring.org/spring/gs/internal/gs_util"
@@ -85,6 +87,9 @@ func (c *Injecting) RefreshProperties(ctx context.Context, p flatten.Storage) er
 //  4. Registers destroyer callbacks for beans in dependency-safe order.
 //  5. Cleans up metadata.
 //
+// beans holds every registered definition; the ones a condition dropped are
+// indexed apart, only to explain a missing dependency.
+//
 // Behavior is influenced by properties:
 // - spring.force-autowire-is-nullable: whether missing dependencies are treated as nullable.
 func (c *Injecting) Refresh(roots, beans []*gs_bean.BeanDefinition) (err error) {
@@ -111,7 +116,15 @@ func (c *Injecting) run(roots, beans []*gs_bean.BeanDefinition, validate bool) (
 	// Step 1: Build bean indexes for lookup by name and type.
 	beansByName := make(map[string][]*gs_bean.BeanDefinition)
 	beansByType := make(map[reflect.Type][]*gs_bean.BeanDefinition)
+	deletedByType := make(map[reflect.Type][]*gs_bean.BeanDefinition)
 	for _, b := range beans {
+		if b.GetStatus() == gs_bean.StatusDeleted {
+			deletedByType[b.GetType()] = append(deletedByType[b.GetType()], b)
+			for _, t := range b.GetExports() {
+				deletedByType[t] = append(deletedByType[t], b)
+			}
+			continue
+		}
 		beansByName[b.GetName()] = append(beansByName[b.GetName()], b)
 		beansByType[b.GetType()] = append(beansByType[b.GetType()], b)
 		for _, t := range b.GetExports() { // Register additional exported types
@@ -124,20 +137,22 @@ func (c *Injecting) run(roots, beans []*gs_bean.BeanDefinition, validate bool) (
 
 	stack := NewStack()
 	defer func() {
-		// If wiring failed, log the error together with the wiring path at
-		// the point of failure (captured in wireBean before the stack
-		// unwound): the error names the bean that failed, the path shows
-		// what pulled it in.
+		// The wiring path at the point of failure (captured in wireBean before
+		// the stack unwound) travels inside the error, so the one line the
+		// caller prints shows both the bean that failed and what pulled it in.
 		if err != nil {
-			log.Error(context.Background(), gs.BeanWireTag, err, "wire beans failed", log.Strings("path", stack.failedPath))
+			var e *gs.InjectionError
+			if errors.As(err, &e) && len(e.Path) == 0 {
+				e.Path = stack.failedPath
+			}
 		}
 	}()
 
 	r := &Injector{
-		state:                   gs.RefreshDefault,
 		props:                   c.props,
 		beansByName:             beansByName,
 		beansByType:             beansByType,
+		deletedByType:           deletedByType,
 		forceAutowireIsNullable: forceAutowireIsNullable,
 		validate:                validate,
 	}
@@ -145,7 +160,6 @@ func (c *Injecting) run(roots, beans []*gs_bean.BeanDefinition, validate bool) (
 	// Step 2: Wire all root beans. Validation additionally walks every active
 	// bean, because a registered bean is a declared part of the graph even when
 	// nothing reachable from a root pulls it.
-	r.state = gs.Refreshing
 	for _, b := range roots {
 		if err = r.wireBean(b, stack); err != nil {
 			return err
@@ -153,6 +167,9 @@ func (c *Injecting) run(roots, beans []*gs_bean.BeanDefinition, validate bool) (
 	}
 	if validate {
 		for _, b := range beans {
+			if b.GetStatus() == gs_bean.StatusDeleted {
+				continue
+			}
 			if err = r.wireBean(b, stack); err != nil {
 				return err
 			}
@@ -160,7 +177,7 @@ func (c *Injecting) run(roots, beans []*gs_bean.BeanDefinition, validate bool) (
 	}
 
 	// Step 3: Fill the Lazy-typed slots recorded during wiring. It still runs
-	// while Refreshing so a slot can construct the bean it names, even one
+	// during wiring so a slot can construct the bean it names, even one
 	// nothing else pulled; a nullable slot with no bean gets the zero value.
 	// Resolution can record further slots, so len is re-read every iteration on
 	// purpose — a range would snapshot the slice and miss them. Hard (non-Lazy)
@@ -169,7 +186,7 @@ func (c *Injecting) run(roots, beans []*gs_bean.BeanDefinition, validate bool) (
 	for i := 0; i < len(stack.lazyRefs); i++ {
 		ref := stack.lazyRefs[i]
 		if b, err = r.getBean(ref.value.Type(), ref.tag, ref.owner, stack); err != nil {
-			return gs.WrapInjectErr(ref.value.Type().String(), err, "lazy dependency cannot be resolved")
+			return gs.WrapInjectErr(ref.owner, err, "lazy dependency in %s cannot be resolved", ref.at)
 		}
 		if b == nil {
 			ref.value.Set(reflect.Zero(ref.value.Type()))
@@ -177,8 +194,6 @@ func (c *Injecting) run(roots, beans []*gs_bean.BeanDefinition, validate bool) (
 		}
 		ref.value.Set(b.GetValue())
 	}
-
-	r.state = gs.Refreshed
 
 	// Step 4: Collect destroyer callbacks in dependency-safe order. Validation
 	// never runs them, so it does not need the list.
@@ -222,10 +237,10 @@ func (c *Injecting) Close() {
 // - Lazy field handling and circular dependency detection.
 // - Respecting forceAutowireIsNullable flag to treat missing dependencies as optional.
 type Injector struct {
-	state                   gs.RefreshState                            // Current wiring state
 	props                   *gs_dync.Properties                        // Property resolver
 	beansByName             map[string][]*gs_bean.BeanDefinition       // Beans indexed by name
 	beansByType             map[reflect.Type][]*gs_bean.BeanDefinition // Beans indexed by type
+	deletedByType           map[reflect.Type][]*gs_bean.BeanDefinition // Beans dropped by a condition, indexed by type
 	forceAutowireIsNullable bool                                       // Treat missing references as nullable
 	validate                bool                                       // Resolve the graph without constructing beans
 }
@@ -312,13 +327,91 @@ func toWireString(tags []WireTag) string {
 	return buf.String()
 }
 
+// explainMissing says why no active bean matches the type and the name: it
+// states each cause, then what to do about it. The causes are the bean was
+// never registered, a condition disabled it, the name is not one of the
+// registered names, or the bean with that name does not export the type.
+func (c *Injector) explainMissing(t reflect.Type, name string, stack *Stack) string {
+	var causes, fixes []string
+
+	named := c.beansByName[name]
+	exports := false
+	for _, b := range named {
+		if b.GetType() == t || slices.Contains(b.GetExports(), t) {
+			exports = true
+		}
+	}
+	deleted := c.deletedByType[t]
+
+	switch {
+	case len(named) > 0 && !exports:
+		var types []string
+		for _, b := range named {
+			types = append(types, b.GetType().String())
+		}
+		causes = append(causes, fmt.Sprintf("the bean %q (%s) is registered but does not export %s",
+			name, strings.Join(types, ", "), t))
+		fixes = append(fixes, fmt.Sprintf("add .As[%s]() to its definition", t))
+	case name != "" && len(c.beansByType[t]) > 0:
+		var names []string
+		for _, b := range c.beansByType[t] {
+			names = append(names, b.GetName())
+		}
+		causes = append(causes, fmt.Sprintf("no bean named %q of type %s is registered, the beans of this type are named [%s]",
+			name, t, strings.Join(names, ", ")))
+		fixes = append(fixes, "use one of those names in the tag")
+	case len(named) == 0 && len(c.beansByType[t]) == 0 && len(deleted) == 0:
+		if name != "" {
+			causes = append(causes, fmt.Sprintf("no bean named %q of type %s is registered", name, t))
+		} else {
+			causes = append(causes, fmt.Sprintf("no bean of type %s is registered", t))
+		}
+		fixes = append(fixes, fmt.Sprintf("register one with gs.Provide, or make this injection optional with the \"?\" tag"))
+	}
+
+	for _, b := range deleted {
+		s := fmt.Sprintf("the bean %s of type %s is registered but disabled by condition %s", b.String(), t, b.GetRejectedBy())
+		if values := gs_cond.PropertyValues(b.GetRejectedBy(), NewArgContext(c, stack)); len(values) > 0 {
+			s += ", " + strings.Join(values, ", ")
+		}
+		// An OnBean condition fails because its selector finds nothing: say so,
+		// which is the next link in the chain of "why is this bean missing".
+		if id, ok := gs_cond.BeanSelector(b.GetRejectedBy()); ok && len(c.findBeans(id)) == 0 {
+			s += fmt.Sprintf(", and no bean of type %s is registered", id.Type)
+		}
+		causes = append(causes, s)
+		if len(fixes) == 0 {
+			fixes = append(fixes, "satisfy the condition, or make this injection optional with the \"?\" tag")
+		}
+	}
+	return strings.Join(append(causes, fixes...), "; ")
+}
+
+// explainAmbiguous builds the error for several beans answering one single-bean
+// injection point; the container never picks one on its own.
+func explainAmbiguous(found []*gs_bean.BeanDefinition, t reflect.Type, tag WireTag) error {
+	var names []string
+	for _, b := range found {
+		names = append(names, b.String())
+	}
+	s := fmt.Sprintf("found %d beans of type %s", len(found), t)
+	if tag.beanName != "" {
+		s += fmt.Sprintf(" named %q", tag.beanName)
+	}
+	s += fmt.Sprintf(": [%s]; register them under conditions so that only one is active", strings.Join(names, ", "))
+	if tag.beanName == "" {
+		s += ", or name the one you want in the tag"
+	}
+	return errutil.Explain(nil, "%s", s)
+}
+
 // getBean retrieves a single bean of the given type that matches the WireTag.
 // Behavior:
 // - Validates the type is suitable for injection.
 // - Filters by bean name if WireTag.beanName is set.
 // - Respects WireTag.nullable; returns nil if no matching bean and nullable.
 // - Returns an error if multiple matching beans are found.
-// - If the container is currently Refreshing, the bean will be wired before returning.
+// - The bean is wired before returning.
 func (c *Injector) getBean(t reflect.Type, tag WireTag, owner string, stack *Stack) (*gs_bean.BeanDefinition, error) {
 	// Ensure the target type is valid for injection.
 	if !typeutil.IsBeanInjectionTarget(t) {
@@ -351,7 +444,7 @@ func (c *Injector) getBean(t reflect.Type, tag WireTag, owner string, stack *Sta
 		log.Info(context.Background(), gs.BeanWireTag, "bean not found",
 			log.String("owner", owner), log.String("type", t.String()), log.String("tag", tag.String()),
 			log.Strings("candidates", beanNames(c.beansByType[t])))
-		return nil, errutil.Explain(nil, "cannot find bean for tag %q and type %q", tag, t)
+		return nil, errutil.Explain(nil, "%s", c.explainMissing(t, tag.beanName, stack))
 	}
 
 	// Multiple candidates are an error, not a "pick the best one" situation.
@@ -366,19 +459,15 @@ func (c *Injector) getBean(t reflect.Type, tag WireTag, owner string, stack *Sta
 		log.Info(context.Background(), gs.BeanWireTag, "bean ambiguity",
 			log.String("owner", owner), log.String("type", t.String()), log.String("tag", tag.String()),
 			log.Strings("candidates", names))
-		err := errutil.Explain(nil, "found %d beans for tag %q and type %q, [%s]",
-			len(foundBeans), tag, t, strings.Join(names, ", "))
-		return nil, err
+		return nil, explainAmbiguous(foundBeans, t, tag)
 	}
 
 	b := foundBeans[0]
 	log.Info(context.Background(), gs.BeanWireTag, "bean matched",
 		log.String("owner", owner), log.String("type", t.String()), log.String("tag", tag.String()),
 		log.Strings("candidates", beanNames(c.beansByType[t])), log.String("bean", b.String()))
-	if c.state == gs.Refreshing {
-		if err := c.wireBean(b, stack); err != nil {
-			return nil, err
-		}
+	if err := c.wireBean(b, stack); err != nil {
+		return nil, err
 	}
 	return b, nil
 }
@@ -389,7 +478,7 @@ func (c *Injector) getBean(t reflect.Type, tag WireTag, owner string, stack *Sta
 // - Tags marked nullable are skipped if not found.
 // - Ensures deterministic order: before '*' -> '*' -> after '*'.
 // - Returns an error if required beans are missing or duplicates are detected.
-// - During Refreshing state, each returned bean is wired before inclusion.
+// - Each returned bean is wired before inclusion.
 func (c *Injector) getBeans(t reflect.Type, tags []WireTag, nullable bool,
 	stack *Stack) ([]*gs_bean.BeanDefinition, error) {
 
@@ -441,9 +530,11 @@ func (c *Injector) getBeans(t reflect.Type, tags []WireTag, nullable bool,
 				log.Info(context.Background(), gs.BeanWireTag, "bean ambiguity",
 					log.String("owner", stack.owner()), log.String("type", t.String()), log.String("tag", item.String()),
 					log.Strings("candidates", names))
-				err := errutil.Explain(nil, "found %d beans for tag %q and type %q, [%s]",
-					len(matched), item, t, strings.Join(names, ", "))
-				return nil, err
+				var found []*gs_bean.BeanDefinition
+				for _, i := range matched {
+					found = append(found, beans[i])
+				}
+				return nil, explainAmbiguous(found, t.Elem(), item)
 			}
 
 			// Error if no matching bean is found (unless the tag is nullable)
@@ -451,7 +542,7 @@ func (c *Injector) getBeans(t reflect.Type, tags []WireTag, nullable bool,
 				if item.nullable {
 					continue
 				}
-				return nil, errutil.Explain(nil, "cannot find bean for tag %q and type %q", item, t)
+				return nil, errutil.Explain(nil, "%s", c.explainMissing(t.Elem(), item.beanName, stack))
 			}
 
 			// Classify beans as before or after the '*'
@@ -512,7 +603,10 @@ func (c *Injector) getBeans(t reflect.Type, tags []WireTag, nullable bool,
 		log.Info(context.Background(), gs.BeanWireTag, "beans not found",
 			log.String("owner", stack.owner()), log.String("type", t.String()), log.String("tag", toWireString(tags)),
 			log.Strings("candidates", candidates))
-		return nil, errutil.Explain(nil, "no beans collected for tags %q", toWireString(tags))
+		if len(tags) > 0 {
+			return nil, errutil.Explain(nil, "%s, collection tags %q", c.explainMissing(t.Elem(), "", stack), toWireString(tags))
+		}
+		return nil, errutil.Explain(nil, "%s", c.explainMissing(t.Elem(), "", stack))
 	}
 
 	seen := make(map[*gs_bean.BeanDefinition]struct{}, len(beans))
@@ -523,12 +617,9 @@ func (c *Injector) getBeans(t reflect.Type, tags []WireTag, nullable bool,
 		seen[b] = struct{}{}
 	}
 
-	// If the container is in the refreshing state, wire the beans before returning them
-	if c.state == gs.Refreshing {
-		for _, b := range beans {
-			if err := c.wireBean(b, stack); err != nil {
-				return nil, err
-			}
+	for _, b := range beans {
+		if err := c.wireBean(b, stack); err != nil {
+			return nil, err
 		}
 	}
 	log.Info(context.Background(), gs.BeanWireTag, "beans collected",
@@ -543,7 +634,7 @@ func (c *Injector) getBeans(t reflect.Type, tags []WireTag, nullable bool,
 // - Honors nullable tags, including the forceAutowireIsNullable setting.
 // - Populates slices/maps with wired bean values, sorting slices by bean name.
 // - Records Lazy-typed slots for the resolution pass instead of resolving them here.
-func (c *Injector) autowire(v reflect.Value, str string, stack *Stack) error {
+func (c *Injector) autowire(v reflect.Value, str string, stack *Stack, at string) error {
 	// Resolve placeholder expressions (e.g., ${...}) from configuration
 	str, err := conf.Resolve(c.props.Data(), str)
 	if err != nil {
@@ -565,7 +656,7 @@ func (c *Injector) autowire(v reflect.Value, str string, stack *Stack) error {
 		if c.forceAutowireIsNullable {
 			tag.nullable = true
 		}
-		stack.lazyRefs = append(stack.lazyRefs, lazyRef{value: value, tag: tag, owner: stack.owner()})
+		stack.lazyRefs = append(stack.lazyRefs, lazyRef{value: value, tag: tag, owner: stack.owner(), at: at})
 		return nil
 	}
 
@@ -896,8 +987,8 @@ func (c *Injector) wireStruct(b *gs_bean.BeanDefinition, v reflect.Value, t refl
 			tag, ok = ft.Tag.Lookup("inject")
 		}
 		if ok {
-			if err := c.autowire(fv, tag, stack); err != nil {
-				return gs.WrapInjectErr(b.String(), err)
+			if err := c.autowire(fv, tag, stack, "field "+ft.Name); err != nil {
+				return gs.WrapInjectErr(b.String(), err, "field %s", ft.Name)
 			}
 			continue
 		}
@@ -920,7 +1011,7 @@ func (c *Injector) wireStruct(b *gs_bean.BeanDefinition, v reflect.Value, t refl
 			} else {
 				// Refresh the field value from configuration
 				if err := c.props.RefreshField(fv.Addr(), subParam); err != nil {
-					return gs.WrapInjectErr(b.String(), err)
+					return gs.WrapInjectErr(b.String(), err, "field %s", ft.Name)
 				}
 			}
 			continue
@@ -964,6 +1055,7 @@ type lazyRef struct {
 	value gs_lazy.Value
 	tag   WireTag
 	owner string // the bean holding the slot, logged when the slot is resolved
+	at    string // where the slot sits in the owner, e.g. "field R"
 }
 
 // Stack holds per-refresh state used while wiring beans.
@@ -1145,5 +1237,5 @@ func (a *ArgContext) Bind(v reflect.Value, tag string) error {
 // Wire performs dependency injection on the given reflect.Value
 // using the specified tag, leveraging the current wiring stack.
 func (a *ArgContext) Wire(v reflect.Value, tag string) error {
-	return a.c.autowire(v, tag, a.stack)
+	return a.c.autowire(v, tag, a.stack, "a constructor argument")
 }

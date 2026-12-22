@@ -196,7 +196,7 @@ func extractBeans(beans []*gs_bean.BeanDefinition) (_, _ []*gs_bean.BeanDefiniti
 func TestInjecting(t *testing.T) {
 
 	t.Run("success", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		r := New(flatten.MapProperties(map[string]any{
 			"spring": map[string]any{
 				"force-autowire-is-nullable": true,
 			},
@@ -216,7 +216,7 @@ func TestInjecting(t *testing.T) {
 					"str": "hello",
 				},
 			},
-		})))
+		}))
 
 		myFilter := &FilterImpl{}
 
@@ -280,7 +280,7 @@ func TestInjecting(t *testing.T) {
 		assert.That(t, s.Server.arg.readTimeout).Equal(0)
 		assert.That(t, s.Server.arg.writeTimeout).Equal(100)
 
-		err = r.RefreshProperties(context.Background(), flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err = r.RefreshProperties(context.Background(), flatten.MapProperties(map[string]any{
 			"spring": map[string]any{
 				"force-autowire-is-nullable": true,
 			},
@@ -301,7 +301,7 @@ func TestInjecting(t *testing.T) {
 				},
 			},
 			"addr": "0.0.0.0:5050",
-		})))
+		}))
 		assert.That(t, err).Nil()
 
 		assert.That(t, s.Service.Repository.Addr.Value()).Equal("0.0.0.0:5050")
@@ -312,7 +312,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - primitive type", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(new(struct {
 				A int `autowire:""`
@@ -323,7 +323,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - ambiguous bean for single value", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(new(struct {
 				Logger Logger `autowire:""`
@@ -336,7 +336,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - wildcard for single value", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(new(struct {
 				Logger Logger `autowire:"*"`
@@ -348,7 +348,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - nullable wildcard for single value", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(new(struct {
 				Logger Logger `autowire:"*?"`
@@ -360,7 +360,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - slice", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(new(struct {
 				A []int `autowire:""`
@@ -371,7 +371,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - invalid collection pattern", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(new(struct {
 				Loggers []Logger `autowire:"*,*"`
@@ -382,7 +382,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - ambiguous bean for collection", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(new(struct {
 				Loggers []Logger `autowire:"biz,*"`
@@ -395,7 +395,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - duplicate bean for collection", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(new(struct {
 				Loggers []Logger `autowire:"biz,biz"`
@@ -407,29 +407,29 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - no matching beans", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(new(struct {
 				Loggers []Logger `autowire:""`
 			})),
 		}
 		err := r.Refresh(extractBeans(beans))
-		assert.Error(t, err).Matches("no beans collected")
+		assert.Error(t, err).Matches("no bean of type injecting.Logger is registered")
 	})
 
 	t.Run("wire error - bean not found", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(new(struct {
 				Loggers []Logger `autowire:"sys"`
 			})),
 		}
 		err := r.Refresh(extractBeans(beans))
-		assert.Error(t, err).Matches("cannot find bean")
+		assert.Error(t, err).Matches("no bean")
 	})
 
 	t.Run("wire error - init failure", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(new(struct {
 				Loggers []Logger `autowire:"sys"`
@@ -443,7 +443,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - invalid tag", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(new(struct {
 				Loggers []Logger `autowire:"${"`
@@ -454,7 +454,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - invalid collection tag", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(new(struct {
 				Loggers []Logger `autowire:"*?,${"`
@@ -465,7 +465,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - collection with no matches", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		s := new(struct {
 			Loggers [3]Logger `autowire:"*?"`
 		})
@@ -479,7 +479,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - missing property", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(&SimpleLogger{}).DependsOn(
 				gs.BeanIDFor[*ZeroLogger](),
@@ -487,15 +487,15 @@ func TestInjecting(t *testing.T) {
 			provideBean(NewZeroLogger),
 		}
 		err := r.Refresh(extractBeans(beans))
-		assert.Error(t, err).Matches(`property "" does not exist`)
+		assert.Error(t, err).Matches(`property "" is not set`)
 	})
 
 	t.Run("wire error - missing required dependencies", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		r := New(flatten.MapProperties(map[string]any{
 			"spring": map[string]any{
 				"force-autowire-is-nullable": true,
 			},
-		})))
+		}))
 		s := struct {
 			Logger *ZeroLogger `inject:""`
 		}{}
@@ -509,7 +509,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - provider returning error - 1", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		s := struct {
 			Logger *ZeroLogger `inject:""`
 		}{}
@@ -524,11 +524,11 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - provider returning error - 2", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		r := New(flatten.MapProperties(map[string]any{
 			"spring": map[string]any{
 				"force-autowire-is-nullable": true,
 			},
-		})))
+		}))
 		s := struct {
 			Logger *ZeroLogger `inject:""`
 		}{}
@@ -544,7 +544,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - provider returning error - 3", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			provideBean(func() (*ZeroLogger, error) {
 				return nil, nil
@@ -555,13 +555,13 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("no beans", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		err := r.Refresh(extractBeans(nil))
 		assert.That(t, err).Nil()
 	})
 
 	t.Run("wire error - malformed tag", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(new(struct {
 				Int int `value:"int"`
@@ -572,32 +572,32 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - struct - missing properties", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(new(struct {
 				ServiceConfig
 			})),
 		}
 		err := r.Refresh(extractBeans(beans))
-		assert.Error(t, err).Matches("property \"config.int\" does not exist")
+		assert.Error(t, err).Matches("property \"config.int\" is not set")
 	})
 
 	t.Run("wire error - struct - missing prefixed properties", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(new(struct {
 				ServiceConfig `value:"${svr}"`
 			})),
 		}
 		err := r.Refresh(extractBeans(beans))
-		assert.Error(t, err).Matches("property \"svr.config.int\" does not exist")
+		assert.Error(t, err).Matches("property \"svr.config.int\" is not set")
 	})
 
 	t.Run("wire error - embedded pointer value tag", func(t *testing.T) {
 		type Config struct {
 			Value int `value:"${value:=1}"`
 		}
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(&struct {
 				*Config `value:"${config}"`
@@ -608,7 +608,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("wire error - destruction failure", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(&SimpleLogger{}).Destroy(func(l *SimpleLogger) error {
 				return errutil.Explain(nil, "destroy error")
@@ -620,7 +620,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("map injection", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(&ZeroLogger{}).Name("logger1").As[CtxLogger](),
 			objectBean(&ZeroLogger{}).Name("logger2").As[CtxLogger](),
@@ -633,7 +633,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("map injection non string key returns error", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(&ZeroLogger{}).Name("1").As[CtxLogger](),
 			objectBean(new(struct {
@@ -645,7 +645,7 @@ func TestInjecting(t *testing.T) {
 	})
 
 	t.Run("slice injection keeps explicit order", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		z := &ZeroLogger{}
 		a := &SimpleLogger{}
 		s := new(struct {
@@ -776,7 +776,7 @@ func NewJ() *J {
 func TestCircularBean(t *testing.T) {
 
 	t.Run("not truly circular - object", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		s := new(struct {
 			A *A `autowire:""`
 			B *B `autowire:""`
@@ -796,7 +796,7 @@ func TestCircularBean(t *testing.T) {
 	})
 
 	t.Run("not truly circular - constructor", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		s := new(struct {
 			C *C `autowire:""`
 			D *D `autowire:""`
@@ -816,7 +816,7 @@ func TestCircularBean(t *testing.T) {
 	})
 
 	t.Run("found circular - direct", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			provideBean(NewE, gs_arg.Tag("?")),
 			objectBean(&F{}),
@@ -827,7 +827,7 @@ func TestCircularBean(t *testing.T) {
 	})
 
 	t.Run("circular resolved via lazy", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		beans := []*gs_bean.BeanDefinition{
 			provideBean(NewH),
 			objectBean(&I{}),
@@ -838,7 +838,7 @@ func TestCircularBean(t *testing.T) {
 	})
 
 	t.Run("found circular - lazy", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		s := new(struct {
 			H *H `autowire:""`
 			I *I `autowire:""`
@@ -904,7 +904,7 @@ func (d *DestroyE) Destroy() {
 func TestDestroy(t *testing.T) {
 
 	t.Run("independent", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		s := new(struct {
 			DestroyA *DestroyA `autowire:""`
 			DestroyB *DestroyB `autowire:""`
@@ -925,7 +925,7 @@ func TestDestroy(t *testing.T) {
 	})
 
 	t.Run("dependency", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		s := new(struct {
 			DestroyC *DestroyC `autowire:""`
 			DestroyE *DestroyE `autowire:""`
@@ -956,7 +956,7 @@ func TestDyncValue(t *testing.T) {
 	t.Run("without dync value", func(t *testing.T) {
 		release := make(chan string, 2)
 
-		r := New(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{})))
+		r := New(flatten.MapProperties(map[string]any{}))
 
 		b1 := objectBean(&SimpleLogger{}).Name("biz")
 		runtime.AddCleanup(&b1, func(s string) {
@@ -991,7 +991,7 @@ func TestDyncValue(t *testing.T) {
 	})
 
 	t.Run("with dync value", func(t *testing.T) {
-		r := New(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{})))
+		r := New(flatten.MapProperties(map[string]any{}))
 		beans := []*gs_bean.BeanDefinition{
 			objectBean(&DyncValue{}).Name("biz"),
 			objectBean(&SimpleLogger{}).Name("sys"),
@@ -1018,7 +1018,7 @@ func TestInjectionErrorFormat(t *testing.T) {
 
 	beans := []*gs_bean.BeanDefinition{cfg, svc}
 	roots, _ := extractBeans(beans)
-	r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+	r := New(flatten.NewProperties(nil))
 	err := r.Refresh(roots, beans)
 	assert.That(t, err).NotNil()
 
@@ -1026,7 +1026,7 @@ func TestInjectionErrorFormat(t *testing.T) {
 	// field could not be wired (Service, the direct parent of the lookup).
 	var e *gs.InjectionError
 	assert.That(t, errors.As(err, &e)).True()
-	assert.String(t, err.Error()).Matches(`wire bean service\(\), err cannot find bean for tag "" and type "\*injecting\.Repo"`)
+	assert.String(t, err.Error()).Matches(`cannot wire bean service\(\): field Repo: no bean of type \*injecting\.Repo is registered; register one with gs\.Provide.*"\?" tag \(wiring path: config\(\) -> service\(\)\)`)
 	assert.That(t, e.Bean).Equal("service()")
 	assert.That(t, e.Unwrap()).NotNil()
 }
@@ -1071,7 +1071,7 @@ func TestLazyType(t *testing.T) {
 			objectBean(holder),
 			objectBean(target).Name("lazy_target"),
 		}
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		assert.Error(t, r.Refresh(extractBeans(beans))).Nil()
 		assert.That(t, holder.Target.Get()).Equal(target)
 	})
@@ -1083,7 +1083,7 @@ func TestLazyType(t *testing.T) {
 			holder,
 			objectBean(target).Name("lazy_target"),
 		}
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		assert.Error(t, r.Refresh(extractBeans(beans))).Nil()
 		got := holder.GetValue().Interface().(*lazyCtorHolder)
 		assert.That(t, got.Target.Get()).Equal(target)
@@ -1097,7 +1097,7 @@ func TestLazyType(t *testing.T) {
 			objectBean(holder),
 			objectBean(target).Name("lazy_target"),
 		}
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		assert.Error(t, r.Refresh(roots, beans)).Nil()
 		assert.That(t, target.N).Equal(7) // constructed (value tag applied) by resolution
 		assert.That(t, holder.Target.Get()).Equal(target)
@@ -1110,7 +1110,7 @@ func TestLazyType(t *testing.T) {
 			objectBean(a).Name("lazy_a"),
 			objectBean(b).Name("lazy_b"),
 		}
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		assert.Error(t, r.Refresh(extractBeans(beans))).Nil()
 		assert.That(t, a.B.Get()).Equal(b)
 		assert.That(t, b.A.Get()).Equal(a)
@@ -1118,17 +1118,17 @@ func TestLazyType(t *testing.T) {
 
 	t.Run("missing target fails wiring", func(t *testing.T) {
 		beans := []*gs_bean.BeanDefinition{objectBean(&lazyFieldHolder{})}
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		err := r.Refresh(extractBeans(beans))
 		assert.That(t, err).NotNil()
-		assert.String(t, err.Error()).Contains("lazy dependency cannot be resolved")
-		assert.String(t, err.Error()).Contains("cannot find bean")
+		assert.String(t, err.Error()).Contains("lazy dependency in field Target cannot be resolved")
+		assert.String(t, err.Error()).Contains("no bean")
 	})
 
 	t.Run("nullable target fills zero", func(t *testing.T) {
 		holder := &lazyNullableHolder{}
 		beans := []*gs_bean.BeanDefinition{objectBean(holder)}
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		assert.Error(t, r.Refresh(extractBeans(beans))).Nil()
 		assert.That(t, holder.Target.Get()).Equal((*lazyTarget)(nil))
 	})
@@ -1176,7 +1176,7 @@ type lazyStaleTag struct {
 // TestLazyTypeEdges pins the slot's boundary behavior.
 func TestLazyTypeEdges(t *testing.T) {
 	newInjector := func() *Injecting {
-		return New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		return New(flatten.NewProperties(nil))
 	}
 
 	t.Run("unexported field", func(t *testing.T) {
@@ -1245,7 +1245,7 @@ func TestLazyTypeEdges(t *testing.T) {
 		err := newInjector().Refresh(extractBeans(beans))
 		assert.That(t, err).NotNil()
 		assert.String(t, err.Error()).Contains("lazy_target,lazy")
-		assert.String(t, err.Error()).Contains("cannot find bean")
+		assert.String(t, err.Error()).Contains("no bean")
 	})
 
 	t.Run("constructor nullable", func(t *testing.T) {
@@ -1298,7 +1298,7 @@ func TestWiringDecisionLog(t *testing.T) {
 
 	t.Run("success trace", func(t *testing.T) {
 		buf := captureWireLog(t)
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		holder := objectBean(&wireLogHolder{})
 		beans := []*gs_bean.BeanDefinition{
 			holder,
@@ -1333,7 +1333,7 @@ func TestWiringDecisionLog(t *testing.T) {
 
 	t.Run("failure trace", func(t *testing.T) {
 		buf := captureWireLog(t)
-		r := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		r := New(flatten.NewProperties(nil))
 		inner := objectBean(&InnerService{})
 		outer := objectBean(new(struct {
 			Inner *InnerService `autowire:""`
@@ -1343,16 +1343,16 @@ func TestWiringDecisionLog(t *testing.T) {
 			objectBean(&FilterImpl{}).Name("my_filter").As[Filter](),
 			objectBean(&FilterImpl{}).Name("my_filter").As[Filter](),
 		}
-		assert.Error(t, r.Refresh(extractBeans(beans))).Matches("found 2 beans")
+		err := r.Refresh(extractBeans(beans))
+		assert.Error(t, err).Matches("found 2 beans")
 		out := buf.String()
 
 		ambiguity := findLine(t, out, "bean ambiguity", "owner="+inner.String(), "type=injecting.Filter")
 		assert.That(t, strings.Count(ambiguity, "my_filter(")).Equal(2)
 
-		// The error line shows the wiring path at the failure point.
-		failed := findLine(t, out, "wire beans failed", "path=[")
-		// outer -> inner, the path that pulled the failing injection point in.
-		assert.String(t, failed).Contains(`path=["outer()","InnerService()"]`)
+		// The error carries the wiring path at the failure point: outer ->
+		// inner, the path that pulled the failing injection point in.
+		assert.String(t, err.Error()).Contains(`(wiring path: outer() -> InnerService())`)
 	})
 }
 
@@ -1365,7 +1365,7 @@ func TestWiringDecisionLogLazyAndDependsOn(t *testing.T) {
 			holder,
 			objectBean(&lazyTarget{}).Name("lazy_target"),
 		}
-		assert.Error(t, New(flatten.NewPropertiesStorage(flatten.NewProperties(nil))).Refresh(extractBeans(beans))).Nil()
+		assert.Error(t, New(flatten.NewProperties(nil)).Refresh(extractBeans(beans))).Nil()
 
 		// The slot is resolved after the holder finished wiring, so the
 		// stack is empty by then; the owner must still point at the holder.
@@ -1381,9 +1381,99 @@ func TestWiringDecisionLogLazyAndDependsOn(t *testing.T) {
 			holder,
 			objectBean(&FilterImpl{}).Name("my_filter").As[Filter](),
 		}
-		assert.Error(t, New(flatten.NewPropertiesStorage(flatten.NewProperties(nil))).Refresh(extractBeans(beans))).Nil()
+		assert.Error(t, New(flatten.NewProperties(nil)).Refresh(extractBeans(beans))).Nil()
 
 		line := findLine(t, buf.String(), "depends on resolved", "owner=holder()", "bean_id=no_such_bean")
 		assert.String(t, line).Contains("beans=[]")
+	})
+}
+
+type explainDb interface{ Ping() }
+
+type explainMySQL struct{}
+
+func (*explainMySQL) Ping() {}
+
+type explainPostgres struct{}
+
+func (*explainPostgres) Ping() {}
+
+type explainSvc struct {
+	DB explainDb `autowire:"db"`
+}
+
+func TestInjectionErrorExplainMissing(t *testing.T) {
+
+	newSvc := func() *gs_bean.BeanDefinition {
+		return objectBean(&explainSvc{}).Name("svc")
+	}
+	mysql := func() *gs_bean.BeanDefinition {
+		return objectBean(&explainMySQL{}).Name("mysql").As[explainDb]()
+	}
+	postgres := func() *gs_bean.BeanDefinition {
+		return objectBean(&explainPostgres{}).Name("postgres").As[explainDb]()
+	}
+
+	t.Run("disabled by a property condition, property set", func(t *testing.T) {
+		// Resolving drops MySQL and records the condition; injecting reads it.
+		db := mysql().Condition(gs_cond.OnProperty("db.enabled").HavingValue("true"))
+		db.SetStatus(gs_bean.StatusDeleted)
+		db.SetRejectedBy(gs_cond.OnProperty("db.enabled").HavingValue("true"))
+		beans := []*gs_bean.BeanDefinition{newSvc(), db}
+		err := New(flatten.MapProperties(map[string]any{
+			"db": map[string]any{"enabled": "false"},
+		})).Refresh(extractBeans(beans))
+		assert.Error(t, err).Matches(`field DB: the bean mysql\(\) of type injecting\.explainDb is registered but disabled by condition OnProperty\(name=db\.enabled,havingValue=true\), property "db\.enabled" is "false"; satisfy the condition, or make this injection optional with the "\?" tag`)
+	})
+
+	t.Run("disabled by a property condition, property unset", func(t *testing.T) {
+		db := mysql().Condition(gs_cond.OnProperty("db.enabled"))
+		db.SetStatus(gs_bean.StatusDeleted)
+		db.SetRejectedBy(gs_cond.OnProperty("db.enabled"))
+		beans := []*gs_bean.BeanDefinition{newSvc(), db}
+		err := New(flatten.NewProperties(nil)).Refresh(extractBeans(beans))
+		assert.Error(t, err).Matches(`the bean mysql\(\) of type injecting\.explainDb is registered but disabled by condition OnProperty\(name=db\.enabled\), property "db\.enabled" is unset`)
+	})
+
+	t.Run("wrong name", func(t *testing.T) {
+		beans := []*gs_bean.BeanDefinition{newSvc(), mysql(), postgres()}
+		err := New(flatten.NewProperties(nil)).Refresh(extractBeans(beans))
+		assert.Error(t, err).Matches(`no bean named "db" of type injecting\.explainDb is registered, the beans of this type are named \[mysql, postgres\]; use one of those names in the tag`)
+	})
+
+	t.Run("name exists but the type is not exported", func(t *testing.T) {
+		beans := []*gs_bean.BeanDefinition{newSvc(), objectBean(&explainMySQL{}).Name("db")}
+		err := New(flatten.NewProperties(nil)).Refresh(extractBeans(beans))
+		assert.Error(t, err).Matches(`the bean "db" \(\*injecting\.explainMySQL\) is registered but does not export injecting\.explainDb; add \.As\[injecting\.explainDb\]\(\) to its definition`)
+	})
+
+	t.Run("disabled by a compound condition lists every property", func(t *testing.T) {
+		db := mysql().Condition(gs_cond.Not(gs_cond.OnProperty("db.enabled")))
+		db.SetStatus(gs_bean.StatusDeleted)
+		db.SetRejectedBy(gs_cond.Not(gs_cond.OnProperty("db.enabled")))
+		beans := []*gs_bean.BeanDefinition{newSvc(), db}
+		err := New(flatten.MapProperties(map[string]any{
+			"db": map[string]any{"enabled": "true"},
+		})).Refresh(extractBeans(beans))
+		assert.Error(t, err).Matches(`disabled by condition Not\(OnProperty\(name=db\.enabled\)\), property "db\.enabled" is "true"`)
+	})
+
+	t.Run("disabled by OnBean says why the condition finds nothing", func(t *testing.T) {
+		server := mysql().Name("server")
+		server.SetStatus(gs_bean.StatusDeleted)
+		server.SetRejectedBy(gs_cond.OnBeanID(gs.BeanID{Type: reflect.TypeFor[*explainPostgres]()}))
+		beans := []*gs_bean.BeanDefinition{newSvc(), server}
+		err := New(flatten.NewProperties(nil)).
+			Refresh(extractBeans(beans))
+		assert.Error(t, err).Matches(`the bean server\(\) of type injecting\.explainDb is registered but disabled by condition OnBean\(selector=\{Type:\*injecting\.explainPostgres\}\), and no bean of type \*injecting\.explainPostgres is registered; satisfy the condition`)
+	})
+
+	t.Run("ambiguous", func(t *testing.T) {
+		svc := objectBean(&struct {
+			DB explainDb `autowire:""`
+		}{}).Name("svc")
+		beans := []*gs_bean.BeanDefinition{svc, mysql(), postgres()}
+		err := New(flatten.NewProperties(nil)).Refresh(extractBeans(beans))
+		assert.Error(t, err).Matches(`cannot wire bean svc\(\): field DB: found 2 beans of type injecting\.explainDb: \[mysql\(\), postgres\(\)\]; register them under conditions so that only one is active, or name the one you want in the tag`)
 	})
 }

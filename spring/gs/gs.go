@@ -80,6 +80,7 @@ package gs
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"runtime"
 	"strings"
@@ -240,7 +241,7 @@ func OnOnce(conditions ...Condition) Condition {
 		resultErr error
 	)
 	cond := gs_cond.And(conditions...)
-	return OnFunc(func(ctx ConditionContext) (bool, error) {
+	return gs_cond.OnFuncFor(fmt.Sprint(cond), cond, func(ctx ConditionContext) (bool, error) {
 		if done {
 			return result, resultErr
 		}
@@ -250,17 +251,17 @@ func OnOnce(conditions ...Condition) Condition {
 	})
 }
 
-// OnFunc creates a Condition backed by the given function.
-// This is the most flexible way to create custom conditions.
+// OnFunc creates a Condition backed by the given function. desc says what the
+// function checks; a wiring error prints it when the condition disables a bean.
 //
 // Example:
 //
-//	gs.OnFunc(func(ctx gs.ConditionContext) (bool, error) {
+//	gs.OnFunc("audit enabled", func(ctx gs.ConditionContext) (bool, error) {
 //	    val, ok := ctx.Prop("feature.enabled")
 //	    return ok && val == "true", nil
 //	})
-func OnFunc(fn func(ctx ConditionContext) (bool, error)) Condition {
-	return gs_cond.OnFunc(fn)
+func OnFunc(desc string, fn func(ctx ConditionContext) (bool, error)) Condition {
+	return gs_cond.OnFunc(desc, fn)
 }
 
 // OnProperty creates a property-based condition.
@@ -323,15 +324,15 @@ func RegisterExpressFunc(name string, fn any) {
 	gs_cond.RegisterExpressFunc(name, fn)
 }
 
-// OnExpression creates a condition from an expression.
-// The expression is evaluated to determine if the condition is satisfied.
+// OnExpression creates a condition from a boolean expression. Properties are
+// referenced as ${property-name} and exposed to the expression as strings, so
+// numeric comparisons use int(${property-name}), for example:
 //
-// NOTE: OnExpression is currently unimplemented — its Matches method always
-// returns ErrUnimplementedMethod, so it cannot gate beans or modules yet.
+//	gs.OnExpression("int(${server.port}) > 8080 && ${app.env} == 'prod'")
 //
-// Intended usage (once implemented):
-//
-//	gs.OnExpression("${app.port} > 8080 && ${app.env} == 'prod'")
+// Functions registered with [RegisterExpressFunc] are available in the
+// expression. A referenced property that is missing or is not a leaf fails the
+// condition evaluation instead of being treated as false.
 func OnExpression(expression string) Condition {
 	return gs_cond.OnExpression(expression)
 }
@@ -472,8 +473,9 @@ func Provide(objOrCtor any, args ...Arg) *gs_bean.BeanDefinition {
 //   - Conditional bean registration based on configuration
 type ModuleFunc = gs_init.ModuleFunc
 
-// Module registers a configuration module that is conditionally activated
-// based on property values.
+// Module registers a configuration module that is activated when c matches;
+// a nil c always matches. The condition is evaluated against the refreshed
+// properties before any bean is constructed.
 //
 // Limitations:
 //   - MUST be called during init phase (will panic otherwise)
@@ -492,7 +494,7 @@ type ModuleFunc = gs_init.ModuleFunc
 //	    r.Provide(NewRedisClient)
 //	    return nil
 //	})
-func Module(c PropertyCondition, fn ModuleFunc) {
+func Module(c Condition, fn ModuleFunc) {
 	if inited {
 		panic("gs.Module can only be called in init function")
 	}

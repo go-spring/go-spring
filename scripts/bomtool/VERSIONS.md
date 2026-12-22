@@ -50,9 +50,9 @@ markers.
 
 ## Where it runs
 
-The drift check runs as a step in `scripts/check-go-modules.sh`, the repo's
-maintainer check script, so drift surfaces during local checks. This repo has no
-CI pipeline of its own; adopters wiring the BOM check into their own CI can call
+The drift check is one of the read-only checks in `scripts/check-all.sh`, the
+entry point CI also runs (`.github/workflows/checks.yml`), so both local checks
+and CI catch drift. Adopters wiring the BOM check into their own CI can call
 `./scripts/versions.sh check` directly - it exits non-zero on drift.
 
 > The `disabled` go-versions list in `versions.yaml` is recorded for reference

@@ -46,8 +46,8 @@ dependencies:
 
 ## 在哪里运行
 
-漂移检查作为 `scripts/check-go-modules.sh`(本仓库维护检查脚本)中的一个步骤
-运行,本地检查时即可暴露漂移。本仓库自身没有 CI 流水线;想接入自己 CI 的采用方
-可直接调用 `./scripts/versions.sh check`--有漂移即非零退出。
+漂移检查是只读门禁 `scripts/check-all.sh` 的一项(CI 的 `.github/workflows/checks.yml`
+也调用它),本地和 CI 都能发现漂移。想接入自己 CI 的采用方可直接调用
+`./scripts/versions.sh check`--有漂移即非零退出。
 
 > `versions.yaml` 里的 `disabled` Go 版本列表目前仅作参考,检查尚未强制。

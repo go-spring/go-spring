@@ -2,8 +2,8 @@
 
 详细使用文档,概览见 [README_CN.md](README_CN.md)。以下行为声明全部对照源码
 (`starter.go`、`server.go`、`compile.go`、`route.go`、`predicate.go`、`filter.go`、
-`proxy.go`、`metrics.go`、`otel_tracing.go`)与可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)
-(`examples/basic/wiring_test.go/check.sh` 为自断言冒烟脚本)核对。Route/Predicate/Filter 模型参照
+`proxy.go`、`metrics.go`、`otel_tracing.go`)与可运行的 [examples/basic/](examples/basic/)
+(`examples/basic/check.sh` 为自断言冒烟脚本)核对。Route/Predicate/Filter 模型参照
 [Spring Cloud Gateway](https://docs.spring-cloud-spring-cloud-gateway/reference/) —
 本文只写 Go-Spring 的增量。
 
@@ -55,7 +55,7 @@ import (
 func main() { gs.Run() }
 ```
 
-没有必需的应用 bean:空导入 starter-gateway 加配置即是一个能工作的网关([examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)
+没有必需的应用 bean:空导入 starter-gateway 加配置即是一个能工作的网关([examples/basic/](examples/basic/)
 正是如此)。应用代码只通过 §3.3 的扩展点进入。
 
 **conf/app.properties** —— 上面用到的完整注释配置:
@@ -91,7 +91,7 @@ spring.observability.trace.endpoint=127.0.0.1:4317
 ```
 
 **验证**(任选一个 `:19000` 上的 HTTP 上游,如 `python3 -m http.server 19000`,或
-examples/basic/wiring_test.go/main.go 的进程内后端):
+examples/basic/main.go 的进程内后端):
 
 ```bash
 go run .
@@ -385,7 +385,7 @@ for i in $(seq 1 100); do curl -s -o /dev/null -w '%{http_code}\n' -X POST :9440
    `RegisterFilter` 自定义 filter 替代方案。
 3. ~~只配路由不配 `spring.gateway.server.addr` 时静默无行为~~——已修(2026-08-28):
    `RouteTable.Init` 启动时打 WARN 点名孤儿路由。
-4. ~~example-otel 过期 tracing key~~——已修(2026-08-27)。另发现主 examples/basic/wiring_test.go 的冒烟在
+4. ~~example-otel 过期 tracing key~~——已修(2026-08-27)。另发现主 examples/basic/ 的冒烟在
    `gs.Run()` 之前执行(server 未起)——也改为后台 gs.Runner,已修。
 5. ~~路由优先级隐式由 id 排序决定——没有显式 order key~~——已修(2026-08-28):新增
    可选每路由 `priority` key,大者优先,并列回落 id 排序。

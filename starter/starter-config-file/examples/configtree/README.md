@@ -11,7 +11,7 @@ Directory-of-scalar-keys config hot reload with the `configtree` provider.
 ## Manual Testing
 
 ```bash
-cd starter-config-file/examples/configtree/main.go
+cd starter/starter-config-file/examples/configtree
 go run . -manual
 ```
 

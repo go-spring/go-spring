@@ -12,27 +12,20 @@ Demonstrates Consul service registration and discovery.
 
 ## Manual Testing
 
-```bash
-cd starter-discovery-consul/examples/basic/conf/app.properties
-go run . -manual
-```
-
-Expected output:
-```
-instances found: ...
-```
-
 Start Consul first:
 ```bash
 # Start Consul
 docker compose up -d
 
 # Run the example
+cd starter/starter-discovery-consul/examples/basic
 go run . -manual
 
 # View registered services
 curl http://127.0.0.1:8500/v1/catalog/service/go-spring
 ```
+
+When it starts, the example prints the manual-mode banner and keeps running. Without `-manual`, the self-test runs automatically, prints `SMOKE OK` when it passes, and exits.
 
 ## Smoke Test
 

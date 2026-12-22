@@ -42,7 +42,7 @@ func TestBindArgFileLine(t *testing.T) {
 
 // condOf builds a condition that always reports ok, independent of context.
 func condOf(ok bool) Condition {
-	return OnFunc(func(ctx ConditionContext) (bool, error) {
+	return OnFunc("test", func(ctx ConditionContext) (bool, error) {
 		return ok, nil
 	})
 }
@@ -164,7 +164,7 @@ func TestOnOnce(t *testing.T) {
 
 	t.Run("evaluated once", func(t *testing.T) {
 		count := 0
-		cond := OnOnce(OnFunc(func(ctx ConditionContext) (bool, error) {
+		cond := OnOnce(OnFunc("test", func(ctx ConditionContext) (bool, error) {
 			count++
 			return true, nil
 		}))
@@ -181,7 +181,7 @@ func TestOnOnce(t *testing.T) {
 
 	t.Run("caches error", func(t *testing.T) {
 		count := 0
-		cond := OnOnce(OnFunc(func(ctx ConditionContext) (bool, error) {
+		cond := OnOnce(OnFunc("test", func(ctx ConditionContext) (bool, error) {
 			count++
 			return false, errutil.Explain(nil, "condition error")
 		}))

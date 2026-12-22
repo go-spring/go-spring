@@ -45,7 +45,7 @@ Token，并把结果挂到框架中立的 `security.TokenValidator` 抽象
 ## 快速开始
 
 ```properties
-spring.security.oauth2.resourceserver.jwt.api.issuer-uri=https://auth.examples/basic/wiring_test.go.com
+spring.security.oauth2.resourceserver.jwt.api.issuer-uri=https://auth.examples/basic/.com
 spring.security.oauth2.resourceserver.jwt.api.audiences=orders-api
 ```
 
@@ -113,7 +113,7 @@ func init() {
 运行示例：
 
 ```bash
-cd examples/basic/wiring_test.go
+cd examples/basic/
 ./check.sh
 ```
 

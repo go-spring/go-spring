@@ -4,7 +4,7 @@ Detailed usage reference. Overview: [README.md](README.md). Every behavior claim
 against the starter source (`starter.go`, `starter_test.go`), the
 core grammar in `spring/conf/provider/provider.go:59-104`, the refresh chain in
 `spring/gs/internal/gs_conf/conf.go` and `spring/gs/internal/gs_app/app.go`, and the runnable
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/). Kubernetes ConfigMap/Secret semantics themselves are
+[examples/basic/](examples/basic/). Kubernetes ConfigMap/Secret semantics themselves are
 [the Kubernetes docs](https://kubernetes.io/docs/concepts/configuration/configmap/) — everything
 below is go-spring's increment.
 
@@ -18,7 +18,7 @@ below is go-spring's increment.
 
 A service that pulls its config from a ConfigMap, binds one key to a hot-reloadable
 `gs.Dync` field, and demonstrably reloads on `kubectl edit` without restart. Isomorphic to the
-smoke-tested [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/). File tree:
+smoke-tested [examples/basic/](examples/basic/). File tree:
 
 ```
 demo/
@@ -83,12 +83,9 @@ spring.app.name=config-k8s-demo
 #   namespace: default (query param; any namespace the ServiceAccount may read)
 #   key:       read only the "application.yaml" data entry of the ConfigMap
 spring.config.import=optional:k8s:configmap/app-config?namespace=default&key=application.yaml
-
-# The examples/basic/wiring_test.go only exercises the config provider; disable the default HTTP server.
-spring.http.server.enabled=false
 ```
 
-**The ConfigMap** (from [examples/basic/wiring_test.go/deploy/configmap.yaml](examples/basic/wiring_test.go/deploy/configmap.yaml)):
+**The ConfigMap** (from [examples/basic/deploy/configmap.yaml](examples/basic/deploy/configmap.yaml)):
 
 ```yaml
 apiVersion: v1
@@ -102,7 +99,7 @@ data:
       message: hello-from-configmap
 ```
 
-**RBAC** — apply [examples/basic/wiring_test.go/deploy/rbac.yaml](examples/basic/wiring_test.go/deploy/rbac.yaml) verbatim; the
+**RBAC** — apply [examples/basic/deploy/rbac.yaml](examples/basic/deploy/rbac.yaml) verbatim; the
 ServiceAccount needs `get` (initial read), `list` + `watch` (informer) on configmaps (and/or
 secrets) in the namespace.
 
@@ -115,7 +112,7 @@ go run .                                    # demo.message = none
 # 1) against a real cluster, out-of-cluster: add &kubeconfig=$HOME/.kube/config
 #    (and drop optional: to make a missing object fatal)
 
-# 2) in-cluster (deploy examples/basic/wiring_test.go/deploy/*.yaml):
+# 2) in-cluster (deploy examples/basic/deploy/*.yaml):
 kubectl logs deploy/config-k8s-example       # demo.message = hello-from-configmap
 
 # 3) hot-reload demo — no restart, no volume mount:
@@ -159,7 +156,7 @@ gs.Run()
   │  true (app.go:179-183)
   ├─ Runners/Servers start; ready
   └─ SIGTERM → conf.CloseProviders() → k8sCtrl.Close → manager.stopAll()
-     stops every informer
+     stops every informer and drops the cached clientsets
 ```
 
 Why pre-bean: the provider's output must be part of the property storage *before* `value:`
@@ -190,7 +187,7 @@ starters. Before the app has started, the refresh is a harmless no-op
 
 There are **no `value:` tags in this starter** — its entire configuration surface is the
 import-string grammar plus the core `spring.config.import` key. The only `value:` tag in the
-tree is the *examples/basic/wiring_test.go's* `value:"${demo.message:=none}"` (examples/basic/wiring_test.go/main.go), which binds a
+tree is the *examples/basic/'s* `value:"${demo.message:=none}"` (examples/basic/main.go), which binds a
 top-level absolute key flattened out of the ConfigMap document.
 
 ### 3.1 Import-string grammar
@@ -225,25 +222,24 @@ to both.
 |-----|------|---------|-------------------------|------------------------------|
 | `spring.config.import` | list | empty | Core key (bound at `gs_conf/conf.go:218`). One level only: `spring.config.import` inside an imported document is ignored (`conf.go:213-215`). Multiple entries = later-loaded sources override earlier ones (`conf.go:202`). | Missing `k8s:` entry → provider never runs (starter inert). |
 | ConfigMap/Secret data keys (e.g. `demo.message`) | any | none | Flattened from each parsed entry (`starter.go`); become top-level absolute properties bindable by any `value:"${...}"` tag anywhere. | Bad YAML/properties inside an entry → boot error "parse entry %q" (starter.go). |
-| `spring.http.server.enabled=false` | bool | true | Example-only convenience to skip the default HTTP server for a config-only app. | — |
 
 ---
 
 ## 4. Verification & fault drills
 
-The automated smoke (`examples/basic/wiring_test.go/check.sh`) is two-part: unit tests with the fake clientset, and a
+The automated smoke (`examples/basic/check.sh`) is two-part: unit tests with the fake clientset, and a
 clean-exit boot outside a cluster (`optional:` path). The drills below are the in-cluster
-counterparts, same shape as the examples/basic/wiring_test.go deployment.
+counterparts, same shape as the examples/basic/ deployment.
 
 ### 4.1 Cold load
 
 ```bash
-kubectl apply -f examples/basic/wiring_test.go/deploy/rbac.yaml -f examples/basic/wiring_test.go/deploy/configmap.yaml -f examples/basic/wiring_test.go/deploy/deployment.yaml
+kubectl apply -f examples/basic/deploy/rbac.yaml -f examples/basic/deploy/configmap.yaml -f examples/basic/deploy/deployment.yaml
 kubectl logs deploy/config-k8s-example
 # demo.message = hello-from-configmap            <- from the ConfigMap, not the default
 ```
 
-Local, no cluster: `cd examples/basic/wiring_test.go && go run .` prints `demo.message = none` (the `:=` default)
+Local, no cluster: `cd examples/basic/ && go run .` prints `demo.message = none` (the `:=` default)
 and self-terminates — proving the wiring registers and boots without a control plane.
 
 ### 4.2 Watch push (hot-reload, no restart)
@@ -313,7 +309,7 @@ cd starter/starter-config-k8s && go test -gcflags="all=-N -l" ./...
 |---------|--------------|-----|
 | Boot error `load in-cluster config failed (set kubeconfig when running outside a cluster)` | running locally, no `kubeconfig=` param | add `?kubeconfig=$HOME/.kube/config`, or `optional:` to skip |
 | Boot error `get configmap … not found` | wrong `name`/`namespace`, or object not applied | fix the source string or apply the ConfigMap; `optional:` to tolerate |
-| Boot error `forbidden: User … cannot get/list/watch configmaps` | RBAC missing/too narrow | apply examples/basic/wiring_test.go/deploy/rbac.yaml; needs get+list+watch (informer), in the target namespace |
+| Boot error `forbidden: User … cannot get/list/watch configmaps` | RBAC missing/too narrow | apply examples/basic/deploy/rbac.yaml; needs get+list+watch (informer), in the target namespace |
 | Config loads but never hot-reloads | informer failed best-effort (cache sync) or watch verbs missing while get works | check RBAC `watch`; restart to retry watch setup; look for Warn/Error under tag `_app_config_k8s` |
 | `demo.message` stays at default in-cluster | import not actually listed in `spring.config.import`, or `key=` selects an entry that doesn't exist | empty `key=` match yields an empty (not failed) import — verify the data-entry name |
 | Boot error `entry "README" has no known format; set format=` | `key=` selected an extension-less entry | add `&format=properties` (etc.), or import without `key=` so it's skipped |

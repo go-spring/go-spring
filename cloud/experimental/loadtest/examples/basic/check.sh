@@ -7,6 +7,6 @@
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
+source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 
-echo "== example boot =="
-go run .
+smoke_run_go_example 60

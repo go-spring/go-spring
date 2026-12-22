@@ -46,16 +46,16 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
 	"time"
 
 	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	_ "go-spring.org/starter-config-file"
-	"go-spring.org/stdlib/errutil"
+
 	// Blank-import registers the "configtree" config provider, consumable via
 	// spring.config.import; it reloads when the mounted tree changes.
+	_ "go-spring.org/starter-config-file"
+	"go-spring.org/stdlib/errutil"
 )
 
 const mountDir = "./mount"
@@ -147,7 +147,8 @@ func runTest(d *Demo) {
 	for time.Now().Before(deadline) {
 		if got := d.Config.Value().User; got == want {
 			fmt.Println("hot-reload observed: db.user=", got)
-			syscall.Kill(os.Getpid(), syscall.SIGTERM)
+			// Returning lets smoke.Main send the one SIGTERM that shuts the
+			// application down; a second one mid-shutdown turns exit 0 non-zero.
 			return
 		}
 		time.Sleep(200 * time.Millisecond)

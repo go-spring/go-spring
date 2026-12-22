@@ -10,7 +10,7 @@
 ## 手动验证
 
 ```bash
-cd starter-otel/examples/basic/main.go
+cd starter/starter-otel/examples/basic
 go run . -manual
 ```
 

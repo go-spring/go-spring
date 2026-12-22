@@ -120,7 +120,7 @@ identified before an authority decision. For a check inside a service method, us
 A request's signals come from `ServerPolicy`: the middleware declares what the request is,
 and the resilience emitter produces the signals from that declaration. `rt` is the
 `*inbound.Runtime` bean the `Server` bean receives in `Build`; `label` is the governance
-service label this server is addressed as, for examples/basic/wiring_test.go `http-server::9090`.
+service label this server is addressed as, for examples/basic/ `http-server::9090`.
 
 One request produces:
 
@@ -143,7 +143,7 @@ the access log is emitted.
 
 | Directory | What it shows |
 | --- | --- |
-| [`examples/basic/wiring_test.go`](examples/basic/wiring_test.go/) | one server, one `Server` bean, and the middleware kit on its routes: a bearer-authenticated route, an authority-gated route and a CSRF-guarded browser route, all self-asserted at startup |
+| [`examples/basic/`](examples/basic/) | one server, one `Server` bean, and the middleware kit on its routes: a bearer-authenticated route, an authority-gated route and a CSRF-guarded browser route, all self-asserted at startup |
 
 ## Lifecycle
 

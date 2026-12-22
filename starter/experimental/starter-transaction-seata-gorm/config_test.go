@@ -39,7 +39,7 @@ func bindConfig(t *testing.T, props map[string]any) (Config, error) {
 	if _, ok := props["user"]; !ok {
 		props["user"] = "root"
 	}
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(props))
+	p := flatten.MapProperties(props)
 	var c Config
 	err := conf.Bind(p, &c)
 	return c, err

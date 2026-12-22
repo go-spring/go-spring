@@ -18,7 +18,7 @@
 ## 手动验证
 
 ```bash
-cd starter-config-consul/examples/basic/wiring_test.go
+cd starter/starter-config-consul/examples/basic
 go run . -manual
 ```
 

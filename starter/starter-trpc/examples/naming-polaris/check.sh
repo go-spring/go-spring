@@ -8,6 +8,9 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
+# This module replaces polaris-go with the SDK fork (see README) and is
+# deliberately kept out of go.work, so the workspace must not be used here.
+export GOWORK=off
 smoke_require_docker -p starter-trpc-naming-polaris -f docker-compose.yml
 
 # The providers and the consumer run as containers, next to Polaris: they are

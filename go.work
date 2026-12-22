@@ -48,12 +48,12 @@ use (
 	./starter/experimental/starter-migration-goose/examples/basic
 	./starter/experimental/starter-milvus
 	./starter/experimental/starter-milvus/examples/basic
+	./starter/experimental/starter-oauth2-authorization-server
+	./starter/experimental/starter-oauth2-authorization-server/examples/basic
 	./starter/experimental/starter-oauth2-client
 	./starter/experimental/starter-oauth2-client/examples/basic
 	./starter/experimental/starter-oauth2-resourceserver
 	./starter/experimental/starter-oauth2-resourceserver/examples/basic
-	./starter/experimental/starter-oauth2-authorization-server
-	./starter/experimental/starter-oauth2-authorization-server/examples/basic
 	./starter/experimental/starter-session-memory
 	./starter/experimental/starter-session-redis
 	./starter/experimental/starter-session-redis/examples/basic
@@ -132,8 +132,8 @@ use (
 	./starter/starter-echo/examples/basic
 	./starter/starter-echo/examples/idl
 	./starter/starter-echo/examples/middleware
-	./starter/starter-echo/examples/multi-server-shared-routes
 	./starter/starter-echo/examples/multi-server-different-routes
+	./starter/starter-echo/examples/multi-server-shared-routes
 	./starter/starter-echo/examples/observability
 	./starter/starter-echo/examples/stream
 	./starter/starter-echo/examples/tls
@@ -146,13 +146,14 @@ use (
 	./starter/starter-gin/examples/basic
 	./starter/starter-gin/examples/idl
 	./starter/starter-gin/examples/middleware
-	./starter/starter-gin/examples/multi-server-shared-routes
 	./starter/starter-gin/examples/multi-server-different-routes
+	./starter/starter-gin/examples/multi-server-shared-routes
 	./starter/starter-gin/examples/observability
 	./starter/starter-gin/examples/stream
 	./starter/starter-gin/examples/tls
 	./starter/starter-gin/examples/validation
 	./starter/starter-go-zero
+	./starter/starter-go-zero/examples/rest-zrpc
 	./starter/starter-go-zero/rest/examples/basic
 	./starter/starter-go-zero/rest/examples/config
 	./starter/starter-go-zero/rest/examples/middleware
@@ -167,6 +168,7 @@ use (
 	./starter/starter-go-zero/zrpc/examples/stream
 	./starter/starter-go-zero/zrpc/examples/tls
 	./starter/starter-goframe
+	./starter/starter-goframe/examples/http-grpc
 	./starter/starter-goframe/grpc/examples/basic
 	./starter/starter-goframe/grpc/examples/naming-etcd
 	./starter/starter-goframe/grpc/examples/observability
@@ -211,8 +213,8 @@ use (
 	./starter/starter-hertz/examples/basic
 	./starter/starter-hertz/examples/idl
 	./starter/starter-hertz/examples/middleware
-	./starter/starter-hertz/examples/multi-server-shared-routes
 	./starter/starter-hertz/examples/multi-server-different-routes
+	./starter/starter-hertz/examples/multi-server-shared-routes
 	./starter/starter-hertz/examples/observability
 	./starter/starter-hertz/examples/stream
 	./starter/starter-hertz/examples/tls
@@ -236,6 +238,7 @@ use (
 	./starter/starter-kitex/examples/stream
 	./starter/starter-kitex/examples/tls
 	./starter/starter-kratos
+	./starter/starter-kratos/examples/http-grpc
 	./starter/starter-kratos/grpc/examples/basic
 	./starter/starter-kratos/grpc/examples/middleware
 	./starter/starter-kratos/grpc/examples/naming-etcd

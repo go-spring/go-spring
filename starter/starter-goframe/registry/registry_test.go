@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/gogf/gf/v2/net/gsvc"
-
 	"go-spring.org/stdlib/testing/assert"
 )
 

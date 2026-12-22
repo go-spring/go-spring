@@ -28,7 +28,7 @@ import (
 // bindInstances binds the entries the way starter.go does: BindEach over a
 // Storage view that hides the family-level `default-driver`.
 func bindInstances(data map[string]string) (map[string]Config, error) {
-	var p flatten.Storage = flatten.NewPropertiesStorage(flatten.NewProperties(data))
+	var p flatten.Storage = flatten.NewProperties(data)
 	p = flatten.WithoutMapKeys(p, "spring.cassandra", []string{"default-driver"})
 	m := make(map[string]Config)
 	err := conf.BindEach(p, "${spring.cassandra:=}", func(name string, c Config) error {

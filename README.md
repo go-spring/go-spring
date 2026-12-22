@@ -144,15 +144,13 @@ Logging is one Tag and seven sources. Business code holds a single `*Tag`, and w
 
 That `applied == seen` endpoint is where the governance section's "the version you pushed is the version running" comes from. Which all sounds fine. Based on what?
 
-### 5. Based on What → Three Layers of Machine-Run Evidence
+### 5. Based on What → Two Layers of Machine-Run Evidence
 
-For a framework that integrates dozens of third-party components, the question that matters most is "based on what do you say they all work?". Most projects answer "we use it, it's fine". Go-Spring's evidence comes in three layers, every one of them machine-run.
+For a framework that integrates dozens of third-party components, the question that matters most is "based on what do you say they all work?". Most projects answer "we use it, it's fine". Go-Spring's evidence comes in two layers, every one of them machine-run.
 
-The first layer is a wiring-graph precheck. 168 examples ship `gs.Validate()`, which loads config and runs condition and dependency validation without constructing any bean, and tells you in milliseconds whether the wiring is intact. The errors it reports are graph-level ones: a missing bean, an ambiguous candidate, a dependency cycle, a constructor parameter that cannot be bound from config. All of these are things that would blow up after startup but can be seen here beforehand.
+The first layer is self-asserting smoke. Each of the 181 examples ships a `check.sh`, all `set -e`, and if the example does not print `SMOKE OK` it has failed. "Looks like it came up" does not count. `scripts/check-examples.sh` is the single entry point, and every night CI runs it one job per example; an example that needs a container fails on a machine without docker rather than skipping, because a smoke that did not run is not a pass.
 
-The second layer is self-asserting smoke. There are 177 `check.sh` scripts, all `set -e`, and if the example does not print `SMOKE OK` it has failed. "Looks like it came up" does not count.
-
-The third layer is real backends plus cross-platform probes. Every night 8 CI jobs hit real Nacos, Polaris, Consul and etcd. The probes exist to prove what no single starter can: that an instance registered by an external client is visible to Go-Spring, so nobody is writing it and reading it back themselves; that an instance deregisters on SIGTERM and disappears after kill -9; and that one binary switches backends by changing config alone.
+The second layer is real backends plus cross-platform probes. Every night 8 CI jobs hit real Nacos, Polaris, Consul and etcd. The probes exist to prove what no single starter can: that an instance registered by an external client is visible to Go-Spring, so nobody is writing it and reading it back themselves; that an instance deregisters on SIGTERM and disappears after kill -9; and that one binary switches backends by changing config alone.
 
 Control-plane support is graded as follows. The full table is in [starter/SUPPORT.md](starter/SUPPORT.md).
 

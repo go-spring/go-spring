@@ -23,7 +23,6 @@ closed after the container stops.
 ## Configuration
 
 ```properties
-spring.http.server.enabled=false
 spring.goframe-grpc.api.addr=127.0.0.1:18001
 spring.goframe-grpc.api.name=goframe-grpc-api
 spring.goframe-grpc.admin.addr=127.0.0.1:18011

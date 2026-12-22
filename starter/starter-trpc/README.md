@@ -92,44 +92,36 @@ Never branch on `name` inside a `Server` bean — `scripts/check-driver-name.sh`
 
 | Directory | What it shows |
 | --- | --- |
-| [`examples/basic/wiring_test.go`](examples/basic/wiring_test.go/) | the basics: the framework file, filters, a plugin, metadata, timeouts, the admin server, business error codes, asynchronous work |
-| [`examples/tls/wiring_test.go`](examples/tls/wiring_test.go/) | TLS and mutual TLS: the service and client entries carry their certificate pairs and CAs |
-| [`examples/validation/wiring_test.go`](examples/validation/wiring_test.go/) | request validation from `validate` annotations, enforced by the `validation` filter |
-| [`examples/retry/wiring_test.go`](examples/retry/wiring_test.go/) | retry and hedging from the `slime` plugin: error-code retry, and a second attempt before the first answers |
-| [`examples/stream/wiring_test.go`](examples/stream/wiring_test.go/) | server, client and bidirectional streaming, with stream filters on both sides |
-| [`examples/restful/wiring_test.go`](examples/restful/wiring_test.go/) | one protobuf service served over the tRPC protocol, generic HTTP RPC and RESTful at once, plus a standard HTTP handler |
-| [`examples/tracing/wiring_test.go`](examples/tracing/wiring_test.go/) | distributed tracing with the OpenTelemetry filter, exported to Jaeger over OTLP |
-| [`examples/observability/wiring_test.go`](examples/observability/wiring_test.go/) | call metrics in the Prometheus format, a business counter, rpcz and the debuglog filter |
-| [`examples/naming-consul/wiring_test.go`](examples/naming-consul/wiring_test.go/) | two instances registered in Consul, reached by name and load balanced; deregistration on stop |
+| [`examples/basic/`](examples/basic/) | the basics: the framework file, filters, a plugin, metadata, timeouts, the admin server, business error codes, asynchronous work |
+| [`examples/tls/`](examples/tls/) | TLS and mutual TLS: the service and client entries carry their certificate pairs and CAs |
+| [`examples/validation/`](examples/validation/) | request validation from `validate` annotations, enforced by the `validation` filter |
+| [`examples/retry/`](examples/retry/) | retry and hedging from the `slime` plugin: error-code retry, and a second attempt before the first answers |
+| [`examples/stream/`](examples/stream/) | server, client and bidirectional streaming, with stream filters on both sides |
+| [`examples/restful/`](examples/restful/) | one protobuf service served over the tRPC protocol, generic HTTP RPC and RESTful at once, plus a standard HTTP handler |
+| [`examples/tracing/`](examples/tracing/) | distributed tracing with the OpenTelemetry filter, exported to Jaeger over OTLP |
+| [`examples/observability/`](examples/observability/) | call metrics in the Prometheus format, a business counter, rpcz and the debuglog filter |
+| [`examples/naming-consul/`](examples/naming-consul/) | two instances registered in Consul, reached by name and load balanced; deregistration on stop |
 | [`examples/naming-polaris/provider/trpc_go.yaml`](examples/naming-polaris/provider/trpc_go.yaml/) | Polaris as a naming service: weighted balancing and a circuit breaker, on a fork of the Polaris Go SDK |
 
 Each is its own module with its own `trpc_go.yaml`, `check.sh` and README written as a lesson.
 
 ## Lifecycle
 
-A file that cannot be loaded, a plugin or filter named but never imported, or an error from the
-`Server` fails at construction. `Run` calls `Serve` in a goroutine after the readiness signal and
-parks until the server exits; `Stop` closes the server with `server.Close(nil)`, which runs the
-shutdown hooks (the plugins' `Close`), unblocks `Serve` and makes `Run` return.
+The module loads the file as soon as `spring.trpc` is configured: a file that cannot be loaded,
+or a plugin named but never imported, fails there, before any bean is built. A filter named but
+never imported, or an error from the `Server`, fails at construction. `Run` calls `Serve` in a
+goroutine after the readiness signal and parks until the server exits; `Stop` closes the server
+with `server.Close(nil)`, unblocks `Serve` and makes `Run` return. The plugins are closed by the
+stopper the module registered, after the servers have stopped.
 
 ## A process that only calls
 
 A job, a one-off tool or a test that calls tRPC services and serves none still needs the
-framework file loaded — plugins set up, client backends registered. It contributes a
-`StarterTRPC.SetupFunc` instead of a `Server` bean, and the starter loads the file and calls it:
-
-```go
-ready := make(chan struct{})
-gs.Provide(func() StarterTRPC.SetupFunc {
-	return func() error {
-		close(ready) // the naming plugins and client backends are ready now
-		return nil
-	}
-})
-```
-
-The two never both apply: a process with a `Server` bean gets the file loaded by its
-server, and no framework bean is created beside it.
+framework file loaded — plugins set up, client backends registered. It needs nothing beyond
+`spring.trpc.conf`: the module loads the file for every process that configures it, before any
+bean is built, so a proxy created in a `Runner`, a handler or the smoke callback finds its
+plugins and backends. Providing a `Server` bean is what makes a process a server; providing
+none leaves it a caller.
 
 ## Limits worth knowing
 

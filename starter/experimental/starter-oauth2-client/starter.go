@@ -23,7 +23,6 @@ import (
 	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
 	"go-spring.org/spring/starter"
-	"go-spring.org/stdlib/errutil"
 	"go-spring.org/stdlib/flatten"
 	"golang.org/x/oauth2"
 )
@@ -64,9 +63,6 @@ func init() {
 	// needed: every entry is an instance.
 	gs.Module(gs.OnProperty("spring.security.oauth2.client.provider"), func(r gs.BeanProvider, p flatten.Storage) error {
 		return conf.BindEach(p, "${spring.security.oauth2.client.provider}", func(id string, c ProviderConfig) error {
-			if err := c.Validate(); err != nil {
-				return errutil.Explain(err, "oauth2-client: provider %q", id)
-			}
 			log.Debug(context.Background(), log.TagAppDef, "creating oauth2 provider", func() []log.Field {
 				return []log.Field{log.String("provider", id), log.String("issuer_uri", c.IssuerURI)}
 			})

@@ -26,20 +26,7 @@ trap smoke_cleanup EXIT
 smoke_require_docker -f docker-compose.yml
 compose up -d
 
-echo "== waiting for the service to be ready =="
-for _ in $(seq 1 90); do
-    if curl -fsS "http://127.0.0.1:8848/nacos/v1/console/health/readiness" >/dev/null 2>&1; then
-        break
-    fi
-    if curl -fsS "http://127.0.0.1:8848/nacos/v3/admin/core/state" >/dev/null 2>&1; then
-        break
-    fi
-    # Polaris (Nacos protocol compatible) exposes its OpenAPI on 8090.
-    if curl -fsS "http://127.0.0.1:8090/" >/dev/null 2>&1; then
-        break
-    fi
-    sleep 1
-done
+smoke_wait_http "http://127.0.0.1:8848/nacos/v1/console/health/readiness http://127.0.0.1:8848/nacos/v3/admin/core/state http://127.0.0.1:8090/" 90
 
 go build -o "${BIN_DIR}/provider" ./provider
 go build -o "${BIN_DIR}/consumer" ./consumer

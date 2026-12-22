@@ -36,6 +36,7 @@ package StarterConfigFile
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/fsnotify/fsnotify"
 	"go-spring.org/cloud/actuator/refresh"
@@ -157,16 +158,23 @@ func (c *watchCore) eventSources(dir, eventPath string) []string {
 	return out
 }
 
+// settleDelay is how long the event stream must be quiet before a burst of
+// events is refreshed as one change.
+const settleDelay = 100 * time.Millisecond
+
 // watchLoop drains a watcher's events and triggers a full application property
 // refresh on any change. It intentionally reacts to every event rather than
 // filtering by file name: a Kubernetes ConfigMap/Secret update surfaces as a
-// CREATE/RENAME on the "..data" symlink (not on the individual key files), so
-// coalescing every event into one refresh is both correct and simplest.
+// CREATE/RENAME on the "..data" symlink (not on the individual key files).
+// The events of one update arrive within a few milliseconds of each other, so
+// a burst is settled first and refreshed once, after the last of them: a
+// refresh triggered by the first event would read a half-finished swap.
 func watchLoop(w *fsnotify.Watcher, isCurrent func() bool, tracker *refresh.Tracker, sourcesOf func(eventPath string) []string) {
 	for {
 		select {
 		case e, ok := <-w.Events:
 			if ok {
+				e = settle(w.Events, e)
 				// Stamp the trigger with the change's identity (which path changed)
 				// so the refresh records logged and metered by conf.Refresh
 				// carry what this round is about. fsnotify hands over no revision, so
@@ -200,5 +208,21 @@ func watchLoop(w *fsnotify.Watcher, isCurrent func() bool, tracker *refresh.Trac
 			log.Error(context.Background(), starterTag, err, "file watcher closed; hot-reload is disabled until restart")
 		}
 		return
+	}
+}
+
+// settle drains the events that follow first until none arrives for
+// settleDelay, returning the last one seen (first when nothing follows).
+func settle(events <-chan fsnotify.Event, first fsnotify.Event) fsnotify.Event {
+	for {
+		select {
+		case e, ok := <-events:
+			if !ok {
+				return first
+			}
+			first = e
+		case <-time.After(settleDelay):
+			return first
+		}
 	}
 }

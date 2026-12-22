@@ -86,7 +86,7 @@ func (s *OrderService) Place(ctx context.Context, txID string) (tcc.Result, erro
 
 The coordinator tries every participant in order. If all succeed it confirms
 them all; if any `Try` fails it cancels the tried ones in reverse. See
-[examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go) for a runnable stock + balance demo
+[examples/basic/main.go](examples/basic/main.go) for a runnable stock + balance demo
 covering both the commit and rollback paths.
 
 ### 4. Or declare it as `@GlobalTransactional`

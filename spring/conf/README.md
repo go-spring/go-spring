@@ -244,7 +244,6 @@ import (
     "log"
 
     "go-spring.org/spring/conf"
-    "go-spring.org/stdlib/flatten"
 )
 
 type Config struct {
@@ -261,7 +260,7 @@ func main() {
 
     // Bind to struct (uses ${ROOT} by default - binds all keys from root)
     var cfg Config
-    if err := conf.Bind(flatten.NewPropertiesStorage(props), &cfg); err != nil {
+    if err := conf.Bind(props, &cfg); err != nil {
         log.Fatal(err)
     }
 
@@ -274,7 +273,7 @@ func main() {
 
 ```go
 var cfg AppConfig
-conf.Bind(flatten.NewPropertiesStorage(props), &cfg, "${app}") // all fields look for keys under app.*
+conf.Bind(props, &cfg, "${app}") // all fields look for keys under app.*
 ```
 
 ## Extension Points
@@ -322,5 +321,5 @@ All extensions must be registered during `init()`:
   `default` bucket or an `instances` level; an entry is configured in full, and
   the bean is the plain `<name>`. The invariant still holds: a user-chosen name
   never shares a level with a framework key — the family level holds only
-  instance entries. Single-instance families (`spring.http.server`) keep their
+  instance entries. Single-instance components (`spring.actuator`) keep their
   keys directly under the prefix.

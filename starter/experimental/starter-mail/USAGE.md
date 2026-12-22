@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `client.go`) and the runnable
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) / [example-otel/](example-otel/). **SMTP and message semantics (headers,
+[examples/basic/](examples/basic/) / [example-otel/](example-otel/). **SMTP and message semantics (headers,
 MIME, attachments, auth mechanisms) are [go-mail's documentation](https://github.com/wneessen/go-mail)
 and [RFC 5321](https://www.rfc-editor.org/rfc/rfc5321)** — everything below is go-spring's
 increment: configuration, wiring, an opt-in startup probe, operation declaration.
@@ -81,7 +81,7 @@ func init() {
 // by design) and sends one multipart/alternative mail with an attachment.
 func (s *Service) SendReport(ctx context.Context) error {
     return s.Notify.Send(ctx, &StarterMail.Message{
-        To:      []string{"alice@examples/basic/wiring_test.go.com"},
+        To:      []string{"alice@examples/basic/.com"},
         Subject: "daily report",
         Text:    "plain fallback",
         HTML:    "<h1>report</h1>",
@@ -97,12 +97,12 @@ func (s *Service) SendReport(ctx context.Context) error {
 ```properties
 # --- mailer "notify" (one instance per spring.mail.<name> subtree) ------------
 # The prefix names the implementation; every entry is an instance.
-spring.mail.notify.host=smtp.examples/basic/wiring_test.go.com
+spring.mail.notify.host=smtp.examples/basic/.com
 spring.mail.notify.port=587
 spring.mail.notify.username=apikey
 spring.mail.notify.password=${SMTP_PASSWORD}
 spring.mail.notify.auth-type=auto
-spring.mail.notify.from=noreply@examples/basic/wiring_test.go.com
+spring.mail.notify.from=noreply@examples/basic/.com
 spring.mail.notify.timeout=10s
 spring.mail.notify.tls.mode=starttls
 # spring.mail.notify.tls.insecure-skip-verify=false   # test only
@@ -117,11 +117,11 @@ spring.observability.trace.sampler-ratio=1.0
 ```
 
 For local verification swap the mailer block for the MailHog lines from
-[examples/basic/wiring_test.go/conf/app.properties](examples/basic/wiring_test.go/conf/app.properties) (`host=127.0.0.1 port=1025
-tls.mode=none from=noreply@examples/basic/wiring_test.go.com`) and start
-`docker compose -f examples/basic/wiring_test.go/docker-compose.yml up -d` (SMTP :1025, Web UI :8025).
+[examples/basic/conf/app.properties](examples/basic/conf/app.properties) (`host=127.0.0.1 port=1025
+tls.mode=none from=noreply@examples/basic/.com`) and start
+`docker compose -f examples/basic/docker-compose.yml up -d` (SMTP :1025, Web UI :8025).
 
-**Verify** (isomorphic to the examples/basic/wiring_test.go's own assertions):
+**Verify** (isomorphic to the examples/basic/'s own assertions):
 
 ```bash
 go run .                                          # boots; watch "mailer created host=..." log
@@ -236,15 +236,15 @@ prefix (`spring.mail.<name>.tls.mode`), not at top level.
 
 ## 4. Verification & fault drills
 
-### 4.1 Delivery drill (MailHog, same path as examples/basic/wiring_test.go/check.sh)
+### 4.1 Delivery drill (MailHog, same path as examples/basic/check.sh)
 
 ```bash
-cd examples/basic/wiring_test.go && docker compose up -d && go run .      # prints "mail sent and delivered OK"
+cd examples/basic/ && docker compose up -d && go run .      # prints "mail sent and delivered OK"
 curl -s :8025/api/v2/messages | jq '.total'                          # 1
 curl -s :8025/api/v2/messages | jq '.messages[0].To'                 # alice, bob, carol
 ```
 
-The examples/basic/wiring_test.go asserts `total >= 1` after sending one message with To×2 + Cc×1 and one attachment
+The examples/basic/ asserts `total >= 1` after sending one message with To×2 + Cc×1 and one attachment
 (main.go runTest).
 
 ### 4.2 Ping drill

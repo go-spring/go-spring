@@ -159,8 +159,8 @@ blocking query 持续刷新,后续 Resolve 都是内存读。通告的 passing �
 
 ## 冒烟测试
 
-[examples/basic/wiring_test.go/check.sh](examples/basic/wiring_test.go/check.sh) 先跑单测,再(在有 Docker 时)启动一个 Consul
-dev agent,启动 [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go)(注册、经派生的 discovery 后端回解析自身
+[examples/basic/check.sh](examples/basic/check.sh) 先跑单测,再(在有 Docker 时)启动一个 Consul
+dev agent,启动 [examples/basic/](examples/basic/main.go)(注册、经派生的 discovery 后端回解析自身
 注册、然后向自己发 SIGTERM 以触发注销路径),并断言实例已出现。无 Docker 时优雅跳过。
 
 

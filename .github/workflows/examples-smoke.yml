@@ -1,0 +1,69 @@
+name: examples-smoke
+
+# Every example's own smoke script, one job per example. Each job boots the
+# example for real — containers included — and the job fails unless the smoke
+# actually ran: scripts/check-examples.sh sets SMOKE_REQUIRE_DOCKER=1, so a
+# missing docker is a failure, not a skipped pass.
+#
+# One job per example rather than per starter: the examples share a handful of
+# listen ports (4317 alone appears in 72 of them), so two in one job would
+# collide; a fresh runner each has none of that.
+#
+# Start with manual + nightly only. Once the jobs are stable (no Docker Hub
+# flakiness, no boot-time timeouts), add a pull_request trigger with a `paths`
+# filter for the starter the example belongs to.
+#
+# Docker Hub rate limits: the images are pulled unauthenticated. If the runner
+# starts hitting 429s, add docker/login-action with DOCKERHUB_USERNAME /
+# DOCKERHUB_TOKEN secrets, or switch to a registry mirror.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Nightly, off the :00 mark to avoid the fleet-wide rush.
+    - cron: '23 3 * * *'
+
+permissions:
+  contents: read
+
+# A manual run cancels a nightly run still in progress on the same ref.
+concurrency:
+  group: examples-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      dirs: ${{ steps.list.outputs.dirs }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: List examples
+        id: list
+        run: |
+          bash scripts/check-examples.sh --list | jq -R -c '{dir: .}' | jq -s -c . > dirs.json
+          echo "count: $(jq length dirs.json)"
+          echo "dirs=$(cat dirs.json)" >> "$GITHUB_OUTPUT"
+
+  smoke:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.list.outputs.dirs) }}
+    name: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Every module declares the same go version; read it from one of them so
+      # the gate follows versions.yaml instead of a second hand-maintained pin.
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: starter/starter-http-client/go.mod
+          cache: false
+
+      - name: Smoke
+        run: bash scripts/check-examples.sh '${{ matrix.dir }}'

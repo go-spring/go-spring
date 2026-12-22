@@ -90,12 +90,20 @@ func newK8sCtrl() *k8sCtrl {
 // updated by the informer's change handler.
 func (c *k8sCtrl) Reports() []refresh.Report { return c.tracker.Reports() }
 
-// Close tears down every informer. It is the provider lifecycle hook, invoked
-// once by the runtime on shutdown. A Load that follows re-arms: the watch
-// manager forgets its watcher ids, so ensureWatch starts fresh informers.
+// Close tears down every informer and drops the cached clientsets. It is the
+// provider lifecycle hook, invoked once by the runtime on shutdown. A Load that
+// follows re-arms: the watch manager forgets its watcher ids and the client
+// cache is empty, so the next Load builds a fresh client and informers.
 func (c *k8sCtrl) Close() {
 	if c.manager != nil {
 		c.manager.stopAll()
+	}
+	c.clientMu.Lock()
+	clients := c.clients
+	c.clients = map[string]k8sClient{}
+	c.clientMu.Unlock()
+	if len(clients) > 0 {
+		log.Info(context.Background(), starterTag, "k8s clients dropped")
 	}
 }
 

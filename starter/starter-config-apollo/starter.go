@@ -82,13 +82,23 @@ type apolloCtrl struct {
 	clients  map[string]apolloClient
 	listened map[string]struct{}
 	tracker  *refresh.Tracker
+
+	// ctx is the current watch generation: Close cancels it, so a listener
+	// callback from the outgoing generation cannot trigger a refresh after a
+	// later Load has installed a new watch. The next generation is minted
+	// immediately, so a Load after Close always arms against a live context.
+	ctx    context.Context
+	cancel context.CancelFunc
 }
 
 func newApolloCtrl() *apolloCtrl {
+	ctx, cancel := context.WithCancel(context.Background())
 	return &apolloCtrl{
 		clients:  map[string]apolloClient{},
 		listened: map[string]struct{}{},
 		tracker:  refresh.NewTracker("config"),
+		ctx:      ctx,
+		cancel:   cancel,
 	}
 }
 
@@ -96,9 +106,12 @@ func newApolloCtrl() *apolloCtrl {
 // updated by the change listener.
 func (c *apolloCtrl) Reports() []refresh.Report { return c.tracker.Reports() }
 
-// Close stops the long polling of every client and drops the caches.
+// Close ends the current watch generation, stops the long polling of every
+// client and drops the client and listener caches.
 func (c *apolloCtrl) Close() {
 	c.mu.Lock()
+	c.cancel()
+	c.ctx, c.cancel = context.WithCancel(context.Background())
 	clients := c.clients
 	c.clients = map[string]apolloClient{}
 	c.listened = map[string]struct{}{}
@@ -332,6 +345,7 @@ func (c *apolloCtrl) registerListener(ctx context.Context, cli apolloClient, cs 
 		return
 	}
 	c.listened[lk] = struct{}{}
+	genCtx := c.ctx
 	c.mu.Unlock()
 
 	log.Info(ctx, starterTag, "watching apollo namespace for changes",
@@ -341,16 +355,20 @@ func (c *apolloCtrl) registerListener(ctx context.Context, cli apolloClient, cs 
 		log.String("cluster", cs.cluster),
 		log.String("format", cs.format),
 	)
-	cli.AddChangeListener(&apolloListener{tracker: c.tracker, source: display})
+	cli.AddChangeListener(&apolloListener{ctx: genCtx, tracker: c.tracker, source: display})
 }
 
 // apolloListener adapts agollo's ChangeListener to the refresh trigger.
 type apolloListener struct {
+	ctx     context.Context
 	tracker *refresh.Tracker
 	source  string
 }
 
 func (l *apolloListener) OnChange(ev *agstorage.ChangeEvent) {
+	if l.ctx != nil && l.ctx.Err() != nil {
+		return
+	}
 	// agollo hands the listener no change revision, so the namespace is the
 	// whole native identity available.
 	ctx := log.RootFields(

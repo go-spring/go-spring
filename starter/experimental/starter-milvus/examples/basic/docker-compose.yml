@@ -2,7 +2,7 @@ name: gs-milvus-example
 
 services:
   etcd:
-    image: quay.io/coreos/etcd:v3.5.5
+    image: quay.io/coreos/etcd:v3.5.17
     container_name: milvus-etcd
     environment:
       ETCD_AUTO_COMPACTION_MODE: revision
@@ -13,7 +13,7 @@ services:
       - "127.0.0.1:2379:2379"
 
   minio:
-    image: minio/minio:RELEASE.2023-03-20T20-16-18Z
+    image: minio/minio:RELEASE.2024-08-17T01-24-54Z
     container_name: milvus-minio
     environment:
       MINIO_ACCESS_KEY: minioadmin

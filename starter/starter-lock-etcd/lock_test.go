@@ -27,7 +27,7 @@ import (
 
 // The acquire/renew/release paths need a live etcd cluster (the concurrency
 // package drives real leases), which unit tests here cannot provide; see
-// examples/basic/wiring_test.go/ for a docker-gated smoke run. These tests therefore cover the pure
+// examples/basic/ for a docker-gated smoke run. These tests therefore cover the pure
 // conversion helpers the live path depends on.
 
 func TestTTLSeconds(t *testing.T) {

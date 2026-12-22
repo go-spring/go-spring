@@ -3,7 +3,7 @@
 详细使用参考。总览见 [README.md](README_CN.md)。所有行为声明均已对照 starter 源码
 （`starter.go`、`starter_test.go`）、核心 import 机制（`spring/conf/provider/provider.go`、
 `spring/gs/internal/gs_conf/conf.go`、`spring/gs/internal/gs_app/app.go`）以及冒烟验证过的
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) 核对。**Consul 自身语义（KV、blocking query、ACL token、数据中心）见
+[examples/basic/](examples/basic/) 核对。**Consul 自身语义（KV、blocking query、ACL token、数据中心）见
 [Consul 官方文档](https://developer.hashicorp.com/consul/docs/dynamic-app-config/kv)** —— 下文只写
 go-spring 的增量。
 
@@ -16,7 +16,7 @@ go-spring 的增量。
 ## 1. 完整工程示例
 
 一个 `demo.message` 存于 Consul KV、变更即热刷新的最小服务。文件树（与冒烟验证过的
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) 同构）：
+[examples/basic/](examples/basic/) 同构）：
 
 ```
 demo/
@@ -50,12 +50,12 @@ require (
 spring.config.import=optional:consul:127.0.0.1:8500/gs-config-demo?format=properties
 ```
 
-**docker-compose.yml**（与 examples/basic/wiring_test.go/ 相同）：
+**docker-compose.yml**（与 examples/basic/ 相同）：
 
 ```yaml
 services:
   consul:
-    image: hashicorp/consul:1.18
+    image: hashicorp/consul:1.21.5
     command: agent -dev -client=0.0.0.0
     ports:
       - "127.0.0.1:8500:8500"
@@ -87,7 +87,7 @@ func main() {
 }
 ```
 
-**验证**（与 examples/basic/wiring_test.go 的 check.sh 同构）：
+**验证**（与 examples/basic/ 的 check.sh 同构）：
 
 ```bash
 docker compose up -d
@@ -105,7 +105,7 @@ go run .        # 日志： loaded consul config from kvPath=gs-config-demo keys
 consul kv put gs-config-demo "demo.message=hello-2"
 ```
 
-运行 `bash examples/basic/wiring_test.go/check.sh` 执行完整的 docker 门控冒烟（dev Consul + examples/basic/wiring_test.go 在 15 秒内
+运行 `bash examples/basic/check.sh` 执行完整的 docker 门控冒烟（dev Consul + examples/basic/ 在 15 秒内
 自断言热刷新成功、收到 SIGTERM 后以 0 退出）。
 
 ---
@@ -161,7 +161,7 @@ import 机制要点（`gs_conf/conf.go`）：被导入文件里声明的 import 
 
 ## 3. 逐 key 行为参考
 
-starter **没有属性 key** —— 模块树里仅有的 `value:` tag 属于 examples/basic/wiring_test.go 的 demo bean
+starter **没有属性 key** —— 模块树里仅有的 `value:` tag 属于 examples/basic/ 的 demo bean
 （`${demo.message:=none}`，是对 KV 条目*内部* key 的顶层绝对引用，不是 starter 的 key）。
 全部配置面就是 import 字符串：
 
@@ -211,8 +211,8 @@ consul kv put gs-config-demo "demo.message=hello-2"
 # 数秒内 blocking query 返回；gs.Dync[string] Message 翻转为 hello-2
 ```
 
-examples/basic/wiring_test.go 自动化的正是这一步：发布 `hello-<timestamp>`，轮询 `Dync` 字段最长 15 秒，超时非零
-退出（`examples/basic/wiring_test.go/main.go` 的 `runTest`）。本地 agent 下 blocking query 延迟亚秒级；错过通知的
+examples/basic/ 自动化的正是这一步：发布 `hello-<timestamp>`，轮询 `Dync` 字段最长 15 秒，超时非零
+退出（`examples/basic/main.go` 的 `runTest`）。本地 agent 下 blocking query 延迟亚秒级；错过通知的
 最坏情形是一个 `WaitTime` 周期（5 分钟）。
 
 ### 4.3 畸形值
@@ -281,5 +281,5 @@ agent 不可达时同样可对比：停掉 docker（`compose stop`），比较 `
 - ACL token 内联在 import 字符串里会落进配置文件——没有像 vault 那样的 env / tokenFile 兜底 → 候选带外凭证通道。
 - 一个 import 只读一个 KV 条目；不支持前缀/列表读取（key 目录）——按目录建模的应用只能每个 key 一个 import。
 - watch 出错每 2 秒重试：首次失败打一条 WARN、其后仅 Debug、恢复打一条 Info——但没有陈旧度信号（指标/健康检查），“配置已陈旧”在日志之外不可观测。
-- 非 optional key 被删除时仍退化为陈旧快照（§4.6），但加了 WARN 后该退化在日志中可见；watch goroutine 本身由 `Close` 在停机时停止。
+- 非 optional key 被删除时仍退化为陈旧快照（§4.6），但加了 WARN 后该退化在日志中可见；watch goroutine 本身由 `Close` 在停机时停止，`Close` 同时丢弃缓存的 client。
 - 刷新是全有或全无且全局：一个 KV 条目变更会重读所有 import 和所有文件；当前规模无碍，import 变多后需记在案。

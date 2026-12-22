@@ -19,11 +19,13 @@ package StarterTRPC
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/spring/gs"
 	"go-spring.org/stdlib/testing/assert"
+	"trpc.group/trpc-go/trpc-go/client"
 )
 
 // serverUser is a bean that injects the gs.Server tagged "trpc": it resolves
@@ -67,37 +69,37 @@ func TestNoServerWithoutServerBean(t *testing.T) {
 		app.Property("spring.trpc.conf", yamlFile(t))
 		app.Provide(newServerUser, gs.TagArg("trpc"))
 	}).Validate()
-	assert.Error(t, err).Matches(`cannot find bean for tag "trpc"`)
+	assert.Error(t, err).Matches(`argument 0: the bean trpc\(\S+\) of type gs_app\.Server is registered but disabled by condition OnBean\(selector=\{Type:StarterTRPC\.Server\}\), and no bean of type StarterTRPC\.Server is registered; satisfy the condition`)
 }
 
-// TestFrameworkOnlyWithoutServerBean checks that a SetupFunc with no Server
-// bean validates and creates no server bean.
-func TestFrameworkOnlyWithoutServerBean(t *testing.T) {
+// TestFrameworkLoadsFileWithoutServerBean checks that a process with no
+// Server bean still has its file loaded by the module: the client backend
+// the file names is registered once validation — which runs the module —
+// returns.
+func TestFrameworkLoadsFileWithoutServerBean(t *testing.T) {
+	callee := "trpc.test.CallsOnly"
 	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.trpc.conf", yamlFile(t))
-		app.Provide(func() SetupFunc { return func() error { return nil } })
+		app.Property("spring.trpc.conf", yamlFile(t, `
+client:
+  service:
+    - callee: `+callee+`
+      target: ip://127.0.0.1:1
+      timeout: 800
+`))
 	}).Validate()
 	assert.That(t, err).Nil()
-
-	err = gs.Configure(func(app gs.App) {
-		app.Property("spring.trpc.conf", yamlFile(t))
-		app.Provide(func() SetupFunc { return func() error { return nil } })
-		app.Provide(newServerUser, gs.TagArg("trpc"))
-	}).Validate()
-	assert.Error(t, err).Matches(`cannot find bean for tag "trpc"`)
+	backend := client.DefaultClientConfig()[callee]
+	assert.That(t, backend != nil).True()
+	assert.Number(t, backend.Timeout).Equal(800)
 }
 
-// TestServerAndFrameworkBothPresent reports what gs does when a process
-// carries both a Server bean and a SetupFunc: the Server bean wins, the
-// framework bean stands back and the server bean exists.
-func TestServerAndFrameworkBothPresent(t *testing.T) {
+// TestModuleFailsOnBadFile checks that a file that cannot be loaded fails
+// the module, naming the file, before any bean is built.
+func TestModuleFailsOnBadFile(t *testing.T) {
 	err := gs.Configure(func(app gs.App) {
-		app.Property("spring.trpc.conf", yamlFile(t))
-		app.Provide(func() Server { return serverFunc(newEmptyInstance) }).Name("trpc")
-		app.Provide(newServerUser, gs.TagArg("trpc"))
-		app.Provide(func() SetupFunc { return func() error { return nil } })
+		app.Property("spring.trpc.conf", filepath.Join(t.TempDir(), "absent.yaml"))
 	}).Validate()
-	assert.That(t, err).Nil()
+	assert.Error(t, err).Matches("trpc: load")
 }
 
 // TestNewServer checks that the Server bean receives the family name and
@@ -140,12 +142,16 @@ func (f serverFunc) Build(ctx context.Context, name string, config Config, runti
 }
 
 // newEmptyInstance is a serverFunc body that builds the standard assembly.
-func newEmptyInstance(_ context.Context, _ string, config Config, _ *inbound.Runtime) (*Instance, error) {
-	return NewInstance(config)
+func newEmptyInstance(_ context.Context, _ string, _ Config, _ *inbound.Runtime) (*Instance, error) {
+	return NewInstance()
 }
 
-// yamlFile writes a minimal trpc_go.yaml and returns its path.
-func yamlFile(t *testing.T) string {
+// yamlFile writes a trpc_go.yaml — greetYaml, or body when given — and
+// returns its path.
+func yamlFile(t *testing.T, body ...string) string {
 	t.Helper()
-	return writeYaml(t, greetYaml).Conf
+	if len(body) == 0 {
+		body = []string{greetYaml}
+	}
+	return writeYaml(t, body[0]).Conf
 }

@@ -58,7 +58,7 @@ func Parse[T any](name string, data []byte, format string) (T, error) {
 	if err != nil {
 		return doc, errutil.Explain(err, "source %s: parse failed", name)
 	}
-	storage := flatten.NewPropertiesStorage(flatten.MapProperties(parsed))
+	storage := flatten.MapProperties(parsed)
 	if err = conf.Bind(storage, &doc); err != nil {
 		return doc, errutil.Explain(err, "source %s: bind failed", name)
 	}

@@ -1,6 +1,6 @@
 services:
   clickhouse:
-    image: clickhouse/clickhouse-server
+    image: clickhouse/clickhouse-server:24
     container_name: starter-gorm-clickhouse-load
     ports:
       - "127.0.0.1:9000:9000"

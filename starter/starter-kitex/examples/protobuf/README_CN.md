@@ -69,5 +69,5 @@ server 监听 `:8894`，同时应答 KitexProtobuf 与 gRPC 客户端。
 
 ```bash
 go install github.com/cloudwego/kitex/tool/cmd/kitex@latest
-./scripts/gen-code.sh
+./idl/gen.sh
 ```

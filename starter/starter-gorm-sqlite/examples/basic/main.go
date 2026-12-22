@@ -25,9 +25,9 @@ import (
 	"os"
 	"time"
 
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
 	gormcore "go-spring.org/starter-gorm"
 	_ "go-spring.org/starter-gorm-sqlite"
 	"gorm.io/gorm"
@@ -93,7 +93,3 @@ func runTest(s *Service) {
 
 	fmt.Println("SQLite round trip OK: sqlite_version=", version, "final=", loaded.Message)
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

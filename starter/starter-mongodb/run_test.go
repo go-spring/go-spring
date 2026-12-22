@@ -229,7 +229,7 @@ func TestRunOutsideTransactionStillRetries(t *testing.T) {
 // name rejects the commands over the limit — the label is the instance's
 // ("mongodb:<uri>" when the entry sets no service-name) and the action is the
 // server command, which is what a rule author writes. This is the unit twin of
-// the cloudnative examples/load/wiring_test.go's burst.
+// the cloudnative example's burst.
 func TestRunRateLimitMatchesCommandName(t *testing.T) {
 	fact, err := ratelimit.NewFactory([]ratelimit.Provider{ratelimit.NewLocalProvider()})
 	assert.Error(t, err).Nil()

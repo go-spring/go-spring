@@ -30,8 +30,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-http-client"
 	StarterOAuth2Client "go-spring.org/starter-oauth2-client"
 	"go-spring.org/stdlib/httpclt"
@@ -280,7 +280,3 @@ func runTest(s *Service) {
 	fmt.Printf("Resilience: recovered after %d attempts: %s\n", atomic.LoadInt32(&flakyHits), string(flakyBody))
 	verifyObservability()
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

@@ -91,10 +91,12 @@ type Storage interface {
 	SliceEntries(key string, result map[string]string) bool
 }
 
-// Properties represents a flattened key-value storage.
+// Properties is a flattened key-value storage and a [Storage] over it.
 type Properties struct {
 	data map[string]string
 }
+
+var _ Storage = (*Properties)(nil)
 
 // NewProperties creates a new Properties instance.
 func NewProperties(data map[string]string) *Properties {
@@ -126,14 +128,9 @@ func (s *Properties) Set(key, val string) {
 	s.data[key] = val
 }
 
-// PropertiesStorage adapts Properties to the Storage interface.
-type PropertiesStorage struct {
-	*Properties
-}
-
-// NewPropertiesStorage creates a new PropertiesStorage instance.
-func NewPropertiesStorage(s *Properties) *PropertiesStorage {
-	return &PropertiesStorage{Properties: s}
+// Value implements [Storage].
+func (s *Properties) Value(key string) (string, bool) {
+	return s.Get(key)
 }
 
 // Exists reports whether the key exists.
@@ -141,7 +138,7 @@ func NewPropertiesStorage(s *Properties) *PropertiesStorage {
 // A key is considered existing if:
 //   - it exists as an exact leaf key
 //   - it is a prefix of other keys (intermediate node)
-func (s *PropertiesStorage) Exists(key string) bool {
+func (s *Properties) Exists(key string) bool {
 	if _, ok := s.data[key]; ok {
 		return true
 	}
@@ -157,14 +154,8 @@ func (s *PropertiesStorage) Exists(key string) bool {
 	return false
 }
 
-// Value retrieves the value of a leaf node.
-func (s *PropertiesStorage) Value(key string) (string, bool) {
-	val, ok := s.data[key]
-	return val, ok
-}
-
 // MapKeys collects child keys of a map node.
-func (s *PropertiesStorage) MapKeys(key string, result map[string]struct{}) bool {
+func (s *Properties) MapKeys(key string, result map[string]struct{}) bool {
 	var found bool
 	for k := range s.data {
 		var str string
@@ -195,7 +186,7 @@ func (s *PropertiesStorage) MapKeys(key string, result map[string]struct{}) bool
 //
 // The implementation only checks for the presence of key[index].
 // It does not enforce index continuity.
-func (s *PropertiesStorage) SliceEntries(key string, result map[string]string) bool {
+func (s *Properties) SliceEntries(key string, result map[string]string) bool {
 	var found bool
 	for k, v := range s.data {
 		str, ok := strings.CutPrefix(k, key)
@@ -276,9 +267,9 @@ const (
 	StorageMax
 )
 
-// ConfigSource couples a PropertiesStorage with a source name for diagnostics.
+// ConfigSource couples a Properties with a source name for diagnostics.
 type ConfigSource struct {
-	*PropertiesStorage
+	*Properties
 	Name string
 }
 
@@ -340,10 +331,10 @@ type LayeredStorage struct {
 // This is implemented by inserting the new source at the
 // beginning of the slice so that iteration always sees
 // newer sources first.
-func (s *LayeredStorage) AddStorage(index int, source *PropertiesStorage, name string) {
+func (s *LayeredStorage) AddStorage(index int, source *Properties, name string) {
 	s.layers[index] = append([]ConfigSource{{
-		PropertiesStorage: source,
-		Name:              name,
+		Properties: source,
+		Name:       name,
 	}}, s.layers[index]...)
 }
 

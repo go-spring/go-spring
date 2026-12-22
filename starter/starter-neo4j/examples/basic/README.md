@@ -12,25 +12,17 @@ Demonstrates Neo4j graph database client.
 
 ## Manual Testing
 
-```bash
-cd starter-neo4j/examples/basic/docker-compose.yml
-go run . -manual
-```
-
-Expected output:
-```
-health check: OK
-query executed
-```
-
 Start Neo4j first:
 ```bash
 # Start Neo4j
 docker compose up -d
 
 # Run example
+cd starter/starter-neo4j/examples/basic
 go run . -manual
 ```
+
+When it starts, the example prints the manual-mode banner and keeps running. While it runs, `curl http://127.0.0.1:9370/readyz` checks readiness. Without `-manual`, the self-test runs automatically, prints `SMOKE OK` when it passes, and exits.
 
 Open `http://127.0.0.1:7474` in your browser to view Neo4j Browser.
 

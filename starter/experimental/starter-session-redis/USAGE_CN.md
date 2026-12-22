@@ -5,7 +5,7 @@
 详尽使用参考。概览见 [README_CN.md](README_CN.md)。下文所有行为声明均对照 starter 源码
 （`starter.go`、`config.go`、`store.go`）、共享抽象
 [cloud/experimental/session](../../../cloud/experimental/session) 与自校验的
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go)（`examples/basic/wiring_test.go/check.sh`）核实。session 语义（cookie 处理、空闲超时、
+[examples/basic/](examples/basic/)（`examples/basic/check.sh`）核实。session 语义（cookie 处理、空闲超时、
 `RenewID`）在 session 包；Redis 语义见
 [Redis 官方文档](https://redis.io/docs/latest/commands/set/)——本文只写 go-spring 的增量。
 
@@ -110,10 +110,10 @@ spring.redis.cache.addr=127.0.0.1:6379
 # --- session store --------------------------------------------------------------
 spring.session.web.backend=redis                      # 必填；选择本 starter
 spring.session.web.client=cache                        # 必填；为空 fail-fast
-spring.session.web.key-prefix=starter-session-redis:examples/basic/wiring_test.go:
+spring.session.web.key-prefix=starter-session-redis:examples/basic/:
 ```
 
-**验证**（本地 Redis，可用 `examples/basic/wiring_test.go/docker-compose.yml`）：
+**验证**（本地 Redis，可用 `examples/basic/docker-compose.yml`）：
 
 ```bash
 go run . &
@@ -121,8 +121,8 @@ curl -si 'localhost:9090/a/set?user=alice' | grep -i set-cookie   # SESSION=...
 curl -s --cookie 'SESSION=<id>' localhost:9090/b/get              # alice —— 跨副本
 ```
 
-可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go) 断言跨副本读取、登录轮换 id（旧 id 立即失效）、空闲超时
-过期；`examples/basic/wiring_test.go/check.sh` 用 docker compose 包裹执行。
+可运行的 [examples/basic/](examples/basic/) 断言跨副本读取、登录轮换 id（旧 id 立即失效）、空闲超时
+过期；`examples/basic/check.sh` 用 docker compose 包裹执行。
 
 ---
 
@@ -164,7 +164,7 @@ gs.Run()
    未被触碰的 session 什么都不写——匿名流量不分配 session。非正的空闲超时映射为 Redis
    expiration 0 = 永不过期。
 4. `RenewID()`（登录）生成新 id、数据落在新 id 下并删旧 key——旧 session id 立即失效
-   （examples/basic/wiring_test.go 有断言）。
+   （examples/basic/ 有断言）。
 5. cookie 处理：`Set-Cookie`（`Max-Age = IdleTimeout`）在首个字节到达客户端前恰好写一次
    （由 Manager 的 responseWriter 包装保证 header 顺序）。
 
@@ -200,19 +200,19 @@ curl -s --cookie 'SESSION=<id>' localhost:9090/b/get     # "alice" —— 副本
 底层：
 
 ```bash
-redis-cli --scan --pattern 'starter-session-redis:examples/basic/wiring_test.go:*'
-redis-cli ttl 'starter-session-redis:examples/basic/wiring_test.go:<id>'       # = IdleTimeout
+redis-cli --scan --pattern 'starter-session-redis:examples/basic/:*'
+redis-cli ttl 'starter-session-redis:examples/basic/:<id>'       # = IdleTimeout
 ```
 
 ### 4.2 滑动窗口演练
 
-以 `IdleTimeout: 2s`（同 examples/basic/wiring_test.go）：
+以 `IdleTimeout: 2s`（同 examples/basic/）：
 
 ```bash
 id=<cookie>
-redis-cli ttl "starter-session-redis:examples/basic/wiring_test.go:$id"   # ~2
+redis-cli ttl "starter-session-redis:examples/basic/:$id"   # ~2
 sleep 1; curl -s --cookie "SESSION=$id" localhost:9090/b/get >/dev/null
-redis-cli ttl "starter-session-redis:examples/basic/wiring_test.go:$id"   # 回到 ~2 —— 请求重新续满
+redis-cli ttl "starter-session-redis:examples/basic/:$id"   # 回到 ~2 —— 请求重新续满
 sleep 3
 curl -s --cookie "SESSION=$id" localhost:9090/b/get # 空 —— Redis 判定空闲过期
 ```
@@ -229,10 +229,10 @@ curl -s --cookie "SESSION=$old" localhost:9090/b/get   # 空 —— 旧 id 已�
 ### 4.4 冒烟测试
 
 ```bash
-cd examples/basic/wiring_test.go && ./check.sh    # docker 门控：compose 起 redis，跑自校验 examples/basic/wiring_test.go
+cd examples/basic/ && ./check.sh    # docker 门控：compose 起 redis，跑自校验 examples/basic/
 ```
 
-examples/basic/wiring_test.go 会断言跨副本共享、key-prefix 隔离、Redis key 布局/TTL、id 轮换与空闲过期，
+examples/basic/ 会断言跨副本共享、key-prefix 隔离、Redis key 布局/TTL、id 轮换与空闲过期，
 任一不符即非 0 退出。
 
 ### 4.5 测试套件
@@ -242,7 +242,7 @@ go test ./...               # 只覆盖接线/契约；不需要 Redis
 ```
 
 单测覆盖配置绑定、bean 注册与 `Store` 到 `session.SessionStore` 的抬升，刻意不模拟
-真实 Redis 行为——那一层由 `examples/basic/wiring_test.go/check.sh` 负责。
+真实 Redis 行为——那一层由 `examples/basic/check.sh` 负责。
 
 ---
 

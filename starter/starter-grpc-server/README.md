@@ -105,7 +105,7 @@ Per-server differences live in `Config`; a server with different services is a d
 
 | Directory | What it shows |
 | --- | --- |
-| [`examples/basic/wiring_test.go`](examples/basic/wiring_test.go/) | one server, one `Server` bean: the application's `EchoService` and the standard `grpc_health_v1` service registered on `Instance.GRPC`, with message-size caps and keepalive set in the entry |
+| [`examples/basic/`](examples/basic/) | one server, one `Server` bean: the application's `EchoService` and the standard `grpc_health_v1` service registered on `Instance.GRPC`, with message-size caps and keepalive set in the entry |
 
 ## Lifecycle
 

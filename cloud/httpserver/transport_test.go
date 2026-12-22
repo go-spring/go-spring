@@ -32,10 +32,10 @@ type embeddedConfig struct {
 }
 
 func TestTransportConfigDefaults(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"addr":   "127.0.0.1:8000",
 		"driver": "api",
-	}))
+	})
 	var c embeddedConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
 	assert.String(t, c.Driver).Equal("api")
@@ -47,7 +47,7 @@ func TestTransportConfigDefaults(t *testing.T) {
 }
 
 func TestTransportConfigOverrides(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"addr":          ":9000",
 		"read-timeout":  "3s",
 		"write-timeout": "4s",
@@ -56,7 +56,7 @@ func TestTransportConfigOverrides(t *testing.T) {
 		"tls.cert-file": "/cert.pem",
 		"tls.key-file":  "/key.pem",
 		"tls.ca-file":   "/ca.pem",
-	}))
+	})
 	var c embeddedConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
 	assert.String(t, c.Addr).Equal(":9000")
@@ -72,7 +72,7 @@ func TestTransportConfigOverrides(t *testing.T) {
 }
 
 func TestTransportConfigAddrRequired(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{}))
+	p := flatten.MapProperties(map[string]any{})
 	var c embeddedConfig
 	assert.Error(t, conf.Bind(p, &c)).Matches("addr")
 }

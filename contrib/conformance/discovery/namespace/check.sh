@@ -39,19 +39,7 @@ trap smoke_cleanup EXIT
 smoke_require_docker -f docker-compose.yml
 compose up -d
 
-echo "== waiting for the service to be ready =="
-for _ in $(seq 1 90); do
-    if curl -fsS "http://127.0.0.1:8848/nacos/v1/console/health/readiness" >/dev/null 2>&1; then
-        break
-    fi
-    if curl -fsS "http://127.0.0.1:8848/nacos/v3/admin/core/state" >/dev/null 2>&1; then
-        break
-    fi
-    if curl -fsS "http://127.0.0.1:8090/" >/dev/null 2>&1; then
-        break
-    fi
-    sleep 1
-done
+smoke_wait_http "http://127.0.0.1:8848/nacos/v1/console/health/readiness http://127.0.0.1:8848/nacos/v3/admin/core/state http://127.0.0.1:8090/" 90
 
 if ! curl -fsS "http://127.0.0.1:8848/nacos/v1/console/namespaces" >/dev/null 2>&1; then
     echo "== SKIP: backend has no v1 console namespace API =="
@@ -75,7 +63,6 @@ go build -o "${BIN_DIR}/consumer" ../consumer
 mkdir -p "${WORK_DIR}/provider/conf" "${WORK_DIR}/a/conf" "${WORK_DIR}/b/conf"
 cat >"${WORK_DIR}/provider/conf/app.properties" <<EOF
 spring.app.name=discovery-ns-provider
-spring.http.server.enabled=false
 spring.discovery.main.backend=nacos
 spring.discovery.main.server=127.0.0.1:8848
 spring.discovery.main.namespace=${NS_A}
@@ -86,7 +73,6 @@ for side in a b; do
     ns="$([ "${side}" = a ] && echo "${NS_A}" || echo "${NS_B}")"
     cat >"${WORK_DIR}/${side}/conf/app.properties" <<EOF
 spring.app.name=discovery-ns-consumer-${side}
-spring.http.server.enabled=false
 spring.discovery.main.backend=nacos
 spring.discovery.main.server=127.0.0.1:8848
 spring.discovery.main.namespace=${ns}
@@ -107,7 +93,7 @@ if ! grep -q "register instance success" "${PROV_LOG}"; then
 fi
 
 echo "== consumer in namespace A sees it =="
-( cd "${WORK_DIR}/a" && "${BIN_DIR}/consumer" >"${FOUND_LOG}" 2>&1 )
+( cd "${WORK_DIR}/a" && "${BIN_DIR}/consumer" >"${FOUND_LOG}" 2>&1 ) || true
 cat "${FOUND_LOG}"
 if ! grep -q "FOUND addr=127.0.0.1:8083" "${FOUND_LOG}"; then
     echo "FAIL: consumer in namespace A did not see the provider" >&2

@@ -74,7 +74,7 @@ func init() {
 				if err != nil {
 					return nil, err
 				}
-				return gormcore.NewDB(ctx.Context, "postgresql", spec, runtime, c.Ping)
+				return gormcore.NewDB(ctx.Context, spec, runtime, c.Ping)
 			}).Name(name).Destroy((*gormcore.DB).Destroy)
 
 			// Contribute a health indicator for this instance unless the user
@@ -140,15 +140,8 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	)
 	dc := c
 	if runtime.UsesDiscovery(c.ServiceName) {
-		// Resolve the discovery backend the entry cites before building the
-		// dialer: the build reads one label (c.Discovery) and fails construction
-		// when it names no bean, rather than silently dialing the static host.
-		backend, _ := runtime.Directory.Get(c.Discovery)
-		if backend == nil {
-			return gormcore.Spec{}, errutil.Explain(nil, "gorm postgres: instance routes by service-name but cites discovery backend %q, which names no bean", c.Discovery)
-		}
 		var err error
-		picker, resolver, err = c.NewPickPool(ctx, backend, service, runtime.LoadBalance)
+		picker, resolver, err = c.NewPickPool(ctx, runtime, service)
 		if err != nil {
 			log.Error(ctx, log.TagAppDef, err, "gorm postgres build discovery resolver failed")
 			return gormcore.Spec{}, err
@@ -200,6 +193,7 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 	}
 	dialector := postgres.New(postgres.Config{Conn: stdlib.OpenDB(*pgxCfg)})
 	return gormcore.Spec{
+		Engine:       "postgresql",
 		Dialector:    dialector,
 		Picker:       picker,
 		OpenEndpoint: openEndpoint,

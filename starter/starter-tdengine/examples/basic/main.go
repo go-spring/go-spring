@@ -23,9 +23,9 @@ import (
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
 	StarterTDengine "go-spring.org/starter-tdengine"
 )
 
@@ -103,7 +103,3 @@ func runTest(s *Service) {
 
 	fmt.Println("TDengine round trip OK: rows =", n)
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

@@ -31,7 +31,6 @@ reads whatever provider is global, so no code changes.
 ## Configuration
 
 ```properties
-spring.http.server.enabled=false
 spring.goframe-http.obs.addr=127.0.0.1:18084
 spring.goframe-http.obs.name=goframe-http-obs
 ```

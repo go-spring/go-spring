@@ -21,7 +21,7 @@
   `kerrors.FromBizStatusError` 读回。Kitex 通过 TTHeader 传输错误码，因此两端都安装了
   `transmeta` handler
 - **优雅停机**：示例通过 `smoke.Main` 退出，`check.sh` 随后断言 listener 已释放
-- **Thrift 桩代码**：`idl/echo.thrift` 由 `scripts/gen-code.sh` 编译到 `kitex_gen/`；
+- **Thrift 桩代码**：`idl/echo.thrift` 由 `idl/gen.sh` 编译到 `kitex_gen/`；
   生成物属于示例，不属于 starter
 
 ## 配置
@@ -65,5 +65,5 @@ go run . -manual
 ```bash
 go install github.com/cloudwego/kitex/tool/cmd/kitex@latest
 go install github.com/cloudwego/thriftgo@latest
-./scripts/gen-code.sh
+./idl/gen.sh
 ```

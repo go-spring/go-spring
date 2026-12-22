@@ -17,7 +17,7 @@ The pool has no refresh logic of its own: every connection is stamped with the `
 ## Manual Testing
 
 ```bash
-cd starter-config-k8s/examples/basic/conf/app.properties
+cd starter/starter-config-k8s/examples/basic
 go run . -manual
 ```
 

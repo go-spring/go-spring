@@ -16,7 +16,7 @@ services:
       retries: 60
 
   jaeger:
-    image: jaegertracing/all-in-one:1.60
+    image: jaegertracing/all-in-one:1.76.0
     container_name: gorm-clickhouse-jaeger
     profiles: ["otel"]
     environment:

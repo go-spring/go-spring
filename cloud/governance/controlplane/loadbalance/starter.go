@@ -17,7 +17,6 @@
 package loadbalance
 
 import (
-	"go-spring.org/cloud/actuator/refresh"
 	"go-spring.org/cloud/governance/capability/source"
 	kloadbalance "go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/spring/gs"
@@ -40,17 +39,4 @@ func init() {
 		Name("selectionCenter").
 		As[gs.Rooter]().As[source.Reporter]().
 		Caller(1)
-
-	// Export the center under the actuator's unified refresh contract so
-	// /refresh lists this root beside every other refreshed item. The center
-	// keeps its own report; this bean only projects it.
-	gs.Provide(func(c *Center) refresh.Reporter {
-		return refresh.ReporterFunc(func() []refresh.Report {
-			r := c.Status()
-			return []refresh.Report{{
-				Item: r.Root, Source: r.Source, Version: r.Applied,
-				State: refresh.State(r.State), Error: r.Error, At: r.At,
-			}}
-		})
-	}).Name("selectionRefreshReporter")
 }

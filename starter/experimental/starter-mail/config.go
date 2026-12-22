@@ -24,7 +24,7 @@ import (
 
 // Config defines an SMTP mailer's connection and authentication settings.
 type Config struct {
-	// Host is the SMTP server hostname, e.g., "smtp.examples/basic/wiring_test.go.com". It is
+	// Host is the SMTP server hostname, e.g., "smtp.example.com". It is
 	// required; there is no localhost fallback (fail-fast at startup).
 	Host string `value:"${host}" expr:"$ != ''"`
 

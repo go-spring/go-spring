@@ -8,9 +8,9 @@
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
+source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 
-out="$(go run .)"
-echo "${out}"
-grep -q "demo: critical section done" <<<"${out}"
-grep -q "demo: contended TryAcquire correctly skipped" <<<"${out}"
-grep -q "demo: leadership handed over" <<<"${out}"
+smoke_run_go_example 60
+grep -q "demo: finished critical section" "${SMOKE_OUT}"
+grep -q "demo: contended TryAcquire correctly skipped" "${SMOKE_OUT}"
+grep -q "demo: leadership handed over" "${SMOKE_OUT}"

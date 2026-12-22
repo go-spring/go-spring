@@ -3,7 +3,7 @@
 详细使用参考。概览见 [README_CN.md](README_CN.md)。本文每一条行为声明均对照源码核验
 （本目录 `starter.go`、`provider.go`、`informer.go`、`provider_test.go`；核心文法
 `spring/conf/provider/provider.go:59-104`；刷新链 `spring/gs/internal/gs_conf/conf.go` 与
-`spring/gs/internal/gs_app/app.go`）与可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)。ConfigMap/Secret
+`spring/gs/internal/gs_app/app.go`）与可运行的 [examples/basic/](examples/basic/)。ConfigMap/Secret
 自身的语义见 [Kubernetes 官方文档](https://kubernetes.io/zh-cn/docs/concepts/configuration/configmap/)——
 以下内容都是 go-spring 的增量。
 
@@ -15,7 +15,7 @@
 ## 1. 完整工程示例
 
 一个从 ConfigMap 拉取配置、把其中一个 key 绑定到可热刷新的 `gs.Dync` 字段、并在
-`kubectl edit` 后无需重启即可重载的服务。与冒烟验证过的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) 同构。文件树：
+`kubectl edit` 后无需重启即可重载的服务。与冒烟验证过的 [examples/basic/](examples/basic/) 同构。文件树：
 
 ```
 demo/
@@ -76,12 +76,9 @@ spring.app.name=config-k8s-demo
 #   namespace: default（query 参数；ServiceAccount 有权读的任意命名空间）
 #   key:       只读 ConfigMap 的 "application.yaml" 这一个 data 条目
 spring.config.import=optional:k8s:configmap/app-config?namespace=default&key=application.yaml
-
-# 本例只验证 config provider；关闭默认 HTTP server。
-spring.http.server.enabled=false
 ```
 
-**ConfigMap**（取自 [examples/basic/wiring_test.go/deploy/configmap.yaml](examples/basic/wiring_test.go/deploy/configmap.yaml)）：
+**ConfigMap**（取自 [examples/basic/deploy/configmap.yaml](examples/basic/deploy/configmap.yaml)）：
 
 ```yaml
 apiVersion: v1
@@ -95,7 +92,7 @@ data:
       message: hello-from-configmap
 ```
 
-**RBAC** —— 直接 apply [examples/basic/wiring_test.go/deploy/rbac.yaml](examples/basic/wiring_test.go/deploy/rbac.yaml)；ServiceAccount
+**RBAC** —— 直接 apply [examples/basic/deploy/rbac.yaml](examples/basic/deploy/rbac.yaml)；ServiceAccount
 需要目标命名空间内 configmaps（和/或 secrets）的 `get`（初次读取）、`list` + `watch`
 （informer）。
 
@@ -108,7 +105,7 @@ go run .                                    # demo.message = none
 # 1) 连真实集群、集群外运行：加 &kubeconfig=$HOME/.kube/config
 #    （并去掉 optional: 使对象缺失变成致命错误）
 
-# 2) 集群内（apply examples/basic/wiring_test.go/deploy/*.yaml）：
+# 2) 集群内（apply examples/basic/deploy/*.yaml）：
 kubectl logs deploy/config-k8s-example       # demo.message = hello-from-configmap
 
 # 3) 热刷新演示——不重启、无卷挂载：
@@ -150,7 +147,7 @@ gs.Run()
   ├─ 容器装配：控制器根本不是 bean；app.started 置 true (app.go:179-183)
   ├─ Runner/Server 启动；就绪
   └─ SIGTERM → conf.CloseProviders() → k8sCtrl.Close → manager.stopAll()
-     停掉全部 informer
+     停掉全部 informer 并丢弃缓存的 clientset
 ```
 
 为什么先于 bean：provider 的输出必须在 `value:` tag 解析之前就进入属性存储，这样来自
@@ -180,8 +177,8 @@ provider 都跑在生命周期第 2 步、先于 starter 的原因。app 启动�
 ## 3. 逐 key 行为参考
 
 本 starter **没有 `value:` tag**——它的全部配置面就是 import 字符串文法加核心的
-`spring.config.import` key。整个目录里唯一的 `value:` tag 是 examples/basic/wiring_test.go 的
-`value:"${demo.message:=none}"`（examples/basic/wiring_test.go/main.go），绑定的是从 ConfigMap 文档展平出的
+`spring.config.import` key。整个目录里唯一的 `value:` tag 是 examples/basic/ 的
+`value:"${demo.message:=none}"`（examples/basic/main.go），绑定的是从 ConfigMap 文档展平出的
 顶层绝对 key。
 
 ### 3.1 import 字符串文法
@@ -215,24 +212,23 @@ provider 都跑在生命周期第 2 步、先于 starter 的原因。app 启动�
 |-----|------|---------|-------------|----------|
 | `spring.config.import` | list | 空 | 核心 key（绑定于 `gs_conf/conf.go:218`）。只有一层：被导入文档里的 `spring.config.import` 会被忽略（`conf.go:213-215`）。多条目时后加载的覆盖先加载的（`conf.go:202`）。 | 缺 `k8s:` 条目 → provider 永不运行（starter 静默不生效）。 |
 | ConfigMap/Secret 的 data key（如 `demo.message`） | 任意 | 无 | 由每个解析出的条目展平而来（starter.go）；成为顶层绝对属性，任何地方的 `value:"${...}"` tag 都可绑定。 | 条目内容是坏 YAML/properties → 启动报错 "parse entry %q"（starter.go）。 |
-| `spring.http.server.enabled=false` | bool | true | 仅 examples/basic/wiring_test.go 为聚焦配置验证而关掉默认 HTTP server。 | —— |
 
 ---
 
 ## 4. 验证与故障演练
 
-自动冒烟（`examples/basic/wiring_test.go/check.sh`）分两段：fake clientset 单测 + 集群外干净退出启动
-（`optional:` 路径）。下面的演练是集群内对应物，与 examples/basic/wiring_test.go 部署同构。
+自动冒烟（`examples/basic/check.sh`）分两段：fake clientset 单测 + 集群外干净退出启动
+（`optional:` 路径）。下面的演练是集群内对应物，与 examples/basic/ 部署同构。
 
 ### 4.1 冷加载
 
 ```bash
-kubectl apply -f examples/basic/wiring_test.go/deploy/rbac.yaml -f examples/basic/wiring_test.go/deploy/configmap.yaml -f examples/basic/wiring_test.go/deploy/deployment.yaml
+kubectl apply -f examples/basic/deploy/rbac.yaml -f examples/basic/deploy/configmap.yaml -f examples/basic/deploy/deployment.yaml
 kubectl logs deploy/config-k8s-example
 # demo.message = hello-from-configmap            <- 来自 ConfigMap，不是默认值
 ```
 
-本地无集群：`cd examples/basic/wiring_test.go && go run .` 打印 `demo.message = none`（`:=` 默认值）并自行
+本地无集群：`cd examples/basic/ && go run .` 打印 `demo.message = none`（`:=` 默认值）并自行
 退出——证明无控制平面时装配与注册依然成立。
 
 ### 4.2 watch 推送（热刷新，不重启）
@@ -299,7 +295,7 @@ cd starter/starter-config-k8s && go test -gcflags="all=-N -l" ./...
 |------|----------|------|
 | 启动报错 `load in-cluster config failed (set kubeconfig when running outside a cluster)` | 本地运行且未给 `kubeconfig=` 参数 | 加 `?kubeconfig=$HOME/.kube/config`，或 `optional:` 跳过 |
 | 启动报错 `get configmap … not found` | `name`/`namespace` 写错，或对象未 apply | 改 source 字符串或 apply ConfigMap；用 `optional:` 容忍 |
-| 启动报错 `forbidden: User … cannot get/list/watch configmaps` | RBAC 缺失/过窄 | apply examples/basic/wiring_test.go/deploy/rbac.yaml；informer 需要 get+list+watch，且在目标命名空间 |
+| 启动报错 `forbidden: User … cannot get/list/watch configmaps` | RBAC 缺失/过窄 | apply examples/basic/deploy/rbac.yaml；informer 需要 get+list+watch，且在目标命名空间 |
 | 配置能加载但从不热刷新 | informer best-effort 失败（cache 同步）或缺少 watch 权限而 get 正常 | 检查 RBAC 的 `watch`；重启以重试 watch 建立；看 tag `_app_config_k8s` 下的 Warn/Error |
 | 集群内 `demo.message` 一直是默认值 | import 实际没写进 `spring.config.import`，或 `key=` 选了不存在的条目 | `key=` 无匹配得到的是空（而非失败）的 import——核对 data 条目名 |
 | 启动报错 `entry "README" has no known format; set format=` | `key=` 选中了无扩展名条目 | 加 `&format=properties`（等），或去掉 `key=` 让其被跳过 |

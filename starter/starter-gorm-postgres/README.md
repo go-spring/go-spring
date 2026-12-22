@@ -21,7 +21,7 @@ import _ "go-spring.org/starter-gorm-postgres"
 
 ### 2. Configure the gorm Instance
 
-Add gorm configuration in your project's [configuration file](examples/load/wiring_test.go/conf/app.properties):
+Add gorm configuration in your project's [configuration file](examples/load/conf/app.properties):
 
 ```properties
 spring.gorm.primary.backend=postgres
@@ -54,7 +54,7 @@ err := s.DB.Raw("SELECT version()").Scan(&version).Error
 
 ## Core Features
 
-The [main.go](examples/load/wiring_test.go/main.go) file demonstrates three core GORM features against PostgreSQL:
+The [main.go](examples/load/main.go) file demonstrates three core GORM features against PostgreSQL:
 
 * **AutoMigrate**: create the table from a Go struct via `s.DB.AutoMigrate(&KV{})` and verify with
   `s.DB.Migrator().HasTable(&KV{})`.

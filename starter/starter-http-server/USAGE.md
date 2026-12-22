@@ -2,7 +2,7 @@
 
 [English](USAGE.md) | [中文](USAGE_CN.md)
 
-Anchored on the self-verifying [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go) (`./check.sh`
+Anchored on the self-verifying [examples/basic/](examples/basic/main.go) (`./check.sh`
 exits 0).
 
 ## 1. Quick start

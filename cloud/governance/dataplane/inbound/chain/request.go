@@ -14,14 +14,12 @@
  * limitations under the License.
  */
 
-// Package chain is the inbound data plane's seam: the request vocabulary and the
-// fault-injection interface the observer, admission and fault stages share. It
-// depends on no stage, so each stage depends on this package instead of on its
-// callers — the inbound mirror of outbound/chain.
-//
-// The rule is the same as on the outbound side: a stage may import chain, chain
-// may not import a stage. The decision type the fault seam names comes from
-// capability/fault, the shared base layer both planes build on.
+// Package chain is the inbound data plane's request vocabulary: the one type
+// the admission stage and its callers share. It depends on no stage, so each
+// stage depends on this package instead of on its callers — the inbound mirror
+// of outbound/chain. The admission engine cannot take observe.ServerOperation
+// directly because observe imports admission for its sentinels; this two-field
+// value is what crosses that edge.
 package chain
 
 // Request is one inbound request as the seams can name it. It is a value, not a

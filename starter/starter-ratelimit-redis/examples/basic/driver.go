@@ -24,14 +24,14 @@ import (
 	StarterHTTPServer "go-spring.org/starter-http-server"
 )
 
-// apiDriver is the net/http server's Driver: the standard assembly from the
-// bundled DefaultDriver, then the two replicas' routes on its mux.
-type apiDriver struct {
+// apiServer is the net/http entry's Server bean: the standard assembly from
+// NewInstance, then the two replicas' routes on its mux.
+type apiServer struct {
 	runtime *outbound.Runtime
 }
 
-func (d *apiDriver) CreateServer(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Server, error) {
-	s, err := StarterHTTPServer.DefaultDriver{}.CreateServer(ctx, name, config, runtime)
+func (d *apiServer) Build(ctx context.Context, name string, config StarterHTTPServer.Config, runtime *inbound.Runtime) (*StarterHTTPServer.Instance, error) {
+	s, err := StarterHTTPServer.NewInstance(config)
 	if err != nil {
 		return nil, err
 	}
@@ -40,7 +40,7 @@ func (d *apiDriver) CreateServer(ctx context.Context, name string, config Starte
 	// in-process state. Each gets its own executor handle for the same
 	// service label, and both draw on the one Redis-backed counter store
 	// this process contributed, so the budget is global.
-	mux := s.ServeMux()
+	mux := s.ServeMux
 	mux.Handle("/a/", serve(executor(out)))
 	mux.Handle("/b/", serve(executor(out)))
 	return s, nil

@@ -18,7 +18,7 @@ go get go-spring.org/starter-mail
 
 ### 1. 导入 `starter-mail` 包
 
-参考 [main.go](examples/basic/wiring_test.go/main.go) 文件。
+参考 [main.go](examples/basic/main.go) 文件。
 
 ```go
 import _ "go-spring.org/starter-mail"
@@ -26,23 +26,23 @@ import _ "go-spring.org/starter-mail"
 
 ### 2. 配置 Mailer
 
-在项目的[配置文件](examples/basic/wiring_test.go/conf/app.properties)中,于 `spring.mail.<name>` 下定义
+在项目的[配置文件](examples/basic/conf/app.properties)中,于 `spring.mail.<name>` 下定义
 一个或多个具名 mailer。前缀即实现名，因此每个条目都是一个实例；不存在 `backend`
 判别字段。`host` 为必填项,不做
 localhost 兜底——服务器缺失或不可达会在启动时快速失败。
 
 ```properties
-spring.mail.notify.host=smtp.examples/basic/wiring_test.go.com
+spring.mail.notify.host=smtp.examples/basic/.com
 spring.mail.notify.port=587
 spring.mail.notify.username=apikey
 spring.mail.notify.password=${SMTP_PASSWORD}
-spring.mail.notify.from=noreply@examples/basic/wiring_test.go.com
+spring.mail.notify.from=noreply@examples/basic/.com
 spring.mail.notify.tls.mode=starttls
 ```
 
 ### 3. 注入 Mailer
 
-参考 [main.go](examples/basic/wiring_test.go/main.go) 文件。每个具名实例都会以该名字注册为一个
+参考 [main.go](examples/basic/main.go) 文件。每个具名实例都会以该名字注册为一个
 `*Mailer` bean。没有默认单例——按名字选择实例;新增一个 mailer 仅需改配置。
 
 ```go
@@ -55,13 +55,13 @@ type Service struct {
 
 ### 4. 发送邮件
 
-参考 [main.go](examples/basic/wiring_test.go/main.go) 文件。构造 `Message` 后调用 `Send`。可提供
+参考 [main.go](examples/basic/main.go) 文件。构造 `Message` 后调用 `Send`。可提供
 纯文本正文、HTML 正文或二者兼具(multipart/alternative),并支持多收件人与附件。
 
 ```go
 err := s.Notify.Send(ctx, &StarterMail.Message{
-    To:      []string{"alice@examples/basic/wiring_test.go.com", "bob@examples/basic/wiring_test.go.com"},
-    Cc:      []string{"carol@examples/basic/wiring_test.go.com"},
+    To:      []string{"alice@examples/basic/.com", "bob@examples/basic/.com"},
+    Cc:      []string{"carol@examples/basic/.com"},
     Subject: "Welcome",
     Text:    "纯文本兜底正文。",
     HTML:    "<h1>Hello</h1><p>一封 <b>HTML</b> 邮件。</p>",
@@ -76,7 +76,7 @@ destroy 钩子)。
 
 ## 核心特性
 
-[示例](examples/basic/wiring_test.go/main.go)会对接一个真实的 MailHog 服务器自校验:发送一封带 HTML
+[示例](examples/basic/main.go)会对接一个真实的 MailHog 服务器自校验:发送一封带 HTML
 正文、纯文本备选、附件及多收件人(To/Cc)的邮件,再通过 MailHog 的 HTTP API 验证
 投递结果。
 

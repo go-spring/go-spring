@@ -129,7 +129,7 @@ server 的服务标签，比如 `http-server::9090`。
 
 | 目录 | 演示什么 |
 | --- | --- |
-| [`examples/basic/wiring_test.go`](examples/basic/wiring_test.go/) | 一个 server、一个 `Server` bean，路由上挂了中间件套件：一条 bearer 认证路由、一条权限守卫路由、一条 CSRF 守卫的浏览器路由，启动时全部自校验 |
+| [`examples/basic/`](examples/basic/) | 一个 server、一个 `Server` bean，路由上挂了中间件套件：一条 bearer 认证路由、一条权限守卫路由、一条 CSRF 守卫的浏览器路由，启动时全部自校验 |
 
 ## 生命周期
 

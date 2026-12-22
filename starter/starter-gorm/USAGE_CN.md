@@ -128,7 +128,6 @@ spring.gorm.primary.ping-timeout=1500ms
 spring.gorm.primary.slow-threshold=200ms
 
 # --- actuator(聚合每个 gorm 实例的 health indicator)--------------------
-spring.http.server.enabled=false
 spring.actuator.addr=:9370
 
 # --- 可观测(starter-otel)-------------------------------------------------
@@ -162,8 +161,8 @@ spring.governance.client.resilience.timeout=500ms
 前置外部依赖(docker):
 
 ```bash
-docker run -d --name mysql -e MYSQL_ROOT_PASSWORD=123456 -e MYSQL_DATABASE=test -p 3306:3306 mysql:9
-docker run -d --name jaeger -p 16686:16686 -p 4317:4317 jaegertracing/all-in-one:latest
+docker run -d --name mysql -e MYSQL_ROOT_PASSWORD=123456 -e MYSQL_DATABASE=test -p 3306:3306 mysql:8
+docker run -d --name jaeger -p 16686:16686 -p 4317:4317 jaegertracing/all-in-one:1.76.0
 ```
 
 **验证**:

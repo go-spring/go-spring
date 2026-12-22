@@ -34,12 +34,13 @@ import (
 	"time"
 
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
-	_ "go-spring.org/starter-discovery-nacos"
+
 	// Blank-import registers the center module: the shared client, the
 	// register-on-ready server, and the derived discovery backend.
+	_ "go-spring.org/starter-discovery-nacos"
 )
 
 // serviceName matches ${spring.registration.service-name} in conf/app.properties.

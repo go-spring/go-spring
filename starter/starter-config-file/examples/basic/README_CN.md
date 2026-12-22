@@ -23,7 +23,7 @@
 ## 手动验证
 
 ```bash
-cd starter-config-file/examples/basic/conf/app.properties
+cd starter/starter-config-file/examples/basic
 go run . -manual
 ```
 

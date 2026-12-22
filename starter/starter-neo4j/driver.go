@@ -103,17 +103,10 @@ func (DefaultDriver) CreateClient(ctx context.Context, name string, config Confi
 	useDiscovery := runtime.UsesDiscovery(config.ServiceName)
 	var resolve discovery.Resolver
 	if useDiscovery {
-		backend, _ := runtime.Directory.Get(config.Discovery)
-		if backend == nil {
-			if config.Discovery == "" {
-				return nil, errutil.Explain(nil, "neo4j: instance routes by service-name but sets no discovery backend (set spring.neo4j.<name>.discovery to the name of a discovery backend bean)")
-			}
-			return nil, errutil.Explain(nil, "neo4j: discovery backend %q not found (no discovery.Discovery bean with this name; cited by the entry's ${discovery} label)", config.Discovery)
-		}
 		var err error
-		resolve, err = discovery.NewResolver(ctx, backend, config.ServiceName, config.Scheme)
+		resolve, err = runtime.DiscoveryResolver(ctx, "neo4j", config.Discovery, config.ServiceName, config.Scheme)
 		if err != nil {
-			return nil, errutil.Explain(err, "neo4j: resolve service %s", config.ServiceName)
+			return nil, err
 		}
 		seed, err := resolveSeed(ctx, resolve, config.ServiceName)
 		if err != nil {

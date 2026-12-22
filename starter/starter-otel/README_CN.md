@@ -190,7 +190,7 @@ log.Info(ctx, tag, "handling request")
 // -> ...||trace_id=29b84b8a2f4eaa447120bf01282c3930||span_id=bc6627138bf150f7||msg=handling request
 ```
 
-当 context 不携带有效 span 时该钩子为 no-op，因此未埋点的代码路径零开销。[示例](examples/basic/wiring_test.go)自行安装了该钩子。
+当 context 不携带有效 span 时该钩子为 no-op，因此未埋点的代码路径零开销。[示例](examples/basic/)自行安装了该钩子。
 
 ## 对接多种后端
 
@@ -209,13 +209,13 @@ app (starter-otel) ──OTLP──▶ Collector ──┬─▶ Jaeger / Tempo 
 
 ## 示例
 
-参见 [examples/basic/wiring_test.go](examples/basic/wiring_test.go) 的可运行、自校验冒烟测试：引入 `starter-otel` +
+参见 [examples/basic/](examples/basic/) 的可运行、自校验冒烟测试：引入 `starter-otel` +
 `starter-actuator` 并配置一次 `${spring.observability}`，即可（1）通过 `trace_id`
 将一个请求的日志关联到其 trace（示例自行安装 `log.FieldsFromContext` 钩子），（2）
 在 actuator 管理端口上暴露 otel 的 Prometheus
 `/metrics`——无需任何外部服务（tracing 用 stdout exporter，metrics 进程内抓取）。
 
-参见 [starter-gorm-mysql/examples/basic/wiring_test.go](../starter-gorm-mysql/examples/basic/wiring_test.go) 的 `otel` profile
+参见 [starter-gorm-mysql/examples/basic/](../starter-gorm-mysql/examples/basic/) 的 `otel` profile
 做端到端验证：它额外引入一个已埋点组件，只需导入 `starter-otel` 与 `starter-gorm-mysql`，
 无需任何逐组件埋点代码，Jaeger 里就有带 `db.system=mysql` 标签的 GORM 查询 span，
 `/metrics` 上也有 `db_client_operation_duration` 序列。

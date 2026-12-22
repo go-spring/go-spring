@@ -22,7 +22,6 @@ proves the server still works.
 ## Configuration
 
 ```properties
-spring.http.server.enabled=false
 spring.goframe-http.api.addr=127.0.0.1:18443
 spring.goframe-http.api.name=goframe-http-tls
 ```

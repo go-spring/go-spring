@@ -14,7 +14,7 @@ algorithm** of the resilience engine.
 ## Run
 
 ```bash
-cd starter-governance-sentinel/examples/basic/wiring_test.go
+cd starter/starter-governance-sentinel/examples/basic
 go run .
 ```
 

@@ -42,7 +42,7 @@ func bindConfig(t *testing.T, props map[string]any) (Config, error) {
 	if _, ok := props["tc-address"]; !ok {
 		props["tc-address"] = "127.0.0.1:8091"
 	}
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(props))
+	p := flatten.MapProperties(props)
 	var c Config
 	err := conf.Bind(p, &c)
 	return c, err

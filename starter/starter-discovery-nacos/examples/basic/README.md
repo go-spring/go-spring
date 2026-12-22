@@ -21,27 +21,20 @@ Demonstrates Nacos service registration and discovery.
 
 ## Manual Testing
 
-```bash
-cd starter-discovery-nacos/examples/basic/README.md
-go run . -manual
-```
-
-Expected output:
-```
-instances found: ...
-```
-
 Start Nacos first:
 ```bash
 # Start Nacos
 docker compose up -d
 
 # Run the example
+cd starter/starter-discovery-nacos/examples/basic
 go run . -manual
 
 # View registered services
 curl 'http://127.0.0.1:8848/nacos/v1/ns/instance/list?serviceName=go-spring'
 ```
+
+When it starts, the example prints the manual-mode banner and keeps running. Without `-manual`, the self-test runs automatically, prints `SMOKE OK` when it passes, and exits.
 
 ## Smoke Test
 

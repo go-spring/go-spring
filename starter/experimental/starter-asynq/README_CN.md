@@ -44,12 +44,12 @@ type Service struct {
 
 ```go
 // worker 启动前先注册 handler。
-s.Server.RegisterHandler("examples/basic/wiring_test.go:greet", func(ctx context.Context, t *asynq.Task) error {
+s.Server.RegisterHandler("examples/basic/:greet", func(ctx context.Context, t *asynq.Task) error {
     return nil
 })
 
 // 生产者入队。
-info, err := s.Client.Enqueue(ctx, asynq.NewTask("examples/basic/wiring_test.go:greet", payload))
+info, err := s.Client.Enqueue(ctx, asynq.NewTask("examples/basic/:greet", payload))
 ```
 
 ## 核心特性

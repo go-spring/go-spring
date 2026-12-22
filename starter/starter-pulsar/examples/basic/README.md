@@ -12,18 +12,6 @@ Demonstrates Apache Pulsar messaging client.
 
 ## Manual Testing
 
-```bash
-cd starter-pulsar/examples/basic/conf/app.properties
-go run . -manual
-```
-
-Expected output:
-```
-subscribed
-published
-message received
-```
-
 Start Pulsar first:
 ```bash
 # Start Pulsar
@@ -33,8 +21,11 @@ docker compose up -d
 sleep 15
 
 # Run example
+cd starter/starter-pulsar/examples/basic
 go run . -manual
 ```
+
+When it starts, the example prints the manual-mode banner and keeps running. Without `-manual`, the self-test runs automatically, prints `SMOKE OK` when it passes, and exits.
 
 ## Smoke Test
 

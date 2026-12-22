@@ -64,7 +64,7 @@ func testCenter(t *testing.T) *outbound.Runtime {
 // a replacement: with no container, the per-instance setting still decides, so
 // an app that never adopted the governance rule sees no change.
 func TestOpenLeavesThePoolAloneWithoutARule(t *testing.T) {
-	db, err := Open(fakeDialector{}, PoolConfig{PingTimeout: time.Second, MaxOpenConns: 3}, Options{Center: testCenter(t)})
+	db, err := Open(Spec{Engine: "fake", Dialector: fakeDialector{}, Pool: PoolConfig{PingTimeout: time.Second, MaxOpenConns: 3}}, testCenter(t))
 	assert.Error(t, err).Nil("open")
 	defer func() { _ = db.Destroy() }()
 
@@ -82,7 +82,7 @@ func TestOpenThreadsNoRetryWhenToTheCallbacks(t *testing.T) {
 	type key struct{}
 	var asked []context.Context
 	pred := func(ctx context.Context) bool { asked = append(asked, ctx); return false }
-	db, err := Open(fakeDialector{}, PoolConfig{PingTimeout: time.Second}, Options{Center: testCenter(t), NoRetryWhen: pred})
+	db, err := Open(Spec{Engine: "fake", Dialector: fakeDialector{}, Pool: PoolConfig{PingTimeout: time.Second}, NoRetryWhen: pred}, testCenter(t))
 	assert.Error(t, err).Nil("open")
 	defer func() { _ = db.Destroy() }()
 

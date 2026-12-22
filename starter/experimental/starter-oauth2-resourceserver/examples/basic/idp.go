@@ -29,9 +29,8 @@ import (
 	"sync"
 	"time"
 
-	"go-spring.org/cloud/smoke"
-
 	"github.com/golang-jwt/jwt/v5"
+	"go-spring.org/cloud/smoke"
 )
 
 // idpAddr is the address of the stand-in authorization server this example

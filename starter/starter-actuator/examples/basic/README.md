@@ -15,7 +15,7 @@ Health check, readiness probe, and startup probe endpoints for starter-actuator.
 
 Terminal 1, start the service and keep it running:
 ```bash
-cd starter-actuator/examples/basic/go.mod
+cd starter/starter-actuator/examples/basic
 go run . -manual
 ```
 

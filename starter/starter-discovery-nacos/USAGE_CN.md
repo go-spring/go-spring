@@ -4,7 +4,7 @@
 （`starter.go`、`config.go`、`registry.go`、`discovery.go`、`starter_test.go`、`registry_test.go`、
 `discovery_test.go`）、注册核心
 （`../starter-discovery/starter.go`、`../starter-discovery/config.go`）与可运行的
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)（docker-compose + `check.sh`）核实。**Nacos 自身语义
+[examples/basic/](examples/basic/)（docker-compose + `check.sh`）核实。**Nacos 自身语义
 （服务/分组/命名空间/集群、ephemeral 实例、心跳）见
 [Nacos 官方文档](https://nacos.io/en-us/docs/what-is-nacos.html)** —— 本文只写 go-spring 的
 增量：注册生命周期、discovery 适配器、权重/摘流接线。
@@ -108,7 +108,6 @@ spring.registration.metadata.zone=cn-north
 spring.registration.metadata.version=v1
 
 # --- 服务面 -------------------------------------------------------------------
-spring.http.server.enabled=false
 spring.echo.server.addr=:8080
 ```
 
@@ -144,18 +143,18 @@ spring.gateway.routes.orders.upstream.target=lb://orders
 # （见 cloud/governance/README.md §3.1）
 ```
 
-**验证**（nacos 来自 `examples/basic/wiring_test.go/docker-compose.yml` —— `docker compose up -d`，然后等
-`curl -fsS :8848/nacos/v1/console/health/readiness` 就绪，与 `examples/basic/wiring_test.go/check.sh` 同构）：
+**验证**（nacos 来自 `examples/basic/docker-compose.yml` —— `docker compose up -d`，然后等
+`curl -fsS :8848/nacos/v1/console/health/readiness` 就绪，与 `examples/basic/check.sh` 同构）：
 
 ```bash
 go run ./provider &      # 日志：tag _app_discovery_nacos "registered \"orders\" at 127.0.0.1:8080"
 go run ./gateway &
 curl -s :9440/api/hello  # 200，经 lb://orders → 127.0.0.1:8080
-# 直接查询（与 examples/basic/wiring_test.go/main.go 的 verifyOnce 同构）：
+# 直接查询（与 examples/basic/main.go 的 verifyOnce 同构）：
 curl -s '127.0.0.1:8848/nacos/v1/ns/instance/list?serviceName=orders' | jq '.hosts[] | {ip,port,weight,enabled,healthy}'
 ```
 
-examples/basic/wiring_test.go 的一次性自验（`go run ./examples/basic/wiring_test.go -manual` 可保持运行）在就绪后打印
+examples/basic/ 的一次性自验（`go run ./examples/basic/ -manual` 可保持运行）在就绪后打印
 `registered addr=... meta=...`，随后自行 SIGTERM 走完反注册路径。
 
 ---
@@ -270,7 +269,7 @@ bean 名就是裸 `<name>`，各后端共用：一个名字即一个条目，因
 
 ## 4. 验证与故障演练
 
-以下演练均假设 §1 工程 + `examples/basic/wiring_test.go/docker-compose.yml` 的 nacos。
+以下演练均假设 §1 工程 + `examples/basic/docker-compose.yml` 的 nacos。
 
 ### 4.1 注册 / 解析 / 反注册
 
@@ -281,7 +280,7 @@ curl -s '127.0.0.1:8848/nacos/v1/ns/instance/list?serviceName=orders&groupName=D
 kill -TERM <provider-pid>     # PreStop 反注册：同一查询现在 hosts: []
 ```
 
-examples/basic/wiring_test.go 会自跑这个闭环（`examples/basic/wiring_test.go/check.sh` 断言输出含 `registered addr=`，随后的
+examples/basic/ 会自跑这个闭环（`examples/basic/check.sh` 断言输出含 `registered addr=`，随后的
 SIGTERM 走反注册路径）。
 
 ### 4.2 双写（两个条目）与摘流
@@ -356,7 +355,7 @@ go run ./provider   # 启动中止："discovery-nacos: startup probe failed for 
 |------|------|
 | 配置 key 总数 | 13（每条目连接 8 含 `backend` + 实例 5） |
 | 其中必填 | 每条目 2 个（`backend`、`server`）+ 注册时 2 个（`service-name`、`addr`）；纯消费方只需一个条目的 `backend` + `server` |
-| quickstart 前置外部依赖数 | 1（nacos server；examples/basic/wiring_test.go 中 docker 门控） |
+| quickstart 前置外部依赖数 | 1（nacos server；examples/basic/ 中 docker 门控） |
 | "注意/坑"条数 | 6 |
 
 2026-08 配置卫生改造已解决：死 key `id` 已删除（Nacos 按 ip:port 识别实例；核心仍在

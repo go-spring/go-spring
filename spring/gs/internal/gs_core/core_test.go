@@ -48,7 +48,7 @@ func TestContainer(t *testing.T) {
 		roots := []*gs_bean.BeanDefinition{
 			c.Provide(&http.Server{}),
 		}
-		err := c.Refresh(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), roots)
+		err := c.Refresh(flatten.NewProperties(nil), roots)
 		assert.That(t, err).Nil()
 		c.Close()
 	})
@@ -57,18 +57,21 @@ func TestContainer(t *testing.T) {
 		c := New()
 		roots := []*gs_bean.BeanDefinition{
 			c.Provide(&http.Server{}).Condition(
-				gs_cond.OnFunc(func(ctx gs.ConditionContext) (bool, error) {
+				gs_cond.OnFunc("test", func(ctx gs.ConditionContext) (bool, error) {
 					return false, errutil.Explain(nil, "condition error")
 				}),
 			),
 		}
-		err := c.Refresh(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), roots)
+		err := c.Refresh(flatten.NewProperties(nil), roots)
 		assert.Error(t, err).Matches("condition error")
 
-		// A failed refresh rolls the container's State back (it does not linger
-		// in Refreshing), and Close is safe even though the injecting phase
-		// never started (the embedded Injecting is still nil).
-		assert.That(t, c.State == gs.RefreshDefault).True("failed refresh rolls State back")
+		// A failed resolving phase leaves the container claimed rather than
+		// rolling State back: the resolving phase may have merged global beans,
+		// so a second Refresh must not retry and duplicate them. Close is safe
+		// even though the injecting phase never started.
+		assert.That(t, c.State == gs.Refreshing).True("failed refresh keeps the container claimed")
+		err = c.Refresh(flatten.NewProperties(nil), roots)
+		assert.Error(t, err).Matches("container already refreshed")
 		c.Close()
 	})
 
@@ -77,11 +80,13 @@ func TestContainer(t *testing.T) {
 		roots := []*gs_bean.BeanDefinition{
 			c.Provide(func(addr string) *http.Server { return nil }),
 		}
-		err := c.Refresh(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), roots)
-		assert.Error(t, err).Matches(`property "" does not exist`)
+		err := c.Refresh(flatten.NewProperties(nil), roots)
+		assert.Error(t, err).Matches(`property "" is not set`)
 
-		// Same rollback contract on the injecting-phase failure path.
-		assert.That(t, c.State == gs.RefreshDefault).True("failed refresh rolls State back")
+		// The injecting-phase failure path is also not retryable.
+		assert.That(t, c.State == gs.Refreshing).True("failed wiring keeps the container claimed")
+		err = c.Refresh(flatten.NewProperties(nil), roots)
+		assert.Error(t, err).Matches("container already refreshed")
 		c.Close()
 	})
 
@@ -91,7 +96,7 @@ func TestContainer(t *testing.T) {
 			c.Provide(&http.Server{}),
 			c.Provide(&http.Server{}),
 		}
-		err := c.Refresh(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), roots)
+		err := c.Refresh(flatten.NewProperties(nil), roots)
 		assert.Error(t, err).Matches("found duplicate beans")
 	})
 
@@ -102,9 +107,9 @@ func TestContainer(t *testing.T) {
 				return &http.Server{Addr: addr}
 			}, gs_arg.Tag("${server.address:=:9090}")),
 		}
-		err := c.Refresh(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err := c.Refresh(flatten.MapProperties(map[string]any{
 			"server.address": ":8080",
-		})), roots)
+		}), roots)
 		assert.That(t, err).Nil()
 	})
 
@@ -115,8 +120,53 @@ func TestContainer(t *testing.T) {
 				return &http.Server{Addr: addr}
 			}, gs_arg.Tag("${server.address}")),
 		}
-		err := c.Refresh(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), roots)
-		assert.Error(t, err).Matches("property \"server.address\" does not exist")
+		err := c.Refresh(flatten.NewProperties(nil), roots)
+		assert.Error(t, err).Matches("property \"server.address\" is not set")
+	})
+}
+
+func TestContainerOneShot(t *testing.T) {
+
+	t.Run("refresh twice", func(t *testing.T) {
+		c := New()
+		err := c.Refresh(flatten.NewProperties(nil), nil)
+		assert.That(t, err).Nil()
+		err = c.Refresh(flatten.NewProperties(nil), nil)
+		assert.Error(t, err).Matches("container already refreshed")
+	})
+
+	t.Run("validate twice", func(t *testing.T) {
+		c := New()
+		err := c.Validate(flatten.NewProperties(nil), nil)
+		assert.That(t, err).Nil()
+		err = c.Validate(flatten.NewProperties(nil), nil)
+		assert.Error(t, err).Matches("container already refreshed")
+	})
+
+	t.Run("provide after refresh", func(t *testing.T) {
+		c := New()
+		err := c.Refresh(flatten.NewProperties(nil), nil)
+		assert.That(t, err).Nil()
+		assert.Panic(t, func() {
+			c.Provide(&http.Server{})
+		}, "container is already refreshing or refreshed")
+	})
+
+	t.Run("provide after validate", func(t *testing.T) {
+		c := New()
+		err := c.Validate(flatten.NewProperties(nil), nil)
+		assert.That(t, err).Nil()
+		assert.Panic(t, func() {
+			c.Provide(&http.Server{})
+		}, "container is already refreshing or refreshed")
+	})
+
+	t.Run("refresh after validate", func(t *testing.T) {
+		c := New()
+		err := c.Validate(flatten.NewProperties(nil), nil)
+		assert.That(t, err).Nil()
+		err = c.Refresh(flatten.NewProperties(nil), nil)
+		assert.Error(t, err).Matches("container already refreshed")
 	})
 }
 
@@ -130,7 +180,7 @@ func refreshAndRelease(t *testing.T, keep **gs_bean.BeanDefinition) chan string 
 	c := New()
 	b := c.Provide(&http.Server{}).Name("released")
 	runtime.AddCleanup(b, func(name string) { released <- name }, "released")
-	err := c.Refresh(flatten.NewPropertiesStorage(flatten.NewProperties(nil)), []*gs_bean.BeanDefinition{b})
+	err := c.Refresh(flatten.NewProperties(nil), []*gs_bean.BeanDefinition{b})
 	assert.That(t, err).Nil()
 	if keep != nil {
 		*keep = b

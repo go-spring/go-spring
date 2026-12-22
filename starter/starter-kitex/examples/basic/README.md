@@ -28,7 +28,7 @@ connects to `host:port` directly.
 - **Graceful stop**: the example exits through `smoke.Main`; `check.sh`
   asserts the listener is released afterwards
 - **Thrift stubs**: `idl/echo.thrift` is compiled into `kitex_gen/` by
-  `scripts/gen-code.sh`; the generated code is part of this example, not of
+  `idl/gen.sh`; the generated code is part of this example, not of
   the starter
 
 ## Configuration
@@ -76,5 +76,5 @@ After editing `idl/echo.thrift`:
 ```bash
 go install github.com/cloudwego/kitex/tool/cmd/kitex@latest
 go install github.com/cloudwego/thriftgo@latest
-./scripts/gen-code.sh
+./idl/gen.sh
 ```

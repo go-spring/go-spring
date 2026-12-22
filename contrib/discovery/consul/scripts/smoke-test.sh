@@ -14,10 +14,13 @@ smoke_require_docker
 
 provider_pid=""
 provider_bin=""
+consumer_bin=""
 smoke_cleanup() {
-    rm -f "${SMOKE_OUT:-}"
+    rm -f "${SMOKE_OUT:-}" "${SMOKE_BIN:-}"
+    [ -z "${SMOKE_COMPOSE_DOWN:-}" ] || compose down -v >/dev/null 2>&1 || true
     [ -n "${provider_pid}" ] && kill "${provider_pid}" 2>/dev/null || true
     [ -n "${provider_bin}" ] && rm -rf "$(dirname "${provider_bin}")" 2>/dev/null || true
+    [ -n "${consumer_bin}" ] && rm -f "${consumer_bin}" 2>/dev/null || true
 }
 
 compose up -d
@@ -28,8 +31,11 @@ smoke_wait_tcp 127.0.0.1 8500
 # temp binary and run it directly — "go run" would leave the compiled child
 # orphaned when killed.
 provider_bin="$(mktemp -d)/provider"
-go build -o "${provider_bin}" ./provider
-"${provider_bin}" &
+bin_dir="$(dirname "${provider_bin}")"
+go build -o "${bin_dir}/provider" ./provider
+go build -o "${bin_dir}/consumer" ./consumer
+consumer_bin="${bin_dir}/consumer"
+"${bin_dir}/provider" &
 provider_pid=$!
 
 smoke_wait_tcp 127.0.0.1 8888
@@ -38,7 +44,7 @@ smoke_wait_tcp 127.0.0.1 8888
 # interval; give the TCP health check a moment before the consumer resolves.
 sleep 3
 
-# Run the consumer; its exit code is the smoke-test result.
-rc=0
-go run ./consumer || rc=$?
-exit "${rc}"
+# The consumer exits by sending itself SIGTERM, which gs turns into a zero
+# exit — but "go run" intermittently reports that as "signal: terminated" and
+# exits 1, so the binary is run directly.
+"${consumer_bin}"

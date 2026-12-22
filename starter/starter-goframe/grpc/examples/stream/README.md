@@ -20,7 +20,6 @@ arrives and ends the stream when the client closes its side.
 ## Configuration
 
 ```properties
-spring.http.server.enabled=false
 spring.goframe-grpc.numbers.addr=127.0.0.1:18121
 spring.goframe-grpc.numbers.name=goframe-grpc-stream
 ```

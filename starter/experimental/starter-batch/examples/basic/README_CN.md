@@ -11,15 +11,11 @@
 ## 手动验证
 
 ```bash
-cd starter-batch/examples/basic/conf/app.properties
+cd starter/experimental/starter-batch/examples/basic
 go run . -manual
 ```
 
-预期输出（两阶段自动执行，Phase 2 从断点恢复并完成）：
-```
-phase 1: ...
-phase 2: ...
-```
+启动后示例会打印手动模式提示并保持运行。不带 `-manual` 时自测会自动运行，通过后打印 `SMOKE OK` 并退出。
 
 服务保持运行，可以用对应 CLI 工具验证。`Ctrl+C` 退出服务。
 

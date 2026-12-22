@@ -27,7 +27,7 @@ consul/
 ├── idl/echo.proto           # protobuf IDL
 ├── idl/echo/...             # Kitex-generated code (DO NOT EDIT)
 ├── idl/kitex_info.yaml      # metadata for re-generation
-├── idl/gen-code.sh          # regenerates idl/echo/ from the IDL
+├── idl/gen.sh               # regenerates idl/echo/ from the IDL
 ├── provider/handler.go      # EchoServiceImpl (the business logic)
 ├── provider/server.go       # KitexServer (gs.Server) — wires the Consul discovery center
 ├── provider/main.go         # gs.Run(); long-lived, registers into Consul
@@ -52,10 +52,9 @@ The consumer resolves through `consul.NewConsulResolver(addr)` fed into
 ## The discovery configuration
 
 ```properties
-# Provider: bind to a CONCRETE host:port (not a wildcard). Consul registers
-# exactly this address and health-checks it over TCP, so 0.0.0.0 would never
-# pass the check.
-spring.kitex.server.addr=127.0.0.1:8888
+# Provider: a wildcard bind makes Kitex advertise the host's LAN address,
+# which the Consul agent (in a container) can probe for its TCP health check.
+spring.kitex.server.addr=:8888
 spring.kitex.server.service.name=echo
 spring.kitex.server.registry.consul=127.0.0.1:8500
 

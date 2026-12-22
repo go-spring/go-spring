@@ -37,7 +37,7 @@ order and exits non-zero on the first failure.
 
 Terminal 1, start the service and keep it running:
 ```bash
-cd starter-bigcache/examples/basic/go.mod
+cd starter/starter-bigcache/examples/basic
 go run . -manual
 ```
 

@@ -18,15 +18,14 @@ package main
 
 import (
 	"fmt"
-	"net/http"
 	"os"
 	"sync"
 	"time"
 
 	"github.com/casbin/casbin/v2/persist"
 	fileadapter "github.com/casbin/casbin/v2/persist/file-adapter"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterCasbin "go-spring.org/starter-casbin"
 )
 
@@ -85,52 +84,27 @@ func (w *localWatcher) Update() error {
 
 func (w *localWatcher) Close() {}
 
-// beanDef is the slice of the returned bean definition this example needs.
-type beanDef interface{ Interface() any }
-
-// svrBean is the Service root; main reads it for the HTTP handlers.
-var svrBean beanDef
-
 func init() {
 	// Seed a writable policy file from the checked-in fixture, then contribute
 	// the adapter + watcher the config names ("file"/"local") as ordinary beans.
 	// The starter's Module injects them by name, so there is no global registry.
-	// Registration lives in init (not main) so the graph is visible to
-	// gs.Validate() without running the process.
+	// Registration lives in init (not main) so it is part of the package wiring
+	// rather than a runtime side effect.
 	seedPolicy()
 	gs.Provide(func() persist.Adapter { return fileadapter.NewAdapter(policyPath) }).
 		Name("file").As[persist.Adapter]()
 	gs.Provide(func() persist.Watcher { return watcher }).
 		Name("local").As[persist.Watcher]()
 
-	// Here `Service` is not referenced by any other object, so it needs to be
-	// registered as a root object.
-	svrBean = gs.Provide(&Service{}).As[gs.Rooter]()
 }
 
 func main() {
-
-	http.HandleFunc("/enforce", func(w http.ResponseWriter, r *http.Request) {
-		q := r.URL.Query()
-		s := svrBean.Interface().(*Service)
-		if s.Allowed(q.Get("sub"), q.Get("obj"), q.Get("act")) {
-			_, _ = w.Write([]byte("allow"))
-			return
-		}
-		_, _ = w.Write([]byte("deny"))
-	})
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
-
-	// Example usage:
-	//
-	// ~ curl "http://127.0.0.1:9090/enforce?sub=alice&obj=/data&act=write"
-	// allow
-	// ~ curl "http://127.0.0.1:9090/enforce?sub=bob&obj=/data&act=write"
-	// deny
+	}, "casbin runs in-process; there is no HTTP server to call")
 }
 
 func runTest(s *Service) {
@@ -171,8 +145,6 @@ func runTest(s *Service) {
 		fmt.Fprintln(os.Stderr, "expected carol read allowed after hot reload")
 		os.Exit(1)
 	}
-
-	fmt.Println("Response from server: casbin rbac enforced ok, hot reload applied")
 }
 
 // seedPolicy copies the checked-in policy into a temp file the example can
@@ -206,7 +178,3 @@ func appendPolicy(line string) {
 		os.Exit(1)
 	}
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

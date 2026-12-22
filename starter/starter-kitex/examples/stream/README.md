@@ -50,11 +50,11 @@ directly.
 ## Layout
 
 - `idl/stream.thrift`: the `Numbers` service with one method per streaming mode
-- `scripts/gen-code.sh`: regenerates `kitex_gen/` with `kitex -streamx`
+- `idl/gen.sh`: regenerates `kitex_gen/` with `kitex -streamx`
 - `kitex_gen/`: the generated stubs (part of this example, not of the starter)
 - `main.go`: the three handlers, the stream middleware, the Server bean and the self-test
 - `conf/app.properties`: the `spring.kitex` block
-- `wiring_test.go`, `check.sh`: bean-graph validation and the smoke entry
+- ``, `check.sh`: bean-graph validation and the smoke entry
 
 ## Manual Testing
 
@@ -89,7 +89,7 @@ After editing `idl/stream.thrift`:
 ```bash
 go install github.com/cloudwego/kitex/tool/cmd/kitex@latest
 go install github.com/cloudwego/thriftgo@latest
-./scripts/gen-code.sh
+./idl/gen.sh
 ```
 
 ## Limits worth knowing

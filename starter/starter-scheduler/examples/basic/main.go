@@ -25,12 +25,13 @@ import (
 
 	"go-spring.org/cloud/lock"
 	"go-spring.org/cloud/scheduling"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
-	_ "go-spring.org/starter-scheduler"
+	"go-spring.org/spring/gs"
+
 	// Blank-import the scheduler starter: it registers a gs.Server that
 	// collects every *scheduling.Job bean and drives it. No network port is
 	// opened — it is a global/infrastructure starter.
+	_ "go-spring.org/starter-scheduler"
 )
 
 // Fire counters, incremented by the jobs so the smoke test can assert that each

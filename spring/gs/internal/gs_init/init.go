@@ -24,7 +24,6 @@ import (
 	"go-spring.org/log"
 	"go-spring.org/spring/gs/internal/gs"
 	"go-spring.org/spring/gs/internal/gs_bean"
-	"go-spring.org/spring/gs/internal/gs_cond"
 	"go-spring.org/stdlib/flatten"
 )
 
@@ -100,7 +99,7 @@ func AddBean(bean *gs_bean.BeanDefinition) {
 // AddModule registers a conditional module in the global registry.
 // This is called by starter/autoconfiguration code to register a module that
 // should only activate when its condition matches the application configuration.
-func AddModule(c gs_cond.PropertyCondition, fn ModuleFunc, file string, line int) {
+func AddModule(c gs.Condition, fn ModuleFunc, file string, line int) {
 	modules = append(modules, Module{
 		ModuleFunc: fn,
 		Condition:  c,

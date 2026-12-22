@@ -26,17 +26,26 @@ trap smoke_cleanup EXIT
 # prepending COMPOSE ARGS to every invocation (e.g. -p my-project, or
 # -f path/to/docker-compose.yml to use a file outside the cwd), and tears the
 # project down with "compose down -v" when the script exits.
+#
+# SMOKE_REQUIRE_DOCKER=1 turns the skip into a failure: a gate must not report
+# green for a smoke it did not run.
 smoke_require_docker() {
+    local missing=""
     if ! command -v docker >/dev/null 2>&1; then
-        echo "WARNING: docker not found — skipping"
-        exit 0
-    fi
-    if docker compose version >/dev/null 2>&1; then
+        missing="docker not found"
+    elif docker compose version >/dev/null 2>&1; then
         SMOKE_COMPOSE=(docker compose)
     elif command -v docker-compose >/dev/null 2>&1; then
         SMOKE_COMPOSE=(docker-compose)
     else
-        echo "WARNING: docker compose not available — skipping"
+        missing="docker compose not available"
+    fi
+    if [ -n "$missing" ]; then
+        if [ "${SMOKE_REQUIRE_DOCKER:-}" = "1" ]; then
+            echo "ERROR: $missing and SMOKE_REQUIRE_DOCKER=1" >&2
+            exit 1
+        fi
+        echo "WARNING: $missing — skipping"
         exit 0
     fi
     SMOKE_COMPOSE+=("$@")
@@ -50,13 +59,47 @@ smoke_wait_tcp() {
     local host="$1" port="$2" secs="${3:-30}"
     echo "== waiting for ${host}:${port} =="
     for _ in $(seq 1 "${secs}"); do
+        # The descriptor lives and dies inside the subshell; closing it in the
+        # caller would be a redirection error on an unopened fd, which ends a
+        # non-interactive bash (3.2 at least) however it is guarded.
         if (exec 3<>"/dev/tcp/${host}/${port}") 2>/dev/null; then
-            exec 3>&- 3<&- 2>/dev/null || true
             return 0
         fi
         sleep 1
     done
     echo "ERROR: ${host}:${port} did not come up in ${secs}s" >&2
+    exit 1
+}
+
+# smoke_wait_http URL [SECS=30] [MATCH] — block until curl fetches URL with a
+# 2xx response and, when MATCH is given, the body contains it. URL may name
+# several whitespace-separated alternatives; each round probes all of them, so
+# a service reachable only on one protocol variant still succeeds. Exit 1 when
+# curl is unavailable or no candidate becomes ready within SECS. Each request
+# is capped by the remaining budget so a hung socket cannot swallow the timeout.
+smoke_wait_http() {
+    local urls="$1" secs="${2:-30}" match="${3:-}"
+    if ! command -v curl >/dev/null 2>&1; then
+        echo "ERROR: curl not found; cannot wait for ${urls}" >&2
+        exit 1
+    fi
+    echo "== waiting for ${urls} =="
+    local deadline=$((SECONDS + secs)) url body remaining
+    while :; do
+        for url in ${urls}; do
+            remaining=$((deadline - SECONDS))
+            [ "${remaining}" -gt 0 ] || break
+            [ "${remaining}" -le 5 ] || remaining=5
+            if body="$(curl -fsS --connect-timeout 2 --max-time "${remaining}" "${url}" 2>/dev/null)"; then
+                if [ -z "${match}" ] || printf '%s' "${body}" | grep -qiF -- "${match}"; then
+                    return 0
+                fi
+            fi
+        done
+        [ "${SECONDS}" -ge "${deadline}" ] && break
+        sleep 1
+    done
+    echo "ERROR: ${urls} did not become ready in ${secs}s${match:+ (want: ${match})}" >&2
     exit 1
 }
 
@@ -78,8 +121,10 @@ smoke_wait_healthy() {
 
 # smoke_run_go_example [SECS=60] [GO ARGS...] — build the example in the
 # current directory (GO ARGS go to "go build"), run the binary with a watchdog,
-# echo the output (also left in SMOKE_OUT for the caller to grep), and exit
-# non-zero when the build, the example, or the watchdog fails.
+# echo the output (also left in SMOKE_OUT for the caller to grep), and return
+# non-zero when the build, the example, or the watchdog fails. Under the
+# scripts' "set -e" that ends the smoke; a caller that expects a non-zero exit
+# (a crash-restart test) can catch the status with "|| rc=$?".
 #
 # The example is built and run as a binary rather than through "go run": the
 # examples exit by sending themselves SIGTERM (smoke.Main), which gs turns
@@ -95,7 +140,7 @@ smoke_run_go_example() {
     if ! go build ${GOFLAGS:-} -o "${SMOKE_BIN}" "$@" . >"${SMOKE_OUT}" 2>&1; then
         cat "${SMOKE_OUT}"
         echo "== BUILD FAILED ==" >&2
-        exit 1
+        return 1
     fi
     "${SMOKE_BIN}" >"${SMOKE_OUT}" 2>&1 &
     local pid=$!
@@ -107,6 +152,6 @@ smoke_run_go_example() {
     cat "${SMOKE_OUT}"
     if [ "${rc}" -ne 0 ]; then
         echo "== FAILED ==" >&2
-        exit "${rc}"
+        return "${rc}"
     fi
 }

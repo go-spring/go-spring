@@ -39,9 +39,7 @@ PY
 
 # Modules that cannot build as checked in, by design: layout/ is a project
 # template whose GS_PROJECT_* placeholders are substituted by `gs new`.
-# Known broken as of 2026-12-18 (otelhttp.WithRouteTag undefined — otel version
-# drift), listed here so a full run stays a useful signal. Remove once fixed.
-SKIP=" layout starter/starter-gin/examples/observability starter/starter-echo/examples/observability "
+SKIP=" layout "
 # An optional argument narrows the run to matching modules (a glob).
 GLOB="${1:-}"
 mods=()

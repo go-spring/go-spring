@@ -26,7 +26,7 @@ the config they were born with and are closed on return, so old connections drai
 ## Manual Testing
 
 ```bash
-cd starter-config-file/examples/basic/conf/app.properties
+cd starter/starter-config-file/examples/basic
 go run . -manual
 ```
 

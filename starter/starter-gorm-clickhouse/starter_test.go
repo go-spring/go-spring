@@ -112,7 +112,7 @@ func TestBuild(t *testing.T) {
 	// Closed port: the open must fail fast, returning a nil client.
 	spec, err = build(context.Background(), c, nil)
 	assert.Error(t, err).Nil("build")
-	client, err := gormcore.Open(spec.Dialector, spec.Pool, gormcore.Options{Engine: "clickhouse", Center: testCenter(t)})
+	client, err := gormcore.Open(spec, testCenter(t))
 	if err == nil {
 		_ = client.Destroy()
 		t.Fatal("expected a connection error for a closed port")

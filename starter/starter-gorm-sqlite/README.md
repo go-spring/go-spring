@@ -73,4 +73,4 @@ round trip.
 ## Compatibility
 
 SQLite is an in-process database — there is no TLS or service discovery to
-configure, and no docker image to run for the examples/basic/wiring_test.go.
+configure, and no docker image to run for the examples/basic/.

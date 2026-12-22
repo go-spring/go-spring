@@ -37,7 +37,7 @@ func TestAppConfig(t *testing.T) {
 		t.Cleanup(clean)
 		_ = os.Setenv("GS_SPRING_APP_CONFIG_DIR", "${a}")
 		_, err := NewAppConfig().Refresh(context.Background())
-		assert.Error(t, err).Matches(`property \"a\" does not exist`)
+		assert.Error(t, err).Matches(`property \"a\" is not set`)
 	})
 
 	t.Run("config file not exist", func(t *testing.T) {
@@ -262,7 +262,7 @@ func TestAppConfig(t *testing.T) {
 		_, err = NewAppConfig().Refresh(context.Background())
 		// The placeholder is resolved while binding the imports key, so the
 		// failure surfaces through the bind path rather than loadFileImports.
-		assert.Error(t, err).Matches("load imports for config file .*app\\.properties failed: bind imports config failed.*property \"missing.key\" does not exist")
+		assert.Error(t, err).Matches("load imports for config file .*app\\.properties failed: bind imports config failed.*property \"missing.key\" is not set")
 	})
 
 	t.Run("config file load error", func(t *testing.T) {

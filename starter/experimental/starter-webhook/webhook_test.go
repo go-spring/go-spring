@@ -175,7 +175,7 @@ func TestWithQuery(t *testing.T) {
 	assert.That(t, strings.Contains(got, "timestamp=1700")).True()
 	assert.That(t, strings.Contains(got, "sign=")).True()
 
-	got, err = withQuery("https://examples/basic/wiring_test.go.com/hook", nil)
+	got, err = withQuery("https://example.com/hook", nil)
 	assert.Error(t, err).Nil()
-	assert.That(t, got).Equal("https://examples/basic/wiring_test.go.com/hook")
+	assert.That(t, got).Equal("https://example.com/hook")
 }

@@ -126,18 +126,17 @@ func TestCommonPool(t *testing.T) {
 	}
 }
 
-// TestNewResolverRequiresBackend pins the fail-loud rule the wiring relies on: a
+// TestNewPickPoolRequiresBackend pins the fail-loud rule the wiring relies on: a
 // discovery-routed entry (service-name set) whose ${discovery} label named no
-// bean must error instead of silently dialing the configured address. The
-// backend is an argument now, so the rule is exercised by passing nil.
-func TestNewResolverRequiresBackend(t *testing.T) {
+// bean must error instead of silently dialing the configured address.
+func TestNewPickPoolRequiresBackend(t *testing.T) {
 	c := Common{Addressing: discovery.Addressing{ServiceName: "user-db", Discovery: "nope"}}
-	if _, err := c.NewResolver(context.Background(), nil); err == nil {
+	if _, _, err := c.NewPickPool(context.Background(), mustRuntime(t, mustLbManager(t), nil), "gorm:mysql:user-db"); err == nil {
 		t.Fatal("expected an error when service-name is set but the label named no backend")
 	}
 	// No service-name → discovery not in effect, no backend needed.
-	if r, err := (Common{}).NewResolver(context.Background(), nil); err != nil || r != nil {
-		t.Fatalf("expected (nil, nil) without service-name, got %v, %v", r, err)
+	if ch, r, err := (Common{}).NewPickPool(context.Background(), nil, "gorm:mysql:127.0.0.1:3306"); err != nil || r != nil || ch != nil {
+		t.Fatalf("expected (nil, nil, nil) without service-name, got %v, %v, %v", ch, r, err)
 	}
 }
 
@@ -159,16 +158,13 @@ func TestOpenLifecycle(t *testing.T) {
 	var seen *gorm.DB
 	withCustomizers(t, func(db *gorm.DB) error { seen = db; return nil })
 
-	db, err := Open(fakeDialector{closeSeen: &closed}, PoolConfig{
-		MaxOpenConns: 2,
-		MaxIdleConns: 1,
-		PingTimeout:  time.Second,
-	}, Options{
-		Engine:  "fake",
-		Service: "gorm:fake:life",
-		Center:  testCenter(t),
-		Closers: []func(){func() { closerRan = true }},
-	})
+	db, err := Open(Spec{
+		Engine:    "fake",
+		Service:   "gorm:fake:life",
+		Dialector: fakeDialector{closeSeen: &closed},
+		Pool:      PoolConfig{MaxOpenConns: 2, MaxIdleConns: 1, PingTimeout: time.Second},
+		Closers:   []func(){func() { closerRan = true }},
+	}, testCenter(t))
 	assert.Error(t, err).Nil("open")
 	defer func() { _ = db.Destroy() }()
 
@@ -201,7 +197,7 @@ func TestOpenLifecycle(t *testing.T) {
 }
 
 func TestOpenDialectorFailure(t *testing.T) {
-	_, err := Open(fakeDialector{failInit: true}, PoolConfig{}, Options{Center: testCenter(t)})
+	_, err := Open(Spec{Engine: "fake", Dialector: fakeDialector{failInit: true}}, testCenter(t))
 	if err == nil || !strings.Contains(err.Error(), "gorm open") {
 		t.Fatalf("want gorm open error, got %v", err)
 	}
@@ -212,7 +208,7 @@ func TestOpenPingFailure(t *testing.T) {
 	// gorm.Open auto-pings on Initialize, so a failing backend surfaces as the
 	// open error here; the starter must fail fast instead of returning an
 	// unusable DB.
-	_, err := Open(fakeDialector{failPing: true}, PoolConfig{PingTimeout: 500 * time.Millisecond}, Options{Center: testCenter(t)})
+	_, err := Open(Spec{Engine: "fake", Dialector: fakeDialector{failPing: true}, Pool: PoolConfig{PingTimeout: 500 * time.Millisecond}}, testCenter(t))
 	if err == nil || !strings.Contains(err.Error(), "ping refused") {
 		t.Fatalf("want ping failure to fail the open, got %v", err)
 	}
@@ -220,7 +216,7 @@ func TestOpenPingFailure(t *testing.T) {
 
 func TestOpenCustomizerFailureClosesPool(t *testing.T) {
 	withCustomizers(t, func(*gorm.DB) error { return errors.New("boom") })
-	db, err := Open(fakeDialector{}, PoolConfig{PingTimeout: time.Second}, Options{Center: testCenter(t)})
+	db, err := Open(Spec{Engine: "fake", Dialector: fakeDialector{}, Pool: PoolConfig{PingTimeout: time.Second}}, testCenter(t))
 	if err == nil || !strings.Contains(err.Error(), "gorm customizer") {
 		t.Fatalf("want gorm customizer error, got %v", err)
 	}

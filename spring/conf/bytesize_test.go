@@ -113,7 +113,7 @@ func TestBindByteSize(t *testing.T) {
 		var s struct {
 			MaxMemory conf.ByteSize `value:"${max-memory:=1MB}"`
 		}
-		p := flatten.NewPropertiesStorage(flatten.NewProperties(nil))
+		p := flatten.NewProperties(nil)
 		err := conf.Bind(p, &s)
 		assert.That(t, err).Nil()
 		assert.That(t, s.MaxMemory).Equal(conf.ByteSize(1 << 20))
@@ -123,9 +123,9 @@ func TestBindByteSize(t *testing.T) {
 		var s struct {
 			Buf conf.ByteSize `value:"${buf}"`
 		}
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"buf": "2.5GB",
-		}))
+		})
 		err := conf.Bind(p, &s)
 		assert.That(t, err).Nil()
 		assert.That(t, s.Buf).Equal(conf.ByteSize(int64(2.5 * (1 << 30))))
@@ -135,9 +135,9 @@ func TestBindByteSize(t *testing.T) {
 		var s struct {
 			Buf conf.ByteSize `value:"${buf:=}"`
 		}
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"buf": "1QB",
-		}))
+		})
 		err := conf.Bind(p, &s)
 		assert.Error(t, err).Matches("unknown suffix")
 	})

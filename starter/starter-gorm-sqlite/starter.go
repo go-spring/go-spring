@@ -70,7 +70,7 @@ func init() {
 				if err != nil {
 					return nil, err
 				}
-				return gormcore.NewDB(ctx.Context, "sqlite", spec, runtime, c.Ping)
+				return gormcore.NewDB(ctx.Context, spec, runtime, c.Ping)
 			}).Name(name).Destroy((*gormcore.DB).Destroy)
 
 			// Contribute a health indicator for this instance unless the user
@@ -94,6 +94,7 @@ func init() {
 // select from.
 func build(ctx context.Context, c Config, _ *outbound.Runtime) (gormcore.Spec, error) {
 	return gormcore.Spec{
+		Engine:    "sqlite",
 		Dialector: gormsqlite.Open(c.DSN()),
 		Pool:      c.Pool(),
 		Service:   label.ServiceLabel("gorm:sqlite", c.File),

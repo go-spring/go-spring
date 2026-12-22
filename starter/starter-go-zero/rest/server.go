@@ -18,7 +18,6 @@ package StarterGoZeroREST
 
 import (
 	"context"
-	"sync"
 
 	"github.com/zeromicro/go-zero/core/proc"
 	"github.com/zeromicro/go-zero/core/service"
@@ -80,7 +79,6 @@ type ServerStarter struct {
 	name     string
 	instance *Instance
 	done     chan struct{}
-	stopOnce sync.Once
 }
 
 var _ gs.Server = (*ServerStarter)(nil)
@@ -118,11 +116,9 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 // logx writer and is deliberately not called. ctx only tags the shutdown log,
 // because that phase takes no context.
 func (s *ServerStarter) Stop(ctx context.Context) error {
-	s.stopOnce.Do(func() {
-		log.Info(ctx, serverTag, "go-zero rest server shutting down",
-			log.String("name", s.instance.Name), log.String("addr", s.instance.Addr))
-		proc.Shutdown()
-		close(s.done)
-	})
+	log.Info(ctx, serverTag, "go-zero rest server shutting down",
+		log.String("name", s.instance.Name), log.String("addr", s.instance.Addr))
+	proc.Shutdown()
+	close(s.done)
 	return nil
 }

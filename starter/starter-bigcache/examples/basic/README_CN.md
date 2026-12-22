@@ -32,7 +32,7 @@ example 是一个自断言程序：[main.go](main.go) 里的 `runTest` 按顺序
 
 终端 1，启动服务并保持运行：
 ```bash
-cd starter-bigcache/examples/basic/go.mod
+cd starter/starter-bigcache/examples/basic
 go run . -manual
 ```
 

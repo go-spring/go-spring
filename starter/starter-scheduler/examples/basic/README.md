@@ -17,7 +17,7 @@ Demonstrates scheduled task scheduling.
 ## Manual Testing
 
 ```bash
-cd starter-scheduler/examples/basic/conf/app-otel.properties
+cd starter/starter-scheduler/examples/basic
 go run . -manual
 ```
 

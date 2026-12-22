@@ -1,13 +1,13 @@
 services:
   consul:
-    image: hashicorp/consul:1.18
+    image: hashicorp/consul:1.21.5
     container_name: starter-lock-consul
     command: ["agent", "-dev", "-client=0.0.0.0"]
     ports:
       - "127.0.0.1:8500:8500"
 
   jaeger:
-    image: jaegertracing/all-in-one:1.60
+    image: jaegertracing/all-in-one:1.76.0
     container_name: lock-consul-jaeger
     profiles: ["otel"]
     environment:

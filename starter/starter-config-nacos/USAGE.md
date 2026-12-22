@@ -4,7 +4,7 @@ Detailed usage reference. Overview: [README.md](README.md). All behavior claims 
 against the starter source (`starter.go`, `starter_test.go`),
 the core import grammar (`spring/conf/provider/provider.go:74-104`)
 and the refresh chain (`spring/gs/internal/gs_app/app.go`), and the docker-gated smoke-verified
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/). **Nacos's own semantics (dataId / group / namespace, server deployment,
+[examples/basic/](examples/basic/). **Nacos's own semantics (dataId / group / namespace, server deployment,
 console usage) are the [Nacos docs](https://nacos.io/en/docs/v2/guide/user/config-history/)** —
 everything below is go-spring's increment.
 
@@ -24,7 +24,7 @@ Governance rule sourcing from Nacos now lives in its own module,
 ## 1. Complete worked project
 
 A service whose configuration lives in Nacos, with one hot-reloadable field. File tree
-(isomorphic to the smoke-tested [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)):
+(isomorphic to the smoke-tested [examples/basic/](examples/basic/)):
 
 ```
 demo/
@@ -79,7 +79,7 @@ func main() { gs.Run() }
 spring.config.import=optional:nacos:127.0.0.1:8848/gs-config-demo?group=DEFAULT_GROUP&format=properties
 ```
 
-**docker-compose.yml** (copy of the examples/basic/wiring_test.go's — note the gRPC port `9848`; the v2 SDK talks
+**docker-compose.yml** (copy of the examples/basic/'s — note the gRPC port `9848`; the v2 SDK talks
 gRPC at main-port + 1000, so exposing only 8848 breaks it):
 
 ```yaml
@@ -110,11 +110,11 @@ go run .          # app starts; logs "loaded nacos config from DEFAULT_GROUP/gs-
 # hot-reload: publish a new version; the app's gs.Dync field updates WITHOUT restart
 curl -fsS -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
      -d 'dataId=gs-config-demo&group=DEFAULT_GROUP&content=demo.message=hello-v2'
-# tail the app logs / observe the field; the examples/basic/wiring_test.go's automated form is ./examples/basic/wiring_test.go/check.sh
+# tail the app logs / observe the field; the examples/basic/'s automated form is ./examples/basic/check.sh
 ```
 
-The [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go) automates exactly this loop (publish + poll up to 15 s +
-assert) and `examples/basic/wiring_test.go/check.sh` is the docker-gated smoke gate.
+The [examples/basic/](examples/basic/main.go) automates exactly this loop (publish + poll up to 15 s +
+assert) and `examples/basic/check.sh` is the docker-gated smoke gate.
 
 ---
 
@@ -237,7 +237,7 @@ curl -fsS -X POST 'http://127.0.0.1:8848/nacos/v1/cs/configs' \
 # within ~seconds the gs.Dync[string] field observes "hello-DRILL", no restart
 ```
 
-Only `gs.Dync[T]` fields move. Automated form: `cd examples/basic/wiring_test.go && ./check.sh` (docker-gated,
+Only `gs.Dync[T]` fields move. Automated form: `cd examples/basic/ && ./check.sh` (docker-gated,
 self-asserting, 60 s watchdog).
 
 ### 4.3 Governance rules push (moved out)
@@ -301,7 +301,7 @@ Suspects (for the audit ledger):
 - **No listener liveness signal**: no health indicator/metric; a silently dead listener
   surfaces only as stale config.
 - **Example conf carried dead keys**: `spring.nacos.ip-addr` / `spring.nacos.port` used to appear
-  in `examples/basic/wiring_test.go/conf/app.properties` but nothing in this starter binds them (leftovers from a sibling
+  in `examples/basic/conf/app.properties` but nothing in this starter binds them (leftovers from a sibling
   starter's convention) → removed.
 - **`optional:` swallows wrong-group as skip**: an optional import with a typo'd group looks
   identical to "not published yet" at startup.

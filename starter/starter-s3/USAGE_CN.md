@@ -2,7 +2,7 @@
 
 深度使用文档。概览见 [README.md](README.md)。所有行为声明均对照源码
 （`starter.go`、`config.go`、`driver.go`、`client.go`、
-`s3_test.go`）与可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)（经 docker-compose 的 MinIO 冒烟验证）核实。
+`s3_test.go`）与可运行的 [examples/basic/](examples/basic/)（经 docker-compose 的 MinIO 冒烟验证）核实。
 **对象存储操作语义（bucket/object API、保留策略、版本化）见
 [minio-go 官方文档](https://github.com/minio/minio-go)** —— 本文只写 go-spring 的增量：
 配置、装配、可选启动 fail-fast、逐请求可观测、resilience、健康检查。
@@ -20,7 +20,7 @@ starter 通过 **minio-go** 说 S3 协议，因此一套配置面原生覆盖 Mi
 ## 1. 完整工程示例
 
 一个向 MinIO 存对象、带健康探测、逐请求可观测与治理防护的服务。文件树
-（对应冒烟验证过的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)）：
+（对应冒烟验证过的 [examples/basic/](examples/basic/)）：
 
 ```
 demo/
@@ -92,7 +92,7 @@ func (s *Service) Put(ctx context.Context, bucket, key string, b []byte) error {
 }
 ```
 
-**conf/app.properties** —— 完整注释配置（在 examples/basic/wiring_test.go 配置上扩展）：
+**conf/app.properties** —— 完整注释配置（在 examples/basic/ 配置上扩展）：
 
 ```properties
 # --- s3 client "a"（每个 spring.s3.<name> 条目一个实例）-----------------------
@@ -122,13 +122,13 @@ spring.actuator.addr=:9370
 # (the file source is wired in source.go; no property key)
 ```
 
-本地依赖：`cd examples/basic/wiring_test.go && docker compose up -d`（MinIO :9000/:9001，另有 `initbucket`
+本地依赖：`cd examples/basic/ && docker compose up -d`（MinIO :9000/:9001，另有 `initbucket`
 任务创建 `go-spring-example` 桶）。
 
-**验证**（与 examples/basic/wiring_test.go/check.sh 的断言同构）：
+**验证**（与 examples/basic/check.sh 的断言同构）：
 
 ```bash
-go run .                                                  # examples/basic/wiring_test.go 打印 "Object round trip OK:"
+go run .                                                  # examples/basic/ 打印 "Object round trip OK:"
 curl -i :9370/readyz ; curl -s :9370/readyz | grep -o 's3:a[^,}]*'   # 指示器健康
 curl -s :9370/metrics | grep -E 's3.*client|duration' | head        # 逐请求指标（需 otel）
 mc ls local/go-spring-example                              # 若有 mc，经 compose 网络查看
@@ -247,14 +247,14 @@ ctor 绑定的 `Config` key（config.go）带前缀 `spring.s3.<name>.*`。
 
 ## 4. 验证与故障演练
 
-### 4.1 对象往返演练（与 examples/basic/wiring_test.go/check.sh 同路径）
+### 4.1 对象往返演练（与 examples/basic/check.sh 同路径）
 
 ```bash
-cd examples/basic/wiring_test.go && docker compose up -d && go run .   # 自断言 put→read→stat→remove，打印 marker
+cd examples/basic/ && docker compose up -d && go run .   # 自断言 put→read→stat→remove，打印 marker
 curl -s :9370/readyz | grep -o '"s3:a[^"]*":[^,}]*'   # 指示器 UP（需 actuator）
 ```
 
-examples/basic/wiring_test.go 在 GetObject 后自断言 `bytes.Equal(got, content)`——任何传输层损坏都会失败。
+examples/basic/ 在 GetObject 后自断言 `bytes.Equal(got, content)`——任何传输层损坏都会失败。
 
 ### 4.2 fail-fast 演练（`ping=true`）
 
@@ -315,7 +315,7 @@ Debug、纯成功 Info。连接池经共享的 `connpool.*` 指标上报，标�
   并存；条目经 `driver` 按名选择）；driver 与 wrapper 之间的 dynamicTransport
   握手是隐式的。
 - `bucket-lookup` 对同一模式接受 "virtual-host" 与 "dns" 两个别名——配置面轻度冗余。
-- 新增：服务标签只有 `s3:<endpoint>`——同端点两实例（如 examples/basic/wiring_test.go 的 `a`/`b`）共享
+- 新增：服务标签只有 `s3:<endpoint>`——同端点两实例（如 examples/basic/ 的 `a`/`b`）共享
   一个 resilience 作用域，无按实例区分。
 - 健康探测与 fail-fast 探测同为 ListBuckets，现只在 `Client.Probe` 定义一处，
   探测豁免只落在 `DynamicTransport.RoundTrip` 一处；

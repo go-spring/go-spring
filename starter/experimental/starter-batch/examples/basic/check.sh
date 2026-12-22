@@ -21,15 +21,14 @@ smoke_wait_tcp 127.0.0.1 6379
 
 # ---- PHASE 1: expected to crash (non-zero exit) --------------------------
 echo "=== PHASE 1: run until mid-run crash ==="
-out1=$(mktemp)
 rc1=0
-PHASE=1 go run . >"${out1}" 2>&1 || rc1=$?
-cat "${out1}"
-if [[ "${rc1}" -eq 0 ]]; then
+PHASE=1 smoke_run_go_example 60 || rc1=$?
+if [ "${rc1}" -eq 0 ]; then
     echo "ERROR: PHASE 1 was expected to crash (non-zero exit) but exited 0"
     exit 1
 fi
 echo "PHASE 1 exited non-zero as expected (${rc1})"
+rm -f "${SMOKE_OUT}" "${SMOKE_BIN}"
 
 # ---- PHASE 2: resume from checkpoint, must complete ----------------------
 echo "=== PHASE 2: resume from checkpoint ==="

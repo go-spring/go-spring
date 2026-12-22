@@ -10,7 +10,7 @@ Management interface for starter-admin-ui.
 
 Terminal 1, start the service and keep it running:
 ```bash
-cd starter-admin-ui/examples/basic/README.md
+cd starter/starter-admin-ui/examples/basic
 go run . -manual
 ```
 

@@ -26,7 +26,7 @@
 ## 手动验证
 
 ```bash
-cd starter-config-nacos/examples/basic/go.sum
+cd starter/starter-config-nacos/examples/basic
 go run . -manual
 ```
 

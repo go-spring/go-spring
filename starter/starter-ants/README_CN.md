@@ -17,7 +17,7 @@ go get go-spring.org/starter-ants
 
 ### 1. 引入 `starter-ants` 包
 
-参考 [main.go](examples/basic/wiring_test.go/main.go) 文件。
+参考 [main.go](examples/basic/main.go) 文件。
 
 ```go
 import _ "go-spring.org/starter-ants"
@@ -25,7 +25,7 @@ import _ "go-spring.org/starter-ants"
 
 ### 2. 配置 ants 协程池
 
-在项目的[配置文件](examples/basic/wiring_test.go/conf/app.properties)中添加 ants 配置，例如：
+在项目的[配置文件](examples/basic/conf/app.properties)中添加 ants 配置，例如：
 
 ```properties
 spring.ants.main.size=256
@@ -33,7 +33,7 @@ spring.ants.main.size=256
 
 ### 3. 注入 ants 协程池
 
-参考 [main.go](examples/basic/wiring_test.go/main.go) 文件。
+参考 [main.go](examples/basic/main.go) 文件。
 
 ```go
 import (
@@ -48,7 +48,7 @@ type Service struct {
 
 ### 4. 使用 ants 协程池
 
-参考 [main.go](examples/basic/wiring_test.go/main.go) 文件。
+参考 [main.go](examples/basic/main.go) 文件。
 
 ```go
 // Submit 对齐 goutil.Go：任务收到 ctx，返回的句柄取代调用方自己的 WaitGroup。
@@ -65,7 +65,7 @@ v, err := f.Wait()
 
 ## 核心特性
 
-[main.go](examples/basic/wiring_test.go/main.go) 程序演示并断言了核心能力：
+[main.go](examples/basic/main.go) 程序演示并断言了核心能力：
 
 * **Submit** —— 把任务分发到池化协程上执行，并通过句柄等待全部完成。
 * **实例隔离** —— 两个命名池彼此完全独立，由各自配置的容量证明。

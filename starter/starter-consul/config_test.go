@@ -36,7 +36,7 @@ func TestSettingsBindFlatWhenEmbedded(t *testing.T) {
 		TTL int `value:"${ttl:=15}"`
 	}
 
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"address":     "127.0.0.1:8500",
 		"scheme":      "https",
 		"token":       "t",
@@ -45,7 +45,7 @@ func TestSettingsBindFlatWhenEmbedded(t *testing.T) {
 		"tls.enabled": "true",
 		"tls.ca-file": "/ca.pem",
 		"ttl":         "30",
-	}))
+	})
 	var c capabilityConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
 
@@ -66,9 +66,9 @@ func TestSettingsDefaults(t *testing.T) {
 	type capabilityConfig struct {
 		Settings
 	}
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"address": "10.0.0.1:8500",
-	}))
+	})
 	var c capabilityConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
 
@@ -81,15 +81,15 @@ func TestSettingsDefaults(t *testing.T) {
 }
 
 // TestSettingsRequiresAddress pins the one required field: a missing key fails
-// on "does not exist", an empty value fails the expression — both at binding
+// on "is not set", an empty value fails the expression — both at binding
 // time, so a block that forgot its agent address never boots.
 func TestSettingsRequiresAddress(t *testing.T) {
 	var missing struct{ Settings }
-	err := conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{})), &missing)
-	assert.Error(t, err).Matches("does not exist")
+	err := conf.Bind(flatten.MapProperties(map[string]any{}), &missing)
+	assert.Error(t, err).Matches("is not set")
 
 	var empty struct{ Settings }
-	err = conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{"address": ""})), &empty)
+	err = conf.Bind(flatten.MapProperties(map[string]any{"address": ""}), &empty)
 	assert.Error(t, err).Matches("validation failed")
 }
 
@@ -101,11 +101,11 @@ func TestProbeKeysBindFlatWithSettings(t *testing.T) {
 		Settings
 	}
 
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"address":      "127.0.0.1:8500",
 		"ping":         "true",
 		"ping-timeout": "2s",
-	}))
+	})
 	var c capabilityConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
 	assert.That(t, c.Ping).True()

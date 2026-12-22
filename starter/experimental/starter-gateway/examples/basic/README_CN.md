@@ -12,7 +12,7 @@
 
 终端 1，启动服务并保持运行：
 ```bash
-cd starter-gateway/examples/basic/conf/app.properties
+cd starter/experimental/starter-gateway/examples/basic
 go run . -manual
 ```
 

@@ -14,13 +14,7 @@ compose up -d consul
 smoke_wait_tcp 127.0.0.1 8500
 
 # The HTTP port opens before the dev agent elects itself leader.
-echo "== waiting for consul leader =="
-for _ in $(seq 1 30); do
-    if curl -fsS http://127.0.0.1:8500/v1/status/leader 2>/dev/null | grep -q ':8300'; then
-        break
-    fi
-    sleep 1
-done
+smoke_wait_http http://127.0.0.1:8500/v1/status/leader 30 :8300
 
 export CONSUL_ADDR=127.0.0.1:8500
 smoke_run_go_example 90

@@ -43,7 +43,6 @@ servers on different kinds (`tri` + `dubbo`) can coexist. This example serves on
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.alpha.addr=127.0.0.1:20000

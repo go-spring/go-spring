@@ -21,7 +21,7 @@
 ## 手动验证
 
 ```bash
-cd starter-governance-nacos/examples/basic/main.go
+cd starter/starter-governance-nacos/examples/basic
 docker compose up -d
 go run . -manual
 ```

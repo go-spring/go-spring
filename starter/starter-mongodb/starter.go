@@ -105,11 +105,6 @@ func newClient(ctx *gs.ContextProvider, c Config, runtime *outbound.Runtime) (*C
 	})
 
 	// Resolve the entry's ${discovery} label against the center's directory. The
-	// label is the entry's own (there is no family-wide fallback); a label that
-	// names nothing reads a nil backend, which the assembly below rejects when
-	// service-name routing is on.
-	backend, _ := runtime.Directory.Get(c.Discovery)
-
 	opts := options.Client().ApplyURI(c.URI)
 	if c.ConnectTimeout > 0 {
 		opts.SetConnectTimeout(c.ConnectTimeout)
@@ -148,7 +143,7 @@ func newClient(ctx *gs.ContextProvider, c Config, runtime *outbound.Runtime) (*C
 	var baseDial dialFunc
 	var chain *loadbalance.Chain
 	if runtime.UsesDiscovery(c.ServiceName) {
-		chain, err = newPickChain(ctx.Context, c, backend, runtime.LoadBalance)
+		chain, err = newPickChain(ctx.Context, c, runtime)
 		if err != nil {
 			log.Error(ctx.Context, log.TagAppDef, err, "mongodb: build discovery resolver failed",
 				log.String("uri", c.URI),

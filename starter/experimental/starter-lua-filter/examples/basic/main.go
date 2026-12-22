@@ -18,14 +18,13 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"os"
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterHTTPServer "go-spring.org/starter-http-server"
 	StarterLuaFilter "go-spring.org/starter-lua-filter"
 )
@@ -63,6 +62,7 @@ func init() {
 }
 
 func main() {
+	stageScript()
 	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
 		runTest()
@@ -129,7 +129,6 @@ end
 		smoke.Fail("hello after reload: expected 403, got %d body=%q", resp.Status, resp.Body)
 	}
 
-	fmt.Println("Response from server: lua filter allowed /hello, blocked /admin, then blocked /hello after hot reload")
 }
 
 // do sends a body-less request to the server and returns its answer. token,
@@ -142,9 +141,27 @@ func do(method, path, token string) smoke.Resp {
 	return smoke.Do(req)
 }
 
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------
+// stageScript copies the checked-in script to a runtime-owned file and points
+// the "guard" entry at it through the environment (GS_ + path in caps), so the
+// hot-reload demo can rewrite the script without touching scripts/guard.lua.
+func stageScript() {
+	src, err := os.ReadFile("./scripts/guard.lua")
+	if err != nil {
+		panic(err)
+	}
+	f, err := os.CreateTemp("", "guard-*.lua")
+	if err != nil {
+		panic(err)
+	}
+	if _, err := f.Write(src); err != nil {
+		panic(err)
+	}
+	_ = f.Close()
+	scriptPath = f.Name()
+	if err := os.Setenv("GS_SPRING_LUA_FILTER_GUARD_SCRIPT", scriptPath); err != nil {
+		panic(err)
+	}
+}
 
 // rewriteScript replaces the runtime script file's contents, staging a new
 // version for the next Reload.

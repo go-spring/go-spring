@@ -12,7 +12,7 @@ Run this example to test the HTTP client for `starter-http-client`, including se
 ## Manual Testing
 
 ```bash
-cd starter-http-client/examples/basic/conf/breaker.properties
+cd starter/starter-http-client/examples/basic
 go run . -manual
 ```
 

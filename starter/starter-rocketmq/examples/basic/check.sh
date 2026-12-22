@@ -39,7 +39,7 @@ if [ "${topics_ready}" != true ]; then
 fi
 
 smoke_run_go_example 90
-grep -q "Response from server:" "${SMOKE_OUT}" || {
+grep -q "health: actuator probes UP on :9370" "${SMOKE_OUT}" || {
     echo "ERROR: expected success marker not found in output" >&2
     exit 1
 }

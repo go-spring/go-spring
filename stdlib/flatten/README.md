@@ -23,7 +23,7 @@ path, err := flatten.SplitPath("server.port")
 _ = path // [{key server} {key port}]
 _ = flatten.JoinPath(path)
 
-s := flatten.NewPropertiesStorage(flatten.NewProperties(flat))
+s := flatten.NewProperties(flat)
 v, _ := s.Value("server.port")
 ```
 
@@ -35,9 +35,8 @@ v, _ := s.Value("server.port")
 | `Path` / `PathType` | One parsed segment of a hierarchical key (key or index) |
 | `SplitPath(key) ([]Path, error)` | Parse `"a.b[0]"` into `[]Path`; errors on malformed syntax |
 | `JoinPath([]Path) string` | Inverse of `SplitPath`, round-trippable |
-| `Properties` | Flat `key -> string` store with `Get` / `Set` / `Data` |
+| `Properties` | Flat `key -> string` store with `Get` / `Set` / `Data`; itself a `Storage` |
 | `MapProperties(map[string]any) *Properties` | Shorthand for `NewProperties(Flatten(m))` |
-| `PropertiesStorage` | Adapts `Properties` to the `Storage` interface |
 | `PrefixedStorage` | Wraps any `Storage`, transparently prefixing all keys |
 | `LayeredStorage` | Combines config sources with fixed precedence; implements `Storage` |
 | `LayeredStorage.Sources() []Source` | Read-only snapshot of every source (priority order, unmerged) |
@@ -84,7 +83,7 @@ type Storage interface {
 }
 ```
 
-Semantic notes (using `PropertiesStorage`, with `server.port=8080`):
+Semantic notes (using `Properties`, with `server.port=8080`):
 
 - **`Exists` is prefix-aware**: both `Exists("server")` and
   `Exists("server.port")` return `true` (intermediate nodes count as existing);

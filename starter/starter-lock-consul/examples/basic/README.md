@@ -12,26 +12,17 @@ Run this example to test Consul Session distributed lock with `starter-lock-cons
 
 ## Manual Testing
 
-```bash
-cd starter-lock-consul/examples/basic/conf/app.properties
-go run . -manual
-```
-
-Expected output:
-```
-lock acquired
-task completed
-lock released
-```
-
 Start Consul first:
 ```bash
 # Start Consul
 docker compose up -d
 
 # Run the example (manual mode, keeps running)
+cd starter/starter-lock-consul/examples/basic
 go run . -manual
 ```
+
+When it starts, the example prints the manual-mode banner and keeps running. Without `-manual`, the self-test runs automatically, prints `SMOKE OK` when it passes, and exits.
 
 Press `Ctrl+C` to stop.
 

@@ -48,7 +48,7 @@ provider 的 `/metrics` 能输出 dubbo 指标、后端容器保持运行。它�
 ```
 starter/starter-dubbo/examples/classic-dubbo/
 ├── idl/greet.go             # 「IDL」:接口名与方法名常量
-├── idl/gen-code.sh          # no-op —— 经典 Dubbo 无 IDL codegen
+├── idl/gen.sh               # no-op —— 经典 Dubbo 无 IDL codegen
 ├── provider/handler.go      # GreetProvider + Server bean(服务注册;registry/metrics/tracing 来自 conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(),长驻并注册到 etcd
 ├── provider/conf/app.properties  # provider 配置(server 角色 + 注册中心 + 可观测,metrics :9090)
@@ -65,7 +65,7 @@ starter/starter-dubbo/examples/classic-dubbo/
 **什么都不用生成**。经典 Dubbo/Hessian2 在 dubbo-go v3 里没有 protobuf/thrift
 IDL,也没有代码生成器 —— 服务表面就是一份手写的 Go 文件(`idl/greet.go`),
 固定 Java 风格接口名与方法名,再加一份匹配签名的手写 provider 结构体。
-执行 `./idl/gen-code.sh` 只会打印一行 “nothing to do”,只是为了与 Triple 兄弟目录
+执行 `./idl/gen.sh` 只会打印一行 “nothing to do”,只是为了与 Triple 兄弟目录
 保持一致的入口。
 
 如果你的服务用到非基本类型,需要通过 `hessian.RegisterPOJO(&MyStruct{})`
@@ -86,8 +86,6 @@ IDL,也没有代码生成器 —— 服务表面就是一份手写的 Go 文件(
 ## 配置
 
 ```properties
-# 关闭内置 HTTP server:provider 只暴露 Dubbo 端点,consumer 无 server 运行。
-spring.http.server.enabled=false
 
 # 地址与协议都必须显式配置,server 才会启动。
 spring.dubbo.server.api.addr=127.0.0.1:20001

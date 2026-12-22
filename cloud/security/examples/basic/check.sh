@@ -8,7 +8,7 @@
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
+source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 
-out="$(go run .)"
-echo "${out}"
-grep -q "security example ok" <<<"${out}"
+smoke_run_go_example 60
+grep -q "security example ok" "${SMOKE_OUT}"

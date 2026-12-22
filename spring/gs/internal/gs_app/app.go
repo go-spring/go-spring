@@ -158,8 +158,8 @@ type App struct {
 	wg     sync.WaitGroup     // WaitGroup to track running servers
 
 	Rooters []Rooter `autowire:"?"`
-	Runners []Runner `autowire:"${spring.app.runners:=?}"`
-	Servers []Server `autowire:"${spring.app.servers:=?}"`
+	Runners []Runner `autowire:"?"`
+	Servers []Server `autowire:"?"`
 
 	// started is set to true after the IoC container has been fully wired
 	// (app.c.Refresh returned successfully). RefreshProperties refuses to

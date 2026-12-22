@@ -46,8 +46,8 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound/chain"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-http-client"
 	"go-spring.org/starter-http-client/examples/basic/proto"
 	"go.opentelemetry.io/otel"

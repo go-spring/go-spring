@@ -12,19 +12,7 @@ source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_require_docker -f docker-compose-nacos.yml
 compose up -d
 
-echo "== waiting for Nacos readiness =="
-ready=0
-for _ in $(seq 1 90); do
-    if curl -fsS "http://127.0.0.1:8848/nacos/v1/console/health/readiness" >/dev/null 2>&1; then
-        ready=1
-        break
-    fi
-    sleep 2
-done
-if [ "${ready}" != "1" ]; then
-    echo "ERROR: Nacos did not become ready in 180s" >&2
-    exit 1
-fi
+smoke_wait_http http://127.0.0.1:8848/nacos/v1/console/health/readiness 180
 
 BIN="$(mktemp)"
 BAD_OUT="$(mktemp)"

@@ -29,7 +29,7 @@ check.sh                runs base, then "otel"
 Requires Redis (`docker compose up -d`):
 
 ```bash
-cd starter-redigo/examples/basic/README_CN.md
+cd starter/starter-redigo/examples/basic
 docker compose up -d
 go run . -manual
 ```

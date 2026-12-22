@@ -24,7 +24,7 @@
 //   - OnBean:          Matches if at least one bean exists for a given selector.
 //   - OnMissingBean:   Matches if no beans exist for a given selector.
 //   - OnSingleBean:    Matches if exactly one bean exists for a given selector.
-//   - OnExpression:    Evaluates a custom expression (currently unimplemented).
+//   - OnExpression:    Evaluates a boolean expression over referenced properties.
 //   - Not / Or / And / None: Logical combinators for composing multiple conditions.
 package gs_cond
 
@@ -34,7 +34,6 @@ import (
 
 	"go-spring.org/spring/gs/internal/gs"
 	"go-spring.org/stdlib/errutil"
-	"go-spring.org/stdlib/funcutil"
 )
 
 /********************************* OnFunc ************************************/
@@ -43,15 +42,28 @@ import (
 // This allows defining a custom condition that is evaluated at runtime
 // based on the provided function.
 type onFunc struct {
-	fn func(ctx gs.ConditionContext) (bool, error)
+	fn    func(ctx gs.ConditionContext) (bool, error)
+	desc  string       // What the condition checks, printed by a diagnosis
+	inner gs.Condition // The condition fn stands for, when there is one
 }
 
 // OnFunc creates a condition that evaluates using the provided custom function.
-func OnFunc(fn func(ctx gs.ConditionContext) (bool, error)) gs.Condition {
+// desc says what the function checks; a wiring error prints it when the
+// condition disables a bean, so it must name the rule, not the implementation.
+func OnFunc(desc string, fn func(ctx gs.ConditionContext) (bool, error)) gs.Condition {
+	return OnFuncFor(desc, nil, fn)
+}
+
+// OnFuncFor is [OnFunc] for a function that stands in for another condition:
+// inner is what fn evaluates, read for the properties it depends on.
+func OnFuncFor(desc string, inner gs.Condition, fn func(ctx gs.ConditionContext) (bool, error)) gs.Condition {
+	if desc == "" {
+		panic("condition description cannot be empty")
+	}
 	if fn == nil {
 		panic("condition function cannot be nil")
 	}
-	return &onFunc{fn: fn}
+	return &onFunc{fn: fn, desc: desc, inner: inner}
 }
 
 // Matches executes the wrapped function to determine if the condition is satisfied.
@@ -64,8 +76,7 @@ func (c *onFunc) Matches(ctx gs.ConditionContext) (bool, error) {
 }
 
 func (c *onFunc) String() string {
-	_, _, fnName := funcutil.FileLine(c.fn)
-	return fmt.Sprintf("OnFunc(fn=%s)", fnName)
+	return c.desc
 }
 
 /******************************* OnProperty **********************************/
@@ -253,25 +264,97 @@ func (c *onSingleBean) String() string {
 
 /***************************** OnExpression **********************************/
 
-// onExpression represents a condition that evaluates a custom expression
-// in the context. The expression should return a boolean value.
+// onExpression evaluates a boolean expression over properties referenced as
+// ${name}. Each reference becomes a string variable in the evaluation
+// environment, so values stay data rather than being spliced into the source.
 type onExpression struct {
-	expression string // Expression string to evaluate
+	expression string
 }
 
-// OnExpression creates a condition that evaluates a custom boolean expression.
+// OnExpression creates a condition that evaluates a boolean expression.
 func OnExpression(expression string) gs.Condition {
 	return &onExpression{expression: expression}
 }
 
-// Matches evaluates the expression (currently unimplemented).
+// Matches resolves and evaluates the expression against the condition context.
 func (c *onExpression) Matches(ctx gs.ConditionContext) (bool, error) {
-	err := errutil.ErrUnimplementedMethod
-	return false, MatchErr(err, c)
+	input, values, err := resolveExpression(c.expression, ctx)
+	if err != nil {
+		return false, MatchErr(err, c)
+	}
+	ok, err := evalExpression(input, values, "")
+	if err != nil {
+		return false, MatchErr(err, c)
+	}
+	return ok, nil
 }
 
 func (c *onExpression) String() string {
 	return fmt.Sprintf("OnExpression(expression=%s)", c.expression)
+}
+
+// resolveExpression replaces ${name} references outside string literals with
+// generated variables and returns the values to bind for them.
+func resolveExpression(expression string, ctx gs.ConditionContext) (string, map[string]any, error) {
+	var b strings.Builder
+	values := map[string]any{}
+	names := map[string]string{}
+	var quote byte
+	escaped := false
+	for i := 0; i < len(expression); {
+		ch := expression[i]
+		if quote != 0 {
+			b.WriteByte(ch)
+			if quote == '`' {
+				if ch == '`' {
+					quote = 0
+				}
+			} else if escaped {
+				escaped = false
+			} else if ch == '\\' {
+				escaped = true
+			} else if ch == quote {
+				quote = 0
+			}
+			i++
+			continue
+		}
+		if ch == '\'' || ch == '"' || ch == '`' {
+			quote = ch
+			b.WriteByte(ch)
+			i++
+			continue
+		}
+		if ch != '$' || i+1 >= len(expression) || expression[i+1] != '{' {
+			b.WriteByte(ch)
+			i++
+			continue
+		}
+		end := strings.IndexByte(expression[i+2:], '}')
+		if end < 0 {
+			return "", nil, errutil.Explain(nil, "expression %q has an unterminated property placeholder", expression)
+		}
+		name := strings.TrimSpace(expression[i+2 : i+2+end])
+		if name == "" {
+			return "", nil, errutil.Explain(nil, "expression %q has an empty property placeholder", expression)
+		}
+		varName, ok := names[name]
+		if !ok {
+			val, ok := ctx.Prop(name)
+			if !ok {
+				if ctx.Has(name) {
+					return "", nil, errutil.Explain(nil, "property %s is not a leaf node", name)
+				}
+				return "", nil, errutil.Explain(nil, "property %q referenced by expression is missing", name)
+			}
+			varName = fmt.Sprintf("__gs_expr_prop_%d", len(values))
+			names[name] = varName
+			values[varName] = val
+		}
+		b.WriteString(varName)
+		i += 2 + end + 1
+	}
+	return b.String(), values, nil
 }
 
 /********************************** Not ***************************************/
@@ -408,6 +491,52 @@ func (g *onNone) String() string {
 // which condition failed and what the underlying error was.
 func MatchErr(err error, c gs.Condition) error {
 	return errutil.Explain(err, "condition %s matches error", c)
+}
+
+// PropertyValues renders the current value of every property condition inside
+// c, c itself included, in the form `property "k" is "v"` or `property "k" is
+// unset`. A compound condition (Not/Or/And/None) lists one entry per property
+// condition it holds.
+func PropertyValues(c gs.Condition, ctx gs.ConditionContext) []string {
+	var values []string
+	var walk func(gs.Condition)
+	walk = func(c gs.Condition) {
+		switch x := c.(type) {
+		case *onProperty:
+			if v, ok := ctx.Prop(x.name); ok {
+				values = append(values, fmt.Sprintf("property %q is %q", x.name, v))
+			} else {
+				values = append(values, fmt.Sprintf("property %q is unset", x.name))
+			}
+		case *onFunc:
+			walk(x.inner)
+		case *onNot:
+			walk(x.c)
+		case *onOr:
+			for _, sub := range x.conditions {
+				walk(sub)
+			}
+		case *onAnd:
+			for _, sub := range x.conditions {
+				walk(sub)
+			}
+		case *onNone:
+			for _, sub := range x.conditions {
+				walk(sub)
+			}
+		}
+	}
+	walk(c)
+	return values
+}
+
+// BeanSelector returns the selector that c looks up when c is an OnBean
+// condition, and whether it is one.
+func BeanSelector(c gs.Condition) (gs.BeanID, bool) {
+	if x, ok := c.(*onBean); ok {
+		return x.beanID, true
+	}
+	return gs.BeanID{}, false
 }
 
 // FormatGroup formats a group of conditions (e.g., AND, OR, NONE) as a string

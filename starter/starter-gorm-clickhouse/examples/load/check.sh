@@ -7,8 +7,9 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 smoke_require_docker
 compose up -d
-# ClickHouse native TCP is 9000 (the gorm driver dials this, not 8123).
-smoke_wait_tcp 127.0.0.1 9000
+# ClickHouse native TCP is 9000 (the gorm driver dials this, not 8123), but
+# the port opens before the server authenticates, so wait for the health check.
+smoke_wait_healthy starter-gorm-clickhouse-load
 smoke_run_go_example 60
 echo "== OK =="
 exit 0

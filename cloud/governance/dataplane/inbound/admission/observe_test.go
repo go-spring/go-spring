@@ -115,10 +115,7 @@ func TestGuardPublishesBulkhead(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewOTelObserver: %v", err)
 	}
-	g, err := New(id, Policy{MaxConcurrent: 1}, factories, WithObserver(obs))
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
+	g := mustNewWithID(t, id, Policy{MaxConcurrent: 1}, factories, WithObserver(obs))
 	defer func() { _ = g.Close() }()
 
 	r, done := g.Admit(ctx(), chain.Request{})
@@ -153,10 +150,7 @@ func TestGuardCloseStopsPublishing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewOTelObserver: %v", err)
 	}
-	g, err := New(id, Policy{MaxConcurrent: 1}, factories, WithObserver(obs))
-	if err != nil {
-		t.Fatalf("New: %v", err)
-	}
+	g := mustNewWithID(t, id, Policy{MaxConcurrent: 1}, factories, WithObserver(obs))
 
 	r, _ := g.Admit(ctx(), chain.Request{}) // keep the slot held so occupancy is published
 	if !r.Admitted() {

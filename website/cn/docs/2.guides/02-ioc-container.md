@@ -1440,7 +1440,7 @@ gs.OnProperty("optional.feature").MatchIfMissing()
 
 ```go
 // 匹配端口大于 8080 的情况
-gs.OnProperty("server.port").HavingValue("expr:$ > 8080")
+gs.OnProperty("server.port").HavingValue("expr:int($) > 8080")
 ```
 
 ##### 表达式语法
@@ -1457,7 +1457,7 @@ gs.OnProperty("server.port").HavingValue("expr:$ > 8080")
 
 ```go
 // 端口大于 1024 且小于 65535
-gs.OnProperty("server.port").HavingValue("expr: $ > 1024 && $ < 65535")
+gs.OnProperty("server.port").HavingValue("expr: int($) > 1024 && int($) < 65535")
 
 // 环境不是生产环境
 gs.OnProperty("app.env").HavingValue("expr: $ != 'prod'")
@@ -1483,6 +1483,13 @@ func init() {
 		gs.OnProperty("server.port").HavingValue("expr:isValidPort($)"),
 	)
 }
+```
+
+`gs.OnExpression` 适合引用多个配置项的表达式，配置项以 `${property-name}` 引用。
+引用值以字符串传入，数值比较使用 `int(${property-name})`；被引用配置项缺失时条件求值会报错。
+
+```go
+gs.OnExpression("int(${server.port}) > 8080 && ${app.env} == 'prod'")
 ```
 
 #### Bean 存在条件
@@ -1512,10 +1519,10 @@ gs.OnBean[*DataSource]("master")
 
 #### 自定义函数条件
 
-在一些简单情况下，我们可以使用 `OnFunc` 包装自定义函数来实现条件判断。
+在一些简单情况下，我们可以使用 `OnFunc` 包装自定义函数来实现条件判断。第一个参数是这条规则的描述，必填：条件把 Bean 关掉时，装配错误会原样打出这段描述。
 
 ```go
-gs.OnFunc(func(ctx gs.ConditionContext) (bool, error) {
+gs.OnFunc("audit.mode is not off", func(ctx gs.ConditionContext) (bool, error) {
 	// 自定义任意条件判断逻辑
 	return myCustomCheck(ctx)
 })
@@ -1729,9 +1736,10 @@ Bean 的装配只发生在启动那一瞬间，问题出现后再打开 Debug �
 | `beans collected` | 集合注入点收集到一组 Bean | `owner`、`type`、`tag`、`candidates`、`beans`（按最终顺序） |
 | `bean not found` | 注入点找不到 Bean | `owner`、`type`、`tag`、`candidates`（为空表示该类型没注册，非空表示被名字过滤掉了） |
 | `bean ambiguity` | 多个候选无法抉择 | `owner`、`type`、`tag`、`candidates` |
-| `wire beans failed` | 装配失败 | `error`、`path`（失败点所在的依赖链） |
 
-反向排查的方法：先在 `wire beans failed` 或业务异常处拿到出问题的 Bean 名，
+装配失败时不单独打日志，返回的 error 里已经带了出问题的 Bean、它的哪个字段、为什么找不到（没注册、被哪个条件剔除、名字对不上、没导出该类型）以及失败点所在的依赖链。
+
+反向排查的方法：先在装配失败的 error 或业务异常处拿到出问题的 Bean 名，
 再用 `owner=<该 Bean>` 过滤出它所有的 `bean matched` / `beans collected`，
 对比 `candidates` 与 `bean`，就能看出是候选缺失、名字过滤错误，还是本该二选一的候选同时存在。
 

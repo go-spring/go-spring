@@ -11,5 +11,4 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 
 mkdir -p pb
-trpc create --rpconly --protofile service.proto -o ./pb
-rm -f pb/go.mod
+trpc create --rpconly --nogomod --mock=false --protofile service.proto -o ./pb

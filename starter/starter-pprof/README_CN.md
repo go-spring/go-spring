@@ -18,7 +18,7 @@ go get go-spring.org/starter-pprof
 
 ### 1. 引入 `starter-pprof` 包
 
-参见 [main.go](examples/basic/wiring_test.go/main.go) 文件。
+参见 [main.go](examples/basic/main.go) 文件。
 
 ```go
 import _ "go-spring.org/starter-pprof"
@@ -26,7 +26,7 @@ import _ "go-spring.org/starter-pprof"
 
 ### 2. 配置 pprof 服务
 
-在项目的[配置文件](examples/basic/wiring_test.go/conf/app.properties)中添加 pprof 配置：
+在项目的[配置文件](examples/basic/conf/app.properties)中添加 pprof 配置：
 
 ```properties
 spring.pprof.enabled=true

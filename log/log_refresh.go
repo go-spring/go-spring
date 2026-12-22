@@ -76,7 +76,7 @@ func RefreshConfig(m map[string]string) error {
 		return err
 	}
 	p := flatten.NewProperties(m)
-	return Refresh(flatten.NewPropertiesStorage(p))
+	return Refresh(p)
 }
 
 // parseExpr expands inline map expressions embedded in values.

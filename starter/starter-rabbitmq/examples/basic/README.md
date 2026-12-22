@@ -12,17 +12,6 @@ Demonstrates RabbitMQ messaging client.
 
 ## Manual Testing
 
-```bash
-cd starter-rabbitmq/examples/basic/README_CN.md
-go run . -manual
-```
-
-Expected output:
-```
-published to queue "hello"
-consumed from queue "hello": value
-```
-
 Start RabbitMQ first:
 ```bash
 # Start RabbitMQ
@@ -32,8 +21,11 @@ docker compose up -d
 sleep 10
 
 # Run the example
+cd starter/starter-rabbitmq/examples/basic
 go run . -manual
 ```
+
+When it starts, the example prints the manual-mode banner and keeps running. While it runs, `curl http://127.0.0.1:9370/readyz` checks readiness. Without `-manual`, the self-test runs automatically, prints `SMOKE OK` when it passes, and exits.
 
 Open `http://127.0.0.1:15672` (guest/guest) in your browser to view the management UI.
 

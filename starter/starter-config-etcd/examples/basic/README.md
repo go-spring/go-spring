@@ -18,7 +18,7 @@ The pool has no refresh logic of its own: every connection is stamped with the `
 ## Manual Testing
 
 ```bash
-cd starter-config-etcd/examples/basic/conf/app.properties
+cd starter/starter-config-etcd/examples/basic
 go run . -manual
 ```
 

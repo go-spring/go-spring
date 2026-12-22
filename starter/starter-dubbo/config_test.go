@@ -56,7 +56,7 @@ func nativeOptions(t *testing.T, path string) *dubbo.InstanceOptions {
 // TestGlobalConfigRequired: there is no default config file, so an empty block
 // is a wiring error.
 func TestGlobalConfigRequired(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{}))
+	p := flatten.MapProperties(map[string]any{})
 	var c GlobalConfig
 	assert.Error(t, conf.Bind(p, &c)).Matches("config-file")
 }
@@ -64,18 +64,18 @@ func TestGlobalConfigRequired(t *testing.T) {
 // TestGlobalConfigEmptyFile: an empty value is not a config file either; the
 // binding rejects it, so construction never sees "".
 func TestGlobalConfigEmptyFile(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"config-file": "",
-	}))
+	})
 	var c GlobalConfig
 	assert.Error(t, conf.Bind(p, &c)).Matches("ConfigFile")
 }
 
 // TestGlobalConfigBound binds the required key.
 func TestGlobalConfigBound(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"config-file": "conf/dubbogo.yaml",
-	}))
+	})
 	var c GlobalConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
 	assert.String(t, c.ConfigFile).Equal("conf/dubbogo.yaml")
@@ -137,10 +137,10 @@ func TestGlobalConfigNativeFileMissing(t *testing.T) {
 
 // TestServerConfigBound: addr and protocol are both required and bind as given.
 func TestServerConfigBound(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"addr":     "127.0.0.1:20000",
 		"protocol": "dubbo",
-	}))
+	})
 	var c ServerConfig
 	assert.That(t, conf.Bind(p, &c)).Nil()
 	assert.String(t, c.Addr).Equal("127.0.0.1:20000")
@@ -150,9 +150,9 @@ func TestServerConfigBound(t *testing.T) {
 // TestServerConfigProtocolRequired: no default protocol — the entry states the
 // wire protocol explicitly.
 func TestServerConfigProtocolRequired(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"addr": "127.0.0.1:20000",
-	}))
+	})
 	var c ServerConfig
 	assert.Error(t, conf.Bind(p, &c)).Matches("protocol")
 }
@@ -160,7 +160,7 @@ func TestServerConfigProtocolRequired(t *testing.T) {
 // TestServerConfigAddrRequired: a server can never come up on an address
 // nobody configured.
 func TestServerConfigAddrRequired(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{}))
+	p := flatten.MapProperties(map[string]any{})
 	var c ServerConfig
 	assert.Error(t, conf.Bind(p, &c)).Matches("addr")
 }

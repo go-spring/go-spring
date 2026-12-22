@@ -30,6 +30,9 @@
 //
 // This package imports only the standard library. The starters that implement
 // the contract import it, so it must stay a leaf.
+//
+// Governance roots keep their own source.Reporter contract; starter-actuator
+// adapts those reports into this contract, so neither side imports the other.
 package refresh
 
 import (

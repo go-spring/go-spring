@@ -26,7 +26,6 @@ listeners are closed after the container stops.
 ## Configuration
 
 ```properties
-spring.http.server.enabled=false
 spring.goframe-grpc.instance-a.addr=127.0.0.1:18101
 spring.goframe-grpc.instance-a.name=goframe-grpc-naming
 spring.goframe-grpc.instance-b.addr=127.0.0.1:18102

@@ -20,8 +20,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -140,4 +142,122 @@ func TestHealthIndicatorNamedByInstance(t *testing.T) {
 	assert.Error(t, err).Nil()
 	ind := e.Health()
 	assert.String(t, ind.Name).Equal("xxljob:instance-a")
+}
+
+func TestPostAdmin(t *testing.T) {
+	t.Run("success sends the JSON body and token to every admin", func(t *testing.T) {
+		type request struct {
+			path        string
+			contentType string
+			token       string
+			body        RegistryParam
+		}
+		var mu sync.Mutex
+		var got []request
+		admin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var body RegistryParam
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			mu.Lock()
+			got = append(got, request{
+				path:        r.URL.Path,
+				contentType: r.Header.Get("Content-Type"),
+				token:       r.Header.Get("XXL-JOB-ACCESS-TOKEN"),
+				body:        body,
+			})
+			mu.Unlock()
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer admin.Close()
+		e := &Executor{cfg: Config{
+			AdminAddresses: []string{admin.URL, admin.URL},
+			AccessToken:    "secret",
+		}}
+		err := e.postAdmin(context.Background(), "/api/registry", RegistryParam{
+			RegistryGroup: "EXECUTOR",
+			RegistryKey:   "app",
+		})
+		assert.Error(t, err).Nil()
+		mu.Lock()
+		defer mu.Unlock()
+		assert.That(t, len(got)).Equal(2)
+		for _, req := range got {
+			assert.String(t, req.path).Equal("/api/registry")
+			assert.String(t, req.contentType).Equal("application/json")
+			assert.String(t, req.token).Equal("secret")
+			assert.String(t, req.body.RegistryKey).Equal("app")
+		}
+	})
+
+	t.Run("non-2xx and transport failures are returned after trying every admin", func(t *testing.T) {
+		var failCalls, okCalls atomic.Int32
+		fail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			failCalls.Add(1)
+			w.WriteHeader(http.StatusInternalServerError)
+		}))
+		defer fail.Close()
+		healthy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			okCalls.Add(1)
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		defer healthy.Close()
+		down := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+		downURL := down.URL
+		down.Close()
+		e := &Executor{cfg: Config{AdminAddresses: []string{downURL, fail.URL, healthy.URL}}}
+		err := e.postAdmin(context.Background(), "/api/callback", []HandleCallbackParam{{LogID: 1}})
+		assert.Error(t, err).Matches("returned 500")
+		assert.Error(t, err).Matches("/api/callback")
+		assert.That(t, failCalls.Load()).Equal(int32(1))
+		assert.That(t, okCalls.Load()).Equal(int32(1))
+	})
+}
+
+func TestAdminPostFailuresAreReturned(t *testing.T) {
+	admin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer admin.Close()
+	e := &Executor{cfg: Config{
+		AppName:        "app",
+		Port:           9999,
+		AdminAddresses: []string{admin.URL},
+	}}
+
+	assert.Error(t, e.registryOnce(context.Background())).Matches("/api/registry returned 500")
+	assert.Error(t, e.registryRemove(context.Background())).Matches("/api/registry/remove returned 500")
+	assert.Error(t, e.callback(context.Background(), 1, 2, handlerResult{code: 200})).
+		Matches("/api/callback returned 500")
+}
+
+func TestHealthProbesCallbackListener(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	e, err := newExecutor(nil, "probe", Config{Port: port})
+	assert.Error(t, err).Nil()
+	ind := e.Health()
+
+	assert.Error(t, ind.Probe(context.Background())).Matches("not listening")
+	e.listening.Store(true)
+	go func() { _ = e.srv.Serve(ln) }()
+	t.Cleanup(func() { _ = e.srv.Close() })
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		err = ind.Probe(context.Background())
+		if err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("probe never became healthy: %v", err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	_ = e.srv.Close()
+	assert.Error(t, ind.Probe(context.Background())).NotNil()
+	e.listening.Store(false)
+	assert.Error(t, ind.Probe(context.Background())).Matches("not listening")
 }

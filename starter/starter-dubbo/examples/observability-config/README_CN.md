@@ -89,7 +89,6 @@ exporter。不需要任何 client 级 `SetClientMetrics` / `SetClientOtel`。
 ## 配置
 
 ```properties
-spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.observe.addr=127.0.0.1:20010

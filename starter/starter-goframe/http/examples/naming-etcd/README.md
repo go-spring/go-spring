@@ -32,7 +32,6 @@ listener is closed after the container stops.
 ## Configuration
 
 ```properties
-spring.http.server.enabled=false
 spring.goframe-http.api.addr=0.0.0.0:18201
 spring.goframe-http.api.name=goframe-http-naming
 ```

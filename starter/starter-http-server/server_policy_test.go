@@ -24,6 +24,7 @@ import (
 	"go-spring.org/cloud/governance/capability/ratelimit"
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/cloud/governance/dataplane/inbound/admission"
+	serverfault "go-spring.org/cloud/governance/dataplane/inbound/fault"
 	"go-spring.org/cloud/traffic"
 )
 
@@ -45,7 +46,7 @@ func serveServerPolicy(t *testing.T, handler http.HandlerFunc) (*httptest.Respon
 	if err != nil {
 		t.Fatal(err)
 	}
-	in, err := inbound.Over("http-server", "http-server::9090", mgr, nil)
+	in, err := inbound.Over("http-server", "http-server::9090", mgr, nil, serverfault.NewManager())
 	if err != nil {
 		t.Fatal(err)
 	}

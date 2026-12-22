@@ -25,9 +25,9 @@ import (
 	"time"
 
 	"go-spring.org/cloud/gopool"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
 	_ "go-spring.org/starter-ants"
 	"go-spring.org/stdlib/goutil"
 )
@@ -164,7 +164,3 @@ func runTest(s *Service) {
 	}
 	fmt.Println("Panic handler fired:", panics.Load(), "times")
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

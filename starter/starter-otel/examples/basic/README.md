@@ -10,7 +10,7 @@ Demonstrates OpenTelemetry tracing and log correlation.
 ## Manual Testing
 
 ```bash
-cd starter-otel/examples/basic/main.go
+cd starter/starter-otel/examples/basic
 go run . -manual
 ```
 

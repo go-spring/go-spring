@@ -30,8 +30,10 @@ newConsumer
      application handler with recover + optional middleware
 
 Run  — after the readiness signal, declare+consume every queue, then block
-       until Stop. Stop — close every channel (ending the delivery streams),
-       wait for the loops, close the connection.
+       until ctx is cancelled or Stop is called. Both exits run the same
+       once-guarded cleanup: cancel the wait, close every channel (ending the
+       delivery streams), wait for the loops and close the connection; Stop is
+       therefore idempotent and returns the connection close error.
 ```
 
 ## 2. Delivery semantics

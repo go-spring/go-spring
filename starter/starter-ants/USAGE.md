@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `driver.go`) plus the shared contract in `cloud/gopool`
-and the runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (`examples/basic/wiring_test.go/check.sh` — self-asserting, no external
+and the runnable [examples/basic/](examples/basic/) (`examples/basic/check.sh` — self-asserting, no external
 dependencies). **ants' own semantics (worker pool, purge, overload) are in
 [ants docs](https://github.com/panjf2000/ants)** — everything below is go-spring's increment:
 wiring, panic policy, OTel metrics, and graceful shutdown.
@@ -121,7 +121,7 @@ func init() {
 }
 ```
 
-**conf/app.properties** — the complete, commented surface (from the examples/basic/wiring_test.go):
+**conf/app.properties** — the complete, commented surface (from the examples/basic/):
 
 ```properties
 # --- io pool: small, fails fast instead of queueing ------------------------
@@ -139,14 +139,14 @@ spring.ants.cpu.expiry-duration=10s
 # spring.ants.cpu.disable-purge=false
 ```
 
-**Verify** (isomorphic to `examples/basic/wiring_test.go/check.sh`):
+**Verify** (isomorphic to `examples/basic/check.sh`):
 
 ```bash
 cd demo && go run .                       # watch for "init ants pool success"
 grep -c "recovered panic" <log>           # after submitting a panicking task
 ```
 
-The examples/basic/wiring_test.go asserts programmatically: 100/100 tasks ran, `IO.Stats().Cap==2`, `CPU.Stats().Cap==8`,
+The examples/basic/ asserts programmatically: 100/100 tasks ran, `IO.Stats().Cap==2`, `CPU.Stats().Cap==8`,
 the third submit to a full nonblocking pool returns `gopool.ErrPoolOverload`, the panic
 handler fired.
 
@@ -277,7 +277,7 @@ Reconciled against `schema.json` and `config.go` — exactly these 7 keys.
 
 ## 4. Verification & fault drills
 
-### 4.1 Unit tests & examples/basic/wiring_test.go smoke
+### 4.1 Unit tests & examples/basic/ smoke
 
 ```bash
 go test -race -v ./starter/starter-ants/...

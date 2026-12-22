@@ -11,7 +11,7 @@ Demonstrates AT distributed transactions (Seata AT mode) using starter-transacti
 ## Manual Testing
 
 ```bash
-cd starter-transaction-at-gorm/examples/basic/conf/app-otel.properties
+cd starter/experimental/starter-transaction-at-gorm/examples/basic
 go run . -manual
 ```
 

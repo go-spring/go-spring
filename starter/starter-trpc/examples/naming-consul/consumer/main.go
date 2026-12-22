@@ -34,12 +34,11 @@
 // up in Consul, and the round-robin load balancer spreads the calls over the
 // instances registered there.
 //
-// It serves nothing, so it contributes a SetupFunc instead of a Server bean:
-// the starter loads the framework file — the naming plugin, the client
-// backend — and calls it. The SetupFunc only signals that the framework is
-// ready; the self-test, which must not run before that, waits for it.
+// It serves nothing, so it provides no Server bean: the starter loads the
+// framework file — the naming plugin, the client backends — the way it does
+// for a server, and the proxy below finds them.
 //
-// EXPECT_INSTANCES lists the instances that must answer: "a,b" while all are
+// // EXPECT_INSTANCES lists the instances that must answer: "a,b" while all are
 // up, "a" once one has been stopped and deregistered. Failure exits non-zero;
 // success then lets smoke.Main stop the process the way it expects, by signal.
 package main
@@ -51,29 +50,15 @@ import (
 	"strings"
 	"time"
 
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
-	StarterTRPC "go-spring.org/starter-trpc"
+	_ "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/examples/naming-consul/idl"
 	trpc "trpc.group/trpc-go/trpc-go"
 	_ "trpc.group/trpc-go/trpc-naming-consul"
 )
 
-// ready is closed once the framework file is loaded.
-var ready = make(chan struct{})
-
-func init() {
-	gs.Provide(func() StarterTRPC.SetupFunc {
-		return func() error {
-			close(ready)
-			return nil
-		}
-	})
-}
-
 func main() {
 	smoke.Main(func() {
-		<-ready
 		runTest()
 	}, "Follow the README commands in another terminal.")
 }

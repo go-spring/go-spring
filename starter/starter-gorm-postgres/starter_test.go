@@ -86,12 +86,7 @@ func TestBuildPlainDSN(t *testing.T) {
 		t.Fatal("expected a non-nil dialector in plain-DSN mode")
 	}
 
-	client, err := gormcore.Open(spec.Dialector, spec.Pool, gormcore.Options{
-		Engine:  "postgresql",
-		Service: spec.Service,
-		Closers: spec.Closers,
-		Center:  testCenter(t),
-	})
+	client, err := gormcore.Open(spec, testCenter(t))
 	if err == nil {
 		_ = client.Destroy()
 		t.Fatal("expected a connection error for unreachable postgres, got nil (plain-DSN must not panic)")

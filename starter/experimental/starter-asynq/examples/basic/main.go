@@ -28,9 +28,9 @@ import (
 	"time"
 
 	"github.com/hibiken/asynq"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
 	StarterAsynq "go-spring.org/starter-asynq"
 )
 

@@ -55,7 +55,7 @@ asserts the REST round-trip and that `/metrics` serves dubbo metrics.
 ```
 starter/starter-dubbo/examples/rest/
 ├── idl/greet.go             # the "IDL": interface name, method name, HTTP verb+path+query constants
-├── idl/gen-code.sh          # no-op — REST has no IDL codegen
+├── idl/gen.sh               # no-op — REST has no IDL codegen
 ├── provider/handler.go      # GreetProvider (Go struct) + RestServiceConfig + Server bean (service registration; registry/metrics/tracing come from conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
 ├── consumer/main.go         # RestServiceConfig registration + gs-wired consumer: starter's client + one reference bean
@@ -75,7 +75,7 @@ in dubbo-go v3 — the service surface is a hand-written Go file
 (`idl/greet.go`) that pins the Java-style interface name, method name, and
 the HTTP verb / path / query-key constants, plus a hand-written provider
 struct with the matching method signature and hand-written
-`RestServiceConfig` maps on both sides. Running `./idl/gen-code.sh` prints a one-line
+`RestServiceConfig` maps on both sides. Running `./idl/gen.sh` prints a one-line
 "nothing to do" for symmetry with the Triple sibling.
 
 ## Choosing this protocol vs. the siblings
@@ -93,8 +93,6 @@ struct with the matching method signature and hand-written
 ## Configuration
 
 ```properties
-# Disable the built-in HTTP server; the provider exposes only the REST endpoint.
-spring.http.server.enabled=false
 
 # The dubbo server only starts when its address is configured.
 spring.dubbo.server.api.addr=127.0.0.1:20003

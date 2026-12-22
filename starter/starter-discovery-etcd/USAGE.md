@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified against
 the starter source (`starter.go`, `config.go`, `registry.go`, `discovery.go`,
-`registry_test.go`) and the runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (`examples/basic/wiring_test.go/check.sh` runs unit
+`registry_test.go`) and the runnable [examples/basic/](examples/basic/) (`examples/basic/check.sh` runs unit
 tests plus a docker-compose etcd end-to-end boot). **etcd's own semantics (leases, watches, KV,
 auth) are [etcd documentation](https://etcd.io/docs/)** — everything below is go-spring's increment.
 
@@ -40,7 +40,7 @@ demo/
 
 ```bash
 docker run -d --name etcd -p 127.0.0.1:2379:2379 \
-  gcr.io/etcd-development/etcd:v3.5.15 etcd --listen-client-urls http://0.0.0.0:2379 \
+  quay.io/coreos/etcd:v3.5.17 etcd --listen-client-urls http://0.0.0.0:2379 \
   --advertise-client-urls http://0.0.0.0:2379
 curl -fsS http://127.0.0.1:2379/health        # {"health":"true",...}
 ```
@@ -97,7 +97,7 @@ func (d *Drainer) Drain(ctx context.Context) error { return d.srv.UpdateWeight(c
 func (d *Drainer) Restore(ctx context.Context) error { return d.srv.UpdateWeight(ctx, 100) }
 ```
 
-**conf/app.properties** (verbatim from `examples/basic/wiring_test.go/conf/app.properties`):
+**conf/app.properties** (verbatim from `examples/basic/conf/app.properties`):
 
 ```properties
 spring.app.name=discovery-etcd-example
@@ -123,10 +123,10 @@ spring.registration.metadata.version=v1
 # spring.redis.demo.discovery=main
 ```
 
-**Verify** (mirrors `examples/basic/wiring_test.go/check.sh`):
+**Verify** (mirrors `examples/basic/check.sh`):
 
 ```bash
-go run ./examples/basic/wiring_test.go          # logs: registered "orders" at 127.0.0.1:8080
+go run ./examples/basic/          # logs: registered "orders" at 127.0.0.1:8080
                           #       discovered endpoint=127.0.0.1:8080 weight=100 ...
 etcdctl get /services/orders/ --prefix
 # /services/orders/orders-127.0.0.1:8080
@@ -232,7 +232,7 @@ with no Register call).
 
 ### 2.5 TTL / keep-alive mechanics — and the known fragility
 
-- One lease per instance per center, TTL in whole seconds (default 15s; examples/basic/wiring_test.go 10s). The
+- One lease per instance per center, TTL in whole seconds (default 15s; examples/basic/ 10s). The
   keep-alive goroutine exists solely to drain clientv3's renewal channel — "the returned channel
   must be drained or the lease will not be renewed" (`registry.go`). Renewal cadence is
   clientv3's (≈ TTL/3), not configurable here.
@@ -302,16 +302,16 @@ from — it need not be one you register into.
 All drills use `etcdctl` (or `curl` v3 API) against the §1 stack. Keys:
 `/services/orders/orders-127.0.0.1:8080`.
 
-1. **Register → resolve**: `go run .` (examples/basic/wiring_test.go mode) logs `registered "orders" at 127.0.0.1:8080`
+1. **Register → resolve**: `go run .` (examples/basic/ mode) logs `registered "orders" at 127.0.0.1:8080`
    then `discovered endpoint=127.0.0.1:8080 weight=100 metadata=map[...]` — the full
-   register→discover loop in one process (`examples/basic/wiring_test.go/main.go:86-111`). Raw view:
+   register→discover loop in one process (`examples/basic/main.go:86-111`). Raw view:
 
    ```bash
    etcdctl get /services/orders/ --prefix
    # value JSON: {"service_name":"orders","addr":"...","weight":100,...}
    ```
 
-2. **Weight-0 drain + restore**: run the examples/basic/wiring_test.go with `-manual`, then call `UpdateWeight(ctx, 0)`
+2. **Weight-0 drain + restore**: run the examples/basic/ with `-manual`, then call `UpdateWeight(ctx, 0)`
    (via the §1 Drainer). Same key, new JSON, same lease:
 
    ```bash
@@ -334,7 +334,7 @@ All drills use `etcdctl` (or `curl` v3 API) against the §1 stack. Keys:
    ```
 
 5. **Crash / TTL expiry (instance loss)**: `kill -9 <pid>` → no revoke; key vanishes ~TTL after
-   the last keep-alive renewal (default 15s, examples/basic/wiring_test.go 10s). Watch it happen:
+   the last keep-alive renewal (default 15s, examples/basic/ 10s). Watch it happen:
 
    ```bash
    etcdctl watch /services/orders/ --prefix   # a DELETE event for the key fires at expiry
@@ -389,7 +389,7 @@ Observability: registration and discovery emit OTel metrics through the global p
 |--------|-------|
 | config keys | 8 per entry (incl. `backend` and shared `tls.*`) + 5 instance (`spring.registration.*`) |
 | required | 2 at bind per entry (`backend`, `endpoints`) + 2 at Run (`service-name`, `addr`) — registration only |
-| quickstart external deps | 1 (etcd; docker-gated in examples/basic/wiring_test.go) |
+| quickstart external deps | 1 (etcd; docker-gated in examples/basic/) |
 | "watch out" entries | 6 |
 
 Suspect ledger (updated for the backend-value model):

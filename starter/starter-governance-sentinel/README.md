@@ -111,4 +111,4 @@ counterpart, and the rule's algorithm kind is `sentinel:flow` rather than
 - **Sentinel v1.0.4 pin.** Later minors reshuffled rule struct fields; the pin
   keeps the translation stable.
 
-See [`examples/basic/wiring_test.go/`](examples/basic/wiring_test.go) for a self-contained smoke (no docker required).
+See [`examples/basic/`](examples/basic/) for a self-contained smoke (no docker required).

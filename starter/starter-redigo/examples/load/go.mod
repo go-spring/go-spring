@@ -5,6 +5,7 @@ go 1.27
 require (
 	github.com/gomodule/redigo v1.9.3
 	go-spring.org/cloud v0.0.0
+	go-spring.org/starter-redigo v0.0.0
 	go-spring.org/spring v1.3.4
 )
 
@@ -40,3 +41,5 @@ require (
 )
 
 replace go-spring.org/cloud => ../../../../cloud
+
+replace go-spring.org/starter-redigo => ../..

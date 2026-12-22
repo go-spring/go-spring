@@ -8,29 +8,15 @@
 #
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
-
-out="$(mktemp)"
-echo "== example boot =="
-go run . >"${out}" 2>&1 &
-pid=$!
-# The example stops itself once its assertions pass; the watchdog only fires if
-# it hangs.
-( sleep 60; kill -9 "${pid}" 2>/dev/null ) &
-watchdog=$!
+source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 
 rc=0
-wait "${pid}" 2>/dev/null || rc=$?
-kill "${watchdog}" 2>/dev/null || true
-wait "${watchdog}" 2>/dev/null || true
-
-cat "${out}"
+smoke_run_go_example 60 || rc=$?
 # gs.Run returns (exit code 0) even when bean wiring fails at startup, so gate
 # on the example's success marker rather than the exit code alone.
-if [ "${rc}" -ne 0 ] || ! grep -q "session example ok" "${out}"; then
+if [ "${rc}" -ne 0 ] || ! grep -q "session example ok" "${SMOKE_OUT}"; then
     echo "smoke test FAILED" >&2
-    rm -f "${out}"
     exit 1
 fi
 echo "== OK =="
-rm -f "${out}"
 exit 0

@@ -136,12 +136,12 @@ logger.lock_access.tag=_app_lock_access
 
 ```bash
 go test ./...              # unit tests: observe-wrapping contract, no Redis needed
-cd examples/basic/wiring_test.go && ./check.sh   # self-asserting examples/basic/wiring_test.go against a real Redis
+cd examples/basic/ && ./check.sh   # self-asserting examples/basic/ against a real Redis
 ```
 
 Unit tests cover the observed-locker contract (the bean is a `lock.ObservedLocker`
 around the backend). Everything that needs a real server is proven by the
-self-asserting [examples/basic/wiring_test.go/](examples/basic/wiring_test.go): contention, key-prefix separation, idempotent
+self-asserting [examples/basic/](examples/basic/): contention, key-prefix separation, idempotent
 `Unlock`, token fencing after a takeover, auto-renew past the TTL, `Lost()` when
 the key vanishes, blocking `Acquire`, and the single-winner concurrent
 `TryAcquire` race. There is no `go test -tags integration` suite.

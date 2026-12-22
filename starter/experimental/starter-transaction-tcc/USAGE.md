@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `recovery.go`, `starter_test.go`), the
-runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (`bash examples/basic/wiring_test.go/check.sh`) and [example-otel/](example-otel/)
+runnable [examples/basic/](examples/basic/) (`bash examples/basic/check.sh`) and [example-otel/](example-otel/)
 (Jaeger via docker-compose), and the wrapped coordinator in
 [`go-spring.org/cloud/experimental/transaction/tcc`](../../../cloud/experimental/transaction/tcc)
 (`tcc.go`, `coordinator.go`, `global.go`, `store.go`); tracing via
@@ -23,7 +23,7 @@ no port, no server, only beans. The `spring.transaction` namespace is shared wit
 
 A one-process "order service" reserving stock and freezing balance as ONE TCC transaction.
 The second participant's Try deliberately fails (amount too large), so the first participant's
-reservation is cancelled — the exact scenario [examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go) asserts.
+reservation is cancelled — the exact scenario [examples/basic/main.go](examples/basic/main.go) asserts.
 File tree:
 
 ```
@@ -36,7 +36,7 @@ demo/
     └── app.properties
 ```
 
-**go.mod** (deps that matter — mirrors [examples/basic/wiring_test.go/go.mod](examples/basic/wiring_test.go/go.mod)):
+**go.mod** (deps that matter — mirrors [examples/basic/go.mod](examples/basic/go.mod)):
 
 ```
 require (
@@ -63,7 +63,7 @@ import (
 func main() { gs.Run() }
 ```
 
-**order/order.go** — the entire TCC surface (abridged from the shipped examples/basic/wiring_test.go; the ledger
+**order/order.go** — the entire TCC surface (abridged from the shipped examples/basic/; the ledger
 implementation there is the reference):
 
 ```go
@@ -152,13 +152,13 @@ func txid(ctx context.Context) string {
 }
 ```
 
-(In the shipped examples/basic/wiring_test.go `place` instead builds the participants inline per invocation, closing
+(In the shipped examples/basic/ `place` instead builds the participants inline per invocation, closing
 over the `txID` parameter — both shapes are valid. The registry + `tcc.GlobalTCC(coord, reg)`
 shape shown here is what makes the method recoverable by name; note that during RECOVERY the
 Runner's ctx does not carry the tx id, so production Confirm/Cancel should key off the Try
 result or their own reservation table rather than the context.)
 
-Run path (self-test, mirrors `runTest` in the examples/basic/wiring_test.go; amounts are parameters here, while the
+Run path (self-test, mirrors `runTest` in the examples/basic/; amounts are parameters here, while the
 registry block above fixes the drill's 2/999 — pick one shape and use it for both paths):
 
 ```go
@@ -168,7 +168,7 @@ func (s *OrderService) place(ctx context.Context, txID string, qty, cost int) (t
         ID:     txID,
         Method: "OrderService.Place", // recovery key — must match the registration
         // Participants as registered above, with qty/cost closed over instead
-        // of the drill's fixed 2/999 (shipped examples/basic/wiring_test.go's inline shape):
+        // of the drill's fixed 2/999 (shipped examples/basic/'s inline shape):
         //   ReserveStock  -> s.stock.try(txID, qty)   / confirm / cancel
         //   FreezeBalance -> s.balance.try(txID, cost) / confirm / cancel
         Participants: inlineParticipants(s, txID, qty, cost),
@@ -184,7 +184,7 @@ func (s *OrderService) place(ctx context.Context, txID string, qty, cost int) (t
 ```
 
 **conf/app.properties** — the complete, commented surface (copy of
-[examples/basic/wiring_test.go/conf/app.properties](examples/basic/wiring_test.go/conf/app.properties) plus tracing):
+[examples/basic/conf/app.properties](examples/basic/conf/app.properties) plus tracing):
 
 ```properties
 # --- tcc ---------------------------------------------------------------------
@@ -224,7 +224,7 @@ was released by Cancel.
 **Verify**:
 
 ```bash
-bash examples/basic/wiring_test.go/check.sh          # shipped smoke: runs both paths, self-asserts, exit 0
+bash examples/basic/check.sh          # shipped smoke: runs both paths, self-asserts, exit 0
 # trace variant:
 docker compose -f example-otel/docker-compose.yml up -d   # Jaeger :4317/:16686
 cd example-otel && go run .    # asserts spans reach Jaeger, self-exits
@@ -316,10 +316,10 @@ Related keys owned by OTHER modules: `spring.observability.*` (starter-otel), an
 ### 4.1 Commit and cancel drills (shipped)
 
 ```bash
-bash examples/basic/wiring_test.go/check.sh
+bash examples/basic/check.sh
 ```
 
-The examples/basic/wiring_test.go self-asserts both paths (commit: ledgers drop, nothing frozen; rollback: failing
+The examples/basic/ self-asserts both paths (commit: ledgers drop, nothing frozen; rollback: failing
 Try + reverse Cancel, ledgers unchanged) and exits non-zero on any deviation; grep the run for
 `commit path OK|rollback path OK` to see both outcomes.
 
@@ -388,9 +388,9 @@ your own exported `transaction.Store` bean; the in-memory default steps aside vi
 | `tcc: participant "X" must define Try, Confirm and Cancel` (before anything ran) | A nil phase — the coordinator's `validate` rejects it pre-side-effect | Define all three; unlike a Saga step, TCC has no optional phase. |
 | Cancel didn't run after a crash | In-memory default store — the restart lost the log | Import starter-transaction-gorm and set `spring.transaction.tcc.store=gorm` (or contribute a durable `transaction.Store` bean); `recover-on-start` alone does nothing. |
 | `tcc recovery: no participants registered for method "X"` | Participants registered from a Runner / after startup, or method-name drift | Register at bean-construction time under the exact persisted `Method` string. |
-| Concurrent transactions double-reserve | Reservations not keyed by tx id → Try replay isn't a no-op (anti-hanging violated) | Key every reservation by the transaction id (`WithTransactionID`), as the examples/basic/wiring_test.go's ledger does. |
+| Concurrent transactions double-reserve | Reservations not keyed by tx id → Try replay isn't a no-op (anti-hanging violated) | Key every reservation by the transaction id (`WithTransactionID`), as the examples/basic/'s ledger does. |
 | `StatusConfirmFailed` with nil error from `Execute` | A Confirm ultimately failed — by design not a try error | Retry/alert on Confirm (`Participant.Retry` non-zero); inspect `Result.Errors`; no Cancel-after-Confirm exists. |
-| Cancel errors on "already released" | Cancel not idempotent / not empty-rollback-safe | Make Cancel tolerate a missing reservation (nil tried value) — see the examples/basic/wiring_test.go's `cancel`. |
+| Cancel errors on "already released" | Cancel not idempotent / not empty-rollback-safe | Make Cancel tolerate a missing reservation (nil tried value) — see the examples/basic/'s `cancel`. |
 | No spans despite starter-otel | observability off | Set `spring.observability.*`; without starter-otel the global tracer is a no-op. |
 
 ## 6. Design Health

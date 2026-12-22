@@ -25,12 +25,19 @@ the first failure:
 
 ## Manual Testing
 
+Start Redis first:
 ```bash
-cd starter-lock-redis/examples/basic/docker-compose.yml
-go run . -manual
+# Start Redis
+docker compose up -d
 ```
 
-Expected output:
+Run the self-test without `-manual`:
+```bash
+cd starter/starter-lock-redis/examples/basic
+go run .
+```
+
+Expected self-test output:
 ```
 Feature 1 OK: acquired starter-lock-redis:example:run-...-demo token= ...
 Feature 2 OK: contention observed
@@ -39,16 +46,7 @@ Feature 11 OK: concurrent TryAcquire has exactly one winner
 starter-lock-redis smoke test passed
 ```
 
-Start Redis first:
-```bash
-# Start Redis
-docker compose up -d
-
-# Run the example (manual mode, keeps running)
-go run . -manual
-```
-
-Press `Ctrl+C` to stop.
+With `-manual`, `smoke.Main` skips the self-test and keeps the application running; press Ctrl+C to stop.
 
 ## Smoke Test
 

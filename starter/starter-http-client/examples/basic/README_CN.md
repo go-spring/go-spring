@@ -12,7 +12,7 @@
 ## 手动验证
 
 ```bash
-cd starter-http-client/examples/basic/conf/breaker.properties
+cd starter/starter-http-client/examples/basic
 go run . -manual
 ```
 

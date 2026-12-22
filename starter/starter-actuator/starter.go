@@ -53,11 +53,19 @@ func init() {
 		gs.OnProperty("spring.actuator.addr"),
 	))
 
+	// The governance roots report through source.Reporter. Adapt all of them
+	// once here, so a root starter does not need a second projection bean and
+	// /refresh lists the same roots as /governance.
+	gs.Provide(governanceRefreshReporter, gs.TagArg("?")).Name("actuator.governanceRefreshReporter").Condition(gs.And(
+		gs.OnProperty("spring.actuator.enabled").HavingValue("true").MatchIfMissing(),
+		gs.OnProperty("spring.actuator.addr"),
+	))
+
 	// Serve every dynamically refreshed item's effective version — the config
 	// sources and the governance roots side by side — plus the last refresh
 	// round derived from them. Each starter that owns a refreshed item
-	// registers its own refresh.Reporter; a process with none answers an
-	// empty list.
+	// registers its own refresh.Reporter; governance roots are adapted from
+	// source.Reporter above. A process with none answers an empty list.
 	gs.Provide(func(reporters []refresh.Reporter) *endpoint.Endpoint {
 		return &endpoint.Endpoint{Pattern: "GET /refresh", Handler: refresh.NewHandler(reporters)}
 	}, gs.TagArg("?")).Name("actuator.refresh").Condition(gs.And(
@@ -81,4 +89,26 @@ func init() {
 			gs.OnProperty("spring.actuator.addr"),
 		)).
 		As[gs.Server]()
+}
+
+// governanceRefreshReporter projects every control-plane root's source report
+// into the actuator's refresh contract. The source report keeps the fields
+// /governance exposes (Seen, Document); /refresh carries the effective version
+// and its last-apply outcome.
+func governanceRefreshReporter(reporters []source.Reporter) refresh.Reporter {
+	return refresh.ReporterFunc(func() []refresh.Report {
+		reports := make([]refresh.Report, 0, len(reporters))
+		for _, rep := range reporters {
+			r := rep.Status()
+			reports = append(reports, refresh.Report{
+				Item:    r.Root,
+				Source:  r.Source,
+				Version: r.Applied,
+				State:   refresh.State(r.State),
+				Error:   r.Error,
+				At:      r.At,
+			})
+		}
+		return reports
+	})
 }

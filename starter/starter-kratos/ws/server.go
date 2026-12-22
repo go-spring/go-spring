@@ -18,7 +18,6 @@ package StarterKratosWS
 
 import (
 	"context"
-	"sync"
 
 	"github.com/go-kratos/kratos/v2"
 	kws "github.com/tx7do/kratos-transport/transport/websocket"
@@ -62,56 +61,42 @@ func NewInstance(config Config, opts ...kratos.Option) (*Instance, error) {
 	return &Instance{WS: srv, App: kratos.New(appOpts...), Addr: config.Addr}, nil
 }
 
-// ServerStarter adapts a kratos WebSocket [Instance] to the Go-Spring server
+// ServerStarter adapts a kratos WS [Instance] to the Go-Spring server
 // lifecycle.
 type ServerStarter struct {
 	name     string
 	instance *Instance
-	done     chan struct{}
-	stopOnce sync.Once
 }
 
-// NewServerStarter wraps a kratos WebSocket [Instance] for the Go-Spring
-// lifecycle.
+var _ gs.Server = (*ServerStarter)(nil)
+
+// NewServerStarter wraps a kratos WS [Instance] for the Go-Spring lifecycle.
 func NewServerStarter(name string, instance *Instance) *ServerStarter {
-	return &ServerStarter{name: name, instance: instance, done: make(chan struct{})}
+	return &ServerStarter{name: name, instance: instance}
 }
 
-// Run starts the kratos.App once Go-Spring signals readiness. app.Run blocks
-// until Stop is called, so it runs in a goroutine while Run parks on done;
-// when Stop closes done, Run tears the App down with app.Stop().
+// Run starts the kratos.App once Go-Spring signals readiness and parks until
+// Stop cancels it. A server that exited because it was shut down is a normal
+// end, not a failure; kratos may surface that as http.ErrServerClosed.
 func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 	<-sig.TriggerAndWait()
 	log.Info(ctx, serverTag, "kratos ws server starting",
 		log.String("name", s.name), log.String("addr", s.instance.Addr))
-	errCh := make(chan error, 1)
-	go func() { errCh <- s.instance.App.Run() }()
-
-	select {
-	case err := <-errCh:
-		// A server that exited because it was shut down is a normal end, not a
-		// failure; the transport may surface that as http.ErrServerClosed.
-		if err == nil || errutil.IsServerClosed(err) {
-			return nil
-		}
-		log.Error(ctx, serverTag, err, "kratos ws server failed",
-			log.String("name", s.name), log.String("addr", s.instance.Addr))
-		return errutil.Explain(err, "kratos-ws: serve server %q", s.name)
-	case <-s.done:
-		return s.instance.App.Stop()
+	err := s.instance.App.Run()
+	if err == nil || errutil.IsServerClosed(err) {
+		return nil
 	}
+	log.Error(ctx, serverTag, err, "kratos ws server failed",
+		log.String("name", s.name), log.String("addr", s.instance.Addr))
+	return errutil.Explain(err, "kratos-ws: serve server %q", s.name)
 }
 
-// Stop signals Run to tear down the kratos.App. The teardown itself is driven
-// by Run via app.Stop() (which takes no context), so ctx only tags the
-// shutdown log.
+// Stop cancels the kratos.App, which stops its servers and makes Run return.
+// App.Stop takes no context, so ctx only tags the shutdown log.
 func (s *ServerStarter) Stop(ctx context.Context) error {
-	s.stopOnce.Do(func() {
-		log.Info(ctx, serverTag, "kratos ws server shutting down",
-			log.String("name", s.name), log.String("addr", s.instance.Addr))
-		close(s.done)
-	})
-	return nil
+	log.Info(ctx, serverTag, "kratos ws server shutting down",
+		log.String("name", s.name), log.String("addr", s.instance.Addr))
+	return s.instance.App.Stop()
 }
 
 var _ gs.Server = (*ServerStarter)(nil)

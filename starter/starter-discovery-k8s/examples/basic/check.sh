@@ -21,7 +21,7 @@ source "$(git rev-parse --show-toplevel)/scripts/smoke/lib.sh"
 # 1. Unit tests at the module root. -gcflags is required by the assert package's
 #    mockey dependency.
 echo "== unit tests =="
-( cd .. && go test -gcflags="all=-N -l" ./... )
+go test -gcflags="all=-N -l" ./...
 
 # 2. Boot the example; it resolves once, then SIGTERMs itself.
 smoke_run_go_example 30

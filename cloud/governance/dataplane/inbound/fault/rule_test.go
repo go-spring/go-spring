@@ -31,7 +31,7 @@ import (
 func TestServerConfig_StatusBoundary(t *testing.T) {
 	bind := func(props map[string]any) error {
 		var c ServerConfig
-		return conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(props)), &c)
+		return conf.Bind(flatten.MapProperties(props), &c)
 	}
 
 	// A firing rule must declare a status.

@@ -7,7 +7,7 @@ services:
       - "127.0.0.1:1883:1883"
 
   jaeger:
-    image: jaegertracing/all-in-one:1.60
+    image: jaegertracing/all-in-one:1.76.0
     container_name: mqtt-jaeger
     profiles: ["otel"]
     environment:

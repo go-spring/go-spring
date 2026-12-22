@@ -75,5 +75,6 @@ Drop the `replace` once a server that answers both requests is released.
 ```
 
 The script cross-compiles Linux binaries and runs the three scenarios in order. It starts
-`polarismesh/polaris-server:v1.18.1`, the newest release, which keeps its data in an embedded
-database, so no MySQL or Redis is needed. Needs docker; skipped gracefully without it.
+`polarismesh/polaris-server:v1.19.0-alpha.0-main`, the version used by the Polaris smoke
+checks, which keeps its data in an embedded database, so no MySQL or Redis is needed. Needs
+docker; skipped gracefully without it.

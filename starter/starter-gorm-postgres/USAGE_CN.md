@@ -1,6 +1,6 @@
 # starter-gorm-postgres 使用说明 — 参考手册
 
-深度使用参考。概览见 [README_CN.md](README_CN.md)。锚定 [examples/load/wiring_test.go/](examples/load/wiring_test.go/)、
+深度使用参考。概览见 [README_CN.md](README_CN.md)。锚定 [examples/load/](examples/load/)、
 [example-health/](example-health/)、[examples/load/source.go/](examples/load/source.go/)、[example-otel/](example-otel/) 与
 [example-cloudnative/](example-cloudnative/)。**GORM 语义属于 [gorm 官方文档](https://gorm.io/docs/)；
 PostgreSQL 连接串语义属于 [pgx](https://github.com/jackc/pgx/blob/master/connstring.go)
@@ -125,7 +125,7 @@ spring.observability.metrics.port=9464
 docker run -d --name postgres -p 127.0.0.1:5432:5432 \
   -e POSTGRES_PASSWORD=123456 -e POSTGRES_DB=test postgres:16
 # Jaeger all-in-one（可选）：
-docker run -d --name jaeger -p 127.0.0.1:16686:16686 -p 127.0.0.1:4317:4317 jaegertracing/all-in-one
+docker run -d --name jaeger -p 127.0.0.1:16686:16686 -p 127.0.0.1:4317:4317 jaegertracing/all-in-one:1.76.0
 go run .
 
 curl -i 127.0.0.1:9370/readyz                 # UP：gorm:postgres:primary

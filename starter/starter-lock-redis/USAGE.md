@@ -3,7 +3,7 @@
 Detailed usage reference. Overview: [README.md](README.md). Every behavior claim below is verified
 against the starter source (`starter.go`, `config.go`, `lock.go`), the shared
 abstraction [cloud/lock](../../cloud/lock), and the self-asserting
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go) (`examples/basic/wiring_test.go/check.sh`). Redis semantics (SET NX PX, scripting, expiry) are
+[examples/basic/](examples/basic/) (`examples/basic/check.sh`). Redis semantics (SET NX PX, scripting, expiry) are
 [Redis docs](https://redis.io/docs/latest/commands/set/) — everything below is go-spring's
 increment.
 
@@ -108,7 +108,7 @@ spring.lock.jobs.client=cache          # required; fail-fast when empty
 spring.lock.jobs.ttl=10s               # default lease TTL (per-call WithTTL wins)
 spring.lock.jobs.renew-interval=0      # 0 -> ttl/3; negative disables auto-renew
 spring.lock.jobs.retry-interval=100ms  # Acquire poll interval under contention
-spring.lock.jobs.key-prefix=starter-lock-redis:examples/basic/wiring_test.go:
+spring.lock.jobs.key-prefix=starter-lock-redis:examples/basic/:
 
 # --- observability (starter-otel) --------------------------------------------
 spring.observability.service-name=demo
@@ -118,18 +118,18 @@ spring.observability.trace.endpoint=127.0.0.1:4317
 # Access-log verbosity of the observe-lock adapter (defaults shown).
 ```
 
-**Verify** (with a local Redis, e.g. `examples/basic/wiring_test.go/docker-compose.yml`):
+**Verify** (with a local Redis, e.g. `examples/basic/docker-compose.yml`):
 
 ```bash
 go run .                                   # boots and runs the self-asserting flow
-redis-cli keys 'starter-lock-redis:examples/basic/wiring_test.go:*'   # lock key visible while held
-redis-cli ttl 'starter-lock-redis:examples/basic/wiring_test.go:demo' # ~TTL, refreshed by the renew loop
+redis-cli keys 'starter-lock-redis:examples/basic/:*'   # lock key visible while held
+redis-cli ttl 'starter-lock-redis:examples/basic/:demo' # ~TTL, refreshed by the renew loop
 ```
 
-The runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go) is self-asserting: it exercises TryAcquire/contention/
+The runnable [examples/basic/](examples/basic/) is self-asserting: it exercises TryAcquire/contention/
 idempotent-Unlock/re-acquire/blocking Acquire, key-prefix separation, token fencing after a
 takeover, auto-renew past the TTL, `Lost()` on key loss, and the concurrent single-winner race,
-then exits 0. `examples/basic/wiring_test.go/check.sh` wraps it in docker compose. Unit tests (`go test ./...`) cover
+then exits 0. `examples/basic/check.sh` wraps it in docker compose. Unit tests (`go test ./...`) cover
 only the observe-wrapping contract and need no Redis.
 
 ---
@@ -229,10 +229,10 @@ Redis has no server-side session management, so renew/retry live client-side her
 ### 4.1 Contended lock
 
 Two terminals against the same Redis; terminal 1's app holds
-`starter-lock-redis:examples/basic/wiring_test.go:demo`:
+`starter-lock-redis:examples/basic/:demo`:
 
 ```bash
-redis-cli get 'starter-lock-redis:examples/basic/wiring_test.go:demo'   # the fencing token (random hex)
+redis-cli get 'starter-lock-redis:examples/basic/:demo'   # the fencing token (random hex)
 ```
 
 Terminal 2's `TryAcquire` returns `ok=false, err=nil`; its `Acquire` returns ~at terminal 1's
@@ -244,7 +244,7 @@ Unlock (poll every `retry-interval`).
 2. Acquire and hold; watch the key expire without any client action:
 
 ```bash
-watch -n1 redis-cli ttl 'starter-lock-redis:examples/basic/wiring_test.go:demo'   # 3..2..1 → key gone
+watch -n1 redis-cli ttl 'starter-lock-redis:examples/basic/:demo'   # 3..2..1 → key gone
 ```
 
 3. Another replica's `Acquire` wins immediately after expiry. In the original holder a
@@ -257,7 +257,7 @@ With defaults (`renew-interval=0` → ttl/3), hold a lock with `ttl=10s` and wat
 refreshed every ~3.3s:
 
 ```bash
-watch -n1 redis-cli ttl 'starter-lock-redis:examples/basic/wiring_test.go:demo'   # oscillates ~10 → ~7 → 10 ...
+watch -n1 redis-cli ttl 'starter-lock-redis:examples/basic/:demo'   # oscillates ~10 → ~7 → 10 ...
 ```
 
 Kill the renew path by re-owning the key out of band (`redis-cli set <key> oops PX 99999`): the
@@ -280,10 +280,10 @@ Without starter-otel the wrapper is a silent near-no-op.
 
 ```bash
 go test ./...               # unit tests: observe-wrapping contract, no Redis needed
-cd examples/basic/wiring_test.go && ./check.sh    # docker-gated: compose up redis, run self-asserting examples/basic/wiring_test.go
+cd examples/basic/ && ./check.sh    # docker-gated: compose up redis, run self-asserting examples/basic/
 ```
 
-`go test ./...` has no `-tags integration` variant. The examples/basic/wiring_test.go is the real-backend proof:
+`go test ./...` has no `-tags integration` variant. The examples/basic/ is the real-backend proof:
 contention, key-prefix separation, idempotent Unlock, token fencing after takeover, renew,
 lost-signal, blocking Acquire, and the concurrent single-winner race.
 

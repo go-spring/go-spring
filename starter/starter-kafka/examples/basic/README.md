@@ -11,17 +11,6 @@ Run this example to test Kafka message production and consumption with `starter-
 
 ## Manual Testing
 
-```bash
-cd starter-kafka/examples/basic/governance.go
-go run . -manual
-```
-
-Expected output:
-```
-published: value
-consumed: value
-```
-
 Start Kafka first:
 ```bash
 # Start Kafka
@@ -31,8 +20,11 @@ docker compose up -d
 sleep 10
 
 # Run the example (manual mode, keeps running)
+cd starter/starter-kafka/examples/basic
 go run . -manual
 ```
+
+When it starts, the example prints the manual-mode banner and keeps running. While it runs, `curl http://127.0.0.1:9370/readyz` checks readiness. Without `-manual`, the self-test runs automatically, prints `SMOKE OK` when it passes, and exits.
 
 Press `Ctrl+C` to stop.
 

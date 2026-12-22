@@ -1,7 +1,7 @@
 # starter-milvus Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified against the starter source
-(`starter.go`, `config.go`, `client.go`, `guard.go`, `health.go`) and the runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)
+(`starter.go`, `config.go`, `client.go`, `guard.go`, `health.go`) and the runnable [examples/basic/](examples/basic/)
 — file:line spot-checks in brackets below. **Milvus semantics and the milvus-sdk-go v2 API are
 [Milvus's own documentation](https://milvus.io/docs/install-go.md)
 ([SDK](https://github.com/milvus-io/milvus-sdk-go))** — everything below is go-spring's increment.
@@ -68,7 +68,7 @@ func main() { gs.Run() }
 ```
 
 **service.go** — inject the wrapper, run a real vector round trip (same shape as the
-smoke-tested [examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go)):
+smoke-tested [examples/basic/main.go](examples/basic/main.go)):
 
 ```go
 package service
@@ -109,7 +109,7 @@ func init() {
             if err != nil {
                 return err
             }
-            _ = res // results[0].IDs carries the top-1 hit (examples/basic/wiring_test.go asserts id=1)
+            _ = res // results[0].IDs carries the top-1 hit (examples/basic/ asserts id=1)
             return nil
         }
     })
@@ -117,7 +117,7 @@ func init() {
 ```
 
 **conf/app.properties** — the complete surface (copy of
-[examples/basic/wiring_test.go/conf/app.properties](examples/basic/wiring_test.go/conf/app.properties), plus actuator):
+[examples/basic/conf/app.properties](examples/basic/conf/app.properties), plus actuator):
 
 ```properties
 # --- milvus instance "a" ----------------------------------------------------
@@ -131,7 +131,7 @@ spring.milvus.a.database=default
 spring.actuator.addr=:9370
 ```
 
-**Verify** (start Milvus first — [examples/basic/wiring_test.go's docker-compose.yml](examples/basic/wiring_test.go/docker-compose.yml)
+**Verify** (start Milvus first — [examples/basic/'s docker-compose.yml](examples/basic/docker-compose.yml)
 brings up etcd + minio + milvus standalone):
 
 ```bash
@@ -269,9 +269,9 @@ both: the guard executor is a no-op and the only signal this starter emits is th
 component. Turn governance on and the declared-identity signals appear — the `db.client.operation.duration`
 and `db.client.attempt.duration` histograms plus the `_app_milvus_access` access log — alongside
 the `resilience.*` outcome metrics. Milvus's own server metrics live on the server's `:9091`
-(exposed by the examples/basic/wiring_test.go compose), not through this client.
+(exposed by the examples/basic/ compose), not through this client.
 
-### 4.4 Round-trip smoke (same shape as examples/basic/wiring_test.go/check.sh)
+### 4.4 Round-trip smoke (same shape as examples/basic/check.sh)
 
 ```bash
 grep "round trip" app.log    # the marker check.sh greps ("Milvus round trip OK: hit id= [1]")
@@ -286,8 +286,8 @@ grep "round trip" app.log    # the marker check.sh greps ("Milvus round trip OK:
 | Boot fails in ctor, gRPC `Unavailable`/timeout | Milvus not up yet (boot is slow) or wrong `addr` | Wait for port 19530 (`(exec 3<>/dev/tcp/127.0.0.1/19530)`), fix `addr`. |
 | Boot fails with `Unauthenticated` | Auth on but `username`/`password` missing or wrong | Set both halves; ⚠ half a pair is silently ignored. |
 | Boot fails listing collections, server reachable | `database` does not exist | Point `database` at an existing DB (Milvus ≥2.3). |
-| `NewCollection` fails on restart | Collection already exists from a previous run | Drop it first or tolerate the error (examples/basic/wiring_test.go's check.sh uses a fixed name). |
-| Search returns empty / no results | Forgot `Flush` + `LoadCollection` before searching (SDK semantics) | Flush then load, as in examples/basic/wiring_test.go/main.go:80-85. |
+| `NewCollection` fails on restart | Collection already exists from a previous run | Drop it first or tolerate the error (examples/basic/'s check.sh uses a fixed name). |
+| Search returns empty / no results | Forgot `Flush` + `LoadCollection` before searching (SDK semantics) | Flush then load, as in examples/basic/main.go:80-85. |
 | Health DOWN though queries work | Indicator's `ListCollections` needs the same DB/auth as the client | Inspect the component error body in /readiness. |
 | No traces/metrics/access log for Milvus ops | Governance is off (the executor is a no-op) | Turn governance on (a configured rules source + `spring.governance.*` rules); then `db.client.*` metrics + `_app_milvus_access` appear. Server-side :9091 metrics never go through this client. |
 
@@ -302,7 +302,7 @@ grep "round trip" app.log    # the marker check.sh greps ("Milvus round trip OK:
 
 Design suspects (audit ledger — kept and extended):
 
-- `schema.json` lives under examples/basic/wiring_test.go/ rather than the module root
+- `schema.json` lives under examples/basic/ rather than the module root
   (family asymmetry: other starters keep it at the root).
 - Health indicator is per instance (`health=false` opts out); the startup probe is opt-in
   (`ping=true`) — the `health`/`ping` pair replaces redigo's `health.enabled`/`startup-ping`.

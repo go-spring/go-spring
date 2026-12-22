@@ -17,6 +17,7 @@
 package gs_cond
 
 import (
+	"fmt"
 	"maps"
 
 	"github.com/expr-lang/expr"
@@ -37,11 +38,21 @@ func RegisterExpressFunc(name string, fn any) {
 // - `input` is a boolean expression string to evaluate, it must return a boolean result.
 // - `val` is a string value accessible as "$" within the expression context.
 func EvalExpr(input string, val string) (bool, error) {
-	env := map[string]any{"$": val}
-	maps.Copy(env, funcMap)
+	return evalExpression(input, map[string]any{"$": val}, fmt.Sprintf("$=%q", val))
+}
+
+// evalExpression evaluates input with the registered expression functions and
+// the supplied variables. detail, when non-empty, is included in evaluation
+// errors to identify the bound inputs.
+func evalExpression(input string, values map[string]any, detail string) (bool, error) {
+	env := maps.Clone(funcMap)
+	maps.Copy(env, values)
 	r, err := expr.Eval(input, env)
 	if err != nil {
-		return false, errutil.Explain(err, "expression %q evaluation failed, $=%q", input, val)
+		if detail == "" {
+			return false, errutil.Explain(err, "expression %q evaluation failed", input)
+		}
+		return false, errutil.Explain(err, "expression %q evaluation failed, %s", input, detail)
 	}
 	ret, ok := r.(bool)
 	if !ok {

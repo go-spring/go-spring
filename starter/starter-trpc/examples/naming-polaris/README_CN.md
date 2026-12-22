@@ -60,5 +60,6 @@ service 条目写 `registry: polarismesh`；调用方配 `plugins.selector.polar
 ./check.sh
 ```
 
-脚本交叉编译出 Linux 二进制，依次跑上面三个场景。它启动的是最新发布的 `polarismesh/polaris-server:v1.18.1`，
-数据存在内置数据库里，不需要 MySQL 和 Redis。需要 docker；没有 docker 时自动跳过。
+脚本交叉编译出 Linux 二进制，依次跑上面三个场景。它启动的是 Polaris 冒烟检查所用的
+`polarismesh/polaris-server:v1.19.0-alpha.0-main`，数据存在内置数据库里，不需要 MySQL 和 Redis。
+需要 docker；没有 docker 时自动跳过。

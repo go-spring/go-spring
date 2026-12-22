@@ -21,7 +21,6 @@ CA。不提交私钥，也不会过期。
 ## 配置
 
 ```properties
-spring.http.server.enabled=false
 spring.goframe-http.api.addr=127.0.0.1:18443
 spring.goframe-http.api.name=goframe-http-tls
 ```

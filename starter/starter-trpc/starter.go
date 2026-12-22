@@ -17,6 +17,8 @@
 package StarterTRPC
 
 import (
+	"context"
+
 	"go-spring.org/cloud/governance/dataplane/inbound"
 	"go-spring.org/log"
 	"go-spring.org/spring/conf"
@@ -33,31 +35,34 @@ func init() {
 		starter.Config[Config](),
 	)
 
-	// One gs.Server bean under "${spring.trpc}", exported so the application
-	// never wires the server lifecycle itself, and only when the application
-	// provides a [Server] bean: providing one is what makes this process a
-	// server. There is no instance level: tRPC-Go holds one framework Config
-	// per process, and the several services of a process are entries in that
-	// one trpc_go.yaml. A gs.Module binds the flat Config.
+	// The framework file is loaded here, once, for every process that
+	// configures "${spring.trpc}": the global Config published, the plugins
+	// set up, the client backends registered. A process that serves builds
+	// its server on that; one that only calls needs nothing more.
+	//
+	// One gs.Server bean follows, exported so the application never wires the
+	// server lifecycle itself, and only when the application provides a
+	// [Server] bean: providing one is what makes this process a server. There
+	// is no instance level: tRPC-Go holds one framework Config per process,
+	// and the several services of a process are entries in that one
+	// trpc_go.yaml.
 	gs.Module(gs.OnProperty("spring.trpc"), func(r gs.BeanProvider, p flatten.Storage) error {
 		var c Config
 		if err := conf.Bind(p, &c, "${spring.trpc}"); err != nil {
 			return err
 		}
-		r.Provide(newServer, gs.IndexArg(1, gs.ValueArg(c)), gs.IndexArg(2, gs.TagArg("trpc"))).
-			Condition(gs.OnBean[Server]()).
-			Name("trpc")
+		closePlugins, err := loadFramework(c)
+		if err != nil {
+			return err
+		}
+		gs.RegisterStopper("trpc-plugins", func(context.Context) error { return closePlugins() })
+
+		r.Provide(newServer,
+			gs.IndexArg(1, gs.ValueArg(c)),
+			gs.IndexArg(2, gs.TagArg("trpc")),
+		).Condition(gs.OnBean[Server]()).Name("trpc")
 		return nil
 	})
-
-	// A process that serves nothing still gets its framework file loaded —
-	// plugins, client backends — when it contributes a [SetupFunc]. The two
-	// never both apply: a process that provides a Server bean serves, and its
-	// server loads the file already.
-	gs.Provide(NewFramework, gs.TagArg("${spring.trpc}")).
-		Condition(gs.OnBean[SetupFunc](), gs.Not(gs.OnBean[Server]())).
-		Name("trpcFramework").
-		As[gs.Rooter]()
 }
 
 // newServer builds the gs.Server through the [Server] bean named "trpc".

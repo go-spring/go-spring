@@ -55,7 +55,7 @@ contrib/discovery/<backend>/
 ├── idl/                    # IDL + generated code + codegen script
 │   ├── <name>.thrift       # the IDL source
 │   ├── <name>/...          # generated stubs (DO NOT EDIT)
-│   └── gen-code.sh         # regenerates idl/<name>/ from the IDL
+│   └── gen.sh              # regenerates idl/<name>/ from the IDL
 ├── provider/               # the long-lived server
 │   ├── server.go           # hand-wired native server + registration
 │   ├── main.go             # gs.Run()
@@ -76,7 +76,7 @@ contrib/discovery/<backend>/
 - `provider/conf/app.properties` & `consumer/conf/app.properties` — config lives
   in properties, not hard-coded in `main()`. Server vs client role is set here.
 - `scripts/smoke-test.sh` — the standard smoke test name across all projects.
-- `idl/gen-code.sh` — regenerates code from the IDL. Generated files are checked
+- `idl/gen.sh` — regenerates code from the IDL. Generated files are checked
   in and marked **DO NOT EDIT**.
 
 ## 3. Naming conventions
@@ -84,7 +84,7 @@ contrib/discovery/<backend>/
 - **Module path**: `go-spring.org/<theme>/<variant>` (e.g.
   `go-spring.org/discovery/consul`, `go-spring.org/observability`).
 - **Smoke test**: always `scripts/smoke-test.sh`.
-- **Codegen script**: `gen-code.sh`, normally under `idl/`.
+- **Codegen script**: `gen.sh`, normally under `idl/`.
 
 ## 4. Deviations by design
 
@@ -95,4 +95,4 @@ contrib/discovery/<backend>/
 
 contrib projects exist only for **smoke testing + integration demonstration**.
 Do not add deployment scaffolding (`build.sh`, `bootstrap.sh`, extra `script/`
-dirs). Keep it to `smoke-test.sh` / `gen-code.sh` and source.
+dirs). Keep it to `smoke-test.sh` / `gen.sh` and source.

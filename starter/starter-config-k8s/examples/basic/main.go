@@ -35,13 +35,14 @@ import (
 	"os"
 	"time"
 
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
-	_ "go-spring.org/starter-config-k8s"
-	"go-spring.org/stdlib/errutil"
+
 	// Blank-import registers the "k8s" config provider, consumable via
 	// spring.config.import with live hot-reload.
+	_ "go-spring.org/starter-config-k8s"
+	"go-spring.org/stdlib/errutil"
 )
 
 // Pool is the bean under test. It is registered as a root object so the

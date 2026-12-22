@@ -12,26 +12,17 @@ Run this example to test etcd distributed lock with `starter-lock-etcd`.
 
 ## Manual Testing
 
-```bash
-cd starter-lock-etcd/examples/basic/observability.go
-go run . -manual
-```
-
-Expected output:
-```
-lock acquired
-task completed
-lock released
-```
-
 Start etcd first:
 ```bash
 # Start etcd
 docker compose up -d
 
 # Run the example (manual mode, keeps running)
+cd starter/starter-lock-etcd/examples/basic
 go run . -manual
 ```
+
+When it starts, the example prints the manual-mode banner and keeps running. Without `-manual`, the self-test runs automatically, prints `SMOKE OK` when it passes, and exits.
 
 Press `Ctrl+C` to stop.
 

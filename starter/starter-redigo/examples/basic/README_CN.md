@@ -28,7 +28,7 @@ check.sh                   先跑默认，再跑 "otel"
 需要 Redis（`docker compose up -d`）：
 
 ```bash
-cd starter-redigo/examples/basic/README_CN.md
+cd starter/starter-redigo/examples/basic
 docker compose up -d
 go run . -manual
 ```

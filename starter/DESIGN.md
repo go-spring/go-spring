@@ -123,13 +123,13 @@ below is the only thing that differs per family:
 
 | Family | Keys | Instances | gs.Server bean | Standard assembly (ADD) | REPLACE |
 | --- | --- | --- | --- | --- | --- |
-| `echo` | `spring.echo.<name>` | per entry | `<name>` | `NewInstance(c)` → `Instance.Echo` | your own `&Instance{Echo, HTTPServer, TLSConfig}` |
-| `gin` | `spring.gin.<name>` | per entry | `<name>` | `NewInstance(c)` → `Instance.Engine` | your own `&Instance{Engine, HTTPServer, TLSConfig}` |
-| `hertz` | `spring.hertz.<name>` | per entry | `<name>` | `NewInstance(c)` → `Instance.Hertz` | your own `&Instance{Hertz, Addr}` |
-| `http-server` | `spring.http.<name>` | per entry | `<name>` | `NewInstance(c)` → `Instance.ServeMux`; middleware via `Instance.HTTPServer.Handler` | your own `&Instance{ServeMux, HTTPServer, TLSConfig}` |
+| `echo` | `spring.echo.<name>` | per entry | `echo.<name>` | `NewInstance(c)` → `Instance.Echo` | your own `&Instance{Echo, HTTPServer, TLSConfig}` |
+| `gin` | `spring.gin.<name>` | per entry | `gin.<name>` | `NewInstance(c)` → `Instance.Engine` | your own `&Instance{Engine, HTTPServer, TLSConfig}` |
+| `hertz` | `spring.hertz.<name>` | per entry | `hertz.<name>` | `NewInstance(c)` → `Instance.Hertz` | your own `&Instance{Hertz, Addr}` |
+| `http-server` | `spring.http.<name>` | per entry | `http.<name>` | `NewInstance(c)` → `Instance.ServeMux`; middleware via `Instance.HTTPServer.Handler` | your own `&Instance{ServeMux, HTTPServer, TLSConfig}` |
 | `thrift` | `spring.thrift.<name>` | per entry | `thrift.<name>` | `NewInstance(c)` validates the wire settings → set `Instance.Processor` | none: the `TSimpleServer` is built in Run from `Instance.Config` |
 | `grpc-server` | `spring.grpc.<name>` | per entry | `grpc.<name>` | `NewInstance(c)` → `Instance.GRPC`; options from `Config.ServerOptions()` | your own `&Instance{Addr, GRPC}` with `grpc.NewServer(opts...)` |
-| `dubbo` | `spring.dubbo.server.<name>` (instance: `spring.dubbo.global`) | per entry, one process-level instance | `<name>` | inject the `*Assembly` bean → `Assembly.NewServer(name, c)` → `Instance.Native` | the same `Assembly.NewServer(name, c, opts...)` |
+| `dubbo` | `spring.dubbo.server.<name>` (instance: `spring.dubbo.global`) | per entry, one process-level instance | `dubbo.<name>` | inject the `*Assembly` bean → `Assembly.NewServer(name, c)` → `Instance.Native` | the same `Assembly.NewServer(name, c, opts...)` |
 | `goframe-{http,tcp,ws}` | `spring.goframe-<proto>.<name>` | per entry | `<family>.<name>` | `NewInstance(c)` → `Instance.HTTP` / `.TCP` / `.WS` | none: the native object is configured from `Config` alone |
 | `goframe-grpc` | `spring.goframe-grpc.<name>` | per entry | `goframe-grpc.<name>` | `NewInstance(c)` → `Instance.GRPC` | `NewInstance(c, grpc.ServerOption...)`; base options from `Config.GrpcServerConfig()` |
 | `kratos-{http,grpc,ws}` | `spring.kratos-<proto>.<name>` | per entry | `kratos-<proto>.<name>` | `NewInstance(c)` → `Instance.HTTP` / `.GRPC` / `.WS` | `NewInstance(c, kratos.Option...)` — registrar, metadata, start/stop hooks |
@@ -370,7 +370,8 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
     an "one constructor, one bean" implementation need not call `Name` at all:
     gs derives the default bean name from the constructor function's name
     (`gs_bean/bean.go`), which is already a natural qualifier — which is how the
-    kratos / goframe / hertz server beans live.
+    default traffic propagator bean lives. A server bean is per entry and always
+    names itself `<family>.<name>`.
 
     The qualifier follows **what the implementation is**, not how many exist —
     gorm's bean was `mysql.default` back when mysql was its only dialect.
@@ -388,8 +389,8 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
     framework key.** The entry model satisfies it by construction — the family
     level holds nothing but instance entries. A family that needs framework-level
     settings beside its instances must not adopt this shape. A single-instance
-    family (`spring.http.server`) keeps its keys directly under the family prefix
-    because it has no instance names at all.
+    component (`spring.actuator`) keeps its keys directly under the property
+    prefix because it has no instance names at all.
 - **Address is required — fail fast.** A client must never silently fall back to
   `localhost`. Fields default to empty (`${addr:=}`). Single-field validation
   uses the `expr` tag (e.g. `expr:"$ != ''"` on a string, `expr:"len($) > 0"`
@@ -508,11 +509,12 @@ Database, cache, and message-queue clients (`redigo`, `gorm-*`, `mongodb`,
   - `starter.go` — the `init()`-time `gs.Group` / `gs.Module` registration and
     the constructor (`newClient`) that assembles the bean.
   - `discovery.go` — the client-side service-discovery seam: the driver's entry
-    asks `Runtime.UsesDiscovery(serviceName)` once and, on yes, builds a
-    `discovery.NewResolver` over the backend it resolves from the center by the
-    config's `discovery` label (`rt.Discovery().Get(c.Discovery)`) with a fixed
-    scheme; a missing service-name or mesh mode takes the direct-addressing
-    branch instead. A `Resolver` is a pure snapshot function — no resources, no
+    asks `Runtime.UsesDiscovery(serviceName)` once and, on yes, calls
+    `Runtime.DiscoveryChain(ctx, system, c.Discovery, c.ServiceName, c.Scheme)`
+    — or `Runtime.DiscoveryResolver` for the first half when the client only
+    seeds addresses and routes by its own means — never resolving the label or
+    building the resolver by hand; a missing service-name or mesh mode takes
+    the direct-addressing branch instead. A `Resolver` is a pure snapshot function — no resources, no
     `Stop`, freshness lives inside the discovery backend bean — so nothing is
     cached per client and nothing is torn down on `Destroy`. The driver's
     per-backend dialer (which builds a
@@ -731,8 +733,8 @@ application can load configuration from it at startup and hot-reload at runtime.
   backends — they serve both configuration and service discovery. These two are
   different integration points in Go-Spring, so they live in different starters:
   the **config** role is a config-provider starter (this archetype); the
-  **discovery** role is client-side (`cloud/discovery`, §3) or framework-native
-  (`contrib/discovery/`, §3). A config-provider starter does the config role and
+  **discovery** role is client-side (`cloud/discovery`, §3) or framework-native.
+  A config-provider starter does the config role and
   nothing else. The naming mirrors Spring Cloud Alibaba
   (`nacos-config` vs `nacos-discovery`).
 - **It registers a provider, not a bean.** The seam is
@@ -923,8 +925,8 @@ baseline (its identity, wire vocabulary, error catalog, standard drivers).
   is generic across infrastructure clients. RPC *provider* registration stays
   framework-native per the principle above. When `ServiceName` is empty the
   client dials the address directly, unchanged. For examples of framework-native
-  provider registration into consul/etcd/nacos/zookeeper/polaris, see
-  `contrib/discovery/`.
+  provider registration into consul/etcd/nacos/zookeeper/polaris, see the
+  `naming-*` and `discovery-*` examples under `starter/*/examples/`.
 - **An entry carrying both a fixed address and a `service-name` routes by the
   service name — one rule for every client family.** `service-name` is an
   addressing choice, not a label: set (outside mesh mode) it routes the entry

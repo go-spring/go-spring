@@ -24,11 +24,11 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"syscall"
 	"time"
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
 	_ "go-spring.org/starter-discovery-nacos"
 )
 
@@ -41,27 +41,38 @@ type resolver struct {
 func newResolver() *resolver { return &resolver{} }
 
 func main() {
+	// The smoke scripts run this binary from a working directory holding the
+	// conf/app.properties they generated, so — unlike the examples — it keeps
+	// the working directory gs.Run() loads from.
 	r := gs.Provide(newResolver).As[gs.Rooter]()
-	smoke.Main(func() {
+	go func() {
 		time.Sleep(500 * time.Millisecond)
-		ctx := context.Background()
-		backend := r.Interface().(*resolver).Backend
-		if backend == nil {
-			fmt.Fprintln(os.Stderr, "MISSING_BACKEND")
-			os.Exit(1)
-		}
-		deadline := time.Now().Add(20 * time.Second)
-		for time.Now().Before(deadline) {
-			eps, err := backend.Resolve(ctx, serviceName)
-			if err == nil && len(eps) > 0 {
-				for _, e := range eps {
-					fmt.Printf("FOUND addr=%s weight=%d meta=%v\n", e.Addr, e.Weight, e.Metadata)
-				}
-				return
-			}
-			time.Sleep(300 * time.Millisecond)
-		}
-		fmt.Fprintln(os.Stderr, "NOT_FOUND")
+		runTest(r.Interface().(*resolver))
+	}()
+	gs.Run()
+}
+
+// runTest resolves serviceName until an endpoint shows up or the deadline
+// passes. It exits the process itself: 0 through gs.Run's signal handler on
+// success, 1 directly on failure, so the exit code is the probe's verdict.
+func runTest(res *resolver) {
+	ctx := context.Background()
+	if res.Backend == nil {
+		fmt.Fprintln(os.Stderr, "MISSING_BACKEND")
 		os.Exit(1)
-	}, "Keeps resolving until it finds an endpoint.")
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		eps, err := res.Backend.Resolve(ctx, serviceName)
+		if err == nil && len(eps) > 0 {
+			for _, e := range eps {
+				fmt.Printf("FOUND addr=%s weight=%d meta=%v\n", e.Addr, e.Weight, e.Metadata)
+			}
+			_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+			return
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	fmt.Fprintln(os.Stderr, "NOT_FOUND")
+	os.Exit(1)
 }

@@ -131,10 +131,8 @@ type Condition interface {
 
 /********************************* refresh ***********************************/
 
-// RefreshState represents the lifecycle state of a container refresh. It is
-// the single shared definition for the resolving and injecting phases (and
-// the container facade that joins them); each phase walks the relevant
-// subset of the same state machine.
+// RefreshState represents the lifecycle state of a container refresh. The
+// container owns the state; the resolving and injecting phases are stateless.
 type RefreshState int
 
 const (
@@ -198,13 +196,18 @@ type Arg interface {
 // It serves as a boundary marker: once an error is wrapped as InjectionError,
 // recursive modules (arg, cond, etc.) should not add further context layers.
 type InjectionError struct {
-	Bean string // Bean identifier, e.g. "myBean(/path/file.go:42)"
-	Err  error  // The underlying error
+	Bean string   // Bean identifier, e.g. "myBean(/path/file.go:42)"
+	Err  error    // The underlying error
+	Path []string // Wiring path from the root to the bean, empty when unknown
 }
 
 // Error returns the formatted error message.
 func (e *InjectionError) Error() string {
-	return fmt.Sprintf("wire bean %s, err %v", e.Bean, e.Err)
+	s := fmt.Sprintf("cannot wire bean %s: %v", e.Bean, e.Err)
+	if len(e.Path) > 0 {
+		s += " (wiring path: " + strings.Join(e.Path, " -> ") + ")"
+	}
+	return s
 }
 
 // Unwrap returns the underlying error.

@@ -26,7 +26,7 @@ services:
       - "127.0.0.1:10909:10909"
 
   jaeger:
-    image: jaegertracing/all-in-one:1.60
+    image: jaegertracing/all-in-one:1.76.0
     container_name: rocketmq-jaeger
     profiles: ["otel"]
     environment:

@@ -72,7 +72,10 @@ family-wide default bucket and no per-key fallback.
   GLUE (shell / python) execution is out of scope — those jobs need an external
   handler.
 * **Registration lives with the server.** The registry / heartbeat / remove loop
-  runs inside the executor's `Run` lifecycle and de-registers on shutdown.
+  runs inside the executor's `Run` lifecycle and de-registers on shutdown. Admin POST failures
+  (transport errors or non-2xx) are logged.
+* **Health probes the callback listener.** The indicator GETs the executor's own `/beat` endpoint
+  and is DOWN before `Run` binds the listener or after it stops.
 * **A task is a goroutine with a cancellable context.** `/kill` cancels the
   running handler, and a handler panic is converted to a `500` callback rather
   than crashing the executor.

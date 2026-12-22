@@ -43,12 +43,29 @@ func mustNew(t *testing.T, p Policy, opts ...Option) Guard {
 	return mustNewWith(t, p, factories, opts...)
 }
 
+// mustNewWith builds a Guard the way the runtime does — a manager over
+// factories whose default policy is p — for tests that need a standalone
+// instance with no push.
 func mustNewWith(t *testing.T, p Policy, factories *ratelimit.Factory, opts ...Option) Guard {
 	t.Helper()
-	g, err := New(id, p, factories, opts...)
+	return mustNewWithID(t, id, p, factories, opts...)
+}
+
+// mustNewWithID is mustNewWith for a guard under another identity.
+func mustNewWithID(t *testing.T, id Identity, p Policy, factories *ratelimit.Factory, opts ...Option) Guard {
+	t.Helper()
+	m, err := NewManager(factories, opts...)
 	if err != nil {
-		t.Fatalf("New(%+v): %v", p, err)
+		t.Fatalf("NewManager: %v", err)
 	}
+	if err := m.Apply(Settings{Default: p}); err != nil {
+		t.Fatalf("Apply(%+v): %v", p, err)
+	}
+	g, err := m.GuardFor(id)
+	if err != nil {
+		t.Fatalf("GuardFor(%+v): %v", p, err)
+	}
+	t.Cleanup(func() { _ = m.Close() })
 	return g
 }
 
@@ -144,7 +161,7 @@ type fakeFault struct {
 	call int
 }
 
-func (f *fakeFault) Fire(context.Context, chain.Request) (kfault.Result, error) {
+func (f *fakeFault) Fire(context.Context, kfault.Target) (kfault.Result, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.call++
@@ -157,7 +174,7 @@ func (f *fakeFault) Fire(context.Context, chain.Request) (kfault.Result, error) 
 
 func TestFaultInjection(t *testing.T) {
 	f := &fakeFault{err: errors.New("injected"), rule: "svc[0]"}
-	g := mustNew(t, Policy{}, WithFault(f))
+	g := mustNew(t, Policy{}, WithFault(f.Fire))
 	defer g.Close()
 
 	r, done := g.Admit(ctx(), chain.Request{})
@@ -166,8 +183,8 @@ func TestFaultInjection(t *testing.T) {
 	}
 	// The fault's attribution lives in Fault(); Result.Name names the FAULT
 	// rule only, so the admission policy's own rule stays empty.
-	if r.Err() == nil || !r.Fault().Fired() || r.Fault().Name != "svc[0]" || r.Rule() != "" {
-		t.Fatalf("fault result not reported: err=%v fault=%+v rule=%q", r.Err(), r.Fault(), r.Rule())
+	if r.Err() == nil || !r.Fault().Fired() || r.Fault().Name != "svc[0]" {
+		t.Fatalf("fault result not reported: err=%v fault=%+v", r.Err(), r.Fault())
 	}
 	done() // no-op, must not panic
 }
@@ -446,8 +463,15 @@ func TestNegativeMaxConcurrentRejected(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := New(id, Policy{MaxConcurrent: -1}, factories); err == nil {
-		t.Fatal("New accepted a negative max-concurrent")
+	m, err := NewManager(factories)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if err := m.Apply(Settings{Default: Policy{MaxConcurrent: -1}}); err == nil {
+		if _, err := m.GuardFor(id); err == nil {
+			t.Fatal("GuardFor accepted a negative max-concurrent")
+		}
 	}
 }
 

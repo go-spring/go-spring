@@ -25,33 +25,20 @@ package StarterMongoDB
 import (
 	"context"
 
-	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
-	"go-spring.org/stdlib/errutil"
 )
 
-// newPickChain resolves the discovery backend the starter wiring resolved from
-// c.Discovery into a by-name Resolver and wraps it in a load-balancing chain, so
-// each new connection can pick a live instance from the service's current
-// endpoint snapshot. The caller constructs it only when in-process discovery
-// applies ([go-spring.org/cloud/governance/dataplane/outbound.Runtime.UsesDiscovery]); it fails loudly when the entry
-// routes by service-name but cites no backend bean. Resolver freshness lives
-// inside the backend, so the chain has no resources to release.
-//
-// The chain is registered with lbMgr under the service's governance label as it
-// is built (see [loadbalance.Manager.Chain]), so the endpoint selection in force
-// applies from the first dial, and a rule that moves that selection REBUILDS the
-// chain from scratch rather than retuning it. lbMgr must be non-nil.
-func newPickChain(ctx context.Context, c Config, backend discovery.Discovery, lbMgr *loadbalance.Manager) (*loadbalance.Chain, error) {
-	if backend == nil {
-		if c.Discovery == "" {
-			return nil, errutil.Explain(nil, "mongodb: instance routes by service-name but sets no discovery backend (set spring.mongodb.<name>.discovery to the name of a discovery backend bean)")
-		}
-		return nil, errutil.Explain(nil, "mongodb: discovery backend %q not found (no discovery.Discovery bean with this name; cited by the entry's ${discovery} label)", c.Discovery)
-	}
-	resolver, err := discovery.NewResolver(ctx, backend, c.ServiceName, c.Scheme)
+// newPickChain is the entry's discovery arm: the by-name resolver over the
+// backend its ${discovery} label cites, wrapped in the governed load-balancing
+// chain the dial reads on every new connection. The caller constructs it only
+// when in-process discovery applies ([go-spring.org/cloud/governance/dataplane/outbound.Runtime.UsesDiscovery]); it
+// fails loudly when the entry routes by service-name but cites no backend bean.
+// See [outbound.Runtime.DiscoveryChain] for the registration it performs.
+func newPickChain(ctx context.Context, c Config, runtime *outbound.Runtime) (*loadbalance.Chain, error) {
+	resolver, err := runtime.DiscoveryResolver(ctx, "mongodb", c.Discovery, c.ServiceName, c.Scheme)
 	if err != nil {
 		return nil, err
 	}
-	return lbMgr.Chain(ctx, resolver, serviceLabel(c))
+	return runtime.LoadBalance.Chain(ctx, resolver, serviceLabel(c))
 }

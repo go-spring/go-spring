@@ -21,7 +21,6 @@ not see the panic, so the example deliberately does not add one.
 ## Configuration
 
 ```properties
-spring.http.server.enabled=false
 spring.goframe-http.api.addr=127.0.0.1:18082
 spring.goframe-http.api.name=goframe-http-middleware
 ```

@@ -4,8 +4,8 @@
 
 详尽使用参考。概览见 [README_CN.md](README_CN.md)。下文所有行为声明均对照 starter 源码
 （`starter.go`、`config.go`、`lock.go`）、共享抽象
-[cloud/lock](../../cloud/lock) 与自校验的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go)
-（`examples/basic/wiring_test.go/check.sh`）核实。etcd 自身语义（lease、concurrency 包）见
+[cloud/lock](../../cloud/lock) 与自校验的 [examples/basic/](examples/basic/)
+（`examples/basic/check.sh`）核实。etcd 自身语义（lease、concurrency 包）见
 [etcd 官方文档](https://etcd.io/docs/latest/dev-guide/api_concurrency_reference/)——本文只写
 go-spring 的增量。
 
@@ -114,15 +114,15 @@ spring.observability.trace.endpoint=127.0.0.1:4317
 # observe-lock 适配器的访问日志粒度（以下为默认值）。
 ```
 
-**验证**（本地 etcd，可用 `examples/basic/wiring_test.go/docker-compose.yml`）：
+**验证**（本地 etcd，可用 `examples/basic/docker-compose.yml`）：
 
 ```bash
 go run .                                                  # etcd 不可达则启动失败（探针）
 ETCDCTL_API=3 etcdctl get --prefix /starter-lock-etcd/   # 持锁期间可见锁 key
 ```
 
-可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go) 覆盖 TryAcquire(+WithTTL)/竞争/idempotent-Unlock/重新获取并在
-成功时退出 0；`examples/basic/wiring_test.go/check.sh` 用 docker compose 包裹执行。
+可运行的 [examples/basic/](examples/basic/) 覆盖 TryAcquire(+WithTTL)/竞争/idempotent-Unlock/重新获取并在
+成功时退出 0；`examples/basic/check.sh` 用 docker compose 包裹执行。
 
 ---
 
@@ -170,7 +170,7 @@ TTL / renew / retry 经 `lock.Resolve`（cloud/lock/resolve.go）解析，高层
 
 `TryAcquire(ctx, "report")`：
 
-1. `lock.Resolve(defaults, opts...)` —— 无 `WithTTL` 时用配置 TTL（examples/basic/wiring_test.go 传了
+1. `lock.Resolve(defaults, opts...)` —— 无 `WithTTL` 时用配置 TTL（examples/basic/ 传了
    `WithTTL(10s)`）；无 `WithToken` 时生成 fencing token。
 2. `newMutex`：`concurrency.NewSession(client, WithTTL(ttlSeconds(o.TTL)))` —— session 的
    lease 自动 keepalive 由 client-go 内部执行；再 `concurrency.NewMutex(sess, keyPrefix+key)`。
@@ -250,7 +250,7 @@ client——配置错的应用到不了 `Acquire`。
 ### 4.5 冒烟测试
 
 ```bash
-cd examples/basic/wiring_test.go && ./check.sh    # docker 门控：compose 起 etcd，跑自校验 examples/basic/wiring_test.go
+cd examples/basic/ && ./check.sh    # docker 门控：compose 起 etcd，跑自校验 examples/basic/
 ```
 
 ---

@@ -25,17 +25,9 @@ for _ in $(seq 1 60); do
     sleep 2
 done
 
-echo "== example boot =="
-go run . &
-pid=$!
-( sleep 120; kill -9 "${pid}" 2>/dev/null ) &
-watchdog=$!
 rc=0
-wait "${pid}" 2>/dev/null || rc=$?
-kill "${watchdog}" 2>/dev/null || true
-wait "${watchdog}" 2>/dev/null || true
+smoke_run_go_example 120 || rc=$?
 if [ "${rc}" -ne 0 ]; then
-    echo "== FAILED ==" >&2
     compose logs seata 2>/dev/null | tail -40 >&2 || true
     exit "${rc}"
 fi

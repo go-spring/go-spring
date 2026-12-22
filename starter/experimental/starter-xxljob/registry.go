@@ -22,17 +22,16 @@
 package StarterXXLJob
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"net"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
+
+	"go-spring.org/log"
 )
 
 // register starts the periodic registration/heartbeat loop and returns a stop
@@ -41,11 +40,15 @@ func (e *Executor) register(ctx context.Context) func() {
 	tick := time.NewTicker(e.cfg.RegistryInterval)
 	done := make(chan struct{})
 	go func() {
-		e.registryOnce(ctx)
+		if err := e.registryOnce(ctx); err != nil {
+			log.Warn(ctx, log.TagAppDef, "xxl-job registry failed", log.Err(err))
+		}
 		for {
 			select {
 			case <-tick.C:
-				e.registryOnce(ctx)
+				if err := e.registryOnce(ctx); err != nil {
+					log.Warn(ctx, log.TagAppDef, "xxl-job registry failed", log.Err(err))
+				}
 			case <-done:
 				tick.Stop()
 				return
@@ -54,46 +57,29 @@ func (e *Executor) register(ctx context.Context) func() {
 	}()
 	return func() {
 		close(done)
-		e.registryRemove(context.Background())
+		stopCtx := context.Background()
+		if err := e.registryRemove(stopCtx); err != nil {
+			log.Warn(stopCtx, log.TagAppDef, "xxl-job deregistration failed", log.Err(err))
+		}
 	}
 }
 
 // registryOnce POSTs one registration/heartbeat to every admin address.
-func (e *Executor) registryOnce(ctx context.Context) {
-	body, _ := json.Marshal(RegistryParam{
+func (e *Executor) registryOnce(ctx context.Context) error {
+	return e.postAdmin(ctx, "/api/registry", RegistryParam{
 		RegistryGroup: "EXECUTOR",
 		RegistryKey:   e.cfg.AppName,
 		RegistryValue: fmt.Sprintf("http://%s:%d/", e.ip, e.cfg.Port),
 	})
-	for _, base := range e.cfg.AdminAddresses {
-		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/registry", bytes.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		if e.cfg.AccessToken != "" {
-			req.Header.Set("XXL-JOB-ACCESS-TOKEN", e.cfg.AccessToken)
-		}
-		if resp, err := http.DefaultClient.Do(req); err == nil {
-			_ = resp.Body.Close()
-		}
-	}
 }
 
 // registryRemove de-registers the executor from every admin.
-func (e *Executor) registryRemove(ctx context.Context) {
-	body, _ := json.Marshal(RegistryParam{
+func (e *Executor) registryRemove(ctx context.Context) error {
+	return e.postAdmin(ctx, "/api/registry/remove", RegistryParam{
 		RegistryGroup: "EXECUTOR",
 		RegistryKey:   e.cfg.AppName,
 		RegistryValue: fmt.Sprintf("http://%s:%d/", e.ip, e.cfg.Port),
 	})
-	for _, base := range e.cfg.AdminAddresses {
-		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/registry/remove", bytes.NewReader(body))
-		req.Header.Set("Content-Type", "application/json")
-		if e.cfg.AccessToken != "" {
-			req.Header.Set("XXL-JOB-ACCESS-TOKEN", e.cfg.AccessToken)
-		}
-		if resp, err := http.DefaultClient.Do(req); err == nil {
-			_ = resp.Body.Close()
-		}
-	}
 }
 
 // outboundIP returns this host's preferred outbound address, for the
@@ -130,6 +116,6 @@ func readLog(dir, logID string, fromLine int) (content string, toLine int, end b
 	return strings.Join(lines[fromLine:], "\n"), toLine, true, nil
 }
 
-// unused: strconv/time kept for the doc examples/basic/wiring_test.go of the protocol timestamps.
+// unused: strconv/time kept for the doc example of the protocol timestamps.
 var _ = strconv.Itoa
 var _ = time.Now

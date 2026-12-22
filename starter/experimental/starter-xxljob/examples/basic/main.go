@@ -32,9 +32,9 @@ import (
 	"sync"
 	"time"
 
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
 	StarterXXLJob "go-spring.org/starter-xxljob"
 	"go-spring.org/stdlib/errutil"
 )
@@ -122,7 +122,7 @@ func mockAdmin() {
 			}
 		}
 		body, _ := json.Marshal(param)
-		resp, err := http.Post("http://127.0.0.1:9999/run", "application/json", bytes.NewReader(body))
+		resp, err := http.Post("http://127.0.0.1:19999/run", "application/json", bytes.NewReader(body))
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -176,7 +176,7 @@ func runTest(s *Service) {
 	}
 
 	// idleBeat by jobId=2 must report "job running" (code 500).
-	idleResp := postJSON("http://127.0.0.1:9999/idleBeat", StarterXXLJob.IdleBeatParam{JobID: 2})
+	idleResp := postJSON("http://127.0.0.1:19999/idleBeat", StarterXXLJob.IdleBeatParam{JobID: 2})
 	var idle StarterXXLJob.TriggerResponse
 	_ = json.NewDecoder(idleResp.Body).Decode(&idle)
 	_ = idleResp.Body.Close()
@@ -186,7 +186,7 @@ func runTest(s *Service) {
 	}
 
 	// kill by jobId=2 must cancel the running task.
-	killResp := postJSON("http://127.0.0.1:9999/kill", StarterXXLJob.KillParam{JobID: 2})
+	killResp := postJSON("http://127.0.0.1:19999/kill", StarterXXLJob.KillParam{JobID: 2})
 	var kill StarterXXLJob.TriggerResponse
 	_ = json.NewDecoder(killResp.Body).Decode(&kill)
 	_ = killResp.Body.Close()

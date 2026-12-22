@@ -17,9 +17,16 @@ Demonstrates Redis session management.
 
 ## Manual Testing
 
+Start Redis first:
 ```bash
-cd starter-session-redis/examples/basic/go.mod
-go run . -manual
+# Start Redis
+docker compose up -d
+```
+
+Run the self-test without `-manual`:
+```bash
+cd starter/experimental/starter-session-redis/examples/basic
+go run .
 ```
 
 Expected output (`go run .`, no `-manual`):
@@ -33,18 +40,10 @@ Store miss and idempotent delete: OK
 starter-session-redis smoke test passed
 ```
 
-Start Redis first:
-```bash
-# Start Redis
-docker compose up -d
-
-# Run the example
-go run . -manual
-```
-
 Manual curl verification:
 ```bash
 # Terminal 1: Start the service
+cd starter/experimental/starter-session-redis/examples/basic
 go run . -manual
 
 # Terminal 2: A writes session
@@ -55,6 +54,8 @@ curl -c /tmp/cookie http://127.0.0.1:9090/a/set?user=alice
 curl -b /tmp/cookie http://127.0.0.1:9090/b/get
 # -> alice
 ```
+
+With `-manual`, the self-test is skipped and the HTTP server keeps serving; press Ctrl+C to stop.
 
 ## Smoke Test
 

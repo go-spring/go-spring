@@ -18,7 +18,7 @@ go get go-spring.org/starter-lua-filter
 
 ### 1. 引入 `starter-lua-filter` 包
 
-参考 [main.go](examples/basic/wiring_test.go/main.go) 文件。
+参考 [main.go](examples/basic/main.go) 文件。
 
 ```go
 import _ "go-spring.org/starter-lua-filter"
@@ -26,17 +26,17 @@ import _ "go-spring.org/starter-lua-filter"
 
 ### 2. 配置 Lua 过滤器
 
-在项目的[配置文件](examples/basic/wiring_test.go/conf/app.properties)中添加过滤器配置。每一项指向一个
+在项目的[配置文件](examples/basic/conf/app.properties)中添加过滤器配置。每一项指向一个
 Lua 脚本文件（相对工作目录解析）：
 
 ```properties
-spring.lua.filter.instances.guard.script=./scripts/guard.lua
+spring.lua.filter.guard.script=./scripts/guard.lua
 ```
 
 ### 3. 将过滤器接入 HTTP 服务
 
 过滤器按配置子键（`guard`）注入，用来包裹你的业务处理器。把包好的处理器交给
-`*gs.HttpServeMux`，过滤器就位于服务最前端。参考 [main.go](examples/basic/wiring_test.go/main.go) 文件。
+`*gs.HttpServeMux`，过滤器就位于服务最前端。参考 [main.go](examples/basic/main.go) 文件。
 
 ```go
 gs.Provide(func(guard *StarterLuaFilter.Filter) *gs.HttpServeMux {
@@ -50,7 +50,7 @@ gs.Provide(func(guard *StarterLuaFilter.Filter) *gs.HttpServeMux {
 
 ### 4. 编写 Lua 脚本
 
-参考 [guard.lua](examples/basic/wiring_test.go/scripts/guard.lua) 文件。脚本每请求执行一次，可调用下方宿主 API：
+参考 [guard.lua](examples/basic/scripts/guard.lua) 文件。脚本每请求执行一次，可调用下方宿主 API：
 
 ```lua
 log("incoming " .. req.method .. " " .. req.path)
@@ -76,7 +76,7 @@ end
 
 ## 核心特性
 
-[main.go](examples/basic/wiring_test.go/main.go) 程序演示并断言了四个核心过滤器行为：
+[main.go](examples/basic/main.go) 程序演示并断言了四个核心过滤器行为：
 
 * **放行 + 改写** —— 正常的 `/hello` 请求到达业务处理器，并带上脚本注入的
   `X-Lua-Filter` 响应头。
@@ -86,7 +86,7 @@ end
 
 ## 高级特性
 
-* **多过滤器**：在 `spring.lua.filter.instances.*` 下定义多项，用 `gs.TagArg("...")` 按名选择。
+* **多过滤器**：在 `spring.lua.filter.*` 下定义多项，用 `gs.TagArg("...")` 按名选择。
 * **框架无关**：过滤器包裹的是普通 `http.Handler`，无论 gin/echo/hertz/net-http
   服务路由，同一份脚本都适用。
 * **沙箱 VM**：每请求从池中借用 `*lua.LState`，仅开启 `base`/`table`/`string`/`math`

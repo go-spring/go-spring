@@ -73,11 +73,11 @@ import (
 // Manager.Refresh 原地换配置，不换对象。
 exec := injClient.WrapClientExecutor(mgr.ExecutorFor("redis", service))
 
-// server 侧：壳在**构建中间件时创建一次**，之后只读推送进来的内核——
-// 每个请求都不再问 manager。Target 命名这次入站调用：入口 + 被调用的路由，
-// 所以规则可以只给单个 endpoint 放火。
-srv := injServer.NewServer()
-d, err := srv.Fire(ctx, fault.Target{
+// server 侧：manager 直接读推送进来的内核——每个请求都不问 manager。
+// Target 命名这次入站调用：协议族 + 被调用的路由，所以规则可以只给单个 endpoint 放火。
+// Go-Spring 的 server 里这一步由 admission 阶段代调（inbound.Over 接的线）；
+// 手写中间件自己调。
+d, err := injServer.Fire(ctx, fault.Target{
     Service: "gin",
     Action:  "GET /users/{id}",
 })

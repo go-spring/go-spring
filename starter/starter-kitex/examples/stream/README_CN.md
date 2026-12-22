@@ -44,11 +44,11 @@ Kitex 为 Thrift 支持的三种流式模式各一个方法：服务端流、客
 ## 代码结构
 
 - `idl/stream.thrift`：`Numbers` 服务，每种流式模式一个方法
-- `scripts/gen-code.sh`：用 `kitex -streamx` 重新生成 `kitex_gen/`
+- `idl/gen.sh`：用 `kitex -streamx` 重新生成 `kitex_gen/`
 - `kitex_gen/`：生成的桩代码（属于示例，不属于 starter）
 - `main.go`：三个 handler、流式中间件、`Server` bean 与自断言
 - `conf/app.properties`：`spring.kitex` 配置块
-- `wiring_test.go`、`check.sh`：bean 图校验与冒烟入口
+- ``、`check.sh`：bean 图校验与冒烟入口
 
 ## 手动验证
 
@@ -82,7 +82,7 @@ go run . -manual
 ```bash
 go install github.com/cloudwego/kitex/tool/cmd/kitex@latest
 go install github.com/cloudwego/thriftgo@latest
-./scripts/gen-code.sh
+./idl/gen.sh
 ```
 
 ## 值得知道的边界

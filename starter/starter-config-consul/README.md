@@ -62,7 +62,7 @@ type Demo struct {
 
 When the KV value changes, the provider's blocking-query watcher triggers an
 application property refresh, and all bound `gs.Dync` fields are updated
-atomically. See [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go) for the full
+atomically. See [examples/basic/](examples/basic/main.go) for the full
 publish to hot-reload flow.
 
 ## How It Works
@@ -74,14 +74,17 @@ publish to hot-reload flow.
   the framework's process-level `gs.RefreshProperties(ctx)` facade. That reloads all
   configuration sources (re-running this provider) and re-binds every `gs.Dync`
   field via a two-phase, atomic commit.
+- The provider's `Close` cancels the watch generation, waits for its watchers and
+  drops the cached clients; a later `Load` rebuilds them from scratch.
 
 ## Design Notes
 
-**The watcher is registered before the first read.** `registerWatch` runs before
-the initial `KV().Get`, so an `optional:` import whose key does not exist yet
-still hot-reloads — a later publish triggers a refresh that re-runs the provider.
-Reversing the order is a silent regression, so the sequencing is treated as a
-load-bearing constraint.
+**The watcher starts from the index the first read observed.** `Load` reads the
+KV path, then registers the watch seeded with that read's `LastIndex` (zero when
+absent or unknown). The watch resumes from there, so a change landing between
+the read and watch start is reported instead of folded into the baseline;
+registering regardless of the read outcome keeps a missing `optional:` key
+watched as well.
 
 **Config and discovery stay in separate starters.** `config` and `discovery`
 live at different layers (provider registration vs. bean wiring), so one

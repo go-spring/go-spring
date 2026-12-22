@@ -91,7 +91,7 @@ func TestDynamicTransportSwapDifferentTypes(t *testing.T) {
 	// Swap in a first distinct concrete type and exercise it.
 	rt1 := &mockRT{status: http.StatusCreated}
 	tr.Swap(rt1)
-	req, _ := http.NewRequest(http.MethodGet, "http://examples/basic/wiring_test.go.com/x", nil)
+	req, _ := http.NewRequest(http.MethodGet, "http://example.com/x", nil)
 	resp, err := tr.RoundTrip(req)
 	if err != nil {
 		t.Fatalf("round trip via swapped transport: %v", err)
@@ -121,7 +121,7 @@ func TestDynamicTransportSwapDifferentTypes(t *testing.T) {
 // in-flight requests read the active one.
 func TestDynamicTransportSwapConcurrent(t *testing.T) {
 	tr := newDynamicTransport()
-	req, _ := http.NewRequest(http.MethodGet, "http://examples/basic/wiring_test.go.com/x", nil)
+	req, _ := http.NewRequest(http.MethodGet, "http://example.com/x", nil)
 
 	const n = 64
 	var wg sync.WaitGroup

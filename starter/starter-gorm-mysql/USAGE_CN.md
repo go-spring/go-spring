@@ -1,6 +1,6 @@
 # starter-gorm-mysql 使用说明 — 参考手册
 
-深度使用参考。概览见 [README_CN.md](README_CN.md)。锚定 [examples/load/wiring_test.go/](examples/load/wiring_test.go/)、
+深度使用参考。概览见 [README_CN.md](README_CN.md)。锚定 [examples/load/](examples/load/)、
 [example-health/](example-health/)、[examples/load/source.go/](examples/load/source.go/)、[example-otel/](example-otel/) 与
 [example-cloudnative/](example-cloudnative/)。**GORM 语义属于 [gorm 官方文档](https://gorm.io/docs/)；
 MySQL DSN 参数语义属于 [go-sql-driver/mysql](https://github.com/go-sql-driver/mysql#dsn-data-source-name)**
@@ -136,10 +136,10 @@ spring.observability.metrics.port=9464
 docker run -d --name mysql -p 127.0.0.1:3306:3306 \
   -e MYSQL_ROOT_PASSWORD=123456 -e MYSQL_DATABASE=test mysql:8
 docker run -d --name etcd -p 127.0.0.1:2379:2379 \
-  quay.io/coreos/etcd:v3.5.16 etcd --listen-client-urls http://0.0.0.0:2379 \
+  quay.io/coreos/etcd:v3.5.17 etcd --listen-client-urls http://0.0.0.0:2379 \
   --advertise-client-urls http://127.0.0.1:2379
 # Jaeger all-in-one（可选）：
-docker run -d --name jaeger -p 127.0.0.1:16686:16686 -p 127.0.0.1:4317:4317 jaegertracing/all-in-one
+docker run -d --name jaeger -p 127.0.0.1:16686:16686 -p 127.0.0.1:4317:4317 jaegertracing/all-in-one:1.76.0
 # 向 etcd 注册两个 MySQL 实例（registrar 的 key/value 布局）：
 ETCDCTL_API=3 etcdctl put /services/mysql-cluster/a \
   '{"service_name":"mysql-cluster","addr":"127.0.0.1:3306"}'

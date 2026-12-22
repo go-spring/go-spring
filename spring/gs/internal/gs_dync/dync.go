@@ -103,7 +103,7 @@ func (r *Value[T]) OnChanged(l func(newVal, oldVal T)) {
 func (r *Value[T]) onValid(prop flatten.Storage, param conf.BindParam) (newVal any, err error) {
 	t := reflect.TypeFor[T]()
 	v := reflect.New(t).Elem()
-	if err := conf.BindValue(prop, v, t, param, nil); err != nil {
+	if err := conf.BindValue(prop, v, param, nil); err != nil {
 		return nil, errutil.Explain(err, "bind dynamic value failed")
 	}
 	return v.Interface(), nil
@@ -320,14 +320,14 @@ func (p *Properties) RefreshField(v reflect.Value, param conf.BindParam) error {
 	if v.Kind() == reflect.Pointer {
 		ok, err := f.Do(v.Interface(), param)
 		if err != nil {
-			return errutil.Explain(err, "refresh dynamic field %s (key=%s) failed", param.Path, param.Key)
+			return err
 		}
 		if ok {
 			return nil
 		}
 	}
-	if err := conf.BindValue(p.prop, v.Elem(), v.Elem().Type(), param, f); err != nil {
-		return errutil.Explain(err, "refresh dynamic field %s (key=%s) failed", param.Path, param.Key)
+	if err := conf.BindValue(p.prop, v.Elem(), param, f); err != nil {
+		return err
 	}
 	return nil
 }

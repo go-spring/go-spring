@@ -56,7 +56,7 @@ starter/starter-dubbo/examples/observability-stack/
 ├── idl/greet.proto          # Protobuf IDL
 ├── idl/greet.pb.go          # protoc-generated messages (DO NOT EDIT)
 ├── idl/greet.triple.go      # Triple-generated stubs (DO NOT EDIT)
-├── idl/gen-code.sh          # regenerates idl/*.go from the IDL
+├── idl/gen.sh               # regenerates idl/*.go from the IDL
 ├── provider/handler.go      # GreetProvider + Server bean (service registration; registry/metrics/tracing come from conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
 ├── provider/conf/app.properties  # provider config (listen address + log file; registry/metrics/tracing are code options)
@@ -76,7 +76,7 @@ starter/starter-dubbo/examples/observability-stack/
 go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
 go install github.com/dubbogo/protoc-gen-go-triple/v3@latest
 
-# generate messages + Triple stubs from the IDL (or just run ./idl/gen-code.sh)
+# generate messages + Triple stubs from the IDL (or just run ./idl/gen.sh)
 protoc --proto_path=idl \
   --go_out=paths=source_relative:./idl \
   --go-triple_out=paths=source_relative:./idl \
@@ -84,7 +84,7 @@ protoc --proto_path=idl \
 ```
 
 The generator produces `greet.pb.go` and `greet.triple.go` in `idl/`, which
-is shared by both the provider and the consumer. Re-running `./idl/gen-code.sh`
+is shared by both the provider and the consumer. Re-running `./idl/gen.sh`
 regenerates only those files without touching the refactored business code.
 
 > Note: on a go1.26 toolchain whose `runtime.Version()` carries an experiment
@@ -137,9 +137,6 @@ not collide — the metrics port and log file — so no runtime env-var override
 are needed. The snippet below is drawn from the provider's file.
 
 ```properties
-# Disable the built-in HTTP server; the provider exposes only Dubbo and the
-# consumer runs server-less.
-spring.http.server.enabled=false
 
 # The dubbo server only starts when its address is configured.
 spring.dubbo.server.api.addr=127.0.0.1:20000

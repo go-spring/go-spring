@@ -211,7 +211,7 @@ func TestLoginCallbackRejects(t *testing.T) {
 func TestLoginOpenRedirectClosed(t *testing.T) {
 	as := newFakeAS(t)
 	app := newLoginApp(t, as)
-	for _, rd := range []string{"https://evil.examples/basic/wiring_test.go.com/", "//evil.examples/basic/wiring_test.go.com/", "/\\evil", "private"} {
+	for _, rd := range []string{"https://evil.example.com/", "//evil.example.com/", "/\\evil", "private"} {
 		c := newBrowser(t)
 		resp := get(t, c, app.URL+"/login?rd="+url.QueryEscape(rd))
 		assert.That(t, resp.StatusCode).Equal(http.StatusFound)

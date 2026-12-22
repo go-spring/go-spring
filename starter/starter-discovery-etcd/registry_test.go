@@ -114,7 +114,7 @@ func TestUpdateWeightUnregistered(t *testing.T) {
 }
 
 // etcdTestAddr returns the etcd endpoint to run live tests against: the
-// ETCD_TEST_ENDPOINTS env var, or 127.0.0.1:2379 when the examples/basic/wiring_test.go compose stack
+// ETCD_TEST_ENDPOINTS env var, or 127.0.0.1:2379 when the examples/basic/ compose stack
 // (or any local etcd) is up. Empty means "no live etcd, skip".
 func etcdTestAddr() string {
 	if v := os.Getenv("ETCD_TEST_ENDPOINTS"); v != "" {
@@ -132,7 +132,7 @@ func etcdTestAddr() string {
 // a real etcd: register two instances with unequal weights, resolve the
 // service, and show a loadbalance weighted balancer routes by those weights;
 // then UpdateWeight (same lease, no re-register) and show the next refreshed
-// snapshot flips the distribution. Requires a live etcd (examples/basic/wiring_test.go
+// snapshot flips the distribution. Requires a live etcd (example
 // docker-compose); skips gracefully otherwise.
 func TestUpdateWeightHotReloadLive(t *testing.T) {
 	addr := etcdTestAddr()

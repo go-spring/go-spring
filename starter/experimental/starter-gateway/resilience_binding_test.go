@@ -29,14 +29,14 @@ import (
 // (kept only so old config files do not break) neither fail binding nor feed
 // any policy — policy values come from the runtime.
 func TestResilienceNameRegistry(t *testing.T) {
-	p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	p := flatten.MapProperties(map[string]any{
 		"server.addr":                  ":0",
 		"routes.api.predicates.path":   "/a/**",
 		"routes.api.upstream.target":   "http://127.0.0.1:1",
 		"routes.api.resilience.policy": "p1",
 		"resilience.p1.legacy-junk":    "ignored",
 		"resilience.p1.max-retries":    "3",
-	}))
+	})
 	var c gatewayConfig
 	if err := conf.Bind(p, &c); err != nil {
 		t.Fatalf("bind: %v", err)

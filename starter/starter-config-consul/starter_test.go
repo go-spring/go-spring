@@ -226,11 +226,19 @@ func TestCloseStopsWatchersAndRearms(t *testing.T) {
 	c.Close()
 	assert.That(t, ctx.Err()).NotNil() // generation canceled: loops see it and exit
 
+	c.clientMu.Lock()
+	assert.That(t, len(c.clients)).Equal(0) // Close drops the cached clients
+	c.clientMu.Unlock()
 	c.watch.mu.Lock()
 	assert.That(t, len(c.watch.listened)).Equal(0)
 	c.watch.mu.Unlock()
 
 	// A Load after Close re-arms and re-watches.
+	cs, err := parseSource("127.0.0.1:8500/app.properties")
+	assert.That(t, err).Nil()
+	c.clientMu.Lock()
+	c.clients[clientKey(cs)] = fake // the next generation's client
+	c.clientMu.Unlock()
 	_, err = c.Load(context.Background(), false, "127.0.0.1:8500/app.properties")
 	assert.That(t, err).Nil()
 	c.watch.mu.Lock()

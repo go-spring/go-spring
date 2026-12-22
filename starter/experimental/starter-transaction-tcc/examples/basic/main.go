@@ -24,9 +24,9 @@ import (
 	"time"
 
 	"go-spring.org/cloud/experimental/transaction/tcc"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
 	_ "go-spring.org/starter-transaction-tcc"
 	"go-spring.org/stdlib/errutil"
 )
@@ -187,7 +187,3 @@ func runTest(s *OrderService) {
 	verifyObservability()
 
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

@@ -26,14 +26,22 @@ import (
 
 	"go-spring.org/cloud/lock"
 	gredis "go-spring.org/cloud/redis"
+	"go-spring.org/cloud/smoke"
 	"go-spring.org/log"
 	"go-spring.org/spring/gs"
-	"go-spring.org/cloud/smoke"
-	_ "go-spring.org/starter-lock-redis"
-	_ "go-spring.org/starter-redigo"
+
 	// Blank-import both starters: starter-redigo publishes the *gredis.Client
 	// under spring.redis.<name>, and starter-lock-redis contributes a
 	// lock.Locker per spring.lock.<name> that reuses that client by name.
+	_ "go-spring.org/starter-lock-redis"
+	_ "go-spring.org/starter-redigo"
+)
+
+// jobsPrefix and altPrefix mirror spring.lock.jobs.key-prefix and
+// spring.lock.alt.key-prefix in app.properties.
+const (
+	jobsPrefix = "starter-lock-redis:example:"
+	altPrefix  = "starter-lock-redis:example-alt:"
 )
 
 // Service exercises the injected lockers. The `jobs` and `alt` tags match the
@@ -67,12 +75,15 @@ func runTest(s *Service) {
 		return key
 	}
 	keyName := func(tag string) string { return fmt.Sprintf("run-%d-%s", runID, tag) }
+	// Key() reports the key the caller passed, not the one stored, so every
+	// direct Redis command below adds the locker's key-prefix back itself.
+	stored := func(key string) string { return jobsPrefix + key }
 
 	// Feature 1: TryAcquire on a free key succeeds.
 	held, ok, err := s.Lock.TryAcquire(ctx, keyName("demo"))
 	requireNoErr(err, "Feature 1 (free acquire)")
 	require(ok && held != nil, "Feature 1: TryAcquire should have succeeded on a free key")
-	track(held.Key())
+	track(stored(held.Key()))
 	require(held.Token() != "", "Feature 1: acquired lock must carry a fencing token")
 	fmt.Println("Feature 1 OK: acquired", held.Key(), "token=", held.Token())
 
@@ -92,7 +103,7 @@ func runTest(s *Service) {
 	held2, ok3, err := s.Lock.TryAcquire(ctx, keyName("demo"))
 	requireNoErr(err, "Feature 3 (re-acquire)")
 	require(ok3 && held2 != nil, "Feature 3: TryAcquire after Unlock should succeed")
-	track(held2.Key())
+	track(stored(held2.Key()))
 	requireNoErr(held2.Unlock(ctx), "Feature 3 (release re-acquired lock)")
 	fmt.Println("Feature 3 OK: Unlock releases and re-acquire succeeds")
 
@@ -101,7 +112,7 @@ func runTest(s *Service) {
 	defer cancel()
 	held3, err := s.Lock.Acquire(acquireCtx, keyName("acq-demo"), lock.WithTTL(5*time.Second))
 	requireNoErr(err, "Feature 4 (blocking acquire on free key)")
-	track(held3.Key())
+	track(stored(held3.Key()))
 	requireNoErr(held3.Unlock(ctx), "Feature 4 (unlock)")
 	fmt.Println("Feature 4 OK: blocking Acquire on a free key returns immediately")
 
@@ -111,12 +122,16 @@ func runTest(s *Service) {
 	hJobs, ok, err := s.Lock.TryAcquire(ctx, prefixKey, lock.WithRenewInterval(-1))
 	requireNoErr(err, "Feature 5 (prefix: jobs acquire)")
 	require(ok, "Feature 5: jobs locker should acquire its prefixed key")
-	track(hJobs.Key())
+	track(stored(hJobs.Key()))
 	hAlt, ok, err := s.Alt.TryAcquire(ctx, prefixKey, lock.WithRenewInterval(-1))
 	requireNoErr(err, "Feature 5 (prefix: alt acquire)")
 	require(ok, "Feature 5: alt locker must not contend under a different prefix")
-	track(hAlt.Key())
-	require(hJobs.Key() != hAlt.Key(), "Feature 5: prefixes must produce distinct Redis keys")
+	track(altPrefix + hAlt.Key())
+	for _, k := range []string{stored(prefixKey), altPrefix + prefixKey} {
+		if n, err := s.Redis.Exists(ctx, k).Result(); err != nil || n != 1 {
+			failf("Feature 5: expected prefixed key %q in redis, exists=%d err=%v", k, n, err)
+		}
+	}
 	requireNoErr(hJobs.Unlock(ctx), "Feature 5 (jobs unlock)")
 	requireNoErr(hAlt.Unlock(ctx), "Feature 5 (alt unlock)")
 	fmt.Println("Feature 5 OK: key-prefix separation isolates lockers")
@@ -125,7 +140,7 @@ func runTest(s *Service) {
 	idem, ok, err := s.Lock.TryAcquire(ctx, keyName("idem"), lock.WithRenewInterval(-1))
 	requireNoErr(err, "Feature 6 (idempotent unlock: acquire)")
 	require(ok, "Feature 6: acquire should succeed")
-	track(idem.Key())
+	track(stored(idem.Key()))
 	requireNoErr(idem.Unlock(ctx), "Feature 6 (first unlock)")
 	requireNoErr(idem.Unlock(ctx), "Feature 6: second Unlock must be a no-op")
 	select {
@@ -143,13 +158,13 @@ func runTest(s *Service) {
 		lock.WithToken("stale"), lock.WithTTL(30*time.Millisecond), lock.WithRenewInterval(-1))
 	requireNoErr(err, "Feature 7 (fencing: stale acquire)")
 	require(ok, "Feature 7: stale holder should acquire")
-	track(stale.Key())
+	track(stored(stale.Key()))
 	time.Sleep(80 * time.Millisecond) // let the 30ms lease expire on the server
 	fresh, ok, err := s.Lock.TryAcquire(ctx, staleKey,
 		lock.WithToken("fresh"), lock.WithRenewInterval(-1))
 	requireNoErr(err, "Feature 7 (fencing: fresh acquire)")
 	require(ok, "Feature 7: fresh holder should acquire after expiry")
-	track(fresh.Key())
+	track(stored(fresh.Key()))
 	err = stale.Unlock(ctx)
 	require(errors.Is(err, lock.ErrNotHeld), "Feature 7: stale Unlock = %v, want ErrNotHeld", err)
 	_, ok, err = s.Lock.TryAcquire(ctx, staleKey, lock.WithRenewInterval(-1))
@@ -165,7 +180,7 @@ func runTest(s *Service) {
 		lock.WithTTL(200*time.Millisecond), lock.WithRenewInterval(50*time.Millisecond))
 	requireNoErr(err, "Feature 8 (renew: acquire)")
 	require(ok, "Feature 8: acquire should succeed")
-	track(renewed.Key())
+	track(stored(renewed.Key()))
 	time.Sleep(700 * time.Millisecond) // several TTLs elapse
 	_, ok, err = s.Lock.TryAcquire(ctx, renewKey, lock.WithRenewInterval(-1))
 	requireNoErr(err, "Feature 8 (renew: contention probe)")
@@ -180,8 +195,8 @@ func runTest(s *Service) {
 		lock.WithTTL(30*time.Second), lock.WithRenewInterval(20*time.Millisecond))
 	requireNoErr(err, "Feature 9 (lost: acquire)")
 	require(ok, "Feature 9: acquire should succeed")
-	track(lostHeld.Key())
-	_, err = s.Redis.NewCommand("DEL", lostHeld.Key()).Result(ctx)
+	track(stored(lostHeld.Key()))
+	_, err = s.Redis.NewCommand("DEL", stored(lostHeld.Key())).Result(ctx)
 	requireNoErr(err, "Feature 9 (lost: external DEL)")
 	select {
 	case <-lostHeld.Lost():
@@ -196,7 +211,7 @@ func runTest(s *Service) {
 	blockHeld, ok, err := s.Lock.TryAcquire(ctx, blockKey, lock.WithRenewInterval(-1))
 	requireNoErr(err, "Feature 10 (blocking: acquire)")
 	require(ok, "Feature 10: acquire should succeed")
-	track(blockHeld.Key())
+	track(stored(blockHeld.Key()))
 
 	acquired := make(chan lock.Lock, 1)
 	go func() {
@@ -218,7 +233,7 @@ func runTest(s *Service) {
 	select {
 	case lk := <-acquired:
 		require(lk != nil, "Feature 10: blocked Acquire returned an error")
-		track(lk.Key())
+		track(stored(lk.Key()))
 		requireNoErr(lk.Unlock(ctx), "Feature 10 (blocking: unlock waiter)")
 	case <-time.After(2 * time.Second):
 		failf("Feature 10: Acquire did not proceed after release")
@@ -248,7 +263,7 @@ func runTest(s *Service) {
 	}
 	wg.Wait()
 	require(winners == 1, "Feature 11: %d winners, want exactly 1", winners)
-	track(winner.Key())
+	track(stored(winner.Key()))
 	requireNoErr(winner.Unlock(ctx), "Feature 11 (winner unlock)")
 	fmt.Println("Feature 11 OK: concurrent TryAcquire has exactly one winner")
 

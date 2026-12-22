@@ -31,7 +31,7 @@ instance; there is no `backend` discriminator.
 
 ```properties
 # Generic receiver (self-built endpoints)
-spring.webhook.ops.url=https://alerts.examples/basic/wiring_test.go.com/hook
+spring.webhook.ops.url=https://alerts.examples/basic/.com/hook
 spring.webhook.ops.channel=generic
 
 # DingTalk group robot (加签 secret optional)

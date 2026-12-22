@@ -40,10 +40,11 @@ func init() {
 // KitexServer adapts a Kitex server.Server to the Go-Spring server lifecycle and
 // publishes the service into Consul for discovery.
 type KitexServer struct {
-	// Addr is the Kitex bind address. It must be a concrete host:port (not a
-	// wildcard) because Consul registers exactly this address and health-checks it
-	// over TCP; a provider that advertised 0.0.0.0 could never pass the check.
-	Addr string `value:"${spring.kitex.server.addr:=127.0.0.1:8888}"`
+	// Addr is the Kitex bind address. A wildcard bind makes Kitex advertise the
+	// host's LAN address, which a Consul agent running in a container can reach
+	// for its TCP health check; a loopback address would be probed inside the
+	// agent's own container and stay critical.
+	Addr string `value:"${spring.kitex.server.addr:=:8888}"`
 	// ServiceName is the name published into Consul; the consumer resolves by it.
 	ServiceName string `value:"${spring.kitex.server.service.name:=echo}"`
 	// RegistryAddr is the Consul agent HTTP address (host:port).

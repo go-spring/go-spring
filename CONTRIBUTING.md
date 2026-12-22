@@ -34,8 +34,7 @@ new features. Please follow the guidelines below to contribute.
 
 2. **Maintain consistent coding style**
 
-    * Follow Go’s official style guidelines (`gofmt`, `golint`, `go vet`).
-    * Follow the coding style used in `go-spring`.
+    * Follow [CODING_GUIDELINES.md](CODING_GUIDELINES.md).
     * Recommended: [`golangci-lint`](https://github.com/golangci/golangci-lint) for local linting.
 
 3. **Write tests**
@@ -96,7 +95,7 @@ All contributions are assumed to be licensed under the [Apache License 2.0](LICE
 * **`go mod tidy` under `go.work` does not use the workspace replaces** — it pulls the published `spring` through GOPROXY and fails wholesale on an unpublished local module (404) or a lagging version. Workaround: `go mod tidy -e` (tolerate that error, still update `go.mod`/`go.sum`), then verify with `go build ./...` (which does use the `go.work` local tree). Do not read a tidy error as "the change is broken".
 * **A module not in `go.work`** (`temp/`, ...) fails a plain `go build` with `directory prefix . does not contain modules listed in go.work`; build it with `GOWORK=off` (it points back to this repo through its own `replace`).
 * **Build a member module from the repo root** with `go build -C <abs-module-dir> ./...` (the shell cwd resets; a `cd` may trigger a permission prompt).
-* **`scripts/check-go-modules.sh` is not read-only** — it runs `go fix` + `modernize`, **rewriting sources in place**, which the automated commit sweep picks up. For read-only checks use `gofmt -l` / `go vet` / `go build` / `go test` / `bash scripts/check-config-namespace.sh` / `bash scripts/check-observability.sh`.
+* **`scripts/check-go-modules.sh` is not read-only** — it runs `go fix` + `modernize` + `go test` per module; the first two **rewrite sources in place**, which the automated commit sweep picks up. Error-construction checks and example smokes are not part of it (smoke tests run through `scripts/check-examples.sh`). For read-only checks use `gofmt -l` / `go vet` / `go build` / `go test` / `bash scripts/check-config-namespace.sh` / `bash scripts/check-observability.sh`.
 * **The contrib dubbo examples are verified end to end only by docker-gated smoke scripts** — one **per example** (`contrib/<example>/scripts/smoke-test.sh`, 23 of them); there is no repo-level `scripts/smoke-test.sh`. With no docker the script silently `exit 0`s, so a clean build/vet does **not** mean it runs.
 
 ## Examples
@@ -132,74 +131,11 @@ All contributions are assumed to be licensed under the [Apache License 2.0](LICE
 
 ## Coding Guidelines
 
-### Naming Rules
-
-Clear and consistent naming rules help us form consistent thinking and design patterns.
-
-* package 一般使用名词或者动词，不推荐使用形容词。
-* interface 一般使用名词或者形容词，动词短语也可。习惯上以 able、ible、er 等结尾。
-* struct 一般使用名词或者动词短语。
-* function 如果只返回 bool 值则尽量以 is、has 等打头，否则必须使用动词打头。
-
-### Common Variable Names
-
-* 构造函数的变量名和结构体的字段名保持一致。
-* arg.Arg 一般情况下命名为 a 或者 arg。
-* cond.Condition 一般情况下命名为 c 或者 cond。
-* function 一般情况下命名为 f 或者 fn。
-* 返回结果一般情况下命名为 result 或者 ret。
-* node 一般命名为 n。
-* element 一般命名为 e。
-
-### Programming Rules
-
-* 禁止导出全局变量。
-* 错误分支优先处理，不要进行 err==nil 判断。
-* 慎用嵌套(继承)，避免暴露不必要的方法。
-* 限制每行长度最大不超过 100 个字符。
-* 放心使用选项模式。
-* 不对外直接暴露指针类型，使用值或者接口。
-* 包名不能和 Golang 标准库重名。
-* 注释里面的 bean 都是小写格式。
-* 几乎所有的 panic 都应该打印其调用栈。
-* 和包名同名的文件作为了解包的入口。
-* 类型或函数的内容较短时也不能写在一行上，必须换行。
-* 禁止程序在 init 阶段启动 goroutine。
-* client 类型 starter 必须具有名字、排除同名同类型的 bean。
-* 有共同抽象的 starter 实现使用相同的属性前缀，否则使用自身前缀。
-* 在回放和测试模式下，尽量通过 panic 减少错误处理。
-* 在录制模式下，通过打印日志的方式避免对主流程产生影响。
-* 所有错误都需要打印错误发生位置的文件名和行号，保证错误排查的底线。
-* boot 模块不提供全局读取和访问函数，推荐使用 ContextAware 注入。
-
-### Comments
-
-* 不要在注释上浪费太多文字，不要详细阐述你的思考，写清楚结论即可。
-* 具有返回值的函数注释应该以 return 开头。
-* 未导出函数尽量做到不使用注释也能知其意，而开放函数必须写注释。
-* 代码中一些很少使用的场景必须写清楚其背景！
-
-### Practices
-
-* 不用尽早抽象接口。
-* 异常判断应当尽早返回。
-* 在使用的地方定义接口，而不是实现的地方。
-* 多数情况下不需要新增错误类型，只有深层嵌套的场景才需要。
-* 所有可变参数如果函数名不能提供有效信息都应该使用 Option 模式。
-* 好的架构都是在改进的过程中逐渐浮现出来的。
-* 并发程序难写在于很难想清楚所有出现并发的情况。
-* 为大公司提供框架，为小公司提供实现。
-* 方法的接收者尽量使用指针，避免不必要的指针到值的转换过程。
-* 测试环境打开竞态检测功能。
-* 不入流的功能放在各种 starter 而不是放在 core 里面。
-
-### Examples
-
-* 原型 bean 可以使用工厂模式进行注入，高并发场景下应该使用缓存以提高效率。
+Follow [CODING_GUIDELINES.md](CODING_GUIDELINES.md) for all code in this repository. It is the single source for naming, formatting, error handling, logging, testing, and other coding conventions.
 
 ## Commit Message Format
 
-项目名/模块名: 提交信息，可以多行。
+`project/module: commit message`, spanning one or more lines.
 
 Commit messages may use English or Chinese. Please be aware of spelling and clarity.
 
@@ -247,8 +183,7 @@ Thank you for contributing to Go-Spring!
 
 2. **保持一致的代码风格**
 
-    * 遵循 Go 官方代码规范（使用 `gofmt`、`golint`、`go vet`）。
-    * 遵循 `go-spring` 已有编码风格。
+    * 遵循 [CODING_GUIDELINES_CN.md](CODING_GUIDELINES_CN.md)。
     * 推荐使用 [`golangci-lint`](https://github.com/golangci/golangci-lint) 进行本地检查。
 
 3. **编写测试用例**
@@ -309,10 +244,10 @@ Thank you for contributing to Go-Spring!
 * **go.work 下 `go mod tidy` 不走 go.work 替换、走 GOPROXY 拉发布版 spring**，遇未发布本地包（404）或滞后版本会整体失败。对策：`go mod tidy -e` 容忍该错误改 `go.mod`/`go.sum`，再用 `go build ./...` 验证（走 go.work 本地树）。别因 tidy 报错认为改动有问题。
 * **不在 go.work 的模块**（`temp/` 等）直接 `go build` 报 `directory prefix . does not contain modules listed in go.work`，必须 `GOWORK=off`（靠各自的 `replace` 块指回本仓）。
 * **从仓库根编译成员模块**用 `go build -C <abs-module-dir> ./...`（shell cwd 会重置，`cd` 可能触发权限提示）。
-* **`scripts/check-go-modules.sh` 不是只读校验**：它跑 `go fix` + `modernize` **原地改写源码**，会被自动提交扫走。只读手段用 `gofmt -l` / `go vet` / `go build` / `go test` / `bash scripts/check-config-namespace.sh` / `bash scripts/check-observability.sh`。
+* **`scripts/check-go-modules.sh` 不是只读校验**：它逐模块跑 `go fix` + `modernize` + `go test`，前两步**原地改写源码**，会被自动提交扫走；错误构造检查和示例冒烟不在其中（冒烟走 `scripts/check-examples.sh`）。只读手段用 `gofmt -l` / `go vet` / `go build` / `go test` / `bash scripts/check-config-namespace.sh` / `bash scripts/check-observability.sh`。
 * **contrib dubbo examples 只由 docker-gated 的冒烟脚本端到端验证**——脚本是**每个 contrib example 各一份**（`contrib/<example>/scripts/smoke-test.sh`，共 23 份），不是仓库级的 `scripts/smoke-test.sh`；无 docker 时静默 `exit 0`，所以 build/vet 过**不**代表能跑。
 
-## Example
+## 示例
 
 * 全仓 example 的 `func init()` 统一成同一「chdir 到源码目录」完整版样板（含 `workDir` 打印）：
 
@@ -345,74 +280,11 @@ Thank you for contributing to Go-Spring!
 
 ## 编码规范
 
-### 命名规则
-
-明确且统一的命名规则有助于帮助我们形成一致的思考和设计模式。
-
-* package 一般使用名词或者动词，不推荐使用形容词。
-* interface 一般使用名词或者形容词，动词短语也可。习惯上以 able、ible、er 等结尾。
-* struct 一般使用名词或者动词短语。
-* function 如果只返回 bool 值则尽量以 is、has 等打头，否则必须使用动词打头。
-
-### 常用变量名
-
-* 构造函数的变量名和结构体的字段名保持一致。
-* arg.Arg 一般情况下命名为 a 或者 arg。
-* cond.Condition 一般情况下命名为 c 或者 cond。
-* function 一般情况下命名为 f 或者 fn。
-* 返回结果一般情况下命名为 result 或者 ret。
-* node 一般命名为 n。
-* element 一般命名为 e。
-
-### 编程规约
-
-* 禁止导出全局变量。
-* 错误分支优先处理，不要进行 err==nil 判断。
-* 慎用嵌套(继承)，避免暴露不必要的方法。
-* 限制每行长度最大不超过 100 个字符。
-* 放心使用选项模式。
-* 不对外直接暴露指针类型，使用值或者接口。
-* 包名不能和 Golang 标准库重名。
-* 注释里面的 bean 都是小写格式。
-* 几乎所有的 panic 都应该打印其调用栈。
-* 和包名同名的文件作为了解包的入口。
-* 类型或函数的内容较短时也不能写在一行上，必须换行。
-* 禁止程序在 init 阶段启动 goroutine。
-* client 类型 starter 必须具有名字、排除同名同类型的 bean。
-* 有共同抽象的 starter 实现使用相同的属性前缀，否则使用自身前缀。
-* 在回放和测试模式下，尽量通过 panic 减少错误处理。
-* 在录制模式下，通过打印日志的方式避免对主流程产生影响。
-* 所有错误都需要打印错误发生位置的文件名和行号，保证错误排查的底线。
-* boot 模块不提供全局读取和访问函数，推荐使用 ContextAware 注入。
-
-### 注释
-
-* 不要在注释上浪费太多文字，不要详细阐述你的思考，写清楚结论即可。
-* 具有返回值的函数注释应该以 return 开头。
-* 未导出函数尽量做到不使用注释也能知其意，而开放函数必须写注释。
-* 代码中一些很少使用的场景必须写清楚其背景！
-
-### 优秀经验
-
-* 不用尽早抽象接口。
-* 异常判断应当尽早返回。
-* 在使用的地方定义接口，而不是实现的地方。
-* 多数情况下不需要新增错误类型，只有深层嵌套的场景才需要。
-* 所有可变参数如果函数名不能提供有效信息都应该使用 Option 模式。
-* 好的架构都是在改进的过程中逐渐浮现出来的。
-* 并发程序难写在于很难想清楚所有出现并发的情况。
-* 为大公司提供框架，为小公司提供实现。
-* 方法的接收者尽量使用指针，避免不必要的指针到值的转换过程。
-* 测试环境打开竞态检测功能。
-* 不入流的功能放在各种 starter 而不是放在 core 里面。
-
-### 实战
-
-* 原型 bean 可以使用工厂模式进行注入，高并发场景下应该使用缓存以提高效率。
+本仓库的代码统一遵循 [CODING_GUIDELINES_CN.md](CODING_GUIDELINES_CN.md)。命名、格式、错误处理、日志、测试等约定以该文档为准。
 
 ## 提交信息格式
 
-项目名/模块名: 提交信息，可以多行。
+`项目名/模块名：提交信息`，可以多行。
 
 提交信息可使用英文或中文，请注意拼写和表达清晰。
 

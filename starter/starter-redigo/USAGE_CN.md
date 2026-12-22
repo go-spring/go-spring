@@ -2,7 +2,7 @@
 
 详细使用文档。概览见 [README.md](README_CN.md)。所有行为声明均已对照源码
 （`starter.go`、`config.go`、`pool.go`、`conn.go`、`driver.go`、`health.go`、`bytecache.go`）
-与可运行的 [examples/load/wiring_test.go/](examples/load/wiring_test.go/) 核实——下文括号内为 file:line 抽查点。
+与可运行的 [examples/load/](examples/load/) 核实——下文括号内为 file:line 抽查点。
 **redigo 语义（Do/借连接模型、reply 辅助函数）见 [redigo 官方仓库](https://github.com/gomodule/redigo)**
 ——本文只写 go-spring 的增量。字段布局刻意与 starter-redigo single 模式对齐，两者切换只需
 改 import + 前缀。
@@ -142,7 +142,7 @@ spring.observability.metrics.exporter=prometheus
 **验证**：
 
 ```bash
-docker run -d -p 6379:6379 redis
+docker run -d -p 6379:6379 redis:7
 go run .                          # 地址错误时 ping 让启动失败
 curl -s :9370/readyz              # components 含 redigo:main、redigo:discovery
 redis-cli GET key                 # "value"——经洋葱模型写入
@@ -271,7 +271,7 @@ pipeline 整批一次执行，队列缓存在 Conn 上（见 [client.go] 的 `Se
 - `Driver` **bean** —— 池装配扩展点。redigo 把 ${spring.redis} 下每个条目按名选中的 Driver 注入到该池。
   启动器无条件注册内置 `DefaultDriver`——用户 Driver bean 不覆盖任何东西，两者并存。提供构造函数返回
   `StarterRedigo.Driver` 的 bean 并给它命名即可（`gs.Provide(func() StarterRedigo.Driver {...}).Name("corp")`；
-  examples/load/wiring_test.go 的 `AnotherRedisDriver` 演示"委托+定制"形态）。两种定制形态见
+  examples/load/ 的 `AnotherRedisDriver` 演示"委托+定制"形态）。两种定制形态见
   [driver.go](driver.go)：ADD（调 `NewClient` 后经其公开 API 定制 Pool）或 REPLACE（仍经 `NewClient`
   返回、完全自管装配）。因 driver 是 bean，公司 driver 可在装配期注入自己配置文件绑定的输入。每个条目按名
   选择自己的 Driver：`spring.redis.<name>.driver = <bean 名>`。留空则继承 `spring.redigo.default-driver`

@@ -12,26 +12,17 @@
 
 ## 手动验证
 
-```bash
-cd starter-lock-consul/examples/basic/conf/app.properties
-go run . -manual
-```
-
-预期输出：
-```
-lock acquired
-task completed
-lock released
-```
-
 需要先启动 Consul：
 ```bash
 # 启动 Consul
 docker compose up -d
 
 # 运行示例（manual 模式，保持运行）
+cd starter/starter-lock-consul/examples/basic
 go run . -manual
 ```
+
+启动后示例会打印手动模式提示并保持运行。不带 `-manual` 时自测会自动运行，通过后打印 `SMOKE OK` 并退出。
 
 服务保持运行，可以用对应 CLI 工具验证。`Ctrl+C` 退出服务。
 

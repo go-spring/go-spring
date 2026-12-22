@@ -15,7 +15,7 @@ Must run inside a K8s cluster.
 
 Terminal 1, start the service and keep it running:
 ```bash
-cd starter-lock-k8s/examples/basic/conf/app.properties
+cd starter/starter-lock-k8s/examples/basic
 go run . -manual
 ```
 

@@ -56,7 +56,6 @@ through a dubbo-protocol client. This is the path cross-language consumers use.
 ## Configuration
 
 ```properties
-spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 

@@ -18,7 +18,7 @@ package main
 
 // poolflow.go drives the pool through the same scenario in every config-center
 // example; only the publish function differs per backend. It is kept byte-identical
-// across those examples (wiring_test.go checks that), so a reader who has seen one
+// across those examples (pool_test.go in the sibling examples checks that), so a reader who has seen one
 // has seen them all:
 //
 //  1. publish an initial config and wait for the pool to pick it up

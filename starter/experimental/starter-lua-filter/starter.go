@@ -20,19 +20,35 @@ import (
 	"context"
 
 	"go-spring.org/log"
+	"go-spring.org/spring/conf"
 	"go-spring.org/spring/gs"
+	"go-spring.org/spring/starter"
+	"go-spring.org/stdlib/flatten"
 )
 
 func init() {
-	// Register multiple Lua filters as a group, one per entry under
-	// "${spring.lua.filter}". Each bean is named after its config sub-key
-	// (e.g. spring.lua.filter.instances.guard -> bean "guard"), so callers select a
-	// filter with gs.TagArg("guard") when wiring their *gs.HttpServeMux.
+	starter.Component("lua-filter",
+		starter.Kind("lua-filter"),
+		starter.Claims("${spring.lua.filter}", ""),
+		starter.Config[Config](),
+	)
+
+	// One filter per entry under "${spring.lua.filter}": spring.lua.filter.<name>
+	// names one, and its key is the bean name, so callers select a filter with
+	// gs.TagArg("guard") when wiring their *gs.HttpServeMux. The Destroy
+	// callback closes the pooled Lua VMs at shutdown.
 	//
-	// The destroy callback closes the pooled Lua VMs at shutdown so their
-	// runtime resources are released.
-	gs.Group("${spring.lua.filter.instances}", newFilter, destroyFilter)
-	log.Debug(context.Background(), starterTag, "lua filter group registered", nil)
+	// `${spring.lua.filter:=}`: a baseline that sets a family key for every app
+	// must not fail the apps that have no filter at all.
+	gs.Module(gs.OnProperty("spring.lua.filter"), func(r gs.BeanProvider, p flatten.Storage) error {
+		return conf.BindEach(p, "${spring.lua.filter:=}", func(name string, c Config) error {
+			r.Provide(newFilter, gs.IndexArg(1, gs.ValueArg(name)), gs.IndexArg(2, gs.ValueArg(c))).
+				Name(name).
+				Destroy(destroyFilter)
+			return nil
+		})
+	})
+	log.Debug(context.Background(), starterTag, "lua filter module registered", nil)
 }
 
 var (

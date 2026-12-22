@@ -37,7 +37,6 @@ func main() {
 	_ = os.Unsetenv("TERM")
 	_ = os.Unsetenv("TERM_SESSION_ID")
 
-	// The built-in HTTP server is disabled via provider/conf/app.properties;
 	// gs.Run() starts only the Dubbo server built in handler.go.
 	gs.Run()
 }

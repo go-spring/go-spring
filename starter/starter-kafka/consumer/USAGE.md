@@ -32,8 +32,10 @@ NewConsumer
   4. build the inbound handle (observe → admission → handler); wrap the single
      application handler with recover + optional middleware
 
-Run  — waits for the readiness signal, then starts polling; Stop — cancels,
-drains the record in flight and closes the client.
+Run  — waits for the readiness signal, then polls until ctx is cancelled or
+       Stop is called. Both exits run the same once-guarded cleanup: stop the
+       poll loop and close the client; Stop is therefore idempotent. It returns
+       nil because the client has no close error.
 ```
 
 ## 2. Delivery semantics

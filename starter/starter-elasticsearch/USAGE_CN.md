@@ -2,7 +2,7 @@
 
 详细使用参考。概述见 [README_CN.md](README_CN.md)。所有行为声明均对照 starter 源码
 （`starter.go`、`config.go`、`client.go`、`driver.go`、`health.go`、
-`resilience_test.go`）与可运行示例核对（[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) 自校验冒烟；
+`resilience_test.go`）与可运行示例核对（[examples/basic/](examples/basic/) 自校验冒烟；
 [example-otel/](example-otel/)、[example-cloudnative/](example-cloudnative/)、
 [examples/load/source.go/](examples/load/source.go/)）。Elasticsearch 语义与 go-elasticsearch v8 API 属于
 [客户端官方文档](https://www.elastic.co/guide/en/elasticsearch/client/go-api/current/index.html)
@@ -19,7 +19,7 @@
 ## 1. 完整工程示例
 
 一个服务同时持有直连实例与 discovery 实例，并接入 actuator + otel。文件树
-（对照 examples/basic/wiring_test.go/ + example-otel/）：
+（对照 examples/basic/ + example-otel/）：
 
 ```
 demo/
@@ -31,7 +31,7 @@ demo/
     └── app.properties
 ```
 
-**go.mod**（关键依赖，版本随 examples/basic/wiring_test.go/go.mod）：
+**go.mod**（关键依赖，版本随 examples/basic/go.mod）：
 
 ```
 require (
@@ -60,7 +60,7 @@ func main() { gs.Run() }
 ```
 
 **discovery.go** —— 注册 `service-name` 实例所用的 discovery 后端（真实部署在这里接
-Consul/Nacos/k8s；见 examples/basic/wiring_test.go/discovery.go）：
+Consul/Nacos/k8s；见 examples/basic/discovery.go）：
 
 ```go
 package main
@@ -113,7 +113,7 @@ func init() {
 ```
 
 **conf/app.properties** —— 上面用到的完整配置面（风格复制自
-examples/basic/wiring_test.go/conf/app.properties + example-otel/conf/app.properties）：
+examples/basic/conf/app.properties + example-otel/conf/app.properties）：
 
 ```properties
 # --- 直连实例 ---------------------------------------------------------------
@@ -137,7 +137,7 @@ spring.observability.metrics.port=9464
 spring.observability.metrics.path=/metrics
 ```
 
-**验证**（先起 ES——见 examples/basic/wiring_test.go/docker-compose.yml；ES 8.13 单节点、关安全，首启最长
+**验证**（先起 ES——见 examples/basic/docker-compose.yml；ES 8.13 单节点、关安全，首启最长
 120 秒；看 trace 则按 example-otel/docker-compose.yml 再起 Jaeger）：
 
 ```bash
@@ -362,7 +362,7 @@ grep _app_elasticsearch_access app.log | tail -1
 ### 4.3 resilience / fault 演练（examples/load/source.go 风格）
 
 ```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the examples/basic/wiring_test.go's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/governance.properties, wired by the examples/basic/'s source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.resilience.driver=default
 spring.governance.client.resilience.rate-limit=5          # 并发 > 5 → ErrRateLimited 拒绝
 spring.governance.client.resilience.error-threshold=20
@@ -382,7 +382,7 @@ spring.elasticsearch.disc.addresses=http://nonexistent.invalid:9200  # 哑地址
 spring.elasticsearch.disc.service-name=es-cluster
 ```
 
-启动成功且 `HealthCheck` 通过即证明地址来自 discovery 后端而非配置（examples/basic/wiring_test.go/ 特性 5）。
+启动成功且 `HealthCheck` 通过即证明地址来自 discovery 后端而非配置（examples/basic/ 特性 5）。
 注意解析是一次性的：之后迁移实例需要重启（§2.4）。
 
 ### 4.5 服务端宕机行为
@@ -401,7 +401,7 @@ spring.elasticsearch.disc.service-name=es-cluster
 | 启动报 "failed to reach elasticsearch cluster" | 地址不可达 / 凭据错误 / 指纹不匹配 / ES 未起完（最长 120 秒） | 修连通性；等 `curl http://127.0.0.1:9200` 通后重启。 |
 | 启动报 `discovery ... returned no endpoints` | service-name 在后端不存在，或后端未注册 | gs.Run 前注册后端 bean（命名 discovery.Discovery bean）；核对服务名。 |
 | 请求内 nil context panic | `http.Request.WithContext` 对 nil context 会 panic | 每次调用传 `WithContext(ctx)`；不用无 context 的 API 变体。 |
-| 已设 service-name 仍在 `addresses` 校验失败 | `addresses` 无条件必填（`len($) > 0`） | 保留哑地址（examples/basic/wiring_test.go 的做法）——反正会被覆盖。 |
+| 已设 service-name 仍在 `addresses` 校验失败 | `addresses` 无条件必填（`len($) > 0`） | 保留哑地址（examples/basic/ 的做法）——反正会被覆盖。 |
 | 代码正确却无 span/指标 | 未导入 starter-otel | resilience 层的信号挂 OTel 全局；导入 starter-otel 并配置 exporter。 |
 | 没有访问日志 | 日志 tag 被 logger 配置过滤 | 检查 `_app_elasticsearch_access` 的 logger 配置。 |
 | 自定义 driver 实例没有熔断/指标 | 只有 DefaultDriver 安装 dynamicTransport | 用 DefaultDriver，或在自定义 driver 里自行安装 声明+resilience transport。 |

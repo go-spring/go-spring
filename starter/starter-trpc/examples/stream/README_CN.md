@@ -28,7 +28,7 @@ Go-Spring 只负责启动和生命周期。
 
 ## 代码结构
 
-- `idl/stream.proto`：服务定义。改完后运行 `./idl/gen-code.sh` 重新生成桩代码
+- `idl/stream.proto`：服务定义。改完后运行 `./idl/gen.sh` 重新生成桩代码
 - `main.go`：服务实现（三个方法）和自断言
 - `streamfilter.go`：两端的流式 filter 和计数器
 - `trpc_go.yaml`：服务条目和客户端后端，各点名了 `stream_filter`
@@ -36,7 +36,7 @@ Go-Spring 只负责启动和生命周期。
 ## 手动验证
 
 ```bash
-cd starter/example-stream
+cd starter/starter-trpc/examples/stream
 go run . -manual
 ```
 

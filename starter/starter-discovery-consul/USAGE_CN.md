@@ -1,6 +1,6 @@
 # starter-discovery-consul 使用说明
 
-精简版(client 家族格式)。概览见 [README.md](README.md)。锚定 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)(docker-compose +
+精简版(client 家族格式)。概览见 [README.md](README.md)。锚定 [examples/basic/](examples/basic/)(docker-compose +
 `check.sh`)。**Consul 语义(健康检查、TTL、catalog)见 [Consul 官方文档](https://developer.hashicorp.com/consul/docs)**
 ——本文只写绑定面。
 
@@ -15,7 +15,7 @@ agent,成为名为 `<name>` 的后端 bean(`starter.go`);写了别的 backend �
 
 ## 1. 快速开始
 
-前置依赖:一个 Consul agent(examples/basic/wiring_test.go 自带 docker-compose)。
+前置依赖:一个 Consul agent(examples/basic/ 自带 docker-compose)。
 
 ```properties
 spring.discovery.main.backend=consul

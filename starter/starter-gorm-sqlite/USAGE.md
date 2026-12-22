@@ -1,8 +1,8 @@
 # starter-gorm-sqlite Usage — Reference
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
-against the starter source (`starter.go`, `config.go`) and the runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)
-(smoke: `examples/basic/wiring_test.go/check.sh`, no docker needed). **SQLite and GORM semantics are their own
+against the starter source (`starter.go`, `config.go`) and the runnable [examples/basic/](examples/basic/)
+(smoke: `examples/basic/check.sh`, no docker needed). **SQLite and GORM semantics are their own
 docs** — driver: [glebarez/sqlite](https://github.com/glebarez/sqlite) (pure-Go, built on
 [modernc.org/sqlite](https://gitlab.com/cznic/sqlite); no cgo), ORM: [gorm.io](https://gorm.io/docs/).
 Shared wrapper lifecycle, pool/observe/health wiring and `UseDBCustomizer` live in
@@ -20,7 +20,7 @@ block are deliberately not bound here — see §3.2).
 ## 1. Complete worked project
 
 A service that keeps a small KV store in a file-backed SQLite database, plus an in-memory
-instance for tests. File tree (mirrors [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)):
+instance for tests. File tree (mirrors [examples/basic/](examples/basic/)):
 
 ```
 demo/
@@ -28,7 +28,7 @@ demo/
 ├── main.go
 ├── conf/
 │   └── app.properties
-└── check.sh        # copies examples/basic/wiring_test.go/check.sh
+└── check.sh        # copies examples/basic/check.sh
 ```
 
 **go.mod** (deps that matter):
@@ -97,7 +97,7 @@ func runTest(s *Service) {
 ```
 
 **conf/app.properties** — the full surface actually used (copied from
-`examples/basic/wiring_test.go/conf/app.properties`):
+`examples/basic/conf/app.properties`):
 
 ```properties
 # In-memory database; each connection opens its own :memory: store, so pin the
@@ -114,7 +114,7 @@ spring.gorm.primary.max-open-conns=1
 # spring.gorm.file.max-open-conns=8
 ```
 
-**Verify** (identical in shape to `examples/basic/wiring_test.go/check.sh`):
+**Verify** (identical in shape to `examples/basic/check.sh`):
 
 ```bash
 go run . > smoke.out 2>&1 &
@@ -216,8 +216,8 @@ database** (SQLite semantics, not a driver choice). With `max-open-conns` unset 
 unlimited) the AutoMigrate may run on conn A while the insert runs on conn B →
 `no such table`.
 
-Demonstrate (same shape as the examples/basic/wiring_test.go, which pins `max-open-conns=1` in
-`examples/basic/wiring_test.go/conf/app.properties:3-8`):
+Demonstrate (same shape as the examples/basic/, which pins `max-open-conns=1` in
+`examples/basic/conf/app.properties:3-8`):
 
 ```properties
 # spring.gorm.primary.max-open-conns=   ← comment this out to reproduce
@@ -262,7 +262,7 @@ transaction in one — the other waits ~1 ms then fails `SQLITE_BUSY`. Raise to 
 | `database is locked` under concurrent writers | `busy-timeout` too low / journal-mode not wal | keep defaults (`busy-timeout=5000`, `journal-mode=wal`). |
 | Instance fails to start: expr `$ != ''` | `file` empty/missing | set `file` — it is the only required key. |
 | FK constraint not enforced | `foreign-keys=false` (pragma omitted, SQLite default off) | set `true`. |
-| Second instance sees none of the first's data | file-backed paths differ / relative path depends on cwd | use absolute paths; the examples/basic/wiring_test.go `init()` chdirs to the source dir. |
+| Second instance sees none of the first's data | file-backed paths differ / relative path depends on cwd | use absolute paths; the examples/basic/ `init()` chdirs to the source dir. |
 | No db.* spans/metrics/access log | starter-otel not imported | import starter-otel; the observe plugin is always installed, so with providers present every operation declares its identity. |
 | Slow-query log entries look odd | `slow-threshold>0` routes GORM's warn-level output through `go-spring.org/log` (TagAppDef) since 2026-08 | output is GORM's one-line text; filter by message if noisy. |
 

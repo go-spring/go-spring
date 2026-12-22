@@ -40,9 +40,9 @@ func TestExpr(t *testing.T) {
 		var v struct {
 			A int `value:"${a}" expr:"checkInt($)"`
 		}
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"a": 4,
-		}))
+		})
 		err := conf.Bind(p, &v)
 		assert.That(t, err).Nil()
 		assert.That(t, 4).Equal(v.A)
@@ -52,9 +52,9 @@ func TestExpr(t *testing.T) {
 		var v struct {
 			A int `value:"${a}" expr:"$ < 10"`
 		}
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"a": 5,
-		}))
+		})
 		err := conf.Bind(p, &v)
 		assert.That(t, err).Nil()
 		assert.That(t, 5).Equal(v.A)
@@ -64,9 +64,9 @@ func TestExpr(t *testing.T) {
 		var v struct {
 			A int `value:"${a}" expr:"$ >= 1 && $ <= 3"`
 		}
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"a": 2,
-		}))
+		})
 		err := conf.Bind(p, &v)
 		assert.That(t, err).Nil()
 		assert.That(t, 2).Equal(v.A)
@@ -76,9 +76,9 @@ func TestExpr(t *testing.T) {
 		var v struct {
 			A int `value:"${a}" expr:"checkInt($)"`
 		}
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"a": 14,
-		}))
+		})
 		err := conf.Bind(p, &v)
 		assert.Error(t, err).Matches("expression evaluated to false")
 	})
@@ -87,9 +87,9 @@ func TestExpr(t *testing.T) {
 		var v struct {
 			A int `value:"${a}" expr:"checkInt(2$)"`
 		}
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"a": 4,
-		}))
+		})
 		err := conf.Bind(p, &v)
 		assert.Error(t, err).Matches("bad number syntax")
 	})
@@ -98,9 +98,9 @@ func TestExpr(t *testing.T) {
 		var v struct {
 			A int `value:"${a}" expr:"$+$"`
 		}
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"a": 4,
-		}))
+		})
 		err := conf.Bind(p, &v)
 		assert.Error(t, err).Matches("expression must return a boolean value")
 	})
@@ -109,9 +109,9 @@ func TestExpr(t *testing.T) {
 		var v struct {
 			A int `value:"${a}" expr:"unknownFunc($)"`
 		}
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"a": 5,
-		}))
+		})
 		err := conf.Bind(p, &v)
 		assert.Error(t, err).Matches("invalid operation: cannot call nil")
 	})
@@ -120,9 +120,9 @@ func TestExpr(t *testing.T) {
 		var v struct {
 			A int `value:"${a}" expr:""`
 		}
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"a": 5,
-		}))
+		})
 		err := conf.Bind(p, &v)
 		assert.That(t, err).Nil()
 		assert.That(t, 5).Equal(v.A)
@@ -132,9 +132,9 @@ func TestExpr(t *testing.T) {
 		var v struct {
 			A int `value:"${a}" expr:"checkIntWithErr($)"`
 		}
-		p := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := flatten.MapProperties(map[string]any{
 			"a": -1,
-		}))
+		})
 		err := conf.Bind(p, &v)
 		assert.Error(t, err).Matches("negative number not allowed")
 	})

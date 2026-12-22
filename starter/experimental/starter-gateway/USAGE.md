@@ -2,8 +2,8 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `server.go`, `compile.go`, `route.go`, `predicate.go`,
-`filter.go`, `proxy.go`, `metrics.go`, `otel_tracing.go`) and the runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)
-(`examples/basic/wiring_test.go/check.sh` is the self-asserting smoke test). The Route/Predicate/Filter model follows
+`filter.go`, `proxy.go`, `metrics.go`, `otel_tracing.go`) and the runnable [examples/basic/](examples/basic/)
+(`examples/basic/check.sh` is the self-asserting smoke test). The Route/Predicate/Filter model follows
 [Spring Cloud Gateway](https://docs.spring-cloud-spring-cloud-gateway/reference/) — everything
 below is Go-Spring's increment.
 
@@ -57,7 +57,7 @@ func main() { gs.Run() }
 ```
 
 There is no mandatory application bean: a blank import of `starter-gateway` plus config is a
-working gateway (this is exactly what [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) does). Application code enters only
+working gateway (this is exactly what [examples/basic/](examples/basic/) does). Application code enters only
 through the extension seams in §3.3.
 
 **conf/app.properties** — the complete, commented surface actually used above:
@@ -93,7 +93,7 @@ spring.observability.trace.endpoint=127.0.0.1:4317
 ```
 
 **Verify** (with any HTTP upstream on `:19000`, e.g. `python3 -m http.server 19000`, or the
-in-process backend from examples/basic/wiring_test.go/main.go):
+in-process backend from examples/basic/main.go):
 
 ```bash
 go run .
@@ -396,7 +396,7 @@ Design suspects (for the audit ledger):
    compile time with an error pointing at `${...}` placeholder / `RegisterFilter` alternatives.
 3. ~~Route config without `spring.gateway.server.addr` silently does nothing~~ — resolved
    2026-08-28: `RouteTable.Init` logs a startup WARN naming the orphaned route(s).
-4. ~~Stale example-otel tracing key~~ — FIXED 2026-08-27. Additionally the main examples/basic/wiring_test.go's smoke
+4. ~~Stale example-otel tracing key~~ — FIXED 2026-08-27. Additionally the main examples/basic/'s smoke
    ran before `gs.Run()` (server not yet up) — also fixed via a background gs.Runner.
 5. ~~Route precedence implicit via sorted id — no explicit order key~~ — resolved 2026-08-28:
    optional per-route `priority` key; larger priority matches first, ties keep id order.

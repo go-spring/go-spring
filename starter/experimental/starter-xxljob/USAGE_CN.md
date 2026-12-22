@@ -2,7 +2,7 @@
 
 详细使用参考。总览见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
 （`starter.go`、`config.go`、`executor.go`、`protocol.go`、`registry.go`）与自包含可运行的
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)（冒烟：`examples/basic/wiring_test.go/check.sh`，无需 docker）核实。**任务语义——调度、
+[examples/basic/](examples/basic/)（冒烟：`examples/basic/check.sh`，无需 docker）核实。**任务语义——调度、
 路由/阻塞策略、admin 控制台——见 [xxl-job 官方文档](https://www.xxl-job.com)**。executor
 协议为本仓手写（无第三方 Go SDK），覆盖 admin 回调 `/run`、`/beat`、`/idleBeat`、
 `/kill`、`/log`；本文写 go-spring 增量与我们实现的确切协议面。
@@ -16,8 +16,8 @@ executor。三个 key 绑定期必填（`app-name`、`admin-addresses`、`port`�
 
 ## 1. 完整工程示例
 
-examples/basic/wiring_test.go 内嵌 mock admin（仅够注册与触发的 REST），让 触发→执行→回调 全链路本地跑通——
-即 [examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go)。生产环境把 `admin-addresses` 指向真实
+examples/basic/ 内嵌 mock admin（仅够注册与触发的 REST），让 触发→执行→回调 全链路本地跑通——
+即 [examples/basic/main.go](examples/basic/main.go)。生产环境把 `admin-addresses` 指向真实
 xxl-job-admin。文件树：
 
 ```
@@ -28,7 +28,7 @@ demo/
     └── app.properties
 ```
 
-**go.mod**（见 `examples/basic/wiring_test.go/go.mod`）：
+**go.mod**（见 `examples/basic/go.mod`）：
 
 ```
 module demo
@@ -39,7 +39,7 @@ require (
 )
 ```
 
-**main.go**（节选自 examples/basic/wiring_test.go——mock admin 脚手架省略，见原文件）：
+**main.go**（节选自 examples/basic/——mock admin 脚手架省略，见原文件）：
 
 ```go
 package main
@@ -75,7 +75,7 @@ func main() {
 }
 ```
 
-**conf/app.properties**——完整注释配置面（复制自 `examples/basic/wiring_test.go/conf/app.properties`）：
+**conf/app.properties**——完整注释配置面（复制自 `examples/basic/conf/app.properties`）：
 
 ```properties
 # --- xxl-job executor 实例 "a" -------------------------------------------------
@@ -85,7 +85,7 @@ spring.xxljob.a.app-name=go-spring-demo          # 注册到 admin 的名字
 spring.xxljob.a.admin-addresses=http://127.0.0.1:18081
 # 回调 server 端口——admin 必须能回拨；显式运维决策（无默认端口）。
 spring.xxljob.a.port=9999
-# 重注册/心跳周期（默认 10s；examples/basic/wiring_test.go 为冒烟调小）。
+# 重注册/心跳周期（默认 10s；examples/basic/ 为冒烟调小）。
 spring.xxljob.a.registry-interval=5s
 # 任务日志目录，经 /log 回传；目录由 starter 建/读，文件由你的 TaskFunc 写。
 spring.xxljob.a.log-dir=./logs
@@ -93,11 +93,11 @@ spring.xxljob.a.log-dir=./logs
 # spring.xxljob.a.access-token=...
 ```
 
-**验证**（与 `examples/basic/wiring_test.go/check.sh` 同构）：
+**验证**（与 `examples/basic/check.sh` 同构）：
 
 ```bash
 go run .                          # 期望输出："xxl-job round trip OK: demoJob ran"
-./examples/basic/wiring_test.go/check.sh                # 脚本化 marker 断言
+./examples/basic/check.sh                # 脚本化 marker 断言
 # 手动模式（go run . -manual）直接驱动回调 server：
 curl -s -XPOST :9999/beat                          # {"code":200,"msg":""}
 curl -s -XPOST -d '{"jobId":1,"executorHandler":"demoJob","executorParams":"a=1","logId":1}' :9999/run
@@ -128,14 +128,15 @@ gs.Run()
   │   /run /beat /idleBeat /kill /log；http.Server 监听 :port
   │   （ReadHeaderTimeout 5s）
   ├─ Runner 阶段：Executor.Run（executor.go:94-112）
-  │   ├─ prepare()：outboundIP() 经 UDP 拨 8.8.8.8（registry.go:100-108）、
+  │   ├─ prepare()：outboundIP() 经 UDP 拨 8.8.8.8（registry.go）、
   │   │   ensureLogDir() 建目录
-  │   ├─ register(ctx)：ticker 循环——registryOnce() 向每个 admin 的
-  │   │   /api/registry POST {"registryGroup":"EXECUTOR",
-  │   │   "registryKey":app-name,"registryValue":"http://<ip>:<port>/"}；
-  │   │   stop 函数向 /api/registry/remove POST
+  │   ├─ net.Listen 绑定回调端口；随后 register(ctx)：ticker 循环——
+  │   │   registryOnce() 向每个 admin 的 /api/registry POST
+  │   │   {"registryGroup":"EXECUTOR","registryKey":app-name,
+  │   │   "registryValue":"http://<ip>:<port>/"}；stop 函数向
+  │   │   /api/registry/remove POST；POST 失败记录日志
   │   ├─ sig.TriggerAndWait() → 就绪
-  │   └─ ListenAndServe 直到 ctx.Done → srv.Shutdown
+  │   └─ srv.Serve 直到 ctx.Done → srv.Shutdown
   └─ SIGTERM 时：Stop → http.Server.Shutdown(ctx)（排空回调）；
        defer 的 stopRegistry 顺路摘除注册
 ```
@@ -183,8 +184,8 @@ gs.Run()
 | Key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|------------|----------|
 | `app-name` | string | — | admin 分组 executor 的注册 key。必填（`expr:"$ != ''"`）。 | 绑定期启动报错。 |
-| `admin-addresses` | []string | — | admin 基地址列表；注册/心跳与任务回调**向所有条目**扇出。必填（`len > 0`）。 | 绑定期启动报错；URL 错但存在 → 注册不上去，只能从注册日志静默发现。 |
-| `port` | int | — | 回调 server 端口；admin 必须可回拨。必填（`> 0`）。 | 绑定期启动报错；端口冲突在 `ListenAndServe` 处作为 Run 错误浮出。 |
+| `admin-addresses` | []string | — | admin 基地址列表；注册/心跳与任务回调**向所有条目**扇出。必填（`len > 0`）。 | 绑定期启动报错；URL 错但存在 → POST 失败并记录日志。 |
+| `port` | int | — | 回调 server 端口；admin 必须可回拨。必填（`> 0`）。 | 绑定期启动报错；端口冲突在 `Run` 绑定 listener 时作为 Run 错误浮出。 |
 | `access-token` | string | 空 | 非空时在 executor→admin 调用上带 `XXL-JOB-ACCESS-TOKEN`。⚠ 必须与 admin 侧 token 完全一致；空只匹配无 token 的 admin。 | 不一致 → admin 静默丢弃注册/回调。 |
 | `registry-interval` | duration | 10s | 重注册/心跳周期。⚠ 须明显小于 admin 的注册过期（原版 xxl-job 默认 90s），否则 executor 掉线抖动。 | 过大 → admin 视角 executor 周期性离线；触发被路由到别处。 |
 | `log-dir` | string | `./logs` | `/log` 以 `<logId>.log` 服务该目录；目录缺失时 starter 会创建。⚠ 职责分工：starter 只负责**读**这一侧——写 `<log-dir>/<logId>.log` 由你的 TaskFunc 负责。 | admin 控制台日志为空。 |
@@ -198,7 +199,7 @@ gs.Run()
 
 ```bash
 go run .                                        # "xxl-job round trip OK: demoJob ran"
-./examples/basic/wiring_test.go/check.sh                              # 脚本化 marker 断言
+./examples/basic/check.sh                              # 脚本化 marker 断言
 ```
 
 ### 4.2 探测回调端点（手动模式）
@@ -218,13 +219,14 @@ curl -s ":9999/log?logId=1001&fromLineNum=0" ; echo
 注册一个 `select { case <-ctx.Done(): ... case <-time.After(30*time.Second): }` 的
 handler，触发后向 `/kill` POST `{"jobId":1}`——任务观察到 ctx 取消，完成回调上报中断。
 运行中任务按 `jobId` 记账（admin 对 /kill 与 /idleBeat 用的键）；触发参数里的 `logId`
-只透传到 `/api/callback` 载荷与 `/log`。examples/basic/wiring_test.go 用 `jobId=2, logId=2002` 触发并按
-jobId kill，证明二者分离（`examples/basic/wiring_test.go/main.go` 的 "kill round trip OK"）。
+只透传到 `/api/callback` 载荷与 `/log`。examples/basic/ 用 `jobId=2, logId=2002` 触发并按
+jobId kill，证明二者分离（`examples/basic/main.go` 的 "kill round trip OK"）。
 
 ### 4.4 失败上报
 
 让 handler 返回 error：admin 侧回调带 `handleMsg:<err>` 与 `handleCode:500`。panic 被
-recover（goutil 链）并按失败上报——进程存活。
+recover（goutil 链）并按失败上报——进程存活。发往 admin 的 POST 失败（传输错误或非 2xx）时
+executor 记录日志而不是静默丢弃；注册请求在下一个周期重试，回调不重试。
 
 ### 4.5 退出排空
 
@@ -244,7 +246,8 @@ recover（goutil 链）并按失败上报——进程存活。
 | executor 注册后又掉线 | `registry-interval` 相对 admin 过期时间太大 | 保持明显小于 admin 的注册过期（原版默认 90s）。 |
 | admin 任务日志为空 | starter 只服务 `log-dir`、从不写 | TaskFunc 里自己写 `<log-dir>/<logId>.log`（可用触发参数里的 logId 作文件名）。 |
 | 终止任务无效 | POST 的 `jobId` 与触发的 job 不符（running 表按 `jobId` 记账） | 确认向 `/kill` POST JSON body `{"jobId":N}`，且与触发参数中的 jobId 一致。 |
-| 健康显示 UP 但 admin 不可达 | 指示器只检查"server 已构建"（executor.go:253-260） | 关注注册日志；必要时自建 admin 探测。 |
+| 健康显示 DOWN | 回调 listener 未服务，或本地 `/beat` 探测失败 | 检查回调端口与 executor 日志；探针只在 `Run` 监听期间通过。 |
+| 健康显示 UP 但 admin 不可达 | 探针检查本地回调 listener，不检查向 admin 的注册 | 关注注册失败日志；必要时自建 admin 探测。 |
 | token 不一致、注册全无 | `access-token` 与 admin 侧不同 | 两侧对齐；空只匹配无 token 的 admin。 |
 
 ## 6. 设计体检表
@@ -253,7 +256,7 @@ recover（goutil 链）并按失败上报——进程存活。
 |------|------|
 | 配置 key 总数 | 7 |
 | 其中必填 | 3（app-name、admin-addresses、port） |
-| quickstart 前置外部依赖数 | 1（xxl-job admin；examples/basic/wiring_test.go 用 mock） |
+| quickstart 前置外部依赖数 | 1（xxl-job admin；examples/basic/ 用 mock） |
 | 注意/坑条数 | 4 |
 
 设计嫌疑清单（保留旧版条目，另加新发现）：
@@ -262,13 +265,13 @@ recover（goutil 链）并按失败上报——进程存活。
   记账，`/kill`+`/idleBeat` 按 `jobId` 查询参数查，对原版 admin kill 永远落空）：现
   running 表按 `jobId` 记账，`logId` 只透传给 `/api/callback` 与 `/log`；/kill 与
   /idleBeat 解码官方 JSON body（`KillParam`/`IdleBeatParam`）。由
-  `executor_test.go`（TestKillByJobIDNotLogID）与 examples/basic/wiring_test.go kill 演练覆盖。
+  `executor_test.go`（TestKillByJobIDNotLogID）与 examples/basic/ kill 演练覆盖。
 - **2026-08-28 已修——/api/callback 载荷形状**（原状：`LogResult` 形状的 body，原版
   admin 会静默丢弃）：现 POST 官方 `HandleCallbackParam` JSON 数组
   （`logId`/`logDateTime`/`handleCode`/`handleMsg`）；回调上下文也不受 kill 取消
-  影响。由 TestCallbackPayloadShape 与 examples/basic/wiring_test.go 覆盖。
-- 健康指示器只检查"server 已构建"，不校验向 admin 注册是否成功——admin 不可达只能在
-  注册日志里发现。
+  影响。由 TestCallbackPayloadShape 与 examples/basic/ 覆盖。
+- 健康指示器在 `Run` 监听期间探测 `http://127.0.0.1:<port>/beat`；listener 绑定前与停止后
+  指示器为 DOWN。admin 不可达仍不会让它变为 DOWN——注册失败以 warning 记录。
 - **2026-08-28 已修——健康指示器显示名与 bean 名不一致**（原状：显示名用 `app-name`
   而 bean 名用实例 `<name>`）：指示器现按实例名命名为 `xxljob:<name>`，与 bean 名及
   兄弟 starter 约定一致。由 TestHealthIndicatorNamedByInstance 覆盖。

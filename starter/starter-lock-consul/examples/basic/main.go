@@ -18,12 +18,11 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"go-spring.org/cloud/lock"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	_ "go-spring.org/starter-lock-consul"
 )
 
@@ -108,10 +107,5 @@ func runTest(s *Service) {
 	}
 	_ = l4.Unlock(ctx)
 
-	fmt.Println("Response from server: all lock-consul features OK")
 	verifyObservability()
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

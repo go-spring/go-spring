@@ -50,23 +50,23 @@ func TestValue(t *testing.T) {
 		return refreshValue(&v, prop, conf.BindParam{Key: "key", Path: "$"})
 	}
 
-	err := refresh(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	err := refresh(flatten.MapProperties(map[string]any{
 		"key": "42",
-	})))
+	}))
 	assert.That(t, err).Nil()
 	assert.That(t, v.Value()).Equal(42)
 
-	err = refresh(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	err = refresh(flatten.MapProperties(map[string]any{
 		"key": map[string]any{
 			"value": "42",
 		},
-	})))
-	assert.Error(t, err).Matches("failed to resolve value at path \\$: property \"key\" is not a simple value")
+	}))
+	assert.Error(t, err).Matches(`property "key" is not a simple value`)
 
 	time.Sleep(50 * time.Millisecond)
-	err = refresh(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	err = refresh(flatten.MapProperties(map[string]any{
 		"key": 59,
-	})))
+	}))
 	assert.That(t, err).Nil()
 
 	b, err := json.Marshal(map[string]any{"key": &v})
@@ -79,9 +79,9 @@ func TestValue_OnChanged(t *testing.T) {
 
 	// Prime the value before registering a listener: onFinish asserts oldVal.(T),
 	// and the first commit on an empty Value yields a nil oldVal.
-	err := refreshValue(&v, flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	err := refreshValue(&v, flatten.MapProperties(map[string]any{
 		"key": "42",
-	})), conf.BindParam{Key: "key"})
+	}), conf.BindParam{Key: "key"})
 	assert.That(t, err).Nil()
 	assert.That(t, v.Value()).Equal(42)
 
@@ -91,9 +91,9 @@ func TestValue_OnChanged(t *testing.T) {
 		olds = append(olds, oldVal)
 	})
 
-	err = refreshValue(&v, flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	err = refreshValue(&v, flatten.MapProperties(map[string]any{
 		"key": "100",
-	})), conf.BindParam{Key: "key"})
+	}), conf.BindParam{Key: "key"})
 	assert.That(t, err).Nil()
 	assert.That(t, v.Value()).Equal(100)
 
@@ -107,7 +107,7 @@ func TestValue_DifferentTypes(t *testing.T) {
 	t.Run("string", func(t *testing.T) {
 		var v Value[string]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{"key": "hello"})),
+			flatten.MapProperties(map[string]any{"key": "hello"}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -117,7 +117,7 @@ func TestValue_DifferentTypes(t *testing.T) {
 	t.Run("bool", func(t *testing.T) {
 		var v Value[bool]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{"key": "true"})),
+			flatten.MapProperties(map[string]any{"key": "true"}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -127,7 +127,7 @@ func TestValue_DifferentTypes(t *testing.T) {
 	t.Run("float64", func(t *testing.T) {
 		var v Value[float64]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{"key": "3.14"})),
+			flatten.MapProperties(map[string]any{"key": "3.14"}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -137,7 +137,7 @@ func TestValue_DifferentTypes(t *testing.T) {
 	t.Run("slice", func(t *testing.T) {
 		var v Value[[]int]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{"key": []any{1, 2, 3}})),
+			flatten.MapProperties(map[string]any{"key": []any{1, 2, 3}}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -149,7 +149,7 @@ func TestValue_ConcurrentAccess(t *testing.T) {
 	var v Value[int]
 
 	err := refreshValue(&v,
-		flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{"key": "100"})),
+		flatten.MapProperties(map[string]any{"key": "100"}),
 		conf.BindParam{Key: "key"},
 	)
 	assert.That(t, err).Nil()
@@ -170,7 +170,7 @@ func TestValue_ConcurrentAccess(t *testing.T) {
 		go func(idx int) {
 			defer wg.Done()
 			err := refreshValue(&v,
-				flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{"key": fmt.Sprintf("%d", idx)})),
+				flatten.MapProperties(map[string]any{"key": fmt.Sprintf("%d", idx)}),
 				conf.BindParam{Key: "key"},
 			)
 			assert.That(t, err).Nil()
@@ -183,7 +183,7 @@ func TestValue_ConcurrentAccess(t *testing.T) {
 func TestDync(t *testing.T) {
 
 	t.Run("invalid property format", func(t *testing.T) {
-		p := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		p := New(flatten.NewProperties(nil))
 
 		var v Value[int]
 		err := p.RefreshField(
@@ -194,7 +194,7 @@ func TestDync(t *testing.T) {
 	})
 
 	t.Run("missing required property", func(t *testing.T) {
-		p := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		p := New(flatten.NewProperties(nil))
 
 		var cfg struct {
 			Value Value[int] `value:"${required.property}"`
@@ -208,9 +208,9 @@ func TestDync(t *testing.T) {
 	})
 
 	t.Run("type mismatch error", func(t *testing.T) {
-		p := New(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := New(flatten.MapProperties(map[string]any{
 			"config.value": "not_a_number",
-		})))
+		}))
 
 		var v Value[int]
 		err := p.RefreshField(
@@ -221,12 +221,12 @@ func TestDync(t *testing.T) {
 	})
 
 	t.Run("refresh field", func(t *testing.T) {
-		p := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		p := New(flatten.NewProperties(nil))
 		assert.That(t, p.ObjectsCount()).Equal(0)
 
-		prop := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		prop := flatten.MapProperties(map[string]any{
 			"config.s1.value": "99",
-		}))
+		})
 		err := p.Refresh(context.Background(), prop)
 		assert.That(t, err).Nil()
 		assert.That(t, p.Data()).Equal(prop)
@@ -252,33 +252,33 @@ func TestDync(t *testing.T) {
 		assert.That(t, cfg.S1.Value.Value()).Equal(99)
 		assert.That(t, cfg.S2.Value.Value()).Equal(123)
 
-		prop = flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		prop = flatten.MapProperties(map[string]any{
 			"config.s1.value": "99",
 			"config.s2.value": "456",
 			"config.s4.value": "123",
-		}))
+		})
 		err = p.Refresh(context.Background(), prop)
 		assert.That(t, err).Nil()
 		assert.That(t, p.ObjectsCount()).Equal(2)
 		assert.That(t, cfg.S1.Value.Value()).Equal(99)
 		assert.That(t, cfg.S2.Value.Value()).Equal(456)
 
-		prop = flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		prop = flatten.MapProperties(map[string]any{
 			"config.s1.value": "99",
 			"config.s2.value": "456",
 			"config.s3.value": "xyz",
-		}))
+		})
 		err = p.Refresh(context.Background(), prop)
 		assert.That(t, err).Nil()
 		assert.That(t, p.ObjectsCount()).Equal(2)
 		assert.That(t, cfg.S1.Value.Value()).Equal(99)
 		assert.That(t, cfg.S2.Value.Value()).Equal(456)
 
-		prop = flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		prop = flatten.MapProperties(map[string]any{
 			"config.s1.value": "xyz",
 			"config.s2.value": "abc",
 			"config.s3.value": "xyz",
-		}))
+		})
 		err = p.Refresh(context.Background(), prop)
 		assert.Error(t, err).Matches("strconv.ParseInt: parsing \"xyz\": invalid syntax")
 		assert.Error(t, err).Matches("strconv.ParseInt: parsing \"abc\": invalid syntax")
@@ -298,7 +298,7 @@ func TestDync(t *testing.T) {
 	})
 
 	t.Run("refresh nil storage", func(t *testing.T) {
-		prop := flatten.NewPropertiesStorage(flatten.NewProperties(nil))
+		prop := flatten.NewProperties(nil)
 		p := New(prop)
 
 		err := p.Refresh(context.Background(), nil)
@@ -307,9 +307,9 @@ func TestDync(t *testing.T) {
 	})
 
 	t.Run("refresh struct", func(t *testing.T) {
-		p := New(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := New(flatten.MapProperties(map[string]any{
 			"config.s1.value": "99",
-		})))
+		}))
 
 		v := &Value[struct {
 			S1 struct {
@@ -325,21 +325,21 @@ func TestDync(t *testing.T) {
 		assert.That(t, err).Nil()
 		assert.That(t, v.Value().S1.Value).Equal(99)
 
-		err = p.Refresh(context.Background(), flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err = p.Refresh(context.Background(), flatten.MapProperties(map[string]any{
 			"config.s1.value": "xyz",
-		})))
+		}))
 		assert.Error(t, err).Matches("strconv.ParseInt: parsing \"xyz\": invalid syntax")
 		assert.That(t, v.Value().S1.Value).Equal(99)
 
-		err = p.Refresh(context.Background(), flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err = p.Refresh(context.Background(), flatten.MapProperties(map[string]any{
 			"config.s1.value": "10",
-		})))
+		}))
 		assert.That(t, err).Nil()
 		assert.That(t, v.Value().S1.Value).Equal(10)
 	})
 
 	t.Run("with default value", func(t *testing.T) {
-		p := New(flatten.NewPropertiesStorage(flatten.NewProperties(nil)))
+		p := New(flatten.NewProperties(nil))
 
 		var cfg struct {
 			Value Value[int] `value:"${property:=42}"`
@@ -351,9 +351,9 @@ func TestDync(t *testing.T) {
 	})
 
 	t.Run("override default value", func(t *testing.T) {
-		p := New(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := New(flatten.MapProperties(map[string]any{
 			"config.property": "100",
-		})))
+		}))
 
 		var cfg struct {
 			Value Value[int] `value:"${property:=42}"`
@@ -378,10 +378,10 @@ func TestValue_ComplexTypes(t *testing.T) {
 
 		var v Value[ServerConfig]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+			flatten.MapProperties(map[string]any{
 				"key.host": "127.0.0.1",
 				"key.port": "8080",
-			})),
+			}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -393,11 +393,11 @@ func TestValue_ComplexTypes(t *testing.T) {
 	t.Run("value of map[string]string", func(t *testing.T) {
 		var v Value[map[string]string]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+			flatten.MapProperties(map[string]any{
 				"key.a": "1",
 				"key.b": "2",
 				"key.c": "3",
-			})),
+			}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -411,10 +411,10 @@ func TestValue_ComplexTypes(t *testing.T) {
 	t.Run("value of map[string]int", func(t *testing.T) {
 		var v Value[map[string]int]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+			flatten.MapProperties(map[string]any{
 				"key.a": "10",
 				"key.b": "20",
-			})),
+			}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -432,12 +432,12 @@ func TestValue_ComplexTypes(t *testing.T) {
 
 		var v Value[map[string]Item]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+			flatten.MapProperties(map[string]any{
 				"key.alpha.name":  "alpha",
 				"key.alpha.value": "100",
 				"key.beta.name":   "beta",
 				"key.beta.value":  "200",
-			})),
+			}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -461,11 +461,11 @@ func TestValue_ComplexTypes(t *testing.T) {
 
 		var v Value[AppConfig]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+			flatten.MapProperties(map[string]any{
 				"key.name":    "myapp",
 				"key.db.host": "localhost",
 				"key.db.port": "3306",
-			})),
+			}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -482,9 +482,9 @@ func TestValue_ComplexTypes(t *testing.T) {
 
 		var v Value[Config]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+			flatten.MapProperties(map[string]any{
 				"key.ports": "8080,9090,3030",
-			})),
+			}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -499,10 +499,10 @@ func TestValue_ComplexTypes(t *testing.T) {
 
 		var v Value[Config]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+			flatten.MapProperties(map[string]any{
 				"key.labels.env":  "prod",
 				"key.labels.team": "platform",
-			})),
+			}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -520,12 +520,12 @@ func TestValue_ComplexTypes(t *testing.T) {
 
 		var v Value[[]Server]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+			flatten.MapProperties(map[string]any{
 				"key[0].host": "srv1",
 				"key[0].port": "8080",
 				"key[1].host": "srv2",
 				"key[1].port": "9090",
-			})),
+			}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -540,9 +540,9 @@ func TestValue_ComplexTypes(t *testing.T) {
 	t.Run("value of time.Duration with converter", func(t *testing.T) {
 		var v Value[time.Duration]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+			flatten.MapProperties(map[string]any{
 				"key": "5s",
-			})),
+			}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -557,10 +557,10 @@ func TestValue_ComplexTypes(t *testing.T) {
 
 		var v Value[TimeoutConfig]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+			flatten.MapProperties(map[string]any{
 				"key.read":  "30s",
 				"key.write": "60s",
-			})),
+			}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -574,10 +574,10 @@ func TestValue_ComplexTypes(t *testing.T) {
 		// Each child key becomes a map key; the value must be a leaf (no further nesting).
 		var v Value[map[string]string]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+			flatten.MapProperties(map[string]any{
 				"key.alpha": "hello",
 				"key.beta":  "world",
-			})),
+			}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -592,9 +592,9 @@ func TestValue_ComplexTypes(t *testing.T) {
 		// because MapKeys returns ["a"] and "a" is not a leaf value.
 		var v Value[map[string]string]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+			flatten.MapProperties(map[string]any{
 				"key.level1.level2": "deep",
-			})),
+			}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).NotNil()
@@ -609,10 +609,10 @@ func TestValue_ComplexTypes(t *testing.T) {
 
 		var v Value[Config]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+			flatten.MapProperties(map[string]any{
 				"key.host": "prod.example.com",
 				// port and timeout omitted — should use defaults
-			})),
+			}),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -630,7 +630,7 @@ func TestValue_ComplexTypes(t *testing.T) {
 
 		var v Value[Config]
 		err := refreshValue(&v,
-			flatten.NewPropertiesStorage(flatten.NewProperties(nil)),
+			flatten.NewProperties(nil),
 			conf.BindParam{Key: "key"},
 		)
 		assert.That(t, err).Nil()
@@ -644,9 +644,9 @@ func TestValue_ComplexTypes(t *testing.T) {
 			Port int `value:"${port}"`
 		}
 
-		p := New(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := New(flatten.MapProperties(map[string]any{
 			"cfg.port": "8080",
-		})))
+		}))
 
 		var v Value[Config]
 		err := p.RefreshField(reflect.ValueOf(&v), conf.BindParam{Key: "cfg"})
@@ -654,9 +654,9 @@ func TestValue_ComplexTypes(t *testing.T) {
 		assert.That(t, v.Value().Port).Equal(8080)
 
 		// Try to refresh with invalid value — should roll back
-		err = p.Refresh(context.Background(), flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err = p.Refresh(context.Background(), flatten.MapProperties(map[string]any{
 			"cfg.port": "not_a_number",
-		})))
+		}))
 		assert.That(t, err).NotNil()
 		// Value should be unchanged
 		assert.That(t, v.Value().Port).Equal(8080)
@@ -668,10 +668,10 @@ func TestValue_ComplexTypes(t *testing.T) {
 			Port int    `value:"${port}"`
 		}
 
-		p := New(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := New(flatten.MapProperties(map[string]any{
 			"cfg.host": "old-host",
 			"cfg.port": "1111",
-		})))
+		}))
 
 		var v Value[Config]
 		err := p.RefreshField(reflect.ValueOf(&v), conf.BindParam{Key: "cfg"})
@@ -679,20 +679,20 @@ func TestValue_ComplexTypes(t *testing.T) {
 		assert.That(t, v.Value().Host).Equal("old-host")
 		assert.That(t, v.Value().Port).Equal(1111)
 
-		err = p.Refresh(context.Background(), flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err = p.Refresh(context.Background(), flatten.MapProperties(map[string]any{
 			"cfg.host": "new-host",
 			"cfg.port": "9999",
-		})))
+		}))
 		assert.That(t, err).Nil()
 		assert.That(t, v.Value().Host).Equal("new-host")
 		assert.That(t, v.Value().Port).Equal(9999)
 	})
 
 	t.Run("two-phase refresh: map update succeeds", func(t *testing.T) {
-		p := New(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := New(flatten.MapProperties(map[string]any{
 			"cfg.a": "1",
 			"cfg.b": "2",
-		})))
+		}))
 
 		var v Value[map[string]int]
 		err := p.RefreshField(reflect.ValueOf(&v), conf.BindParam{Key: "cfg"})
@@ -700,10 +700,10 @@ func TestValue_ComplexTypes(t *testing.T) {
 		assert.That(t, v.Value()["a"]).Equal(1)
 		assert.That(t, v.Value()["b"]).Equal(2)
 
-		err = p.Refresh(context.Background(), flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err = p.Refresh(context.Background(), flatten.MapProperties(map[string]any{
 			"cfg.x": "10",
 			"cfg.y": "20",
-		})))
+		}))
 		assert.That(t, err).Nil()
 		assert.That(t, len(v.Value())).Equal(2)
 		assert.That(t, v.Value()["x"]).Equal(10)
@@ -711,18 +711,18 @@ func TestValue_ComplexTypes(t *testing.T) {
 	})
 
 	t.Run("two-phase refresh: map validation failure rolls back", func(t *testing.T) {
-		p := New(flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		p := New(flatten.MapProperties(map[string]any{
 			"cfg.a": "1",
-		})))
+		}))
 
 		var v Value[map[string]int]
 		err := p.RefreshField(reflect.ValueOf(&v), conf.BindParam{Key: "cfg"})
 		assert.That(t, err).Nil()
 		assert.That(t, v.Value()["a"]).Equal(1)
 
-		err = p.Refresh(context.Background(), flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+		err = p.Refresh(context.Background(), flatten.MapProperties(map[string]any{
 			"cfg.b": "not_an_int",
-		})))
+		}))
 		assert.That(t, err).NotNil()
 		// Should roll back to original
 		assert.That(t, v.Value()["a"]).Equal(1)

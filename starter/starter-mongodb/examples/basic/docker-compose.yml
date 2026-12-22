@@ -6,7 +6,7 @@ services:
       - "127.0.0.1:27017:27017"
 
   jaeger:
-    image: jaegertracing/all-in-one:1.60
+    image: jaegertracing/all-in-one:1.76.0
     container_name: mongodb-jaeger
     profiles: ["otel"]
     environment:

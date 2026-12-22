@@ -19,8 +19,10 @@
 // instance that keeps failing. Its trpc_go.yaml names a polarismesh target
 // and tunes the circuit breaker to act within seconds.
 //
-// It serves nothing, so it contributes a SetupFunc: the starter loads the
-// framework file and calls it. SCENARIO picks what the self-test checks:
+// It serves nothing, so it provides no Server bean: the starter loads the
+// framework file — the naming plugin, the client backends — the way it does
+// for a server, and the proxies below find them. SCENARIO picks what the
+// self-test checks:
 //
 //	weights    instance b carries weight 9 and a weight 1: most calls go to b
 //	failover   b has been killed without deregistering: the calls fail for a
@@ -36,29 +38,15 @@ import (
 	"os"
 	"time"
 
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
-	StarterTRPC "go-spring.org/starter-trpc"
+	_ "go-spring.org/starter-trpc"
 	greetpb "go-spring.org/starter-trpc/examples/naming-polaris/idl"
 	trpc "trpc.group/trpc-go/trpc-go"
 	_ "trpc.group/trpc-go/trpc-naming-polarismesh"
 )
 
-// ready is closed once the framework file is loaded.
-var ready = make(chan struct{})
-
-func init() {
-	gs.Provide(func() StarterTRPC.SetupFunc {
-		return func() error {
-			close(ready)
-			return nil
-		}
-	})
-}
-
 func main() {
 	smoke.Main(func() {
-		<-ready
 		ctx := trpc.BackgroundContext()
 		proxy := greetpb.NewGreeterClientProxy()
 		switch os.Getenv("SCENARIO") {

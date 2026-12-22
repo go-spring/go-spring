@@ -1,8 +1,8 @@
 # starter-batch 使用说明 — 参考手册
 
 详细使用参考。概览见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
-（`starter.go`、`job.go`、`launcher.go`、`config.go`）与自断言的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)
-（`examples/basic/wiring_test.go/check.sh` —— docker Redis + 两阶段崩溃/恢复冒烟）。**批处理语义（chunk step、
+（`starter.go`、`job.go`、`launcher.go`、`config.go`）与自断言的 [examples/basic/](examples/basic/)
+（`examples/basic/check.sh` —— docker Redis + 两阶段崩溃/恢复冒烟）。**批处理语义（chunk step、
 重启 checkpoint、job 执行模型）见
 [cloud/batch](../../../cloud/experimental/batch)** —— 下文只写 go-spring 的接线。
 
@@ -15,7 +15,7 @@
 ## 1. 完整工程示例
 
 一个把整数 1..10000 拷进 Redis set 的 chunk job：持久化（Redis）repository、崩溃后
-重启续跑、手动 Launch。文件树（即 examples/basic/wiring_test.go 本身）：
+重启续跑、手动 Launch。文件树（即 examples/basic/ 本身）：
 
 ```
 demo/
@@ -39,7 +39,7 @@ require (
 )
 ```
 
-**main.go**（节选自 `examples/basic/wiring_test.go/main.go`，结构一致）：
+**main.go**（节选自 `examples/basic/main.go`，结构一致）：
 
 ```go
 package main
@@ -91,11 +91,11 @@ func main() {
 }
 ```
 
-**conf/app.properties** —— 完整注释配置（取自 examples/basic/wiring_test.go）：
+**conf/app.properties** —— 完整注释配置（取自 examples/basic/）：
 
 ```properties
 # starter-redigo 管理的 Redis client。批处理 repository 后端与
-# examples/basic/wiring_test.go 自己的结果集都按名复用该 client。
+# examples/basic/ 自己的结果集都按名复用该 client。
 spring.redis.cache.backend=redigo
 spring.redis.cache.addr=127.0.0.1:6379
 
@@ -103,19 +103,19 @@ spring.redis.cache.addr=127.0.0.1:6379
 # 它使 step checkpoint 在进程崩溃后仍持久。
 spring.batch-repository.main.backend=redis
 spring.batch-repository.main.client=cache
-spring.batch-repository.main.key-prefix=starter-batch:examples/basic/wiring_test.go:
+spring.batch-repository.main.key-prefix=starter-batch:examples/basic/:
 
 # 告诉 batch runner 用 "main" repository 作为进度存储。
 spring.batch.repository=main
 ```
 
-**验证**（与 examples/basic/wiring_test.go 的 check.sh 同构）：
+**验证**（与 examples/basic/ 的 check.sh 同构）：
 
 ```bash
 docker compose up -d && wait-6379
 PHASE=1 go run . ; echo "rc=$?"     # 崩溃跑：约半数提交后非零退出
 PHASE=2 go run .                    # 续跑；打印 "starter-batch smoke test passed"
-docker exec starter-batch-redis redis-cli SCARD starter-batch:examples/basic/wiring_test.go:done   # 10000
+docker exec starter-batch-redis redis-cli SCARD starter-batch:examples/basic/:done   # 10000
 ```
 
 ---
@@ -150,7 +150,7 @@ gs.Run()
 
 **As 强制性**（记忆：gs 只装配根可达 bean）：用 `gs.Provide` 注册、既不被任何
 对象注入、又没有 export `JobDefinition` 接口的定义不会被收集 —— `Launcher.Defs`
-为空，job 静默不可 Launch（`Launch` 报 "unknown job"）。这正是 `Provide` 与 examples/basic/wiring_test.go
+为空，job 静默不可 Launch（`Launch` 报 "unknown job"）。这正是 `Provide` 与 examples/basic/
 都链上 `.Name(...).As[JobDefinition]()` 的原因。见 §6 嫌疑 #1。
 
 ### 2.2 一次 job launch 的逐层走读
@@ -199,14 +199,14 @@ server 生命周期的参与：启动型 launch 在就绪信号之后才开始�
 | `spring.batch.jobs.<name>.params.<k>` | string | — | 启动 launch 参数。(name, params) 在 repository 中标识 job 实例 —— 改参数会新建实例而非恢复旧实例。 | 期望改参数后续跑 → 实际全新跑一遍。 |
 
 已与 `grep -rhoE 'value:"[^"]+"'` 核对 —— 上述 5 个 key 加内部的 `${spring.batch}`
-结构绑定，别无其他。（examples/basic/wiring_test.go 中的 `spring.redis.*` / `spring.batch-repository.*`
+结构绑定，别无其他。（examples/basic/ 中的 `spring.redis.*` / `spring.batch-repository.*`
 属于各自 starter。）
 
 ---
 
 ## 4. 验证与故障演练
 
-### 4.1 job 触发并完成（examples/basic/wiring_test.go check.sh，两阶段）
+### 4.1 job 触发并完成（examples/basic/ check.sh，两阶段）
 
 ```bash
 cd starter/experimental/starter-batch/examples/basic
@@ -223,7 +223,7 @@ docker compose up -d && ./check.sh
 提交的 checkpoint 恢复**同一** (name, params) 实例。直接验证精确性：
 
 ```bash
-docker exec starter-batch-redis redis-cli SCARD starter-batch:examples/basic/wiring_test.go:done   # == 10000，不多不少
+docker exec starter-batch-redis redis-cli SCARD starter-batch:examples/basic/:done   # == 10000，不多不少
 ```
 
 换内存 repository 复跑（去掉 `spring.batch.repository` 与 starter-batch-redis 导入）：

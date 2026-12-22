@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `pprof.go`) and the runnable, self-asserting
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (`examples/basic/wiring_test.go/check.sh`, zero external dependencies). **Profiling semantics
+[examples/basic/](examples/basic/) (`examples/basic/check.sh`, zero external dependencies). **Profiling semantics
 (profile types, `go tool pprof` workflows) are the [Go standard docs](https://pkg.go.dev/net/http/pprof)** —
 everything below is go-spring's increment: server wiring, enablement, and auth.
 
@@ -16,7 +16,7 @@ diagnostics available out of the box. Opt out with `spring.pprof.enabled=false`.
 
 ## 1. Complete worked project
 
-A service exposing protected pprof endpoints on loopback. File tree (isomorphic to `examples/basic/wiring_test.go/`):
+A service exposing protected pprof endpoints on loopback. File tree (isomorphic to `examples/basic/`):
 
 ```
 demo/
@@ -52,11 +52,11 @@ That is the entire application: the blank import registers `NewSimplePProfServer
 (starter.go:34-37), exported as `gs.Server`, so the framework starts and drains it alongside
 any other servers.
 
-**conf/app.properties** — the complete, commented surface (copied from the examples/basic/wiring_test.go):
+**conf/app.properties** — the complete, commented surface (copied from the examples/basic/):
 
 ```properties
 # Dedicated pprof HTTP server address. Starter default is ":9981" (ALL
-# interfaces); the examples/basic/wiring_test.go pins loopback so the self-test hits it deterministically.
+# interfaces); the examples/basic/ pins loopback so the self-test hits it deterministically.
 spring.pprof.addr=127.0.0.1:9981
 
 # Token protection. When set, every request must present the token as an
@@ -68,7 +68,7 @@ spring.pprof.token=s3cr3t
 # spring.pprof.enabled=false
 ```
 
-**Verify** (isomorphic to `examples/basic/wiring_test.go/main.go runTest`):
+**Verify** (isomorphic to `examples/basic/main.go runTest`):
 
 ```bash
 go run . -manual &
@@ -140,7 +140,7 @@ a server that blocks would deadlock registration, but `SimplePProfServer.Run` on
 
 ## 4. Verification & fault drills
 
-### 4.1 Token auth, header only (matches examples/basic/wiring_test.go `runTest`)
+### 4.1 Token auth, header only (matches examples/basic/ `runTest`)
 
 ```bash
 curl -i http://127.0.0.1:9981/debug/pprof/cmdline                # 401 unauthorized

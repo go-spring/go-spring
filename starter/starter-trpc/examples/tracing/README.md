@@ -48,7 +48,7 @@ before succeeding: the proxy is slow reaching GitHub. Retry; afterwards it is ca
 
 ## Layout
 
-- `idl/greet.proto`: the service. Run `./idl/gen-code.sh` after editing it
+- `idl/greet.proto`: the service. Run `./idl/gen.sh` after editing it
 - `main.go`: the implementation, with the application's span, and the self-test
 - `trpc_go.yaml`: the filters, the plugin and the sampling
 - `docker-compose.yml`: Jaeger, with its query and OTLP ports
@@ -56,7 +56,7 @@ before succeeding: the proxy is slow reaching GitHub. Retry; afterwards it is ca
 ## Manual Testing
 
 ```bash
-cd starter/example-tracing
+cd starter/starter-trpc/examples/tracing
 docker-compose up -d          # Jaeger first
 go run . -manual
 ```

@@ -20,7 +20,7 @@ go get go-spring.org/starter-mail
 
 ### 1. Import the `starter-mail` Package
 
-Refer to the [main.go](examples/basic/wiring_test.go/main.go) file.
+Refer to the [main.go](examples/basic/main.go) file.
 
 ```go
 import _ "go-spring.org/starter-mail"
@@ -29,23 +29,23 @@ import _ "go-spring.org/starter-mail"
 ### 2. Configure the Mailers
 
 Define one or more named mailers under `spring.mail.<name>` in your project's
-[configuration file](examples/basic/wiring_test.go/conf/app.properties). The prefix names the
+[configuration file](examples/basic/conf/app.properties). The prefix names the
 implementation, so every entry is an instance; there is no `backend`
 discriminator. The host is required and there is no
 localhost fallback — a missing or unreachable server fails at startup.
 
 ```properties
-spring.mail.notify.host=smtp.examples/basic/wiring_test.go.com
+spring.mail.notify.host=smtp.examples/basic/.com
 spring.mail.notify.port=587
 spring.mail.notify.username=apikey
 spring.mail.notify.password=${SMTP_PASSWORD}
-spring.mail.notify.from=noreply@examples/basic/wiring_test.go.com
+spring.mail.notify.from=noreply@examples/basic/.com
 spring.mail.notify.tls.mode=starttls
 ```
 
 ### 3. Inject the Mailer
 
-Refer to the [main.go](examples/basic/wiring_test.go/main.go) file. Each named instance is
+Refer to the [main.go](examples/basic/main.go) file. Each named instance is
 registered as a `*Mailer` bean under that name. There is no default singleton —
 select an instance by name; adding a second mailer is a pure-config change.
 
@@ -59,14 +59,14 @@ type Service struct {
 
 ### 4. Send an Email
 
-Refer to the [main.go](examples/basic/wiring_test.go/main.go) file. Build a `Message` and call
+Refer to the [main.go](examples/basic/main.go) file. Build a `Message` and call
 `Send`. A plain-text body, an HTML body, or both (multipart/alternative) may be
 supplied, along with multiple recipients and attachments.
 
 ```go
 err := s.Notify.Send(ctx, &StarterMail.Message{
-    To:      []string{"alice@examples/basic/wiring_test.go.com", "bob@examples/basic/wiring_test.go.com"},
-    Cc:      []string{"carol@examples/basic/wiring_test.go.com"},
+    To:      []string{"alice@examples/basic/.com", "bob@examples/basic/.com"},
+    Cc:      []string{"carol@examples/basic/.com"},
     Subject: "Welcome",
     Text:    "Plain-text fallback body.",
     HTML:    "<h1>Hello</h1><p>An <b>HTML</b> mail.</p>",
@@ -81,7 +81,7 @@ so no long-lived socket is held between calls (and no destroy hook is needed).
 
 ## Core Features
 
-The [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go) self-asserts sending against a live MailHog
+The [examples/basic/](examples/basic/main.go) self-asserts sending against a live MailHog
 server: one message with an HTML body, a plain-text alternative, an attachment,
 and multiple recipients (To/Cc), then verifies delivery through MailHog's HTTP
 API.

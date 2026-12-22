@@ -22,7 +22,6 @@ after the container stops.
 ## Configuration
 
 ```properties
-spring.http.server.enabled=false
 spring.goframe-ws.api.addr=:18002
 spring.goframe-ws.api.name=goframe-ws-example
 ```

@@ -2,7 +2,7 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `job.go`, `launcher.go`, `config.go`) and the
-self-asserting [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (`examples/basic/wiring_test.go/check.sh` — docker Redis + two-phase
+self-asserting [examples/basic/](examples/basic/) (`examples/basic/check.sh` — docker Redis + two-phase
 crash/resume smoke). **Batch semantics (chunk steps, restart checkpoints, job execution
 model) live in [cloud/batch](../../../cloud/experimental/batch)** — only the
 go-spring wiring is covered here.
@@ -16,7 +16,7 @@ costs nothing. `spring.batch.enabled=false` is an explicit opt-out.
 ## 1. Complete worked project
 
 A chunk job that copies integers 1..10000 into a Redis set, with a durable (Redis)
-repository, restart-on-crash semantics, and manual launch. File tree (this IS the examples/basic/wiring_test.go):
+repository, restart-on-crash semantics, and manual launch. File tree (this IS the examples/basic/):
 
 ```
 demo/
@@ -40,7 +40,7 @@ require (
 )
 ```
 
-**main.go** (abridged from `examples/basic/wiring_test.go/main.go`, same structure):
+**main.go** (abridged from `examples/basic/main.go`, same structure):
 
 ```go
 package main
@@ -93,11 +93,11 @@ func main() {
 }
 ```
 
-**conf/app.properties** — the complete, commented surface (from the examples/basic/wiring_test.go):
+**conf/app.properties** — the complete, commented surface (from the examples/basic/):
 
 ```properties
 # A Redis client managed by starter-redigo. Both the batch repository
-# backend and the examples/basic/wiring_test.go's result set reuse this client by name.
+# backend and the examples/basic/'s result set reuse this client by name.
 spring.redis.cache.backend=redigo
 spring.redis.cache.addr=127.0.0.1:6379
 
@@ -105,19 +105,19 @@ spring.redis.cache.addr=127.0.0.1:6379
 # above. This is what makes the step checkpoint durable across a crash.
 spring.batch-repository.main.backend=redis
 spring.batch-repository.main.client=cache
-spring.batch-repository.main.key-prefix=starter-batch:examples/basic/wiring_test.go:
+spring.batch-repository.main.key-prefix=starter-batch:examples/basic/:
 
 # Tell the batch runner to use the "main" repository as its progress store.
 spring.batch.repository=main
 ```
 
-**Verify** (isomorphic to the examples/basic/wiring_test.go's check.sh):
+**Verify** (isomorphic to the examples/basic/'s check.sh):
 
 ```bash
 docker compose up -d && sleep-for-6379
 PHASE=1 go run . ; echo "rc=$?"     # crash run: exits non-zero after ~half committed
 PHASE=2 go run .                    # resumes; prints "starter-batch smoke test passed"
-docker exec starter-batch-redis redis-cli SCARD starter-batch:examples/basic/wiring_test.go:done   # 10000
+docker exec starter-batch-redis redis-cli SCARD starter-batch:examples/basic/:done   # 10000
 ```
 
 ---
@@ -154,7 +154,7 @@ gs.Run()
 registered with `gs.Provide` that neither injects into anything nor exports the
 `JobDefinition` interface is never collected — `Launcher.Defs` stays empty and the job is
 silently unlaunchable (`Launch` would report "unknown job"). This is why `Provide`/the
-examples/basic/wiring_test.go always chain `.Name(...).As[JobDefinition]()`. Suspect #1 in §6.
+examples/basic/ always chain `.Name(...).As[JobDefinition]()`. Suspect #1 in §6.
 
 ### 2.2 One job launch, step by step
 
@@ -205,14 +205,14 @@ Under `spring.batch`:
 | `spring.batch.jobs.<name>.params.<k>` | string | — | Startup launch params. (name, params) identify the job INSTANCE in the repository — changing a param creates a new instance rather than resuming the old one. | Expecting resume after editing params → actually a fresh run. |
 
 Reconciled against `grep -rhoE 'value:"[^"]+"'` — the five keys above plus the internal
-`${spring.batch}` struct bind; nothing else. (The examples/basic/wiring_test.go's `spring.redis.*` /
+`${spring.batch}` struct bind; nothing else. (The examples/basic/'s `spring.redis.*` /
 `spring.batch-repository.*` keys belong to their own starters.)
 
 ---
 
 ## 4. Verification & fault drills
 
-### 4.1 Job launches and completes (examples/basic/wiring_test.go check.sh, both phases)
+### 4.1 Job launches and completes (examples/basic/ check.sh, both phases)
 
 ```bash
 cd starter/experimental/starter-batch/examples/basic
@@ -230,7 +230,7 @@ resumes the SAME (name, params) instance from the last committed checkpoint. Ver
 exactness directly:
 
 ```bash
-docker exec starter-batch-redis redis-cli SCARD starter-batch:examples/basic/wiring_test.go:done   # == 10000, not more
+docker exec starter-batch-redis redis-cli SCARD starter-batch:examples/basic/:done   # == 10000, not more
 ```
 
 Repeat with the memory repository (remove `spring.batch.repository` and the

@@ -2,7 +2,7 @@
 
 [English](USAGE.md) | [中文](USAGE_CN.md)
 
-锚定自校验示例 [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go)（`./check.sh` 退出码 0）。
+锚定自校验示例 [examples/basic/](examples/basic/main.go)（`./check.sh` 退出码 0）。
 
 ## 1. 快速开始
 

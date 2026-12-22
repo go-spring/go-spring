@@ -22,9 +22,9 @@ import _ "go-spring.org/starter-casbin"
 
 ### 2. Provide a Model and a Policy
 
-Casbin needs a [model file](examples/basic/wiring_test.go/conf/model.conf) (the matching rules) and a
-[policy file](examples/basic/wiring_test.go/conf/policy.csv) (the rules themselves). Then declare an enforcer instance in your
-[configuration file](examples/basic/wiring_test.go/conf/app.properties):
+Casbin needs a [model file](examples/basic/conf/model.conf) (the matching rules) and a
+[policy file](examples/basic/conf/policy.csv) (the rules themselves). Then declare an enforcer instance in your
+[configuration file](examples/basic/conf/app.properties):
 
 ```properties
 spring.casbin.rbac.model=./conf/model.conf
@@ -63,7 +63,7 @@ ok, err := s.Enforcer.Enforce("alice", "/data", "write")
 
 ## Core Features
 
-The [main.go](examples/basic/wiring_test.go/main.go) program builds an RBAC enforcer and asserts:
+The [main.go](examples/basic/main.go) program builds an RBAC enforcer and asserts:
 
 * **role inheritance** — `alice` (admin) may `read`/`write`, `bob` (viewer) may only `read`.
 * **default deny** — unknown subjects and unlisted actions are rejected.

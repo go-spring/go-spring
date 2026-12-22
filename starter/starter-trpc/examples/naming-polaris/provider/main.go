@@ -44,7 +44,7 @@ func init() {
 type apiServer struct{}
 
 func (apiServer) Build(ctx context.Context, name string, config StarterTRPC.Config, runtime *inbound.Runtime) (*StarterTRPC.Instance, error) {
-	s, err := StarterTRPC.NewInstance(config)
+	s, err := StarterTRPC.NewInstance()
 	if err != nil {
 		return nil, err
 	}

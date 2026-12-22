@@ -12,27 +12,17 @@ Demonstrates NATS messaging client.
 
 ## Manual Testing
 
-```bash
-cd starter-nats/examples/basic/README.md
-go run . -manual
-```
-
-Expected output:
-```
-main connection: healthy
-work connection: healthy
-message published
-message received
-```
-
 Start NATS first:
 ```bash
 # Start NATS
 docker compose up -d
 
 # Run example (manual mode, keep running)
+cd starter/starter-nats/examples/basic
 go run . -manual
 ```
+
+When it starts, the example prints the manual-mode banner and keeps running. Without `-manual`, the self-test runs automatically, prints `SMOKE OK` when it passes, and exits.
 
 The service keeps running. Press Ctrl+C to stop.
 

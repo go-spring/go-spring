@@ -19,7 +19,7 @@ services:
       start_period: 30s
 
   jaeger:
-    image: jaegertracing/all-in-one:1.60
+    image: jaegertracing/all-in-one:1.76.0
     container_name: gorm-sqlserver-jaeger
     profiles: ["otel"]
     environment:

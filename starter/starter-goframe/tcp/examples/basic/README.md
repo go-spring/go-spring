@@ -22,7 +22,6 @@ after the container stops.
 ## Configuration
 
 ```properties
-spring.http.server.enabled=false
 spring.goframe-tcp.api.addr=:18003
 spring.goframe-tcp.api.name=goframe-tcp-example
 ```

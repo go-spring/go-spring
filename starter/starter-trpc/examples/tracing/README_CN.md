@@ -43,7 +43,7 @@ tracer 来自插件安装的全局 provider，业务代码不写任何后端。
 
 ## 代码结构
 
-- `idl/greet.proto`：服务定义。改完后运行 `./idl/gen-code.sh`
+- `idl/greet.proto`：服务定义。改完后运行 `./idl/gen.sh`
 - `main.go`：服务实现（含应用自己的 span）和自断言
 - `trpc_go.yaml`：filter、插件和采样配置
 - `docker-compose.yml`：Jaeger，同时开查询端口和 OTLP 端口
@@ -51,7 +51,7 @@ tracer 来自插件安装的全局 provider，业务代码不写任何后端。
 ## 手动验证
 
 ```bash
-cd starter/example-tracing
+cd starter/starter-trpc/examples/tracing
 docker-compose up -d          # 先起 Jaeger
 go run . -manual
 ```

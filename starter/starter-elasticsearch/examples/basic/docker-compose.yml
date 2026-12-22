@@ -1,6 +1,6 @@
 services:
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:8.13.0
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.15.0
     container_name: starter-elasticsearch
     environment:
       - discovery.type=single-node
@@ -11,7 +11,7 @@ services:
       - "127.0.0.1:9200:9200"
 
   jaeger:
-    image: jaegertracing/all-in-one:1.60
+    image: jaegertracing/all-in-one:1.76.0
     container_name: elasticsearch-jaeger
     profiles: ["otel"]
     environment:

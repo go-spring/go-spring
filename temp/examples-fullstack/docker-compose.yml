@@ -4,7 +4,7 @@
 # conf/app.properties and main.go.
 services:
   consul:
-    image: hashicorp/consul:1.18
+    image: hashicorp/consul:1.21.5
     container_name: fullstack-consul
     command: agent -dev -client=0.0.0.0
     ports:

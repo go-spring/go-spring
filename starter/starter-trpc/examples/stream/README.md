@@ -31,7 +31,7 @@ provides the startup and the lifecycle.
 
 ## Layout
 
-- `idl/stream.proto`: the service. Run `./idl/gen-code.sh` after editing it
+- `idl/stream.proto`: the service. Run `./idl/gen.sh` after editing it
 - `main.go`: the three method implementations and the self-test
 - `streamfilter.go`: the stream filter on both sides, with the counters
 - `trpc_go.yaml`: the service entry and the client backend, each naming a `stream_filter`
@@ -39,7 +39,7 @@ provides the startup and the lifecycle.
 ## Manual Testing
 
 ```bash
-cd starter/example-stream
+cd starter/starter-trpc/examples/stream
 go run . -manual
 ```
 

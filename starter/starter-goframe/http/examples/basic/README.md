@@ -33,7 +33,6 @@ stop exits zero and closes the listener.
 ## Configuration
 
 ```properties
-spring.http.server.enabled=false
 spring.goframe-http.api.addr=127.0.0.1:18080
 spring.goframe-http.api.name=goframe-http-basic
 ```

@@ -79,13 +79,13 @@ RPC(`grpc`、`kitex`、`thrift`、`dubbo`……)类 starter 自持一个网络�
 
 | Family | 键 | 实例 | gs.Server bean | 标准装配(ADD) | REPLACE |
 | --- | --- | --- | --- | --- | --- |
-| `echo` | `spring.echo.<name>` | 逐条目 | `<name>` | `NewInstance(c)` → `Instance.Echo` | 自己构建 `&Instance{Echo, HTTPServer, TLSConfig}` |
-| `gin` | `spring.gin.<name>` | 逐条目 | `<name>` | `NewInstance(c)` → `Instance.Engine` | 自己构建 `&Instance{Engine, HTTPServer, TLSConfig}` |
-| `hertz` | `spring.hertz.<name>` | 逐条目 | `<name>` | `NewInstance(c)` → `Instance.Hertz` | 自己构建 `&Instance{Hertz, Addr}` |
-| `http-server` | `spring.http.<name>` | 逐条目 | `<name>` | `NewInstance(c)` → `Instance.ServeMux`;中间件走 `Instance.HTTPServer.Handler` | 自己构建 `&Instance{ServeMux, HTTPServer, TLSConfig}` |
+| `echo` | `spring.echo.<name>` | 逐条目 | `echo.<name>` | `NewInstance(c)` → `Instance.Echo` | 自己构建 `&Instance{Echo, HTTPServer, TLSConfig}` |
+| `gin` | `spring.gin.<name>` | 逐条目 | `gin.<name>` | `NewInstance(c)` → `Instance.Engine` | 自己构建 `&Instance{Engine, HTTPServer, TLSConfig}` |
+| `hertz` | `spring.hertz.<name>` | 逐条目 | `hertz.<name>` | `NewInstance(c)` → `Instance.Hertz` | 自己构建 `&Instance{Hertz, Addr}` |
+| `http-server` | `spring.http.<name>` | 逐条目 | `http.<name>` | `NewInstance(c)` → `Instance.ServeMux`;中间件走 `Instance.HTTPServer.Handler` | 自己构建 `&Instance{ServeMux, HTTPServer, TLSConfig}` |
 | `thrift` | `spring.thrift.<name>` | 逐条目 | `thrift.<name>` | `NewInstance(c)` 校验线协议设置 → 设置 `Instance.Processor` | 无:`TSimpleServer` 在 Run 里按 `Instance.Config` 构建 |
 | `grpc-server` | `spring.grpc.<name>` | 逐条目 | `grpc.<name>` | `NewInstance(c)` → `Instance.GRPC`;选项来自 `Config.ServerOptions()` | 自己构建 `&Instance{Addr, GRPC}`,即 `grpc.NewServer(opts...)` |
-| `dubbo` | `spring.dubbo.server.<name>`(instance:`spring.dubbo.global`) | 逐条目,一个进程级 instance | `<name>` | 注入 `*Assembly` bean → `Assembly.NewServer(name, c)` → `Instance.Native` | 同一个 `Assembly.NewServer(name, c, opts...)` |
+| `dubbo` | `spring.dubbo.server.<name>`(instance:`spring.dubbo.global`) | 逐条目,一个进程级 instance | `dubbo.<name>` | 注入 `*Assembly` bean → `Assembly.NewServer(name, c)` → `Instance.Native` | 同一个 `Assembly.NewServer(name, c, opts...)` |
 | `goframe-{http,tcp,ws}` | `spring.goframe-<proto>.<name>` | 逐条目 | `<family>.<name>` | `NewInstance(c)` → `Instance.HTTP` / `.TCP` / `.WS` | 无:原生对象只由 `Config` 配置 |
 | `goframe-grpc` | `spring.goframe-grpc.<name>` | 逐条目 | `goframe-grpc.<name>` | `NewInstance(c)` → `Instance.GRPC` | `NewInstance(c, grpc.ServerOption...)`;基础选项来自 `Config.GrpcServerConfig()` |
 | `kratos-{http,grpc,ws}` | `spring.kratos-<proto>.<name>` | 逐条目 | `kratos-<proto>.<name>` | `NewInstance(c)` → `Instance.HTTP` / `.GRPC` / `.WS` | `NewInstance(c, kratos.Option...)`——registrar、metadata、启停 hook |
@@ -249,8 +249,8 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
 
     不是接缝（该 starter 私有的类型，不会有第二个实现来抢，如 `*gredis.Client`）→ 裸的
     实例名即可。另外「一个构造函数一个 bean」的实现可以不写 `Name`：gs 的默认 bean 名
-    取自构造函数名（`gs_bean/bean.go`），本身就是天然的区分度（kratos / goframe / hertz
-    的 server bean 就是这么活的）。
+    取自构造函数名（`gs_bean/bean.go`），本身就是天然的区分度（默认的 traffic propagator
+    bean 就是这么活的）。server bean 是逐条目的，一律显式命名 `<family>.<name>`。
 
     限定词跟随「**这个实现是什么**」，不跟随「现在有几个实现」—— gorm 在只有 mysql 一个
     方言时也叫 `mysql.default`。拿个数当判据，家族长第二个成员时就必须回头给第一个改名，
@@ -262,7 +262,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
     ——`spring.discovery` 的直接子键永远是一个中心条目。
   - 两条路的不变量一致:**永远不要让用户自选的名字和框架 key 同层。** 条目模型由构造保证
     这一点 —— 家族这一层只有实例条目。需要把框架级设置和实例并列的家族不得采用本形状。
-    单实例家族(`spring.http.server`)的 key 直接挂在家族前缀下,因为它根本没有实例名。
+    单实例组件(`spring.actuator`)的 key 直接挂在属性前缀下,因为它根本没有实例名。
 - **地址必填 —— fail-fast。** client 绝不能静默回退到 `localhost`。字段默认空
   (`${addr:=}`)。单字段必填校验通过 `expr` tag 在配置绑定阶段完成（字符串用
   `expr:"$ != ''"`,切片用 `expr:"len($) > 0"`）。跨字段规则（"addr 或 service-name
@@ -337,10 +337,10 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   - `starter.go` —— `init()` 期的 `gs.Group` / `gs.Module` 注册,以及组装 bean 的
     构造函数(`newClient`)。
   - `discovery.go` —— 客户端服务发现接缝:driver 入口问一次
-    `Runtime.UsesDiscovery(serviceName)`,为真才按配置 `discovery` 标签从 center
-    解析出的后端(`center.Discovery().Get(c.Discovery)`)构造
-    `discovery.NewResolver`（固定 scheme）；没有 service-name 或 mesh 模式则走直连
-    分支。`Resolver` 是纯快照函数——无资源、无 `Stop`,新鲜度全在 discovery 后端
+    `Runtime.UsesDiscovery(serviceName)`,为真才调
+    `Runtime.DiscoveryChain(ctx, system, c.Discovery, c.ServiceName, c.Scheme)`
+    ——只取种子地址、自己路由的客户端用前半的 `Runtime.DiscoveryResolver`——不手工解析
+    标签、不手工建 resolver；没有 service-name 或 mesh 模式则走直连分支。`Resolver` 是纯快照函数——无资源、无 `Stop`,新鲜度全在 discovery 后端
     bean 内部——所以不按 client 缓存、`Destroy` 时也无需回收。driver 各自的 dialer(把
     resolver 之上建 round-robin `Chain`,每次建连 `Pick`)留在 `config.go` /
     `starter.go`;这里只放 resolver 的构建。所有发现模式的链都按同一套建:挂
@@ -488,7 +488,7 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
 - **按角色拆,不按后端拆。** Nacos、Consul、etcd 都是**双能力**后端 —— 既做配置也做
   服务发现。这两者在 Go-Spring 里是不同的接入点,因此落在不同 starter:**config**
   角色是配置 Provider 类 starter(本形态);**discovery** 角色走 client 侧
-  (`cloud/discovery`,§3)或框架原生(`contrib/discovery/`,§3)。配置 Provider 类
+  (`cloud/discovery`,§3)或框架原生。配置 Provider 类
   starter 只做 config 角色,别的都不做。命名对标 Spring Cloud Alibaba
   (`nacos-config` vs `nacos-discovery`)。
 - **它注册的是 provider,不是 bean。** 接缝是 `init()` 里的
@@ -607,7 +607,8 @@ key/group 下管理 Go-Spring 自家出向客户端与业务侧治理,封装的 
   `cloud/discovery`(由 driver 的 dialer 钩子构建 `Loader`)把 `ServiceName`
   解析成实时端点,这对各基础设施客户端是通用的。RPC 的 **provider** 注册按上述原则
   保持框架原生。`ServiceName` 为空时 client 按地址直连,行为不变。各框架原生注册进
-  consul/etcd/nacos/zookeeper/polaris 的示例见 `contrib/discovery/`。
+  consul/etcd/nacos/zookeeper/polaris 的示例见 `starter/*/examples/` 下的
+  `naming-*` 与 `discovery-*`。
 - **服务网格模式是一个寻址决策,由组合根解析一次。** 注入 sidecar
   (Istio/Envoy、Linkerd)后它已负责发现与负载均衡,应用自带的再叠加就会双重负载
   均衡,并让拓扑/离群逻辑错乱。进程级开关(`mesh.Enabled`,默认按 sidecar 环境变量

@@ -55,7 +55,6 @@ applied, and the provider is reached through the registry.
 `conf/app.properties`:
 
 ```properties
-spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.api.addr=127.0.0.1:20006

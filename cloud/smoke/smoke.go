@@ -56,11 +56,12 @@ var exit = os.Exit
 //
 // -manual skips f and keeps the application running for interactive
 // verification, printing manualHint after "Server is running. " so the
-// example can point at its own URLs.
+// example can point at its own URLs. Go-Spring command-line properties
+// ("-D key=value") pass through to the application unchanged.
 func Main(f func(), manualHint string) {
 	chdirToCaller()
 	manual := flag.Bool("manual", false, "run in manual verification mode (server stays up)")
-	flag.Parse()
+	_ = flag.CommandLine.Parse(withoutProperties(os.Args[1:]))
 
 	// Unset env vars that leak from the developer shell so runs are reproducible
 	// and consistent with sibling examples.
@@ -82,6 +83,30 @@ func Main(f func(), manualHint string) {
 		}()
 	}
 	gs.Run()
+}
+
+// withoutProperties drops the Go-Spring command-line properties ("-D key=value"
+// or "-Dkey=value") from args. The config layer reads them from os.Args
+// itself; the flag package would reject them, since -D is not a flag Main
+// defines. GS_ARGS_PREFIX overrides the prefix, as it does for the config
+// layer.
+func withoutProperties(args []string) []string {
+	prefix := "-D"
+	if s := strings.TrimSpace(os.Getenv("GS_ARGS_PREFIX")); s != "" {
+		prefix = s
+	}
+	kept := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		if args[i] == prefix {
+			i++ // the value that follows is the property, not a flag either
+			continue
+		}
+		if strings.HasPrefix(args[i], prefix) {
+			continue
+		}
+		kept = append(kept, args[i])
+	}
+	return kept
 }
 
 // Resp is one answer from the server under test, with the body fully read.
@@ -291,12 +316,18 @@ func HexID(n int) string {
 // frames up from here, through the file name the compiler recorded. It relies
 // on Main being called directly from the example's main.go, and on the binary
 // not being built with -trimpath, which strips the directory from that name.
+// A binary run elsewhere — built on the host, started in a container that
+// mounts the example at another path and sets the working directory itself —
+// keeps the working directory it was started in.
 func chdirToCaller() {
 	_, file, _, ok := runtime.Caller(2)
 	if !ok {
 		Fail("locate the caller's source file")
 	}
 	dir := filepath.Dir(file)
+	if _, err := os.Stat(dir); err != nil {
+		return
+	}
 	if err := os.Chdir(dir); err != nil {
 		Fail("chdir to %s: %v", dir, err)
 	}

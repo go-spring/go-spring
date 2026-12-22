@@ -191,8 +191,8 @@ selection, mirroring the nacos adapter.
 
 ## Smoke Test
 
-[examples/basic/wiring_test.go/check.sh](examples/basic/wiring_test.go/check.sh) runs the unit tests, then — if Docker is
-available — starts an etcd node, boots [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go) (which
+[examples/basic/check.sh](examples/basic/check.sh) runs the unit tests, then — if Docker is
+available — starts an etcd node, boots [examples/basic/](examples/basic/main.go) (which
 registers, reads the keys back, then SIGTERMs itself so the deregister path
 runs), and asserts the instance appeared. It is skipped gracefully without
 Docker.

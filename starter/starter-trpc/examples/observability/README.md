@@ -70,7 +70,7 @@ covers metrics, call records and logs.
 ## Manual Testing
 
 ```bash
-cd starter/example-observability
+cd starter/starter-trpc/examples/observability
 go run . -manual
 ```
 

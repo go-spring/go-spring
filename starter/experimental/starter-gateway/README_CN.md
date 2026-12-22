@@ -29,7 +29,7 @@ go get go-spring.org/starter-gateway
 
 ### 1. 导入 `starter-gateway` 包
 
-路由是纯配置，无需任何应用 bean，匿名导入即可。参考 [main.go](examples/basic/wiring_test.go/main.go)。
+路由是纯配置，无需任何应用 bean，匿名导入即可。参考 [main.go](examples/basic/main.go)。
 
 ```go
 import _ "go-spring.org/starter-gateway"
@@ -37,7 +37,7 @@ import _ "go-spring.org/starter-gateway"
 
 ### 2. 在配置中声明路由
 
-在项目的[配置文件](examples/basic/wiring_test.go/conf/app.properties)中添加路由配置。每条路由包含一个 id、
+在项目的[配置文件](examples/basic/conf/app.properties)中添加路由配置。每条路由包含一个 id、
 一组断言、可选的过滤器链，以及一个上游目标：
 
 ```properties
@@ -63,7 +63,7 @@ spring.gateway.routes.api.upstream.target=http://127.0.0.1:19000
 | --- | --- | --- |
 | `path` | ant 风格路径模式（`*` 单段，`**` 任意） | `/api/orders/**` |
 | `methods` | 逗号分隔的 HTTP 方法列表 | `GET,POST` |
-| `host` | 精确 host 或 `*.suffix` 通配 | `*.examples/basic/wiring_test.go.com` |
+| `host` | 精确 host 或 `*.suffix` 通配 | `*.examples/basic/.com` |
 | `headers` | `K:V;K2:V2`，全部必须满足 | `X-Env:prod` |
 | `queries` | `k=v;k2=v2`，全部必须满足 | `version=2` |
 | `after` | RFC3339 时间，仅在此之后匹配 | `2026-01-01T00:00:00Z` |
@@ -117,7 +117,7 @@ spring.gateway.routes.api.upstream.target=http://127.0.0.1:19000
 
 ## 核心特性
 
-[main.go](examples/basic/wiring_test.go/main.go) 演示并断言：
+[main.go](examples/basic/main.go) 演示并断言：
 
 * **路由 + 断言匹配** —— `/api/**` 被正确路由，未匹配路径干净地返回 `404`，不接触任何上游。
 * **过滤器链** —— 在上游看到请求之前剥掉 `/api` 前缀并注入 `X-From` 头。

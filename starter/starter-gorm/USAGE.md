@@ -136,7 +136,6 @@ spring.gorm.primary.ping-timeout=1500ms
 spring.gorm.primary.slow-threshold=200ms
 
 # --- actuator (aggregates the per-instance gorm health indicators) ----------
-spring.http.server.enabled=false
 spring.actuator.addr=:9370
 
 # --- observability (starter-otel) -------------------------------------------
@@ -172,8 +171,8 @@ for them.
 External dependencies (docker):
 
 ```bash
-docker run -d --name mysql -e MYSQL_ROOT_PASSWORD=123456 -e MYSQL_DATABASE=test -p 3306:3306 mysql:9
-docker run -d --name jaeger -p 16686:16686 -p 4317:4317 jaegertracing/all-in-one:latest
+docker run -d --name mysql -e MYSQL_ROOT_PASSWORD=123456 -e MYSQL_DATABASE=test -p 3306:3306 mysql:8
+docker run -d --name jaeger -p 16686:16686 -p 4317:4317 jaegertracing/all-in-one:1.76.0
 ```
 
 **Verify**:

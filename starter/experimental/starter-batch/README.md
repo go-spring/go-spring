@@ -164,7 +164,7 @@ on the next boot from the last committed checkpoint.
 
 ## Example
 
-See [`examples/basic/wiring_test.go/`](examples/basic/wiring_test.go) for a runnable demo.
+See [`examples/basic/`](examples/basic/) for a runnable demo.
 ### Log tag
 
 Runtime logs from this module carry the tag `_app_batch` (batch starter). Tune them independently of the

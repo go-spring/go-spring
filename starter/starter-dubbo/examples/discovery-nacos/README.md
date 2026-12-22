@@ -31,7 +31,7 @@ examples/discovery-nacos/
 ├── idl/greet.proto          # protobuf IDL
 ├── idl/greet.pb.go          # protoc-generated messages (DO NOT EDIT)
 ├── idl/greet.triple.go      # Triple-generated stubs (DO NOT EDIT)
-├── idl/gen-code.sh          # regenerates idl/*.go from the IDL
+├── idl/gen.sh               # regenerates idl/*.go from the IDL
 ├── provider/handler.go      # GreetProvider + Server bean (service registration; registry comes from conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(); long-lived, registers into Nacos
 ├── provider/conf/app.properties  # provider config (listen address + native config file)
@@ -87,22 +87,10 @@ Or the one-shot smoke test:
 bash scripts/smoke-test.sh
 ```
 
-## Verification status (known blocker)
+## Verification status
 
-As of 2026-12-13 the current smoke-test changes are **not verified end to end**.
-
-The failure was reproduced and its cause identified: Nacos 2.x answers its HTTP
-readiness endpoint before its gRPC channel (8848+1000) can serve, while both the
-provider's `interface -> application` mapping publish and the consumer's
-discovery read go through that channel. The SDK gives up after a few start-up
-attempts a few milliseconds apart, and dubbo-go does not retry, so the mapping
-is missing and the consumer reports `No provider available`. The current changes
-add a canary (`scripts/wait-nacos`) that waits for a real gRPC read/write and a
-retry in the consumer. They build and vet cleanly, but the full smoke run has
-not passed.
-
-The blocker is environmental, not the example: `nacos/nacos-server:v2.3.2` is
-amd64-only and hangs on cold start under arm64 emulation on the machine used
-here; a `docker restart` makes it ready in about 45 seconds. Verify on amd64 (or
-after the container is confirmed fully ready) before relying on the smoke
-result. Do not treat this example as verified until then.
+Verified against `nacos/nacos-server:v2.4.3`: `bash scripts/check-examples.sh
+starter/starter-dubbo/examples/discovery-nacos` passes the full smoke round-trip.
+The smoke waits for a real gRPC read/write (`scripts/wait-nacos`) before starting
+the provider, so Nacos answering HTTP readiness before its gRPC channel is ready
+does not race the lookup.

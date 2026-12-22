@@ -103,7 +103,6 @@ already enabled and the client spans go to the instance's stdout exporter. No cl
 ## Configuration
 
 ```properties
-spring.http.server.enabled=false
 
 spring.dubbo.global.config-file=conf/dubbogo.yaml
 spring.dubbo.server.observe.addr=127.0.0.1:20010

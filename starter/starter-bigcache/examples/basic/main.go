@@ -62,13 +62,19 @@ type Service struct {
 // mounts it on the net/http server.
 var webMux *http.ServeMux
 
+// The net/http entry's Server bean (httpsvr.go), named after the entry; its
+// Build reads webMux, which main fills in before the application starts.
+func init() {
+	gs.Provide(func() StarterHTTPServer.Server { return apiServer{} }).Name("api")
+}
+
 func main() {
 	// Here `s` is not referenced by any other object,
 	// so we need to register it as a root object.
 	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	// The HTTP surface: a ServeMux with the two handlers, mounted by the
-	// net/http server's Driver bean (httpsvr.go) on ${spring.http.api}.
+	// net/http server's Server bean (httpsvr.go) on ${spring.http.api}.
 	mux := http.NewServeMux()
 	webMux = mux
 	// Define a handler to GET a value from the hot cache.
@@ -91,8 +97,6 @@ func main() {
 		}
 		_, _ = w.Write([]byte("OK"))
 	})
-	gs.Provide(func() StarterHTTPServer.Driver { return httpDriver{} }).Name("api")
-
 	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)
 		runTest(svrBean.Interface().(*Service))

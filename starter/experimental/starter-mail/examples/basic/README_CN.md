@@ -11,29 +11,19 @@
 
 ## 手动验证
 
-```bash
-cd starter-mail/examples/basic/go.mod
-go run . -manual
-```
-
-预期输出：
-```
-mail sent successfully
-```
-
 需要先启动 Mailpit：
 ```bash
 # 启动 Mailpit
 docker compose up -d
-
-# 运行示例（manual 模式，保持运行）
-go run . -manual
-
-# 查看发送的邮件
-open http://127.0.0.1:8025
 ```
 
-服务保持运行，可以用对应 CLI 工具验证。`Ctrl+C` 退出服务。
+不带 `-manual` 运行自测，让它发送并验证邮件：
+```bash
+cd starter/experimental/starter-mail/examples/basic
+go run .
+```
+
+随后打开 `http://127.0.0.1:8025` 查看捕获的邮件。自测通过后会打印 `SMOKE OK` 并退出。带 `-manual` 时 `smoke.Main` 会跳过自测，只保持应用运行；按 Ctrl+C 退出。
 
 ## 冒烟测试
 

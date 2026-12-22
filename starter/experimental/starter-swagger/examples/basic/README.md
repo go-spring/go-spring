@@ -12,7 +12,7 @@ Demonstrates Swagger UI integration.
 
 Terminal 1, start the service:
 ```bash
-cd starter-swagger/examples/basic/main.go
+cd starter/experimental/starter-swagger/examples/basic
 go run . -manual
 ```
 

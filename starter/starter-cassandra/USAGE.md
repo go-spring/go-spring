@@ -2,8 +2,8 @@
 
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `client.go`, `driver.go`,
-`health.go`) and the runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) (self-asserting smoke via
-`examples/basic/wiring_test.go/check.sh`) — file:line spot-checks in brackets below. **CQL semantics and the gocql API
+`health.go`) and the runnable [examples/basic/](examples/basic/) (self-asserting smoke via
+`examples/basic/check.sh`) — file:line spot-checks in brackets below. **CQL semantics and the gocql API
 are [gocql's own documentation](https://pkg.go.dev/github.com/gocql/gocql)** (ScyllaDB speaks the
 same native protocol, so one starter covers both [config.go:26-28]) — everything below is
 go-spring's increment.
@@ -31,7 +31,7 @@ demo/
     └── app.properties
 ```
 
-**go.mod** (deps that matter — module names follow the examples/basic/wiring_test.go's go.mod layout):
+**go.mod** (deps that matter — module names follow the examples/basic/'s go.mod layout):
 
 ```
 require (
@@ -114,8 +114,8 @@ spring.observability.metrics.exporter=prometheus
 ```
 
 **Verify** (start Cassandra first — `docker compose up -d` with the
-[examples/basic/wiring_test.go's docker-compose.yml](examples/basic/wiring_test.go/docker-compose.yml), Cassandra 5, port 9042; boot is slow,
-the examples/basic/wiring_test.go's check.sh waits up to 240s on `cqlsh -e "DESCRIBE CLUSTER"`):
+[examples/basic/'s docker-compose.yml](examples/basic/docker-compose.yml), Cassandra 5, port 9042; boot is slow,
+the examples/basic/'s check.sh waits up to 240s on `cqlsh -e "DESCRIBE CLUSTER"`):
 
 ```bash
 go run .                          # boot fails fast if the cluster is unreachable (needs ping=true; off by default)

@@ -3,7 +3,7 @@
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified
 against the starter source (`starter.go`, `config.go`, `client.go`, `driver.go`,
 `health.go`, `resilience_test.go`) and the runnable examples
-([examples/basic/wiring_test.go/](examples/basic/wiring_test.go/) — self-asserting smoke; [example-otel/](example-otel/),
+([examples/basic/](examples/basic/) — self-asserting smoke; [example-otel/](example-otel/),
 [example-cloudnative/](example-cloudnative/), [examples/load/source.go/](examples/load/source.go/)). Elasticsearch
 semantics and the go-elasticsearch v8 API are
 [the client's own documentation](https://www.elastic.co/guide/en/elasticsearch/client/go-api/current/index.html)
@@ -20,11 +20,11 @@ a prefix check). The `spring.elasticsearch` prefix names the implementation, so 
 ## 1. Complete worked project
 
 One service with a direct instance, a discovery-backed instance, and actuator + otel wired in.
-File tree (mirrors examples/basic/wiring_test.go/ + example-otel/): `go.mod`, `main.go`, `discovery.go`,
+File tree (mirrors examples/basic/ + example-otel/): `go.mod`, `main.go`, `discovery.go`,
 `service.go`, `conf/app.properties`.
 
 
-**go.mod** (deps that matter — versions as in examples/basic/wiring_test.go/go.mod):
+**go.mod** (deps that matter — versions as in examples/basic/go.mod):
 
 ```
 require (
@@ -53,7 +53,7 @@ func main() { gs.Run() }
 ```
 
 **discovery.go** — registers the backend a `service-name` instance resolves through (a real
-deployment points Consul/Nacos/k8s here; see examples/basic/wiring_test.go/discovery.go):
+deployment points Consul/Nacos/k8s here; see examples/basic/discovery.go):
 
 ```go
 package main
@@ -106,7 +106,7 @@ func init() {
 ```
 
 **conf/app.properties** — the complete surface actually used above (style copied from
-examples/basic/wiring_test.go/conf/app.properties + example-otel/conf/app.properties):
+examples/basic/conf/app.properties + example-otel/conf/app.properties):
 
 ```properties
 # --- direct instance --------------------------------------------------------
@@ -130,7 +130,7 @@ spring.observability.metrics.port=9464
 spring.observability.metrics.path=/metrics
 ```
 
-**Verify** (start ES first — see examples/basic/wiring_test.go/docker-compose.yml; ES 8.13 single-node, security off,
+**Verify** (start ES first — see examples/basic/docker-compose.yml; ES 8.13 single-node, security off,
 takes up to 120 s on first boot, and Jaeger via example-otel/docker-compose.yml if tracing):
 
 ```bash
@@ -377,7 +377,7 @@ grep _app_elasticsearch_access app.log | tail -1
 ### 4.3 Resilience / fault drill (examples/load/source.go style)
 
 ```properties
-# NOTE: governance RULES go in conf/governance.properties, wired by the examples/basic/wiring_test.go's source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
+# NOTE: governance RULES go in conf/governance.properties, wired by the examples/basic/'s source starter (source.go) (see cloud/governance/controlplane/source's USAGE).
 spring.resilience.driver=default
 spring.governance.client.resilience.rate-limit=5          # burst > 5 concurrent → ErrRateLimited rejections
 spring.governance.client.resilience.error-threshold=20
@@ -399,7 +399,7 @@ spring.elasticsearch.disc.service-name=es-cluster
 ```
 
 A successful boot + `HealthCheck` proves the addresses came from the discovery backend, not
-config (examples/basic/wiring_test.go/ feature 5). Remember the resolution is one-shot: moving the instance later
+config (examples/basic/ feature 5). Remember the resolution is one-shot: moving the instance later
 requires a restart (§2.4).
 
 ### 4.5 Server-down behavior
@@ -418,7 +418,7 @@ requires a restart (§2.4).
 | Boot fails "failed to reach elasticsearch cluster" | Unreachable address / wrong credentials / fingerprint mismatch / ES still booting (up to 120 s) | Fix connectivity; wait for `curl http://127.0.0.1:9200` to answer, restart. |
 | Boot fails `discovery ... returned no endpoints` | service-name unknown to the backend, or backend not registered | Register the backend bean (a named discovery.Discovery bean) before gs.Run; check the service name. |
 | Panic on a nil context inside a request | `http.Request.WithContext` panics on a nil context | Pass `WithContext(ctx)` on every call; never use the no-context API variant. |
-| Boot fails on `addresses` validation though service-name is set | `addresses` is required unconditionally (`len($) > 0`) | Keep a dummy address (the examples/basic/wiring_test.go's pattern) — it is overridden. |
+| Boot fails on `addresses` validation though service-name is set | `addresses` is required unconditionally (`len($) > 0`) | Keep a dummy address (the examples/basic/'s pattern) — it is overridden. |
 | No spans/metrics though code is correct | starter-otel not imported | The resilience layer's signals ride the OTel globals; import starter-otel and configure exporters. |
 | No access log lines | log tag filtered by logger config | Check logger config for `_app_elasticsearch_access`. |
 | Custom driver instance has no breaker/metrics | Only DefaultDriver installs dynamicTransport | Use DefaultDriver, or install the declaration+resilience transport yourself in the custom driver. |

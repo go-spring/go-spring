@@ -61,5 +61,5 @@ listener 已释放。不需要任何外部服务。
 ```bash
 go install github.com/cloudwego/kitex/tool/cmd/kitex@latest
 go install github.com/cloudwego/thriftgo@latest
-./scripts/gen-code.sh
+./idl/gen.sh
 ```

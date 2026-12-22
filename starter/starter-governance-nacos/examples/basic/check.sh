@@ -15,20 +15,7 @@ compose up -d
 # call uses). A raw TCP probe (/dev/tcp) both fails in some shells and accepts
 # before Nacos finishes booting, racing the example's first publish; the
 # readiness endpoint is the real signal. Nacos boot is slow, allow up to 3min.
-echo "== waiting for the service to be ready =="
-for _ in $(seq 1 90); do
-    if curl -fsS "http://127.0.0.1:8848/nacos/v1/console/health/readiness" >/dev/null 2>&1; then
-        break
-    fi
-    if curl -fsS "http://127.0.0.1:8848/nacos/v3/admin/core/state" >/dev/null 2>&1; then
-        break
-    fi
-    # Polaris (Nacos protocol compatible) exposes its OpenAPI on 8090.
-    if curl -fsS "http://127.0.0.1:8090/" >/dev/null 2>&1; then
-        break
-    fi
-    sleep 2
-done
+smoke_wait_http "http://127.0.0.1:8848/nacos/v1/console/health/readiness http://127.0.0.1:8848/nacos/v3/admin/core/state http://127.0.0.1:8090/" 180
 
 smoke_run_go_example 60
 echo "== OK =="

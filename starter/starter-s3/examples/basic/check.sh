@@ -12,13 +12,7 @@ smoke_require_docker -p gs-s3-example
 compose up -d
 
 # Wait for the MinIO health endpoint (up to 60s).
-echo "== waiting for the service to be ready =="
-for _ in $(seq 1 60); do
-    if curl -fsS http://127.0.0.1:9000/minio/health/live >/dev/null 2>&1; then
-        break
-    fi
-    sleep 1
-done
+smoke_wait_http http://127.0.0.1:9000/minio/health/live 60
 
 smoke_run_go_example 60
 grep -q "Object round trip OK:" "${SMOKE_OUT}" || {

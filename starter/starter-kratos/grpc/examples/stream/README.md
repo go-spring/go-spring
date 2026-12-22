@@ -9,8 +9,6 @@ All three gRPC streaming shapes on one kratos server: server-streaming (`Feed`),
 ## Configuration
 
 ```properties
-# Disable Go-Spring's built-in HTTP server so the kratos server owns its ports.
-spring.http.server.enabled=false
 
 spring.kratos-grpc.api.addr=127.0.0.1:18121
 spring.kratos-grpc.api.name=kratos-stream

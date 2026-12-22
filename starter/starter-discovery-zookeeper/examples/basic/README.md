@@ -12,24 +12,17 @@ Demonstrates ZooKeeper service registration and discovery.
 
 ## Manual Testing
 
-```bash
-cd starter-discovery-zookeeper/examples/basic/check.sh
-go run . -manual
-```
-
-Expected output:
-```
-instances found: ...
-```
-
 Start ZooKeeper first:
 ```bash
 # Start ZooKeeper
 docker compose up -d
 
 # Run the example
+cd starter/starter-discovery-zookeeper/examples/basic
 go run . -manual
 ```
+
+When it starts, the example prints the manual-mode banner and keeps running. Without `-manual`, the self-test runs automatically, prints `SMOKE OK` when it passes, and exits.
 
 ## Smoke Test
 

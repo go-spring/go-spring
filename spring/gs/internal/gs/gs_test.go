@@ -73,7 +73,7 @@ func TestWrapInjectErr(t *testing.T) {
 		var e *InjectionError
 		assert.That(t, errors.As(got, &e)).True()
 		assert.That(t, e.Bean).Equal("b1")
-		assert.String(t, got.Error()).Equal("wire bean b1, err ctx 42: boom")
+		assert.String(t, got.Error()).Equal("cannot wire bean b1: ctx 42: boom")
 		assert.String(t, e.Unwrap().Error()).Equal("ctx 42: boom")
 		assert.That(t, errors.Unwrap(e.Unwrap())).Same(cause)
 	})
@@ -89,7 +89,7 @@ func TestWrapInjectErr(t *testing.T) {
 		got := WrapInjectErr("b1", cause)
 		var e *InjectionError
 		assert.That(t, errors.As(got, &e)).True()
-		assert.String(t, got.Error()).Equal("wire bean b1, err boom")
+		assert.String(t, got.Error()).Equal("cannot wire bean b1: boom")
 	})
 
 	t.Run("non-string format arg falls back to the original error", func(t *testing.T) {
@@ -97,6 +97,6 @@ func TestWrapInjectErr(t *testing.T) {
 		var e *InjectionError
 		assert.That(t, errors.As(got, &e)).True()
 		assert.That(t, e.Bean).Equal("b1")
-		assert.String(t, got.Error()).Equal("wire bean b1, err boom")
+		assert.String(t, got.Error()).Equal("cannot wire bean b1: boom")
 	})
 }

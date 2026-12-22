@@ -29,5 +29,12 @@ jobs:
           go-version-file: starter/starter-http-client/go.mod
           cache: false
 
+      # scripts/gofmt-all.sh --check formats with goimports; a fresh runner has
+      # only the toolchain.
+      - name: Install goimports
+        run: |
+          go install golang.org/x/tools/cmd/goimports@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
       - name: Read-only checks
         run: bash scripts/check-all.sh

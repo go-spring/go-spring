@@ -21,7 +21,7 @@ path, err := flatten.SplitPath("server.port")
 _ = path // [{key server} {key port}]
 _ = flatten.JoinPath(path)
 
-s := flatten.NewPropertiesStorage(flatten.NewProperties(flat))
+s := flatten.NewProperties(flat)
 v, _ := s.Value("server.port")
 ```
 
@@ -35,7 +35,6 @@ v, _ := s.Value("server.port")
 | `JoinPath([]Path) string` | `SplitPath` 的逆操作，可往返 |
 | `Properties` | 扁平 `key -> string` 存储，支持 `Get` / `Set` / `Data` |
 | `MapProperties(map[string]any) *Properties` | 等价于 `NewProperties(Flatten(m))` |
-| `PropertiesStorage` | 把 `Properties` 适配成 `Storage` 接口 |
 | `PrefixedStorage` | 包装任意 `Storage`，透明地为所有 key 增加前缀 |
 | `LayeredStorage` | 按固定优先级组合多个配置源，实现 `Storage` |
 | `LayeredStorage.Sources() []Source` | 各配置源的只读快照（按优先级降序、不合并） |
@@ -78,7 +77,7 @@ type Storage interface {
 }
 ```
 
-语义要点（以 `PropertiesStorage` 为例，`server.port=8080` 时）：
+语义要点（以 `Properties` 为例，`server.port=8080` 时）：
 
 - **`Exists` 是前缀感知的**：`Exists("server")` 与 `Exists("server.port")` 都是
   `true`（中间节点也算存在），`Exists("server.host")` 是 `false`。它服务于

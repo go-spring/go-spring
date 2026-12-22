@@ -14,7 +14,8 @@ smoke_require_docker
 provider_pid=""
 provider_bin=""
 smoke_cleanup() {
-    rm -f "${SMOKE_OUT:-}"
+    rm -f "${SMOKE_OUT:-}" "${SMOKE_BIN:-}"
+    [ -z "${SMOKE_COMPOSE_DOWN:-}" ] || compose down -v >/dev/null 2>&1 || true
     [ -n "${provider_pid}" ] && kill "${provider_pid}" 2>/dev/null || true
     [ -n "${provider_bin}" ] && rm -rf "$(dirname "${provider_bin}")" 2>/dev/null || true
 }

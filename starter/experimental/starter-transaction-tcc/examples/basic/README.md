@@ -11,7 +11,7 @@ Demonstrates TCC distributed transactions (Try-Confirm-Cancel mode) using starte
 ## Manual Testing
 
 ```bash
-cd starter-transaction-tcc/examples/basic/conf/app-otel.properties
+cd starter/experimental/starter-transaction-tcc/examples/basic
 go run . -manual
 ```
 

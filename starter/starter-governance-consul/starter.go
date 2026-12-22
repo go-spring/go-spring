@@ -76,15 +76,18 @@ func init() {
 		starter.Claims("${spring.governance.source}", "consul"),
 		starter.Config[transportConfig](),
 	)
-	gs.Module(gs.OnProperty(sourcePrefix), func(r gs.BeanProvider, p flatten.Storage) error {
-		backend, _ := p.Value(sourcePrefix + ".backend")
-		if backend == "" {
-			return errutil.Explain(nil, "governance consul source: %q is required", sourcePrefix+".backend")
-		}
-		if backend != "consul" {
-			return nil
-		}
-
+	// A configured source block without a backend is a configuration error,
+	// not a request to skip this starter.
+	gs.Module(gs.And(
+		gs.OnProperty(sourcePrefix),
+		gs.Or(
+			gs.Not(gs.OnProperty(sourcePrefix+".backend")),
+			gs.OnProperty(sourcePrefix+".backend").HavingValue(""),
+		),
+	), func(gs.BeanProvider, flatten.Storage) error {
+		return errutil.Explain(nil, "governance consul source: %q is required", sourcePrefix+".backend")
+	})
+	gs.Module(gs.OnProperty(sourcePrefix+".backend").HavingValue("consul"), func(r gs.BeanProvider, p flatten.Storage) error {
 		var c transportConfig
 		if err := conf.Bind(p, &c, "${spring.governance.source}"); err != nil {
 			return err

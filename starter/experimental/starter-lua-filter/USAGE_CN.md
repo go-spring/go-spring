@@ -1,13 +1,13 @@
 # starter-lua-filter 使用说明 — 参考手册
 
 详细使用参考。概览见 [README_CN.md](README_CN.md)。所有行为声明均对照源码
-（`starter.go`、`filter.go`、`config.go`）与自断言的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)
-（`examples/basic/wiring_test.go/check.sh`，零外部依赖）核对。Lua 语言语义与 gopher-lua 运行时见
+（`starter.go`、`filter.go`、`config.go`）与自断言的 [examples/basic/](examples/basic/)
+（`examples/basic/check.sh`，零外部依赖）核对。Lua 语言语义与 gopher-lua 运行时见
 [gopher-lua 文档](https://github.com/yuin/gopher-lua)——本文只讲 go-spring 接线、host API
 与沙箱。
 
-**激活方式**：任一 `spring.lua.filter.instances.*` key —— `gs.Group("${spring.lua.filter}")` 为每个
-`spring.lua.filter.instances.<name>` 条目创建一个名为 `<name>` 的 `*Filter` bean（starter.go:39）。
+**激活方式**：任一 `spring.lua.filter.*` key —— `gs.Module(gs.OnProperty("spring.lua.filter"))` + `conf.BindEach` 为每个
+`spring.lua.filter.<name>` 条目创建一个名为 `<name>` 的 `*Filter` bean（starter.go:39）。
 没有 `enabled` 开关；不配 key 就没有 bean。
 
 ---
@@ -15,7 +15,7 @@
 ## 1. 完整工程示例
 
 一个 `/hello`、`/admin` 路由位于 Lua guard 之后的服务：每个响应打标、`/admin` 需要
-token、规则支持运行时热更新。文件树（即 `examples/basic/wiring_test.go/` 运行的形态）：
+token、规则支持运行时热更新。文件树（即 `examples/basic/` 运行的形态）：
 
 ```
 demo/
@@ -66,7 +66,7 @@ func main() {
 }
 ```
 
-**scripts/guard.lua**（原样取自示例，`examples/basic/wiring_test.go/scripts/guard.lua`）：
+**scripts/guard.lua**（原样取自示例，`examples/basic/scripts/guard.lua`）：
 
 ```lua
 -- observe：把每个请求经 go-spring 日志管道记下来。
@@ -88,12 +88,15 @@ end
 **conf/app.properties** —— 全量配置面：
 
 ```properties
-# 每个 spring.lua.filter.instances.<name> 条目一个 filter；bean 名 = <name>。
-spring.lua.filter.instances.guard.script=./scripts/guard.lua
+# 一个 net/http server 实例（starter-http-server），其 Server bean 用 "guard"
+# Lua filter 包装路由。
+spring.http.api.addr=127.0.0.1:9090
+# 每个 spring.lua.filter.<name> 条目一个 filter；bean 名 = <name>。
+spring.lua.filter.guard.script=./scripts/guard.lua
 ```
 
-监听器是 gs 内建 HTTP server（`spring.http.server.addr`，默认 `:9090`，
-`spring/gs/http.go:66`）——filter 本身不监听端口。
+监听器是 `starter-http-server` 的 `api` 条目（`spring.http.api.addr`，示例中配置为
+`127.0.0.1:9090`）——filter 本身不监听端口。
 
 **验证**：
 
@@ -114,10 +117,10 @@ curl -i -H 'X-Token: sesame' :9090/admin         # 200 admin ok
 
 ```
 import starter-lua-filter
-  └─ gs.Group("${spring.lua.filter}", newFilter, destroyFilter)      starter.go:39
+  └─ gs.Module(gs.OnProperty("spring.lua.filter"), ...) with conf.BindEach      starter.go:39
 
 gs.Run()
-  ├─ 配置绑定：${spring.lua.filter.instances.<name>} → Config（script 路径）
+  ├─ 配置绑定：${spring.lua.filter.<name>} → Config（script 路径）
   ├─ newFilter：compileFile 读取 + 解析 + 编译脚本为唯一可复用的
   │   *lua.FunctionProto，原子存储（filter.go:49-66）。编译失败或文件缺失都会
   │   使启动失败——拼写错误到不了生产。
@@ -186,7 +189,7 @@ spring.gateway.routes.demo.filters=lua(guard)
 
 ## 3. 逐 key 行为参考
 
-### 3.1 本 starter —— `spring.lua.filter.instances.<name>.*`（1 个 key）
+### 3.1 本 starter —— `spring.lua.filter.<name>.*`（1 个 key）
 
 | Key | 类型 | 默认 | 行为 / 联动 | 配错后果 |
 |-----|------|------|------------|----------|
@@ -198,7 +201,7 @@ spring.gateway.routes.demo.filters=lua(guard)
 
 | Key | 归属 | 行为 |
 |-----|------|------|
-| `spring.http.server.addr` | gs 内建 HTTP server | filter 前置的监听器（默认 `:9090`）。 |
+| `spring.http.api.addr` | starter-http-server | filter 前置的 `api` 条目监听器。 |
 | `spring.gateway.routes.<id>.filters` | starter-gateway | `lua(<beanName>)` token 解析导出的 FilterWrapper bean（§2.5）。 |
 
 ---
@@ -233,7 +236,7 @@ logger.lua_filter.tag=_app_lua_filter
 if err := guard.Reload(); err != nil { /* 坏编辑：旧脚本仍在运行 */ }
 ```
 
-演练（正是 `examples/basic/wiring_test.go/main.go:118-131` 断言的内容）：
+演练（正是 `examples/basic/main.go:118-131` 断言的内容）：
 
 1. 编辑 `guard.lua`，让 `/hello` 也 `deny(403, "hello disabled")`。
 2. 调 `Reload()` —— 成功：后续请求在 `/hello` 得到 403，无需重启。
@@ -259,7 +262,7 @@ if err := guard.Reload(); err != nil { /* 坏编辑：旧脚本仍在运行 */ }
 | 症状 | 可能原因 | 处置 |
 |------|----------|------|
 | 启动失败 "lua filter: read script …" / "compile script …" | 脚本路径错误（相对 cwd）或 Lua 语法错误 | 修路径/key 或脚本；报错带文件+行号（filter.go:168-182）。 |
-| filter 静默不生效 | 没配 `spring.lua.filter.instances.*` key（无 bean），或 mux 没经 `guard.Wrap` 挂载 | 补 key；包装 handler（`TagArg("<name>")`）。 |
+| filter 静默不生效 | 没配 `spring.lua.filter.*` key（无 bean），或 mux 没经 `guard.Wrap` 挂载 | 补 key；包装 handler（`TagArg("<name>")`）。 |
 | 每个请求都 500 `lua filter error: …` | 脚本运行时错误（nil 索引、参数错） | 读错误文本，标注 Lua 行号。 |
 | 响应有头但 deny 没触发 | 脚本 `resp.set_header` 后落穿了 | `deny()` 之后必须 `return`；deny 只置短路标志。 |
 | 双重 deny / "http: superfluous WriteHeader" | 脚本调了两次 `deny()` 或 deny 后再写 | `deny()` 后立即 return。 |

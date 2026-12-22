@@ -11,7 +11,7 @@
 ## 手动验证
 
 ```bash
-cd starter-transaction-tcc/examples/basic/conf/app-otel.properties
+cd starter/experimental/starter-transaction-tcc/examples/basic
 go run . -manual
 ```
 

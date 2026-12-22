@@ -20,7 +20,6 @@ gRPC 凭据是原生的 `grpc.ServerOption`，因此属于 `Server` bean，而�
 ## 配置
 
 ```properties
-spring.http.server.enabled=false
 spring.goframe-grpc.api.addr=127.0.0.1:18444
 spring.goframe-grpc.api.name=goframe-grpc-tls
 ```

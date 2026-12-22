@@ -54,17 +54,16 @@ func init() {
 	// key; nothing is displaced implicitly.
 	gs.Provide(func() Driver { return DefaultDriver{} }).Name("DefaultDriver")
 
-	// Three beans, one module:
+	// Two beans, one module:
 	//   1. route — one per entry under ${spring.http-client}. The prefix names
 	//      the implementation, so no `backend` discriminator is needed. Each
 	//      entry's transport carries the trace layer, discovery + load balancing,
 	//      resilience and the driver wrap, and holds its own target (addr or
 	//      service-name), so a generated client only carries a Target.
-	//   2. dispatchTransport — the process-wide route table collecting them.
-	//   3. doRequestHook — replaces httpclt.DoRequest (the single send seam of
-	//      stdlib/httpclt) with one that looks the route up by the call's Target;
-	//      exported as a Rooter so the trio is instantiated even when nothing
-	//      autowires it.
+	//   2. dispatchTransport — the process-wide route table collecting them; it
+	//      replaces httpclt.DoRequest (the single send seam of stdlib/httpclt)
+	//      with one that looks the route up by the call's Target. Exported as a
+	//      Rooter so it is instantiated even when nothing autowires it.
 	//
 	// Gated on the family prefix, and a process with no entry must not take over
 	// httpclt.DoRequest with an empty route table.
@@ -108,11 +107,7 @@ func init() {
 
 		r.Provide(newDispatchTransport,
 			gs.IndexArg(0, gs.TagArg("?")),
-		).Name("http-client.dispatch-transport")
-
-		r.Provide(newDoRequestHook,
-			gs.IndexArg(0, gs.TagArg("")),
-		).Name("http-client.do-request-hook").As[gs.Rooter]()
+		).Name("http-client.dispatch-transport").As[gs.Rooter]()
 		return nil
 	})
 }
@@ -164,8 +159,9 @@ func (r *route) Close() error {
 	return r.closeFn()
 }
 
-// newDispatchTransport collects every route bean into the route table the
-// DoRequest hook looks targets up in.
+// newDispatchTransport collects every route bean into the process-wide route
+// table and installs it as httpclt.DoRequest, so every generated client and
+// imperative helper is dispatched to the transport of the target it declares.
 func newDispatchTransport(routes []*route) (*dispatchTransport, error) {
 	dt := &dispatchTransport{routes: make(map[string]http.RoundTripper, len(routes))}
 	for _, r := range routes {
@@ -177,6 +173,8 @@ func newDispatchTransport(routes []*route) (*dispatchTransport, error) {
 		}
 		dt.routes[r.target] = r.rt
 	}
+	dt.install()
+	log.Info(context.Background(), log.TagAppDef, "init http client success", log.Int("routes", len(dt.routes)))
 	return dt, nil
 }
 
@@ -261,22 +259,12 @@ func (d *dispatchTransport) transport(target string) (http.RoundTripper, error) 
 	return rt, nil
 }
 
-// doRequestHook is the marker bean owning the httpclt.DoRequest replacement:
-// while it is live, every generated client and imperative helper is dispatched
-// to the transport of the target it declares.
-type doRequestHook struct{}
-
-// newDoRequestHook replaces httpclt.DoRequest with one that picks the entry's
-// transport from the call's declared Metadata.Target and drives the call through
-// it. The client is deliberately constructed without a Timeout: per-target
-// timeouts belong to the resilience policy of each entry, not to a single
-// process-wide hard timeout that would apply to every route.
-func newDoRequestHook(d *dispatchTransport) (*doRequestHook, error) {
-	// A failed newDispatchTransport is reported and then yields a nil here rather
-	// than aborting wiring, so fail this bean the same way instead of panicking.
-	if d == nil {
-		return nil, errutil.Explain(nil, "http-client: the route table failed to assemble; see the earlier construct error")
-	}
+// install replaces httpclt.DoRequest with one that picks the entry's transport
+// from the call's declared Metadata.Target and drives the call through it. The
+// client is deliberately constructed without a Timeout: per-target timeouts
+// belong to the resilience policy of each entry, not to a single process-wide
+// hard timeout that would apply to every route.
+func (d *dispatchTransport) install() {
 	httpclt.DoRequest = func(req *http.Request, meta httpclt.Metadata, fn func(io.Reader) error) (*http.Response, error) {
 		rt, err := d.transport(meta.Target)
 		if err != nil {
@@ -295,6 +283,4 @@ func newDoRequestHook(d *dispatchTransport) (*doRequestHook, error) {
 		}
 		return resp, nil
 	}
-	log.Info(context.Background(), log.TagAppDef, "init http client success", log.Int("routes", len(d.routes)))
-	return &doRequestHook{}, nil
 }

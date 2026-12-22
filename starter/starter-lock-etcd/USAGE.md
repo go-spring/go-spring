@@ -3,7 +3,7 @@
 Detailed usage reference. Overview: [README.md](README.md). Every behavior claim below is verified
 against the starter source (`starter.go`, `config.go`, `lock.go`), the shared
 abstraction [cloud/lock](../../cloud/lock), and the self-asserting
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go) (`examples/basic/wiring_test.go/check.sh`). etcd's own semantics (leases, concurrency package) are
+[examples/basic/](examples/basic/) (`examples/basic/check.sh`). etcd's own semantics (leases, concurrency package) are
 [etcd docs](https://etcd.io/docs/latest/dev-guide/api_concurrency_reference/) — everything below
 is go-spring's increment.
 
@@ -114,15 +114,15 @@ spring.observability.trace.endpoint=127.0.0.1:4317
 # Access-log verbosity of the observe-lock adapter (defaults shown).
 ```
 
-**Verify** (with a local etcd, e.g. `examples/basic/wiring_test.go/docker-compose.yml`):
+**Verify** (with a local etcd, e.g. `examples/basic/docker-compose.yml`):
 
 ```bash
 go run .                          # boots; unreachable etcd aborts boot (probe, ping=true)
 ETCDCTL_API=3 etcdctl get --prefix /starter-lock-etcd/   # lock key while held
 ```
 
-The runnable [examples/basic/wiring_test.go/](examples/basic/wiring_test.go) exercises TryAcquire(+WithTTL)/contention/idempotent-Unlock/
-re-acquire and exits 0; `examples/basic/wiring_test.go/check.sh` wraps it in docker compose.
+The runnable [examples/basic/](examples/basic/) exercises TryAcquire(+WithTTL)/contention/idempotent-Unlock/
+re-acquire and exits 0; `examples/basic/check.sh` wraps it in docker compose.
 
 ---
 
@@ -172,7 +172,7 @@ The resolved TTL is converted to whole seconds, rounding sub-second values **up*
 
 `TryAcquire(ctx, "report")`:
 
-1. `lock.Resolve(defaults, opts...)` — TTL from config unless `WithTTL` overrides (the examples/basic/wiring_test.go
+1. `lock.Resolve(defaults, opts...)` — TTL from config unless `WithTTL` overrides (the examples/basic/
    passes `WithTTL(10s)`); fencing token generated unless `WithToken`.
 2. `newMutex`: `concurrency.NewSession(client, WithTTL(ttlSeconds(o.TTL)))` — the session's lease
    auto-keepalive runs inside client-go; then `concurrency.NewMutex(sess, keyPrefix+key)`.
@@ -259,7 +259,7 @@ Without starter-otel the wrapper is a silent near-no-op.
 ### 4.5 Smoke test
 
 ```bash
-cd examples/basic/wiring_test.go && ./check.sh    # docker-gated: compose up etcd, run self-asserting examples/basic/wiring_test.go
+cd examples/basic/ && ./check.sh    # docker-gated: compose up etcd, run self-asserting examples/basic/
 ```
 
 ---

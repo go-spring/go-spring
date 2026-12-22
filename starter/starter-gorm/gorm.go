@@ -31,9 +31,9 @@ import (
 	"time"
 
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	"go-spring.org/log"
-	"go-spring.org/stdlib/errutil"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -120,56 +120,33 @@ func (c PoolSettings) Pool() PoolConfig {
 	}
 }
 
-// NewResolver resolves the discovery backend the entry's ${discovery} label
-// cites into a by-name resolver that re-reads the service's live endpoint
-// snapshot. backend is that already-resolved bean, passed down by the dialect's
-// Build. The dialect calls this only when in-process discovery applies
-// ([go-spring.org/cloud/governance/dataplane/outbound.Runtime.UsesDiscovery]); mesh mode never reaches here, because the
-// sidecar owns discovery+LB and the client dials its configured address.
-//
-// An entry with no service-name is simply not discovery-configured, so this
-// returns (nil, nil) — the helper stays total for hand-built callers. A
-// discovery-routed entry whose label named no backend fails loud instead of
-// silently dialing the configured address. Freshness lives inside the backend,
-// so there is nothing to release.
-func (c Common) NewResolver(ctx context.Context, backend discovery.Discovery) (discovery.Resolver, error) {
-	if c.ServiceName == "" {
-		return nil, nil
-	}
-	if backend == nil {
-		if c.Discovery == "" {
-			return nil, errutil.Explain(nil, "gorm: instance routes by service-name but sets no discovery backend (set <prefix>.<name>.discovery to the name of a discovery backend bean)")
-		}
-		return nil, errutil.Explain(nil, "gorm: instance cites discovery backend %q but no such bean exists (register a discovery backend bean under that name)", c.Discovery)
-	}
-	return discovery.NewResolver(ctx, backend, c.ServiceName, c.Scheme)
-}
-
-// NewPickPool builds the shared per-connection endpoint selector over the
-// resolver from [Common.NewResolver]: a [loadbalance.Chain] the dialect
-// starter's DialContext reads on every new connection. The dialect calls it only
-// when in-process discovery applies; an entry with no service-name returns
-// (nil, nil, nil) — there is no chain to build and the caller dials its
-// configured address. Otherwise the chain (and its source resolver, which has no
-// resources to release) is built and registered.
+// NewPickPool builds the entry's discovery arm: the by-name resolver over the
+// backend its ${discovery} label cites, and the governed [loadbalance.Chain] the
+// dialect's DialContext reads on every new connection. The dialect calls it only
+// when in-process discovery applies
+// ([go-spring.org/cloud/governance/dataplane/outbound.Runtime.UsesDiscovery]); mesh mode
+// never reaches here, because the sidecar owns discovery+LB and the client dials
+// its configured address. An entry with no service-name is not
+// discovery-configured: this returns (nil, nil, nil) and the caller dials its
+// configured address. A discovery-routed entry whose label names no backend
+// fails loud instead (see [outbound.Runtime.DiscoveryResolver]).
 //
 // service is the entry's governance label ([label.ServiceLabel], e.g.
-// "gorm:mysql:orders-db"). The chain is built with a suspension tracker and
-// registered under that label as it is built, so one
-// client.loadbalance.services[N] rule that matches the entry's protection
-// executor also governs its balancing strategy and outlier suspension — and a
-// rule that moves that selection REBUILDS the chain (balancer, tracker and pool)
-// rather than retuning it. The registration is one-way — released with the
-// loadbalance authority, not on client teardown (see loadbalance.Manager.Close).
-//
-// lbMgr is the injected endpoint-selection authority, threaded down from the
-// dialect (which receives it from the gs module ctor); it must be non-nil.
-func (c Common) NewPickPool(ctx context.Context, backend discovery.Discovery, service string, lbMgr *loadbalance.Manager) (*loadbalance.Chain, discovery.Resolver, error) {
-	resolver, err := c.NewResolver(ctx, backend)
-	if err != nil || resolver == nil {
-		return nil, resolver, err
+// "gorm:mysql:orders-db"). The chain is registered under that label as it is
+// built, so one client.loadbalance.services[N] rule that matches the entry's
+// protection executor also governs its balancing strategy and outlier
+// suspension — and a rule that moves that selection REBUILDS the chain rather
+// than retuning it. The registration is one-way — released with the
+// loadbalance authority, not on client teardown (see [loadbalance.Manager.Close]).
+func (c Common) NewPickPool(ctx context.Context, runtime *outbound.Runtime, service string) (*loadbalance.Chain, discovery.Resolver, error) {
+	if c.ServiceName == "" {
+		return nil, nil, nil
 	}
-	chain, err := lbMgr.Chain(ctx, resolver, service)
+	resolver, err := runtime.DiscoveryResolver(ctx, "gorm", c.Discovery, c.ServiceName, c.Scheme)
+	if err != nil {
+		return nil, nil, err
+	}
+	chain, err := runtime.LoadBalance.Chain(ctx, resolver, service)
 	return chain, resolver, err
 }
 
@@ -203,19 +180,6 @@ func GormConfig(pool PoolConfig) *gorm.Config {
 		)
 	}
 	return cfg
-}
-
-// ApplyPool applies the configured connection-pool settings to db. It does not
-// probe: the startup connectivity check is a separate step ([Ping]), run by the
-// wiring after [Open] returns, so the client is assembled complete (observe +
-// governance) before it is probed. (gorm.Open itself already pings on initialize unless
-// DisableAutomaticPing is set, so a dead backend still fails fast at open.)
-func ApplyPool(db *gorm.DB, pool PoolConfig) error {
-	sqlDB, err := db.DB()
-	if err != nil {
-		return err
-	}
-	return applyPoolSQL(sqlDB, pool)
 }
 
 // applyPoolSQL applies the same settings to a raw pool. The router calls it for

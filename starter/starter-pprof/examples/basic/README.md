@@ -14,7 +14,7 @@ Demonstrates pprof endpoint token authentication.
 
 Terminal 1, start the service:
 ```bash
-cd starter-pprof/examples/basic/README_CN.md
+cd starter/starter-pprof/examples/basic
 go run . -manual
 ```
 

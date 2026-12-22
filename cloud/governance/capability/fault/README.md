@@ -102,12 +102,12 @@ import (
 // in place with Manager.Refresh rather than replacing it.
 exec := injClient.WrapClientExecutor(mgr.ExecutorFor("redis", service))
 
-// server side: the entry point is created ONCE, when the middleware is built,
-// and reads the published kernel from then on — no lock is taken
-// per request. The Target names the inbound call: the entrance plus the route being
-// invoked, so a rule can fire one endpoint.
-srv := injServer.NewServer()
-d, err := srv.Fire(ctx, fault.Target{
+// server side: the manager reads the published kernel — no lock is taken
+// per request. The Target names the inbound call: the protocol family plus
+// the route being invoked, so a rule can fire one endpoint. In a Go-Spring
+// server this call is made by the admission stage (inbound.Over wires it);
+// a hand-built middleware calls it itself.
+d, err := injServer.Fire(ctx, fault.Target{
     Service: "gin",
     Action:  "GET /users/{id}",
 })

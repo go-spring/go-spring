@@ -100,8 +100,6 @@ func init() {
 spring.config.import=file-watch:./mount/application.yaml,optional:configtree:./mount
 
 # Optional prefix: start even if the Secret mount is absent on a laptop.
-# This examples/configtree/go.sum only exercises the config providers, so no HTTP server:
-spring.http.server.enabled=false
 ```
 
 Lay down the initial mount before first start (or let your deployment's kubelet do it):
@@ -202,7 +200,6 @@ references, not starter keys. The whole surface is the import-string grammar
 | `<path>` (configtree) | dir path | — | Key = dotted relative path (`db/user` file → `db.user`; a flat file literally named `db.user` also → `db.user`, since K8s keys may contain dots); value = file content `TrimSpace`d, NOT parsed (configtree.go:100-109). Every directory in the tree is watched. ⚠ numeric/boolean-looking values stay raw strings — cast in your code. | Expecting yaml parsing inside a key file → literal text ends up as the value. |
 | dot-prefixed entries | filter | skipped | `..data`, `..timestamp` dirs and dotfiles are skipped at every level; the root itself is never skipped (configtree.go:87-92). Symlink leaves are followed (`os.ReadFile`). | None — this is what makes K8s mounts clean. |
 | import list order | list | — | `spring.config.import` is comma-separated, deduplicated; **later imports override earlier ones**; imports override the importing file's own keys (layered storage, gs_conf/conf.go:244-251). ⚠ no query parameters exist — the source string is a bare path. | Wrong order → layered overrides silently inverted. |
-| `spring.http.server.enabled` | bool | true | Core gs key, not this starter's; examples disable it because the demo has no HTTP surface. | Left true → default server starts on :8080. |
 
 ### 3.2 What does NOT exist
 

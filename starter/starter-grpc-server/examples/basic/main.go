@@ -26,8 +26,8 @@ import (
 	"time"
 
 	"go-spring.org/cloud/governance/dataplane/inbound"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterGRPCServer "go-spring.org/starter-grpc-server"
 	"go-spring.org/starter-grpc-server/examples/basic/idl/proto"
 	"google.golang.org/grpc"
@@ -113,7 +113,6 @@ func runTest() {
 	if got := header.Get("x-handler"); len(got) == 0 || got[0] != "echo" {
 		smoke.Fail("missing/incorrect x-handler header: got %v", got)
 	}
-	fmt.Println("Response from server:", resp.Message)
 
 	// Without `x-app` the handler rejects the call.
 	_, err = proto.NewEchoServiceClient(conn).Echo(ctx, &proto.EchoRequest{Message: "no metadata"})

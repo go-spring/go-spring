@@ -32,12 +32,13 @@ import (
 	"fmt"
 	"time"
 
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
-	_ "go-spring.org/starter-config-etcd"
-	clientv3 "go.etcd.io/etcd/client/v3"
+	"go-spring.org/spring/gs"
+
 	// Blank-import registers the "etcd" config provider, consumable via
 	// spring.config.import with live hot-reload.
+	_ "go-spring.org/starter-config-etcd"
+	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
 const (

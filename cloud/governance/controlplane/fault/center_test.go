@@ -31,16 +31,25 @@ import (
 
 // newTestCenter builds a center over src. A nil source stands for what the
 // starter supplies when no source module is configured: an empty PushSource.
-func newTestCenter(t *testing.T, src source.Source[Document]) *Center {
+func newTestCenter(t *testing.T, src source.Source[Document]) *testCenter {
 	t.Helper()
 	if src == nil {
 		src = source.NewPushSource(Document{})
 	}
-	c, err := NewCenter(context.Background(), clientfault.NewManager(), serverfault.NewManager(), src)
+	client, server := clientfault.NewManager(), serverfault.NewManager()
+	c, err := NewCenter(context.Background(), client, server, src)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c
+	return &testCenter{Center: c, client: client, server: server}
+}
+
+// testCenter is a Center with the two managers it was armed over, so a test
+// can read what each direction committed.
+type testCenter struct {
+	*Center
+	client *clientfault.Manager
+	server *serverfault.Manager
 }
 
 // doc is one valid document per direction, named after the rule it arms.
@@ -74,7 +83,6 @@ func TestCenter_ArmsFromSnapshot(t *testing.T) {
 // an empty document, and both directions inject nothing.
 func TestCenter_NoSourceStaysUnarmed(t *testing.T) {
 	c := newTestCenter(t, nil)
-	assert.That(t, c.src).NotNil() // normalized to an empty document
 	assert.Number(t, len(c.client.Config().Rules)).Equal(0)
 	assert.Number(t, len(c.server.Config().Rules)).Equal(0)
 }

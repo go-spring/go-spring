@@ -22,7 +22,7 @@ go get go-spring.org/starter-actuator
 
 ### 1. 引入包
 
-参考 [main.go](examples/basic/wiring_test.go/main.go)。
+参考 [main.go](examples/basic/main.go)。
 
 ```go
 import _ "go-spring.org/starter-actuator"
@@ -30,7 +30,7 @@ import _ "go-spring.org/starter-actuator"
 
 ### 2. 打开开关
 
-在[配置文件](examples/basic/wiring_test.go/conf/app.properties)里加一行：
+在[配置文件](examples/basic/conf/app.properties)里加一行：
 
 ```properties
 spring.actuator.addr=:9370
@@ -100,9 +100,11 @@ OUT_OF_SERVICE（liveness 也判 draining）；非排空期 liveness/startup 无
 | `/refresh` | 每个动态刷新项的生效版本（各配置源、各治理 root）：来源、版本、状态、最后变更时间，以及由该源触发的那一轮刷新结果；另有跨项推导出的最近一轮刷新。`?item=<name>` 过滤。无上报项时为空。 |
 | `/metrics` | 不是本 starter 提供的。引入 `starter-otel` 并配 Prometheus exporter 后，它的抓取 handler 会挂到这里——同一个端口，监控只看一处。 |
 
+治理 root 只注册 `source.Reporter`，由 actuator 统一适配到 `/refresh` 契约；两个端点读取同一份实时 root 状态，root starter 不再叠加第二份投影 bean。
+
 健康指示器就是一个 bean：把任何东西（redis 客户端、db 连接池）导出为
 `health.Indicator`，它就自动进 `/readyz` 的聚合——零接线，组件也不用 import 本
-starter。写法见 [examples/basic/wiring_test.go](examples/basic/wiring_test.go/main.go)。
+starter。写法见 [examples/basic/](examples/basic/main.go)。
 
 ### 指标挂载
 

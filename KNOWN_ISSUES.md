@@ -86,15 +86,15 @@
     放 loadbalance 层（家族无关），不放 redis 家族。
 
 - **F-9 架构规则不可执行（ArchUnit 式体检未做）**（2026-12-05）。`ARCHITECTURE.md`
-  里的分层与禁令靠文档纪律 + `scripts/check-go-modules.sh`（214 行 bash）执行，
+  里的分层与禁令靠文档纪律、`go test` 与示例冒烟执行，
   其中一批规则是可机器判定、却没进 `go test` 的：foundation（`stdlib`/`log`）不
   import 任何第三方；`spring` 只 import `log`/`stdlib`；`cloud` 中 import `spring`
   的包 == {resilience, loadbalance, clientfault, serverfault, governance}；
   starter 不 import starter、`cloud`/`spring` 不 import starter；capability 包不
   import controlplane 根；每个 `examples/basic/main.go` blank-import 的 starter 集合 ==
   其 `go.mod` require 的 `go-spring.org/starter-*` 集合（"配置没生效"整类问题）。
-  - *为什么暂缓（2026-12-05 用户决策）*：当前文档 + 既有 bash 脚本 + 已落地的
-    `gs.Validate()` 已覆盖大部分接线错误，新增工具面与 CI 接线的收益暂不划算。
+  - *为什么暂缓（2026-12-05 用户决策）*：当前文档 + 既有单测 + 已落地的
+    `scripts/check-examples.sh` 的全量冒烟已覆盖大部分接线错误，新增工具面与 CI 接线的收益暂不划算。
   - *触发条件*：分层/禁令出现一次"文档写着、代码违反、长期没人发现"的真实事故，
     或 import 白名单要加第五个例外时。
   - *实现时的最小形状*：`scripts/archtest`（`package main`，`go run`，与 `bomtool`
@@ -130,6 +130,21 @@
   - *若做的最小形状*：优先 A——保持 `!Type{...}` 语法不变，手写解析器替换 ANTLR，
     让 foundation 回到零第三方依赖；B（日志配置改走 conf 嵌套绑定）只在配置模型
     换代时考虑。
+
+- **F-12 8 个机制型 starter 未声明 `starter.Component`（C5）**（2026-12-21 复核）。
+  缺声明的是 6 个 config-center（`apollo`、`consul`、`etcd`、`k8s`、`nacos`、`vault`）
+  以及 `starter-scheduler`、`starter-governance-sentinel`；因此 `/components` 和
+  gs-schema 静态 catalog 看不到它们，`check-schemas.sh` 也把这 8 家放在 MANUAL 中跳过。
+  - *复核校正*：这 8 家的 `schema.json` 只用 `title`、`type`、`description`、`properties`
+    （含 `default`），现有 `starter.Schema` 已经能表达；真正需要
+    `patternProperties`/`additionalProperties` 扩展的是另外 3 家 MANUAL：
+    `batch`、`gateway`、`lua-filter`。迁移前有一个前置缺口：gs-schema 的静态
+    `schemaLiteral` 尚未读取 `starter.Schema.Default`，直接迁移会丢默认值。
+  - *建议拆分*：6 个 config provider 加 governance-sentinel 可直接用
+    `starter.Component` + `ConfigSchema` 迁移；scheduler 拥有
+    `spring.scheduler.enabled`，但当前校验禁止 `ConfigSchema` 与
+    `Claims`/`Config` 同时使用，需先决定这条契约如何放开。batch、gateway、
+    lua-filter 继续暂缓，等 Schema 扩展后再做。
 
 ---
 

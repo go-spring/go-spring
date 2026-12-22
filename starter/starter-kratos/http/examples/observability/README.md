@@ -9,8 +9,6 @@ OpenTelemetry through kratos' native `tracing` and `metrics` middleware, install
 ## Configuration
 
 ```properties
-# Disable Go-Spring's built-in HTTP server so the kratos server owns its ports.
-spring.http.server.enabled=false
 
 spring.kratos-http.api.addr=127.0.0.1:18231
 spring.kratos-http.api.name=kratos-http-observability

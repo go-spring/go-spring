@@ -5,7 +5,7 @@
 详细使用参考。概览见 [README_CN.md](README_CN.md)。下面的行为均可对照 starter 源码
 （`starter.go`、`governance_test.go`）、共享传输层
 [`cloud/governance/capability/source`](../../cloud/governance/capability/source)
-以及可运行的[示例](examples/basic/wiring_test.go)验证。
+以及可运行的[示例](examples/basic/)验证。
 
 **激活**：任意 `spring.governance.source` 属性都会武装条件模块（`gs.OnProperty` 是**前缀**匹配）。
 随后 `backend` 仲裁由哪个已导入的 source starter 接管该块；当它为 `etcd` 时，为
@@ -54,7 +54,7 @@ chain, err := d.Center.LoadBalance.Chain(ctx,
 fmt.Println(chain.Selection().Balancer) // 推送前 round_robin，推送后 least_conn
 ```
 
-**验证**（本地 etcd，见 `examples/basic/wiring_test.go/docker-compose.yml`）：
+**验证**（本地 etcd，见 `examples/basic/docker-compose.yml`）：
 
 ```bash
 docker compose up -d
@@ -64,8 +64,8 @@ etcdctl put /demo/governance/loadbalance.yaml 'balancer: least_conn'
 # 无需重启：下一次 Pick 解析为 least_conn
 ```
 
-可运行的[示例](examples/basic/wiring_test.go)就是这一形状：先写入 `round_robin`，一秒后发布 `least_conn`，
-轮询 chain 的 selection，观察到翻转后自行退出。`examples/basic/wiring_test.go/check.sh` 用 docker compose 包装。
+可运行的[示例](examples/basic/)就是这一形状：先写入 `round_robin`，一秒后发布 `least_conn`，
+轮询 chain 的 selection，观察到翻转后自行退出。`examples/basic/check.sh` 用 docker compose 包装。
 
 ---
 
@@ -209,7 +209,7 @@ etcdctl put /demo/governance/loadbalance.yaml 'balancer: no_such_strategy'
 ### 4.6 冒烟
 
 ```bash
-cd examples/basic/wiring_test.go && ./check.sh    # 需要 docker：compose 起 etcd，运行自断言示例
+cd examples/basic/ && ./check.sh    # 需要 docker：compose 起 etcd，运行自断言示例
 ```
 
 ---

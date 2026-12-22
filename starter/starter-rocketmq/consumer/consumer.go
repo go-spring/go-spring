@@ -58,7 +58,8 @@ type Consumer struct {
 	prop    traffic.Propagator
 	handler messaging.Handler
 
-	stopCh   chan struct{}
+	mu       sync.Mutex
+	cancel   context.CancelFunc
 	stopOnce sync.Once
 	stopErr  error
 }
@@ -94,17 +95,29 @@ func newConsumer(ctx *gs.ContextProvider, name string, c ConsumerConfig, d Drive
 		topics:  append([]string(nil), c.Topics...),
 		prop:    runtime.Traffic,
 		handler: messaging.Recover(messaging.Wrap(handler, mw)),
-		stopCh:  make(chan struct{}),
 	}, nil
 }
 
 // Run subscribes every topic and starts the push consumer after the
-// application signals readiness, then blocks until Stop. It implements
+// application signals readiness, then blocks until ctx is cancelled or Stop is
+// called. Both exits run the same once-guarded cleanup. It implements
 // [gs.Server].
 func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
+	loopCtx, cancel := context.WithCancel(ctx)
+	c.mu.Lock()
+	c.cancel = cancel
+	c.mu.Unlock()
+	defer c.close()
+
 	<-sig.TriggerAndWait()
+	if loopCtx.Err() != nil {
+		return nil
+	}
 
 	for _, topic := range c.topics {
+		if loopCtx.Err() != nil {
+			return nil
+		}
 		err := c.pc.Subscribe(topic, consumer.MessageSelector{
 			Type:       consumer.TAG,
 			Expression: "*",
@@ -115,17 +128,20 @@ func (c *Consumer) Run(ctx context.Context, sig gs.ReadySignal) error {
 			return errutil.Explain(err, "rocketmq: subscribe %q", topic)
 		}
 	}
-	if err := c.pc.Start(); err != nil {
+	c.mu.Lock()
+	if loopCtx.Err() != nil {
+		c.mu.Unlock()
+		return nil
+	}
+	err := c.pc.Start()
+	c.mu.Unlock()
+	if err != nil {
 		return errutil.Explain(err, "rocketmq: start push consumer")
 	}
 	log.Info(ctx, log.TagAppDef, "rocketmq consumer started", log.String("group", c.group), log.Strings("topics", c.topics))
 
-	select {
-	case <-ctx.Done():
-		return nil
-	case <-c.stopCh:
-		return nil
-	}
+	<-loopCtx.Done()
+	return nil
 }
 
 // handleBatch runs one batch of delivered messages through the inbound handle
@@ -179,13 +195,24 @@ func (c *Consumer) inboundMiddleware(topic string) inbound.Middleware {
 // reachability, not a broker round trip.
 func (c *Consumer) Ping(ctx context.Context) error { return common.Ping(ctx, c.cfg) }
 
-// Stop stops and shuts the push consumer down. It implements [gs.Server].
+// Stop stops and shuts the push consumer down. It is idempotent: when ctx
+// cancellation already cleaned up, Stop only returns. It implements [gs.Server].
 func (c *Consumer) Stop(context.Context) error {
+	c.close()
+	return c.stopErr
+}
+
+// close runs the one cleanup shared by Run's exit and Stop: cancel the wait and
+// shut the push consumer down.
+func (c *Consumer) close() {
 	c.stopOnce.Do(func() {
-		close(c.stopCh)
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.cancel != nil {
+			c.cancel()
+		}
 		c.stopErr = c.pc.Shutdown()
 	})
-	return c.stopErr
 }
 
 // consumeResultOf maps a per-delivery outcome to RocketMQ's verdict. A

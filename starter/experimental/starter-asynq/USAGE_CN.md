@@ -2,7 +2,7 @@
 
 详细使用参考。总览见 [README_CN.md](README_CN.md)。所有行为声明均已对照 starter 源码
 （`starter.go`、`client.go`、`driver.go`、`config.go`、`health/health.go`）与可运行的
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)（docker 门控冒烟：`examples/basic/wiring_test.go/check.sh`）核实。**asynq 自身语义——
+[examples/basic/](examples/basic/)（docker 门控冒烟：`examples/basic/check.sh`）核实。**asynq 自身语义——
 任务类型、重试、调度、队列、Inspector——见 [asynq 官方文档](https://github.com/hibiken/asynq)**；
 本文只写 go-spring 的增量（装配、观测、健康检查）。
 
@@ -17,8 +17,8 @@ worker `*Server` 仅当 `<name>.server.enabled=true`
 
 ## 1. 完整工程示例
 
-单实例双角色：生产者投递 `examples/basic/wiring_test.go:greet` 任务，worker（配置中开启）执行，断言往返成功后
-进程自退出——与 [examples/basic/wiring_test.go/main.go](examples/basic/wiring_test.go/main.go) 同构。文件树：
+单实例双角色：生产者投递 `examples/basic/:greet` 任务，worker（配置中开启）执行，断言往返成功后
+进程自退出——与 [examples/basic/main.go](examples/basic/main.go) 同构。文件树：
 
 ```
 demo/
@@ -29,7 +29,7 @@ demo/
 └── docker-compose.yml          # redis:7
 ```
 
-**go.mod**（关键依赖——见 `examples/basic/wiring_test.go/go.mod`）：
+**go.mod**（关键依赖——见 `examples/basic/go.mod`）：
 
 ```
 module demo
@@ -61,7 +61,7 @@ import (
     _ "go-spring.org/starter-actuator"
 )
 
-const taskType = "examples/basic/wiring_test.go:greet"
+const taskType = "examples/basic/:greet"
 
 // Service 持有生产者与 worker bean。autowire tag 是实例名与派生的 server bean
 // 名（"<name>:server"）。
@@ -74,7 +74,7 @@ type Service struct {
 var completed = make(chan string, 1)
 
 // Init 在 gs 字段注入两个 bean 之后运行——这是 worker 开始消费前注册 handler 的
-// 正确时机（gs 的 Rooter Init 阶段先于 Runner/server，见 examples/basic/wiring_test.go/main.go:49-55）。
+// 正确时机（gs 的 Rooter Init 阶段先于 Runner/server，见 examples/basic/main.go:49-55）。
 func (s *Service) Init() error {
     s.Server.RegisterHandler(taskType, handleGreet)
     return nil
@@ -128,7 +128,7 @@ spring.asynq.a.server.enabled=true
 spring.actuator.addr=:9370
 ```
 
-**docker-compose.yml**（复制自 `examples/basic/wiring_test.go/docker-compose.yml`）：
+**docker-compose.yml**（复制自 `examples/basic/docker-compose.yml`）：
 
 ```yaml
 services:
@@ -143,7 +143,7 @@ services:
 ```bash
 docker compose up -d
 go run .                          # 期望输出："Asynq round trip OK: hello asynq"
-./examples/basic/wiring_test.go/check.sh                # 完整冒烟：起 compose、运行、断言、拆除
+./examples/basic/check.sh                # 完整冒烟：起 compose、运行、断言、拆除
 curl -s :9370/healthz | grep asynq   # Redis 应答后 "asynq:a": UP
 ```
 
@@ -245,7 +245,7 @@ gs.Run()
 
 ```bash
 docker compose up -d && go run .        # "Asynq round trip OK: hello asynq"
-./examples/basic/wiring_test.go/check.sh                      # 脚本化：compose -p gs-asynq-example、marker 断言
+./examples/basic/check.sh                      # 脚本化：compose -p gs-asynq-example、marker 断言
 ```
 
 ### 4.2 健康检查

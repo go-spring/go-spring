@@ -4,7 +4,7 @@
 
 详尽使用参考。概览见 [README_CN.md](README_CN.md)。下文所有行为声明均对照 starter 源码
 （`starter.go`、`config.go`、`lock.go`）、共享抽象
-[cloud/lock](../../cloud/lock) 与 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go)（含集群内
+[cloud/lock](../../cloud/lock) 与 [examples/basic/](examples/basic/)（含集群内
 运行的 `deploy/`）核实。Lease 语义对齐 client-go 的 leader election——见
 [Kubernetes Lease API](https://kubernetes.io/docs/concepts/architecture/leases/)；本文只写
 go-spring 的增量。
@@ -112,7 +112,7 @@ spring.lock.main.namespace=default
 
 **deploy/rbac.yaml** —— ServiceAccount 需要在目标 namespace 拥有
 `coordination.k8s.io/leases` 的 get/create/update 权限（可用的 Role 见
-`examples/basic/wiring_test.go/deploy/rbac.yaml`）。
+`examples/basic/deploy/rbac.yaml`）。
 
 **验证**：
 
@@ -122,8 +122,8 @@ kubectl logs deploy/demo -f            # "elected leader over Lease demo-leader"
 kubectl get lease demo-leader -o yaml  # holderIdentity 即 fencing token
 ```
 
-集群外时，examples/basic/wiring_test.go 以 wiring-only 模式启动（不声明 `spring.lock` 条目，因此不构建 Locker
-bean）——见 `examples/basic/wiring_test.go/main.go`。
+集群外时，examples/basic/ 以 wiring-only 模式启动（不声明 `spring.lock` 条目，因此不构建 Locker
+bean）——见 `examples/basic/main.go`。
 
 ---
 
@@ -245,7 +245,7 @@ starter-otel 时包装器近乎无感的 no-op。
 
 ### 4.5 集群外 wiring 检查
 
-`KUBECONFIG=~/... go run ./examples/basic/wiring_test.go` 对开发集群运行；完全无集群时 examples/basic/wiring_test.go 以 wiring-only
+`KUBECONFIG=~/... go run ./examples/basic/` 对开发集群运行；完全无集群时 examples/basic/ 以 wiring-only
 模式干净启动并退出（未声明 `spring.lock` 条目）。
 
 ---
@@ -256,7 +256,7 @@ starter-otel 时包装器近乎无感的 no-op。
 |------|----------|------|
 | 启动报 `in-cluster config` | 集群外运行且未设 `kubeconfig` | 设置 `spring.lock.<n>.kubeconfig`。 |
 | 启动报加载 kubeconfig 失败 | 路径/格式错误 | 报错会点名文件；修路径。 |
-| acquire 报 `forbidden` | ServiceAccount 缺 lease get/create/update RBAC | 应用类似 `examples/basic/wiring_test.go/deploy/rbac.yaml` 的 Role；注意启动本身是成功的。 |
+| acquire 报 `forbidden` | ServiceAccount 缺 lease get/create/update RBAC | 应用类似 `examples/basic/deploy/rbac.yaml` 的 Role；注意启动本身是成功的。 |
 | Lease 创建/更新因名字被拒 | `key-prefix`/key 非 DNS-1123 subdomain | 只用小写字母数字、`-`、`.`。 |
 | 领导权每几秒抖动一次 | 续约跑不过 API 时延/配额；TTL 太紧 | 调大 `WithTTL`；续约容忍度由 TTL 限定。 |
 | 故障转移要等满 TTL | 持有者崩溃没走 Unlock | 崩溃情形属预期；优雅退出会清 holder 实现 ~1s 接管。 |

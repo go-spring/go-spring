@@ -10,7 +10,7 @@ services:
       - "127.0.0.1:6379:6379"
 
   jaeger:
-    image: jaegertracing/all-in-one:1.60
+    image: jaegertracing/all-in-one:1.76.0
     container_name: redigo-jaeger
     profiles: ["otel"]
     environment:

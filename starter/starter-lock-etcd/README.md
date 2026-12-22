@@ -26,7 +26,7 @@ import _ "go-spring.org/starter-lock-etcd"
 ### 2. Configure a lock instance
 
 Add an entry (with `backend=etcd`) under `spring.lock.<name>` in your
-[configuration file](examples/basic/wiring_test.go/conf/app.properties), for examples/basic/wiring_test.go:
+[configuration file](examples/basic/conf/app.properties), for examples/basic/:
 
 ```properties
 spring.lock.main.backend=etcd

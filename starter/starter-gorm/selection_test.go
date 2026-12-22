@@ -22,10 +22,23 @@ import (
 	"time"
 
 	"go-spring.org/cloud/discovery"
+	"go-spring.org/cloud/governance/dataplane/outbound"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
 	balancer "go-spring.org/cloud/loadbalance"
 	"go-spring.org/stdlib/testing/assert"
 )
+
+// mustRuntime builds the outbound runtime the builder reads: the
+// load-balancing authority and a directory holding backend under the name
+// "user-db" (none when backend is nil).
+func mustRuntime(t *testing.T, mgr *loadbalance.Manager, backend discovery.Discovery) *outbound.Runtime {
+	t.Helper()
+	var backends map[string]discovery.Discovery
+	if backend != nil {
+		backends = map[string]discovery.Discovery{"user-db": backend}
+	}
+	return &outbound.Runtime{LoadBalance: mgr, Directory: discovery.NewManager(backends)}
+}
 
 // armedManager is a selection manager armed the way the governance center arms
 // it: the selection is PUSHED as the document's default, and re-pushed on every
@@ -60,11 +73,11 @@ func TestNewPickPoolRebuildsOnChange(t *testing.T) {
 		Balancer: balancer.LeastConn, RequestFailures: 3, SuspendDuration: time.Minute,
 	})
 
-	c := Common{Addressing: discovery.Addressing{ServiceName: "user-db"}, Scheme: "tcp"}
+	c := Common{Addressing: discovery.Addressing{ServiceName: "user-db", Discovery: "user-db"}, Scheme: "tcp"}
 	backend := discovery.NewStaticDiscovery(discovery.Endpoint{Addr: "127.0.0.1:3306", Healthy: true, Weight: 1})
 
 	const label = "gorm:mysql:user-db"
-	chain, resolver, err := c.NewPickPool(context.Background(), backend, label, a.m)
+	chain, resolver, err := c.NewPickPool(context.Background(), mustRuntime(t, a.m, backend), label)
 	assert.Error(t, err).Nil()
 	if resolver == nil || chain == nil {
 		t.Fatal("service-name set with a backend bean should build a discovery chain")
@@ -101,10 +114,10 @@ func TestNewPickPoolRebuildsOnChange(t *testing.T) {
 // non-nil — the container always supplies one.
 func TestNewPickPoolAnUnarmedManagerIsPassThrough(t *testing.T) {
 	unarmed := mustLbManager(t)
-	c := Common{Addressing: discovery.Addressing{ServiceName: "user-db"}, Scheme: "tcp"}
+	c := Common{Addressing: discovery.Addressing{ServiceName: "user-db", Discovery: "user-db"}, Scheme: "tcp"}
 	backend := discovery.NewStaticDiscovery(discovery.Endpoint{Addr: "127.0.0.1:3306", Healthy: true, Weight: 1})
 
-	chain, resolver, err := c.NewPickPool(context.Background(), backend, "gorm:mysql:user-db", unarmed)
+	chain, resolver, err := c.NewPickPool(context.Background(), mustRuntime(t, unarmed, backend), "gorm:mysql:user-db")
 	assert.Error(t, err).Nil()
 	if resolver == nil || chain == nil {
 		t.Fatal("service-name set with a backend bean should build a discovery chain")
@@ -124,7 +137,7 @@ func TestNewPickPoolDirectAddrBindsNothing(t *testing.T) {
 	a := newArmedManager(t, loadbalance.Selection{Balancer: balancer.LeastConn})
 
 	c := Common{}
-	chain, resolver, err := c.NewPickPool(context.Background(), nil, "gorm:mysql:127.0.0.1:3306", a.m)
+	chain, resolver, err := c.NewPickPool(context.Background(), mustRuntime(t, a.m, nil), "gorm:mysql:127.0.0.1:3306")
 	assert.Error(t, err).Nil()
 	assert.That(t, chain == nil).True()
 	assert.That(t, resolver == nil).True()

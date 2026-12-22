@@ -52,18 +52,12 @@ type Service struct {
 	Pub messaging.Publisher `autowire:"b"`
 }
 
-// beanDef is the slice of the returned bean definition this example needs.
-type beanDef interface{ Interface() any }
-
-// svrBean is the Service root; main reads it for the smoke driver.
-var svrBean beanDef
-
 func init() {
 	gs.Provide(&recvHandler{}).As[messaging.Handler]()
-	svrBean = gs.Provide(&Service{}).As[gs.Rooter]()
 }
 
 func main() {
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
@@ -95,7 +89,6 @@ func runTest(s *Service) {
 			log.Error(ctx, log.TagAppDef, fmt.Errorf("CONSUME failed: body=%q", body), "CONSUME failed")
 			os.Exit(1)
 		}
-		fmt.Println("Response from server:", body)
 	case <-ctx.Done():
 		log.Error(ctx, log.TagAppDef, ctx.Err(), "CONSUME failed: timed out")
 		os.Exit(1)
@@ -110,7 +103,3 @@ func runTest(s *Service) {
 		os.Exit(1)
 	}
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

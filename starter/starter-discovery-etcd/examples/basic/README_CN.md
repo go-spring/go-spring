@@ -12,27 +12,20 @@
 
 ## 手动验证
 
-```bash
-cd starter-discovery-etcd/examples/basic/docker-compose.yml
-go run . -manual
-```
-
-预期输出：
-```
-instances found: ...
-```
-
 需要先启动 etcd：
 ```bash
 # 启动 etcd
 docker compose up -d
 
 # 运行示例
+cd starter/starter-discovery-etcd/examples/basic
 go run . -manual
 
 # 查看注册的 key
 etcdctl get --prefix /go-spring/
 ```
+
+启动后示例会打印手动模式提示并保持运行。不带 `-manual` 时自测会自动运行，通过后打印 `SMOKE OK` 并退出。
 
 ## 冒烟测试
 

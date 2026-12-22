@@ -19,7 +19,7 @@
 ## 手动验证
 
 ```bash
-cd starter-config-apollo/examples/basic/conf/app.properties
+cd starter/starter-config-apollo/examples/basic
 go run . -manual
 ```
 

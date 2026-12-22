@@ -11,24 +11,17 @@ Run this example to test PostgreSQL connectivity via `starter-gorm-postgres`.
 
 ## Manual Testing
 
-```bash
-cd starter-gorm-postgres/examples/basic/conf/app.properties
-go run . -manual
-```
-
-Expected output:
-```
-PostgreSQL version: ...
-```
-
 Start PostgreSQL first:
 ```bash
 # Start PostgreSQL
 docker compose up -d
 
 # Run example (manual mode, keeps running)
+cd starter/starter-gorm-postgres/examples/basic
 go run . -manual
 ```
+
+When it starts, the example prints the manual-mode banner and keeps running. While it runs, `curl http://127.0.0.1:9370/readyz` checks readiness. Without `-manual`, the self-test runs automatically, prints `SMOKE OK` when it passes, and exits.
 
 Press Ctrl+C to stop.
 

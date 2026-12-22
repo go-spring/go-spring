@@ -59,14 +59,14 @@ all three protocols.
 
 ## Layout
 
-- `idl/greet.proto`: the service and its HttpRules. Run `./idl/gen-code.sh` after editing it
+- `idl/greet.proto`: the service and its HttpRules. Run `./idl/gen.sh` after editing it
 - `main.go`: the service implementation and the self-test
 - `trpc_go.yaml`: the four service entries
 
 ## Manual Testing
 
 ```bash
-cd starter/example-restful
+cd starter/starter-trpc/examples/restful
 go run . -manual
 ```
 

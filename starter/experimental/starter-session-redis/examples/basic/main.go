@@ -26,15 +26,16 @@ import (
 
 	"go-spring.org/cloud/experimental/session"
 	gredis "go-spring.org/cloud/redis"
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterHTTPServer "go-spring.org/starter-http-server"
-	_ "go-spring.org/starter-redigo"
-	_ "go-spring.org/starter-session-redis"
+
 	// Blank-import both starters: starter-redigo publishes the *redis.Client
 	// under spring.redis.<name>, and starter-session-redis contributes a
 	// session.SessionStore per spring.session.<name>.backend=redis entry that reuses that
 	// client by name.
+	_ "go-spring.org/starter-redigo"
+	_ "go-spring.org/starter-session-redis"
 )
 
 // idleTimeout is deliberately short so the smoke test can prove expiry without a
@@ -54,6 +55,14 @@ var (
 	redisClient *gredis.Client
 )
 
+func init() {
+	// mgrA and mgrB share ONE Redis-backed store. They model two replicas: no
+	// in-process state is shared between them, only Redis. What A writes, B reads.
+	gs.Provide(newServer,
+		gs.IndexArg(0, gs.TagArg("web")), gs.IndexArg(1, gs.TagArg("alt")), gs.IndexArg(2, gs.TagArg("cache")),
+	).Name("api").As[StarterHTTPServer.Server]()
+}
+
 func main() {
 	// Command-line properties outrank the bundled app.properties, so override
 	// both prefixes with this run's timestamps. -D is go-spring's highest
@@ -62,11 +71,6 @@ func main() {
 		"-D", "spring.session.web.key-prefix="+runPrefix+"web:",
 		"-D", "spring.session.alt.key-prefix="+runPrefix+"alt:",
 	)
-	// mgrA and mgrB share ONE Redis-backed store. They model two replicas: no
-	// in-process state is shared between them, only Redis. What A writes, B reads.
-	gs.Provide(newDriver,
-		gs.IndexArg(0, gs.TagArg("web")), gs.IndexArg(1, gs.TagArg("alt")), gs.IndexArg(2, gs.TagArg("cache")),
-	).Name("api").As[StarterHTTPServer.Driver]()
 
 	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)

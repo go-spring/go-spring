@@ -2,7 +2,7 @@
 
 详细使用参考。概览见 [README.md](README.md)。所有行为声明均经源码核对
 （`starter.go`、`config.go`、`store.go`、`token.go`、`pkce.go`、`server.go`）并锚定
-可运行的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)。**协议语义见 [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749)、
+可运行的 [examples/basic/](examples/basic/)。**协议语义见 [RFC 6749](https://datatracker.ietf.org/doc/html/rfc6749)、
 [RFC 7636](https://datatracker.ietf.org/doc/html/rfc7636)、[RFC 7662](https://datatracker.ietf.org/doc/html/rfc7662)、
 [RFC 7009](https://datatracker.ietf.org/doc/html/rfc7009) 与 [RFC 8414](https://datatracker.ietf.org/doc/html/rfc8414)**——以下全部是
 go-spring 增量：装配、接缝、校验纪律与运维排障。
@@ -15,19 +15,19 @@ go-spring 增量：装配、接缝、校验纪律与运维排障。
 
 ## 1. 完整工程示例
 
-examples/basic/wiring_test.go 同时承载授权服务器（`/oauth2/*`）与资源服务器（`/api/*`，由
+examples/basic/ 同时承载授权服务器（`/oauth2/*`）与资源服务器（`/api/*`，由
 `starter-oauth2-resourceserver` 提供校验器），无外部依赖：
 
 ```
-examples/basic/wiring_test.go/
+examples/basic/
 ├── go.mod
 ├── main.go            # 注入 ResourceOwnerAuthenticator / TokenCustomizer，挂载 Handler()
-├── wiring_test.go     # 毫秒级装配校验
+├──      # 毫秒级装配校验
 └── conf/
     └── app.properties
 ```
 
-运行冒烟：`bash examples/basic/wiring_test.go/check.sh`，依次验证：
+运行冒烟：`bash examples/basic/check.sh`，依次验证：
 1. 公共客户端 `authorization_code + PKCE (S256)` 签发访问令牌与刷新令牌。
 2. `TokenCustomizer` 注入 `aud=orders-api`，`starter-oauth2-resourceserver` 校验并传播身份与权限。
 3. `refresh_token` 轮换，重放旧刷新令牌被拒。

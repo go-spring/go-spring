@@ -63,12 +63,6 @@ type Service struct {
 	Work *StarterNATSProducer.Publisher `autowire:"work"`
 }
 
-// beanDef is the slice of the returned bean definition this example needs.
-type beanDef interface{ Interface() any }
-
-// svrBean is the Service root; main reads it for the smoke driver.
-var svrBean beanDef
-
 func init() {
 	gs.Provide(&recvHandler{}).As[messaging.Handler]()
 	// One application middleware bean wraps every consumer's handler: consumers
@@ -81,10 +75,10 @@ func init() {
 			})
 		}
 	})
-	svrBean = gs.Provide(&Service{}).As[gs.Rooter]()
 }
 
 func main() {
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	smoke.Main(func() {
 		time.Sleep(time.Millisecond * 500)
@@ -137,8 +131,6 @@ func runTest(s *Service) {
 	}
 	fmt.Printf("middleware: %d deliveries wrapped\n", atomic.LoadInt32(&mwHits))
 
-	fmt.Println("Response from server: all nats features OK")
-
 	smoke.Get("http://127.0.0.1:9370/health").AssertStatus(http.StatusOK)
 	smoke.Get("http://127.0.0.1:9370/readyz").AssertStatus(http.StatusOK)
 	fmt.Println("health: actuator probes UP on :9370")
@@ -147,7 +139,3 @@ func runTest(s *Service) {
 		smoke.Fail("%v", err)
 	}
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

@@ -647,7 +647,7 @@ plugin architecture, feature toggles, and gray release.
 - **`gs.OnBean[Type]("name")`**: Activates when a bean of the specified type/name exists
 - **`gs.OnMissingBean[Type]("name")`**: Activates when a bean of the specified type/name does **not** exist
 - **`gs.OnSingleBean[Type]("name")`**: Activates when the specified type/name bean is the only instance
-- **`gs.OnFunc(func(ctx gs.ConditionContext) (bool, error))`**: Uses custom conditional logic to determine activation
+- **`gs.OnFunc(desc string, fn func(ctx gs.ConditionContext) (bool, error))`**: Uses custom conditional logic to determine activation; `desc` says what the rule checks and is printed when it disables a bean
 
 Example:
 
@@ -657,6 +657,23 @@ gs.Provide(NewService).
 ```
 
 `NewService` will only be registered if `service.enabled=true` exists in the configuration file.
+
+`OnProperty` can also match with an expression: prefix the expected value with `expr:`
+and the property value is available as `$` in the expression. Functions registered with
+`gs.RegisterExpressFunc` can be called from it.
+
+```go
+gs.Provide(NewService).
+	Condition(gs.OnProperty("server.port").HavingValue("expr: int($) > 8080"))
+```
+
+`gs.OnExpression` evaluates a boolean expression over multiple properties referenced as
+`${property-name}`. The referenced values are strings, so numeric comparisons use
+`int(${property-name})`; a missing or non-leaf referenced property fails the condition.
+
+```go
+gs.OnExpression("int(${server.port}) > 8080 && ${app.env} == 'prod'")
+```
 
 ### 2️⃣ 🔁 Supports Combined Conditions
 
@@ -702,7 +719,7 @@ This is ideal for:
 The core interface is very concise:
 
 ```go
-gs.Module(condition gs.PropertyCondition, fn func(r gs.BeanProvider, p flatten.Storage) error)
+gs.Module(condition gs.Condition, fn func(r gs.BeanProvider, p flatten.Storage) error)
 ```
 
 - `condition`: Property condition, only when the condition is met
@@ -809,7 +826,7 @@ such as **multiple data sources**, **multi-tenancy**, **dynamic plugins**, etc.
 - `gs.Provide(objOrCtor, args...)` takes a constructor `func(...)bean` or `func(...)(bean, error)`. **An interface is a legal bean type** (`typeutil.IsBeanType` is true for `chan` / `func` / `interface` / pointer-to-struct), even though the `gs.Provide` doc comment says "must be a reference type".
 - Constructor parameters are built with `Arg` helpers: `gs.TagArg("name")` by name, `gs.TagArg("")` by type, `gs.TagArg("?")` nullable, `gs.ValueArg(v)` a fixed value, `gs.IndexArg(n, arg)` by position (also how a variadic is injected), `gs.BindArg(fn)` dynamic.
 - **When a ctor's first parameter is `*gs.ContextProvider`, every parameter after it must be written as an explicit `gs.IndexArg(1, ...)`.** A bare `TagArg` / `ValueArg` binds to index 0 (the ctx) and blows up at startup (`cannot assign type string to type *gs_app.ContextProvider`, or `property "spring.xxx" is not a simple value`); a single bare `ValueArg` also blows up (`gs_arg.NewArgList` binds by position and does not skip the ctx). Anything like `newClient(cp, name, c)` inside a `gs.Module` / `gs.Group` loop is written this way.
-- `gs.Module(c PropertyCondition, fn)`'s parameter type is `PropertyCondition`, so it **cannot take `gs.And(...)`** (`gs.And` returns `gs.Condition`). `gs.Provide(...).Condition(...)` is variadic `gs.Condition` and *can* take `And` / `Not`. → gate a `gs.Module` by binding the master key inside its body; append conditions to a `gs.Provide` via `.Condition`. This is why a named-instance family does not use `gs.And`.
+- `gs.Module(c gs.Condition, fn)` takes any condition — `gs.OnProperty`, `gs.And(...)`, `gs.Not(...)`, or `nil` for always — the same type `.Condition(...)` takes. The condition is evaluated before the module body runs, so a module never has to re-check a property by hand.
 - `gs.Group[T, R](tag string, fn func(cp *gs.ContextProvider, name string, c T) (R, error), d func(R) error)`: `fn` takes **three** parameters (ContextProvider, entry name, config value); `tag` must be `${...}` or it panics; the map key is the bean name, and the third parameter `d` is Destroy. To inject extra dependencies, hand-write `gs.Module` + `conf.BindEach`.
 - Func-type arg injection: `gs.TagArg("?")` → a single nullable bean (nil when absent, zero value kept, two beans = ambiguity); `[]SomeFuncType` → a collection (empty slice / name-sorted); a map collection `map[string]Iface` with `?` gets an **empty, non-nil map**, so the discriminant must tolerate both an empty map and nil. `gs.IndexArg(n, gs.TagArg("?"))` may appear alone and is not rejected as "indexed / non-indexed mixed".
 - A struct field with a tag on the ctor's **return** value is autowired by gs (not only a direct `gs.Provide(&Struct{})`); untagged ctor parameters bind by type, tagged fields are filled afterwards.
@@ -1183,7 +1200,7 @@ leaving the rest to the tools you're familiar with**.
 Want to get started quickly? Check out these resources:
 
 - 📖 **Complete Documentation**: [go-spring/go-spring](https://github.com/go-spring/go-spring)
-- 💡 **Example Projects**: [go-spring/examples](https://github.com/go-spring/go-spring/tree/master/docs/4.examples)
+- 💡 **Example Projects**: [go-spring/examples](https://github.com/go-spring/go-spring/blob/master/website/en/docs/3.examples/examples.md)
 - 📦 **Ecosystem Starters**: The [Go-Spring organization](https://github.com/go-spring)
   maintains many out-of-the-box modules
 

@@ -10,7 +10,7 @@
 
 终端 1，启动服务并保持运行：
 ```bash
-cd starter-admin-ui/examples/basic/README.md
+cd starter/starter-admin-ui/examples/basic
 go run . -manual
 ```
 

@@ -51,7 +51,7 @@ starter/starter-dubbo/examples/observability-stack/
 ├── idl/greet.proto          # Protobuf IDL
 ├── idl/greet.pb.go          # protoc 生成的消息(请勿手改)
 ├── idl/greet.triple.go      # Triple 生成的桩代码(请勿手改)
-├── idl/gen-code.sh          # 从 IDL 重新生成 idl/*.go
+├── idl/gen.sh               # 从 IDL 重新生成 idl/*.go
 ├── provider/handler.go      # GreetProvider + Server bean(服务注册;registry/metrics/tracing 来自 conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(),长驻并注册到 etcd
 ├── provider/conf/app.properties  # provider 配置(server 角色 + 注册中心 + 可观测,metrics :9090)
@@ -71,7 +71,7 @@ starter/starter-dubbo/examples/observability-stack/
 go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
 go install github.com/dubbogo/protoc-gen-go-triple/v3@latest
 
-# 从 IDL 生成消息 + Triple 桩代码(或直接执行 ./idl/gen-code.sh)
+# 从 IDL 生成消息 + Triple 桩代码(或直接执行 ./idl/gen.sh)
 protoc --proto_path=idl \
   --go_out=paths=source_relative:./idl \
   --go-triple_out=paths=source_relative:./idl \
@@ -79,7 +79,7 @@ protoc --proto_path=idl \
 ```
 
 生成器会在 `idl/` 下产出 `greet.pb.go` 和 `greet.triple.go`;`idl/` 由
-provider 与 consumer 共享。重新执行 `./idl/gen-code.sh` 只会再生成这两个文件,不会覆盖
+provider 与 consumer 共享。重新执行 `./idl/gen.sh` 只会再生成这两个文件,不会覆盖
 改造后的业务代码。
 
 > 注意:在 `runtime.Version()` 带实验后缀(如 `go1.26.1-X:jsonv2`)的 go1.26
@@ -126,8 +126,6 @@ provider 与 consumer 各自持有 `conf/app.properties`(分别在 `provider/con
 provider 的配置。
 
 ```properties
-# 关闭内置 HTTP server:provider 只暴露 Dubbo 端点,consumer 无 server 运行。
-spring.http.server.enabled=false
 
 # 地址与协议都必须显式配置,server 才会启动。
 spring.dubbo.server.api.addr=127.0.0.1:20000

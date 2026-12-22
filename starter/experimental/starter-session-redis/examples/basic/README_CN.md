@@ -16,9 +16,16 @@
 
 ## 手动验证
 
+需要先启动 Redis：
 ```bash
-cd starter-session-redis/examples/basic/go.mod
-go run . -manual
+# 启动 Redis
+docker compose up -d
+```
+
+不带 `-manual` 运行自测：
+```bash
+cd starter/experimental/starter-session-redis/examples/basic
+go run .
 ```
 
 预期输出（`go run .`，不带 `-manual`）：
@@ -32,28 +39,22 @@ Store miss and idempotent delete: OK
 starter-session-redis smoke test passed
 ```
 
-需要先启动 Redis：
+手动 curl 验证：
 ```bash
-# 启动 Redis
-docker compose up -d
-
-# 运行示例
-go run . -manual
-```
-
-也可以手动 curl 验证：
-```bash
-# 终端1：启动服务
+# 终端 1：启动服务
+cd starter/experimental/starter-session-redis/examples/basic
 go run . -manual
 
-# 终端2：A 写入 session
+# 终端 2：A 写入 session
 curl -c /tmp/cookie http://127.0.0.1:9090/a/set?user=alice
 # -> ok
 
-# 终端2：B 读取 session（共享 Redis）
+# 终端 2：B 读取 session（共享 Redis）
 curl -b /tmp/cookie http://127.0.0.1:9090/b/get
 # -> alice
 ```
+
+带 `-manual` 时自测被跳过，HTTP 服务保持运行；按 Ctrl+C 退出。
 
 ## 冒烟测试
 

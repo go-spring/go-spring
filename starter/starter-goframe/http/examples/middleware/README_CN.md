@@ -20,7 +20,6 @@ goframe 原生的 panic 恢复。
 ## 配置
 
 ```properties
-spring.http.server.enabled=false
 spring.goframe-http.api.addr=127.0.0.1:18082
 spring.goframe-http.api.name=goframe-http-middleware
 ```

@@ -53,7 +53,7 @@ and that the backends stay up (endpoint + liveness). The script runs with
 ```
 starter/starter-dubbo/examples/jsonrpc/
 ├── idl/greet.go             # the "IDL": interface name + method-name constants
-├── idl/gen-code.sh          # no-op — JSON-RPC has no IDL codegen
+├── idl/gen.sh               # no-op — JSON-RPC has no IDL codegen
 ├── provider/handler.go      # GreetProvider + Server bean (service registration; registry/metrics/tracing come from conf/dubbogo.yaml)
 ├── provider/main.go         # gs.Run(); long-lived, registers into etcd
 ├── provider/conf/app.properties  # provider config (listen address + log file; registry/metrics/tracing are code options)
@@ -71,7 +71,7 @@ Nothing was generated. JSON-RPC has no protobuf/thrift IDL and no code
 generator in dubbo-go v3 — the service surface is a hand-written Go file
 (`idl/greet.go`) that pins the Java-style interface name and method
 names, plus a hand-written provider struct with the matching method
-signature. Running `./idl/gen-code.sh` prints a one-line "nothing to do" for
+signature. Running `./idl/gen.sh` prints a one-line "nothing to do" for
 symmetry with the Triple sibling.
 
 Any JSON-serializable Go type can be used as a parameter or return; there
@@ -98,9 +98,6 @@ not collide — the metrics port and log file — so no runtime env-var override
 are needed. The snippet below is drawn from the provider's file.
 
 ```properties
-# Disable the built-in HTTP server; the provider exposes only JSON-RPC and the
-# consumer runs server-less.
-spring.http.server.enabled=false
 
 # The dubbo server only starts when its address is configured.
 spring.dubbo.server.api.addr=127.0.0.1:20002

@@ -86,11 +86,12 @@ func (arg TagArg) GetArgValue(ctx gs.ArgContext, t reflect.Type) (reflect.Value,
 		return v, nil
 	}
 
-	// Wire dependencies based on the argument type.
+	// Wire dependencies based on the argument type. A wiring error already
+	// names the type and the tag, so it is returned as it is.
 	if typeutil.IsBeanInjectionTarget(t) {
 		v := reflect.New(t).Elem()
 		if err := ctx.Wire(v, arg.Tag); err != nil {
-			return reflect.Value{}, ArgErr(err, arg)
+			return reflect.Value{}, err
 		}
 		return v, nil
 	}
@@ -269,7 +270,7 @@ func (r *ArgList) get(ctx gs.ArgContext) ([]reflect.Value, error) {
 
 		v, err := arg.GetArgValue(ctx, t)
 		if err != nil {
-			return nil, gs.WrapInjectErr("", err, "argument at index %d failed", idx)
+			return nil, gs.WrapInjectErr("", err, "argument %d", idx)
 		}
 		if v.IsValid() {
 			result = append(result, v)

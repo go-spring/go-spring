@@ -17,7 +17,7 @@ go get go-spring.org/starter-gorm-clickhouse
 
 ### 1. 引入 `starter-gorm-clickhouse` 包
 
-参见 [main.go](examples/load/wiring_test.go/main.go) 文件。
+参见 [main.go](examples/load/main.go) 文件。
 
 ```go
 import _ "go-spring.org/starter-gorm-clickhouse"
@@ -25,7 +25,7 @@ import _ "go-spring.org/starter-gorm-clickhouse"
 
 ### 2. 配置 gorm 实例
 
-在项目的[配置文件](examples/load/wiring_test.go/conf/app.properties)中添加 gorm 配置，比如：
+在项目的[配置文件](examples/load/conf/app.properties)中添加 gorm 配置，比如：
 
 ```properties
 spring.gorm.primary.backend=clickhouse
@@ -39,7 +39,7 @@ spring.gorm.primary.db=default
 
 ### 3. 注入 gorm 实例
 
-参见 [main.go](examples/load/wiring_test.go/main.go) 文件。
+参见 [main.go](examples/load/main.go) 文件。
 
 ```go
 import "go-spring.org/starter-gorm"
@@ -51,7 +51,7 @@ type Service struct {
 
 ### 4. 使用 gorm 实例
 
-参见 [main.go](examples/load/wiring_test.go/main.go) 文件。
+参见 [main.go](examples/load/main.go) 文件。
 
 ```go
 var version string
@@ -60,7 +60,7 @@ err := s.DB.Raw("SELECT version()").Scan(&version).Error
 
 ## 核心功能
 
-[main.go](examples/load/wiring_test.go/main.go) 演示了 GORM 在 ClickHouse 上的能力。
+[main.go](examples/load/main.go) 演示了 GORM 在 ClickHouse 上的能力。
 ClickHouse 是 OLAP 引擎，既不像 OLTP 引擎那样强制唯一索引，也没有标准的多语句
 事务，因此示例做了相应适配：
 

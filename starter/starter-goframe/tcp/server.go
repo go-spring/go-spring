@@ -18,7 +18,6 @@ package StarterGoFrameTCP
 
 import (
 	"context"
-	"sync"
 	"sync/atomic"
 
 	"github.com/gogf/gf/v2/net/gtcp"
@@ -68,8 +67,6 @@ type ServerStarter struct {
 	done     chan struct{}
 	runErr   chan error
 	stopping atomic.Bool
-	stopOnce sync.Once
-	stopErr  error
 }
 
 // NewServerStarter wraps a goframe raw-TCP [Instance] for the Go-Spring
@@ -114,12 +111,10 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 // Stop closes the gtcp listener and unblocks Run. gtcp Close takes no
 // context, so ctx only tags the shutdown log.
 func (s *ServerStarter) Stop(ctx context.Context) error {
-	s.stopOnce.Do(func() {
-		log.Info(ctx, serverTag, "goframe tcp server shutting down",
-			log.String("name", s.name), log.String("addr", s.instance.Addr))
-		s.stopping.Store(true)
-		s.stopErr = s.instance.TCP.Close()
-		close(s.done)
-	})
-	return s.stopErr
+	log.Info(ctx, serverTag, "goframe tcp server shutting down",
+		log.String("name", s.name), log.String("addr", s.instance.Addr))
+	s.stopping.Store(true)
+	err := s.instance.TCP.Close()
+	close(s.done)
+	return err
 }

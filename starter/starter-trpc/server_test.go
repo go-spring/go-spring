@@ -18,7 +18,6 @@ package StarterTRPC
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -56,20 +55,30 @@ func freePort(t *testing.T) string {
 	return port
 }
 
+// loadYaml runs the module's half on a scratch file: the global Config is
+// published, the plugins set up, the client backends registered.
+func loadYaml(t *testing.T, body string) func() error {
+	t.Helper()
+	closePlugins, err := loadFramework(writeYaml(t, body))
+	assert.That(t, err).Nil()
+	return closePlugins
+}
+
 // TestNewInstance checks that the standard assembly returns the server the
-// file describes, with the native server on the Instance.
+// loaded file describes, with the native server on the Instance.
 func TestNewInstance(t *testing.T) {
-	instance, err := NewInstance(writeYaml(t, greetYaml))
+	loadYaml(t, greetYaml)
+	instance, err := NewInstance()
 	assert.That(t, err).Nil()
 	assert.That(t, instance.Server).NotNil()
 	assert.That(t, instance.Service("trpc.test.Greet") != nil).True()
 }
 
-// TestNewInstanceRegistersClientBackend: the file's client section is registered, so
-// a proxy created with no option finds its target and timeout by callee name.
-func TestNewInstanceRegistersClientBackend(t *testing.T) {
-	_, err := NewInstance(writeYaml(t, greetYaml))
-	assert.That(t, err).Nil()
+// TestLoadFrameworkRegistersClientBackend: the file's client section is registered
+// before any bean exists, so a proxy created with no option finds its target
+// and timeout by callee name — in a process that serves or one that only calls.
+func TestLoadFrameworkRegistersClientBackend(t *testing.T) {
+	loadYaml(t, greetYaml)
 	backend := client.DefaultClientConfig()["trpc.test.Greet"]
 	assert.That(t, backend != nil).True()
 	assert.Number(t, backend.Timeout).Equal(800)
@@ -78,22 +87,23 @@ func TestNewInstanceRegistersClientBackend(t *testing.T) {
 // TestNewInstanceOptionOverridesFile: a server option handed to NewInstance is accepted
 // and wins over the file, as it does with trpc.NewServer.
 func TestNewInstanceOptionOverridesFile(t *testing.T) {
-	instance, err := NewInstance(writeYaml(t, greetYaml), server.WithMaxRoutines(8))
+	loadYaml(t, greetYaml)
+	instance, err := NewInstance(server.WithMaxRoutines(8))
 	assert.That(t, err).Nil()
 	assert.That(t, instance != nil).True()
 }
 
-// TestNewInstanceMissingFile: a file that does not exist fails NewInstance with an error,
-// where trpc.NewServer would panic.
-func TestNewInstanceMissingFile(t *testing.T) {
-	_, err := NewInstance(Config{Conf: filepath.Join(t.TempDir(), "absent.yaml")})
+// TestLoadFrameworkMissingFile: a file that does not exist fails the module with
+// an error, where trpc.NewServer would panic.
+func TestLoadFrameworkMissingFile(t *testing.T) {
+	_, err := loadFramework(Config{Conf: filepath.Join(t.TempDir(), "absent.yaml")})
 	assert.Error(t, err).Matches("trpc: load")
 }
 
 // TestNewInstanceUnregisteredFilter: a filter named in the file but never imported
 // fails NewInstance with an error, where trpc.NewServer would panic.
 func TestNewInstanceUnregisteredFilter(t *testing.T) {
-	_, err := NewInstance(writeYaml(t, `
+	loadYaml(t, `
 server:
   service:
     - name: trpc.test.Greet
@@ -101,14 +111,15 @@ server:
       port: 0
       filter:
         - never-imported
-`))
+`)
+	_, err := NewInstance()
 	assert.Error(t, err).Matches("filter never-imported no registered")
 }
 
-// TestNewInstanceUnknownPlugin: a plugin configured in the file but never imported
-// fails NewInstance.
-func TestNewInstanceUnknownPlugin(t *testing.T) {
-	_, err := NewInstance(writeYaml(t, `
+// TestLoadFrameworkUnknownPlugin: a plugin configured in the file but never
+// imported fails the module.
+func TestLoadFrameworkUnknownPlugin(t *testing.T) {
+	_, err := loadFramework(writeYaml(t, `
 plugins:
   demo:
     never-imported:
@@ -118,15 +129,18 @@ plugins:
 }
 
 // TestServerStarterRunStop drives the real lifecycle on an ephemeral port, with
-// a plugin configured in the file: Run serves, the listener accepts a TCP
-// connection, Stop makes Run return nil and closes the plugin.
+// a plugin configured in the file: the module sets the plugin up, Run serves,
+// the listener accepts a TCP connection, Stop makes Run return nil, and the
+// module's close function — not Stop — closes the plugin.
 func TestServerStarterRunStop(t *testing.T) {
 	demo.setups, demo.closes = 0, 0
 	port := freePort(t)
 	config := writeYaml(t, fmt.Sprintf(greetPluginYaml, port))
-	instance, err := NewInstance(config)
+	closePlugins, err := loadFramework(config)
 	assert.That(t, err).Nil()
 	assert.Number(t, demo.setups).Equal(1)
+	instance, err := NewInstance()
+	assert.That(t, err).Nil()
 	assert.String(t, demo.word).Equal("hi")
 
 	s := NewServerStarter("trpc", config.Conf, instance)
@@ -160,28 +174,9 @@ func TestServerStarterRunStop(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("server did not stop")
 	}
+	assert.Number(t, demo.closes).Equal(0)
+	assert.That(t, closePlugins()).Nil()
 	assert.Number(t, demo.closes).Equal(1)
-}
-
-// TestNewFrameworkCallsSetupFunc: a process that serves nothing gets the
-// file loaded — the client backend registered — before its SetupFunc runs.
-func TestNewFrameworkCallsSetupFunc(t *testing.T) {
-	var registered bool
-	_, err := NewFramework(writeYaml(t, greetYaml), func() error {
-		registered = client.DefaultClientConfig()["trpc.test.Greet"] != nil
-		return nil
-	})
-	assert.That(t, err).Nil()
-	assert.That(t, registered).True()
-}
-
-// TestNewFrameworkSetupFuncError: an error from the SetupFunc fails the
-// construction.
-func TestNewFrameworkSetupFuncError(t *testing.T) {
-	_, err := NewFramework(writeYaml(t, greetYaml), func() error {
-		return errors.New("boom")
-	})
-	assert.Error(t, err).Matches("trpc setup failed")
 }
 
 // greetPluginYaml is greetYaml's server on a given port, plus one plugin.

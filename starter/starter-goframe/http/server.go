@@ -18,7 +18,6 @@ package StarterGoFrameHTTP
 
 import (
 	"context"
-	"sync"
 
 	"github.com/gogf/gf/v2/frame/g"
 	"github.com/gogf/gf/v2/net/ghttp"
@@ -65,8 +64,6 @@ type ServerStarter struct {
 	name     string
 	instance *Instance
 	done     chan struct{}
-	stopOnce sync.Once
-	stopErr  error
 }
 
 // NewServerStarter wraps a goframe HTTP [Instance] for the Go-Spring lifecycle.
@@ -96,11 +93,9 @@ func (s *ServerStarter) Run(ctx context.Context, sig gs.ReadySignal) error {
 // Stop gracefully shuts down the goframe server and unblocks Run. ghttp
 // Shutdown takes no context, so ctx only tags the shutdown log.
 func (s *ServerStarter) Stop(ctx context.Context) error {
-	s.stopOnce.Do(func() {
-		log.Info(ctx, serverTag, "goframe http server shutting down",
-			log.String("name", s.name), log.String("addr", s.instance.Addr))
-		s.stopErr = s.instance.HTTP.Shutdown()
-		close(s.done)
-	})
-	return s.stopErr
+	log.Info(ctx, serverTag, "goframe http server shutting down",
+		log.String("name", s.name), log.String("addr", s.instance.Addr))
+	err := s.instance.HTTP.Shutdown()
+	close(s.done)
+	return err
 }

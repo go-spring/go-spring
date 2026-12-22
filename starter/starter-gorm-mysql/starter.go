@@ -74,7 +74,7 @@ func init() {
 				if err != nil {
 					return nil, err
 				}
-				return gormcore.NewDB(ctx.Context, "mysql", spec, runtime, c.Ping)
+				return gormcore.NewDB(ctx.Context, spec, runtime, c.Ping)
 			}).Name(name).Destroy((*gormcore.DB).Destroy)
 
 			// Contribute a health indicator for this instance unless the user
@@ -156,11 +156,7 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 		openEndpoint func(addr string) (*sql.DB, error)
 	)
 	if useDiscovery {
-		backend, _ := runtime.Directory.Get(c.Discovery)
-		if backend == nil {
-			return gormcore.Spec{}, errutil.Explain(nil, "gorm mysql: instance routes by service-name but cites discovery backend %q, which names no bean", c.Discovery)
-		}
-		picker, resolver, err = c.NewPickPool(ctx, backend, service, runtime.LoadBalance)
+		picker, resolver, err = c.NewPickPool(ctx, runtime, service)
 		if err != nil {
 			log.Error(ctx, log.TagAppDef, err, "gorm mysql build discovery chain failed")
 			if tlsCloser != nil {
@@ -213,6 +209,7 @@ func build(ctx context.Context, c Config, runtime *outbound.Runtime) (gormcore.S
 		closers = append(closers, tlsCloser)
 	}
 	return gormcore.Spec{
+		Engine:       "mysql",
 		Dialector:    gormmysql.Open(dsn),
 		Picker:       picker,
 		OpenEndpoint: openEndpoint,

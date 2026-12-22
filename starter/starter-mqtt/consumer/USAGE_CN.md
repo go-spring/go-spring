@@ -29,8 +29,8 @@ newConsumer
      唯一的应用 handler
 
 Run  —— 应用就绪后按 QoS 1 订阅每个 topic（设置 group 时带共享订阅前缀），
-       然后阻塞直到 Stop。
-Stop —— 取消订阅每个 topic 并断开连接。
+       然后阻塞到 ctx 取消或 Stop 被调用。两条退出路径走同一个 once 保护的清理：
+       取消等待、退订每个 topic 并断开连接；因此 Stop 可重入并返回断连错误。
 ```
 
 启动连通性由 `ping` 控制（默认 false）：开启后构造期等待一次首次 broker

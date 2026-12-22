@@ -15,7 +15,7 @@
 
 终端 1，启动服务并保持运行：
 ```bash
-cd starter-discovery-k8s/examples/basic/go.mod
+cd starter/starter-discovery-k8s/examples/basic
 go run . -manual
 ```
 

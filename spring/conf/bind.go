@@ -183,6 +183,7 @@ type Filter interface {
 
 // BindValue attempts to bind a property value from the property source `p`
 // into the given reflect.Value `v`, based on metadata in `param`.
+// The target type is v.Type().
 //
 // Supported binding targets:
 //   - Primitive types (string, int, float, bool, etc.).
@@ -196,7 +197,8 @@ type Filter interface {
 //   - Property not exist without default value.
 //   - Type conversion errors during parsing.
 //   - Custom converter function errors.
-func BindValue(p flatten.Storage, v reflect.Value, t reflect.Type, param BindParam, filter Filter) (retErr error) {
+func BindValue(p flatten.Storage, v reflect.Value, param BindParam, filter Filter) (retErr error) {
+	t := v.Type()
 
 	if p == nil {
 		err := errutil.Explain(nil, "p cannot be nil")
@@ -242,7 +244,7 @@ func BindValue(p flatten.Storage, v reflect.Value, t reflect.Type, param BindPar
 	// resolve property value (with default and references)
 	val, err := resolve(p, param)
 	if err != nil {
-		return errutil.Explain(err, "failed to resolve value at path %s", param.Path)
+		return err // the error already names the property
 	}
 	if val = strings.TrimSpace(val); val == "" {
 		return nil
@@ -259,7 +261,7 @@ func BindValue(p flatten.Storage, v reflect.Value, t reflect.Type, param BindPar
 		out := fnValue.Call([]reflect.Value{reflect.ValueOf(val)})
 		if !out[1].IsNil() {
 			err = out[1].Interface().(error)
-			return errutil.Explain(err, "failed to convert value at path %s", param.Path)
+			return errutil.Explain(err, "property %q is %q, which is not a valid %s", param.Key, val, t)
 		}
 		v.Set(out[0])
 		return nil
@@ -273,28 +275,28 @@ func BindValue(p flatten.Storage, v reflect.Value, t reflect.Type, param BindPar
 			v.SetUint(u)
 			return nil
 		}
-		return errutil.Explain(err, "failed to parse uint at path %s", param.Path)
+		return errutil.Explain(err, "property %q is %q, which is not a valid uint", param.Key, val)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		var i int64
 		if i, err = strconv.ParseInt(val, 0, 0); err == nil {
 			v.SetInt(i)
 			return nil
 		}
-		return errutil.Explain(err, "failed to parse int at path %s", param.Path)
+		return errutil.Explain(err, "property %q is %q, which is not a valid int", param.Key, val)
 	case reflect.Float32, reflect.Float64:
 		var f float64
 		if f, err = strconv.ParseFloat(val, 64); err == nil {
 			v.SetFloat(f)
 			return nil
 		}
-		return errutil.Explain(err, "failed to parse float at path %s", param.Path)
+		return errutil.Explain(err, "property %q is %q, which is not a valid float", param.Key, val)
 	case reflect.Bool:
 		var b bool
 		if b, err = strconv.ParseBool(val); err == nil {
 			v.SetBool(b)
 			return nil
 		}
-		return errutil.Explain(err, "failed to parse bool at path %s", param.Path)
+		return errutil.Explain(err, "property %q is %q, which is not a valid bool", param.Key, val)
 	default:
 		// treat everything else as string
 		v.SetString(val)
@@ -335,7 +337,7 @@ func bindSlice(p flatten.Storage, v reflect.Value, t reflect.Type, param BindPar
 		if !p.Exists(subParam.Key) {
 			break // stop when no more indexed elements
 		}
-		err = BindValue(p, subValue, elemType, subParam, filter)
+		err = BindValue(p, subValue, subParam, filter)
 		if err != nil {
 			return err
 		}
@@ -367,14 +369,14 @@ func getSlice(p flatten.Storage, param BindParam) (flatten.Storage, error) {
 			}
 			m[k] = s
 		}
-		return flatten.NewPropertiesStorage(flatten.NewProperties(m)), nil
+		return flatten.NewProperties(m), nil
 	}
 
 	// case 2: property is a single string -> split into slice
 	strVal, ok := p.Value(param.Key)
 	if !ok {
 		if !param.Tag.HasDef {
-			return nil, errutil.Explain(nil, "property %q does not exist", param.Key)
+			return nil, errutil.Explain(nil, "property %q is not set", param.Key)
 		}
 		strVal = param.Tag.Def
 	}
@@ -396,7 +398,7 @@ func getSlice(p flatten.Storage, param BindParam) (flatten.Storage, error) {
 		k := fmt.Sprintf("%s[%d]", param.Key, i)
 		m[k] = s
 	}
-	return flatten.NewPropertiesStorage(flatten.NewProperties(m)), nil
+	return flatten.NewProperties(m), nil
 }
 
 // validateSliceIndexes validates that all slice entries are valid and cover all indices.
@@ -488,7 +490,7 @@ func bindMap(p flatten.Storage, v reflect.Value, t reflect.Type, param BindParam
 			v.Set(ret)
 			return nil
 		}
-		err := errutil.Explain(nil, "map property %q does not exist", param.Key)
+		err := errutil.Explain(nil, "property %q is not set", param.Key)
 		return errutil.Explain(err, "failed to bind map at path %s", param.Path)
 	}
 
@@ -502,7 +504,7 @@ func bindMap(p flatten.Storage, v reflect.Value, t reflect.Type, param BindParam
 			Key:  subKey,
 			Path: param.Path,
 		}
-		if err := BindValue(p, subValue, elemType, subParam, filter); err != nil {
+		if err := BindValue(p, subValue, subParam, filter); err != nil {
 			return err
 		}
 		ret.SetMapIndex(reflect.ValueOf(key), subValue)
@@ -561,7 +563,7 @@ func bindStruct(p flatten.Storage, v reflect.Value, t reflect.Type, param BindPa
 					continue
 				}
 			}
-			if err := BindValue(p, fv, ft.Type, subParam, filter); err != nil {
+			if err := BindValue(p, fv, subParam, filter); err != nil {
 				return err
 			}
 			continue
@@ -658,7 +660,8 @@ func resolveWithStack(p flatten.Storage, param BindParam, stack *resolveStack) (
 	if param.Tag.HasDef {
 		return resolveStringWithStack(p, param.Tag.Def, stack)
 	}
-	return "", errutil.Explain(nil, "property %q does not exist", param.Key)
+	return "", errutil.Explain(nil, "property %q is not set; set it in the configuration, or give its tag a default like ${%s:=...}",
+		param.Key, param.Key)
 }
 
 // resolveString resolves a single string value,

@@ -138,5 +138,5 @@ The locator table lives under `spring.governance.source.key`:
 
 ## Further reading
 
-[USAGE.md](USAGE.md) — the complete worked examples/basic/wiring_test.go, the publish path, fault
+[USAGE.md](USAGE.md) — the complete worked examples/basic/, the publish path, fault
 drills and the per-key reference.

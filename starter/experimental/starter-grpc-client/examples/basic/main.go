@@ -43,6 +43,7 @@ import (
 
 	"go-spring.org/cloud/discovery"
 	"go-spring.org/cloud/governance/dataplane/outbound/loadbalance"
+	balancer "go-spring.org/cloud/loadbalance"
 	StarterGRPCClient "go-spring.org/starter-grpc-client"
 	"go-spring.org/starter-grpc-client/examples/basic/idl/proto"
 	"google.golang.org/grpc"
@@ -192,11 +193,17 @@ func main() {
 	// consecutive failures evict an instance, and a 2s cool-down readmits it. It
 	// is a governance rule for the connection's label — the same shape a pushed
 	// document has, which is what makes the policy hot-reloadable in production.
+	// A selection must name its strategy: one that does not is replaced wholly
+	// by the global base, knobs included. The ejection cap defaults to 10% of
+	// the pool, which rounds down to zero endpoints here, so a three-endpoint
+	// pool needs the cap lifted to evict one.
 	lbMgr.Apply(context.Background(), loadbalance.Settings{Rules: []loadbalance.Rule{{
 		Service: StarterGRPCClient.GovernLabel("echo"),
 		Selection: loadbalance.Selection{
-			RequestFailures: 3,
-			SuspendDuration: 2 * time.Second,
+			Balancer:           balancer.RoundRobin,
+			RequestFailures:    3,
+			SuspendDuration:    2 * time.Second,
+			MaxEjectionPercent: 100,
 		},
 	}}})
 

@@ -29,8 +29,8 @@ import (
 	"os"
 	"time"
 
-	"go-spring.org/spring/gs"
 	"go-spring.org/cloud/smoke"
+	"go-spring.org/spring/gs"
 	StarterWebhook "go-spring.org/starter-webhook"
 )
 
@@ -87,7 +87,3 @@ func runTest(s *Service, received chan map[string]any) {
 	}
 
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

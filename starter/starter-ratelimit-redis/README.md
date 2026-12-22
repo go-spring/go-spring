@@ -80,7 +80,7 @@ empty client name fails startup), and — in `cloud/redis` — what the store se
 `ratelimit:<scope>` key with the policy's rate/burst/requested tokens, the EVAL fallback on
 NOSCRIPT, and the no-Redis pass-through for an empty budget). What only Redis can answer —
 shared budgets across replicas, atomic batches, TTL expiry, grants under concurrency — is
-asserted by the [examples/basic/wiring_test.go](examples/basic/wiring_test.go), whose docker-gated `check.sh` runs two "replicas" against a
+asserted by the [examples/basic/](examples/basic/), whose docker-gated `check.sh` runs two "replicas" against a
 real Redis and self-asserts the budget and its refill.
 
 ## Design Notes

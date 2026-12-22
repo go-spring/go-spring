@@ -3,7 +3,7 @@
 Detailed usage reference. Overview: [README.md](README.md). All behavior claims are verified against
 the starter source (`starter.go`), the config core
 (`spring/conf/provider/provider.go`, `spring/gs/internal/gs_conf/conf.go`, `spring/gs/internal/gs_app/app.go`)
-and the smoke-tested [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/). **etcd's own semantics (KV model, watches, auth, leases,
+and the smoke-tested [examples/basic/](examples/basic/). **etcd's own semantics (KV model, watches, auth, leases,
 the etcdctl tool) are [etcd's documentation](https://etcd.io/docs/v3.5/)** — everything below is
 go-spring's increment.
 
@@ -20,7 +20,7 @@ Governance rule sourcing from etcd now lives in its own module,
 ## 1. Complete worked project
 
 A service that keeps its `demo.message` in etcd and hot-reloads it without restart. File tree
-(isomorphic to the smoke-tested `examples/basic/wiring_test.go/`):
+(isomorphic to the smoke-tested `examples/basic/`):
 
 ```
 demo/
@@ -83,7 +83,7 @@ ETCDCTL_API=3 etcdctl put gs-config-demo "demo.message=hello"
 go run .
 ```
 
-**Verify** (mirrors examples/basic/wiring_test.go/check.sh, which self-asserts the same hot-reload):
+**Verify** (mirrors examples/basic/check.sh, which self-asserts the same hot-reload):
 
 ```bash
 # cold load worked — check the load line in logs (tag _app_config_etcd):
@@ -218,7 +218,7 @@ go run . &
 etcdctl put gs-config-demo "demo.message=v2"    # no restart; gs.Dync field flips to v2
 ```
 
-This is exactly what examples/basic/wiring_test.go/check.sh asserts (the examples/basic/wiring_test.go self-publishes `hello-<ts>` and fails
+This is exactly what examples/basic/check.sh asserts (the examples/basic/ self-publishes `hello-<ts>` and fails
 non-zero if the field does not flip within 15s). Note the refresh re-reads ALL sources — a value
 edited in a local conf file since startup also flips on the next etcd-triggered refresh.
 

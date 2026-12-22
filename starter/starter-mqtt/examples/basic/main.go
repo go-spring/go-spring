@@ -55,32 +55,17 @@ type Service struct {
 	Pub messaging.Publisher `autowire:"a"`
 }
 
-// beanDef is the slice of the returned bean definition this example needs.
-type beanDef interface{ Interface() any }
-
-// svrBean is the Service root; main reads it for the smoke driver.
-var svrBean beanDef
-
 func init() {
 	gs.Provide(&recvHandler{}).As[messaging.Handler]()
-	svrBean = gs.Provide(&Service{}).As[gs.Rooter]()
 }
 
 func main() {
-
-	http.HandleFunc("/publish", func(w http.ResponseWriter, r *http.Request) {
-		s := svrBean.Interface().(*Service)
-		if err := s.publish(r.Context(), "value"); err != nil {
-			_, _ = w.Write([]byte(err.Error()))
-			return
-		}
-		_, _ = w.Write([]byte("OK"))
-	})
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	smoke.Main(func() {
 		time.Sleep(700 * time.Millisecond)
 		runTest(svrBean.Interface().(*Service))
-	}, "Follow the README commands in another terminal.")
+	}, "curl http://127.0.0.1:9370/readyz")
 }
 
 // publish sends one message to the topic through the outbound bean.
@@ -104,7 +89,6 @@ func runTest(s *Service) {
 			log.Error(ctx, log.TagAppDef, fmt.Errorf("CONSUME failed: body=%q", body), "CONSUME failed: body", log.String("body", body))
 			os.Exit(1)
 		}
-		fmt.Println("Response from server:", body)
 	case <-time.After(5 * time.Second):
 		log.Error(ctx, log.TagAppDef, fmt.Errorf("CONSUME failed: timed out"), "CONSUME failed")
 		os.Exit(1)
@@ -119,7 +103,3 @@ func runTest(s *Service) {
 		os.Exit(1)
 	}
 }
-
-// ----------------------------------------------------------------------------
-// Change working directory
-// ----------------------------------------------------------------------------

@@ -36,8 +36,6 @@ gs.Provide(func() StarterGin.Server { return adminServer{} }).Name("admin")
 `conf/app.properties`:
 
 ```properties
-# Disable Go-Spring's built-in HTTP server so the gin servers own their ports.
-
 # Two instances, each with a Server bean named after it (main.go).
 spring.gin.api.addr=127.0.0.1:18001
 spring.gin.admin.addr=127.0.0.1:18002

@@ -1,6 +1,6 @@
 # starter-gorm-mysql Usage — Reference
 
-Detailed usage reference. Overview: [README.md](README.md). Anchored to [examples/load/wiring_test.go/](examples/load/wiring_test.go/),
+Detailed usage reference. Overview: [README.md](README.md). Anchored to [examples/load/](examples/load/),
 [example-health/](example-health/), [examples/load/source.go/](examples/load/source.go/), [example-otel/](example-otel/) and
 [example-cloudnative/](example-cloudnative/). **GORM semantics are [gorm's](https://gorm.io/docs/);
 MySQL DSN parameter semantics are [go-sql-driver/mysql's](https://github.com/go-sql-driver/mysql#dsn-data-source-name)**
@@ -136,10 +136,10 @@ spring.observability.metrics.port=9464
 docker run -d --name mysql -p 127.0.0.1:3306:3306 \
   -e MYSQL_ROOT_PASSWORD=123456 -e MYSQL_DATABASE=test mysql:8
 docker run -d --name etcd -p 127.0.0.1:2379:2379 \
-  quay.io/coreos/etcd:v3.5.16 etcd --listen-client-urls http://0.0.0.0:2379 \
+  quay.io/coreos/etcd:v3.5.17 etcd --listen-client-urls http://0.0.0.0:2379 \
   --advertise-client-urls http://127.0.0.1:2379
 # Jaeger all-in-one for traces (optional):
-docker run -d --name jaeger -p 127.0.0.1:16686:16686 -p 127.0.0.1:4317:4317 jaegertracing/all-in-one
+docker run -d --name jaeger -p 127.0.0.1:16686:16686 -p 127.0.0.1:4317:4317 jaegertracing/all-in-one:1.76.0
 # Register two MySQL instances into etcd (the registrar's key/value layout):
 ETCDCTL_API=3 etcdctl put /services/mysql-cluster/a \
   '{"service_name":"mysql-cluster","addr":"127.0.0.1:3306"}'

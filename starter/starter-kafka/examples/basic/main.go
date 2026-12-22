@@ -55,18 +55,12 @@ type Service struct {
 	Pub messaging.Publisher `autowire:"b"`
 }
 
-// beanDef is the slice of the returned bean definition this example needs.
-type beanDef interface{ Interface() any }
-
-// svrBean is the Service root; main reads it for the smoke driver.
-var svrBean beanDef
-
 func init() {
 	gs.Provide(&recvHandler{}).As[messaging.Handler]()
-	svrBean = gs.Provide(&Service{}).As[gs.Rooter]()
 }
 
 func main() {
+	svrBean := gs.Provide(&Service{}).As[gs.Rooter]()
 
 	smoke.Main(func() {
 		time.Sleep(500 * time.Millisecond)

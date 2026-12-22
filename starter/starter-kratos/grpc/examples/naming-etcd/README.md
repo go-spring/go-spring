@@ -9,8 +9,6 @@ Native kratos service registration. The `Server` bean hands `kratos.Registrar(et
 ## Configuration
 
 ```properties
-# Disable Go-Spring's built-in HTTP server so the kratos server owns its ports.
-spring.http.server.enabled=false
 
 # The native kratos etcd registrar publishes this name; the self-test
 # resolves it back through the same registry.

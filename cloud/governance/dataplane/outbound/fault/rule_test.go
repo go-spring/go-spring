@@ -33,7 +33,7 @@ import (
 // match.<key>.<op> per metadata dimension, action.exact/action.prefix for the
 // interface.
 func TestClientRule_Binds(t *testing.T) {
-	storage := flatten.NewPropertiesStorage(flatten.MapProperties(map[string]any{
+	storage := flatten.MapProperties(map[string]any{
 		"rules[0].name":               "gin-users",
 		"rules[0].service":            "gin",
 		"rules[0].action.exact":       "GET /users/{id}",
@@ -49,7 +49,7 @@ func TestClientRule_Binds(t *testing.T) {
 		"rules[1].name":               "redis",
 		"rules[1].service":            "redis:cache",
 		"rules[1].action.prefix":      "GET /users",
-	}))
+	})
 	var c ClientConfig
 	assert.Error(t, conf.Bind(storage, &c)).Nil()
 
@@ -106,6 +106,6 @@ func TestClientRule_ExprRejectsBadValues(t *testing.T) {
 	}
 	for _, props := range bad {
 		var c ClientConfig
-		assert.Error(t, conf.Bind(flatten.NewPropertiesStorage(flatten.MapProperties(props)), &c)).NotNil()
+		assert.Error(t, conf.Bind(flatten.MapProperties(props), &c)).NotNil()
 	}
 }

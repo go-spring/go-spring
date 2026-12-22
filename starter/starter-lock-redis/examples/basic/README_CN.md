@@ -23,12 +23,19 @@
 
 ## 手动验证
 
+需要先启动 Redis：
 ```bash
-cd starter-lock-redis/examples/basic/docker-compose.yml
-go run . -manual
+# 启动 Redis
+docker compose up -d
 ```
 
-预期输出：
+不带 `-manual` 运行自测：
+```bash
+cd starter/starter-lock-redis/examples/basic
+go run .
+```
+
+预期自测输出：
 ```
 Feature 1 OK: acquired starter-lock-redis:example:run-...-demo token= ...
 Feature 2 OK: contention observed
@@ -37,16 +44,7 @@ Feature 11 OK: concurrent TryAcquire has exactly one winner
 starter-lock-redis smoke test passed
 ```
 
-需要先启动 Redis：
-```bash
-# 启动 Redis
-docker compose up -d
-
-# 运行示例（manual 模式，保持运行）
-go run . -manual
-```
-
-服务保持运行，可以用对应 CLI 工具验证。`Ctrl+C` 退出服务。
+带 `-manual` 时 `smoke.Main` 会跳过自测并保持应用运行；按 Ctrl+C 退出。
 
 ## 冒烟测试
 

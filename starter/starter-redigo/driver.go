@@ -67,7 +67,7 @@ import (
 // afterwards. It is one object rather than a parameter per capability so this
 // interface — which every company driver implements — stays stable as
 // capabilities are added; a driver that has no use for one of its facilities
-// simply ignores it. A hand-built client (an examples/load/wiring_test.go, a test) must supply a
+// simply ignores it. A hand-built client (an example, a test) must supply a
 // runtime holding a [resilience.Manager]; a nil one is a construction error.
 //
 // name is the config entry's key (spring.redis.<name>), passed as an argument rather

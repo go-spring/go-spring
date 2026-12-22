@@ -3,7 +3,7 @@
 深度使用参考。概览见 [README.md](README.md)。所有行为声明均对照源码核验：
 starter 本体（`starter.go`、`starter_test.go`）、gs 核心（`spring/conf/provider/provider.go`、
 `spring/gs/internal/gs_conf/conf.go`、`spring/gs/internal/gs_app/app.go`）以及带 `check.sh`
-冒烟脚本的可运行 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)。**Apollo 自身语义（namespace、cluster、meta server、
+冒烟脚本的可运行 [examples/basic/](examples/basic/)。**Apollo 自身语义（namespace、cluster、meta server、
 portal 操作、access key）见 [Apollo 官方文档](https://www.apolloconfig.com/#/design/apollo-introduction)** ——
 本文只写 go-spring 的增量。
 
@@ -16,7 +16,7 @@ portal 操作、access key）见 [Apollo 官方文档](https://www.apolloconfig.
 ## 1. 完整工程示例
 
 一个真实服务：从 Apollo 冷加载 namespace、portal 发布后热刷新 `gs.Dync` 字段、
-并经 HTTP 暴露该值用于验证。与冒烟验证过的 [examples/basic/wiring_test.go/](examples/basic/wiring_test.go/)（mock Apollo 服务 +
+并经 HTTP 暴露该值用于验证。与冒烟验证过的 [examples/basic/](examples/basic/)（mock Apollo 服务 +
 冷加载与热更新断言）同构，扩展为真实 Apollo 与 HTTP 探针。文件树：
 
 ```
@@ -100,13 +100,12 @@ spring.config.import=optional:apollo:127.0.0.1:8080/application?appId=demo&forma
 
 # 验证探针用 server（端口必须显式配置——不设默认值）。
 spring.echo.server.addr=:8002
-spring.http.server.enabled=false
 ```
 
 **前置依赖**（一个外部系统）：import 字符串所指地址可达的 Apollo config service，
 含 app `demo`、cluster `default`、已发布 namespace `application`。本地最快的起法是
 Apollo 官方 [Quick Start docker-compose](https://www.apolloconfig.com/#/zh/deployment/quick-start-docker)；
-CI/离线场景可用 starter examples/basic/wiring_test.go 内置的 mock Apollo（`main.go`），它实现 agollo
+CI/离线场景可用 starter examples/basic/ 内置的 mock Apollo（`main.go`），它实现 agollo
 驱动的端点：`/services/config`、`/configfiles/json/{appId}/{cluster}/{namespace}`
 （冷加载）、`/notifications/v2`（长轮询）、`/configs/{appId}/{cluster}/{namespace}`
 （收到通知后的回拉）——冷加载与热更新都能覆盖，且免 docker。
@@ -126,10 +125,10 @@ grep 'loaded apollo namespace' <日志流>   # msg="loaded apollo namespace" nam
 curl -s :8002/message            # 新值，进程未动
 ```
 
-examples/basic/wiring_test.go 自带的冒烟门（与 `examples/basic/wiring_test.go/check.sh` 同构）：
+examples/basic/ 自带的冒烟门（与 `examples/basic/check.sh` 同构）：
 
 ```bash
-cd examples/basic/wiring_test.go && ./check.sh && echo SMOKE-OK   # 断言输出含 "Apollo cold-load OK:" 与 "hot-reload observed:"
+cd examples/basic/ && ./check.sh && echo SMOKE-OK   # 断言输出含 "Apollo cold-load OK:" 与 "hot-reload observed:"
 ```
 
 ---
@@ -249,12 +248,12 @@ Apollo 发布 → agollo long-poll 触发 ChangeEvent / FullChangeEvent
 ### 3.2 属性 key
 
 starter 模块自身绑定的属性 key 为**零**——没有 `apollo.*` 前缀、没有 `enabled`
-开关、没有 client 池配置；模块树里唯一的 `value:` tag 是 examples/basic/wiring_test.go 的演示字段：
+开关、没有 client 池配置；模块树里唯一的 `value:` tag 是 examples/basic/ 的演示字段：
 
 | key | 类型 | 默认值 | 行为 / 联动 | 配错后果 |
 |-----|------|--------|-------------|----------|
 | `spring.config.import` | list | 空 | 声明于 `app.properties`/profile 文件；逗号分隔；只展开一层；支持占位符。整个 starter 由它驱动。 | 缺失 → starter 完全不生效。Apollo namespace 内嵌套声明的 import 被静默忽略。 |
-| `demo.message`（examples/basic/wiring_test.go） | string | `none` | 仅 examples/basic/wiring_test.go：从 namespace 内容拍平出的顶层绝对 key `demo.message`，演示 Dync 绑定。 | — |
+| `demo.message`（examples/basic/） | string | `none` | 仅 examples/basic/：从 namespace 内容拍平出的顶层绝对 key `demo.message`，演示 Dync 绑定。 | — |
 
 从 namespace 导入的 key 是**顶层绝对 key**——namespace 条目 `demo.message=hi` 直接
 绑定 `${demo.message}`；没有实例前缀，且（依 no-relaxed-binding 拍板）匹配是精确的。
@@ -263,7 +262,7 @@ starter 模块自身绑定的属性 key 为**零**——没有 `apollo.*` 前缀
 
 ## 4. 验证与故障演练
 
-所有演练假设 §1 工程指向真实 Apollo（演练 4.1/4.2 也可用 examples/basic/wiring_test.go 的 mock）。
+所有演练假设 §1 工程指向真实 Apollo（演练 4.1/4.2 也可用 examples/basic/ 的 mock）。
 
 ### 4.1 冷加载
 
@@ -271,10 +270,10 @@ starter 模块自身绑定的属性 key 为**零**——没有 `apollo.*` 前缀
 go run . &
 curl -s :8002/message                          # 已发布的值
 grep -E 'loaded apollo namespace' <log>        # msg= 带 namespace=.. keys=N（N 为拍平后的 key 数）
-cd examples/basic/wiring_test.go && ./check.sh                       # CI 门：冷加载 + 热更新标记
+cd examples/basic/ && ./check.sh                       # CI 门：冷加载 + 热更新标记
 ```
 
-examples/basic/wiring_test.go 自包含：在 `127.0.0.1:18080` 起 mock Apollo、导入
+examples/basic/ 自包含：在 `127.0.0.1:18080` 起 mock Apollo、导入
 `optional:apollo:127.0.0.1:18080/application?appId=demo&format=properties`，若
 `demo.message` 未冷加载为 `hello-from-apollo`、或未热更新为示例自己发布的新值，
 则非零退出（`main.go`）。mock 的 `/notifications/v2` 会持有每次长轮询，直到自己的
@@ -342,7 +341,7 @@ namespace 是 optional 的（`starter.go`）。
 |------|------|
 | 配置 key（source 参数 + 属性） | 5 个 source 参数 + 1 个属性（`spring.config.import`） |
 | 其中必填 | 3 个 source 参数（host、namespace、appId） |
-| quickstart 前置外部依赖 | 1（Apollo；examples/basic/wiring_test.go 的 mock 可去掉） |
+| quickstart 前置外部依赖 | 1（Apollo；examples/basic/ 的 mock 可去掉） |
 | "注意/坑"条数 | 5（secret 落文件、optional 安静跳过、parse 永不 optional、整应用刷新、无备份配置） |
 
 设计嫌疑清单（沿用上一版并扩充）：

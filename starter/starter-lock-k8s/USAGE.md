@@ -3,7 +3,7 @@
 Detailed usage reference. Overview: [README.md](README.md). Every behavior claim below is verified
 against the starter source (`starter.go`, `config.go`, `lock.go`), the shared
 abstraction [cloud/lock](../../cloud/lock), and the
-[examples/basic/wiring_test.go/](examples/basic/wiring_test.go) (including `deploy/` for in-cluster runs). Lease semantics mirror client-go
+[examples/basic/](examples/basic/) (including `deploy/` for in-cluster runs). Lease semantics mirror client-go
 leader election — see the [Kubernetes Lease API](https://kubernetes.io/docs/concepts/architecture/leases/);
 everything below is go-spring's increment.
 
@@ -111,7 +111,7 @@ spring.lock.main.namespace=default
 ```
 
 **deploy/rbac.yaml** — the ServiceAccount needs get/create/update on
-`coordination.k8s.io/leases` in the target namespace (see `examples/basic/wiring_test.go/deploy/rbac.yaml` for a
+`coordination.k8s.io/leases` in the target namespace (see `examples/basic/deploy/rbac.yaml` for a
 working Role).
 
 **Verify**:
@@ -122,8 +122,8 @@ kubectl logs deploy/demo -f          # "elected leader over Lease demo-leader"
 kubectl get lease demo-leader -o yaml   # holderIdentity = the fencing token
 ```
 
-Out of cluster, the examples/basic/wiring_test.go boots in a wiring-only mode (no `spring.lock` entry is declared, so
-no Locker bean is built) — see `examples/basic/wiring_test.go/main.go`.
+Out of cluster, the examples/basic/ boots in a wiring-only mode (no `spring.lock` entry is declared, so
+no Locker bean is built) — see `examples/basic/main.go`.
 
 ---
 
@@ -248,7 +248,7 @@ Without starter-otel the wrapper is a silent near-no-op.
 
 ### 4.5 Out-of-cluster wiring check
 
-`KUBECONFIG=~/... go run ./examples/basic/wiring_test.go` against a dev cluster; with no cluster at all the examples/basic/wiring_test.go
+`KUBECONFIG=~/... go run ./examples/basic/` against a dev cluster; with no cluster at all the examples/basic/
 boots in wiring-only mode and exits cleanly (no `spring.lock` entry declared).
 
 ---
@@ -259,7 +259,7 @@ boots in wiring-only mode and exits cleanly (no `spring.lock` entry declared).
 |---------|--------------|-----|
 | Boot fails `in-cluster config` | running outside a cluster without `kubeconfig` | Set `spring.lock.<n>.kubeconfig`. |
 | Boot fails loading kubeconfig | bad path/format | Error names the file; fix path. |
-| Acquire errors `forbidden` | ServiceAccount lacks lease get/create/update RBAC | Apply a Role like `examples/basic/wiring_test.go/deploy/rbac.yaml`; note boot itself succeeds. |
+| Acquire errors `forbidden` | ServiceAccount lacks lease get/create/update RBAC | Apply a Role like `examples/basic/deploy/rbac.yaml`; note boot itself succeeds. |
 | Lease create/update rejected on name | `key-prefix`/key not a DNS-1123 subdomain | Lowercase alphanumerics, `-` and `.` only. |
 | Leadership flaps every few seconds | renewal losing to API latency/quotas; TTL too tight | Raise `WithTTL`; renewal tolerance is bounded by TTL. |
 | Failover takes the full TTL | holder crashed without Unlock | Expected for crashes; graceful shutdown clears the holder for ~1s handover. |
