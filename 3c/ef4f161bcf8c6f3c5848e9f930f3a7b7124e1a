@@ -1,0 +1,35 @@
+starter/starter-dubbo/examples/tls/main.go
+  s_6679fda0b4fe62::t_b36ebd2d506f74 113-114,118,127,129,153,180,184-186
+starter/starter-echo/examples/tls/main.go
+  s_6679fda0b4fe62::t_7499e11ddb2995 67-68,72,82,84,89,91
+starter/starter-gin/examples/tls/main.go
+  s_6679fda0b4fe62::t_c206bf3030f3f1 73-74,78,82-83,88,135-136,142
+starter/starter-go-zero/rest/examples/tls/main.go
+  s_6679fda0b4fe62::t_3ebe91d5d2170b 71-72,78,85,87
+starter/starter-goframe/grpc/examples/tls/main.go
+  s_6679fda0b4fe62::t_a5669896f1232b 99
+starter/starter-goframe/http/examples/tls/main.go
+  s_6679fda0b4fe62::t_f8b7670e034033 49,80-81,85,99,126,147
+starter/starter-hertz/examples/tls/main.go
+  s_6679fda0b4fe62::t_ec19c5999e55be 73-74,78,82-83,88,136-137,143
+starter/starter-kitex/examples/tls/main.go
+  s_6679fda0b4fe62::t_374166bc11bbf5 66-67,120-121,125,130,135
+starter/starter-trpc/examples/tls/main.go
+  s_6679fda0b4fe62::t_5f6408688521b8 67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3cef4f161bcf8c6f3c5848e9f930f3a7b7124e1a",
+  "prompts": {},
+  "sessions": {
+    "s_6679fda0b4fe62": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e357cb2b-0507-4b17-bd2b-5246e3ea5d15",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
