@@ -1,0 +1,55 @@
+ARCHITECTURE.md
+  s_06e8847e6b0717::t_3b57b44f293279 55-59,137-142,160
+KNOWN_ISSUES.md
+  s_06e8847e6b0717::t_455ad469f29c9d 31-32,134,136-138,144-146
+cloud/scheduling/README.md
+  s_06e8847e6b0717::t_100d7aea9a4272 8-10,172-220
+cloud/scheduling/README_CN.md
+  s_06e8847e6b0717::t_6e8a07dfa15d03 8-9,129-167
+cloud/scheduling/examples/basic/README.md
+  s_06e8847e6b0717::t_aab8751b14a0b8 1,3-5,9-14,16,21,33
+cloud/scheduling/examples/basic/README_CN.md
+  s_06e8847e6b0717::t_214bae10598d1d 1,3,7-13,18,30
+cloud/scheduling/examples/basic/check.sh
+  s_06e8847e6b0717::t_96328a8524503d 7
+cloud/scheduling/examples/basic/conf/app.properties
+  s_06e8847e6b0717::t_bf2a084f78c9de 5
+cloud/scheduling/examples/basic/go.mod
+  s_06e8847e6b0717::t_6390d710332b9f 1,62,74-75
+cloud/scheduling/examples/basic/main.go
+  s_06e8847e6b0717::t_54bbe4b304871a 27-28,93,117-118,174
+cloud/scheduling/scheduling.go
+  s_06e8847e6b0717::t_3488c1bd23562b 39-44
+cloud/scheduling/starter.go
+  s_06e8847e6b0717::t_e353c70f5b558a 20-22,24,28-30,32-133
+go.work
+  s_06e8847e6b0717::t_cf82ebffd9aad2 9
+scripts/check-examples.sh
+  s_06e8847e6b0717::t_4c6c6fb264b32c 35
+scripts/check-observability.sh
+  s_06e8847e6b0717::t_d95ffc279c6364 699,760
+starter/DESIGN.md
+  s_06e8847e6b0717::t_5efddb4f8ba7ae 1151
+starter/experimental/starter-batch/README.md
+  s_06e8847e6b0717::t_210bac8e9aa2f3 9,77,92,94-95,100-101,108-115,125
+starter/experimental/starter-batch/README_CN.md
+  s_06e8847e6b0717::t_4b99b0ee6aea6d 9,73,87,89,94-95,102-109,119
+starter/experimental/starter-batch/job.go
+  s_06e8847e6b0717::t_3eb89dd8fad6cd 34-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f291721f5feecd7ada73c4c1bb995d7859fe5c9d",
+  "prompts": {},
+  "sessions": {
+    "s_06e8847e6b0717": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e93fa398-d5a6-4f9e-a3b7-435743d0b776",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
