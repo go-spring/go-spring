@@ -1,0 +1,35 @@
+starter/experimental/starter-grpc-client/examples/basic/idl/gen.sh
+  s_19238d97e579b8::t_df4da2b1be5861 1-14
+starter/starter-goframe/grpc/examples/basic/idl/gen.sh
+  s_19238d97e579b8::t_fd9459786efb65 1-17
+starter/starter-goframe/grpc/examples/naming-etcd/idl/gen.sh
+  s_19238d97e579b8::t_4c94f71ddc468f 1-17
+starter/starter-goframe/grpc/examples/stream/idl/gen.sh
+  s_19238d97e579b8::t_df1bee583adc0c 7-8,13-17
+starter/starter-grpc-server/examples/basic/idl/gen.sh
+  s_19238d97e579b8::t_dabdfe3cd09ded 1-14
+starter/starter-http-client/examples/basic/idl/gen.sh
+  s_19238d97e579b8::t_90fc26eaec02d2 1-26
+starter/starter-thrift/examples/basic/idl/gen.sh
+  s_19238d97e579b8::t_dd6f1669e0a26d 1-15
+starter/starter-trpc/examples/naming-consul/idl/gen.sh
+  s_19238d97e579b8::t_0d033c6147107a 1-15
+starter/starter-trpc/examples/naming-polaris/idl/gen.sh
+  s_19238d97e579b8::t_dcbc923aced20b 1-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6cba020ba44cd814cd34bb67e31e9b1ddff36192",
+  "prompts": {},
+  "sessions": {
+    "s_19238d97e579b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fd29e0a3-8772-4cb2-8ac1-54321a69ccb5",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
