@@ -1,0 +1,65 @@
+cloud/discovery/observe.go
+  s_97ae494e22a81d::t_1d0416e366cc33 64-67
+cloud/gopool/observer.go
+  s_97ae494e22a81d::t_c89738fd2e69c5 22,24,56-59,98,125-129,132-133,143-144,158-178
+cloud/gopool/pool.go
+  s_97ae494e22a81d::t_1e75d2901c8063 90,95,139
+cloud/gopool/pool_test.go
+  s_97ae494e22a81d::t_4087968da86783 65-68,77,79,82,118-119,122,125-131,142-149,304
+cloud/governance/controlplane/registration/observe.go
+  s_97ae494e22a81d::t_33665b6fdb1d43 98-100,275-276
+cloud/governance/dataplane/README.md
+  s_97ae494e22a81d::t_dad7423b15a698 53-54
+cloud/governance/dataplane/README_CN.md
+  s_97ae494e22a81d::t_93b4deec0b0113 26,45-46
+cloud/governance/dataplane/inbound/admission/engine.go
+  s_97ae494e22a81d::t_540f5dadefcbff 95-96
+cloud/governance/dataplane/inbound/admission/observe.go
+  s_97ae494e22a81d::t_fd17411ee4bcbe 28,52-56,106-107,109,111,141-145,172,176-178,187-188,191,193
+starter/starter-ants/starter_test.go
+  s_97ae494e22a81d::t_009744572e11ea 33-35,44,46,48
+starter/starter-bigcache/USAGE.md
+  s_97ae494e22a81d::t_77ca05cb6d5cf9 460
+starter/starter-bigcache/USAGE_CN.md
+  s_97ae494e22a81d::t_7b0382dcf22d0a 425
+starter/starter-bigcache/client.go
+  s_97ae494e22a81d::t_8d582b386143a4 170,172-174
+starter/starter-bigcache/observe.go
+  s_97ae494e22a81d::t_ea2517e65988a0 62,73
+starter/starter-bigcache/observe_test.go
+  s_97ae494e22a81d::t_be5c077767dde1 43-44,46,48-53,59,61,63-69,278-294,296-304,360,362
+starter/starter-bigcache/observer.go
+  s_97ae494e22a81d::t_77d3e12c2028be 24,54-57,64,111-115,118-119,134,148-168
+starter/starter-discovery-consul/starter.go
+  s_97ae494e22a81d::t_d76a8f86682c19 185-191
+starter/starter-discovery-etcd/starter.go
+  s_97ae494e22a81d::t_4323250da6ffe6 228-235
+starter/starter-discovery-k8s/config.go
+  s_97ae494e22a81d::t_d8c168f41a4401 124-128,130,133,137,142,146,148,151
+starter/starter-discovery-k8s/dns.go
+  s_97ae494e22a81d::t_2278973aab5fb5 208-210
+starter/starter-discovery-k8s/endpointslice.go
+  s_97ae494e22a81d::t_d976ba34c519d7 275
+starter/starter-discovery-k8s/starter.go
+  s_97ae494e22a81d::t_b2d61e9eea43b5 20-21,84,88-89,94-100,107,111
+starter/starter-discovery-nacos/starter.go
+  s_97ae494e22a81d::t_f2519fd4e3adc4 194-200
+starter/starter-discovery-zookeeper/starter.go
+  s_97ae494e22a81d::t_96b7f9ceec18c5 192-198
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "54a338735a134988574e00461c887679ea4674ce",
+  "prompts": {},
+  "sessions": {
+    "s_97ae494e22a81d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a02f5a80-e375-498a-b669-c24fdc570ae3",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
