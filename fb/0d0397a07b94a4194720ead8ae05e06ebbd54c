@@ -1,0 +1,35 @@
+starter/starter-thrift/README.md
+  s_facc732ef6c63a::t_cc22dc889f5de2 78,94-97
+starter/starter-thrift/README_CN.md
+  s_facc732ef6c63a::t_a4ab532caa8536 74,88-89
+starter/starter-thrift/doc.go
+  s_facc732ef6c63a::t_ce5bbda9289e5a 61,72-74
+starter/starter-thrift/server.go
+  s_204cb44056acc1::t_24fc2890d6153b 131-132,152-155
+starter/starter-thrift/server_test.go
+  s_204cb44056acc1::t_bdd13753f8a866 71,125-126,138-213
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "fb0d0397a07b94a4194720ead8ae05e06ebbd54c",
+  "prompts": {},
+  "sessions": {
+    "s_204cb44056acc1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26875236-c29e-4ac2-9a97-be22a9a45ceb",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    },
+    "s_facc732ef6c63a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99b4ab81-a5e0-4709-8471-713c9b0fd20e",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
