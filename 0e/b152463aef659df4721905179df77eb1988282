@@ -1,0 +1,21 @@
+starter/starter-http-client/oauth2_test.go
+  s_204cb44056acc1::t_0ab4e769c54e2b 19,76,92,106
+starter/starter-http-client/starter_test.go
+  s_204cb44056acc1::t_b6c21423c72bb3 33,64,68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0eb152463aef659df4721905179df77eb1988282",
+  "prompts": {},
+  "sessions": {
+    "s_204cb44056acc1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26875236-c29e-4ac2-9a97-be22a9a45ceb",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
