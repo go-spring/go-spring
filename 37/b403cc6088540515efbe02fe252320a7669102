@@ -1,0 +1,19 @@
+starter/starter-kitex/examples/observability/main.go
+  s_ea27600bb84582::t_d2c4942e957e4e 154-156
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "37b403cc6088540515efbe02fe252320a7669102",
+  "prompts": {},
+  "sessions": {
+    "s_ea27600bb84582": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "50aeb257-047f-4964-bc36-333caf51c81c",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
