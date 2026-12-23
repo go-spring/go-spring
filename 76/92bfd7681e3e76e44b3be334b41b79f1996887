@@ -1,0 +1,19 @@
+scripts/check-build-all.sh
+  s_2c2422ad355b22::t_af4c1b113e8ebe 14-16,20-41,43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7692bfd7681e3e76e44b3be334b41b79f1996887",
+  "prompts": {},
+  "sessions": {
+    "s_2c2422ad355b22": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "055094d3-8942-4eb4-a695-5f025354181b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
