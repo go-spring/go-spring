@@ -1,0 +1,45 @@
+CODING_GUIDELINES.md
+  s_2c2422ad355b22::t_b8ca5444843956 113
+CODING_GUIDELINES_CN.md
+  s_2c2422ad355b22::t_dc36f03bb906b4 105
+cloud/governance/controlplane/registration/observe.go
+  s_2c2422ad355b22::t_7c21823b95c3db 233,389,405,417
+cloud/governance/dataplane/inbound/observe/reset.go
+  s_2c2422ad355b22::t_b12e32f17f9cc0 19-20
+cloud/governance/dataplane/inbound/observe/server.go
+  s_2c2422ad355b22::t_7ecf5f72016ad0 87
+cloud/governance/dataplane/inbound/observe/server_test.go
+  s_2c2422ad355b22::t_58fa555a39f3c7 38
+cloud/governance/dataplane/outbound/observe/emitter.go
+  s_2c2422ad355b22::t_a6ab09088e2adc 208
+cloud/redis/ratelimit.go
+  s_2c2422ad355b22::t_24ba1b33d2c5a5 227
+starter/experimental/starter-gateway/USAGE.md
+  s_2c2422ad355b22::t_eac83d8ffa870f 136
+starter/experimental/starter-gateway/USAGE_CN.md
+  s_2c2422ad355b22::t_dfa15bf6405827 134
+starter/experimental/starter-gateway/server.go
+  s_2c2422ad355b22::t_c47275c15b7e5a 78
+starter/starter-kitex/examples/observability/main.go
+  s_2c2422ad355b22::t_749454be5b69e0 166,188
+starter/starter-trpc/examples/observability/main.go
+  s_2c2422ad355b22::t_98c6d0ec0171be 104,116
+starter/starter-trpc/examples/tracing/main.go
+  s_2c2422ad355b22::t_40697d8911cc68 102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "9fd0f71687fc06adbeb20431325e55a335ddc504",
+  "prompts": {},
+  "sessions": {
+    "s_2c2422ad355b22": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "055094d3-8942-4eb4-a695-5f025354181b",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
