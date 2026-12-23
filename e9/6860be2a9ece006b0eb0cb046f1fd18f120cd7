@@ -1,0 +1,19 @@
+scripts/check-build-all.sh
+  s_204cb44056acc1::t_465095b5b52005 8,13-20,87-124,128-130,132-143,145,148-149,151,153-154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e96860be2a9ece006b0eb0cb046f1fd18f120cd7",
+  "prompts": {},
+  "sessions": {
+    "s_204cb44056acc1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "26875236-c29e-4ac2-9a97-be22a9a45ceb",
+        "model": "unknown"
+      },
+      "human_author": "lianghuan <lianghuan@didiglobal.com>"
+    }
+  }
+}
